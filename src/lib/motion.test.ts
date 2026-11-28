@@ -59,17 +59,17 @@ describe("cappedSpring", () => {
 	};
 
 	it.each([
-		["a short trip keeps the whole bounce", 100],
-		["a trip just past the cap", 300],
+		["a short trip keeps the whole bounce", 50],
+		["a trip just past the cap", 100],
 		["a page", 770],
 		["seven pages", 7 * 770],
-	])("%s swings at most 40 px past its mark", (_, distance) => {
+	])("%s swings no further past its mark than the cap", (_, distance) => {
 		const spring = cappedSpring(MORPH_SPRING, distance, MOST_TRIP_OVERSHOOT);
 		expect(peakPast(spring, distance)).toBeLessThanOrEqual(MOST_TRIP_OVERSHOOT + 0.5);
 	});
 
 	it("keeps the spring as it is where its bounce fits", () => {
-		expect(cappedSpring(MORPH_SPRING, 100, MOST_TRIP_OVERSHOOT)).toBe(MORPH_SPRING);
+		expect(cappedSpring(MORPH_SPRING, 50, MOST_TRIP_OVERSHOOT)).toBe(MORPH_SPRING);
 	});
 
 	it("a long trip still swings past its mark, by the cap", () => {

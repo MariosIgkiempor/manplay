@@ -105,7 +105,7 @@ export function morphMotion(): Motion {
 type Pixels = number;
 
 /** The furthest anything travelling on the morph spring swings past its mark. */
-export const MOST_TRIP_OVERSHOOT: Pixels = 40;
+export const MOST_TRIP_OVERSHOOT: Pixels = 12;
 
 /**
  * `spring` with its bounce eased off just enough that a trip of `distance` goes at most `most`
