@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, PencilLine, Play, Tag, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -22,13 +22,8 @@ import {
 	useRowMatch,
 } from "#/components/sidebar-row.ts";
 import { usePlayer } from "#/context/player-context.ts";
-import {
-	createTag as createLibraryTag,
-	listTags,
-	migrateLibraryTags,
-	type Tag as TagItem,
-} from "#/lib/api.ts";
-import { useTracks } from "#/lib/queries.ts";
+import { createTag as createLibraryTag, listTags, type Tag as TagItem } from "#/lib/api.ts";
+import { useTagMove, useTracks } from "#/lib/queries.ts";
 import {
 	type GroupRows,
 	groupRows,
@@ -67,30 +62,30 @@ const nonBlank = (v: string) => {
 };
 
 /** Rename, merge and delete library tags from the sidebar, following the open tag page along. */
-function useTagMove() {
-	const queryClient = useQueryClient();
+function useFollowingTagMove() {
 	const navigate = useNavigate();
 	const matchRoute = useRowMatch();
-	return useMutation({
-		mutationFn: ({ from, to }: { from: string; to: string | null }) =>
-			migrateLibraryTags([from], to),
-		onSuccess: async (_, { from, to }) => {
-			await queryClient.invalidateQueries({ queryKey: ["tags"] });
-			await queryClient.invalidateQueries({ queryKey: ["tracks"] });
-			await queryClient.invalidateQueries({ queryKey: ["playlist-tracks"] });
-			const open = matchRoute({ to: "/tags/$", fuzzy: true });
-			const current = open ? (open._splat ?? "") : null;
-			if (current !== null && tagWithin(current, from)) {
-				await (to === null
-					? navigate({ to: "/" })
-					: navigate({
-							to: "/tags/$",
-							params: { _splat: to + current.slice(from.length) },
-							replace: true,
-						}));
-			}
-		},
-	});
+	const move = useTagMove();
+	/** Moves the open tag's page with it, before the lists are read again (`useTagMove`). */
+	const follow = (from: string, to: string | null) => () => {
+		const open = matchRoute({ to: "/tags/$", fuzzy: true });
+		const current = open ? (open._splat ?? "") : null;
+		if (current === null || !tagWithin(current, from)) {
+			return Promise.resolve();
+		}
+		return to === null
+			? navigate({ to: "/" })
+			: navigate({
+					to: "/tags/$",
+					params: { _splat: to + current.slice(from.length) },
+					replace: true,
+				});
+	};
+	return {
+		...move,
+		mutate: ({ from, to }: { from: string; to: string | null }) =>
+			move.mutate({ from, to, follow: follow(from, to) }),
+	};
 }
 
 const OPEN_KEY = "manplay.sidebar.openTags";
@@ -153,7 +148,7 @@ export function SidebarTagTree() {
 	const matchRoute = useRowMatch();
 	const player = usePlayer();
 	const tracks = useTracks();
-	const move = useTagMove();
+	const move = useFollowingTagMove();
 	const [renaming, setRenaming] = useState<string | null>(null);
 	const [ask, setAsk] = useState<Ask | null>(null);
 	const queryClient = useQueryClient();

@@ -2,6 +2,7 @@ import { type RefObject, useLayoutEffect } from "react";
 import { currentActionOrigin } from "#/lib/action-anchor.ts";
 import { drawnAs, type ScreenBox } from "#/lib/grow-card.ts";
 import { boxOf } from "#/lib/grow-motion.ts";
+import { BODY_OUT_MS, FADE_SCALE, FRAME_GONE_AT } from "#/lib/morph.ts";
 import { LEAVE_MOTION, popMotion, reducedMotion } from "#/lib/motion.ts";
 
 /** The frame takes over from the thing pressed this quickly, so it never shows as a blank box. */
@@ -11,15 +12,8 @@ const CONTENT_DELAY_MS = 70;
 const CONTENT_IN_MS = 180;
 /** How far below its place the content starts as it rises in. */
 const CONTENT_RISE = "0 10px";
-/** The content leaves before the frame shrinks away, as a question's does going back into its button. */
-const CONTENT_OUT_MS = 80;
-/**
- * How far into the shrink the frame has faded away, so what reaches the control is the control
- * itself, never the card's empty frame.
- */
-const FRAME_GONE_AT = 0.6;
-/** How far a card with nothing left to go back into shrinks towards its middle as it fades. */
-const FADE_SCALE = 0.96;
+/** A card closes as a question going back into its button does (`morph.ts`). */
+const CONTENT_OUT_MS = BODY_OUT_MS;
 
 /** A card that grew out of a control, and how it was drawn as it closed. */
 interface Grown {

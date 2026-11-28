@@ -18,7 +18,7 @@ const SWAP_MS = 90;
 /** The content comes in a beat after the frame starts to grow, and leaves before it shrinks. */
 const BODY_DELAY_MS = 60;
 const BODY_IN_MS = 160;
-const BODY_OUT_MS = 80;
+export const BODY_OUT_MS = 80;
 
 /** Grows the frame out of `from`, the button pressed or the card this one replaces. */
 export function morphOpen(parts: MorphParts, from: ScreenBox, fromCard: boolean): Animation[] {
@@ -47,7 +47,7 @@ export function morphOpen(parts: MorphParts, from: ScreenBox, fromCard: boolean)
  * How far into the shrink the frame has faded away, so what lands in the button is the button
  * itself, never the card's empty frame.
  */
-const FRAME_GONE_AT = 0.6;
+export const FRAME_GONE_AT = 0.6;
 /** How far into the shrink the button, faded in underneath, takes the landing's wobble. */
 const LANDING_AT = 0.7;
 /** How small the button is as the frame gives way to it, before it springs to its size. */
@@ -114,7 +114,7 @@ export function morphFade(parts: MorphParts): Promise<Animation> {
 }
 
 /** How far a card with no button left to land in shrinks towards its middle as it fades. */
-const FADE_SCALE = 0.96;
+export const FADE_SCALE = 0.96;
 
 /**
  * Fades the button back in under its shrinking card, small, and springs it to its size with a
