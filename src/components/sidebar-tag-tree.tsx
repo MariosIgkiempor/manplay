@@ -325,6 +325,9 @@ export function SidebarTagTree() {
 					confirmLabel={ask.to === null ? "Delete tag" : "Merge"}
 					destructive={ask.to === null}
 					busy={move.isPending}
+					// Asked from a row's menu or as a rename commits, never by a button of its own: a
+					// right-click that landed on the row's + or chevron must not turn that into the question.
+					morph={false}
 					onCancel={() => setAsk(null)}
 					onConfirm={() => {
 						move.mutate({ from: ask.from, to: ask.to });
