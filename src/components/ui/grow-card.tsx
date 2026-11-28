@@ -118,15 +118,30 @@ function findSource(element: Element | null, box: ScreenBox | null): Source {
 	};
 }
 
+/**
+ * Where `el` is laid out inside `ancestor`, leaving out transforms and scrolling. The card is
+ * placed again as it settles, while its content is still moving in; read from the boxes on
+ * screen, that motion would move the card's place mid-grow.
+ */
+function layoutOffset(el: HTMLElement, ancestor: HTMLElement): Reach | null {
+	let x = 0;
+	let y = 0;
+	let at: Element | null = el;
+	while (at instanceof HTMLElement && at !== ancestor) {
+		x += at.offsetLeft;
+		y += at.offsetTop;
+		at = at.offsetParent;
+	}
+	return at === ancestor ? { x, y } : null;
+}
+
 /** How far the card's picture is from the card's corner: the origin's picture grows in place. */
 function pictureReach(source: Source, card: HTMLElement): Reach {
 	const hero = source.origin.picture && card.querySelector(`[${GROW_HERO_ATTRIBUTE}]`);
-	if (!hero) {
+	if (!(hero instanceof HTMLElement)) {
 		return PLAIN_REACH;
 	}
-	const corner = boxOf(card);
-	const at = boxOf(hero);
-	return { x: at.left - corner.left, y: at.top - corner.top };
+	return layoutOffset(hero, card) ?? PLAIN_REACH;
 }
 
 function place(source: Source, card: HTMLElement, width: number): CardPlace {

@@ -291,7 +291,9 @@ function Body({
 	onRevert: (id: string) => void;
 }) {
 	if (view.isPending) {
-		return <p className="p-4 text-muted-foreground text-sm">Reading metadata…</p>;
+		// Holds about the room the fields will take, so a card growing around the editor reaches
+		// its full height at once instead of jumping taller as the tags arrive.
+		return <p className="min-h-[44rem] p-4 text-muted-foreground text-sm">Reading metadata…</p>;
 	}
 	if (view.isError) {
 		return <ErrorLine className="p-4">{String(view.error)}</ErrorLine>;
