@@ -2,7 +2,6 @@ import { ChevronDown, EyeOff, FileQuestion, Music } from "lucide-react";
 import {
 	type CSSProperties,
 	type RefObject,
-	type TransitionEvent,
 	useCallback,
 	useEffect,
 	useLayoutEffect,
@@ -19,6 +18,9 @@ import {
 	TickAll,
 } from "#/components/sync-review-item.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { drawnAs, type ScreenBox } from "#/lib/grow-card.ts";
+import { boxOf } from "#/lib/grow-motion.ts";
+import { LEAVE_MOTION, popMotion, reducedMotion } from "#/lib/motion.ts";
 import { ignoreAlbum } from "#/lib/sync-choices.ts";
 import {
 	type AlbumGroup,
@@ -295,16 +297,10 @@ const FLEX: Record<FloatPlacement["side"], CSSProperties["flexDirection"]> = {
 
 /**
  * An open card lifted out of the mosaic: its own corner stays over its cell and the file list
- * opens out from it, revealed from the card's edge.
+ * opens out from it.
  */
-function floatStyle(cell: Cell, revealed: boolean): CSSProperties {
+function floatStyle(cell: Cell): CSSProperties {
 	const { side, panel, offset } = cell.placement;
-	const rest = `calc(100% - ${cell.height}px)`;
-	const start = {
-		right: `inset(0 ${panel}px ${rest} 0 round 0.5rem)`,
-		left: `inset(0 0 ${rest} ${panel}px round 0.5rem)`,
-		below: `inset(0 ${panel - offset - cell.width}px ${rest} ${offset}px round 0.5rem)`,
-	}[side];
 	return {
 		position: "absolute",
 		top: 0,
@@ -312,8 +308,6 @@ function floatStyle(cell: Cell, revealed: boolean): CSSProperties {
 		width: side === "below" ? panel : cell.width + panel,
 		minHeight: cell.height,
 		flexDirection: FLEX[side],
-		// The room around the card is for its shadow, which the clip would otherwise cut.
-		clipPath: revealed ? "inset(-2rem round 0.5rem)" : start,
 	};
 }
 
@@ -376,38 +370,131 @@ function CardHead({
 
 /** How long the file list takes to fold back into its card, with a little to spare. */
 const FOLD_MS = 400;
+/** What the open card adds (its file list, its album controls) comes in a beat after it grows. */
+const ADDED_DELAY_MS = 60;
+const ADDED_IN_MS = 160;
+/** ...and leaves before it shrinks back. */
+const ADDED_OUT_MS = 80;
+
+/** The parts of a lifted card that move, marked in `AlbumCard`. */
+interface LiftParts {
+	/** The card's ground and edge, which grows out of the cell and shrinks back into it. */
+	frame: HTMLElement;
+	/** Its shadow, apart so it can fade: only a lifted card has one. */
+	shadow: HTMLElement;
+	/** What only the open card shows, which fades in once there is room for it. */
+	added: HTMLElement[];
+}
+
+function liftParts(card: HTMLElement): LiftParts | null {
+	const frame = card.querySelector<HTMLElement>("[data-lift-frame]");
+	const shadow = card.querySelector<HTMLElement>("[data-lift-shadow]");
+	const added = [...card.querySelectorAll<HTMLElement>("[data-lift-added]")];
+	return frame && shadow ? { frame, shadow, added } : null;
+}
+
+/** How a lifted card's moving parts are drawn right now, which the next motion starts from. */
+function liftDrawn(parts: LiftParts) {
+	return {
+		frame: getComputedStyle(parts.frame).transform,
+		shadow: getComputedStyle(parts.shadow).opacity,
+		added: parts.added.map((part) => getComputedStyle(part).opacity),
+	};
+}
+
+/**
+ * Opens or closes a lifted card: its frame (and shadow) grows out of its cell in the mosaic, or
+ * shrinks back into it, by transform only, while what it adds fades in after or out first. Starts
+ * from how the card is drawn now, so one closed as it opens turns back where it is.
+ */
+function playLift(
+	parts: LiftParts,
+	card: ScreenBox,
+	cell: ScreenBox,
+	open: boolean,
+	turning: boolean,
+): Animation[] {
+	const now = liftDrawn(parts);
+	const inCell = drawnAs(card, cell);
+	const frameFrom = turning ? now.frame : open ? inCell : "none";
+	const frameTo = open ? "none" : inCell;
+	const move = open
+		? { ...popMotion(), fill: "both" as const }
+		: { ...LEAVE_MOTION, fill: "both" as const };
+	const added = open
+		? {
+				duration: ADDED_IN_MS,
+				delay: turning ? 0 : ADDED_DELAY_MS,
+				easing: "ease-out",
+				fill: "both" as const,
+			}
+		: { duration: ADDED_OUT_MS, easing: "ease-out", fill: "both" as const };
+	return [
+		parts.frame.animate([{ transform: frameFrom }, { transform: frameTo }], move),
+		parts.shadow.animate(
+			[
+				{ transform: frameFrom, opacity: turning ? now.shadow : open ? 0 : 1 },
+				{ transform: frameTo, opacity: open ? 1 : 0 },
+			],
+			move,
+		),
+		...parts.added.map((part, index) =>
+			part.animate(
+				[{ opacity: turning ? (now.added[index] ?? 1) : open ? 0 : 1 }, { opacity: open ? 1 : 0 }],
+				added,
+			),
+		),
+	];
+}
+
+/**
+ * Drops a closed card back into the mosaic once its frame is back in its cell; a shrink cut short
+ * still drops it in time. Returns what stops the wait.
+ */
+function dropWhenShrunk(animations: readonly Animation[], drop: () => void): () => void {
+	const timer = setTimeout(drop, FOLD_MS);
+	animations[0]?.finished.then(drop, () => undefined);
+	return () => clearTimeout(timer);
+}
 
 /**
  * Lifts a card out of the mosaic while it is open, and keeps it lifted after it closes until its
- * file list has folded back into the card, so closing plays the opening in reverse.
+ * frame has shrunk back into its cell, so closing plays the opening in reverse.
  */
-function useLift(cellRef: RefObject<HTMLDivElement | null>, open: boolean) {
+function useLift(
+	cellRef: RefObject<HTMLDivElement | null>,
+	cardRef: RefObject<HTMLElement | null>,
+	open: boolean,
+) {
 	const [lifted, setLifted] = useState(open);
-	const [revealed, setRevealed] = useState(false);
 	const cell = useCell(cellRef, lifted);
+	const floating = cell !== null;
+	const running = useRef<Animation[]>([]);
 	useEffect(() => {
 		if (open) {
 			setLifted(true);
-			return;
 		}
-		setRevealed(false);
-		const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-		const timer = setTimeout(() => setLifted(false), reduce ? 0 : FOLD_MS);
-		return () => clearTimeout(timer);
 	}, [open]);
-	useEffect(() => {
-		if (!(open && cell)) {
+	useLayoutEffect(() => {
+		const card = cardRef.current;
+		const parts = card && liftParts(card);
+		const place = cellRef.current;
+		if (!(floating && card && parts && place)) {
 			return;
 		}
-		const frame = requestAnimationFrame(() => setRevealed(true));
-		return () => cancelAnimationFrame(frame);
-	}, [open, cell]);
-	const onTransitionEnd = (e: TransitionEvent<HTMLElement>) => {
-		if (!open && e.target === e.currentTarget && e.propertyName === "clip-path") {
-			setLifted(false);
+		if (reducedMotion()) {
+			setLifted(open);
+			return;
 		}
-	};
-	return { cell, revealed, onTransitionEnd };
+		const turning = running.current.some((a) => a.playState === "running");
+		const animations = playLift(parts, boxOf(card), boxOf(place), open, turning);
+		for (const animation of running.current) {
+			animation.cancel();
+		}
+		running.current = animations;
+		return open ? undefined : dropWhenShrunk(animations, () => setLifted(false));
+	}, [cardRef, cellRef, open, floating]);
+	return cell;
 }
 
 function AlbumCard({
@@ -425,7 +512,7 @@ function AlbumCard({
 }) {
 	const cellRef = useRef<HTMLDivElement>(null);
 	const cardRef = useRef<HTMLElement>(null);
-	const { cell, revealed, onTransitionEnd } = useLift(cellRef, open);
+	const cell = useLift(cellRef, cardRef, open);
 	useDismiss(cardRef, open, onClose);
 	useOverhang(cardRef, cell !== null);
 	const floating = cell !== null;
@@ -436,16 +523,29 @@ function AlbumCard({
 			<article
 				ref={cardRef}
 				className={cn(
-					"flex h-full min-w-0 overflow-hidden rounded-xl border border-hairline bg-well transition-colors",
-					floating && (open ? "z-20" : "z-10"),
-					floating &&
-						"h-auto shadow-2xl transition-[clip-path] duration-300 motion-travel motion-reduce:transition-none",
+					"flex h-full min-w-0",
+					floating
+						? cn("h-auto", open ? "z-20" : "z-10")
+						: "overflow-hidden rounded-xl border border-hairline bg-well transition-colors",
 				)}
-				style={floating ? floatStyle(cell, revealed) : undefined}
-				onTransitionEnd={onTransitionEnd}
+				style={floating ? floatStyle(cell) : undefined}
 			>
+				{floating && (
+					<>
+						<div
+							aria-hidden="true"
+							data-lift-shadow
+							className="absolute inset-0 origin-top-left rounded-xl shadow-2xl"
+						/>
+						<div
+							aria-hidden="true"
+							data-lift-frame
+							className="absolute inset-0 origin-top-left rounded-xl border border-hairline bg-well"
+						/>
+					</>
+				)}
 				<div
-					className="flex min-w-0 shrink-0 flex-col p-2.5"
+					className="relative flex min-w-0 shrink-0 flex-col p-2.5"
 					// Under a list across the mosaic, the head stays over its own cell.
 					style={
 						floating
@@ -470,11 +570,19 @@ function AlbumCard({
 						)}
 					</div>
 					{floating && (
-						<AlbumControls group={group} shared={shared} title={title} controls={controls} />
+						<div data-lift-added>
+							<AlbumControls group={group} shared={shared} title={title} controls={controls} />
+						</div>
 					)}
 				</div>
 				{floating && (
-					<div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", EDGE[cell.placement.side])}>
+					<div
+						data-lift-added
+						className={cn(
+							"relative flex min-h-0 min-w-0 flex-1 flex-col",
+							EDGE[cell.placement.side],
+						)}
+					>
 						<FileList group={group} shared={shared} controls={controls} />
 					</div>
 				)}
