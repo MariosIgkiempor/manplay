@@ -27,9 +27,13 @@ export const WELL_ROWS = `${WELL} divide-y divide-hairline overflow-hidden`;
 /** The dimmed window behind a dialog, fading in as it opens. */
 export const DIALOG_BACKDROP =
 	"absolute inset-0 animate-in bg-canvas/70 backdrop-blur-sm fade-in-0 duration-150 motion-reduce:animate-none";
-/** A dialog's own frame: a touch brighter edge than a page's, rising slightly as it opens. */
+/**
+ * A dialog's own frame: a touch brighter edge than a page's, rising slightly as it opens. It
+ * transitions nothing: `motion-pop` would time every property, so a change of place or size
+ * would slide instead of landing.
+ */
 export const DIALOG_FRAME =
-	"relative animate-in rounded-2xl border border-foreground/10 bg-background shadow-2xl fade-in-0 zoom-in-[0.9] motion-pop motion-reduce:animate-none";
+	"relative animate-in rounded-2xl border border-foreground/10 bg-background shadow-2xl fade-in-0 zoom-in-[0.9] motion-pop transition-none motion-reduce:animate-none";
 
 /**
  * A card set into the window's canvas: the page, and any pane opened beside it. A hairline a
