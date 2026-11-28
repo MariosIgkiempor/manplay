@@ -60,9 +60,10 @@ function PlaylistPage() {
 	});
 	const destroy = useMutation({
 		mutationFn: () => deletePlaylist(playlistId),
+		// The page leaves first, so what scrolls away is the playlist, not the page for a missing one.
 		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: ["playlists"] });
 			await navigate({ to: "/" });
+			await queryClient.invalidateQueries({ queryKey: ["playlists"] });
 		},
 	});
 

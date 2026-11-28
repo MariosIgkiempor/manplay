@@ -75,8 +75,12 @@ function usePlaylistActions() {
 			},
 		}),
 		remove: useMutation({
-			mutationFn: (id: number) => deletePlaylist(id),
-			onSuccess: async (_, id) => {
+			mutationFn: ({ id }: { id: number; open: boolean }) => deletePlaylist(id),
+			// Its open page leaves first, so what scrolls away is the playlist, not a nameless one.
+			onSuccess: async (_, { id, open }) => {
+				if (open) {
+					await navigate({ to: "/" });
+				}
 				queryClient.removeQueries({ queryKey: ["playlist-tracks", id] });
 				await refresh();
 			},
@@ -239,9 +243,7 @@ export function SidebarPlaylists() {
 					onConfirm={() => {
 						const { id } = deleting;
 						setDeleting(null);
-						actions.remove.mutate(id, {
-							onSuccess: () => active === id && void navigate({ to: "/" }),
-						});
+						actions.remove.mutate({ id, open: active === id });
 					}}
 				>
 					The songs stay in your library.

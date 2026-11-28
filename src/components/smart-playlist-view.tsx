@@ -42,9 +42,10 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 	});
 	const destroy = useMutation({
 		mutationFn: () => deleteSmartPlaylist(playlist.id),
+		// The page leaves first, so what scrolls away is the playlist, not "This smart playlist is gone".
 		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: SMART_KEY });
 			await navigate({ to: "/" });
+			await queryClient.invalidateQueries({ queryKey: SMART_KEY });
 		},
 	});
 

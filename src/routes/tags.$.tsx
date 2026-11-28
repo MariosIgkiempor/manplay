@@ -58,12 +58,12 @@ function TagPage() {
 
 	const migrate = useMutation({
 		mutationFn: (to: string | null) => migrateLibraryTags([name], to),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: ["tags"] });
-			await queryClient.invalidateQueries({ queryKey: ["tracks"] });
-			await queryClient.invalidateQueries({ queryKey: ["playlist-tracks"] });
-		},
 	});
+	const refresh = async () => {
+		await queryClient.invalidateQueries({ queryKey: ["tags"] });
+		await queryClient.invalidateQueries({ queryKey: ["tracks"] });
+		await queryClient.invalidateQueries({ queryKey: ["playlist-tracks"] });
+	};
 
 	const rename = (leaf: string) => {
 		const to = parentPath ? `${parentPath}${TAG_SEP}${leaf}` : leaf;
@@ -84,6 +84,7 @@ function TagPage() {
 		setAsk(null);
 		try {
 			await migrate.mutateAsync(to);
+			await refresh();
 			await navigate({ to: "/tags/$", params: { _splat: to }, replace: true });
 		} catch {
 			// The error line under the header reports it.
@@ -93,9 +94,11 @@ function TagPage() {
 		setAsk(null);
 		try {
 			await migrate.mutateAsync(null);
+			// The page leaves first, so what scrolls away is the tag, not "No songs have this tag".
 			await (parentPath
 				? navigate({ to: "/tags/$", params: { _splat: parentPath } })
 				: navigate({ to: "/" }));
+			await refresh();
 		} catch {
 			// The error line under the header reports it.
 		}
@@ -181,6 +184,8 @@ function TagPage() {
 				<ConfirmDialog
 					title={`Merge into “${ask.to}”?`}
 					confirmLabel="Merge"
+					// Asked as a rename commits, which can be a press on any button that took the focus.
+					morph={false}
 					onCancel={() => setAsk(null)}
 					onConfirm={() => void move(ask.to)}
 				>

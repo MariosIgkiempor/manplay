@@ -35,11 +35,12 @@ export function SidebarSmartPlaylists() {
 	const active = m ? Number(m.id) : null;
 	const remove = useMutation({
 		mutationFn: (id: number) => deleteSmartPlaylist(id),
+		// Its open page leaves first, so what scrolls away is the playlist, not the page for a missing one.
 		onSuccess: async (_, id) => {
-			await queryClient.invalidateQueries({ queryKey: SMART_KEY });
 			if (active === id) {
 				await navigate({ to: "/" });
 			}
+			await queryClient.invalidateQueries({ queryKey: SMART_KEY });
 		},
 	});
 	const sharing = useItemSharing();
