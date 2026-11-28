@@ -99,6 +99,18 @@ Event names and payloads are the `listen(...)` calls in `src/lib/api.ts`.
 
 `window.__harness` in the page has the scenario, the commands called so far and `emit`.
 
+### Slow and failing commands
+
+To watch what an action shows while it runs or when it fails, make its command slow or fail:
+
+```bash
+pnpm harness eval 'window.__harness.fault("delete_playlist", { delayMs: 800 })'
+pnpm harness eval 'window.__harness.fault("tag_values_migrate", { delayMs: 400, error: "Disk full" })'
+pnpm harness eval 'window.__harness.fault("delete_playlist", null)'   # back to normal
+```
+
+It lasts until cleared or the page reloads.
+
 ## Keeping it honest
 
 `src/harness/fake-backend.test.ts` runs with `pnpm test` and fails when:

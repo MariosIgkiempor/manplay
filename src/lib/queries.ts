@@ -1,5 +1,5 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useUndo } from "#/context/undo-context.ts";
 import {
 	type ActivitySource,
@@ -219,6 +219,13 @@ export interface TagMoveRequest {
  * songs it showed (`useTagSongs`), and only then are the lists read again, so neither the old
  * page nor the new one ever shows the tag with no songs.
  */
+/** Reads again what a library tag's rename, merge or delete changed. */
+export async function refreshAfterTagMove(queryClient: ReturnType<typeof useQueryClient>) {
+	await queryClient.invalidateQueries({ queryKey: ["tags"] });
+	await queryClient.invalidateQueries({ queryKey: ["tracks"] });
+	await queryClient.invalidateQueries({ queryKey: ["playlist-tracks"] });
+}
+
 export function useTagMove() {
 	const queryClient = useQueryClient();
 	return useMutation({
@@ -230,9 +237,7 @@ export function useTagMove() {
 			}
 			try {
 				await follow?.();
-				await queryClient.invalidateQueries({ queryKey: ["tags"] });
-				await queryClient.invalidateQueries({ queryKey: ["tracks"] });
-				await queryClient.invalidateQueries({ queryKey: ["playlist-tracks"] });
+				await refreshAfterTagMove(queryClient);
 			} finally {
 				if (tagMoveHold?.from === from && tagMoveHold.to === to) {
 					setTagMoveHold(null);
@@ -480,8 +485,7 @@ export function useFileRemovals() {
  * result lists the streamed songs that could not be kept because the destination has no file.
  */
 export function useSettleFileRemovals() {
-	const queryClient = useQueryClient();
-	const refresh = useRefreshItems();
+	const refreshRemovals = useRefreshFileRemovals();
 	return useMutation({
 		mutationFn: async ({
 			choice,
@@ -496,11 +500,18 @@ export function useSettleFileRemovals() {
 			await applyFileRemovals(audioFps);
 			return { noFile: [] };
 		},
-		onSettled: async () => {
-			await queryClient.invalidateQueries({ queryKey: FILE_REMOVALS_KEY });
-			await refresh();
-		},
+		onSettled: refreshRemovals,
 	});
+}
+
+/** Reads again the removed songs and the library, once some were kept or removed. */
+export function useRefreshFileRemovals() {
+	const queryClient = useQueryClient();
+	const refresh = useRefreshItems();
+	return async () => {
+		await queryClient.invalidateQueries({ queryKey: FILE_REMOVALS_KEY });
+		await refresh();
+	};
 }
 
 /** Takes one sync's changes back for everyone; the lists and the list of changes refresh. */
@@ -1266,15 +1277,16 @@ export function useTagDatabaseOps(field: string | "library") {
 		},
 		onSettled: done,
 	});
-	const migrate = useMutation({
-		mutationFn: async ({ from, to }: { from: string[]; to: string | null }) => {
+	/** Renames, merges or (to `null`) deletes values; `refresh` reads again what it changed. */
+	const migrate = useCallback(
+		async ({ from, to }: { from: string[]; to: string | null }): Promise<FixReport | null> => {
 			if (field === "library") {
 				await migrateLibraryTags(from, to);
 				return null;
 			}
 			return tagValuesMigrate(field, from, to);
 		},
-		onSettled: done,
-	});
-	return { create, migrate };
+		[field],
+	);
+	return { create, migrate, refresh: done };
 }

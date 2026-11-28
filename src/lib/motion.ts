@@ -149,3 +149,58 @@ export const TRAVEL_MOTION: Motion = { easing: "cubic-bezier(0.32, 0.72, 0, 1)",
 export function reducedMotion(): boolean {
 	return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
+
+/**
+ * The spring a failed action shakes on: the morph spring's pull with far less damping, so a knock
+ * sideways swings back and forth a few times, each swing about half the last, before it rests.
+ */
+export const SHAKE_SPRING: Spring = { stiffness: 900, damping: 16 };
+
+/** How far a failed action's shake first swings. */
+export const SHAKE_DISTANCE: Pixels = 6;
+
+/** A shake is over once its swings stay this small, as a share of the first. */
+const SHAKE_REST = 0.02;
+
+/**
+ * Where something knocked sideways and held by `spring` is, `seconds` after the knock, as a
+ * share of its widest swing: 0 at the knock, out to ±1, and back to rest at 0.
+ */
+export function knockAt(spring: Spring, seconds: number): number {
+	const frequency = Math.sqrt(spring.stiffness);
+	const decay = spring.damping / 2;
+	if (decay >= frequency) {
+		// No swing back: it goes out once and eases home, widest at 1 / frequency.
+		return frequency * seconds * Math.exp(1 - frequency * seconds);
+	}
+	const swing = Math.sqrt(frequency * frequency - decay * decay);
+	const widestAt = Math.atan2(swing, decay) / swing;
+	const widest = Math.exp(-decay * widestAt) * Math.sin(swing * widestAt);
+	return (Math.exp(-decay * seconds) * Math.sin(swing * seconds)) / widest;
+}
+
+/** How long a shake on `spring` lasts, until its swings stay under `SHAKE_REST` of the first. */
+export function shakeDuration(spring: Spring): Milliseconds {
+	for (let at = LONGEST; at > 0; at -= 1) {
+		if (Math.abs(knockAt(spring, at / 1000)) > SHAKE_REST) {
+			return at + 1;
+		}
+	}
+	return 0;
+}
+
+/** How far sideways a shake on `spring` is at each of its frames: from 0, out to ±`distance`, back to 0. */
+export function shakeOffsets(spring: Spring, distance: Pixels): Pixels[] {
+	const seconds = shakeDuration(spring) / 1000;
+	return Array.from({ length: CURVE_POINTS + 1 }, (_, i) =>
+		i === CURVE_POINTS ? 0 : distance * knockAt(spring, (seconds * i) / CURVE_POINTS),
+	);
+}
+
+/** A failed action's shake: frames of a sideways offset, played evenly over `duration`. */
+export function shakeMotion(): { offsets: Pixels[]; duration: Milliseconds } {
+	return {
+		offsets: shakeOffsets(SHAKE_SPRING, SHAKE_DISTANCE),
+		duration: shakeDuration(SHAKE_SPRING),
+	};
+}

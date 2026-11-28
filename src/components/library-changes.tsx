@@ -14,7 +14,14 @@ import { WellCard } from "#/components/frame.tsx";
 import { EmptyState, ErrorLine, Page, Section } from "#/components/page.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
-import type { DeleteHold, FileRemoval, LibraryChange, LibraryChangeBatch } from "#/lib/api.ts";
+import { useActionState } from "#/lib/action-state.ts";
+import {
+	applyFileRemovals,
+	type DeleteHold,
+	type FileRemoval,
+	type LibraryChange,
+	type LibraryChangeBatch,
+} from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
 import {
 	changedBy,
@@ -31,6 +38,7 @@ import {
 	useFileRemovals,
 	useLibraryChanges,
 	useLibrarySyncStatus,
+	useRefreshFileRemovals,
 	useSettleFileRemovals,
 	useUndoLibraryChanges,
 } from "#/lib/queries.ts";
@@ -179,6 +187,13 @@ const REMOVALS_SHOWN = 8;
  */
 function RemovedSongs({ removals }: { removals: FileRemoval[] }) {
 	const settle = useSettleFileRemovals();
+	const refreshRemovals = useRefreshFileRemovals();
+	const remove = useActionState((audioFps: string[]) => applyFileRemovals(audioFps), {
+		removes: true,
+		onDone: refreshRemovals,
+		onFailed: () => void refreshRemovals(),
+	});
+	const busy = settle.isPending || remove.pending;
 	const all = removals.map((removal) => removal.audioFp);
 	const shown = removals.slice(0, REMOVALS_SHOWN);
 	const more = removals.length - shown.length;
@@ -214,7 +229,7 @@ function RemovedSongs({ removals }: { removals: FileRemoval[] }) {
 						<ConfirmButton
 							size="xs"
 							variant="outline"
-							disabled={settle.isPending}
+							disabled={busy}
 							confirmLabel="Keep for everyone"
 							consequence={
 								removal.streamed
@@ -229,14 +244,14 @@ function RemovedSongs({ removals }: { removals: FileRemoval[] }) {
 							size="xs"
 							variant="outline"
 							destructive
-							disabled={settle.isPending}
+							disabled={busy}
 							confirmLabel={removal.streamed ? "Remove from the library" : `Move to ${TRASH}`}
 							consequence={
 								removal.streamed
 									? `${capitalised(songName(removal))} leaves this library. There is no file here to move; a copy of the database is saved first.`
 									: `The file of ${songName(removal)} goes to the ${TRASH} on this device.`
 							}
-							onConfirm={() => settle.mutate({ choice: "remove", audioFps: [removal.audioFp] })}
+							onConfirm={() => void remove.start([removal.audioFp])}
 						>
 							Remove
 						</ConfirmButton>
@@ -250,7 +265,7 @@ function RemovedSongs({ removals }: { removals: FileRemoval[] }) {
 				<div className="flex flex-wrap gap-2">
 					<ConfirmButton
 						variant="outline"
-						disabled={settle.isPending}
+						disabled={busy}
 						confirmLabel={`Keep all ${removals.length.toLocaleString()} for everyone`}
 						consequence="Every device has these songs again; one that no longer has the files gets them back."
 						onConfirm={() => settle.mutate({ choice: "keep", audioFps: all })}
@@ -260,20 +275,21 @@ function RemovedSongs({ removals }: { removals: FileRemoval[] }) {
 					<ConfirmButton
 						variant="outline"
 						destructive
-						disabled={settle.isPending}
+						disabled={busy}
 						confirmLabel={`Move all ${removals.length.toLocaleString()} to ${TRASH}`}
 						consequence={
 							removals.some((removal) => removal.streamed)
 								? `Their files go to the ${TRASH} on this device. Songs that are only streamed leave the library; a copy of the database is saved first.`
 								: `Their files go to the ${TRASH} on this device.`
 						}
-						onConfirm={() => settle.mutate({ choice: "remove", audioFps: all })}
+						onConfirm={() => void remove.start(all)}
 					>
 						Remove all here
 					</ConfirmButton>
 				</div>
 			)}
 			{settle.isError && <ErrorLine>{String(settle.error)}</ErrorLine>}
+			{remove.state.phase === "failed" && <ErrorLine>{String(remove.state.error)}</ErrorLine>}
 			{(settle.data?.noFile.length ?? 0) > 0 && (
 				<ErrorLine>
 					Not kept: the destination no longer has the file of {settle.data?.noFile.join(", ")}, so

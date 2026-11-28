@@ -37,6 +37,7 @@ Windows 10/11 x64.
 | Frontend API wrappers | `src/lib/api.ts`, `src/lib/queries.ts` |
 | The app's own file picker, confirm question, two-press confirm button and hover hints, in place of native UI | `file_picker.rs`, `src/lib/file-picker.ts`, `src/components/file-picker.tsx`, `src/lib/confirm.ts`, `src/components/ui/confirm-button.tsx`, `src/components/hint-layer.tsx`, `src/components/text-field-menu.tsx` |
 | Details (a song, an album, an artist, a review) as a card grown out of what was pressed, pinned into the side panel to stay beside the page; the one spring and the other timings everything moves with | `src/components/detail-card.tsx`, `detail-content.tsx`, `split-pane.tsx`, `ui/grow-card.tsx`, `src/context/detail-provider.tsx`, `src/lib/grow-card.ts`, `grow-motion.ts`, `motion.ts`, `use-grow-from-action.ts`, `docs/plans/inline-interactions.md` |
+| Actions that take time (a delete; later save, sync start, export): idle, pending, done, failed, and what the row or button shows in each (working pulse, leaving the list at once, a shake) | `src/lib/action-state.ts`, `startLeaving` in `src/lib/list-motion.ts`, `claimLeaving` in `src/lib/action-anchor.ts` |
 | Harness: the UI in a headless browser on a fake backend, for looking at and driving the app | `scripts/harness.mjs`, `src/harness/`, `docs/harness.md` |
 | Plans and research | `docs/plans/`, `docs/*.md` |
 

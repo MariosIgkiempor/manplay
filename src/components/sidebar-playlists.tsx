@@ -18,6 +18,7 @@ import {
 	useRowMatch,
 } from "#/components/sidebar-row.ts";
 import { usePlayer } from "#/context/player-context.ts";
+import { useActionState } from "#/lib/action-state.ts";
 import {
 	addToPlaylist,
 	createPlaylist,
@@ -76,10 +77,10 @@ function usePlaylistActions() {
 				await navigate({ to: "/playlists/$id", params: { id: String(id) } });
 			},
 		}),
-		remove: useMutation({
-			mutationFn: ({ id }: { id: number; open: boolean }) => deletePlaylist(id),
+		remove: useActionState(({ id }: { id: number; open: boolean }) => deletePlaylist(id), {
+			removes: true,
 			// Its open page leaves first, so what scrolls away is the playlist, not a nameless one.
-			onSuccess: async (_, { id, open }) => {
+			onDone: async (_, { id, open }) => {
 				if (open) {
 					await navigate({ to: "/" });
 				}
@@ -114,7 +115,8 @@ export function SidebarPlaylists() {
 	const shown = rows !== "none";
 	const shownAll = rows === "all";
 	const error =
-		[actions.rename, actions.duplicate, actions.remove].find((x) => x.isError)?.error ??
+		[actions.rename, actions.duplicate].find((x) => x.isError)?.error ??
+		actions.remove.error ??
 		sharing.error;
 	const itemOf = (p: Playlist) => ({
 		kind: "playlist" as const,
@@ -248,7 +250,7 @@ export function SidebarPlaylists() {
 					onConfirm={() => {
 						const { id } = deleting;
 						setDeleting(null);
-						actions.remove.mutate({ id, open: active === id });
+						void actions.remove.start({ id, open: active === id });
 					}}
 				>
 					The songs stay in your library.

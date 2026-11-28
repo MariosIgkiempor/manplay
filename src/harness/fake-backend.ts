@@ -297,6 +297,28 @@ function tagValues(state: State, field: string) {
 		.sort((a, b) => b.count - a.count);
 }
 
+/** Renames, merges or (with `to` null) deletes one field's values on every song holding them. */
+function migrateValues(state: State, field: string, from: readonly string[], to: string | null) {
+	const names = new Set(from.map((value) => value.toLowerCase()));
+	let fixed = 0;
+	for (const track of state.tracks) {
+		const value = track.fields[field];
+		if (value === undefined || !names.has(value.toLowerCase())) {
+			continue;
+		}
+		if (to === null) {
+			delete track.fields[field];
+		} else {
+			track.fields[field] = to;
+		}
+		if (field === "artist") {
+			track.artist = to ?? "";
+		}
+		fixed += 1;
+	}
+	return { fixed, failed: [] };
+}
+
 function recountTags(state: State): void {
 	for (const tag of state.tags) {
 		tag.trackCount = state.tracks.filter((track) => track.tags.includes(tag.name)).length;
@@ -765,7 +787,15 @@ function tagCommands(state: State): Record<string, Command> {
 		tags_lookup_cover: () => COVER_NOTHING,
 		cover_search: (args) => coverSearch(state, strings(args.get("paths"))),
 		tag_values: (args) => tagValues(state, text(args.get("field"))),
-		tag_values_migrate: () => FIX_NOTHING,
+		tag_values_migrate: (args) => {
+			const to = args.get("to");
+			return migrateValues(
+				state,
+				text(args.get("field")),
+				strings(args.get("from")),
+				typeof to === "string" ? to : null,
+			);
+		},
 		share_preview: () => ({ name: "Closing Tracks", songs: 9, localTags: [] }),
 		private_preview: () => ({ name: "Peak Time", usedBy: ["Peak, no vocals"] }),
 		list_clashes: () => (state.tracks.length > 0 ? CLASHES : []),

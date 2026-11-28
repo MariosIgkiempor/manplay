@@ -62,6 +62,13 @@ const SETTLE_MS = 400;
 export const LIST_GROUP_ATTRIBUTE = "data-list-group";
 /** Spread on a group's element: `<div {...LIST_GROUP}>`. */
 export const LIST_GROUP = { [LIST_GROUP_ATTRIBUTE]: "" } as const;
+/**
+ * Marks an item that goes as one with everything in it: a tag with its subtags. Acting on any row
+ * inside it acts on all of it (`listItemOf`).
+ */
+export const LIST_WHOLE_ATTRIBUTE = "data-list-whole";
+/** Spread on such an item: `<div {...LIST_GROUP} {...LIST_WHOLE}>`. */
+export const LIST_WHOLE = { [LIST_WHOLE_ATTRIBUTE]: "" } as const;
 /** Sent (bubbling) from a list when its items start moving, for things that follow a row. */
 export const LIST_MOTION_EVENT = "list-motion";
 
@@ -69,6 +76,13 @@ const ITEMS = `:scope > *, :scope [${LIST_GROUP_ATTRIBUTE}] > *, :scope [${LIST_
 const GHOSTS_ATTRIBUTE = "data-list-ghosts";
 /** On every moving list: a list inside another owns its own items and edges. */
 export const LIST_ROOT_ATTRIBUTE = "data-list-motion";
+/** On an item that left ahead of the list (`startLeaving`): no longer drawn, nor counted. */
+const DEPARTED_ATTRIBUTE = "data-list-departed";
+/**
+ * An item that left ahead of the list and is still in it this long after was not removed after
+ * all (the list was read again with it in): it comes back.
+ */
+const DEPARTED_GIVE_UP_MS = 3000;
 
 /** Which items entered, left or moved from `before` to `after`. */
 export function diffPlacements<Item>(
@@ -223,6 +237,9 @@ function scrollersOf(list: HTMLElement): HTMLElement[] {
 	return scrollers;
 }
 
+/** Every list being watched now. */
+const movingLists = new Set<MovingList>();
+
 /** One list being watched: the last layout of its items, and the slides and copies it runs. */
 class MovingList {
 	private placements = new Map<HTMLElement, Placement>();
@@ -251,6 +268,7 @@ class MovingList {
 		this.list = list;
 		list.setAttribute(LIST_ROOT_ATTRIBUTE, "");
 		this.movesOnly = options.movesOnly ?? false;
+		movingLists.add(this);
 		if (getComputedStyle(list).position === "static") {
 			// The copies of removed items are placed against the list.
 			list.style.position = "relative";
@@ -272,6 +290,7 @@ class MovingList {
 	}
 
 	stop() {
+		movingLists.delete(this);
 		window.removeEventListener("scroll", this.onScroll, { capture: true });
 		this.mutations.disconnect();
 		this.resizes.disconnect();
@@ -284,11 +303,66 @@ class MovingList {
 		return [...this.list.querySelectorAll(ITEMS)].filter(
 			(item): item is HTMLElement =>
 				item instanceof HTMLElement &&
-				item !== this.ghosts &&
+				// The copies of removed items, and the rows inside a removed group's copy, are not.
+				item.closest(`[${GHOSTS_ATTRIBUTE}], [${DEPARTED_ATTRIBUTE}]`) === null &&
 				!this.edges.owns(item) &&
 				// A list inside this one (a card that moves its own rows) is an item; its rows are not.
 				item.parentElement?.closest(`[${LIST_ROOT_ATTRIBUTE}]`) === this.list,
 		);
+	}
+
+	/** True when `element` is in this list. */
+	holds(element: Element): boolean {
+		return this.list.contains(element);
+	}
+
+	/** True when this list sits inside `other`'s. */
+	within(other: MovingList): boolean {
+		return other.list !== this.list && other.list.contains(this.list);
+	}
+
+	/** The item of this list `element` is, or is in; the whole of a `LIST_WHOLE` item it is in. */
+	itemOf(element: Element): HTMLElement | null {
+		const items = new Set<Element>(this.items());
+		const whole = element.closest(`[${LIST_WHOLE_ATTRIBUTE}]`);
+		if (whole instanceof HTMLElement && items.has(whole)) {
+			return whole;
+		}
+		for (let at: Element | null = element; at !== null && at !== this.list; at = at.parentElement) {
+			if (at instanceof HTMLElement && items.has(at)) {
+				return at;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Takes `item` out of the list now, before whatever removes it does (a refetch): a fading copy
+	 * stays where it was and the others close its gap. When it is then removed for real, nothing
+	 * moves again. False when `item` is not one of this list's items.
+	 */
+	leaveNow(item: HTMLElement): boolean {
+		const now = this.measure();
+		const place = now.placements.get(item);
+		if (place === undefined) {
+			return false;
+		}
+		sliding.get(item)?.cancel();
+		sliding.delete(item);
+		if (!reducedMotion()) {
+			this.leave(item, place, this.view(now.origin));
+		}
+		item.setAttribute(DEPARTED_ATTRIBUTE, "");
+		item.style.display = "none";
+		this.update(true);
+		setTimeout(() => {
+			if (item.isConnected && item.hasAttribute(DEPARTED_ATTRIBUTE)) {
+				item.removeAttribute(DEPARTED_ATTRIBUTE);
+				item.style.removeProperty("display");
+				this.update(true);
+			}
+		}, DEPARTED_GIVE_UP_MS);
+		return true;
 	}
 
 	/** The list's origin on screen, so placements stay put while the page scrolls. */
@@ -625,6 +699,34 @@ function lookOf(item: Element, copy: HTMLElement): Look {
 		replay.cancel();
 	}
 	return look;
+}
+
+/** The innermost watched list `element` is in. */
+function listOf(element: Element): MovingList | null {
+	let found: MovingList | null = null;
+	for (const list of movingLists) {
+		if (list.holds(element) && (found === null || list.within(found))) {
+			found = list;
+		}
+	}
+	return found;
+}
+
+/**
+ * The list item `element` is, or is in (the row a button inside it acts on), in the innermost
+ * watched list holding it; null when it is in none.
+ */
+export function listItemOf(element: Element): HTMLElement | null {
+	return listOf(element)?.itemOf(element) ?? null;
+}
+
+/**
+ * Takes `item` (from `listItemOf`) out of its list now, the moment the action removing it is
+ * done, instead of when the list is next read: it leaves as a removed item does, and the list
+ * reading it gone later moves nothing again. False when it is in no watched list.
+ */
+export function startLeaving(item: HTMLElement): boolean {
+	return listOf(item)?.leaveNow(item) ?? false;
 }
 
 /**

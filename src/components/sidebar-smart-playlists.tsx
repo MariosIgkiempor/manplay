@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -17,6 +17,7 @@ import {
 	useRowMatch,
 } from "#/components/sidebar-row.ts";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
+import { useActionState } from "#/lib/action-state.ts";
 import { deleteSmartPlaylist, type SmartListing } from "#/lib/api.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
@@ -37,10 +38,10 @@ export function SidebarSmartPlaylists() {
 	const active = m ? Number(m.id) : null;
 	const rows = groupRows(!closed, active !== null);
 	const shownAll = rows === "all";
-	const remove = useMutation({
-		mutationFn: (id: number) => deleteSmartPlaylist(id),
+	const remove = useActionState((id: number) => deleteSmartPlaylist(id), {
+		removes: true,
 		// Its open page leaves first, so what scrolls away is the playlist, not the page for a missing one.
-		onSuccess: async (_, id) => {
+		onDone: async (_, id) => {
 			if (active === id) {
 				await navigate({ to: "/" });
 			}
@@ -131,7 +132,7 @@ export function SidebarSmartPlaylists() {
 					onConfirm={() => {
 						const { id } = deleting;
 						setDeleting(null);
-						remove.mutate(id);
+						void remove.start(id);
 					}}
 				>
 					<Facts label="Its rules go. The songs stay in your library, and drives keep it until their next export.">

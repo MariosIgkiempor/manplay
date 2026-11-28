@@ -35,6 +35,7 @@ import { SearchField } from "#/components/ui/search-field.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
+import { useActionState } from "#/lib/action-state.ts";
 import { albumKey } from "#/lib/albums.ts";
 import { type FixReport, listTags, type Track, tagValues } from "#/lib/api.ts";
 import { duration } from "#/lib/format.ts";
@@ -142,7 +143,21 @@ export function TagDatabase() {
 	const [pending, setPending] = useState<Pending | null>(null);
 	const [creating, setCreating] = useState(false);
 	const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-	const busy = ops.migrate.isPending || ops.create.isPending;
+	const migration = useActionState(ops.migrate, {
+		removes: (p: Pending) => p.to === null,
+		onDone: async (report, p) => {
+			followRename(p);
+			setSelected(new Set());
+			setEditing(null);
+			setNotice(noticeFor(report));
+			await ops.refresh();
+		},
+		onFailed: (e) => {
+			setNotice({ ok: false, text: String(e) });
+			void ops.refresh();
+		},
+	});
+	const busy = migration.pending || ops.create.isPending;
 	const isLibrary = source === "library";
 	const unit = isLibrary ? "songs tagged" : "songs";
 	const label = VALUE_FIELDS.find((f) => f.id === source)?.label ?? "Values";
@@ -212,18 +227,10 @@ export function TagDatabase() {
 		}
 	};
 
-	const run = async (p: Pending) => {
+	const run = (p: Pending) => {
 		setPending(null);
 		setNotice(null);
-		try {
-			const report = await ops.migrate.mutateAsync(p);
-			followRename(p);
-			setSelected(new Set());
-			setEditing(null);
-			setNotice(noticeFor(report));
-		} catch (e) {
-			setNotice({ ok: false, text: String(e) });
-		}
+		void migration.start(p);
 	};
 
 	const rename = (item: Item, to: string) => {
@@ -290,7 +297,7 @@ export function TagDatabase() {
 			/>
 
 			<div ref={moveRows} className={cn("space-y-3", PAGE_BODY)}>
-				<Notices notice={notice} error={ops.migrate.error ?? ops.create.error} />
+				<Notices notice={notice} error={ops.create.error} />
 				{!loading && unused > 0 && (
 					<p className="text-muted-foreground text-xs">
 						{plural(unused, "value is", "values are")} not used by any song.

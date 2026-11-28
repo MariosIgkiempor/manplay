@@ -21,6 +21,19 @@ export interface HarnessHandle {
 	emit: (event: string, payload: unknown) => Promise<void>;
 	/** Starts the app again from another scenario. */
 	setScenario: (scenario: Scenario) => void;
+	/**
+	 * Makes `command` slow (answered after `delayMs`) or fail (rejected with `error`), until
+	 * cleared with `fault(command, null)`: to watch what the app shows while an action runs or
+	 * when it fails.
+	 */
+	fault: (command: string, fault: CommandFault | null) => void;
+}
+
+/** How a command misbehaves, for `HarnessHandle.fault`. */
+export interface CommandFault {
+	delayMs?: number;
+	/** Set, the command fails with this message after its delay. */
+	error?: string;
 }
 
 interface HarnessWindow {
@@ -122,11 +135,27 @@ export function installFakeBackend(): void {
 			window.sessionStorage.setItem(SCENARIO_KEY, next);
 			window.location.reload();
 		},
+		fault: () => undefined,
+	};
+	const faults = new Map<string, CommandFault>();
+	handle.fault = (command, fault) => {
+		if (fault === null) {
+			faults.delete(command);
+		} else {
+			faults.set(command, fault);
+		}
 	};
 	mockWindows("main");
 	mockIPC(
-		(command, args) => {
+		async (command, args) => {
 			handle.calls.push(command);
+			const fault = faults.get(command);
+			if (fault?.delayMs) {
+				await new Promise((resolve) => setTimeout(resolve, fault.delayMs));
+			}
+			if (fault?.error !== undefined) {
+				throw new Error(fault.error);
+			}
 			const payload = typeof args === "object" && !ArrayBuffer.isView(args) ? args : {};
 			const answer = backend.run(command, payload as Record<string, unknown>);
 			if (!answer.handled) {

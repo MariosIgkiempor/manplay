@@ -22,9 +22,15 @@ import {
 	useRowMatch,
 } from "#/components/sidebar-row.ts";
 import { usePlayer } from "#/context/player-context.ts";
-import { createTag as createLibraryTag, listTags, type Tag as TagItem } from "#/lib/api.ts";
-import { LIST_GROUP } from "#/lib/list-motion.ts";
-import { useTagMove, useTracks } from "#/lib/queries.ts";
+import { useActionState } from "#/lib/action-state.ts";
+import {
+	createTag as createLibraryTag,
+	listTags,
+	migrateLibraryTags,
+	type Tag as TagItem,
+} from "#/lib/api.ts";
+import { LIST_GROUP, LIST_WHOLE } from "#/lib/list-motion.ts";
+import { refreshAfterTagMove, useTagMove, useTracks } from "#/lib/queries.ts";
 import {
 	type GroupRows,
 	groupRows,
@@ -84,6 +90,7 @@ function useFollowingTagMove() {
 	};
 	return {
 		...move,
+		follow,
 		mutate: ({ from, to }: { from: string; to: string | null }) =>
 			move.mutate({ from, to, follow: follow(from, to) }),
 	};
@@ -150,9 +157,16 @@ export function SidebarTagTree() {
 	const player = usePlayer();
 	const tracks = useTracks();
 	const move = useFollowingTagMove();
+	const queryClient = useQueryClient();
+	const remove = useActionState((name: string) => migrateLibraryTags([name], null), {
+		removes: true,
+		onDone: async (_, name) => {
+			await move.follow(name, null)();
+			await refreshAfterTagMove(queryClient);
+		},
+	});
 	const [renaming, setRenaming] = useState<string | null>(null);
 	const [ask, setAsk] = useState<Ask | null>(null);
-	const queryClient = useQueryClient();
 	const navigate = useNavigate();
 	/** Creates an empty tag (inside `parent` when given), opens it, and shows it in the tree. */
 	const newScope = useNewItemScope();
@@ -224,7 +238,7 @@ export function SidebarTagTree() {
 			const active = !!matchRoute({ to: "/tags/$", params: { _splat: n.name } });
 			const pad = CHILD_PAD + depth * 14;
 			return (
-				<div key={key} {...LIST_GROUP}>
+				<div key={key} {...LIST_GROUP} {...LIST_WHOLE}>
 					<RowMenu
 						label={n.name}
 						items={[
@@ -326,6 +340,9 @@ export function SidebarTagTree() {
 			)}
 			{sharing.dialogs}
 			{move.isError && <ErrorLine className="px-2">{String(move.error)}</ErrorLine>}
+			{remove.state.phase === "failed" && (
+				<ErrorLine className="px-2">{String(remove.state.error)}</ErrorLine>
+			)}
 			{ask && (
 				<ConfirmDialog
 					title={
@@ -333,13 +350,17 @@ export function SidebarTagTree() {
 					}
 					confirmLabel={ask.to === null ? "Delete tag" : "Merge"}
 					destructive={ask.to === null}
-					busy={move.isPending}
+					busy={move.isPending || remove.pending}
 					// Asked from a row's menu or as a rename commits, never by a button of its own: a
 					// right-click that landed on the row's + or chevron must not turn that into the question.
 					morph={false}
 					onCancel={() => setAsk(null)}
 					onConfirm={() => {
-						move.mutate({ from: ask.from, to: ask.to });
+						if (ask.to === null) {
+							void remove.start(ask.from);
+						} else {
+							move.mutate({ from: ask.from, to: ask.to });
+						}
 						setAsk(null);
 					}}
 				>

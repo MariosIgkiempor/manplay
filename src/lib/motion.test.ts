@@ -4,7 +4,11 @@ import {
 	MORPH_SPRING,
 	MOST_TRIP_OVERSHOOT,
 	POP_SPRING,
+	SHAKE_DISTANCE,
+	SHAKE_SPRING,
 	type Spring,
+	shakeDuration,
+	shakeOffsets,
 	springAt,
 	springCurve,
 	springDuration,
@@ -75,5 +79,37 @@ describe("cappedSpring", () => {
 	it("a long trip still swings past its mark, by the cap", () => {
 		const spring = cappedSpring(MORPH_SPRING, 770, MOST_TRIP_OVERSHOOT);
 		expect(peakPast(spring, 770)).toBeGreaterThan(MOST_TRIP_OVERSHOOT - 2);
+	});
+});
+
+describe("shake", () => {
+	it.each([
+		["the shake spring", SHAKE_SPRING, SHAKE_DISTANCE],
+		["a spring with no bounce", HEAVY, 10],
+	])("%s starts and ends at its place, at most its distance away", (_, spring, distance) => {
+		const offsets = shakeOffsets(spring, distance);
+		expect(offsets[0]).toBeCloseTo(0, 5);
+		expect(offsets.at(-1)).toBe(0);
+		expect(Math.max(...offsets.map(Math.abs))).toBeLessThanOrEqual(distance + 1e-9);
+		expect(Math.max(...offsets.map(Math.abs))).toBeGreaterThan(distance * 0.9);
+	});
+
+	it("the shake spring swings back and forth a few times, each swing smaller", () => {
+		const offsets = shakeOffsets(SHAKE_SPRING, SHAKE_DISTANCE);
+		const peaks = offsets.filter((at, i) => {
+			const before = Math.abs(offsets[i - 1] ?? 0);
+			const after = Math.abs(offsets[i + 1] ?? 0);
+			return i > 0 && Math.abs(at) >= before && Math.abs(at) > after;
+		});
+		expect(peaks.length).toBeGreaterThanOrEqual(3);
+		const pairs = peaks.slice(1).map((peak, i) => [peaks[i] ?? 0, peak] as const);
+		for (const [last, next] of pairs) {
+			expect(Math.sign(next)).toBe(-Math.sign(last));
+			expect(Math.abs(next)).toBeLessThan(Math.abs(last));
+		}
+	});
+
+	it("is over about as quickly as a morph settles", () => {
+		expect(shakeDuration(SHAKE_SPRING)).toBeLessThan(springDuration(MORPH_SPRING) * 2);
 	});
 });

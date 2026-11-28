@@ -200,29 +200,72 @@ export function currentActionAnchor(): ActionAnchor | null {
 const LEAVE_MS = 180;
 /** A row still on screen this long after its removal was confirmed failed to go; it comes back. */
 const LEAVE_GIVE_UP_MS = 3000;
+/** An action started this soon after its removal was confirmed is that removal (it starts on the same press). */
+const CLAIM_MS = 250;
+
+/** What a destructive answer just confirmed removing, until an action takes it over. */
+interface Leaving {
+	targets: Element[];
+	at: number;
+	dims: Animation[];
+	giveUp: ReturnType<typeof setTimeout> | null;
+}
+
+let leaving: Leaving | null = null;
 
 /**
  * Dims the thing a destructive answer is removing, at once, so the answer shows before the list
- * catches up. If it is still there a few seconds on (the removal failed), it comes back.
+ * catches up. If it is still there a few seconds on (the removal failed), it comes back. An
+ * action that runs the removal (`useActionState`) takes the thing over with `claimLeaving`.
  */
 export function showLeaving(anchor: ActionAnchor | null): void {
-	if (!anchor?.target || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+	leaving = null;
+	if (!anchor?.target) {
 		return;
 	}
-	for (const target of [anchor.target, ...anchor.alsoSelected.map((item) => item.target)]) {
-		// Only an item in a list goes away; a button that asked (Leave…, Reset) stays put.
-		if (!(target instanceof HTMLElement && target.isConnected && target.matches(ITEM))) {
-			continue;
-		}
-		const leaving = target.animate(
-			[
-				{ opacity: 1, filter: "saturate(1)" },
-				{ opacity: 0.35, filter: "saturate(0)" },
-			],
-			{ duration: LEAVE_MS, easing: "ease-out", fill: "forwards" },
-		);
-		setTimeout(() => leaving.cancel(), LEAVE_GIVE_UP_MS);
+	const targets = [anchor.target, ...anchor.alsoSelected.map((item) => item.target)].filter(
+		(target) => target.isConnected,
+	);
+	const dims = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+		? []
+		: targets
+				// Only an item in a list goes away; a button that asked (Leave…, Reset) stays put.
+				.filter((target) => target instanceof HTMLElement && target.matches(ITEM))
+				.map((target) =>
+					target.animate(
+						[
+							{ opacity: 1, filter: "saturate(1)" },
+							{ opacity: 0.35, filter: "saturate(0)" },
+						],
+						{ duration: LEAVE_MS, easing: "ease-out", fill: "forwards" },
+					),
+				);
+	const giveUp = dims.length === 0 ? null : setTimeout(() => cancelAll(dims), LEAVE_GIVE_UP_MS);
+	leaving = { targets, at: performance.now(), dims, giveUp };
+}
+
+function cancelAll(animations: readonly Animation[]) {
+	for (const animation of animations) {
+		animation.cancel();
 	}
+}
+
+/**
+ * What the destructive answer confirmed just now was about: the button pressed or the rows acted
+ * on. Its dim is undone, since the action taking it over shows its own states. Empty when no
+ * removal was confirmed just before.
+ */
+export function claimLeaving(now: number = performance.now()): Element[] {
+	const claimed = leaving;
+	leaving = null;
+	if (claimed === null || now - claimed.at > CLAIM_MS) {
+		return [];
+	}
+	if (claimed.giveUp !== null) {
+		clearTimeout(claimed.giveUp);
+	}
+	cancelAll(claimed.dims);
+	return claimed.targets.filter((target) => target.isConnected);
 }
 
 /** Every box the question points out: the thing acted on and the rows selected with it. */
