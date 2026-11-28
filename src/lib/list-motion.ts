@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { EdgeGlides, LIST_EDGE_ATTRIBUTE } from "#/lib/list-edge-motion.ts";
 import { LEAVE_MOTION, popMotion, reducedMotion } from "#/lib/motion.ts";
 
 /**
@@ -55,8 +56,10 @@ export const LIST_GROUP = { [LIST_GROUP_ATTRIBUTE]: "" } as const;
 /** Sent (bubbling) from a list when its items start moving, for things that follow a row. */
 export const LIST_MOTION_EVENT = "list-motion";
 
-const ITEMS = `:scope > *, :scope [${LIST_GROUP_ATTRIBUTE}] > *`;
+const ITEMS = `:scope > *, :scope [${LIST_GROUP_ATTRIBUTE}] > *, :scope [${LIST_EDGE_ATTRIBUTE}] > *`;
 const GHOSTS_ATTRIBUTE = "data-list-ghosts";
+/** On every moving list: a list inside another owns its own items and edges. */
+export const LIST_ROOT_ATTRIBUTE = "data-list-motion";
 
 /** Which items entered, left or moved from `before` to `after`. */
 export function diffPlacements<Item>(
@@ -216,6 +219,8 @@ class MovingList {
 	private placements = new Map<HTMLElement, Placement>();
 	private readonly shownAt = performance.now();
 	private ghosts: HTMLElement | null = null;
+	/** The cards in the list whose edges glide to their new heights (`LIST_EDGE`). */
+	private readonly edges: EdgeGlides;
 	private readonly mutations: MutationObserver;
 	private readonly resizes: ResizeObserver;
 	/** The items `resizes` watches. */
@@ -234,6 +239,7 @@ class MovingList {
 
 	constructor(list: HTMLElement) {
 		this.list = list;
+		list.setAttribute(LIST_ROOT_ATTRIBUTE, "");
 		if (getComputedStyle(list).position === "static") {
 			// The copies of removed items are placed against the list.
 			list.style.position = "relative";
@@ -249,6 +255,7 @@ class MovingList {
 			this.update(performance.now() - this.changedAt < popMotion().duration);
 		});
 		this.resizes.observe(list);
+		this.edges = new EdgeGlides(list);
 		this.placements = this.measure().placements;
 		window.addEventListener("scroll", this.onScroll, { capture: true, passive: true });
 	}
@@ -258,11 +265,18 @@ class MovingList {
 		this.mutations.disconnect();
 		this.resizes.disconnect();
 		this.ghosts?.remove();
+		this.edges.stop();
+		this.list.removeAttribute(LIST_ROOT_ATTRIBUTE);
 	}
 
 	private items(): HTMLElement[] {
 		return [...this.list.querySelectorAll(ITEMS)].filter(
-			(item): item is HTMLElement => item instanceof HTMLElement && item !== this.ghosts,
+			(item): item is HTMLElement =>
+				item instanceof HTMLElement &&
+				item !== this.ghosts &&
+				!this.edges.owns(item) &&
+				// A list inside this one (a card that moves its own rows) is an item; its rows are not.
+				item.parentElement?.closest(`[${LIST_ROOT_ATTRIBUTE}]`) === this.list,
 		);
 	}
 
@@ -349,7 +363,8 @@ class MovingList {
 
 	private changed(records: readonly MutationRecord[]) {
 		const ghosts = this.ghosts;
-		const own = (node: Node) => ghosts !== null && (node === ghosts || ghosts.contains(node));
+		const own = (node: Node) =>
+			(ghosts !== null && (node === ghosts || ghosts.contains(node))) || this.edges.owns(node);
 		if (
 			records.every(
 				(r) => own(r.target) || [...r.addedNodes, ...r.removedNodes].every((node) => own(node)),
@@ -372,6 +387,7 @@ class MovingList {
 		this.scrolled = scrolled;
 		const now = this.measure();
 		this.placements = now.placements;
+		const edgesBefore = this.edges.take();
 		for (const item of before.keys()) {
 			if (!now.placements.has(item)) {
 				this.resizes.unobserve(item);
@@ -382,10 +398,14 @@ class MovingList {
 			return;
 		}
 		this.changedAt = performance.now();
-		this.animate(before, now);
+		this.animate(before, now, edgesBefore);
 	}
 
-	private animate(before: ReadonlyMap<HTMLElement, Placement>, now: Layout) {
+	private animate(
+		before: ReadonlyMap<HTMLElement, Placement>,
+		now: Layout,
+		edgesBefore: ReadonlyMap<HTMLElement, Pixels>,
+	) {
 		const change = diffPlacements(before, now.placements);
 		const view = this.view(now.origin);
 		const slid = this.slide(change, now, view);
@@ -394,6 +414,24 @@ class MovingList {
 		}
 		this.arrive([...change.entered, ...slid.cameIntoView], now, view);
 		this.leaveAll(change.left, before, view);
+		// After the slides start, so an edge's slices start from where its card is drawn.
+		this.edges.glide(edgesBefore, (edge) => this.slideInList(edge));
+	}
+
+	/** How far `element` is drawn from its place by its own and its groups' slides in this list. */
+	private slideInList(element: HTMLElement): Offset {
+		let x = 0;
+		let y = 0;
+		for (
+			let at: HTMLElement | null = element;
+			at !== null && at !== this.list;
+			at = at.parentElement
+		) {
+			const slide = ownSlide(at);
+			x += slide.x;
+			y += slide.y;
+		}
+		return { x, y };
 	}
 
 	/**

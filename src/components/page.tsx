@@ -13,6 +13,7 @@ import { PageHeader } from "#/components/page-header.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { openPrivacySettings } from "#/lib/api.ts";
 import { describeError } from "#/lib/errors.ts";
+import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { PAGE_BODY } from "#/lib/page-layout.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { cn } from "#/lib/utils.ts";
@@ -60,7 +61,8 @@ export function Section({
 	className?: string;
 }) {
 	return (
-		<section className={cn("space-y-3", className)}>
+		// In a moving list, what is below a card that grows slides down with its edge.
+		<section {...LIST_GROUP} className={cn("space-y-3", className)}>
 			<SectionHeading title={title} count={count} action={action} />
 			{children}
 		</section>

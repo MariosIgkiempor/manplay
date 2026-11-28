@@ -38,7 +38,8 @@ import { usePlayer } from "#/context/player-context.ts";
 import { albumKey } from "#/lib/albums.ts";
 import { type FixReport, listTags, type Track, tagValues } from "#/lib/api.ts";
 import { duration } from "#/lib/format.ts";
-import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { FRAME, PAGE_BODY, WELL_ROWS } from "#/lib/page-layout.ts";
 import { useTagDatabaseOps, useTracks } from "#/lib/queries.ts";
 import { type ListSort, VALUE_SORTS, type ValueSort } from "#/lib/sorting.ts";
@@ -299,8 +300,8 @@ export function TagDatabase() {
 				{!loading && shown.length === 0 && !creating && (
 					<NoValues label={label} isLibrary={isLibrary} searching={items.length > 0} />
 				)}
-				<div {...LIST_GROUP} className={cn(FRAME, "has-[>div:empty]:hidden")}>
-					<div {...LIST_GROUP} className={cn(WELL_ROWS, "empty:hidden")}>
+				<div {...LIST_EDGE} className={cn(FRAME, "has-[>div:empty]:hidden")}>
+					<div {...LIST_EDGE} className={cn(WELL_ROWS, "empty:hidden")}>
 						{creating && (
 							<NewValueRow
 								existing={items}

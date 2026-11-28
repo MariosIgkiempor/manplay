@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { FRAME, WELL, WELL_ROWS } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -156,8 +157,11 @@ export function WellCard({
 	wellClassName?: string | undefined;
 }) {
 	return (
-		<div className={cn(FRAME, className)}>
-			<div className={cn(rows ? WELL_ROWS : WELL, wellClassName)}>{children}</div>
+		// In a moving list, the card's edges glide as its rows come and go (`LIST_EDGE`).
+		<div {...LIST_EDGE} className={cn(FRAME, className)}>
+			<div {...LIST_EDGE} className={cn(rows ? WELL_ROWS : WELL, wellClassName)}>
+				{children}
+			</div>
 		</div>
 	);
 }

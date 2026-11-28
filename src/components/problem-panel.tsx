@@ -2,6 +2,7 @@ import { ArrowLeft, Check, CircleCheck, CircleDashed, RefreshCw, Trash2 } from "
 import type { ReactNode } from "react";
 import { EmptyState } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { FRAME, WELL_ROWS } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
@@ -67,7 +68,7 @@ export function ProblemList({
 	const moveRows = useListMotion();
 	return (
 		// The app's one card: the title on the frame's lip, the rows in its well.
-		<section aria-label={title} className={FRAME}>
+		<section ref={moveRows} {...LIST_EDGE} aria-label={title} className={FRAME}>
 			<header className="flex min-h-8 items-center gap-2 px-3 py-1">
 				<h2 className="flex min-w-0 flex-1 items-baseline gap-2">
 					<span className="truncate font-medium text-sm">{title}</span>
@@ -77,7 +78,7 @@ export function ProblemList({
 				</h2>
 				{action}
 			</header>
-			<ul ref={moveRows} className={WELL_ROWS}>
+			<ul {...LIST_EDGE} className={WELL_ROWS}>
 				{children}
 			</ul>
 		</section>

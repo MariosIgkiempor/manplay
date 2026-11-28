@@ -29,6 +29,7 @@ import {
 	type PlaceDefaults,
 } from "#/lib/audit.ts";
 import { baseName, relSegments } from "#/lib/fs-path.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { useAudit, useAuditFix, useAuditPlaceMany, useLibraryRoot } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -624,8 +625,10 @@ function IssueLists({
 	const manual = files.filter((f) => !f.fixable && f.place === null);
 	const tickedCount = fixable.filter((f) => ticks.picked.has(f.path)).length;
 	const noFfmpeg = issues.some((i) => i.kind === "notMp3" && !i.fixable);
+	// A card that loses or gains rows moves the cards below it with its edge.
+	const moveCards = useListMotion();
 	return (
-		<div className="space-y-3 pb-5">
+		<div ref={moveCards} className="space-y-3 pb-5">
 			<ActionBar
 				summary={
 					tickedCount === 0 ? "Tick files to fix" : `${plural(tickedCount, "file", "files")} ticked`
