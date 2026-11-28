@@ -29,7 +29,7 @@ import { SidebarSmartPlaylists } from "#/components/sidebar-smart-playlists.tsx"
 import { SidebarSync } from "#/components/sidebar-sync.tsx";
 import { SidebarTagTree } from "#/components/sidebar-tag-tree.tsx";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
-import { TRAVEL_MOTION } from "#/lib/motion.ts";
+import { reducedMotion, TRAVEL_MOTION } from "#/lib/motion.ts";
 import { SIDEBAR_TOGGLE_SLOT } from "#/lib/page-layout.ts";
 import { useClashes, useTracks } from "#/lib/queries.ts";
 import { useUpdateCheck } from "#/lib/updater.ts";
@@ -133,9 +133,11 @@ function useCurrentRowInView(aside: React.RefObject<HTMLElement | null>) {
 }
 
 /**
- * Folding to the icon rail and back glides the sidebar's width, so the page beside it widens and
- * narrows smoothly. Call the returned `arm` just before folding; launching folded, or dragging the
- * edge, does not glide.
+ * Folding to the icon rail and back glides the pages beside the sidebar from its old edge to its
+ * new one. The sidebar takes its new width at once and the pages lay out for it once; only their
+ * position moves, so nothing is laid out again while they glide. Opening, the pages start over the
+ * sidebar and slide off it; folding, they slide over the room the sidebar gave up. Call the
+ * returned `arm` just before folding; launching folded, or dragging the edge, does not glide.
  */
 function useFoldGlide(aside: React.RefObject<HTMLElement | null>): () => void {
 	const from = useRef<number | null>(null);
@@ -144,17 +146,14 @@ function useFoldGlide(aside: React.RefObject<HTMLElement | null>): () => void {
 		const el = aside.current;
 		const start = from.current;
 		from.current = null;
-		if (!el || start === null || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+		const pages = el?.nextElementSibling;
+		if (!(el && pages instanceof HTMLElement) || start === null || reducedMotion()) {
 			return;
 		}
 		const end = el.getBoundingClientRect().width;
-		el.style.overflow = "hidden";
-		const motion = el.animate([{ width: `${start}px` }, { width: `${end}px` }], {
-			...TRAVEL_MOTION,
-		});
-		motion.onfinish = () => {
-			el.style.overflow = "";
-		};
+		if (start !== end) {
+			pages.animate([{ translate: `${start - end}px 0` }, { translate: "0 0" }], TRAVEL_MOTION);
+		}
 	});
 	return () => {
 		from.current = aside.current?.getBoundingClientRect().width ?? null;
