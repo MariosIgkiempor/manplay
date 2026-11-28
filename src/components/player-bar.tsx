@@ -1,5 +1,5 @@
 import { AudioWaveform, Pause, Play, SkipBack, SkipForward, Volume2 } from "lucide-react";
-import { type CSSProperties, useRef } from "react";
+import { type CSSProperties, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { AddToPlaylistMenu } from "#/components/add-to-playlist-menu.tsx";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ArtistLinks } from "#/components/artist-links.tsx";
@@ -18,6 +18,7 @@ import {
 	GROW_FROM_ATTRIBUTE,
 	GROW_OPENER_ATTRIBUTE,
 } from "#/lib/grow-card.ts";
+import { LEAVE_MOTION, popMotion, reducedMotion } from "#/lib/motion.ts";
 import { camelot, formatBpm, keyName } from "#/lib/musical-key.ts";
 import { DECK_COLUMNS } from "#/lib/page-layout.ts";
 import { NOW_PLAYING_ATTRIBUTE } from "#/lib/playing-picker.ts";
@@ -211,6 +212,57 @@ function Transport({
 	);
 }
 
+/** How far the bar sinks as it leaves, in pixels, while it fades. */
+const SINK_PX = 24;
+
+/**
+ * Brings the bar up out of the status bar's edge when a song starts, and lets it sink and fade as
+ * the queue runs out. The pages take or give back the bar's room at once, in one layout, instead
+ * of reflowing every frame of a height animation; while it leaves, the bar lies over the page's
+ * foot (`leaving`) and is let go once it has faded.
+ */
+function usePlayerPresence(open: boolean, bar: RefObject<HTMLElement | null>): boolean {
+	const [wasOpen, setWasOpen] = useState(open);
+	const [leaving, setLeaving] = useState(false);
+	if (wasOpen !== open) {
+		setWasOpen(open);
+		setLeaving(!(open || reducedMotion()));
+	}
+	const drawnOpen = useRef(open);
+	useLayoutEffect(() => {
+		const el = bar.current;
+		const changed = drawnOpen.current !== open;
+		drawnOpen.current = open;
+		if (!(el && changed) || reducedMotion()) {
+			return;
+		}
+		const motion = open
+			? el.animate(
+					[
+						{ translate: "0 100%", opacity: 0 },
+						{ translate: "0 0", opacity: 1 },
+					],
+					popMotion(),
+				)
+			: el.animate(
+					[
+						{ translate: "0 0", opacity: 1 },
+						{ translate: `0 ${SINK_PX}px`, opacity: 0 },
+					],
+					{
+						...LEAVE_MOTION,
+						fill: "forwards",
+					},
+				);
+		const letGo = () => setLeaving(false);
+		if (!open) {
+			motion.finished.then(letGo, () => undefined);
+		}
+		return () => motion.cancel();
+	}, [open, bar]);
+	return leaving;
+}
+
 /**
  * The player, below the pages. It slides up when a song starts and away when the queue runs out;
  * pausing keeps it. The song column lines up with the sidebar, the buttons follow it on the left,
@@ -227,16 +279,23 @@ export function PlayerBar() {
 	const cues = useTrackCues(shown?.id ?? null).data ?? NO_CUES;
 	const mainCue = cues?.find((c) => c.main) ?? null;
 	const waveform = useWaveformShown();
+	const footer = useRef<HTMLElement>(null);
+	const leaving = usePlayerPresence(open, footer);
 
 	return (
 		<div
 			inert={!open}
-			className={cn(
-				"grid shrink-0 transition-[grid-template-rows,opacity] duration-300 motion-travel motion-reduce:transition-none",
-				open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
-			)}
+			// Clips the bar below its own foot, so it rises out of the status bar's edge and sinks into it.
+			className="relative shrink-0 [clip-path:inset(-100vh_0_0_0)]"
 		>
-			<footer className="min-h-0 overflow-hidden bg-canvas">
+			<footer
+				ref={footer}
+				className={cn(
+					"bg-canvas",
+					leaving && "absolute inset-x-0 bottom-0",
+					!(open || leaving) && "hidden",
+				)}
+			>
 				{shown && waveform && <DeckEditor track={shown} />}
 				{/* Under the big waveform the bar is a strip: the deck above already takes the room. */}
 				<div className={cn(DECK_COLUMNS, "items-center", waveform ? "h-12" : "h-16")}>
