@@ -129,8 +129,29 @@ function keyAnchor(focused: Element | null, at: number): ActionAnchor | null {
  */
 function insideOpenedList(target: EventTarget | null): boolean {
 	const list = target instanceof Element ? target.closest(OPENED_LIST) : null;
-	// A list that is part of the page (the songs) is where the thing acted on is, not a popup.
-	return list !== null && list.closest("main") === null;
+	if (list === null) {
+		return false;
+	}
+	// A list that is part of the page (the songs, a list in the sidebar) is where the thing acted on
+	// is, not a popup: only a menu, or a list a control holds open (a select, suggestions), is.
+	if (list.matches("[role=menu]") && list.closest("main") === null) {
+		return true;
+	}
+	return [...document.querySelectorAll('[aria-expanded="true"][aria-controls]')].some((opener) =>
+		document.getElementById(opener.getAttribute("aria-controls") ?? "")?.contains(list),
+	);
+}
+
+/**
+ * What a card opened by a key grows out of: the control that has the focus, or nothing (it then
+ * shows in place), never a press from before the key or a selected row somewhere on the page.
+ */
+function keyOrigin(focused: Element | null, at: number): ActionOrigin | null {
+	if (focused === null || focused === document.body) {
+		return null;
+	}
+	const box = boxOf(focused);
+	return anchorable(box) ? { element: focused, box, at } : null;
 }
 
 /** Starts noting where the user acts. Returns the function that stops it. */
@@ -151,8 +172,9 @@ export function trackActionAnchors(): () => void {
 		if (event.repeat || insideOpenedList(event.target)) {
 			return;
 		}
-		last = keyAnchor(document.activeElement, performance.now());
-		lastOrigin = last && { element: last.target, box: last.box, at: last.at };
+		const at = performance.now();
+		last = keyAnchor(document.activeElement, at);
+		lastOrigin = keyOrigin(document.activeElement, at);
 	};
 	document.addEventListener("pointerdown", onPress, true);
 	document.addEventListener("contextmenu", onPress, true);
