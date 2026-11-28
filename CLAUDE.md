@@ -89,15 +89,15 @@ events, adding a command to the fake backend. The backend is fake, so anything i
   browser tooltips (`title`), `<select>`, `<datalist>` or date inputs. Use `pickPath`
   (`src/lib/file-picker.ts`), `data-hint` or `Hint`, `Select`, `SuggestInput`, `DateField`
   (`src/components/ui/`). An action worth a second thought that starts from a button uses
-  `ConfirmButton` (press twice), not a dialog; one that starts from a menu or shortcut uses
+  `ConfirmButton` (it turns into its question), not a dialog; one that starts from a menu or shortcut uses
   `askConfirm` (`src/lib/confirm.ts`). A right-click opens an app menu or, in a text field,
   `TextFieldMenu`; never the webview's. `src/lib/no-native-ui.test.ts` enforces what it can.
 - **One motion.** Never write a curve or a spring: use `motion-pop`, `motion-leave`,
   `motion-travel`, `press-squash` or `fold-in` in classes and `popMotion()`, `LEAVE_MOTION`,
   `TRAVEL_MOTION` in scripts (`src/lib/motion.ts`). Animate `transform`, `scale` and `opacity`
   only. What a click opens grows out of the thing clicked (`GrowCard`, `GrowPopup`,
-  `useGrowFromAction`). A button that asks a question turns into it (`Dialog morph`,
-  `ConfirmButton morph`, `src/lib/morph.ts`, on `MORPH_SPRING`): the card covers the button, its
+  `useGrowFromAction`). A button that asks a question turns into it (`Dialog` and
+  `ConfirmButton` do it by default; `src/lib/morph.ts`, on `MORPH_SPRING`): the card covers the button, its
   answers sit at the card's foot and take presses only once it settles, and closing fades it back
   into the button, which lands with a wobble. `src/lib/one-motion.test.ts` enforces the curves.
 - **Comments:** doc comments say what something is or why, in plain words. No change logs.

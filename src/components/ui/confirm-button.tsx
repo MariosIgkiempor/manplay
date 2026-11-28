@@ -102,13 +102,14 @@ type ConfirmButtonProps = Omit<ButtonProps, "onClick"> & {
 	destructive?: boolean;
 	onConfirm: () => void;
 	/**
-	 * The first press turns the button into a card asking the question, with the button that
-	 * does the action at its foot, away from where the first press landed.
+	 * On (the default), the press turns the button into a card asking the question, with the
+	 * button that does the action at its foot, away from where the press landed. Off, the button
+	 * arms in place and a second press confirms.
 	 */
 	morph?: boolean;
 };
 
-export function ConfirmButton({ morph = false, ...props }: ConfirmButtonProps) {
+export function ConfirmButton({ morph = true, ...props }: ConfirmButtonProps) {
 	return morph ? <MorphConfirmButton {...props} /> : <TwoPressButton {...props} />;
 }
 

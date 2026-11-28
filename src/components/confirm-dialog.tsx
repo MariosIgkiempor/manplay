@@ -104,8 +104,10 @@ function cardLook(anchored: boolean, placed: Placed | null): string {
 	if (!anchored) {
 		return "w-[28rem] max-w-[calc(100%-2rem)]";
 	}
+	// No transitions: `motion-pop` times every property, which would slide the card from where it
+	// is first laid out (the window's corner) to where it is placed.
 	return cn(
-		"w-[22rem] max-w-[calc(100%-1rem)] shadow-xl motion-pop",
+		"w-[22rem] max-w-[calc(100%-1rem)] shadow-xl motion-pop transition-none",
 		placed === null && "invisible animate-none",
 		placed?.side === "bottom" && "slide-in-from-top-1",
 		placed?.side === "top" && "slide-in-from-bottom-1",
@@ -127,11 +129,14 @@ interface DialogProps {
 	anchor?: ActionAnchor | null | undefined;
 	/** Marks the lit thing in the destructive colour: what the answer will remove. */
 	destructive?: boolean;
-	/** The button pressed turns into the question, and the answers sit where it was not. */
+	/**
+	 * Off, the question opens beside what was pressed instead of the pressed button turning into
+	 * it (see `morph.ts`). A question not opened from a button always opens beside it or centred.
+	 */
 	morph?: boolean;
 }
 
-export function Dialog({ morph = false, ...props }: DialogProps) {
+export function Dialog({ morph = true, ...props }: DialogProps) {
 	// Taken once, as the question opens: the button it grows out of, or the card it follows on.
 	const [origin] = useState(() => (morph ? morphOrigin(props.anchor) : null));
 	return origin ? <MorphDialog {...props} origin={origin} /> : <PlacedDialog {...props} />;
@@ -399,7 +404,7 @@ export function ConfirmDialog({
 	destructive = false,
 	busy = false,
 	extra,
-	morph = false,
+	morph = true,
 	onCancel,
 	onConfirm,
 }: {
@@ -412,7 +417,7 @@ export function ConfirmDialog({
 	onConfirm: () => void;
 	/** A further choice, between Cancel and the confirm button. */
 	extra?: ReactNode;
-	/** The button pressed turns into the question (see `Dialog`). */
+	/** Off, the question opens beside the button instead of the button turning into it. */
 	morph?: boolean;
 }) {
 	// Taken once, as the question opens: later presses are on the question itself.
