@@ -30,6 +30,7 @@ import {
 } from "#/lib/api.ts";
 import type { PaneSource } from "#/lib/drag-session.ts";
 import { isAudioName, parentPath, relSegments } from "#/lib/fs-path.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { applyClick, EMPTY_SELECTION, type Selection } from "#/lib/selection.ts";
 import {
 	DEFAULT_FILE_SORT,
@@ -218,6 +219,8 @@ export function RemotePane({
 	};
 	const crumbs = relSegments(ROOT, path);
 	const paneSource = useMemo<PaneSource>(() => ({ kind: "remote", id: targetId }), [targetId]);
+	// Dropped, removed and unfolded rows slide the rows round them into place.
+	const moveRows = useListMotion();
 	const drag = useFileDrag({
 		pane,
 		source: paneSource,
@@ -342,35 +345,40 @@ export function RemotePane({
 				onDrop={(ev) => drag.dropInto(ev, path)}
 			>
 				{listing?.isPending && <p className="px-3 py-2 text-muted-foreground text-sm">Loading…</p>}
-				{shown.map((r) => (
-					<RemoteRow
-						key={r.path}
-						row={r}
-						query={query}
-						selected={sel.selected.has(r.path)}
-						expanded={expanded.has(r.path)}
-						loading={expanded.has(r.path) && isLoading(r.path)}
-						playState={playStateOf(r.path)}
-						menu={menuFor(r)}
-						drag={drag}
-						onClick={(ev) =>
-							setSel((prev) =>
-								applyClick(prev, visible, r.path, {
-									shift: ev.shiftKey,
-									toggle: ev.metaKey || ev.ctrlKey,
-								}),
-							)
-						}
-						onContextMenu={() =>
-							setSel((prev) =>
-								prev.selected.has(r.path) ? prev : { selected: new Set([r.path]), anchor: r.path },
-							)
-						}
-						onOpen={() => (r.entry.isDir ? setPath(r.path) : play(r.path))}
-						onToggle={() => setOpen(r.path, !expanded.has(r.path))}
-						onPlay={() => play(r.path)}
-					/>
-				))}
+				{/* A folder opened is a new list: its rows are drawn as they are, not moved in. */}
+				<div key={path} ref={moveRows}>
+					{shown.map((r) => (
+						<RemoteRow
+							key={r.path}
+							row={r}
+							query={query}
+							selected={sel.selected.has(r.path)}
+							expanded={expanded.has(r.path)}
+							loading={expanded.has(r.path) && isLoading(r.path)}
+							playState={playStateOf(r.path)}
+							menu={menuFor(r)}
+							drag={drag}
+							onClick={(ev) =>
+								setSel((prev) =>
+									applyClick(prev, visible, r.path, {
+										shift: ev.shiftKey,
+										toggle: ev.metaKey || ev.ctrlKey,
+									}),
+								)
+							}
+							onContextMenu={() =>
+								setSel((prev) =>
+									prev.selected.has(r.path)
+										? prev
+										: { selected: new Set([r.path]), anchor: r.path },
+								)
+							}
+							onOpen={() => (r.entry.isDir ? setPath(r.path) : play(r.path))}
+							onToggle={() => setOpen(r.path, !expanded.has(r.path))}
+							onPlay={() => play(r.path)}
+						/>
+					))}
+				</div>
 				{listing?.isSuccess && entries.length === 0 && (
 					<p className="px-6 py-12 text-center text-muted-foreground text-sm">
 						This folder is empty

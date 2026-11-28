@@ -1,4 +1,5 @@
 import { Play } from "lucide-react";
+import { useCallback } from "react";
 import { AddToPlaylistMenu } from "#/components/add-to-playlist-menu.tsx";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ArtistLinks } from "#/components/artist-links.tsx";
@@ -12,6 +13,7 @@ import {
 	GROW_FROM_ATTRIBUTE,
 	GROW_OPENER_ATTRIBUTE,
 } from "#/lib/grow-card.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { GRID_PAGE_SIZE, useProgressive } from "#/lib/use-progressive.ts";
 import { GRID_ITEM_ATTRIBUTE, useTileGridKeys } from "#/lib/use-tile-grid-keys.ts";
 
@@ -88,6 +90,16 @@ function AlbumTile({
 export function AlbumGrid({ albums, targetCount, onOpen }: Props) {
 	const { shown, more, loadMore } = useProgressive(albums, (a) => a.key, GRID_PAGE_SIZE);
 	const keys = useTileGridKeys({ more, loadMore });
+	// Searching and sorting slide the tiles into their new places, across rows as well as down.
+	const moveTiles = useListMotion();
+	const { ref: gridRef } = keys;
+	const tilesRef = useCallback(
+		(grid: HTMLDivElement | null) => {
+			gridRef.current = grid;
+			return moveTiles(grid);
+		},
+		[gridRef, moveTiles],
+	);
 	if (albums.length === 0) {
 		return (
 			<EmptyState kind="search" title="No albums">
@@ -98,7 +110,7 @@ export function AlbumGrid({ albums, targetCount, onOpen }: Props) {
 	return (
 		<>
 			<div
-				ref={keys.ref}
+				ref={tilesRef}
 				{...keys.props}
 				className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-4 gap-y-6"
 			>

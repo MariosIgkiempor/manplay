@@ -49,6 +49,7 @@ import { type FsEntry, fsReveal, pathArtUrl } from "#/lib/api.ts";
 import type { IssueIndex } from "#/lib/audit.ts";
 import { LIBRARY } from "#/lib/drag-session.ts";
 import { isAudioName, joinPath, parentPath, relSegments } from "#/lib/fs-path.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { FILE_MANAGER, keyLabel, TRASH } from "#/lib/platform.ts";
 import { SEARCH_FIELD } from "#/lib/search-field.ts";
 import { applyClick, EMPTY_SELECTION, type Selection } from "#/lib/selection.ts";
@@ -247,6 +248,8 @@ export function FilePane({
 	const movable = otherPath !== null && otherPath !== path;
 	const crumbs = relSegments(root, path);
 
+	// Dropped, pasted, renamed, removed and unfolded rows slide the rows round them into place.
+	const moveRows = useListMotion();
 	const drag = useFileDrag({
 		pane,
 		source: LIBRARY,
@@ -557,54 +560,57 @@ export function FilePane({
 					onDragLeave={drag.clearDrop}
 					onDrop={(ev) => drag.dropInto(ev, path)}
 				>
-					{creatingIn === path && newFolderRow(path, 0)}
-					{shown.flatMap((r) => {
-						const row =
-							renaming === r.path ? (
-								<NameRow
-									key={r.path}
-									depth={r.depth}
-									icon={<EntryIcon entry={r.entry} />}
-									initial={r.entry.name}
-									onCancel={() => setRenaming(null)}
-									onSubmit={(newName) => submitRename(r, newName)}
-								/>
-							) : (
-								<EntryRow
-									key={r.path}
-									row={r}
-									query={query}
-									selected={selected.has(r.path)}
-									active={active}
-									expanded={expanded}
-									isLoading={isLoading}
-									health={health}
-									fixing={fixing}
-									onFix={onFix}
-									issueOpen={issueNav.issueOpen === r.path}
-									onIssueOpen={(open) => issueNav.toggleIssue(r.path, open)}
-									clipboard={clipboard}
-									dropTarget={drag.dropTarget}
-									dropOp={drag.dropOp}
-									carried={drag.carried.has(r.path)}
-									playState={playStateOf(r.path)}
-									onPlay={isSong(r) ? () => play(r) : undefined}
-									onToggle={() => setOpen(r.path, !expanded.has(r.path))}
-									onDragStart={(ev) => drag.dragStart(ev, r.path)}
-									onDragEnd={drag.dragEnd}
-									onClick={(ev) => onRowClick(r, ev)}
-									onOpen={() => enter(r)}
-									onDragOver={(ev) => drag.allowDrop(ev, r.path)}
-									onDragLeave={drag.clearDrop}
-									onDrop={(ev) => drag.dropInto(ev, r.path)}
-									menu={menuFor(r)}
-									onContextMenu={() => selectForMenu(r)}
-								/>
-							);
-						return r.entry.isDir && creatingIn === r.path
-							? [row, newFolderRow(r.path, r.depth + 1)]
-							: [row];
-					})}
+					{/* A folder opened is a new list: its rows are drawn as they are, not moved in. */}
+					<div key={path} ref={moveRows}>
+						{creatingIn === path && newFolderRow(path, 0)}
+						{shown.flatMap((r) => {
+							const row =
+								renaming === r.path ? (
+									<NameRow
+										key={r.path}
+										depth={r.depth}
+										icon={<EntryIcon entry={r.entry} />}
+										initial={r.entry.name}
+										onCancel={() => setRenaming(null)}
+										onSubmit={(newName) => submitRename(r, newName)}
+									/>
+								) : (
+									<EntryRow
+										key={r.path}
+										row={r}
+										query={query}
+										selected={selected.has(r.path)}
+										active={active}
+										expanded={expanded}
+										isLoading={isLoading}
+										health={health}
+										fixing={fixing}
+										onFix={onFix}
+										issueOpen={issueNav.issueOpen === r.path}
+										onIssueOpen={(open) => issueNav.toggleIssue(r.path, open)}
+										clipboard={clipboard}
+										dropTarget={drag.dropTarget}
+										dropOp={drag.dropOp}
+										carried={drag.carried.has(r.path)}
+										playState={playStateOf(r.path)}
+										onPlay={isSong(r) ? () => play(r) : undefined}
+										onToggle={() => setOpen(r.path, !expanded.has(r.path))}
+										onDragStart={(ev) => drag.dragStart(ev, r.path)}
+										onDragEnd={drag.dragEnd}
+										onClick={(ev) => onRowClick(r, ev)}
+										onOpen={() => enter(r)}
+										onDragOver={(ev) => drag.allowDrop(ev, r.path)}
+										onDragLeave={drag.clearDrop}
+										onDrop={(ev) => drag.dropInto(ev, r.path)}
+										menu={menuFor(r)}
+										onContextMenu={() => selectForMenu(r)}
+									/>
+								);
+							return r.entry.isDir && creatingIn === r.path
+								? [row, newFolderRow(r.path, r.depth + 1)]
+								: [row];
+						})}
+					</div>
 					<PaneEmpty
 						empty={listing?.isSuccess === true && listed.length === 0 && creatingIn !== path}
 						noMatch={matches === 0}

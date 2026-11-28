@@ -17,6 +17,7 @@ import {
 	sharePreview,
 	type TagChoice,
 } from "#/lib/api.ts";
+import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { useDefaultScope, useSharingOn } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -380,8 +381,9 @@ export function HiddenItems({
 	if (items.length === 0) {
 		return null;
 	}
+	// Its rows are rows of the sidebar's list too: opening, unhiding and hiding slide them in place.
 	return (
-		<div>
+		<div {...LIST_GROUP}>
 			<button
 				type="button"
 				aria-expanded={open}

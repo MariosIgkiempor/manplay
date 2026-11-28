@@ -194,6 +194,29 @@ describe("edits", () => {
 		expect(found.options.length).toBeGreaterThan(0);
 	});
 
+	it("moves a folder dropped into another, and takes trashed files out of the library", async () => {
+		const root = (await api.getLibraryRoot()) ?? "";
+		const [first, second] = (await api.fsList(root)).filter((entry) => entry.isDir);
+		if (first === undefined || second === undefined) {
+			throw new Error("the library needs two folders");
+		}
+		await api.fsMove([`${root}/${second.name}`], `${root}/${first.name}`);
+		const names = (await api.fsList(root)).map((entry) => entry.name);
+		expect(names).not.toContain(second.name);
+		expect((await api.fsList(`${root}/${first.name}`)).map((entry) => entry.name)).toContain(
+			second.name,
+		);
+		await api.fsTrash([`${root}/${first.name}`]);
+		expect((await api.fsList(root)).map((entry) => entry.name)).not.toContain(first.name);
+	});
+
+	it("hides a playlist and brings it back", async () => {
+		await api.setItemHidden("playlist", 1, true);
+		expect((await api.listPlaylists()).find((p) => p.id === 1)?.hidden).toBe(true);
+		await api.setItemHidden("playlist", 1, false);
+		expect((await api.listPlaylists()).find((p) => p.id === 1)?.hidden).toBe(false);
+	});
+
 	it("keeps a display setting", async () => {
 		await api.setUiSetting("sort", { key: "bpm", desc: true });
 		expect(await api.getUiSetting("sort")).toEqual({ key: "bpm", desc: true });

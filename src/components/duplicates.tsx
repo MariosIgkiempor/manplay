@@ -45,6 +45,7 @@ import {
 } from "#/lib/duplicates.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { baseName, relSegments } from "#/lib/fs-path.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { FILE_MANAGER, TRASH } from "#/lib/platform.ts";
 import {
 	useAudit,
@@ -513,7 +514,7 @@ function DuplicateList({ groups }: { groups: readonly DuplicateGroup[] }) {
 		);
 	}
 	return (
-		<div className="space-y-3">
+		<div {...LIST_GROUP} className="space-y-3">
 			<PlanBar plan={plan} onReview={() => setReviewing(true)} />
 			{trash.isError && <ErrorLine>{String(trash.error)}</ErrorLine>}
 			{report && <TrashResult report={report} />}
@@ -533,7 +534,7 @@ function DuplicateList({ groups }: { groups: readonly DuplicateGroup[] }) {
 function CarryList({ items }: { items: readonly CarryCandidate[] }) {
 	const decide = useCarryDecision();
 	return (
-		<div className="space-y-3">
+		<div {...LIST_GROUP} className="space-y-3">
 			{decide.isError && <ErrorLine>{String(decide.error)}</ErrorLine>}
 			<ProblemList
 				title="Re-encoded"
@@ -587,10 +588,12 @@ function CarryList({ items }: { items: readonly CarryCandidate[] }) {
 export function DuplicatesPanel() {
 	const groups = useDuplicates().data ?? [];
 	const carry = useCarryCandidates().data ?? [];
+	// A group settled leaves, and the groups below close up; each card's rows move on their own.
+	const moveCards = useListMotion();
 	return (
 		<>
 			<PanelBarTitle>Duplicates</PanelBarTitle>
-			<div className="space-y-6 pb-5">
+			<div ref={moveCards} className="space-y-6 pb-5">
 				{groups.length > 0 ? (
 					<DuplicateList groups={groups} />
 				) : (

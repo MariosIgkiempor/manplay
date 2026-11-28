@@ -1,9 +1,11 @@
 import type {
 	DeleteHold,
+	DuplicateGroup,
 	ExportSelection,
 	FileRemoval,
 	FsEntry,
 	IgnoreRule,
+	ItemKind,
 	LibraryChangeBatch,
 	Scope,
 	SmartListing,
@@ -106,6 +108,8 @@ interface State {
 	/** Destination-only files ignored, by destination. */
 	ignored: Map<number, IgnoreRule[]>;
 	analysis: { keyFormat: "musical" | "camelot"; replaceEdits: boolean };
+	/** Paths sent to the Trash: files from the Files page and copies of duplicates. */
+	trashed: Set<string>;
 }
 
 function createState(scenario: Scenario): State {
@@ -135,6 +139,7 @@ function createState(scenario: Scenario): State {
 		defaultScope: "shared",
 		ignored: new Map(),
 		analysis: { keyFormat: "camelot", replaceEdits: false },
+		trashed: new Set(),
 	};
 }
 
@@ -382,6 +387,38 @@ function settleStreamed(state: State, choice: unknown): null {
 	return null;
 }
 
+/** The groups of duplicates still holding two or more copies outside the Trash. */
+function untrashedDuplicates(state: State): DuplicateGroup[] {
+	return buildDuplicates(state.tracks)
+		.map((group) => ({ ...group, tracks: group.tracks.filter((t) => !state.trashed.has(t.path)) }))
+		.filter((group) => group.tracks.length > 1);
+}
+
+/** Whether `path` is `folder` or inside it. */
+function isWithin(path: string, folder: string): boolean {
+	return path === folder || path.startsWith(`${folder}/`);
+}
+
+/** Moves the songs at or under each of `paths` into the folder `dest`, as `fs_move` does. */
+function moveFiles(state: State, paths: readonly string[], dest: string) {
+	for (const from of paths) {
+		const to = `${dest}/${from.slice(from.lastIndexOf("/") + 1)}`;
+		for (const track of state.tracks) {
+			if (isWithin(track.path, from)) {
+				track.path = to + track.path.slice(from.length);
+			}
+		}
+	}
+}
+
+/** Takes the songs at or under each of `paths` out of the library, as `fs_trash` does. */
+function trashFiles(state: State, paths: readonly string[]) {
+	for (const path of paths) {
+		state.trashed.add(path);
+	}
+	state.tracks = state.tracks.filter((track) => !paths.some((path) => isWithin(track.path, path)));
+}
+
 function libraryCommands(state: State): Record<string, Command> {
 	return {
 		list_tracks: () => state.tracks,
@@ -390,12 +427,15 @@ function libraryCommands(state: State): Record<string, Command> {
 			state.newerLibrary ? { found: SCHEMA_VERSION + 1, supported: SCHEMA_VERSION } : null,
 		library_status: () => ({ missing: state.tracks.length > 0 ? 2 : 0, graceDays: 30 }),
 		list_missing: () => buildMissing(state.tracks).filter(() => state.tracks.length > 0),
-		list_duplicates: () => (state.tracks.length > 0 ? buildDuplicates(state.tracks) : []),
+		list_duplicates: () => (state.tracks.length > 0 ? untrashedDuplicates(state) : []),
 		trash_duplicates: (args) => {
 			const groups = (args.get("groups") ?? []) as { keep: string; trash: string[] }[];
 			const paths = groups.flatMap((g) => g.trash);
 			// A second numbered copy stands in for a false match, so the report's skipped list shows.
 			const differs = (p: string) => p.includes(" (2)");
+			for (const path of paths.filter((p) => !differs(p))) {
+				state.trashed.add(path);
+			}
 			return {
 				trashed: paths.filter((p) => !differs(p)),
 				skipped: paths
@@ -676,6 +716,19 @@ function lookupSongs(state: State, paths: string[]) {
 function tagCommands(state: State): Record<string, Command> {
 	return {
 		list_tags: () => state.tags,
+		set_item_hidden: (args) => {
+			const id = count(args.get("id"));
+			const hidden = args.get("hidden") === true;
+			const byKind: Record<ItemKind, { id: number; hidden?: boolean | undefined }[]> = {
+				tag: state.tags,
+				playlist: state.playlists.map((entry) => entry.playlist),
+				smart_playlist: state.smart,
+			};
+			const items = byKind[text(args.get("kind")) as ItemKind] ?? [];
+			for (const item of items.filter((candidate) => candidate.id === id)) {
+				item.hidden = hidden;
+			}
+		},
 		create_tag: (args) => tagTracks(state, text(args.get("name")), []),
 		tag_tracks: (args) => tagTracks(state, text(args.get("name")), numbers(args.get("trackIds"))),
 		untag_track: (args) => untagTrack(state, text(args.get("name")), count(args.get("trackId"))),
@@ -1175,6 +1228,8 @@ function importCommands(state: State): Record<string, Command> {
 		fs_make_dir: (args) => `${text(args.get("parent"))}/${text(args.get("name"))}`,
 		fs_rename: (args) => text(args.get("path")),
 		fs_copy: () => [],
+		fs_move: (args) => moveFiles(state, strings(args.get("paths")), text(args.get("dest"))),
+		fs_trash: (args) => trashFiles(state, strings(args.get("paths"))),
 	};
 }
 
@@ -1239,12 +1294,9 @@ const ACCEPTED = new Set([
 	"sync_rescan",
 	"share_item",
 	"make_private",
-	"set_item_hidden",
 	"restore_deleted",
 	"resolve_clash",
 	"fs_reveal",
-	"fs_trash",
-	"fs_move",
 	"open_privacy_settings",
 	"audit_place",
 	"tag_value_create",
