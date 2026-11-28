@@ -29,7 +29,13 @@ import {
 	type Tag as TagItem,
 } from "#/lib/api.ts";
 import { useTracks } from "#/lib/queries.ts";
-import { groupShown, holdsOpenTag } from "#/lib/sidebar-hold.ts";
+import {
+	type GroupRows,
+	groupRows,
+	onOpenTagPath,
+	rowsShown,
+	subtagRows,
+} from "#/lib/sidebar-hold.ts";
 import { buildTagTree, TAG_SEP, type TagNode, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { useItemSharing, useNewItemScope } from "#/lib/use-item-sharing.tsx";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
@@ -165,7 +171,7 @@ export function SidebarTagTree() {
 	const [closed, setClosed] = useStoredFlag("manplay.sidebar.tagsClosed");
 	const openTagMatch = matchRoute({ to: "/tags/$", fuzzy: true });
 	const openTag = openTagMatch ? (openTagMatch._splat ?? null) : null;
-	const shown = groupShown(!closed, openTag !== null);
+	const groupMode = groupRows(!closed, openTag !== null);
 	const startTag = (parent: TagNode) => {
 		const key = parent.name.toLowerCase();
 		if (!open.has(key)) {
@@ -213,11 +219,12 @@ export function SidebarTagTree() {
 			return next;
 		});
 
-	const rows = (nodes: TagNode[], depth: number) =>
-		nodes.map((n) => {
+	/** The tag rows to draw, `which` of `nodes`: a folded tag shows only the open tag's path. */
+	const rows = (nodes: TagNode[], depth: number, which: GroupRows = "all") =>
+		rowsShown(which, nodes, (n) => onOpenTagPath(n.name, openTag)).map((n) => {
 			const key = n.name.toLowerCase();
 			const isOpen = open.has(key);
-			const childrenShown = groupShown(isOpen, holdsOpenTag(n.name, openTag));
+			const childRows = subtagRows(which, n.name, isOpen, openTag);
 			const active = !!matchRoute({ to: "/tags/$", params: { _splat: n.name } });
 			const pad = CHILD_PAD + depth * 14;
 			return (
@@ -285,7 +292,7 @@ export function SidebarTagTree() {
 						</div>
 					</RowMenu>
 					{adding === key && newTagRow(n, depth + 1)}
-					{childrenShown && rows(n.children, depth + 1)}
+					{rows(n.children, depth + 1, childRows)}
 				</div>
 			);
 		});
@@ -296,7 +303,7 @@ export function SidebarTagTree() {
 				label="Tags"
 				icon={<Tag />}
 				open={!closed}
-				shown={shown}
+				shown={groupMode !== "none"}
 				onToggle={() => setClosed(!closed)}
 				action={
 					<AddButton
@@ -309,9 +316,9 @@ export function SidebarTagTree() {
 					/>
 				}
 			/>
-			{shown && adding === "" && newTagRow(undefined, 0)}
-			{shown && rows(tree, 0)}
-			{shown && (
+			{groupMode === "all" && adding === "" && newTagRow(undefined, 0)}
+			{rows(tree, 0, groupMode)}
+			{groupMode === "all" && (
 				<HiddenItems
 					items={hiddenTags.map((t) => ({
 						key: String(t.id),

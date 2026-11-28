@@ -23,7 +23,7 @@ export function GroupHeading({
 	icon: ReactNode;
 	/** As the user left it; the chevron shows this. */
 	open: boolean;
-	/** Whether its rows show: also while it holds the open page, folded or not (`groupShown`). */
+	/** Whether its rows show: also while it holds the open page, folded or not (`groupRows`). */
 	shown?: boolean;
 	onToggle: () => void;
 	action?: ReactNode;

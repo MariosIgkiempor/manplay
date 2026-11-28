@@ -18,7 +18,7 @@ import {
 } from "#/components/sidebar-row.ts";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { deleteSmartPlaylist, type SmartListing } from "#/lib/api.ts";
-import { groupShown } from "#/lib/sidebar-hold.ts";
+import { groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
 import { useItemSharing } from "#/lib/use-item-sharing.tsx";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
 import { SMART_KEY, useCreateSmartPlaylist, useSmartPlaylists } from "#/lib/use-smart.ts";
@@ -34,7 +34,8 @@ export function SidebarSmartPlaylists() {
 	const [closed, setClosed] = useStoredFlag("manplay.sidebar.smartClosed");
 	const m = matchRoute({ to: "/smart/$id" });
 	const active = m ? Number(m.id) : null;
-	const shown = groupShown(!closed, active !== null);
+	const rows = groupRows(!closed, active !== null);
+	const shownAll = rows === "all";
 	const remove = useMutation({
 		mutationFn: (id: number) => deleteSmartPlaylist(id),
 		// Its open page leaves first, so what scrolls away is the playlist, not the page for a missing one.
@@ -62,7 +63,7 @@ export function SidebarSmartPlaylists() {
 				label="Smart playlists"
 				icon={<Sparkles />}
 				open={!closed}
-				shown={shown}
+				shown={rows !== "none"}
 				onToggle={() => setClosed(!closed)}
 				action={
 					<AddButton
@@ -75,12 +76,12 @@ export function SidebarSmartPlaylists() {
 					/>
 				}
 			/>
-			{shown && everything.length === 0 && (
+			{shownAll && everything.length === 0 && (
 				<p className="py-1 pr-2 text-muted-foreground text-xs" style={{ paddingLeft: CHILD_PAD }}>
 					Playlists that fill themselves from tags and filters.
 				</p>
 			)}
-			{(shown ? visible : []).map((p) => (
+			{rowsShown(rows, visible, (p) => p.id === active).map((p) => (
 				<RowMenu
 					key={p.id}
 					label={p.name}
@@ -110,7 +111,7 @@ export function SidebarSmartPlaylists() {
 					</div>
 				</RowMenu>
 			))}
-			{shown && (
+			{shownAll && (
 				<HiddenItems
 					items={everything
 						.filter((p) => p.hidden)

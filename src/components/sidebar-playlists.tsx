@@ -28,7 +28,7 @@ import {
 	renamePlaylist,
 } from "#/lib/api.ts";
 import { useLibraryHome, useSetPlaylistKept } from "#/lib/queries.ts";
-import { groupShown } from "#/lib/sidebar-hold.ts";
+import { groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
 import { useItemSharing, useNewItemScope } from "#/lib/use-item-sharing.tsx";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
 
@@ -109,7 +109,9 @@ export function SidebarPlaylists() {
 	const hidden = everything.filter((p) => p.hidden);
 	const m = matchRoute({ to: "/playlists/$id" });
 	const active = m ? Number(m.id) : null;
-	const shown = groupShown(!closed, active !== null);
+	const rows = groupRows(!closed, active !== null);
+	const shown = rows !== "none";
+	const shownAll = rows === "all";
 	const error =
 		[actions.rename, actions.duplicate, actions.remove].find((x) => x.isError)?.error ??
 		sharing.error;
@@ -139,7 +141,7 @@ export function SidebarPlaylists() {
 					/>
 				}
 			/>
-			{shown && adding && (
+			{shownAll && adding && (
 				<NewRow
 					icon={<ListMusic />}
 					indent={CHILD_PAD}
@@ -157,79 +159,78 @@ export function SidebarPlaylists() {
 					}}
 				/>
 			)}
-			{shown &&
-				all.map((p) => (
-					<RowMenu
-						key={p.id}
-						label={p.name}
-						items={[
-							{
-								label: "Play",
-								icon: <Play />,
-								disabled: p.trackCount === 0,
-								onSelect: () => void actions.play(p),
-							},
-							"separator",
-							{ label: "Rename", icon: <PencilLine />, onSelect: () => setRenaming(p.id) },
-							{
-								label: "Duplicate",
-								icon: <Copy />,
-								disabled: actions.duplicate.isPending,
-								onSelect: () => actions.duplicate.mutate({ p, all: everything }),
-							},
-							"separator",
-							streaming && {
-								label: p.kept ? "Stop keeping songs on this device" : "Keep songs on this device",
-								icon: <CloudDownload />,
-								onSelect: () => setKept.mutate({ id: p.id, kept: !p.kept }),
-							},
-							...sharing.entries(itemOf(p)),
-							"separator",
-							{
-								label: "Delete…",
-								icon: <Trash2 />,
-								destructive: true,
-								onSelect: () => setDeleting(p),
-							},
-						]}
-					>
-						<div className={rowClass(active === p.id)}>
-							{renaming === p.id ? (
-								<div
-									className="flex min-w-0 flex-1 items-center gap-2 py-0.5"
-									style={{ paddingLeft: CHILD_PAD }}
-								>
-									<ListMusic className="size-4 shrink-0 text-muted-foreground" />
-									<InlineInput
-										initial={p.name}
-										label={`Rename ${p.name}`}
-										parse={nonBlank}
-										onCancel={() => setRenaming(null)}
-										onCommit={(name) => {
-											setRenaming(null);
-											actions.rename.mutate({ id: p.id, name });
-										}}
-									/>
-								</div>
-							) : (
-								<Link
-									to="/playlists/$id"
-									params={{ id: String(p.id) }}
-									className={rowBase}
-									{...pageRow(p.name)}
-									style={{ paddingLeft: CHILD_PAD }}
-									onDoubleClick={() => setRenaming(p.id)}
-								>
-									<ListMusic className="size-4 shrink-0 opacity-70" />
-									<span className="min-w-0 truncate">{p.name}</span>
-									<ScopeMark scope={p.scope ?? "shared"} held={p.held ?? false} />
-									<RowCount n={p.trackCount} />
-								</Link>
-							)}
-						</div>
-					</RowMenu>
-				))}
-			{shown && (
+			{rowsShown(rows, all, (p) => p.id === active).map((p) => (
+				<RowMenu
+					key={p.id}
+					label={p.name}
+					items={[
+						{
+							label: "Play",
+							icon: <Play />,
+							disabled: p.trackCount === 0,
+							onSelect: () => void actions.play(p),
+						},
+						"separator",
+						{ label: "Rename", icon: <PencilLine />, onSelect: () => setRenaming(p.id) },
+						{
+							label: "Duplicate",
+							icon: <Copy />,
+							disabled: actions.duplicate.isPending,
+							onSelect: () => actions.duplicate.mutate({ p, all: everything }),
+						},
+						"separator",
+						streaming && {
+							label: p.kept ? "Stop keeping songs on this device" : "Keep songs on this device",
+							icon: <CloudDownload />,
+							onSelect: () => setKept.mutate({ id: p.id, kept: !p.kept }),
+						},
+						...sharing.entries(itemOf(p)),
+						"separator",
+						{
+							label: "Delete…",
+							icon: <Trash2 />,
+							destructive: true,
+							onSelect: () => setDeleting(p),
+						},
+					]}
+				>
+					<div className={rowClass(active === p.id)}>
+						{renaming === p.id ? (
+							<div
+								className="flex min-w-0 flex-1 items-center gap-2 py-0.5"
+								style={{ paddingLeft: CHILD_PAD }}
+							>
+								<ListMusic className="size-4 shrink-0 text-muted-foreground" />
+								<InlineInput
+									initial={p.name}
+									label={`Rename ${p.name}`}
+									parse={nonBlank}
+									onCancel={() => setRenaming(null)}
+									onCommit={(name) => {
+										setRenaming(null);
+										actions.rename.mutate({ id: p.id, name });
+									}}
+								/>
+							</div>
+						) : (
+							<Link
+								to="/playlists/$id"
+								params={{ id: String(p.id) }}
+								className={rowBase}
+								{...pageRow(p.name)}
+								style={{ paddingLeft: CHILD_PAD }}
+								onDoubleClick={() => setRenaming(p.id)}
+							>
+								<ListMusic className="size-4 shrink-0 opacity-70" />
+								<span className="min-w-0 truncate">{p.name}</span>
+								<ScopeMark scope={p.scope ?? "shared"} held={p.held ?? false} />
+								<RowCount n={p.trackCount} />
+							</Link>
+						)}
+					</div>
+				</RowMenu>
+			))}
+			{shownAll && (
 				<HiddenItems
 					items={hidden.map((p) => ({ key: String(p.id), name: p.name, item: itemOf(p) }))}
 					onUnhide={sharing.unhide}

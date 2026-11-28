@@ -37,7 +37,7 @@ import { compactCount as compact, formatBytes } from "#/lib/format.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
 import { useClashes, useSyncScans, useSyncTargets } from "#/lib/queries.ts";
 import { CLASHES_ANCHOR } from "#/lib/settings-sections.ts";
-import { groupShown } from "#/lib/sidebar-hold.ts";
+import { type GroupRows, groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
 import { type DestinationStatus, destinationStatus } from "#/lib/sync-status.ts";
 import { useAddImportFolder, useImportFolders, useImportNewCount } from "#/lib/use-import.ts";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
@@ -212,11 +212,15 @@ function PendingCount({ count, what }: { count: number | null; what: string }) {
 	);
 }
 
-function ImportItems() {
+function ImportItems({ rows }: { rows: GroupRows }) {
 	const folders = useImportFolders().data ?? [];
+	const matchRoute = useRowMatch();
+	const onPage = matchRoute({ to: "/import/$folderId" });
+	// The URL holds the id as text; compare it as a number.
+	const isOpenPage = (f: ImportFolder) => onPage !== false && Number(onPage.folderId) === f.id;
 	return (
 		<>
-			{folders.map((f) => (
+			{rowsShown(rows, folders, isOpenPage).map((f) => (
 				<ImportFolderItem key={f.id} folder={f} />
 			))}
 		</>
@@ -295,7 +299,7 @@ function ScanIndicator({ status }: { status: DestinationStatus | null }) {
 	);
 }
 
-function ExportItems() {
+function ExportItems({ rows }: { rows: GroupRows }) {
 	const navigate = useNavigate();
 	const matchRoute = useRowMatch();
 	const scans = useSyncScans().data;
@@ -313,7 +317,11 @@ function ExportItems() {
 	});
 	return (
 		<>
-			{targets.map((t) => {
+			{rowsShown(
+				rows,
+				targets,
+				(t) => matchTarget !== false && Number(matchTarget.targetId) === t.id,
+			).map((t) => {
 				const status = destinationStatus(scans, t.id);
 				const open = () => void navigate({ to: "/export/$targetId", params: { targetId: t.id } });
 				return (
@@ -368,7 +376,9 @@ function ExportItems() {
 				);
 			})}
 			{removal.dialog}
-			{drives.map((d) => (
+			{rowsShown(rows, drives, (d) =>
+				Boolean(matchRoute({ to: "/export/usb", search: { mount: d.mount } })),
+			).map((d) => (
 				<ChildRow
 					key={d.mount}
 					brand="usb"
@@ -420,8 +430,8 @@ export function SidebarSync() {
 	const [importClosed, setImportClosed] = useStoredFlag("manplay.sidebar.importClosed");
 	const [exportClosed, setExportClosed] = useStoredFlag("manplay.sidebar.exportClosed");
 	const matchRoute = useRowMatch();
-	const importShown = groupShown(!importClosed, Boolean(matchRoute({ to: "/import/$folderId" })));
-	const exportShown = groupShown(
+	const importRows = groupRows(!importClosed, Boolean(matchRoute({ to: "/import/$folderId" })));
+	const exportRows = groupRows(
 		!exportClosed,
 		Boolean(
 			matchRoute({ to: "/export/$targetId", fuzzy: true }) || matchRoute({ to: "/export/usb" }),
@@ -436,7 +446,7 @@ export function SidebarSync() {
 				label="Import"
 				icon={<Download />}
 				open={!importClosed}
-				shown={importShown}
+				shown={importRows !== "none"}
 				onToggle={() => setImportClosed(!importClosed)}
 				action={
 					<AddButton
@@ -451,13 +461,13 @@ export function SidebarSync() {
 					/>
 				}
 			/>
-			{importShown && <ImportItems />}
+			<ImportItems rows={importRows} />
 			<GroupHeading
 				to="/export"
 				label="Export"
 				icon={<Upload />}
 				open={!exportClosed}
-				shown={exportShown}
+				shown={exportRows !== "none"}
 				onToggle={() => setExportClosed(!exportClosed)}
 				action={
 					<AddButton
@@ -467,7 +477,7 @@ export function SidebarSync() {
 					/>
 				}
 			/>
-			{exportShown && <ExportItems />}
+			<ExportItems rows={exportRows} />
 		</section>
 	);
 }
