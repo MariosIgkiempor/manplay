@@ -8,6 +8,7 @@ import { GrowCard } from "#/components/ui/grow-card.tsx";
 import { type DetailOrigin, type DetailView, useDetail } from "#/context/detail-context.ts";
 import { useStatusScopeHandlers } from "#/context/status-context.ts";
 import { detailCardWidth, detailLabel } from "#/lib/detail-views.ts";
+import { pinIntoPane } from "#/lib/use-pane-presence.ts";
 
 /** A card on show: the view in it, and what it grew out of. */
 interface Card {
@@ -83,7 +84,13 @@ export function DetailCard(): ReactNode {
 								size="icon-sm"
 								aria-label="Pin beside the page"
 								data-hint="Keep this open beside the page, in the side panel"
-								onClick={detail.pin}
+								onClick={(e) => {
+									const frame = e.currentTarget.closest("[data-grow-card]")?.firstElementChild;
+									if (frame) {
+										pinIntoPane(frame);
+									}
+									detail.pin();
+								}}
 							>
 								<Pin />
 							</Button>
