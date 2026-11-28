@@ -38,6 +38,7 @@ import { usePlayer } from "#/context/player-context.ts";
 import { albumKey } from "#/lib/albums.ts";
 import { type FixReport, listTags, type Track, tagValues } from "#/lib/api.ts";
 import { duration } from "#/lib/format.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { FRAME, PAGE_BODY, WELL_ROWS } from "#/lib/page-layout.ts";
 import { useTagDatabaseOps, useTracks } from "#/lib/queries.ts";
 import { type ListSort, VALUE_SORTS, type ValueSort } from "#/lib/sorting.ts";
@@ -170,6 +171,9 @@ export function TagDatabase() {
 	const shown = useMemo(() => sorted(matching(items, query), sort), [items, query, sort]);
 	// Rows are drawn a page at a time as the list scrolls; counts and search use every value.
 	const page = useProgressive(shown, (i) => i.value);
+	// Searching, sorting, adding, renaming and deleting values, and notices above them, slide the
+	// rows into their new places.
+	const moveRows = useListMotion();
 	const countOf = (names: string[]) =>
 		items.filter((i) => names.some((n) => same(n, i.value))).reduce((sum, i) => sum + i.count, 0);
 	const openValue = detail.view?.kind === "value" ? detail.view : null;
@@ -284,7 +288,7 @@ export function TagDatabase() {
 				}
 			/>
 
-			<div className={cn("space-y-3", PAGE_BODY)}>
+			<div ref={moveRows} className={cn("space-y-3", PAGE_BODY)}>
 				<Notices notice={notice} error={ops.migrate.error ?? ops.create.error} />
 				{!loading && unused > 0 && (
 					<p className="text-muted-foreground text-xs">
@@ -295,8 +299,8 @@ export function TagDatabase() {
 				{!loading && shown.length === 0 && !creating && (
 					<NoValues label={label} isLibrary={isLibrary} searching={items.length > 0} />
 				)}
-				<div className={cn(FRAME, "has-[>div:empty]:hidden")}>
-					<div className={cn(WELL_ROWS, "empty:hidden")}>
+				<div {...LIST_GROUP} className={cn(FRAME, "has-[>div:empty]:hidden")}>
+					<div {...LIST_GROUP} className={cn(WELL_ROWS, "empty:hidden")}>
 						{creating && (
 							<NewValueRow
 								existing={items}

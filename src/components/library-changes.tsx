@@ -24,6 +24,7 @@ import {
 	removalsTitle,
 	removedBy,
 } from "#/lib/library-changes.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { TRASH } from "#/lib/platform.ts";
 import {
 	useDecideDeletes,
@@ -194,7 +195,7 @@ function RemovedSongs({ removals }: { removals: FileRemoval[] }) {
 					keep them and every device has them again.
 				</p>
 			</div>
-			<ul className="space-y-1.5">
+			<ul {...LIST_GROUP} className="space-y-1.5">
 				{shown.map((removal) => (
 					<li key={removal.audioFp} className="flex items-center gap-2 text-sm">
 						<div className="min-w-0 flex-1">
@@ -292,6 +293,8 @@ export function LibraryChanges() {
 	const batches = useLibraryChanges().data ?? [];
 	const hold = useLibrarySyncStatus().data?.hold ?? null;
 	const removals = useFileRemovals().data ?? [];
+	// Settled choices and new syncs slide the cards and songs around them into their new places.
+	const moveCards = useListMotion();
 	const waiting = hold !== null || removals.length > 0;
 	return (
 		<Page
@@ -304,27 +307,29 @@ export function LibraryChanges() {
 				)
 			}
 		>
-			{waiting && (
-				<Section title="Waiting for your choice">
-					{hold && <HeldDeletions hold={hold} />}
-					{removals.length > 0 && <RemovedSongs removals={removals} />}
-				</Section>
-			)}
-			{batches.length === 0 ? (
-				!waiting && (
-					<EmptyState icon={<ArrowDownToLine />} title="Nothing changed">
-						What other devices change in the shared library shows here for 30 days.
-					</EmptyState>
-				)
-			) : (
-				<Section title="Last 30 days">
-					<WellCard rows>
-						{batches.map((batch) => (
-							<BatchRow key={batch.id} batch={batch} />
-						))}
-					</WellCard>
-				</Section>
-			)}
+			<div ref={moveCards} className="space-y-8">
+				{waiting && (
+					<Section title="Waiting for your choice">
+						{hold && <HeldDeletions hold={hold} />}
+						{removals.length > 0 && <RemovedSongs removals={removals} />}
+					</Section>
+				)}
+				{batches.length === 0 ? (
+					!waiting && (
+						<EmptyState icon={<ArrowDownToLine />} title="Nothing changed">
+							What other devices change in the shared library shows here for 30 days.
+						</EmptyState>
+					)
+				) : (
+					<Section title="Last 30 days">
+						<WellCard rows>
+							{batches.map((batch) => (
+								<BatchRow key={batch.id} batch={batch} />
+							))}
+						</WellCard>
+					</Section>
+				)}
+			</div>
 		</Page>
 	);
 }

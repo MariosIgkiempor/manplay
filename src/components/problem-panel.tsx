@@ -2,6 +2,7 @@ import { ArrowLeft, Check, CircleCheck, CircleDashed, RefreshCw, Trash2 } from "
 import type { ReactNode } from "react";
 import { EmptyState } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { FRAME, WELL_ROWS } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -62,6 +63,8 @@ export function ProblemList({
 	action?: ReactNode;
 	children: ReactNode;
 }) {
+	// Fixed files leave, and the rest close up, as they slide into their new places.
+	const moveRows = useListMotion();
 	return (
 		// The app's one card: the title on the frame's lip, the rows in its well.
 		<section aria-label={title} className={FRAME}>
@@ -74,7 +77,9 @@ export function ProblemList({
 				</h2>
 				{action}
 			</header>
-			<ul className={WELL_ROWS}>{children}</ul>
+			<ul ref={moveRows} className={WELL_ROWS}>
+				{children}
+			</ul>
 		</section>
 	);
 }

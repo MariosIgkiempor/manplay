@@ -1,6 +1,13 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Activity, ArrowRight, Clock, Cloud, Disc3, KeyRound, Pause, Play, X } from "lucide-react";
-import { type KeyboardEvent, type MouseEvent, type ReactNode, useContext, useState } from "react";
+import {
+	type KeyboardEvent,
+	type MouseEvent,
+	type ReactNode,
+	useCallback,
+	useContext,
+	useState,
+} from "react";
 import { AddToPlaylistMenu } from "#/components/add-to-playlist-menu.tsx";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ArtistLinks } from "#/components/artist-links.tsx";
@@ -21,6 +28,7 @@ import {
 	GROW_OPENER_ATTRIBUTE,
 } from "#/lib/grow-card.ts";
 import { KEY_LIST_ATTRIBUTE, typingKey } from "#/lib/keyboard.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { camelot, formatBpm, keyName, normalizeKey } from "#/lib/musical-key.ts";
 import { FRAME, WELL_ROWS } from "#/lib/page-layout.ts";
 import { useTracks } from "#/lib/queries.ts";
@@ -630,6 +638,16 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 		showUpTo: page.showUpTo,
 		canOpen: rest.rowMenu === undefined,
 	});
+	// Sorting, filtering and removing songs slide the rows on screen into their new places.
+	const moveRows = useListMotion();
+	const { listRef } = keys;
+	const listboxRef = useCallback(
+		(list: HTMLDivElement | null) => {
+			listRef.current = list;
+			return moveRows(list);
+		},
+		[listRef, moveRows],
+	);
 	if (tracks.length === 0) {
 		return empty ?? <EmptyState title="No songs" />;
 	}
@@ -645,7 +663,7 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 				{/* The app's one card, on a page and in the side panel alike: a frame round a well. */}
 				<div className={FRAME}>
 					<div
-						ref={keys.listRef}
+						ref={listboxRef}
 						role="listbox"
 						aria-multiselectable
 						aria-label="Songs"
