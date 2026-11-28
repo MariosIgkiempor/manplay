@@ -397,7 +397,7 @@ function TrashReview({
 					variant="destructive"
 					destructive
 					disabled={pending || count === 0}
-					confirmLabel={`Move ${count} to the ${TRASH}`}
+					confirmLabel={`Move ${plural(count, "file", "files")} to the ${TRASH}`}
 					onConfirm={onConfirm}
 				>
 					<Trash2 />

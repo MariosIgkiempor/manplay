@@ -164,6 +164,11 @@ function capitalised(text: string): string {
 	return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** A removed song as its question names it, so the card says which row it is about. */
+function songName(removal: FileRemoval): string {
+	return `“${removal.title || removal.path}”`;
+}
+
 /** How many removed songs are listed before the rest becomes a count. */
 const REMOVALS_SHOWN = 8;
 
@@ -212,8 +217,8 @@ function RemovedSongs({ removals }: { removals: FileRemoval[] }) {
 							confirmLabel="Keep for everyone"
 							consequence={
 								removal.streamed
-									? "Every device has this song again, as long as the destination still has its file."
-									: "Every device has this song again; one that no longer has the file gets it back."
+									? `Every device has ${songName(removal)} again, as long as the destination still has its file.`
+									: `Every device has ${songName(removal)} again; one that no longer has the file gets it back.`
 							}
 							onConfirm={() => settle.mutate({ choice: "keep", audioFps: [removal.audioFp] })}
 						>
@@ -227,8 +232,8 @@ function RemovedSongs({ removals }: { removals: FileRemoval[] }) {
 							confirmLabel={removal.streamed ? "Remove from the library" : `Move to ${TRASH}`}
 							consequence={
 								removal.streamed
-									? "The song leaves this library. There is no file here to move; a copy of the database is saved first."
-									: `The file goes to the ${TRASH} on this device.`
+									? `${capitalised(songName(removal))} leaves this library. There is no file here to move; a copy of the database is saved first.`
+									: `The file of ${songName(removal)} goes to the ${TRASH} on this device.`
 							}
 							onConfirm={() => settle.mutate({ choice: "remove", audioFps: [removal.audioFp] })}
 						>

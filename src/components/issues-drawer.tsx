@@ -534,7 +534,7 @@ function FixReview({
 				<ConfirmButton
 					size="sm"
 					disabled={pending || count === 0}
-					confirmLabel={`Fix ${count} now`}
+					confirmLabel={`Fix ${plural(count, "file", "files")}`}
 					onConfirm={onConfirm}
 				>
 					<Wrench />

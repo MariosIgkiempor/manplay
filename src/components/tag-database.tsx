@@ -598,8 +598,8 @@ function MigrateBar({
 					/>
 				</div>
 				<ConfirmButton
-					confirmLabel={merging.action}
-					consequence={merging.consequence}
+					confirmLabel={merging.button.label}
+					consequence={merging.button.consequence}
 					onConfirm={() => onMigrate(to)}
 					disabled={busy || to === ""}
 				>
@@ -609,8 +609,8 @@ function MigrateBar({
 					variant="ghost"
 					className="text-destructive hover:bg-destructive/10 hover:text-destructive"
 					destructive
-					confirmLabel={deleting.action}
-					consequence={deleting.consequence}
+					confirmLabel={deleting.button.label}
+					consequence={deleting.button.consequence}
 					onConfirm={() => onMigrate(null)}
 					disabled={busy}
 				>
@@ -791,8 +791,8 @@ function Row({
 					aria-label={`Delete ${item.value}`}
 					className="hover:text-destructive"
 					destructive
-					confirmLabel={deletion.action}
-					consequence={deletion.consequence}
+					confirmLabel={deletion.button.label}
+					consequence={deletion.button.consequence}
 					onConfirm={onDelete}
 					disabled={busy}
 				>
@@ -803,8 +803,20 @@ function Row({
 	);
 }
 
-/** What a delete, rename or merge says and does, for the dialog and for the buttons that skip it. */
-type ChangeDescription = { verb: string; action: string; consequence: string };
+/**
+ * What a question about a delete, rename or merge says. A button's question is titled by the
+ * answer that does it, so `button` keeps that answer short enough to fit on the card and moves
+ * the values it names into the text below.
+ */
+type ChangeDescription = {
+	verb: string;
+	action: string;
+	consequence: string;
+	button: { label: string; consequence: string };
+};
+
+/** The longest action an answer button spells out; a longer one says how many values instead. */
+const BUTTON_ACTION_CHARS = 32;
 
 function describeChange(
 	pending: Pending,
@@ -817,24 +829,32 @@ function describeChange(
 		items.some((i) => same(i.value, pending.to ?? "") && !pending.from.includes(i.value));
 	const names = pending.from.map((n) => `“${n}”`).join(", ");
 	let verb: string;
-	let action: string;
+	let subject: string;
 	if (pending.to === null) {
 		verb = "Delete";
-		action = `Delete ${names}`;
+		subject = names;
 	} else if (merge || pending.from.length > 1) {
 		verb = "Merge";
-		action = `Merge ${names} into “${pending.to}”`;
+		subject = `${names} into “${pending.to}”`;
 	} else {
 		verb = "Rename";
-		action = `Rename ${names} to “${pending.to}”`;
+		subject = `${names} to “${pending.to}”`;
 	}
+	const action = `${verb} ${subject}`;
 	const consequence =
 		(affected === 0
 			? "No song uses this yet."
 			: `Changes up to ${plural(affected, "song", "songs")}.`) +
 		(rewritesFiles && affected > 0 ? " The tags inside the audio files are rewritten." : "") +
 		(pending.to === null && affected > 0 ? " The value is removed from each of them." : "");
-	return { verb, action, consequence };
+	const button =
+		action.length <= BUTTON_ACTION_CHARS
+			? { label: action, consequence }
+			: {
+					label: `${verb} ${plural(pending.from.length, "value", "values")}`,
+					consequence: `${subject}. ${consequence}`,
+				};
+	return { verb, action, consequence, button };
 }
 
 function Confirm({
