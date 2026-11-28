@@ -37,6 +37,7 @@ import { compactCount as compact, formatBytes } from "#/lib/format.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
 import { useClashes, useSyncScans, useSyncTargets } from "#/lib/queries.ts";
 import { CLASHES_ANCHOR } from "#/lib/settings-sections.ts";
+import { groupShown } from "#/lib/sidebar-hold.ts";
 import { type DestinationStatus, destinationStatus } from "#/lib/sync-status.ts";
 import { useAddImportFolder, useImportFolders, useImportNewCount } from "#/lib/use-import.ts";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
@@ -418,6 +419,14 @@ export function SidebarSync() {
 	const addFolder = useAddImportFolder();
 	const [importClosed, setImportClosed] = useStoredFlag("manplay.sidebar.importClosed");
 	const [exportClosed, setExportClosed] = useStoredFlag("manplay.sidebar.exportClosed");
+	const matchRoute = useRowMatch();
+	const importShown = groupShown(!importClosed, Boolean(matchRoute({ to: "/import/$folderId" })));
+	const exportShown = groupShown(
+		!exportClosed,
+		Boolean(
+			matchRoute({ to: "/export/$targetId", fuzzy: true }) || matchRoute({ to: "/export/usb" }),
+		),
+	);
 	return (
 		<section className="space-y-0.5">
 			<SectionLabel action={<QuickActions />}>Sync</SectionLabel>
@@ -427,6 +436,7 @@ export function SidebarSync() {
 				label="Import"
 				icon={<Download />}
 				open={!importClosed}
+				shown={importShown}
 				onToggle={() => setImportClosed(!importClosed)}
 				action={
 					<AddButton
@@ -441,12 +451,13 @@ export function SidebarSync() {
 					/>
 				}
 			/>
-			{!importClosed && <ImportItems />}
+			{importShown && <ImportItems />}
 			<GroupHeading
 				to="/export"
 				label="Export"
 				icon={<Upload />}
 				open={!exportClosed}
+				shown={exportShown}
 				onToggle={() => setExportClosed(!exportClosed)}
 				action={
 					<AddButton
@@ -456,7 +467,7 @@ export function SidebarSync() {
 					/>
 				}
 			/>
-			{!exportClosed && <ExportItems />}
+			{exportShown && <ExportItems />}
 		</section>
 	);
 }

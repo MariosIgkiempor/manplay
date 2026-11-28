@@ -18,6 +18,7 @@ import {
 } from "#/components/sidebar-row.ts";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { deleteSmartPlaylist, type SmartListing } from "#/lib/api.ts";
+import { groupShown } from "#/lib/sidebar-hold.ts";
 import { useItemSharing } from "#/lib/use-item-sharing.tsx";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
 import { SMART_KEY, useCreateSmartPlaylist, useSmartPlaylists } from "#/lib/use-smart.ts";
@@ -33,6 +34,7 @@ export function SidebarSmartPlaylists() {
 	const [closed, setClosed] = useStoredFlag("manplay.sidebar.smartClosed");
 	const m = matchRoute({ to: "/smart/$id" });
 	const active = m ? Number(m.id) : null;
+	const shown = groupShown(!closed, active !== null);
 	const remove = useMutation({
 		mutationFn: (id: number) => deleteSmartPlaylist(id),
 		// Its open page leaves first, so what scrolls away is the playlist, not the page for a missing one.
@@ -60,6 +62,7 @@ export function SidebarSmartPlaylists() {
 				label="Smart playlists"
 				icon={<Sparkles />}
 				open={!closed}
+				shown={shown}
 				onToggle={() => setClosed(!closed)}
 				action={
 					<AddButton
@@ -72,12 +75,12 @@ export function SidebarSmartPlaylists() {
 					/>
 				}
 			/>
-			{!closed && everything.length === 0 && (
+			{shown && everything.length === 0 && (
 				<p className="py-1 pr-2 text-muted-foreground text-xs" style={{ paddingLeft: CHILD_PAD }}>
 					Playlists that fill themselves from tags and filters.
 				</p>
 			)}
-			{(closed ? [] : visible).map((p) => (
+			{(shown ? visible : []).map((p) => (
 				<RowMenu
 					key={p.id}
 					label={p.name}
@@ -107,7 +110,7 @@ export function SidebarSmartPlaylists() {
 					</div>
 				</RowMenu>
 			))}
-			{!closed && (
+			{shown && (
 				<HiddenItems
 					items={everything
 						.filter((p) => p.hidden)

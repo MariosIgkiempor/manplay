@@ -14,13 +14,17 @@ export function GroupHeading({
 	label,
 	icon,
 	open,
+	shown = open,
 	onToggle,
 	action,
 	to,
 }: {
 	label: string;
 	icon: ReactNode;
+	/** As the user left it; the chevron shows this. */
 	open: boolean;
+	/** Whether its rows show: also while it holds the open page, folded or not (`groupShown`). */
+	shown?: boolean;
 	onToggle: () => void;
 	action?: ReactNode;
 	to?: "/import" | "/export";
@@ -38,7 +42,7 @@ export function GroupHeading({
 			<button
 				type="button"
 				aria-label={open ? `Collapse ${label}` : `Expand ${label}`}
-				aria-expanded={open}
+				aria-expanded={shown}
 				onClick={onToggle}
 				className={CHEVRON}
 				style={{ left: 2 }}
@@ -53,7 +57,7 @@ export function GroupHeading({
 				<button
 					type="button"
 					onClick={onToggle}
-					aria-expanded={open}
+					aria-expanded={shown}
 					className={cn(rowBase, "text-left outline-none")}
 				>
 					{inner}

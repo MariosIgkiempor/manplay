@@ -29,6 +29,7 @@ import {
 	type Tag as TagItem,
 } from "#/lib/api.ts";
 import { useTracks } from "#/lib/queries.ts";
+import { groupShown, holdsOpenTag } from "#/lib/sidebar-hold.ts";
 import { buildTagTree, TAG_SEP, type TagNode, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { useItemSharing, useNewItemScope } from "#/lib/use-item-sharing.tsx";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
@@ -162,6 +163,9 @@ export function SidebarTagTree() {
 	/** Where a new tag is being named: "" at the top level, else its parent's key. */
 	const [adding, setAdding] = useState<string | null>(null);
 	const [closed, setClosed] = useStoredFlag("manplay.sidebar.tagsClosed");
+	const openTagMatch = matchRoute({ to: "/tags/$", fuzzy: true });
+	const openTag = openTagMatch ? (openTagMatch._splat ?? null) : null;
+	const shown = groupShown(!closed, openTag !== null);
 	const startTag = (parent: TagNode) => {
 		const key = parent.name.toLowerCase();
 		if (!open.has(key)) {
@@ -213,6 +217,7 @@ export function SidebarTagTree() {
 		nodes.map((n) => {
 			const key = n.name.toLowerCase();
 			const isOpen = open.has(key);
+			const childrenShown = groupShown(isOpen, holdsOpenTag(n.name, openTag));
 			const active = !!matchRoute({ to: "/tags/$", params: { _splat: n.name } });
 			const pad = CHILD_PAD + depth * 14;
 			return (
@@ -280,7 +285,7 @@ export function SidebarTagTree() {
 						</div>
 					</RowMenu>
 					{adding === key && newTagRow(n, depth + 1)}
-					{isOpen && rows(n.children, depth + 1)}
+					{childrenShown && rows(n.children, depth + 1)}
 				</div>
 			);
 		});
@@ -291,6 +296,7 @@ export function SidebarTagTree() {
 				label="Tags"
 				icon={<Tag />}
 				open={!closed}
+				shown={shown}
 				onToggle={() => setClosed(!closed)}
 				action={
 					<AddButton
@@ -303,9 +309,9 @@ export function SidebarTagTree() {
 					/>
 				}
 			/>
-			{!closed && adding === "" && newTagRow(undefined, 0)}
-			{!closed && rows(tree, 0)}
-			{!closed && (
+			{shown && adding === "" && newTagRow(undefined, 0)}
+			{shown && rows(tree, 0)}
+			{shown && (
 				<HiddenItems
 					items={hiddenTags.map((t) => ({
 						key: String(t.id),

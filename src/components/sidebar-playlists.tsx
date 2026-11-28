@@ -28,6 +28,7 @@ import {
 	renamePlaylist,
 } from "#/lib/api.ts";
 import { useLibraryHome, useSetPlaylistKept } from "#/lib/queries.ts";
+import { groupShown } from "#/lib/sidebar-hold.ts";
 import { useItemSharing, useNewItemScope } from "#/lib/use-item-sharing.tsx";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
 
@@ -108,6 +109,7 @@ export function SidebarPlaylists() {
 	const hidden = everything.filter((p) => p.hidden);
 	const m = matchRoute({ to: "/playlists/$id" });
 	const active = m ? Number(m.id) : null;
+	const shown = groupShown(!closed, active !== null);
 	const error =
 		[actions.rename, actions.duplicate, actions.remove].find((x) => x.isError)?.error ??
 		sharing.error;
@@ -124,6 +126,7 @@ export function SidebarPlaylists() {
 				label="Playlists"
 				icon={<ListMusic />}
 				open={!closed}
+				shown={shown}
 				onToggle={() => setClosed(!closed)}
 				action={
 					<AddButton
@@ -136,7 +139,7 @@ export function SidebarPlaylists() {
 					/>
 				}
 			/>
-			{!closed && adding && (
+			{shown && adding && (
 				<NewRow
 					icon={<ListMusic />}
 					indent={CHILD_PAD}
@@ -154,7 +157,7 @@ export function SidebarPlaylists() {
 					}}
 				/>
 			)}
-			{!closed &&
+			{shown &&
 				all.map((p) => (
 					<RowMenu
 						key={p.id}
@@ -226,7 +229,7 @@ export function SidebarPlaylists() {
 						</div>
 					</RowMenu>
 				))}
-			{!closed && (
+			{shown && (
 				<HiddenItems
 					items={hidden.map((p) => ({ key: String(p.id), name: p.name, item: itemOf(p) }))}
 					onUnhide={sharing.unhide}
