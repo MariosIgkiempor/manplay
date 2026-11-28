@@ -26,12 +26,12 @@ import { LoadMore } from "#/components/load-more.tsx";
 import { RowMenu } from "#/components/menu.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { Cover, PageHeader } from "#/components/page-header.tsx";
-import { SearchField } from "#/components/search-field.tsx";
 import { SortMenu } from "#/components/sort-menu.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { TagCombobox } from "#/components/tag-combobox.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
+import { SearchField } from "#/components/ui/search-field.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
@@ -254,7 +254,15 @@ export function TagDatabase() {
 					</Button>
 				}
 				tabs={<FieldTabs all={all} query={query} source={source} onPick={setSource} />}
-				search={<ValueSearch search={search} onSearch={setSearch} sort={sort} onSort={setSort} />}
+				search={
+					<ValueSearch
+						search={search}
+						onSearch={setSearch}
+						found={shown.length}
+						sort={sort}
+						onSort={setSort}
+					/>
+				}
 				below={
 					selected.size > 0 && (
 						<MigrateBar
@@ -441,11 +449,14 @@ function FieldTabs({
 function ValueSearch({
 	search,
 	onSearch,
+	found,
 	sort,
 	onSort,
 }: {
 	search: string;
 	onSearch: (text: string) => void;
+	/** How many values of the open field match. */
+	found: number;
 	sort: ListSort<ValueSort>;
 	onSort: (sort: ListSort<ValueSort>) => void;
 }) {
@@ -455,6 +466,7 @@ function ValueSearch({
 			onChange={onSearch}
 			placeholder="Search every field"
 			label="Search values"
+			count={found}
 			trailing={
 				<SortMenu
 					options={VALUE_SORTS}
