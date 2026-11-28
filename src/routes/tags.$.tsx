@@ -1,7 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Tag } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import type { Shareable } from "#/components/item-sharing.tsx";
 import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
@@ -13,10 +13,10 @@ import {
 	useSongSort,
 } from "#/components/selectable-track-list.tsx";
 import { SharingControl } from "#/components/sharing-control.tsx";
-import { listTags, migrateLibraryTags, type Tag as TagItem } from "#/lib/api.ts";
+import { listTags, type Tag as TagItem } from "#/lib/api.ts";
 import { PAGE_BODY } from "#/lib/page-layout.ts";
-import { useTracks } from "#/lib/queries.ts";
-import { TAG_SEP, tagLeaf, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
+import { useTagMove, useTagSongs } from "#/lib/queries.ts";
+import { TAG_SEP, tagLeaf, tagWithin } from "#/lib/tag-tree.ts";
 
 export const Route = createFileRoute("/tags/$")({ component: TagPage });
 
@@ -34,36 +34,27 @@ function shareableTag(tags: readonly TagItem[], name: string): Shareable | null 
 function TagPage() {
 	const { _splat } = Route.useParams();
 	const name = _splat ?? "";
-	const queryClient = useQueryClient();
 	const navigate = useNavigate();
-	const tracks = useTracks();
+	const tracks = useTagSongs(name);
 	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
 	const [ask, setAsk] = useState<Ask | null>(null);
 
-	const tagged = useMemo(
-		() => (tracks.data ?? []).filter((t) => trackHasTag(t, name)),
-		[tracks.data, name],
-	);
-	const tagRow = shareableTag(tags.data ?? [], name);
+	const tagged = tracks.songs;
+	// Until the lists are read again after a rename, the tag and its subtags go by the old name.
+	const listedAs = tracks.listedAs;
+	const tagRow = shareableTag(tags.data ?? [], listedAs);
 	const jellyfinMenu = useJellyfinMenu(name ? { kind: "tag", name } : null);
 	const depth = name.split(TAG_SEP).length;
-	const subtags = (tags.data ?? []).filter(
-		(t) => tagWithin(t.name, name) && t.name.split(TAG_SEP).length === depth + 1,
-	);
+	const subtags = (tags.data ?? [])
+		.filter((t) => tagWithin(t.name, listedAs) && t.name.split(TAG_SEP).length === depth + 1)
+		.map((t) => ({ ...t, name: name + t.name.slice(listedAs.length) }));
 	const parents = name
 		.split(TAG_SEP)
 		.slice(0, -1)
 		.map((_, i, parts) => parts.slice(0, i + 1).join(TAG_SEP));
 	const parentPath = parents.at(-1);
 
-	const migrate = useMutation({
-		mutationFn: (to: string | null) => migrateLibraryTags([name], to),
-	});
-	const refresh = async () => {
-		await queryClient.invalidateQueries({ queryKey: ["tags"] });
-		await queryClient.invalidateQueries({ queryKey: ["tracks"] });
-		await queryClient.invalidateQueries({ queryKey: ["playlist-tracks"] });
-	};
+	const migrate = useTagMove();
 
 	const rename = (leaf: string) => {
 		const to = parentPath ? `${parentPath}${TAG_SEP}${leaf}` : leaf;
@@ -83,9 +74,11 @@ function TagPage() {
 	const move = async (to: string) => {
 		setAsk(null);
 		try {
-			await migrate.mutateAsync(to);
-			await refresh();
-			await navigate({ to: "/tags/$", params: { _splat: to }, replace: true });
+			await migrate.mutateAsync({
+				from: name,
+				to,
+				follow: () => navigate({ to: "/tags/$", params: { _splat: to }, replace: true }),
+			});
 		} catch {
 			// The error line under the header reports it.
 		}
@@ -93,12 +86,14 @@ function TagPage() {
 	const destroy = async () => {
 		setAsk(null);
 		try {
-			await migrate.mutateAsync(null);
-			// The page leaves first, so what scrolls away is the tag, not "No songs have this tag".
-			await (parentPath
-				? navigate({ to: "/tags/$", params: { _splat: parentPath } })
-				: navigate({ to: "/" }));
-			await refresh();
+			await migrate.mutateAsync({
+				from: name,
+				to: null,
+				follow: () =>
+					parentPath
+						? navigate({ to: "/tags/$", params: { _splat: parentPath } })
+						: navigate({ to: "/" }),
+			});
 		} catch {
 			// The error line under the header reports it.
 		}

@@ -1,5 +1,5 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useUndo } from "#/context/undo-context.ts";
 import {
 	type ActivitySource,
@@ -102,6 +102,7 @@ import {
 	syncScans,
 	syncUnignore,
 	type TagPaths,
+	type Track,
 	type TrashGroup,
 	tagsLookup,
 	tagsLookupCover,
@@ -120,6 +121,7 @@ import {
 } from "#/lib/api.ts";
 import { bumpArt } from "#/lib/art-version.ts";
 import type { CoverWrite, LookupWrite } from "#/lib/tag-lookup.ts";
+import { tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { undoCoverChange, undoTagWrite } from "#/lib/undo-entries.ts";
 
 /**
@@ -144,6 +146,99 @@ export function useTracks() {
 		queryFn: listTracks,
 		staleTime: Number.POSITIVE_INFINITY,
 		refetchOnWindowFocus: "always",
+	});
+}
+
+/** A library tag's full path, `Genre/House`. */
+type TagName = string;
+
+/**
+ * A tag renamed or merged just now, from the moment the move is saved until the library has been
+ * read again: the songs as they were, so the page under the new name keeps showing them instead
+ * of an empty tag while the new lists load.
+ */
+interface TagMoveHold {
+	from: TagName;
+	to: TagName;
+	tracks: readonly Track[];
+}
+
+let tagMoveHold: TagMoveHold | null = null;
+const tagMoveListeners = new Set<() => void>();
+
+function setTagMoveHold(hold: TagMoveHold | null) {
+	tagMoveHold = hold;
+	for (const listener of tagMoveListeners) {
+		listener();
+	}
+}
+
+function watchTagMoveHold(listener: () => void) {
+	tagMoveListeners.add(listener);
+	return () => tagMoveListeners.delete(listener);
+}
+
+/** The songs `name` was known by before the move: the old name of it, or of the tag above it. */
+function nameBeforeMove(hold: TagMoveHold, name: TagName): TagName | null {
+	return tagWithin(name, hold.to) ? hold.from + name.slice(hold.to.length) : null;
+}
+
+/**
+ * The songs carrying tag `name` or a tag below it. Just after a rename or merge into `name`, until
+ * the library is read again, these are the songs the tag had under its old name (and those
+ * already under the new one), so the page never shows the tag as empty on the way.
+ */
+export function useTagSongs(name: TagName): {
+	songs: Track[];
+	isPending: boolean;
+	/** What the tag is still called in the lists not yet read again: its old name during a move. */
+	listedAs: TagName;
+} {
+	const tracks = useTracks();
+	const hold = useSyncExternalStore(watchTagMoveHold, () => tagMoveHold);
+	const before = hold ? nameBeforeMove(hold, name) : null;
+	const songs = useMemo(() => {
+		if (hold && before !== null) {
+			return hold.tracks.filter((t) => trackHasTag(t, before) || trackHasTag(t, name));
+		}
+		return (tracks.data ?? []).filter((t) => trackHasTag(t, name));
+	}, [tracks.data, hold, before, name]);
+	return { songs, isPending: tracks.isPending && before === null, listedAs: before ?? name };
+}
+
+/** What a tag move does: `to` null deletes the tag; `follow` takes the open page along. */
+export interface TagMoveRequest {
+	from: TagName;
+	to: TagName | null;
+	/** Goes to where the page should be now (the new name, the tag above), before lists reload. */
+	follow?: () => Promise<unknown>;
+}
+
+/**
+ * Renames, merges or deletes a library tag and its subtags. The page moves first, holding the
+ * songs it showed (`useTagSongs`), and only then are the lists read again, so neither the old
+ * page nor the new one ever shows the tag with no songs.
+ */
+export function useTagMove() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async ({ from, to, follow }: TagMoveRequest) => {
+			await migrateLibraryTags([from], to);
+			const tracks = queryClient.getQueryData<Track[]>(["tracks"]) ?? [];
+			if (to !== null) {
+				setTagMoveHold({ from, to, tracks });
+			}
+			try {
+				await follow?.();
+				await queryClient.invalidateQueries({ queryKey: ["tags"] });
+				await queryClient.invalidateQueries({ queryKey: ["tracks"] });
+				await queryClient.invalidateQueries({ queryKey: ["playlist-tracks"] });
+			} finally {
+				if (tagMoveHold?.from === from && tagMoveHold.to === to) {
+					setTagMoveHold(null);
+				}
+			}
+		},
 	});
 }
 

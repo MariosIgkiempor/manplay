@@ -154,6 +154,26 @@ describe("edits", () => {
 		expect(tag?.trackCount).toBe(2);
 	});
 
+	it.each([
+		{ to: "Style/House", gone: "Genre/House", now: "Style/House/Deep" },
+		{ to: "Genre/Techno", gone: "Genre/House", now: "Genre/Techno/Deep" },
+		{ to: null, gone: "Genre/House", now: null },
+	])("moves a tag and its subtags to $to", async ({ to, gone, now }) => {
+		const before = (await api.listTracks()).filter((t) => t.tags.includes("Genre/House/Deep"));
+		await api.migrateLibraryTags(["Genre/House"], to);
+		const names = (await api.listTags()).map((tag) => tag.name);
+		expect(names.some((name) => name === gone || name.startsWith(`${gone}/`))).toBe(false);
+		const tracks = await api.listTracks();
+		for (const song of before) {
+			const tags = tracks.find((t) => t.id === song.id)?.tags ?? [];
+			expect(tags.some((tag) => tag.startsWith(gone))).toBe(false);
+			if (now !== null) {
+				expect(tags).toContain(now);
+				expect(names).toContain(now);
+			}
+		}
+	});
+
 	it("looks tags up only once the lookup service is switched on", async () => {
 		const library = await api.getLibraryRoot();
 		await expect(api.tagsLookup(library ?? "", false)).rejects.toThrow("Tag lookup is off");

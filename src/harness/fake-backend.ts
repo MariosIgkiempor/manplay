@@ -13,6 +13,7 @@ import type {
 	Track,
 	TrackAnalysis,
 } from "#/lib/api.ts";
+import { tagWithin } from "#/lib/tag-tree.ts";
 import {
 	buildAnalysis,
 	buildPlaylists,
@@ -320,6 +321,33 @@ function untagTrack(state: State, name: string, trackId: number): void {
 	if (track) {
 		track.tags = track.tags.filter((tag) => tag !== name);
 	}
+	recountTags(state);
+}
+
+/**
+ * Renames each tag in `from`, with its subtags, to `to` (merging into a tag already there), or
+ * deletes them when `to` is null, on the songs and in the tag list.
+ */
+function migrateTags(state: State, from: readonly string[], to: string | null): void {
+	const moved = (tag: string): string | null => {
+		const old = from.find((name) => tagWithin(tag, name));
+		if (old === undefined) {
+			return tag;
+		}
+		return to === null ? null : to + tag.slice(old.length);
+	};
+	for (const track of state.tracks) {
+		const renamed = track.tags.map(moved).filter((tag) => tag !== null);
+		track.tags = [...new Set(renamed)];
+	}
+	const kept = new Map<string, Tag>();
+	for (const tag of state.tags) {
+		const name = moved(tag.name);
+		if (name !== null && !kept.has(name.toLowerCase())) {
+			kept.set(name.toLowerCase(), { ...tag, name });
+		}
+	}
+	state.tags = [...kept.values()];
 	recountTags(state);
 }
 
@@ -651,6 +679,10 @@ function tagCommands(state: State): Record<string, Command> {
 		create_tag: (args) => tagTracks(state, text(args.get("name")), []),
 		tag_tracks: (args) => tagTracks(state, text(args.get("name")), numbers(args.get("trackIds"))),
 		untag_track: (args) => untagTrack(state, text(args.get("name")), count(args.get("trackId"))),
+		migrate_library_tags: (args) => {
+			const to = args.get("to");
+			migrateTags(state, strings(args.get("from")), typeof to === "string" ? to : null);
+		},
 		delete_tag: (args) => {
 			state.tags = state.tags.filter((tag) => tag.id !== args.get("id"));
 		},
@@ -1192,7 +1224,6 @@ const ACCEPTED = new Set([
 	"cancel_analysis",
 	"dismiss_carry",
 	"remove_missing_now",
-	"migrate_library_tags",
 	"update_sync_target",
 	"jellyfin_forget",
 	"dismiss_sync_runs",
