@@ -944,6 +944,7 @@ function syncCommands(state: State): Record<string, Command> {
 				held: 0,
 				clockWrong: false,
 				newDeviceId: false,
+				deleteHold: null,
 				error: null,
 			};
 		},
@@ -959,6 +960,7 @@ function syncCommands(state: State): Record<string, Command> {
 			held: 0,
 			clockWrong: false,
 			newDeviceId: false,
+			deleteHold: null,
 			error: null,
 		}),
 		libsync_status: () => ({
