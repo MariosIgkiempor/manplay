@@ -96,7 +96,10 @@ events, adding a command to the fake backend. The backend is fake, so anything i
   `motion-travel`, `press-squash` or `fold-in` in classes and `popMotion()`, `LEAVE_MOTION`,
   `TRAVEL_MOTION` in scripts (`src/lib/motion.ts`). Animate `transform`, `scale` and `opacity`
   only. What a click opens grows out of the thing clicked (`GrowCard`, `GrowPopup`,
-  `useGrowFromAction`). `src/lib/one-motion.test.ts` enforces the curves.
+  `useGrowFromAction`). A button that asks a question turns into it (`Dialog morph`,
+  `ConfirmButton morph`, `src/lib/morph.ts`, on `MORPH_SPRING`): the card covers the button, its
+  answers sit at the card's foot and take presses only once it settles, and closing fades it back
+  into the button, which lands with a wobble. `src/lib/one-motion.test.ts` enforces the curves.
 - **Comments:** doc comments say what something is or why, in plain words. No change logs.
 - **Times:** store Unix time in UTC; show local time.
 - **Windows parity:** paths, trash/Recycle Bin wording and USB handling differ per platform

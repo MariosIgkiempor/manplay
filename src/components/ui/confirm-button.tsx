@@ -1,4 +1,5 @@
-import { type ComponentProps, type ReactNode, useLayoutEffect, useRef } from "react";
+import { type ComponentProps, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { Bubble, HintCard } from "#/components/ui/bubble.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { popMotion } from "#/lib/motion.ts";
@@ -93,7 +94,57 @@ function ArmedCard({
  * the action is (`confirmLabel`) and what it does (`consequence`). The second press does the
  * action. Pressing anywhere else, Escape or waiting puts it back.
  */
-export function ConfirmButton({
+type ConfirmButtonProps = Omit<ButtonProps, "onClick"> & {
+	/** The action in a few words, heading the card while armed and naming the armed button. */
+	confirmLabel: ReactNode;
+	/** What the action does, in the card under `confirmLabel`; an `EffectList` reads best. */
+	consequence?: ReactNode;
+	destructive?: boolean;
+	onConfirm: () => void;
+	/**
+	 * The first press turns the button into a card asking the question, with the button that
+	 * does the action at its foot, away from where the first press landed.
+	 */
+	morph?: boolean;
+};
+
+export function ConfirmButton({ morph = false, ...props }: ConfirmButtonProps) {
+	return morph ? <MorphConfirmButton {...props} /> : <TwoPressButton {...props} />;
+}
+
+/** The button stays a plain button; its question is a card it turns into. */
+function MorphConfirmButton({
+	confirmLabel,
+	consequence,
+	destructive = false,
+	onConfirm,
+	...props
+}: Omit<ConfirmButtonProps, "morph">) {
+	const [asking, setAsking] = useState(false);
+	const label = typeof confirmLabel === "string" ? confirmLabel : ARMED_TEXT;
+	return (
+		<>
+			<Button {...props} onClick={() => setAsking(true)} />
+			{asking && (
+				<ConfirmDialog
+					morph
+					title={`${label}?`}
+					confirmLabel={label}
+					destructive={destructive}
+					onCancel={() => setAsking(false)}
+					onConfirm={() => {
+						setAsking(false);
+						onConfirm();
+					}}
+				>
+					{consequence}
+				</ConfirmDialog>
+			)}
+		</>
+	);
+}
+
+function TwoPressButton({
 	confirmLabel,
 	consequence,
 	destructive = false,
@@ -103,14 +154,7 @@ export function ConfirmButton({
 	size = "default",
 	style,
 	...props
-}: Omit<ButtonProps, "onClick"> & {
-	/** The action in a few words, heading the card while armed and naming the armed button. */
-	confirmLabel: ReactNode;
-	/** What the action does, in the card under `confirmLabel`; an `EffectList` reads best. */
-	consequence?: ReactNode;
-	destructive?: boolean;
-	onConfirm: () => void;
-}) {
+}: Omit<ConfirmButtonProps, "morph">) {
 	const { armed, press, element, setElement } = useTwoPress(onConfirm);
 	useWidthMorph(element, armed);
 	return (

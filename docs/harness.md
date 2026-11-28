@@ -61,6 +61,9 @@ page appears.
 (Chromium with a Windows user agent, as WebView2), plus `--width`, `--height` and `--scale`.
 `resize <width> <height>` changes the window while running; the app's smallest window is 960×600.
 
+The harness asks for reduced motion, so screenshots are steady and animations skip to their end.
+`start --motion` plays them, to measure one frame by frame with `eval`.
+
 Windows mode shows the Windows wording (`Ctrl+K`, Recycle Bin). Fonts are still this machine's.
 
 ### Scenarios

@@ -93,6 +93,7 @@ export function LibrarySettings() {
 					align="center"
 				>
 					<ConfirmButton
+						morph
 						variant="destructive"
 						disabled={scanning}
 						destructive

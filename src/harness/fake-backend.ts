@@ -95,6 +95,8 @@ interface State {
 	deviceName: string;
 	/** Whether the shared library syncs on its own. */
 	libraryAuto: boolean;
+	/** Whether this device is in the shared library on the NAS; Leave takes it out. */
+	inLibrary: boolean;
 	/** Deletions from another device waiting for a choice, until one is made. */
 	deleteHold: DeleteHold | null;
 	libraryChanges: LibraryChangeBatch[];
@@ -125,6 +127,7 @@ function createState(scenario: Scenario): State {
 		selections: new Map(),
 		deviceName: "booth-macbook",
 		libraryAuto: true,
+		inLibrary: true,
 		deleteHold: DELETE_HOLD,
 		libraryChanges: LIBRARY_CHANGES,
 		fileRemovals: FILE_REMOVALS,
@@ -930,18 +933,24 @@ function syncCommands(state: State): Record<string, Command> {
 			],
 			lastChange: NOW - 2 * DAY,
 		}),
-		libsync_join: () => ({
-			targetId: NAS_TARGET_ID,
-			name: "Booth Library",
-			sent: 0,
-			received: 0,
-			unreadable: 0,
-			held: 0,
-			clockWrong: false,
-			newDeviceId: false,
-			error: null,
-		}),
-		libsync_home: () => ({ kind: "target", targetId: NAS_TARGET_ID, name: "Booth Library" }),
+		libsync_join: () => {
+			state.inLibrary = true;
+			return {
+				targetId: NAS_TARGET_ID,
+				name: "Booth Library",
+				sent: 0,
+				received: 0,
+				unreadable: 0,
+				held: 0,
+				clockWrong: false,
+				newDeviceId: false,
+				error: null,
+			};
+		},
+		libsync_home: () =>
+			state.inLibrary
+				? { kind: "target", targetId: NAS_TARGET_ID, name: "Booth Library" }
+				: { kind: "none" },
 		libsync_inspect_folder: () => null,
 		libsync_join_folder: () => ({
 			sent: 0,
@@ -971,7 +980,10 @@ function syncCommands(state: State): Record<string, Command> {
 			playable: true,
 		}),
 		remove_unavailable_streamed_songs: () => 0,
-		libsync_leave: (args) => settleStreamed(state, args.get("streamed")),
+		libsync_leave: (args) => {
+			state.inLibrary = false;
+			return settleStreamed(state, args.get("streamed"));
+		},
 		remove_sync_target: (args) => settleStreamed(state, args.get("streamed")),
 		apply_file_removals: (args) => settleRemovals(state, args.get("audioFps")),
 		list_library_changes: () => (state.tracks.length > 0 ? state.libraryChanges : []),

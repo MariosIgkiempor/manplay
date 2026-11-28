@@ -1,6 +1,7 @@
 import {
 	type CSSProperties,
 	type ReactNode,
+	useCallback,
 	useEffect,
 	useLayoutEffect,
 	useRef,
@@ -16,6 +17,26 @@ import {
 } from "#/lib/action-anchor.ts";
 import { type Box, type BubblePosition, bubblePosition } from "#/lib/bubble-position.ts";
 import { useExitGhost } from "#/lib/exit-ghost.ts";
+import {
+	type CardPlace,
+	PLAIN_REACH,
+	placeInWindow,
+	type Reach,
+	type ScreenBox,
+} from "#/lib/grow-card.ts";
+import { boxOf } from "#/lib/grow-motion.ts";
+import {
+	type Handoff,
+	hideOrigin,
+	leaveHandoff,
+	type MorphParts,
+	morphClose,
+	morphOpen,
+	showOrigin,
+	takeHandoff,
+	turnedOrigin,
+} from "#/lib/morph.ts";
+import { reducedMotion } from "#/lib/motion.ts";
 import { DIALOG_BACKDROP, DIALOG_FRAME, WELL } from "#/lib/page-layout.ts";
 import { useGrowFromAction } from "#/lib/use-grow-from-action.ts";
 import { cn } from "#/lib/utils.ts";
@@ -97,14 +118,7 @@ function cardLook(anchored: boolean, placed: Placed | null): string {
  * window behind is not dimmed. With nothing acted on just now (`anchor` null, or a question
  * that opens by itself) it opens in the middle of the window, grown from there, over a dimmed one.
  */
-export function Dialog({
-	title,
-	children,
-	footer,
-	onCancel,
-	anchor: given,
-	destructive = false,
-}: {
+interface DialogProps {
 	title: string;
 	children?: ReactNode;
 	footer: ReactNode;
@@ -113,7 +127,24 @@ export function Dialog({
 	anchor?: ActionAnchor | null | undefined;
 	/** Marks the lit thing in the destructive colour: what the answer will remove. */
 	destructive?: boolean;
-}) {
+	/** The button pressed turns into the question, and the answers sit where it was not. */
+	morph?: boolean;
+}
+
+export function Dialog({ morph = false, ...props }: DialogProps) {
+	// Taken once, as the question opens: the button it grows out of, or the card it follows on.
+	const [origin] = useState(() => (morph ? morphOrigin(props.anchor) : null));
+	return origin ? <MorphDialog {...props} origin={origin} /> : <PlacedDialog {...props} />;
+}
+
+function PlacedDialog({
+	title,
+	children,
+	footer,
+	onCancel,
+	anchor: given,
+	destructive = false,
+}: Omit<DialogProps, "morph">) {
 	const overlay = useExitGhost();
 	const card = useRef<HTMLDivElement>(null);
 	// Taken once, as the question opens: later presses are on the question itself.
@@ -182,6 +213,181 @@ export function Dialog({
 	);
 }
 
+/** What a morphing question grows out of: the button pressed, or one already turned into a card. */
+function morphOrigin(given: ActionAnchor | null | undefined): HTMLElement | null {
+	if (reducedMotion()) {
+		return null;
+	}
+	const turned = turnedOrigin();
+	if (turned) {
+		return turned;
+	}
+	const anchor = given === undefined ? currentActionAnchor() : given;
+	const target = anchor?.target;
+	return target instanceof HTMLElement && target.matches("button") && target.isConnected
+		? target
+		: null;
+}
+
+/** A card that follows on from another starts at its corner. */
+const SAME_CORNER: Reach = { x: 0, y: 0 };
+
+/** The card's width: as wide as an anchored question. */
+const MORPH_WIDTH_PX = 352;
+
+function morphParts(root: ParentNode): MorphParts | null {
+	const card = root.querySelector<HTMLElement>("[data-morph-card]");
+	const shell = root.querySelector<HTMLElement>("[data-morph-shell]");
+	const body = root.querySelector<HTMLElement>("[data-morph-body]");
+	return card && shell && body ? { card, shell, body } : null;
+}
+
+/**
+ * When the question goes: a question taking its place grows out of it; otherwise a copy of it is
+ * left on the page to shrink back into the button, which then shows again.
+ */
+function morphAway(overlay: HTMLElement, origin: HTMLElement) {
+	const parts = morphParts(overlay);
+	const left: Handoff = {
+		origin,
+		overlay,
+		card: parts ? boxOf(parts.card) : boxOf(origin),
+		at: performance.now(),
+		taken: false,
+	};
+	leaveHandoff(left);
+	const copy = overlay.cloneNode(true);
+	queueMicrotask(() => {
+		// Still in the page means React only re-ran its refs (StrictMode does that in development).
+		if (overlay.isConnected || !(copy instanceof HTMLElement) || left.taken) {
+			return;
+		}
+		copy.inert = true;
+		copy.style.pointerEvents = "none";
+		copy.setAttribute("aria-hidden", "true");
+		for (const part of copy.querySelectorAll("[role]")) {
+			part.removeAttribute("role");
+		}
+		document.body.appendChild(copy);
+		const copyParts = morphParts(copy);
+		if (!(copyParts && origin.isConnected)) {
+			copy.remove();
+			showOrigin(origin);
+			return;
+		}
+		showOrigin(origin);
+		morphClose(copyParts, boxOf(origin)).then(
+			() => copy.remove(),
+			() => copy.remove(),
+		);
+	});
+}
+
+/**
+ * A question the pressed button turns into: the card covers the button, so a second press lands
+ * on the question's title, and the answers below take presses once the card has settled.
+ */
+function MorphDialog({
+	title,
+	children,
+	footer,
+	onCancel,
+	origin,
+}: Omit<DialogProps, "morph"> & { origin: HTMLElement }) {
+	const card = useRef<HTMLDivElement>(null);
+	const shell = useRef<HTMLDivElement>(null);
+	const body = useRef<HTMLDivElement>(null);
+	// The card this one follows on from, when it is the next step of the same question.
+	const before = useRef<ScreenBox | null>(null);
+	const [placed, setPlaced] = useState<CardPlace | null>(null);
+	const [settled, setSettled] = useState(false);
+	const overlay = useCallback(
+		(element: HTMLElement | null) => (element ? () => morphAway(element, origin) : undefined),
+		[origin],
+	);
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [onCancel]);
+	useLayoutEffect(() => {
+		if (card.current) {
+			before.current = takeHandoff(origin, performance.now())?.card ?? null;
+			const size = { width: window.innerWidth, height: window.innerHeight };
+			const at = before.current ?? boxOf(origin);
+			// The next step keeps the corner of the card before it; a new card reaches round the button.
+			const reach = before.current ? SAME_CORNER : PLAIN_REACH;
+			setPlaced(placeInWindow(at, size, MORPH_WIDTH_PX, card.current.offsetHeight, reach));
+		}
+	}, [origin]);
+	useLayoutEffect(() => {
+		if (!(placed && card.current && shell.current && body.current)) {
+			return;
+		}
+		hideOrigin(origin);
+		const parts = { card: card.current, shell: shell.current, body: body.current };
+		const from = before.current;
+		const animations = morphOpen(parts, from ?? boxOf(origin), from !== null);
+		animations[0]?.finished.then(
+			() => setSettled(true),
+			() => undefined,
+		);
+		return () => {
+			for (const animation of animations) {
+				animation.cancel();
+			}
+		};
+	}, [placed, origin]);
+
+	return createPortal(
+		<div ref={overlay} className="fixed inset-0 z-50">
+			<div aria-hidden="true" onMouseDown={onCancel} className="absolute inset-0" />
+			<div
+				ref={card}
+				role="dialog"
+				aria-modal="true"
+				aria-label={title}
+				data-morph-card
+				style={{ position: "fixed", left: placed?.left ?? 0, top: placed?.top ?? 0 }}
+				className={cn("w-[22rem] max-w-[calc(100%-1rem)]", placed === null && "invisible")}
+			>
+				<div
+					ref={shell}
+					aria-hidden="true"
+					data-morph-shell
+					className="absolute inset-0 origin-top-left rounded-2xl border border-foreground/10 bg-background shadow-xl"
+				/>
+				<div ref={body} data-morph-body className="relative p-1">
+					<div className={`${WELL} space-y-1.5 p-4`}>
+						<div className="break-words font-medium text-sm">{title}</div>
+						{children && (
+							<div className="text-pretty text-muted-foreground text-sm">{children}</div>
+						)}
+					</div>
+					{/* Until the card settles, a press or a held key is still the one that opened it. */}
+					<div
+						className={cn("px-2 pt-2 pb-1", !settled && "pointer-events-none")}
+						onClickCapture={(e) => {
+							if (!settled) {
+								e.preventDefault();
+								e.stopPropagation();
+							}
+						}}
+						onKeyDownCapture={(e) => {
+							if (!settled || e.repeat) {
+								e.preventDefault();
+							}
+						}}
+					>
+						{footer}
+					</div>
+				</div>
+			</div>
+		</div>,
+		document.body,
+	);
+}
+
 /**
  * Yes/no question, opened beside the button, row or menu it was asked from (see
  * `action-anchor.ts`). Escape or a click outside cancels.
@@ -193,6 +399,7 @@ export function ConfirmDialog({
 	destructive = false,
 	busy = false,
 	extra,
+	morph = false,
 	onCancel,
 	onConfirm,
 }: {
@@ -205,6 +412,8 @@ export function ConfirmDialog({
 	onConfirm: () => void;
 	/** A further choice, between Cancel and the confirm button. */
 	extra?: ReactNode;
+	/** The button pressed turns into the question (see `Dialog`). */
+	morph?: boolean;
 }) {
 	// Taken once, as the question opens: later presses are on the question itself.
 	const [anchor] = useState(() => currentActionAnchor());
@@ -214,6 +423,7 @@ export function ConfirmDialog({
 			onCancel={onCancel}
 			anchor={anchor}
 			destructive={destructive}
+			morph={morph}
 			footer={
 				<div className="flex justify-end gap-2">
 					<Button variant="ghost" onClick={onCancel}>

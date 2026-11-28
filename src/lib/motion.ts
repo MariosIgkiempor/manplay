@@ -70,18 +70,36 @@ export function springCurve(spring: Spring): string {
 /** For a webview too old for `linear()` curves (macOS 11 to 13): one overshoot, close enough. */
 const POP_FALLBACK: Motion = { easing: "cubic-bezier(0.34, 1.4, 0.64, 1)", duration: 340 };
 
-let pop: Motion | null = null;
+/**
+ * The spring a button turns into a card on, and the card back into the button: as quick as the
+ * pop spring, with more give, about 16% past its mark before it settles.
+ */
+export const MORPH_SPRING: Spring = { stiffness: 900, damping: 30 };
+
+const springMotions = new Map<Spring, Motion>();
+
+/** `spring` as a timing, or one overshoot where the webview cannot draw `linear()` curves. */
+function springMotion(spring: Spring): Motion {
+	let motion = springMotions.get(spring);
+	if (motion === undefined) {
+		const curves =
+			typeof CSS !== "undefined" && CSS.supports("transition-timing-function", "linear(0, 1)");
+		motion = curves
+			? { easing: springCurve(spring), duration: springDuration(spring) }
+			: POP_FALLBACK;
+		springMotions.set(spring, motion);
+	}
+	return motion;
+}
 
 /** How things grow and arrive. */
 export function popMotion(): Motion {
-	if (pop === null) {
-		const curves =
-			typeof CSS !== "undefined" && CSS.supports("transition-timing-function", "linear(0, 1)");
-		pop = curves
-			? { easing: springCurve(POP_SPRING), duration: springDuration(POP_SPRING) }
-			: POP_FALLBACK;
-	}
-	return pop;
+	return springMotion(POP_SPRING);
+}
+
+/** How a button turns into a card and back (`MORPH_SPRING`). */
+export function morphMotion(): Motion {
+	return springMotion(MORPH_SPRING);
 }
 
 /** How things shrink back and leave: quicker than they came, and without a bounce. */

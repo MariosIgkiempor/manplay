@@ -314,6 +314,7 @@ export function JoinLibraryDialog({
 	if (note !== null) {
 		return (
 			<Dialog
+				morph
 				title="Joined, but the first sync did not finish"
 				onCancel={onClose}
 				footer={
@@ -379,7 +380,7 @@ function LookDialog({
 	const words = WORDING[place.kind];
 	if (found.isPending || found.isFetching) {
 		return (
-			<Dialog title={`Looking in ${where}`} onCancel={onClose} footer={null}>
+			<Dialog morph title={`Looking in ${where}`} onCancel={onClose} footer={null}>
 				<LoadingLine>Checking for a shared library…</LoadingLine>
 			</Dialog>
 		);
@@ -387,6 +388,7 @@ function LookDialog({
 	if (found.isError) {
 		return (
 			<Dialog
+				morph
 				title={`Could not look in ${where}`}
 				onCancel={onClose}
 				footer={
@@ -431,6 +433,7 @@ function StartDialog({
 	const words = WORDING[place.kind];
 	return (
 		<Dialog
+			morph
 			title={words.startTitle(placeName(place))}
 			onCancel={onClose}
 			footer={
@@ -489,6 +492,7 @@ function FoundDialog({
 	const words = WORDING[place.kind];
 	return (
 		<Dialog
+			morph
 			title={words.foundTitle(library.name)}
 			onCancel={onClose}
 			footer={

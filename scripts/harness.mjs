@@ -47,7 +47,7 @@ const TOUR = [
 
 const USAGE = `manplay harness: the app in a headless browser, on a fake backend.
 
-  pnpm harness start [--platform mac|windows] [--width 1280] [--height 820] [--scale 1]
+  pnpm harness start [--platform mac|windows] [--width 1280] [--height 820] [--scale 1] [--motion]
   pnpm harness stop | status
 
   pnpm harness goto <path>                 open a route, e.g. /settings
@@ -278,7 +278,8 @@ async function runDaemon(options) {
 	const context = await browser.newContext({
 		viewport: { width: options.width, height: options.height },
 		deviceScaleFactor: options.scale,
-		reducedMotion: "reduce",
+		// Still by default, so screenshots are steady; --motion plays animations to watch them.
+		reducedMotion: options.motion ? "no-preference" : "reduce",
 		...(windows ? { userAgent: WINDOWS_USER_AGENT } : {}),
 	});
 	context.setDefaultTimeout(ACTION_TIMEOUT_MS);
@@ -333,6 +334,7 @@ async function start(flags) {
 		width: Number(flags.width ?? 1280),
 		height: Number(flags.height ?? 820),
 		scale: Number(flags.scale ?? 1),
+		motion: flags.motion === true,
 	});
 	const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "daemon", options], {
 		cwd: ROOT,
@@ -396,6 +398,7 @@ function main() {
 			scale: { type: "string" },
 			selector: { type: "string" },
 			full: { type: "boolean" },
+			motion: { type: "boolean" },
 			right: { type: "boolean" },
 			double: { type: "boolean" },
 		},
