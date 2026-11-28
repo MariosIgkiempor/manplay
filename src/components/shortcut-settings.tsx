@@ -19,6 +19,7 @@ import { FrameSection } from "#/components/frame.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
+import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import {
 	assign,
@@ -215,7 +216,7 @@ function ShortcutRow({
 						<span className="text-muted-foreground text-xs">{keyLabel("⌥ for finer steps")}</span>
 					)}
 				</span>
-				<div className="flex flex-wrap items-center justify-end gap-1">
+				<div {...LIST_GROUP} className="flex flex-wrap items-center justify-end gap-1">
 					{keys.length === 0 && <span className="px-1 text-muted-foreground text-xs">None</span>}
 					{keys.map((chord) => (
 						<RecorderCard

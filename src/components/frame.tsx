@@ -69,7 +69,10 @@ export function FrameSection({
 	);
 }
 
-/** The inset surface of a frame. Its direct children are rows, split by hairlines. */
+/**
+ * The inset surface of a frame. Its direct children are rows, split by hairlines; in a list that
+ * moves its items (`useListMotion`), they slide as rows come and go.
+ */
 export function FrameWell({
 	children,
 	className,
@@ -77,7 +80,11 @@ export function FrameWell({
 	children: ReactNode;
 	className?: string | undefined;
 }) {
-	return <div className={cn(WELL_ROWS, className)}>{children}</div>;
+	return (
+		<div {...LIST_EDGE} className={cn(WELL_ROWS, className)}>
+			{children}
+		</div>
+	);
 }
 
 /**

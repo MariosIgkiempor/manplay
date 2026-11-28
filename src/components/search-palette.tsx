@@ -11,6 +11,7 @@ import {
 } from "react";
 import { SearchShell } from "#/components/search-field.tsx";
 import { listPlaylists, listTags } from "#/lib/api.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { useTracks } from "#/lib/queries.ts";
 import {
 	type Pill,
@@ -228,15 +229,18 @@ function SuggestionList({
 	onActive: (i: number) => void;
 	onPick: (s: Suggestion) => void;
 }) {
+	// Suggestions that stay slide to their new places as typing narrows them; new ones show at once.
+	const moveSuggestions = useListMotion({ movesOnly: true });
 	let index = -1;
 	return (
 		<div
+			ref={moveSuggestions}
 			id={id}
 			role="listbox"
 			className="card-surface absolute top-full right-0 left-0 z-30 mt-1 max-h-80 origin-top animate-in overflow-y-auto p-1 fade-in-0 zoom-in-[0.98] duration-150 motion-reduce:animate-none text-sm"
 		>
 			{groups.map((g) => (
-				<div key={g.title}>
+				<div key={g.title} {...LIST_GROUP}>
 					<div className="px-2 pt-1.5 pb-0.5 font-medium text-muted-foreground text-xs uppercase tracking-wide">
 						{g.title}
 					</div>

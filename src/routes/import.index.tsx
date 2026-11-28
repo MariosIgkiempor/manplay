@@ -13,6 +13,7 @@ import { Switch } from "#/components/ui/switch.tsx";
 import { type ImportFolder, importActivitySource } from "#/lib/api.ts";
 import { activityEntries, mergedHistory } from "#/lib/history.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { useActivities, useServices } from "#/lib/queries.ts";
 import { useAddImportFolder, useImportFolders, useUpdateImportFolder } from "#/lib/use-import.ts";
 
@@ -28,6 +29,8 @@ function ImportPage() {
 	const add = useAddImportFolder();
 	const navigate = useNavigate();
 	const on = folders.filter((f) => f.enabled).length;
+	// A folder added or removed slides the others into their new places.
+	const moveFolders = useListMotion();
 	// The page's one way forward while it is empty; a quieter button once folders are listed.
 	const addButton = (variant: "default" | "outline") => (
 		<Button
@@ -67,11 +70,13 @@ function ImportPage() {
 						Folders where new music lands, such as Downloads or iTunes Media.
 					</EmptyState>
 				) : (
-					<FrameSection title="Folders" count={folders.length} action={addButton("outline")}>
-						{folders.map((f) => (
-							<ImportFolderRow key={f.id} folder={f} />
-						))}
-					</FrameSection>
+					<div ref={moveFolders}>
+						<FrameSection title="Folders" count={folders.length} action={addButton("outline")}>
+							{folders.map((f) => (
+								<ImportFolderRow key={f.id} folder={f} />
+							))}
+						</FrameSection>
+					</div>
 				))}
 			{tab === "history" && <ImportHistory folders={folders} />}
 			{tab === "settings" && <ImportSettings folders={folders} />}
@@ -98,8 +103,10 @@ function ImportSettings({ folders }: { folders: readonly ImportFolder[] }) {
 	const navigate = useNavigate();
 	const services = useServices();
 	const update = useUpdateImportFolder();
+	// A folder added or removed slides the others' settings into their new places.
+	const moveGroups = useListMotion();
 	return (
-		<div className="space-y-10">
+		<div ref={moveGroups} className="space-y-10">
 			<SettingRows title="All folders">
 				<SettingRow
 					label={

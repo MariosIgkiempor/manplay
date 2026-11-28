@@ -18,6 +18,7 @@ import {
 	type UsbDrive,
 } from "#/lib/api.ts";
 import { formatBytes, timeAgo } from "#/lib/format.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { useSyncHistory, useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { useUsbDrives } from "#/lib/use-usb.ts";
 import { cn } from "#/lib/utils.ts";
@@ -146,6 +147,8 @@ export function Destinations() {
 	const count = list.length + plugged.length;
 	const librarySize = tracks.data?.length ?? 0;
 	const add = () => void navigate({ to: "/export/add", search: {} });
+	// A destination removed or added slides the others into their new places.
+	const moveRows = useListMotion();
 
 	// Nothing to list: the page's empty state stands alone, as on every other page, not in a frame.
 	if (count === 0) {
@@ -168,34 +171,36 @@ export function Destinations() {
 		);
 	}
 	return (
-		<FrameSection
-			title="Destinations"
-			count={count}
-			action={
-				<Button size="sm" variant="outline" onClick={add}>
-					<Plus /> Add destination
-				</Button>
-			}
-		>
-			{removal.error && (
-				<div className="px-4 py-3">
-					<ErrorLine>{String(removal.error)}</ErrorLine>
+		<div ref={moveRows}>
+			<FrameSection
+				title="Destinations"
+				count={count}
+				action={
+					<Button size="sm" variant="outline" onClick={add}>
+						<Plus /> Add destination
+					</Button>
+				}
+			>
+				{removal.error && (
+					<div className="px-4 py-3">
+						<ErrorLine>{String(removal.error)}</ErrorLine>
+					</div>
+				)}
+				<div {...LIST_GROUP} className="divide-y divide-hairline">
+					{list.map((t) => (
+						<TargetRow
+							key={t.id}
+							target={t}
+							librarySize={librarySize}
+							onRemove={() => removal.ask(t)}
+						/>
+					))}
+					{plugged.map((d) => (
+						<UsbRow key={d.mount} drive={d} />
+					))}
 				</div>
-			)}
-			<div className="divide-y divide-hairline">
-				{list.map((t) => (
-					<TargetRow
-						key={t.id}
-						target={t}
-						librarySize={librarySize}
-						onRemove={() => removal.ask(t)}
-					/>
-				))}
-				{plugged.map((d) => (
-					<UsbRow key={d.mount} drive={d} />
-				))}
-			</div>
-			{removal.dialog}
-		</FrameSection>
+				{removal.dialog}
+			</FrameSection>
+		</div>
 	);
 }

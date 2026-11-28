@@ -18,6 +18,7 @@ import {
 	Tag as TagIcon,
 	X,
 } from "lucide-react";
+import * as React from "react";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { LinkButton } from "#/components/check-list.tsx";
 import { LocalTagsDialog } from "#/components/item-sharing.tsx";
@@ -41,6 +42,7 @@ import {
 } from "#/lib/api.ts";
 import { plural } from "#/lib/export-selection.ts";
 import { duration, formatBytes } from "#/lib/format.ts";
+import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { WELL } from "#/lib/page-layout.ts";
 import { useRefreshItems } from "#/lib/queries.ts";
 import {
@@ -363,14 +365,18 @@ function RuleTags({
 	};
 	return (
 		<div className="relative">
-			<div className="flex min-h-8 flex-wrap items-center gap-1 rounded-lg border border-input px-1.5 py-1 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
+			<div
+				{...LIST_GROUP}
+				className="flex min-h-8 flex-wrap items-center gap-1 rounded-lg border border-input px-1.5 py-1 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30"
+			>
 				{value.map((name, i) => (
-					<span key={name} className="contents">
+					// No wrapper: each word and chip is its own box, to slide on its own.
+					<React.Fragment key={name}>
 						{i > 0 && (
 							<span className="px-0.5 text-muted-foreground text-xs">{ROLES[group].join}</span>
 						)}
 						<RoleChip tag={name} role={group} onRemove={() => onRemove(name)} />
-					</span>
+					</React.Fragment>
 				))}
 				<input
 					role="combobox"
@@ -455,7 +461,7 @@ function TagGroup({
 }) {
 	const { op, title, bar, badge } = ROLES[group];
 	return (
-		<div className={cn("space-y-1.5 border-l-2 pl-3", bar)}>
+		<div {...LIST_GROUP} className={cn("space-y-1.5 border-l-2 pl-3", bar)}>
 			<p className="flex items-center gap-2 text-sm">
 				<span
 					className={cn(
@@ -505,7 +511,7 @@ function FilterRow({
 				<Icon className="size-3.5" aria-hidden="true" />
 				{label}
 			</span>
-			<div className="flex flex-wrap items-center gap-2">
+			<div {...LIST_GROUP} className="flex flex-wrap items-center gap-2">
 				{children}
 				{DEVICE_ONLY_FILTERS[kind] && (
 					<span
@@ -758,7 +764,7 @@ interface SectionProps {
 function TagSection({ rules, setRules }: SectionProps) {
 	const noTags = rules.allTags.length + rules.anyTags.length + rules.noneTags.length === 0;
 	return (
-		<section className="space-y-2">
+		<section {...LIST_GROUP} className="space-y-2">
 			<h3 className={typeScale.sectionTitle}>Tags</h3>
 			<TagGroup
 				group="all"
@@ -784,7 +790,7 @@ function TagSection({ rules, setRules }: SectionProps) {
 
 function FilterSection({ rules, setRules }: SectionProps) {
 	return (
-		<section className="space-y-2.5">
+		<section {...LIST_GROUP} className="space-y-2.5">
 			<h3 className={typeScale.sectionTitle}>Filters</h3>
 			<FilterRow
 				kind="added"
@@ -886,7 +892,8 @@ export function SmartRulesEditor({ playlist }: { playlist: SmartListing }) {
 	const settled = useDebounced(rules, 250);
 	const preview = useSmartPreview(settled);
 	return (
-		<div className="max-w-3xl space-y-6">
+		// The page moves it (`useListMotion`), so the songs under it slide along with its rules.
+		<div {...LIST_GROUP} className="max-w-3xl space-y-6">
 			<div className="flex items-start justify-between gap-4">
 				<Readout rules={rules} preview={preview.data} />
 				<SaveState status={autosave.status} error={autosave.error} />

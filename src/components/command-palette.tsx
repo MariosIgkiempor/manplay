@@ -35,6 +35,7 @@ import { listPlaylists, listTags, type Track, targetName } from "#/lib/api.ts";
 import { groupArtists } from "#/lib/artists.ts";
 import { type PaletteItem, rankMatches } from "#/lib/command-palette.ts";
 import { useExitGhost } from "#/lib/exit-ghost.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { onOpenPalette } from "#/lib/open-palette.ts";
 import { DIALOG_BACKDROP, DIALOG_FRAME } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
@@ -251,6 +252,8 @@ export function CommandPalette() {
 	const groups = usePaletteGroups(query);
 	const detail = useDetail();
 	const player = usePlayer();
+	// Results that stay slide to their new places as typing narrows them; new ones show at once.
+	const moveResults = useListMotion({ movesOnly: true });
 
 	useShortcut("palette", () => setOpen((o) => !o));
 	useEffect(() => onOpenPalette(() => setOpen(true)), []);
@@ -316,10 +319,13 @@ export function CommandPalette() {
 							esc
 						</kbd>
 					</div>
-					<div className="max-h-[min(28rem,60vh)] overflow-y-auto rounded-xl border border-hairline bg-well p-1 empty:hidden">
-						<CommandList className="outline-none">
+					<div
+						ref={moveResults}
+						className="max-h-[min(28rem,60vh)] overflow-y-auto rounded-xl border border-hairline bg-well p-1 empty:hidden"
+					>
+						<CommandList {...LIST_GROUP} className="outline-none">
 							{groups.map((g) => (
-								<CommandGroup key={g.label} className="py-1">
+								<CommandGroup key={g.label} {...LIST_GROUP} className="py-1">
 									<CommandGroupLabel className="px-2.5 pt-1.5 pb-1 font-medium text-muted-foreground/70 text-xs">
 										{g.label}
 									</CommandGroupLabel>

@@ -5,6 +5,7 @@ import type {
 	FileRemoval,
 	FsEntry,
 	IgnoreRule,
+	ImportFolderId,
 	ItemKind,
 	LibraryChangeBatch,
 	Scope,
@@ -1210,15 +1211,24 @@ function usbDiff(state: State) {
 
 function importCommands(state: State): Record<string, Command> {
 	const configured = () => state.tracks.length > 0;
+	// Added and removed folders, so the list shows the change.
+	let folders = [...IMPORT_FOLDERS];
 	return {
-		import_folders: () => (configured() ? IMPORT_FOLDERS : []),
-		import_add_folder: (args) => ({
-			id: 3,
-			path: text(args.get("path")),
-			enabled: true,
-			convertAac: args.get("convertAac") === true,
-			autoImport: args.get("autoImport") === true,
-		}),
+		import_folders: () => (configured() ? folders : []),
+		import_add_folder: (args) => {
+			const folder = {
+				id: (Math.max(0, ...folders.map((f) => f.id)) + 1) as ImportFolderId,
+				path: text(args.get("path")),
+				enabled: true,
+				convertAac: args.get("convertAac") === true,
+				autoImport: args.get("autoImport") === true,
+			};
+			folders = [...folders, folder];
+			return folder;
+		},
+		import_remove_folder: (args) => {
+			folders = folders.filter((f) => f.id !== args.get("id"));
+		},
 		import_scan: buildImportScan,
 		import_cached: () => (configured() ? buildImportScan() : null),
 		import_run: () => ({ imported: 0, images: 0, converted: [], covers: 0, failed: [] }),
@@ -1302,7 +1312,6 @@ const ACCEPTED = new Set([
 	"tag_value_create",
 	"import_trash",
 	"import_update_folder",
-	"import_remove_folder",
 	"usb_eject",
 	"usb_reveal",
 	"set_track_cues",

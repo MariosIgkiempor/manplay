@@ -16,6 +16,7 @@ import {
 	type TagWriteReport,
 	type Track,
 } from "#/lib/api.ts";
+import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { WELL_ROWS } from "#/lib/page-layout.ts";
 import {
 	useAnalysisFailures,
@@ -390,7 +391,7 @@ function Failures({
 			}
 		>
 			<Framed>
-				<ul className={WELL_ROWS}>
+				<ul {...LIST_GROUP} className={WELL_ROWS}>
 					{shown.map((f) => {
 						const id = idOf(f.path);
 						return (
@@ -448,8 +449,8 @@ function AnalysisBody() {
 	};
 
 	return (
-		<div className="space-y-8">
-			<section className="space-y-3">
+		<div {...LIST_GROUP} className="space-y-8">
+			<section {...LIST_GROUP} className="space-y-3">
 				<Meter counts={counts} running={running} progress={progress} />
 				<Figures counts={counts} failed={failures.length} />
 				<RunControls
@@ -485,7 +486,7 @@ function AnalysisBody() {
  */
 export function AnalysisSettings() {
 	return (
-		<section aria-label="BPM & key" className="space-y-4">
+		<section {...LIST_GROUP} aria-label="BPM & key" className="space-y-4">
 			<p>
 				<Facts label="New songs are analyzed on import, and BPM and key are written into the files. Hand edits are never replaced.">
 					<Fact tone="changed">Analyzed on arrival</Fact>

@@ -42,6 +42,15 @@ export interface ListChange<Item> {
 	left: Item[];
 }
 
+/** How a list shows its changes. */
+export interface ListMotionOptions {
+	/**
+	 * Only slide the items that stay: a new item shows and a removed one goes at once. For results
+	 * that follow typing, where a fading item would lag behind the keystroke.
+	 */
+	movesOnly?: boolean | undefined;
+}
+
 /** Moves smaller than this are rounding, not a change. */
 const MIN_MOVE: Pixels = 0.5;
 /** How small an arriving item starts, and a leaving one ends. */
@@ -229,6 +238,7 @@ class MovingList {
 	private changedAt = Number.NEGATIVE_INFINITY;
 
 	private readonly list: HTMLElement;
+	private readonly movesOnly: boolean;
 	/** The list and what it scrolls in: what can scroll it on screen without its items moving. */
 	private readonly scrollers: HTMLElement[];
 	/** How far `scrollers` were scrolled when `placements` were taken, or when they last scrolled. */
@@ -237,9 +247,10 @@ class MovingList {
 		this.scrolled = this.scrolledNow();
 	};
 
-	constructor(list: HTMLElement) {
+	constructor(list: HTMLElement, options: ListMotionOptions) {
 		this.list = list;
 		list.setAttribute(LIST_ROOT_ATTRIBUTE, "");
+		this.movesOnly = options.movesOnly ?? false;
 		if (getComputedStyle(list).position === "static") {
 			// The copies of removed items are placed against the list.
 			list.style.position = "relative";
@@ -412,8 +423,10 @@ class MovingList {
 		if (slid.moving) {
 			this.list.dispatchEvent(new CustomEvent(LIST_MOTION_EVENT, { bubbles: true }));
 		}
-		this.arrive([...change.entered, ...slid.cameIntoView], now, view);
-		this.leaveAll(change.left, before, view);
+		if (!this.movesOnly) {
+			this.arrive([...change.entered, ...slid.cameIntoView], now, view);
+			this.leaveAll(change.left, before, view);
+		}
 		// After the slides start, so an edge's slices start from where its card is drawn.
 		this.edges.glide(edgesBefore, (edge) => this.slideInList(edge));
 	}
@@ -459,7 +472,7 @@ class MovingList {
 			}
 			if (toView) {
 				cameIntoView.push(item);
-			} else {
+			} else if (!this.movesOnly) {
 				this.leave(item, was, view);
 			}
 			return false;
@@ -618,12 +631,18 @@ function lookOf(item: Element, copy: HTMLElement): Look {
  * A ref that moves the items of the list it is put on into their new places whenever they change.
  * The list's items are its children, and the children of any element in it marked `LIST_GROUP`.
  */
-export function useListMotion(): (list: HTMLElement | null) => (() => void) | undefined {
-	return useCallback((list: HTMLElement | null) => {
-		if (list === null) {
-			return undefined;
-		}
-		const moving = new MovingList(list);
-		return () => moving.stop();
-	}, []);
+export function useListMotion(
+	options: ListMotionOptions = {},
+): (list: HTMLElement | null) => (() => void) | undefined {
+	const movesOnly = options.movesOnly ?? false;
+	return useCallback(
+		(list: HTMLElement | null) => {
+			if (list === null) {
+				return undefined;
+			}
+			const moving = new MovingList(list, { movesOnly });
+			return () => moving.stop();
+		},
+		[movesOnly],
+	);
 }

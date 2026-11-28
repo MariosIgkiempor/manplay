@@ -10,6 +10,7 @@ import { SharedLibrarySettings } from "#/components/shared-library.tsx";
 import { ShortcutSettings } from "#/components/shortcut-settings.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_BODY } from "#/lib/page-layout.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { parseSettingsSection, type SettingsSection } from "#/lib/settings-sections.ts";
@@ -37,6 +38,8 @@ function SettingsPage() {
 	const tracks = useTracks();
 	const section = Route.useSearch().section ?? "library";
 	const navigate = useNavigate({ from: "/settings" });
+	// Rows and lists that come and go (destinations, members, failures, keys) slide the others.
+	const moveRows = useListMotion();
 	return (
 		<main>
 			<PageHeader
@@ -52,7 +55,8 @@ function SettingsPage() {
 					/>
 				}
 			/>
-			<div className={cn("w-full max-w-5xl space-y-8", PAGE_BODY)}>
+			{/* A new tab is a new page, so it draws as it is instead of sliding out of the last. */}
+			<div key={section} ref={moveRows} className={cn("w-full max-w-5xl space-y-8", PAGE_BODY)}>
 				{section === "library" && (
 					<>
 						<LibrarySettings />

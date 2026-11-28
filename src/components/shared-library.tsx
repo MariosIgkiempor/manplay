@@ -28,6 +28,7 @@ import {
 	targetName,
 } from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
+import { LIST_GROUP } from "#/lib/list-motion.ts";
 import {
 	type LibraryPlace,
 	useClashes,
@@ -245,7 +246,7 @@ export function LeaveLibraryDialog({
 function Members({ found }: { found: FoundLibrary }) {
 	return (
 		<div className="space-y-2">
-			<ul className="space-y-0.5">
+			<ul {...LIST_GROUP} className="space-y-0.5">
 				{found.members.map((m) => (
 					<li key={`${m.name}-${m.lastSeen}`} className="flex justify-between gap-3 text-xs">
 						<span className="truncate">
@@ -535,7 +536,7 @@ function MemberList({ place }: { place: LibraryPlace }) {
 		);
 	}
 	return (
-		<ul className="space-y-1">
+		<ul {...LIST_GROUP} className="space-y-1">
 			{found.data.members.map((m) => (
 				<li key={`${m.name}-${m.lastSeen}`} className="flex items-baseline gap-3 text-sm">
 					<span className="min-w-0 flex-1 truncate">

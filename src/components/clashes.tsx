@@ -6,6 +6,7 @@ import { InlineInput } from "#/components/inline-edit.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { type Clash, clashCombinePreview, type ItemKind, resolveClash } from "#/lib/api.ts";
+import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { useClashes, useRefreshItems } from "#/lib/queries.ts";
 
 const KIND: Record<ItemKind, { label: string; icon: ReactNode }> = {
@@ -179,7 +180,7 @@ export function ClashList() {
 			<p className="px-[var(--diff-inset)] pb-1 text-muted-foreground text-sm">
 				Two items have the same name. Combine them, or rename one.
 			</p>
-			<ul>
+			<ul {...LIST_GROUP}>
 				{list.map((c) => (
 					<ClashRow key={c.id} clash={c} onDone={refresh} />
 				))}

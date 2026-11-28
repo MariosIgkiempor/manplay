@@ -14,6 +14,7 @@ import { useSyncActions } from "#/context/sync-actions-context.ts";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
 import { isR2, targetShortName } from "#/lib/api.ts";
 import { syncEntries } from "#/lib/history.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { useSyncHistory, useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { useUsbDrives } from "#/lib/use-usb.ts";
 
@@ -94,6 +95,8 @@ function ExportSettings() {
 	const navigate = useNavigate();
 	const targets = useSyncTargets().data ?? [];
 	const drives = useUsbDrives().data ?? [];
+	// A destination added or removed slides the others' settings into their new places.
+	const moveGroups = useListMotion();
 	if (targets.length === 0 && drives.length === 0) {
 		return (
 			<EmptyState
@@ -110,7 +113,7 @@ function ExportSettings() {
 		);
 	}
 	return (
-		<div className="space-y-10">
+		<div ref={moveGroups} className="space-y-10">
 			{targets.map((t) => (
 				<PlaceSettingsGroup
 					key={t.id}

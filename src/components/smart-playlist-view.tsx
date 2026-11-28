@@ -17,6 +17,7 @@ import { SmartRulesEditor } from "#/components/smart-playlists.tsx";
 import { Fact, Facts, MoreInfo } from "#/components/ui/facts.tsx";
 import { deleteSmartPlaylist, type SmartListing, saveSmartPlaylist } from "#/lib/api.ts";
 import { duration } from "#/lib/format.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_BODY } from "#/lib/page-layout.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { typeScale } from "#/lib/type-scale.ts";
@@ -50,6 +51,8 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 	});
 
 	const sort = useSongSort(songs);
+	// Adding or removing a rule slides the rules after it, and the songs under them, into place.
+	const moveRules = useListMotion();
 	return (
 		<main>
 			<CollectionHeader
@@ -79,7 +82,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 					/>
 				}
 			/>
-			<div className={`space-y-8 ${PAGE_BODY}`}>
+			<div ref={moveRules} className={`space-y-8 ${PAGE_BODY}`}>
 				{[rename, destroy].map(
 					(m) => m.isError && <ErrorLine key={m.submittedAt}>{String(m.error)}</ErrorLine>,
 				)}
