@@ -23,6 +23,7 @@ import {
 } from "#/components/sidebar-row.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { createTag as createLibraryTag, listTags, type Tag as TagItem } from "#/lib/api.ts";
+import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { useTagMove, useTracks } from "#/lib/queries.ts";
 import {
 	type GroupRows,
@@ -223,7 +224,7 @@ export function SidebarTagTree() {
 			const active = !!matchRoute({ to: "/tags/$", params: { _splat: n.name } });
 			const pad = CHILD_PAD + depth * 14;
 			return (
-				<div key={key}>
+				<div key={key} {...LIST_GROUP}>
 					<RowMenu
 						label={n.name}
 						items={[
@@ -293,7 +294,7 @@ export function SidebarTagTree() {
 		});
 
 	return (
-		<div className="space-y-0.5">
+		<div {...LIST_GROUP} className="space-y-0.5">
 			<GroupHeading
 				label="Tags"
 				icon={<Tag />}

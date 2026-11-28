@@ -27,6 +27,7 @@ import {
 	playlistTracks,
 	renamePlaylist,
 } from "#/lib/api.ts";
+import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { useLibraryHome, useSetPlaylistKept } from "#/lib/queries.ts";
 import { groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
 import { useItemSharing, useNewItemScope } from "#/lib/use-item-sharing.tsx";
@@ -123,7 +124,7 @@ export function SidebarPlaylists() {
 	});
 
 	return (
-		<div className="space-y-0.5">
+		<div {...LIST_GROUP} className="space-y-0.5">
 			<GroupHeading
 				label="Playlists"
 				icon={<ListMusic />}

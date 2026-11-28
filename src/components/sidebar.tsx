@@ -29,6 +29,7 @@ import { SidebarSmartPlaylists } from "#/components/sidebar-smart-playlists.tsx"
 import { SidebarSync } from "#/components/sidebar-sync.tsx";
 import { SidebarTagTree } from "#/components/sidebar-tag-tree.tsx";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { reducedMotion, tripMotion } from "#/lib/motion.ts";
 import { SIDEBAR_TOGGLE_SLOT } from "#/lib/page-layout.ts";
 import { useClashes, useTracks } from "#/lib/queries.ts";
@@ -237,6 +238,7 @@ export function Sidebar() {
 	});
 	const [collapsed, setStoredCollapsed] = useStoredFlag("manplay.sidebar-collapsed");
 	const asideRef = useRef<HTMLElement>(null);
+	const moveRows = useListMotion();
 	const armGlide = useFoldGlide(asideRef);
 	const setCollapsed = (next: boolean) => {
 		armGlide();
@@ -277,9 +279,13 @@ export function Sidebar() {
 				{collapsed ? (
 					<div className="flex-1" />
 				) : (
-					<div data-sidebar-scroll className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+					<div
+						ref={moveRows}
+						data-sidebar-scroll
+						className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1"
+					>
 						<SidebarSync />
-						<section className="mt-4 space-y-0.5">
+						<section {...LIST_GROUP} className="mt-4 space-y-0.5">
 							<SectionLabel>Organise</SectionLabel>
 							<SidebarPlaylists />
 							<SidebarSmartPlaylists />

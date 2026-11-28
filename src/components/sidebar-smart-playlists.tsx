@@ -18,6 +18,7 @@ import {
 } from "#/components/sidebar-row.ts";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { deleteSmartPlaylist, type SmartListing } from "#/lib/api.ts";
+import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
 import { useItemSharing } from "#/lib/use-item-sharing.tsx";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
@@ -58,7 +59,7 @@ export function SidebarSmartPlaylists() {
 	});
 
 	return (
-		<div className="space-y-0.5">
+		<div {...LIST_GROUP} className="space-y-0.5">
 			<GroupHeading
 				label="Smart playlists"
 				icon={<Sparkles />}

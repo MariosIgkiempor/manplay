@@ -1,6 +1,7 @@
 import { useRouterState } from "@tanstack/react-router";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { currentRow } from "#/components/sidebar-row.ts";
+import { LIST_MOTION_EVENT, laidOutRect } from "#/lib/list-motion.ts";
 import { morphMotion, reducedMotion, tripMotion } from "#/lib/motion.ts";
 
 /** Where the highlight sits in the sidebar, in pixels from its top left corner. */
@@ -14,14 +15,17 @@ interface Box {
 /** How long after a page change the highlight glides; later moves (scrolling) follow at once. */
 const GLIDE_MS = 450;
 
-/** The current row's box in `aside`, cut to the part of its scrolling list that is in view. */
+/**
+ * The current row's box in `aside`, cut to the part of its scrolling list that is in view. A row
+ * sliding to a new place in its list counts as being there already, so the chip glides with it.
+ */
 function measure(aside: HTMLElement): Box | null {
 	const row = currentRow(aside);
 	if (!row) {
 		return null;
 	}
 	const frame = aside.getBoundingClientRect();
-	const r = row.getBoundingClientRect();
+	const r = laidOutRect(row);
 	let top = r.top - frame.top;
 	let bottom = r.bottom - frame.top;
 	const list = row.closest("[data-sidebar-scroll]");
@@ -66,8 +70,9 @@ function glide(chip: HTMLElement, from: Box, to: Box) {
 
 /**
  * The open page's highlight: one chip behind the sidebar's rows that glides to the new row when
- * the page changes, instead of each row lighting up on its own. It follows scrolling, groups
- * folding and the sidebar being resized without a glide.
+ * the page changes, instead of each row lighting up on its own, and with its row when the row
+ * slides to a new place in its list. It follows scrolling and the sidebar being resized without a
+ * glide.
  */
 export function SidebarHighlight({ aside }: { aside: RefObject<HTMLElement | null> }) {
 	const href = useRouterState({ select: (s) => s.location.href });
@@ -102,7 +107,11 @@ export function SidebarHighlight({ aside }: { aside: RefObject<HTMLElement | nul
 			attributeFilter: ["class"],
 		});
 		el.addEventListener("scroll", update, true);
+		// Rows sliding into new places (one removed above) carry the chip along on the same spring.
+		const follow = () => setGlideUntil(performance.now() + GLIDE_MS);
+		el.addEventListener(LIST_MOTION_EVENT, follow);
 		return () => {
+			el.removeEventListener(LIST_MOTION_EVENT, follow);
 			cancelAnimationFrame(frame);
 			resized.disconnect();
 			changed.disconnect();

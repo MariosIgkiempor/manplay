@@ -818,7 +818,12 @@ function jellyfinCommands(state: State): Record<string, Command> {
 }
 
 function syncCommands(state: State): Record<string, Command> {
-	const targets = () => (state.tracks.length > 0 ? buildTargets(state.tracks) : []);
+	// Removing a destination takes it off the list, so the sidebar shows it go.
+	const removedTargets = new Set<unknown>();
+	const targets = () =>
+		(state.tracks.length > 0 ? buildTargets(state.tracks) : []).filter(
+			(target) => !removedTargets.has(target.id),
+		);
 	const scanOf = (targetId: unknown) => {
 		const target = targets().find((candidate) => candidate.id === targetId);
 		if (!target) {
@@ -1018,7 +1023,10 @@ function syncCommands(state: State): Record<string, Command> {
 			state.inLibrary = false;
 			return settleStreamed(state, args.get("streamed"));
 		},
-		remove_sync_target: (args) => settleStreamed(state, args.get("streamed")),
+		remove_sync_target: (args) => {
+			removedTargets.add(args.get("id"));
+			return settleStreamed(state, args.get("streamed"));
+		},
 		apply_file_removals: (args) => settleRemovals(state, args.get("audioFps")),
 		list_library_changes: () => (state.tracks.length > 0 ? state.libraryChanges : []),
 		undo_library_changes: (args) => {

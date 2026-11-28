@@ -35,6 +35,7 @@ import { useSyncProgress } from "#/context/sync-progress-context.ts";
 import { type ImportFolder, isR2, targetShortName, type UsbDrive, usbEject } from "#/lib/api.ts";
 import { compactCount as compact, formatBytes } from "#/lib/format.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
+import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { useClashes, useSyncScans, useSyncTargets } from "#/lib/queries.ts";
 import { CLASHES_ANCHOR } from "#/lib/settings-sections.ts";
 import { type GroupRows, groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
@@ -438,7 +439,7 @@ export function SidebarSync() {
 		),
 	);
 	return (
-		<section className="space-y-0.5">
+		<section {...LIST_GROUP} className="space-y-0.5">
 			<SectionLabel action={<QuickActions />}>Sync</SectionLabel>
 			<ClashesRow />
 			<GroupHeading
