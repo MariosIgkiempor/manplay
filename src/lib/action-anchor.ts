@@ -39,6 +39,9 @@ const SELECTED = '[aria-selected="true"], [data-selected="true"]';
 /** The list a selection lives in; another list's selection (the other Files pane) is its own. */
 const SELECTION_SCOPE = "[role=listbox], [role=grid], [role=tree], [role=list], [data-file-pane]";
 
+/** What a right-click opens its menu on (`@ui-sdk/react` marks it). */
+const CONTEXT_TRIGGER = '[data-slot="menu-context-trigger"]';
+
 let last: ActionAnchor | null = null;
 
 /**
@@ -136,7 +139,10 @@ export function trackActionAnchors(): () => void {
 		if (insideOpenedList(event.target)) {
 			return;
 		}
-		const target = event.target instanceof Element ? event.target : null;
+		const pressedOn = event.target instanceof Element ? event.target : null;
+		// A right-click acts on the row it opened a menu for, not on a button inside that row.
+		const row = event.type === "contextmenu" ? pressedOn?.closest(CONTEXT_TRIGGER) : null;
+		const target = row ? (row.querySelector(ITEM) ?? row) : pressedOn;
 		last = pressAnchor(target, event.clientX, event.clientY, performance.now());
 		const pressed = target?.closest(PRESSABLE) ?? null;
 		lastOrigin = { element: pressed, box: pressed ? boxOf(pressed) : last.box, at: last.at };

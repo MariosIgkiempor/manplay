@@ -129,7 +129,7 @@ function MorphConfirmButton({
 			{asking && (
 				<ConfirmDialog
 					morph
-					title={`${label}?`}
+					title={typeof confirmLabel === "string" ? `${confirmLabel}?` : ARMED_TEXT}
 					confirmLabel={label}
 					destructive={destructive}
 					onCancel={() => setAsking(false)}

@@ -97,6 +97,25 @@ export function hideOrigin(origin: HTMLElement) {
 	}
 }
 
+/** Fades the card out where it is, for when the button it grew from is no longer on the page. */
+export function morphFade(parts: MorphParts): Promise<Animation> {
+	parts.body.animate([{ opacity: 1 }, { opacity: 0 }], {
+		duration: BODY_OUT_MS,
+		easing: "ease-out",
+		fill: "both",
+	});
+	return parts.card.animate(
+		[
+			{ opacity: 1, scale: 1 },
+			{ opacity: 0, scale: FADE_SCALE },
+		],
+		{ ...LEAVE_MOTION, fill: "both" },
+	).finished;
+}
+
+/** How far a card with no button left to land in shrinks towards its middle as it fades. */
+const FADE_SCALE = 0.96;
+
 /**
  * Fades the button back in under its shrinking card, small, and springs it to its size with a
  * wobble as the card lands in it.
@@ -109,7 +128,8 @@ export function showOrigin(origin: HTMLElement) {
 		return;
 	}
 	const landing = LEAVE_MOTION.duration * LANDING_AT;
-	origin.animate([{ opacity: 0 }, { opacity: 1 }], {
+	// To the button's own opacity: a button its confirm disabled is dimmed.
+	origin.animate([{ opacity: 0 }, {}], {
 		duration: landing,
 		easing: "ease-out",
 	});

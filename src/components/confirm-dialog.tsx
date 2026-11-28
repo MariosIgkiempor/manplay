@@ -31,6 +31,7 @@ import {
 	leaveHandoff,
 	type MorphParts,
 	morphClose,
+	morphFade,
 	morphOpen,
 	showOrigin,
 	takeHandoff,
@@ -275,9 +276,17 @@ function morphAway(overlay: HTMLElement, origin: HTMLElement) {
 		}
 		document.body.appendChild(copy);
 		const copyParts = morphParts(copy);
-		if (!(copyParts && origin.isConnected)) {
+		if (!copyParts) {
 			copy.remove();
 			showOrigin(origin);
+			return;
+		}
+		if (!origin.isConnected) {
+			showOrigin(origin);
+			morphFade(copyParts).then(
+				() => copy.remove(),
+				() => copy.remove(),
+			);
 			return;
 		}
 		showOrigin(origin);
@@ -317,7 +326,9 @@ function MorphDialog({
 	}, [onCancel]);
 	useLayoutEffect(() => {
 		if (card.current) {
-			before.current = takeHandoff(origin, performance.now())?.card ?? null;
+			// Kept from the first run: StrictMode re-runs this after the card's own ref cleanup has
+			// left a handoff that is still on the page, which takes nothing.
+			before.current ??= takeHandoff(origin, performance.now())?.card ?? null;
 			const size = { width: window.innerWidth, height: window.innerHeight };
 			const at = before.current ?? boxOf(origin);
 			// The next step keeps the corner of the card before it; a new card reaches round the button.
@@ -445,8 +456,9 @@ export function ConfirmDialog({
 						}}
 						disabled={busy}
 						autoFocus
+						className="min-w-0 max-w-full"
 					>
-						{confirmLabel}
+						<span className="truncate">{confirmLabel}</span>
 					</Button>
 				</div>
 			}
