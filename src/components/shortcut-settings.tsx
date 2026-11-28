@@ -127,17 +127,17 @@ export function ShortcutSettings() {
 				<p className="max-w-prose text-muted-foreground text-sm">
 					Click a shortcut to record a new one. Kept on this computer only.
 				</p>
-				{customised && (
-					<ConfirmButton
-						variant="ghost"
-						size="sm"
-						confirmLabel="Reset all shortcuts"
-						consequence="Every shortcut you recorded goes back to its default."
-						onConfirm={() => setOverrides({})}
-					>
-						<RotateCcw /> Reset all
-					</ConfirmButton>
-				)}
+				{/* Stays once nothing is left to reset, so its question has a button to land back in. */}
+				<ConfirmButton
+					variant="ghost"
+					size="sm"
+					disabled={!customised}
+					confirmLabel="Reset all shortcuts"
+					consequence="Every shortcut you recorded goes back to its default."
+					onConfirm={() => setOverrides({})}
+				>
+					<RotateCcw /> Reset all
+				</ConfirmButton>
 			</div>
 			{SECTIONS.map((section) => (
 				<FrameSection
