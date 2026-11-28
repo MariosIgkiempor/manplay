@@ -7,14 +7,28 @@ export const EXIT_MS = 140;
 export const CARD_EXIT: Keyframe[] = [{ scale: 1 }, { scale: 0.97 }];
 
 /**
- * Leaves a copy of `element`, a window-wide overlay (`fixed inset-0`), on the page for `EXIT_MS`
- * and fades it out. Each child marked `data-exit` also plays `exit`.
+ * Leaves a copy of `element` on the page for `EXIT_MS` and fades it out. Each child marked
+ * `data-exit` also plays `exit`. The copy goes on the body, so one placed inside a part of the
+ * page is pinned where it was; a window-wide overlay (`fixed inset-0`) stays as it is.
  */
 function fadeAway(element: HTMLElement, exit: Keyframe[]) {
 	if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
 		return;
 	}
 	const copy = element.cloneNode(true);
+	// Read now, while it is still laid out where it was.
+	if (copy instanceof HTMLElement && getComputedStyle(element).position !== "fixed") {
+		const box = element.getBoundingClientRect();
+		Object.assign(copy.style, {
+			position: "fixed",
+			inset: "auto",
+			margin: "0",
+			left: `${box.left}px`,
+			top: `${box.top}px`,
+			width: `${box.width}px`,
+			height: `${box.height}px`,
+		});
+	}
 	// Checked after the commit: still in the page means React only re-ran its refs (StrictMode
 	// does that once in development), so it has not really gone.
 	queueMicrotask(() => {
@@ -42,8 +56,9 @@ function fadeAway(element: HTMLElement, exit: Keyframe[]) {
 }
 
 /**
- * A ref for a modal overlay that lets it fade out after React removes it, so its owner can drop
- * it at once and it still closes smoothly. The copy left behind takes no presses.
+ * A ref for a modal overlay, or anything else that floats over the page, that lets it fade out
+ * after React removes it, so its owner can drop it at once and it still closes smoothly. The copy
+ * left behind takes no presses.
  */
 export function useExitGhost(exit: Keyframe[] = CARD_EXIT): RefCallback<HTMLElement> {
 	return useCallback(

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { UndoContext, type UndoEntry } from "#/context/undo-context.ts";
+import { useExitGhost } from "#/lib/exit-ghost.ts";
 import { isShortcut } from "#/lib/use-shortcuts.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -17,6 +18,32 @@ const REFRESH = [
 	"file-tags",
 ];
 
+/** What an undo says it did. `id` tells one note from the next, even when they read the same. */
+interface Toast {
+	id: number;
+	text: string;
+	error: boolean;
+}
+
+/**
+ * The note an undo leaves above the status bar: it rises in on the spring and fades as it goes,
+ * and a newer note takes its place by fading the older one out under it.
+ */
+function ToastNote({ toast }: { toast: Toast }) {
+	const leave = useExitGhost();
+	return (
+		<output
+			ref={leave}
+			className={cn(
+				"fixed bottom-20 left-1/2 z-50 max-w-lg -translate-x-1/2 animate-in rounded-md border bg-popover px-3 py-2 text-sm shadow-md fade-in-0 slide-in-from-bottom-2 motion-pop motion-reduce:animate-none",
+				toast.error && "text-destructive",
+			)}
+		>
+			{toast.text}
+		</output>
+	);
+}
+
 /** App-wide undo stack for file, tag, playlist and library-tag operations; Cmd+Z undoes the last. */
 export function UndoProvider({ children }: { children: ReactNode }) {
 	const queryClient = useQueryClient();
@@ -24,7 +51,12 @@ export function UndoProvider({ children }: { children: ReactNode }) {
 	const running = useRef(false);
 	const [label, setLabel] = useState<string | null>(null);
 	const [recorded, setRecorded] = useState(0);
-	const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null);
+	const [toast, setToast] = useState<Toast | null>(null);
+	const toasts = useRef(0);
+	const showToast = useCallback((text: string, error: boolean) => {
+		toasts.current += 1;
+		setToast({ id: toasts.current, text, error });
+	}, []);
 
 	useEffect(() => {
 		if (toast === null) {
@@ -49,16 +81,16 @@ export function UndoProvider({ children }: { children: ReactNode }) {
 		try {
 			await entry.run();
 			stack.current = stack.current.slice(0, -1);
-			setToast({ text: `Undid ${entry.label}`, error: false });
+			showToast(`Undid ${entry.label}`, false);
 		} catch (e) {
 			stack.current = [];
-			setToast({ text: `Could not undo ${entry.label}: ${String(e)}`, error: true });
+			showToast(`Could not undo ${entry.label}: ${String(e)}`, true);
 		} finally {
 			running.current = false;
 			setLabel(stack.current.at(-1)?.label ?? null);
 			await Promise.all(REFRESH.map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
 		}
-	}, [queryClient]);
+	}, [queryClient, showToast]);
 
 	// ⌘Z (or the key chosen in Settings), except while typing (fields keep their own undo) or
 	// with a dialog open.
@@ -86,16 +118,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
 	return (
 		<UndoContext.Provider value={api}>
 			{children}
-			{toast && (
-				<output
-					className={cn(
-						"fixed bottom-20 left-1/2 z-50 max-w-lg -translate-x-1/2 animate-in rounded-md border bg-popover px-3 py-2 text-sm shadow-md fade-in-0 slide-in-from-bottom-2 duration-200 motion-reduce:animate-none",
-						toast.error && "text-destructive",
-					)}
-				>
-					{toast.text}
-				</output>
-			)}
+			{toast && <ToastNote key={toast.id} toast={toast} />}
 		</UndoContext.Provider>
 	);
 }

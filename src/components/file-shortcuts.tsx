@@ -1,7 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "#/components/ui/button.tsx";
+import { currentActionOrigin } from "#/lib/action-anchor.ts";
+import { useExitGhost } from "#/lib/exit-ghost.ts";
 import { FLOATING_FRAME, WELL } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { chordLabel, SHORTCUTS } from "#/lib/shortcuts.ts";
@@ -24,6 +26,14 @@ export function Key({ children }: { children: string }) {
  */
 export function FileShortcuts({ onClose }: { onClose: () => void }) {
 	const sheet = useRef<HTMLElement>(null);
+	// Put away, it shrinks back a touch into the button's corner as it fades.
+	const leave = useExitGhost();
+	// The button pressed to open it: a press on it again is that button's to put the sheet away,
+	// or the sheet would close on the press and open again on the click.
+	const [opener] = useState(() => {
+		const pressed = currentActionOrigin()?.element;
+		return pressed?.matches("button") ? pressed : null;
+	});
 	const bindings = useBindings();
 	const mac = useMacLabels();
 	const files = SHORTCUTS.filter((d) => d.scope === "files");
@@ -44,7 +54,8 @@ export function FileShortcuts({ onClose }: { onClose: () => void }) {
 			if (
 				e.timeStamp >= openedAt &&
 				e.target instanceof Node &&
-				!sheet.current?.contains(e.target)
+				!sheet.current?.contains(e.target) &&
+				!opener?.contains(e.target)
 			) {
 				onClose();
 			}
@@ -55,12 +66,16 @@ export function FileShortcuts({ onClose }: { onClose: () => void }) {
 			window.removeEventListener("keydown", onKey);
 			window.removeEventListener("mousedown", onPress);
 		};
-	}, [onClose]);
+	}, [onClose, opener]);
 	return (
-		<div className="pointer-events-none absolute inset-x-2 top-2 bottom-8 z-30 flex items-end justify-end">
+		<div
+			ref={leave}
+			className="pointer-events-none absolute inset-x-2 top-2 bottom-8 z-30 flex items-end justify-end"
+		>
 			{/* A frame round a well, as a section of a page is; its name and ✕ on the frame's lip. */}
 			<section
 				ref={sheet}
+				data-exit
 				aria-label="Keyboard shortcuts"
 				className={cn(
 					FLOATING_FRAME,
