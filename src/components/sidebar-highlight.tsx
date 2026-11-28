@@ -1,7 +1,7 @@
 import { useRouterState } from "@tanstack/react-router";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { currentRow } from "#/components/sidebar-row.ts";
-import { popMotion, reducedMotion, TRAVEL_MOTION } from "#/lib/motion.ts";
+import { morphMotion, reducedMotion, tripMotion } from "#/lib/motion.ts";
 
 /** Where the highlight sits in the sidebar, in pixels from its top left corner. */
 interface Box {
@@ -56,11 +56,11 @@ function glide(chip: HTMLElement, from: Box, to: Box) {
 	}
 	chip.animate(
 		[{ translate: `${from.left}px ${from.top}px` }, { translate: `${to.left}px ${to.top}px` }],
-		popMotion(),
+		tripMotion(Math.hypot(to.left - from.left, to.top - from.top)),
 	);
 	chip.animate(
 		[{ scale: `${from.width / to.width} ${from.height / to.height}` }, { scale: "1 1" }],
-		TRAVEL_MOTION,
+		morphMotion(),
 	);
 }
 

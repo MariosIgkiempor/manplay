@@ -1,7 +1,7 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useLayoutEffect } from "react";
 import { currentRow, PAGE_ROW_ATTRIBUTE } from "#/components/sidebar-row.ts";
-import { TRAVEL_MOTION } from "#/lib/motion.ts";
+import { tripMotion } from "#/lib/motion.ts";
 import { CARD } from "#/lib/page-layout.ts";
 
 /**
@@ -75,7 +75,8 @@ export function passedPagesToShow(count: number, most: number = MOST_PASSED_PAGE
 
 /** A card's height and the canvas's gap, `n` times over, as a vertical move. */
 const cards = (n: number) => `translateY(calc(${n} * (100% + 0.5rem)))`;
-const SCROLL_EASING = TRAVEL_MOTION.easing;
+/** Where the easing the old page's snapshot rides is left for its keyframes (`styles.css`). */
+const EASING_PROPERTY = "--page-scroll-easing";
 
 /** The sidebar rows that open a page, top to bottom; rows inside folded groups are not drawn. */
 function pageRows(): HTMLElement[] {
@@ -209,8 +210,12 @@ export function usePageDirection() {
 		markDirection(direction, steps, duration);
 		// Down: the strip moves up, so what comes later starts lower.
 		const sign = direction === "down" ? 1 : -1;
-		const timing = { duration, easing: SCROLL_EASING };
 		const moving = [...document.querySelectorAll<HTMLElement>(`[${PAGE_MOTION_ATTRIBUTE}]`)];
+		const card = moving.find((el) => el.getAttribute(PAGE_MOTION_ATTRIBUTE) === "page");
+		// The strip rides the morph spring, its swing past the page capped for a long trip.
+		const { easing } = tripMotion(steps * (card?.offsetHeight ?? 0));
+		document.documentElement.style.setProperty(EASING_PROPERTY, easing);
+		const timing = { duration, easing };
 		const arrivals = moving.map((el) => {
 			// Unnamed for the new state, so the transition leaves the live page alone.
 			el.style.viewTransitionName = "none";
@@ -219,7 +224,6 @@ export function usePageDirection() {
 			}
 			return el.animate([{ transform: cards(sign * steps) }, { transform: "none" }], timing);
 		});
-		const card = moving.find((el) => el.getAttribute(PAGE_MOTION_ATTRIBUTE) === "page");
 		const ghosts = sendPlaceholders(passed, card, sign, timing);
 		// Named again once the transition is over, so the next page change can snapshot it.
 		const rename = window.setTimeout(() => {

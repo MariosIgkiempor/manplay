@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { POP_SPRING, springCurve, springDuration } from "#/lib/motion.ts";
+import { MORPH_SPRING, POP_SPRING, springCurve, springDuration } from "#/lib/motion.ts";
 
 /**
  * The app moves one way: everything rides the curves in `motion.ts` and the tokens in
@@ -43,12 +43,15 @@ describe("one motion", () => {
 		expect(outside).toEqual([]);
 	});
 
-	it("the stylesheet's spring is the one scripted animations use", () => {
+	it.each([
+		["pop", POP_SPRING],
+		["morph", MORPH_SPRING],
+	])("the stylesheet's %s spring is the one scripted animations use", (name, spring) => {
 		const css = readFileSync(join(SOURCE_ROOT, "styles.css"), "utf8");
 		const points = (curve: string) => curve.split(",").map((point) => Number(point));
-		const written = /--spring-pop: linear\(([^)]*)\)/.exec(css)?.[1] ?? "";
-		const wanted = springCurve(POP_SPRING).slice("linear(".length, -1);
+		const written = new RegExp(`--spring-${name}: linear\\(([^)]*)\\)`).exec(css)?.[1] ?? "";
+		const wanted = springCurve(spring).slice("linear(".length, -1);
 		expect(points(written)).toEqual(points(wanted));
-		expect(css).toContain(`--spring-pop-ms: ${springDuration(POP_SPRING)}ms;`);
+		expect(css).toContain(`--spring-${name}-ms: ${springDuration(spring)}ms;`);
 	});
 });

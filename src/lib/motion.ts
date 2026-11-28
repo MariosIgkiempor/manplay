@@ -102,6 +102,43 @@ export function morphMotion(): Motion {
 	return springMotion(MORPH_SPRING);
 }
 
+type Pixels = number;
+
+/** The furthest anything travelling on the morph spring swings past its mark. */
+export const MOST_TRIP_OVERSHOOT: Pixels = 40;
+
+/**
+ * `spring` with its bounce eased off just enough that a trip of `distance` goes at most `most`
+ * past its mark. It keeps the spring's pull, so it moves as quickly; only a long trip loses
+ * some of its bounce, which would otherwise swing a page or a highlight far past its place.
+ */
+export function cappedSpring(spring: Spring, distance: Pixels, most: Pixels): Spring {
+	const frequency = Math.sqrt(spring.stiffness);
+	const ratio = spring.damping / 2 / frequency;
+	const natural = Math.exp((-ratio * Math.PI) / Math.sqrt(1 - ratio * ratio));
+	if (ratio >= 1 || distance <= 0 || natural * distance <= most) {
+		return spring;
+	}
+	const allowed = Math.log(most / distance);
+	const capped = -allowed / Math.sqrt(Math.PI * Math.PI + allowed * allowed);
+	return { stiffness: spring.stiffness, damping: 2 * capped * frequency };
+}
+
+/**
+ * How something travels `distance` on the morph spring: a page changing, the sidebar's highlight
+ * gliding to another row, the pages sliding as the sidebar folds. Where the webview cannot draw
+ * `linear()` curves it travels without a bounce.
+ */
+export function tripMotion(distance: Pixels): Motion {
+	const curves =
+		typeof CSS !== "undefined" && CSS.supports("transition-timing-function", "linear(0, 1)");
+	if (!curves) {
+		return TRAVEL_MOTION;
+	}
+	const spring = cappedSpring(MORPH_SPRING, Math.abs(distance), MOST_TRIP_OVERSHOOT);
+	return { easing: springCurve(spring), duration: springDuration(spring) };
+}
+
 /** How things shrink back and leave: quicker than they came, and without a bounce. */
 export const LEAVE_MOTION: Motion = { easing: "cubic-bezier(0.3, 0, 0.2, 1)", duration: 220 };
 
