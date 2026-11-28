@@ -23,8 +23,8 @@ export function ProgressPill({
 				className="h-1.5 w-32 overflow-hidden rounded-full bg-primary/20"
 			>
 				<div
-					className={`h-full rounded-full bg-primary transition-[width] duration-200 ${total === 0 ? "animate-pulse" : ""}`}
-					style={{ width: `${percent}%` }}
+					className={`h-full w-full origin-left bg-primary transition-[scale] duration-200 ${total === 0 ? "animate-pulse" : ""}`}
+					style={{ scale: `${percent / 100} 1` }}
 				/>
 			</div>
 		</div>

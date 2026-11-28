@@ -61,8 +61,8 @@ function ScanBar({ progress, scanning }: { progress: ImportProgress | null; scan
 				<div className="h-full w-1/3 animate-[import-sweep_1.2s_ease-in-out_infinite] bg-primary motion-reduce:animate-none" />
 			) : (
 				<div
-					className="h-full bg-primary transition-[width] duration-300"
-					style={{ width: `${share * 100}%` }}
+					className="h-full w-full origin-left bg-primary transition-[scale] duration-300"
+					style={{ scale: `${share} 1` }}
 				/>
 			)}
 		</div>

@@ -228,10 +228,10 @@ function StepProgress({ progress }: { progress: UsbExportProgress | null }) {
 			<div className="h-1 overflow-hidden rounded-full bg-muted">
 				<div
 					className={cn(
-						"h-full bg-primary transition-[width] motion-reduce:transition-none",
-						!counted && "w-full animate-pulse motion-reduce:animate-none",
+						"h-full w-full origin-left bg-primary transition-[scale] motion-reduce:transition-none",
+						!counted && "animate-pulse motion-reduce:animate-none",
 					)}
-					style={counted ? { width: `${pct}%` } : undefined}
+					style={counted ? { scale: `${pct / 100} 1` } : undefined}
 				/>
 			</div>
 		</>

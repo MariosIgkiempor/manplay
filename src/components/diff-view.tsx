@@ -158,8 +158,8 @@ export function ProgressBar({ done, total }: { done: number; total: number }) {
 			className="h-1 overflow-hidden rounded-full bg-muted"
 		>
 			<div
-				className="h-full bg-primary transition-[width] duration-300 ease-out motion-reduce:transition-none"
-				style={{ width: `${total === 0 ? 0 : (done / total) * 100}%` }}
+				className="h-full w-full origin-left bg-primary transition-[scale] duration-300 ease-out motion-reduce:transition-none"
+				style={{ scale: `${total === 0 ? 0 : done / total} 1` }}
 			/>
 		</div>
 	);
