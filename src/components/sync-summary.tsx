@@ -26,6 +26,7 @@ import { ReviewLanes } from "#/components/sync-review-lanes.tsx";
 import { FolderTree } from "#/components/sync-review-tree.tsx";
 import { ReviewViewMenu } from "#/components/sync-review-view-menu.tsx";
 import { SyncShell, type SyncShellVariant } from "#/components/sync-shell.tsx";
+import { SyncSidecars } from "#/components/sync-sidecars.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
@@ -71,8 +72,10 @@ import {
 	isIncoming,
 	isPicked,
 	isPush,
+	isSidecar,
 	onlyThere,
 	type PushAction,
+	type SidecarAction,
 	type SyncDirection,
 	type ThereChoice,
 	type ThereFile,
@@ -176,6 +179,9 @@ interface Row {
 	/** What the there-choices come to. */
 	pulls: RemoteFile[];
 	deletes: PushAction[];
+	/** macOS `._` files on the destination and in the library, shown as one row. */
+	sidecars: SidecarAction[];
+	sidecarsSel: SidecarAction[];
 	/** What the user ignored on the destination: left out of `there`. */
 	ignored: Ignored[];
 }
@@ -447,6 +453,12 @@ function TargetBlock({
 						showUnchanged={showUnchanged}
 					/>
 				))}
+			<SyncSidecars
+				sidecars={t.sidecars}
+				destination={destination}
+				picked={picked}
+				onPick={(on) => controls.toggleAll(t.sidecars, on)}
+			/>
 			{t.plan.held.length > 0 && (
 				<details className="mx-[var(--diff-inset)] mb-3 rounded-md border px-3 py-2 text-xs">
 					<summary className="cursor-pointer text-muted-foreground">
@@ -675,6 +687,7 @@ function toRows(
 		const pushes = t.actions.filter(isPush);
 		const send = pushes.filter(isSend);
 		const incoming = t.actions.filter(isIncoming);
+		const sidecars = t.error ? [] : t.actions.filter(isSidecar);
 		const thereFiles = onlyThere(pull.missing, pushes, mode);
 		const chosen = (c: ThereChoice) => thereFiles.filter((f) => thereChoice(t.targetId, f) === c);
 		return {
@@ -687,6 +700,8 @@ function toRows(
 			there: thereFiles,
 			pulls: chosen("pull").flatMap((f) => (f.pull ? [f.pull] : [])),
 			deletes: chosen("delete").flatMap((f) => (f.remove ? [f.remove] : [])),
+			sidecars,
+			sidecarsSel: sidecars.filter(picked),
 			ignored,
 		};
 	});
@@ -779,8 +794,9 @@ function Gather({
 		.filter((t) => t.deletes.length > 0)
 		.reduce((n, t) => n + t.plan.remoteTotal, 0);
 	const incomingRun = targets.flatMap((t) => t.incomingSel);
-	// Updates and merges run with the push: the plan applies them.
-	const applyIds = [...pushIds, ...incomingRun.map((a) => a.id)];
+	const sidecarRun = targets.flatMap((t) => t.sidecarsSel);
+	// Updates, merges and `._` removals run with the push: the plan applies them.
+	const applyIds = [...pushIds, ...incomingRun.map((a) => a.id), ...sidecarRun.map((a) => a.id)];
 	const resolutions: Record<number, Resolution> = Object.fromEntries(
 		incomingRun.flatMap((a) => {
 			const choice = choices.get(a.id);
@@ -848,6 +864,7 @@ function Gather({
 										label: LABEL[k].label.toLowerCase(),
 										count: pushed.filter((a) => a.kind === k).length,
 									})),
+									{ tone: "remove", label: "macOS ._ files", count: sidecarRun.length },
 								]}
 								empty="Nothing selected"
 							/>
@@ -867,6 +884,7 @@ function Gather({
 									tone: LABEL[k].tone,
 									count: pushed.filter((a) => a.kind === k).length,
 								})),
+								{ tone: "remove", count: sidecarRun.length },
 							]}
 						/>
 					</div>
@@ -939,7 +957,7 @@ const showsUpToDate = (phase: Phase, newer: boolean, targets: readonly Row[]) =>
 	targets.length > 0 &&
 	targets.every(
 		(t) =>
-			t.send.length + t.incoming.length + t.there.length === 0 &&
+			t.send.length + t.incoming.length + t.there.length + t.sidecars.length === 0 &&
 			t.plan.error === null &&
 			t.pullError === null,
 	);

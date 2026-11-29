@@ -3,6 +3,7 @@
 mod analysis;
 mod anlz;
 mod apple_art;
+mod apple_double;
 mod art;
 mod audioprint;
 mod audit;

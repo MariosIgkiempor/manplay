@@ -22,6 +22,7 @@ const upload = {
 	merge: null,
 	trackId: 7,
 	duplicateOf: null,
+	place: null,
 };
 
 const plan = {

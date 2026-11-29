@@ -2,12 +2,17 @@ import type { IgnoreRule, RemoteFile, Resolution, SyncAction, TargetPlan } from 
 
 /** Actions that take the destination's version into the library; they live in the Pull list. */
 export type IncomingKind = "update" | "merge" | "conflict";
-export type PushAction = SyncAction & { kind: Exclude<SyncAction["kind"], IncomingKind> };
+export type PushAction = SyncAction & {
+	kind: Exclude<SyncAction["kind"], IncomingKind | "sidecar">;
+};
 export type IncomingAction = SyncAction & { kind: IncomingKind };
+/** A macOS `._` file to remove: it gets one row of its own, not one per file. */
+export type SidecarAction = SyncAction & { kind: "sidecar" };
 
 export const isIncoming = (a: SyncAction): a is IncomingAction =>
 	a.kind === "update" || a.kind === "merge" || a.kind === "conflict";
-export const isPush = (a: SyncAction): a is PushAction => !isIncoming(a);
+export const isSidecar = (a: SyncAction): a is SidecarAction => a.kind === "sidecar";
+export const isPush = (a: SyncAction): a is PushAction => !isIncoming(a) && !isSidecar(a);
 
 /** A destination's plan reduced to what a push does. */
 export type PushPlan = Omit<TargetPlan, "actions"> & { actions: PushAction[] };
@@ -136,7 +141,8 @@ export function chooseAll(
 /**
  * Whether an action runs: its suggestion, unless `flipped` by the user. Opt-in changes start
  * unticked, as does the direction a one-way sync leaves out. A merge or conflict only runs once
- * its `choice` settles it; a conflict is ticked by choosing a copy.
+ * its `choice` settles it; a conflict is ticked by choosing a copy. macOS `._` files start ticked
+ * whichever way the sync goes: they are clutter on both sides.
  */
 export function isPicked(
 	a: SyncAction,
@@ -144,6 +150,9 @@ export function isPicked(
 	flipped: boolean,
 	choice: Resolution | undefined,
 ): boolean {
+	if (isSidecar(a)) {
+		return !flipped;
+	}
 	if (isIncoming(a)) {
 		return isSettled(a, choice) && (a.kind === "conflict" || (direction !== "push") !== flipped);
 	}

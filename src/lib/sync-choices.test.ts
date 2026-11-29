@@ -8,6 +8,7 @@ import {
 	isPicked,
 	isPush,
 	isSettled,
+	isSidecar,
 	onlyThere,
 	type PushAction,
 	type SyncDirection,
@@ -70,6 +71,7 @@ const remove = (id: number, rel: string, optional: boolean, note: string | null)
 	merge: null,
 	trackId: null,
 	duplicateOf: null,
+	place: null,
 });
 
 describe("onlyThere", () => {
@@ -207,6 +209,20 @@ describe("isPicked", () => {
 			flipped: false,
 			expected: true,
 		},
+		...(["both", "push", "pull"] as const).map((direction) => ({
+			name: `a macOS ._ file starts ticked in a ${direction} sync`,
+			a: act("sidecar"),
+			direction,
+			flipped: false,
+			expected: true,
+		})),
+		{
+			name: "unticking a macOS ._ file",
+			a: act("sidecar"),
+			direction: "pull",
+			flipped: true,
+			expected: false,
+		},
 		{
 			name: "an opt-in replace starts unticked",
 			a: act("replace", true),
@@ -290,5 +306,18 @@ describe("ignoreAlbum", () => {
 		{ name: "nothing for no files", files: [], rules: [] },
 	])("$name", ({ files, rules }) => {
 		expect(ignoreAlbum(files.map(at))).toEqual(rules);
+	});
+});
+
+describe("which list an action belongs to", () => {
+	it.each<{ kind: SyncAction["kind"]; push: boolean; incoming: boolean; sidecar: boolean }>([
+		{ kind: "upload", push: true, incoming: false, sidecar: false },
+		{ kind: "delete", push: true, incoming: false, sidecar: false },
+		{ kind: "update", push: false, incoming: true, sidecar: false },
+		{ kind: "conflict", push: false, incoming: true, sidecar: false },
+		{ kind: "sidecar", push: false, incoming: false, sidecar: true },
+	])("$kind", ({ kind, push, incoming, sidecar }) => {
+		const a = { kind } as SyncAction;
+		expect([isPush(a), isIncoming(a), isSidecar(a)]).toEqual([push, incoming, sidecar]);
 	});
 });

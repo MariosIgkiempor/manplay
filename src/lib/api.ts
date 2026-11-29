@@ -1122,7 +1122,7 @@ export interface Resolution {
 const actionSchema = z.object({
 	id: int,
 	targetId: int,
-	kind: z.enum(["upload", "replace", "move", "delete", "update", "merge", "conflict"]),
+	kind: z.enum(["upload", "replace", "move", "delete", "update", "merge", "conflict", "sidecar"]),
 	rel: z.array(z.string()),
 	from: z.array(z.string()).nullable(),
 	size: int,
@@ -1138,6 +1138,8 @@ const actionSchema = z.object({
 	trackId: int.nullable(),
 	/** Delete only: the library song with the same audio, when the file duplicates one. */
 	duplicateOf: int.nullable(),
+	/** Sidecar only: a macOS `._` file on the destination, or in the library (`rel` below it). */
+	place: z.enum(["destination", "library"]).nullable(),
 });
 export type SyncAction = z.infer<typeof actionSchema>;
 
@@ -1167,6 +1169,8 @@ const applySummarySchema = z.object({
 	deleted: int,
 	updated: int,
 	merged: int,
+	/** macOS `._` files removed, on the destination and in the library. */
+	sidecarsRemoved: int,
 	failed: z.array(z.string()),
 	failedTotal: int,
 	backupDir: z.string().nullable(),

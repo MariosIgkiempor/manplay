@@ -195,7 +195,10 @@ pub async fn mkcol(client: &Client, segments: &[String]) -> Result<(), Error> {
     match resp.status() {
         // 405 = already exists
         StatusCode::METHOD_NOT_ALLOWED => Ok(()),
-        s if s.is_success() => Ok(()),
+        s if s.is_success() => {
+            tidy_sidecar(client, segments).await;
+            Ok(())
+        }
         s => Err(Error::Msg(format!("webdav MKCOL {s}"))),
     }
 }
@@ -256,15 +259,122 @@ pub async fn put(client: &Client, segments: &[String], file: &Path) -> Result<()
         .send()
         .await?;
     if resp.status().is_success() {
+        tidy_sidecar(client, segments).await;
         Ok(())
     } else {
         Err(Error::Msg(format!("webdav PUT {}", resp.status())))
     }
 }
 
+/// Where a Mac sharing the folder keeps the `AppleDouble` file of `segments` (see
+/// [`crate::apple_double`]).
+fn sidecar_of(segments: &[String]) -> Option<Vec<String>> {
+    let (name, folder) = segments.split_last()?;
+    let mut sidecar = folder.to_vec();
+    sidecar.push(crate::apple_double::sidecar_name(name));
+    Some(sidecar)
+}
+
+/// Deletes the `AppleDouble` file a Mac sharing the folder made when it wrote `segments`. A `._`
+/// file of anything else stays. A move on the server carries the sidecar along, so removing it
+/// from a part file before the move keeps the final name clean too.
+async fn remove_sidecar(client: &Client, segments: &[String]) -> Result<(), Error> {
+    let Some(sidecar) = sidecar_of(segments) else {
+        return Ok(());
+    };
+    let resp = client
+        .get(url(&sidecar))
+        .header(header::RANGE, "bytes=0-3")
+        .send()
+        .await?;
+    match resp.status() {
+        StatusCode::NOT_FOUND => Ok(()),
+        s if s.is_success() => {
+            if crate::apple_double::is_apple_double(&resp.bytes().await?) {
+                delete(client, &sidecar).await
+            } else {
+                Ok(())
+            }
+        }
+        s => Err(Error::Msg(format!("webdav GET {s}"))),
+    }
+}
+
+/// [`remove_sidecar`], best effort: a sidecar that stays only clutters the folder.
+async fn tidy_sidecar(client: &Client, segments: &[String]) {
+    if let Err(e) = remove_sidecar(client, segments).await {
+        log::warn!(
+            "could not remove the macOS sidecar of {}: {e}",
+            segments.join("/")
+        );
+    }
+}
+
 #[cfg(test)]
+#[allow(clippy::expect_used)] // tests: panicking is the failure mode
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sidecar_sits_beside_the_file() {
+        let seg = |parts: &[&str]| parts.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        for (path, sidecar) in [
+            (
+                seg(&["tn", "m", "share", "Artist", "Song.mp3.part"]),
+                Some(seg(&["tn", "m", "share", "Artist", "._Song.mp3.part"])),
+            ),
+            (seg(&["Artist"]), Some(seg(&["._Artist"]))),
+            (seg(&[]), None),
+        ] {
+            assert_eq!(sidecar_of(&path), sidecar, "{path:?}");
+        }
+    }
+
+    /// Runs only when `MANPLAY_DAV_SIDECAR_DIR` is the folder a scratch `WebDAV` server at
+    /// `MANPLAY_DAV_BASE` serves from an exFAT disk on a Mac, where macOS makes the sidecars.
+    #[tokio::test]
+    async fn an_upload_leaves_no_sidecars_on_a_mac_share() {
+        let (Ok(_), Ok(served)) = (
+            std::env::var("MANPLAY_DAV_BASE"),
+            std::env::var("MANPLAY_DAV_SIDECAR_DIR"),
+        ) else {
+            return;
+        };
+        let client = Client::new();
+        let folder = format!("manplay-{}", std::process::id());
+        let seg = |parts: &[&str]| parts.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let song = std::env::temp_dir().join("manplay-dav-sidecar.mp3");
+        std::fs::write(&song, b"audio").expect("song");
+
+        mkcol(&client, &seg(&[&folder])).await.expect("folder");
+        mkcol(&client, &seg(&[&folder, "Artist"]))
+            .await
+            .expect("folder");
+        let part = seg(&[&folder, "Artist", "Song.mp3.part"]);
+        put(&client, &part, &song).await.expect("upload");
+        move_file(
+            &client,
+            &part,
+            &seg(&[&folder, "Artist", "Song.mp3"]),
+            false,
+        )
+        .await
+        .expect("move");
+
+        let root = std::path::Path::new(&served).join(&folder);
+        let left: Vec<_> = walkdir::WalkDir::new(&root)
+            .into_iter()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().starts_with("._"))
+            .map(walkdir::DirEntry::into_path)
+            .collect();
+        let folder_sidecar = std::path::Path::new(&served).join(format!("._{folder}"));
+        let folder_sidecar_left = folder_sidecar.exists();
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_file(&folder_sidecar);
+        assert!(left.is_empty(), "{left:?}");
+        assert!(!folder_sidecar_left, "{}", folder_sidecar.display());
+    }
 
     /// Runs only when `MANPLAY_DAV_BASE` points at a scratch `WebDAV` server.
     #[tokio::test]

@@ -781,6 +781,19 @@ pub enum Kind {
     Merge,
     /// Both copies changed in a way that cannot be combined (audio, artwork): keep one.
     Conflict,
+    /// Remove a `._` file macOS left beside a file or folder on a disk that cannot keep its
+    /// attributes (see [`crate::apple_double`]): on the destination or in the library, a copy
+    /// saved first either way.
+    Sidecar,
+}
+
+/// Where a [`Kind::Sidecar`] file is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SidecarPlace {
+    Destination,
+    /// `rel` is then below the library folder.
+    Library,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -815,6 +828,8 @@ pub struct Action {
     pub track_id: Option<i64>,
     /// Delete only: the library song with the same audio, when the file is a duplicate of one.
     pub duplicate_of: Option<i64>,
+    /// Sidecar only: whether it is on the destination or in the library.
+    pub place: Option<SidecarPlace>,
     #[serde(skip)]
     pub local: Option<PathBuf>,
     /// Update, merge and conflict: [`local_signature`] of the library file as reviewed. The action
@@ -844,6 +859,7 @@ impl Action {
             merge: None,
             track_id: None,
             duplicate_of: None,
+            place: None,
             local: None,
             local_seen: None,
             seen: None,
@@ -1236,13 +1252,17 @@ pub async fn plan_target(
         streamed,
     } = *inputs;
     let mut plan = TargetPlan::empty(target);
-    let remote = match listing {
+    let listed = match listing {
         Ok(r) => r,
         Err(e) => {
             plan.error = Some(format!("destination unreachable: {e}"));
             return plan;
         }
     };
+    // macOS's `._` files are no songs or files of the user's: they get a row of their own.
+    let (sidecars, files): (Vec<Remote>, Vec<Remote>) =
+        listed.iter().cloned().partition(|r| is_sidecar_rel(&r.rel));
+    let remote: &[Remote] = &files;
     plan.remote_total = remote.len();
     plan.folders = folders_of(remote);
     let d = diff(items, remote);
@@ -1541,9 +1561,88 @@ pub async fn plan_target(
             ..new(Kind::Delete, &file.rel)
         });
     }
+    for file in &sidecars {
+        add(Action {
+            size: file.size,
+            place: Some(SidecarPlace::Destination),
+            ..new(Kind::Sidecar, &file.rel)
+        });
+    }
+    for found in library_sidecars(items).await {
+        add(Action {
+            size: found.size,
+            place: Some(SidecarPlace::Library),
+            local: Some(found.path),
+            ..new(Kind::Sidecar, &found.rel)
+        });
+    }
     record_tag_changes(app, client, target, &mut plan.actions).await;
     record_seen(app, client, target, &mut plan.actions).await;
     plan
+}
+
+/// A `._` file of macOS in the library.
+struct LibrarySidecar {
+    path: PathBuf,
+    /// Below the library folder.
+    rel: Vec<String>,
+    size: u64,
+}
+
+/// The `AppleDouble` files in the folders of the library that hold `items`, up to the library
+/// folder itself.
+async fn library_sidecars(items: &[Item]) -> Vec<LibrarySidecar> {
+    let mut folders: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();
+    for item in items {
+        let Some(root) = item.local.ancestors().nth(item.rel.len()) else {
+            continue;
+        };
+        for depth in 0..item.rel.len() {
+            let rel = &item.rel[..depth];
+            folders
+                .entry(rel.iter().fold(root.to_path_buf(), |p, s| p.join(s)))
+                .or_insert_with(|| rel.to_vec());
+        }
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        folders
+            .into_iter()
+            .flat_map(|(folder, rel)| sidecars_in(&folder, &rel))
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// The `AppleDouble` files directly in `folder`, which is at `rel` below the library folder.
+fn sidecars_in(folder: &Path, rel: &[String]) -> Vec<LibrarySidecar> {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let path = entry.path();
+            let is_file = entry.file_type().is_ok_and(|t| t.is_file());
+            (is_file
+                && crate::apple_double::is_sidecar_name(&name)
+                && crate::apple_double::is_apple_double_file(&path))
+            .then(|| LibrarySidecar {
+                size: entry.metadata().map_or(0, |m| m.len()),
+                rel: rel.iter().cloned().chain([name]).collect(),
+                path,
+            })
+        })
+        .collect()
+}
+
+/// A [`safe_rel`] path whose last segment is a macOS `._` file's name.
+fn is_sidecar_rel(rel: &[String]) -> bool {
+    safe_rel(rel)
+        && rel
+            .last()
+            .is_some_and(|name| crate::apple_double::is_sidecar_name(name))
 }
 
 const EDITED_HERE: &str = "Edited here";
@@ -2271,6 +2370,8 @@ pub struct ApplySummary {
     pub updated: usize,
     /// Files whose tags were merged and pushed.
     pub merged: usize,
+    /// macOS `._` files removed, on the destination and in the library.
+    pub sidecars_removed: usize,
     pub failed: Vec<String>,
     pub failed_total: usize,
     /// Where copies of every overwritten or removed file were saved first.
@@ -2420,22 +2521,35 @@ pub async fn apply_target(
     let target_backup = review.backup_dir.join(format!("target-{}", target.id));
     for job in &jobs {
         let a = job.a;
-        if !matches!(job.kind, Kind::Delete | Kind::Replace | Kind::Merge) {
+        if !matches!(
+            job.kind,
+            Kind::Delete | Kind::Replace | Kind::Merge | Kind::Sidecar
+        ) {
             continue;
         }
         let label = a.rel.join("/");
         emit(app, target.id, done, total, &format!("Backing up {label}"));
         let expected = a.remote_size.unwrap_or(a.size);
-        match backup_one(
-            &backend,
-            &base,
-            &a.rel,
-            expected,
-            a.seen.as_deref(),
-            &target_backup,
-        )
-        .await
-        {
+        let saved = match (job.kind, a.place) {
+            (Kind::Sidecar, Some(SidecarPlace::Destination)) => {
+                backup_sidecar(&backend, &base, a, &target_backup).await
+            }
+            (Kind::Sidecar, _) => {
+                backup_library_sidecar(review.root, a, &target_backup.join("library")).await
+            }
+            _ => {
+                backup_one(
+                    &backend,
+                    &base,
+                    &a.rel,
+                    expected,
+                    a.seen.as_deref(),
+                    &target_backup,
+                )
+                .await
+            }
+        };
+        match saved {
             Ok(()) => {
                 backed_up.insert(a.id);
                 out.summary.backup_dir = Some(review.backup_dir.to_string_lossy().into_owned());
@@ -2455,6 +2569,7 @@ pub async fn apply_target(
         Kind::Replace,
         Kind::Merge,
         Kind::Delete,
+        Kind::Sidecar,
     ];
     for kind in order {
         for job in jobs.iter().filter(|j| j.kind == kind) {
@@ -2462,8 +2577,10 @@ pub async fn apply_target(
             let label = a.rel.join("/");
             emit(app, target.id, done, total, &label);
             done += 1;
-            if matches!(kind, Kind::Delete | Kind::Replace | Kind::Merge)
-                && !backed_up.contains(&a.id)
+            if matches!(
+                kind,
+                Kind::Delete | Kind::Replace | Kind::Merge | Kind::Sidecar
+            ) && !backed_up.contains(&a.id)
             {
                 continue; // already reported above
             }
@@ -2512,6 +2629,7 @@ fn record_done(out: &mut Applied, job: &Job<'_>, done: Done) {
                 out.removed.push(id);
             }
         }
+        Kind::Sidecar => out.summary.sidecars_removed += 1,
         Kind::Conflict => {}
     }
 }
@@ -2627,6 +2745,9 @@ async fn run_action(
                 "changed on the destination since review".to_owned(),
             )),
         },
+        Kind::Sidecar => remove_sidecar(backend, &dest, a, review.root)
+            .await
+            .map(|()| plain(a.size)),
         Kind::Update => update_library(backend, &dest, a, review.root).await,
         Kind::Merge => merge_library(backend, &dest, job, &backups.join("library")).await,
         Kind::Conflict => Err(Error::Msg("choose which copy to keep".to_owned())),
@@ -2692,6 +2813,7 @@ async fn update_library(
         let _ = tokio::fs::remove_file(&tmp).await;
         return Err(e);
     }
+    crate::apple_double::remove_sidecar(&local);
     Ok(Done {
         size,
         base: base_after(&local, size, a.seen.clone()).await,
@@ -2849,6 +2971,102 @@ async fn backup_one(
         let _ = tokio::fs::remove_file(&tmp).await;
     }
     result
+}
+
+/// Downloads a macOS `._` file of the destination into `dir`, refusing anything that is not one
+/// or not the size that was reviewed.
+async fn backup_sidecar(
+    backend: &Backend<'_>,
+    base: &[String],
+    a: &Action,
+    dir: &Path,
+) -> Result<(), Error> {
+    if !is_sidecar_rel(&a.rel) {
+        return Err(Error::Msg("unsafe path on destination".to_owned()));
+    }
+    let dest = a.rel.iter().fold(dir.to_path_buf(), |p, s| p.join(s));
+    if let Some(parent) = dest.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    let tmp = part_path(&dest);
+    let result = async {
+        backend.get(&dest_of(base, &a.rel), &tmp).await?;
+        check_sidecar(&tokio::fs::read(&tmp).await?, a.size)?;
+        tokio::fs::rename(&tmp, &dest).await?;
+        Ok(())
+    }
+    .await;
+    if result.is_err() {
+        let _ = tokio::fs::remove_file(&tmp).await;
+    }
+    result
+}
+
+/// Where a library `._` file the review offered is, refusing a path outside the library.
+fn library_sidecar(root: &Path, a: &Action) -> Result<PathBuf, Error> {
+    if !is_sidecar_rel(&a.rel) {
+        return Err(Error::Msg("unsafe path".to_owned()));
+    }
+    Ok(a.rel.iter().fold(root.to_path_buf(), |p, s| p.join(s)))
+}
+
+/// Copies a macOS `._` file of the library into `dir`. One already gone needs no copy.
+async fn backup_library_sidecar(root: &Path, a: &Action, dir: &Path) -> Result<(), Error> {
+    let path = library_sidecar(root, a)?;
+    let bytes = match tokio::fs::read(&path).await {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    check_sidecar(&bytes, a.size)?;
+    let copy = a.rel.iter().fold(dir.to_path_buf(), |p, s| p.join(s));
+    if let Some(parent) = copy.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    tokio::fs::write(copy, bytes).await?;
+    Ok(())
+}
+
+/// Fails unless `bytes` are a macOS `._` file of the `size` that was reviewed.
+fn check_sidecar(bytes: &[u8], size: u64) -> Result<(), Error> {
+    if !crate::apple_double::is_apple_double(bytes) {
+        return Err(Error::Msg(
+            "not a macOS metadata file, left alone".to_owned(),
+        ));
+    }
+    if u64::try_from(bytes.len()).ok() != Some(size) {
+        return Err(Error::Msg("changed since review".to_owned()));
+    }
+    Ok(())
+}
+
+/// Removes a macOS `._` file that was backed up, unless it changed since. One already gone counts
+/// as removed.
+async fn remove_sidecar(
+    backend: &Backend<'_>,
+    dest: &[String],
+    a: &Action,
+    root: &Path,
+) -> Result<(), Error> {
+    if a.place == Some(SidecarPlace::Destination) {
+        return match backend.remote_size(dest).await? {
+            None => Ok(()),
+            Some(size) if size == a.size => backend.delete(dest).await,
+            Some(_) => Err(Error::Msg(
+                "changed on the destination since review".to_owned(),
+            )),
+        };
+    }
+    let path = library_sidecar(root, a)?;
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => {
+            check_sidecar(&bytes, a.size)?;
+            tokio::fs::remove_file(&path).await?;
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.into()),
+    }
 }
 
 /// Removes backup folders (named by their unix timestamp) older than `keep_secs`.
@@ -3078,7 +3296,10 @@ async fn pull_file(
         return Ok(false);
     }
     if let Some(parent) = dest.parent() {
-        tokio::fs::create_dir_all(parent).await?;
+        let parent = parent.to_path_buf();
+        tokio::task::spawn_blocking(move || crate::apple_double::create_dir_all(&parent))
+            .await
+            .map_err(|e| Error::Msg(e.to_string()))??;
     }
     // A name no song has, so the download cannot land on a file of the user's.
     let mut tmp_name = dest.as_os_str().to_owned();
@@ -3104,7 +3325,10 @@ async fn pull_file(
                 .await
                 .map_err(|e| Error::Msg(e.to_string()))?;
         match placed {
-            Ok(()) => Ok(true),
+            Ok(()) => {
+                crate::apple_double::remove_sidecar(dest);
+                Ok(true)
+            }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
                 tokio::fs::remove_file(&tmp).await?;
                 Ok(false)
@@ -3421,6 +3645,128 @@ mod tests {
         assert!(is_library_data(&rel(".manplay/log/a/00000001.jsonl.gz")));
         assert!(!is_library_data(&rel("Artist/.manplay/x.mp3")));
         assert!(!is_library_data(&rel("Artist/Album/01.mp3")));
+    }
+
+    const APPLE_DOUBLE: &[u8] = &[0x00, 0x05, 0x16, 0x07, 0x00, 0x02, 0x00, 0x00];
+
+    #[test]
+    fn only_macos_underscore_files_are_sidecars() {
+        for (path, sidecar) in [
+            ("Artist/Album/._01.mp3", true),
+            ("._Artist", true),
+            ("Artist/._Album", true),
+            ("Artist/Album/01.mp3", false),
+            ("Artist/._Album/01.mp3", false),
+            ("Artist/Album/.hidden", false),
+            ("Artist/../._01.mp3", false),
+            ("Artist//._01.mp3", false),
+        ] {
+            assert_eq!(is_sidecar_rel(&rel(path)), sidecar, "{path}");
+        }
+    }
+
+    #[test]
+    fn a_sidecar_must_be_apple_double_of_the_reviewed_size() {
+        let size = APPLE_DOUBLE.len() as u64;
+        for (what, bytes, reviewed, ok) in [
+            ("as reviewed", APPLE_DOUBLE, size, true),
+            ("grew since", APPLE_DOUBLE, size - 1, false),
+            (
+                "a file of the user's",
+                &b"notes about the album"[..],
+                21,
+                false,
+            ),
+            ("empty", &[][..], 0, false),
+        ] {
+            assert_eq!(check_sidecar(bytes, reviewed).is_ok(), ok, "{what}");
+        }
+    }
+
+    fn library_with_sidecars(name: &str) -> PathBuf {
+        let root =
+            std::env::temp_dir().join(format!("manplay-sidecars-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let album = root.join("Artist").join("Album");
+        std::fs::create_dir_all(&album).expect("album");
+        std::fs::create_dir_all(root.join("Elsewhere")).expect("other folder");
+        std::fs::write(album.join("01.mp3"), b"audio").expect("song");
+        std::fs::write(album.join("._01.mp3"), APPLE_DOUBLE).expect("song sidecar");
+        std::fs::write(root.join("Artist").join("._Album"), APPLE_DOUBLE).expect("folder sidecar");
+        std::fs::write(root.join("._Artist"), APPLE_DOUBLE).expect("top sidecar");
+        std::fs::write(album.join("._notes"), b"the user's").expect("user file");
+        std::fs::write(root.join("Elsewhere").join("._x"), APPLE_DOUBLE).expect("unsynced");
+        root
+    }
+
+    #[tokio::test]
+    async fn finds_sidecars_in_the_folders_of_synced_songs() {
+        let root = library_with_sidecars("find");
+        let song = root.join("Artist").join("Album").join("01.mp3");
+        let items = [Item {
+            local: song,
+            ..item(1, "Artist/Album/01.mp3", 5, None)
+        }];
+        let mut found: Vec<String> = library_sidecars(&items)
+            .await
+            .into_iter()
+            .map(|s| {
+                assert_eq!(s.path, s.rel.iter().fold(root.clone(), |p, x| p.join(x)));
+                assert_eq!(s.size, APPLE_DOUBLE.len() as u64);
+                s.rel.join("/")
+            })
+            .collect();
+        found.sort();
+        assert_eq!(
+            found,
+            ["._Artist", "Artist/._Album", "Artist/Album/._01.mp3"]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_library_sidecar_is_copied_then_removed_unless_it_changed() {
+        let root = library_with_sidecars("remove");
+        let backups = root.join("backups");
+        let client = Client::new();
+        let backend = Backend::Dav(&client);
+        let sidecar = |path: &str| Action {
+            size: APPLE_DOUBLE.len() as u64,
+            place: Some(SidecarPlace::Library),
+            ..Action::new(1, Kind::Sidecar, &rel(path))
+        };
+
+        let song = sidecar("Artist/Album/._01.mp3");
+        backup_library_sidecar(&root, &song, &backups)
+            .await
+            .expect("backup");
+        remove_sidecar(&backend, &[], &song, &root)
+            .await
+            .expect("removed");
+        assert!(!root.join("Artist/Album/._01.mp3").exists());
+        assert_eq!(
+            std::fs::read(backups.join("Artist/Album/._01.mp3")).expect("copy"),
+            APPLE_DOUBLE
+        );
+        // Gone already: nothing to do.
+        backup_library_sidecar(&root, &song, &backups)
+            .await
+            .expect("no copy needed");
+        remove_sidecar(&backend, &[], &song, &root)
+            .await
+            .expect("still fine");
+
+        std::fs::write(root.join("._Artist"), [APPLE_DOUBLE, b"more"].concat()).expect("grew");
+        assert!(
+            remove_sidecar(&backend, &[], &sidecar("._Artist"), &root)
+                .await
+                .is_err()
+        );
+        assert!(root.join("._Artist").exists());
+        assert!(
+            backup_library_sidecar(&root, &sidecar("Artist/../._Artist"), &backups)
+                .await
+                .is_err()
+        );
     }
 
     fn item(id: i64, p: &str, size: u64, fp: Option<&str>) -> Item {

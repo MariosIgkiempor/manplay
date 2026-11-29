@@ -181,6 +181,7 @@ export function SyncResult({
 								{ tone: "change", count: r.updated, label: "updated in your library" },
 								{ tone: "move", count: r.moved, label: "moved" },
 								{ tone: "remove", count: r.deleted, label: "deleted" },
+								{ tone: "remove", count: r.sidecarsRemoved, label: "macOS ._ files removed" },
 							]}
 							backupDir={r.backupDir}
 							trashed={r.updated}

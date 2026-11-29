@@ -36,6 +36,7 @@ pub fn move_to_free_place(from: &Path, to: &Path) -> std::io::Result<()> {
                 let _ = std::fs::remove_file(to);
                 return Err(e);
             }
+            crate::apple_double::move_sidecar(from, to);
             std::fs::remove_file(from)
         }
     }

@@ -72,6 +72,7 @@ const NO_EXTRAS = {
 	localSize: null,
 	merge: null,
 	duplicateOf: null,
+	place: null,
 };
 
 function uploadAction(track: Track, id: number): SyncAction {
@@ -167,6 +168,33 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			size: 11_204_113,
 			trackId: null,
 			duplicateOf: at(1).id,
+		},
+		{
+			...base,
+			id: next + 7,
+			kind: "sidecar",
+			rel: [...relOf(at(1)).slice(0, -1), `._${relOf(at(1)).at(-1) ?? ""}`],
+			size: 4_096,
+			trackId: null,
+			place: "destination",
+		},
+		{
+			...base,
+			id: next + 8,
+			kind: "sidecar",
+			rel: [relOf(at(2))[0] ?? "", "._Album"],
+			size: 4_096,
+			trackId: null,
+			place: "destination",
+		},
+		{
+			...base,
+			id: next + 9,
+			kind: "sidecar",
+			rel: [...relOf(at(4)).slice(0, -1), `._${relOf(at(4)).at(-1) ?? ""}`],
+			size: 4_096,
+			trackId: null,
+			place: "library",
 		},
 	];
 }

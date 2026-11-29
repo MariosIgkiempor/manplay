@@ -644,7 +644,7 @@ impl Move {
             return Err(Stayed::Taken);
         }
         if let Some(folder) = to.parent() {
-            std::fs::create_dir_all(folder).map_err(|_| Stayed::Refused)?;
+            crate::apple_double::create_dir_all(folder).map_err(|_| Stayed::Refused)?;
         }
         if respelled {
             return std::fs::rename(&from, &to).map_err(|_| Stayed::Refused);

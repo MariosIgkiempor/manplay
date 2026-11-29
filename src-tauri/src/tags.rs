@@ -497,6 +497,9 @@ fn write_one(
     change: &dyn Fn(&mut Tag) -> Result<(), Error>,
     check: &dyn Fn(Option<&Tag>) -> Result<(), Error>,
 ) -> Result<(), Error> {
+    // Attributes the file had come along in the copy; a sidecar beside a file that had none holds
+    // only what macOS adds to every file written.
+    let had_sidecar = crate::apple_double::has_sidecar(file);
     let tmp = scratch_copy(file);
     std::fs::copy(file, &tmp)?;
     let result = (|| -> Result<(), Error> {
@@ -519,9 +522,15 @@ fn write_one(
         Ok(())
     })();
     match result {
-        Ok(()) => replace_file(file, &tmp, false).inspect_err(|_| {
-            let _ = std::fs::remove_file(&tmp);
-        }),
+        Ok(()) => {
+            replace_file(file, &tmp, false).inspect_err(|_| {
+                let _ = std::fs::remove_file(&tmp);
+            })?;
+            if !had_sidecar {
+                crate::apple_double::remove_sidecar(file);
+            }
+            Ok(())
+        }
         Err(e) => {
             let _ = std::fs::remove_file(&tmp);
             Err(e)
