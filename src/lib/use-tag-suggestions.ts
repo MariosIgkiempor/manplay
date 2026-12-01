@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useActionState } from "#/lib/action-state.ts";
 import {
 	cancelTagLookup,
 	type LookupProgress,
@@ -101,20 +102,30 @@ export function useTagSuggestions(
 		};
 	}, [songs, using, taken]);
 
-	const run = (toWrite: LookupWrite) => {
+	// The pressed suggestion pulses while it is written and leaves once it is, or shakes if it
+	// could not be written in full (what was written still goes from the list).
+	const apply = useActionState(
+		async ({ toWrite }: { toWrite: LookupWrite; one: boolean }) => {
+			const report = await write.mutateAsync(toWrite);
+			const failed = new Set(report.failed.map((f) => f.path));
+			setTaken((before) => new Set([...before, ...takenBy(toWrite, failed)]));
+			const first = report.failed[0];
+			if (first) {
+				throw new Error(`${report.failed.length} not written: ${first.error}`);
+			}
+		},
+		{
+			// A single suggestion used leaves at once; "Use all" leaves its button where it is.
+			removes: ({ one }) => one,
+			onFailed: (e) => setFailure(e instanceof Error ? e.message : String(e)),
+		},
+	);
+	const run = (toWrite: LookupWrite, one = false) => {
 		if (toWrite.changes.length === 0 && toWrite.covers.length === 0) {
 			return;
 		}
 		setFailure(null);
-		write.mutate(toWrite, {
-			onSuccess: (report) => {
-				const failed = new Set(report.failed.map((f) => f.path));
-				setTaken((before) => new Set([...before, ...takenBy(toWrite, failed)]));
-				const first = report.failed[0];
-				setFailure(first ? `${report.failed.length} not written: ${first.error}` : null);
-			},
-			onError: (e) => setFailure(String(e)),
-		});
+		void apply.start({ toWrite, one });
 	};
 	const reset = () => {
 		setUsing(USING_SURE_MATCHES);
@@ -152,8 +163,8 @@ export function useTagSuggestions(
 		includeUnsure: (include) => setUsing((u) => ({ ...u, includeUnsure: include })),
 		choose: (songPath, candidate) =>
 			setUsing((u) => ({ ...u, chosen: new Map(u.chosen).set(songPath, candidate) })),
-		take: (suggestion) => run(writeOf([suggestion], [])),
-		takeCover: (cover) => run(writeOf([], [cover])),
+		take: (suggestion) => run(writeOf([suggestion], []), true),
+		takeCover: (cover) => run(writeOf([], [cover]), true),
 		takeAll: () => run(writeOf(left.suggestions, left.covers)),
 		takeFills: () =>
 			run(

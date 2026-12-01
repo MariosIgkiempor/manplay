@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useUndo } from "#/context/undo-context.ts";
+import { type UndoEntry, useUndo } from "#/context/undo-context.ts";
 import {
 	addToPlaylist,
 	createPlaylist,
@@ -8,6 +8,28 @@ import {
 	type Track,
 } from "#/lib/api.ts";
 import { undoAddToPlaylist } from "#/lib/undo-entries.ts";
+
+/**
+ * Adds the songs `ids` to the playlist (made for them when `created`), and records how to undo
+ * it. Returns how many of them were not in it before.
+ */
+export async function addTracksToPlaylist(
+	playlist: { id: number; name: string },
+	ids: readonly number[],
+	created: boolean,
+	record: (entry: UndoEntry) => void,
+): Promise<number> {
+	const already = created
+		? new Set<number>()
+		: new Set((await playlistTracks(playlist.id)).map((t) => t.id));
+	await addToPlaylist(playlist.id, [...ids]);
+	const added = ids.filter((t) => !already.has(t));
+	const entry = undoAddToPlaylist(playlist.id, playlist.name, added, created);
+	if (entry) {
+		record(entry);
+	}
+	return added.length;
+}
 
 /**
  * The library's playlists, and adding `tracks` to one by name: an existing one, or a new one made
@@ -26,19 +48,7 @@ export function useAddToPlaylist(tracks: readonly Track[]) {
 			if (id === undefined) {
 				return;
 			}
-			const already = created
-				? new Set<number>()
-				: new Set((await playlistTracks(id)).map((t) => t.id));
-			await addToPlaylist(id, ids);
-			const entry = undoAddToPlaylist(
-				id,
-				existing?.name ?? name,
-				ids.filter((t) => !already.has(t)),
-				created,
-			);
-			if (entry) {
-				record(entry);
-			}
+			await addTracksToPlaylist({ id, name: existing?.name ?? name }, ids, created, record);
 		},
 		onSettled: async () => {
 			await queryClient.invalidateQueries({ queryKey: ["playlists"] });

@@ -7,6 +7,7 @@ import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
 import { PanelBarActions, useHasPanelBar } from "#/context/panel-bar.tsx";
 import { type LookupCandidate, lookupCoverUrl, type ReleaseId } from "#/lib/api.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import {
 	type CoverSuggestion,
 	chosenCandidate,
@@ -29,6 +30,8 @@ const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
  */
 export function TagLookupStrip({ found }: { found: TagSuggestions }) {
 	const inBar = useHasPanelBar();
+	// A cover or tag used goes from the list, and what is below it moves up.
+	const moveParts = useListMotion();
 	if (found.stage === "idle") {
 		const button = (
 			<Button variant="ghost" size="sm" onClick={found.start}>
@@ -44,6 +47,7 @@ export function TagLookupStrip({ found }: { found: TagSuggestions }) {
 	}
 	return (
 		<section
+			ref={moveParts}
 			aria-label="Tag lookup"
 			className="space-y-2.5 border-b bg-muted/30 px-3 py-2.5 text-xs"
 		>
@@ -171,7 +175,7 @@ function Results({ found }: { found: TagSuggestions }) {
 				/>
 			))}
 			{found.apart.length > 0 && (
-				<div className="flex flex-wrap items-center gap-1.5">
+				<div {...LIST_GROUP} className="flex flex-wrap items-center gap-1.5">
 					<span className="text-muted-foreground">
 						{found.songs.length > 1 ? "A value for each song" : "Also found"}
 					</span>

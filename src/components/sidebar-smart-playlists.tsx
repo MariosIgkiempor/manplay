@@ -7,6 +7,7 @@ import { HiddenItems, ScopeMark } from "#/components/item-sharing.tsx";
 import { RowMenu } from "#/components/menu.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { AddButton } from "#/components/sidebar-create.tsx";
+import { DropRow } from "#/components/sidebar-drop-row.tsx";
 import { GroupHeading } from "#/components/sidebar-parts.tsx";
 import {
 	CHILD_PAD,
@@ -19,11 +20,19 @@ import {
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { useActionState } from "#/lib/action-state.ts";
 import { deleteSmartPlaylist, type SmartListing } from "#/lib/api.ts";
+import type { DragPayload } from "#/lib/drag-drop.ts";
+import { DROP_HOLD } from "#/lib/drag-drop.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
+import type { OrderList } from "#/lib/sidebar-order.ts";
 import { useItemSharing } from "#/lib/use-item-sharing.tsx";
+import { unfoldOnRest, useOrderedList } from "#/lib/use-ordered-list.ts";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
 import { SMART_KEY, useCreateSmartPlaylist, useSmartPlaylists } from "#/lib/use-smart.ts";
+
+const SMART: OrderList = { kind: "smart" };
+const smartKey = (p: SmartListing) => String(p.id);
+const movedSmart = (payload: DragPayload) => (payload.type === "smart" ? payload.key : null);
 
 /** Smart playlists in the sidebar: rules kept in the library, songs worked out live. */
 export function SidebarSmartPlaylists() {
@@ -52,6 +61,7 @@ export function SidebarSmartPlaylists() {
 	const error = create.error ?? remove.error ?? sharing.error;
 	const everything = list.data ?? [];
 	const visible = everything.filter((p) => !p.hidden);
+	const order = useOrderedList(SMART, visible, smartKey, movedSmart);
 	const itemOf = (p: SmartListing) => ({
 		kind: "smart_playlist" as const,
 		id: p.id,
@@ -60,9 +70,10 @@ export function SidebarSmartPlaylists() {
 	});
 
 	return (
-		<div {...LIST_GROUP} className="space-y-0.5">
+		<div {...LIST_GROUP} {...DROP_HOLD} className="space-y-0.5">
 			<GroupHeading
 				label="Smart playlists"
+				zone={unfoldOnRest(closed, () => setClosed(false))}
 				icon={<Sparkles />}
 				open={!closed}
 				shown={rows !== "none"}
@@ -83,7 +94,7 @@ export function SidebarSmartPlaylists() {
 					Playlists that fill themselves from tags and filters.
 				</p>
 			)}
-			{rowsShown(rows, visible, (p) => p.id === active).map((p) => (
+			{rowsShown(rows, order.shown, (p) => p.id === active).map((p) => (
 				<RowMenu
 					key={p.id}
 					label={p.name}
@@ -98,19 +109,27 @@ export function SidebarSmartPlaylists() {
 						},
 					]}
 				>
-					<div className={rowClass(active === p.id)}>
+					<DropRow
+						className={rowClass(active === p.id)}
+						carried={order.isCarried(smartKey(p))}
+						songs={{ kind: "smart", name: p.name }}
+						item={{ type: "smart", key: smartKey(p), label: p.name }}
+						aimItem={order.aimAt(smartKey(p))}
+						dropItem={order.dropAt(smartKey(p))}
+					>
 						<Link
 							to="/smart/$id"
 							params={{ id: String(p.id) }}
 							className={rowBase}
 							{...pageRow(p.name)}
 							style={{ paddingLeft: CHILD_PAD }}
+							draggable={false}
 						>
 							<Sparkles className="size-4 shrink-0 opacity-70" />
 							<span className="min-w-0 truncate">{p.name}</span>
 							<ScopeMark scope={p.scope ?? "shared"} held={p.held ?? false} />
 						</Link>
-					</div>
+					</DropRow>
 				</RowMenu>
 			))}
 			{shownAll && (

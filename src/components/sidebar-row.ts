@@ -39,6 +39,9 @@ export function rowClass(active: boolean) {
 	return cn("flex items-center rounded-md pr-2", active ? rowActive : rowIdle);
 }
 
+/** Marks a group's heading: pressing it there picks the whole group up to move it. */
+export const GROUP_HEADING_ATTRIBUTE = "data-group-heading";
+
 /** Indent of a row under a group heading: its icon sits under the heading's name. */
 export const CHILD_INDENT = 24;
 /** Left padding of a row under a group heading. */

@@ -21,6 +21,7 @@ import { usePlayer } from "#/context/player-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
 import { albumKey, syncState } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
+import { carriedSongIds, songsDrag, startDrag, useCarried } from "#/lib/drag-drop.ts";
 import { clock } from "#/lib/format.ts";
 import {
 	GROW_CELL_ATTRIBUTE,
@@ -68,6 +69,8 @@ interface Props {
 }
 
 const stop = (e: MouseEvent) => e.stopPropagation();
+
+const PLAIN_CLICK = { shiftKey: false, metaKey: false, ctrlKey: false } as const;
 
 interface Layout {
 	/** Room for tag chips: hidden in the narrow split and drawer. */
@@ -377,6 +380,8 @@ interface RowProps extends Omit<Props, "tracks" | "selection" | "empty"> {
 	menuTracks: readonly Track[];
 	index: number;
 	onPlay: () => void;
+	/** Dimmed: dragged away to a playlist or tag, and not dropped yet. */
+	carried: boolean;
 }
 
 /** The library's song menu, or the list's own `rowMenu` in its place. */
@@ -535,6 +540,7 @@ function TrackRow({
 	rowMenu,
 	index,
 	onPlay,
+	carried,
 }: RowProps) {
 	const player = usePlayer();
 	const go = useDetailNav();
@@ -573,9 +579,10 @@ function TrackRow({
 				role="option"
 				aria-selected={isSelected}
 				tabIndex={0}
+				data-carried={carried}
 				{...{ [GROW_CELL_ATTRIBUTE]: "", [GROW_OPENER_ATTRIBUTE]: "" }}
 				className={cn(
-					"group grid min-h-16 cursor-default items-center gap-3 px-3 py-1.5 text-sm outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-ring/70 focus-visible:ring-inset",
+					"group grid min-h-16 cursor-default items-center gap-3 px-3 py-1.5 text-sm outline-none transition-[color,background-color,opacity] duration-150 focus-visible:ring-1 focus-visible:ring-ring/70 focus-visible:ring-inset",
 					rowColumns(layout),
 					// Rows out of view skip layout and paint, so a long list opens and scrolls without
 					// drawing hundreds of rows nobody sees.
@@ -586,6 +593,22 @@ function TrackRow({
 					(isCurrent || isSelected) && "shadow-[inset_2px_0_0_0_var(--primary)]",
 				)}
 				onClick={(e) => selection?.click(track.id, e)}
+				onPointerDown={
+					// Library songs drag onto playlists and tags in the sidebar; the whole selection
+					// goes when the row is in it, else the row alone, selected as it is picked up.
+					rowMenu
+						? undefined
+						: (e) =>
+								startDrag(e, {
+									origin: e.currentTarget,
+									payload: () => {
+										if (!isSelected) {
+											selection?.click(track.id, PLAIN_CLICK);
+										}
+										return songsDrag(isSelected ? menuTracks : [track]);
+									},
+								})
+				}
 				onDoubleClick={onPlay}
 				onKeyDown={onKeyDown}
 			>
@@ -627,6 +650,7 @@ function TrackRow({
 export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) {
 	const player = usePlayer();
 	const inPanel = useContext(PanelScopeContext);
+	const carried = carriedSongIds(useCarried());
 	// Rows are added a page at a time as the list scrolls; play and select still use every track.
 	const page = useProgressive(tracks, (t) => t.id);
 	const keys = useListKeys({
@@ -682,6 +706,7 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 								layout={layout}
 								menuTracks={menuTracksFor(track)}
 								onPlay={() => player.play(tracks, i)}
+								carried={carried.has(track.id)}
 							/>
 						))}
 					</div>

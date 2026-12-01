@@ -1,17 +1,28 @@
 import { GripVertical, X } from "lucide-react";
-import * as React from "react";
 import {
 	type ClipboardEvent,
 	type KeyboardEvent,
 	type RefObject,
+	useCallback,
 	useId,
 	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
-import { popMotion } from "#/lib/motion.ts";
+import {
+	DROP_HOLD,
+	type DragPayload,
+	startDrag,
+	useCarried,
+	useDragPayload,
+	useDropAim,
+	useDropZone,
+} from "#/lib/drag-drop.ts";
+import { laidOutRect, useListMotion } from "#/lib/list-motion.ts";
+import { popMotion, reducedMotion } from "#/lib/motion.ts";
 import { joinNames, splitNames } from "#/lib/names.ts";
+import { movesToward, placeKey, previewOrder, type Side } from "#/lib/sidebar-order.ts";
 import { cn } from "#/lib/utils.ts";
 
 export interface ComboOption {
@@ -83,8 +94,6 @@ export function TagCombobox({
 		setActive(idle);
 		setOpen(multi);
 	};
-	/** `to` is the gap the chip would land in: 0 before the first name, `chips.length` after the last. */
-	const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
 	/** Moves the name at `from` to position `to`; the first name is the primary one. */
 	const reorder = (from: number, to: number) => {
 		if (from === to || to < 0 || to >= chips.length) {
@@ -97,16 +106,21 @@ export function TagCombobox({
 			onChange(joinNames(next));
 		}
 	};
-	/** Dropping into the gap just before or after the chip's own slot changes nothing. */
-	const landsInPlace = drag !== null && (drag.to === drag.from || drag.to === drag.from + 1);
-	const rowRef = useRef<HTMLDivElement>(null);
-	useSlide(rowRef, chips.join("\u0000"));
-	const dropDrag = () => {
-		if (drag && !landsInPlace) {
-			reorder(drag.from, drag.to > drag.from ? drag.to - 1 : drag.to);
-		}
-		setDrag(null);
-	};
+	/** Puts the dragged name `moved` on `side` of `target`. */
+	const place = (moved: string, target: string, side: Side) =>
+		onChange(joinNames(placeKey(chips, moved, target, side)));
+	const { shown, carriedName } = useChipDrag(id, chips);
+	// Added, removed and moved names slide into their places; split parts fly out of the name.
+	const rowRef = useRef<HTMLDivElement | null>(null);
+	const moveChips = useListMotion();
+	const chipsRef = useCallback(
+		(row: HTMLDivElement | null) => {
+			rowRef.current = row;
+			return moveChips(row);
+		},
+		[moveChips],
+	);
+	useSplitFlight(rowRef, chips);
 	const removeChip = (name: string) => onChange(joinNames(chips.filter((c) => c !== name)));
 
 	/** Cmd+C / Cmd+X with no text selected copy every name (`A; B`), as typed into the field. */
@@ -211,47 +225,28 @@ export function TagCombobox({
 
 	return (
 		<div className="relative">
-			{/* biome-ignore lint/a11y/noStaticElementInteractions: drop target for chip reordering */}
 			<div
-				ref={rowRef}
-				onDragOver={(e) => drag && e.preventDefault()}
-				onDrop={(e) => {
-					e.preventDefault();
-					dropDrag();
-				}}
+				ref={chipsRef}
+				{...DROP_HOLD}
 				className={cn(
 					"flex min-h-8 flex-wrap items-center gap-1 rounded-lg border border-input bg-transparent px-1.5 py-1 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30",
 					className,
 					touched && "border-primary/60 bg-primary/5 dark:bg-primary/10",
 				)}
 			>
-				{chips.map((c, at) => (
-					<React.Fragment key={c}>
-						{drag && !landsInPlace && drag.to === at && <DropGhost name={chips[drag.from] ?? ""} />}
-						<Chip
-							name={c}
-							selected={allSelected}
-							origin={drag?.from === at}
-							onDragStart={() =>
-								// After the browser has taken its drag image of the untouched chip.
-								setTimeout(() => setDrag({ from: at, to: at }), 0)
-							}
-							onDragOver={(after) =>
-								setDrag((d) => {
-									const to = at + (after ? 1 : 0);
-									return d && d.to !== to ? { ...d, to } : d;
-								})
-							}
-							onDrop={dropDrag}
-							onDragEnd={() => setDrag(null)}
-							onNudge={(step) => reorder(at, at + step)}
-							onRemove={() => removeChip(c)}
-						/>
-					</React.Fragment>
+				{shown.map((c) => (
+					<Chip
+						key={c}
+						name={c}
+						field={id}
+						order={shown}
+						selected={allSelected}
+						carried={carriedName === c}
+						onPlace={place}
+						onNudge={(step) => reorder(chips.indexOf(c), chips.indexOf(c) + step)}
+						onRemove={() => removeChip(c)}
+					/>
 				))}
-				{drag && !landsInPlace && drag.to === chips.length && (
-					<DropGhost name={chips[drag.from] ?? ""} />
-				)}
 				<input
 					id={id}
 					role="combobox"
@@ -324,70 +319,90 @@ export function TagCombobox({
 	);
 }
 
-/** Where a dragged name would land. */
-function DropGhost({ name }: { name: string }) {
-	// Same parts as a chip, hidden, so the ghost is exactly as wide.
-	return (
-		<span
-			aria-hidden="true"
-			className="flex max-w-full items-center gap-0.5 rounded-md bg-emerald-500/10 py-0.5 pr-0.5 pl-0.5 text-emerald-500 text-xs outline-1 -outline-offset-1 outline-emerald-500/70 outline-dashed"
-		>
-			<GripVertical className="size-3 shrink-0 opacity-0" />
-			<span className="truncate">{name}</span>
-			<span className="p-0.5">
-				<X className="size-3 opacity-0" />
-			</span>
-		</span>
-	);
+/** The name of `field` being dragged, if any: `null` for anything else being dragged. */
+const chipOf = (payload: DragPayload | null, field: string) =>
+	payload?.type === "chip" && payload.field === field ? payload.name : null;
+
+/**
+ * The names of `field` as they show while one is dragged: the others make room for it where it
+ * would go. `carriedName` is the dragged one, dimmed in its new place.
+ */
+function useChipDrag(field: string, chips: readonly string[]) {
+	const moving = chipOf(useDragPayload(), field);
+	const carriedName = chipOf(useCarried(), field);
+	const aim = useDropAim();
+	return { shown: previewOrder(chips, (c) => c, field, moving, aim?.place), carriedName };
 }
+
+/** Names say nothing as they are dragged over each other: the field shows them in their new order. */
+const QUIET_MOVE = { accepts: true, verb: "" } as const;
 
 function Chip({
 	name,
+	field,
+	order,
 	selected,
-	origin,
-	onDragStart,
-	onDragOver,
-	onDrop,
-	onDragEnd,
+	carried,
+	onPlace,
 	onNudge,
 	onRemove,
 }: {
 	name: string;
+	/** The field the chip is in; it moves only among that field's names. */
+	field: string;
+	/** The field's names as drawn now, a dragged one already in its new place. */
+	order: readonly string[];
 	selected: boolean;
-	/** The chip being dragged: its slot shows a red ghost until it is dropped. */
-	origin: boolean;
-	onDragStart: () => void;
-	/** `after`: the pointer is over the chip's right half. */
-	onDragOver: (after: boolean) => void;
-	onDrop: () => void;
-	onDragEnd: () => void;
+	/** Picked up and being moved: it stays dim where it would land. */
+	carried: boolean;
+	/** Puts the dragged name `moved` on `side` of this one. */
+	onPlace: (moved: string, target: string, side: Side) => void;
 	onNudge: (step: number) => void;
 	onRemove: () => void;
 }) {
+	const zoneRef = useDropZone({
+		aim: (payload, _down, across) => {
+			if (payload.type !== "chip" || payload.field !== field) {
+				return null;
+			}
+			if (payload.name === name) {
+				return "hold";
+			}
+			const side: Side = across < 0.5 ? "before" : "after";
+			if (!movesToward(order, payload.name, name, side)) {
+				return "hold";
+			}
+			return {
+				side,
+				mark: "none",
+				verdict: QUIET_MOVE,
+				place: { list: field, target: name, side },
+			};
+		},
+		drop: (payload, side) => {
+			if (payload.type === "chip" && side !== "into") {
+				onPlace(payload.name, name, side);
+			}
+			return "origin";
+		},
+	});
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: draggable chip; Alt+arrows reorder from the keyboard
 		<span
-			draggable
+			ref={zoneRef}
 			data-chip={name}
+			data-carried={carried}
 			// Focusable so Alt+←/→ can reorder without a mouse.
 			// biome-ignore lint/a11y/noNoninteractiveTabindex: reorderable chip
 			tabIndex={0}
 			data-hint="Drag, or press Alt and an arrow key, to reorder"
-			onDragStart={(e) => {
-				e.dataTransfer.effectAllowed = "move";
-				e.dataTransfer.setData("text/plain", name);
-				onDragStart();
-			}}
-			onDragOver={(e) => {
-				e.preventDefault();
-				const box = e.currentTarget.getBoundingClientRect();
-				onDragOver(e.clientX > box.left + box.width / 2);
-			}}
-			onDrop={(e) => {
-				e.preventDefault();
-				onDrop();
-			}}
-			onDragEnd={onDragEnd}
+			onPointerDown={(e) =>
+				startDrag(e, {
+					origin: e.currentTarget,
+					face: e.currentTarget,
+					payload: () => ({ type: "chip", field, name }),
+				})
+			}
 			onKeyDown={(e) => {
 				if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
 					e.preventDefault();
@@ -395,11 +410,8 @@ function Chip({
 				}
 			}}
 			className={cn(
-				"flex max-w-full cursor-grab items-center gap-0.5 rounded-md bg-secondary py-0.5 pr-0.5 pl-0.5 text-secondary-foreground text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing",
+				"flex max-w-full cursor-grab items-center gap-0.5 rounded-md bg-secondary py-0.5 pr-0.5 pl-0.5 text-secondary-foreground text-xs outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring",
 				selected && "bg-primary text-primary-foreground",
-				// Where the chip came from; dropping back on it cancels the move.
-				origin &&
-					"bg-destructive/10 outline-1 -outline-offset-1 outline-destructive/70 outline-dashed *:invisible",
 			)}
 		>
 			<GripVertical className="size-3 shrink-0 text-muted-foreground/60" />
@@ -416,35 +428,44 @@ function Chip({
 	);
 }
 
-/** Animates one element from where it was (`was`) to where it is now. */
-function slideFrom(el: HTMLElement, was: DOMRect | undefined, now: DOMRect) {
-	if (!was || (was.left === now.left && was.top === now.top)) {
-		return;
+/** Where a name split into several parts was: the one name that went as two or more came. */
+function splitFrom(
+	before: ReadonlyMap<string, DOMRect>,
+	after: ReadonlyMap<string, unknown>,
+): { from: DOMRect; parts: string[] } | null {
+	const gone = [...before.keys()].filter((name) => !after.has(name));
+	const parts = [...after.keys()].filter((name) => !before.has(name));
+	const from = gone.length === 1 ? before.get(gone[0] ?? "") : undefined;
+	return from !== undefined && parts.length > 1 ? { from, parts } : null;
+}
+
+/** Each part flies from `from` to where it is laid out. */
+function flyOut(parts: readonly { element: HTMLElement; box: DOMRect }[], from: DOMRect) {
+	for (const { element, box } of parts) {
+		const by = `${from.left - box.left}px ${from.top - box.top}px`;
+		element.animate([{ translate: by }, { translate: "0 0" }], popMotion());
 	}
-	const from = `translate(${was.left - now.left}px, ${was.top - now.top}px)`;
-	el.animate([{ transform: from }, { transform: "translate(0, 0)" }], {
-		...popMotion(),
-	});
 }
 
 /**
- * Slides chips to their new place whenever the order changes (FLIP): compare each chip's box
- * with the last render and animate it from the old position.
+ * A name split into several (`A & B` into `A` and `B`): the parts fly out of where the name was
+ * to their own places, as it fades.
  */
-function useSlide(ref: RefObject<HTMLDivElement | null>, orderKey: string) {
+function useSplitFlight(row: RefObject<HTMLDivElement | null>, chips: readonly string[]) {
 	const last = useRef(new Map<string, DOMRect>());
-	// biome-ignore lint/correctness/useExhaustiveDependencies: orderKey is the trigger
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs again each time the names change
 	useLayoutEffect(() => {
-		const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-		const now = new Map<string, DOMRect>();
-		for (const el of ref.current?.querySelectorAll<HTMLElement>("[data-chip]") ?? []) {
-			const key = el.getAttribute("data-chip") ?? "";
-			const box = el.getBoundingClientRect();
-			now.set(key, box);
-			if (!calm) {
-				slideFrom(el, last.current.get(key), box);
-			}
+		const now = new Map<string, { element: HTMLElement; box: DOMRect }>();
+		for (const element of row.current?.querySelectorAll<HTMLElement>("[data-chip]") ?? []) {
+			now.set(element.getAttribute("data-chip") ?? "", { element, box: laidOutRect(element) });
 		}
-		last.current = now;
-	}, [ref, orderKey]);
+		const split = splitFrom(last.current, now);
+		if (split !== null && !reducedMotion()) {
+			flyOut(
+				split.parts.flatMap((part) => now.get(part) ?? []),
+				split.from,
+			);
+		}
+		last.current = new Map([...now].map(([name, chip]) => [name, chip.box]));
+	}, [row, chips]);
 }

@@ -145,6 +145,11 @@ function actedOn(): HTMLElement[] {
 	return [...new Set(rows)].filter((row): row is HTMLElement => row instanceof HTMLElement);
 }
 
+/** What an action starting now acts on: `on` when given, else what `actedOn` finds. */
+function actingOn(on: readonly HTMLElement[] | undefined): HTMLElement[] {
+	return on === undefined ? actedOn() : [...on];
+}
+
 export interface ActionOptions<Input, Output> {
 	/**
 	 * True (or true for this input) when the action removes what it acts on: once done, its rows
@@ -162,7 +167,11 @@ export interface Action<Input> {
 	pending: boolean;
 	/** Why it failed, while it is failed. */
 	error: unknown;
-	start: (input: Input) => Promise<void>;
+	/**
+	 * Runs the action. `on` names what it acts on when that is not the control just pressed: a
+	 * row something was dropped on.
+	 */
+	start: (input: Input, on?: readonly HTMLElement[]) => Promise<void>;
 	/** Dismisses a failure. */
 	reset: () => void;
 }
@@ -191,12 +200,12 @@ export function useActionState<Input, Output>(
 	}, []);
 
 	const start = useCallback(
-		async (input: Input) => {
+		async (input: Input, on?: readonly HTMLElement[]) => {
 			const before = current.current;
 			if (send({ type: "start" }) === before) {
 				return;
 			}
-			const elements = actedOn();
+			const elements = actingOn(on);
 			const working: { undo: (() => void) | null } = { undo: null };
 			const showTimer = setTimeout(() => {
 				send({ type: "show-pending" });

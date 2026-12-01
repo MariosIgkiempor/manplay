@@ -8,6 +8,7 @@ import { HiddenItems, ScopeMark } from "#/components/item-sharing.tsx";
 import { RowMenu } from "#/components/menu.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { AddButton, NewRow } from "#/components/sidebar-create.tsx";
+import { DropRow } from "#/components/sidebar-drop-row.tsx";
 import { GroupHeading, RowCount } from "#/components/sidebar-parts.tsx";
 import {
 	CHILD_PAD,
@@ -28,13 +29,21 @@ import {
 	playlistTracks,
 	renamePlaylist,
 } from "#/lib/api.ts";
+import type { DragPayload } from "#/lib/drag-drop.ts";
+import { DROP_HOLD } from "#/lib/drag-drop.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { useLibraryHome, useSetPlaylistKept } from "#/lib/queries.ts";
 import { groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
+import type { OrderList } from "#/lib/sidebar-order.ts";
 import { useItemSharing, useNewItemScope } from "#/lib/use-item-sharing.tsx";
+import { unfoldOnRest, useOrderedList } from "#/lib/use-ordered-list.ts";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
 
 const nonBlank = (v: string) => (v.trim() === "" ? null : v.trim());
+
+const PLAYLISTS: OrderList = { kind: "playlists" };
+const playlistKey = (p: Playlist) => String(p.id);
+const movedPlaylist = (payload: DragPayload) => (payload.type === "playlist" ? payload.key : null);
 
 /** The first free "<name> copy", "<name> copy 2", … */
 function copyName(name: string, taken: readonly Playlist[]): string {
@@ -109,6 +118,8 @@ export function SidebarPlaylists() {
 	const everything = playlists.data ?? [];
 	const all = everything.filter((p) => !p.hidden);
 	const hidden = everything.filter((p) => p.hidden);
+	const order = useOrderedList(PLAYLISTS, all, playlistKey, movedPlaylist);
+	const [dropError, setDropError] = useState<unknown>(null);
 	const m = matchRoute({ to: "/playlists/$id" });
 	const active = m ? Number(m.id) : null;
 	const rows = groupRows(!closed, active !== null);
@@ -117,7 +128,8 @@ export function SidebarPlaylists() {
 	const error =
 		[actions.rename, actions.duplicate].find((x) => x.isError)?.error ??
 		actions.remove.error ??
-		sharing.error;
+		sharing.error ??
+		dropError;
 	const itemOf = (p: Playlist) => ({
 		kind: "playlist" as const,
 		id: p.id,
@@ -126,9 +138,10 @@ export function SidebarPlaylists() {
 	});
 
 	return (
-		<div {...LIST_GROUP} className="space-y-0.5">
+		<div {...LIST_GROUP} {...DROP_HOLD} className="space-y-0.5">
 			<GroupHeading
 				label="Playlists"
+				zone={unfoldOnRest(closed, () => setClosed(false))}
 				icon={<ListMusic />}
 				open={!closed}
 				shown={shown}
@@ -162,7 +175,7 @@ export function SidebarPlaylists() {
 					}}
 				/>
 			)}
-			{rowsShown(rows, all, (p) => p.id === active).map((p) => (
+			{rowsShown(rows, order.shown, (p) => p.id === active).map((p) => (
 				<RowMenu
 					key={p.id}
 					label={p.name}
@@ -197,7 +210,19 @@ export function SidebarPlaylists() {
 						},
 					]}
 				>
-					<div className={rowClass(active === p.id)}>
+					<DropRow
+						className={rowClass(active === p.id)}
+						carried={order.isCarried(playlistKey(p))}
+						songs={{ kind: "playlist", id: p.id, name: p.name }}
+						item={
+							renaming === p.id
+								? undefined
+								: { type: "playlist", key: playlistKey(p), label: p.name }
+						}
+						aimItem={order.aimAt(playlistKey(p))}
+						dropItem={order.dropAt(playlistKey(p))}
+						onSongsError={setDropError}
+					>
 						{renaming === p.id ? (
 							<div
 								className="flex min-w-0 flex-1 items-center gap-2 py-0.5"
@@ -223,6 +248,7 @@ export function SidebarPlaylists() {
 								{...pageRow(p.name)}
 								style={{ paddingLeft: CHILD_PAD }}
 								onDoubleClick={() => setRenaming(p.id)}
+								draggable={false}
 							>
 								<ListMusic className="size-4 shrink-0 opacity-70" />
 								<span className="min-w-0 truncate">{p.name}</span>
@@ -230,7 +256,7 @@ export function SidebarPlaylists() {
 								<RowCount n={p.trackCount} />
 							</Link>
 						)}
-					</div>
+					</DropRow>
 				</RowMenu>
 			))}
 			{shownAll && (
@@ -240,7 +266,7 @@ export function SidebarPlaylists() {
 				/>
 			)}
 			{sharing.dialogs}
-			{error && <ErrorLine className="px-2">{String(error)}</ErrorLine>}
+			{error != null && <ErrorLine className="px-2">{String(error)}</ErrorLine>}
 			{deleting && (
 				<ConfirmDialog
 					title={`Delete playlist “${deleting.name}”?`}

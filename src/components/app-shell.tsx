@@ -3,6 +3,7 @@ import { AppShortcuts } from "#/components/app-shortcuts.tsx";
 import { CommandPalette } from "#/components/command-palette.tsx";
 import { ConfirmHost } from "#/components/confirm-host.tsx";
 import { DetailCard } from "#/components/detail-card.tsx";
+import { DragLayer } from "#/components/drag-layer.tsx";
 import { FilePickerHost } from "#/components/file-picker.tsx";
 import { HintLayer } from "#/components/hint-layer.tsx";
 import { HistorySwipe } from "#/components/history-swipe.tsx";
@@ -70,6 +71,7 @@ export function Shell({ children }: { children: ReactNode }) {
 				<FilePickerHost />
 				<ConfirmHost />
 				<HintLayer />
+				<DragLayer />
 				<TextFieldMenu />
 			</div>
 		</SplitSlotContext.Provider>

@@ -8,6 +8,7 @@ import { EmptyState } from "#/components/page.tsx";
 import { SyncBadge } from "#/components/sync-badge.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import { type Album, syncState } from "#/lib/albums.ts";
+import { songsDrag, startDrag, useCarried } from "#/lib/drag-drop.ts";
 import {
 	GROW_CELL_ATTRIBUTE,
 	GROW_FROM_ATTRIBUTE,
@@ -27,10 +28,13 @@ function AlbumTile({
 	album,
 	targetCount,
 	onOpen,
+	carried,
 }: {
 	album: Album;
 	targetCount: number;
 	onOpen: () => void;
+	/** Dimmed: dragged away to a playlist or tag, and not dropped yet. */
+	carried: boolean;
 }) {
 	const player = usePlayer();
 	return (
@@ -39,7 +43,18 @@ function AlbumTile({
 			label={`${album.album} · ${album.tracks.length} songs`}
 		>
 			{/* Lifts a little under the pointer; the cover grows inside its frame and Play rises in. */}
-			<div className="group min-w-0" {...{ [GROW_CELL_ATTRIBUTE]: "" }}>
+			{/* The whole album drags onto a playlist or tag in the sidebar. */}
+			<div
+				className="group min-w-0 transition-opacity duration-150"
+				data-carried={carried}
+				{...{ [GROW_CELL_ATTRIBUTE]: "" }}
+				onPointerDown={(e) =>
+					startDrag(e, {
+						origin: e.currentTarget,
+						payload: () => songsDrag(album.tracks, { key: album.key, name: album.album }),
+					})
+				}
+			>
 				<div className="relative transition-transform duration-200 ease-out group-hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0">
 					<button
 						type="button"
@@ -89,6 +104,8 @@ function AlbumTile({
 
 export function AlbumGrid({ albums, targetCount, onOpen }: Props) {
 	const { shown, more, loadMore } = useProgressive(albums, (a) => a.key, GRID_PAGE_SIZE);
+	const carried = useCarried();
+	const carriedAlbum = carried?.type === "songs" ? carried.albumKey : null;
 	const keys = useTileGridKeys({ more, loadMore });
 	// Searching and sorting slide the tiles into their new places, across rows as well as down.
 	const moveTiles = useListMotion();
@@ -115,7 +132,13 @@ export function AlbumGrid({ albums, targetCount, onOpen }: Props) {
 				className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-4 gap-y-6"
 			>
 				{shown.map((a) => (
-					<AlbumTile key={a.key} album={a} targetCount={targetCount} onOpen={() => onOpen(a)} />
+					<AlbumTile
+						key={a.key}
+						album={a}
+						targetCount={targetCount}
+						onOpen={() => onOpen(a)}
+						carried={a.key === carriedAlbum}
+					/>
 				))}
 			</div>
 			<LoadMore more={more} onMore={loadMore} />

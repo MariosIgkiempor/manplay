@@ -2,13 +2,15 @@ import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Scissors, X } from "lucide-react";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { applySplit, suggestSplits } from "#/lib/name-split.ts";
 import { useDismissedSplits } from "#/lib/use-dismissed-splits.ts";
 
 /**
  * Pills under a multi-artist field for names that look like several artists in one
  * (`A & B`). Pressing one splits it, and it goes away. The × asks whether the name is really
- * one artist and, if so, stops suggesting it.
+ * one artist and, if so, stops suggesting it. A pill used or dismissed fades away, and new ones
+ * grow in.
  */
 export function NameSplitPills({
 	value,
@@ -19,21 +21,20 @@ export function NameSplitPills({
 }) {
 	const { dismissed, dismiss } = useDismissedSplits();
 	const splits = suggestSplits(value, dismissed);
-	if (splits.length === 0) {
-		return null;
-	}
+	// Kept even when empty, so the last pill still has a list to fade out of.
+	const movePills = useListMotion();
 	return (
-		<div className="flex flex-wrap items-center gap-1.5 pt-1 pb-0.5 text-xs">
+		<div ref={movePills} className="flex flex-wrap items-center gap-1.5 text-xs">
 			{splits.map((suggestion) => (
 				<span
 					key={suggestion.name}
-					className="group/pill inline-flex items-center rounded-full border border-primary/40 bg-primary/5 text-primary"
+					className="group/pill mt-1 mb-0.5 inline-flex items-center rounded-full border border-primary/40 bg-primary/5 text-primary"
 				>
 					<button
 						type="button"
 						onClick={() => onChange(applySplit(value, suggestion))}
 						data-hint={`Split into ${suggestion.parts.join(", ")}`}
-						className="inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2 hover:bg-primary/10"
+						className="press-squash inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2 hover:bg-primary/10"
 					>
 						<Scissors className="size-3" />
 						<span>Split</span>

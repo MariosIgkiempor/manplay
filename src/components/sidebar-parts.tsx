@@ -1,9 +1,19 @@
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { CHEVRON, pageRow, rowBase, rowClass, useRowMatch } from "#/components/sidebar-row.ts";
+import {
+	CHEVRON,
+	GROUP_HEADING_ATTRIBUTE,
+	pageRow,
+	rowBase,
+	rowClass,
+	useRowMatch,
+} from "#/components/sidebar-row.ts";
+import { type DropZone, useDropZone } from "#/lib/drag-drop.ts";
 import { compactCount } from "#/lib/format.ts";
 import { cn } from "#/lib/utils.ts";
+
+const NO_ZONE: DropZone = {};
 
 /**
  * A group in the sidebar (Import, Export, Playlists, Tags…): a chevron in the left gutter folding
@@ -18,6 +28,7 @@ export function GroupHeading({
 	onToggle,
 	action,
 	to,
+	zone,
 }: {
 	label: string;
 	icon: ReactNode;
@@ -28,8 +39,11 @@ export function GroupHeading({
 	onToggle: () => void;
 	action?: ReactNode;
 	to?: "/import" | "/export";
+	/** What a drag over the heading does: a folded group opens when one rests on it. */
+	zone?: DropZone | undefined;
 }) {
 	const matchRoute = useRowMatch();
+	const zoneRef = useDropZone(zone ?? NO_ZONE);
 	const active = to ? !!matchRoute({ to }) : false;
 	const inner = (
 		<>
@@ -38,7 +52,11 @@ export function GroupHeading({
 		</>
 	);
 	return (
-		<div className={cn("group/row relative", rowClass(active))}>
+		<div
+			ref={zoneRef}
+			{...{ [GROUP_HEADING_ATTRIBUTE]: "" }}
+			className={cn("group/row relative transition-[color,background-color]", rowClass(active))}
+		>
 			<button
 				type="button"
 				aria-label={open ? `Collapse ${label}` : `Expand ${label}`}

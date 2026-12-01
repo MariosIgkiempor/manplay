@@ -19,7 +19,7 @@ import {
 	Trash2,
 	X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
 import { LoadMore } from "#/components/load-more.tsx";
@@ -38,6 +38,7 @@ import { usePlayer } from "#/context/player-context.ts";
 import { useActionState } from "#/lib/action-state.ts";
 import { albumKey } from "#/lib/albums.ts";
 import { type FixReport, listTags, type Track, tagValues } from "#/lib/api.ts";
+import { flyInto, liftCopies, popLanded, riseFrom } from "#/lib/drop-motion.ts";
 import { duration } from "#/lib/format.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
@@ -54,6 +55,59 @@ interface Item {
 }
 
 /** A change waiting for the user's go-ahead. `to` of `null` deletes. */
+/** Marks a value's row with its value, for finding it again after the list is read anew. */
+const VALUE_ATTRIBUTE = "data-value";
+
+/** The row on screen showing `value`, if it is drawn. */
+function rowOf(value: string): HTMLElement | null {
+	for (const row of document.querySelectorAll<HTMLElement>(`[${VALUE_ATTRIBUTE}]`)) {
+		if (same(row.getAttribute(VALUE_ATTRIBUTE) ?? "", value)) {
+			return row;
+		}
+	}
+	return null;
+}
+
+/**
+ * Keys that keep a value's row the same row when it is renamed or merged, so it slides to its
+ * new place in the list instead of one row going and another appearing. The other values of a
+ * merge fly into the row they joined, which springs as they land and shows how many songs it
+ * gained.
+ */
+function useRowKeys() {
+	const keys = useRef(new Map<string, string>());
+	const keyOf = (value: string) => keys.current.get(value.toLowerCase()) ?? value;
+	return {
+		keyOf,
+		/**
+		 * Called once `from` are moved into `to`, before the list is read again: the row that stays
+		 * keeps its key under the new name, and the others lift off to fly into it. Returns what
+		 * lands them once the list shows the change.
+		 */
+		beforeMerge: (from: readonly string[], to: string, items: readonly Item[]) => {
+			const target = items.find((i) => same(i.value, to));
+			const stays = target?.value ?? from[0] ?? to;
+			keys.current.set(to.toLowerCase(), keyOf(stays));
+			const away = from.filter((f) => !same(f, stays));
+			const gained = items
+				.filter((i) => away.some((f) => same(f, i.value)))
+				.reduce((sum, i) => sum + i.count, 0);
+			const lifted = liftCopies(away.flatMap((f) => rowOf(f) ?? []));
+			return () => {
+				const row = rowOf(to);
+				flyInto(lifted, row, () => {
+					if (row !== null) {
+						popLanded(row);
+						if (gained > 0) {
+							riseFrom(row, `+${gained.toLocaleString()}`);
+						}
+					}
+				});
+			};
+		},
+	};
+}
+
 interface Pending {
 	from: string[];
 	to: string | null;
@@ -143,14 +197,17 @@ export function TagDatabase() {
 	const [pending, setPending] = useState<Pending | null>(null);
 	const [creating, setCreating] = useState(false);
 	const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+	const rowKeys = useRowKeys();
 	const migration = useActionState(ops.migrate, {
 		removes: (p: Pending) => p.to === null,
 		onDone: async (report, p) => {
+			const landing = p.to === null ? null : rowKeys.beforeMerge(p.from, p.to, items);
 			followRename(p);
 			setSelected(new Set());
 			setEditing(null);
 			setNotice(noticeFor(report));
 			await ops.refresh();
+			requestAnimationFrame(() => landing?.());
 		},
 		onFailed: (e) => {
 			setNotice({ ok: false, text: String(e) });
@@ -319,7 +376,7 @@ export function TagDatabase() {
 						)}
 						{page.shown.map((item) => (
 							<RowMenu
-								key={item.value}
+								key={rowKeys.keyOf(item.value)}
 								label={item.value}
 								items={[
 									{
@@ -737,7 +794,7 @@ function Row({
 	deletion: ChangeDescription;
 }) {
 	return (
-		<div className={cn(ROW, rowTint(checked, open))}>
+		<div className={cn(ROW, rowTint(checked, open))} {...{ [VALUE_ATTRIBUTE]: item.value }}>
 			<input
 				type="checkbox"
 				checked={checked}

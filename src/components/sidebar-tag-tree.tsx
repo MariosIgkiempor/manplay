@@ -8,6 +8,7 @@ import { HiddenItems, ScopeMark } from "#/components/item-sharing.tsx";
 import { RowMenu } from "#/components/menu.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { AddButton, NewRow } from "#/components/sidebar-create.tsx";
+import { DropRow } from "#/components/sidebar-drop-row.tsx";
 import { GroupHeading, RowCount } from "#/components/sidebar-parts.tsx";
 import {
 	CHEVRON,
@@ -29,7 +30,8 @@ import {
 	migrateLibraryTags,
 	type Tag as TagItem,
 } from "#/lib/api.ts";
-import { LIST_GROUP, LIST_WHOLE } from "#/lib/list-motion.ts";
+import { DROP_HOLD } from "#/lib/drag-drop.ts";
+import { LIST_GROUP, LIST_WHOLE, LIST_WHOLE_ATTRIBUTE } from "#/lib/list-motion.ts";
 import { refreshAfterTagMove, useTagMove, useTracks } from "#/lib/queries.ts";
 import {
 	type GroupRows,
@@ -40,7 +42,9 @@ import {
 } from "#/lib/sidebar-hold.ts";
 import { buildTagTree, TAG_SEP, type TagNode, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { useItemSharing, useNewItemScope } from "#/lib/use-item-sharing.tsx";
+import { unfoldOnRest } from "#/lib/use-ordered-list.ts";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
+import { tagKey, useTagDrops } from "#/lib/use-tag-drops.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** A rename or delete waiting for a yes: `to` is the new full name, `null` deletes. */
@@ -147,6 +151,18 @@ function ExpandButton({
 	);
 }
 
+/** Why the last thing dropped on a tag did not work: the first of `errors` there is. */
+function DropError({ errors, shown }: { errors: readonly unknown[]; shown: boolean }) {
+	const error = errors.find((e) => e != null);
+	return shown && error !== undefined ? (
+		<ErrorLine className="px-2">{String(error)}</ErrorLine>
+	) : null;
+}
+
+/** A tag is picked up with its subtags. */
+const withSubtags = (row: HTMLElement) =>
+	row.closest<HTMLElement>(`[${LIST_WHOLE_ATTRIBUTE}]`) ?? row;
+
 export function SidebarTagTree() {
 	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
 	const sharing = useItemSharing();
@@ -179,6 +195,15 @@ export function SidebarTagTree() {
 	/** Where a new tag is being named: "" at the top level, else its parent's key. */
 	const [adding, setAdding] = useState<string | null>(null);
 	const [closed, setClosed] = useStoredFlag("manplay.sidebar.tagsClosed");
+	const [songsError, setSongsError] = useState<unknown>(null);
+	const drops = useTagDrops({
+		tags: tags.data ?? [],
+		tree,
+		isOpen: (key) => open.has(key),
+		openTag: (key) => toggle(key),
+		rename: (from, to) => move.mutateAsync({ from, to, follow: move.follow(from, to) }),
+		askMerge: (from, to, count) => setAsk({ from, to, count }),
+	});
 	const openTagMatch = matchRoute({ to: "/tags/$", fuzzy: true });
 	const openTag = openTagMatch ? (openTagMatch._splat ?? null) : null;
 	const groupMode = groupRows(!closed, openTag !== null);
@@ -230,15 +255,24 @@ export function SidebarTagTree() {
 		});
 
 	/** The tag rows to draw, `which` of `nodes`: a folded tag shows only the open tag's path. */
-	const rows = (nodes: TagNode[], depth: number, which: GroupRows = "all") =>
-		rowsShown(which, nodes, (n) => onOpenTagPath(n.name, openTag)).map((n) => {
+	const rows = (nodes: TagNode[], depth: number, parent: string, which: GroupRows = "all") => {
+		const siblings = drops.ordered(nodes, parent);
+		const siblingKeys = siblings.map(tagKey);
+		return rowsShown(which, siblings, (n) => onOpenTagPath(n.name, openTag)).map((n) => {
 			const key = n.name.toLowerCase();
 			const isOpen = open.has(key);
 			const childRows = subtagRows(which, n.name, isOpen, openTag);
 			const active = !!matchRoute({ to: "/tags/$", params: { _splat: n.name } });
 			const pad = CHILD_PAD + depth * 14;
+			const opensBelow = isOpen && n.children.length > 0;
 			return (
-				<div key={key} {...LIST_GROUP} {...LIST_WHOLE}>
+				<div
+					key={key}
+					{...LIST_GROUP}
+					{...LIST_WHOLE}
+					data-carried={drops.carriedTag === key}
+					className="transition-opacity"
+				>
 					<RowMenu
 						label={n.name}
 						items={[
@@ -262,7 +296,16 @@ export function SidebarTagTree() {
 							},
 						]}
 					>
-						<div className={cn("group/row relative", rowClass(active))}>
+						<DropRow
+							className={cn("group/row relative", rowClass(active))}
+							songs={{ kind: "tag", name: n.name }}
+							item={renaming === key ? undefined : { type: "tag", name: n.name, label: n.label }}
+							pickUp={withSubtags}
+							aimItem={drops.aimTag(n, opensBelow, siblingKeys)}
+							dropItem={(payload, side, row) => drops.dropTag(payload, n, siblingKeys, side, row)}
+							rest={drops.restOn(n)}
+							onSongsError={setSongsError}
+						>
 							{renaming === key ? (
 								<div
 									className="flex min-w-0 flex-1 items-center gap-2 py-0.5"
@@ -285,6 +328,7 @@ export function SidebarTagTree() {
 									className={rowBase}
 									{...pageRow(n.label)}
 									style={{ paddingLeft: `${pad}px` }}
+									draggable={false}
 								>
 									<Tag className="size-4 shrink-0" />
 									<span className="truncate">{n.label}</span>
@@ -299,19 +343,21 @@ export function SidebarTagTree() {
 								className={HOVER_END}
 							/>
 							<ExpandButton node={n} open={isOpen} pad={pad} onToggle={() => toggle(key)} />
-						</div>
+						</DropRow>
 					</RowMenu>
 					{adding === key && newTagRow(n, depth + 1)}
-					{rows(n.children, depth + 1, childRows)}
+					{rows(n.children, depth + 1, key, childRows)}
 				</div>
 			);
 		});
+	};
 
 	return (
-		<div {...LIST_GROUP} className="space-y-0.5">
+		<div {...LIST_GROUP} {...DROP_HOLD} className="space-y-0.5">
 			<GroupHeading
 				label="Tags"
 				icon={<Tag />}
+				zone={drops.headingZone(unfoldOnRest(closed, () => setClosed(false)))}
 				open={!closed}
 				shown={groupMode !== "none"}
 				onToggle={() => setClosed(!closed)}
@@ -327,7 +373,7 @@ export function SidebarTagTree() {
 				}
 			/>
 			{groupMode === "all" && adding === "" && newTagRow(undefined, 0)}
-			{rows(tree, 0, groupMode)}
+			{rows(tree, 0, "", groupMode)}
 			{groupMode === "all" && (
 				<HiddenItems
 					items={hiddenTags.map((t) => ({
@@ -340,6 +386,8 @@ export function SidebarTagTree() {
 			)}
 			{sharing.dialogs}
 			{move.isError && <ErrorLine className="px-2">{String(move.error)}</ErrorLine>}
+
+			<DropError errors={[songsError, drops.error]} shown={!move.isError} />
 			{remove.state.phase === "failed" && (
 				<ErrorLine className="px-2">{String(remove.state.error)}</ErrorLine>
 			)}

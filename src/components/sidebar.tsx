@@ -24,16 +24,30 @@ import { SidebarLibraryChanges, SidebarRecentlyDeleted } from "#/components/side
 import { SidebarHighlight } from "#/components/sidebar-highlight.tsx";
 import { RowCount, SectionLabel } from "#/components/sidebar-parts.tsx";
 import { SidebarPlaylists } from "#/components/sidebar-playlists.tsx";
-import { currentRow, pageRow, rowActive } from "#/components/sidebar-row.ts";
+import {
+	currentRow,
+	GROUP_HEADING_ATTRIBUTE,
+	pageRow,
+	rowActive,
+} from "#/components/sidebar-row.ts";
 import { SidebarSmartPlaylists } from "#/components/sidebar-smart-playlists.tsx";
 import { SidebarSync } from "#/components/sidebar-sync.tsx";
 import { SidebarTagTree } from "#/components/sidebar-tag-tree.tsx";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
+import {
+	DRAG_SCROLL,
+	DROP_HOLD,
+	type DragPayload,
+	startDrag,
+	useDropZone,
+} from "#/lib/drag-drop.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { reducedMotion, tripMotion } from "#/lib/motion.ts";
 import { SIDEBAR_TOGGLE_SLOT } from "#/lib/page-layout.ts";
 import { useClashes, useTracks } from "#/lib/queries.ts";
+import { type OrderList, SIDEBAR_GROUPS, type SidebarGroup } from "#/lib/sidebar-order.ts";
 import { useUpdateCheck } from "#/lib/updater.ts";
+import { useOrderedList } from "#/lib/use-ordered-list.ts";
 import { usePaneWidth, useStoredFlag } from "#/lib/use-pane-width.ts";
 import { usePressNavigation } from "#/lib/use-press-navigation.ts";
 import { useShortcut, useShortcutHint } from "#/lib/use-shortcuts.ts";
@@ -44,6 +58,65 @@ const MIN = 200;
 const MAX = 400;
 /** Dragging the edge this far in folds the sidebar away. */
 const FOLD_AT = 140;
+
+const GROUPS: OrderList = { kind: "groups" };
+const groupKey = (group: SidebarGroup) => group;
+const movedGroup = (payload: DragPayload) => (payload.type === "group" ? payload.group : null);
+const GROUP_LABELS: Record<SidebarGroup, string> = {
+	playlists: "Playlists",
+	smart: "Smart playlists",
+	tags: "Tags",
+};
+const GROUP_VIEWS: Record<SidebarGroup, () => ReactNode> = {
+	playlists: () => <SidebarPlaylists />,
+	smart: () => <SidebarSmartPlaylists />,
+	tags: () => <SidebarTagTree />,
+};
+
+/**
+ * One of the Organise groups, which can be moved above or below the others by dragging its
+ * heading: the others slide aside to show where it will go.
+ */
+function GroupSlot({
+	group,
+	order,
+}: {
+	group: SidebarGroup;
+	order: ReturnType<typeof useOrderedList<SidebarGroup>>;
+}) {
+	const zoneRef = useDropZone({
+		aim: (payload, share) => (payload.type === "group" ? order.aimAt(group)(payload, share) : null),
+		drop: (payload, side) => order.dropAt(group)(payload, side),
+	});
+	return (
+		<div
+			ref={zoneRef}
+			data-carried={order.isCarried(group)}
+			className="transition-opacity"
+			onPointerDown={(e) => {
+				const heading =
+					e.target instanceof Element
+						? e.target.closest<HTMLElement>(`[${GROUP_HEADING_ATTRIBUTE}]`)
+						: null;
+				if (heading !== null) {
+					startDrag(e, {
+						origin: e.currentTarget,
+						face: heading,
+						payload: () => ({ type: "group", group, label: GROUP_LABELS[group] }),
+					});
+				}
+			}}
+		>
+			{GROUP_VIEWS[group]()}
+		</div>
+	);
+}
+
+/** Playlists, smart playlists and tags, in the order the user dragged them into. */
+function OrganiseGroups() {
+	const order = useOrderedList(GROUPS, SIDEBAR_GROUPS, groupKey, movedGroup);
+	return order.shown.map((group) => <GroupSlot key={group} group={group} order={order} />);
+}
 
 /** True while the sidebar shows icons only. */
 const CollapsedContext = createContext(false);
@@ -282,14 +355,13 @@ export function Sidebar() {
 					<div
 						ref={moveRows}
 						data-sidebar-scroll
+						{...DRAG_SCROLL}
 						className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1"
 					>
 						<SidebarSync />
-						<section {...LIST_GROUP} className="mt-4 space-y-0.5">
+						<section {...LIST_GROUP} {...DROP_HOLD} className="mt-4 space-y-0.5">
 							<SectionLabel>Organise</SectionLabel>
-							<SidebarPlaylists />
-							<SidebarSmartPlaylists />
-							<SidebarTagTree />
+							<OrganiseGroups />
 							<SidebarLibraryChanges />
 							<SidebarRecentlyDeleted />
 						</section>

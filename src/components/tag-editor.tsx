@@ -23,6 +23,7 @@ import { SuggestInput } from "#/components/ui/suggest-input.tsx";
 import { PanelBarTitle, useHasPanelBar } from "#/context/panel-bar.tsx";
 import { pathArtUrl, type TagValue, type TagView } from "#/lib/api.ts";
 import { useArtVersion } from "#/lib/art-version.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { useTagsRead, useTagsWrite, useTagValues } from "#/lib/queries.ts";
 import { TAG_GROUPS, type TagField, type TagGroup } from "#/lib/tag-fields.ts";
 import { fillFromPath } from "#/lib/tag-fill.ts";
@@ -416,6 +417,7 @@ interface FieldProps {
 function FieldInput(props: FieldProps) {
 	const { field, draft, onRevert, fill, shared, onChange, found } = props;
 	const id = useId();
+	const moveFound = useListMotion();
 	const touched = draft !== undefined;
 	const canFill =
 		fill !== null &&
@@ -454,7 +456,8 @@ function FieldInput(props: FieldProps) {
 						onClick={onRevert}
 						aria-label={`Undo change to ${field.label}`}
 						data-hint="Undo change"
-						className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+						// It pops in as the field is first changed.
+						className="press-squash flex size-6 animate-in items-center justify-center rounded-md text-muted-foreground motion-pop fade-in-0 zoom-in-50 hover:bg-muted hover:text-foreground motion-reduce:animate-none"
 					>
 						<Undo2 className="size-3.5" />
 					</button>
@@ -466,7 +469,8 @@ function FieldInput(props: FieldProps) {
 			) : (
 				<TextWithSplits id={id} {...props} />
 			)}
-			{found && <div className="mt-0.5 mb-1.5 px-2.5">{found}</div>}
+			{/* A found value used leaves from under the field. */}
+			<div ref={moveFound}>{found && <div className="mt-0.5 mb-1.5 px-2.5">{found}</div>}</div>
 		</PropertyRow>
 	);
 }

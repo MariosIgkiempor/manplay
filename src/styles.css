@@ -485,6 +485,39 @@ input[type="range"].slider {
 }
 
 /*
+ * Dragging inside the app (`drag-drop.ts`): the cursor stays a grab hand wherever it goes, and
+ * nothing under it lights up for hover. The row a drop would land on is lit, or shows a line on
+ * the side the dropped item would go; one that refuses the drop greys out instead.
+ */
+html[data-dragging],
+html[data-dragging] * {
+	cursor: grabbing;
+	user-select: none;
+}
+[data-drop-mark="row"][data-drop-verdict="accept"] {
+	background-color: color-mix(in oklab, var(--primary) 18%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 70%, transparent);
+	color: var(--foreground);
+}
+html[data-dragging] [data-drop-verdict="refuse"],
+html[data-dragging] [data-drop-verdict="refuse"] * {
+	cursor: not-allowed;
+}
+[data-drop-mark="row"][data-drop-verdict="refuse"] {
+	background-color: color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+[data-drop-mark="line"][data-drop-verdict="accept"][data-drop-side="before"] {
+	box-shadow: inset 0 2px 0 0 var(--primary);
+}
+[data-drop-mark="line"][data-drop-verdict="accept"][data-drop-side="after"] {
+	box-shadow: inset 0 -2px 0 0 var(--primary);
+}
+/* What is being carried stays dim where it was, until it is dropped or comes back. */
+[data-carried="true"] {
+	opacity: 0.35;
+}
+
+/*
  * The look of everything that floats over the page: menus, lists, popovers and hints. It is the
  * floating card (`FLOATING_FRAME` round a `WELL`, as `GrowPopup` draws it) on one element: the
  * well is the element itself, and the frame's lip and outer hairline are drawn round it as
