@@ -1,28 +1,18 @@
 import { useQueryClient } from "@tanstack/react-query";
-import {
-	ArrowDown,
-	ArrowUp,
-	ArrowUpDown,
-	CheckCircle2,
-	RefreshCw,
-	TriangleAlert,
-} from "lucide-react";
-import {
-	type Dispatch,
-	type ReactNode,
-	type SetStateAction,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
-import { ChangeBar, RunProgress, Tally } from "#/components/diff-view.tsx";
+import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, RefreshCw } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { RunProgress } from "#/components/diff-view.tsx";
 import { EmptyState, ErrorLine, ErrorState } from "#/components/page.tsx";
 import { SyncIgnoredList } from "#/components/sync-ignored.tsx";
+import {
+	OutcomeBreakdown,
+	type OutcomeDestination,
+	OutcomeLayout,
+	OutcomeSummary,
+} from "#/components/sync-outcome.tsx";
 import { SyncResult } from "#/components/sync-result.tsx";
-import { DeleteGuard, KINDS, LABEL } from "#/components/sync-review.tsx";
+import { DeleteGuard } from "#/components/sync-review.tsx";
 import type { ReviewControls } from "#/components/sync-review-item.tsx";
-import { ReviewLanes } from "#/components/sync-review-lanes.tsx";
 import { FolderTree } from "#/components/sync-review-tree.tsx";
 import { ReviewViewMenu } from "#/components/sync-review-view-menu.tsx";
 import { SyncShell, type SyncShellVariant } from "#/components/sync-shell.tsx";
@@ -47,7 +37,7 @@ import {
 	type TargetScan,
 	targetShortName,
 } from "#/lib/api.ts";
-import { formatBytes, timeAgo } from "#/lib/format.ts";
+import { timeAgo } from "#/lib/format.ts";
 import {
 	DELETED_KEY,
 	useSyncApply,
@@ -56,7 +46,6 @@ import {
 	useSyncScans,
 	useSyncTargets,
 	useTargetScans,
-	useTracks,
 } from "#/lib/queries.ts";
 import {
 	hasNewerRead,
@@ -80,20 +69,14 @@ import {
 	type ThereChoice,
 	type ThereFile,
 } from "#/lib/sync-choices.ts";
-import {
-	type AlbumInfo,
-	isSend,
-	reviewItems,
-	type SendAction,
-	type TrackLookup,
-} from "#/lib/sync-review-model.ts";
+import { outcomeOf } from "#/lib/sync-outcome.ts";
+import { isSend, reviewItems, type SendAction } from "#/lib/sync-review-model.ts";
 import { parseReviewView, type ReviewView } from "#/lib/sync-review-view.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Which directions a sync starts with. */
 export type SyncMode = SyncDirection;
 
-const bytes = (items: readonly { size: number }[]) => items.reduce((n, i) => n + i.size, 0);
 const flip = <T,>(set: ReadonlySet<T>, v: T): Set<T> => {
 	const next = new Set(set);
 	if (!next.delete(v)) {
@@ -186,16 +169,6 @@ interface Row {
 	ignored: Ignored[];
 }
 
-/** The state setters and lookups a destination's block works through. */
-interface Ui {
-	setFlips: Dispatch<SetStateAction<ReadonlySet<number>>>;
-	setThere: Dispatch<SetStateAction<ReadonlyMap<string, ThereChoice>>>;
-	setChoices: Dispatch<SetStateAction<Choices>>;
-	choices: Choices;
-	picked: (a: SyncAction) => boolean;
-	thereChoice: (id: number, f: ThereFile) => ThereChoice;
-}
-
 const count = (n: number) => n.toLocaleString();
 
 /** The review's view, remembered on this device. */
@@ -218,20 +191,6 @@ function useReviewView() {
 		}
 	};
 	return [view, choose] as const;
-}
-
-/** Album and album artist of each library song, for the album view. */
-function useTrackLookup(): TrackLookup {
-	const tracks = useTracks().data;
-	return useMemo(() => {
-		const byId = new Map<number, AlbumInfo>(
-			(tracks ?? []).map(({ id, album, artist, fields }) => {
-				const { albumArtist } = fields;
-				return [id, { album, artist: albumArtist?.trim() || artist }];
-			}),
-		);
-		return (id: number) => byId.get(id);
-	}, [tracks]);
 }
 
 const MODES: {
@@ -269,15 +228,14 @@ const MODES: {
 	},
 ];
 
-/** The direction buttons, and on the right the view menu: Albums or Folders, and its options. */
-function ReviewToolbar({
+/** The direction buttons, and beside them the view menu: Changes or Folders, and its options. */
+function ReviewOptions({
 	mode,
 	onMode,
 	view,
 	onView,
 	showUnchanged,
 	onShowUnchanged,
-	status,
 }: {
 	mode: SyncMode;
 	onMode: (m: SyncMode) => void;
@@ -285,11 +243,9 @@ function ReviewToolbar({
 	onView: (v: ReviewView) => void;
 	showUnchanged: boolean;
 	onShowUnchanged: (on: boolean) => void;
-	/** What a lone destination still needs, said here instead of on a line of its own. */
-	status?: ReactNode;
 }) {
 	return (
-		<div className="sticky top-[var(--pinned-header,0px)] z-30 flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background px-[var(--diff-inset)] py-2 text-sm">
+		<div className="flex flex-wrap items-center gap-1.5 text-sm">
 			<fieldset className="flex gap-1.5">
 				<legend className="sr-only">Sync direction</legend>
 				{MODES.map((m) => {
@@ -300,7 +256,7 @@ function ReviewToolbar({
 							size="sm"
 							variant="outline"
 							aria-pressed={chosen}
-							data-hint={`${m.hint} Starts your ticks again.`}
+							data-hint={`${m.hint} Starts your choices again.`}
 							onClick={() => onMode(m.mode)}
 							className={cn(chosen ? m.on : "text-muted-foreground", !chosen && m.tint)}
 						>
@@ -310,157 +266,44 @@ function ReviewToolbar({
 					);
 				})}
 			</fieldset>
-			{status}
-			<div className="ml-auto">
-				<ReviewViewMenu
-					view={view}
-					onView={onView}
-					showUnchanged={showUnchanged}
-					onShowUnchanged={onShowUnchanged}
-				/>
-			</div>
+			<ReviewViewMenu
+				view={view}
+				onView={onView}
+				showUnchanged={showUnchanged}
+				onShowUnchanged={onShowUnchanged}
+			/>
+		</div>
+	);
+}
+
+/** What went wrong reading a destination, said above its list. */
+function TargetNotice({ t }: { t: Row }) {
+	const messages = [...new Set([t.pullError, t.plan.error])].filter((m): m is string => !!m);
+	if (messages.length === 0) {
+		return null;
+	}
+	return (
+		<div className="border-b px-4 py-2">
+			{messages.map((message) => (
+				<ErrorLine key={message}>{message}</ErrorLine>
+			))}
 		</div>
 	);
 }
 
 /**
- * What a destination still needs from the user and what it sets aside: files needing a choice
- * (a warning, not a link), files kept a while, files not compared.
+ * What a destination sets aside, under its list: songs it keeps a while after they left the
+ * library, files it could not compare, and the files the user ignored there.
  */
-function TargetNotes({
-	t,
-	picked,
-	toolbar = false,
-}: {
-	t: Row;
-	picked: (a: SyncAction) => boolean;
-	toolbar?: boolean;
-}) {
-	const needChoice = t.incoming.filter((a) => !picked(a)).length;
-	const notes = [
-		...(t.plan.held.length > 0 ? [`${count(t.plan.held.length)} kept for 7 days`] : []),
-		...(t.plan.unchecked > 0 ? [`${count(t.plan.unchecked)} not compared`] : []),
-		...(t.ignored.length > 0 ? [`${count(t.ignored.length)} ignored`] : []),
-	];
-	if (needChoice === 0 && notes.length === 0) {
-		return null;
-	}
-	return (
-		<span className={cn("flex min-w-0 items-center gap-3 text-xs", !toolbar && "ml-auto")}>
-			{needChoice > 0 && (
-				<span
-					className="flex items-center gap-1 font-medium text-warning"
-					data-hint="Edited on both sides. Open the album and choose a copy."
-				>
-					<TriangleAlert className="size-3.5" />
-					{count(needChoice)} to choose
-				</span>
-			)}
-			{notes.length > 0 && (
-				<span className="truncate text-muted-foreground tabular-nums">{notes.join(" · ")}</span>
-			)}
-		</span>
-	);
-}
-
-/** One destination: how much already matches, what is ticked, then its files in the chosen view. */
-function TargetBlock({
-	t,
-	destination,
-	direction,
-	multi,
-	view,
-	showUnchanged,
-	lookup,
-	ui,
-}: {
-	t: Row;
-	/** The destination's short name, for the section titles. */
-	destination: string;
-	direction: SyncMode;
-	multi: boolean;
-	view: ReviewView;
-	showUnchanged: boolean;
-	lookup: TrackLookup;
-	ui: Ui;
-}) {
-	const { setFlips, setThere, setChoices, choices, picked, thereChoice } = ui;
+function TargetFoot({ t, ignore }: { t: Row; ignore: ReturnType<typeof useSyncIgnore> }) {
 	const id = t.plan.targetId;
-	const ignore = useSyncIgnore();
-	const items = reviewItems(t.send, t.incoming, t.there);
-	const controls: ReviewControls = {
-		picked,
-		choiceOf: (a) => choices.get(a.id),
-		// A conflict is ticked by choosing a copy; unticking forgets the choice.
-		toggle: (a) =>
-			a.kind === "conflict"
-				? setChoices((m) => {
-						const next = new Map(m);
-						next.delete(a.id);
-						return next;
-					})
-				: setFlips((s) => flip(s, a.id)),
-		toggleAll: (actions, on) =>
-			setFlips((s) => {
-				let next = s;
-				for (const a of actions) {
-					if (a.kind !== "conflict" && picked(a) !== on) {
-						next = flip(next, a.id);
-					}
-				}
-				return next;
-			}),
-		resolve: (a, next) => setChoices((m) => new Map(m).set(a.id, next)),
-		there: (f) => thereChoice(id, f),
-		chooseThere: (files, c) => setThere((m) => chooseAll(m, id, files, c)),
-		ignore: (rules) => ignore.mutate({ targetId: id, rules, ignored: true }),
-	};
 	return (
-		<section>
-			{multi && (
-				<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b px-[var(--diff-inset)] py-2">
-					<h3 className="break-words font-semibold text-sm">{t.plan.name}</h3>
-					<TargetNotes t={t} picked={picked} />
-				</div>
+		<div className="space-y-2 border-t px-4 py-2 text-xs empty:hidden">
+			{t.plan.unchecked > 0 && (
+				<p className="text-muted-foreground">{count(t.plan.unchecked)} files not compared.</p>
 			)}
-			{[...new Set([t.pullError, t.plan.error])].map(
-				(message) =>
-					message && (
-						<ErrorLine key={message} className="px-[var(--diff-inset)] py-2">
-							{message}
-						</ErrorLine>
-					),
-			)}
-			{items.length === 0 && !t.plan.error && (
-				<p className="flex items-center gap-2 px-[var(--diff-inset)] py-3 text-muted-foreground text-sm">
-					<CheckCircle2 className="size-4 text-success" /> Up to date
-				</p>
-			)}
-			{items.length > 0 &&
-				(view === "albums" ? (
-					<ReviewLanes
-						items={items}
-						destination={destination}
-						direction={direction}
-						lookup={lookup}
-						controls={controls}
-					/>
-				) : (
-					<FolderTree
-						items={items}
-						folders={t.plan.folders}
-						controls={controls}
-						showUnchanged={showUnchanged}
-					/>
-				))}
-			<SyncSidecars
-				sidecars={t.sidecars}
-				destination={destination}
-				picked={picked}
-				onPick={(on) => controls.toggleAll(t.sidecars, on)}
-			/>
 			{t.plan.held.length > 0 && (
-				<details className="mx-[var(--diff-inset)] mb-3 rounded-md border px-3 py-2 text-xs">
+				<details>
 					<summary className="cursor-pointer text-muted-foreground">
 						{count(t.plan.held.length)} kept for 7 days after leaving the library
 					</summary>
@@ -474,14 +317,61 @@ function TargetBlock({
 					</ul>
 				</details>
 			)}
-			{ignore.isError && (
-				<ErrorLine className="px-[var(--diff-inset)] py-2">{String(ignore.error)}</ErrorLine>
-			)}
+			{ignore.isError && <ErrorLine>{String(ignore.error)}</ErrorLine>}
 			<SyncIgnoredList
 				ignored={t.ignored}
 				busy={ignore.isPending}
 				onUnignore={(rules) => ignore.mutate({ targetId: id, rules, ignored: false })}
 			/>
+		</div>
+	);
+}
+
+/** One destination as its folders after the sync, with its macOS `._` files under them. */
+function FoldersBlock({
+	t,
+	destination,
+	multi,
+	showUnchanged,
+	controls,
+	ignore,
+}: {
+	t: Row;
+	destination: string;
+	multi: boolean;
+	showUnchanged: boolean;
+	controls: ReviewControls;
+	ignore: ReturnType<typeof useSyncIgnore>;
+}) {
+	const items = reviewItems(t.send, t.incoming, t.there);
+	return (
+		<section className="overflow-clip rounded-xl border">
+			{multi && <h3 className="border-b px-4 py-2 font-semibold text-sm">{t.plan.name}</h3>}
+			<TargetNotice t={t} />
+			{items.length === 0 && !t.plan.error && (
+				<p className="flex items-center gap-2 px-4 py-3 text-muted-foreground text-sm">
+					<CheckCircle2 className="size-4 text-success" /> Up to date
+				</p>
+			)}
+			{items.length > 0 && (
+				<div className="[--diff-inset:1rem]">
+					<FolderTree
+						items={items}
+						folders={t.plan.folders}
+						controls={controls}
+						showUnchanged={showUnchanged}
+					/>
+				</div>
+			)}
+			<div className="[--diff-inset:1rem]">
+				<SyncSidecars
+					sidecars={t.sidecars}
+					destination={destination}
+					picked={controls.picked}
+					onPick={(on) => controls.toggleAll(t.sidecars, on)}
+				/>
+			</div>
+			<TargetFoot t={t} ignore={ignore} />
 		</section>
 	);
 }
@@ -744,10 +634,16 @@ function Gather({
 	const [there, setThere] = useState<ReadonlyMap<string, ThereChoice>>(new Map());
 	const [view, setView] = useReviewView();
 	const [showUnchanged, setShowUnchanged] = useState(false);
-	const lookup = useTrackLookup();
 	const [understood, setUnderstood] = useState(false);
 	// What was chosen for merges and conflicts.
 	const [choices, setChoices] = useState<Choices>(new Map());
+	const ignore = useSyncIgnore();
+	const forget = (a: SyncAction) =>
+		setChoices((m) => {
+			const next = new Map(m);
+			next.delete(a.id);
+			return next;
+		});
 
 	const picked = (a: SyncAction) => isPicked(a, mode, flips.has(a.id), choices.get(a.id));
 	const thereChoice = (id: number, f: ThereFile) => there.get(`${id}:${f.key}`) ?? f.suggested;
@@ -844,105 +740,115 @@ function Gather({
 		);
 	}
 
+	const controlsFor = (id: number): ReviewControls => ({
+		picked,
+		choiceOf: (a) => choices.get(a.id),
+		// A conflict is ticked by choosing a copy; unticking forgets the choice.
+		toggle: (a) => (a.kind === "conflict" ? forget(a) : setFlips((s) => flip(s, a.id))),
+		toggleAll: (actions, on) =>
+			setFlips((s) => {
+				let next = s;
+				for (const a of actions) {
+					if (a.kind !== "conflict" && picked(a) !== on) {
+						next = flip(next, a.id);
+					}
+				}
+				return next;
+			}),
+		resolve: (a, next) => setChoices((m) => new Map(m).set(a.id, next)),
+		forget,
+		there: (f) => thereChoice(id, f),
+		chooseThere: (files, c) => setThere((m) => chooseAll(m, id, files, c)),
+		ignore: (rules) => ignore.mutate({ targetId: id, rules, ignored: true }),
+	});
+	const outcome = outcomeOf(
+		targets.map((t) => ({
+			targetId: t.plan.targetId,
+			send: t.send,
+			incoming: t.incoming,
+			there: t.there,
+			sidecars: t.sidecars,
+		})),
+		{ picked, choiceOf: (a) => choices.get(a.id), there: thereChoice },
+	);
+	const destinations: OutcomeDestination[] = targets.map((t) => ({
+		targetId: t.plan.targetId,
+		name: shortName(t.plan),
+		sharesLibrary: libraryIds.includes(t.plan.targetId),
+		controls: controlsFor(t.plan.targetId),
+		notice: <TargetNotice t={t} />,
+		foot: <TargetFoot t={t} ignore={ignore} />,
+	}));
 	return (
 		<SyncShell
 			variant={variant}
 			footer={
-				<>
-					<div className="space-y-1.5">
-						<div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-							<Tally
-								items={[
-									{ tone: "add", label: "copy here", count: pullCount },
-									{
-										tone: "change",
-										label: "update here",
-										count: incomingRun.length,
-									},
-									...KINDS.map((k) => ({
-										tone: LABEL[k].tone,
-										label: LABEL[k].label.toLowerCase(),
-										count: pushed.filter((a) => a.kind === k).length,
-									})),
-									{ tone: "remove", label: "macOS ._ files", count: sidecarRun.length },
-								]}
-								empty="Nothing selected"
-							/>
-							<span className="text-muted-foreground text-xs tabular-nums">
-								{formatBytes(
-									bytes(pulls.flatMap((t) => t.pulls)) +
-										bytes(incomingRun) +
-										bytes(pushed.filter((a) => a.kind === "upload" || a.kind === "replace")),
-								)}
-							</span>
-						</div>
-						<ChangeBar
-							parts={[
-								{ tone: "add", count: pullCount },
-								{ tone: "change", count: incomingRun.length },
-								...KINDS.map((k) => ({
-									tone: LABEL[k].tone,
-									count: pushed.filter((a) => a.kind === k).length,
-								})),
-								{ tone: "remove", count: sidecarRun.length },
-							]}
-						/>
-					</div>
-					<RunStatus phase={phase} pulling={progress} />
-					<div className="flex flex-wrap gap-2">
-						<Button variant="outline" onClick={refresh} disabled={busy}>
-							Refresh
+				<div className="flex flex-wrap gap-2">
+					<Button variant="outline" onClick={refresh} disabled={busy}>
+						Refresh
+					</Button>
+					{onClose && (
+						<Button variant="outline" onClick={onClose} disabled={busy}>
+							Close
 						</Button>
-						{onClose && (
-							<Button variant="outline" onClick={onClose} disabled={busy}>
-								Close
-							</Button>
-						)}
-						<DeleteGuard
-							removing={removing}
-							remoteFiles={remoteFiles}
-							understood={understood}
-							onChange={setUnderstood}
-						/>
-						<SyncButton
-							busy={busy}
-							total={total}
-							libraryData={libraryIds.length > 0}
-							needsConfirm={removing > 0 && !understood}
-							onRun={() => void run()}
-						/>
-					</div>
-				</>
+					)}
+					<DeleteGuard
+						removing={removing}
+						remoteFiles={remoteFiles}
+						understood={understood}
+						onChange={setUnderstood}
+					/>
+					<SyncButton
+						busy={busy}
+						total={total}
+						waiting={outcome.questions.length}
+						libraryData={libraryIds.length > 0}
+						needsConfirm={removing > 0 && !understood}
+						onRun={() => void run()}
+					/>
+				</div>
 			}
 		>
-			<div>
-				<NewerRead show={newer && !busy} onShow={showLatest} />
-				<ReviewToolbar
-					mode={mode}
-					onMode={switchMode}
-					view={view}
-					onView={setView}
-					showUnchanged={showUnchanged}
-					onShowUnchanged={setShowUnchanged}
-					status={
-						ids.length === 1 && targets[0] && <TargetNotes t={targets[0]} picked={picked} toolbar />
-					}
-				/>
-				{targets.map((t) => (
-					<TargetBlock
-						// A new direction starts the sections folded afresh.
-						key={`${t.plan.targetId}:${mode}`}
-						t={t}
-						destination={shortName(t.plan)}
-						direction={mode}
-						multi={ids.length > 1}
-						view={view}
-						showUnchanged={showUnchanged}
-						lookup={lookup}
-						ui={{ setFlips, setThere, setChoices, choices, picked, thereChoice }}
-					/>
-				))}
-			</div>
+			<NewerRead show={newer && !busy} onShow={showLatest} />
+			<OutcomeLayout
+				aside={
+					<>
+						<div>
+							<h2 className="mb-1 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
+								After this sync
+							</h2>
+							<OutcomeSummary outcome={outcome} destinations={destinations} />
+						</div>
+						<ReviewOptions
+							mode={mode}
+							onMode={switchMode}
+							view={view}
+							onView={setView}
+							showUnchanged={showUnchanged}
+							onShowUnchanged={setShowUnchanged}
+						/>
+						<RunStatus phase={phase} pulling={progress} />
+					</>
+				}
+			>
+				{view === "changes" ? (
+					<OutcomeBreakdown outcome={outcome} destinations={destinations} />
+				) : (
+					<div className="space-y-4">
+						{targets.map((t) => (
+							<FoldersBlock
+								key={t.plan.targetId}
+								t={t}
+								destination={shortName(t.plan)}
+								multi={ids.length > 1}
+								showUnchanged={showUnchanged}
+								controls={controlsFor(t.plan.targetId)}
+								ignore={ignore}
+							/>
+						))}
+					</div>
+				)}
+			</OutcomeLayout>
 		</SyncShell>
 	);
 }
@@ -1032,12 +938,15 @@ function UpToDate({
 function SyncButton({
 	busy,
 	total,
+	waiting,
 	libraryData,
 	needsConfirm,
 	onRun,
 }: {
 	busy: boolean;
 	total: number;
+	/** Songs edited on both sides that still need a choice; they wait, the rest can run. */
+	waiting: number;
 	libraryData: boolean;
 	/** Deletes are ticked but not confirmed yet. */
 	needsConfirm: boolean;
@@ -1046,6 +955,8 @@ function SyncButton({
 	let label = `Sync ${total.toLocaleString()} changes`;
 	if (busy) {
 		label = "Syncing…";
+	} else if (total === 0 && waiting > 0) {
+		label = `Choose for ${waiting.toLocaleString()} ${waiting === 1 ? "song" : "songs"} first`;
 	} else if (total === 0) {
 		label = "Sync library data";
 	}
@@ -1053,7 +964,7 @@ function SyncButton({
 		<Button
 			className="flex-1"
 			onClick={onRun}
-			disabled={busy || (total === 0 && !libraryData) || needsConfirm}
+			disabled={busy || (total === 0 && (!libraryData || waiting > 0)) || needsConfirm}
 		>
 			<RefreshCw className={busy ? "animate-spin motion-reduce:animate-none" : ""} />
 			{label}

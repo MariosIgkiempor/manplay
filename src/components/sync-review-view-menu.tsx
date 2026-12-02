@@ -6,13 +6,13 @@ import {
 	MenuSeparator,
 	MenuTrigger,
 } from "@ui-sdk/react/menu";
-import { Check, ChevronDown, Disc3, FolderTree } from "lucide-react";
+import { Check, ChevronDown, FolderTree, ListChecks } from "lucide-react";
 import type { ReactNode } from "react";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
 import type { ReviewView } from "#/lib/sync-review-view.ts";
 
 const VIEWS: Record<ReviewView, { label: string; icon: ReactNode }> = {
-	albums: { label: "Albums", icon: <Disc3 /> },
+	changes: { label: "Changes", icon: <ListChecks /> },
 	folders: { label: "Folders", icon: <FolderTree /> },
 };
 

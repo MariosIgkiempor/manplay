@@ -1,0 +1,727 @@
+import { Link } from "@tanstack/react-router";
+import { Eraser, Laptop, Music, Server, Tag, TriangleAlert } from "lucide-react";
+import * as React from "react";
+import { type ReactNode, useMemo, useState } from "react";
+import { AlbumArt } from "#/components/album-art.tsx";
+import { ItemRow, MoveLine, type ReviewControls } from "#/components/sync-review-item.tsx";
+import { FieldDiffs, TagDiff } from "#/components/tag-diff.tsx";
+import { Button } from "#/components/ui/button.tsx";
+import type { SyncAction } from "#/lib/api.ts";
+import { formatBytes } from "#/lib/format.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
+import { reducedMotion } from "#/lib/motion.ts";
+import { TRASH } from "#/lib/platform.ts";
+import { useTracks } from "#/lib/queries.ts";
+import {
+	filesIn,
+	linesFor,
+	type Outcome,
+	type OutcomeLine,
+	type OutcomeSection,
+	type Phrase,
+	type Place,
+	phrasesFor,
+	SECTIONS,
+} from "#/lib/sync-outcome.ts";
+import { albumFromPath, nameOf, relOf, trackIdOf } from "#/lib/sync-review-model.ts";
+import { mergeDiffs } from "#/lib/tag-change.ts";
+import { cn } from "#/lib/utils.ts";
+
+/** One destination as the outcome review shows it. */
+export interface OutcomeDestination {
+	targetId: number;
+	/** Its short name. */
+	name: string;
+	/** It shares a library: tags, playlists and analysis go with it on their own. */
+	sharesLibrary: boolean;
+	controls: ReviewControls;
+	/** What went wrong reading it, above its list. */
+	notice?: ReactNode;
+	/** Files kept a while, files not compared and ignored files, under its list. */
+	foot?: ReactNode;
+}
+
+/** The colours of the two places, the same everywhere: green lands here, blue lands there. */
+const PLACE_TONE: Record<Place, { text: string; soft: string; band: string }> = {
+	here: {
+		text: "text-success",
+		soft: "bg-success/12 text-success",
+		band: "bg-[color-mix(in_oklab,var(--success)_12%,var(--background))]",
+	},
+	there: {
+		text: "text-primary",
+		soft: "bg-primary/12 text-primary",
+		band: "bg-[color-mix(in_oklab,var(--primary)_12%,var(--background))]",
+	},
+};
+
+const SECTION: Record<OutcomeSection, { title: string; icon: ReactNode }> = {
+	songs: { title: "Songs", icon: <Music /> },
+	tags: { title: "Tags in files", icon: <Tag /> },
+	tidy: { title: "macOS ._ files", icon: <Eraser /> },
+};
+
+/** Where on the page a place, or one section of it, starts. */
+const anchorOf = (place: Place, targetId: number | null, section?: OutcomeSection) =>
+	["sync-outcome", place, targetId ?? "all", section].filter((p) => p !== undefined).join("-");
+const QUESTIONS_ANCHOR = "sync-outcome-questions";
+const LEFT_ANCHOR = "sync-outcome-left";
+const SKIPPED_ANCHOR = "sync-outcome-skipped";
+
+/** Scrolls the breakdown to an anchor and moves focus there, so keys carry on from it. */
+function jumpTo(anchor: string) {
+	const el = document.getElementById(anchor);
+	if (!el) {
+		return;
+	}
+	el.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
+	el.focus({ preventScroll: true });
+}
+
+const count = (n: number) => n.toLocaleString();
+const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
+
+/** "a, b and c" from parts that are already elements. */
+function joined(parts: readonly ReactNode[]): ReactNode {
+	return parts.map((p, i) => (
+		// biome-ignore lint/suspicious/noArrayIndexKey: the parts are a sentence; their order is their identity
+		<React.Fragment key={i}>
+			{i > 0 && (i === parts.length - 1 ? " and " : ", ")}
+			{p}
+		</React.Fragment>
+	));
+}
+
+type TokenTone = Place | "warn" | "remove" | "plain";
+
+const TOKEN_TONE: Record<TokenTone, string> = {
+	here: PLACE_TONE.here.soft,
+	there: PLACE_TONE.there.soft,
+	warn: "bg-warning/14 text-warning",
+	remove: "bg-destructive/12 text-destructive",
+	plain: "bg-muted text-muted-foreground",
+};
+
+/**
+ * A phrase of the summary that takes the reader to the changes it counts. A link, not a button,
+ * so a long phrase wraps with the sentence around it.
+ */
+function Token({
+	tone,
+	anchor,
+	children,
+}: {
+	tone: TokenTone;
+	anchor: string;
+	children: ReactNode;
+}) {
+	return (
+		<a
+			href={`#${anchor}`}
+			onClick={(e) => {
+				e.preventDefault();
+				jumpTo(anchor);
+			}}
+			className={cn(
+				"box-decoration-clone rounded-md px-1.5 py-0.5 font-semibold outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring/60",
+				TOKEN_TONE[tone],
+			)}
+		>
+			{children}
+		</a>
+	);
+}
+
+/** What one place gets, as tokens: "3 new songs, tag edits on 2 songs". */
+function placePhrases(lines: readonly OutcomeLine[], place: Place, targetId: number | null) {
+	return phrasesFor(lines, place).map((p: Phrase) => (
+		<Token
+			key={p.section}
+			tone={p.removes ? "remove" : place}
+			anchor={anchorOf(place, targetId, p.section)}
+		>
+			{p.text}
+		</Token>
+	));
+}
+
+/**
+ * The review in a few sentences: what your library gets, what each destination gets, what needs
+ * the user, and what stays as it is. Every count is a phrase that jumps to its changes.
+ */
+export function OutcomeSummary({
+	outcome,
+	destinations,
+}: {
+	outcome: Outcome;
+	destinations: readonly OutcomeDestination[];
+}) {
+	const names = destinations.map((d) => d.name);
+	const from = names.length === 1 ? names[0] : "your destinations";
+	const here = placePhrases(outcome.lines, "here", null);
+	const sharing = destinations.filter((d) => d.sharesLibrary).map((d) => d.name);
+	const questions = outcome.questions.length;
+	const left = outcome.leftAlone.length;
+	const skipped = outcome.skipped.length;
+	return (
+		<div className="space-y-2 text-[15px] leading-8">
+			<p>
+				<strong className={PLACE_TONE.here.text}>Your library</strong>{" "}
+				{here.length > 0 ? (
+					<>
+						gets {joined(here)} from {from}.
+					</>
+				) : (
+					"stays as it is."
+				)}
+			</p>
+			{destinations.map((d) => {
+				const there = placePhrases(
+					linesFor(outcome.lines, "there", { targetId: d.targetId }),
+					"there",
+					d.targetId,
+				);
+				return (
+					<p key={d.targetId}>
+						<strong className={PLACE_TONE.there.text}>{d.name}</strong>{" "}
+						{there.length > 0 ? <>gets {joined(there)}.</> : "stays as it is."}
+					</p>
+				);
+			})}
+			{questions > 0 && (
+				<p>
+					<Token tone="warn" anchor={QUESTIONS_ANCHOR}>
+						{plural(questions, "song")}
+					</Token>{" "}
+					{questions === 1 ? "was" : "were"} edited on both sides: choose which copy stays.
+				</p>
+			)}
+			{(left > 0 || skipped > 0) && (
+				<p className="text-muted-foreground text-sm leading-7">
+					{left > 0 && (
+						<>
+							<Token tone="plain" anchor={LEFT_ANCHOR}>
+								{plural(left, "file")}
+							</Token>{" "}
+							only on {from} {left === 1 ? "stays" : "stay"} there.{" "}
+						</>
+					)}
+					{skipped > 0 && (
+						<>
+							<Token tone="plain" anchor={SKIPPED_ANCHOR}>
+								{plural(skipped, "change")}
+							</Token>{" "}
+							skipped this time.
+						</>
+					)}
+				</p>
+			)}
+			{sharing.length > 0 && (
+				<p className="text-muted-foreground text-sm leading-6">
+					Playlists, Tag Database tags, BPM, key and waveforms sync with {joined(sharing)} on their
+					own. What came in is on{" "}
+					<Link to="/changes" className="underline underline-offset-2 hover:text-foreground">
+						Changes
+					</Link>
+					.
+				</p>
+			)}
+		</div>
+	);
+}
+
+/** Names the song a change is about. */
+type SongName = (line: OutcomeLine) => { title: string; artist: string };
+
+/** A song's title and artist from the library, or its file name and folder when the library lacks it. */
+function useSongNames(): SongName {
+	const tracks = useTracks().data;
+	return useMemo(() => {
+		const byId = new Map((tracks ?? []).map((t) => [t.id, { title: t.title, artist: t.artist }]));
+		return (line: OutcomeLine): { title: string; artist: string } => {
+			if (line.source.type === "sidecars") {
+				return { title: plural(filesIn(line), "macOS ._ file"), artist: "" };
+			}
+			const item = line.source.item;
+			const id = trackIdOf(item);
+			const known = id === null ? undefined : byId.get(id);
+			if (known?.title) {
+				return known;
+			}
+			return {
+				title: nameOf(item).replace(/\.[^.]+$/, ""),
+				artist: albumFromPath(relOf(item)).artist,
+			};
+		};
+	}, [tracks]);
+}
+
+/** What a change to a file does, in words, when no pills or path say it better. */
+function actionText(a: SyncAction, place: Place): string | null {
+	switch (a.kind) {
+		case "conflict":
+			return place === "there"
+				? "Your copy replaces theirs, which is backed up first."
+				: `Their copy replaces yours, which goes to the ${TRASH}.`;
+		case "replace":
+			return a.note
+				? `Your newer file replaces theirs · ${a.note}`
+				: "Your newer file replaces theirs.";
+		case "update":
+			return `Their newer file replaces yours, which goes to the ${TRASH}.`;
+		default:
+			return a.note;
+	}
+}
+
+const DETAIL = "block text-muted-foreground text-xs";
+
+/** What a change does, under its name, told from the place it lands in. */
+function LineDetail({
+	line,
+	place,
+	controls,
+	destination,
+}: {
+	line: OutcomeLine;
+	place: Place;
+	controls: ReviewControls;
+	destination: string;
+}) {
+	if (line.source.type === "sidecars") {
+		return <span className={DETAIL}>Left behind by macOS. Backed up first.</span>;
+	}
+	const item = line.source.item;
+	if (item.side === "there") {
+		const copied = line.kind === "added" ? `Copied from ${destination}` : "Backed up first";
+		return <span className={DETAIL}>{[copied, item.file.note].filter(Boolean).join(" · ")}</span>;
+	}
+	const a = item.action;
+	if (a.kind === "move" && a.from) {
+		return (
+			<span className={DETAIL}>
+				<MoveLine from={a.from} to={a.rel} />
+			</span>
+		);
+	}
+	if (a.kind === "merge") {
+		return <FieldDiffs diffs={mergeDiffs(a.merge ?? [], controls.choiceOf(a))} />;
+	}
+	if (a.kind !== "conflict" && a.tags && a.tags.length > 0) {
+		return <TagDiff changes={a.tags} />;
+	}
+	const text = actionText(a, place);
+	return text ? <span className={DETAIL}>{text}</span> : null;
+}
+
+/** The button that takes a change out (or back in), in words that fit what it is. */
+function LineAction({
+	line,
+	controls,
+	skipped,
+}: {
+	line: OutcomeLine;
+	controls: ReviewControls;
+	skipped: boolean;
+}) {
+	const button = (label: string, onClick: () => void) => (
+		<Button variant="ghost" size="xs" className="shrink-0 text-muted-foreground" onClick={onClick}>
+			{label}
+		</Button>
+	);
+	if (line.source.type === "sidecars") {
+		const { actions } = line.source;
+		return button(skipped ? "Include" : "Skip", () => controls.toggleAll(actions, skipped));
+	}
+	const item = line.source.item;
+	if (item.side === "there") {
+		return button(line.kind === "added" ? "Don't copy" : "Don't delete", () =>
+			controls.chooseThere([item.file], "leave"),
+		);
+	}
+	const a = item.action;
+	if (item.side === "bring" && a.kind === "conflict") {
+		return button("Change", () => controls.forget(item.action));
+	}
+	return (
+		<>
+			{item.side === "bring" &&
+			a.kind === "merge" &&
+			Object.keys(controls.choiceOf(item.action)?.fields ?? {}).length > 0
+				? button("Change", () => controls.forget(item.action))
+				: null}
+			{button(skipped ? "Include" : "Skip", () => controls.toggle(a))}
+		</>
+	);
+}
+
+/** How much a change copies: nothing for a move, a delete or `._` files. */
+function bytesMoved(line: OutcomeLine): number {
+	if (line.source.type === "sidecars" || line.kind === "deleted" || line.kind === "moved") {
+		return 0;
+	}
+	const item = line.source.item;
+	return item.side === "there" ? item.file.size : item.action.size;
+}
+
+/** The song's cover, or an icon for files the library has no cover for. */
+function LineLead({ line }: { line: OutcomeLine }) {
+	const id = line.source.type === "item" ? trackIdOf(line.source.item) : null;
+	if (id !== null) {
+		return <AlbumArt trackId={id} className="mt-0.5 size-7 shrink-0 rounded" />;
+	}
+	return (
+		<span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded bg-muted text-muted-foreground [&_svg]:size-3.5">
+			{line.kind === "tidied" ? <Eraser /> : <Music />}
+		</span>
+	);
+}
+
+/** One change: the song, what happens to it there, and the button that takes it out. */
+function OutcomeRow({
+	line,
+	place,
+	destination,
+	songName,
+	showFrom,
+	skipped = false,
+}: {
+	line: OutcomeLine;
+	place: Place;
+	destination: OutcomeDestination;
+	songName: SongName;
+	/** Say which destination it comes from: the review holds several. */
+	showFrom: boolean;
+	skipped?: boolean;
+}) {
+	const names = songName(line);
+	const size = bytesMoved(line);
+	return (
+		<div className={cn("flex min-w-0 items-start gap-2.5 py-1.5", skipped && "opacity-50")}>
+			<LineLead line={line} />
+			<div className="min-w-0 flex-1 text-sm">
+				<div className="flex min-w-0 items-baseline gap-1.5">
+					<span
+						className={cn(
+							"min-w-0 truncate font-medium",
+							line.kind === "deleted" && "text-destructive",
+							skipped && "line-through",
+						)}
+					>
+						{names.title}
+					</span>
+					{names.artist && (
+						<span className="min-w-0 truncate text-muted-foreground text-xs">{names.artist}</span>
+					)}
+				</div>
+				{!skipped && (
+					<LineDetail
+						line={line}
+						place={place}
+						controls={destination.controls}
+						destination={destination.name}
+					/>
+				)}
+			</div>
+			{showFrom && (
+				<span className="mt-1 shrink-0 text-muted-foreground text-xs">from {destination.name}</span>
+			)}
+			{size > 0 && (
+				<span className="mt-1 shrink-0 text-muted-foreground text-xs tabular-nums">
+					{formatBytes(size)}
+				</span>
+			)}
+			<LineAction line={line} controls={destination.controls} skipped={skipped} />
+		</div>
+	);
+}
+
+/** How many changes of a long section show before "Show all". */
+const FIRST_SHOWN = 40;
+
+/** One kind of change landing in a place: its title, its count and its lines. */
+function SectionBlock({
+	place,
+	section,
+	lines,
+	targetId,
+	destinationOf,
+	songName,
+	showFrom,
+}: {
+	place: Place;
+	section: OutcomeSection;
+	lines: readonly OutcomeLine[];
+	targetId: number | null;
+	destinationOf: (targetId: number) => OutcomeDestination | undefined;
+	songName: SongName;
+	showFrom: boolean;
+}) {
+	const [all, setAll] = useState(false);
+	const shown = all ? lines : lines.slice(0, FIRST_SHOWN);
+	return (
+		<section
+			id={anchorOf(place, targetId, section)}
+			tabIndex={-1}
+			aria-label={SECTION[section].title}
+			className="scroll-mt-14 border-t px-4 py-2 outline-none first:border-t-0"
+		>
+			<h4 className="flex items-center gap-2 py-1 font-semibold text-sm [&_svg]:size-3.5 [&_svg]:text-muted-foreground">
+				{SECTION[section].icon}
+				{SECTION[section].title}
+				<span
+					className={cn("ml-auto rounded-full px-2 text-xs tabular-nums", PLACE_TONE[place].soft)}
+				>
+					{count(lines.reduce((n, l) => n + filesIn(l), 0))}
+				</span>
+			</h4>
+			<div {...LIST_GROUP} className="divide-y divide-border/60">
+				{shown.map((line) => {
+					const d = destinationOf(line.targetId);
+					return d ? (
+						<OutcomeRow
+							key={line.key}
+							line={line}
+							place={place}
+							destination={d}
+							songName={songName}
+							showFrom={showFrom}
+						/>
+					) : null;
+				})}
+			</div>
+			{lines.length > shown.length && (
+				<Button
+					variant="ghost"
+					size="xs"
+					className="text-muted-foreground"
+					onClick={() => setAll(true)}
+				>
+					Show all {count(lines.length)}
+				</Button>
+			)}
+		</section>
+	);
+}
+
+/** Everything that lands in one place, section by section, under a band in that place's colour. */
+function PlaceBlock({
+	place,
+	title,
+	from,
+	lines,
+	targetId,
+	destinationOf,
+	songName,
+	showFrom,
+	notice,
+	foot,
+}: {
+	place: Place;
+	title: string;
+	from: string;
+	lines: readonly OutcomeLine[];
+	targetId: number | null;
+	destinationOf: (targetId: number) => OutcomeDestination | undefined;
+	songName: SongName;
+	showFrom: boolean;
+	notice?: ReactNode;
+	foot?: ReactNode;
+}) {
+	return (
+		<section id={anchorOf(place, targetId)} className="overflow-clip rounded-xl border">
+			<header
+				className={cn(
+					"sticky top-[var(--pinned-header,0px)] z-10 flex items-center gap-2.5 px-4 py-2.5 [&>svg]:size-4",
+					PLACE_TONE[place].band,
+				)}
+			>
+				{place === "here" ? (
+					<Laptop className={PLACE_TONE.here.text} />
+				) : (
+					<Server className={PLACE_TONE.there.text} />
+				)}
+				<h3 className="min-w-0 flex-1 truncate font-semibold">{title}</h3>
+				<span className="text-muted-foreground text-xs">{from}</span>
+			</header>
+			{notice}
+			<div {...LIST_GROUP}>
+				{SECTIONS.map((section) => {
+					const mine = lines.filter((l) => linesFor([l], place, { section }).length > 0);
+					return mine.length > 0 ? (
+						<SectionBlock
+							key={section}
+							place={place}
+							section={section}
+							lines={mine}
+							targetId={targetId}
+							destinationOf={destinationOf}
+							songName={songName}
+							showFrom={showFrom}
+						/>
+					) : null;
+				})}
+				{lines.length === 0 && (
+					<p className="px-4 py-3 text-muted-foreground text-sm">Stays as it is.</p>
+				)}
+			</div>
+			{foot}
+		</section>
+	);
+}
+
+/** A block of files set apart from the places: questions, files left alone, skipped changes. */
+function Aside({
+	anchor,
+	title,
+	tone,
+	children,
+}: {
+	anchor: string;
+	title: ReactNode;
+	tone: "warn" | "plain";
+	children: ReactNode;
+}) {
+	return (
+		<section
+			id={anchor}
+			tabIndex={-1}
+			className={cn(
+				"scroll-mt-4 rounded-xl border px-4 py-2 outline-none",
+				tone === "warn" ? "border-warning/40 bg-warning/8" : "bg-muted/40",
+			)}
+		>
+			<h3
+				className={cn(
+					"flex items-center gap-2 py-1 font-semibold text-sm [&_svg]:size-4",
+					tone === "warn" ? "text-warning" : "text-muted-foreground",
+				)}
+			>
+				{title}
+			</h3>
+			<div {...LIST_GROUP} className="divide-y divide-border/60 [&>*]:py-2">
+				{children}
+			</div>
+		</section>
+	);
+}
+
+/**
+ * The review's breakdown: the questions, then what your library gets, then what each destination
+ * gets, then the files that stay where they are and the changes skipped.
+ */
+export function OutcomeBreakdown({
+	outcome,
+	destinations,
+}: {
+	outcome: Outcome;
+	destinations: readonly OutcomeDestination[];
+}) {
+	const moveLines = useListMotion();
+	const songName = useSongNames();
+	const byId = new Map(destinations.map((d) => [d.targetId, d]));
+	const destinationOf = (id: number) => byId.get(id);
+	const multi = destinations.length > 1;
+	const names = destinations.map((d) => d.name);
+	return (
+		<div ref={moveLines} className="space-y-4">
+			{outcome.questions.length > 0 && (
+				<Aside
+					anchor={QUESTIONS_ANCHOR}
+					tone="warn"
+					title={
+						<>
+							<TriangleAlert />
+							{plural(outcome.questions.length, "song")} edited on both sides
+						</>
+					}
+				>
+					{outcome.questions.map((q) => {
+						const d = byId.get(q.targetId);
+						return d ? (
+							<ItemRow
+								key={q.key}
+								item={{ side: "bring", action: q.action }}
+								controls={d.controls}
+							/>
+						) : null;
+					})}
+				</Aside>
+			)}
+			<PlaceBlock
+				place="here"
+				title="Your library"
+				from={`from ${multi ? "your destinations" : (names[0] ?? "")}`}
+				lines={linesFor(outcome.lines, "here")}
+				targetId={null}
+				destinationOf={destinationOf}
+				songName={songName}
+				showFrom={multi}
+			/>
+			{destinations.map((d) => (
+				<PlaceBlock
+					key={d.targetId}
+					place="there"
+					title={d.name}
+					from="from you"
+					lines={linesFor(outcome.lines, "there", { targetId: d.targetId })}
+					targetId={d.targetId}
+					destinationOf={destinationOf}
+					songName={songName}
+					showFrom={false}
+					notice={d.notice}
+					foot={d.foot}
+				/>
+			))}
+			{outcome.leftAlone.length > 0 && (
+				<Aside
+					anchor={LEFT_ANCHOR}
+					tone="plain"
+					title={`Only on ${multi ? "your destinations" : names[0]}, left there`}
+				>
+					{outcome.leftAlone.map((f) => {
+						const d = byId.get(f.targetId);
+						return d ? (
+							<ItemRow key={f.key} item={{ side: "there", file: f.file }} controls={d.controls} />
+						) : null;
+					})}
+				</Aside>
+			)}
+			{outcome.skipped.length > 0 && (
+				<Aside anchor={SKIPPED_ANCHOR} tone="plain" title="Skipped this time">
+					{outcome.skipped.map((line) => {
+						const d = byId.get(line.targetId);
+						return d ? (
+							<OutcomeRow
+								key={line.key}
+								line={line}
+								place={line.lands === "here" ? "here" : "there"}
+								destination={d}
+								songName={songName}
+								showFrom={multi}
+								skipped
+							/>
+						) : null;
+					})}
+				</Aside>
+			)}
+		</div>
+	);
+}
+
+/**
+ * The review's frame: the summary and the run controls stay put on the left while the breakdown
+ * scrolls on the right. In a narrow window the summary sits on top instead.
+ */
+export function OutcomeLayout({ aside, children }: { aside: ReactNode; children: ReactNode }) {
+	return (
+		<div className="grid grid-cols-1 @4xl:grid-cols-[20rem_minmax(0,1fr)]">
+			<aside className="border-b px-[var(--diff-inset)] py-4 @4xl:border-r @4xl:border-b-0">
+				<div className="space-y-4 @4xl:sticky @4xl:top-[calc(var(--pinned-header,0px)+1rem)]">
+					{aside}
+				</div>
+			</aside>
+			<div className="min-w-0 px-[var(--diff-inset)] py-4">{children}</div>
+		</div>
+	);
+}

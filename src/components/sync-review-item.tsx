@@ -35,6 +35,8 @@ export interface ReviewControls {
 	/** Ticks or unticks every change given that can be ticked. */
 	toggleAll: (actions: readonly SyncAction[], on: boolean) => void;
 	resolve: (a: IncomingAction, next: Resolution) => void;
+	/** Drops what was chosen for a merge or conflict, so it is asked again. */
+	forget: (a: IncomingAction) => void;
 	there: ThereLookup;
 	chooseThere: (files: readonly ThereFile[], c: ThereChoice) => void;
 	/** Leaves destination-only files out of this destination's reviews until unignored. */
@@ -160,7 +162,7 @@ const folderOf = (rel: readonly string[]) => rel.slice(0, -1).join(" / ") || "(t
  * Where a moved file goes, in words: the folder it leaves, an arrow, the folder it lands in. A
  * rename inside one folder shows the two names instead.
  */
-function MoveLine({ from, to }: { from: readonly string[]; to: readonly string[] }) {
+export function MoveLine({ from, to }: { from: readonly string[]; to: readonly string[] }) {
 	const sameFolder = folderOf(from) === folderOf(to);
 	const was = sameFolder ? (from.at(-1) ?? "") : folderOf(from);
 	const now = sameFolder ? (to.at(-1) ?? "") : folderOf(to);

@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { REVIEW_END_ATTRIBUTE } from "#/lib/sync-review-model.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Where a sync screen is shown: the slide-over, or a destination's own page. */
@@ -23,12 +22,11 @@ export function SyncShell({
 	return (
 		<div
 			className={cn(
-				"flex flex-col [--sync-top:0px]",
+				"@container flex flex-col [--sync-top:0px]",
 				variant === "page" ? "flex-1 [--diff-inset:1.5rem]" : "h-full min-h-0 [--diff-inset:1rem]",
 			)}
 		>
 			<div
-				{...{ [REVIEW_END_ATTRIBUTE]: "" }}
 				className={cn(
 					"flex-1",
 					variant === "drawer" && "min-h-0 overflow-y-auto overscroll-contain",
