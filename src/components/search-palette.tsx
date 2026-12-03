@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ListMusic, Music, Tag, User, X } from "lucide-react";
+import { ListMusic, Music, Tag, TagX, User, X } from "lucide-react";
 import {
 	type ComponentType,
 	type KeyboardEvent,
@@ -30,6 +30,7 @@ const ICONS: Record<PillKind, ComponentType<{ className?: string | undefined }>>
 	song: Music,
 	playlist: ListMusic,
 	tag: Tag,
+	untagged: TagX,
 };
 
 function KindIcon({ kind, className }: { kind: PillKind; className?: string | undefined }) {

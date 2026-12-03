@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Playlist, Tag, Track } from "#/lib/api.ts";
-import { filterTracks, type Pill, suggest } from "#/lib/search.ts";
+import { filterTracks, type Pill, suggest, UNTAGGED_PILL } from "#/lib/search.ts";
 
 const track = (id: number, artist: string, title: string, tags: string[] = []): Track => ({
 	id,
@@ -27,6 +27,7 @@ const tracks = [
 	track(1, "Bonobo", "Kiara", ["chill"]),
 	track(2, "Bonobo", "Cirrus", ["chill", "fav"]),
 	track(3, "Floating Points", "Birth", ["fav"]),
+	track(4, "Floating Points", "Silhouettes"),
 ];
 const members = new Map([[7, new Set([1, 3])]]);
 const artistPill = (name: string): Pill => ({ kind: "artist", label: name, id: name });
@@ -35,21 +36,33 @@ const ids = (ts: Track[]) => ts.map((t) => t.id);
 
 describe("filterTracks", () => {
 	it("passes everything with no filters", () => {
-		expect(ids(filterTracks(tracks, [], "", members))).toEqual([1, 2, 3]);
+		expect(ids(filterTracks(tracks, [], "", members))).toEqual([1, 2, 3, 4]);
 	});
 
 	it("matches typed text against title, artist and album", () => {
 		expect(ids(filterTracks(tracks, [], "kiar", members))).toEqual([1]);
-		expect(ids(filterTracks(tracks, [], "float", members))).toEqual([3]);
+		expect(ids(filterTracks(tracks, [], "float", members))).toEqual([3, 4]);
 	});
 
 	it("treats pills of one kind as alternatives and kinds as restrictions", () => {
 		expect(
 			ids(filterTracks(tracks, [artistPill("Bonobo"), artistPill("Floating Points")], "", members)),
-		).toEqual([1, 2, 3]);
+		).toEqual([1, 2, 3, 4]);
 		expect(ids(filterTracks(tracks, [artistPill("Bonobo"), tagPill("fav")], "", members))).toEqual([
 			2,
 		]);
+	});
+
+	it.each<{ name: string; pills: Pill[]; expected: number[] }>([
+		{ name: "alone", pills: [UNTAGGED_PILL], expected: [4] },
+		{
+			name: "as an alternative to a tag",
+			pills: [UNTAGGED_PILL, tagPill("chill")],
+			expected: [1, 2, 4],
+		},
+		{ name: "narrowed by an artist", pills: [UNTAGGED_PILL, artistPill("Bonobo")], expected: [] },
+	])("finds songs without tags $name", ({ pills, expected }) => {
+		expect(ids(filterTracks(tracks, pills, "", members))).toEqual(expected);
 	});
 
 	it("filters by playlist membership and single songs", () => {
@@ -92,6 +105,21 @@ describe("suggest", () => {
 		expect(groups.map((g) => g.title)).toEqual(["Artists"]);
 		expect(groups[0]?.items[0]?.hint).toBe("2 songs");
 		expect(suggest("bon", tracks, playlists, tags, [artistPill("Bonobo")])).toEqual([]);
+	});
+
+	it.each(["", "no", "untag", "without"])("offers No tags first for %j", (query) => {
+		const tagGroup = suggest(query, tracks, playlists, tags, []).find((g) => g.title === "Tags");
+		expect(tagGroup?.items[0]).toEqual({ pill: UNTAGGED_PILL, hint: "1 song" });
+	});
+
+	it("leaves out No tags when every song has a tag or it is picked", () => {
+		const tagged = tracks.filter((t) => t.tags.length > 0);
+		const offered = (ts: Track[], picked: Pill[]) =>
+			suggest("", ts, playlists, tags, picked)
+				.flatMap((g) => g.items)
+				.some((s) => s.pill.kind === "untagged");
+		expect(offered(tagged, [])).toBe(false);
+		expect(offered(tracks, [UNTAGGED_PILL])).toBe(false);
 	});
 
 	it("finds songs by title", () => {

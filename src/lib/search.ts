@@ -2,9 +2,12 @@ import type { Playlist, Tag, Track } from "#/lib/api.ts";
 import { splitNames } from "#/lib/names.ts";
 import { trackHasTag } from "#/lib/tag-tree.ts";
 
-export type PillKind = "artist" | "song" | "playlist" | "tag";
+export type PillKind = "artist" | "song" | "playlist" | "tag" | "untagged";
 
-/** A picked filter shown in the search bar. `id` is the artist name, track id, playlist id or tag name. */
+/**
+ * A picked filter shown in the search bar. `id` is the artist name, track id, playlist id or tag
+ * name; `untagged` has the one id `UNTAGGED_PILL.id`.
+ */
 export interface Pill {
 	kind: PillKind;
 	label: string;
@@ -12,6 +15,21 @@ export interface Pill {
 }
 
 export const pillKey = (p: Pill): string => `${p.kind}:${p.id}`;
+
+/** Songs carrying no library tag at all. */
+export const UNTAGGED_PILL: Pill = { kind: "untagged", label: "No tags", id: "none" };
+
+/** Words that find the untagged pill when typed. */
+const UNTAGGED_WORDS = ["no tags", "untagged", "without tags"];
+
+/**
+ * Pills that answer the same question count as alternatives: "No tags" sits with the tags, so
+ * "No tags" and "House" together show untagged songs and House songs.
+ */
+type PillGroup = Exclude<PillKind, "untagged">;
+const pillGroup = (kind: PillKind): PillGroup => (kind === "untagged" ? "tag" : kind);
+
+const isUntagged = (t: Track): boolean => t.tags.length === 0;
 
 export type PlaylistMembers = ReadonlyMap<number, ReadonlySet<number>>;
 
@@ -25,6 +43,8 @@ function matchesPill(t: Track, p: Pill, members: PlaylistMembers): boolean {
 			return members.get(Number(p.id))?.has(t.id) ?? false;
 		case "tag":
 			return trackHasTag(t, String(p.id));
+		case "untagged":
+			return isUntagged(t);
 	}
 }
 
@@ -39,9 +59,10 @@ export function filterTracks(
 	members: PlaylistMembers,
 ): Track[] {
 	const q = text.trim().toLowerCase();
-	const byKind = new Map<PillKind, Pill[]>();
+	const byKind = new Map<PillGroup, Pill[]>();
 	for (const p of pills) {
-		byKind.set(p.kind, [...(byKind.get(p.kind) ?? []), p]);
+		const group = pillGroup(p.kind);
+		byKind.set(group, [...(byKind.get(group) ?? []), p]);
 	}
 	return tracks.filter((t) => {
 		if (q !== "" && !`${t.title} ${t.artist} ${t.album}`.toLowerCase().includes(q)) {
@@ -63,6 +84,8 @@ export interface SuggestionGroup {
 }
 
 const LIMIT = 5;
+
+const songCount = (n: number): string => `${n} song${n === 1 ? "" : "s"}`;
 
 /**
  * Palette entries for `query`, grouped. With nothing typed only playlists and tags are offered
@@ -94,7 +117,7 @@ export function suggest(
 				.filter(([name]) => name !== "" && has(name))
 				.map(([name, n]) => ({
 					pill: { kind: "artist", label: name, id: name } as Pill,
-					hint: `${n} song${n === 1 ? "" : "s"}`,
+					hint: songCount(n),
 				}))
 				.filter(fresh)
 				.slice(0, LIMIT),
@@ -117,19 +140,27 @@ export function suggest(
 			.filter((p) => has(p.name))
 			.map((p) => ({
 				pill: { kind: "playlist", label: p.name, id: p.id } as Pill,
-				hint: `${p.trackCount} song${p.trackCount === 1 ? "" : "s"}`,
+				hint: songCount(p.trackCount),
 			}))
 			.filter(fresh)
 			.slice(0, LIMIT),
 	});
+	const untaggedCount = tracks.filter(isUntagged).length;
+	const untagged: Suggestion[] =
+		untaggedCount > 0 && (q === "" || UNTAGGED_WORDS.some((w) => w.includes(q)))
+			? [{ pill: UNTAGGED_PILL, hint: songCount(untaggedCount) }]
+			: [];
 	groups.push({
 		title: "Tags",
-		items: tags
-			.filter((g) => has(g.name))
-			.map((g) => ({
-				pill: { kind: "tag", label: g.name, id: g.name } as Pill,
-				hint: `${g.trackCount} song${g.trackCount === 1 ? "" : "s"}`,
-			}))
+		items: [
+			...untagged,
+			...tags
+				.filter((g) => has(g.name))
+				.map((g) => ({
+					pill: { kind: "tag", label: g.name, id: g.name } as Pill,
+					hint: songCount(g.trackCount),
+				})),
+		]
 			.filter(fresh)
 			.slice(0, LIMIT),
 	});
