@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
+import type { Playlist } from "#/lib/api.ts";
+import type { TagNode } from "#/lib/tag-tree.ts";
 
 /**
  * The order the user dragged the sidebar's items into: its groups, playlists, smart playlists,
@@ -33,6 +35,12 @@ export function orderListId(list: OrderList): OrderListId {
 }
 
 export const sameOrderList = (a: OrderList, b: OrderList) => orderListId(a) === orderListId(b);
+
+/** A playlist's key in the playlists' order. */
+export const playlistOrderKey = (playlist: Playlist): OrderKey => String(playlist.id);
+
+/** A tag's key in its siblings' order: its full name lowercased. */
+export const tagOrderKey = (node: TagNode): OrderKey => node.name.toLowerCase();
 
 /** Which side of an item something is put. */
 export type Side = "before" | "after";
@@ -73,6 +81,20 @@ export function orderItems<Item>(
 	const placed = items.filter((item) => place.has(keyOf(item)));
 	placed.sort((a, b) => (place.get(keyOf(a)) ?? 0) - (place.get(keyOf(b)) ?? 0));
 	return [...placed, ...items.filter((item) => !place.has(keyOf(item)))];
+}
+
+/** `playlists` in the order the sidebar shows them. */
+export function orderPlaylists(orders: StoredOrders, playlists: readonly Playlist[]): Playlist[] {
+	return orderItems(playlists, playlistOrderKey, orders[orderListId({ kind: "playlists" })]);
+}
+
+/** `nodes`, the subtags of the tag keyed `parent` (`""`: the top level), as the sidebar shows them. */
+export function orderTagLevel(
+	orders: StoredOrders,
+	nodes: readonly TagNode[],
+	parent: TagParentKey,
+): TagNode[] {
+	return orderItems(nodes, tagOrderKey, orders[orderListId({ kind: "tags", parent })]);
 }
 
 /**

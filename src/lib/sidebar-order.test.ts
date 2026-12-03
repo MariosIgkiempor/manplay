@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import type { Playlist, Tag } from "#/lib/api.ts";
 import {
 	movesToward,
 	type OrderKey,
 	type OrderList,
 	orderItems,
 	orderListId,
+	orderPlaylists,
+	orderTagLevel,
 	type Placement,
 	parseStoredOrders,
 	placeKey,
@@ -13,6 +16,7 @@ import {
 	type Side,
 	type StoredOrders,
 } from "#/lib/sidebar-order.ts";
+import { flattenTagTree } from "#/lib/tag-tree.ts";
 
 describe("orderItems", () => {
 	const items = ["a", "b", "c", "d"];
@@ -106,5 +110,48 @@ describe("movesToward", () => {
 		["an item not in the list moves wherever it is put", "x", "b", "before", true],
 	])("%s", (_, moved, target, side, expected) => {
 		expect(movesToward(shown, moved, target, side)).toBe(expected);
+	});
+});
+
+describe("orderPlaylists (the right-click menu follows the sidebar)", () => {
+	const playlist = (id: number, name: string): Playlist => ({
+		id,
+		name,
+		trackCount: 0,
+		scope: "shared",
+		hidden: false,
+		held: false,
+		kept: false,
+	});
+	const playlists = [playlist(1, "A"), playlist(2, "B"), playlist(3, "C")];
+	it.each<[string, StoredOrders, readonly string[]]>([
+		["nothing stored keeps the library's order", {}, ["A", "B", "C"]],
+		["the sidebar's order comes first", { playlists: ["3", "1"] }, ["C", "A", "B"]],
+		["another list's order is not used", { smart: ["3", "2", "1"] }, ["A", "B", "C"]],
+	])("%s", (_, orders, expected) => {
+		expect(orderPlaylists(orders, playlists).map((p) => p.name)).toEqual(expected);
+	});
+});
+
+describe("orderTagLevel (the right-click menu follows the sidebar)", () => {
+	const tag = (id: number, name: string): Tag => ({
+		id,
+		name,
+		trackCount: 0,
+		scope: "shared",
+		hidden: false,
+		held: false,
+	});
+	const tags = [tag(1, "Genre"), tag(2, "Genre/House"), tag(3, "Genre/Techno"), tag(4, "Mood")];
+	it.each<[string, StoredOrders, readonly string[]]>([
+		["nothing stored keeps names in order", {}, ["Genre", "Genre/House", "Genre/Techno", "Mood"]],
+		[
+			"the top level and each tag's subtags follow their own order",
+			{ "tags:": ["mood"], "tags:genre": ["genre/techno"] },
+			["Mood", "Genre", "Genre/Techno", "Genre/House"],
+		],
+	])("%s", (_, orders, expected) => {
+		const rows = flattenTagTree(tags, (nodes, parent) => orderTagLevel(orders, nodes, parent));
+		expect(rows.map((r) => r.node.name)).toEqual(expected);
 	});
 });

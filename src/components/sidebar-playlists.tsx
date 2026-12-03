@@ -34,7 +34,7 @@ import { DROP_HOLD } from "#/lib/drag-drop.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { useLibraryHome, useSetPlaylistKept } from "#/lib/queries.ts";
 import { groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
-import type { OrderList } from "#/lib/sidebar-order.ts";
+import { type OrderList, playlistOrderKey } from "#/lib/sidebar-order.ts";
 import { useItemSharing, useNewItemScope } from "#/lib/use-item-sharing.tsx";
 import { unfoldOnRest, useOrderedList } from "#/lib/use-ordered-list.ts";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
@@ -42,7 +42,7 @@ import { useStoredFlag } from "#/lib/use-pane-width.ts";
 const nonBlank = (v: string) => (v.trim() === "" ? null : v.trim());
 
 const PLAYLISTS: OrderList = { kind: "playlists" };
-const playlistKey = (p: Playlist) => String(p.id);
+const playlistKey = playlistOrderKey;
 const movedPlaylist = (payload: DragPayload) => (payload.type === "playlist" ? payload.key : null);
 
 /** The first free "<name> copy", "<name> copy 2", … */

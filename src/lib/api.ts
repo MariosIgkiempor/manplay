@@ -471,6 +471,11 @@ export async function removeFromPlaylist(playlistId: number, trackId: number): P
 	await invoke("remove_from_playlist", { playlistId, trackId });
 }
 
+/** The ids of the playlists that hold every one of the songs (another copy of the audio counts). */
+export async function playlistsHolding(trackIds: readonly number[]): Promise<number[]> {
+	return z.array(int).parse(await invoke("playlists_holding", { trackIds }));
+}
+
 export async function playlistTracks(playlistId: number): Promise<Track[]> {
 	return z.array(trackSchema).parse(await invoke("playlist_tracks", { playlistId }));
 }

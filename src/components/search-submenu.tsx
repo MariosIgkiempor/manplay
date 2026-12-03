@@ -22,16 +22,29 @@ interface Props {
 	emptyHint: string;
 	/** Called with an existing item's name, or a new name to create. The menu stays open. */
 	onPick: (name: string, isNew: boolean) => void;
+	/** Called with a ticked item's name to take it off again; without it, picking only adds. */
+	onUnpick?: (name: string) => void;
 }
 
 /**
  * Context-menu submenu with a search box: type to filter existing items or create a new one.
- * Picking never closes the menu, so several items can be applied in a row.
+ * Picking a ticked item takes it off again (with `onUnpick`). Picking never closes the menu, so
+ * several items can be applied in a row.
  */
-export function SearchSubmenu({ label, icon: Icon, items, placeholder, emptyHint, onPick }: Props) {
+export function SearchSubmenu({
+	label,
+	icon: Icon,
+	items,
+	placeholder,
+	emptyHint,
+	onPick,
+	onUnpick,
+}: Props) {
 	const [query, setQuery] = useState("");
-	// Names picked during this menu session show a check straight away.
-	const [done, setDone] = useState<ReadonlySet<string>>(new Set());
+	// Names toggled during this menu session show their tick (or lose it) straight away, before
+	// the lists are read again.
+	const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
+	const isChecked = (item: SearchItem) => toggled.get(item.name.toLowerCase()) ?? item.checked;
 	const input = useRef<HTMLInputElement>(null);
 	// The submenu's content mounts as it opens; the field takes focus a frame later. Stable, so a
 	// re-render does not pull focus back from an item the arrow keys moved to.
@@ -47,18 +60,30 @@ export function SearchSubmenu({ label, icon: Icon, items, placeholder, emptyHint
 	const matches = items.filter((t) => t.name.toLowerCase().includes(lower));
 	const exact = items.find((t) => t.name.toLowerCase() === lower);
 
-	const pick = (name: string, isNew: boolean) => {
-		setDone((prev) => new Set(prev).add(name.toLowerCase()));
-		onPick(name, isNew);
+	const settle = (name: string, checked: boolean) => {
+		setToggled((prev) => new Map(prev).set(name.toLowerCase(), checked));
 		setQuery("");
 		input.current?.focus();
+	};
+	const create = (name: string) => {
+		onPick(name, true);
+		settle(name, true);
+	};
+	const toggle = (item: SearchItem) => {
+		if (onUnpick && isChecked(item)) {
+			onUnpick(item.name);
+			settle(item.name, false);
+		} else {
+			onPick(item.name, false);
+			settle(item.name, true);
+		}
 	};
 	const onEnter = () => {
 		const target = exact ?? matches[0];
 		if (target) {
-			pick(target.name, false);
+			toggle(target);
 		} else if (q !== "") {
-			pick(q, true);
+			create(q);
 		}
 	};
 
@@ -67,7 +92,7 @@ export function SearchSubmenu({ label, icon: Icon, items, placeholder, emptyHint
 			onOpenChange={(open) => {
 				if (!open) {
 					setQuery("");
-					setDone(new Set());
+					setToggled(new Map());
 				}
 			}}
 		>
@@ -102,12 +127,10 @@ export function SearchSubmenu({ label, icon: Icon, items, placeholder, emptyHint
 							key={t.name}
 							className={menuItem}
 							closeOnSelect={false}
-							onSelect={() => pick(t.name, false)}
+							onSelect={() => toggle(t)}
 						>
 							<span className="flex size-4 items-center justify-center">
-								{(t.checked || done.has(t.name.toLowerCase())) && (
-									<Check className="size-4 text-primary" />
-								)}
+								{isChecked(t) && <Check className="size-4 text-primary" />}
 							</span>
 							<span
 								className="flex-1 truncate"
@@ -120,7 +143,7 @@ export function SearchSubmenu({ label, icon: Icon, items, placeholder, emptyHint
 						</MenuItem>
 					))}
 					{q !== "" && !exact && (
-						<MenuItem className={menuItem} closeOnSelect={false} onSelect={() => pick(q, true)}>
+						<MenuItem className={menuItem} closeOnSelect={false} onSelect={() => create(q)}>
 							<Plus className="size-4 text-primary" />
 							<span className="truncate">Create “{q}”</span>
 						</MenuItem>

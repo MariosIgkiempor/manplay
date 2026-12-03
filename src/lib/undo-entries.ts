@@ -75,15 +75,21 @@ export function undoAddToPlaylist(
 	};
 }
 
-/** Adds a removed song back to the playlist (it lands at the end). */
+/** Adds removed songs back to the playlist (they land at the end). `null` when none were. */
 export function undoRemoveFromPlaylist(
 	playlistId: number,
 	name: string,
-	trackId: number,
-): UndoEntry {
+	trackIds: readonly number[],
+): UndoEntry | null {
+	if (trackIds.length === 0) {
+		return null;
+	}
 	return {
-		label: `Remove from “${name}”`,
-		run: () => addToPlaylist(playlistId, [trackId]),
+		label:
+			trackIds.length === 1
+				? `Remove from “${name}”`
+				: `Remove ${count(trackIds.length, "song", "songs")} from “${name}”`,
+		run: () => addToPlaylist(playlistId, [...trackIds]),
 	};
 }
 
@@ -104,4 +110,26 @@ export function undoTagTracks(name: string, trackIds: number[]): UndoEntry | nul
 
 export function undoUntag(name: string, trackId: number): UndoEntry {
 	return { label: `Remove tag “${name}”`, run: () => tagTracks(name, [trackId]) };
+}
+
+/** A tag taken off one song: the exact tag, which may sit below the one the user picked. */
+export interface RemovedTag {
+	name: string;
+	trackId: number;
+}
+
+/** Puts back tags taken off songs under `label` (the tag the user picked). `null` when none were. */
+export function undoUntagTracks(label: string, removed: readonly RemovedTag[]): UndoEntry | null {
+	if (removed.length === 0) {
+		return null;
+	}
+	const songs = new Set(removed.map((r) => r.trackId)).size;
+	return {
+		label: `Remove tag “${label}” from ${count(songs, "song", "songs")}`,
+		run: async () => {
+			for (const { name, trackId } of removed) {
+				await tagTracks(name, [trackId]);
+			}
+		},
+	};
 }

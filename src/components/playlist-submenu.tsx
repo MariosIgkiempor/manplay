@@ -3,9 +3,12 @@ import { SearchSubmenu } from "#/components/search-submenu.tsx";
 import type { Track } from "#/lib/api.ts";
 import { useAddToPlaylist } from "#/lib/use-add-to-playlist.ts";
 
-/** Right-click "Add to playlist" submenu: search playlists or create one; stays open for more. */
+/**
+ * Right-click "Add to playlist" submenu: search playlists or create one; a ticked playlist (it
+ * holds every song) takes them out again. Stays open for more.
+ */
 export function PlaylistSubmenu({ tracks }: { tracks: readonly Track[] }) {
-	const { playlists, add } = useAddToPlaylist(tracks);
+	const { playlists, holding, add, remove } = useAddToPlaylist(tracks);
 	return (
 		<SearchSubmenu
 			label="Add to playlist"
@@ -15,9 +18,10 @@ export function PlaylistSubmenu({ tracks }: { tracks: readonly Track[] }) {
 			items={playlists.map((p) => ({
 				name: p.name,
 				count: p.trackCount,
-				checked: false,
+				checked: holding.has(p.id),
 			}))}
 			onPick={add}
+			onUnpick={remove}
 		/>
 	);
 }

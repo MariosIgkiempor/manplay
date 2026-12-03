@@ -1,0 +1,67 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { TagX, X } from "lucide-react";
+import { ErrorLine } from "#/components/page.tsx";
+import { SelectableTrackList, type useSongSort } from "#/components/selectable-track-list.tsx";
+import { Button } from "#/components/ui/button.tsx";
+import { useUndo } from "#/context/undo-context.ts";
+import type { Track } from "#/lib/api.ts";
+import { TAG_REFRESH, untagTracksUndoable } from "#/lib/use-tag-tracks.ts";
+
+/** The tag's songs, each of which can be taken out of the tag. */
+export function TagSongList({
+	name,
+	songs: tagged,
+	sort,
+}: {
+	name: string;
+	songs: readonly Track[];
+	sort: ReturnType<typeof useSongSort>;
+}) {
+	const queryClient = useQueryClient();
+	const { record } = useUndo();
+	// The page lists the songs of the subtags too, so those come off with it.
+	const untag = useMutation({
+		mutationFn: (songsToRemove: readonly Track[]) =>
+			untagTracksUndoable(name, songsToRemove, record, { withSubtags: true }),
+		onSettled: async () => {
+			for (const key of TAG_REFRESH) {
+				await queryClient.invalidateQueries({ queryKey: [key] });
+			}
+		},
+	});
+	return (
+		<>
+			{untag.isError && <ErrorLine>{String(untag.error)}</ErrorLine>}
+			<SelectableTrackList
+				tracks={tagged}
+				sort={sort.sort}
+				onSortChange={sort.setSort}
+				hideSortMenu
+				menuExtra={(ts) => [
+					{
+						label: ts.length === 1 ? "Remove from tag" : `Remove ${ts.length} from tag`,
+						icon: <TagX />,
+						destructive: true,
+						onSelect: () => untag.mutate(ts),
+					},
+				]}
+				renderAction={(t) => (
+					// Shown on hover or focus, so a long tag is not a column of "Remove".
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						aria-label={`Remove ${t.title} from tag`}
+						data-hint="Remove from tag"
+						className="text-muted-foreground opacity-0 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
+						onClick={(e) => {
+							e.stopPropagation();
+							untag.mutate([t]);
+						}}
+					>
+						<X />
+					</Button>
+				)}
+			/>
+		</>
+	);
+}

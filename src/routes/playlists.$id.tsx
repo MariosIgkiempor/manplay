@@ -14,16 +14,10 @@ import {
 import { SharingControl } from "#/components/sharing-control.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useUndo } from "#/context/undo-context.ts";
-import {
-	deletePlaylist,
-	listPlaylists,
-	playlistTracks,
-	removeFromPlaylist,
-	renamePlaylist,
-} from "#/lib/api.ts";
+import { deletePlaylist, listPlaylists, playlistTracks, renamePlaylist } from "#/lib/api.ts";
 import { duration } from "#/lib/format.ts";
 import { PAGE_BODY } from "#/lib/page-layout.ts";
-import { undoRemoveFromPlaylist } from "#/lib/undo-entries.ts";
+import { removeTracksFromPlaylist } from "#/lib/use-add-to-playlist.ts";
 
 export const Route = createFileRoute("/playlists/$id")({ component: PlaylistPage });
 
@@ -46,12 +40,12 @@ function PlaylistPage() {
 		await queryClient.invalidateQueries({ queryKey: ["playlist-tracks", playlistId] });
 	};
 	const remove = useMutation({
-		mutationFn: async (trackIds: readonly number[]) => {
-			for (const trackId of trackIds) {
-				await removeFromPlaylist(playlistId, trackId);
-				record(undoRemoveFromPlaylist(playlistId, playlist?.name ?? "playlist", trackId));
-			}
-		},
+		mutationFn: (trackIds: readonly number[]) =>
+			removeTracksFromPlaylist(
+				{ id: playlistId, name: playlist?.name ?? "playlist" },
+				trackIds,
+				record,
+			),
 		onSuccess: refresh,
 	});
 	const rename = useMutation({

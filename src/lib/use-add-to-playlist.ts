@@ -4,10 +4,31 @@ import {
 	addToPlaylist,
 	createPlaylist,
 	listPlaylists,
+	playlistsHolding,
 	playlistTracks,
+	removeFromPlaylist,
 	type Track,
 } from "#/lib/api.ts";
-import { undoAddToPlaylist } from "#/lib/undo-entries.ts";
+import { orderPlaylists, useStoredOrders } from "#/lib/sidebar-order.ts";
+import { undoAddToPlaylist, undoRemoveFromPlaylist } from "#/lib/undo-entries.ts";
+
+/** What adding songs to a playlist or taking them out changes on screen. */
+const PLAYLIST_REFRESH = ["playlists", "playlist-tracks", "playlists-holding"] as const;
+
+/** Takes the songs `ids` out of the playlist, and records how to put them back. */
+export async function removeTracksFromPlaylist(
+	playlist: { id: number; name: string },
+	ids: readonly number[],
+	record: (entry: UndoEntry) => void,
+): Promise<void> {
+	for (const id of ids) {
+		await removeFromPlaylist(playlist.id, id);
+	}
+	const entry = undoRemoveFromPlaylist(playlist.id, playlist.name, ids);
+	if (entry) {
+		record(entry);
+	}
+}
 
 /**
  * Adds the songs `ids` to the playlist (made for them when `created`), and records how to undo
@@ -32,14 +53,26 @@ export async function addTracksToPlaylist(
 }
 
 /**
- * The library's playlists, and adding `tracks` to one by name: an existing one, or a new one made
- * for them. Each add can be undone.
+ * The library's playlists in the sidebar's order, which of them already hold every one of `tracks`, and adding `tracks`
+ * to one by name (an existing one, or a new one made for them) or taking them out of one. Each
+ * change can be undone.
  */
 export function useAddToPlaylist(tracks: readonly Track[]) {
 	const queryClient = useQueryClient();
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
 	const { record } = useUndo();
+	const orders = useStoredOrders();
 	const ids = tracks.map((t) => t.id);
+	const holding = useQuery({
+		queryKey: ["playlists-holding", ids],
+		queryFn: () => playlistsHolding(ids),
+		enabled: ids.length > 0,
+	});
+	const refresh = async () => {
+		for (const key of PLAYLIST_REFRESH) {
+			await queryClient.invalidateQueries({ queryKey: [key] });
+		}
+	};
 	const add = useMutation({
 		mutationFn: async ({ name, isNew }: { name: string; isNew: boolean }) => {
 			const existing = playlists.data?.find((p) => p.name.toLowerCase() === name.toLowerCase());
@@ -50,14 +83,22 @@ export function useAddToPlaylist(tracks: readonly Track[]) {
 			}
 			await addTracksToPlaylist({ id, name: existing?.name ?? name }, ids, created, record);
 		},
-		onSettled: async () => {
-			await queryClient.invalidateQueries({ queryKey: ["playlists"] });
-			await queryClient.invalidateQueries({ queryKey: ["playlist-tracks"] });
+		onSettled: refresh,
+	});
+	const remove = useMutation({
+		mutationFn: async (name: string) => {
+			const playlist = playlists.data?.find((p) => p.name.toLowerCase() === name.toLowerCase());
+			if (playlist) {
+				await removeTracksFromPlaylist(playlist, ids, record);
+			}
 		},
+		onSettled: refresh,
 	});
 
 	return {
-		playlists: playlists.data ?? [],
+		playlists: orderPlaylists(orders, playlists.data ?? []),
+		holding: new Set(holding.data ?? []),
 		add: (name: string, isNew: boolean) => add.mutate({ name, isNew }),
+		remove: (name: string) => remove.mutate(name),
 	};
 }

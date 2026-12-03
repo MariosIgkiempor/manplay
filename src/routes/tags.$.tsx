@@ -7,12 +7,9 @@ import type { Shareable } from "#/components/item-sharing.tsx";
 import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { CollectionHeader } from "#/components/page-header.tsx";
-import {
-	HeaderSongSort,
-	SelectableTrackList,
-	useSongSort,
-} from "#/components/selectable-track-list.tsx";
+import { HeaderSongSort, useSongSort } from "#/components/selectable-track-list.tsx";
 import { SharingControl } from "#/components/sharing-control.tsx";
+import { TagSongList } from "#/components/tag-song-list.tsx";
 import { listTags, type Tag as TagItem } from "#/lib/api.ts";
 import { PAGE_BODY } from "#/lib/page-layout.ts";
 import { useTagMove, useTagSongs } from "#/lib/queries.ts";
@@ -154,12 +151,7 @@ function TagPage() {
 						Right-click songs in the library to tag them.
 					</EmptyState>
 				) : (
-					<SelectableTrackList
-						tracks={tagged}
-						sort={sort.sort}
-						onSortChange={sort.setSort}
-						hideSortMenu
-					/>
+					<TagSongList name={name} songs={tagged} sort={sort} />
 				)}
 			</div>
 			{ask?.kind === "delete" && (

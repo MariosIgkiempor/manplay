@@ -619,6 +619,12 @@ function playlistCommands(state: State): Record<string, Command> {
 				entry.playlist.trackCount = entry.trackIds.length;
 			}
 		},
+		playlists_holding: (args) => {
+			const songs = numbers(args.get("trackIds"));
+			return state.playlists
+				.filter((entry) => songs.length > 0 && songs.every((id) => entry.trackIds.includes(id)))
+				.map((entry) => entry.playlist.id);
+		},
 		remove_from_playlist: (args) => {
 			const entry = find(args.get("playlistId"));
 			if (entry) {

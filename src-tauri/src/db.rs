@@ -1502,6 +1502,33 @@ pub fn remove_from_playlist(
     Ok(())
 }
 
+/// The playlists that hold every one of the songs; another copy of the same audio counts, as a
+/// playlist holds each audio once.
+pub fn playlists_holding(conn: &Connection, track_ids: &[i64]) -> Result<Vec<i64>, Error> {
+    let mut stmt = conn.prepare(
+        "SELECT DISTINCT pt.playlist_id FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id
+         WHERE t.id = ?1
+            OR (t.audio_fp <> '' AND t.audio_fp = (SELECT audio_fp FROM tracks WHERE id = ?1))",
+    )?;
+    let mut holding: Option<std::collections::HashSet<i64>> = None;
+    for id in track_ids {
+        let lists = stmt
+            .query_map(params![id], |r| r.get::<_, i64>(0))?
+            .collect::<Result<std::collections::HashSet<_>, _>>()?;
+        let both = match holding {
+            None => lists,
+            Some(so_far) => so_far.intersection(&lists).copied().collect(),
+        };
+        if both.is_empty() {
+            return Ok(Vec::new());
+        }
+        holding = Some(both);
+    }
+    let mut ids: Vec<i64> = holding.unwrap_or_default().into_iter().collect();
+    ids.sort_unstable();
+    Ok(ids)
+}
+
 pub fn playlist_tracks(conn: &Connection, playlist_id: i64) -> Result<Vec<Track>, Error> {
     let mut stmt = conn.prepare(&format!(
         "SELECT {TRACK_COLS} FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id
@@ -4715,6 +4742,38 @@ mod tests {
             .collect();
         assert_eq!(names, ["/a copy.mp3", "/b.mp3"]);
         assert_eq!(list_playlists(&conn).expect("lists")[0].track_count, 2);
+    }
+
+    #[test]
+    fn playlists_holding_needs_every_song_and_counts_copies() {
+        let mut conn = open(Path::new(":memory:")).expect("db");
+        upsert(
+            &mut conn,
+            &[
+                track("/a.mp3", "x", None),
+                track_with("/a copy.mp3", "other", "x", None),
+                track("/b.mp3", "y", None),
+            ],
+        )
+        .expect("upsert");
+        let both = create_playlist(&conn, "Both", None).expect("playlist");
+        let only_a = create_playlist(&conn, "Only A", None).expect("playlist");
+        add_to_playlist(&mut conn, both, &[1, 3]).expect("add");
+        add_to_playlist(&mut conn, only_a, &[2]).expect("add");
+
+        let cases: [(&[i64], Vec<i64>); 4] = [
+            (&[1], vec![both, only_a]),
+            (&[2], vec![both, only_a]),
+            (&[1, 3], vec![both]),
+            (&[], vec![]),
+        ];
+        for (songs, expected) in cases {
+            assert_eq!(
+                playlists_holding(&conn, songs).expect("holding"),
+                expected,
+                "{songs:?}"
+            );
+        }
     }
 
     #[test]

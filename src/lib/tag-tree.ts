@@ -79,14 +79,18 @@ export function buildTagTree(tags: readonly Tag[]): TagNode[] {
 }
 
 /** The tree in display order (parents before their children), every level expanded. */
-export function flattenTagTree(tags: readonly Tag[]): { node: TagNode; depth: number }[] {
+export function flattenTagTree(
+	tags: readonly Tag[],
+	/** Puts the subtags of `parent` (its full name lowercased, `""` at the top) in their order. */
+	orderLevel: (nodes: readonly TagNode[], parent: string) => readonly TagNode[] = (nodes) => nodes,
+): { node: TagNode; depth: number }[] {
 	const out: { node: TagNode; depth: number }[] = [];
-	const walk = (nodes: TagNode[], depth: number) => {
-		for (const node of nodes) {
+	const walk = (nodes: readonly TagNode[], parent: string, depth: number) => {
+		for (const node of orderLevel(nodes, parent)) {
 			out.push({ node, depth });
-			walk(node.children, depth + 1);
+			walk(node.children, node.name.toLowerCase(), depth + 1);
 		}
 	};
-	walk(buildTagTree(tags), 0);
+	walk(buildTagTree(tags), "", 0);
 	return out;
 }

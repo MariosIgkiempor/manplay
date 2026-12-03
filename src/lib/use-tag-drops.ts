@@ -27,12 +27,13 @@ import {
 	placeLast,
 	previewOrder,
 	saveOrder,
+	tagOrderKey,
 	useStoredOrders,
 } from "#/lib/sidebar-order.ts";
 import type { TagNode } from "#/lib/tag-tree.ts";
 
 /** A tag's key in the tree, in its siblings' order and in the open set: its full name lowercased. */
-export const tagKey = (node: TagNode): OrderKey => node.name.toLowerCase();
+export const tagKey = tagOrderKey;
 
 /** The kept order of the subtags of the tag keyed `parent` (`""`: the top level). */
 const tagList = (parent: string): OrderList => ({ kind: "tags", parent });

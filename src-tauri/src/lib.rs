@@ -1952,6 +1952,11 @@ fn remove_from_playlist(
 }
 
 #[tauri::command]
+fn playlists_holding(state: State<'_, AppState>, track_ids: Vec<i64>) -> Result<Vec<i64>, Error> {
+    with_db!(state, |c| db::playlists_holding(c, &track_ids))
+}
+
+#[tauri::command]
 fn playlist_tracks(state: State<'_, AppState>, playlist_id: i64) -> Result<Vec<Track>, Error> {
     with_db!(state, |c| db::playlist_tracks(c, playlist_id))
 }
@@ -7182,6 +7187,7 @@ pub fn run() {
             add_to_playlist,
             remove_from_playlist,
             playlist_tracks,
+            playlists_holding,
             list_tags,
             tag_tracks,
             untag_track,
