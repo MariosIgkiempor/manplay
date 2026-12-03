@@ -177,7 +177,7 @@ function SetPad({
 					</span>
 				)}
 			</MenuContextTrigger>
-			<ContextMenuPopup data-deck-popup className={popup} finalFocus="none">
+			<ContextMenuPopup className={popup} finalFocus="none">
 				<MenuLabel>Hot cue {letter}</MenuLabel>
 				<MenuItems items={padMenu(cue, slot, actions, () => setRenaming(true))} />
 			</ContextMenuPopup>

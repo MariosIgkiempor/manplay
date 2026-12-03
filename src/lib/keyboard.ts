@@ -1,8 +1,44 @@
+/** Inputs that are pressed or dragged, not typed in: a focused one leaves the app its keys. */
+const UNTYPED_INPUTS: ReadonlySet<string> = new Set([
+	"range",
+	"checkbox",
+	"radio",
+	"button",
+	"submit",
+	"reset",
+	"color",
+	"file",
+	"image",
+]);
+
+/** What `entersText` needs to know of the focused element. */
+export interface FocusedElement {
+	tagName: string;
+	/** An input's `type`, lowercased by the browser. */
+	type?: string | undefined;
+	isContentEditable: boolean;
+}
+
+/**
+ * Whether the focused element takes typed text. A slider or checkbox does not, so scrubbing the
+ * player's waveform (a hidden range input) leaves the shortcuts working.
+ */
+export function entersText(element: FocusedElement): boolean {
+	if (element.isContentEditable || ["TEXTAREA", "SELECT"].includes(element.tagName)) {
+		return true;
+	}
+	return element.tagName === "INPUT" && !UNTYPED_INPUTS.has(element.type ?? "text");
+}
+
 /** A key press while typing (fields keep their own keys) or with a dialog open. */
 export function typingKey(e: KeyboardEvent): boolean {
 	const typing =
 		e.target instanceof HTMLElement &&
-		(["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName) || e.target.isContentEditable);
+		entersText({
+			tagName: e.target.tagName,
+			type: e.target instanceof HTMLInputElement ? e.target.type : undefined,
+			isContentEditable: e.target.isContentEditable,
+		});
 	return typing || document.querySelector("[role=dialog]") !== null;
 }
 

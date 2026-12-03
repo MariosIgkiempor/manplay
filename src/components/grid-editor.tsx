@@ -259,7 +259,6 @@ function Editor({
 	);
 	const taps = useTaps();
 	const pos = useDeckPosition();
-	const armed = useArmed();
 	const { volume } = usePlayer();
 	useMetronome({
 		grid,
@@ -350,7 +349,7 @@ function Editor({
 		barOn: () => step(4),
 		...padKeys(pad, (slot) => setCues((cs) => cs.filter((c) => c.slot !== slot))),
 	};
-	useGridKeys(actions, undoing, armed);
+	useGridKeys(actions, undoing);
 
 	const padActions = {
 		onSet: (slot: number) => setCues((cs) => setHot(cs, slot, here())),
@@ -395,16 +394,9 @@ function Editor({
 			<section
 				aria-label="Beat grid and cues"
 				data-deck
-				className={cn(
-					DECK_COLUMNS,
-					"dark relative bg-neutral-950 text-neutral-200",
-					// Lit after a click in the deck, while ⌘Z undoes grid edits rather than file changes.
-					"after:pointer-events-none after:absolute after:inset-0 after:ring-1 after:ring-inset after:transition-colors",
-					armed ? "after:ring-primary/60" : "after:ring-transparent",
-				)}
+				className={cn(DECK_COLUMNS, "dark relative bg-neutral-950 text-neutral-200")}
 			>
 				<DeckControls
-					armed={armed}
 					clock={
 						<Clock
 							grid={grid}
@@ -471,39 +463,6 @@ function Editor({
 			</section>
 		</>
 	);
-}
-
-/**
- * Whether the deck takes the keyboard: from a click or focus in it (or a menu it opened) until a
- * click elsewhere or Escape. So Space,
- * arrows and letters still mean what they always do in the lists until you start editing.
- */
-function useArmed(): boolean {
-	const [armed, setArmed] = useState(false);
-	useEffect(() => {
-		const inside = (target: EventTarget | null) =>
-			target instanceof Element && target.closest("[data-deck], [data-deck-popup]") !== null;
-		const onPointer = (e: PointerEvent) => setArmed(inside(e.target));
-		const onFocus = (e: FocusEvent) => {
-			if (inside(e.target)) {
-				setArmed(true);
-			}
-		};
-		const onKey = (e: globalThis.KeyboardEvent) => {
-			if (e.key === "Escape" && !typingKey(e)) {
-				setArmed(false);
-			}
-		};
-		window.addEventListener("pointerdown", onPointer, true);
-		window.addEventListener("focusin", onFocus);
-		window.addEventListener("keydown", onKey);
-		return () => {
-			window.removeEventListener("pointerdown", onPointer, true);
-			window.removeEventListener("focusin", onFocus);
-			window.removeEventListener("keydown", onKey);
-		};
-	}, []);
-	return armed;
 }
 
 function DeckButton({
@@ -593,16 +552,14 @@ function deckShortcut(
 
 /**
  * Runs the editor's keyboard shortcuts from anywhere in the app while the deck is shown, except
- * where the key is taken (typing, a dialog, a focused list). Undo and redo are the exception:
- * they go to the grid only after a click in the deck (see `useArmed`), else to the app's undo.
+ * where the key is taken (typing, a dialog, a focused list). Undo and redo go to the grid's own
+ * edits while it has any, else to the app's undo.
  */
-function useGridKeys(actions: DeckActions, undoing: Undoing, armed: boolean) {
+function useGridKeys(actions: DeckActions, undoing: Undoing) {
 	const latest = useRef(actions);
 	latest.current = actions;
 	const latestUndoing = useRef(undoing);
 	latestUndoing.current = undoing;
-	const showing = useRef(false);
-	showing.current = armed;
 	useEffect(() => {
 		const onKey = (e: globalThis.KeyboardEvent) => {
 			// ⌘S saves even from a field; everything else is the whole app's, unless typing or the
@@ -626,7 +583,7 @@ function useGridKeys(actions: DeckActions, undoing: Undoing, armed: boolean) {
 	useEffect(() => {
 		const onKey = (e: globalThis.KeyboardEvent) => {
 			const name = undoOrRedo(e);
-			if (!showing.current || typingKey(e) || (name !== "undo" && name !== "redo")) {
+			if (typingKey(e) || (name !== "undo" && name !== "redo")) {
 				return;
 			}
 			const edits = latestUndoing.current;
@@ -674,7 +631,6 @@ function ShortcutHelp({
 			<PopoverPopup
 				sideOffset={6}
 				align="end"
-				data-deck-popup
 				className="card-surface w-[34rem] p-4 text-sm outline-none"
 			>
 				<div className="grid grid-cols-2 gap-x-6 gap-y-4">
@@ -754,12 +710,7 @@ function DownbeatButton({ onDownbeat, children }: { onDownbeat: () => void; chil
 				>
 					<ChevronDown />
 				</PopoverTrigger>
-				<PopoverPopup
-					sideOffset={6}
-					align="end"
-					data-deck-popup
-					className="card-surface w-80 p-3 outline-none"
-				>
+				<PopoverPopup sideOffset={6} align="end" className="card-surface w-80 p-3 outline-none">
 					{children}
 				</PopoverPopup>
 			</Popover>
@@ -782,7 +733,6 @@ const deckToggle = (on: boolean) =>
  * player bar's, right below.
  */
 function DeckControls({
-	armed,
 	clock,
 	startAt,
 	help,
@@ -792,7 +742,6 @@ function DeckControls({
 	onCue,
 	onStep,
 }: {
-	armed: boolean;
 	/** Where the playhead is, as a time and a bar and beat. */
 	clock: ReactNode;
 	/** Where the song starts (rekordbox's main cue), or null for its first beat. */
@@ -851,16 +800,7 @@ function DeckControls({
 			<div className="flex min-w-0 items-center gap-1.5">
 				{downbeat}
 				<NudgeButtons onNudge={onNudge} />
-				<div
-					className={cn("ml-auto rounded-md", armed && "[&_button]:text-primary")}
-					data-hint={
-						armed
-							? keyLabel("⌘Z undoes grid edits until you click elsewhere or press Esc.")
-							: undefined
-					}
-				>
-					{help}
-				</div>
+				<div className="ml-auto">{help}</div>
 			</div>
 		</div>
 	);
