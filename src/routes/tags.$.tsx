@@ -9,11 +9,13 @@ import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { CollectionHeader } from "#/components/page-header.tsx";
 import { HeaderSongSort, useSongSort } from "#/components/selectable-track-list.tsx";
 import { SharingControl } from "#/components/sharing-control.tsx";
+import { SubtagsSwitch } from "#/components/subtags-toggle.tsx";
 import { TagSongList } from "#/components/tag-song-list.tsx";
 import { listTags, type Tag as TagItem } from "#/lib/api.ts";
 import { PAGE_BODY } from "#/lib/page-layout.ts";
 import { useTagMove, useTagSongs } from "#/lib/queries.ts";
-import { TAG_SEP, tagLeaf, tagWithin } from "#/lib/tag-tree.ts";
+import { useTagPageReach } from "#/lib/tag-page-reach.ts";
+import { TAG_SEP, type TagReach, tagLeaf, tagWithin } from "#/lib/tag-tree.ts";
 
 export const Route = createFileRoute("/tags/$")({ component: TagPage });
 
@@ -27,12 +29,61 @@ function shareableTag(tags: readonly TagItem[], name: string): Shareable | null 
 	return own ? { kind: "tag", id: own.id, name: own.name, scope: own.scope ?? "shared" } : null;
 }
 
+/** Links to the tag's subtags, and whether their songs are listed too; nothing without any. */
+function SubtagRow({
+	subtags,
+	reach,
+	onReach,
+}: {
+	subtags: readonly TagItem[];
+	reach: TagReach;
+	onReach: (reach: TagReach) => void;
+}) {
+	if (subtags.length === 0) {
+		return null;
+	}
+	return (
+		<div className="flex flex-wrap items-center gap-1.5">
+			<span className="text-muted-foreground text-xs">Subtags</span>
+			{subtags.map((c) => (
+				<Link
+					key={c.id}
+					to="/tags/$"
+					params={{ _splat: c.name }}
+					className="rounded-full bg-muted px-2.5 py-1 text-xs hover:bg-muted/70"
+				>
+					{tagLeaf(c.name)} <span className="text-muted-foreground">{c.trackCount}</span>
+				</Link>
+			))}
+			<span className="ml-auto pl-2">
+				<SubtagsSwitch reach={reach} onChange={onReach} />
+			</span>
+		</div>
+	);
+}
+
+/** What the page says when it lists no songs. */
+function NoTagSongs({ leftOutSubtags }: { leftOutSubtags: boolean }) {
+	return leftOutSubtags ? (
+		<EmptyState icon={<Tag />} title="No songs have just this tag">
+			Turn on Include subtags to list the songs of its subtags.
+		</EmptyState>
+	) : (
+		<EmptyState icon={<Tag />} title="No songs have this tag">
+			Right-click songs in the library to tag them.
+		</EmptyState>
+	);
+}
+
 /** One library tag: its songs, and the means to rename or delete it. Subtags follow along. */
 function TagPage() {
 	const { _splat } = Route.useParams();
 	const name = _splat ?? "";
 	const navigate = useNavigate();
-	const tracks = useTagSongs(name);
+	const [reach, setReach] = useTagPageReach(name);
+	const tracks = useTagSongs(name, reach);
+	// A delete or merge takes the subtags along, whatever the list shows.
+	const withSubtags = useTagSongs(name);
 	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
 	const [ask, setAsk] = useState<Ask | null>(null);
 
@@ -128,30 +179,14 @@ function TagPage() {
 				menuExtra={jellyfinMenu}
 				sharing={<SharingControl item={tagRow} />}
 			>
-				{subtags.length > 0 && (
-					<div className="flex flex-wrap items-center gap-1.5">
-						<span className="text-muted-foreground text-xs">Subtags</span>
-						{subtags.map((c) => (
-							<Link
-								key={c.id}
-								to="/tags/$"
-								params={{ _splat: c.name }}
-								className="rounded-full bg-muted px-2.5 py-1 text-xs hover:bg-muted/70"
-							>
-								{tagLeaf(c.name)} <span className="text-muted-foreground">{c.trackCount}</span>
-							</Link>
-						))}
-					</div>
-				)}
+				<SubtagRow subtags={subtags} reach={reach} onReach={setReach} />
 			</CollectionHeader>
 			<div className={`space-y-3 ${PAGE_BODY}`}>
 				{migrate.isError && <ErrorLine>{String(migrate.error)}</ErrorLine>}
 				{tagged.length === 0 && !tracks.isPending ? (
-					<EmptyState icon={<Tag />} title="No songs have this tag">
-						Right-click songs in the library to tag them.
-					</EmptyState>
+					<NoTagSongs leftOutSubtags={reach === "tagOnly" && subtags.length > 0} />
 				) : (
-					<TagSongList name={name} songs={tagged} sort={sort} />
+					<TagSongList name={name} reach={reach} songs={tagged} sort={sort} />
 				)}
 			</div>
 			{ask?.kind === "delete" && (
@@ -162,7 +197,7 @@ function TagPage() {
 					onCancel={() => setAsk(null)}
 					onConfirm={() => void destroy()}
 				>
-					It is removed from {songs(tagged.length)}
+					It is removed from {songs(withSubtags.songs.length)}
 					{subtags.length > 0 && ", and its subtags are deleted with it"}. The songs stay in your
 					library.
 				</ConfirmDialog>
@@ -176,7 +211,8 @@ function TagPage() {
 					onCancel={() => setAsk(null)}
 					onConfirm={() => void move(ask.to)}
 				>
-					“{ask.to}” already exists. {songs(tagged.length)} move to it and this tag is removed.
+					“{ask.to}” already exists. {songs(withSubtags.songs.length)} move to it and this tag is
+					removed.
 				</ConfirmDialog>
 			)}
 		</main>

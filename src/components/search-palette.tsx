@@ -10,6 +10,7 @@ import {
 	useState,
 } from "react";
 import { SearchShell } from "#/components/search-field.tsx";
+import { SubtagsButton } from "#/components/subtags-toggle.tsx";
 import { listPlaylists, listTags } from "#/lib/api.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { useTracks } from "#/lib/queries.ts";
@@ -22,6 +23,7 @@ import {
 	suggest,
 } from "#/lib/search.ts";
 import { searchInputClass } from "#/lib/search-field.ts";
+import { hasSubtags, type TagReach } from "#/lib/tag-tree.ts";
 import { focusListRow } from "#/lib/use-list-entry-keys.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -38,11 +40,28 @@ function KindIcon({ kind, className }: { kind: PillKind; className?: string | un
 	return <Icon className={className} />;
 }
 
-function PillChip({ pill, onRemove }: { pill: Pill; onRemove: () => void }) {
+/** A picked pill. A tag with subtags has a button to leave their songs out. */
+function PillChip({
+	pill,
+	onRemove,
+	onReach,
+}: {
+	pill: Pill;
+	onRemove: () => void;
+	onReach: ((reach: TagReach) => void) | undefined;
+}) {
 	return (
 		<span className="flex max-w-48 shrink-0 items-center gap-1 rounded-md bg-primary/15 py-0.5 pr-0.5 pl-1.5 text-primary text-xs">
 			<KindIcon kind={pill.kind} className="size-3 shrink-0" />
 			<span className="truncate">{pill.label}</span>
+			{onReach && (
+				<SubtagsButton
+					tag={pill.label}
+					reach={pill.reach ?? "withSubtags"}
+					onChange={onReach}
+					className="hover:bg-primary/20"
+				/>
+			)}
 			<button
 				type="button"
 				aria-label={`Remove ${pill.label}`}
@@ -168,6 +187,12 @@ export function SearchPalette({ pills, onPills, text, onText, trailing }: Props)
 								key={pillKey(p)}
 								pill={p}
 								onRemove={() => onPills(pills.filter((x) => pillKey(x) !== pillKey(p)))}
+								onReach={
+									p.kind === "tag" && hasSubtags(tags.data ?? [], String(p.id))
+										? (reach) =>
+												onPills(pills.map((x) => (pillKey(x) === pillKey(p) ? { ...x, reach } : x)))
+										: undefined
+								}
 							/>
 						))}
 						<input

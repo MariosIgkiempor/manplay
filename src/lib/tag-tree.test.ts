@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { buildTagTree, flattenTagTree, tagLeaf, tagWithin } from "#/lib/tag-tree.ts";
+import {
+	buildTagTree,
+	flattenTagTree,
+	hasSubtags,
+	type TagReach,
+	tagLeaf,
+	tagMatches,
+	tagWithin,
+} from "#/lib/tag-tree.ts";
 
 describe("tagWithin", () => {
 	it("matches the tag itself and anything below it", () => {
@@ -34,5 +42,29 @@ describe("flattenTagTree", () => {
 			{ id: 4, name: "a/x", trackCount: 1, scope: "shared", hidden: false, held: false },
 		]);
 		expect(rows.map((r) => `${r.depth}:${r.node.name}`)).toEqual(["0:a", "1:a/x", "1:a/y", "0:b"]);
+	});
+});
+
+describe("tagMatches", () => {
+	it.each<[string, string, TagReach, boolean]>([
+		["Genre/House", "Genre/House", "tagOnly", true],
+		["genre/house", "Genre/House", "tagOnly", true],
+		["Genre/House/Deep", "Genre/House", "tagOnly", false],
+		["Genre/House/Deep", "Genre/House", "withSubtags", true],
+		["Genre/Houses", "Genre/House", "withSubtags", false],
+	])("%s against %s (%s) is %s", (tag, wanted, reach, expected) => {
+		expect(tagMatches(tag, wanted, reach)).toBe(expected);
+	});
+});
+
+describe("hasSubtags", () => {
+	const tags = [{ name: "Genre" }, { name: "Genre/House" }, { name: "Vocal" }];
+	it.each([
+		["Genre", true],
+		["genre", true],
+		["Genre/House", false],
+		["Vocal", false],
+	])("%s has subtags: %s", (name, expected) => {
+		expect(hasSubtags(tags, name)).toBe(expected);
 	});
 });

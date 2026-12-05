@@ -5,24 +5,30 @@ import { SelectableTrackList, type useSongSort } from "#/components/selectable-t
 import { Button } from "#/components/ui/button.tsx";
 import { useUndo } from "#/context/undo-context.ts";
 import type { Track } from "#/lib/api.ts";
+import type { TagReach } from "#/lib/tag-tree.ts";
 import { TAG_REFRESH, untagTracksUndoable } from "#/lib/use-tag-tracks.ts";
 
 /** The tag's songs, each of which can be taken out of the tag. */
 export function TagSongList({
 	name,
+	reach,
 	songs: tagged,
 	sort,
 }: {
 	name: string;
+	/** Whether the list shows the songs of the subtags too. */
+	reach: TagReach;
 	songs: readonly Track[];
 	sort: ReturnType<typeof useSongSort>;
 }) {
 	const queryClient = useQueryClient();
 	const { record } = useUndo();
-	// The page lists the songs of the subtags too, so those come off with it.
+	// When the page lists the songs of the subtags too, those come off with it.
 	const untag = useMutation({
 		mutationFn: (songsToRemove: readonly Track[]) =>
-			untagTracksUndoable(name, songsToRemove, record, { withSubtags: true }),
+			untagTracksUndoable(name, songsToRemove, record, {
+				withSubtags: reach === "withSubtags",
+			}),
 		onSettled: async () => {
 			for (const key of TAG_REFRESH) {
 				await queryClient.invalidateQueries({ queryKey: [key] });

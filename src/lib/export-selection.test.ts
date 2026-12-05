@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { ExportSelection } from "#/lib/api.ts";
 import {
+	chosenTags,
 	EMPTY_SELECTION,
+	exportTagReach,
 	type SelectionItem,
 	selectionIncludes,
 	toggleSelection,
+	withExportTagReach,
+	withExportTags,
 } from "#/lib/export-selection.ts";
 
 const chosen: ExportSelection = {
@@ -33,5 +37,27 @@ describe("toggleSelection", () => {
 		["a smart playlist id that is a playlist id", { kind: "playlist", id: 7 }],
 	])("keeps kinds apart: %s", (_, item) => {
 		expect(selectionIncludes(chosen, item)).toBe(false);
+	});
+});
+
+describe("a tag exported without its subtags", () => {
+	const both = { ...EMPTY_SELECTION, tags: ["Genre", "Vocal"] };
+	const alone = withExportTagReach(both, "Genre", "tagOnly");
+
+	it.each([
+		["chosen alone", alone, "tagOnly"],
+		["set back", withExportTagReach(alone, "genre", "withSubtags"), "withSubtags"],
+		["no longer chosen", withExportTags(alone, ["Vocal"]), "withSubtags"],
+		["unticked", toggleSelection(alone, { kind: "tag", name: "Genre" }), "withSubtags"],
+		["still chosen", withExportTags(alone, ["Genre"]), "tagOnly"],
+	])("%s", (_, selection, reach) => {
+		expect(exportTagReach(selection, "Genre")).toBe(reach);
+	});
+
+	it("lists each chosen tag with its reach", () => {
+		expect(chosenTags(alone)).toEqual([
+			{ name: "Genre", reach: "tagOnly" },
+			{ name: "Vocal", reach: "withSubtags" },
+		]);
 	});
 });

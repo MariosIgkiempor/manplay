@@ -11,9 +11,25 @@ export function tagWithin(tag: string, ancestor: string): boolean {
 	return t === a || t.startsWith(`${a}${TAG_SEP}`);
 }
 
-/** True when the track carries `name` or any tag below it. */
-export function trackHasTag(track: Track, name: string): boolean {
-	return track.tags.some((t) => tagWithin(t, name));
+/** Whether a tag stands for its own songs only, or for the songs of the tags below it too. */
+export type TagReach = "withSubtags" | "tagOnly";
+
+/** True when `tag` is `wanted`, or with `withSubtags` anywhere below it (case-insensitive). */
+export function tagMatches(tag: string, wanted: string, reach: TagReach): boolean {
+	return reach === "withSubtags"
+		? tagWithin(tag, wanted)
+		: tag.toLowerCase() === wanted.toLowerCase();
+}
+
+/** True when the track carries `name`, or with `withSubtags` (the default) any tag below it. */
+export function trackHasTag(track: Track, name: string, reach: TagReach = "withSubtags"): boolean {
+	return track.tags.some((t) => tagMatches(t, name, reach));
+}
+
+/** Whether any tag in `tags` sits below `name`. */
+export function hasSubtags(tags: readonly { name: string }[], name: string): boolean {
+	const prefix = `${name.toLowerCase()}${TAG_SEP}`;
+	return tags.some((t) => t.name.toLowerCase().startsWith(prefix));
 }
 
 /** The last level of a tag path: `Genre/House` → `House`. */

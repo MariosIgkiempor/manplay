@@ -72,6 +72,8 @@ pub struct NewTrack {
 pub struct ExportSelection {
     pub playlists: Vec<i64>,
     pub tags: Vec<String>,
+    /// Entries of `tags` exported without the songs of the tags below them.
+    pub tag_only: Vec<String>,
     /// Smart playlists (see `smart_playlists`), by id.
     pub smart: Vec<i64>,
     /// USB drives: what happens to the playlists and songs already there.
@@ -105,12 +107,13 @@ pub fn export_selection(
         String,
         crate::usb_export::Outputs,
         String,
+        String,
     );
     let row: Option<Row> = conn
         .query_row(
             "SELECT playlists, tags, smart, usb_mode, usb_serato, usb_gemini,
                     usb_playlist_folders, usb_rekordbox, usb_virtualdj, usb_folder_file_names,
-                    usb_rekordbox_device_library, usb_rekordbox_one_library
+                    usb_rekordbox_device_library, usb_rekordbox_one_library, tag_only
              FROM export_selections WHERE destination = ?1",
             params![destination],
             |r| {
@@ -132,16 +135,18 @@ pub fn export_selection(
                     r.get(3)?,
                     extras,
                     r.get(9)?,
+                    r.get(12)?,
                 ))
             },
         )
         .optional()?;
-    let Some((playlists, tags, smart, usb_mode, usb_outputs, file_names)) = row else {
+    let Some((playlists, tags, smart, usb_mode, usb_outputs, file_names, tag_only)) = row else {
         return Ok(None);
     };
     Ok(Some(ExportSelection {
         playlists: ids_from_stored(conn, "playlists", &playlists)?,
         tags: serde_json::from_str(&tags).unwrap_or_default(),
+        tag_only: serde_json::from_str(&tag_only).unwrap_or_default(),
         smart: ids_from_stored(conn, "smart_playlists", &smart)?,
         usb_mode: mode_from(&usb_mode),
         usb_outputs,
@@ -207,6 +212,8 @@ pub fn set_export_selection(
     let playlists = serde_json::to_string(&uids_for(conn, "playlists", &selection.playlists)?)
         .map_err(|e| Error::Msg(e.to_string()))?;
     let tags = serde_json::to_string(&selection.tags).map_err(|e| Error::Msg(e.to_string()))?;
+    let tag_only =
+        serde_json::to_string(&selection.tag_only).map_err(|e| Error::Msg(e.to_string()))?;
     let smart = serde_json::to_string(&uids_for(conn, "smart_playlists", &selection.smart)?)
         .map_err(|e| Error::Msg(e.to_string()))?;
     let file_names = serde_json::to_string(&selection.usb_folder_file_names)
@@ -215,8 +222,8 @@ pub fn set_export_selection(
         "INSERT INTO export_selections
              (destination, playlists, tags, smart, usb_mode, usb_serato, usb_gemini,
               usb_playlist_folders, usb_rekordbox, usb_virtualdj, usb_folder_file_names,
-              usb_rekordbox_device_library, usb_rekordbox_one_library)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+              usb_rekordbox_device_library, usb_rekordbox_one_library, tag_only)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
          ON CONFLICT(destination) DO UPDATE SET
              playlists = excluded.playlists, tags = excluded.tags, smart = excluded.smart,
              usb_mode = excluded.usb_mode, usb_serato = excluded.usb_serato,
@@ -226,7 +233,8 @@ pub fn set_export_selection(
              usb_virtualdj = excluded.usb_virtualdj,
              usb_folder_file_names = excluded.usb_folder_file_names,
              usb_rekordbox_device_library = excluded.usb_rekordbox_device_library,
-             usb_rekordbox_one_library = excluded.usb_rekordbox_one_library",
+             usb_rekordbox_one_library = excluded.usb_rekordbox_one_library,
+             tag_only = excluded.tag_only",
         params![
             destination,
             playlists,
@@ -240,7 +248,8 @@ pub fn set_export_selection(
             selection.usb_outputs.virtual_dj,
             file_names,
             selection.usb_outputs.rekordbox_formats.device_library,
-            selection.usb_outputs.rekordbox_formats.one_library
+            selection.usb_outputs.rekordbox_formats.one_library,
+            tag_only
         ],
     )?;
     Ok(())
@@ -547,7 +556,8 @@ impl std::fmt::Display for SchemaVersion {
 }
 
 /// The newest layout this manplay reads and writes. 2: songs can be streamed (`FileState`).
-pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(2);
+/// 3: an export can leave out the songs of a chosen tag's subtags (`export_selections.tag_only`).
+pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(3);
 
 /// Where a song's audio is for this device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
@@ -631,7 +641,17 @@ struct Migration {
 
 /// The steps from [`FIRST_LAYOUT`] to [`SCHEMA_VERSION`], in order, one layout each. A new step
 /// raises `SCHEMA_VERSION` and changes `schema.sql` to match what it leaves behind.
-const MIGRATIONS: &[Migration] = &[];
+const MIGRATIONS: &[Migration] = &[Migration {
+    to: SchemaVersion(3),
+    run: add_export_tag_only,
+}];
+
+fn add_export_tag_only(conn: &Connection) -> Result<(), Error> {
+    conn.execute_batch(
+        "ALTER TABLE export_selections ADD COLUMN tag_only TEXT NOT NULL DEFAULT '[]';",
+    )?;
+    Ok(())
+}
 
 /// Opens the library database: makes a new one from `schema.sql`, brings an older one up to date
 /// one migration at a time, and refuses one a newer manplay set up ([`Error::NewerLibrary`]).
@@ -3247,22 +3267,27 @@ pub fn export_data(conn: &Connection) -> Result<(Vec<ExportTrack>, Vec<ExportPla
     Ok((tracks, playlists))
 }
 
-/// One playlist per tag name: the present songs tagged with it or anything below it. Unknown
-/// tags are skipped.
+/// One playlist per chosen tag: the present songs tagged with it, and with anything below it
+/// unless the selection takes it alone (`tag_only`). Unknown tags are skipped.
 pub fn export_tag_playlists(
     conn: &Connection,
-    names: &[String],
+    selection: &ExportSelection,
 ) -> Result<Vec<ExportPlaylist>, Error> {
     let mut head = conn.prepare("SELECT id, name FROM tags WHERE name = ?1 COLLATE NOCASE")?;
-    let mut members = conn.prepare(&format!(
+    let mut with_subtags = conn.prepare(&format!(
         "SELECT DISTINCT t.id FROM tags g
          JOIN tags c ON {IN_SUBTREE}
          JOIN track_tags tt ON tt.tag_id = c.id
          JOIN tracks t ON t.id = tt.track_id AND t.missing_since IS NULL
          WHERE g.id = ?1 ORDER BY t.artist, t.album, t.path"
     ))?;
+    let mut tag_only = conn.prepare(
+        "SELECT t.id FROM track_tags tt
+         JOIN tracks t ON t.id = tt.track_id AND t.missing_since IS NULL
+         WHERE tt.tag_id = ?1 ORDER BY t.artist, t.album, t.path",
+    )?;
     let mut out = Vec::new();
-    for wanted in names {
+    for wanted in &selection.tags {
         let found = head
             .query_row(params![wanted], |r| {
                 Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
@@ -3270,6 +3295,15 @@ pub fn export_tag_playlists(
             .optional()?;
         let Some((id, name)) = found else {
             continue;
+        };
+        let alone = selection
+            .tag_only
+            .iter()
+            .any(|t| t.to_lowercase() == wanted.to_lowercase());
+        let members = if alone {
+            &mut tag_only
+        } else {
+            &mut with_subtags
         };
         let track_ids = members
             .query_map(params![id], |r| r.get(0))?
@@ -4967,6 +5001,53 @@ mod tests {
         );
         remove_target(&conn, target).expect("remove");
         assert_eq!(jellyfin_settings(&conn, target).expect("read"), None);
+    }
+
+    #[test]
+    fn a_tag_exported_alone_leaves_out_its_subtags_and_the_choice_is_kept() {
+        let mut conn = open(Path::new(":memory:")).expect("db");
+        upsert(
+            &mut conn,
+            &[
+                track("/house.mp3", "house", None),
+                track("/deep.mp3", "deep", None),
+            ],
+        )
+        .expect("scan");
+        let id_of = |path: &str| -> i64 {
+            conn.query_row("SELECT id FROM tracks WHERE path = ?1", params![path], |r| {
+                r.get(0)
+            })
+            .expect("id")
+        };
+        let (house, deep) = (id_of("/house.mp3"), id_of("/deep.mp3"));
+        tag_tracks(&mut conn, "Genre/House", &[house]).expect("tag");
+        tag_tracks(&mut conn, "Genre/House/Deep", &[deep]).expect("tag");
+        let cases: [(&str, Vec<String>, Vec<i64>); 3] = [
+            ("with subtags", vec![], vec![deep, house]),
+            ("alone", vec!["Genre/House".into()], vec![house]),
+            ("alone, any case", vec!["genre/house".into()], vec![house]),
+        ];
+        for (what, tag_only, expected) in cases {
+            let selection = ExportSelection {
+                tags: vec!["Genre/House".into()],
+                tag_only,
+                ..ExportSelection::default()
+            };
+            let mut got = export_tag_playlists(&conn, &selection).expect(what)[0]
+                .track_ids
+                .clone();
+            got.sort_unstable();
+            let mut expected = expected;
+            expected.sort_unstable();
+            assert_eq!(got, expected, "{what}");
+            set_export_selection(&conn, "usb:drive", &selection).expect("save");
+            assert_eq!(
+                export_selection(&conn, "usb:drive").expect("read"),
+                Some(selection),
+                "{what}"
+            );
+        }
     }
 
     #[test]

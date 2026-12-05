@@ -258,6 +258,7 @@ export function buildActivity(source: string): Activity[] {
 export const DEFAULT_SELECTION: ExportSelection = {
 	playlists: [1, 2],
 	tags: ["Sets/Friday"],
+	tagOnly: [],
 	smart: [1],
 	usbMode: "add",
 	usbOutputs: {

@@ -1469,6 +1469,8 @@ const exportSelectionSchema = z.object({
 	playlists: z.array(int),
 	/** Tags exported as playlists (a tag includes the songs of the tags below it). */
 	tags: z.array(z.string()),
+	/** Entries of `tags` exported without the songs of the tags below them. */
+	tagOnly: z.array(z.string()),
 	/** Smart playlists, by id. */
 	smart: z.array(int),
 	/** USB drives: what happens to the playlists and songs already there. */
@@ -1596,6 +1598,8 @@ const smartRulesSchema = z.object({
 	allTags: z.array(z.string()),
 	anyTags: z.array(z.string()),
 	noneTags: z.array(z.string()),
+	/** Entries of the groups above that leave out the tags below them. */
+	tagOnly: z.array(z.string()),
 	added: addedRuleSchema.nullable(),
 	bpmMin: z.number().nullable(),
 	bpmMax: z.number().nullable(),

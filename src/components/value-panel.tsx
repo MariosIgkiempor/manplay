@@ -5,12 +5,15 @@ import { EmptyState } from "#/components/page.tsx";
 import { Cover } from "#/components/page-header.tsx";
 import { PANEL_ART, PanelHeader } from "#/components/panel-header.tsx";
 import { SelectableTrackList } from "#/components/selectable-track-list.tsx";
+import { SubtagsSwitch } from "#/components/subtags-toggle.tsx";
 import { TagEditor } from "#/components/tag-editor.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { listTags, type Track } from "#/lib/api.ts";
 import { songFacts } from "#/lib/panel-facts.tsx";
 import { useTracks } from "#/lib/queries.ts";
+import { useTagPageReach } from "#/lib/tag-page-reach.ts";
 import { tagTargetFor } from "#/lib/tag-target.ts";
+import { hasSubtags, type TagReach, trackHasTag } from "#/lib/tag-tree.ts";
 import { trackHasValue, valueField } from "#/lib/track-fields.ts";
 
 type ValueTab = "songs" | "metadata";
@@ -45,13 +48,25 @@ function PinnedValuePanel({
 	all: readonly Track[];
 }) {
 	// Library tags live in the database, so a fresh tag list keeps counts honest after edits.
-	useQuery({ queryKey: ["tags"], queryFn: listTags, enabled: field === "library" });
+	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags, enabled: field === "library" });
 	const [pinnedPaths] = useState(
 		() => new Set(all.filter((t) => trackHasValue(t, field, value)).map((t) => t.path)),
 	);
 	const [tab, setTab] = useState<ValueTab>("songs");
-	const matching = useMemo(() => all.filter((t) => pinnedPaths.has(t.path)), [all, pinnedPaths]);
 	const isTag = field === "library";
+	// A library tag shares its page's choice of listing the songs of its subtags.
+	const [reach, setReach] = useTagPageReach(value);
+	const tagReach: TagReach = isTag ? reach : "withSubtags";
+	const matching = useMemo(
+		() =>
+			all.filter(
+				(t) =>
+					pinnedPaths.has(t.path) &&
+					(tagReach === "withSubtags" || trackHasTag(t, value, tagReach)),
+			),
+		[all, pinnedPaths, tagReach, value],
+	);
+	const showReach = isTag && hasSubtags(tags.data ?? [], value);
 	const Icon = isTag ? Tag : Hash;
 	const kind = valueField(field)?.one ?? field;
 	const target = useMemo(() => {
@@ -75,17 +90,21 @@ function PinnedValuePanel({
 				}
 				tracks={matching}
 				tabs={
-					editable && (
-						<Segmented
-							ruled={false}
-							value={tab}
-							onChange={setTab}
-							label={`${kind} view`}
-							items={[
-								{ value: "songs", label: "Songs", icon: <ListMusic /> },
-								{ value: "metadata", label: "Metadata", icon: <TextCursorInput /> },
-							]}
-						/>
+					showReach ? (
+						<SubtagsSwitch reach={reach} onChange={setReach} />
+					) : (
+						editable && (
+							<Segmented
+								ruled={false}
+								value={tab}
+								onChange={setTab}
+								label={`${kind} view`}
+								items={[
+									{ value: "songs", label: "Songs", icon: <ListMusic /> },
+									{ value: "metadata", label: "Metadata", icon: <TextCursorInput /> },
+								]}
+							/>
+						)
 					)
 				}
 			/>

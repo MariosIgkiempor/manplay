@@ -48,7 +48,7 @@ impl Added {
 }
 
 /// What a song needs to be in the playlist. Every part that is set must hold; empty parts are
-/// ignored. A tag includes the tags below it, as tag playlists do.
+/// ignored. A tag includes the tags below it, as tag playlists do, unless it is in `tag_only`.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Rules {
@@ -58,6 +58,9 @@ pub struct Rules {
     pub any_tags: Vec<String>,
     /// Has none of these.
     pub none_tags: Vec<String>,
+    /// Entries of the groups above that stand for the tag alone, leaving out the tags below it.
+    /// Builds that predate it ignore it and reach the tags below.
+    pub tag_only: Vec<String>,
     pub added: Option<Added>,
     pub bpm_min: Option<f64>,
     pub bpm_max: Option<f64>,
@@ -77,10 +80,15 @@ impl Rules {
             }
             out
         };
+        let all_tags = map(&self.all_tags);
+        let any_tags = map(&self.any_tags);
+        let none_tags = map(&self.none_tags);
+        let tag_only = map(&self.tag_only);
         Self {
-            all_tags: map(&self.all_tags),
-            any_tags: map(&self.any_tags),
-            none_tags: map(&self.none_tags),
+            all_tags,
+            any_tags,
+            none_tags,
+            tag_only,
             ..self.clone()
         }
     }
@@ -94,7 +102,17 @@ impl Rules {
             all_tags: keep(&self.all_tags),
             any_tags: keep(&self.any_tags),
             none_tags: keep(&self.none_tags),
+            tag_only: keep(&self.tag_only),
             ..self.clone()
+        }
+    }
+
+    /// How far a group's entry reaches.
+    fn reach_of(&self, entry: &str) -> Reach {
+        if self.tag_only.iter().any(|t| t == entry) {
+            Reach::TagOnly
+        } else {
+            Reach::WithSubtags
         }
     }
 
@@ -125,15 +143,24 @@ pub struct SmartPlaylist {
     pub rules: Rules,
 }
 
-/// The tag or one below it (`Genre/House` is within `Genre`), ignoring case.
-fn within(tag: &str, ancestor: &str) -> bool {
-    let (tag, ancestor) = (tag.to_lowercase(), ancestor.to_lowercase());
-    tag.strip_prefix(&ancestor)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+/// Whether a tag stands for its own songs only, or for the songs of the tags below it too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reach {
+    WithSubtags,
+    TagOnly,
 }
 
-fn has(track: &Track, wanted: &str) -> bool {
-    track.tags.iter().any(|t| within(t, wanted))
+/// The tag itself, or with `WithSubtags` one below it (`Genre/House` is within `Genre`),
+/// ignoring case.
+pub fn within(tag: &str, wanted: &str, reach: Reach) -> bool {
+    let (tag, wanted) = (tag.to_lowercase(), wanted.to_lowercase());
+    tag.strip_prefix(&wanted).is_some_and(|rest| {
+        rest.is_empty() || (reach == Reach::WithSubtags && rest.starts_with('/'))
+    })
+}
+
+fn has(track: &Track, wanted: &str, reach: Reach) -> bool {
+    track.tags.iter().any(|t| within(t, wanted, reach))
 }
 
 /// Why a song is left out.
@@ -144,9 +171,10 @@ enum Miss {
 }
 
 fn check(rules: &Rules, track: &Track, now: i64) -> Result<(), Miss> {
-    let tags_ok = rules.all_tags.iter().all(|t| has(track, t))
-        && (rules.any_tags.is_empty() || rules.any_tags.iter().any(|t| has(track, t)))
-        && !rules.none_tags.iter().any(|t| has(track, t));
+    let has = |wanted: &String| has(track, wanted, rules.reach_of(wanted));
+    let tags_ok = rules.all_tags.iter().all(has)
+        && (rules.any_tags.is_empty() || rules.any_tags.iter().any(has))
+        && !rules.none_tags.iter().any(has);
     if !tags_ok {
         return Err(Miss::Rule);
     }
@@ -261,6 +289,48 @@ mod tests {
             ..Rules::default()
         };
         assert_eq!(resolve(&rules, &library(), 0), [4]);
+    }
+
+    #[test]
+    fn a_tag_only_entry_leaves_out_the_tags_below_it_in_every_group() {
+        let all = Rules {
+            all_tags: vec!["Genre/House".into()],
+            tag_only: vec!["Genre/House".into()],
+            ..Rules::default()
+        };
+        assert_eq!(resolve(&all, &library(), 0), [1, 3, 5]);
+        let any = Rules {
+            any_tags: vec!["Genre/House".into()],
+            tag_only: vec!["Genre/House".into()],
+            ..Rules::default()
+        };
+        assert_eq!(resolve(&any, &library(), 0), [1, 3, 5]);
+        let none = Rules {
+            all_tags: vec!["instrumental".into()],
+            none_tags: vec!["Genre/House".into()],
+            tag_only: vec!["Genre/House".into()],
+            ..Rules::default()
+        };
+        assert_eq!(resolve(&none, &library(), 0), [2, 4]);
+    }
+
+    #[test]
+    fn tag_only_follows_renames_and_removals() {
+        let rules = Rules {
+            all_tags: vec!["a".into()],
+            tag_only: vec!["a".into()],
+            ..Rules::default()
+        };
+        let renamed = rules.map_tags(|_| "b".to_owned());
+        assert_eq!(renamed.tag_only, ["b"]);
+        assert_eq!(renamed.without_tag("b").tag_only, Vec::<String>::new());
+    }
+
+    #[test]
+    fn rules_from_older_builds_reach_the_tags_below() {
+        let rules: Rules = serde_json::from_str(r#"{"allTags":["Genre/House"]}"#).expect("json");
+        assert_eq!(rules.tag_only, Vec::<String>::new());
+        assert_eq!(resolve(&rules, &library(), 0), [1, 2, 3, 5]);
     }
 
     #[test]

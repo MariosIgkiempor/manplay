@@ -48,7 +48,13 @@ import {
 	usbExportPreview,
 	usbExportSelection,
 } from "#/lib/api.ts";
-import { EMPTY_SELECTION, plural, tagPlaylistName } from "#/lib/export-selection.ts";
+import {
+	type ChosenTag,
+	chosenTags,
+	EMPTY_SELECTION,
+	plural,
+	tagPlaylistName,
+} from "#/lib/export-selection.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { baseName } from "#/lib/fs-path.ts";
 import { WELL } from "#/lib/page-layout.ts";
@@ -103,13 +109,13 @@ interface Estimate {
 function chosenSongs(
 	fromPlaylists: readonly Track[],
 	library: readonly Track[],
-	tags: readonly string[],
+	tags: readonly ChosenTag[],
 	fromSmart: readonly number[],
 ): Map<number, number> {
 	const songs = new Map(fromPlaylists.map((t) => [t.id, t.size]));
 	const smart = new Set(fromSmart);
 	for (const t of library) {
-		if (smart.has(t.id) || tags.some((name) => trackHasTag(t, name))) {
+		if (smart.has(t.id) || tags.some((tag) => trackHasTag(t, tag.name, tag.reach))) {
 			songs.set(t.id, t.size);
 		}
 	}
@@ -122,7 +128,7 @@ function chosenSongs(
  */
 function useEstimate(
 	playlistIds: readonly number[],
-	tags: readonly string[],
+	tags: readonly ChosenTag[],
 	smart: readonly SmartRules[],
 	library: UsbLibrary | undefined,
 ): Estimate {
@@ -401,6 +407,7 @@ function startingSelection(
 	return {
 		playlists: playlists.filter((p) => onDrive.has(p.name)).map((p) => p.id),
 		tags: tags.filter((t) => onDrive.has(tagPlaylistName(t.name))).map((t) => t.name),
+		tagOnly: [],
 		smart: [],
 		usbMode: "add",
 		usbOutputs: EMPTY_SELECTION.usbOutputs,
@@ -459,7 +466,7 @@ function useUsbExport(drive: UsbDrive, library: UsbLibrary | undefined, open: bo
 	const chosenSmart = (smart.data ?? []).filter((p) => selection.smart.includes(p.id));
 	const estimate = useEstimate(
 		open ? selection.playlists : [],
-		open ? selection.tags : [],
+		open ? chosenTags(selection) : [],
 		open ? chosenSmart.map((p) => p.rules) : [],
 		library,
 	);

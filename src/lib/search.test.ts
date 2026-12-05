@@ -128,3 +128,25 @@ describe("suggest", () => {
 		expect(groups[0]?.items[0]?.pill.id).toBe(3);
 	});
 });
+
+describe("a tag pill without its subtags", () => {
+	const nested = [
+		track(1, "A", "One", ["Genre/House"]),
+		track(2, "B", "Two", ["Genre/House/Deep"]),
+	];
+	it.each<{ name: string; pill: Pill; expected: number[] }>([
+		{ name: "with subtags by default", pill: tagPill("Genre/House"), expected: [1, 2] },
+		{
+			name: "with subtags when asked",
+			pill: { ...tagPill("Genre/House"), reach: "withSubtags" },
+			expected: [1, 2],
+		},
+		{
+			name: "the tag alone",
+			pill: { ...tagPill("Genre/House"), reach: "tagOnly" },
+			expected: [1],
+		},
+	])("$name", ({ pill, expected }) => {
+		expect(ids(filterTracks(nested, [pill], "", new Map()))).toEqual(expected);
+	});
+});

@@ -1,10 +1,11 @@
 import type { AddedRule, SmartRules } from "#/lib/api.ts";
-import { tagLeaf } from "#/lib/tag-tree.ts";
+import { type TagReach, tagLeaf } from "#/lib/tag-tree.ts";
 
 export const EMPTY_RULES: SmartRules = {
 	allTags: [],
 	anyTags: [],
 	noneTags: [],
+	tagOnly: [],
 	added: null,
 	bpmMin: null,
 	bpmMax: null,
@@ -25,6 +26,7 @@ export function sameRules(a: SmartRules, b: SmartRules): boolean {
 			r.allTags,
 			r.anyTags,
 			r.noneTags,
+			r.tagOnly.map((t) => t.toLowerCase()).sort(),
 			r.added && Object.entries(r.added).sort(),
 			r.bpmMin,
 			r.bpmMax,
@@ -45,10 +47,29 @@ export function ruleTagLabel(name: string): string {
 	return isUnknownTag(name) ? "Unknown tag" : tagLeaf(name);
 }
 
+/** How far a rule's tag entry reaches: the tag alone, or the tags below it too. */
+export function tagReachIn(r: SmartRules, tag: string): TagReach {
+	const t = tag.toLowerCase();
+	return r.tagOnly.some((x) => x.toLowerCase() === t) ? "tagOnly" : "withSubtags";
+}
+
+/** The rules with `tag` reaching only itself, or the tags below it too. */
+export function setTagReach(r: SmartRules, tag: string, reach: TagReach): SmartRules {
+	const t = tag.toLowerCase();
+	const rest = r.tagOnly.filter((x) => x.toLowerCase() !== t);
+	return { ...r, tagOnly: reach === "tagOnly" ? [...rest, tag] : rest };
+}
+
+/** A rule tag's label, saying when it leaves out the tags below it. */
+function ruleTagWords(r: SmartRules, tag: string): string {
+	const label = ruleTagLabel(tag);
+	return tagReachIn(r, tag) === "tagOnly" ? `${label} (no subtags)` : label;
+}
+
 /** A name from the rules: the ALL tags' last levels joined with "+", then the ANY ones. */
 export function autoName(r: SmartRules): string {
-	const all = r.allTags.map(ruleTagLabel);
-	const any = r.anyTags.map(ruleTagLabel);
+	const all = r.allTags.map((t) => ruleTagWords(r, t));
+	const any = r.anyTags.map((t) => ruleTagWords(r, t));
 	const parts = [...all, ...(any.length > 0 ? [any.join(" or ")] : [])];
 	return parts.length > 0 ? parts.join(" + ") : "New smart playlist";
 }
@@ -164,7 +185,13 @@ export function placeTag(r: SmartRules, tag: string, role: TagRole): SmartRules 
 
 export function removeTag(r: SmartRules, tag: string): SmartRules {
 	const drop = (names: readonly string[]) => names.filter((x) => x !== tag);
-	return { ...r, allTags: drop(r.allTags), anyTags: drop(r.anyTags), noneTags: drop(r.noneTags) };
+	return {
+		...r,
+		allTags: drop(r.allTags),
+		anyTags: drop(r.anyTags),
+		noneTags: drop(r.noneTags),
+		tagOnly: drop(r.tagOnly),
+	};
 }
 
 /** A filter on something other than tags. */
@@ -180,13 +207,14 @@ export const DEVICE_ONLY_FILTERS: Record<FilterKind, boolean> = { added: true, b
 /** A piece of the rule sentence: plain words, a tag in its group's colours, or a filter. */
 export type Part =
 	| { text: string }
-	| { tag: string; role: TagRole }
+	| { tag: string; role: TagRole; reach: TagReach }
 	| { filter: FilterKind; text: string };
 
-function tagParts(names: readonly string[], role: TagRole, conj: "and" | "or"): Part[] {
+function tagParts(r: SmartRules, role: TagRole, conj: "and" | "or"): Part[] {
+	const names = r[ROLE_FIELD[role]];
 	return names.flatMap((tag, i) => {
 		const sep = i === 0 ? [] : [{ text: i === names.length - 1 ? ` ${conj} ` : ", " }];
-		return [...sep, { tag, role }];
+		return [...sep, { tag, role, reach: tagReachIn(r, tag) }];
 	});
 }
 
@@ -197,15 +225,15 @@ export function describeParts(
 ): Part[] {
 	const segments: Part[][] = [];
 	if (r.allTags.length > 0 || r.anyTags.length > 0) {
-		const seg: Part[] = [{ text: "tagged " }, ...tagParts(r.allTags, "all", "and")];
+		const seg: Part[] = [{ text: "tagged " }, ...tagParts(r, "all", "and")];
 		if (r.anyTags.length > 0) {
 			seg.push({ text: r.allTags.length > 0 ? " and at least one of " : "" });
-			seg.push(...tagParts(r.anyTags, "any", "or"));
+			seg.push(...tagParts(r, "any", "or"));
 		}
 		segments.push(seg);
 	}
 	if (r.noneTags.length > 0) {
-		segments.push([{ text: "not tagged " }, ...tagParts(r.noneTags, "none", "or")]);
+		segments.push([{ text: "not tagged " }, ...tagParts(r, "none", "or")]);
 	}
 	const added = addedWords(r.added, formatDate);
 	if (added) {
@@ -230,6 +258,6 @@ export function describeRules(
 	formatDate: (unix: number) => string = shortDate,
 ): string {
 	return describeParts(r, formatDate)
-		.map((p) => ("tag" in p ? ruleTagLabel(p.tag) : p.text))
+		.map((p) => ("tag" in p ? ruleTagWords(r, p.tag) : p.text))
 		.join("");
 }

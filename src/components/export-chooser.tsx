@@ -1,7 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, ListMusic, Sparkles, Tag as TagIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { CheckList, CheckRow, Filter, LinkButton, TagTree } from "#/components/check-list.tsx";
+import {
+	CheckList,
+	CheckRow,
+	Filter,
+	LinkButton,
+	type TagReachChoice,
+	TagTree,
+} from "#/components/check-list.tsx";
 import { FrameSection } from "#/components/frame.tsx";
 import { EmptyLine, ErrorLine } from "#/components/page.tsx";
 import { SmartPicker } from "#/components/smart-playlists.tsx";
@@ -14,7 +21,13 @@ import {
 	type Playlist,
 	type Tag,
 } from "#/lib/api.ts";
-import { plural, tagPlaylistName } from "#/lib/export-selection.ts";
+import {
+	exportTagReach,
+	plural,
+	tagPlaylistName,
+	withExportTagReach,
+	withExportTags,
+} from "#/lib/export-selection.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -111,11 +124,13 @@ function TagPicker({
 	chosen,
 	noteFor,
 	onChange,
+	reach,
 }: {
 	tags: readonly Tag[];
 	chosen: readonly string[];
 	noteFor: (playlistName: string) => string | undefined;
 	onChange: (next: string[]) => void;
+	reach: TagReachChoice;
 }) {
 	if (tags.length === 0) {
 		return <EmptyLine>No tagged songs yet</EmptyLine>;
@@ -124,7 +139,7 @@ function TagPicker({
 		<div className="space-y-2">
 			<PickerHeader
 				hint={
-					<Facts label="Each tag becomes a playlist of its songs, including tags below it">
+					<Facts label="Each tag becomes a playlist of its songs, including tags below it unless you turn off its subtags button">
 						<Fact tone="changed">Each tag → a playlist</Fact>
 						<Fact>Includes tags below it</Fact>
 					</Facts>
@@ -139,6 +154,7 @@ function TagPicker({
 				selected={chosen}
 				onChange={onChange}
 				noteFor={(n) => noteFor(tagPlaylistName(n.name))}
+				reach={reach}
 			/>
 		</div>
 	);
@@ -274,7 +290,11 @@ export function ExportChooser({
 					noteFor={(name) =>
 						chosenNames.has(name) ? "Same name as a chosen playlist" : replaceNote(name)
 					}
-					onChange={(next) => onChange({ ...selection, tags: next })}
+					onChange={(next) => onChange(withExportTags(selection, next))}
+					reach={{
+						of: (tag) => exportTagReach(selection, tag),
+						set: (tag, next) => onChange(withExportTagReach(selection, tag, next)),
+					}}
 				/>
 			)}
 			{tab === "smart" && (

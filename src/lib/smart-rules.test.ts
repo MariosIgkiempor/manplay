@@ -9,9 +9,12 @@ import {
 	hasRules,
 	isUnknownTag,
 	placeTag,
+	removeTag,
 	roleOf,
 	ruleTagLabel,
 	sameRules,
+	setTagReach,
+	tagReachIn,
 	withAddedKind,
 } from "#/lib/smart-rules.ts";
 
@@ -115,5 +118,27 @@ describe("filters on data only this device has", () => {
 	it("marks the added date and not the tempo", () => {
 		expect(DEVICE_ONLY_FILTERS.added).toBe(true);
 		expect(DEVICE_ONLY_FILTERS.bpm).toBe(false);
+	});
+});
+
+describe("a tag without its subtags", () => {
+	const house = { ...EMPTY_RULES, allTags: ["Genre/House"] };
+	const alone = setTagReach(house, "Genre/House", "tagOnly");
+
+	it.each([
+		["a tag nobody changed", house, "withSubtags"],
+		["a tag set alone", alone, "tagOnly"],
+		["a tag set alone, any case", setTagReach(house, "genre/house", "tagOnly"), "tagOnly"],
+		["a tag set back", setTagReach(alone, "Genre/House", "withSubtags"), "withSubtags"],
+		["a removed tag", removeTag(alone, "Genre/House"), "withSubtags"],
+		["a tag moved to another group", placeTag(alone, "Genre/House", "none"), "tagOnly"],
+	])("%s", (_, rules, reach) => {
+		expect(tagReachIn(rules, "Genre/House")).toBe(reach);
+	});
+
+	it("is told apart by sameRules and named in the sentence", () => {
+		expect(sameRules(house, alone)).toBe(false);
+		expect(describeRules(alone)).toBe("Songs tagged House (no subtags)");
+		expect(autoName(alone)).toBe("House (no subtags)");
 	});
 });

@@ -25,6 +25,7 @@ import { LocalTagsDialog } from "#/components/item-sharing.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { Picker, type PickerOption } from "#/components/picker.tsx";
 import { SaveState } from "#/components/save-state.tsx";
+import { SubtagsButton } from "#/components/subtags-toggle.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { DateField } from "#/components/ui/date-field.tsx";
 import { Fact, Facts, MoreInfo } from "#/components/ui/facts.tsx";
@@ -63,10 +64,12 @@ import {
 	roleOf,
 	ruleTagLabel,
 	sameRules,
+	setTagReach,
 	type TagRole,
+	tagReachIn,
 	withAddedKind,
 } from "#/lib/smart-rules.ts";
-import { TAG_SEP, tagLeaf } from "#/lib/tag-tree.ts";
+import { hasSubtags, TAG_SEP, type TagReach, tagLeaf } from "#/lib/tag-tree.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { useAutosave } from "#/lib/unsaved.tsx";
 import {
@@ -287,8 +290,23 @@ const ROLES: Record<
 	},
 };
 
-/** A chosen tag in a group's input. */
-function RoleChip({ tag, role, onRemove }: { tag: string; role: TagRole; onRemove: () => void }) {
+/**
+ * A chosen tag in a group's input. A tag with subtags has a button to leave their songs out.
+ */
+function RoleChip({
+	tag,
+	role,
+	reach,
+	onReach,
+	onRemove,
+}: {
+	tag: string;
+	role: TagRole;
+	reach: TagReach;
+	/** Absent when the tag has no subtags. */
+	onReach: ((reach: TagReach) => void) | undefined;
+	onRemove: () => void;
+}) {
 	return (
 		<span
 			className={cn(
@@ -297,6 +315,7 @@ function RoleChip({ tag, role, onRemove }: { tag: string; role: TagRole; onRemov
 			)}
 		>
 			<TagPath name={tag} />
+			{onReach && <SubtagsButton tag={tag} reach={reach} onChange={onReach} />}
 			<button
 				type="button"
 				onClick={onRemove}
@@ -318,6 +337,7 @@ function RuleTags({
 	group,
 	onPick,
 	onRemove,
+	onReach,
 	placeholder,
 	autoFocus = false,
 }: {
@@ -325,6 +345,7 @@ function RuleTags({
 	group: TagRole;
 	onPick: (tag: string) => void;
 	onRemove: (tag: string) => void;
+	onReach: (tag: string, reach: TagReach) => void;
 	placeholder: string;
 	autoFocus?: boolean;
 }) {
@@ -375,7 +396,15 @@ function RuleTags({
 						{i > 0 && (
 							<span className="px-0.5 text-muted-foreground text-xs">{ROLES[group].join}</span>
 						)}
-						<RoleChip tag={name} role={group} onRemove={() => onRemove(name)} />
+						<RoleChip
+							tag={name}
+							role={group}
+							reach={tagReachIn(rules, name)}
+							onReach={
+								hasSubtags(tags.data ?? [], name) ? (reach) => onReach(name, reach) : undefined
+							}
+							onRemove={() => onRemove(name)}
+						/>
 					</React.Fragment>
 				))}
 				<input
@@ -479,6 +508,7 @@ function TagGroup({
 				placeholder={placeholder}
 				onPick={(tag) => setRules(placeTag(rules, tag, group))}
 				onRemove={(tag) => setRules(removeTag(rules, tag))}
+				onReach={(tag, reach) => setRules(setTagReach(rules, tag, reach))}
 			/>
 		</div>
 	);
@@ -712,6 +742,7 @@ function SentencePart({ part }: { part: Part }) {
 		return (
 			<RuleWord icon={look.icon} className={look.text} title={part.tag}>
 				{ruleTagLabel(part.tag)}
+				{part.reach === "tagOnly" && <span className="font-normal"> (no subtags)</span>}
 			</RuleWord>
 		);
 	}
@@ -779,7 +810,7 @@ function TagSection({ rules, setRules }: SectionProps) {
 			<TagGroup group="none" rules={rules} setRules={setRules} placeholder="e.g. vocal" />
 			<Facts
 				className="pt-1"
-				label="Empty groups are ignored. A tag also covers the tags under it, so Genre covers Genre › House."
+				label="Empty groups are ignored. A tag also covers the tags under it, so Genre covers Genre › House, unless you turn off its subtags button."
 			>
 				<Fact>Empty groups ignored</Fact>
 				<Fact>Genre covers Genre › House</Fact>

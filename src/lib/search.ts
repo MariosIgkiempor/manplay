@@ -1,6 +1,6 @@
 import type { Playlist, Tag, Track } from "#/lib/api.ts";
 import { splitNames } from "#/lib/names.ts";
-import { trackHasTag } from "#/lib/tag-tree.ts";
+import { type TagReach, trackHasTag } from "#/lib/tag-tree.ts";
 
 export type PillKind = "artist" | "song" | "playlist" | "tag" | "untagged";
 
@@ -12,6 +12,8 @@ export interface Pill {
 	kind: PillKind;
 	label: string;
 	id: string | number;
+	/** A tag pill: whether it also finds the songs of the tags below it (the default). */
+	reach?: TagReach;
 }
 
 export const pillKey = (p: Pill): string => `${p.kind}:${p.id}`;
@@ -42,7 +44,7 @@ function matchesPill(t: Track, p: Pill, members: PlaylistMembers): boolean {
 		case "playlist":
 			return members.get(Number(p.id))?.has(t.id) ?? false;
 		case "tag":
-			return trackHasTag(t, String(p.id));
+			return trackHasTag(t, String(p.id), p.reach ?? "withSubtags");
 		case "untagged":
 			return isUntagged(t);
 	}

@@ -26,6 +26,7 @@ const NO_RULES = {
 	allTags: [],
 	anyTags: [],
 	noneTags: [],
+	tagOnly: [],
 	added: null,
 	bpmMin: null,
 	bpmMax: null,

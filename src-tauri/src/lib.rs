@@ -2634,7 +2634,7 @@ fn jellyfin_wanted(
             });
         }
     }
-    for p in db::export_tag_playlists(conn, &selection.tags)? {
+    for p in db::export_tag_playlists(conn, selection)? {
         out.push(Wanted {
             key: PlaylistKey(format!("tag:{}", p.name.to_lowercase())),
             name: p.name.replace('/', " › "),
@@ -3072,7 +3072,7 @@ fn usb_playlists(
             name: p.name.clone(),
             track_ids: p.track_ids.clone(),
         });
-    let tags = db::export_tag_playlists(conn, &selection.tags)?
+    let tags = db::export_tag_playlists(conn, selection)?
         .into_iter()
         .filter(|p| !p.track_ids.is_empty())
         .map(|p| usb_export::SourcePlaylist {

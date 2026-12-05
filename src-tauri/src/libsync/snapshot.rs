@@ -176,7 +176,7 @@ const ITEM_ENTITIES: [(&str, &str); 3] = [
 /// so the rules stay right when the `_merge` tombstone is dropped.
 fn follow_merges(conn: &Connection, mut rules: Value) -> Result<Value, Error> {
     if let Some(object) = rules.as_object_mut() {
-        for key in ["allTags", "anyTags", "noneTags"] {
+        for key in ["allTags", "anyTags", "noneTags", "tagOnly"] {
             let Some(list) = object.get_mut(key).and_then(Value::as_array_mut) else {
                 continue;
             };

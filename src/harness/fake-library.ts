@@ -388,7 +388,15 @@ export function buildPlaylists(tracks: readonly Track[]): FakePlaylist[] {
 }
 
 export function buildSmartPlaylists(): SmartListing[] {
-	const none = { allTags: [], anyTags: [], noneTags: [], added: null, bpmMin: null, bpmMax: null };
+	const none = {
+		allTags: [],
+		anyTags: [],
+		noneTags: [],
+		tagOnly: [],
+		added: null,
+		bpmMin: null,
+		bpmMax: null,
+	};
 	return [
 		{
 			id: 1,

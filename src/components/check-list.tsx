@@ -2,10 +2,11 @@ import { ChevronRight, Tag as TagIcon } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyLine } from "#/components/page.tsx";
 import { SearchField } from "#/components/search-field.tsx";
+import { SubtagsButton } from "#/components/subtags-toggle.tsx";
 import type { Tag } from "#/lib/api.ts";
 import { WELL } from "#/lib/page-layout.ts";
 import { setTagTree, type TagCheck, tagCheck } from "#/lib/rekordbox-selection.ts";
-import { buildTagTree, type TagNode } from "#/lib/tag-tree.ts";
+import { buildTagTree, type TagNode, type TagReach } from "#/lib/tag-tree.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** The scrolling box a list of check rows sits in. */
@@ -24,6 +25,7 @@ export function CheckRow({
 	note,
 	indent = 0,
 	lead,
+	trail,
 	icon,
 }: {
 	state: TagCheck;
@@ -34,6 +36,8 @@ export function CheckRow({
 	note?: string | undefined;
 	indent?: number;
 	lead?: ReactNode;
+	/** A control after the row's label, outside it so pressing it leaves the box alone. */
+	trail?: ReactNode;
 	icon: ReactNode;
 }) {
 	const box = useRef<HTMLInputElement>(null);
@@ -68,6 +72,7 @@ export function CheckRow({
 				</span>
 				<span className="shrink-0 text-muted-foreground text-xs tabular-nums">{detail}</span>
 			</label>
+			{trail}
 		</div>
 	);
 }
@@ -105,6 +110,12 @@ export function Filter({
 	return <SearchField value={value} onChange={onChange} placeholder={label} />;
 }
 
+/** How far each chosen tag reaches, and the means to change it. */
+export interface TagReachChoice {
+	of: (tag: string) => TagReach;
+	set: (tag: string, reach: TagReach) => void;
+}
+
 function TagRows({
 	nodes,
 	depth,
@@ -114,6 +125,7 @@ function TagRows({
 	onChange,
 	flat,
 	noteFor,
+	reach,
 }: {
 	nodes: TagNode[];
 	depth: number;
@@ -123,7 +135,9 @@ function TagRows({
 	onChange: (node: TagNode, on: boolean) => void;
 	flat: boolean;
 	noteFor?: ((node: TagNode) => string | undefined) | undefined;
+	reach?: TagReachChoice | undefined;
 }) {
+	const chosen = new Set(selected.map((t) => t.toLowerCase()));
 	return nodes.map((n) => {
 		const key = n.name.toLowerCase();
 		const hasKids = n.children.length > 0 && !flat;
@@ -137,6 +151,17 @@ function TagRows({
 					icon={<TagIcon className="size-4" />}
 					state={tagCheck(selected, n)}
 					onChange={(on) => onChange(n, on)}
+					trail={
+						reach &&
+						n.children.length > 0 &&
+						chosen.has(key) && (
+							<SubtagsButton
+								tag={n.name}
+								reach={reach.of(n.name)}
+								onChange={(next) => reach.set(n.name, next)}
+							/>
+						)
+					}
 					lead={
 						hasKids && (
 							<button
@@ -163,6 +188,7 @@ function TagRows({
 						onChange={onChange}
 						flat={flat}
 						noteFor={noteFor}
+						reach={reach}
 					/>
 				)}
 			</div>
@@ -179,11 +205,14 @@ export function TagTree({
 	selected,
 	onChange,
 	noteFor,
+	reach,
 }: {
 	tags: readonly Tag[];
 	selected: readonly string[];
 	onChange: (names: string[]) => void;
 	noteFor?: (node: TagNode) => string | undefined;
+	/** Lets a chosen tag with subtags leave their songs out. */
+	reach?: TagReachChoice;
 }) {
 	const [filter, setFilter] = useState("");
 	const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
@@ -222,6 +251,7 @@ export function TagTree({
 					onChange={(node, on) => onChange(setTagTree(selected, node, on))}
 					flat={needle !== ""}
 					noteFor={noteFor}
+					reach={reach}
 				/>
 				{needle && matches.length === 0 && <EmptyLine>No tag matches</EmptyLine>}
 			</CheckList>

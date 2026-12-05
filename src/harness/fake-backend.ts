@@ -16,7 +16,7 @@ import type {
 	Track,
 	TrackAnalysis,
 } from "#/lib/api.ts";
-import { tagWithin } from "#/lib/tag-tree.ts";
+import { tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import {
 	buildAnalysis,
 	buildPlaylists,
@@ -78,7 +78,7 @@ type Args = ReadonlyMap<string, unknown>;
 type Command = (args: Args) => unknown;
 
 /** The layout of the library database the real backend reads (`db::SCHEMA_VERSION`). */
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 3;
 
 interface State {
 	/** A newer manplay set up the library, so the backend left it closed. */
@@ -194,12 +194,10 @@ function libraryFolder(path: unknown): string[] {
 		.filter((part) => part !== "");
 }
 
-function tagMatches(track: Track, name: string): boolean {
-	const wanted = name.toLowerCase();
-	return track.tags.some((tag) => {
-		const have = tag.toLowerCase();
-		return have === wanted || have.startsWith(`${wanted}/`);
-	});
+/** Whether the song has a rule's tag entry, as far as the rules let it reach. */
+function ruleTagMatches(track: Track, rules: SmartRules, name: string): boolean {
+	const alone = rules.tagOnly.some((t) => t.toLowerCase() === name.toLowerCase());
+	return trackHasTag(track, name, alone ? "tagOnly" : "withSubtags");
 }
 
 function addedMatches(track: Track, rules: SmartRules): boolean {
@@ -230,9 +228,10 @@ function bpmMatches(track: Track, rules: SmartRules): boolean {
 
 function smartMatches(track: Track, rules: SmartRules): boolean {
 	return (
-		rules.allTags.every((tag) => tagMatches(track, tag)) &&
-		(rules.anyTags.length === 0 || rules.anyTags.some((tag) => tagMatches(track, tag))) &&
-		!rules.noneTags.some((tag) => tagMatches(track, tag)) &&
+		rules.allTags.every((tag) => ruleTagMatches(track, rules, tag)) &&
+		(rules.anyTags.length === 0 ||
+			rules.anyTags.some((tag) => ruleTagMatches(track, rules, tag))) &&
+		!rules.noneTags.some((tag) => ruleTagMatches(track, rules, tag)) &&
 		addedMatches(track, rules) &&
 		bpmMatches(track, rules)
 	);

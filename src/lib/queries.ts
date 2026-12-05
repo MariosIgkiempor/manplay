@@ -121,7 +121,7 @@ import {
 } from "#/lib/api.ts";
 import { bumpArt } from "#/lib/art-version.ts";
 import type { CoverWrite, LookupWrite } from "#/lib/tag-lookup.ts";
-import { tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
+import { type TagReach, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { undoCoverChange, undoTagWrite } from "#/lib/undo-entries.ts";
 
 /**
@@ -188,7 +188,10 @@ function nameBeforeMove(hold: TagMoveHold, name: TagName): TagName | null {
  * the library is read again, these are the songs the tag had under its old name (and those
  * already under the new one), so the page never shows the tag as empty on the way.
  */
-export function useTagSongs(name: TagName): {
+export function useTagSongs(
+	name: TagName,
+	reach: TagReach = "withSubtags",
+): {
 	songs: Track[];
 	isPending: boolean;
 	/** What the tag is still called in the lists not yet read again: its old name during a move. */
@@ -199,10 +202,12 @@ export function useTagSongs(name: TagName): {
 	const before = hold ? nameBeforeMove(hold, name) : null;
 	const songs = useMemo(() => {
 		if (hold && before !== null) {
-			return hold.tracks.filter((t) => trackHasTag(t, before) || trackHasTag(t, name));
+			return hold.tracks.filter(
+				(t) => trackHasTag(t, before, reach) || trackHasTag(t, name, reach),
+			);
 		}
-		return (tracks.data ?? []).filter((t) => trackHasTag(t, name));
-	}, [tracks.data, hold, before, name]);
+		return (tracks.data ?? []).filter((t) => trackHasTag(t, name, reach));
+	}, [tracks.data, hold, before, name, reach]);
 	return { songs, isPending: tracks.isPending && before === null, listedAs: before ?? name };
 }
 
