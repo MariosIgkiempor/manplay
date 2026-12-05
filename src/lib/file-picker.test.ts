@@ -31,10 +31,10 @@ const PICTURE: FilePick = {
 };
 const SAVE: SavePick = {
 	kind: "save",
-	purpose: "library",
+	purpose: "rekordbox",
 	title: "Save",
 	confirmLabel: "Save",
-	defaultName: "manplay-library.xml",
+	defaultName: "manplay-rekordbox.xml",
 	extension: "xml",
 };
 

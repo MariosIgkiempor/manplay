@@ -42,6 +42,7 @@ import { type GroupRows, groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
 import { type DestinationStatus, destinationStatus } from "#/lib/sync-status.ts";
 import { useAddImportFolder, useImportFolders, useImportNewCount } from "#/lib/use-import.ts";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
+import { useRekordbox } from "#/lib/use-rekordbox.ts";
 import { useUsbDrives } from "#/lib/use-usb.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -306,6 +307,7 @@ function ExportItems({ rows }: { rows: GroupRows }) {
 	const scans = useSyncScans().data;
 	const targets = useSyncTargets().data ?? [];
 	const drives = useUsbDrives().data ?? [];
+	const rekordbox = useRekordbox().status.data;
 	const progress = useSyncProgress();
 	const syncing = new Set([...progress.values()].map((p) => p.targetId));
 	const { start } = useSyncActions();
@@ -377,6 +379,18 @@ function ExportItems({ rows }: { rows: GroupRows }) {
 				);
 			})}
 			{removal.dialog}
+			{rowsShown(rows, rekordbox?.path ? [rekordbox.path] : [], () =>
+				Boolean(matchRoute({ to: "/export/rekordbox" })),
+			).map((path) => (
+				<ChildRow
+					key={path}
+					brand="rekordbox"
+					label="rekordbox XML"
+					title={path}
+					active={Boolean(matchRoute({ to: "/export/rekordbox" }))}
+					onOpen={() => void navigate({ to: "/export/rekordbox" })}
+				/>
+			))}
 			{rowsShown(rows, drives, (d) =>
 				Boolean(matchRoute({ to: "/export/usb", search: { mount: d.mount } })),
 			).map((d) => (
