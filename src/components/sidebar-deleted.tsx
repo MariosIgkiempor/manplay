@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowDownToLine, History } from "lucide-react";
+import { ArrowDownToLine, History, ScrollText } from "lucide-react";
 import { RowCount, RowTrailing } from "#/components/sidebar-parts.tsx";
 import { pageRow, rowBase, rowClass, useRowMatch } from "#/components/sidebar-row.ts";
 import { compactCount } from "#/lib/format.ts";
 import {
+	useEditHistoryDevices,
 	useFileRemovals,
 	useLibrarySyncStatus,
 	useRecentlyDeleted,
@@ -53,6 +54,29 @@ export function SidebarLibraryChanges() {
 						<span className="text-warning">{compactCount(held)}</span>
 					</RowTrailing>
 				)}
+			</Link>
+		</div>
+	);
+}
+
+/**
+ * Under Organise while the library is shared, or while edits from when it was are kept: every
+ * edit to the shared library's data, with who made it.
+ */
+export function SidebarEditHistory() {
+	const active = !!useRowMatch()({ to: "/history" });
+	const sharing = useSharingOn();
+	const kept = (useEditHistoryDevices().data?.length ?? 0) > 0;
+	if (!(sharing || kept)) {
+		return null;
+	}
+	return (
+		<div className={rowClass(active)}>
+			<Link to="/history" className={rowBase} {...pageRow("History")}>
+				<span className="[&_svg]:size-4">
+					<ScrollText />
+				</span>
+				<span className="truncate">History</span>
 			</Link>
 		</div>
 	);

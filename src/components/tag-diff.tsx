@@ -3,6 +3,7 @@ import { useState } from "react";
 import { PropertyRow } from "#/components/property-row.tsx";
 import { type FieldDiff, fieldDiff, type TagPart, tagDiffs } from "#/lib/tag-change.ts";
 import { labelOf, type TagChange } from "#/lib/tag-preview.ts";
+import { diffText, trimmed } from "#/lib/text-diff.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Names of the changed tags, as short as fits: `Genre, BPM, Key +2`. */
@@ -12,25 +13,67 @@ function summary(changes: readonly TagChange[]): string {
 	return names.length > 3 ? `${shown} +${names.length - 3}` : shown;
 }
 
-const LOOK: Record<TagPart["kind"], string> = {
+type PillKind = Exclude<TagPart["kind"], "renamed">;
+
+const LOOK: Record<PillKind, string> = {
 	kept: "bg-muted text-muted-foreground",
 	added: "bg-success/15 font-medium text-success",
 	removed: "bg-destructive/10 text-destructive line-through decoration-destructive/50",
-	renamed: "bg-warning/15",
 };
 
-const SPOKEN: Record<TagPart["kind"], string> = {
+const SPOKEN: Record<PillKind, string> = {
 	kept: "kept",
 	added: "added",
 	removed: "removed",
-	renamed: "renamed",
 };
 
+const MARK_REMOVED =
+	"rounded-sm bg-destructive/10 px-0.5 text-destructive line-through decoration-destructive/50";
+const MARK_ADDED = "rounded-sm bg-success/15 px-0.5 font-medium text-success";
+
+/** `text` with the part between its end spaces marked as `look`. */
+function Mark({ text, look }: { text: string; look: string }) {
+	const [lead, marked, trail] = trimmed(text);
+	return (
+		<>
+			{lead}
+			{marked && <span className={look}>{marked}</span>}
+			{trail}
+		</>
+	);
+}
+
 /**
- * One value of a changed tag: green when added, red and struck when removed, orange with
- * old → new when renamed, plain when it stays.
+ * A value changed in place, on one line: what stays plain, what was taken out struck in red and
+ * what was put in green. A value that shares no words with the old one reads old (struck) then
+ * new, so a long title stays readable instead of filling a pill twice.
+ */
+function ChangedText({ from, to }: { from: string; to: string }) {
+	const { before, removed, added, after } = diffText(from, to);
+	return (
+		<span className="break-words text-xs leading-snug">
+			<span className="sr-only">
+				changed from {from} to {to}
+			</span>
+			<span aria-hidden="true">
+				{before}
+				<Mark text={removed} look={MARK_REMOVED} />
+				{removed.trim() && added.trim() && " "}
+				<Mark text={added} look={MARK_ADDED} />
+				{after}
+			</span>
+		</span>
+	);
+}
+
+/**
+ * One value of a changed tag: a green pill when added, red and struck when removed, plain when it
+ * stays; changed in place, the old and new text on one line with only the difference marked.
  */
 export function TagPartPill({ part }: { part: TagPart }) {
+	if (part.kind === "renamed") {
+		return <ChangedText from={part.from} to={part.to} />;
+	}
 	return (
 		<span
 			className={cn(
@@ -39,20 +82,7 @@ export function TagPartPill({ part }: { part: TagPart }) {
 			)}
 		>
 			<span className="sr-only">{SPOKEN[part.kind]}: </span>
-			{part.kind === "renamed" ? (
-				<>
-					<span className="text-muted-foreground line-through decoration-muted-foreground/50">
-						{part.from}
-					</span>
-					<span aria-hidden="true" className="mx-1 text-muted-foreground">
-						→
-					</span>
-					<span className="sr-only"> to </span>
-					<span className="font-medium text-warning">{part.to}</span>
-				</>
-			) : (
-				part.value
-			)}
+			{part.value}
 		</span>
 	);
 }

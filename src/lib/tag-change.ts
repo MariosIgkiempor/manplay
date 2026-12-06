@@ -25,7 +25,7 @@ export function classifyTagChange(from: TagValue, to: TagValue): TagChangeKind |
 
 /**
  * One value of a changed tag, as a pill: kept as it was, added (green), removed (red), or
- * renamed from one value to another (orange).
+ * changed in place from one value to another (only the difference marked).
  */
 export type TagPart =
 	| { kind: "kept"; value: string }

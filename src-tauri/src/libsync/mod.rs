@@ -19,6 +19,7 @@ pub mod entities;
 pub mod files;
 pub mod folder;
 pub mod frac;
+pub mod history;
 pub mod identity;
 pub mod journal;
 pub mod keep;

@@ -145,10 +145,14 @@ export function onAnalysisFinished(handler: () => void): Promise<() => void> {
 	return listen("analysis-finished", () => handler());
 }
 
-const analysisProgressSchema = z.object({
+export const analysisProgressSchema = z.object({
 	phase: z.enum(["analyzing", "saving"]),
 	done: int,
 	total: int,
+	/** Songs that could not be analysed or saved so far. */
+	failed: int,
+	/** While analysing, the file just finished; while saving, the file being written. */
+	current: z.string().nullable(),
 });
 
 export type AnalysisProgress = z.infer<typeof analysisProgressSchema>;
@@ -660,7 +664,14 @@ export function onWaveformProgress(onProgress: (p: WaveformProgress) => void) {
 	return listen("waveform-progress", (e) => onProgress(waveformProgressSchema.parse(e.payload)));
 }
 
-export const songFetchProgressSchema = z.object({ done: int, total: int });
+export const songFetchProgressSchema = z.object({
+	done: int,
+	total: int,
+	/** Songs that could not be downloaded so far. */
+	failed: int,
+	/** The song coming down now, as its path below the library folder. */
+	current: z.string().nullable(),
+});
 
 /** How far the download of songs other devices added is; a `total` of 0 says none is running. */
 export type SongFetchProgress = z.infer<typeof songFetchProgressSchema>;
@@ -1074,6 +1085,97 @@ export async function syncHistory(limit: number): Promise<SyncRun[]> {
 	return z.array(runSchema).parse(await invoke("sync_history", { limit }));
 }
 
+export const runFileSchema = z.object({
+	/** Its place in the order the run got to the files. */
+	n: int.nonnegative(),
+	/** What the run did to it: `upload`, `replace`, `move`, `delete`, `update`, `merge`,
+	 * `conflict` or `sidecar`. */
+	kind: z.enum(["upload", "replace", "move", "delete", "update", "merge", "conflict", "sidecar"]),
+	/** Its place below the destination folder. */
+	path: z.string(),
+	/** Move only: where it was. */
+	from: z.string().nullable(),
+	size: int.nonnegative().nullable(),
+	/** Why it was not done; `null` when it was. */
+	error: z.string().nullable(),
+});
+
+/** One file a sync run touched or tried to. */
+export type RunFile = z.infer<typeof runFileSchema>;
+
+/** The files a sync run touched, in the order it got to them; empty once they were forgotten. */
+export async function syncRunFiles(runId: number): Promise<RunFile[]> {
+	return z.array(runFileSchema).parse(await invoke("sync_run_files", { runId }));
+}
+
+const historyDeviceSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	/** This device. */
+	here: z.boolean(),
+});
+
+export type HistoryDevice = z.infer<typeof historyDeviceSchema>;
+
+export const editHistoryEntrySchema = z.object({
+	n: int,
+	/** Unix seconds. */
+	at: int,
+	device: historyDeviceSchema,
+	/** What kind of thing changed: `tag`, `playlist`, `track_tag`, `song_tags`, `analysis`, …. */
+	kind: z.string(),
+	/** Its ID in the shared library's log. */
+	item: z.string(),
+	/** The tag, playlist or smart playlist it is, or a song was put in, by its name now. */
+	itemName: z.string().nullable(),
+	song: z
+		.object({
+			audioFp: z.string(),
+			trackId: int.nullable(),
+			title: z.string().nullable(),
+			artist: z.string().nullable(),
+		})
+		.nullable(),
+	field: z.string(),
+	value: z.unknown(),
+	/** What the field held before; `null` when it held nothing. */
+	previous: z.unknown().nullable(),
+	/** The sync that brought it in; `null` for this device's own edits. */
+	batch: int.nullable(),
+});
+
+/** One field of one thing, changed, with who changed it and when. */
+export type EditHistoryEntry = z.infer<typeof editHistoryEntrySchema>;
+
+/** Which edits to list; every filter left out lists everything. */
+export interface EditHistoryQuery {
+	trackId?: number;
+	device?: string;
+	batch?: number;
+	kinds?: string[];
+	/** Only edits older than this entry's `n`, for the next page. */
+	before?: number;
+	limit: number;
+}
+
+/** Edits to the shared library's data, this device's and other devices', newest first. */
+export async function editHistory(query: EditHistoryQuery): Promise<EditHistoryEntry[]> {
+	return z.array(editHistoryEntrySchema).parse(await invoke("edit_history", { query }));
+}
+
+export const historyDeviceEditsSchema = z.object({
+	device: historyDeviceSchema,
+	edits: int.nonnegative(),
+	lastAt: int,
+});
+
+export type HistoryDeviceEdits = z.infer<typeof historyDeviceEditsSchema>;
+
+/** The devices with edits in the edit history, most edits first. */
+export async function editHistoryDevices(): Promise<HistoryDeviceEdits[]> {
+	return z.array(historyDeviceEditsSchema).parse(await invoke("edit_history_devices"));
+}
+
 export async function dismissSyncRuns(ids: number[]): Promise<void> {
 	await invoke("dismiss_sync_runs", { ids });
 }
@@ -1369,19 +1471,21 @@ export async function setServiceEnabled(id: ServiceId, enabled: boolean): Promis
 	await invoke("set_service_enabled", { id, enabled });
 }
 
-const progressSchema = z.object({
+export const syncProgressSchema = z.object({
 	targetId: int,
 	done: int,
 	total: int,
+	/** Files that went wrong so far in this run. */
+	failed: int,
 	current: z.string(),
 });
 
-export type SyncProgress = z.infer<typeof progressSchema>;
+export type SyncProgress = z.infer<typeof syncProgressSchema>;
 
 /** Subscribes to sync progress; returns an unsubscribe function. */
 export function onSyncProgress(handler: (p: SyncProgress) => void): Promise<() => void> {
 	return listen("sync-progress", (e) => {
-		const parsed = progressSchema.safeParse(e.payload);
+		const parsed = syncProgressSchema.safeParse(e.payload);
 		if (parsed.success) {
 			handler(parsed.data);
 		}

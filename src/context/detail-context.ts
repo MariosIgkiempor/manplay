@@ -19,7 +19,10 @@ export type DetailView =
 	/** Exporting playlists and tags to the USB drive at `mount`. */
 	| { kind: "usbExport"; mount: string }
 	/** Choosing what goes into the rekordbox file, and writing it. */
-	| { kind: "rekordboxExport" };
+	| { kind: "rekordboxExport" }
+	/** The background jobs (syncs, analysis, downloads): what is running, what is left, what
+	 * ended. Opened from the status bar's progress pills. */
+	| { kind: "jobs" };
 
 /** What a detail card grows out of: the thing pressed, and where it was. */
 export interface DetailOrigin {

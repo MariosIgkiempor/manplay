@@ -17,6 +17,43 @@ export function timeAgo(unixSeconds: number, nowMs: number = Date.now()): string
 	return "just now";
 }
 
+function startOfDay(ms: number): number {
+	const day = new Date(ms);
+	return new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+}
+
+/** The local day a list of past things groups under: "Today", "Yesterday", or the date. */
+export function dayLabel(unixSeconds: number, nowMs: number = Date.now()): string {
+	const day = new Date(unixSeconds * 1000);
+	const days = Math.round((startOfDay(nowMs) - startOfDay(day.getTime())) / 86_400_000);
+	if (days <= 0) {
+		return "Today";
+	}
+	if (days === 1) {
+		return "Yesterday";
+	}
+	return day.toLocaleDateString(undefined, {
+		weekday: "short",
+		day: "numeric",
+		month: "short",
+		year: day.getFullYear() === new Date(nowMs).getFullYear() ? undefined : "numeric",
+	});
+}
+
+/**
+ * When something happened, for a row under its day's heading (`dayLabel`): how long ago for
+ * today's, else the time of day.
+ */
+export function timeInDay(unixSeconds: number, nowMs: number = Date.now()): string {
+	if (startOfDay(unixSeconds * 1000) === startOfDay(nowMs)) {
+		return timeAgo(unixSeconds, nowMs);
+	}
+	return new Date(unixSeconds * 1000).toLocaleTimeString(undefined, {
+		hour: "numeric",
+		minute: "2-digit",
+	});
+}
+
 /** m:ss for a duration in seconds. */
 export function clock(seconds: number): string {
 	if (!Number.isFinite(seconds) || seconds < 0) {

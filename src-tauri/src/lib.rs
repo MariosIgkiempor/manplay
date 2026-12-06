@@ -1086,13 +1086,18 @@ fn list_tracks(state: State<'_, AppState>) -> Result<Vec<Track>, Error> {
     tracks
 }
 
-#[derive(serde::Serialize, Clone, Copy)]
+#[derive(serde::Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct AnalysisProgress {
     /// `analyzing` while detecting, `saving` while writing results into file tags.
     phase: &'static str,
     done: usize,
     total: usize,
+    /// Songs that could not be analysed or saved so far.
+    failed: usize,
+    /// While analysing, the file just finished (several are analysed at once); while saving,
+    /// the file being written.
+    current: Option<String>,
 }
 
 const SETTING_ANALYSIS: &str = "analysis";
@@ -1192,6 +1197,8 @@ fn write_analysis_tags(
             phase: "saving",
             done: i,
             total,
+            failed: out.failed.len(),
+            current: Some(result.path.clone()),
         });
         let edits = analysis_edits(result, format);
         let paths = [PathBuf::from(&result.path)];
@@ -1218,6 +1225,8 @@ fn write_analysis_tags(
         phase: "saving",
         done: total,
         total,
+        failed: out.failed.len(),
+        current: None,
     });
     out
 }
@@ -1397,6 +1406,8 @@ fn run_analysis(
             phase: "analyzing",
             done: 0,
             total,
+            failed: 0,
+            current: None,
         });
         for (i, result, readable) in rx {
             if readable {
@@ -1412,6 +1423,8 @@ fn run_analysis(
                 phase: "analyzing",
                 done: out.analyzed + out.failed,
                 total,
+                failed: out.failed,
+                current: Some(jobs[i].path.clone()),
             });
         }
         Ok(())
@@ -2991,6 +3004,71 @@ fn sync_history(state: State<'_, AppState>, limit: i64) -> Result<Vec<RunView>, 
     with_db!(state, |c| db::history(c, limit))
 }
 
+/// The files a past sync run touched.
+#[tauri::command]
+fn sync_run_files(state: State<'_, AppState>, run_id: i64) -> Result<Vec<db::RunFileView>, Error> {
+    with_db!(state, |c| db::run_files(c, run_id))
+}
+
+/// Which edits the edit history lists: a song by its id in the library instead of its audio.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EditHistoryQuery {
+    track_id: Option<i64>,
+    device: Option<String>,
+    batch: Option<i64>,
+    #[serde(default)]
+    kinds: Vec<String>,
+    before: Option<i64>,
+    limit: u32,
+}
+
+/// Edits to the shared library's data, this device's and other devices', newest first.
+#[tauri::command]
+fn edit_history(
+    state: State<'_, AppState>,
+    query: EditHistoryQuery,
+) -> Result<Vec<libsync::history::Entry>, Error> {
+    use rusqlite::OptionalExtension as _;
+    with_db!(state, |c| {
+        let song = match query.track_id {
+            Some(id) => {
+                let fp: Option<String> = c
+                    .query_row("SELECT audio_fp FROM tracks WHERE id = ?1", [id], |r| {
+                        r.get(0)
+                    })
+                    .optional()?
+                    .flatten();
+                match fp {
+                    Some(fp) => Some(fp),
+                    // A song without its audio identity yet has no edits under it.
+                    None => return Ok(Vec::new()),
+                }
+            }
+            None => None,
+        };
+        libsync::history::list(
+            c,
+            &libsync::history::Query {
+                song,
+                device: query.device,
+                batch: query.batch,
+                kinds: query.kinds,
+                before: query.before,
+                limit: query.limit,
+            },
+        )
+    })
+}
+
+/// The devices with edits in the edit history.
+#[tauri::command]
+fn edit_history_devices(
+    state: State<'_, AppState>,
+) -> Result<Vec<libsync::history::DeviceEdits>, Error> {
+    with_db!(state, |c| libsync::history::devices(c))
+}
+
 /// Removable drives that are plugged in right now.
 #[tauri::command]
 async fn usb_drives(app: AppHandle) -> Result<Vec<usb::Drive>, Error> {
@@ -4413,6 +4491,7 @@ async fn apply_plans(
             first_error: s.failed.first().cloned(),
             errors: s.failed.clone(),
             batch,
+            files: applied.files.clone(),
         };
         let mut conn = state.db.lock().map_err(|_| Error::Lock)?;
         db::record_run(&mut conn, &record, &applied.present, &applied.removed)?;
@@ -7464,6 +7543,9 @@ pub fn run() {
             jellyfin_plan,
             jellyfin_push,
             sync_history,
+            sync_run_files,
+            edit_history,
+            edit_history_devices,
             activity_history,
             service_flags,
             set_service_enabled,
@@ -8327,6 +8409,7 @@ mod tests {
             first_error: None,
             errors: Vec::new(),
             batch: 0,
+            files: Vec::new(),
         };
         db::record_run(
             &mut f.conn,
@@ -8379,6 +8462,7 @@ mod tests {
             first_error: None,
             errors: Vec::new(),
             batch: 0,
+            files: Vec::new(),
         };
         let base = |sig: &str| db::Base {
             local_sig: sig.to_owned(),
@@ -8508,6 +8592,7 @@ mod tests {
             first_error: None,
             errors: Vec::new(),
             batch: 0,
+            files: Vec::new(),
         };
         db::record_run(&mut f.conn, &record, &[db::Synced::kept(id, 1)], &[]).expect("run");
         assert_eq!(db::list(&f.conn).expect("list")[0].synced_count, 1);

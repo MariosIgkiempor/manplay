@@ -9,9 +9,11 @@ import {
 	Sparkles,
 	Tag,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { WellCard } from "#/components/frame.tsx";
+import { LibraryHistoryList } from "#/components/library-history-list.tsx";
 import { EmptyState, ErrorLine, Page, Section } from "#/components/page.tsx";
+import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { useActionState } from "#/lib/action-state.ts";
@@ -77,6 +79,7 @@ function ChangeLine({ change }: { change: LibraryChange }) {
 /** One sync's changes: who made them and when, what they did, and a way to take them back. */
 function BatchRow({ batch }: { batch: LibraryChangeBatch }) {
 	const undo = useUndoLibraryChanges();
+	const [detailed, setDetailed] = useState(false);
 	const shown = batch.changes.slice(0, CHANGES_SHOWN);
 	const more = batch.changes.length - shown.length;
 	const left = undo.data?.skipped ?? 0;
@@ -110,6 +113,23 @@ function BatchRow({ batch }: { batch: LibraryChangeBatch }) {
 					<li className="text-muted-foreground text-xs">and {more.toLocaleString()} more</li>
 				)}
 			</ul>
+			<Button
+				variant="ghost"
+				size="xs"
+				aria-expanded={detailed}
+				onClick={() => setDetailed(!detailed)}
+			>
+				{detailed ? "Hide the edits" : "Show every edit"}
+			</Button>
+			{detailed && (
+				<div className="fold-in">
+					<LibraryHistoryList
+						filter={{ batch: batch.id }}
+						layout="sync"
+						empty="These edits are no longer kept"
+					/>
+				</div>
+			)}
 			{left > 0 && (
 				<p className="text-muted-foreground text-xs">
 					{left === 1 ? "1 change was" : `${left.toLocaleString()} changes were`} left as they are.

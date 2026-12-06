@@ -5,6 +5,7 @@ import type {
 	DeletedItem,
 	DeleteHold,
 	DuplicateGroup,
+	EditHistoryEntry,
 	ExportSelection,
 	FileRemoval,
 	FsEntry,
@@ -17,6 +18,7 @@ import type {
 	MissingTrack,
 	PickerPlace,
 	RekordboxStatus,
+	RunFile,
 	SyncAction,
 	SyncRun,
 	SyncTarget,
@@ -786,3 +788,189 @@ export const PICKER_FOLDERS: Readonly<Record<string, FsEntry[]>> = {
 	"/Volumes": [pickerFolder("DJ STICK")],
 	[USB_MOUNT]: [pickerFolder("Contents"), pickerFolder("PIONEER")],
 };
+
+const HERE_DEVICE = { id: "dev-macbook", name: "MacBook", here: true };
+const STUDIO_DEVICE = { id: "dev-studio", name: "studio-mac", here: false };
+
+/**
+ * A few weeks of edits to the shared library, newest first: this device's tag edits, BPM fixes
+ * and playlist work, and a sync from the studio machine (the first of `LIBRARY_CHANGES`).
+ */
+export function buildEditHistory(tracks: readonly Track[]): EditHistoryEntry[] {
+	const out: EditHistoryEntry[] = [];
+	const song = (track: Track) => ({
+		audioFp: `fp-${track.id}`,
+		trackId: track.id,
+		title: track.title,
+		artist: track.artist,
+	});
+	const push = (entry: Omit<EditHistoryEntry, "n">) => out.push({ ...entry, n: 0 });
+	const studioBatch = LIBRARY_CHANGES[0]?.id ?? (NOW - 140) * 1000;
+	for (const track of tracks.slice(0, 6)) {
+		push({
+			at: NOW - 140,
+			device: STUDIO_DEVICE,
+			kind: "playlist_track",
+			item: `pl-friday/fp-${track.id}`,
+			itemName: "Friday warmup",
+			song: song(track),
+			field: "present",
+			value: true,
+			previous: null,
+			batch: studioBatch,
+		});
+	}
+	push({
+		at: NOW - 140,
+		device: STUDIO_DEVICE,
+		kind: "playlist",
+		item: "pl-friday",
+		itemName: "Friday warmup",
+		song: null,
+		field: "name",
+		value: "Friday warmup",
+		previous: null,
+		batch: studioBatch,
+	});
+	const [first, second, third] = tracks;
+	if (first) {
+		push({
+			at: NOW - 3600,
+			device: HERE_DEVICE,
+			kind: "song_tags",
+			item: `fp-${first.id}`,
+			itemName: null,
+			song: song(first),
+			field: "genre",
+			value: "Deep House",
+			previous: "House",
+			batch: null,
+		});
+		push({
+			at: NOW - 3601,
+			device: HERE_DEVICE,
+			kind: "song_tags",
+			item: `fp-${first.id}`,
+			itemName: null,
+			song: song(first),
+			field: "title",
+			value: first.title,
+			previous: `${first.title} (Original Mix)`,
+			batch: null,
+		});
+	}
+	if (second) {
+		push({
+			at: NOW - 2 * DAY,
+			device: HERE_DEVICE,
+			kind: "analysis",
+			item: `fp-${second.id}`,
+			itemName: null,
+			song: song(second),
+			field: "bpm",
+			value: 124,
+			previous: 62,
+			batch: null,
+		});
+		push({
+			at: NOW - 2 * DAY,
+			device: HERE_DEVICE,
+			kind: "analysis",
+			item: `fp-${second.id}`,
+			itemName: null,
+			song: song(second),
+			field: "bpm_hand",
+			value: true,
+			previous: false,
+			batch: null,
+		});
+	}
+	if (third) {
+		push({
+			at: NOW - 5 * DAY,
+			device: HERE_DEVICE,
+			kind: "track_tag",
+			item: `tag-peak/fp-${third.id}`,
+			itemName: "Peak",
+			song: song(third),
+			field: "present",
+			value: false,
+			previous: true,
+			batch: null,
+		});
+		push({
+			at: NOW - 5 * DAY - 1,
+			device: HERE_DEVICE,
+			kind: "file",
+			item: `fp-${third.id}`,
+			itemName: null,
+			song: song(third),
+			field: "path",
+			value: `Artists/${third.artist}/${third.title}.mp3`,
+			previous: `Downloads/${third.title}.mp3`,
+			batch: null,
+		});
+	}
+	push({
+		at: NOW - 9 * DAY,
+		device: HERE_DEVICE,
+		kind: "tag",
+		item: "tag-peak",
+		itemName: "Peak",
+		song: null,
+		field: "name",
+		value: "Peak",
+		previous: "Peak time",
+		batch: null,
+	});
+	out.sort((a, b) => b.at - a.at);
+	return out.map((entry, index) => ({ ...entry, n: out.length - index }));
+}
+
+/** What the fake sync runs did, file by file: run 3 had two failures, the rest went through. */
+export function buildRunFiles(runId: number): RunFile[] {
+	if (runId === 3) {
+		return [
+			{
+				n: 0,
+				kind: "upload",
+				path: "Mira Solène/Glasshouse/01 Glasshouse.flac",
+				from: null,
+				size: 41_200_000,
+				error: null,
+			},
+			{
+				n: 1,
+				kind: "upload",
+				path: "Kaito Brandt/Signal Loss/03 Hollow Static.mp3",
+				from: null,
+				size: null,
+				error: "studio-nas did not answer in time",
+			},
+			{
+				n: 2,
+				kind: "upload",
+				path: "Kaito Brandt/Signal Loss/04 Open Rooms.mp3",
+				from: null,
+				size: null,
+				error: "studio-nas did not answer in time",
+			},
+			{
+				n: 3,
+				kind: "move",
+				path: "Halden/Fjordlight/02 Coast.mp3",
+				from: "Unsorted/02 Coast.mp3",
+				size: 9_800_000,
+				error: null,
+			},
+		];
+	}
+	return Array.from({ length: 14 }, (_, n) => ({
+		n,
+		kind: n === 13 ? ("delete" as const) : ("upload" as const),
+		path: `Artist ${n % 4}/Album ${n % 3}/${String(n + 1).padStart(2, "0")} Track.mp3`,
+		from: null,
+		size: 8_000_000 + n * 120_000,
+		error: null,
+	}));
+}

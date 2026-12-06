@@ -216,21 +216,39 @@ impl Batch {
         }
         record(conn, &self.ops)
     }
+
+    /// Writes the ops without listing them in the edit history: they say what the library already
+    /// held when sharing was switched on, not that anyone changed it.
+    pub fn commit_unlisted(self, conn: &Connection) -> Result<(), Error> {
+        if self.ops.is_empty() {
+            return Ok(());
+        }
+        stamp_as(conn, &fields_of(&self.ops), Listed::No).map(|_| ())
+    }
 }
 
-/// Stamps `ops`, appends them to the local log and applies them to the register store, in the
-/// caller's transaction.
-pub fn record(conn: &Connection, ops: &[NewOp]) -> Result<(), Error> {
-    let fields: Vec<Field> = ops
-        .iter()
+/// Whether an op goes into the edit history (`history.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Listed {
+    Yes,
+    No,
+}
+
+fn fields_of(ops: &[NewOp]) -> Vec<Field> {
+    ops.iter()
         .map(|new| Field {
             e: new.e.to_owned(),
             id: new.id.clone(),
             f: new.f.to_owned(),
             val: new.val.clone(),
         })
-        .collect();
-    stamp(conn, &fields).map(|_| ())
+        .collect()
+}
+
+/// Stamps `ops`, appends them to the local log and applies them to the register store, in the
+/// caller's transaction.
+pub fn record(conn: &Connection, ops: &[NewOp]) -> Result<(), Error> {
+    stamp(conn, &fields_of(ops)).map(|_| ())
 }
 
 /// A value for one field of one entity, before it has a clock. Unlike [`NewOp`] its entity and
@@ -247,13 +265,23 @@ pub struct Field {
 /// and returns them. Rows are not touched: the caller changes them itself, or rebuilds them with
 /// `apply::materialize`.
 pub fn stamp(conn: &Connection, fields: &[Field]) -> Result<Vec<Op>, Error> {
+    stamp_as(conn, fields, Listed::Yes)
+}
+
+fn stamp_as(conn: &Connection, fields: &[Field], listed: Listed) -> Result<Vec<Op>, Error> {
     let dev = device_id(conn)?;
     let mut hlc = clock::load(conn)?;
     let now = clock::now_ms();
     let mut stamped = Vec::with_capacity(fields.len());
     for field in fields {
         let (ms, counter) = hlc.tick(now);
-        stamped.push(append(conn, clock::format(ms, counter, &dev), &dev, field)?);
+        stamped.push(append(
+            conn,
+            clock::format(ms, counter, &dev),
+            &dev,
+            field,
+            listed,
+        )?);
     }
     clock::save(conn, hlc)?;
     Ok(stamped)
@@ -284,14 +312,26 @@ pub fn stamp_early(conn: &Connection, fields: &[Field]) -> Result<Vec<Op>, Error
         let ms = i64::try_from(made / PER_MS + 1).unwrap_or(i64::MAX);
         let counter = u32::try_from(made % PER_MS).unwrap_or(0);
         made += 1;
-        stamped.push(append(conn, clock::format(ms, counter, &dev), &dev, field)?);
+        stamped.push(append(
+            conn,
+            clock::format(ms, counter, &dev),
+            &dev,
+            field,
+            Listed::No,
+        )?);
     }
     db::set_setting(conn, SETTING_EARLY_OPS, Some(&made.to_string()))?;
     Ok(stamped)
 }
 
 /// Makes one op with the clock it was given. The only place an op is made.
-fn append(conn: &Connection, clock: String, dev: &str, field: &Field) -> Result<Op, Error> {
+fn append(
+    conn: &Connection,
+    clock: String,
+    dev: &str,
+    field: &Field,
+    listed: Listed,
+) -> Result<Op, Error> {
     let op = Op {
         v: FORMAT,
         clock,
@@ -306,6 +346,16 @@ fn append(conn: &Connection, clock: String, dev: &str, field: &Field) -> Result<
         "INSERT INTO oplog (clock, dev, e, id, f, val, uploaded) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0)",
     )?
     .execute(params![op.clock, op.dev, op.e, op.id, op.f, val])?;
-    state::put(conn, &op)?;
+    let prev = if listed == Listed::Yes {
+        state::get(conn, &op.e, &op.id, &op.f)?
+            .map(|prev| serde_json::to_string(&prev))
+            .transpose()
+            .map_err(|e| Error::Msg(e.to_string()))?
+    } else {
+        None
+    };
+    if state::put(conn, &op)? && listed == Listed::Yes {
+        super::history::note(conn, &op, prev.as_deref(), None)?;
+    }
     Ok(op)
 }

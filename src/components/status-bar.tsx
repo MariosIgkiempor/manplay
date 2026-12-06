@@ -2,10 +2,7 @@ import { useMutationState } from "@tanstack/react-query";
 import { CircleAlert, PanelRight, Undo2 } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnalysisStatusPill } from "#/components/analysis-status-pill.tsx";
-import { SongFetchStatusPill } from "#/components/song-fetch-status-pill.tsx";
-import { SyncStatusPill } from "#/components/sync-status-pill.tsx";
-import { WaveformStatusPill } from "#/components/waveform-status-pill.tsx";
+import { JobPills } from "#/components/job-pills.tsx";
 import { type DetailView, StatusSlotContext, useDetail } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import {
@@ -126,7 +123,8 @@ function PanelToggle() {
 }
 
 /**
- * The window's status bar. Left: the sidebar's button, undo, errors and notices. Middle: sync and analysis progress.
+ * The window's status bar. Left: the sidebar's button, undo, errors and notices. Middle: the
+ * background jobs' progress, each opening the jobs card.
  * Right: whether edits are saved, the figures of the area last used, and the side panel's button.
  */
 export function StatusBarHost({
@@ -148,10 +146,7 @@ export function StatusBarHost({
 				{notices}
 			</div>
 			<div className="flex items-center justify-center gap-4">
-				<SyncStatusPill />
-				<AnalysisStatusPill />
-				<SongFetchStatusPill />
-				<WaveformStatusPill />
+				<JobPills />
 			</div>
 			<div className="flex min-w-0 items-center justify-end gap-4">
 				<div ref={setSaveSlot} className="flex min-w-0 items-center gap-3 empty:hidden" />

@@ -388,3 +388,33 @@ CREATE TABLE IF NOT EXISTS keep_rules (
     PRIMARY KEY (kind, id)
 );
 
+
+CREATE TABLE IF NOT EXISTS edit_history (
+    n        INTEGER PRIMARY KEY,
+    at       INTEGER NOT NULL,
+    clock    TEXT NOT NULL,
+    dev      TEXT NOT NULL,
+    dev_name TEXT NOT NULL,
+    e        TEXT NOT NULL,
+    id       TEXT NOT NULL,
+    f        TEXT NOT NULL,
+    val      TEXT NOT NULL,
+    prev     TEXT,
+    song     TEXT,
+    batch    INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS edit_history_at ON edit_history(at);
+
+CREATE INDEX IF NOT EXISTS edit_history_song ON edit_history(song, n);
+
+CREATE TABLE IF NOT EXISTS sync_run_files (
+    run_id INTEGER NOT NULL REFERENCES sync_runs(id) ON DELETE CASCADE,
+    n      INTEGER NOT NULL,
+    kind   TEXT NOT NULL,
+    path   TEXT NOT NULL,
+    from_path TEXT,
+    size   INTEGER,
+    error  TEXT,
+    PRIMARY KEY (run_id, n)
+);

@@ -26,6 +26,7 @@ const LABELS: Record<DetailView["kind"], string> = {
 	duplicates: "Duplicates",
 	usbExport: "Export to drive",
 	rekordboxExport: "Export to rekordbox",
+	jobs: "Background jobs",
 };
 
 export function detailLabel(view: DetailView): string {

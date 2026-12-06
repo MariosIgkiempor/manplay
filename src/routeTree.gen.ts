@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ChangesRouteImport } from './routes/changes'
 import { Route as DeletedRouteImport } from './routes/deleted'
 import { Route as FilesRouteImport } from './routes/files'
+import { Route as HistoryRouteImport } from './routes/history'
 import { Route as MetadataRouteImport } from './routes/metadata'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ExportIndexRouteImport } from './routes/export.index'
@@ -45,6 +46,11 @@ const DeletedRoute = DeletedRouteImport.update({
 const FilesRoute = FilesRouteImport.update({
   id: '/files',
   path: '/files',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HistoryRoute = HistoryRouteImport.update({
+  id: '/history',
+  path: '/history',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MetadataRoute = MetadataRouteImport.update({
@@ -118,6 +124,7 @@ export interface FileRoutesByFullPath {
   '/changes': typeof ChangesRoute
   '/deleted': typeof DeletedRoute
   '/files': typeof FilesRoute
+  '/history': typeof HistoryRoute
   '/metadata': typeof MetadataRoute
   '/settings': typeof SettingsRoute
   '/export/$targetId': typeof ExportTargetIdRoute
@@ -137,6 +144,7 @@ export interface FileRoutesByTo {
   '/changes': typeof ChangesRoute
   '/deleted': typeof DeletedRoute
   '/files': typeof FilesRoute
+  '/history': typeof HistoryRoute
   '/metadata': typeof MetadataRoute
   '/settings': typeof SettingsRoute
   '/export/$targetId': typeof ExportTargetIdRoute
@@ -157,6 +165,7 @@ export interface FileRoutesById {
   '/changes': typeof ChangesRoute
   '/deleted': typeof DeletedRoute
   '/files': typeof FilesRoute
+  '/history': typeof HistoryRoute
   '/metadata': typeof MetadataRoute
   '/settings': typeof SettingsRoute
   '/export/$targetId': typeof ExportTargetIdRoute
@@ -178,6 +187,7 @@ export interface FileRouteTypes {
     | '/changes'
     | '/deleted'
     | '/files'
+    | '/history'
     | '/metadata'
     | '/settings'
     | '/export/$targetId'
@@ -197,6 +207,7 @@ export interface FileRouteTypes {
     | '/changes'
     | '/deleted'
     | '/files'
+    | '/history'
     | '/metadata'
     | '/settings'
     | '/export/$targetId'
@@ -216,6 +227,7 @@ export interface FileRouteTypes {
     | '/changes'
     | '/deleted'
     | '/files'
+    | '/history'
     | '/metadata'
     | '/settings'
     | '/export/$targetId'
@@ -236,6 +248,7 @@ export interface RootRouteChildren {
   ChangesRoute: typeof ChangesRoute
   DeletedRoute: typeof DeletedRoute
   FilesRoute: typeof FilesRoute
+  HistoryRoute: typeof HistoryRoute
   MetadataRoute: typeof MetadataRoute
   SettingsRoute: typeof SettingsRoute
   ExportTargetIdRoute: typeof ExportTargetIdRoute
@@ -279,6 +292,13 @@ declare module '@tanstack/react-router' {
       path: '/files'
       fullPath: '/files'
       preLoaderRoute: typeof FilesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/history': {
+      id: '/history'
+      path: '/history'
+      fullPath: '/history'
+      preLoaderRoute: typeof HistoryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/metadata': {
@@ -380,6 +400,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChangesRoute: ChangesRoute,
   DeletedRoute: DeletedRoute,
   FilesRoute: FilesRoute,
+  HistoryRoute: HistoryRoute,
   MetadataRoute: MetadataRoute,
   SettingsRoute: SettingsRoute,
   ExportTargetIdRoute: ExportTargetIdRoute,

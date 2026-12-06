@@ -569,7 +569,9 @@ impl std::fmt::Display for SchemaVersion {
 
 /// The newest layout this manplay reads and writes. 2: songs can be streamed (`FileState`).
 /// 3: an export can leave out the songs of a chosen tag's subtags (`export_selections.tag_only`).
-pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(3);
+/// 4: every edit to the shared library's data is kept for a while (`edit_history`), and every
+/// file a sync touched (`sync_run_files`).
+pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(4);
 
 /// Where a song's audio is for this device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
@@ -653,14 +655,66 @@ struct Migration {
 
 /// The steps from [`FIRST_LAYOUT`] to [`SCHEMA_VERSION`], in order, one layout each. A new step
 /// raises `SCHEMA_VERSION` and changes `schema.sql` to match what it leaves behind.
-const MIGRATIONS: &[Migration] = &[Migration {
-    to: SchemaVersion(3),
-    run: add_export_tag_only,
-}];
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        to: SchemaVersion(3),
+        run: add_export_tag_only,
+    },
+    Migration {
+        to: SchemaVersion(4),
+        run: add_histories,
+    },
+];
 
 fn add_export_tag_only(conn: &Connection) -> Result<(), Error> {
     conn.execute_batch(
         "ALTER TABLE export_selections ADD COLUMN tag_only TEXT NOT NULL DEFAULT '[]';",
+    )?;
+    Ok(())
+}
+
+/// Adds the edit history and the files of each sync run. The history starts with what other
+/// devices' edits the journal still holds, so the last 30 days are not lost.
+fn add_histories(conn: &Connection) -> Result<(), Error> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS edit_history (
+    n        INTEGER PRIMARY KEY,
+    at       INTEGER NOT NULL,
+    clock    TEXT NOT NULL,
+    dev      TEXT NOT NULL,
+    dev_name TEXT NOT NULL,
+    e        TEXT NOT NULL,
+    id       TEXT NOT NULL,
+    f        TEXT NOT NULL,
+    val      TEXT NOT NULL,
+    prev     TEXT,
+    song     TEXT,
+    batch    INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS edit_history_at ON edit_history(at);
+
+CREATE INDEX IF NOT EXISTS edit_history_song ON edit_history(song, n);
+
+CREATE TABLE IF NOT EXISTS sync_run_files (
+    run_id INTEGER NOT NULL REFERENCES sync_runs(id) ON DELETE CASCADE,
+    n      INTEGER NOT NULL,
+    kind   TEXT NOT NULL,
+    path   TEXT NOT NULL,
+    from_path TEXT,
+    size   INTEGER,
+    error  TEXT,
+    PRIMARY KEY (run_id, n)
+);
+
+INSERT INTO edit_history (at, clock, dev, dev_name, e, id, f, val, prev, song, batch)
+SELECT CAST(substr(j.clock, 1, 15) AS INTEGER) / 1000, j.clock, j.dev,
+       IFNULL((SELECT name FROM libsync_devices d WHERE d.id = j.dev), 'Another device'),
+       j.e, j.id, j.f, j.val, j.prev,
+       CASE WHEN j.e IN ('track_tag', 'playlist_track') THEN substr(j.id, instr(j.id, '/') + 1)
+            WHEN j.e IN ('analysis', 'song_tags', 'file') THEN j.id END,
+       j.batch
+FROM op_journal j ORDER BY j.clock;",
     )?;
     Ok(())
 }
@@ -2641,7 +2695,12 @@ pub struct RunRecord {
     pub errors: Vec<String>,
     /// Shared by all destinations synced by one command.
     pub batch: i64,
+    /// Every file the run touched or tried to.
+    pub files: Vec<crate::sync::RunFile>,
 }
+
+/// How long the files of a sync run are kept, in seconds; the run itself stays until dismissed.
+pub const RUN_FILES_KEEP_SECONDS: i64 = 90 * 24 * 60 * 60;
 
 /// Stores the run and marks every confirmed-present track as synced.
 pub fn record_run(
@@ -2713,8 +2772,66 @@ pub fn record_run(
             run.batch
         ],
     )?;
+    let run_id = tx.last_insert_rowid();
+    {
+        let mut insert = tx.prepare_cached(
+            "INSERT INTO sync_run_files (run_id, n, kind, path, from_path, size, error)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        )?;
+        for (n, file) in run.files.iter().enumerate() {
+            insert.execute(params![
+                run_id,
+                i64::try_from(n).unwrap_or(i64::MAX),
+                file.kind.as_str(),
+                file.path,
+                file.from,
+                file.size
+                    .map(|size| i64::try_from(size).unwrap_or(i64::MAX)),
+                file.error
+            ])?;
+        }
+    }
+    tx.execute(
+        "DELETE FROM sync_run_files WHERE run_id IN
+             (SELECT id FROM sync_runs WHERE started_at < ?1)",
+        params![run.started_at - RUN_FILES_KEEP_SECONDS],
+    )?;
     tx.commit()?;
     Ok(())
+}
+
+/// One file of a sync run, for its history.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunFileView {
+    /// Its place in the order the run got to the files.
+    pub n: i64,
+    pub kind: String,
+    pub path: String,
+    pub from: Option<String>,
+    pub size: Option<i64>,
+    pub error: Option<String>,
+}
+
+/// The files run `run_id` touched, in the order it got to them; empty once they were forgotten.
+pub fn run_files(conn: &Connection, run_id: i64) -> Result<Vec<RunFileView>, Error> {
+    let mut stmt = conn.prepare(
+        "SELECT n, kind, path, from_path, size, error FROM sync_run_files
+         WHERE run_id = ?1 ORDER BY n",
+    )?;
+    let files = stmt
+        .query_map(params![run_id], |r| {
+            Ok(RunFileView {
+                n: r.get(0)?,
+                kind: r.get(1)?,
+                path: r.get(2)?,
+                from: r.get(3)?,
+                size: r.get(4)?,
+                error: r.get(5)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok(files)
 }
 
 #[derive(Debug, Serialize)]

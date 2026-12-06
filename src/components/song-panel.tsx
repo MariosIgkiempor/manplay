@@ -3,7 +3,8 @@ import { type ReactNode, useMemo, useRef } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ArtistLinks } from "#/components/artist-links.tsx";
 import { CoverPicker } from "#/components/cover-picker.tsx";
-import { NotThere } from "#/components/page.tsx";
+import { LibraryHistoryList } from "#/components/library-history-list.tsx";
+import { NotThere, Section } from "#/components/page.tsx";
 import { type Fact, PANEL_ART, PanelHeader } from "#/components/panel-header.tsx";
 import { SyncBadge } from "#/components/sync-badge.tsx";
 import { TagEditor } from "#/components/tag-editor.tsx";
@@ -89,6 +90,7 @@ export function SongPanel({
 				nav={<TrackNav trackId={trackId} list={list} tracks={tracks.data ?? []} />}
 			/>
 			<SongMetadata track={track} />
+			<SongHistory trackId={track.id} />
 		</div>
 	);
 }
@@ -108,6 +110,20 @@ function SongBarActions({ badge, nav }: { badge: ReactNode; nav: ReactNode }) {
 		<PanelBarActions>{content}</PanelBarActions>
 	) : (
 		<div className="flex justify-end px-5 pt-2">{content}</div>
+	);
+}
+
+/** Edits to this song lately, newest first: its tags, playlists, BPM, key and file, and who made them. */
+function SongHistory({ trackId }: { trackId: number }) {
+	return (
+		<Section title="History" className="px-3 pt-6">
+			<LibraryHistoryList
+				filter={{ trackId }}
+				layout="song"
+				empty="No edits to this song"
+				limit={50}
+			/>
+		</Section>
 	);
 }
 

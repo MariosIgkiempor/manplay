@@ -95,6 +95,16 @@ pub fn note(conn: &Connection, batch: BatchId, ops: &[Op]) -> Result<usize, Erro
     for ((e, id, f), n) in &noted {
         let val = serde_json::to_string(&n.val).map_err(|e| Error::Msg(e.to_string()))?;
         insert.execute(params![batch, n.clock, n.dev, e, id, f, val, n.prev])?;
+        let op = Op {
+            v: FORMAT,
+            clock: n.clock.clone(),
+            dev: n.dev.clone(),
+            e: e.clone(),
+            id: id.clone(),
+            f: f.clone(),
+            val: n.val.clone(),
+        };
+        super::history::note(conn, &op, n.prev.as_deref(), Some(batch))?;
     }
     Ok(noted.len())
 }

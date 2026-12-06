@@ -9,6 +9,7 @@ import {
 	SelectValue,
 } from "@ui-sdk/react/select";
 import { Check, ChevronsUpDown } from "lucide-react";
+import type { ComponentProps } from "react";
 import { keepListKeys, popupContainer } from "#/components/ui/popup.tsx";
 import { pickerItem, pickerPopup, pickerTrigger } from "#/lib/menu-styles.ts";
 import { cn } from "#/lib/utils.ts";
@@ -30,6 +31,7 @@ export function Select({
 	options,
 	onChange,
 	label,
+	segment = false,
 	className,
 }: {
 	id?: string;
@@ -38,6 +40,8 @@ export function Select({
 	onChange: (value: string) => void;
 	/** Accessible name, when no `<label htmlFor>` names the control. */
 	label?: string;
+	/** Shown as one segment of a page header's button group, sized and outlined like its buttons. */
+	segment?: boolean;
 	className?: string;
 }) {
 	return (
@@ -55,7 +59,19 @@ export function Select({
 			<SelectTrigger
 				{...(id === undefined ? {} : { id })}
 				aria-label={label}
-				className={cn(pickerTrigger, className)}
+				// In a ButtonGroup it is drawn as one of the group's buttons. UI SDK names its trigger's
+				// slot itself, so the group's slot goes on the element it renders.
+				{...(segment
+					? {
+							render: (props: ComponentProps<"button">) => (
+								<button {...props} type="button" data-slot="button" data-variant="outline" />
+							),
+						}
+					: {})}
+				className={cn(
+					segment ? "flex items-center gap-1.5 outline-none" : pickerTrigger,
+					className,
+				)}
 			>
 				<span className="truncate">
 					<SelectValue />

@@ -23,7 +23,7 @@ pub fn seed(conn: &mut Connection) -> Result<usize, Error> {
     seed_basics(&tx, &mut batch)?;
     seed_more(&tx, &mut batch)?;
     let written = batch.len();
-    batch.commit(&tx)?;
+    batch.commit_unlisted(&tx)?;
     tx.execute("UPDATE oplog SET uploaded = 0, seq = NULL", [])?;
     tx.execute("DELETE FROM op_cursor", params![])?;
     // The destination may be a new one: every waveform and cover has to be checked against it

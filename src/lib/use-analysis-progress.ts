@@ -44,11 +44,3 @@ export function useAnalysisProgress(): { running: boolean; progress: AnalysisPro
 
 	return { running, progress };
 }
-
-/** "Analyzing BPM & key" or "Saving to files", for a progress label. */
-export function progressLabel(progress: AnalysisProgress | null, stopping: boolean): string {
-	if (stopping) {
-		return "Stopping analysis…";
-	}
-	return progress?.phase === "saving" ? "Saving to files" : "Analyzing BPM & key";
-}

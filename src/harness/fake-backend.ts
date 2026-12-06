@@ -1,9 +1,11 @@
 import type {
 	DeleteHold,
 	DuplicateGroup,
+	EditHistoryQuery,
 	ExportSelection,
 	FileRemoval,
 	FsEntry,
+	HistoryDeviceEdits,
 	IgnoreRule,
 	ImportFolderId,
 	ItemKind,
@@ -32,9 +34,11 @@ import {
 	buildActivity,
 	buildAuditIssues,
 	buildDuplicates,
+	buildEditHistory,
 	buildImportScan,
 	buildMissing,
 	buildNasActions,
+	buildRunFiles,
 	buildSyncHistory,
 	buildTargets,
 	buildUsbLibrary,
@@ -996,6 +1000,31 @@ function syncCommands(state: State): Record<string, Command> {
 		add_sync_target: () => NAS_TARGET_ID,
 		add_r2_target: () => R2_TARGET_ID,
 		sync_history: () => (state.tracks.length > 0 ? buildSyncHistory() : []),
+		sync_run_files: (args) => buildRunFiles(count(args.get("runId"))),
+		edit_history: (args) => {
+			const query = (args.get("query") ?? {}) as Partial<EditHistoryQuery>;
+			const limit = query.limit ?? 200;
+			return buildEditHistory(state.tracks)
+				.filter((e) => query.trackId === undefined || e.song?.trackId === query.trackId)
+				.filter((e) => query.device === undefined || e.device.id === query.device)
+				.filter((e) => query.batch === undefined || e.batch === query.batch)
+				.filter((e) => !query.kinds?.length || query.kinds.includes(e.kind))
+				.filter((e) => query.before === undefined || e.n < query.before)
+				.slice(0, limit);
+		},
+		edit_history_devices: () => {
+			const all = buildEditHistory(state.tracks);
+			const devices = new Map<string, HistoryDeviceEdits>();
+			for (const e of all) {
+				const known = devices.get(e.device.id);
+				devices.set(e.device.id, {
+					device: e.device,
+					edits: (known?.edits ?? 0) + 1,
+					lastAt: Math.max(known?.lastAt ?? 0, e.at),
+				});
+			}
+			return [...devices.values()].sort((a, b) => b.edits - a.edits);
+		},
 		activity_history: (args) =>
 			state.tracks.length > 0 ? buildActivity(text(args.get("source"))) : [],
 		sync_scans: () => ({

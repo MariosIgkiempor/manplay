@@ -25,6 +25,8 @@ struct Progress<'a> {
     target_id: i64,
     done: usize,
     total: usize,
+    /// Items that went wrong so far in this run.
+    failed: usize,
     current: &'a str,
 }
 
@@ -2378,8 +2380,40 @@ pub struct ApplySummary {
     pub backup_dir: Option<String>,
 }
 
+/// One file a sync run touched, or tried to, for the run's history.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunFile {
+    pub kind: Kind,
+    /// Its place below the destination folder, `/`-separated.
+    pub path: String,
+    /// Move only: where it was.
+    pub from: Option<String>,
+    /// Bytes of the file the run left behind (or removed).
+    pub size: Option<u64>,
+    /// Why it was not done; `None` when it was.
+    pub error: Option<String>,
+}
+
+impl Kind {
+    /// The name a run's file list stores and the app reads.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Upload => "upload",
+            Self::Replace => "replace",
+            Self::Move => "move",
+            Self::Delete => "delete",
+            Self::Update => "update",
+            Self::Merge => "merge",
+            Self::Conflict => "conflict",
+            Self::Sidecar => "sidecar",
+        }
+    }
+}
+
 pub struct Applied {
     pub summary: ApplySummary,
+    /// Every file the run touched or tried to, in the order it got to them.
+    pub files: Vec<RunFile>,
     /// Every library file now confirmed on the destination.
     pub present: Vec<Synced>,
     /// Track ids whose destination copy is now gone.
@@ -2406,7 +2440,7 @@ impl ApplySummary {
     }
 }
 
-fn emit(app: &AppHandle, target_id: i64, done: usize, total: usize, current: &str) {
+fn emit(app: &AppHandle, target_id: i64, done: usize, total: usize, failed: usize, current: &str) {
     // Progress is best-effort; a closed window must not abort the sync.
     let _ = app.emit(
         "sync-progress",
@@ -2414,6 +2448,7 @@ fn emit(app: &AppHandle, target_id: i64, done: usize, total: usize, current: &st
             target_id,
             done,
             total,
+            failed,
             current,
         },
     );
@@ -2471,6 +2506,7 @@ pub async fn apply_target(
             .map(|(id, size)| Synced::kept(*id, *size))
             .collect(),
         removed: Vec::new(),
+        files: Vec::new(),
     };
     let mut jobs: Vec<Job> = Vec::new();
     for a in plan
@@ -2483,6 +2519,13 @@ pub async fn apply_target(
             (Kind::Conflict, Some(Side::Mine)) => Kind::Replace,
             (Kind::Conflict, Some(Side::Theirs)) => Kind::Update,
             (Kind::Conflict, None) => {
+                out.files.push(RunFile {
+                    kind: Kind::Conflict,
+                    path: a.rel.join("/"),
+                    from: None,
+                    size: None,
+                    error: Some("not changed, choose which copy to keep".to_owned()),
+                });
                 out.summary.fail(format!(
                     "{}: not changed, choose which copy to keep",
                     a.rel.join("/")
@@ -2528,7 +2571,14 @@ pub async fn apply_target(
             continue;
         }
         let label = a.rel.join("/");
-        emit(app, target.id, done, total, &format!("Backing up {label}"));
+        emit(
+            app,
+            target.id,
+            done,
+            total,
+            out.summary.failed_total,
+            &format!("Backing up {label}"),
+        );
         let expected = a.remote_size.unwrap_or(a.size);
         let saved = match (job.kind, a.place) {
             (Kind::Sidecar, Some(SidecarPlace::Destination)) => {
@@ -2554,9 +2604,17 @@ pub async fn apply_target(
                 backed_up.insert(a.id);
                 out.summary.backup_dir = Some(review.backup_dir.to_string_lossy().into_owned());
             }
-            Err(e) => out
-                .summary
-                .fail(format!("{label}: not changed, backup failed: {e}")),
+            Err(e) => {
+                out.files.push(RunFile {
+                    kind: job.kind,
+                    path: label.clone(),
+                    from: a.from.as_ref().map(|from| from.join("/")),
+                    size: None,
+                    error: Some(format!("not changed, backup failed: {e}")),
+                });
+                out.summary
+                    .fail(format!("{label}: not changed, backup failed: {e}"));
+            }
         }
     }
 
@@ -2575,7 +2633,14 @@ pub async fn apply_target(
         for job in jobs.iter().filter(|j| j.kind == kind) {
             let a = job.a;
             let label = a.rel.join("/");
-            emit(app, target.id, done, total, &label);
+            emit(
+                app,
+                target.id,
+                done,
+                total,
+                out.summary.failed_total,
+                &label,
+            );
             done += 1;
             if matches!(
                 kind,
@@ -2584,13 +2649,32 @@ pub async fn apply_target(
             {
                 continue; // already reported above
             }
+            let from = a.from.as_ref().map(|from| from.join("/"));
             match run_action(&backend, &base, job, &mut made, review, &target_backup).await {
-                Ok(d) => record_done(&mut out, job, d),
-                Err(e) => out.summary.fail(format!("{label}: {e}")),
+                Ok(d) => {
+                    out.files.push(RunFile {
+                        kind,
+                        path: label,
+                        from,
+                        size: Some(if kind == Kind::Delete { a.size } else { d.size }),
+                        error: None,
+                    });
+                    record_done(&mut out, job, d);
+                }
+                Err(e) => {
+                    out.summary.fail(format!("{label}: {e}"));
+                    out.files.push(RunFile {
+                        kind,
+                        path: label,
+                        from,
+                        size: None,
+                        error: Some(e.to_string()),
+                    });
+                }
             }
         }
     }
-    emit(app, target.id, total, total, "");
+    emit(app, target.id, total, total, out.summary.failed_total, "");
     out
 }
 
@@ -3371,10 +3455,14 @@ pub struct Fetched {
 
 /// How far the download of songs other devices added is: `done` of the `total` songs the
 /// destination has. A `total` of 0 says no download is running.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct FetchProgress {
     pub done: usize,
     pub total: usize,
+    /// Songs that could not be downloaded so far.
+    pub failed: usize,
+    /// The song coming down now, as its path below the library folder.
+    pub current: Option<String>,
 }
 
 /// More songs than this and the destination is listed once instead of asked about each.
@@ -3437,7 +3525,12 @@ pub async fn fetch_songs(
     }
     let total = there.len();
     for (done, (file, audio_fp)) in there.iter().enumerate() {
-        report(FetchProgress { done, total });
+        report(FetchProgress {
+            done,
+            total,
+            failed: out.failed,
+            current: Some(file.rel.join("/")),
+        });
         let dest = file
             .rel
             .iter()
@@ -3452,7 +3545,12 @@ pub async fn fetch_songs(
         }
     }
     if total > 0 {
-        report(FetchProgress { done: total, total });
+        report(FetchProgress {
+            done: total,
+            total,
+            failed: out.failed,
+            current: None,
+        });
     }
     Ok(out)
 }

@@ -4,6 +4,7 @@ import { ArtistPanel } from "#/components/artist-panel.tsx";
 import { DuplicatesPanel } from "#/components/duplicates.tsx";
 import { EditTagsPanel } from "#/components/edit-tags-panel.tsx";
 import { IssuesPanel } from "#/components/issues-drawer.tsx";
+import { JobsPanel } from "#/components/jobs-panel.tsx";
 import { MissingPanel } from "#/components/missing-files.tsx";
 import { RekordboxExportPanel } from "#/components/rekordbox-view.tsx";
 import { SongPanel } from "#/components/song-panel.tsx";
@@ -36,6 +37,8 @@ function Content({ view }: { view: DetailView }) {
 			return <UsbExportPanel mount={view.mount} />;
 		case "rekordboxExport":
 			return <RekordboxExportPanel />;
+		case "jobs":
+			return <JobsPanel />;
 	}
 }
 

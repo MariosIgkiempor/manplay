@@ -20,10 +20,11 @@ import { CreditLine } from "#/components/credit-line.tsx";
 import { FailureList } from "#/components/failure-list.tsx";
 import { WellCard } from "#/components/frame.tsx";
 import { EmptyState } from "#/components/page.tsx";
+import { RunFiles } from "#/components/run-files.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { dismissActivity, dismissSyncRuns } from "#/lib/api.ts";
-import { duration, timeAgo } from "#/lib/format.ts";
+import { dayLabel, duration, timeInDay } from "#/lib/format.ts";
 import type { HistoryEntry, HistorySource, Part, Stat, Status } from "#/lib/history.ts";
 import { isMac } from "#/lib/platform.ts";
 import { cn } from "#/lib/utils.ts";
@@ -196,6 +197,7 @@ function PartDetail({ part, titled }: { part: Part; titled: boolean }) {
 			{part.errors.length > 0 && (
 				<FailureList messages={part.errors} total={part.failedTotal} heading={false} />
 			)}
+			{part.runId !== undefined && <RunFiles runId={part.runId} />}
 			{part.items.length > 0 && (
 				<ul className="max-h-60 columns-1 gap-x-8 overflow-auto text-sm @2xl/main:columns-2">
 					{part.items.map((item) => (
@@ -214,37 +216,6 @@ const took = (e: HistoryEntry) => {
 	const s = e.finishedAt - e.startedAt;
 	return s > 0 ? ` · took ${duration(s)}` : "";
 };
-
-/**
- * When a run finished, for its row: how long ago for today's, else the time of day. The day
- * itself is the heading the row sits under.
- */
-function finishedLabel(unixSeconds: number): string {
-	const finished = new Date(unixSeconds * 1000);
-	if (finished.toDateString() === new Date().toDateString()) {
-		return timeAgo(unixSeconds);
-	}
-	return finished.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-}
-
-/** The day a run belongs under: Today, Yesterday, or the date. */
-function dayLabel(unixSeconds: number): string {
-	const day = new Date(unixSeconds * 1000);
-	const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-	const days = Math.round((startOf(new Date()) - startOf(day)) / 86_400_000);
-	if (days === 0) {
-		return "Today";
-	}
-	if (days === 1) {
-		return "Yesterday";
-	}
-	return day.toLocaleDateString(undefined, {
-		weekday: "short",
-		day: "numeric",
-		month: "short",
-		year: day.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
-	});
-}
 
 /** The mark each source's runs carry in a history of several. */
 const SOURCE_BRAND: Record<HistorySource, Brand> = {
@@ -305,7 +276,7 @@ function Row({
 						className="shrink-0 text-muted-foreground text-xs tabular-nums"
 						data-hint={`${new Date(entry.finishedAt * 1000).toLocaleString()}${took(entry)}`}
 					>
-						{finishedLabel(entry.finishedAt)}
+						{timeInDay(entry.finishedAt)}
 					</span>
 				</button>
 				<Button

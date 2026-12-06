@@ -3,6 +3,7 @@ import { Eraser, Laptop, Music, Server, Tag, TriangleAlert } from "lucide-react"
 import * as React from "react";
 import { type ReactNode, useMemo, useState } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
+import { ConflictChoice, MergeTable } from "#/components/sync-incoming.tsx";
 import { ItemRow, MoveLine, type ReviewControls } from "#/components/sync-review-item.tsx";
 import { FieldDiffs, TagDiff } from "#/components/tag-diff.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -21,9 +22,16 @@ import {
 	type Phrase,
 	type Place,
 	phrasesFor,
+	type Question,
 	SECTIONS,
 } from "#/lib/sync-outcome.ts";
-import { albumFromPath, nameOf, relOf, trackIdOf } from "#/lib/sync-review-model.ts";
+import {
+	albumFromPath,
+	nameOf,
+	type ReviewItem,
+	relOf,
+	trackIdOf,
+} from "#/lib/sync-review-model.ts";
 import { mergeDiffs } from "#/lib/tag-change.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -233,16 +241,14 @@ export function OutcomeSummary({
 /** Names the song a change is about. */
 type SongName = (line: OutcomeLine) => { title: string; artist: string };
 
-/** A song's title and artist from the library, or its file name and folder when the library lacks it. */
-function useSongNames(): SongName {
+type ItemName = (item: ReviewItem) => { title: string; artist: string };
+
+/** A file's song title and artist from the library, or its file name and folder when the library lacks it. */
+function useItemNames(): ItemName {
 	const tracks = useTracks().data;
 	return useMemo(() => {
 		const byId = new Map((tracks ?? []).map((t) => [t.id, { title: t.title, artist: t.artist }]));
-		return (line: OutcomeLine): { title: string; artist: string } => {
-			if (line.source.type === "sidecars") {
-				return { title: plural(filesIn(line), "macOS ._ file"), artist: "" };
-			}
-			const item = line.source.item;
+		return (item: ReviewItem) => {
 			const id = trackIdOf(item);
 			const known = id === null ? undefined : byId.get(id);
 			if (known?.title) {
@@ -254,6 +260,19 @@ function useSongNames(): SongName {
 			};
 		};
 	}, [tracks]);
+}
+
+/** A song's title and artist from the library, or its file name and folder when the library lacks it. */
+function useSongNames(): SongName {
+	const itemName = useItemNames();
+	return useMemo(
+		() =>
+			(line: OutcomeLine): { title: string; artist: string } =>
+				line.source.type === "sidecars"
+					? { title: plural(filesIn(line), "macOS ._ file"), artist: "" }
+					: itemName(line.source.item),
+		[itemName],
+	);
 }
 
 /** What a change to a file does, in words, when no pills or path say it better. */
@@ -364,17 +383,22 @@ function bytesMoved(line: OutcomeLine): number {
 	return item.side === "there" ? item.file.size : item.action.size;
 }
 
-/** The song's cover, or an icon for files the library has no cover for. */
-function LineLead({ line }: { line: OutcomeLine }) {
-	const id = line.source.type === "item" ? trackIdOf(line.source.item) : null;
-	if (id !== null) {
-		return <AlbumArt trackId={id} className="mt-0.5 size-7 shrink-0 rounded" />;
+/** A song's cover, or an icon for a file the library has no cover for. */
+function SongCover({ trackId, icon = <Music /> }: { trackId: number | null; icon?: ReactNode }) {
+	if (trackId !== null) {
+		return <AlbumArt trackId={trackId} className="mt-0.5 size-7 shrink-0 rounded" />;
 	}
 	return (
 		<span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded bg-muted text-muted-foreground [&_svg]:size-3.5">
-			{line.kind === "tidied" ? <Eraser /> : <Music />}
+			{icon}
 		</span>
 	);
+}
+
+/** The song's cover, or an icon for files the library has no cover for. */
+function LineLead({ line }: { line: OutcomeLine }) {
+	const id = line.source.type === "item" ? trackIdOf(line.source.item) : null;
+	return <SongCover trackId={id} icon={line.kind === "tidied" ? <Eraser /> : <Music />} />;
 }
 
 /** One change: the song, what happens to it there, and the button that takes it out. */
@@ -606,6 +630,125 @@ function Aside({
 	);
 }
 
+const WARN_BAND = "bg-[color-mix(in_oklab,var(--warning)_12%,var(--background))]";
+
+/** A song both sides edited: what each side did, and the choice that settles it. */
+function QuestionRow({
+	question,
+	destination,
+	itemName,
+	showFrom,
+}: {
+	question: Question;
+	destination: OutcomeDestination;
+	itemName: ItemName;
+	showFrom: boolean;
+}) {
+	const a = question.action;
+	const { controls } = destination;
+	const item: ReviewItem = { side: "bring", action: a };
+	const names = itemName(item);
+	const choice = controls.choiceOf(a);
+	const fields = a.merge ?? [];
+	const settled = mergeDiffs(fields, choice);
+	const open = fields.filter((f) => f.side === null);
+	return (
+		<div className="flex min-w-0 items-start gap-2.5 px-4 py-3">
+			<SongCover trackId={trackIdOf(item)} />
+			<div className="min-w-0 flex-1 space-y-2.5 text-sm">
+				<div>
+					<div className="flex min-w-0 items-baseline gap-1.5">
+						<span className="min-w-0 truncate font-medium">{names.title}</span>
+						{names.artist && (
+							<span className="min-w-0 truncate text-muted-foreground text-xs">{names.artist}</span>
+						)}
+						<span className="flex-1" />
+						{showFrom && (
+							<span className="shrink-0 text-muted-foreground text-xs">
+								from {destination.name}
+							</span>
+						)}
+						<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
+							{formatBytes(a.size)}
+						</span>
+					</div>
+					<p className="text-muted-foreground text-xs">
+						{a.kind === "merge"
+							? "Both sides changed the same tags. Choose which value stays; the file with them goes to both sides."
+							: `${a.note ?? "Both copies of the file changed since the last sync"}.`}
+					</p>
+				</div>
+				{settled.length > 0 && <FieldDiffs diffs={settled} />}
+				{a.kind === "merge" ? (
+					<MergeTable
+						fields={open}
+						choice={choice}
+						theirs={destination.name}
+						onChoose={(next) => controls.resolve(a, next)}
+					/>
+				) : (
+					<ConflictChoice
+						action={a}
+						choice={choice}
+						theirs={destination.name}
+						onChoose={(next) => controls.resolve(a, next)}
+					/>
+				)}
+			</div>
+		</div>
+	);
+}
+
+/**
+ * Songs both sides edited, set apart above the places like one of them: nothing happens to them
+ * until each is settled, which moves it into the place it lands in.
+ */
+function QuestionsBlock({
+	questions,
+	destinationOf,
+	showFrom,
+}: {
+	questions: readonly Question[];
+	destinationOf: (targetId: number) => OutcomeDestination | undefined;
+	showFrom: boolean;
+}) {
+	const itemName = useItemNames();
+	return (
+		<section
+			id={QUESTIONS_ANCHOR}
+			tabIndex={-1}
+			className="scroll-mt-4 overflow-clip rounded-xl border outline-none"
+		>
+			<header
+				className={cn(
+					"sticky top-[var(--pinned-header,0px)] z-10 flex items-center gap-2.5 px-4 py-2.5 [&>svg]:size-4",
+					WARN_BAND,
+				)}
+			>
+				<TriangleAlert className="text-warning" />
+				<h3 className="min-w-0 flex-1 truncate font-semibold">Edited on both sides</h3>
+				<span className="text-muted-foreground text-xs">
+					{questions.length === 1 ? "1 song to settle" : `${questions.length} songs to settle`}
+				</span>
+			</header>
+			<div {...LIST_GROUP} className="divide-y divide-border/60">
+				{questions.map((q) => {
+					const d = destinationOf(q.targetId);
+					return d ? (
+						<QuestionRow
+							key={q.key}
+							question={q}
+							destination={d}
+							itemName={itemName}
+							showFrom={showFrom}
+						/>
+					) : null;
+				})}
+			</div>
+		</section>
+	);
+}
+
 /**
  * The review's breakdown: the questions, then what your library gets, then what each destination
  * gets, then the files that stay where they are and the changes skipped.
@@ -626,27 +769,11 @@ export function OutcomeBreakdown({
 	return (
 		<div ref={moveLines} className="space-y-4">
 			{outcome.questions.length > 0 && (
-				<Aside
-					anchor={QUESTIONS_ANCHOR}
-					tone="warn"
-					title={
-						<>
-							<TriangleAlert />
-							{plural(outcome.questions.length, "song")} edited on both sides
-						</>
-					}
-				>
-					{outcome.questions.map((q) => {
-						const d = byId.get(q.targetId);
-						return d ? (
-							<ItemRow
-								key={q.key}
-								item={{ side: "bring", action: q.action }}
-								controls={d.controls}
-							/>
-						) : null;
-					})}
-				</Aside>
+				<QuestionsBlock
+					questions={outcome.questions}
+					destinationOf={destinationOf}
+					showFrom={multi}
+				/>
 			)}
 			<PlaceBlock
 				place="here"

@@ -80,7 +80,7 @@ pnpm harness scenario newer-library   # a library a newer manplay set up: only t
 Progress arrives from the backend as events. Send one by hand to see a screen mid-run:
 
 ```bash
-pnpm harness emit sync-progress '{"targetId":1,"done":3,"total":12,"current":"a.mp3"}'
+pnpm harness emit sync-progress '{"targetId":1,"done":3,"total":12,"failed":0,"current":"a.mp3"}'
 ```
 
 Event names and payloads are the `listen(...)` calls in `src/lib/api.ts`.

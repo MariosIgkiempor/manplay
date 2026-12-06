@@ -17,6 +17,8 @@ export interface Part {
 	items: string[];
 	errors: string[];
 	failedTotal: number;
+	/** A sync run's id, for the files it touched. */
+	runId?: number;
 }
 
 /** Where a run came from, for telling runs apart in a history of several sources. */
@@ -101,6 +103,7 @@ export function syncEntries(runs: readonly SyncRun[]): HistoryEntry[] {
 				items: [],
 				errors: r.errors,
 				failedTotal: r.failed,
+				runId: r.id,
 			})),
 			scope: "sync",
 			ids: rs.map((r) => r.id),

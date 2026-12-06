@@ -20,7 +20,11 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { ResizeHandle } from "#/components/resize-handle.tsx";
-import { SidebarLibraryChanges, SidebarRecentlyDeleted } from "#/components/sidebar-deleted.tsx";
+import {
+	SidebarEditHistory,
+	SidebarLibraryChanges,
+	SidebarRecentlyDeleted,
+} from "#/components/sidebar-deleted.tsx";
 import { SidebarHighlight } from "#/components/sidebar-highlight.tsx";
 import { RowCount, SectionLabel } from "#/components/sidebar-parts.tsx";
 import { SidebarPlaylists } from "#/components/sidebar-playlists.tsx";
@@ -363,6 +367,7 @@ export function Sidebar() {
 							<SectionLabel>Organise</SectionLabel>
 							<OrganiseGroups />
 							<SidebarLibraryChanges />
+							<SidebarEditHistory />
 							<SidebarRecentlyDeleted />
 						</section>
 					</div>

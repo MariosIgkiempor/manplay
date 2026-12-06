@@ -1,4 +1,10 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	useInfiniteQuery,
+	useMutation,
+	useQueries,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useUndo } from "#/context/undo-context.ts";
 import {
@@ -19,6 +25,9 @@ import {
 	discogsTokenSave,
 	discogsTokenSaved,
 	dismissCarry,
+	type EditHistoryQuery,
+	editHistory,
+	editHistoryDevices,
 	emptyStreamCache,
 	type FixReport,
 	fsCopy,
@@ -98,6 +107,7 @@ import {
 	syncHistory,
 	syncIgnore,
 	syncRescan,
+	syncRunFiles,
 	syncScan,
 	syncScans,
 	syncUnignore,
@@ -264,6 +274,36 @@ export function useTrackCues(trackId: number | null) {
 }
 
 const HISTORY_LIMIT = 200;
+
+/** Every list of the edit history; each is read again whenever it is shown. */
+export const EDIT_HISTORY_KEY = ["edit-history"] as const;
+
+/** Edits per page of the edit history. */
+export const EDIT_HISTORY_PAGE = 200;
+
+/** The edit history `filter` picks, a page at a time, newest first. */
+export function useEditHistory(
+	filter: Omit<EditHistoryQuery, "before" | "limit">,
+	limit = EDIT_HISTORY_PAGE,
+) {
+	return useInfiniteQuery({
+		queryKey: [...EDIT_HISTORY_KEY, filter, limit],
+		queryFn: ({ pageParam }) =>
+			editHistory({ ...filter, limit, ...(pageParam === null ? {} : { before: pageParam }) }),
+		initialPageParam: null as number | null,
+		getNextPageParam: (page) => (page.length < limit ? undefined : (page.at(-1)?.n ?? undefined)),
+	});
+}
+
+/** The devices with edits in the edit history. */
+export function useEditHistoryDevices() {
+	return useQuery({ queryKey: [...EDIT_HISTORY_KEY, "devices"], queryFn: editHistoryDevices });
+}
+
+/** The files sync run `runId` touched. */
+export function useSyncRunFiles(runId: number) {
+	return useQuery({ queryKey: ["sync-run-files", runId], queryFn: () => syncRunFiles(runId) });
+}
 
 export function useSyncHistory() {
 	return useQuery({ queryKey: ["sync-history"], queryFn: () => syncHistory(HISTORY_LIMIT) });
@@ -432,6 +472,7 @@ export function useLibrarySyncWatch() {
 	useEffect(() => {
 		const stop = onLibrarySynced((last) => {
 			void queryClient.invalidateQueries({ queryKey: LIBRARY_SYNC_KEY });
+			void queryClient.invalidateQueries({ queryKey: EDIT_HISTORY_KEY });
 			if (last.received > 0) {
 				void queryClient.invalidateQueries({ queryKey: FILE_REMOVALS_KEY });
 				void queryClient.invalidateQueries({ queryKey: LIBRARY_CHANGES_KEY });

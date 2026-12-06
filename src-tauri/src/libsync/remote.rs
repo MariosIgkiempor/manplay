@@ -407,6 +407,7 @@ async fn run_inner<S: ChunkStore>(
         brake::clear(&conn)?;
         if skew::old_things_may_go(&conn, now_ms)? {
             journal::prune(&conn, now_ms)?;
+            super::history::prune(&conn, now_ms / 1000)?;
         }
         if failure.is_none() {
             snapshot::set_last_sync(&conn, now_ms)?;

@@ -10,6 +10,7 @@ import { StatusNotices } from "#/components/status-notices.tsx";
 import { SyncScanEvents } from "#/components/sync-scan-events.tsx";
 import { StatusSlotContext } from "#/context/detail-context.ts";
 import { DetailProvider } from "#/context/detail-provider.tsx";
+import { JobsProvider } from "#/context/jobs-provider.tsx";
 import { PlayerProvider } from "#/context/player-provider.tsx";
 import { SaveSlotContext } from "#/context/status-context.ts";
 import { SyncActionsProvider } from "#/context/sync-actions-provider.tsx";
@@ -50,27 +51,29 @@ function RootDocument({ children }: { children: ReactNode }) {
 					<NewerLibraryGate>
 						<PlayerProvider>
 							<SyncProgressProvider>
-								<UndoProvider>
-									<DetailProvider>
-										<SyncActionsProvider>
-											<StatusScopeProvider>
-												<StatusSlotContext.Provider value={statusSlot}>
-													<SaveSlotContext.Provider value={saveSlot}>
-														<AutoRefresh />
-														<SyncScanEvents />
-														<FolderLibraryWatch />
-														<Shell>{children}</Shell>
-														<StatusBarHost
-															setSlot={setStatusSlot}
-															setSaveSlot={setSaveSlot}
-															notices={<StatusNotices />}
-														/>
-													</SaveSlotContext.Provider>
-												</StatusSlotContext.Provider>
-											</StatusScopeProvider>
-										</SyncActionsProvider>
-									</DetailProvider>
-								</UndoProvider>
+								<JobsProvider>
+									<UndoProvider>
+										<DetailProvider>
+											<SyncActionsProvider>
+												<StatusScopeProvider>
+													<StatusSlotContext.Provider value={statusSlot}>
+														<SaveSlotContext.Provider value={saveSlot}>
+															<AutoRefresh />
+															<SyncScanEvents />
+															<FolderLibraryWatch />
+															<Shell>{children}</Shell>
+															<StatusBarHost
+																setSlot={setStatusSlot}
+																setSaveSlot={setSaveSlot}
+																notices={<StatusNotices />}
+															/>
+														</SaveSlotContext.Provider>
+													</StatusSlotContext.Provider>
+												</StatusScopeProvider>
+											</SyncActionsProvider>
+										</DetailProvider>
+									</UndoProvider>
+								</JobsProvider>
 							</SyncProgressProvider>
 						</PlayerProvider>
 					</NewerLibraryGate>
