@@ -25,7 +25,7 @@ import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { dismissActivity, dismissSyncRuns } from "#/lib/api.ts";
 import { duration, timeAgo } from "#/lib/format.ts";
 import type { HistoryEntry, HistorySource, Part, Stat, Status } from "#/lib/history.ts";
-import { isMac } from "#/lib/platform.ts";
+import { PLATFORM } from "#/lib/platform.ts";
 import { cn } from "#/lib/utils.ts";
 
 const COLLAPSED_ROWS = 10;
@@ -46,17 +46,23 @@ interface Tip {
 /** Plain-language cause for the most common failures. */
 function hint(error: string): Tip | null {
 	if (/operation not permitted|permission denied/i.test(error)) {
-		return isMac
-			? {
-					problem: "macOS blocks a folder",
-					fix: "Allow manplay in Privacy & Security",
-					full: "macOS is blocking access to a folder. Grant manplay (or the app that launches it) access under System Settings → Privacy & Security → Files & Folders / Full Disk Access.",
-				}
-			: {
-					problem: "Windows blocks a folder",
-					fix: "Check read-only and Controlled folder access",
-					full: "Windows is blocking access to a folder. Check that the folder is not read-only, and that Controlled folder access in Windows Security allows manplay.",
-				};
+		return {
+			mac: {
+				problem: "macOS blocks a folder",
+				fix: "Allow manplay in Privacy & Security",
+				full: "macOS is blocking access to a folder. Grant manplay (or the app that launches it) access under System Settings → Privacy & Security → Files & Folders / Full Disk Access.",
+			},
+			windows: {
+				problem: "Windows blocks a folder",
+				fix: "Check read-only and Controlled folder access",
+				full: "Windows is blocking access to a folder. Check that the folder is not read-only, and that Controlled folder access in Windows Security allows manplay.",
+			},
+			linux: {
+				problem: "No permission for a folder",
+				fix: "Check who may read and write the folder",
+				full: "Your user account may not read or write a folder. Check the folder's permissions in the file manager, and that a drive it is on is not mounted read-only.",
+			},
+		}[PLATFORM];
 	}
 	if (/access denied|\b40[13]\b/i.test(error)) {
 		return {

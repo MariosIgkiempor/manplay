@@ -5,6 +5,7 @@ import {
 	exportSteps,
 	outputProblems,
 	outputResults,
+	parseVirtualDjComputer,
 	rekordboxFormatsName,
 	reviewNotes,
 } from "#/lib/usb-outputs.ts";
@@ -236,5 +237,14 @@ describe("outputResults and outputProblems", () => {
 		expect(problems[0]).toContain("database.xml is broken");
 		expect(problems[1]).toContain("disk full");
 		expect(problems[4]).toContain("3 songs left out of a playlist");
+	});
+});
+
+describe("parseVirtualDjComputer", () => {
+	it("keeps a stored computer and refuses anything else", () => {
+		expect(parseVirtualDjComputer("mac")).toBe("mac");
+		expect(parseVirtualDjComputer("windows")).toBe("windows");
+		expect(parseVirtualDjComputer("linux")).toBeNull();
+		expect(parseVirtualDjComputer(null)).toBeNull();
 	});
 });

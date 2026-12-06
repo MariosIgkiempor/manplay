@@ -121,13 +121,30 @@ fn volumes() -> Vec<Place> {
         .collect()
 }
 
+/// The whole computer, then the drives the desktop mounted for this user.
 #[cfg(not(any(target_os = "macos", windows)))]
 fn volumes() -> Vec<Place> {
-    vec![Place {
+    let user = std::env::var("USER").unwrap_or_default();
+    let mut drives: Vec<Place> = ["/run/media", "/media"]
+        .iter()
+        .filter(|_| !user.is_empty())
+        .filter_map(|root| std::fs::read_dir(Path::new(root).join(&user)).ok())
+        .flat_map(|entries| entries.filter_map(Result::ok))
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .map(|path| Place {
+            kind: PlaceKind::Volume,
+            name: display_name(&path),
+            path,
+        })
+        .collect();
+    drives.sort_by_key(|place| place.name.to_lowercase());
+    let computer = Place {
         kind: PlaceKind::Volume,
         name: "Computer".to_owned(),
         path: PathBuf::from("/"),
-    }]
+    };
+    std::iter::once(computer).chain(drives).collect()
 }
 
 fn crumbs(dir: &Path) -> Vec<Crumb> {

@@ -38,7 +38,7 @@ VirtualDJ is "picky" about that indentation.
 
 | Where | Value |
 |---|---|
-| `Song FilePath` | Full path on the computer the drive is in: `E:\…` on Windows, `/Volumes/<name>/…` on macOS. |
+| `Song FilePath` | Full path on the computer the drive is in: `E:\…` on Windows, `/Volumes/<name>/…` on macOS. VirtualDJ does not run on Linux, so an export from there writes the path for the kind of computer chosen in the export: `/Volumes/<the mount folder's name>/…` for a Mac, `E:\…` for a PC (the letter is a guess). |
 | `Song FileSize` | Bytes. |
 | `Tags Bpm` | Seconds between two beats, six decimals: `60 / BPM` (wiki). |
 | `Tags Key` | Text, as the tag has it. manplay writes what the drive's library shows (`Am` or `8A`). |

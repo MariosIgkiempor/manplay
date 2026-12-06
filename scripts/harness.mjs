@@ -23,6 +23,8 @@ const ACTION_TIMEOUT_MS = 8000;
 const FIRST_LOAD_TIMEOUT_MS = 60_000;
 const WINDOWS_USER_AGENT =
 	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0";
+const LINUX_USER_AGENT =
+	"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Safari/605.1.15";
 
 /** One page of each kind, for `tour`. Ids are those of the fake backend's `full` scenario. */
 const TOUR = [
@@ -47,7 +49,7 @@ const TOUR = [
 
 const USAGE = `manplay harness: the app in a headless browser, on a fake backend.
 
-  pnpm harness start [--platform mac|windows] [--width 1280] [--height 820] [--scale 1] [--motion]
+  pnpm harness start [--platform mac|windows|linux] [--width 1280] [--height 820] [--scale 1] [--motion]
   pnpm harness stop | status
 
   pnpm harness goto <path>                 open a route, e.g. /settings
@@ -272,15 +274,19 @@ async function runDaemon(options) {
 	await vite.listen();
 	const baseUrl = vite.resolvedUrls?.local[0] ?? "http://localhost:3210/";
 
-	// The app's webview is WebKit on macOS and Chromium (WebView2) on Windows.
+	// The app's webview is WebKit on macOS and Linux (WebKitGTK) and Chromium (WebView2) on Windows.
+	if (!["mac", "windows", "linux"].includes(options.platform)) {
+		throw new Error(`unknown platform "${options.platform}": mac, windows or linux`);
+	}
 	const windows = options.platform === "windows";
+	const userAgent = { windows: WINDOWS_USER_AGENT, linux: LINUX_USER_AGENT }[options.platform];
 	const browser = await (windows ? chromium : webkit).launch();
 	const context = await browser.newContext({
 		viewport: { width: options.width, height: options.height },
 		deviceScaleFactor: options.scale,
 		// Still by default, so screenshots are steady; --motion plays animations to watch them.
 		reducedMotion: options.motion ? "no-preference" : "reduce",
-		...(windows ? { userAgent: WINDOWS_USER_AGENT } : {}),
+		...(userAgent ? { userAgent } : {}),
 	});
 	context.setDefaultTimeout(ACTION_TIMEOUT_MS);
 	const page = await context.newPage();

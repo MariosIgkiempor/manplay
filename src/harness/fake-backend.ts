@@ -474,6 +474,7 @@ function libraryCommands(state: State): Record<string, Command> {
 		audit_library: () => (state.tracks.length > 0 ? buildAuditIssues(state.tracks) : []),
 		audit_fix: () => FIX_NOTHING,
 		playback_needs_decoding: () => false,
+		local_audio_base: () => null,
 		stream_prefetch: () => null,
 		keep_songs: (args) => {
 			const ids = numbers(args.get("trackIds"));
