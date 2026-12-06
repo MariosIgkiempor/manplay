@@ -110,8 +110,11 @@ fn parse(json: &str) -> Vec<Volume> {
 }
 
 fn volumes() -> Vec<Volume> {
+    // Without `--tree`, `lsblk` nests partitions below their disk only when the `NAME` column
+    // is asked for; with these columns it would print one flat list, and a partition would no
+    // longer know its disk.
     let out = command("lsblk")
-        .args(["--json", "--bytes", "--output"])
+        .args(["--json", "--bytes", "--tree", "--output"])
         .arg("PATH,MOUNTPOINT,LABEL,UUID,FSTYPE,SIZE,FSSIZE,FSAVAIL,RM,HOTPLUG,TRAN,RO")
         .output();
     match out {
