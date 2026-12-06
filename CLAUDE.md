@@ -1,8 +1,8 @@
 # manplay
 
 Desktop music library for DJs: scan, tag, play, analyse (BPM, key, beat grid, waveform, cues),
-sync to remote destinations, and export to rekordbox and Pioneer USB drives. macOS and
-Windows 10/11 x64.
+sync to remote destinations, and export to rekordbox and Pioneer USB drives. macOS,
+Windows 10/11 x64, and Linux x86_64 (in progress: `docs/plans/linux-build.md`).
 
 ## Stack
 
@@ -23,6 +23,7 @@ Windows 10/11 x64.
 | Library scan, file tags | `scan.rs`, `tags.rs`, `tag_region.rs` |
 | Audio identity | `audioprint.rs` (`audio_fp`: audio only), `scan::fingerprint` (whole file) |
 | Analysis, waveforms | `analysis.rs`, `anlz.rs` |
+| Where the player loads a song from: the app's schemes (`asset://`, `pcm://` for what the webview cannot decode, `remote://` for streamed songs), and on Linux, whose webview plays none of them, a server on `127.0.0.1` answering with the same | `playback.rs`, `stream.rs`, `local_audio.rs`, `playableUrl` in `src/lib/api.ts` |
 | Tag and cover lookup online (MusicBrainz, Cover Art Archive, and Discogs once a token is saved in the keychain; on demand, behind the `lookup` service switch) | `lookup.rs`, `lookup/musicbrainz.rs`, `lookup/discogs.rs`, `src/lib/tag-lookup.ts`, `src/lib/use-tag-suggestions.ts`, `src/components/tag-lookup-strip.tsx` (found values shown in the tag editor), `cover-card.tsx` (the cover grown into a card to change it) |
 | Background jobs in the status bar (sync, analysis, song and waveform downloads): one pill each, pressed to open the jobs card with what each is on, what it went past, how much and how long is left, and the jobs that ended | `src/lib/jobs.ts`, `src/context/jobs-provider.tsx`, `src/components/job-pills.tsx`, `src/components/jobs-panel.tsx` |
 | History: every edit to the shared library's data (this device's and other devices', field by field with the old value, the device and the time, kept 90 days) on the History page, a song's card and each sync on the Changes page; every file each sync run touched, under Export → History | `libsync/history.rs`, `edit_history` and `sync_run_files` in `lib.rs`, `db::record_run`, `src/lib/library-history.ts`, `src/components/library-history-list.tsx`, `src/routes/history.tsx`, `src/components/run-files.tsx` |
@@ -55,7 +56,7 @@ cargo clippy --manifest-path src-tauri/Cargo.toml
 cargo test   --manifest-path src-tauri/Cargo.toml
 ```
 
-CI runs all of these on macOS and Windows. Run them before calling work done.
+CI runs all of these on macOS, Windows and Linux. Run them before calling work done.
 
 ## Seeing the UI
 
@@ -106,8 +107,9 @@ events, adding a command to the fake backend. The backend is fake, so anything i
   into the button, which lands with a wobble. `src/lib/one-motion.test.ts` enforces the curves.
 - **Comments:** doc comments say what something is or why, in plain words. No change logs.
 - **Times:** store Unix time in UTC; show local time.
-- **Windows parity:** paths, trash/Recycle Bin wording and USB handling differ per platform
-  (`src/lib/platform.ts`, `usb_mac.rs`, `usb_windows.rs`). Keep both working.
+- **Platform parity:** paths, trash/Recycle Bin wording, USB handling and how the player loads
+  songs differ per platform (`src/lib/platform.ts`, `usb_mac.rs`, `usb_windows.rs`,
+  `usb_linux.rs`, `local_audio.rs`). Keep macOS, Windows and Linux working.
 - **Destructive file actions** (delete, overwrite on a destination or drive) need a review step
   and a backup or trash copy, like `sync::apply_target`.
 - **Secrets** live in the OS keychain (`r2.rs`), never in the database or `localStorage`.

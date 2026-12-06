@@ -27,6 +27,15 @@ const BUILDS = {
 		asset: "win32-x64",
 		sha256: "8883a3dffbd0a16cf4ef95206ea05283f78908dbfb118f73c83f4951dcc06d77",
 	},
+	"x86_64-unknown-linux-gnu": {
+		asset: "linux-x64",
+		sha256: "bfe8a8fc511530457b528c48d77b5737527b504a3797a9bc4866aeca69c2dffa",
+	},
+	// Not shipped; for building on an ARM Linux machine or container.
+	"aarch64-unknown-linux-gnu": {
+		asset: "linux-arm64",
+		sha256: "754a678672298bc68156adff58aa7385a592c2b30b1d0ae8750c45c915c4bac0",
+	},
 };
 
 function hostTriple() {

@@ -39,7 +39,7 @@ import {
 	usbReveal,
 } from "#/lib/api.ts";
 import { formatBytes } from "#/lib/format.ts";
-import { FILE_MANAGER, isMac } from "#/lib/platform.ts";
+import { DRIVES_HAVE_TRASH, FILE_MANAGER } from "#/lib/platform.ts";
 import { useUsbDrives, useUsbLibrary } from "#/lib/use-usb.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -589,7 +589,7 @@ function ResetRow({ drive }: { drive: UsbDrive }) {
 					<div className="space-y-3">
 						<Facts
 							label={
-								isMac
+								DRIVES_HAVE_TRASH
 									? "All libraries (rekordbox, Serato, VirtualDJ, Gemini), analysis files, artwork and songs move to the drive's Trash. Players will show it empty. Put them back from the Trash, or empty it to free the space."
 									: "All libraries (rekordbox, Serato, VirtualDJ, Gemini), analysis files, artwork and songs are deleted for good; USB drives have no Recycle Bin. Players will show it empty."
 							}
@@ -599,7 +599,7 @@ function ResetRow({ drive }: { drive: UsbDrive }) {
 									{item}
 								</Fact>
 							))}
-							{isMac ? (
+							{DRIVES_HAVE_TRASH ? (
 								<Fact tone="kept">Restorable from the drive's Trash</Fact>
 							) : (
 								<Fact tone="warn">Deleted for good, no Recycle Bin</Fact>

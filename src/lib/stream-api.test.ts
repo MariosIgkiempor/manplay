@@ -30,27 +30,64 @@ describe("fileStateSchema", () => {
 	});
 });
 
-describe("trackUrl", () => {
-	beforeEach(() => invoked.mockReset());
+/** A backend that answers each command with the given value. */
+function backend(answers: Record<string, unknown>) {
+	invoked.mockReset();
+	invoked.mockImplementation((command) => Promise.resolve(answers[command]));
+}
 
-	it("plays a kept song from its file without asking the backend", async () => {
+describe("trackUrl", () => {
+	beforeEach(() => backend({ local_audio_base: null }));
+
+	it("plays a kept song from its file", async () => {
 		const url = await trackUrl({ id: 1, path: "/music/a.mp3", fileState: "here" });
 		expect(url).toBe("asset:///music/a.mp3");
-		expect(invoked).not.toHaveBeenCalled();
+		expect(invoked).not.toHaveBeenCalledWith("stream_source", expect.anything());
 	});
 
 	it("streams a streamed song from where the backend says", async () => {
-		invoked.mockResolvedValueOnce("remote:7/House/a.mp3");
+		backend({ local_audio_base: null, stream_source: "remote:7/House/a.mp3" });
 		const url = await trackUrl({ id: 2, path: "/music/House/a.mp3", fileState: "streamed" });
 		expect(invoked).toHaveBeenCalledWith("stream_source", { trackId: 2 });
 		expect(url).toBe("remote://7/House/a.mp3");
 	});
 
 	it("refuses an answer that is not a place", async () => {
-		invoked.mockResolvedValueOnce(42);
+		backend({ local_audio_base: null, stream_source: 42 });
 		await expect(
 			trackUrl({ id: 3, path: "/music/b.mp3", fileState: "streamed" }),
 		).rejects.toThrow();
+	});
+});
+
+describe("trackUrl where songs come from the server on this computer (Linux)", () => {
+	const base = "http://127.0.0.1:4000/token";
+	const kept = (path: string) => ({ id: 1, path, fileState: "here" as const });
+
+	/** `trackUrl` from a fresh copy of the module, which asks for the server once and keeps it. */
+	async function fresh(answers: Record<string, unknown>) {
+		vi.resetModules();
+		backend({ local_audio_base: base, ...answers });
+		return (await import("#/lib/api.ts")).trackUrl;
+	}
+
+	it("plays a kept song's file from it", async () => {
+		const url = await (await fresh({}))(kept("/music/Daft Punk/a&b.mp3"));
+		expect(url).toBe(`${base}/file/%2Fmusic%2FDaft%20Punk%2Fa%26b.mp3`);
+	});
+
+	it("plays a song the webview cannot decode from it, decoded", async () => {
+		const url = await (await fresh({ playback_needs_decoding: true }))(kept("/music/a.aiff"));
+		expect(url).toBe(`${base}/pcm/%2Fmusic%2Fa.aiff`);
+	});
+
+	it("streams a streamed song through it", async () => {
+		const url = await (await fresh({ stream_source: "remote:7/House/a.mp3" }))({
+			id: 2,
+			path: "/music/House/a.mp3",
+			fileState: "streamed",
+		});
+		expect(url).toBe(`${base}/remote/7%2FHouse%2Fa.mp3`);
 	});
 });
 

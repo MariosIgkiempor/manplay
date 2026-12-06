@@ -9,6 +9,7 @@ import type {
 } from "#/lib/api.ts";
 import { plural } from "#/lib/export-selection.ts";
 import { formatBytes } from "#/lib/format.ts";
+import { isLinux } from "#/lib/platform.ts";
 
 /** A format the export can switch on, by its switch in `UsbOutputs`. */
 export type UsbOutput = Exclude<keyof UsbOutputs, "rekordboxFormats">;
@@ -58,6 +59,35 @@ function rekordboxNote(formats: RekordboxFormats): string {
 	return `The drive's songs and playlists are written as rekordbox's ${kept?.title}, for the ${kept?.players}. A ${dropped?.title} already on the drive is removed, with a copy kept in PIONEER/manplay-backup.`;
 }
 
+/** The kind of computer VirtualDJ runs on. Linux, where it does not run, asks which one a
+ * drive's library is for, because VirtualDJ names songs by their path on its own computer. */
+export type VirtualDjComputer = "mac" | "windows";
+
+/** The display preference holding the choice; the export reads it under the same name. */
+export const VIRTUALDJ_COMPUTER_SETTING = "virtualDjComputer";
+
+export const VIRTUALDJ_COMPUTERS: readonly {
+	value: VirtualDjComputer;
+	label: string;
+	note: string;
+}[] = [
+	{
+		value: "mac",
+		label: "Mac",
+		note: "Songs are named as a Mac finds them, by the drive's name. Export again if the drive is renamed.",
+	},
+	{
+		value: "windows",
+		label: "Windows PC",
+		note: "Songs are named as on drive E:, since Windows picks the letter when the drive is plugged in.",
+	},
+];
+
+/** A stored choice of computer, or null when it is not one. */
+export function parseVirtualDjComputer(raw: unknown): VirtualDjComputer | null {
+	return VIRTUALDJ_COMPUTERS.find((c) => c.value === raw)?.value ?? null;
+}
+
 export const USB_OUTPUTS: readonly UsbOutputOption[] = [
 	{
 		key: "rekordbox",
@@ -88,8 +118,9 @@ export const USB_OUTPUTS: readonly UsbOutputOption[] = [
 		icon: Laptop,
 		name: "VirtualDJ",
 		title: "VirtualDJ library",
-		detail:
-			"VirtualDJ shows each playlist as a list, with your cues, and analyzes new songs itself. Export again after moving the drive between a Mac and a PC.",
+		detail: isLinux
+			? "VirtualDJ shows each playlist as a list, with your cues, and analyzes new songs itself. It is written for a Mac or a PC, whichever you choose."
+			: "VirtualDJ shows each playlist as a list, with your cues, and analyzes new songs itself. Export again after moving the drive between a Mac and a PC.",
 		reviewNote: (mode) =>
 			`Each exported playlist is written as a VirtualDJ list${
 				mode === "add" ? "" : ", and removed playlists' lists go too"

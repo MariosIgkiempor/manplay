@@ -10,6 +10,8 @@ use crate::process::command;
 const APP_BINARY: &str = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
 #[cfg(windows)]
 const APP_BINARY: &str = r"C:\Program Files\Tailscale\tailscale.exe";
+#[cfg(target_os = "linux")]
+const APP_BINARY: &str = "/usr/bin/tailscale";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]

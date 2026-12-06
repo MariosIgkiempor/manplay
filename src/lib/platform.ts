@@ -1,17 +1,36 @@
-/** What differs in wording between macOS and Windows. Shortcut handlers already accept both ⌘
- * and Ctrl; only the labels change. */
+/** What differs between macOS, Windows and Linux in wording and in what the webview can do.
+ * Shortcut handlers already accept both ⌘ and Ctrl; only the labels change. */
 
 import { useSyncExternalStore } from "react";
 
-const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+export type Platform = "mac" | "windows" | "linux";
 
-export const isMac = /Macintosh|Mac OS X/.test(ua) || !/Windows/.test(ua);
-export const isWindows = !isMac;
+/** The platform a webview with this user agent runs on. Anything unrecognised (tests, markup
+ * made ahead of time) counts as a Mac. */
+export function platformOf(userAgent: string): Platform {
+	if (/Windows/.test(userAgent)) {
+		return "windows";
+	}
+	if (/Macintosh|Mac OS X/.test(userAgent)) {
+		return "mac";
+	}
+	return /Linux|X11/.test(userAgent) ? "linux" : "mac";
+}
 
-/** The system file manager. */
-export const FILE_MANAGER = isMac ? "Finder" : "File Explorer";
+export const PLATFORM = platformOf(typeof navigator === "undefined" ? "" : navigator.userAgent);
+export const isMac = PLATFORM === "mac";
+export const isWindows = PLATFORM === "windows";
+export const isLinux = PLATFORM === "linux";
+
+/** The system file manager, as it reads after "Show in". Linux desktops each have their own. */
+export const FILE_MANAGER = { mac: "Finder", windows: "File Explorer", linux: "the file manager" }[
+	PLATFORM
+];
 /** Where deleted files go. */
-export const TRASH = isMac ? "Trash" : "Recycle Bin";
+export const TRASH = isWindows ? "Recycle Bin" : "Trash";
+/** Whether what is deleted from a USB drive can be put back: macOS and Linux keep a Trash on
+ * the drive itself, Windows has no Recycle Bin there. */
+export const DRIVES_HAVE_TRASH = !isWindows;
 
 /** A shortcut written with Mac symbols, for this platform: `⌘K` → `Ctrl+K`, `⌘⌫` → `Del`. */
 export function keyLabel(keys: string, mac = isMac): string {

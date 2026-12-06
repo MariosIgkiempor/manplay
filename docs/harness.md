@@ -57,8 +57,9 @@ page appears.
 
 ### Platforms and sizes
 
-`start` takes `--platform mac` (default: WebKit, as in the macOS app) or `--platform windows`
-(Chromium with a Windows user agent, as WebView2), plus `--width`, `--height` and `--scale`.
+`start` takes `--platform mac` (default: WebKit, as in the macOS app), `--platform windows`
+(Chromium with a Windows user agent, as WebView2) or `--platform linux` (WebKit with a Linux user
+agent, as WebKitGTK), plus `--width`, `--height` and `--scale`.
 `resize <width> <height>` changes the window while running; the app's smallest window is 960×600.
 
 The harness asks for reduced motion, so screenshots are steady and animations skip to their end.

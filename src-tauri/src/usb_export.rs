@@ -749,6 +749,8 @@ pub struct Options<'a> {
     pub outputs: Outputs,
     /// How songs in playlist folders are named, when [`Outputs::playlist_folders`] is on.
     pub folder_file_names: &'a playlist_folders::FileNameTemplate,
+    /// The computer the `VirtualDJ` library is written for, when this one cannot run it.
+    pub virtual_dj_computer: virtualdj::Computer,
 }
 
 /// What happens to what is already on the drive.
@@ -1118,7 +1120,7 @@ pub fn export(
             &lib,
             (playlists, &cues),
             &removals,
-            opts.stamp,
+            (opts.stamp, opts.virtual_dj_computer),
             &mut report,
         );
     }
@@ -1608,7 +1610,7 @@ fn write_virtual_dj(
     lib: &Library,
     (exported, cues): (&[SourcePlaylist], &HashMap<u32, &[crate::db::Cue]>),
     removals: &Removals,
-    stamp: &str,
+    (stamp, computer): (&str, virtualdj::Computer),
     report: &mut Report,
 ) {
     let remove_lists = removals.playlist_names();
@@ -1623,7 +1625,7 @@ fn write_virtual_dj(
         songs: &songs,
         remove_lists: &remove_lists,
         deleted: &deleted,
-        root: &virtualdj::DriveRoot::of_mount(mount),
+        root: &virtualdj::DriveRoot::for_computer(mount, computer),
         now: virtualdj::UnixSeconds(unix_seconds_now()),
     };
     let backup_rel = format!("{BACKUP_DIR}/{stamp}");
@@ -1710,6 +1712,7 @@ mod tests {
             mode: Mode::Add,
             outputs: Outputs::default(),
             folder_file_names: &FILE_NAMES,
+            virtual_dj_computer: virtualdj::Computer::default(),
         }
     }
 
@@ -2197,8 +2200,11 @@ mod tests {
             .expect("list");
         let in_list = virtualdj::decode_list(&list).expect("decodes");
         assert_eq!(in_list.len(), 2);
-        for path in &in_list {
-            assert!(Path::new(path).is_file(), "{path} is the song's full path");
+        // Linux writes the paths a Mac would find the songs by, which are no files here.
+        if !cfg!(target_os = "linux") {
+            for path in &in_list {
+                assert!(Path::new(path).is_file(), "{path} is the song's full path");
+            }
         }
         assert!(in_list[0].ends_with("02 Near Dark.mp3"));
         let database =

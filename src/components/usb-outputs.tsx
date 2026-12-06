@@ -6,12 +6,18 @@ import { WellCard } from "#/components/frame.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
 import type { FolderFileNames, RekordboxFormats, UsbOutputs } from "#/lib/api.ts";
 import { formatFolderFileName } from "#/lib/folder-file-names.ts";
+import { isLinux } from "#/lib/platform.ts";
+import { useUiSetting } from "#/lib/queries.ts";
 import {
+	parseVirtualDjComputer,
 	REKORDBOX_FORMATS,
 	rekordboxFormatsName,
 	USB_OUTPUTS,
 	type UsbOutput,
 	type UsbOutputOption,
+	VIRTUALDJ_COMPUTER_SETTING,
+	VIRTUALDJ_COMPUTERS,
+	type VirtualDjComputer,
 } from "#/lib/usb-outputs.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -38,6 +44,11 @@ export function UsbOutputsSettings({
 	fileNames: FolderFileNames;
 	onFileNames: (parts: FolderFileNames) => void;
 }) {
+	const [computer, setComputer] = useUiSetting<VirtualDjComputer>(
+		VIRTUALDJ_COMPUTER_SETTING,
+		"mac",
+		parseVirtualDjComputer,
+	);
 	const extras: Partial<Record<UsbOutput, Extra>> = {
 		rekordbox: {
 			label: "Libraries",
@@ -49,6 +60,14 @@ export function UsbOutputsSettings({
 				/>
 			),
 		},
+		// VirtualDJ names songs by their path on its own computer, and it does not run on Linux.
+		...(isLinux && {
+			virtualDj: {
+				label: "Made for",
+				summary: VIRTUALDJ_COMPUTERS.find((c) => c.value === computer)?.label,
+				controls: <VirtualDjComputerChoice computer={computer} onChange={setComputer} />,
+			},
+		}),
 		playlistFolders: {
 			label: "File names",
 			summary: <Highlighted text={formatFolderFileName(fileNames)} />,
@@ -180,30 +199,12 @@ function RekordboxFormatsChoice({
 	return (
 		<fieldset className="space-y-2.5">
 			<legend className="sr-only">rekordbox libraries to write</legend>
-			<div className="flex rounded-lg bg-muted p-0.5">
-				{REKORDBOX_CHOICES.map((c) => (
-					<label
-						key={c.value}
-						className={cn(
-							"flex flex-1 cursor-pointer items-center justify-center rounded-md px-2 py-1 text-xs transition-colors",
-							"has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/60",
-							choice === c.value
-								? "bg-background font-medium text-foreground shadow-sm"
-								: "text-muted-foreground hover:text-foreground",
-						)}
-					>
-						<input
-							type="radio"
-							name={name}
-							value={c.value}
-							checked={choice === c.value}
-							onChange={() => onChange(formatsOf(c.value))}
-							className="sr-only"
-						/>
-						{c.label}
-					</label>
-				))}
-			</div>
+			<Segments
+				name={name}
+				choices={REKORDBOX_CHOICES}
+				value={choice}
+				onChange={(value) => onChange(formatsOf(value))}
+			/>
 			<ul className="space-y-1 text-xs">
 				{REKORDBOX_FORMATS.map((f) => (
 					<li
@@ -223,6 +224,66 @@ function RekordboxFormatsChoice({
 					A {left.title} already on the drive is removed, with a copy kept.
 				</p>
 			)}
+		</fieldset>
+	);
+}
+
+/** One choice of a few, as a row of segments. */
+function Segments<T extends string>({
+	name,
+	choices,
+	value,
+	onChange,
+}: {
+	name: string;
+	choices: readonly { value: T; label: string }[];
+	value: T;
+	onChange: (value: T) => void;
+}) {
+	return (
+		<div className="flex rounded-lg bg-muted p-0.5">
+			{choices.map((c) => (
+				<label
+					key={c.value}
+					className={cn(
+						"flex flex-1 cursor-pointer items-center justify-center rounded-md px-2 py-1 text-xs transition-colors",
+						"has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/60",
+						value === c.value
+							? "bg-background font-medium text-foreground shadow-sm"
+							: "text-muted-foreground hover:text-foreground",
+					)}
+				>
+					<input
+						type="radio"
+						name={name}
+						value={c.value}
+						checked={value === c.value}
+						onChange={() => onChange(c.value)}
+						className="sr-only"
+					/>
+					{c.label}
+				</label>
+			))}
+		</div>
+	);
+}
+
+/** Which kind of computer the drive's VirtualDJ library is written for, and what that means. */
+function VirtualDjComputerChoice({
+	computer,
+	onChange,
+}: {
+	computer: VirtualDjComputer;
+	onChange: (computer: VirtualDjComputer) => void;
+}) {
+	const name = useId();
+	return (
+		<fieldset className="space-y-2.5">
+			<legend className="sr-only">The computer VirtualDJ runs on</legend>
+			<Segments name={name} choices={VIRTUALDJ_COMPUTERS} value={computer} onChange={onChange} />
+			<p className="text-pretty text-muted-foreground text-xs leading-relaxed">
+				{VIRTUALDJ_COMPUTERS.find((c) => c.value === computer)?.note}
+			</p>
 		</fieldset>
 	);
 }

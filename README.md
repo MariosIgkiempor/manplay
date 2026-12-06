@@ -33,6 +33,18 @@ Differences from macOS: USB sticks have no Recycle Bin, so resetting a drive del
 AIFF and ALAC songs (which WebView2 cannot decode) stream through the `pcm://` scheme, decoded
 as they play. Set `MANPLAY_PCM=1` to use that path on a Mac too.
 
+## Linux
+
+Builds on x86_64 (work in progress, see `docs/plans/linux-build.md`). To develop there, install
+Rust, Node 22 + pnpm and, on Debian or Ubuntu, `libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev
+patchelf build-essential`; to hear AAC and ALAC, `gstreamer1.0-libav`. Then
+`pnpm install && pnpm tauri dev`.
+
+Differences from macOS: the webview plays nothing from the app's own URL schemes, so the player
+loads songs from a server the app runs on `127.0.0.1` (`local_audio.rs`; set
+`MANPLAY_HTTP_AUDIO=1` to use it on a Mac too), and AIFF is decoded as on Windows. Logins are
+kept in the desktop's keyring (GNOME Keyring, KWallet).
+
 ## Releasing
 
 1. Bump nothing by hand: the version comes from the git tag.

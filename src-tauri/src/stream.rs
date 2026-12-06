@@ -51,7 +51,7 @@ pub(crate) fn byte_range(header: Option<&str>, size: u64) -> Option<(u64, u64)> 
     Some((start, end))
 }
 
-fn mime(name: &str) -> &'static str {
+pub(crate) fn mime(name: &str) -> &'static str {
     match name
         .rsplit('.')
         .next()

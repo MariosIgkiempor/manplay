@@ -18,6 +18,7 @@ mod import;
 mod jellyfin;
 mod labels;
 mod libsync;
+mod local_audio;
 #[cfg(test)]
 mod libsync_worker_tests;
 mod lookup;
@@ -3530,6 +3531,18 @@ async fn export_to_usb(
     exported
 }
 
+/// Where the export drawer keeps which computer a drive's `VirtualDJ` library is for.
+const SETTING_VIRTUALDJ_COMPUTER: &str = "ui.virtualDjComputer";
+
+/// The computer the `VirtualDJ` library is written for when this one cannot run `VirtualDJ`;
+/// a Mac until one is chosen.
+fn virtual_dj_computer(state: &AppState) -> Result<virtualdj::Computer, Error> {
+    let conn = state.db.lock().map_err(|_| Error::Lock)?;
+    Ok(db::get_setting(&conn, SETTING_VIRTUALDJ_COMPUTER)?
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default())
+}
+
 /// The export itself, once every chosen streamed song is in the cache. Stops before the drive
 /// is touched when one is not.
 async fn export_with_streamed_songs(
@@ -3541,6 +3554,7 @@ async fn export_with_streamed_songs(
 ) -> Result<usb_export::Report, Error> {
     let (sources, playlists, camelot) =
         usb_inputs(state, cache, StreamedForUsb::Cached, &selection)?;
+    let virtual_dj_computer = virtual_dj_computer(state)?;
     let (app, mount) = (app.clone(), mount.to_path_buf());
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
@@ -3569,6 +3583,7 @@ async fn export_with_streamed_songs(
             mode: selection.usb_mode,
             outputs: selection.usb_outputs,
             folder_file_names: &selection.usb_folder_file_names,
+            virtual_dj_computer,
         };
         let report = usb_export::export(&mount, &sources, &playlists, &opts, |p| {
             let _ = app.emit("usb-export-progress", p);
@@ -5760,6 +5775,39 @@ async fn playback_needs_decoding(path: PathBuf) -> bool {
         .unwrap_or(false)
 }
 
+/// What the URLs of the server on this computer that the player loads songs from start with
+/// (see `local_audio.rs`); `None` where the webview plays the app's own schemes.
+struct LocalAudio(Option<String>);
+
+#[tauri::command]
+fn local_audio_base(server: State<'_, LocalAudio>) -> Option<String> {
+    server.0.clone()
+}
+
+/// Starts the server the player loads songs from where the webview needs one. It answers with
+/// what the `asset`, `pcm` and `remote` schemes would.
+fn start_local_audio(app: &AppHandle) -> Option<String> {
+    if !local_audio::wanted() {
+        return None;
+    }
+    let app = app.clone();
+    let handler: local_audio::Handler = std::sync::Arc::new(move |kind, rest, range| {
+        let scope = app.asset_protocol_scope();
+        match kind {
+            "file" => local_audio::respond_file(rest, range, |p| scope.is_allowed(p)),
+            "pcm" => playback::respond(rest, range, |p| scope.is_allowed(p)),
+            "remote" => tauri::async_runtime::block_on(stream::respond(&app, rest, range)),
+            _ => tauri::http::Response::builder()
+                .status(404)
+                .body(Vec::new())
+                .unwrap_or_default(),
+        }
+    });
+    local_audio::start(handler)
+        .inspect_err(|e| log::warn!("no local audio server, so songs will not play: {e}"))
+        .ok()
+}
+
 /// Set when the library database was set up by a newer manplay and was not opened.
 struct LibraryGate(Option<db::NewerLibrary>);
 
@@ -5770,7 +5818,7 @@ fn newer_library(gate: State<'_, LibraryGate>) -> Option<db::NewerLibrary> {
 }
 
 /// Opens the macOS Full Disk Access pane, for when the system blocks the library folder.
-/// Windows has no such permission, so there it does nothing.
+/// Windows and Linux have no such permission, so there it does nothing.
 #[tauri::command]
 fn open_privacy_settings() -> Result<(), Error> {
     #[cfg(target_os = "macos")]
@@ -7425,6 +7473,7 @@ pub fn run() {
                 Err(e) => return Err(e.into()),
             };
             app.manage(LibraryGate(newer));
+            app.manage(LocalAudio(start_local_audio(app.handle())));
             if let Some(root) = db::get_setting(&conn, SETTING_ROOT)? {
                 allow_assets(app.handle(), Path::new(&root));
             }
@@ -7503,6 +7552,7 @@ pub fn run() {
             analysis_failures,
             usb_drives,
             playback_needs_decoding,
+            local_audio_base,
             usb_library,
             usb_formats,
             export_to_usb,

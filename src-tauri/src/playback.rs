@@ -2,7 +2,9 @@
 //! player loads those through the `pcm://` scheme instead: it decodes just the part of the song
 //! the player asks for and serves it as one long WAV file (32-bit float, so nothing is lost),
 //! one range at a time. Playback starts at once and a seek only decodes from the new position.
-//! macOS's webview plays both formats, so there the scheme goes unused.
+//! macOS's webview plays both formats, so there the scheme goes unused. Linux's (`WebKitGTK`)
+//! plays ALAC with the system's codecs but not AIFF, so AIFF is decoded there too, and reaches
+//! the player over HTTP instead of the scheme (see `local_audio.rs`).
 //!
 //! URLs look like `pcm://localhost/<percent-encoded absolute path>`.
 
@@ -29,10 +31,21 @@ const HEADER: u64 = 44;
 /// Bytes per sample: 32-bit float.
 const SAMPLE: u64 = 4;
 
-/// Whether the player should load `path` through `pcm://`. Only on Windows, unless
-/// `MANPLAY_PCM=1` is set (to try the scheme on a Mac).
+/// Whether the player should load `path` decoded (through `pcm://`): AIFF and ALAC on Windows, AIFF on
+/// Linux, and both anywhere when `MANPLAY_PCM=1` is set (to try the scheme on a Mac).
 pub fn needs_decoding(path: &Path) -> bool {
+    if cfg!(target_os = "linux") {
+        return is_aiff(path);
+    }
     (cfg!(windows) || std::env::var_os("MANPLAY_PCM").is_some_and(|v| v == "1")) && unplayable(path)
+}
+
+fn is_aiff(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+        ["aif", "aiff", "aifc"]
+            .iter()
+            .any(|x| e.eq_ignore_ascii_case(x))
+    })
 }
 
 /// AIFF, or ALAC inside an MP4 container.

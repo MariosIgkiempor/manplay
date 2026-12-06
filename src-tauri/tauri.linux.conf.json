@@ -1,0 +1,26 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "app": {
+    "security": {
+      "assetProtocol": {
+        "scope": [
+          "$HOME/**",
+          "/run/media/**",
+          "/media/**",
+          "/mnt/**"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "targets": ["appimage", "deb"],
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      },
+      "deb": {
+        "depends": ["gstreamer1.0-plugins-good", "gstreamer1.0-libav"]
+      }
+    }
+  }
+}

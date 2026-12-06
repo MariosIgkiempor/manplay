@@ -336,6 +336,14 @@ export function remoteTrackPath(targetId: number, rel: readonly string[]): strin
 	return `${REMOTE_PREFIX}${[String(targetId), ...rel].join("/")}`;
 }
 
+/** What the URLs of the server the player loads songs from start with, on Linux: the webview
+ * there plays nothing from the app's own schemes. `null` everywhere else. Asked once. */
+let localAudio: Promise<string | null> | null = null;
+function localAudioBase(): Promise<string | null> {
+	localAudio ??= invoke("local_audio_base").then((base) => z.string().nullable().parse(base));
+	return localAudio;
+}
+
 /** URL the webview can stream audio from; destination files stream through the `remote` scheme. */
 export function audioUrl(path: string): string {
 	return path.startsWith(REMOTE_PREFIX)
@@ -347,12 +355,21 @@ export function audioUrl(path: string): string {
 const MAYBE_UNPLAYABLE = /\.(aif|aiff|aifc|m4a|mp4|alac)$/i;
 
 /** {@link audioUrl}, except for AIFF and ALAC songs on Windows (WebView2 has no decoder for
- * them): those stream through `pcm://`, which decodes them as they play. */
+ * them): those stream through `pcm://`, which decodes them as they play. On Linux every song
+ * comes from the server on this computer instead ({@link localAudioBase}). */
 export async function playableUrl(path: string): Promise<string> {
-	if (path.startsWith(REMOTE_PREFIX) || !MAYBE_UNPLAYABLE.test(path)) {
-		return audioUrl(path);
+	const remote = path.startsWith(REMOTE_PREFIX);
+	const decode =
+		!remote &&
+		MAYBE_UNPLAYABLE.test(path) &&
+		(await invoke<boolean>("playback_needs_decoding", { path }));
+	const base = await localAudioBase();
+	if (base !== null) {
+		// The same three sources, from the server on this computer.
+		return remote
+			? `${base}/remote/${encodeURIComponent(path.slice(REMOTE_PREFIX.length))}`
+			: `${base}/${decode ? "pcm" : "file"}/${encodeURIComponent(path)}`;
 	}
-	const decode = await invoke<boolean>("playback_needs_decoding", { path });
 	return decode ? convertFileSrc(path, "pcm") : audioUrl(path);
 }
 

@@ -34,6 +34,9 @@ mod sys;
 #[cfg(windows)]
 #[path = "usb_windows.rs"]
 mod sys;
+#[cfg(target_os = "linux")]
+#[path = "usb_linux.rs"]
+mod sys;
 
 pub use sys::{eject, list};
 
@@ -52,7 +55,7 @@ pub fn on_drive(path: &Path) -> bool {
     sys::on_drive(path)
 }
 
-/// Opens the drive in Finder or Explorer.
+/// Opens the drive in the system file manager.
 pub fn reveal(mount: &Path) -> Result<(), String> {
     tauri_plugin_opener::open_path(mount, None::<&str>).map_err(|e| e.to_string())
 }

@@ -32,6 +32,19 @@ const DATABASE_VERSION: &str = "8.4";
 const LINE_END: &str = "\r\n";
 /// Where macOS mounts drives; `VirtualDJ` treats each folder in it as a drive.
 const MAC_VOLUMES: &str = "/Volumes/";
+/// The letter written for a drive bound for a PC when this computer gives it none. Windows
+/// picks the letter when the drive is plugged in, so this is a guess.
+const ASSUMED_WINDOWS_DRIVE: &str = "E:\\";
+
+/// The kind of computer `VirtualDJ` runs on. It asks which the drive is for when the export is
+/// made on a computer `VirtualDJ` does not run on (Linux), whose paths it would never see.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Computer {
+    #[default]
+    Mac,
+    Windows,
+}
 
 /// The drive as `VirtualDJ` names it on this computer, ending in a separator: `E:\` or
 /// `/Volumes/STICK/`.
@@ -41,6 +54,29 @@ pub struct DriveRoot(String);
 impl DriveRoot {
     pub fn of_mount(mount: &Path) -> Self {
         Self::of_mount_text(&mount.to_string_lossy())
+    }
+
+    /// The drive as the computer `VirtualDJ` runs on names it: where it is now on a Mac or a
+    /// PC, and on Linux, where `VirtualDJ` does not run, as `computer` would name it.
+    pub fn for_computer(mount: &Path, computer: Computer) -> Self {
+        if cfg!(target_os = "linux") {
+            Self::elsewhere(&mount.to_string_lossy(), computer)
+        } else {
+            Self::of_mount(mount)
+        }
+    }
+
+    /// The drive mounted at `mount` here as another computer would name it: a Mac by the
+    /// drive's name (the mount folder's), a PC by a drive letter.
+    fn elsewhere(mount: &str, computer: Computer) -> Self {
+        match computer {
+            Computer::Windows => Self(ASSUMED_WINDOWS_DRIVE.to_owned()),
+            Computer::Mac => {
+                let trimmed = mount.trim_end_matches('/');
+                let name = trimmed.rsplit('/').next().unwrap_or(trimmed);
+                Self(format!("{MAC_VOLUMES}{name}/"))
+            }
+        }
     }
 
     fn of_mount_text(mount: &str) -> Self {
@@ -715,6 +751,22 @@ mod tests {
             name: name.into(),
             color: color.into(),
             main: false,
+        }
+    }
+
+    #[test]
+    fn a_drive_is_named_as_another_computer_would_name_it() {
+        let cases = [
+            ("/run/media/mario/STICK", Computer::Mac, "/Volumes/STICK/"),
+            (
+                "/media/mario/My Stick/",
+                Computer::Mac,
+                "/Volumes/My Stick/",
+            ),
+            ("/run/media/mario/STICK", Computer::Windows, "E:\\"),
+        ];
+        for (mount, computer, expected) in cases {
+            assert_eq!(DriveRoot::elsewhere(mount, computer).0, expected, "{mount}");
         }
     }
 
