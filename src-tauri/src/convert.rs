@@ -46,11 +46,20 @@ fn is_reserved(name: &str) -> bool {
             && stem.as_bytes()[3] != b'0')
 }
 
+/// What the bundled ffmpeg is called. On Linux a `.deb` installs it in `/usr/bin`, where the
+/// system's own ffmpeg package puts its `ffmpeg`, so there it has a name of its own.
+const BUNDLED_FFMPEG: &str = if cfg!(target_os = "linux") {
+    "manplay-ffmpeg"
+} else {
+    "ffmpeg"
+};
+
 /// The ffmpeg bundled with the app (a sidecar next to the executable), else one installed on the
 /// system. The system search also covers Homebrew, since apps launched from Finder get a minimal
 /// PATH.
 pub fn find_ffmpeg() -> Option<PathBuf> {
     let name = format!("ffmpeg{}", std::env::consts::EXE_SUFFIX);
+    let bundled_name = format!("{BUNDLED_FFMPEG}{}", std::env::consts::EXE_SUFFIX);
     // Tests run from `target/<profile>/deps`; the sidecar is copied to `target/<profile>`.
     let bundled = std::env::current_exe().ok().into_iter().flat_map(|exe| {
         exe.ancestors()
@@ -73,16 +82,21 @@ pub fn find_ffmpeg() -> Option<PathBuf> {
         .map(|p| std::env::split_paths(&p).collect::<Vec<_>>())
         .unwrap_or_default();
     bundled
-        .chain(fixed.iter().map(PathBuf::from))
-        .chain(from_path)
-        .map(|d| d.join(&name))
+        .map(|d| d.join(&bundled_name))
+        .chain(
+            fixed
+                .iter()
+                .map(PathBuf::from)
+                .chain(from_path)
+                .map(|d| d.join(&name)),
+        )
         .find(|p| p.is_file())
         .or_else(fetched_for_tests)
 }
 
 /// In tests, the ffmpeg `pnpm install` fetched into `binaries/` (named for the platform, e.g.
-/// `ffmpeg-aarch64-apple-darwin`), for when no build has copied it next to the test binary, as
-/// on CI.
+/// `ffmpeg-aarch64-apple-darwin`, `manplay-ffmpeg-x86_64-unknown-linux-gnu`), for when no build
+/// has copied it next to the test binary, as on CI.
 #[cfg(test)]
 fn fetched_for_tests() -> Option<PathBuf> {
     let binaries = Path::new(env!("CARGO_MANIFEST_DIR")).join("binaries");
@@ -91,7 +105,8 @@ fn fetched_for_tests() -> Option<PathBuf> {
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
         .find(|path| {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
-            name.starts_with("ffmpeg-")
+            name.strip_prefix(BUNDLED_FFMPEG)
+                .is_some_and(|rest| rest.starts_with('-'))
                 && Path::new(&*name)
                     .extension()
                     .is_none_or(|extension| extension == std::env::consts::EXE_EXTENSION)
