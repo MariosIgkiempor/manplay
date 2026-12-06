@@ -27,7 +27,8 @@ describe("one motion", () => {
 	it("no file but the token files writes out a curve", () => {
 		const strays = sourceFiles(SOURCE_ROOT)
 			.map((path) => relative(SOURCE_ROOT, path))
-			.filter((path) => !TOKEN_FILES.has(path))
+			// Windows separates folders with `\`; the token files are named with `/`.
+			.filter((path) => !TOKEN_FILES.has(path.replaceAll("\\", "/")))
 			.filter((path) =>
 				/cubic-bezier\(|linear\(\s*0/.test(readFileSync(join(SOURCE_ROOT, path), "utf8")),
 			);
