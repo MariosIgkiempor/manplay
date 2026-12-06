@@ -1,5 +1,7 @@
 // Downloads the static ffmpeg that ships inside the app (a Tauri sidecar) to
-// src-tauri/binaries/ffmpeg-<target triple>[.exe], checking its SHA-256.
+// src-tauri/binaries/ffmpeg-<target triple>[.exe], checking its SHA-256. On Linux the file is
+// manplay-ffmpeg-<target triple>: a .deb installs it in /usr/bin, where the system's own
+// ffmpeg package puts its `ffmpeg`.
 //
 //   node scripts/fetch-ffmpeg.mjs                       # for this machine
 //   node scripts/fetch-ffmpeg.mjs x86_64-apple-darwin   # for another target
@@ -64,7 +66,8 @@ if (!build) {
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "src-tauri", "binaries");
 const exe = triple.includes("windows") ? ".exe" : "";
-const dest = join(dir, `ffmpeg-${triple}${exe}`);
+const name = triple.includes("linux") ? "manplay-ffmpeg" : "ffmpeg";
+const dest = join(dir, `${name}-${triple}${exe}`);
 const stamp = `${dest}.sha256`;
 
 if (existsSync(dest) && existsSync(stamp) && readFileSync(stamp, "utf8").trim() === build.sha256) {

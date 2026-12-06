@@ -14,6 +14,7 @@
   },
   "bundle": {
     "targets": ["appimage", "deb"],
+    "externalBin": ["binaries/manplay-ffmpeg"],
     "linux": {
       "appimage": {
         "bundleMediaFramework": true
