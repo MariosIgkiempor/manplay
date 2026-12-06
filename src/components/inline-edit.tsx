@@ -17,6 +17,7 @@ export function InlineInput({
 	suggestions,
 	className,
 	inputMode,
+	placeholder,
 }: {
 	initial: string;
 	label: string;
@@ -28,6 +29,8 @@ export function InlineInput({
 	suggestions?: readonly string[] | undefined;
 	className?: string | undefined;
 	inputMode?: "numeric" | "text" | undefined;
+	/** Shown faintly while the field is empty. */
+	placeholder?: string | undefined;
 }) {
 	const [text, setText] = useState(initial);
 	const [invalid, setInvalid] = useState(false);
@@ -71,6 +74,7 @@ export function InlineInput({
 			aria-label={label}
 			aria-invalid={invalid || undefined}
 			inputMode={inputMode}
+			placeholder={placeholder}
 			suggestions={suggestions ?? []}
 			onValueChange={(next) => {
 				setText(next);

@@ -3,9 +3,36 @@ import { setTagTree, tagCheck } from "#/lib/rekordbox-selection.ts";
 import { buildTagTree } from "#/lib/tag-tree.ts";
 
 const tree = buildTagTree([
-	{ id: 1, name: "Genre", trackCount: 3, scope: "shared", hidden: false, held: false },
-	{ id: 2, name: "Genre/House", trackCount: 2, scope: "shared", hidden: false, held: false },
-	{ id: 3, name: "Genre/House/Deep", trackCount: 1, scope: "shared", hidden: false, held: false },
+	{
+		id: 1,
+		name: "Genre",
+		trackCount: 3,
+		scope: "shared",
+		hidden: false,
+		held: false,
+		exportName: null,
+		icon: null,
+	},
+	{
+		id: 2,
+		name: "Genre/House",
+		trackCount: 2,
+		scope: "shared",
+		hidden: false,
+		held: false,
+		exportName: null,
+		icon: null,
+	},
+	{
+		id: 3,
+		name: "Genre/House/Deep",
+		trackCount: 1,
+		scope: "shared",
+		hidden: false,
+		held: false,
+		exportName: null,
+		icon: null,
+	},
 ]);
 const genre = tree[0];
 if (!genre) {

@@ -197,9 +197,7 @@ pub fn materialize(conn: &Connection, ops: &[&Op]) -> Result<(), Error> {
     for (entity, uid) in &items {
         if let Some(kind) = Kind::from_label(entity) {
             materialize_item(conn, kind, uid, &mut touched)?;
-            if kind.entity == SMARTS.entity {
-                entities::materialize_smart_rules(conn, uid)?;
-            }
+            materialize_details(conn, kind, uid)?;
         }
     }
     for uid in &deleted_tags {
@@ -225,6 +223,15 @@ pub fn materialize(conn: &Connection, ops: &[&Op]) -> Result<(), Error> {
     settle(conn, &mut touched)?;
     for id in touched {
         renumber(conn, id)?;
+    }
+    Ok(())
+}
+
+/// An item's fields besides its name: icon and export name, and a smart playlist's rules.
+fn materialize_details(conn: &Connection, kind: Kind, uid: &str) -> Result<(), Error> {
+    crate::labels::materialize(conn, kind, uid)?;
+    if kind.entity == SMARTS.entity {
+        entities::materialize_smart_rules(conn, uid)?;
     }
     Ok(())
 }
@@ -499,6 +506,7 @@ pub fn rematerialize_all(conn: &Connection) -> Result<(), Error> {
             .collect::<Result<_, _>>()?;
         for uid in uids {
             materialize_item(conn, kind, &uid, &mut touched)?;
+            crate::labels::materialize(conn, kind, &uid)?;
         }
     }
     settle(conn, &mut touched)?;

@@ -464,8 +464,11 @@ fn an_old_picture_is_removed_unless_the_log_names_it_and_it_is_not_sent() {
         )
         .expect("op");
     }
-    conn.execute("INSERT INTO covers_pushed (name) VALUES (?1)", [&named_sent])
-        .expect("pushed");
+    conn.execute(
+        "INSERT INTO covers_pushed (name) VALUES (?1)",
+        [&named_sent],
+    )
+    .expect("pushed");
     let dir = std::env::temp_dir().join(format!("manplay-covers-prune-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("dir");

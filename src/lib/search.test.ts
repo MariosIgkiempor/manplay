@@ -87,10 +87,20 @@ describe("suggest", () => {
 			hidden: false,
 			held: false,
 			kept: false,
+			exportName: null,
 		},
 	];
 	const tags: Tag[] = [
-		{ id: 1, name: "chill", trackCount: 2, scope: "shared", hidden: false, held: false },
+		{
+			id: 1,
+			name: "chill",
+			trackCount: 2,
+			scope: "shared",
+			hidden: false,
+			held: false,
+			exportName: null,
+			icon: null,
+		},
 	];
 
 	it("offers only playlists and tags before anything is typed", () => {

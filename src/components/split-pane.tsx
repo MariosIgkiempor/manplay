@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { DetailBody } from "#/components/detail-content.tsx";
+import { FrameFooterSlot } from "#/components/form-frame.tsx";
 import { PanelBar } from "#/components/panel-header.tsx";
 import { ResizeHandle } from "#/components/resize-handle.tsx";
 import { useDetail } from "#/context/detail-context.ts";
@@ -40,9 +41,10 @@ export function SplitPane(): ReactNode {
 	const view = usePanePresence(pinnedView, paneRef);
 	const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
 	const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
+	const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
 	const barSlots = useMemo(
-		() => ({ title: titleSlot, actions: actionsSlot }),
-		[titleSlot, actionsSlot],
+		() => ({ title: titleSlot, actions: actionsSlot, footer: footerSlot }),
+		[titleSlot, actionsSlot, footerSlot],
 	);
 	const key = view ? detailViewKey(view) : null;
 	const closesOnEscape = pinnedView !== null && !BROWSED.has(pinnedView.kind);
@@ -110,6 +112,7 @@ export function SplitPane(): ReactNode {
 					>
 						<DetailBody view={view} slots={barSlots} />
 					</div>
+					<FrameFooterSlot onSlot={setFooterSlot} className="border-hairline border-t px-3 pb-2" />
 				</div>
 			</div>
 		</aside>

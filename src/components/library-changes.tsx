@@ -34,6 +34,7 @@ import {
 	removedBy,
 } from "#/lib/library-changes.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
+import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import {
 	useDecideDeletes,
@@ -343,7 +344,7 @@ export function LibraryChanges() {
 				)
 			}
 		>
-			<div ref={moveCards} className="space-y-8">
+			<div ref={moveCards} className={PAGE_SECTIONS}>
 				{waiting && (
 					<Section title="Waiting for your choice">
 						{hold && <HeldDeletions hold={hold} />}

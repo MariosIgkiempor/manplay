@@ -16,6 +16,7 @@ import { useSyncProgress } from "#/context/sync-progress-context.ts";
 import { isR2, targetShortName } from "#/lib/api.ts";
 import { activityEntries, mergedHistory, syncEntries } from "#/lib/history.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
+import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
 import { useActivity, useSyncHistory, useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { useRekordbox } from "#/lib/use-rekordbox.ts";
 import { useUsbDrives } from "#/lib/use-usb.ts";
@@ -124,7 +125,7 @@ function ExportSettings() {
 		);
 	}
 	return (
-		<div ref={moveGroups} className="space-y-10">
+		<div ref={moveGroups} className={PAGE_SECTIONS}>
 			{targets.map((t) => (
 				<PlaceSettingsGroup
 					key={t.id}

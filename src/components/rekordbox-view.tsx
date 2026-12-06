@@ -1,12 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileDown, FolderOpen } from "lucide-react";
 import { useState } from "react";
-import {
-	type ChooserTab,
-	ExportChooser,
-	ExportFooter,
-	HeldPlaylists,
-} from "#/components/export-chooser.tsx";
+import { type ChooserTab, ExportChooser, HeldPlaylists } from "#/components/export-chooser.tsx";
+import { FormFooter } from "#/components/form-frame.tsx";
 import { EmptyLine, ErrorLine, LoadingLine } from "#/components/page.tsx";
 import { MutationErrors } from "#/components/path-setting.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -145,9 +141,8 @@ export function RekordboxExport({ onClose }: { onClose: () => void }) {
 			)}
 			<MutationErrors mutations={[exportNow, choose]} />
 			{path !== null && (
-				<ExportFooter
-					inPanel
-					text={`${plural(count, "playlist")}${draft === null ? " in the file" : ", not exported yet"}`}
+				<FormFooter
+					status={`${plural(count, "playlist")}${draft === null ? " in the file" : ", not exported yet"}`}
 				>
 					<Button variant="ghost" onClick={onClose} disabled={exportNow.isPending}>
 						Cancel
@@ -155,7 +150,7 @@ export function RekordboxExport({ onClose }: { onClose: () => void }) {
 					<Button onClick={() => exportNow.mutate(selection)} disabled={exportNow.isPending}>
 						{exportNow.isPending ? "Exporting…" : "Export"}
 					</Button>
-				</ExportFooter>
+				</FormFooter>
 			)}
 		</div>
 	);

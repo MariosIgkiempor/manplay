@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Folder } from "lucide-react";
 import { ErrorLine } from "#/components/page.tsx";
-import { Button } from "#/components/ui/button.tsx";
 import { Fact, Facts, UiPath } from "#/components/ui/facts.tsx";
 import { driveList } from "#/lib/api.ts";
 
@@ -10,8 +9,6 @@ interface BrowserProps {
 	machine: string;
 	path: string[];
 	setPath: (p: string[]) => void;
-	onPick: () => void;
-	picking: boolean;
 }
 
 const EMPTY_ROOT_SAID =
@@ -25,7 +22,7 @@ const EMPTY_ROOT = (
 	</Facts>
 );
 
-export function FolderBrowser({ tailnet, machine, path, setPath, onPick, picking }: BrowserProps) {
+export function FolderBrowser({ tailnet, machine, path, setPath }: BrowserProps) {
 	const entries = useQuery({
 		queryKey: ["drive", tailnet, machine, path],
 		queryFn: () => driveList(tailnet, machine, path),
@@ -52,9 +49,6 @@ export function FolderBrowser({ tailnet, machine, path, setPath, onPick, picking
 						</span>
 					))}
 				</nav>
-				<Button onClick={onPick} disabled={path.length === 0 || picking}>
-					Sync to this folder
-				</Button>
 			</div>
 			{entries.isError && <ErrorLine>{String(entries.error)}</ErrorLine>}
 			<ul className="grid gap-1 sm:grid-cols-2">

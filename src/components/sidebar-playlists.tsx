@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { CloudDownload, Copy, ListMusic, PencilLine, Play, Trash2 } from "lucide-react";
+import { CloudDownload, Copy, FileOutput, ListMusic, PencilLine, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
@@ -31,7 +31,9 @@ import {
 } from "#/lib/api.ts";
 import type { DragPayload } from "#/lib/drag-drop.ts";
 import { DROP_HOLD } from "#/lib/drag-drop.ts";
+import { exportNameMenuLabel } from "#/lib/export-name.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
+import { askPageEdit } from "#/lib/page-edit.ts";
 import { useLibraryHome, useSetPlaylistKept } from "#/lib/queries.ts";
 import { groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
 import { type OrderList, playlistOrderKey } from "#/lib/sidebar-order.ts";
@@ -193,6 +195,14 @@ export function SidebarPlaylists() {
 							icon: <Copy />,
 							disabled: actions.duplicate.isPending,
 							onSelect: () => actions.duplicate.mutate({ p, all: everything }),
+						},
+						{
+							label: exportNameMenuLabel(p.exportName),
+							icon: <FileOutput />,
+							onSelect: () => {
+								askPageEdit({ kind: "playlist", id: p.id }, "export-name");
+								void navigate({ to: "/playlists/$id", params: { id: String(p.id) } });
+							},
 						},
 						"separator",
 						streaming && {

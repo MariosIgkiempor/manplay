@@ -1,12 +1,14 @@
 import { useQueries } from "@tanstack/react-query";
-import { ChevronRight, Tags } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
+import { FormFooter, FrameHeading } from "#/components/form-frame.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { TagChanges, TagRow } from "#/components/tag-diff.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { tagsPreview } from "#/lib/api.ts";
 import { useExitGhost } from "#/lib/exit-ghost.ts";
-import { DIALOG_BACKDROP, DIALOG_FRAME, WELL_ROWS } from "#/lib/page-layout.ts";
+import { DIALOG_BACKDROP, DIALOG_FRAME, WELL, WELL_ROWS } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { type FieldSummary, type FileChanges, summarize } from "#/lib/tag-preview.ts";
 import { useGrowFromAction } from "#/lib/use-grow-from-action.ts";
@@ -66,40 +68,32 @@ export function TagConfirmDialog({
 	useGrowFromAction(frame);
 
 	return (
-		<div ref={overlay} className="fixed inset-0 z-50 flex items-center justify-center">
-			<div aria-hidden="true" onMouseDown={() => onDone(false)} className={DIALOG_BACKDROP} />
-			<div
-				ref={frame}
-				role="dialog"
-				data-exit
-				aria-modal="true"
-				aria-label={req.title}
-				className={cn(
-					DIALOG_FRAME,
-					"flex max-h-[85vh] w-[38rem] max-w-[calc(100%-2rem)] flex-col overflow-hidden",
-				)}
-			>
-				<div className="flex items-start gap-3 border-b px-5 py-4">
-					<span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-						<Tags className="size-4" />
-					</span>
-					<div className="min-w-0">
-						<div className="truncate font-medium">{req.title}</div>
-						{req.subtitle && (
-							<div className="truncate text-muted-foreground text-sm">{req.subtitle}</div>
-						)}
+		// Its own footer stays in the dialog, whatever page or card it was opened from.
+		<FrameFooterContext.Provider value={null}>
+			<div ref={overlay} className="fixed inset-0 z-50 flex items-center justify-center">
+				<div aria-hidden="true" onMouseDown={() => onDone(false)} className={DIALOG_BACKDROP} />
+				<div
+					ref={frame}
+					role="dialog"
+					data-exit
+					aria-modal="true"
+					aria-label={req.title}
+					className={cn(
+						DIALOG_FRAME,
+						"flex max-h-[85vh] w-[38rem] max-w-[calc(100%-2rem)] flex-col overflow-hidden p-1",
+					)}
+				>
+					<FrameHeading title={req.title} description={req.subtitle} />
+					<div className={cn(WELL, "min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 text-sm")}>
+						<Body loading={loading} error={failed?.error} rows={rows} files={files} />
 					</div>
-				</div>
-				<div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 text-sm">
-					<Body loading={loading} error={failed?.error} rows={rows} files={files} />
-				</div>
-				<div className="flex items-center justify-between gap-3 border-t bg-muted/30 px-5 py-3">
-					<span className="text-muted-foreground text-xs">
-						{loading
-							? "Checking songs…"
-							: `${files.length} of ${songs(total)} will change${files.length < total ? `, ${total - files.length} already match` : ""}`}
-					</span>
-					<div className="flex items-center gap-2">
+					<FormFooter
+						status={
+							loading
+								? "Checking songs…"
+								: `${files.length} of ${songs(total)} will change${files.length < total ? `, ${total - files.length} already match` : ""}`
+						}
+					>
 						<Button variant="ghost" onClick={() => onDone(false)}>
 							Cancel
 						</Button>
@@ -109,10 +103,10 @@ export function TagConfirmDialog({
 								{keyLabel("⌘↵")}
 							</kbd>
 						</Button>
-					</div>
+					</FormFooter>
 				</div>
 			</div>
-		</div>
+		</FrameFooterContext.Provider>
 	);
 }
 

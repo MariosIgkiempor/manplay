@@ -639,6 +639,8 @@ const NO_CHANGE = {
 	renamedFrom: null,
 	mergedInto: null,
 	rulesChanged: false,
+	iconChanged: false,
+	exportNameChanged: false,
 	songsAdded: 0,
 	songsRemoved: 0,
 	songsMoved: 0,

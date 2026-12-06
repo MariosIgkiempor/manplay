@@ -17,7 +17,7 @@ import {
 	type Track,
 } from "#/lib/api.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
-import { WELL_ROWS } from "#/lib/page-layout.ts";
+import { PAGE_SECTIONS, WELL_ROWS } from "#/lib/page-layout.ts";
 import {
 	useAnalysisFailures,
 	useAnalysisSettings,
@@ -449,7 +449,7 @@ function AnalysisBody() {
 	};
 
 	return (
-		<div {...LIST_GROUP} className="space-y-8">
+		<div {...LIST_GROUP} className={PAGE_SECTIONS}>
 			<section {...LIST_GROUP} className="space-y-3">
 				<Meter counts={counts} running={running} progress={progress} />
 				<Figures counts={counts} failed={failures.length} />

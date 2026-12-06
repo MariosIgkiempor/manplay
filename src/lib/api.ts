@@ -2,6 +2,12 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { z } from "zod";
 import { pickPath } from "#/lib/file-picker.ts";
+import {
+	type ExportName,
+	exportNameSchema,
+	type TagIcon,
+	tagIconSchema,
+} from "#/lib/item-labels.ts";
 
 const int = z.number().int();
 
@@ -430,6 +436,8 @@ const scopeSchema = z.enum(["shared", "local"]);
 
 export type Scope = z.infer<typeof scopeSchema>;
 
+export { type ExportName, exportNameSchema, type TagIcon, tagIconSchema };
+
 /** What the sidebar knows about a tag, playlist or smart playlist beyond its name. */
 const sharingFields = {
 	scope: scopeSchema,
@@ -437,6 +445,8 @@ const sharingFields = {
 	hidden: z.boolean(),
 	/** Shown under a held name because another item has the name (see Clashes). */
 	held: z.boolean(),
+	/** The name it is exported as, when not its own. */
+	exportName: exportNameSchema.nullable(),
 };
 
 const playlistSchema = z.object({
@@ -486,7 +496,14 @@ export async function playlistTracks(playlistId: number): Promise<Track[]> {
 
 // ---- tags -----------------------------------------------------------------
 
-const tagSchema = z.object({ id: int, name: z.string(), trackCount: int, ...sharingFields });
+const tagSchema = z.object({
+	id: int,
+	name: z.string(),
+	trackCount: int,
+	...sharingFields,
+	/** Shown in place of the name; `null` when the tag has none, or one this build cannot draw. */
+	icon: tagIconSchema.nullable().catch(null),
+});
 
 export type Tag = z.infer<typeof tagSchema>;
 
@@ -817,6 +834,8 @@ const libraryChangeSchema = z.object({
 	renamedFrom: z.string().nullable(),
 	mergedInto: z.string().nullable(),
 	rulesChanged: z.boolean(),
+	iconChanged: z.boolean(),
+	exportNameChanged: z.boolean(),
 	songsAdded: int,
 	songsRemoved: int,
 	songsMoved: int,
@@ -1852,6 +1871,24 @@ export async function makePrivate(kind: ItemKind, id: number, removeRules: boole
 
 export async function setItemHidden(kind: ItemKind, id: number, hidden: boolean): Promise<void> {
 	await invoke("set_item_hidden", { kind, id, hidden });
+}
+
+/** Gives a tag an icon shown in place of its name; `null` takes it away. */
+export async function setTagIcon(id: number, icon: TagIcon | null): Promise<void> {
+	await invoke("set_tag_icon", { id, icon: icon === null ? null : tagIconSchema.parse(icon) });
+}
+
+/** Sets the name an item is exported as; `null` goes back to its own name. */
+export async function setExportName(
+	kind: ItemKind,
+	id: number,
+	name: ExportName | null,
+): Promise<void> {
+	await invoke("set_export_name", {
+		kind,
+		id,
+		name: name === null ? null : exportNameSchema.parse(name),
+	});
 }
 
 /** Local tags the rules use, for a smart playlist that is shared. */

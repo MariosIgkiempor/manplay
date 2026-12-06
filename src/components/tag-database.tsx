@@ -42,7 +42,7 @@ import { flyInto, liftCopies, popLanded, riseFrom } from "#/lib/drop-motion.ts";
 import { duration } from "#/lib/format.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { FRAME, PAGE_BODY, WELL_ROWS } from "#/lib/page-layout.ts";
+import { FRAME, PAGE_BODY, PAGE_LINES, WELL_ROWS } from "#/lib/page-layout.ts";
 import { useTagDatabaseOps, useTracks } from "#/lib/queries.ts";
 import { type ListSort, VALUE_SORTS, type ValueSort } from "#/lib/sorting.ts";
 import { songsByValue, songsWithValue, VALUE_FIELDS, type ValueField } from "#/lib/track-fields.ts";
@@ -353,7 +353,7 @@ export function TagDatabase() {
 				}
 			/>
 
-			<div ref={moveRows} className={cn("space-y-3", PAGE_BODY)}>
+			<div ref={moveRows} className={cn(PAGE_LINES, PAGE_BODY)}>
 				<Notices notice={notice} error={ops.create.error} />
 				{!loading && unused > 0 && (
 					<p className="text-muted-foreground text-xs">

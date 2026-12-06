@@ -11,7 +11,7 @@ import { ShortcutSettings } from "#/components/shortcut-settings.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { PAGE_BODY } from "#/lib/page-layout.ts";
+import { PAGE_BODY, PAGE_SECTIONS, PAGE_WIDTH } from "#/lib/page-layout.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { parseSettingsSection, type SettingsSection } from "#/lib/settings-sections.ts";
 import { cn } from "#/lib/utils.ts";
@@ -56,7 +56,7 @@ function SettingsPage() {
 				}
 			/>
 			{/* A new tab is a new page, so it draws as it is instead of sliding out of the last. */}
-			<div key={section} ref={moveRows} className={cn("w-full max-w-5xl space-y-8", PAGE_BODY)}>
+			<div key={section} ref={moveRows} className={cn(PAGE_WIDTH, PAGE_SECTIONS, PAGE_BODY)}>
 				{section === "library" && (
 					<>
 						<LibrarySettings />

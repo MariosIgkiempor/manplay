@@ -48,6 +48,8 @@ export function changeFacts(change: LibraryChange): string[] {
 		[change.mergedInto !== null, `Merged into ${change.mergedInto}`],
 		[change.renamedFrom !== null, `Renamed from ${change.renamedFrom}`],
 		[change.rulesChanged, "Rules changed"],
+		[change.iconChanged, "Icon changed"],
+		[change.exportNameChanged, "Export name changed"],
 		[change.songsAdded > 0, `${songs(change.songsAdded)} added`],
 		[change.songsRemoved > 0, `${songs(change.songsRemoved)} removed`],
 		[change.songsMoved > 0, `${songs(change.songsMoved)} moved`],

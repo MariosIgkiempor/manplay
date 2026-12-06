@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Monitor, RefreshCw, Smartphone } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { FolderBrowser } from "#/components/folder-browser.tsx";
+import { FormFooter } from "#/components/form-frame.tsx";
 import { ErrorLine, SectionHeading } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
@@ -61,6 +62,7 @@ export function AddR2({ onAdded }: { onAdded: (id: number) => void }) {
 		keyId: "",
 		secret: "",
 	});
+	const formId = useId();
 	const add = useMutation({
 		mutationFn: addR2Target,
 		onSuccess: async (id) => {
@@ -70,7 +72,8 @@ export function AddR2({ onAdded }: { onAdded: (id: number) => void }) {
 	});
 	return (
 		<form
-			className="max-w-lg space-y-3"
+			id={formId}
+			className="max-w-lg space-y-4"
 			onSubmit={(e) => {
 				e.preventDefault();
 				add.mutate(form);
@@ -95,20 +98,22 @@ export function AddR2({ onAdded }: { onAdded: (id: number) => void }) {
 					</div>
 				))}
 			</div>
-			{add.isError && <ErrorLine>{String(add.error)}</ErrorLine>}
-			<Button
-				type="submit"
-				className="w-full"
-				disabled={
-					add.isPending ||
-					form.account === "" ||
-					form.bucket === "" ||
-					form.keyId === "" ||
-					form.secret === ""
-				}
-			>
-				{add.isPending ? "Checking the bucket…" : "Add bucket"}
-			</Button>
+			{/* Pinned to the page's foot, outside the <form>: the button names its form. */}
+			<FormFooter status={add.isError ? String(add.error) : undefined} warn>
+				<Button
+					type="submit"
+					form={formId}
+					disabled={
+						add.isPending ||
+						form.account === "" ||
+						form.bucket === "" ||
+						form.keyId === "" ||
+						form.secret === ""
+					}
+				>
+					{add.isPending ? "Checking the bucket…" : "Add bucket"}
+				</Button>
+			</FormFooter>
 		</form>
 	);
 }
@@ -165,16 +170,24 @@ export function AddTailscale({ onAdded }: { onAdded: (id: number) => void }) {
 				))}
 			</div>
 			{tailnet !== undefined && machine !== null && (
-				<FolderBrowser
-					tailnet={tailnet}
-					machine={machine}
-					path={path}
-					setPath={setPath}
-					onPick={pick}
-					picking={add.isPending}
-				/>
+				<FolderBrowser tailnet={tailnet} machine={machine} path={path} setPath={setPath} />
 			)}
-			{add.isError && <ErrorLine>{String(add.error)}</ErrorLine>}
+			<FormFooter
+				status={add.isError ? String(add.error) : pickedLine(machine, path)}
+				warn={add.isError}
+			>
+				<Button onClick={pick} disabled={machine === null || path.length === 0 || add.isPending}>
+					{add.isPending ? "Adding…" : "Sync to this folder"}
+				</Button>
+			</FormFooter>
 		</div>
 	);
+}
+
+/** The folder the footer's button would add, or what is still to pick. */
+function pickedLine(machine: string | null, path: string[]): string {
+	if (machine === null) {
+		return "Pick a machine";
+	}
+	return path.length === 0 ? "Pick a folder on it" : [machine, ...path].join(" / ");
 }

@@ -16,6 +16,7 @@ import { LoadMore } from "#/components/load-more.tsx";
 import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { SyncBadge } from "#/components/sync-badge.tsx";
+import { TagName } from "#/components/tag-icon.tsx";
 import { PanelScopeContext, useDetail, useDetailNav } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
@@ -162,7 +163,7 @@ function TagChips({
 								openTag(tag);
 							}}
 						>
-							{tag}
+							<TagName name={tag} label={tag} />
 						</button>
 						{onRemoveTag && (
 							<button

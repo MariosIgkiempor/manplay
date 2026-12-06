@@ -195,6 +195,7 @@ export function GrowCard({
 	label,
 	width = 640,
 	bar,
+	footer,
 	className,
 	children,
 }: {
@@ -211,6 +212,8 @@ export function GrowCard({
 	width?: number;
 	/** A line of controls above the content, which stays while the content scrolls. */
 	bar?: ReactNode;
+	/** Under the well on the frame, which stays while the content scrolls (`FrameFooterSlot`). */
+	footer?: ReactNode;
 	/** Pads the scrolling content. */
 	className?: string;
 	children: ReactNode;
@@ -320,6 +323,7 @@ export function GrowCard({
 							{children}
 						</div>
 					</div>
+					{footer}
 				</div>
 			</div>
 		</section>,

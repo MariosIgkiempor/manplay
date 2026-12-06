@@ -1,7 +1,7 @@
 import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import { TriangleAlert, Wrench } from "lucide-react";
-import { useState } from "react";
-import { ErrorLine } from "#/components/page.tsx";
+import { useId, useState } from "react";
+import { FormFooter } from "#/components/form-frame.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
@@ -49,10 +49,12 @@ export function IssuePopover({ path, isDir, health, fixing, onFix, open, onOpenC
 						))}
 					</ul>
 					{card.fixable > 0 && (
-						<Button size="sm" className="w-full" disabled={fixing} onClick={() => onFix([path])}>
-							<Wrench />
-							{fixing ? "Fixing…" : card.fixLabel}
-						</Button>
+						<FormFooter>
+							<Button size="sm" disabled={fixing} onClick={() => onFix([path])}>
+								<Wrench />
+								{fixing ? "Fixing…" : card.fixLabel}
+							</Button>
+						</FormFooter>
 					)}
 					{card.form && (
 						<PlaceForm path={path} defaults={card.form} onDone={() => onOpenChange(false)} />
@@ -77,8 +79,11 @@ function PlaceForm({
 	const [album, setAlbum] = useState(defaults.album ?? "");
 	const place = useAuditPlace();
 	const ready = artist.trim() !== "" && album.trim() !== "";
+	// The button sits on the frame under the well, outside the form's own element.
+	const formId = useId();
 	return (
 		<form
+			id={formId}
 			className="space-y-2 border-t pt-2"
 			onSubmit={(ev) => {
 				ev.preventDefault();
@@ -100,10 +105,11 @@ function PlaceForm({
 				aria-label="Album"
 				onChange={(ev) => setAlbum(ev.target.value)}
 			/>
-			{place.isError && <ErrorLine>{String(place.error)}</ErrorLine>}
-			<Button type="submit" size="sm" className="w-full" disabled={!ready || place.isPending}>
-				{place.isPending ? "Moving…" : "Create folder and move"}
-			</Button>
+			<FormFooter status={place.isError ? String(place.error) : undefined} warn>
+				<Button type="submit" form={formId} size="sm" disabled={!ready || place.isPending}>
+					{place.isPending ? "Moving…" : "Create folder and move"}
+				</Button>
+			</FormFooter>
 		</form>
 	);
 }

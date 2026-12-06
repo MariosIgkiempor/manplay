@@ -2,6 +2,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { Pin } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { DetailBody } from "#/components/detail-content.tsx";
+import { FrameFooterSlot } from "#/components/form-frame.tsx";
 import { PanelBar } from "#/components/panel-header.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowCard } from "#/components/ui/grow-card.tsx";
@@ -28,9 +29,10 @@ export function DetailCard(): ReactNode {
 	const scopeHandlers = useStatusScopeHandlers("panel");
 	const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
 	const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
+	const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
 	const slots = useMemo(
-		() => ({ title: titleSlot, actions: actionsSlot }),
-		[titleSlot, actionsSlot],
+		() => ({ title: titleSlot, actions: actionsSlot, footer: footerSlot }),
+		[titleSlot, actionsSlot, footerSlot],
 	);
 
 	const open = detail.view !== null && !detail.pinned;
@@ -69,6 +71,7 @@ export function DetailCard(): ReactNode {
 			label={detailLabel(card.view)}
 			width={detailCardWidth(card.view)}
 			className="@container/split px-5 pt-5"
+			footer={<FrameFooterSlot onSlot={setFooterSlot} />}
 			bar={
 				<div {...scopeHandlers}>
 					<PanelBar

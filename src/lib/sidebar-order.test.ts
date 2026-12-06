@@ -122,6 +122,7 @@ describe("orderPlaylists (the right-click menu follows the sidebar)", () => {
 		hidden: false,
 		held: false,
 		kept: false,
+		exportName: null,
 	});
 	const playlists = [playlist(1, "A"), playlist(2, "B"), playlist(3, "C")];
 	it.each<[string, StoredOrders, readonly string[]]>([
@@ -141,6 +142,8 @@ describe("orderTagLevel (the right-click menu follows the sidebar)", () => {
 		scope: "shared",
 		hidden: false,
 		held: false,
+		exportName: null,
+		icon: null,
 	});
 	const tags = [tag(1, "Genre"), tag(2, "Genre/House"), tag(3, "Genre/Techno"), tag(4, "Mood")];
 	it.each<[string, StoredOrders, readonly string[]]>([

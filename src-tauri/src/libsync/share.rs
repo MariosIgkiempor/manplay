@@ -176,7 +176,7 @@ fn publish(conn: &Connection, kind: Kind, it: &Item, ops: &mut Batch) -> Result<
         }
         _ => {}
     }
-    Ok(())
+    crate::labels::publish(conn, kind, &it.uid, false, ops)
 }
 
 /// The local tags (rows) a stored rule set uses.
@@ -314,6 +314,7 @@ pub fn share(
             params![id, value.to_string()],
         )?;
         ops.smart_playlist(&it.uid, &it.name, &value);
+        crate::labels::publish(&tx, kind, &it.uid, false, &mut ops)?;
     } else {
         share_row(&tx, kind, id, &mut ops)?;
     }

@@ -16,12 +16,14 @@ import { SharingControl } from "#/components/sharing-control.tsx";
 import { SmartRulesEditor } from "#/components/smart-playlists.tsx";
 import { Fact, Facts, MoreInfo } from "#/components/ui/facts.tsx";
 import { deleteSmartPlaylist, type SmartListing, saveSmartPlaylist } from "#/lib/api.ts";
+import { exportNameOf } from "#/lib/export-name.ts";
 import { duration } from "#/lib/format.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { PAGE_BODY } from "#/lib/page-layout.ts";
-import { useTracks } from "#/lib/queries.ts";
+import { PAGE_BODY, PAGE_SECTIONS, PAGE_WIDTH } from "#/lib/page-layout.ts";
+import { useSetExportName, useTracks } from "#/lib/queries.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { SMART_KEY, useSmartPreview } from "#/lib/use-smart.ts";
+import { cn } from "#/lib/utils.ts";
 
 /** A smart playlist: its rules, and the songs they pick from the library right now. */
 export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
@@ -36,6 +38,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 	const seconds = (preview.data?.durationMs ?? 0) / 1000;
 	const [confirming, setConfirming] = useState(false);
 	const jellyfinMenu = useJellyfinMenu({ kind: "smart", id: playlist.id });
+	const exportName = useSetExportName("smart_playlist", playlist.id);
 
 	const rename = useMutation({
 		mutationFn: (name: string) => saveSmartPlaylist({ ...playlist, name }),
@@ -71,6 +74,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 				onRename={(name) => name.trim() && rename.mutate(name.trim())}
 				onDelete={() => setConfirming(true)}
 				menuExtra={jellyfinMenu}
+				exportName={exportNameOf("smart_playlist", playlist, playlist.name, exportName.mutate)}
 				sharing={
 					<SharingControl
 						item={{
@@ -82,11 +86,12 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 					/>
 				}
 			/>
-			<div ref={moveRules} className={`space-y-8 ${PAGE_BODY}`}>
-				{[rename, destroy].map(
+			<div ref={moveRules} className={cn(PAGE_SECTIONS, PAGE_BODY)}>
+				{[rename, destroy, exportName].map(
 					(m) => m.isError && <ErrorLine key={m.submittedAt}>{String(m.error)}</ErrorLine>,
 				)}
 				<FrameSection
+					className={PAGE_WIDTH}
 					title="Rules"
 					description={
 						<Facts label="Songs join and leave as you tag and analyze them.">

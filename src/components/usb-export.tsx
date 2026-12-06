@@ -14,10 +14,10 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import {
 	type ChooserTab,
 	ExportChooser,
-	ExportFooter,
 	type HeldPlaylist,
 	HeldPlaylists,
 } from "#/components/export-chooser.tsx";
+import { FormFooter } from "#/components/form-frame.tsx";
 import { Framed } from "#/components/frame.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -722,7 +722,7 @@ function ReviewSplitButton({ x }: { x: ExportState }) {
 function Footer({ x, onClose }: { x: ExportState; onClose: () => void }) {
 	const line = status(x);
 	return (
-		<ExportFooter text={line.text} warn={line.warn} inPanel>
+		<FormFooter status={line.text} warn={line.warn}>
 			{x.run.isSuccess ? (
 				<Button onClick={onClose}>Done</Button>
 			) : (
@@ -749,7 +749,7 @@ function Footer({ x, onClose }: { x: ExportState; onClose: () => void }) {
 					)}
 				</>
 			)}
-		</ExportFooter>
+		</FormFooter>
 	);
 }
 

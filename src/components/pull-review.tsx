@@ -5,13 +5,13 @@ import {
 	DiffHunk,
 	DiffRow,
 	groupByDir,
-	REVIEW_FOOTER,
 	RunProgress,
 	Tally,
 	type Tone,
 } from "#/components/diff-view.tsx";
 import { FailureList } from "#/components/failure-list.tsx";
-import { EmptyState, ErrorLine, ErrorState } from "#/components/page.tsx";
+import { FormFooter } from "#/components/form-frame.tsx";
+import { EmptyState, ErrorState } from "#/components/page.tsx";
 import { SearchField } from "#/components/search-field.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import {
@@ -33,11 +33,11 @@ const HUNKS_PER_PAGE = 40;
 
 function Notice({ text, onDone }: { text: string; onDone: () => void }) {
 	return (
-		<div className="space-y-3">
+		<div>
 			<p className="text-sm">{text}</p>
-			<Button className="w-full" onClick={onDone}>
-				Done
-			</Button>
+			<FormFooter>
+				<Button onClick={onDone}>Done</Button>
+			</FormFooter>
 		</div>
 	);
 }
@@ -104,9 +104,9 @@ function PullResult({ outcome: r, onDone }: { outcome: PullOutcome; onDone: () =
 				empty="Nothing was pulled"
 			/>
 			{r.failedTotal > 0 && <FailureList messages={r.failed} total={r.failedTotal} />}
-			<Button className="w-full" onClick={onDone}>
-				Done
-			</Button>
+			<FormFooter>
+				<Button onClick={onDone}>Done</Button>
+			</FormFooter>
 		</div>
 	);
 }
@@ -331,54 +331,55 @@ function Picker({
 				)}
 			</div>
 
-			<div className={REVIEW_FOOTER}>
-				{verify.isError && <ErrorLine>{String(verify.error)}</ErrorLine>}
-				{pull.isError && <ErrorLine>{String(pull.error)}</ErrorLine>}
-				<div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-					<Tally
-						items={[{ tone: "add", label: "to pull", count: chosen.length }]}
-						empty="Nothing selected"
-					/>
-					<span className="text-muted-foreground text-xs">{formatBytes(totalSize(chosen))}</span>
-				</div>
-				<div className="flex flex-wrap items-center gap-2">
-					<Button
-						variant="ghost"
-						size="sm"
-						disabled={busy}
-						onClick={() => setSkipped(all ? new Set(missing.map(key)) : new Set())}
-					>
-						{all ? "Select none" : "Select all"}
-					</Button>
-					<Button
-						variant="outline"
-						size="sm"
-						disabled={busy || chosen.length === 0}
-						onClick={() => verify.mutate(chosen.map((f) => f.rel))}
-						data-hint="Compares audio content with your library. Reads a few KB per file."
-					>
-						<ShieldCheck /> {verify.isPending ? "Checking…" : "Check for duplicates"}
-					</Button>
-				</div>
-				{busy && progress && progress.total > 0 && (
-					<RunProgress done={progress.done} total={progress.total} current={progress.current} />
-				)}
-				<div className="flex gap-2">
-					<Button variant="outline" className="flex-1" onClick={onDone} disabled={pull.isPending}>
-						Skip
-					</Button>
-					<Button
-						className="flex-1"
-						disabled={busy || chosen.length === 0}
-						onClick={() => pull.mutate(chosen.map((f) => f.rel))}
-					>
-						<Download />{" "}
-						{pull.isPending ? "Pulling…" : `Pull ${chosen.length.toLocaleString()} into library`}
-					</Button>
-				</div>
-			</div>
+			<FormFooter
+				status={pickerStatus(verify.error ?? pull.error, busy ? progress : null, chosen)}
+				warn={verify.isError || pull.isError}
+			>
+				<Button
+					variant="ghost"
+					size="sm"
+					disabled={busy}
+					onClick={() => setSkipped(all ? new Set(missing.map(key)) : new Set())}
+				>
+					{all ? "Select none" : "Select all"}
+				</Button>
+				<Button
+					variant="outline"
+					size="sm"
+					disabled={busy || chosen.length === 0}
+					onClick={() => verify.mutate(chosen.map((f) => f.rel))}
+					data-hint="Compares audio content with your library. Reads a few KB per file."
+				>
+					<ShieldCheck /> {verify.isPending ? "Checking…" : "Check for duplicates"}
+				</Button>
+				<Button variant="outline" size="sm" onClick={onDone} disabled={pull.isPending}>
+					Skip
+				</Button>
+				<Button
+					size="sm"
+					disabled={busy || chosen.length === 0}
+					onClick={() => pull.mutate(chosen.map((f) => f.rel))}
+				>
+					<Download />{" "}
+					{pull.isPending ? "Pulling…" : `Pull ${chosen.length.toLocaleString()} into library`}
+				</Button>
+			</FormFooter>
 		</div>
 	);
 }
 
 const totalSize = (files: RemoteFile[]) => files.reduce((n, f) => n + f.size, 0);
+
+/** The footer's line: why the last step failed, how far a pull is, or what it would copy. */
+function pickerStatus(error: Error | null, progress: PullProgress | null, chosen: RemoteFile[]) {
+	if (error !== null) {
+		return String(error);
+	}
+	if (progress !== null && progress.total > 0) {
+		return <RunProgress done={progress.done} total={progress.total} current={progress.current} />;
+	}
+	if (chosen.length === 0) {
+		return "Nothing selected";
+	}
+	return `${chosen.length.toLocaleString()} to pull, ${formatBytes(totalSize(chosen))}`;
+}

@@ -3,7 +3,7 @@ import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Send } from "lucide-react";
 import { useState } from "react";
 import { SettingLabel } from "#/components/destination-header.tsx";
-import { ExportFooter } from "#/components/export-chooser.tsx";
+import { FormFooter } from "#/components/form-frame.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { SettingRow } from "#/components/setting-row.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -115,8 +115,8 @@ function Review({ targetId, onClose }: { targetId: number; onClose: () => void }
 			{plan.isError && <ErrorLine>{String(plan.error)}</ErrorLine>}
 			{plan.isSuccess && <PlanList rows={rows} />}
 			{send.isError && <ErrorLine>{String(send.error)}</ErrorLine>}
-			<ExportFooter
-				text={plan.isSuccess ? `${plural(changing, "playlist")} to change` : ""}
+			<FormFooter
+				status={plan.isSuccess ? `${plural(changing, "playlist")} to change` : ""}
 				warn={rows.some((r) => r.action === "remove")}
 			>
 				<Button variant="ghost" onClick={onClose} disabled={send.isPending}>
@@ -128,7 +128,7 @@ function Review({ targetId, onClose }: { targetId: number; onClose: () => void }
 				>
 					{send.isPending ? "Sending…" : "Send"}
 				</Button>
-			</ExportFooter>
+			</FormFooter>
 		</div>
 	);
 }

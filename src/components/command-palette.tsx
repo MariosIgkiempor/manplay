@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
+import { TagIconGlyph } from "#/components/tag-icon.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
@@ -40,6 +41,7 @@ import { onOpenPalette } from "#/lib/open-palette.ts";
 import { DIALOG_BACKDROP, DIALOG_FRAME } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { useScan, useSyncTargets, useTracks } from "#/lib/queries.ts";
+import { canDraw } from "#/lib/tag-icons.ts";
 import { useShortcut } from "#/lib/use-shortcuts.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
 import { cn } from "#/lib/utils.ts";
@@ -157,7 +159,10 @@ function usePaletteGroups(query: string): Group[] {
 				id: `tag:${t.name}`,
 				label: t.name,
 				detail: `Tag, ${t.trackCount} ${t.trackCount === 1 ? "song" : "songs"}`,
-				value: go(() => void navigate({ to: "/tags/$", params: { _splat: t.name } }), <Tag />),
+				value: go(
+					() => void navigate({ to: "/tags/$", params: { _splat: t.name } }),
+					canDraw(t.icon) ? <TagIconGlyph icon={t.icon} /> : <Tag />,
+				),
 			})),
 			...(targets ?? []).map((t) => ({
 				id: `target:${t.id}`,

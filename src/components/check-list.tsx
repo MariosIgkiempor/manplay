@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyLine } from "#/components/page.tsx";
 import { SearchField } from "#/components/search-field.tsx";
 import { SubtagsButton } from "#/components/subtags-toggle.tsx";
+import { TagIconGlyph, useTagIcons } from "#/components/tag-icon.tsx";
 import type { Tag } from "#/lib/api.ts";
 import { WELL } from "#/lib/page-layout.ts";
 import { setTagTree, type TagCheck, tagCheck } from "#/lib/rekordbox-selection.ts";
@@ -10,6 +11,16 @@ import { buildTagTree, type TagNode, type TagReach } from "#/lib/tag-tree.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** The scrolling box a list of check rows sits in. */
+/** A tag's own icon where a list draws the tag glyph, beside its name. */
+function OwnTagIcon({ name }: { name: string }) {
+	const icon = useTagIcons().get(name.toLowerCase());
+	return icon === undefined ? (
+		<TagIcon className="size-4" />
+	) : (
+		<TagIconGlyph icon={icon} className="text-base [&.lucide]:size-4" />
+	);
+}
+
 export function CheckList({ children }: { children: ReactNode }) {
 	return <div className={`${WELL} max-h-72 space-y-0.5 overflow-y-auto p-1`}>{children}</div>;
 }
@@ -148,7 +159,7 @@ function TagRows({
 					label={flat ? n.name : n.label}
 					detail={tracks(n.trackCount)}
 					note={noteFor?.(n)}
-					icon={<TagIcon className="size-4" />}
+					icon={<OwnTagIcon name={n.name} />}
 					state={tagCheck(selected, n)}
 					onChange={(on) => onChange(n, on)}
 					trail={

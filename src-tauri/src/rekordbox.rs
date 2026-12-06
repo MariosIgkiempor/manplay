@@ -228,7 +228,8 @@ pub fn build_xml(
         "      <NODE Type=\"0\" Name=\"{FOLDER_NAME}\" Count=\"{folder_count}\">"
     );
     for p in playlists {
-        write_playlist(&mut out, &known, &p.name, &p.track_ids, "        ");
+        let name = crate::labels::exported_as(p.export_name.as_ref(), || p.name.clone());
+        write_playlist(&mut out, &known, &name, &p.track_ids, "        ");
     }
     for (folder, lists) in subfolders {
         let _ = writeln!(
@@ -238,7 +239,8 @@ pub fn build_xml(
             lists.len()
         );
         for p in lists {
-            let name = p.name.replace('/', " › ");
+            let name =
+                crate::labels::exported_as(p.export_name.as_ref(), || p.name.replace('/', " › "));
             write_playlist(&mut out, &known, &name, &p.track_ids, "          ");
         }
         out.push_str("        </NODE>\n");
@@ -442,11 +444,13 @@ mod tests {
             ExportPlaylist {
                 id: Some(1),
                 name: "Warm up \"set\" & chill".into(),
+                export_name: None,
                 track_ids: vec![3, 1, 99],
             },
             ExportPlaylist {
                 id: Some(2),
                 name: "Empty".into(),
+                export_name: None,
                 track_ids: vec![],
             },
         ];
@@ -545,11 +549,13 @@ mod tests {
         let playlists = vec![ExportPlaylist {
             id: Some(1),
             name: "Friday".into(),
+            export_name: None,
             track_ids: vec![2],
         }];
         let tags = vec![ExportPlaylist {
             id: None,
             name: "Genre/House".into(),
+            export_name: None,
             track_ids: vec![1, 2],
         }];
         let xml = build_xml(&tracks, &playlists, &tags, &[]);
@@ -573,6 +579,27 @@ mod tests {
         assert_eq!(lib.playlists[1].folders, ["manplay", "Tags"]);
         assert_eq!(lib.playlists[1].name, "Genre › House");
         assert_eq!(lib.playlists[1].tracks.len(), 2);
+    }
+
+    #[test]
+    fn playlists_and_tags_with_an_export_name_go_by_it() {
+        let named = |text: &str| crate::labels::ExportName::try_from(text.to_owned()).ok();
+        let tracks = vec![track(1, "/m/a.mp3", "One")];
+        let playlists = vec![ExportPlaylist {
+            id: Some(1),
+            name: "Friday".into(),
+            export_name: named("FRI WARMUP"),
+            track_ids: vec![1],
+        }];
+        let tags = vec![ExportPlaylist {
+            id: None,
+            name: "Genre/House".into(),
+            export_name: named("HOUSE"),
+            track_ids: vec![1],
+        }];
+        let lib = read_library(&build_xml(&tracks, &playlists, &tags, &[])).expect("reads back");
+        let names: Vec<&str> = lib.playlists.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["FRI WARMUP", "HOUSE"]);
     }
 
     #[test]

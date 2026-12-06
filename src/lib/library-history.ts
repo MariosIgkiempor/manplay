@@ -146,9 +146,43 @@ function describeItem(entry: EditHistoryEntry, named: boolean): EditDescription 
 			return said(`Merged the ${noun}${which} into another`, "change");
 		case "rules":
 			return said(`Changed the rules${named ? ` of${which}` : ""}`, "change");
+		case "icon":
+			return labelChange(named ? `Icon of${which}` : "Icon", entry, iconWords, "the name");
+		case "export_name":
+			return labelChange(
+				named ? `Export name of${which}` : "Export name",
+				entry,
+				formatValue,
+				"its own name",
+			);
 		default:
 			return changed(`${noun} ${entry.field}`, entry);
 	}
+}
+
+/** A tag's icon (`labels::TagIcon` as JSON) in words: the emoji itself, or the symbol's name. */
+function iconWords(value: unknown): string {
+	const icon = (value ?? {}) as { emoji?: unknown; symbol?: unknown };
+	if (typeof icon.emoji === "string") {
+		return icon.emoji;
+	}
+	return typeof icon.symbol === "string" ? icon.symbol.replaceAll("-", " ") : formatValue(value);
+}
+
+/** An icon or export name set or taken away; taken away, the item goes by `instead` again. */
+function labelChange(
+	label: string,
+	entry: EditHistoryEntry,
+	words: (value: unknown) => string,
+	instead: string,
+): EditDescription {
+	const say = (value: unknown) => (value === null || value === undefined ? instead : words(value));
+	return {
+		label,
+		from: entry.previous === null ? null : say(entry.previous),
+		to: say(entry.value),
+		tone: "change",
+	};
 }
 
 /** A song put into or taken out of a tag or playlist, or moved within a playlist. */

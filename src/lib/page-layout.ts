@@ -7,6 +7,15 @@ export const PAGE_TOOLBAR =
 	"sticky top-0 z-30 space-y-2 border-hairline border-b bg-background px-6 py-2";
 export const PAGE_BODY = "px-6 pt-6 pb-10";
 /**
+ * How wide a page of settings, forms and frames runs, from its left edge. A page built around a
+ * song list or a table takes the whole width instead; a frame on such a page still keeps to this.
+ */
+export const PAGE_WIDTH = "w-full max-w-5xl";
+/** The gap between a page's sections: its frames, groups of rows, its song list. */
+export const PAGE_SECTIONS = "space-y-8";
+/** A page of one section (a song list, a list of values): its notice lines sit this close above it. */
+export const PAGE_LINES = "space-y-3";
+/**
  * The small square that starts a page header's line (a cover or a brand): one size and one
  * corner for all of them, the size of the sidebar's marks.
  */

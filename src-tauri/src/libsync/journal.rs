@@ -14,7 +14,8 @@ use serde_json::Value;
 
 use super::apply;
 use super::ops::{
-    Entity, F_DELETE, F_MERGE, F_NAME, F_PATH, F_POS, F_PRESENT, F_RULES, FORMAT, Op,
+    Entity, F_DELETE, F_EXPORT_NAME, F_ICON, F_MERGE, F_NAME, F_PATH, F_POS, F_PRESENT, F_RULES,
+    FORMAT, Op,
 };
 use super::recent;
 use super::song_tags::{COVER, E_SONG_TAGS};
@@ -167,6 +168,10 @@ pub struct Change {
     /// The name of the item it was merged into.
     pub merged_into: Option<String>,
     pub rules_changed: bool,
+    /// A tag's icon was set, changed or taken away.
+    pub icon_changed: bool,
+    /// The name the item is exported as was set, changed or taken away.
+    pub export_name_changed: bool,
     pub songs_added: usize,
     pub songs_removed: usize,
     pub songs_moved: usize,
@@ -237,6 +242,16 @@ fn name_of(conn: &Connection, kind: &str, uid: &str) -> Result<String, Error> {
     Ok(state::get_str(conn, kind, uid, F_NAME)?.unwrap_or_default())
 }
 
+/// A change to an item's rules, icon or export name.
+fn note_detail(change: &mut Change, field: &str) {
+    match field {
+        F_RULES => change.rules_changed = true,
+        F_ICON => change.icon_changed = true,
+        F_EXPORT_NAME => change.export_name_changed = true,
+        _ => {}
+    }
+}
+
 /// Sums up the lines of one batch per item.
 fn changes_of(conn: &Connection, batch: &[&Line]) -> Result<Vec<Change>, Error> {
     let mut items: BTreeMap<(&str, &str), Change> = BTreeMap::new();
@@ -294,8 +309,7 @@ fn changes_of(conn: &Connection, batch: &[&Line]) -> Result<Vec<Change>, Error> 
                             .map(|target| name_of(conn, kind, target))
                             .transpose()?;
                     }
-                    F_RULES => change.rules_changed = true,
-                    _ => {}
+                    f => note_detail(change, f),
                 }
             }
             _ => {
@@ -414,6 +428,8 @@ fn reversal(line: &Line) -> Reversal {
         (f, None) if line.e == E_SONG_TAGS => write(f, Value::String(String::new())),
         // The line made the item: taking it back deletes it.
         (F_NAME, None) if is_item(&line.e) => write(F_DELETE, Value::Null),
+        // The line gave the item its first icon or export name: taking it back clears it.
+        (f @ (F_ICON | F_EXPORT_NAME), None) if is_item(&line.e) => write(f, Value::Null),
         _ => Reversal::None,
     }
 }

@@ -16,6 +16,7 @@ mod fsops;
 mod gemini;
 mod import;
 mod jellyfin;
+mod labels;
 mod libsync;
 #[cfg(test)]
 mod libsync_worker_tests;
@@ -2643,7 +2644,7 @@ fn jellyfin_wanted(
             let uid = db::uid_of(conn, "playlists", *id)?.unwrap_or_else(|| id.to_string());
             out.push(Wanted {
                 key: PlaylistKey(format!("playlist:{uid}")),
-                name: p.name.clone(),
+                name: labels::exported_as(p.export_name.as_ref(), || p.name.clone()),
                 track_ids: p.track_ids.clone(),
             });
         }
@@ -2651,7 +2652,7 @@ fn jellyfin_wanted(
     for p in db::export_tag_playlists(conn, selection)? {
         out.push(Wanted {
             key: PlaylistKey(format!("tag:{}", p.name.to_lowercase())),
-            name: p.name.replace('/', " › "),
+            name: labels::exported_as(p.export_name.as_ref(), || tag_export_name(&p.name)),
             track_ids: p.track_ids,
         });
     }
@@ -2667,7 +2668,7 @@ fn jellyfin_wanted(
             out.push(Wanted {
                 key: PlaylistKey(format!("smart:{uid}")),
                 track_ids: smart::resolve(&p.rules, &tracks, now),
-                name: p.name,
+                name: labels::exported_as(db::smart_export_name(conn, p.id)?.as_ref(), || p.name),
             });
         }
     }
@@ -3148,24 +3149,29 @@ fn usb_playlists(
         .iter()
         .filter_map(|id| lists.iter().find(|p| p.id == Some(*id)))
         .map(|p| usb_export::SourcePlaylist {
-            name: p.name.clone(),
+            name: labels::exported_as(p.export_name.as_ref(), || p.name.clone()),
             track_ids: p.track_ids.clone(),
         });
     let tags = db::export_tag_playlists(conn, selection)?
         .into_iter()
         .filter(|p| !p.track_ids.is_empty())
         .map(|p| usb_export::SourcePlaylist {
-            name: p.name.replace('/', " › "),
+            name: labels::exported_as(p.export_name.as_ref(), || tag_export_name(&p.name)),
             track_ids: p.track_ids,
         });
     let smart =
         chosen_smart(conn, &selection.smart)?
             .into_iter()
             .map(|p| usb_export::SourcePlaylist {
-                name: p.name,
+                name: labels::exported_as(p.export_name.as_ref(), || p.name),
                 track_ids: p.track_ids,
             });
     Ok(library.chain(tags).chain(smart).collect())
+}
+
+/// A tag's path as an exported playlist's name when it has no export name: "Genre › House".
+fn tag_export_name(path: &str) -> String {
+    path.replace('/', " › ")
 }
 
 /// The chosen smart playlists with the songs their rules pick now. Empty ones are left out, as
@@ -3176,16 +3182,23 @@ fn chosen_smart(conn: &Connection, ids: &[i64]) -> Result<Vec<db::ExportPlaylist
     }
     let tracks = db::list(conn)?;
     let now = unix_now();
-    Ok(db::smart_playlists(conn)?
+    let mut out = Vec::new();
+    for p in db::smart_playlists(conn)?
         .into_iter()
         .filter(|p| ids.contains(&p.id))
-        .map(|p| db::ExportPlaylist {
+    {
+        let track_ids = smart::resolve(&p.rules, &tracks, now);
+        if track_ids.is_empty() {
+            continue;
+        }
+        out.push(db::ExportPlaylist {
             id: None,
-            track_ids: smart::resolve(&p.rules, &tracks, now),
+            export_name: db::smart_export_name(conn, p.id)?,
+            track_ids,
             name: p.name,
-        })
-        .filter(|p| !p.track_ids.is_empty())
-        .collect())
+        });
+    }
+    Ok(out)
 }
 
 /// Every smart playlist in the library.
@@ -4625,6 +4638,32 @@ fn set_item_hidden(
     with_db!(state, |c| libsync::share::set_hidden(c, &kind, id, hidden))
 }
 
+/// Gives a tag an icon shown in place of its name, or takes it away (`None`).
+#[tauri::command]
+fn set_tag_icon(
+    state: State<'_, AppState>,
+    id: i64,
+    icon: Option<labels::TagIcon>,
+) -> Result<(), Error> {
+    with_db!(state, |c| labels::set_tag_icon(c, id, icon.as_ref()))
+}
+
+/// Sets the name a tag, playlist or smart playlist is exported as; `None` goes back to its own.
+#[tauri::command]
+fn set_export_name(
+    state: State<'_, AppState>,
+    kind: String,
+    id: i64,
+    name: Option<labels::ExportName>,
+) -> Result<(), Error> {
+    with_db!(state, |c| labels::set_export_name(
+        c,
+        &kind,
+        id,
+        name.as_ref()
+    ))
+}
+
 /// Local tags the rules (as the editor shows them) use, for a smart playlist that is shared.
 #[tauri::command]
 fn smart_local_tags(
@@ -5811,7 +5850,9 @@ fn split_streamed(
          WHERE file_state = 'streamed' AND audio_fp IS NOT NULL AND audio_fp <> ''",
     )?;
     let all_streamed: Vec<(PathBuf, String)> = stmt
-        .query_map([], |r| Ok((PathBuf::from(r.get::<_, String>(0)?), r.get(1)?)))?
+        .query_map([], |r| {
+            Ok((PathBuf::from(r.get::<_, String>(0)?), r.get(1)?))
+        })?
         .collect::<Result<_, _>>()?;
     let mut streamed: BTreeMap<PathBuf, String> = BTreeMap::new();
     let mut rest = Vec::new();
@@ -7529,6 +7570,8 @@ pub fn run() {
             private_preview,
             make_private,
             set_item_hidden,
+            set_tag_icon,
+            set_export_name,
             smart_local_tags,
             libsync_run,
             remove_sync_target,
@@ -8092,7 +8135,11 @@ mod tests {
             (3, "Album/cover.jpg", Some("3/Album")),
             (3, "A/B/cover.jpg", Some("3/A%2FB")),
             (4, "Album/cover.jpg", Some("4/Album")),
-            (3, "Beyoncé/Lemonade/cover.jpg", Some("3/Beyonc%C3%A9%2FLemonade")),
+            (
+                3,
+                "Beyoncé/Lemonade/cover.jpg",
+                Some("3/Beyonc%C3%A9%2FLemonade"),
+            ),
             (3, "cover.jpg", Some("3/(top)")),
             (3, &format!("{long}/cover.jpg"), None),
         ];
@@ -8103,7 +8150,11 @@ mod tests {
             if let Some(expected) = expected {
                 assert_eq!(folder, base.join(expected), "{below}");
             } else {
-                let name = folder.file_name().expect("name").to_string_lossy().into_owned();
+                let name = folder
+                    .file_name()
+                    .expect("name")
+                    .to_string_lossy()
+                    .into_owned();
                 assert!(name.len() <= 117, "{name}");
             }
             assert!(seen.insert(folder), "{below} shares a folder");

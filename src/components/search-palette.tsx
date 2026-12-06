@@ -11,6 +11,7 @@ import {
 } from "react";
 import { SearchShell } from "#/components/search-field.tsx";
 import { SubtagsButton } from "#/components/subtags-toggle.tsx";
+import { TagName } from "#/components/tag-icon.tsx";
 import { listPlaylists, listTags } from "#/lib/api.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { useTracks } from "#/lib/queries.ts";
@@ -40,6 +41,16 @@ function KindIcon({ kind, className }: { kind: PillKind; className?: string | un
 	return <Icon className={className} />;
 }
 
+/** A tag pill without an icon of its own: the tag glyph and its path. */
+function TaggedLabel({ text }: { text: string }) {
+	return (
+		<span className="flex min-w-0 items-center gap-1">
+			<KindIcon kind="tag" className="size-3 shrink-0" />
+			<span className="truncate">{text}</span>
+		</span>
+	);
+}
+
 /** A picked pill. A tag with subtags has a button to leave their songs out. */
 function PillChip({
 	pill,
@@ -52,8 +63,14 @@ function PillChip({
 }) {
 	return (
 		<span className="flex max-w-48 shrink-0 items-center gap-1 rounded-md bg-primary/15 py-0.5 pr-0.5 pl-1.5 text-primary text-xs">
-			<KindIcon kind={pill.kind} className="size-3 shrink-0" />
-			<span className="truncate">{pill.label}</span>
+			{pill.kind === "tag" ? (
+				<TagName name={pill.label} label={<TaggedLabel text={pill.label} />} />
+			) : (
+				<>
+					<KindIcon kind={pill.kind} className="size-3 shrink-0" />
+					<span className="truncate">{pill.label}</span>
+				</>
+			)}
 			{onReach && (
 				<SubtagsButton
 					tag={pill.label}

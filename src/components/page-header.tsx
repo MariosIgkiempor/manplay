@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Pencil, Play, Trash2, X } from "lucide-react";
+import { Check, ChevronRight, FileOutput, Pencil, Play, Trash2, X } from "lucide-react";
 import {
 	type FormEvent,
 	type ReactNode,
@@ -9,6 +9,7 @@ import {
 	useState,
 } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
+import { ExportNameField } from "#/components/export-name-field.tsx";
 import { HeaderMenu, type HeaderMenuEntry } from "#/components/header-menu.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ButtonGroup } from "#/components/ui/button-group.tsx";
@@ -16,6 +17,8 @@ import { Input } from "#/components/ui/input.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
+import { type ExportNameProp, exportNameMenuLabel } from "#/lib/export-name.ts";
+import { usePageEdit } from "#/lib/page-edit.ts";
 import { PAGE_ART } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -213,6 +216,7 @@ export function PageHeader({
 	badge,
 	title,
 	titleHint,
+	titleIcon,
 	subtitle,
 	meta,
 	actions,
@@ -235,6 +239,8 @@ export function PageHeader({
 	title: ReactNode;
 	/** Hover text for a plain title, e.g. where it is on disk. */
 	titleHint?: string | undefined;
+	/** Right before the title, centred on its line, such as a tag's icon (page headers only). */
+	titleIcon?: ReactNode;
 	/** A line under the title, e.g. the artist (panels only). */
 	subtitle?: ReactNode;
 	/** Figures beside the title: counts, sizes, how far along. */
@@ -257,6 +263,7 @@ export function PageHeader({
 				kind={kind}
 				badge={badge}
 				title={<HeaderTitle title={title} hint={titleHint} size="text-lg" />}
+				titleIcon={titleIcon}
 				meta={meta}
 				actions={actions}
 				tabs={tabs}
@@ -306,11 +313,13 @@ function Lead({
 	art,
 	kind,
 	title,
+	titleIcon,
 	meta,
 }: {
 	art: ReactNode;
 	kind: ReactNode;
 	title: ReactNode;
+	titleIcon: ReactNode;
 	meta: ReactNode;
 }) {
 	return (
@@ -322,6 +331,8 @@ function Lead({
 					<ChevronRight aria-hidden="true" className="text-muted-foreground/50" />
 				</span>
 			)}
+			{/* Centred on the line beside the title, so the title and figures keep one baseline. */}
+			{shows(titleIcon) && <span className="-mr-1.5 flex shrink-0 items-center">{titleIcon}</span>}
 			<div className="flex min-w-0 items-baseline gap-3 [&>h1]:min-w-12 [&>h1]:shrink [&>h1]:truncate">
 				{title}
 				{shows(meta) && (
@@ -359,6 +370,7 @@ function CompactHeader({
 	kind,
 	badge,
 	title,
+	titleIcon,
 	meta,
 	actions,
 	tabs,
@@ -370,6 +382,7 @@ function CompactHeader({
 	kind: ReactNode;
 	badge: ReactNode;
 	title: ReactNode;
+	titleIcon: ReactNode;
 	meta: ReactNode;
 	actions: ReactNode;
 	tabs: ReactNode;
@@ -404,7 +417,7 @@ function CompactHeader({
 		>
 			{/* Where and what, then the buttons; they drop under a long title instead of squeezing it. */}
 			<div className={cn("flex min-h-12 flex-wrap items-center gap-x-4", hasTabs && "pt-1")}>
-				<Lead art={art} kind={kind} title={title} meta={meta} />
+				<Lead art={art} kind={kind} title={title} titleIcon={titleIcon} meta={meta} />
 				<Side badge={badge} actions={actions} />
 			</div>
 			{shows(children) && <div className="pb-3">{children}</div>}
@@ -447,6 +460,10 @@ interface CollectionProps {
 	children?: ReactNode;
 	/** How the songs are sorted (a `SortMenu` as a segment), before Play. */
 	sort?: ReactNode;
+	/** Before the title, such as a tag's icon. */
+	titleIcon?: ReactNode;
+	/** The name it is exported as onto drives and servers, set from ⋯. */
+	exportName?: ExportNameProp | undefined;
 }
 
 /** Header of a playlist or tag page: covers, name, figures, Play, and Rename / Delete under ⋯. */
@@ -463,9 +480,13 @@ export function CollectionHeader({
 	menuExtra = [],
 	children,
 	sort,
+	titleIcon,
+	exportName,
 }: CollectionProps) {
 	const player = usePlayer();
 	const [editing, setEditing] = useState(false);
+	const [editingExport, setEditingExport] = useState(false);
+	usePageEdit(exportName?.item ?? null, "export-name", () => setEditingExport(true));
 	return (
 		<PageHeader
 			art={<Cover tracks={tracks} fallback={fallbackIcon} className={PAGE_ART} />}
@@ -482,8 +503,25 @@ export function CollectionHeader({
 					onCancel={() => setEditing(false)}
 				/>
 			}
+			titleIcon={titleIcon}
 			badge={sharing}
-			meta={meta}
+			meta={
+				exportName === undefined ? (
+					meta
+				) : (
+					<>
+						{meta}
+						<ExportNameField
+							value={exportName.value}
+							ownName={exportName.ownName}
+							editing={editingExport}
+							onEdit={() => setEditingExport(true)}
+							onDone={() => setEditingExport(false)}
+							onSave={exportName.onSave}
+						/>
+					</>
+				)
+			}
 			actions={
 				<>
 					{sort}
@@ -497,6 +535,12 @@ export function CollectionHeader({
 								icon: <Pencil />,
 								onSelect: () => setEditing(true),
 								disabled: editing,
+							},
+							exportName !== undefined && {
+								label: exportNameMenuLabel(exportName.value),
+								icon: <FileOutput />,
+								onSelect: () => setEditingExport(true),
+								disabled: editingExport,
 							},
 							"separator",
 							...menuExtra,

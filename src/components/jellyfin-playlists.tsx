@@ -3,7 +3,8 @@ import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import { ListMusic, Send } from "lucide-react";
 import { useState } from "react";
 import { SettingLabel } from "#/components/destination-header.tsx";
-import { type ChooserTab, ExportChooser, ExportFooter } from "#/components/export-chooser.tsx";
+import { type ChooserTab, ExportChooser } from "#/components/export-chooser.tsx";
+import { FormFooter } from "#/components/form-frame.tsx";
 import { EmptyLine, ErrorLine } from "#/components/page.tsx";
 import { MutationErrors } from "#/components/path-setting.tsx";
 import { SettingRow } from "#/components/setting-row.tsx";
@@ -104,8 +105,8 @@ function Chooser({
 				}}
 			/>
 			<MutationErrors mutations={[save]} />
-			<ExportFooter
-				text={`${plural(count, "playlist")}${draft === null ? " chosen" : ", not saved yet"}`}
+			<FormFooter
+				status={`${plural(count, "playlist")}${draft === null ? " chosen" : ", not saved yet"}`}
 			>
 				<Button variant="ghost" onClick={onClose} disabled={save.isPending}>
 					Cancel
@@ -116,7 +117,7 @@ function Chooser({
 				>
 					{save.isPending ? "Saving…" : "Save"}
 				</Button>
-			</ExportFooter>
+			</FormFooter>
 		</div>
 	);
 }

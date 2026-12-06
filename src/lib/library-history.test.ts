@@ -36,6 +36,45 @@ describe("describeEdit", () => {
 	it.each([
 		["a song tag", entry({}), { label: "Title", from: "Old", to: "New", tone: "change" }],
 		[
+			"a tag given an emoji",
+			entry({
+				kind: "tag",
+				item: "t1",
+				itemName: "Peak",
+				song: null,
+				field: "icon",
+				previous: null,
+				value: { kind: "emoji", emoji: "🔥" },
+			}),
+			{ label: "Icon of “Peak”", from: null, to: "🔥", tone: "change" },
+		],
+		[
+			"a tag's symbol taken away",
+			entry({
+				kind: "tag",
+				item: "t1",
+				itemName: "Peak",
+				song: null,
+				field: "icon",
+				previous: { kind: "symbol", symbol: "audio-lines" },
+				value: null,
+			}),
+			{ label: "Icon of “Peak”", from: "audio lines", to: "the name", tone: "change" },
+		],
+		[
+			"a playlist's export name",
+			entry({
+				kind: "playlist",
+				item: "p1",
+				itemName: "Friday",
+				song: null,
+				field: "export_name",
+				previous: "FRI",
+				value: null,
+			}),
+			{ label: "Export name of “Friday”", from: "FRI", to: "its own name", tone: "change" },
+		],
+		[
 			"a song tag that was empty",
 			entry({ field: "genre", previous: null, value: "House" }),
 			{ label: "Genre", from: null, to: "House", tone: "change" },

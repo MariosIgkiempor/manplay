@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, PencilLine, Play, Tag, Trash2 } from "lucide-react";
+import { ChevronRight, FileOutput, PencilLine, Play, SmilePlus, Tag, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
 import { HiddenItems, ScopeMark } from "#/components/item-sharing.tsx";
-import { RowMenu } from "#/components/menu.tsx";
+import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { AddButton, NewRow } from "#/components/sidebar-create.tsx";
 import { DropRow } from "#/components/sidebar-drop-row.tsx";
@@ -22,16 +22,20 @@ import {
 	UNDER_HOVER_END,
 	useRowMatch,
 } from "#/components/sidebar-row.ts";
+import { TagIconGlyph, useTagIcons } from "#/components/tag-icon.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import { useActionState } from "#/lib/action-state.ts";
 import {
 	createTag as createLibraryTag,
 	listTags,
 	migrateLibraryTags,
+	type TagIcon as TagIconValue,
 	type Tag as TagItem,
 } from "#/lib/api.ts";
 import { DROP_HOLD } from "#/lib/drag-drop.ts";
+import { exportNameMenuLabel } from "#/lib/export-name.ts";
 import { LIST_GROUP, LIST_WHOLE, LIST_WHOLE_ATTRIBUTE } from "#/lib/list-motion.ts";
+import { askPageEdit, type PageEdit } from "#/lib/page-edit.ts";
 import { refreshAfterTagMove, useTagMove, useTracks } from "#/lib/queries.ts";
 import {
 	type GroupRows,
@@ -151,6 +155,23 @@ function ExpandButton({
 	);
 }
 
+/** A tag row's glyph and name, or only its own icon when it has one (the name is the hint). */
+function SidebarTagLabel({ icon, label }: { icon: TagIconValue | undefined; label: string }) {
+	if (icon === undefined) {
+		return (
+			<>
+				<Tag className="size-4 shrink-0" />
+				<span className="truncate">{label}</span>
+			</>
+		);
+	}
+	return (
+		<span role="img" aria-label={label} className="flex h-5 min-w-4 items-center text-base">
+			<TagIconGlyph icon={icon} className="[&.lucide]:size-4" />
+		</span>
+	);
+}
+
 /** Why the last thing dropped on a tag did not work: the first of `errors` there is. */
 function DropError({ errors, shown }: { errors: readonly unknown[]; shown: boolean }) {
 	const error = errors.find((e) => e != null);
@@ -159,12 +180,35 @@ function DropError({ errors, shown }: { errors: readonly unknown[]; shown: boole
 	) : null;
 }
 
+/** "Icon…" and "Export as…" for a tag with a row of its own; each opens its page to edit it. */
+function labelEntries(
+	tag: Pick<TagItem, "icon" | "exportName"> | undefined,
+	edit: (what: PageEdit) => void,
+): MenuEntry[] {
+	if (tag === undefined) {
+		return [];
+	}
+	return [
+		{
+			label: tag.icon === null ? "Icon…" : "Change icon…",
+			icon: <SmilePlus />,
+			onSelect: () => edit("icon"),
+		},
+		{
+			label: exportNameMenuLabel(tag.exportName),
+			icon: <FileOutput />,
+			onSelect: () => edit("export-name"),
+		},
+	];
+}
+
 /** A tag is picked up with its subtags. */
 const withSubtags = (row: HTMLElement) =>
 	row.closest<HTMLElement>(`[${LIST_WHOLE_ATTRIBUTE}]`) ?? row;
 
 export function SidebarTagTree() {
 	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
+	const icons = useTagIcons();
 	const sharing = useItemSharing();
 	const hiddenTags = useMemo(() => (tags.data ?? []).filter((t) => t.hidden), [tags.data]);
 	const tree = useMemo(() => buildTagTree((tags.data ?? []).filter((t) => !t.hidden)), [tags.data]);
@@ -284,6 +328,16 @@ export function SidebarTagTree() {
 							},
 							"separator",
 							{ label: "Rename", icon: <PencilLine />, onSelect: () => setRenaming(key) },
+							...labelEntries(
+								(tags.data ?? []).find((t) => t.id === n.id),
+								(what) => {
+									if (n.id !== null) {
+										askPageEdit({ kind: "tag", id: n.id }, what);
+									}
+									void navigate({ to: "/tags/$", params: { _splat: n.name } });
+								},
+							),
+							"separator",
 							...(n.id === null
 								? []
 								: sharing.entries({ kind: "tag", id: n.id, name: n.name, scope: n.scope })),
@@ -330,8 +384,7 @@ export function SidebarTagTree() {
 									style={{ paddingLeft: `${pad}px` }}
 									draggable={false}
 								>
-									<Tag className="size-4 shrink-0" />
-									<span className="truncate">{n.label}</span>
+									<SidebarTagLabel icon={icons.get(key)} label={n.label} />
 									<ScopeMark scope={n.scope} held={n.held} />
 									{/* On hover the count gives way to + (new subtag), so every row's count lines up. */}
 									<RowCount n={n.trackCount} className={UNDER_HOVER_END} />

@@ -1,4 +1,4 @@
-import type { Playlist, SmartListing, Tag, Track, TrackAnalysis } from "#/lib/api.ts";
+import type { Playlist, SmartListing, Tag, TagIcon, Track, TrackAnalysis } from "#/lib/api.ts";
 
 /** The made-up library the harness serves: the same songs on every run, so screenshots compare. */
 export const LIBRARY_ROOT = "/Users/dj/Music/Library";
@@ -348,8 +348,16 @@ export function buildTags(tracks: readonly Track[]): Tag[] {
 		scope: LOCAL_TAGS.has(name) ? "local" : "shared",
 		hidden: false,
 		held: false,
+		exportName: null,
+		icon: FAKE_TAG_ICONS.get(name) ?? null,
 	}));
 }
+
+/** A few tags show an icon in place of their name, so the screens show both kinds. */
+const FAKE_TAG_ICONS: ReadonlyMap<string, TagIcon> = new Map([
+	["Energy/Peak", { kind: "emoji", emoji: "🔥" }],
+	["Vocal", { kind: "symbol", symbol: "mic" }],
+]);
 
 export interface FakePlaylist {
 	playlist: Playlist;
@@ -382,6 +390,7 @@ export function buildPlaylists(tracks: readonly Track[]): FakePlaylist[] {
 			hidden: false,
 			held: false,
 			kept: false,
+			exportName: spec.name === "Peak Time" ? "02 Peak Time" : null,
 		},
 		trackIds: spec.trackIds,
 	}));
@@ -405,6 +414,7 @@ export function buildSmartPlaylists(): SmartListing[] {
 			scope: "shared",
 			hidden: false,
 			held: false,
+			exportName: null,
 		},
 		{
 			id: 2,
@@ -413,6 +423,7 @@ export function buildSmartPlaylists(): SmartListing[] {
 			scope: "shared",
 			hidden: false,
 			held: false,
+			exportName: null,
 		},
 		{
 			id: 3,
@@ -421,6 +432,7 @@ export function buildSmartPlaylists(): SmartListing[] {
 			scope: "local",
 			hidden: false,
 			held: false,
+			exportName: null,
 		},
 	];
 }

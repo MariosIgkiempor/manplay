@@ -18,6 +18,7 @@ import type {
 	Track,
 	TrackAnalysis,
 } from "#/lib/api.ts";
+import { tagIconSchema } from "#/lib/item-labels.ts";
 import { tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import {
 	buildAnalysis,
@@ -338,6 +339,8 @@ function tagTracks(state: State, name: string, trackIds: readonly number[]): voi
 			scope: state.defaultScope,
 			hidden: false,
 			held: false,
+			exportName: null,
+			icon: null,
 		});
 	}
 	for (const track of state.tracks) {
@@ -602,6 +605,7 @@ function playlistCommands(state: State): Record<string, Command> {
 					hidden: false,
 					held: false,
 					kept: false,
+					exportName: null,
 				},
 				trackIds: [],
 			});
@@ -647,6 +651,7 @@ function playlistCommands(state: State): Record<string, Command> {
 					scope: state.defaultScope,
 					hidden: false,
 					held: false,
+					exportName: null,
 					...sharing,
 					...saved,
 					id,
@@ -702,6 +707,28 @@ function coverSearch(state: State, paths: string[]) {
  * A made-up lookup: every song gets an outcome, cycling through a sure match, an unsure one with
  * a second candidate, and no match, so the review shows each kind.
  */
+/** What writing `edits` would change in each song under `paths`, from the fake library's fields. */
+function previewTags(state: State, paths: string[], edits: unknown) {
+	const wanted = Object.entries((edits ?? {}) as Record<string, string>);
+	const songs = state.tracks.filter((t) =>
+		paths.some((p) => t.path === p || t.path.startsWith(`${p}/`)),
+	);
+	const files = songs
+		.map((track) => {
+			const fields = track as unknown as Record<string, unknown>;
+			const changes = wanted
+				.map(([field, to]) => {
+					const now = fields[field];
+					const from = now === null || now === undefined ? null : String(now);
+					return { field, from, to: to === "" ? null : to };
+				})
+				.filter((c) => c.from !== c.to);
+			return { path: track.path, changes };
+		})
+		.filter((f) => f.changes.length > 0);
+	return { total: songs.length, files };
+}
+
 function lookupSongs(state: State, paths: string[]) {
 	if (state.services.get("lookup") !== "on") {
 		throw new Error(LOOKUP_OFF);
@@ -762,6 +789,25 @@ function tagCommands(state: State): Record<string, Command> {
 				item.hidden = hidden;
 			}
 		},
+		set_tag_icon: (args) => {
+			const tag = state.tags.find((candidate) => candidate.id === count(args.get("id")));
+			if (tag) {
+				tag.icon = tagIconSchema.nullable().parse(args.get("icon") ?? null);
+			}
+		},
+		set_export_name: (args) => {
+			const id = count(args.get("id"));
+			const name = args.get("name");
+			const byKind: Record<ItemKind, { id: number; exportName: string | null }[]> = {
+				tag: state.tags,
+				playlist: state.playlists.map((entry) => entry.playlist),
+				smart_playlist: state.smart,
+			};
+			const items = byKind[text(args.get("kind")) as ItemKind] ?? [];
+			for (const item of items.filter((candidate) => candidate.id === id)) {
+				item.exportName = typeof name === "string" ? name : null;
+			}
+		},
 		create_tag: (args) => tagTracks(state, text(args.get("name")), []),
 		tag_tracks: (args) => tagTracks(state, text(args.get("name")), numbers(args.get("trackIds"))),
 		untag_track: (args) => untagTrack(state, text(args.get("name")), count(args.get("trackId"))),
@@ -781,7 +827,7 @@ function tagCommands(state: State): Record<string, Command> {
 		tags_write_many: () => FIX_NOTHING,
 		tags_set_cover: () => COVER_NOTHING,
 		tags_restore_covers: () => FIX_NOTHING,
-		tags_preview: () => ({ total: 0, files: [] }),
+		tags_preview: (args) => previewTags(state, strings(args.get("paths")), args.get("edits")),
 		tags_lookup: (args) => lookupSongs(state, strings(args.get("paths"))),
 		cancel_tag_lookup: () => undefined,
 		discogs_token_saved: () => state.discogsToken,

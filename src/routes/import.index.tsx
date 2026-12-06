@@ -14,6 +14,7 @@ import { type ImportFolder, importActivitySource } from "#/lib/api.ts";
 import { activityEntries, mergedHistory } from "#/lib/history.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
+import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
 import { useActivities, useServices } from "#/lib/queries.ts";
 import { useAddImportFolder, useImportFolders, useUpdateImportFolder } from "#/lib/use-import.ts";
 
@@ -106,7 +107,7 @@ function ImportSettings({ folders }: { folders: readonly ImportFolder[] }) {
 	// A folder added or removed slides the others' settings into their new places.
 	const moveGroups = useListMotion();
 	return (
-		<div ref={moveGroups} className="space-y-10">
+		<div ref={moveGroups} className={PAGE_SECTIONS}>
 			<SettingRows title="All folders">
 				<SettingRow
 					label={

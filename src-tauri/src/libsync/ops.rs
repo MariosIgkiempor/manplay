@@ -13,6 +13,10 @@ pub const F_POS: &str = "pos";
 pub const F_PATH: &str = "path";
 /// A smart playlist's rules (tags by uid).
 pub const F_RULES: &str = "rules";
+/// A tag's icon, shown in place of its name (`labels::TagIcon`), or `null` for none.
+pub const F_ICON: &str = "icon";
+/// The name an item is exported as (`labels::ExportName`), or `null` for its own name.
+pub const F_EXPORT_NAME: &str = "export_name";
 
 // Fields of an `analysis` entity. The plain ones hold the automatic result; a hand edit goes to
 // the `*_hand` register and raises the `*_edited` flag, and while a flag is up the hand value

@@ -12,10 +12,6 @@ export const TONE: Record<Tone, { sign: string; row: string; text: string; bar: 
 	remove: { sign: "−", row: "bg-destructive/10", text: "text-destructive", bar: "bg-destructive" },
 };
 
-/** The bar pinned to the bottom of a review drawer: totals, progress and the buttons. */
-export const REVIEW_FOOTER =
-	"sticky -bottom-4 z-20 -mx-4 -mb-4 space-y-3 border-t bg-background px-4 pt-3 pb-4";
-
 /** A thin bar split by how much of each kind of change is about to happen. */
 export function ChangeBar({ parts }: { parts: readonly { tone: Tone; count: number }[] }) {
 	const shown = parts.filter((p) => p.count > 0);

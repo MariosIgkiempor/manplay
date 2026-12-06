@@ -192,6 +192,11 @@ impl Batch {
         self.push("smart_playlist", uid, F_DELETE, Value::Null);
     }
 
+    /// A tag's icon or an item's export name (`labels.rs`) changed; `val` is `null` when cleared.
+    pub fn label(&mut self, e: &'static str, uid: &str, f: &'static str, val: Value) {
+        self.push(e, uid, f, val);
+    }
+
     /// A value of the Tag Database was added or removed by hand. Values compare ignoring case,
     /// so the id is lower case and the spelling travels as the `name`.
     pub fn custom_value(&mut self, field: &str, value: &str, present: bool) {

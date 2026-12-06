@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Sparkles, Trash2 } from "lucide-react";
+import { FileOutput, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { HiddenItems, ScopeMark } from "#/components/item-sharing.tsx";
@@ -22,7 +22,9 @@ import { useActionState } from "#/lib/action-state.ts";
 import { deleteSmartPlaylist, type SmartListing } from "#/lib/api.ts";
 import type { DragPayload } from "#/lib/drag-drop.ts";
 import { DROP_HOLD } from "#/lib/drag-drop.ts";
+import { exportNameMenuLabel } from "#/lib/export-name.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
+import { askPageEdit } from "#/lib/page-edit.ts";
 import { groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
 import type { OrderList } from "#/lib/sidebar-order.ts";
 import { useItemSharing } from "#/lib/use-item-sharing.tsx";
@@ -99,6 +101,15 @@ export function SidebarSmartPlaylists() {
 					key={p.id}
 					label={p.name}
 					items={[
+						{
+							label: exportNameMenuLabel(p.exportName),
+							icon: <FileOutput />,
+							onSelect: () => {
+								askPageEdit({ kind: "smart_playlist", id: p.id }, "export-name");
+								void navigate({ to: "/smart/$id", params: { id: String(p.id) } });
+							},
+						},
+						"separator",
 						...sharing.entries(itemOf(p)),
 						"separator",
 						{

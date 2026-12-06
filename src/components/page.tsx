@@ -14,7 +14,7 @@ import { Button } from "#/components/ui/button.tsx";
 import { openPrivacySettings } from "#/lib/api.ts";
 import { describeError } from "#/lib/errors.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
-import { PAGE_BODY } from "#/lib/page-layout.ts";
+import { PAGE_BODY, PAGE_SECTIONS, PAGE_WIDTH } from "#/lib/page-layout.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -41,7 +41,7 @@ export function Page({
 	return (
 		<main>
 			<PageHeader title={title} meta={meta} actions={actions} tabs={tabs} />
-			<div className={cn("w-full space-y-8", PAGE_BODY, !wide && "max-w-5xl")}>{children}</div>
+			<div className={cn("w-full", PAGE_SECTIONS, PAGE_BODY, !wide && PAGE_WIDTH)}>{children}</div>
 		</main>
 	);
 }

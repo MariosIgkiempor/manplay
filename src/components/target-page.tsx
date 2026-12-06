@@ -28,6 +28,7 @@ import { Input } from "#/components/ui/input.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { isR2, type SyncTarget, targetShortName, updateSyncTarget } from "#/lib/api.ts";
 import { syncEntries } from "#/lib/history.ts";
+import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
 import { useSyncHistory, useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { useAutosave } from "#/lib/unsaved.tsx";
 
@@ -106,7 +107,7 @@ function CredentialFields(p: {
 export function DestinationSettings({ target }: { target: SyncTarget }) {
 	const removal = useRemoveDestination();
 	return (
-		<div key={target.id} className="space-y-6">
+		<div key={target.id} className={PAGE_SECTIONS}>
 			<SettingsForm target={target}>
 				<RemoveRow
 					target={target}
@@ -373,7 +374,7 @@ export function TargetPage({
 				/>
 			) : (
 				// Keyed as a whole: both forms start again for another destination.
-				<div key={id} className="space-y-6">
+				<div key={id} className={PAGE_SECTIONS}>
 					<SettingsForm target={target}>
 						<RemoveRow
 							target={target}

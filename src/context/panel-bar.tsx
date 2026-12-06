@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 export interface PanelBarSlots {
 	title: HTMLElement | null;
 	actions: HTMLElement | null;
+	/** Under the content, where a `FormFooter` goes. */
+	footer: HTMLElement | null;
 }
 
 export const PanelBarContext = createContext<PanelBarSlots | null>(null);

@@ -28,7 +28,8 @@ CREATE TABLE IF NOT EXISTS playlists (
     name TEXT NOT NULL UNIQUE,
     uid TEXT,
     scope TEXT NOT NULL DEFAULT 'shared',
-    hidden INTEGER NOT NULL DEFAULT 0
+    hidden INTEGER NOT NULL DEFAULT 0,
+    export_name TEXT
 );
 
 CREATE TABLE IF NOT EXISTS playlist_tracks (
@@ -86,7 +87,10 @@ CREATE TABLE IF NOT EXISTS tags (
     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
     uid TEXT,
     scope TEXT NOT NULL DEFAULT 'shared',
-    hidden INTEGER NOT NULL DEFAULT 0
+    hidden INTEGER NOT NULL DEFAULT 0,
+    -- JSON of labels::TagIcon, shown in place of the name.
+    icon TEXT,
+    export_name TEXT
 );
 
 CREATE TABLE IF NOT EXISTS track_tags (
@@ -348,7 +352,8 @@ CREATE TABLE IF NOT EXISTS smart_playlists (
     rules TEXT NOT NULL DEFAULT '{}',
     uid TEXT,
     scope TEXT NOT NULL DEFAULT 'shared',
-    hidden INTEGER NOT NULL DEFAULT 0
+    hidden INTEGER NOT NULL DEFAULT 0,
+    export_name TEXT
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS smart_playlists_uid ON smart_playlists(uid);

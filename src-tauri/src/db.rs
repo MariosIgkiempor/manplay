@@ -376,26 +376,46 @@ pub struct SmartListing {
     pub scope: String,
     pub hidden: bool,
     pub held: bool,
+    /// The name it is exported as, when not its own.
+    pub export_name: Option<crate::labels::ExportName>,
 }
 
 pub fn smart_listing(conn: &Connection) -> Result<Vec<SmartListing>, Error> {
     let mut out = Vec::new();
     for playlist in smart_playlists(conn)? {
-        let (scope, hidden, held): (String, bool, bool) = conn.query_row(
-            "SELECT scope, hidden,
-                    EXISTS (SELECT 1 FROM clashes c WHERE c.kind = 'smart_playlist' AND c.held = uid)
-             FROM smart_playlists WHERE id = ?1",
-            params![playlist.id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )?;
+        let (scope, hidden, held, export_name): (String, bool, bool, Option<String>) = conn
+            .query_row(
+                "SELECT scope, hidden,
+                    EXISTS (SELECT 1 FROM clashes c WHERE c.kind = 'smart_playlist' AND c.held = uid),
+                    export_name
+                 FROM smart_playlists WHERE id = ?1",
+                params![playlist.id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )?;
         out.push(SmartListing {
             playlist,
             scope,
             hidden,
             held,
+            export_name: crate::labels::ExportName::from_column(export_name),
         });
     }
     Ok(out)
+}
+
+/// The name a smart playlist is exported as, when not its own.
+pub fn smart_export_name(
+    conn: &Connection,
+    id: i64,
+) -> Result<Option<crate::labels::ExportName>, Error> {
+    let stored: Option<Option<String>> = conn
+        .query_row(
+            "SELECT export_name FROM smart_playlists WHERE id = ?1",
+            params![id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(crate::labels::ExportName::from_column(stored.flatten()))
 }
 
 /// Adds a smart playlist (`id` 0) or changes one; returns it as stored. Shared ones also write
@@ -571,7 +591,8 @@ impl std::fmt::Display for SchemaVersion {
 /// 3: an export can leave out the songs of a chosen tag's subtags (`export_selections.tag_only`).
 /// 4: every edit to the shared library's data is kept for a while (`edit_history`), and every
 /// file a sync touched (`sync_run_files`).
-pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(4);
+/// 5: tags have icons and items have export names (`labels.rs`).
+pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(5);
 
 /// Where a song's audio is for this device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
@@ -664,7 +685,21 @@ const MIGRATIONS: &[Migration] = &[
         to: SchemaVersion(4),
         run: add_histories,
     },
+    Migration {
+        to: SchemaVersion(5),
+        run: add_labels,
+    },
 ];
+
+fn add_labels(conn: &Connection) -> Result<(), Error> {
+    conn.execute_batch(
+        "ALTER TABLE tags ADD COLUMN icon TEXT;
+         ALTER TABLE tags ADD COLUMN export_name TEXT;
+         ALTER TABLE playlists ADD COLUMN export_name TEXT;
+         ALTER TABLE smart_playlists ADD COLUMN export_name TEXT;",
+    )?;
+    Ok(())
+}
 
 fn add_export_tag_only(conn: &Connection) -> Result<(), Error> {
     conn.execute_batch(
@@ -1104,9 +1139,10 @@ pub fn upsert(conn: &mut Connection, tracks: &[NewTrack]) -> Result<(), Error> {
                 // Other audio at a streamed song's place is not that song: taking the row would
                 // turn it into another song that keeps this one's playlists and tags. The row
                 // stays as it is, and the file waits for a place of its own.
-                let same_audio = t.audio_fp.as_deref().is_some_and(|scanned| {
-                    !scanned.is_empty() && row_audio == scanned
-                });
+                let same_audio = t
+                    .audio_fp
+                    .as_deref()
+                    .is_some_and(|scanned| !scanned.is_empty() && row_audio == scanned);
                 if !same_audio {
                     log::warn!(
                         "{} is not the audio of the streamed song with that place; left alone",
@@ -1376,6 +1412,8 @@ pub struct Playlist {
     pub held: bool,
     /// Its songs are kept on this device, not streamed (`libsync::keep`).
     pub kept: bool,
+    /// The name it is exported as, when not its own.
+    pub export_name: Option<crate::labels::ExportName>,
 }
 
 /// Extra condition for queries over `playlist_tracks pt JOIN tracks t`: a song whose audio
@@ -1390,7 +1428,8 @@ pub fn list_playlists(conn: &Connection) -> Result<Vec<Playlist>, Error> {
     let mut stmt = conn.prepare(
         "SELECT p.id, p.name, COUNT(t.id), p.scope, p.hidden,
                 EXISTS (SELECT 1 FROM clashes c WHERE c.kind = 'playlist' AND c.held = p.uid),
-                EXISTS (SELECT 1 FROM keep_rules k WHERE k.kind = 'playlist' AND k.id = p.uid)
+                EXISTS (SELECT 1 FROM keep_rules k WHERE k.kind = 'playlist' AND k.id = p.uid),
+                p.export_name
          FROM playlists p LEFT JOIN playlist_tracks pt ON pt.playlist_id = p.id
          LEFT JOIN tracks t ON t.id = pt.track_id AND t.missing_since IS NULL
              AND NOT EXISTS (
@@ -1408,6 +1447,7 @@ pub fn list_playlists(conn: &Connection) -> Result<Vec<Playlist>, Error> {
             hidden: r.get(4)?,
             held: r.get(5)?,
             kept: r.get(6)?,
+            export_name: crate::labels::ExportName::from_column(r.get(7)?),
         })
     })?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -1639,6 +1679,10 @@ pub struct Tag {
     pub hidden: bool,
     /// Shown under a held name because another tag has the name (see Clashes).
     pub held: bool,
+    /// Shown in place of the name.
+    pub icon: Option<crate::labels::TagIcon>,
+    /// The name it is exported as, when not its path.
+    pub export_name: Option<crate::labels::ExportName>,
 }
 
 /// Tidies a tag path: trims each level and drops empty ones (`" a / /b "` becomes `a/b`).
@@ -1737,7 +1781,8 @@ const IN_SUBTREE: &str =
 pub fn list_tags(conn: &Connection) -> Result<Vec<Tag>, Error> {
     let mut stmt = conn.prepare(&format!(
         "SELECT g.id, g.name, COUNT(DISTINCT t.id), g.scope, g.hidden,
-                EXISTS (SELECT 1 FROM clashes k WHERE k.kind = 'tag' AND k.held = g.uid)
+                EXISTS (SELECT 1 FROM clashes k WHERE k.kind = 'tag' AND k.held = g.uid),
+                g.icon, g.export_name
          FROM tags g
          JOIN tags c ON {IN_SUBTREE}
          LEFT JOIN track_tags tt ON tt.tag_id = c.id
@@ -1752,6 +1797,8 @@ pub fn list_tags(conn: &Connection) -> Result<Vec<Tag>, Error> {
             scope: r.get(3)?,
             hidden: r.get(4)?,
             held: r.get(5)?,
+            icon: crate::labels::TagIcon::from_column(r.get::<_, Option<String>>(6)?.as_deref()),
+            export_name: crate::labels::ExportName::from_column(r.get(7)?),
         })
     })?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -3112,7 +3159,10 @@ pub fn safety_backup(conn: &Connection, dir: &Path, stamp: i64) -> Result<(), Er
     let now = std::time::SystemTime::now();
     let minimum_age = std::time::Duration::from_secs(SAFETY_BACKUP_MIN_AGE_SECS.unsigned_abs());
     // The newest copies stay; the new one counts as one of them.
-    for ((modified, _), old) in older.into_iter().skip(SAFETY_BACKUPS_KEEP.saturating_sub(1)) {
+    for ((modified, _), old) in older
+        .into_iter()
+        .skip(SAFETY_BACKUPS_KEEP.saturating_sub(1))
+    {
         let old_enough = now
             .duration_since(modified)
             .is_ok_and(|age| age >= minimum_age);
@@ -3343,6 +3393,8 @@ pub struct ExportPlaylist {
     /// Playlist id; `None` for playlists made from a tag.
     pub id: Option<i64>,
     pub name: String,
+    /// The name it is exported as, when not its own.
+    pub export_name: Option<crate::labels::ExportName>,
     pub track_ids: Vec<i64>,
 }
 
@@ -3380,9 +3432,15 @@ pub fn export_data(conn: &Connection) -> Result<(Vec<ExportTrack>, Vec<ExportPla
         .collect::<Result<Vec<_>, _>>()?;
 
     let mut pl_stmt =
-        conn.prepare("SELECT id, name FROM playlists ORDER BY name COLLATE NOCASE")?;
+        conn.prepare("SELECT id, name, export_name FROM playlists ORDER BY name COLLATE NOCASE")?;
     let heads = pl_stmt
-        .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<String>>(2)?,
+            ))
+        })?
         .collect::<Result<Vec<_>, _>>()?;
     let mut member_stmt = conn.prepare(&format!(
         "SELECT pt.track_id FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id
@@ -3390,13 +3448,14 @@ pub fn export_data(conn: &Connection) -> Result<(Vec<ExportTrack>, Vec<ExportPla
          ORDER BY pt.position"
     ))?;
     let mut playlists = Vec::new();
-    for (id, name) in heads {
+    for (id, name, export_name) in heads {
         let track_ids = member_stmt
             .query_map(params![id], |r| r.get(0))?
             .collect::<Result<Vec<_>, _>>()?;
         playlists.push(ExportPlaylist {
             id: Some(id),
             name,
+            export_name: crate::labels::ExportName::from_column(export_name),
             track_ids,
         });
     }
@@ -3409,7 +3468,8 @@ pub fn export_tag_playlists(
     conn: &Connection,
     selection: &ExportSelection,
 ) -> Result<Vec<ExportPlaylist>, Error> {
-    let mut head = conn.prepare("SELECT id, name FROM tags WHERE name = ?1 COLLATE NOCASE")?;
+    let mut head =
+        conn.prepare("SELECT id, name, export_name FROM tags WHERE name = ?1 COLLATE NOCASE")?;
     let mut with_subtags = conn.prepare(&format!(
         "SELECT DISTINCT t.id FROM tags g
          JOIN tags c ON {IN_SUBTREE}
@@ -3426,10 +3486,14 @@ pub fn export_tag_playlists(
     for wanted in &selection.tags {
         let found = head
             .query_row(params![wanted], |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                ))
             })
             .optional()?;
-        let Some((id, name)) = found else {
+        let Some((id, name, export_name)) = found else {
             continue;
         };
         let alone = selection
@@ -3447,6 +3511,7 @@ pub fn export_tag_playlists(
         out.push(ExportPlaylist {
             id: None,
             name,
+            export_name: crate::labels::ExportName::from_column(export_name),
             track_ids,
         });
     }
@@ -4424,8 +4489,8 @@ mod tests {
         }
         // All twelve are young, so all stay.
         assert_eq!(names(&dir).len(), 12);
-        let long_ago = std::time::SystemTime::now()
-            - std::time::Duration::from_secs(40 * 24 * 60 * 60);
+        let long_ago =
+            std::time::SystemTime::now() - std::time::Duration::from_secs(40 * 24 * 60 * 60);
         for name in names(&dir).into_iter().take(4) {
             std::fs::File::options()
                 .write(true)
@@ -5151,9 +5216,11 @@ mod tests {
         )
         .expect("scan");
         let id_of = |path: &str| -> i64 {
-            conn.query_row("SELECT id FROM tracks WHERE path = ?1", params![path], |r| {
-                r.get(0)
-            })
+            conn.query_row(
+                "SELECT id FROM tracks WHERE path = ?1",
+                params![path],
+                |r| r.get(0),
+            )
             .expect("id")
         };
         let (house, deep) = (id_of("/house.mp3"), id_of("/deep.mp3"));

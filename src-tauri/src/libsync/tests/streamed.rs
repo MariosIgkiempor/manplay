@@ -730,7 +730,11 @@ fn a_streamed_song_cannot_be_edited_by_a_device_that_is_in_no_shared_library() {
         song_tags::set_streamed_cover(&conn, "fp1", &name).is_err(),
     ];
     assert_eq!(results, [true, true]);
-    assert_eq!(ops(&conn), 0, "nothing waits in the log for another library");
+    assert_eq!(
+        ops(&conn),
+        0,
+        "nothing waits in the log for another library"
+    );
 }
 
 #[test]

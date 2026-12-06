@@ -26,6 +26,7 @@ import {
 	discogsTokenSaved,
 	dismissCarry,
 	type EditHistoryQuery,
+	type ExportName,
 	editHistory,
 	editHistoryDevices,
 	emptyStreamCache,
@@ -93,6 +94,7 @@ import {
 	setAnalysisSettings,
 	setDefaultScope,
 	setDeviceName,
+	setExportName,
 	setLibraryView,
 	setNewSharedSongs,
 	setPanelTabs,
@@ -391,6 +393,16 @@ export function useRecentlyDeleted() {
 }
 
 /** Everything a share, a make-private, a hide or a clash choice can change in the lists. */
+/** Sets or clears the name a tag, playlist or smart playlist is exported as. */
+export function useSetExportName(kind: ItemKind, id: number | null) {
+	const refresh = useRefreshItems();
+	return useMutation({
+		mutationFn: (name: ExportName | null) =>
+			id === null ? Promise.resolve() : setExportName(kind, id, name),
+		onSuccess: refresh,
+	});
+}
+
 export function useRefreshItems() {
 	const queryClient = useQueryClient();
 	return async () => {

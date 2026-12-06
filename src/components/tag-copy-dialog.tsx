@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { FormFooter, FrameHeading } from "#/components/form-frame.tsx";
 import type { TagTarget } from "#/components/tag-editor.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { useExitGhost } from "#/lib/exit-ghost.ts";
-import { DIALOG_BACKDROP, DIALOG_FRAME } from "#/lib/page-layout.ts";
+import { DIALOG_BACKDROP, DIALOG_FRAME, WELL } from "#/lib/page-layout.ts";
 import { useTagsRead } from "#/lib/queries.ts";
 import type { TagClipboard } from "#/lib/tag-clipboard.ts";
 import { TAG_GROUPS } from "#/lib/tag-fields.ts";
@@ -57,57 +59,61 @@ export function TagCopyDialog({
 	useGrowFromAction(frame);
 
 	return (
-		<div ref={overlay} className="fixed inset-0 z-50 flex items-center justify-center">
-			<div aria-hidden="true" onMouseDown={onClose} className={DIALOG_BACKDROP} />
-			<div
-				ref={frame}
-				role="dialog"
-				data-exit
-				aria-label="Copy metadata"
-				className={cn(DIALOG_FRAME, "flex max-h-[80vh] w-[28rem] max-w-[calc(100%-2rem)] flex-col")}
-			>
-				<div className="border-b px-4 py-3">
-					<div className="font-medium text-sm">Copy metadata</div>
-					<div className="truncate text-muted-foreground text-xs">From {target.name}</div>
-				</div>
-				<div className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
-					{view.isPending && (
-						<p className="py-2 text-muted-foreground text-sm">Reading metadata…</p>
+		// Its own footer stays in the dialog, whatever page or card it was opened from.
+		<FrameFooterContext.Provider value={null}>
+			<div ref={overlay} className="fixed inset-0 z-50 flex items-center justify-center">
+				<div aria-hidden="true" onMouseDown={onClose} className={DIALOG_BACKDROP} />
+				<div
+					ref={frame}
+					role="dialog"
+					data-exit
+					aria-label="Copy metadata"
+					className={cn(
+						DIALOG_FRAME,
+						"flex max-h-[80vh] w-[28rem] max-w-[calc(100%-2rem)] flex-col p-1",
 					)}
-					{view.isSuccess && rows.length === 0 && (
-						<p className="py-2 text-muted-foreground text-sm">
-							Nothing to copy: no tags are set, or they differ between the songs.
-						</p>
-					)}
-					{rows.map((f) => (
-						<label key={f.id} className="flex cursor-pointer items-center gap-3 py-1.5 text-sm">
-							<input
-								type="checkbox"
-								checked={chosen.has(f.id)}
-								onChange={() => toggle(f.id)}
-								className="size-4 accent-primary"
-							/>
-							<span className="w-28 shrink-0 text-muted-foreground">{f.label}</span>
-							<span className="min-w-0 flex-1 truncate" data-hint={fields[f.id]?.value ?? ""}>
-								{fields[f.id]?.value}
-							</span>
-						</label>
-					))}
-				</div>
-				<div className="flex items-center justify-between gap-2 border-t px-4 py-3">
-					<span className="text-muted-foreground text-xs">
-						{target.isDir ? "Folder: song-only fields are left out." : `${chosen.size} selected`}
-					</span>
-					<div className="flex gap-2">
+				>
+					<FrameHeading title="Copy metadata" description={`From ${target.name}`} />
+					<div className={cn(WELL, "min-h-0 flex-1 overflow-y-auto px-4 py-2")}>
+						{view.isPending && (
+							<p className="py-2 text-muted-foreground text-sm">Reading metadata…</p>
+						)}
+						{view.isSuccess && rows.length === 0 && (
+							<p className="py-2 text-muted-foreground text-sm">
+								Nothing to copy: no tags are set, or they differ between the songs.
+							</p>
+						)}
+						{rows.map((f) => (
+							<label key={f.id} className="flex cursor-pointer items-center gap-3 py-1.5 text-sm">
+								<input
+									type="checkbox"
+									checked={chosen.has(f.id)}
+									onChange={() => toggle(f.id)}
+									className="size-4 accent-primary"
+								/>
+								<span className="w-28 shrink-0 text-muted-foreground">{f.label}</span>
+								<span className="min-w-0 flex-1 truncate" data-hint={fields[f.id]?.value ?? ""}>
+									{fields[f.id]?.value}
+								</span>
+							</label>
+						))}
+					</div>
+					<FormFooter
+						status={
+							target.isDir
+								? "Song-only fields are left out for a folder"
+								: `${chosen.size} selected`
+						}
+					>
 						<Button variant="ghost" onClick={onClose}>
 							Cancel
 						</Button>
 						<Button onClick={copy} disabled={chosen.size === 0}>
 							Copy
 						</Button>
-					</div>
+					</FormFooter>
 				</div>
 			</div>
-		</div>
+		</FrameFooterContext.Provider>
 	);
 }

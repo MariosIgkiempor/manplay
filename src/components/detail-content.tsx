@@ -11,6 +11,7 @@ import { SongPanel } from "#/components/song-panel.tsx";
 import { UsbExportPanel } from "#/components/usb-export.tsx";
 import { ValuePanel } from "#/components/value-panel.tsx";
 import { type DetailView, PanelScopeContext, useDetail } from "#/context/detail-context.ts";
+import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { PanelBarContext, type PanelBarSlots } from "#/context/panel-bar.tsx";
 import { StatusScopeContext } from "#/context/status-context.ts";
 import { detailViewKey } from "#/lib/detail-views.ts";
@@ -50,16 +51,18 @@ export function DetailBody({ view, slots }: { view: DetailView; slots: PanelBarS
 	const { UnsavedScope } = useDetail();
 	return (
 		<PanelBarContext.Provider value={slots}>
-			<PanelScopeContext.Provider value>
-				<StatusScopeContext.Provider value="panel">
-					<UnsavedScope>
-						{/* Each new thing eases in; switching a song's tab does not. */}
-						<div key={detailViewKey(view)} className="fold-in">
-							<Content view={view} />
-						</div>
-					</UnsavedScope>
-				</StatusScopeContext.Provider>
-			</PanelScopeContext.Provider>
+			<FrameFooterContext.Provider value={slots.footer}>
+				<PanelScopeContext.Provider value>
+					<StatusScopeContext.Provider value="panel">
+						<UnsavedScope>
+							{/* Each new thing eases in; switching a song's tab does not. */}
+							<div key={detailViewKey(view)} className="fold-in">
+								<Content view={view} />
+							</div>
+						</UnsavedScope>
+					</StatusScopeContext.Provider>
+				</PanelScopeContext.Provider>
+			</FrameFooterContext.Provider>
 		</PanelBarContext.Provider>
 	);
 }

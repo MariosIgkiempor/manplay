@@ -10,10 +10,13 @@ import { CollectionHeader } from "#/components/page-header.tsx";
 import { HeaderSongSort, useSongSort } from "#/components/selectable-track-list.tsx";
 import { SharingControl } from "#/components/sharing-control.tsx";
 import { SubtagsSwitch } from "#/components/subtags-toggle.tsx";
+import { TagName } from "#/components/tag-icon.tsx";
+import { TagIconPicker } from "#/components/tag-icon-picker.tsx";
 import { TagSongList } from "#/components/tag-song-list.tsx";
 import { listTags, type Tag as TagItem } from "#/lib/api.ts";
-import { PAGE_BODY } from "#/lib/page-layout.ts";
-import { useTagMove, useTagSongs } from "#/lib/queries.ts";
+import { exportNameOf } from "#/lib/export-name.ts";
+import { PAGE_BODY, PAGE_LINES } from "#/lib/page-layout.ts";
+import { useSetExportName, useTagMove, useTagSongs } from "#/lib/queries.ts";
 import { useTagPageReach } from "#/lib/tag-page-reach.ts";
 import { TAG_SEP, type TagReach, tagLeaf, tagWithin } from "#/lib/tag-tree.ts";
 
@@ -27,6 +30,17 @@ type Ask = { kind: "delete" } | { kind: "merge"; to: string };
 function shareableTag(tags: readonly TagItem[], name: string): Shareable | null {
 	const own = tags.find((t) => t.name.toLowerCase() === name.toLowerCase());
 	return own ? { kind: "tag", id: own.id, name: own.name, scope: own.scope ?? "shared" } : null;
+}
+
+/** The tag's own row, if it has one yet, and its export name for the header. */
+function useOwnTag(tags: readonly TagItem[] | undefined, listedAs: string, name: string) {
+	const tag = (tags ?? []).find((t) => t.name.toLowerCase() === listedAs.toLowerCase());
+	const save = useSetExportName("tag", tag?.id ?? null);
+	return {
+		tag: tag ?? null,
+		exportName: exportNameOf("tag", tag, name.replaceAll(TAG_SEP, " › "), save.mutate),
+		errorLine: save.isError ? <ErrorLine>{String(save.error)}</ErrorLine> : null,
+	};
 }
 
 /** Links to the tag's subtags, and whether their songs are listed too; nothing without any. */
@@ -91,6 +105,7 @@ function TagPage() {
 	// Until the lists are read again after a rename, the tag and its subtags go by the old name.
 	const listedAs = tracks.listedAs;
 	const tagRow = shareableTag(tags.data ?? [], listedAs);
+	const own = useOwnTag(tags.data, listedAs, name);
 	const jellyfinMenu = useJellyfinMenu(name ? { kind: "tag", name } : null);
 	const depth = name.split(TAG_SEP).length;
 	const subtags = (tags.data ?? [])
@@ -163,7 +178,7 @@ function TagPage() {
 										params={{ _splat: p }}
 										className="hover:text-foreground hover:underline"
 									>
-										{tagLeaf(p)}
+										<TagName name={p} />
 									</Link>
 								</span>
 							))}
@@ -178,11 +193,14 @@ function TagPage() {
 				onDelete={() => setAsk({ kind: "delete" })}
 				menuExtra={jellyfinMenu}
 				sharing={<SharingControl item={tagRow} />}
+				titleIcon={<TagIconPicker tag={own.tag} />}
+				exportName={own.exportName}
 			>
 				<SubtagRow subtags={subtags} reach={reach} onReach={setReach} />
 			</CollectionHeader>
-			<div className={`space-y-3 ${PAGE_BODY}`}>
+			<div className={`${PAGE_LINES} ${PAGE_BODY}`}>
 				{migrate.isError && <ErrorLine>{String(migrate.error)}</ErrorLine>}
+				{own.errorLine}
 				{tagged.length === 0 && !tracks.isPending ? (
 					<NoTagSongs leftOutSubtags={reach === "tagOnly" && subtags.length > 0} />
 				) : (

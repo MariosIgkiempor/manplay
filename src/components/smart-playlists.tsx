@@ -26,6 +26,7 @@ import { ErrorLine } from "#/components/page.tsx";
 import { Picker, type PickerOption } from "#/components/picker.tsx";
 import { SaveState } from "#/components/save-state.tsx";
 import { SubtagsButton } from "#/components/subtags-toggle.tsx";
+import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { DateField } from "#/components/ui/date-field.tsx";
 import { Fact, Facts, MoreInfo } from "#/components/ui/facts.tsx";
@@ -245,14 +246,20 @@ function TagPath({ name }: { name: string }) {
 	const parts = name.split(TAG_SEP);
 	const leaf = parts.pop();
 	return (
-		<span className="min-w-0 truncate">
-			{parts.map((p) => (
-				<span key={p} className="text-muted-foreground">
-					{p} ›{" "}
-				</span>
-			))}
-			{leaf}
-		</span>
+		<TagName
+			name={name}
+			className="min-w-0"
+			label={
+				<>
+					{parts.map((p) => (
+						<span key={p} className="text-muted-foreground">
+							{p} ›{" "}
+						</span>
+					))}
+					{leaf}
+				</>
+			}
+		/>
 	);
 }
 
@@ -924,7 +931,7 @@ export function SmartRulesEditor({ playlist }: { playlist: SmartListing }) {
 	const preview = useSmartPreview(settled);
 	return (
 		// The page moves it (`useListMotion`), so the songs under it slide along with its rules.
-		<div {...LIST_GROUP} className="max-w-3xl space-y-6">
+		<div {...LIST_GROUP} className="space-y-6">
 			<div className="flex items-start justify-between gap-4">
 				<Readout rules={rules} preview={preview.data} />
 				<SaveState status={autosave.status} error={autosave.error} />

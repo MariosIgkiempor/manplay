@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import { FrameFooterSlot } from "#/components/form-frame.tsx";
+import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { FRAME, WELL, WELL_ROWS } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
@@ -35,6 +37,7 @@ export function FrameSection({
 	className?: string;
 	wellClassName?: string;
 }) {
+	const [footer, setFooter] = useState<HTMLElement | null>(null);
 	return (
 		<section aria-label={title} className={cn(FRAME, className)}>
 			{title !== undefined && titleHidden && (Boolean(description) || Boolean(action)) && (
@@ -64,7 +67,10 @@ export function FrameSection({
 					{action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
 				</div>
 			)}
-			<FrameWell className={wellClassName}>{children}</FrameWell>
+			<FrameFooterContext.Provider value={footer}>
+				<FrameWell className={wellClassName}>{children}</FrameWell>
+			</FrameFooterContext.Provider>
+			<FrameFooterSlot onSlot={setFooter} />
 		</section>
 	);
 }

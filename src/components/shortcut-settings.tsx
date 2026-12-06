@@ -15,6 +15,7 @@ import {
 	Wrench,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { FormFooter } from "#/components/form-frame.tsx";
 import { FrameSection } from "#/components/frame.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
@@ -333,7 +334,7 @@ function RecorderCard({
 		<Popover open={open} onOpenChange={onOpenChange}>
 			{trigger}
 			{/* Grows out of the keys it changes, over the row, instead of opening beside them. */}
-			<GrowPopup overlap={36} align="end" className="w-80 p-3">
+			<GrowPopup overlap={36} align="end" title={def.label} className="w-80 p-3">
 				{open && (
 					<Recorder
 						def={def}
@@ -392,12 +393,9 @@ function Recorder({
 	const live = modifierCaps(held, mac);
 	return (
 		<div className="space-y-3">
-			<div className="flex items-baseline justify-between gap-3 px-0.5">
-				<span className="truncate font-medium text-sm">{def.label}</span>
-				<span className="shrink-0 text-muted-foreground text-xs">
-					{replacing ? `Replacing ${chordLabel(replacing, mac)}` : "New key"}
-				</span>
-			</div>
+			<p className="px-0.5 text-muted-foreground text-xs">
+				{replacing ? `Replacing ${chordLabel(replacing, mac)}` : "A new key"}
+			</p>
 
 			<div
 				className={cn(
@@ -424,28 +422,31 @@ function Recorder({
 				)}
 			</div>
 
+			{stage.kind === "clash" && (
+				<p className="flex gap-1.5 text-warning text-xs leading-relaxed">
+					<TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+					<span>{clashText(stage)}</span>
+				</p>
+			)}
 			{stage.kind === "clash" ? (
-				<div className="space-y-2.5">
-					<p className="flex gap-1.5 text-warning text-xs leading-relaxed">
-						<TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
-						<span>{clashText(stage)}</span>
-					</p>
-					<div className="flex justify-end gap-1.5">
-						<Button size="sm" variant="ghost" onClick={() => setStage({ kind: "listening" })}>
-							Try another
-						</Button>
-						<Button size="sm" onClick={() => save(stage.chord)}>
-							Use anyway
-						</Button>
-					</div>
-				</div>
+				<FormFooter>
+					<Button size="sm" variant="ghost" onClick={() => setStage({ kind: "listening" })}>
+						Try another
+					</Button>
+					<Button size="sm" onClick={() => save(stage.chord)}>
+						Use anyway
+					</Button>
+				</FormFooter>
 			) : (
-				<div className="flex min-h-7 items-center justify-between gap-2 text-muted-foreground text-xs">
-					<span className="flex items-center gap-1">
-						<Caps caps={["esc"]} /> to cancel
-					</span>
+				<FormFooter
+					status={
+						<span className="flex items-center gap-1 text-xs">
+							<Caps caps={["esc"]} /> to cancel
+						</span>
+					}
+				>
 					<RecorderActions def={def} replacing={replacing} bindings={bindings} onDone={onClose} />
-				</div>
+				</FormFooter>
 			)}
 		</div>
 	);

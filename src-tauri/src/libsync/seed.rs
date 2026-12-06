@@ -3,6 +3,7 @@
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
+use super::apply::{PLAYLISTS, SMARTS, TAGS};
 use super::frac;
 use super::ops::{
     A_BAR_OFFSET, A_BPM, A_BPM_EDITED, A_BPM_HAND, A_DURATION, A_FIRST_BEAT, A_GRID_BPM,
@@ -89,9 +90,10 @@ fn seed_basics(tx: &Connection, batch: &mut Batch) -> Result<(), Error> {
     Ok(())
 }
 
-/// Smart playlists, hand-made Tag Database values and analysis.
+/// Smart playlists, icons and export names, hand-made Tag Database values and analysis.
 fn seed_more(tx: &Connection, batch: &mut Batch) -> Result<(), Error> {
     seed_smart(tx, batch)?;
+    seed_labels(tx, batch)?;
     seed_custom(tx, batch)?;
     seed_analysis(tx, batch)
 }
@@ -112,6 +114,25 @@ fn seed_smart(tx: &Connection, batch: &mut Batch) -> Result<(), Error> {
             && state::get(tx, "smart_playlist", &uid, "rules")?.as_ref() == Some(&rules);
         if !same {
             batch.smart_playlist(&uid, &name, &rules);
+        }
+    }
+    Ok(())
+}
+
+/// Icons and export names of shared items the registers do not hold yet.
+fn seed_labels(tx: &Connection, batch: &mut Batch) -> Result<(), Error> {
+    for kind in [TAGS, PLAYLISTS, SMARTS] {
+        let mut stmt = tx.prepare(&format!(
+            "SELECT uid FROM {} WHERE scope = 'shared'
+             AND uid NOT IN (SELECT held FROM clashes)",
+            kind.table
+        ))?;
+        let uids: Vec<String> = stmt
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        drop(stmt);
+        for uid in uids {
+            crate::labels::publish(tx, kind, &uid, true, batch)?;
         }
     }
     Ok(())

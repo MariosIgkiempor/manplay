@@ -3,10 +3,12 @@ import { ArrowLeft, ArrowRight, History, Settings2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
 import type { PlaceTab } from "#/components/destination-header.tsx";
+import { FrameFooterSlot } from "#/components/form-frame.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
-import { PAGE_BODY } from "#/lib/page-layout.ts";
+import { FrameFooterContext } from "#/context/frame-footer.ts";
+import { PAGE_BODY, PAGE_SECTIONS, PAGE_WIDTH } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -14,7 +16,7 @@ import { cn } from "#/lib/utils.ts";
  * together, so the header folds away to its tabs as on every page. By default the rest sits in the
  * page's width; `flush` hands it the whole width, for screens with their own layout and pinned bars
  * (a drive's library browser, a sync review), which pin below the header's tabs
- * (`--pinned-header`).
+ * (`--pinned-header`). Otherwise a `FormFooter` anywhere in it pins to the page's foot.
  */
 export function PlaceFrame({
 	header,
@@ -25,13 +27,26 @@ export function PlaceFrame({
 	children: ReactNode;
 	flush?: boolean;
 }) {
+	const [footer, setFooter] = useState<HTMLElement | null>(null);
 	return (
 		<main className="flex h-full min-h-0 flex-col overflow-y-auto overscroll-contain">
 			{header}
 			{flush ? (
 				<div className="flex flex-1 flex-col">{children}</div>
 			) : (
-				<div className={cn("w-full max-w-5xl space-y-5", PAGE_BODY)}>{children}</div>
+				<>
+					<FrameFooterContext.Provider value={footer}>
+						<div className={cn(PAGE_WIDTH, PAGE_SECTIONS, "flex-1", PAGE_BODY)}>{children}</div>
+					</FrameFooterContext.Provider>
+					{/* A form's buttons, pinned to the page's foot while what is above them scrolls. */}
+					<FrameFooterSlot
+						onSlot={setFooter}
+						className={cn(
+							PAGE_WIDTH,
+							"sticky bottom-0 z-20 shrink-0 border-hairline border-t bg-background pr-4 pb-2 pl-3",
+						)}
+					/>
+				</>
 			)}
 		</main>
 	);

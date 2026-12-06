@@ -3057,6 +3057,7 @@ mod edge;
 mod files;
 mod folder;
 mod history;
+mod labels;
 mod song_tags;
 mod streamed;
 

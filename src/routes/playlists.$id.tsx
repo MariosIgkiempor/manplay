@@ -15,8 +15,10 @@ import { SharingControl } from "#/components/sharing-control.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useUndo } from "#/context/undo-context.ts";
 import { deletePlaylist, listPlaylists, playlistTracks, renamePlaylist } from "#/lib/api.ts";
+import { exportNameOf } from "#/lib/export-name.ts";
 import { duration } from "#/lib/format.ts";
-import { PAGE_BODY } from "#/lib/page-layout.ts";
+import { PAGE_BODY, PAGE_LINES } from "#/lib/page-layout.ts";
+import { useSetExportName } from "#/lib/queries.ts";
 import { removeTracksFromPlaylist } from "#/lib/use-add-to-playlist.ts";
 
 export const Route = createFileRoute("/playlists/$id")({ component: PlaylistPage });
@@ -34,6 +36,8 @@ function PlaylistPage() {
 		queryFn: () => playlistTracks(playlistId),
 	});
 	const playlist = playlists.data?.find((p) => p.id === playlistId);
+	const title = playlist?.name ?? "Playlist";
+	const exportName = useSetExportName("playlist", playlist?.id ?? null);
 
 	const refresh = async () => {
 		await queryClient.invalidateQueries({ queryKey: ["playlists"] });
@@ -71,7 +75,7 @@ function PlaylistPage() {
 		<main>
 			<CollectionHeader
 				sort={<HeaderSongSort songs={list.length} sort={sort} />}
-				title={playlist?.name ?? "Playlist"}
+				title={title}
 				meta={
 					<>
 						<span>
@@ -85,6 +89,7 @@ function PlaylistPage() {
 				onRename={(name) => rename.mutate(name)}
 				onDelete={() => setConfirming(true)}
 				menuExtra={jellyfinMenu}
+				exportName={exportNameOf("playlist", playlist, title, exportName.mutate)}
 				sharing={
 					<SharingControl
 						item={
@@ -100,8 +105,8 @@ function PlaylistPage() {
 					/>
 				}
 			/>
-			<div className={`space-y-3 ${PAGE_BODY}`}>
-				{[remove, rename, destroy].map(
+			<div className={`${PAGE_LINES} ${PAGE_BODY}`}>
+				{[remove, rename, destroy, exportName].map(
 					(m) => m.isError && <ErrorLine key={m.submittedAt}>{String(m.error)}</ErrorLine>,
 				)}
 				{list.length === 0 && !tracks.isPending ? (

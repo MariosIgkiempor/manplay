@@ -3,6 +3,7 @@ import { Eye, KeyRound, LibraryBig, ListMusic, Server, Unplug, UserRound } from 
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { BrandGlyph } from "#/components/brand-icon.tsx";
 import { SettingLabel } from "#/components/destination-header.tsx";
+import { FormFooter } from "#/components/form-frame.tsx";
 import { JellyfinPlaylistsRow } from "#/components/jellyfin-playlists.tsx";
 import { JellyfinPushRow } from "#/components/jellyfin-push.tsx";
 import { ErrorLine } from "#/components/page.tsx";
@@ -25,6 +26,7 @@ import {
 	saveJellyfin,
 } from "#/lib/api.ts";
 import { normaliseVisibility, sameVisibility, toggleViewer } from "#/lib/jellyfin-visibility.ts";
+import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
 import { useJellyfinSettings } from "#/lib/queries.ts";
 
 /** A labelled control as a settings row; the label points at the control. */
@@ -182,9 +184,21 @@ function useJellyfinForm(targetId: number, saved: JellyfinSettings | null) {
 
 type Form = ReturnType<typeof useJellyfinForm>;
 
+/** The form's footer, on the Jellyfin frame under its rows: what went wrong, then the buttons. */
 function Actions({ form, targetId, saved }: { form: Form; targetId: number; saved: boolean }) {
 	return (
-		<div className="flex flex-wrap items-center gap-2">
+		<FormFooter status={form.error ? String(form.error) : undefined} warn>
+			{saved && (
+				<Button
+					type="button"
+					size="sm"
+					variant="ghost"
+					disabled={form.busy}
+					onClick={() => form.forget.mutate(targetId)}
+				>
+					<Unplug /> Disconnect
+				</Button>
+			)}
 			{form.read ? (
 				<Button type="submit" size="sm" disabled={!form.canSave || form.busy}>
 					{form.save.isPending ? "Saving…" : "Save"}
@@ -194,18 +208,7 @@ function Actions({ form, targetId, saved }: { form: Form; targetId: number; save
 					{form.connect.isPending ? "Connecting…" : "Connect"}
 				</Button>
 			)}
-			{saved && (
-				<Button
-					type="button"
-					size="sm"
-					variant="outline"
-					disabled={form.busy}
-					onClick={() => form.forget.mutate(targetId)}
-				>
-					<Unplug /> Disconnect
-				</Button>
-			)}
-		</div>
+		</FormFooter>
 	);
 }
 
@@ -355,7 +358,6 @@ function JellyfinForm({
 
 	return (
 		<form
-			className="space-y-3"
 			onSubmit={(e) => {
 				e.preventDefault();
 				form.submit();
@@ -405,9 +407,8 @@ function JellyfinForm({
 				/>
 				{read && <ChoiceRows server={read.server} draft={draft} edit={form.edit} />}
 				{read && <VisibilityRows server={read.server} draft={draft} edit={form.edit} />}
+				<Actions form={form} targetId={targetId} saved={saved !== null} />
 			</SettingRows>
-			<Actions form={form} targetId={targetId} saved={saved !== null} />
-			{form.error && <ErrorLine>{String(form.error)}</ErrorLine>}
 		</form>
 	);
 }
@@ -491,7 +492,7 @@ export function JellyfinSection({ targetId }: { targetId: number }) {
 	}
 	const saved = settings.data ?? null;
 	return (
-		<section aria-label="Jellyfin" className="space-y-3">
+		<section aria-label="Jellyfin" className={PAGE_SECTIONS}>
 			<JellyfinForm
 				key={saved ? "saved" : "new"}
 				targetId={targetId}

@@ -11,7 +11,7 @@ import { useDetail } from "#/context/detail-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
 import { playlistTracks } from "#/lib/api.ts";
 import { useLibrarySorts } from "#/lib/library-sorts.ts";
-import { PAGE_BODY } from "#/lib/page-layout.ts";
+import { PAGE_BODY, PAGE_SECTIONS } from "#/lib/page-layout.ts";
 import {
 	SCAN_KEY,
 	useLibraryRoot,
@@ -131,7 +131,7 @@ function Library() {
 				</div>
 			) : (
 				<>
-					<div className={cn("space-y-5", PAGE_BODY)}>
+					<div className={cn(PAGE_SECTIONS, PAGE_BODY)}>
 						<LibraryList
 							view={view}
 							albums={albums}
