@@ -39,6 +39,7 @@ import {
 } from "#/lib/morph.ts";
 import { reducedMotion } from "#/lib/motion.ts";
 import { DIALOG_BACKDROP, DIALOG_FRAME, WELL } from "#/lib/page-layout.ts";
+import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 import { useGrowFromAction } from "#/lib/use-grow-from-action.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -416,12 +417,15 @@ export function ConfirmDialog({
 	busy = false,
 	extra,
 	morph = true,
+	confirmTour,
 	onCancel,
 	onConfirm,
 }: {
 	title: string;
 	children?: ReactNode;
 	confirmLabel: string;
+	/** The tutorial's name for the button that confirms. */
+	confirmTour?: TourTarget | undefined;
 	destructive?: boolean;
 	busy?: boolean;
 	onCancel: () => void;
@@ -457,6 +461,7 @@ export function ConfirmDialog({
 						disabled={busy}
 						autoFocus
 						className="min-w-0 max-w-full"
+						{...(confirmTour === undefined ? {} : tourTarget(confirmTour))}
 					>
 						<span className="truncate">{confirmLabel}</span>
 					</Button>

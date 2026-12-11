@@ -1,4 +1,5 @@
 import { Switch as SwitchPrimitive, SwitchThumb } from "@ui-sdk/react/switch";
+import type { TourTarget } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** On/off toggle. Behaviour (keyboard, ARIA, form value) comes from UI SDK; the look is ours. */
@@ -8,12 +9,15 @@ export function Switch({
 	label,
 	disabled = false,
 	id,
+	tour,
 }: {
 	checked: boolean;
 	onChange: (on: boolean) => void;
 	label: string;
 	disabled?: boolean;
 	id?: string;
+	/** The tutorial's name for this switch, to light it up. */
+	tour?: TourTarget;
 }) {
 	return (
 		<SwitchPrimitive
@@ -21,6 +25,7 @@ export function Switch({
 			checked={checked}
 			onCheckedChange={(on) => onChange(on)}
 			aria-label={label}
+			data-tour={tour}
 			disabled={disabled}
 			className={cn(
 				"relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-foreground/10 bg-foreground/10 transition-colors",

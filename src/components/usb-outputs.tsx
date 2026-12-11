@@ -125,7 +125,13 @@ function OutputRow({
 						{option.detail}
 					</p>
 				</div>
-				<Switch id={switchId} label={option.title} checked={on} onChange={onSwitch} />
+				<Switch
+					id={switchId}
+					label={option.title}
+					checked={on}
+					onChange={onSwitch}
+					{...(option.key === "serato" ? { tour: "usb-format" as const } : {})}
+				/>
 			</div>
 			{showExtra && (
 				<div

@@ -7,6 +7,7 @@ import { ErrorLine, SectionHeading } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { addR2Target, addSyncTarget, type Machine, tailscaleStatus } from "#/lib/api.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -25,6 +26,7 @@ function MachineButton({
 			type="button"
 			onClick={onClick}
 			disabled={!machine.online}
+			{...(machine.online && !machine.isSelf ? tourTarget("tailscale-machine") : {})}
 			className={cn(
 				"flex items-center gap-3 rounded-lg border px-3 py-2 text-left text-sm hover:bg-muted disabled:opacity-50",
 				active && "border-primary bg-muted",
@@ -176,7 +178,11 @@ export function AddTailscale({ onAdded }: { onAdded: (id: number) => void }) {
 				status={add.isError ? String(add.error) : pickedLine(machine, path)}
 				warn={add.isError}
 			>
-				<Button onClick={pick} disabled={machine === null || path.length === 0 || add.isPending}>
+				<Button
+					onClick={pick}
+					disabled={machine === null || path.length === 0 || add.isPending}
+					{...tourTarget("tailscale-add")}
+				>
 					{add.isPending ? "Adding…" : "Sync to this folder"}
 				</Button>
 			</FormFooter>

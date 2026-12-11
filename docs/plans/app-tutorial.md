@@ -1,0 +1,288 @@
+# App tutorial (draft)
+
+A guided path from "music scattered across Downloads" to "an organised, analysed, tagged, backed-up,
+grid-edited library on a USB stick". Each step says what a feature is for, then has the user do it.
+
+## One build, two places
+
+The website demo (`manplay-web` `/demo`) is this app built on the fake backend
+(`src/harness/`). So the tutorial is written once, in the app, and the demo gets it for free. The
+fake backend has to make each step actually happen (an import adds songs, analysis fills in BPM,
+a sync finishes), so the demo walks the same path a real user does.
+
+## The path
+
+| # | Chapter | What it is for | Where | Done when |
+|---|---|---|---|---|
+| 1 | Pick a home | One folder manplay owns and keeps tidy | Settings → Library | library folder set |
+| 2 | Bring it in | Watch Downloads/iTunes; zips opened, releases grouped, songs you have marked before copying | `/import` | first import copied |
+| 3 | Clean it up | Duplicates, missing files, bulk tag fixes, online lookup (MusicBrainz/Discogs), covers, file names from tags | `/metadata`, `/files` | — |
+| 4 | Organise | Nested tags (Genre/House/Deep), playlists, smart playlists; drag songs onto them | sidebar, `/tags`, `/playlists`, `/smart` | one tag + one playlist |
+| 5 | Analyse | BPM, key, beat grid, waveform, cues, computed locally; progress in the status bar | analysis settings, job pills | analysis job finished |
+| 6 | Fix the grid | Check a song's downbeat, nudge the grid, set cues | song card → grid editor, cue pads | one grid saved |
+| 7 | Back it up | A destination (WebDAV over Tailscale, or R2); shared library; review before anything is deleted; History and Undo | `/export/add`, `/export/$id`, `/changes`, `/history` | first sync done |
+| 8 | Take it to the gig | USB for Pioneer/Serato/VirtualDJ/Gemini, or rekordbox XML; play from the player bar | `/export/usb`, `/export/rekordbox` | first export |
+
+## Constraints from the codebase rules
+
+- No modals, drawers or coach-mark overlays (inline over overlays; grow from the click; one motion).
+- Hints only where an action is unclear; the tutorial must not litter the UI with permanent hints.
+- No native UI; all motion through `src/lib/motion.ts`.
+- Progress is read from real state where possible (songs exist, a job finished), not only "clicked
+  next".
+
+## Decisions
+
+- **Form:** a "Getting started" page (`/getting-started`, a sidebar row while unfinished) listing
+  the 8 chapters. Each chapter ticks itself from real state. "Show me" goes to the page and grows a
+  short explainer card out of the control to press (`GrowCard` / `useGrowFromAction`); the card
+  closes when the step's state changes.
+- **When:** opens on first launch while the library is empty; can be dismissed; reopened from
+  Settings and the command palette.
+- **Demo:** starts on the `empty` scenario with fake scattered files (Downloads with loose MP3s, a
+  zip, a duplicate, badly tagged files). The visitor does each step; the fake backend makes it
+  happen. The website gets a "Start the tutorial" entry pointing at `/demo/getting-started`.
+- **Scope:** all 8 chapters in the first version.
+
+## Build order
+
+1. Done: chapter model (`src/lib/tutorial.ts`, facts in `src/lib/use-library-facts.ts`). Clean-up,
+   and export to USB, finish by a mark (`markChapterDone`) set when their action completes.
+2. Done: `/getting-started` page, sidebar row (chapters left), opens on launch from `/` with an
+   empty library, Hide, reopen from Settings → About and the command palette
+   (`src/components/tutorial-entries.tsx`).
+3. Explainer cards grown from the target control, one per chapter.
+4. Fake backend: a `tutorial` starting state and the simulated import, analysis, sync, export.
+5. Website: tutorial entry in `home.blade.php`, rebuild `public/demo`.
+
+- **Progress and dismissal:** per device, in `localStorage`. Chapters that read real state tick
+  themselves regardless.
+
+## Explainer cards
+
+One line of text, one thing to press. The card grows out of that control; the app's own reaction
+(songs flying in, the waveform filling, the grid clicking) does the explaining.
+
+| # | Card text | Grows from | What the user sees happen |
+|---|---|---|---|
+| 1 | Your library lives in one folder. manplay keeps it tidy. | Library folder setting | The picker opens; the folder appears in the sidebar |
+| 2 | Point manplay at your Downloads. It finds the music. | Add folder on Import | Releases group up, zips open, songs you have get marked |
+| 2b | Already have it? It's marked. Press Import. | Import button | Songs fly into the library; the count climbs |
+| 3 | Look these up online. | Lookup on a badly tagged song | Found tags slide in beside the old ones; one press keeps them |
+| 3b | Same song twice. Keep one. | Duplicates row | The pair side by side; the spare leaves the list |
+| 3c | Names from tags. | File names setting on Files | The preview rewrites the names live |
+| 4 | Drag songs onto a tag. | First song in the list | The song flies into the sidebar tag; the tag's count ticks up |
+| 4b | Or let a rule fill a playlist. | New smart playlist | Songs matching "BPM 120–126" appear as the rule is typed |
+| 5 | Work out BPM, key and the grid. | Analyze | A pill in the status bar counts down; BPM and key fill in row by row |
+| 6 | Is beat 1 on the kick? | Metronome in the grid editor | Clicks play over the song; if late, press "Make the playhead beat 1 of a bar" |
+| 6b | Mark the drop. | Hot cue A | A coloured marker lands on the waveform |
+| 7 | Back up to your own server or R2. | Add destination | Before anything copies, the review lists every change |
+| 7b | Nothing is lost. | History | Each edit with its old value and Undo |
+| 8 | Ready for the booth. | USB export with a drive in | Choose players; the drive fills; eject |
+
+Demo: the fake backend gives each "what happens" a real response (import adds songs, analysis
+fills values over a few seconds, the drive shows its files).
+
+## Still open
+
+- Card copy for the Windows and Linux wording (Recycle Bin, drive names).
+
+## Redesign (2026-12-08): a guided simulation
+
+- **Sandbox:** "Start the tutorial" reloads the window onto the fake backend's `tutorial`
+  scenario (`src/lib/tutorial-sandbox.ts`, `src/client.tsx`). The user's library is never
+  touched; leaving reloads back to it.
+- **Spotlight:** the app dims except for a ring around the control to press, with the card beside
+  it (`src/components/tutorial-layer.tsx`). It springs in (`popMotion`) and travels between
+  controls (`tripMotion`); the card grows in for each step. Clicks are not blocked.
+- **Steps:** `src/lib/tutorial-script.ts`. Controls carry `data-tour` (`tourTarget`). A step moves
+  on when its control is pressed or the made-up library reaches a state.
+- **Done:** chapters 1–2 (library folder, import from Downloads).
+- **Next:** chapters 3–8, each needing its controls tagged and the fake backend to respond.
+- **Getting started page:** an overview of the chapters with "Start the tutorial"; the
+  self-ticking checklist is gone.
+
+## Index, progress and chapter ends (2026-12-10)
+
+- **Index:** Getting started lists the eight chapters, with a progress bar and "N of 8 chapters
+  done". Each built chapter has Start (or Again once done); the rest say Soon. The header button
+  continues at the first chapter not done yet.
+- **Progress:** `done` and `seen` chapters in `manplay.tutorial` (localStorage, this device).
+  Chapters finished since the index was last open tick in one after another as it opens.
+- **Any chapter on its own:** the sandbox remembers the chapter it started at, and the fake
+  backend builds the made-up library as the earlier chapters leave it (`tutorialState(start)`).
+- **Chapter end:** the spotlight lifts, the card moves to the middle, a tick springs in with a
+  turn, sparks burst out as it lands, and the chapter's dot fills. Then "Next: …" or "Back to the
+  index". Each part starts when the last lands (`src/lib/celebrate-motion.ts`); nothing is timed.
+
+- **Crossing in and out:** entering or leaving the sandbox reloads the window, so a cover (the
+  window's background, a badge naming the chapter or "Back to your library") is drawn in before
+  the reload, carried through it in sessionStorage, and lifted once the page is ready: the first
+  control lit, or the index rendered (`src/lib/tutorial-transition.ts`,
+  `src/components/tutorial-crossing.tsx`). The spotlight, the card and the index's newly
+  finished rows wait for it to lift, then land in turn.
+
+## Chapters 3–8: sketch
+
+One line per step. **Moves on** is `press` (its control is pressed) or a state (`when`).
+**Backend** names what the fake backend still needs for the step to show a real response.
+
+### 3. Clean it up (built)
+
+Starts on the Songs list, whose first row is a song that came in with hand-typed tags
+(`distant_current (free dl)`, artist in lowercase, no album). The cover step comes right after the
+tags, while the song's panel is still open; the duplicates close the chapter.
+
+| Step | Light up | Card | Moves on | Backend |
+|---|---|---|---|---|
+| open | The first song's title (`song-title`) | "Some tags came in messy. Open one." | press | `library_view` seeded to songs |
+| lookup | Look up tags (`lookup-start`) | "Look it up online." | press | ok |
+| allow | Turn on and look up (`lookup-allow`) | "Only the title and artist are sent. Allow it." | press | `tags_lookup` answers a sure match fixing title, artist, album |
+| accept | Use all (`lookup-use-all`) | "Found. Keep it." | `songsWithoutAlbum = 0` | `tags_write`, `tags_write_many` write the song |
+| cover | The song's cover (`song-cover`) | "No cover on this one. Press it." | press | the song starts with no cover (`covers`) |
+| download | Download (`cover-download`) | "Covers come from the web too." | press | `cover_search` ok |
+| confirm | This song (`cover-confirm`) | "Use this one." | press | `tags_lookup_cover` sets the song's picture |
+| duplicates | "1 duplicate" in the status bar (`duplicates-notice`) | "Same song twice." | press | one undecided pair (`buildTutorialDuplicates`) |
+| keep | Keep on the first copy (`duplicate-keep`) | "Keep one. The other goes to the Trash." | press | ok |
+| review | Review (`duplicate-review`) | "See what will move first." | press | ok |
+| trash | Move 1 to Trash (`duplicate-trash`) | "Nothing is deleted outright." | press | ok |
+| sure | The answer to its question (`duplicate-trash-confirm`) | "Say yes." | `duplicateCopies = 0` | `trash_duplicates` empties the pair |
+
+"File names from tags" is dropped. Later chapters start on a library with the song's tags fixed,
+its cover set and the spare copy in the Trash (`tutorialState`).
+
+Shared: a control inside a popover is lit above the browser's top layer (the layer turns itself
+into a popover while it is lit); the lit control carries `data-tour-lit`, so a control shown only
+on hover adds a `data-tour-lit:` variant beside its hover one (`HOVER_ONLY` in `duplicates.tsx`);
+`ConfirmButton` takes `confirmTour` to name the answer button of its question.
+
+### 4. Organise (built)
+
+Starts on the Songs list. The sidebar's + buttons show while lit (`data-tour-lit`). Pressing + on
+Tags or Playlists opens a named-in-place row; the tag or playlist exists once Enter is pressed.
+
+| Step | Light up | Card | Moves on | Backend |
+|---|---|---|---|---|
+| tag | New tag, + on Tags (`tag-add`) | "Tags are how you find songs later. Start one." | press | ok |
+| tagName | The name field (`tag-name`) | "Name it, then press Enter." | `tags > 0` | `create_tag` |
+| tagDrag | The first song row (`song-row`); once a drag starts, the tag's row (`tag-row`) | "Drag a song onto the tag." | `tagsWithSongs > 0` | `tag_tracks` |
+| playlist | New playlist, + on Playlists (`playlist-add`) | "Playlists hold a set in order." | press | ok |
+| playlistName | The name field (`playlist-name`) | "Name it, then press Enter." | `playlists > 0` | `create_playlist` |
+| playlistDrag | The song row; while dragging, the playlist's row (`playlist-row`) | "Drag the song in." | `playlistsWithSongs > 0` | `add_to_playlist` |
+| smart | New smart playlist, + on Smart playlists (`smart-add`) | "Or let a rule fill one." | press | makes an empty one |
+| smartTag | "Your biggest tags" chip (`smart-suggestion`) | "Pick your tag. Songs with it join by themselves." | `smartPlaylistsWithRules > 0` | `smart_playlist_save` |
+
+Dragging: `TourStep.whileDragging` names the control the ring moves to once a drag has started
+(`useDragPayload`); the drag card follows the pointer on its own and the ring never takes pointer
+events. Dragging a song is not the only way: a row menu's tag or playlist entries change the same
+state, so they advance the step too. A new smart playlist starts empty, so the last step waits for
+a rule (`smartPlaylistsWithRules`), not for the playlist. Later chapters start on a library with
+the tag "Warm-up", the playlist "First set" and a smart playlist on that tag, each holding the
+first song (`organisedLibrary`).
+
+### 5. Analyse (built)
+
+Starts on Settings → BPM & key (`/settings?section=analysis`), with every imported song waiting to
+be analysed. In the real app new songs are analysed on arrival; the sandbox's import does not, so
+the chapter has something to run.
+
+| Step | Light up | Card | Moves on | Backend |
+|---|---|---|---|---|
+| start | Analyze N new (`analyze-new`) | "BPM, key and the grid, worked out here." | press | `analyze_tracks` |
+| watch | The analysis pill in the status bar (`analysis-pill`) | "It runs in the background. Keep working meanwhile." | `analysedSongs = songs` | sends `analysis-progress` per song, then `analysis-finished` |
+
+The harness drives the work over time (`createAnalysisDriver` in `install.ts`, about four seconds
+in all, whatever the library's size) with the same events the real backend sends, so the pill and
+the Settings meter fill as in the app; the step ends when the last song is analysed, not on a
+timer. Stop (`cancel_analysis`) ends the run early. Outside the tutorial `analyze_tracks` still
+answers at once. A song not analysed yet is not listed as a failure in the tutorial. Later
+chapters start on a library with every song analysed (`tutorialState`).
+
+### 6. Fix the grid (built)
+
+Starts on the Songs list. A song's menu is a right-click menu (rows have no menu button), so the
+first step asks for the right-click itself (`StepAdvance` `gesture: "contextmenu"`; a control-click
+on a Mac counts) and the next step lights the item inside the open menu (`MenuAction.tour`).
+Opening the item loads the song paused on the deck with the waveform shown.
+
+| Step | Light up | Card | Moves on | Backend |
+|---|---|---|---|---|
+| menu | The first song row (`song-row`) | "Right-click a song for its menu." | right-click on it | ok |
+| open | Edit grid & cues… in the menu (`edit-grid-item`) | "Check the grid before a gig." | press | ok |
+| metronome | Metronome on the deck's waveform (`deck-metronome`) | "Clicks on every beat. Play the song to hear them." | press | ok |
+| setOne | Set 1 (`deck-set-one`) | "Late? Play, and press Set 1 on a kick: that is beat 1." | `songsWithEditedGrid > 0` | `set_beat_grid` kept |
+| cue | Pad A (`deck-pad-a`, its "Set here" shows while lit) | "Mark the drop. Pad A jumps back to it." | `songsWithCues > 0` | `set_track_cues` kept |
+
+The deck autosaves after a second, so the last two steps end a moment after the press. Set 1 at
+the start of the song still changes the grid (the made-up grid begins a little after 0), so the
+step cannot stall. `songsWithCues` counts songs with a hot cue among those whose cues the app has
+read (the cached `track-cues` queries), so the facts hook never fetches cues for a whole library.
+The harness keeps grids and cues in its state (`grids`, `cues`) and plays silent audio of the
+song's length with the made-up waveform; the tutorial's songs start without cues. Later chapters
+start with the first song's grid edited and a cue on pad A (`gridFixedLibrary`).
+
+### 7. Back it up (built)
+
+Starts on Export, with no destination (the sandbox hides the rekordbox file the other scenarios
+have; the USB stick stays for chapter 8). The real flow after adding a Tailscale folder has a
+"shared library?" question; the made-up destination is already part of the library, so it is
+skipped and the pull check ("folder empty") follows, which got its own step.
+
+| Step | Light up | Card | Moves on | Backend |
+|---|---|---|---|---|
+| add | + on Export in the sidebar (`destination-add`) | "A copy somewhere safe. Add a destination." | press | `list_sync_targets` is empty |
+| kind | Tailscale folder (`destination-tailscale`) | "Your own server, over Tailscale. R2 works too." | press | ok |
+| machine | The first online machine that is not this one (`tailscale-machine`) | "Pick the machine that holds the folder." | press | `tailscale_status` |
+| folder | The first folder on it (`tailscale-folder`) | "And the folder on it." | press | `drive_list` |
+| addFolder | Sync to this folder (`tailscale-add`) | "Nothing is copied yet." | press | `add_sync_target` adds `studio-nas / Music` |
+| pulled | Done on the pull check (`pull-done`) | "Songs already there are offered first. This folder is empty." | press | `sync_scan` has nothing to pull |
+| review | Sync N changes (`sync-run`) | "Every change is listed before it happens. Send them." | `finishedSyncRuns > 0` | `sync_scan` lists an upload per song; `sync_apply` sends them |
+| history | History in the sidebar (`history-link`) | "Every edit, with the old value. Open History." | the page opens (`path = /history`) | `edit_history` |
+
+The harness sends the songs over about four seconds (`createSyncDriver` in `install.ts`) with the
+`sync-progress` events the real backend sends, so the status bar's pill and the Sync page's
+meter fill; the run is written to the history just before the last event, and every song's
+`syncedCount` turns 1. History is built from what the chapters did (`fake-history.ts`: the
+clean-up's tag fixes with their old values, the tag, the playlist, the smart playlist, the
+grid), not from the made-up library's. Later chapters start with the destination, one finished
+run and every song sent (`backedUpLibrary`).
+
+### 8. Take it to the gig (built)
+
+Starts on Export with the destination from chapter 7 and DJ STICK plugged in and empty (the
+sandbox's stick holds nothing until the chapter's export). The export opens in the side panel
+(`UsbExportPanel`), so the steps after "open" light controls inside it. The last chapter: its
+done card shows `TOUR_END`, and the index then reads "8 of 8 chapters done".
+
+| Step | Light up | Card | Moves on | Backend |
+|---|---|---|---|---|
+| drive | DJ STICK in the sidebar (`usb-drive`) | "A stick plugged in shows up here. Open it." | press | `usb_drives` (tutorial: the stick until ejected) |
+| open | Export to drive… (`usb-export`) | "Put playlists on it for the booth's players." | press | `usb_export_selection` is null |
+| pick | The first playlist's row (`usb-playlist`; the list is scrolled into view) | "Tick what goes on the stick." | press | ok |
+| players | The Serato switch (`usb-format`) | "rekordbox is on. Serato, VirtualDJ and Gemini are a switch away." | press | ok |
+| review | Review N playlist (`usb-review`) | "Every change to the stick is listed before it is written." | press | `usb_export_preview` lists the chosen playlists as new |
+| run | Export (`usb-run`) | "Looks right? Export." | `usbDrivesExported > 0` | `export_to_usb` over time; saves the selection |
+| eject | Eject on the drive's sidebar row (`usb-eject`, shown while lit) | "Eject before you pull it out." | `usbDrives = 0` | `usb_eject` removes the stick |
+
+Deviations from the sketch: a "pick" step was added (the real panel starts with nothing chosen on
+a new stick, and Review stays off until something is); "players" lights one switch (Serato)
+because a press on it is what the step waits for; "review" and "run" are two steps (Review, then
+Export). USB exports are not recorded in any activity history in the real app, so the fact is
+what the app itself keeps: the saved selection of the last export to a drive
+(`usb-export-selection`, null before the first), counted over the drives plugged in
+(`usbDrivesExported`); `usbDrives` counts the plugged-in ones. `rekordboxExports` is gone (no step
+used it), and in the tutorial `activity_history` for rekordbox is empty, so facts show only what
+the tutorial did. Eject says "Eject" on every platform (the app has no per-platform wording).
+
+The harness writes the stick over about four seconds (`createUsbExportDriver` in `install.ts`)
+with the `usb-export-progress` events the real backend sends, so the panel's steps fill; the
+selection is saved just before the answer. USB exports do not use the status bar's jobs. After
+the export the stick holds the chosen playlists (`usb_library`, `usb_formats`). The tutorial's
+scroll rule: when the lit control sits past the edge of a scrolling parent, the layer scrolls it
+to the middle once per step (`scrollIntoReach`).
+
+### Shared work before these
+
+- **Hover-only buttons:** the sidebar's + buttons show on hover. A lit control must show without it
+  (a `data-tour` match counts as hovered).
+- **Steps inside menus:** a lit item in a context menu needs the step before it to open the menu.

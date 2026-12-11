@@ -33,6 +33,7 @@ import {
 } from "#/lib/grow-motion.ts";
 import { reducedMotion } from "#/lib/motion.ts";
 import { FLOATING_FRAME, WELL } from "#/lib/page-layout.ts";
+import { TOUR_KEEP_CLEAR } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -294,6 +295,7 @@ export function GrowCard({
 			aria-label={label}
 			tabIndex={-1}
 			data-grow-card
+			{...TOUR_KEEP_CLEAR}
 			className={cn(
 				// Above a page's sticky header (z-30), which a card grown from the first row reaches into.
 				"z-40 scroll-mt-28 scroll-mb-8 outline-none",

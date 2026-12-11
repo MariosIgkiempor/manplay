@@ -28,6 +28,7 @@ import {
 	withExportTagReach,
 	withExportTags,
 } from "#/lib/export-selection.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -111,6 +112,7 @@ function PlaylistPicker({
 						icon={<ListMusic className="size-4" />}
 						state={on.has(p.id) ? "on" : "off"}
 						onChange={(include) => toggle(p.id, include)}
+						tourTarget={tourTarget("usb-playlist")}
 					/>
 				))}
 				{shown.length === 0 && <EmptyLine>No playlist matches</EmptyLine>}

@@ -122,3 +122,17 @@ It lasts until cleared or the page reloads.
 So after adding or changing a command in `api.ts`, add or update it in `fake-backend.ts`. A read
 goes in one of the `…Commands` functions and in the test's `READS`; a write that needs no visible
 effect goes in `ACCEPTED`.
+
+## The website's demo
+
+The live demo on the website is this harness built as a static site, in the `demo` mode: the same
+fake backend, opening on Getting started (the tutorial) instead of the Library.
+
+```bash
+pnpm build:demo                 # into ../manplay-web/public/demo
+pnpm build:demo path/to/out     # anywhere else
+```
+
+It is served under `/demo/`, so the build uses that base. The website's page drives it from
+outside by pushing a history entry and sending `popstate`, as the app's own links do. Rebuild it
+after a UI change worth showing, and commit the result in manplay-web.

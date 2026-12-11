@@ -27,6 +27,7 @@ import {
 	optionCaption,
 } from "#/lib/cover-choice.ts";
 import { useCoverSearch, useLookupCoverSet, useServices, useTagsSetCover } from "#/lib/queries.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** The shape of every button that sits on the picture. */
@@ -351,6 +352,7 @@ function DownloadButton({
 			aria-busy={working}
 			data-hint={stage === "failed" && error ? `${error} Press to try again.` : STAGE_HINT[stage]}
 			onClick={onPress}
+			{...tourTarget("cover-download")}
 		>
 			{working ? <LoaderCircle className="animate-spin" /> : <Download />}
 			<span className="truncate">{stage === "failed" && error ? error : STAGE_WORDS[stage]}</span>
@@ -427,6 +429,7 @@ function Decide({
 						disabled={disabled}
 						data-hint="Only this song gets the cover"
 						onClick={onConfirm}
+						{...tourTarget("cover-confirm")}
 					>
 						<Check /> This song
 					</button>
@@ -446,7 +449,13 @@ function Decide({
 	return (
 		<>
 			{step(-1)}
-			<button type="button" className={accept} disabled={disabled} onClick={onConfirm}>
+			<button
+				type="button"
+				className={accept}
+				disabled={disabled}
+				onClick={onConfirm}
+				{...tourTarget("cover-confirm")}
+			>
 				<Check /> Confirm
 			</button>
 			{cancel}

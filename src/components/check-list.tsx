@@ -38,6 +38,7 @@ export function CheckRow({
 	lead,
 	trail,
 	icon,
+	tourTarget,
 }: {
 	state: TagCheck;
 	onChange: (on: boolean) => void;
@@ -50,6 +51,8 @@ export function CheckRow({
 	/** A control after the row's label, outside it so pressing it leaves the box alone. */
 	trail?: ReactNode;
 	icon: ReactNode;
+	/** The tutorial's mark for the row, from `tourTarget`. */
+	tourTarget?: Record<string, string>;
 }) {
 	const box = useRef<HTMLInputElement>(null);
 	useEffect(() => {
@@ -64,6 +67,7 @@ export function CheckRow({
 				state === "on" && "bg-primary/5",
 			)}
 			style={{ paddingLeft: `${4 + indent * 16}px` }}
+			{...tourTarget}
 		>
 			<span className="flex size-6 shrink-0 items-center justify-center">{lead}</span>
 			<label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1.5 text-sm">

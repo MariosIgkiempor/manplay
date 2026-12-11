@@ -21,6 +21,7 @@
 		"ffmpeg": "node scripts/fetch-ffmpeg.mjs",
 		"postinstall": "node scripts/fetch-ffmpeg.mjs",
 		"harness": "node scripts/harness.mjs",
+		"build:demo": "node scripts/build-demo.mjs",
 		"setup-worktree": "node scripts/setup-worktree.mjs"
 	},
 	"dependencies": {

@@ -55,7 +55,7 @@ export const CHEVRON =
 
 /** A row's hover button over its count at the right end (the count hides meanwhile). */
 export const HOVER_END =
-	"-translate-y-1/2 absolute top-1/2 right-1.5 opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100";
+	"-translate-y-1/2 absolute top-1/2 right-1.5 opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100 data-tour-lit:opacity-100";
 /** What hides under `HOVER_END` while the row is hovered. */
 export const UNDER_HOVER_END = "group-focus-within/row:invisible group-hover/row:invisible";
 

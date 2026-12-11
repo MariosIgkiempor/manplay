@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 import { ScopeSwitch } from "#/components/item-sharing.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import type { Scope } from "#/lib/api.ts";
+import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** The + that starts a new playlist or tag as a row named in place. */
@@ -10,16 +11,19 @@ export function AddButton({
 	label,
 	onClick,
 	className,
+	tour,
 }: {
 	label: string;
 	onClick: () => void;
 	className?: string;
+	tour?: TourTarget;
 }) {
 	return (
 		<button
 			type="button"
 			aria-label={label}
 			data-hint={label}
+			{...(tour === undefined ? {} : tourTarget(tour))}
 			onClick={(e) => {
 				e.preventDefault();
 				e.stopPropagation();
@@ -47,6 +51,7 @@ export function NewRow({
 	onCreate,
 	onCancel,
 	scope,
+	tour,
 }: {
 	icon: ReactNode;
 	/** Left padding in px, to sit at the level it is created at. */
@@ -58,6 +63,8 @@ export function NewRow({
 	onCancel: () => void;
 	/** Shared or private for the new item, chosen in the row (only while in a shared library). */
 	scope?: { value: Scope; onChange: (next: Scope) => void } | undefined;
+	/** The tutorial's name for the field. */
+	tour?: TourTarget;
 }) {
 	const [name, setName] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -96,6 +103,7 @@ export function NewRow({
 					disabled={busy}
 					placeholder={placeholder}
 					aria-label={placeholder}
+					{...(tour === undefined ? {} : tourTarget(tour))}
 					aria-invalid={error !== null || undefined}
 					onChange={(e) => {
 						setName(e.target.value);

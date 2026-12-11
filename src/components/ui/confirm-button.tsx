@@ -3,6 +3,7 @@ import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { Bubble, HintCard } from "#/components/ui/bubble.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { popMotion } from "#/lib/motion.ts";
+import type { TourTarget } from "#/lib/tutorial-script.ts";
 import { useTwoPress } from "#/lib/two-press.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -107,10 +108,16 @@ type ConfirmButtonProps = Omit<ButtonProps, "onClick"> & {
 	 * arms in place and a second press confirms.
 	 */
 	morph?: boolean;
+	/** The tutorial's name for the answer that does the action, once the question is showing. */
+	confirmTour?: TourTarget | undefined;
 };
 
-export function ConfirmButton({ morph = true, ...props }: ConfirmButtonProps) {
-	return morph ? <MorphConfirmButton {...props} /> : <TwoPressButton {...props} />;
+export function ConfirmButton({ morph = true, confirmTour, ...props }: ConfirmButtonProps) {
+	return morph ? (
+		<MorphConfirmButton confirmTour={confirmTour} {...props} />
+	) : (
+		<TwoPressButton {...props} />
+	);
 }
 
 /** The button stays a plain button; its question is a card it turns into. */
@@ -119,6 +126,7 @@ function MorphConfirmButton({
 	consequence,
 	destructive = false,
 	onConfirm,
+	confirmTour,
 	...props
 }: Omit<ConfirmButtonProps, "morph">) {
 	const [asking, setAsking] = useState(false);
@@ -132,6 +140,7 @@ function MorphConfirmButton({
 					title={typeof confirmLabel === "string" ? `${confirmLabel}?` : ARMED_TEXT}
 					confirmLabel={label}
 					destructive={destructive}
+					confirmTour={confirmTour}
 					onCancel={() => setAsking(false)}
 					onConfirm={() => {
 						setAsking(false);
@@ -155,7 +164,7 @@ function TwoPressButton({
 	size = "default",
 	style,
 	...props
-}: Omit<ConfirmButtonProps, "morph">) {
+}: Omit<ConfirmButtonProps, "morph" | "confirmTour">) {
 	const { armed, press, element, setElement } = useTwoPress(onConfirm);
 	useWidthMorph(element, armed);
 	return (

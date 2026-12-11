@@ -1,5 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
+	Compass,
 	Database,
 	Download,
 	FolderTree,
@@ -37,6 +38,7 @@ import {
 import { SidebarSmartPlaylists } from "#/components/sidebar-smart-playlists.tsx";
 import { SidebarSync } from "#/components/sidebar-sync.tsx";
 import { SidebarTagTree } from "#/components/sidebar-tag-tree.tsx";
+import { useTutorialShown } from "#/components/tutorial-entries.tsx";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
 import {
 	DRAG_SCROLL,
@@ -139,7 +141,7 @@ function NavLink({
 	count,
 	...props
 }: {
-	to: "/" | "/files" | "/import" | "/export" | "/metadata" | "/settings";
+	to: "/" | "/files" | "/import" | "/export" | "/metadata" | "/settings" | "/getting-started";
 	label: string;
 	icon: ReactNode;
 	/** A dot or pill at the end of the row (on the icon when collapsed). */
@@ -174,6 +176,15 @@ function NavLink({
 				</>
 			)}
 		</Link>
+	);
+}
+
+/** Getting started, until the tutorial is hidden. */
+function TutorialRow() {
+	return (
+		useTutorialShown() && (
+			<NavLink to="/getting-started" label="Getting started" icon={<Compass />} />
+		)
 	);
 }
 
@@ -373,8 +384,12 @@ export function Sidebar() {
 					</div>
 				)}
 				<nav
-					className={cn("border-hairline border-t pt-2", collapsed && "flex w-full justify-center")}
+					className={cn(
+						"space-y-0.5 border-hairline border-t pt-2",
+						collapsed && "flex w-full flex-col items-center",
+					)}
 				>
+					<TutorialRow />
 					<NavLink
 						to="/settings"
 						label="Settings"

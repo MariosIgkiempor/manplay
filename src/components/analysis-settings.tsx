@@ -27,6 +27,7 @@ import {
 	useSetAnalysisSettings,
 	useTracks,
 } from "#/lib/queries.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useAnalysisProgress } from "#/lib/use-analysis-progress.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -220,7 +221,11 @@ function RunControls({
 	}
 	return (
 		<div className="flex flex-wrap items-center gap-2">
-			<Button disabled={counts.pending === 0} onClick={() => onRun(false)}>
+			<Button
+				{...tourTarget("analyze-new")}
+				disabled={counts.pending === 0}
+				onClick={() => onRun(false)}
+			>
 				<AudioWaveform />
 				{counts.pending === 0 ? "All analyzed" : `Analyze ${counts.pending.toLocaleString()} new`}
 			</Button>

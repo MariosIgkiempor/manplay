@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ImportFolderId } from "#/lib/api.ts";
+import type { ChapterId } from "#/lib/tutorial.ts";
 import { createFakeBackend, type FakeBackend, SCENARIOS } from "./fake-backend.ts";
 import { DOWNLOADS_FOLDER, NAS_TARGET_ID, USB_MOUNT } from "./fake-places.ts";
 
@@ -226,5 +227,404 @@ describe("edits", () => {
 	it("keeps a display setting", async () => {
 		await api.setUiSetting("sort", { key: "bpm", desc: true });
 		expect(await api.getUiSetting("sort")).toEqual({ key: "bpm", desc: true });
+	});
+});
+
+describe("the tutorial's library, by the chapter it starts at", () => {
+	it.each<[ChapterId, boolean, boolean, boolean]>([
+		["home", false, false, false],
+		["import", true, false, false],
+		["cleanUp", true, true, false],
+		["analyse", true, true, false],
+		["grid", true, true, true],
+		["export", true, true, true],
+	])("%s: folder chosen %s, songs in %s, analysed %s", (start, chosen, imported, analysed) => {
+		const tutorial = createFakeBackend("tutorial", start);
+		const tracks = tutorial.run("list_tracks", {}).result as { analyzed: boolean }[];
+		expect(tutorial.run("get_library_root", {}).result !== null).toBe(chosen);
+		expect(tracks.length > 0).toBe(imported);
+		expect(tracks.length > 0 && tracks.every((track) => track.analyzed)).toBe(analysed);
+	});
+});
+
+describe("the tutorial's clean-up chapter", () => {
+	interface Song {
+		id: number;
+		path: string;
+		title: string;
+		artist: string;
+		album: string;
+	}
+	interface Lookup {
+		path: string;
+		outcome: { kind: string; candidates?: { changes: { field: string; to: string }[] }[] };
+	}
+	const songsOf = (tutorial: FakeBackend) => tutorial.run("list_tracks", {}).result as Song[];
+	const messySongOf = (tutorial: FakeBackend) =>
+		songsOf(tutorial).find((song) => song.album === "");
+	const lookingUp = (start: ChapterId) => {
+		const tutorial = createFakeBackend("tutorial", start);
+		tutorial.run("set_service_enabled", { id: "lookup", enabled: true });
+		return tutorial;
+	};
+
+	it.each<[ChapterId, number, number]>([
+		["import", 0, 0],
+		["cleanUp", 1, 1],
+		["organise", 0, 0],
+		["export", 0, 0],
+	])("%s: %i messy song, %i pair of duplicates", (start, messy, pairs) => {
+		const tutorial = createFakeBackend("tutorial", start);
+		expect(songsOf(tutorial).filter((song) => song.album === "")).toHaveLength(messy);
+		const duplicates = tutorial.run("list_duplicates", {}).result as unknown[];
+		expect(duplicates).toHaveLength(pairs);
+	});
+
+	it("shows the messy song first in a Songs list sorted by artist", () => {
+		const tutorial = createFakeBackend("tutorial", "cleanUp");
+		const [first] = [...songsOf(tutorial)].sort(
+			(a, b) =>
+				a.artist.localeCompare(b.artist) ||
+				a.album.localeCompare(b.album) ||
+				a.path.localeCompare(b.path),
+		);
+		expect(first?.album).toBe("");
+		expect(tutorial.run("get_library_view", {}).result).toBe("songs");
+	});
+
+	it("looks up the messy song's title, artist and album, and writes what is taken", () => {
+		const tutorial = lookingUp("cleanUp");
+		const messy = messySongOf(tutorial);
+		const found = tutorial.run("tags_lookup", { paths: [messy?.path] }).result as Lookup[];
+		const changes = found[0]?.outcome.candidates?.[0]?.changes ?? [];
+		expect(changes.map((change) => change.field)).toEqual(["title", "artist", "album"]);
+
+		const edits = Object.fromEntries(changes.map((change) => [change.field, change.to]));
+		tutorial.run("tags_write_many", { items: [{ path: messy?.path, edits }] });
+		const written = songsOf(tutorial).find((song) => song.id === messy?.id);
+		expect([written?.title, written?.artist, written?.album]).toEqual(Object.values(edits));
+		expect(messySongOf(tutorial)).toBeUndefined();
+	});
+
+	it.each<[string, Record<string, string>, string, string | undefined]>([
+		["a title", { title: "New title" }, "title", "New title"],
+		["an album", { album: "New album" }, "album", "New album"],
+		["a label, kept in the other fields", { label: "A label" }, "label", "A label"],
+	])("tags_write sets %s", (_, edits, field, expected) => {
+		const tutorial = createFakeBackend("tutorial", "cleanUp");
+		const [song] = songsOf(tutorial);
+		tutorial.run("tags_write", { paths: [song?.path], edits });
+		const read = tutorial.run("tags_read", { paths: [song?.path] }).result as {
+			fields: Record<string, { value: string | null }>;
+		};
+		expect(read.fields[field]?.value).toBe(expected);
+	});
+
+	it("changes a song's picture when a looked-up cover is used", () => {
+		const tutorial = createFakeBackend("tutorial", "cleanUp");
+		const messy = messySongOf(tutorial);
+		expect(tutorial.coverOf(String(messy?.id))).toBeNull();
+		const release = "22222222-2222-4222-8222-000000000000";
+		tutorial.run("tags_lookup_cover", { paths: [messy?.path], release });
+		expect(tutorial.coverOf(String(messy?.id))).toBe(release);
+		expect(tutorial.coverOf("not-a-song")).toBeUndefined();
+	});
+
+	it("empties the duplicates once the spare copy is moved to the Trash", () => {
+		const tutorial = createFakeBackend("tutorial", "cleanUp");
+		const [group] = tutorial.run("list_duplicates", {}).result as {
+			tracks: { path: string }[];
+		}[];
+		const [keep, spare] = group?.tracks ?? [];
+		tutorial.run("trash_duplicates", {
+			groups: [{ keep: keep?.path, trash: [spare?.path] }],
+		});
+		expect(tutorial.run("list_duplicates", {}).result).toEqual([]);
+	});
+});
+
+describe("the tutorial's organise chapter", () => {
+	interface Counted {
+		id: number;
+		trackCount: number;
+	}
+	const listed = (tutorial: FakeBackend, command: string) =>
+		tutorial.run(command, {}).result as Counted[];
+
+	it.each<[ChapterId, number, number, number]>([
+		["cleanUp", 0, 0, 0],
+		["organise", 0, 0, 0],
+		["analyse", 1, 1, 1],
+		["export", 1, 1, 1],
+	])("%s: %i tag, %i playlist, %i smart playlist waiting", (start, tags, playlists, smart) => {
+		const tutorial = createFakeBackend("tutorial", start);
+		expect(listed(tutorial, "list_tags")).toHaveLength(tags);
+		expect(listed(tutorial, "list_playlists")).toHaveLength(playlists);
+		expect(tutorial.run("smart_playlists", {}).result).toHaveLength(smart);
+	});
+
+	it.each<[ChapterId, number]>([
+		["organise", 0],
+		["analyse", 1],
+	])("%s: the tag and the playlist hold %i song", (start, held) => {
+		const tutorial = createFakeBackend("tutorial", start);
+		const counts = [...listed(tutorial, "list_tags"), ...listed(tutorial, "list_playlists")];
+		expect(counts.every((entry) => entry.trackCount === held)).toBe(true);
+	});
+
+	it("tags a song and fills a playlist as the steps ask", () => {
+		const tutorial = createFakeBackend("tutorial", "organise");
+		const [song] = tutorial.run("list_tracks", {}).result as { id: number }[];
+		tutorial.run("create_tag", { name: "Opener" });
+		tutorial.run("tag_tracks", { name: "Opener", trackIds: [song?.id] });
+		const playlist = tutorial.run("create_playlist", { name: "Set", scope: "shared" })
+			.result as number;
+		tutorial.run("add_to_playlist", { playlistId: playlist, trackIds: [song?.id] });
+		expect(listed(tutorial, "list_tags").map((tag) => tag.trackCount)).toEqual([1]);
+		expect(listed(tutorial, "list_playlists").map((entry) => entry.trackCount)).toEqual([1]);
+	});
+});
+
+describe("the tutorial's analyse chapter", () => {
+	interface Analysed {
+		analyzed: boolean;
+		bpm: number | null;
+		key: string | null;
+	}
+	const songsOf = (tutorial: FakeBackend) => tutorial.run("list_tracks", {}).result as Analysed[];
+
+	it.each<[ChapterId, boolean]>([
+		["analyse", false],
+		["grid", true],
+		["export", true],
+	])("%s: songs analysed %s, with BPM and key found when they are", (start, analysed) => {
+		const songs = songsOf(createFakeBackend("tutorial", start));
+		expect(songs.every((song) => song.analyzed)).toBe(analysed);
+		expect(songs.some((song) => song.bpm !== null && song.key !== null)).toBe(analysed);
+	});
+
+	it("has no failures to show before the songs are analysed", () => {
+		const tutorial = createFakeBackend("tutorial", "analyse");
+		expect(tutorial.run("analysis_failures", {}).result).toEqual([]);
+	});
+
+	it("works through the songs one at a time, then leaves none to analyse", () => {
+		const tutorial = createFakeBackend("tutorial", "analyse");
+		const total = songsOf(tutorial).length;
+		const run = tutorial.analysisRun({});
+		expect(run?.paths).toHaveLength(total);
+		run?.finishSong(0);
+		expect(songsOf(tutorial).filter((song) => song.analyzed)).toHaveLength(1);
+		for (let index = 1; index < total; index += 1) {
+			run?.finishSong(index);
+		}
+		expect(songsOf(tutorial).every((song) => song.analyzed)).toBe(true);
+		expect(tutorial.analysisRun({})?.paths).toEqual([]);
+	});
+
+	it("has no timed analysis outside the tutorial", () => {
+		expect(createFakeBackend("full").analysisRun({})).toBeNull();
+	});
+});
+
+describe("the tutorial's grid chapter", () => {
+	interface Gridded {
+		id: number;
+		edited: { grid: boolean };
+	}
+	interface KeptCue {
+		slot: number | null;
+	}
+	const songsOf = (tutorial: FakeBackend) => tutorial.run("list_tracks", {}).result as Gridded[];
+	const cuesOf = (tutorial: FakeBackend, trackId: number) =>
+		tutorial.run("track_cues", { trackId }).result as KeptCue[];
+
+	it.each<[ChapterId, number, number]>([
+		["grid", 0, 0],
+		["backUp", 1, 1],
+		["export", 1, 1],
+	])("%s: %s songs with an edited grid, %s with a cue", (start, editedGrids, withCues) => {
+		const tutorial = createFakeBackend("tutorial", start);
+		const songs = songsOf(tutorial);
+		expect(songs.filter((song) => song.edited.grid)).toHaveLength(editedGrids);
+		expect(songs.filter((song) => cuesOf(tutorial, song.id).length > 0)).toHaveLength(withCues);
+	});
+
+	it("keeps the grid and cues the deck saves", () => {
+		const tutorial = createFakeBackend("tutorial", "grid");
+		const [song] = songsOf(tutorial);
+		const trackId = song?.id;
+		tutorial.run("set_beat_grid", { trackId, gridBpm: 120, firstBeat: 0, barOffset: 0 });
+		tutorial.run("set_track_cues", {
+			trackId,
+			cues: [{ slot: 0, start: 12, name: "", color: "", main: false }],
+		});
+		expect(songsOf(tutorial)[0]?.edited.grid).toBe(true);
+		expect(cuesOf(tutorial, Number(trackId))).toEqual([expect.objectContaining({ slot: 0 })]);
+		const analysis = tutorial.run("track_analysis", { trackId }).result as { firstBeat: number };
+		expect(analysis.firstBeat).toBe(0);
+	});
+});
+
+describe("the tutorial's back it up chapter", () => {
+	interface Synced {
+		syncedCount: number;
+	}
+	interface Listed {
+		id: number;
+	}
+	const songsOf = (tutorial: FakeBackend) => tutorial.run("list_tracks", {}).result as Synced[];
+	const destinationsOf = (tutorial: FakeBackend) =>
+		tutorial.run("list_sync_targets", {}).result as Listed[];
+	const runsOf = (tutorial: FakeBackend) => tutorial.run("sync_history", {}).result as Listed[];
+	const A_FOLDER = { tailnet: "tail1234.ts.net", machine: "studio-nas", path: ["Music"] };
+
+	it.each<[ChapterId, number, number, boolean]>([
+		["home", 0, 0, false],
+		["grid", 0, 0, false],
+		["backUp", 0, 0, false],
+		["export", 1, 1, true],
+	])("%s: %s destinations, %s synced runs, songs sent %s", (start, destinations, runs, sent) => {
+		const tutorial = createFakeBackend("tutorial", start);
+		expect(destinationsOf(tutorial)).toHaveLength(destinations);
+		expect(runsOf(tutorial)).toHaveLength(runs);
+		const songs = songsOf(tutorial);
+		expect(songs.length > 0 && songs.every((song) => song.syncedCount > 0)).toBe(sent);
+	});
+
+	it("lists a new destination's songs for review, then sends them as a run", () => {
+		const tutorial = createFakeBackend("tutorial", "backUp");
+		const songs = songsOf(tutorial).length;
+		const id = tutorial.run("add_sync_target", { target: A_FOLDER }).result as number;
+		expect(destinationsOf(tutorial).map((destination) => destination.id)).toEqual([id]);
+		const scan = tutorial.run("sync_scan", { targetId: id }).result as {
+			planId: string;
+			plan: { actions: { id: number; kind: string }[] };
+		};
+		expect(scan.plan.actions).toHaveLength(songs);
+		const work = tutorial.syncWork({
+			planIds: [scan.planId],
+			actionIds: scan.plan.actions.map((action) => action.id),
+		});
+		expect(work.map((destination) => destination.files.length)).toEqual([songs]);
+		for (const destination of work) {
+			for (const index of destination.files.keys()) {
+				destination.finishFile(index);
+			}
+			expect(destination.finish()).toMatchObject({ uploaded: songs, failedTotal: 0 });
+		}
+		expect(runsOf(tutorial)).toHaveLength(1);
+		expect(songsOf(tutorial).every((song) => song.syncedCount > 0)).toBe(true);
+	});
+
+	it("sends nothing when no change is ticked", () => {
+		const tutorial = createFakeBackend("tutorial", "backUp");
+		tutorial.run("add_sync_target", { target: A_FOLDER });
+		expect(tutorial.syncWork({ planIds: ["plan-1"], actionIds: [] })).toEqual([]);
+	});
+
+	it("has no timed sync outside the tutorial", () => {
+		expect(createFakeBackend("full").syncWork({ planIds: ["plan-1"], actionIds: [1] })).toEqual([]);
+	});
+
+	it.each<[ChapterId, string[]]>([
+		["cleanUp", []],
+		["organise", ["song_tags"]],
+		["analyse", ["song_tags", "tag", "track_tag", "playlist", "playlist_track", "smart_playlist"]],
+		[
+			"backUp",
+			["song_tags", "tag", "track_tag", "playlist", "playlist_track", "smart_playlist", "analysis"],
+		],
+	])("%s: the History page lists these kinds of edit", (start, kinds) => {
+		const tutorial = createFakeBackend("tutorial", start);
+		const entries = tutorial.run("edit_history", { query: { limit: 200 } }).result as {
+			kind: string;
+		}[];
+		expect([...new Set(entries.map((entry) => entry.kind))].sort()).toEqual([...kinds].sort());
+	});
+});
+
+describe("the tutorial's export chapter", () => {
+	interface Drive {
+		mount: string;
+		hasLibrary: boolean;
+		freeBytes: number;
+	}
+	interface Diff {
+		playlists: { name: string; change: string; songs: number }[];
+		copy: unknown[];
+		delete: unknown[];
+	}
+	const FIRST_SET_ONLY = {
+		playlists: [1],
+		tags: [],
+		tagOnly: [],
+		smart: [],
+		usbMode: "add",
+		usbOutputs: {
+			rekordbox: true,
+			serato: false,
+			virtualDj: false,
+			gemini: false,
+			playlistFolders: false,
+			rekordboxFormats: { deviceLibrary: true, oneLibrary: true },
+		},
+		usbFolderFileNames: [{ tag: "fileName" }],
+	};
+	const drivesOf = (tutorial: FakeBackend) => tutorial.run("usb_drives", {}).result as Drive[];
+	const exportedOf = (tutorial: FakeBackend) =>
+		tutorial.run("usb_export_selection", { driveId: "usb-7C2A-11F0" }).result;
+
+	it.each<[ChapterId, number]>([
+		["home", 0],
+		["import", 0],
+		["backUp", 1],
+		["export", 1],
+	])("%s: %s drive plugged in, nothing exported to it", (start, drives) => {
+		const tutorial = createFakeBackend("tutorial", start);
+		expect(drivesOf(tutorial)).toHaveLength(drives);
+		expect(exportedOf(tutorial)).toBeNull();
+	});
+
+	it("has exported nothing to a rekordbox file, whatever chapter it starts at", () => {
+		const tutorial = createFakeBackend("tutorial", "export");
+		expect(tutorial.run("activity_history", { source: "rekordbox" }).result).toEqual([]);
+	});
+
+	it("lists only the chosen playlists as new in the review", () => {
+		const tutorial = createFakeBackend("tutorial", "export");
+		const diff = tutorial.run("usb_export_preview", {
+			mount: USB_MOUNT,
+			selection: FIRST_SET_ONLY,
+		}).result as Diff;
+		expect(diff.playlists).toEqual(
+			[{ name: "First set", change: "added", songs: 1 }].map((expected) =>
+				expect.objectContaining(expected),
+			),
+		);
+		expect(diff.copy).toHaveLength(1);
+		expect(diff.delete).toEqual([]);
+	});
+
+	it("puts the chosen playlists on the stick, records it, and loses the stick when ejected", () => {
+		const tutorial = createFakeBackend("tutorial", "export");
+		const [before] = drivesOf(tutorial);
+		expect(before?.hasLibrary).toBe(false);
+		const run = tutorial.usbExportRun({ mount: USB_MOUNT, selection: FIRST_SET_ONLY });
+		expect(run?.songs).toHaveLength(1);
+		expect(exportedOf(tutorial)).toBeNull();
+		expect(run?.finish()).toMatchObject({ copied: 1, playlists: 1, rekordbox: true });
+		expect(exportedOf(tutorial)).toEqual(FIRST_SET_ONLY);
+		const [after] = drivesOf(tutorial);
+		expect(after?.hasLibrary).toBe(true);
+		expect(after?.freeBytes).toBeLessThan(before?.freeBytes ?? 0);
+		tutorial.run("usb_eject", { mount: USB_MOUNT });
+		expect(drivesOf(tutorial)).toEqual([]);
+	});
+
+	it("has no timed export outside the tutorial", () => {
+		expect(
+			createFakeBackend("full").usbExportRun({ mount: USB_MOUNT, selection: FIRST_SET_ONLY }),
+		).toBeNull();
 	});
 });

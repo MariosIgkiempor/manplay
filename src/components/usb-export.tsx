@@ -60,6 +60,7 @@ import { baseName } from "#/lib/fs-path.ts";
 import { WELL } from "#/lib/page-layout.ts";
 import { useLibraryHome, useTracks } from "#/lib/queries.ts";
 import { trackHasTag } from "#/lib/tag-tree.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { exportSteps, outputProblems, outputResults } from "#/lib/usb-outputs.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
 import { useUsbDrives, useUsbLibrary } from "#/lib/use-usb.ts";
@@ -655,7 +656,11 @@ function ReviewSplitButton({ x }: { x: ExportState }) {
 	const busy = x.review.isPending;
 	return (
 		<ButtonGroup>
-			<Button onClick={() => x.review.mutate()} disabled={x.count === 0 || busy}>
+			<Button
+				onClick={() => x.review.mutate()}
+				disabled={x.count === 0 || busy}
+				{...tourTarget("usb-review")}
+			>
 				{busy ? "Checking the drive…" : `Review ${plural(x.count, "playlist")}`}
 			</Button>
 			<MenuRoot>
@@ -741,6 +746,7 @@ function Footer({ x, onClose }: { x: ExportState; onClose: () => void }) {
 							variant={x.review.data.delete.length > 0 ? "destructive" : "default"}
 							onClick={() => x.run.mutate()}
 							disabled={x.run.isPending}
+							{...tourTarget("usb-run")}
 						>
 							{x.run.isPending ? "Exporting…" : confirmLabel(x.selection.usbMode, x.review.data)}
 						</Button>
@@ -765,6 +771,7 @@ export function UsbExportButton({ drive }: { drive: UsbDrive }) {
 				open ? detail.close() : detail.open({ kind: "usbExport", mount: drive.mount })
 			}
 			disabled={!drive.writable}
+			{...tourTarget("usb-export")}
 		>
 			<HardDriveUpload /> Export to drive…
 		</Button>

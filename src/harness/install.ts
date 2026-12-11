@@ -1,11 +1,25 @@
-import { emit } from "@tauri-apps/api/event";
+import { isTauri } from "@tauri-apps/api/core";
+import type { EventCallback } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import { createFakeBackend, type FakeBackend, SCENARIOS, type Scenario } from "./fake-backend.ts";
+import type { ApplySummary, UsbExportProgress } from "#/lib/api.ts";
+import { type Backend, replaceBackend } from "#/lib/backend.ts";
+import type { ChapterId } from "#/lib/tutorial.ts";
+import { exportSteps } from "#/lib/usb-outputs.ts";
+import {
+	type AnalysisRun,
+	createFakeBackend,
+	type FakeBackend,
+	SCENARIOS,
+	type Scenario,
+	type SyncWork,
+	type UsbExportRun,
+} from "./fake-backend.ts";
 import { hashText, LIBRARY_ROOT } from "./fake-library.ts";
 
 /**
- * Puts the fake backend where Tauri's would be, so the app runs in a plain browser. Loaded only
- * by `vite --mode harness` (see `src/client.tsx` and `docs/harness.md`).
+ * Puts the fake backend where Tauri's would be: for `vite --mode harness`, the app in a plain
+ * browser (`docs/harness.md`), and for the tutorial's sandbox inside the desktop app
+ * (`src/client.tsx`).
  */
 
 const SCENARIO_KEY = "manplay-harness-scenario";
@@ -38,7 +52,6 @@ export interface CommandFault {
 
 interface HarnessWindow {
 	__harness?: HarnessHandle;
-	__TAURI_INTERNALS__?: { convertFileSrc?: (path: string, protocol?: string) => string };
 }
 
 function readScenario(): Scenario {
@@ -115,6 +128,10 @@ function fileUrl(backend: FakeBackend, path: string, protocol: string): string {
 		return coverUrl(path);
 	}
 	if (protocol === "art") {
+		const own = backend.coverOf(path);
+		if (own !== undefined) {
+			return own === null ? "harness-no-art:" : coverUrl(own);
+		}
 		const album = albumOf(backend, path);
 		// One album in nine has no cover, so the placeholder is on screen too.
 		return album === null || hashText(album) % 9 === 0 ? "harness-no-art:" : coverUrl(album);
@@ -123,14 +140,170 @@ function fileUrl(backend: FakeBackend, path: string, protocol: string): string {
 	return silentAudioUrl(Math.round((track?.durationMs ?? 200_000) / 1000));
 }
 
-export function installFakeBackend(): void {
-	const scenario = readScenario();
-	const backend = createFakeBackend(scenario);
+/** Events the fake backend's driver sends, delivered to the app's listeners by name. */
+function createEventBus() {
+	const listeners = new Map<string, Set<EventCallback<unknown>>>();
+	return {
+		listen(event: string, handler: EventCallback<unknown>) {
+			const named = listeners.get(event) ?? new Set();
+			named.add(handler);
+			listeners.set(event, named);
+			return Promise.resolve(() => {
+				named.delete(handler);
+			});
+		},
+		emit(event: string, payload: unknown) {
+			for (const handler of listeners.get(event) ?? []) {
+				handler({ event, id: 0, payload });
+			}
+			return Promise.resolve();
+		},
+	};
+}
+
+/** How long the made-up analysis takes in all: long enough to watch the pill fill. */
+const ANALYSIS_TOTAL_MS = 4000;
+
+/**
+ * Works through the tutorial's analysis song by song, sending the progress events the real
+ * backend sends (`analysis-progress`, then `analysis-finished`), and stopping on `cancel`.
+ */
+function createAnalysisDriver(backend: FakeBackend, events: ReturnType<typeof createEventBus>) {
+	let cancelled = false;
+	const work = async (run: AnalysisRun) => {
+		const total = run.paths.length;
+		const report = (songsDone: number) =>
+			events.emit("analysis-progress", {
+				phase: "analyzing",
+				done: songsDone,
+				total,
+				failed: 0,
+				current: run.paths[songsDone - 1] ?? null,
+			});
+		cancelled = false;
+		await report(0);
+		let finished = 0;
+		while (finished < total && !cancelled) {
+			await new Promise((resolve) => setTimeout(resolve, ANALYSIS_TOTAL_MS / total));
+			run.finishSong(finished);
+			finished += 1;
+			await report(finished);
+		}
+		await events.emit("analysis-finished", null);
+		return { analyzed: finished, failed: 0, cancelled: total - finished, tags: null };
+	};
+	return {
+		/**
+		 * Answers `analyze_tracks` over time and notes `cancel_analysis`; `null` for any other
+		 * command, and for an analysis the backend answers at once.
+		 */
+		answer: (command: string, args: Record<string, unknown>) => {
+			if (command === "cancel_analysis") {
+				cancelled = true;
+			}
+			const run = command === "analyze_tracks" ? backend.analysisRun(args) : null;
+			return run === null ? null : work(run);
+		},
+	};
+}
+
+/** How long the made-up sync takes in all: long enough to watch its pill fill. */
+const SYNC_TOTAL_MS = 4000;
+
+/**
+ * Sends the tutorial's songs to its destination a file at a time, with the `sync-progress` events
+ * the real backend sends, and answers `sync_apply` when the last one is there.
+ */
+function createSyncDriver(backend: FakeBackend, events: ReturnType<typeof createEventBus>) {
+	const work = async (destinations: readonly SyncWork[]) => {
+		const summaries: ApplySummary[] = [];
+		for (const destination of destinations) {
+			const total = destination.files.length;
+			const report = (done: number) =>
+				events.emit("sync-progress", {
+					targetId: destination.targetId,
+					done,
+					total,
+					failed: 0,
+					current: destination.files[Math.max(0, done - 1)] ?? "",
+				});
+			await report(0);
+			for (let index = 0; index < total; index += 1) {
+				await new Promise((resolve) => setTimeout(resolve, SYNC_TOTAL_MS / total));
+				destination.finishFile(index);
+				// The last report ends the job, so the run is written before it is sent.
+				if (index + 1 < total) {
+					await report(index + 1);
+				}
+			}
+			summaries.push(destination.finish());
+			await report(total);
+		}
+		return summaries;
+	};
+	return {
+		/** Answers `sync_apply` over time; `null` for any other command, or a sync with nothing to send. */
+		answer: (command: string, args: Record<string, unknown>) => {
+			const destinations = command === "sync_apply" ? backend.syncWork(args) : [];
+			return destinations.length === 0 ? null : work(destinations);
+		},
+	};
+}
+
+/** How long the made-up export to the stick takes in all: long enough to read its steps. */
+const USB_EXPORT_TOTAL_MS = 4000;
+
+/**
+ * Writes the tutorial's export step by step, sending the `usb-export-progress` events the real
+ * backend sends, and answers `export_to_usb` when the stick holds the playlists.
+ */
+function createUsbExportDriver(events: ReturnType<typeof createEventBus>) {
+	const work = async (run: UsbExportRun) => {
+		// The tutorial's library lives on a shared folder, so the page lists the download step too.
+		const steps = exportSteps(run.outputs, true);
+		const stepMs = USB_EXPORT_TOTAL_MS / steps.length;
+		const report = (
+			phase: UsbExportProgress["phase"],
+			done: number,
+			total: number,
+			current: string,
+		) => events.emit("usb-export-progress", { phase, done, total, current });
+		for (const [phase, label] of steps) {
+			if (phase === "copying") {
+				const total = run.songs.length;
+				for (let done = 0; done < total; done += 1) {
+					await report(phase, done, total, run.songs[done] ?? label);
+					await new Promise((resolve) => setTimeout(resolve, stepMs / total));
+				}
+			} else {
+				await report(phase, 0, 1, label);
+				await new Promise((resolve) => setTimeout(resolve, stepMs));
+			}
+		}
+		return run.finish();
+	};
+	return {
+		/** Answers `export_to_usb` over time; `null` for any other command, and outside the tutorial. */
+		answer: (backend: FakeBackend, command: string, args: Record<string, unknown>) => {
+			const run = command === "export_to_usb" ? backend.usbExportRun(args) : null;
+			return run === null ? null : work(run);
+		},
+	};
+}
+
+/**
+ * Runs the app on the fake backend: from the scenario the harness chose, or the tutorial's
+ * library built up to the chapter it starts at.
+ */
+export function installFakeBackend(tutorialStart?: ChapterId): void {
+	const scenario = tutorialStart === undefined ? readScenario() : "tutorial";
+	const backend = createFakeBackend(scenario, tutorialStart);
+	const events = createEventBus();
 	const handle: HarnessHandle = {
 		scenario,
 		unhandled: [],
 		calls: [],
-		emit: (event, payload) => emit(event, payload),
+		emit: events.emit,
 		setScenario: (next) => {
 			window.sessionStorage.setItem(SCENARIO_KEY, next);
 			window.location.reload();
@@ -145,31 +318,43 @@ export function installFakeBackend(): void {
 			faults.set(command, fault);
 		}
 	};
-	mockWindows("main");
-	mockIPC(
-		async (command, args) => {
-			handle.calls.push(command);
-			const fault = faults.get(command);
-			if (fault?.delayMs) {
-				await new Promise((resolve) => setTimeout(resolve, fault.delayMs));
-			}
-			if (fault?.error !== undefined) {
-				throw new Error(fault.error);
-			}
-			const payload = typeof args === "object" && !ArrayBuffer.isView(args) ? args : {};
-			const answer = backend.run(command, payload as Record<string, unknown>);
-			if (!answer.handled) {
-				handle.unhandled.push(command);
-				throw new Error(`harness: the fake backend has no answer for "${command}"`);
-			}
-			return answer.result;
-		},
-		{ shouldMockEvents: true },
-	);
-	const harnessWindow = window as HarnessWindow;
-	harnessWindow.__harness = handle;
-	if (harnessWindow.__TAURI_INTERNALS__) {
-		harnessWindow.__TAURI_INTERNALS__.convertFileSrc = (path, protocol = "asset") =>
-			fileUrl(backend, path, protocol);
+	const analysisDriver = createAnalysisDriver(backend, events);
+	const syncDriver = createSyncDriver(backend, events);
+	const usbExportDriver = createUsbExportDriver(events);
+	const answer = async (command: string, args: unknown) => {
+		handle.calls.push(command);
+		const fault = faults.get(command);
+		if (fault?.delayMs) {
+			await new Promise((resolve) => setTimeout(resolve, fault.delayMs));
+		}
+		if (fault?.error !== undefined) {
+			throw new Error(fault.error);
+		}
+		const payload = typeof args === "object" && args && !ArrayBuffer.isView(args) ? args : {};
+		const timed =
+			analysisDriver.answer(command, payload as Record<string, unknown>) ??
+			syncDriver.answer(command, payload as Record<string, unknown>) ??
+			usbExportDriver.answer(backend, command, payload as Record<string, unknown>);
+		if (timed !== null) {
+			return timed;
+		}
+		const answered = backend.run(command, payload as Record<string, unknown>);
+		if (!answered.handled) {
+			handle.unhandled.push(command);
+			throw new Error(`harness: the fake backend has no answer for "${command}"`);
+		}
+		return answered.result;
+	};
+	const fakeBackend: Backend = {
+		invoke: answer,
+		listen: events.listen,
+		convertFileSrc: (path, protocol = "asset") => fileUrl(backend, path, protocol),
+	};
+	replaceBackend(fakeBackend);
+	if (!isTauri()) {
+		// In a plain browser, Tauri's own modules (the window, the updater) need an IPC to call.
+		mockWindows("main");
+		mockIPC(answer, { shouldMockEvents: true });
 	}
+	(window as HarnessWindow).__harness = handle;
 }

@@ -15,6 +15,7 @@ import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { PAGE_ART, WELL_ROWS } from "#/lib/page-layout.ts";
 import type { DestinationService } from "#/lib/places.ts";
 import { useSyncTargets } from "#/lib/queries.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useRekordbox } from "#/lib/use-rekordbox.ts";
 import { space, useUsbDrives } from "#/lib/use-usb.ts";
 
@@ -85,6 +86,7 @@ function Pick() {
 							<button
 								type="button"
 								onClick={() => void navigate({ to: "/export/add", search: { service: s.id } })}
+								{...(s.id === "tailscale" ? tourTarget("destination-tailscale") : {})}
 								className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40"
 							>
 								<BrandIcon brand={s.brand} className="size-9" />

@@ -8,6 +8,9 @@ import { FolderLibraryWatch } from "#/components/shared-library.tsx";
 import { StatusBarHost, StatusScopeProvider } from "#/components/status-bar.tsx";
 import { StatusNotices } from "#/components/status-notices.tsx";
 import { SyncScanEvents } from "#/components/sync-scan-events.tsx";
+import { TutorialCrossing } from "#/components/tutorial-crossing.tsx";
+import { TutorialLaunch } from "#/components/tutorial-entries.tsx";
+import { TutorialSandboxLayer } from "#/components/tutorial-layer.tsx";
 import { StatusSlotContext } from "#/context/detail-context.ts";
 import { DetailProvider } from "#/context/detail-provider.tsx";
 import { JobsProvider } from "#/context/jobs-provider.tsx";
@@ -61,6 +64,9 @@ function RootDocument({ children }: { children: ReactNode }) {
 															<AutoRefresh />
 															<SyncScanEvents />
 															<FolderLibraryWatch />
+															<TutorialLaunch />
+															<TutorialSandboxLayer />
+															<TutorialCrossing />
 															<Shell>{children}</Shell>
 															<StatusBarHost
 																setSlot={setStatusSlot}

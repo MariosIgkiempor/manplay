@@ -75,6 +75,7 @@ import {
 	type TapReading,
 	tapTempo,
 } from "#/lib/tap-tempo.ts";
+import { TOUR_KEEP_CLEAR, tourTarget } from "#/lib/tutorial-script.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { useAutosave } from "#/lib/unsaved.tsx";
 import { useAnalysisProgress } from "#/lib/use-analysis-progress.ts";
@@ -394,6 +395,7 @@ function Editor({
 			<section
 				aria-label="Beat grid and cues"
 				data-deck
+				{...TOUR_KEEP_CLEAR}
 				className={cn(DECK_COLUMNS, "dark relative bg-neutral-950 text-neutral-200")}
 			>
 				<DeckControls
@@ -694,6 +696,7 @@ function DownbeatButton({ onDownbeat, children }: { onDownbeat: () => void; chil
 			<button
 				type="button"
 				data-hint={title}
+				{...tourTarget("deck-set-one")}
 				onClick={onDownbeat}
 				className={cn(half, "rounded-l-md px-2")}
 			>
@@ -868,6 +871,7 @@ function WaveformCorner({
 				type="button"
 				aria-pressed={metronomeOn}
 				aria-label="Metronome"
+				{...tourTarget("deck-metronome")}
 				data-hint={
 					metronomeOn
 						? `Metronome: on. Clicks on every beat of the grid while the song plays${metronomeKey}.`

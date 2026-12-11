@@ -83,6 +83,7 @@ export function SidebarSmartPlaylists() {
 				action={
 					<AddButton
 						label="New smart playlist"
+						tour="smart-add"
 						className={HOVER_ACTION}
 						onClick={() => {
 							setClosed(false);

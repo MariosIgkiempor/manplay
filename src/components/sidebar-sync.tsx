@@ -40,6 +40,7 @@ import { useClashes, useSyncScans, useSyncTargets } from "#/lib/queries.ts";
 import { CLASHES_ANCHOR } from "#/lib/settings-sections.ts";
 import { type GroupRows, groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
 import { type DestinationStatus, destinationStatus } from "#/lib/sync-status.ts";
+import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 import { useAddImportFolder, useImportFolders, useImportNewCount } from "#/lib/use-import.ts";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
 import { useRekordbox } from "#/lib/use-rekordbox.ts";
@@ -92,6 +93,7 @@ function ChildRow({
 	shared,
 	trailing,
 	hoverAction,
+	tour,
 	onOpen,
 }: {
 	brand: Brand;
@@ -105,6 +107,7 @@ function ChildRow({
 	trailing?: ReactNode;
 	/** A button shown over the trailing state while the row is hovered. */
 	hoverAction?: ReactNode;
+	tour?: TourTarget;
 	onOpen: () => void;
 }) {
 	return (
@@ -113,6 +116,7 @@ function ChildRow({
 				type="button"
 				data-hint={title ?? label}
 				{...pageRow(label)}
+				{...(tour === undefined ? {} : tourTarget(tour))}
 				onClick={onOpen}
 				className={cn(rowBase, "text-left outline-none", dim && "opacity-60")}
 				style={{ paddingLeft: `${CHILD_PAD}px` }}
@@ -184,6 +188,7 @@ function EjectButton({ drive }: { drive: UsbDrive }) {
 			aria-label={failed ?? `Eject ${drive.name}`}
 			data-hint={failed ?? "Eject"}
 			disabled={eject.isPending}
+			{...tourTarget("usb-eject")}
 			onClick={() => eject.mutate()}
 			className={cn(
 				iconButton,
@@ -402,6 +407,7 @@ function ExportItems({ rows }: { rows: GroupRows }) {
 					active={Boolean(matchRoute({ to: "/export/usb", search: { mount: d.mount } }))}
 					trailing={formatBytes(d.freeBytes)}
 					hoverAction={<EjectButton drive={d} />}
+					tour="usb-drive"
 					onOpen={() => void navigate({ to: "/export/usb", search: { mount: d.mount } })}
 				/>
 			))}
@@ -487,6 +493,7 @@ export function SidebarSync() {
 				action={
 					<AddButton
 						label="Add destination"
+						tour="destination-add"
 						onClick={() => void navigate({ to: "/export/add", search: {} })}
 						className={HOVER_ACTION}
 					/>

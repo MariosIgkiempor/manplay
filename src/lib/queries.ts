@@ -264,7 +264,12 @@ export function useTagMove() {
 	});
 }
 
-export const cuesKey = (trackId: number) => ["track-cues", trackId] as const;
+export const CUES_KEY_PREFIX = ["track-cues"] as const;
+export const cuesKey = (trackId: number) => [...CUES_KEY_PREFIX, trackId] as const;
+
+/** Whether cues as read from the cache hold a hot cue (A–H), not only a memory cue. */
+export const cuesHaveHotCue = (cues: unknown): boolean =>
+	Array.isArray(cues) && cues.some((cue: { slot: number | null }) => cue.slot !== null);
 
 /** A song's hot and memory cues; `trackId` null asks for nothing. */
 export function useTrackCues(trackId: number | null) {

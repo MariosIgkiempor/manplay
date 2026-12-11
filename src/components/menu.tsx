@@ -11,6 +11,7 @@ import type { ReactElement, ReactNode } from "react";
 import { ContextMenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
 import { menuItem, popup, submenuTrigger } from "#/lib/menu-styles.ts";
 import { keyLabel } from "#/lib/platform.ts";
+import type { TourTarget } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
 
 export interface MenuAction {
@@ -21,6 +22,8 @@ export interface MenuAction {
 	shortcut?: string;
 	destructive?: boolean;
 	disabled?: boolean;
+	/** The tutorial's name for this row, to light it up. */
+	tour?: TourTarget;
 }
 
 /** A row that opens more rows, e.g. "Move to". */
@@ -87,6 +90,7 @@ export function MenuItems({ items }: { items: readonly MenuEntry[] }) {
 				key={item.label}
 				className={cn(menuItem, item.destructive && "text-destructive")}
 				disabled={item.disabled ?? false}
+				data-tour={item.tour}
 				onSelect={() => {
 					// An action that returns a promise (one that asks first) would hold the menu open
 					// over its own question until answered; the menu closes as soon as it is picked.

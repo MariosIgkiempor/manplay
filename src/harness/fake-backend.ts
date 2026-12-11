@@ -1,6 +1,8 @@
 import type {
+	ApplySummary,
 	DeleteHold,
 	DuplicateGroup,
+	EditHistoryEntry,
 	EditHistoryQuery,
 	ExportSelection,
 	FileRemoval,
@@ -10,16 +12,30 @@ import type {
 	ImportFolderId,
 	ItemKind,
 	LibraryChangeBatch,
+	ReleaseId,
+	RunFile,
 	Scope,
 	SmartListing,
 	SmartPlaylist,
 	SmartRules,
+	SyncAction,
+	SyncRun,
+	SyncTarget,
 	Tag,
 	Track,
 	TrackAnalysis,
+	UsbDiff,
+	UsbDrive,
+	UsbExportReport,
+	UsbFormats,
+	UsbLibrary,
+	UsbOutputs,
 } from "#/lib/api.ts";
+import type { Cue } from "#/lib/cues.ts";
 import { tagIconSchema } from "#/lib/item-labels.ts";
-import { tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
+import { TAG_SEP, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
+import { CHAPTER_IDS, type ChapterId } from "#/lib/tutorial.ts";
+import { buildTutorialEditHistory } from "./fake-history.ts";
 import {
 	buildAnalysis,
 	buildPlaylists,
@@ -42,6 +58,9 @@ import {
 	buildRunFiles,
 	buildSyncHistory,
 	buildTargets,
+	buildTutorialDuplicates,
+	buildTutorialImportScan,
+	buildUploadActions,
 	buildUsbLibrary,
 	CLASHES,
 	DEFAULT_SELECTION,
@@ -58,6 +77,7 @@ import {
 	REKORDBOX_STATUS,
 	relOf,
 	STREAMED_REMOVAL_WITHOUT_FILE,
+	tutorialDuplicatePath,
 	USB_DRIVES,
 	USB_FORMATS,
 } from "./fake-places.ts";
@@ -72,9 +92,19 @@ import {
  * `full`: a library with every source and destination set up. `empty`: a first launch.
  * `large`: `full` with about 1,400 songs, for how the app holds up at a real library's size.
  */
-export type Scenario = "full" | "empty" | "large" | "newer-library";
+export type Scenario = "full" | "empty" | "large" | "newer-library" | "tutorial";
 
-export const SCENARIOS: readonly Scenario[] = ["full", "empty", "large", "newer-library"];
+/**
+ * `tutorial`: a first launch with the made-up library's songs waiting in Downloads. Importing,
+ * analysing and editing change it, so the tutorial can build a library step by step.
+ */
+export const SCENARIOS: readonly Scenario[] = [
+	"full",
+	"empty",
+	"large",
+	"newer-library",
+	"tutorial",
+];
 
 /** How many times `large` repeats the library. */
 const LARGE_COPIES = 12;
@@ -117,11 +147,112 @@ interface State {
 	analysis: { keyFormat: "musical" | "camelot"; replaceEdits: boolean };
 	/** Paths sent to the Trash: files from the Files page and copies of duplicates. */
 	trashed: Set<string>;
+	/** The tutorial's library: imports and analysis change it, instead of being made up. */
+	tutorial: boolean;
+	/** Songs waiting in Downloads to be imported, in the tutorial. */
+	pending: Track[];
+	/** What analysis finds for each song, by id, in the tutorial. */
+	found: Map<number, Pick<Track, "bpm" | "key">>;
+	/** What an online lookup finds for the tutorial's messy songs, by id. */
+	cleanTags: Map<number, CleanTags>;
+	/**
+	 * The cover each song shows in place of its album's, by id: a release's picture, or none. Set
+	 * where the tutorial needs a song's cover to change.
+	 */
+	covers: Map<number, ReleaseId | null>;
+	/** Grids saved in the grid editor, by track id, so an edit stays edited. */
+	grids: Map<number, SavedGrid>;
+	/** Cues saved in the grid editor, by track id. */
+	cues: Map<number, Cue[]>;
+	/** The tutorial's destinations: it starts with none, and adding one puts it here. */
+	destinations: SyncTarget[];
+	/** The tutorial's finished syncs, newest first. */
+	syncRuns: SyncRun[];
+	/** Mounts of the drives the tutorial has ejected: they stop being listed. */
+	ejectedDrives: Set<string>;
 }
 
-function createState(scenario: Scenario): State {
+type SavedGrid = Pick<TrackAnalysis, "gridBpm" | "firstBeat" | "barOffset">;
+
+/** The tags a lookup finds for a song that came in messy. */
+type CleanTags = Pick<Track, "title" | "artist" | "album">;
+
+/** The release whose picture the tutorial's cover search offers first. */
+const FIRST_COVER_RELEASE = "22222222-2222-4222-8222-000000000000" as ReleaseId;
+
+/** A song as it arrives with its tags typed by hand: lowercase, underscores, no album. */
+const messy = (track: Track): Track => ({
+	...track,
+	title: `${track.title.toLowerCase().replaceAll(" ", "_")} (free dl)`,
+	artist: track.artist.toLowerCase(),
+	album: "",
+	fields: { ...track.fields, artist: track.artist.toLowerCase() },
+});
+
+/** The song a Songs list sorted by artist opens with: the one the tutorial makes messy. */
+function firstSongListed(tracks: readonly Track[]): Track | undefined {
+	return [...tracks].sort(
+		(a, b) =>
+			a.artist.localeCompare(b.artist) ||
+			a.album.localeCompare(b.album) ||
+			a.path.localeCompare(b.path),
+	)[0];
+}
+
+/** A song as it arrives from Downloads: no tags of the library's, not analysed. */
+const unsorted = (track: Track): Track => ({
+	...track,
+	tags: [],
+	analyzed: false,
+	bpm: null,
+	key: null,
+	edited: { bpm: false, key: false, grid: false },
+	syncedCount: 0,
+});
+
+/** The Tailscale folder the tutorial's backup goes to. */
+const TUTORIAL_DESTINATION: Pick<SyncTarget, "tailnet" | "machine" | "path"> = {
+	tailnet: "tail1234.ts.net",
+	machine: "studio-nas",
+	path: ["Music"],
+};
+
+/** A destination the tutorial added: part of the made-up shared library, so no question is asked. */
+const tutorialDestination = (
+	id: number,
+	spec: Pick<SyncTarget, "tailnet" | "machine" | "path">,
+): SyncTarget => ({
+	...spec,
+	id,
+	syncedTracks: 0,
+	libsync: true,
+	libraryName: "Booth Library",
+});
+
+/** A finished first sync of `songs` songs, as the destination's history lists it. */
+function finishedSyncRun(id: number, target: SyncTarget, songs: number): SyncRun {
+	return {
+		id,
+		targetId: target.id,
+		tailnet: target.tailnet,
+		machine: target.machine,
+		path: target.path,
+		startedAt: NOW - 200,
+		finishedAt: NOW - 10,
+		uploaded: songs,
+		skipped: 0,
+		failed: 0,
+		deleted: 0,
+		firstError: null,
+		errors: [],
+		batch: id,
+	};
+}
+
+function createState(scenario: Scenario, tutorialStart: ChapterId): State {
 	const newerLibrary = scenario === "newer-library";
-	const setUp = scenario !== "empty" && !newerLibrary;
+	const tutorial = scenario === "tutorial";
+	const setUp = scenario !== "empty" && !newerLibrary && !tutorial;
 	const tracks = setUp ? buildTracks(scenario === "large" ? LARGE_COPIES : 1) : [];
 	return {
 		newerLibrary,
@@ -147,6 +278,166 @@ function createState(scenario: Scenario): State {
 		ignored: new Map(),
 		analysis: { keyFormat: "camelot", replaceEdits: false },
 		trashed: new Set(),
+		ejectedDrives: new Set(),
+		...(tutorial
+			? tutorialState(tutorialStart)
+			: {
+					tutorial: false,
+					pending: [],
+					found: new Map(),
+					cleanTags: new Map(),
+					covers: new Map(),
+					grids: new Map(),
+					cues: new Map(),
+					destinations: [],
+					syncRuns: [],
+				}),
+	};
+}
+
+const TUTORIAL_TAG_NAME = "Warm-up";
+
+/**
+ * What the Organise chapter leaves: one tag and one playlist holding `song`, and a smart
+ * playlist that picks up the tag; nothing before it.
+ */
+function organisedLibrary(song: Track | undefined): Pick<State, "tags" | "playlists" | "smart"> {
+	if (song === undefined) {
+		return { tags: [], playlists: [], smart: [] };
+	}
+	const tag = buildTags([{ ...song, tags: [TUTORIAL_TAG_NAME] }]).find(
+		(candidate) => candidate.name === TUTORIAL_TAG_NAME,
+	);
+	const [smart] = buildSmartPlaylists();
+	return {
+		tags: tag === undefined ? [] : [{ ...tag, id: 1, icon: null, scope: "shared" }],
+		playlists: [
+			{
+				playlist: {
+					id: 1,
+					name: "First set",
+					trackCount: 1,
+					scope: "shared",
+					hidden: false,
+					held: false,
+					kept: false,
+					exportName: null,
+				},
+				trackIds: [song.id],
+			},
+		],
+		smart:
+			smart === undefined
+				? []
+				: [
+						{
+							...smart,
+							name: TUTORIAL_TAG_NAME,
+							rules: { ...smart.rules, added: null, allTags: [TUTORIAL_TAG_NAME] },
+						},
+					],
+	};
+}
+
+/** What the Fix the grid chapter leaves: `song`'s beat 1 on the downbeat and a cue on pad A. */
+function gridFixedLibrary(song: Track | undefined): Pick<State, "grids" | "cues"> {
+	if (song === undefined) {
+		return { grids: new Map(), cues: new Map() };
+	}
+	return {
+		grids: new Map([[song.id, { gridBpm: song.bpm, firstBeat: 0, barOffset: 0 }]]),
+		cues: new Map([[song.id, [{ slot: 0, start: 32.4, name: "", color: "", main: false }]]]),
+	};
+}
+
+/** What the Back it up chapter leaves: one destination and a finished first sync to it. */
+function backedUpLibrary(done: boolean, songs: number): Pick<State, "destinations" | "syncRuns"> {
+	if (!done) {
+		return { destinations: [], syncRuns: [] };
+	}
+	const destination = tutorialDestination(NAS_TARGET_ID, TUTORIAL_DESTINATION);
+	return { destinations: [destination], syncRuns: [finishedSyncRun(1, destination, songs)] };
+}
+
+/**
+ * The tutorial's library as the chapters before `start` leave it: at the first, the songs wait
+ * in Downloads and nothing else is going on; later, the folder is chosen, the songs imported, and
+ * so on, so any chapter can be started on its own.
+ */
+function tutorialState(
+	start: ChapterId,
+): Pick<
+	State,
+	| "tutorial"
+	| "root"
+	| "tracks"
+	| "pending"
+	| "found"
+	| "deleteHold"
+	| "libraryChanges"
+	| "fileRemovals"
+	| "cleanTags"
+	| "covers"
+	| "trashed"
+	| "settings"
+	| "tags"
+	| "playlists"
+	| "smart"
+	| "grids"
+	| "cues"
+	| "destinations"
+	| "syncRuns"
+> {
+	const finished = (chapter: ChapterId) =>
+		CHAPTER_IDS.indexOf(chapter) < CHAPTER_IDS.indexOf(start);
+	const arrived = buildTracks(1);
+	const untidy = firstSongListed(arrived);
+	const cleanTags = new Map(
+		untidy === undefined
+			? []
+			: [[untidy.id, { title: untidy.title, artist: untidy.artist, album: untidy.album }]],
+	);
+	// Songs come in with hand-typed tags until the clean-up chapter has fixed them.
+	const downloads = finished("cleanUp")
+		? arrived
+		: arrived.map((track) => (track.id === untidy?.id ? messy(track) : track));
+	const spareCopy = tutorialDuplicatePath(arrived);
+	const analysed = (track: Track): Track =>
+		finished("analyse")
+			? { ...unsorted(track), analyzed: true, bpm: track.bpm, key: track.key }
+			: unsorted(track);
+	const gridFixed = (track: Track): Track =>
+		finished("grid") && track.id === untidy?.id
+			? { ...track, edited: { ...track.edited, grid: true } }
+			: track;
+	const backedUp = (track: Track): Track =>
+		finished("backUp") ? { ...track, syncedCount: 1 } : track;
+	const organised = (track: Track): Track =>
+		finished("organise") && track.id === untidy?.id
+			? { ...track, tags: [TUTORIAL_TAG_NAME] }
+			: track;
+	return {
+		tutorial: true,
+		root: finished("home") ? LIBRARY_ROOT : null,
+		tracks: finished("import")
+			? downloads.map(analysed).map(gridFixed).map(organised).map(backedUp)
+			: [],
+		...organisedLibrary(finished("organise") ? untidy : undefined),
+		pending: finished("import") ? [] : downloads.map(unsorted),
+		found: new Map(downloads.map((track) => [track.id, { bpm: track.bpm, key: track.key }])),
+		cleanTags,
+		// The messy song has no cover until the clean-up gives it one.
+		covers: new Map(
+			untidy === undefined ? [] : [[untidy.id, finished("cleanUp") ? FIRST_COVER_RELEASE : null]],
+		),
+		trashed: new Set(spareCopy !== null && finished("cleanUp") ? [spareCopy] : []),
+		...gridFixedLibrary(finished("grid") ? untidy : undefined),
+		...backedUpLibrary(finished("backUp"), arrived.length),
+		// The Songs view, where a list of songs can be pointed at.
+		settings: new Map([["library_view", "songs"]]),
+		deleteHold: null,
+		libraryChanges: [],
+		fileRemovals: [],
 	};
 }
 
@@ -419,7 +710,10 @@ function settleStreamed(state: State, choice: unknown): null {
 
 /** The groups of duplicates still holding two or more copies outside the Trash. */
 function untrashedDuplicates(state: State): DuplicateGroup[] {
-	return buildDuplicates(state.tracks)
+	const groups = state.tutorial
+		? buildTutorialDuplicates(state.tracks)
+		: buildDuplicates(state.tracks);
+	return groups
 		.map((group) => ({ ...group, tracks: group.tracks.filter((t) => !state.trashed.has(t.path)) }))
 		.filter((group) => group.tracks.length > 1);
 }
@@ -450,13 +744,15 @@ function trashFiles(state: State, paths: readonly string[]) {
 }
 
 function libraryCommands(state: State): Record<string, Command> {
+	// Files gone missing are made up for the screens; the tutorial's library has none.
+	const madeUpTroubles = () => state.tracks.length > 0 && !state.tutorial;
 	return {
 		list_tracks: () => state.tracks,
 		get_library_root: () => state.root,
 		newer_library: () =>
 			state.newerLibrary ? { found: SCHEMA_VERSION + 1, supported: SCHEMA_VERSION } : null,
-		library_status: () => ({ missing: state.tracks.length > 0 ? 2 : 0, graceDays: 30 }),
-		list_missing: () => buildMissing(state.tracks).filter(() => state.tracks.length > 0),
+		library_status: () => ({ missing: madeUpTroubles() ? 2 : 0, graceDays: 30 }),
+		list_missing: () => buildMissing(state.tracks).filter(madeUpTroubles),
 		list_duplicates: () => (state.tracks.length > 0 ? untrashedDuplicates(state) : []),
 		trash_duplicates: (args) => {
 			const groups = (args.get("groups") ?? []) as { keep: string; trash: string[] }[];
@@ -475,7 +771,10 @@ function libraryCommands(state: State): Record<string, Command> {
 		},
 		list_carry_candidates: () => [],
 		carry_over: () => ({ tags: 0, playlists: 0, edits: 0 }),
-		scan_library: () => state.tracks.length,
+		scan_library: (args) => {
+			state.root = text(args.get("root")) || LIBRARY_ROOT;
+			return state.tracks.length;
+		},
 		rescan_library: () => (state.root === null ? null : state.tracks.length),
 		reset_library: () => (state.root === null ? null : state.tracks.length),
 		audit_library: () => (state.tracks.length > 0 ? buildAuditIssues(state.tracks) : []),
@@ -538,8 +837,7 @@ function libraryCommands(state: State): Record<string, Command> {
 
 function analysisCommands(state: State): Record<string, Command> {
 	const trackOf = (args: Args) => state.tracks.find((track) => track.id === args.get("trackId"));
-	// Grids saved in the grid editor, by track id, so an edit stays edited.
-	const grids = new Map<number, Pick<TrackAnalysis, "gridBpm" | "firstBeat" | "barOffset">>();
+	const { grids, cues } = state;
 	const analysisOf = (args: Args) => {
 		const track = trackOf(args);
 		const analysis = track ? buildAnalysis(track) : null;
@@ -549,6 +847,7 @@ function analysisCommands(state: State): Record<string, Command> {
 	const setBeatGrid = (args: Args) => {
 		const track = trackOf(args);
 		if (track) {
+			track.edited = { ...track.edited, grid: true };
 			const bpm = args.get("gridBpm");
 			grids.set(track.id, {
 				gridBpm: typeof bpm === "number" ? bpm : null,
@@ -564,25 +863,30 @@ function analysisCommands(state: State): Record<string, Command> {
 		set_analysis_settings: (args) => {
 			state.analysis = args.get("settings") as State["analysis"];
 		},
+		// In the tutorial a song not analysed yet is waiting, not failed.
 		analysis_failures: () =>
 			state.tracks
-				.filter((track) => !track.analyzed)
+				.filter((track) => !track.analyzed && !state.tutorial)
 				.slice(0, 1)
 				.map((track) => ({ path: track.path, error: "could not decode the audio" })),
 		save_analysis_to_files: () => ({ written: 0, unchanged: state.tracks.length, failed: [] }),
-		analyze_tracks: () => ({ analyzed: 0, failed: 0, cancelled: 0, tags: null }),
+		analyze_tracks: (args) => analyzeTracks(state, args),
 		set_tempo_key: () => FIX_NOTHING,
 		track_analysis: analysisOf,
 		set_beat_grid: setBeatGrid,
+		set_track_cues: (args) => {
+			cues.set(count(args.get("trackId")), args.get("cues") as Cue[]);
+		},
 		track_cues: (args) =>
-			count(args.get("trackId")) % 2 === 0
+			cues.get(count(args.get("trackId"))) ??
+			(state.tutorial || count(args.get("trackId")) % 2 === 0
 				? []
 				: [
 						{ slot: null, start: 0.3, name: "", color: "", main: true },
 						{ slot: 0, start: 32.4, name: "Intro", color: "#2bd4a0", main: false },
 						{ slot: 1, start: 96.1, name: "Drop", color: "#f2545b", main: false },
 						{ slot: 2, start: 160.6, name: "Break", color: "#4d9df7", main: false },
-					],
+					]),
 	};
 }
 
@@ -704,6 +1008,47 @@ function coverSearch(state: State, paths: string[]) {
 	};
 }
 
+/** The songs at or under any of `paths`. */
+function songsUnder(state: State, paths: readonly string[]): Track[] {
+	return state.tracks.filter((track) => paths.some((path) => isWithin(track.path, path)));
+}
+
+/** Writes each item's edits (field to value, empty clears) to the songs under its paths. */
+function writeTags(state: State, items: readonly { paths: string[]; edits: unknown }[]) {
+	let fixed = 0;
+	for (const { paths, edits } of items) {
+		const wanted = Object.entries((edits ?? {}) as Record<string, string>);
+		for (const track of songsUnder(state, paths)) {
+			for (const [field, value] of wanted) {
+				writeTagField(track, field, value);
+			}
+			fixed += 1;
+		}
+	}
+	return { fixed, failed: [] };
+}
+
+/** Sets one tag of `track`: the fields the list shows directly, any other in `fields`. */
+function writeTagField(track: Track, field: string, value: string) {
+	if (field === "title" || field === "artist" || field === "album") {
+		track[field] = value;
+	}
+	if (value === "") {
+		delete track.fields[field];
+	} else {
+		track.fields[field] = value;
+	}
+}
+
+/** Sets `release`'s front cover on the songs under `paths`, as `tags_lookup_cover` does. */
+function setLookedUpCover(state: State, paths: readonly string[], release: ReleaseId) {
+	const songs = songsUnder(state, paths);
+	for (const track of songs) {
+		state.covers.set(track.id, release);
+	}
+	return { ...COVER_NOTHING, fixed: songs.length };
+}
+
 /**
  * A made-up lookup: every song gets an outcome, cycling through a sure match, an unsure one with
  * a second candidate, and no match, so the review shows each kind.
@@ -730,6 +1075,36 @@ function previewTags(state: State, paths: string[], edits: unknown) {
 	return { total: songs.length, files };
 }
 
+/** A sure match for a song that came in messy: its title, artist and album put right. */
+function messySongOutcome(track: Track, clean: CleanTags) {
+	const release = "11111111-1111-4111-8111-000000000100";
+	const differing = (["title", "artist", "album"] as const).filter(
+		(field) => track[field] !== clean[field],
+	);
+	return {
+		path: track.path,
+		hasCover: false,
+		outcome: {
+			kind: "matched",
+			candidates: [
+				{
+					recording: "00000000-0000-4000-8000-000000000100",
+					release,
+					cover: null,
+					confidence: 100,
+					likely: true,
+					fields: { ...clean, label: "Night Shift Records" },
+					changes: differing.map((field) => ({
+						field,
+						from: track[field] === "" ? null : track[field],
+						to: clean[field],
+					})),
+				},
+			],
+		},
+	};
+}
+
 function lookupSongs(state: State, paths: string[]) {
 	if (state.services.get("lookup") !== "on") {
 		throw new Error(LOOKUP_OFF);
@@ -738,6 +1113,10 @@ function lookupSongs(state: State, paths: string[]) {
 		paths.some((p) => t.path === p || t.path.startsWith(`${p}/`)),
 	);
 	return songs.map((track, index) => {
+		const clean = state.cleanTags.get(track.id);
+		if (clean !== undefined && track.album === "") {
+			return messySongOutcome(track, clean);
+		}
 		const release = (confidence: number) =>
 			`11111111-1111-4111-8111-${String(confidence).padStart(12, "0")}`;
 		const candidate = (confidence: number, likely: boolean, album: string) => ({
@@ -824,8 +1203,16 @@ function tagCommands(state: State): Record<string, Command> {
 			state.defaultScope = args.get("scope") === "local" ? "local" : "shared";
 		},
 		tags_read: (args) => tagView(state, strings(args.get("paths"))),
-		tags_write: () => FIX_NOTHING,
-		tags_write_many: () => FIX_NOTHING,
+		tags_write: (args) =>
+			writeTags(state, [{ paths: strings(args.get("paths")), edits: args.get("edits") }]),
+		tags_write_many: (args) =>
+			writeTags(
+				state,
+				((args.get("items") ?? []) as { path: string; edits: unknown }[]).map((item) => ({
+					paths: [item.path],
+					edits: item.edits,
+				})),
+			),
 		tags_set_cover: () => COVER_NOTHING,
 		tags_restore_covers: () => FIX_NOTHING,
 		tags_preview: (args) => previewTags(state, strings(args.get("paths")), args.get("edits")),
@@ -841,7 +1228,8 @@ function tagCommands(state: State): Record<string, Command> {
 		discogs_token_forget: () => {
 			state.discogsToken = false;
 		},
-		tags_lookup_cover: () => COVER_NOTHING,
+		tags_lookup_cover: (args) =>
+			setLookedUpCover(state, strings(args.get("paths")), text(args.get("release")) as ReleaseId),
 		cover_search: (args) => coverSearch(state, strings(args.get("paths"))),
 		tag_values: (args) => tagValues(state, text(args.get("field"))),
 		tag_values_migrate: (args) => {
@@ -958,19 +1346,165 @@ function jellyfinCommands(state: State): Record<string, Command> {
 	};
 }
 
+/** The tutorial's destinations, each holding as many songs as have been sent to it. */
+function tutorialTargets(state: State): SyncTarget[] {
+	const sent = state.tracks.filter((track) => track.syncedCount > 0).length;
+	return state.destinations.map((destination) => ({ ...destination, syncedTracks: sent }));
+}
+
+/** The destinations the library shows: the tutorial's own, or the made-up ones once it has songs. */
+function destinationsOf(state: State): SyncTarget[] {
+	if (state.tutorial) {
+		return tutorialTargets(state);
+	}
+	return state.tracks.length > 0 ? buildTargets(state.tracks) : [];
+}
+
+/** What a sync to the destination would change: the tutorial sends every song, the rest has made-up work. */
+function plannedActions(state: State, targetId: number): SyncAction[] {
+	if (state.tutorial) {
+		return buildUploadActions(
+			state.tracks.filter((track) => track.syncedCount === 0),
+			targetId,
+		);
+	}
+	return targetId === NAS_TARGET_ID ? buildNasActions(state.tracks) : [];
+}
+
+/** Adds the Tailscale folder the tutorial's user picked, and answers with its id. */
+function addTutorialTarget(state: State, args: Args): number {
+	const picked = (args.get("target") ?? {}) as Partial<
+		Pick<SyncTarget, "tailnet" | "machine" | "path">
+	>;
+	const id = Math.max(0, ...state.destinations.map((destination) => destination.id)) + 1;
+	state.destinations.push(
+		tutorialDestination(id, {
+			tailnet: picked.tailnet ?? TUTORIAL_DESTINATION.tailnet,
+			machine: picked.machine ?? TUTORIAL_DESTINATION.machine,
+			path: picked.path ?? TUTORIAL_DESTINATION.path,
+		}),
+	);
+	return id;
+}
+
+/** Every song a finished tutorial sync sent, as the run's file list shows them. */
+function tutorialRunFiles(state: State, runId: number): RunFile[] {
+	if (!state.syncRuns.some((run) => run.id === runId)) {
+		return [];
+	}
+	return state.tracks
+		.filter((track) => track.syncedCount > 0)
+		.map((track, n) => ({
+			n,
+			kind: "upload",
+			path: relOf(track).join("/"),
+			from: null,
+			size: track.size,
+			error: null,
+		}));
+}
+
+/** The shared library's edit history: the tutorial's own work, or the made-up one. */
+function editsOf(state: State): EditHistoryEntry[] {
+	if (!state.tutorial) {
+		return buildEditHistory(state.tracks);
+	}
+	const tagsBeforeFix = new Map<number, Pick<Track, "title" | "artist" | "album">>();
+	for (const id of state.cleanTags.keys()) {
+		const track = state.tracks.find((candidate) => candidate.id === id);
+		if (track !== undefined && track.album !== "") {
+			const { title, artist, album } = messy(track);
+			tagsBeforeFix.set(id, { title, artist, album });
+		}
+	}
+	return buildTutorialEditHistory({
+		tracks: state.tracks,
+		tags: state.tags,
+		playlists: state.playlists,
+		smart: state.smart,
+		tagsBeforeFix,
+		firstBeats: new Map([...state.grids].map(([id, grid]) => [id, grid.firstBeat])),
+	});
+}
+
+/**
+ * One tutorial sync to one destination, worked through a file at a time, so the page can send
+ * progress between files the way the real backend does.
+ */
+export interface SyncWork {
+	targetId: number;
+	/** Where each song to send goes on the destination, in the order they are sent. */
+	files: readonly string[];
+	/** Marks the song at `index` as sent. */
+	finishFile: (index: number) => void;
+	/** Writes the run into the destination's history and answers as `sync_apply` does. */
+	finish: () => ApplySummary;
+}
+
+/** What `sync_apply` with `args` would send, destination by destination; nothing outside the tutorial. */
+function syncWorkOf(state: State, args: Args): SyncWork[] {
+	if (!state.tutorial) {
+		return [];
+	}
+	const planIds = new Set(strings(args.get("planIds")));
+	const chosen = new Set(numbers(args.get("actionIds")));
+	return state.destinations.flatMap((destination) => {
+		if (!planIds.has(`plan-${destination.id}`)) {
+			return [];
+		}
+		const unsent = state.tracks.filter((track) => track.syncedCount === 0);
+		const songs = buildUploadActions(unsent, destination.id).flatMap((action, index) =>
+			chosen.has(action.id) && unsent[index] !== undefined ? [unsent[index]] : [],
+		);
+		if (songs.length === 0) {
+			return [];
+		}
+		const startedAt = Math.floor(Date.now() / 1000);
+		return [
+			{
+				targetId: destination.id,
+				files: songs.map((song) => relOf(song).join("/")),
+				finishFile: (index) => {
+					const song = songs[index];
+					if (song !== undefined) {
+						song.syncedCount = 1;
+					}
+				},
+				finish: () => {
+					state.syncRuns.unshift({
+						...finishedSyncRun(state.syncRuns.length + 1, destination, songs.length),
+						startedAt,
+						finishedAt: Math.floor(Date.now() / 1000),
+					});
+					return {
+						targetId: destination.id,
+						name: [destination.machine, ...destination.path].join(" / "),
+						uploaded: songs.length,
+						moved: 0,
+						deleted: 0,
+						updated: 0,
+						merged: 0,
+						sidecarsRemoved: 0,
+						failed: [],
+						failedTotal: 0,
+						backupDir: null,
+					};
+				},
+			},
+		];
+	});
+}
+
 function syncCommands(state: State): Record<string, Command> {
 	// Removing a destination takes it off the list, so the sidebar shows it go.
 	const removedTargets = new Set<unknown>();
-	const targets = () =>
-		(state.tracks.length > 0 ? buildTargets(state.tracks) : []).filter(
-			(target) => !removedTargets.has(target.id),
-		);
+	const targets = () => destinationsOf(state).filter((target) => !removedTargets.has(target.id));
 	const scanOf = (targetId: unknown) => {
 		const target = targets().find((candidate) => candidate.id === targetId);
 		if (!target) {
 			return null;
 		}
-		const busy = targetId === NAS_TARGET_ID;
+		const busy = targetId === NAS_TARGET_ID && !state.tutorial;
 		const rules = state.ignored.get(target.id) ?? [];
 		const covers = (rule: IgnoreRule, rel: readonly string[]) => {
 			const own = rule.rel.join("/").toLowerCase();
@@ -978,7 +1512,7 @@ function syncCommands(state: State): Record<string, Command> {
 			return rule.scope === "file" ? path === own : path.startsWith(`${own}/`);
 		};
 		const hidden = (rel: readonly string[]) => rules.some((rule) => covers(rule, rel));
-		const allActions = busy ? buildNasActions(state.tracks) : [];
+		const allActions = plannedActions(state, target.id);
 		const actions = allActions.filter((a) => !(a.kind === "delete" && hidden(a.rel)));
 		const allMissing = busy
 			? [
@@ -1044,14 +1578,18 @@ function syncCommands(state: State): Record<string, Command> {
 			: [];
 	return {
 		list_sync_targets: targets,
-		add_sync_target: () => NAS_TARGET_ID,
+		add_sync_target: (args) => (state.tutorial ? addTutorialTarget(state, args) : NAS_TARGET_ID),
 		add_r2_target: () => R2_TARGET_ID,
-		sync_history: () => (state.tracks.length > 0 ? buildSyncHistory() : []),
-		sync_run_files: (args) => buildRunFiles(count(args.get("runId"))),
+		sync_history: () =>
+			state.tutorial ? state.syncRuns : state.tracks.length > 0 ? buildSyncHistory() : [],
+		sync_run_files: (args) =>
+			state.tutorial
+				? tutorialRunFiles(state, count(args.get("runId")))
+				: buildRunFiles(count(args.get("runId"))),
 		edit_history: (args) => {
 			const query = (args.get("query") ?? {}) as Partial<EditHistoryQuery>;
 			const limit = query.limit ?? 200;
-			return buildEditHistory(state.tracks)
+			return editsOf(state)
 				.filter((e) => query.trackId === undefined || e.song?.trackId === query.trackId)
 				.filter((e) => query.device === undefined || e.device.id === query.device)
 				.filter((e) => query.batch === undefined || e.batch === query.batch)
@@ -1060,7 +1598,7 @@ function syncCommands(state: State): Record<string, Command> {
 				.slice(0, limit);
 		},
 		edit_history_devices: () => {
-			const all = buildEditHistory(state.tracks);
+			const all = editsOf(state);
 			const devices = new Map<string, HistoryDeviceEdits>();
 			for (const e of all) {
 				const known = devices.get(e.device.id);
@@ -1072,8 +1610,11 @@ function syncCommands(state: State): Record<string, Command> {
 			}
 			return [...devices.values()].sort((a, b) => b.edits - a.edits);
 		},
+		// The tutorial has exported nothing to a rekordbox file, so its history of those is empty.
 		activity_history: (args) =>
-			state.tracks.length > 0 ? buildActivity(text(args.get("source"))) : [],
+			state.tracks.length > 0 && !(state.tutorial && args.get("source") === "rekordbox")
+				? buildActivity(text(args.get("source")))
+				: [],
 		sync_scans: () => ({
 			scans: targets().map((target) => {
 				const scan = scanOf(target.id);
@@ -1240,7 +1781,8 @@ function exportCommands(state: State): Record<string, Command> {
 	};
 	const none = { path: null, exportedAt: null, playlists: 0, tracks: 0, error: null };
 	return {
-		rekordbox_status: () => (configured() ? REKORDBOX_STATUS : none),
+		// The tutorial has set up no rekordbox file: its chapters add their own destinations.
+		rekordbox_status: () => (configured() && !state.tutorial ? REKORDBOX_STATUS : none),
 		rekordbox_set_path: (args) => (args.get("path") === null ? none : REKORDBOX_STATUS),
 		rekordbox_export: () => REKORDBOX_STATUS,
 		rekordbox_selection: () => selection("rekordbox"),
@@ -1260,57 +1802,76 @@ function exportCommands(state: State): Record<string, Command> {
 						})),
 					}
 				: null,
-		usb_drives: () => (configured() ? USB_DRIVES : []),
-		usb_library: () => buildUsbLibrary(state.tracks),
-		usb_formats: () => USB_FORMATS,
-		usb_backups: () => ({ count: 3, bytes: 18_400_000, latest: "2026-11-15-221530" }),
+		usb_drives: () => (state.tutorial ? tutorialDrives(state) : configured() ? USB_DRIVES : []),
+		usb_library: () =>
+			state.tutorial ? tutorialDriveLibrary(state) : buildUsbLibrary(state.tracks),
+		usb_formats: () => (state.tutorial ? tutorialDriveFormats(state) : USB_FORMATS),
+		usb_backups: () =>
+			state.tutorial
+				? { count: 0, bytes: 0, latest: null }
+				: { count: 3, bytes: 18_400_000, latest: "2026-11-15-221530" },
 		usb_delete_backups: () => ({ count: 1, bytes: 6_100_000, latest: "2026-11-15-221530" }),
-		usb_export_selection: () => selection("usb"),
+		// The tutorial's stick is empty: nothing was exported to it until the chapter does.
+		usb_export_selection: () =>
+			state.tutorial ? (state.selections.get("usb") ?? null) : selection("usb"),
 		usb_edit_playlists: () => ({ library: buildUsbLibrary(state.tracks), created: null }),
 		usb_reset: () => 4,
-		usb_export_preview: () => usbDiff(state),
-		export_to_usb: () => ({
-			copied: 6,
-			alreadyThere: 36,
-			bytesCopied: 71_200_000,
-			analyzed: 6,
-			regridded: 0,
-			playlists: 4,
-			playlistsRemoved: 0,
-			songsDeleted: 0,
-			bytesFreed: 0,
-			libraryTracks: 48,
-			backup: "PIONEER/manplay-backup/2026-11-21-101500",
-			rekordbox: true,
-			deviceLibrary: true,
-			oneLibrary: true,
-			oneLibraryError: null,
-			seratoCrates: 3,
-			seratoCratesRemoved: 0,
-			seratoError: null,
-			virtualDjLists: null,
-			virtualDjListsRemoved: 0,
-			virtualDjError: null,
-			gemini: null,
-			geminiError: null,
-			playlistFolders: null,
-			playlistFoldersError: null,
-			failed: [],
-		}),
+		usb_export_preview: (args) =>
+			state.tutorial ? tutorialUsbDiff(state, selectionArg(args)) : usbDiff(state),
+		usb_eject: (args) => {
+			if (state.tutorial) {
+				state.ejectedDrives.add(text(args.get("mount")));
+			}
+			return null;
+		},
+		export_to_usb: (args) =>
+			state.tutorial ? tutorialUsbExport(state, selectionArg(args)).finish() : MADE_UP_USB_REPORT,
 	};
 }
 
+/** What a drive export reports outside the tutorial: made up, whatever was chosen. */
+const MADE_UP_USB_REPORT: UsbExportReport = {
+	copied: 6,
+	alreadyThere: 36,
+	bytesCopied: 71_200_000,
+	analyzed: 6,
+	regridded: 0,
+	playlists: 4,
+	playlistsRemoved: 0,
+	songsDeleted: 0,
+	bytesFreed: 0,
+	libraryTracks: 48,
+	backup: "PIONEER/manplay-backup/2026-11-21-101500",
+	rekordbox: true,
+	deviceLibrary: true,
+	oneLibrary: true,
+	oneLibraryError: null,
+	seratoCrates: 3,
+	seratoCratesRemoved: 0,
+	seratoError: null,
+	virtualDjLists: null,
+	virtualDjListsRemoved: 0,
+	virtualDjError: null,
+	gemini: null,
+	geminiError: null,
+	playlistFolders: null,
+	playlistFoldersError: null,
+	failed: [],
+};
+
+const usbSongRef = (track: Track) => ({
+	title: track.title,
+	artist: track.artist,
+	album: track.album,
+	bpm: track.bpm,
+	key: track.key,
+	durationSecs: Math.round((track.durationMs ?? 0) / 1000),
+	trackId: track.id,
+	file: null,
+});
+
 function usbDiff(state: State) {
-	const song = (track: Track) => ({
-		title: track.title,
-		artist: track.artist,
-		album: track.album,
-		bpm: track.bpm,
-		key: track.key,
-		durationSecs: Math.round((track.durationMs ?? 0) / 1000),
-		trackId: track.id,
-		file: null,
-	});
+	const song = usbSongRef;
 	const incoming = state.tracks.slice(42, 48).map(song);
 	const leaving = state.tracks.slice(0, 2).map(song);
 	return {
@@ -1347,10 +1908,225 @@ function usbDiff(state: State) {
 	};
 }
 
+/** The selection an export command was sent. */
+const selectionArg = (args: Args): ExportSelection => args.get("selection") as ExportSelection;
+
+/** A playlist an export would write onto a drive, with its songs. */
+interface ChosenPlaylist {
+	name: string;
+	tracks: Track[];
+}
+
+/** The playlists and tags `selection` chooses, as the playlists the drive would hold. */
+function chosenForUsb(state: State, selection: ExportSelection): ChosenPlaylist[] {
+	const fromPlaylists = state.playlists
+		.filter((entry) => selection.playlists.includes(entry.playlist.id))
+		.map((entry) => ({
+			name: entry.playlist.name,
+			tracks: state.tracks.filter((track) => entry.trackIds.includes(track.id)),
+		}));
+	const fromTags = selection.tags.map((tag) => ({
+		// As `tagPlaylistName` names it; that module needs the real backend, which this must not.
+		name: tag.split(TAG_SEP).join(" › "),
+		tracks: state.tracks.filter((track) => trackHasTag(track, tag, "withSubtags")),
+	}));
+	return [...fromPlaylists, ...fromTags];
+}
+
+/** Every song in `chosen`, once. */
+const songsOnUsb = (chosen: readonly ChosenPlaylist[]): Track[] => [
+	...new Map(
+		chosen.flatMap((playlist) => playlist.tracks).map((track) => [track.id, track]),
+	).values(),
+];
+
+const bytesOf = (tracks: readonly Track[]) => tracks.reduce((sum, track) => sum + track.size, 0);
+
+/** What the tutorial's stick holds: what its one export wrote, or nothing. */
+function tutorialDriveHolds(state: State) {
+	const exported = state.selections.get("usb");
+	const chosen = exported === undefined ? [] : chosenForUsb(state, exported);
+	return { exported, chosen, songs: songsOnUsb(chosen) };
+}
+
+/** The tutorial's stick while plugged in: empty until its export, then holding that export. */
+function tutorialDrives(state: State): UsbDrive[] {
+	const [stick] = USB_DRIVES;
+	if (stick === undefined || state.tracks.length === 0 || state.ejectedDrives.has(stick.mount)) {
+		return [];
+	}
+	const { exported, songs } = tutorialDriveHolds(state);
+	return [
+		{
+			...stick,
+			hasLibrary: exported !== undefined,
+			hasOneLibrary: exported !== undefined,
+			freeBytes: stick.freeBytes - bytesOf(songs),
+		},
+	];
+}
+
+function tutorialDriveLibrary(state: State): UsbLibrary {
+	const { chosen, songs } = tutorialDriveHolds(state);
+	return {
+		...buildUsbLibrary(songs),
+		playlists: chosen.map((playlist, index) => ({
+			id: index + 1,
+			parentId: 0,
+			name: playlist.name,
+			isFolder: false,
+			sortOrder: index,
+			trackIds: playlist.tracks.map((track) => track.id),
+		})),
+	};
+}
+
+function tutorialDriveFormats(state: State): UsbFormats {
+	const { exported, chosen, songs } = tutorialDriveHolds(state);
+	if (exported === undefined) {
+		return { ...USB_FORMATS, deviceLibrary: null, oneLibrary: null, serato: null };
+	}
+	const summary = { tracks: songs.length, playlists: chosen.length };
+	const { usbOutputs: outputs } = exported;
+	return {
+		...USB_FORMATS,
+		deviceLibrary: outputs.rekordbox && outputs.rekordboxFormats.deviceLibrary ? summary : null,
+		oneLibrary: outputs.rekordbox && outputs.rekordboxFormats.oneLibrary ? summary : null,
+		serato: outputs.serato ? summary : null,
+		virtualDj: outputs.virtualDj ? summary : null,
+		gemini: outputs.gemini ? summary : null,
+		playlistFolders: outputs.playlistFolders ? summary : null,
+	};
+}
+
+/** What an export of `selection` would change on the tutorial's stick: everything is new. */
+function tutorialUsbDiff(state: State, selection: ExportSelection): UsbDiff {
+	const chosen = chosenForUsb(state, selection);
+	const songs = songsOnUsb(chosen);
+	return {
+		playlists: chosen.map((playlist) => ({
+			name: playlist.name,
+			change: "added",
+			songs: playlist.tracks.length,
+			added: playlist.tracks.map(usbSongRef),
+			removed: [],
+			tracks: playlist.tracks.map(usbSongRef),
+		})),
+		copy: songs.map(usbSongRef),
+		copyBytes: bytesOf(songs),
+		delete: [],
+		deleteBytes: 0,
+	};
+}
+
+/**
+ * One tutorial export to the stick, worked through a step at a time, so the page can send
+ * progress the way the real backend does.
+ */
+export interface UsbExportRun {
+	/** The formats being written, which decide the steps. */
+	outputs: UsbOutputs;
+	/** The songs copied, by file name, in the order they are. */
+	songs: readonly string[];
+	/** Puts the chosen playlists on the stick and answers as `export_to_usb` does. */
+	finish: () => UsbExportReport;
+}
+
+function tutorialUsbExport(state: State, selection: ExportSelection): UsbExportRun {
+	const chosen = chosenForUsb(state, selection);
+	const songs = songsOnUsb(chosen);
+	const { usbOutputs: outputs } = selection;
+	const listsWritten = (on: boolean) => (on ? chosen.length : null);
+	return {
+		outputs,
+		songs: songs.map((song) => relOf(song).join("/")),
+		finish: () => {
+			state.selections.set("usb", selection);
+			return {
+				...MADE_UP_USB_REPORT,
+				copied: songs.length,
+				alreadyThere: 0,
+				bytesCopied: bytesOf(songs),
+				analyzed: outputs.rekordbox ? songs.length : 0,
+				playlists: chosen.length,
+				libraryTracks: songs.length,
+				backup: null,
+				rekordbox: outputs.rekordbox,
+				deviceLibrary: outputs.rekordbox && outputs.rekordboxFormats.deviceLibrary,
+				oneLibrary: outputs.rekordbox && outputs.rekordboxFormats.oneLibrary,
+				seratoCrates: listsWritten(outputs.serato),
+				virtualDjLists: listsWritten(outputs.virtualDj),
+				gemini: outputs.gemini
+					? {
+							tracks: songs.length,
+							playlists: chosen.length,
+							playlistsLeftOut: 0,
+							waveforms: songs.length,
+							covers: 0,
+							unplayable: 0,
+							longPaths: 0,
+							backup: null,
+						}
+					: null,
+				playlistFolders: outputs.playlistFolders
+					? { songs: songs.length, copies: 0, bytesCopied: 0, moved: 0, tooLong: 0, inTheWay: 0 }
+					: null,
+			};
+		},
+	};
+}
+
+/** The songs `analyze_tracks` would analyse: those named, or every one not analysed yet. */
+function songsToAnalyse(state: State, args: Args): Track[] {
+	const asked = new Set(numbers(args.get("trackIds")));
+	return state.tracks.filter((track) => (asked.size === 0 ? !track.analyzed : asked.has(track.id)));
+}
+
+/** Records what analysis found for `track`, as the tutorial's made-up library knows it. */
+function analyseSong(state: State, track: Track) {
+	const found = state.found.get(track.id);
+	Object.assign(track, { analyzed: true, bpm: found?.bpm ?? null, key: found?.key ?? null });
+}
+
+/**
+ * Analyses `trackIds` (every song not analysed yet when none are named) all at once. Only the
+ * tutorial finds anything: the made-up library's songs are analysed already. The harness page
+ * drives the same work over time with `AnalysisRun`.
+ */
+function analyzeTracks(state: State, args: Args) {
+	const chosen = songsToAnalyse(state, args);
+	if (state.tutorial) {
+		for (const track of chosen) {
+			analyseSong(state, track);
+		}
+	}
+	return { analyzed: state.tutorial ? chosen.length : 0, failed: 0, cancelled: 0, tags: null };
+}
+
+/**
+ * One analysis worked through a song at a time, so the page can send progress between songs the
+ * way the real backend does.
+ */
+export interface AnalysisRun {
+	/** Where each song to analyse is, in the order they are worked on. */
+	paths: readonly string[];
+	/** Records the result for the song at `index`. */
+	finishSong: (index: number) => void;
+}
+
+/** Moves the tutorial's songs waiting in Downloads into the library. */
+function importPending(state: State) {
+	const imported = state.pending.length;
+	state.tracks = [...state.tracks, ...state.pending];
+	state.pending = [];
+	return { imported, images: 0, converted: [], covers: 0, failed: [] };
+}
+
 function importCommands(state: State): Record<string, Command> {
-	const configured = () => state.tracks.length > 0;
+	const configured = () => state.tracks.length > 0 || state.tutorial;
 	// Added and removed folders, so the list shows the change.
-	let folders = [...IMPORT_FOLDERS];
+	let folders = state.tutorial ? [] : [...IMPORT_FOLDERS];
+	const scan = () => (state.tutorial ? buildTutorialImportScan(state.pending) : buildImportScan());
 	return {
 		import_folders: () => (configured() ? folders : []),
 		import_add_folder: (args) => {
@@ -1367,9 +2143,12 @@ function importCommands(state: State): Record<string, Command> {
 		import_remove_folder: (args) => {
 			folders = folders.filter((f) => f.id !== args.get("id"));
 		},
-		import_scan: buildImportScan,
-		import_cached: () => (configured() ? buildImportScan() : null),
-		import_run: () => ({ imported: 0, images: 0, converted: [], covers: 0, failed: [] }),
+		import_scan: scan,
+		import_cached: () => (configured() && folders.length > 0 ? scan() : null),
+		import_run: () =>
+			state.tutorial
+				? importPending(state)
+				: { imported: 0, images: 0, converted: [], covers: 0, failed: [] },
 		import_preview: () => `${DOWNLOADS_FOLDER}/preview.mp3`,
 		fs_list: (args) => listFolder(state.tracks, libraryFolder(args.get("path"))),
 		fs_dir_sizes: (args) => folderSizes(state.tracks, libraryFolder(args.get("path"))),
@@ -1428,6 +2207,17 @@ export interface FakeBackend {
 	knows: (command: string) => boolean;
 	trackByPath: (path: string) => Track | undefined;
 	trackById: (id: number) => Track | undefined;
+	/**
+	 * The cover a song shows in place of its album's: a release's picture, `null` for none, and
+	 * `undefined` when the album's own shows. `source` is a song's id or path.
+	 */
+	coverOf: (source: string) => ReleaseId | null | undefined;
+	/** What `analyze_tracks` with `args` would work through; `null` outside the tutorial. */
+	analysisRun: (args: Record<string, unknown>) => AnalysisRun | null;
+	/** What `sync_apply` with `args` would send, per destination; none outside the tutorial. */
+	syncWork: (args: Record<string, unknown>) => SyncWork[];
+	/** What `export_to_usb` with `args` would write; `null` outside the tutorial. */
+	usbExportRun: (args: Record<string, unknown>) => UsbExportRun | null;
 }
 
 /** Commands that only change something the harness does not model: they succeed and do nothing. */
@@ -1450,14 +2240,16 @@ const ACCEPTED = new Set([
 	"tag_value_create",
 	"import_trash",
 	"import_update_folder",
-	"usb_eject",
 	"usb_reveal",
-	"set_track_cues",
 	"plugin:process|restart",
 ]);
 
-export function createFakeBackend(scenario: Scenario): FakeBackend {
-	const state = createState(scenario);
+/** The fake backend for `scenario`; the tutorial's starts at `tutorialStart`'s chapter. */
+export function createFakeBackend(
+	scenario: Scenario,
+	tutorialStart: ChapterId = "home",
+): FakeBackend {
+	const state = createState(scenario, tutorialStart);
 	const commands: Record<string, Command> = {
 		...libraryCommands(state),
 		...analysisCommands(state),
@@ -1481,5 +2273,29 @@ export function createFakeBackend(scenario: Scenario): FakeBackend {
 		knows: (command) => command in commands || ACCEPTED.has(command),
 		trackByPath: (path) => state.tracks.find((track) => track.path === path),
 		trackById: (id) => state.tracks.find((track) => track.id === id),
+		coverOf: (source) => {
+			const track = /^\d+$/.test(source)
+				? state.tracks.find((candidate) => candidate.id === Number(source))
+				: state.tracks.find((candidate) => candidate.path === source);
+			return track === undefined ? undefined : state.covers.get(track.id);
+		},
+		syncWork: (args) => syncWorkOf(state, new Map(Object.entries(args))),
+		usbExportRun: (args) =>
+			state.tutorial ? tutorialUsbExport(state, selectionArg(new Map(Object.entries(args)))) : null,
+		analysisRun: (args) => {
+			if (!state.tutorial) {
+				return null;
+			}
+			const songs = songsToAnalyse(state, new Map(Object.entries(args)));
+			return {
+				paths: songs.map((song) => song.path),
+				finishSong: (index) => {
+					const song = songs[index];
+					if (song !== undefined) {
+						analyseSong(state, song);
+					}
+				},
+			};
+		},
 	};
 }

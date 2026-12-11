@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ChangesRouteImport } from './routes/changes'
 import { Route as DeletedRouteImport } from './routes/deleted'
 import { Route as FilesRouteImport } from './routes/files'
+import { Route as GettingStartedRouteImport } from './routes/getting-started'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as MetadataRouteImport } from './routes/metadata'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -46,6 +47,11 @@ const DeletedRoute = DeletedRouteImport.update({
 const FilesRoute = FilesRouteImport.update({
   id: '/files',
   path: '/files',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GettingStartedRoute = GettingStartedRouteImport.update({
+  id: '/getting-started',
+  path: '/getting-started',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HistoryRoute = HistoryRouteImport.update({
@@ -124,6 +130,7 @@ export interface FileRoutesByFullPath {
   '/changes': typeof ChangesRoute
   '/deleted': typeof DeletedRoute
   '/files': typeof FilesRoute
+  '/getting-started': typeof GettingStartedRoute
   '/history': typeof HistoryRoute
   '/metadata': typeof MetadataRoute
   '/settings': typeof SettingsRoute
@@ -144,6 +151,7 @@ export interface FileRoutesByTo {
   '/changes': typeof ChangesRoute
   '/deleted': typeof DeletedRoute
   '/files': typeof FilesRoute
+  '/getting-started': typeof GettingStartedRoute
   '/history': typeof HistoryRoute
   '/metadata': typeof MetadataRoute
   '/settings': typeof SettingsRoute
@@ -165,6 +173,7 @@ export interface FileRoutesById {
   '/changes': typeof ChangesRoute
   '/deleted': typeof DeletedRoute
   '/files': typeof FilesRoute
+  '/getting-started': typeof GettingStartedRoute
   '/history': typeof HistoryRoute
   '/metadata': typeof MetadataRoute
   '/settings': typeof SettingsRoute
@@ -187,6 +196,7 @@ export interface FileRouteTypes {
     | '/changes'
     | '/deleted'
     | '/files'
+    | '/getting-started'
     | '/history'
     | '/metadata'
     | '/settings'
@@ -207,6 +217,7 @@ export interface FileRouteTypes {
     | '/changes'
     | '/deleted'
     | '/files'
+    | '/getting-started'
     | '/history'
     | '/metadata'
     | '/settings'
@@ -227,6 +238,7 @@ export interface FileRouteTypes {
     | '/changes'
     | '/deleted'
     | '/files'
+    | '/getting-started'
     | '/history'
     | '/metadata'
     | '/settings'
@@ -248,6 +260,7 @@ export interface RootRouteChildren {
   ChangesRoute: typeof ChangesRoute
   DeletedRoute: typeof DeletedRoute
   FilesRoute: typeof FilesRoute
+  GettingStartedRoute: typeof GettingStartedRoute
   HistoryRoute: typeof HistoryRoute
   MetadataRoute: typeof MetadataRoute
   SettingsRoute: typeof SettingsRoute
@@ -292,6 +305,13 @@ declare module '@tanstack/react-router' {
       path: '/files'
       fullPath: '/files'
       preLoaderRoute: typeof FilesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/getting-started': {
+      id: '/getting-started'
+      path: '/getting-started'
+      fullPath: '/getting-started'
+      preLoaderRoute: typeof GettingStartedRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/history': {
@@ -400,6 +420,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChangesRoute: ChangesRoute,
   DeletedRoute: DeletedRoute,
   FilesRoute: FilesRoute,
+  GettingStartedRoute: GettingStartedRoute,
   HistoryRoute: HistoryRoute,
   MetadataRoute: MetadataRoute,
   SettingsRoute: SettingsRoute,

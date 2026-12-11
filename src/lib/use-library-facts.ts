@@ -1,0 +1,87 @@
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
+import { listPlaylists, listTags, usbExportSelection } from "#/lib/api.ts";
+import { extraCopies } from "#/lib/duplicates.ts";
+import {
+	CUES_KEY_PREFIX,
+	cuesHaveHotCue,
+	useDuplicates,
+	useLibraryRoot,
+	useSyncHistory,
+	useTracks,
+} from "#/lib/queries.ts";
+import { hasRules } from "#/lib/smart-rules.ts";
+import type { LibraryFacts } from "#/lib/tutorial.ts";
+import { useSmartPlaylists } from "#/lib/use-smart.ts";
+import { useUsbDrives } from "#/lib/use-usb.ts";
+
+/** How many songs have a hot cue among those whose cues were read (the deck reads a song's). */
+function useSongsWithCues(): number {
+	const cache = useQueryClient().getQueryCache();
+	const count = () =>
+		cache.findAll({ queryKey: CUES_KEY_PREFIX }).filter((query) => cuesHaveHotCue(query.state.data))
+			.length;
+	return useSyncExternalStore((notify) => cache.subscribe(notify), count);
+}
+
+/** How many plugged-in drives something was exported to; `undefined` until that is known. */
+function useDrivesExported(drives: readonly { id: string }[] | undefined): number | undefined {
+	const saved = useQueries({
+		queries: (drives ?? []).map((drive) => ({
+			queryKey: ["usb-export-selection", drive.id],
+			queryFn: () => usbExportSelection(drive.id),
+		})),
+	});
+	if (drives === undefined || saved.some((query) => query.isPending)) {
+		return undefined;
+	}
+	return saved.filter((query) => query.data !== null && query.data !== undefined).length;
+}
+
+/** What the tutorial's chapters read from the library; `null` until every part has loaded. */
+export function useLibraryFacts(): LibraryFacts | null {
+	const root = useLibraryRoot();
+	const tracks = useTracks();
+	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
+	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
+	const smart = useSmartPlaylists();
+	const syncRuns = useSyncHistory();
+	const drivesQuery = useUsbDrives();
+	// A computer that cannot list its drives has none, so the first launch is not held up.
+	const drives = drivesQuery.isError ? [] : drivesQuery.data;
+	const drivesExported = useDrivesExported(drives);
+	const duplicates = useDuplicates();
+	const songsWithCues = useSongsWithCues();
+
+	if (
+		root.data === undefined ||
+		tracks.data === undefined ||
+		tags.data === undefined ||
+		playlists.data === undefined ||
+		smart.data === undefined ||
+		syncRuns.data === undefined ||
+		drives === undefined ||
+		drivesExported === undefined ||
+		duplicates.data === undefined
+	) {
+		return null;
+	}
+	return {
+		libraryFolderChosen: root.data !== null,
+		songs: tracks.data.length,
+		analysedSongs: tracks.data.filter((track) => track.analyzed).length,
+		songsWithCues,
+		songsWithEditedGrid: tracks.data.filter((track) => track.edited.grid).length,
+		songsWithoutAlbum: tracks.data.filter((track) => track.album === "").length,
+		duplicateCopies: extraCopies(duplicates.data),
+		tags: tags.data.length,
+		tagsWithSongs: tags.data.filter((tag) => tag.trackCount > 0).length,
+		playlists: playlists.data.length,
+		playlistsWithSongs: playlists.data.filter((playlist) => playlist.trackCount > 0).length,
+		smartPlaylists: smart.data.length,
+		smartPlaylistsWithRules: smart.data.filter((playlist) => hasRules(playlist.rules)).length,
+		finishedSyncRuns: syncRuns.data.filter((run) => run.failed === 0).length,
+		usbDrives: drives.length,
+		usbDrivesExported: drivesExported,
+	};
+}
