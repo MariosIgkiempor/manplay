@@ -16,6 +16,7 @@ import { folderBrand, folderName } from "#/lib/import-folders.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
 import { useActivities, useServices } from "#/lib/queries.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useAddImportFolder, useImportFolders, useUpdateImportFolder } from "#/lib/use-import.ts";
 
 export const Route = createFileRoute("/import/")({ component: ImportPage });
@@ -38,6 +39,7 @@ function ImportPage() {
 			size="sm"
 			variant={variant}
 			disabled={add.isPending}
+			{...tourTarget("import-add-folder")}
 			onClick={() =>
 				add.mutate(undefined, {
 					onSuccess: (f) =>

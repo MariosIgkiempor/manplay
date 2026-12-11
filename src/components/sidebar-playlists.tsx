@@ -151,6 +151,7 @@ export function SidebarPlaylists() {
 				action={
 					<AddButton
 						label="New playlist"
+						tour="playlist-add"
 						className={HOVER_ACTION}
 						onClick={() => {
 							setClosed(false);
@@ -170,6 +171,7 @@ export function SidebarPlaylists() {
 						newScope.reset();
 					}}
 					scope={newScope.prop}
+					tour="playlist-name"
 					onCreate={async (name) => {
 						const id = await createPlaylist(name, newScope.value);
 						await queryClient.invalidateQueries({ queryKey: ["playlists"] });
@@ -232,6 +234,7 @@ export function SidebarPlaylists() {
 						aimItem={order.aimAt(playlistKey(p))}
 						dropItem={order.dropAt(playlistKey(p))}
 						onSongsError={setDropError}
+						tour="playlist-row"
 					>
 						{renaming === p.id ? (
 							<div

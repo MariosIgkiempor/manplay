@@ -42,6 +42,7 @@ import {
 import { formatBytes } from "#/lib/format.ts";
 import { baseName, isAudioName, isInside, joinPath } from "#/lib/fs-path.ts";
 import { DIALOG_BACKDROP, DIALOG_FRAME, WELL } from "#/lib/page-layout.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useGrowFromAction } from "#/lib/use-grow-from-action.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -377,6 +378,7 @@ function Footer({
 				variant={destructive ? "destructive" : "default"}
 				disabled={target === null}
 				onClick={onConfirm}
+				{...tourTarget("picker-confirm")}
 			>
 				{confirmLabel}
 			</Button>
@@ -533,6 +535,7 @@ function Places({
 								key={place.path}
 								type="button"
 								aria-current={place.path === current ? "true" : undefined}
+								{...(place.kind === "downloads" ? tourTarget("picker-place-downloads") : {})}
 								className={cn(ROW, place.path === current && "bg-muted")}
 								onClick={() => onGo(place.path)}
 							>

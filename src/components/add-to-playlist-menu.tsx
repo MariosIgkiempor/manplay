@@ -191,6 +191,7 @@ function TrackMenuPopup({
 		song && {
 			label: "Edit grid & cues…",
 			icon: <Grid3x3 />,
+			tour: "edit-grid-item",
 			onSelect: () => {
 				const all = queryClient.getQueryData<readonly Track[]>(["tracks"]) ?? [song];
 				loadForEditing(player, song, order ?? undefined, all);

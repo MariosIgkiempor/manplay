@@ -19,6 +19,7 @@ import {
 import { WELL } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import { useTracks } from "#/lib/queries.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { type useImport, useImportProgress } from "#/lib/use-import.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -161,7 +162,12 @@ function Toolbar(p: ToolbarProps) {
 					</Button>
 				) : (
 					p.total > 0 && (
-						<Button variant="ghost" size="sm" onClick={s.selectAll}>
+						<Button
+							variant="ghost"
+							size="sm"
+							onClick={s.selectAll}
+							{...tourTarget("import-pick-all")}
+						>
 							Pick all
 						</Button>
 					)
@@ -169,6 +175,7 @@ function Toolbar(p: ToolbarProps) {
 				<Button
 					size="sm"
 					onClick={() => s.add.mutate(s.importable)}
+					{...tourTarget("import-run")}
 					disabled={s.add.isPending || ready === 0 || !s.canAdd}
 				>
 					{s.add.isPending ? <LoaderCircle className="animate-spin" /> : <ListPlus />}

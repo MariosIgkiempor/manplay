@@ -9,6 +9,7 @@ import { COVER_TYPES } from "#/lib/cover-choice.ts";
 import { isPickOpen } from "#/lib/file-picker.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { useTagsSetCover } from "#/lib/queries.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** The card's side, in pixels: `size-60`. */
@@ -123,6 +124,7 @@ export function CoverPicker({
 			>
 				<PopoverTrigger
 					ref={triggerRef}
+					{...tourTarget("song-cover")}
 					aria-label={`Change the cover of ${name}`}
 					data-hint={error ?? `Click to change the cover, or paste one (${keyLabel("⌘V")})`}
 					disabled={busy}

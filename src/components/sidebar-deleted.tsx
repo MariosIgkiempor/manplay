@@ -10,6 +10,7 @@ import {
 	useRecentlyDeleted,
 	useSharingOn,
 } from "#/lib/queries.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 
 /** Under Organise while the library is shared: what was deleted lately, with Restore. */
 export function SidebarRecentlyDeleted() {
@@ -72,7 +73,12 @@ export function SidebarEditHistory() {
 	}
 	return (
 		<div className={rowClass(active)}>
-			<Link to="/history" className={rowBase} {...pageRow("History")}>
+			<Link
+				to="/history"
+				className={rowBase}
+				{...pageRow("History")}
+				{...tourTarget("history-link")}
+			>
 				<span className="[&_svg]:size-4">
 					<ScrollText />
 				</span>

@@ -270,6 +270,7 @@ export function SidebarTagTree() {
 			}}
 			onCreate={(leaf) => createTag(leaf, parent)}
 			scope={newScope.prop}
+			tour="tag-name"
 		/>
 	);
 	const songsWith = (name: string) => (tracks.data ?? []).filter((t) => trackHasTag(t, name));
@@ -359,6 +360,7 @@ export function SidebarTagTree() {
 							dropItem={(payload, side, row) => drops.dropTag(payload, n, siblingKeys, side, row)}
 							rest={drops.restOn(n)}
 							onSongsError={setSongsError}
+							tour="tag-row"
 						>
 							{renaming === key ? (
 								<div
@@ -417,6 +419,7 @@ export function SidebarTagTree() {
 				action={
 					<AddButton
 						label="New tag"
+						tour="tag-add"
 						className={HOVER_ACTION}
 						onClick={() => {
 							setClosed(false);

@@ -4,6 +4,7 @@ import { ProgressPill } from "#/components/progress-pill.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { useJobs } from "#/context/jobs-context.ts";
 import { FINISHED_SHOWN_MS, type StatusEntry, statusEntries, statusSummary } from "#/lib/jobs.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** A job that just ended: what it did, briefly, before it leaves the bar. */
@@ -55,6 +56,7 @@ export function JobPills() {
 		<div className="flex items-center gap-1.5">
 			<button
 				type="button"
+				{...(analysing ? tourTarget("analysis-pill") : {})}
 				data-hint="Show what's running"
 				aria-label={`${entry.label}${more > 0 ? ` and ${more} more` : ""}: show what's running`}
 				aria-pressed={showing}

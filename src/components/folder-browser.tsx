@@ -3,6 +3,7 @@ import { ChevronRight, Folder } from "lucide-react";
 import { ErrorLine } from "#/components/page.tsx";
 import { Fact, Facts, UiPath } from "#/components/ui/facts.tsx";
 import { driveList } from "#/lib/api.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 
 interface BrowserProps {
 	tailnet: string;
@@ -58,6 +59,7 @@ export function FolderBrowser({ tailnet, machine, path, setPath }: BrowserProps)
 							type="button"
 							className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
 							onClick={() => setPath([...path, e.name])}
+							{...tourTarget("tailscale-folder")}
 						>
 							<Folder className="size-4 text-muted-foreground" />
 							<span className="truncate">{e.name}</span>

@@ -1,6 +1,5 @@
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { z } from "zod";
+import { convertFileSrc, invoke, listen } from "#/lib/backend.ts";
 import { pickPath } from "#/lib/file-picker.ts";
 import {
 	type ExportName,

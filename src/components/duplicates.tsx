@@ -57,6 +57,7 @@ import {
 	useTracks,
 	useTrashDuplicates,
 } from "#/lib/queries.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Status bar notice: the same audio is stored in more than one file, or a song was re-encoded. */
@@ -88,6 +89,7 @@ export function DuplicatesIndicator({ onClick }: { onClick: () => void }) {
 			data-hint={`${copies} duplicate ${copies === 1 ? "file" : "files"}: songs stored more than once. Show them.`}
 			aria-label={`${copies} duplicate ${copies === 1 ? "file" : "files"}`}
 			className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-warning hover:bg-warning/15"
+			{...tourTarget("duplicates-notice")}
 		>
 			<Copy className="size-3.5" />
 			{copies} {copies === 1 ? "duplicate" : "duplicates"}
@@ -171,8 +173,10 @@ const SIDE_LABEL: Record<DiffSide, string> = {
 };
 
 /** Row buttons show only while the pointer or focus is on the row, in place of the size. */
-const HOVER_ONLY = "hidden group-hover/copy:inline-flex group-focus-within/copy:inline-flex";
-const SHOWN_AT_REST = "group-hover/copy:hidden group-focus-within/copy:hidden";
+const HOVER_ONLY =
+	"hidden group-hover/copy:inline-flex group-focus-within/copy:inline-flex data-tour-lit:inline-flex";
+const SHOWN_AT_REST =
+	"group-hover/copy:hidden group-focus-within/copy:hidden group-has-[[data-tour-lit]]/copy:hidden";
 
 /** One song's copies: which stays and which go, each copy one click from being the keeper. */
 /** Why a group of separate encodes counts as one song, and what goes with a removed copy. */
@@ -302,6 +306,7 @@ function GroupCard({
 											size="xs"
 											className={undecided ? undefined : HOVER_ONLY}
 											onClick={() => onChoose({ kind: "keep", path: t.path })}
+											{...tourTarget("duplicate-keep")}
 										>
 											Keep
 										</Button>
@@ -347,7 +352,12 @@ function PlanBar({ plan, onReview }: { plan: TrashPlan; onReview: () => void }) 
 				)
 			}
 		>
-			<Button size="sm" disabled={count === 0} onClick={onReview}>
+			<Button
+				size="sm"
+				disabled={count === 0}
+				onClick={onReview}
+				{...tourTarget("duplicate-review")}
+			>
 				Review
 			</Button>
 		</ActionBar>
@@ -400,6 +410,8 @@ function TrashReview({
 					disabled={pending || count === 0}
 					confirmLabel={`Move ${plural(count, "file", "files")} to the ${TRASH}`}
 					onConfirm={onConfirm}
+					confirmTour="duplicate-trash-confirm"
+					{...tourTarget("duplicate-trash")}
 				>
 					<Trash2 />
 					{pending ? "Moving…" : `Move ${count} to ${TRASH}`}

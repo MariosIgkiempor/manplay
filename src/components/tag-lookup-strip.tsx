@@ -16,6 +16,7 @@ import {
 	type Suggestion,
 } from "#/lib/tag-lookup.ts";
 import { labelOf } from "#/lib/tag-preview.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import type { TagSuggestions } from "#/lib/use-tag-suggestions.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -34,7 +35,7 @@ export function TagLookupStrip({ found }: { found: TagSuggestions }) {
 	const moveParts = useListMotion();
 	if (found.stage === "idle") {
 		const button = (
-			<Button variant="ghost" size="sm" onClick={found.start}>
+			<Button variant="ghost" size="sm" onClick={found.start} {...tourTarget("lookup-start")}>
 				<Globe /> Look up tags
 			</Button>
 		);
@@ -94,7 +95,7 @@ function Consent({ found }: { found: TagSuggestions }) {
 				<Fact>Only songs you choose</Fact>
 			</Facts>
 			<div className="flex gap-2">
-				<Button size="sm" onClick={found.allow}>
+				<Button size="sm" onClick={found.allow} {...tourTarget("lookup-allow")}>
 					Turn on and look up
 				</Button>
 				<Button variant="ghost" size="sm" onClick={found.dismiss}>
@@ -138,7 +139,12 @@ function Results({ found }: { found: TagSuggestions }) {
 				</div>
 				{left > 0 && (
 					<>
-						<Button size="xs" onClick={found.takeAll} disabled={found.writing}>
+						<Button
+							size="xs"
+							onClick={found.takeAll}
+							disabled={found.writing}
+							{...tourTarget("lookup-use-all")}
+						>
 							Use all
 						</Button>
 						<Button

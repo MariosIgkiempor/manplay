@@ -11,6 +11,7 @@ import {
 } from "@ui-sdk/react/command";
 import {
 	AudioWaveform,
+	Compass,
 	Database,
 	Download,
 	FolderTree,
@@ -29,6 +30,7 @@ import {
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { TagIconGlyph } from "#/components/tag-icon.tsx";
+import { useOpenTutorial } from "#/components/tutorial-entries.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
@@ -66,6 +68,7 @@ const go = (run: () => void, icon: ReactNode): Target => ({ kind: "go", run, ico
 /** Every page, action, playlist, tag, destination, artist, album and song the palette can find. */
 function usePaletteGroups(query: string): Group[] {
 	const navigate = useNavigate();
+	const openTutorial = useOpenTutorial();
 	const tracks = useTracks().data;
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists }).data;
 	const smart = useSmartPlaylists().data;
@@ -111,6 +114,12 @@ function usePaletteGroups(query: string): Group[] {
 				label: "Settings",
 				detail: "Library folder, shared library, lookup",
 				value: go(() => void navigate({ to: "/settings" }), <Settings />),
+			},
+			{
+				id: "page:/getting-started",
+				label: "Getting started",
+				detail: "The tutorial: from scattered files to the booth",
+				value: go(openTutorial, <Compass />),
 			},
 		];
 		const actions: PaletteItem<Target>[] = [
@@ -195,7 +204,7 @@ function usePaletteGroups(query: string): Group[] {
 			value: { kind: "song", track: t } satisfies Target,
 		}));
 		return { pages, actions, places, artists, albums, songs: songItems };
-	}, [tracks, playlists, smart, tags, targets, navigate, scan]);
+	}, [tracks, playlists, smart, tags, targets, navigate, scan, openTutorial]);
 
 	return useMemo(() => {
 		const q = query.trim();

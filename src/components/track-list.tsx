@@ -35,6 +35,7 @@ import { camelot, formatBpm, keyName, normalizeKey } from "#/lib/musical-key.ts"
 import { FRAME, WELL_ROWS } from "#/lib/page-layout.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { parseBpm } from "#/lib/track-fields.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useListKeys } from "#/lib/use-list-keys.ts";
 import { useProgressive } from "#/lib/use-progressive.ts";
 import { shortcutFor } from "#/lib/use-shortcuts.ts";
@@ -245,6 +246,7 @@ function SongCell({
 				type="button"
 				className="max-w-full truncate text-left hover:underline"
 				{...{ [GROW_OPENER_ATTRIBUTE]: "" }}
+				{...tourTarget("song-title")}
 				onClick={(e) => {
 					e.stopPropagation();
 					open();
@@ -581,6 +583,7 @@ function TrackRow({
 				aria-selected={isSelected}
 				tabIndex={0}
 				data-carried={carried}
+				{...tourTarget("song-row")}
 				{...{ [GROW_CELL_ATTRIBUTE]: "", [GROW_OPENER_ATTRIBUTE]: "" }}
 				className={cn(
 					"group grid min-h-16 cursor-default items-center gap-3 px-3 py-1.5 text-sm outline-none transition-[color,background-color,opacity] duration-150 focus-visible:ring-1 focus-visible:ring-ring/70 focus-visible:ring-inset",

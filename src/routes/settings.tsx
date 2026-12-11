@@ -9,6 +9,7 @@ import { PageHeader } from "#/components/page-header.tsx";
 import { SharedLibrarySettings } from "#/components/shared-library.tsx";
 import { ShortcutSettings } from "#/components/shortcut-settings.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
+import { TutorialSetting } from "#/components/tutorial-entries.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_BODY, PAGE_SECTIONS, PAGE_WIDTH } from "#/lib/page-layout.ts";
@@ -67,7 +68,12 @@ function SettingsPage() {
 				{section === "lookup" && <LookupSettings />}
 				{section === "appearance" && <AppearanceSettings />}
 				{section === "shortcuts" && <ShortcutSettings />}
-				{section === "about" && <AppUpdate />}
+				{section === "about" && (
+					<>
+						<AppUpdate />
+						<TutorialSetting />
+					</>
+				)}
 			</div>
 			<StatusBar>
 				<Stat label="Songs" value={tracks.data?.length ?? 0} />

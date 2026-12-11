@@ -25,6 +25,7 @@ import {
 } from "#/lib/api.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { useTargetScan } from "#/lib/queries.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 
 const key = (f: RemoteFile) => f.rel.join("/");
 const dirOf = (f: RemoteFile) => f.rel.slice(0, -1).join("/") || "(top level)";
@@ -36,7 +37,9 @@ function Notice({ text, onDone }: { text: string; onDone: () => void }) {
 		<div>
 			<p className="text-sm">{text}</p>
 			<FormFooter>
-				<Button onClick={onDone}>Done</Button>
+				<Button onClick={onDone} {...tourTarget("pull-done")}>
+					Done
+				</Button>
 			</FormFooter>
 		</div>
 	);

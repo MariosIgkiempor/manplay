@@ -78,16 +78,21 @@ const NO_EXTRAS = {
 	place: null,
 };
 
-function uploadAction(track: Track, id: number): SyncAction {
+function uploadAction(track: Track, id: number, targetId = NAS_TARGET_ID): SyncAction {
 	return {
 		...NO_EXTRAS,
 		id,
-		targetId: NAS_TARGET_ID,
+		targetId,
 		kind: "upload",
 		rel: relOf(track),
 		size: track.size,
 		trackId: track.id,
 	};
+}
+
+/** What a first sync to `targetId` would do: send every song in `tracks`. */
+export function buildUploadActions(tracks: readonly Track[], targetId: number): SyncAction[] {
+	return tracks.map((track, index) => uploadAction(track, index + 1, targetId));
 }
 
 /** One of each kind of change a sync review can show. */
@@ -495,6 +500,45 @@ export function buildImportScan(): ImportScan {
 	};
 }
 
+/**
+ * Downloads as the tutorial finds it: every song of the made-up library, loose or in zips, none
+ * of them in the library yet.
+ */
+export function buildTutorialImportScan(pending: readonly Track[]): ImportScan {
+	const albums = new Map<string, Track[]>();
+	for (const track of pending) {
+		const key = `${track.artist} - ${track.album}`;
+		albums.set(key, [...(albums.get(key) ?? []), track]);
+	}
+	const groups = [...albums].map(([name, tracks], index) => {
+		const first = tracks[0];
+		const archive = index % 2 === 0 ? `${name}.zip` : name;
+		const songs = tracks.map((track, position) => {
+			// Numbered like a release's files, so two songs sharing a title stay two files.
+			const file = `${String(position + 1).padStart(2, "0")} ${track.title}.mp3`;
+			return {
+				...importTrack(
+					file,
+					track.title,
+					track.artist,
+					track.album,
+					"new",
+					archive.endsWith(".zip") ? file : null,
+					archive,
+				),
+				// A folder's songs are files of their own; a zip's are entries in the one file.
+				...(archive.endsWith(".zip")
+					? {}
+					: { src: { path: `${DOWNLOADS_FOLDER}/${archive}/${file}`, entry: null } }),
+				bpm: "",
+				key: "",
+			};
+		});
+		return importGroup(index + 1, "album", archive, first?.artist ?? "", first?.album ?? "", songs);
+	});
+	return { groups, alreadyInLibrary: 0, errors: 0 };
+}
+
 export function buildMissing(tracks: readonly Track[]): MissingTrack[] {
 	return tracks.slice(60, 62).map((track, index) => ({
 		id: 9000 + index,
@@ -506,16 +550,49 @@ export function buildMissing(tracks: readonly Track[]): MissingTrack[] {
 	}));
 }
 
-export function buildDuplicates(tracks: readonly Track[]): DuplicateGroup[] {
-	const copyOf = (track: Track, path: string, id: number) => ({
+/** One copy of a song in a group of duplicates, as the Duplicates panel lists it. */
+function duplicateCopyOf(track: Track, path: string, id: number): DuplicateGroup["tracks"][number] {
+	return {
 		id,
 		path,
 		title: track.title,
 		artist: track.artist,
 		album: track.album,
 		size: track.size,
-		embeddedCues: [] as DuplicateGroup["tracks"][number]["embeddedCues"],
-	});
+		embeddedCues: [],
+	};
+}
+
+/** The song the tutorial stores twice, and where its spare copy sits. */
+const TUTORIAL_DUPLICATE_AT = 20;
+
+/** Where the tutorial's spare copy of a song is: the same name, in a folder of strays. */
+export function tutorialDuplicatePath(tracks: readonly Track[]): string | null {
+	const song = tracks[TUTORIAL_DUPLICATE_AT];
+	return song === undefined ? null : `${LIBRARY_ROOT}/Unsorted/${song.title}.mp3`;
+}
+
+/**
+ * The tutorial's one pair: nothing in the names says which copy to keep, so the group waits for
+ * a choice.
+ */
+export function buildTutorialDuplicates(tracks: readonly Track[]): DuplicateGroup[] {
+	const song = tracks[TUTORIAL_DUPLICATE_AT];
+	const spare = tutorialDuplicatePath(tracks);
+	if (song === undefined || spare === null) {
+		return [];
+	}
+	return [
+		{
+			key: "fp-tutorial-duplicate",
+			kind: "sameAudio",
+			tracks: [duplicateCopyOf(song, song.path, song.id), duplicateCopyOf(song, spare, 9100)],
+		},
+	];
+}
+
+export function buildDuplicates(tracks: readonly Track[]): DuplicateGroup[] {
+	const copyOf = duplicateCopyOf;
 	const original = (track: Track) => copyOf(track, track.path, track.id);
 	const folder = (track: Track) => track.path.slice(0, track.path.lastIndexOf("/"));
 	const stem = (track: Track) => track.path.slice(track.path.lastIndexOf("/") + 1, -".mp3".length);
@@ -791,7 +868,7 @@ export const PICKER_FOLDERS: Readonly<Record<string, FsEntry[]>> = {
 	[USB_MOUNT]: [pickerFolder("Contents"), pickerFolder("PIONEER")],
 };
 
-const HERE_DEVICE = { id: "dev-macbook", name: "MacBook", here: true };
+export const HERE_DEVICE = { id: "dev-macbook", name: "MacBook", here: true };
 const STUDIO_DEVICE = { id: "dev-studio", name: "studio-mac", here: false };
 
 /**

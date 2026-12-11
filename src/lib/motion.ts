@@ -145,6 +145,12 @@ export const LEAVE_MOTION: Motion = { easing: "cubic-bezier(0.3, 0, 0.2, 1)", du
 /** How things travel from one place to another (a pane, a row): smoothly, with no bounce. */
 export const TRAVEL_MOTION: Motion = { easing: "cubic-bezier(0.32, 0.72, 0, 1)", duration: 240 };
 
+/**
+ * How long something stays still to be read before it moves on: the badge on the cover while
+ * the window goes into or out of the tutorial.
+ */
+export const HOLD_MS: Milliseconds = 900;
+
 /** True when the user asked the system for less motion: everything then changes at once. */
 export function reducedMotion(): boolean {
 	return window.matchMedia("(prefers-reduced-motion: reduce)").matches;

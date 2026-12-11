@@ -15,6 +15,7 @@ import {
 } from "#/lib/drag-drop.ts";
 import { popLanded, riseFrom } from "#/lib/drop-motion.ts";
 import { type SongTarget, songDropVerdict } from "#/lib/sidebar-drop.ts";
+import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 import { addTracksToPlaylist } from "#/lib/use-add-to-playlist.ts";
 import { TAG_REFRESH, tagTracksUndoable } from "#/lib/use-tag-tracks.ts";
 import { cn } from "#/lib/utils.ts";
@@ -43,6 +44,8 @@ interface DropRowProps {
 	rest?: DropZone["rest"];
 	/** Why songs dropped on the row could not be added or tagged; `null` once a drop works. */
 	onSongsError?: ((error: unknown) => void) | undefined;
+	/** The tutorial's name for the row, when it points songs at it. */
+	tour?: TourTarget;
 	children: ReactNode;
 }
 
@@ -61,6 +64,7 @@ export function DropRow({
 	dropItem,
 	rest,
 	onSongsError,
+	tour,
 	carried = false,
 	children,
 }: DropRowProps) {
@@ -128,6 +132,7 @@ export function DropRow({
 			ref={ref}
 			className={cn(className, "transition-[color,background-color,opacity]")}
 			data-carried={carried}
+			{...(tour === undefined ? {} : tourTarget(tour))}
 			onPointerDown={
 				item === undefined
 					? undefined

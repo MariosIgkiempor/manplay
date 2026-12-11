@@ -71,6 +71,7 @@ import {
 	withAddedKind,
 } from "#/lib/smart-rules.ts";
 import { hasSubtags, TAG_SEP, type TagReach, tagLeaf } from "#/lib/tag-tree.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { useAutosave } from "#/lib/unsaved.tsx";
 import {
@@ -699,6 +700,7 @@ function Suggestions({ onPick }: { onPick: (name: string) => void }) {
 					key={t.id}
 					type="button"
 					onClick={() => onPick(t.name)}
+					{...tourTarget("smart-suggestion")}
 					className="rounded-md border px-2 py-0.5 text-xs transition-colors hover:border-primary/50 hover:bg-primary/5"
 				>
 					{tagLeaf(t.name)}
