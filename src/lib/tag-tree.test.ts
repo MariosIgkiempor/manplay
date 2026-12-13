@@ -30,6 +30,7 @@ describe("buildTagTree", () => {
 				held: false,
 				exportName: null,
 				icon: null,
+				oneOf: false,
 			},
 			{
 				id: 2,
@@ -40,6 +41,7 @@ describe("buildTagTree", () => {
 				held: false,
 				exportName: null,
 				icon: null,
+				oneOf: false,
 			},
 			{
 				id: 3,
@@ -50,6 +52,7 @@ describe("buildTagTree", () => {
 				held: false,
 				exportName: null,
 				icon: null,
+				oneOf: false,
 			},
 			{
 				id: 4,
@@ -60,6 +63,7 @@ describe("buildTagTree", () => {
 				held: false,
 				exportName: null,
 				icon: null,
+				oneOf: false,
 			},
 		]);
 		expect(tree.map((n) => n.name)).toEqual(["Genre", "Mood"]);
@@ -81,6 +85,7 @@ describe("flattenTagTree", () => {
 				held: false,
 				exportName: null,
 				icon: null,
+				oneOf: false,
 			},
 			{
 				id: 2,
@@ -91,6 +96,7 @@ describe("flattenTagTree", () => {
 				held: false,
 				exportName: null,
 				icon: null,
+				oneOf: false,
 			},
 			{
 				id: 3,
@@ -101,6 +107,7 @@ describe("flattenTagTree", () => {
 				held: false,
 				exportName: null,
 				icon: null,
+				oneOf: false,
 			},
 			{
 				id: 4,
@@ -111,6 +118,7 @@ describe("flattenTagTree", () => {
 				held: false,
 				exportName: null,
 				icon: null,
+				oneOf: false,
 			},
 		]);
 		expect(rows.map((r) => `${r.depth}:${r.node.name}`)).toEqual(["0:a", "1:a/x", "1:a/y", "0:b"]);

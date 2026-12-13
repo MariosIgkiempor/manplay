@@ -17,6 +17,9 @@ pub const F_RULES: &str = "rules";
 pub const F_ICON: &str = "icon";
 /// The name an item is exported as (`labels::ExportName`), or `null` for its own name.
 pub const F_EXPORT_NAME: &str = "export_name";
+/// A tag whose subtags are one-of: a song takes one of them, so adding one takes the others off
+/// (`true`), or `null` for an ordinary tag.
+pub const F_ONE_OF: &str = "one_of";
 
 // Fields of an `analysis` entity. The plain ones hold the automatic result; a hand edit goes to
 // the `*_hand` register and raises the `*_edited` flag, and while a flag is up the hand value

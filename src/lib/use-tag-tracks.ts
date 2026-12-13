@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SearchItem } from "#/components/search-submenu.tsx";
 import { type UndoEntry, useUndo } from "#/context/undo-context.ts";
-import { listTags, type Track, tagTracks, untagTrack } from "#/lib/api.ts";
+import { listTags, type TakenOff, type Track, tagTracks, untagTrack } from "#/lib/api.ts";
 import { orderTagLevel, useStoredOrders } from "#/lib/sidebar-order.ts";
 import { flattenTagTree, tagWithin } from "#/lib/tag-tree.ts";
 import { type RemovedTag, undoTagTracks, undoUntagTracks } from "#/lib/undo-entries.ts";
@@ -10,27 +10,28 @@ import { type RemovedTag, undoTagTracks, undoUntagTracks } from "#/lib/undo-entr
 export const TAG_REFRESH = ["tracks", "playlist-tracks", "tags", "playlists"] as const;
 
 /**
- * Tags `tracks` with `name` (made when it is new), and records how to undo it. Returns how many
- * of them did not have it before.
+ * Tags `tracks` with `name` (made when it is new), and records how to undo it, putting back what
+ * a one-of tag above it took off. Returns how many of them did not have it before, and the tags
+ * taken off.
  */
 export async function tagTracksUndoable(
 	name: string,
 	tracks: readonly Track[],
 	record: (entry: UndoEntry) => void,
-): Promise<number> {
+): Promise<{ added: number; takenOff: TakenOff[] }> {
 	const lower = name.toLowerCase();
 	const missing = tracks
 		.filter((t) => !t.tags.some((x) => x.toLowerCase() === lower))
 		.map((t) => t.id);
-	await tagTracks(
+	const takenOff = await tagTracks(
 		name,
 		tracks.map((t) => t.id),
 	);
-	const entry = undoTagTracks(name, missing);
+	const entry = undoTagTracks(name, missing, takenOff);
 	if (entry) {
 		record(entry);
 	}
-	return missing.length;
+	return { added: missing.length, takenOff };
 }
 
 /**

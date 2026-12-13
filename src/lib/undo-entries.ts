@@ -93,29 +93,48 @@ export function undoRemoveFromPlaylist(
 	};
 }
 
-/** Removes a library tag from the songs it was just applied to. */
-export function undoTagTracks(name: string, trackIds: number[]): UndoEntry | null {
-	if (trackIds.length === 0) {
-		return null;
-	}
-	return {
-		label: `Tag “${name}” on ${count(trackIds.length, "song", "songs")}`,
-		run: async () => {
-			for (const id of trackIds) {
-				await untagTrack(name, id);
-			}
-		},
-	};
-}
-
-export function undoUntag(name: string, trackId: number): UndoEntry {
-	return { label: `Remove tag “${name}”`, run: () => tagTracks(name, [trackId]) };
-}
-
 /** A tag taken off one song: the exact tag, which may sit below the one the user picked. */
 export interface RemovedTag {
 	name: string;
 	trackId: number;
+}
+
+/**
+ * Removes a library tag from the songs it was just applied to, and puts back the subtags of a
+ * one-of tag it took off them (`takenOff`).
+ */
+export function undoTagTracks(
+	name: string,
+	trackIds: number[],
+	takenOff: readonly RemovedTag[] = [],
+): UndoEntry | null {
+	if (trackIds.length === 0 && takenOff.length === 0) {
+		return null;
+	}
+	const songs = new Set([...trackIds, ...takenOff.map((t) => t.trackId)]).size;
+	return {
+		label: `Tag “${name}” on ${count(songs, "song", "songs")}`,
+		run: async () => {
+			for (const id of trackIds) {
+				await untagTrack(name, id);
+			}
+			await putBack(takenOff);
+		},
+	};
+}
+
+/** Tags songs again as they were, without one-of tags taking anything off. */
+async function putBack(removed: readonly RemovedTag[]) {
+	for (const { name, trackId } of removed) {
+		await tagTracks(name, [trackId], { keepOthers: true });
+	}
+}
+
+export function undoUntag(name: string, trackId: number): UndoEntry {
+	return {
+		label: `Remove tag “${name}”`,
+		run: () => putBack([{ name, trackId }]),
+	};
 }
 
 /** Puts back tags taken off songs under `label` (the tag the user picked). `null` when none were. */
@@ -126,10 +145,6 @@ export function undoUntagTracks(label: string, removed: readonly RemovedTag[]): 
 	const songs = new Set(removed.map((r) => r.trackId)).size;
 	return {
 		label: `Remove tag “${label}” from ${count(songs, "song", "songs")}`,
-		run: async () => {
-			for (const { name, trackId } of removed) {
-				await tagTracks(name, [trackId]);
-			}
-		},
+		run: () => putBack(removed),
 	};
 }

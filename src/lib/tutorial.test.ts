@@ -16,6 +16,7 @@ const EMPTY: LibraryFacts = {
 	songsWithEditedGrid: 0,
 	songsWithCues: 0,
 	songsWithoutAlbum: 0,
+	songTags: 0,
 	duplicateCopies: 0,
 	tags: 0,
 	tagsWithSongs: 0,

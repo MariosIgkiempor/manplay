@@ -7,6 +7,7 @@ import { DragLayer } from "#/components/drag-layer.tsx";
 import { FilePickerHost } from "#/components/file-picker.tsx";
 import { HintLayer } from "#/components/hint-layer.tsx";
 import { HistorySwipe } from "#/components/history-swipe.tsx";
+import { PaintBar } from "#/components/paint-bar.tsx";
 import { PlayerBar } from "#/components/player-bar.tsx";
 import { PlayingPicker } from "#/components/playing-picker.tsx";
 import { Sidebar } from "#/components/sidebar.tsx";
@@ -69,6 +70,7 @@ export function Shell({ children }: { children: ReactNode }) {
 				<PlayingPicker />
 				<AppShortcuts />
 				<TagKeysListener />
+				<PaintBar />
 				<HistorySwipe />
 				<FilePickerHost />
 				<ConfirmHost />

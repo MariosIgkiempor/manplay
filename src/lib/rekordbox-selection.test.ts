@@ -12,6 +12,7 @@ const tree = buildTagTree([
 		held: false,
 		exportName: null,
 		icon: null,
+		oneOf: false,
 	},
 	{
 		id: 2,
@@ -22,6 +23,7 @@ const tree = buildTagTree([
 		held: false,
 		exportName: null,
 		icon: null,
+		oneOf: false,
 	},
 	{
 		id: 3,
@@ -32,6 +34,7 @@ const tree = buildTagTree([
 		held: false,
 		exportName: null,
 		icon: null,
+		oneOf: false,
 	},
 ]);
 const genre = tree[0];

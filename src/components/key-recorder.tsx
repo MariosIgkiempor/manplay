@@ -10,6 +10,7 @@ import {
 	type Held,
 	modifierCaps,
 } from "#/lib/shortcuts.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { setRecording, useMacLabels } from "#/lib/use-shortcuts.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -163,6 +164,7 @@ export function KeyRecorder({
 			</p>
 
 			<div
+				{...tourTarget("key-recorder")}
 				className={cn(
 					"grid h-20 place-items-center rounded-lg border bg-muted/40 transition-colors",
 					stage.kind === "clash" && "border-warning/40 bg-warning/5",

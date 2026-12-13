@@ -25,6 +25,7 @@ import {
 } from "#/lib/search.ts";
 import { searchInputClass } from "#/lib/search-field.ts";
 import { hasSubtags, type TagReach } from "#/lib/tag-tree.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { focusListRow } from "#/lib/use-list-entry-keys.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -188,6 +189,7 @@ export function SearchPalette({ pills, onPills, text, onText, trailing }: Props)
 			active={hasAny}
 			inputRef={input}
 			label="Search this page"
+			tour="page-search"
 			fieldClassName="relative"
 			trailing={trailing && <div className="flex h-full shrink-0 items-stretch">{trailing}</div>}
 		>
@@ -304,6 +306,7 @@ function SuggestionList({
 								onMouseEnter={() => onActive(i)}
 								onMouseDown={(e) => e.preventDefault()}
 								onClick={() => onPick(s)}
+								{...(s.pill.kind === "untagged" ? tourTarget("search-untagged") : {})}
 							>
 								<KindIcon kind={s.pill.kind} className="size-4 shrink-0 text-muted-foreground" />
 								<span className="flex-1 truncate">{s.pill.label}</span>

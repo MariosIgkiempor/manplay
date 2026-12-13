@@ -30,6 +30,9 @@ export function entersText(element: FocusedElement): boolean {
 	return element.tagName === "INPUT" && !UNTYPED_INPUTS.has(element.type ?? "text");
 }
 
+/** An open dialog keeps the keys; the tutorial's card does not, since it only points the way. */
+const DIALOG_WITH_KEYS = "[role=dialog]:not([data-tutorial-overlay] [role=dialog])";
+
 /** A key press while typing (fields keep their own keys) or with a dialog open. */
 export function typingKey(e: KeyboardEvent): boolean {
 	const typing =
@@ -39,7 +42,7 @@ export function typingKey(e: KeyboardEvent): boolean {
 			type: e.target instanceof HTMLInputElement ? e.target.type : undefined,
 			isContentEditable: e.target.isContentEditable,
 		});
-	return typing || document.querySelector("[role=dialog]") !== null;
+	return typing || document.querySelector(DIALOG_WITH_KEYS) !== null;
 }
 
 /** A key press meant for something else: typing, a shortcut with ⌘ or Ctrl, or an open dialog. */

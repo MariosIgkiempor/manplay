@@ -49,6 +49,7 @@ export function changeFacts(change: LibraryChange): string[] {
 		[change.renamedFrom !== null, `Renamed from ${change.renamedFrom}`],
 		[change.rulesChanged, "Rules changed"],
 		[change.iconChanged, "Icon changed"],
+		[change.oneOfChanged, "One subtag per song changed"],
 		[change.exportNameChanged, "Export name changed"],
 		[change.songsAdded > 0, `${songs(change.songsAdded)} added`],
 		[change.songsRemoved > 0, `${songs(change.songsRemoved)} removed`],

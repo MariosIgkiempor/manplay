@@ -8,8 +8,8 @@ import { FRAME, WELL_ROWS } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
- * The parts every library-problem panel (file issues, duplicates, missing files) is built from,
- * so the three read alike: a bar with what acting on everything would do, then the files in
+ * The parts every library-problem panel (file issues, duplicates, missing files, subtag clashes)
+ * is built from, so they read alike: a bar with what acting on everything would do, then the files in
  * flat cards.
  */
 

@@ -13,6 +13,7 @@ export const CHAPTER_IDS = [
 	"import",
 	"cleanUp",
 	"organise",
+	"quickTag",
 	"analyse",
 	"grid",
 	"backUp",
@@ -46,6 +47,11 @@ export const CHAPTERS: readonly Chapter[] = [
 		purpose: "Tags, playlists, and rules that fill themselves.",
 	},
 	{
+		id: "quickTag",
+		title: "Tag fast",
+		purpose: "Songs without tags found, painted with a tag, and tagged by ear with one key.",
+	},
+	{
 		id: "analyse",
 		title: "Analyse",
 		purpose: "BPM, key, beat grid and waveform, on this computer.",
@@ -72,6 +78,8 @@ export interface LibraryFacts {
 	/** Songs with a hot cue, among those whose cues the app has read (the deck reads them). */
 	songsWithCues: SongCount;
 	songsWithoutAlbum: SongCount;
+	/** Tags on songs, counted once per song: goes up or down with every tag put on or taken off. */
+	songTags: ItemCount;
 	/** Files stored beyond the first of each group of the same song. */
 	duplicateCopies: ItemCount;
 	tags: ItemCount;

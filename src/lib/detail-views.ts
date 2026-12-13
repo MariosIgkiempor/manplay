@@ -24,6 +24,7 @@ const LABELS: Record<DetailView["kind"], string> = {
 	missing: "Missing files",
 	issues: "Library issues",
 	duplicates: "Duplicates",
+	subtagClashes: "Subtag clashes",
 	usbExport: "Export to drive",
 	rekordboxExport: "Export to rekordbox",
 	jobs: "Background jobs",

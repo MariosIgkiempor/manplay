@@ -621,7 +621,32 @@ function recountTags(state: State): void {
 	}
 }
 
-function tagTracks(state: State, name: string, trackIds: readonly number[]): void {
+/**
+ * The tags a song loses as it takes `name`: under each one-of tag above it, the subtags off its
+ * branch (as `db::tag_tracks` does).
+ */
+function othersUnderOneOf(state: State, name: string): string[] {
+	const lower = name.toLowerCase();
+	const within = (a: string, b: string) => a === b || a.startsWith(`${b}/`);
+	return state.tags
+		.filter((parent) => parent.oneOf && lower.startsWith(`${parent.name.toLowerCase()}/`))
+		.flatMap((parent) =>
+			state.tags
+				.map((t) => t.name)
+				.filter((other) => {
+					const o = other.toLowerCase();
+					const under = o.startsWith(`${parent.name.toLowerCase()}/`);
+					return under && !within(lower, o) && !within(o, lower);
+				}),
+		);
+}
+
+function tagTracks(
+	state: State,
+	name: string,
+	trackIds: readonly number[],
+	keepOthers = false,
+): { name: string; trackId: number }[] {
 	if (!state.tags.some((tag) => tag.name === name)) {
 		state.tags.push({
 			id: state.tags.length + 1,
@@ -632,14 +657,25 @@ function tagTracks(state: State, name: string, trackIds: readonly number[]): voi
 			held: false,
 			exportName: null,
 			icon: null,
+			oneOf: false,
 		});
 	}
+	const others = keepOthers ? [] : othersUnderOneOf(state, name);
+	const takenOff: { name: string; trackId: number }[] = [];
 	for (const track of state.tracks) {
-		if (trackIds.includes(track.id) && !track.tags.includes(name)) {
+		if (!trackIds.includes(track.id)) {
+			continue;
+		}
+		if (!track.tags.includes(name)) {
 			track.tags.push(name);
 		}
+		for (const other of others.filter((o) => track.tags.includes(o))) {
+			takenOff.push({ name: other, trackId: track.id });
+		}
+		track.tags = track.tags.filter((t) => !others.includes(t));
 	}
 	recountTags(state);
+	return takenOff;
 }
 
 function untagTrack(state: State, name: string, trackId: number): void {
@@ -1189,7 +1225,19 @@ function tagCommands(state: State): Record<string, Command> {
 			}
 		},
 		create_tag: (args) => tagTracks(state, text(args.get("name")), []),
-		tag_tracks: (args) => tagTracks(state, text(args.get("name")), numbers(args.get("trackIds"))),
+		tag_tracks: (args) =>
+			tagTracks(
+				state,
+				text(args.get("name")),
+				numbers(args.get("trackIds")),
+				args.get("keepOthers") === true,
+			),
+		set_tag_one_of: (args) => {
+			const tag = state.tags.find((candidate) => candidate.id === count(args.get("id")));
+			if (tag) {
+				tag.oneOf = args.get("on") === true;
+			}
+		},
 		untag_track: (args) => untagTrack(state, text(args.get("name")), count(args.get("trackId"))),
 		migrate_library_tags: (args) => {
 			const to = args.get("to");

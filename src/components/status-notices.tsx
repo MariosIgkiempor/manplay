@@ -1,10 +1,11 @@
 import { DuplicatesIndicator } from "#/components/duplicates.tsx";
 import { IssuesIndicator } from "#/components/issues-drawer.tsx";
 import { MissingIndicator } from "#/components/missing-files.tsx";
+import { SubtagClashesIndicator } from "#/components/subtag-clashes.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 
 /** The library's problems that the side panel can list. */
-type ProblemKind = "issues" | "duplicates" | "missing";
+type ProblemKind = "issues" | "duplicates" | "missing" | "subtagClashes";
 
 /**
  * The status bar's notices of the library's problems. Each opens its list in the side panel, and
@@ -19,6 +20,7 @@ export function StatusNotices() {
 			<IssuesIndicator onClick={toggle("issues")} />
 			<DuplicatesIndicator onClick={toggle("duplicates")} />
 			<MissingIndicator onClick={toggle("missing")} />
+			<SubtagClashesIndicator onClick={toggle("subtagClashes")} />
 		</>
 	);
 }

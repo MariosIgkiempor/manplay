@@ -16,6 +16,8 @@ export type DetailView =
 	| { kind: "missing" }
 	| { kind: "issues" }
 	| { kind: "duplicates" }
+	/** Songs holding more than one subtag of a tag that takes one per song (`Tag.oneOf`). */
+	| { kind: "subtagClashes" }
 	/** Exporting playlists and tags to the USB drive at `mount`. */
 	| { kind: "usbExport"; mount: string }
 	/** Choosing what goes into the rekordbox file, and writing it. */

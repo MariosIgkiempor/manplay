@@ -25,6 +25,7 @@ import {
 	shortcutsOnKey,
 	tagOnKey,
 } from "#/lib/tag-keys.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { getOverrides, setOverrides, useBindings, useMacLabels } from "#/lib/use-shortcuts.ts";
 import { getTagKeys, setTagKeys, useTagKeys } from "#/lib/use-tag-keys.ts";
 import { cn } from "#/lib/utils.ts";
@@ -152,17 +153,18 @@ function TagFinder({ onPick, onClose }: { onPick: (tag: Tag) => void; onClose: (
 				{rows.map((tag, i) => {
 					const chord = keys.get(tag.id);
 					return (
+						// biome-ignore lint/a11y/useKeyWithClickEvents: keyboard handled by the field
 						<div
 							key={tag.id}
 							id={`${listId}-${i}`}
 							role="option"
 							aria-selected={i === at}
 							tabIndex={-1}
-							onMouseDown={(e) => {
-								e.preventDefault();
-								onPick(tag);
-							}}
+							// The field keeps focus; the pick lands on the click, as in the search's list.
+							onMouseDown={(e) => e.preventDefault()}
+							onClick={() => onPick(tag)}
 							onMouseEnter={() => setActive(i)}
+							{...tourTarget("tag-key-option")}
 							className={cn(
 								"flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm [&_svg]:size-4 [&_svg]:shrink-0",
 								i === at && "bg-muted",

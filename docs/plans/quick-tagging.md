@@ -1,6 +1,6 @@
 # Quick tagging
 
-Ways to tag a big pile of songs faster. The first two are built; the rest wait their turn.
+Ways to tag a big pile of songs faster. 1, 2, 6 and 9 are built; the rest wait their turn.
 
 ## Built
 
@@ -19,6 +19,27 @@ Ways to tag a big pile of songs faster. The first two are built; the rest wait t
    Back (⇧N). Each song starts at its first hot cue, else a third of the way in, so it is heard
    where it says the most. `src/lib/tagging-session.ts`, `src/components/tagging-strip.tsx`.
 
+6. **Paint mode.** "Paint songs with this tag" in a tag's sidebar menu makes the tag a brush:
+   pressing a song row, or dragging across rows, gives them the tag. The first song of a stroke
+   says whether it puts the tag on or takes it off; the rows light up as the stroke goes and the
+   change lands as one undo when the button is let go. A bar says what is being painted; Esc or
+   Stop ends it. Library song lists only. `src/lib/paint-mode.ts`, `src/components/paint-bar.tsx`,
+   `useRowPointer` in `src/components/track-list.tsx`.
+9. **One-of tag groups.** "One subtag per song" in a tag's sidebar menu (a level that exists
+   only for its subtags becomes a tag first). Adding a subtag then takes the song's other
+   subtags of that tag off, with their own subtags (`Energy/Low` takes off `Energy/Mid` and
+   `Energy/Mid/Plus`, keeps `Energy/Low/Soft`); undo puts them back. Enforced in
+   `db::tag_tracks`, so every way of tagging follows it. Shared through the shared library
+   (`one_of` field on the tag's ops, `tags.one_of`, library layout 6); older builds store the
+   field and ignore it, so songs tagged there can hold several. `labels::set_tag_one_of`.
+   Songs that hold several anyway (tagged there, or before the tag took one) show as "N subtag
+   clashes" in the status bar, beside duplicates and missing files; its panel lists them by tag
+   with Keep per subtag, which tags the song again with the kept one so the rest come off (one
+   undo each). `src/lib/one-of-clashes.ts`, `src/components/subtag-clashes.tsx`.
+
+The tutorial's "Tag fast" chapter walks through the "No tags" pill, paint mode, tagging while
+listening and a tag key (`docs/plans/app-tutorial.md`).
+
 ## Waiting
 
 3. **Recent and frequent tags first.** The tag submenu and pickers list the last few tags used,
@@ -28,11 +49,8 @@ Ways to tag a big pile of songs faster. The first two are built; the rest wait t
    `tag-lookup-strip.tsx` for metadata).
 5. **Repeat the last change.** One key applies the last tag change (add X, remove Y, set genre Z)
    again to the current selection: next, repeat, next.
-6. **Paint mode.** Pick a tag, then click or drag down rows to apply it, without selecting first.
 7. **Rating or energy with number keys.** A 1–5 field with its own keys. A new stored field:
    needs a migration, a choice about writing it into the file's tags, and the back-compat
    question asked before it is built.
 8. **More "missing" pills.** Search pills such as "no genre", "nothing under *Vibe*" or "no cover"
    beside "No tags", to make work lists of half-tagged songs.
-9. **One-of tag groups.** A parent tag (e.g. *Energy* → Low / Mid / High) marked as one-of, so a
-   tag key swaps the value instead of adding a second. Stored data again: ask about back-compat.

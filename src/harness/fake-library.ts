@@ -350,6 +350,7 @@ export function buildTags(tracks: readonly Track[]): Tag[] {
 		held: false,
 		exportName: null,
 		icon: FAKE_TAG_ICONS.get(name) ?? null,
+		oneOf: false,
 	}));
 }
 

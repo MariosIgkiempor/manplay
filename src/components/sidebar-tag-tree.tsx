@@ -1,6 +1,17 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, FileOutput, PencilLine, Play, SmilePlus, Tag, Trash2 } from "lucide-react";
+import {
+	ChevronRight,
+	CircleDot,
+	FileOutput,
+	ListChecks,
+	Paintbrush,
+	PencilLine,
+	Play,
+	SmilePlus,
+	Tag,
+	Trash2,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
@@ -29,6 +40,7 @@ import {
 	createTag as createLibraryTag,
 	listTags,
 	migrateLibraryTags,
+	setTagOneOf,
 	type TagIcon as TagIconValue,
 	type Tag as TagItem,
 } from "#/lib/api.ts";
@@ -36,6 +48,7 @@ import { DROP_HOLD } from "#/lib/drag-drop.ts";
 import { exportNameMenuLabel } from "#/lib/export-name.ts";
 import { LIST_GROUP, LIST_WHOLE, LIST_WHOLE_ATTRIBUTE } from "#/lib/list-motion.ts";
 import { askPageEdit, type PageEdit } from "#/lib/page-edit.ts";
+import { startPainting } from "#/lib/paint-mode.ts";
 import { refreshAfterTagMove, useTagMove, useTracks } from "#/lib/queries.ts";
 import {
 	type GroupRows,
@@ -202,6 +215,54 @@ function labelEntries(
 	];
 }
 
+/**
+ * "One subtag per song" for a tag with subtags: a song then takes one of them at a time, so adding
+ * one takes the others off. Pressed again, songs may have several. A level that is only there for
+ * its subtags becomes a tag of its own first.
+ */
+function oneOfEntry(
+	tag: Pick<TagItem, "oneOf"> | undefined,
+	node: TagNode,
+	toggle: (which: TagNode, on: boolean) => void,
+): MenuEntry {
+	if (node.children.length === 0) {
+		return null;
+	}
+	const on = tag?.oneOf === true;
+	return {
+		label: on ? "Allow several subtags per song" : "One subtag per song",
+		icon: on ? <ListChecks /> : <CircleDot />,
+		onSelect: () => toggle(node, !on),
+	};
+}
+
+/** Makes a tag's subtags one-of or ordinary, giving a level without a row of its own one first. */
+async function setOneOf(node: TagNode, on: boolean): Promise<void> {
+	let id = node.id;
+	if (id === null) {
+		await createLibraryTag(node.name);
+		const made = (await listTags()).find((t) => t.name.toLowerCase() === node.name.toLowerCase());
+		id = made?.id ?? null;
+	}
+	if (id === null) {
+		throw new Error(`Could not make “${node.name}” a tag of its own`);
+	}
+	await setTagOneOf(id, on);
+}
+
+/** Turns "One subtag per song" on or off for a tag; why it could not, until the next try. */
+function useOneOfToggle() {
+	const queryClient = useQueryClient();
+	const [error, setError] = useState<unknown>(null);
+	const toggle = (node: TagNode, on: boolean) => {
+		setError(null);
+		void setOneOf(node, on)
+			.catch(setError)
+			.finally(() => queryClient.invalidateQueries({ queryKey: ["tags"] }));
+	};
+	return { toggle, error };
+}
+
 /** A tag is picked up with its subtags. */
 const withSubtags = (row: HTMLElement) =>
 	row.closest<HTMLElement>(`[${LIST_WHOLE_ATTRIBUTE}]`) ?? row;
@@ -225,6 +286,10 @@ export function SidebarTagTree() {
 			await refreshAfterTagMove(queryClient);
 		},
 	});
+	/** A node's own tag row, when it has one. */
+	const rowOf = (n: TagNode) => (tags.data ?? []).find((t) => t.id === n.id);
+	const oneOf = useOneOfToggle();
+	const toggleOneOf = oneOf.toggle;
 	const [renaming, setRenaming] = useState<string | null>(null);
 	const [ask, setAsk] = useState<Ask | null>(null);
 	const navigate = useNavigate();
@@ -327,17 +392,21 @@ export function SidebarTagTree() {
 								disabled: n.trackCount === 0,
 								onSelect: () => player.play(songsWith(n.name), 0),
 							},
+							{
+								label: "Paint songs with this tag",
+								icon: <Paintbrush />,
+								tour: "paint-item",
+								onSelect: () => startPainting(n.name),
+							},
 							"separator",
 							{ label: "Rename", icon: <PencilLine />, onSelect: () => setRenaming(key) },
-							...labelEntries(
-								(tags.data ?? []).find((t) => t.id === n.id),
-								(what) => {
-									if (n.id !== null) {
-										askPageEdit({ kind: "tag", id: n.id }, what);
-									}
-									void navigate({ to: "/tags/$", params: { _splat: n.name } });
-								},
-							),
+							oneOfEntry(rowOf(n), n, toggleOneOf),
+							...labelEntries(rowOf(n), (what) => {
+								if (n.id !== null) {
+									askPageEdit({ kind: "tag", id: n.id }, what);
+								}
+								void navigate({ to: "/tags/$", params: { _splat: n.name } });
+							}),
 							"separator",
 							...(n.id === null
 								? []
@@ -442,6 +511,7 @@ export function SidebarTagTree() {
 			)}
 			{sharing.dialogs}
 			{move.isError && <ErrorLine className="px-2">{String(move.error)}</ErrorLine>}
+			<DropError errors={[oneOf.error]} shown />
 
 			<DropError errors={[songsError, drops.error]} shown={!move.isError} />
 			{remove.state.phase === "failed" && (

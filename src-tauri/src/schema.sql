@@ -90,7 +90,9 @@ CREATE TABLE IF NOT EXISTS tags (
     hidden INTEGER NOT NULL DEFAULT 0,
     -- JSON of labels::TagIcon, shown in place of the name.
     icon TEXT,
-    export_name TEXT
+    export_name TEXT,
+    -- A song takes one of its subtags at a time (labels::set_tag_one_of).
+    one_of INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS track_tags (

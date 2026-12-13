@@ -17,6 +17,7 @@ import {
 	type TaggingSession,
 	useTaggingSession,
 } from "#/lib/tagging-session.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import {
 	useBindings,
 	useMacLabels,
@@ -148,6 +149,7 @@ function Chips({ track }: { track: Track }) {
 						render={<Button type="button" size="xs" variant="ghost" />}
 						aria-label="Give a tag a key"
 						data-hint="Give a tag a key, to tag with one press"
+						{...tourTarget("tagging-key")}
 					>
 						<Keyboard /> {keyed.length === 0 ? "Give a tag a key" : "Key"}
 					</PopoverTrigger>
@@ -175,7 +177,10 @@ function TaggingBar({
 	const nextHint = useShortcutHint("taggingNext", progress.left === 0 ? "Finish" : "Next song");
 	const prevHint = useShortcutHint("taggingPrev", "Back a song");
 	return (
-		<div className="fold-in flex h-11 items-center gap-3 border-b border-hairline px-3">
+		<div
+			className="fold-in flex h-11 items-center gap-3 border-b border-hairline px-3"
+			{...tourTarget("tagging-strip")}
+		>
 			<span className="flex shrink-0 items-center gap-2 text-sm">
 				<Headphones className="size-4 text-primary" />
 				<span className="font-medium">Tagging</span>
@@ -212,6 +217,7 @@ function TaggingBar({
 					variant="ghost"
 					data-hint="Stop tagging; the song plays on"
 					onClick={stopTagging}
+					{...tourTarget("tagging-done")}
 				>
 					Done
 				</Button>

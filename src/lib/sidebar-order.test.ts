@@ -144,6 +144,7 @@ describe("orderTagLevel (the right-click menu follows the sidebar)", () => {
 		held: false,
 		exportName: null,
 		icon: null,
+		oneOf: false,
 	});
 	const tags = [tag(1, "Genre"), tag(2, "Genre/House"), tag(3, "Genre/Techno"), tag(4, "Mood")];
 	it.each<[string, StoredOrders, readonly string[]]>([

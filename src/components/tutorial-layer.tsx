@@ -6,7 +6,8 @@ import { jump } from "#/lib/celebrate-motion.ts";
 import { useDragPayload } from "#/lib/drag-drop.ts";
 import { popLanded } from "#/lib/drop-motion.ts";
 import { LEAVE_MOTION, popMotion, reducedMotion, tripMotion } from "#/lib/motion.ts";
-import { CHAPTERS, type ChapterId, markChapterDone } from "#/lib/tutorial.ts";
+import { useBrush } from "#/lib/paint-mode.ts";
+import { CHAPTERS, type ChapterId, type LibraryFacts, markChapterDone } from "#/lib/tutorial.ts";
 import {
 	type Box,
 	type CardPlace,
@@ -32,6 +33,7 @@ import {
 } from "#/lib/tutorial-script.ts";
 import { crossingReady, useUncovered } from "#/lib/tutorial-transition.ts";
 import { useLibraryFacts } from "#/lib/use-library-facts.ts";
+import { useTagKeys } from "#/lib/use-tag-keys.ts";
 
 /** Where the lit control is, and which control that is. */
 interface Spot {
@@ -315,12 +317,26 @@ function useTourStep(start: ChapterId) {
 		}
 	}, [step, path, router]);
 
+	const painting = useBrush() !== null;
+	const tagKeys = useTagKeys().size;
+	// The library as each step found it, for a step that waits for it to grow.
+	const started = useRef<{ index: number; facts: LibraryFacts } | null>(null);
 	useEffect(() => {
+		if (facts === null) {
+			return;
+		}
+		if (started.current?.index !== at.index) {
+			started.current = { index: at.index, facts };
+		}
+		const atStart = started.current.facts;
 		const advance = step?.advance;
-		if (advance?.kind === "reached" && facts !== null && advance.reached({ facts, path })) {
+		if (
+			advance?.kind === "reached" &&
+			advance.reached({ facts, atStart, path, painting, tagKeys })
+		) {
 			setAt((now) => afterStep(now, at.index));
 		}
-	}, [step, facts, path, at.index]);
+	}, [step, facts, path, painting, tagKeys, at.index]);
 
 	useEffect(() => {
 		if (step?.advance.kind !== "press") {

@@ -73,6 +73,7 @@ export function useLibraryFacts(): LibraryFacts | null {
 		songsWithCues,
 		songsWithEditedGrid: tracks.data.filter((track) => track.edited.grid).length,
 		songsWithoutAlbum: tracks.data.filter((track) => track.album === "").length,
+		songTags: tracks.data.reduce((sum, track) => sum + track.tags.length, 0),
 		duplicateCopies: extraCopies(duplicates.data),
 		tags: tags.data.length,
 		tagsWithSongs: tags.data.filter((tag) => tag.trackCount > 0).length,

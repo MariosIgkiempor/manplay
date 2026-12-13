@@ -172,6 +172,7 @@ function tagWhileListening(
 		toTag.length > 0 && {
 			label: "Tag while listening",
 			icon: <Headphones />,
+			tour: "tag-listen-item",
 			onSelect: () => startTagging(play, toTag),
 		}
 	);

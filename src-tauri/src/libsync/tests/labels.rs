@@ -148,3 +148,99 @@ fn icons_and_export_names_set_before_sharing_go_out_when_it_starts() {
         "what the log already holds is not sent again"
     );
 }
+
+/// The tags song `n` has on this device, by name.
+fn tags_of_song(db: &Mutex<Connection>, n: usize) -> Vec<String> {
+    let id = super::track(db, n);
+    db.lock()
+        .expect("lock")
+        .prepare(
+            "SELECT g.name FROM track_tags tt JOIN tags g ON g.id = tt.tag_id
+             WHERE tt.track_id = ?1 ORDER BY g.name",
+        )
+        .expect("query")
+        .query_map(params![id], |r| r.get(0))
+        .expect("rows")
+        .collect::<Result<_, _>>()
+        .expect("read")
+}
+
+fn one_of_on(db: &Mutex<Connection>, name: &str) -> bool {
+    db.lock()
+        .expect("lock")
+        .query_row(
+            "SELECT one_of FROM tags WHERE name = ?1",
+            params![name],
+            |r| r.get(0),
+        )
+        .expect("row")
+}
+
+#[tokio::test]
+async fn a_one_of_tag_reaches_another_device_and_its_songs_swap_subtags_there() {
+    let store = Memory::default();
+    let a = device(2);
+    let b = device(2);
+    tag(&a, "Energy/Mid", &[1, 2]);
+    let energy = row_id(&a, "tags", "Energy");
+    labels::set_tag_one_of(&a.lock().expect("lock"), energy, true).expect("one of");
+    sync(&a, &store).await;
+    sync(&b, &store).await;
+    assert!(one_of_on(&b, "Energy"));
+
+    tag(&b, "Energy/Low", &[1]);
+    assert_eq!(tags_of_song(&b, 1), ["Energy/Low"]);
+    assert_eq!(tags_of_song(&b, 2), ["Energy/Mid"], "only the songs tagged change");
+    sync(&b, &store).await;
+    sync(&a, &store).await;
+    assert_eq!(tags_of_song(&a, 1), ["Energy/Low"]);
+
+    let energy = row_id(&b, "tags", "Energy");
+    labels::set_tag_one_of(&b.lock().expect("lock"), energy, false).expect("ordinary");
+    sync(&b, &store).await;
+    sync(&a, &store).await;
+    assert!(!one_of_on(&a, "Energy"));
+    tag(&a, "Energy/Mid", &[1]);
+    assert_eq!(tags_of_song(&a, 1), ["Energy/Low", "Energy/Mid"]);
+}
+
+#[test]
+fn a_song_keeps_only_the_subtag_on_the_new_tags_branch() {
+    let mut conn = open();
+    let song = library(&conn, 1)[0];
+    for name in [
+        "Energy",
+        "Energy/Mid",
+        "Energy/Mid/Plus",
+        "Energy/Low/Soft",
+        "Genre/House",
+    ] {
+        crate::db::tag_tracks(&mut conn, name, &[song]).expect("tag");
+    }
+    let energy: i64 = conn
+        .query_row("SELECT id FROM tags WHERE name = 'Energy'", [], |r| r.get(0))
+        .expect("id");
+    labels::set_tag_one_of(&conn, energy, true).expect("one of");
+
+    let taken = crate::db::tag_tracks(&mut conn, "Energy/Low", &[song]).expect("tag");
+    let mut names: Vec<&str> = taken.iter().map(|t| t.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["Energy/Mid", "Energy/Mid/Plus"]);
+    let left: Vec<String> = conn
+        .prepare(
+            "SELECT g.name FROM track_tags tt JOIN tags g ON g.id = tt.tag_id
+             WHERE tt.track_id = ?1 ORDER BY g.name",
+        )
+        .expect("query")
+        .query_map(params![song], |r| r.get(0))
+        .expect("rows")
+        .collect::<Result<_, _>>()
+        .expect("read");
+    assert_eq!(
+        left,
+        ["Energy", "Energy/Low", "Energy/Low/Soft", "Genre/House"]
+    );
+
+    let kept = crate::db::tag_tracks_as(&mut conn, "Energy/Mid", &[song], false).expect("put back");
+    assert!(kept.is_empty(), "putting a tag back takes nothing off");
+}

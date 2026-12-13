@@ -1,7 +1,7 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
 import { type UndoEntry, useUndo } from "#/context/undo-context.ts";
-import { listTags, type Tag, type Track } from "#/lib/api.ts";
+import { listTags, type Tag, type TakenOff, type Track } from "#/lib/api.ts";
 import { chordOf } from "#/lib/shortcuts.ts";
 import {
 	NO_TAG_KEYS,
@@ -12,17 +12,39 @@ import {
 	tagOnKey,
 } from "#/lib/tag-keys.ts";
 import { tagLeaf } from "#/lib/tag-tree.ts";
+import { inTutorialSandbox } from "#/lib/tutorial-sandbox.ts";
 import { isRecording } from "#/lib/use-shortcuts.ts";
 import { TAG_REFRESH, tagTracksUndoable, untagTracksUndoable } from "#/lib/use-tag-tracks.ts";
 
 /** Kept on this computer only, beside the other shortcuts. */
 const KEY = "manplay.tag-keys";
 
+/**
+ * The tutorial's made-up tags share ids with your own, so in its sandbox tag keys start empty and
+ * are kept only until the window reloads: your keys neither show there nor change.
+ */
+const remembered = !inTutorialSandbox();
+
 function load(): TagKeys {
+	if (!remembered) {
+		return NO_TAG_KEYS;
+	}
 	try {
 		return parseTagKeys(localStorage.getItem(KEY));
 	} catch {
 		return NO_TAG_KEYS;
+	}
+}
+
+function save(next: TagKeys) {
+	try {
+		if (next.size === 0) {
+			localStorage.removeItem(KEY);
+		} else {
+			localStorage.setItem(KEY, serializeTagKeys(next));
+		}
+	} catch {
+		// Not remembered; the keys still work until the app closes.
 	}
 }
 
@@ -38,14 +60,8 @@ export function setTagKeys(next: TagKeys) {
 		return;
 	}
 	keys = next;
-	try {
-		if (next.size === 0) {
-			localStorage.removeItem(KEY);
-		} else {
-			localStorage.setItem(KEY, serializeTagKeys(next));
-		}
-	} catch {
-		// Not remembered; the keys still work until the app closes.
+	if (remembered) {
+		save(next);
 	}
 	for (const listener of listeners) {
 		listener();
@@ -79,12 +95,31 @@ function freshTracks(queryClient: QueryClient, ids: readonly number[]): Track[] 
 	return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
-/** Presses run one after another, each once the last one's songs are read again. */
+/** Presses and paint strokes run one after another, each once the last one's songs are read again. */
 let pending: Promise<void> = Promise.resolve();
+
+/**
+ * Runs a tag change once the ones before it are done (a tag key, a paint stroke), so it decides
+ * from the songs as they are after them. Its failure is its own: the next change still runs.
+ */
+export function queueTagChange<T>(change: () => Promise<T>): Promise<T> {
+	const run = pending.then(change);
+	pending = run.then(
+		() => undefined,
+		() => undefined,
+	);
+	return run;
+}
 
 /** "“Song”" for one song, "3 songs" for more. */
 const songsText = (tracks: readonly Track[]) =>
 	tracks.length === 1 ? `“${tracks[0]?.title ?? ""}”` : `${tracks.length} songs`;
+
+/** " (took Mid off)": the subtags a one-of tag took off as the tag went on, by their last level. */
+export function takenOffText(takenOff: readonly TakenOff[]): string {
+	const names = [...new Set(takenOff.map((t) => tagLeaf(t.name)))];
+	return names.length === 0 ? "" : ` (took ${names.join(", ")} off)`;
+}
 
 /**
  * Turns the tag on or off for the songs as the library has them now (see `tagKeyAdds`), with an
@@ -106,14 +141,18 @@ async function toggleNow(
 		tracks.map((t) => t.tags),
 		tag.name,
 	);
+	let lost = "";
 	if (adds) {
-		await tagTracksUndoable(tag.name, tracks, record);
+		const { takenOff } = await tagTracksUndoable(tag.name, tracks, record);
+		lost = takenOffText(takenOff);
 	} else {
 		await untagTracksUndoable(tag.name, tracks, record, { withSubtags: false });
 	}
 	await Promise.all(TAG_REFRESH.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
 	const what = tagLeaf(tag.name);
-	return adds ? `Tagged ${songsText(tracks)} ${what}` : `Took ${what} off ${songsText(tracks)}`;
+	return adds
+		? `Tagged ${songsText(tracks)} ${what}${lost}`
+		: `Took ${what} off ${songsText(tracks)}`;
 }
 
 /**
@@ -125,9 +164,8 @@ export function useToggleTag() {
 	const { record, note } = useUndo();
 	return useCallback(
 		(tagId: number, trackIds: readonly number[]) => {
-			pending = pending
-				.then(async () => {
-					const text = await toggleNow(queryClient, record, tagId, trackIds);
+			queueTagChange(() => toggleNow(queryClient, record, tagId, trackIds))
+				.then((text) => {
 					if (text !== null) {
 						note(text);
 					}

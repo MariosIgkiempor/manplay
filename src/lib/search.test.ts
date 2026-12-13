@@ -100,6 +100,7 @@ describe("suggest", () => {
 			held: false,
 			exportName: null,
 			icon: null,
+			oneOf: false,
 		},
 	];
 

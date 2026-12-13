@@ -519,6 +519,8 @@ const tagSchema = z.object({
 	...sharingFields,
 	/** Shown in place of the name; `null` when the tag has none, or one this build cannot draw. */
 	icon: tagIconSchema.nullable().catch(null),
+	/** A song takes one of its subtags at a time: adding one takes the others off. */
+	oneOf: z.boolean(),
 });
 
 export type Tag = z.infer<typeof tagSchema>;
@@ -541,8 +543,28 @@ export async function setDefaultScope(scope: Scope): Promise<void> {
 	await invoke("set_default_scope", { scope });
 }
 
-export async function tagTracks(name: string, trackIds: number[]): Promise<void> {
-	await invoke("tag_tracks", { name, trackIds });
+/** A tag a song lost because it took another subtag of a one-of tag. */
+const takenOffSchema = z.object({ name: z.string(), trackId: int });
+
+export type TakenOff = z.infer<typeof takenOffSchema>;
+
+/**
+ * Tags songs, making the tag when it is new. Under a one-of tag they lose the other subtags,
+ * which come back as the result; `keepOthers` takes nothing off (to put tags back in an undo).
+ */
+export async function tagTracks(
+	name: string,
+	trackIds: number[],
+	{ keepOthers = false }: { keepOthers?: boolean } = {},
+): Promise<TakenOff[]> {
+	return z
+		.array(takenOffSchema)
+		.parse((await invoke("tag_tracks", { name, trackIds, keepOthers })) ?? []);
+}
+
+/** Makes a tag's subtags one-of (a song takes one at a time), or ordinary again. */
+export async function setTagOneOf(id: number, on: boolean): Promise<void> {
+	await invoke("set_tag_one_of", { id, on });
 }
 
 export async function untagTrack(name: string, trackId: number): Promise<void> {
@@ -851,6 +873,7 @@ const libraryChangeSchema = z.object({
 	mergedInto: z.string().nullable(),
 	rulesChanged: z.boolean(),
 	iconChanged: z.boolean(),
+	oneOfChanged: z.boolean(),
 	exportNameChanged: z.boolean(),
 	songsAdded: int,
 	songsRemoved: int,

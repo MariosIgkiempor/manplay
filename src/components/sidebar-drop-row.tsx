@@ -80,7 +80,7 @@ export function DropRow({
 						false,
 						record,
 					)
-				: tagTracksUndoable(target.name, tracks, record),
+				: tagTracksUndoable(target.name, tracks, record).then((done) => done.added),
 		{
 			onDone: async (added, { target }) => {
 				onSongsError?.(null);

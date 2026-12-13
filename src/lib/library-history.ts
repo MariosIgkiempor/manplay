@@ -148,6 +148,8 @@ function describeItem(entry: EditHistoryEntry, named: boolean): EditDescription 
 			return said(`Changed the rules${named ? ` of${which}` : ""}`, "change");
 		case "icon":
 			return labelChange(named ? `Icon of${which}` : "Icon", entry, iconWords, "the name");
+		case "one_of":
+			return oneOfChange(entry, which);
 		case "export_name":
 			return labelChange(
 				named ? `Export name of${which}` : "Export name",
@@ -158,6 +160,14 @@ function describeItem(entry: EditHistoryEntry, named: boolean): EditDescription 
 		default:
 			return changed(`${noun} ${entry.field}`, entry);
 	}
+}
+
+/** A tag's subtags made one per song, or let be several again; `which` names the tag or is "". */
+function oneOfChange(entry: EditHistoryEntry, which: string): EditDescription {
+	const subtags = which === "" ? "its subtags" : `the subtags of${which}`;
+	return entry.value === true
+		? said(`Made ${subtags} one per song`, "change")
+		: said(`Let songs have several of ${subtags} again`, "change");
 }
 
 /** A tag's icon (`labels::TagIcon` as JSON) in words: the emoji itself, or the symbol's name. */

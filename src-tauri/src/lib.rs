@@ -1982,10 +1982,20 @@ fn list_tags(state: State<'_, AppState>) -> Result<Vec<Tag>, Error> {
     with_db!(state, |c| db::list_tags(c))
 }
 
+/// Tags songs; returns the tags they lost to a one-of tag above it. `keep_others` takes nothing
+/// off, for an undo putting tags back.
 #[tauri::command]
-fn tag_tracks(state: State<'_, AppState>, name: String, track_ids: Vec<i64>) -> Result<(), Error> {
-    with_db!(state, |c| db::tag_tracks(c, name.trim(), &track_ids))?;
-    Ok(())
+fn tag_tracks(
+    state: State<'_, AppState>,
+    name: String,
+    track_ids: Vec<i64>,
+    keep_others: Option<bool>,
+) -> Result<Vec<db::TakenOff>, Error> {
+    if keep_others == Some(true) {
+        with_db!(state, |c| db::tag_tracks_as(c, name.trim(), &track_ids, false))
+    } else {
+        with_db!(state, |c| db::tag_tracks(c, name.trim(), &track_ids))
+    }
 }
 
 #[tauri::command]
@@ -4661,6 +4671,12 @@ fn set_tag_icon(
     icon: Option<labels::TagIcon>,
 ) -> Result<(), Error> {
     with_db!(state, |c| labels::set_tag_icon(c, id, icon.as_ref()))
+}
+
+/// Makes a tag's subtags one-of (a song takes one at a time), or ordinary again.
+#[tauri::command]
+fn set_tag_one_of(state: State<'_, AppState>, id: i64, on: bool) -> Result<(), Error> {
+    with_db!(state, |c| labels::set_tag_one_of(c, id, on))
 }
 
 /// Sets the name a tag, playlist or smart playlist is exported as; `None` goes back to its own.
@@ -7621,6 +7637,7 @@ pub fn run() {
             make_private,
             set_item_hidden,
             set_tag_icon,
+            set_tag_one_of,
             set_export_name,
             smart_local_tags,
             libsync_run,

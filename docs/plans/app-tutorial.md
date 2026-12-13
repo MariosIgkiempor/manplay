@@ -18,6 +18,7 @@ a sync finishes), so the demo walks the same path a real user does.
 | 2 | Bring it in | Watch Downloads/iTunes; zips opened, releases grouped, songs you have marked before copying | `/import` | first import copied |
 | 3 | Clean it up | Duplicates, missing files, bulk tag fixes, online lookup (MusicBrainz/Discogs), covers, file names from tags | `/metadata`, `/files` | — |
 | 4 | Organise | Nested tags (Genre/House/Deep), playlists, smart playlists; drag songs onto them | sidebar, `/tags`, `/playlists`, `/smart` | one tag + one playlist |
+| 4b | Tag fast | The "No tags" search pill, paint mode, tagging while listening, a tag key | Songs list, sidebar tag menu, tagging strip | a song tagged with its key |
 | 5 | Analyse | BPM, key, beat grid, waveform, cues, computed locally; progress in the status bar | analysis settings, job pills | analysis job finished |
 | 6 | Fix the grid | Check a song's downbeat, nudge the grid, set cues | song card → grid editor, cue pads | one grid saved |
 | 7 | Back it up | A destination (WebDAV over Tailscale, or R2); shared library; review before anything is deleted; History and Undo | `/export/add`, `/export/$id`, `/changes`, `/history` | first sync done |
@@ -34,7 +35,7 @@ a sync finishes), so the demo walks the same path a real user does.
 ## Decisions
 
 - **Form:** a "Getting started" page (`/getting-started`, a sidebar row while unfinished) listing
-  the 8 chapters. Each chapter ticks itself from real state. "Show me" goes to the page and grows a
+  the chapters (8 at first, 9 since Tag fast). Each chapter ticks itself from real state. "Show me" goes to the page and grows a
   short explainer card out of the control to press (`GrowCard` / `useGrowFromAction`); the card
   closes when the step's state changes.
 - **When:** opens on first launch while the library is empty; can be dismissed; reopened from
@@ -104,9 +105,9 @@ fills values over a few seconds, the drive shows its files).
 
 ## Index, progress and chapter ends (2026-12-10)
 
-- **Index:** Getting started lists the eight chapters, with a progress bar and "N of 8 chapters
-  done". Each built chapter has Start (or Again once done); the rest say Soon. The header button
-  continues at the first chapter not done yet.
+- **Index:** Getting started lists the chapters (nine since Tag fast), with a progress bar and
+  "N of 9 chapters done". Each built chapter has Start (or Again once done); the rest say Soon.
+  The header button continues at the first chapter not done yet.
 - **Progress:** `done` and `seen` chapters in `manplay.tutorial` (localStorage, this device).
   Chapters finished since the index was last open tick in one after another as it opens.
 - **Any chapter on its own:** the sandbox remembers the chapter it started at, and the fake
@@ -180,6 +181,45 @@ a rule (`smartPlaylistsWithRules`), not for the playlist. Later chapters start o
 the tag "Warm-up", the playlist "First set" and a smart playlist on that tag, each holding the
 first song (`organisedLibrary`).
 
+### 4b. Tag fast (built, added 2026-12-13)
+
+The quick-tagging features (`docs/plans/quick-tagging.md`) and the "No tags" search pill, as a
+chapter after Organise, so the index reads nine chapters. Starts on the Songs list with Organise's
+tag "Warm-up" on one song.
+
+| Step | Light up | Card | Moves on |
+|---|---|---|---|
+| search | The page's search (`page-search`, on `SearchShell`) | "Which songs still need a tag? Search." | press |
+| untagged | The "No tags" suggestion (`search-untagged`) | "No tags: every song you have not sorted yet." | press |
+| brushMenu | The tag's sidebar row (`tag-row`) | "Right-click your tag." | right-click |
+| brush | Paint songs with this tag (`paint-item`) | "Pick it up as a brush." | press |
+| paint | The first song row (`song-row`) | "Press and drag down a few songs. One undo takes the stroke back." | two tags put on or taken off since the step's start |
+| stopPaint | Stop on the paint bar (`paint-stop`) | "Put the brush down: Stop, or esc." | no brush in hand |
+| listenMenu | The first song row | "Not sure what a song is? Right-click it." | right-click |
+| listen | Tag while listening (`tag-listen-item`) | "Each song plays from its first cue, or a third in." | press |
+| giveKey | Give a tag a key on the strip (`tagging-key`) | "Give your tag a key." | press |
+| pickTag | The tag in the finder (`tag-key-option`) | "This one." | press |
+| record | The recorder (`key-recorder`) | "Press 1." | a tag has a key |
+| press | The tagging strip (`tagging-strip`) | "Press it while the song plays. N goes to the next one." | a tag put on or taken off since the step's start |
+| done | Done on the strip (`tagging-done`) | "The key works in any song list too. Press Done when you have heard enough." | press |
+
+What this needed besides the marks:
+
+- `TourWorld` grew `atStart` (the facts as the step found them, for "a few more songs tagged"),
+  `painting` and `tagKeys`; `LibraryFacts` grew `songTags` (tags on songs, so a stroke over
+  songs that already have other tags, or one taking the tag off, still counts).
+- The tutorial's card is a `role=dialog`, which `typingKey` took as an open dialog holding the
+  keys, so no shortcut (Esc for the brush, the tag key, N) worked during the tutorial. Dialogs
+  inside the tutorial's overlay no longer count.
+- In the sandbox, tag keys start empty and are kept in memory only: the made-up tags share ids
+  with the user's, so their keys would otherwise show and change in the sandbox.
+- The tag finder's rows pick on click (not mousedown), so the press reaches the tutorial.
+- One-of tag groups are left out: the made-up library has no nested tag to make one-of.
+
+The fake backend needed nothing: tagging, painting and playing already answer. Later chapters
+start as before (the chapter adds Warm-up to a few songs only when played, not in
+`tutorialState`).
+
 ### 5. Analyse (built)
 
 Starts on Settings → BPM & key (`/settings?section=analysis`), with every imported song waiting to
@@ -252,7 +292,7 @@ run and every song sent (`backedUpLibrary`).
 Starts on Export with the destination from chapter 7 and DJ STICK plugged in and empty (the
 sandbox's stick holds nothing until the chapter's export). The export opens in the side panel
 (`UsbExportPanel`), so the steps after "open" light controls inside it. The last chapter: its
-done card shows `TOUR_END`, and the index then reads "8 of 8 chapters done".
+done card shows `TOUR_END`, and the index then reads "9 of 9 chapters done".
 
 | Step | Light up | Card | Moves on | Backend |
 |---|---|---|---|---|

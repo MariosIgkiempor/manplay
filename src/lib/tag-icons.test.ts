@@ -40,6 +40,7 @@ describe("iconsByTag", () => {
 		held: false,
 		exportName: null,
 		icon,
+		oneOf: false,
 	});
 	it("keeps the icons this build can draw, by lower-case path", () => {
 		const icons = iconsByTag([

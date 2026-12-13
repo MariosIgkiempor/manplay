@@ -40,6 +40,16 @@ export type TourTarget =
 	| "playlist-row"
 	| "smart-add"
 	| "smart-suggestion"
+	| "page-search"
+	| "search-untagged"
+	| "paint-item"
+	| "paint-stop"
+	| "tag-listen-item"
+	| "tagging-key"
+	| "tag-key-option"
+	| "key-recorder"
+	| "tagging-strip"
+	| "tagging-done"
 	| "analyze-new"
 	| "analysis-pill"
 	| "edit-grid-item"
@@ -92,10 +102,19 @@ const OVERLAY_SELECTOR = "[data-tutorial-overlay]";
 /** Whether `element` is part of something the tutorial draws over the app. */
 export const inTutorialOverlay = (element: Element) => element.closest(OVERLAY_SELECTOR) !== null;
 
-/** What a step can wait for, besides a press: the made-up library and the page that is open. */
+/**
+ * What a step can wait for, besides a press: the made-up library, the page that is open, and what
+ * this device keeps outside the library (the brush, the tag keys).
+ */
 export interface TourWorld {
 	facts: LibraryFacts;
+	/** The library as it was when the step started, for a step that waits for it to grow. */
+	atStart: LibraryFacts;
 	path: string;
+	/** Whether a tag is in hand as a brush (paint mode). */
+	painting: boolean;
+	/** How many tags have a key of their own. */
+	tagKeys: number;
 }
 
 /** What moves a step on: pressing its control, or the app reaching a state. */
@@ -334,6 +353,98 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		target: "smart-suggestion",
 		text: "Pick your tag. Songs with it join by themselves.",
 		advance: when(({ facts }) => facts.smartPlaylistsWithRules > 0),
+	},
+	{
+		id: "quickTag.search",
+		chapter: "quickTag",
+		target: "page-search",
+		text: "Which songs still need a tag? Search.",
+		route: { to: "/" },
+		advance: PRESS,
+	},
+	{
+		id: "quickTag.untagged",
+		chapter: "quickTag",
+		target: "search-untagged",
+		text: "No tags: every song you have not sorted yet.",
+		advance: PRESS,
+	},
+	{
+		id: "quickTag.brushMenu",
+		chapter: "quickTag",
+		target: "tag-row",
+		text: "Right-click your tag.",
+		advance: RIGHT_PRESS,
+	},
+	{
+		id: "quickTag.brush",
+		chapter: "quickTag",
+		target: "paint-item",
+		text: "Pick it up as a brush.",
+		advance: PRESS,
+	},
+	{
+		id: "quickTag.paint",
+		chapter: "quickTag",
+		target: "song-row",
+		text: "Press and drag down a few songs. One undo takes the stroke back.",
+		advance: when(({ facts, atStart }) => Math.abs(facts.songTags - atStart.songTags) >= 2),
+	},
+	{
+		id: "quickTag.stopPaint",
+		chapter: "quickTag",
+		target: "paint-stop",
+		text: "Put the brush down: Stop, or esc.",
+		advance: when(({ painting }) => !painting),
+	},
+	{
+		id: "quickTag.listenMenu",
+		chapter: "quickTag",
+		target: "song-row",
+		text: "Not sure what a song is? Right-click it.",
+		advance: RIGHT_PRESS,
+	},
+	{
+		id: "quickTag.listen",
+		chapter: "quickTag",
+		target: "tag-listen-item",
+		text: "Each song plays from its first cue, or a third in.",
+		advance: PRESS,
+	},
+	{
+		id: "quickTag.giveKey",
+		chapter: "quickTag",
+		target: "tagging-key",
+		text: "Give your tag a key.",
+		advance: PRESS,
+	},
+	{
+		id: "quickTag.pickTag",
+		chapter: "quickTag",
+		target: "tag-key-option",
+		text: "This one.",
+		advance: PRESS,
+	},
+	{
+		id: "quickTag.record",
+		chapter: "quickTag",
+		target: "key-recorder",
+		text: "Press 1.",
+		advance: when(({ tagKeys }) => tagKeys > 0),
+	},
+	{
+		id: "quickTag.press",
+		chapter: "quickTag",
+		target: "tagging-strip",
+		text: "Press it while the song plays. N goes to the next one.",
+		advance: when(({ facts, atStart }) => facts.songTags !== atStart.songTags),
+	},
+	{
+		id: "quickTag.done",
+		chapter: "quickTag",
+		target: "tagging-done",
+		text: "The key works in any song list too. Press Done when you have heard enough.",
+		advance: PRESS,
 	},
 	{
 		id: "analyse.start",

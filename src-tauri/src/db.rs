@@ -592,7 +592,8 @@ impl std::fmt::Display for SchemaVersion {
 /// 4: every edit to the shared library's data is kept for a while (`edit_history`), and every
 /// file a sync touched (`sync_run_files`).
 /// 5: tags have icons and items have export names (`labels.rs`).
-pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(5);
+/// 6: a tag's subtags can be one-of (`tags.one_of`).
+pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(6);
 
 /// Where a song's audio is for this device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
@@ -689,7 +690,16 @@ const MIGRATIONS: &[Migration] = &[
         to: SchemaVersion(5),
         run: add_labels,
     },
+    Migration {
+        to: SchemaVersion(6),
+        run: add_one_of,
+    },
 ];
+
+fn add_one_of(conn: &Connection) -> Result<(), Error> {
+    conn.execute_batch("ALTER TABLE tags ADD COLUMN one_of INTEGER NOT NULL DEFAULT 0;")?;
+    Ok(())
+}
 
 fn add_labels(conn: &Connection) -> Result<(), Error> {
     conn.execute_batch(
@@ -1683,6 +1693,8 @@ pub struct Tag {
     pub icon: Option<crate::labels::TagIcon>,
     /// The name it is exported as, when not its path.
     pub export_name: Option<crate::labels::ExportName>,
+    /// A song takes one of its subtags at a time.
+    pub one_of: bool,
 }
 
 /// Tidies a tag path: trims each level and drops empty ones (`" a / /b "` becomes `a/b`).
@@ -1782,7 +1794,7 @@ pub fn list_tags(conn: &Connection) -> Result<Vec<Tag>, Error> {
     let mut stmt = conn.prepare(&format!(
         "SELECT g.id, g.name, COUNT(DISTINCT t.id), g.scope, g.hidden,
                 EXISTS (SELECT 1 FROM clashes k WHERE k.kind = 'tag' AND k.held = g.uid),
-                g.icon, g.export_name
+                g.icon, g.export_name, g.one_of
          FROM tags g
          JOIN tags c ON {IN_SUBTREE}
          LEFT JOIN track_tags tt ON tt.tag_id = c.id
@@ -1799,6 +1811,7 @@ pub fn list_tags(conn: &Connection) -> Result<Vec<Tag>, Error> {
             held: r.get(5)?,
             icon: crate::labels::TagIcon::from_column(r.get::<_, Option<String>>(6)?.as_deref()),
             export_name: crate::labels::ExportName::from_column(r.get(7)?),
+            one_of: r.get(8)?,
         })
     })?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -1830,11 +1843,37 @@ pub fn create_tag(conn: &mut Connection, name: &str, scope: Option<&str>) -> Res
     Ok(())
 }
 
-/// Creates the tag (and its parent levels) if needed and attaches it to every given track.
-pub fn tag_tracks(conn: &mut Connection, name: &str, track_ids: &[i64]) -> Result<(), Error> {
+/// A tag taken off a song because the song took another subtag of a one-of tag.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TakenOff {
+    pub name: String,
+    pub track_id: i64,
+}
+
+/// Tags songs, making the tag (and its parents) when it is new. Under a one-of tag the songs lose
+/// the other subtags (see [`tag_tracks_as`]); returns what they lost.
+pub fn tag_tracks(
+    conn: &mut Connection,
+    name: &str,
+    track_ids: &[i64],
+) -> Result<Vec<TakenOff>, Error> {
+    tag_tracks_as(conn, name, track_ids, true)
+}
+
+/// [`tag_tracks`]. With `one_of`, for each one-of tag above the tag, the songs lose the subtags of
+/// it that are not on the tag's own branch (so `Energy/Low` takes off `Energy/Mid` and
+/// `Energy/Mid/Plus`, but not `Energy` or `Energy/Low/Soft`). Without it nothing is taken off:
+/// for an undo putting back what was there.
+pub fn tag_tracks_as(
+    conn: &mut Connection,
+    name: &str,
+    track_ids: &[i64],
+    one_of: bool,
+) -> Result<Vec<TakenOff>, Error> {
     let name = normalize_tag(name);
     if name.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let tx = conn.transaction()?;
     let mut ops = crate::libsync::Batch::new(&tx)?;
@@ -1853,9 +1892,75 @@ pub fn tag_tracks(conn: &mut Connection, name: &str, track_ids: &[i64]) -> Resul
             ops.track_tag(&uid, &audio_fp_of(&tx, id)?.unwrap_or_default(), true);
         }
     }
+    let taken_off = if one_of {
+        take_off_others(&tx, &name, track_ids, &mut ops)?
+    } else {
+        Vec::new()
+    };
     ops.commit(&tx)?;
     tx.commit()?;
-    Ok(())
+    Ok(taken_off)
+}
+
+/// The tags a song loses as it takes `name`: under each one-of tag above `name`, the subtags off
+/// `name`'s branch. `(id, name, uid, scope)`.
+fn others_under_one_of(
+    tx: &Connection,
+    name: &str,
+) -> Result<Vec<(i64, String, String, String)>, Error> {
+    let mut stmt = tx.prepare(
+        "SELECT o.id, o.name, o.uid, o.scope FROM tags g JOIN tags o
+         WHERE g.one_of = 1
+           AND lower(substr(?1, 1, length(g.name) + 1)) = lower(g.name || '/')
+           AND lower(substr(o.name, 1, length(g.name) + 1)) = lower(g.name || '/')",
+    )?;
+    let candidates = stmt
+        .query_map(params![name], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })?
+        .collect::<Result<Vec<(i64, String, String, String)>, _>>()?;
+    let lower = name.to_lowercase();
+    // `o` is on `name`'s branch when one of the two paths starts with the other.
+    let on_branch = |other: &str| {
+        let other = other.to_lowercase();
+        let within = |a: &str, b: &str| a == b || a.starts_with(&format!("{b}/"));
+        within(&lower, &other) || within(&other, &lower)
+    };
+    let mut seen = std::collections::HashSet::new();
+    Ok(candidates
+        .into_iter()
+        .filter(|(id, other, _, _)| !on_branch(other) && seen.insert(*id))
+        .collect())
+}
+
+/// Takes the other subtags of one-of tags above `name` off the songs (see [`tag_tracks_as`]).
+fn take_off_others(
+    tx: &Connection,
+    name: &str,
+    track_ids: &[i64],
+    ops: &mut crate::libsync::Batch,
+) -> Result<Vec<TakenOff>, Error> {
+    let others = others_under_one_of(tx, name)?;
+    let mut taken_off = Vec::new();
+    for (tag_id, other, uid, scope) in &others {
+        for &track_id in track_ids {
+            let removed = tx.execute(
+                "DELETE FROM track_tags WHERE track_id = ?1 AND tag_id = ?2",
+                params![track_id, tag_id],
+            )?;
+            if removed == 0 {
+                continue;
+            }
+            if scope == "shared" && ops.is_on() {
+                ops.track_tag(uid, &audio_fp_of(tx, track_id)?.unwrap_or_default(), false);
+            }
+            taken_off.push(TakenOff {
+                name: other.clone(),
+                track_id,
+            });
+        }
+    }
+    Ok(taken_off)
 }
 
 pub fn untag_track(conn: &Connection, name: &str, track_id: i64) -> Result<(), Error> {

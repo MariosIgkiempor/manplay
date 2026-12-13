@@ -8,6 +8,7 @@ import { JobsPanel } from "#/components/jobs-panel.tsx";
 import { MissingPanel } from "#/components/missing-files.tsx";
 import { RekordboxExportPanel } from "#/components/rekordbox-view.tsx";
 import { SongPanel } from "#/components/song-panel.tsx";
+import { SubtagClashesPanel } from "#/components/subtag-clashes.tsx";
 import { UsbExportPanel } from "#/components/usb-export.tsx";
 import { ValuePanel } from "#/components/value-panel.tsx";
 import { type DetailView, PanelScopeContext, useDetail } from "#/context/detail-context.ts";
@@ -34,6 +35,8 @@ function Content({ view }: { view: DetailView }) {
 			return <IssuesPanel />;
 		case "duplicates":
 			return <DuplicatesPanel />;
+		case "subtagClashes":
+			return <SubtagClashesPanel />;
 		case "usbExport":
 			return <UsbExportPanel mount={view.mount} />;
 		case "rekordboxExport":

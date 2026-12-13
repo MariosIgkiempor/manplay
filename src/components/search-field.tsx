@@ -1,6 +1,7 @@
 import { Search, X } from "lucide-react";
 import { type FocusEvent, type ReactNode, type Ref, type RefObject, useRef, useState } from "react";
 import { escapeSearch, SEARCH_FIELD, searchInputClass } from "#/lib/search-field.ts";
+import type { TourTarget } from "#/lib/tutorial-script.ts";
 import { focusListRow } from "#/lib/use-list-entry-keys.ts";
 import { useShortcutLabel } from "#/lib/use-shortcuts.ts";
 import { cn } from "#/lib/utils.ts";
@@ -36,6 +37,7 @@ export function SearchShell({
 	className,
 	fieldClassName,
 	children,
+	tour,
 }: {
 	/** Whether a query is on: the field then stays open without focus. */
 	active: boolean;
@@ -49,6 +51,8 @@ export function SearchShell({
 	fieldClassName?: string;
 	/** The field's insides: given whether it is open, so the input can shrink to nothing. */
 	children: (open: boolean) => ReactNode;
+	/** The tutorial's name for the field, when it lights it. */
+	tour?: TourTarget;
 }) {
 	const [focused, setFocused] = useState(false);
 	const foldButton = useRef<HTMLButtonElement>(null);
@@ -72,6 +76,7 @@ export function SearchShell({
 				)}
 				style={open ? { minWidth: foldedWidth } : undefined}
 				data-search-open={open || undefined}
+				data-tour={tour}
 				// The folded button gives way to the field on a press, not on focus, so tabbing past it
 				// leaves the field folded.
 				onFocus={(e) => {

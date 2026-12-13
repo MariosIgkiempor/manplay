@@ -4,6 +4,7 @@ import {
 	type KeyboardEvent,
 	type MouseEvent,
 	type ReactNode,
+	type PointerEvent as ReactPointerEvent,
 	useCallback,
 	useContext,
 	useState,
@@ -33,6 +34,7 @@ import { KEY_LIST_ATTRIBUTE, typingKey } from "#/lib/keyboard.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { camelot, formatBpm, keyName, normalizeKey } from "#/lib/musical-key.ts";
 import { FRAME, WELL_ROWS } from "#/lib/page-layout.ts";
+import { paintHandlers, useBrush, useInStroke } from "#/lib/paint-mode.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { parseBpm } from "#/lib/track-fields.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
@@ -527,6 +529,56 @@ function useRename() {
 	return { active, start: () => setActive(true), end: () => setActive(false) };
 }
 
+/**
+ * What a press on a song row does: select it and drag songs onto the sidebar, or while painting
+ * (library songs only), give it the brush's tag (`paint-mode.ts`), lit until the stroke lands.
+ */
+function useRowPointer(
+	track: Track,
+	{
+		rowMenu,
+		isSelected,
+		selection,
+		menuTracks,
+	}: {
+		rowMenu: RowProps["rowMenu"] | undefined;
+		selection: RowProps["selection"] | undefined;
+		menuTracks: RowProps["menuTracks"];
+		isSelected: boolean;
+	},
+) {
+	const painting = useBrush() !== null && !rowMenu;
+	const inStroke = useInStroke(track.id);
+	if (painting) {
+		return {
+			...paintHandlers(track.id, track.tags),
+			painting: true,
+			onClick: undefined,
+			className: cn("cursor-crosshair", inStroke && "bg-primary/[0.16]"),
+		};
+	}
+	return {
+		onClick: (e: MouseEvent) => selection?.click(track.id, e),
+		// The whole selection goes when the row is in it, else the row alone, selected as it is
+		// picked up. Songs elsewhere (a drive) do not drag.
+		onPointerDown: rowMenu
+			? undefined
+			: (e: ReactPointerEvent<HTMLDivElement>) =>
+					startDrag(e, {
+						origin: e.currentTarget,
+						payload: () => {
+							if (!isSelected) {
+								selection?.click(track.id, PLAIN_CLICK);
+							}
+							return songsDrag(isSelected ? menuTracks : [track]);
+						},
+					}),
+		onPointerEnter: undefined,
+		painting: false,
+		className: undefined,
+	};
+}
+
 function TrackRow({
 	track,
 	targetCount,
@@ -554,7 +606,7 @@ function TrackRow({
 	const isSelected = selection?.selected.has(track.id) ?? false;
 	const canRename = onEdit !== undefined;
 	const rename = useRename();
-
+	const pointer = useRowPointer(track, { rowMenu, isSelected, selection, menuTracks });
 	// The list runs the other keys (`useListKeys`); renaming is the row's own.
 	const onKeyDown = (e: KeyboardEvent) => {
 		if (
@@ -595,25 +647,13 @@ function TrackRow({
 					// playing song a cue rule down its left edge.
 					isSelected ? "bg-primary/[0.09]" : "hover:bg-foreground/[0.03]",
 					(isCurrent || isSelected) && "shadow-[inset_2px_0_0_0_var(--primary)]",
+					pointer.className,
 				)}
-				onClick={(e) => selection?.click(track.id, e)}
-				onPointerDown={
-					// Library songs drag onto playlists and tags in the sidebar; the whole selection
-					// goes when the row is in it, else the row alone, selected as it is picked up.
-					rowMenu
-						? undefined
-						: (e) =>
-								startDrag(e, {
-									origin: e.currentTarget,
-									payload: () => {
-										if (!isSelected) {
-											selection?.click(track.id, PLAIN_CLICK);
-										}
-										return songsDrag(isSelected ? menuTracks : [track]);
-									},
-								})
-				}
-				onDoubleClick={onPlay}
+				onClick={pointer.onClick}
+				onPointerDown={pointer.onPointerDown}
+				onPointerEnter={pointer.onPointerEnter}
+				// A press paints while painting, so two quick ones do not also play the song.
+				onDoubleClick={pointer.painting ? undefined : onPlay}
 				onKeyDown={onKeyDown}
 			>
 				<SongCell

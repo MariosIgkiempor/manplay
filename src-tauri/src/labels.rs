@@ -1,8 +1,10 @@
 //! What a tag, playlist or smart playlist carries besides its name: a tag's icon, shown in place
-//! of its name around the app, and the name an item is exported as onto drives and servers.
+//! of its name around the app; whether a tag's subtags are one-of (a song takes one of them at a
+//! time); and the name an item is exported as onto drives and servers.
 //!
-//! Both are shared like the name (`icon` and `export_name` fields of the item's ops) and kept in
-//! the item's row (`icon`, `export_name` columns). Older builds store the fields and ignore them.
+//! All are shared like the name (`icon`, `one_of` and `export_name` fields of the item's ops) and
+//! kept in the item's row (columns of the same names). Older builds store the fields and ignore
+//! them: they show no icon and let a song take several one-of subtags.
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -11,7 +13,7 @@ use serde_json::Value;
 use crate::error::Error;
 use crate::libsync::Batch;
 use crate::libsync::apply::{Kind, TAGS};
-use crate::libsync::ops::{F_EXPORT_NAME, F_ICON};
+use crate::libsync::ops::{F_EXPORT_NAME, F_ICON, F_ONE_OF};
 use crate::libsync::state;
 
 const SYMBOL_MAX_LEN: usize = 40;
@@ -191,6 +193,29 @@ pub fn set_tag_icon(conn: &Connection, id: i64, icon: Option<&TagIcon>) -> Resul
     Ok(())
 }
 
+/// The op value of a tag's one-of switch: `true`, or `null` for an ordinary tag.
+fn one_of_value(on: bool) -> Value {
+    if on { Value::Bool(true) } else { Value::Null }
+}
+
+/// Makes a tag's subtags one-of, or ordinary again. Songs that already have several keep them
+/// until one is added again.
+pub fn set_tag_one_of(conn: &Connection, id: i64, on: bool) -> Result<(), Error> {
+    let tx = conn.unchecked_transaction()?;
+    let (uid, scope) = ident(&tx, TAGS, id)?;
+    tx.execute(
+        "UPDATE tags SET one_of = ?2 WHERE id = ?1",
+        params![id, on],
+    )?;
+    let mut ops = Batch::new(&tx)?;
+    if scope == "shared" {
+        ops.label(TAGS.entity, &uid, F_ONE_OF, one_of_value(on));
+    }
+    ops.commit(&tx)?;
+    tx.commit()?;
+    Ok(())
+}
+
 /// Sets the name an item is exported as, or goes back to its own name (`None`).
 pub fn set_export_name(
     conn: &Connection,
@@ -214,40 +239,42 @@ pub fn set_export_name(
     Ok(())
 }
 
-/// An item's icon (tags only) and export name.
-type Labels = (Option<TagIcon>, Option<ExportName>);
+/// An item's icon and one-of switch (tags only), and export name.
+type Labels = (Option<TagIcon>, bool, Option<ExportName>);
 
 /// An item's labels as its row has them; `None` when this device has no row for it.
 fn row_labels(conn: &Connection, kind: Kind, uid: &str) -> Result<Option<Labels>, Error> {
-    let icon_column = if kind.table == TAGS.table {
-        "icon"
+    let tag_columns = if kind.table == TAGS.table {
+        "icon, one_of"
     } else {
-        "NULL"
+        "NULL, 0"
     };
     Ok(conn
         .query_row(
             &format!(
-                "SELECT {icon_column}, export_name FROM {} WHERE uid = ?1",
+                "SELECT {tag_columns}, export_name FROM {} WHERE uid = ?1",
                 kind.table
             ),
             params![uid],
             |r| {
                 Ok((
                     r.get::<_, Option<String>>(0)?,
-                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, bool>(1)?,
+                    r.get::<_, Option<String>>(2)?,
                 ))
             },
         )
         .optional()?
-        .map(|(icon, export_name)| {
+        .map(|(icon, one_of, export_name)| {
             (
                 TagIcon::from_column(icon.as_deref()),
+                one_of,
                 ExportName::from_column(export_name),
             )
         }))
 }
 
-/// Ops for the icon and export name a local item has, as it becomes shared. With `only_new`,
+/// Ops for the icon, one-of switch and export name a local item has, as it becomes shared. With `only_new`,
 /// fields the registers already hold with the same value are left out (seeding a library).
 pub fn publish(
     conn: &Connection,
@@ -256,7 +283,7 @@ pub fn publish(
     only_new: bool,
     ops: &mut Batch,
 ) -> Result<(), Error> {
-    let Some((icon, export_name)) = row_labels(conn, kind, uid)? else {
+    let Some((icon, one_of, export_name)) = row_labels(conn, kind, uid)? else {
         return Ok(());
     };
     let mut wanted = vec![(
@@ -265,6 +292,7 @@ pub fn publish(
     )];
     if kind.table == TAGS.table {
         wanted.push((F_ICON, icon.as_ref().map(TagIcon::to_value).transpose()?));
+        wanted.push((F_ONE_OF, one_of.then(|| one_of_value(true))));
     }
     for (field, value) in wanted {
         let Some(value) = value else { continue };
@@ -276,7 +304,7 @@ pub fn publish(
     Ok(())
 }
 
-/// Brings a shared item's icon and export name in line with its registers. A local item, and
+/// Brings a shared item's icon, one-of switch and export name in line with its registers. A local item, and
 /// one this device has no row for, is left alone.
 pub fn materialize(conn: &Connection, kind: Kind, uid: &str) -> Result<(), Error> {
     let export_name = state::get_str(conn, kind.entity, uid, F_EXPORT_NAME)?
@@ -300,6 +328,11 @@ pub fn materialize(conn: &Connection, kind: Kind, uid: &str) -> Result<(), Error
         conn.execute(
             "UPDATE tags SET icon = ?2 WHERE uid = ?1 AND scope = 'shared'",
             params![uid, column],
+        )?;
+        let one_of = state::get(conn, kind.entity, uid, F_ONE_OF)? == Some(Value::Bool(true));
+        conn.execute(
+            "UPDATE tags SET one_of = ?2 WHERE uid = ?1 AND scope = 'shared'",
+            params![uid, one_of],
         )?;
     }
     Ok(())
