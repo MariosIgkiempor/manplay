@@ -1,5 +1,10 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type PlayerApi, PlayerContext, PlayerTimeContext } from "#/context/player-context.ts";
+import {
+	type PlayerApi,
+	PlayerContext,
+	PlayerTimeContext,
+	type StartPoint,
+} from "#/context/player-context.ts";
 import { streamPrefetch, type Track, trackUrl } from "#/lib/api.ts";
 import { withAdded, withNext } from "#/lib/queue.ts";
 import { useMediaSession } from "#/lib/use-media-session.ts";
@@ -30,6 +35,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 	const currentFileState = current?.fileState ?? null;
 	// Whether the next song loaded starts playing; `load` turns it off for one song.
 	const autoplay = useRef(true);
+	const startPoint = useRef<StartPoint | null>(null);
+	const setStartPoint = useCallback((pick: StartPoint | null) => {
+		startPoint.current = pick;
+	}, []);
 
 	const start = useCallback(() => {
 		audioRef.current?.play().catch((e: unknown) => setError(describeError(e)));
@@ -193,6 +202,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 			seek,
 			getTime,
 			setVolume: setVolumeState,
+			setStartPoint,
 		}),
 		[
 			current,
@@ -211,6 +221,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 			prev,
 			seek,
 			getTime,
+			setStartPoint,
 		],
 	);
 
@@ -227,7 +238,22 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 				// A new source stops the old one without a pause event; a song loaded to edit stays still.
 				onEmptied={() => setPlaying(false)}
 				onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-				onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+				onLoadedMetadata={(e) => {
+					const audio = e.currentTarget;
+					setDuration(audio.duration);
+					const pick = startPoint.current;
+					if (current === null || pick === null) {
+						return;
+					}
+					const src = audio.src;
+					void Promise.resolve(pick(current, audio.duration))
+						.then((at) => {
+							if (at !== null && at > 0 && at < audio.duration && audio.src === src) {
+								audio.currentTime = at;
+							}
+						})
+						.catch(() => {});
+				}}
 				onEnded={onEnded}
 				onError={() =>
 					setError(

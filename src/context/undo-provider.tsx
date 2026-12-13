@@ -26,7 +26,7 @@ interface Toast {
 }
 
 /**
- * The note an undo leaves above the status bar: it rises in on the spring and fades as it goes,
+ * The note an undo (or a tag key) leaves above the status bar: it rises in on the spring and fades as it goes,
  * and a newer note takes its place by fading the older one out under it.
  */
 function ToastNote({ toast }: { toast: Toast }) {
@@ -110,9 +110,11 @@ export function UndoProvider({ children }: { children: ReactNode }) {
 		return () => window.removeEventListener("keydown", onKey);
 	}, [undo]);
 
+	const note = useCallback((text: string) => showToast(text, false), [showToast]);
+
 	const api = useMemo(
-		() => ({ record, undo, canUndo: label !== null, label, recorded }),
-		[record, undo, label, recorded],
+		() => ({ record, undo, canUndo: label !== null, label, recorded, note }),
+		[record, undo, label, recorded, note],
 	);
 
 	return (

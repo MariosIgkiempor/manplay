@@ -24,7 +24,18 @@ export interface PlayerApi {
 	/** The audio element's position right now, finer than {@link usePlayerTime}. */
 	getTime: () => number;
 	setVolume: (volume: number) => void;
+	/**
+	 * Where each song starts from now on, asked as it loads (seconds, or null for the beginning);
+	 * `null` puts it back to the beginning for every song.
+	 */
+	setStartPoint: (pick: StartPoint | null) => void;
 }
+
+/**
+ * Where a song should start once it has loaded, knowing its length; null for the beginning. It
+ * may take a moment to know (its cues are read first); a song changed meanwhile is left alone.
+ */
+export type StartPoint = (track: Track, duration: number) => number | null | Promise<number | null>;
 
 export const PlayerContext = createContext<PlayerApi | null>(null);
 

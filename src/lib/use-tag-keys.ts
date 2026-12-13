@@ -1,0 +1,139 @@
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useSyncExternalStore } from "react";
+import { type UndoEntry, useUndo } from "#/context/undo-context.ts";
+import { listTags, type Tag, type Track } from "#/lib/api.ts";
+import { chordOf } from "#/lib/shortcuts.ts";
+import {
+	NO_TAG_KEYS,
+	parseTagKeys,
+	serializeTagKeys,
+	type TagKeys,
+	tagKeyAdds,
+	tagOnKey,
+} from "#/lib/tag-keys.ts";
+import { tagLeaf } from "#/lib/tag-tree.ts";
+import { isRecording } from "#/lib/use-shortcuts.ts";
+import { TAG_REFRESH, tagTracksUndoable, untagTracksUndoable } from "#/lib/use-tag-tracks.ts";
+
+/** Kept on this computer only, beside the other shortcuts. */
+const KEY = "manplay.tag-keys";
+
+function load(): TagKeys {
+	try {
+		return parseTagKeys(localStorage.getItem(KEY));
+	} catch {
+		return NO_TAG_KEYS;
+	}
+}
+
+let keys = load();
+const listeners = new Set<() => void>();
+
+export function getTagKeys(): TagKeys {
+	return keys;
+}
+
+export function setTagKeys(next: TagKeys) {
+	if (next === keys) {
+		return;
+	}
+	keys = next;
+	try {
+		if (next.size === 0) {
+			localStorage.removeItem(KEY);
+		} else {
+			localStorage.setItem(KEY, serializeTagKeys(next));
+		}
+	} catch {
+		// Not remembered; the keys still work until the app closes.
+	}
+	for (const listener of listeners) {
+		listener();
+	}
+}
+
+const subscribe = (listener: () => void) => {
+	listeners.add(listener);
+	return () => listeners.delete(listener);
+};
+
+/** Every tag's key now. */
+export function useTagKeys(): TagKeys {
+	return useSyncExternalStore(
+		subscribe,
+		() => keys,
+		() => NO_TAG_KEYS,
+	);
+}
+
+/** The tag id a key press is the key of, or null. */
+export function tagKeyOf(e: KeyboardEvent): number | null {
+	const chord = isRecording() ? null : chordOf(e);
+	return chord === null ? null : tagOnKey(keys, chord);
+}
+
+/** Songs as the library has them now, so a second press sees what the first one did. */
+function freshTracks(queryClient: QueryClient, ids: readonly number[]): Track[] {
+	const all = queryClient.getQueryData<readonly Track[]>(["tracks"]) ?? [];
+	const byId = new Map(all.map((t) => [t.id, t]));
+	return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
+/** Presses run one after another, each once the last one's songs are read again. */
+let pending: Promise<void> = Promise.resolve();
+
+/** "“Song”" for one song, "3 songs" for more. */
+const songsText = (tracks: readonly Track[]) =>
+	tracks.length === 1 ? `“${tracks[0]?.title ?? ""}”` : `${tracks.length} songs`;
+
+/**
+ * Turns the tag on or off for the songs as the library has them now (see `tagKeyAdds`), with an
+ * undo; the note to show after, or null when there was nothing to do.
+ */
+async function toggleNow(
+	queryClient: QueryClient,
+	record: (entry: UndoEntry) => void,
+	tagId: number,
+	trackIds: readonly number[],
+): Promise<string | null> {
+	const tags = await queryClient.ensureQueryData<Tag[]>({ queryKey: ["tags"], queryFn: listTags });
+	const tag = tags.find((t) => t.id === tagId);
+	const tracks = freshTracks(queryClient, trackIds);
+	if (!tag || tracks.length === 0) {
+		return null;
+	}
+	const adds = tagKeyAdds(
+		tracks.map((t) => t.tags),
+		tag.name,
+	);
+	if (adds) {
+		await tagTracksUndoable(tag.name, tracks, record);
+	} else {
+		await untagTracksUndoable(tag.name, tracks, record, { withSubtags: false });
+	}
+	await Promise.all(TAG_REFRESH.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+	const what = tagLeaf(tag.name);
+	return adds ? `Tagged ${songsText(tracks)} ${what}` : `Took ${what} off ${songsText(tracks)}`;
+}
+
+/**
+ * Turns a tag on or off for songs by its key, and says so in a note (⌘Z undoes it). Songs outside
+ * the library (on a drive) are left alone.
+ */
+export function useToggleTag() {
+	const queryClient = useQueryClient();
+	const { record, note } = useUndo();
+	return useCallback(
+		(tagId: number, trackIds: readonly number[]) => {
+			pending = pending
+				.then(async () => {
+					const text = await toggleNow(queryClient, record, tagId, trackIds);
+					if (text !== null) {
+						note(text);
+					}
+				})
+				.catch((e: unknown) => note(`Could not tag: ${String(e)}`));
+		},
+		[queryClient, record, note],
+	);
+}

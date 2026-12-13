@@ -191,7 +191,9 @@ export type AppShortcutId =
 	| "goFiles"
 	| "goMetadata"
 	| "goImport"
-	| "goExport";
+	| "goExport"
+	| "taggingNext"
+	| "taggingPrev";
 
 /** The grid editor's actions, while the waveform above the player shows. */
 export type DeckShortcutId =
@@ -322,6 +324,9 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
 	define("revealPlaying", "Anywhere", "app", "Find the playing song in the list", ["KeyF"]),
 	define("seekBack", "Anywhere", "app", "Skip back 10 seconds", ["mod+shift+ArrowLeft"]),
 	define("seekForward", "Anywhere", "app", "Skip forward 10 seconds", ["mod+shift+ArrowRight"]),
+
+	define("taggingNext", "Tagging while listening", "app", "Next song", ["KeyN"]),
+	define("taggingPrev", "Tagging while listening", "app", "Back a song", ["shift+KeyN"]),
 
 	define("goLibrary", "Go to", "app", "Library", ["mod+Digit1"], ANYWHERE),
 	define("goFiles", "Go to", "app", "Files", ["mod+Digit2"], ANYWHERE),
@@ -577,10 +582,21 @@ const TEXT_EDITING: ReadonlyMap<Chord, string> = new Map(
 	).map(([chord, what]) => [c(chord), what]),
 );
 
+/**
+ * What the system already does with a chord, or null when nothing. `everywhere`: the key would
+ * listen across the whole app (not only in a focused file browser or list), so text editing keys
+ * count too.
+ */
+export function reservedChord(
+	chord: Chord,
+	{ everywhere }: { everywhere: boolean },
+): string | null {
+	return RESERVED.get(chord) ?? (everywhere ? TEXT_EDITING.get(chord) : undefined) ?? null;
+}
+
 /** What the system already does with a chord where `id` would listen, or null when nothing. */
 export function reservedFor(chord: Chord, id: ShortcutId): string | null {
-	const textEditing = FOCUSED_SCOPES.has(shortcutDef(id).scope) ? null : TEXT_EDITING.get(chord);
-	return RESERVED.get(chord) ?? textEditing ?? null;
+	return reservedChord(chord, { everywhere: !FOCUSED_SCOPES.has(shortcutDef(id).scope) });
 }
 
 /**
@@ -621,4 +637,19 @@ export function isCustom(bindings: Bindings, id: ShortcutId): boolean {
 	const now = bindings.get(id) ?? [];
 	const defaults = shortcutDef(id).defaults;
 	return now.length !== defaults.length || now.some((k, i) => k !== defaults[i]);
+}
+
+/**
+ * What a clash means, and what "Use anyway" will do about it: `reserved` is the system's use of
+ * the key, `others` the names of what will lose it.
+ */
+export function clashText(reserved: string | null, others: readonly string[]): string | null {
+	const names = others.join(" and ");
+	if (reserved && names) {
+		return `This is ${reserved.toLowerCase()} in the app or system, and ${names}, which will lose it.`;
+	}
+	if (reserved) {
+		return `This is ${reserved.toLowerCase()} in the app or system; this shortcut would take it over.`;
+	}
+	return names ? `Already ${names}, which will lose it.` : null;
 }

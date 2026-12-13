@@ -34,6 +34,11 @@ export function setRecording(on: boolean) {
 	recording = on;
 }
 
+/** Whether Settings is recording a key, so no key should act. */
+export function isRecording(): boolean {
+	return recording;
+}
+
 export function getOverrides(): Overrides {
 	return overrides;
 }

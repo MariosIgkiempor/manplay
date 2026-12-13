@@ -14,6 +14,8 @@ export interface UndoApi {
 	label: string | null;
 	/** Counts operations recorded, so a new one can be shown arriving even under the same name. */
 	recorded: number;
+	/** Shows a short note above the status bar, where an undo says what it did. */
+	note: (text: string) => void;
 }
 
 export const UndoContext = createContext<UndoApi | null>(null);

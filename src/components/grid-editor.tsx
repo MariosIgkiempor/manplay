@@ -68,6 +68,7 @@ import { DECK_COLUMNS } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { cuesKey, useAnalyze, useTrackCues } from "#/lib/queries.ts";
 import { chordLabel, type DeckShortcutId, SHORTCUTS, type ShortcutId } from "#/lib/shortcuts.ts";
+import { isTagging } from "#/lib/tagging-session.ts";
 import {
 	addTap,
 	type Milliseconds,
@@ -90,6 +91,7 @@ import {
 	useShortcutLabel,
 } from "#/lib/use-shortcuts.ts";
 import { useStoredFlag, useStoredNumber } from "#/lib/use-stored-preference.ts";
+import { tagKeyOf } from "#/lib/use-tag-keys.ts";
 import { TRACK_ANALYSIS_KEY, useTrackAnalysis } from "#/lib/use-track-analysis.ts";
 import { cn } from "#/lib/utils.ts";
 import {
@@ -571,7 +573,9 @@ function useGridKeys(actions: DeckActions, undoing: Undoing) {
 				latest.current.save();
 				return;
 			}
-			const found = keyTakenElsewhere(e) ? null : deckShortcut(e, latest.current);
+			// While tagging while listening, a tag's key is the tag's, even on a pad's key.
+			const tagging = isTagging() && tagKeyOf(e) !== null;
+			const found = keyTakenElsewhere(e) || tagging ? null : deckShortcut(e, latest.current);
 			if (found) {
 				e.preventDefault();
 				found.run(found.alt);

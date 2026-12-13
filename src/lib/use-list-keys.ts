@@ -7,7 +7,9 @@ import { DOUBLE_PRESS_MS, isListMove, type ListMove, moveIndex } from "#/lib/lis
 import { onRevealTrack } from "#/lib/reveal-playing.ts";
 import type { ShortcutId } from "#/lib/shortcuts.ts";
 import { tagTargetFor } from "#/lib/tag-target.ts";
+import { isTagging } from "#/lib/tagging-session.ts";
 import { shortcutFor } from "#/lib/use-shortcuts.ts";
+import { tagKeyOf, useToggleTag } from "#/lib/use-tag-keys.ts";
 import type { TrackSelection } from "#/lib/use-track-selection.ts";
 
 /** What a song list knows when a key is pressed in it. */
@@ -104,12 +106,14 @@ function runAction(id: ShortcutId, at: number, state: ListState, player: PlayerA
  * A focused song list's keys (`list` shortcuts, Vim's at first): J and K or the arrows move the
  * cursor, with Shift to select as it goes; gg and G go to the ends; Enter or O plays; L or →
  * opens the song in the side panel; Space or X selects; Escape clears; P plays next, ⇧P
- * queues, ⌘E edits metadata. Every other key is left
- * to the app, so its keys (E, A, /) work here too. Put `listRef` and `onKeyDown` on the listbox.
+ * queues, ⌘E edits metadata, and a tag's own key turns the tag on or off for the songs at the
+ * cursor. Every other key is left to the app, so its keys (E, A, /) work here too. Put `listRef`
+ * and `onKeyDown` on the listbox.
  */
 export function useListKeys(state: ListState) {
 	const player = usePlayer();
 	const go = useDetailNav();
+	const toggleTag = useToggleTag();
 	const listRef = useRef<HTMLDivElement>(null);
 	const lastG = useRef(0);
 	const latest = useRef(state);
@@ -187,9 +191,30 @@ export function useListKeys(state: ListState) {
 		[],
 	);
 
+	/**
+	 * A tag key, on the songs at the cursor; false when it is not one or no row has the cursor.
+	 * While tagging while listening it is left to the app, for the playing song.
+	 */
+	const runTagKey = (e: KeyboardEvent): boolean => {
+		const tagId = isTagging() ? null : tagKeyOf(e.nativeEvent);
+		const at = rows().findIndex((row) => row.contains(document.activeElement));
+		const track = latest.current.tracks[at];
+		if (tagId === null || track === undefined) {
+			return false;
+		}
+		toggleTag(
+			tagId,
+			songsAt(latest.current, track).map((t) => t.id),
+		);
+		return true;
+	};
+
 	const onKeyDown = (e: KeyboardEvent) => {
-		const id = typingKey(e.nativeEvent) ? undefined : shortcutFor(e.nativeEvent, "list")?.id;
-		if (id !== undefined && !e.defaultPrevented && run(id, e)) {
+		if (typingKey(e.nativeEvent) || e.defaultPrevented) {
+			return;
+		}
+		const id = shortcutFor(e.nativeEvent, "list")?.id;
+		if ((id !== undefined && run(id, e)) || runTagKey(e)) {
 			e.preventDefault();
 		}
 	};

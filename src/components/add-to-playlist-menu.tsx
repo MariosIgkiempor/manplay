@@ -8,6 +8,7 @@ import {
 	Disc3,
 	FolderOpen,
 	Grid3x3,
+	Headphones,
 	ListEnd,
 	ListStart,
 	Music,
@@ -40,6 +41,7 @@ import {
 	useStreamOnly,
 } from "#/lib/queries.ts";
 import { tagTargetFor } from "#/lib/tag-target.ts";
+import { startTagging } from "#/lib/tagging-session.ts";
 import { useShortcutLabel } from "#/lib/use-shortcuts.ts";
 
 interface Props {
@@ -142,6 +144,39 @@ export function AddToPlaylistMenu({ children, ...menu }: Props) {
 	);
 }
 
+/**
+ * The songs "Tag while listening" goes through: several songs as they are, one song with the rest
+ * of its list after it. Only library songs take tags; empty when there are none.
+ */
+function songsToTag(
+	tracks: readonly Track[],
+	order: readonly number[] | null,
+	library: readonly Track[],
+): readonly Track[] {
+	const byId = new Map(library.map((t) => [t.id, t]));
+	const [only] = tracks;
+	const from = only && tracks.length === 1 && order ? order.indexOf(only.id) : -1;
+	const ids = from >= 0 && order ? order.slice(from) : tracks.map((t) => t.id);
+	return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
+/** "Tag while listening", when any of the songs can take tags. */
+function tagWhileListening(
+	tracks: readonly Track[],
+	order: readonly number[] | null,
+	library: readonly Track[] | undefined,
+	play: (queue: readonly Track[], index: number) => void,
+): MenuEntry {
+	const toTag = songsToTag(tracks, order, library ?? []);
+	return (
+		toTag.length > 0 && {
+			label: "Tag while listening",
+			icon: <Headphones />,
+			onSelect: () => startTagging(play, toTag),
+		}
+	);
+}
+
 /** The menu itself, drawn from the first time it opens. */
 function TrackMenuPopup({
 	tracks,
@@ -167,6 +202,12 @@ function TrackMenuPopup({
 	const target = tagTargetFor(tracks);
 	const song = tracks.length === 1 ? tracks[0] : undefined;
 	const keepEntries = useKeepEntries(tracks);
+	const tagEntry = tagWhileListening(
+		tracks,
+		order,
+		queryClient.getQueryData<readonly Track[]>(["tracks"]),
+		player.play,
+	);
 	const edits: MenuEntry[] = [
 		onRename && {
 			label: "Rename",
@@ -254,6 +295,7 @@ function TrackMenuPopup({
 						...queueKey,
 						onSelect: () => player.addToQueue(tracks),
 					},
+					tagEntry,
 				]}
 			/>
 			<MenuSeparator />

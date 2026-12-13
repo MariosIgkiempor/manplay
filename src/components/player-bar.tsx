@@ -5,6 +5,7 @@ import { AlbumArt } from "#/components/album-art.tsx";
 import { ArtistLinks } from "#/components/artist-links.tsx";
 import { DeckEditor } from "#/components/grid-editor.tsx";
 import { Marquee } from "#/components/marquee.tsx";
+import { TaggingStrip } from "#/components/tagging-strip.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { WaveformSeek } from "#/components/waveform.tsx";
 import { useDetail } from "#/context/detail-context.ts";
@@ -296,6 +297,7 @@ export function PlayerBar() {
 					!(open || leaving) && "hidden",
 				)}
 			>
+				<TaggingStrip />
 				{shown && waveform && <DeckEditor track={shown} />}
 				{/* Under the big waveform the bar is a strip: the deck above already takes the room. */}
 				<div className={cn(DECK_COLUMNS, "items-center", waveform ? "h-12" : "h-16")}>
