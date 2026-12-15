@@ -1,5 +1,5 @@
 {
-  "enabledPlugins": {
-    "pstack@cursor-plugins": true
-  }
+	"enabledPlugins": {
+		"pstack@cursor-plugins": true
+	}
 }
