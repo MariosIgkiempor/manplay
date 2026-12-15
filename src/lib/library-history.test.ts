@@ -158,6 +158,56 @@ describe("describeEdit", () => {
 			{ label: "BPM", from: "62.25", to: "124.50", tone: "change" },
 		],
 		[
+			"a pad set for the first time",
+			entry({
+				kind: "cues",
+				field: "pad_2",
+				value: { start: 32.4, name: "Drop", color: "#28e214" },
+				previous: null,
+			}),
+			{ label: "Hot cue C", from: null, to: "0:32.400 “Drop”", tone: "change" },
+		],
+		[
+			"a pad cleared",
+			entry({
+				kind: "cues",
+				field: "pad_0",
+				value: null,
+				previous: { start: 1, name: "", color: "" },
+			}),
+			{ label: "Cleared hot cue A", from: null, to: null, tone: "remove" },
+		],
+		[
+			"a pad given another colour",
+			entry({
+				kind: "cues",
+				field: "pad_0",
+				value: { start: 1, name: "", color: "#e62828" },
+				previous: { start: 1, name: "", color: "#28e214" },
+			}),
+			{ label: "Changed the colour of hot cue A", from: null, to: null, tone: "change" },
+		],
+		[
+			"a start cue moved",
+			entry({
+				kind: "cues",
+				field: "memory",
+				value: [{ start: 2, name: "", color: "", main: true }],
+				previous: [{ start: 1, name: "", color: "", main: true }],
+			}),
+			{ label: "Start cue", from: "0:01.000", to: "0:02.000", tone: "change" },
+		],
+		[
+			"a start cue cleared",
+			entry({
+				kind: "cues",
+				field: "memory",
+				value: [],
+				previous: [{ start: 1, name: "", color: "", main: true }],
+			}),
+			{ label: "Cleared the start cue", from: null, to: null, tone: "remove" },
+		],
+		[
 			"a file moved",
 			entry({ kind: "file", field: "path", value: "b/1.mp3", previous: "a/1.mp3" }),
 			{ label: "File", from: "a/1.mp3", to: "b/1.mp3", tone: "change", path: true },
@@ -404,5 +454,16 @@ describe("changesOf", () => {
 		]);
 		expect(said.map((s) => s.said.label)).toEqual(["Set the BPM by hand"]);
 		expect(fields).toEqual([]);
+	});
+});
+
+describe("changesOf cues", () => {
+	it("shows a moved pad as its times, from the first edit's to the last's", () => {
+		const at = (start: number) => ({ start, name: "", color: "" });
+		const moved = (n: number, previous: number, value: number) =>
+			entry({ n, kind: "cues", field: "pad_0", previous: at(previous), value: at(value) });
+		expect(changesOf([moved(2, 2, 3), moved(1, 1, 2)]).fields).toEqual([
+			{ field: "Hot cue A", parts: [{ kind: "renamed", from: "0:01.000", to: "0:03.000" }] },
+		]);
 	});
 });

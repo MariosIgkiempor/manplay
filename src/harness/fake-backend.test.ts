@@ -112,6 +112,8 @@ const READS: [name: string, read: () => Promise<unknown>][] = [
 	["exportToUsb", () => api.exportToUsb(USB_MOUNT, DEFAULT_SELECTION)],
 	["trackAnalysis", () => api.trackAnalysis(1)],
 	["trackCues", () => api.trackCues(1)],
+	["editTrackCues", () => api.editTrackCues(1, [{ kind: "pad", pad: 0, cue: null }])],
+	["listDifferingCues", () => api.listDifferingCues()],
 ];
 
 const DEFAULT_SELECTION = await api.rekordboxSelection();
@@ -455,9 +457,9 @@ describe("the tutorial's grid chapter", () => {
 		const [song] = songsOf(tutorial);
 		const trackId = song?.id;
 		tutorial.run("set_beat_grid", { trackId, gridBpm: 120, firstBeat: 0, barOffset: 0 });
-		tutorial.run("set_track_cues", {
+		tutorial.run("edit_track_cues", {
 			trackId,
-			cues: [{ slot: 0, start: 12, name: "", color: "", main: false }],
+			edits: [{ kind: "pad", pad: 0, cue: { start: 12, name: "", color: "" } }],
 		});
 		expect(songsOf(tutorial)[0]?.edited.grid).toBe(true);
 		expect(cuesOf(tutorial, Number(trackId))).toEqual([expect.objectContaining({ slot: 0 })]);

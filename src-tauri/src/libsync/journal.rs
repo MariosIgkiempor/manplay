@@ -13,6 +13,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::apply;
+use super::cues::E_CUES;
 use super::ops::{
     Entity, F_DELETE, F_EXPORT_NAME, F_ICON, F_MERGE, F_NAME, F_ONE_OF, F_PATH, F_POS, F_PRESENT,
     F_RULES, FORMAT, Op,
@@ -73,6 +74,10 @@ pub fn note(conn: &Connection, batch: BatchId, ops: &[Op]) -> Result<usize, Erro
         // The first word about a file's tag, when it says what that device's file simply had,
         // is not a change; taking it back would clear the field for everyone.
         if current.is_none() && op.entity() == Entity::SongTags && write::is_early(&op.clock) {
+            continue;
+        }
+        // A device's cues from before they were shared are not an edit either (`cues.rs`).
+        if op.entity() == Entity::Cues && write::is_early(&op.clock) {
             continue;
         }
         let prev = current
@@ -159,8 +164,8 @@ pub enum Standing {
 #[serde(rename_all = "camelCase")]
 #[allow(clippy::struct_excessive_bools)] // one flag a kind of detail, each changed or not by itself
 pub struct Change {
-    /// `tag`, `playlist`, `smart_playlist`, `analysis`, `tag_custom`, `song_tags`, `covers`,
-    /// `songs_moved` or `songs_added`.
+    /// `tag`, `playlist`, `smart_playlist`, `analysis`, `cues`, `tag_custom`, `song_tags`,
+    /// `covers`, `songs_moved` or `songs_added`.
     pub kind: String,
     /// The item's name now; empty for `analysis` and `tag_custom`.
     pub name: String,
@@ -178,8 +183,9 @@ pub struct Change {
     pub songs_added: usize,
     pub songs_removed: usize,
     pub songs_moved: usize,
-    /// `analysis`: songs whose tempo, key or grid changed. `tag_custom`: values added or removed.
-    /// `song_tags`: songs whose file tags changed. `covers`: songs whose cover changed.
+    /// `analysis`: songs whose tempo, key or grid changed. `cues`: songs whose cues changed.
+    /// `tag_custom`: values added or removed. `song_tags`: songs whose file tags changed.
+    /// `covers`: songs whose cover changed.
     /// `songs_moved`: songs moved or renamed. `songs_added`: songs new to this library.
     pub count: usize,
 }
@@ -256,15 +262,36 @@ fn note_detail(change: &mut Change, field: &str) {
     }
 }
 
+/// The changes that say how many songs (or values) they are about and not which, in the order
+/// they are listed.
+const COUNTED_KINDS: [&str; 7] = [
+    "analysis",
+    E_CUES,
+    "tag_custom",
+    E_SONG_TAGS,
+    "covers",
+    "songs_moved",
+    "songs_added",
+];
+
+/// Which of [`COUNTED_KINDS`] a line counts towards; `None` for tags and playlists.
+fn counted_kind(line: &Line) -> Option<&'static str> {
+    Some(match line.e.as_str() {
+        "analysis" => "analysis",
+        E_CUES => E_CUES,
+        "tag_custom" => "tag_custom",
+        "file" if line.f == F_PATH => "songs_moved",
+        "file" => "songs_added",
+        E_SONG_TAGS if line.f == COVER => "covers",
+        E_SONG_TAGS => E_SONG_TAGS,
+        _ => return None,
+    })
+}
+
 /// Sums up the lines of one batch per item.
 fn changes_of(conn: &Connection, batch: &[&Line]) -> Result<Vec<Change>, Error> {
     let mut items: BTreeMap<(&str, &str), Change> = BTreeMap::new();
-    let mut analysed: BTreeSet<&str> = BTreeSet::new();
-    let mut values: BTreeSet<&str> = BTreeSet::new();
-    let mut retagged: BTreeSet<&str> = BTreeSet::new();
-    let mut recovered: BTreeSet<&str> = BTreeSet::new();
-    let mut moved: BTreeSet<&str> = BTreeSet::new();
-    let mut added: BTreeSet<&str> = BTreeSet::new();
+    let mut counted: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     // A song added to or taken out of a list also gets a position: that is not a move.
     let came_or_went: BTreeSet<&str> = batch
         .iter()
@@ -272,25 +299,11 @@ fn changes_of(conn: &Connection, batch: &[&Line]) -> Result<Vec<Change>, Error> 
         .map(|l| l.id.as_str())
         .collect();
     for line in batch {
+        if let Some(kind) = counted_kind(line) {
+            counted.entry(kind).or_default().insert(&line.id);
+            continue;
+        }
         match line.e.as_str() {
-            "analysis" => {
-                analysed.insert(&line.id);
-            }
-            "tag_custom" => {
-                values.insert(&line.id);
-            }
-            "file" if line.f == F_PATH => {
-                moved.insert(&line.id);
-            }
-            "file" => {
-                added.insert(&line.id);
-            }
-            "song_tags" if line.f == COVER => {
-                recovered.insert(&line.id);
-            }
-            "song_tags" => {
-                retagged.insert(&line.id);
-            }
             "tag" | "playlist" | "smart_playlist" => {
                 let kind: &str = &line.e;
                 let change = items.entry((kind, &line.id)).or_default();
@@ -340,15 +353,8 @@ fn changes_of(conn: &Connection, batch: &[&Line]) -> Result<Vec<Change>, Error> 
         }
         out.push(change);
     }
-    let whole = [
-        ("analysis", analysed.len()),
-        ("tag_custom", values.len()),
-        ("song_tags", retagged.len()),
-        ("covers", recovered.len()),
-        ("songs_moved", moved.len()),
-        ("songs_added", added.len()),
-    ];
-    for (kind, count) in whole {
+    for kind in COUNTED_KINDS {
+        let count = counted.get(kind).map_or(0, BTreeSet::len);
         if count > 0 {
             out.push(Change {
                 kind: kind.to_owned(),
@@ -430,6 +436,8 @@ fn reversal(line: &Line) -> Reversal {
         (F_PRESENT, None) => write(F_PRESENT, Value::Bool(false)),
         // The line gave a song's file a tag it did not have: taking it back clears it.
         (f, None) if line.e == E_SONG_TAGS => write(f, Value::String(String::new())),
+        // The line set a pad, or the memory cues, for the first time: taking it back clears them.
+        (f, None) if line.e == E_CUES => write(f, Value::Null),
         // The line made the item: taking it back deletes it.
         (F_NAME, None) if is_item(&line.e) => write(F_DELETE, Value::Null),
         // The line gave the item its first icon, one-of switch or export name: taking it back

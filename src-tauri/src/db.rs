@@ -593,7 +593,8 @@ impl std::fmt::Display for SchemaVersion {
 /// file a sync touched (`sync_run_files`).
 /// 5: tags have icons and items have export names (`labels.rs`).
 /// 6: a tag's subtags can be one-of (`tags.one_of`).
-pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(6);
+/// 7: cues are shared; this device's from before that are kept aside (`cues_unshared`).
+pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(7);
 
 /// Where a song's audio is for this device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
@@ -694,7 +695,40 @@ const MIGRATIONS: &[Migration] = &[
         to: SchemaVersion(6),
         run: add_one_of,
     },
+    Migration {
+        to: SchemaVersion(7),
+        run: add_cues_unshared,
+    },
 ];
+
+/// Marks cues as set wherever there are some: a re-encoded song used to take its cues along
+/// without the mark, so they were never shown. On a device in a shared library every song's cues
+/// are then copied into `cues_unshared`, to be settled after the next sync (`cues::settle`).
+fn add_cues_unshared(conn: &Connection) -> Result<(), Error> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS cues_unshared (
+    audio_fp TEXT PRIMARY KEY,
+    cues     TEXT NOT NULL,
+    offered  INTEGER NOT NULL DEFAULT 0
+);
+
+INSERT INTO analysis (audio_fp, version, analyzed_at, cues_edited)
+SELECT DISTINCT audio_fp, 0, 0, 1 FROM cues WHERE true
+ON CONFLICT(audio_fp) DO UPDATE SET cues_edited = 1;
+
+INSERT INTO cues_unshared (audio_fp, cues)
+SELECT a.audio_fp,
+       (SELECT json_group_array(json_object(
+                   'slot', c.slot, 'start', c.start, 'name', c.name, 'color', c.color,
+                   'main', json(CASE WHEN c.main THEN 'true' ELSE 'false' END)))
+        FROM cues c WHERE c.audio_fp = a.audio_fp)
+FROM analysis a
+WHERE a.cues_edited = 1 AND a.audio_fp <> ''
+  AND (EXISTS (SELECT 1 FROM sync_targets WHERE libsync = 1)
+       OR EXISTS (SELECT 1 FROM settings WHERE key = 'library_in_folder' AND value = '1'));",
+    )?;
+    Ok(())
+}
 
 fn add_one_of(conn: &Connection) -> Result<(), Error> {
     conn.execute_batch("ALTER TABLE tags ADD COLUMN one_of INTEGER NOT NULL DEFAULT 0;")?;
@@ -2518,55 +2552,6 @@ pub fn cues_of(conn: &Connection, audio_fp: &str) -> Result<Option<Vec<Cue>>, Er
         })
     })?;
     Ok(Some(rows.collect::<Result<Vec<_>, _>>()?))
-}
-
-/// Replaces a song's cues with `cues` and marks them as set in manplay.
-pub fn set_cues(conn: &mut Connection, track_id: i64, cues: &[Cue]) -> Result<(), Error> {
-    let tx = conn.transaction()?;
-    let fp: Option<String> = tx
-        .query_row(
-            "SELECT audio_fp FROM tracks WHERE id = ?1 AND audio_fp <> ''",
-            params![track_id],
-            |r| r.get(0),
-        )
-        .optional()?
-        .flatten();
-    let Some(fp) = fp else {
-        return Err(Error::Msg(
-            "This song has no audio to keep cues for.".into(),
-        ));
-    };
-    tx.execute(
-        "INSERT OR IGNORE INTO analysis (audio_fp, version, analyzed_at) VALUES (?1, 0, 0)",
-        params![fp],
-    )?;
-    tx.execute(
-        "UPDATE analysis SET cues_edited = 1 WHERE audio_fp = ?1",
-        params![fp],
-    )?;
-    tx.execute("DELETE FROM cues WHERE audio_fp = ?1", params![fp])?;
-    {
-        let mut ins = tx.prepare(
-            "INSERT INTO cues (audio_fp, slot, start, name, color, main)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        )?;
-        // One start cue at most, and only as a memory cue.
-        let mut main_seen = false;
-        for c in cues {
-            let main = c.main && c.slot.is_none() && !main_seen;
-            main_seen |= main;
-            ins.execute(params![
-                fp,
-                c.slot,
-                c.start.max(0.0),
-                c.name.trim(),
-                c.color,
-                main
-            ])?;
-        }
-    }
-    tx.commit()?;
-    Ok(())
 }
 
 /// Marks a song's beat grid as set by hand.
@@ -4852,40 +4837,108 @@ mod tests {
         assert!(TRACK_COLS.contains(&format!(">= {}", crate::analysis::VERSION)));
     }
 
+    /// A cue on pad A, and the start cue.
+    fn pad_a_and_start() -> Vec<crate::libsync::cues::CueEdit> {
+        serde_json::from_value(serde_json::json!([
+            {"kind": "pad", "pad": 0,
+             "cue": {"start": 32.5, "name": " Drop ", "color": "#28e214"}},
+            {"kind": "memory", "cues": [{"start": 1.0, "name": "", "color": "", "main": true}]},
+        ]))
+        .expect("edits")
+    }
+
     #[test]
     fn cues_are_kept_by_audio_and_follow_a_tag_edit() {
+        use crate::libsync::cues;
         let mut conn = open(Path::new(":memory:")).expect("db");
         upsert(&mut conn, &[track("/a.mp3", "x", None)]).expect("upsert");
         assert_eq!(cues_of(&conn, "x").expect("none"), None, "never set");
-        let hot = Cue {
-            slot: Some(0),
-            start: 32.5,
-            name: " Drop ".into(),
-            color: "#28e214".into(),
-            main: false,
-        };
-        let memory = Cue {
-            slot: None,
-            start: 1.0,
-            name: String::new(),
-            color: String::new(),
-            main: true,
-        };
-        set_cues(&mut conn, 1, &[memory.clone(), hot.clone()]).expect("set");
+        cues::edit(&mut conn, "x", &pad_a_and_start()).expect("set");
         let kept = cues_of(&conn, "x").expect("cues").expect("set");
         assert_eq!(kept[0].name, "Drop", "hot cues first, names trimmed");
-        assert_eq!(kept[1], memory);
+        assert!(kept[1].main && kept[1].slot.is_none());
 
         // A tag write changes the fingerprint but not the audio; the cues stay.
         upsert(&mut conn, &[track_with("/a.mp3", "f2", "x", None)]).expect("upsert");
         assert_eq!(cues_of(&conn, "x").expect("cues").map(|c| c.len()), Some(2));
 
-        set_cues(&mut conn, 1, &[]).expect("clear");
+        let clear = serde_json::from_value::<Vec<cues::CueEdit>>(serde_json::json!([
+            {"kind": "pad", "pad": 0, "cue": null},
+            {"kind": "memory", "cues": []},
+        ]))
+        .expect("edits");
+        cues::edit(&mut conn, "x", &clear).expect("clear");
         assert_eq!(
             cues_of(&conn, "x").expect("cues"),
             Some(Vec::new()),
             "cleared, not unset"
         );
+    }
+
+    /// A library of layout 6 with cues on `x` and, left behind by a re-encode, cues on `y` that
+    /// nothing marks as set.
+    fn cues_of_layout_6(shared: bool) -> Connection {
+        let mut conn = Connection::open_in_memory().expect("db");
+        conn.execute_batch(include_str!("schema_v2.sql"))
+            .expect("first layout");
+        conn.pragma_update(None, "user_version", FIRST_LAYOUT.0)
+            .expect("version");
+        let to_6: Vec<Migration> = MIGRATIONS
+            .iter()
+            .filter(|step| step.to <= SchemaVersion(6))
+            .map(|step| Migration {
+                to: step.to,
+                run: step.run,
+            })
+            .collect();
+        migrate(&mut conn, &to_6, None).expect("layout 6");
+        conn.execute_batch(
+            "INSERT INTO analysis (audio_fp, version, analyzed_at, cues_edited)
+                 VALUES ('x', 1, 1, 1), ('cleared', 1, 1, 1), ('never', 1, 1, 0);
+             INSERT INTO cues (audio_fp, slot, start, name) VALUES ('x', 2, 12.25, 'It''s \"on\"');
+             INSERT INTO cues (audio_fp, slot, start, main) VALUES ('y', NULL, 3.5, 1);",
+        )
+        .expect("cues");
+        if shared {
+            set_setting(
+                &conn,
+                crate::libsync::membership::SETTING_IN_FOLDER,
+                Some("1"),
+            )
+            .expect("shared");
+        }
+        migrate(&mut conn, MIGRATIONS, None).expect("newest layout");
+        conn
+    }
+
+    #[test]
+    fn cues_a_re_encode_hid_are_back_after_the_update() {
+        let conn = cues_of_layout_6(false);
+        let back = cues_of(&conn, "y").expect("cues").expect("set");
+        assert_eq!((back.len(), back[0].start), (1, 3.5));
+        assert_eq!(cues_of(&conn, "never").expect("cues"), None);
+        let waiting: i64 = conn
+            .query_row("SELECT COUNT(*) FROM cues_unshared", [], |r| r.get(0))
+            .expect("count");
+        assert_eq!(waiting, 0, "nothing is shared here");
+    }
+
+    #[test]
+    fn cues_of_a_shared_library_wait_to_be_shared_after_the_update() {
+        let conn = cues_of_layout_6(true);
+        let waiting: Vec<(String, String)> = conn
+            .prepare("SELECT audio_fp, cues FROM cues_unshared WHERE offered = 0 ORDER BY audio_fp")
+            .expect("prepare")
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .expect("query")
+            .collect::<Result<_, _>>()
+            .expect("rows");
+        let songs: Vec<&str> = waiting.iter().map(|(fp, _)| fp.as_str()).collect();
+        assert_eq!(songs, ["cleared", "x", "y"]);
+        for (fp, raw) in &waiting {
+            let copy: Vec<Cue> = serde_json::from_str(raw).expect("cues as JSON");
+            assert_eq!(Some(copy), cues_of(&conn, fp).expect("cues"), "{fp}");
+        }
     }
 
     fn kept(bpm: Option<f64>) -> crate::anlz::Stored {

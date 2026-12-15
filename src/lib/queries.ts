@@ -63,6 +63,7 @@ import {
 	libsyncSyncNow,
 	listCarryCandidates,
 	listClashes,
+	listDifferingCues,
 	listDuplicates,
 	listFileRemovals,
 	listLibraryChanges,
@@ -135,6 +136,7 @@ import { bumpArt } from "#/lib/art-version.ts";
 import type { CoverWrite, LookupWrite } from "#/lib/tag-lookup.ts";
 import { type TagReach, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { undoCoverChange, undoTagWrite } from "#/lib/undo-entries.ts";
+import { TRACK_ANALYSIS_KEY } from "#/lib/use-track-analysis.ts";
 
 /**
  * Every song in the library. It is read once and kept: each change the app makes (an edit, a
@@ -266,6 +268,13 @@ export function useTagMove() {
 
 export const CUES_KEY_PREFIX = ["track-cues"] as const;
 export const cuesKey = (trackId: number) => [...CUES_KEY_PREFIX, trackId] as const;
+
+/** The songs with two sets of cues to pick from. */
+export const DIFFERING_CUES_KEY = ["differing-cues"] as const;
+
+export function useDifferingCues() {
+	return useQuery({ queryKey: DIFFERING_CUES_KEY, queryFn: listDifferingCues });
+}
 
 /** Whether cues as read from the cache hold a hot cue (A–H), not only a memory cue. */
 export const cuesHaveHotCue = (cues: unknown): boolean =>
@@ -420,6 +429,9 @@ export function useRefreshItems() {
 				["smart-playlists"],
 				["tracks"],
 				["playlist-tracks"],
+				CUES_KEY_PREFIX,
+				DIFFERING_CUES_KEY,
+				TRACK_ANALYSIS_KEY,
 			].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
 		);
 	};
@@ -490,6 +502,7 @@ export function useLibrarySyncWatch() {
 		const stop = onLibrarySynced((last) => {
 			void queryClient.invalidateQueries({ queryKey: LIBRARY_SYNC_KEY });
 			void queryClient.invalidateQueries({ queryKey: EDIT_HISTORY_KEY });
+			void queryClient.invalidateQueries({ queryKey: DIFFERING_CUES_KEY });
 			if (last.received > 0) {
 				void queryClient.invalidateQueries({ queryKey: FILE_REMOVALS_KEY });
 				void queryClient.invalidateQueries({ queryKey: LIBRARY_CHANGES_KEY });
@@ -796,7 +809,11 @@ export function useCarryDecision() {
 				await carryOver(oldFp, trackId);
 			}
 		},
-		onSettled: () => refreshAfterFsChange(queryClient),
+		onSettled: async () => {
+			await queryClient.invalidateQueries({ queryKey: CUES_KEY_PREFIX });
+			await queryClient.invalidateQueries({ queryKey: TRACK_ANALYSIS_KEY });
+			await refreshAfterFsChange(queryClient);
+		},
 	});
 }
 

@@ -152,6 +152,14 @@ export function useUnsavedGuard() {
 
 export type SaveStatus = "saved" | "pending" | "saving" | "error" | "invalid";
 
+/** Whether `now.value` is what was sent last, with `now.saved` still as it was before that. */
+function alreadyWritten<T>(
+	now: { value: T; saved: T; equal: (a: T, b: T) => boolean },
+	sent: { value: T; over: T } | null,
+): boolean {
+	return sent !== null && now.equal(now.value, sent.value) && now.equal(now.saved, sent.over);
+}
+
 /**
  * Saves `value` a second after it last changed, whenever it differs from `saved` and `canSave`
  * allows it. Leaving the component (closing the drawer, moving to another song) saves what is
@@ -191,8 +199,11 @@ export function useAutosave<T>({
 	const latest = useRef({ value, saved, equal, save, canSave });
 	latest.current = { value, saved, equal, save, canSave };
 	const running = useRef<Promise<boolean> | null>(null);
-	/** The last value written, so leaving right after a save does not write it again. */
-	const sent = useRef<{ value: T } | null>(null);
+	/**
+	 * The last value written and what was saved before it, so leaving right after a save, with
+	 * `saved` not caught up yet, does not write it again.
+	 */
+	const sent = useRef<{ value: T; over: T } | null>(null);
 	const failure = useRef<string | null>(null);
 	const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -216,7 +227,7 @@ export function useAutosave<T>({
 			setSaving(true);
 			try {
 				await now.save(now.value);
-				sent.current = { value: now.value };
+				sent.current = { value: now.value, over: now.saved };
 				failure.current = null;
 				setError(null);
 				return true;
@@ -251,7 +262,7 @@ export function useAutosave<T>({
 	useEffect(
 		() => () => {
 			const now = latest.current;
-			const written = sent.current !== null && now.equal(now.value, sent.current.value);
+			const written = alreadyWritten(now, sent.current);
 			if (!written && !now.equal(now.value, now.saved) && now.canSave(now.value)) {
 				void now.save(now.value).catch(() => undefined);
 			}
@@ -273,7 +284,7 @@ export function useAutosave<T>({
 	// Read when the drawer asks: a save that just finished counts even before the next render.
 	useUnsaved(() => {
 		const now = latest.current;
-		const written = sent.current !== null && now.equal(now.value, sent.current.value);
+		const written = alreadyWritten(now, sent.current);
 		return {
 			dirty: !written && !now.equal(now.value, now.saved),
 			label,

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { AlbumPanel } from "#/components/album-panel.tsx";
 import { ArtistPanel } from "#/components/artist-panel.tsx";
+import { DifferingCuesPanel } from "#/components/differing-cues.tsx";
 import { DuplicatesPanel } from "#/components/duplicates.tsx";
 import { EditTagsPanel } from "#/components/edit-tags-panel.tsx";
 import { IssuesPanel } from "#/components/issues-drawer.tsx";
@@ -37,6 +38,8 @@ function Content({ view }: { view: DetailView }) {
 			return <DuplicatesPanel />;
 		case "subtagClashes":
 			return <SubtagClashesPanel />;
+		case "differingCues":
+			return <DifferingCuesPanel />;
 		case "usbExport":
 			return <UsbExportPanel mount={view.mount} />;
 		case "rekordboxExport":

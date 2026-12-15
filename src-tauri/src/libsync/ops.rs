@@ -63,6 +63,8 @@ pub enum Entity {
     File,
     /// The tags written in a song's file, by `audio_fp`, one field each. See `song_tags.rs`.
     SongTags,
+    /// A song's hot and memory cues, by `audio_fp`, one field a pad. See `cues.rs`.
+    Cues,
     Other(String),
 }
 
@@ -78,6 +80,7 @@ impl Entity {
             "analysis" => Self::Analysis,
             "file" => Self::File,
             "song_tags" => Self::SongTags,
+            "cues" => Self::Cues,
             other => Self::Other(other.to_owned()),
         }
     }

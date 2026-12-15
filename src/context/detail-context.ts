@@ -18,6 +18,8 @@ export type DetailView =
 	| { kind: "duplicates" }
 	/** Songs holding more than one subtag of a tag that takes one per song (`Tag.oneOf`). */
 	| { kind: "subtagClashes" }
+	/** Songs whose cues here differ from the shared library's. */
+	| { kind: "differingCues" }
 	/** Exporting playlists and tags to the USB drive at `mount`. */
 	| { kind: "usbExport"; mount: string }
 	/** Choosing what goes into the rekordbox file, and writing it. */

@@ -1,4 +1,4 @@
-//! Library data shared between devices: tags, playlists, smart playlists, analysis and the
+//! Library data shared between devices: tags, playlists, smart playlists, analysis, cues and the
 //! Tag Database's hand-made values. Waveforms are files (`waveforms.rs`).
 //!
 //! Every edit to a shared item is also written as an *op*: one `(entity, id, field, value)` line
@@ -15,6 +15,7 @@ pub mod clashes;
 pub mod clock;
 pub mod compact;
 pub mod covers;
+pub mod cues;
 pub mod entities;
 pub mod files;
 pub mod folder;

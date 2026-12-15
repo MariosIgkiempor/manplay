@@ -3,6 +3,7 @@
  * the edits gathered into the moments they were made in, one device at a time.
  */
 import type { EditHistoryEntry, HistoryDevice } from "#/lib/api.ts";
+import { PAD_LETTERS, stamp } from "#/lib/cues.ts";
 import { dayLabel } from "#/lib/format.ts";
 import { type FieldDiff, fieldDiff } from "#/lib/tag-change.ts";
 import { TAG_GROUPS } from "#/lib/tag-fields.ts";
@@ -31,6 +32,7 @@ export const KIND_LABELS: Readonly<Record<string, string>> = {
 	playlist: "Playlists",
 	smart_playlist: "Smart playlists",
 	analysis: "BPM, key and grid",
+	cues: "Cues",
 	file: "Files",
 	tag_custom: "Tag Database",
 };
@@ -66,6 +68,45 @@ function describeAnalysis(entry: EditHistoryEntry): EditDescription {
 		return entry.value === true ? said(flag[0], "change") : said(flag[1], "change");
 	}
 	return changed(ANALYSIS_LABELS[entry.field] ?? entry.field, entry);
+}
+
+/** A pad's or a memory cue's value in the log. */
+interface CueValue {
+	start: number;
+	name?: string;
+	main?: boolean;
+}
+
+/** A cue as it reads in the history: its time, and its name if it has one. */
+const cueWords = (cue: CueValue) =>
+	cue.name ? `${stamp(cue.start)} “${cue.name}”` : stamp(cue.start);
+
+/** The cues in a pad's value or in the list of memory cues. */
+function cuesIn(value: unknown): CueValue[] {
+	const list = Array.isArray(value) ? value : [value];
+	return list.filter((cue): cue is CueValue => typeof cue?.start === "number");
+}
+
+/** A pad or the start cue set, moved, renamed or cleared. */
+function describeCues(entry: EditHistoryEntry): EditDescription {
+	const letter = PAD_LETTERS[Number(entry.field.replace("pad_", ""))];
+	const now = cuesIn(entry.value);
+	const before = cuesIn(entry.previous);
+	const startOnly = [...now, ...before].every((cue) => cue.main === true);
+	const which = letter ? `hot cue ${letter}` : startOnly ? "the start cue" : "the memory cues";
+	if (now.length === 0) {
+		return said(`Cleared ${which}`, "remove");
+	}
+	const words = (cues: CueValue[]) => cues.map(cueWords).join(", ");
+	if (words(now) === words(before)) {
+		return said(`Changed the colour of ${which}`, "change");
+	}
+	return {
+		label: letter ? `Hot cue ${letter}` : startOnly ? "Start cue" : "Memory cues",
+		from: before.length > 0 ? words(before) : null,
+		to: words(now),
+		tone: "change",
+	};
 }
 
 const FILE_LABELS: Readonly<Record<string, string>> = {
@@ -242,6 +283,8 @@ export function describeEdit(entry: EditHistoryEntry): EditDescription {
 				: changed(SONG_FIELD_LABELS.get(entry.field) ?? entry.field, entry);
 		case "analysis":
 			return describeAnalysis(entry);
+		case "cues":
+			return describeCues(entry);
 		case "file":
 			return describeFile(entry);
 		case "tag_custom":
@@ -554,11 +597,18 @@ type ValueChange = { from: string | null; to: string | null };
  * Notes `entry`'s value change under its field. Edits come newest first, so a field seen before
  * keeps the newest value and takes this older edit's value before.
  */
-function noteValue(values: Map<string, ValueChange>, entry: EditHistoryEntry, label: string) {
+function noteValue(
+	values: Map<string, ValueChange>,
+	entry: EditHistoryEntry,
+	words: EditDescription,
+) {
 	// Tags keep their own field names, so list tags (artists, genres) split into their values.
-	const field = entry.kind === "song_tags" ? entry.field : label;
+	const field = entry.kind === "song_tags" ? entry.field : words.label;
 	const newer = values.get(field);
-	values.set(field, { from: textOf(entry.previous), to: newer ? newer.to : textOf(entry.value) });
+	// A cue is stored as an object; its words are what there is to show.
+	const { from, to } =
+		entry.kind === "cues" ? words : { from: textOf(entry.previous), to: textOf(entry.value) };
+	values.set(field, { from, to: newer ? newer.to : to });
 }
 
 /** `entries` (newest first) split into words, field diffs and moves; `describe` words each one. */
@@ -576,7 +626,7 @@ export function changesOf(
 		} else if (words.path === true && words.from !== null) {
 			moves.push({ key: `${entry.n}`, from: pathPieces(words.from), to: pathPieces(words.to) });
 		} else {
-			noteValue(values, entry, words.label);
+			noteValue(values, entry, words);
 		}
 	}
 	const fields = [...values].flatMap(([field, { from, to }]) => fieldDiff(field, from, to) ?? []);

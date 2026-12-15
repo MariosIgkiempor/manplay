@@ -38,7 +38,7 @@ pub type AudioFp = String;
 /// The song an op is about, when it is about one.
 fn song_of(op: &Op) -> Option<&str> {
     match op.entity() {
-        Entity::Analysis | Entity::SongTags | Entity::File => Some(op.id.as_str()),
+        Entity::Analysis | Entity::SongTags | Entity::File | Entity::Cues => Some(op.id.as_str()),
         Entity::TrackTag | Entity::PlaylistTrack => op.reference(),
         _ => None,
     }

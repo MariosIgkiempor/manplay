@@ -18,9 +18,9 @@ mod import;
 mod jellyfin;
 mod labels;
 mod libsync;
-mod local_audio;
 #[cfg(test)]
 mod libsync_worker_tests;
+mod local_audio;
 mod lookup;
 mod onelib;
 mod pdb;
@@ -1992,7 +1992,12 @@ fn tag_tracks(
     keep_others: Option<bool>,
 ) -> Result<Vec<db::TakenOff>, Error> {
     if keep_others == Some(true) {
-        with_db!(state, |c| db::tag_tracks_as(c, name.trim(), &track_ids, false))
+        with_db!(state, |c| db::tag_tracks_as(
+            c,
+            name.trim(),
+            &track_ids,
+            false
+        ))
     } else {
         with_db!(state, |c| db::tag_tracks(c, name.trim(), &track_ids))
     }
@@ -3846,15 +3851,44 @@ fn track_cues(state: State<'_, AppState>, track_id: i64) -> Result<Vec<db::Cue>,
     })
 }
 
-/// Replaces a song's cues. From then on they go into the rekordbox file and onto USB drives,
-/// replacing the cues already there.
+/// Changes a song's cues and returns all of them. From then on they go into the rekordbox file
+/// and onto USB drives, replacing the cues already there.
 #[tauri::command]
-fn set_track_cues(
+fn edit_track_cues(
     state: State<'_, AppState>,
     track_id: i64,
-    cues: Vec<db::Cue>,
+    edits: Vec<libsync::cues::CueEdit>,
+) -> Result<Vec<db::Cue>, Error> {
+    with_db!(state, |c| {
+        let fp = db::audio_fp_of(c, track_id)?.unwrap_or_default();
+        libsync::cues::edit(c, &fp, &edits)?;
+        Ok(db::cues_of(c, &fp)?.unwrap_or_default())
+    })
+}
+
+/// The songs whose cues here were replaced by the shared library's, with both sets.
+#[tauri::command]
+fn list_differing_cues(state: State<'_, AppState>) -> Result<Vec<libsync::cues::Differing>, Error> {
+    with_db!(state, |c| libsync::cues::differing(c))
+}
+
+/// Settles songs of [`list_differing_cues`], by `audio_fp`.
+#[tauri::command]
+fn choose_cues(
+    state: State<'_, AppState>,
+    audio_fps: Vec<String>,
+    keep: libsync::cues::Keep,
 ) -> Result<(), Error> {
-    with_db!(state, |c| db::set_cues(c, track_id, &cues))
+    with_db!(state, |c| libsync::cues::choose(c, &audio_fps, keep))
+}
+
+/// Takes [`choose_cues`] back.
+#[tauri::command]
+fn unchoose_cues(
+    state: State<'_, AppState>,
+    songs: Vec<libsync::cues::Unchosen>,
+) -> Result<(), Error> {
+    with_db!(state, |c| libsync::cues::unchoose(c, &songs))
 }
 
 #[tauri::command]
@@ -7580,7 +7614,10 @@ pub fn run() {
             usb_delete_backups,
             set_beat_grid,
             track_cues,
-            set_track_cues,
+            edit_track_cues,
+            list_differing_cues,
+            choose_cues,
+            unchoose_cues,
             track_analysis,
             is_exporting_to_usb,
             save_analysis_to_files,

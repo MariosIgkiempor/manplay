@@ -25,6 +25,7 @@ const LABELS: Record<DetailView["kind"], string> = {
 	issues: "Library issues",
 	duplicates: "Duplicates",
 	subtagClashes: "Subtag clashes",
+	differingCues: "Different cues",
 	usbExport: "Export to drive",
 	rekordboxExport: "Export to rekordbox",
 	jobs: "Background jobs",

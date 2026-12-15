@@ -9,6 +9,8 @@ export function changeTitle(change: LibraryChange): string {
 	switch (change.kind) {
 		case "analysis":
 			return "BPM, key and beat grids";
+		case "cues":
+			return "Hot cues and start cues";
 		case "tag_custom":
 			return "Tag Database values";
 		case "song_tags":
@@ -27,6 +29,7 @@ export function changeTitle(change: LibraryChange): string {
 /** The changes that are about the songs as a whole and say how many. */
 const COUNTED_IN_SONGS: ReadonlySet<LibraryChange["kind"]> = new Set([
 	"analysis",
+	"cues",
 	"song_tags",
 	"covers",
 	"songs_moved",

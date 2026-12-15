@@ -17,12 +17,16 @@ use crate::error::Error;
 /// yet (or holds under another name), and marks the whole log for upload again, since the
 /// destination may be a new one. Returns how many ops were written.
 ///
+/// Cues are only set aside here: what becomes of them is known after the first sync
+/// (`cues::settle`).
+///
 /// Edits made while sharing was off that *remove* something are not sent: only what exists now.
 pub fn seed(conn: &mut Connection) -> Result<usize, Error> {
     let tx = conn.transaction()?;
     let mut batch = Batch::new(&tx)?;
     seed_basics(&tx, &mut batch)?;
     seed_more(&tx, &mut batch)?;
+    super::cues::wait_for_library(&tx)?;
     let written = batch.len();
     batch.commit_unlisted(&tx)?;
     tx.execute("UPDATE oplog SET uploaded = 0, seq = NULL", [])?;

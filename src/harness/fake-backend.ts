@@ -1,6 +1,7 @@
 import type {
 	ApplySummary,
 	DeleteHold,
+	DifferingCues,
 	DuplicateGroup,
 	EditHistoryEntry,
 	EditHistoryQuery,
@@ -31,7 +32,7 @@ import type {
 	UsbLibrary,
 	UsbOutputs,
 } from "#/lib/api.ts";
-import type { Cue } from "#/lib/cues.ts";
+import type { Cue, CueEdit } from "#/lib/cues.ts";
 import { tagIconSchema } from "#/lib/item-labels.ts";
 import { TAG_SEP, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { CHAPTER_IDS, type ChapterId } from "#/lib/tutorial.ts";
@@ -164,6 +165,8 @@ interface State {
 	grids: Map<number, SavedGrid>;
 	/** Cues saved in the grid editor, by track id. */
 	cues: Map<number, Cue[]>;
+	/** Songs that had other cues here than in the shared library, until one set is picked. */
+	differingCues: Omit<DifferingCues, "used">[];
 	/** The tutorial's destinations: it starts with none, and adding one puts it here. */
 	destinations: SyncTarget[];
 	/** The tutorial's finished syncs, newest first. */
@@ -289,6 +292,7 @@ function createState(scenario: Scenario, tutorialStart: ChapterId): State {
 					covers: new Map(),
 					grids: new Map(),
 					cues: new Map(),
+					differingCues: differingCues(tracks),
 					destinations: [],
 					syncRuns: [],
 				}),
@@ -376,6 +380,7 @@ function tutorialState(
 	| "deleteHold"
 	| "libraryChanges"
 	| "fileRemovals"
+	| "differingCues"
 	| "cleanTags"
 	| "covers"
 	| "trashed"
@@ -438,6 +443,7 @@ function tutorialState(
 		deleteHold: null,
 		libraryChanges: [],
 		fileRemovals: [],
+		differingCues: [],
 	};
 }
 
@@ -871,6 +877,48 @@ function libraryCommands(state: State): Record<string, Command> {
 	};
 }
 
+/** A song's cues: the ones saved, else made-up ones on every other song. */
+function cuesOf(state: State, trackId: number): Cue[] {
+	const saved = state.cues.get(trackId);
+	if (saved !== undefined) {
+		return saved;
+	}
+	return state.tutorial || trackId % 2 === 0
+		? []
+		: [
+				{ slot: null, start: 0.3, name: "", color: "", main: true },
+				{ slot: 0, start: 32.4, name: "Intro", color: "#2bd4a0", main: false },
+				{ slot: 1, start: 96.1, name: "Drop", color: "#f2545b", main: false },
+				{ slot: 2, start: 160.6, name: "Break", color: "#4d9df7", main: false },
+			];
+}
+
+/** `cues` after one edit, as the backend makes it. */
+function withCueEdit(cues: Cue[], edit: CueEdit): Cue[] {
+	if (edit.kind === "memory") {
+		return [
+			...cues.filter((c) => c.slot !== null),
+			...edit.cues.map((c) => ({ ...c, slot: null })),
+		];
+	}
+	const others = cues.filter((c) => c.slot !== edit.pad);
+	return edit.cue ? [...others, { ...edit.cue, slot: edit.pad, main: false }] : others;
+}
+
+/** Cues this device had before it shared them, on the first songs that have made-up ones. */
+const differingCues = (tracks: readonly Track[]): State["differingCues"] =>
+	tracks
+		.filter((track) => track.id % 2 === 1)
+		.slice(0, 2)
+		.map((track, n) => ({
+			audioFp: `fp-${track.id}`,
+			trackId: track.id,
+			own: [
+				{ slot: 0, start: 16.2 + n, name: "", color: "#28e214", main: false },
+				{ slot: 3, start: 64.7 + n, name: "Vocal", color: "#aa72ff", main: false },
+			],
+		}));
+
 function analysisCommands(state: State): Record<string, Command> {
 	const trackOf = (args: Args) => state.tracks.find((track) => track.id === args.get("trackId"));
 	const { grids, cues } = state;
@@ -910,19 +958,33 @@ function analysisCommands(state: State): Record<string, Command> {
 		set_tempo_key: () => FIX_NOTHING,
 		track_analysis: analysisOf,
 		set_beat_grid: setBeatGrid,
-		set_track_cues: (args) => {
-			cues.set(count(args.get("trackId")), args.get("cues") as Cue[]);
+		edit_track_cues: (args) => {
+			const trackId = count(args.get("trackId"));
+			const edited = (args.get("edits") as CueEdit[]).reduce(withCueEdit, cuesOf(state, trackId));
+			cues.set(trackId, edited);
+			return edited;
 		},
-		track_cues: (args) =>
-			cues.get(count(args.get("trackId"))) ??
-			(state.tutorial || count(args.get("trackId")) % 2 === 0
-				? []
-				: [
-						{ slot: null, start: 0.3, name: "", color: "", main: true },
-						{ slot: 0, start: 32.4, name: "Intro", color: "#2bd4a0", main: false },
-						{ slot: 1, start: 96.1, name: "Drop", color: "#f2545b", main: false },
-						{ slot: 2, start: 160.6, name: "Break", color: "#4d9df7", main: false },
-					]),
+		track_cues: (args) => cuesOf(state, count(args.get("trackId"))),
+		list_differing_cues: () =>
+			state.differingCues.map((song) => ({ ...song, used: cuesOf(state, song.trackId) })),
+		choose_cues: (args) => {
+			const chosen = strings(args.get("audioFps"));
+			for (const song of state.differingCues.filter((s) => chosen.includes(s.audioFp))) {
+				if (args.get("keep") === "own") {
+					cues.set(song.trackId, song.own);
+				}
+			}
+			state.differingCues = state.differingCues.filter((s) => !chosen.includes(s.audioFp));
+			return null;
+		},
+		unchoose_cues: (args) => {
+			for (const song of args.get("songs") as Pick<DifferingCues, "audioFp" | "own" | "used">[]) {
+				const trackId = Number(song.audioFp.replace("fp-", ""));
+				cues.set(trackId, song.used);
+				state.differingCues.push({ audioFp: song.audioFp, trackId, own: song.own });
+			}
+			return null;
+		},
 	};
 }
 

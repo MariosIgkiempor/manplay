@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { convertFileSrc, invoke, listen } from "#/lib/backend.ts";
+import type { Cue, CueEdit } from "#/lib/cues.ts";
 import { pickPath } from "#/lib/file-picker.ts";
 import {
 	type ExportName,
@@ -859,6 +860,7 @@ const libraryChangeSchema = z.object({
 		"playlist",
 		"smart_playlist",
 		"analysis",
+		"cues",
 		"tag_custom",
 		"song_tags",
 		"covers",
@@ -878,7 +880,7 @@ const libraryChangeSchema = z.object({
 	songsAdded: int,
 	songsRemoved: int,
 	songsMoved: int,
-	/** `analysis`: songs changed. `tag_custom`: values added or removed. */
+	/** `analysis`, `cues`: songs changed. `tag_custom`: values added or removed. */
 	count: int,
 });
 
@@ -3085,15 +3087,41 @@ const cueSchema = z.object({
 });
 
 /** Cues set in manplay for a song; they go into the rekordbox file and onto USB drives. */
-export async function trackCues(trackId: number): Promise<z.infer<typeof cueSchema>[]> {
+export async function trackCues(trackId: number): Promise<Cue[]> {
 	return z.array(cueSchema).parse(await invoke("track_cues", { trackId }));
 }
 
-export async function setTrackCues(
-	trackId: number,
-	cues: readonly z.infer<typeof cueSchema>[],
-): Promise<void> {
-	await invoke("set_track_cues", { trackId, cues });
+/** Changes a song's cues and returns all of them. */
+export async function editTrackCues(trackId: number, edits: readonly CueEdit[]): Promise<Cue[]> {
+	return z.array(cueSchema).parse(await invoke("edit_track_cues", { trackId, edits }));
+}
+
+const differingCuesSchema = z.object({
+	audioFp: z.string(),
+	/** A song of the library with that audio. */
+	trackId: int,
+	/** The cues this device had before it shared them. */
+	own: z.array(cueSchema),
+	/** The shared library's cues, which this device uses. */
+	used: z.array(cueSchema),
+});
+/** A song with two sets of cues, waiting for the user to pick one. */
+export type DifferingCues = z.infer<typeof differingCuesSchema>;
+
+export async function listDifferingCues(): Promise<DifferingCues[]> {
+	return z.array(differingCuesSchema).parse(await invoke("list_differing_cues"));
+}
+
+/** Uses one set for each of the songs, on every device. */
+export async function chooseCues(audioFps: readonly string[], keep: "own" | "used"): Promise<void> {
+	await invoke("choose_cues", { audioFps, keep });
+}
+
+/** Takes `chooseCues` back: the songs use `used` again and are offered `own`. */
+export async function unchooseCues(songs: readonly DifferingCues[]): Promise<void> {
+	await invoke("unchoose_cues", {
+		songs: songs.map(({ audioFp, own, used }) => ({ audioFp, own, used })),
+	});
 }
 
 /** The kept beat grid and waveform of a track; null until it has been analysed. */

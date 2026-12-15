@@ -17,7 +17,7 @@ everyone connected to the same destination, not just the audio files.
 1. **Edited by people → ops.** Each device writes its changes to its own log files on the
    destination. Every device rebuilds its shared tables by replaying everyone's ops.
 2. **Computed from audio → files.** Waveforms are write-once files named by audio.
-3. **Machine-specific → never synced.** Cues, settings, destinations, caches, history.
+3. **Machine-specific → never synced.** Settings, destinations, caches, history.
 4. **A device writes only its own files.** No two devices ever write the same path (except
    write-once waveform files, where whoever uploads first wins and the result is the same).
 5. **Track identity is `audio_fp`** (audio only, see `src-tauri/src/audioprint.rs`). It survives
@@ -47,9 +47,9 @@ everyone connected to the same destination, not just the audio files.
 
 | Where | What | Synced |
 |---|---|---|
-| `library.db` shared tables | `tags`, `track_tags`, `playlists`, `playlist_tracks`, `smart_playlists`, `tag_custom`, `analysis` grid/BPM/key | ops |
+| `library.db` shared tables | `tags`, `track_tags`, `playlists`, `playlist_tracks`, `smart_playlists`, `tag_custom`, `analysis` grid/BPM/key, `cues` | ops |
 | `library.db` `analysis.waveform` | waveform blob | files |
-| `library.db` local tables | `cues`, `settings`, `sync_targets`, `synced_files`, `sync_runs`, `import_cache`, `itunes_imported`, `activity`, `remote_prints`, `stale_remote`, `export_selections`, `tag_values` | no |
+| `library.db` local tables | `settings`, `sync_targets`, `synced_files`, `sync_runs`, `import_cache`, `itunes_imported`, `activity`, `remote_prints`, `stale_remote`, `export_selections`, `tag_values` | no |
 | `library.db` new sync state | scope per item, clashes, applied-op cursor per device, tombstones, device ID | no |
 | OS keychain | R2 credentials (`manplay-r2`) | no |
 | webview `localStorage` | pane widths, collapsed sections, view toggles | no |
@@ -72,6 +72,7 @@ ends up with the same list. `tag_custom` (values typed by hand in the Tag Databa
 | 7 | [07-edge-cases.md](07-edge-cases.md) | Clock cap, cloned IDs, safe writes, unknown ops, rename races | 1 day |
 | 8 | [08-jellyfin-playlists.md](08-jellyfin-playlists.md) | Push chosen playlists to a Jellyfin server through its API | 3 days |
 | 9 | [09-streaming.md](09-streaming.md) | See and play every song without downloading it; keep chosen songs, albums, playlists (built) | 6 days |
+| 10 | [10-cues.md](10-cues.md) | Share hot cues and the start cue (built) | |
 
 Total about 6½ days. Step 0 is useful on its own and ships first. Each step ends with
 `pnpm verify`, `cargo clippy` and `cargo test` passing (see `CLAUDE.md`).
@@ -86,4 +87,3 @@ Total about 6½ days. Step 0 is useful on its own and ships first. Each step end
 
 - Access control: anyone with write access to the destination can change shared data.
   Recently deleted (step 6) limits the damage.
-- Syncing cues.

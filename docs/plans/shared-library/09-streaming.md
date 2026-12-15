@@ -277,7 +277,7 @@ already streamed songs stay streamed until kept.
 ## Decided
 
 - New songs from other devices stream by default; Download is a setting (2026-11-27).
-- Cues are not shared: each device keeps its own, as the README says (2026-11-27).
+- Cues are not shared: each device keeps its own (2026-11-27). Replaced by [step 10](10-cues.md).
 
 - Tag edits on a song no device keeps live in the log until a device keeps it (2026-11-27).
 - Stream cache size is a setting, default 5 GB (2026-11-27).

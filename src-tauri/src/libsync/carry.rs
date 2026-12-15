@@ -27,7 +27,7 @@ pub struct Candidate {
     pub old_path: Option<String>,
     pub tags: i64,
     pub playlists: i64,
-    /// A hand-set BPM, key or beat grid.
+    /// A hand-set BPM, key or beat grid, or cues.
     pub edits: bool,
 }
 
@@ -71,7 +71,8 @@ fn counts_with_edits(
 ) -> Result<Counts, Error> {
     let edits: bool = conn.query_row(
         "SELECT EXISTS (SELECT 1 FROM analysis WHERE audio_fp = ?1
-                        AND (bpm_edited = 1 OR key_edited = 1 OR grid_edited = 1))",
+                        AND (bpm_edited = 1 OR key_edited = 1 OR grid_edited = 1
+                             OR cues_edited = 1))",
         params![old_fp],
         |r| r.get(0),
     )?;
@@ -311,12 +312,9 @@ pub fn carry_over(conn: &mut Connection, old_fp: &str, track_id: i64) -> Result<
     ops.commit(&tx)?;
 
     out.edits = carry_edits(&tx, old_fp, &new_fp, track_id)?;
-    // Cues belong to the audio; the new audio keeps its own when it has any.
-    tx.execute(
-        "UPDATE cues SET audio_fp = ?2 WHERE audio_fp = ?1
-         AND NOT EXISTS (SELECT 1 FROM cues WHERE audio_fp = ?2)",
-        params![old_fp, new_fp],
-    )?;
+    if super::cues::carry(&tx, old_fp, &new_fp)? {
+        out.edits += 1;
+    }
     tx.execute(
         "DELETE FROM audio_changes WHERE track_id = ?1",
         params![track_id],

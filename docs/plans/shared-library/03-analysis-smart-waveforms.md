@@ -16,7 +16,7 @@ Estimate: 1 day.
   `bar_offset`, plus the `*_edited` flags.
 - Automatic analysis results sync too, so a device doesn't re-analyse what another already did.
   A hand edit (`*_edited = 1`) always beats an automatic result, whatever the clocks.
-- Cues: **not synced**. `cues` and `cues_edited` stay local.
+- Cues: not part of this step; shared since [step 10](10-cues.md).
 
 ## `tag_custom`
 

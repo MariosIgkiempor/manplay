@@ -17,6 +17,7 @@ use serde::Serialize;
 use super::apply::apply_ops;
 use super::brake;
 use super::clock;
+use super::cues;
 use super::identity;
 use super::journal;
 use super::ops::Op;
@@ -412,6 +413,12 @@ async fn run_inner<S: ChunkStore>(
         if failure.is_none() {
             snapshot::set_last_sync(&conn, now_ms)?;
         }
+    }
+    if failure.is_none() {
+        let mut conn = lock(db)?;
+        let tx = conn.transaction()?;
+        cues::settle(&tx)?;
+        tx.commit()?;
     }
     failure.map_or(Ok(()), Err)
 }

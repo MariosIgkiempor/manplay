@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 use rusqlite::{Connection, params};
 use serde_json::json;
 
+use super::cues;
 use super::write::{NewOp, active, record};
 use crate::db;
 use crate::error::Error;
@@ -28,7 +29,7 @@ pub fn local_version(conn: &Connection) -> Result<i64, Error> {
 }
 
 /// Entities whose id is the `audio_fp` itself.
-const SONG_ENTITIES: &str = "('analysis', 'file', 'song_tags')";
+const SONG_ENTITIES: &str = "('analysis', 'file', 'song_tags', 'cues')";
 
 /// Memberships whose `ref` is `old`, with the parent they belong to.
 const MEMBER_ENTITIES: &str = "('track_tag', 'playlist_track')";
@@ -117,18 +118,17 @@ pub fn remap_tracks(
     let sharing = active(&tx)?;
     let mut ops: Vec<NewOp> = Vec::new();
     for (old, new) in pairs.iter().filter(|(old, new)| old != new) {
-        tx.execute(
-            "UPDATE OR IGNORE analysis SET audio_fp = ?2 WHERE audio_fp = ?1",
-            params![old, new],
-        )?;
-        tx.execute("DELETE FROM analysis WHERE audio_fp = ?1", params![old])?;
-        tx.execute(
-            "UPDATE OR IGNORE cues SET audio_fp = ?2 WHERE audio_fp = ?1",
-            params![old, new],
-        )?;
-        tx.execute("DELETE FROM cues WHERE audio_fp = ?1", params![old])?;
+        cues::rename(&tx, old, new, || {
+            tx.execute(
+                "UPDATE OR IGNORE analysis SET audio_fp = ?2 WHERE audio_fp = ?1",
+                params![old, new],
+            )?;
+            tx.execute("DELETE FROM analysis WHERE audio_fp = ?1", params![old])?;
+            Ok(())
+        })?;
         if sharing {
             apply_pair(&tx, old, new)?;
+            cues::materialize(&tx, new)?;
             ops.push(NewOp {
                 e: E_REMAP,
                 id: old.clone(),

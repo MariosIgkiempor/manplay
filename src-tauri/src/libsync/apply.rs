@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 use rusqlite::{Connection, OptionalExtension, params};
 
+use super::cues;
 use super::entities;
 use super::ops::{Entity, F_DELETE, F_MERGE, F_NAME, F_POS, F_PRESENT, FORMAT, Op, member_id};
 use super::state;
@@ -103,6 +104,7 @@ pub fn find(
 /// Applies ops read from other devices. Run it inside a transaction.
 pub fn apply_ops(conn: &Connection, ops: &[Op]) -> Result<usize, Error> {
     let mut won = Vec::new();
+    let cues_at_risk = cues::at_risk(conn, ops)?;
     for op in ops {
         if op.v > FORMAT {
             conn.execute(
@@ -119,6 +121,7 @@ pub fn apply_ops(conn: &Connection, ops: &[Op]) -> Result<usize, Error> {
         }
     }
     materialize(conn, &won)?;
+    cues::keep_replaced(conn, &cues_at_risk)?;
     Ok(won.len())
 }
 
@@ -129,16 +132,15 @@ pub fn materialize(conn: &Connection, ops: &[&Op]) -> Result<(), Error> {
     let mut members: BTreeSet<(Entity, String, String)> = BTreeSet::new();
     let mut customs = BTreeSet::new();
     let mut analyses = BTreeSet::new();
+    let mut cued = BTreeSet::new();
     let mut remaps: Vec<(String, String)> = Vec::new();
     let mut deleted_tags: BTreeSet<String> = BTreeSet::new();
     let mut resets: Vec<(String, i64)> = Vec::new();
     for op in ops {
         match op.entity() {
-            e @ (Entity::Tag | Entity::Playlist | Entity::SmartPlaylist) => {
-                let kind = match e {
-                    Entity::Tag => TAGS,
-                    Entity::Playlist => PLAYLISTS,
-                    _ => SMARTS,
+            Entity::Tag | Entity::Playlist | Entity::SmartPlaylist => {
+                let Some(kind) = Kind::from_label(&op.e) else {
+                    continue;
                 };
                 items.insert((kind.entity, op.id.clone()));
                 if op.f == F_MERGE {
@@ -158,6 +160,9 @@ pub fn materialize(conn: &Connection, ops: &[&Op]) -> Result<(), Error> {
             }
             Entity::Analysis => {
                 analyses.insert(op.id.clone());
+            }
+            Entity::Cues => {
+                cued.insert(op.id.clone());
             }
             // Recorded only: what happens to the files is decided after the sync (`files.rs`,
             // `song_tags.rs`).
@@ -186,13 +191,12 @@ pub fn materialize(conn: &Connection, ops: &[&Op]) -> Result<(), Error> {
             members.insert((entity, parent, old.clone()));
         }
         analyses.insert(new.clone());
+        cued.insert(new.clone());
     }
     for id in &customs {
         entities::materialize_custom(conn, id)?;
     }
-    for fp in &analyses {
-        entities::materialize_analysis(conn, fp)?;
-    }
+    materialize_songs(conn, &analyses, &cued)?;
     let mut touched = BTreeSet::new();
     for (entity, uid) in &items {
         if let Some(kind) = Kind::from_label(entity) {
@@ -223,6 +227,21 @@ pub fn materialize(conn: &Connection, ops: &[&Op]) -> Result<(), Error> {
     settle(conn, &mut touched)?;
     for id in touched {
         renumber(conn, id)?;
+    }
+    Ok(())
+}
+
+/// The analysis and cues of the songs `analyses` and `cued` name, by `audio_fp`.
+fn materialize_songs(
+    conn: &Connection,
+    analyses: &BTreeSet<String>,
+    cued: &BTreeSet<String>,
+) -> Result<(), Error> {
+    for fp in analyses {
+        entities::materialize_analysis(conn, fp)?;
+    }
+    for fp in cued {
+        cues::materialize(conn, fp)?;
     }
     Ok(())
 }
@@ -721,5 +740,6 @@ pub fn materialize_pending_in(tx: &Connection) -> Result<usize, Error> {
         renumber(tx, id)?;
     }
     let analyses = entities::materialize_waiting_analysis(tx)?;
-    Ok(waiting.len() + analyses)
+    let cued = cues::materialize_waiting(tx)?;
+    Ok(waiting.len() + analyses + cued)
 }

@@ -14,6 +14,7 @@ use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
 use super::apply::{PLAYLISTS, SMARTS, TAGS};
+use super::cues;
 use super::entities;
 use super::remote::{ChunkStore, RunSummary, run_at};
 use super::write::{active, device_id, new_uid};
@@ -694,6 +695,7 @@ pub fn leave_local(conn: &Connection, choice: LeaveChoice) -> Result<(), Error> 
             )?;
         }
     }
+    cues::stop_waiting(conn)?;
     conn.execute_batch(
         "DELETE FROM clashes;
          DELETE FROM oplog;

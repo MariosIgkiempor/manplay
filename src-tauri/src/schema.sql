@@ -302,6 +302,15 @@ CREATE TABLE IF NOT EXISTS cues (
 
 CREATE INDEX IF NOT EXISTS cues_audio_fp ON cues(audio_fp);
 
+-- Cues this device had for a song before it shared them: waiting to be compared with the shared
+-- library's, or differing from them and offered to the user (`libsync/cues.rs`).
+CREATE TABLE IF NOT EXISTS cues_unshared (
+    audio_fp TEXT PRIMARY KEY,
+    -- The cues as a JSON list (`db::Cue`).
+    cues     TEXT NOT NULL,
+    offered  INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS remote_signatures (
     target_id INTEGER NOT NULL REFERENCES sync_targets(id) ON DELETE CASCADE,
     path      TEXT NOT NULL,

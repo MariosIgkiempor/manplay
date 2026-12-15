@@ -16,7 +16,7 @@ use crate::db;
 use crate::libsync::clock::{self, Hlc};
 use crate::libsync::membership::{self, JoinChoice};
 use crate::libsync::remote;
-use crate::libsync::{carry, remap, skew};
+use crate::libsync::{carry, cues, remap, skew};
 
 const YEAR_MS: i64 = 365 * 24 * 3600 * 1000;
 
@@ -454,6 +454,21 @@ async fn a_re_encoded_song_can_take_its_tags_playlists_and_tempo_along() {
         (Some(128.0), Some("Am"), true)
     );
     assert_eq!(shown(&a), shown(&b));
+}
+
+#[test]
+fn a_re_encoded_song_shows_the_cues_it_took_along() {
+    let db = std::sync::Mutex::new(super::open());
+    super::library(&db.lock().expect("lock"), 1);
+    let new = add_track(&db, "/music/1.flac", "fpN");
+    let mut conn = db.lock().expect("lock");
+    let drop = json!([{"kind": "pad", "pad": 0,
+                       "cue": {"start": 32.5, "name": "Drop", "color": "#28e214"}}]);
+    let edits: Vec<cues::CueEdit> = serde_json::from_value(drop).expect("edits");
+    cues::edit(&mut conn, "fp1", &edits).expect("cue");
+    carry::carry_over(&mut conn, "fp1", new).expect("carry");
+    let carried = db::cues_of(&conn, "fpN").expect("cues").expect("shown");
+    assert_eq!((carried.len(), carried[0].start), (1, 32.5));
 }
 
 #[test]

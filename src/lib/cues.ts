@@ -118,3 +118,49 @@ export function stamp(seconds: number): string {
 	const s = seconds - m * 60;
 	return `${m}:${s.toFixed(3).padStart(6, "0")}`;
 }
+
+/** What a song's cues are kept as: one field for each pad (its slot) and one for the memory cues. */
+export type CueField = number | "memory";
+
+/** One change to a song's cues; what it does not name stays as it is (`cues::CueEdit`). */
+export type CueEdit =
+	| { kind: "pad"; pad: number; cue: Pick<Cue, "start" | "name" | "color"> | null }
+	| { kind: "memory"; cues: Omit<Cue, "slot">[] };
+
+const CUE_FIELDS: readonly CueField[] = [...PAD_LETTERS.keys(), "memory"];
+
+const inField = (field: CueField) => (cue: Cue) => (cue.slot ?? "memory") === field;
+
+/** The fields whose cues are not the same in `a` and `b`. */
+export function changedFields(a: readonly Cue[], b: readonly Cue[]): CueField[] {
+	return CUE_FIELDS.filter((f) => !sameCues(a.filter(inField(f)), b.filter(inField(f))));
+}
+
+/** `cues` with the cues of `fields` as they are in `source`. */
+export function withFields(
+	cues: readonly Cue[],
+	source: readonly Cue[],
+	fields: readonly CueField[],
+): Cue[] {
+	const taken = (cue: Cue) => fields.some((f) => inField(f)(cue));
+	return [...cues.filter((c) => !taken(c)), ...source.filter(taken)];
+}
+
+/** The edits that make `from` into `to`. */
+export function cueEdits(from: readonly Cue[], to: readonly Cue[]): CueEdit[] {
+	return changedFields(from, to).map((field): CueEdit => {
+		const now = to.filter(inField(field));
+		if (field === "memory") {
+			return {
+				kind: "memory",
+				cues: now.map(({ start, name, color, main }) => ({ start, name, color, main })),
+			};
+		}
+		const [cue] = now;
+		return {
+			kind: "pad",
+			pad: field,
+			cue: cue ? { start: cue.start, name: cue.name, color: cue.color } : null,
+		};
+	});
+}

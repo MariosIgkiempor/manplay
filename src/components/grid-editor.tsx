@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryKey, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import {
@@ -28,7 +28,7 @@ import { Button } from "#/components/ui/button.tsx";
 import { PopoverPopup } from "#/components/ui/popup.tsx";
 import { WaveformDetail } from "#/components/waveform.tsx";
 import { usePlayer, usePlayerTime } from "#/context/player-context.ts";
-import { setBeatGrid, setTrackCues, type Track, type TrackAnalysis } from "#/lib/api.ts";
+import { editTrackCues, setBeatGrid, type Track, type TrackAnalysis } from "#/lib/api.ts";
 import {
 	downbeatAt,
 	type Grid,
@@ -44,24 +44,16 @@ import {
 	barBeat,
 	type Cue,
 	clearStart,
+	cueEdits,
 	START_COLOR,
-	sameCues,
 	setHot,
 	setStart,
 	snap,
 	stamp,
 	startOf,
 } from "#/lib/cues.ts";
-import {
-	canRedo,
-	canUndo,
-	type EditHistory,
-	record,
-	redo,
-	replacePresent,
-	startHistory,
-	undo,
-} from "#/lib/edit-history.ts";
+import { type Draft, markSaved, openDeck, sameDraft, takeIn } from "#/lib/deck-draft.ts";
+import { canRedo, canUndo, type EditHistory, record, redo, undo } from "#/lib/edit-history.ts";
 import { keyTakenElsewhere, typingKey } from "#/lib/keyboard.ts";
 import { formatBpm } from "#/lib/musical-key.ts";
 import { DECK_COLUMNS } from "#/lib/page-layout.ts";
@@ -106,6 +98,8 @@ import {
 const COARSE = 0.01;
 const FINE = 0.001;
 
+const NO_CUES: readonly Cue[] = [];
+
 /**
  * The loaded song's beat grid and cues, edited on the deck above the player bar: grid controls on
  * the left, under the sidebar; the waveform and hot cue pads on the right.
@@ -117,7 +111,12 @@ export function DeckEditor({ track }: { track: Track }) {
 		return null;
 	}
 	return analysis.data ? (
-		<Editor key={track.id} track={track} analysis={analysis.data} savedCues={cues.data ?? []} />
+		<Editor
+			key={track.id}
+			track={track}
+			analysis={analysis.data}
+			savedCues={cues.data ?? NO_CUES}
+		/>
 	) : (
 		<NotAnalyzed trackId={track.id} />
 	);
@@ -167,22 +166,33 @@ function useDeckPosition() {
 	};
 }
 
-function useSave(trackId: number) {
+/**
+ * Saves what differs between `saved` and `draft`, so a pad another device changed is not written
+ * over. `onKept` hears what was saved before the rest of the page does.
+ */
+function useSave(trackId: number, onKept: (sent: Draft, grid: Grid | null) => void) {
 	const queryClient = useQueryClient();
+	// A read still under way may be from before the save.
+	const show = async (queryKey: QueryKey, data: unknown) => {
+		await queryClient.cancelQueries({ queryKey });
+		queryClient.setQueryData(queryKey, data);
+	};
 	return useMutation({
-		mutationFn: async ({ grid, cues }: { grid: Grid | null; cues: readonly Cue[] | null }) => {
-			const kept = grid ? await setBeatGrid(trackId, grid) : undefined;
-			if (cues) {
-				await setTrackCues(trackId, cues);
-			}
-			return kept;
+		mutationFn: async ({ draft, saved }: { draft: Draft; saved: Draft }) => {
+			const analysis = sameGrid(draft.grid, saved.grid)
+				? null
+				: await setBeatGrid(trackId, draft.grid);
+			const edits = cueEdits(saved.cues, draft.cues);
+			const cues = edits.length > 0 ? await editTrackCues(trackId, edits) : null;
+			return { analysis, cues };
 		},
-		onSuccess: async (kept, { cues }) => {
-			if (kept !== undefined) {
-				queryClient.setQueryData([...TRACK_ANALYSIS_KEY, trackId], kept);
+		onSuccess: async ({ analysis, cues }, { draft }) => {
+			onKept(draft, analysis && gridOf(analysis));
+			if (analysis) {
+				await show([...TRACK_ANALYSIS_KEY, trackId], analysis);
 			}
 			if (cues) {
-				queryClient.setQueryData(cuesKey(trackId), cues);
+				await show(cuesKey(trackId), cues);
 			}
 			await queryClient.invalidateQueries({ queryKey: ["tracks"] });
 			await queryClient.invalidateQueries({ queryKey: ["playlist-tracks"] });
@@ -190,23 +200,24 @@ function useSave(trackId: number) {
 	});
 }
 
-/** What the editor edits, undone and redone as one. */
-interface Draft {
-	grid: Grid;
-	cues: readonly Cue[];
-}
-
-const sameDraft = (a: Draft, b: Draft) => sameGrid(a.grid, b.grid) && sameCues(a.cues, b.cues);
-
 /** Edits kept as undo steps; a burst of one `group` of edit (taps, arrow presses) is one step. */
 function useDraft(saved: Draft) {
-	const [history, setHistory] = useState<EditHistory<Draft>>(() => startHistory(saved));
-	const edit = useCallback((change: (d: Draft) => Draft, group?: string) => {
-		const step = group ? { group, at: performance.now() } : null;
-		setHistory((h) => record(h, change(h.present), sameDraft, step));
-	}, []);
+	const [deck, setDeck] = useState(() => openDeck(saved));
+	const setHistory = useCallback(
+		(change: (h: EditHistory<Draft>) => EditHistory<Draft>) =>
+			setDeck((d) => ({ ...d, history: change(d.history) })),
+		[],
+	);
+	const edit = useCallback(
+		(change: (d: Draft) => Draft, group?: string) => {
+			const step = group ? { group, at: performance.now() } : null;
+			setHistory((h) => record(h, change(h.present), sameDraft, step));
+		},
+		[setHistory],
+	);
 	return {
-		history,
+		deck,
+		setDeck,
 		setHistory,
 		setGrid: (change: (g: Grid) => Grid, group?: string) =>
 			edit((d) => ({ ...d, grid: change(d.grid) }), group),
@@ -244,11 +255,11 @@ function Editor({
 	analysis: TrackAnalysis;
 	savedCues: readonly Cue[];
 }) {
-	const savedGrid = gridOf(analysis);
-	const { history, setHistory, setGrid, setCues, replace } = useDraft({
-		grid: savedGrid,
+	const { deck, setDeck, setHistory, setGrid, setCues, replace } = useDraft({
+		grid: gridOf(analysis),
 		cues: savedCues,
 	});
+	const { history, saved, opened } = deck;
 	const { grid, cues } = history.present;
 	// Kept from song to song (and between launches), like the deck's settings on a CDJ.
 	const [zoom, setZoom] = useStoredNumber("grid-editor.zoom", ZOOM_DEFAULT);
@@ -271,29 +282,23 @@ function Editor({
 		volume,
 		earlierMs: clickEarlierMs,
 	});
-	const save = useSave(track.id);
+	const save = useSave(track.id, (sent, kept) => setDeck((d) => markSaved(d, sent, kept)));
+	const saving = save.isPending;
+	useEffect(() => {
+		// While a save runs, what it wrote here would look like another device's change.
+		if (!saving) {
+			setDeck((d) => takeIn(d, { grid: gridOf(analysis), cues: savedCues }));
+		}
+	}, [analysis, savedCues, saving, setDeck]);
 	// The same object until the grid is edited, so the waveforms are not set up again each render.
 	const draft = useMemo(() => withGrid(analysis, grid), [analysis, grid]);
-	// What the song had when the editor opened, for Revert.
-	const [opened] = useState(() => ({ grid: savedGrid, cues: savedCues }));
-	const changed = !sameGrid(grid, opened.grid) || !sameCues(cues, opened.cues);
+	const changed = !sameDraft(history.present, opened);
 	const autosave = useAutosave({
 		label: `Grid and cues of "${track.title}"`,
-		value: { grid, cues },
-		saved: { grid: savedGrid, cues: savedCues },
-		equal: (a, b) => sameGrid(a.grid, b.grid) && sameCues(a.cues, b.cues),
-		save: async (v) => {
-			const kept = await save.mutateAsync({
-				grid: sameGrid(v.grid, savedGrid) ? null : v.grid,
-				cues: sameCues(v.cues, savedCues) ? null : v.cues,
-			});
-			// The grid as kept (described from its first beat); adopt it unless edited since.
-			if (kept) {
-				setHistory((h) =>
-					h.present.grid === v.grid ? replacePresent(h, { ...h.present, grid: gridOf(kept) }) : h,
-				);
-			}
-		},
+		value: history.present,
+		saved,
+		equal: sameDraft,
+		save: (edited) => save.mutateAsync({ draft: edited, saved }),
 	});
 	const period = grid.bpm ? 60 / grid.bpm : 0.5;
 	const here = () => (snapOn ? snap(grid, pos.position()) : pos.position());

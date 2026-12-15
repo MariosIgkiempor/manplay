@@ -564,7 +564,7 @@ function CarryList({ items }: { items: readonly CarryCandidate[] }) {
 										c.tags > 0 && `${c.tags} ${c.tags === 1 ? "tag" : "tags"}`,
 										c.playlists > 0 &&
 											`${c.playlists} ${c.playlists === 1 ? "playlist" : "playlists"}`,
-										c.edits && "hand-set BPM, key or grid",
+										c.edits && "BPM, key, grid or cues set by hand",
 									]
 										.filter(Boolean)
 										.join(", ")}`,

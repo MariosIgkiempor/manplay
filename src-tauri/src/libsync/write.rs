@@ -214,6 +214,11 @@ impl Batch {
         }
     }
 
+    /// One field of a song's cues (`cues.rs`).
+    pub fn cues(&mut self, audio_fp: &str, field: &'static str, val: Value) {
+        self.push(super::cues::E_CUES, audio_fp, field, val);
+    }
+
     /// Writes the ops. Call inside the transaction of the edit they describe.
     pub fn commit(self, conn: &Connection) -> Result<(), Error> {
         if self.ops.is_empty() {
