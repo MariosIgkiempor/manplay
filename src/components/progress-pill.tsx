@@ -1,6 +1,7 @@
 import { percentDone } from "#/lib/jobs.ts";
+import { cn } from "#/lib/utils.ts";
 
-/** A progress bar; `total` of 0 shows an indeterminate pulse. */
+/** The app's one progress bar; `total` of 0 shows an indeterminate pulse. */
 export function ProgressBar({
 	done,
 	total,
@@ -17,10 +18,13 @@ export function ProgressBar({
 			aria-valuemin={0}
 			aria-valuemax={100}
 			aria-valuenow={percent}
-			className={`h-1.5 overflow-hidden rounded-full bg-primary/20 ${className ?? "w-32"}`}
+			className={cn("h-1 overflow-hidden rounded-full bg-muted", className ?? "w-32")}
 		>
 			<div
-				className={`h-full w-full origin-left bg-primary transition-[scale] duration-200 ${total === 0 ? "animate-pulse" : ""}`}
+				className={cn(
+					"h-full w-full origin-left bg-primary transition-[scale] duration-300 motion-reduce:transition-none",
+					total === 0 && "animate-pulse motion-reduce:animate-none",
+				)}
 				style={{ scale: `${percent / 100} 1` }}
 			/>
 		</div>

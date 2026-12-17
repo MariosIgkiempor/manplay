@@ -110,9 +110,12 @@ To watch what an action shows while it runs or when it fails, make its command s
 pnpm harness eval 'window.__harness.fault("delete_playlist", { delayMs: 800 })'
 pnpm harness eval 'window.__harness.fault("tag_values_migrate", { delayMs: 400, error: "Disk full" })'
 pnpm harness eval 'window.__harness.fault("delete_playlist", null)'   # back to normal
+pnpm harness eval 'window.__harness.fault("*", { delayMs: 60000 })'           # every read hangs: loading states
+pnpm harness eval 'window.__harness.fault("list_tracks", { error: "Disk full" })'  # one read fails
 ```
 
-It lasts until cleared or the page reloads.
+A fault lasts until cleared, through reloads and `goto`, so a page's first reads can be slow or
+fail too. `"*"` covers every command that has no fault of its own.
 
 ## Keeping it honest
 

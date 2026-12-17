@@ -24,7 +24,7 @@ export function Segmented<T extends string>({
 	value: T;
 	onChange: (v: T) => void;
 	label: string;
-	items: readonly { value: T; label: string; icon?: ReactNode; count?: number }[];
+	items: readonly { value: T; label: string; icon?: ReactNode; count?: number | undefined }[];
 	/** Drop the words, keeping the icons, when the page is narrow (on by default). */
 	compact?: boolean;
 	/** Draw a rule under the tabs; off where they sit on a header's bottom edge, which is the rule. */
@@ -87,7 +87,7 @@ export function Segmented<T extends string>({
 							{item.label}
 						</span>
 						{item.count !== undefined && item.count > 0 && (
-							<span className="min-w-5 rounded-full bg-primary/15 px-1.5 text-primary text-xs tabular-nums">
+							<span className="min-w-5 rounded-full bg-muted px-1.5 text-center text-muted-foreground text-xs tabular-nums in-data-selected:text-foreground">
 								{item.count}
 							</span>
 						)}
@@ -124,7 +124,16 @@ function scrollSidewaysOnWheel(event: WheelEvent) {
 	list.scrollLeft += event.deltaY;
 }
 
-export function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => void }) {
+export function ViewToggle({
+	view,
+	onChange,
+	counts,
+}: {
+	view: View;
+	onChange: (v: View) => void;
+	/** How many each view lists, on its tab. */
+	counts?: Partial<Record<View, number>>;
+}) {
 	return (
 		<Segmented
 			value={view}
@@ -134,9 +143,9 @@ export function ViewToggle({ view, onChange }: { view: View; onChange: (v: View)
 			// Sits on the page header's bottom edge, which is its rule.
 			ruled={false}
 			items={[
-				{ value: "albums", label: "Albums", icon: <Disc3 /> },
-				{ value: "songs", label: "Songs", icon: <ListMusic /> },
-				{ value: "artists", label: "Artists", icon: <Mic2 /> },
+				{ value: "albums", label: "Albums", icon: <Disc3 />, count: counts?.albums },
+				{ value: "songs", label: "Songs", icon: <ListMusic />, count: counts?.songs },
+				{ value: "artists", label: "Artists", icon: <Mic2 />, count: counts?.artists },
 			]}
 		/>
 	);

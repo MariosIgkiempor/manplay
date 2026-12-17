@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Plus, Trash2, Upload } from "lucide-react";
 import type { ReactNode } from "react";
 import { FrameSection } from "#/components/frame.tsx";
+import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { PlaceFill, PlaceRow } from "#/components/place-row.tsx";
 import { useRemoveDestination } from "#/components/remove-destination.tsx";
@@ -12,6 +13,7 @@ import { Button } from "#/components/ui/button.tsx";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
 import { isR2, type SyncTarget, tailscaleStatus, targetShortName } from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
+import { baseName } from "#/lib/fs-path.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { useSyncHistory, useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
@@ -44,15 +46,29 @@ function TargetRow({
 	const live = [...progress.values()].find((p) => p.targetId === target.id);
 	const last = history.data?.find((r) => r.targetId === target.id);
 	const r2 = isR2(target);
-	let status: ReactNode = "Never synced";
+	let status: ReactNode = last ? `Synced ${timeAgo(last.finishedAt)}` : "Never synced";
+	// While it syncs, the bar is the run's and the status names the file it is on.
+	let fill = (
+		<PlaceFill
+			value={target.syncedTracks}
+			total={librarySize}
+			label={`${target.syncedTracks.toLocaleString()} of ${plural(librarySize, "song", "songs")}`}
+		/>
+	);
 	if (live) {
-		status = (
-			<span className="text-foreground">
-				Syncing {live.done} of {live.total}
-			</span>
+		status = <span className="block truncate">{baseName(live.current) || "Starting…"}</span>;
+		fill = (
+			<PlaceFill
+				value={live.done}
+				total={live.total}
+				label={
+					<span className="text-foreground">
+						Syncing {live.done.toLocaleString()} of {live.total.toLocaleString()}
+						{live.failed > 0 && <span className="text-warning"> · {live.failed} failed</span>}
+					</span>
+				}
+			/>
 		);
-	} else if (last) {
-		status = `Synced ${timeAgo(last.finishedAt)}`;
 	}
 	return (
 		<PlaceRow
@@ -76,13 +92,7 @@ function TargetRow({
 					{r2 ? target.path.join(" / ") || "Bucket root" : target.machine}
 				</span>
 			}
-			fill={
-				<PlaceFill
-					value={target.syncedTracks}
-					total={librarySize}
-					label={`${target.syncedTracks.toLocaleString()} of ${plural(librarySize, "song", "songs")}`}
-				/>
-			}
+			fill={fill}
 			status={status}
 			action={
 				<SyncButton size="sm" variant="outline" ids={[target.id]} disabled={progress.size > 0} />
@@ -99,61 +109,69 @@ export function Destinations() {
 	const targets = useSyncTargets();
 	const tracks = useTracks();
 	const removal = useRemoveDestination();
-	const list = targets.data ?? [];
-	const count = list.length;
-	const librarySize = tracks.data?.length ?? 0;
 	const add = () => void navigate({ to: "/export/add", search: {} });
 	// A destination removed or added slides the others into their new places.
 	const moveRows = useListMotion();
+	const addButton = (
+		<Button size="sm" variant="outline" onClick={add}>
+			<Plus /> Add destination
+		</Button>
+	);
 
-	// Nothing to list: the page's empty state stands alone, as on every other page, not in a frame.
-	if (count === 0) {
-		return (
-			<>
-				{removal.error && <ErrorLine>{String(removal.error)}</ErrorLine>}
-				<EmptyState
-					icon={<Upload />}
-					title="No destinations yet"
-					action={
-						<Button size="sm" onClick={add}>
-							<Plus /> Add destination
-						</Button>
-					}
-				>
-					A Tailscale folder or an R2 bucket.
-				</EmptyState>
-				{removal.dialog}
-			</>
-		);
-	}
 	return (
-		<div ref={moveRows}>
-			<FrameSection
-				title="Destinations"
-				count={count}
-				action={
-					<Button size="sm" variant="outline" onClick={add}>
-						<Plus /> Add destination
-					</Button>
+		<Loaded
+			queries={[targets, tracks]}
+			what="destinations"
+			placeholder={
+				<FrameSection title="Destinations" action={addButton}>
+					<ListPlaceholder />
+				</FrameSection>
+			}
+		>
+			{(list, library) => {
+				// Nothing to list: the page's empty state stands alone, as on every other page.
+				if (list.length === 0) {
+					return (
+						<>
+							{removal.error && <ErrorLine>{String(removal.error)}</ErrorLine>}
+							<EmptyState
+								icon={<Upload />}
+								title="No destinations yet"
+								action={
+									<Button size="sm" onClick={add}>
+										<Plus /> Add destination
+									</Button>
+								}
+							>
+								A Tailscale folder or an R2 bucket.
+							</EmptyState>
+							{removal.dialog}
+						</>
+					);
 				}
-			>
-				{removal.error && (
-					<div className="px-4 py-3">
-						<ErrorLine>{String(removal.error)}</ErrorLine>
+				return (
+					<div ref={moveRows}>
+						<FrameSection title="Destinations" action={addButton}>
+							{removal.error && (
+								<div className="px-4 py-3">
+									<ErrorLine>{String(removal.error)}</ErrorLine>
+								</div>
+							)}
+							<div {...LIST_GROUP} className="divide-y divide-hairline">
+								{list.map((t) => (
+									<TargetRow
+										key={t.id}
+										target={t}
+										librarySize={library.length}
+										onRemove={() => removal.ask(t)}
+									/>
+								))}
+							</div>
+							{removal.dialog}
+						</FrameSection>
 					</div>
-				)}
-				<div {...LIST_GROUP} className="divide-y divide-hairline">
-					{list.map((t) => (
-						<TargetRow
-							key={t.id}
-							target={t}
-							librarySize={librarySize}
-							onRemove={() => removal.ask(t)}
-						/>
-					))}
-				</div>
-				{removal.dialog}
-			</FrameSection>
-		</div>
+				);
+			}}
+		</Loaded>
 	);
 }

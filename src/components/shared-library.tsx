@@ -7,6 +7,7 @@ import { Dialog } from "#/components/confirm-dialog.tsx";
 import { DeviceNameRow } from "#/components/device-settings.tsx";
 import { FieldRow, FrameSection } from "#/components/frame.tsx";
 import { ScopeSwitch } from "#/components/item-sharing.tsx";
+import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { ErrorLine, LoadingLine } from "#/components/page.tsx";
 import { StatusIcon } from "#/components/status-icon.tsx";
 import { StreamedLeaveChoice } from "#/components/streamed-leave-choice.tsx";
@@ -353,7 +354,7 @@ const WORDING = {
 		startLabel: "Share this library",
 		startSummary: "Computers that open this folder can join.",
 		startBody:
-			"For a library folder other computers open too, such as a network share or a synced folder. manplay offers to join when they choose it.",
+			"For a folder other computers open too, like a network share. They are offered to join.",
 		starting: "Sharing the library…",
 		notNow: "Not now",
 		notNowHint: "Keep it to this computer. manplay writes nothing more in the folder.",
@@ -604,7 +605,7 @@ function AutoSync() {
 			description={
 				<>
 					{lastSyncText(last)}{" "}
-					<MoreInfo hint="On: when manplay opens, when you come back to it, 30 seconds after an edit and every 5 minutes. Off: only with Sync now or a sync of its destination. Songs are never copied this way." />
+					<MoreInfo hint="On: at launch, on return, after edits and every 5 minutes. Off: only when you sync. Songs are never copied this way." />
 					{last?.error && <ErrorLine>{last.error}</ErrorLine>}
 				</>
 			}
@@ -697,7 +698,7 @@ function UnavailableSongsRow({ count }: { count: number }) {
 					destructive
 					disabled={remove.isPending}
 					confirmLabel="Remove them from the library"
-					consequence="They leave your library, with their places in playlists and tags. A copy of the database is saved first."
+					consequence="They leave your library, playlists and tags. The database is backed up first."
 					onConfirm={() => remove.mutate()}
 				>
 					Remove them…
@@ -768,22 +769,45 @@ function homePlace(home: LibraryHome | undefined, target: SyncTarget | undefined
  * can start or join one.
  */
 export function SharedLibrarySettings() {
-	const targets = useSyncTargets().data ?? [];
-	const home = useLibraryHome().data;
-	const root = useLibraryRoot().data ?? null;
+	const reads = [useSyncTargets(), useLibraryHome(), useLibraryRoot()] as const;
+	return (
+		<Loaded
+			queries={reads}
+			what="the shared library"
+			placeholder={
+				<FrameSection title="Shared library">
+					<ListPlaceholder rows={2} />
+				</FrameSection>
+			}
+		>
+			{(targets, home, root) => <SharedLibrary targets={targets} home={home} root={root} />}
+		</Loaded>
+	);
+}
+
+/** The shared library's settings once where it is kept is read. */
+function SharedLibrary({
+	targets,
+	home,
+	root,
+}: {
+	targets: SyncTarget[];
+	home: LibraryHome;
+	root: string | null;
+}) {
 	const [joining, setJoining] = useState<LibraryPlace | null>(null);
 	const [leaving, setLeaving] = useState(false);
 	const streaming = useStreamedSongs().data;
 	const unavailable = streaming && !streaming.playable ? streaming.count : 0;
-	const target = home?.kind === "target" ? targets.find((t) => t.id === home.targetId) : undefined;
+	const target = home.kind === "target" ? targets.find((t) => t.id === home.targetId) : undefined;
 	const place = homePlace(home, target);
-	const label = home ? homeLabel(home, targets) : null;
+	const label = homeLabel(home, targets);
 	return (
 		<>
 			<FrameSection
 				title="Shared library"
 				description={
-					<Facts label="Tags, playlists, smart playlists, BPM, key, beat grids, cues and waveforms, shared through a destination or a library folder. Songs stay plain files.">
+					<Facts label="Tags, playlists, analysis and cues, shared through a destination or folder. Songs stay plain files.">
 						{SHARED_KINDS.map((kind) => (
 							<Fact key={kind}>{kind}</Fact>
 						))}
@@ -791,7 +815,7 @@ export function SharedLibrarySettings() {
 					</Facts>
 				}
 			>
-				{home && place && label !== null ? (
+				{place && label !== null ? (
 					<JoinedRows
 						home={home}
 						place={place}
@@ -813,7 +837,7 @@ export function SharedLibrarySettings() {
 					/>
 				)}
 			</FrameSection>
-			{home?.kind === "target" && <StreamingSettings />}
+			{home.kind === "target" && <StreamingSettings />}
 			<ClashPanel />
 		</>
 	);
@@ -900,13 +924,8 @@ function ClashPanel() {
 			)}
 		>
 			<FrameSection
-				title="Clashes"
-				description={
-					<Facts label="Changes made on two computers at once. Pick which one to keep.">
-						<Fact tone="warn">Edited on two computers</Fact>
-						<Fact>Pick one</Fact>
-					</Facts>
-				}
+				title={`Clashes · ${count}`}
+				description="Two items have the same name. Combine them, or rename one."
 			>
 				<div className="[--diff-inset:1rem] [&_section]:border-b-0">
 					<ClashList />

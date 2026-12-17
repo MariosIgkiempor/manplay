@@ -3,6 +3,7 @@ import { Download, FolderOpen, Power, Trash2, Wand2, Zap } from "lucide-react";
 import { DestinationHeader, SettingLabel } from "#/components/destination-header.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { ImportView } from "#/components/import-view.tsx";
+import { Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { MutationErrors } from "#/components/path-setting.tsx";
 import { PlaceGone, PlacePage } from "#/components/place-page.tsx";
@@ -19,7 +20,7 @@ import { countNew } from "#/lib/import-state.ts";
 import { useActivity } from "#/lib/queries.ts";
 import {
 	useImport,
-	useImportFolder,
+	useImportFolders,
 	useImportNewCount,
 	useRemoveImportFolder,
 	useUpdateImportFolder,
@@ -80,13 +81,20 @@ export function ImportFolderRow({ folder }: { folder: ImportFolder }) {
 
 /** One import folder's page: header, then Import, History and Settings. */
 export function ImportFolderPage({ id }: { id: ImportFolderId }) {
-	const folder = useImportFolder(id);
+	const folders = useImportFolders();
+	const folder = folders.data?.find((f) => f.id === id);
 	const update = useUpdateImportFolder();
 	const s = useImport(folder);
 	const history = useActivity(importActivitySource(id));
 	if (!folder) {
 		return (
-			<PlaceGone section="import" icon={<FolderOpen />} title="Folder removed">
+			<PlaceGone
+				section="import"
+				what="import folders"
+				read={folders}
+				icon={<FolderOpen />}
+				title="Folder removed"
+			>
 				It is no longer one of your import folders.
 			</PlaceGone>
 		);
@@ -125,11 +133,15 @@ export function ImportFolderPage({ id }: { id: ImportFolderId }) {
 				</>
 			)}
 			history={
-				<HistoryList
-					entries={activityEntries(history.data ?? [], "import")}
-					empty="Nothing imported yet"
-					titled
-				/>
+				<Loaded queries={[history]} what="this folder's history">
+					{(runs) => (
+						<HistoryList
+							entries={activityEntries(runs, "import")}
+							empty="Nothing imported yet"
+							titled
+						/>
+					)}
+				</Loaded>
 			}
 			settings={<ImportFolderSettings folder={folder} />}
 		/>

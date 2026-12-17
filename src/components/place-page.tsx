@@ -1,9 +1,11 @@
+import type { UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, History, Settings2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
 import type { PlaceTab } from "#/components/destination-header.tsx";
 import { FrameFooterSlot } from "#/components/form-frame.tsx";
+import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
@@ -61,16 +63,23 @@ const BACK: Record<PlaceSection, { to: "/import" | "/export" | "/usb"; label: st
 };
 
 /**
- * A source or destination page whose thing is no longer there (removed, unplugged): what
- * happened, one sentence, and the way back to the list it was in.
+ * A source or destination page whose thing is not in its list: while the list is read, a
+ * placeholder; when reading it failed, what went wrong; else it is no longer there (removed,
+ * unplugged): what happened, one sentence, and the way back to the list it was in.
  */
 export function PlaceGone({
 	section,
+	what,
+	read,
 	icon,
 	title,
 	children,
 }: {
 	section: PlaceSection;
+	/** What the list holds, in a few words: "destinations". */
+	what: string;
+	/** The list the thing is looked for in. */
+	read: Pick<UseQueryResult<unknown>, "isPending" | "isError" | "error" | "data" | "refetch">;
 	icon: ReactNode;
 	title: string;
 	children: ReactNode;
@@ -78,18 +87,22 @@ export function PlaceGone({
 	const back = BACK[section];
 	return (
 		<main className={PAGE_BODY}>
-			<EmptyState
-				kind="gone"
-				icon={icon}
-				title={title}
-				action={
-					<Button size="sm" render={<Link to={back.to} />}>
-						<ArrowLeft /> {back.label}
-					</Button>
-				}
-			>
-				{children}
-			</EmptyState>
+			<Loaded queries={[read]} what={what}>
+				{() => (
+					<EmptyState
+						kind="gone"
+						icon={icon}
+						title={title}
+						action={
+							<Button size="sm" render={<Link to={back.to} />}>
+								<ArrowLeft /> {back.label}
+							</Button>
+						}
+					>
+						{children}
+					</EmptyState>
+				)}
+			</Loaded>
 		</main>
 	);
 }
@@ -194,8 +207,8 @@ export function OverviewTabs({
 }: {
 	tab: OverviewTab;
 	onChange: (tab: OverviewTab) => void;
-	/** The first tab, the list itself. */
-	list: { label: string; icon: ReactNode };
+	/** The first tab, the list itself, with how many it holds once that is known. */
+	list: { label: string; icon: ReactNode; count?: number | undefined };
 }) {
 	return (
 		<Segmented
@@ -204,7 +217,7 @@ export function OverviewTabs({
 			onChange={onChange}
 			label="Page view"
 			items={[
-				{ value: "list", label: list.label, icon: list.icon },
+				{ value: "list", label: list.label, icon: list.icon, count: list.count },
 				{ value: "history", label: "History", icon: <History /> },
 				{ value: "settings", label: "Settings", icon: <Settings2 /> },
 			]}
