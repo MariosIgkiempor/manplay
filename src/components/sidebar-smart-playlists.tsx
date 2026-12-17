@@ -92,7 +92,7 @@ export function SidebarSmartPlaylists() {
 					/>
 				}
 			/>
-			{shownAll && everything.length === 0 && (
+			{shownAll && list.isSuccess && everything.length === 0 && (
 				<p className="py-1 pr-2 text-muted-foreground text-xs" style={{ paddingLeft: CHILD_PAD }}>
 					Playlists that fill themselves from tags and filters.
 				</p>
