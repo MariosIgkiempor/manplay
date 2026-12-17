@@ -10,6 +10,7 @@ import { ViewToggle } from "#/components/view-toggle.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
 import { playlistTracks } from "#/lib/api.ts";
+import { groupArtists } from "#/lib/artists.ts";
 import { useLibrarySorts } from "#/lib/library-sorts.ts";
 import { PAGE_BODY, PAGE_SECTIONS } from "#/lib/page-layout.ts";
 import {
@@ -25,8 +26,6 @@ import { sortAlbums } from "#/lib/sorting.ts";
 import { cn } from "#/lib/utils.ts";
 
 export const Route = createFileRoute("/")({ component: Library });
-
-const plural = (n: number, one: string) => `${n.toLocaleString()} ${n === 1 ? one : `${one}s`}`;
 
 /** Track ids of each playlist that is picked as a pill, for filtering. */
 function usePlaylistMembers(pills: readonly Pill[]): PlaylistMembers {
@@ -69,7 +68,7 @@ function Library() {
 		[tracks.data, pills, search, members],
 	);
 	const sorts = useLibrarySorts();
-	const albumCount = useMemo(() => groupAlbums(tracks.data ?? []).length, [tracks.data]);
+	const artistCount = useMemo(() => groupArtists(visible).length, [visible]);
 	const albums = useMemo(
 		() => sortAlbums(groupAlbums(visible), sorts.albums),
 		[visible, sorts.albums],
@@ -84,14 +83,6 @@ function Library() {
 			<PageHeader
 				title="Library"
 				titleHint={root.data ?? undefined}
-				meta={
-					libraryEmpty ? undefined : (
-						<>
-							<span>{plural(tracks.data?.length ?? 0, "song")}</span>
-							<span>{plural(albumCount, "album")}</span>
-						</>
-					)
-				}
 				actions={
 					hasRoot ? (
 						<HeaderMenu
@@ -107,7 +98,15 @@ function Library() {
 						/>
 					) : null
 				}
-				tabs={libraryEmpty ? undefined : <ViewToggle view={view} onChange={setView} />}
+				tabs={
+					libraryEmpty ? undefined : (
+						<ViewToggle
+							view={view}
+							onChange={setView}
+							counts={{ albums: albums.length, songs: visible.length, artists: artistCount }}
+						/>
+					)
+				}
 				search={
 					libraryEmpty ? undefined : (
 						<SearchPalette

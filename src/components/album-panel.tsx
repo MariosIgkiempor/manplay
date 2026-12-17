@@ -58,7 +58,7 @@ export function AlbumPanel({ albumKey: key }: { albumKey: string }) {
 				}
 				title={album.album}
 				subtitle={<ArtistLinks artist={album.artist} icon />}
-				badge={<SyncBadge state={syncState(album.tracks, targets.data?.length ?? 0)} showLabel />}
+				badge={<SyncBadge state={syncState(album.tracks, targets.data?.length ?? 0)} />}
 				facts={songFacts(album.tracks)}
 				art={
 					<CoverPicker paths={paths} name={album.album}>

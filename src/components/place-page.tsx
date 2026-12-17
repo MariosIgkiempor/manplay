@@ -185,8 +185,8 @@ export function OverviewTabs({
 }: {
 	tab: OverviewTab;
 	onChange: (tab: OverviewTab) => void;
-	/** The first tab, the list itself. */
-	list: { label: string; icon: ReactNode };
+	/** The first tab, the list itself, with how many it holds once that is known. */
+	list: { label: string; icon: ReactNode; count?: number | undefined };
 }) {
 	return (
 		<Segmented
@@ -195,7 +195,7 @@ export function OverviewTabs({
 			onChange={onChange}
 			label="Page view"
 			items={[
-				{ value: "list", label: list.label, icon: list.icon },
+				{ value: "list", label: list.label, icon: list.icon, count: list.count },
 				{ value: "history", label: "History", icon: <History /> },
 				{ value: "settings", label: "Settings", icon: <Settings2 /> },
 			]}

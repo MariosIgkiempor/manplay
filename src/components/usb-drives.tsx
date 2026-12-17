@@ -7,6 +7,7 @@ import {
 	FolderOpen,
 	FolderTree,
 	LibraryBig,
+	Lock,
 	Settings2,
 	TriangleAlert,
 	Usb,
@@ -20,6 +21,7 @@ import { EmptyState, ErrorLine, ErrorState, Page } from "#/components/page.tsx";
 import { PlaceFrame, PlaceGone } from "#/components/place-page.tsx";
 import { SearchField } from "#/components/search-field.tsx";
 import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
+import { StatusIcon } from "#/components/status-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts, MoreInfo } from "#/components/ui/facts.tsx";
@@ -264,7 +266,14 @@ function DriveHeader({
 				meta={
 					<>
 						<SpaceBar drive={drive} />
-						{!drive.writable && <span className="text-warning">Read-only</span>}
+						{!drive.writable && (
+							<StatusIcon
+								icon={<Lock />}
+								tone="warning"
+								label="Read-only"
+								detail="manplay can show this drive but not write to it."
+							/>
+						)}
 					</>
 				}
 				actions={

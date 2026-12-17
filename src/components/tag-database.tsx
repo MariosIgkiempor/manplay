@@ -298,7 +298,6 @@ export function TagDatabase() {
 		}
 	};
 
-	const totalValues = FIELD_IDS.reduce((sum, id) => sum + all[id].items.length, 0);
 	const unused = items.filter((i) => i.count === 0).length;
 	return (
 		<main>
@@ -312,12 +311,6 @@ export function TagDatabase() {
 			{/* The fields, the search across all of them, and any selection stay at hand. */}
 			<PageHeader
 				title="Metadata"
-				meta={
-					<>
-						<span>{plural(VALUE_FIELDS.length, "field", "fields")}</span>
-						<span>{plural(totalValues, "value", "values")}</span>
-					</>
-				}
 				actions={
 					<Button variant="outline" disabled={busy || creating} onClick={() => setCreating(true)}>
 						<Plus /> Create

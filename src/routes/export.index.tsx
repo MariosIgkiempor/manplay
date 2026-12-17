@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { CloudUpload, Download, Plus, Rows3, Settings2 } from "lucide-react";
+import { CircleCheck, CloudUpload, Download, Plus, Rows3, Settings2 } from "lucide-react";
 import { useState } from "react";
 import { Destinations } from "#/components/destinations.tsx";
 import { HeaderMenu } from "#/components/header-menu.tsx";
@@ -7,6 +7,7 @@ import { HistoryList } from "#/components/history-list.tsx";
 import { EmptyState, Page } from "#/components/page.tsx";
 import { type OverviewTab, OverviewTabs, PlaceSettingsGroup } from "#/components/place-page.tsx";
 import { RekordboxSourceSettings } from "#/components/rekordbox-source.tsx";
+import { StatusIcon } from "#/components/status-icon.tsx";
 import { SyncButton } from "#/components/sync-flow.tsx";
 import { DestinationSettings } from "#/components/target-page.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -14,6 +15,7 @@ import { DriveSettings } from "#/components/usb-drives.tsx";
 import { useSyncActions } from "#/context/sync-actions-context.ts";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
 import { isR2, targetShortName } from "#/lib/api.ts";
+import { useDestinationCount } from "#/lib/destination-count.ts";
 import { activityEntries, mergedHistory, syncEntries } from "#/lib/history.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
@@ -23,26 +25,28 @@ import { useUsbDrives } from "#/lib/use-usb.ts";
 
 export const Route = createFileRoute("/export/")({ component: ExportPage });
 
-/** How many destinations there are and how many songs wait for them; nothing until both are read. */
+/** How many songs wait for a sync, as an icon beside the title; nothing until it is known. */
 function ExportMeta() {
 	const targets = useSyncTargets().data;
 	const tracks = useTracks().data;
-	if (targets === undefined || tracks === undefined) {
+	if (targets === undefined || tracks === undefined || targets.length === 0) {
 		return null;
 	}
-	const count = targets.length;
-	const pending = tracks.filter((t) => t.syncedCount < count).length;
-	return (
-		<>
-			<span>
-				{count} {count === 1 ? "destination" : "destinations"}
-			</span>
-			{count > 0 && (
-				<span>
-					{pending === 0 ? "Everything synced" : `${pending.toLocaleString()} songs to sync`}
-				</span>
-			)}
-		</>
+	const pending = tracks.filter((t) => t.syncedCount < targets.length).length;
+	return pending === 0 ? (
+		<StatusIcon
+			icon={<CircleCheck />}
+			tone="success"
+			label="Everything synced"
+			detail="Every song is on every sync destination."
+		/>
+	) : (
+		<StatusIcon
+			icon={<CloudUpload />}
+			value={pending.toLocaleString()}
+			label={`${pending.toLocaleString()} ${pending === 1 ? "song" : "songs"} to sync`}
+			detail="Not yet on every sync destination."
+		/>
 	);
 }
 
@@ -52,6 +56,7 @@ function ExportPage() {
 	const { start } = useSyncActions();
 	const targets = useSyncTargets();
 	const targetCount = targets.data?.length ?? 0;
+	const destinationCount = useDestinationCount();
 	const busy = progress.size > 0;
 
 	return (
@@ -83,7 +88,7 @@ function ExportPage() {
 				<OverviewTabs
 					tab={tab}
 					onChange={setTab}
-					list={{ label: "Destinations", icon: <Rows3 /> }}
+					list={{ label: "Destinations", icon: <Rows3 />, count: destinationCount }}
 				/>
 			}
 		>

@@ -237,7 +237,7 @@ export function Destinations() {
 				}
 				return (
 					<div ref={moveRows}>
-						<FrameSection title="Destinations" count={count} action={addButton}>
+						<FrameSection title="Destinations" action={addButton}>
 							{removal.error && (
 								<div className="px-4 py-3">
 									<ErrorLine>{String(removal.error)}</ErrorLine>

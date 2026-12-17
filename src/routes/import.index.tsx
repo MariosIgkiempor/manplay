@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Download, FolderPlus, ImageDown, Rows3, Settings2 } from "lucide-react";
+import { Download, FolderPlus, ImageDown, PowerOff, Rows3, Settings2 } from "lucide-react";
 import { useState } from "react";
 import { SettingLabel } from "#/components/destination-header.tsx";
 import { FrameSection } from "#/components/frame.tsx";
@@ -8,6 +8,7 @@ import { ImportFolderRow, ImportFolderSettings } from "#/components/import-folde
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { type OverviewTab, OverviewTabs, PlaceSettingsGroup } from "#/components/place-page.tsx";
 import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
+import { StatusIcon } from "#/components/status-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
 import { type ImportFolder, importActivitySource } from "#/lib/api.ts";
@@ -54,12 +55,21 @@ function ImportPage() {
 		<Page
 			title="Import"
 			meta={
-				<span>
-					{on} of {folders.length} {folders.length === 1 ? "folder" : "folders"} on
-				</span>
+				on < folders.length && (
+					<StatusIcon
+						icon={<PowerOff />}
+						value={folders.length - on}
+						label={`${folders.length - on} of ${folders.length} folders off`}
+						detail="New music in them is not imported."
+					/>
+				)
 			}
 			tabs={
-				<OverviewTabs tab={tab} onChange={setTab} list={{ label: "Folders", icon: <Rows3 /> }} />
+				<OverviewTabs
+					tab={tab}
+					onChange={setTab}
+					list={{ label: "Folders", icon: <Rows3 />, count: folders.length }}
+				/>
 			}
 		>
 			{add.isError && <ErrorLine>{String(add.error)}</ErrorLine>}
