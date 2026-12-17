@@ -1,6 +1,7 @@
 import { History, ListMusic, Sparkles, Tag } from "lucide-react";
 import type { ReactNode } from "react";
 import { WellCard } from "#/components/frame.tsx";
+import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import type { DeletedItem, ItemKind } from "#/lib/api.ts";
@@ -49,6 +50,7 @@ function Row({ item }: { item: DeletedItem }) {
  */
 export function RecentlyDeleted() {
 	const deleted = useRecentlyDeleted();
+	// Nothing in the header until the list is read, and none when it is empty.
 	const items = deleted.data ?? [];
 	return (
 		<Page
@@ -57,17 +59,21 @@ export function RecentlyDeleted() {
 				items.length > 0 && <span>{items.length === 1 ? "1 item" : `${items.length} items`}</span>
 			}
 		>
-			{items.length === 0 ? (
-				<EmptyState icon={<History />} title="Nothing deleted">
-					Shared tags and playlists stay here for 90 days after they are deleted.
-				</EmptyState>
-			) : (
-				<WellCard rows>
-					{items.map((item) => (
-						<Row key={`${item.kind}/${item.uid}`} item={item} />
-					))}
-				</WellCard>
-			)}
+			<Loaded queries={[deleted]} what="what was deleted">
+				{(list) =>
+					list.length === 0 ? (
+						<EmptyState icon={<History />} title="Nothing deleted">
+							Shared tags and playlists stay here for 90 days after they are deleted.
+						</EmptyState>
+					) : (
+						<WellCard rows>
+							{list.map((item) => (
+								<Row key={`${item.kind}/${item.uid}`} item={item} />
+							))}
+						</WellCard>
+					)
+				}
+			</Loaded>
 		</Page>
 	);
 }
