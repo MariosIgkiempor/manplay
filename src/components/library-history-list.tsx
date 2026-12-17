@@ -1,4 +1,4 @@
-import { Database, FileAudio, ListMusic, Pencil, Sparkles, Tag } from "lucide-react";
+import { Database, FileAudio, ListMusic, Pencil, Settings2, Sparkles, Tag } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { TONE } from "#/components/diff-view.tsx";
 import { WellCard } from "#/components/frame.tsx";
@@ -201,9 +201,14 @@ function SongsLine({ run }: { run: SongsRun }) {
 	);
 }
 
+/** A block not about a tag or playlist is a song's, or the library's own settings'. */
+function songBlockIcon(block: Exclude<EditBlock, ItemBlock>): ReactNode {
+	return block.edits[0]?.kind === "library_setting" ? <Settings2 /> : <FileAudio />;
+}
+
 /** One song or tag's edits in a moment, under its name. */
 function Block({ block }: { block: EditBlock }) {
-	const icon = block.kind === "song" ? <FileAudio /> : ITEM_ICON[block.itemKind];
+	const icon = block.kind === "item" ? ITEM_ICON[block.itemKind] : songBlockIcon(block);
 	return (
 		<div className="space-y-1">
 			<div className="flex min-w-0 items-center gap-2 text-sm">

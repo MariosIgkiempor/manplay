@@ -59,6 +59,7 @@ import {
 	libsyncJoin,
 	libsyncJoinFolder,
 	libsyncLeave,
+	libsyncRename,
 	libsyncSetAuto,
 	libsyncStatus,
 	libsyncSyncNow,
@@ -387,6 +388,32 @@ export function useJellyfinSettings(targetId: number) {
 }
 
 export const LIBRARY_HOME_KEY = ["library-home"] as const;
+const ANALYSIS_SETTINGS_KEY = ["analysis-settings"] as const;
+const DEFAULT_SCOPE_KEY = ["default-scope"] as const;
+
+/**
+ * Reads the library's settings again: another member may have changed them (a sync brought it
+ * in), or an undo put one back. The library's name comes with its home.
+ */
+function refetchLibrarySettings(queryClient: ReturnType<typeof useQueryClient>): void {
+	for (const queryKey of [
+		ANALYSIS_SETTINGS_KEY,
+		DEFAULT_SCOPE_KEY,
+		LIBRARY_HOME_KEY,
+		SYNC_SCANS_KEY,
+	]) {
+		void queryClient.invalidateQueries({ queryKey });
+	}
+}
+
+/** Renames the shared library for everyone in it. */
+export function useRenameLibrary() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: libsyncRename,
+		onSettled: () => queryClient.invalidateQueries({ queryKey: LIBRARY_HOME_KEY }),
+	});
+}
 
 /** Where this device's shared library is kept, if it is in one. */
 export function useLibraryHome() {
@@ -532,6 +559,7 @@ export function useLibrarySyncWatch() {
 			void queryClient.invalidateQueries({ queryKey: EDIT_HISTORY_KEY });
 			void queryClient.invalidateQueries({ queryKey: DIFFERING_CUES_KEY });
 			if (last.received > 0) {
+				refetchLibrarySettings(queryClient);
 				bumpArt();
 				void queryClient.invalidateQueries({ queryKey: FILE_REMOVALS_KEY });
 				void queryClient.invalidateQueries({ queryKey: LIBRARY_CHANGES_KEY });
@@ -639,6 +667,7 @@ export function useUndoLibraryChanges() {
 	return useMutation({
 		mutationFn: undoLibraryChanges,
 		onSettled: async () => {
+			refetchLibrarySettings(queryClient);
 			await queryClient.invalidateQueries({ queryKey: LIBRARY_CHANGES_KEY });
 			await refresh();
 		},
@@ -732,10 +761,10 @@ export function useSetPlaylistKept() {
 /** The scope new tags and playlists get, and the means to change it. */
 export function useDefaultScope() {
 	const queryClient = useQueryClient();
-	const scope = useQuery({ queryKey: ["default-scope"], queryFn: getDefaultScope });
+	const scope = useQuery({ queryKey: DEFAULT_SCOPE_KEY, queryFn: getDefaultScope });
 	const save = useMutation({
 		mutationFn: setDefaultScope,
-		onSuccess: (_, next) => queryClient.setQueryData(["default-scope"], next),
+		onSuccess: (_, next) => queryClient.setQueryData(DEFAULT_SCOPE_KEY, next),
 	});
 	return { scope, save };
 }
@@ -954,15 +983,15 @@ export function useSaveAnalysisToFiles() {
 }
 
 export function useAnalysisSettings() {
-	return useQuery({ queryKey: ["analysis-settings"], queryFn: analysisSettings });
+	return useQuery({ queryKey: ANALYSIS_SETTINGS_KEY, queryFn: analysisSettings });
 }
 
 export function useSetAnalysisSettings() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: setAnalysisSettings,
-		onMutate: (next) => queryClient.setQueryData(["analysis-settings"], next),
-		onSettled: () => queryClient.invalidateQueries({ queryKey: ["analysis-settings"] }),
+		onMutate: (next) => queryClient.setQueryData(ANALYSIS_SETTINGS_KEY, next),
+		onSettled: () => queryClient.invalidateQueries({ queryKey: ANALYSIS_SETTINGS_KEY }),
 	});
 }
 

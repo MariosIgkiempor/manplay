@@ -1,4 +1,5 @@
 import { Eye, File, Folder } from "lucide-react";
+import { ForEveryone } from "#/components/library-wide.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import type { Ignored, IgnoreRule } from "#/lib/api.ts";
 
@@ -15,10 +16,13 @@ export function SyncIgnoredList({
 	ignored,
 	busy,
 	onUnignore,
+	library = null,
 }: {
 	ignored: readonly Ignored[];
 	busy: boolean;
 	onUnignore: (rules: IgnoreRule[]) => void;
+	/** On the Remote Library, the library whose members all share the list. */
+	library?: string | null;
 }) {
 	if (ignored.length === 0) {
 		return null;
@@ -29,6 +33,11 @@ export function SyncIgnoredList({
 			<summary className="cursor-pointer text-muted-foreground">
 				{ignored.length.toLocaleString()} ignored: never copied here or deleted there
 			</summary>
+			{library !== null && (
+				<div className="mt-2">
+					<ForEveryone library={library} />
+				</div>
+			)}
 			<ul className="mt-2 space-y-1">
 				{ignored.map((i) => (
 					<li key={ruleKey(i)} className="flex min-w-0 items-center gap-2">

@@ -4,9 +4,10 @@ import { FileAudio, FolderOpen, Server, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ClashList } from "#/components/clashes.tsx";
 import { Dialog } from "#/components/confirm-dialog.tsx";
-import { DeviceNameRow } from "#/components/device-settings.tsx";
+import { DeviceNameRow, LibraryNameRow } from "#/components/device-settings.tsx";
 import { FieldRow, FrameSection } from "#/components/frame.tsx";
 import { ScopeSwitch } from "#/components/item-sharing.tsx";
+import { ForEveryone } from "#/components/library-wide.tsx";
 import { ErrorLine, LoadingLine } from "#/components/page.tsx";
 import { StatusIcon } from "#/components/status-icon.tsx";
 import { StreamedLeaveChoice } from "#/components/streamed-leave-choice.tsx";
@@ -28,6 +29,7 @@ import {
 	targetName,
 } from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
+import { useLibraryWide } from "#/lib/library-wide.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import {
 	type LibraryPlace,
@@ -556,6 +558,7 @@ function MemberList({ place }: { place: LibraryPlace }) {
 /** The scope new tags and playlists get, as a setting. */
 function DefaultScope() {
 	const { scope, save } = useDefaultScope();
+	const library = useLibraryWide();
 	return (
 		<FieldRow
 			label="New tags and playlists"
@@ -563,6 +566,7 @@ function DefaultScope() {
 				<>
 					Where they start{" "}
 					<MoreInfo hint="Where they start. Each one can be switched later from its page header." />
+					{library !== null && <ForEveryone library={library} />}
 				</>
 			}
 			align="center"
@@ -668,6 +672,7 @@ function JoinedRows({
 					Leave…
 				</Button>
 			</FieldRow>
+			<LibraryNameRow />
 			<FieldRow label="Members" description="Every device that reads and writes it.">
 				<div className="w-full">
 					<MemberList place={place} />

@@ -41,6 +41,12 @@ describe("changeFacts", () => {
 		["songs with another cover", { kind: "covers", name: "", count: 1 }, ["1 song"]],
 		["songs moved", { kind: "songs_moved", name: "", count: 4 }, ["4 songs"]],
 		["songs added", { kind: "songs_added", name: "", count: 1 }, ["1 song"]],
+		[
+			"a library setting",
+			{ kind: "library_setting", name: "Key notation" },
+			["Changed for everyone"],
+		],
+		["ignored paths", { kind: "ignored_paths", name: "", count: 2 }, ["2 paths"]],
 		["nothing worth a fact", {}, []],
 	])("%s", (_name, change, facts) => {
 		expect(changeFacts({ ...PLAIN, ...change })).toEqual(facts);
@@ -58,6 +64,8 @@ describe("changeTitle", () => {
 		[{ kind: "covers", name: "" }, "Covers"],
 		[{ kind: "songs_moved", name: "" }, "Songs moved or renamed"],
 		[{ kind: "songs_added", name: "" }, "Songs added"],
+		[{ kind: "library_setting", name: "Key notation" }, "Key notation"],
+		[{ kind: "ignored_paths", name: "" }, "Files ignored on the Remote Library"],
 	])("%o", (change, title) => {
 		expect(changeTitle({ ...PLAIN, ...change })).toBe(title);
 	});

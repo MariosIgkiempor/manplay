@@ -21,6 +21,8 @@ export function changeTitle(change: LibraryChange): string {
 			return "Songs moved or renamed";
 		case "songs_added":
 			return "Songs added";
+		case "ignored_paths":
+			return "Files ignored on the Remote Library";
 		default:
 			return change.name || "Unnamed";
 	}
@@ -43,6 +45,12 @@ export function changeFacts(change: LibraryChange): string[] {
 	}
 	if (change.kind === "tag_custom") {
 		return [change.count === 1 ? "1 value" : `${change.count.toLocaleString()} values`];
+	}
+	if (change.kind === "ignored_paths") {
+		return [change.count === 1 ? "1 path" : `${change.count.toLocaleString()} paths`];
+	}
+	if (change.kind === "library_setting") {
+		return ["Changed for everyone"];
 	}
 	const facts: [applies: boolean, text: string][] = [
 		[change.standing === "deleted", "Deleted"],

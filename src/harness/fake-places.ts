@@ -765,6 +765,7 @@ export const LIBRARY_CHANGES: LibraryChangeBatch[] = [
 		changes: [
 			{ ...NO_CHANGE, kind: "playlist", name: "Closing", renamedFrom: "Last hour", songsMoved: 3 },
 			{ ...NO_CHANGE, kind: "tag", name: "Energy/Low", standing: "deleted" },
+			{ ...NO_CHANGE, kind: "library_setting", name: "Key notation" },
 			{ ...NO_CHANGE, kind: "covers", name: "", count: 3 },
 			{ ...NO_CHANGE, kind: "songs_moved", name: "", count: 4 },
 			{ ...NO_CHANGE, kind: "songs_added", name: "", count: 2 },
@@ -895,8 +896,23 @@ export function buildEditHistory(tracks: readonly Track[]): EditHistoryEntry[] {
 		title: track.title,
 		artist: track.artist,
 	});
-	const push = (entry: Omit<EditHistoryEntry, "n">) => out.push({ ...entry, n: 0 });
+	const push = (
+		entry: Omit<EditHistoryEntry, "n" | "setting"> & Partial<Pick<EditHistoryEntry, "setting">>,
+	) => out.push({ setting: null, ...entry, n: 0 });
 	const studioBatch = LIBRARY_CHANGES[0]?.id ?? (NOW - 140) * 1000;
+	push({
+		at: NOW - 2 * DAY,
+		device: STUDIO_DEVICE,
+		kind: "library_setting",
+		item: "key_format",
+		itemName: null,
+		song: null,
+		field: "value",
+		value: "camelot",
+		previous: "musical",
+		batch: LIBRARY_CHANGES[1]?.id ?? (NOW - 2 * DAY) * 1000,
+		setting: { label: "Key notation", from: "Musical", to: "Camelot", tone: "change" },
+	});
 	for (const track of tracks.slice(0, 6)) {
 		push({
 			at: NOW - 140,

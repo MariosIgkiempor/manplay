@@ -166,6 +166,8 @@ interface State {
 	libraryAuto: boolean;
 	/** Whether this device is in the shared library on the NAS; Leave takes it out. */
 	inLibrary: boolean;
+	/** The shared library's name, the same for every member (`library.json`). */
+	libraryName: string;
 	/** Deletions from another device waiting for a choice, until one is made. */
 	deleteHold: DeleteHold | null;
 	libraryChanges: LibraryChangeBatch[];
@@ -319,6 +321,7 @@ function createState(scenario: Scenario, tutorialStart: ChapterId, on: FakeDevic
 		libraryAuto: true,
 		// A phone with nothing on it yet has joined nothing: its first run.
 		inLibrary: setUp || !phone,
+		libraryName: "Booth Library",
 		deleteHold: DELETE_HOLD,
 		libraryChanges: LIBRARY_CHANGES,
 		fileRemovals: FILE_REMOVALS,
@@ -1886,9 +1889,17 @@ function syncCommands(state: State): Record<string, Command> {
 		},
 		libsync_home: () =>
 			state.inLibrary
-				? { kind: "target", targetId: NAS_TARGET_ID, name: "Booth Library" }
+				? { kind: "target", targetId: NAS_TARGET_ID, name: state.libraryName }
 				: { kind: "none" },
 		libsync_inspect_folder: () => null,
+		libsync_rename: (args) => {
+			const name = String(args.get("name") ?? "").trim();
+			if (name === "") {
+				throw new Error("A library needs a name.");
+			}
+			state.libraryName = name;
+			return name;
+		},
 		libsync_join_folder: () => ({
 			sent: 0,
 			received: 0,

@@ -28,6 +28,7 @@ function entry(over: Partial<EditHistoryEntry>): EditHistoryEntry {
 		value: "New",
 		previous: "Old",
 		batch: null,
+		setting: null,
 		...over,
 	};
 }
@@ -35,6 +36,19 @@ function entry(over: Partial<EditHistoryEntry>): EditHistoryEntry {
 describe("describeEdit", () => {
 	it.each([
 		["a song tag", entry({}), { label: "Title", from: "Old", to: "New", tone: "change" }],
+		[
+			"a library setting, in the words the backend gave",
+			entry({
+				kind: "library_setting",
+				item: "key_format",
+				song: null,
+				field: "value",
+				value: "camelot",
+				previous: "musical",
+				setting: { label: "Key notation", from: "Musical", to: "Camelot", tone: "change" },
+			}),
+			{ label: "Key notation", from: "Musical", to: "Camelot", tone: "change" },
+		],
 		[
 			"a tag given an emoji",
 			entry({
@@ -438,6 +452,23 @@ describe("changesOf", () => {
 			entry({ kind: "analysis", field: "bpm", previous: 62, value: 124 }),
 		]);
 		expect(fields).toEqual([{ field: "BPM", parts: [{ kind: "renamed", from: "62", to: "124" }] }]);
+	});
+
+	it("shows a library setting in its words, not its stored code", () => {
+		const { fields } = changesOf([
+			entry({
+				kind: "library_setting",
+				item: "key_format",
+				song: null,
+				field: "value",
+				value: "camelot",
+				previous: "musical",
+				setting: { label: "Key notation", from: "Musical", to: "Camelot", tone: "change" },
+			}),
+		]);
+		expect(fields).toEqual([
+			{ field: "Key notation", parts: [{ kind: "renamed", from: "Musical", to: "Camelot" }] },
+		]);
 	});
 
 	it("shows a file moved as a move", () => {

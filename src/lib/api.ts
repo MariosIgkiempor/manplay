@@ -172,10 +172,16 @@ const analysisReportSchema = z.object({
 
 export type AnalysisReport = z.infer<typeof analysisReportSchema>;
 
-/** How analysis results are written; they always go into the files' tags too. */
+/** Key notation in file tags: musical (`Am`) or Camelot (`8A`). A library-wide setting. */
+const keyFormatSchema = z.enum(["musical", "camelot"]);
+
+/**
+ * How analysis results are written; they always go into the files' tags too. Inside a shared
+ * library both are the library's, for everyone in it (`libsync/settings.rs`).
+ */
 const analysisSettingsSchema = z.object({
 	/** Key notation in the tags. */
-	keyFormat: z.enum(["musical", "camelot"]),
+	keyFormat: keyFormatSchema,
 	/** Re-analysing replaces BPM, key and beat grids set by hand. */
 	replaceEdits: z.boolean(),
 });
@@ -906,6 +912,14 @@ export async function libsyncHome(): Promise<LibraryHome> {
 	return libraryHomeSchema.parse(await invoke("libsync_home"));
 }
 
+/** Renames the shared library for everyone in it; returns the name now in use. */
+export async function libsyncRename(name: string): Promise<string> {
+	return z
+		.string()
+		.min(1)
+		.parse(await invoke("libsync_rename", { name }));
+}
+
 /** What the library folder holds: a shared library other computers keep there, or null. */
 export async function libsyncInspectFolder(): Promise<FoundLibrary | null> {
 	return foundLibrarySchema.nullable().parse(await invoke("libsync_inspect_folder"));
@@ -976,8 +990,10 @@ const libraryChangeSchema = z.object({
 		"covers",
 		"songs_moved",
 		"songs_added",
+		"library_setting",
+		"ignored_paths",
 	]),
-	/** The item's name now; empty for `analysis` and `tag_custom`. */
+	/** The item's name now, or a library setting's; empty for `analysis` and `tag_custom`. */
 	name: z.string(),
 	/** Whether the sync made the item, removed it or brought it back. */
 	standing: z.enum(["existing", "created", "deleted", "restored"]),
@@ -1287,6 +1303,15 @@ const historyDeviceSchema = z.object({
 
 export type HistoryDevice = z.infer<typeof historyDeviceSchema>;
 
+/** A change to a library setting in words, as the backend's registry of settings says it. */
+const librarySettingWordsSchema = z.object({
+	/** What changed, e.g. "Key notation". */
+	label: z.string(),
+	from: z.string().nullable(),
+	to: z.string().nullable(),
+	tone: z.enum(["add", "remove", "change"]),
+});
+
 export const editHistoryEntrySchema = z.object({
 	n: int,
 	/** Unix seconds. */
@@ -1312,6 +1337,8 @@ export const editHistoryEntrySchema = z.object({
 	previous: z.unknown().nullable(),
 	/** The sync that brought it in; `null` for this device's own edits. */
 	batch: int.nullable(),
+	/** A change to a library setting, in words. */
+	setting: librarySettingWordsSchema.nullable(),
 });
 
 /** One field of one thing, changed, with who changed it and when. */

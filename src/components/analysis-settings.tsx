@@ -1,6 +1,7 @@
 import { AudioWaveform, FileAudio, RotateCcw, Square } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Framed } from "#/components/frame.tsx";
+import { LibraryWideLabel } from "#/components/library-wide.tsx";
 import { ErrorLine, Section } from "#/components/page.tsx";
 import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -332,7 +333,7 @@ function FileTags({
 			}
 		>
 			<SettingRows>
-				<SettingRow label="Key notation">
+				<SettingRow label={<LibraryWideLabel>Key notation</LibraryWideLabel>}>
 					<KeyFormatPicker settings={current} onChange={(s) => setSettings.mutate(s)} />
 				</SettingRow>
 			</SettingRows>
@@ -352,7 +353,7 @@ function HandEdits({ edited }: { edited: number }) {
 		<Section title="Your edits" count={edited}>
 			<SettingRows>
 				<SettingRow
-					label="Re-analysis replaces my edits"
+					label={<LibraryWideLabel>Re-analysis replaces hand edits</LibraryWideLabel>}
 					title="Off: BPM, key and beat grids you set by hand survive re-analysis. Right-click a song to discard its edits."
 				>
 					<Switch

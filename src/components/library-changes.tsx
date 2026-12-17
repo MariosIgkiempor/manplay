@@ -3,10 +3,12 @@ import {
 	AudioWaveform,
 	Database,
 	Drum,
+	EyeOff,
 	FileAudio,
 	FolderInput,
 	Image,
 	ListMusic,
+	Settings2,
 	Sparkles,
 	Tag,
 } from "lucide-react";
@@ -59,6 +61,8 @@ const ICON: Record<LibraryChange["kind"], ReactNode> = {
 	covers: <Image />,
 	songs_moved: <FolderInput />,
 	songs_added: <ArrowDownToLine />,
+	library_setting: <Settings2 />,
+	ignored_paths: <EyeOff />,
 };
 
 /** How many changes of a sync are listed before the rest becomes a count. */

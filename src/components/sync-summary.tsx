@@ -38,8 +38,10 @@ import {
 	targetShortName,
 } from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
+import { useLibraryWide } from "#/lib/library-wide.ts";
 import {
 	DELETED_KEY,
+	useLibraryHome,
 	useSyncApply,
 	useSyncIgnore,
 	useSyncRescan,
@@ -298,6 +300,9 @@ function TargetNotice({ t }: { t: Row }) {
  */
 function TargetFoot({ t, ignore }: { t: Row; ignore: ReturnType<typeof useSyncIgnore> }) {
 	const id = t.plan.targetId;
+	const home = useLibraryHome().data;
+	const library = useLibraryWide();
+	const sharedList = home?.kind === "target" && home.targetId === id ? library : null;
 	return (
 		<div className="space-y-2 border-t px-4 py-2 text-xs empty:hidden">
 			{t.plan.unchecked > 0 && (
@@ -323,6 +328,7 @@ function TargetFoot({ t, ignore }: { t: Row; ignore: ReturnType<typeof useSyncIg
 				ignored={t.ignored}
 				busy={ignore.isPending}
 				onUnignore={(rules) => ignore.mutate({ targetId: id, rules, ignored: false })}
+				library={sharedList}
 			/>
 		</div>
 	);
