@@ -1,6 +1,7 @@
 import { Check, Copy, FolderOpen, Play, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { fileMenuEntries } from "#/components/file-menu.tsx";
+import { Loaded } from "#/components/loaded.tsx";
 import { RowMenu } from "#/components/menu.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import {
@@ -598,25 +599,28 @@ function CarryList({ items }: { items: readonly CarryCandidate[] }) {
 
 /** The side panel listing each group of songs with the same audio, and re-encoded songs. */
 export function DuplicatesPanel() {
-	const groups = useDuplicates().data ?? [];
-	const carry = useCarryCandidates().data ?? [];
+	const reads = [useDuplicates(), useCarryCandidates()] as const;
 	// A group settled leaves, and the groups below close up; each card's rows move on their own.
 	const moveCards = useListMotion();
 	return (
 		<>
 			<PanelBarTitle>Duplicates</PanelBarTitle>
-			<div ref={moveCards} className="space-y-6 pb-5">
-				{groups.length > 0 ? (
-					<DuplicateList groups={groups} />
-				) : (
-					carry.length === 0 && (
-						<ProblemsCleared title="No duplicates">
-							Every recording in the library is stored once.
-						</ProblemsCleared>
-					)
+			<Loaded queries={reads} what="duplicates">
+				{(groups, carry) => (
+					<div ref={moveCards} className="space-y-6 pb-5">
+						{groups.length > 0 ? (
+							<DuplicateList groups={groups} />
+						) : (
+							carry.length === 0 && (
+								<ProblemsCleared title="No duplicates">
+									Every recording in the library is stored once.
+								</ProblemsCleared>
+							)
+						)}
+						{carry.length > 0 && <CarryList items={carry} />}
+					</div>
 				)}
-				{carry.length > 0 && <CarryList items={carry} />}
-			</div>
+			</Loaded>
 		</>
 	);
 }

@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "rea
 import { fileMenuEntries } from "#/components/file-menu.tsx";
 import type { FixNotice } from "#/components/library-health.tsx";
 import { RowMenu } from "#/components/menu.tsx";
-import { ErrorLine, LoadingLine } from "#/components/page.tsx";
+import { ErrorLine, ErrorState, LoadingLine } from "#/components/page.tsx";
 import {
 	ActionBar,
 	DiffGroup,
@@ -678,7 +678,13 @@ function IssuesBody() {
 	const flow = useFixFlow(ticked, ticks.clear);
 
 	if (audit.isError) {
-		return <ErrorLine>{String(audit.error)}</ErrorLine>;
+		return (
+			<ErrorState
+				what="file issues"
+				error={String(audit.error)}
+				onRetry={() => void audit.refetch()}
+			/>
+		);
 	}
 	if (files.length === 0) {
 		return audit.isPending ? (

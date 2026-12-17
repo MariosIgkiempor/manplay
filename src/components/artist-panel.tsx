@@ -1,7 +1,7 @@
 import { Mic2 } from "lucide-react";
 import { useMemo } from "react";
 import { AlbumGrid } from "#/components/album-grid.tsx";
-import { EmptyState, Section } from "#/components/page.tsx";
+import { EmptyState, NotThere, Section } from "#/components/page.tsx";
 import { Cover } from "#/components/page-header.tsx";
 import { PANEL_ART, PanelHeader } from "#/components/panel-header.tsx";
 import { SelectableTrackList } from "#/components/selectable-track-list.tsx";
@@ -22,7 +22,11 @@ export function ArtistPanel({ name }: { name: string }) {
 	const albums = useMemo(() => groupAlbums(artistTracks), [artistTracks]);
 
 	if (artistTracks.length === 0) {
-		return <EmptyState title="No songs by this artist" />;
+		return tracks.isSuccess ? (
+			<EmptyState title="No songs by this artist" />
+		) : (
+			<NotThere what="artist" read={tracks} />
+		);
 	}
 	return (
 		<div className="space-y-8 pb-8">

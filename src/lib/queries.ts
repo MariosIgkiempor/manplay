@@ -1,4 +1,5 @@
 import {
+	type UseQueryResult,
 	useInfiniteQuery,
 	useMutation,
 	useQueries,
@@ -232,9 +233,9 @@ function nameBeforeMove(hold: TagMoveHold, name: TagName): TagName | null {
 export function useTagSongs(
 	name: TagName,
 	reach: TagReach = "withSubtags",
-): {
-	songs: Track[];
-	isPending: boolean;
+): Pick<UseQueryResult<Track[]>, "isPending" | "isError" | "error" | "refetch"> & {
+	/** The songs, a read `Loaded` takes: the library's own state, except while a move holds them. */
+	data: Track[];
 	/** What the tag is still called in the lists not yet read again: its old name during a move. */
 	listedAs: TagName;
 } {
@@ -249,7 +250,15 @@ export function useTagSongs(
 		}
 		return (tracks.data ?? []).filter((t) => trackHasTag(t, name, reach));
 	}, [tracks.data, hold, before, name, reach]);
-	return { songs, isPending: tracks.isPending && before === null, listedAs: before ?? name };
+	const held = before !== null;
+	return {
+		data: songs,
+		isPending: tracks.isPending && !held,
+		isError: tracks.isError && !held,
+		error: tracks.error,
+		refetch: tracks.refetch,
+		listedAs: before ?? name,
+	};
 }
 
 /** What a tag move does: `to` null deletes the tag; `follow` takes the open page along. */

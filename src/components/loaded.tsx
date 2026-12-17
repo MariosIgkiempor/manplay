@@ -1,5 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
+import { WellCard } from "#/components/frame.tsx";
 import { ErrorState } from "#/components/page.tsx";
 import { cn } from "#/lib/utils.ts";
 
@@ -81,6 +82,56 @@ export function ListPlaceholder({ rows = 3 }: { rows?: number }) {
 						<div className={cn("h-3 rounded bg-muted", ["w-2/5", "w-1/3", "w-1/2"][i % 3])} />
 						<div className="h-2.5 w-24 rounded bg-muted/70" />
 					</div>
+				</div>
+			))}
+		</div>
+	);
+}
+
+/** Grey song rows in the app's song list card: a cover, a title and an artist under it. */
+export function SongsPlaceholder({ rows = 8 }: { rows?: number }) {
+	return (
+		<WellCard rows className="animate-pulse motion-reduce:animate-none">
+			{Array.from({ length: rows }, (_, i) => (
+				<div
+					// biome-ignore lint/suspicious/noArrayIndexKey: identical rows; their place is their identity
+					key={i}
+					aria-hidden
+					className="flex min-h-16 items-center gap-3 px-3 py-1.5"
+				>
+					<div className="size-12 shrink-0 rounded-md bg-muted" />
+					<div className="min-w-0 flex-1 space-y-2">
+						<div className={cn("h-3 rounded bg-muted", ["w-2/5", "w-1/3", "w-1/2"][i % 3])} />
+						<div className="h-2.5 w-28 rounded bg-muted/70" />
+					</div>
+				</div>
+			))}
+		</WellCard>
+	);
+}
+
+/** Grey tiles in the shape of the album or artist grid: a square cover and a name under it. */
+export function TilesPlaceholder({
+	tiles = 12,
+	round = false,
+}: {
+	tiles?: number;
+	round?: boolean;
+}) {
+	return (
+		<div
+			aria-hidden
+			className="grid animate-pulse grid-cols-[repeat(auto-fill,minmax(min(10rem,42%),1fr))] gap-x-4 gap-y-6 motion-reduce:animate-none"
+		>
+			{Array.from({ length: tiles }, (_, i) => (
+				<div
+					// biome-ignore lint/suspicious/noArrayIndexKey: identical tiles; their place is their identity
+					key={i}
+					className="space-y-2"
+				>
+					<div className={cn("aspect-square bg-muted", round ? "rounded-full" : "rounded-lg")} />
+					<div className={cn("h-3 rounded bg-muted", ["w-3/5", "w-1/2", "w-2/3"][i % 3])} />
+					<div className="h-2.5 w-1/3 rounded bg-muted/70" />
 				</div>
 			))}
 		</div>

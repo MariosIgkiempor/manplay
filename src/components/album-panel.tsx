@@ -46,7 +46,7 @@ export function AlbumPanel({ albumKey: key }: { albumKey: string }) {
 	}, [album, tracks.data, replace]);
 
 	if (!album) {
-		return <NotThere what="album" pending={tracks.isPending} />;
+		return <NotThere what="album" read={tracks} />;
 	}
 	return (
 		<div className="space-y-3 pb-8">
