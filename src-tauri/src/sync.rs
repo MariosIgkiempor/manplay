@@ -574,8 +574,6 @@ pub(crate) const COVER_BATCH: usize = 200;
 /// Pause between waveform downloads, so the destination is not hammered.
 pub(crate) const FILL_PAUSE: std::time::Duration = std::time::Duration::from_millis(100);
 
-/// Sends this device's new library edits to the destination and applies everyone else's. Runs
-/// before the files so tags and playlists are in place when songs arrive.
 /// Renames the shared library kept on `target` (`membership::rename`). Take the lock first.
 pub async fn rename_library(
     client: &Client,
@@ -591,6 +589,8 @@ pub async fn rename_library(
     libsync::membership::rename(db, &store, name).await
 }
 
+/// Sends this device's new library edits to the destination and applies everyone else's. Runs
+/// before the files so tags and playlists are in place when songs arrive.
 pub async fn run_library_data(
     client: &Client,
     target: &SyncTarget,
