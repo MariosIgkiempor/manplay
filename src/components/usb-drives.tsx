@@ -90,8 +90,14 @@ export function UsbDrivePage({ mount }: { mount: string | undefined }) {
 		return <PickDrive />;
 	}
 	if (!drive) {
-		return drives.isPending ? null : (
-			<PlaceGone section="export" icon={<Usb />} title="Drive unplugged">
+		return (
+			<PlaceGone
+				section="export"
+				what="drives"
+				read={drives}
+				icon={<Usb />}
+				title="Drive unplugged"
+			>
 				Plug it back in to see its library.
 			</PlaceGone>
 		);

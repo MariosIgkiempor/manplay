@@ -306,8 +306,14 @@ export function TargetPage({
 	const removal = useRemoveDestination(onRemoved);
 	const target = targets.data?.find((t) => t.id === id);
 	if (!target) {
-		return targets.isPending ? null : (
-			<PlaceGone section="export" icon={<Network />} title="Destination removed">
+		return (
+			<PlaceGone
+				section="export"
+				what="destinations"
+				read={targets}
+				icon={<Network />}
+				title="Destination removed"
+			>
 				It is no longer one of your destinations.
 			</PlaceGone>
 		);
