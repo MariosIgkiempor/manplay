@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { FrameSection } from "#/components/frame.tsx";
 import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
+import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { CollectionHeader } from "#/components/page-header.tsx";
 import {
@@ -62,12 +63,15 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 				sort={<HeaderSongSort songs={songs.length} sort={sort} />}
 				title={playlist.name}
 				meta={
-					<>
-						<span>
-							{songs.length} {songs.length === 1 ? "song" : "songs"}
-						</span>
-						{seconds >= 1 && <span>{duration(seconds)}</span>}
-					</>
+					tracks.data &&
+					preview.data && (
+						<>
+							<span>
+								{songs.length} {songs.length === 1 ? "song" : "songs"}
+							</span>
+							{seconds >= 1 && <span>{duration(seconds)}</span>}
+						</>
+					)
 				}
 				tracks={sort.sorted}
 				fallbackIcon={<Sparkles className="size-10" />}
@@ -105,18 +109,23 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 				</FrameSection>
 				<section className="space-y-3">
 					<h2 className={typeScale.sectionTitle}>Songs</h2>
-					{songs.length === 0 && !preview.isPending ? (
-						<EmptyState icon={<Sparkles />} title="No song matches every rule">
-							Remove a tag or filter to widen it. <MoreInfo hint="Songs join as you tag them." />
-						</EmptyState>
-					) : (
-						<SelectableTrackList
-							tracks={songs}
-							sort={sort.sort}
-							onSortChange={sort.setSort}
-							hideSortMenu
-						/>
-					)}
+					<Loaded queries={[tracks, preview]} what="its songs" placeholder={<SongsPlaceholder />}>
+						{() =>
+							songs.length === 0 ? (
+								<EmptyState icon={<Sparkles />} title="No song matches every rule">
+									Remove a tag or filter to widen it.{" "}
+									<MoreInfo hint="Songs join as you tag them." />
+								</EmptyState>
+							) : (
+								<SelectableTrackList
+									tracks={songs}
+									sort={sort.sort}
+									onSortChange={sort.setSort}
+									hideSortMenu
+								/>
+							)
+						}
+					</Loaded>
 				</section>
 			</div>
 			{confirming && (

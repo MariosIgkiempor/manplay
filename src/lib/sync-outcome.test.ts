@@ -189,7 +189,7 @@ describe("phrasesFor", () => {
 	it.each<{ place: "here" | "there"; texts: string[] }>([
 		{
 			place: "there",
-			texts: ["2 new songs, 1 moved song", "tag edits on 2 songs", "1 macOS ._ file removed"],
+			texts: ["2 new songs", "1 moved song", "tag edits on 2 songs", "1 macOS ._ file removed"],
 		},
 		{ place: "here", texts: ["tag edits on 1 song"] },
 	])("says what $place gets", ({ place, texts }) => {

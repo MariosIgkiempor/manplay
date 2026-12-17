@@ -37,8 +37,9 @@ export interface HarnessHandle {
 	setScenario: (scenario: Scenario) => void;
 	/**
 	 * Makes `command` slow (answered after `delayMs`) or fail (rejected with `error`), until
-	 * cleared with `fault(command, null)`: to watch what the app shows while an action runs or
-	 * when it fails.
+	 * cleared with `fault(command, null)`, reloads included: to watch what the app shows while an
+	 * action or a page's reads run, or when they fail. `"*"` stands for every command without a
+	 * fault of its own.
 	 */
 	fault: (command: string, fault: CommandFault | null) => void;
 }
@@ -52,6 +53,27 @@ export interface CommandFault {
 
 interface HarnessWindow {
 	__harness?: HarnessHandle;
+}
+
+/** Where faults are kept, so they last through a reload and a page's first reads can be slow or fail. */
+const FAULTS_KEY = "manplay-harness-faults";
+
+function readFaults(): Map<string, CommandFault> {
+	try {
+		return new Map(JSON.parse(window.sessionStorage.getItem(FAULTS_KEY) ?? "[]"));
+	} catch {
+		return new Map();
+	}
+}
+
+/** Waits and fails as a command's fault says; does nothing without one. */
+async function misbehave(fault: CommandFault | undefined): Promise<void> {
+	if (fault?.delayMs) {
+		await new Promise((resolve) => setTimeout(resolve, fault.delayMs));
+	}
+	if (fault?.error !== undefined) {
+		throw new Error(fault.error);
+	}
 }
 
 function readScenario(): Scenario {
@@ -314,26 +336,21 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 		},
 		fault: () => undefined,
 	};
-	const faults = new Map<string, CommandFault>();
+	const faults = readFaults();
 	handle.fault = (command, fault) => {
 		if (fault === null) {
 			faults.delete(command);
 		} else {
 			faults.set(command, fault);
 		}
+		window.sessionStorage.setItem(FAULTS_KEY, JSON.stringify([...faults]));
 	};
 	const analysisDriver = createAnalysisDriver(backend, events);
 	const syncDriver = createSyncDriver(backend, events);
 	const usbExportDriver = createUsbExportDriver(events);
 	const answer = async (command: string, args: unknown) => {
 		handle.calls.push(command);
-		const fault = faults.get(command);
-		if (fault?.delayMs) {
-			await new Promise((resolve) => setTimeout(resolve, fault.delayMs));
-		}
-		if (fault?.error !== undefined) {
-			throw new Error(fault.error);
-		}
+		await misbehave(faults.get(command) ?? faults.get("*"));
 		const payload = typeof args === "object" && args && !ArrayBuffer.isView(args) ? args : {};
 		const timed =
 			analysisDriver.answer(command, payload as Record<string, unknown>) ??

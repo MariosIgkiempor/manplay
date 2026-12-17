@@ -2,6 +2,7 @@ import { AudioWaveform, FileAudio, RotateCcw, Square } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Framed } from "#/components/frame.tsx";
 import { LibraryWideLabel } from "#/components/library-wide.tsx";
+import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { ErrorLine, Section } from "#/components/page.tsx";
 import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -434,11 +435,15 @@ function Failures({
 	);
 }
 
-function AnalysisBody() {
-	const tracks = useTracks().data ?? [];
+function AnalysisBody({
+	tracks,
+	failures,
+}: {
+	tracks: readonly Track[];
+	failures: readonly FileFailure[];
+}) {
 	const { songs } = useDevice();
 	const root = useLibraryRoot().data ?? "";
-	const failures = useAnalysisFailures(true).data ?? [];
 	const counts = useMemo(() => count(tracks), [tracks]);
 	const idByPath = useMemo(() => new Map(tracks.map((t) => [t.path, t.id])), [tracks]);
 	const analyze = useAnalyze();
@@ -497,6 +502,8 @@ function AnalysisBody() {
  */
 export function AnalysisSettings() {
 	const { songs } = useDevice();
+	const tracks = useTracks();
+	const failures = useAnalysisFailures(true);
 	return (
 		<section {...LIST_GROUP} aria-label="BPM & key" className="space-y-4">
 			<p>
@@ -515,7 +522,13 @@ export function AnalysisSettings() {
 					</Facts>
 				)}
 			</p>
-			<AnalysisBody />
+			<Loaded
+				queries={[tracks, failures]}
+				what="the analysis"
+				placeholder={<ListPlaceholder rows={4} />}
+			>
+				{(all, failed) => <AnalysisBody tracks={all} failures={failed} />}
+			</Loaded>
 		</section>
 	);
 }

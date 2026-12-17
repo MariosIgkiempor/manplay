@@ -1,19 +1,22 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { CloudUpload, Download, Plus, Rows3, Settings2 } from "lucide-react";
+import { CircleCheck, CloudUpload, Download, Plus, Rows3, Settings2 } from "lucide-react";
 import { useState } from "react";
 import { Destinations } from "#/components/destinations.tsx";
 import { HeaderMenu } from "#/components/header-menu.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
+import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, Page } from "#/components/page.tsx";
 import { type OverviewTab, OverviewTabs, PlaceSettingsGroup } from "#/components/place-page.tsx";
 import { RekordboxSourceSettings } from "#/components/rekordbox-source.tsx";
+import { StatusIcon } from "#/components/status-icon.tsx";
 import { SyncButton } from "#/components/sync-flow.tsx";
 import { DestinationSettings } from "#/components/target-page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { DriveSettings } from "#/components/usb-drives.tsx";
 import { useSyncActions } from "#/context/sync-actions-context.ts";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
-import { targetShortName } from "#/lib/api.ts";
+import { type SyncTarget, targetShortName, type UsbDrive } from "#/lib/api.ts";
+import { useDestinationCount } from "#/lib/destination-count.ts";
 import { activityEntries, mergedHistory, syncEntries } from "#/lib/history.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
@@ -23,32 +26,44 @@ import { useUsbDrives } from "#/lib/use-usb.ts";
 
 export const Route = createFileRoute("/export/")({ component: ExportPage });
 
+/** How many songs wait for a sync, as an icon beside the title; nothing until it is known. */
+function ExportMeta() {
+	const targets = useSyncTargets().data;
+	const tracks = useTracks().data;
+	if (targets === undefined || tracks === undefined || targets.length === 0) {
+		return null;
+	}
+	const pending = tracks.filter((t) => t.syncedCount < targets.length).length;
+	return pending === 0 ? (
+		<StatusIcon
+			icon={<CircleCheck />}
+			tone="success"
+			label="Everything synced"
+			detail="Every song is on every sync destination."
+		/>
+	) : (
+		<StatusIcon
+			icon={<CloudUpload />}
+			value={pending.toLocaleString()}
+			label={`${pending.toLocaleString()} ${pending === 1 ? "song" : "songs"} to sync`}
+			detail="Not yet on every sync destination."
+		/>
+	);
+}
+
 function ExportPage() {
 	const [tab, setTab] = useState<OverviewTab>("list");
 	const progress = useSyncProgress();
 	const { start } = useSyncActions();
 	const targets = useSyncTargets();
-	const tracks = useTracks();
 	const targetCount = targets.data?.length ?? 0;
-	const pending =
-		targetCount === 0 ? 0 : (tracks.data ?? []).filter((t) => t.syncedCount < targetCount).length;
+	const destinationCount = useDestinationCount();
 	const busy = progress.size > 0;
 
 	return (
 		<Page
 			title="Export"
-			meta={
-				<>
-					<span>
-						{targetCount} {targetCount === 1 ? "destination" : "destinations"}
-					</span>
-					{targetCount > 0 && (
-						<span>
-							{pending === 0 ? "Everything synced" : `${pending.toLocaleString()} songs to sync`}
-						</span>
-					)}
-				</>
-			}
+			meta={<ExportMeta />}
 			actions={
 				<>
 					<SyncButton disabled={busy || targetCount === 0} label="Sync all" />
@@ -74,7 +89,7 @@ function ExportPage() {
 				<OverviewTabs
 					tab={tab}
 					onChange={setTab}
-					list={{ label: "Destinations", icon: <Rows3 /> }}
+					list={{ label: "Destinations", icon: <Rows3 />, count: destinationCount }}
 				/>
 			}
 		>
@@ -90,26 +105,53 @@ function ExportHistory() {
 	const syncs = useSyncHistory();
 	const rekordbox = useActivity("rekordbox");
 	return (
-		<HistoryList
-			marked
-			entries={mergedHistory(
-				syncEntries(syncs.data ?? []),
-				activityEntries(rekordbox.data ?? [], "rekordbox"),
+		<Loaded queries={[syncs, rekordbox]} what="the export history">
+			{(runs, exports) => (
+				<HistoryList
+					marked
+					entries={mergedHistory(syncEntries(runs), activityEntries(exports, "rekordbox"))}
+					empty="Nothing exported yet"
+				/>
 			)}
-			empty="Nothing exported yet"
-		/>
+		</Loaded>
 	);
 }
 
 /** Every destination's settings, one after the other: synced folders, the rekordbox file, drives. */
 function ExportSettings() {
-	const navigate = useNavigate();
-	const targets = useSyncTargets().data ?? [];
-	const rekordbox = useRekordbox().status.data;
-	const drives = useUsbDrives().data ?? [];
+	const targets = useSyncTargets();
+	const rekordbox = useRekordbox().status;
+	const drives = useUsbDrives();
 	// A destination added or removed slides the others' settings into their new places.
 	const moveGroups = useListMotion();
-	if (targets.length === 0 && !rekordbox?.path && drives.length === 0) {
+	return (
+		<Loaded queries={[targets, rekordbox, drives]} what="destinations">
+			{(targetList, status, driveList) => (
+				<SettingsGroups
+					targets={targetList}
+					rekordbox={status.path}
+					drives={driveList}
+					moveGroups={moveGroups}
+				/>
+			)}
+		</Loaded>
+	);
+}
+
+/** The settings of each destination once they are read; the way to add one when there are none. */
+function SettingsGroups({
+	targets,
+	rekordbox,
+	drives,
+	moveGroups,
+}: {
+	targets: readonly SyncTarget[];
+	rekordbox: string | null;
+	drives: readonly UsbDrive[];
+	moveGroups: (list: HTMLElement | null) => (() => void) | undefined;
+}) {
+	const navigate = useNavigate();
+	if (targets.length === 0 && !rekordbox && drives.length === 0) {
 		return (
 			<EmptyState
 				icon={<Settings2 />}
@@ -137,11 +179,11 @@ function ExportSettings() {
 					<DestinationSettings target={t} />
 				</PlaceSettingsGroup>
 			))}
-			{rekordbox?.path && (
+			{rekordbox && (
 				<PlaceSettingsGroup
 					brand="rekordbox"
 					title="rekordbox XML"
-					detail={rekordbox.path}
+					detail={rekordbox}
 					onOpen={() => void navigate({ to: "/export/rekordbox" })}
 				>
 					<RekordboxSourceSettings />

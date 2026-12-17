@@ -48,7 +48,8 @@ export function FilesTools(p: FilesToolsProps) {
 					<Tags />
 				</Button>
 			)}
-			{p.target === undefined && (
+			{/* Rescan or choose a folder only once it is known whether there is one. */}
+			{p.target === undefined && root.isSuccess && (
 				<Button
 					variant="ghost"
 					size="icon-sm"

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ProgressBar } from "#/components/progress-pill.tsx";
 import { compareText } from "#/lib/compare-text.ts";
 import { WELL } from "#/lib/page-layout.ts";
 
@@ -49,7 +50,7 @@ export function RunProgress({
 	}
 	return (
 		<div className="space-y-1">
-			<ProgressBar done={done} total={total} />
+			<ProgressBar done={done} total={total} className="w-full" />
 			<p className="flex justify-between gap-3 text-muted-foreground text-xs">
 				<span className="min-w-0 truncate">{current}</span>
 				<span className="shrink-0 tabular-nums">
@@ -142,22 +143,6 @@ export function Tally({
 				</span>
 			))}
 		</span>
-	);
-}
-
-export function ProgressBar({ done, total }: { done: number; total: number }) {
-	return (
-		<div
-			role="progressbar"
-			aria-valuenow={done}
-			aria-valuemax={total}
-			className="h-1 overflow-hidden rounded-full bg-muted"
-		>
-			<div
-				className="h-full w-full origin-left bg-primary transition-[scale] duration-300 ease-out motion-reduce:transition-none"
-				style={{ scale: `${total === 0 ? 0 : done / total} 1` }}
-			/>
-		</div>
 	);
 }
 
