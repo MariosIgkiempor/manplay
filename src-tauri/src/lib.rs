@@ -2272,11 +2272,16 @@ async fn add_r2_target(
         .filter(|s| !s.trim().is_empty())
         .map(str::to_owned)
         .collect();
+    let (tailnet, machine) = db::TargetService::R2 {
+        account: account.to_owned(),
+        bucket: bucket.to_owned(),
+    }
+    .columns();
     let id = with_db!(state, |c| db::add_target(
         c,
         &NewTarget {
-            tailnet: format!("{}{account}", r2::TARGET_PREFIX),
-            machine: bucket.to_owned(),
+            tailnet,
+            machine,
             path,
         }
     ))?;
@@ -2305,15 +2310,20 @@ async fn update_sync_target(
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty())
         .collect();
-    if let Some(account) = target.tailnet.strip_prefix(r2::TARGET_PREFIX) {
-        let secret = secret.filter(|s| !s.is_empty());
-        if let (Some(key_id), Some(secret)) = (key_id.filter(|k| !k.trim().is_empty()), secret) {
-            let client = r2::R2::new(account, &target.machine, key_id.trim(), secret.trim());
-            client.check(&state.http).await?;
-            client.save_credentials(id)?;
+    match &target.service {
+        db::TargetService::R2 { account, bucket } => {
+            let secret = secret.filter(|s| !s.is_empty());
+            if let (Some(key_id), Some(secret)) = (key_id.filter(|k| !k.trim().is_empty()), secret)
+            {
+                let client = r2::R2::new(account, bucket, key_id.trim(), secret.trim());
+                client.check(&state.http).await?;
+                client.save_credentials(id)?;
+            }
         }
-    } else if path.is_empty() {
-        return Err(Error::Msg("choose a shared folder".to_owned()));
+        db::TargetService::Tailscale { .. } if path.is_empty() => {
+            return Err(Error::Msg("choose a shared folder".to_owned()));
+        }
+        db::TargetService::Tailscale { .. } => {}
     }
     if path != target.path {
         let count = with_db!(state, |c| libsync::streamed::streamed_from(c, id))?;
@@ -5263,7 +5273,7 @@ async fn libsync_run(
         db::get_targets(&conn, Some(&target_ids))?
     };
     let mut out = Vec::new();
-    for target in targets.into_iter().filter(|t| t.libsync) {
+    for target in targets.into_iter().filter(SyncTarget::is_remote_library) {
         let outcome = sync_shared_target(&app, &state, target).await;
         remember_library_sync(&app, &state, LastLibrarySync::of_outcome(&outcome));
         out.push(outcome);
@@ -8757,12 +8767,14 @@ mod tests {
             let target = if case.on_destination {
                 f.conn
                     .execute(
-                        "INSERT INTO sync_targets (tailnet, machine, path) VALUES ('t', 'm', '[]')",
+                        "INSERT INTO sync_targets (tailnet, machine, path, role)
+                         VALUES ('t', 'm', '[]', 'backup')",
                         [],
                     )
                     .expect("target");
                 let target = f.conn.last_insert_rowid();
-                db::set_target_libsync(&mut f.conn, target, true).expect("share");
+                db::set_target_role(&mut f.conn, target, db::TargetRole::RemoteLibrary)
+                    .expect("share");
                 target
             } else {
                 0

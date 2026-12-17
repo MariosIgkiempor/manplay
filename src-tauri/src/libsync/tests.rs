@@ -45,12 +45,12 @@ fn library(conn: &Connection, n: usize) -> Vec<i64> {
 /// A destination that shares library data.
 fn share(conn: &mut Connection) {
     conn.execute(
-        "INSERT INTO sync_targets (tailnet, machine, path) VALUES ('t', 'm', '[]')",
+        "INSERT INTO sync_targets (tailnet, machine, path, role) VALUES ('t', 'm', '[]', 'backup')",
         [],
     )
     .expect("target");
     let id = conn.last_insert_rowid();
-    db::set_target_libsync(conn, id, true).expect("enable");
+    db::set_target_role(conn, id, db::TargetRole::RemoteLibrary).expect("enable");
 }
 
 fn op(clock_ms: i64, dev: &str, e: &str, id: &str, f: &str, val: Value) -> Op {
@@ -1860,7 +1860,7 @@ fn unjoined(songs: usize) -> (Mutex<Connection>, i64) {
     let conn = open();
     library(&conn, songs);
     conn.execute(
-        "INSERT INTO sync_targets (tailnet, machine, path) VALUES ('t', 'm', '[]')",
+        "INSERT INTO sync_targets (tailnet, machine, path, role) VALUES ('t', 'm', '[]', 'backup')",
         [],
     )
     .expect("target");
@@ -2055,7 +2055,7 @@ async fn a_device_in_one_library_cannot_join_another() {
     a.lock()
         .expect("lock")
         .execute(
-            "INSERT INTO sync_targets (tailnet, machine, path) VALUES ('t', 'n', '[]')",
+            "INSERT INTO sync_targets (tailnet, machine, path, role) VALUES ('t', 'n', '[]', 'backup')",
             [],
         )
         .expect("target");

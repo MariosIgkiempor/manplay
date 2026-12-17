@@ -32,7 +32,7 @@ import {
 } from "#/components/sidebar-row.ts";
 import { type SyncKind, useSyncActions } from "#/context/sync-actions-context.ts";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
-import { type ImportFolder, isR2, targetShortName, type UsbDrive, usbEject } from "#/lib/api.ts";
+import { type ImportFolder, targetShortName, type UsbDrive, usbEject } from "#/lib/api.ts";
 import { compactCount as compact, formatBytes } from "#/lib/format.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
@@ -360,13 +360,13 @@ function ExportItems({ rows }: { rows: GroupRows }) {
 						]}
 					>
 						<ChildRow
-							brand={isR2(t) ? "cloudflare" : "tailscale"}
+							brand={t.service.kind === "r2" ? "cloudflare" : "tailscale"}
 							label={targetShortName(t)}
 							title={`${t.machine}: ${t.path.join(" / ") || "bucket root"}`}
 							// The URL holds the id as text; compare it as a number.
 							active={matchTarget !== false && Number(matchTarget.targetId) === t.id}
 							hoverAction={<BrowseButton target={t.id} label={targetShortName(t)} />}
-							shared={t.libsync}
+							shared={t.role === "remoteLibrary"}
 							trailing={
 								syncing.has(t.id) ? (
 									<span
@@ -418,7 +418,7 @@ function ExportItems({ rows }: { rows: GroupRows }) {
 /** Items with the same name on two sides, with their count; opens them in Settings. */
 function ClashesRow() {
 	const count = useClashes().data?.length ?? 0;
-	const inLibrary = useSyncTargets().data?.some((t) => t.libsync) ?? false;
+	const inLibrary = useSyncTargets().data?.some((t) => t.role === "remoteLibrary") ?? false;
 	if (!inLibrary || count === 0) {
 		return null;
 	}

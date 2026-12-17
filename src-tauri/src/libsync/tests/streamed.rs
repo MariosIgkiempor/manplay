@@ -240,7 +240,7 @@ async fn a_streamed_row_stays_when_the_song_is_removed_or_the_library_left_and_f
         Case {
             what: "the shared library was left: the rows stay as unplayable songs",
             on_a: nothing,
-            on_b: "UPDATE sync_targets SET libsync = 0 WHERE ?1 IS NOT NULL",
+            on_b: "UPDATE sync_targets SET role = 'backup' WHERE ?1 IS NOT NULL",
             rows_left: 3,
             state_left: Some(FileState::Streamed),
         },

@@ -63,7 +63,9 @@ Differences from the plan above:
 - **Membership is `sync_targets.libsync`**, not `settings.shared_target_id`: the switch's column
   from step 2 now means "this destination holds my library". The library's id and name are in
   `settings.library_id` / `library_name`. The "Library data" switch and `set_target_libsync` as a
-  command are gone; the db function stays as the join's last step.
+  command are gone; the db function stays as the join's last step. Since layout 8 the column is
+  `sync_targets.role` (`remoteLibrary` or `backup`) and the function `set_target_role`
+  (`docs/plans/remote-library-and-backups.md`, PR 2).
 - **`ChunkStore`** got `read_meta`, `write_meta`, `delete_meta`, `list_meta` for the small files
   under `.manplay/` (the in-memory store in the tests implements them and counts calls, so tests
   can show a destination was never touched).
@@ -129,7 +131,7 @@ A shared library can also live in the library folder itself (`<library folder>/.
 files as on a destination), for a folder several computers open: a network share, or a folder a
 sync app copies around.
 
-- **Home**: `membership::Home` is `Target(id)` (`sync_targets.libsync`) or `Folder`
+- **Home**: `membership::Home` is `Target(id)` (`sync_targets.role = 'remoteLibrary'`) or `Folder`
   (`settings.library_in_folder = "1"`). Still one library per device.
 - **Store**: `libsync/folder.rs` (`FolderStore`). Every file is written under a dot-named temp
   name and renamed; chunks are never replaced. The sync lock is `.manplay/sync.lock` as on a

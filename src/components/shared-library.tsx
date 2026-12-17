@@ -112,7 +112,7 @@ export function LibraryBadge({
 	/** Off inside something already focusable, such as a sidebar row. */
 	focusable?: boolean;
 }) {
-	return target.libsync ? (
+	return target.role === "remoteLibrary" ? (
 		<StatusIcon
 			focusable={focusable}
 			icon={<Users />}

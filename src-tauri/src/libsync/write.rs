@@ -56,9 +56,12 @@ pub fn set_default_scope(conn: &Connection, scope: &str) -> Result<(), Error> {
 /// library folder does. Until then no edit writes an op.
 pub fn active(conn: &Connection) -> Result<bool, Error> {
     Ok(conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM sync_targets WHERE libsync = 1)
+        "SELECT EXISTS (SELECT 1 FROM sync_targets WHERE role = ?2)
              OR EXISTS (SELECT 1 FROM settings WHERE key = ?1 AND value = '1')",
-        [super::membership::SETTING_IN_FOLDER],
+        params![
+            super::membership::SETTING_IN_FOLDER,
+            db::TargetRole::RemoteLibrary
+        ],
         |r| r.get(0),
     )?)
 }

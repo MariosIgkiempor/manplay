@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import type { Brand } from "#/components/brand-icon.tsx";
-import { isR2, targetShortName } from "#/lib/api.ts";
+import { targetShortName } from "#/lib/api.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
 import { useSyncTargets } from "#/lib/queries.ts";
 import { useImportFolders } from "#/lib/use-import.ts";
@@ -39,7 +39,7 @@ export function useExportPlaces(): PlaceOption[] {
 			(t): PlaceOption => ({
 				key: `target:${t.id}`,
 				label: targetShortName(t),
-				brand: isR2(t) ? "cloudflare" : "tailscale",
+				brand: t.service.kind === "r2" ? "cloudflare" : "tailscale",
 				go: () => void navigate({ to: "/export/$targetId", params: { targetId: t.id } }),
 			}),
 		),

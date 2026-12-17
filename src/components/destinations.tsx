@@ -11,13 +11,7 @@ import { LibraryBadge } from "#/components/shared-library.tsx";
 import { SyncButton } from "#/components/sync-flow.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
-import {
-	isR2,
-	type SyncTarget,
-	tailscaleStatus,
-	targetShortName,
-	type UsbDrive,
-} from "#/lib/api.ts";
+import { type SyncTarget, tailscaleStatus, targetShortName, type UsbDrive } from "#/lib/api.ts";
 import { formatBytes, timeAgo } from "#/lib/format.ts";
 import { baseName } from "#/lib/fs-path.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
@@ -33,7 +27,7 @@ function useOnline(target: SyncTarget): boolean | undefined {
 	const machines = useQuery({
 		queryKey: ["ts-status"],
 		queryFn: tailscaleStatus,
-		enabled: !isR2(target),
+		enabled: target.service.kind === "tailscale",
 	});
 	return machines.data?.machines.find((m) => m.name === target.machine)?.online;
 }
@@ -53,7 +47,7 @@ function TargetRow({
 	const online = useOnline(target);
 	const live = [...progress.values()].find((p) => p.targetId === target.id);
 	const last = history.data?.find((r) => r.targetId === target.id);
-	const r2 = isR2(target);
+	const r2 = target.service.kind === "r2";
 	let status: ReactNode = "Never synced";
 	if (live) {
 		status = (

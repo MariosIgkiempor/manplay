@@ -3,9 +3,9 @@
 //!
 //! A place with shared data has `.manplay/library.json` (which library it is) and one
 //! `.manplay/devices/<device id>.json` per member. A device belongs to at most one library, its
-//! [`Home`]: the destination whose `sync_targets.libsync` is on, or the library folder itself
-//! (`settings.library_in_folder`). Every other destination is files only and `.manplay/` there is
-//! never written. See `docs/plans/shared-library/05-join-and-leave.md`.
+//! [`Home`]: the destination whose `sync_targets.role` is the Remote Library, or the library
+//! folder itself (`settings.library_in_folder`). Every other destination is a Backup, files only,
+//! and `.manplay/` there is never written. See `docs/plans/shared-library/05-join-and-leave.md`.
 
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -183,8 +183,8 @@ pub enum Home {
 pub fn home(conn: &Connection) -> Result<Option<Home>, Error> {
     let target: Option<i64> = conn
         .query_row(
-            "SELECT id FROM sync_targets WHERE libsync = 1 ORDER BY id LIMIT 1",
-            [],
+            "SELECT id FROM sync_targets WHERE role = ?1 ORDER BY id LIMIT 1",
+            [db::TargetRole::RemoteLibrary],
             |r| r.get(0),
         )
         .map(Some)
@@ -376,7 +376,7 @@ pub async fn join<S: ChunkStore>(
 /// has (`seed`).
 fn settle_home(conn: &mut Connection, home: Home) -> Result<(), Error> {
     match home {
-        Home::Target(id) => db::set_target_libsync(conn, id, true),
+        Home::Target(id) => db::set_target_role(conn, id, db::TargetRole::RemoteLibrary),
         Home::Folder => {
             db::set_setting(conn, SETTING_IN_FOLDER, Some("1"))?;
             if let Err(e) = super::seed::seed(conn) {
@@ -707,8 +707,12 @@ pub fn leave_local(conn: &Connection, choice: LeaveChoice) -> Result<(), Error> 
          DELETE FROM op_cursor;
          DELETE FROM op_unknown;
          DELETE FROM libsync_devices;
-         UPDATE analysis SET wf_pushed = 0;
-         UPDATE sync_targets SET libsync = 0;",
+         UPDATE analysis SET wf_pushed = 0;",
+    )?;
+    // The destination stays, as a Backup; the files on it stay too.
+    conn.execute(
+        "UPDATE sync_targets SET role = ?1",
+        [db::TargetRole::Backup],
     )?;
     for key in [SETTING_LIBRARY_ID, SETTING_LIBRARY_NAME, SETTING_IN_FOLDER] {
         db::set_setting(conn, key, None)?;
@@ -721,8 +725,8 @@ pub fn leave_local(conn: &Connection, choice: LeaveChoice) -> Result<(), Error> 
 /// library, this device leaves it, keeping a copy, without asking the destination.
 pub fn detach_target(conn: &Connection, id: i64) -> Result<(), Error> {
     let joined: bool = conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM sync_targets WHERE id = ?1 AND libsync = 1)",
-        params![id],
+        "SELECT EXISTS (SELECT 1 FROM sync_targets WHERE id = ?1 AND role = ?2)",
+        params![id, db::TargetRole::RemoteLibrary],
         |r| r.get(0),
     )?;
     if joined {

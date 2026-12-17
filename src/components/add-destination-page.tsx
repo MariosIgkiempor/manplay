@@ -127,7 +127,7 @@ function SyncTargetStep({ service }: { service: "tailscale" | "r2" }) {
 			offering === null &&
 			targets?.some((t) => t.id === added)
 		) {
-			if (targets.some((t) => t.libsync)) {
+			if (targets.some((t) => t.role === "remoteLibrary")) {
 				setAsked(added);
 			} else {
 				setOffering(added);

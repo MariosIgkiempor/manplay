@@ -597,7 +597,8 @@ impl std::fmt::Display for SchemaVersion {
 /// 5: tags have icons and items have export names (`labels.rs`).
 /// 6: a tag's subtags can be one-of (`tags.one_of`).
 /// 7: cues are shared; this device's from before that are kept aside (`cues_unshared`).
-pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(7);
+/// 8: every destination has a role (`sync_targets.role`) in place of `libsync`.
+pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(8);
 
 /// Where a song's audio is for this device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, serde::Deserialize)]
@@ -702,7 +703,42 @@ const MIGRATIONS: &[Migration] = &[
         to: SchemaVersion(7),
         run: add_cues_unshared,
     },
+    Migration {
+        to: SchemaVersion(8),
+        run: add_target_roles,
+    },
 ];
+
+/// Gives every destination a role in place of `libsync`: the one that held the shared library is
+/// the Remote Library, every other one a Backup. Should an old database have two marked, the
+/// lowest id stays, as `membership::home` picked it. The table is rebuilt with foreign keys off
+/// ([`migrate`]), so what other tables keep per destination (`synced_files` and the rest) stays.
+fn add_target_roles(conn: &Connection) -> Result<(), Error> {
+    conn.execute_batch(
+        "CREATE TABLE sync_targets_roles (
+    id      INTEGER PRIMARY KEY,
+    tailnet TEXT NOT NULL,
+    machine TEXT NOT NULL,
+    path    TEXT NOT NULL,
+    role    TEXT NOT NULL CHECK (role IN ('remoteLibrary', 'backup')),
+    UNIQUE (tailnet, machine, path)
+);
+
+INSERT INTO sync_targets_roles (id, tailnet, machine, path, role)
+SELECT id, tailnet, machine, path,
+       CASE WHEN id = (SELECT MIN(id) FROM sync_targets WHERE libsync = 1)
+            THEN 'remoteLibrary' ELSE 'backup' END
+FROM sync_targets;
+
+DROP TABLE sync_targets;
+
+ALTER TABLE sync_targets_roles RENAME TO sync_targets;
+
+CREATE UNIQUE INDEX IF NOT EXISTS sync_targets_one_remote_library
+    ON sync_targets(role) WHERE role = 'remoteLibrary';",
+    )?;
+    Ok(())
+}
 
 /// Marks cues as set wherever there are some: a re-encoded song used to take its cues along
 /// without the mark, so they were never shown. On a device in a shared library every song's cues
@@ -2623,6 +2659,105 @@ pub struct NewTarget {
     pub path: Vec<String>,
 }
 
+/// What a destination is for, kept in `sync_targets.role`. At most one is the Remote Library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TargetRole {
+    /// Holds this device's shared library: the songs and the library data every member shares.
+    RemoteLibrary,
+    /// Holds this device's songs and none of the library data.
+    Backup,
+}
+
+impl TargetRole {
+    const REMOTE_LIBRARY: &'static str = "remoteLibrary";
+    const BACKUP: &'static str = "backup";
+
+    fn as_sql(self) -> &'static str {
+        match self {
+            Self::RemoteLibrary => Self::REMOTE_LIBRARY,
+            Self::Backup => Self::BACKUP,
+        }
+    }
+}
+
+impl rusqlite::types::ToSql for TargetRole {
+    fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
+        Ok(self.as_sql().into())
+    }
+}
+
+impl rusqlite::types::FromSql for TargetRole {
+    fn column_result(value: rusqlite::types::ValueRef<'_>) -> rusqlite::types::FromSqlResult<Self> {
+        match value.as_str()? {
+            Self::REMOTE_LIBRARY => Ok(Self::RemoteLibrary),
+            Self::BACKUP => Ok(Self::Backup),
+            _ => Err(rusqlite::types::FromSqlError::InvalidType),
+        }
+    }
+}
+
+/// A Tailscale tailnet's name, such as `tail1234.ts.net`.
+pub type Tailnet = String;
+/// A machine on a tailnet that shares folders through Taildrive.
+pub type Machine = String;
+/// A Cloudflare account id.
+pub type R2Account = String;
+/// An R2 bucket's name.
+pub type R2Bucket = String;
+
+/// The service a destination is on, with what names it there. Stored in `sync_targets.tailnet`
+/// and `machine`: an R2 bucket's `tailnet` is [`crate::r2::TARGET_PREFIX`] and the account, its
+/// `machine` the bucket.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum TargetService {
+    Tailscale {
+        tailnet: Tailnet,
+        machine: Machine,
+    },
+    R2 {
+        account: R2Account,
+        bucket: R2Bucket,
+    },
+}
+
+impl TargetService {
+    /// Reads the service from the `tailnet` and `machine` columns. The one place the `r2:` prefix
+    /// is read.
+    pub fn parse(tailnet: &str, machine: &str) -> Self {
+        match tailnet.strip_prefix(crate::r2::TARGET_PREFIX) {
+            Some(account) => Self::R2 {
+                account: account.to_owned(),
+                bucket: machine.to_owned(),
+            },
+            None => Self::Tailscale {
+                tailnet: tailnet.to_owned(),
+                machine: machine.to_owned(),
+            },
+        }
+    }
+
+    /// The `tailnet` and `machine` columns that store it.
+    pub fn columns(&self) -> (String, String) {
+        match self {
+            Self::Tailscale { tailnet, machine } => (tailnet.clone(), machine.clone()),
+            Self::R2 { account, bucket } => (
+                format!("{}{account}", crate::r2::TARGET_PREFIX),
+                bucket.clone(),
+            ),
+        }
+    }
+
+    /// The id the service is switched on and off by ([`SERVICES`]).
+    pub fn switch_id(&self) -> &'static str {
+        match self {
+            Self::Tailscale { .. } => "tailscale",
+            Self::R2 { .. } => "r2",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncTarget {
@@ -2630,23 +2765,31 @@ pub struct SyncTarget {
     pub tailnet: String,
     pub machine: String,
     pub path: Vec<String>,
+    pub service: TargetService,
     pub synced_tracks: i64,
-    /// This device's shared library lives on this destination.
-    pub libsync: bool,
-    /// Name of that library, once known (a device that shared before libraries existed learns it
-    /// at its next sync).
+    pub role: TargetRole,
+    /// Name of the library when this is the Remote Library, once known (a device that shared
+    /// before libraries existed learns it at its next sync).
     pub library_name: Option<String>,
+}
+
+impl SyncTarget {
+    pub fn is_remote_library(&self) -> bool {
+        self.role == TargetRole::RemoteLibrary
+    }
 }
 
 fn parse_path(raw: &str) -> Vec<String> {
     serde_json::from_str(raw).unwrap_or_default()
 }
 
+/// Adds a destination as a [`TargetRole::Backup`]; joining a library on it makes it the Remote
+/// Library ([`set_target_role`]). One already there keeps its role.
 pub fn add_target(conn: &Connection, t: &NewTarget) -> Result<i64, Error> {
     let path = serde_json::to_string(&t.path).map_err(|e| Error::Msg(e.to_string()))?;
     conn.execute(
-        "INSERT OR IGNORE INTO sync_targets (tailnet, machine, path) VALUES (?1, ?2, ?3)",
-        params![t.tailnet, t.machine, path],
+        "INSERT OR IGNORE INTO sync_targets (tailnet, machine, path, role) VALUES (?1, ?2, ?3, ?4)",
+        params![t.tailnet, t.machine, path, TargetRole::Backup],
     )?;
     Ok(conn.query_row(
         "SELECT id FROM sync_targets WHERE tailnet = ?1 AND machine = ?2 AND path = ?3",
@@ -2677,13 +2820,13 @@ pub fn set_target_path(conn: &mut Connection, id: i64, path: &[String]) -> Resul
     Ok(())
 }
 
-/// Switches library data sharing for one destination. Only one destination shares it at a time.
-/// Switching on writes ops for what the library holds and sends the whole log again.
-pub fn set_target_libsync(conn: &mut Connection, id: i64, enabled: bool) -> Result<(), Error> {
-    if enabled {
+/// Gives one destination its role. Only one destination is the Remote Library at a time; making
+/// one so writes ops for what the library holds and sends the whole log again.
+pub fn set_target_role(conn: &mut Connection, id: i64, role: TargetRole) -> Result<(), Error> {
+    if role == TargetRole::RemoteLibrary {
         let other: bool = conn.query_row(
-            "SELECT EXISTS (SELECT 1 FROM sync_targets WHERE libsync = 1 AND id <> ?1)",
-            params![id],
+            "SELECT EXISTS (SELECT 1 FROM sync_targets WHERE role = ?2 AND id <> ?1)",
+            params![id, TargetRole::RemoteLibrary],
             |r| r.get(0),
         )?;
         if other {
@@ -2694,13 +2837,13 @@ pub fn set_target_libsync(conn: &mut Connection, id: i64, enabled: bool) -> Resu
         }
     }
     let changed = conn.execute(
-        "UPDATE sync_targets SET libsync = ?2 WHERE id = ?1",
-        params![id, enabled],
+        "UPDATE sync_targets SET role = ?2 WHERE id = ?1",
+        params![id, role],
     )?;
     if changed == 0 {
         return Err(Error::Msg("That destination no longer exists.".into()));
     }
-    if enabled {
+    if role == TargetRole::RemoteLibrary {
         crate::libsync::seed::seed(conn)?;
     }
     Ok(())
@@ -2718,25 +2861,28 @@ pub fn list_targets(conn: &Connection) -> Result<Vec<SyncTarget>, Error> {
         "SELECT st.id, st.tailnet, st.machine, st.path,
                 (SELECT COUNT(*) FROM synced_files sf JOIN tracks t ON t.id = sf.track_id
                  WHERE sf.target_id = st.id AND sf.size = t.size AND t.missing_since IS NULL),
-                st.libsync
+                st.role
          FROM sync_targets st ORDER BY st.machine COLLATE NOCASE, st.path",
     )?;
     let rows = stmt.query_map([], |r| {
         let raw: String = r.get(3)?;
+        let tailnet: String = r.get(1)?;
+        let machine: String = r.get(2)?;
         Ok(SyncTarget {
             id: r.get(0)?,
-            tailnet: r.get(1)?,
-            machine: r.get(2)?,
+            service: TargetService::parse(&tailnet, &machine),
+            tailnet,
+            machine,
             path: parse_path(&raw),
             synced_tracks: r.get(4)?,
-            libsync: r.get(5)?,
+            role: r.get(5)?,
             library_name: None,
         })
     })?;
     let mut targets = rows.collect::<Result<Vec<_>, _>>()?;
-    if targets.iter().any(|t| t.libsync) {
+    if targets.iter().any(SyncTarget::is_remote_library) {
         let name = crate::libsync::membership::library_name(conn)?;
-        for t in targets.iter_mut().filter(|t| t.libsync) {
+        for t in targets.iter_mut().filter(|t| t.is_remote_library()) {
             t.library_name.clone_from(&name);
         }
     }
@@ -2789,22 +2935,13 @@ pub fn service_on(conn: &Connection, id: &str) -> Result<bool, Error> {
     Ok(get_setting(conn, &service_key(id))?.as_deref() == Some("on"))
 }
 
-/// Which service a target belongs to.
-pub fn target_service(t: &SyncTarget) -> &'static str {
-    if t.tailnet.starts_with("r2:") {
-        "r2"
-    } else {
-        "tailscale"
-    }
-}
-
 /// `only` picks explicit targets; with `None` every target of an enabled service.
 pub fn get_targets(conn: &Connection, only: Option<&[i64]>) -> Result<Vec<SyncTarget>, Error> {
     let mut out = Vec::new();
     for t in list_targets(conn)? {
         let keep = match only {
             Some(ids) => ids.contains(&t.id),
-            None => !service_off(conn, target_service(&t))?,
+            None => !service_off(conn, t.service.switch_id())?,
         };
         if keep {
             out.push(t);
@@ -4893,23 +5030,39 @@ mod tests {
         );
     }
 
-    /// A library of layout 6 with cues on `x` and, left behind by a re-encode, cues on `y` that
-    /// nothing marks as set.
-    fn cues_of_layout_6(shared: bool) -> Connection {
+    /// A database of the first layout brought to `layout` by the migrations up to it.
+    fn database_of_layout(layout: SchemaVersion) -> Connection {
         let mut conn = Connection::open_in_memory().expect("db");
         conn.execute_batch(include_str!("schema_v2.sql"))
             .expect("first layout");
         conn.pragma_update(None, "user_version", FIRST_LAYOUT.0)
             .expect("version");
-        let to_6: Vec<Migration> = MIGRATIONS
+        let steps: Vec<Migration> = MIGRATIONS
             .iter()
-            .filter(|step| step.to <= SchemaVersion(6))
+            .filter(|step| step.to <= layout)
             .map(|step| Migration {
                 to: step.to,
                 run: step.run,
             })
             .collect();
-        migrate(&mut conn, &to_6, None).expect("layout 6");
+        migrate(&mut conn, &steps, None).expect("layout");
+        assert_eq!(schema_version(&conn).expect("version"), layout);
+        conn
+    }
+
+    /// Where a library of an older layout kept its shared library.
+    #[derive(Debug, Clone, Copy)]
+    enum SharedIn {
+        Nowhere,
+        Folder,
+        /// A destination marked with the `libsync` column of layouts before 8.
+        Destination,
+    }
+
+    /// A library of layout 6 with cues on `x` and, left behind by a re-encode, cues on `y` that
+    /// nothing marks as set.
+    fn cues_of_layout_6(shared: SharedIn) -> Connection {
+        let mut conn = database_of_layout(SchemaVersion(6));
         conn.execute_batch(
             "INSERT INTO analysis (audio_fp, version, analyzed_at, cues_edited)
                  VALUES ('x', 1, 1, 1), ('cleared', 1, 1, 1), ('never', 1, 1, 0);
@@ -4917,13 +5070,22 @@ mod tests {
              INSERT INTO cues (audio_fp, slot, start, main) VALUES ('y', NULL, 3.5, 1);",
         )
         .expect("cues");
-        if shared {
-            set_setting(
+        match shared {
+            SharedIn::Nowhere => {}
+            SharedIn::Folder => set_setting(
                 &conn,
                 crate::libsync::membership::SETTING_IN_FOLDER,
                 Some("1"),
             )
-            .expect("shared");
+            .expect("shared"),
+            SharedIn::Destination => {
+                conn.execute(
+                    "INSERT INTO sync_targets (tailnet, machine, path, libsync)
+                     VALUES ('t', 'm', '[]', 1)",
+                    [],
+                )
+                .expect("shared");
+            }
         }
         migrate(&mut conn, MIGRATIONS, None).expect("newest layout");
         conn
@@ -4931,7 +5093,7 @@ mod tests {
 
     #[test]
     fn cues_a_re_encode_hid_are_back_after_the_update() {
-        let conn = cues_of_layout_6(false);
+        let conn = cues_of_layout_6(SharedIn::Nowhere);
         let back = cues_of(&conn, "y").expect("cues").expect("set");
         assert_eq!((back.len(), back[0].start), (1, 3.5));
         assert_eq!(cues_of(&conn, "never").expect("cues"), None);
@@ -4943,7 +5105,13 @@ mod tests {
 
     #[test]
     fn cues_of_a_shared_library_wait_to_be_shared_after_the_update() {
-        let conn = cues_of_layout_6(true);
+        for shared in [SharedIn::Folder, SharedIn::Destination] {
+            cues_of_a_shared_library_wait(shared);
+        }
+    }
+
+    fn cues_of_a_shared_library_wait(shared: SharedIn) {
+        let conn = cues_of_layout_6(shared);
         let waiting: Vec<(String, String)> = conn
             .prepare("SELECT audio_fp, cues FROM cues_unshared WHERE offered = 0 ORDER BY audio_fp")
             .expect("prepare")
@@ -4952,10 +5120,298 @@ mod tests {
             .collect::<Result<_, _>>()
             .expect("rows");
         let songs: Vec<&str> = waiting.iter().map(|(fp, _)| fp.as_str()).collect();
-        assert_eq!(songs, ["cleared", "x", "y"]);
+        assert_eq!(songs, ["cleared", "x", "y"], "{shared:?}");
         for (fp, raw) in &waiting {
             let copy: Vec<Cue> = serde_json::from_str(raw).expect("cues as JSON");
-            assert_eq!(Some(copy), cues_of(&conn, fp).expect("cues"), "{fp}");
+            assert_eq!(
+                Some(copy),
+                cues_of(&conn, fp).expect("cues"),
+                "{shared:?} {fp}"
+            );
+        }
+    }
+
+    /// How many rows each table holds.
+    fn row_counts(conn: &Connection) -> Vec<(String, i64)> {
+        let tables: Vec<String> = conn
+            .prepare(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+                 ORDER BY name",
+            )
+            .expect("tables")
+            .query_map([], |r| r.get(0))
+            .expect("rows")
+            .collect::<Result<_, _>>()
+            .expect("read");
+        tables
+            .into_iter()
+            .map(|table| {
+                let count = conn
+                    .query_row(&format!("SELECT COUNT(*) FROM \"{table}\""), [], |r| {
+                        r.get(0)
+                    })
+                    .expect("count");
+                (table, count)
+            })
+            .collect()
+    }
+
+    fn roles(conn: &Connection) -> Vec<(i64, TargetRole)> {
+        conn.prepare("SELECT id, role FROM sync_targets ORDER BY id")
+            .expect("prepare")
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .expect("query")
+            .collect::<Result<_, _>>()
+            .expect("rows")
+    }
+
+    /// Layout 8 gives every destination a role and keeps every row that points at one: a
+    /// destination that lost its synced files would upload everything again.
+    #[test]
+    fn destinations_get_roles_and_keep_what_points_at_them() {
+        let mut conn = database_of_layout(SchemaVersion(7));
+        // Two destinations marked as the library's: only an old bug could leave that, and the
+        // lowest id is the one `membership::home` used.
+        conn.execute_batch(
+            "INSERT INTO tracks (id, path, artist, album, title, size) VALUES (1, '/a.mp3', 'a', 'b', 't', 1);
+             INSERT INTO sync_targets (id, tailnet, machine, path, libsync) VALUES
+                 (1, 't', 'files', '[]', 0),
+                 (2, 't', 'library', '[]', 1),
+                 (3, 't', 'also-marked', '[]', 1),
+                 (4, 'r2:account', 'bucket', '[]', 0);
+             INSERT INTO synced_files (target_id, track_id, size, synced_at) VALUES
+                 (1, 1, 1, 0), (2, 1, 1, 0), (3, 1, 1, 0), (4, 1, 1, 0);
+             INSERT INTO sync_runs (id, target_id, started_at, finished_at, uploaded, skipped, failed)
+                 VALUES (1, 2, 0, 0, 1, 0, 0);
+             INSERT INTO sync_run_files (run_id, n, kind, path) VALUES (1, 0, 'upload', 'a.mp3');
+             INSERT INTO remote_signatures (target_id, path, size, version, signature)
+                 VALUES (2, 'a.mp3', 1, 'v', 's');
+             INSERT INTO stale_remote (target_id, track_id, rel) VALUES (3, 1, 'old.mp3');
+             INSERT INTO jellyfin_servers
+                 (target_id, url, server_name, user_id, user_name, library_id, library_name)
+                 VALUES (1, 'http://jf', 'jf', 'u', 'u', 'l', 'l');
+             INSERT INTO jellyfin_playlists (target_id, key, playlist_id) VALUES (1, 'k', 'p');
+             INSERT INTO sync_ignored (target_id, rel, scope, added_at) VALUES (4, '[\"x\"]', 'file', 0);",
+        )
+        .expect("rows");
+        let before = row_counts(&conn);
+
+        migrate(&mut conn, MIGRATIONS, None).expect("layout 8");
+
+        assert_eq!(row_counts(&conn), before);
+        assert_eq!(
+            roles(&conn),
+            [
+                (1, TargetRole::Backup),
+                (2, TargetRole::RemoteLibrary),
+                (3, TargetRole::Backup),
+                (4, TargetRole::Backup),
+            ]
+        );
+        assert_eq!(
+            crate::libsync::membership::home(&conn).expect("home"),
+            Some(crate::libsync::membership::Home::Target(2))
+        );
+        // The rows still point at the rebuilt table: removing a destination takes its rows along.
+        conn.execute("DELETE FROM sync_targets WHERE id = 2", [])
+            .expect("remove");
+        let left = |table: &str| -> i64 {
+            conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+                .expect("count")
+        };
+        assert_eq!(
+            (
+                left("synced_files"),
+                left("sync_runs"),
+                left("sync_run_files"),
+                left("remote_signatures")
+            ),
+            (3, 0, 0, 0)
+        );
+    }
+
+    /// Brings a copy of a real library to this layout with the real [`open`] and compares the rows
+    /// of every table before and after: `MANPLAY_MIGRATE_DB=<a copy of library.db> cargo test
+    /// a_real_library_keeps -- --ignored --nocapture`. It writes to the copy. Prints counts and
+    /// ids only, nothing from the songs or the destinations.
+    #[test]
+    #[ignore = "needs a copy of a library"]
+    fn a_real_library_keeps_its_rows_through_the_migrations() {
+        let Ok(path) = std::env::var("MANPLAY_MIGRATE_DB") else {
+            return;
+        };
+        let path = Path::new(&path);
+        let per_destination = |conn: &Connection| -> Vec<(i64, i64)> {
+            conn.prepare(
+                "SELECT st.id, (SELECT COUNT(*) FROM synced_files sf WHERE sf.target_id = st.id)
+                 FROM sync_targets st ORDER BY st.id",
+            )
+            .expect("prepare")
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .expect("query")
+            .collect::<Result<_, _>>()
+            .expect("rows")
+        };
+        let (from, before, marked, synced_before) = {
+            let conn = Connection::open(path).expect("copy");
+            let marked: Vec<(i64, bool)> = conn
+                .prepare("SELECT id, libsync FROM sync_targets ORDER BY id")
+                .expect("prepare")
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .expect("query")
+                .collect::<Result<_, _>>()
+                .expect("rows");
+            (
+                schema_version(&conn).expect("version"),
+                row_counts(&conn),
+                marked,
+                per_destination(&conn),
+            )
+        };
+        let conn = open(path).expect("open");
+        let after = row_counts(&conn);
+        println!("layout {from} -> {}", schema_version(&conn).expect("version"));
+        for (table, count) in &after {
+            let was = before.iter().find(|(t, _)| t == table).map(|(_, n)| *n);
+            println!("{table:<28} {was:>8?} -> {count}");
+        }
+        println!("destinations before (id, libsync): {marked:?}");
+        println!("destinations after (id, role): {:?}", roles(&conn));
+        println!("synced files per destination: {synced_before:?} -> {:?}", per_destination(&conn));
+        assert_eq!(per_destination(&conn), synced_before);
+        for (table, was) in &before {
+            let now = after.iter().find(|(t, _)| t == table).map(|(_, n)| *n);
+            assert!(now >= Some(*was), "{table} lost rows");
+        }
+    }
+
+    /// The table refuses what no build may write: a second Remote Library, a role it does not
+    /// know, and no role at all.
+    #[test]
+    fn sync_targets_refuse_a_second_remote_library_and_unknown_roles() {
+        let conn = open(Path::new(":memory:")).expect("db");
+        conn.execute(
+            "INSERT INTO sync_targets (tailnet, machine, path, role)
+             VALUES ('t', 'library', '[]', 'remoteLibrary')",
+            [],
+        )
+        .expect("the first Remote Library");
+        let refused = [
+            (
+                "a second Remote Library",
+                "INSERT INTO sync_targets (tailnet, machine, path, role)
+                 VALUES ('t', 'other', '[]', 'remoteLibrary')",
+            ),
+            (
+                "an unknown role",
+                "INSERT INTO sync_targets (tailnet, machine, path, role)
+                 VALUES ('t', 'other', '[]', 'files')",
+            ),
+            (
+                "the old flag",
+                "INSERT INTO sync_targets (tailnet, machine, path, role)
+                 VALUES ('t', 'other', '[]', '1')",
+            ),
+            (
+                "no role",
+                "INSERT INTO sync_targets (tailnet, machine, path) VALUES ('t', 'other', '[]')",
+            ),
+        ];
+        for (case, sql) in refused {
+            assert!(conn.execute(sql, []).is_err(), "{case}");
+        }
+        assert_eq!(roles(&conn), [(1, TargetRole::RemoteLibrary)]);
+    }
+
+    #[test]
+    fn only_one_destination_is_made_the_remote_library() {
+        let mut conn = open(Path::new(":memory:")).expect("db");
+        let target = |machine: &str| NewTarget {
+            tailnet: "t".to_owned(),
+            machine: machine.to_owned(),
+            path: Vec::new(),
+        };
+        let one = add_target(&conn, &target("one")).expect("one");
+        let two = add_target(&conn, &target("two")).expect("two");
+        assert_eq!(
+            roles(&conn),
+            [(one, TargetRole::Backup), (two, TargetRole::Backup)],
+            "an added destination is a Backup"
+        );
+        set_target_role(&mut conn, one, TargetRole::RemoteLibrary).expect("join");
+        assert!(set_target_role(&mut conn, two, TargetRole::RemoteLibrary).is_err());
+        set_target_role(&mut conn, one, TargetRole::Backup).expect("leave");
+        set_target_role(&mut conn, two, TargetRole::RemoteLibrary).expect("join the other");
+        assert_eq!(
+            roles(&conn),
+            [(one, TargetRole::Backup), (two, TargetRole::RemoteLibrary)]
+        );
+        assert!(
+            set_target_role(&mut conn, 99, TargetRole::Backup).is_err(),
+            "gone"
+        );
+    }
+
+    #[test]
+    fn services_are_read_from_the_tailnet_column() {
+        let tailscale = |tailnet: &str, machine: &str| TargetService::Tailscale {
+            tailnet: tailnet.to_owned(),
+            machine: machine.to_owned(),
+        };
+        let r2 = |account: &str, bucket: &str| TargetService::R2 {
+            account: account.to_owned(),
+            bucket: bucket.to_owned(),
+        };
+        let cases = [
+            (
+                "tail1234.ts.net",
+                "studio-nas",
+                tailscale("tail1234.ts.net", "studio-nas"),
+            ),
+            (
+                "r2:4f1c9a",
+                "manplay-backup",
+                r2("4f1c9a", "manplay-backup"),
+            ),
+            ("r2:", "bucket", r2("", "bucket")),
+            ("R2:4f1c9a", "nas", tailscale("R2:4f1c9a", "nas")),
+            ("tail.r2:x", "nas", tailscale("tail.r2:x", "nas")),
+            ("", "nas", tailscale("", "nas")),
+        ];
+        for (tailnet, machine, want) in cases {
+            let service = TargetService::parse(tailnet, machine);
+            assert_eq!(service, want, "{tailnet}");
+            assert_eq!(
+                service.columns(),
+                (tailnet.to_owned(), machine.to_owned()),
+                "{tailnet} is stored as it was read"
+            );
+        }
+    }
+
+    /// What the window reads (`targetSchema` in `api.ts`).
+    #[test]
+    fn roles_and_services_reach_the_window_as_api_ts_reads_them() {
+        let cases = [
+            (
+                serde_json::to_value(TargetService::parse("tail1234.ts.net", "nas")),
+                serde_json::json!({"kind": "tailscale", "tailnet": "tail1234.ts.net", "machine": "nas"}),
+            ),
+            (
+                serde_json::to_value(TargetService::parse("r2:acc", "bucket")),
+                serde_json::json!({"kind": "r2", "account": "acc", "bucket": "bucket"}),
+            ),
+            (
+                serde_json::to_value(TargetRole::RemoteLibrary),
+                serde_json::json!("remoteLibrary"),
+            ),
+            (
+                serde_json::to_value(TargetRole::Backup),
+                serde_json::json!("backup"),
+            ),
+        ];
+        for (got, want) in cases {
+            assert_eq!(got.expect("json"), want);
         }
     }
 

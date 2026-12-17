@@ -518,8 +518,9 @@ mod tests {
             tailnet: "tailnet".to_owned(),
             machine: "machine".to_owned(),
             path: Vec::new(),
+            service: crate::db::TargetService::parse("tailnet", "machine"),
             synced_tracks: 0,
-            libsync: false,
+            role: crate::db::TargetRole::Backup,
             library_name: None,
         };
         TargetPlan::failed(&target, String::new())

@@ -10,13 +10,14 @@ import { Check, ChevronRight, ChevronsUpDown, Folder } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
-import { isR2, type SyncTarget, targetShortName } from "#/lib/api.ts";
+import { type SyncTarget, targetShortName } from "#/lib/api.ts";
 import { useLibraryRoot, useSyncTargets } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
 
 const LIBRARY = "library";
 
-export const brandOf = (t: SyncTarget): Brand => (isR2(t) ? "cloudflare" : "tailscale");
+export const brandOf = (t: SyncTarget): Brand =>
+	t.service.kind === "r2" ? "cloudflare" : "tailscale";
 
 /**
  * A folder path as a trail: a folder glyph, then each folder with a small chevron between. The
@@ -158,7 +159,10 @@ export function FilesSourcePicker({
 								<BrandIcon brand={brandOf(t)} className="size-9" />
 								<span className="flex min-w-0 flex-1 flex-col gap-0.5">
 									<span className="truncate text-sm font-medium">{targetShortName(t)}</span>
-									<PathTrail segments={t.path} empty={isR2(t) ? "Bucket root" : "Whole share"} />
+									<PathTrail
+										segments={t.path}
+										empty={t.service.kind === "r2" ? "Bucket root" : "Whole share"}
+									/>
 								</span>
 								<MenuItemIndicator className="text-primary">
 									<Check className="size-4" />

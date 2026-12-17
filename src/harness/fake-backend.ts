@@ -79,6 +79,7 @@ import {
 	REKORDBOX_STATUS,
 	relOf,
 	STREAMED_REMOVAL_WITHOUT_FILE,
+	serviceOf,
 	tutorialDuplicatePath,
 	USB_DRIVES,
 	USB_FORMATS,
@@ -254,8 +255,9 @@ const tutorialDestination = (
 ): SyncTarget => ({
 	...spec,
 	id,
+	service: serviceOf(spec.tailnet, spec.machine),
 	syncedTracks: 0,
-	libsync: true,
+	role: "remoteLibrary",
 	libraryName: "Booth Library",
 });
 

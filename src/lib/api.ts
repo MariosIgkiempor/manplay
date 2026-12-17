@@ -711,12 +711,25 @@ const newTargetSchema = z.object({
 
 export type NewTarget = z.infer<typeof newTargetSchema>;
 
-const targetSchema = newTargetSchema.extend({
+/** What a destination is for: this device's shared library, or a copy of its songs only. */
+const targetRoleSchema = z.enum(["remoteLibrary", "backup"]);
+
+export type TargetRole = z.infer<typeof targetRoleSchema>;
+
+/** The service a destination is on, with what names it there (`db::TargetService`). */
+const targetServiceSchema = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("tailscale"), tailnet: z.string(), machine: z.string() }),
+	z.object({ kind: z.literal("r2"), account: z.string(), bucket: z.string() }),
+]);
+
+export type TargetService = z.infer<typeof targetServiceSchema>;
+
+export const targetSchema = newTargetSchema.extend({
 	id: int,
+	service: targetServiceSchema,
 	syncedTracks: int,
-	/** This device's shared library lives on this destination (the others are files only). */
-	libsync: z.boolean(),
-	/** The shared library's name, once known. */
+	role: targetRoleSchema,
+	/** The shared library's name, once known, on the Remote Library. */
 	libraryName: z.string().nullable(),
 });
 
@@ -740,11 +753,12 @@ export function targetName(target: SyncTarget): string {
  * several), an R2 bucket by its bucket name.
  */
 export function targetShortName(target: SyncTarget): string {
-	return isR2(target) ? target.machine : (target.path.at(-1) ?? target.machine);
-}
-
-export function isR2(target: SyncTarget): boolean {
-	return target.tailnet.startsWith("r2:");
+	switch (target.service.kind) {
+		case "r2":
+			return target.service.bucket;
+		case "tailscale":
+			return target.path.at(-1) ?? target.service.machine;
+	}
 }
 
 export interface NewR2Target {

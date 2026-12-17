@@ -26,7 +26,7 @@ import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
-import { isR2, type SyncTarget, targetShortName, updateSyncTarget } from "#/lib/api.ts";
+import { type SyncTarget, targetShortName, updateSyncTarget } from "#/lib/api.ts";
 import { syncEntries } from "#/lib/history.ts";
 import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
 import { useSyncHistory, useSyncTargets, useTracks } from "#/lib/queries.ts";
@@ -141,7 +141,7 @@ function SettingsForm({ target, children }: { target: SyncTarget; children?: Rea
 	});
 
 	const id = target.id;
-	const r2 = isR2(target);
+	const r2 = target.service.kind === "r2";
 	const pathChanged = parsePath(folder).join("/") !== target.path.join("/");
 	const credsChanged = r2 && (keyId.trim() !== "" || secret !== "");
 	const credsIncomplete = credsChanged && (keyId.trim() === "" || secret === "");
@@ -312,7 +312,7 @@ export function TargetPage({
 			</PlaceGone>
 		);
 	}
-	const r2 = isR2(target);
+	const r2 = target.service.kind === "r2";
 	const total = tracks.data?.length ?? 0;
 	const where = target.path.join(" / ") || "Bucket root";
 	return (

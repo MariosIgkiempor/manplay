@@ -50,9 +50,13 @@ CREATE TABLE IF NOT EXISTS sync_targets (
     tailnet TEXT NOT NULL,
     machine TEXT NOT NULL,
     path    TEXT NOT NULL,
-    libsync INTEGER NOT NULL DEFAULT 0,
+    role    TEXT NOT NULL CHECK (role IN ('remoteLibrary', 'backup')),
     UNIQUE (tailnet, machine, path)
 );
+
+-- At most one destination holds this device's shared library.
+CREATE UNIQUE INDEX IF NOT EXISTS sync_targets_one_remote_library
+    ON sync_targets(role) WHERE role = 'remoteLibrary';
 
 CREATE TABLE IF NOT EXISTS synced_files (
     target_id INTEGER NOT NULL REFERENCES sync_targets(id) ON DELETE CASCADE,

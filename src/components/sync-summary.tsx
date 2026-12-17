@@ -703,7 +703,9 @@ function Gather({
 	const pullCount = pulls.reduce((n, t) => n + t.pulls.length, 0);
 	const total = pullCount + applyIds.length;
 	// Destinations that share tags and playlists: they are exchanged first, whatever is ticked.
-	const libraryIds = ids.filter((id) => syncTargets.data?.find((t) => t.id === id)?.libsync);
+	const libraryIds = ids.filter(
+		(id) => syncTargets.data?.find((t) => t.id === id)?.role === "remoteLibrary",
+	);
 	// Only the plans with something ticked are applied, so an untouched old one cannot refuse.
 	const applying = new Set(applyIds);
 	const planIds = reviewed

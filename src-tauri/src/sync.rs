@@ -6,11 +6,11 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use unicode_normalization::UnicodeNormalization;
 
-use crate::db::{Base, BaseUpdate, Exact, SyncTarget, Synced};
+use crate::db::{Base, BaseUpdate, Exact, SyncTarget, Synced, TargetService};
 use crate::error::Error;
 use crate::fsops;
 use crate::libsync;
-use crate::r2::{self, R2};
+use crate::r2::R2;
 use crate::tags::{FieldMerge, Side};
 use crate::webdav;
 
@@ -58,19 +58,15 @@ pub struct Known {
 
 const MAX_REPORTED_FAILURES: usize = 20;
 
-fn is_r2(target: &SyncTarget) -> bool {
-    target.tailnet.starts_with(r2::TARGET_PREFIX)
-}
-
 /// Path segments of the destination folder as the backend addresses them.
 fn base_of(target: &SyncTarget) -> Vec<String> {
-    if is_r2(target) {
-        return target.path.clone();
+    match &target.service {
+        TargetService::R2 { .. } => target.path.clone(),
+        TargetService::Tailscale { tailnet, machine } => [tailnet.clone(), machine.clone()]
+            .into_iter()
+            .chain(target.path.iter().cloned())
+            .collect(),
     }
-    [target.tailnet.clone(), target.machine.clone()]
-        .into_iter()
-        .chain(target.path.iter().cloned())
-        .collect()
 }
 
 pub fn target_name(target: &SyncTarget) -> String {
@@ -87,14 +83,11 @@ enum Backend<'a> {
 
 impl<'a> Backend<'a> {
     fn for_target(client: &'a Client, target: &SyncTarget) -> Result<Self, Error> {
-        if is_r2(target) {
-            let account = target.tailnet.trim_start_matches(r2::TARGET_PREFIX);
-            Ok(Self::R2(
-                client,
-                R2::load(account, &target.machine, target.id)?,
-            ))
-        } else {
-            Ok(Self::Dav(client))
+        match &target.service {
+            TargetService::R2 { account, bucket } => {
+                Ok(Self::R2(client, R2::load(account, bucket, target.id)?))
+            }
+            TargetService::Tailscale { .. } => Ok(Self::Dav(client)),
         }
     }
 

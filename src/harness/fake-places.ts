@@ -22,6 +22,7 @@ import type {
 	SyncAction,
 	SyncRun,
 	SyncTarget,
+	TargetService,
 	Track,
 	UsbDrive,
 	UsbFormats,
@@ -38,6 +39,13 @@ export const USB_MOUNT = "/Volumes/DJ STICK";
 export const NAS_TARGET_ID = 1;
 export const R2_TARGET_ID = 2;
 
+/** The service a destination's `tailnet` and `machine` name, read as `db::TargetService::parse` does. */
+export function serviceOf(tailnet: string, machine: string): TargetService {
+	return tailnet.startsWith("r2:")
+		? { kind: "r2", account: tailnet.slice("r2:".length), bucket: machine }
+		: { kind: "tailscale", tailnet, machine };
+}
+
 export function buildTargets(tracks: readonly Track[]): SyncTarget[] {
 	return [
 		{
@@ -45,8 +53,9 @@ export function buildTargets(tracks: readonly Track[]): SyncTarget[] {
 			tailnet: "tail1234.ts.net",
 			machine: "studio-nas",
 			path: ["Music", "DJ Library"],
+			service: serviceOf("tail1234.ts.net", "studio-nas"),
 			syncedTracks: tracks.filter((track) => track.syncedCount > 0).length,
-			libsync: true,
+			role: "remoteLibrary",
 			libraryName: "Booth Library",
 		},
 		{
@@ -54,8 +63,9 @@ export function buildTargets(tracks: readonly Track[]): SyncTarget[] {
 			tailnet: "r2:4f1c9a",
 			machine: "manplay-backup",
 			path: ["library"],
+			service: serviceOf("r2:4f1c9a", "manplay-backup"),
 			syncedTracks: tracks.filter((track) => track.syncedCount > 1).length,
-			libsync: false,
+			role: "backup",
 			libraryName: null,
 		},
 	];

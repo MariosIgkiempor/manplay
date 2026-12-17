@@ -13,7 +13,7 @@ import { Button } from "#/components/ui/button.tsx";
 import { DriveSettings } from "#/components/usb-drives.tsx";
 import { useSyncActions } from "#/context/sync-actions-context.ts";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
-import { isR2, targetShortName } from "#/lib/api.ts";
+import { targetShortName } from "#/lib/api.ts";
 import { activityEntries, mergedHistory, syncEntries } from "#/lib/history.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
@@ -129,7 +129,7 @@ function ExportSettings() {
 			{targets.map((t) => (
 				<PlaceSettingsGroup
 					key={t.id}
-					brand={isR2(t) ? "cloudflare" : "tailscale"}
+					brand={t.service.kind === "r2" ? "cloudflare" : "tailscale"}
 					title={targetShortName(t)}
 					detail={`${t.machine}: ${t.path.join(" / ") || "bucket root"}`}
 					onOpen={() => void navigate({ to: "/export/$targetId", params: { targetId: t.id } })}
