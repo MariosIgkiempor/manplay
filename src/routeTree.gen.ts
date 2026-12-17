@@ -17,14 +17,14 @@ import { Route as GettingStartedRouteImport } from './routes/getting-started'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as MetadataRouteImport } from './routes/metadata'
 import { Route as MoreRouteImport } from './routes/more'
+import { Route as RekordboxRouteImport } from './routes/rekordbox'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SyncRouteImport } from './routes/sync'
+import { Route as UsbRouteImport } from './routes/usb'
 import { Route as ExportIndexRouteImport } from './routes/export.index'
 import { Route as ExportTargetIdRouteImport } from './routes/export.$targetId'
 import { Route as ExportAddRouteImport } from './routes/export.add'
-import { Route as ExportRekordboxRouteImport } from './routes/export.rekordbox'
 import { Route as ExportSyncRouteImport } from './routes/export.sync'
-import { Route as ExportUsbRouteImport } from './routes/export.usb'
 import { Route as ImportIndexRouteImport } from './routes/import.index'
 import { Route as ImportFolderIdRouteImport } from './routes/import.$folderId'
 import { Route as PlaylistsIndexRouteImport } from './routes/playlists.index'
@@ -73,6 +73,11 @@ const MoreRoute = MoreRouteImport.update({
   path: '/more',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RekordboxRoute = RekordboxRouteImport.update({
+  id: '/rekordbox',
+  path: '/rekordbox',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -81,6 +86,11 @@ const SettingsRoute = SettingsRouteImport.update({
 const SyncRoute = SyncRouteImport.update({
   id: '/sync',
   path: '/sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UsbRoute = UsbRouteImport.update({
+  id: '/usb',
+  path: '/usb',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ExportIndexRoute = ExportIndexRouteImport.update({
@@ -98,19 +108,9 @@ const ExportAddRoute = ExportAddRouteImport.update({
   path: '/export/add',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ExportRekordboxRoute = ExportRekordboxRouteImport.update({
-  id: '/export/rekordbox',
-  path: '/export/rekordbox',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ExportSyncRoute = ExportSyncRouteImport.update({
   id: '/export/sync',
   path: '/export/sync',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ExportUsbRoute = ExportUsbRouteImport.update({
-  id: '/export/usb',
-  path: '/export/usb',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ImportIndexRoute = ImportIndexRouteImport.update({
@@ -158,13 +158,13 @@ export interface FileRoutesByFullPath {
   '/history': typeof HistoryRoute
   '/metadata': typeof MetadataRoute
   '/more': typeof MoreRoute
+  '/rekordbox': typeof RekordboxRoute
   '/settings': typeof SettingsRoute
   '/sync': typeof SyncRoute
+  '/usb': typeof UsbRoute
   '/export/$targetId': typeof ExportTargetIdRoute
   '/export/add': typeof ExportAddRoute
-  '/export/rekordbox': typeof ExportRekordboxRoute
   '/export/sync': typeof ExportSyncRoute
-  '/export/usb': typeof ExportUsbRoute
   '/import/$folderId': typeof ImportFolderIdRoute
   '/playlists/$id': typeof PlaylistsIdRoute
   '/smart/$id': typeof SmartIdRoute
@@ -183,13 +183,13 @@ export interface FileRoutesByTo {
   '/history': typeof HistoryRoute
   '/metadata': typeof MetadataRoute
   '/more': typeof MoreRoute
+  '/rekordbox': typeof RekordboxRoute
   '/settings': typeof SettingsRoute
   '/sync': typeof SyncRoute
+  '/usb': typeof UsbRoute
   '/export/$targetId': typeof ExportTargetIdRoute
   '/export/add': typeof ExportAddRoute
-  '/export/rekordbox': typeof ExportRekordboxRoute
   '/export/sync': typeof ExportSyncRoute
-  '/export/usb': typeof ExportUsbRoute
   '/import/$folderId': typeof ImportFolderIdRoute
   '/playlists/$id': typeof PlaylistsIdRoute
   '/smart/$id': typeof SmartIdRoute
@@ -209,13 +209,13 @@ export interface FileRoutesById {
   '/history': typeof HistoryRoute
   '/metadata': typeof MetadataRoute
   '/more': typeof MoreRoute
+  '/rekordbox': typeof RekordboxRoute
   '/settings': typeof SettingsRoute
   '/sync': typeof SyncRoute
+  '/usb': typeof UsbRoute
   '/export/$targetId': typeof ExportTargetIdRoute
   '/export/add': typeof ExportAddRoute
-  '/export/rekordbox': typeof ExportRekordboxRoute
   '/export/sync': typeof ExportSyncRoute
-  '/export/usb': typeof ExportUsbRoute
   '/import/$folderId': typeof ImportFolderIdRoute
   '/playlists/$id': typeof PlaylistsIdRoute
   '/smart/$id': typeof SmartIdRoute
@@ -236,13 +236,13 @@ export interface FileRouteTypes {
     | '/history'
     | '/metadata'
     | '/more'
+    | '/rekordbox'
     | '/settings'
     | '/sync'
+    | '/usb'
     | '/export/$targetId'
     | '/export/add'
-    | '/export/rekordbox'
     | '/export/sync'
-    | '/export/usb'
     | '/import/$folderId'
     | '/playlists/$id'
     | '/smart/$id'
@@ -261,13 +261,13 @@ export interface FileRouteTypes {
     | '/history'
     | '/metadata'
     | '/more'
+    | '/rekordbox'
     | '/settings'
     | '/sync'
+    | '/usb'
     | '/export/$targetId'
     | '/export/add'
-    | '/export/rekordbox'
     | '/export/sync'
-    | '/export/usb'
     | '/import/$folderId'
     | '/playlists/$id'
     | '/smart/$id'
@@ -286,13 +286,13 @@ export interface FileRouteTypes {
     | '/history'
     | '/metadata'
     | '/more'
+    | '/rekordbox'
     | '/settings'
     | '/sync'
+    | '/usb'
     | '/export/$targetId'
     | '/export/add'
-    | '/export/rekordbox'
     | '/export/sync'
-    | '/export/usb'
     | '/import/$folderId'
     | '/playlists/$id'
     | '/smart/$id'
@@ -312,13 +312,13 @@ export interface RootRouteChildren {
   HistoryRoute: typeof HistoryRoute
   MetadataRoute: typeof MetadataRoute
   MoreRoute: typeof MoreRoute
+  RekordboxRoute: typeof RekordboxRoute
   SettingsRoute: typeof SettingsRoute
   SyncRoute: typeof SyncRoute
+  UsbRoute: typeof UsbRoute
   ExportTargetIdRoute: typeof ExportTargetIdRoute
   ExportAddRoute: typeof ExportAddRoute
-  ExportRekordboxRoute: typeof ExportRekordboxRoute
   ExportSyncRoute: typeof ExportSyncRoute
-  ExportUsbRoute: typeof ExportUsbRoute
   ImportFolderIdRoute: typeof ImportFolderIdRoute
   PlaylistsIdRoute: typeof PlaylistsIdRoute
   SmartIdRoute: typeof SmartIdRoute
@@ -387,6 +387,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MoreRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/rekordbox': {
+      id: '/rekordbox'
+      path: '/rekordbox'
+      fullPath: '/rekordbox'
+      preLoaderRoute: typeof RekordboxRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
@@ -399,6 +406,13 @@ declare module '@tanstack/react-router' {
       path: '/sync'
       fullPath: '/sync'
       preLoaderRoute: typeof SyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/usb': {
+      id: '/usb'
+      path: '/usb'
+      fullPath: '/usb'
+      preLoaderRoute: typeof UsbRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/export/': {
@@ -422,25 +436,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ExportAddRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/export/rekordbox': {
-      id: '/export/rekordbox'
-      path: '/export/rekordbox'
-      fullPath: '/export/rekordbox'
-      preLoaderRoute: typeof ExportRekordboxRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/export/sync': {
       id: '/export/sync'
       path: '/export/sync'
       fullPath: '/export/sync'
       preLoaderRoute: typeof ExportSyncRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/export/usb': {
-      id: '/export/usb'
-      path: '/export/usb'
-      fullPath: '/export/usb'
-      preLoaderRoute: typeof ExportUsbRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/import/': {
@@ -504,13 +504,13 @@ const rootRouteChildren: RootRouteChildren = {
   HistoryRoute: HistoryRoute,
   MetadataRoute: MetadataRoute,
   MoreRoute: MoreRoute,
+  RekordboxRoute: RekordboxRoute,
   SettingsRoute: SettingsRoute,
   SyncRoute: SyncRoute,
+  UsbRoute: UsbRoute,
   ExportTargetIdRoute: ExportTargetIdRoute,
   ExportAddRoute: ExportAddRoute,
-  ExportRekordboxRoute: ExportRekordboxRoute,
   ExportSyncRoute: ExportSyncRoute,
-  ExportUsbRoute: ExportUsbRoute,
   ImportFolderIdRoute: ImportFolderIdRoute,
   PlaylistsIdRoute: PlaylistsIdRoute,
   SmartIdRoute: SmartIdRoute,

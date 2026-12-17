@@ -26,9 +26,11 @@ import {
 	Sparkles,
 	Tag,
 	Upload,
+	Usb,
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
+import { BrandGlyph } from "#/components/brand-icon.tsx";
 import { TagIconGlyph } from "#/components/tag-icon.tsx";
 import { useOpenTutorial } from "#/components/tutorial-entries.tsx";
 import { useDetail } from "#/context/detail-context.ts";
@@ -106,8 +108,20 @@ function usePaletteGroups(query: string): Group[] {
 			{
 				id: "page:/export",
 				label: "Export",
-				detail: "Destinations and drives",
+				detail: "Tailscale folders and R2 buckets",
 				value: go(() => void navigate({ to: "/export" }), <Upload />),
+			},
+			{
+				id: "page:/usb",
+				label: "USB drives",
+				detail: "Playlists on a stick for the booth's players",
+				value: go(() => void navigate({ to: "/usb" }), <Usb />),
+			},
+			{
+				id: "page:/rekordbox",
+				label: "rekordbox XML",
+				detail: "The file rekordbox imports your playlists from",
+				value: go(() => void navigate({ to: "/rekordbox" }), <BrandGlyph brand="rekordbox" />),
 			},
 			{
 				id: "page:/settings",
@@ -141,7 +155,7 @@ function usePaletteGroups(query: string): Group[] {
 			{
 				id: "action:add-destination",
 				label: "Add a destination",
-				detail: "Tailscale folder, R2, rekordbox, USB",
+				detail: "Tailscale folder or R2 bucket",
 				value: go(() => void navigate({ to: "/export/add", search: {} }), <Plus />),
 			},
 		];

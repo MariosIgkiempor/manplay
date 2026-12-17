@@ -1,11 +1,9 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
 	ArrowRight,
 	Check,
 	CloudUpload,
 	Download,
-	Eject,
 	FolderOpen,
 	Loader2,
 	RefreshCw,
@@ -24,6 +22,7 @@ import {
 	CHILD_PAD,
 	HOVER_ACTION,
 	HOVER_END,
+	ICON_BUTTON,
 	pageRow,
 	rowBase,
 	rowClass,
@@ -32,8 +31,8 @@ import {
 } from "#/components/sidebar-row.ts";
 import { type SyncKind, useSyncActions } from "#/context/sync-actions-context.ts";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
-import { type ImportFolder, isR2, targetShortName, type UsbDrive, usbEject } from "#/lib/api.ts";
-import { compactCount as compact, formatBytes } from "#/lib/format.ts";
+import { type ImportFolder, isR2, targetShortName } from "#/lib/api.ts";
+import { compactCount as compact } from "#/lib/format.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { useClashes, useSyncScans, useSyncTargets } from "#/lib/queries.ts";
@@ -43,12 +42,7 @@ import { type DestinationStatus, destinationStatus } from "#/lib/sync-status.ts"
 import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 import { useAddImportFolder, useImportFolders, useImportNewCount } from "#/lib/use-import.ts";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
-import { useRekordbox } from "#/lib/use-rekordbox.ts";
-import { useUsbDrives } from "#/lib/use-usb.ts";
 import { cn } from "#/lib/utils.ts";
-
-const iconButton =
-	"grid size-6 shrink-0 place-items-center rounded text-muted-foreground outline-none transition-colors hover:bg-background/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5";
 
 const ACTIONS: { kind: SyncKind; label: string; icon: ReactNode }[] = [
 	{ kind: "pull", label: "Review pull", icon: <Download /> },
@@ -71,7 +65,7 @@ function QuickActions() {
 					data-hint={none ? `${a.label} (add a destination first)` : a.label}
 					disabled={busy || none}
 					onClick={() => start(a.kind)}
-					className={iconButton}
+					className={ICON_BUTTON}
 				>
 					{a.icon}
 				</button>
@@ -81,10 +75,10 @@ function QuickActions() {
 }
 
 /**
- * A source or destination: opens its page. Its state sits at the right end, lined up with every
- * row's count; its hover action (Browse files, Eject) takes that spot while hovered.
+ * A source, destination or drive: opens its page. Its state sits at the right end, lined up with
+ * every row's count; its hover action (Browse files, Eject) takes that spot while hovered.
  */
-function ChildRow({
+export function ChildRow({
 	brand,
 	label,
 	title,
@@ -159,51 +153,10 @@ function BrowseButton({ target, label }: { target: number; label: string }) {
 			search={{ target }}
 			aria-label={`Browse files on ${label}`}
 			data-hint="Browse files"
-			className={cn(iconButton, "size-5", HOVER_END)}
+			className={cn(ICON_BUTTON, "size-5", HOVER_END)}
 		>
 			<FolderOpen />
 		</Link>
-	);
-}
-
-/** Ejects a drive, shown over its free space while the row is hovered; leaves its page once gone. */
-function EjectButton({ drive }: { drive: UsbDrive }) {
-	const queryClient = useQueryClient();
-	const navigate = useNavigate();
-	const matchRoute = useRowMatch();
-	const onItsPage = Boolean(matchRoute({ to: "/export/usb", search: { mount: drive.mount } }));
-	const eject = useMutation({
-		mutationFn: () => usbEject(drive.mount),
-		onSuccess: async () => {
-			if (onItsPage) {
-				await navigate({ to: "/export" });
-			}
-			await queryClient.invalidateQueries({ queryKey: ["usb-drives"] });
-		},
-	});
-	const failed = eject.isError ? `Could not eject: ${String(eject.error)}` : null;
-	return (
-		<button
-			type="button"
-			aria-label={failed ?? `Eject ${drive.name}`}
-			data-hint={failed ?? "Eject"}
-			disabled={eject.isPending}
-			{...tourTarget("usb-eject")}
-			onClick={() => eject.mutate()}
-			className={cn(
-				iconButton,
-				"size-5",
-				HOVER_END,
-				failed && "text-destructive opacity-100",
-				eject.isPending && "opacity-100",
-			)}
-		>
-			{eject.isPending ? (
-				<Loader2 className="animate-spin motion-reduce:animate-none" />
-			) : (
-				<Eject />
-			)}
-		</button>
 	);
 }
 
@@ -311,8 +264,6 @@ function ExportItems({ rows }: { rows: GroupRows }) {
 	const matchRoute = useRowMatch();
 	const scans = useSyncScans().data;
 	const targets = useSyncTargets().data ?? [];
-	const drives = useUsbDrives().data ?? [];
-	const rekordbox = useRekordbox().status.data;
 	const progress = useSyncProgress();
 	const syncing = new Set([...progress.values()].map((p) => p.targetId));
 	const { start } = useSyncActions();
@@ -384,33 +335,6 @@ function ExportItems({ rows }: { rows: GroupRows }) {
 				);
 			})}
 			{removal.dialog}
-			{rowsShown(rows, rekordbox?.path ? [rekordbox.path] : [], () =>
-				Boolean(matchRoute({ to: "/export/rekordbox" })),
-			).map((path) => (
-				<ChildRow
-					key={path}
-					brand="rekordbox"
-					label="rekordbox XML"
-					title={path}
-					active={Boolean(matchRoute({ to: "/export/rekordbox" }))}
-					onOpen={() => void navigate({ to: "/export/rekordbox" })}
-				/>
-			))}
-			{rowsShown(rows, drives, (d) =>
-				Boolean(matchRoute({ to: "/export/usb", search: { mount: d.mount } })),
-			).map((d) => (
-				<ChildRow
-					key={d.mount}
-					brand="usb"
-					label={d.name}
-					title={`${d.name}, ${formatBytes(d.freeBytes)} free`}
-					active={Boolean(matchRoute({ to: "/export/usb", search: { mount: d.mount } }))}
-					trailing={formatBytes(d.freeBytes)}
-					hoverAction={<EjectButton drive={d} />}
-					tour="usb-drive"
-					onOpen={() => void navigate({ to: "/export/usb", search: { mount: d.mount } })}
-				/>
-			))}
 		</>
 	);
 }
@@ -454,9 +378,7 @@ export function SidebarSync() {
 	const importRows = groupRows(!importClosed, Boolean(matchRoute({ to: "/import/$folderId" })));
 	const exportRows = groupRows(
 		!exportClosed,
-		Boolean(
-			matchRoute({ to: "/export/$targetId", fuzzy: true }) || matchRoute({ to: "/export/usb" }),
-		),
+		Boolean(matchRoute({ to: "/export/$targetId", fuzzy: true })),
 	);
 	return (
 		<section {...LIST_GROUP} className="space-y-0.5">

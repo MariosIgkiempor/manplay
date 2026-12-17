@@ -559,7 +559,6 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "export",
 		target: "usb-drive",
 		text: "A stick plugged in shows up here. Open it.",
-		route: { to: "/export" },
 		advance: PRESS,
 	},
 	{

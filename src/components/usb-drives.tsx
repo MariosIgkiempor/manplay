@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Navigate, useNavigate } from "@tanstack/react-router";
 import {
 	Archive,
 	Eject,
@@ -15,9 +15,11 @@ import { type ReactNode, useId, useState } from "react";
 import { BrandGlyph } from "#/components/brand-icon.tsx";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { DestinationHeader, SettingLabel, UsageRing } from "#/components/destination-header.tsx";
+import { FrameSection } from "#/components/frame.tsx";
 import { HeaderMenu } from "#/components/header-menu.tsx";
 import { EmptyState, ErrorLine, ErrorState, Page } from "#/components/page.tsx";
 import { PlaceFrame, PlaceGone } from "#/components/place-page.tsx";
+import { PlaceFill, PlaceRow } from "#/components/place-row.tsx";
 import { SearchField } from "#/components/search-field.tsx";
 import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -42,6 +44,7 @@ import {
 	usbReveal,
 } from "#/lib/api.ts";
 import { formatBytes } from "#/lib/format.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { DRIVES_HAVE_TRASH, FILE_MANAGER } from "#/lib/platform.ts";
 import { useDevice } from "#/lib/queries.ts";
 import { useUsbDrives, useUsbLibrary } from "#/lib/use-usb.ts";
@@ -59,7 +62,7 @@ function PickDrive() {
 		onSuccess: async (drive) => {
 			if (drive !== null) {
 				await queryClient.invalidateQueries({ queryKey: ["usb-drives"] });
-				await navigate({ to: "/export/usb", search: { mount: drive.mount }, replace: true });
+				await navigate({ to: "/usb", search: { mount: drive.mount }, replace: true });
 			}
 		},
 	});
@@ -91,12 +94,113 @@ export function UsbDrivePage({ mount }: { mount: string | undefined }) {
 	}
 	if (!drive) {
 		return drives.isPending ? null : (
-			<PlaceGone section="export" icon={<Usb />} title="Drive unplugged">
+			<PlaceGone section="gear" icon={<Usb />} title="Drive unplugged">
 				Plug it back in to see its library.
 			</PlaceGone>
 		);
 	}
 	return <DriveDetail drive={drive} />;
+}
+
+/**
+ * The drives plugged in, when none is named: the only one opens at once, and with none the page
+ * says to plug one in. A phone asks for its drive in its own picker instead.
+ */
+export function UsbDrivesPage() {
+	const drives = useUsbDrives();
+	const picked = useDevice().drives === "picked";
+	if (picked) {
+		return <UsbDrivePage mount={undefined} />;
+	}
+	if (drives.isError) {
+		return (
+			<Page title="USB drives">
+				<ErrorState error={String(drives.error)} onRetry={() => void drives.refetch()} />
+			</Page>
+		);
+	}
+	const list = drives.data;
+	if (list === undefined) {
+		return null;
+	}
+	const [only] = list;
+	if (list.length === 1 && only !== undefined) {
+		// In place of the page being opened, so the page change already under way carries it in.
+		return <Navigate to="/usb" search={{ mount: only.mount }} replace viewTransition={false} />;
+	}
+	return (
+		<Page title="USB drives" meta={list.length > 0 && <span>{list.length} plugged in</span>}>
+			{list.length === 0 ? (
+				<EmptyState icon={<Usb />} title="Plug in a USB drive">
+					It shows here, and in the sidebar, while it is plugged in.
+				</EmptyState>
+			) : (
+				<DriveList drives={list} />
+			)}
+		</Page>
+	);
+}
+
+function DriveList({ drives }: { drives: readonly UsbDrive[] }) {
+	// A drive plugged in or pulled out slides the others into their new places.
+	const moveRows = useListMotion();
+	return (
+		<div ref={moveRows}>
+			<FrameSection title="Plugged in" count={drives.length}>
+				<div {...LIST_GROUP} className="divide-y divide-hairline">
+					{drives.map((d) => (
+						<DriveRow key={d.mount} drive={d} />
+					))}
+				</div>
+			</FrameSection>
+		</div>
+	);
+}
+
+function DriveRow({ drive }: { drive: UsbDrive }) {
+	const navigate = useNavigate();
+	const queryClient = useQueryClient();
+	const eject = useMutation({
+		mutationFn: () => usbEject(drive.mount),
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: ["usb-drives"] }),
+	});
+	const open = () => void navigate({ to: "/usb", search: { mount: drive.mount } });
+	return (
+		<PlaceRow
+			brand="usb"
+			name={drive.name}
+			where={[
+				"CDJ USB",
+				drive.filesystem.toUpperCase(),
+				drive.hasLibrary ? "" : "no rekordbox library yet",
+				drive.writable ? "" : "read-only",
+			]
+				.filter(Boolean)
+				.join(", ")}
+			fill={
+				<PlaceFill
+					value={drive.totalBytes - drive.freeBytes}
+					total={drive.totalBytes}
+					label={`${formatBytes(drive.freeBytes)} free`}
+				/>
+			}
+			status={eject.isError ? <ErrorLine compact>{String(eject.error)}</ErrorLine> : "Plugged in"}
+			action={
+				<Button size="sm" variant="outline" onClick={open}>
+					Browse
+				</Button>
+			}
+			open={open}
+			menu={[
+				{
+					label: eject.isPending ? "Ejecting…" : "Eject",
+					icon: <Eject />,
+					disabled: eject.isPending,
+					onSelect: () => eject.mutate(),
+				},
+			]}
+		/>
+	);
 }
 
 type Tab = "contents" | "settings";
@@ -256,7 +360,7 @@ function DriveHeader({
 	return (
 		<>
 			<DestinationHeader
-				section="export"
+				section="gear"
 				place={`usb:${drive.mount}`}
 				brand="usb"
 				title={drive.name}
@@ -496,7 +600,7 @@ function FormatFilter({
 	);
 }
 
-export function DriveSettings({ drive }: { drive: UsbDrive }) {
+function DriveSettings({ drive }: { drive: UsbDrive }) {
 	return (
 		<div className="space-y-3">
 			{!drive.writable && (

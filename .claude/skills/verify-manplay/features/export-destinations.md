@@ -22,4 +22,4 @@ Preconditions: baseline; `pnpm harness goto /export`.
 ## Gotchas
 
 - `Sync` and `Sync all` succeed but do nothing: they prove the button, not a sync. Check sync in Rust with `cargo test`.
-- `/export/usb` without `?mount=` shows "This page does not exist"; use `/export/usb?mount=%2FVolumes%2FDJ%20STICK`.
+- USB drives and rekordbox XML are not destinations: they live under DJ gear in the sidebar, at `/usb` and `/rekordbox`. `/usb` opens `DJ STICK` at once, as the only drive; `/usb?mount=%2FVolumes%2FDJ%20STICK` names it.

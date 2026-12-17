@@ -53,6 +53,10 @@ export const chevronLeft = (pad: number) => pad - 18;
 export const CHEVRON =
 	"-translate-y-1/2 absolute top-1/2 grid size-4 place-items-center rounded text-muted-foreground hover:bg-background/60 hover:text-foreground";
 
+/** A small icon button on a sidebar row or heading: Browse files, Eject, the sync actions. */
+export const ICON_BUTTON =
+	"grid size-6 shrink-0 place-items-center rounded text-muted-foreground outline-none transition-colors hover:bg-background/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5";
+
 /** A row's hover button over its count at the right end (the count hides meanwhile). */
 export const HOVER_END =
 	"-translate-y-1/2 absolute top-1/2 right-1.5 opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100 data-tour-lit:opacity-100";

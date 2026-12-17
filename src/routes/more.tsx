@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Database, Settings, Upload, Usb } from "lucide-react";
+import { BrandGlyph } from "#/components/brand-icon.tsx";
 import { Page } from "#/components/page.tsx";
 import { PhoneLink, PhoneRows } from "#/components/phone/phone-rows.tsx";
 import { useDevice } from "#/lib/queries.ts";
@@ -14,9 +15,17 @@ function MorePage() {
 			<PhoneRows>
 				<PhoneLink to="/metadata" icon={<Database />} label="Metadata" />
 				{songs === "streamed" ? (
-					<PhoneLink to="/export/usb" icon={<Usb />} label="USB drive" />
+					<PhoneLink to="/usb" icon={<Usb />} label="USB drive" />
 				) : (
-					<PhoneLink to="/export" icon={<Upload />} label="Export" />
+					<>
+						<PhoneLink to="/export" icon={<Upload />} label="Export" />
+						<PhoneLink to="/usb" icon={<Usb />} label="USB drives" />
+						<PhoneLink
+							to="/rekordbox"
+							icon={<BrandGlyph brand="rekordbox" />}
+							label="rekordbox XML"
+						/>
+					</>
 				)}
 				<PhoneLink to="/settings" icon={<Settings />} label="Settings" />
 			</PhoneRows>

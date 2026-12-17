@@ -16,7 +16,7 @@ import { cn } from "#/lib/utils.ts";
 const NO_ZONE: DropZone = {};
 
 /**
- * A group in the sidebar (Import, Export, Playlists, Tags…): a chevron in the left gutter folding
+ * A group in the sidebar (Import, Export, USB drives, Playlists, Tags…): a chevron in the left gutter folding
  * its rows away, its icon and name, and an optional action at the right end, shown on hover. With `to` the name opens that page;
  * without, it folds the group too.
  */
@@ -28,6 +28,7 @@ export function GroupHeading({
 	onToggle,
 	action,
 	to,
+	active: activeGiven,
 	zone,
 }: {
 	label: string;
@@ -38,13 +39,18 @@ export function GroupHeading({
 	shown?: boolean;
 	onToggle: () => void;
 	action?: ReactNode;
-	to?: "/import" | "/export";
+	to?: "/import" | "/export" | "/usb";
+	/**
+	 * Whether `to` is the page open now, when matching its path is not enough: `/usb` names a
+	 * drive in its search, and the drive's own row is the open page then, not the heading.
+	 */
+	active?: boolean;
 	/** What a drag over the heading does: a folded group opens when one rests on it. */
 	zone?: DropZone | undefined;
 }) {
 	const matchRoute = useRowMatch();
 	const zoneRef = useDropZone(zone ?? NO_ZONE);
-	const active = to ? !!matchRoute({ to }) : false;
+	const active = activeGiven ?? (to ? !!matchRoute({ to }) : false);
 	const inner = (
 		<>
 			<span className="[&_svg]:size-4">{icon}</span>

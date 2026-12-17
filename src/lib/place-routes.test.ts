@@ -39,7 +39,7 @@ describe("usbSearchSchema", () => {
 		expect(usbSearchSchema.parse({ mount })).toEqual({ mount });
 	});
 
-	it("allows no mount, for the drive picked on a phone", () => {
+	it("allows no mount, for every drive plugged in or the drive picked on a phone", () => {
 		expect(usbSearchSchema.parse({})).toEqual({});
 	});
 
@@ -52,7 +52,9 @@ describe("addSearchSchema", () => {
 	it.each([
 		{ raw: {}, service: undefined },
 		{ raw: { service: "r2" }, service: "r2" },
-		{ raw: { service: "usb" }, service: "usb" },
+		{ raw: { service: "tailscale" }, service: "tailscale" },
+		{ raw: { service: "usb" }, service: undefined },
+		{ raw: { service: "rekordbox" }, service: undefined },
 		{ raw: { service: "dropbox" }, service: undefined },
 		{ raw: { service: 4 }, service: undefined },
 	])("reads $raw as $service", ({ raw, service }) => {

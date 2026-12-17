@@ -9,6 +9,7 @@ import { Button } from "#/components/ui/button.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { PAGE_BODY, PAGE_SECTIONS, PAGE_WIDTH } from "#/lib/page-layout.ts";
+import type { PlaceSection } from "#/lib/places.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -52,6 +53,13 @@ export function PlaceFrame({
 	);
 }
 
+/** Where a page whose thing is gone leads back to: the list it was in. */
+const BACK: Record<PlaceSection, { to: "/import" | "/export" | "/usb"; label: string }> = {
+	import: { to: "/import", label: "Back to Import" },
+	export: { to: "/export", label: "Back to Export" },
+	gear: { to: "/usb", label: "Back to USB drives" },
+};
+
 /**
  * A source or destination page whose thing is no longer there (removed, unplugged): what
  * happened, one sentence, and the way back to the list it was in.
@@ -62,11 +70,12 @@ export function PlaceGone({
 	title,
 	children,
 }: {
-	section: "import" | "export";
+	section: PlaceSection;
 	icon: ReactNode;
 	title: string;
 	children: ReactNode;
 }) {
+	const back = BACK[section];
 	return (
 		<main className={PAGE_BODY}>
 			<EmptyState
@@ -74,8 +83,8 @@ export function PlaceGone({
 				icon={icon}
 				title={title}
 				action={
-					<Button size="sm" render={<Link to={section === "import" ? "/import" : "/export"} />}>
-						<ArrowLeft /> {section === "import" ? "Back to Import" : "Back to Export"}
+					<Button size="sm" render={<Link to={back.to} />}>
+						<ArrowLeft /> {back.label}
 					</Button>
 				}
 			>

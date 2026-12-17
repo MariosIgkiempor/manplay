@@ -22,7 +22,7 @@ a sync finishes), so the demo walks the same path a real user does.
 | 5 | Analyse | BPM, key, beat grid, waveform, cues, computed locally; progress in the status bar | analysis settings, job pills | analysis job finished |
 | 6 | Fix the grid | Check a song's downbeat, nudge the grid, set cues | song card → grid editor, cue pads | one grid saved |
 | 7 | Back it up | A destination (WebDAV over Tailscale, or R2); shared library; review before anything is deleted; History and Undo | `/export/add`, `/export/$id`, `/changes`, `/history` | first sync done |
-| 8 | Take it to the gig | USB for Pioneer/Serato/VirtualDJ/Gemini, or rekordbox XML; play from the player bar | `/export/usb`, `/export/rekordbox` | first export |
+| 8 | Take it to the gig | USB for Pioneer/Serato/VirtualDJ/Gemini, or rekordbox XML; play from the player bar | `/usb`, `/rekordbox` | first export |
 
 ## Constraints from the codebase rules
 
