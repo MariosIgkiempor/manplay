@@ -104,11 +104,16 @@ export function UsbDrivePage({ mount }: { mount: string | undefined }) {
 
 /**
  * The drives plugged in, when none is named: the only one opens at once, and with none the page
- * says to plug one in. A phone asks for its drive in its own picker instead.
+ * says to plug one in. Once several were listed it stays a list, so ejecting one does not open
+ * the other. A phone asks for its drive in its own picker instead.
  */
 export function UsbDrivesPage() {
 	const drives = useUsbDrives();
 	const picked = useDevice().drives === "picked";
+	const [listed, setListed] = useState(false);
+	if (!listed && (drives.data?.length ?? 0) > 1) {
+		setListed(true);
+	}
 	if (picked) {
 		return <UsbDrivePage mount={undefined} />;
 	}
@@ -124,7 +129,7 @@ export function UsbDrivesPage() {
 		return null;
 	}
 	const [only] = list;
-	if (list.length === 1 && only !== undefined) {
+	if (!listed && list.length === 1 && only !== undefined) {
 		// In place of the page being opened, so the page change already under way carries it in.
 		return <Navigate to="/usb" search={{ mount: only.mount }} replace viewTransition={false} />;
 	}
