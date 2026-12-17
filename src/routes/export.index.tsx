@@ -23,32 +23,41 @@ import { useUsbDrives } from "#/lib/use-usb.ts";
 
 export const Route = createFileRoute("/export/")({ component: ExportPage });
 
+/** How many destinations there are and how many songs wait for them; nothing until both are read. */
+function ExportMeta() {
+	const targets = useSyncTargets().data;
+	const tracks = useTracks().data;
+	if (targets === undefined || tracks === undefined) {
+		return null;
+	}
+	const count = targets.length;
+	const pending = tracks.filter((t) => t.syncedCount < count).length;
+	return (
+		<>
+			<span>
+				{count} {count === 1 ? "destination" : "destinations"}
+			</span>
+			{count > 0 && (
+				<span>
+					{pending === 0 ? "Everything synced" : `${pending.toLocaleString()} songs to sync`}
+				</span>
+			)}
+		</>
+	);
+}
+
 function ExportPage() {
 	const [tab, setTab] = useState<OverviewTab>("list");
 	const progress = useSyncProgress();
 	const { start } = useSyncActions();
 	const targets = useSyncTargets();
-	const tracks = useTracks();
 	const targetCount = targets.data?.length ?? 0;
-	const pending =
-		targetCount === 0 ? 0 : (tracks.data ?? []).filter((t) => t.syncedCount < targetCount).length;
 	const busy = progress.size > 0;
 
 	return (
 		<Page
 			title="Export"
-			meta={
-				<>
-					<span>
-						{targetCount} {targetCount === 1 ? "destination" : "destinations"}
-					</span>
-					{targetCount > 0 && (
-						<span>
-							{pending === 0 ? "Everything synced" : `${pending.toLocaleString()} songs to sync`}
-						</span>
-					)}
-				</>
-			}
+			meta={<ExportMeta />}
 			actions={
 				<>
 					<SyncButton disabled={busy || targetCount === 0} label="Sync all" />

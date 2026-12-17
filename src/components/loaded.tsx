@@ -1,0 +1,88 @@
+import type { UseQueryResult } from "@tanstack/react-query";
+import { type ReactNode, useEffect, useState } from "react";
+import { ErrorState } from "#/components/page.tsx";
+import { cn } from "#/lib/utils.ts";
+
+/** How long a read may take before its placeholder shows, so a quick one never flashes. */
+const PLACEHOLDER_DELAY_MS = 300;
+
+type Read = Pick<UseQueryResult<unknown>, "isPending" | "isError" | "error" | "data" | "refetch">;
+
+/** What each read holds once it is there. */
+type DataOf<Q extends readonly Read[]> = { [K in keyof Q]: Exclude<Q[K]["data"], undefined> };
+
+/**
+ * What a page or list reads, shown only once all of it is there. While it is read: a placeholder
+ * of the same shape. When a read fails: what went wrong, with Try again. Never an empty list in
+ * either case, which would say there is nothing.
+ */
+export function Loaded<const Q extends readonly Read[]>({
+	queries,
+	what,
+	placeholder,
+	children,
+}: {
+	queries: Q;
+	/** What is read, in a few words: "destinations". */
+	what: string;
+	/** Stands in while reading, in the shape of what comes. A plain placeholder without one. */
+	placeholder?: ReactNode;
+	children: (...data: DataOf<Q>) => ReactNode;
+}) {
+	const failed = queries.find((q) => q.isError);
+	if (failed) {
+		return (
+			<ErrorState
+				what={what}
+				error={String(failed.error)}
+				onRetry={() => {
+					for (const q of queries) {
+						if (q.isError) {
+							void q.refetch();
+						}
+					}
+				}}
+			/>
+		);
+	}
+	if (queries.some((q) => q.isPending)) {
+		return <Reading what={what}>{placeholder ?? <ListPlaceholder />}</Reading>;
+	}
+	// Every read is there: the boundary where their data stops being optional.
+	return children(...(queries.map((q) => q.data) as unknown as DataOf<Q>));
+}
+
+/** Holds the placeholder's space at once and shows it after a moment. */
+function Reading({ what, children }: { what: string; children: ReactNode }) {
+	const [shown, setShown] = useState(false);
+	useEffect(() => {
+		const timer = setTimeout(() => setShown(true), PLACEHOLDER_DELAY_MS);
+		return () => clearTimeout(timer);
+	}, []);
+	return (
+		<output aria-label={`Reading ${what}`} className={cn("block", !shown && "invisible")}>
+			{children}
+		</output>
+	);
+}
+
+/** Grey rows in the shape of a list of places or songs: a mark, a name and a line under it. */
+export function ListPlaceholder({ rows = 3 }: { rows?: number }) {
+	return (
+		<div aria-hidden className="animate-pulse divide-y divide-hairline motion-reduce:animate-none">
+			{Array.from({ length: rows }, (_, i) => (
+				<div
+					// biome-ignore lint/suspicious/noArrayIndexKey: identical rows; their place is their identity
+					key={i}
+					className="flex items-center gap-3 px-4 py-3.5"
+				>
+					<div className="size-9 shrink-0 rounded-lg bg-muted" />
+					<div className="min-w-0 flex-1 space-y-2">
+						<div className={cn("h-3 rounded bg-muted", ["w-2/5", "w-1/3", "w-1/2"][i % 3])} />
+						<div className="h-2.5 w-24 rounded bg-muted/70" />
+					</div>
+				</div>
+			))}
+		</div>
+	);
+}

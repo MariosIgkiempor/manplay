@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { FolderOpen, Plus, Trash2, Upload } from "lucide-react";
 import type { ReactNode } from "react";
 import { FrameSection } from "#/components/frame.tsx";
+import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { PlaceFill, PlaceRow } from "#/components/place-row.tsx";
 import { RekordboxExportButton } from "#/components/rekordbox-view.tsx";
@@ -54,15 +55,29 @@ function TargetRow({
 	const live = [...progress.values()].find((p) => p.targetId === target.id);
 	const last = history.data?.find((r) => r.targetId === target.id);
 	const r2 = isR2(target);
-	let status: ReactNode = "Never synced";
+	let status: ReactNode = last ? `Synced ${timeAgo(last.finishedAt)}` : "Never synced";
+	// While it syncs, the bar is the run's and the status names the file it is on.
+	let fill = (
+		<PlaceFill
+			value={target.syncedTracks}
+			total={librarySize}
+			label={`${target.syncedTracks.toLocaleString()} of ${plural(librarySize, "song", "songs")}`}
+		/>
+	);
 	if (live) {
-		status = (
-			<span className="text-foreground">
-				Syncing {live.done} of {live.total}
-			</span>
+		status = <span className="block truncate">{baseName(live.current) || "Starting…"}</span>;
+		fill = (
+			<PlaceFill
+				value={live.done}
+				total={live.total}
+				label={
+					<span className="text-foreground">
+						Syncing {live.done.toLocaleString()} of {live.total.toLocaleString()}
+						{live.failed > 0 && <span className="text-warning"> · {live.failed} failed</span>}
+					</span>
+				}
+			/>
 		);
-	} else if (last) {
-		status = `Synced ${timeAgo(last.finishedAt)}`;
 	}
 	return (
 		<PlaceRow
@@ -86,13 +101,7 @@ function TargetRow({
 					{r2 ? target.path.join(" / ") || "Bucket root" : target.machine}
 				</span>
 			}
-			fill={
-				<PlaceFill
-					value={target.syncedTracks}
-					total={librarySize}
-					label={`${target.syncedTracks.toLocaleString()} of ${plural(librarySize, "song", "songs")}`}
-				/>
-			}
+			fill={fill}
 			status={status}
 			action={
 				<SyncButton size="sm" variant="outline" ids={[target.id]} disabled={progress.size > 0} />
@@ -183,68 +192,76 @@ export function Destinations() {
 	const targets = useSyncTargets();
 	const tracks = useTracks();
 	const drives = useUsbDrives();
-	const rekordbox = useRekordbox().status.data;
+	const rekordbox = useRekordbox().status;
 	const removal = useRemoveDestination();
-	const list = targets.data ?? [];
-	const plugged = drives.data ?? [];
-	const count = list.length + plugged.length + (rekordbox?.path ? 1 : 0);
-	const librarySize = tracks.data?.length ?? 0;
 	const add = () => void navigate({ to: "/export/add", search: {} });
 	// A destination removed or added slides the others into their new places.
 	const moveRows = useListMotion();
+	const addButton = (
+		<Button size="sm" variant="outline" onClick={add}>
+			<Plus /> Add destination
+		</Button>
+	);
 
-	// Nothing to list: the page's empty state stands alone, as on every other page, not in a frame.
-	if (count === 0) {
-		return (
-			<>
-				{removal.error && <ErrorLine>{String(removal.error)}</ErrorLine>}
-				<EmptyState
-					icon={<Upload />}
-					title="No destinations yet"
-					action={
-						<Button size="sm" onClick={add}>
-							<Plus /> Add destination
-						</Button>
-					}
-				>
-					A Tailscale folder, an R2 bucket, a rekordbox file or a USB drive.
-				</EmptyState>
-				{removal.dialog}
-			</>
-		);
-	}
 	return (
-		<div ref={moveRows}>
-			<FrameSection
-				title="Destinations"
-				count={count}
-				action={
-					<Button size="sm" variant="outline" onClick={add}>
-						<Plus /> Add destination
-					</Button>
+		<Loaded
+			queries={[targets, drives, rekordbox, tracks]}
+			what="destinations"
+			placeholder={
+				<FrameSection title="Destinations" action={addButton}>
+					<ListPlaceholder />
+				</FrameSection>
+			}
+		>
+			{(list, plugged, status, library) => {
+				const count = list.length + plugged.length + (status.path ? 1 : 0);
+				// Nothing to list: the page's empty state stands alone, as on every other page.
+				if (count === 0) {
+					return (
+						<>
+							{removal.error && <ErrorLine>{String(removal.error)}</ErrorLine>}
+							<EmptyState
+								icon={<Upload />}
+								title="No destinations yet"
+								action={
+									<Button size="sm" onClick={add}>
+										<Plus /> Add destination
+									</Button>
+								}
+							>
+								A Tailscale folder, an R2 bucket, a rekordbox file or a USB drive.
+							</EmptyState>
+							{removal.dialog}
+						</>
+					);
 				}
-			>
-				{removal.error && (
-					<div className="px-4 py-3">
-						<ErrorLine>{String(removal.error)}</ErrorLine>
+				return (
+					<div ref={moveRows}>
+						<FrameSection title="Destinations" count={count} action={addButton}>
+							{removal.error && (
+								<div className="px-4 py-3">
+									<ErrorLine>{String(removal.error)}</ErrorLine>
+								</div>
+							)}
+							<div {...LIST_GROUP} className="divide-y divide-hairline">
+								{list.map((t) => (
+									<TargetRow
+										key={t.id}
+										target={t}
+										librarySize={library.length}
+										onRemove={() => removal.ask(t)}
+									/>
+								))}
+								<RekordboxRow />
+								{plugged.map((d) => (
+									<UsbRow key={d.mount} drive={d} />
+								))}
+							</div>
+							{removal.dialog}
+						</FrameSection>
 					</div>
-				)}
-				<div {...LIST_GROUP} className="divide-y divide-hairline">
-					{list.map((t) => (
-						<TargetRow
-							key={t.id}
-							target={t}
-							librarySize={librarySize}
-							onRemove={() => removal.ask(t)}
-						/>
-					))}
-					<RekordboxRow />
-					{plugged.map((d) => (
-						<UsbRow key={d.mount} drive={d} />
-					))}
-				</div>
-				{removal.dialog}
-			</FrameSection>
-		</div>
+				);
+			}}
+		</Loaded>
 	);
 }
