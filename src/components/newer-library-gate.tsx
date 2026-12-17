@@ -26,8 +26,7 @@ export function NewerLibraryGate({ children }: { children: ReactNode }) {
 				className="max-w-md"
 				action={<UpdateButton />}
 			>
-				A newer version of manplay set up this library, and this version cannot open it safely.
-				Update manplay to open it. Nothing in the library was changed.
+				A newer manplay set up this library. Update to open it. Nothing was changed.
 			</EmptyState>
 		</main>
 	);

@@ -638,8 +638,8 @@ function ResetRow({ drive }: { drive: UsbDrive }) {
 						<Facts
 							label={
 								DRIVES_HAVE_TRASH
-									? "All libraries (rekordbox, Serato, VirtualDJ, Gemini), analysis files, artwork and songs move to the drive's Trash. Players will show it empty. Put them back from the Trash, or empty it to free the space."
-									: "All libraries (rekordbox, Serato, VirtualDJ, Gemini), analysis files, artwork and songs are deleted for good; USB drives have no Recycle Bin. Players will show it empty."
+									? "Every library, analysis file, artwork and song moves to the drive's Trash. Empty it to free the space."
+									: "Every library, analysis file, artwork and song is deleted for good. USB drives have no Recycle Bin."
 							}
 						>
 							{RESET_REMOVES.map((item) => (

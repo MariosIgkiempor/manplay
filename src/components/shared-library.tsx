@@ -353,7 +353,7 @@ const WORDING = {
 		startLabel: "Share this library",
 		startSummary: "Computers that open this folder can join.",
 		startBody:
-			"For a library folder other computers open too, such as a network share or a synced folder. manplay offers to join when they choose it.",
+			"For a folder other computers open too, like a network share. They are offered to join.",
 		starting: "Sharing the library…",
 		notNow: "Not now",
 		notNowHint: "Keep it to this computer. manplay writes nothing more in the folder.",
@@ -604,7 +604,7 @@ function AutoSync() {
 			description={
 				<>
 					{lastSyncText(last)}{" "}
-					<MoreInfo hint="On: when manplay opens, when you come back to it, 30 seconds after an edit and every 5 minutes. Off: only with Sync now or a sync of its destination. Songs are never copied this way." />
+					<MoreInfo hint="On: at launch, on return, after edits and every 5 minutes. Off: only when you sync. Songs are never copied this way." />
 					{last?.error && <ErrorLine>{last.error}</ErrorLine>}
 				</>
 			}
@@ -697,7 +697,7 @@ function UnavailableSongsRow({ count }: { count: number }) {
 					destructive
 					disabled={remove.isPending}
 					confirmLabel="Remove them from the library"
-					consequence="They leave your library, with their places in playlists and tags. A copy of the database is saved first."
+					consequence="They leave your library, playlists and tags. The database is backed up first."
 					onConfirm={() => remove.mutate()}
 				>
 					Remove them…
@@ -783,7 +783,7 @@ export function SharedLibrarySettings() {
 			<FrameSection
 				title="Shared library"
 				description={
-					<Facts label="Tags, playlists, smart playlists, BPM, key, beat grids, cues and waveforms, shared through a destination or a library folder. Songs stay plain files.">
+					<Facts label="Tags, playlists, analysis and cues, shared through a destination or folder. Songs stay plain files.">
 						{SHARED_KINDS.map((kind) => (
 							<Fact key={kind}>{kind}</Fact>
 						))}
@@ -900,13 +900,8 @@ function ClashPanel() {
 			)}
 		>
 			<FrameSection
-				title="Clashes"
-				description={
-					<Facts label="Changes made on two computers at once. Pick which one to keep.">
-						<Fact tone="warn">Edited on two computers</Fact>
-						<Fact>Pick one</Fact>
-					</Facts>
-				}
+				title={`Clashes · ${count}`}
+				description="Two items have the same name. Combine them, or rename one."
 			>
 				<div className="[--diff-inset:1rem] [&_section]:border-b-0">
 					<ClashList />

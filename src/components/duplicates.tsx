@@ -400,7 +400,7 @@ function TrashReview({
 	return (
 		<ReviewSheet
 			title={`Move ${plural(count, "file", "files")} to the ${TRASH}`}
-			summary={`Frees ${formatBytes(plan.bytes)}. Songs keep their tags, grid and playlists, except where marked. A file whose audio differs from the kept copy is skipped, unless both came from the same import.`}
+			summary={`Frees ${formatBytes(plan.bytes)}. Songs keep their tags, grid and playlists, except where marked. Files with different audio are skipped.`}
 			onBack={onBack}
 			confirm={
 				<ConfirmButton

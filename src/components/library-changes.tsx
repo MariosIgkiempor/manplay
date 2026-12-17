@@ -101,7 +101,7 @@ function BatchRow({ batch }: { batch: LibraryChangeBatch }) {
 						variant="outline"
 						disabled={undo.isPending}
 						confirmLabel="Undo for everyone"
-						consequence="Puts back what these changes replaced, on every device. Anything changed since stays as it is, and so do renamed and merged tags."
+						consequence="Puts back what these changes replaced, on every device. Later edits, renames and merges stay."
 						onConfirm={() => undo.mutate(batch.id)}
 					>
 						Undo
@@ -154,8 +154,7 @@ function HeldDeletions({ hold }: { hold: DeleteHold }) {
 					{changedBy(hold.by)} deleted {hold.count.toLocaleString()} tags and playlists
 				</p>
 				<p className="text-muted-foreground text-xs">
-					Held {timeAgo(hold.at)}. Nothing else arrives until you choose; your own edits still go
-					out.
+					Held {timeAgo(hold.at)}. Nothing else arrives until you choose.
 				</p>
 			</div>
 			<Facts label={`Would be deleted here: ${hold.names.join(", ")}`}>
@@ -229,8 +228,7 @@ function RemovedSongs({ removals }: { removals: FileRemoval[] }) {
 				<p className="font-medium text-sm">{removalsTitle(removals)}</p>
 				<p className="text-muted-foreground text-xs">
 					{by.kind !== "several" && `${capitalised(timeAgo(latest))}. `}
-					Still in this library. {by.kind === "here" ? "Remove them" : "Remove them here too"}, or
-					keep them and every device has them again.
+					Keep them, and every device has them again.
 				</p>
 			</div>
 			<ul {...LIST_GROUP} className="space-y-1.5">
