@@ -83,9 +83,7 @@ function SettingsPage() {
 					</>
 				)}
 			</div>
-			<StatusBar>
-				<Stat label="Songs" value={tracks.data?.length ?? 0} />
-			</StatusBar>
+			<StatusBar>{tracks.data && <Stat label="Songs" value={tracks.data.length} />}</StatusBar>
 		</main>
 	);
 }

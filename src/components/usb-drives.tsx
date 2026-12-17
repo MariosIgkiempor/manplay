@@ -7,6 +7,7 @@ import {
 	FolderOpen,
 	FolderTree,
 	LibraryBig,
+	Lock,
 	Settings2,
 	TriangleAlert,
 	Usb,
@@ -17,11 +18,13 @@ import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { DestinationHeader, SettingLabel, UsageRing } from "#/components/destination-header.tsx";
 import { FrameSection } from "#/components/frame.tsx";
 import { HeaderMenu } from "#/components/header-menu.tsx";
+import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, ErrorState, Page } from "#/components/page.tsx";
 import { PlaceFrame, PlaceGone } from "#/components/place-page.tsx";
 import { PlaceFill, PlaceRow } from "#/components/place-row.tsx";
 import { SearchField } from "#/components/search-field.tsx";
 import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
+import { StatusIcon } from "#/components/status-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts, MoreInfo } from "#/components/ui/facts.tsx";
@@ -93,8 +96,8 @@ export function UsbDrivePage({ mount }: { mount: string | undefined }) {
 		return <PickDrive />;
 	}
 	if (!drive) {
-		return drives.isPending ? null : (
-			<PlaceGone section="gear" icon={<Usb />} title="Drive unplugged">
+		return (
+			<PlaceGone section="gear" what="drives" read={drives} icon={<Usb />} title="Drive unplugged">
 				Plug it back in to see its library.
 			</PlaceGone>
 		);
@@ -117,31 +120,25 @@ export function UsbDrivesPage() {
 	if (picked) {
 		return <UsbDrivePage mount={undefined} />;
 	}
-	if (drives.isError) {
-		return (
-			<Page title="USB drives">
-				<ErrorState error={String(drives.error)} onRetry={() => void drives.refetch()} />
-			</Page>
-		);
-	}
 	const list = drives.data;
-	if (list === undefined) {
-		return null;
-	}
-	const [only] = list;
-	if (!listed && list.length === 1 && only !== undefined) {
+	const only = list?.length === 1 ? list[0] : undefined;
+	if (!listed && only !== undefined) {
 		// In place of the page being opened, so the page change already under way carries it in.
 		return <Navigate to="/usb" search={{ mount: only.mount }} replace viewTransition={false} />;
 	}
 	return (
-		<Page title="USB drives" meta={list.length > 0 && <span>{list.length} plugged in</span>}>
-			{list.length === 0 ? (
-				<EmptyState icon={<Usb />} title="Plug in a USB drive">
-					It shows here, and in the sidebar, while it is plugged in.
-				</EmptyState>
-			) : (
-				<DriveList drives={list} />
-			)}
+		<Page title="USB drives">
+			<Loaded queries={[drives]} what="drives">
+				{(plugged) =>
+					plugged.length === 0 ? (
+						<EmptyState icon={<Usb />} title="Plug in a USB drive">
+							It shows here, and in the sidebar, while it is plugged in.
+						</EmptyState>
+					) : (
+						<DriveList drives={plugged} />
+					)
+				}
+			</Loaded>
 		</Page>
 	);
 }
@@ -373,7 +370,14 @@ function DriveHeader({
 				meta={
 					<>
 						<SpaceBar drive={drive} />
-						{!drive.writable && <span className="text-warning">Read-only</span>}
+						{!drive.writable && (
+							<StatusIcon
+								icon={<Lock />}
+								tone="warning"
+								label="Read-only"
+								detail="manplay can show this drive but not write to it."
+							/>
+						)}
 					</>
 				}
 				actions={
@@ -747,8 +751,8 @@ function ResetRow({ drive }: { drive: UsbDrive }) {
 						<Facts
 							label={
 								DRIVES_HAVE_TRASH
-									? "All libraries (rekordbox, Serato, VirtualDJ, Gemini), analysis files, artwork and songs move to the drive's Trash. Players will show it empty. Put them back from the Trash, or empty it to free the space."
-									: "All libraries (rekordbox, Serato, VirtualDJ, Gemini), analysis files, artwork and songs are deleted for good; USB drives have no Recycle Bin. Players will show it empty."
+									? "Every library, analysis file, artwork and song moves to the drive's Trash. Empty it to free the space."
+									: "Every library, analysis file, artwork and song is deleted for good. USB drives have no Recycle Bin."
 							}
 						>
 							{RESET_REMOVES.map((item) => (

@@ -819,7 +819,7 @@ function TagSection({ rules, setRules }: SectionProps) {
 			<TagGroup group="none" rules={rules} setRules={setRules} placeholder="e.g. vocal" />
 			<Facts
 				className="pt-1"
-				label="Empty groups are ignored. A tag also covers the tags under it, so Genre covers Genre › House, unless you turn off its subtags button."
+				label="A tag includes its subtags unless you turn that off. Empty groups are ignored."
 			>
 				<Fact>Empty groups ignored</Fact>
 				<Fact>Genre covers Genre › House</Fact>

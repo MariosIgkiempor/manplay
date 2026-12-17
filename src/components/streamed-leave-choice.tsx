@@ -15,7 +15,7 @@ const OPTIONS: readonly { value: StreamedOnLeaving; label: string; hint: string 
 	{
 		value: "remove",
 		label: "Remove them",
-		hint: "They leave your library, with their places in playlists and tags. A copy of the database is saved first.",
+		hint: "They leave your library, playlists and tags. The database is backed up first.",
 	},
 ];
 

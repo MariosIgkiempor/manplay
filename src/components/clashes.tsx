@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ListMusic, Sparkles, Tag, TriangleAlert } from "lucide-react";
+import { ListMusic, Sparkles, Tag } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
@@ -170,16 +170,6 @@ export function ClashList() {
 	}
 	return (
 		<section aria-label="Clashes" className="border-b">
-			<div className="flex items-center gap-2 px-[var(--diff-inset)] pt-3 pb-1">
-				<TriangleAlert className="size-4 text-warning" />
-				<h3 className="font-medium text-sm">Clashes</h3>
-				<span className="rounded-full bg-warning/15 px-1.5 text-warning text-xs tabular-nums">
-					{list.length}
-				</span>
-			</div>
-			<p className="px-[var(--diff-inset)] pb-1 text-muted-foreground text-sm">
-				Two items have the same name. Combine them, or rename one.
-			</p>
 			<ul {...LIST_GROUP}>
 				{list.map((c) => (
 					<ClashRow key={c.id} clash={c} onDone={refresh} />
