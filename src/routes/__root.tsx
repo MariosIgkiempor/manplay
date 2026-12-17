@@ -25,7 +25,11 @@ import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useAppliedTheme } from "#/lib/use-theme.ts";
 import appCss from "../styles.css?url";
 
-const queryClient = new QueryClient();
+// Reads go to the app's own backend: one quick retry rides out a passing lock on the database,
+// and a read that really fails shows in a moment instead of after three slow retries.
+const queryClient = new QueryClient({
+	defaultOptions: { queries: { retry: 1, retryDelay: 300 } },
+});
 
 export const Route = createRootRoute({
 	head: () => ({

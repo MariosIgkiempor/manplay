@@ -2,6 +2,7 @@ import { ArrowRight, ChevronRight, PowerOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
 import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
+import { ProgressBar } from "#/components/progress-pill.tsx";
 import { StatusIcon } from "#/components/status-icon.tsx";
 import { cn } from "#/lib/utils.ts";
 
@@ -20,19 +21,12 @@ export function PlaceFill({
 }: {
 	value: number;
 	total: number;
-	label: string;
+	label: ReactNode;
 }) {
-	const percent = total === 0 ? 0 : Math.min(100, (value / total) * 100);
 	return (
 		<div className="min-w-0 space-y-1.5">
 			<div className="truncate text-muted-foreground text-xs tabular-nums">{label}</div>
-			{/* The label above says the same in words. */}
-			<div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-muted">
-				<div
-					className="h-full w-full origin-left bg-primary transition-[scale] duration-500 ease-out motion-reduce:transition-none"
-					style={{ scale: `${percent / 100} 1` }}
-				/>
-			</div>
+			<ProgressBar done={Math.min(value, total)} total={Math.max(total, 1)} className="w-full" />
 		</div>
 	);
 }

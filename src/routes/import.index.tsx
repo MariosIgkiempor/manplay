@@ -1,13 +1,15 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Download, FolderPlus, ImageDown, Rows3, Settings2 } from "lucide-react";
+import { Download, FolderPlus, ImageDown, PowerOff, Rows3, Settings2 } from "lucide-react";
 import { useState } from "react";
 import { SettingLabel } from "#/components/destination-header.tsx";
 import { FrameSection } from "#/components/frame.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { ImportFolderRow, ImportFolderSettings } from "#/components/import-folder.tsx";
+import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { type OverviewTab, OverviewTabs, PlaceSettingsGroup } from "#/components/place-page.tsx";
 import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
+import { StatusIcon } from "#/components/status-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
 import { type ImportFolder, importActivitySource } from "#/lib/api.ts";
@@ -27,10 +29,10 @@ export const Route = createFileRoute("/import/")({ component: ImportPage });
  */
 function ImportPage() {
 	const [tab, setTab] = useState<OverviewTab>("list");
-	const folders = useImportFolders().data ?? [];
+	const read = useImportFolders();
+	const on = read.data?.filter((f) => f.enabled).length;
 	const add = useAddImportFolder();
 	const navigate = useNavigate();
-	const on = folders.filter((f) => f.enabled).length;
 	// A folder added or removed slides the others into their new places.
 	const moveFolders = useListMotion();
 	// The page's one way forward while it is empty; a quieter button once folders are listed.
@@ -54,35 +56,63 @@ function ImportPage() {
 		<Page
 			title="Import"
 			meta={
-				<span>
-					{on} of {folders.length} {folders.length === 1 ? "folder" : "folders"} on
-				</span>
+				// Nothing until the folders are read.
+				read.data &&
+				on !== undefined &&
+				on < read.data.length && (
+					<StatusIcon
+						icon={<PowerOff />}
+						value={read.data.length - on}
+						label={`${read.data.length - on} of ${read.data.length} folders off`}
+						detail="New music in them is not imported."
+					/>
+				)
 			}
 			tabs={
-				<OverviewTabs tab={tab} onChange={setTab} list={{ label: "Folders", icon: <Rows3 /> }} />
+				<OverviewTabs
+					tab={tab}
+					onChange={setTab}
+					list={{ label: "Folders", icon: <Rows3 />, count: read.data?.length }}
+				/>
 			}
 		>
 			{add.isError && <ErrorLine>{String(add.error)}</ErrorLine>}
-			{tab === "list" &&
-				(folders.length === 0 ? (
-					<EmptyState
-						icon={<Download />}
-						title="No import folders yet"
-						action={addButton("default")}
-					>
-						Folders where new music lands, such as Downloads or iTunes Media.
-					</EmptyState>
-				) : (
-					<div ref={moveFolders}>
-						<FrameSection title="Folders" count={folders.length} action={addButton("outline")}>
-							{folders.map((f) => (
-								<ImportFolderRow key={f.id} folder={f} />
-							))}
+			<Loaded
+				queries={[read]}
+				what="import folders"
+				placeholder={
+					tab === "list" ? (
+						<FrameSection title="Folders" action={addButton("outline")}>
+							<ListPlaceholder />
 						</FrameSection>
-					</div>
-				))}
-			{tab === "history" && <ImportHistory folders={folders} />}
-			{tab === "settings" && <ImportSettings folders={folders} />}
+					) : undefined
+				}
+			>
+				{(folders) => (
+					<>
+						{tab === "list" &&
+							(folders.length === 0 ? (
+								<EmptyState
+									icon={<Download />}
+									title="No import folders yet"
+									action={addButton("default")}
+								>
+									Folders where new music lands, such as Downloads or iTunes Media.
+								</EmptyState>
+							) : (
+								<div ref={moveFolders}>
+									<FrameSection title="Folders" action={addButton("outline")}>
+										{folders.map((f) => (
+											<ImportFolderRow key={f.id} folder={f} />
+										))}
+									</FrameSection>
+								</div>
+							))}
+						{tab === "history" && <ImportHistory folders={folders} />}
+						{tab === "settings" && <ImportSettings folders={folders} />}
+					</>
+				)}
+			</Loaded>
 		</Page>
 	);
 }
@@ -90,15 +120,24 @@ function ImportPage() {
 /** What every folder imported, newest first; each run says which folder it came from. */
 function ImportHistory({ folders }: { folders: readonly ImportFolder[] }) {
 	const runs = useActivities(folders.map((f) => importActivitySource(f.id)));
-	const entries = mergedHistory(
-		...folders.map((f, i) =>
-			activityEntries(runs[i]?.data ?? [], "import").map((e) => ({
-				...e,
-				title: `${folderName(f.path)}: ${e.title}`,
-			})),
-		),
+	return (
+		<Loaded queries={runs} what="the import history">
+			{(...each) => (
+				<HistoryList
+					marked
+					entries={mergedHistory(
+						...folders.map((f, i) =>
+							activityEntries(each[i] ?? [], "import").map((e) => ({
+								...e,
+								title: `${folderName(f.path)}: ${e.title}`,
+							})),
+						),
+					)}
+					empty="Nothing imported yet"
+				/>
+			)}
+		</Loaded>
 	);
-	return <HistoryList marked entries={entries} empty="Nothing imported yet" />;
 }
 
 /** Settings for every folder: what applies to all of them, then each folder's own. */

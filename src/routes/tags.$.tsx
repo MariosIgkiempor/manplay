@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import type { Shareable } from "#/components/item-sharing.tsx";
 import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
+import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { CollectionHeader } from "#/components/page-header.tsx";
 import { HeaderSongSort, useSongSort } from "#/components/selectable-track-list.tsx";
@@ -101,7 +102,7 @@ function TagPage() {
 	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
 	const [ask, setAsk] = useState<Ask | null>(null);
 
-	const tagged = tracks.songs;
+	const tagged = tracks.data;
 	// Until the lists are read again after a rename, the tag and its subtags go by the old name.
 	const listedAs = tracks.listedAs;
 	const tagRow = shareableTag(tags.data ?? [], listedAs);
@@ -186,7 +187,7 @@ function TagPage() {
 					)
 				}
 				title={tagLeaf(name)}
-				meta={<span>{songs(tagged.length)}</span>}
+				meta={!tracks.isPending && !tracks.isError && <span>{songs(tagged.length)}</span>}
 				tracks={sort.sorted}
 				fallbackIcon={<Tag className="size-10" />}
 				onRename={rename}
@@ -201,11 +202,15 @@ function TagPage() {
 			<div className={`${PAGE_LINES} ${PAGE_BODY}`}>
 				{migrate.isError && <ErrorLine>{String(migrate.error)}</ErrorLine>}
 				{own.errorLine}
-				{tagged.length === 0 && !tracks.isPending ? (
-					<NoTagSongs leftOutSubtags={reach === "tagOnly" && subtags.length > 0} />
-				) : (
-					<TagSongList name={name} reach={reach} songs={tagged} sort={sort} />
-				)}
+				<Loaded queries={[tracks]} what="this tag's songs" placeholder={<SongsPlaceholder />}>
+					{() =>
+						tagged.length === 0 ? (
+							<NoTagSongs leftOutSubtags={reach === "tagOnly" && subtags.length > 0} />
+						) : (
+							<TagSongList name={name} reach={reach} songs={tagged} sort={sort} />
+						)
+					}
+				</Loaded>
 			</div>
 			{ask?.kind === "delete" && (
 				<ConfirmDialog
@@ -215,7 +220,7 @@ function TagPage() {
 					onCancel={() => setAsk(null)}
 					onConfirm={() => void destroy()}
 				>
-					It is removed from {songs(withSubtags.songs.length)}
+					It is removed from {songs(withSubtags.data.length)}
 					{subtags.length > 0 && ", and its subtags are deleted with it"}. The songs stay in your
 					library.
 				</ConfirmDialog>
@@ -229,7 +234,7 @@ function TagPage() {
 					onCancel={() => setAsk(null)}
 					onConfirm={() => void move(ask.to)}
 				>
-					“{ask.to}” already exists. {songs(withSubtags.songs.length)} move to it and this tag is
+					“{ask.to}” already exists. {songs(withSubtags.data.length)} move to it and this tag is
 					removed.
 				</ConfirmDialog>
 			)}

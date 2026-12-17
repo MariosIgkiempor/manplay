@@ -143,8 +143,7 @@ export function SubtagClashesPanel() {
 			) : (
 				<div className="space-y-4">
 					<PanelIntro>
-						These songs have more than one subtag of a tag that takes one per song: tagged before
-						the tag took one, or on an older manplay. Keep one; the others come off.
+						These songs have several subtags of a one-per-song tag. Keep one; the others come off.
 					</PanelIntro>
 					{error != null && <ErrorLine>{String(error)}</ErrorLine>}
 					{byGroup(clashes).map(([group, rows]) => (
