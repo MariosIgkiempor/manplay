@@ -1,3 +1,4 @@
+import type { UseQueryResult } from "@tanstack/react-query";
 import {
 	CircleCheck,
 	CircleSlash,
@@ -212,9 +213,25 @@ function sentence(message: string): string {
 	return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
-/** A panel whose thing is still being read, or is no longer in the library. */
-export function NotThere({ what, pending }: { what: string; pending: boolean }) {
-	return pending ? (
+/** A panel whose thing is still being read, could not be read, or is no longer in the library. */
+export function NotThere({
+	what,
+	read,
+}: {
+	what: string;
+	/** The read the thing comes from. */
+	read: Pick<UseQueryResult<unknown>, "isPending" | "isError" | "error" | "refetch">;
+}) {
+	if (read.isError) {
+		return (
+			<ErrorState
+				what={`this ${what}`}
+				error={String(read.error)}
+				onRetry={() => void read.refetch()}
+			/>
+		);
+	}
+	return read.isPending ? (
 		<EmptyState kind="loading" title={`Loading ${what}…`} />
 	) : (
 		<EmptyState kind="gone" title={`${what.charAt(0).toUpperCase()}${what.slice(1)} not found`} />

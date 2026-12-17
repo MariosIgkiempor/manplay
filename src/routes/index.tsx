@@ -4,6 +4,7 @@ import { RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { HeaderMenu } from "#/components/header-menu.tsx";
 import { LibraryEmpty, LibraryList, LibrarySortMenu } from "#/components/library-parts.tsx";
+import { Loaded, SongsPlaceholder, TilesPlaceholder } from "#/components/loaded.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
 import { SearchPalette } from "#/components/search-palette.tsx";
 import { ViewToggle } from "#/components/view-toggle.tsx";
@@ -85,9 +86,9 @@ function Library() {
 				title="Library"
 				titleHint={root.data ?? undefined}
 				meta={
-					libraryEmpty ? undefined : (
+					libraryEmpty || tracks.data === undefined ? undefined : (
 						<>
-							<span>{plural(tracks.data?.length ?? 0, "song")}</span>
+							<span>{plural(tracks.data.length, "song")}</span>
 							<span>{plural(albumCount, "album")}</span>
 						</>
 					)
@@ -120,30 +121,40 @@ function Library() {
 					)
 				}
 			/>
-			{libraryEmpty ? (
-				<div className={PAGE_BODY}>
-					<LibraryEmpty
-						hasRoot={hasRoot}
-						scanning={scanning}
-						onPick={() => scan.mutate("pick")}
-						onRescan={() => scan.mutate("saved")}
-					/>
-				</div>
-			) : (
-				<>
-					<div className={cn(PAGE_SECTIONS, PAGE_BODY)}>
-						<LibraryList
-							view={view}
-							albums={albums}
-							tracks={visible}
-							targetCount={targetCount}
-							sorts={sorts}
-							onOpen={(key) => detail.open({ kind: "album", key })}
-							onOpenArtist={(name) => detail.open({ kind: "artist", name })}
-						/>
-					</div>
-				</>
-			)}
+			<div className={cn(PAGE_SECTIONS, PAGE_BODY)}>
+				<Loaded
+					queries={[tracks, root]}
+					what="your library"
+					placeholder={
+						view === "songs" ? (
+							<SongsPlaceholder />
+						) : (
+							<TilesPlaceholder round={view === "artists"} />
+						)
+					}
+				>
+					{() =>
+						libraryEmpty ? (
+							<LibraryEmpty
+								hasRoot={hasRoot}
+								scanning={scanning}
+								onPick={() => scan.mutate("pick")}
+								onRescan={() => scan.mutate("saved")}
+							/>
+						) : (
+							<LibraryList
+								view={view}
+								albums={albums}
+								tracks={visible}
+								targetCount={targetCount}
+								sorts={sorts}
+								onOpen={(key) => detail.open({ kind: "album", key })}
+								onOpenArtist={(name) => detail.open({ kind: "artist", name })}
+							/>
+						)
+					}
+				</Loaded>
+			</div>
 		</main>
 	);
 }
