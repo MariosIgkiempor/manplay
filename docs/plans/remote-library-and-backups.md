@@ -229,20 +229,26 @@ two devices. R2 checks need a test bucket.
 
 ### PR 5: library-wide settings
 
-- [ ] Depends on: PR 2. Review: no.
-- [ ] Files: new `libsync/settings.rs`, `ops.rs`, `apply.rs`, `snapshot.rs`, `history.rs`,
+- [x] Depends on: PR 2. Review: no.
+- [x] Files: new `libsync/settings.rs`, `ops.rs`, `apply.rs`, `snapshot.rs`, `history.rs`,
       `membership.rs` (`LIBRARY_FORMAT` 3), `lib.rs`, `sync_ignore.rs`, `shared-library.tsx`,
       `analysis-settings.tsx`.
-- [ ] Change: the five settings in the table above go through the log. The first device to update
+- [x] Change: the five settings in the table above go through the log. The first device to update
       writes format 3 and its own values. Renaming the library rewrites `library.json` under the
       lock.
-- [ ] Result: change the key notation on one device and the other follows at its next sync.
+- [x] Result: change the key notation on one device and the other follows at its next sync.
       History shows who changed it. Analysis settings say "For everyone in <library>".
-- [ ] Unit: two devices edit the same setting and agree, leaving keeps the last values as local
+- [x] Unit: two devices edit the same setting and agree, leaving keeps the last values as local
       ones, joining adopts the library's values, and a value that does not parse is ignored.
 - [ ] Live: two devices over WebDAV. Then run the last release against the format 3 library. It
       shows the update message and sends nothing. Record what its manual **Sync** does.
-- [ ] Perf: one sync with nothing to send. Fails if it makes more requests than on `main`.
+      Done: two devices on one shared folder (`FolderStore`, two databases). The last release
+      (330ef31) against a format 3 library, over a folder and over a local WebDAV server, shows
+      "set up by a newer version of manplay" and writes no library data, but its manual **Sync**
+      still copies, updates and deletes (backed up first) song files. Not run: two devices over
+      WebDAV or R2.
+- [x] Perf: one sync with nothing to send. Fails if it makes more requests than on `main`.
+      9 requests here and on `main`.
 
 ### PR 6: song files sync on their own
 
