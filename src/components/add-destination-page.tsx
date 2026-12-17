@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AddR2, AddTailscale } from "#/components/add-destination.tsx";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
 import { Framed } from "#/components/frame.tsx";
+import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
 import { PlaceCrumb } from "#/components/place-crumb.tsx";
@@ -67,12 +68,13 @@ function Heading({ brand, title }: { brand?: Brand | undefined; title: string })
 function Pick() {
 	const navigate = useNavigate();
 	const rekordbox = useRekordbox().status.data;
-	const drives = useUsbDrives().data ?? [];
+	const drives = useUsbDrives().data;
 	const note = (id: DestinationService) => {
 		if (id === "rekordbox" && rekordbox?.path) {
 			return "Already set up";
 		}
-		if (id === "usb") {
+		// Nothing until the drives are read.
+		if (id === "usb" && drives) {
 			return drives.length === 0 ? "None plugged in" : plural(drives.length);
 		}
 		return null;
@@ -207,37 +209,43 @@ function RekordboxStep() {
 
 function UsbStep() {
 	const navigate = useNavigate();
-	const drives = useUsbDrives().data ?? [];
+	const read = useUsbDrives();
 	return (
 		<PlaceFrame header={<Heading brand="usb" title="CDJ USB drive" />}>
-			{drives.length === 0 ? (
-				<EmptyState icon={<Usb />} title="Plug in a USB drive">
-					It shows here, and in your destinations, while it is plugged in.
-				</EmptyState>
-			) : (
-				<Framed>
-					<ul className={WELL_ROWS}>
-						{drives.map((d) => (
-							<li key={d.mount}>
-								<button
-									type="button"
-									onClick={() => void navigate({ to: "/export/usb", search: { mount: d.mount } })}
-									className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40"
-								>
-									<span className="min-w-0 flex-1">
-										<span className="block truncate font-medium text-sm">{d.name}</span>
-										<span className="block truncate text-muted-foreground text-xs">
-											{space(d)}
-											{d.hasLibrary ? "" : ", no rekordbox library yet"}
-										</span>
-									</span>
-									<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-								</button>
-							</li>
-						))}
-					</ul>
-				</Framed>
-			)}
+			<Loaded queries={[read]} what="drives">
+				{(drives) =>
+					drives.length === 0 ? (
+						<EmptyState icon={<Usb />} title="Plug in a USB drive">
+							It shows here, and in your destinations, while it is plugged in.
+						</EmptyState>
+					) : (
+						<Framed>
+							<ul className={WELL_ROWS}>
+								{drives.map((d) => (
+									<li key={d.mount}>
+										<button
+											type="button"
+											onClick={() =>
+												void navigate({ to: "/export/usb", search: { mount: d.mount } })
+											}
+											className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40"
+										>
+											<span className="min-w-0 flex-1">
+												<span className="block truncate font-medium text-sm">{d.name}</span>
+												<span className="block truncate text-muted-foreground text-xs">
+													{space(d)}
+													{d.hasLibrary ? "" : ", no rekordbox library yet"}
+												</span>
+											</span>
+											<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+										</button>
+									</li>
+								))}
+							</ul>
+						</Framed>
+					)
+				}
+			</Loaded>
 		</PlaceFrame>
 	);
 }

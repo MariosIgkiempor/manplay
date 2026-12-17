@@ -11,12 +11,10 @@ const META = {
 
 interface Props {
 	state: SyncState;
-	/** Show the text label next to the icon. */
-	showLabel?: boolean;
 	className?: string;
 }
 
-export function SyncBadge({ state, showLabel = false, className }: Props) {
+export function SyncBadge({ state, className }: Props) {
 	const { songs } = useDevice();
 	// Songs that are only streamed are on their destination already.
 	if (state === "none" || songs === "streamed") {
@@ -31,7 +29,6 @@ export function SyncBadge({ state, showLabel = false, className }: Props) {
 			className={cn("inline-flex items-center gap-1 text-xs", tone, className)}
 		>
 			<Icon className="size-4" />
-			{showLabel && <span>{label}</span>}
 		</span>
 	);
 }

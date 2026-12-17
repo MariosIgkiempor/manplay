@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowDownToLine, History, RefreshCw, ScrollText, TriangleAlert } from "lucide-react";
 import { JobPills } from "#/components/job-pills.tsx";
+import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { ErrorLine, Page } from "#/components/page.tsx";
 import { PhoneLink, PhoneRows } from "#/components/phone/phone-rows.tsx";
 import { StatusNotices } from "#/components/status-notices.tsx";
@@ -35,33 +36,45 @@ function lastSyncText(last: { at: number; error: string | null } | null): string
 
 /** What waits to be sent, how the last sync went, and the button that syncs now. */
 function SharedLibraryRows() {
-	const last = useLibrarySyncStatus().data?.last ?? null;
-	const problem = last?.error ? describeError(last.error) : null;
-	const unsent = useUnsentChanges().data ?? 0;
+	const status = useLibrarySyncStatus();
+	const unsentRead = useUnsentChanges();
 	const syncNow = useSyncLibraryNow();
 	return (
 		<PhoneRows title="Shared library">
-			<div className="space-y-3 px-4 py-3">
-				<p className="text-sm">{waitingText(unsent)}</p>
-				<div className="flex items-center justify-between gap-3">
-					<span className="text-muted-foreground text-sm">{lastSyncText(last)}</span>
-					<Button
-						variant="outline"
-						className="h-11"
-						disabled={syncNow.isPending}
-						onClick={() => syncNow.mutate()}
-					>
-						<RefreshCw /> Sync now
-					</Button>
-				</div>
-				{problem && (
-					<div>
-						<ErrorLine>{problem.title}</ErrorLine>
-						{problem.detail && <p className="text-muted-foreground text-sm">{problem.detail}</p>}
-					</div>
-				)}
-				{syncNow.isError && <ErrorLine>{String(syncNow.error)}</ErrorLine>}
-			</div>
+			<Loaded
+				queries={[status, unsentRead]}
+				what="the shared library"
+				placeholder={<ListPlaceholder rows={1} />}
+			>
+				{({ last }, unsent) => {
+					const problem = last?.error ? describeError(last.error) : null;
+					return (
+						<div className="space-y-3 px-4 py-3">
+							<p className="text-sm">{waitingText(unsent)}</p>
+							<div className="flex items-center justify-between gap-3">
+								<span className="text-muted-foreground text-sm">{lastSyncText(last)}</span>
+								<Button
+									variant="outline"
+									className="h-11"
+									disabled={syncNow.isPending}
+									onClick={() => syncNow.mutate()}
+								>
+									<RefreshCw /> Sync now
+								</Button>
+							</div>
+							{problem && (
+								<div>
+									<ErrorLine>{problem.title}</ErrorLine>
+									{problem.detail && (
+										<p className="text-muted-foreground text-sm">{problem.detail}</p>
+									)}
+								</div>
+							)}
+							{syncNow.isError && <ErrorLine>{String(syncNow.error)}</ErrorLine>}
+						</div>
+					);
+				}}
+			</Loaded>
 		</PhoneRows>
 	);
 }

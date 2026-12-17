@@ -1,5 +1,19 @@
 import { useMutationState } from "@tanstack/react-query";
-import { CircleAlert, PanelRight, Undo2 } from "lucide-react";
+import {
+	CircleAlert,
+	Clock,
+	Disc3,
+	Download,
+	Library,
+	ListMusic,
+	type LucideIcon,
+	Mic2,
+	PanelRight,
+	Search,
+	SquareCheck,
+	TriangleAlert,
+	Undo2,
+} from "lucide-react";
 import { type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { JobPills } from "#/components/job-pills.tsx";
@@ -16,11 +30,36 @@ import { keyLabel } from "#/lib/platform.ts";
 import { SCAN_KEY, SYNC_KEY } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
 
-/** A labelled value in a status bar. */
+/** The mark of each figure the status bar shows; a figure without one keeps its words. */
+const STAT_ICONS: Readonly<Record<string, LucideIcon>> = {
+	Songs: ListMusic,
+	Albums: Disc3,
+	Artists: Mic2,
+	Releases: Disc3,
+	Duration: Clock,
+	Selected: SquareCheck,
+	Picked: SquareCheck,
+	Matching: Search,
+	Issues: TriangleAlert,
+	"New tracks": Download,
+	"In library": Library,
+};
+
+/** A figure in a status bar: its mark and the value, named on hover. */
 export function Stat({ label, value }: { label: string; value: number | string }) {
+	const Icon = STAT_ICONS[label];
+	if (!Icon) {
+		return (
+			<span>
+				{label}: <span className="text-foreground">{value}</span>
+			</span>
+		);
+	}
 	return (
-		<span>
-			{label}: <span className="text-foreground">{value}</span>
+		<span data-hint={label} className="inline-flex items-center gap-1 tabular-nums">
+			<Icon aria-hidden className="size-3.5" />
+			<span className="sr-only">{label}: </span>
+			<span className="text-foreground">{value}</span>
 		</span>
 	);
 }

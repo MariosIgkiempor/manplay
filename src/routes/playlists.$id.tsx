@@ -4,6 +4,7 @@ import { ListMusic, ListX, X } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
+import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { CollectionHeader } from "#/components/page-header.tsx";
 import {
@@ -77,12 +78,14 @@ function PlaylistPage() {
 				sort={<HeaderSongSort songs={list.length} sort={sort} />}
 				title={title}
 				meta={
-					<>
-						<span>
-							{list.length} {list.length === 1 ? "song" : "songs"}
-						</span>
-						{seconds >= 1 && <span>{duration(seconds)}</span>}
-					</>
+					tracks.data && (
+						<>
+							<span>
+								{list.length} {list.length === 1 ? "song" : "songs"}
+							</span>
+							{seconds >= 1 && <span>{duration(seconds)}</span>}
+						</>
+					)
 				}
 				tracks={sort.sorted}
 				fallbackIcon={<ListMusic className="size-10" />}
@@ -109,44 +112,50 @@ function PlaylistPage() {
 				{[remove, rename, destroy, exportName].map(
 					(m) => m.isError && <ErrorLine key={m.submittedAt}>{String(m.error)}</ErrorLine>,
 				)}
-				{list.length === 0 && !tracks.isPending ? (
-					<EmptyState icon={<ListMusic />} title="This playlist is empty">
-						Right-click songs in the library to add them.
-					</EmptyState>
-				) : (
-					<SelectableTrackList
-						tracks={list}
-						listOrder="Playlist order"
-						sort={sort.sort}
-						onSortChange={sort.setSort}
-						hideSortMenu
-						menuExtra={(ts) => [
-							{
-								label:
-									ts.length === 1 ? "Remove from playlist" : `Remove ${ts.length} from playlist`,
-								icon: <ListX />,
-								destructive: true,
-								onSelect: () => remove.mutate(ts.map((t) => t.id)),
-							},
-						]}
-						renderAction={(t) => (
-							// Shown on hover or focus, so a long playlist is not a column of "Remove".
-							<Button
-								variant="ghost"
-								size="icon-sm"
-								aria-label={`Remove ${t.title} from playlist`}
-								data-hint="Remove from playlist"
-								className="text-muted-foreground opacity-0 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
-								onClick={(e) => {
-									e.stopPropagation();
-									remove.mutate([t.id]);
-								}}
-							>
-								<X />
-							</Button>
-						)}
-					/>
-				)}
+				<Loaded queries={[tracks]} what="this playlist" placeholder={<SongsPlaceholder />}>
+					{() =>
+						list.length === 0 ? (
+							<EmptyState icon={<ListMusic />} title="This playlist is empty">
+								Right-click songs in the library to add them.
+							</EmptyState>
+						) : (
+							<SelectableTrackList
+								tracks={list}
+								listOrder="Playlist order"
+								sort={sort.sort}
+								onSortChange={sort.setSort}
+								hideSortMenu
+								menuExtra={(ts) => [
+									{
+										label:
+											ts.length === 1
+												? "Remove from playlist"
+												: `Remove ${ts.length} from playlist`,
+										icon: <ListX />,
+										destructive: true,
+										onSelect: () => remove.mutate(ts.map((t) => t.id)),
+									},
+								]}
+								renderAction={(t) => (
+									// Shown on hover or focus, so a long playlist is not a column of "Remove".
+									<Button
+										variant="ghost"
+										size="icon-sm"
+										aria-label={`Remove ${t.title} from playlist`}
+										data-hint="Remove from playlist"
+										className="text-muted-foreground opacity-0 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
+										onClick={(e) => {
+											e.stopPropagation();
+											remove.mutate([t.id]);
+										}}
+									>
+										<X />
+									</Button>
+								)}
+							/>
+						)
+					}
+				</Loaded>
 			</div>
 			{confirming && (
 				<ConfirmDialog

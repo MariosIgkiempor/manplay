@@ -110,10 +110,7 @@ const TOKEN_TONE: Record<TokenTone, string> = {
 	plain: "bg-muted text-muted-foreground",
 };
 
-/**
- * A phrase of the summary that takes the reader to the changes it counts. A link, not a button,
- * so a long phrase wraps with the sentence around it.
- */
+/** A count in the summary that takes the reader to the changes it counts. */
 function Token({
 	tone,
 	anchor,
@@ -131,7 +128,7 @@ function Token({
 				jumpTo(anchor);
 			}}
 			className={cn(
-				"box-decoration-clone rounded-md px-1.5 py-0.5 font-semibold outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring/60",
+				"whitespace-nowrap rounded-md px-1.5 py-0.5 font-medium outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring/60",
 				TOKEN_TONE[tone],
 			)}
 		>
@@ -140,22 +137,49 @@ function Token({
 	);
 }
 
-/** What one place gets, as tokens: "3 new songs, tag edits on 2 songs". */
-function placePhrases(lines: readonly OutcomeLine[], place: Place, targetId: number | null) {
-	return phrasesFor(lines, place).map((p: Phrase) => (
-		<Token
-			key={p.section}
-			tone={p.removes ? "remove" : place}
-			anchor={anchorOf(place, targetId, p.section)}
-		>
-			{p.text}
-		</Token>
-	));
+/** One place and what it gets, a token per kind of change. */
+function PlaceSummary({
+	place,
+	name,
+	note,
+	targetId,
+	lines,
+}: {
+	place: Place;
+	name: string;
+	note?: string | undefined;
+	targetId: number | null;
+	lines: readonly OutcomeLine[];
+}) {
+	const phrases = phrasesFor(lines, place);
+	return (
+		<div>
+			<p className="font-semibold">
+				<span className={PLACE_TONE[place].text}>{name}</span>
+				{note && <span className="font-normal text-muted-foreground"> {note}</span>}
+			</p>
+			{phrases.length > 0 ? (
+				<div className="mt-1.5 flex flex-wrap gap-1.5">
+					{phrases.map((p: Phrase) => (
+						<Token
+							key={`${p.section}-${p.text}`}
+							tone={p.removes ? "remove" : place}
+							anchor={anchorOf(place, targetId, p.section)}
+						>
+							{p.text}
+						</Token>
+					))}
+				</div>
+			) : (
+				<p className="text-muted-foreground">No changes</p>
+			)}
+		</div>
+	);
 }
 
 /**
- * The review in a few sentences: what your library gets, what each destination gets, what needs
- * the user, and what stays as it is. Every count is a phrase that jumps to its changes.
+ * The review at a glance: what your library gets, what each destination gets, what needs the
+ * user, and what stays as it is. Every count jumps to its changes.
  */
 export function OutcomeSummary({
 	outcome,
@@ -166,68 +190,59 @@ export function OutcomeSummary({
 }) {
 	const names = destinations.map((d) => d.name);
 	const from = names.length === 1 ? names[0] : "your destinations";
-	const here = placePhrases(outcome.lines, "here", null);
 	const sharing = destinations.filter((d) => d.sharesLibrary).map((d) => d.name);
 	const questions = outcome.questions.length;
 	const left = outcome.leftAlone.length;
 	const skipped = outcome.skipped.length;
 	return (
-		<div className="space-y-2 text-[15px] leading-8">
-			<p>
-				<strong className={PLACE_TONE.here.text}>Your library</strong>{" "}
-				{here.length > 0 ? (
-					<>
-						gets {joined(here)} from {from}.
-					</>
-				) : (
-					"stays as it is."
-				)}
-			</p>
-			{destinations.map((d) => {
-				const there = placePhrases(
-					linesFor(outcome.lines, "there", { targetId: d.targetId }),
-					"there",
-					d.targetId,
-				);
-				return (
-					<p key={d.targetId}>
-						<strong className={PLACE_TONE.there.text}>{d.name}</strong>{" "}
-						{there.length > 0 ? <>gets {joined(there)}.</> : "stays as it is."}
-					</p>
-				);
-			})}
+		<div className="space-y-4 text-sm">
+			<PlaceSummary
+				place="here"
+				name="Your library"
+				note={`from ${from}`}
+				targetId={null}
+				lines={outcome.lines}
+			/>
+			{destinations.map((d) => (
+				<PlaceSummary
+					key={d.targetId}
+					place="there"
+					name={d.name}
+					targetId={d.targetId}
+					lines={linesFor(outcome.lines, "there", { targetId: d.targetId })}
+				/>
+			))}
 			{questions > 0 && (
-				<p>
+				<div>
 					<Token tone="warn" anchor={QUESTIONS_ANCHOR}>
-						{plural(questions, "song")}
-					</Token>{" "}
-					{questions === 1 ? "was" : "were"} edited on both sides: choose which copy stays.
-				</p>
+						{plural(questions, "song")} edited on both sides
+					</Token>
+					<p className="mt-1.5 text-muted-foreground">Choose which copy stays.</p>
+				</div>
 			)}
 			{(left > 0 || skipped > 0) && (
-				<p className="text-muted-foreground text-sm leading-7">
+				<div className="space-y-1.5 text-muted-foreground">
 					{left > 0 && (
-						<>
+						<p>
 							<Token tone="plain" anchor={LEFT_ANCHOR}>
 								{plural(left, "file")}
 							</Token>{" "}
-							only on {from} {left === 1 ? "stays" : "stay"} there.{" "}
-						</>
+							only on {from} {left === 1 ? "stays" : "stay"} there.
+						</p>
 					)}
 					{skipped > 0 && (
-						<>
+						<p>
 							<Token tone="plain" anchor={SKIPPED_ANCHOR}>
 								{plural(skipped, "change")}
 							</Token>{" "}
 							skipped this time.
-						</>
+						</p>
 					)}
-				</p>
+				</div>
 			)}
 			{sharing.length > 0 && (
-				<p className="text-muted-foreground text-sm leading-6">
-					Playlists, Tag Database tags, BPM, key and waveforms sync with {joined(sharing)} on their
-					own. What came in is on{" "}
+				<p className="text-muted-foreground text-xs leading-5">
+					Playlists, tags and analysis sync with {joined(sharing)} on their own. See{" "}
 					<Link to="/changes" className="underline underline-offset-2 hover:text-foreground">
 						Changes
 					</Link>
@@ -674,7 +689,7 @@ function QuestionRow({
 					</div>
 					<p className="text-muted-foreground text-xs">
 						{a.kind === "merge"
-							? "Both sides changed the same tags. Choose which value stays; the file with them goes to both sides."
+							? "Both sides changed these tags. Pick a value for each."
 							: `${a.note ?? "Both copies of the file changed since the last sync"}.`}
 					</p>
 				</div>
