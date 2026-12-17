@@ -254,6 +254,7 @@ mod tests {
             edited: Edited::default(),
             added_at,
             file_state: crate::db::FileState::Here,
+            kept: true,
         }
     }
 

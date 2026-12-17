@@ -1,5 +1,6 @@
 import type { PlayerApi } from "#/context/player-context.ts";
 import type { Track } from "#/lib/api.ts";
+import { setPhonePlayer } from "#/lib/phone-player-open.ts";
 import { setWaveformShown } from "#/lib/use-waveform-shown.ts";
 
 /**
@@ -13,6 +14,7 @@ export function loadForEditing(
 	tracks: readonly Track[],
 ) {
 	setWaveformShown(true);
+	setPhonePlayer({ open: true, view: "deck" });
 	if (player.current?.id === song.id) {
 		return;
 	}

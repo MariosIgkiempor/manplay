@@ -6,6 +6,7 @@
 //! A file is named by the song's audio (`audio_fp`), so a rename on the destination does not
 //! fetch it again. Only this module deletes files here, and only inside the cache folder.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::SystemTime;
@@ -85,43 +86,115 @@ fn is_pinned(file: &Path) -> bool {
         .map_or(true, |pinned| pinned.iter().any(|p| p == file))
 }
 
-/// The cache folder.
+/// The name of the file of the song with audio `audio_fp` and file extension `ext`, or `None` when
+/// either is not something a file name can safely hold (both come from other devices through the
+/// shared library).
+pub fn file_name(audio_fp: &str, ext: &str) -> Option<String> {
+    let fp_ok = !audio_fp.is_empty()
+        && audio_fp.len() <= 128
+        && audio_fp
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == ':');
+    let ext_ok =
+        !ext.is_empty() && ext.len() <= 8 && ext.chars().all(|c| c.is_ascii_alphanumeric());
+    (fp_ok && ext_ok).then(|| {
+        format!(
+            "{}.{}",
+            audio_fp.replace(':', "_"),
+            ext.to_ascii_lowercase()
+        )
+    })
+}
+
+/// The cache folder, and beside it the files a device without a library folder keeps.
 #[derive(Debug, Clone)]
 pub struct StreamCache {
     dir: PathBuf,
+    /// Files kept for good: never trimmed, and not in the cache folder, which an iPhone may
+    /// empty on its own.
+    kept: PathBuf,
 }
 
 impl StreamCache {
-    pub fn new(dir: PathBuf) -> Self {
-        Self { dir }
+    pub fn new(dir: PathBuf, kept: PathBuf) -> Self {
+        Self { dir, kept }
+    }
+
+    pub fn kept_dir(&self) -> &Path {
+        &self.kept
+    }
+
+    fn kept_file(&self, audio_fp: &str, ext: &str) -> Option<PathBuf> {
+        Some(self.kept.join(file_name(audio_fp, ext)?)).filter(|file| file.is_file())
+    }
+
+    /// The names of the files kept here.
+    pub fn kept_names(&self) -> HashSet<String> {
+        std::fs::read_dir(&self.kept)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|name| !name.ends_with(PART))
+            .collect()
+    }
+
+    /// Moves a cached song to the files kept here.
+    pub fn keep(&self, audio_fp: &str, ext: &str) -> Result<(), Error> {
+        if self.kept_file(audio_fp, ext).is_some() {
+            return Ok(());
+        }
+        let name =
+            file_name(audio_fp, ext).ok_or_else(|| Error::Msg("this song cannot be kept".into()))?;
+        std::fs::create_dir_all(&self.kept)?;
+        Ok(std::fs::rename(self.dir.join(&name), self.kept.join(&name))?)
+    }
+
+    /// Moves a kept song back to the cache, where it counts as just played.
+    pub fn release(&self, audio_fp: &str, ext: &str) -> Result<(), Error> {
+        match file_name(audio_fp, ext) {
+            Some(name) => self.release_file(&name),
+            None => Ok(()),
+        }
+    }
+
+    fn release_file(&self, name: &str) -> Result<(), Error> {
+        let from = self.kept.join(name);
+        if !from.is_file() {
+            return Ok(());
+        }
+        let to = self.dir.join(name);
+        std::fs::rename(from, &to)?;
+        let _ = std::fs::File::options()
+            .write(true)
+            .open(to)
+            .and_then(|file| file.set_modified(SystemTime::now()));
+        Ok(())
+    }
+
+    /// [`release`](Self::release)s every kept file whose name is not in `wanted`.
+    pub fn release_all_but(&self, wanted: &HashSet<String>) -> Result<(), Error> {
+        for name in self.kept_names().difference(wanted) {
+            self.release_file(name)?;
+        }
+        Ok(())
     }
 
     pub fn dir(&self) -> &Path {
         &self.dir
     }
 
-    /// Where the file of the song with audio `audio_fp` and file extension `ext` is kept, or
-    /// `None` when either is not something a file name can safely hold (both come from other
-    /// devices through the shared library).
+    /// Where the file of the song with audio `audio_fp` and file extension `ext` is cached (see
+    /// [`file_name`]).
     pub fn file_for(&self, audio_fp: &str, ext: &str) -> Option<PathBuf> {
-        let fp_ok = !audio_fp.is_empty()
-            && audio_fp.len() <= 128
-            && audio_fp
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == ':');
-        let ext_ok =
-            !ext.is_empty() && ext.len() <= 8 && ext.chars().all(|c| c.is_ascii_alphanumeric());
-        (fp_ok && ext_ok).then(|| {
-            self.dir.join(format!(
-                "{}.{}",
-                audio_fp.replace(':', "_"),
-                ext.to_ascii_lowercase()
-            ))
-        })
+        Some(self.dir.join(file_name(audio_fp, ext)?))
     }
 
-    /// The cached file, if it is there; it then counts as just played.
+    /// The kept or cached file, if it is there; a cached one then counts as just played.
     pub fn cached(&self, audio_fp: &str, ext: &str) -> Option<PathBuf> {
+        if let Some(kept) = self.kept_file(audio_fp, ext) {
+            return Some(kept);
+        }
         let file = self.file_for(audio_fp, ext)?;
         let opened = std::fs::File::options().write(true).open(&file).ok()?;
         if let Err(e) = opened.set_modified(SystemTime::now()) {
@@ -130,9 +203,10 @@ impl StreamCache {
         Some(file)
     }
 
-    /// The cached file, if it is there, without counting it as played (for its cover).
+    /// The kept or cached file, if it is there, without counting it as played (for its cover).
     pub fn peek(&self, audio_fp: &str, ext: &str) -> Option<PathBuf> {
-        self.file_for(audio_fp, ext).filter(|file| file.is_file())
+        self.kept_file(audio_fp, ext)
+            .or_else(|| self.file_for(audio_fp, ext).filter(|file| file.is_file()))
     }
 
     /// Keeps the cache files of these songs (`(audio_fp, extension)`), downloaded or not yet,
@@ -223,8 +297,8 @@ mod tests {
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("dir");
-        StreamCache::new(dir)
+        std::fs::create_dir_all(dir.join("cache")).expect("dir");
+        StreamCache::new(dir.join("cache"), dir.join("kept"))
     }
 
     /// A cached file of `size` bytes last used `age` seconds ago.
@@ -242,7 +316,7 @@ mod tests {
 
     #[test]
     fn a_file_name_is_made_only_of_what_a_file_name_can_hold() {
-        let cache = StreamCache::new(PathBuf::from("/cache"));
+        let cache = StreamCache::new(PathBuf::from("/cache"), PathBuf::from("/kept"));
         let cases: [(&str, &str, Option<&str>); 7] = [
             ("a1:00ff", "mp3", Some("/cache/a1_00ff.mp3")),
             ("a1:00ff", "FLAC", Some("/cache/a1_00ff.flac")),
@@ -318,6 +392,27 @@ mod tests {
         assert!(first.exists(), "played just now");
         assert!(!second.exists());
         assert_eq!(cache.cached("a1:09", "mp3"), None, "not cached");
+    }
+
+    #[test]
+    fn a_kept_song_outlives_the_cache_and_goes_back_to_it_when_let_go() {
+        let cache = cache("kept");
+        put(&cache, "a1:01", 100, 300);
+        put(&cache, "a1:02", 100, 200);
+        cache.keep("a1:01", "mp3").expect("keep");
+        assert_eq!(cache.usage(0).used, 100, "a kept song is not in the cache");
+        cache.empty().expect("empty");
+        let kept = cache.peek("a1:01", "mp3").expect("still here");
+        assert!(kept.starts_with(cache.kept_dir()));
+        assert_eq!(cache.cached("a1:01", "mp3"), Some(kept));
+        assert_eq!(cache.peek("a1:02", "mp3"), None);
+
+        cache.release_all_but(&HashSet::from(["a1_01.mp3".to_owned()])).expect("wanted");
+        assert_eq!(cache.kept_names().len(), 1);
+        cache.release("a1:01", "mp3").expect("release");
+        assert!(cache.kept_names().is_empty());
+        assert_eq!(cache.cached("a1:01", "mp3"), cache.file_for("a1:01", "mp3"));
+        assert!(cache.keep("a1:09", "mp3").is_err(), "nothing to keep");
     }
 
     #[test]

@@ -1,0 +1,21 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "app": {
+    "windows": [
+      {
+        "title": "manplay",
+        "backgroundColor": "#0e1012"
+      }
+    ],
+    "security": {
+      "assetProtocol": { "enable": true, "scope": ["$APPCACHE/**", "$APPDATA/**"] }
+    }
+  },
+  "bundle": {
+    "targets": [],
+    "createUpdaterArtifacts": false,
+    "externalBin": [],
+    "resources": {},
+    "iOS": { "minimumSystemVersion": "16.0" }
+  }
+}

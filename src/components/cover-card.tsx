@@ -14,6 +14,7 @@ import {
 	pathArtUrl,
 	pickCoverFile,
 	pickerReadImage,
+	pickPhonePicture,
 	type ReleaseId,
 	type TagPaths,
 } from "#/lib/api.ts";
@@ -26,7 +27,13 @@ import {
 	downloadStage,
 	optionCaption,
 } from "#/lib/cover-choice.ts";
-import { useCoverSearch, useLookupCoverSet, useServices, useTagsSetCover } from "#/lib/queries.ts";
+import {
+	useCoverSearch,
+	useDevice,
+	useLookupCoverSet,
+	useServices,
+	useTagsSetCover,
+} from "#/lib/queries.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -78,6 +85,7 @@ export function CoverCard({
 	const [problem, setProblem] = useState<string | null>(null);
 	const picked = usePickedCover(setProblem);
 	const [dragging, setDragging] = useState(false);
+	const device = useDevice();
 	const busy = setFile.isPending || setRelease.isPending;
 
 	const finish = (report: { failed: readonly { error: string }[] }) => {
@@ -97,13 +105,8 @@ export function CoverCard({
 		}
 	};
 	const upload = async () => {
-		const path = await pickCoverFile(COVER_EXTENSIONS);
-		if (path === null) {
-			return;
-		}
 		try {
-			const image = await pickerReadImage(path);
-			applyFile(new Blob([image], { type: coverTypeOf(path) ?? "" }));
+			applyFile(await (device.drives === "picked" ? pickPhonePicture() : pickPictureFile()));
 		} catch (e) {
 			fail(e);
 		}
@@ -221,6 +224,14 @@ export function CoverCard({
 			</div>
 		</div>
 	);
+}
+
+/** A picture from this computer's files; null when cancelled. */
+async function pickPictureFile(): Promise<Blob | null> {
+	const path = await pickCoverFile(COVER_EXTENSIONS);
+	return path === null
+		? null
+		: new Blob([await pickerReadImage(path)], { type: coverTypeOf(path) ?? "" });
 }
 
 /** The album a song belongs to, with every song of it, for "this song or all of them". */

@@ -297,7 +297,11 @@ function createUsbExportDriver(events: ReturnType<typeof createEventBus>) {
  */
 export function installFakeBackend(tutorialStart?: ChapterId): void {
 	const scenario = tutorialStart === undefined ? readScenario() : "tutorial";
-	const backend = createFakeBackend(scenario, tutorialStart);
+	const backend = createFakeBackend(
+		scenario,
+		tutorialStart,
+		/iPhone/.test(navigator.userAgent) ? "iphone" : "computer",
+	);
 	const events = createEventBus();
 	const handle: HarnessHandle = {
 		scenario,

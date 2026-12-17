@@ -35,6 +35,9 @@ const NO_RULES = {
 
 const READS: [name: string, read: () => Promise<unknown>][] = [
 	["listTracks", () => api.listTracks()],
+	["thisDevice", () => api.thisDevice()],
+	["unsentChanges", () => api.unsentChanges()],
+	["systemPlayer.state", () => api.systemPlayer.state()],
 	["analysisSettings", () => api.analysisSettings()],
 	["analysisFailures", () => api.analysisFailures()],
 	["getLibraryRoot", () => api.getLibraryRoot()],

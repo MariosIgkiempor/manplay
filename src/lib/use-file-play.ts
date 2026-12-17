@@ -27,6 +27,7 @@ function looseTrack(row: TreeRow, path: string): Track {
 		edited: { bpm: false, key: false, grid: false },
 		addedAt: 0,
 		fileState: "here",
+		kept: false,
 	};
 }
 

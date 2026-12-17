@@ -11,6 +11,100 @@ import {
 
 const int = z.number().int();
 
+// ---- this device -----------------------------------------------------------
+
+/** What this device can do (`device::Device`). */
+export const deviceSchema = z.object({
+	/** Songs are in a library folder here, or all of them are streamed. */
+	songs: z.enum(["folder", "streamed"]),
+	/** USB drives are listed by the system, or picked by the person in the system's picker. */
+	drives: z.enum(["listed", "picked"]),
+	/** The page plays the sound, or the system's player does. */
+	player: z.enum(["page", "native"]),
+	converts: z.boolean(),
+	updatesItself: z.boolean(),
+});
+
+export type Device = z.infer<typeof deviceSchema>;
+
+export async function thisDevice(): Promise<Device> {
+	return deviceSchema.parse(await invoke("device"));
+}
+
+/** How many of this device's edits the shared library does not have yet. */
+export async function unsentChanges(): Promise<number> {
+	return int.parse(await invoke("unsent_changes"));
+}
+
+/** Opens an address in the app it belongs to; false when no app takes it. Phones only. */
+export async function openInApp(url: string): Promise<boolean> {
+	return z.boolean().parse(await invoke("phone_open_url", { url }));
+}
+
+// ---- the system's player ---------------------------------------------------
+
+/** How the system's player stands (`player::PlayerState`). */
+export const playerStateSchema = z.object({
+	/** The songs in the queue, by track id. */
+	queue: z.array(int),
+	index: int.nonnegative(),
+	playing: z.boolean(),
+	position: z.number(),
+	duration: z.number(),
+	error: z.string().nullable(),
+	/** Another value for each song loaded. */
+	key: int.nullable(),
+});
+
+export type SystemPlayerState = z.infer<typeof playerStateSchema>;
+
+/** What the system's player needs of each song (`player::QueuedSong`). */
+function queuedSongs(queue: readonly Track[]) {
+	return queue.map(({ id, path, title, artist, album, durationMs, fileState }) => ({
+		id,
+		path,
+		title,
+		artist,
+		album,
+		durationMs,
+		fileState,
+	}));
+}
+
+/** The system's player, on a device whose page does not play the sound itself. */
+export const systemPlayer = {
+	play: async (queue: readonly Track[], index: number, at: number, play: boolean) => {
+		await invoke("player_play", { queue: queuedSongs(queue), index, at, play });
+	},
+	setQueue: async (queue: readonly Track[], index: number) => {
+		await invoke("player_set_queue", { queue: queuedSongs(queue), index });
+	},
+	next: async () => {
+		await invoke("player_next");
+	},
+	previous: async () => {
+		await invoke("player_previous");
+	},
+	resume: async () => {
+		await invoke("player_resume");
+	},
+	pause: async () => {
+		await invoke("player_pause");
+	},
+	seek: async (to: number) => {
+		await invoke("player_seek", { to });
+	},
+	state: async (): Promise<SystemPlayerState> =>
+		playerStateSchema.parse(await invoke("player_state")),
+	onState: (handler: (state: SystemPlayerState) => void): Promise<() => void> =>
+		listen("player-state", (e) => {
+			const parsed = playerStateSchema.safeParse(e.payload);
+			if (parsed.success) {
+				handler(parsed.data);
+			}
+		}),
+} as const;
+
 // ---- tracks ---------------------------------------------------------------
 
 /** Whether a song's file is in the library folder or the song plays from the shared library's
@@ -43,6 +137,8 @@ const trackSchema = z.object({
 	/** Unix seconds the song came into the library. */
 	addedAt: int,
 	fileState: fileStateSchema,
+	/** A streamed song whose file stays on a device that has no library folder. */
+	kept: z.boolean().default(false),
 });
 
 export type Track = z.infer<typeof trackSchema>;
@@ -2773,6 +2869,22 @@ export type UsbLibrary = z.infer<typeof usbLibrarySchema>;
 
 export async function usbDrives(): Promise<UsbDrive[]> {
 	return z.array(usbDriveSchema).parse(await invoke("usb_drives"));
+}
+
+/** Asks for a drive in the phone's own picker; it is listed from then on. Null when cancelled. */
+export async function pickUsbDrive(): Promise<UsbDrive | null> {
+	return usbDriveSchema.nullable().parse(await invoke("phone_pick_drive"));
+}
+
+/** Stops listing a drive picked with `pickUsbDrive`. */
+export async function forgetUsbDrive(mount: string): Promise<void> {
+	await invoke("phone_forget_drive", { mount });
+}
+
+/** A picture picked in the phone's own picker, always a JPEG; null when cancelled. */
+export async function pickPhonePicture(): Promise<Blob | null> {
+	const bytes = z.instanceof(ArrayBuffer).parse(await invoke("phone_pick_picture"));
+	return bytes.byteLength > 0 ? new Blob([bytes], { type: "image/jpeg" }) : null;
 }
 
 /** A library on a drive that can be browsed, besides its main list. */

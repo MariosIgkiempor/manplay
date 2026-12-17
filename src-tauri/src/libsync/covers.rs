@@ -255,6 +255,17 @@ pub async fn transfer<S: ChunkStore>(
     Ok(out)
 }
 
+/// The picture called `name`, when it is on the destination and is what its name says.
+pub async fn fetch<S: ChunkStore>(
+    store: &S,
+    name: &CoverBackupName,
+) -> Result<Option<Vec<u8>>, Error> {
+    Ok(store
+        .read_meta(&place(name.as_str()))
+        .await?
+        .filter(|bytes| bytes.len() <= MAX_BYTES && name.names(bytes)))
+}
+
 /// The pictures the songs' covers are, by name, whatever device has them.
 fn named(conn: &Connection) -> Result<BTreeSet<String>, Error> {
     let mut stmt = conn.prepare("SELECT val FROM op_state WHERE e = ?1 AND f = ?2")?;

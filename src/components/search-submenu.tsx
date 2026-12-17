@@ -1,6 +1,7 @@
-import { MenuItem, MenuSub, MenuSubContent, MenuSubTrigger } from "@ui-sdk/react/menu";
+import { MenuItem, MenuSub, MenuSubTrigger } from "@ui-sdk/react/menu";
 import { Check, ChevronRight, Plus } from "lucide-react";
 import { type ComponentType, useCallback, useRef, useState } from "react";
+import { SubmenuPopup } from "#/components/ui/popup.tsx";
 import { menuItem, popup, submenuTrigger } from "#/lib/menu-styles.ts";
 
 export interface SearchItem {
@@ -102,7 +103,7 @@ export function SearchSubmenu({
 				</span>
 				<ChevronRight className="size-4" />
 			</MenuSubTrigger>
-			<MenuSubContent align="start" sideOffset={4} alignOffset={0} className={`${popup} w-56`}>
+			<SubmenuPopup className={`${popup} w-56`}>
 				<input
 					ref={focusOnMount}
 					value={query}
@@ -152,7 +153,7 @@ export function SearchSubmenu({
 						<div className="px-2 py-1.5 text-muted-foreground">{emptyHint}</div>
 					)}
 				</div>
-			</MenuSubContent>
+			</SubmenuPopup>
 		</MenuSub>
 	);
 }

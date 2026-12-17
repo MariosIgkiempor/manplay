@@ -165,7 +165,7 @@ pub fn trash_copies(
 ) -> Result<TrashReport, Error> {
     let (ok, skipped) = verify(root, groups, converted_from);
     if !ok.is_empty() {
-        trash::delete_all(&ok).map_err(|e| Error::Msg(format!("could not move to Trash: {e}")))?;
+        crate::recycle::delete_all(&ok).map_err(|e| Error::Msg(format!("could not move to Trash: {e}")))?;
     }
     Ok(TrashReport {
         trashed: ok.iter().map(|p| p.display().to_string()).collect(),

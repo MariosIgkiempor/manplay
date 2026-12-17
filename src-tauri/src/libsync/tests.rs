@@ -3101,6 +3101,7 @@ async fn every_waveform_moves_after_a_sync_however_many() {
         &Misses::default(),
         20,
         std::time::Duration::ZERO,
+        waveforms::Wanted::All,
         report,
     )
     .await
@@ -3123,9 +3124,29 @@ async fn every_waveform_moves_after_a_sync_however_many() {
     assert!(run(&b, &store).await.error.is_none());
     let misses = Misses::default();
     assert_eq!(waveforms::fill_pending(&b, &misses).expect("count"), 45);
-    let down = waveforms::transfer(&b, &store, &misses, 20, std::time::Duration::ZERO, |_| {})
-        .await
-        .expect("download");
+    let left = waveforms::transfer(
+        &b,
+        &store,
+        &misses,
+        20,
+        std::time::Duration::ZERO,
+        waveforms::Wanted::WhenShown,
+        |_| {},
+    )
+    .await
+    .expect("nothing to download");
+    assert_eq!(left.fetched, 0, "each comes when its song is shown");
+    let down = waveforms::transfer(
+        &b,
+        &store,
+        &misses,
+        20,
+        std::time::Duration::ZERO,
+        waveforms::Wanted::All,
+        |_| {},
+    )
+    .await
+    .expect("download");
     assert_eq!(down.fetched, 45);
     assert_eq!(waveforms::fill_pending(&b, &misses).expect("count"), 0);
 }

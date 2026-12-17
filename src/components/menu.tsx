@@ -3,12 +3,11 @@ import {
 	MenuItem,
 	MenuSeparator as MenuSeparatorPart,
 	MenuSub,
-	MenuSubContent,
 	MenuSubTrigger,
 } from "@ui-sdk/react/menu";
 import { ChevronRight } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
-import { ContextMenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
+import { ContextMenuPopup, MenuRoot, SubmenuPopup } from "#/components/ui/popup.tsx";
 import { menuItem, popup, submenuTrigger } from "#/lib/menu-styles.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import type { TourTarget } from "#/lib/tutorial-script.ts";
@@ -47,14 +46,9 @@ function Submenu({ entry }: { entry: MenuSubmenu }) {
 				{entry.label}
 				<ChevronRight className="ml-auto text-muted-foreground" />
 			</MenuSubTrigger>
-			<MenuSubContent
-				align="start"
-				sideOffset={4}
-				alignOffset={0}
-				className={cn(popup, "max-h-80 overflow-y-auto")}
-			>
+			<SubmenuPopup className={cn(popup, "max-h-80 overflow-y-auto")}>
 				<MenuItems items={entry.items} />
-			</MenuSubContent>
+			</SubmenuPopup>
 		</MenuSub>
 	);
 }
@@ -100,7 +94,7 @@ export function MenuItems({ items }: { items: readonly MenuEntry[] }) {
 				{item.icon}
 				{item.label}
 				{item.shortcut && (
-					<span className="ml-auto pl-4 text-muted-foreground text-xs">
+					<span className="pointer-coarse:hidden ml-auto pl-4 text-muted-foreground text-xs">
 						{keyLabel(item.shortcut)}
 					</span>
 				)}

@@ -24,6 +24,7 @@ pub enum PlaceKind {
     Downloads,
     Music,
     /// A disk: an internal one, a USB drive, a network share.
+    #[cfg_attr(target_os = "ios", allow(dead_code))] // an iPhone lists no disks
     Volume,
 }
 
@@ -122,7 +123,12 @@ fn volumes() -> Vec<Place> {
 }
 
 /// The whole computer, then the drives the desktop mounted for this user.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(mobile)]
+fn volumes() -> Vec<Place> {
+    Vec::new()
+}
+
+#[cfg(not(any(target_os = "macos", windows, mobile)))]
 fn volumes() -> Vec<Place> {
     let user = std::env::var("USER").unwrap_or_default();
     let mut drives: Vec<Place> = ["/run/media", "/media"]

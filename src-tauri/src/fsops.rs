@@ -257,8 +257,14 @@ pub fn dir_sizes(root: &Path, dir: &Path) -> Result<std::collections::HashMap<St
 /// Shows `path` selected in a Finder or Explorer window.
 pub fn reveal(root: &Path, path: &Path) -> Result<(), Error> {
     let target = inside(root, path)?;
-    tauri_plugin_opener::reveal_item_in_dir(&target)
-        .map_err(|e| err(format!("could not show the file: {e}")))
+    #[cfg(desktop)]
+    return tauri_plugin_opener::reveal_item_in_dir(&target)
+        .map_err(|e| err(format!("could not show the file: {e}")));
+    #[cfg(mobile)]
+    Err(err(format!(
+        "a phone has no file manager to show {} in",
+        target.display()
+    )))
 }
 
 pub fn make_dir(root: &Path, parent: &Path, name: &str) -> Result<PathBuf, Error> {
@@ -431,7 +437,7 @@ pub fn trash(root: &Path, paths: &[PathBuf]) -> Result<(), Error> {
         }
         resolved.push(from);
     }
-    trash::delete_all(resolved).map_err(|e| err(format!("could not move to Trash: {e}")))
+    crate::recycle::delete_all(resolved).map_err(|e| err(format!("could not move to Trash: {e}")))
 }
 
 #[cfg(test)]

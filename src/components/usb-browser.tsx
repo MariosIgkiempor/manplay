@@ -159,8 +159,8 @@ export function UsbBrowser({
 			)}
 			{/* The songs scroll with the page; the playlists stay pinned beside them, under the tabs,
 			    and scroll on their own when there are many. */}
-			<div className="flex items-start">
-				<div className="sticky top-[calc(var(--pinned-header,0px)+var(--filter-height,0px))] flex h-[calc(var(--page-height,100vh)-var(--pinned-header,0px)-var(--filter-height,0px))] w-60 shrink-0 flex-col border-hairline border-r">
+			<div className="flex items-start max-sm:flex-col">
+				<div className="max-sm:static max-sm:h-auto max-sm:max-h-64 max-sm:w-full max-sm:border-r-0 max-sm:border-b sticky top-[calc(var(--pinned-header,0px)+var(--filter-height,0px))] flex h-[calc(var(--page-height,100vh)-var(--pinned-header,0px)-var(--filter-height,0px))] w-60 shrink-0 flex-col border-hairline border-r">
 					<div className="flex shrink-0 items-center justify-between pt-3 pr-3 pb-1 pl-5">
 						<span className="font-medium text-muted-foreground/70 text-xs">Playlists</span>
 						{editable && <NewMenu disabled={edit.isPending} onCreate={(f) => create(0, f)} />}
@@ -181,7 +181,7 @@ export function UsbBrowser({
 						/>
 					</div>
 				</div>
-				<div className="min-w-0 flex-1 px-6 pt-5 pb-6">
+				<div className="min-w-0 flex-1 px-6 pt-5 pb-6 max-sm:w-full">
 					<SongsView
 						mount={mount}
 						songs={tracks}

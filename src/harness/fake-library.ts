@@ -309,6 +309,7 @@ function buildTrack(spec: AlbumSpec, position: number, id: number, random: () =>
 		edited: { bpm: id % 23 === 0, key: false, grid: id % 31 === 0 },
 		// Some songs only another device has: they stream from the destination.
 		fileState: id % 6 === 5 ? "streamed" : "here",
+		kept: false,
 		addedAt: NOW - Math.floor(random() * 400) * DAY,
 	};
 }

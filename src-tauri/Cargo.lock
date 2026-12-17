@@ -2657,6 +2657,7 @@ dependencies = [
  "keyring",
  "lofty",
  "log",
+ "manplay-phone",
  "percent-encoding",
  "reqwest",
  "roxmltree",
@@ -2681,6 +2682,17 @@ dependencies = [
  "uuid",
  "walkdir",
  "zip",
+]
+
+[[package]]
+name = "manplay-phone"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "serde",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

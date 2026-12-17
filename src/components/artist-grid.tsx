@@ -87,7 +87,7 @@ export function ArtistGrid({
 			<div
 				ref={keys.ref}
 				{...keys.props}
-				className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-4 gap-y-6"
+				className="grid grid-cols-[repeat(auto-fill,minmax(min(9rem,42%),1fr))] gap-x-4 gap-y-6"
 			>
 				{shown.map((a) => (
 					<ArtistTile key={a.name} artist={a} onOpen={() => onOpen(a)} />

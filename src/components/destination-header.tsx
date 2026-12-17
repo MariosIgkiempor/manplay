@@ -5,6 +5,7 @@ import { PageHeader } from "#/components/page-header.tsx";
 import { PlaceCrumb } from "#/components/place-crumb.tsx";
 import { PAGE_ART } from "#/lib/page-layout.ts";
 import type { PlaceKey, PlaceSection } from "#/lib/places.ts";
+import { useDevice } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -39,10 +40,12 @@ export function DestinationHeader({
 	/** Tabs on the header's bottom edge. */
 	tabs?: ReactNode;
 }) {
+	const { songs } = useDevice();
 	return (
 		<PageHeader
 			art={<BrandIcon brand={brand} className={PAGE_ART} />}
-			kind={<PlaceCrumb section={section} current={place} />}
+			// A device that streams its songs has no other places to go to.
+			kind={songs === "folder" ? <PlaceCrumb section={section} current={place} /> : undefined}
 			badge={toggle}
 			title={title}
 			titleHint={titleHint}

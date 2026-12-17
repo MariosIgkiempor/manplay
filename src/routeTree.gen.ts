@@ -16,7 +16,9 @@ import { Route as FilesRouteImport } from './routes/files'
 import { Route as GettingStartedRouteImport } from './routes/getting-started'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as MetadataRouteImport } from './routes/metadata'
+import { Route as MoreRouteImport } from './routes/more'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SyncRouteImport } from './routes/sync'
 import { Route as ExportIndexRouteImport } from './routes/export.index'
 import { Route as ExportTargetIdRouteImport } from './routes/export.$targetId'
 import { Route as ExportAddRouteImport } from './routes/export.add'
@@ -25,8 +27,10 @@ import { Route as ExportSyncRouteImport } from './routes/export.sync'
 import { Route as ExportUsbRouteImport } from './routes/export.usb'
 import { Route as ImportIndexRouteImport } from './routes/import.index'
 import { Route as ImportFolderIdRouteImport } from './routes/import.$folderId'
+import { Route as PlaylistsIndexRouteImport } from './routes/playlists.index'
 import { Route as PlaylistsIdRouteImport } from './routes/playlists.$id'
 import { Route as SmartIdRouteImport } from './routes/smart.$id'
+import { Route as TagsIndexRouteImport } from './routes/tags.index'
 import { Route as TagsSplatRouteImport } from './routes/tags.$'
 
 const IndexRoute = IndexRouteImport.update({
@@ -64,9 +68,19 @@ const MetadataRoute = MetadataRouteImport.update({
   path: '/metadata',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MoreRoute = MoreRouteImport.update({
+  id: '/more',
+  path: '/more',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SyncRoute = SyncRouteImport.update({
+  id: '/sync',
+  path: '/sync',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ExportIndexRoute = ExportIndexRouteImport.update({
@@ -109,6 +123,11 @@ const ImportFolderIdRoute = ImportFolderIdRouteImport.update({
   path: '/import/$folderId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PlaylistsIndexRoute = PlaylistsIndexRouteImport.update({
+  id: '/playlists/',
+  path: '/playlists/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PlaylistsIdRoute = PlaylistsIdRouteImport.update({
   id: '/playlists/$id',
   path: '/playlists/$id',
@@ -117,6 +136,11 @@ const PlaylistsIdRoute = PlaylistsIdRouteImport.update({
 const SmartIdRoute = SmartIdRouteImport.update({
   id: '/smart/$id',
   path: '/smart/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TagsIndexRoute = TagsIndexRouteImport.update({
+  id: '/tags/',
+  path: '/tags/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TagsSplatRoute = TagsSplatRouteImport.update({
@@ -133,7 +157,9 @@ export interface FileRoutesByFullPath {
   '/getting-started': typeof GettingStartedRoute
   '/history': typeof HistoryRoute
   '/metadata': typeof MetadataRoute
+  '/more': typeof MoreRoute
   '/settings': typeof SettingsRoute
+  '/sync': typeof SyncRoute
   '/export/$targetId': typeof ExportTargetIdRoute
   '/export/add': typeof ExportAddRoute
   '/export/rekordbox': typeof ExportRekordboxRoute
@@ -145,6 +171,8 @@ export interface FileRoutesByFullPath {
   '/tags/$': typeof TagsSplatRoute
   '/export/': typeof ExportIndexRoute
   '/import/': typeof ImportIndexRoute
+  '/playlists/': typeof PlaylistsIndexRoute
+  '/tags/': typeof TagsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -154,7 +182,9 @@ export interface FileRoutesByTo {
   '/getting-started': typeof GettingStartedRoute
   '/history': typeof HistoryRoute
   '/metadata': typeof MetadataRoute
+  '/more': typeof MoreRoute
   '/settings': typeof SettingsRoute
+  '/sync': typeof SyncRoute
   '/export/$targetId': typeof ExportTargetIdRoute
   '/export/add': typeof ExportAddRoute
   '/export/rekordbox': typeof ExportRekordboxRoute
@@ -166,6 +196,8 @@ export interface FileRoutesByTo {
   '/tags/$': typeof TagsSplatRoute
   '/export': typeof ExportIndexRoute
   '/import': typeof ImportIndexRoute
+  '/playlists': typeof PlaylistsIndexRoute
+  '/tags': typeof TagsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -176,7 +208,9 @@ export interface FileRoutesById {
   '/getting-started': typeof GettingStartedRoute
   '/history': typeof HistoryRoute
   '/metadata': typeof MetadataRoute
+  '/more': typeof MoreRoute
   '/settings': typeof SettingsRoute
+  '/sync': typeof SyncRoute
   '/export/$targetId': typeof ExportTargetIdRoute
   '/export/add': typeof ExportAddRoute
   '/export/rekordbox': typeof ExportRekordboxRoute
@@ -188,6 +222,8 @@ export interface FileRoutesById {
   '/tags/$': typeof TagsSplatRoute
   '/export/': typeof ExportIndexRoute
   '/import/': typeof ImportIndexRoute
+  '/playlists/': typeof PlaylistsIndexRoute
+  '/tags/': typeof TagsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -199,7 +235,9 @@ export interface FileRouteTypes {
     | '/getting-started'
     | '/history'
     | '/metadata'
+    | '/more'
     | '/settings'
+    | '/sync'
     | '/export/$targetId'
     | '/export/add'
     | '/export/rekordbox'
@@ -211,6 +249,8 @@ export interface FileRouteTypes {
     | '/tags/$'
     | '/export/'
     | '/import/'
+    | '/playlists/'
+    | '/tags/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -220,7 +260,9 @@ export interface FileRouteTypes {
     | '/getting-started'
     | '/history'
     | '/metadata'
+    | '/more'
     | '/settings'
+    | '/sync'
     | '/export/$targetId'
     | '/export/add'
     | '/export/rekordbox'
@@ -232,6 +274,8 @@ export interface FileRouteTypes {
     | '/tags/$'
     | '/export'
     | '/import'
+    | '/playlists'
+    | '/tags'
   id:
     | '__root__'
     | '/'
@@ -241,7 +285,9 @@ export interface FileRouteTypes {
     | '/getting-started'
     | '/history'
     | '/metadata'
+    | '/more'
     | '/settings'
+    | '/sync'
     | '/export/$targetId'
     | '/export/add'
     | '/export/rekordbox'
@@ -253,6 +299,8 @@ export interface FileRouteTypes {
     | '/tags/$'
     | '/export/'
     | '/import/'
+    | '/playlists/'
+    | '/tags/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -263,7 +311,9 @@ export interface RootRouteChildren {
   GettingStartedRoute: typeof GettingStartedRoute
   HistoryRoute: typeof HistoryRoute
   MetadataRoute: typeof MetadataRoute
+  MoreRoute: typeof MoreRoute
   SettingsRoute: typeof SettingsRoute
+  SyncRoute: typeof SyncRoute
   ExportTargetIdRoute: typeof ExportTargetIdRoute
   ExportAddRoute: typeof ExportAddRoute
   ExportRekordboxRoute: typeof ExportRekordboxRoute
@@ -275,6 +325,8 @@ export interface RootRouteChildren {
   TagsSplatRoute: typeof TagsSplatRoute
   ExportIndexRoute: typeof ExportIndexRoute
   ImportIndexRoute: typeof ImportIndexRoute
+  PlaylistsIndexRoute: typeof PlaylistsIndexRoute
+  TagsIndexRoute: typeof TagsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -328,11 +380,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MetadataRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/more': {
+      id: '/more'
+      path: '/more'
+      fullPath: '/more'
+      preLoaderRoute: typeof MoreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sync': {
+      id: '/sync'
+      path: '/sync'
+      fullPath: '/sync'
+      preLoaderRoute: typeof SyncRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/export/': {
@@ -391,6 +457,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ImportFolderIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/playlists/': {
+      id: '/playlists/'
+      path: '/playlists'
+      fullPath: '/playlists/'
+      preLoaderRoute: typeof PlaylistsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/playlists/$id': {
       id: '/playlists/$id'
       path: '/playlists/$id'
@@ -403,6 +476,13 @@ declare module '@tanstack/react-router' {
       path: '/smart/$id'
       fullPath: '/smart/$id'
       preLoaderRoute: typeof SmartIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tags/': {
+      id: '/tags/'
+      path: '/tags'
+      fullPath: '/tags/'
+      preLoaderRoute: typeof TagsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tags/$': {
@@ -423,7 +503,9 @@ const rootRouteChildren: RootRouteChildren = {
   GettingStartedRoute: GettingStartedRoute,
   HistoryRoute: HistoryRoute,
   MetadataRoute: MetadataRoute,
+  MoreRoute: MoreRoute,
   SettingsRoute: SettingsRoute,
+  SyncRoute: SyncRoute,
   ExportTargetIdRoute: ExportTargetIdRoute,
   ExportAddRoute: ExportAddRoute,
   ExportRekordboxRoute: ExportRekordboxRoute,
@@ -435,6 +517,8 @@ const rootRouteChildren: RootRouteChildren = {
   TagsSplatRoute: TagsSplatRoute,
   ExportIndexRoute: ExportIndexRoute,
   ImportIndexRoute: ImportIndexRoute,
+  PlaylistsIndexRoute: PlaylistsIndexRoute,
+  TagsIndexRoute: TagsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

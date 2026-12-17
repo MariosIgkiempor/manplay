@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AudioWaveform, Globe, Info, Keyboard, Library, Palette } from "lucide-react";
 import { AnalysisSettings } from "#/components/analysis-settings.tsx";
-import { AppUpdate } from "#/components/app-update.tsx";
+import { AppUpdate, AppVersion } from "#/components/app-update.tsx";
 import { AppearanceSettings } from "#/components/appearance-settings.tsx";
 import { LibrarySettings } from "#/components/library-settings.tsx";
 import { LookupSettings } from "#/components/lookup-settings.tsx";
@@ -13,7 +13,7 @@ import { TutorialSetting } from "#/components/tutorial-entries.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_BODY, PAGE_SECTIONS, PAGE_WIDTH } from "#/lib/page-layout.ts";
-import { useTracks } from "#/lib/queries.ts";
+import { useDevice, useTracks } from "#/lib/queries.ts";
 import { parseSettingsSection, type SettingsSection } from "#/lib/settings-sections.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -35,7 +35,15 @@ const TABS = [
 	{ value: "about", label: "About", icon: <Info /> },
 ] as const satisfies readonly { value: SettingsSection; label: string; icon: React.ReactNode }[];
 
+/** The sections there are on this device: no shortcuts without a keyboard of its own. */
+function useSections(): readonly (typeof TABS)[number][] {
+	const { songs } = useDevice();
+	return songs === "streamed" ? TABS.filter((tab) => tab.value !== "shortcuts") : TABS;
+}
+
 function SettingsPage() {
+	const { songs, updatesItself } = useDevice();
+	const tabs = useSections();
 	const tracks = useTracks();
 	const section = Route.useSearch().section ?? "library";
 	const navigate = useNavigate({ from: "/settings" });
@@ -51,7 +59,7 @@ function SettingsPage() {
 						value={section}
 						onChange={(next) => void navigate({ search: { section: next }, replace: true })}
 						label="Settings section"
-						items={TABS}
+						items={tabs}
 						compact
 					/>
 				}
@@ -60,7 +68,7 @@ function SettingsPage() {
 			<div key={section} ref={moveRows} className={cn(PAGE_WIDTH, PAGE_SECTIONS, PAGE_BODY)}>
 				{section === "library" && (
 					<>
-						<LibrarySettings />
+						{songs === "folder" && <LibrarySettings />}
 						<SharedLibrarySettings />
 					</>
 				)}
@@ -70,8 +78,8 @@ function SettingsPage() {
 				{section === "shortcuts" && <ShortcutSettings />}
 				{section === "about" && (
 					<>
-						<AppUpdate />
-						<TutorialSetting />
+						{updatesItself ? <AppUpdate /> : <AppVersion />}
+						{songs === "folder" && <TutorialSetting />}
 					</>
 				)}
 			</div>

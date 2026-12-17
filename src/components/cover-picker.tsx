@@ -10,6 +10,7 @@ import { isPickOpen } from "#/lib/file-picker.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { useTagsSetCover } from "#/lib/queries.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
+import { useTouch } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** The card's side, in pixels: `size-60`. */
@@ -100,11 +101,15 @@ export function CoverPicker({
 
 	const busy = setCover.isPending;
 	const triggerRef = useRef<HTMLButtonElement>(null);
-	// The middle of the cover, read on every placement, so the card can open centred on it.
+	const touch = useTouch();
+	// The middle of the cover, read on every placement, so the card can open centred on it. On a
+	// phone, where the cover sits at the top of the screen, the card starts level with the cover.
 	const centre = {
 		getBoundingClientRect: () => {
 			const rect = triggerRef.current?.getBoundingClientRect() ?? new DOMRect();
-			return new DOMRect(rect.x + rect.width / 2, rect.y + rect.height / 2, 0, 0);
+			const middle = rect.y + rect.height / 2;
+			const y = touch ? Math.max(middle, rect.y + COVER_CARD_PX / 2) : middle;
+			return new DOMRect(rect.x + rect.width / 2, y, 0, 0);
 		},
 	};
 	return (

@@ -51,3 +51,19 @@ export function AppUpdate() {
 		</FrameSection>
 	);
 }
+
+/** The app's version, where the app does not update itself. */
+export function AppVersion() {
+	const version = useAppVersion();
+	return (
+		<FrameSection title="About">
+			<FieldRow
+				label={<span className="tabular-nums">manplay {version.data ?? ""}</span>}
+				description="Updates come through TestFlight"
+				align="center"
+			>
+				{null}
+			</FieldRow>
+		</FrameSection>
+	);
+}

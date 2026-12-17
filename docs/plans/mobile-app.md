@@ -1,29 +1,49 @@
 # Mobile app (iPhone, TestFlight)
 
-Date: 2026-12-15. Status: design, nothing built. Step 0 has to pass on a real iPhone before the rest
-is worth building.
+Date: 2026-12-15. Status: steps 1 to 3 and the code for 4 to 6 written; no iOS app has been built or
+run yet.
 
 manplay on an iPhone: join the shared library on a destination, then browse, play, tag, edit and
 export it. TestFlight only.
 
 ## Where this stands, for whoever picks it up
 
-**Done:** this design, and the sharing of cues between devices that it needed
-(`docs/plans/shared-library/10-cues.md`). **Not started:** every step in the table under "Steps".
-Nothing has been tried on an iPhone or in an iOS build.
+| Step | Written | Checked |
+|---|---|---|
+| 0 | | Everything links for the iOS simulator, SQLCipher included. On a real iPhone 15 Plus (2026-12-17) another app reaches Taildrive at `100.100.100.100:8080` with Tailscale on: no R2 or other route is needed |
+| 1 | `device.rs` and what asks it | Two throwaway apps on a Mac sharing generated songs (below) |
+| 2 | `src/lib/audio-engine.ts` and the two engines | Unit tests; computers play as before |
+| 3 | `src/components/phone/`, `pnpm harness start --platform iphone` | The harness tour and first run at 390×844. 16 of 18 desktop pages are pixel-identical to before; the other two are the changed wording in Settings and a tiny difference on the rekordbox page that was not looked into |
+| 4 | `plugins/phone` (Swift), `player.rs`, `NativeAudioEngine` | iPhone 18 Pro simulator, made-up library: join, leave, play, play on in the background into the next song, an edit sent within 2 seconds of leaving the app. iOS is handed the song, cover and play state, but the simulator draws no lock screen or Control Centre player, for a bare `AVAudioPlayer` app either: those buttons need a real iPhone. On a real iPhone 15 Plus with a test library on Taildrive: songs play, and the lock screen shows the player and its buttons work. Not tried: pickers |
+| 5 | Full player and deck by touch | Harness |
+| 6 | `usb_ios.rs`, the drive picker | Compiles; nothing was written to a drive |
+| 7 | Nothing | Needs its own design |
+
+**The rehearsal of step 1:** a "computer" and a `MANPLAY_DEVICE=phone` app, each built with its own
+`identifier` through `TAURI_CONFIG`, with `MANPLAY_DAV_BASE` pointing at a small WebDAV server on
+this Mac. The phone joined, played, kept and analysed songs. Tags, playlists, smart playlists, song
+tags, covers, a Tag Database value, BPM, key, grid and cues edited on the phone all reached the
+computer about 30 seconds later with nothing pressed, and edits made with the server down survived
+a restart and went out once it was back. Never point a test build at the default address: the
+simulator shares the Mac's network, so it would reach the real library.
+
+**Never wait for Swift in Rust that a sync or the main thread calls:** `block_on` panics in the
+first and hangs in the second. Joining hung on "Joining…" this way; the phone's name is now learned
+once at the start (`manplay_phone::learn_model`).
+
+**Next:** the rest of the features on a real iPhone. `pnpm ios:sim` builds for the simulator and
+refuses a build whose built-in address is the real Taildrive. On a real iPhone with a free Apple
+account, `tauri ios run` builds and signs but its export step fails (`Couldn't load
+-exportOptionsPlist`): install `src-tauri/gen/apple/build/manplay_iOS.xcarchive/Products/Applications/manplay.app`
+with `xcrun devicectl device install app`. The phone must first be picked as the run destination
+in Xcode once, so the free team registers it. The Xcode project is git-ignored; `pnpm exec tauri ios init` (needs XcodeGen) makes it, and `src-tauri/Info.ios.plist`
+holds background audio and local networking.
 
 **Read first:** `CLAUDE.md`, then `docs/plans/shared-library/09-streaming.md` (streamed songs, which
 the phone is built on), `10-cues.md` next to it, and `docs/harness.md`.
 
-**Start with one of these:**
-
-- Step 0, if there is an iPhone and Xcode. It can change the design, so it comes first when possible.
-- Step 1, if not. Steps 1 to 3 need neither, and steps 2 and 3 are useful for computers too
-  (one interface for playing, pages that work in a narrow window).
-
 **Ask the person:**
 
-- What the quick check at the end of step 0 showed. It takes a minute and needs no build.
 - Before changing stored data or a format other builds read. This design changes neither.
 
 **Good to know:**

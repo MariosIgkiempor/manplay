@@ -197,7 +197,7 @@ export function WaveformSeek({
 			<input
 				type="range"
 				aria-label="Seek"
-				className="absolute inset-0 size-full cursor-pointer opacity-0"
+				className="absolute inset-0 size-full cursor-pointer touch-none opacity-0"
 				onPointerDown={(e) => {
 					if (disabled || e.button !== 0) return;
 					e.preventDefault();

@@ -48,6 +48,9 @@ impl NewSongs {
     }
 
     pub fn get(conn: &Connection) -> Result<Self, Error> {
+        if crate::device::this().streams_everything() {
+            return Ok(Self::Stream);
+        }
         Ok(match db::get_setting(conn, SETTING_NEW_SONGS)?.as_deref() {
             Some("download") => Self::Download,
             _ => Self::Stream,

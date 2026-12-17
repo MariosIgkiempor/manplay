@@ -59,7 +59,9 @@ page appears.
 
 `start` takes `--platform mac` (default: WebKit, as in the macOS app), `--platform windows`
 (Chromium with a Windows user agent, as WebView2) or `--platform linux` (WebKit with a Linux user
-agent, as WebKitGTK), plus `--width`, `--height` and `--scale`.
+agent, as WebKitGTK), plus `--width`, `--height` and `--scale`. `--platform iphone` is a 390×844
+touch screen with an iPhone's user agent: the fake backend then answers as a device that streams
+every song, and `tour` adds the phone's tabs and says when a page scrolls sideways.
 `resize <width> <height>` changes the window while running; the app's smallest window is 960×600.
 
 The harness asks for reduced motion, so screenshots are steady and animations skip to their end.

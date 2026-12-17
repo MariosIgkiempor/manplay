@@ -98,6 +98,12 @@ jobs:
       - run: pnpm build
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml
         if: steps.changed.outputs.rust == 'true'
+      # Only that the iPhone app's Rust and Swift compile; nothing runs on a phone here.
+      - name: Check the iOS build
+        if: runner.os == 'macOS' && steps.changed.outputs.rust == 'true'
+        run: |
+          rustup target add aarch64-apple-ios-sim
+          cargo check --lib --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios-sim
       # Every test is in the library; the binary and the doc tests hold none.
       - run: cargo test --lib --manifest-path src-tauri/Cargo.toml
         if: steps.changed.outputs.rust == 'true'

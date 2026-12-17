@@ -129,7 +129,7 @@ export function AlbumGrid({ albums, targetCount, onOpen }: Props) {
 			<div
 				ref={tilesRef}
 				{...keys.props}
-				className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-4 gap-y-6"
+				className="grid grid-cols-[repeat(auto-fill,minmax(min(10rem,42%),1fr))] gap-x-4 gap-y-6"
 			>
 				{shown.map((a) => (
 					<AlbumTile

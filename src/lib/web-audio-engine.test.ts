@@ -1,0 +1,115 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Track } from "#/lib/api.ts";
+
+const streamPrefetch = vi.hoisted(() => vi.fn());
+const trackUrl = vi.hoisted(() => vi.fn());
+vi.mock("#/lib/api.ts", () => ({ streamPrefetch, trackUrl }));
+
+const { WebAudioEngine } = await import("./web-audio-engine.ts");
+
+/** The parts of an `<audio>` element the engine uses. */
+class FakeAudio extends EventTarget {
+	src = "";
+	volume = 1;
+	currentTime = 0;
+	duration = 200;
+	play() {
+		this.dispatchEvent(new Event("play"));
+		return Promise.resolve();
+	}
+	pause() {
+		this.dispatchEvent(new Event("pause"));
+	}
+	removeAttribute() {
+		this.src = "";
+	}
+}
+
+const song = (id: number, fileState: Track["fileState"] = "here") =>
+	({ id, path: `/${id}.mp3`, fileState }) as Track;
+const QUEUE = [song(1), song(2, "streamed"), song(3)];
+
+let audio: FakeAudio;
+const settle = () => new Promise((done) => setTimeout(done, 0));
+
+beforeEach(() => {
+	vi.stubGlobal(
+		"Audio",
+		class extends FakeAudio {
+			constructor() {
+				super();
+				audio = this;
+			}
+		},
+	);
+	streamPrefetch.mockReset().mockResolvedValue(undefined);
+	trackUrl.mockReset().mockImplementation(({ path }: Track) => Promise.resolve(`url:${path}`));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("WebAudioEngine", () => {
+	it("plays the song and brings the next one down when it is streamed", async () => {
+		const engine = new WebAudioEngine(0.5);
+		engine.play(QUEUE, 0);
+		await settle();
+		expect(audio).toMatchObject({ src: "url:/1.mp3", volume: 0.5 });
+		expect(engine.getState()).toMatchObject({ index: 0, playing: true });
+		expect(streamPrefetch).toHaveBeenCalledWith(2);
+	});
+
+	it("loads without playing", async () => {
+		const engine = new WebAudioEngine(1);
+		engine.load(QUEUE, 2);
+		await settle();
+		expect(audio.src).toBe("url:/3.mp3");
+		expect(engine.getState().playing).toBe(false);
+	});
+
+	it("gives way when a later song is asked for while an address is looked up", async () => {
+		const engine = new WebAudioEngine(1);
+		let answerFirst: (url: string) => void = vi.fn();
+		trackUrl.mockReturnValueOnce(
+			new Promise<string>((done) => {
+				answerFirst = done;
+			}),
+		);
+		engine.play(QUEUE, 0);
+		engine.play(QUEUE, 2);
+		await settle();
+		answerFirst("url:/1.mp3");
+		await settle();
+		expect(audio.src).toBe("url:/3.mp3");
+	});
+
+	it.each([
+		{ position: 2, index: 0, why: "near the start goes to the song before" },
+		{ position: 4, index: 1, why: "further in starts the song again" },
+	])("previous $why", async ({ position, index }) => {
+		const engine = new WebAudioEngine(1);
+		engine.play(QUEUE, 1);
+		await settle();
+		audio.currentTime = position;
+		engine.previous();
+		expect(engine.getState().index).toBe(index);
+	});
+
+	it("goes on at the end of a song, and lets go after the last one", async () => {
+		const engine = new WebAudioEngine(1);
+		engine.play(QUEUE, 1);
+		await settle();
+		audio.dispatchEvent(new Event("ended"));
+		expect(engine.getState().index).toBe(2);
+		audio.dispatchEvent(new Event("ended"));
+		expect(engine.getState()).toMatchObject({ queue: [], playing: false });
+	});
+
+	it.each([
+		{ index: 0, error: "Could not play this file" },
+		{ index: 1, error: "Could not stream this song: the destination may be out of reach" },
+	])("says $error", ({ index, error }) => {
+		const engine = new WebAudioEngine(1);
+		engine.play(QUEUE, index);
+		audio.dispatchEvent(new Event("error"));
+		expect(engine.getState().error).toBe(error);
+	});
+});

@@ -76,7 +76,7 @@ fn remember(token: Option<Token>) {
 }
 
 fn entry() -> Result<keyring::Entry, Error> {
-    keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT)
+    keyring::Entry::new(&crate::device::keychain_service(KEYCHAIN_SERVICE), KEYCHAIN_ACCOUNT)
         .map_err(|e| Error::Msg(format!("keychain: {e}")))
 }
 

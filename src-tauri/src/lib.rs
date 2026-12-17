@@ -9,6 +9,7 @@ mod audioprint;
 mod audit;
 mod convert;
 mod db;
+mod device;
 mod duplicate_trash;
 mod error;
 mod file_picker;
@@ -25,10 +26,13 @@ mod lookup;
 mod onelib;
 mod pdb;
 mod playback;
+mod player;
 mod playlist_folders;
 mod process;
 mod r2;
+mod recycle;
 mod rekordbox;
+mod remote_art;
 mod scan;
 mod serato;
 mod smart;
@@ -126,6 +130,31 @@ fn launch_mark(step: &str) {
 }
 
 const SETTING_ROOT: &str = "library_root";
+
+/// The library folder this device remembers; on a device that streams every song, the made-up
+/// folder its songs are named below ([`device::NO_FOLDER`]). The only reader of [`SETTING_ROOT`].
+fn root_setting(conn: &Connection) -> Result<Option<String>, Error> {
+    if device::this().streams_everything() {
+        return Ok(Some(device::NO_FOLDER.to_owned()));
+    }
+    db::get_setting(conn, SETTING_ROOT)
+}
+
+/// Fails where a command needs a library folder and this device has none.
+fn needs_library_folder() -> Result<(), Error> {
+    if device::this().streams_everything() {
+        return Err(Error::Msg(
+            "this device streams its songs and has no library folder".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn device() -> device::Device {
+    device::this()
+}
+
 /// How long a track must stay missing before its record and remote copies are removed.
 const GRACE_SECS: i64 = 7 * 24 * 60 * 60;
 const GRACE_DAYS: i64 = 7;
@@ -145,7 +174,11 @@ enum ScanDepth {
 }
 
 /// Scans `root` off the UI thread, stores the results, and remembers `root` as the library folder.
+///
+/// Refused on a device that streams every song: a scan is what makes rows kept, and an empty
+/// folder must never be read as songs that were removed.
 async fn scan_and_store(state: &AppState, root: PathBuf, depth: ScanDepth) -> Result<usize, Error> {
+    needs_library_folder()?;
     let known = match depth {
         ScanDepth::Changed => {
             let conn = state.db.lock().map_err(|_| Error::Lock)?;
@@ -163,7 +196,7 @@ async fn scan_and_store(state: &AppState, root: PathBuf, depth: ScanDepth) -> Re
     // Shared tags and playlists that were waiting for these songs.
     libsync::apply::materialize_pending(&mut conn)?;
     db::rebuild_tag_values(&mut conn)?;
-    if db::get_setting(&conn, SETTING_ROOT)?.as_deref() != root.to_str() {
+    if root_setting(&conn)?.as_deref() != root.to_str() {
         // The old folder's shared library stays there; this device keeps a copy of it.
         let tx = conn.transaction()?;
         libsync::membership::detach_folder(&tx)?;
@@ -391,7 +424,7 @@ fn purge_expired(conn: &Connection, backups: &Path, now: i64) -> Result<(), Erro
 
 /// Writes where the library's songs are to the shared library (`libsync::files`).
 fn record_files(conn: &Connection, expired_before: i64) -> Result<(), Error> {
-    if let Some(root) = db::get_setting(conn, SETTING_ROOT)? {
+    if let Some(root) = root_setting(conn)? {
         libsync::files::record(conn, Path::new(&root), expired_before)?;
     }
     Ok(())
@@ -455,6 +488,13 @@ async fn fetch_shared_songs(app: AppHandle, target: db::SyncTarget) {
         return;
     }
     let _guard = SyncGuard(&FETCHING);
+    if device::this().streams_everything() {
+        if let Err(e) = settle_kept_songs(&app).await {
+            log::warn!("could not bring the songs kept here up to date: {e}");
+        }
+        let _ = app.emit("song-fetch-progress", sync::FetchProgress::default());
+        return;
+    }
     let state = app.state::<AppState>();
     let Ok(root) = library_root(&state) else {
         return;
@@ -502,6 +542,75 @@ async fn fetch_shared_songs(app: AppHandle, target: db::SyncTarget) {
     // After the library was read again, so the songs are in the lists when the bar goes.
     report(sync::FetchProgress::default());
 }
+
+/// On a device that streams every song: makes the files it keeps the ones its keep rules want.
+/// Files no rule keeps any more go back to the stream cache, and missing ones come down.
+async fn settle_kept_songs(app: &AppHandle) -> Result<(), Error> {
+    let state = app.state::<AppState>();
+    let cache = stream_cache_of(app)?;
+    let wanted: Vec<StreamedFile> = {
+        let conn = state.db.lock().map_err(|_| Error::Lock)?;
+        let Some(target) = library_destination(&conn)? else {
+            return Ok(());
+        };
+        libsync::keep::to_download(&conn, Path::new(device::NO_FOLDER))?
+            .into_iter()
+            .map(|song| StreamedFile {
+                target_id: target.id,
+                rel: song.path,
+                audio_fp: song.audio_fp,
+            })
+            .collect()
+    };
+    let names: HashSet<String> = wanted
+        .iter()
+        .filter_map(|song| stream_cache::file_name(&song.audio_fp, song.extension()))
+        .collect();
+    cache.release_all_but(&names)?;
+    let kept = cache.kept_names();
+    let missing: Vec<&StreamedFile> = wanted
+        .iter()
+        .filter(|song| {
+            stream_cache::file_name(&song.audio_fp, song.extension())
+                .is_some_and(|name| !kept.contains(&name))
+        })
+        .collect();
+    let total = missing.len();
+    let mut failed = 0;
+    for (done, song) in missing.into_iter().enumerate() {
+        let _ = app.emit(
+            "song-fetch-progress",
+            sync::FetchProgress {
+                done,
+                total,
+                failed,
+                current: Some(song.rel.parts().join("/")),
+            },
+        );
+        let got = async {
+            for _ in 0..FILL_WAITS {
+                if fill_stream_cache(app, song).await?.is_some() {
+                    return cache.keep(&song.audio_fp, song.extension());
+                }
+                // Being fetched to be played, or not on the destination: look again shortly.
+                if !being_filled(&song.audio_fp) {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            }
+            Err(Error::Msg("the destination does not have it".to_owned()))
+        }
+        .await;
+        if let Err(e) = got {
+            log::warn!("could not keep {}: {e}", song.rel.parts().join("/"));
+            failed += 1;
+        }
+    }
+    Ok(())
+}
+
+/// How many seconds [`settle_kept_songs`] waits for another download of the same song.
+const FILL_WAITS: usize = 120;
 
 /// The songs to download from the shared library's destination: the streamed songs this device
 /// keeps (`libsync::keep`), and, while new songs are set to download, the songs other devices
@@ -1027,7 +1136,7 @@ fn allow_assets(app: &AppHandle, dir: &Path) {
 #[tauri::command]
 fn get_library_root(state: State<'_, AppState>) -> Result<Option<String>, Error> {
     let conn = state.db.lock().map_err(|_| Error::Lock)?;
-    db::get_setting(&conn, SETTING_ROOT)
+    root_setting(&conn)
 }
 
 /// Rescans the remembered library folder. `None` when no folder was ever chosen. With `full`
@@ -1037,9 +1146,12 @@ async fn rescan_library(
     state: State<'_, AppState>,
     full: Option<bool>,
 ) -> Result<Option<usize>, Error> {
+    if device::this().streams_everything() {
+        return Ok(None);
+    }
     let saved = {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        db::get_setting(&conn, SETTING_ROOT)?
+        root_setting(&conn)?
     };
     let Some(root) = saved else {
         return Ok(None);
@@ -1066,6 +1178,7 @@ async fn rescan_library(
 /// settings, destinations and the playlists/tags themselves stay.
 #[tauri::command]
 async fn reset_library(state: State<'_, AppState>) -> Result<Option<usize>, Error> {
+    needs_library_folder()?;
     if state.syncing.load(Ordering::SeqCst) {
         return Err(Error::Msg(
             "a sync is running; try again when it finishes".to_owned(),
@@ -1080,10 +1193,15 @@ async fn reset_library(state: State<'_, AppState>) -> Result<Option<usize>, Erro
 }
 
 #[tauri::command]
-fn list_tracks(state: State<'_, AppState>) -> Result<Vec<Track>, Error> {
+fn list_tracks(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<Track>, Error> {
     static FIRST: std::sync::Once = std::sync::Once::new();
     let conn = state.db.lock().map_err(|_| Error::Lock)?;
-    let tracks = db::list(&conn);
+    let tracks = db::list(&conn).and_then(|mut tracks| {
+        if device::this().streams_everything() {
+            mark_kept(&conn, &stream_cache_of(&app)?, &mut tracks)?;
+        }
+        Ok(tracks)
+    });
     FIRST.call_once(|| launch_mark("the song list reached the page"));
     tracks
 }
@@ -1182,6 +1300,32 @@ struct TagWriteReport {
     /// Files whose tags already held these values.
     unchanged: usize,
     failed: Vec<audit::FixFailure>,
+}
+
+/// Says which streamed songs have their file among the ones this device keeps.
+fn mark_kept(
+    conn: &Connection,
+    cache: &stream_cache::StreamCache,
+    tracks: &mut [Track],
+) -> Result<(), Error> {
+    let kept = cache.kept_names();
+    if kept.is_empty() {
+        return Ok(());
+    }
+    let prints = db::audio_prints(conn)?;
+    for track in tracks {
+        track.kept = track.kept
+            || prints.get(&track.id).is_some_and(|fp| {
+                extension_of(&track.path)
+                    .and_then(|ext| stream_cache::file_name(fp, ext))
+                    .is_some_and(|name| kept.contains(&name))
+            });
+    }
+    Ok(())
+}
+
+fn extension_of(path: &str) -> Option<&str> {
+    Path::new(path).extension()?.to_str()
 }
 
 /// Writes detection results into the files' BPM and key tags, skipping files that already
@@ -1307,10 +1451,18 @@ async fn set_tempo_key(
         .transpose()?;
     let (path, format) = {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        let path = db::track_path(&conn, track_id)?
+        let place = db::track_place(&conn, track_id)?
             .ok_or_else(|| Error::Msg("song not found".to_owned()))?;
         db::set_tempo_key(&conn, track_id, bpm, key.as_ref().map(Option::as_deref))?;
-        (path, analysis_settings_of(&conn)?.key_format)
+        if place.file_state == db::FileState::Streamed {
+            // No file here to write it in: the shared library carries it to the devices that
+            // keep the song.
+            return Ok(audit::FixReport {
+                fixed: 1,
+                ..audit::FixReport::default()
+            });
+        }
+        (place.path, analysis_settings_of(&conn)?.key_format)
     };
     let mut edits = std::collections::BTreeMap::new();
     if let Some(bpm) = bpm {
@@ -1719,7 +1871,8 @@ fn set_playlist_kept(
             libsync::keep::remove(c, &rule)
         }
     })?;
-    if kept {
+    // A device that streams everything also lets go of the files no rule keeps any more.
+    if kept || device::this().streams_everything() {
         fetch_kept_songs(&app)?;
     }
     Ok(())
@@ -1754,6 +1907,9 @@ async fn stream_only(
     state: State<'_, AppState>,
     track_ids: Vec<i64>,
 ) -> Result<StreamOnlyReport, Error> {
+    if device::this().streams_everything() {
+        return stop_keeping(&app, &state, &track_ids);
+    }
     let root = library_root(&state)?;
     // Not beside a tag edit or another fix: they read and write the same files.
     if state.fixing.swap(true, Ordering::SeqCst) {
@@ -1821,6 +1977,37 @@ async fn stream_only(
     }
     if report.streamed > 0 {
         library_changed(&state);
+    }
+    Ok(report)
+}
+
+/// [`stream_only`] on a device without a library folder: the songs' files go back to the stream
+/// cache, unless a kept playlist has them.
+fn stop_keeping(
+    app: &AppHandle,
+    state: &AppState,
+    track_ids: &[i64],
+) -> Result<StreamOnlyReport, Error> {
+    let cache = stream_cache_of(app)?;
+    let mut report = StreamOnlyReport::default();
+    let conn = state.db.lock().map_err(|_| Error::Lock)?;
+    for id in track_ids {
+        let Ok(Source::Streamed(song)) = source_of(&conn, *id) else {
+            continue;
+        };
+        libsync::keep::remove(
+            &conn,
+            &[libsync::keep::KeepRule {
+                kind: libsync::keep::KeepKind::Song,
+                id: song.audio_fp.clone(),
+            }],
+        )?;
+        if libsync::keep::kept_by_playlist(&conn, *id)? {
+            report.kept_by_playlist += 1;
+            continue;
+        }
+        cache.release(&song.audio_fp, song.extension())?;
+        report.streamed += 1;
     }
     Ok(report)
 }
@@ -2028,7 +2215,10 @@ fn delete_tag(state: State<'_, AppState>, id: i64) -> Result<(), Error> {
 }
 
 #[tauri::command]
-async fn tailscale_status() -> Result<tailscale::Status, Error> {
+async fn tailscale_status(state: State<'_, AppState>) -> Result<tailscale::Status, Error> {
+    if device::this().streams_everything() {
+        return tailscale::status_from_taildrive(&state.http).await;
+    }
     tauri::async_runtime::spawn_blocking(tailscale::status)
         .await
         .map_err(|e| Error::Msg(e.to_string()))?
@@ -2151,7 +2341,7 @@ fn find_target(state: &AppState, id: i64) -> Result<(SyncTarget, PathBuf), Error
         .into_iter()
         .next()
         .ok_or_else(|| Error::Msg("destination no longer exists".to_owned()))?;
-    let root = db::get_setting(&conn, SETTING_ROOT)?.ok_or_else(|| {
+    let root = root_setting(&conn)?.ok_or_else(|| {
         Error::Msg("library folder unknown: choose one in Library first".to_owned())
     })?;
     Ok((target, PathBuf::from(root)))
@@ -2516,7 +2706,7 @@ fn destination_songs(
     conn: &Connection,
     target_id: i64,
 ) -> Result<Vec<jellyfin::matching::DestinationSong>, Error> {
-    let Some(root) = db::get_setting(conn, SETTING_ROOT)? else {
+    let Some(root) = root_setting(conn)? else {
         return Ok(Vec::new());
     };
     let root = Path::new(&root);
@@ -3922,7 +4112,7 @@ fn unix_now() -> i64 {
 }
 
 fn collect_items(conn: &Connection) -> Result<Vec<sync::Item>, Error> {
-    let Some(root) = db::get_setting(conn, SETTING_ROOT)? else {
+    let Some(root) = root_setting(conn)? else {
         return Err(Error::Msg(
             "library folder unknown: click Scan folder in Library once, then sync".to_owned(),
         ));
@@ -3963,7 +4153,7 @@ fn collect_streamed(conn: &Connection) -> Result<HashSet<String>, Error> {
 /// Every library path (present or missing) that maps onto a destination, for recognising which
 /// destination files belong to tracks that are only missing for now.
 fn collect_known(conn: &Connection) -> Result<HashMap<Vec<String>, sync::Known>, Error> {
-    let Some(root) = db::get_setting(conn, SETTING_ROOT)? else {
+    let Some(root) = root_setting(conn)? else {
         return Ok(HashMap::new());
     };
     let root = Path::new(&root);
@@ -4024,6 +4214,10 @@ fn lock_owner(state: &AppState) -> Result<sync::lock::Owner, Error> {
 
 /// Queues destinations for a background read; `urgent` ones are read next.
 fn queue_scans(app: &AppHandle, ids: &[i64], urgent: bool, depth: ReadDepth) -> Result<(), Error> {
+    if device::this().streams_everything() {
+        // No library folder to compare a destination with.
+        return Ok(());
+    }
     let state = app.state::<AppState>();
     state
         .scans
@@ -4173,7 +4367,7 @@ impl ScanInputs {
 }
 
 fn scan_inputs(conn: &Connection, target_id: i64) -> Result<ScanInputs, Error> {
-    let root = db::get_setting(conn, SETTING_ROOT)?.ok_or_else(|| {
+    let root = root_setting(conn)?.ok_or_else(|| {
         Error::Msg(
             "library folder unknown: click Scan folder in Library once, then sync".to_owned(),
         )
@@ -4758,10 +4952,20 @@ async fn libsync_join(
     target_id: i64,
     choice: libsync::membership::JoinChoice,
 ) -> Result<sync::LibraryOutcome, Error> {
+    if device::this().streams_everything()
+        && matches!(choice, libsync::membership::JoinChoice::Start)
+    {
+        return Err(Error::Msg(
+            "There is no shared library here yet. Share one from a computer first.".to_owned(),
+        ));
+    }
     let _claim = claim_sync(&state).await?;
     let target = shared_target(&state, target_id)?;
     state.wf_misses.clear();
     let out = sync::join_library(&state.http, &target, &state.db, choice).await?;
+    if device::this().streams_everything() {
+        keep_streamed_songs(&state);
+    }
     let target = shared_target(&state, target_id)?;
     tauri::async_runtime::spawn(transfer_waveforms(app, SharedPlace::Target(target)));
     Ok(out)
@@ -4936,7 +5140,7 @@ fn shared_place_of(conn: &rusqlite::Connection) -> Result<Option<SharedPlace>, E
             .into_iter()
             .find(|t| t.id == id)
             .map(SharedPlace::Target),
-        Some(libsync::membership::Home::Folder) => db::get_setting(conn, SETTING_ROOT)?
+        Some(libsync::membership::Home::Folder) => root_setting(conn)?
             .map(PathBuf::from)
             .map(SharedPlace::Folder),
         None => None,
@@ -4969,7 +5173,7 @@ fn libsync_home(state: State<'_, AppState>) -> Result<LibraryHome, Error> {
             LibraryHome::Target { target_id, name }
         }
         Some(libsync::membership::Home::Folder) => LibraryHome::Folder {
-            root: db::get_setting(&conn, SETTING_ROOT)?.unwrap_or_default(),
+            root: root_setting(&conn)?.unwrap_or_default(),
             name,
         },
         None => LibraryHome::None,
@@ -5356,6 +5560,16 @@ async fn auto_sync_library(
     })
 }
 
+/// A device that streams every song fetches a waveform when its song is shown or played: all of
+/// them would take about 1 GB for 20,000 songs.
+fn waveforms_to_fetch() -> libsync::waveforms::Wanted {
+    if device::this().streams_everything() {
+        libsync::waveforms::Wanted::WhenShown
+    } else {
+        libsync::waveforms::Wanted::All
+    }
+}
+
 /// Uploads this device's waveforms and downloads everyone else's after a sync, all of them, in
 /// the background, with `waveform-progress` events for the status bar. Problems are only logged:
 /// what is left goes after the next sync, and a missing waveform is fetched when its song shows.
@@ -5374,8 +5588,15 @@ async fn transfer_waveforms(app: AppHandle, place: SharedPlace) {
         };
         let (moved, where_) = match &place {
             SharedPlace::Target(target) => (
-                sync::transfer_waveforms(&state.http, target, &state.db, &state.wf_misses, report)
-                    .await,
+                sync::transfer_waveforms(
+                    &state.http,
+                    target,
+                    &state.db,
+                    &state.wf_misses,
+                    waveforms_to_fetch(),
+                    report,
+                )
+                .await,
                 sync::target_name(target),
             ),
             SharedPlace::Folder(root) => (
@@ -5385,6 +5606,7 @@ async fn transfer_waveforms(app: AppHandle, place: SharedPlace) {
                     &state.wf_misses,
                     sync::WAVEFORM_BATCH,
                     sync::FILL_PAUSE,
+                    waveforms_to_fetch(),
                     report,
                 )
                 .await,
@@ -5422,7 +5644,7 @@ fn is_syncing(state: State<'_, AppState>) -> bool {
 
 fn library_root(state: &AppState) -> Result<PathBuf, Error> {
     let conn = state.db.lock().map_err(|_| Error::Lock)?;
-    db::get_setting(&conn, SETTING_ROOT)?
+    root_setting(&conn)?
         .map(PathBuf::from)
         .ok_or_else(|| Error::Msg("choose a library folder in Library first".to_owned()))
 }
@@ -5452,6 +5674,18 @@ async fn fs_dir_sizes(
 /// tags and playlists (see `detect_moves`). The change itself already succeeded, so a failed
 /// rescan is only logged.
 async fn refresh_after_fs_change(state: &AppState, root: PathBuf) {
+    if device::this().streams_everything() {
+        // Nothing on disk to read again; the edit is in the songs' rows already.
+        let rebuilt = state
+            .db
+            .lock()
+            .map_err(|_| Error::Lock)
+            .and_then(|mut conn| db::rebuild_tag_values(&mut conn));
+        if let Err(e) = rebuilt {
+            log::warn!("could not bring the pick lists up to date: {e}");
+        }
+        return;
+    }
     if let Err(e) = scan_and_store(state, root, ScanDepth::Changed).await {
         log::warn!("rescan after file change failed: {e}");
     }
@@ -5643,7 +5877,7 @@ fn source_of(conn: &Connection, track_id: i64) -> Result<Source, Error> {
                 .to_owned(),
         ));
     };
-    let root = db::get_setting(conn, SETTING_ROOT)?
+    let root = root_setting(conn)?
         .ok_or_else(|| Error::Msg("library folder unknown".to_owned()))?;
     let rel = libsync::files::RelPath::below(Path::new(&root), Path::new(&place.path))
         .ok_or_else(|| Error::Msg("this song is outside the library folder".to_owned()))?;
@@ -5660,16 +5894,28 @@ fn source_of(conn: &Connection, track_id: i64) -> Result<Source, Error> {
 
 /// The stream cache, in the app's cache folder.
 fn stream_cache_of(app: &AppHandle) -> Result<stream_cache::StreamCache, Error> {
-    let dir = app.path().app_cache_dir()?.join("stream-cache");
+    let dir = device::cache_dir(app)?.join("stream-cache");
     std::fs::create_dir_all(&dir)?;
-    Ok(stream_cache::StreamCache::new(dir))
+    let kept = device::data_dir(app)?.join("kept-songs");
+    if device::this().streams_everything() {
+        std::fs::create_dir_all(&kept)?;
+    }
+    Ok(stream_cache::StreamCache::new(dir, kept))
+}
+
+/// The songs coming down into the stream cache, by audio print.
+static FILLING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn being_filled(audio_fp: &str) -> bool {
+    FILLING
+        .lock()
+        .is_ok_and(|filling| filling.iter().any(|fp| fp == audio_fp))
 }
 
 /// Downloads a streamed song's whole file into the stream cache, then trims the cache to its
 /// size. One download per song at a time; `None` when another one is under way or the
 /// destination does not have the file.
 async fn fill_stream_cache(app: &AppHandle, song: &StreamedFile) -> Result<Option<PathBuf>, Error> {
-    static FILLING: Mutex<Vec<String>> = Mutex::new(Vec::new());
     let cache = stream_cache_of(app)?;
     let dest = song
         .cache_file(&cache)
@@ -5762,6 +6008,24 @@ async fn stream_source(
     Ok(remote)
 }
 
+/// Downloads a streamed song so it plays with no network; waits for a download of it that is
+/// under way. Does nothing for a kept song.
+#[cfg(target_os = "ios")]
+async fn download_to_play(app: &AppHandle, track_id: i64) -> Result<(), Error> {
+    let state = app.state::<AppState>();
+    let source = with_db!(state, |c| source_of(c, track_id))?;
+    let Source::Streamed(song) = source else {
+        return Ok(());
+    };
+    while fill_stream_cache(app, &song).await?.is_none() {
+        if !being_filled(&song.audio_fp) {
+            return Err(Error::Msg("the destination does not have it".to_owned()));
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+    Ok(())
+}
+
 /// Starts fetching a streamed song into the stream cache ahead of playing it (the next song in
 /// the queue). Does nothing for a kept song.
 #[tauri::command]
@@ -5827,11 +6091,22 @@ async fn playback_needs_decoding(path: PathBuf) -> bool {
 
 /// What the URLs of the server on this computer that the player loads songs from start with
 /// (see `local_audio.rs`); `None` where the webview plays the app's own schemes.
-struct LocalAudio(Option<String>);
+struct LocalAudio(Mutex<Option<String>>);
 
 #[tauri::command]
-fn local_audio_base(server: State<'_, LocalAudio>) -> Option<String> {
-    server.0.clone()
+fn local_audio_base(app: AppHandle) -> Option<String> {
+    local_audio_server(&app)
+}
+
+/// The server's address now. A phone may close the server while the app sleeps, so it is asked
+/// for with every song, and started again when it no longer answers.
+fn local_audio_server(app: &AppHandle) -> Option<String> {
+    let server = app.state::<LocalAudio>();
+    let mut base = server.0.lock().ok()?;
+    if cfg!(mobile) && !base.as_deref().is_some_and(local_audio::answers) {
+        *base = start_local_audio(app);
+    }
+    base.clone()
 }
 
 /// Starts the server the player loads songs from where the webview needs one. It answers with
@@ -5918,14 +6193,69 @@ async fn tag_values_migrate(
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
         db::migrate_custom_values(&conn, &field, &from, to.as_deref())?;
     }
-    let r = root.clone();
-    let report = tauri::async_runtime::spawn_blocking(move || {
-        tags::migrate(&r, &field, &from, to.as_deref())
-    })
-    .await
-    .map_err(|e| Error::Msg(e.to_string()))??;
+    let mut report = if device::this().streams_everything() {
+        audit::FixReport::default()
+    } else {
+        let (r, field, from, to) = (root.clone(), field.clone(), from.clone(), to.clone());
+        tauri::async_runtime::spawn_blocking(move || {
+            tags::migrate(&r, &field, &from, to.as_deref())
+        })
+        .await
+        .map_err(|e| Error::Msg(e.to_string()))??
+    };
+    {
+        let conn = state.db.lock().map_err(|_| Error::Lock)?;
+        migrate_streamed_values(&conn, &field, &from, to.as_deref(), &mut report)?;
+        libsync::streamed::refresh(&conn, &root, &state.data_dir.join("backups"))?;
+    }
     refresh_after_fs_change(&state, root).await;
     Ok(report)
+}
+
+/// [`tags::migrate`] for the songs this device streams: the new values go to the shared library.
+fn migrate_streamed_values(
+    conn: &Connection,
+    field: &str,
+    from: &[String],
+    to: Option<&str>,
+    report: &mut audit::FixReport,
+) -> Result<(), Error> {
+    if !tags::SUGGEST.contains(&field) {
+        return Err(Error::Msg(format!("cannot manage values of: {field}")));
+    }
+    for song in every_streamed_song(conn)? {
+        let current = libsync::song_tags::streamed_values(conn, &song.audio_fp)?
+            .remove(field)
+            .flatten();
+        let Some(new) = current.and_then(|c| tags::migrated(field, &c, from, to)) else {
+            continue;
+        };
+        let edits = BTreeMap::from([(field.to_owned(), new)]);
+        match libsync::song_tags::edit_streamed(conn, &song.audio_fp, &edits) {
+            Ok(_) => report.fixed += 1,
+            Err(e) => report.failed.push(audit::FixFailure {
+                path: song.path.to_string_lossy().into_owned(),
+                error: e.to_string(),
+            }),
+        }
+    }
+    Ok(())
+}
+
+/// Every song this device streams, with its place in the library folder.
+fn every_streamed_song(conn: &Connection) -> Result<Vec<StreamedTags>, Error> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT path, audio_fp FROM tracks
+         WHERE file_state = 'streamed' AND audio_fp IS NOT NULL AND audio_fp <> ''",
+    )?;
+    Ok(stmt
+        .query_map([], |r| {
+            Ok(StreamedTags {
+                path: PathBuf::from(r.get::<_, String>(0)?),
+                audio_fp: r.get(1)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?)
 }
 
 /// A streamed song named among the paths of a tag command: it has no file to read or write, so
@@ -5943,15 +6273,10 @@ fn split_streamed(
     conn: &Connection,
     paths: Vec<PathBuf>,
 ) -> Result<(Vec<StreamedTags>, Vec<PathBuf>), Error> {
-    let mut stmt = conn.prepare_cached(
-        "SELECT path, audio_fp FROM tracks
-         WHERE file_state = 'streamed' AND audio_fp IS NOT NULL AND audio_fp <> ''",
-    )?;
-    let all_streamed: Vec<(PathBuf, String)> = stmt
-        .query_map([], |r| {
-            Ok((PathBuf::from(r.get::<_, String>(0)?), r.get(1)?))
-        })?
-        .collect::<Result<_, _>>()?;
+    let all_streamed: Vec<(PathBuf, String)> = every_streamed_song(conn)?
+        .into_iter()
+        .map(|song| (song.path, song.audio_fp))
+        .collect();
     let mut streamed: BTreeMap<PathBuf, String> = BTreeMap::new();
     let mut rest = Vec::new();
     for path in paths {
@@ -6054,6 +6379,40 @@ async fn write_tags(
     Ok(report)
 }
 
+/// The songs at or under `paths` for a lookup, by path. A streamed one comes with what the shared
+/// library says of it, as it has no file here to read.
+async fn songs_to_look_up(
+    state: &AppState,
+    root: PathBuf,
+    paths: Vec<PathBuf>,
+) -> Result<Vec<(PathBuf, Option<lookup::Song>)>, Error> {
+    let (streamed, rest) = split_streamed(&*state.db.lock().map_err(|_| Error::Lock)?, paths)?;
+    let mut songs: Vec<(PathBuf, Option<lookup::Song>)> =
+        tauri::async_runtime::spawn_blocking(move || tags::songs(&root, &rest))
+            .await
+            .map_err(|e| Error::Msg(e.to_string()))??
+            .into_iter()
+            .map(|file| (file, None))
+            .collect();
+    {
+        let conn = state.db.lock().map_err(|_| Error::Lock)?;
+        for song in streamed {
+            let fields = libsync::song_tags::streamed_values(&conn, &song.audio_fp)?
+                .into_iter()
+                .filter_map(|(field, value)| Some((field, value?)))
+                .collect();
+            let looked_up = lookup::Song {
+                fields,
+                duration_ms: db::duration_of(&conn, &song.audio_fp)?,
+                has_cover: libsync::song_tags::cover_of(&conn, &song.audio_fp)?.is_some(),
+            };
+            songs.push((song.path, Some(looked_up)));
+        }
+    }
+    songs.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(songs)
+}
+
 /// Looks up the songs at or under `paths` in `MusicBrainz` and says, per song, which tags it
 /// would give. Nothing is written. Emits `lookup-progress`; stops early on [`cancel_tag_lookup`],
 /// returning the songs done so far.
@@ -6072,23 +6431,24 @@ async fn tags_lookup(
     let _guard = SyncGuard(&state.lookup.running);
     state.lookup.cancelled.store(false, Ordering::SeqCst);
 
-    let files = tauri::async_runtime::spawn_blocking(move || tags::songs(&root, &paths))
-        .await
-        .map_err(|e| Error::Msg(e.to_string()))??;
+    let files = songs_to_look_up(&state, root, paths).await?;
     let source = lookup::musicbrainz::MusicBrainz::new(&state.http, &state.lookup.pace);
     let discogs = discogs(&state);
     let cache = lookup::Cache::new(&state.db, unix_now());
     let total = files.len();
     let mut looked_up = Vec::with_capacity(total);
-    for (done, file) in files.into_iter().enumerate() {
+    for (done, (file, streamed)) in files.into_iter().enumerate() {
         if state.lookup.cancelled.load(Ordering::SeqCst) {
             break;
         }
         let _ = app.emit("lookup-progress", lookup::Progress { done, total });
         let path = file.clone();
-        let song = tauri::async_runtime::spawn_blocking(move || lookup::read_song(&path))
-            .await
-            .map_err(|e| Error::Msg(e.to_string()))?;
+        let song = match streamed {
+            Some(song) => Some(song),
+            None => tauri::async_runtime::spawn_blocking(move || lookup::read_song(&path))
+                .await
+                .map_err(|e| Error::Msg(e.to_string()))?,
+        };
         looked_up.push(lookup::song(&source, discogs.as_ref(), &cache, &file, song, refresh).await);
     }
     let _ = app.emit(
@@ -6506,7 +6866,7 @@ async fn covers_changed(
     files: &[PathBuf],
     root: PathBuf,
 ) {
-    if let Ok(dir) = app.path().app_cache_dir().map(|d| d.join("art")) {
+    if let Ok(dir) = device::cache_dir(app).map(|d| d.join("art")) {
         for f in files {
             art::forget(f, &dir);
         }
@@ -6633,17 +6993,17 @@ async fn cover_search(
 ) -> Result<lookup::CoverSearch, Error> {
     lookup_allowed(&state)?;
     let root = library_root(&state)?;
-    let terms = tauri::async_runtime::spawn_blocking(move || {
-        let songs = tags::songs(&root, &paths)?;
-        Ok::<_, Error>(
-            songs
-                .first()
-                .and_then(|song| lookup::read_song(song))
-                .and_then(|song| lookup::ReleaseTerms::from_tags(&song.fields)),
-        )
-    })
-    .await
-    .map_err(|e| Error::Msg(e.to_string()))??
+    let first = songs_to_look_up(&state, root, paths).await?.into_iter().next();
+    let terms = match first {
+        Some((_, Some(song))) => Some(song),
+        Some((path, None)) => {
+            tauri::async_runtime::spawn_blocking(move || lookup::read_song(&path))
+                .await
+                .map_err(|e| Error::Msg(e.to_string()))?
+        }
+        None => None,
+    }
+    .and_then(|song| lookup::ReleaseTerms::from_tags(&song.fields))
     .ok_or_else(|| {
         Error::Msg("Needs an album or title tag, and an artist, to search with".to_owned())
     })?;
@@ -6926,7 +7286,7 @@ async fn import_preview(
     src: import::SourceRef,
 ) -> Result<String, Error> {
     let folder = PathBuf::from(import_folder_of(&state, folder)?.path);
-    let dir = app.path().app_cache_dir()?.join("import-preview");
+    let dir = device::cache_dir(&app)?.join("import-preview");
     let path = tauri::async_runtime::spawn_blocking(move || import::preview(&folder, &src, &dir))
         .await
         .map_err(|e| Error::Msg(e.to_string()))??;
@@ -7382,35 +7742,118 @@ fn fs_art_source(state: &AppState, path: &Path) -> Option<String> {
     track.to_str().map(str::to_owned)
 }
 
-/// A streamed song's cover: the picture set for it in the shared library when this device has
-/// it, else the one in its file in the stream cache, once it was played. Filed under the song's
-/// own folder, not the cache's.
+/// How many covers are fetched from the destination at once: a page of albums asks for all of
+/// its covers together.
+static ART_FETCHES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+
+/// A streamed song's cover, from the first place that has it: the picture the shared library
+/// names, when this device has it; the song's file in the stream cache; that picture on the
+/// destination; the song's own file there, of which only the tags are read. Runs on a thread of
+/// its own (it waits for the network).
 fn streamed_art(
     app: &AppHandle,
     state: &AppState,
     song: &StreamedFile,
     cache: &Path,
 ) -> Option<Vec<u8>> {
-    let root = library_root(state).ok()?;
-    let folder = song.rel.under(&root).parent()?.to_path_buf();
-    let set = state
-        .db
-        .lock()
-        .ok()
-        .and_then(|c| {
-            libsync::song_tags::cover_of(&c, &song.audio_fp)
+    let (name, target) = {
+        let conn = state.db.lock().ok()?;
+        (
+            libsync::song_tags::cover_of(&conn, &song.audio_fp)
                 .ok()
-                .flatten()
-        })
-        .map(|name| shared_covers(state).join(name.as_str()))
-        .filter(|picture| picture.is_file());
-    if let Some(picture) = set {
-        return art::picture_thumbnail(&picture, &folder, cache);
+                .flatten(),
+            db::get_targets(&conn, Some(&[song.target_id]))
+                .ok()
+                .and_then(|targets| targets.into_iter().next()),
+        )
+    };
+    let cached = || {
+        stream_cache_of(app)
+            .ok()?
+            .peek(&song.audio_fp, song.extension())
+    };
+    let Some(name) = name else {
+        let root = library_root(state).ok()?;
+        let folder = song.rel.under(&root).parent()?.to_path_buf();
+        return match cached() {
+            Some(file) => art::thumbnail_in(&file, &folder, cache),
+            None => art::fetched_thumbnail(&folder, cache, || match &target {
+                Some(target) => embedded_on_destination(state, target, song),
+                None => remote_art::Embedded::Unreadable,
+            }),
+        };
+    };
+    art::named_thumbnail(name.as_str(), cache, || {
+        let is_it = |bytes: Vec<u8>| {
+            let is_it = name.names(&bytes);
+            (bytes, is_it)
+        };
+        if let Ok(bytes) = std::fs::read(shared_covers(state).join(name.as_str())) {
+            return Some(is_it(bytes));
+        }
+        let in_file = cached().and_then(|file| tags::front_cover(&file));
+        if let Some((found, bytes)) = &in_file
+            && *found == name
+        {
+            return Some((bytes.clone(), true));
+        }
+        let target = target?;
+        let sent = tauri::async_runtime::block_on(async {
+            let _turn = ART_FETCHES.acquire().await.ok()?;
+            sync::fetch_cover(&state.http, &target, &name).await.ok()?
+        });
+        if let Some(bytes) = sent {
+            return Some((bytes, true));
+        }
+        if let Some((_, bytes)) = in_file {
+            return Some((bytes, false));
+        }
+        match embedded_on_destination(state, &target, song) {
+            remote_art::Embedded::Found(bytes) => Some(is_it(bytes)),
+            _ => None,
+        }
+    })
+}
+
+/// The cover inside a streamed song's file on the destination.
+fn embedded_on_destination(
+    state: &AppState,
+    target: &db::SyncTarget,
+    song: &StreamedFile,
+) -> remote_art::Embedded {
+    let Ok(_turn) = tauri::async_runtime::block_on(ART_FETCHES.acquire()) else {
+        return remote_art::Embedded::Unreadable;
+    };
+    let size = tauri::async_runtime::block_on(sync::remote_file_size(
+        &state.http,
+        target,
+        song.rel.parts(),
+    ));
+    match size {
+        Ok(Some(size)) => remote_art::embedded(size, |start, len| {
+            tauri::async_runtime::block_on(sync::read_remote_range(
+                &state.http,
+                target,
+                song.rel.parts(),
+                start,
+                len,
+            ))
+            .ok()
+        }),
+        // Not there yet, or out of reach.
+        _ => remote_art::Embedded::Unreadable,
     }
-    let file = stream_cache_of(app)
-        .ok()?
-        .peek(&song.audio_fp, song.extension())?;
-    art::thumbnail_in(&file, &folder, cache)
+}
+
+/// A song's cover as a small JPEG.
+fn cover_of_track(app: &AppHandle, track_id: i64) -> Option<Vec<u8>> {
+    let state = app.state::<AppState>();
+    let cache = device::cache_dir(app).ok()?.join("art");
+    let source = source_of(&*state.db.lock().ok()?, track_id).ok()?;
+    match source {
+        Source::File(path) => art::thumbnail(Path::new(&path), &cache),
+        Source::Streamed(song) => streamed_art(app, &state, &song, &cache),
+    }
 }
 
 fn art_response(app: &AppHandle, target: ArtTarget) -> tauri::http::Response<Vec<u8>> {
@@ -7421,19 +7864,12 @@ fn art_response(app: &AppHandle, target: ArtTarget) -> tauri::http::Response<Vec
             .unwrap_or_default()
     };
     let state = app.state::<AppState>();
-    let Ok(cache) = app.path().app_cache_dir().map(|d| d.join("art")) else {
+    let Ok(cache) = device::cache_dir(app).map(|d| d.join("art")) else {
         return not_found();
     };
     let bytes = match target {
         ArtTarget::None => None,
-        ArtTarget::Track(id) => {
-            let source = state.db.lock().ok().and_then(|c| source_of(&c, id).ok());
-            match source {
-                Some(Source::File(path)) => art::thumbnail(Path::new(&path), &cache),
-                Some(Source::Streamed(song)) => streamed_art(app, &state, &song, &cache),
-                None => None,
-            }
-        }
+        ArtTarget::Track(id) => cover_of_track(app, id),
         ArtTarget::Path(p) => {
             fs_art_source(&state, &p).and_then(|p| art::thumbnail(Path::new(&p), &cache))
         }
@@ -7447,13 +7883,167 @@ fn art_response(app: &AppHandle, target: ArtTarget) -> tauri::http::Response<Vec
     })
 }
 
+/// How many of this device's edits the shared library does not have yet.
+#[tauri::command]
+fn unsent_changes(state: State<'_, AppState>) -> Result<usize, Error> {
+    with_db!(state, |c| libsync::auto::unsent(c))
+}
+
+/// Asks for a USB drive in the system's picker and lists it from then on; `None` when cancelled.
+#[tauri::command]
+async fn phone_pick_drive() -> Result<Option<usb::Drive>, Error> {
+    #[cfg(target_os = "ios")]
+    return Ok(manplay_phone::pick_drive().await?.map(usb::Drive::from));
+    #[cfg(not(target_os = "ios"))]
+    Err(only_on_a_phone())
+}
+
+/// Stops listing a picked drive. Nothing on it changes.
+#[tauri::command]
+async fn phone_forget_drive(mount: PathBuf) -> Result<(), Error> {
+    #[cfg(target_os = "ios")]
+    return Ok(manplay_phone::forget_drive(&mount).await?);
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = mount;
+        Err(only_on_a_phone())
+    }
+}
+
+/// Asks for a picture from the photo library and answers with its bytes, empty when cancelled.
+#[tauri::command]
+async fn phone_pick_picture() -> Result<tauri::ipc::Response, Error> {
+    #[cfg(target_os = "ios")]
+    {
+        let Some(file) = manplay_phone::pick_picture().await? else {
+            return Ok(tauri::ipc::Response::new(Vec::new()));
+        };
+        let bytes = file_picker::read_image(&file);
+        let _ = std::fs::remove_file(&file);
+        return Ok(tauri::ipc::Response::new(bytes?));
+    }
+    #[cfg(not(target_os = "ios"))]
+    Err(only_on_a_phone())
+}
+
+/// Opens an address in the app it belongs to; `false` when no app takes it.
+#[tauri::command]
+async fn phone_open_url(url: String) -> Result<bool, Error> {
+    #[cfg(target_os = "ios")]
+    return Ok(manplay_phone::open_url(&url).await?);
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = url;
+        Err(only_on_a_phone())
+    }
+}
+
+#[cfg(not(target_os = "ios"))]
+fn only_on_a_phone() -> Error {
+    Error::Msg("only a phone does this".to_owned())
+}
+
+/// Listens to the system's player and to the app being left and opened.
+#[cfg(target_os = "ios")]
+async fn listen_to_the_phone(app: AppHandle) {
+    if let Err(e) = manplay_phone::learn_model().await {
+        log::warn!("the phone did not say what it is: {e}");
+    }
+    let (heard, mut events) = tokio::sync::mpsc::unbounded_channel();
+    let for_app = app.clone();
+    let listening = manplay_phone::listen(
+        move |event| {
+            let _ = heard.send(event);
+        },
+        move |event| match event {
+            manplay_phone::AppEventKind::Left => {
+                tauri::async_runtime::spawn(sync_before_sleep(for_app.clone()));
+            }
+            manplay_phone::AppEventKind::Opened => {
+                let state = for_app.state::<AppState>();
+                state.libsync_focused.store(true, Ordering::SeqCst);
+                state.libsync_wake.notify_one();
+            }
+        },
+    )
+    .await;
+    if let Err(e) = listening {
+        log::warn!("the phone's player cannot be heard: {e}");
+        return;
+    }
+    if let Ok(cache) = stream_cache_of(&app)
+        && let Err(e) = manplay_phone::leave_out_of_backup(cache.kept_dir()).await
+    {
+        log::warn!("kept songs may be in the iCloud backup: {e}");
+    }
+    while let Some(event) = events.recv().await {
+        if let Err(e) = player::heard(&app, event).await {
+            log::warn!("player: {e}");
+        }
+    }
+}
+
+/// The app was left: sends the edits the shared library does not have yet at once, as the phone
+/// may be locked before the usual wait after an edit is over. What does not make it goes the next
+/// time the app is open.
+#[cfg(target_os = "ios")]
+async fn sync_before_sleep(app: AppHandle) {
+    let state = app.state::<AppState>();
+    let waiting = || {
+        state
+            .db
+            .lock()
+            .is_ok_and(|conn| libsync::auto::unsent(&conn).is_ok_and(|left| left > 0))
+    };
+    // Another sync may hold the library, and may have started before the last edit.
+    for _ in 0..40 {
+        if !waiting() {
+            break;
+        }
+        let place = shared_place(&state).ok().flatten();
+        let Some(place) = place else { break };
+        if let Some(last) = auto_sync_library(&app, &state, place).await {
+            let failed = last.error.is_some();
+            remember_library_sync(&app, &state, last);
+            if failed {
+                break;
+            }
+        } else {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        }
+    }
+    let _ = manplay_phone::done_after_leaving().await;
+}
+
+/// Starts the work this device does in the background. Without a library folder there is nothing
+/// to print again, to compare with destinations, or to import into.
+fn start_workers(app: &AppHandle) {
+    tauri::async_runtime::spawn(libsync_worker(app.clone()));
+    tauri::async_runtime::spawn(analysis_worker(app.clone()));
+    #[cfg(target_os = "ios")]
+    tauri::async_runtime::spawn(listen_to_the_phone(app.clone()));
+    if device::this().streams_everything() {
+        return;
+    }
+    tauri::async_runtime::spawn(reprint_audio_fps(app.clone()));
+    tauri::async_runtime::spawn(scan_worker(app.clone()));
+    tauri::async_runtime::spawn(auto_import_worker(app.clone()));
+}
+
 /// # Panics
 /// Panics if the Tauri application fails to start.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 #[allow(clippy::expect_used)]
 pub fn run() {
     launch_mark("the app started");
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init());
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(manplay_phone::init());
+    builder
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Focused(true))
                 && let Some(state) = window.try_state::<AppState>()
@@ -7467,8 +8057,6 @@ pub fn run() {
                 launch_mark("the page loaded");
             }
         })
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .register_asynchronous_uri_scheme_protocol("art", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
@@ -7510,7 +8098,7 @@ pub fn run() {
             });
         })
         .setup(|app| {
-            let dir = app.path().app_data_dir()?;
+            let dir = device::data_dir(app.handle())?;
             std::fs::create_dir_all(&dir)?;
             // A database a newer manplay set up is left alone: the app runs on an empty one in
             // memory, starts no background work, and the window only says to update.
@@ -7523,13 +8111,18 @@ pub fn run() {
                 Err(e) => return Err(e.into()),
             };
             app.manage(LibraryGate(newer));
-            app.manage(LocalAudio(start_local_audio(app.handle())));
-            if let Some(root) = db::get_setting(&conn, SETTING_ROOT)? {
+            app.manage(LocalAudio(Mutex::new(start_local_audio(app.handle()))));
+            app.manage(player::Player::default());
+            if let Some(root) = root_setting(&conn)?.filter(|_| !device::this().streams_everything())
+            {
                 allow_assets(app.handle(), Path::new(&root));
             }
             // The stream cache's files play like the library's own.
             match stream_cache_of(app.handle()) {
-                Ok(cache) => allow_assets(app.handle(), cache.dir()),
+                Ok(cache) => {
+                    allow_assets(app.handle(), cache.dir());
+                    allow_assets(app.handle(), cache.kept_dir());
+                }
                 Err(e) => log::warn!("no stream cache: {e}"),
             }
             let http = reqwest::Client::builder()
@@ -7573,15 +8166,12 @@ pub fn run() {
             if newer.is_some() {
                 return Ok(());
             }
-            tauri::async_runtime::spawn(reprint_audio_fps(app.handle().clone()));
-            tauri::async_runtime::spawn(scan_worker(app.handle().clone()));
-            tauri::async_runtime::spawn(libsync_worker(app.handle().clone()));
-            tauri::async_runtime::spawn(analysis_worker(app.handle().clone()));
-            tauri::async_runtime::spawn(auto_import_worker(app.handle().clone()));
+            start_workers(app.handle());
             launch_mark("the backend is set up");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            device,
             scan_library,
             get_library_root,
             library_status,
@@ -7773,6 +8363,19 @@ pub fn run() {
             set_ui_setting,
             get_tag_clipboard,
             set_tag_clipboard,
+            player::player_play,
+            player::player_set_queue,
+            player::player_next,
+            player::player_previous,
+            player::player_resume,
+            player::player_pause,
+            player::player_seek,
+            player::player_state,
+            phone_pick_drive,
+            phone_forget_drive,
+            phone_pick_picture,
+            phone_open_url,
+            unsent_changes,
             tags_write,
             tags_write_many,
             tags_set_cover,

@@ -11,6 +11,8 @@ use image::ImageFormat;
 use lofty::file::TaggedFileExt;
 use lofty::read_from_path;
 
+use crate::remote_art::Embedded;
+
 const FOLDER_NAMES: &[&str] = &["cover", "folder", "front", "album", "artwork"];
 const FOLDER_EXTS: &[&str] = &["jpg", "jpeg", "png"];
 const THUMB_SIZE: u32 = 400;
@@ -99,12 +101,37 @@ pub fn thumbnail_in(file: &Path, folder: &Path, cache_dir: &Path) -> Option<Vec<
     thumbnail_filed(folder, cache_dir, || embedded_image(file))
 }
 
-/// The thumbnail of the picture file `picture`, filed under `folder` (a streamed song's cover
-/// set on this device, before any file of it is here).
-pub fn picture_thumbnail(picture: &Path, folder: &Path, cache_dir: &Path) -> Option<Vec<u8>> {
-    thumbnail_filed(folder, cache_dir, || match fs::read(picture) {
-        Ok(bytes) => Lookup::Found(bytes),
-        Err(_) => Lookup::Unreadable,
+/// The thumbnail of the picture called `name` (its hash), which is the same for every song that has
+/// it. `read` gets the picture, and says whether it is the one called `name`: another is shown
+/// but not remembered.
+pub fn named_thumbnail(
+    name: &str,
+    cache_dir: &Path,
+    read: impl FnOnce() -> Option<(Vec<u8>, bool)>,
+) -> Option<Vec<u8>> {
+    let hit = cache_dir.join(format!("{}.jpg", cache_key(Path::new(name))));
+    if let Ok(bytes) = fs::read(&hit) {
+        return Some(bytes);
+    }
+    let (picture, is_it) = read()?;
+    let thumb = encode_thumbnail(&picture)?;
+    if is_it {
+        let _ = fs::create_dir_all(cache_dir);
+        let _ = fs::write(&hit, &thumb);
+    }
+    Some(thumb)
+}
+
+/// The thumbnail of a song whose picture `read` gets from elsewhere, filed under `folder`.
+pub fn fetched_thumbnail(
+    folder: &Path,
+    cache_dir: &Path,
+    read: impl FnOnce() -> Embedded,
+) -> Option<Vec<u8>> {
+    thumbnail_filed(folder, cache_dir, || match read() {
+        Embedded::Found(bytes) => Lookup::Found(bytes),
+        Embedded::Absent => Lookup::Absent,
+        Embedded::Unreadable => Lookup::Unreadable,
     })
 }
 
@@ -157,6 +184,10 @@ pub fn forget(track: &Path, cache_dir: &Path) {
 mod tests {
     use super::*;
 
+    fn held(picture: &Path) -> Embedded {
+        fs::read(picture).map_or(Embedded::Unreadable, Embedded::Found)
+    }
+
     /// Two pictures kept side by side (as streamed songs' files are, in the stream cache) keep
     /// their own thumbnails when filed under their songs' own folders.
     #[test]
@@ -169,8 +200,8 @@ mod tests {
         let two = dir.join("a1_02.png");
         fs::write(&one, crate::tags::tests::picture(10)).expect("one");
         fs::write(&two, crate::tags::tests::picture(200)).expect("two");
-        let first = picture_thumbnail(&one, Path::new("/music/A/One"), &cache).expect("first");
-        let second = picture_thumbnail(&two, Path::new("/music/B/Two"), &cache).expect("second");
+        let first = fetched_thumbnail(Path::new("/music/A/One"), &cache, || held(&one)).expect("first");
+        let second = fetched_thumbnail(Path::new("/music/B/Two"), &cache, || held(&two)).expect("second");
         assert_ne!(first, second, "each album has its own cover");
         let _ = fs::remove_dir_all(&dir);
     }

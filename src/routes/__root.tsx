@@ -3,6 +3,7 @@ import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { Shell } from "#/components/app-shell.tsx";
 import { AutoRefresh } from "#/components/auto-refresh.tsx";
+import { DeviceGate } from "#/components/device-gate.tsx";
 import { NewerLibraryGate } from "#/components/newer-library-gate.tsx";
 import { FolderLibraryWatch } from "#/components/shared-library.tsx";
 import { StatusBarHost, StatusScopeProvider } from "#/components/status-bar.tsx";
@@ -20,6 +21,7 @@ import { SyncActionsProvider } from "#/context/sync-actions-provider.tsx";
 import { SyncProgressProvider } from "#/context/sync-progress-provider.tsx";
 import { UndoProvider } from "#/context/undo-provider.tsx";
 import { themeBootScript } from "#/lib/theme.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useAppliedTheme } from "#/lib/use-theme.ts";
 import appCss from "../styles.css?url";
 
@@ -29,7 +31,7 @@ export const Route = createRootRoute({
 	head: () => ({
 		meta: [
 			{ charSet: "utf-8" },
-			{ name: "viewport", content: "width=device-width, initial-scale=1" },
+			{ name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
 			{ title: "manplay" },
 		],
 		links: [{ rel: "stylesheet", href: appCss }],
@@ -42,6 +44,7 @@ function RootDocument({ children }: { children: ReactNode }) {
 	const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
 	const [saveSlot, setSaveSlot] = useState<HTMLElement | null>(null);
 	useAppliedTheme();
+	const phone = usePhoneLayout();
 	return (
 		// The theme class and colour are set by the head's boot script before the first paint, and
 		// kept by `useAppliedTheme`, so React leaves them alone.
@@ -51,38 +54,42 @@ function RootDocument({ children }: { children: ReactNode }) {
 			</head>
 			<body className="flex h-screen flex-col overflow-hidden bg-canvas">
 				<QueryClientProvider client={queryClient}>
-					<NewerLibraryGate>
-						<PlayerProvider>
-							<SyncProgressProvider>
-								<JobsProvider>
-									<UndoProvider>
-										<DetailProvider>
-											<SyncActionsProvider>
-												<StatusScopeProvider>
-													<StatusSlotContext.Provider value={statusSlot}>
-														<SaveSlotContext.Provider value={saveSlot}>
-															<AutoRefresh />
-															<SyncScanEvents />
-															<FolderLibraryWatch />
-															<TutorialLaunch />
-															<TutorialSandboxLayer />
-															<TutorialCrossing />
-															<Shell>{children}</Shell>
-															<StatusBarHost
-																setSlot={setStatusSlot}
-																setSaveSlot={setSaveSlot}
-																notices={<StatusNotices />}
-															/>
-														</SaveSlotContext.Provider>
-													</StatusSlotContext.Provider>
-												</StatusScopeProvider>
-											</SyncActionsProvider>
-										</DetailProvider>
-									</UndoProvider>
-								</JobsProvider>
-							</SyncProgressProvider>
-						</PlayerProvider>
-					</NewerLibraryGate>
+					<DeviceGate>
+						<NewerLibraryGate>
+							<PlayerProvider>
+								<SyncProgressProvider>
+									<JobsProvider>
+										<UndoProvider>
+											<DetailProvider>
+												<SyncActionsProvider>
+													<StatusScopeProvider>
+														<StatusSlotContext.Provider value={statusSlot}>
+															<SaveSlotContext.Provider value={saveSlot}>
+																<AutoRefresh />
+																<SyncScanEvents />
+																<FolderLibraryWatch />
+																<TutorialLaunch />
+																<TutorialSandboxLayer />
+																<TutorialCrossing />
+																<Shell>{children}</Shell>
+																{!phone && (
+																	<StatusBarHost
+																		setSlot={setStatusSlot}
+																		setSaveSlot={setSaveSlot}
+																		notices={<StatusNotices />}
+																	/>
+																)}
+															</SaveSlotContext.Provider>
+														</StatusSlotContext.Provider>
+													</StatusScopeProvider>
+												</SyncActionsProvider>
+											</DetailProvider>
+										</UndoProvider>
+									</JobsProvider>
+								</SyncProgressProvider>
+							</PlayerProvider>
+						</NewerLibraryGate>
+					</DeviceGate>
 				</QueryClientProvider>
 				<Scripts />
 			</body>

@@ -1,4 +1,4 @@
-import { Menu, MenuContent, type MenuProps } from "@ui-sdk/react/menu";
+import { Menu, MenuContent, type MenuProps, MenuSubContent } from "@ui-sdk/react/menu";
 import { PopoverContent } from "@ui-sdk/react/popover";
 import {
 	type ComponentProps,
@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import { FrameFooterSlot, FrameHeading } from "#/components/form-frame.tsx";
 import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { FLOATING_FRAME, WELL } from "#/lib/page-layout.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -136,6 +137,17 @@ export function MenuPopup({ onKeyDown, ...props }: ComponentProps<typeof MenuCon
  */
 export function ContextMenuPopup(props: ComponentProps<typeof MenuContent>) {
 	return <MenuPopup side="bottom" align="start" sideOffset={-5} alignOffset={2} {...props} />;
+}
+
+/**
+ * A submenu's list of items: beside its row, or below it where the window has no room beside.
+ */
+export function SubmenuPopup(props: ComponentProps<typeof MenuSubContent>) {
+	const narrow = usePhoneLayout();
+	const place = narrow
+		? ({ side: "bottom", align: "end", sideOffset: 2 } as const)
+		: ({ align: "start", sideOffset: 4 } as const);
+	return <MenuSubContent alignOffset={0} {...place} {...props} />;
 }
 
 /** A popover's panel, drawn on the body. Escape closes it and goes no further. */

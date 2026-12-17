@@ -35,6 +35,7 @@ import { FILE_MANAGER } from "#/lib/platform.ts";
 import {
 	ANALYSIS_KEY,
 	useAnalyze,
+	useDevice,
 	useKeepSongs,
 	useLibraryHome,
 	useRedetect,
@@ -97,14 +98,16 @@ function fileEntries(song: Track): MenuEntry[] {
 /** Keep streamed songs on this device, or stream kept ones only, while the shared library is on
  * a destination. */
 function useKeepEntries(tracks: readonly Track[]): MenuEntry[] {
+	const { songs } = useDevice();
 	const home = useLibraryHome().data;
 	const keep = useKeepSongs();
 	const streamOnly = useStreamOnly();
 	if (home?.kind !== "target") {
 		return [];
 	}
-	const streamed = tracks.filter((t) => t.fileState === "streamed").map((t) => t.id);
-	const kept = tracks.filter((t) => t.fileState === "here").map((t) => t.id);
+	const isKept = (t: Track) => (songs === "streamed" ? t.kept : t.fileState === "here");
+	const streamed = tracks.filter((t) => !isKept(t)).map((t) => t.id);
+	const kept = tracks.filter(isKept).map((t) => t.id);
 	const some = (n: number) => (n === tracks.length ? "" : ` ${n.toLocaleString()}`);
 	return [
 		streamed.length > 0 && {

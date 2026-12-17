@@ -21,6 +21,7 @@ const track = (id: number, artist: string, title: string, tags: string[] = []): 
 	edited: { bpm: false, key: false, grid: false },
 	addedAt: 0,
 	fileState: "here",
+	kept: false,
 });
 
 const tracks = [

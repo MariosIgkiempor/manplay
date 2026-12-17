@@ -18,6 +18,9 @@ function hintAnchor(target: EventTarget | null): Element | null {
 	return target instanceof Element ? target.closest(`[${HINT_ATTRIBUTE}]`) : null;
 }
 
+/** Whether the screen is used with a finger: the mouse events a tap also sends are no hover. */
+const touched = () => window.matchMedia("(pointer: coarse)").matches;
+
 /** Whether some text in `el` is cut off, e.g. by `truncate`. */
 function isCutOff(el: Element): boolean {
 	return [el, ...el.querySelectorAll("*")].some((node) => node.scrollWidth > node.clientWidth + 1);
@@ -61,7 +64,7 @@ function watchForHints(setShown: Dispatch<SetStateAction<ShownHint | null>>): ()
 		waiting = setTimeout(() => show(anchor), delay);
 	};
 	const onPointerOver = (e: PointerEvent) => {
-		const anchor = e.pointerType === "touch" ? null : hintAnchor(e.target);
+		const anchor = e.pointerType === "touch" || touched() ? null : hintAnchor(e.target);
 		if (anchor === pointed) {
 			return;
 		}

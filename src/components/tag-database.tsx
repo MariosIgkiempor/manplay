@@ -24,6 +24,7 @@ import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
 import { LoadMore } from "#/components/load-more.tsx";
 import { RowMenu } from "#/components/menu.tsx";
+import { MoreButton } from "#/components/more-button.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { Cover, PageHeader } from "#/components/page-header.tsx";
 import { SortMenu } from "#/components/sort-menu.tsx";
@@ -119,7 +120,7 @@ const byName = (a: Item, b: Item) => a.value.localeCompare(b.value);
 
 /** One value's row, laid out like a song row, in the list's well. */
 const ROW =
-	"group grid min-h-14 grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_auto_auto] items-center gap-3 px-3 py-1.5 text-sm";
+	"group grid min-h-14 grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_auto_auto] @max-md/main:grid-cols-[2.5rem_minmax(0,1fr)_auto_auto] items-center gap-3 px-3 py-1.5 text-sm";
 
 const NO_SONGS: readonly Track[] = [];
 
@@ -801,7 +802,7 @@ function Row({
 				onChange={onToggle}
 				aria-label={`Select ${item.value}`}
 				className={cn(
-					"size-3.5 accent-primary focus-visible:opacity-100 group-hover:opacity-100",
+					"size-3.5 accent-primary @max-md/main:hidden focus-visible:opacity-100 group-hover:opacity-100",
 					!(checked || selecting) && "opacity-0",
 				)}
 			/>
@@ -841,11 +842,14 @@ function Row({
 				</button>
 			)}
 			<span
-				className="flex w-36 items-center justify-end gap-2 text-muted-foreground text-xs tabular-nums"
+				className="flex w-36 items-center justify-end @max-md/main:w-auto gap-2 text-muted-foreground text-xs tabular-nums"
 				data-hint={`${item.count} ${unit}`}
 			>
 				{item.count > 0 && (
-					<span aria-hidden="true" className="h-1 w-16 overflow-hidden rounded-full bg-muted">
+					<span
+						aria-hidden="true"
+						className="h-1 w-16 @max-md/main:hidden overflow-hidden rounded-full bg-muted"
+					>
 						<span
 							className="block h-full rounded-full bg-primary/60"
 							style={{ width: `${Math.max(6, (item.count / max) * 100)}%` }}
@@ -856,7 +860,11 @@ function Row({
 					{item.count === 0 ? "Unused" : item.count}
 				</span>
 			</span>
-			<div className="flex w-14 justify-end gap-0.5 opacity-0 focus-within:opacity-100 group-hover:opacity-100">
+			<MoreButton
+				label={`More for ${item.value}`}
+				className="-mr-2 hidden size-11 text-muted-foreground pointer-coarse:inline-flex"
+			/>
+			<div className="flex pointer-coarse:hidden w-14 justify-end gap-0.5 opacity-0 focus-within:opacity-100 group-hover:opacity-100">
 				<Button
 					size="icon-xs"
 					variant="ghost"

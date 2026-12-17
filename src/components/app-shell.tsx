@@ -8,6 +8,7 @@ import { FilePickerHost } from "#/components/file-picker.tsx";
 import { HintLayer } from "#/components/hint-layer.tsx";
 import { HistorySwipe } from "#/components/history-swipe.tsx";
 import { PaintBar } from "#/components/paint-bar.tsx";
+import { PhoneShell } from "#/components/phone/phone-shell.tsx";
 import { PlayerBar } from "#/components/player-bar.tsx";
 import { PlayingPicker } from "#/components/playing-picker.tsx";
 import { Sidebar } from "#/components/sidebar.tsx";
@@ -23,15 +24,41 @@ import { PAGE_MOTION_ATTRIBUTE, usePageDirection } from "#/lib/page-transition.t
 import { useAnalysisResults } from "#/lib/queries.ts";
 import { useListEntryKeys } from "#/lib/use-list-entry-keys.ts";
 import { usePageSearchKey } from "#/lib/use-page-search-key.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
-/** Sidebar, the page's card and the cards beside it, and the player; the status bar sits below. */
+/**
+ * The app's frame: a computer's, or a phone's when the window is that narrow. What belongs to
+ * neither (questions, menus, keys, what is being dragged) is the same in both.
+ */
 export function Shell({ children }: { children: ReactNode }) {
-	const mainScope = useStatusScopeHandlers("main");
 	useAnalysisResults();
 	usePageSearchKey();
 	useListEntryKeys();
 	usePageDirection();
+	const phone = usePhoneLayout();
+	const Frame = phone ? PhoneShell : DesktopShell;
+	return (
+		<>
+			<Frame>{children}</Frame>
+			<CommandPalette />
+			<PlayingPicker />
+			<AppShortcuts />
+			<TagKeysListener />
+			<PaintBar />
+			<HistorySwipe />
+			<FilePickerHost />
+			<ConfirmHost />
+			<HintLayer />
+			<DragLayer />
+			<TextFieldMenu />
+		</>
+	);
+}
+
+/** Sidebar, the page's card and the cards beside it, and the player; the status bar sits below. */
+function DesktopShell({ children }: { children: ReactNode }) {
+	const mainScope = useStatusScopeHandlers("main");
 	const [splitSlot, setSplitSlot] = useState<HTMLElement | null>(null);
 	return (
 		<SplitSlotContext.Provider value={splitSlot}>
@@ -66,17 +93,6 @@ export function Shell({ children }: { children: ReactNode }) {
 					</div>
 				</div>
 				<PlayerBar />
-				<CommandPalette />
-				<PlayingPicker />
-				<AppShortcuts />
-				<TagKeysListener />
-				<PaintBar />
-				<HistorySwipe />
-				<FilePickerHost />
-				<ConfirmHost />
-				<HintLayer />
-				<DragLayer />
-				<TextFieldMenu />
 			</div>
 		</SplitSlotContext.Provider>
 	);

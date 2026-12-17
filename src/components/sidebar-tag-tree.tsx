@@ -181,6 +181,7 @@ function SidebarTagLabel({ icon, label }: { icon: TagIconValue | undefined; labe
 	return (
 		<span role="img" aria-label={label} className="flex h-5 min-w-4 items-center text-base">
 			<TagIconGlyph icon={icon} className="[&.lucide]:size-4" />
+			<span className="ml-2 hidden truncate pointer-coarse:inline text-sm">{label}</span>
 		</span>
 	);
 }

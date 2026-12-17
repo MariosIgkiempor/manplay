@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import {
 	Archive,
 	Eject,
@@ -15,7 +16,7 @@ import { BrandGlyph } from "#/components/brand-icon.tsx";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { DestinationHeader, SettingLabel, UsageRing } from "#/components/destination-header.tsx";
 import { HeaderMenu } from "#/components/header-menu.tsx";
-import { EmptyState, ErrorLine, ErrorState } from "#/components/page.tsx";
+import { EmptyState, ErrorLine, ErrorState, Page } from "#/components/page.tsx";
 import { PlaceFrame, PlaceGone } from "#/components/place-page.tsx";
 import { SearchField } from "#/components/search-field.tsx";
 import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
@@ -28,6 +29,8 @@ import { UsbBrowser } from "#/components/usb-browser.tsx";
 import { UsbExportButton } from "#/components/usb-export.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import {
+	forgetUsbDrive,
+	pickUsbDrive,
 	type UsbDrive,
 	type UsbFormats,
 	type UsbLibrarySummary,
@@ -40,16 +43,52 @@ import {
 } from "#/lib/api.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { DRIVES_HAVE_TRASH, FILE_MANAGER } from "#/lib/platform.ts";
+import { useDevice } from "#/lib/queries.ts";
 import { useUsbDrives, useUsbLibrary } from "#/lib/use-usb.ts";
 import { cn } from "#/lib/utils.ts";
 
 const plural = (n: number, one: string, many: string) =>
 	`${n.toLocaleString()} ${n === 1 ? one : many}`;
 
+/** Asks for a drive in the phone's own picker, as a phone does not list what is plugged in. */
+function PickDrive() {
+	const queryClient = useQueryClient();
+	const navigate = useNavigate();
+	const pick = useMutation({
+		mutationFn: pickUsbDrive,
+		onSuccess: async (drive) => {
+			if (drive !== null) {
+				await queryClient.invalidateQueries({ queryKey: ["usb-drives"] });
+				await navigate({ to: "/export/usb", search: { mount: drive.mount }, replace: true });
+			}
+		},
+	});
+	return (
+		<Page title="USB drive">
+			<EmptyState
+				icon={<Usb />}
+				title="Plug in a drive, then pick it"
+				action={
+					<Button className="h-11" disabled={pick.isPending} onClick={() => pick.mutate()}>
+						<Usb /> Pick the drive
+					</Button>
+				}
+			>
+				Pick the drive itself, not a folder on it.
+			</EmptyState>
+			{pick.isError && <ErrorLine>{String(pick.error)}</ErrorLine>}
+		</Page>
+	);
+}
+
 /** One plugged-in drive: its space, the rekordbox library on it, and export. */
-export function UsbDrivePage({ mount }: { mount: string }) {
+export function UsbDrivePage({ mount }: { mount: string | undefined }) {
 	const drives = useUsbDrives();
-	const drive = drives.data?.find((d) => d.mount === mount);
+	const picked = useDevice().drives === "picked";
+	const drive = picked ? drives.data?.[0] : drives.data?.find((d) => d.mount === mount);
+	if (!drive && picked && !drives.isPending) {
+		return <PickDrive />;
+	}
 	if (!drive) {
 		return drives.isPending ? null : (
 			<PlaceGone section="export" icon={<Usb />} title="Drive unplugged">
@@ -189,6 +228,13 @@ function SpaceBar({ drive }: { drive: UsbDrive }) {
 	);
 }
 
+function ejectLabel(picked: boolean, pending: boolean): string {
+	if (picked) {
+		return "Done with this drive";
+	}
+	return pending ? "Ejecting…" : "Eject";
+}
+
 function DriveHeader({
 	drive,
 	actions,
@@ -199,9 +245,11 @@ function DriveHeader({
 	tabs: ReactNode;
 }) {
 	const queryClient = useQueryClient();
+	const picked = useDevice().drives === "picked";
 	const reveal = useMutation({ mutationFn: () => usbReveal(drive.mount) });
+	// A picked drive is only let go of: the phone ejects nothing, and it is pulled out as it is.
 	const eject = useMutation({
-		mutationFn: () => usbEject(drive.mount),
+		mutationFn: () => (picked ? forgetUsbDrive(drive.mount) : usbEject(drive.mount)),
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: ["usb-drives"] }),
 	});
 	// No wrapper: the header pins to the page's top only as a direct child of the page.
@@ -225,13 +273,13 @@ function DriveHeader({
 						<HeaderMenu
 							size="sm"
 							entries={[
-								{
+								!picked && {
 									label: `Show in ${FILE_MANAGER}`,
 									icon: <FolderOpen />,
 									onSelect: () => reveal.mutate(),
 								},
 								{
-									label: eject.isPending ? "Ejecting…" : "Eject",
+									label: ejectLabel(picked, eject.isPending),
 									icon: <Eject />,
 									onSelect: () => eject.mutate(),
 									disabled: eject.isPending,

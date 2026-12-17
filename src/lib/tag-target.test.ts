@@ -21,6 +21,7 @@ const track = (id: number, album: string, artist = "A"): Track => ({
 	edited: { bpm: false, key: false, grid: false },
 	addedAt: 0,
 	fileState: "here",
+	kept: false,
 });
 
 describe("tagTargetFor", () => {

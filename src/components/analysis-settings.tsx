@@ -22,6 +22,7 @@ import {
 	useAnalysisFailures,
 	useAnalysisSettings,
 	useAnalyze,
+	useDevice,
 	useLibraryRoot,
 	useSaveAnalysisToFiles,
 	useSetAnalysisSettings,
@@ -434,6 +435,7 @@ function Failures({
 
 function AnalysisBody() {
 	const tracks = useTracks().data ?? [];
+	const { songs } = useDevice();
 	const root = useLibraryRoot().data ?? "";
 	const failures = useAnalysisFailures(true).data ?? [];
 	const counts = useMemo(() => count(tracks), [tracks]);
@@ -472,7 +474,10 @@ function AnalysisBody() {
 				/>
 				{outcome && !running && <OutcomeLine outcome={outcome} />}
 			</section>
-			<FileTags withResults={counts.withResults} running={running} onOutcome={setOutcome} />
+			{/* Where songs are streamed there are no files here to write tags into. */}
+			{songs === "folder" && (
+				<FileTags withResults={counts.withResults} running={running} onOutcome={setOutcome} />
+			)}
 			<HandEdits edited={counts.edited} />
 			<Failures
 				failures={failures}
@@ -490,16 +495,24 @@ function AnalysisBody() {
  * key notation written into files, hand edits and failures. New songs are analysed on their own.
  */
 export function AnalysisSettings() {
+	const { songs } = useDevice();
 	return (
 		<section {...LIST_GROUP} aria-label="BPM & key" className="space-y-4">
 			<p>
-				<Facts label="New songs are analyzed on import, and BPM and key are written into the files. Hand edits are never replaced.">
-					<Fact tone="changed">Analyzed on arrival</Fact>
-					<Fact tone="changed" hint="So other apps and players see them">
-						Written into files
-					</Fact>
-					<Fact tone="kept">Hand edits kept</Fact>
-				</Facts>
+				{songs === "streamed" ? (
+					<Facts label="A song is downloaded to analyze it, and BPM and key go to your other devices. Hand edits are never replaced.">
+						<Fact tone="changed">Downloads each song it analyzes</Fact>
+						<Fact tone="kept">Hand edits kept</Fact>
+					</Facts>
+				) : (
+					<Facts label="New songs are analyzed on import, and BPM and key are written into the files. Hand edits are never replaced.">
+						<Fact tone="changed">Analyzed on arrival</Fact>
+						<Fact tone="changed" hint="So other apps and players see them">
+							Written into files
+						</Fact>
+						<Fact tone="kept">Hand edits kept</Fact>
+					</Facts>
+				)}
 			</p>
 			<AnalysisBody />
 		</section>

@@ -125,6 +125,13 @@
 	input[type="range"] {
 		accent-color: var(--primary);
 	}
+	/* An iPhone zooms the page into a focused field whose text is smaller than this. */
+	@media (pointer: coarse) {
+		input,
+		textarea {
+			font-size: max(1rem, 1em) !important;
+		}
+	}
 }
 
 /*

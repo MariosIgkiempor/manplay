@@ -53,9 +53,11 @@ export const CARD =
 
 /**
  * The bottom deck's columns: the sidebar's width on the left (the song, the grid editor's
- * controls), the rest for the transport and waveforms, lined up with the page above.
+ * controls), the rest for the transport and waveforms, lined up with the page above. One above
+ * the other in a window as narrow as a phone.
  */
-export const DECK_COLUMNS = "grid grid-cols-[max(var(--sidebar-width,15rem),13rem)_minmax(0,1fr)]";
+export const DECK_COLUMNS =
+	"grid sm:grid-cols-[max(var(--sidebar-width,15rem),13rem)_minmax(0,1fr)]";
 
 /** The id of the place in the status bar where the sidebar puts its fold button. */
 export const SIDEBAR_TOGGLE_SLOT = "sidebar-toggle-slot";

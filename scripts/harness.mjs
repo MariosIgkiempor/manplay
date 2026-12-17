@@ -26,6 +26,20 @@ const WINDOWS_USER_AGENT =
 const LINUX_USER_AGENT =
 	"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Safari/605.1.15";
 
+const IPHONE_USER_AGENT =
+	"Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+/** The size of the page on an iPhone, in CSS pixels. */
+const IPHONE_VIEWPORT = { width: 390, height: 844 };
+const PLATFORMS = ["mac", "windows", "linux", "iphone"];
+
+/** The phone's own pages, toured before the rest. */
+const IPHONE_TOUR = [
+	["tab-playlists", "/playlists"],
+	["tab-tags", "/tags"],
+	["tab-sync", "/sync"],
+	["tab-more", "/more"],
+];
+
 /** One page of each kind, for `tour`. Ids are those of the fake backend's `full` scenario. */
 const TOUR = [
 	["library", "/"],
@@ -50,7 +64,7 @@ const TOUR = [
 
 const USAGE = `manplay harness: the app in a headless browser, on a fake backend.
 
-  pnpm harness start [--platform mac|windows|linux] [--width 1280] [--height 820] [--scale 1] [--motion]
+  pnpm harness start [--platform mac|windows|linux|iphone] [--width 1280] [--height 820] [--scale 1] [--motion]
   pnpm harness stop | status
 
   pnpm harness goto <path>                 open a route, e.g. /settings
@@ -156,7 +170,25 @@ function scrollNearest(node, top) {
 	scroller.scrollBy({ top });
 }
 
-function actions(page, baseUrl) {
+/**
+ * Says so when the page is wider than the window, which a phone must never have. Strips that are
+ * meant to scroll sideways (chips, pads) are short, so only tall scrollers count.
+ */
+async function sidewaysNote(page) {
+	const over = await page.evaluate(
+		() =>
+			[...document.querySelectorAll("*")].some(
+				(node) =>
+					node.scrollWidth > node.clientWidth + 1 &&
+					node.clientHeight > 200 &&
+					["auto", "scroll"].includes(getComputedStyle(node).overflowX),
+			) || document.documentElement.scrollWidth > window.innerWidth,
+	);
+	return over ? "  (scrolls sideways)" : "";
+}
+
+function actions(page, baseUrl, platform) {
+	const phone = platform === "iphone";
 	const find = (selector) => page.locator(selector).first();
 	return {
 		goto: async ([path = "/"]) => {
@@ -202,13 +234,13 @@ function actions(page, baseUrl) {
 		},
 		tour: async ([folder = "tour"]) => {
 			const lines = [];
-			for (const [name, path] of TOUR) {
+			for (const [name, path] of phone ? [...TOUR, ...IPHONE_TOUR] : TOUR) {
 				await page.goto(new URL(path, baseUrl).href, { waitUntil: "load" });
 				await settle(page);
 				const file = join(SHOTS_DIR, folder, `${name}.png`);
 				mkdirSync(dirname(file), { recursive: true });
 				await page.screenshot({ path: file, animations: "disabled" });
-				lines.push(`${path}  ->  ${file}`);
+				lines.push(`${path}  ->  ${file}${phone ? await sidewaysNote(page) : ""}`);
 			}
 			return lines.join("\n");
 		},
@@ -276,11 +308,16 @@ async function runDaemon(options) {
 	const baseUrl = vite.resolvedUrls?.local[0] ?? "http://localhost:3210/";
 
 	// The app's webview is WebKit on macOS and Linux (WebKitGTK) and Chromium (WebView2) on Windows.
-	if (!["mac", "windows", "linux"].includes(options.platform)) {
-		throw new Error(`unknown platform "${options.platform}": mac, windows or linux`);
+	if (!PLATFORMS.includes(options.platform)) {
+		throw new Error(`unknown platform "${options.platform}": ${PLATFORMS.join(", ")}`);
 	}
 	const windows = options.platform === "windows";
-	const userAgent = { windows: WINDOWS_USER_AGENT, linux: LINUX_USER_AGENT }[options.platform];
+	const userAgent = {
+		windows: WINDOWS_USER_AGENT,
+		linux: LINUX_USER_AGENT,
+		iphone: IPHONE_USER_AGENT,
+	}[options.platform];
+	const phone = options.platform === "iphone";
 	const browser = await (windows ? chromium : webkit).launch();
 	const context = await browser.newContext({
 		viewport: { width: options.width, height: options.height },
@@ -288,6 +325,7 @@ async function runDaemon(options) {
 		// Still by default, so screenshots are steady; --motion plays animations to watch them.
 		reducedMotion: options.motion ? "no-preference" : "reduce",
 		...(userAgent ? { userAgent } : {}),
+		...(phone ? { hasTouch: true, isMobile: true } : {}),
 	});
 	context.setDefaultTimeout(ACTION_TIMEOUT_MS);
 	const page = await context.newPage();
@@ -295,7 +333,7 @@ async function runDaemon(options) {
 	await page.goto(baseUrl, { waitUntil: "load", timeout: FIRST_LOAD_TIMEOUT_MS });
 	await settle(page);
 
-	const handlers = actions(page, baseUrl);
+	const handlers = actions(page, baseUrl, options.platform);
 	const stop = async () => {
 		rmSync(STATE_FILE, { force: true });
 		await browser.close();
@@ -336,10 +374,11 @@ async function start(flags) {
 	mkdirSync(WORK_DIR, { recursive: true });
 	rmSync(STATE_FILE, { force: true });
 	const log = openSync(LOG_FILE, "w");
+	const phone = flags.platform === "iphone";
 	const options = JSON.stringify({
 		platform: flags.platform ?? "mac",
-		width: Number(flags.width ?? 1280),
-		height: Number(flags.height ?? 820),
+		width: Number(flags.width ?? (phone ? IPHONE_VIEWPORT.width : 1280)),
+		height: Number(flags.height ?? (phone ? IPHONE_VIEWPORT.height : 820)),
 		scale: Number(flags.scale ?? 1),
 		motion: flags.motion === true,
 	});

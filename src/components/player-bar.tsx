@@ -105,7 +105,7 @@ function NowPlaying({ track, error }: { track: Track; error: string | null }) {
 }
 
 /** The playing song as the library has it now, so edits (title, BPM, grid) show at once. */
-function useCurrentTrack(): Track | null {
+export function useCurrentTrack(): Track | null {
 	const { current } = usePlayer();
 	const tracks = useTracks();
 	if (!current) {
@@ -130,7 +130,7 @@ function useShownTrack(current: Track | null): Track | null {
  * Back to the song's main cue (rekordbox's orange one) and stopped there, as the CUE button on a
  * CDJ does while it plays. Shown only for songs that have one.
  */
-function CueButton({ cue }: { cue: Cue }) {
+export function CueButton({ cue }: { cue: Cue }) {
 	const p = usePlayer();
 	return (
 		<button
@@ -341,7 +341,13 @@ function VolumeAndTempo({ track }: { track: Track | null }) {
 }
 
 /** The track's waveform when it has been analysed, else a plain slider. */
-function SeekBar({ analysis, cues }: { analysis: TrackAnalysis | null; cues: readonly Cue[] }) {
+export function SeekBar({
+	analysis,
+	cues,
+}: {
+	analysis: TrackAnalysis | null;
+	cues: readonly Cue[];
+}) {
 	const p = usePlayer();
 	const time = usePlayerTime();
 	const duration = Number.isFinite(p.duration) && p.duration > 0 ? p.duration : 0;

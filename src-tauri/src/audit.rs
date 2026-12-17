@@ -239,7 +239,7 @@ fn recoverable_delete(path: &Path) -> Result<(), String> {
     if cfg!(test) {
         std::fs::remove_file(path).map_err(|e| e.to_string())
     } else {
-        trash::delete(path).map_err(|e| e.to_string())
+        crate::recycle::delete(path)
     }
 }
 

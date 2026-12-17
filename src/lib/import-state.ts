@@ -188,5 +188,6 @@ export function previewTrack(path: string, t: ImportTrack, edit: Edit): Track {
 		edited: { bpm: false, key: false, grid: false },
 		addedAt: 0,
 		fileState: "here",
+		kept: false,
 	};
 }

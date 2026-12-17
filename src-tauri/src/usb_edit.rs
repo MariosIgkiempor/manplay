@@ -240,8 +240,31 @@ pub fn reset(mount: &Path) -> Result<usize, String> {
         return Ok(0);
     }
     let n = targets.len();
-    trash::delete_all(targets).map_err(|e| format!("could not move to the Trash: {e}"))?;
+    set_aside(mount, targets)?;
     Ok(n)
+}
+
+#[cfg(desktop)]
+fn set_aside(_mount: &Path, targets: Vec<PathBuf>) -> Result<(), String> {
+    crate::recycle::delete_all(targets).map_err(|e| format!("could not move to the Trash: {e}"))
+}
+
+/// A phone has no Trash: what a reset takes away goes into a folder on the drive itself, where a
+/// computer can get it back or delete it.
+#[cfg(mobile)]
+fn set_aside(mount: &Path, targets: Vec<PathBuf>) -> Result<(), String> {
+    let aside = mount
+        .join("Removed by manplay")
+        .join(crate::unix_now().to_string());
+    for from in targets {
+        let rel = from.strip_prefix(mount).map_err(|e| e.to_string())?;
+        let to = aside.join(rel);
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        std::fs::rename(&from, &to).map_err(|e| format!("{}: {e}", from.display()))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -8,6 +8,7 @@ use rusqlite::Connection;
 
 use super::clock;
 use crate::db;
+use crate::device;
 use crate::error::Error;
 
 /// How often the library syncs when nothing else asks for it.
@@ -25,13 +26,24 @@ pub const TICK: Duration = Duration::from_secs(5);
 
 const SETTING_AUTO: &str = "libsync_auto";
 
-/// Whether the shared library syncs on its own. On unless switched off.
+/// Whether the shared library syncs on its own. On unless switched off; always on a device whose
+/// songs are all in the shared library, where an edit has nowhere else to go.
 pub fn enabled(conn: &Connection) -> Result<bool, Error> {
+    if device::this().streams_everything() {
+        return Ok(true);
+    }
     Ok(db::get_setting(conn, SETTING_AUTO)?.as_deref() != Some("0"))
 }
 
 pub fn set_enabled(conn: &Connection, on: bool) -> Result<(), Error> {
     db::set_setting(conn, SETTING_AUTO, Some(if on { "1" } else { "0" }))
+}
+
+/// How many of this device's edits have not been sent.
+pub fn unsent(conn: &Connection) -> Result<usize, Error> {
+    let count: i64 =
+        conn.query_row("SELECT COUNT(*) FROM oplog WHERE uploaded = 0", [], |r| r.get(0))?;
+    Ok(usize::try_from(count).unwrap_or(0))
 }
 
 /// How long ago this device's newest edit that has not been sent was made; `None` when

@@ -39,7 +39,11 @@ describe("usbSearchSchema", () => {
 		expect(usbSearchSchema.parse({ mount })).toEqual({ mount });
 	});
 
-	it.each([{}, { mount: "" }, { mount: 3 }])("refuses %j", (raw) => {
+	it("allows no mount, for the drive picked on a phone", () => {
+		expect(usbSearchSchema.parse({})).toEqual({});
+	});
+
+	it.each([{ mount: "" }, { mount: 3 }])("refuses %j", (raw) => {
 		expect(usbSearchSchema.safeParse(raw).success).toBe(false);
 	});
 });

@@ -26,9 +26,9 @@ export const syncSearchSchema = z.object({
 
 /**
  * `/export/usb?mount=…`: the mount point is a path ("/Volumes/CDJ", "E:\"), so it travels as a
- * search value rather than a path segment.
+ * search value rather than a path segment. Without one, the drive picked on a phone.
  */
-export const usbSearchSchema = z.object({ mount: z.string().min(1) });
+export const usbSearchSchema = z.object({ mount: z.string().min(1).optional() });
 
 /** `/export/add?service=…`: without one, the step that picks it. An unknown service falls back. */
 export const addSearchSchema = z.object({

@@ -1,0 +1,202 @@
+import type { StartPoint } from "#/context/player-context.ts";
+import { listTracks, type SystemPlayerState, systemPlayer, type Track } from "#/lib/api.ts";
+import {
+	type AudioEngine,
+	describeError,
+	EngineStore,
+	NOTHING_LOADED,
+	type Seconds,
+} from "#/lib/audio-engine.ts";
+
+/** How often the position is told to the page while a song plays. */
+const REPORT_EVERY_MS = 250;
+
+const sameSongs = (ids: readonly number[], queue: readonly Track[]) =>
+	ids.length === queue.length && ids.every((id, at) => queue[at]?.id === id);
+
+/**
+ * Plays songs with the system's player, which goes on while the page sleeps (a locked iPhone).
+ * The backend holds the queue (`player.rs`) and says how it stands; what is asked for here shows
+ * at once and is corrected by what comes back.
+ */
+export class NativeAudioEngine implements AudioEngine {
+	private readonly store = new EngineStore();
+	private startPoint: StartPoint | null = null;
+	/** The position last heard, and when, so the position between reports can be worked out. */
+	private heard = { position: 0, at: 0 };
+	private key: number | null = null;
+	/** Set while a song asked for here is on its way: what is heard about others is out of date. */
+	private asked: { id: number; request: number } | null = null;
+	private requests = 0;
+	private unlisten: (() => void) | null = null;
+	private disposed = false;
+	private readonly ticking: ReturnType<typeof setInterval>;
+
+	readonly getState = this.store.getState;
+	readonly getReportedTime = this.store.getReportedTime;
+	readonly subscribe = this.store.subscribe;
+
+	constructor() {
+		systemPlayer
+			.onState((state) => void this.hear(state))
+			.then((unlisten) => {
+				if (this.disposed) {
+					unlisten();
+				} else {
+					this.unlisten = unlisten;
+				}
+			})
+			.catch(() => undefined);
+		// A page opened again while a song plays picks up where the player is.
+		systemPlayer
+			.state()
+			.then((state) => (state.queue.length > 0 ? this.hear(state) : undefined))
+			.catch(() => undefined);
+		this.ticking = setInterval(() => {
+			if (this.store.getState().playing) {
+				this.store.report(this.getTime());
+			}
+		}, REPORT_EVERY_MS);
+	}
+
+	play(queue: readonly Track[], index: number): void {
+		void this.start(queue, index, true);
+	}
+
+	load(queue: readonly Track[], index: number): void {
+		if (queue[index]?.path !== this.store.current()?.path) {
+			void this.start(queue, index, false);
+		}
+	}
+
+	setQueue(queue: readonly Track[], index: number): void {
+		this.store.change({ queue, index });
+		this.ask(systemPlayer.setQueue(queue, index));
+	}
+
+	resume(): void {
+		this.ask(systemPlayer.resume());
+	}
+
+	pause(): void {
+		this.ask(systemPlayer.pause());
+	}
+
+	next(): void {
+		this.ask(systemPlayer.next());
+	}
+
+	previous(): void {
+		this.ask(systemPlayer.previous());
+	}
+
+	seek(to: Seconds): void {
+		this.place(to);
+		this.ask(systemPlayer.seek(to));
+	}
+
+	/** An iPhone's volume is its buttons'. */
+	setVolume(): void {
+		// Nothing to set.
+	}
+
+	setStartPoint(pick: StartPoint | null): void {
+		this.startPoint = pick;
+	}
+
+	getTime = (): Seconds => {
+		const { playing, duration } = this.store.getState();
+		const since = playing ? (performance.now() - this.heard.at) / 1000 : 0;
+		const time = this.heard.position + since;
+		return duration > 0 ? Math.min(time, duration) : time;
+	};
+
+	dispose(): void {
+		this.disposed = true;
+		clearInterval(this.ticking);
+		this.unlisten?.();
+	}
+
+	private async start(queue: readonly Track[], index: number, play: boolean): Promise<void> {
+		const track = queue[index];
+		if (track === undefined) {
+			return;
+		}
+		this.requests += 1;
+		const request = this.requests;
+		this.asked = { id: track.id, request };
+		const duration = (track.durationMs ?? 0) / 1000;
+		this.place(0);
+		this.store.change({ queue, index, playing: false, duration, error: null });
+		const at = await this.startOf(track, duration);
+		if (request !== this.requests) {
+			return;
+		}
+		try {
+			await systemPlayer.play(queue, index, at, play);
+		} catch (e) {
+			this.store.change({ error: describeError(e) });
+		} finally {
+			if (this.asked?.request === request) {
+				this.asked = null;
+			}
+		}
+	}
+
+	private async startOf(track: Track, duration: Seconds): Promise<Seconds> {
+		try {
+			const at = (await this.startPoint?.(track, duration)) ?? 0;
+			return at > 0 && at < duration ? at : 0;
+		} catch {
+			return 0;
+		}
+	}
+
+	private place(position: Seconds): void {
+		this.heard = { position, at: performance.now() };
+		this.store.report(position);
+	}
+
+	private ask(request: Promise<void>): void {
+		request.catch((e: unknown) => this.store.change({ error: describeError(e) }));
+	}
+
+	private async hear(state: SystemPlayerState): Promise<void> {
+		const current = state.queue[state.index] ?? null;
+		if (this.asked !== null && current !== this.asked.id) {
+			return;
+		}
+		const queue = await this.songs(state.queue);
+		const movedOn = this.asked === null && this.key !== null && state.key !== this.key;
+		this.key = state.key;
+		if (current === null) {
+			this.store.change(NOTHING_LOADED);
+			this.place(0);
+			return;
+		}
+		this.place(state.position);
+		const { index, playing, duration, error } = state;
+		this.store.change({ queue, index, playing, duration, error });
+		const track = queue[index];
+		// The player went on to another song by itself: it starts where the page wants it to.
+		if (movedOn && track !== undefined && this.startPoint !== null) {
+			const at = await this.startOf(track, duration);
+			if (at > 0 && this.key === state.key) {
+				this.seek(at);
+			}
+		}
+	}
+
+	/** The songs with these ids: the ones this page sent, or the library's after a reload. */
+	private async songs(ids: readonly number[]): Promise<readonly Track[]> {
+		const { queue } = this.store.getState();
+		if (sameSongs(ids, queue)) {
+			return queue;
+		}
+		const known = new Map(queue.map((track) => [track.id, track]));
+		const library = ids.every((id) => known.has(id))
+			? known
+			: new Map((await listTracks()).map((track) => [track.id, track]));
+		return ids.flatMap((id) => library.get(id) ?? known.get(id) ?? []);
+	}
+}

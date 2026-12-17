@@ -18,6 +18,7 @@ import {
 	useTaggingSession,
 } from "#/lib/tagging-session.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
+import { useTouch } from "#/lib/use-phone-layout.ts";
 import {
 	useBindings,
 	useMacLabels,
@@ -81,7 +82,7 @@ function TagChip({
 			data-hint={on ? `Take ${tag.name} off` : `Tag ${tag.name}`}
 			onClick={onToggle}
 			className={cn(
-				"press-squash flex h-7 shrink-0 items-center gap-1.5 rounded-full border pr-2.5 pl-1 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60",
+				"press-squash flex h-7 pointer-coarse:h-10 pointer-coarse:px-3.5 shrink-0 items-center gap-1.5 rounded-full border pr-2.5 pl-1 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60",
 				chord === null && "pl-2.5",
 				on
 					? "border-primary/60 bg-primary/15 text-foreground"
@@ -112,6 +113,7 @@ function Chips({ track }: { track: Track }) {
 	const mac = useMacLabels();
 	const toggle = useToggleTag();
 	const [adding, setAdding] = useState(false);
+	const touch = useTouch();
 	const keyed = tags
 		.flatMap((tag) => {
 			const chord = keys.get(tag.id);
@@ -119,9 +121,12 @@ function Chips({ track }: { track: Track }) {
 		})
 		.sort((a, b) => a.chord.localeCompare(b.chord));
 	const keyedIds = new Set(keyed.map((k) => k.tag.id));
-	const others = tags.filter((tag) => !keyedIds.has(tag.id) && hasTag(track, tag.name));
+	// Without keys every tag is a chip, the most used first; they stay put as they go on and off.
+	const others = tags
+		.filter((tag) => !keyedIds.has(tag.id) && (touch || hasTag(track, tag.name)))
+		.sort((a, b) => (touch ? b.trackCount - a.trackCount : 0));
 	return (
-		<div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1 [scrollbar-width:none]">
+		<div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1 [scrollbar-width:none] max-sm:order-last max-sm:basis-full">
 			{keyed.map(({ tag, chord }) => (
 				<TagChip
 					key={tag.id}
@@ -135,26 +140,28 @@ function Chips({ track }: { track: Track }) {
 				<TagChip
 					key={tag.id}
 					tag={tag}
-					on
+					on={hasTag(track, tag.name)}
 					chord={null}
 					onToggle={() => toggle(tag.id, [track.id])}
 				/>
 			))}
-			<TagKeyCard
-				open={adding}
-				onOpenChange={setAdding}
-				align="start"
-				trigger={
-					<PopoverTrigger
-						render={<Button type="button" size="xs" variant="ghost" />}
-						aria-label="Give a tag a key"
-						data-hint="Give a tag a key, to tag with one press"
-						{...tourTarget("tagging-key")}
-					>
-						<Keyboard /> {keyed.length === 0 ? "Give a tag a key" : "Key"}
-					</PopoverTrigger>
-				}
-			/>
+			{!touch && (
+				<TagKeyCard
+					open={adding}
+					onOpenChange={setAdding}
+					align="start"
+					trigger={
+						<PopoverTrigger
+							render={<Button type="button" size="xs" variant="ghost" />}
+							aria-label="Give a tag a key"
+							data-hint="Give a tag a key, to tag with one press"
+							{...tourTarget("tagging-key")}
+						>
+							<Keyboard /> {keyed.length === 0 ? "Give a tag a key" : "Key"}
+						</PopoverTrigger>
+					}
+				/>
+			)}
 		</div>
 	);
 }
@@ -171,6 +178,7 @@ function TaggingBar({
 	const mac = useMacLabels();
 	const anyTag = useShortcutLabel("addPlaying");
 	const nextKey = useBindings().get("taggingNext")?.[0];
+	const touch = useTouch();
 	const next = () => (progress.left === 0 ? stopTagging() : player.next());
 	useShortcut("taggingNext", next);
 	useShortcut("taggingPrev", player.prev);
@@ -178,7 +186,7 @@ function TaggingBar({
 	const prevHint = useShortcutHint("taggingPrev", "Back a song");
 	return (
 		<div
-			className="fold-in flex h-11 items-center gap-3 border-b border-hairline px-3"
+			className="fold-in flex min-h-11 items-center gap-x-3 border-b border-hairline px-3 max-sm:flex-wrap max-sm:justify-between"
 			{...tourTarget("tagging-strip")}
 		>
 			<span className="flex shrink-0 items-center gap-2 text-sm">
@@ -208,7 +216,7 @@ function TaggingBar({
 				</Button>
 				<Button type="button" size="sm" variant="secondary" data-hint={nextHint} onClick={next}>
 					{progress.left === 0 ? "Finish" : "Next"}
-					{nextKey && <Caps caps={chordParts(nextKey, mac)} />}
+					{nextKey && !touch && <Caps caps={chordParts(nextKey, mac)} />}
 					{progress.left > 0 && <ChevronRight />}
 				</Button>
 				<Button

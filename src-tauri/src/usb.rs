@@ -37,6 +37,9 @@ mod sys;
 #[cfg(target_os = "linux")]
 #[path = "usb_linux.rs"]
 mod sys;
+#[cfg(target_os = "ios")]
+#[path = "usb_ios.rs"]
+mod sys;
 
 pub use sys::{eject, list};
 
@@ -56,8 +59,14 @@ pub fn on_drive(path: &Path) -> bool {
 }
 
 /// Opens the drive in the system file manager.
+#[cfg(desktop)]
 pub fn reveal(mount: &Path) -> Result<(), String> {
     tauri_plugin_opener::open_path(mount, None::<&str>).map_err(|e| e.to_string())
+}
+
+#[cfg(mobile)]
+pub fn reveal(_mount: &Path) -> Result<(), String> {
+    Err("open the drive in the Files app".to_owned())
 }
 
 /// The drive's songs and playlists: its rekordbox library, else the list manplay keeps on a

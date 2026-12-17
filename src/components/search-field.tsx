@@ -3,6 +3,7 @@ import { type FocusEvent, type ReactNode, type Ref, type RefObject, useRef, useS
 import { escapeSearch, SEARCH_FIELD, searchInputClass } from "#/lib/search-field.ts";
 import type { TourTarget } from "#/lib/tutorial-script.ts";
 import { focusListRow } from "#/lib/use-list-entry-keys.ts";
+import { useTouch } from "#/lib/use-phone-layout.ts";
 import { useShortcutLabel } from "#/lib/use-shortcuts.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -18,7 +19,7 @@ export function SearchGlyph({ active }: { active: boolean }) {
 /** A key written as a small cap, e.g. the shortcut that opens a search. */
 export function KeyCap({ children }: { children: ReactNode }) {
 	return (
-		<kbd className="flex h-4 shrink-0 items-center rounded border px-1.5 font-sans text-[11px] text-muted-foreground/70 leading-none">
+		<kbd className="flex pointer-coarse:hidden h-4 shrink-0 items-center rounded border px-1.5 font-sans text-[11px] text-muted-foreground/70 leading-none">
 			{children}
 		</kbd>
 	);
@@ -58,7 +59,8 @@ export function SearchShell({
 	const foldButton = useRef<HTMLButtonElement>(null);
 	// How wide it was folded: it grows from there rather than shrinking first.
 	const [foldedWidth, setFoldedWidth] = useState<number | undefined>(undefined);
-	const shortcut = useShortcutLabel("pageSearch");
+	const pageSearch = useShortcutLabel("pageSearch");
+	const shortcut = useTouch() ? null : pageSearch;
 	const open = focused || active;
 	const onBlur = (e: FocusEvent) => {
 		if (!e.currentTarget.contains(e.relatedTarget)) {

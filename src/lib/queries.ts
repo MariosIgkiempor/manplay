@@ -21,6 +21,7 @@ import {
 	carryOver,
 	coverSearch,
 	DEFAULT_PANEL_TABS,
+	type Device,
 	discogsTokenForget,
 	discogsTokenSave,
 	discogsTokenSaved,
@@ -128,9 +129,11 @@ import {
 	tagValueCreate,
 	tagValues,
 	tagValuesMigrate,
+	thisDevice,
 	trackCues,
 	trashDuplicates,
 	undoLibraryChanges,
+	unsentChanges,
 } from "#/lib/api.ts";
 import { bumpArt } from "#/lib/art-version.ts";
 import type { CoverWrite, LookupWrite } from "#/lib/tag-lookup.ts";
@@ -152,6 +155,30 @@ export function useNewerLibrary() {
 		staleTime: Number.POSITIVE_INFINITY,
 		retry: false,
 	});
+}
+
+/** What this device can do, for before it has been asked: everything a computer can. */
+const COMPUTER: Device = {
+	songs: "folder",
+	drives: "listed",
+	player: "page",
+	converts: true,
+	updatesItself: true,
+};
+
+/** Asks what this device can do, once; `DeviceGate` waits for the answer. */
+export function useDeviceQuery() {
+	return useQuery({
+		queryKey: ["device"],
+		queryFn: thisDevice,
+		staleTime: Number.POSITIVE_INFINITY,
+		retry: false,
+	});
+}
+
+/** What this device can do: a phone streams its songs, and cannot convert or list drives. */
+export function useDevice(): Device {
+	return useDeviceQuery().data ?? COMPUTER;
 }
 
 export function useTracks() {
@@ -501,9 +528,11 @@ export function useLibrarySyncWatch() {
 	useEffect(() => {
 		const stop = onLibrarySynced((last) => {
 			void queryClient.invalidateQueries({ queryKey: LIBRARY_SYNC_KEY });
+			void queryClient.invalidateQueries({ queryKey: UNSENT_KEY });
 			void queryClient.invalidateQueries({ queryKey: EDIT_HISTORY_KEY });
 			void queryClient.invalidateQueries({ queryKey: DIFFERING_CUES_KEY });
 			if (last.received > 0) {
+				bumpArt();
 				void queryClient.invalidateQueries({ queryKey: FILE_REMOVALS_KEY });
 				void queryClient.invalidateQueries({ queryKey: LIBRARY_CHANGES_KEY });
 				void refreshRef.current();
@@ -513,6 +542,19 @@ export function useLibrarySyncWatch() {
 			void stop.then((unlisten) => unlisten());
 		};
 	}, [queryClient]);
+}
+
+const UNSENT_KEY = ["unsent-changes"] as const;
+const UNSENT_EVERY_MS = 3000;
+
+/** How many edits made here wait to be sent. Counted every few seconds, as any action adds some. */
+export function useUnsentChanges() {
+	return useQuery({
+		queryKey: UNSENT_KEY,
+		queryFn: unsentChanges,
+		enabled: useSharingOn(),
+		refetchInterval: UNSENT_EVERY_MS,
+	});
 }
 
 /** Switches the shared library's own syncing on or off. */

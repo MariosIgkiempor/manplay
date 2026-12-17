@@ -33,6 +33,7 @@ import {
 	type LibraryPlace,
 	useClashes,
 	useDefaultScope,
+	useDevice,
 	useJoinLibrary,
 	useLeaveLibrary,
 	useLibraryHome,
@@ -592,6 +593,7 @@ function lastSyncText(last: LastLibrarySync | null): string {
  * syncs when manplay opens, when its window comes back, shortly after an edit and every 5 minutes.
  */
 function AutoSync() {
+	const { songs } = useDevice();
 	const status = useLibrarySyncStatus().data;
 	const setAuto = useSetLibraryAuto();
 	const syncNow = useSyncLibraryNow();
@@ -609,12 +611,15 @@ function AutoSync() {
 			align="center"
 		>
 			<div className="flex items-center gap-3">
-				<Switch
-					label="The shared library syncs on its own"
-					checked={status?.auto ?? true}
-					disabled={status === undefined || setAuto.isPending}
-					onChange={(on) => setAuto.mutate(on)}
-				/>
+				{/* A device that streams its songs has nowhere else to keep an edit safe. */}
+				{songs === "folder" && (
+					<Switch
+						label="The shared library syncs on its own"
+						checked={status?.auto ?? true}
+						disabled={status === undefined || setAuto.isPending}
+						onChange={(on) => setAuto.mutate(on)}
+					/>
+				)}
 				<Button variant="outline" disabled={syncNow.isPending} onClick={() => syncNow.mutate()}>
 					Sync now
 				</Button>
@@ -648,16 +653,12 @@ function JoinedRows({
 				}
 				description={
 					home.kind === "folder" ? (
-						<Facts label={`Kept in your library folder, ${home.root}. Cues stay on this computer.`}>
+						<Facts label={`Kept in your library folder, ${home.root}.`}>
 							<Fact icon={<FolderOpen />}>{home.root}</Fact>
-							<Fact tone="kept">Cues stay here</Fact>
 						</Facts>
 					) : (
-						<Facts
-							label={`Kept on ${target ? targetName(target) : "a destination"}. Cues stay on this computer.`}
-						>
+						<Facts label={`Kept on ${target ? targetName(target) : "a destination"}.`}>
 							<Fact icon={<Server />}>{target ? targetName(target) : "A destination"}</Fact>
-							<Fact tone="kept">Cues stay here</Fact>
 						</Facts>
 					)
 				}
@@ -667,7 +668,7 @@ function JoinedRows({
 					Leave…
 				</Button>
 			</FieldRow>
-			<FieldRow label="Members" description="Every computer that reads and writes it.">
+			<FieldRow label="Members" description="Every device that reads and writes it.">
 				<div className="w-full">
 					<MemberList place={place} />
 				</div>
@@ -782,7 +783,7 @@ export function SharedLibrarySettings() {
 			<FrameSection
 				title="Shared library"
 				description={
-					<Facts label="Tags, playlists, smart playlists, BPM, key, beat grids and waveforms, shared through a destination or a library folder. Songs stay plain files.">
+					<Facts label="Tags, playlists, smart playlists, BPM, key, beat grids, cues and waveforms, shared through a destination or a library folder. Songs stay plain files.">
 						{SHARED_KINDS.map((kind) => (
 							<Fact key={kind}>{kind}</Fact>
 						))}

@@ -305,6 +305,14 @@ pub struct Transfer {
     pub upload_error: Option<String>,
 }
 
+/// Which waveforms made on other devices a transfer downloads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wanted {
+    All,
+    /// None: each is fetched when its song is shown or played ([`fetch`]).
+    WhenShown,
+}
+
 /// Uploads every waveform this device made that the destination lacks, then downloads every one
 /// other devices made that this device lacks, `batch` at a time with a report after each. Runs
 /// in the background after a sync; stopping halfway loses nothing (the rest go next time).
@@ -314,6 +322,7 @@ pub async fn transfer<S: ChunkStore>(
     misses: &Misses,
     batch: usize,
     pause: Duration,
+    downloads: Wanted,
     report: impl Fn(Progress),
 ) -> Result<Transfer, Error> {
     let mut out = Transfer::default();
@@ -340,7 +349,10 @@ pub async fn transfer<S: ChunkStore>(
         out.sent += step.sent;
         done += handled;
     }
-    let total = fill_pending(db, misses)?;
+    let total = match downloads {
+        Wanted::All => fill_pending(db, misses)?,
+        Wanted::WhenShown => 0,
+    };
     let mut done = 0;
     while done < total {
         report(Progress {

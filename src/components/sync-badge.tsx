@@ -1,5 +1,6 @@
 import { CircleCheck, CircleDashed, CloudUpload } from "lucide-react";
 import type { SyncState } from "#/lib/albums.ts";
+import { useDevice } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
 
 const META = {
@@ -16,7 +17,9 @@ interface Props {
 }
 
 export function SyncBadge({ state, showLabel = false, className }: Props) {
-	if (state === "none") {
+	const { songs } = useDevice();
+	// Songs that are only streamed are on their destination already.
+	if (state === "none" || songs === "streamed") {
 		return null;
 	}
 	const { label, Icon, className: tone } = META[state];

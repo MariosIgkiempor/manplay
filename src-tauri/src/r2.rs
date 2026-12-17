@@ -497,7 +497,7 @@ pub fn forget_credentials(target_id: i64) {
 }
 
 fn entry(target_id: i64) -> Result<keyring::Entry, Error> {
-    keyring::Entry::new(KEYCHAIN_SERVICE, &format!("target-{target_id}"))
+    keyring::Entry::new(&crate::device::keychain_service(KEYCHAIN_SERVICE), &format!("target-{target_id}"))
         .map_err(|e| Error::Msg(format!("keychain: {e}")))
 }
 

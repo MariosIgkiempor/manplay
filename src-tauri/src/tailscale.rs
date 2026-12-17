@@ -10,7 +10,7 @@ use crate::process::command;
 const APP_BINARY: &str = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
 #[cfg(windows)]
 const APP_BINARY: &str = r"C:\Program Files\Tailscale\tailscale.exe";
-#[cfg(target_os = "linux")]
+#[cfg(not(any(target_os = "macos", windows)))]
 const APP_BINARY: &str = "/usr/bin/tailscale";
 
 #[derive(Deserialize)]
@@ -139,9 +139,63 @@ pub fn status() -> Result<Status, Error> {
     Ok(Status { tailnet, machines })
 }
 
+/// The tailnet and the machines that share folders, read from Taildrive itself: what a phone can
+/// ask, having no `tailscale` program. A machine that is listed is one that can be reached.
+pub async fn status_from_taildrive(client: &reqwest::Client) -> Result<Status, Error> {
+    let not_connected =
+        || Error::Msg("Tailscale is not connected, or no folder is shared with you".to_owned());
+    let root = crate::webdav::list(client, &[])
+        .await
+        .map_err(|_| not_connected())?;
+    let tailnet = root
+        .into_iter()
+        .find(|entry| entry.is_dir)
+        .ok_or_else(not_connected)?
+        .name;
+    let shared = crate::webdav::list(client, std::slice::from_ref(&tailnet)).await?;
+    Ok(Status {
+        machines: sharing_machines(shared),
+        tailnet,
+    })
+}
+
+fn sharing_machines(shared: Vec<crate::webdav::Entry>) -> Vec<Machine> {
+    let mut machines: Vec<Machine> = shared
+        .into_iter()
+        .filter(|entry| entry.is_dir)
+        .map(|entry| Machine {
+            host_name: entry.name.clone(),
+            name: entry.name,
+            os: String::new(),
+            online: true,
+            is_self: false,
+        })
+        .collect();
+    machines.sort_by_key(|machine| machine.host_name.to_lowercase());
+    machines
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_the_folders_taildrive_shows_as_machines() {
+        let entry = |name: &str, is_dir| crate::webdav::Entry {
+            name: name.to_owned(),
+            is_dir,
+            size: None,
+            modified: None,
+        };
+        let machines = sharing_machines(vec![
+            entry("studio-nas", true),
+            entry("note.txt", false),
+            entry("Booth", true),
+        ]);
+        let names: Vec<&str> = machines.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["Booth", "studio-nas"]);
+        assert!(machines.iter().all(|m| m.online && !m.is_self));
+    }
 
     /// Skips silently when Tailscale is not installed or not connected.
     #[test]

@@ -352,7 +352,7 @@ function Side({ badge, actions }: { badge: ReactNode; actions: ReactNode }) {
 		return null;
 	}
 	return (
-		<div className="ml-auto flex shrink-0 items-center gap-2 py-2">
+		<div className="ml-auto flex shrink-0 items-center gap-2 py-2 @max-md/main:max-w-full @max-md/main:shrink @max-md/main:flex-wrap @max-md/main:justify-end">
 			{badge}
 			{shows(actions) && <ButtonGroup>{actions}</ButtonGroup>}
 		</div>

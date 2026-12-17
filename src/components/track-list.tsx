@@ -1,5 +1,17 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Activity, ArrowRight, Clock, Cloud, Disc3, KeyRound, Pause, Play, X } from "lucide-react";
+import {
+	Activity,
+	ArrowRight,
+	CircleArrowDown,
+	Clock,
+	Cloud,
+	Disc3,
+	KeyRound,
+	ListChecks,
+	Pause,
+	Play,
+	X,
+} from "lucide-react";
 import {
 	type KeyboardEvent,
 	type MouseEvent,
@@ -15,9 +27,11 @@ import { ArtistLinks } from "#/components/artist-links.tsx";
 import { InlineEdit, InlineInput } from "#/components/inline-edit.tsx";
 import { LoadMore } from "#/components/load-more.tsx";
 import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
+import { MoreButton } from "#/components/more-button.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { SyncBadge } from "#/components/sync-badge.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
+import { Button } from "#/components/ui/button.tsx";
 import { PanelScopeContext, useDetail, useDetailNav } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
@@ -35,10 +49,12 @@ import { useListMotion } from "#/lib/list-motion.ts";
 import { camelot, formatBpm, keyName, normalizeKey } from "#/lib/musical-key.ts";
 import { FRAME, WELL_ROWS } from "#/lib/page-layout.ts";
 import { paintHandlers, useBrush, useInStroke } from "#/lib/paint-mode.ts";
-import { useTracks } from "#/lib/queries.ts";
+import { setPhonePlayer } from "#/lib/phone-player-open.ts";
+import { useDevice, useTracks } from "#/lib/queries.ts";
 import { parseBpm } from "#/lib/track-fields.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useListKeys } from "#/lib/use-list-keys.ts";
+import { useTouch } from "#/lib/use-phone-layout.ts";
 import { useProgressive } from "#/lib/use-progressive.ts";
 import { shortcutFor } from "#/lib/use-shortcuts.ts";
 import type { InlineField } from "#/lib/use-track-edit.ts";
@@ -79,6 +95,11 @@ const PLAIN_CLICK = { shiftKey: false, metaKey: false, ctrlKey: false } as const
 interface Layout {
 	/** Room for tag chips: hidden in the narrow split and drawer. */
 	tags: boolean;
+	/**
+	 * Used with a finger: a tap on the row plays the song, the row's links and fields are plain
+	 * text (they are in its menu), and a button opens the menu.
+	 */
+	touch: boolean;
 }
 
 /**
@@ -191,6 +212,44 @@ function TagChips({
 	);
 }
 
+/** The line under a song's title: links to its artist and album, or their names for a finger. */
+function ArtistAlbumLine({
+	track,
+	artist,
+	album,
+	touch,
+}: {
+	track: Track;
+	artist: boolean;
+	album: boolean;
+	touch: boolean;
+}) {
+	const go = useDetailNav();
+	if (!(artist || album)) {
+		return null;
+	}
+	if (touch) {
+		const names = [artist && track.artist, album && track.album].filter(Boolean);
+		return <div className="mt-0.5 truncate text-muted-foreground text-xs">{names.join(" · ")}</div>;
+	}
+	return (
+		<div className="mt-0.5 flex min-w-0 items-center gap-2 text-muted-foreground text-xs">
+			{artist && <ArtistLinks artist={track.artist} icon />}
+			{album && (
+				<span className="flex min-w-0 shrink items-center gap-1">
+					<Disc3 aria-hidden="true" className="size-3 shrink-0 opacity-60" />
+					<LinkButton
+						title={`Open ${track.album}`}
+						onClick={() => go({ kind: "album", key: albumKey(track.artist, track.album) })}
+					>
+						{track.album}
+					</LinkButton>
+				</span>
+			)}
+		</div>
+	);
+}
+
 /**
  * The song in three lines: title; artist and album; length, BPM and key. BPM and key can be
  * edited in place when the list can save.
@@ -207,6 +266,7 @@ function SongCell({
 	onRename,
 	onRenameEnd,
 	onEdit,
+	touch,
 	playButton,
 }: {
 	track: Track;
@@ -222,12 +282,10 @@ function SongCell({
 	onRename: (title: string) => void;
 	onRenameEnd: () => void;
 	onEdit: Props["onEdit"];
+	touch: boolean;
 	/** Laid over the artwork. */
 	playButton: ReactNode;
 }) {
-	const go = useDetailNav();
-	const showArtist = !hideArtist && track.artist !== "";
-	const showAlbum = !hideAlbum && track.album !== "";
 	let title: ReactNode = track.title;
 	if (renaming) {
 		title = (
@@ -242,7 +300,7 @@ function SongCell({
 				onCancel={onRenameEnd}
 			/>
 		);
-	} else if (open) {
+	} else if (open && !touch) {
 		title = (
 			<button
 				type="button"
@@ -265,36 +323,26 @@ function SongCell({
 					<span className="block" {...{ [GROW_FROM_ATTRIBUTE]: "" }}>
 						<AlbumArt trackId={track.id} className="size-12 rounded-md" />
 					</span>
-					{playButton}
+					{!touch && playButton}
 				</div>
 			)}
 			<div className="min-w-0 flex-1 leading-tight">
 				<TitleLine track={track} highlighted={isCurrent || isOpen}>
 					{title}
 				</TitleLine>
-				{(showArtist || showAlbum) && (
-					<div className="mt-0.5 flex min-w-0 items-center gap-2 text-muted-foreground text-xs">
-						{showArtist && <ArtistLinks artist={track.artist} icon />}
-						{showAlbum && (
-							<span className="flex min-w-0 shrink items-center gap-1">
-								<Disc3 aria-hidden="true" className="size-3 shrink-0 opacity-60" />
-								<LinkButton
-									title={`Open ${track.album}`}
-									onClick={() => go({ kind: "album", key: albumKey(track.artist, track.album) })}
-								>
-									{track.album}
-								</LinkButton>
-							</span>
-						)}
-					</div>
-				)}
+				<ArtistAlbumLine
+					track={track}
+					artist={!hideArtist && track.artist !== ""}
+					album={!hideAlbum && track.album !== ""}
+					touch={touch}
+				/>
 				<div className="mt-0.5 flex h-5 items-center gap-3 text-muted-foreground text-xs tabular-nums">
 					<span className="flex items-center gap-1">
 						<Clock aria-hidden="true" className="size-3 opacity-60" />
 						{track.durationMs === null ? "–" : clock(track.durationMs / 1000)}
 					</span>
-					<FieldCell track={track} field="bpm" onEdit={onEdit} />
-					<FieldCell track={track} field="key" onEdit={onEdit} />
+					<FieldCell track={track} field="bpm" onEdit={touch ? undefined : onEdit} />
+					<FieldCell track={track} field="key" onEdit={touch ? undefined : onEdit} />
 				</div>
 			</div>
 		</div>
@@ -504,13 +552,27 @@ function TitleLine({
 			<div className="min-w-0 truncate" data-hint={track.title}>
 				{children}
 			</div>
-			{track.fileState === "streamed" && <StreamedMark />}
+			<KeptMark track={track} />
 		</div>
 	);
 }
 
-/** Marks a song that has no file here and plays from the shared library's destination. */
-function StreamedMark() {
+/**
+ * Marks the songs that stand apart by where they play from: where songs have files, those that
+ * stream from the shared library's destination; where all of them stream, those kept here.
+ */
+function KeptMark({ track }: { track: Track }) {
+	const { songs } = useDevice();
+	if (songs === "streamed") {
+		return track.kept ? (
+			<span role="img" aria-label="Kept on this phone" className="shrink-0 text-success">
+				<CircleArrowDown aria-hidden="true" className="size-3.5" />
+			</span>
+		) : null;
+	}
+	if (track.fileState !== "streamed") {
+		return null;
+	}
 	return (
 		<span
 			role="img"
@@ -523,10 +585,21 @@ function StreamedMark() {
 	);
 }
 
-/** Inline rename of a song's title, from F2 or the right-click menu. */
-function useRename() {
+/**
+ * Inline rename of a song's title, from its key on the row or the right-click menu. The list runs
+ * the other keys (`useListKeys`).
+ */
+function useRename(canRename: boolean) {
 	const [active, setActive] = useState(false);
-	return { active, start: () => setActive(true), end: () => setActive(false) };
+	const start = () => setActive(true);
+	const onKeyDown = (e: KeyboardEvent) => {
+		const asked = shortcutFor(e.nativeEvent, "list")?.id === "listRename";
+		if (canRename && asked && !typingKey(e.nativeEvent)) {
+			e.preventDefault();
+			start();
+		}
+	};
+	return { active, start, end: () => setActive(false), onKeyDown };
 }
 
 /**
@@ -540,11 +613,16 @@ function useRowPointer(
 		isSelected,
 		selection,
 		menuTracks,
+		onTap,
+		onPlay,
 	}: {
 		rowMenu: RowProps["rowMenu"] | undefined;
 		selection: RowProps["selection"] | undefined;
 		menuTracks: RowProps["menuTracks"];
 		isSelected: boolean;
+		/** What a tap does, when the app is used with a finger. */
+		onTap: (() => void) | undefined;
+		onPlay: () => void;
 	},
 ) {
 	const painting = useBrush() !== null && !rowMenu;
@@ -552,13 +630,14 @@ function useRowPointer(
 	if (painting) {
 		return {
 			...paintHandlers(track.id, track.tags),
-			painting: true,
 			onClick: undefined,
+			// A press paints while painting, so two quick ones do not also play the song.
+			onDoubleClick: undefined,
 			className: cn("cursor-crosshair", inStroke && "bg-primary/[0.16]"),
 		};
 	}
 	return {
-		onClick: (e: MouseEvent) => selection?.click(track.id, e),
+		onClick: onTap ?? ((e: MouseEvent) => selection?.click(track.id, e)),
 		// The whole selection goes when the row is in it, else the row alone, selected as it is
 		// picked up. Songs elsewhere (a drive) do not drag.
 		onPointerDown: rowMenu
@@ -574,9 +653,57 @@ function useRowPointer(
 						},
 					}),
 		onPointerEnter: undefined,
-		painting: false,
+		onDoubleClick: onTap ? undefined : onPlay,
 		className: undefined,
 	};
+}
+
+/** A row's end: how far the song is synced and its buttons, or for a finger its menu's button. */
+function RowEnd({
+	track,
+	index,
+	targetCount,
+	touch,
+	rowMenu,
+	children,
+}: Pick<RowProps, "track" | "index" | "targetCount"> & {
+	touch: boolean;
+	rowMenu: RowProps["rowMenu"] | undefined;
+	children: ReactNode;
+}) {
+	if (touch) {
+		const empty = rowMenu !== undefined && rowMenu(track, index).length === 0;
+		return empty ? null : (
+			<MoreButton
+				label={`More for ${track.title}`}
+				className="-mr-2 size-11 text-muted-foreground"
+			/>
+		);
+	}
+	return (
+		<div className="flex items-center gap-2">
+			<SyncBadge state={syncState([track], targetCount)} />
+			{children}
+		</div>
+	);
+}
+
+/**
+ * What a tap on a row does: choose the song while some are chosen, else play it, or open the
+ * player when it is the one playing. Nothing without a finger, as a click chooses the row.
+ */
+function useRowTap(
+	track: Track,
+	{ touch, selection, onPlay }: { touch: boolean } & Pick<RowProps, "selection" | "onPlay">,
+): (() => void) | undefined {
+	const { current } = usePlayer();
+	if (!touch) {
+		return undefined;
+	}
+	if (selection !== undefined && selection.selected.size > 0) {
+		return () => selection.toggle(track.id);
+	}
+	return current?.id === track.id ? () => setPhonePlayer({ open: true }) : onPlay;
 }
 
 function TrackRow({
@@ -605,20 +732,18 @@ function TrackRow({
 	const isCurrent = player.current?.id === track.id;
 	const isSelected = selection?.selected.has(track.id) ?? false;
 	const canRename = onEdit !== undefined;
-	const rename = useRename();
-	const pointer = useRowPointer(track, { rowMenu, isSelected, selection, menuTracks });
-	// The list runs the other keys (`useListKeys`); renaming is the row's own.
-	const onKeyDown = (e: KeyboardEvent) => {
-		if (
-			canRename &&
-			!typingKey(e.nativeEvent) &&
-			shortcutFor(e.nativeEvent, "list")?.id === "listRename"
-		) {
-			e.preventDefault();
-			rename.start();
-		}
-	};
-
+	const rename = useRename(canRename);
+	const { touch } = layout;
+	const onTap = useRowTap(track, { touch, selection, onPlay });
+	const openSong = () => go({ kind: "song", trackId: track.id, list: order ?? undefined });
+	const pointer = useRowPointer(track, {
+		rowMenu,
+		isSelected,
+		selection,
+		menuTracks,
+		onTap,
+		onPlay,
+	});
 	return (
 		<RowMenuFor
 			track={track}
@@ -652,19 +777,14 @@ function TrackRow({
 				onClick={pointer.onClick}
 				onPointerDown={pointer.onPointerDown}
 				onPointerEnter={pointer.onPointerEnter}
-				// A press paints while painting, so two quick ones do not also play the song.
-				onDoubleClick={pointer.painting ? undefined : onPlay}
-				onKeyDown={onKeyDown}
+				onDoubleClick={pointer.onDoubleClick}
+				onKeyDown={rename.onKeyDown}
 			>
 				<SongCell
 					track={track}
 					isCurrent={isCurrent}
 					isOpen={isOpen}
-					open={
-						rowMenu
-							? undefined
-							: () => go({ kind: "song", trackId: track.id, list: order ?? undefined })
-					}
+					open={rowMenu ? undefined : openSong}
 					hideArt={hideArt}
 					hideArtist={hideArtist}
 					hideAlbum={hideAlbum}
@@ -672,6 +792,7 @@ function TrackRow({
 					onRename={(title) => onEdit?.(track, "title", title)}
 					onRenameEnd={rename.end}
 					onEdit={onEdit}
+					touch={touch}
 					playButton={<PlayButton track={track} isCurrent={isCurrent} onPlay={onPlay} onArt />}
 				/>
 				{layout.tags && (
@@ -679,21 +800,54 @@ function TrackRow({
 						<TagChips track={track} onRemoveTag={onRemoveTag} />
 					</div>
 				)}
-				<div className="flex items-center gap-2">
-					<SyncBadge state={syncState([track], targetCount)} />
+				<RowEnd
+					track={track}
+					index={index}
+					targetCount={targetCount}
+					touch={touch}
+					rowMenu={rowMenu}
+				>
 					{hideArt && isCurrent && (
 						<PlayButton track={track} isCurrent={isCurrent} onPlay={onPlay} />
 					)}
 					{renderAction?.(track, index)}
-				</div>
+				</RowEnd>
 			</div>
 		</RowMenuFor>
+	);
+}
+
+/** What can be done to the songs chosen with a finger, at the foot of the list while there are any. */
+function SelectionBar({
+	songs,
+	selection,
+	menuExtra,
+}: {
+	songs: readonly Track[];
+	selection: TrackSelection;
+	menuExtra: Props["menuExtra"];
+}) {
+	const label = `${songs.length} ${songs.length === 1 ? "song" : "songs"}`;
+	return (
+		<div className="card-surface sticky bottom-2 z-20 mt-2 flex items-center gap-1 p-1 pl-4 text-sm">
+			<span className="flex-1 font-medium tabular-nums">{label}</span>
+			<Button variant="ghost" className="h-11" onClick={selection.selectAll}>
+				All
+			</Button>
+			<AddToPlaylistMenu tracks={songs} label={label} extra={menuExtra?.(songs)}>
+				<MoreButton label={`More for ${label}`} />
+			</AddToPlaylistMenu>
+			<Button variant="ghost" className="h-11 text-primary" onClick={selection.clear}>
+				Done
+			</Button>
+		</div>
 	);
 }
 
 export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) {
 	const player = usePlayer();
 	const inPanel = useContext(PanelScopeContext);
+	const touch = useTouch();
 	const carried = carriedSongIds(useCarried());
 	// Rows are added a page at a time as the list scrolls; play and select still use every track.
 	const page = useProgressive(tracks, (t) => t.id);
@@ -720,11 +874,24 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 		return empty ?? <EmptyState title="No songs" />;
 	}
 	// The side panel is too narrow for tag chips; the right-click menu still manages tags.
-	const layout: Layout = { tags: !inPanel };
+	const layout: Layout = { tags: !inPanel, touch };
 	const menuTracksFor = (track: Track): readonly Track[] =>
 		selection?.selected.has(track.id) && selection.selected.size > 1
 			? tracks.filter((t) => selection.selected.has(t.id))
 			: [track];
+	// With a finger, songs are first chosen from a song's menu; then a tap adds or takes away one.
+	const { menuExtra } = rest;
+	const selectEntry = (songs: readonly Track[]): readonly MenuEntry[] => [
+		...(menuExtra?.(songs) ?? []),
+		"separator",
+		touch &&
+			selection !== undefined &&
+			selection.selected.size === 0 && {
+				label: "Select songs",
+				icon: <ListChecks />,
+				onSelect: () => songs[0] && selection.toggle(songs[0].id),
+			},
+	];
 	return (
 		<TrackOrderContext.Provider value={tracks.map((t) => t.id)}>
 			<div className="@container/list select-none">
@@ -747,6 +914,7 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 								index={i}
 								selection={selection}
 								{...rest}
+								menuExtra={selectEntry}
 								layout={layout}
 								menuTracks={menuTracksFor(track)}
 								onPlay={() => player.play(tracks, i)}
@@ -756,6 +924,13 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 					</div>
 				</div>
 				<LoadMore more={page.more} onMore={page.loadMore} />
+				{touch && selection !== undefined && selection.selected.size > 0 && (
+					<SelectionBar
+						songs={tracks.filter((t) => selection.selected.has(t.id))}
+						selection={selection}
+						menuExtra={menuExtra}
+					/>
+				)}
 			</div>
 		</TrackOrderContext.Provider>
 	);

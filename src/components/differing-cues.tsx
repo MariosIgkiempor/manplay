@@ -34,7 +34,7 @@ export function DifferingCuesIndicator({ onClick }: { onClick: () => void }) {
 		<button
 			type="button"
 			onClick={onClick}
-			data-hint={`This computer had other cues than the shared library on ${songsText(songs)}. Pick which to use.`}
+			data-hint={`This device had other cues than the shared library on ${songsText(songs)}. Pick which to use.`}
 			className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-warning hover:bg-warning/15"
 		>
 			<Drum className="size-3.5" />
@@ -73,7 +73,7 @@ function useChooseCues() {
 			});
 			note(
 				keep === "own"
-					? `Using this computer's cues on ${songsText(songs.length)}`
+					? `Using this device's cues on ${songsText(songs.length)}`
 					: `Kept the shared cues on ${songsText(songs.length)}`,
 			);
 		} catch (e) {
@@ -162,9 +162,9 @@ export function DifferingCuesPanel() {
 			) : (
 				<div className="space-y-4">
 					<PanelIntro>
-						These songs had cues on this computer and other ones in the shared library. The shared
-						ones are in use now; this computer's are kept until you pick. What you pick goes to
-						every device.
+						These songs had cues on this device and other ones in the shared library. The shared
+						ones are in use now; this device's are kept until you pick. What you pick goes to every
+						device.
 					</PanelIntro>
 					{songs.length > 1 && (
 						<PanelActions>
@@ -174,7 +174,7 @@ export function DifferingCuesPanel() {
 								variant="outline"
 								onClick={() => void choose(songs, "own")}
 							>
-								Use this computer's for all
+								Use this device's for all
 							</Button>
 							<Button
 								type="button"
@@ -199,11 +199,11 @@ export function DifferingCuesPanel() {
 										label="Shared library, in use"
 										cues={song.used}
 										button="Keep the shared ones"
-										hint="Keep these and forget this computer's"
+										hint="Keep these and forget this device's"
 										onUse={() => void choose([song], "used")}
 									/>
 									<CueSetLine
-										label="This computer had"
+										label="This device had"
 										cues={song.own}
 										button="Use these"
 										hint="Use these on every device"

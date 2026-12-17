@@ -718,6 +718,7 @@ pub async fn transfer_waveforms(
     target: &SyncTarget,
     db: &std::sync::Mutex<rusqlite::Connection>,
     misses: &libsync::waveforms::Misses,
+    downloads: libsync::waveforms::Wanted,
     report: impl Fn(libsync::waveforms::Progress),
 ) -> Result<libsync::waveforms::Transfer, Error> {
     let backend = Backend::for_target(client, target)?;
@@ -725,7 +726,16 @@ pub async fn transfer_waveforms(
         backend: &backend,
         base: base_of(target),
     };
-    libsync::waveforms::transfer(db, &store, misses, WAVEFORM_BATCH, FILL_PAUSE, report).await
+    libsync::waveforms::transfer(
+        db,
+        &store,
+        misses,
+        WAVEFORM_BATCH,
+        FILL_PAUSE,
+        downloads,
+        report,
+    )
+    .await
 }
 
 /// Sends the cover pictures other devices need and fetches the ones this device waits for
@@ -743,6 +753,21 @@ pub async fn transfer_covers(
         base: base_of(target),
     };
     libsync::covers::transfer(db, &store, root, cache, COVER_BATCH).await
+}
+
+/// The cover picture called `name` in the shared library on `target`; `None` when no device has
+/// sent it.
+pub async fn fetch_cover(
+    client: &Client,
+    target: &SyncTarget,
+    name: &crate::tags::CoverBackupName,
+) -> Result<Option<Vec<u8>>, Error> {
+    let backend = Backend::for_target(client, target)?;
+    let store = LogStore {
+        backend: &backend,
+        base: base_of(target),
+    };
+    libsync::covers::fetch(&store, name).await
 }
 
 /// Fetches one song's waveform from the destination when it is shown or played and this device

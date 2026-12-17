@@ -76,10 +76,10 @@ function Pad({
 				{...tour}
 				onClick={() => actions.onSet(slot)}
 				data-hint={`Set hot cue ${letter} at the playhead${padKey}`}
-				className="group flex h-8 min-w-0 items-center gap-2 rounded-md border border-foreground/15 border-dashed px-2 text-left outline-none transition-colors hover:border-foreground/40 hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/60"
+				className="group flex h-8 pointer-coarse:h-12 min-w-0 items-center gap-2 rounded-md border border-foreground/15 border-dashed px-2 text-left outline-none transition-colors hover:border-foreground/40 hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/60"
 			>
 				<span className="font-semibold text-muted-foreground text-xs">{letter}</span>
-				<span className="truncate text-muted-foreground/0 text-xs transition-colors group-hover:text-muted-foreground group-data-tour-lit:text-muted-foreground">
+				<span className="truncate text-muted-foreground/0 pointer-coarse:text-muted-foreground text-xs transition-colors group-hover:text-muted-foreground group-data-tour-lit:text-muted-foreground">
 					Set here
 				</span>
 			</button>
@@ -127,7 +127,9 @@ function SetPad({
 					<div
 						className={cn(
 							"relative flex overflow-hidden rounded-md text-left",
-							strip ? "h-8 min-w-0 items-center gap-2 px-2" : "h-16 flex-col justify-between p-2",
+							strip
+								? "h-8 min-w-0 items-center gap-2 px-2 pointer-coarse:h-12"
+								: "h-16 flex-col justify-between p-2",
 						)}
 						style={{
 							background: `color-mix(in oklch, ${color} 22%, var(--card))`,
@@ -192,7 +194,7 @@ function SetPad({
 /** The eight hot cue pads in one row, under the deck's waveform. */
 export function PadStrip({ cues, actions }: { cues: readonly Cue[]; actions: PadActions }) {
 	return (
-		<fieldset className="grid grid-cols-8 gap-1.5" aria-label="Hot cues">
+		<fieldset className="grid grid-cols-4 gap-1.5 sm:grid-cols-8" aria-label="Hot cues">
 			{PAD_LETTERS.map((_, slot) => (
 				<Pad
 					// biome-ignore lint/suspicious/noArrayIndexKey: pads are fixed places A–H

@@ -2,7 +2,8 @@
 
 Desktop music library for DJs: scan, tag, play, analyse (BPM, key, beat grid, waveform, cues),
 sync to remote destinations, and export to rekordbox and Pioneer USB drives. macOS,
-Windows 10/11 x64, and Linux x86_64 (in progress: `docs/plans/linux-build.md`).
+Windows 10/11 x64, Linux x86_64 (in progress: `docs/plans/linux-build.md`), and iPhone (in
+progress: `docs/plans/mobile-app.md`).
 
 ## Stack
 
@@ -44,6 +45,7 @@ Windows 10/11 x64, and Linux x86_64 (in progress: `docs/plans/linux-build.md`).
 | Actions that take time (a delete; later save, sync start, export): idle, pending, done, failed, and what the row or button shows in each (working pulse, leaving the list at once, a shake) | `src/lib/action-state.ts`, `startLeaving` in `src/lib/list-motion.ts`, `claimLeaving` in `src/lib/action-anchor.ts` |
 | Dragging inside the app with the pointer: songs, a selection or an album onto a playlist or tag in the sidebar (a smart playlist refuses), sidebar items into their own order (kept per device in localStorage), tags under other tags, names in a metadata editor field (`tag-combobox.tsx`); the card that follows the pointer and flies into its target or back | `src/lib/drag-drop.ts`, `src/components/drag-layer.tsx`, `src/components/sidebar-drop-row.tsx`, `src/lib/sidebar-order.ts`, `src/lib/sidebar-drop.ts`, `src/lib/use-ordered-list.ts`, `src/lib/use-tag-drops.ts`, `src/lib/drop-motion.ts` |
 | Quick tagging: a key of its own for any tag (per computer, by tag id), pressed in a song list for the songs at the cursor or anywhere for the playing song; tagging while listening (a strip above the player, each song started at its first hot cue or a third in); paint mode (a tag as a brush over song rows); one-of tags (a song takes one subtag, enforced in `db::tag_tracks`, shared as `one_of`; songs that hold several anyway are a status bar notice, "subtag clashes", with Keep per subtag); the ideas still waiting | `src/lib/one-of-clashes.ts`, `src/components/subtag-clashes.tsx`, `src/lib/paint-mode.ts`, `src/components/paint-bar.tsx`, `labels::set_tag_one_of`, `src/lib/tag-keys.ts`, `src/lib/use-tag-keys.ts`, `src/components/tag-keys-listener.tsx`, `src/components/tag-key-settings.tsx`, `src/components/key-recorder.tsx`, `src/lib/tagging-session.ts`, `src/components/tagging-strip.tsx`, `docs/plans/quick-tagging.md` |
+| iPhone: what a device can do, asked in one place (`device.rs`, `useDevice`); every song streamed, no library folder; the phone's frame, player, details and first run; the system player behind `AudioEngine`; the Swift plugin (player, pickers, leaving the app); USB drives picked by the person | `src-tauri/src/device.rs`, `player.rs`, `usb_ios.rs`, `remote_art.rs`, `src-tauri/plugins/phone/`, `src/components/phone/`, `src/lib/audio-engine.ts`, `src/lib/use-phone-layout.ts`, `docs/plans/mobile-app.md` |
 | Harness: the UI in a headless browser on a fake backend, for looking at and driving the app | `scripts/harness.mjs`, `src/harness/`, `docs/harness.md` |
 | Plans and research | `docs/plans/`, `docs/*.md` |
 
@@ -54,6 +56,7 @@ pnpm install          # also fetches ffmpeg
 pnpm tauri dev        # run the app
 pnpm verify           # typecheck + biome + vitest
 pnpm setup-worktree   # in a new git worktree: clone the main checkout's Rust build, then install
+pnpm ios:sim          # build manplay for the iOS Simulator, install it and open it
 cargo clippy --manifest-path src-tauri/Cargo.toml
 cargo test   --manifest-path src-tauri/Cargo.toml
 ```
@@ -66,7 +69,7 @@ To look at a screen or check a UI change, use the harness instead of the desktop
 screenshots. It runs the frontend in a headless browser against a made-up library:
 
 ```bash
-pnpm harness start            # once; --platform windows for the Windows wording and webview
+pnpm harness start            # once; --platform windows, or iphone for the phone layout
 pnpm harness goto /settings
 pnpm harness text             # the page as an accessibility tree (cheap; read this first)
 pnpm harness shot settings    # a PNG; prints its path
@@ -98,7 +101,8 @@ events, adding a command to the fake backend. The backend is fake, so anything i
   (`src/components/ui/`). An action worth a second thought that starts from a button uses
   `ConfirmButton` (it turns into its question), not a dialog; one that starts from a menu or shortcut uses
   `askConfirm` (`src/lib/confirm.ts`). A right-click opens an app menu or, in a text field,
-  `TextFieldMenu`; never the webview's. `src/lib/no-native-ui.test.ts` enforces what it can.
+  `TextFieldMenu`; never the webview's. The one exception is the iPhone's own picker, for a USB
+  drive, photos and files outside the app, which nothing else may read. `src/lib/no-native-ui.test.ts` enforces what it can.
 - **One motion.** Never write a curve or a spring: use `motion-pop`, `motion-leave`,
   `motion-travel`, `press-squash` or `fold-in` in classes and `popMotion()`, `LEAVE_MOTION`,
   `TRAVEL_MOTION` in scripts (`src/lib/motion.ts`). Animate `transform`, `scale` and `opacity`

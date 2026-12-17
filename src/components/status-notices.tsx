@@ -4,6 +4,7 @@ import { IssuesIndicator } from "#/components/issues-drawer.tsx";
 import { MissingIndicator } from "#/components/missing-files.tsx";
 import { SubtagClashesIndicator } from "#/components/subtag-clashes.tsx";
 import { useDetail } from "#/context/detail-context.ts";
+import { useDevice } from "#/lib/queries.ts";
 
 /** The library's problems that the side panel can list. */
 type ProblemKind = "issues" | "duplicates" | "missing" | "subtagClashes" | "differingCues";
@@ -14,13 +15,19 @@ type ProblemKind = "issues" | "duplicates" | "missing" | "subtagClashes" | "diff
  */
 export function StatusNotices() {
 	const detail = useDetail();
+	const { songs } = useDevice();
 	const toggle = (kind: ProblemKind) => () =>
 		detail.view?.kind === kind ? detail.close() : detail.open({ kind });
 	return (
 		<>
-			<IssuesIndicator onClick={toggle("issues")} />
-			<DuplicatesIndicator onClick={toggle("duplicates")} />
-			<MissingIndicator onClick={toggle("missing")} />
+			{/* Problems of files, which a device that streams its songs has none of. */}
+			{songs === "folder" && (
+				<>
+					<IssuesIndicator onClick={toggle("issues")} />
+					<DuplicatesIndicator onClick={toggle("duplicates")} />
+					<MissingIndicator onClick={toggle("missing")} />
+				</>
+			)}
 			<SubtagClashesIndicator onClick={toggle("subtagClashes")} />
 			<DifferingCuesIndicator onClick={toggle("differingCues")} />
 		</>

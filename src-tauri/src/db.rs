@@ -36,6 +36,9 @@ pub struct Track {
     pub added_at: i64,
     /// Whether its file is here or the song is streamed.
     pub file_state: FileState,
+    /// Whether this device keeps the song's file: one in the library folder, or on a device
+    /// without one, a streamed song whose file is among the kept ones (`lib.rs` fills that in).
+    pub kept: bool,
 }
 
 #[derive(Default, Clone)]
@@ -597,7 +600,7 @@ impl std::fmt::Display for SchemaVersion {
 pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(7);
 
 /// Where a song's audio is for this device.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FileState {
     /// The file is in the library folder, at the song's `path`.
@@ -1317,6 +1320,7 @@ fn track_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Track> {
         },
         added_at: r.get(18)?,
         file_state: r.get(19)?,
+        kept: r.get::<_, FileState>(19)? == FileState::Here,
     })
 }
 
@@ -2608,16 +2612,6 @@ pub fn track_place(conn: &Connection, id: i64) -> Result<Option<TrackPlace>, Err
             },
         )
         .optional()?)
-}
-
-pub fn track_path(conn: &Connection, id: i64) -> Result<Option<String>, Error> {
-    match conn.query_row("SELECT path FROM tracks WHERE id = ?1", params![id], |r| {
-        r.get(0)
-    }) {
-        Ok(v) => Ok(Some(v)),
-        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(e.into()),
-    }
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
@@ -4076,7 +4070,30 @@ pub fn audio_fp_of(conn: &Connection, track_id: i64) -> Result<Option<String>, E
         .flatten())
 }
 
-/// A present track with a detected BPM and/or key.
+/// The audio print of every song that has one, by row id.
+pub fn audio_prints(conn: &Connection) -> Result<HashMap<i64, String>, Error> {
+    let mut stmt = conn.prepare(
+        "SELECT id, audio_fp FROM tracks WHERE audio_fp IS NOT NULL AND audio_fp <> ''",
+    )?;
+    Ok(stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?)
+}
+
+/// How long the song with audio `audio_fp` is, in milliseconds.
+pub fn duration_of(conn: &Connection, audio_fp: &str) -> Result<Option<u64>, Error> {
+    let duration: Option<i64> = conn
+        .query_row(
+            "SELECT MAX(duration_ms) FROM tracks WHERE audio_fp = ?1",
+            params![audio_fp],
+            |r| r.get(0),
+        )
+        .optional()?
+        .flatten();
+    Ok(duration.and_then(|ms| u64::try_from(ms).ok()).filter(|ms| *ms > 0))
+}
+
+/// A present kept track with a detected BPM and/or key.
 pub struct AnalysisResult {
     pub path: String,
     pub bpm: Option<f64>,
@@ -4092,7 +4109,8 @@ pub fn analysis_results(
     let mut stmt = conn.prepare(
         "SELECT t.id, t.path, a.bpm, a.musical_key FROM tracks t
          JOIN analysis a ON a.audio_fp = t.audio_fp
-         WHERE t.missing_since IS NULL AND (a.bpm IS NOT NULL OR a.musical_key IS NOT NULL)
+         WHERE t.missing_since IS NULL AND t.file_state = 'here'
+           AND (a.bpm IS NOT NULL OR a.musical_key IS NOT NULL)
          ORDER BY t.path",
     )?;
     let rows = stmt.query_map([], |r| {

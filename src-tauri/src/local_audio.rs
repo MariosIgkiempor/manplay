@@ -26,10 +26,11 @@ type Parts = dyn Fn(&str, &str, Option<&str>) -> Response<Vec<u8>> + Send + Sync
 /// A request that sends more header lines than this is dropped.
 const MAX_HEADERS: usize = 100;
 
-/// Whether the player loads songs from this server: on Linux, and anywhere when
+/// Whether the player loads songs from this server: on Linux, on a phone (whose system player knows
+/// nothing of the app's schemes), and anywhere when
 /// `MANPLAY_HTTP_AUDIO=1` is set (to try it on a Mac).
 pub fn wanted() -> bool {
-    cfg!(target_os = "linux") || std::env::var_os("MANPLAY_HTTP_AUDIO").is_some_and(|v| v == "1")
+    cfg!(any(target_os = "linux", mobile)) || std::env::var_os("MANPLAY_HTTP_AUDIO").is_some_and(|v| v == "1")
 }
 
 /// Starts the server and returns what its URLs start with: `http://127.0.0.1:<port>/<token>`.
@@ -60,6 +61,14 @@ pub fn start(handler: Handler) -> std::io::Result<String> {
             }
         })?;
     Ok(base)
+}
+
+/// Whether the server at `base` still takes connections.
+pub fn answers(base: &str) -> bool {
+    base.strip_prefix("http://")
+        .and_then(|rest| rest.split('/').next())
+        .and_then(|at| at.parse().ok())
+        .is_some_and(|at| TcpStream::connect_timeout(&at, Duration::from_millis(500)).is_ok())
 }
 
 struct Request {

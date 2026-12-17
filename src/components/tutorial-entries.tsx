@@ -3,6 +3,7 @@ import { Compass } from "lucide-react";
 import { useEffect } from "react";
 import { FieldRow, FrameSection } from "#/components/frame.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { useDevice } from "#/lib/queries.ts";
 import {
 	type LaunchBuild,
 	opensOnLaunch,
@@ -26,15 +27,17 @@ export function TutorialLaunch() {
 	const progress = useTutorialProgress();
 	const navigate = useNavigate();
 	const path = useRouterState({ select: (state) => state.location.pathname });
+	// The tutorial is about a music folder, which a device that streams its songs does not have.
+	const { songs } = useDevice();
 	useEffect(() => {
-		if (launchSeen || facts === null || inTutorialSandbox()) {
+		if (songs === "streamed" || launchSeen || facts === null || inTutorialSandbox()) {
 			return;
 		}
 		launchSeen = true;
 		if (path === "/" && opensOnLaunch(facts, progress, LAUNCH_BUILD)) {
 			void navigate({ to: "/getting-started", replace: true });
 		}
-	}, [facts, progress, path, navigate]);
+	}, [facts, progress, path, navigate, songs]);
 	return null;
 }
 

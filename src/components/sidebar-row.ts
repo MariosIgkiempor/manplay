@@ -9,7 +9,7 @@ import { cn } from "#/lib/utils.ts";
  */
 export const GUTTER = 20;
 export const rowBase =
-	"flex min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pl-5 text-sm text-muted-foreground";
+	"flex min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pl-5 text-sm text-muted-foreground pointer-coarse:py-3 pointer-coarse:text-foreground";
 export const rowIdle = "transition-colors hover:bg-foreground/[0.04] hover:text-foreground";
 /**
  * The open page. Its raised chip is drawn once for the whole sidebar (`SidebarHighlight`), so it
@@ -59,8 +59,8 @@ export const HOVER_END =
 /** What hides under `HOVER_END` while the row is hovered. */
 export const UNDER_HOVER_END = "group-focus-within/row:invisible group-hover/row:invisible";
 
-/** Classes that show a heading's + only while the heading is hovered or focused. */
-export const HOVER_ACTION = HOVER_END;
+/** Classes that show a heading's + only while the heading is hovered or focused; always, to a finger. */
+export const HOVER_ACTION = `${HOVER_END} pointer-coarse:opacity-100 pointer-coarse:size-10`;
 
 /**
  * `useMatchRoute` for marking the current row, matched against the page being opened. The

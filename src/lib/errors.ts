@@ -34,6 +34,13 @@ const RULES: readonly Rule[] = [
 			detail: "Unlock your keychain, then try again.",
 		}),
 	},
+	{
+		pattern: /^http: error sending request/i,
+		describe: () => ({
+			title: "Could not reach the destination",
+			detail: "Check the connection. Changes made here are kept and sent once it answers.",
+		}),
+	},
 ];
 
 /**

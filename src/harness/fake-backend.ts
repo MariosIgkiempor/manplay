@@ -1,6 +1,7 @@
 import type {
 	ApplySummary,
 	DeleteHold,
+	Device,
 	DifferingCues,
 	DuplicateGroup,
 	EditHistoryEntry,
@@ -117,7 +118,33 @@ type Command = (args: Args) => unknown;
 /** The layout of the library database the real backend reads (`db::SCHEMA_VERSION`). */
 const SCHEMA_VERSION = 3;
 
+/** The device the app is made to run on: a computer, or an iPhone, which streams every song. */
+export type FakeDevice = "computer" | "iphone";
+
+/** The page plays the sound on the made-up iPhone too: a browser has no system player to ask. */
+const DEVICES: Record<FakeDevice, Device> = {
+	computer: {
+		songs: "folder",
+		drives: "listed",
+		player: "page",
+		converts: true,
+		updatesItself: true,
+	},
+	iphone: {
+		songs: "streamed",
+		drives: "picked",
+		player: "page",
+		converts: false,
+		updatesItself: false,
+	},
+};
+
+const UNSENT_ON_PHONE = 3;
+
 interface State {
+	device: Device;
+	/** The drive picked on the made-up iPhone, until it is forgotten. */
+	drivePicked: boolean;
 	/** A newer manplay set up the library, so the backend left it closed. */
 	newerLibrary: boolean;
 	streamCacheUsed: number;
@@ -252,17 +279,32 @@ function finishedSyncRun(id: number, target: SyncTarget, songs: number): SyncRun
 	};
 }
 
-function createState(scenario: Scenario, tutorialStart: ChapterId): State {
+/** The library's songs as `on` has them: an iPhone streams all of them, and keeps a few. */
+function songsOn(on: FakeDevice, copies: number): Track[] {
+	const songs = buildTracks(copies);
+	return on === "computer"
+		? songs
+		: songs.map((song) => ({
+				...song,
+				fileState: "streamed",
+				kept: song.fileState === "streamed",
+			}));
+}
+
+function createState(scenario: Scenario, tutorialStart: ChapterId, on: FakeDevice): State {
 	const newerLibrary = scenario === "newer-library";
 	const tutorial = scenario === "tutorial";
 	const setUp = scenario !== "empty" && !newerLibrary && !tutorial;
-	const tracks = setUp ? buildTracks(scenario === "large" ? LARGE_COPIES : 1) : [];
+	const phone = on === "iphone";
+	const tracks = setUp ? songsOn(on, scenario === "large" ? LARGE_COPIES : 1) : [];
 	return {
+		device: DEVICES[on],
+		drivePicked: false,
 		newerLibrary,
 		streamCacheUsed: setUp ? 1_830_000_000 : 0,
 		streamCacheLimit: 5 * 1024 * 1024 * 1024,
 		newSharedSongs: "stream",
-		root: setUp ? LIBRARY_ROOT : null,
+		root: setUp && !phone ? LIBRARY_ROOT : null,
 		tracks,
 		tags: setUp ? buildTags(tracks) : [],
 		playlists: setUp ? buildPlaylists(tracks) : [],
@@ -273,7 +315,8 @@ function createState(scenario: Scenario, tutorialStart: ChapterId): State {
 		selections: new Map(),
 		deviceName: "booth-macbook",
 		libraryAuto: true,
-		inLibrary: true,
+		// A phone with nothing on it yet has joined nothing: its first run.
+		inLibrary: setUp || !phone,
 		deleteHold: DELETE_HOLD,
 		libraryChanges: LIBRARY_CHANGES,
 		fileRemovals: FILE_REMOVALS,
@@ -788,7 +831,19 @@ function trashFiles(state: State, paths: readonly string[]) {
 function libraryCommands(state: State): Record<string, Command> {
 	// Files gone missing are made up for the screens; the tutorial's library has none.
 	const madeUpTroubles = () => state.tracks.length > 0 && !state.tutorial;
+	const phone = state.device.songs === "streamed";
 	return {
+		device: () => state.device,
+		unsent_changes: () => (phone ? UNSENT_ON_PHONE : 0),
+		player_state: () => ({
+			queue: [],
+			index: 0,
+			playing: false,
+			position: 0,
+			duration: 0,
+			error: null,
+			key: null,
+		}),
 		list_tracks: () => state.tracks,
 		get_library_root: () => state.root,
 		newer_library: () =>
@@ -828,6 +883,10 @@ function libraryCommands(state: State): Record<string, Command> {
 			const ids = numbers(args.get("trackIds"));
 			for (const track of state.tracks) {
 				if (ids.includes(track.id)) {
+					if (phone) {
+						track.kept = true;
+						continue;
+					}
 					track.fileState = "here";
 				}
 			}
@@ -835,14 +894,13 @@ function libraryCommands(state: State): Record<string, Command> {
 		},
 		stream_only: (args) => {
 			const ids = numbers(args.get("trackIds"));
-			let streamed = 0;
-			for (const track of state.tracks) {
-				if (ids.includes(track.id) && track.fileState === "here") {
-					track.fileState = "streamed";
-					streamed += 1;
-				}
+			const kept = (track: Track) => (phone ? track.kept : track.fileState === "here");
+			const freed = state.tracks.filter((track) => ids.includes(track.id) && kept(track));
+			for (const track of freed) {
+				track.fileState = "streamed";
+				track.kept = false;
 			}
-			return { streamed, keptByPlaylist: 0, notOnDestination: 0 };
+			return { streamed: freed.length, keptByPlaylist: 0, notOnDestination: 0 };
 		},
 		set_playlist_kept: () => null,
 		stream_cache_usage: () => ({ used: state.streamCacheUsed, limit: state.streamCacheLimit }),
@@ -1467,7 +1525,27 @@ function destinationsOf(state: State): SyncTarget[] {
 	if (state.tutorial) {
 		return tutorialTargets(state);
 	}
-	return state.tracks.length > 0 ? buildTargets(state.tracks) : [];
+	return state.tracks.length > 0 ? buildTargets(state.tracks) : state.destinations;
+}
+
+/** Adds one of the made-up destinations to a library that has none, and answers with its id. */
+function addMadeUpTarget(state: State, id: number): number {
+	const target = buildTargets([]).find((candidate) => candidate.id === id);
+	if (target && !state.destinations.some((destination) => destination.id === id)) {
+		state.destinations.push(target);
+	}
+	return id;
+}
+
+/** What joining brings to a phone that had nothing: the shared library's songs and lists. */
+function receiveLibrary(state: State): void {
+	if (state.device.songs === "folder" || state.tracks.length > 0) {
+		return;
+	}
+	state.tracks = songsOn("iphone", 1);
+	state.tags = buildTags(state.tracks);
+	state.playlists = buildPlaylists(state.tracks);
+	state.smart = buildSmartPlaylists();
 }
 
 /** What a sync to the destination would change: the tutorial sends every song, the rest has made-up work. */
@@ -1688,8 +1766,9 @@ function syncCommands(state: State): Record<string, Command> {
 			: [];
 	return {
 		list_sync_targets: targets,
-		add_sync_target: (args) => (state.tutorial ? addTutorialTarget(state, args) : NAS_TARGET_ID),
-		add_r2_target: () => R2_TARGET_ID,
+		add_sync_target: (args) =>
+			state.tutorial ? addTutorialTarget(state, args) : addMadeUpTarget(state, NAS_TARGET_ID),
+		add_r2_target: () => addMadeUpTarget(state, R2_TARGET_ID),
 		sync_history: () =>
 			state.tutorial ? state.syncRuns : state.tracks.length > 0 ? buildSyncHistory() : [],
 		sync_run_files: (args) =>
@@ -1789,6 +1868,7 @@ function syncCommands(state: State): Record<string, Command> {
 		}),
 		libsync_join: () => {
 			state.inLibrary = true;
+			receiveLibrary(state);
 			return {
 				targetId: NAS_TARGET_ID,
 				name: "Booth Library",
@@ -1912,7 +1992,21 @@ function exportCommands(state: State): Record<string, Command> {
 						})),
 					}
 				: null,
-		usb_drives: () => (state.tutorial ? tutorialDrives(state) : configured() ? USB_DRIVES : []),
+		usb_drives: () => {
+			if (state.device.drives === "picked") {
+				return state.drivePicked ? USB_DRIVES.slice(0, 1) : [];
+			}
+			return state.tutorial ? tutorialDrives(state) : configured() ? USB_DRIVES : [];
+		},
+		phone_pick_drive: () => {
+			state.drivePicked = true;
+			return USB_DRIVES[0];
+		},
+		phone_forget_drive: () => {
+			state.drivePicked = false;
+		},
+		phone_pick_picture: onePixelPicture,
+		phone_open_url: () => true,
 		usb_library: () =>
 			state.tutorial ? tutorialDriveLibrary(state) : buildUsbLibrary(state.tracks),
 		usb_formats: () => (state.tutorial ? tutorialDriveFormats(state) : USB_FORMATS),
@@ -2297,9 +2391,12 @@ function pickerCommands(state: State): Record<string, Command> {
 			return { path, crumbs: pickerCrumbs(path), entries: entries(path) };
 		},
 		picker_make_dir: (args) => `${text(args.get("parent"))}/${text(args.get("name")).trim()}`,
-		picker_read_image: () =>
-			Uint8Array.from(atob(ONE_PIXEL_PNG), (character) => character.charCodeAt(0)).buffer,
+		picker_read_image: onePixelPicture,
 	};
+}
+
+function onePixelPicture(): ArrayBuffer {
+	return Uint8Array.from(atob(ONE_PIXEL_PNG), (character) => character.charCodeAt(0)).buffer;
 }
 
 /** What the app's plugins answer. */
@@ -2332,6 +2429,13 @@ export interface FakeBackend {
 
 /** Commands that only change something the harness does not model: they succeed and do nothing. */
 const ACCEPTED = new Set([
+	"player_play",
+	"player_set_queue",
+	"player_next",
+	"player_previous",
+	"player_resume",
+	"player_pause",
+	"player_seek",
 	"cancel_analysis",
 	"dismiss_carry",
 	"remove_missing_now",
@@ -2358,8 +2462,9 @@ const ACCEPTED = new Set([
 export function createFakeBackend(
 	scenario: Scenario,
 	tutorialStart: ChapterId = "home",
+	on: FakeDevice = "computer",
 ): FakeBackend {
-	const state = createState(scenario, tutorialStart);
+	const state = createState(scenario, tutorialStart, on);
 	const commands: Record<string, Command> = {
 		...libraryCommands(state),
 		...analysisCommands(state),

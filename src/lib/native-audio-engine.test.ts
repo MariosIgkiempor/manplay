@@ -1,0 +1,113 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SystemPlayerState, Track } from "#/lib/api.ts";
+
+const player = vi.hoisted(() => ({
+	play: vi.fn(),
+	setQueue: vi.fn(),
+	next: vi.fn(),
+	previous: vi.fn(),
+	resume: vi.fn(),
+	pause: vi.fn(),
+	seek: vi.fn(),
+	state: vi.fn(),
+	onState: vi.fn(),
+}));
+const listTracks = vi.hoisted(() => vi.fn());
+vi.mock("#/lib/api.ts", () => ({ systemPlayer: player, listTracks }));
+
+const { NativeAudioEngine } = await import("./native-audio-engine.ts");
+
+const song = (id: number) => ({ id, path: `/${id}.mp3`, durationMs: 200_000 }) as Track;
+const QUEUE = [song(1), song(2), song(3)];
+
+const heard = (part: Partial<SystemPlayerState>): SystemPlayerState => ({
+	queue: [1, 2, 3],
+	index: 0,
+	key: 1,
+	playing: true,
+	position: 0,
+	duration: 200,
+	error: null,
+	...part,
+});
+
+let tell: (state: SystemPlayerState) => void;
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+beforeEach(() => {
+	vi.useFakeTimers();
+	for (const fn of Object.values(player)) {
+		fn.mockReset().mockResolvedValue(undefined);
+	}
+	player.state.mockResolvedValue(heard({ queue: [], playing: false }));
+	player.onState.mockImplementation((handler: typeof tell) => {
+		tell = handler;
+		return Promise.resolve(vi.fn());
+	});
+	listTracks.mockReset().mockResolvedValue(QUEUE);
+});
+afterEach(() => vi.useRealTimers());
+
+describe("NativeAudioEngine", () => {
+	it("shows the song asked for at once and ignores news of the one before", async () => {
+		const engine = new NativeAudioEngine();
+		player.play.mockReturnValue(new Promise(() => undefined));
+		engine.play(QUEUE, 1);
+		await settle();
+		expect(player.play).toHaveBeenCalledWith(QUEUE, 1, 0, true);
+		tell(heard({ index: 0 }));
+		await settle();
+		expect(engine.getState()).toMatchObject({ index: 1, playing: false });
+		tell(heard({ index: 1, key: 2 }));
+		await settle();
+		expect(engine.getState()).toMatchObject({ index: 1, playing: true });
+		engine.dispose();
+	});
+
+	it("works out the position between reports and stops at the end", async () => {
+		const engine = new NativeAudioEngine();
+		engine.play(QUEUE, 0);
+		await settle();
+		tell(heard({ position: 10 }));
+		await settle();
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(engine.getTime()).toBeCloseTo(12, 1);
+		expect(engine.getReportedTime()).toBeCloseTo(12, 1);
+		await vi.advanceTimersByTimeAsync(500_000);
+		expect(engine.getTime()).toBe(200);
+		engine.dispose();
+	});
+
+	it("picks up a song that was playing before the page was opened again", async () => {
+		player.state.mockResolvedValue(heard({ index: 2, position: 40 }));
+		const engine = new NativeAudioEngine();
+		await settle();
+		expect(engine.getState()).toMatchObject({ queue: QUEUE, index: 2, playing: true });
+		expect(engine.getTime()).toBeCloseTo(40, 1);
+		engine.dispose();
+	});
+
+	it("starts a song the player went on to by itself where the page wants it", async () => {
+		const engine = new NativeAudioEngine();
+		engine.setStartPoint((track) => track.id * 10);
+		engine.play(QUEUE, 0);
+		await settle();
+		expect(player.play).toHaveBeenCalledWith(QUEUE, 0, 10, true);
+		tell(heard({ key: 1 }));
+		await settle();
+		expect(player.seek).not.toHaveBeenCalled();
+		tell(heard({ index: 1, key: 2 }));
+		await settle();
+		expect(player.seek).toHaveBeenCalledWith(20);
+		engine.dispose();
+	});
+
+	it("says why a song could not play", async () => {
+		const engine = new NativeAudioEngine();
+		player.play.mockRejectedValue(new Error("No connection"));
+		engine.play(QUEUE, 0);
+		await settle();
+		expect(engine.getState().error).toBe("No connection");
+		engine.dispose();
+	});
+});

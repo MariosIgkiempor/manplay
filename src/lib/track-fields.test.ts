@@ -29,6 +29,7 @@ const track = (id: number, fields: Record<string, string>, extra: Partial<Track>
 	edited: { bpm: false, key: false, grid: false },
 	addedAt: 0,
 	fileState: "here",
+	kept: false,
 	...extra,
 });
 

@@ -73,6 +73,7 @@ import { typeScale } from "#/lib/type-scale.ts";
 import { useAutosave } from "#/lib/unsaved.tsx";
 import { useAnalysisProgress } from "#/lib/use-analysis-progress.ts";
 import { useMetronome } from "#/lib/use-metronome.ts";
+import { useTouch } from "#/lib/use-phone-layout.ts";
 import {
 	isShortcut,
 	keyHint,
@@ -446,7 +447,7 @@ function Editor({
 					onCue={() => setCues((cs) => (startOf(cs) ? clearStart(cs) : setStart(cs, here())))}
 					onStep={step}
 				/>
-				<div className="min-w-0 space-y-2 pt-0 pr-4 pb-2.5">
+				<div className="min-w-0 space-y-2 pt-0 pr-4 pb-2.5 max-sm:order-first max-sm:px-3">
 					<div className="relative">
 						<WaveformDetail
 							analysis={draft}
@@ -492,7 +493,7 @@ function DeckButton({
 			data-hint={label}
 			onClick={onClick}
 			className={cn(
-				"grid size-8 place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-4",
+				"grid size-8 pointer-coarse:size-11 place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-4",
 				primary
 					? "bg-primary text-primary-foreground hover:bg-primary/90"
 					: "text-neutral-400 hover:bg-white/10 hover:text-neutral-100",
@@ -699,7 +700,7 @@ function HelpRow({ what, keys }: { what: string; keys: string }) {
 function DownbeatButton({ onDownbeat, children }: { onDownbeat: () => void; children: ReactNode }) {
 	const title = useShortcutHint("downbeat", "Make the playhead beat 1 of a bar");
 	const half =
-		"flex h-7 items-center gap-1.5 whitespace-nowrap text-neutral-300 text-xs outline-none transition-colors hover:bg-white/10 hover:text-neutral-50 focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5";
+		"flex h-7 pointer-coarse:h-10 items-center gap-1.5 whitespace-nowrap text-neutral-300 text-xs outline-none transition-colors hover:bg-white/10 hover:text-neutral-50 focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5";
 	return (
 		<div className="flex items-center rounded-md bg-white/5">
 			<button
@@ -732,7 +733,7 @@ function DownbeatButton({ onDownbeat, children }: { onDownbeat: () => void; chil
 
 /** A round button on the deck, lit when `on`. */
 const DECK_TOGGLE =
-	"grid size-7 place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5";
+	"grid size-7 pointer-coarse:size-9 place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5";
 const deckToggle = (on: boolean) =>
 	cn(
 		DECK_TOGGLE,
@@ -785,7 +786,7 @@ function DeckControls({
 							: `The song starts at ${stamp(startAt)}. Click to start it at its first beat again.`
 					}
 					aria-label={startAt === null ? "Set the start at the playhead" : "Clear the start"}
-					className="mr-1.5 grid size-8 shrink-0 place-items-center rounded-full border-2 font-semibold text-[9px] tracking-wide outline-none transition-colors hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring/60"
+					className="mr-1.5 grid size-8 pointer-coarse:size-11 shrink-0 place-items-center rounded-full border-2 font-semibold text-[9px] tracking-wide outline-none transition-colors hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring/60"
 					style={
 						startAt === null
 							? { borderColor: START_COLOR, color: START_COLOR }
@@ -812,16 +813,20 @@ function DeckControls({
 			<div className="flex min-w-0 items-center gap-1.5">
 				{downbeat}
 				<NudgeButtons onNudge={onNudge} />
-				<div className="ml-auto">{help}</div>
+				<div className="pointer-coarse:hidden ml-auto">{help}</div>
 			</div>
 		</div>
 	);
 }
 
-/** Moves the whole grid earlier or later: 10 ms a press, 1 ms with ⌥, as ← and → do. */
+/**
+ * Moves the whole grid earlier or later: 10 ms a press, 1 ms with ⌥, as ← and → do. A finger has
+ * no ⌥, so it gets buttons for the 1 ms step.
+ */
 function NudgeButtons({ onNudge }: { onNudge: (seconds: number) => void }) {
+	const touch = useTouch();
 	const half =
-		"grid h-7 w-7 place-items-center text-neutral-300 outline-none transition-colors hover:bg-white/10 hover:text-neutral-50 focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5";
+		"grid h-7 w-7 pointer-coarse:size-10 place-items-center text-neutral-300 outline-none transition-colors hover:bg-white/10 hover:text-neutral-50 focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5";
 	return (
 		<fieldset className="flex items-center rounded-md bg-white/5" aria-label="Move the grid">
 			<button
@@ -833,6 +838,18 @@ function NudgeButtons({ onNudge }: { onNudge: (seconds: number) => void }) {
 			>
 				<ArrowLeft />
 			</button>
+			{touch &&
+				[-FINE, FINE].map((step) => (
+					<button
+						key={step}
+						type="button"
+						aria-label={step < 0 ? "Move the grid 1 ms earlier" : "Move the grid 1 ms later"}
+						onClick={() => onNudge(step)}
+						className={cn(half, "border-white/10 border-l text-xs tabular-nums")}
+					>
+						{step < 0 ? "−1" : "+1"}
+					</button>
+				))}
 			<button
 				type="button"
 				aria-label="Move the grid later"

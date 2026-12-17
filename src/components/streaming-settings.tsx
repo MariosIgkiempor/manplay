@@ -5,7 +5,7 @@ import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Select, type SelectOption } from "#/components/ui/select.tsx";
 import { GB, type NewSongs, newSongsSchema } from "#/lib/api.ts";
 import { formatBytes } from "#/lib/format.ts";
-import { useNewSharedSongs, useStreamCache } from "#/lib/queries.ts";
+import { useDevice, useNewSharedSongs, useStreamCache } from "#/lib/queries.ts";
 
 const NEW_SONGS: readonly SelectOption[] = [
 	{
@@ -32,24 +32,27 @@ export function cacheSizeOptions(limit: number): SelectOption[] {
  */
 export function StreamingSettings() {
 	const { choice, save } = useNewSharedSongs();
+	const { songs } = useDevice();
 	const { usage, resize, empty } = useStreamCache();
 	const cache = usage.data;
 	const error = save.error ?? resize.error ?? empty.error;
 	return (
 		<SettingRows title="Streaming">
-			<SettingRow label="Songs other devices add">
-				<Select
-					label="Songs other devices add"
-					value={choice.data ?? "stream"}
-					options={NEW_SONGS}
-					onChange={(next) => {
-						const parsed = newSongsSchema.safeParse(next);
-						if (parsed.success) {
-							save.mutate(parsed.data satisfies NewSongs);
-						}
-					}}
-				/>
-			</SettingRow>
+			{songs === "folder" && (
+				<SettingRow label="Songs other devices add">
+					<Select
+						label="Songs other devices add"
+						value={choice.data ?? "stream"}
+						options={NEW_SONGS}
+						onChange={(next) => {
+							const parsed = newSongsSchema.safeParse(next);
+							if (parsed.success) {
+								save.mutate(parsed.data satisfies NewSongs);
+							}
+						}}
+					/>
+				</SettingRow>
+			)}
 			<SettingRow label="Stream cache size">
 				{cache && (
 					<Select

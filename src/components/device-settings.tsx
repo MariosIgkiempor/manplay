@@ -27,7 +27,7 @@ export function DeviceNameRow() {
 			description={
 				<>
 					Your name to other members{" "}
-					<MoreInfo hint="How other members see this computer. Empty uses the computer's name." />
+					<MoreInfo hint="How other members see this device. Empty uses the device's own name." />
 				</>
 			}
 		>

@@ -133,9 +133,13 @@ fn machine_name() -> String {
     {
         return name.trim().to_owned();
     }
+    #[cfg(target_os = "ios")]
+    return manplay_phone::model().to_owned();
+    #[cfg(desktop)]
     command_output("hostname", &[]).unwrap_or_else(|| "This device".to_owned())
 }
 
+#[cfg(desktop)]
 fn command_output(program: &str, args: &[&str]) -> Option<String> {
     let out = std::process::Command::new(program)
         .args(args)

@@ -25,6 +25,11 @@ describe("describeError", () => {
 			raw: "keychain: item not found",
 			title: "Could not read the keychain",
 		},
+		{
+			name: "no connection",
+			raw: "http: error sending request for url (http://100.100.100.100:8080/a)",
+			title: "Could not reach the destination",
+		},
 		{ name: "unknown message is kept", raw: "disk is full", title: "disk is full" },
 		{ name: "Error prefix is dropped", raw: "Error: disk is full", title: "disk is full" },
 	])("$name", ({ raw, title }) => {
