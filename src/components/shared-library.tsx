@@ -7,6 +7,7 @@ import { Dialog } from "#/components/confirm-dialog.tsx";
 import { DeviceNameRow } from "#/components/device-settings.tsx";
 import { FieldRow, FrameSection } from "#/components/frame.tsx";
 import { ScopeSwitch } from "#/components/item-sharing.tsx";
+import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { ErrorLine, LoadingLine } from "#/components/page.tsx";
 import { StatusIcon } from "#/components/status-icon.tsx";
 import { StreamedLeaveChoice } from "#/components/streamed-leave-choice.tsx";
@@ -768,16 +769,39 @@ function homePlace(home: LibraryHome | undefined, target: SyncTarget | undefined
  * can start or join one.
  */
 export function SharedLibrarySettings() {
-	const targets = useSyncTargets().data ?? [];
-	const home = useLibraryHome().data;
-	const root = useLibraryRoot().data ?? null;
+	const reads = [useSyncTargets(), useLibraryHome(), useLibraryRoot()] as const;
+	return (
+		<Loaded
+			queries={reads}
+			what="the shared library"
+			placeholder={
+				<FrameSection title="Shared library">
+					<ListPlaceholder rows={2} />
+				</FrameSection>
+			}
+		>
+			{(targets, home, root) => <SharedLibrary targets={targets} home={home} root={root} />}
+		</Loaded>
+	);
+}
+
+/** The shared library's settings once where it is kept is read. */
+function SharedLibrary({
+	targets,
+	home,
+	root,
+}: {
+	targets: SyncTarget[];
+	home: LibraryHome;
+	root: string | null;
+}) {
 	const [joining, setJoining] = useState<LibraryPlace | null>(null);
 	const [leaving, setLeaving] = useState(false);
 	const streaming = useStreamedSongs().data;
 	const unavailable = streaming && !streaming.playable ? streaming.count : 0;
-	const target = home?.kind === "target" ? targets.find((t) => t.id === home.targetId) : undefined;
+	const target = home.kind === "target" ? targets.find((t) => t.id === home.targetId) : undefined;
 	const place = homePlace(home, target);
-	const label = home ? homeLabel(home, targets) : null;
+	const label = homeLabel(home, targets);
 	return (
 		<>
 			<FrameSection
@@ -791,7 +815,7 @@ export function SharedLibrarySettings() {
 					</Facts>
 				}
 			>
-				{home && place && label !== null ? (
+				{place && label !== null ? (
 					<JoinedRows
 						home={home}
 						place={place}
@@ -813,7 +837,7 @@ export function SharedLibrarySettings() {
 					/>
 				)}
 			</FrameSection>
-			{home?.kind === "target" && <StreamingSettings />}
+			{home.kind === "target" && <StreamingSettings />}
 			<ClashPanel />
 		</>
 	);

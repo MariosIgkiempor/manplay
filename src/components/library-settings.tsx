@@ -1,6 +1,7 @@
 import { useIsMutating, useMutationState } from "@tanstack/react-query";
 import { FolderOpen, Music, RefreshCw, Trash2 } from "lucide-react";
 import { FieldRow, FrameSection } from "#/components/frame.tsx";
+import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
@@ -23,6 +24,24 @@ const RESET_EFFECTS: readonly Effect[] = [
 /** Where the library lives on disk, how to rescan it, and how to start its database over. */
 export function LibrarySettings() {
 	const root = useLibraryRoot();
+	return (
+		<Loaded
+			queries={[root]}
+			what="the music folder"
+			placeholder={
+				<FrameSection title="Library">
+					<ListPlaceholder rows={2} />
+				</FrameSection>
+			}
+		>
+			{() => <MusicFolder />}
+		</Loaded>
+	);
+}
+
+/** The Library section once the folder is read. */
+function MusicFolder() {
+	const root = useLibraryRoot();
 	const tracks = useTracks();
 	const scan = useScan();
 	const reset = useResetLibrary();
@@ -32,8 +51,7 @@ export function LibrarySettings() {
 		filters: { mutationKey: SCAN_KEY, status: "error" },
 		select: (m) => String(m.state.error),
 	}).at(-1);
-	const count = tracks.data?.length ?? 0;
-	const songCount = `${count.toLocaleString()} ${count === 1 ? "song" : "songs"}`;
+	const count = tracks.data?.length;
 
 	return (
 		<FrameSection
@@ -53,10 +71,13 @@ export function LibrarySettings() {
 					root.data ? (
 						<>
 							<code className="break-all font-mono text-foreground/90 text-xs">{root.data}</code>
-							<span className="mt-1 flex items-center gap-1.5 tabular-nums">
-								<Music className="size-3.5" aria-hidden />
-								{songCount} · read again at every launch
-							</span>
+							{count !== undefined && (
+								<span className="mt-1 flex items-center gap-1.5 tabular-nums">
+									<Music className="size-3.5" aria-hidden />
+									{count.toLocaleString()} {count === 1 ? "song" : "songs"} · read again at every
+									launch
+								</span>
+							)}
 						</>
 					) : (
 						"Choose a folder laid out as artist, album, then songs."
