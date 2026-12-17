@@ -30,6 +30,7 @@ pub mod recent;
 pub mod remap;
 pub mod remote;
 pub mod seed;
+pub mod settings;
 pub mod share;
 pub mod skew;
 pub mod snapshot;

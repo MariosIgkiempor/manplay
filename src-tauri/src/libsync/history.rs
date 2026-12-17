@@ -16,6 +16,7 @@ use super::journal::{BatchId, UnixSeconds};
 use super::membership;
 use super::ops::{Entity, F_NAME, Op};
 use super::recent;
+use super::settings::{self, E_LIBRARY_SETTING, SettingWords};
 use super::state;
 use super::write;
 use crate::error::Error;
@@ -155,6 +156,8 @@ pub struct Entry {
     pub previous: Option<Value>,
     /// The sync that brought it in; `None` for this device's own edits.
     pub batch: Option<BatchId>,
+    /// A change to a library setting, in words (`settings::words`).
+    pub setting: Option<SettingWords>,
 }
 
 /// The tag, playlist or smart playlist an edit is about (for a membership, the one the song was
@@ -209,7 +212,14 @@ pub fn list(conn: &Connection, query: &Query) -> Result<Vec<Entry>, Error> {
     )?;
     let rows: Vec<Row> = stmt
         .query_map(
-            params![query.song, query.device, kinds, query.before, limit, query.batch],
+            params![
+                query.song,
+                query.device,
+                kinds,
+                query.before,
+                limit,
+                query.batch
+            ],
             |r| {
                 Ok(Row {
                     n: r.get(0)?,
@@ -244,6 +254,13 @@ pub fn list(conn: &Connection, query: &Query) -> Result<Vec<Entry>, Error> {
             } else {
                 current_member_name(conn, &row.dev)?.unwrap_or(row.dev_name)
             };
+            let value = parse_json(&row.val);
+            let previous = row.prev.as_deref().map(parse_json);
+            let setting = if row.e == E_LIBRARY_SETTING {
+                settings::words(&row.id, &row.f, &value, previous.as_ref())
+            } else {
+                None
+            };
             Ok(Entry {
                 n: row.n,
                 at: row.at,
@@ -262,9 +279,10 @@ pub fn list(conn: &Connection, query: &Query) -> Result<Vec<Entry>, Error> {
                     artist: row.artist,
                 }),
                 field: row.f,
-                value: parse_json(&row.val),
-                previous: row.prev.as_deref().map(parse_json),
+                value,
+                previous,
                 batch: row.batch,
+                setting,
             })
         })
         .collect()

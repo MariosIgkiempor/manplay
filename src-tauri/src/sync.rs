@@ -576,6 +576,21 @@ pub(crate) const FILL_PAUSE: std::time::Duration = std::time::Duration::from_mil
 
 /// Sends this device's new library edits to the destination and applies everyone else's. Runs
 /// before the files so tags and playlists are in place when songs arrive.
+/// Renames the shared library kept on `target` (`membership::rename`). Take the lock first.
+pub async fn rename_library(
+    client: &Client,
+    target: &SyncTarget,
+    db: &std::sync::Mutex<rusqlite::Connection>,
+    name: &str,
+) -> Result<String, Error> {
+    let backend = Backend::for_target(client, target)?;
+    let store = LogStore {
+        backend: &backend,
+        base: base_of(target),
+    };
+    libsync::membership::rename(db, &store, name).await
+}
+
 pub async fn run_library_data(
     client: &Client,
     target: &SyncTarget,

@@ -191,3 +191,88 @@ async fn a_missing_folder_reads_as_empty() {
     );
     assert_eq!(store.read_meta("library.json").await.expect("read"), None);
 }
+
+/// Two computers, each with its own database file, sharing one library folder: the library's
+/// settings follow from one to the other, and its name too.
+#[tokio::test]
+async fn library_settings_follow_between_two_computers_on_one_folder() {
+    use crate::libsync::history::{self, Query};
+    use crate::libsync::settings::{self, ItemScope, KeyFormat, LibrarySetting};
+
+    let folder = Scratch::new();
+    let library = folder.0.join("Music");
+    std::fs::create_dir_all(&library).expect("library folder");
+    let store = FolderStore::new(&library);
+    let computer = |name: &str, own: KeyFormat| {
+        let conn = crate::db::open(&folder.0.join(format!("{name}.db"))).expect("database");
+        settings::set(&conn, &LibrarySetting::KeyFormat(own)).expect("own");
+        membership::set_device_name(&conn, name).expect("name");
+        Mutex::new(conn)
+    };
+    let studio = computer("studio-mac", KeyFormat::Musical);
+    let laptop = computer("laptop", KeyFormat::Camelot);
+    membership::join(&studio, Home::Folder, &store, JoinChoice::Start, "Crates")
+        .await
+        .expect("start");
+    membership::join(&laptop, Home::Folder, &store, JoinChoice::Merge, "")
+        .await
+        .expect("join");
+    let key =
+        |db: &Mutex<Connection>| settings::key_format(&db.lock().expect("lock")).expect("key");
+    // Joining adopts the library's notation.
+    assert_eq!(key(&laptop), KeyFormat::Musical);
+
+    {
+        let conn = studio.lock().expect("lock");
+        settings::set(&conn, &LibrarySetting::KeyFormat(KeyFormat::Camelot)).expect("set");
+        settings::set(&conn, &LibrarySetting::DefaultScope(ItemScope::Local)).expect("set");
+    }
+    sync(&studio, &store).await;
+    sync(&laptop, &store).await;
+    assert_eq!(key(&laptop), KeyFormat::Camelot);
+    assert_eq!(
+        settings::default_scope(&laptop.lock().expect("lock")).expect("scope"),
+        ItemScope::Local
+    );
+    let lines: Vec<String> = history::list(
+        &laptop.lock().expect("lock"),
+        &Query {
+            limit: 10,
+            ..Query::default()
+        },
+    )
+    .expect("history")
+    .into_iter()
+    .filter_map(|e| {
+        let w = e.setting?;
+        Some(format!(
+            "{}: {} to {}, by {}",
+            w.label,
+            w.from.unwrap_or_default(),
+            w.to.unwrap_or_default(),
+            e.device.name
+        ))
+    })
+    .collect();
+    assert!(
+        lines.contains(&"Key notation: Musical to Camelot, by studio-mac".to_owned()),
+        "{lines:?}"
+    );
+
+    membership::rename(&laptop, &store, "Booth")
+        .await
+        .expect("rename");
+    sync(&studio, &store).await;
+    assert_eq!(
+        membership::library_name(&studio.lock().expect("lock")).expect("name"),
+        Some("Booth".to_owned())
+    );
+    let file: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(library.join(".manplay/library.json")).expect("library.json"),
+    )
+    .expect("json");
+    assert_eq!(file["format"], 3);
+    assert_eq!(file["name"], "Booth");
+    println!("library.json: {file}");
+    println!("history on laptop: {lines:?}");
+}

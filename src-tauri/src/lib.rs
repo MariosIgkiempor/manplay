@@ -62,6 +62,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::db::{NewTarget, Playlist, RunView, SyncTarget, Tag, Track};
 use crate::error::Error;
+use crate::libsync::settings::{AnalysisSettings, KeyFormat};
 use crate::sync_scans::ReadDepth;
 
 struct AppState {
@@ -1220,31 +1221,9 @@ struct AnalysisProgress {
     current: Option<String>,
 }
 
-const SETTING_ANALYSIS: &str = "analysis";
-
-/// How analysis results are written. Detected BPM and key always go into the files' tags too,
-/// so other apps and players see them.
-#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
-#[serde(rename_all = "camelCase", default)]
-struct AnalysisSettings {
-    /// Key notation in the tags: `musical` (`Am`) or `camelot` (`8A`).
-    key_format: KeyFormat,
-    /// Re-analysing replaces BPM, key and beat grids set by hand. Off: they are kept.
-    replace_edits: bool,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-enum KeyFormat {
-    #[default]
-    Musical,
-    Camelot,
-}
-
+/// The analysis settings in force: the shared library's inside one (`libsync::settings`).
 fn analysis_settings_of(conn: &Connection) -> Result<AnalysisSettings, Error> {
-    Ok(db::get_setting(conn, SETTING_ANALYSIS)?
-        .and_then(|raw| serde_json::from_str(&raw).ok())
-        .unwrap_or_default())
+    libsync::settings::analysis(conn)
 }
 
 #[tauri::command]
@@ -1258,9 +1237,8 @@ fn set_analysis_settings(
     state: State<'_, AppState>,
     settings: AnalysisSettings,
 ) -> Result<(), Error> {
-    let raw = serde_json::to_string(&settings).map_err(|e| Error::Msg(e.to_string()))?;
-    let conn = state.db.lock().map_err(|_| Error::Lock)?;
-    db::set_setting(&conn, SETTING_ANALYSIS, Some(&raw))
+    let mut conn = state.db.lock().map_err(|_| Error::Lock)?;
+    libsync::settings::set_analysis(&mut conn, settings)
 }
 
 /// Songs whose analysis failed, and why.
@@ -4586,7 +4564,7 @@ async fn remember_read(
 /// What the background reads found for each destination, and which are queued or being read.
 #[tauri::command]
 fn sync_scans(state: State<'_, AppState>) -> Result<sync_scans::ScanStatus, Error> {
-    let ignores = with_db!(state, |c| db::sync_ignores(c))?;
+    let ignores = with_db!(state, |c| libsync::settings::ignores(c))?;
     Ok(state
         .scans
         .lock()
@@ -4601,7 +4579,7 @@ fn sync_scan(
     state: State<'_, AppState>,
     target_id: i64,
 ) -> Result<Option<sync_ignore::ShownScan>, Error> {
-    let ignores = with_db!(state, |c| db::sync_ignores(c))?;
+    let ignores = with_db!(state, |c| libsync::settings::ignores(c))?;
     let list = ignores.get(&target_id).cloned().unwrap_or_default();
     Ok(state
         .scans
@@ -4619,10 +4597,11 @@ fn sync_ignore(
     target_id: i64,
     rules: Vec<sync_ignore::IgnoreRule>,
 ) -> Result<(), Error> {
-    with_db!(state, |c| db::add_sync_ignores(
+    with_db!(state, |c| libsync::settings::ignore(
         c,
         target_id,
         &rules,
+        true,
         unix_now()
     ))?;
     let _ = app.emit("sync-scan", ());
@@ -4637,7 +4616,13 @@ fn sync_unignore(
     target_id: i64,
     rules: Vec<sync_ignore::IgnoreRule>,
 ) -> Result<(), Error> {
-    with_db!(state, |c| db::remove_sync_ignores(c, target_id, &rules))?;
+    with_db!(state, |c| libsync::settings::ignore(
+        c,
+        target_id,
+        &rules,
+        false,
+        unix_now()
+    ))?;
     let _ = app.emit("sync-scan", ());
     Ok(())
 }
@@ -5242,6 +5227,31 @@ fn shared_target(state: &AppState, id: i64) -> Result<db::SyncTarget, Error> {
         .into_iter()
         .find(|t| t.id == id)
         .ok_or_else(|| Error::Msg("That destination no longer exists.".to_owned()))
+}
+
+/// Renames the shared library for everyone, under its place's lock. Returns the name.
+#[tauri::command]
+async fn libsync_rename(state: State<'_, AppState>, name: String) -> Result<String, Error> {
+    let _claim = claim_sync(&state).await?;
+    let owner = lock_owner(&state)?;
+    match shared_place(&state)? {
+        Some(SharedPlace::Target(target)) => {
+            let held = sync::lock::acquire(&state.http, &target, &owner).await?;
+            let out = sync::rename_library(&state.http, &target, &state.db, &name).await;
+            held.release().await;
+            out
+        }
+        Some(SharedPlace::Folder(root)) => {
+            let held = sync::lock::acquire_folder(&root, &owner).await?;
+            let store = libsync::folder::FolderStore::new(&root);
+            let out = libsync::membership::rename(&state.db, &store, &name).await;
+            held.release().await;
+            out
+        }
+        None => Err(Error::Msg(
+            "This device is not in a shared library.".to_owned(),
+        )),
+    }
 }
 
 /// The name other members see this device as.
@@ -8227,6 +8237,7 @@ pub fn run() {
             create_tag,
             default_scope,
             set_default_scope,
+            libsync_rename,
             rename_playlist,
             delete_playlist,
             add_to_playlist,

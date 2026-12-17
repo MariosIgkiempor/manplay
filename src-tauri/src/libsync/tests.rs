@@ -3059,6 +3059,7 @@ mod files;
 mod folder;
 mod history;
 mod labels;
+mod settings;
 mod song_tags;
 mod streamed;
 

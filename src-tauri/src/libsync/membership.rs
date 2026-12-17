@@ -18,7 +18,7 @@ use super::cues;
 use super::entities;
 use super::remote::{ChunkStore, RunSummary, run_at};
 use super::write::{active, device_id, new_uid};
-use super::{clock, compact, remap, skew, snapshot};
+use super::{clock, compact, remap, settings, skew, snapshot};
 use crate::db;
 use crate::error::Error;
 
@@ -35,8 +35,10 @@ const SETTING_DEVICE_NAME: &str = "device_name";
 /// `"1"` while the library folder itself holds this device's shared library.
 pub(crate) const SETTING_IN_FOLDER: &str = "library_in_folder";
 
-/// Version of `library.json`.
-pub const LIBRARY_FORMAT: u32 = 2;
+/// Version of `library.json`. Format 3 shares the library's settings (`settings.rs`) in the log:
+/// a build that knows only format 2 refuses the library (`check_format`) and stops syncing its
+/// data, so no member keeps going by its own key notation or ignored files unknowingly.
+pub const LIBRARY_FORMAT: u32 = 3;
 
 fn now() -> i64 {
     SystemTime::now()
@@ -368,6 +370,10 @@ pub async fn join<S: ChunkStore>(
             db::set_setting(&conn, SETTING_LIBRARY_NAME, None)?;
             return Err(e);
         }
+        if choice == JoinChoice::Start {
+            // A new library's settings are the device's that started it.
+            settings::seed(&conn)?;
+        }
     }
     Ok(run_joined(db, store, &file.name).await)
 }
@@ -408,6 +414,7 @@ async fn ensure<S: ChunkStore>(
         )
     };
     let found = read_library(store).await?;
+    let created = found.is_none();
     let mut file = match (known.as_deref(), found) {
         (Some(mine), Some(file)) if file.library_id != mine => {
             return Err(Error::Msg(format!(
@@ -446,9 +453,27 @@ async fn ensure<S: ChunkStore>(
                 .into(),
         ));
     }
-    if known.as_deref() != Some(file.library_id.as_str()) {
+    {
+        // A new library, or another member renamed it.
         let conn = lock(db)?;
-        remember(&conn, &file)?;
+        if known.as_deref() != Some(file.library_id.as_str())
+            || library_name(&conn)?.as_deref() != Some(file.name.as_str())
+        {
+            remember(&conn, &file)?;
+        }
+    }
+    if created || file.format < LIBRARY_FORMAT {
+        // This device is the first on the format that shares settings: its own values become the
+        // library's, then the format goes up. A crash between the two repeats both at the next
+        // sync: the seed writes only what is missing.
+        {
+            let conn = lock(db)?;
+            settings::seed(&conn)?;
+        }
+        if file.format < LIBRARY_FORMAT {
+            file.format = LIBRARY_FORMAT;
+            write_library(store, &file).await?;
+        }
     }
     if file.audio_fp_version < local_fp {
         // The first device on the new fingerprint: everyone else waits for it.
@@ -562,6 +587,18 @@ pub async fn run_joined_as<S: ChunkStore>(
         if let Err(e) = refresh_devices(db, store).await {
             log::warn!("could not read the member list: {e}");
         }
+        // The device that raised the format seeds the settings before it syncs; this covers one
+        // that stopped before sending them. With the settings there, it writes nothing; when it
+        // does write, they go out now, before another device seeds its own.
+        match lock(db).and_then(|c| settings::seed(&c)) {
+            Ok(0) => {}
+            Ok(_) => {
+                let again = run_at(db, store, now_ms).await;
+                summary.sent += again.sent;
+                summary.received += again.received;
+            }
+            Err(e) => log::warn!("could not seed the library's settings: {e}"),
+        }
         if let Err(e) = compact::maybe(db, store, now_ms, compact::THRESHOLD).await {
             log::warn!("could not compact the shared library: {e}");
         }
@@ -606,6 +643,49 @@ async fn refresh_devices<S: ChunkStore>(db: &Mutex<Connection>, store: &S) -> Re
     skew::set_clock_wrong(&tx, wrong)?;
     tx.commit()?;
     Ok(())
+}
+
+// ---- renaming -------------------------------------------------------------------------
+
+/// Renames the library for everyone: rewrites `library.json`, which only holds the name, and
+/// remembers the new name here. Other members take it in at their next sync. Run it under the
+/// place's lock, so it never crosses another device's write of the file. Returns the name.
+pub async fn rename<S: ChunkStore>(
+    db: &Mutex<Connection>,
+    store: &S,
+    name: &str,
+) -> Result<String, Error> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(Error::Msg("A library needs a name.".into()));
+    }
+    let known = {
+        let conn = lock(db)?;
+        if !active(&conn)? {
+            return Err(Error::Msg("This device is not in a shared library.".into()));
+        }
+        db::get_setting(&conn, SETTING_LIBRARY_ID)?
+    };
+    let Some(mut file) = read_library(store).await? else {
+        return Err(Error::Msg(
+            "The shared library cannot be found where it was kept. Sync once, then rename it."
+                .into(),
+        ));
+    };
+    check_format(&file)?;
+    if known.as_deref() != Some(file.library_id.as_str()) {
+        return Err(Error::Msg(format!(
+            "This place now holds another shared library (“{}”).",
+            file.name
+        )));
+    }
+    if file.name != name {
+        name.clone_into(&mut file.name);
+        store.write_meta(LIBRARY_FILE, to_json(&file)?).await?;
+    }
+    let conn = lock(db)?;
+    remember(&conn, &file)?;
+    Ok(file.name)
 }
 
 // ---- leaving ----------------------------------------------------------------------
@@ -659,6 +739,11 @@ pub async fn leave<S: ChunkStore>(
 /// mistaken for the shared ones. The sync state (ops, cursors, clashes) is dropped: it describes
 /// a library this device is no longer in. Edits already sent stay in the log for the others.
 pub fn leave_local(conn: &Connection, choice: LeaveChoice) -> Result<(), Error> {
+    let remote_library = match home(conn)? {
+        Some(Home::Target(id)) => Some(id),
+        _ => None,
+    };
+    settings::keep_as_own(conn, remote_library)?;
     match choice {
         LeaveChoice::KeepCopy => {
             let mut renamed = Vec::new();

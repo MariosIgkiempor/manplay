@@ -103,6 +103,10 @@ impl IgnoreList {
         Self { rules }
     }
 
+    pub fn rules(&self) -> &[IgnoreRule] {
+        &self.rules
+    }
+
     pub fn covers(&self, rel: &[String]) -> bool {
         self.rules.iter().any(|rule| rule.covers(rel))
     }

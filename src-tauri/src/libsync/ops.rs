@@ -65,6 +65,8 @@ pub enum Entity {
     SongTags,
     /// A song's hot and memory cues, by `audio_fp`, one field a pad. See `cues.rs`.
     Cues,
+    /// A setting of the whole library, by its name. See `settings.rs`.
+    LibrarySetting,
     Other(String),
 }
 
@@ -81,6 +83,7 @@ impl Entity {
             "file" => Self::File,
             "song_tags" => Self::SongTags,
             "cues" => Self::Cues,
+            "library_setting" => Self::LibrarySetting,
             other => Self::Other(other.to_owned()),
         }
     }
