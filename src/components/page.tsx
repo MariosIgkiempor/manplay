@@ -1,3 +1,4 @@
+import type { UseQueryResult } from "@tanstack/react-query";
 import {
 	CircleCheck,
 	CircleSlash,
@@ -161,23 +162,31 @@ export function EmptyState({
  * other way on. A failed action on a page that does show uses `ErrorLine`, at the top of the page.
  */
 export function ErrorState({
+	what,
 	error,
 	onRetry,
 	action,
 	className,
 }: {
+	/** What could not be read, for the title when the message has no plain-words rewrite. */
+	what?: string;
 	error: string;
 	onRetry?: (() => void) | undefined;
 	/** Another way on, after Try again, e.g. Skip. */
 	action?: ReactNode;
 	className?: string;
 }) {
-	const { title, detail } = describeError(error);
+	const described = describeError(error);
+	// A message with no rewrite is the backend's own words: the detail, under a title that says
+	// what failed, rather than the title itself.
+	const raw = what !== undefined && described.detail === null;
+	const title = raw ? `Could not read ${what}` : described.title;
+	const detail = raw ? sentence(described.title) : described.detail;
 	return (
 		<div role="alert" data-hint={error}>
 			<EmptyState
 				icon={<TriangleAlert className="text-destructive" />}
-				title={typeof title === "string" ? title : "This could not be read"}
+				title={title}
 				className={className}
 				action={
 					(onRetry ?? action) && (
@@ -198,9 +207,31 @@ export function ErrorState({
 	);
 }
 
-/** A panel whose thing is still being read, or is no longer in the library. */
-export function NotThere({ what, pending }: { what: string; pending: boolean }) {
-	return pending ? (
+/** A message as a sentence: capital first letter, full stop at the end. */
+function sentence(message: string): string {
+	const text = message.charAt(0).toUpperCase() + message.slice(1);
+	return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+/** A panel whose thing is still being read, could not be read, or is no longer in the library. */
+export function NotThere({
+	what,
+	read,
+}: {
+	what: string;
+	/** The read the thing comes from. */
+	read: Pick<UseQueryResult<unknown>, "isPending" | "isError" | "error" | "refetch">;
+}) {
+	if (read.isError) {
+		return (
+			<ErrorState
+				what={`this ${what}`}
+				error={String(read.error)}
+				onRetry={() => void read.refetch()}
+			/>
+		);
+	}
+	return read.isPending ? (
 		<EmptyState kind="loading" title={`Loading ${what}…`} />
 	) : (
 		<EmptyState kind="gone" title={`${what.charAt(0).toUpperCase()}${what.slice(1)} not found`} />

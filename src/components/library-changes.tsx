@@ -15,6 +15,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { WellCard } from "#/components/frame.tsx";
 import { LibraryHistoryList } from "#/components/library-history-list.tsx";
+import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, Page, Section } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
@@ -105,7 +106,7 @@ function BatchRow({ batch }: { batch: LibraryChangeBatch }) {
 						variant="outline"
 						disabled={undo.isPending}
 						confirmLabel="Undo for everyone"
-						consequence="Puts back what these changes replaced, on every device. Anything changed since stays as it is, and so do renamed and merged tags."
+						consequence="Puts back what these changes replaced, on every device. Later edits, renames and merges stay."
 						onConfirm={() => undo.mutate(batch.id)}
 					>
 						Undo
@@ -158,8 +159,7 @@ function HeldDeletions({ hold }: { hold: DeleteHold }) {
 					{changedBy(hold.by)} deleted {hold.count.toLocaleString()} tags and playlists
 				</p>
 				<p className="text-muted-foreground text-xs">
-					Held {timeAgo(hold.at)}. Nothing else arrives until you choose; your own edits still go
-					out.
+					Held {timeAgo(hold.at)}. Nothing else arrives until you choose.
 				</p>
 			</div>
 			<Facts label={`Would be deleted here: ${hold.names.join(", ")}`}>
@@ -233,8 +233,7 @@ function RemovedSongs({ removals }: { removals: FileRemoval[] }) {
 				<p className="font-medium text-sm">{removalsTitle(removals)}</p>
 				<p className="text-muted-foreground text-xs">
 					{by.kind !== "several" && `${capitalised(timeAgo(latest))}. `}
-					Still in this library. {by.kind === "here" ? "Remove them" : "Remove them here too"}, or
-					keep them and every device has them again.
+					Keep them, and every device has them again.
 				</p>
 			</div>
 			<ul {...LIST_GROUP} className="space-y-1.5">
@@ -333,46 +332,47 @@ function RemovedSongs({ removals }: { removals: FileRemoval[] }) {
  * many at once, and songs another device removed that are still here.
  */
 export function LibraryChanges() {
-	const batches = useLibraryChanges().data ?? [];
-	const hold = useLibrarySyncStatus().data?.hold ?? null;
-	const removals = useFileRemovals().data ?? [];
+	const reads = [useLibraryChanges(), useLibrarySyncStatus(), useFileRemovals()] as const;
+	// Nothing in the header until the syncs are read, and none when there are none.
+	const syncs = reads[0].data?.length ?? 0;
 	// Settled choices and new syncs slide the cards and songs around them into their new places.
 	const moveCards = useListMotion();
-	const waiting = hold !== null || removals.length > 0;
 	return (
 		<Page
 			title="Changes"
-			meta={
-				batches.length > 0 && (
-					<span>
-						{batches.length === 1 ? "1 sync" : `${batches.length.toLocaleString()} syncs`}
-					</span>
-				)
-			}
+			meta={syncs > 0 && <span>{syncs === 1 ? "1 sync" : `${syncs.toLocaleString()} syncs`}</span>}
 		>
-			<div ref={moveCards} className={PAGE_SECTIONS}>
-				{waiting && (
-					<Section title="Waiting for your choice">
-						{hold && <HeldDeletions hold={hold} />}
-						{removals.length > 0 && <RemovedSongs removals={removals} />}
-					</Section>
-				)}
-				{batches.length === 0 ? (
-					!waiting && (
-						<EmptyState icon={<ArrowDownToLine />} title="Nothing changed">
-							What other devices change in the shared library shows here for 30 days.
-						</EmptyState>
-					)
-				) : (
-					<Section title="Last 30 days">
-						<WellCard rows>
-							{batches.map((batch) => (
-								<BatchRow key={batch.id} batch={batch} />
-							))}
-						</WellCard>
-					</Section>
-				)}
-			</div>
+			<Loaded queries={reads} what="the changes">
+				{(batches, status, removals) => {
+					const hold = status.hold ?? null;
+					const waiting = hold !== null || removals.length > 0;
+					return (
+						<div ref={moveCards} className={PAGE_SECTIONS}>
+							{waiting && (
+								<Section title="Waiting for your choice">
+									{hold && <HeldDeletions hold={hold} />}
+									{removals.length > 0 && <RemovedSongs removals={removals} />}
+								</Section>
+							)}
+							{batches.length === 0 ? (
+								!waiting && (
+									<EmptyState icon={<ArrowDownToLine />} title="Nothing changed">
+										What other devices change in the shared library shows here for 30 days.
+									</EmptyState>
+								)
+							) : (
+								<Section title="Last 30 days">
+									<WellCard rows>
+										{batches.map((batch) => (
+											<BatchRow key={batch.id} batch={batch} />
+										))}
+									</WellCard>
+								</Section>
+							)}
+						</div>
+					);
+				}}
+			</Loaded>
 		</Page>
 	);
 }

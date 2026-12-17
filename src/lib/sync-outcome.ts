@@ -254,11 +254,11 @@ export const filesIn = (line: OutcomeLine): number =>
 const plural = (n: number, one: string, many = `${one}s`) =>
 	`${n.toLocaleString()} ${n === 1 ? one : many}`;
 
-/** One section of one place, said in a few words: "3 new songs, 1 moved song". */
+/** One kind of change landing in a place, said in a few words: "3 new songs". */
 export interface Phrase {
 	section: OutcomeSection;
 	text: string;
-	/** Everything it says is a removal. */
+	/** What it says is a removal. */
 	removes: boolean;
 }
 
@@ -269,31 +269,27 @@ const SONG_WORDS: { kind: OutcomeKind; one: string }[] = [
 	{ kind: "deleted", one: "deleted song" },
 ];
 
-/** What one section brings to a place, in words; null when nothing of it lands there. */
-export function phraseFor(lines: readonly OutcomeLine[], section: OutcomeSection): Phrase | null {
+/** What one section brings to a place, a phrase per kind of change; empty when nothing lands. */
+function phrasesOf(lines: readonly OutcomeLine[], section: OutcomeSection): Phrase[] {
 	const mine = lines.filter((l) => SECTION_OF[l.kind] === section);
 	if (mine.length === 0) {
-		return null;
+		return [];
 	}
 	if (section === "songs") {
-		const parts = SONG_WORDS.flatMap(({ kind, one }) => {
+		return SONG_WORDS.flatMap(({ kind, one }) => {
 			const n = mine.filter((l) => l.kind === kind).length;
-			return n > 0 ? [plural(n, one)] : [];
+			return n > 0 ? [{ section, text: plural(n, one), removes: kind === "deleted" }] : [];
 		});
-		return { section, text: parts.join(", "), removes: mine.every((l) => l.kind === "deleted") };
 	}
 	if (section === "tags") {
-		return { section, text: `tag edits on ${plural(mine.length, "song")}`, removes: false };
+		return [{ section, text: `tag edits on ${plural(mine.length, "song")}`, removes: false }];
 	}
 	const files = mine.reduce((n, l) => n + filesIn(l), 0);
-	return { section, text: `${plural(files, "macOS ._ file")} removed`, removes: true };
+	return [{ section, text: `${plural(files, "macOS ._ file")} removed`, removes: true }];
 }
 
 /** Every section that brings something to `place`, in order. */
 export function phrasesFor(lines: readonly OutcomeLine[], place: Place): Phrase[] {
 	const landing = lines.filter((l) => landsIn(l, place));
-	return SECTIONS.flatMap((s) => {
-		const p = phraseFor(landing, s);
-		return p ? [p] : [];
-	});
+	return SECTIONS.flatMap((s) => phrasesOf(landing, s));
 }

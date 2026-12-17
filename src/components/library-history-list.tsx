@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { TONE } from "#/components/diff-view.tsx";
 import { WellCard } from "#/components/frame.tsx";
 import { LoadMore } from "#/components/load-more.tsx";
-import { EmptyState, ErrorLine, LoadingLine, Section } from "#/components/page.tsx";
+import { EmptyState, ErrorState, LoadingLine, Section } from "#/components/page.tsx";
 import { MoveLine } from "#/components/sync-review-item.tsx";
 import { FieldDiffs } from "#/components/tag-diff.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -324,7 +324,13 @@ export function LibraryHistoryList({
 }) {
 	const history = useEditHistory(filter, limit);
 	if (history.isError) {
-		return <ErrorLine>{String(history.error)}</ErrorLine>;
+		return (
+			<ErrorState
+				what="the history"
+				error={String(history.error)}
+				onRetry={() => void history.refetch()}
+			/>
+		);
 	}
 	if (!history.data) {
 		return <LoadingLine>Reading the history…</LoadingLine>;

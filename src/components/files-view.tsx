@@ -7,8 +7,9 @@ import { FilesSourcePicker } from "#/components/files-source-picker.tsx";
 import { FilesSplitCard } from "#/components/files-split-card.tsx";
 import { FilesTools } from "#/components/files-tools.tsx";
 import { type FixNotice, HealthBar } from "#/components/library-health.tsx";
+import { Loaded } from "#/components/loaded.tsx";
 import { NoticeBar } from "#/components/notice-bar.tsx";
-import { EmptyState, LoadingLine } from "#/components/page.tsx";
+import { EmptyState } from "#/components/page.tsx";
 import { RemotePane } from "#/components/remote-pane.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { TagCopyDialog } from "#/components/tag-copy-dialog.tsx";
@@ -123,26 +124,26 @@ async function pasteTagsOnto(
 	setNotice({ kind: "report", report: total, verb: "Updated metadata on" });
 }
 
-/** Shown instead of the panes until the library folder is known. */
-function NoFolderNote({ loaded }: { loaded: boolean }) {
+/** Shown instead of the panes until the library folder is known, or when there is none. */
+function NoFolderNote({ read }: { read: ReturnType<typeof useLibraryRoot> }) {
 	const navigate = useNavigate();
 	return (
 		<div className="p-6">
-			{loaded ? (
-				<EmptyState
-					icon={<FolderOpen />}
-					title="No library folder yet"
-					action={
-						<Button variant="outline" onClick={() => void navigate({ to: "/" })}>
-							Open Library
-						</Button>
-					}
-				>
-					Your library folders show here once you choose one.
-				</EmptyState>
-			) : (
-				<LoadingLine>Loading…</LoadingLine>
-			)}
+			<Loaded queries={[read]} what="the music folder">
+				{() => (
+					<EmptyState
+						icon={<FolderOpen />}
+						title="No library folder yet"
+						action={
+							<Button variant="outline" onClick={() => void navigate({ to: "/" })}>
+								Open Library
+							</Button>
+						}
+					>
+						Your library folders show here once you choose one.
+					</EmptyState>
+				)}
+			</Loaded>
 		</div>
 	);
 }
@@ -250,7 +251,7 @@ export function FilesView({
 		return (
 			<main className="flex h-full flex-col">
 				<div className="flex justify-end border-b px-3 py-2">{tools}</div>
-				<NoFolderNote loaded={root.isSuccess} />
+				<NoFolderNote read={root} />
 			</main>
 		);
 	}
@@ -351,8 +352,8 @@ export function FilesView({
 						<TagCopyDialog target={copying} onCopy={setTagClip} onClose={() => setCopying(null)} />
 					)}
 					<StatusBar>
-						<Stat label="Songs" value={tracks.data?.length ?? 0} />
-						<Stat label="Issues" value={issues?.length ?? 0} />
+						{tracks.data && <Stat label="Songs" value={tracks.data.length} />}
+						{issues && <Stat label="Issues" value={issues.length} />}
 					</StatusBar>
 					{tagConfirm.dialog}
 					{transfer.dialog}
