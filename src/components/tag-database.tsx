@@ -1,4 +1,4 @@
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
 import {
 	AudioLines,
 	Building2,
@@ -21,8 +21,10 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
+import { WellCard } from "#/components/frame.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
 import { LoadMore } from "#/components/load-more.tsx";
+import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { RowMenu } from "#/components/menu.tsx";
 import { MoreButton } from "#/components/more-button.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
@@ -127,7 +129,14 @@ const NO_SONGS: readonly Track[] = [];
 const FIELD_IDS = VALUE_FIELDS.map((f) => f.id);
 const FILE_FIELDS = VALUE_FIELDS.filter((f) => f.id !== "library");
 
-type Lists = Record<ValueField, { items: Item[]; loading: boolean }>;
+/** A field's values, and the read they come from, for its placeholder and its error. */
+type Lists = Record<
+	ValueField,
+	{
+		items: Item[];
+		read: Pick<UseQueryResult<unknown>, "isPending" | "isError" | "error" | "data" | "refetch">;
+	}
+>;
 
 /** Values of every field at once, so the field list can show how many each has. */
 function useAllItems(): Lists {
@@ -138,25 +147,23 @@ function useAllItems(): Lists {
 			staleTime: 30_000,
 		})),
 		combine: (results) =>
-			FILE_FIELDS.map((f, i) => ({
-				id: f.id,
-				items: [...(results[i]?.data ?? [])].sort(byName),
-				loading: results[i]?.isPending ?? true,
-			})),
+			FILE_FIELDS.flatMap((f, i) => {
+				const read = results[i];
+				return read ? [{ id: f.id, items: [...(read.data ?? [])].sort(byName), read }] : [];
+			}),
 	});
 	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
 	return useMemo(() => {
-		const out = {
-			library: {
-				items: (tags.data ?? []).map((t) => ({ value: t.name, count: t.trackCount })),
-				loading: tags.isPending,
-			},
-		} as Lists;
+		const out = {} as Lists;
+		out.library = {
+			items: (tags.data ?? []).map((t) => ({ value: t.name, count: t.trackCount })),
+			read: tags,
+		};
 		for (const f of files) {
-			out[f.id] = { items: f.items, loading: f.loading };
+			out[f.id] = { items: f.items, read: f.read };
 		}
 		return out;
-	}, [files, tags.data, tags.isPending]);
+	}, [files, tags]);
 }
 
 /** The values whose name holds `query` (already trimmed and lower-cased); all of them for none. */
@@ -189,7 +196,7 @@ export function TagDatabase() {
 	const tracks = useTracks();
 	const all = useAllItems();
 	const [source, setSource] = useState<ValueField>("artist");
-	const { items, loading } = all[source];
+	const { items, read } = all[source];
 	const ops = useTagDatabaseOps(source);
 	const [search, setSearch] = useState("");
 	const [sort, setSort] = useState<ListSort<ValueSort>>({ key: "name", desc: false });
@@ -298,7 +305,10 @@ export function TagDatabase() {
 		}
 	};
 
-	const totalValues = FIELD_IDS.reduce((sum, id) => sum + all[id].items.length, 0);
+	// Counted once every field is read, never "0 values" before.
+	const totalValues = FIELD_IDS.every((id) => all[id].read.data !== undefined)
+		? FIELD_IDS.reduce((sum, id) => sum + all[id].items.length, 0)
+		: null;
 	const unused = items.filter((i) => i.count === 0).length;
 	return (
 		<main>
@@ -315,7 +325,7 @@ export function TagDatabase() {
 				meta={
 					<>
 						<span>{plural(VALUE_FIELDS.length, "field", "fields")}</span>
-						<span>{plural(totalValues, "value", "values")}</span>
+						{totalValues !== null && <span>{plural(totalValues, "value", "values")}</span>}
 					</>
 				}
 				actions={
@@ -328,7 +338,7 @@ export function TagDatabase() {
 					<ValueSearch
 						search={search}
 						onSearch={setSearch}
-						found={shown.length}
+						found={read.data === undefined ? undefined : shown.length}
 						sort={sort}
 						onSort={setSort}
 					/>
@@ -356,15 +366,28 @@ export function TagDatabase() {
 
 			<div ref={moveRows} className={cn(PAGE_LINES, PAGE_BODY)}>
 				<Notices notice={notice} error={ops.create.error} />
-				{!loading && unused > 0 && (
-					<p className="text-muted-foreground text-xs">
-						{plural(unused, "value is", "values are")} not used by any song.
-					</p>
-				)}
-				{loading && <EmptyState kind="loading" title="Loading…" />}
-				{!loading && shown.length === 0 && !creating && (
-					<NoValues label={label} isLibrary={isLibrary} searching={items.length > 0} />
-				)}
+				<Loaded
+					queries={[read]}
+					what={label.toLowerCase()}
+					placeholder={
+						<WellCard>
+							<ListPlaceholder rows={6} />
+						</WellCard>
+					}
+				>
+					{() => (
+						<>
+							{unused > 0 && (
+								<p className="text-muted-foreground text-xs">
+									{plural(unused, "value is", "values are")} not used by any song.
+								</p>
+							)}
+							{shown.length === 0 && !creating && (
+								<NoValues label={label} isLibrary={isLibrary} searching={items.length > 0} />
+							)}
+						</>
+					)}
+				</Loaded>
 				<div {...LIST_EDGE} className={cn(FRAME, "has-[>div:empty]:hidden")}>
 					<div {...LIST_EDGE} className={cn(WELL_ROWS, "empty:hidden")}>
 						{creating && (
@@ -509,7 +532,7 @@ function FieldTabs({
 				value: f.id,
 				label: f.label,
 				icon: FIELD_ICONS[f.id],
-				count: all[f.id].loading ? 0 : matching(all[f.id].items, query).length,
+				count: matching(all[f.id].items, query).length,
 			})).filter((t) => query === "" || t.count > 0 || t.value === source)}
 		/>
 	);
@@ -525,8 +548,8 @@ function ValueSearch({
 }: {
 	search: string;
 	onSearch: (text: string) => void;
-	/** How many values of the open field match. */
-	found: number;
+	/** How many values of the open field match; none until they are read. */
+	found: number | undefined;
 	sort: ListSort<ValueSort>;
 	onSort: (sort: ListSort<ValueSort>) => void;
 }) {
@@ -536,7 +559,7 @@ function ValueSearch({
 			onChange={onSearch}
 			placeholder="Search every field"
 			label="Search values"
-			count={found}
+			{...(found === undefined ? {} : { count: found })}
 			trailing={
 				<SortMenu
 					options={VALUE_SORTS}
