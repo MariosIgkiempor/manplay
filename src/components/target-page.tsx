@@ -16,6 +16,7 @@ import { DestinationHeader, SettingLabel, UsageRing } from "#/components/destina
 import { HeaderMenu } from "#/components/header-menu.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { JellyfinSection } from "#/components/jellyfin-section.tsx";
+import { Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { PlaceFrame, PlaceGone } from "#/components/place-page.tsx";
 import { removalConsequence, useRemoveDestination } from "#/components/remove-destination.tsx";
@@ -319,7 +320,6 @@ export function TargetPage({
 		);
 	}
 	const r2 = isR2(target);
-	const total = tracks.data?.length ?? 0;
 	const where = target.path.join(" / ") || "Bucket root";
 	return (
 		<PlaceFrame
@@ -351,7 +351,9 @@ export function TargetPage({
 						/>
 					}
 					titleHint={`${target.machine}: ${where}`}
-					meta={<SyncedFigure synced={target.syncedTracks} total={total} />}
+					meta={
+						tracks.data && <SyncedFigure synced={target.syncedTracks} total={tracks.data.length} />
+					}
 					tabs={
 						<Segmented
 							ruled={false}
@@ -373,11 +375,15 @@ export function TargetPage({
 			{tab === "sync" ? (
 				<SyncPanel key={`${id}:${mode}`} ids={[id]} mode={mode} variant="page" />
 			) : tab === "history" ? (
-				<HistoryList
-					entries={syncEntries((history.data ?? []).filter((r) => r.targetId === id))}
-					empty="Never synced"
-					titled={false}
-				/>
+				<Loaded queries={[history]} what="this destination's history">
+					{(runs) => (
+						<HistoryList
+							entries={syncEntries(runs.filter((r) => r.targetId === id))}
+							empty="Never synced"
+							titled={false}
+						/>
+					)}
+				</Loaded>
 			) : (
 				// Keyed as a whole: both forms start again for another destination.
 				<div key={id} className={PAGE_SECTIONS}>
