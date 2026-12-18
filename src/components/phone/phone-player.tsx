@@ -1,5 +1,5 @@
 import { ChevronDown, Ellipsis, Pause, Play, SkipBack, SkipForward } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { AddToPlaylistMenu } from "#/components/add-to-playlist-menu.tsx";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ArtistLinks } from "#/components/artist-links.tsx";
@@ -16,9 +16,12 @@ import { SaveSlotContext } from "#/context/status-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
 import type { Track } from "#/lib/api.ts";
 import { clock } from "#/lib/format.ts";
+import { TRAVEL_MOTION } from "#/lib/motion.ts";
 import { camelot, formatBpm } from "#/lib/musical-key.ts";
 import { type PhonePlayerView, setPhonePlayer, usePhonePlayer } from "#/lib/phone-player-open.ts";
 import { useTrackCues } from "#/lib/queries.ts";
+import type { Way } from "#/lib/touch-swipe.ts";
+import { follow, slideOut, snapBack, useTouchSwipe } from "#/lib/use-touch-swipe.ts";
 import { useTrackAnalysis } from "#/lib/use-track-analysis.ts";
 
 /** How far through the song it is, as a line along the small player's top edge. */
@@ -33,28 +36,96 @@ function Progress() {
 	);
 }
 
-/** The small player above the tabs: pressing the song opens the full one. */
+/** How far a song is pushed aside for letting go to change it. */
+const PUSH_SONG = 80;
+
+/**
+ * Next and previous by pushing the song aside on `area`: left for the next one (when there is
+ * one), right for the one before. `song` follows the finger, slides out, and the song it changed
+ * to comes in from the other side. `onUp`, when given, is what pushing it up does.
+ */
+function useSongSwipe(
+	area: RefObject<HTMLElement | null>,
+	song: RefObject<HTMLElement | null>,
+	onUp?: () => void,
+) {
+	const player = usePlayer();
+	const ways: Way[] = ["right"];
+	if (player.index + 1 < player.queue.length) {
+		ways.push("left");
+	}
+	if (onUp) {
+		ways.push("up");
+	}
+	useTouchSwipe(area, {
+		ways,
+		distance: PUSH_SONG,
+		onMove: (axis, offset) => follow(song.current, axis, offset),
+		onRelease: (verdict) => {
+			const el = song.current;
+			if (!el || verdict.result === "cancel" || verdict.way === "up") {
+				snapBack(el);
+				if (verdict.result === "commit") {
+					onUp?.();
+				}
+				return;
+			}
+			const change = verdict.way === "left" ? player.next : player.prev;
+			const out = slideOut(el, verdict.way);
+			if (!out) {
+				change();
+				return;
+			}
+			out.finished
+				.then(() => {
+					change();
+					out.cancel();
+					const from = verdict.way === "left" ? "50% 0" : "-50% 0";
+					el.animate(
+						[
+							{ translate: from, opacity: 0 },
+							{ translate: "0 0", opacity: 1 },
+						],
+						TRAVEL_MOTION,
+					);
+				})
+				.catch(() => undefined);
+		},
+	});
+}
+
+/**
+ * The small player above the tabs: pressing the song opens the full one, and so does pushing it
+ * up; pushed aside it changes song.
+ */
 function SmallPlayer({ track }: { track: Track }) {
 	const player = usePlayer();
+	const area = useRef<HTMLElement>(null);
+	const song = useRef<HTMLButtonElement>(null);
+	useSongSwipe(area, song, () => setPhonePlayer({ open: true }));
 	return (
-		<section aria-label="Player" className="shrink-0 border-hairline border-t bg-canvas">
+		<section ref={area} aria-label="Player" className="shrink-0 border-hairline border-t bg-canvas">
 			<Progress />
 			<TaggingStrip />
 			<div className="flex h-14 items-center gap-1 pr-2 pl-3">
-				<button
-					type="button"
-					aria-label={`Open the player: ${track.title}`}
-					onClick={() => setPhonePlayer({ open: true })}
-					className="flex min-w-0 flex-1 items-center gap-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-				>
-					<AlbumArt trackId={track.id} className="size-10 shrink-0 rounded-md" />
-					<span className="min-w-0">
-						<span className="block truncate font-medium text-sm">{track.title}</span>
-						<span className="block truncate text-muted-foreground text-xs">
-							{player.error ?? track.artist}
+				{/* The song slides within its own place, not over the buttons beside it. */}
+				<div className="min-w-0 flex-1 overflow-hidden">
+					<button
+						ref={song}
+						type="button"
+						aria-label={`Open the player: ${track.title}`}
+						onClick={() => setPhonePlayer({ open: true })}
+						className="flex w-full min-w-0 items-center gap-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
+					>
+						<AlbumArt trackId={track.id} className="size-10 shrink-0 rounded-md" />
+						<span className="min-w-0">
+							<span className="block truncate font-medium text-sm">{track.title}</span>
+							<span className="block truncate text-muted-foreground text-xs">
+								{player.error ?? track.artist}
+							</span>
 						</span>
-					</span>
-				</button>
+					</button>
+				</div>
 				<Button
 					variant="ghost"
 					className="size-11"
@@ -129,13 +200,19 @@ function TempoKey({ track }: { track: Track }) {
 	);
 }
 
+/** The song's cover, pushed aside for the next or the previous song. */
 function Cover({ track }: { track: Track }) {
+	const area = useRef<HTMLDivElement>(null);
+	const art = useRef<HTMLDivElement>(null);
+	useSongSwipe(area, art);
 	return (
-		<div className="grid min-h-0 flex-1 place-items-center px-8 py-4">
-			<AlbumArt
-				trackId={track.id}
-				className="aspect-square max-h-full w-full max-w-80 rounded-xl shadow-2xl"
-			/>
+		<div ref={area} className="grid min-h-0 flex-1">
+			<div ref={art} className="grid min-h-0 place-items-center px-8 py-4">
+				<AlbumArt
+					trackId={track.id}
+					className="aspect-square max-h-full w-full max-w-80 rounded-xl shadow-2xl"
+				/>
+			</div>
 		</div>
 	);
 }
