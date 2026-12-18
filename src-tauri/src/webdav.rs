@@ -12,7 +12,29 @@ use crate::error::Error;
 const DEFAULT_BASE: &str = "http://100.100.100.100:8080";
 
 fn base() -> String {
-    std::env::var("MANPLAY_DAV_BASE").unwrap_or_else(|_| DEFAULT_BASE.to_owned())
+    #[cfg(test)]
+    if let Some(base) = TEST_BASE.with(|b| b.borrow().clone()) {
+        return base;
+    }
+    std::env::var("MANPLAY_DAV_BASE").unwrap_or_else(|_| {
+        // A test never reaches a real Taildrive by accident: this port refuses connections.
+        if cfg!(test) {
+            "http://127.0.0.1:9".to_owned()
+        } else {
+            DEFAULT_BASE.to_owned()
+        }
+    })
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The test server this thread's requests go to (`test_dav::TestDav::serve_here`).
+    static TEST_BASE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub fn set_test_base(base: Option<String>) {
+    TEST_BASE.with(|b| *b.borrow_mut() = base);
 }
 const DAV_NS: &str = "DAV:";
 
