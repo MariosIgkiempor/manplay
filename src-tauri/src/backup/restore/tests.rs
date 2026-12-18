@@ -412,6 +412,7 @@ async fn the_new_computer_takes_the_backup_over_only_when_told_to() {
             scratch: &b.dir.join("scratch"),
             now: NOW + 3 * DAY,
             progress: &|_| {},
+            pressed: false,
             turn: std::time::Duration::ZERO,
             give_way: &|| super::super::run::GiveWay::No,
         })
@@ -533,6 +534,7 @@ async fn an_older_copy_brings_back_the_library_of_its_day() {
         scratch: &b.dir.join("scratch"),
         now: NOW + 3 * DAY,
         progress: &|_| {},
+        pressed: false,
         turn: std::time::Duration::ZERO,
         give_way: &|| super::super::run::GiveWay::No,
     })

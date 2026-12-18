@@ -45,6 +45,8 @@ pub struct Run<'a> {
     /// Where the database copy is made before it is uploaded.
     pub scratch: &'a Path,
     pub now: UnixSeconds,
+    /// The user asked for this run: what rests after it failed is tried at once.
+    pub pressed: bool,
     pub progress: &'a (dyn Fn(&Progress) + Sync),
     /// How long the run copies at least before it gives way as [`GiveWay::AfterThisTurn`] says.
     pub turn: Duration,
@@ -366,7 +368,13 @@ async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt
     // Once a day: the database copy, and what is older than 30 days. A run between takes no
     // request for either.
     let checked = local.state.copy_checked_at;
-    let daily = checked.is_none_or(|at| r.now - at >= database::COPY_EVERY || at > r.now);
+    let due = checked.is_none_or(|at| r.now - at >= database::COPY_EVERY || at > r.now);
+    let resting = local.state.copy_failed.as_ref();
+    let resting = resting.filter(|failed| due && !r.pressed && failed.rests(r.now));
+    if let Some(failed) = resting {
+        last.fail(format!("database copy: {}", failed.error));
+    }
+    let daily = due && resting.is_none();
     let copy = if daily {
         changed_copy(r, last, local.state.copy_hash.as_deref()).await?
     } else {
@@ -484,10 +492,19 @@ async fn changed_copy(
         }
         Ok(copy) => Ok(Some(copy)),
         Err(e) => {
-            last.fail(format!("database copy: {e}"));
+            copy_failed(r, last, &e)?;
             Ok(None)
         }
     }
+}
+
+/// The database copy could not be made or uploaded: the run says so and goes on to the songs, and
+/// the copy rests before it is tried again. Written down at once, as the run may yet give way.
+fn copy_failed(r: &Run<'_>, last: &mut LastRun, error: &Error) -> Result<(), Halt> {
+    last.fail(format!("database copy: {error}"));
+    in_db(r, |c| {
+        store::copy_failed(c, r.target.id, r.now, &error.to_string())
+    })
 }
 
 /// Records what the listing says of files this device knows, which needs no write on the Backup:
@@ -645,10 +662,7 @@ impl Writer<'_, '_> {
                 store::set_copy(c, self.r.target.id, self.r.now, &copy.hash)
             }),
             Err(Failure::Halt(halt)) => Err(halt),
-            Err(Failure::Here(e) | Failure::There(e)) => {
-                self.last.fail(format!("database copy: {e}"));
-                Ok(())
-            }
+            Err(Failure::Here(e) | Failure::There(e)) => copy_failed(self.r, self.last, &e),
         }
     }
 

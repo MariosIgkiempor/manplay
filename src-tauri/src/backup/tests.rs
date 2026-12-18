@@ -232,6 +232,17 @@ impl Bench {
         give_way: &(dyn Fn() -> GiveWay + Sync),
         progress: &(dyn Fn(&Progress) + Sync),
     ) -> Option<LastRun> {
+        self.run_as(now, false, give_way, progress).await
+    }
+
+    /// [`Self::run_with`], `pressed` when the user asked for the run.
+    async fn run_as(
+        &self,
+        now: i64,
+        pressed: bool,
+        give_way: &(dyn Fn() -> GiveWay + Sync),
+        progress: &(dyn Fn(&Progress) + Sync),
+    ) -> Option<LastRun> {
         let scratch = self.dir.join("scratch");
         run(&Run {
             client: &self.client,
@@ -241,6 +252,7 @@ impl Bench {
             owner: &self.owner,
             scratch: &scratch,
             now,
+            pressed,
             progress,
             turn: Duration::ZERO,
             give_way,
@@ -752,7 +764,8 @@ async fn a_run_stopped_anywhere_and_run_again_ends_the_same() {
         dav.stop_after(n);
         b.run_at(NOW).await;
         dav.clear_faults();
-        let again = b.run_at(NOW + 60).await.expect("ran");
+        // A database copy that failed rests for an hour.
+        let again = b.run_at(NOW + 3_600).await.expect("ran");
         assert_eq!(
             again.outcome,
             BackupStatus::UpToDate,
@@ -930,6 +943,72 @@ async fn the_database_is_copied_once_a_day_when_it_changed() {
         )
         .expect("count");
     assert_eq!(renamed, 1);
+}
+
+/// Making a copy of a big library's database takes a while, and runs come every ten minutes: one
+/// that failed is tried again after an hour, then two, and at least once a day. Back up now tries
+/// at once.
+#[tokio::test]
+async fn a_database_copy_that_failed_rests_before_it_is_made_again() {
+    const MINUTE: i64 = 60;
+    const HOUR: i64 = 60 * MINUTE;
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let b = Bench::new(&dav, "dev-a", "db-copy-fails");
+    three_songs(&b);
+    dav.fail_requests(Method::Put, ".manplay/database/", 507);
+    let scratch = b.dir.join("scratch");
+    // (after the run before, whether the user pressed Back up now, whether a copy is made)
+    let runs = [
+        (0, false, true),
+        (10 * MINUTE, false, false),
+        (49 * MINUTE, false, false),
+        (MINUTE, false, true),
+        (HOUR, false, false),
+        (HOUR, false, true),
+        (4 * HOUR, false, true),
+        (8 * HOUR, false, true),
+        (16 * HOUR, false, true),
+        (24 * HOUR - MINUTE, false, false),
+        (MINUTE, false, true),
+        (MINUTE, true, true),
+    ];
+    let mut now = NOW;
+    for (n, (after, pressed, made)) in runs.into_iter().enumerate() {
+        now += after;
+        let _ = std::fs::remove_dir_all(&scratch);
+        // The first gives way to something else: it failed all the same.
+        let give_way = || match n {
+            0 => GiveWay::AfterThisFile,
+            _ => GiveWay::No,
+        };
+        let run = b.run_as(now, pressed, &give_way, &|_| {}).await;
+        assert_eq!(scratch.exists(), made, "run {n}");
+        if n > 0 {
+            let outcome = run.map(|run| run.outcome);
+            let failed = Some(BackupStatus::Incomplete { failed: 1 });
+            assert_eq!(outcome, failed, "run {n} says that the copy is not there");
+        }
+    }
+    assert_eq!(b.songs_on_backup(), b.library_files(), "the songs are");
+
+    dav.clear_faults();
+    b.run_as(now + MINUTE, true, &|| GiveWay::No, &|_| {})
+        .await
+        .expect("ran");
+    b.backed_up(now + 2 * MINUTE).await;
+    // One that fails after that rests an hour again.
+    dav.fail_requests(Method::Put, ".manplay/database/", 507);
+    b.conn()
+        .execute("UPDATE tracks SET title = 'Renamed'", [])
+        .expect("rename");
+    now += 2 * DAY;
+    for (after, made) in [(0, true), (59 * MINUTE, false), (MINUTE, true)] {
+        now += after;
+        let _ = std::fs::remove_dir_all(&scratch);
+        b.run_at(now).await.expect("ran");
+        assert_eq!(scratch.exists(), made, "{after} later");
+    }
 }
 
 /// The library read again from nothing (Reset library) removes nothing: not while its songs are

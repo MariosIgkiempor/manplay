@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, params};
+use serde::{Deserialize, Serialize};
 
 use super::keep::{KEEP_SECS, moment_name, moment_of};
 use super::{UnixSeconds, manplay_path};
@@ -60,6 +61,31 @@ pub fn strip_secrets(conn: &Connection) -> Result<usize, Error> {
         )?;
     }
     Ok(removed)
+}
+
+/// How long a copy that failed rests before it is tried again: this, twice as long each time
+/// after, and never longer than [`COPY_EVERY`]. Runs come every ten minutes, and the copy of a big
+/// library takes a while to make.
+const FIRST_REST: UnixSeconds = 60 * 60;
+
+/// The last tries at a copy, none of which made it to the Backup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Failed {
+    /// How many, one after another.
+    pub times: u32,
+    /// When the last of them was.
+    pub at: UnixSeconds,
+    pub error: String,
+}
+
+impl Failed {
+    pub fn rests(&self, now: UnixSeconds) -> bool {
+        let doubled = self.times.saturating_sub(1).min(UnixSeconds::BITS - 2);
+        let rest = FIRST_REST.saturating_mul(1 << doubled).min(COPY_EVERY);
+        // A time still to come is a clock that was wrong.
+        (self.at..self.at.saturating_add(rest)).contains(&now)
+    }
 }
 
 /// Copies the database at `source` into `scratch` without waveforms or secrets, and gzips it. On a

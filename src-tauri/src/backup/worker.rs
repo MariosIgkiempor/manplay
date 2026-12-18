@@ -85,6 +85,8 @@ struct Schedule {
     last_round: Option<Instant>,
     /// Destinations to back up as soon as they can be, e.g. Back up now was pressed.
     asked: BTreeSet<TargetId>,
+    /// The ones of them the user asked for.
+    pressed: BTreeSet<TargetId>,
     running: Option<Running>,
 }
 
@@ -161,10 +163,17 @@ impl Worker {
         self.wake.notify_one();
     }
 
+    /// The user pressed Back up now: [`Self::ask`], and nothing rests because it failed before.
+    pub fn press(&self, target_id: TargetId) {
+        self.with(|s| s.pressed.insert(target_id));
+        self.ask(target_id);
+    }
+
     /// The destination is removed, or is a Backup no more: a run of it stops where it is.
     pub fn forget(&self, target_id: TargetId) {
         self.with(|s| {
             s.asked.remove(&target_id);
+            s.pressed.remove(&target_id);
             if let Some(running) = s.running.as_mut().filter(|r| r.target_id == target_id) {
                 running.cancelled = true;
             }
@@ -185,14 +194,16 @@ impl Worker {
         })
     }
 
-    fn start(&self, target_id: TargetId) {
+    /// Returns whether the user asked for the run that starts.
+    fn start(&self, target_id: TargetId) -> bool {
         self.with(|s| {
             s.asked.remove(&target_id);
             s.running = Some(Running {
                 target_id,
                 cancelled: false,
             });
-        });
+            s.pressed.remove(&target_id)
+        })
     }
 
     fn end(&self) {
@@ -287,7 +298,7 @@ pub async fn run_one(app: &impl Events, state: &AppState, target_id: TargetId) -
             return false;
         }
     };
-    state.backups.start(target_id);
+    let pressed = state.backups.start(target_id);
     let tell = |phase: Phase| {
         let _ = app.emit("backup-status", StatusChange { target_id, phase });
     };
@@ -303,6 +314,7 @@ pub async fn run_one(app: &impl Events, state: &AppState, target_id: TargetId) -
         owner: &owner,
         scratch: &state.data_dir.join("backup-scratch"),
         now: crate::unix_now(),
+        pressed,
         progress: &progress,
         turn: state.backups.turn,
         give_way: &|| give_way(state),
@@ -341,7 +353,7 @@ pub fn backup_views(state: State<'_, AppState>) -> Result<Vec<BackupView>, Error
 /// Backs up one destination as soon as it can.
 #[tauri::command]
 pub fn backup_now(state: State<'_, AppState>, target_id: TargetId) {
-    state.backups.ask(target_id);
+    state.backups.press(target_id);
 }
 
 /// Lets the removals the last run held go through, and runs again.
@@ -446,7 +458,7 @@ mod tests {
     fn a_removed_destination_stops_its_run_and_is_not_asked_again() {
         let worker = Worker::default();
         worker.ask(1);
-        worker.start(2);
+        assert!(!worker.start(2), "nobody pressed Back up now");
         assert!(worker.is_running(1) && worker.is_running(2) && !worker.is_running(3));
         worker.forget(1);
         assert!(!worker.is_running(1));
@@ -455,5 +467,10 @@ mod tests {
         assert!(worker.is_cancelled());
         worker.end();
         assert!(worker.is_running(2), "asked to run again in its new folder");
+        worker.press(2);
+        assert!(worker.start(2), "pressed");
+        worker.end();
+        worker.ask(2);
+        assert!(!worker.start(2), "once");
     }
 }

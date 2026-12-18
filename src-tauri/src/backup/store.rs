@@ -2,8 +2,9 @@
 //! (`backup_files`) and how the Backup stands (`backup_state`).
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
 
-use super::{LastRun, RelPath, UnixSeconds};
+use super::{LastRun, RelPath, UnixSeconds, database};
 use crate::error::Error;
 
 /// A file this device put on a Backup, as it was when put there.
@@ -40,6 +41,26 @@ pub struct State {
     /// When the database copy was last made, and the hash of what it held.
     pub copy_checked_at: Option<UnixSeconds>,
     pub copy_hash: Option<String>,
+    /// The database copy could not be made or uploaded since.
+    pub copy_failed: Option<database::Failed>,
+}
+
+/// What `backup_state.last_run` holds, as JSON.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Record {
+    /// `None` until a run ended, and when an older or newer build wrote it differently.
+    #[serde(flatten)]
+    last_run: Option<LastRun>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    copy_failed: Option<database::Failed>,
+}
+
+impl Record {
+    fn parse(json: Option<&str>) -> Self {
+        json.and_then(|json| serde_json::from_str(json).ok())
+            .unwrap_or_default()
+    }
 }
 
 pub(super) fn rel_key(rel: &[String]) -> String {
@@ -152,15 +173,16 @@ pub fn state(conn: &Connection, target_id: i64) -> Result<State, Error> {
              FROM backup_state WHERE target_id = ?1",
             params![target_id],
             |r| {
-                let last_run: Option<String> = r.get(1)?;
+                let record: Option<String> = r.get(1)?;
+                let record = Record::parse(record.as_deref());
                 let allowed: i64 = r.get(2)?;
                 Ok(State {
                     claim: r.get(0)?,
-                    // A record an older or newer build wrote differently is as if never run.
-                    last_run: last_run.and_then(|json| serde_json::from_str(&json).ok()),
+                    last_run: record.last_run,
                     removals_allowed: usize::try_from(allowed).unwrap_or(0),
                     copy_checked_at: r.get(3)?,
                     copy_hash: r.get(4)?,
+                    copy_failed: record.copy_failed,
                 })
             },
         )
@@ -185,14 +207,49 @@ pub fn set_claim(conn: &Connection, target_id: i64, version: Option<&str>) -> Re
     Ok(())
 }
 
-pub fn set_last_run(conn: &Connection, target_id: i64, run: &LastRun) -> Result<(), Error> {
+/// Changes one part of the [`Record`] and keeps the rest.
+fn update_record(
+    conn: &Connection,
+    target_id: i64,
+    change: impl FnOnce(&mut Record),
+) -> Result<(), Error> {
     ensure_state(conn, target_id)?;
-    let json = serde_json::to_string(run).map_err(|e| Error::Msg(e.to_string()))?;
+    let json: Option<String> = conn.query_row(
+        "SELECT last_run FROM backup_state WHERE target_id = ?1",
+        params![target_id],
+        |r| r.get(0),
+    )?;
+    let mut record = Record::parse(json.as_deref());
+    change(&mut record);
+    let json = serde_json::to_string(&record).map_err(|e| Error::Msg(e.to_string()))?;
     conn.execute(
         "UPDATE backup_state SET last_run = ?2 WHERE target_id = ?1",
         params![target_id, json],
     )?;
     Ok(())
+}
+
+pub fn set_last_run(conn: &Connection, target_id: i64, run: &LastRun) -> Result<(), Error> {
+    update_record(conn, target_id, |record| {
+        record.last_run = Some(run.clone());
+    })
+}
+
+/// The database copy was tried at `at` and did not make it to the Backup.
+pub fn copy_failed(
+    conn: &Connection,
+    target_id: i64,
+    at: UnixSeconds,
+    error: &str,
+) -> Result<(), Error> {
+    update_record(conn, target_id, |record| {
+        let before = record.copy_failed.as_ref().map_or(0, |failed| failed.times);
+        record.copy_failed = Some(database::Failed {
+            times: before.saturating_add(1),
+            at,
+            error: error.to_owned(),
+        });
+    })
 }
 
 pub fn allow_removals(conn: &Connection, target_id: i64, count: usize) -> Result<(), Error> {
@@ -215,7 +272,7 @@ pub fn set_copy(
         "UPDATE backup_state SET copy_checked_at = ?2, copy_hash = ?3 WHERE target_id = ?1",
         params![target_id, at, hash],
     )?;
-    Ok(())
+    update_record(conn, target_id, |record| record.copy_failed = None)
 }
 
 /// When the last database copy was checked, without its hash: a copy is due again then.
@@ -225,7 +282,7 @@ pub fn set_copy_checked(conn: &Connection, target_id: i64, at: UnixSeconds) -> R
         "UPDATE backup_state SET copy_checked_at = ?2 WHERE target_id = ?1",
         params![target_id, at],
     )?;
-    Ok(())
+    update_record(conn, target_id, |record| record.copy_failed = None)
 }
 
 /// Makes `synced_files` say what the Backup holds, so the songs-held count and a Jellyfin server
