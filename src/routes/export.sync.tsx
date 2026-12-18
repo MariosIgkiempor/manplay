@@ -5,6 +5,7 @@ import { PageHeader } from "#/components/page-header.tsx";
 import { PlaceFrame } from "#/components/place-page.tsx";
 import { type SyncMode, SyncPanel } from "#/components/sync-summary.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { syncedByHand } from "#/lib/destination-role.ts";
 import { PAGE_ART } from "#/lib/page-layout.ts";
 import { syncSearchSchema } from "#/lib/place-routes.ts";
 import { useSyncTargets } from "#/lib/queries.ts";
@@ -29,7 +30,7 @@ function SyncRoute() {
 	const { mode = "both", ids } = Route.useSearch();
 	const navigate = useNavigate();
 	const targets = useSyncTargets();
-	const all = ids ?? targets.data?.map((t) => t.id) ?? [];
+	const all = ids ?? syncedByHand(targets.data ?? []).map((t) => t.id);
 	return (
 		<PlaceFrame
 			flush
@@ -61,7 +62,7 @@ function SyncRoute() {
 							</Button>
 						}
 					>
-						A Tailscale folder or an R2 bucket can be synced.
+						A shared library on a Tailscale folder or an R2 bucket can be synced.
 					</EmptyState>
 				</div>
 			)}

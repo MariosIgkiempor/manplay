@@ -7,6 +7,7 @@ import { TrackList } from "#/components/track-list.tsx";
 import { PanelBarActions, useHasPanelBar } from "#/context/panel-bar.tsx";
 import { useUndo } from "#/context/undo-context.ts";
 import { type Track, untagTrack } from "#/lib/api.ts";
+import { holdingSongs } from "#/lib/destination-role.ts";
 import { duration } from "#/lib/format.ts";
 import { useSyncTargets } from "#/lib/queries.ts";
 import { type ListSort, type SongSort, songSortOptions, sortSongs } from "#/lib/sorting.ts";
@@ -110,7 +111,7 @@ export function SelectableTrackList({
 			<TrackList
 				{...rest}
 				tracks={sorted}
-				targetCount={targets.data?.length ?? 0}
+				targetCount={holdingSongs(targets.data ?? []).length}
 				selection={selection}
 				onRemoveTag={(t: Track, name: string) => untag.mutate({ name, trackId: t.id })}
 				onEdit={(t, field, value) => {

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
+	Archive,
 	Folder,
 	FolderOpen,
 	History,
@@ -12,6 +13,8 @@ import {
 	Trash2,
 } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { BackupPanel } from "#/components/backup-view.tsx";
+import { ChooseRole } from "#/components/choose-role.tsx";
 import { DestinationHeader, SettingLabel, UsageRing } from "#/components/destination-header.tsx";
 import { HeaderMenu } from "#/components/header-menu.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
@@ -22,12 +25,13 @@ import { PlaceFrame, PlaceGone } from "#/components/place-page.tsx";
 import { removalConsequence, useRemoveDestination } from "#/components/remove-destination.tsx";
 import { SaveState } from "#/components/save-state.tsx";
 import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
+import { JoinLibraryDialog } from "#/components/shared-library.tsx";
 import { type SyncMode, SyncPanel } from "#/components/sync-summary.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
-import { type SyncTarget, targetShortName, updateSyncTarget } from "#/lib/api.ts";
+import { type SyncTarget, type TargetRole, targetShortName, updateSyncTarget } from "#/lib/api.ts";
 import { syncEntries } from "#/lib/history.ts";
 import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
 import { useSyncHistory, useSyncTargets, useTracks } from "#/lib/queries.ts";
@@ -213,6 +217,15 @@ function SettingsForm({ target, children }: { target: SyncTarget; children?: Rea
 	);
 }
 
+function RemovalFacts({ target }: { target: SyncTarget }) {
+	return (
+		<Facts label={removalConsequence(target)}>
+			<Fact tone="lost">{target.role === "backup" ? "Backing up here" : "Syncing here"}</Fact>
+			<Fact tone="kept">Files there</Fact>
+		</Facts>
+	);
+}
+
 /** Removing the destination, as the last settings row. */
 function RemoveRow({
 	target,
@@ -229,12 +242,7 @@ function RemoveRow({
 				<SettingLabel
 					icon={<Trash2 className="text-destructive" />}
 					title="Remove destination"
-					hint={
-						<Facts label="manplay stops syncing here and forgets it. The files there stay.">
-							<Fact tone="lost">Syncing here</Fact>
-							<Fact tone="kept">Files there</Fact>
-						</Facts>
-					}
+					hint={<RemovalFacts target={target} />}
 				/>
 			}
 		>
@@ -246,12 +254,7 @@ function RemoveRow({
 				disabled={busy}
 				destructive
 				confirmLabel={`Remove ${targetShortName(target)}`}
-				consequence={
-					<Facts label={removalConsequence(target)}>
-						<Fact tone="lost">Syncing here</Fact>
-						<Fact tone="kept">Files there</Fact>
-					</Facts>
-				}
+				consequence={<RemovalFacts target={target} />}
 				onConfirm={onRemove}
 			>
 				Remove
@@ -260,7 +263,13 @@ function RemoveRow({
 	);
 }
 
-type Tab = "sync" | "history" | "settings";
+type Tab = "main" | "history" | "settings";
+
+/** What a destination's first tab is: the review of a sync, or how its Backup stands. */
+const MAIN_TAB: Record<TargetRole, { label: string; icon: ReactNode }> = {
+	remoteLibrary: { label: "Sync", icon: <RefreshCw /> },
+	backup: { label: "Backup", icon: <Archive /> },
+};
 
 /** How much of the library a destination holds: a ring and `1,217/1,218`, the words on hover. */
 function SyncedFigure({ synced, total }: { synced: number; total: number }) {
@@ -270,9 +279,9 @@ function SyncedFigure({ synced, total }: { synced: number; total: number }) {
 			value={synced}
 			total={total}
 			tone="progress"
-			hint={`${synced.toLocaleString()} of ${total.toLocaleString()} songs synced`}
+			hint={`${synced.toLocaleString()} of ${total.toLocaleString()} songs are here`}
 		>
-			{all ? "Synced" : `${synced.toLocaleString()}/${total.toLocaleString()}`}
+			{all ? "All songs" : `${synced.toLocaleString()}/${total.toLocaleString()}`}
 		</UsageRing>
 	);
 }
@@ -285,9 +294,63 @@ function ActionError({ error, flush }: { error: unknown; flush: boolean }) {
 	return <ErrorLine className={flush ? "px-6 py-3" : undefined}>{String(error)}</ErrorLine>;
 }
 
+/** The runs that went to one destination. */
+function TargetHistory({ target }: { target: SyncTarget }) {
+	const history = useSyncHistory();
+	return (
+		<Loaded queries={[history]} what="this destination's history">
+			{(runs) => (
+				<HistoryList
+					entries={syncEntries(runs.filter((r) => r.targetId === target.id))}
+					empty={target.role === "backup" ? "Nothing backed up yet" : "Never synced"}
+					titled={false}
+				/>
+			)}
+		</Loaded>
+	);
+}
+
+/** What the open tab shows, or the question what the destination is for. */
+function TargetBody({
+	target,
+	tab,
+	mode,
+	onTab,
+	onShare,
+	removeRow,
+}: {
+	target: SyncTarget;
+	tab: Tab;
+	mode: SyncMode;
+	onTab: (tab: Tab) => void;
+	onShare: () => void;
+	removeRow: ReactNode;
+}) {
+	if (target.role === null) {
+		return <ChooseRole target={target} onShare={onShare} />;
+	}
+	if (tab === "history") {
+		return <TargetHistory target={target} />;
+	}
+	if (tab === "settings") {
+		return (
+			<div className={PAGE_SECTIONS}>
+				<SettingsForm target={target}>{removeRow}</SettingsForm>
+				<JellyfinSection targetId={target.id} />
+			</div>
+		);
+	}
+	return target.role === "backup" ? (
+		<BackupPanel target={target} onChooseFolder={() => onTab("settings")} />
+	) : (
+		<SyncPanel key={mode} ids={[target.id]} mode={mode} variant="page" />
+	);
+}
+
 /**
- * One machine/folder or bucket/folder: what a sync would do (read in the background, so it shows
- * at once), its own sync history and its settings.
+ * One machine/folder or bucket/folder. The Remote Library shows what a sync would do (read in the
+ * background, so it shows at once), a Backup how it stands; both have their history and their
+ * settings. One without a role yet asks what it is for.
  */
 export function TargetPage({
 	id,
@@ -301,9 +364,9 @@ export function TargetPage({
 }) {
 	const navigate = useNavigate();
 	const targets = useSyncTargets();
-	const history = useSyncHistory();
 	const tracks = useTracks();
-	const [tab, setTab] = useState<Tab>("sync");
+	const [tab, setTab] = useState<Tab>("main");
+	const [sharing, setSharing] = useState<SyncTarget | null>(null);
 	const removal = useRemoveDestination(onRemoved);
 	const target = targets.data?.find((t) => t.id === id);
 	if (!target) {
@@ -321,9 +384,12 @@ export function TargetPage({
 	}
 	const r2 = target.service.kind === "r2";
 	const where = target.path.join(" / ") || "Bucket root";
+	const { role } = target;
+	// The review runs to the page's edges; everything else is padded.
+	const flush = role === "remoteLibrary" && tab === "main";
 	return (
 		<PlaceFrame
-			flush={tab === "sync"}
+			flush={flush}
 			header={
 				<DestinationHeader
 					section="export"
@@ -352,50 +418,49 @@ export function TargetPage({
 					}
 					titleHint={`${target.machine}: ${where}`}
 					meta={
+						role !== null &&
 						tracks.data && <SyncedFigure synced={target.syncedTracks} total={tracks.data.length} />
 					}
 					tabs={
-						<Segmented
-							ruled={false}
-							value={tab}
-							onChange={setTab}
-							label="Destination view"
-							items={[
-								{ value: "sync", label: "Sync", icon: <RefreshCw /> },
-								{ value: "history", label: "History", icon: <History /> },
-								{ value: "settings", label: "Settings", icon: <Settings2 /> },
-							]}
-						/>
+						role !== null && (
+							<Segmented
+								ruled={false}
+								value={tab}
+								onChange={setTab}
+								label="Destination view"
+								items={[
+									{ value: "main", ...MAIN_TAB[role] },
+									{ value: "history", label: "History", icon: <History /> },
+									{ value: "settings", label: "Settings", icon: <Settings2 /> },
+								]}
+							/>
+						)
 					}
 				/>
 			}
 		>
 			{/* A failed action is said at the top of the page, above what it was done to. */}
-			<ActionError error={removal.error} flush={tab === "sync"} />
-			{tab === "sync" ? (
-				<SyncPanel key={`${id}:${mode}`} ids={[id]} mode={mode} variant="page" />
-			) : tab === "history" ? (
-				<Loaded queries={[history]} what="this destination's history">
-					{(runs) => (
-						<HistoryList
-							entries={syncEntries(runs.filter((r) => r.targetId === id))}
-							empty="Never synced"
-							titled={false}
-						/>
-					)}
-				</Loaded>
-			) : (
-				// Keyed as a whole: both forms start again for another destination.
-				<div key={id} className={PAGE_SECTIONS}>
-					<SettingsForm target={target}>
-						<RemoveRow
-							target={target}
-							onRemove={() => removal.remove(target)}
-							busy={removal.busy || removal.removing}
-						/>
-					</SettingsForm>
-					<JellyfinSection targetId={id} />
-				</div>
+			<ActionError error={removal.error} flush={flush} />
+			<TargetBody
+				key={id}
+				target={target}
+				tab={tab}
+				mode={mode}
+				onTab={setTab}
+				onShare={() => setSharing(target)}
+				removeRow={
+					<RemoveRow
+						target={target}
+						onRemove={() => removal.remove(target)}
+						busy={removal.busy || removal.removing}
+					/>
+				}
+			/>
+			{sharing && (
+				<JoinLibraryDialog
+					place={{ kind: "target", target: sharing }}
+					onClose={() => setSharing(null)}
+				/>
 			)}
 			{removal.dialog}
 		</PlaceFrame>
