@@ -14,13 +14,23 @@ import {
 export interface TouchSwipeOptions extends SwipeSpec {
 	/** Off, nothing is listened for. */
 	enabled?: boolean;
-	/** Only a touch that lands this close to the screen's left edge, as for going back. */
-	fromEdge?: number;
+	/**
+	 * `only`: just a touch that lands within `EDGE` of the screen's left edge, which goes back.
+	 * `never`: never such a touch, so it is left to going back.
+	 */
+	edge?: "only" | "never";
 	/** The finger moved the drag: how far along which axis. */
 	onMove?: (axis: Axis, offset: number) => void;
 	/** The finger let go of a drag, or the system took the touch away. */
 	onRelease: (verdict: SwipeVerdict, axis: Axis, offset: number) => void;
 }
+
+/** How close to the screen's left edge a finger lands to pull a page back. */
+const EDGE = 24;
+
+/** Whether a touch landing `x` pixels from the screen's left edge is one to drag, by `edge`. */
+const takesAt = (edge: TouchSwipeOptions["edge"], x: number) =>
+	edge === undefined || x <= EDGE === (edge === "only");
 
 const EVERY_WAY: readonly Way[] = ["up", "down", "left", "right"];
 
@@ -117,8 +127,8 @@ export function useTouchSwipe(ref: RefObject<HTMLElement | null>, options: Touch
 				abandon(e);
 				return;
 			}
-			const { fromEdge, ways, distance } = latest.current;
-			if (!touch || (fromEdge !== undefined && touch.clientX > fromEdge)) {
+			const { edge, ways, distance } = latest.current;
+			if (!(touch && takesAt(edge, touch.clientX))) {
 				return;
 			}
 			spec = { ways: waysAt(e.target, el, ways), distance };
@@ -161,6 +171,13 @@ export function useTouchSwipe(ref: RefObject<HTMLElement | null>, options: Touch
 const translateAlong = (axis: Axis, distance: string) =>
 	axis === "x" ? `${distance} 0` : `0 ${distance}`;
 
+/** `distance` towards `way` as a `translate` value. */
+const toward = (way: Way, distance: string) =>
+	translateAlong(
+		way === "left" || way === "right" ? "x" : "y",
+		way === "left" || way === "up" ? `-${distance}` : distance,
+	);
+
 /** Holds `el` where the finger has dragged it. */
 export function follow(el: HTMLElement | null, axis: Axis, offset: number) {
 	if (el) {
@@ -200,10 +217,21 @@ export function slideOut(el: HTMLElement, way: Way): Animation | null {
 	if (reducedMotion()) {
 		return null;
 	}
-	const axis: Axis = way === "left" || way === "right" ? "x" : "y";
-	const to = translateAlong(axis, way === "left" || way === "up" ? "-100%" : "100%");
-	return el.animate([{ translate: from }, { translate: to }], {
+	return el.animate([{ translate: from }, { translate: toward(way, "100%") }], {
 		...LEAVE_MOTION,
 		fill: "forwards",
 	});
+}
+
+/** Brings `el` into its place from halfway out towards `way`, fading in, as something new. */
+export function slideIn(el: HTMLElement, way: Way) {
+	if (!reducedMotion()) {
+		el.animate(
+			[
+				{ translate: toward(way, "50%"), opacity: 0 },
+				{ translate: "0 0", opacity: 1 },
+			],
+			TRAVEL_MOTION,
+		);
+	}
 }

@@ -16,12 +16,12 @@ import { SaveSlotContext } from "#/context/status-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
 import type { Track } from "#/lib/api.ts";
 import { clock } from "#/lib/format.ts";
-import { TRAVEL_MOTION } from "#/lib/motion.ts";
 import { camelot, formatBpm } from "#/lib/musical-key.ts";
 import { type PhonePlayerView, setPhonePlayer, usePhonePlayer } from "#/lib/phone-player-open.ts";
 import { useTrackCues } from "#/lib/queries.ts";
 import type { Way } from "#/lib/touch-swipe.ts";
-import { follow, slideOut, snapBack, useTouchSwipe } from "#/lib/use-touch-swipe.ts";
+import { PUSH_SONG, useSwipeAway } from "#/lib/use-swipe-away.ts";
+import { follow, snapBack, useTouchSwipe } from "#/lib/use-touch-swipe.ts";
 import { useTrackAnalysis } from "#/lib/use-track-analysis.ts";
 
 /** How far through the song it is, as a line along the small player's top edge. */
@@ -36,13 +36,11 @@ function Progress() {
 	);
 }
 
-/** How far a song is pushed aside for letting go to change it. */
-const PUSH_SONG = 80;
-
 /**
- * Next and previous by pushing the song aside on `area`: left for the next one (when there is
- * one), right for the one before. `song` follows the finger, slides out, and the song it changed
- * to comes in from the other side. `onUp`, when given, is what pushing it up does.
+ * Next and previous by pushing the song aside on `area`: left for the next one, right for the one
+ * before, each when there is one. Unlike the Previous button, right never starts the song again.
+ * `song` follows the finger, slides out, and the song it changed to comes in from the other side.
+ * `onUp`, when given, is what pushing it up does.
  */
 function useSongSwipe(
 	area: RefObject<HTMLElement | null>,
@@ -50,46 +48,30 @@ function useSongSwipe(
 	onUp?: () => void,
 ) {
 	const player = usePlayer();
-	const ways: Way[] = ["right"];
+	const ways: Way[] = [];
+	if (player.index > 0) {
+		ways.push("right");
+	}
 	if (player.index + 1 < player.queue.length) {
 		ways.push("left");
 	}
-	if (onUp) {
-		ways.push("up");
-	}
-	useTouchSwipe(area, {
+	useSwipeAway(area, song, {
 		ways,
 		distance: PUSH_SONG,
+		go: (way) => (way === "left" ? player.next() : player.play(player.queue, player.index - 1)),
+		showing: `${player.index} ${player.current?.id}`,
+		enter: true,
+	});
+	useTouchSwipe(area, {
+		ways: ["up"],
+		distance: PUSH_SONG,
+		enabled: onUp !== undefined,
 		onMove: (axis, offset) => follow(song.current, axis, offset),
 		onRelease: (verdict) => {
-			const el = song.current;
-			if (!el || verdict.result === "cancel" || verdict.way === "up") {
-				snapBack(el);
-				if (verdict.result === "commit") {
-					onUp?.();
-				}
-				return;
+			snapBack(song.current);
+			if (verdict.result === "commit") {
+				onUp?.();
 			}
-			const change = verdict.way === "left" ? player.next : player.prev;
-			const out = slideOut(el, verdict.way);
-			if (!out) {
-				change();
-				return;
-			}
-			out.finished
-				.then(() => {
-					change();
-					out.cancel();
-					const from = verdict.way === "left" ? "50% 0" : "-50% 0";
-					el.animate(
-						[
-							{ translate: from, opacity: 0 },
-							{ translate: "0 0", opacity: 1 },
-						],
-						TRAVEL_MOTION,
-					);
-				})
-				.catch(() => undefined);
 		},
 	});
 }
