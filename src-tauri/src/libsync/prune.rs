@@ -5,13 +5,14 @@
 //! it look old at once. The device cannot always tell ([`skew::old_things_may_go`] compares with
 //! the times it saw before, and a new or restored one saw none), so the destination is asked for
 //! its own time first. [`SafeToPrune`] is the proof that it was, and everything that removes for
-//! age takes one.
+//! age takes one. A clock that is behind does the same harm later: what it files looks old once the
+//! clock is right, so the time something is filed under comes from [`filed_at`].
 
 use std::sync::Mutex;
 
 use rusqlite::Connection;
 
-use super::skew;
+use super::{clock, skew};
 use crate::error::Error;
 
 pub type UnixMillis = i64;
@@ -68,4 +69,17 @@ impl SafeToPrune {
     pub fn now_ms(&self) -> UnixMillis {
         self.now_ms
     }
+}
+
+/// The time to file something under that is kept for a while from then: `now_ms`, but never before
+/// the newest time this device has seen, from other devices or, through `time_there`, from the
+/// destination.
+pub async fn filed_at(
+    db: &Mutex<Connection>,
+    now_ms: UnixMillis,
+    time_there: impl Future<Output = Result<Option<UnixMillis>, Error>>,
+) -> Result<UnixMillis, Error> {
+    let there = time_there.await?.unwrap_or(now_ms);
+    let conn = db.lock().map_err(|_| Error::Lock)?;
+    Ok(now_ms.max(there).max(clock::load(&conn)?.ms()))
 }

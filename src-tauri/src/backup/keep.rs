@@ -55,18 +55,18 @@ pub fn moment_of(name: &str) -> Option<UnixSeconds> {
     )
 }
 
-/// Moves the Backup's file at `rel` aside, out of the way of what replaces it. Returns where it
-/// went, below the backup folder.
+/// Moves the Backup's file at `rel` aside, out of the way of what replaces it, filed under `at`.
+/// Returns where it went, below the backup folder.
 pub async fn set_aside(
     backend: &Backend<'_>,
     base: &[String],
     rel: &[String],
-    now: UnixSeconds,
+    at: UnixSeconds,
     made: &mut HashSet<Vec<String>>,
 ) -> Result<RelPath, Error> {
     let from: Vec<String> = base.iter().chain(rel).cloned().collect();
-    let day = day_name(now)?;
-    let moment = moment_name(now)?;
+    let day = day_name(at)?;
+    let moment = moment_name(at)?;
     let folders = [day, moment.clone()]
         .into_iter()
         .chain((2..10).map(|n| format!("{moment}-{n}")));

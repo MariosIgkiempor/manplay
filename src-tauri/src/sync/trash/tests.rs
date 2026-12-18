@@ -865,6 +865,22 @@ async fn files_the_library_does_not_know_are_never_moved() {
 }
 
 #[tokio::test]
+async fn a_song_is_filed_under_the_day_the_remote_library_says_when_the_clock_here_is_behind() {
+    let _live = LIVE.lock().await;
+    let dav = server();
+    let _here = dav.serve_here();
+    let (a, _b, _) = two_devices(&dav, 456, 2).await;
+    let there = crate::unix_now() + 3 * 24 * 60 * 60;
+    dav.clock().set(ServerDate::At(there));
+    a.delete(&["d/01.wav"]).await;
+    a.library_worker().await;
+    let days = std::fs::read_dir(dav.disk(&SHARE).join(DIR).join(TRASH)).expect("trash");
+    let days: Vec<_> = days.map(|day| day.expect("day").file_name()).collect();
+    let day = jiff::Timestamp::from_second(there).expect("time");
+    assert_eq!(days, [day.strftime("%Y-%m-%d").to_string().as_str()]);
+}
+
+#[tokio::test]
 async fn the_trash_keeps_files_for_thirty_days_and_then_says_they_are_gone() {
     let _live = LIVE.lock().await;
     let dav = server();

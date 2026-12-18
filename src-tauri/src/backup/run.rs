@@ -18,7 +18,7 @@ use super::{
 use crate::db::{self, SyncTarget};
 use crate::error::Error;
 use crate::libsync::membership::{IGNORE_FILE, LIBRARY_FILE};
-use crate::libsync::prune::SafeToPrune;
+use crate::libsync::prune::{self, SafeToPrune};
 use crate::libsync::remote::DIR as MANPLAY_DIR;
 use crate::sync::lock::Owner;
 use crate::sync::{self, Backend, Item, Kind, Remote, RunFile, SignatureCache};
@@ -309,7 +309,7 @@ impl Old {
     ) -> Result<Self, Error> {
         let mut copies = database::Copies::read(backend, base).await?;
         let unfinished = std::mem::take(&mut copies.unfinished);
-        let claim = super::manplay_path(base, &[claim::BACKUP_FILE]);
+        let claim = manplay_path(base, &[claim::BACKUP_FILE]);
         let safe = if may_prune {
             SafeToPrune::check(r.db, r.now * 1000, backend.time_there(&claim)).await?
         } else {
@@ -404,6 +404,7 @@ async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt
             made: HashSet::new(),
             last,
             files: Vec::new(),
+            filed_at: None,
         };
         let written = writer
             .write(&chores, copy.as_ref(), &plan.steps, &old)
@@ -587,6 +588,8 @@ struct Writer<'a, 'r> {
     made: HashSet<Vec<String>>,
     last: &'a mut LastRun,
     files: Vec<RunFile>,
+    /// When what this run sets aside or copies is filed under, once asked.
+    filed_at: Option<UnixSeconds>,
 }
 
 impl Writer<'_, '_> {
@@ -641,8 +644,14 @@ impl Writer<'_, '_> {
 
     async fn upload_copy(&mut self, copy: &database::Copy) -> Result<(), Halt> {
         let size = std::fs::metadata(&copy.path).map_or(0, |m| m.len());
-        let upload = database::upload(self.uploads, self.base, copy, self.r.now);
-        match self.unless_stopped(size, upload).await {
+        let uploaded = match self.filed_at().await {
+            Ok(at) => {
+                let upload = database::upload(self.uploads, self.base, copy, at);
+                self.unless_stopped(size, upload).await
+            }
+            Err(e) => Err(Failure::There(e)),
+        };
+        match uploaded {
             Ok(()) => in_db(self.r, |c| {
                 store::set_copy(c, self.r.target.id, self.r.now, &copy.hash)
             }),
@@ -800,8 +809,21 @@ impl Writer<'_, '_> {
         Ok(theirs == mine)
     }
 
+    /// The time to file what is kept for 30 days under ([`prune::filed_at`]).
+    async fn filed_at(&mut self) -> Result<UnixSeconds, Error> {
+        if let Some(at) = self.filed_at {
+            return Ok(at);
+        }
+        let claim = manplay_path(self.base, &[claim::BACKUP_FILE]);
+        let time_there = self.backend.time_there(&claim);
+        let at = prune::filed_at(self.r.db, self.r.now * 1000, time_there).await? / 1000;
+        self.filed_at = Some(at);
+        Ok(at)
+    }
+
     async fn set_aside(&mut self, file: &[String]) -> Result<(), Failure> {
-        keep::set_aside(self.backend, self.base, file, self.r.now, &mut self.made)
+        let at = self.filed_at().await.map_err(Failure::There)?;
+        keep::set_aside(self.backend, self.base, file, at, &mut self.made)
             .await
             .map_err(Failure::There)?;
         self.record(|c, id| store::forget(c, id, file))

@@ -703,6 +703,64 @@ async fn nothing_old_goes_when_the_backups_own_clock_says_another_time() {
     }
 }
 
+/// A computer that started with its clock years behind files what it sets aside, and its database
+/// copy, under the day it is: neither looks old once the clock is right.
+#[tokio::test]
+async fn what_is_set_aside_while_the_clock_is_behind_is_kept_for_thirty_days_all_the_same() {
+    const HOUR: i64 = 60 * 60;
+    const YEARS: i64 = 7 * 365 * DAY;
+    let cases = [
+        ("the Backup says its time", Some(-YEARS), None),
+        (
+            "another device said it, the Backup does not",
+            None,
+            Some((NOW + HOUR) * 1000),
+        ),
+    ];
+    for (what, ahead, heard_ms) in cases {
+        let dav = TestDav::start();
+        let _here = dav.serve_here();
+        let b = Bench::new(&dav, "dev-a", "behind");
+        three_songs(&b);
+        b.backed_up(NOW).await;
+        let song = "Artist/Album/01 One.wav";
+        let before = b.library_files().remove(song);
+        b.add(song, 9);
+        std::fs::File::options()
+            .append(true)
+            .open(b.library.join(song))
+            .and_then(|mut file| std::io::Write::write_all(&mut file, b"another length"))
+            .expect("edit");
+        b.scan();
+        if let Some(heard_ms) = heard_ms {
+            let mut hlc = crate::libsync::clock::Hlc::default();
+            hlc.tick(heard_ms);
+            crate::libsync::clock::save(&b.conn(), hlc).expect("heard");
+        }
+
+        *b.ahead.lock().expect("ahead") = ahead;
+        let run = b.backed_up(NOW + HOUR - YEARS).await;
+        assert_eq!(run.replaced, 1, "{what}: {run:?}");
+        let copies = || {
+            let files = b.manplay().into_keys();
+            files.filter(|rel| rel.starts_with("database/")).count()
+        };
+        assert_eq!(copies(), 2, "{what}");
+
+        // The clock is put right, and after the day a step ahead holds everything, old things go.
+        *b.ahead.lock().expect("ahead") = Some(0);
+        for at in [2 * DAY, 2 * DAY + 23 * HOUR, 3 * DAY + 2 * HOUR] {
+            b.backed_up(NOW + at).await;
+        }
+        let manplay = b.manplay();
+        let kept = manplay
+            .iter()
+            .find(|(rel, _)| rel.starts_with("replaced/") && rel.ends_with(song));
+        assert_eq!(kept.map(|(_, bytes)| bytes), before.as_ref(), "{what}");
+        assert!(copies() >= 2, "{what}: {:?}", manplay.keys());
+    }
+}
+
 /// More than 25 removals in one run wait for the user; everything else goes through.
 #[tokio::test]
 async fn more_than_25_removals_wait_for_the_user() {
