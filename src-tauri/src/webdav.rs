@@ -115,8 +115,7 @@ pub async fn list(client: &Client, segments: &[String]) -> Result<Vec<Entry>, Er
                 .descendants()
                 .find(|n| n.has_tag_name((DAV_NS, "getlastmodified")))
                 .and_then(|n| n.text())
-                .and_then(|t| jiff::fmt::rfc2822::parse(t.trim()).ok())
-                .map(|z| z.timestamp().as_second());
+                .and_then(http_date);
             Some(Entry {
                 name,
                 is_dir,
@@ -134,10 +133,11 @@ pub async fn list(client: &Client, segments: &[String]) -> Result<Vec<Entry>, Er
 }
 
 /// Every file below `base` as `(path relative to base, size, modified)`, walking folders one
-/// level at a time.
+/// level at a time. The folder `skip` directly below `base` is not walked.
 pub async fn list_files(
     client: &Client,
     base: &[String],
+    skip: Option<&str>,
 ) -> Result<Vec<(Vec<String>, u64, Option<i64>)>, Error> {
     const MAX_DEPTH: usize = 12;
     let mut out = Vec::new();
@@ -145,6 +145,9 @@ pub async fn list_files(
     while let Some(rel) = stack.pop() {
         let dir: Vec<String> = base.iter().chain(rel.iter()).cloned().collect();
         for e in list(client, &dir).await? {
+            if rel.is_empty() && e.is_dir && Some(e.name.as_str()) == skip {
+                continue;
+            }
             let mut child = rel.clone();
             child.push(e.name);
             if e.is_dir {
@@ -198,29 +201,54 @@ pub async fn get_range(
 
 /// Size of the remote file, or `None` if it does not exist.
 pub async fn remote_size(client: &Client, segments: &[String]) -> Result<Option<u64>, Error> {
+    Ok(stat(client, segments).await?.map(|(size, _)| size))
+}
+
+/// Size of the remote file and when it was last written (Unix seconds), or `None` if it does not
+/// exist.
+pub async fn stat(
+    client: &Client,
+    segments: &[String],
+) -> Result<Option<(u64, Option<i64>)>, Error> {
     let Some(body) = propfind(client, segments, "0").await? else {
         return Ok(None);
     };
     let doc = roxmltree::Document::parse(&body).map_err(|e| Error::Msg(e.to_string()))?;
-    Ok(doc
-        .descendants()
-        .find(|n| n.has_tag_name((DAV_NS, "getcontentlength")))
-        .and_then(|n| n.text())
-        .and_then(|t| t.trim().parse().ok()))
+    let text = |name: &str| {
+        doc.descendants()
+            .find(|n| n.has_tag_name((DAV_NS, name)))
+            .and_then(|n| n.text())
+            .map(str::trim)
+    };
+    let Some(size) = text("getcontentlength").and_then(|t| t.parse().ok()) else {
+        return Ok(None);
+    };
+    Ok(Some((size, text("getlastmodified").and_then(http_date))))
+}
+
+/// An HTTP date as Unix seconds.
+fn http_date(text: &str) -> Option<i64> {
+    let at = jiff::fmt::rfc2822::parse(text.trim()).ok()?;
+    Some(at.timestamp().as_second())
 }
 
 pub async fn mkcol(client: &Client, segments: &[String]) -> Result<(), Error> {
+    if make_folder(client, segments).await? {
+        tidy_sidecar(client, segments).await;
+    }
+    Ok(())
+}
+
+/// Makes a folder and leaves what a Mac puts beside it; `false` when it is there already.
+pub async fn make_folder(client: &Client, segments: &[String]) -> Result<bool, Error> {
     let resp = client
         .request(method("MKCOL")?, url(segments))
         .send()
         .await?;
     match resp.status() {
         // 405 = already exists
-        StatusCode::METHOD_NOT_ALLOWED => Ok(()),
-        s if s.is_success() => {
-            tidy_sidecar(client, segments).await;
-            Ok(())
-        }
+        StatusCode::METHOD_NOT_ALLOWED => Ok(false),
+        s if s.is_success() => Ok(true),
         s => Err(Error::Msg(format!("webdav MKCOL {s}"))),
     }
 }
