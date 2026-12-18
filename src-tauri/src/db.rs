@@ -4393,9 +4393,31 @@ pub fn analysis_failures(conn: &Connection) -> Result<Vec<crate::audit::FixFailu
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
+/// Gives audio whose analysis is up to date the waveform it lacks. `false` when it lacks more.
+fn fill_waveform(
+    conn: &Connection,
+    audio_fp: &str,
+    stored: &crate::anlz::Stored,
+) -> Result<bool, Error> {
+    let filled = conn.execute(
+        "UPDATE analysis SET waveform = ?2, wf_pushed = 0, duration = COALESCE(duration, ?3)
+         WHERE audio_fp = ?1 AND version >= ?4 AND error IS NULL AND waveform IS NULL",
+        params![
+            audio_fp,
+            stored.detail,
+            stored.duration,
+            crate::analysis::VERSION
+        ],
+    )?;
+    Ok(filled > 0)
+}
+
 /// Stores the outcome of analysing the audio with this `audio_fp`: BPM, key, and the beat
 /// grid and waveform in `stored`. BPM, key and grid set by hand stay, unless `replace_edits`,
 /// which also forgets that they were set by hand. A failed analysis keeps any earlier waveform.
+///
+/// Audio that only lacks its waveform (its analysis came from another device, or from a Backup)
+/// gets that and nothing else: its BPM, key and grid are known, whoever found them.
 pub fn store_analysis(
     conn: &Connection,
     audio_fp: &str,
@@ -4403,6 +4425,12 @@ pub fn store_analysis(
     now: i64,
     replace_edits: bool,
 ) -> Result<(), Error> {
+    if let Ok((_, stored)) = result
+        && !replace_edits
+        && fill_waveform(conn, audio_fp, stored)?
+    {
+        return Ok(());
+    }
     let (bpm, key, error) = match result {
         Ok((a, _)) => (a.bpm, a.key.as_deref(), None),
         Err(e) => (None, None, Some(e.as_str())),
@@ -4444,11 +4472,11 @@ pub fn store_analysis(
     if let Ok((a, stored)) = result {
         conn.execute(
             "UPDATE analysis SET duration = ?2, waveform = ?3, wf_pushed = 0,
-                 grid_bpm = CASE WHEN grid_edited AND waveform IS NOT NULL
+                 grid_bpm = CASE WHEN grid_edited AND first_beat IS NOT NULL
                      THEN grid_bpm ELSE ?4 END,
-                 first_beat = CASE WHEN grid_edited AND waveform IS NOT NULL
+                 first_beat = CASE WHEN grid_edited AND first_beat IS NOT NULL
                      THEN first_beat ELSE ?5 END,
-                 bar_offset = CASE WHEN grid_edited AND waveform IS NOT NULL
+                 bar_offset = CASE WHEN grid_edited AND first_beat IS NOT NULL
                      THEN bar_offset ELSE ?6 END
              WHERE audio_fp = ?1",
             params![
