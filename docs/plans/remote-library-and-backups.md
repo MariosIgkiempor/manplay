@@ -272,7 +272,7 @@ two devices. R2 checks need a test bucket.
       Not run: two computers, a real Tailscale share, R2 (unit tests only).
 - [ ] Perf: time from adding a song to it being playable on the other device. Today it is never.
       Fails above 10 minutes on a local network.
-      Measured: 0.05 s of work for one song. The waits around it are the app's timers: 30 s for
+      Measured: under 0.1 s of work for one song. The waits around it are the app's timers: 30 s for
       the library to settle, then up to 5 minutes until the other device's next sync. Not
       measured with two running apps.
 
