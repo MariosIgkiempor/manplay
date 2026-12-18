@@ -2337,6 +2337,15 @@ fn find_target(state: &AppState, id: i64) -> Result<(SyncTarget, PathBuf), Error
     Ok((target, PathBuf::from(root)))
 }
 
+/// [`find_target`], to copy songs to or from: refused until the user has said what it is for.
+fn find_decided_target(state: &AppState, id: i64) -> Result<(SyncTarget, PathBuf), Error> {
+    let (target, root) = find_target(state, id)?;
+    match target.undecided() {
+        Some(asks) => Err(Error::Msg(asks)),
+        None => Ok((target, root)),
+    }
+}
+
 /// One folder of a destination, for the file browser. `rel` is relative to the destination folder.
 #[tauri::command]
 async fn remote_list(
@@ -2426,7 +2435,7 @@ async fn remote_pull(
     target_id: i64,
     files: Vec<Vec<String>>,
 ) -> Result<sync::PullOutcome, Error> {
-    let (target, root) = find_target(&state, target_id)?;
+    let (target, root) = find_decided_target(&state, target_id)?;
     let _claim = claim_sync(&state).await?;
     // Only paths the destination really lists are downloaded. A chosen folder brings everything
     // under it.
@@ -2455,7 +2464,7 @@ async fn remote_download(
     items: Vec<sync::transfer::Item>,
     dest: PathBuf,
 ) -> Result<sync::PullOutcome, Error> {
-    let (target, root) = find_target(&state, target_id)?;
+    let (target, root) = find_decided_target(&state, target_id)?;
     let dest = fsops::inside(&root, &dest)?;
     if !dest.is_dir() {
         return Err(Error::Msg("destination is not a folder".to_owned()));
@@ -2520,7 +2529,7 @@ async fn remote_upload(
     paths: Vec<PathBuf>,
     dest: Vec<String>,
 ) -> Result<sync::PullOutcome, Error> {
-    let (target, root) = find_target(&state, target_id)?;
+    let (target, root) = find_decided_target(&state, target_id)?;
     let files = tauri::async_runtime::spawn_blocking(move || upload_list(&root, &paths, &dest))
         .await
         .map_err(|e| Error::Msg(e.to_string()))??;
@@ -2539,7 +2548,7 @@ async fn remote_move(
     items: Vec<sync::transfer::Item>,
     dest: Vec<String>,
 ) -> Result<usize, Error> {
-    let (target, _) = find_target(&state, target_id)?;
+    let (target, _) = find_decided_target(&state, target_id)?;
     let _claim = claim_sync(&state).await?;
     let held = sync::lock::acquire(&state.http, &target, &lock_owner(&state)?).await?;
     let moved = sync::transfer::move_items(&state.http, &target, &items, &dest).await;
@@ -4548,7 +4557,7 @@ async fn scan_target(
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
         let Some(target) = db::get_targets(&conn, Some(&[target_id]))?
             .into_iter()
-            .next()
+            .find(|target| target.undecided().is_none())
         else {
             return Ok(DestinationRead::Gone);
         };
@@ -4762,7 +4771,15 @@ fn sync_unignore(
 
 /// Reads the given destinations again, before any other waiting.
 #[tauri::command]
-fn sync_rescan(app: AppHandle, target_ids: Vec<i64>) -> Result<(), Error> {
+fn sync_rescan(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    target_ids: Vec<i64>,
+) -> Result<(), Error> {
+    let targets = with_db!(state, |c| db::get_targets(c, Some(&target_ids)))?;
+    if let Some(asks) = targets.iter().find_map(SyncTarget::undecided) {
+        return Err(Error::Msg(asks));
+    }
     queue_scans(&app, &target_ids, true, ReadDepth::Full)
 }
 
@@ -4819,6 +4836,15 @@ struct Confirmed<'a> {
 /// before each run would push out the copies taken before something larger.
 const DATABASE_COPY_EVERY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
+/// Why a destination is not synced from a review: only the Remote Library is.
+fn why_no_review(target: &SyncTarget) -> Option<String> {
+    if target.is_backup() {
+        Some("A Backup copies on its own, one way: it is not synced from a review.".to_owned())
+    } else {
+        target.undecided()
+    }
+}
+
 /// Carries out the `confirmed` actions of `plans`, for a sync the user started and for the songs
 /// that sync on their own (`run`). Runs with one `batch` show as one sync in the history.
 async fn apply_plans(
@@ -4860,12 +4886,8 @@ async fn apply_plans(
         if tp.error.is_some() || !tp.actions.iter().any(|a| selected.contains(&a.id)) {
             continue;
         }
-        if target.is_backup() {
-            summaries.push(sync::ApplySummary::refused(
-                target.id,
-                tp.name.clone(),
-                "A Backup copies on its own, one way: it is not synced from a review.".to_owned(),
-            ));
+        if let Some(why) = why_no_review(target) {
+            summaries.push(sync::ApplySummary::refused(target.id, tp.name.clone(), why));
             continue;
         }
         let started_at = unix_now();

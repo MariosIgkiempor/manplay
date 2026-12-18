@@ -1477,3 +1477,43 @@ fn files_follow_only_a_sync_that_left_nothing_out() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Nothing is read from a destination or written to it before the user said what it is for, not
+/// even when they did not choose because they left the library there.
+#[tokio::test]
+async fn nothing_happens_on_a_destination_nobody_chose_a_use_for() {
+    let _live = LIVE.lock().await;
+    let dav = server();
+    let _here = dav.serve_here();
+    let a = first_device(231, &[("i/1.wav", 1)]).await;
+    a.scan().await;
+    a.read(ReadDepth::Full).await;
+    let (plans, selected) = {
+        let mut scans = a.state.scans.lock().expect("scans");
+        let plan = scans.latest(a.target).expect("read").plan_id.clone();
+        let plans = scans.take(&[plan], crate::unix_now()).expect("plan");
+        let ids: HashSet<u32> = plans[0].plan.actions.iter().map(|a| a.id).collect();
+        (plans, ids)
+    };
+    assert_eq!(selected.len(), 1);
+    a.conn()
+        .execute("UPDATE sync_targets SET role = NULL", [])
+        .expect("undecided");
+    dav.reset_log();
+
+    let review = crate::Confirmed {
+        selected: &selected,
+        resolutions: &HashMap::new(),
+    };
+    let now = crate::unix_now();
+    let out = crate::apply_plans(&a.told, &a.state, &plans, &review, Run::Person, now)
+        .await
+        .expect("apply");
+    let asks = "What is Shared for? Nothing is copied until you choose.";
+    assert_eq!(out[0].failed, [asks]);
+    let read = crate::scan_target(&a.told, &a.state, a.target, ReadDepth::Full).await;
+    assert!(matches!(read, Ok(crate::DestinationRead::Gone)));
+    let by_hand = crate::find_decided_target(&a.state, a.target);
+    assert_eq!(by_hand.err().map(|e| e.to_string()).as_deref(), Some(asks));
+    assert_eq!(dav.requests().len(), 0, "{:?}", dav.requests());
+}
