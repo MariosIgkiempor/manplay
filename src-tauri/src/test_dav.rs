@@ -77,6 +77,9 @@ struct Shared {
     /// Requests seen, counted before the rules run: the first is 1.
     seen: AtomicUsize,
     rules: Mutex<Vec<Rule>>,
+    /// Held while a request changes the folder: as on a real server, which locks the paths of a
+    /// request, one `MOVE` with `Overwrite: F` of two at once finds the other's file there.
+    changing: Mutex<()>,
 }
 
 /// A running test server. Stops taking connections when dropped.
@@ -126,6 +129,7 @@ impl TestDav {
             log: Mutex::new(Vec::new()),
             seen: AtomicUsize::new(0),
             rules: Mutex::new(Vec::new()),
+            changing: Mutex::new(()),
         });
         let serving = Arc::downgrade(&shared);
         std::thread::Builder::new()
@@ -365,7 +369,13 @@ fn answer(shared: &Shared, stream: TcpStream) -> std::io::Result<()> {
             .iter()
             .find_map(|rule| rule(seen, request.method, &request.path))
     });
-    let response = failed.map_or_else(|| carry_out(&shared.root, &request), Response::status);
+    let response = failed.map_or_else(
+        || {
+            let _one_at_a_time = request.method.writes().then(|| shared.changing.lock());
+            carry_out(&shared.root, &request)
+        },
+        Response::status,
+    );
     if let Ok(mut log) = shared.log.lock() {
         log.push(Logged {
             method: request.method,
