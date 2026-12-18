@@ -104,7 +104,15 @@ from the `r2:` prefix of `tailnet`. The column itself does not change.
   `membership::check_format` and stop syncing library data.
 - A new `library_setting` entity goes in the op log. Its id is the setting's name and the newest
   edit wins. `ops::FORMAT` stays at 1.
-- Removed songs move to `.manplay/trash/<UTC date>/<old path>` and are deleted after 30 days.
+- Removed songs move to `.manplay/trash/<UTC date>/<removal>/<old path>` and are deleted after 30
+  days. `<removal>` is the time the song was deleted (UTC milliseconds) and the end of the ID of
+  the device that did it, so two removals of one path do not meet. `-2`, `-3`, … follows when the
+  same removal already put a file there. The old path is whole, so the file can be put back by
+  hand.
+- The `file` entity gets two fields. `removed: true` comes right before `present: false` when a
+  person deleted the song in the app: only then does it leave other devices without a question.
+  `trashed` says where in the trash the file is, or that there was none. Older builds skip both
+  and show the removal for review, as before.
 
 **Gap to close.** `sync_apply` does not read `library.json`, so an older build could still change
 song files after the update. That build only does so when someone presses **Sync**. The lock file
@@ -278,19 +286,37 @@ two devices. R2 checks need a test bucket.
 
 ### PR 7: removals reach every device
 
-- [ ] Depends on: PR 6. Review: yes.
-- [ ] Files: `libsync/files.rs`, `brake.rs`, new `sync/trash.rs`, `lib.rs`,
-      `recently-deleted.tsx`, `CLAUDE.md`.
-- [ ] Change: deleting a song in the app moves the remote copy to `.manplay/trash/`. Other devices
+- [x] Depends on: PR 6. Review: yes.
+- [x] Files: `libsync/files.rs`, new `libsync/removals.rs`, new `sync/trash.rs`, `sync.rs`,
+      `webdav.rs`, `r2.rs`, `recycle.rs`, `lib.rs`, `recently-deleted.tsx`, new
+      `held-removals.tsx`, `CLAUDE.md`.
+- [x] Change: deleting a song in the app moves the remote copy to `.manplay/trash/`. Other devices
       move their copy to the system Trash at their next sync. Recently deleted gets **Restore for
       everyone**.
-- [ ] Result: one delete, gone everywhere, and back everywhere with one press for 30 days. If a
+- [x] Result: one delete, gone everywhere, and back everywhere with one press for 30 days. If a
       device's Trash refuses the file, the file stays and a notice says why.
-- [ ] Unit: safety rules 4 to 7, 25 removals pass and 26 stop, and a song edited elsewhere after
-      the removal.
+- [x] Unit: safety rules 4 to 7, 25 removals pass and 26 stop, and a song edited elsewhere after
+      the removal. One function decides (`removals::decide`), tested with a table.
 - [ ] Live: delete and restore across two devices. Rename the library folder of one device while
       the app runs: nothing is removed anywhere.
+      Done: two and three databases and library folders of real WAV files against a local WebDAV
+      server, through the functions the app's commands and background workers call
+      (`sync/trash/tests.rs`), with a folder in place of the system Trash. Also there: the races
+      (edited, restored or added again before a device hears of the removal, 40 days offline, two
+      devices deleting one song, a stop between any two steps, a server that goes away).
+      Not run: two computers, the real macOS Trash and Recycle Bin, a real Tailscale share.
 - [ ] Perf: remove 25 songs. Record requests for each song on WebDAV and R2. Fails above 6.
+      WebDAV: 5.4 a song (136 more than a sync with nothing to do), each song in a folder of its
+      own. R2 has no move, so a song is a copy, a check and a delete: 5 requests in a unit test.
+      Not run against a bucket.
+
+What counts as "deleted in the app": moving songs to the Trash on the Files page, and moving one
+copy of a song to the Trash on the Duplicates page when no other copy of that audio is left. Every
+other way a song gets `present: false` has no `removed` mark and is asked about on each device: a
+file missing for 7 days, **Remove now** for missing files, a file written over with other audio,
+Undo of "Songs added", the extra copies the Duplicates page moves to the Trash together, and
+every removal an older build wrote. A library reset, another library folder, leaving the library and
+a destination that is empty or cannot be reached write nothing.
 
 ### PR 8: Remote Library and Backups pages
 
