@@ -1,15 +1,17 @@
-//! When Backups run: at launch, [`SETTLE`] after the library stops changing, every [`EVERY`], and
-//! when the user presses Back up now. One destination at a time, after any background read of the
-//! destinations, and never while a sync the user started runs: a run in progress gives way to it.
+//! When Backups run: at launch and [`SETTLE`] after the library stops changing, every [`EVERY`],
+//! and when the user presses Back up now. One destination at a time. Reads of the destinations
+//! and syncs the user starts go first: a run in progress gives way to them and goes on after.
 
 use std::collections::BTreeSet;
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use super::{BackupView, Progress, Run};
+use super::run::{GiveWay, Run, run};
+use super::{BackupView, Progress};
 use crate::AppState;
 use crate::db;
 use crate::error::Error;
@@ -18,170 +20,246 @@ use crate::error::Error;
 pub const SETTLE: Duration = Duration::from_secs(30);
 /// How often every Backup runs when nothing else asks.
 pub const EVERY: Duration = Duration::from_secs(10 * 60);
+/// How often a run that waits for something else looks whether it may start.
+const WAIT: Duration = Duration::from_secs(2);
+
+/// Database id of a destination.
+type TargetId = i64;
+
+/// A Backup's run began or ended (`backup-status`).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StatusChange {
+    target_id: TargetId,
+    running: bool,
+    /// The run put, moved or set aside something.
+    wrote: bool,
+}
 
 /// The Backups' schedule, kept in [`AppState`].
 #[derive(Default)]
 pub struct Worker {
-    /// When the library last changed, until the run after it settled.
-    changed: Mutex<Option<Instant>>,
-    /// Destinations the user asked to back up now.
-    asked: Mutex<BTreeSet<i64>>,
-    /// The destination being backed up now.
-    running: Mutex<Option<i64>>,
+    schedule: Mutex<Schedule>,
     wake: tokio::sync::Notify,
 }
 
-impl Worker {
-    /// The library changed: the Backups run once it has been still for [`SETTLE`].
-    pub fn library_changed(&self) {
-        if let Ok(mut changed) = self.changed.lock() {
-            *changed = Some(Instant::now());
-        }
-        self.wake.notify_one();
+#[derive(Default)]
+struct Schedule {
+    /// When the library last changed, until the round after it settled.
+    changed: Option<Instant>,
+    last_round: Option<Instant>,
+    /// Destinations to back up as soon as they can be, e.g. Back up now was pressed.
+    asked: BTreeSet<TargetId>,
+    running: Option<Running>,
+}
+
+struct Running {
+    target_id: TargetId,
+    /// The destination was removed or its folder changed: the run writes nothing more.
+    cancelled: bool,
+}
+
+impl Schedule {
+    /// Whether every Backup is due: the first time, every [`EVERY`], and once a change to the
+    /// library has been still for [`SETTLE`].
+    fn round_is_due(&self, now: Instant) -> bool {
+        self.until_round(now).is_zero()
     }
 
-    pub fn ask(&self, target_id: i64) {
-        if let Ok(mut asked) = self.asked.lock() {
-            asked.insert(target_id);
-        }
-        self.wake.notify_one();
-    }
-
-    pub fn running(&self) -> Option<i64> {
-        self.running.lock().ok().and_then(|r| *r)
-    }
-
-    fn set_running(&self, target_id: Option<i64>) {
-        if let Ok(mut running) = self.running.lock() {
-            *running = target_id;
-        }
-    }
-
-    /// Whether a change has been still for [`SETTLE`]; forgets it when it has.
-    fn settled(&self) -> bool {
-        let Ok(mut changed) = self.changed.lock() else {
-            return false;
-        };
-        let settled = changed.is_some_and(|at| at.elapsed() >= SETTLE);
-        if settled {
-            *changed = None;
-        }
-        settled
-    }
-
-    fn take_asked(&self) -> BTreeSet<i64> {
-        self.asked
-            .lock()
-            .map(|mut a| std::mem::take(&mut *a))
-            .unwrap_or_default()
-    }
-
-    /// Until the next round, or until a change settles.
-    fn next_wake(&self, last_round: Instant) -> Duration {
-        let round = EVERY.saturating_sub(last_round.elapsed());
+    fn until_round(&self, now: Instant) -> Duration {
+        let round = self.last_round.map_or(Duration::ZERO, |at| {
+            EVERY.saturating_sub(now.saturating_duration_since(at))
+        });
         let settle = self
             .changed
-            .lock()
-            .ok()
-            .and_then(|c| *c)
-            .map(|at| SETTLE.saturating_sub(at.elapsed()));
-        settle.map_or(round, |s| s.min(round))
+            .map(|at| SETTLE.saturating_sub(now.saturating_duration_since(at)));
+        match settle {
+            Some(settle) if self.last_round.is_some() => settle.min(round),
+            Some(settle) => settle,
+            None => round,
+        }
+    }
+
+    fn start_round(&mut self, now: Instant) {
+        self.changed = None;
+        self.last_round = Some(now);
     }
 }
 
-/// The Backups to run now, in id order.
-fn backups(state: &AppState) -> Vec<i64> {
-    let Ok(conn) = state.db.lock() else {
-        return Vec::new();
-    };
-    db::get_targets(&conn, None)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(db::SyncTarget::is_backup)
-        .map(|t| t.id)
-        .collect()
+impl Worker {
+    fn with<T: Default>(&self, work: impl FnOnce(&mut Schedule) -> T) -> T {
+        self.schedule
+            .lock()
+            .map(|mut schedule| work(&mut schedule))
+            .unwrap_or_default()
+    }
+
+    /// The library changed: the Backups run once it has been still for [`SETTLE`].
+    pub fn library_changed(&self) {
+        self.with(|s| s.changed = Some(Instant::now()));
+        self.wake.notify_one();
+    }
+
+    /// Backs up one destination as soon as it can be.
+    pub fn ask(&self, target_id: TargetId) {
+        self.with(|s| s.asked.insert(target_id));
+        self.wake.notify_one();
+    }
+
+    /// The destination is removed, or is a Backup no more: a run of it stops where it is.
+    pub fn forget(&self, target_id: TargetId) {
+        self.with(|s| {
+            s.asked.remove(&target_id);
+            if let Some(running) = s.running.as_mut().filter(|r| r.target_id == target_id) {
+                running.cancelled = true;
+            }
+        });
+    }
+
+    /// The destination is in another folder now: a run of it stops, and a new one starts there.
+    pub fn restart(&self, target_id: TargetId) {
+        self.forget(target_id);
+        self.ask(target_id);
+    }
+
+    /// The destination is being backed up, or is next.
+    pub fn is_running(&self, target_id: TargetId) -> bool {
+        self.with(|s| {
+            s.asked.contains(&target_id)
+                || s.running.as_ref().is_some_and(|r| r.target_id == target_id)
+        })
+    }
+
+    fn start(&self, target_id: TargetId) {
+        self.with(|s| {
+            s.asked.remove(&target_id);
+            s.running = Some(Running {
+                target_id,
+                cancelled: false,
+            });
+        });
+    }
+
+    fn end(&self) {
+        self.with(|s| s.running = None);
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.with(|s| s.running.as_ref().is_some_and(|r| r.cancelled))
+    }
+}
+
+/// The Backups there are, in id order.
+fn backups(state: &AppState) -> Result<Vec<db::SyncTarget>, Error> {
+    let conn = state.db.lock().map_err(|_| Error::Lock)?;
+    let mut targets = db::get_targets(&conn, None)?;
+    targets.retain(db::SyncTarget::is_backup);
+    Ok(targets)
+}
+
+/// What a run gives way to: at once to a sync the user started, and once the file it is copying
+/// is there to a background read. Reads come round every ten minutes, so cutting a copy short for
+/// each would keep a big file on a slow connection from ever arriving.
+fn give_way(state: &AppState) -> GiveWay {
+    if state.backups.is_cancelled() || state.syncing.load(Ordering::SeqCst) {
+        GiveWay::Now
+    } else if state.scans.lock().is_ok_and(|scans| scans.is_busy()) {
+        GiveWay::AfterThisFile
+    } else {
+        GiveWay::No
+    }
 }
 
 /// Runs the Backups for as long as the app runs.
 pub async fn work(app: AppHandle) {
+    // A device that streams every song has no files to copy.
+    if crate::device::this().streams_everything() {
+        return;
+    }
     let state = app.state::<AppState>();
-    let mut last_round: Option<Instant> = None;
+    // Launch counts as a change, so the app starts up before its Backups do.
+    state.backups.library_changed();
     loop {
-        let mut due = state.backups.take_asked();
-        let round_due = last_round.is_none_or(|at| at.elapsed() >= EVERY);
-        if state.backups.settled() || round_due {
-            last_round = Some(Instant::now());
-            due.extend(backups(&state));
+        let now = Instant::now();
+        let (round, asked, wait) = state.backups.with(|s| {
+            let round = s.round_is_due(now);
+            if round {
+                s.start_round(now);
+            }
+            (round, s.asked.clone(), s.until_round(now))
+        });
+        let due: BTreeSet<TargetId> = if round {
+            let all = backups(&state).unwrap_or_else(|e| {
+                log::warn!("could not read the Backups: {e}");
+                Vec::new()
+            });
+            asked.into_iter().chain(all.iter().map(|t| t.id)).collect()
+        } else {
+            asked
+        };
+        if due.is_empty() {
+            let _ = tokio::time::timeout(wait, state.backups.wake.notified()).await;
         }
         for id in due {
             run_one(&app, &state, id).await;
         }
-        let wait = state
-            .backups
-            .next_wake(last_round.unwrap_or_else(Instant::now));
-        let _ = tokio::time::timeout(wait, state.backups.wake.notified()).await;
     }
 }
 
-/// One run of one Backup, when it still is one and its service is on.
-async fn run_one(app: &AppHandle, state: &AppState, target_id: i64) {
-    while state.syncing.load(Ordering::SeqCst) {
-        tokio::time::sleep(Duration::from_secs(2)).await;
+/// One run of one Backup, when it still is one.
+async fn run_one(app: &AppHandle, state: &AppState, target_id: TargetId) {
+    while give_way(state) != GiveWay::No {
+        tokio::time::sleep(WAIT).await;
     }
     let _io = state.destination_io.lock().await;
-    let target = state.db.lock().ok().and_then(|conn| {
-        db::get_targets(&conn, None)
-            .ok()?
-            .into_iter()
-            .find(|t| t.id == target_id && t.is_backup())
-    });
-    let Some(target) = target else {
-        return;
-    };
-    let owner = match crate::lock_owner(state) {
-        Ok(owner) => owner,
-        Err(e) => {
-            log::warn!("backup {target_id}: {e}");
+    let target = backups(state)
+        .ok()
+        .and_then(|all| all.into_iter().find(|t| t.id == target_id));
+    let owner = crate::lock_owner(state);
+    let (target, owner) = match (target, owner) {
+        (Some(target), Ok(owner)) => (target, owner),
+        (target, owner) => {
+            if let (Some(_), Err(e)) = (target, owner) {
+                log::warn!("backup {target_id}: {e}");
+            }
+            state.backups.forget(target_id);
             return;
         }
     };
-    state.backups.set_running(Some(target_id));
-    let _ = app.emit("backup-status", target_id);
+    state.backups.start(target_id);
+    let status = |running: bool, wrote: bool| {
+        let change = StatusChange {
+            target_id,
+            running,
+            wrote,
+        };
+        let _ = app.emit("backup-status", change);
+    };
+    status(true, false);
     let progress = |p: &Progress| {
         let _ = app.emit("backup-progress", p);
     };
-    let stop = || state.syncing.load(Ordering::SeqCst);
-    let run = Run {
+    let last = run(&Run {
         client: &state.scan_http,
+        uploads: &state.http,
         db: &state.db,
         target: &target,
         owner: &owner,
         scratch: &state.data_dir.join("backup-scratch"),
         now: crate::unix_now(),
         progress: &progress,
-        stop: &stop,
-    };
-    let last = super::run(&run).await;
-    state.backups.set_running(None);
-    // The status bar's job ends however the run did.
-    let _ = app.emit(
-        "backup-progress",
-        Progress {
-            target_id,
-            done: 1,
-            total: 1,
-            failed: last.as_ref().map_or(0, |l| l.failed),
-            current: String::new(),
-        },
-    );
-    let _ = app.emit("backup-status", target_id);
-    match last {
-        Some(last) if last.touched() => {
-            tauri::async_runtime::spawn(crate::jellyfin_after_sync(app.clone(), vec![target_id]));
-        }
-        Some(_) => {}
-        // Gave way to a sync: back up again once it is done.
-        None => state.backups.ask(target_id),
+        give_way: &|| give_way(state),
+    })
+    .await;
+    let cancelled = state.backups.is_cancelled();
+    state.backups.end();
+    let wrote = last.as_ref().is_some_and(super::LastRun::wrote_songs);
+    if last.is_none() && !cancelled {
+        state.backups.ask(target_id);
+    }
+    status(false, wrote);
+    if wrote {
+        tauri::async_runtime::spawn(crate::jellyfin_after_sync(app.clone(), vec![target_id]));
     }
 }
 
@@ -191,22 +269,29 @@ fn db_of<'a>(
     state.db.lock().map_err(|_| Error::Lock)
 }
 
-/// How a Backup stands, for its page.
+/// How every Backup stands, in id order.
 #[tauri::command]
-pub fn backup_view(state: State<'_, AppState>, target_id: i64) -> Result<BackupView, Error> {
-    let running = state.backups.running() == Some(target_id);
-    super::view(&*db_of(&state)?, target_id, running)
+pub fn backup_views(state: State<'_, AppState>) -> Result<Vec<BackupView>, Error> {
+    let targets = backups(&state)?;
+    let conn = db_of(&state)?;
+    targets
+        .iter()
+        .map(|t| super::view(&conn, t.id, state.backups.is_running(t.id)))
+        .collect()
 }
 
 /// Backs up one destination as soon as it can.
 #[tauri::command]
-pub fn backup_now(state: State<'_, AppState>, target_id: i64) {
+pub fn backup_now(state: State<'_, AppState>, target_id: TargetId) {
     state.backups.ask(target_id);
 }
 
 /// Lets the removals the last run held go through, and runs again.
 #[tauri::command]
-pub fn backup_allow_removals(state: State<'_, AppState>, target_id: i64) -> Result<usize, Error> {
+pub fn backup_allow_removals(
+    state: State<'_, AppState>,
+    target_id: TargetId,
+) -> Result<usize, Error> {
     let count = super::allow_removals(&*db_of(&state)?, target_id)?;
     state.backups.ask(target_id);
     Ok(count)
@@ -214,13 +299,56 @@ pub fn backup_allow_removals(state: State<'_, AppState>, target_id: i64) -> Resu
 
 /// Makes a destination that has no role yet a Backup of this device, and backs it up.
 #[tauri::command]
-pub fn choose_backup(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    target_id: i64,
-) -> Result<(), Error> {
+pub fn choose_backup(state: State<'_, AppState>, target_id: TargetId) -> Result<(), Error> {
+    crate::needs_library_folder()?;
     db::choose_backup(&*db_of(&state)?, target_id)?;
     state.backups.ask(target_id);
-    let _ = app.emit("sync-scan", ());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_round_is_due_at_launch_once_settled_then_every_ten_minutes() {
+        let start = Instant::now();
+        let after = |secs: u64| start + Duration::from_secs(secs);
+        // (changed, last round, asked at, due in), all in seconds since the start.
+        let cases = [
+            ("just launched", Some(0), None, 0, 30),
+            ("launched half a minute ago", Some(0), None, 30, 0),
+            ("a round just ended", None, Some(0), 0, 600),
+            ("ten minutes after a round", None, Some(0), 600, 0),
+            ("a change settling", Some(100), Some(0), 110, 20),
+            ("changes that go on", Some(590), Some(0), 600, 0),
+        ];
+        for (case, changed, last_round, now, due_in) in cases {
+            let schedule = Schedule {
+                changed: changed.map(after),
+                last_round: last_round.map(after),
+                ..Schedule::default()
+            };
+            assert_eq!(
+                schedule.until_round(after(now)),
+                Duration::from_secs(due_in),
+                "{case}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_removed_destination_stops_its_run_and_is_not_asked_again() {
+        let worker = Worker::default();
+        worker.ask(1);
+        worker.start(2);
+        assert!(worker.is_running(1) && worker.is_running(2) && !worker.is_running(3));
+        worker.forget(1);
+        assert!(!worker.is_running(1));
+        assert!(!worker.is_cancelled(), "another destination's run goes on");
+        worker.restart(2);
+        assert!(worker.is_cancelled());
+        worker.end();
+        assert!(worker.is_running(2), "asked to run again in its new folder");
+    }
 }

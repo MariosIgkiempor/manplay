@@ -61,8 +61,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS sync_targets_one_remote_library
 
 -- Every file this device put on a Backup (backup.rs), so a run tells its own files from anyone
 -- else's. rel is the path below the backup folder, '/'-separated; track_id the song it was copied
--- from, NULL once the song left the library; size, local_modified and identity what the song's
--- file was then; version what the destination said of the file the last time it was listed.
+-- from, NULL once it is no song's; size, local_modified and identity what the song's file was then;
+-- version what the destination said of the file the last time it was listed; gone_since when a run
+-- first found the file without a song, 0 when the user deleted the song in the app.
 CREATE TABLE IF NOT EXISTS backup_files (
     target_id      INTEGER NOT NULL REFERENCES sync_targets(id) ON DELETE CASCADE,
     rel            TEXT NOT NULL,
@@ -71,8 +72,11 @@ CREATE TABLE IF NOT EXISTS backup_files (
     size           INTEGER NOT NULL,
     local_modified INTEGER NOT NULL,
     version        TEXT,
+    gone_since     INTEGER,
     PRIMARY KEY (target_id, rel)
 );
+
+CREATE INDEX IF NOT EXISTS backup_files_track ON backup_files(track_id);
 
 -- How each Backup stands: the version of .manplay/backup.json this device last read as its own,
 -- the last run (JSON of backup::LastRun), how many removals the user let through, and when the

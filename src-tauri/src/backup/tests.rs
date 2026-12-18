@@ -10,7 +10,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, params};
 
-use super::{BackupStatus, LastRun, Progress, Run, claim, database, keep, store};
+use super::run::{GiveWay, Run, run};
+use super::{BackupStatus, LastRun, Progress, claim, database, keep, store};
 use crate::db::{self, SyncTarget};
 use crate::sync::lock::{DeviceId, Owner};
 use crate::test_dav::{Method, TestDav};
@@ -217,20 +218,27 @@ impl Bench {
     }
 
     async fn run_at(&self, now: i64) -> Option<LastRun> {
-        self.run_with(now, &|| false).await
+        self.run_with(now, &|| GiveWay::No, &|_| {}).await
     }
 
-    async fn run_with(&self, now: i64, stop: &(dyn Fn() -> bool + Sync)) -> Option<LastRun> {
+    /// Runs, asking `give_way` whether to stop and telling `progress` of each step.
+    async fn run_with(
+        &self,
+        now: i64,
+        give_way: &(dyn Fn() -> GiveWay + Sync),
+        progress: &(dyn Fn(&Progress) + Sync),
+    ) -> Option<LastRun> {
         let scratch = self.dir.join("scratch");
-        super::run(&Run {
+        run(&Run {
             client: &self.client,
+            uploads: &reqwest::Client::new(),
             db: &self.db,
             target: &self.target,
             owner: &self.owner,
             scratch: &scratch,
             now,
-            progress: &|_: &Progress| {},
-            stop,
+            progress,
+            give_way,
         })
         .await
     }
@@ -303,6 +311,10 @@ impl Bench {
                 .collect(),
         }
     }
+}
+
+fn is_song(rel: &str) -> bool {
+    Path::new(rel).extension().is_some_and(|e| e == "wav")
 }
 
 /// Requests that wrote to a song's file (not `.manplay/`).
@@ -720,9 +732,9 @@ async fn a_run_stopped_anywhere_and_run_again_ends_the_same() {
         let checks = AtomicUsize::new(0);
         let counted = || {
             checks.fetch_add(1, Ordering::SeqCst);
-            false
+            GiveWay::No
         };
-        b.run_with(NOW, &counted).await.expect("ran");
+        b.run_with(NOW, &counted, &|_| {}).await.expect("ran");
         (b.settled(), dav.count(), checks.load(Ordering::SeqCst))
     };
     assert_eq!(want.songs.len(), 4);
@@ -757,9 +769,15 @@ async fn a_run_stopped_anywhere_and_run_again_ends_the_same() {
         let b = Bench::new(&dav, "dev-a", "stop");
         library(&b);
         let seen = AtomicUsize::new(0);
-        let give_way = || seen.fetch_add(1, Ordering::SeqCst) >= k;
+        let give_way = || {
+            if seen.fetch_add(1, Ordering::SeqCst) < k {
+                GiveWay::No
+            } else {
+                GiveWay::Now
+            }
+        };
         assert_eq!(
-            b.run_with(NOW, &give_way).await,
+            b.run_with(NOW, &give_way, &|_| {}).await,
             None,
             "gave way at check {k}"
         );
@@ -793,11 +811,7 @@ async fn files_it_did_not_put_there_are_left_alone() {
     );
 
     let run = b.backed_up(NOW).await;
-    assert_eq!(
-        (run.foreign, run.foreign_bytes),
-        (2, theirs.len() as u64 + 5),
-        "{run:?}"
-    );
+    assert_eq!((run.foreign, run.foreign_songs), (2, 1), "{run:?}");
     assert_eq!((run.uploaded, run.replaced), (1, 1), "{run:?}");
     assert!(
         !song_writes(&dav, Method::Put)
@@ -911,6 +925,309 @@ async fn the_database_is_copied_once_a_day_when_it_changed() {
         )
         .expect("count");
     assert_eq!(renamed, 1);
+}
+
+/// The library read again from nothing (Reset library) removes nothing: not while its songs are
+/// away, and not when they come back as new records.
+#[tokio::test]
+async fn a_library_read_again_from_nothing_removes_nothing() {
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let b = Bench::new(&dav, "dev-a", "reset");
+    three_songs(&b);
+    b.backed_up(NOW).await;
+    b.backed_up(NOW + 60).await;
+
+    db::clear_tracks(&b.conn()).expect("reset");
+    dav.reset_log();
+    let empty = b.backed_up(NOW + 120).await;
+    assert_eq!((empty.removed, empty.held), (0, 3), "{empty:?}");
+    b.scan();
+    let back = b.backed_up(NOW + 180).await;
+    assert!(!back.wrote_songs(), "{back:?}");
+    assert_eq!(dav.writes(), Vec::new());
+    assert_eq!(
+        super::view(&b.conn(), b.target.id, false)
+            .expect("view")
+            .songs_held,
+        3
+    );
+
+    // A song whose record is gone for good is a removal once the grace period ended.
+    b.conn()
+        .execute("DELETE FROM tracks WHERE path LIKE '%03 Three.wav'", [])
+        .expect("gone");
+    std::fs::remove_file(b.library.join("Other/03 Three.wav")).expect("delete");
+    b.backed_up(NOW + 240).await;
+    assert_eq!(b.backed_up(NOW + 6 * DAY).await.removed, 0);
+    assert_eq!(b.backed_up(NOW + 8 * DAY).await.removed, 1);
+}
+
+/// The first run over a destination that was kept in sync both ways ("Files only") takes the
+/// files as they are: nothing is copied again, and what an earlier read knows is not read again.
+#[tokio::test]
+async fn a_files_only_destination_becomes_a_backup_without_copying_again() {
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let b = Bench::new(&dav, "dev-a", "files-only");
+    three_songs(&b);
+    for (rel, bytes) in b.library_files() {
+        write_at(&b.on_server(&rel), &bytes, NOW - 2 * DAY);
+    }
+    let listed = crate::sync::list_remote(&b.client, &b.target)
+        .await
+        .expect("list");
+    let version = |rel: &str| {
+        let file = listed.iter().find(|f| f.rel.join("/") == rel);
+        file.and_then(|f| f.version.clone()).expect("version")
+    };
+    // One song was synced both ways, another's file was read by a review, the third is unknown.
+    let synced = "Artist/Album/01 One.wav";
+    let synced_id = b.track_id(synced);
+    b.conn()
+        .execute(
+            "INSERT INTO synced_files (target_id, track_id, size, synced_at) VALUES (?1, ?2, 1, 1)",
+            params![b.target.id, synced_id],
+        )
+        .expect("synced");
+    let base = db::Base {
+        local_sig: "sig".to_owned(),
+        remote_sig: "sig".to_owned(),
+        tags: None,
+        exact: Some(db::Exact {
+            content: "content".to_owned(),
+            local_modified: NOW - DAY,
+            remote_version: Some(version(synced)),
+        }),
+    };
+    db::store_bases(&mut b.conn(), b.target.id, &[(synced_id, base)]).expect("base");
+    let read = "Artist/Album/02 Two.wav";
+    let size = std::fs::metadata(b.library.join(read)).expect("size").len();
+    let signature = crate::sync::local_signature(&b.library.join(read), size)
+        .await
+        .expect("signature");
+    db::replace_remote_signatures(
+        &mut b.conn(),
+        b.target.id,
+        &[crate::sync::RemoteSignature {
+            path: read.to_owned(),
+            size,
+            version: version(read),
+            signature,
+        }],
+    )
+    .expect("signatures");
+    dav.reset_log();
+
+    let first = b.backed_up(NOW).await;
+    assert!(!first.wrote_songs(), "{first:?}");
+    for method in [Method::Put, Method::Move, Method::Delete] {
+        assert_eq!(
+            song_writes(&dav, method),
+            Vec::<String>::new(),
+            "{method:?}"
+        );
+    }
+    let read_songs: Vec<String> = dav
+        .requests()
+        .into_iter()
+        .filter(|r| r.method == Method::Get && is_song(&r.joined()))
+        .map(|r| r.path.last().cloned().unwrap_or_default())
+        .collect();
+    assert!(
+        read_songs.iter().all(|name| name == "03 Three.wav"),
+        "{read_songs:?}"
+    );
+    let view = super::view(&b.conn(), b.target.id, false).expect("view");
+    assert_eq!(view.songs_held, 3);
+}
+
+/// An upload may take longer than the destination may stay silent on a read.
+#[tokio::test]
+async fn a_slow_upload_goes_through() {
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let mut b = Bench::new(&dav, "dev-a", "slow");
+    b.client = reqwest::Client::builder()
+        .read_timeout(Duration::from_millis(400))
+        .build()
+        .expect("client");
+    three_songs(&b);
+    dav.fail_when(|_, method, path| {
+        if method == Method::Put && path.iter().any(|s| s.contains("01 One")) {
+            std::thread::sleep(Duration::from_millis(900));
+        }
+        None
+    });
+    let run = b.backed_up(NOW).await;
+    assert_eq!((run.uploaded, run.failed), (3, 0), "{run:?}");
+}
+
+/// A sync the user starts need not wait for the file being copied; a background read does.
+#[tokio::test]
+async fn a_run_gives_way_at_once_or_after_the_file() {
+    for (give_way, copied) in [(GiveWay::Now, 0), (GiveWay::AfterThisFile, 1)] {
+        let dav = TestDav::start();
+        let _here = dav.serve_here();
+        let b = Bench::new(&dav, "dev-a", "give-way");
+        three_songs(&b);
+        dav.fail_when(|_, method, path| {
+            if method == Method::Put && path.iter().any(|s| s.ends_with(".wav.part")) {
+                std::thread::sleep(Duration::from_secs(1));
+            }
+            None
+        });
+        let copying = std::sync::atomic::AtomicBool::new(false);
+        let asked = || {
+            if copying.load(Ordering::SeqCst) {
+                give_way
+            } else {
+                GiveWay::No
+            }
+        };
+        let run = b
+            .run_with(NOW, &asked, &|_| copying.store(true, Ordering::SeqCst))
+            .await;
+        // The first step is already past its check when it tells of itself.
+        assert_eq!(run, None, "{give_way:?}");
+        let whole = b.songs_on_backup().into_keys();
+        assert_eq!(
+            whole.filter(|rel| is_song(rel)).count(),
+            copied,
+            "{give_way:?}"
+        );
+        assert!(
+            !b.manplay().contains_key("sync.lock"),
+            "{give_way:?}: the lock is given back"
+        );
+        dav.clear_faults();
+        // The server may still be writing what it got of the copy that was cut short.
+        tokio::time::sleep(Duration::from_millis(1_200)).await;
+        b.backed_up(NOW + 60).await;
+        assert_eq!(b.songs_on_backup(), b.library_files(), "{give_way:?}");
+    }
+}
+
+/// The library's drive going away in the middle of a run takes nothing off the Backup: the old
+/// file is set aside only once the new one can be read.
+#[tokio::test]
+async fn a_drive_unplugged_during_a_run_takes_nothing_off_the_backup() {
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let b = Bench::new(&dav, "dev-a", "unplugged");
+    three_songs(&b);
+    b.backed_up(NOW).await;
+    b.backed_up(NOW + 60).await;
+    let before = b.songs_on_backup();
+    b.add("Artist/Album/01 One.wav", 41);
+    b.add("Artist/Album/02 Two.wav", 42);
+    b.scan();
+
+    let away = b.dir.join("Music-away");
+    let unplug = |_: &Progress| {
+        let _ = std::fs::rename(&b.library, &away);
+    };
+    let run = b
+        .run_with(NOW + 120, &|| GiveWay::No, &unplug)
+        .await
+        .expect("ran");
+    assert_eq!((run.replaced, run.failed), (0, 0), "{run:?}");
+    assert_eq!(b.songs_on_backup(), before);
+
+    std::fs::rename(&away, &b.library).expect("plug back");
+    let again = b.backed_up(NOW + 180).await;
+    assert_eq!(again.replaced, 2, "{again:?}");
+    assert_eq!(b.songs_on_backup(), b.library_files());
+}
+
+/// Someone starts a shared library in the Backup's folder while a run is listing it: the run sees
+/// it under the lock and copies nothing.
+#[tokio::test]
+async fn a_library_started_in_the_folder_during_a_run_stops_it() {
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let b = Bench::new(&dav, "dev-a", "started");
+    three_songs(&b);
+    b.backed_up(NOW).await;
+    b.add("New/new.wav", 9);
+    b.scan();
+    let library_json = b.on_server(".manplay/library.json");
+    dav.reset_log();
+    dav.fail_when(move |_, _, path| {
+        if path.iter().any(|s| s.starts_with("sync.lock")) && !library_json.exists() {
+            write_at(&library_json, b"{}", NOW);
+        }
+        None
+    });
+
+    let run = b.run_at(NOW + 60).await.expect("ran");
+    assert_eq!(run.outcome, BackupStatus::HoldsSharedLibrary);
+    assert_eq!(song_writes(&dav, Method::Put), Vec::<String>::new());
+    assert!(
+        !b.manplay().contains_key("sync.lock"),
+        "the lock is given back"
+    );
+}
+
+/// A destination pointed at another folder starts over there, and leaves the old one as it is.
+#[tokio::test]
+async fn a_backup_moved_to_another_folder_starts_over_there() {
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let mut b = Bench::new(&dav, "dev-a", "before");
+    three_songs(&b);
+    b.backed_up(NOW).await;
+    let before = files_below(&b.folder);
+
+    let path = ["Backups".to_owned(), "after".to_owned()];
+    db::set_target_path(&mut b.conn(), b.target.id, &path).expect("path");
+    let target = db::get_targets(&b.conn(), Some(&[b.target.id])).expect("targets");
+    b.target = target.into_iter().next().expect("target");
+    assert!(b.target.is_backup(), "it stays a Backup");
+    let old = std::mem::replace(&mut b.folder, dav.disk(&["tn", "box", "Backups", "after"]));
+    std::fs::create_dir_all(&b.folder).expect("folder");
+
+    let run = b.backed_up(NOW + 60).await;
+    assert_eq!(run.uploaded, 3, "{run:?}");
+    assert_eq!(b.songs_on_backup(), b.library_files());
+    assert_eq!(files_below(&old), before);
+}
+
+/// A destination removed in the middle of a run: the run stops, gives its lock back and leaves
+/// nothing about it in the database.
+#[tokio::test]
+async fn a_destination_removed_during_a_run_ends_it() {
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let b = Bench::new(&dav, "dev-a", "removed");
+    three_songs(&b);
+    let removed = std::sync::atomic::AtomicBool::new(false);
+    let remove = |_: &Progress| {
+        db::remove_target(&b.conn(), b.target.id).expect("remove");
+        removed.store(true, Ordering::SeqCst);
+    };
+    let asked = || {
+        if removed.load(Ordering::SeqCst) {
+            GiveWay::Now
+        } else {
+            GiveWay::No
+        }
+    };
+    b.run_with(NOW, &asked, &remove).await;
+    assert!(
+        !b.manplay().contains_key("sync.lock"),
+        "the lock is given back"
+    );
+    let left: i64 = b
+        .conn()
+        .query_row(
+            "SELECT (SELECT COUNT(*) FROM backup_files) + (SELECT COUNT(*) FROM backup_state)
+                  + (SELECT COUNT(*) FROM sync_runs)",
+            [],
+            |r| r.get(0),
+        )
+        .expect("count");
+    assert_eq!(left, 0);
 }
 
 /// A run with nothing to do writes nothing, takes no lock, and reads no more than the quick read

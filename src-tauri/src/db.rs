@@ -748,8 +748,11 @@ CREATE TABLE IF NOT EXISTS backup_files (
     size           INTEGER NOT NULL,
     local_modified INTEGER NOT NULL,
     version        TEXT,
+    gone_since     INTEGER,
     PRIMARY KEY (target_id, rel)
 );
+
+CREATE INDEX IF NOT EXISTS backup_files_track ON backup_files(track_id);
 
 CREATE TABLE IF NOT EXISTS backup_state (
     target_id        INTEGER PRIMARY KEY REFERENCES sync_targets(id) ON DELETE CASCADE,
@@ -2875,6 +2878,9 @@ pub fn set_target_path(conn: &mut Connection, id: i64, path: &[String]) -> Resul
         tx.execute("DELETE FROM stale_remote WHERE target_id = ?1", params![id])?;
         // Ignored paths were relative to the old folder.
         tx.execute("DELETE FROM sync_ignored WHERE target_id = ?1", params![id])?;
+        // A Backup starts again in the new folder; the old one keeps what it holds.
+        tx.execute("DELETE FROM backup_files WHERE target_id = ?1", params![id])?;
+        tx.execute("DELETE FROM backup_state WHERE target_id = ?1", params![id])?;
     }
     tx.commit()?;
     Ok(())
@@ -4295,8 +4301,9 @@ pub fn audio_fp_of(conn: &Connection, track_id: i64) -> Result<Option<String>, E
 
 /// The audio print of every song that has one, by row id.
 pub fn audio_prints(conn: &Connection) -> Result<HashMap<i64, String>, Error> {
-    let mut stmt = conn
-        .prepare("SELECT id, audio_fp FROM tracks WHERE audio_fp IS NOT NULL AND audio_fp <> ''")?;
+    let mut stmt = conn.prepare(
+        "SELECT id, audio_fp FROM tracks WHERE audio_fp IS NOT NULL AND audio_fp <> ''",
+    )?;
     Ok(stmt
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<Result<_, _>>()?)
