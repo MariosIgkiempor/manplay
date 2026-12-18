@@ -352,10 +352,7 @@ impl<'a> Backend<'a> {
     pub(crate) async fn rename(&self, from: &[String], to: &[String]) -> Result<(), Error> {
         match self {
             Self::Dav(c) => webdav::move_file(c, from, to, false).await,
-            Self::R2(c, r) => {
-                r.copy(c, from, to).await?;
-                r.delete(c, from).await
-            }
+            Self::R2(c, r) => crate::r2::rename(&(r, *c), from, to).await,
         }
     }
 
