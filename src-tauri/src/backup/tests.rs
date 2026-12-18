@@ -1112,6 +1112,31 @@ async fn a_run_gives_way_at_once_or_after_the_file() {
     }
 }
 
+/// Background work that always waits (a read every ten minutes, songs syncing on their own) makes
+/// a run give way, never start over: the listing is kept until it is used, and every run gets at
+/// least one file further.
+#[tokio::test]
+async fn a_run_that_always_has_to_give_way_still_gets_further_each_time() {
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let b = Bench::new(&dav, "dev-a", "waited-for");
+    three_songs(&b);
+    for run in 1..=2 {
+        let last = b
+            .run_with(NOW + run, &|| GiveWay::AfterThisFile, &|_| {})
+            .await;
+        assert_eq!(last, None, "run {run} gives way");
+        let there = b.songs_on_backup().len();
+        assert_eq!(i64::try_from(there), Ok(run), "songs after run {run}");
+    }
+    let last = b
+        .run_with(NOW + 3, &|| GiveWay::AfterThisFile, &|_| {})
+        .await
+        .expect("nothing is left to give way over");
+    assert_eq!(last.outcome, BackupStatus::UpToDate, "{last:?}");
+    assert_eq!(b.songs_on_backup(), b.library_files());
+}
+
 /// The library's drive going away in the middle of a run takes nothing off the Backup: the old
 /// file is set aside only once the new one can be read.
 #[tokio::test]

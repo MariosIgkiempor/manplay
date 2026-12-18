@@ -54,16 +54,26 @@ pub struct Run<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GiveWay {
     No,
-    /// Once the file being copied is there.
+    /// Once the file being copied is there. A run copies at least one file before it gives way
+    /// like this: cut off before that, it would read the whole folder again the next time and
+    /// get no further.
     AfterThisFile,
     /// In the middle of whatever it is doing.
     Now,
 }
 
 impl Run<'_> {
-    /// Between two steps: whether to stop here.
-    fn should_stop(&self) -> bool {
-        (self.give_way)() != GiveWay::No
+    fn must_stop_now(&self) -> bool {
+        (self.give_way)() == GiveWay::Now
+    }
+
+    /// Whether to stop before the next step, `done` steps into this run.
+    fn should_stop_after(&self, done: usize) -> bool {
+        match (self.give_way)() {
+            GiveWay::No => false,
+            GiveWay::AfterThisFile => done > 0,
+            GiveWay::Now => true,
+        }
     }
 }
 
@@ -216,7 +226,7 @@ impl Listing {
         let mut out = Vec::new();
         let mut folders: Vec<RelPath> = vec![Vec::new()];
         while let Some(rel) = folders.pop() {
-            if r.should_stop() {
+            if r.must_stop_now() {
                 return Err(Halt::Stopped);
             }
             let entries = backend.list_dir(&sync::dest_of(base, &rel)).await;
@@ -314,7 +324,7 @@ impl Old {
 }
 
 async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt> {
-    if r.should_stop() {
+    if r.must_stop_now() {
         return Err(Halt::Stopped);
     }
     let id = r.target.id;
@@ -638,7 +648,7 @@ impl Writer<'_, '_> {
         let total = steps.len();
         let mut in_a_row = 0;
         for (done, step) in steps.into_iter().enumerate() {
-            if self.r.should_stop() {
+            if self.r.should_stop_after(done) {
                 return Err(Halt::Stopped);
             }
             let label = self.label(step);
@@ -818,7 +828,7 @@ impl Writer<'_, '_> {
         let stopped = async {
             loop {
                 tokio::time::sleep(STOP_CHECK).await;
-                if (self.r.give_way)() == GiveWay::Now {
+                if self.r.must_stop_now() {
                     return;
                 }
             }
