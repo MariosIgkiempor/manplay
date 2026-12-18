@@ -1,24 +1,31 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LEAVE_MOTION, reducedMotion, TRAVEL_MOTION } from "#/lib/motion.ts";
+import { draggedTo, follow, snapBack, useTouchSwipe } from "#/lib/use-touch-swipe.ts";
 import { cn } from "#/lib/utils.ts";
 
 const BELOW = { translate: "0 100%" };
 const IN_PLACE = { translate: "0 0" };
 
+/** How far a sheet is pulled down for letting go to close it. */
+const PULL_TO_CLOSE = 120;
+
 /**
  * A page of its own that rises over the app, or over the part `className` puts it in, and sinks
- * away again. What it holds stays while
- * it sinks, and `onClosed` says when it has gone.
+ * away again. Pulled down, from its top or from a list at its top, it follows the finger, and
+ * `onDismiss` asks for it to close. What it holds stays while it sinks, and `onClosed` says when
+ * it has gone.
  */
 export function PhoneSheet({
 	open,
 	label,
+	onDismiss,
 	onClosed,
 	className,
 	children,
 }: {
 	open: boolean;
 	label: string;
+	onDismiss: () => void;
 	onClosed: () => void;
 	className?: string;
 	children: ReactNode;
@@ -26,11 +33,21 @@ export function PhoneSheet({
 	const sheet = useRef<HTMLElement>(null);
 	const closed = useRef(onClosed);
 	closed.current = onClosed;
+	useTouchSwipe(sheet, {
+		ways: ["down"],
+		distance: PULL_TO_CLOSE,
+		enabled: open,
+		onMove: (axis, offset) => follow(sheet.current, axis, offset),
+		onRelease: (verdict) => (verdict.result === "commit" ? onDismiss() : snapBack(sheet.current)),
+	});
 	useLayoutEffect(() => {
 		const el = sheet.current;
 		if (!el) {
 			return;
 		}
+		// It sinks from where the finger let it go.
+		const from = draggedTo(el);
+		el.style.translate = "";
 		if (reducedMotion()) {
 			if (!open) {
 				closed.current();
@@ -39,7 +56,7 @@ export function PhoneSheet({
 		}
 		const motion = open
 			? el.animate([BELOW, IN_PLACE], TRAVEL_MOTION)
-			: el.animate([IN_PLACE, BELOW], { ...LEAVE_MOTION, fill: "forwards" });
+			: el.animate([{ translate: from }, BELOW], { ...LEAVE_MOTION, fill: "forwards" });
 		if (!open) {
 			motion.finished.then(() => closed.current()).catch(() => undefined);
 		}
@@ -61,6 +78,10 @@ export function PhoneSheet({
 				className,
 			)}
 		>
+			<div
+				aria-hidden="true"
+				className="mx-auto mt-1.5 mb-0.5 h-1 w-9 shrink-0 rounded-full bg-foreground/20"
+			/>
 			{children}
 		</section>
 	);

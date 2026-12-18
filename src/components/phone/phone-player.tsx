@@ -244,7 +244,12 @@ export function PhonePlayer() {
 				<SmallPlayer track={track} />
 			</div>
 			{drawn && (
-				<PhoneSheet open={open} label="Player" onClosed={gone}>
+				<PhoneSheet
+					open={open}
+					label="Player"
+					onDismiss={() => setPhonePlayer({ open: false })}
+					onClosed={gone}
+				>
 					<FullPlayer track={track} />
 				</PhoneSheet>
 			)}

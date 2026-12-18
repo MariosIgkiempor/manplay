@@ -48,6 +48,7 @@ export function PhoneDetail() {
 		<PhoneSheet
 			open={open}
 			label={detailLabel(shown)}
+			onDismiss={close}
 			onClosed={() => setShown(null)}
 			className="absolute"
 		>

@@ -168,9 +168,13 @@ export function follow(el: HTMLElement | null, axis: Axis, offset: number) {
 	}
 }
 
-/** Where `el` was dragged to, for an animation to start from: its own place when it was not. */
+/**
+ * Where `el` is now, for an animation to start from: where the finger left it, or where an
+ * animation under way has taken it.
+ */
 export function draggedTo(el: HTMLElement): string {
-	return el.style.translate || "0 0";
+	const { translate } = getComputedStyle(el);
+	return translate === "none" ? "0 0" : translate;
 }
 
 /** Takes `el` back to its place from wherever it was dragged. */
