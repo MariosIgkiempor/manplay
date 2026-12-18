@@ -23,6 +23,7 @@ mod claim;
 mod database;
 mod keep;
 mod plan;
+pub mod restore;
 mod run;
 mod store;
 #[cfg(test)]
@@ -62,6 +63,9 @@ pub enum BackupStatus {
     Incomplete { failed: usize },
     /// The destination could not be reached, read or written.
     Unreachable { error: String },
+    /// No access key for the bucket is saved on this device, e.g. the destination came with a
+    /// restored library.
+    NeedsCredentials,
     /// Something on this device stopped the run, e.g. no library folder was chosen yet.
     Failed { error: String },
     /// More than [`REMOVAL_LIMIT`] songs would leave the Backup at once: the run did everything
@@ -155,6 +159,9 @@ pub struct BackupView {
     pub streamed_not_included: usize,
     /// When the database copy was last made or found unchanged.
     pub database_checked_at: Option<UnixSeconds>,
+    /// The Backup is another device's, and this device's library was restored from that device:
+    /// it may go on in its place once the user says so ([`restore::take_over`]).
+    pub can_take_over: bool,
 }
 
 /// How far a run that writes something is, for the status bar (`backup-progress`).
@@ -181,6 +188,8 @@ pub fn view(conn: &Connection, target_id: i64, running: bool) -> Result<BackupVi
             .as_ref()
             .map_or(BackupStatus::NotYet, |r| r.outcome.clone())
     };
+    let can_take_over = matches!(status, BackupStatus::ClaimedByAnotherDevice { .. })
+        && !restore::devices_restored_from(conn)?.is_empty();
     Ok(BackupView {
         target_id,
         status,
@@ -189,6 +198,7 @@ pub fn view(conn: &Connection, target_id: i64, running: bool) -> Result<BackupVi
         bytes_held,
         streamed_not_included: store::streamed(conn)?,
         database_checked_at: state.copy_checked_at,
+        can_take_over,
     })
 }
 

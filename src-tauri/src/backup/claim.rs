@@ -5,9 +5,11 @@
 
 use std::path::Path;
 
+use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
 use super::{UnixSeconds, manplay_path};
+use crate::db::SyncTarget;
 use crate::error::Error;
 use crate::libsync::membership::{IGNORE_FILE, LIBRARY_FILE};
 use crate::sync::Backend;
@@ -163,6 +165,63 @@ pub async fn take(
     }
     put_ignore(backend, base, target_id).await?;
     Ok(Claim::Ours)
+}
+
+/// Who `backup.json` names, when it is there and can be read.
+pub async fn owner(
+    backend: &Backend<'_>,
+    base: &[String],
+    target_id: i64,
+) -> Result<Option<BackupFile>, Error> {
+    Ok(read_file(backend, base, target_id)
+        .await?
+        .and_then(Result::ok))
+}
+
+/// Writes this device into `backup.json` in place of one of `from`, under the destination's lock.
+/// `false`, with nothing written, when the file names any other device by then, or is of a newer
+/// format.
+pub async fn hand_over(
+    client: &Client,
+    target: &SyncTarget,
+    from: &[DeviceId],
+    owner: &Owner,
+) -> Result<bool, Error> {
+    let backend = Backend::for_target(client, target)?;
+    let base = crate::sync::base_of(target);
+    let may_take = |file: &BackupFile| file.format <= FORMAT && from.contains(&file.device_id);
+    // Looked at before the lock is taken, which writes to the folder.
+    if !self::owner(&backend, &base, target.id)
+        .await?
+        .is_some_and(|file| may_take(&file))
+    {
+        return Ok(false);
+    }
+    let held = crate::sync::lock::acquire(client, target, owner).await?;
+    let written = async {
+        let Some(file) = self::owner(&backend, &base, target.id)
+            .await?
+            .filter(may_take)
+        else {
+            return Ok(false);
+        };
+        let tmp = scratch(target.id, "claim");
+        let bytes = serde_json::to_vec_pretty(&BackupFile {
+            device_id: owner.device.clone(),
+            device_name: owner.name.clone(),
+            ..file
+        })
+        .map_err(|e| Error::Msg(e.to_string()))?;
+        tokio::fs::write(&tmp, bytes).await?;
+        let put = backend
+            .put_whole(&manplay_path(&base, &[BACKUP_FILE]), &tmp, true)
+            .await;
+        let _ = tokio::fs::remove_file(&tmp).await;
+        put.map(|()| true)
+    }
+    .await;
+    held.release().await;
+    written
 }
 
 /// `.manplay/.ignore`, empty: a Jellyfin server reading the folder skips `.manplay`.
