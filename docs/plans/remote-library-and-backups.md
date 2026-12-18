@@ -152,6 +152,11 @@ write files, and state the result in the PR.
 6. Removals that were already waiting when a device updates are held once for review.
 7. Nothing older than 30 days is deleted while the clock may be wrong
    (`skew::old_things_may_go`).
+8. A library folder set up by a newer manplay (`library.json`'s format) is never written to, by any
+   sync, upload, removal, cover or waveform transfer. It is read again under the lock
+   (`membership::refuse_newer`).
+9. Nothing a restore puts in the library folder counts as an edit made here, whether it ends, is
+   given up, or the app goes away midway.
 
 ## Landing order
 
@@ -225,6 +230,16 @@ two devices. R2 checks need a test bucket.
       (`webdav::list_files`), so a 20 ms link takes about 80 s for both. Listing several folders
       at once would speed up every read, not only this one.
 
+How a Backup shares the destinations:
+
+- Songs that sync on their own and a Backup take turns. A song that waits is let in after the file
+  the Backup is on, once the Backup has had its 60 s; the songs let go every 60 s too. Each turn
+  moves at least one file, so neither holds the other up for good.
+- Every upload of the app, a Backup's or not, is given up once it has taken 60 s and a second more
+  for every 16 KiB (`sync/patience.rs`), so a destination that hangs frees the locks.
+- A database copy that cannot be written is tried again after an hour, then after twice as long
+  each time, at most a day. **Back up now** tries at once.
+
 What PR 4 can rely on:
 
 - A song's place on the Backup is its place in the library folder. A rename that only changes case
@@ -240,12 +255,15 @@ What PR 4 can rely on:
 - [x] Files: new `backup/restore.rs` and `backup/restore/` (choose, place, settle), `lib.rs`, new
       `components/restore.tsx`, first-run screens, `fake-backend.ts`.
 - [x] Change: restore one removed or replaced song, or the whole library onto a new or existing
-      device. A whole restore saves the current database first, downloads the songs, and swaps
-      the database at the next launch.
+      device. A whole restore saves the current database first and downloads the songs into a
+      hidden folder of the library folder. At the next launch the songs take their places, and
+      the database is swapped.
 - [x] Result: a new computer gets its songs, playlists, private tags, cues and grids back.
 - [x] Unit: a restored database always gets a new device id, so its log files never overwrite
       old ones. A backup from a newer layout is refused. An interrupted restore resumes
-      (`backup/restore/tests.rs`: stopped at every request and at every step it reports).
+      (`backup/restore/tests.rs`: stopped at every request and at every step it reports). One that
+      is given up, at any step or after a launch that was cut off at any move, leaves the library
+      folder, the database and the log as they were.
 - [x] Live: back up device A, restore to an empty data folder, and compare song, playlist, tag and
       cue counts. Both devices then edit the same Remote Library without losing an edit. Run as
       tests against the in-process WebDAV server, not the app. R2 is not proven.
@@ -256,6 +274,21 @@ What PR 4 can rely on:
       but this machine in between it is 1,361 against 1,956 MB/s, 68% (59% to 133%), below the bar:
       the checks, the move and the record of each song take about 0.4 ms, which shows only above
       1 GB/s.
+
+Where the songs of a whole restore are:
+
+- Until the launch: `<library folder>/.manplay-restoring/<id>/`, on the library's own drive. The
+  library folder is not changed, so a scan finds only the user's own edits, and **Stop** only
+  removes that folder.
+- At the launch, with the library database closed: a file in a song's way goes to
+  `<library folder>/.manplay-replaced/<id>/`, and the song takes its place. Both are renames, so
+  20,000 songs of which 10,000 replace a file take about 3 s on an SSD (measured). If one cannot be moved, or the database
+  cannot be swapped, all are put back and the old library opens. `placing.json` says the folder
+  may be half changed: the next launch goes on from there, and no scan reads it meanwhile.
+- After the swap: what was replaced goes to the Trash as one folder. On a drive without a Trash it
+  stays in `.manplay-replaced/`, which no scan reads. It is never deleted.
+- A restore needs room for the songs it downloads while the old ones are still there, as before:
+  the old ones were in the Trash of the same drive.
 
 What a restored device is:
 

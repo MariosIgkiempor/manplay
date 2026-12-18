@@ -1697,3 +1697,50 @@ async fn a_run_gives_way_to_a_sync_someone_started() {
     let left = scans.latest(a.target).map(|s| s.plan.actions.len());
     assert_eq!(left, Some(0));
 }
+
+/// A library folder that a restore left half changed is not read: what is in it would go out to
+/// every device as edits made here.
+#[tokio::test]
+async fn nothing_in_a_half_restored_library_folder_is_taken_for_an_edit() {
+    let _live = LIVE.lock().await;
+    let dav = server();
+    let _here = dav.serve_here();
+    let a = first_device(621, &[("h/1.wav", 1)]).await;
+    crate::keep_song_tags(&a.state).await.expect("tags");
+    let edits = || {
+        let count = "SELECT COUNT(*) FROM oplog";
+        a.conn()
+            .query_row(count, [], |r| r.get::<_, i64>(0))
+            .expect("log")
+    };
+    let before = edits();
+    let placing = a.state.data_dir.join("restore").join("placing.json");
+    std::fs::create_dir_all(placing.parent().expect("folder")).expect("folder");
+    std::fs::write(&placing, r#"{"new_folders":[]}"#).expect("placing");
+    assert!(
+        a.state
+            .restore
+            .begin(crate::backup::restore::LibraryRestore {
+                target_id: 1,
+                copy: "2026-12-17T101500Z.db.gz".to_owned(),
+                root: a.root.clone(),
+            })
+    );
+
+    a.tag("h/1.wav", &[("title", "An older one, with a longer title")]);
+    let look = async || {
+        let depth = crate::ScanDepth::Changed;
+        let read = crate::scan_and_store(&a.state, a.root.clone(), depth).await;
+        crate::SONG_TAGS_TO_COMPARE.store(true, Ordering::SeqCst);
+        crate::keep_song_tags(&a.state).await.expect("tags");
+        read.is_ok()
+    };
+    assert!(!look().await, "not read");
+    assert_eq!(edits(), before);
+
+    // The same file once no restore is there: the edit it would have passed for.
+    std::fs::remove_file(&placing).expect("placing");
+    a.state.restore.end();
+    assert!(look().await);
+    assert!(edits() > before);
+}

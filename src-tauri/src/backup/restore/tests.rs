@@ -11,6 +11,7 @@ use std::time::Instant;
 use super::super::tests::{Bench, DAY, NOW, files_below, three_songs, wav, write_at};
 use super::super::{BackupStatus, view};
 use super::*;
+use crate::fsops::Took;
 use crate::libsync::membership::JoinChoice;
 use crate::sync::lock::Owner;
 use crate::test_dav::{Method, TestDav};
@@ -129,6 +130,7 @@ impl Computer {
                 owner: Vec::new(),
                 saved: false,
                 ready: None,
+                given_up: false,
             })
             .expect("marker");
     }
@@ -139,7 +141,6 @@ impl Computer {
             client: &self.client,
             db: &self.db,
             data_dir: &self.dir,
-            trash: self.trash(),
             now: NOW + 2 * DAY,
             tell,
         }
@@ -151,16 +152,37 @@ impl Computer {
         self.go_telling(&|_| {}).await
     }
 
+    /// The user gives the restore up.
+    fn stop(&self) {
+        give_up(&Files::new(&self.dir)).expect("given up");
+    }
+
     /// Quits the app and starts it again. Returns how the restore stands then.
     fn restart(&mut self) -> RestoreState {
         self.db = Mutex::new(Connection::open_in_memory().expect("mem"));
-        let session = at_launch(&self.dir, NOW + 2 * DAY);
+        let trash = self.trash();
+        let session = at_launch(&self.dir, NOW + 2 * DAY, &|_, file| match trash(file) {
+            Ok(()) => Took::Gone,
+            Err(e) => Took::Refused(e.to_string()),
+        });
         self.db = Mutex::new(db::open(&self.dir.join("library.db")).expect("reopen"));
         session.state()
     }
 
     fn library_files(&self) -> BTreeMap<String, Vec<u8>> {
         files_below(&self.root)
+    }
+
+    /// The songs that wait for the restart, by their places.
+    fn waiting(&self) -> BTreeMap<String, Vec<u8>> {
+        let marker = Files::new(&self.dir).read().expect("a restore is there");
+        files_below(&self.root.join(".manplay-restoring").join(marker.id))
+            .into_iter()
+            .filter_map(|(path, bytes)| {
+                let song = path.strip_prefix("songs/")?.strip_suffix('~')?;
+                Some((song.to_owned(), bytes))
+            })
+            .collect()
     }
 
     /// Reads the library folder, as the scan at the start of the app does.
@@ -338,7 +360,8 @@ async fn a_new_computer_gets_the_whole_library_back() {
             ..
         })
     ));
-    assert_eq!(b.library_files(), files, "every song, byte for byte");
+    assert_eq!(b.waiting(), files, "every song, byte for byte");
+    assert_eq!(b.library_files().len(), 3, "and nothing else is there");
     assert_eq!(
         library(&b.conn()).songs,
         0,
@@ -346,6 +369,7 @@ async fn a_new_computer_gets_the_whole_library_back() {
     );
 
     assert_eq!(b.restart(), RestoreState::None);
+    assert_eq!(b.library_files(), files);
     assert_eq!(library(&b.conn()), want);
     assert!(!b.dir.join("restore").exists(), "nothing is left to do");
     let after = b.device_id();
@@ -501,13 +525,14 @@ async fn an_older_copy_brings_back_the_library_of_its_day() {
         (2, 2, 1, 0),
         "{counts:?}"
     );
+    assert_eq!(b.trashed(), [] as [Vec<u8>; 0], "the library folder waits");
+
+    assert_eq!(b.restart(), RestoreState::None);
     assert_eq!(b.trashed(), [now_there]);
     let here = b.library_files();
     for song in ["Artist/Album/01 One.wav", "Artist/Album/02 Two.wav"] {
         assert_eq!(here.get(song), files.get(song), "{song}");
     }
-
-    assert_eq!(b.restart(), RestoreState::None);
     // The library that was there can still be had, as it was at the start and at the swap.
     let saved: Vec<PathBuf> = std::fs::read_dir(b.dir.join("backups"))
         .expect("backups")
@@ -575,6 +600,22 @@ fn shared(conn: &Connection) -> Vec<String> {
 /// process, device and number, and the tests are one process with the same devices.
 static ONE_LIBRARY_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// What the worker writes down of the files before each sync (`record_files`,
+/// `keep_song_tags`).
+fn look_at_files(conn: &Connection, root: &Path) {
+    crate::libsync::files::record(conn, root, 0).expect("files");
+    let unread = crate::libsync::song_tags::unread(conn, 100).expect("unread");
+    let read: Vec<_> = unread
+        .into_iter()
+        .map(|file| {
+            let fields = crate::libsync::song_tags::read_file(Path::new(&file.path));
+            (file, fields)
+        })
+        .collect();
+    crate::libsync::song_tags::store(conn, &read).expect("store");
+    crate::libsync::song_tags::record(conn, root).expect("tags");
+}
+
 /// One sync of a shared library, with nothing to ask about.
 async fn sync_now(client: &Client, target: &SyncTarget, db: &Mutex<Connection>) {
     let out = sync::run_library_data(client, target, db).await;
@@ -599,22 +640,6 @@ fn library_place(dav: &TestDav, conn: &Connection, folder: &str) -> SyncTarget {
 #[tokio::test]
 #[allow(clippy::too_many_lines)] // one story of two devices
 async fn both_devices_edit_the_same_shared_library_without_losing_an_edit() {
-    /// What the worker writes down of the files before each sync (`record_files`,
-    /// `keep_song_tags`).
-    fn look_at_files(conn: &Connection, root: &Path) {
-        crate::libsync::files::record(conn, root, 0).expect("files");
-        let unread = crate::libsync::song_tags::unread(conn, 100).expect("unread");
-        let read: Vec<_> = unread
-            .into_iter()
-            .map(|file| {
-                let fields = crate::libsync::song_tags::read_file(Path::new(&file.path));
-                (file, fields)
-            })
-            .collect();
-        crate::libsync::song_tags::store(conn, &read).expect("store");
-        crate::libsync::song_tags::record(conn, root).expect("tags");
-    }
-
     let _turn = ONE_LIBRARY_AT_A_TIME.lock().await;
     let dav = TestDav::start();
     let _here = dav.serve_here();
@@ -1021,9 +1046,10 @@ async fn a_restore_stopped_anywhere_and_gone_on_with_ends_the_same() {
             "{n} of {requests} requests cannot be enough: {first:?}"
         );
         dav.clear_faults();
-        let in_place: Vec<String> = b
-            .library_files()
+        let brought: Vec<String> = b
+            .waiting()
             .into_iter()
+            .chain(b.library_files())
             .filter(|(path, bytes)| files.get(path) == Some(bytes))
             .map(|(path, _)| path)
             .collect();
@@ -1036,7 +1062,7 @@ async fn a_restore_stopped_anywhere_and_gone_on_with_ends_the_same() {
             .filter(|r| r.method == Method::Get)
             .map(|r| r.path.join("/"))
             .collect();
-        for song in in_place {
+        for song in brought {
             // Parts of a file the user had are read to compare it, when the first go did not.
             let came_down = fetched.iter().any(|path| path.ends_with(&song));
             assert!(
@@ -1073,6 +1099,322 @@ async fn a_restore_stopped_anywhere_and_gone_on_with_ends_the_same() {
             assert_eq!(settled(&mut b), want, "quit at step {k}");
         }
     }
+}
+
+/// A library folder to the last file, folder and modified time.
+fn everything_in(root: &Path) -> BTreeMap<PathBuf, Option<(Vec<u8>, std::time::SystemTime)>> {
+    walkdir::WalkDir::new(root)
+        .min_depth(1)
+        .into_iter()
+        .map(|entry| {
+            let entry = entry.expect("entry");
+            let file = entry.file_type().is_file().then(|| {
+                let modified = entry.metadata().expect("meta").modified().expect("time");
+                (std::fs::read(entry.path()).expect("read"), modified)
+            });
+            (entry.into_path(), file)
+        })
+        .collect()
+}
+
+/// Every row of every table.
+fn everything_in_database(conn: &Connection) -> BTreeMap<String, Vec<String>> {
+    rows(
+        conn,
+        "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+    )
+    .into_iter()
+    .map(|table| {
+        let mut query = conn
+            .prepare(&format!("SELECT * FROM \"{table}\""))
+            .expect("prepare");
+        let columns = query.column_count();
+        let mut rows: Vec<String> = query
+            .query_map([], |r| {
+                let values: Result<Vec<rusqlite::types::Value>, _> =
+                    (0..columns).map(|n| r.get(n)).collect();
+                Ok(format!("{:?}", values?))
+            })
+            .expect("query")
+            .collect::<Result<_, _>>()
+            .expect("rows");
+        rows.sort();
+        (table, rows)
+    })
+    .collect()
+}
+
+/// What another device hears of this one's edits.
+fn edits(conn: &Connection) -> Vec<String> {
+    everything_in_database(conn).remove("oplog").expect("a log")
+}
+
+/// This computer's library, shared and edited since a copy of it was made: in `One` a tag
+/// changed, `Two` was deleted, `Three` moved, and `Four` is new. Returns the copy.
+async fn edited_since_its_copy(dav: &TestDav, folder: &str) -> (Bench, Computer, CopyName) {
+    let a = device(dav, "dev-a", folder);
+    three_songs(&a);
+    fill(&a);
+    let home = library_place(dav, &a.conn(), &format!("{folder} shared"));
+    let joined = sync::join_library(&a.client, &home, &a.db, JoinChoice::Start).await;
+    assert_eq!(joined.expect("start").error, None);
+    let tag = |title: &str| {
+        let edit = std::iter::once(("title".to_owned(), title.to_owned())).collect();
+        let song = a.library.join("Artist/Album/01 One.wav");
+        let report = crate::tags::write(&a.library, &[song], &edit).expect("tags");
+        assert_eq!(report.fixed, 1);
+        a.scan();
+    };
+    tag("As it was");
+    look_at_files(&a.conn(), &a.library);
+    a.backed_up(NOW).await;
+    let copy = newest_copy(&Computer::new(), &a.target).await;
+
+    tag("As it is now, and longer");
+    a.delete_in_app("Artist/Album/02 Two.wav", NOW + DAY);
+    a.move_song("Other/03 Three.wav", "Elsewhere/03 Three.wav");
+    a.add("New/04 Four.wav", 4);
+    // Where upper and lower case are the same, the old `Two` goes where this one is.
+    a.add("Artist/Album/02 TWO.wav", 22);
+    a.scan();
+    look_at_files(&a.conn(), &a.library);
+    let b = Computer::of(&a);
+    b.scan();
+    look_at_files(&b.conn(), &b.root);
+    (a, b, copy)
+}
+
+/// How a computer was before its library was restored.
+struct Before {
+    folder: BTreeMap<PathBuf, Option<(Vec<u8>, std::time::SystemTime)>>,
+    database: BTreeMap<String, Vec<String>>,
+}
+
+impl Before {
+    fn of(b: &Computer) -> Self {
+        // Any copy of the database first notes how late it is, which is no part of the library.
+        db::safety_backup(&b.conn(), &b.dir.join("backups"), NOW + 2 * DAY).expect("noted");
+        Self {
+            folder: everything_in(&b.root),
+            database: everything_in_database(&b.conn()),
+        }
+    }
+
+    /// Nothing is left of the restore, and the next look at the files finds no edit in them.
+    fn is_back(&self, b: &Computer, when: &str) {
+        assert!(
+            everything_in(&b.root) == self.folder,
+            "the library folder, {when}: {:?}",
+            everything_in(&b.root).keys()
+        );
+        for look_again in [false, true] {
+            if look_again {
+                b.scan();
+                look_at_files(&b.conn(), &b.root);
+            }
+            let now = everything_in_database(&b.conn());
+            for (table, rows) in &self.database {
+                assert_eq!(now.get(table), Some(rows), "{table}, {when}, {look_again}");
+            }
+        }
+    }
+}
+
+/// After Stop the library folder, the database and the shared library's log are as they were
+/// before the restore, whatever step it was at.
+#[tokio::test]
+async fn a_restore_that_is_stopped_leaves_everything_as_it_was() {
+    let _turn = ONE_LIBRARY_AT_A_TIME.lock().await;
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let (a, b, copy) = edited_since_its_copy(&dav, "undone").await;
+    let before = Before::of(&b);
+    for stop_at in 1.. {
+        b.begin(&a.target, &copy);
+        let stop = tokio::sync::Notify::new();
+        let told = AtomicUsize::new(0);
+        let tell = |_| {
+            if told.fetch_add(1, Ordering::SeqCst) + 1 == stop_at {
+                stop.notify_one();
+            }
+        };
+        let stopped = tokio::select! {
+            biased;
+            () = stop.notified() => true,
+            ended = b.go_telling(&tell) => {
+                assert!(ended.expect("restored").replaced > 0);
+                false
+            }
+        };
+        b.stop();
+        before.is_back(&b, &format!("stopped at step {stop_at}"));
+        assert!(!b.dir.join("restore").exists());
+        if !stopped {
+            assert!(stop_at > 2, "waiting for the restart was the last");
+            break;
+        }
+    }
+}
+
+/// The start that puts a restored library in place, when a file cannot be moved or the app goes
+/// away at any of its moves: the library that was there is back, or the restore goes on.
+#[tokio::test]
+async fn songs_take_their_places_all_or_not_at_all() {
+    let _turn = ONE_LIBRARY_AT_A_TIME.lock().await;
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let (a, mut b, copy) = edited_since_its_copy(&dav, "placed").await;
+    let before = Before::of(&b);
+    let failed = |state: &RestoreState| {
+        matches!(
+            state,
+            RestoreState::Failed {
+                at: Step::Swap,
+                tries_again: false,
+                ..
+            }
+        )
+    };
+
+    b.begin(&a.target, &copy);
+    let replaced = b.go().await.expect("restored").replaced;
+    let moves = b.waiting().len() + replaced;
+    assert!(replaced > 0 && moves > 3, "{replaced} of {moves}");
+    for n in 0..moves {
+        let when = format!("move {n} of {moves}");
+        waiting::in_tests::moves(n, 1);
+        assert!(failed(&b.restart()), "{when} failed");
+        let waits = b.waiting();
+        b.stop();
+        before.is_back(&b, &format!("{when} failed"));
+
+        // Every move after it fails too, those back as well: what a start that was killed leaves.
+        b.begin(&a.target, &copy);
+        b.go().await.expect("restored");
+        assert_eq!(b.waiting(), waits, "the songs waited again");
+        waiting::in_tests::moves(n, 1_000);
+        assert!(failed(&b.restart()), "{when} was the last");
+        let half_placed = n > 0;
+        assert_eq!(refuse_half_placed(&b.dir).is_err(), half_placed, "{when}");
+        if half_placed {
+            assert!(give_up(&Files::new(&b.dir)).is_err(), "{when}: not undone");
+        }
+        waiting::in_tests::moves(0, 0);
+        if n % 2 == 0 {
+            b.stop();
+        } else {
+            // It was given up: the next start finishes that, and not the restore.
+            assert_eq!(b.restart(), RestoreState::None);
+        }
+        assert!(refuse_half_placed(&b.dir).is_ok());
+        before.is_back(&b, &format!("killed at {when}"));
+        assert!(!b.dir.join("restore").exists());
+
+        b.begin(&a.target, &copy);
+        b.go().await.expect("restored");
+    }
+
+    // A library that cannot be swapped once every song is in its place.
+    let files = Files::new(&b.dir);
+    let staged = files.staged(&files.read().expect("marker"));
+    let whole = std::fs::read(&staged).expect("read");
+    std::fs::write(&staged, b"no database, but long enough to be read as one").expect("write");
+    assert!(failed(&b.restart()));
+    std::fs::write(&staged, whole).expect("write");
+
+    // Killed, and started again and again, it gets to its end.
+    for n in 1..moves {
+        waiting::in_tests::moves(1, 1_000);
+        assert!(failed(&b.restart()), "start {n}");
+    }
+    waiting::in_tests::moves(0, 0);
+    assert_eq!(b.restart(), RestoreState::None);
+    assert_eq!(b.trashed().len(), replaced, "what was replaced, once");
+    let old_songs = files_below(&a.folder.join(".manplay/replaced"));
+    let here = b.library_files();
+    assert!(
+        old_songs
+            .into_values()
+            .all(|old| here.values().any(|song| *song == old)),
+        "the songs are those of the copy: {:?}",
+        here.keys()
+    );
+    assert!(here.keys().all(|path| !path.starts_with(".manplay-")));
+    let edits_of_the_copy = edits(&b.conn());
+    b.scan();
+    look_at_files(&b.conn(), &b.root);
+    assert_eq!(edits(&b.conn()), edits_of_the_copy);
+}
+
+/// On a disk without a Trash what a restore replaced stays, where no scan takes it for songs.
+#[tokio::test]
+async fn files_a_restore_replaced_are_never_deleted() {
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let a = device(&dav, "dev-a", "kept");
+    three_songs(&a);
+    a.backed_up(NOW).await;
+    let mut b = Computer::new();
+    let mine = wav(77);
+    write_at(&b.root.join("Other/03 Three.wav"), &mine, NOW);
+    let target = b.add_destination(&a.target);
+    b.begin(&target, &newest_copy(&b, &target).await);
+    b.go().await.expect("restored");
+    // The Trash of the bench is a folder: with a file in its place it takes nothing.
+    std::fs::write(b.dir.join("Trash"), "").expect("write");
+    assert_eq!(b.restart(), RestoreState::None);
+    let kept: Vec<_> = b
+        .library_files()
+        .into_iter()
+        .filter(|(path, _)| path.starts_with(".manplay-"))
+        .collect();
+    assert_eq!(kept.len(), 1);
+    assert!(kept[0].0.ends_with("/Other/03 Three.wav"), "{}", kept[0].0);
+    assert_eq!(kept[0].1, mine);
+    b.scan();
+    assert_eq!(rows(&b.conn(), "SELECT path FROM tracks").len(), 3);
+}
+
+/// Placing needs the drive of the library folder. Without it the library that was there stays,
+/// and a restore given up meanwhile leaves nothing on it once it is back.
+#[tokio::test]
+async fn a_library_folder_that_is_away_waits() {
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let a = device(&dav, "dev-a", "away");
+    three_songs(&a);
+    a.backed_up(NOW).await;
+    let mut b = Computer::new();
+    write_at(&b.root.join("Mine.wav"), &wav(77), NOW);
+    let target = b.add_destination(&a.target);
+    let copy = newest_copy(&b, &target).await;
+    let before = everything_in(&b.root);
+    let away = b.dir.join("unplugged");
+    for gives_up in [true, false] {
+        b.begin(&target, &copy);
+        b.go().await.expect("restored");
+        std::fs::rename(&b.root, &away).expect("unplug");
+        let state = b.restart();
+        assert!(
+            matches!(&state, RestoreState::Failed { error, .. } if error.contains("cannot be reached")),
+            "{state:?}"
+        );
+        let halt = b.go().await.expect_err("nowhere to download to");
+        assert!(halt.error.to_string().contains("cannot be reached"));
+        assert!(!b.root.exists(), "no folder is made where the drive was");
+        if gives_up {
+            b.stop();
+            assert_eq!(b.restart(), RestoreState::None);
+        }
+        std::fs::rename(&away, &b.root).expect("plug in");
+        assert_eq!(b.restart(), RestoreState::None);
+        assert!(!b.dir.join("restore").exists());
+        if gives_up {
+            let is_back = everything_in(&b.root) == before;
+            assert!(is_back, "nothing of the restore is left");
+        }
+    }
+    assert_eq!(library(&b.conn()).songs, 3);
 }
 
 /// The swap as the app starts: cut off after its last step it is done, and one that cannot be

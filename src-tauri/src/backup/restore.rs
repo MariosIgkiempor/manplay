@@ -1,16 +1,22 @@
 //! Restore: the one way a Backup changes the library, and only when someone asks for it.
 //!
 //! One song comes back from `.manplay/replaced/` to its old place. A whole library comes back
-//! from a chosen database copy: the current database is saved, the copy is downloaded and checked,
-//! every song is brought into the library folder (`restore/choose.rs`, `restore/place.rs`), and at
-//! the next start the copy takes the library database's place (`restore/settle.rs`).
+//! from a chosen database copy: the current database is saved, the copy and every song the library
+//! folder lacks are downloaded (`restore/choose.rs`, `restore/place.rs`), and at the next start the
+//! songs take their places (`restore/waiting.rs`) and the copy that of the library database
+//! (`restore/settle.rs`).
+//!
+//! Until then the library folder and the database are as they were: whatever a scan finds is the
+//! user's own work, and giving the restore up has nothing to undo.
 //!
 //! A whole restore lives in `<data folder>/restore/`, outside the library database it replaces:
 //!
 //! ```text
 //! restore.json     what is restored and how far it is (Marker)
 //! <id>.db          the database copy, unpacked
-//! placed.jsonl     the files brought in so far, one a line
+//! placed.jsonl     the songs looked at so far, one a line
+//! songs.json       the songs that wait to take their places, once all are there
+//! placing.json     the songs are on their way there (Placing)
 //! ```
 //!
 //! It is safe to stop anywhere: what a step finished is there for the next go, and once
@@ -22,6 +28,7 @@ mod place;
 mod settle;
 #[cfg(test)]
 mod tests;
+mod waiting;
 
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
@@ -36,9 +43,10 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use self::choose::{Fetch, Listing};
-use self::place::{Failure, Folder, Placed, Trash};
+use self::place::{Failure, Placed, Trash};
 use self::settle::Destination;
 pub use self::settle::{devices_restored_from, former_devices};
+use self::waiting::{Placing, TakeToTrash, Waiting};
 use super::{ERRORS_KEPT, RelPath, UnixSeconds, claim, database, keep, manplay_path};
 use crate::AppState;
 use crate::db::{self, SyncTarget};
@@ -158,14 +166,14 @@ pub enum Step {
     Swap,
 }
 
-/// What a whole restore did to the library folder.
+/// What a whole restore does to the library folder.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Counts {
     pub downloaded: usize,
     /// Songs that were in the library folder already, the same file.
     pub already_here: usize,
-    /// Of `downloaded`, how many took the place of another file, now in the Trash.
+    /// Of `downloaded`, how many take the place of another file, which goes to the Trash.
     pub replaced: usize,
     pub failed: usize,
     /// The first failures, said in words.
@@ -335,21 +343,13 @@ async fn restore_song(
         .remote_size(&sync::dest_of(&base, &from))
         .await?
         .ok_or_else(|| Error::Msg("the Backup no longer has this file".to_owned()))?;
-    let folder = Folder::new(root, trash);
-    let placed = folder
-        .place(
-            &backend,
-            &base,
-            &Fetch {
-                from,
-                to: path.clone(),
-                size,
-                version: None,
-            },
-        )
-        .await;
-    folder.clear_downloads();
-    match placed {
+    let file = Fetch {
+        from,
+        to: path.clone(),
+        size,
+        version: None,
+    };
+    match place::place(&backend, &base, &file, root, &trash).await {
         Ok(Placed::AlreadyHere) => Ok(Started::SongAlreadyThere),
         Ok(placed) => Ok(Started::SongBack {
             replaced: placed == Placed::Replaced,
@@ -374,6 +374,24 @@ pub struct Marker {
     saved: bool,
     /// Set once every song is there: the next start swaps the databases.
     ready: Option<Counts>,
+    /// The user gave it up: what is left of it goes, at the next start if not before.
+    #[serde(default)]
+    given_up: bool,
+}
+
+const MARKER: &str = "restore.json";
+const PLACING: &str = "placing.json";
+
+/// What a file of the restore's own says; `None` when it is not there.
+fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>, Error> {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    serde_json::from_slice(&bytes)
+        .map(Some)
+        .map_err(|e| Error::Msg(format!("{} cannot be read: {e}", path.display())))
 }
 
 /// `<data folder>/restore/`.
@@ -390,7 +408,7 @@ impl Files {
     }
 
     fn marker(&self) -> PathBuf {
-        self.dir.join("restore.json")
+        self.dir.join(MARKER)
     }
 
     /// Named by the restore, so an unpacking that was given up never ends in another's.
@@ -407,6 +425,36 @@ impl Files {
         self.dir.join("placed.jsonl")
     }
 
+    /// The songs that wait, by their places.
+    fn songs(&self) -> Result<Vec<RelPath>, Error> {
+        read_json(&self.dir.join("songs.json"))?
+            .ok_or_else(|| Error::Msg("the restore's list of songs is gone".to_owned()))
+    }
+
+    fn write_songs(&self, songs: &[RelPath]) -> Result<(), Error> {
+        self.write_json("songs.json", &songs)
+    }
+
+    /// Whether the library folder is between the library that was there and the restored one.
+    fn is_placing(&self) -> bool {
+        self.dir.join(PLACING).exists()
+    }
+
+    fn placing(&self) -> Result<Option<Placing>, Error> {
+        read_json(&self.dir.join(PLACING))
+    }
+
+    fn write_placing(&self, placing: &Placing) -> Result<(), Error> {
+        self.write_json(PLACING, placing)
+    }
+
+    fn end_placing(&self) -> Result<(), Error> {
+        match std::fs::remove_file(self.dir.join(PLACING)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
+    }
+
     /// The restore that is there, if any. One that cannot be read never got to its end.
     fn read(&self) -> Option<Marker> {
         let bytes = std::fs::read(self.marker()).ok()?;
@@ -416,13 +464,18 @@ impl Files {
     }
 
     fn write(&self, marker: &Marker) -> Result<(), Error> {
+        self.write_json(MARKER, marker)
+    }
+
+    /// Whole or not at all, also when the power goes.
+    fn write_json<T: Serialize>(&self, name: &str, value: &T) -> Result<(), Error> {
         std::fs::create_dir_all(&self.dir)?;
-        let part = self.dir.join("restore.json.part");
-        let bytes = serde_json::to_vec_pretty(marker).map_err(|e| Error::Msg(e.to_string()))?;
+        let part = self.dir.join(format!("{name}.part"));
+        let bytes = serde_json::to_vec_pretty(value).map_err(|e| Error::Msg(e.to_string()))?;
         let mut file = std::fs::File::create(&part)?;
         file.write_all(&bytes)?;
         file.sync_all()?;
-        std::fs::rename(&part, self.marker())?;
+        std::fs::rename(&part, self.dir.join(name))?;
         Ok(())
     }
 
@@ -439,7 +492,7 @@ impl Files {
     }
 }
 
-/// A line of `placed.jsonl`: a file this restore brought in.
+/// A line of `placed.jsonl`: a song this restore has, or found at its place.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct PlacedFile {
     from: RelPath,
@@ -449,7 +502,7 @@ struct PlacedFile {
     placed: Placed,
 }
 
-/// The files earlier goes brought in, by where they went. A line cut off by a crash is left out.
+/// The songs earlier goes looked at, by their places. A line cut off by a crash is left out.
 fn read_placed(path: &Path) -> HashMap<RelPath, PlacedFile> {
     let Ok(file) = std::fs::File::open(path) else {
         return HashMap::new();
@@ -469,7 +522,6 @@ struct Job<'a> {
     client: &'a Client,
     db: &'a Mutex<Connection>,
     data_dir: &'a Path,
-    trash: Trash,
     now: UnixSeconds,
     tell: &'a (dyn Fn(RestoreState) + Sync),
 }
@@ -516,6 +568,10 @@ impl Job<'_> {
     async fn run(&self, marker: &mut Marker) -> Result<Counts, Halt> {
         (self.tell)(RestoreState::Listing);
         let files = Files::new(self.data_dir);
+        // After a start that could neither place the songs nor put the folder back.
+        Waiting::of(marker)
+            .put_back(&files)
+            .map_err(Halt::here(Step::Swap))?;
         if !marker.saved {
             let saving = Halt::here(Step::SavingLibrary);
             let conn = self.db.lock().map_err(|_| saving(Error::Lock))?;
@@ -582,8 +638,11 @@ impl Job<'_> {
         files: &Files,
     ) -> Result<Counts, Halt> {
         let here = Halt::here(Step::Songs);
-        std::fs::create_dir_all(&marker.restore.root).map_err(|e| here(e.into()))?;
-        let folder = Folder::new(&marker.restore.root, self.trash.clone());
+        if !marker.restore.root.is_dir() {
+            return Err(here(waiting::unreachable(&marker.restore.root)));
+        }
+        let songs = Waiting::of(marker);
+        let mut wait: Vec<RelPath> = Vec::new();
         let mut counts = Counts::default();
         let mut left: Vec<Fetch> = Vec::with_capacity(wanted.len());
         let earlier = read_placed(&files.placed());
@@ -591,11 +650,12 @@ impl Job<'_> {
             match earlier.get(&file.to).filter(|placed| {
                 (&placed.from, placed.size, &placed.version)
                     == (&file.from, file.size, &file.version)
-                    && std::fs::metadata(folder.path_of(&file.to))
-                        .is_ok_and(|meta| meta.len() == file.size)
+                    && songs.has(file, placed.placed)
             }) {
                 Some(placed) => {
-                    folder.is_ours(&file.to);
+                    if placed.placed != Placed::AlreadyHere {
+                        wait.push(file.to.clone());
+                    }
                     counts.placed(placed.placed);
                 }
                 None => left.push(file.clone()),
@@ -618,11 +678,11 @@ impl Job<'_> {
             .open(files.placed())
             .map_err(|e| here(e.into()))?;
         let mut failed_in_a_row = 0;
-        let folder = &folder;
+        let songs = &songs;
         let each: Vec<_> = left
             .into_iter()
             .map(|file| async move {
-                let placed = folder.place(backend, base, &file).await;
+                let placed = songs.bring(backend, base, &file).await;
                 (file, placed)
             })
             .collect();
@@ -632,6 +692,9 @@ impl Job<'_> {
                 Ok(placed) => {
                     failed_in_a_row = 0;
                     write_placed(&mut record, &file, placed).map_err(&here)?;
+                    if placed != Placed::AlreadyHere {
+                        wait.push(file.to.clone());
+                    }
                     counts.placed(placed);
                 }
                 Err(failure) => {
@@ -650,7 +713,7 @@ impl Job<'_> {
             }
             tell(&counts, file.to.join("/"));
         }
-        folder.clear_downloads();
+        files.write_songs(&wait).map_err(&here)?;
         Ok(counts)
     }
 }
@@ -743,40 +806,96 @@ fn unpack(packed: &Path, unpacked: &Path) -> Result<(), Error> {
 
 /// Finishes a restore that waits for a restart, before anything opens the library database.
 /// Returns how the restore stands then. Whatever goes wrong, the library that was there works on.
-pub fn at_launch(data_dir: &Path, now: UnixSeconds) -> Session {
+pub fn at_launch(data_dir: &Path, now: UnixSeconds, take_to_trash: TakeToTrash<'_>) -> Session {
     let files = Files::new(data_dir);
     let Some(marker) = files.read() else {
         let _ = files.clear();
         return Session::default();
     };
+    if marker.given_up {
+        return match give_up(&files) {
+            Ok(()) => Session::default(),
+            Err(e) => Session::of(marker, swap_failed(&e)),
+        };
+    }
     let Some(counts) = marker.ready.clone() else {
         return Session::of(marker, RestoreState::Listing);
     };
+    let songs = Waiting::of(&marker);
     // The copy leaves the folder with the last step of the swap.
-    let swapped = if files.staged(&marker).exists() {
-        settle::swap(
-            &data_dir.join("library.db"),
-            &files.staged(&marker),
-            &data_dir.join("backups"),
-            &marker,
-            &counts,
-            now,
-        )
-    } else {
-        Ok(())
-    };
-    match swapped.and_then(|()| files.clear()) {
-        Ok(()) => Session::default(),
-        Err(e) => {
+    if files.staged(&marker).exists() {
+        let swapped = songs.place_all(&files).and_then(|()| {
+            settle::swap(
+                &data_dir.join("library.db"),
+                &files.staged(&marker),
+                &data_dir.join("backups"),
+                &marker,
+                &counts,
+                now,
+            )
+        });
+        if let Err(e) = swapped {
             log::warn!("the restored library could not be put in place: {e}");
-            let failed = RestoreState::Failed {
-                at: Step::Swap,
-                error: e.to_string(),
-                tries_again: false,
+            let e = match songs.put_back(&files) {
+                Ok(()) => e,
+                Err(stuck) => {
+                    log::error!("the library folder could not be put back: {stuck}");
+                    Error::Msg(format!("{e}. {stuck}"))
+                }
             };
-            Session::of(marker, failed)
+            return Session::of(marker, swap_failed(&e));
         }
     }
+    songs.finish(&files, take_to_trash);
+    if let Err(e) = files.clear() {
+        log::warn!("the files of a restore that is done stay: {e}");
+    }
+    Session::default()
+}
+
+fn swap_failed(e: &Error) -> RestoreState {
+    RestoreState::Failed {
+        at: Step::Swap,
+        error: e.to_string(),
+        tries_again: false,
+    }
+}
+
+/// Ends a restore the user does not want any more, with the library folder as it was before.
+/// On an error the folder is not, and the restore stays to be given up again.
+fn give_up(files: &Files) -> Result<(), Error> {
+    let Some(mut marker) = files.read() else {
+        return files.clear();
+    };
+    marker.given_up = true;
+    // For a start after this is cut off. A full disk is a reason to give up, so it goes on without.
+    let written = files.write(&marker);
+    let songs = Waiting::of(&marker);
+    songs.put_back(files)?;
+    if !marker.restore.root.is_dir() && written.is_ok() {
+        // Its drive is unplugged: the downloads on it go at a start that finds it.
+        return Ok(());
+    }
+    songs.clear();
+    files.clear()
+}
+
+/// Fails while a restore that could not be finished or undone has the library folder half
+/// changed: what a look at the files found would pass for edits made here.
+pub fn refuse_half_placed(data_dir: &Path) -> Result<(), Error> {
+    if Files::new(data_dir).is_placing() {
+        return Err(Error::Msg(
+            "your library folder is half restored: start manplay again to finish, or stop the \
+             restore"
+                .to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+/// Whether a folder of the library folder is a restore's own, with no songs of the library.
+pub fn is_hidden_folder(name: &std::ffi::OsStr) -> bool {
+    name == place::DOWNLOADS || name == waiting::REPLACED
 }
 
 // ---- in the running app -------------------------------------------------------------------------
@@ -802,7 +921,7 @@ impl Session {
             now: Mutex::new(Now {
                 state,
                 restore: Some(marker.restore),
-                stop: false,
+                stop: marker.given_up,
             }),
             wake: tokio::sync::Notify::new(),
         }
@@ -844,7 +963,7 @@ impl Session {
         })
     }
 
-    pub(super) fn end(&self) {
+    pub(crate) fn end(&self) {
         self.with(|now| *now = Now::default());
     }
 
@@ -890,12 +1009,23 @@ async fn work(app: AppHandle) {
     };
     // A swap that failed as the app started waits for the user to look at it.
     let mut go = !matches!(session.state(), RestoreState::Failed { .. });
-    while !session.is_stopped() {
+    loop {
+        if session.is_stopped() {
+            match give_up(&files) {
+                Ok(()) => break,
+                Err(e) => {
+                    log::error!("the restore could not be given up: {e}");
+                    tell(swap_failed(&e));
+                    session.wake.notified().await;
+                    continue;
+                }
+            }
+        }
         let mut tries_again = false;
         if go {
             let ended = tokio::select! {
                 ended = one_go(&state, &files, &tell) => ended,
-                () = session.stopped() => break,
+                () = session.stopped() => continue,
             };
             tries_again = matches!(
                 ended,
@@ -913,12 +1043,6 @@ async fn work(app: AppHandle) {
             session.wake.notified().await;
         }
     }
-    if let Some(marker) = files.read() {
-        Folder::new(&marker.restore.root, Arc::new(|_| Ok(()))).clear_downloads();
-    }
-    if let Err(e) = files.clear() {
-        log::warn!("could not clear the restore that was given up: {e}");
-    }
     session.end();
     let _ = app.emit("restore-status", RestoreState::None);
 }
@@ -934,12 +1058,10 @@ async fn one_go(
         ))
         .state();
     };
-    let root = marker.restore.root.clone();
     let job = Job {
         client: &state.scan_http,
         db: &state.db,
         data_dir: &state.data_dir,
-        trash: trash_of(root),
         now: crate::unix_now(),
         tell,
     };
@@ -1090,10 +1212,7 @@ pub async fn start_restore(
 fn start_library(app: &AppHandle, state: &AppState, restore: LibraryRestore) -> Result<(), Error> {
     restore.copy_at()?;
     if !restore.root.is_dir() {
-        return Err(Error::Msg(format!(
-            "The library folder {} cannot be reached.",
-            restore.root.display()
-        )));
+        return Err(waiting::unreachable(&restore.root));
     }
     let target = target_of(
         &*state.db.lock().map_err(|_| Error::Lock)?,
@@ -1103,6 +1222,9 @@ fn start_library(app: &AppHandle, state: &AppState, restore: LibraryRestore) -> 
     if !state.restore.begin(restore.clone()) {
         return Err(refusal());
     }
+    if let Some(given_up) = files.read() {
+        Waiting::of(&given_up).clear();
+    }
     let begun = files.clear().and_then(|()| {
         files.write(&Marker {
             id: crate::libsync::write::new_uid(),
@@ -1111,6 +1233,7 @@ fn start_library(app: &AppHandle, state: &AppState, restore: LibraryRestore) -> 
             owner: Vec::new(),
             saved: false,
             ready: None,
+            given_up: false,
         })
     });
     if let Err(e) = begun {
@@ -1128,7 +1251,8 @@ pub fn retry_restore(state: State<'_, AppState>) {
     state.restore.wake.notify_one();
 }
 
-/// Gives a whole restore up. The library stays as it is, and so do songs that came down already.
+/// Gives a whole restore up. The library and its folder stay as they are, and the songs that came
+/// down already go.
 #[tauri::command]
 pub fn stop_restore(state: State<'_, AppState>) {
     state.restore.ask_to_stop();

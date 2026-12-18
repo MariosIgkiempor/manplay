@@ -200,6 +200,7 @@ enum ScanDepth {
 /// folder must never be read as songs that were removed.
 async fn scan_and_store(state: &AppState, root: PathBuf, depth: ScanDepth) -> Result<usize, Error> {
     needs_library_folder()?;
+    backup::restore::refuse_half_placed(&state.data_dir)?;
     let known = match depth {
         ScanDepth::Changed => {
             let conn = state.db.lock().map_err(|_| Error::Lock)?;
@@ -776,8 +777,12 @@ static SONG_TAGS_TO_COMPARE: AtomicBool = AtomicBool::new(true);
 /// reads the tags of files that changed, writes what changed here to the shared library, and
 /// writes what other devices changed into the files, after saving each file as it was under
 /// `sync-backups`. A file that could not be written is not tried again until the app restarts.
+/// Rests while a whole restore has the library, which is about to be another one.
 async fn keep_song_tags(state: &AppState) -> Result<(), Error> {
     static REFUSED: Mutex<Vec<libsync::song_tags::TagWrite>> = Mutex::new(Vec::new());
+    if state.restore.is_active() {
+        return Ok(());
+    }
     let Ok(root) = library_root(state) else {
         return Ok(());
     };
@@ -8415,7 +8420,7 @@ pub fn run() {
             let dir = device::data_dir(app.handle())?;
             std::fs::create_dir_all(&dir)?;
             // A restored library takes the database's place while nothing has it open.
-            let restore = backup::restore::at_launch(&dir, unix_now());
+            let restore = backup::restore::at_launch(&dir, unix_now(), &fsops::trash_unattended);
             // A database a newer manplay set up is left alone: the app runs on an empty one in
             // memory, starts no background work, and the window only says to update.
             let (conn, newer) = match db::open(&dir.join("library.db")) {
