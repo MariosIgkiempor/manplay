@@ -119,12 +119,14 @@ export function PhoneShell({ children }: { children: ReactNode }) {
 		scroller.current?.scrollTo({ top: 0 });
 	}, [path]);
 	const unset = device.songs === "streamed" && home.data?.kind === "none";
+	const waiting = device.songs === "streamed" && home.isPending;
 	useEdgeBack(page, {
-		enabled: !(unset || covered || isTabRoot(path)),
+		// Not while waiting: the page is not there yet to be pulled.
+		enabled: !(waiting || unset || covered || isTabRoot(path)),
 		go: () => goBack(router, path),
 		showing: href,
 	});
-	if (device.songs === "streamed" && home.isPending) {
+	if (waiting) {
 		return null;
 	}
 	return (
