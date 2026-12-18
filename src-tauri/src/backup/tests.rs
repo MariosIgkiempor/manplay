@@ -1174,6 +1174,44 @@ async fn a_drive_unplugged_during_a_run_takes_nothing_off_the_backup() {
     assert_eq!(b.songs_on_backup(), b.library_files());
 }
 
+/// The library's drive goes away while a Backup's files are compared with the library's: nothing
+/// was compared, so nothing is taken as the same.
+#[tokio::test]
+async fn a_drive_unplugged_while_songs_are_compared_vouches_for_none_of_them() {
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let b = Bench::new(&dav, "dev-a", "compared");
+    three_songs(&b);
+    // As long as the library's, but another song.
+    let differs = "Artist/Album/02 Two.wav";
+    for (rel, mut bytes) in b.library_files() {
+        if rel == differs {
+            bytes.iter_mut().for_each(|byte| *byte ^= 1);
+        }
+        write_at(&b.on_server(&rel), &bytes, NOW - 2 * DAY);
+    }
+
+    let away = b.dir.join("Music-away");
+    let unplug = |_: &Progress| {
+        let _ = std::fs::rename(&b.library, &away);
+    };
+    let run = b
+        .run_with(NOW, &|| GiveWay::No, &unplug)
+        .await
+        .expect("ran");
+    assert_eq!(run.outcome, BackupStatus::Incomplete { failed: 3 });
+    assert_eq!(
+        super::store::kept_files(&b.conn(), b.target.id).expect("kept"),
+        Vec::new(),
+        "no song is said to be on the Backup"
+    );
+
+    std::fs::rename(&away, &b.library).expect("plug back");
+    let again = b.backed_up(NOW + 60).await;
+    assert_eq!((again.replaced, again.uploaded), (1, 0), "{again:?}");
+    assert_eq!(b.songs_on_backup(), b.library_files());
+}
+
 /// Someone starts a shared library in the Backup's folder while a run is listing it: the run sees
 /// it under the lock and copies nothing.
 #[tokio::test]

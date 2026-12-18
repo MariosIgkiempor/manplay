@@ -770,11 +770,13 @@ impl Writer<'_, '_> {
         Ok(())
     }
 
-    /// Whether the Backup's file is the library's, from a little of both.
+    /// Whether the Backup's file is the library's, from a little of both. A library file that is
+    /// gone (its drive was unplugged) says nothing about the Backup's: that is a failure here.
     async fn is_same(&self, item: &Item, file: &[String]) -> Result<bool, Failure> {
         if still_readable(item).await?.is_none() {
-            // Nothing to copy in its place: as it is until the next run.
-            return Ok(true);
+            return Err(Failure::Here(Error::Msg(
+                "could not be compared: its file in the library cannot be read".to_owned(),
+            )));
         }
         let listed = self.listed.get(file).and_then(|f| f.version.as_deref());
         let read_before = self
