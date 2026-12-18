@@ -10,6 +10,7 @@ use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
 use crate::error::Error;
+use crate::sync::{CHANGED_WHILE_SENT, FileState};
 
 pub const TARGET_PREFIX: &str = "r2:";
 const KEYCHAIN_SERVICE: &str = "manplay-r2";
@@ -96,6 +97,52 @@ impl Objects for (&R2, &Client) {
     async fn delete(&self, key: &[String]) -> Result<(), Error> {
         self.0.delete(self.1, key).await
     }
+}
+
+/// What sending a file to a bucket takes: an object is taken whole, in one step.
+pub trait Uploads {
+    async fn put(&self, key: &[String], file: &Path) -> Result<(), Error>;
+    /// Only where no object is yet: `false` when one is.
+    async fn put_new(&self, key: &[String], file: &Path) -> Result<bool, Error>;
+}
+
+impl Uploads for (&R2, &Client) {
+    async fn put(&self, key: &[String], file: &Path) -> Result<(), Error> {
+        self.0.put(self.1, key, file).await
+    }
+
+    async fn put_new(&self, key: &[String], file: &Path) -> Result<bool, Error> {
+        self.0.put_new(self.1, key, file).await
+    }
+}
+
+/// Tries at sending a file that changes while it goes up, before giving up on it.
+const TRIES_WHILE_CHANGING: usize = 3;
+
+/// [`crate::sync::Backend::put_whole`] on R2. Unless `overwrite`, the object is only made where
+/// none is yet, in one step on the server, and [`Error::AlreadyThere`] says when one is. An object
+/// is replaced in one step, so a file that changed while it went up is sent again, over what this
+/// upload put there.
+pub async fn put_whole(
+    store: &impl Uploads,
+    key: &[String],
+    file: &Path,
+    overwrite: bool,
+) -> Result<(), Error> {
+    let mut replace = overwrite;
+    for _ in 0..TRIES_WHILE_CHANGING {
+        let before = FileState::of(file).await?;
+        if replace {
+            store.put(key, file).await?;
+        } else if !store.put_new(key, file).await? {
+            return Err(Error::AlreadyThere);
+        }
+        if FileState::of(file).await? == before {
+            return Ok(());
+        }
+        replace = true;
+    }
+    Err(Error::Msg(CHANGED_WHILE_SENT.to_owned()))
 }
 
 /// Moves an object that is as `seen`, never over another: `false` when something else is at `to`.
@@ -335,11 +382,12 @@ impl R2 {
         key: &[String],
         file: &Path,
     ) -> Result<bool, Error> {
-        let bytes = tokio::fs::read(file).await?;
+        let handle = tokio::fs::File::open(file).await?;
+        let len = handle.metadata().await?.len();
         let resp = self
             .signed_with(client, &Method::PUT, key, &[], &[("if-none-match", "*")])
-            .header(header::CONTENT_LENGTH, bytes.len())
-            .body(bytes)
+            .header(header::CONTENT_LENGTH, len)
+            .body(Body::from(handle))
             .send()
             .await?;
         match resp.status() {
@@ -657,6 +705,62 @@ mod tests {
                 self.objects.borrow_mut().remove(&key.join("/"));
             }))
         }
+    }
+
+    /// What this device sends: the object is named `ETag` "mine", whatever the file holds.
+    impl Uploads for Bucket {
+        fn put(&self, key: &[String], file: &Path) -> impl Future<Output = Result<(), Error>> {
+            ready(self.ask().and_then(|()| {
+                let size = std::fs::metadata(file)?.len();
+                let object = (size, Some("mine".to_owned()));
+                self.objects.borrow_mut().insert(key.join("/"), object);
+                Ok(())
+            }))
+        }
+
+        fn put_new(
+            &self,
+            key: &[String],
+            file: &Path,
+        ) -> impl Future<Output = Result<bool, Error>> {
+            ready(self.ask().and_then(|()| {
+                if self.objects.borrow().contains_key(&key.join("/")) {
+                    return Ok(false);
+                }
+                let size = std::fs::metadata(file)?.len();
+                let object = (size, Some("mine".to_owned()));
+                self.objects.borrow_mut().insert(key.join("/"), object);
+                Ok(true)
+            }))
+        }
+    }
+
+    /// An upload that may not replace anything (a Backup's copy of a song, a chunk of the shared
+    /// library's log) leaves an object that appeared at its key since it looked, as on `WebDAV`.
+    #[test]
+    fn an_upload_that_may_not_replace_leaves_what_is_there() {
+        let file = std::env::temp_dir().join(format!("manplay-r2-put-{}", std::process::id()));
+        std::fs::write(&file, b"the song").expect("file");
+        let key = ["a.mp3".to_owned()];
+        // (what is at the key, whether the upload may replace it, what is there after, sent)
+        let cases = [
+            (None, false, "mine", true),
+            (Some("theirs"), false, "theirs", false),
+            (Some("theirs"), true, "mine", true),
+        ];
+        for (there, overwrite, after, sent) in cases {
+            let objects: Vec<_> = there.map(|etag| ("a.mp3", 9, etag)).into_iter().collect();
+            let bucket = Bucket::with(&objects);
+            let put = tauri::async_runtime::block_on(put_whole(&bucket, &key, &file, overwrite));
+            assert_eq!(put.is_ok(), sent, "{there:?}, {overwrite}: {put:?}");
+            if !sent {
+                assert!(matches!(put, Err(Error::AlreadyThere)), "{put:?}");
+            }
+            let object = bucket.objects.borrow().get("a.mp3").cloned();
+            let etag = object.and_then(|(_, etag)| etag);
+            assert_eq!(etag.as_deref(), Some(after), "{there:?}, {overwrite}");
+        }
+        let _ = std::fs::remove_file(&file);
     }
 
     fn move_a_to_trash(bucket: &Bucket) -> Result<bool, Error> {

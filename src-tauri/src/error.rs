@@ -29,6 +29,9 @@ pub enum Error {
     /// An upload took longer than `sync::patience` lets it.
     #[error("the destination stopped taking the file")]
     Stalled,
+    /// An upload that may not replace anything found another file at its place.
+    #[error("another file is already there")]
+    AlreadyThere,
 }
 
 impl Serialize for Error {

@@ -83,18 +83,17 @@ pub fn target_name(target: &SyncTarget) -> String {
         .join(" / ")
 }
 
-const CHANGED_WHILE_SENT: &str = "changed in your library while it was being sent";
-const R2_TRIES_WHILE_CHANGING: usize = 3;
+pub(crate) const CHANGED_WHILE_SENT: &str = "changed in your library while it was being sent";
 
 /// A local file's size and modification time, to tell whether it was written to meanwhile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct FileState {
+pub(crate) struct FileState {
     size: u64,
     modified: Option<std::time::SystemTime>,
 }
 
 impl FileState {
-    async fn of(file: &Path) -> Result<Self, Error> {
+    pub(crate) async fn of(file: &Path) -> Result<Self, Error> {
         let meta = tokio::fs::metadata(file).await?;
         Ok(Self {
             size: meta.len(),
@@ -223,8 +222,9 @@ impl<'a> Backend<'a> {
 
     /// Uploads `file` so that `dest` is never seen half written: on `WebDAV` it goes to a
     /// [`PART_SUFFIX`] file next to `dest` first and is renamed once complete (R2 only ever shows
-    /// whole objects). Unless `overwrite`, fails when something is already at `dest`. A `file`
-    /// that changes while it is read is not left there: what went up may be half of each version.
+    /// whole objects). Unless `overwrite`, fails with [`Error::AlreadyThere`] when something is
+    /// already at `dest`, checked in the same step on the server. A `file` that changes while it is
+    /// read is not left there: what went up may be half of each version.
     pub(crate) async fn put_whole(
         &self,
         dest: &[String],
@@ -250,27 +250,23 @@ impl<'a> Backend<'a> {
                 }
                 let before = FileState::of(file).await?;
                 webdav::put(c, &part, file).await?;
-                let moved = if FileState::of(file).await? == before {
-                    webdav::move_file(c, &part, dest, overwrite).await
-                } else {
+                let moved = if FileState::of(file).await? != before {
                     Err(Error::Msg(CHANGED_WHILE_SENT.to_owned()))
+                } else if overwrite {
+                    webdav::move_file(c, &part, dest, true).await
+                } else {
+                    match webdav::move_new(c, &part, dest).await {
+                        Ok(true) => Ok(()),
+                        Ok(false) => Err(Error::AlreadyThere),
+                        Err(e) => Err(e),
+                    }
                 };
                 if moved.is_err() {
                     let _ = webdav::delete(c, &part).await;
                 }
                 moved
             }
-            Self::R2(c, r) => {
-                // An object is replaced in one step, so a file that changed is sent again.
-                for _ in 0..R2_TRIES_WHILE_CHANGING {
-                    let before = FileState::of(file).await?;
-                    r.put(c, dest, file).await?;
-                    if FileState::of(file).await? == before {
-                        return Ok(());
-                    }
-                }
-                Err(Error::Msg(CHANGED_WHILE_SENT.to_owned()))
-            }
+            Self::R2(c, r) => crate::r2::put_whole(&(r, *c), dest, file, overwrite).await,
         }
     }
 

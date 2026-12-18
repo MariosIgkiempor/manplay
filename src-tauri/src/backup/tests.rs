@@ -1142,6 +1142,46 @@ async fn files_that_differ_are_replaced_only_as_many_as_the_user_let_through() {
     assert_eq!(b.songs_on_backup(), before);
 }
 
+/// A file someone puts at a song's place while the run copies that song is not written over: it
+/// waits for the user like any file that differs, instead of failing every run.
+#[tokio::test]
+async fn a_file_put_at_a_songs_place_while_it_is_copied_waits_for_the_user() {
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let b = Bench::new(&dav, "dev-a", "appears");
+    three_songs(&b);
+    let song = "Other/03 Three.wav";
+    let theirs = wav(50);
+    let there = b.on_server(song);
+    let put_there = theirs.clone();
+    dav.fail_when(move |_, method, path| {
+        let copying = path.last().is_some_and(|name| name == "03 Three.wav.part");
+        if method == Method::Put && copying && !there.exists() {
+            write_at(&there, &put_there, NOW);
+        }
+        None
+    });
+
+    let run = b.run_at(NOW).await.expect("ran");
+    let waits = BackupStatus::Held {
+        removals: 0,
+        differing: 1,
+    };
+    assert_eq!(run.outcome, waits, "{run:?}");
+    assert_eq!((run.uploaded, run.failed), (2, 0), "{run:?}");
+    let on_backup = b.songs_on_backup();
+    assert_eq!(on_backup.get(song), Some(&theirs), "left as it is");
+    assert!(
+        !on_backup.keys().any(|rel| rel.ends_with(".part")),
+        "nothing half copied is left: {on_backup:?}"
+    );
+
+    dav.clear_faults();
+    let next = b.run_at(NOW + 60).await.expect("ran");
+    assert_eq!(next.outcome, waits, "it still waits: {next:?}");
+    assert_eq!(b.songs_on_backup().get(song), Some(&theirs));
+}
+
 /// What becomes of a song whose file the Backup found in the folder rather than copied.
 #[derive(Debug, Clone, Copy)]
 enum FoundThen {

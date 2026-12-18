@@ -100,6 +100,14 @@ impl Halt {
     }
 }
 
+/// Where an upload went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Placed {
+    Copied,
+    /// Another file came to the song's place since the folder was listed. It is left as it is.
+    SomethingThere,
+}
+
 /// Why one step was not done.
 enum Failure {
     Halt(Halt),
@@ -800,7 +808,7 @@ impl Writer<'_, '_> {
                 self.last.removed += 1;
                 self.note(Kind::Delete, file, None, self.listed_size(file));
             }
-            Step::Replace { item, old } => self.replace(&items[*item], old).await?,
+            Step::Replace { item, old } => self.replace(*item, old).await?,
             Step::Compare {
                 item: at,
                 file,
@@ -815,14 +823,15 @@ impl Writer<'_, '_> {
                 } else {
                     match when_different(*origin, *at, file.clone()) {
                         Step::Differs { item, file } => self.differing.push((item, file)),
-                        _ => self.replace(item, file).await?,
+                        _ => self.replace(*at, file).await?,
                     }
                 }
             }
-            Step::Upload { item } => {
-                let item = &items[*item];
-                if let Some(meta) = still_readable(item).await? {
-                    self.upload(item, &meta).await?;
+            Step::Upload { item: at } => {
+                let item = &items[*at];
+                if let Some(meta) = still_readable(item).await?
+                    && self.upload(*at, &meta).await? == Placed::Copied
+                {
                     self.last.uploaded += 1;
                     self.note(Kind::Upload, &item.rel, None, item.size);
                 }
@@ -834,14 +843,18 @@ impl Writer<'_, '_> {
 
     /// Sets the Backup's file aside and copies the library's in its place. Only once the
     /// library's file can be read: a drive unplugged meanwhile takes nothing off the Backup.
-    async fn replace(&mut self, item: &Item, old: &[String]) -> Result<(), Failure> {
+    async fn replace(&mut self, at: usize, old: &[String]) -> Result<(), Failure> {
+        let items = self.items;
+        let item = &items[at];
         let Some(meta) = still_readable(item).await? else {
             return Ok(());
         };
         self.set_aside(old).await?;
         self.last.replaced += 1;
-        self.upload(item, &meta).await?;
-        self.note(Kind::Replace, &item.rel, None, item.size);
+        match self.upload(at, &meta).await? {
+            Placed::Copied => self.note(Kind::Replace, &item.rel, None, item.size),
+            Placed::SomethingThere => self.note(Kind::Delete, old, None, self.listed_size(old)),
+        }
         Ok(())
     }
 
@@ -892,19 +905,30 @@ impl Writer<'_, '_> {
         self.record(|c, id| store::forget(c, id, file))
     }
 
-    /// Copies a library file to its path on the Backup, which must be free, and records it. `meta`
-    /// is the file before it is copied: should it change meanwhile, the next run copies it again.
-    async fn upload(&mut self, item: &Item, meta: &std::fs::Metadata) -> Result<(), Failure> {
+    /// Copies a library file to its path on the Backup and records it, unless another file came
+    /// there since the folder was listed: that one differs from the song and waits like the others
+    /// ([`Step::Differs`]). `meta` is the file before it is copied: should it change meanwhile, the
+    /// next run copies it again.
+    async fn upload(&mut self, at: usize, meta: &std::fs::Metadata) -> Result<Placed, Failure> {
+        let items = self.items;
+        let item = &items[at];
         let dest = sync::dest_of(self.base, &item.rel);
         self.make_folders(&dest).await?;
         let put = self.uploads.put_whole(&dest, &item.local, false);
-        self.unless_stopped(put).await?;
+        match self.unless_stopped(put).await {
+            Err(Failure::There(Error::AlreadyThere)) => {
+                self.differing.push((at, item.rel.clone()));
+                return Ok(Placed::SomethingThere);
+            }
+            other => other?,
+        }
         let copied = store::Kept {
             size: meta.len(),
             local_modified: sync::modified_secs(meta),
             ..kept_of(item, &item.rel, None, store::Origin::Uploaded)
         };
-        self.record(|c, id| store::keep(c, id, &copied))
+        self.record(|c, id| store::keep(c, id, &copied))?;
+        Ok(Placed::Copied)
     }
 
     async fn make_folders(&mut self, dest: &[String]) -> Result<(), Failure> {
