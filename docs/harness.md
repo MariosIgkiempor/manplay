@@ -64,13 +64,13 @@ touch screen with an iPhone's user agent: the fake backend then answers as a dev
 every song, and `tour` adds the phone's tabs and says when a page scrolls sideways.
 `resize <width> <height>` changes the window while running; the app's smallest window is 960×600.
 
-On the phone, `swipe` drags a finger across the screen, from the middle of what a selector finds
-or from a point, by `dx dy` pixels, in `--steps` moves over `--ms` milliseconds (8 and 240 by
-default; fewer, quicker moves are a fling). It says when the page took the moves for itself, i.e.
-a gesture caught them instead of the page scrolling:
+On the phone, `tap` presses with a finger, and `swipe` drags one across the screen, from the
+middle of what a selector finds or from a point, by `dx dy` pixels, in `--steps` moves over `--ms`
+milliseconds (8 and 240 by default; fewer, quicker moves are a fling). `swipe` says when the page
+took the moves for itself, i.e. a gesture caught them instead of the page scrolling:
 
 ```bash
-pnpm harness swipe 'role=region[name="Player"]' 0 400     # pull a sheet down
+pnpm harness swipe 'role=button[name="Close the player"]' 0 300   # pull the player down
 pnpm harness swipe 8,400 220 0                             # from the left edge: back
 pnpm harness swipe 'role=button[name^="Open the player"]' -120 0 --steps 4 --ms 80
 ```

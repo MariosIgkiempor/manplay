@@ -75,6 +75,7 @@ const USAGE = `manplay harness: the app in a headless browser, on a fake backend
   pnpm harness text [selector]             the page (or one part) as an accessibility tree
   pnpm harness shot [name] [--selector s] [--full]   save a PNG, print its path
   pnpm harness click <selector> [--right] [--double]
+  pnpm harness tap <selector>              a finger's press, on the phone
   pnpm harness hover <selector>
   pnpm harness fill <selector> <text>
   pnpm harness press <key>                 e.g. Escape, Meta+k, ArrowDown
@@ -271,6 +272,10 @@ function actions(page, baseUrl, platform) {
 				clickCount: flags.double ? 2 : 1,
 			});
 			return `clicked ${selector}`;
+		},
+		tap: async ([selector]) => {
+			await find(selector).tap();
+			return `tapped ${selector}`;
 		},
 		hover: async ([selector]) => {
 			await find(selector).hover();
