@@ -126,6 +126,24 @@ pub async fn read(
     Ok((claim, version.clone()))
 }
 
+/// Who the folder belongs to now, under the destination's lock: what its listing showed may be
+/// old by the time the lock is there.
+pub async fn read_again(
+    backend: &Backend<'_>,
+    base: &[String],
+    target_id: i64,
+    me: &DeviceId,
+) -> Result<Claim, Error> {
+    if backend
+        .remote_size(&manplay_path(base, &[LIBRARY_FILE]))
+        .await?
+        .is_some()
+    {
+        return Ok(Claim::SharedLibrary);
+    }
+    Ok(judge(read_file(backend, base, target_id).await?, me))
+}
+
 /// Claims the folder for this device, under the destination's lock: checks again that it holds no
 /// shared library, then creates `backup.json` only if nobody else did first. Also leaves
 /// `.manplay/.ignore`, so a Jellyfin server reading the folder skips `.manplay`.

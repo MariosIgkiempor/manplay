@@ -1241,6 +1241,43 @@ async fn a_library_started_in_the_folder_during_a_run_stops_it() {
     );
 }
 
+/// Another device takes the Backup over while a run of this one is listing it: the run sees it
+/// under the lock and writes nothing more there.
+#[tokio::test]
+async fn a_backup_another_device_takes_over_during_a_run_is_left_to_it() {
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let b = Bench::new(&dav, "dev-a", "taken-over");
+    three_songs(&b);
+    b.backed_up(NOW).await;
+    b.add("New/new.wav", 9);
+    b.scan();
+    let before = b.songs_on_backup();
+    let backup_json = b.on_server(".manplay/backup.json");
+    let theirs = serde_json::json!({
+        "format": 1, "deviceId": "dev-b", "deviceName": "dev-b's Mac", "createdAt": NOW
+    });
+    dav.reset_log();
+    dav.fail_when(move |_, _, path| {
+        if path.iter().any(|s| s.starts_with("sync.lock")) {
+            write_at(&backup_json, theirs.to_string().as_bytes(), NOW + 30);
+        }
+        None
+    });
+
+    let run = b.run_at(NOW + 60).await.expect("ran");
+    let device_name = "dev-b's Mac".to_owned();
+    assert_eq!(
+        run.outcome,
+        BackupStatus::ClaimedByAnotherDevice { device_name }
+    );
+    assert_eq!(b.songs_on_backup(), before);
+    assert!(
+        !b.manplay().contains_key("sync.lock"),
+        "the lock is given back"
+    );
+}
+
 /// A destination pointed at another folder starts over there, and leaves the old one as it is.
 #[tokio::test]
 async fn a_backup_moved_to_another_folder_starts_over_there() {

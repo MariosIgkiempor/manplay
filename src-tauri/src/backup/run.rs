@@ -613,11 +613,15 @@ impl Writer<'_, '_> {
                 )));
             }
         } else {
-            // A library could have been started here since the folder was listed.
-            let library = manplay_path(self.base, &[LIBRARY_FILE]);
-            let size = self.backend.remote_size(&library).await;
-            if size.map_err(|e| Halt::unreachable(&e))?.is_some() {
-                return Err(Halt::Ended(BackupStatus::HoldsSharedLibrary));
+            // Since the folder was listed a library could have been started here, or another
+            // device have taken the Backup over.
+            let claimed = claim::read_again(self.backend, self.base, id, &r.owner.device)
+                .await
+                .map_err(|e| Halt::unreachable(&e))?;
+            if allowed_to_write(claimed)? == claim::Claim::Free {
+                return Err(Halt::unreachable(&Error::Msg(
+                    "the folder was emptied while it was being read".to_owned(),
+                )));
             }
         }
         for name in &chores.unfinished {
