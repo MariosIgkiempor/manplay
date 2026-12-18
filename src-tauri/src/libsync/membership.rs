@@ -29,9 +29,9 @@ pub const DEVICES_DIR: &str = "devices";
 /// Tells Jellyfin to skip the folder, next to the dot in its name.
 pub const IGNORE_FILE: &str = ".ignore";
 
-const SETTING_LIBRARY_ID: &str = "library_id";
+pub(crate) const SETTING_LIBRARY_ID: &str = "library_id";
 const SETTING_LIBRARY_NAME: &str = "library_name";
-const SETTING_DEVICE_NAME: &str = "device_name";
+pub(crate) const SETTING_DEVICE_NAME: &str = "device_name";
 /// `"1"` while the library folder itself holds this device's shared library.
 pub(crate) const SETTING_IN_FOLDER: &str = "library_in_folder";
 
@@ -281,7 +281,25 @@ pub enum JoinChoice {
 }
 
 /// What joining needs from the library's own database.
-fn prepare_join(conn: &Connection, choice: JoinChoice) -> Result<(), Error> {
+///
+/// A library restored from a Backup still holds what it knew of the shared library it was in
+/// ([`SETTING_LIBRARY_ID`] without a [`Home`]). Joining that same library with it goes on from
+/// there: an edit keeps the time it was made, so it never wins over one made since.
+///
+/// Returns the library whose data is still held.
+fn prepare_join(
+    conn: &Connection,
+    choice: JoinChoice,
+    library_id: &str,
+) -> Result<Option<String>, Error> {
+    let mut held = None;
+    if let Some(known) = db::get_setting(conn, SETTING_LIBRARY_ID)? {
+        match choice {
+            JoinChoice::Merge if known == library_id => held = Some(known),
+            JoinChoice::Merge | JoinChoice::Start => forget_library(conn)?,
+            JoinChoice::KeepLocal => leave_local(conn, LeaveChoice::KeepCopy)?,
+        }
+    }
     match choice {
         JoinChoice::Merge | JoinChoice::Start => {}
         JoinChoice::KeepLocal => {
@@ -290,7 +308,7 @@ fn prepare_join(conn: &Connection, choice: JoinChoice) -> Result<(), Error> {
             }
         }
     }
-    Ok(())
+    Ok(held)
 }
 
 /// Joins the library at `home` (or starts one there with `Start`, called `new_name`), then does
@@ -359,13 +377,14 @@ pub async fn join<S: ChunkStore>(
     {
         let mut conn = lock(db)?;
         let tx = conn.transaction()?;
-        prepare_join(&tx, choice)?;
+        let held = prepare_join(&tx, choice, &file.library_id)?;
         db::set_setting(&tx, SETTING_LIBRARY_ID, Some(&file.library_id))?;
         db::set_setting(&tx, SETTING_LIBRARY_NAME, Some(&file.name))?;
         tx.commit()?;
         if let Err(e) = settle_home(&mut conn, home) {
-            db::set_setting(&conn, SETTING_LIBRARY_ID, None)?;
-            db::set_setting(&conn, SETTING_LIBRARY_NAME, None)?;
+            let name = held.as_ref().map(|_| file.name.as_str());
+            db::set_setting(&conn, SETTING_LIBRARY_ID, held.as_deref())?;
+            db::set_setting(&conn, SETTING_LIBRARY_NAME, name)?;
             return Err(e);
         }
     }
@@ -699,6 +718,18 @@ pub fn leave_local(conn: &Connection, choice: LeaveChoice) -> Result<(), Error> 
             )?;
         }
     }
+    forget_library(conn)?;
+    // The destination is left without a role, so nothing starts on it on its own; leaving from
+    // the app then removes it (`libsync_leave`). The files on it stay.
+    conn.execute(
+        "UPDATE sync_targets SET role = NULL WHERE role = ?1",
+        [db::TargetRole::RemoteLibrary],
+    )?;
+    db::set_setting(conn, SETTING_IN_FOLDER, None)
+}
+
+/// Drops what this device knows of its library: its ops, its cursors, its clashes, its name.
+fn forget_library(conn: &Connection) -> Result<(), Error> {
     cues::stop_waiting(conn)?;
     conn.execute_batch(
         "DELETE FROM clashes;
@@ -709,17 +740,10 @@ pub fn leave_local(conn: &Connection, choice: LeaveChoice) -> Result<(), Error> 
          DELETE FROM libsync_devices;
          UPDATE analysis SET wf_pushed = 0;",
     )?;
-    // The destination is left without a role, so nothing starts on it on its own; leaving from
-    // the app then removes it (`libsync_leave`). The files on it stay.
-    conn.execute(
-        "UPDATE sync_targets SET role = NULL WHERE role = ?1",
-        [db::TargetRole::RemoteLibrary],
-    )?;
-    for key in [SETTING_LIBRARY_ID, SETTING_LIBRARY_NAME, SETTING_IN_FOLDER] {
+    for key in [SETTING_LIBRARY_ID, SETTING_LIBRARY_NAME] {
         db::set_setting(conn, key, None)?;
     }
-    snapshot::forget(conn)?;
-    Ok(())
+    snapshot::forget(conn)
 }
 
 /// A destination is going away (removed, or pointed at another folder): if it held this device's
