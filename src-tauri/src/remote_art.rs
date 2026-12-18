@@ -30,7 +30,7 @@ impl<F: FnMut(u64, u64) -> Option<Vec<u8>>> RangedFile<F> {
             }
             let start = index * BLOCK;
             let bytes = (self.fetch)(start, BLOCK.min(self.size - start))
-                .ok_or_else(|| IoError::other("the destination did not answer"))?;
+                .ok_or_else(|| IoError::other("the folder's server did not answer"))?;
             self.blocks.insert(index, bytes);
         }
         self.blocks

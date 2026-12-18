@@ -180,7 +180,7 @@ async fn try_acquire(client: &Client, target: &SyncTarget, owner: &Owner) -> Res
                     &name,
                     expires_at,
                     now,
-                    "this destination",
+                    "this folder",
                 )));
             }
             Standing::Ours | Standing::Stale => backend.delete(&path).await?,
@@ -203,7 +203,7 @@ async fn try_acquire(client: &Client, target: &SyncTarget, owner: &Owner) -> Res
         }
     }
     Err(Refused::Busy(
-        "Another device is syncing with this destination. Try again when it finishes.".to_owned(),
+        "Another device is syncing with this folder. Try again when it finishes.".to_owned(),
     ))
 }
 
@@ -465,7 +465,7 @@ mod tests {
     #[test]
     fn busy_message_rounds_up_to_whole_minutes() {
         for (left, minutes) in [(0, 1), (1, 1), (60, 1), (61, 2), (300, 5)] {
-            let msg = busy_message("Studio", 1_000 + left, 1_000, "this destination");
+            let msg = busy_message("Studio", 1_000 + left, 1_000, "this folder");
             assert!(
                 msg.contains(&format!("within {minutes} min")),
                 "{left}s: {msg}"

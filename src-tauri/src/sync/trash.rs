@@ -129,7 +129,7 @@ impl<'a> Shelf<'a> {
         stat: &Stat,
     ) -> Result<bool, Error> {
         if !safe_rel(from) || !safe_rel(to) {
-            return Err(Error::Msg("unsafe path on destination".to_owned()));
+            return Err(Error::Msg("unsafe path there".to_owned()));
         }
         self.make_folders(to).await?;
         let (from, to) = (self.at(from), self.at(to));
@@ -237,7 +237,7 @@ impl<'a> Shelf<'a> {
         let path = match &song.path {
             Some(path) => path.clone(),
             None => RelPath::of_parts(&rel)
-                .ok_or_else(|| Error::Msg("unsafe path on destination".to_owned()))?,
+                .ok_or_else(|| Error::Msg("unsafe path there".to_owned()))?,
         };
         // The last look: the destination was asked things since the list was made.
         let verdict = removals::verdict_now(&*conn(self.state)?, root, &song.audio_fp)?;

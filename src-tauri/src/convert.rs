@@ -156,7 +156,7 @@ pub fn ffmpeg_args(src: &Path, out: &Path) -> Vec<std::ffi::OsString> {
 /// Converts `src` to MP3 at `dest`, through a temporary file beside it so `dest` only ever holds
 /// a whole song. The error is ffmpeg's own last line.
 pub fn to_mp3(ffmpeg: &Path, src: &Path, dest: &Path) -> Result<(), String> {
-    let dir = dest.parent().ok_or("no destination folder")?;
+    let dir = dest.parent().ok_or("no folder to write it in")?;
     let tmp = dir.join(format!(".manplay-{}.tmp", std::process::id()));
     let out = crate::process::command(ffmpeg)
         .args(ffmpeg_args(src, &tmp))

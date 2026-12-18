@@ -60,7 +60,7 @@ async fn expand(
     let mut out = Vec::new();
     for item in items {
         if !safe_rel(&item.rel) {
-            return Err(err("unsafe path on destination"));
+            return Err(err("unsafe path there"));
         }
         let name = item.rel[item.rel.len() - 1].clone();
         if item.is_dir {
@@ -100,7 +100,7 @@ pub async fn download(
         let label = file.rel.join("/");
         progress(app, i, total, &label);
         if !safe_rel(local) {
-            record(&mut out, &label, Err(err("unsafe path on destination")));
+            record(&mut out, &label, Err(err("unsafe path there")));
             continue;
         }
         let dest = local.iter().fold(dest_dir.to_path_buf(), |p, s| p.join(s));
@@ -132,7 +132,7 @@ pub async fn upload(
         progress(app, i, total, &label);
         let one = async {
             if !safe_rel(rel) {
-                return Err(err("unsafe path on destination"));
+                return Err(err("unsafe path there"));
             }
             let dest = dest_of(&base, rel);
             if backend.remote_size(&dest).await?.is_some() {
@@ -160,12 +160,12 @@ pub async fn move_items(
     let base = base_of(target);
     let backend = Backend::for_target(client, target)?;
     if !dest.iter().all(|s| safe_rel(std::slice::from_ref(s))) {
-        return Err(err("unsafe path on destination"));
+        return Err(err("unsafe path there"));
     }
     let mut plan: Vec<(&Item, Vec<String>)> = Vec::new();
     for item in items {
         if !safe_rel(&item.rel) {
-            return Err(err("unsafe path on destination"));
+            return Err(err("unsafe path there"));
         }
         let name = &item.rel[item.rel.len() - 1];
         let to: Vec<String> = dest.iter().cloned().chain([name.clone()]).collect();

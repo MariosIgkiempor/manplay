@@ -614,7 +614,7 @@ async fn settle_kept_songs(app: &AppHandle) -> Result<(), Error> {
                 }
                 tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             }
-            Err(Error::Msg("the destination does not have it".to_owned()))
+            Err(Error::Msg("the Remote Library does not have it".to_owned()))
         }
         .await;
         if let Err(e) = got {
@@ -1902,7 +1902,7 @@ async fn stream_only(
     let (target, candidates) = {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
         let target = library_destination(&conn)?.ok_or_else(|| {
-            Error::Msg("songs stream only from a shared library on a destination".to_owned())
+            Error::Msg("songs stream only from a Remote Library on another machine or in a bucket".to_owned())
         })?;
         let mut candidates = Vec::new();
         for id in &track_ids {
@@ -2277,7 +2277,7 @@ async fn update_sync_target(
     let target = with_db!(state, |c| db::list_targets(c))?
         .into_iter()
         .find(|t| t.id == id)
-        .ok_or_else(|| Error::Msg("destination no longer exists".to_owned()))?;
+        .ok_or_else(|| Error::Msg("that folder is no longer in manplay".to_owned()))?;
     let path: Vec<String> = path
         .into_iter()
         .map(|s| s.trim().to_owned())
@@ -2302,7 +2302,7 @@ async fn update_sync_target(
         let count = with_db!(state, |c| libsync::streamed::streamed_from(c, id))?;
         if count > 0 {
             return Err(Error::Msg(format!(
-                "This device streams {count} {} from the shared library on this destination. \
+                "This device streams {count} {} from the shared library in this folder. \
                  Leave the shared library first, and choose what happens to them.",
                 if count == 1 { "song" } else { "songs" }
             )));
@@ -2310,7 +2310,7 @@ async fn update_sync_target(
     }
     with_db!(state, |c| db::set_target_path(c, id, &path)).map_err(|e| {
         if e.to_string().contains("UNIQUE") {
-            Error::Msg("another destination already uses that folder".to_owned())
+            Error::Msg("manplay already uses that folder".to_owned())
         } else {
             e
         }
@@ -2330,7 +2330,7 @@ fn find_target(state: &AppState, id: i64) -> Result<(SyncTarget, PathBuf), Error
     let target = db::get_targets(&conn, Some(&[id]))?
         .into_iter()
         .next()
-        .ok_or_else(|| Error::Msg("destination no longer exists".to_owned()))?;
+        .ok_or_else(|| Error::Msg("that folder is no longer in manplay".to_owned()))?;
     let root = root_setting(&conn)?.ok_or_else(|| {
         Error::Msg("library folder unknown: choose one in Library first".to_owned())
     })?;
@@ -2458,7 +2458,7 @@ async fn remote_download(
     let (target, root) = find_target(&state, target_id)?;
     let dest = fsops::inside(&root, &dest)?;
     if !dest.is_dir() {
-        return Err(Error::Msg("destination is not a folder".to_owned()));
+        return Err(Error::Msg("that is not a folder".to_owned()));
     }
     let _claim = claim_sync(&state).await?;
     let outcome = sync::transfer::download(&app, &state.http, &target, &items, &dest).await?;
@@ -2639,7 +2639,7 @@ async fn jellyfin_save(
         .iter()
         .any(|t| t.id == target_id)
     {
-        return Err(Error::Msg("destination no longer exists".to_owned()));
+        return Err(Error::Msg("that folder is no longer in manplay".to_owned()));
     }
     let url = jellyfin::ServerUrl::parse(&url)?;
     let typed = api_key.as_deref().is_some_and(|k| !k.trim().is_empty());
@@ -3685,7 +3685,7 @@ async fn download_streamed_for_usb(
                 path: song.rel.parts().join("/"),
                 error: match got {
                     Err(e) => format!("could not download it: {e}"),
-                    Ok(_) => "the destination does not have it".to_owned(),
+                    Ok(_) => "the Remote Library does not have it".to_owned(),
                 },
             });
         }
@@ -5255,7 +5255,7 @@ async fn libsync_leave(
     if count > 0 && streamed == Some(libsync::streamed::OnLeaving::Download) {
         let target = with_db!(state, |c| library_destination(c))?.ok_or_else(|| {
             Error::Msg(
-                "The songs can only be downloaded from the shared library's destination."
+                "The songs can only be downloaded from the Remote Library."
                     .to_owned(),
             )
         })?;
@@ -5399,7 +5399,7 @@ fn shared_target(state: &AppState, id: i64) -> Result<db::SyncTarget, Error> {
     db::list_targets(&conn)?
         .into_iter()
         .find(|t| t.id == id)
-        .ok_or_else(|| Error::Msg("That destination no longer exists.".to_owned()))
+        .ok_or_else(|| Error::Msg("That folder is no longer in manplay.".to_owned()))
 }
 
 /// Renames the shared library for everyone, under its place's lock. Returns the name.
@@ -6205,7 +6205,7 @@ async fn fill_stream_cache(app: &AppHandle, song: &StreamedFile) -> Result<Optio
             db::get_targets(&conn, Some(&[song.target_id]))?
                 .into_iter()
                 .next()
-                .ok_or_else(|| Error::Msg("the shared library's destination is gone".to_owned()))?
+                .ok_or_else(|| Error::Msg("the Remote Library's folder is gone".to_owned()))?
         };
         // What comes down must be the song's audio, or nothing is cached.
         sync::fetch_file(
@@ -6265,7 +6265,7 @@ async fn stream_source(
         return fill_stream_cache(&app, &song)
             .await?
             .map(|file| file.to_string_lossy().into_owned())
-            .ok_or_else(|| Error::Msg("this song is not on the destination yet".to_owned()));
+            .ok_or_else(|| Error::Msg("this song is not in the Remote Library yet".to_owned()));
     }
     let remote = song.remote();
     tauri::async_runtime::spawn(async move {
@@ -6287,7 +6287,7 @@ async fn download_to_play(app: &AppHandle, track_id: i64) -> Result<(), Error> {
     };
     while fill_stream_cache(app, &song).await?.is_none() {
         if !being_filled(&song.audio_fp) {
-            return Err(Error::Msg("the destination does not have it".to_owned()));
+            return Err(Error::Msg("the Remote Library does not have it".to_owned()));
         }
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     }
@@ -7017,7 +7017,7 @@ async fn cover_streamed_songs(
         if let Err(e) = put_folder_cover(state, &target, &rel, &upload).await {
             report.failed.push(audit::FixFailure {
                 path: rel.parts().join("/"),
-                error: format!("not put on the destination: {e}"),
+                error: format!("not put there: {e}"),
             });
         }
     }
@@ -7066,7 +7066,7 @@ fn must_save_before_replacing(fetched: sync::Fetch) -> Result<bool, Error> {
         sync::Fetch::Downloaded => Ok(true),
         sync::Fetch::NotOnDestination => Ok(false),
         sync::Fetch::DestinationTaken => Err(Error::Msg(
-            "the cover on the destination could not be saved first, so it was left as it is"
+            "the cover there could not be saved first, so it was left as it is"
                 .to_owned(),
         )),
     }

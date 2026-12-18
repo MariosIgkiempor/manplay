@@ -303,7 +303,7 @@ pub fn rename(root: &Path, path: &Path, new_name: &str) -> Result<PathBuf, Error
 pub fn move_into(root: &Path, paths: &[PathBuf], dest: &Path) -> Result<Vec<PathBuf>, Error> {
     let dest = inside(root, dest)?;
     if !dest.is_dir() {
-        return Err(err("destination is not a folder"));
+        return Err(err("that is not a folder"));
     }
     let root = root.canonicalize()?;
     let mut plan: Vec<(PathBuf, PathBuf)> = Vec::new();
@@ -325,7 +325,7 @@ pub fn move_into(root: &Path, paths: &[PathBuf], dest: &Path) -> Result<Vec<Path
         }
         if to.symlink_metadata().is_ok() || plan.iter().any(|(_, t)| *t == to) {
             return Err(err(format!(
-                "“{}” already exists in the destination",
+                "“{}” already exists there",
                 name.to_string_lossy()
             )));
         }
@@ -392,7 +392,7 @@ fn copy_tree(from: &Path, to: &Path) -> Result<(), Error> {
 pub fn copy_into(root: &Path, paths: &[PathBuf], dest: &Path) -> Result<Vec<PathBuf>, Error> {
     let dest = inside(root, dest)?;
     if !dest.is_dir() {
-        return Err(err("destination is not a folder"));
+        return Err(err("that is not a folder"));
     }
     let root = root.canonicalize()?;
     let mut sources = Vec::new();

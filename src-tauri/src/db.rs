@@ -2981,10 +2981,10 @@ pub fn choose_backup(conn: &Connection, id: i64) -> Result<(), Error> {
             )
             .optional()?;
         return match role {
-            None => Err(Error::Msg("That destination no longer exists.".into())),
+            None => Err(Error::Msg("That folder is no longer in manplay.".into())),
             Some(Some(TargetRole::Backup)) => Ok(()),
             Some(_) => Err(Error::Msg(
-                "This destination holds your shared library. Leave the library first.".into(),
+                "This folder holds your shared library. Leave the library first.".into(),
             )),
         };
     }
@@ -3002,7 +3002,7 @@ pub fn set_target_role(conn: &mut Connection, id: i64, role: TargetRole) -> Resu
         )?;
         if other {
             return Err(Error::Msg(
-                "Library data syncs with one destination at a time. Switch it off on the other first."
+                "Library data syncs with one folder at a time. Switch it off on the other first."
                     .into(),
             ));
         }
@@ -3012,7 +3012,7 @@ pub fn set_target_role(conn: &mut Connection, id: i64, role: TargetRole) -> Resu
         params![id, role],
     )?;
     if changed == 0 {
-        return Err(Error::Msg("That destination no longer exists.".into()));
+        return Err(Error::Msg("That folder is no longer in manplay.".into()));
     }
     if role == TargetRole::RemoteLibrary {
         crate::libsync::seed::seed(conn)?;

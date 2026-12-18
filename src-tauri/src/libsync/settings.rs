@@ -452,7 +452,7 @@ pub fn set(conn: &Connection, setting: &LibrarySetting) -> Result<(), Error> {
         LibrarySetting::ReplaceEdits(_) => Scalar::ReplaceEdits,
         LibrarySetting::DefaultScope(_) => Scalar::DefaultScope,
         LibrarySetting::Ignored(..) => {
-            return Err(Error::Msg("Ignored paths are set per destination.".into()));
+            return Err(Error::Msg("Ignored paths are set per folder.".into()));
         }
     };
     if current(conn, scalar)? == *setting {

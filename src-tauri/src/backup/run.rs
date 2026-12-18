@@ -827,7 +827,7 @@ impl Writer<'_, '_> {
             done = tokio::time::timeout(patience, work) => match done {
                 Ok(done) => done.map_err(Failure::There),
                 Err(_) => Err(Failure::There(Error::Msg(
-                    "the destination stopped taking the file".to_owned(),
+                    "the folder there stopped taking the file".to_owned(),
                 ))),
             },
             () = stopped => Err(Failure::Halt(Halt::Stopped)),

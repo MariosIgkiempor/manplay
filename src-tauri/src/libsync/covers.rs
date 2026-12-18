@@ -243,7 +243,7 @@ pub async fn transfer<S: ChunkStore>(
         };
         if bytes.len() > MAX_BYTES || !name.names(&bytes) || !crate::tags::is_cover(&bytes) {
             log::warn!(
-                "the cover {} on the destination is not usable",
+                "the cover {} there is not usable",
                 name.as_str()
             );
             continue;

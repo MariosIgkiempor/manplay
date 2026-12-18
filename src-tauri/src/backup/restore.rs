@@ -1037,7 +1037,7 @@ fn target_of(conn: &Connection, id: TargetId) -> Result<SyncTarget, Error> {
     db::get_targets(conn, Some(&[id]))?
         .into_iter()
         .next()
-        .ok_or_else(|| Error::Msg("That destination no longer exists.".to_owned()))
+        .ok_or_else(|| Error::Msg("That folder is no longer in manplay.".to_owned()))
 }
 
 /// What a destination's folder offers to restore.

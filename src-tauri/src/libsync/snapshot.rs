@@ -109,7 +109,7 @@ pub fn decode(bytes: &[u8]) -> Result<Loaded, Error> {
         .map_err(|e| Error::Msg(format!("snapshot header: {e}")))?;
     if header.v > SNAPSHOT_FORMAT {
         return Err(Error::Msg(
-            "A snapshot on the destination was written by a newer manplay. Update to read it."
+            "A snapshot there was written by a newer manplay. Update to read it."
                 .into(),
         ));
     }

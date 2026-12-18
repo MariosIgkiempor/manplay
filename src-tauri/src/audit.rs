@@ -371,7 +371,7 @@ fn downgrade_tags(path: &Path) -> Result<(), Error> {
 }
 
 fn relocate(root: &Path, from: &Path, to: &Path) -> Result<PathBuf, Error> {
-    let dir = to.parent().ok_or_else(|| err("no destination folder"))?;
+    let dir = to.parent().ok_or_else(|| err("no folder to write it in"))?;
     let mut undo = Undo::default();
     if let Err(e) = undo.create_dir_all(dir) {
         return Err(fsops::rolled_back(&e, undo));

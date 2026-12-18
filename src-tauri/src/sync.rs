@@ -451,7 +451,7 @@ impl libsync::ChunkStore for LogStore<'_, '_> {
         dest.push(name.clone());
         if self.backend.remote_size(&dest).await?.is_some() {
             return Err(Error::Msg(format!(
-                "chunk {name} of this device already exists on the destination"
+                "chunk {name} of this device already exists there"
             )));
         }
         let tmp = std::env::temp_dir().join(format!(
@@ -709,11 +709,11 @@ pub async fn run_library_data(
     match backend.exists(&base).await {
         Ok(true) => {}
         Ok(false) => {
-            out.error = Some("destination folder not found (is the machine online?)".to_owned());
+            out.error = Some("folder not found (is the machine online?)".to_owned());
             return out;
         }
         Err(e) => {
-            out.error = Some(format!("destination unreachable: {e}"));
+            out.error = Some(format!("out of reach: {e}"));
             return out;
         }
     }
@@ -739,9 +739,9 @@ async fn reachable(backend: &Backend<'_>, base: &[String]) -> Result<(), Error> 
     match backend.exists(base).await {
         Ok(true) => Ok(()),
         Ok(false) => Err(Error::Msg(
-            "destination folder not found (is the machine online?)".to_owned(),
+            "folder not found (is the machine online?)".to_owned(),
         )),
-        Err(e) => Err(Error::Msg(format!("destination unreachable: {e}"))),
+        Err(e) => Err(Error::Msg(format!("out of reach: {e}"))),
     }
 }
 
@@ -1411,7 +1411,7 @@ pub async fn plan_target(
     let listed = match listing {
         Ok(r) => r,
         Err(e) => {
-            plan.error = Some(format!("destination unreachable: {e}"));
+            plan.error = Some(format!("out of reach: {e}"));
             return plan;
         }
     };
@@ -1821,7 +1821,7 @@ pub(crate) fn is_sidecar_rel(rel: &[String]) -> bool {
 const EDITED_HERE: &str = "Edited here";
 const UNFINISHED_NOTE: &str = "Left by an upload that was cut off";
 const REMOVED_NOTE: &str = "Removed from your library";
-const NO_BASE_NOTE: &str = "Differs from the destination (no earlier sync to compare with)";
+const NO_BASE_NOTE: &str = "Differs from the copy there (no earlier sync to compare with)";
 const SAME_EDIT_NOTE: &str = "The same edit on both sides, saved in another order";
 const BOTH_NOTE: &str = "Changed on both sides, nothing earlier to merge from";
 
@@ -2076,7 +2076,7 @@ async fn ensure_unchanged(
         Ok(())
     } else {
         Err(Error::Msg(
-            "tags or audio changed on the destination since review".to_owned(),
+            "tags or audio changed there since review".to_owned(),
         ))
     }
 }
@@ -2841,11 +2841,11 @@ pub async fn apply_target(
         Ok(true) => {}
         Ok(false) => {
             out.summary
-                .fail("destination folder not found (is the machine online?)".to_owned());
+                .fail("folder not found (is the machine online?)".to_owned());
             return out;
         }
         Err(e) => {
-            out.summary.fail(format!("destination unreachable: {e}"));
+            out.summary.fail(format!("out of reach: {e}"));
             return out;
         }
     }
@@ -3049,14 +3049,14 @@ async fn run_action(
                     })
                 } else {
                     Err(Error::Msg(
-                        "appeared on the destination since review".to_owned(),
+                        "appeared there since review".to_owned(),
                     ))
                 };
             }
             if job.kind == Kind::Replace {
                 if current != a.remote_size {
                     return Err(Error::Msg(
-                        "changed on the destination since review".to_owned(),
+                        "changed there since review".to_owned(),
                     ));
                 }
                 let size = a.remote_size.unwrap_or(a.size);
@@ -3080,7 +3080,7 @@ async fn run_action(
                 Ok(plain(a.size))
             }
             Some(_) => Err(Error::Msg(
-                "changed on the destination since review".to_owned(),
+                "changed there since review".to_owned(),
             )),
         },
         Kind::Sidecar => remove_sidecar(backend, &dest, a, review.root)
@@ -3116,7 +3116,7 @@ async fn move_there(
     }
     ensure_unchanged(backend, &from, a.size, a.seen.as_deref()).await?;
     if backend.remote_size(dest).await?.is_some() {
-        return Err(Error::Msg("destination path already exists".to_owned()));
+        return Err(Error::Msg("a file is already at that path".to_owned()));
     }
     ensure_dirs(backend, base, dest, made).await?;
     backend.rename(&from, dest).await?;
@@ -3168,7 +3168,7 @@ async fn ensure_remote_unchanged(
     let size = a.remote_size.unwrap_or(a.size);
     if backend.remote_size(dest).await? != Some(size) {
         return Err(Error::Msg(
-            "changed on the destination since review".to_owned(),
+            "changed there since review".to_owned(),
         ));
     }
     ensure_unchanged(backend, dest, size, a.seen.as_deref()).await?;
@@ -3351,7 +3351,7 @@ async fn backup_one(
     dir: &Path,
 ) -> Result<(), Error> {
     if !safe_rel(rel) {
-        return Err(Error::Msg("unsafe path on destination".to_owned()));
+        return Err(Error::Msg("unsafe path there".to_owned()));
     }
     let src = dest_of(base, rel);
     let dest = rel.iter().fold(dir.to_path_buf(), |p, s| p.join(s));
@@ -3392,7 +3392,7 @@ async fn backup_sidecar(
     dir: &Path,
 ) -> Result<(), Error> {
     if !is_sidecar_rel(&a.rel) {
-        return Err(Error::Msg("unsafe path on destination".to_owned()));
+        return Err(Error::Msg("unsafe path there".to_owned()));
     }
     let dest = a.rel.iter().fold(dir.to_path_buf(), |p, s| p.join(s));
     if let Some(parent) = dest.parent() {
@@ -3463,7 +3463,7 @@ async fn remove_sidecar(
             None => Ok(()),
             Some(size) if size == a.size => backend.delete(dest).await,
             Some(_) => Err(Error::Msg(
-                "changed on the destination since review".to_owned(),
+                "changed there since review".to_owned(),
             )),
         };
     }
@@ -3687,7 +3687,7 @@ async fn pull_one(
     file: &Remote,
 ) -> Result<bool, Error> {
     if !safe_rel(&file.rel) {
-        return Err(Error::Msg("unsafe path on destination".to_owned()));
+        return Err(Error::Msg("unsafe path there".to_owned()));
     }
     let dest = file.rel.iter().fold(root.to_path_buf(), |p, s| p.join(s));
     pull_file(backend, base, file, &dest, None).await
@@ -3765,7 +3765,7 @@ async fn check_audio(path: &Path, expected: &str) -> Result<(), Error> {
         Ok(())
     } else {
         Err(Error::Msg(
-            "the file on the destination is not the song that was expected".to_owned(),
+            "the file there is not the song that was expected".to_owned(),
         ))
     }
 }
@@ -3902,7 +3902,7 @@ pub async fn fetch_file(
     expected_audio: Option<&str>,
 ) -> Result<Fetch, Error> {
     if !safe_rel(rel) {
-        return Err(Error::Msg("unsafe path on destination".to_owned()));
+        return Err(Error::Msg("unsafe path there".to_owned()));
     }
     let base = base_of(target);
     let backend = Backend::for_target(client, target)?;
@@ -3932,7 +3932,7 @@ pub async fn replace_file(
     file: &Path,
 ) -> Result<(), Error> {
     if !safe_rel(rel) {
-        return Err(Error::Msg("unsafe path on destination".to_owned()));
+        return Err(Error::Msg("unsafe path there".to_owned()));
     }
     let base = base_of(target);
     let backend = Backend::for_target(client, target)?;
@@ -3980,7 +3980,7 @@ async fn fingerprint_one(
     file: &Remote,
 ) -> Result<String, Error> {
     if !safe_rel(&file.rel) {
-        return Err(Error::Msg("unsafe path on destination".to_owned()));
+        return Err(Error::Msg("unsafe path there".to_owned()));
     }
     let src: Vec<String> = base.iter().chain(file.rel.iter()).cloned().collect();
     let audio = crate::audioprint::audio_print_fetching(file.size, |start, len| {

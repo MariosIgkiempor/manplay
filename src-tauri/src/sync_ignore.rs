@@ -30,7 +30,7 @@ impl TryFrom<Vec<String>> for RemotePath {
         if safe_rel(&segments) {
             Ok(Self(segments))
         } else {
-            Err(format!("not a path on the destination: {segments:?}"))
+            Err(format!("not a path in the folder: {segments:?}"))
         }
     }
 }

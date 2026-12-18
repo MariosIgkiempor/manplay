@@ -94,7 +94,7 @@ async fn read_library<S: ChunkStore>(store: &S) -> Result<Option<LibraryFile>, E
     };
     serde_json::from_slice(&bytes).map(Some).map_err(|e| {
         Error::Msg(format!(
-            "{LIBRARY_FILE} on the destination cannot be read: {e}"
+            "{LIBRARY_FILE} there cannot be read: {e}"
         ))
     })
 }
@@ -333,13 +333,13 @@ pub async fn join<S: ChunkStore>(
                 |r| r.get(0),
             )?;
             if !exists {
-                return Err(Error::Msg("That destination no longer exists.".into()));
+                return Err(Error::Msg("That folder is no longer in manplay.".into()));
             }
         }
         if let Some(other) = self::home(&conn)? {
             return Err(Error::Msg(match (other == home, home) {
                 (true, Home::Target(_)) => {
-                    "This device is already in the library of this destination.".into()
+                    "This device is already in the library of this folder.".into()
                 }
                 (true, Home::Folder) => {
                     "This device is already in the library of the library folder.".into()
@@ -438,7 +438,7 @@ async fn ensure<S: ChunkStore>(
     let mut file = match (known.as_deref(), found) {
         (Some(mine), Some(file)) if file.library_id != mine => {
             return Err(Error::Msg(format!(
-                "This destination now holds another shared library (“{}”). Leave this one and join it again.",
+                "This folder now holds another shared library (“{}”). Leave this one and join it again.",
                 file.name
             )));
         }

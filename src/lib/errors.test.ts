@@ -11,9 +11,14 @@ describe("describeError", () => {
 			title: "Keychain access was declined",
 		},
 		{
-			name: "unreachable destination names the cause",
+			name: "a folder out of reach names the cause",
+			raw: `out of reach: ${KEYCHAIN_DECLINED}`,
+			title: "The folder is out of reach",
+		},
+		{
+			name: "the same from a saved run of an older version",
 			raw: `destination unreachable: ${KEYCHAIN_DECLINED}`,
-			title: "Destination unreachable",
+			title: "The folder is out of reach",
 		},
 		{
 			name: "malformed saved login",
@@ -28,7 +33,7 @@ describe("describeError", () => {
 		{
 			name: "no connection",
 			raw: "http: error sending request for url (http://100.100.100.100:8080/a)",
-			title: "Could not reach the destination",
+			title: "Could not reach the folder",
 		},
 		{ name: "unknown message is kept", raw: "disk is full", title: "disk is full" },
 		{ name: "Error prefix is dropped", raw: "Error: disk is full", title: "disk is full" },
@@ -36,13 +41,11 @@ describe("describeError", () => {
 		expect(describeError(raw).title).toBe(title);
 	});
 
-	it("explains an unreachable destination by its cause", () => {
-		expect(describeError(`destination unreachable: ${KEYCHAIN_DECLINED}`).detail).toContain(
-			"choose Allow",
-		);
+	it("explains a folder out of reach by its cause", () => {
+		expect(describeError(`out of reach: ${KEYCHAIN_DECLINED}`).detail).toContain("choose Allow");
 	});
 
 	it("falls back to the raw cause when the cause has no rule", () => {
-		expect(describeError("destination unreachable: timed out").detail).toBe("timed out");
+		expect(describeError("out of reach: timed out").detail).toBe("timed out");
 	});
 });
