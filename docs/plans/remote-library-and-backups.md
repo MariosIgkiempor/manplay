@@ -353,21 +353,33 @@ a destination that is empty or cannot be reached write nothing.
 
 ### PR 8: Remote Library and Backups pages
 
-- [ ] Depends on: PRs 1, 4 and 7. Review: yes.
-- [ ] Files: new `routes/remote.tsx`, `routes/backups.*.tsx` and their components. `sidebar-sync.tsx`,
+- [x] Depends on: PRs 1, 4 and 7. Review: yes.
+- [x] Files: new `routes/remote.*.tsx`, `routes/backups.*.tsx` and their components. `sidebar-sync.tsx`,
       `sync.tsx`, `tutorial-script.ts`, the harness tour, `CLAUDE.md`, and the demo in
-      `manplay-web/public/demo` (a separate commit in that repository).
-- [ ] Deletes: `routes/export.*`, `destinations.tsx`, **Sync all**, and the **Shared library**
-      section in Settings. Old `/export` links go to the matching new page.
-- [ ] Change: the pages shown in "What you see". The manual review stays in the Remote Library
+      `manplay-web/public/demo` (a separate commit in that repository, with the home page's links
+      to the old addresses).
+- [x] Deletes: `routes/export.*` but for the one that sends old links on (`export.$.tsx`),
+      `destinations.tsx`, **Sync all**, and the **Shared library** section in Settings. Old
+      `/export` links go to the matching new page.
+- [x] Change: the pages shown in "What you see". The manual review stays in the Remote Library
       page's menu, as **Review before syncing…**.
-- [ ] Result: the word "Export" only appears under DJ gear. "Destination" is gone from the app.
-- [ ] Unit: route redirects, and a text check for "destination" and "files only".
-- [ ] Live: harness tour before and after on mac, Windows, Linux and iPhone. Walk through adding
+- [x] Result: the word "Export" only appears under DJ gear. "Destination" is gone from the app,
+      the backend's error texts included.
+- [x] Unit: route redirects (`export-links.test.ts`), and a text check for "destination" and
+      "files only" (`place-wording.test.ts`).
+- [x] Live: harness tour before and after on mac, Windows, Linux and iPhone. Walk through adding
       a Backup, starting a library, joining one and leaving it. Finish the tutorial's "Back up"
       chapter.
-- [ ] Perf: time to open the Remote Library page with the `large` scenario. Compare with
-      `/export/1` on `main`. Fails above 110%.
+      All on the harness's made-up backend. Not run: the real app, a real Tailscale share or R2
+      bucket, an iPhone.
+- [x] Perf: time to open the Remote Library page with the `large` scenario. Compare with
+      `/export/1` before this PR. Fails above 110%.
+      Median from the link to the review drawn, demo builds side by side: Chromium 58 ms against
+      58 ms (99%, 250 rounds), WebKit 78 ms against 81 ms (96%, 40 rounds). Runs of 20 to 60
+      rounds in Chromium went from 100% to 112%, so fewer rounds cannot tell. In a Chromium
+      profile about a third of the work, there and back, is the browser recalculating styles, and
+      the busiest scripts are the page header and the lists measuring themselves as they appear.
+      Both pages share that code.
 
 ## Known limits
 
