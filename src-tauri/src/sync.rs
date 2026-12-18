@@ -1197,7 +1197,7 @@ fn with_prints<'a>(
         .collect()
 }
 
-fn is_audio_name(rel: &[String]) -> bool {
+pub(crate) fn is_audio_name(rel: &[String]) -> bool {
     rel.last()
         .is_some_and(|n| !n.starts_with('.') && crate::scan::is_audio(Path::new(n)))
 }

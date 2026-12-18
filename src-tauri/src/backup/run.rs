@@ -1,0 +1,887 @@
+//! One run of one Backup: what is there (a listing), what to do about it (`plan.rs`), and the
+//! writes, under the destination's lock.
+
+use std::collections::{HashMap, HashSet};
+use std::future::Future;
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use reqwest::Client;
+use rusqlite::Connection;
+
+use super::plan::Step;
+use super::{
+    BackupStatus, LastRun, Progress, REMOVAL_LIMIT, RelPath, UnixSeconds, claim, database, keep,
+    manplay_path, plan, store,
+};
+use crate::db::{self, SyncTarget};
+use crate::error::Error;
+use crate::libsync::membership::{IGNORE_FILE, LIBRARY_FILE};
+use crate::libsync::remote::DIR as MANPLAY_DIR;
+use crate::sync::lock::Owner;
+use crate::sync::{self, Backend, Item, Kind, Remote, RunFile, SignatureCache};
+
+/// After this many failures in a row the destination is taken as gone for this run.
+const FAILURES_IN_A_ROW: usize = 5;
+/// The folders below a Backup a listing goes into, as for a sync (`webdav::list_files`).
+const MAX_DEPTH: usize = 12;
+/// How often a copy in progress looks whether the run should give way.
+const STOP_CHECK: Duration = Duration::from_millis(200);
+/// How long one upload may take: this, and as long as its bytes take at [`SLOWEST_UPLOAD`].
+const UPLOAD_PATIENCE: Duration = Duration::from_secs(60);
+/// Bytes a second below which an upload is taken as stalled.
+const SLOWEST_UPLOAD: u64 = 16 * 1024;
+
+/// What one run works with.
+pub struct Run<'a> {
+    /// For reads and small writes: gives up on a destination that stops answering.
+    pub client: &'a Client,
+    /// For copying files: a big one may take as long as it needs (see [`UPLOAD_PATIENCE`]).
+    pub uploads: &'a Client,
+    pub db: &'a Mutex<Connection>,
+    pub target: &'a SyncTarget,
+    pub owner: &'a Owner,
+    /// Where the database copy is made before it is uploaded.
+    pub scratch: &'a Path,
+    pub now: UnixSeconds,
+    pub progress: &'a (dyn Fn(&Progress) + Sync),
+    /// Asked all along: whether something else needs the destination.
+    pub give_way: &'a (dyn Fn() -> GiveWay + Sync),
+}
+
+/// Whether a run should stop for something else. It goes on from there the next time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GiveWay {
+    No,
+    /// Once the file being copied is there.
+    AfterThisFile,
+    /// In the middle of whatever it is doing.
+    Now,
+}
+
+impl Run<'_> {
+    /// Between two steps: whether to stop here.
+    fn should_stop(&self) -> bool {
+        (self.give_way)() != GiveWay::No
+    }
+}
+
+/// Why a run ended early.
+enum Halt {
+    /// It gave way; the next run takes up where it was.
+    Stopped,
+    /// What the window shows until a run gets further.
+    Ended(BackupStatus),
+}
+
+impl Halt {
+    fn unreachable(e: &Error) -> Self {
+        Self::Ended(BackupStatus::Unreachable {
+            error: e.to_string(),
+        })
+    }
+
+    fn failed(e: &Error) -> Self {
+        Self::Ended(BackupStatus::Failed {
+            error: e.to_string(),
+        })
+    }
+}
+
+/// Why one step was not done.
+enum Failure {
+    Halt(Halt),
+    /// The library's file could not be read. Says nothing about the destination.
+    Here(Error),
+    There(Error),
+}
+
+/// Runs one Backup and records how it went. `None` when it gave way: what it did so far is kept,
+/// and the next run carries on.
+pub async fn run(r: &Run<'_>) -> Option<LastRun> {
+    let mut last = LastRun::new(r.now);
+    last.outcome = match run_steps(r, &mut last).await {
+        Ok(outcome) | Err(Halt::Ended(outcome)) => outcome,
+        Err(Halt::Stopped) => return None,
+    };
+    last.finished_at = crate::unix_now();
+    if let Ok(conn) = r.db.lock()
+        && let Err(e) = store::set_last_run(&conn, r.target.id, &last)
+    {
+        log::warn!("could not record the backup run: {e}");
+    }
+    Some(last)
+}
+
+/// Something done in the database; a problem there ends the run.
+fn in_db<T>(
+    r: &Run<'_>,
+    work: impl FnOnce(&mut Connection) -> Result<T, Error>,
+) -> Result<T, Halt> {
+    let mut conn = r.db.lock().map_err(|_| Halt::failed(&Error::Lock))?;
+    work(&mut conn).map_err(|e| Halt::failed(&e))
+}
+
+/// What one run needs from the library, read in one go.
+struct Local {
+    items: Vec<Item>,
+    songs: HashMap<i64, plan::Standing>,
+    kept: Vec<store::Kept>,
+    state: store::State,
+    synced_before: HashMap<i64, db::Exact>,
+    signatures: SignatureCache,
+    may_prune: bool,
+}
+
+impl Local {
+    fn read(conn: &Connection, target_id: i64, now: UnixSeconds) -> Result<Self, Error> {
+        let items = crate::collect_items(conn)?;
+        let grace_began = now - crate::GRACE_SECS;
+        let songs = db::all_track_rows(conn)?
+            .into_iter()
+            .map(|t| {
+                let standing = match (t.missing_since, t.file_state) {
+                    (_, db::FileState::Streamed) => plan::Standing::Streamed,
+                    (Some(since), _) => plan::Standing::Missing {
+                        in_grace: since > grace_began,
+                    },
+                    (None, db::FileState::Here) => plan::Standing::Here,
+                };
+                (t.id, standing)
+            })
+            .collect();
+        Ok(Self {
+            items,
+            songs,
+            kept: store::kept_files(conn, target_id)?,
+            state: store::state(conn, target_id)?,
+            synced_before: db::synced_bases(conn, target_id)?
+                .into_iter()
+                .filter_map(|(id, base)| Some((id, base.exact?)))
+                .collect(),
+            signatures: db::remote_signatures(conn, target_id)?,
+            may_prune: crate::libsync::skew::old_things_may_go(conn, now * 1000)?,
+        })
+    }
+}
+
+/// Everything below the backup folder, as one listing: the files outside `.manplay/`, and the
+/// files directly in `.manplay/` by name. `.manplay/`'s own folders (database copies, what was
+/// set aside) are not read: they are not songs, and a quiet run reads no more than it must.
+struct Listing {
+    files: Vec<Remote>,
+    manplay: HashMap<String, Remote>,
+}
+
+impl Listing {
+    async fn read(r: &Run<'_>, backend: &Backend<'_>, base: &[String]) -> Result<Self, Halt> {
+        let there = backend.exists(base).await;
+        if !there.map_err(|e| Halt::unreachable(&e))? {
+            return Err(Halt::unreachable(&Error::Msg(
+                "folder not found (is the machine online and the folder still shared?)".to_owned(),
+            )));
+        }
+        let all = match backend {
+            Backend::R2(..) => backend
+                .list(base)
+                .await
+                .map_err(|e| Halt::unreachable(&e))?,
+            Backend::Dav(_) => Self::walk(r, backend, base).await?,
+        };
+        let mut listing = Self {
+            files: Vec::new(),
+            manplay: HashMap::new(),
+        };
+        for file in all {
+            match file.rel.as_slice() {
+                [dir, name] if dir == MANPLAY_DIR => {
+                    listing.manplay.insert(name.clone(), file);
+                }
+                [dir, ..] if dir == MANPLAY_DIR => {}
+                _ => listing.files.push(file),
+            }
+        }
+        Ok(listing)
+    }
+
+    async fn walk(
+        r: &Run<'_>,
+        backend: &Backend<'_>,
+        base: &[String],
+    ) -> Result<Vec<Remote>, Halt> {
+        let mut out = Vec::new();
+        let mut folders: Vec<RelPath> = vec![Vec::new()];
+        while let Some(rel) = folders.pop() {
+            if r.should_stop() {
+                return Err(Halt::Stopped);
+            }
+            let entries = backend.list_dir(&sync::dest_of(base, &rel)).await;
+            for entry in entries.map_err(|e| Halt::unreachable(&e))? {
+                let mut child = rel.clone();
+                child.push(entry.name);
+                if !entry.is_dir {
+                    out.push(Remote {
+                        rel: child,
+                        size: entry.size.unwrap_or(0),
+                        version: entry.modified.map(|m| m.to_string()),
+                    });
+                } else if child.len() < MAX_DEPTH && (child.len() == 1 || child[0] != MANPLAY_DIR) {
+                    folders.push(child);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn seen(&self) -> claim::Seen {
+        claim::Seen {
+            library: self.manplay.contains_key(LIBRARY_FILE),
+            backup: self
+                .manplay
+                .get(claim::BACKUP_FILE)
+                .map(|file| claim::Listed {
+                    version: file.version.clone(),
+                }),
+        }
+    }
+}
+
+/// What a run puts right in `.manplay/` before any song.
+struct Chores {
+    /// Nobody claimed the folder yet: `backup.json` is written.
+    claim: bool,
+    /// `.ignore` is missing, from a run stopped right after it claimed the folder.
+    ignore: bool,
+    /// The lock of a run that was cut off is there: taking the lock and giving it back clears it.
+    stale_lock: bool,
+    /// Uploads to `.manplay/` that a run cut off, by name. Only this device writes there.
+    unfinished: Vec<String>,
+}
+
+impl Chores {
+    fn of(listing: &Listing, claim: &claim::Claim) -> Self {
+        let free = *claim == claim::Claim::Free;
+        Self {
+            claim: free,
+            ignore: !free && !listing.manplay.contains_key(IGNORE_FILE),
+            stale_lock: listing.manplay.contains_key(sync::lock::LOCK_FILE),
+            unfinished: listing
+                .manplay
+                .keys()
+                .filter(|name| name.ends_with(sync::PART_SUFFIX))
+                .cloned()
+                .collect(),
+        }
+    }
+
+    fn any(&self) -> bool {
+        self.claim || self.ignore || self.stale_lock || !self.unfinished.is_empty()
+    }
+}
+
+/// What a run removes for good: days of `replaced/` and database copies older than 30 days, and
+/// uploads of a database copy that were cut off.
+#[derive(Default)]
+struct Old {
+    days: Vec<Vec<String>>,
+    copies: Vec<Vec<String>>,
+}
+
+impl Old {
+    async fn find(
+        backend: &Backend<'_>,
+        base: &[String],
+        now: UnixSeconds,
+        may_prune: bool,
+    ) -> Result<Self, Error> {
+        Ok(Self {
+            days: if may_prune {
+                keep::old(backend, base, now).await?
+            } else {
+                Vec::new()
+            },
+            copies: database::unwanted(backend, base, now, may_prune).await?,
+        })
+    }
+
+    fn any(&self) -> bool {
+        !(self.days.is_empty() && self.copies.is_empty())
+    }
+}
+
+async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt> {
+    if r.should_stop() {
+        return Err(Halt::Stopped);
+    }
+    let id = r.target.id;
+    let local = in_db(r, |c| Local::read(c, id, r.now))?;
+    let backend = Backend::for_target(r.client, r.target).map_err(|e| Halt::unreachable(&e))?;
+    let base = sync::base_of(r.target);
+    let listing = Listing::read(r, &backend, &base).await?;
+    let claim = read_claim(r, &backend, &base, &listing, local.state.claim.as_deref()).await?;
+
+    let mut plan = plan::plan(&plan::Inputs {
+        items: &local.items,
+        songs: &local.songs,
+        kept: &local.kept,
+        listed: &listing.files,
+        synced_before: &local.synced_before,
+        grace_began: r.now - crate::GRACE_SECS,
+    });
+    last.foreign = plan.foreign.len();
+    last.foreign_songs = plan
+        .foreign
+        .iter()
+        .filter(|rel| sync::is_audio_name(rel))
+        .count();
+    last.held = plan.held;
+    let removals = plan.removals();
+    let held_removals = removals > REMOVAL_LIMIT.max(local.state.removals_allowed);
+    if held_removals {
+        plan.steps.retain(|s| !matches!(s, Step::Remove { .. }));
+    }
+    in_db(r, |c| {
+        record_what_is_known(c, id, r.now, &plan, &local.items, &listing.files)
+    })?;
+
+    // Once a day: the database copy, and what is older than 30 days. A run between takes no
+    // request for either.
+    let checked = local.state.copy_checked_at;
+    let daily = checked.is_none_or(|at| r.now - at >= database::COPY_EVERY || at > r.now);
+    let copy = if daily {
+        changed_copy(r, last, local.state.copy_hash.as_deref()).await?
+    } else {
+        None
+    };
+    let old = if daily {
+        Old::find(&backend, &base, r.now, local.may_prune)
+            .await
+            .map_err(|e| Halt::unreachable(&e))?
+    } else {
+        Old::default()
+    };
+    let chores = Chores::of(&listing, &claim);
+
+    let written = if plan.writes() || copy.is_some() || old.any() || chores.any() {
+        let held = sync::lock::acquire(r.client, r.target, r.owner)
+            .await
+            .map_err(|e| Halt::unreachable(&e))?;
+        let uploads =
+            Backend::for_target(r.uploads, r.target).map_err(|e| Halt::unreachable(&e))?;
+        let mut writer = Writer {
+            r,
+            backend: &backend,
+            uploads: &uploads,
+            base: &base,
+            items: &local.items,
+            signatures: &local.signatures,
+            listed: listing.files.iter().map(|f| (&f.rel[..], f)).collect(),
+            made: HashSet::new(),
+            last,
+            files: Vec::new(),
+        };
+        let written = writer
+            .write(&chores, copy.as_ref(), &plan.steps, &old)
+            .await;
+        let history = writer.record_history();
+        held.release().await;
+        written.and(history)
+    } else {
+        Ok(())
+    };
+    in_db(r, |c| store::match_synced_files(c, id, r.now))?;
+    written?;
+    if held_removals {
+        return Ok(BackupStatus::HeldForRemovals { count: removals });
+    }
+    if local.state.removals_allowed > 0 {
+        in_db(r, |c| store::allow_removals(c, id, 0))?;
+    }
+    Ok(if last.failed > 0 {
+        BackupStatus::Incomplete {
+            failed: last.failed,
+        }
+    } else {
+        BackupStatus::UpToDate
+    })
+}
+
+/// Whether the folder is this device's, or nobody's yet; anything else ends the run before it
+/// writes.
+async fn read_claim(
+    r: &Run<'_>,
+    backend: &Backend<'_>,
+    base: &[String],
+    listing: &Listing,
+    known: Option<&str>,
+) -> Result<claim::Claim, Halt> {
+    let me = &r.owner.device;
+    let (claim, version) = claim::read(backend, base, r.target.id, &listing.seen(), known, me)
+        .await
+        .map_err(|e| Halt::unreachable(&e))?;
+    if claim == claim::Claim::Ours && version.as_deref() != known {
+        in_db(r, |c| store::set_claim(c, r.target.id, version.as_deref()))?;
+    }
+    allowed_to_write(claim)
+}
+
+fn allowed_to_write(claim: claim::Claim) -> Result<claim::Claim, Halt> {
+    match claim {
+        claim::Claim::Ours | claim::Claim::Free => Ok(claim),
+        claim::Claim::SharedLibrary => Err(Halt::Ended(BackupStatus::HoldsSharedLibrary)),
+        claim::Claim::Theirs { device_name } => {
+            Err(Halt::Ended(BackupStatus::ClaimedByAnotherDevice {
+                device_name,
+            }))
+        }
+    }
+}
+
+/// A copy of the database, when it holds something the last one did not. Not making one (a full
+/// disk) is a failure of the run but does not keep the songs back.
+async fn changed_copy(
+    r: &Run<'_>,
+    last: &mut LastRun,
+    before: Option<&str>,
+) -> Result<Option<database::Copy>, Halt> {
+    let source = in_db(r, |c| {
+        Ok(std::path::PathBuf::from(c.path().unwrap_or_default()))
+    })?;
+    match database::make(source, r.scratch.to_path_buf()).await {
+        Ok(copy) if before == Some(copy.hash.as_str()) => {
+            in_db(r, |c| store::set_copy_checked(c, r.target.id, r.now))?;
+            Ok(None)
+        }
+        Ok(copy) => Ok(Some(copy)),
+        Err(e) => {
+            last.fail(format!("database copy: {e}"));
+            Ok(None)
+        }
+    }
+}
+
+/// Records what the listing says of files this device knows, which needs no write on the Backup:
+/// versions it now has, files gone, songs whose ids changed, files taken as this device's own.
+fn record_what_is_known(
+    conn: &mut Connection,
+    target_id: i64,
+    now: UnixSeconds,
+    plan: &plan::Plan,
+    items: &[Item],
+    listed: &[Remote],
+) -> Result<(), Error> {
+    let versions: HashMap<&[String], Option<&String>> = listed
+        .iter()
+        .map(|f| (f.rel.as_slice(), f.version.as_ref()))
+        .collect();
+    let tx = conn.transaction()?;
+    for (rel, version) in &plan.versions {
+        store::set_version(&tx, target_id, rel, version)?;
+    }
+    for rel in &plan.gone {
+        store::forget(&tx, target_id, rel)?;
+    }
+    for rel in &plan.newly_without_song {
+        store::gone_from(&tx, target_id, rel, now)?;
+    }
+    let adopted = plan.steps.iter().filter_map(|step| match step {
+        Step::Adopt { item, file } => Some((*item, file)),
+        _ => None,
+    });
+    for (item, rel) in plan
+        .reassigned
+        .iter()
+        .map(|(item, rel)| (*item, rel))
+        .chain(adopted)
+    {
+        let version = versions.get(rel.as_slice()).copied().flatten().cloned();
+        store::keep(&tx, target_id, &kept_of(&items[item], rel, version))?;
+    }
+    Ok(tx.commit()?)
+}
+
+fn kept_of(item: &Item, rel: &[String], version: Option<String>) -> store::Kept {
+    store::Kept {
+        rel: rel.to_vec(),
+        track_id: Some(item.track_id),
+        identity: item.identity.clone(),
+        size: item.size,
+        local_modified: item.modified,
+        version,
+        gone_since: None,
+    }
+}
+
+/// How History names a step.
+fn kind_of(step: &Step) -> Kind {
+    match step {
+        Step::Upload { .. } | Step::Adopt { .. } => Kind::Upload,
+        Step::Replace { .. } | Step::Compare { .. } => Kind::Replace,
+        Step::Move { .. } => Kind::Move,
+        Step::Retire { .. } | Step::Remove { .. } => Kind::Delete,
+    }
+}
+
+/// The library file's size and time now, if it can be read. `None` when it is gone since the run
+/// began: the next run sees to it.
+async fn still_readable(item: &Item) -> Result<Option<std::fs::Metadata>, Failure> {
+    let opened = match tokio::fs::File::open(&item.local).await {
+        Ok(file) => file.metadata().await,
+        Err(e) => Err(e),
+    };
+    match opened {
+        Ok(meta) => Ok(Some(meta)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(Failure::Here(e.into())),
+    }
+}
+
+/// The part of a run that writes, while it holds the destination's lock.
+struct Writer<'a, 'r> {
+    r: &'a Run<'r>,
+    backend: &'a Backend<'a>,
+    uploads: &'a Backend<'a>,
+    base: &'a [String],
+    items: &'a [Item],
+    /// What was read of the destination's files before it was a Backup, so the first run over a
+    /// "Files only" destination need not read them again.
+    signatures: &'a SignatureCache,
+    listed: HashMap<&'a [String], &'a Remote>,
+    /// Folders made or found so far.
+    made: HashSet<Vec<String>>,
+    last: &'a mut LastRun,
+    files: Vec<RunFile>,
+}
+
+impl Writer<'_, '_> {
+    /// The database copy goes before the songs: it is small, and a first run can take hours.
+    async fn write(
+        &mut self,
+        chores: &Chores,
+        copy: Option<&database::Copy>,
+        steps: &[Step],
+        old: &Old,
+    ) -> Result<(), Halt> {
+        self.do_chores(chores).await?;
+        if let Some(copy) = copy {
+            self.upload_copy(copy).await?;
+        }
+        self.take_steps(steps).await?;
+        self.remove_old(old).await;
+        Ok(())
+    }
+
+    async fn do_chores(&mut self, chores: &Chores) -> Result<(), Halt> {
+        let (r, id) = (self.r, self.r.target.id);
+        if chores.claim {
+            let claimed = claim::take(self.backend, self.base, id, r.owner, r.now)
+                .await
+                .map_err(|e| Halt::unreachable(&e))?;
+            if allowed_to_write(claimed)? == claim::Claim::Free {
+                return Err(Halt::unreachable(&Error::Msg(
+                    "could not claim the folder".to_owned(),
+                )));
+            }
+        } else {
+            // A library could have been started here since the folder was listed.
+            let library = manplay_path(self.base, &[LIBRARY_FILE]);
+            let size = self.backend.remote_size(&library).await;
+            if size.map_err(|e| Halt::unreachable(&e))?.is_some() {
+                return Err(Halt::Ended(BackupStatus::HoldsSharedLibrary));
+            }
+        }
+        for name in &chores.unfinished {
+            if let Err(e) = self.backend.delete(&manplay_path(self.base, &[name])).await {
+                log::warn!("could not remove {name}, left by a run that was cut off: {e}");
+            }
+        }
+        if chores.ignore {
+            claim::put_ignore(self.backend, self.base, id)
+                .await
+                .map_err(|e| Halt::unreachable(&e))?;
+        }
+        Ok(())
+    }
+
+    async fn upload_copy(&mut self, copy: &database::Copy) -> Result<(), Halt> {
+        let size = std::fs::metadata(&copy.path).map_or(0, |m| m.len());
+        let upload = database::upload(self.uploads, self.base, copy, self.r.now);
+        match self.unless_stopped(size, upload).await {
+            Ok(()) => in_db(self.r, |c| {
+                store::set_copy(c, self.r.target.id, self.r.now, &copy.hash)
+            }),
+            Err(Failure::Halt(halt)) => Err(halt),
+            Err(Failure::Here(e) | Failure::There(e)) => {
+                self.last.fail(format!("database copy: {e}"));
+                Ok(())
+            }
+        }
+    }
+
+    async fn take_steps(&mut self, steps: &[Step]) -> Result<(), Halt> {
+        let steps: Vec<&Step> = steps.iter().filter(|s| s.writes()).collect();
+        let total = steps.len();
+        let mut in_a_row = 0;
+        for (done, step) in steps.into_iter().enumerate() {
+            if self.r.should_stop() {
+                return Err(Halt::Stopped);
+            }
+            let label = self.label(step);
+            (self.r.progress)(&Progress {
+                target_id: self.r.target.id,
+                done,
+                total,
+                failed: self.last.failed,
+                current: label.clone(),
+            });
+            let error = match self.take_step(step).await {
+                Ok(()) => {
+                    in_a_row = 0;
+                    continue;
+                }
+                Err(Failure::Halt(halt)) => return Err(halt),
+                Err(Failure::Here(e)) => e,
+                Err(Failure::There(e)) => {
+                    in_a_row += 1;
+                    e
+                }
+            };
+            self.last.fail(format!("{label}: {error}"));
+            self.files.push(RunFile {
+                kind: kind_of(step),
+                path: label,
+                from: None,
+                size: None,
+                error: Some(error.to_string()),
+            });
+            if in_a_row >= FAILURES_IN_A_ROW {
+                return Err(Halt::unreachable(&error));
+            }
+        }
+        Ok(())
+    }
+
+    /// The path a step is about, as the status bar and History show it.
+    fn label(&self, step: &Step) -> String {
+        match step {
+            Step::Upload { item }
+            | Step::Replace { item, .. }
+            | Step::Move { item, .. }
+            | Step::Compare { item, .. }
+            | Step::Adopt { item, .. } => self.items[*item].rel.join("/"),
+            Step::Retire { file } | Step::Remove { file } => file.join("/"),
+        }
+    }
+
+    async fn take_step(&mut self, step: &Step) -> Result<(), Failure> {
+        let items = self.items;
+        match step {
+            Step::Move { item, from } => {
+                let item = &items[*item];
+                let to = sync::dest_of(self.base, &item.rel);
+                self.make_folders(&to).await?;
+                let moved = self
+                    .backend
+                    .rename(&sync::dest_of(self.base, from), &to)
+                    .await;
+                moved.map_err(Failure::There)?;
+                self.record(|c, id| {
+                    store::forget(c, id, from)?;
+                    store::keep(c, id, &kept_of(item, &item.rel, None))
+                })?;
+                self.last.moved += 1;
+                self.note(Kind::Move, &item.rel, Some(from), item.size);
+            }
+            Step::Retire { file } => {
+                self.set_aside(file).await?;
+                self.last.replaced += 1;
+                self.note(Kind::Delete, file, None, self.listed_size(file));
+            }
+            Step::Remove { file } => {
+                self.set_aside(file).await?;
+                self.last.removed += 1;
+                self.note(Kind::Delete, file, None, self.listed_size(file));
+            }
+            Step::Replace { item, old } => self.replace(&items[*item], old).await?,
+            Step::Compare { item, file } => {
+                let item = &items[*item];
+                if self.is_same(item, file).await? {
+                    let version = self.listed.get(file.as_slice());
+                    let version = version.and_then(|f| f.version.clone());
+                    self.record(|c, id| store::keep(c, id, &kept_of(item, file, version)))?;
+                } else {
+                    self.replace(item, file).await?;
+                }
+            }
+            Step::Upload { item } => {
+                let item = &items[*item];
+                if let Some(meta) = still_readable(item).await? {
+                    self.upload(item, &meta).await?;
+                    self.last.uploaded += 1;
+                    self.note(Kind::Upload, &item.rel, None, item.size);
+                }
+            }
+            Step::Adopt { .. } => {}
+        }
+        Ok(())
+    }
+
+    /// Sets the Backup's file aside and copies the library's in its place. Only once the
+    /// library's file can be read: a drive unplugged meanwhile takes nothing off the Backup.
+    async fn replace(&mut self, item: &Item, old: &[String]) -> Result<(), Failure> {
+        let Some(meta) = still_readable(item).await? else {
+            return Ok(());
+        };
+        self.set_aside(old).await?;
+        self.last.replaced += 1;
+        self.upload(item, &meta).await?;
+        self.note(Kind::Replace, &item.rel, None, item.size);
+        Ok(())
+    }
+
+    /// Whether the Backup's file is the library's, from a little of both.
+    async fn is_same(&self, item: &Item, file: &[String]) -> Result<bool, Failure> {
+        if still_readable(item).await?.is_none() {
+            // Nothing to copy in its place: as it is until the next run.
+            return Ok(true);
+        }
+        let listed = self.listed.get(file).and_then(|f| f.version.as_deref());
+        let read_before = self
+            .signatures
+            .get(&file.join("/"))
+            .filter(|s| s.size == item.size && listed.is_some_and(|version| version == s.version));
+        let theirs = if let Some(known) = read_before {
+            known.signature.clone()
+        } else {
+            let there = sync::dest_of(self.base, file);
+            sync::remote_signature(self.backend, &there, item.size)
+                .await
+                .map_err(Failure::There)?
+        };
+        let mine = sync::local_signature(&item.local, item.size)
+            .await
+            .map_err(Failure::Here)?;
+        Ok(theirs == mine)
+    }
+
+    async fn set_aside(&mut self, file: &[String]) -> Result<(), Failure> {
+        keep::set_aside(self.backend, self.base, file, self.r.now, &mut self.made)
+            .await
+            .map_err(Failure::There)?;
+        self.record(|c, id| store::forget(c, id, file))
+    }
+
+    /// Copies a library file to its path on the Backup, which must be free, and records it. `meta`
+    /// is the file before it is copied: should it change meanwhile, the next run copies it again.
+    async fn upload(&mut self, item: &Item, meta: &std::fs::Metadata) -> Result<(), Failure> {
+        let dest = sync::dest_of(self.base, &item.rel);
+        self.make_folders(&dest).await?;
+        let put = self.uploads.put_whole(&dest, &item.local, false);
+        self.unless_stopped(meta.len(), put).await?;
+        let copied = store::Kept {
+            size: meta.len(),
+            local_modified: sync::modified_secs(meta),
+            ..kept_of(item, &item.rel, None)
+        };
+        self.record(|c, id| store::keep(c, id, &copied))
+    }
+
+    async fn make_folders(&mut self, dest: &[String]) -> Result<(), Failure> {
+        sync::ensure_dirs(self.backend, self.base, dest, &mut self.made)
+            .await
+            .map_err(Failure::There)
+    }
+
+    /// Does `work`, an upload of `bytes`, unless the run should give way or the upload stalls. An
+    /// upload cut short leaves at most a `.part` file, which the next one writes over.
+    async fn unless_stopped(
+        &self,
+        bytes: u64,
+        work: impl Future<Output = Result<(), Error>>,
+    ) -> Result<(), Failure> {
+        let patience = UPLOAD_PATIENCE + Duration::from_secs(bytes / SLOWEST_UPLOAD);
+        let stopped = async {
+            loop {
+                tokio::time::sleep(STOP_CHECK).await;
+                if (self.r.give_way)() == GiveWay::Now {
+                    return;
+                }
+            }
+        };
+        tokio::select! {
+            done = tokio::time::timeout(patience, work) => match done {
+                Ok(done) => done.map_err(Failure::There),
+                Err(_) => Err(Failure::There(Error::Msg(
+                    "the destination stopped taking the file".to_owned(),
+                ))),
+            },
+            () = stopped => Err(Failure::Halt(Halt::Stopped)),
+        }
+    }
+
+    /// Keeps what a step did, in one go.
+    fn record(
+        &self,
+        work: impl FnOnce(&Connection, i64) -> Result<(), Error>,
+    ) -> Result<(), Failure> {
+        in_db(self.r, |c| {
+            let tx = c.transaction()?;
+            work(&tx, self.r.target.id)?;
+            Ok(tx.commit()?)
+        })
+        .map_err(Failure::Halt)
+    }
+
+    fn listed_size(&self, file: &[String]) -> u64 {
+        self.listed.get(file).map_or(0, |f| f.size)
+    }
+
+    /// Adds a file to what History lists of the run.
+    fn note(&mut self, kind: Kind, rel: &[String], from: Option<&[String]>, size: u64) {
+        self.files.push(RunFile {
+            kind,
+            path: rel.join("/"),
+            from: from.map(|f| f.join("/")),
+            size: Some(size),
+            error: None,
+        });
+    }
+
+    async fn remove_old(&mut self, old: &Old) {
+        for day in &old.days {
+            if let Err(e) = keep::delete_tree(self.backend, day).await {
+                self.last
+                    .fail(format!("removing what was set aside 30 days ago: {e}"));
+            }
+        }
+        for path in &old.copies {
+            if let Err(e) = self.backend.delete(path).await {
+                self.last
+                    .fail(format!("removing an old database copy: {e}"));
+            }
+        }
+    }
+
+    /// Keeps the run among the destination's sync runs, so History lists what it did.
+    fn record_history(&mut self) -> Result<(), Halt> {
+        if self.files.is_empty() {
+            return Ok(());
+        }
+        let last = &*self.last;
+        let record = db::RunRecord {
+            target_id: self.r.target.id,
+            started_at: last.started_at,
+            finished_at: crate::unix_now(),
+            uploaded: last.uploaded + last.moved + last.replaced,
+            skipped: 0,
+            failed: last.failed,
+            deleted: last.removed,
+            first_error: last.errors.first().cloned(),
+            errors: last.errors.clone(),
+            batch: last.started_at,
+            files: std::mem::take(&mut self.files),
+        };
+        in_db(self.r, |c| db::record_run(c, &record, &[], &[]))
+    }
+}

@@ -1050,6 +1050,15 @@ async fn trash_duplicates(
     })
     .await
     .map_err(|e| Error::Msg(e.to_string()))??;
+    {
+        let trashed: Vec<PathBuf> = report.trashed.iter().map(PathBuf::from).collect();
+        let conn = state.db.lock().map_err(|_| Error::Lock)?;
+        let gone: Vec<i64> = tracks_below(&conn, &trashed)?
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        backup::deleted_here(&conn, &gone)?;
+    }
     refresh_after_fs_change(&state, root).await;
     Ok(report)
 }
@@ -2247,20 +2256,14 @@ fn list_sync_targets(state: State<'_, AppState>) -> Result<Vec<SyncTarget>, Erro
     with_db!(state, |c| db::list_targets(c))
 }
 
+/// Adds a destination. Nothing reads or writes it until the user says what it is for.
 #[tauri::command]
-fn add_sync_target(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    target: NewTarget,
-) -> Result<i64, Error> {
-    let id = with_db!(state, |c| db::add_target(c, &target))?;
-    queue_scans(&app, &[id], true, ReadDepth::Full)?;
-    Ok(id)
+fn add_sync_target(state: State<'_, AppState>, target: NewTarget) -> Result<i64, Error> {
+    with_db!(state, |c| db::add_target(c, &target))
 }
 
 #[tauri::command]
 async fn add_r2_target(
-    app: AppHandle,
     state: State<'_, AppState>,
     account: String,
     bucket: String,
@@ -2293,7 +2296,6 @@ async fn add_r2_target(
         }
     ))?;
     client.save_credentials(id)?;
-    queue_scans(&app, &[id], true, ReadDepth::Full)?;
     Ok(id)
 }
 
@@ -2349,7 +2351,14 @@ async fn update_sync_target(
             e
         }
     })?;
-    queue_scans(&app, &[id], true, ReadDepth::Full)
+    match target.role {
+        Some(db::TargetRole::RemoteLibrary) => queue_scans(&app, &[id], true, ReadDepth::Full),
+        Some(db::TargetRole::Backup) => {
+            state.backups.restart(id);
+            Ok(())
+        }
+        None => Ok(()),
+    }
 }
 
 fn find_target(state: &AppState, id: i64) -> Result<(SyncTarget, PathBuf), Error> {
@@ -2611,6 +2620,7 @@ fn forget_destination(app: &AppHandle, state: &AppState, id: i64) -> Result<(), 
         &jellyfin_destination(id)
     ))?;
     state.scans.lock().map_err(|_| Error::Lock)?.forget(id);
+    state.backups.forget(id);
     let _ = app.emit("sync-scan", ());
     Ok(())
 }
@@ -4257,8 +4267,9 @@ fn queue_all_scans(app: &AppHandle, depth: ReadDepth) -> Result<(), Error> {
     let state = app.state::<AppState>();
     let ids: Vec<i64> = with_db!(state, |c| db::list_targets(c))?
         .iter()
-        // A Backup copies on its own, one way (`backup.rs`): it has no review to read.
-        .filter(|t| !t.is_backup())
+        // A Backup copies on its own, one way (`backup.rs`), and one without a role waits for the
+        // user to choose: neither has a review to read.
+        .filter(|t| t.role == Some(db::TargetRole::RemoteLibrary))
         .map(|t| t.id)
         .collect();
     queue_scans(app, &ids, false, depth)
@@ -5008,6 +5019,7 @@ async fn libsync_join(
         keep_streamed_songs(&state);
     }
     let target = shared_target(&state, target_id)?;
+    queue_scans(&app, &[target_id], true, ReadDepth::Full)?;
     tauri::async_runtime::spawn(transfer_waveforms(app, SharedPlace::Target(target)));
     Ok(out)
 }
@@ -8296,7 +8308,7 @@ pub fn run() {
             libsync_home,
             libsync_join,
             libsync_leave,
-            backup::worker::backup_view,
+            backup::worker::backup_views,
             backup::worker::backup_now,
             backup::worker::backup_allow_removals,
             backup::worker::choose_backup,

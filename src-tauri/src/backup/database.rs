@@ -6,11 +6,10 @@
 //! whose name says it is one is removed from the copy all the same. The copy is not encrypted:
 //! anyone who can read the folder or bucket can read it.
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::time::Duration;
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OpenFlags, params};
 
 use super::keep::{KEEP_SECS, moment_name, moment_of};
 use super::{UnixSeconds, manplay_path};
@@ -22,6 +21,8 @@ pub const DATABASE_DIR: &str = "database";
 /// At most one copy this often, and only when the database changed.
 pub const COPY_EVERY: UnixSeconds = 24 * 60 * 60;
 const SUFFIX: &str = ".db.gz";
+/// How long to wait for the app to finish a write before a copy begins.
+const BUSY: Duration = Duration::from_secs(30);
 
 /// Words in a setting's name that mark a secret, which never leaves this device.
 const SECRET_WORDS: [&str; 8] = [
@@ -61,33 +62,42 @@ pub fn strip_secrets(conn: &Connection) -> Result<usize, Error> {
     Ok(removed)
 }
 
-/// Copies the database into `scratch` without waveforms or secrets, and gzips it. The library's
-/// connection is held only while SQLite copies it.
-pub fn make(db: &Mutex<Connection>, scratch: &Path) -> Result<Copy, Error> {
+/// Copies the database at `source` into `scratch` without waveforms or secrets, and gzips it. On a
+/// thread and a connection of its own: a library with its waveforms takes a while to copy, and the
+/// app goes on reading and writing meanwhile.
+pub async fn make(source: PathBuf, scratch: PathBuf) -> Result<Copy, Error> {
+    tokio::task::spawn_blocking(move || make_now(&source, &scratch))
+        .await
+        .map_err(|e| Error::Msg(e.to_string()))?
+}
+
+fn make_now(source: &Path, scratch: &Path) -> Result<Copy, Error> {
+    // What a copy cut off by the app closing left there.
+    let _ = std::fs::remove_dir_all(scratch);
     std::fs::create_dir_all(scratch)?;
-    let plain = scratch.join(format!("backup-{}.db", uuid::Uuid::now_v7().simple()));
-    let made = copy_plain(db, &plain);
-    let out = made.and_then(|hash| {
-        let bytes = std::fs::read(&plain)?;
-        let path = plain.with_extension("db.gz");
+    let plain = scratch.join("library.db");
+    let made = copy_plain(source, &plain).and_then(|hash| {
+        let copy = Copy {
+            path: plain.with_extension("db.gz"),
+            hash,
+        };
         let mut gz = flate2::write::GzEncoder::new(
-            std::fs::File::create(&path)?,
+            std::fs::File::create(&copy.path)?,
             flate2::Compression::default(),
         );
-        gz.write_all(&bytes)?;
+        std::io::copy(&mut std::fs::File::open(&plain)?, &mut gz)?;
         gz.finish()?.sync_all()?;
-        Ok(Copy { path, hash })
+        Ok(copy)
     });
     let _ = std::fs::remove_file(&plain);
-    out
+    made
 }
 
 /// Makes the plain copy, and returns the hash of what it holds.
-fn copy_plain(db: &Mutex<Connection>, plain: &Path) -> Result<String, Error> {
-    {
-        let conn = db.lock().map_err(|_| Error::Lock)?;
-        conn.execute("VACUUM INTO ?1", params![plain.to_string_lossy()])?;
-    }
+fn copy_plain(source: &Path, plain: &Path) -> Result<String, Error> {
+    let library = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    library.busy_timeout(BUSY)?;
+    library.execute("VACUUM INTO ?1", params![plain.to_string_lossy()])?;
     let copy = Connection::open(plain)?;
     copy.execute(
         "UPDATE analysis SET waveform = NULL WHERE waveform IS NOT NULL",
@@ -168,44 +178,39 @@ pub async fn upload(
     backend.put_whole(&dest, &copy.path, true).await
 }
 
-/// Deletes uploads of a copy that were cut off. Only this device writes here, and only under the
-/// lock, so an unfinished one is not being written now.
-pub async fn tidy(backend: &Backend<'_>, base: &[String]) -> Result<(), Error> {
-    let dir = manplay_path(base, &[DATABASE_DIR]);
-    for entry in backend.list_dir(&dir).await? {
-        if !entry.is_dir && entry.name.ends_with(crate::sync::PART_SUFFIX) {
-            let mut path = dir.clone();
-            path.push(entry.name);
-            backend.delete(&path).await?;
-        }
-    }
-    Ok(())
-}
-
-/// The copies older than [`KEEP_SECS`], never the newest one, by their path.
-pub async fn old(
+/// What may go from `.manplay/database/`, by path: uploads that were cut off (only this device
+/// writes there, one run at a time), and, when `may_prune`, the copies older than [`KEEP_SECS`],
+/// never the newest one.
+pub async fn unwanted(
     backend: &Backend<'_>,
     base: &[String],
     now: UnixSeconds,
+    may_prune: bool,
 ) -> Result<Vec<Vec<String>>, Error> {
     let dir = manplay_path(base, &[DATABASE_DIR]);
-    let mut copies: Vec<(UnixSeconds, String)> = backend
-        .list_dir(&dir)
-        .await?
-        .into_iter()
-        .filter(|e| !e.is_dir && e.name.ends_with(SUFFIX))
-        .filter_map(|e| Some((moment_of(&e.name)?, e.name)))
-        .collect();
+    let mut unwanted = Vec::new();
+    let mut copies: Vec<(UnixSeconds, String)> = Vec::new();
+    for entry in backend.list_dir(&dir).await? {
+        if entry.is_dir {
+            continue;
+        }
+        if entry.name.ends_with(crate::sync::PART_SUFFIX) {
+            unwanted.push(entry.name);
+        } else if entry.name.ends_with(SUFFIX)
+            && let Some(at) = moment_of(&entry.name)
+        {
+            copies.push((at, entry.name));
+        }
+    }
     copies.sort();
     copies.pop();
-    Ok(copies
+    if may_prune {
+        let old = copies.into_iter().filter(|(at, _)| at + KEEP_SECS <= now);
+        unwanted.extend(old.map(|(_, name)| name));
+    }
+    Ok(unwanted
         .into_iter()
-        .filter(|(at, _)| at + KEEP_SECS <= now)
-        .map(|(_, name)| {
-            let mut path = dir.clone();
-            path.push(name);
-            path
-        })
+        .map(|name| dir.iter().cloned().chain([name]).collect())
         .collect())
 }
 
@@ -217,8 +222,14 @@ mod tests {
     use super::*;
     use crate::db;
 
-    fn library() -> Mutex<Connection> {
-        let conn = db::open(Path::new(":memory:")).expect("db");
+    /// A library in a folder of its own, and where its copies are made.
+    fn library(name: &str) -> (Connection, PathBuf, PathBuf) {
+        let dir =
+            std::env::temp_dir().join(format!("manplay-dbcopy-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("folder");
+        let path = dir.join("library.db");
+        let conn = db::open(&path).expect("db");
         conn.execute_batch(
             "INSERT INTO tracks (id, path, artist, album, title, size, audio_fp)
                  VALUES (1, '/m/a.mp3', 'a', 'b', 't', 1, 'fp');
@@ -227,7 +238,7 @@ mod tests {
              INSERT INTO playlists (id, name) VALUES (1, 'Friday');",
         )
         .expect("rows");
-        Mutex::new(conn)
+        (conn, path, dir.join("scratch"))
     }
 
     fn unzip(copy: &Copy, scratch: &Path) -> Connection {
@@ -240,18 +251,10 @@ mod tests {
         Connection::open(plain).expect("open")
     }
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("manplay-dbcopy-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        dir
-    }
-
     #[test]
     fn the_copy_holds_the_library_without_waveforms() {
-        let db = library();
-        let dir = scratch("waveforms");
-        let copy = make(&db, &dir).expect("copy");
+        let (conn, db, dir) = library("waveforms");
+        let copy = make_now(&db, &dir).expect("copy");
         let restored = unzip(&copy, &dir);
         let (playlists, waveforms): (i64, i64) = restored
             .query_row(
@@ -265,9 +268,7 @@ mod tests {
         let gz = std::fs::metadata(&copy.path).expect("size").len();
         assert!(gz < 20_000, "{gz} bytes: the waveform went along");
         // The library itself still has its waveform.
-        let kept: i64 = db
-            .lock()
-            .expect("db")
+        let kept: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM analysis WHERE waveform IS NOT NULL",
                 [],
@@ -276,29 +277,25 @@ mod tests {
             .expect("count");
         assert_eq!(kept, 1);
         drop(copy);
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(dir.parent().expect("parent"));
     }
 
     /// Every setting the app writes, by name, against the words that mark a secret: none of the
     /// names today is one, and one that were would never leave the device.
     #[test]
     fn no_secret_leaves_the_device() {
-        let db = library();
-        {
-            let conn = db.lock().expect("db");
-            for (key, value) in [
-                ("device_name", "Studio Mac"),
-                ("library_root", "/Users/dj/Music"),
-                ("ui.discogsToken", "abc"),
-                ("jellyfin_api_key", "abc"),
-                ("r2_secret", "abc"),
-                ("ui.sort", "{}"),
-            ] {
-                db::set_setting(&conn, key, Some(value)).expect("setting");
-            }
+        let (conn, db, dir) = library("secrets");
+        for (key, value) in [
+            ("device_name", "Studio Mac"),
+            ("library_root", "/Users/dj/Music"),
+            ("ui.discogsToken", "abc"),
+            ("jellyfin_api_key", "abc"),
+            ("r2_secret", "abc"),
+            ("ui.sort", "{}"),
+        ] {
+            db::set_setting(&conn, key, Some(value)).expect("setting");
         }
-        let dir = scratch("secrets");
-        let copy = make(&db, &dir).expect("copy");
+        let copy = make_now(&db, &dir).expect("copy");
         let restored = unzip(&copy, &dir);
         let keys: Vec<String> = restored
             .prepare("SELECT key FROM settings ORDER BY key")
@@ -316,19 +313,18 @@ mod tests {
         assert!(keys.contains(&"device_name".to_owned()));
         assert!(keys.contains(&"ui.sort".to_owned()));
         drop(copy);
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(dir.parent().expect("parent"));
     }
 
     #[test]
     fn an_unchanged_library_makes_the_same_copy() {
-        let db = library();
-        let dir = scratch("same");
-        let first = make(&db, &dir).expect("first").hash.clone();
-        let second = make(&db, &dir).expect("second").hash.clone();
+        let (conn, db, dir) = library("same");
+        let first = make_now(&db, &dir).expect("first").hash.clone();
+        let second = make_now(&db, &dir).expect("second").hash.clone();
         assert_eq!(first, second);
-        db::set_setting(&db.lock().expect("db"), "device_name", Some("New name")).expect("edit");
-        let third = make(&db, &dir).expect("third").hash.clone();
+        db::set_setting(&conn, "device_name", Some("New name")).expect("edit");
+        let third = make_now(&db, &dir).expect("third").hash.clone();
         assert_ne!(first, third);
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(dir.parent().expect("parent"));
     }
 }
