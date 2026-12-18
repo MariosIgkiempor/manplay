@@ -710,7 +710,7 @@ async fn both_devices_edit_the_same_shared_library_without_losing_an_edit() {
     assert_eq!(of_its_files, Ok(0), "an older file is no edit of its tags");
 
     // Both edit, at the same time, and sync.
-    let path_one = b.root.join("Artist/Album/01 One.wav");
+    let path_one = b.root.join("Artist").join("Album").join("01 One.wav");
     let one_b: i64 = b
         .conn()
         .query_row(
