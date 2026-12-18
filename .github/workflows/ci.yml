@@ -101,6 +101,10 @@ jobs:
       # Only that the iPhone app's Rust and Swift compile; nothing runs on a phone here.
       - name: Check the iOS build
         if: runner.os == 'macOS' && steps.changed.outputs.rust == 'true'
+        # The oldest iOS the app runs on (tauri.ios.conf.json). Without it the Swift code is built
+        # for iOS 13, which lacks the pickers it uses.
+        env:
+          IPHONEOS_DEPLOYMENT_TARGET: "16.0"
         run: |
           rustup target add aarch64-apple-ios-sim
           cargo check --lib --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios-sim

@@ -103,11 +103,6 @@ export function useImportFolders() {
 	return useQuery({ queryKey: FOLDERS, queryFn: importFolders });
 }
 
-/** One import folder by id; undefined while loading or once removed. */
-export function useImportFolder(id: ImportFolderId): ImportFolder | undefined {
-	return useImportFolders().data?.find((f) => f.id === id);
-}
-
 /** Asks for a folder and adds it to import from; resolves to it, or null when cancelled. */
 export function useAddImportFolder() {
 	const queryClient = useQueryClient();

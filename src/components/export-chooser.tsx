@@ -141,7 +141,7 @@ function TagPicker({
 		<div className="space-y-2">
 			<PickerHeader
 				hint={
-					<Facts label="Each tag becomes a playlist of its songs, including tags below it unless you turn off its subtags button">
+					<Facts label="Each tag becomes a playlist, its subtags included unless turned off">
 						<Fact tone="changed">Each tag → a playlist</Fact>
 						<Fact>Includes tags below it</Fact>
 					</Facts>

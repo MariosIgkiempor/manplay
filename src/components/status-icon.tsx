@@ -2,14 +2,22 @@ import type { ReactNode } from "react";
 import { Hint } from "#/components/ui/hint.tsx";
 import { cn } from "#/lib/utils.ts";
 
+const TONES = {
+	muted: "text-muted-foreground/70",
+	primary: "text-primary",
+	warning: "text-warning",
+	success: "text-success",
+} as const;
+
 /**
- * A state shown as a small icon beside a name, e.g. "Shared library" or "Off": hovering or
- * focusing it shows what it is and what it means.
+ * A state shown as a small icon beside a name, e.g. "Shared library" or "Off", optionally with a
+ * short figure after it ("37"): hovering or focusing it shows what it is and what it means.
  */
 export function StatusIcon({
 	icon,
 	label,
 	detail,
+	value,
 	tone = "muted",
 	focusable = true,
 	className,
@@ -18,7 +26,9 @@ export function StatusIcon({
 	label: string;
 	/** One line on what it means. */
 	detail?: string;
-	tone?: "muted" | "primary";
+	/** A short figure after the icon, said in full by `label`. */
+	value?: ReactNode;
+	tone?: "muted" | "primary" | "warning" | "success";
 	/** Takes keyboard focus for its hint; off inside something already focusable. */
 	focusable?: boolean;
 	className?: string | undefined;
@@ -30,12 +40,16 @@ export function StatusIcon({
 				aria-label={label}
 				tabIndex={focusable ? 0 : undefined}
 				className={cn(
-					"inline-grid size-4 shrink-0 place-items-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5",
-					tone === "primary" ? "text-primary" : "text-muted-foreground/70",
+					"shrink-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5",
+					value === undefined
+						? "inline-grid size-4 place-items-center"
+						: "inline-flex items-center gap-1 text-xs tabular-nums",
+					TONES[tone],
 					className,
 				)}
 			>
 				{icon}
+				{value}
 			</span>
 		</Hint>
 	);

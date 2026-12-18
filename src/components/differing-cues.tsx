@@ -162,9 +162,8 @@ export function DifferingCuesPanel() {
 			) : (
 				<div className="space-y-4">
 					<PanelIntro>
-						These songs had cues on this device and other ones in the shared library. The shared
-						ones are in use now; this device's are kept until you pick. What you pick goes to every
-						device.
+						These songs have other cues here than in the shared library. The shared ones play until
+						you pick. Your pick goes to every device.
 					</PanelIntro>
 					{songs.length > 1 && (
 						<PanelActions>
