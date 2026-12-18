@@ -943,3 +943,62 @@ fn a_files_details_are_written_once_and_never_as_an_edit() {
     sql(&a, "UPDATE tracks SET size = 9100 WHERE audio_fp = ?1", 1);
     assert_eq!(record(&a), 0, "a new size is not written over the first");
 }
+
+/// The device that removed the song has a clock nine minutes ahead of the one that edits it, which
+/// heard of the removal first. The edit is the newer one all the same, on both.
+#[tokio::test]
+async fn an_edit_made_after_hearing_of_a_removal_is_newer_however_far_behind_the_clock() {
+    const AHEAD_MS: i64 = 9 * 60 * 1000;
+    type Edit = fn(&Mutex<Connection>);
+    let cases: [(&str, Edit); 4] = [
+        ("a tag", |b| super::tag(b, "Keep", &[1])),
+        ("a playlist", |b| {
+            super::playlist(b, "Set", &[1]);
+        }),
+        ("a tempo", |b| {
+            let id = track(b, 1);
+            let conn = b.lock().expect("lock");
+            crate::db::set_tempo_key(&conn, id, Some(Some(128.0)), None).expect("tempo");
+        }),
+        ("a cue", |b| {
+            use crate::libsync::cues::{self, CueEdit, Pad, PadCue};
+            let cue = CueEdit::Pad {
+                pad: Pad::try_from(0).expect("pad"),
+                cue: Some(PadCue {
+                    start: 1.5,
+                    name: "Drop".to_owned(),
+                    color: String::new(),
+                }),
+            };
+            cues::edit(&mut b.lock().expect("lock"), "fp1", &[cue]).expect("cue");
+        }),
+    ];
+    for (what, edit) in cases {
+        let store = Memory::default();
+        let (a, b) = two(&store).await;
+        {
+            let mut ahead = clock::Hlc::default();
+            ahead.tick(clock::now_ms() + AHEAD_MS);
+            clock::save(&a.lock().expect("lock"), ahead).expect("ahead");
+        }
+        let song = track(&a, 1);
+        assert!(delete(&a, &[song]) > 0);
+        assert!(written_at(&a, 1, "present") > clock::now_ms() + AHEAD_MS / 2);
+        let edited = |db: &Mutex<Connection>| {
+            let conn = db.lock().expect("lock");
+            let (removed, _) = state::get_clocked(&conn, "file", "fp1", "present")
+                .expect("get")
+                .expect("removed");
+            files::edited_after(&conn, "fp1", &removed)
+                .expect("edited")
+                .is_some()
+        };
+        assert!(run_both(&a, &b, &store).await);
+        assert_eq!(register(&b, 1, "present"), Some(json!(false)), "{what}");
+        assert!(!edited(&b), "{what}: not yet");
+        edit(&b);
+        assert!(edited(&b), "{what}: where it was made");
+        assert!(run_both(&a, &b, &store).await);
+        assert!(edited(&a), "{what}: where the song was removed");
+    }
+}
