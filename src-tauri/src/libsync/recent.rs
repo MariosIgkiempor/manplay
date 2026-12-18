@@ -36,6 +36,18 @@ pub struct Deleted {
 /// What a member is called once its name is not known any more (it left the library).
 pub const ANOTHER_DEVICE: &str = "Another device";
 
+/// What this device is called in lists that name the others.
+pub const THIS_DEVICE: &str = "This device";
+
+/// What a list calls `device`, when `me` is this one.
+pub fn name_of(conn: &Connection, me: &str, device: &str) -> String {
+    if device == me {
+        THIS_DEVICE.to_owned()
+    } else {
+        member_name(conn, device)
+    }
+}
+
 /// The name of another member of the library, as the destination last listed it.
 pub fn member_name(conn: &Connection, device: &str) -> String {
     conn.query_row(
@@ -78,8 +90,7 @@ pub fn list(conn: &Connection, now_ms: i64) -> Result<Vec<Deleted>, Error> {
             continue;
         };
         let by = match clock::device_of(&at_clock) {
-            Some(dev) if dev == me => "This device".to_owned(),
-            Some(dev) => member_name(conn, dev),
+            Some(dev) => name_of(conn, &me, dev),
             None => ANOTHER_DEVICE.to_owned(),
         };
         let members = member_entity(&kind);

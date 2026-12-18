@@ -19,6 +19,7 @@ pub mod auto_files;
 mod dup_repro;
 pub mod lock;
 pub mod transfer;
+pub mod trash;
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -636,6 +637,8 @@ pub struct LibraryOutcome {
     pub new_device_id: bool,
     /// Deletions another device made that wait for the user's word (`libsync::brake`).
     pub delete_hold: Option<libsync::brake::Hold>,
+    /// Songs that left this device because they were removed from the library (`sync/trash.rs`).
+    pub songs_gone: usize,
     pub error: Option<String>,
 }
 
@@ -651,6 +654,7 @@ impl LibraryOutcome {
             clock_wrong: false,
             new_device_id: false,
             delete_hold: None,
+            songs_gone: 0,
             error: None,
         }
     }
@@ -788,6 +792,7 @@ pub async fn join_library(
         clock_wrong: summary.clock_wrong,
         new_device_id: summary.new_device_id,
         delete_hold: summary.delete_hold,
+        songs_gone: 0,
         error: summary.error,
     };
     Ok(out)

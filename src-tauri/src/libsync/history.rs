@@ -14,7 +14,7 @@ use serde_json::Value;
 use super::clock;
 use super::journal::{BatchId, UnixSeconds};
 use super::membership;
-use super::ops::{Entity, F_NAME, Op};
+use super::ops::{Entity, F_NAME, F_REMOVED, F_TRASHED, Op};
 use super::recent;
 use super::settings::{self, E_LIBRARY_SETTING, SettingWords};
 use super::state;
@@ -54,6 +54,12 @@ fn device_name(conn: &Connection, device: &str) -> Result<String, Error> {
     }
 }
 
+/// Whether `op` only keeps count of a removal (how it was made, where the file is kept), next to
+/// the one that says the song is gone.
+fn keeps_count_of_a_removal(op: &Op) -> bool {
+    op.entity() == Entity::File && matches!(op.f.as_str(), F_REMOVED | F_TRASHED)
+}
+
 /// Writes down that `op` changed a field which held `prev` (JSON) before; `batch` is the sync
 /// that brought it in, `None` for this device's own edit.
 pub fn note(
@@ -62,7 +68,7 @@ pub fn note(
     prev: Option<&str>,
     batch: Option<BatchId>,
 ) -> Result<(), Error> {
-    if write::is_early(&op.clock) {
+    if write::is_early(&op.clock) || keeps_count_of_a_removal(op) {
         return Ok(());
     }
     let at = clock::parse(&op.clock).map_or_else(crate::unix_now, |(ms, _)| ms / 1000);
