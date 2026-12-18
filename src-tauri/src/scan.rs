@@ -135,18 +135,23 @@ struct Found {
     mtime_ms: Option<i64>,
 }
 
+/// When a file was last written, in Unix milliseconds; `None` when the file system does not say.
+pub fn modified_ms(meta: &std::fs::Metadata) -> Option<i64> {
+    let since = meta
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    i64::try_from(since.as_millis()).ok()
+}
+
 impl Found {
     fn of(entry: &walkdir::DirEntry) -> Option<Self> {
         let meta = entry.metadata().ok()?;
-        let mtime_ms = meta
-            .modified()
-            .ok()
-            .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
-            .and_then(|since| i64::try_from(since.as_millis()).ok());
         Some(Self {
             path: entry.path().to_owned(),
             size: meta.len(),
-            mtime_ms,
+            mtime_ms: modified_ms(&meta),
         })
     }
 
