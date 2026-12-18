@@ -254,6 +254,54 @@ fn upload(id: u32, path: &str) -> Action {
 }
 
 #[test]
+fn songs_wait_when_none_of_the_synced_ones_is_there_any_more() {
+    let old_copy = |id: u32| Action {
+        kind: Kind::Delete,
+        ..upload(id, "old place.mp3")
+    };
+    let sends = |ids: &[u32]| -> Vec<Action> {
+        ids.iter()
+            .map(|id| upload(*id, &format!("{id}.mp3")))
+            .collect()
+    };
+    let cases = [
+        ("nothing was ever synced", vec![], sends(&[1, 2]), false),
+        ("one of two is gone", vec![1, 2], sends(&[1]), false),
+        ("both are gone", vec![1, 2], sends(&[1, 2]), true),
+        (
+            "both are gone and one is new",
+            vec![1, 2],
+            sends(&[1, 2, 3]),
+            true,
+        ),
+        (
+            "both moved here and are there at their old places",
+            vec![1, 2],
+            [sends(&[1, 2]), vec![old_copy(1), old_copy(2)]].concat(),
+            false,
+        ),
+    ];
+    for (name, synced, actions, waits) in cases {
+        let said = SharedSongs {
+            synced: synced.into_iter().collect(),
+            ..SharedSongs::default()
+        };
+        let plan = plan_of(actions);
+        let expected = if waits {
+            Handling::NeedsYou(NeedsYou::Emptied)
+        } else {
+            Handling::Automatic
+        };
+        let handlings = said.handlings(&plan, &IgnoreList::default());
+        for (action, handling) in plan.actions.iter().zip(handlings) {
+            if action.kind == Kind::Upload {
+                assert_eq!(handling, expected, "{name}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_file_that_was_tried_rests_longer_each_time_until_nothing_is_planned_for_it() {
     let plan = plan_of(vec![upload(1, "a.mp3"), upload(2, "b.mp3")]);
     let (said, ignored) = (SharedSongs::default(), IgnoreList::default());
@@ -853,7 +901,6 @@ async fn a_song_added_on_one_device_arrives_on_the_other_with_no_press() {
         .expect("progress");
     assert_eq!((&last.1["done"], &last.1["total"]), (&1.into(), &1.into()));
     assert_eq!(last.1["automatic"], true);
-    assert!(told.iter().any(|(event, _)| event == "songs-synced"));
 }
 
 #[tokio::test]

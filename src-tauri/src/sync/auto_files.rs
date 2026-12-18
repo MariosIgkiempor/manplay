@@ -251,15 +251,16 @@ impl SharedSongs {
             .collect()
     }
 
-    /// Whether every song that was on the destination would have to be sent again.
+    /// Whether every song that was on the destination would have to be sent again, and none of
+    /// them is there under its old path either.
     fn emptied(&self, plan: &TargetPlan) -> bool {
-        let uploads: HashSet<i64> = plan
-            .actions
-            .iter()
-            .filter(|a| a.kind == Kind::Upload)
-            .filter_map(|a| a.track_id)
-            .collect();
-        !self.synced.is_empty() && self.synced.is_subset(&uploads)
+        let about = |kind: Kind| {
+            let of_kind = plan.actions.iter().filter(move |a| a.kind == kind);
+            of_kind.filter_map(|a| a.track_id).collect::<HashSet<i64>>()
+        };
+        !self.synced.is_empty()
+            && self.synced.is_subset(&about(Kind::Upload))
+            && self.synced.is_disjoint(&about(Kind::Delete))
     }
 
     fn handling(&self, action: &Action, ignored: &IgnoreList) -> Handling {
@@ -575,7 +576,6 @@ pub async fn pass(
     if went.done > 0 {
         runs.pace.succeeded();
         runs.failed_at = None;
-        let _ = app.emit("songs-synced", ());
     } else if went.tried > 0 || went.ended == Ended::Refused {
         runs.pass_failed(Instant::now());
     } else if went.ended == Ended::GaveWay {
