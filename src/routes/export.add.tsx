@@ -8,6 +8,6 @@ export const Route = createFileRoute("/export/add")({
 });
 
 function AddRoute() {
-	const { service } = Route.useSearch();
-	return <AddDestinationPage key={service ?? "pick"} service={service} />;
+	const { service, restore = false } = Route.useSearch();
+	return <AddDestinationPage key={service ?? "pick"} service={service} restore={restore} />;
 }

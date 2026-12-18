@@ -34,7 +34,7 @@ import { Segmented } from "#/components/view-toggle.tsx";
 import { type SyncTarget, type TargetRole, targetShortName, updateSyncTarget } from "#/lib/api.ts";
 import { syncEntries } from "#/lib/history.ts";
 import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
-import { useSyncHistory, useSyncTargets, useTracks } from "#/lib/queries.ts";
+import { useRestore, useSyncHistory, useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { useAutosave } from "#/lib/unsaved.tsx";
 
 /** A text setting as a settings row: name and hint on the left, the field on the right. */
@@ -326,8 +326,16 @@ function TargetBody({
 	onShare: () => void;
 	removeRow: ReactNode;
 }) {
+	const rejoin = useRestore().data?.rejoin ?? null;
 	if (target.role === null) {
-		return <ChooseRole target={target} onShare={onShare} />;
+		// Its key is not in a Backup, and the settings show once it has a role.
+		const needsKey = rejoin?.targetId === target.id && target.service.kind === "r2";
+		return (
+			<div className={PAGE_SECTIONS}>
+				<ChooseRole target={target} onShare={onShare} />
+				{needsKey && <SettingsForm target={target} />}
+			</div>
+		);
 	}
 	if (tab === "history") {
 		return <TargetHistory target={target} />;
@@ -341,7 +349,7 @@ function TargetBody({
 		);
 	}
 	return target.role === "backup" ? (
-		<BackupPanel target={target} onChooseFolder={() => onTab("settings")} />
+		<BackupPanel target={target} onSettings={() => onTab("settings")} />
 	) : (
 		<SyncPanel key={mode} ids={[target.id]} mode={mode} variant="page" />
 	);

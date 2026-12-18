@@ -53,6 +53,8 @@ const READS: [name: string, read: () => Promise<unknown>][] = [
 	["driveList", () => api.driveList("tail1234.ts.net", "studio-nas", [])],
 	["listSyncTargets", () => api.listSyncTargets()],
 	["backupViews", () => api.backupViews()],
+	["restoreView", () => api.restoreView()],
+	["restoreContents", () => api.restoreContents(R2_TARGET_ID)],
 	["libsyncInspect", () => api.libsyncInspect(NAS_TARGET_ID)],
 	["getDeviceName", () => api.getDeviceName()],
 	["jellyfinSettings", () => api.jellyfinSettings(NAS_TARGET_ID)],

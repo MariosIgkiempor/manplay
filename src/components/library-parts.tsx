@@ -1,4 +1,4 @@
-import { FolderOpen, Music, RefreshCw } from "lucide-react";
+import { ArchiveRestore, FolderOpen, Music, RefreshCw } from "lucide-react";
 import { useMemo } from "react";
 import { AlbumGrid } from "#/components/album-grid.tsx";
 import { ArtistGrid } from "#/components/artist-grid.tsx";
@@ -113,11 +113,14 @@ export function LibraryEmpty({
 	scanning,
 	onPick,
 	onRescan,
+	onRestore,
 }: {
 	hasRoot: boolean;
 	scanning: boolean;
 	onPick: () => void;
 	onRescan: () => void;
+	/** Goes to where a Backup is chosen. */
+	onRestore: () => void;
 }) {
 	if (scanning) {
 		return <EmptyState kind="loading" title="Reading your music folder…" />;
@@ -147,9 +150,14 @@ export function LibraryEmpty({
 			icon={<FolderOpen />}
 			title="Choose your music folder"
 			action={
-				<Button onClick={onPick} {...tourTarget("library-choose")}>
-					<FolderOpen /> Choose folder
-				</Button>
+				<div className="flex gap-2">
+					<Button onClick={onPick} {...tourTarget("library-choose")}>
+						<FolderOpen /> Choose folder
+					</Button>
+					<Button variant="outline" onClick={onRestore}>
+						<ArchiveRestore /> Restore from a Backup
+					</Button>
+				</div>
 			}
 		>
 			Songs stay where they are.

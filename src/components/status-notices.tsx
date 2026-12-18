@@ -1,7 +1,9 @@
+import { useNavigate } from "@tanstack/react-router";
 import { DifferingCuesIndicator } from "#/components/differing-cues.tsx";
 import { DuplicatesIndicator } from "#/components/duplicates.tsx";
 import { IssuesIndicator } from "#/components/issues-drawer.tsx";
 import { MissingIndicator } from "#/components/missing-files.tsx";
+import { RestoreIndicator } from "#/components/restore.tsx";
 import { SubtagClashesIndicator } from "#/components/subtag-clashes.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { useDevice } from "#/lib/queries.ts";
@@ -15,11 +17,15 @@ type ProblemKind = "issues" | "duplicates" | "missing" | "subtagClashes" | "diff
  */
 export function StatusNotices() {
 	const detail = useDetail();
+	const navigate = useNavigate();
 	const { songs } = useDevice();
 	const toggle = (kind: ProblemKind) => () =>
 		detail.view?.kind === kind ? detail.close() : detail.open({ kind });
 	return (
 		<>
+			<RestoreIndicator
+				onClick={(id) => void navigate({ to: "/export/$targetId", params: { targetId: id } })}
+			/>
 			{/* Problems of files, which a device that streams its songs has none of. */}
 			{songs === "folder" && (
 				<>

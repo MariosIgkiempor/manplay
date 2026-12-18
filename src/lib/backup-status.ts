@@ -7,7 +7,9 @@ export type BackupNeed =
 	/** To let the removals it holds go through, or bring the songs back. */
 	| "allowRemovals"
 	/** To point it at another folder: this one is not this device's to write to. */
-	| "anotherFolder";
+	| "anotherFolder"
+	/** To enter the destination's key, which is not on this computer. */
+	| "credentials";
 
 /** A Backup's state in words. */
 export interface BackupStanding {
@@ -58,6 +60,13 @@ export function backupStanding(status: BackupStatus): BackupStanding {
 				title: "Can't be reached",
 				detail: `${status.error}. Tried again every 10 minutes.`,
 				need: "none",
+			};
+		case "needsCredentials":
+			return {
+				tone: "warning",
+				title: "Needs its access key",
+				detail: "The key is not on this computer. A Backup never holds keys.",
+				need: "credentials",
 			};
 		case "failed":
 			return { tone: "warning", title: "Could not run", detail: status.error, need: "none" };
