@@ -1772,7 +1772,8 @@ function syncCommands(state: State): Record<string, Command> {
 			return rule.scope === "file" ? path === own : path.startsWith(`${own}/`);
 		};
 		const hidden = (rel: readonly string[]) => rules.some((rule) => covers(rule, rel));
-		const allActions = busy ? buildNasActions(withoutBackups(state)) : [];
+		const allActions =
+			busy && state.tracks.length > 0 ? buildNasActions(withoutBackups(state)) : [];
 		const actions = allActions.filter((a) => !(a.kind === "delete" && hidden(a.rel)));
 		const allMissing = state.tutorial ? [] : NOT_IN_LIBRARY;
 		const missing = allMissing.filter((m) => !hidden(m.rel));
