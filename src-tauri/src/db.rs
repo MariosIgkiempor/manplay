@@ -1164,7 +1164,7 @@ pub fn save_jellyfin(
 pub fn synced_track_paths(conn: &Connection, target_id: i64) -> Result<Vec<(i64, String)>, Error> {
     let mut stmt = conn.prepare(
         "SELECT t.id, t.path FROM synced_files sf JOIN tracks t ON t.id = sf.track_id
-         WHERE sf.target_id = ?1 AND t.missing_since IS NULL ORDER BY t.path",
+         WHERE sf.target_id = ?1 AND sf.size >= 0 AND t.missing_since IS NULL ORDER BY t.path",
     )?;
     let rows = stmt
         .query_map(params![target_id], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -2385,7 +2385,21 @@ pub fn synced_bases(
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-/// Stores bases for files that are already recorded as synced.
+/// The songs in the library here that were on the destination when it was last read or synced.
+pub fn synced_tracks_here(
+    conn: &Connection,
+    target_id: i64,
+) -> Result<std::collections::HashSet<i64>, Error> {
+    let mut stmt = conn.prepare(
+        "SELECT t.id FROM synced_files sf JOIN tracks t ON t.id = sf.track_id
+         WHERE sf.target_id = ?1 AND t.missing_since IS NULL AND t.file_state = 'here'",
+    )?;
+    let rows = stmt.query_map(params![target_id], |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Stores bases for files a read found identical, which are recorded as synced if they were not:
+/// a song that was downloaded here needs a base as much as one that was sent from here.
 pub fn store_bases(
     conn: &mut Connection,
     target_id: i64,
@@ -2394,10 +2408,16 @@ pub fn store_bases(
     let tx = conn.transaction()?;
     {
         let mut stmt = tx.prepare(
-            "UPDATE synced_files SET local_sig = ?3, remote_sig = ?4, base_tags = ?5,
-                 base_content = ?6, base_modified = ?7, base_version = ?8
-             WHERE target_id = ?1 AND track_id = ?2",
+            "INSERT INTO synced_files
+                 (target_id, track_id, size, synced_at, local_sig, remote_sig, base_tags,
+                  base_content, base_modified, base_version)
+             SELECT ?1, id, size, ?9, ?3, ?4, ?5, ?6, ?7, ?8 FROM tracks WHERE id = ?2
+             ON CONFLICT(target_id, track_id) DO UPDATE SET
+                 local_sig = excluded.local_sig, remote_sig = excluded.remote_sig,
+                 base_tags = excluded.base_tags, base_content = excluded.base_content,
+                 base_modified = excluded.base_modified, base_version = excluded.base_version",
         )?;
+        let now = crate::unix_now();
         for (track_id, b) in bases {
             let exact = b.exact.as_ref();
             stmt.execute(params![
@@ -2409,6 +2429,7 @@ pub fn store_bases(
                 exact.map(|e| &e.content),
                 exact.map(|e| e.local_modified),
                 exact.and_then(|e| e.remote_version.as_ref()),
+                now,
             ])?;
         }
     }
@@ -2970,7 +2991,8 @@ pub struct RunRecord {
 /// How long the files of a sync run are kept, in seconds; the run itself stays until dismissed.
 pub const RUN_FILES_KEEP_SECONDS: i64 = 90 * 24 * 60 * 60;
 
-/// Stores the run and marks every confirmed-present track as synced.
+/// Stores the run and marks every confirmed-present track as synced. A run that goes in parts (a
+/// sync the app does on its own) is one run: parts with one batch and destination are added up.
 pub fn record_run(
     conn: &mut Connection,
     run: &RunRecord,
@@ -3022,34 +3044,21 @@ pub fn record_run(
             ])?;
         }
     }
-    tx.execute(
-        "INSERT INTO sync_runs
-             (target_id, started_at, finished_at, uploaded, skipped, failed, deleted, first_error,
-              errors, batch)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-        params![
-            run.target_id,
-            run.started_at,
-            run.finished_at,
-            i64::try_from(run.uploaded).unwrap_or(i64::MAX),
-            i64::try_from(run.skipped).unwrap_or(i64::MAX),
-            i64::try_from(run.failed).unwrap_or(i64::MAX),
-            i64::try_from(run.deleted).unwrap_or(i64::MAX),
-            run.first_error,
-            serde_json::to_string(&run.errors).unwrap_or_else(|_| "[]".to_owned()),
-            run.batch
-        ],
+    let run_id = store_run(&tx, run)?;
+    let files_before: i64 = tx.query_row(
+        "SELECT COUNT(*) FROM sync_run_files WHERE run_id = ?1",
+        params![run_id],
+        |r| r.get(0),
     )?;
-    let run_id = tx.last_insert_rowid();
     {
         let mut insert = tx.prepare_cached(
             "INSERT INTO sync_run_files (run_id, n, kind, path, from_path, size, error)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         )?;
-        for (n, file) in run.files.iter().enumerate() {
+        for (n, file) in (files_before..).zip(&run.files) {
             insert.execute(params![
                 run_id,
-                i64::try_from(n).unwrap_or(i64::MAX),
+                n,
                 file.kind.as_str(),
                 file.path,
                 file.from,
@@ -3066,6 +3075,59 @@ pub fn record_run(
     )?;
     tx.commit()?;
     Ok(())
+}
+
+/// Stores the run's counts and errors, added to what its earlier parts stored. Returns its id.
+fn store_run(conn: &Connection, run: &RunRecord) -> Result<i64, Error> {
+    let count = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
+    let earlier: Option<(i64, String)> = conn
+        .query_row(
+            "SELECT id, errors FROM sync_runs WHERE target_id = ?1 AND batch = ?2",
+            params![run.target_id, run.batch],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let Some((id, errors)) = earlier else {
+        conn.execute(
+            "INSERT INTO sync_runs
+                 (target_id, started_at, finished_at, uploaded, skipped, failed, deleted,
+                  first_error, errors, batch)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                run.target_id,
+                run.started_at,
+                run.finished_at,
+                count(run.uploaded),
+                count(run.skipped),
+                count(run.failed),
+                count(run.deleted),
+                run.first_error,
+                serde_json::to_string(&run.errors).unwrap_or_else(|_| "[]".to_owned()),
+                run.batch
+            ],
+        )?;
+        return Ok(conn.last_insert_rowid());
+    };
+    let mut errors: Vec<String> = serde_json::from_str(&errors).unwrap_or_default();
+    errors.extend(run.errors.iter().cloned());
+    errors.truncate(crate::sync::MAX_REPORTED_FAILURES);
+    conn.execute(
+        "UPDATE sync_runs SET finished_at = ?2, uploaded = uploaded + ?3, skipped = ?4,
+             failed = failed + ?5, deleted = deleted + ?6,
+             first_error = COALESCE(first_error, ?7), errors = ?8
+         WHERE id = ?1",
+        params![
+            id,
+            run.finished_at,
+            count(run.uploaded),
+            count(run.skipped),
+            count(run.failed),
+            count(run.deleted),
+            run.first_error,
+            serde_json::to_string(&errors).unwrap_or_else(|_| "[]".to_owned()),
+        ],
+    )?;
+    Ok(id)
 }
 
 /// One file of a sync run, for its history.
@@ -3319,7 +3381,7 @@ pub fn expire_missing_now(conn: &Connection) -> Result<(), Error> {
 
 const PURGEABLE: &str = "missing_since IS NOT NULL AND missing_since <= ?1
     AND file_state = 'here'
-    AND NOT EXISTS (SELECT 1 FROM synced_files sf WHERE sf.track_id = tracks.id)";
+    AND NOT EXISTS (SELECT 1 FROM synced_files sf WHERE sf.track_id = tracks.id AND sf.size >= 0)";
 
 /// Expired missing tracks with no remaining remote copies; removing them also drops
 /// their playlist entries and tags.
@@ -3364,6 +3426,14 @@ pub fn backup(conn: &Connection, dir: &Path, stamp: i64, keep: usize) -> Result<
         let _ = std::fs::remove_file(old);
     }
     Ok(())
+}
+
+/// Whether `dir` holds a copy made by [`backup`] in the last `age`.
+pub fn backed_up_within(dir: &Path, age: std::time::Duration) -> bool {
+    let copies = copies_with_prefix(dir, ORDINARY_PREFIX, Path::new("")).unwrap_or_default();
+    copies
+        .iter()
+        .any(|((modified, _), _)| modified.elapsed().is_ok_and(|old| old < age))
 }
 
 /// A copy of the database taken before something that could lose data (a migration, removing
@@ -3513,9 +3583,14 @@ pub fn all_known(conn: &Connection) -> Result<Vec<Known>, Error> {
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
+/// The size in `synced_files` of a song that moved here after its last sync: no file has it, so
+/// the song does not count as synced.
+const MOVED_SINCE_SYNC: i64 = -1;
+
 /// Points an existing track at its new file. Tags and playlists stay because the row (and id)
 /// is kept. Remote copies at the old location are queued for deletion, and the track is marked
-/// not-yet-synced so the next sync uploads it to the new location first.
+/// not-yet-synced ([`MOVED_SINCE_SYNC`]) so the next sync puts it at the new location first. Its
+/// base stays: if the song was also edited, that still tells which copy is the newer one.
 pub fn apply_move(
     conn: &mut Connection,
     id: i64,
@@ -3527,11 +3602,14 @@ pub fn apply_move(
         let rel_json = serde_json::to_string(rel).map_err(|e| Error::Msg(e.to_string()))?;
         tx.execute(
             "INSERT OR IGNORE INTO stale_remote (target_id, track_id, rel)
-             SELECT target_id, track_id, ?2 FROM synced_files WHERE track_id = ?1",
+             SELECT target_id, track_id, ?2 FROM synced_files WHERE track_id = ?1 AND size >= 0",
             params![id, rel_json],
         )?;
     }
-    tx.execute("DELETE FROM synced_files WHERE track_id = ?1", params![id])?;
+    tx.execute(
+        "UPDATE synced_files SET size = ?2 WHERE track_id = ?1",
+        params![id, MOVED_SINCE_SYNC],
+    )?;
     tx.execute(
         "UPDATE tracks SET path = ?2, artist = ?3, album = ?4, title = ?5, size = ?6,
                 fingerprint = ?7, missing_since = NULL,
