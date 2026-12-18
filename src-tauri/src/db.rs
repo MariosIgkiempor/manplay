@@ -959,23 +959,35 @@ fn migrate(
 
 fn run_step(conn: &mut Connection, step: &Migration) -> Result<(), Error> {
     let tx = conn.transaction()?;
+    let before = dangling(&tx)?;
     (step.run)(&tx)?;
-    let dangling: Option<String> = tx
-        .query_row(
-            "SELECT \"table\" FROM pragma_foreign_key_check LIMIT 1",
-            [],
-            |r| r.get(0),
-        )
-        .optional()?;
-    if let Some(table) = dangling {
+    let after = dangling(&tx)?;
+    let left = after
+        .iter()
+        .find(|(tables, count)| **count > before.get(*tables).copied().unwrap_or(0));
+    if let Some(((table, parent), _)) = left {
         return Err(Error::Msg(format!(
-            "step {} left rows of {table} pointing at rows that are gone",
+            "step {} left rows of {table} pointing at rows of {parent} that are gone",
             step.to
         )));
     }
     tx.pragma_update(None, "user_version", step.to.0)?;
     tx.commit()?;
     Ok(())
+}
+
+/// How many rows point at rows that are gone, by table and the table they point at. Counted rather
+/// than named by rowid, which a step that rebuilds a table may change. An older build may have left
+/// some: a step is judged only by the ones it adds.
+fn dangling(conn: &Connection) -> Result<HashMap<(String, String), usize>, Error> {
+    let mut stmt = conn.prepare(
+        "SELECT \"table\", parent, COUNT(*) FROM pragma_foreign_key_check GROUP BY \"table\", parent",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        let count: i64 = r.get(2)?;
+        Ok(((r.get(0)?, r.get(1)?), usize::try_from(count).unwrap_or(0)))
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 // ---- Ignored destination files -----------------------------------------------------------------
@@ -4902,23 +4914,53 @@ mod tests {
         assert_eq!(on, 1, "foreign keys are on again afterwards");
     }
 
+    /// A step that leaves a dangling reference is undone; one that was in the database before the
+    /// step (an older build left it) does not stop the update, or the app would not start.
     #[test]
     fn a_step_that_leaves_a_dangling_reference_is_undone() {
-        let mut conn = first_layout_with_a_playlist(Path::new(":memory:"));
-        let steps = [Migration {
-            to: SchemaVersion(3),
-            run: drop_a_song_and_keep_its_playlist_row,
-        }];
-        assert!(migrate(&mut conn, &steps, None).is_err());
-        assert_eq!(schema_version(&conn).expect("version"), FIRST_LAYOUT);
-        let songs: i64 = conn
-            .query_row("SELECT COUNT(*) FROM tracks", [], |r| r.get(0))
-            .expect("count");
-        assert_eq!(songs, 1, "the delete was rolled back");
-        let on: i64 = conn
-            .pragma_query_value(None, "foreign_keys", |r| r.get(0))
-            .expect("pragma");
-        assert_eq!(on, 1, "foreign keys are on again after a failure");
+        fn add_note(conn: &Connection) -> Result<(), Error> {
+            conn.execute_batch("ALTER TABLE settings ADD COLUMN note TEXT;")?;
+            Ok(())
+        }
+        type Step = fn(&Connection) -> Result<(), Error>;
+        // (what the case is, a playlist row of a song that is gone before the step, the step,
+        // whether it goes through)
+        let drop_a_song: Step = drop_a_song_and_keep_its_playlist_row;
+        let cases: [(&str, bool, Step, bool); 4] = [
+            ("a step that leaves one", false, drop_a_song, false),
+            ("one that was there before", true, add_note, true),
+            ("one there, a rebuild", true, rebuild_tracks, true),
+            ("one more beside it", true, drop_a_song, false),
+        ];
+        for (what, stray_before, run, migrates) in cases {
+            let mut conn = first_layout_with_a_playlist(Path::new(":memory:"));
+            if stray_before {
+                conn.execute_batch(
+                    "PRAGMA foreign_keys = OFF;
+                     INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (1, 99, 1);",
+                )
+                .expect("stray row");
+            }
+            let steps = [Migration {
+                to: SchemaVersion(3),
+                run,
+            }];
+            assert_eq!(migrate(&mut conn, &steps, None).is_ok(), migrates, "{what}");
+            let want = if migrates {
+                SchemaVersion(3)
+            } else {
+                FIRST_LAYOUT
+            };
+            assert_eq!(schema_version(&conn).expect("version"), want, "{what}");
+            let songs: i64 = conn
+                .query_row("SELECT COUNT(*) FROM tracks", [], |r| r.get(0))
+                .expect("count");
+            assert_eq!(songs, 1, "{what}: no song is lost");
+            let on: i64 = conn
+                .pragma_query_value(None, "foreign_keys", |r| r.get(0))
+                .expect("pragma");
+            assert_eq!(on, 1, "{what}: foreign keys are on again afterwards");
+        }
     }
 
     #[test]
