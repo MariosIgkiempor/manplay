@@ -61,8 +61,8 @@ export type TourTarget =
 	| "tailscale-machine"
 	| "tailscale-folder"
 	| "tailscale-add"
-	| "pull-done"
-	| "sync-run"
+	| "choose-backup"
+	| "backup-state"
 	| "history-link"
 	| "usb-drive"
 	| "usb-export"
@@ -534,17 +534,17 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		advance: PRESS,
 	},
 	{
-		id: "backUp.pulled",
+		id: "backUp.choose",
 		chapter: "backUp",
-		target: "pull-done",
-		text: "Songs already there are offered first. This folder is empty.",
+		target: "choose-backup",
+		text: "A private copy. Nothing in the folder ever changes your library.",
 		advance: PRESS,
 	},
 	{
-		id: "backUp.review",
+		id: "backUp.copied",
 		chapter: "backUp",
-		target: "sync-run",
-		text: "Every change is listed before it happens. Send them.",
+		target: "backup-state",
+		text: "It copies on its own from now on. Keep working meanwhile.",
 		advance: when(({ facts }) => facts.finishedSyncRuns > 0),
 	},
 	{

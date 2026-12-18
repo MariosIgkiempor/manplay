@@ -1,6 +1,6 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import { FileAudio, FolderOpen, Server, Users } from "lucide-react";
+import { Archive, CircleHelp, FolderOpen, Server, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ClashList } from "#/components/clashes.tsx";
 import { Dialog } from "#/components/confirm-dialog.tsx";
@@ -102,7 +102,29 @@ function useInspect(place: LibraryPlace, options: { enabled?: boolean; staleTime
 	});
 }
 
-/** Whether this destination holds the device's shared library or only takes the files. */
+/** What each kind of destination is for, on its badge. */
+const ROLE_BADGES = {
+	remoteLibrary: {
+		icon: <Users />,
+		tone: "primary",
+		label: "Shared library",
+		detail: "Tags, playlists and analysis sync through here, as well as the files.",
+	},
+	backup: {
+		icon: <Archive />,
+		tone: "muted",
+		label: "Backup",
+		detail: "A private copy of this device's library. Nothing there changes it.",
+	},
+	undecided: {
+		icon: <CircleHelp />,
+		tone: "muted",
+		label: "Not set up",
+		detail: "Open it to say what it is for. Nothing is copied before.",
+	},
+} as const;
+
+/** What a destination is for: the shared library, a Backup, or not chosen yet. */
 export function LibraryBadge({
 	target,
 	className,
@@ -113,22 +135,11 @@ export function LibraryBadge({
 	/** Off inside something already focusable, such as a sidebar row. */
 	focusable?: boolean;
 }) {
-	return target.role === "remoteLibrary" ? (
+	return (
 		<StatusIcon
 			focusable={focusable}
-			icon={<Users />}
-			tone="primary"
-			label="Shared library"
-			detail="Tags, playlists and analysis sync through here, as well as the files."
 			className={className}
-		/>
-	) : (
-		<StatusIcon
-			focusable={focusable}
-			icon={<FileAudio />}
-			label="Files only"
-			detail="Only the song files sync here. Tags and playlists stay on this device."
-			className={className}
+			{...ROLE_BADGES[target.role ?? "undecided"]}
 		/>
 	);
 }
@@ -182,6 +193,7 @@ export function LeaveLibraryDialog({
 	const [streamed, setStreamed] = useState<StreamedOnLeaving>("download");
 	const streaming = useStreamedSongs().data;
 	const streamedCount = streaming?.playable ? streaming.count : 0;
+	const home = useLibraryHome().data;
 	const go = (choice: LeaveChoice, sync: boolean) => {
 		setLast(choice);
 		leave.mutate(
@@ -231,8 +243,10 @@ export function LeaveLibraryDialog({
 				</div>
 			}
 		>
-			Other members keep the library and everything you sent. This device stops reading and writing{" "}
-			<code>.manplay</code> there.
+			Other members keep the library and everything you sent.{" "}
+			{home?.kind === "target"
+				? "This device stops syncing with the destination and forgets it. The files there stay."
+				: "This device stops reading and writing .manplay in your library folder."}
 			{streamedCount > 0 && (
 				<StreamedLeaveChoice
 					count={streamedCount}
@@ -343,11 +357,11 @@ const WORDING = {
 		startSummary: "Your other devices join it from this destination.",
 		startBody: "Other devices join when they add this destination. Songs stay plain files.",
 		starting: "Starting the library…",
-		notNow: "Files only",
-		notNowHint: "Copy the songs and nothing else. manplay writes nothing more here.",
+		notNow: "Not now",
+		notNowHint: "Nothing is written here until you choose what the folder is for.",
 		foundTitle: (name: string) => `Library found: ${name}`,
-		dontJoin: "Files only",
-		dontJoinHint: "Don't join. manplay never reads or writes .manplay there.",
+		dontJoin: "Don't join",
+		dontJoinHint: "Nothing is read or written there until you choose what the folder is for.",
 	},
 	folder: {
 		startTitle: () => "Share your library folder?",
@@ -709,7 +723,10 @@ function UnavailableSongsRow({ count }: { count: number }) {
 	);
 }
 
-/** Outside a library: the library folder and each destination, to start or join one at. */
+/**
+ * Outside a library: the library folder and each destination that could hold one, to start or
+ * join one at. A Backup's folder cannot: every member would read its copies of the database.
+ */
 function PlaceRows({
 	root,
 	targets,
@@ -739,18 +756,20 @@ function PlaceRows({
 					Share or join…
 				</Button>
 			</FieldRow>
-			{targets.map((t) => (
-				<FieldRow
-					key={t.id}
-					label={targetName(t)}
-					description="Start a library here, or join the one already on it."
-					align="center"
-				>
-					<Button variant="outline" onClick={() => onJoin({ kind: "target", target: t })}>
-						Start or join…
-					</Button>
-				</FieldRow>
-			))}
+			{targets
+				.filter((t) => t.role !== "backup")
+				.map((t) => (
+					<FieldRow
+						key={t.id}
+						label={targetName(t)}
+						description="Start a library here, or join the one already on it."
+						align="center"
+					>
+						<Button variant="outline" onClick={() => onJoin({ kind: "target", target: t })}>
+							Start or join…
+						</Button>
+					</FieldRow>
+				))}
 		</>
 	);
 }

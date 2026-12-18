@@ -3,6 +3,8 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { JobsContext } from "#/context/jobs-context.ts";
 import {
 	cancelAnalysis,
+	onBackupProgress,
+	onBackupStatus,
 	onSongFetchProgress,
 	onSyncProgress,
 	onWaveformProgress,
@@ -11,7 +13,9 @@ import {
 } from "#/lib/api.ts";
 import {
 	applyReport,
+	backupJobId,
 	clearFinished,
+	dropJob,
 	finishJob,
 	finishKinds,
 	type JobsState,
@@ -19,7 +23,7 @@ import {
 	NO_JOBS,
 	syncJobId,
 } from "#/lib/jobs.ts";
-import { useSyncTargets } from "#/lib/queries.ts";
+import { BACKUPS_KEY, useSyncTargets } from "#/lib/queries.ts";
 import { useAnalysisProgress } from "#/lib/use-analysis-progress.ts";
 
 /** Show new analysis results in the lists every this many files. */
@@ -83,6 +87,40 @@ export function JobsProvider({ children }: { children: ReactNode }) {
 			);
 			return p.done >= p.total ? finishJob(next, id, now) : next;
 		});
+	});
+
+	useEvent(onBackupProgress, (p) => {
+		const name = targetNames.current.get(p.targetId);
+		setJobs((state) =>
+			applyReport(
+				state,
+				{
+					id: backupJobId(p.targetId),
+					kind: "backup",
+					title: name ? `Backup to ${name}` : "Backup",
+					done: p.done,
+					total: p.total,
+					failed: p.failed,
+					current: p.current,
+				},
+				Date.now(),
+			),
+		);
+	});
+
+	useEvent(onBackupStatus, (change) => {
+		void queryClient.invalidateQueries({ queryKey: BACKUPS_KEY });
+		if (change.phase === "started") {
+			return;
+		}
+		const id = backupJobId(change.targetId);
+		const now = Date.now();
+		setJobs((state) => (change.completed ? finishJob(state, id, now) : dropJob(state, id)));
+		void queryClient.invalidateQueries({ queryKey: ["sync-history"] });
+		if (change.wrote) {
+			void queryClient.invalidateQueries({ queryKey: ["sync-targets"] });
+			void queryClient.invalidateQueries({ queryKey: ["tracks"] });
+		}
 	});
 
 	useEvent(onSongFetchProgress, (p) => {

@@ -17,6 +17,7 @@ import { useSyncActions } from "#/context/sync-actions-context.ts";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
 import { type SyncTarget, targetShortName, type UsbDrive } from "#/lib/api.ts";
 import { useDestinationCount } from "#/lib/destination-count.ts";
+import { syncedByHand } from "#/lib/destination-role.ts";
 import { activityEntries, mergedHistory, syncEntries } from "#/lib/history.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
@@ -26,27 +27,31 @@ import { useUsbDrives } from "#/lib/use-usb.ts";
 
 export const Route = createFileRoute("/export/")({ component: ExportPage });
 
-/** How many songs wait for a sync, as an icon beside the title; nothing until it is known. */
+/**
+ * How many songs wait for a sync the user starts, as an icon beside the title; nothing until it
+ * is known. Backups catch up on their own and say so themselves.
+ */
 function ExportMeta() {
 	const targets = useSyncTargets().data;
 	const tracks = useTracks().data;
-	if (targets === undefined || tracks === undefined || targets.length === 0) {
+	const [library] = syncedByHand(targets ?? []);
+	if (library === undefined || tracks === undefined) {
 		return null;
 	}
-	const pending = tracks.filter((t) => t.syncedCount < targets.length).length;
+	const pending = Math.max(0, tracks.length - library.syncedTracks);
 	return pending === 0 ? (
 		<StatusIcon
 			icon={<CircleCheck />}
 			tone="success"
 			label="Everything synced"
-			detail="Every song is on every sync destination."
+			detail={`Every song is on ${targetShortName(library)}.`}
 		/>
 	) : (
 		<StatusIcon
 			icon={<CloudUpload />}
 			value={pending.toLocaleString()}
 			label={`${pending.toLocaleString()} ${pending === 1 ? "song" : "songs"} to sync`}
-			detail="Not yet on every sync destination."
+			detail={`Not yet on ${targetShortName(library)}.`}
 		/>
 	);
 }
@@ -56,7 +61,7 @@ function ExportPage() {
 	const progress = useSyncProgress();
 	const { start } = useSyncActions();
 	const targets = useSyncTargets();
-	const targetCount = targets.data?.length ?? 0;
+	const targetCount = syncedByHand(targets.data ?? []).length;
 	const destinationCount = useDestinationCount();
 	const busy = progress.size > 0;
 

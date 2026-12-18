@@ -14,6 +14,7 @@ import { PanelBarActions, useHasPanelBar } from "#/context/panel-bar.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import { albumKey, albumOfSong, syncState } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
+import { holdingSongs } from "#/lib/destination-role.ts";
 import { clock } from "#/lib/format.ts";
 import { camelot, formatBpm, keyName } from "#/lib/musical-key.ts";
 import { useSyncTargets, useTracks } from "#/lib/queries.ts";
@@ -86,7 +87,7 @@ export function SongPanel({
 				facts={facts}
 			/>
 			<SongBarActions
-				badge={<SyncBadge state={syncState([track], targets.data?.length ?? 0)} />}
+				badge={<SyncBadge state={syncState([track], holdingSongs(targets.data ?? []).length)} />}
 				nav={<TrackNav trackId={trackId} list={list} tracks={tracks.data ?? []} />}
 			/>
 			<SongMetadata track={track} />

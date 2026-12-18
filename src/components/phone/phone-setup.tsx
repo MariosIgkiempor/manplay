@@ -198,7 +198,7 @@ export function PhoneSetup() {
 			{service === "tailscale" ? (
 				<>
 					<OpenTailscale />
-					<AddTailscale addLabel="Use this folder" onAdded={(id) => void added(id)} />
+					<AddTailscale onAdded={(id) => void added(id)} />
 				</>
 			) : (
 				<AddR2 onAdded={(id) => void added(id)} />

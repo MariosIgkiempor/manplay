@@ -72,7 +72,6 @@ import {
 import { outcomeOf } from "#/lib/sync-outcome.ts";
 import { isSend, reviewItems, type SendAction } from "#/lib/sync-review-model.ts";
 import { parseReviewView, type ReviewView } from "#/lib/sync-review-view.ts";
-import { tourTarget } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Which directions a sync starts with. */
@@ -968,7 +967,6 @@ function SyncButton({
 			className="flex-1"
 			onClick={onRun}
 			disabled={busy || (total === 0 && (!libraryData || waiting > 0)) || needsConfirm}
-			{...tourTarget("sync-run")}
 		>
 			<RefreshCw className={busy ? "animate-spin motion-reduce:animate-none" : ""} />
 			{label}

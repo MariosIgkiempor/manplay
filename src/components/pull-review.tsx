@@ -25,7 +25,6 @@ import {
 } from "#/lib/api.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { useTargetScan } from "#/lib/queries.ts";
-import { tourTarget } from "#/lib/tutorial-script.ts";
 
 const key = (f: RemoteFile) => f.rel.join("/");
 const dirOf = (f: RemoteFile) => f.rel.slice(0, -1).join("/") || "(top level)";
@@ -37,9 +36,7 @@ function Notice({ text, onDone }: { text: string; onDone: () => void }) {
 		<div>
 			<p className="text-sm">{text}</p>
 			<FormFooter>
-				<Button onClick={onDone} {...tourTarget("pull-done")}>
-					Done
-				</Button>
+				<Button onClick={onDone}>Done</Button>
 			</FormFooter>
 		</div>
 	);
@@ -115,9 +112,9 @@ function PullResult({ outcome: r, onDone }: { outcome: PullOutcome; onDone: () =
 }
 
 /**
- * Shown right after a destination is added: lists audio files that already sit on the
- * destination but are missing from the library, and lets the user pull them in before the first sync.
- * Adding the destination queued its first background read; this waits for it.
+ * Lists audio files that sit on a destination but are missing from the library, and lets the user
+ * bring them in: right after joining a library there, and from a Backup that found files not its
+ * own. Whatever opens it queued a read of the destination; this waits for it.
  */
 export function PullReview({ targetId, onDone }: { targetId: number; onDone: () => void }) {
 	const read = useTargetScan(targetId);
@@ -144,7 +141,7 @@ export function PullReview({ targetId, onDone }: { targetId: number; onDone: () 
 			<Notice
 				text={
 					scan.total === 0
-						? "Folder empty: the first sync fills it."
+						? "Folder empty: nothing to bring in."
 						: "Your library has every audio file here."
 				}
 				onDone={onDone}

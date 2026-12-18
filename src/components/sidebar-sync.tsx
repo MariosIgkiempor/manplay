@@ -7,6 +7,7 @@ import {
 	Download,
 	Eject,
 	FolderOpen,
+	FolderSync,
 	Loader2,
 	RefreshCw,
 	Trash2,
@@ -15,6 +16,7 @@ import {
 	Users,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { BackupMark } from "#/components/backup-view.tsx";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
 import { RowMenu } from "#/components/menu.tsx";
 import { useRemoveDestination } from "#/components/remove-destination.tsx";
@@ -32,11 +34,24 @@ import {
 } from "#/components/sidebar-row.ts";
 import { type SyncKind, useSyncActions } from "#/context/sync-actions-context.ts";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
-import { type ImportFolder, targetShortName, type UsbDrive, usbEject } from "#/lib/api.ts";
+import {
+	type ImportFolder,
+	type SyncTarget,
+	targetShortName,
+	type UsbDrive,
+	usbEject,
+} from "#/lib/api.ts";
+import { syncedByHand } from "#/lib/destination-role.ts";
 import { compactCount as compact, formatBytes } from "#/lib/format.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
-import { useClashes, useSyncScans, useSyncTargets } from "#/lib/queries.ts";
+import {
+	useBackup,
+	useBackupNow,
+	useClashes,
+	useSyncScans,
+	useSyncTargets,
+} from "#/lib/queries.ts";
 import { CLASHES_ANCHOR } from "#/lib/settings-sections.ts";
 import { type GroupRows, groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
 import { type DestinationStatus, destinationStatus } from "#/lib/sync-status.ts";
@@ -60,7 +75,7 @@ const ACTIONS: { kind: SyncKind; label: string; icon: ReactNode }[] = [
 function QuickActions() {
 	const { start } = useSyncActions();
 	const busy = useSyncProgress().size > 0;
-	const none = (useSyncTargets().data ?? []).length === 0;
+	const none = syncedByHand(useSyncTargets().data ?? []).length === 0;
 	return (
 		<div className="flex items-center gap-0.5">
 			{ACTIONS.map((a) => (
@@ -68,7 +83,7 @@ function QuickActions() {
 					key={a.kind}
 					type="button"
 					aria-label={a.label}
-					data-hint={none ? `${a.label} (add a destination first)` : a.label}
+					data-hint={none ? `${a.label} (share a library first)` : a.label}
 					disabled={busy || none}
 					onClick={() => start(a.kind)}
 					className={iconButton}
@@ -254,6 +269,15 @@ function ImportFolderItem({ folder }: { folder: ImportFolder }) {
 	);
 }
 
+/** A destination's state at the end of its row: what a sync would do, or how its Backup stands. */
+function TargetState({ target, scan }: { target: SyncTarget; scan: DestinationStatus | null }) {
+	const backup = useBackup(target.id).data;
+	if (target.role === "backup") {
+		return backup ? <BackupMark status={backup.status} /> : null;
+	}
+	return target.role === null ? "Set up" : <ScanIndicator status={scan} />;
+}
+
 const SCAN_TEXT: Record<DestinationStatus["kind"], string> = {
 	scanning: "Reading the destination…",
 	waiting: "Waiting to be read",
@@ -316,6 +340,7 @@ function ExportItems({ rows }: { rows: GroupRows }) {
 	const progress = useSyncProgress();
 	const syncing = new Set([...progress.values()].map((p) => p.targetId));
 	const { start } = useSyncActions();
+	const backupNow = useBackupNow();
 	const matchTarget = matchRoute({ to: "/export/$targetId", fuzzy: true });
 	// Off its page once it is gone.
 	const removal = useRemoveDestination((t) => {
@@ -343,12 +368,25 @@ function ExportItems({ rows }: { rows: GroupRows }) {
 								icon: <FolderOpen />,
 								onSelect: () => void navigate({ to: "/files", search: { target: t.id } }),
 							},
-							{
-								label: "Sync…",
-								icon: <RefreshCw />,
-								disabled: syncing.size > 0,
-								onSelect: () => start("sync", [t.id]),
-							},
+							...(t.role === "remoteLibrary"
+								? [
+										{
+											label: "Sync…",
+											icon: <RefreshCw />,
+											disabled: syncing.size > 0,
+											onSelect: () => start("sync", [t.id]),
+										},
+									]
+								: []),
+							...(t.role === "backup"
+								? [
+										{
+											label: "Back up now",
+											icon: <FolderSync />,
+											onSelect: () => backupNow.mutate(t.id),
+										},
+									]
+								: []),
 							"separator",
 							{
 								label: "Remove destination…",
@@ -375,7 +413,7 @@ function ExportItems({ rows }: { rows: GroupRows }) {
 										className="block size-2 animate-pulse rounded-full bg-primary"
 									/>
 								) : (
-									<ScanIndicator status={status} />
+									<TargetState target={t} scan={status} />
 								)
 							}
 							onOpen={open}

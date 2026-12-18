@@ -32,11 +32,13 @@ describe("targetSchema", () => {
 	it.each([
 		["the Remote Library on Tailscale", NAS],
 		["a Backup on R2", BUCKET],
+		["one whose use is not chosen yet", { ...NAS, role: null, libraryName: null }],
 	])("takes %s", (_name, payload) => {
 		expect(targetSchema.parse(payload)).toEqual(payload);
 	});
 
 	it.each([
+		["no role at all", { ...NAS, role: undefined }],
 		["the old flag in place of a role", { ...NAS, role: undefined, libsync: true }],
 		["a role it does not know", { ...NAS, role: "filesOnly" }],
 		["no service", { ...NAS, service: undefined }],

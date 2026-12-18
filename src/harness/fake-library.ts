@@ -5,6 +5,7 @@ export const LIBRARY_ROOT = "/Users/dj/Music/Library";
 
 /** Seconds since the epoch, taken once so every "3 days ago" on a page agrees. */
 export const NOW = Math.floor(Date.now() / 1000);
+export const HOUR = 60 * 60;
 export const DAY = 86_400;
 
 /** A small repeatable random source (mulberry32). */
@@ -298,7 +299,8 @@ function buildTrack(spec: AlbumSpec, position: number, id: number, random: () =>
 		title,
 		size: Math.round((durationMs / 1000) * bitrate * 125),
 		tags: position % 5 === 4 ? [] : [...spec.tags],
-		syncedCount: id % 9 === 0 ? 0 : id % 4 === 0 ? 1 : 2,
+		// New songs are nowhere yet; the Backup cannot hold a song this device streams.
+		syncedCount: id % 9 === 0 ? 0 : id % 6 === 5 ? 1 : 2,
 		durationMs,
 		bitrate,
 		sampleRate: 44_100,
