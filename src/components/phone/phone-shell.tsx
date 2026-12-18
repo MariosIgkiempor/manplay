@@ -12,6 +12,7 @@ import { GROW_LAYER_ATTRIBUTE } from "#/lib/grow-card.ts";
 import { setPhonePlayer, usePhonePlayer } from "#/lib/phone-player-open.ts";
 import { type PhoneTab, phoneTabOf } from "#/lib/phone-tabs.ts";
 import { useDevice, useLibraryHome, useUnsentChanges } from "#/lib/queries.ts";
+import { useEdgeBack } from "#/lib/use-edge-back.ts";
 import { cn } from "#/lib/utils.ts";
 
 const TABS: readonly { tab: PhoneTab; to: string; label: string; icon: ReactNode }[] = [
@@ -58,22 +59,30 @@ function TabBar() {
 	);
 }
 
+/** Whether a page is one of the tabs' own, with nothing to go back to. */
+const isTabRoot = (path: string) => TABS.some((t) => t.to === path);
+
+/** Back to the page this one was opened from, else to its tab's own page. */
+function goBack(router: ReturnType<typeof useRouter>, path: string) {
+	const home = TABS.find((t) => t.tab === phoneTabOf(path));
+	if (router.history.canGoBack()) {
+		router.history.back();
+	} else {
+		void router.navigate({ to: home?.to ?? "/" });
+	}
+}
+
 /** Back to the page this one was opened from, on pages below a tab's own. */
 function BackRow({ path }: { path: string }) {
 	const router = useRouter();
-	if (TABS.some((t) => t.to === path)) {
+	if (isTabRoot(path)) {
 		return null;
 	}
-	const home = TABS.find((t) => t.tab === phoneTabOf(path));
 	return (
 		<div className="shrink-0 px-2 pt-1">
 			<button
 				type="button"
-				onClick={() =>
-					router.history.canGoBack()
-						? router.history.back()
-						: void router.navigate({ to: home?.to ?? "/" })
-				}
+				onClick={() => goBack(router, path)}
 				className="flex h-9 items-center gap-1 rounded-md px-2 text-primary text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-4"
 			>
 				<ArrowLeft /> Back
@@ -87,7 +96,10 @@ function BackRow({ path }: { path: string }) {
  * Details cover the page only, so what plays stays in reach; the full player covers everything.
  */
 export function PhoneShell({ children }: { children: ReactNode }) {
+	const router = useRouter();
 	const path = useRouterState({ select: (s) => s.location.pathname });
+	const href = useRouterState({ select: (s) => s.location.href });
+	const page = useRef<HTMLDivElement>(null);
 	const scroller = useRef<HTMLDivElement>(null);
 	const [splitSlot, setSplitSlot] = useState<HTMLElement | null>(null);
 	const device = useDevice();
@@ -107,25 +119,36 @@ export function PhoneShell({ children }: { children: ReactNode }) {
 		scroller.current?.scrollTo({ top: 0 });
 	}, [path]);
 	const unset = device.songs === "streamed" && home.data?.kind === "none";
+	useEdgeBack(page, {
+		enabled: !(unset || covered || isTabRoot(path)),
+		go: () => goBack(router, path),
+		showing: href,
+	});
 	if (device.songs === "streamed" && home.isPending) {
 		return null;
 	}
 	return (
 		<SplitSlotContext.Provider value={splitSlot}>
 			<div className="flex min-h-0 flex-1 flex-col bg-background">
-				<div className="relative flex min-h-0 flex-1 flex-col overflow-hidden pt-[env(safe-area-inset-top)]">
-					{!unset && (
-						<div className="contents" inert={covered}>
-							<BackRow path={path} />
-						</div>
-					)}
+				{/* Pulling the page back from the edge shows the canvas behind it. */}
+				<div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas">
 					<div
-						ref={scroller}
-						inert={covered}
-						className="@container/main relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain"
-						{...{ [GROW_LAYER_ATTRIBUTE]: "" }}
+						ref={page}
+						className="flex min-h-0 flex-1 flex-col bg-background pt-[env(safe-area-inset-top)]"
 					>
-						{unset ? <PhoneSetup /> : children}
+						{!unset && (
+							<div className="contents" inert={covered}>
+								<BackRow path={path} />
+							</div>
+						)}
+						<div
+							ref={scroller}
+							inert={covered}
+							className="@container/main relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain"
+							{...{ [GROW_LAYER_ATTRIBUTE]: "" }}
+						>
+							{unset ? <PhoneSetup /> : children}
+						</div>
 					</div>
 					<div ref={setSplitSlot} className="contents" />
 					<div className="contents" inert={playerOpen}>

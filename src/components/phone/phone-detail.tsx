@@ -49,6 +49,7 @@ export function PhoneDetail() {
 			open={open}
 			label={detailLabel(shown)}
 			onDismiss={close}
+			back={{ go: detail.canGoBack ? detail.back : close, showing: key ?? "" }}
 			onClosed={() => setShown(null)}
 			className="absolute"
 		>
