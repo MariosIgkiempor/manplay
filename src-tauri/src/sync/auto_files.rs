@@ -662,8 +662,16 @@ async fn send(
             || state.scans.lock().is_ok_and(|scans| scans.has_queued())
             || !runs_with(state, target, asked).unwrap_or(false)
     };
-    // Every part looks at the library again: the last one may be a minute ago.
     while !give_way() {
+        let waiting = state.backups.songs_wait();
+        let io = state.destination_io.lock().await;
+        let libsync = state.libsync_io.lock().await;
+        drop(waiting);
+        if give_way() {
+            break;
+        }
+        // Every part looks at the library again, and only now: the last part may be a minute ago,
+        // and the wait for a Backup or a sync of the library's data can be longer.
         let look = Look::at(state, target)?;
         let ready = look.as_ref().map(|look| look.ready(runs).actions);
         let (Some(look), Some(ready)) = (look, ready.filter(|ready| !ready.is_empty())) else {
@@ -672,8 +680,10 @@ async fn send(
         };
         let started = Instant::now();
         let stop = || started.elapsed() >= PART || give_way();
+        let stop_now = || crate::destinations_taken(state);
         let run = Run::App {
             stop: &stop,
+            stop_now: &stop_now,
             before: went.tried,
             total: went.tried + ready.len(),
         };
@@ -681,27 +691,23 @@ async fn send(
             selected: &ready,
             resolutions: &HashMap::new(),
         };
-        let applied = {
-            let _io = state.destination_io.lock().await;
-            let _libsync = state.libsync_io.lock().await;
-            if give_way() {
-                break;
-            }
-            let plans = std::slice::from_ref(&look.stored);
-            crate::apply_plans(app, state, plans, &confirmed, run, batch).await
-        };
-        let tried: HashMap<u32, bool> = match applied {
-            Ok(summaries) => summaries
-                .into_iter()
-                .flat_map(|s| s.tried)
-                .map(|t| (t.action, t.done))
-                .collect(),
+        let plans = std::slice::from_ref(&look.stored);
+        let applied = crate::apply_plans(app, state, plans, &confirmed, run, batch).await;
+        drop((io, libsync));
+        let summaries = match applied {
+            Ok(summaries) => summaries,
             Err(e) => {
                 log::warn!("songs were not synced: {e}");
                 went.ended = Ended::Refused;
                 break;
             }
         };
+        let stalled = summaries.iter().any(|s| s.stalled);
+        let tried: HashMap<u32, bool> = summaries
+            .into_iter()
+            .flat_map(|s| s.tried)
+            .map(|t| (t.action, t.done))
+            .collect();
         let done: HashSet<u32> = tried
             .iter()
             .filter(|(_, done)| **done)
@@ -720,7 +726,10 @@ async fn send(
         let _ = app.emit("sync-scan", ());
         went.tried += tried.len();
         went.done += done.len();
-        if tried.is_empty() && !give_way() {
+        if give_way() {
+            break;
+        }
+        if tried.is_empty() || stalled {
             went.ended = Ended::Refused;
             break;
         }
@@ -734,6 +743,11 @@ async fn send(
         }
         tokio::time::sleep(PAUSE).await;
     }
+    tell_it_ended(app, target, &went);
+    Ok(went)
+}
+
+fn tell_it_ended(app: &impl Events, target: TargetId, went: &Went) {
     if went.tried > 0 {
         let _ = app.emit(
             "sync-progress",
@@ -747,7 +761,6 @@ async fn send(
             },
         );
     }
-    Ok(went)
 }
 
 #[cfg(test)]

@@ -65,8 +65,14 @@ export function restoreStanding(state: RestoreState): RestoreStanding | null {
 	}
 }
 
-/** What a restore did to the library folder, one phrase each. */
-export function countsParts(counts: RestoreCounts): string[] {
+/** Whether a restore's songs have taken their places: they do at the restart. */
+export type RestorePlacing = "atRestart" | "done";
+
+/**
+ * What a restore did to the library folder, one phrase each. The files it replaces go to the
+ * Trash only when the songs take their places, so before that it says what will happen.
+ */
+export function countsParts(counts: RestoreCounts, placing: RestorePlacing): string[] {
 	const parts: [number, string][] = [
 		[counts.downloaded, "downloaded"],
 		[counts.alreadyHere, "here already"],
@@ -76,7 +82,8 @@ export function countsParts(counts: RestoreCounts): string[] {
 	const said = parts.filter(([n]) => n > 0).map(([n, what]) => `${n.toLocaleString()} ${what}`);
 	if (counts.replaced > 0) {
 		const files = counts.replaced === 1 ? "other file" : "other files";
-		said.push(`${counts.replaced.toLocaleString()} ${files} moved to the ${TRASH}`);
+		const fate = placing === "done" ? `moved to the ${TRASH}` : `go to the ${TRASH} at the restart`;
+		said.push(`${counts.replaced.toLocaleString()} ${files} ${fate}`);
 	}
 	return said;
 }

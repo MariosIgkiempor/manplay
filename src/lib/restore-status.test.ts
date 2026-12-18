@@ -158,7 +158,13 @@ describe("how a restore is going", () => {
 			],
 		],
 	])("counts %s", (_name, counts, parts) => {
-		expect(countsParts({ ...NO_COUNTS, ...counts })).toEqual(parts);
+		expect(countsParts({ ...NO_COUNTS, ...counts }, "done")).toEqual(parts);
+	});
+
+	it("says replaced files go to the Trash at the restart while the songs still wait", () => {
+		expect(countsParts({ ...NO_COUNTS, replaced: 2 }, "atRestart")).toEqual([
+			"2 other files go to the Trash at the restart",
+		]);
 	});
 });
 

@@ -327,6 +327,9 @@ pub async fn transfer<S: ChunkStore>(
 ) -> Result<Transfer, Error> {
     let mut out = Transfer::default();
     let total = push_pending(db)?;
+    if total > 0 {
+        super::membership::refuse_newer(store).await?;
+    }
     let mut done = 0;
     while done < total {
         report(Progress {

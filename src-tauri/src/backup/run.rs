@@ -5,9 +5,8 @@ use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::path::Path;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use reqwest::Client;
 use rusqlite::Connection;
 
 use super::plan::Step;
@@ -21,32 +20,27 @@ use crate::libsync::membership::{IGNORE_FILE, LIBRARY_FILE};
 use crate::libsync::prune::{self, SafeToPrune};
 use crate::libsync::remote::DIR as MANPLAY_DIR;
 use crate::sync::lock::Owner;
-use crate::sync::{self, Backend, Item, Kind, Remote, RunFile, SignatureCache};
+use crate::sync::{self, Backend, Clients, Item, Kind, Remote, RunFile, SignatureCache, patience};
 
 /// After this many failures in a row the destination is taken as gone for this run.
 const FAILURES_IN_A_ROW: usize = 5;
 /// The folders below a Backup a listing goes into, as for a sync (`webdav::list_files`).
 const MAX_DEPTH: usize = 12;
-/// How often a copy in progress looks whether the run should give way.
-const STOP_CHECK: Duration = Duration::from_millis(200);
-/// How long one upload may take: this, and as long as its bytes take at [`SLOWEST_UPLOAD`].
-const UPLOAD_PATIENCE: Duration = Duration::from_secs(60);
-/// Bytes a second below which an upload is taken as stalled.
-const SLOWEST_UPLOAD: u64 = 16 * 1024;
 
 /// What one run works with.
 pub struct Run<'a> {
-    /// For reads and small writes: gives up on a destination that stops answering.
-    pub client: &'a Client,
-    /// For copying files: a big one may take as long as it needs (see [`UPLOAD_PATIENCE`]).
-    pub uploads: &'a Client,
+    pub clients: Clients<'a>,
     pub db: &'a Mutex<Connection>,
     pub target: &'a SyncTarget,
     pub owner: &'a Owner,
     /// Where the database copy is made before it is uploaded.
     pub scratch: &'a Path,
     pub now: UnixSeconds,
+    /// The user asked for this run: what rests after it failed is tried at once.
+    pub pressed: bool,
     pub progress: &'a (dyn Fn(&Progress) + Sync),
+    /// How long the run copies at least before it gives way as [`GiveWay::AfterThisTurn`] says.
+    pub turn: Duration,
     /// Asked all along: whether something else needs the destination.
     pub give_way: &'a (dyn Fn() -> GiveWay + Sync),
 }
@@ -55,16 +49,29 @@ pub struct Run<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GiveWay {
     No,
-    /// Once the file being copied is there.
+    /// Once the run has been copying for [`Run::turn`], and as [`Self::AfterThisFile`] says.
+    AfterThisTurn,
+    /// Once the file being copied is there. A run copies at least one file before it gives way
+    /// like this: cut off before that, it would read the whole folder again the next time and
+    /// get no further.
     AfterThisFile,
     /// In the middle of whatever it is doing.
     Now,
 }
 
 impl Run<'_> {
-    /// Between two steps: whether to stop here.
-    fn should_stop(&self) -> bool {
-        (self.give_way)() != GiveWay::No
+    fn must_stop_now(&self) -> bool {
+        (self.give_way)() == GiveWay::Now
+    }
+
+    /// Whether to stop before the next step, `done` steps and `copying` into this run.
+    fn should_stop_after(&self, done: usize, copying: Duration) -> bool {
+        match (self.give_way)() {
+            GiveWay::No => false,
+            GiveWay::AfterThisTurn => done > 0 && copying >= self.turn,
+            GiveWay::AfterThisFile => done > 0,
+            GiveWay::Now => true,
+        }
     }
 }
 
@@ -217,7 +224,7 @@ impl Listing {
         let mut out = Vec::new();
         let mut folders: Vec<RelPath> = vec![Vec::new()];
         while let Some(rel) = folders.pop() {
-            if r.should_stop() {
+            if r.must_stop_now() {
                 return Err(Halt::Stopped);
             }
             let entries = backend.list_dir(&sync::dest_of(base, &rel)).await;
@@ -335,12 +342,13 @@ impl Old {
 }
 
 async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt> {
-    if r.should_stop() {
+    if r.must_stop_now() {
         return Err(Halt::Stopped);
     }
     let id = r.target.id;
     let local = in_db(r, |c| Local::read(c, id, r.now))?;
-    let backend = Backend::for_target(r.client, r.target).map_err(|e| Halt::unreachable(&e))?;
+    let backend =
+        Backend::for_target(r.clients.requests, r.target).map_err(|e| Halt::unreachable(&e))?;
     let base = sync::base_of(r.target);
     let listing = Listing::read(r, &backend, &base).await?;
     let claim = read_claim(r, &backend, &base, &listing, local.state.claim.as_deref()).await?;
@@ -372,7 +380,13 @@ async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt
     // Once a day: the database copy, and what is older than 30 days. A run between takes no
     // request for either.
     let checked = local.state.copy_checked_at;
-    let daily = checked.is_none_or(|at| r.now - at >= database::COPY_EVERY || at > r.now);
+    let due = checked.is_none_or(|at| r.now - at >= database::COPY_EVERY || at > r.now);
+    let resting = local.state.copy_failed.as_ref();
+    let resting = resting.filter(|failed| due && !r.pressed && failed.rests(r.now));
+    if let Some(failed) = resting {
+        last.fail(format!("database copy: {}", failed.error));
+    }
+    let daily = due && resting.is_none();
     let copy = if daily {
         changed_copy(r, last, local.state.copy_hash.as_deref()).await?
     } else {
@@ -388,11 +402,11 @@ async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt
     let chores = Chores::of(&listing, &claim);
 
     let written = if plan.writes() || copy.is_some() || old.any() || chores.any() {
-        let held = sync::lock::acquire(r.client, r.target, r.owner)
+        let held = sync::lock::acquire(r.clients.requests, r.target, r.owner)
             .await
             .map_err(|e| Halt::unreachable(&e))?;
         let uploads =
-            Backend::for_target(r.uploads, r.target).map_err(|e| Halt::unreachable(&e))?;
+            Backend::for_target(r.clients.uploads, r.target).map_err(|e| Halt::unreachable(&e))?;
         let mut writer = Writer {
             r,
             backend: &backend,
@@ -452,7 +466,7 @@ async fn read_claim(
         // This device under the id it had before its library was restored.
         let former = in_db(r, |c| restore::former_devices(c))?;
         if !former.is_empty()
-            && claim::hand_over(r.client, r.target, &former, r.owner)
+            && claim::hand_over(r.clients.requests, r.target, &former, r.owner)
                 .await
                 .map_err(|e| Halt::unreachable(&e))?
         {
@@ -491,10 +505,19 @@ async fn changed_copy(
         }
         Ok(copy) => Ok(Some(copy)),
         Err(e) => {
-            last.fail(format!("database copy: {e}"));
+            copy_failed(r, last, &e)?;
             Ok(None)
         }
     }
+}
+
+/// The database copy could not be made or uploaded: the run says so and goes on to the songs, and
+/// the copy rests before it is tried again. Written down at once, as the run may yet give way.
+fn copy_failed(r: &Run<'_>, last: &mut LastRun, error: &Error) -> Result<(), Halt> {
+    last.fail(format!("database copy: {error}"));
+    in_db(r, |c| {
+        store::copy_failed(c, r.target.id, r.now, &error.to_string())
+    })
 }
 
 /// Records what the listing says of files this device knows, which needs no write on the Backup:
@@ -622,11 +645,15 @@ impl Writer<'_, '_> {
                 )));
             }
         } else {
-            // A library could have been started here since the folder was listed.
-            let library = manplay_path(self.base, &[LIBRARY_FILE]);
-            let size = self.backend.remote_size(&library).await;
-            if size.map_err(|e| Halt::unreachable(&e))?.is_some() {
-                return Err(Halt::Ended(BackupStatus::HoldsSharedLibrary));
+            // Since the folder was listed a library could have been started here, or another
+            // device have taken the Backup over.
+            let claimed = claim::read_again(self.backend, self.base, id, &r.owner.device)
+                .await
+                .map_err(|e| Halt::unreachable(&e))?;
+            if allowed_to_write(claimed)? == claim::Claim::Free {
+                return Err(Halt::unreachable(&Error::Msg(
+                    "the folder was emptied while it was being read".to_owned(),
+                )));
             }
         }
         for name in &chores.unfinished {
@@ -643,23 +670,20 @@ impl Writer<'_, '_> {
     }
 
     async fn upload_copy(&mut self, copy: &database::Copy) -> Result<(), Halt> {
-        let size = std::fs::metadata(&copy.path).map_or(0, |m| m.len());
-        let uploaded = match self.filed_at().await {
-            Ok(at) => {
-                let upload = database::upload(self.uploads, self.base, copy, at);
-                self.unless_stopped(size, upload).await
-            }
-            Err(e) => Err(Failure::There(e)),
+        let at = match self.filed_at().await {
+            Ok(at) => at,
+            Err(e) => return copy_failed(self.r, self.last, &e),
         };
-        match uploaded {
+        let upload = async {
+            database::make_folder(self.backend, self.base).await?;
+            database::upload(self.uploads, self.base, copy, at).await
+        };
+        match self.unless_stopped(upload).await {
             Ok(()) => in_db(self.r, |c| {
                 store::set_copy(c, self.r.target.id, self.r.now, &copy.hash)
             }),
             Err(Failure::Halt(halt)) => Err(halt),
-            Err(Failure::Here(e) | Failure::There(e)) => {
-                self.last.fail(format!("database copy: {e}"));
-                Ok(())
-            }
+            Err(Failure::Here(e) | Failure::There(e)) => copy_failed(self.r, self.last, &e),
         }
     }
 
@@ -667,8 +691,9 @@ impl Writer<'_, '_> {
         let steps: Vec<&Step> = steps.iter().filter(|s| s.writes()).collect();
         let total = steps.len();
         let mut in_a_row = 0;
+        let began = Instant::now();
         for (done, step) in steps.into_iter().enumerate() {
-            if self.r.should_stop() {
+            if self.r.should_stop_after(done, began.elapsed()) {
                 return Err(Halt::Stopped);
             }
             let label = self.label(step);
@@ -784,11 +809,13 @@ impl Writer<'_, '_> {
         Ok(())
     }
 
-    /// Whether the Backup's file is the library's, from a little of both.
+    /// Whether the Backup's file is the library's, from a little of both. A library file that is
+    /// gone (its drive was unplugged) says nothing about the Backup's: that is a failure here.
     async fn is_same(&self, item: &Item, file: &[String]) -> Result<bool, Failure> {
         if still_readable(item).await?.is_none() {
-            // Nothing to copy in its place: as it is until the next run.
-            return Ok(true);
+            return Err(Failure::Here(Error::Msg(
+                "could not be compared: its file in the library cannot be read".to_owned(),
+            )));
         }
         let listed = self.listed.get(file).and_then(|f| f.version.as_deref());
         let read_before = self
@@ -835,7 +862,7 @@ impl Writer<'_, '_> {
         let dest = sync::dest_of(self.base, &item.rel);
         self.make_folders(&dest).await?;
         let put = self.uploads.put_whole(&dest, &item.local, false);
-        self.unless_stopped(meta.len(), put).await?;
+        self.unless_stopped(put).await?;
         let copied = store::Kept {
             size: meta.len(),
             local_modified: sync::modified_secs(meta),
@@ -850,30 +877,14 @@ impl Writer<'_, '_> {
             .map_err(Failure::There)
     }
 
-    /// Does `work`, an upload of `bytes`, unless the run should give way or the upload stalls. An
-    /// upload cut short leaves at most a `.part` file, which the next one writes over.
+    /// Waits for an upload unless the run should give way at once.
     async fn unless_stopped(
         &self,
-        bytes: u64,
-        work: impl Future<Output = Result<(), Error>>,
+        upload: impl Future<Output = Result<(), Error>>,
     ) -> Result<(), Failure> {
-        let patience = UPLOAD_PATIENCE + Duration::from_secs(bytes / SLOWEST_UPLOAD);
-        let stopped = async {
-            loop {
-                tokio::time::sleep(STOP_CHECK).await;
-                if (self.r.give_way)() == GiveWay::Now {
-                    return;
-                }
-            }
-        };
-        tokio::select! {
-            done = tokio::time::timeout(patience, work) => match done {
-                Ok(done) => done.map_err(Failure::There),
-                Err(_) => Err(Failure::There(Error::Msg(
-                    "the folder there stopped taking the file".to_owned(),
-                ))),
-            },
-            () = stopped => Err(Failure::Halt(Halt::Stopped)),
+        match patience::unless(|| self.r.must_stop_now(), upload).await {
+            Some(done) => done.map_err(Failure::There),
+            None => Err(Failure::Halt(Halt::Stopped)),
         }
     }
 

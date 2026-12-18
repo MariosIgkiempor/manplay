@@ -696,6 +696,14 @@ impl Device {
     /// What `scan_worker` does after a read. Returns whether the library's data was synced, which
     /// it is only when there is something to carry out, and whether a file changed.
     pub async fn pass(&mut self) -> (bool, bool) {
+        let mut runs = std::mem::take(&mut self.runs);
+        let went = self.pass_with(&mut runs).await;
+        self.runs = runs;
+        went
+    }
+
+    /// [`Self::pass`], with something else going on in the app meanwhile.
+    async fn pass_with(&self, runs: &mut Runs) -> (bool, bool) {
         let data = std::cell::Cell::new(false);
         let target = self.the_target();
         let (state, data_synced) = (&self.state, &data);
@@ -705,15 +713,9 @@ impl Device {
             crate::SONG_TAGS_TO_COMPARE.store(true, Ordering::SeqCst);
             LibraryFirst::after(&outcome)
         };
-        let changed = pass(
-            &self.told,
-            state,
-            &mut self.runs,
-            self.target,
-            library_first,
-        )
-        .await
-        .expect("pass");
+        let changed = pass(&self.told, state, runs, self.target, library_first)
+            .await
+            .expect("pass");
         (data.get(), changed)
     }
 
@@ -1109,6 +1111,402 @@ async fn pausing_during_a_run_ends_it_after_the_song_it_is_on() {
     assert_eq!(a.pass().await, (true, true));
     let there: Vec<String> = files_below(&dav.disk(&SHARE)).into_keys().collect();
     assert_eq!(there, ["p/1.wav"]);
+}
+
+/// The songs of `share` there are on the server, whole.
+fn songs_in(dav: &TestDav, share: &[&str]) -> usize {
+    files_below(&dav.disk(share))
+        .keys()
+        .filter(|name| !name.ends_with(crate::sync::PART_SUFFIX))
+        .count()
+}
+
+/// A first Backup can take hours: songs reach the other devices meanwhile, and the Backup still
+/// gets to its end.
+#[tokio::test]
+async fn songs_and_a_long_backup_take_turns() {
+    const BACKUP: [&str; 3] = ["tn", "box", "Copy"];
+    let _live = LIVE.lock().await;
+    let dav = server();
+    let _here = dav.serve_here();
+    std::fs::create_dir_all(dav.disk(&BACKUP)).expect("folder");
+    let songs: Vec<(String, u32)> = (1..=6).map(|n| (format!("Mix/{n}.wav"), n)).collect();
+    let songs: Vec<(&str, u32)> = songs.iter().map(|(path, n)| (path.as_str(), *n)).collect();
+    let mut a = first_device(221, &songs).await;
+    a.state.backups = crate::backup::worker::Worker::taking_turns_of(Duration::ZERO);
+    let backup: TargetId = 2_210;
+    a.conn()
+        .execute(
+            "INSERT INTO sync_targets (id, tailnet, machine, path, role)
+             VALUES (?1, 'tn', 'box', '[\"Copy\"]', 'backup')",
+            [backup],
+        )
+        .expect("backup");
+    a.scan().await;
+    a.read(ReadDepth::Full).await;
+    // The Backup's first song goes up until the Remote Library's songs wait for it.
+    let copying = std::sync::Arc::new(AtomicBool::new(false));
+    let copied = std::sync::Arc::new(AtomicBool::new(false));
+    let (began, may_end) = (copying.clone(), copied.clone());
+    dav.fail_when(move |_, method, path| {
+        if method == Method::Put && path.last().is_some_and(|name| name.ends_with(".wav.part")) {
+            began.store(true, Ordering::SeqCst);
+            while !may_end.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        None
+    });
+
+    let backs_up = async {
+        crate::backup::worker::run_one(&a.told, &a.state, backup).await;
+        // It gave way, and goes on as soon as it can.
+        while a.state.backups.is_running(backup) {
+            crate::backup::worker::run_one(&a.told, &a.state, backup).await;
+        }
+    };
+    let goes_up = async {
+        while !a.state.backups.songs_are_waiting() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        copied.store(true, Ordering::SeqCst);
+    };
+    let syncs = async {
+        while !copying.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        a.pass_with(&mut Runs::default()).await;
+        let backed_up = songs_in(&dav, &BACKUP);
+        assert_eq!(songs_in(&dav, &SHARE), 6, "every song is on its way");
+        // The read that follows a pass.
+        a.read(ReadDepth::Full).await;
+        backed_up
+    };
+    let ((), (), backed_up) = tokio::join!(backs_up, goes_up, syncs);
+    assert!(
+        backed_up < 6,
+        "the songs waited for the whole Backup ({backed_up} songs)"
+    );
+    assert_eq!(songs_in(&dav, &BACKUP), 6, "the Backup went on to its end");
+}
+
+/// What a pass carries out is what the library and the destination are once it may write, however
+/// long it waited for that.
+#[tokio::test]
+async fn a_pass_goes_by_the_library_as_it_is_after_the_wait() {
+    let _live = LIVE.lock().await;
+    let dav = server();
+    let _here = dav.serve_here();
+    let a = first_device(223, &[("w/1.wav", 1), ("w/2.wav", 2)]).await;
+    a.scan().await;
+    a.read(ReadDepth::Full).await;
+    let taken = a.state.destination_io.lock().await;
+    let meanwhile = async {
+        while !a.state.backups.songs_are_waiting() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        a.tag("w/1.wav", &[("title", "Edited while it waited")]);
+        a.put("w/3.wav", &wav(3));
+        a.scan().await;
+        dav.reset_log();
+        drop(taken);
+    };
+    let mut runs = Runs::default();
+    let (went, ()) = tokio::join!(a.pass_with(&mut runs), meanwhile);
+    assert_eq!(went, (true, true));
+    assert_eq!(songs_in(&dav, &SHARE), 1, "{:?}", song_writes(&dav));
+    let failed: i64 = a
+        .conn()
+        .query_row("SELECT COALESCE(SUM(failed), 0) FROM sync_runs", [], |r| {
+            r.get(0)
+        })
+        .expect("runs");
+    assert_eq!(failed, 0, "a song that changed is not tried as it was");
+}
+
+/// What a library from a newer manplay is like is not known here, so nothing is written into it:
+/// not by a sync the user starts either, nor by any button that changes the Remote Library.
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one library, and every way to write into it
+async fn a_library_set_up_by_a_newer_manplay_gets_nothing_written() {
+    let _live = LIVE.lock().await;
+    let dav = server();
+    let _here = dav.serve_here();
+    let mut a = first_device(231, &[("n/1.wav", 1), ("n/2.wav", 2)]).await;
+    a.turn().await;
+    a.put("n/3.wav", &wav(3));
+    a.scan().await;
+    a.read(ReadDepth::Full).await;
+    let fp = crate::audioprint::audio_print_path(&a.at("n/1.wav")).expect("audio");
+    // A waveform to send, and a cover someone asks for that is there by now.
+    a.conn()
+        .execute(
+            "INSERT INTO analysis (audio_fp, version, analyzed_at, waveform)
+             VALUES (?1, 1, 1, zeroblob(100))
+             ON CONFLICT (audio_fp) DO UPDATE SET waveform = excluded.waveform, wf_pushed = 0",
+            [&fp],
+        )
+        .expect("waveform");
+    let picture = crate::tags::tests::picture(10);
+    let name = crate::tags::CoverBackupName::of_image(&picture).expect("name");
+    let cover = a.dir.join("cover.png");
+    std::fs::write(&cover, &picture).expect("cover");
+    for dir in ["covers", "covers-wanted"] {
+        let dir = dav.disk(&SHARE).join(".manplay").join(dir);
+        std::fs::create_dir_all(&dir).expect("folder");
+        std::fs::write(dir.join(name.as_str()), &picture).expect("cover");
+    }
+    // Set up by a version whose library.json is not even shaped like this one's.
+    std::fs::write(
+        dav.disk(&SHARE).join(".manplay/library.json"),
+        br#"{ "format": 4, "name": "Ours", "createdAt": "2027-01-01" }"#,
+    )
+    .expect("library.json");
+    dav.reset_log();
+
+    let (state, target) = (&a.state, a.the_target());
+    let plan = state
+        .scans
+        .lock()
+        .expect("scans")
+        .latest_plan(a.target, crate::unix_now())
+        .cloned()
+        .expect("plan");
+    let selected: HashSet<u32> = plan.plan.actions.iter().map(|action| action.id).collect();
+    assert_eq!(selected.len(), 1, "a new song to send");
+    let confirmed = crate::Confirmed {
+        selected: &selected,
+        resolutions: &HashMap::new(),
+    };
+    let plans = std::slice::from_ref(&plan);
+    let batch = crate::unix_now();
+    let synced = crate::apply_plans(&a.told, state, plans, &confirmed, Run::Person, batch)
+        .await
+        .expect("applied");
+    let said = |e: Option<crate::error::Error>| e.map(|e| e.to_string());
+    let song = crate::sync::transfer::Item {
+        rel: rel("n/1.wav"),
+        is_dir: false,
+    };
+    let new_song = [(a.at("n/3.wav"), rel("n/3.wav"))];
+    let place = crate::libsync::files::RelPath::below(&a.root, &a.at("n/cover.png"));
+    let answers = [
+        ("Sync", synced[0].failed.first().cloned()),
+        (
+            "files dragged there",
+            said(
+                crate::upload_to(&a.told, state, &target, &new_song)
+                    .await
+                    .err(),
+            ),
+        ),
+        (
+            "files moved there",
+            said(
+                crate::move_on(state, &target, &[song], &rel("other"))
+                    .await
+                    .err(),
+            ),
+        ),
+        (
+            "Restore for everyone",
+            said(crate::sync::trash::restore(state, &[fp]).await.err()),
+        ),
+        (
+            "cover pictures",
+            said(
+                crate::sync::transfer_covers(&state.http, &target, &state.db, &a.root, &a.dir)
+                    .await
+                    .err(),
+            ),
+        ),
+        (
+            "waveforms",
+            said(
+                crate::sync::transfer_waveforms(
+                    &state.http,
+                    &target,
+                    &state.db,
+                    &state.wf_misses,
+                    crate::libsync::waveforms::Wanted::All,
+                    |_| {},
+                )
+                .await
+                .err(),
+            ),
+        ),
+        (
+            "a folder's cover",
+            said(
+                crate::put_folder_cover(state, &target, &place.expect("place"), &cover)
+                    .await
+                    .err(),
+            ),
+        ),
+    ];
+    for (what, answer) in answers {
+        assert_eq!(
+            answer.as_deref(),
+            Some(
+                "The shared library “Ours” was set up by a newer version of manplay. Update \
+                 manplay to use it."
+            ),
+            "{what}"
+        );
+    }
+    let written: Vec<String> = dav
+        .writes()
+        .into_iter()
+        .filter(|r| r.method != Method::Mkcol && !r.joined().contains("sync.lock"))
+        .map(|r| format!("{:?} {}", r.method, r.joined()))
+        .collect();
+    assert_eq!(written, Vec::<String>::new());
+    assert!(
+        !dav.disk(&SHARE).join(".manplay/sync.lock").exists(),
+        "the lock is given back"
+    );
+}
+
+/// Has the server take in the first upload of a song and never answer, until told or for longer
+/// than any of these tests runs. Returns whether that upload began, and what ends it.
+fn hang_on_the_first_song(dav: &TestDav) -> [std::sync::Arc<AtomicBool>; 2] {
+    let flags = [(); 2].map(|()| std::sync::Arc::new(AtomicBool::new(false)));
+    let [began, over] = flags.clone();
+    dav.fail_when(move |_, method, path| {
+        if method == Method::Put && path.last().is_some_and(|name| name.ends_with(".wav.part")) {
+            began.store(true, Ordering::SeqCst);
+            let asked = Instant::now();
+            while !over.load(Ordering::SeqCst) && asked.elapsed() < Duration::from_secs(30) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        None
+    });
+    flags
+}
+
+async fn until(flag: &AtomicBool) {
+    while !flag.load(Ordering::SeqCst) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+fn locks_are_free(device: &Device, dav: &TestDav) -> bool {
+    device.state.destination_io.try_lock().is_ok()
+        && device.state.libsync_io.try_lock().is_ok()
+        && !dav.disk(&SHARE).join(".manplay/sync.lock").exists()
+}
+
+/// A sync the user starts does not wait for a song that goes up on its own, least of all to a
+/// destination that stopped answering.
+#[tokio::test]
+async fn a_sync_someone_starts_cuts_an_upload_short() {
+    let _live = LIVE.lock().await;
+    let dav = server();
+    let _here = dav.serve_here();
+    let mut a = first_device(241, &[("h/1.wav", 1)]).await;
+    a.scan().await;
+    a.read(ReadDepth::Full).await;
+    let [began, over] = hang_on_the_first_song(&dav);
+    let someone = async {
+        until(&began).await;
+        a.state.syncing.store(true, Ordering::SeqCst);
+    };
+    let mut runs = Runs::default();
+    let both = async { tokio::join!(a.pass_with(&mut runs), someone) };
+    let (went, ()) = tokio::time::timeout(Duration::from_secs(15), both)
+        .await
+        .expect("the pass ends without the upload");
+    assert_eq!(went, (true, false));
+    assert!(locks_are_free(&a, &dav));
+    let failed: i64 = a
+        .conn()
+        .query_row("SELECT COALESCE(SUM(failed), 0) FROM sync_runs", [], |r| {
+            r.get(0)
+        })
+        .expect("runs");
+    assert_eq!(failed, 0, "a song that waits is no failure");
+
+    // It goes right after that sync, without resting first.
+    over.store(true, Ordering::SeqCst);
+    dav.clear_faults();
+    a.state.syncing.store(false, Ordering::SeqCst);
+    assert_eq!(a.pass().await, (true, true));
+    assert_eq!(songs_in(&dav, &SHARE), 1);
+}
+
+/// A destination that stops taking a file is given up after a while, whoever sends it, and the
+/// songs after it are not tried one by one: each would take as long.
+#[tokio::test]
+async fn an_upload_that_hangs_ends_the_run_and_frees_the_destination() {
+    const STALLED: &str = "the destination stopped taking the file";
+    let _live = LIVE.lock().await;
+    for (n, who) in ["the app", "Sync", "files dragged there"]
+        .into_iter()
+        .enumerate()
+    {
+        let dav = server();
+        let _here = dav.serve_here();
+        let id = 243 + i64::try_from(n).expect("n");
+        let a = first_device(id, &[("h/1.wav", 1), ("h/2.wav", 2)]).await;
+        a.scan().await;
+        a.read(ReadDepth::Full).await;
+        let [began, over] = hang_on_the_first_song(&dav);
+        // From here on the clock jumps to whatever is waited for.
+        let time_flies = async {
+            until(&began).await;
+            tokio::time::pause();
+        };
+        let mut runs = Runs::default();
+        let sends = async {
+            match who {
+                "the app" => {
+                    a.pass_with(&mut runs).await;
+                    a.conn()
+                        .query_row("SELECT first_error FROM sync_runs", [], |r| r.get(0))
+                        .expect("run")
+                }
+                "Sync" => {
+                    let plan = {
+                        let scans = a.state.scans.lock().expect("scans");
+                        let plan = scans.latest_plan(a.target, crate::unix_now());
+                        plan.cloned().expect("plan")
+                    };
+                    let confirmed = crate::Confirmed {
+                        selected: &plan.plan.actions.iter().map(|action| action.id).collect(),
+                        resolutions: &HashMap::new(),
+                    };
+                    let plans = std::slice::from_ref(&plan);
+                    let (run, batch) = (Run::Person, crate::unix_now());
+                    crate::apply_plans(&a.told, &a.state, plans, &confirmed, run, batch)
+                        .await
+                        .expect("applied")[0]
+                        .failed
+                        .first()
+                        .cloned()
+                }
+                _ => {
+                    let files = ["h/1.wav", "h/2.wav"].map(|path| (a.at(path), rel(path)));
+                    crate::upload_to(&a.told, &a.state, &a.the_target(), &files)
+                        .await
+                        .expect("uploaded")
+                        .failed
+                        .first()
+                        .cloned()
+                }
+            }
+        };
+        let (error, ()): (Option<String>, ()) = tokio::join!(sends, time_flies);
+        tokio::time::resume();
+        let error = error.expect("it failed");
+        assert!(error.contains(STALLED), "{who}: {error}");
+        assert!(locks_are_free(&a, &dav), "{who}");
+        over.store(true, Ordering::SeqCst);
+        let sent = song_writes(&dav)
+            .into_iter()
+            .filter(|write| write.starts_with("Put"));
+        assert!(sent.count() <= 1, "{who}: {:?}", song_writes(&dav));
+    }
 }
 
 #[tokio::test]
@@ -1516,4 +1914,51 @@ async fn nothing_happens_on_a_destination_nobody_chose_a_use_for() {
     let by_hand = crate::find_decided_target(&a.state, a.target);
     assert_eq!(by_hand.err().map(|e| e.to_string()).as_deref(), Some(asks));
     assert_eq!(dav.requests().len(), 0, "{:?}", dav.requests());
+}
+
+/// A library folder that a restore left half changed is not read: what is in it would go out to
+/// every device as edits made here.
+#[tokio::test]
+async fn nothing_in_a_half_restored_library_folder_is_taken_for_an_edit() {
+    let _live = LIVE.lock().await;
+    let dav = server();
+    let _here = dav.serve_here();
+    let a = first_device(621, &[("h/1.wav", 1)]).await;
+    crate::keep_song_tags(&a.state).await.expect("tags");
+    let edits = || {
+        let count = "SELECT COUNT(*) FROM oplog";
+        a.conn()
+            .query_row(count, [], |r| r.get::<_, i64>(0))
+            .expect("log")
+    };
+    let before = edits();
+    let placing = a.state.data_dir.join("restore").join("placing.json");
+    std::fs::create_dir_all(placing.parent().expect("folder")).expect("folder");
+    std::fs::write(&placing, r#"{"new_folders":[]}"#).expect("placing");
+    assert!(
+        a.state
+            .restore
+            .begin(crate::backup::restore::LibraryRestore {
+                target_id: 1,
+                copy: "2026-12-17T101500Z.db.gz".to_owned(),
+                root: a.root.clone(),
+            })
+    );
+
+    a.tag("h/1.wav", &[("title", "An older one, with a longer title")]);
+    let look = async || {
+        let depth = crate::ScanDepth::Changed;
+        let read = crate::scan_and_store(&a.state, a.root.clone(), depth).await;
+        crate::SONG_TAGS_TO_COMPARE.store(true, Ordering::SeqCst);
+        crate::keep_song_tags(&a.state).await.expect("tags");
+        read.is_ok()
+    };
+    assert!(!look().await, "not read");
+    assert_eq!(edits(), before);
+
+    // The same file once no restore is there: the edit it would have passed for.
+    std::fs::remove_file(&placing).expect("placing");
+    a.state.restore.end();
+    assert!(look().await);
+    assert!(edits() > before);
 }

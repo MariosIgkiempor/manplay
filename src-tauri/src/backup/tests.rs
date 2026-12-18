@@ -238,19 +238,34 @@ impl Bench {
         give_way: &(dyn Fn() -> GiveWay + Sync),
         progress: &(dyn Fn(&Progress) + Sync),
     ) -> Option<LastRun> {
+        self.run_as(now, false, give_way, progress).await
+    }
+
+    /// [`Self::run_with`], `pressed` when the user asked for the run.
+    async fn run_as(
+        &self,
+        now: i64,
+        pressed: bool,
+        give_way: &(dyn Fn() -> GiveWay + Sync),
+        progress: &(dyn Fn(&Progress) + Sync),
+    ) -> Option<LastRun> {
         let ahead = *self.ahead.lock().expect("ahead");
         self.server_clock
             .set(ahead.map_or(ServerDate::Untold, |ahead| ServerDate::At(now - ahead)));
         let scratch = self.dir.join("scratch");
         run(&Run {
-            client: &self.client,
-            uploads: &reqwest::Client::new(),
+            clients: crate::sync::Clients {
+                requests: &self.client,
+                uploads: &reqwest::Client::new(),
+            },
             db: &self.db,
             target: &self.target,
             owner: &self.owner,
             scratch: &scratch,
             now,
+            pressed,
             progress,
+            turn: Duration::ZERO,
             give_way,
         })
         .await
@@ -862,7 +877,8 @@ async fn a_run_stopped_anywhere_and_run_again_ends_the_same() {
         dav.stop_after(n);
         b.run_at(NOW).await;
         dav.clear_faults();
-        let again = b.run_at(NOW + 60).await.expect("ran");
+        // A database copy that failed rests for an hour.
+        let again = b.run_at(NOW + 3_600).await.expect("ran");
         assert_eq!(
             again.outcome,
             BackupStatus::UpToDate,
@@ -1042,6 +1058,72 @@ async fn the_database_is_copied_once_a_day_when_it_changed() {
     assert_eq!(renamed, 1);
 }
 
+/// Making a copy of a big library's database takes a while, and runs come every ten minutes: one
+/// that failed is tried again after an hour, then two, and at least once a day. Back up now tries
+/// at once.
+#[tokio::test]
+async fn a_database_copy_that_failed_rests_before_it_is_made_again() {
+    const MINUTE: i64 = 60;
+    const HOUR: i64 = 60 * MINUTE;
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let b = Bench::new(&dav, "dev-a", "db-copy-fails");
+    three_songs(&b);
+    dav.fail_requests(Method::Put, ".manplay/database/", 507);
+    let scratch = b.dir.join("scratch");
+    // (after the run before, whether the user pressed Back up now, whether a copy is made)
+    let runs = [
+        (0, false, true),
+        (10 * MINUTE, false, false),
+        (49 * MINUTE, false, false),
+        (MINUTE, false, true),
+        (HOUR, false, false),
+        (HOUR, false, true),
+        (4 * HOUR, false, true),
+        (8 * HOUR, false, true),
+        (16 * HOUR, false, true),
+        (24 * HOUR - MINUTE, false, false),
+        (MINUTE, false, true),
+        (MINUTE, true, true),
+    ];
+    let mut now = NOW;
+    for (n, (after, pressed, made)) in runs.into_iter().enumerate() {
+        now += after;
+        let _ = std::fs::remove_dir_all(&scratch);
+        // The first gives way to something else: it failed all the same.
+        let give_way = || match n {
+            0 => GiveWay::AfterThisFile,
+            _ => GiveWay::No,
+        };
+        let run = b.run_as(now, pressed, &give_way, &|_| {}).await;
+        assert_eq!(scratch.exists(), made, "run {n}");
+        if n > 0 {
+            let outcome = run.map(|run| run.outcome);
+            let failed = Some(BackupStatus::Incomplete { failed: 1 });
+            assert_eq!(outcome, failed, "run {n} says that the copy is not there");
+        }
+    }
+    assert_eq!(b.songs_on_backup(), b.library_files(), "the songs are");
+
+    dav.clear_faults();
+    b.run_as(now + MINUTE, true, &|| GiveWay::No, &|_| {})
+        .await
+        .expect("ran");
+    b.backed_up(now + 2 * MINUTE).await;
+    // One that fails after that rests an hour again.
+    dav.fail_requests(Method::Put, ".manplay/database/", 507);
+    b.conn()
+        .execute("UPDATE tracks SET title = 'Renamed'", [])
+        .expect("rename");
+    now += 2 * DAY;
+    for (after, made) in [(0, true), (59 * MINUTE, false), (MINUTE, true)] {
+        now += after;
+        let _ = std::fs::remove_dir_all(&scratch);
+        b.run_at(now).await.expect("ran");
+        assert_eq!(scratch.exists(), made, "{after} later");
+    }
+}
+
 /// The library read again from nothing (Reset library) removes nothing: not while its songs are
 /// away, and not when they come back as new records.
 #[tokio::test]
@@ -1181,7 +1263,11 @@ async fn a_slow_upload_goes_through() {
 /// A sync the user starts need not wait for the file being copied; a background read does.
 #[tokio::test]
 async fn a_run_gives_way_at_once_or_after_the_file() {
-    for (give_way, copied) in [(GiveWay::Now, 0), (GiveWay::AfterThisFile, 1)] {
+    for (give_way, copied) in [
+        (GiveWay::Now, 0),
+        (GiveWay::AfterThisFile, 1),
+        (GiveWay::AfterThisTurn, 1),
+    ] {
         let dav = TestDav::start();
         let _here = dav.serve_here();
         let b = Bench::new(&dav, "dev-a", "give-way");
@@ -1223,6 +1309,31 @@ async fn a_run_gives_way_at_once_or_after_the_file() {
     }
 }
 
+/// Background work that always waits (a read every ten minutes, songs syncing on their own) makes
+/// a run give way, never start over: the listing is kept until it is used, and every run gets at
+/// least one file further.
+#[tokio::test]
+async fn a_run_that_always_has_to_give_way_still_gets_further_each_time() {
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let b = Bench::new(&dav, "dev-a", "waited-for");
+    three_songs(&b);
+    for run in 1..=2 {
+        let last = b
+            .run_with(NOW + run, &|| GiveWay::AfterThisFile, &|_| {})
+            .await;
+        assert_eq!(last, None, "run {run} gives way");
+        let there = b.songs_on_backup().len();
+        assert_eq!(i64::try_from(there), Ok(run), "songs after run {run}");
+    }
+    let last = b
+        .run_with(NOW + 3, &|| GiveWay::AfterThisFile, &|_| {})
+        .await
+        .expect("nothing is left to give way over");
+    assert_eq!(last.outcome, BackupStatus::UpToDate, "{last:?}");
+    assert_eq!(b.songs_on_backup(), b.library_files());
+}
+
 /// The library's drive going away in the middle of a run takes nothing off the Backup: the old
 /// file is set aside only once the new one can be read.
 #[tokio::test]
@@ -1255,6 +1366,46 @@ async fn a_drive_unplugged_during_a_run_takes_nothing_off_the_backup() {
     assert_eq!(b.songs_on_backup(), b.library_files());
 }
 
+/// The library's drive goes away while a Backup's files are compared with the library's: nothing
+/// was compared, so nothing is taken as the same.
+#[tokio::test]
+async fn a_drive_unplugged_while_songs_are_compared_vouches_for_none_of_them() {
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let b = Bench::new(&dav, "dev-a", "compared");
+    three_songs(&b);
+    // As long as the library's, but another song.
+    let differs = "Artist/Album/02 Two.wav";
+    for (rel, mut bytes) in b.library_files() {
+        if rel == differs {
+            for byte in &mut bytes {
+                *byte ^= 1;
+            }
+        }
+        write_at(&b.on_server(&rel), &bytes, NOW - 2 * DAY);
+    }
+
+    let away = b.dir.join("Music-away");
+    let unplug = |_: &Progress| {
+        let _ = std::fs::rename(&b.library, &away);
+    };
+    let run = b
+        .run_with(NOW, &|| GiveWay::No, &unplug)
+        .await
+        .expect("ran");
+    assert_eq!(run.outcome, BackupStatus::Incomplete { failed: 3 });
+    assert_eq!(
+        super::store::kept_files(&b.conn(), b.target.id).expect("kept"),
+        Vec::new(),
+        "no song is said to be on the Backup"
+    );
+
+    std::fs::rename(&away, &b.library).expect("plug back");
+    let again = b.backed_up(NOW + 60).await;
+    assert_eq!((again.replaced, again.uploaded), (1, 0), "{again:?}");
+    assert_eq!(b.songs_on_backup(), b.library_files());
+}
+
 /// Someone starts a shared library in the Backup's folder while a run is listing it: the run sees
 /// it under the lock and copies nothing.
 #[tokio::test]
@@ -1278,6 +1429,43 @@ async fn a_library_started_in_the_folder_during_a_run_stops_it() {
     let run = b.run_at(NOW + 60).await.expect("ran");
     assert_eq!(run.outcome, BackupStatus::HoldsSharedLibrary);
     assert_eq!(song_writes(&dav, Method::Put), Vec::<String>::new());
+    assert!(
+        !b.manplay().contains_key("sync.lock"),
+        "the lock is given back"
+    );
+}
+
+/// Another device takes the Backup over while a run of this one is listing it: the run sees it
+/// under the lock and writes nothing more there.
+#[tokio::test]
+async fn a_backup_another_device_takes_over_during_a_run_is_left_to_it() {
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let b = Bench::new(&dav, "dev-a", "taken-over");
+    three_songs(&b);
+    b.backed_up(NOW).await;
+    b.add("New/new.wav", 9);
+    b.scan();
+    let before = b.songs_on_backup();
+    let backup_json = b.on_server(".manplay/backup.json");
+    let theirs = serde_json::json!({
+        "format": 1, "deviceId": "dev-b", "deviceName": "dev-b's Mac", "createdAt": NOW
+    });
+    dav.reset_log();
+    dav.fail_when(move |_, _, path| {
+        if path.iter().any(|s| s.starts_with("sync.lock")) {
+            write_at(&backup_json, theirs.to_string().as_bytes(), NOW + 30);
+        }
+        None
+    });
+
+    let run = b.run_at(NOW + 60).await.expect("ran");
+    let device_name = "dev-b's Mac".to_owned();
+    assert_eq!(
+        run.outcome,
+        BackupStatus::ClaimedByAnotherDevice { device_name }
+    );
+    assert_eq!(b.songs_on_backup(), before);
     assert!(
         !b.manplay().contains_key("sync.lock"),
         "the lock is given back"

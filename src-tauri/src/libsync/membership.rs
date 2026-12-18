@@ -93,9 +93,11 @@ async fn read_library<S: ChunkStore>(store: &S) -> Result<Option<LibraryFile>, E
         return Ok(None);
     };
     serde_json::from_slice(&bytes).map(Some).map_err(|e| {
-        Error::Msg(format!(
-            "{LIBRARY_FILE} there cannot be read: {e}"
-        ))
+        newer_library(&bytes).unwrap_or_else(|| {
+            Error::Msg(format!(
+                "{LIBRARY_FILE} there cannot be read: {e}"
+            ))
+        })
     })
 }
 
@@ -104,15 +106,36 @@ pub async fn library_format<S: ChunkStore>(store: &S) -> Result<Option<u32>, Err
     Ok(read_library(store).await?.map(|f| f.format))
 }
 
+fn newer_version(library: &str) -> Error {
+    Error::Msg(format!(
+        "The shared library “{library}” was set up by a newer version of manplay. Update manplay to use it."
+    ))
+}
+
+/// Why a `library.json` this build cannot read is refused, when it says itself that it is of a
+/// newer format: that one may be shaped in any other way.
+fn newer_library(bytes: &[u8]) -> Option<Error> {
+    let file: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    let format = file.get("format")?.as_u64()?;
+    let name = file.get("name").and_then(serde_json::Value::as_str);
+    (format > u64::from(LIBRARY_FORMAT)).then(|| newer_version(name.unwrap_or_default()))
+}
+
 /// Refuses a library written by a newer format than this build understands.
 fn check_format(file: &LibraryFile) -> Result<(), Error> {
     if file.format > LIBRARY_FORMAT {
-        return Err(Error::Msg(format!(
-            "The shared library “{}” was set up by a newer version of manplay. Update manplay to use it.",
-            file.name
-        )));
+        return Err(newer_version(&file.name));
     }
     Ok(())
+}
+
+/// Fails when the shared library there, if any, is of a newer format. Asked before anything
+/// is written into a library outside a sync of its data, which asks on its own: this build does
+/// not know what a newer one keeps where, and cannot be mended once it is out.
+pub async fn refuse_newer<S: ChunkStore>(store: &S) -> Result<(), Error> {
+    read_library(store)
+        .await?
+        .map_or(Ok(()), |file| check_format(&file))
 }
 
 /// Writes `library.json` and `.ignore`.

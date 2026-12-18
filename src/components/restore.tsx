@@ -63,6 +63,7 @@ import {
 	copyLabel,
 	countsParts,
 	findAside,
+	type RestorePlacing,
 	type RestoreStanding,
 	restoreStanding,
 } from "#/lib/restore-status.ts";
@@ -90,7 +91,7 @@ function StopButton() {
 			consequence={
 				<Facts>
 					<Fact tone="kept">Your library stays as it is</Fact>
-					<Fact tone="kept">Songs that came stay in the folder</Fact>
+					<Fact tone="kept">Nothing was put in your music folder</Fact>
 				</Facts>
 			}
 			onConfirm={() => stop.mutate()}
@@ -122,7 +123,7 @@ function RestoreButtons({ state }: { state: RestoreState }) {
 }
 
 /** How many songs a restore has in the library folder, and how they got there. */
-function SongsRow({ counts }: { counts: RestoreCounts }) {
+function SongsRow({ counts, placing }: { counts: RestoreCounts; placing: RestorePlacing }) {
 	const here = counts.downloaded + counts.alreadyHere;
 	return (
 		<SettingRow
@@ -130,7 +131,7 @@ function SongsRow({ counts }: { counts: RestoreCounts }) {
 				<SettingLabel
 					icon={<Music />}
 					title="Songs"
-					hint={countsParts(counts).join(", ") || "None in this copy"}
+					hint={countsParts(counts, placing).join(", ") || "None in this copy"}
 				/>
 			}
 		>
@@ -171,7 +172,9 @@ export function RestoreProgress({ view }: { view: RestoreView }) {
 						</p>
 					</div>
 				)}
-				{state.kind === "waitingForRestart" && <SongsRow counts={state.counts} />}
+				{state.kind === "waitingForRestart" && (
+					<SongsRow counts={state.counts} placing="atRestart" />
+				)}
 			</FrameSection>
 			{state.kind === "waitingForRestart" && state.counts.failed > 0 && (
 				<FailureList messages={state.counts.errors} total={state.counts.failed} />
@@ -579,7 +582,7 @@ export function RestoredNotice({ onOpenTarget }: { onOpenTarget: (targetId: numb
 				</Button>
 			}
 		>
-			<SongsRow counts={restored.counts} />
+			<SongsRow counts={restored.counts} placing="done" />
 			<TakeOverRow targetId={restored.targetId} />
 			{rejoin && (
 				<SettingRow

@@ -126,6 +126,15 @@ struct AppState {
     restore: backup::restore::Session,
 }
 
+impl AppState {
+    fn clients(&self) -> sync::Clients<'_> {
+        sync::Clients {
+            requests: &self.scan_http,
+            uploads: &self.http,
+        }
+    }
+}
+
 /// When the app started, for [`launch_mark`].
 static LAUNCHED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
@@ -191,6 +200,7 @@ enum ScanDepth {
 /// folder must never be read as songs that were removed.
 async fn scan_and_store(state: &AppState, root: PathBuf, depth: ScanDepth) -> Result<usize, Error> {
     needs_library_folder()?;
+    backup::restore::refuse_half_placed(&state.data_dir)?;
     let known = match depth {
         ScanDepth::Changed => {
             let conn = state.db.lock().map_err(|_| Error::Lock)?;
@@ -767,8 +777,12 @@ static SONG_TAGS_TO_COMPARE: AtomicBool = AtomicBool::new(true);
 /// reads the tags of files that changed, writes what changed here to the shared library, and
 /// writes what other devices changed into the files, after saving each file as it was under
 /// `sync-backups`. A file that could not be written is not tried again until the app restarts.
+/// Rests while a whole restore has the library, which is about to be another one.
 async fn keep_song_tags(state: &AppState) -> Result<(), Error> {
     static REFUSED: Mutex<Vec<libsync::song_tags::TagWrite>> = Mutex::new(Vec::new());
+    if state.restore.is_active() {
+        return Ok(());
+    }
     let Ok(root) = library_root(state) else {
         return Ok(());
     };
@@ -928,6 +942,7 @@ async fn keep_file_removals(
     state: State<'_, AppState>,
     audio_fps: Vec<String>,
 ) -> Result<sync::trash::Restored, Error> {
+    not_while_restoring(&state)?;
     let root = library_root(&state)?;
     let (kept, elsewhere) = {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
@@ -954,6 +969,7 @@ async fn apply_file_removals(
     state: State<'_, AppState>,
     audio_fps: Vec<String>,
 ) -> Result<usize, Error> {
+    not_while_restoring(&state)?;
     let root = library_root(&state)?;
     let allowed = {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
@@ -2533,9 +2549,19 @@ async fn remote_upload(
     let files = tauri::async_runtime::spawn_blocking(move || upload_list(&root, &paths, &dest))
         .await
         .map_err(|e| Error::Msg(e.to_string()))??;
-    let _claim = claim_sync(&state).await?;
-    let held = sync::lock::acquire(&state.http, &target, &lock_owner(&state)?).await?;
-    let uploaded = sync::transfer::upload(&app, &state.http, &target, &files).await;
+    upload_to(&app, &state, &target, &files).await
+}
+
+/// [`remote_upload`], once it is known which file goes where.
+async fn upload_to(
+    app: &impl events::Events,
+    state: &AppState,
+    target: &db::SyncTarget,
+    files: &[(PathBuf, Vec<String>)],
+) -> Result<sync::PullOutcome, Error> {
+    let _claim = claim_sync(state).await?;
+    let held = sync::lock_for_files(&state.scan_http, target, &lock_owner(state)?).await?;
+    let uploaded = sync::transfer::upload(app, state.clients(), target, files).await;
     held.release().await;
     uploaded
 }
@@ -2549,9 +2575,19 @@ async fn remote_move(
     dest: Vec<String>,
 ) -> Result<usize, Error> {
     let (target, _) = find_decided_target(&state, target_id)?;
-    let _claim = claim_sync(&state).await?;
-    let held = sync::lock::acquire(&state.http, &target, &lock_owner(&state)?).await?;
-    let moved = sync::transfer::move_items(&state.http, &target, &items, &dest).await;
+    move_on(&state, &target, &items, &dest).await
+}
+
+/// [`remote_move`] on `target`.
+async fn move_on(
+    state: &AppState,
+    target: &db::SyncTarget,
+    items: &[sync::transfer::Item],
+    dest: &[String],
+) -> Result<usize, Error> {
+    let _claim = claim_sync(state).await?;
+    let held = sync::lock_for_files(&state.http, target, &lock_owner(state)?).await?;
+    let moved = sync::transfer::move_items(&state.http, target, items, dest).await;
     held.release().await;
     moved
 }
@@ -4207,10 +4243,17 @@ impl<'a> SyncClaim<'a> {
     }
 }
 
-async fn claim_sync(state: &AppState) -> Result<SyncClaim<'_>, Error> {
+/// Fails while a whole restore has the library, which can take hours: what waits for the same
+/// locks would wait as long.
+fn not_while_restoring(state: &AppState) -> Result<(), Error> {
     if state.restore.is_active() {
         return Err(backup::restore::refusal());
     }
+    Ok(())
+}
+
+async fn claim_sync(state: &AppState) -> Result<SyncClaim<'_>, Error> {
+    not_while_restoring(state)?;
     if state.syncing.swap(true, Ordering::SeqCst) {
         return Err(Error::Msg("a sync is already running".to_owned()));
     }
@@ -4845,6 +4888,29 @@ fn why_no_review(target: &SyncTarget) -> Option<String> {
     }
 }
 
+/// The lock to write files to `target`, whose library this version must know. `None` when a sync
+/// the user started goes first.
+async fn lock_for_plan(
+    state: &AppState,
+    target: &db::SyncTarget,
+    owner: &sync::lock::Owner,
+    run: sync::Run<'_>,
+) -> Option<Result<sync::lock::Held, Error>> {
+    let lock = sync::lock::acquire(&state.scan_http, target, owner);
+    let lock = match run {
+        sync::Run::Person => lock.await,
+        // It waits for other devices, but not while the user waits for it.
+        sync::Run::App { .. } => tokio::select! {
+            lock = lock => lock,
+            () = sync_started(state) => return None,
+        },
+    };
+    Some(match lock {
+        Ok(held) => sync::unless_newer(held, &state.scan_http, target).await,
+        Err(e) => Err(e),
+    })
+}
+
 /// Carries out the `confirmed` actions of `plans`, for a sync the user started and for the songs
 /// that sync on their own (`run`). Runs with one `batch` show as one sync in the history.
 async fn apply_plans(
@@ -4898,14 +4964,8 @@ async fn apply_plans(
             root: &root,
             run,
         };
-        let lock = sync::lock::acquire(&state.http, target, &owner);
-        let lock = match run {
-            sync::Run::Person => lock.await,
-            // It waits for other devices, but not while the user waits for it.
-            sync::Run::App { .. } => tokio::select! {
-                lock = lock => lock,
-                () = sync_started(state) => return Ok(summaries),
-            },
+        let Some(lock) = lock_for_plan(state, target, &owner, run).await else {
+            return Ok(summaries);
         };
         let held = match lock {
             Ok(held) => held,
@@ -4918,7 +4978,15 @@ async fn apply_plans(
                 continue;
             }
         };
-        let applied = sync::apply_target(app, &state.http, target, tp, &review).await;
+        // On the heap: every sync in the app holds this one's state.
+        let applied = Box::pin(sync::apply_target(
+            app,
+            state.clients(),
+            target,
+            tp,
+            &review,
+        ))
+        .await;
         held.release().await;
         let s = &applied.summary;
         let record = db::RunRecord {
@@ -7060,6 +7128,7 @@ async fn put_folder_cover(
     rel: &libsync::files::RelPath,
     upload: &Path,
 ) -> Result<(), Error> {
+    sync::refuse_newer_library(&state.http, target).await?;
     let backups = destination_cover_backups(state);
     std::fs::create_dir_all(&backups)?;
     let incoming = backups.join(unique_incoming_name());
@@ -8396,7 +8465,7 @@ pub fn run() {
             let dir = device::data_dir(app.handle())?;
             std::fs::create_dir_all(&dir)?;
             // A restored library takes the database's place while nothing has it open.
-            let restore = backup::restore::at_launch(&dir, unix_now());
+            let restore = backup::restore::at_launch(&dir, unix_now(), &fsops::trash_unattended);
             // A database a newer manplay set up is left alone: the app runs on an empty one in
             // memory, starts no background work, and the window only says to update.
             let (conn, newer) = match db::open(&dir.join("library.db")) {

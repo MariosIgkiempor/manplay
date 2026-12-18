@@ -1,10 +1,10 @@
-//! Puts files of a Backup into the library folder. A download lands in a folder of its own first
-//! and is moved to its place once whole; a different file already there goes to the Trash before.
+//! Brings files of a Backup to this computer, and one song to its place in the library folder. A
+//! download lands in a folder of its own first and is moved once whole; a different file already
+//! there goes to the Trash before.
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
@@ -14,17 +14,18 @@ use crate::sync::{self, Backend};
 
 /// In the library folder, so a finished download is renamed and not copied. Its files have no
 /// audio name, so a scan never takes one for a song.
-const DOWNLOADS: &str = ".manplay-restoring";
+pub const DOWNLOADS: &str = ".manplay-restoring";
 
 /// Puts a file of the user's where they can get it back from: the system's Trash.
 pub type Trash = Arc<dyn Fn(&Path) -> Result<(), Error> + Send + Sync>;
 
-/// How a file came to be at its place.
+/// What a song needs to be at its place.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Placed {
+    /// Downloaded, and nothing was there.
     Downloaded,
-    /// Downloaded, and the different file that was there is in the Trash.
+    /// Downloaded, and the different file that is there goes to the Trash.
     Replaced,
     /// The same file was there already.
     AlreadyHere,
@@ -65,89 +66,48 @@ fn here(e: impl std::fmt::Display) -> Failure {
     Failure::Here(Error::Msg(e.to_string()))
 }
 
-/// The library folder files are restored into.
-pub struct Folder {
-    root: PathBuf,
-    trash: Trash,
-    next: AtomicUsize,
-    /// Files this restore put there, as the disk names them: never replaced by another of its own
-    /// files, whose name may differ only in case.
-    ours: Mutex<HashSet<PathBuf>>,
+/// `rel` below `root`.
+pub fn path_below(root: &Path, rel: &[String]) -> PathBuf {
+    rel.iter()
+        .fold(root.to_path_buf(), |path, name| path.join(name))
 }
 
-impl Folder {
-    pub fn new(root: &Path, trash: Trash) -> Self {
+/// Where downloads land: a folder in [`DOWNLOADS`] of one restore's own.
+pub struct Downloads {
+    dir: PathBuf,
+    next: AtomicUsize,
+}
+
+impl Downloads {
+    pub fn of(root: &Path, restore: &str) -> Self {
         Self {
-            root: root.to_path_buf(),
-            trash,
+            dir: root.join(DOWNLOADS).join(restore),
             next: AtomicUsize::new(0),
-            ours: Mutex::new(HashSet::new()),
         }
     }
 
-    pub fn path_of(&self, rel: &[String]) -> PathBuf {
-        rel.iter()
-            .fold(self.root.clone(), |path, name| path.join(name))
+    pub fn dir(&self) -> &Path {
+        &self.dir
     }
 
-    /// The file at `rel` was put there by this restore, in an earlier go.
-    pub fn is_ours(&self, rel: &[String]) {
-        self.note(&self.path_of(rel));
-    }
-
-    fn note(&self, path: &Path) {
-        if let (Ok(path), Ok(mut ours)) = (path.canonicalize(), self.ours.lock()) {
-            ours.insert(path);
+    /// Removes what is there, whole or cut off.
+    pub fn clear(&self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+        if let Some(all) = self.dir.parent() {
+            let _ = std::fs::remove_dir(all); // only succeeds while empty
         }
     }
 
-    /// Removes what downloads that were cut off left.
-    pub fn clear_downloads(&self) {
-        let _ = std::fs::remove_dir_all(self.root.join(DOWNLOADS));
-    }
-
-    /// Brings one file from below `base` to its place.
-    pub async fn place(
-        &self,
-        backend: &Backend<'_>,
-        base: &[String],
-        file: &Fetch,
-    ) -> Result<Placed, Failure> {
-        if !sync::safe_rel(&file.to) {
-            return Err(here("unsafe path on the Backup"));
-        }
-        let dest = self.path_of(&file.to);
-        let src = sync::dest_of(base, &file.from);
-        let there = match tokio::fs::metadata(&dest).await {
-            Ok(meta) if meta.is_dir() => return Err(here("a folder is in its place")),
-            Ok(meta) => Some(meta.len()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e.into()),
-        };
-        if let Some(size) = there
-            && size == file.size
-            && is_same(backend, &src, &dest, size).await?
-        {
-            self.note(&dest);
-            return Ok(Placed::AlreadyHere);
-        }
-        let tmp = self.download(backend, &src, file.size).await?;
-        let placed = self.put(&tmp, &dest).map_err(Failure::Here);
-        if placed.is_err() {
-            let _ = tokio::fs::remove_file(&tmp).await;
-        }
-        placed
-    }
-
-    async fn download(
+    async fn get(
         &self,
         backend: &Backend<'_>,
         src: &[String],
         size: u64,
     ) -> Result<PathBuf, Failure> {
-        let downloads = self.root.join(DOWNLOADS);
-        tokio::fs::create_dir_all(&downloads).await?;
-        let tmp = downloads.join(self.next.fetch_add(1, Ordering::Relaxed).to_string());
+        tokio::fs::create_dir_all(&self.dir).await?;
+        let tmp = self
+            .dir
+            .join(self.next.fetch_add(1, Ordering::Relaxed).to_string());
         let got = match backend.get(src, &tmp).await {
             Ok(()) => tokio::fs::metadata(&tmp).await?.len(),
             Err(e) => {
@@ -166,33 +126,81 @@ impl Folder {
         }
         Ok(tmp)
     }
+}
 
-    /// Moves a whole download to its place, the file that is there to the Trash first. Never left
-    /// to another thread: giving the restore up must not come between the two.
-    fn put(&self, tmp: &Path, dest: &Path) -> Result<Placed, Error> {
-        let ours = dest
-            .canonicalize()
-            .is_ok_and(|path| self.ours.lock().is_ok_and(|ours| ours.contains(&path)));
-        if ours {
-            return Err(Error::Msg(
-                "another song of the Backup has this name, but for upper and lower case".to_owned(),
-            ));
-        }
-        if let Some(parent) = dest.parent() {
-            crate::apple_double::create_dir_all(parent)?;
-        }
-        let placed = if dest.try_exists()? {
-            (self.trash)(dest)?;
-            Placed::Replaced
-        } else {
-            Placed::Downloaded
-        };
-        // Fails rather than writes over a file that came there in the meantime.
-        crate::fsops::move_to_free_place(tmp, dest)?;
-        crate::apple_double::remove_sidecar(dest);
-        self.note(dest);
-        Ok(placed)
+/// What [`fetch`] found.
+pub enum Found {
+    /// The file at its place is the Backup's.
+    Here,
+    /// Another file is there, or none: the Backup's is downloaded to this path.
+    Downloaded(PathBuf),
+}
+
+/// Brings one file from below `base` to this computer, unless `root` has it at its place.
+pub async fn fetch(
+    backend: &Backend<'_>,
+    base: &[String],
+    file: &Fetch,
+    root: &Path,
+    downloads: &Downloads,
+) -> Result<Found, Failure> {
+    if !sync::safe_rel(&file.to) {
+        return Err(here("unsafe path on the Backup"));
     }
+    let dest = path_below(root, &file.to);
+    let src = sync::dest_of(base, &file.from);
+    let there = match tokio::fs::metadata(&dest).await {
+        Ok(meta) if meta.is_dir() => return Err(here("a folder is in its place")),
+        Ok(meta) => Some(meta.len()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
+    if let Some(size) = there
+        && size == file.size
+        && is_same(backend, &src, &dest, size).await?
+    {
+        return Ok(Found::Here);
+    }
+    Ok(Found::Downloaded(
+        downloads.get(backend, &src, file.size).await?,
+    ))
+}
+
+/// Brings one song to its place at once, the different file that is there to the Trash first.
+pub async fn place(
+    backend: &Backend<'_>,
+    base: &[String],
+    file: &Fetch,
+    root: &Path,
+    trash: &Trash,
+) -> Result<Placed, Failure> {
+    let downloads = Downloads::of(root, "song");
+    let placed = match fetch(backend, base, file, root, &downloads).await {
+        Ok(Found::Here) => Ok(Placed::AlreadyHere),
+        Ok(Found::Downloaded(tmp)) => {
+            put(&tmp, &path_below(root, &file.to), trash).map_err(Failure::Here)
+        }
+        Err(failure) => Err(failure),
+    };
+    downloads.clear();
+    placed
+}
+
+/// Never left to another thread: giving the restore up must not come between the two moves.
+fn put(tmp: &Path, dest: &Path, trash: &Trash) -> Result<Placed, Error> {
+    if let Some(parent) = dest.parent() {
+        crate::apple_double::create_dir_all(parent)?;
+    }
+    let placed = if dest.try_exists()? {
+        trash(dest)?;
+        Placed::Replaced
+    } else {
+        Placed::Downloaded
+    };
+    // Fails rather than writes over a file that came there in the meantime.
+    crate::fsops::move_to_free_place(tmp, dest)?;
+    crate::apple_double::remove_sidecar(dest);
+    Ok(placed)
 }
 
 /// Whether the file here holds what the destination's does, by the parts a sync compares.

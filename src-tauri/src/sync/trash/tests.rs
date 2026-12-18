@@ -989,6 +989,37 @@ async fn the_trash_keeps_files_for_thirty_days_and_then_says_they_are_gone() {
     assert!(b.has("d/02.wav"));
 }
 
+/// A whole restore holds the library for as long as it runs and waits for its restart: what
+/// someone asks for meanwhile is refused, not left waiting.
+#[tokio::test]
+async fn songs_are_not_restored_for_everyone_while_the_library_is_being_restored() {
+    let _live = LIVE.lock().await;
+    let dav = server();
+    let _here = dav.serve_here();
+    let a = first_device(601, &[("w/1.wav", 1)]).await;
+    let fp = a.fp("w/1.wav");
+    assert!(
+        a.state
+            .restore
+            .begin(crate::backup::restore::LibraryRestore {
+                target_id: 1,
+                copy: "2026-12-17T101500Z.db.gz".to_owned(),
+                root: a.root.clone(),
+            })
+    );
+    let _held_by_the_restore = a.state.libsync_io.lock().await;
+    dav.reset_log();
+    let answer = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        restore(&a.state, std::slice::from_ref(&fp)),
+    )
+    .await
+    .expect("it is answered at once");
+    let refusal = crate::backup::restore::refusal().to_string();
+    assert_eq!(answer.err().map(|e| e.to_string()), Some(refusal));
+    assert_eq!(dav.count(), 0);
+}
+
 #[tokio::test]
 async fn a_device_that_streams_stops_listing_a_removed_song_and_lists_it_again() {
     let _live = LIVE.lock().await;

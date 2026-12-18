@@ -259,6 +259,55 @@ async fn a_library_of_a_newer_format_is_neither_joined_nor_synced() {
     );
 }
 
+#[tokio::test]
+async fn nothing_is_written_into_a_library_this_version_does_not_know() {
+    const NEWER: &str = "was set up by a newer version of manplay";
+    const UNREADABLE: &str = "cannot be read";
+    let cases = [
+        ("no library", None, None),
+        (
+            "this format",
+            Some(r#"{"format":3,"libraryId":"a","name":"Ours","createdAt":1,"audioFpVersion":1}"#),
+            None,
+        ),
+        (
+            "the next format",
+            Some(r#"{"format":4,"libraryId":"a","name":"Ours","createdAt":1,"audioFpVersion":1}"#),
+            Some(NEWER),
+        ),
+        (
+            "a newer format of another shape",
+            Some(r#"{"format":9,"name":{"en":"Ours"}}"#),
+            Some(NEWER),
+        ),
+        (
+            "this format with parts missing",
+            Some(r#"{"format":3,"name":"Ours"}"#),
+            Some(UNREADABLE),
+        ),
+        ("no format", Some(r#"{"name":"Ours"}"#), Some(UNREADABLE)),
+        ("half a file", Some(r#"{"format":4,"na"#), Some(UNREADABLE)),
+        ("an empty file", Some(""), Some(UNREADABLE)),
+    ];
+    for (case, file, refusal) in cases {
+        let store = Memory::default();
+        if let Some(file) = file {
+            store
+                .meta
+                .lock()
+                .expect("lock")
+                .insert(membership::LIBRARY_FILE.to_owned(), file.into());
+        }
+        let said = membership::refuse_newer(&store).await.err();
+        let said = said.map(|e| e.to_string());
+        assert_eq!(said.is_some(), refusal.is_some(), "{case}: {said:?}");
+        assert!(
+            refusal.is_none_or(|refusal| said.is_some_and(|said| said.contains(refusal))),
+            "{case}"
+        );
+    }
+}
+
 fn reprint(db: &std::sync::Mutex<rusqlite::Connection>) -> Vec<(String, String)> {
     let conn = db.lock().expect("lock");
     conn.execute(

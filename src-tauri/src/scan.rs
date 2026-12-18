@@ -260,7 +260,10 @@ fn read_tracks(root: &Path, files: &[&Found]) -> Vec<Option<NewTrack>> {
 pub fn scan(root: &Path, mut known: HashMap<String, NewTrack>) -> ScanResult {
     let mut errors = 0;
     let mut files: Vec<Found> = Vec::new();
-    for entry in WalkDir::new(root) {
+    let walk = WalkDir::new(root).into_iter().filter_entry(|entry| {
+        entry.depth() != 1 || !crate::backup::restore::is_hidden_folder(entry.file_name())
+    });
+    for entry in walk {
         match entry {
             Err(_) => errors += 1,
             Ok(e) if e.file_type().is_file() && is_audio(e.path()) => match Found::of(&e) {

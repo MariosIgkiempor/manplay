@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::super::{RelPath, UnixSeconds};
 use super::choose::CopySong;
+use super::place::path_below;
 use super::{Counts, Marker, TargetId};
 use crate::db::{self, SyncTarget, TargetRole};
 use crate::error::Error;
@@ -148,11 +149,6 @@ pub fn songs_of(copy: &Connection) -> Result<Vec<CopySong>, Error> {
             })
         })
         .collect())
-}
-
-fn path_below(root: &Path, rel: &[String]) -> PathBuf {
-    rel.iter()
-        .fold(root.to_path_buf(), |path, name| path.join(name))
 }
 
 /// Names the library's files below `root`. A song whose file is not there counts as missing from

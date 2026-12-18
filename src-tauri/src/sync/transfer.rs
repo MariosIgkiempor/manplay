@@ -5,14 +5,14 @@ use std::path::{Path, PathBuf};
 
 use reqwest::Client;
 use serde::Deserialize;
-use tauri::{AppHandle, Emitter};
 
 use super::{
-    Backend, MAX_REPORTED_FAILURES, PullOutcome, PullProgress, Remote, base_of, dest_of,
-    ensure_dirs, pull_file, safe_rel,
+    Backend, Clients, MAX_REPORTED_FAILURES, PullOutcome, PullProgress, Remote, base_of, dest_of,
+    ensure_dirs, pull_file, safe_rel, stalled_before,
 };
 use crate::db::SyncTarget;
 use crate::error::Error;
+use crate::events::Events;
 
 /// A file or folder on a destination, by path below the destination folder.
 #[derive(Debug, Clone, Deserialize)]
@@ -26,7 +26,7 @@ fn err(msg: impl Into<String>) -> Error {
     Error::Msg(msg.into())
 }
 
-fn progress(app: &AppHandle, done: usize, total: usize, current: &str) {
+fn progress(app: &impl Events, done: usize, total: usize, current: &str) {
     let _ = app.emit(
         "pull-progress",
         PullProgress {
@@ -85,7 +85,7 @@ async fn expand(
 
 /// Copies `items` from the destination into the local folder `dest_dir`.
 pub async fn download(
-    app: &AppHandle,
+    app: &impl Events,
     client: &Client,
     target: &SyncTarget,
     items: &[Item],
@@ -117,13 +117,14 @@ pub async fn download(
 /// Copies local files to the destination. Each is `(local file, path below the destination
 /// folder)`; a file already there is left alone.
 pub async fn upload(
-    app: &AppHandle,
-    client: &Client,
+    app: &impl Events,
+    clients: Clients<'_>,
     target: &SyncTarget,
     files: &[(PathBuf, Vec<String>)],
 ) -> Result<PullOutcome, Error> {
     let base = base_of(target);
-    let backend = Backend::for_target(client, target)?;
+    let backend = Backend::for_target(clients.requests, target)?;
+    let uploads = Backend::for_target(clients.uploads, target)?;
     let mut out = PullOutcome::default();
     let mut made = std::collections::HashSet::new();
     let total = files.len();
@@ -139,10 +140,14 @@ pub async fn upload(
                 return Ok(false);
             }
             ensure_dirs(&backend, &base, &dest, &mut made).await?;
-            backend.put_whole(&dest, local, false).await?;
+            uploads.put_whole(&dest, local, false).await?;
             Ok(true)
         }
         .await;
+        if matches!(one, Err(Error::Stalled)) {
+            record(&mut out, &label, Err(stalled_before(total - i - 1)));
+            break;
+        }
         record(&mut out, &label, one);
     }
     progress(app, total, total, "");

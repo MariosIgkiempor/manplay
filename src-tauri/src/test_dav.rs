@@ -103,8 +103,9 @@ impl ServerClock {
     }
 }
 
-/// Decides whether a request fails, and with which status, before it is carried out.
-type Rule = Box<dyn Fn(usize, Method, &[String]) -> Option<u16> + Send>;
+/// Decides whether a request fails, and with which status, before it is carried out. One that takes
+/// its time holds up the request it is asked about and no other.
+type Rule = Arc<dyn Fn(usize, Method, &[String]) -> Option<u16> + Send + Sync>;
 
 struct Shared {
     root: PathBuf,
@@ -259,13 +260,13 @@ impl TestDav {
     /// Adds a rule: given the request's number (from 1), method and path, a status to fail with.
     pub fn fail_when(
         &self,
-        rule: impl Fn(usize, Method, &[String]) -> Option<u16> + Send + 'static,
+        rule: impl Fn(usize, Method, &[String]) -> Option<u16> + Send + Sync + 'static,
     ) {
         self.shared
             .rules
             .lock()
             .expect("rules")
-            .push(Box::new(rule));
+            .push(Arc::new(rule));
     }
 
     /// Answers every request normally again.
@@ -406,11 +407,13 @@ fn answer(shared: &Shared, stream: TcpStream) -> std::io::Result<()> {
         return Ok(());
     };
     let seen = shared.seen.fetch_add(1, Ordering::SeqCst) + 1;
-    let failed = shared.rules.lock().ok().and_then(|rules| {
-        rules
-            .iter()
-            .find_map(|rule| rule(seen, request.method, &request.path))
-    });
+    let rules: Vec<Rule> = shared
+        .rules
+        .lock()
+        .map_or_else(|_| Vec::new(), |r| r.clone());
+    let failed = rules
+        .iter()
+        .find_map(|rule| rule(seen, request.method, &request.path));
     let response = failed.map_or_else(
         || {
             let _one_at_a_time = request.method.writes().then(|| shared.changing.lock());
