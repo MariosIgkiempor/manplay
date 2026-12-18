@@ -660,8 +660,10 @@ async fn send(
         };
         let started = Instant::now();
         let stop = || started.elapsed() >= PART || give_way();
+        let stop_now = || crate::destinations_taken(state);
         let run = Run::App {
             stop: &stop,
+            stop_now: &stop_now,
             before: went.tried,
             total: went.tried + ready.len(),
         };
@@ -672,18 +674,20 @@ async fn send(
         let plans = std::slice::from_ref(&look.stored);
         let applied = crate::apply_plans(app, state, plans, &confirmed, run, batch).await;
         drop((io, libsync));
-        let tried: HashMap<u32, bool> = match applied {
-            Ok(summaries) => summaries
-                .into_iter()
-                .flat_map(|s| s.tried)
-                .map(|t| (t.action, t.done))
-                .collect(),
+        let summaries = match applied {
+            Ok(summaries) => summaries,
             Err(e) => {
                 log::warn!("songs were not synced: {e}");
                 went.ended = Ended::Refused;
                 break;
             }
         };
+        let stalled = summaries.iter().any(|s| s.stalled);
+        let tried: HashMap<u32, bool> = summaries
+            .into_iter()
+            .flat_map(|s| s.tried)
+            .map(|t| (t.action, t.done))
+            .collect();
         let done: HashSet<u32> = tried
             .iter()
             .filter(|(_, done)| **done)
@@ -702,7 +706,10 @@ async fn send(
         let _ = app.emit("sync-scan", ());
         went.tried += tried.len();
         went.done += done.len();
-        if tried.is_empty() && !give_way() {
+        if give_way() {
+            break;
+        }
+        if tried.is_empty() || stalled {
             went.ended = Ended::Refused;
             break;
         }

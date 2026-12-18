@@ -404,8 +404,10 @@ async fn the_new_computer_takes_the_backup_over_only_when_told_to() {
     let owner = b.owner();
     let run = async || {
         super::super::run::run(&super::super::run::Run {
-            client: &b.client,
-            uploads: &b.client,
+            clients: crate::sync::Clients {
+                requests: &b.client,
+                uploads: &b.client,
+            },
             db: &b.db,
             target: &target,
             owner: &owner,
@@ -526,8 +528,10 @@ async fn an_older_copy_brings_back_the_library_of_its_day() {
     let owner = b.owner();
     let target = target_of(&b.conn(), a.target.id).expect("the destination keeps its id");
     let last = super::super::run::run(&super::super::run::Run {
-        client: &b.client,
-        uploads: &b.client,
+        clients: crate::sync::Clients {
+            requests: &b.client,
+            uploads: &b.client,
+        },
         db: &b.db,
         target: &target,
         owner: &owner,

@@ -197,14 +197,18 @@ pub fn made_at(name: &str) -> Option<UnixSeconds> {
     name.ends_with(SUFFIX).then(|| moment_of(name)).flatten()
 }
 
-/// Uploads a copy as `.manplay/database/<UTC time>.db.gz`.
+/// Makes the folder the copies are in, if it is not there yet.
+pub async fn make_folder(backend: &Backend<'_>, base: &[String]) -> Result<(), Error> {
+    backend.mkdir(&manplay_path(base, &[DATABASE_DIR])).await
+}
+
+/// Uploads a copy as `.manplay/database/<UTC time>.db.gz`, into the folder that is there.
 pub async fn upload(
     backend: &Backend<'_>,
     base: &[String],
     copy: &Copy,
     at: UnixSeconds,
 ) -> Result<(), Error> {
-    backend.mkdir(&manplay_path(base, &[DATABASE_DIR])).await?;
     let dest = manplay_path(base, &[DATABASE_DIR, &name(at)?]);
     backend.put_whole(&dest, &copy.path, true).await
 }

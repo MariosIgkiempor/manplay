@@ -1365,6 +1365,148 @@ async fn a_library_set_up_by_a_newer_manplay_gets_nothing_written() {
     );
 }
 
+/// Has the server take in the first upload of a song and never answer, until told or for longer
+/// than any of these tests runs. Returns whether that upload began, and what ends it.
+fn hang_on_the_first_song(dav: &TestDav) -> [std::sync::Arc<AtomicBool>; 2] {
+    let flags = [(); 2].map(|()| std::sync::Arc::new(AtomicBool::new(false)));
+    let [began, over] = flags.clone();
+    dav.fail_when(move |_, method, path| {
+        if method == Method::Put && path.last().is_some_and(|name| name.ends_with(".wav.part")) {
+            began.store(true, Ordering::SeqCst);
+            let asked = Instant::now();
+            while !over.load(Ordering::SeqCst) && asked.elapsed() < Duration::from_secs(30) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        None
+    });
+    flags
+}
+
+async fn until(flag: &AtomicBool) {
+    while !flag.load(Ordering::SeqCst) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+fn locks_are_free(device: &Device, dav: &TestDav) -> bool {
+    device.state.destination_io.try_lock().is_ok()
+        && device.state.libsync_io.try_lock().is_ok()
+        && !dav.disk(&SHARE).join(".manplay/sync.lock").exists()
+}
+
+/// A sync the user starts does not wait for a song that goes up on its own, least of all to a
+/// destination that stopped answering.
+#[tokio::test]
+async fn a_sync_someone_starts_cuts_an_upload_short() {
+    let _live = LIVE.lock().await;
+    let dav = server();
+    let _here = dav.serve_here();
+    let mut a = first_device(241, &[("h/1.wav", 1)]).await;
+    a.scan().await;
+    a.read(ReadDepth::Full).await;
+    let [began, over] = hang_on_the_first_song(&dav);
+    let someone = async {
+        until(&began).await;
+        a.state.syncing.store(true, Ordering::SeqCst);
+    };
+    let mut runs = Runs::default();
+    let both = async { tokio::join!(a.pass_with(&mut runs), someone) };
+    let (went, ()) = tokio::time::timeout(Duration::from_secs(15), both)
+        .await
+        .expect("the pass ends without the upload");
+    assert_eq!(went, (true, false));
+    assert!(locks_are_free(&a, &dav));
+    let failed: i64 = a
+        .conn()
+        .query_row("SELECT COALESCE(SUM(failed), 0) FROM sync_runs", [], |r| {
+            r.get(0)
+        })
+        .expect("runs");
+    assert_eq!(failed, 0, "a song that waits is no failure");
+
+    // It goes right after that sync, without resting first.
+    over.store(true, Ordering::SeqCst);
+    dav.clear_faults();
+    a.state.syncing.store(false, Ordering::SeqCst);
+    assert_eq!(a.pass().await, (true, true));
+    assert_eq!(songs_in(&dav, &SHARE), 1);
+}
+
+/// A destination that stops taking a file is given up after a while, whoever sends it, and the
+/// songs after it are not tried one by one: each would take as long.
+#[tokio::test]
+async fn an_upload_that_hangs_ends_the_run_and_frees_the_destination() {
+    const STALLED: &str = "the destination stopped taking the file";
+    let _live = LIVE.lock().await;
+    for (n, who) in ["the app", "Sync", "files dragged there"]
+        .into_iter()
+        .enumerate()
+    {
+        let dav = server();
+        let _here = dav.serve_here();
+        let id = 243 + i64::try_from(n).expect("n");
+        let a = first_device(id, &[("h/1.wav", 1), ("h/2.wav", 2)]).await;
+        a.scan().await;
+        a.read(ReadDepth::Full).await;
+        let [began, over] = hang_on_the_first_song(&dav);
+        // From here on the clock jumps to whatever is waited for.
+        let time_flies = async {
+            until(&began).await;
+            tokio::time::pause();
+        };
+        let mut runs = Runs::default();
+        let sends = async {
+            match who {
+                "the app" => {
+                    a.pass_with(&mut runs).await;
+                    a.conn()
+                        .query_row("SELECT first_error FROM sync_runs", [], |r| r.get(0))
+                        .expect("run")
+                }
+                "Sync" => {
+                    let plan = {
+                        let scans = a.state.scans.lock().expect("scans");
+                        let plan = scans.latest_plan(a.target, crate::unix_now());
+                        plan.cloned().expect("plan")
+                    };
+                    let confirmed = crate::Confirmed {
+                        selected: &plan.plan.actions.iter().map(|action| action.id).collect(),
+                        resolutions: &HashMap::new(),
+                    };
+                    let plans = std::slice::from_ref(&plan);
+                    let (run, batch) = (Run::Person, crate::unix_now());
+                    crate::apply_plans(&a.told, &a.state, plans, &confirmed, run, batch)
+                        .await
+                        .expect("applied")[0]
+                        .failed
+                        .first()
+                        .cloned()
+                }
+                _ => {
+                    let files = ["h/1.wav", "h/2.wav"].map(|path| (a.at(path), rel(path)));
+                    crate::upload_to(&a.told, &a.state, &a.the_target(), &files)
+                        .await
+                        .expect("uploaded")
+                        .failed
+                        .first()
+                        .cloned()
+                }
+            }
+        };
+        let (error, ()): (Option<String>, ()) = tokio::join!(sends, time_flies);
+        tokio::time::resume();
+        let error = error.expect("it failed");
+        assert!(error.contains(STALLED), "{who}: {error}");
+        assert!(locks_are_free(&a, &dav), "{who}");
+        over.store(true, Ordering::SeqCst);
+        let sent = song_writes(&dav)
+            .into_iter()
+            .filter(|write| write.starts_with("Put"));
+        assert!(sent.count() <= 1, "{who}: {:?}", song_writes(&dav));
+    }
+}
+
 #[tokio::test]
 async fn a_file_that_changes_during_the_run_is_left_alone() {
     let _live = LIVE.lock().await;

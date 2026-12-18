@@ -26,6 +26,9 @@ pub enum Error {
         "no access key for this bucket is saved on this device: enter it in the destination's settings"
     )]
     NoCredentials,
+    /// An upload took longer than `sync::patience` lets it.
+    #[error("the destination stopped taking the file")]
+    Stalled,
 }
 
 impl Serialize for Error {

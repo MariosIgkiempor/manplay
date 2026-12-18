@@ -307,8 +307,7 @@ pub async fn run_one(app: &impl Events, state: &AppState, target_id: TargetId) -
         let _ = app.emit("backup-progress", p);
     };
     let last = run(&Run {
-        client: &state.scan_http,
-        uploads: &state.http,
+        clients: state.clients(),
         db: &state.db,
         target: &target,
         owner: &owner,

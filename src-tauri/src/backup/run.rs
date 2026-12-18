@@ -7,7 +7,6 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use reqwest::Client;
 use rusqlite::Connection;
 
 use super::plan::Step;
@@ -20,25 +19,16 @@ use crate::error::Error;
 use crate::libsync::membership::{IGNORE_FILE, LIBRARY_FILE};
 use crate::libsync::remote::DIR as MANPLAY_DIR;
 use crate::sync::lock::Owner;
-use crate::sync::{self, Backend, Item, Kind, Remote, RunFile, SignatureCache};
+use crate::sync::{self, Backend, Clients, Item, Kind, Remote, RunFile, SignatureCache, patience};
 
 /// After this many failures in a row the destination is taken as gone for this run.
 const FAILURES_IN_A_ROW: usize = 5;
 /// The folders below a Backup a listing goes into, as for a sync (`webdav::list_files`).
 const MAX_DEPTH: usize = 12;
-/// How often a copy in progress looks whether the run should give way.
-const STOP_CHECK: Duration = Duration::from_millis(200);
-/// How long one upload may take: this, and as long as its bytes take at [`SLOWEST_UPLOAD`].
-const UPLOAD_PATIENCE: Duration = Duration::from_secs(60);
-/// Bytes a second below which an upload is taken as stalled.
-const SLOWEST_UPLOAD: u64 = 16 * 1024;
 
 /// What one run works with.
 pub struct Run<'a> {
-    /// For reads and small writes: gives up on a destination that stops answering.
-    pub client: &'a Client,
-    /// For copying files: a big one may take as long as it needs (see [`UPLOAD_PATIENCE`]).
-    pub uploads: &'a Client,
+    pub clients: Clients<'a>,
     pub db: &'a Mutex<Connection>,
     pub target: &'a SyncTarget,
     pub owner: &'a Owner,
@@ -336,7 +326,8 @@ async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt
     }
     let id = r.target.id;
     let local = in_db(r, |c| Local::read(c, id, r.now))?;
-    let backend = Backend::for_target(r.client, r.target).map_err(|e| Halt::unreachable(&e))?;
+    let backend =
+        Backend::for_target(r.clients.requests, r.target).map_err(|e| Halt::unreachable(&e))?;
     let base = sync::base_of(r.target);
     let listing = Listing::read(r, &backend, &base).await?;
     let claim = read_claim(r, &backend, &base, &listing, local.state.claim.as_deref()).await?;
@@ -390,11 +381,11 @@ async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt
     let chores = Chores::of(&listing, &claim);
 
     let written = if plan.writes() || copy.is_some() || old.any() || chores.any() {
-        let held = sync::lock::acquire(r.client, r.target, r.owner)
+        let held = sync::lock::acquire(r.clients.requests, r.target, r.owner)
             .await
             .map_err(|e| Halt::unreachable(&e))?;
         let uploads =
-            Backend::for_target(r.uploads, r.target).map_err(|e| Halt::unreachable(&e))?;
+            Backend::for_target(r.clients.uploads, r.target).map_err(|e| Halt::unreachable(&e))?;
         let mut writer = Writer {
             r,
             backend: &backend,
@@ -453,7 +444,7 @@ async fn read_claim(
         // This device under the id it had before its library was restored.
         let former = in_db(r, |c| restore::former_devices(c))?;
         if !former.is_empty()
-            && claim::hand_over(r.client, r.target, &former, r.owner)
+            && claim::hand_over(r.clients.requests, r.target, &former, r.owner)
                 .await
                 .map_err(|e| Halt::unreachable(&e))?
         {
@@ -655,9 +646,11 @@ impl Writer<'_, '_> {
     }
 
     async fn upload_copy(&mut self, copy: &database::Copy) -> Result<(), Halt> {
-        let size = std::fs::metadata(&copy.path).map_or(0, |m| m.len());
-        let upload = database::upload(self.uploads, self.base, copy, self.r.now);
-        match self.unless_stopped(size, upload).await {
+        let upload = async {
+            database::make_folder(self.backend, self.base).await?;
+            database::upload(self.uploads, self.base, copy, self.r.now).await
+        };
+        match self.unless_stopped(upload).await {
             Ok(()) => in_db(self.r, |c| {
                 store::set_copy(c, self.r.target.id, self.r.now, &copy.hash)
             }),
@@ -828,7 +821,7 @@ impl Writer<'_, '_> {
         let dest = sync::dest_of(self.base, &item.rel);
         self.make_folders(&dest).await?;
         let put = self.uploads.put_whole(&dest, &item.local, false);
-        self.unless_stopped(meta.len(), put).await?;
+        self.unless_stopped(put).await?;
         let copied = store::Kept {
             size: meta.len(),
             local_modified: sync::modified_secs(meta),
@@ -843,30 +836,14 @@ impl Writer<'_, '_> {
             .map_err(Failure::There)
     }
 
-    /// Does `work`, an upload of `bytes`, unless the run should give way or the upload stalls. An
-    /// upload cut short leaves at most a `.part` file, which the next one writes over.
+    /// Waits for an upload unless the run should give way at once.
     async fn unless_stopped(
         &self,
-        bytes: u64,
-        work: impl Future<Output = Result<(), Error>>,
+        upload: impl Future<Output = Result<(), Error>>,
     ) -> Result<(), Failure> {
-        let patience = UPLOAD_PATIENCE + Duration::from_secs(bytes / SLOWEST_UPLOAD);
-        let stopped = async {
-            loop {
-                tokio::time::sleep(STOP_CHECK).await;
-                if self.r.must_stop_now() {
-                    return;
-                }
-            }
-        };
-        tokio::select! {
-            done = tokio::time::timeout(patience, work) => match done {
-                Ok(done) => done.map_err(Failure::There),
-                Err(_) => Err(Failure::There(Error::Msg(
-                    "the destination stopped taking the file".to_owned(),
-                ))),
-            },
-            () = stopped => Err(Failure::Halt(Halt::Stopped)),
+        match patience::unless(|| self.r.must_stop_now(), upload).await {
+            Some(done) => done.map_err(Failure::There),
+            None => Err(Failure::Halt(Halt::Stopped)),
         }
     }
 

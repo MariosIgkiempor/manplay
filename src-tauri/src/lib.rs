@@ -126,6 +126,15 @@ struct AppState {
     restore: backup::restore::Session,
 }
 
+impl AppState {
+    fn clients(&self) -> sync::Clients<'_> {
+        sync::Clients {
+            requests: &self.scan_http,
+            uploads: &self.http,
+        }
+    }
+}
+
 /// When the app started, for [`launch_mark`].
 static LAUNCHED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
@@ -2537,8 +2546,8 @@ async fn upload_to(
     files: &[(PathBuf, Vec<String>)],
 ) -> Result<sync::PullOutcome, Error> {
     let _claim = claim_sync(state).await?;
-    let held = sync::lock_for_files(&state.http, target, &lock_owner(state)?).await?;
-    let uploaded = sync::transfer::upload(app, &state.http, target, files).await;
+    let held = sync::lock_for_files(&state.scan_http, target, &lock_owner(state)?).await?;
+    let uploaded = sync::transfer::upload(app, state.clients(), target, files).await;
     held.release().await;
     uploaded
 }
@@ -4909,7 +4918,7 @@ async fn apply_plans(
             root: &root,
             run,
         };
-        let lock = sync::lock::acquire(&state.http, target, &owner);
+        let lock = sync::lock::acquire(&state.scan_http, target, &owner);
         let lock = match run {
             sync::Run::Person => lock.await,
             // It waits for other devices, but not while the user waits for it.
@@ -4919,7 +4928,7 @@ async fn apply_plans(
             },
         };
         let lock = match lock {
-            Ok(held) => sync::unless_newer(held, &state.http, target).await,
+            Ok(held) => sync::unless_newer(held, &state.scan_http, target).await,
             Err(e) => Err(e),
         };
         let held = match lock {
@@ -4933,7 +4942,7 @@ async fn apply_plans(
                 continue;
             }
         };
-        let applied = sync::apply_target(app, &state.http, target, tp, &review).await;
+        let applied = sync::apply_target(app, state.clients(), target, tp, &review).await;
         held.release().await;
         let s = &applied.summary;
         let record = db::RunRecord {

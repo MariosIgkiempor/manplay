@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::future::Future;
 use std::path::{Path, PathBuf};
 
 use reqwest::Client;
@@ -18,6 +19,7 @@ pub mod auto_files;
 #[cfg(test)]
 mod dup_repro;
 pub mod lock;
+pub mod patience;
 pub mod transfer;
 pub mod trash;
 
@@ -98,6 +100,16 @@ impl FileState {
             modified: meta.modified().ok(),
         })
     }
+}
+
+/// What a run reaches a destination with.
+#[derive(Clone, Copy)]
+pub struct Clients<'a> {
+    /// Gives up on a destination that stops answering. Not for uploads: to it, one that takes its
+    /// time is a destination that says nothing.
+    pub requests: &'a Client,
+    /// For uploads, which [`patience`] ends when they stall.
+    pub uploads: &'a Client,
 }
 
 pub(crate) enum Backend<'a> {
@@ -183,10 +195,13 @@ impl<'a> Backend<'a> {
     }
 
     async fn put(&self, dest: &[String], file: &std::path::Path) -> Result<(), Error> {
-        match self {
-            Self::Dav(c) => webdav::put(c, dest, file).await,
-            Self::R2(c, r) => r.put(c, dest, file).await,
-        }
+        let sent = async {
+            match self {
+                Self::Dav(c) => webdav::put(c, dest, file).await,
+                Self::R2(c, r) => r.put(c, dest, file).await,
+            }
+        };
+        patience::patiently(FileState::of(file).await?.size, sent).await
     }
 
     /// Uploads `file` so that `dest` is never seen half written: on `WebDAV` it goes to a
@@ -194,6 +209,17 @@ impl<'a> Backend<'a> {
     /// whole objects). Unless `overwrite`, fails when something is already at `dest`. A `file`
     /// that changes while it is read is not left there: what went up may be half of each version.
     pub(crate) async fn put_whole(
+        &self,
+        dest: &[String],
+        file: &std::path::Path,
+        overwrite: bool,
+    ) -> Result<(), Error> {
+        let bytes = FileState::of(file).await?.size;
+        patience::patiently(bytes, self.put_and_rename(dest, file, overwrite)).await
+    }
+
+    /// [`Self::put_whole`], however long it takes.
+    async fn put_and_rename(
         &self,
         dest: &[String],
         file: &std::path::Path,
@@ -235,6 +261,17 @@ impl<'a> Backend<'a> {
     /// devices racing for `dest` cannot both win. Returns `false` when something already is.
     /// `nonce` keeps this device's temporary `WebDAV` file apart from another's.
     pub(crate) async fn put_new(
+        &self,
+        dest: &[String],
+        file: &std::path::Path,
+        nonce: &str,
+    ) -> Result<bool, Error> {
+        let bytes = FileState::of(file).await?.size;
+        patience::patiently(bytes, self.put_and_rename_new(dest, file, nonce)).await
+    }
+
+    /// [`Self::put_new`], however long it takes.
+    async fn put_and_rename_new(
         &self,
         dest: &[String],
         file: &std::path::Path,
@@ -2637,6 +2674,9 @@ pub struct ApplySummary {
     /// Every action the run got to, by id, and whether it was carried out.
     #[serde(skip)]
     pub tried: Vec<Tried>,
+    /// The destination stopped taking files: the run ended there.
+    #[serde(skip)]
+    pub stalled: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2753,6 +2793,8 @@ pub enum Run<'a> {
     App {
         /// Asked before each file: the run ends there once it says so.
         stop: &'a (dyn Fn() -> bool + Sync),
+        /// Asked while a file goes up: it is cut short once this says so.
+        stop_now: &'a (dyn Fn() -> bool + Sync),
         /// Files the same run went through before this part of it, and all it has to go through.
         before: usize,
         total: usize,
@@ -2764,6 +2806,17 @@ impl Run<'_> {
         match self {
             Self::Person => false,
             Self::App { stop, .. } => stop(),
+        }
+    }
+
+    /// Waits for the upload of a file, or returns `None` when it was cut short for something else.
+    async fn send(
+        self,
+        upload: impl Future<Output = Result<(), Error>>,
+    ) -> Result<Option<()>, Error> {
+        match self {
+            Self::Person => upload.await.map(Some),
+            Self::App { stop_now, .. } => patience::unless(stop_now, upload).await.transpose(),
         }
     }
 }
@@ -2819,7 +2872,7 @@ struct Done {
 #[allow(clippy::too_many_lines)]
 pub async fn apply_target(
     app: &impl Events,
-    client: &Client,
+    clients: Clients<'_>,
     target: &SyncTarget,
     plan: &TargetPlan,
     review: &Review<'_>,
@@ -2867,8 +2920,10 @@ pub async fn apply_target(
         jobs.push(Job { a, kind, res });
     }
     let base = base_of(target);
-    let backend = match Backend::for_target(client, target) {
-        Ok(b) => b,
+    let backends = Backend::for_target(clients.requests, target)
+        .and_then(|requests| Ok((requests, Backend::for_target(clients.uploads, target)?)));
+    let (backend, uploads) = match backends {
+        Ok(backends) => backends,
         Err(e) => {
             out.summary.fail(e.to_string());
             return out;
@@ -2920,8 +2975,19 @@ pub async fn apply_target(
         };
         teller.tell(done, out.summary.failed_total, &label);
         let result = match saved {
-            Ok(()) => run_action(&backend, &base, job, &mut made, review, &target_backup).await,
+            Ok(()) => {
+                let there = There {
+                    backend: &backend,
+                    uploads: &uploads,
+                    base: &base,
+                };
+                run_action(&there, job, &mut made, review, &target_backup).await
+            }
             Err(e) => Err(e),
+        };
+        // Cut short for something else: not tried, so the next run does it.
+        let Some(result) = result.transpose() else {
+            return out;
         };
         out.summary.tried.push(Tried {
             action: a.id,
@@ -2947,11 +3013,17 @@ pub async fn apply_target(
                 record_done(&mut out, job, d);
             }
             Err(e) => {
-                out.summary.fail(format!("{label}: {e}"));
                 out.files.push(RunFile {
                     error: Some(e.to_string()),
                     ..file
                 });
+                if matches!(e, Error::Stalled) {
+                    out.summary.stalled = true;
+                    let e = stalled_before(jobs.len() - done - 1);
+                    out.summary.fail(format!("{label}: {e}"));
+                    break;
+                }
+                out.summary.fail(format!("{label}: {e}"));
             }
         }
     }
@@ -3043,14 +3115,36 @@ async fn base_after(local: &Path, size: u64, sig: Option<String>) -> BaseUpdate 
         .map_or(BaseUpdate::Clear, BaseUpdate::Set)
 }
 
+/// What a run says when a file stalled and ended it with `left` files to go: each of those would
+/// take as long to fail.
+fn stalled_before(left: usize) -> Error {
+    match left {
+        0 => Error::Stalled,
+        left => Error::Msg(format!("{}; {left} more were not tried", Error::Stalled)),
+    }
+}
+
+/// Where a run's files go.
+struct There<'a> {
+    backend: &'a Backend<'a>,
+    /// The same place, for uploads ([`Clients::uploads`]).
+    uploads: &'a Backend<'a>,
+    base: &'a [String],
+}
+
+/// Does one action. `None` when its upload was cut short for something else.
 async fn run_action(
-    backend: &Backend<'_>,
-    base: &[String],
+    there: &There<'_>,
     job: &Job<'_>,
     made: &mut HashSet<Vec<String>>,
     review: &Review<'_>,
     backups: &Path,
-) -> Result<Done, Error> {
+) -> Result<Option<Done>, Error> {
+    let There {
+        backend,
+        uploads,
+        base,
+    } = *there;
     let a = job.a;
     if !safe_rel(&a.rel) || a.from.as_deref().is_some_and(|f| !safe_rel(f)) {
         return Err(Error::Msg("unsafe path".to_owned()));
@@ -3080,10 +3174,10 @@ async fn run_action(
                     && remote_signature(backend, &dest, size).await?
                         == local_signature(local, a.size).await?;
                 return if same {
-                    Ok(Done {
+                    Ok(Some(Done {
                         size: a.size,
                         base: base_after(local, a.size, before).await,
-                    })
+                    }))
                 } else {
                     Err(Error::Msg(
                         "appeared on the destination since review".to_owned(),
@@ -3100,21 +3194,22 @@ async fn run_action(
                 ensure_unchanged(backend, &dest, size, a.seen.as_deref()).await?;
             }
             ensure_dirs(backend, base, &dest, made).await?;
-            backend
-                .put_whole(&dest, local, job.kind == Kind::Replace)
-                .await?;
-            Ok(Done {
+            let upload = uploads.put_whole(&dest, local, job.kind == Kind::Replace);
+            if review.run.send(upload).await?.is_none() {
+                return Ok(None);
+            }
+            Ok(Some(Done {
                 size: a.size,
                 base: base_after(local, a.size, before).await,
-            })
+            }))
         }
-        Kind::Move => move_there(backend, base, &dest, a, made).await,
+        Kind::Move => move_there(backend, base, &dest, a, made).await.map(Some),
         Kind::Delete => match backend.remote_size(&dest).await? {
-            None => Ok(plain(a.size)),
+            None => Ok(Some(plain(a.size))),
             Some(size) if size == a.size => {
                 ensure_unchanged(backend, &dest, size, a.seen.as_deref()).await?;
                 backend.delete(&dest).await?;
-                Ok(plain(a.size))
+                Ok(Some(plain(a.size)))
             }
             Some(_) => Err(Error::Msg(
                 "changed on the destination since review".to_owned(),
@@ -3122,7 +3217,7 @@ async fn run_action(
         },
         Kind::Sidecar => remove_sidecar(backend, &dest, a, review.root)
             .await
-            .map(|()| plain(a.size)),
+            .map(|()| Some(plain(a.size))),
         Kind::Update => {
             let old_file = match review.run {
                 Run::Person => OldFile::Trash {
@@ -3132,9 +3227,13 @@ async fn run_action(
                     copy: a.rel.iter().fold(backups.join("library"), |p, s| p.join(s)),
                 },
             };
-            update_library(backend, &dest, a, old_file).await
+            update_library(backend, &dest, a, old_file)
+                .await
+                .map(Some)
         }
-        Kind::Merge => merge_library(backend, &dest, job, &backups.join("library")).await,
+        Kind::Merge => merge_library(there, &dest, job, &backups.join("library"))
+            .await
+            .map(Some),
         Kind::Conflict => Err(Error::Msg("choose which copy to keep".to_owned())),
     }
 }
@@ -3329,16 +3428,17 @@ fn merge_edits(
 }
 
 /// Writes the fields taken from the destination into the library file, then pushes it. A copy
-/// of the library file is saved under `library_backup` first.
+/// of the library file is saved under `library_backup` first. The push is not cut short for
+/// anything: the library file is changed by then.
 async fn merge_library(
-    backend: &Backend<'_>,
+    there: &There<'_>,
     dest: &[String],
     job: &Job<'_>,
     library_backup: &Path,
 ) -> Result<Done, Error> {
     let a = job.a;
     let local = ensure_local_unchanged(a).await?;
-    ensure_remote_unchanged(backend, dest, a).await?;
+    ensure_remote_unchanged(there.backend, dest, a).await?;
     let edits = merge_edits(a.merge.as_deref().unwrap_or_default(), job.res)?;
     let copy = a
         .rel
@@ -3354,7 +3454,7 @@ async fn merge_library(
         .map_err(|e| Error::Msg(e.to_string()))??;
     let size = tokio::fs::metadata(&local).await?.len();
     let sig = local_signature(&local, size).await.ok();
-    backend.put_whole(dest, &local, true).await?;
+    there.uploads.put_whole(dest, &local, true).await?;
     Ok(Done {
         size,
         base: base_after(&local, size, sig).await,

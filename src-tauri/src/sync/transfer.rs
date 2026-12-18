@@ -7,8 +7,8 @@ use reqwest::Client;
 use serde::Deserialize;
 
 use super::{
-    Backend, MAX_REPORTED_FAILURES, PullOutcome, PullProgress, Remote, base_of, dest_of,
-    ensure_dirs, pull_file, safe_rel,
+    Backend, Clients, MAX_REPORTED_FAILURES, PullOutcome, PullProgress, Remote, base_of, dest_of,
+    ensure_dirs, pull_file, safe_rel, stalled_before,
 };
 use crate::db::SyncTarget;
 use crate::error::Error;
@@ -118,12 +118,13 @@ pub async fn download(
 /// folder)`; a file already there is left alone.
 pub async fn upload(
     app: &impl Events,
-    client: &Client,
+    clients: Clients<'_>,
     target: &SyncTarget,
     files: &[(PathBuf, Vec<String>)],
 ) -> Result<PullOutcome, Error> {
     let base = base_of(target);
-    let backend = Backend::for_target(client, target)?;
+    let backend = Backend::for_target(clients.requests, target)?;
+    let uploads = Backend::for_target(clients.uploads, target)?;
     let mut out = PullOutcome::default();
     let mut made = std::collections::HashSet::new();
     let total = files.len();
@@ -139,10 +140,14 @@ pub async fn upload(
                 return Ok(false);
             }
             ensure_dirs(&backend, &base, &dest, &mut made).await?;
-            backend.put_whole(&dest, local, false).await?;
+            uploads.put_whole(&dest, local, false).await?;
             Ok(true)
         }
         .await;
+        if matches!(one, Err(Error::Stalled)) {
+            record(&mut out, &label, Err(stalled_before(total - i - 1)));
+            break;
+        }
         record(&mut out, &label, one);
     }
     progress(app, total, total, "");

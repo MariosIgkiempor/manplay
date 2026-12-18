@@ -245,8 +245,10 @@ impl Bench {
     ) -> Option<LastRun> {
         let scratch = self.dir.join("scratch");
         run(&Run {
-            client: &self.client,
-            uploads: &reqwest::Client::new(),
+            clients: crate::sync::Clients {
+                requests: &self.client,
+                uploads: &reqwest::Client::new(),
+            },
             db: &self.db,
             target: &self.target,
             owner: &self.owner,
