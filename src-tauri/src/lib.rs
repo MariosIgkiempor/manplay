@@ -4363,16 +4363,12 @@ async fn sync_songs(
     };
     let id = target.id;
     let library_first = async || {
-        let Some(last) = auto_sync_library(app, state, SharedPlace::Target(target)).await else {
+        let Some(_slot) = library_sync_slot(state) else {
             return LibraryFirst::Busy;
         };
-        let went = if last.error.is_none() {
-            LibraryFirst::Synced
-        } else {
-            LibraryFirst::Failed
-        };
-        remember_library_sync(app, state, last);
-        went
+        let outcome = sync_shared_target(app, state, target).await;
+        remember_library_sync(app, state, LastLibrarySync::of_outcome(&outcome));
+        LibraryFirst::after(&outcome)
     };
     if sync::auto_files::pass(app, state, runs, id, library_first).await? {
         tauri::async_runtime::spawn(jellyfin_after_sync(app.clone(), vec![id]));
@@ -5572,7 +5568,11 @@ struct LastLibrarySync {
     received: usize,
     /// Songs that left this device because they were removed from the library.
     songs_gone: usize,
+    /// What went wrong, or what keeps part of it and the song files waiting.
     error: Option<String>,
+    /// It did not get through.
+    #[serde(skip)]
+    failed: bool,
 }
 
 impl LastLibrarySync {
@@ -5583,6 +5583,7 @@ impl LastLibrarySync {
             received: summary.received,
             songs_gone: 0,
             error: summary.error.clone(),
+            failed: summary.error.is_some(),
         }
     }
 
@@ -5592,7 +5593,8 @@ impl LastLibrarySync {
             sent: outcome.sent,
             received: outcome.received,
             songs_gone: outcome.songs_gone,
-            error: outcome.error.clone(),
+            error: outcome.error.clone().or_else(|| outcome.kept_back()),
+            failed: outcome.error.is_some(),
         }
     }
 }
@@ -5707,7 +5709,7 @@ async fn libsync_worker(app: AppHandle) {
         match due_library_sync(&state, pace, last_try, asked, focused) {
             Ok(Some(home)) => {
                 if let Some(last) = auto_sync_library(&app, &state, home).await {
-                    if last.error.is_some() {
+                    if last.failed {
                         pace.failed();
                     } else {
                         pace.succeeded();
@@ -8271,7 +8273,7 @@ async fn sync_before_sleep(app: AppHandle) {
         let place = shared_place(&state).ok().flatten();
         let Some(place) = place else { break };
         if let Some(last) = auto_sync_library(&app, &state, place).await {
-            let failed = last.error.is_some();
+            let failed = last.failed;
             remember_library_sync(&app, &state, last);
             if failed {
                 break;

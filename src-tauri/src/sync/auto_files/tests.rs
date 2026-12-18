@@ -703,11 +703,7 @@ impl Device {
             data_synced.set(true);
             let outcome = crate::exchange_library_data(state, &target).await;
             crate::SONG_TAGS_TO_COMPARE.store(true, Ordering::SeqCst);
-            if outcome.error.is_none() {
-                LibraryFirst::Synced
-            } else {
-                LibraryFirst::Failed
-            }
+            LibraryFirst::after(&outcome)
         };
         let changed = pass(
             &self.told,
@@ -728,6 +724,12 @@ impl Device {
         self.scan().await;
         self.read(ReadDepth::Full).await;
         self.pass().await;
+    }
+
+    /// [`turn`](Self::turn), once every file it tried before has rested.
+    pub async fn turn_after_a_rest(&mut self) {
+        self.runs = Runs::default();
+        self.turn().await;
     }
 
     /// The files waiting for a person in the latest read, by path.
@@ -856,8 +858,7 @@ pub async fn settle(dav: &TestDav, a: &mut Device, b: &mut Device) -> usize {
     for round in 0..8 {
         dav.reset_log();
         for device in [&mut *a, &mut *b] {
-            device.runs = Runs::default();
-            device.turn().await;
+            device.turn_after_a_rest().await;
         }
         let left = [&*a, &*b]
             .iter()
@@ -1299,4 +1300,180 @@ async fn a_run_gives_way_to_a_sync_someone_started() {
     let scans = a.state.scans.lock().expect("scans");
     let left = scans.latest(a.target).map(|s| s.plan.actions.len());
     assert_eq!(left, Some(0));
+}
+
+/// What another device wrote last, as it arrives here: the removal of the song, and something
+/// that keeps part of the log from being taken in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Arrives {
+    Nothing,
+    TheRemoval,
+    /// With more deletions than go without a person's word.
+    WithManyDeletions,
+    /// From a device whose clock is a day ahead.
+    FromTheFuture,
+    /// In a line that cannot be read.
+    Garbled,
+}
+
+impl Arrives {
+    /// The chunk of a third device, as it is on the server.
+    fn chunk(self, removed_fp: &str, tags: &[String]) -> Vec<u8> {
+        use crate::libsync::{clock, ops, remote};
+        const DEVICE: &str = "cccccccc";
+        let now = clock::now_ms();
+        let op = |at: i64, n: usize, e: &str, id: &str, f: &str, val: bool| ops::Op {
+            v: ops::FORMAT,
+            clock: clock::format(at, u32::try_from(n).expect("count"), DEVICE),
+            dev: DEVICE.to_owned(),
+            e: e.to_owned(),
+            id: id.to_owned(),
+            f: f.to_owned(),
+            val: serde_json::json!(val),
+        };
+        let removal = |at: i64| {
+            [
+                op(at, 100, "file", removed_fp, "present", false),
+                op(at, 101, "file", removed_fp, "removed", true),
+            ]
+        };
+        match self {
+            Self::Nothing => remote::encode(&[]),
+            Self::TheRemoval => remote::encode(&removal(now)),
+            Self::FromTheFuture => remote::encode(&removal(now + 24 * 60 * 60 * 1000)),
+            Self::WithManyDeletions => {
+                let deletions = tags.iter().enumerate();
+                let deletions =
+                    deletions.map(|(n, uid)| op(now, n, "tag", uid, ops::F_DELETE, true));
+                remote::encode(&deletions.chain(removal(now)).collect::<Vec<_>>())
+            }
+            Self::Garbled => {
+                use std::io::Write;
+                let gz = flate2::Compression::default();
+                let mut gz = flate2::write::GzEncoder::new(Vec::new(), gz);
+                gz.write_all(b"{\"v\":1,\"clock\"").expect("write");
+                Ok(gz.finish().expect("gzip"))
+            }
+        }
+        .expect("chunk")
+    }
+}
+
+/// Its file is gone from the server because another device removed the song. Only the log says so,
+/// and no file goes there on a word that is not whole.
+#[tokio::test]
+async fn no_song_goes_out_while_part_of_the_log_is_kept_back() {
+    let _live = LIVE.lock().await;
+    let cases = [
+        (Arrives::Nothing, true),
+        (Arrives::TheRemoval, false),
+        (Arrives::WithManyDeletions, false),
+        (Arrives::FromTheFuture, false),
+        (Arrives::Garbled, false),
+    ];
+    for (n, (arrives, goes_back)) in (221..).zip(cases) {
+        let dav = server();
+        let _here = dav.serve_here();
+        let mut b = first_device(n, &[("h/1.wav", 1), ("h/2.wav", 2)]).await;
+        let tags: Vec<String> = {
+            let mut conn = b.conn();
+            for tag in 0..=crate::libsync::brake::LIMIT {
+                crate::db::create_tag(&mut conn, &format!("T{tag}"), Some("shared")).expect("tag");
+            }
+            let mut stmt = conn
+                .prepare("SELECT uid FROM tags WHERE name LIKE 'T%'")
+                .expect("query");
+            let uids = stmt.query_map([], |r| r.get(0)).expect("tags");
+            uids.collect::<Result<_, _>>().expect("uids")
+        };
+        b.turn().await;
+        let there = dav.disk(&SHARE).join("h/1.wav");
+        assert!(there.is_file(), "{arrives:?}");
+
+        let removed = crate::audioprint::audio_print_path(&b.at("h/1.wav")).expect("audio");
+        std::fs::remove_file(&there).expect("to the trash");
+        let log = dav.disk(&SHARE).join(".manplay/log/cccccccc");
+        std::fs::create_dir_all(&log).expect("log");
+        let chunk = log.join(crate::libsync::remote::chunk_name(1));
+        std::fs::write(chunk, arrives.chunk(&removed, &tags)).expect("chunk");
+
+        b.runs = Runs::default();
+        b.read(ReadDepth::Full).await;
+        let planned = b.handlings();
+        assert_eq!(
+            planned,
+            [("h/1.wav".to_owned(), Handling::Automatic)],
+            "{arrives:?}: what it looks like before the log is read"
+        );
+        assert_eq!(b.pass().await, (true, goes_back), "{arrives:?}");
+        assert_eq!(there.is_file(), goes_back, "{arrives:?}");
+    }
+}
+
+#[test]
+fn files_follow_only_a_sync_that_left_nothing_out() {
+    let dir = std::env::temp_dir().join(format!("manplay-auto-first-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("folder");
+    let conn = crate::db::open(&dir.join("library.db")).expect("db");
+    let place = crate::db::NewTarget {
+        tailnet: "tn".to_owned(),
+        machine: "box".to_owned(),
+        path: vec!["Shared".to_owned()],
+    };
+    let id = crate::db::add_target(&conn, &place).expect("add");
+    let target = crate::db::get_targets(&conn, Some(&[id]))
+        .expect("read")
+        .remove(0);
+    let synced = || LibraryOutcome {
+        error: None,
+        ..LibraryOutcome::failed(&target, String::new())
+    };
+    let hold = crate::libsync::brake::Hold {
+        count: 26,
+        by: Vec::new(),
+        names: Vec::new(),
+        at: 0,
+    };
+    let cases = [
+        (synced(), LibraryFirst::Synced, None),
+        (
+            LibraryOutcome::failed(&target, "offline".to_owned()),
+            LibraryFirst::Failed,
+            None,
+        ),
+        (
+            LibraryOutcome {
+                delete_hold: Some(hold),
+                ..synced()
+            },
+            LibraryFirst::Incomplete,
+            Some("26 deletions from another device are waiting"),
+        ),
+        (
+            LibraryOutcome {
+                held: 3,
+                ..synced()
+            },
+            LibraryFirst::Incomplete,
+            Some("3 edits held back"),
+        ),
+        (
+            LibraryOutcome {
+                unreadable: 2,
+                ..synced()
+            },
+            LibraryFirst::Incomplete,
+            Some("2 edits from other devices could not be read"),
+        ),
+    ];
+    for (outcome, want, says) in cases {
+        assert_eq!(LibraryFirst::after(&outcome), want, "{outcome:?}");
+        let said = outcome.kept_back();
+        assert_eq!(said.is_some(), says.is_some(), "{outcome:?}");
+        assert!(
+            said.unwrap_or_default()
+                .starts_with(says.unwrap_or_default())
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

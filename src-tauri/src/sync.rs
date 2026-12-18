@@ -681,6 +681,31 @@ impl LibraryOutcome {
         }
     }
 
+    /// What keeps part of other devices' changes from being taken in although the sync went
+    /// through, for the window to say. No song file goes out on its own meanwhile.
+    pub fn kept_back(&self) -> Option<String> {
+        if let Some(hold) = &self.delete_hold {
+            Some(format!(
+                "{} deletions from another device are waiting: choose under Changes. No song is \
+                 copied on its own until then.",
+                hold.count
+            ))
+        } else if self.held > 0 {
+            Some(format!(
+                "{} edits held back: another device's clock is ahead of yours. No song is copied \
+                 on its own until it is right.",
+                self.held
+            ))
+        } else if self.unreadable > 0 {
+            Some(format!(
+                "{} edits from other devices could not be read, so no song was copied on its own.",
+                self.unreadable
+            ))
+        } else {
+            None
+        }
+    }
+
     /// Nothing was exchanged with the destination, for `reason`.
     pub fn failed(target: &SyncTarget, reason: String) -> Self {
         Self {
