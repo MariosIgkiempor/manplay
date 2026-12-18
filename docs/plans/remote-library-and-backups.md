@@ -267,21 +267,29 @@ What PR 4 can rely on:
 
 ### PR 6: song files sync on their own
 
-- [ ] Depends on: PR 5. Review: no.
-- [ ] Files: new `sync/auto_files.rs`, `sync.rs`, `sync_scans.rs`, `lib.rs`, `jobs.ts`,
-      `shared-library.tsx`.
-- [ ] Change: after a scan, the app applies each action that needs no choice: uploads, moves,
+- [x] Depends on: PR 5. Review: no.
+- [x] Files: new `sync/auto_files.rs`, `sync.rs`, `sync_scans.rs`, `lib.rs`, `jobs-provider.tsx`,
+      `shared-library.tsx`, `sync-summary.tsx`, new `needs-you.tsx`.
+- [x] Change: after a scan, the app applies each action that needs no choice: uploads, moves,
       edits made on one side, and merges with no field in dispute. It uses the checks that
       `sync_apply` uses today (the lock, `ensure_unchanged`, saved copies). Conflicts and files
-      with no earlier sync to compare wait under **Needs you**.
-- [ ] Result: add a song on one device and it appears on the other with no press. The join screen
+      with no earlier sync to compare wait under **Needs you**. So do second copies, songs nobody
+      has in their library, removals, and every upload when none of the songs synced before is on
+      the destination any more.
+- [x] Result: add a song on one device and it appears on the other with no press. The join screen
       says how many songs and how many GB will be uploaded before you join.
-- [ ] Unit: a table test of every `Kind` against "automatic" or "needs you", a file changed during
+- [x] Unit: a table test of every `Kind` against "automatic" or "needs you", a file changed during
       the run is left alone, and Pause stops uploads.
 - [ ] Live: two devices. Add, retag and move songs on both at once. Both libraries and the server
       end identical. Edit the audio of one song on both: it waits under Needs you.
+      Done: two databases and two library folders of real WAV files against a local WebDAV
+      server, through the functions the app's background workers call (`auto_files/tests.rs`).
+      Not run: two computers, a real Tailscale share, R2 (unit tests only).
 - [ ] Perf: time from adding a song to it being playable on the other device. Today it is never.
       Fails above 10 minutes on a local network.
+      Measured: under 0.1 s of work for one song. The waits around it are the app's timers: 30 s for
+      the library to settle, then up to 5 minutes until the other device's next sync. Not
+      measured with two running apps.
 
 ### PR 7: removals reach every device
 

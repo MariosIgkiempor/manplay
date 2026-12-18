@@ -9,6 +9,7 @@ import type {
 	ExportSelection,
 	FileRemoval,
 	FsEntry,
+	Handling,
 	HistoryDeviceEdits,
 	IgnoreRule,
 	ImportFolderId,
@@ -79,6 +80,7 @@ import {
 	FILE_REMOVALS,
 	IMPORT_FOLDERS,
 	LIBRARY_CHANGES,
+	NAS_ONLY,
 	NAS_TARGET_ID,
 	PICKER_FOLDERS,
 	PICKER_PLACES,
@@ -1738,20 +1740,6 @@ function backupCommands(state: State): Record<string, Command> {
 	};
 }
 
-/** Files on a destination that the library does not have. */
-const NOT_IN_LIBRARY = [
-	{
-		rel: ["Odessa Vale", "Paper Lanterns", "08 Quiet Harbour (Live).mp3"],
-		size: 12_480_112,
-		otherFormat: null,
-	},
-	{
-		rel: ["Halden", "Fjordlight", "07 Distant Tide.flac"],
-		size: 41_802_556,
-		otherFormat: "mp3",
-	},
-];
-
 function syncCommands(state: State): Record<string, Command> {
 	const targets = () => destinationsOf(state);
 	/** The destinations a background read looks at: not the Backups, until the user asks. */
@@ -1759,6 +1747,9 @@ function syncCommands(state: State): Record<string, Command> {
 		targets().filter(
 			(target) => target.role === "remoteLibrary" || state.readOnRequest.has(target.id),
 		);
+	/** Outside the shared library no file syncs on its own, so none says what becomes of it. */
+	const handled = <T extends { handling: Handling | null }>(file: T): T =>
+		state.home.kind === "none" ? { ...file, handling: null } : file;
 	const scanOf = (targetId: unknown) => {
 		const target = readTargets().find((candidate) => candidate.id === targetId);
 		if (!target) {
@@ -1772,10 +1763,11 @@ function syncCommands(state: State): Record<string, Command> {
 			return rule.scope === "file" ? path === own : path.startsWith(`${own}/`);
 		};
 		const hidden = (rel: readonly string[]) => rules.some((rule) => covers(rule, rel));
-		const allActions =
-			busy && state.tracks.length > 0 ? buildNasActions(withoutBackups(state)) : [];
+		const allActions = (
+			busy && state.tracks.length > 0 ? buildNasActions(withoutBackups(state)) : []
+		).map(handled);
 		const actions = allActions.filter((a) => !(a.kind === "delete" && hidden(a.rel)));
-		const allMissing = state.tutorial ? [] : NOT_IN_LIBRARY;
+		const allMissing = state.tutorial ? [] : NAS_ONLY.map(handled);
 		const missing = allMissing.filter((m) => !hidden(m.rel));
 		const hiddenPaths = new Set(
 			[
@@ -1876,6 +1868,10 @@ function syncCommands(state: State): Record<string, Command> {
 					error: null,
 					toPull: scan?.pull.missing.length ?? 0,
 					toPush: scan?.plan.actions.length ?? 0,
+					needsYou:
+						target.id === NAS_TARGET_ID && state.home.kind !== "none" && !state.tutorial
+							? (scan?.plan.actions.filter((a) => a.handling?.how === "needsYou").length ?? 0)
+							: null,
 				};
 			}),
 			queued: [],

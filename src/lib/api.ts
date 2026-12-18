@@ -1541,6 +1541,29 @@ export interface Resolution {
 	fields: Record<string, Side>;
 }
 
+/** Why a change on the Remote Library waits for a person (`NeedsYou` in `auto_files.rs`). */
+const needsYouReasonSchema = z.enum([
+	"changedOnBoth",
+	"sameTagChanged",
+	"noEarlierSync",
+	"otherPlace",
+	"duplicate",
+	"removedFromLibrary",
+	"bringIn",
+	"systemFile",
+	"emptied",
+]);
+export type NeedsYouReason = z.infer<typeof needsYouReasonSchema>;
+
+/** What becomes of a planned change on the Remote Library when nobody presses Sync. */
+const handlingSchema = z.discriminatedUnion("how", [
+	z.object({ how: z.literal("automatic") }),
+	z.object({ how: z.literal("needsYou"), why: needsYouReasonSchema }),
+	/** Nothing to decide: it is on its way here, or ignored. */
+	z.object({ how: z.literal("leftAlone") }),
+]);
+export type Handling = z.infer<typeof handlingSchema>;
+
 const actionSchema = z.object({
 	id: int,
 	targetId: int,
@@ -1562,6 +1585,8 @@ const actionSchema = z.object({
 	duplicateOf: int.nullable(),
 	/** Sidecar only: a macOS `._` file on the destination, or in the library (`rel` below it). */
 	place: z.enum(["destination", "library"]).nullable(),
+	/** `null` on every destination but the Remote Library. */
+	handling: handlingSchema.nullable(),
 });
 export type SyncAction = z.infer<typeof actionSchema>;
 
@@ -1617,7 +1642,11 @@ export async function syncApply(
 const remoteFileSchema = z.object({ rel: z.array(z.string()), size: int });
 export type RemoteFile = z.infer<typeof remoteFileSchema> & { otherFormat?: string | null };
 
-const missingFileSchema = remoteFileSchema.extend({ otherFormat: z.string().nullable() });
+const missingFileSchema = remoteFileSchema.extend({
+	otherFormat: z.string().nullable(),
+	/** `null` on every destination but the Remote Library. */
+	handling: handlingSchema.nullable(),
+});
 
 /** The pull side of a read: audio files on the destination that the library does not have. */
 const pullScanSchema = z.object({
@@ -1663,6 +1692,8 @@ const scanSummarySchema = z.object({
 	error: z.string().nullable(),
 	toPull: int,
 	toPush: int,
+	/** How many files wait for a person; `null` on every destination but the Remote Library. */
+	needsYou: int.nullable(),
 });
 export type ScanSummary = z.infer<typeof scanSummarySchema>;
 
@@ -1793,6 +1824,8 @@ export const syncProgressSchema = z.object({
 	/** Files that went wrong so far in this run. */
 	failed: int,
 	current: z.string(),
+	/** The Remote Library's songs syncing on their own, not a sync someone started. */
+	automatic: z.boolean(),
 });
 
 export type SyncProgress = z.infer<typeof syncProgressSchema>;

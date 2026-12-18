@@ -287,6 +287,7 @@ mod tests {
                 version: None,
             },
             other_format: None,
+            handling: None,
         }
     }
 

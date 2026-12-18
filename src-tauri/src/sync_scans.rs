@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Error;
 use crate::scan;
+use crate::sync::auto_files::{self, Handling, SharedSongs};
 use crate::sync::{Item, Kind, Known, Remote, TargetPlan};
 use crate::sync_ignore::{IgnoreList, Ignores};
 
@@ -43,55 +44,62 @@ const PLANS_KEPT_PER_TARGET: usize = 3;
 
 pub const OUT_OF_DATE: &str = "this review is out of date: review the changes again";
 
-/// The library as a plan saw it: which tracks there were, and a hash of what the plan used of
-/// them (paths, sizes, modification times, fingerprints, missing state). Tracks added later
-/// (e.g. pulled in the same sync) do not count; the planned ones changing does.
+/// The library as a plan saw it: a hash for each track of what the plan used of it (path, size,
+/// modification time, fingerprint, missing state), and one of the streamed songs' places. Tracks
+/// added later (e.g. pulled in the same sync) do not count; the planned ones changing does.
 #[derive(Debug, Clone)]
 pub struct LibraryDigest {
-    track_ids: HashSet<i64>,
-    hash: u64,
+    tracks: HashMap<i64, u64>,
+    streamed: u64,
 }
 
 impl LibraryDigest {
     pub fn of(items: &[Item], known: &HashMap<Vec<String>, Known>) -> Self {
-        let track_ids = items
+        let mut hashers: HashMap<i64, DefaultHasher> = HashMap::new();
+        for item in items {
+            (&item.rel, item.size, item.modified, &item.identity)
+                .hash(hashers.entry(item.track_id).or_default());
+        }
+        for (rel, k) in known {
+            (rel, k.missing, k.in_grace, k.streamed).hash(hashers.entry(k.track_id).or_default());
+        }
+        let mut places: Vec<&Vec<String>> = known
             .iter()
-            .map(|i| i.track_id)
-            .chain(known.values().map(|k| k.track_id))
+            .filter(|(_, k)| k.streamed)
+            .map(|(rel, _)| rel)
             .collect();
-        let hash = Self::hash(items, known, &track_ids);
-        Self { track_ids, hash }
+        places.sort_unstable();
+        let mut streamed = DefaultHasher::new();
+        places.hash(&mut streamed);
+        Self {
+            tracks: hashers
+                .into_iter()
+                .map(|(id, hasher)| (id, hasher.finish()))
+                .collect(),
+            streamed: streamed.finish(),
+        }
     }
 
-    pub fn still_matches(&self, items: &[Item], known: &HashMap<Vec<String>, Known>) -> bool {
-        Self::hash(items, known, &self.track_ids) == self.hash
+    /// Whether every planned track is as the plan saw it in `now`, the library of this moment.
+    pub fn still_matches(&self, now: &Self) -> bool {
+        self.streamed == now.streamed && self.changed(now).is_empty()
     }
 
-    fn hash(items: &[Item], known: &HashMap<Vec<String>, Known>, track_ids: &HashSet<i64>) -> u64 {
+    /// The planned tracks that are not as the plan saw them.
+    pub fn changed(&self, now: &Self) -> HashSet<i64> {
+        self.tracks
+            .iter()
+            .filter(|(id, hash)| now.tracks.get(id) != Some(hash))
+            .map(|(id, _)| *id)
+            .collect()
+    }
+
+    /// One number for all of it.
+    fn whole(&self) -> u64 {
+        let mut tracks: Vec<(&i64, &u64)> = self.tracks.iter().collect();
+        tracks.sort_unstable();
         let mut hasher = DefaultHasher::new();
-        let mut planned_items: Vec<&Item> = items
-            .iter()
-            .filter(|i| track_ids.contains(&i.track_id))
-            .collect();
-        planned_items.sort_by(|a, b| a.rel.cmp(&b.rel));
-        for item in planned_items {
-            (
-                item.track_id,
-                &item.rel,
-                item.size,
-                item.modified,
-                &item.identity,
-            )
-                .hash(&mut hasher);
-        }
-        let mut planned_known: Vec<(&Vec<String>, &Known)> = known
-            .iter()
-            .filter(|(_, k)| k.streamed || track_ids.contains(&k.track_id))
-            .collect();
-        planned_known.sort_by(|a, b| a.0.cmp(b.0));
-        for (rel, k) in planned_known {
-            (rel, k.track_id, k.missing, k.in_grace, k.streamed).hash(&mut hasher);
-        }
+        (tracks, self.streamed).hash(&mut hasher);
         hasher.finish()
     }
 }
@@ -145,7 +153,7 @@ impl LibraryHash {
         present: &[(String, i64)],
     ) -> Self {
         let mut hasher = DefaultHasher::new();
-        library.hash.hash(&mut hasher);
+        library.whole().hash(&mut hasher);
         let mut synced: Vec<(&i64, &i64)> = synced_at.iter().collect();
         synced.sort_unstable();
         synced.hash(&mut hasher);
@@ -169,6 +177,8 @@ pub struct MissingFile {
     pub file: Remote,
     /// Extension of a library track with the same name but another format (e.g. `flac`).
     pub other_format: Option<String>,
+    /// On the Remote Library, what becomes of it without anyone asking ([`auto_files::mark`]).
+    pub handling: Option<Handling>,
 }
 
 /// The pull side of one read: what the destination holds that the library lacks.
@@ -216,11 +226,14 @@ pub struct ScanSummary {
     pub to_pull: usize,
     /// Uploads, replaces, moves and deletes.
     pub to_push: usize,
+    /// On the Remote Library, whose songs sync on their own: the files waiting for a person.
+    pub needs_you: Option<usize>,
 }
 
 impl ScanSummary {
-    /// The counts of a read, without the destination-only files `ignored` hides.
-    fn of(scan: &TargetScan, ignored: &IgnoreList) -> Self {
+    /// The counts of a read, without the destination-only files `ignored` hides. `said` is what
+    /// the shared library says about its songs, when the destination is the Remote Library.
+    fn of(scan: &TargetScan, ignored: &IgnoreList, said: Option<&SharedSongs>) -> Self {
         let (missing, actions) = ignored.counts(scan);
         let incoming = scan
             .plan
@@ -235,6 +248,7 @@ impl ScanSummary {
             error: scan.plan.error.clone().or_else(|| scan.pull.error.clone()),
             to_pull: missing + incoming,
             to_push: actions - incoming,
+            needs_you: said.map(|said| auto_files::waiting(&scan.plan, said, ignored)),
         }
     }
 }
@@ -369,13 +383,18 @@ impl ScanStore {
         self.latest.get(&id)
     }
 
-    /// What every latest read comes to, counted without the files `ignores` hides.
-    pub fn status(&self, ignores: &Ignores) -> ScanStatus {
+    /// What every latest read comes to, counted without the files `ignores` hides. `home` is the
+    /// Remote Library and what the shared library says about its songs.
+    pub fn status(&self, ignores: &Ignores, home: Option<(TargetId, &SharedSongs)>) -> ScanStatus {
         let none = IgnoreList::default();
         let mut scans: Vec<ScanSummary> = self
             .latest
             .values()
-            .map(|scan| ScanSummary::of(scan, ignores.get(&scan.target_id).unwrap_or(&none)))
+            .map(|scan| {
+                let said = home.filter(|(id, _)| *id == scan.target_id);
+                let list = ignores.get(&scan.target_id).unwrap_or(&none);
+                ScanSummary::of(scan, list, said.map(|(_, said)| said))
+            })
             .collect();
         scans.sort_by_key(|s| s.target_id);
         ScanStatus {
@@ -404,6 +423,38 @@ impl ScanStore {
         self.latest.retain(|id, _| !changed.contains(id));
         self.stamps.retain(|id, _| !changed.contains(id));
         Ok(taken)
+    }
+
+    /// The plan of the latest read of a destination, while it is fresh.
+    pub fn latest_plan(&self, id: TargetId, now: UnixSeconds) -> Option<&StoredPlan> {
+        let plan = self.plans.get(&self.latest.get(&id)?.plan_id)?;
+        (now - plan.scanned_at <= MAX_PLAN_AGE_SECS).then_some(plan)
+    }
+
+    /// Takes actions the app carried out on its own out of a plan and the read shown for it, so
+    /// the rest stays there to review while a run goes on. The destination changed, so its next
+    /// read is a full one.
+    pub fn settle(&mut self, plan: &PlanId, done: &HashSet<u32>) {
+        let Some(stored) = self.plans.get_mut(plan) else {
+            return;
+        };
+        for action in stored.plan.actions.iter().filter(|a| done.contains(&a.id)) {
+            if let Some(track) = action.track_id {
+                stored.library.tracks.remove(&track);
+            }
+        }
+        stored.plan.actions.retain(|a| !done.contains(&a.id));
+        self.stamps.remove(&stored.target_id);
+        if let Some(latest) = self.latest.get_mut(&stored.target_id)
+            && latest.plan_id == *plan
+        {
+            latest.plan.actions.retain(|a| !done.contains(&a.id));
+        }
+    }
+
+    /// Whether a destination is waiting to be read.
+    pub fn has_queued(&self) -> bool {
+        !self.queue.is_empty()
     }
 
     /// Drops expired plans and keeps the newest few per destination.
@@ -497,6 +548,7 @@ pub fn missing_files(remote: &[Remote], root: &Path, known: &KnownLibrary) -> Ve
             MissingFile {
                 file: file.clone(),
                 other_format,
+                handling: None,
             }
         })
         .collect()
@@ -505,6 +557,7 @@ pub fn missing_files(remote: &[Remote], root: &Path, known: &KnownLibrary) -> Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sync::Action;
 
     fn item(track_id: i64, rel: &str, size: u64) -> Item {
         Item {
@@ -570,7 +623,7 @@ mod tests {
         let before = vec![item(1, "a/one.mp3", 10)];
         let digest = LibraryDigest::of(&before, &HashMap::new());
         let after = vec![item(1, "a/one.mp3", 10), item(2, "b/pulled.mp3", 20)];
-        assert!(digest.still_matches(&after, &HashMap::new()));
+        assert!(digest.still_matches(&LibraryDigest::of(&after, &HashMap::new())));
     }
 
     struct DigestCase {
@@ -608,7 +661,7 @@ mod tests {
         ];
         for case in cases {
             assert!(
-                !digest.still_matches(&case.after, &HashMap::new()),
+                !digest.still_matches(&LibraryDigest::of(&case.after, &HashMap::new())),
                 "{}",
                 case.name
             );
@@ -627,7 +680,7 @@ mod tests {
             },
         )]);
         let digest = LibraryDigest::of(&[], &known);
-        assert!(!digest.still_matches(&[item(1, "a/one.mp3", 10)], &known));
+        assert!(!digest.still_matches(&LibraryDigest::of(&[item(1, "a/one.mp3", 10)], &known)));
     }
 
     #[test]
@@ -714,6 +767,38 @@ mod tests {
     }
 
     #[test]
+    fn what_was_carried_out_leaves_the_plan_and_the_read_shown_for_it() {
+        let action = |id: u32| Action {
+            id,
+            track_id: Some(i64::from(id)),
+            ..Action::new(1, Kind::Upload, &[format!("{id}.mp3")])
+        };
+        let items = [item(1, "1.mp3", 10), item(2, "2.mp3", 10)];
+        let mut store = ScanStore::default();
+        let id = stored(&mut store, 1, 100);
+        let kept = store.plans.get_mut(&id).expect("plan");
+        kept.plan.actions = vec![action(1), action(2)];
+        kept.library = LibraryDigest::of(&items, &HashMap::new());
+        store.latest.get_mut(&1).expect("read").plan.actions = vec![action(1), action(2)];
+
+        store.settle(&id, &HashSet::from([1]));
+
+        let left = |plan: &TargetPlan| plan.actions.iter().map(|a| a.id).collect::<Vec<_>>();
+        assert_eq!(left(&store.latest(1).expect("read").plan), [2]);
+        let kept = store.latest_plan(1, 101).expect("plan");
+        assert_eq!(left(&kept.plan), [2]);
+        // The song that was sent may change now; the one still planned may not.
+        let now = |sent: u64, planned: u64| {
+            let items = [item(1, "1.mp3", sent), item(2, "2.mp3", planned)];
+            LibraryDigest::of(&items, &HashMap::new())
+        };
+        assert!(kept.library.still_matches(&now(11, 10)));
+        assert!(!kept.library.still_matches(&now(10, 11)));
+        // The destination changed: a quick read may not keep the rest of the plan for it.
+        assert!(!store.confirm(1, stamp(1, 1), 102));
+    }
+
+    #[test]
     fn only_a_few_plans_are_kept_per_target() {
         let mut store = ScanStore::default();
         let oldest = stored(&mut store, 1, 100);
@@ -732,7 +817,7 @@ mod tests {
         store.forget(1);
         assert!(store.latest(1).is_none());
         assert!(store.take(&[id], 100).is_err());
-        assert_eq!(store.status(&Ignores::default()).scanning, None);
+        assert_eq!(store.status(&Ignores::default(), None).scanning, None);
     }
 
     #[test]
@@ -741,7 +826,10 @@ mod tests {
         store.enqueue(&[1, 2, 3], false, ReadDepth::Quick);
         store.enqueue(&[2], false, ReadDepth::Quick);
         store.enqueue(&[3], true, ReadDepth::Quick);
-        assert_eq!(store.status(&Ignores::default()).queued, vec![3, 1, 2]);
+        assert_eq!(
+            store.status(&Ignores::default(), None).queued,
+            vec![3, 1, 2]
+        );
     }
 
     #[test]
@@ -817,7 +905,7 @@ mod tests {
                     case.name
                 );
                 assert_eq!(
-                    store.status(&Ignores::default()).scanning,
+                    store.status(&Ignores::default(), None).scanning,
                     None,
                     "{}",
                     case.name
@@ -826,7 +914,7 @@ mod tests {
                 assert!(store.take(&[id], now + 1).is_ok(), "{}", case.name);
             } else {
                 assert_eq!(
-                    store.status(&Ignores::default()).scanning,
+                    store.status(&Ignores::default(), None).scanning,
                     Some(1),
                     "{}",
                     case.name
@@ -935,7 +1023,7 @@ mod tests {
     fn summary_splits_pull_and_push() {
         let mut store = ScanStore::default();
         stored(&mut store, 1, 100);
-        let summary = &store.status(&Ignores::default()).scans[0];
+        let summary = &store.status(&Ignores::default(), None).scans[0];
         assert_eq!((summary.to_pull, summary.to_push), (0, 0));
     }
 }

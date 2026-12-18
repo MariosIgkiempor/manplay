@@ -537,6 +537,48 @@ pub fn shared_path(conn: &Connection, fp: &str) -> Result<Option<RelPath>, Error
     Ok(get(F_PATH)?.as_ref().and_then(RelPath::from_value))
 }
 
+/// What the shared library says about one song's file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SharedFile {
+    /// Where it is, or was; `None` when no device said, or the path is not one a file can have.
+    pub path: Option<RelPath>,
+    /// `false` when it was removed on purpose.
+    pub present: bool,
+}
+
+/// What the shared library says about every song's file, by audio. A song nobody has written
+/// about is not in it.
+pub fn shared_files(conn: &Connection) -> Result<HashMap<String, SharedFile>, Error> {
+    let mut stmt = conn.prepare(
+        "SELECT p.id, p.val, l.val FROM op_state p
+         LEFT JOIN op_state l ON l.e = p.e AND l.id = p.id AND l.f = ?3
+         WHERE p.e = ?1 AND p.f = ?2",
+    )?;
+    let rows = stmt.query_map(params![E_FILE, F_PRESENT, F_PATH], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, Option<String>>(2)?,
+        ))
+    })?;
+    let mut out = HashMap::new();
+    for row in rows {
+        let (fp, present, path) = row?;
+        let path = path
+            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+            .as_ref()
+            .and_then(RelPath::from_value);
+        out.insert(
+            fp,
+            SharedFile {
+                path,
+                present: present != "false",
+            },
+        );
+    }
+    Ok(out)
+}
+
 /// Where the shared library last said the song with audio `fp` was, whether or not it says the
 /// song is there now. A song another device removed has no place by [`shared_path`], yet the
 /// destination may still hold its file.

@@ -31,6 +31,14 @@ const ANALYSIS_REFRESH_EVERY = 10;
 /** Show downloaded waveforms in the lists every this many files. */
 const WAVEFORM_REFRESH_EVERY = 40;
 
+/** What the jobs card calls a sync: one someone started, or songs going on their own. */
+const syncTitle = (name: string | undefined, automatic: boolean) =>
+	automatic
+		? `Songs with ${name ?? "the Remote Library"}`
+		: name === undefined
+			? "Sync"
+			: `Sync to ${name}`;
+
 /** Subscribes to a backend event for as long as the provider is mounted. */
 function useEvent<T>(
 	subscribe: (listener: (payload: T) => void) => Promise<() => void>,
@@ -77,7 +85,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
 				{
 					id,
 					kind: "sync",
-					title: name ? `Sync to ${name}` : "Sync",
+					title: syncTitle(name, p.automatic),
 					done: p.done,
 					total: p.total,
 					failed: p.failed,
