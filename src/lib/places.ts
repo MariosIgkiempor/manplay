@@ -4,14 +4,13 @@ import { targetShortName } from "#/lib/api.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
 import { useSyncTargets } from "#/lib/queries.ts";
 import { useImportFolders } from "#/lib/use-import.ts";
-import { useRekordbox } from "#/lib/use-rekordbox.ts";
 import { useUsbDrives } from "#/lib/use-usb.ts";
 
 /** Kinds of export destination that can be added. */
-export const DESTINATION_SERVICES = ["tailscale", "r2", "rekordbox", "usb"] as const;
+export const DESTINATION_SERVICES = ["tailscale", "r2"] as const;
 export type DestinationService = (typeof DESTINATION_SERVICES)[number];
 
-/** One import source or export destination, as its page and the pickers name it. */
+/** One import source, export destination or piece of DJ gear, as its page and the pickers name it. */
 export type PlaceKey =
 	| `target:${number}`
 	| "rekordbox"
@@ -19,7 +18,8 @@ export type PlaceKey =
 	| `import:${number}`
 	| "add";
 
-export type PlaceSection = "import" | "export";
+/** The sidebar's groups of places: Import and Export under Sync, and DJ gear. */
+export type PlaceSection = "import" | "export" | "gear";
 
 export interface PlaceOption {
 	key: PlaceKey;
@@ -32,35 +32,38 @@ export interface PlaceOption {
 export function useExportPlaces(): PlaceOption[] {
 	const navigate = useNavigate();
 	const targets = useSyncTargets().data ?? [];
-	const rekordbox = useRekordbox().status.data;
+	return targets.map(
+		(t): PlaceOption => ({
+			key: `target:${t.id}`,
+			label: targetShortName(t),
+			brand: t.service.kind === "r2" ? "cloudflare" : "tailscale",
+			go: () => void navigate({ to: "/export/$targetId", params: { targetId: t.id } }),
+		}),
+	);
+}
+
+/**
+ * Every piece of DJ gear, in sidebar order: the drives plugged in now, then the rekordbox file,
+ * which is listed before it is set up so it can be set up from there.
+ */
+export function useGearPlaces(): PlaceOption[] {
+	const navigate = useNavigate();
 	const drives = useUsbDrives().data ?? [];
 	return [
-		...targets.map(
-			(t): PlaceOption => ({
-				key: `target:${t.id}`,
-				label: targetShortName(t),
-				brand: t.service.kind === "r2" ? "cloudflare" : "tailscale",
-				go: () => void navigate({ to: "/export/$targetId", params: { targetId: t.id } }),
-			}),
-		),
-		...(rekordbox?.path
-			? [
-					{
-						key: "rekordbox",
-						label: "rekordbox XML",
-						brand: "rekordbox",
-						go: () => void navigate({ to: "/export/rekordbox" }),
-					} satisfies PlaceOption,
-				]
-			: []),
 		...drives.map(
 			(d): PlaceOption => ({
 				key: `usb:${d.mount}`,
 				label: d.name,
 				brand: "usb",
-				go: () => void navigate({ to: "/export/usb", search: { mount: d.mount } }),
+				go: () => void navigate({ to: "/usb", search: { mount: d.mount } }),
 			}),
 		),
+		{
+			key: "rekordbox",
+			label: "rekordbox XML",
+			brand: "rekordbox",
+			go: () => void navigate({ to: "/rekordbox" }),
+		},
 	];
 }
 

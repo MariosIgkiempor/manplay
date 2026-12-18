@@ -9,6 +9,7 @@ import {
 	PanelLeft,
 	Settings,
 	Upload,
+	Usb,
 } from "lucide-react";
 import {
 	createContext,
@@ -26,6 +27,7 @@ import {
 	SidebarLibraryChanges,
 	SidebarRecentlyDeleted,
 } from "#/components/sidebar-deleted.tsx";
+import { SidebarGear } from "#/components/sidebar-gear.tsx";
 import { SidebarHighlight } from "#/components/sidebar-highlight.tsx";
 import { RowCount, SectionLabel } from "#/components/sidebar-parts.tsx";
 import { SidebarPlaylists } from "#/components/sidebar-playlists.tsx";
@@ -141,7 +143,15 @@ function NavLink({
 	count,
 	...props
 }: {
-	to: "/" | "/files" | "/import" | "/export" | "/metadata" | "/settings" | "/getting-started";
+	to:
+		| "/"
+		| "/files"
+		| "/import"
+		| "/export"
+		| "/usb"
+		| "/metadata"
+		| "/settings"
+		| "/getting-started";
 	label: string;
 	icon: ReactNode;
 	/** A dot or pill at the end of the row (on the icon when collapsed). */
@@ -188,8 +198,11 @@ function TutorialRow() {
 	);
 }
 
-/** Folded away, Import and Export are plain icons; otherwise they live in the Sync section. */
-function RailSyncLinks({ syncing }: { syncing: boolean }) {
+/**
+ * Folded away, Import, Export and USB drives are plain icons; otherwise they live in the Sync and
+ * DJ gear sections.
+ */
+function RailPlaceLinks({ syncing }: { syncing: boolean }) {
 	const clashes = (useClashes().data?.length ?? 0) > 0;
 	return (
 		<>
@@ -206,6 +219,7 @@ function RailSyncLinks({ syncing }: { syncing: boolean }) {
 					)
 				}
 			/>
+			<NavLink to="/usb" label="USB drives" icon={<Usb />} />
 		</>
 	);
 }
@@ -362,7 +376,7 @@ export function Sidebar() {
 					<NavLink to="/" label="Library" icon={<Library />} count={songCount} />
 					<NavLink to="/files" label="Files" icon={<FolderTree />} />
 					<NavLink to="/metadata" label="Metadata" icon={<Database />} />
-					{collapsed && <RailSyncLinks syncing={syncing} />}
+					{collapsed && <RailPlaceLinks syncing={syncing} />}
 				</nav>
 				{collapsed ? (
 					<div className="flex-1" />
@@ -374,6 +388,7 @@ export function Sidebar() {
 						className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1"
 					>
 						<SidebarSync />
+						<SidebarGear />
 						<section {...LIST_GROUP} {...DROP_HOLD} className="mt-4 space-y-0.5">
 							<SectionLabel>Organise</SectionLabel>
 							<OrganiseGroups />

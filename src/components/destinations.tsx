@@ -1,26 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { FolderOpen, FolderSync, Plus, Trash2, Upload } from "lucide-react";
+import { FolderSync, Plus, Trash2, Upload } from "lucide-react";
 import type { ReactNode } from "react";
 import { BackupMark, BackupNowButton } from "#/components/backup-view.tsx";
 import { FrameSection } from "#/components/frame.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { PlaceFill, PlaceRow, type PlaceRowProps } from "#/components/place-row.tsx";
-import { RekordboxExportButton } from "#/components/rekordbox-view.tsx";
 import { useRemoveDestination } from "#/components/remove-destination.tsx";
 import { LibraryBadge } from "#/components/shared-library.tsx";
 import { SyncButton } from "#/components/sync-flow.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
-import { type SyncTarget, tailscaleStatus, targetShortName, type UsbDrive } from "#/lib/api.ts";
+import { type SyncTarget, tailscaleStatus, targetShortName } from "#/lib/api.ts";
 import { backupStanding } from "#/lib/backup-status.ts";
-import { formatBytes, timeAgo } from "#/lib/format.ts";
+import { timeAgo } from "#/lib/format.ts";
 import { baseName } from "#/lib/fs-path.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { useBackup, useSyncHistory, useSyncTargets, useTracks } from "#/lib/queries.ts";
-import { useRekordbox } from "#/lib/use-rekordbox.ts";
-import { useUsbDrives } from "#/lib/use-usb.ts";
 import { cn } from "#/lib/utils.ts";
 
 const plural = (n: number, one: string, many: string) =>
@@ -170,87 +167,11 @@ function RemoteLibraryRow({ target, librarySize, onRemove }: TargetRowProps) {
 	);
 }
 
-function RekordboxRow() {
-	const navigate = useNavigate();
-	const { status, choose, stop } = useRekordbox();
-	const s = status.data;
-	if (!s?.path) {
-		return null;
-	}
-	let line: ReactNode =
-		s.exportedAt === null ? "Not exported yet" : `Exported ${timeAgo(s.exportedAt)}`;
-	if (s.error) {
-		line = <ErrorLine compact>{s.error}</ErrorLine>;
-	}
-	return (
-		<PlaceRow
-			brand="rekordbox"
-			name="rekordbox XML"
-			where={baseName(s.path)}
-			whereTitle={s.path}
-			fill={
-				<div className="text-muted-foreground text-xs tabular-nums">
-					{plural(s.playlists, "playlist", "playlists")}, {plural(s.tracks, "song", "songs")}
-				</div>
-			}
-			status={line}
-			action={<RekordboxExportButton size="sm" variant="outline" />}
-			open={() => void navigate({ to: "/export/rekordbox" })}
-			menu={[
-				{ label: "Change location…", icon: <FolderOpen />, onSelect: () => choose.mutate() },
-				{
-					label: "Remove",
-					icon: <Trash2 />,
-					destructive: true,
-					onSelect: () => stop.mutate(),
-				},
-			]}
-		/>
-	);
-}
-
-function UsbRow({ drive }: { drive: UsbDrive }) {
-	const navigate = useNavigate();
-	const open = () => void navigate({ to: "/export/usb", search: { mount: drive.mount } });
-	const used = drive.totalBytes - drive.freeBytes;
-	return (
-		<PlaceRow
-			brand="usb"
-			name={drive.name}
-			where={[
-				"CDJ USB",
-				drive.filesystem.toUpperCase(),
-				drive.hasLibrary ? "" : "no rekordbox library yet",
-				drive.writable ? "" : "read-only",
-			]
-				.filter(Boolean)
-				.join(", ")}
-			fill={
-				<PlaceFill
-					value={used}
-					total={drive.totalBytes}
-					label={`${formatBytes(drive.freeBytes)} free`}
-				/>
-			}
-			status="Plugged in"
-			action={
-				<Button size="sm" variant="outline" onClick={open}>
-					Browse
-				</Button>
-			}
-			open={open}
-			menu={[]}
-		/>
-	);
-}
-
-/** Every export destination in one list: sync folders, the rekordbox file, plugged-in drives. */
+/** Every export destination in one list: Tailscale folders and R2 buckets. */
 export function Destinations() {
 	const navigate = useNavigate();
 	const targets = useSyncTargets();
 	const tracks = useTracks();
-	const drives = useUsbDrives();
-	const rekordbox = useRekordbox().status;
 	const removal = useRemoveDestination();
 	const add = () => void navigate({ to: "/export/add", search: {} });
 	// A destination removed or added slides the others into their new places.
@@ -263,7 +184,7 @@ export function Destinations() {
 
 	return (
 		<Loaded
-			queries={[targets, drives, rekordbox, tracks]}
+			queries={[targets, tracks]}
 			what="destinations"
 			placeholder={
 				<FrameSection title="Destinations" action={addButton}>
@@ -271,10 +192,9 @@ export function Destinations() {
 				</FrameSection>
 			}
 		>
-			{(list, plugged, status, library) => {
-				const count = list.length + plugged.length + (status.path ? 1 : 0);
+			{(list, library) => {
 				// Nothing to list: the page's empty state stands alone, as on every other page.
-				if (count === 0) {
+				if (list.length === 0) {
 					return (
 						<>
 							{removal.error && <ErrorLine>{String(removal.error)}</ErrorLine>}
@@ -287,7 +207,7 @@ export function Destinations() {
 									</Button>
 								}
 							>
-								A Tailscale folder, an R2 bucket, a rekordbox file or a USB drive.
+								A Tailscale folder or an R2 bucket.
 							</EmptyState>
 							{removal.dialog}
 						</>
@@ -309,10 +229,6 @@ export function Destinations() {
 										librarySize={library.length}
 										onRemove={() => removal.ask(t)}
 									/>
-								))}
-								<RekordboxRow />
-								{plugged.map((d) => (
-									<UsbRow key={d.mount} drive={d} />
 								))}
 							</div>
 							{removal.dialog}

@@ -7,23 +7,18 @@ import { HistoryList } from "#/components/history-list.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, Page } from "#/components/page.tsx";
 import { type OverviewTab, OverviewTabs, PlaceSettingsGroup } from "#/components/place-page.tsx";
-import { RekordboxSourceSettings } from "#/components/rekordbox-source.tsx";
 import { StatusIcon } from "#/components/status-icon.tsx";
 import { SyncButton } from "#/components/sync-flow.tsx";
 import { DestinationSettings } from "#/components/target-page.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import { DriveSettings } from "#/components/usb-drives.tsx";
 import { useSyncActions } from "#/context/sync-actions-context.ts";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
-import { type SyncTarget, targetShortName, type UsbDrive } from "#/lib/api.ts";
-import { useDestinationCount } from "#/lib/destination-count.ts";
+import { type SyncTarget, targetShortName } from "#/lib/api.ts";
 import { syncedByHand } from "#/lib/destination-role.ts";
-import { activityEntries, mergedHistory, syncEntries } from "#/lib/history.ts";
+import { syncEntries } from "#/lib/history.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
-import { useActivity, useSyncHistory, useSyncTargets, useTracks } from "#/lib/queries.ts";
-import { useRekordbox } from "#/lib/use-rekordbox.ts";
-import { useUsbDrives } from "#/lib/use-usb.ts";
+import { useSyncHistory, useSyncTargets, useTracks } from "#/lib/queries.ts";
 
 export const Route = createFileRoute("/export/")({ component: ExportPage });
 
@@ -62,7 +57,7 @@ function ExportPage() {
 	const { start } = useSyncActions();
 	const targets = useSyncTargets();
 	const targetCount = syncedByHand(targets.data ?? []).length;
-	const destinationCount = useDestinationCount();
+	const destinationCount = targets.data?.length;
 	const busy = progress.size > 0;
 
 	return (
@@ -105,40 +100,24 @@ function ExportPage() {
 	);
 }
 
-/** Every sync and rekordbox export, newest first, each run marked with where it went. */
+/** Every sync, newest first, each run marked with where it went. */
 function ExportHistory() {
 	const syncs = useSyncHistory();
-	const rekordbox = useActivity("rekordbox");
 	return (
-		<Loaded queries={[syncs, rekordbox]} what="the export history">
-			{(runs, exports) => (
-				<HistoryList
-					marked
-					entries={mergedHistory(syncEntries(runs), activityEntries(exports, "rekordbox"))}
-					empty="Nothing exported yet"
-				/>
-			)}
+		<Loaded queries={[syncs]} what="the sync history">
+			{(runs) => <HistoryList marked entries={syncEntries(runs)} empty="Nothing synced yet" />}
 		</Loaded>
 	);
 }
 
-/** Every destination's settings, one after the other: synced folders, the rekordbox file, drives. */
+/** Every destination's settings, one after the other. */
 function ExportSettings() {
 	const targets = useSyncTargets();
-	const rekordbox = useRekordbox().status;
-	const drives = useUsbDrives();
 	// A destination added or removed slides the others' settings into their new places.
 	const moveGroups = useListMotion();
 	return (
-		<Loaded queries={[targets, rekordbox, drives]} what="destinations">
-			{(targetList, status, driveList) => (
-				<SettingsGroups
-					targets={targetList}
-					rekordbox={status.path}
-					drives={driveList}
-					moveGroups={moveGroups}
-				/>
-			)}
+		<Loaded queries={[targets]} what="destinations">
+			{(list) => <SettingsGroups targets={list} moveGroups={moveGroups} />}
 		</Loaded>
 	);
 }
@@ -146,17 +125,13 @@ function ExportSettings() {
 /** The settings of each destination once they are read; the way to add one when there are none. */
 function SettingsGroups({
 	targets,
-	rekordbox,
-	drives,
 	moveGroups,
 }: {
 	targets: readonly SyncTarget[];
-	rekordbox: string | null;
-	drives: readonly UsbDrive[];
 	moveGroups: (list: HTMLElement | null) => (() => void) | undefined;
 }) {
 	const navigate = useNavigate();
-	if (targets.length === 0 && !rekordbox && drives.length === 0) {
+	if (targets.length === 0) {
 		return (
 			<EmptyState
 				icon={<Settings2 />}
@@ -182,27 +157,6 @@ function SettingsGroups({
 					onOpen={() => void navigate({ to: "/export/$targetId", params: { targetId: t.id } })}
 				>
 					<DestinationSettings target={t} />
-				</PlaceSettingsGroup>
-			))}
-			{rekordbox && (
-				<PlaceSettingsGroup
-					brand="rekordbox"
-					title="rekordbox XML"
-					detail={rekordbox}
-					onOpen={() => void navigate({ to: "/export/rekordbox" })}
-				>
-					<RekordboxSourceSettings />
-				</PlaceSettingsGroup>
-			)}
-			{drives.map((d) => (
-				<PlaceSettingsGroup
-					key={d.mount}
-					brand="usb"
-					title={d.name}
-					detail={d.mount}
-					onOpen={() => void navigate({ to: "/export/usb", search: { mount: d.mount } })}
-				>
-					<DriveSettings drive={d} />
 				</PlaceSettingsGroup>
 			))}
 		</div>

@@ -1,4 +1,3 @@
-import { useNavigate } from "@tanstack/react-router";
 import { Copy, FolderOpen, History, Settings2, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { DestinationHeader, SettingLabel } from "#/components/destination-header.tsx";
@@ -89,32 +88,6 @@ function FileFigures({ status }: { status: RekordboxStatus | undefined }) {
 	);
 }
 
-/** The rekordbox file's settings on their own, for the Export page's Settings of every destination. */
-export function RekordboxSourceSettings() {
-	const { status, choose, stop } = useRekordbox();
-	const path = status.data?.path ?? null;
-	return (
-		<>
-			<RekordboxSettings
-				path={path}
-				chooseButton={
-					<Button
-						size="sm"
-						variant="outline"
-						onClick={() => choose.mutate()}
-						disabled={choose.isPending}
-					>
-						<FolderOpen /> {path === null ? "Choose location…" : "Change…"}
-					</Button>
-				}
-				onStop={() => stop.mutate()}
-				stopping={stop.isPending}
-			/>
-			<MutationErrors mutations={[choose, stop]} />
-		</>
-	);
-}
-
 function RekordboxSettings({
 	path,
 	chooseButton,
@@ -187,11 +160,25 @@ function RekordboxHistory() {
 	);
 }
 
-/** The rekordbox XML destination, laid out like a USB drive: header, then History and Settings. */
+/**
+ * The page's tab. It opens on Settings while no file is chosen, where it is set up, and stays
+ * there once one is, so the setup steps are still in view.
+ */
+function usePageTab(status: RekordboxStatus | undefined): [Tab, (tab: Tab) => void] {
+	const [settled, setTab] = useState<Tab | null>(null);
+	if (settled === null && status !== undefined) {
+		setTab(status.path === null ? "settings" : "history");
+	}
+	return [settled ?? "history", setTab];
+}
+
+/**
+ * The rekordbox XML file, laid out like a USB drive: header, then History and Settings. Before a
+ * file is chosen it opens on Settings, where it is set up.
+ */
 export function RekordboxPage() {
 	const { status, choose, stop } = useRekordbox();
-	const navigate = useNavigate();
-	const [tab, setTab] = useState<Tab>("history");
+	const [tab, setTab] = usePageTab(status.data);
 	const [copied, setCopied] = useState(false);
 	const data = status.data;
 	const path = data?.path ?? null;
@@ -221,7 +208,7 @@ export function RekordboxPage() {
 		<PlaceFrame
 			header={
 				<DestinationHeader
-					section="export"
+					section="gear"
 					place="rekordbox"
 					brand="rekordbox"
 					title={path === null ? "rekordbox" : fileName(path)}
@@ -273,9 +260,7 @@ export function RekordboxPage() {
 						<RekordboxSettings
 							path={path}
 							chooseButton={chooseButton}
-							onStop={() =>
-								stop.mutate(undefined, { onSuccess: () => void navigate({ to: "/export" }) })
-							}
+							onStop={() => stop.mutate()}
 							stopping={stop.isPending}
 						/>
 					)}
