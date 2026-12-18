@@ -4,7 +4,9 @@
 
 use std::collections::BTreeMap;
 use std::io::Read;
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
 
 use super::super::tests::{Bench, DAY, NOW, files_below, three_songs, wav, write_at};
 use super::super::{BackupStatus, view};
@@ -1284,13 +1286,74 @@ fn the_window_reads_and_writes_these_shapes() {
     );
 }
 
+/// A way to the test server with the limits of a gigabit network: this computer reaches the
+/// server faster than any link, where a restore is only as fast as the processor.
+fn gigabit_link_to(dav: &TestDav) -> String {
+    const BYTES_PER_SECOND: f64 = 125_000_000.0;
+    const ROUND_TRIP: Duration = Duration::from_millis(5);
+    /// Idle time the link makes up for, as a sleep may end late. It favours the plain download,
+    /// which waits a round trip between two songs.
+    const QUEUED: Duration = Duration::from_millis(20);
+
+    let server = dav.base().trim_start_matches("http://").to_owned();
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind");
+    let base = format!("http://{}", listener.local_addr().expect("address"));
+    let sent_until = Arc::new(Mutex::new(Instant::now()));
+    std::thread::spawn(move || {
+        for here in listener.incoming().map_while(Result::ok) {
+            let Ok(there) = TcpStream::connect(&server) else {
+                return;
+            };
+            for end in [&here, &there] {
+                end.set_nodelay(true).expect("no delay");
+            }
+            let asks = (
+                here.try_clone().expect("clone"),
+                there.try_clone().expect("clone"),
+            );
+            std::thread::spawn(move || {
+                pass_on(asks.0, asks.1, |_| std::thread::sleep(ROUND_TRIP));
+            });
+            let sent_until = Arc::clone(&sent_until);
+            std::thread::spawn(move || {
+                pass_on(there, here, |bytes| {
+                    let wait = {
+                        let mut until = sent_until.lock().expect("link");
+                        let takes = f64::from(bytes) / BYTES_PER_SECOND;
+                        let now = Instant::now();
+                        *until = (*until).max(now.checked_sub(QUEUED).expect("uptime"))
+                            + Duration::from_secs_f64(takes);
+                        until.saturating_duration_since(now)
+                    };
+                    std::thread::sleep(wait);
+                });
+            });
+        }
+    });
+    base
+}
+
+/// Copies what comes from `from` to `to`, calling `before` with the size of each part.
+fn pass_on(mut from: TcpStream, mut to: TcpStream, before: impl Fn(u32)) {
+    let mut part = vec![0; 64 * 1024];
+    while let Ok(read @ 1..) = from.read(&mut part) {
+        before(u32::try_from(read).expect("size"));
+        if to.write_all(&part[..read]).is_err() {
+            break;
+        }
+    }
+    let _ = to.shutdown(Shutdown::Write);
+}
+
 /// Plan, PR 4, Perf: a whole restore of 1,000 songs against a plain download of the same files.
 /// `cargo test --release restore::tests::perf -- --ignored --nocapture`.
 #[tokio::test]
-#[ignore = "writes 4 GB: run on its own"]
+#[ignore = "writes 40 GB: run on its own"]
 async fn perf_a_whole_restore_of_1000_songs_against_a_plain_download() {
     const SONGS: usize = 1_000;
     const SIZE: usize = 2 * 1024 * 1024;
+    /// Odd, so one is the median: a single round says more of what else the disk does.
+    const ROUNDS: usize = 5;
     let dav = TestDav::start();
     let _here = dav.serve_here();
     let a = device(&dav, "dev-a", "perf");
@@ -1324,11 +1387,10 @@ async fn perf_a_whole_restore_of_1000_songs_against_a_plain_download() {
         .collect();
     assert_eq!(songs.len(), SONGS);
     let plain_to = b.dir.join("plain");
-    let mut plain = Vec::new();
-    let mut restored = Vec::new();
-    for round in 0..3 {
+    let copy = newest_copy(&b, &a.target).await;
+    let plain = async || {
         std::fs::create_dir_all(&plain_to).expect("folder");
-        let started = std::time::Instant::now();
+        let started = Instant::now();
         for (n, file) in songs.iter().enumerate() {
             let src = sync::dest_of(&base, &file.rel);
             backend
@@ -1336,27 +1398,46 @@ async fn perf_a_whole_restore_of_1000_songs_against_a_plain_download() {
                 .await
                 .expect("get");
         }
-        plain.push(speed(started.elapsed().as_secs_f64()));
+        let speed = speed(started.elapsed().as_secs_f64());
         std::fs::remove_dir_all(&plain_to).expect("clean");
-
-        b.begin(&a.target, &newest_copy(&b, &a.target).await);
-        dav.reset_log();
-        let started = std::time::Instant::now();
+        speed
+    };
+    let restored = async || {
+        b.begin(&a.target, &copy);
+        let started = Instant::now();
         let counts = b.go().await.expect("restored");
-        restored.push(speed(started.elapsed().as_secs_f64()));
+        let speed = speed(started.elapsed().as_secs_f64());
         assert_eq!(counts.downloaded, SONGS);
-        eprintln!(
-            "round {round}: plain {:.0} MB/s, restore {:.0} MB/s, {} requests",
-            plain[round],
-            restored[round],
-            dav.count()
-        );
         Files::new(&b.dir).clear().expect("clear");
         std::fs::remove_dir_all(&b.root).expect("clean");
         std::fs::create_dir_all(&b.root).expect("library");
+        speed
+    };
+    for (way, base, at_least) in [
+        ("this computer", dav.base().to_owned(), None),
+        ("a gigabit link", gigabit_link_to(&dav), Some(80.0)),
+    ] {
+        crate::webdav::set_test_base(Some(base));
+        let mut shares = Vec::with_capacity(ROUNDS);
+        for round in 0..ROUNDS {
+            // In turns, as the second one also waits for the disk to finish what the first wrote.
+            let (plain, restored) = if round % 2 == 0 {
+                let plain = plain().await;
+                (plain, restored().await)
+            } else {
+                let restored = restored().await;
+                (plain().await, restored)
+            };
+            eprintln!("{way}: plain {plain:.0} MB/s, restore {restored:.0} MB/s");
+            shares.push(restored / plain * 100.0);
+        }
+        shares.sort_by(f64::total_cmp);
+        let share = shares[ROUNDS / 2];
+        eprintln!(
+            "{way}: restore at {share:.0}% of a plain download, the median of {:.0}% to {:.0}%",
+            shares[0],
+            shares[ROUNDS - 1]
+        );
+        assert!(at_least.is_none_or(|least| share >= least), "{share:.0}%");
     }
-    let best = |all: &[f64]| all.iter().copied().fold(0.0, f64::max);
-    let share = best(&restored) / best(&plain) * 100.0;
-    eprintln!("restore at {share:.0}% of a plain download");
-    assert!(share >= 80.0, "{share:.0}%");
 }
