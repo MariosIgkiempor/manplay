@@ -9,6 +9,7 @@ import type {
 	ExportSelection,
 	FileRemoval,
 	FsEntry,
+	Handling,
 	ImportFolder,
 	ImportFolderId,
 	ImportGroup,
@@ -16,6 +17,7 @@ import type {
 	ImportTrack,
 	LibraryChangeBatch,
 	MissingTrack,
+	NeedsYouReason,
 	PickerPlace,
 	RekordboxStatus,
 	RunFile,
@@ -86,7 +88,27 @@ const NO_EXTRAS = {
 	merge: null,
 	duplicateOf: null,
 	place: null,
+	handling: null,
 };
+
+const AUTOMATIC: Handling = { how: "automatic" };
+const needsYou = (why: NeedsYouReason): Handling => ({ how: "needsYou", why });
+
+/** Songs on the NAS that nobody has in their library: new there, and one the library has as MP3. */
+export const NAS_ONLY = [
+	{
+		rel: ["Odessa Vale", "Paper Lanterns", "08 Quiet Harbour (Live).mp3"],
+		size: 12_480_112,
+		otherFormat: null,
+		handling: needsYou("bringIn"),
+	},
+	{
+		rel: ["Halden", "Fjordlight", "07 Distant Tide.flac"],
+		size: 41_802_556,
+		otherFormat: "mp3",
+		handling: needsYou("bringIn"),
+	},
+];
 
 function uploadAction(track: Track, id: number, targetId = NAS_TARGET_ID): SyncAction {
 	return {
@@ -111,7 +133,10 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 	const synced = tracks.filter((track) => track.syncedCount > 0);
 	const at = (index: number) => synced[index] as Track;
 	const base = { ...NO_EXTRAS, targetId: NAS_TARGET_ID };
-	const uploads = unsynced.map((track, index) => uploadAction(track, index + 1));
+	const uploads = unsynced.map((track, index) => ({
+		...uploadAction(track, index + 1),
+		handling: AUTOMATIC,
+	}));
 	const next = uploads.length + 1;
 	return [
 		...uploads,
@@ -119,6 +144,7 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next,
 			kind: "replace",
+			handling: AUTOMATIC,
 			rel: relOf(at(0)),
 			size: at(0).size,
 			remoteSize: at(0).size - 48_000,
@@ -129,6 +155,7 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next + 1,
 			kind: "move",
+			handling: AUTOMATIC,
 			rel: relOf(at(3)),
 			from: ["Unsorted", relOf(at(3)).at(-1) ?? ""],
 			size: at(3).size,
@@ -138,6 +165,7 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next + 2,
 			kind: "update",
+			handling: AUTOMATIC,
 			rel: relOf(at(5)),
 			size: at(5).size,
 			tags: [
@@ -150,6 +178,7 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next + 3,
 			kind: "merge",
+			handling: needsYou("sameTagChanged"),
 			rel: relOf(at(8)),
 			size: at(8).size,
 			merge: [
@@ -162,6 +191,7 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next + 4,
 			kind: "conflict",
+			handling: needsYou("changedOnBoth"),
 			rel: relOf(at(12)),
 			size: at(12).size,
 			remoteSize: at(12).size + 120_000,
@@ -173,6 +203,7 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next + 5,
 			kind: "delete",
+			handling: needsYou("removedFromLibrary"),
 			rel: ["Old Rips", "Unknown Artist", "track 07 (final) (2).mp3"],
 			size: 9_812_344,
 			optional: true,
@@ -182,6 +213,7 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next + 6,
 			kind: "delete",
+			handling: needsYou("duplicate"),
 			rel: ["Mira Solène", "Glasshouse", "01 Glasshouse (copy).mp3"],
 			size: 11_204_113,
 			trackId: null,
@@ -191,6 +223,7 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next + 7,
 			kind: "sidecar",
+			handling: needsYou("systemFile"),
 			rel: [...relOf(at(1)).slice(0, -1), `._${relOf(at(1)).at(-1) ?? ""}`],
 			size: 4_096,
 			trackId: null,
@@ -200,6 +233,7 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next + 8,
 			kind: "sidecar",
+			handling: needsYou("systemFile"),
 			rel: [relOf(at(2))[0] ?? "", "._Album"],
 			size: 4_096,
 			trackId: null,
@@ -209,11 +243,24 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next + 9,
 			kind: "sidecar",
+			handling: needsYou("systemFile"),
 			rel: [...relOf(at(4)).slice(0, -1), `._${relOf(at(4)).at(-1) ?? ""}`],
 			size: 4_096,
 			trackId: null,
 			place: "library",
 		},
+		...NAS_ONLY.map(
+			({ rel, size, handling }, index): SyncAction => ({
+				...base,
+				id: next + 10 + index,
+				kind: "delete",
+				rel,
+				size,
+				optional: true,
+				trackId: null,
+				handling,
+			}),
+		),
 	];
 }
 

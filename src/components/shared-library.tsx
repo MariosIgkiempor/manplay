@@ -29,9 +29,10 @@ import {
 	type SyncTarget,
 	targetName,
 } from "#/lib/api.ts";
-import { timeAgo } from "#/lib/format.ts";
+import { formatBytes, timeAgo } from "#/lib/format.ts";
 import { useLibraryWide } from "#/lib/library-wide.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
+import { uploadsOf } from "#/lib/needs-you.ts";
 import {
 	type LibraryPlace,
 	useClashes,
@@ -48,6 +49,7 @@ import {
 	useStreamedSongs,
 	useSyncLibraryNow,
 	useSyncTargets,
+	useTargetScan,
 } from "#/lib/queries.ts";
 import { CLASHES_ANCHOR } from "#/lib/settings-sections.ts";
 import { cn } from "#/lib/utils.ts";
@@ -421,6 +423,55 @@ function LookDialog({
 	);
 }
 
+/**
+ * What joining a library on a destination uploads: the songs here that are not there yet, from the
+ * destination's background read. Nothing for a shared folder, where the songs already are, or on a
+ * device that only streams.
+ */
+function SongsToUpload({ place, after }: { place: LibraryPlace; after: string }) {
+	const { songs } = useDevice();
+	if (place.kind !== "target" || songs !== "folder") {
+		return null;
+	}
+	return <UploadCount targetId={place.target.id} where={placeName(place)} after={after} />;
+}
+
+function UploadCount({
+	targetId,
+	where,
+	after,
+}: {
+	targetId: number;
+	where: string;
+	after: string;
+}) {
+	const scan = useTargetScan(targetId);
+	const paused = useLibrarySyncStatus().data?.auto === false;
+	if (scan.isPending || scan.data === null) {
+		return <LoadingLine className="mt-3">Counting the songs to upload…</LoadingLine>;
+	}
+	if (scan.isError || scan.data.plan.error !== null) {
+		return (
+			<p className="mt-3 text-muted-foreground text-sm">
+				The songs to upload could not be counted: {where} could not be read.
+			</p>
+		);
+	}
+	const { songs, bytes } = uploadsOf(scan.data.plan);
+	if (songs === 0) {
+		return <p className="mt-3 text-sm">Every song here is already on {where}.</p>;
+	}
+	return (
+		<p className="mt-3 text-sm">
+			<span className="font-medium">
+				{songs.toLocaleString()} {songs === 1 ? "song" : "songs"} ({formatBytes(bytes)})
+			</span>{" "}
+			will upload to {where} after {after}
+			{paused && " and resume syncing on this device"}.
+		</p>
+	);
+}
+
 /** No library at the place yet: start one there, or leave it be. */
 function StartDialog({
 	place,
@@ -461,6 +512,7 @@ function StartDialog({
 			<p>
 				{words.startSummary} <MoreInfo hint={words.startBody} />
 			</p>
+			<SongsToUpload place={place} after="you start it" />
 			<Facts
 				label="Shared: tags, playlists, smart playlists, BPM, key, beat grids, waveforms. Stays here: cues and settings."
 				className="mt-3"
@@ -523,6 +575,7 @@ function FoundDialog({
 			}
 		>
 			<Members found={library} />
+			<SongsToUpload place={place} after="you join" />
 		</Dialog>
 	);
 }
@@ -594,8 +647,9 @@ function lastSyncText(last: LastLibrarySync | null): string {
 }
 
 /**
- * Whether the library syncs on its own, how the last sync went, and a button to sync now. On, it
- * syncs when manplay opens, when its window comes back, shortly after an edit and every 5 minutes.
+ * How the last sync went, a button to sync now, and the switch that pauses syncing on this device.
+ * Unless paused, the library and its songs sync when manplay opens, when its window comes back,
+ * shortly after an edit and every 5 minutes.
  */
 function AutoSync() {
 	const { songs } = useDevice();
@@ -605,11 +659,11 @@ function AutoSync() {
 	const last = status?.last ?? null;
 	return (
 		<FieldRow
-			label="Syncs on its own"
+			label="Pause on this device"
 			description={
 				<>
 					{lastSyncText(last)}{" "}
-					<MoreInfo hint="On: at launch, on return, after edits and every 5 minutes. Off: only when you sync. Songs are never copied this way." />
+					<MoreInfo hint="Paused: nothing goes out or comes in, songs included, until you press Sync now. Otherwise it all syncs at launch, on return, after edits and every 5 minutes." />
 					{last?.error && <ErrorLine>{last.error}</ErrorLine>}
 				</>
 			}
@@ -619,10 +673,10 @@ function AutoSync() {
 				{/* A device that streams its songs has nowhere else to keep an edit safe. */}
 				{songs === "folder" && (
 					<Switch
-						label="The shared library syncs on its own"
-						checked={status?.auto ?? true}
+						label="Pause syncing on this device"
+						checked={status?.auto === false}
 						disabled={status === undefined || setAuto.isPending}
-						onChange={(on) => setAuto.mutate(on)}
+						onChange={(paused) => setAuto.mutate(!paused)}
 					/>
 				)}
 				<Button variant="outline" disabled={syncNow.isPending} onClick={() => syncNow.mutate()}>

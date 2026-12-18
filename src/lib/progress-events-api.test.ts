@@ -32,16 +32,29 @@ describe("analysisProgressSchema", () => {
 
 describe("syncProgressSchema", () => {
 	it.each([
-		["a file under way", { targetId: 1, done: 3, total: 12, failed: 0, current: "a/b.mp3" }],
-		["the end", { targetId: 1, done: 12, total: 12, failed: 2, current: "" }],
+		[
+			"a file under way",
+			{ targetId: 1, done: 3, total: 12, failed: 0, current: "a/b.mp3", automatic: false },
+		],
+		[
+			"the end of a sync of the app's own",
+			{ targetId: 1, done: 12, total: 12, failed: 2, current: "", automatic: true },
+		],
 	])("takes %s", (_name, payload) => {
 		expect(syncProgressSchema.parse(payload)).toEqual(payload);
 	});
 
 	it.each([
-		["no failed count", { targetId: 1, done: 3, total: 12, current: "a.mp3" }],
-		["no destination", { done: 3, total: 12, failed: 0, current: "a.mp3" }],
-		["a missing file name", { targetId: 1, done: 3, total: 12, failed: 0, current: null }],
+		["no failed count", { targetId: 1, done: 3, total: 12, current: "a.mp3", automatic: false }],
+		["no destination", { done: 3, total: 12, failed: 0, current: "a.mp3", automatic: false }],
+		[
+			"a missing file name",
+			{ targetId: 1, done: 3, total: 12, failed: 0, current: null, automatic: false },
+		],
+		[
+			"not whether someone started it",
+			{ targetId: 1, done: 3, total: 12, failed: 0, current: "a.mp3" },
+		],
 	])("refuses %s", (_name, payload) => {
 		expect(syncProgressSchema.safeParse(payload).success).toBe(false);
 	});

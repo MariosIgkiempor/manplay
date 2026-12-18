@@ -36,7 +36,7 @@ import { type ImportFolder, targetShortName, type UsbDrive, usbEject } from "#/l
 import { compactCount as compact, formatBytes } from "#/lib/format.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
-import { useClashes, useSyncScans, useSyncTargets } from "#/lib/queries.ts";
+import { useClashes, useLibrarySyncStatus, useSyncScans, useSyncTargets } from "#/lib/queries.ts";
 import { CLASHES_ANCHOR } from "#/lib/settings-sections.ts";
 import { type GroupRows, groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
 import { type DestinationStatus, destinationStatus } from "#/lib/sync-status.ts";
@@ -259,6 +259,8 @@ const SCAN_TEXT: Record<DestinationStatus["kind"], string> = {
 	waiting: "Waiting to be read",
 	error: "Could not be read",
 	upToDate: "Up to date",
+	needsYou: "Needs you",
+	onTheirOwn: "Syncing on its own",
 	changes: "Changes to sync",
 };
 
@@ -294,14 +296,46 @@ function ScanIndicator({ status }: { status: DestinationStatus | null }) {
 			</span>
 		);
 	}
+	if (status.kind === "needsYou") {
+		return <NeedsYouCount files={status.files} />;
+	}
+	if (status.kind === "onTheirOwn") {
+		return <OnTheirOwn files={status.files} />;
+	}
+	return <PendingChanges toPull={status.toPull} toPush={status.toPush} />;
+}
+
+/** The Remote Library: how many files wait for the user. */
+function NeedsYouCount({ files }: { files: number }) {
+	const hint = `${files.toLocaleString()} ${files === 1 ? "file needs" : "files need"} you`;
+	return (
+		<span data-hint={hint} className="text-warning">
+			{compact(files)}
+			<span className="sr-only"> need you</span>
+		</span>
+	);
+}
+
+/** The Remote Library: changes that sync on their own, with nothing to decide. */
+function OnTheirOwn({ files }: { files: number }) {
+	const hint = `${files.toLocaleString()} ${files === 1 ? "change syncs on its" : "changes sync on their"} own`;
+	return (
+		<span role="img" aria-label={SCAN_TEXT.onTheirOwn} data-hint={hint}>
+			<RefreshCw className="size-3.5 text-muted-foreground" />
+		</span>
+	);
+}
+
+/** What a sync would bring and send. */
+function PendingChanges({ toPull, toPush }: { toPull: number; toPush: number }) {
 	const parts = [
-		status.toPull > 0 && `${status.toPull.toLocaleString()} to pull`,
-		status.toPush > 0 && `${status.toPush.toLocaleString()} to push`,
+		toPull > 0 && `${toPull.toLocaleString()} to pull`,
+		toPush > 0 && `${toPush.toLocaleString()} to push`,
 	].filter(Boolean);
 	return (
 		<span data-hint={parts.join(", ")} className="flex items-center gap-1.5">
-			{status.toPull > 0 && <span className="text-success">↓{compact(status.toPull)}</span>}
-			{status.toPush > 0 && <span className="text-primary">↑{compact(status.toPush)}</span>}
+			{toPull > 0 && <span className="text-success">↓{compact(toPull)}</span>}
+			{toPush > 0 && <span className="text-primary">↑{compact(toPush)}</span>}
 		</span>
 	);
 }
@@ -310,6 +344,7 @@ function ExportItems({ rows }: { rows: GroupRows }) {
 	const navigate = useNavigate();
 	const matchRoute = useRowMatch();
 	const scans = useSyncScans().data;
+	const paused = useLibrarySyncStatus().data?.auto === false;
 	const targets = useSyncTargets().data ?? [];
 	const drives = useUsbDrives().data ?? [];
 	const rekordbox = useRekordbox().status.data;
@@ -330,7 +365,7 @@ function ExportItems({ rows }: { rows: GroupRows }) {
 				targets,
 				(t) => matchTarget !== false && Number(matchTarget.targetId) === t.id,
 			).map((t) => {
-				const status = destinationStatus(scans, t.id);
+				const status = destinationStatus(scans, t.id, paused);
 				const open = () => void navigate({ to: "/export/$targetId", params: { targetId: t.id } });
 				return (
 					<RowMenu

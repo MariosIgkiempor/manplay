@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, RefreshCw } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { RunProgress } from "#/components/diff-view.tsx";
+import { NeedsYouBar, type ReviewScope } from "#/components/needs-you.tsx";
 import { EmptyState, ErrorLine, ErrorState } from "#/components/page.tsx";
 import { SyncIgnoredList } from "#/components/sync-ignored.tsx";
 import {
@@ -39,9 +40,11 @@ import {
 } from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
 import { useLibraryWide } from "#/lib/library-wide.ts";
+import { restText, splitRead } from "#/lib/needs-you.ts";
 import {
 	DELETED_KEY,
 	useLibraryHome,
+	useLibrarySyncStatus,
 	useSyncApply,
 	useSyncIgnore,
 	useSyncRescan,
@@ -122,6 +125,7 @@ export function SyncPanel({
 	const rescan = useSyncRescan();
 	// Kept here so a Refresh, which starts the review afresh, keeps the chosen direction.
 	const [mode, setMode] = useState<SyncMode>(startMode);
+	const [scope, setScope] = useState<ReviewScope | null>(null);
 	const chooseMode = (next: SyncMode) => {
 		setMode(next);
 		onModeChange?.(next);
@@ -143,6 +147,8 @@ export function SyncPanel({
 			stale={session.stale}
 			mode={mode}
 			onMode={chooseMode}
+			scope={scope}
+			onScope={setScope}
 			variant={variant}
 			onClose={onClose}
 			onRefresh={refresh}
@@ -573,6 +579,24 @@ function useReviewReads(ids: readonly number[], stale: ReadonlySet<PlanId>, froz
 	};
 }
 
+/**
+ * On the Remote Library most changes sync on their own, so its review starts with only the ones
+ * that wait for the user. It starts with everything when nothing goes on its own (syncing is
+ * paused on this device) or when a one-way sync was asked for.
+ */
+function useScope(
+	shown: readonly (TargetScan | null)[],
+	chosen: ReviewScope | null,
+	mode: SyncMode,
+) {
+	const paused = useLibrarySyncStatus().data?.auto === false;
+	const [only] = shown;
+	const split = shown.length === 1 && only ? splitRead(only) : null;
+	const usual = paused || mode !== "both" ? "everything" : "needsYou";
+	const scope: ReviewScope = split === null ? "everything" : (chosen ?? usual);
+	return { split, scope, paused };
+}
+
 /** Each destination's read split into what to send, bring and settle, with what is chosen. */
 function toRows(
 	reviewed: readonly TargetScan[],
@@ -609,6 +633,8 @@ function Gather({
 	stale,
 	mode,
 	onMode,
+	scope: chosenScope,
+	onScope,
 	variant,
 	onClose,
 	onRefresh,
@@ -619,6 +645,9 @@ function Gather({
 	stale: ReadonlySet<PlanId>;
 	mode: SyncMode;
 	onMode: (mode: SyncMode) => void;
+	/** The part of the Remote Library's read the user chose to see; `null` before they chose. */
+	scope: ReviewScope | null;
+	onScope: (scope: ReviewScope) => void;
 	variant: SyncShellVariant;
 	onClose: (() => void) | undefined;
 	onRefresh: (shown: readonly PlanId[]) => void;
@@ -658,6 +687,7 @@ function Gather({
 	const busy = phase.step !== "review";
 	const touched = flips.size + there.size + choices.size > 0;
 	const { shown, newer, waiting, error } = useReviewReads(ids, stale, touched || busy);
+	const { split, scope, paused } = useScope(shown, chosenScope, mode);
 	const showLatest = () => {
 		setFlips(new Set());
 		setThere(new Map());
@@ -686,7 +716,10 @@ function Gather({
 	if (early !== null) {
 		return early;
 	}
-	const reviewed = shown.filter((r): r is TargetScan => r !== null);
+	const reviewed =
+		split !== null && scope === "needsYou"
+			? [split.needsYou]
+			: shown.filter((r): r is TargetScan => r !== null);
 
 	const targets = toRows(reviewed, mode, picked, thereChoice);
 	const pulls = targets.filter((t) => t.pulls.length > 0);
@@ -742,6 +775,8 @@ function Gather({
 				targets={targets}
 				scannedAt={Math.min(...reviewed.map((r) => r.scannedAt))}
 				libraryData={libraryIds.length > 0}
+				rest={split && { onTheirOwn: split.onTheirOwn, paused }}
+				onReviewAll={() => onScope("everything")}
 				onRefresh={refresh}
 				onSyncLibrary={() => void run()}
 				onClose={onClose}
@@ -819,6 +854,9 @@ function Gather({
 			}
 		>
 			<NewerRead show={newer && !busy} onShow={showLatest} />
+			{split && !busy && (
+				<NeedsYouBar split={split} scope={scope} paused={paused} onScope={onScope} />
+			)}
 			<OutcomeLayout
 				aside={
 					<>
@@ -877,15 +915,31 @@ const showsUpToDate = (phase: Phase, newer: boolean, targets: readonly Row[]) =>
 			t.pullError === null,
 	);
 
+function upToDateWords(targets: readonly Row[]): { title: string; matches: string } {
+	const matching = targets.reduce((n, t) => n + t.plan.inSync, 0);
+	const only = targets.length === 1 ? targets[0] : undefined;
+	const where = only ? only.plan.name : `${targets.length} destinations`;
+	return {
+		title: only ? `${where} is up to date` : "Everything is up to date",
+		matches:
+			matching > 0
+				? `All ${count(matching)} songs match ${where}.`
+				: `Nothing to sync with ${where}.`,
+	};
+}
+
 /**
  * Nothing to send, bring or settle anywhere: one calm line on how much matches and when it was
- * checked, with Refresh. Destinations sharing library data still offer to exchange it.
+ * checked, with Refresh. Destinations sharing library data still offer to exchange it. On the
+ * Remote Library it also stands for "nothing needs you", with what syncs on its own (`rest`).
  */
 function UpToDate({
 	variant,
 	targets,
 	scannedAt,
 	libraryData,
+	rest,
+	onReviewAll,
 	onRefresh,
 	onSyncLibrary,
 	onClose,
@@ -894,14 +948,15 @@ function UpToDate({
 	targets: readonly Row[];
 	scannedAt: number;
 	libraryData: boolean;
+	rest: { onTheirOwn: number; paused: boolean } | null;
+	onReviewAll: () => void;
 	onRefresh: () => void;
 	onSyncLibrary: () => void;
 	onClose: (() => void) | undefined;
 }) {
-	const matching = targets.reduce((n, t) => n + t.plan.inSync, 0);
-	const only = targets.length === 1 ? targets[0] : undefined;
-	const where = only ? only.plan.name : `${targets.length} destinations`;
 	const held = targets.reduce((n, t) => n + t.plan.held.length, 0);
+	const going = rest && restText(rest.onTheirOwn, rest.paused);
+	const upToDate = upToDateWords(targets);
 	return (
 		<SyncShell
 			variant={variant}
@@ -925,17 +980,21 @@ function UpToDate({
 			<div className="px-[var(--diff-inset)] py-6">
 				<EmptyState
 					kind="done"
-					title={only ? `${only.plan.name} is up to date` : "Everything is up to date"}
+					title={going ? "Nothing needs you" : upToDate.title}
 					action={
-						<Button size="sm" variant="outline" onClick={onRefresh}>
-							<RefreshCw /> Check again
-						</Button>
+						<div className="flex gap-2">
+							{going && (
+								<Button size="sm" variant="outline" onClick={onReviewAll}>
+									Review everything
+								</Button>
+							)}
+							<Button size="sm" variant="outline" onClick={onRefresh}>
+								<RefreshCw /> Check again
+							</Button>
+						</div>
 					}
 				>
-					{matching > 0
-						? `All ${count(matching)} songs match ${where}.`
-						: `Nothing to sync with ${where}.`}{" "}
-					Checked {timeAgo(scannedAt)}.
+					{going ?? upToDate.matches} Checked {timeAgo(scannedAt)}.
 					{held > 0 && ` ${count(held)} removed songs are kept there for 7 days.`}
 				</EmptyState>
 			</div>

@@ -242,7 +242,7 @@ export function OutcomeSummary({
 			)}
 			{sharing.length > 0 && (
 				<p className="text-muted-foreground text-xs leading-5">
-					Playlists, tags and analysis sync with {joined(sharing)} on their own. See{" "}
+					Songs, playlists, tags and analysis sync with {joined(sharing)} on their own. See{" "}
 					<Link to="/changes" className="underline underline-offset-2 hover:text-foreground">
 						Changes
 					</Link>
