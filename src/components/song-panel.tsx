@@ -11,7 +11,6 @@ import { TagEditor } from "#/components/tag-editor.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useDetail, useDetailNav } from "#/context/detail-context.ts";
 import { PanelBarActions, useHasPanelBar } from "#/context/panel-bar.tsx";
-import { usePlayer } from "#/context/player-context.ts";
 import { albumKey, albumOfSong, syncState } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
 import { holdingSongs } from "#/lib/destination-role.ts";
@@ -20,6 +19,7 @@ import { camelot, formatBpm, keyName } from "#/lib/musical-key.ts";
 import { useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { tagTargetFor } from "#/lib/tag-target.ts";
 import { useShortcut, useShortcutLabel } from "#/lib/use-shortcuts.ts";
+import { useSongSteps } from "#/lib/use-song-steps.ts";
 
 /**
  * One song in the left split: its metadata. The beat grid and cues are edited on the deck above
@@ -88,7 +88,7 @@ export function SongPanel({
 			/>
 			<SongBarActions
 				badge={<SyncBadge state={syncState([track], holdingSongs(targets.data ?? []).length)} />}
-				nav={<TrackNav trackId={trackId} list={list} tracks={tracks.data ?? []} />}
+				nav={<TrackNav trackId={trackId} list={list} />}
 			/>
 			<SongMetadata track={track} />
 			<SongHistory trackId={track.id} />
@@ -136,39 +136,12 @@ function SongMetadata({ track }: { track: Track }) {
 	return <TagEditor key={track.path} target={target} embedded />;
 }
 
-/**
- * Previous and next song of the list, also on [ and ]. The song being left saves first. When
- * the player was playing the song being edited, it moves on with the editor.
- */
-function TrackNav({
-	trackId,
-	list,
-	tracks,
-}: {
-	trackId: number;
-	list: readonly number[] | undefined;
-	tracks: readonly Track[];
-}) {
+/** Previous and next song of the list, also on [ and ] (`useSongSteps`). */
+function TrackNav({ trackId, list }: { trackId: number; list: readonly number[] | undefined }) {
 	const detail = useDetail();
-	const player = usePlayer();
-	const ids = list ?? [];
-	const at = ids.indexOf(trackId);
-	const byId = new Map(tracks.map((t) => [t.id, t]));
-	const goRef = useRef<(step: number) => void>(() => undefined);
-	goRef.current = (step) => {
-		const next = ids[at + step];
-		if (at < 0 || next === undefined) {
-			return;
-		}
-		if (player.current?.id === trackId && player.playing) {
-			const queue = ids.flatMap((id) => byId.get(id) ?? []);
-			const index = queue.findIndex((t) => t.id === next);
-			if (index >= 0) {
-				player.play(queue, index);
-			}
-		}
-		detail.replace({ kind: "song", trackId: next, list });
-	};
+	const { at, count, prev, next, go } = useSongSteps(trackId, list);
+	const goRef = useRef(go);
+	goRef.current = go;
 
 	// Only while the panel still shows a song.
 	const enabled = useRef(false);
@@ -178,11 +151,9 @@ function TrackNav({
 	const prevKey = useShortcutLabel("prevSong");
 	const nextKey = useShortcutLabel("nextSong");
 
-	if (at < 0 || ids.length < 2) {
+	if (at < 0 || count < 2) {
 		return null;
 	}
-	const prev = byId.get(ids[at - 1] ?? -1);
-	const next = byId.get(ids[at + 1] ?? -1);
 	return (
 		<div className="flex items-center gap-0.5 text-muted-foreground text-xs">
 			<Button
@@ -196,7 +167,7 @@ function TrackNav({
 				<ChevronLeft />
 			</Button>
 			<span className="min-w-12 whitespace-nowrap text-center tabular-nums">
-				{at + 1} of {ids.length}
+				{at + 1} of {count}
 			</span>
 			<Button
 				size="icon-sm"

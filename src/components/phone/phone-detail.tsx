@@ -6,8 +6,15 @@ import { PanelBar } from "#/components/panel-header.tsx";
 import { PhoneSheet } from "#/components/phone/phone-sheet.tsx";
 import { type DetailView, useDetail } from "#/context/detail-context.ts";
 import { detailLabel, detailViewKey } from "#/lib/detail-views.ts";
+import type { Way } from "#/lib/touch-swipe.ts";
+import { useSongSteps } from "#/lib/use-song-steps.ts";
+import { PUSH_SONG, useSwipeAway } from "#/lib/use-swipe-away.ts";
 
-/** Details (a song, an album, a review) on a phone: a page of their own above the small player. */
+/**
+ * Details (a song, an album, a review) on a phone: a page of their own above the small player. A
+ * song's are pushed aside for the next or the previous song of their list, like its Previous and
+ * Next buttons.
+ */
 export function PhoneDetail() {
 	const detail = useDetail();
 	const { close } = detail;
@@ -25,7 +32,26 @@ export function PhoneDetail() {
 		setShown(detail.view);
 	}
 	const scroller = useRef<HTMLDivElement>(null);
+	const content = useRef<HTMLDivElement>(null);
 	const key = shown ? detailViewKey(shown) : null;
+	const song = shown?.kind === "song" ? shown : null;
+	const steps = useSongSteps(song?.trackId ?? null, song?.list);
+	const ways: Way[] = [];
+	if (steps.prev) {
+		ways.push("right");
+	}
+	if (steps.next) {
+		ways.push("left");
+	}
+	useSwipeAway(scroller, content, {
+		ways,
+		distance: PUSH_SONG,
+		edge: "never",
+		enabled: open,
+		go: (way) => steps.go(way === "left" ? 1 : -1),
+		showing: key ?? "",
+		enter: true,
+	});
 	// biome-ignore lint/correctness/useExhaustiveDependencies: another thing starts at its top
 	useEffect(() => {
 		scroller.current?.scrollTo({ top: 0 });
@@ -67,7 +93,9 @@ export function PhoneDetail() {
 				ref={scroller}
 				className="@container/split min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pt-5 pb-6"
 			>
-				<DetailBody view={shown} slots={slots} />
+				<div ref={content}>
+					<DetailBody view={shown} slots={slots} />
+				</div>
 			</div>
 			<FrameFooterSlot onSlot={setFooterSlot} className="border-hairline border-t px-3 pb-2" />
 		</PhoneSheet>
