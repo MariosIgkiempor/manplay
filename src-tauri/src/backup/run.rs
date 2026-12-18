@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::path::Path;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use reqwest::Client;
 use rusqlite::Connection;
@@ -46,6 +46,8 @@ pub struct Run<'a> {
     pub scratch: &'a Path,
     pub now: UnixSeconds,
     pub progress: &'a (dyn Fn(&Progress) + Sync),
+    /// How long the run copies at least before it gives way as [`GiveWay::AfterThisTurn`] says.
+    pub turn: Duration,
     /// Asked all along: whether something else needs the destination.
     pub give_way: &'a (dyn Fn() -> GiveWay + Sync),
 }
@@ -54,6 +56,8 @@ pub struct Run<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GiveWay {
     No,
+    /// Once the run has been copying for [`Run::turn`], and as [`Self::AfterThisFile`] says.
+    AfterThisTurn,
     /// Once the file being copied is there. A run copies at least one file before it gives way
     /// like this: cut off before that, it would read the whole folder again the next time and
     /// get no further.
@@ -67,10 +71,11 @@ impl Run<'_> {
         (self.give_way)() == GiveWay::Now
     }
 
-    /// Whether to stop before the next step, `done` steps into this run.
-    fn should_stop_after(&self, done: usize) -> bool {
+    /// Whether to stop before the next step, `done` steps and `copying` into this run.
+    fn should_stop_after(&self, done: usize, copying: Duration) -> bool {
         match (self.give_way)() {
             GiveWay::No => false,
+            GiveWay::AfterThisTurn => done > 0 && copying >= self.turn,
             GiveWay::AfterThisFile => done > 0,
             GiveWay::Now => true,
         }
@@ -647,8 +652,9 @@ impl Writer<'_, '_> {
         let steps: Vec<&Step> = steps.iter().filter(|s| s.writes()).collect();
         let total = steps.len();
         let mut in_a_row = 0;
+        let began = Instant::now();
         for (done, step) in steps.into_iter().enumerate() {
-            if self.r.should_stop_after(done) {
+            if self.r.should_stop_after(done, began.elapsed()) {
                 return Err(Halt::Stopped);
             }
             let label = self.label(step);

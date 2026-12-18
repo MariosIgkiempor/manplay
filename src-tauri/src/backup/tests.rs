@@ -242,6 +242,7 @@ impl Bench {
             scratch: &scratch,
             now,
             progress,
+            turn: Duration::ZERO,
             give_way,
         })
         .await
@@ -1070,7 +1071,11 @@ async fn a_slow_upload_goes_through() {
 /// A sync the user starts need not wait for the file being copied; a background read does.
 #[tokio::test]
 async fn a_run_gives_way_at_once_or_after_the_file() {
-    for (give_way, copied) in [(GiveWay::Now, 0), (GiveWay::AfterThisFile, 1)] {
+    for (give_way, copied) in [
+        (GiveWay::Now, 0),
+        (GiveWay::AfterThisFile, 1),
+        (GiveWay::AfterThisTurn, 1),
+    ] {
         let dav = TestDav::start();
         let _here = dav.serve_here();
         let b = Bench::new(&dav, "dev-a", "give-way");

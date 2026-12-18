@@ -1,19 +1,22 @@
 //! When Backups run: at launch and [`SETTLE`] after the library stops changing, every [`EVERY`],
 //! and when the user presses Back up now. One destination at a time. Reads of the destinations
-//! and syncs the user starts go first: a run in progress gives way to them and goes on after.
+//! and syncs the user starts go first: a run in progress gives way to them and goes on after. With
+//! the songs that sync on their own it takes turns.
 
 use std::collections::BTreeSet;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Manager, State};
 
 use super::run::{GiveWay, Run, run};
 use super::{BackupView, Progress};
 use crate::AppState;
 use crate::db;
 use crate::error::Error;
+use crate::events::Events;
 
 /// How long the library must stay still after a change before the Backups run.
 pub const SETTLE: Duration = Duration::from_secs(30);
@@ -21,6 +24,10 @@ pub const SETTLE: Duration = Duration::from_secs(30);
 pub const EVERY: Duration = Duration::from_secs(10 * 60);
 /// How often a run that waits for something else looks whether it may start.
 const WAIT: Duration = Duration::from_secs(2);
+/// How long a run copies before it lets songs waiting for the Remote Library go first: as long as
+/// they go on at once before they let go of the destinations (`auto_files`), so the two take turns
+/// and neither keeps the other waiting for hours.
+const TURN: Duration = Duration::from_secs(60);
 
 /// Database id of a destination.
 type TargetId = i64;
@@ -47,10 +54,28 @@ enum Phase {
 }
 
 /// The Backups' schedule, kept in [`AppState`].
-#[derive(Default)]
 pub struct Worker {
     schedule: Mutex<Schedule>,
     wake: tokio::sync::Notify,
+    /// How many wait in [`Worker::songs_wait`].
+    songs_waiting: AtomicUsize,
+    /// [`TURN`], or shorter in a test.
+    turn: Duration,
+}
+
+impl Default for Worker {
+    fn default() -> Self {
+        Self::taking_turns_of(TURN)
+    }
+}
+
+/// Songs that sync on their own wait for the destinations, until dropped.
+pub struct SongsWaiting<'a>(&'a AtomicUsize);
+
+impl Drop for SongsWaiting<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 #[derive(Default)]
@@ -97,6 +122,26 @@ impl Schedule {
 }
 
 impl Worker {
+    pub fn taking_turns_of(turn: Duration) -> Self {
+        Self {
+            schedule: Mutex::default(),
+            wake: tokio::sync::Notify::new(),
+            songs_waiting: AtomicUsize::new(0),
+            turn,
+        }
+    }
+
+    /// Says that songs wait for the destinations a run may hold for hours: it lets them go first
+    /// once its turn is over.
+    pub fn songs_wait(&self) -> SongsWaiting<'_> {
+        self.songs_waiting.fetch_add(1, Ordering::SeqCst);
+        SongsWaiting(&self.songs_waiting)
+    }
+
+    pub fn songs_are_waiting(&self) -> bool {
+        self.songs_waiting.load(Ordering::SeqCst) > 0
+    }
+
     fn with<T: Default>(&self, work: impl FnOnce(&mut Schedule) -> T) -> T {
         self.schedule
             .lock()
@@ -168,14 +213,17 @@ fn backups(state: &AppState) -> Result<Vec<db::SyncTarget>, Error> {
 }
 
 /// What a run gives way to: at once to a sync the user started or to a library being restored
-/// (for as long as that waits for its restart), and once the file it is copying
-/// is there to a background read. Reads come round every ten minutes, so cutting a copy short for
-/// each would keep a big file on a slow connection from ever arriving.
+/// (for as long as that waits for its restart), once the file it is copying is there to a
+/// background read, and once its turn is over to songs that sync on their own. Reads come round
+/// every ten minutes, so cutting a copy short for each would keep a big file on a slow connection
+/// from ever arriving.
 fn give_way(state: &AppState) -> GiveWay {
     if state.backups.is_cancelled() || crate::destinations_taken(state) {
         GiveWay::Now
     } else if state.scans.lock().is_ok_and(|scans| scans.is_busy()) {
         GiveWay::AfterThisFile
+    } else if state.backups.songs_are_waiting() {
+        GiveWay::AfterThisTurn
     } else {
         GiveWay::No
     }
@@ -212,13 +260,15 @@ pub async fn work(app: AppHandle) {
             let _ = tokio::time::timeout(wait, state.backups.wake.notified()).await;
         }
         for id in due {
-            run_one(&app, &state, id).await;
+            if run_one(&app, &state, id).await {
+                tauri::async_runtime::spawn(crate::jellyfin_after_sync(app.clone(), vec![id]));
+            }
         }
     }
 }
 
-/// One run of one Backup, when it still is one.
-async fn run_one(app: &AppHandle, state: &AppState, target_id: TargetId) {
+/// One run of one Backup, when it still is one. Returns whether it put, moved or set aside a song.
+pub async fn run_one(app: &impl Events, state: &AppState, target_id: TargetId) -> bool {
     while give_way(state) != GiveWay::No {
         tokio::time::sleep(WAIT).await;
     }
@@ -234,7 +284,7 @@ async fn run_one(app: &AppHandle, state: &AppState, target_id: TargetId) {
                 log::warn!("backup {target_id}: {e}");
             }
             state.backups.forget(target_id);
-            return;
+            return false;
         }
     };
     state.backups.start(target_id);
@@ -254,6 +304,7 @@ async fn run_one(app: &AppHandle, state: &AppState, target_id: TargetId) {
         scratch: &state.data_dir.join("backup-scratch"),
         now: crate::unix_now(),
         progress: &progress,
+        turn: state.backups.turn,
         give_way: &|| give_way(state),
     })
     .await;
@@ -267,9 +318,7 @@ async fn run_one(app: &AppHandle, state: &AppState, target_id: TargetId) {
         wrote,
         completed: last.as_ref().is_some_and(super::LastRun::completed),
     });
-    if wrote {
-        tauri::async_runtime::spawn(crate::jellyfin_after_sync(app.clone(), vec![target_id]));
-    }
+    wrote
 }
 
 fn db_of<'a>(

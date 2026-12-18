@@ -696,6 +696,14 @@ impl Device {
     /// What `scan_worker` does after a read. Returns whether the library's data was synced, which
     /// it is only when there is something to carry out, and whether a file changed.
     pub async fn pass(&mut self) -> (bool, bool) {
+        let mut runs = std::mem::take(&mut self.runs);
+        let went = self.pass_with(&mut runs).await;
+        self.runs = runs;
+        went
+    }
+
+    /// [`Self::pass`], with something else going on in the app meanwhile.
+    async fn pass_with(&self, runs: &mut Runs) -> (bool, bool) {
         let data = std::cell::Cell::new(false);
         let target = self.the_target();
         let (state, data_synced) = (&self.state, &data);
@@ -709,15 +717,9 @@ impl Device {
                 LibraryFirst::Failed
             }
         };
-        let changed = pass(
-            &self.told,
-            state,
-            &mut self.runs,
-            self.target,
-            library_first,
-        )
-        .await
-        .expect("pass");
+        let changed = pass(&self.told, state, runs, self.target, library_first)
+            .await
+            .expect("pass");
         (data.get(), changed)
     }
 
@@ -1108,6 +1110,117 @@ async fn pausing_during_a_run_ends_it_after_the_song_it_is_on() {
     assert_eq!(a.pass().await, (true, true));
     let there: Vec<String> = files_below(&dav.disk(&SHARE)).into_keys().collect();
     assert_eq!(there, ["p/1.wav"]);
+}
+
+/// The songs of `share` there are on the server, whole.
+fn songs_in(dav: &TestDav, share: &[&str]) -> usize {
+    files_below(&dav.disk(share))
+        .keys()
+        .filter(|name| !name.ends_with(".part"))
+        .count()
+}
+
+/// A first Backup can take hours: songs reach the other devices meanwhile, and the Backup still
+/// gets to its end.
+#[tokio::test]
+async fn songs_and_a_long_backup_take_turns() {
+    const BACKUP: [&str; 3] = ["tn", "box", "Copy"];
+    let _live = LIVE.lock().await;
+    let dav = server();
+    let _here = dav.serve_here();
+    std::fs::create_dir_all(dav.disk(&BACKUP)).expect("folder");
+    let songs: Vec<(String, u32)> = (1..=6).map(|n| (format!("Mix/{n}.wav"), n)).collect();
+    let songs: Vec<(&str, u32)> = songs.iter().map(|(path, n)| (path.as_str(), *n)).collect();
+    let mut a = first_device(221, &songs).await;
+    a.state.backups = crate::backup::worker::Worker::taking_turns_of(Duration::ZERO);
+    let backup: TargetId = 2_210;
+    a.conn()
+        .execute(
+            "INSERT INTO sync_targets (id, tailnet, machine, path, role)
+             VALUES (?1, 'tn', 'box', '[\"Copy\"]', 'backup')",
+            [backup],
+        )
+        .expect("backup");
+    a.scan().await;
+    a.read(ReadDepth::Full).await;
+    // The Backup's first song goes up until the Remote Library's songs wait for it.
+    let copying = std::sync::Arc::new(AtomicBool::new(false));
+    let copied = std::sync::Arc::new(AtomicBool::new(false));
+    let (began, may_end) = (copying.clone(), copied.clone());
+    dav.fail_when(move |_, method, path| {
+        if method == Method::Put && path.last().is_some_and(|name| name.ends_with(".wav.part")) {
+            began.store(true, Ordering::SeqCst);
+            while !may_end.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        None
+    });
+
+    let backs_up = async {
+        crate::backup::worker::run_one(&a.told, &a.state, backup).await;
+        // It gave way, and goes on as soon as it can.
+        while a.state.backups.is_running(backup) {
+            crate::backup::worker::run_one(&a.told, &a.state, backup).await;
+        }
+    };
+    let goes_up = async {
+        while !a.state.backups.songs_are_waiting() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        copied.store(true, Ordering::SeqCst);
+    };
+    let syncs = async {
+        while !copying.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        a.pass_with(&mut Runs::default()).await;
+        let backed_up = songs_in(&dav, &BACKUP);
+        assert_eq!(songs_in(&dav, &SHARE), 6, "every song is on its way");
+        // The read that follows a pass.
+        a.read(ReadDepth::Full).await;
+        backed_up
+    };
+    let ((), (), backed_up) = tokio::join!(backs_up, goes_up, syncs);
+    assert!(
+        backed_up < 6,
+        "the songs waited for the whole Backup ({backed_up} songs)"
+    );
+    assert_eq!(songs_in(&dav, &BACKUP), 6, "the Backup went on to its end");
+}
+
+/// What a pass carries out is what the library and the destination are once it may write, however
+/// long it waited for that.
+#[tokio::test]
+async fn a_pass_goes_by_the_library_as_it_is_after_the_wait() {
+    let _live = LIVE.lock().await;
+    let dav = server();
+    let _here = dav.serve_here();
+    let a = first_device(223, &[("w/1.wav", 1), ("w/2.wav", 2)]).await;
+    a.scan().await;
+    a.read(ReadDepth::Full).await;
+    let taken = a.state.destination_io.lock().await;
+    let meanwhile = async {
+        while !a.state.backups.songs_are_waiting() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        a.tag("w/1.wav", &[("title", "Edited while it waited")]);
+        a.put("w/3.wav", &wav(3));
+        a.scan().await;
+        dav.reset_log();
+        drop(taken);
+    };
+    let mut runs = Runs::default();
+    let (went, ()) = tokio::join!(a.pass_with(&mut runs), meanwhile);
+    assert_eq!(went, (true, true));
+    assert_eq!(songs_in(&dav, &SHARE), 1, "{:?}", song_writes(&dav));
+    let failed: i64 = a
+        .conn()
+        .query_row("SELECT COALESCE(SUM(failed), 0) FROM sync_runs", [], |r| {
+            r.get(0)
+        })
+        .expect("runs");
+    assert_eq!(failed, 0, "a song that changed is not tried as it was");
 }
 
 #[tokio::test]

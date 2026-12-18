@@ -642,8 +642,16 @@ async fn send(
             || state.scans.lock().is_ok_and(|scans| scans.has_queued())
             || !runs_with(state, target, asked).unwrap_or(false)
     };
-    // Every part looks at the library again: the last one may be a minute ago.
     while !give_way() {
+        let waiting = state.backups.songs_wait();
+        let io = state.destination_io.lock().await;
+        let libsync = state.libsync_io.lock().await;
+        drop(waiting);
+        if give_way() {
+            break;
+        }
+        // Every part looks at the library again, and only now: the last part may be a minute ago,
+        // and the wait for a Backup or a sync of the library's data can be longer.
         let look = Look::at(state, target)?;
         let ready = look.as_ref().map(|look| look.ready(runs).actions);
         let (Some(look), Some(ready)) = (look, ready.filter(|ready| !ready.is_empty())) else {
@@ -661,15 +669,9 @@ async fn send(
             selected: &ready,
             resolutions: &HashMap::new(),
         };
-        let applied = {
-            let _io = state.destination_io.lock().await;
-            let _libsync = state.libsync_io.lock().await;
-            if give_way() {
-                break;
-            }
-            let plans = std::slice::from_ref(&look.stored);
-            crate::apply_plans(app, state, plans, &confirmed, run, batch).await
-        };
+        let plans = std::slice::from_ref(&look.stored);
+        let applied = crate::apply_plans(app, state, plans, &confirmed, run, batch).await;
+        drop((io, libsync));
         let tried: HashMap<u32, bool> = match applied {
             Ok(summaries) => summaries
                 .into_iter()
