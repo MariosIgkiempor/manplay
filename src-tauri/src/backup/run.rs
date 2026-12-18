@@ -13,7 +13,7 @@ use rusqlite::Connection;
 use super::plan::Step;
 use super::{
     BackupStatus, LastRun, Progress, REMOVAL_LIMIT, RelPath, UnixSeconds, claim, database, keep,
-    manplay_path, plan, store,
+    manplay_path, plan, restore, store,
 };
 use crate::db::{self, SyncTarget};
 use crate::error::Error;
@@ -77,8 +77,11 @@ enum Halt {
 
 impl Halt {
     fn unreachable(e: &Error) -> Self {
-        Self::Ended(BackupStatus::Unreachable {
-            error: e.to_string(),
+        Self::Ended(match e {
+            Error::NoCredentials => BackupStatus::NeedsCredentials,
+            e => BackupStatus::Unreachable {
+                error: e.to_string(),
+            },
         })
     }
 
@@ -422,6 +425,17 @@ async fn read_claim(
         .map_err(|e| Halt::unreachable(&e))?;
     if claim == claim::Claim::Ours && version.as_deref() != known {
         in_db(r, |c| store::set_claim(c, r.target.id, version.as_deref()))?;
+    }
+    if matches!(claim, claim::Claim::Theirs { .. }) {
+        // This device under the id it had before its library was restored.
+        let former = in_db(r, |c| restore::former_devices(c))?;
+        if !former.is_empty()
+            && claim::hand_over(r.client, r.target, &former, r.owner)
+                .await
+                .map_err(|e| Halt::unreachable(&e))?
+        {
+            return Ok(claim::Claim::Ours);
+        }
     }
     allowed_to_write(claim)
 }

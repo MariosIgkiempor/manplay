@@ -166,6 +166,11 @@ pub fn name(at: UnixSeconds) -> Result<String, Error> {
     Ok(format!("{}{SUFFIX}", moment_name(at)?))
 }
 
+/// When a copy on a Backup was made, from its name; `None` for a file that is no copy.
+pub fn made_at(name: &str) -> Option<UnixSeconds> {
+    name.ends_with(SUFFIX).then(|| moment_of(name)).flatten()
+}
+
 /// Uploads a copy as `.manplay/database/<UTC time>.db.gz`.
 pub async fn upload(
     backend: &Backend<'_>,
@@ -196,9 +201,7 @@ pub async fn unwanted(
         }
         if entry.name.ends_with(crate::sync::PART_SUFFIX) {
             unwanted.push(entry.name);
-        } else if entry.name.ends_with(SUFFIX)
-            && let Some(at) = moment_of(&entry.name)
-        {
+        } else if let Some(at) = made_at(&entry.name) {
             copies.push((at, entry.name));
         }
     }

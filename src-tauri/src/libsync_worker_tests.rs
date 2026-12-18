@@ -17,7 +17,7 @@ use crate::libsync::folder::FolderStore;
 use crate::libsync::membership::{self, Home, JoinChoice};
 
 /// An install with one song, whose library folder is `root`.
-fn install(root: &Path) -> AppState {
+pub(crate) fn install(root: &Path) -> AppState {
     let conn = db::open(Path::new(":memory:")).expect("open");
     conn.execute(
         "INSERT INTO tracks (path, artist, album, title, size, audio_fp, added_at)
@@ -55,6 +55,7 @@ fn install(root: &Path) -> AppState {
         libsync_focused: AtomicBool::new(false),
         libsync_last: Mutex::new(None),
         backups: crate::backup::worker::Worker::default(),
+        restore: crate::backup::restore::Session::default(),
     }
 }
 

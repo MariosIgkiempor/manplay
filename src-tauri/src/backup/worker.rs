@@ -4,7 +4,6 @@
 
 use std::collections::BTreeSet;
 use std::sync::Mutex;
-use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -168,11 +167,12 @@ fn backups(state: &AppState) -> Result<Vec<db::SyncTarget>, Error> {
     Ok(targets)
 }
 
-/// What a run gives way to: at once to a sync the user started, and once the file it is copying
+/// What a run gives way to: at once to a sync the user started or to a library being restored
+/// (for as long as that waits for its restart), and once the file it is copying
 /// is there to a background read. Reads come round every ten minutes, so cutting a copy short for
 /// each would keep a big file on a slow connection from ever arriving.
 fn give_way(state: &AppState) -> GiveWay {
-    if state.backups.is_cancelled() || state.syncing.load(Ordering::SeqCst) {
+    if state.backups.is_cancelled() || crate::destinations_taken(state) {
         GiveWay::Now
     } else if state.scans.lock().is_ok_and(|scans| scans.is_busy()) {
         GiveWay::AfterThisFile
@@ -344,6 +344,27 @@ mod tests {
                 "{case}"
             );
         }
+    }
+
+    /// What a Backup would write down of the library is about to be replaced: nothing runs while
+    /// a restore downloads, failed, or waits for its restart.
+    #[tokio::test]
+    async fn no_backup_runs_while_a_library_is_being_restored() {
+        let state = crate::libsync_worker_tests::install(std::path::Path::new("/nowhere"));
+        assert!(matches!(give_way(&state), GiveWay::No));
+        let restore = crate::backup::restore::LibraryRestore {
+            target_id: 1,
+            copy: "2026-12-17T101500Z.db.gz".to_owned(),
+            root: "/nowhere".into(),
+        };
+        assert!(state.restore.begin(restore.clone()));
+        assert!(matches!(give_way(&state), GiveWay::Now));
+        assert!(crate::claim_sync(&state).await.is_err(), "nor any sync");
+        assert!(crate::library_sync_slot(&state).is_none());
+        assert!(!state.restore.begin(restore), "nor another restore");
+        state.restore.end();
+        assert!(matches!(give_way(&state), GiveWay::No));
+        assert!(crate::claim_sync(&state).await.is_ok());
     }
 
     #[test]
