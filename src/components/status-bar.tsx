@@ -177,7 +177,8 @@ export function StatusBarHost({
 }) {
 	return (
 		<footer className="grid h-9 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 overflow-hidden whitespace-nowrap bg-canvas px-4 text-muted-foreground text-xs">
-			<div className="flex min-w-0 items-center gap-4">
+			{/* Notices that do not fit are cut off rather than drawn over the jobs. */}
+			<div className="flex min-w-0 items-center gap-4 overflow-hidden">
 				{/* The sidebar puts its fold button here (`Sidebar`). */}
 				<div id={SIDEBAR_TOGGLE_SLOT} className="contents" />
 				<UndoPill />
