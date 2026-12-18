@@ -5,6 +5,7 @@ import { DestinationHeader, SettingLabel } from "#/components/destination-header
 import { Framed } from "#/components/frame.tsx";
 import { HeaderMenu } from "#/components/header-menu.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
+import { Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { MutationErrors } from "#/components/path-setting.tsx";
 import { PlaceFrame } from "#/components/place-page.tsx";
@@ -69,7 +70,11 @@ type Tab = "history" | "settings";
 
 /** What the file holds and when it was written. */
 function FileFigures({ status }: { status: RekordboxStatus | undefined }) {
-	if (!status?.path) {
+	// Nothing until the file's state is read.
+	if (status === undefined) {
+		return null;
+	}
+	if (!status.path) {
 		return <span>No file chosen yet</span>;
 	}
 	return (
@@ -170,22 +175,30 @@ function RekordboxSettings({
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 const plural = (n: number, one: string) => `${n.toLocaleString()} ${n === 1 ? one : `${one}s`}`;
 
+/** Every export to the rekordbox file, newest first. */
+function RekordboxHistory() {
+	const history = useActivity("rekordbox");
+	return (
+		<Loaded queries={[history]} what="the rekordbox history">
+			{(runs) => (
+				<HistoryList entries={activityEntries(runs, "rekordbox")} empty="Not exported yet" />
+			)}
+		</Loaded>
+	);
+}
+
 /** The rekordbox XML destination, laid out like a USB drive: header, then History and Settings. */
 export function RekordboxPage() {
 	const { status, choose, stop } = useRekordbox();
 	const navigate = useNavigate();
-	const history = useActivity("rekordbox");
 	const [tab, setTab] = useState<Tab>("history");
 	const [copied, setCopied] = useState(false);
 	const data = status.data;
 	const path = data?.path ?? null;
 
-	const copy = async () => {
-		if (path === null) {
-			return;
-		}
+	const copy = async (text: string) => {
 		try {
-			await navigator.clipboard.writeText(path);
+			await navigator.clipboard.writeText(text);
 			setCopied(true);
 			setTimeout(() => setCopied(false), 1500);
 		} catch {
@@ -215,7 +228,9 @@ export function RekordboxPage() {
 					titleHint={path ?? undefined}
 					meta={<FileFigures status={data} />}
 					actions={
-						path === null ? (
+						// No Choose location before it is known that no file is chosen.
+						data &&
+						(path === null ? (
 							chooseButton
 						) : (
 							<>
@@ -226,12 +241,12 @@ export function RekordboxPage() {
 										{
 											label: copied ? "Copied" : "Copy path",
 											icon: <Copy />,
-											onSelect: () => void copy(),
+											onSelect: () => void copy(path),
 										},
 									]}
 								/>
 							</>
-						)
+						))
 					}
 					tabs={
 						<Segmented
@@ -251,19 +266,20 @@ export function RekordboxPage() {
 			{data?.error && <ErrorLine>{data.error}</ErrorLine>}
 			<MutationErrors mutations={[choose, stop]} />
 			{tab === "history" ? (
-				<HistoryList
-					entries={activityEntries(history.data ?? [], "rekordbox")}
-					empty="Not exported yet"
-				/>
+				<RekordboxHistory />
 			) : (
-				<RekordboxSettings
-					path={path}
-					chooseButton={chooseButton}
-					onStop={() =>
-						stop.mutate(undefined, { onSuccess: () => void navigate({ to: "/export" }) })
-					}
-					stopping={stop.isPending}
-				/>
+				<Loaded queries={[status]} what="the rekordbox file">
+					{() => (
+						<RekordboxSettings
+							path={path}
+							chooseButton={chooseButton}
+							onStop={() =>
+								stop.mutate(undefined, { onSuccess: () => void navigate({ to: "/export" }) })
+							}
+							stopping={stop.isPending}
+						/>
+					)}
+				</Loaded>
 			)}
 		</PlaceFrame>
 	);

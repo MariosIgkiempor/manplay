@@ -36,7 +36,7 @@ export function SongPanel({
 	const go = useDetailNav();
 	const track = tracks.data?.find((t) => t.id === trackId);
 	if (!track) {
-		return <NotThere what="song" pending={tracks.isPending} />;
+		return <NotThere what="song" read={tracks} />;
 	}
 	const coverAlbum = albumOfSong(track, tracks.data ?? []);
 	const facts = [

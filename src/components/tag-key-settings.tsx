@@ -282,9 +282,7 @@ export function TagKeySettings({ when }: { when: (text: string) => ReactNode }) 
 		<FrameSection
 			icon={<TagIcon className="size-4 text-muted-foreground" />}
 			title="Tag keys"
-			description={when(
-				"A song list has focus: its songs at the cursor. Anywhere else, and while tagging while listening: the playing song.",
-			)}
+			description={when("In a song list: the songs at the cursor. Elsewhere: the playing song.")}
 			action={
 				<TagKeyCard
 					open={adding}
