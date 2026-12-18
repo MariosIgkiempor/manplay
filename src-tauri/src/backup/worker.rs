@@ -27,13 +27,24 @@ const WAIT: Duration = Duration::from_secs(2);
 type TargetId = i64;
 
 /// A Backup's run began or ended (`backup-status`).
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct StatusChange {
     target_id: TargetId,
-    running: bool,
-    /// The run put, moved or set aside something.
-    wrote: bool,
+    #[serde(flatten)]
+    phase: Phase,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "phase", rename_all = "camelCase")]
+enum Phase {
+    Started,
+    Ended {
+        /// The run put, moved or set aside a song.
+        wrote: bool,
+        /// It went through all there was to do, rather than giving way or being stopped.
+        completed: bool,
+    },
 }
 
 /// The Backups' schedule, kept in [`AppState`].
@@ -227,15 +238,10 @@ async fn run_one(app: &AppHandle, state: &AppState, target_id: TargetId) {
         }
     };
     state.backups.start(target_id);
-    let status = |running: bool, wrote: bool| {
-        let change = StatusChange {
-            target_id,
-            running,
-            wrote,
-        };
-        let _ = app.emit("backup-status", change);
+    let tell = |phase: Phase| {
+        let _ = app.emit("backup-status", StatusChange { target_id, phase });
     };
-    status(true, false);
+    tell(Phase::Started);
     let progress = |p: &Progress| {
         let _ = app.emit("backup-progress", p);
     };
@@ -257,7 +263,10 @@ async fn run_one(app: &AppHandle, state: &AppState, target_id: TargetId) {
     if last.is_none() && !cancelled {
         state.backups.ask(target_id);
     }
-    status(false, wrote);
+    tell(Phase::Ended {
+        wrote,
+        completed: last.as_ref().is_some_and(super::LastRun::completed),
+    });
     if wrote {
         tauri::async_runtime::spawn(crate::jellyfin_after_sync(app.clone(), vec![target_id]));
     }
@@ -334,6 +343,32 @@ mod tests {
                 Duration::from_secs(due_in),
                 "{case}"
             );
+        }
+    }
+
+    #[test]
+    fn a_run_tells_of_itself_as_the_window_reads_it() {
+        let cases = [
+            (
+                Phase::Started,
+                serde_json::json!({ "targetId": 3, "phase": "started" }),
+            ),
+            (
+                Phase::Ended {
+                    wrote: true,
+                    completed: false,
+                },
+                serde_json::json!({
+                    "targetId": 3, "phase": "ended", "wrote": true, "completed": false
+                }),
+            ),
+        ];
+        for (phase, want) in cases {
+            let change = StatusChange {
+                target_id: 3,
+                phase,
+            };
+            assert_eq!(serde_json::to_value(&change).ok(), Some(want));
         }
     }
 
