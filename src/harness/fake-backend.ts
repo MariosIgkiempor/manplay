@@ -16,6 +16,8 @@ import type {
 	ItemKind,
 	LibraryChangeBatch,
 	ReleaseId,
+	RemovedSong,
+	Restored,
 	RunFile,
 	Scope,
 	SmartListing,
@@ -79,6 +81,7 @@ import {
 	R2_TARGET_ID,
 	RECENTLY_DELETED,
 	REKORDBOX_STATUS,
+	REMOVED_SONGS,
 	relOf,
 	STREAMED_REMOVAL_WITHOUT_FILE,
 	serviceOf,
@@ -174,6 +177,9 @@ interface State {
 	deleteHold: DeleteHold | null;
 	libraryChanges: LibraryChangeBatch[];
 	fileRemovals: FileRemoval[];
+	removedSongs: RemovedSong[];
+	/** What the library had of the songs deleted here, to put back on Restore. */
+	removedTracks: Map<RemovedSong["audioFp"], Track>;
 	defaultScope: Scope;
 	/** Destination-only files ignored, by destination. */
 	ignored: Map<number, IgnoreRule[]>;
@@ -327,6 +333,8 @@ function createState(scenario: Scenario, tutorialStart: ChapterId, on: FakeDevic
 		deleteHold: DELETE_HOLD,
 		libraryChanges: LIBRARY_CHANGES,
 		fileRemovals: FILE_REMOVALS,
+		removedSongs: REMOVED_SONGS,
+		removedTracks: new Map(),
 		defaultScope: "shared",
 		ignored: new Map(),
 		analysis: { keyFormat: "camelot", replaceEdits: false },
@@ -430,6 +438,7 @@ function tutorialState(
 	| "deleteHold"
 	| "libraryChanges"
 	| "fileRemovals"
+	| "removedSongs"
 	| "differingCues"
 	| "cleanTags"
 	| "covers"
@@ -493,6 +502,7 @@ function tutorialState(
 		deleteHold: null,
 		libraryChanges: [],
 		fileRemovals: [],
+		removedSongs: [],
 		differingCues: [],
 	};
 }
@@ -778,14 +788,34 @@ function settleRemovals(state: State, audioFps: unknown): number {
 }
 
 /** Keeps the named removed songs, except a streamed one whose file the destination lost. */
-function keepRemovals(state: State, audioFps: unknown): { kept: number; noFile: string[] } {
-	const asked = Array.isArray(audioFps) ? audioFps : [];
+function keepRemovals(state: State, audioFps: unknown): Restored {
+	const asked = strings(audioFps);
 	const lost = state.fileRemovals.filter(
 		(removal) =>
 			removal.audioFp === STREAMED_REMOVAL_WITHOUT_FILE && asked.includes(removal.audioFp),
 	);
 	const allowed = asked.filter((fp) => fp !== STREAMED_REMOVAL_WITHOUT_FILE);
-	return { kept: settleRemovals(state, allowed), noFile: lost.map((removal) => removal.title) };
+	return { restored: settleRemovals(state, allowed), gone: lost.map((removal) => removal.title) };
+}
+
+/** Puts removed songs back, except the ones whose file is no longer kept. */
+function restoreSongs(state: State, audioFps: unknown): Restored {
+	const asked = strings(audioFps);
+	const named = state.removedSongs.filter((song) => asked.includes(song.audioFp));
+	const back = named.filter((song) => song.keptUntil !== null);
+	state.removedSongs = state.removedSongs.filter((song) => !back.includes(song));
+	for (const { audioFp } of back) {
+		const track = state.removedTracks.get(audioFp);
+		if (track !== undefined) {
+			state.tracks.push(track);
+			state.trashed.delete(track.path);
+			state.removedTracks.delete(audioFp);
+		}
+	}
+	return {
+		restored: back.length,
+		gone: named.filter((song) => !back.includes(song)).map((song) => song.title),
+	};
 }
 
 /** What leaving the library (or removing its destination) does to the streamed songs. */
@@ -832,7 +862,30 @@ function trashFiles(state: State, paths: readonly string[]) {
 	for (const path of paths) {
 		state.trashed.add(path);
 	}
-	state.tracks = state.tracks.filter((track) => !paths.some((path) => isWithin(track.path, path)));
+	const gone = state.tracks.filter((track) => paths.some((path) => isWithin(track.path, path)));
+	state.tracks = state.tracks.filter((track) => !gone.includes(track));
+	if (!state.inLibrary || state.tutorial) {
+		return;
+	}
+	for (const track of gone) {
+		const audioFp = `deleted-${track.id}`;
+		state.removedTracks.set(audioFp, track);
+		state.removedSongs = [
+			{
+				audioFp,
+				title: track.title,
+				artist: track.artist,
+				path: track.path.slice(LIBRARY_ROOT.length + 1),
+				by: state.deviceName,
+				here: true,
+				onThisDevice: "nothing",
+				at: NOW,
+				deletion: `${state.deviceName}-${gone[0]?.id}`,
+				keptUntil: NOW + 30 * 24 * 60 * 60 + 60,
+			},
+			...state.removedSongs,
+		];
+	}
 }
 
 function libraryCommands(state: State): Record<string, Command> {
@@ -1912,7 +1965,7 @@ function syncCommands(state: State): Record<string, Command> {
 		}),
 		libsync_status: () => ({
 			auto: state.libraryAuto,
-			last: { at: NOW - 140, sent: 2, received: 14, error: null },
+			last: { at: NOW - 140, sent: 2, received: 14, songsGone: 0, error: null },
 			hold: state.deleteHold,
 		}),
 		libsync_set_auto: (args) => {
@@ -1923,6 +1976,8 @@ function syncCommands(state: State): Record<string, Command> {
 			state.deleteHold = null;
 		},
 		list_file_removals: () => (state.tracks.length > 0 ? state.fileRemovals : []),
+		list_removed_songs: () => (state.tracks.length > 0 ? state.removedSongs : []),
+		restore_removed_songs: (args) => restoreSongs(state, args.get("audioFps")),
 		keep_file_removals: (args) => keepRemovals(state, args.get("audioFps")),
 		streamed_songs: () => ({
 			count: state.tracks.filter((track) => track.fileState === "streamed").length,
@@ -2462,6 +2517,7 @@ const ACCEPTED = new Set([
 	"restore_deleted",
 	"resolve_clash",
 	"fs_reveal",
+	"fs_undo_create",
 	"open_privacy_settings",
 	"audit_place",
 	"tag_value_create",

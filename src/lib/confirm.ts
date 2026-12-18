@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { TRASH } from "#/lib/platform.ts";
+import { REMOVALS_WITHOUT_ASKING } from "#/lib/removals.ts";
 
 /**
  * A yes/no question asked from anywhere (a menu, a keyboard shortcut): {@link askConfirm} shows
@@ -59,9 +60,36 @@ export function usePendingConfirm(): ConfirmQuestion | null {
 	);
 }
 
+const named = (names: readonly string[]) =>
+	names.length === 1 ? `“${names[0]}”` : `${names.length} items`;
+
+/**
+ * The question before songs of a library with a Remote Library are deleted: they leave every
+ * device. `songs` is how many songs there are in what `names` names.
+ */
+export function removeForEveryoneQuestion(
+	names: readonly string[],
+	songs: number,
+	library: string,
+): ConfirmQuestion {
+	const one = songs === 1;
+	return {
+		title: `Remove ${named(names)} for everyone in ${library}?`,
+		lines: [
+			`${one ? "The song goes" : `${songs.toLocaleString()} songs go`} to the ${TRASH} and ${one ? "leaves" : "leave"} every device.`,
+			`You can restore ${one ? "it" : "them"} for 30 days under Recently deleted.`,
+			...(songs > REMOVALS_WITHOUT_ASKING
+				? ["That many at once wait for one more OK before they leave the other devices."]
+				: []),
+		],
+		confirmLabel: "Remove for everyone",
+		destructive: true,
+	};
+}
+
 /** Asks before files or folders go to the Trash (the Recycle Bin on Windows). */
 export function confirmTrash(names: readonly string[]): Promise<boolean> {
-	const what = names.length === 1 ? `“${names[0]}”` : `${names.length} items`;
+	const what = named(names);
 	return askConfirm({
 		title: `Move ${what} to the ${TRASH}?`,
 		confirmLabel: `Move to ${TRASH}`,
