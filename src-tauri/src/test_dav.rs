@@ -13,7 +13,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
@@ -175,11 +175,12 @@ impl TestDav {
             .spawn(move || {
                 for stream in listener.incoming().flatten() {
                     // Gone once the test that started it dropped it.
-                    let Some(shared) = serving.upgrade() else {
+                    if serving.strong_count() == 0 {
                         return;
-                    };
+                    }
+                    let serving = serving.clone();
                     std::thread::spawn(move || {
-                        let _ = answer(&shared, stream);
+                        let _ = answer_all(&serving, stream);
                     });
                 }
             })
@@ -367,7 +368,7 @@ fn parse_range(value: &str) -> Option<(u64, Option<u64>)> {
     Some((start.parse().ok()?, end.parse().ok()))
 }
 
-/// One response, always closing the connection.
+/// One response. The connection stays open for the next request.
 struct Response {
     status: u16,
     headers: Vec<(&'static str, String)>,
@@ -401,11 +402,22 @@ fn reason(status: u16) -> &'static str {
     }
 }
 
-fn answer(shared: &Shared, stream: TcpStream) -> std::io::Result<()> {
+/// Answers every request a client sends on one connection, until it closes it or the server is
+/// dropped. A connection for each request would use up a Windows machine's ports (about 16,000,
+/// each held for minutes after it closes) part way through the tests.
+fn answer_all(serving: &Weak<Shared>, stream: TcpStream) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
-    let Some(request) = read_request(&mut reader)? else {
-        return Ok(());
-    };
+    let mut out = stream;
+    while let Some(request) = read_request(&mut reader)? {
+        let Some(shared) = serving.upgrade() else {
+            break;
+        };
+        answer(&shared, &request, &mut out)?;
+    }
+    Ok(())
+}
+
+fn answer(shared: &Shared, request: &Request, out: &mut TcpStream) -> std::io::Result<()> {
     let seen = shared.seen.fetch_add(1, Ordering::SeqCst) + 1;
     let rules: Vec<Rule> = shared
         .rules
@@ -417,7 +429,7 @@ fn answer(shared: &Shared, stream: TcpStream) -> std::io::Result<()> {
     let response = failed.map_or_else(
         || {
             let _one_at_a_time = request.method.writes().then(|| shared.changing.lock());
-            carry_out(&shared.root, &request)
+            carry_out(&shared.root, request)
         },
         Response::status,
     );
@@ -429,10 +441,9 @@ fn answer(shared: &Shared, stream: TcpStream) -> std::io::Result<()> {
             status: response.status,
         });
     }
-    let mut out = stream;
     write!(
         out,
-        "HTTP/1.1 {} {}\r\nContent-Length: {}\r\nConnection: close\r\n",
+        "HTTP/1.1 {} {}\r\nContent-Length: {}\r\n",
         response.status,
         reason(response.status),
         response.body.len()
