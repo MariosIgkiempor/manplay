@@ -80,6 +80,8 @@ const USAGE = `manplay harness: the app in a headless browser, on a fake backend
   pnpm harness press <key>                 e.g. Escape, Meta+k, ArrowDown
   pnpm harness type <text>
   pnpm harness scroll <selector> <pixels>  scrolls it, or the scrolling area it is in
+  pnpm harness swipe <selector | x,y> <dx> <dy> [--steps 8] [--ms 240]
+                                           a finger dragged from the middle of it, or a point
   pnpm harness tour [folder]               a screenshot of every kind of page
   pnpm harness wait <selector | milliseconds>
   pnpm harness eval <javascript>           runs in the page, prints the result as JSON
@@ -191,6 +193,60 @@ async function sidewaysNote(page) {
 	return over ? "  (scrolls sideways)" : "";
 }
 
+/**
+ * One finger landing at x,y, moving by dx,dy in `steps` even moves over `ms`, and lifting. Runs in
+ * the page, as touch events sent to what is under the finger: the browser has no way to send a
+ * touch that moves. Says whether the page took the moves for itself (`preventDefault`).
+ */
+async function fingerDrag({ x, y, dx, dy, steps, ms }) {
+	const target = document.elementFromPoint(x, y);
+	if (!target) {
+		throw new Error(`nothing at ${x},${y}`);
+	}
+	// WebKit makes touches only through its old calls; Chromium only through the constructor.
+	const touchAt = (cx, cy) =>
+		typeof document.createTouch === "function"
+			? document.createTouch(window, target, 1, cx + scrollX, cy + scrollY, cx, cy)
+			: new Touch({ identifier: 1, target, clientX: cx, clientY: cy, pageX: cx, pageY: cy });
+	const list = (...touches) =>
+		typeof document.createTouchList === "function" ? document.createTouchList(...touches) : touches;
+	const dispatch = (type, at, down) => {
+		const event = new TouchEvent(type, {
+			bubbles: true,
+			cancelable: true,
+			composed: true,
+			touches: down ? list(at) : list(),
+			targetTouches: down ? list(at) : list(),
+			changedTouches: list(at),
+		});
+		target.dispatchEvent(event);
+		return event.defaultPrevented;
+	};
+	let claimed = false;
+	let finger = touchAt(x, y);
+	dispatch("touchstart", finger, true);
+	for (let i = 1; i <= steps; i += 1) {
+		await new Promise((done) => setTimeout(done, ms / steps));
+		finger = touchAt(x + (dx * i) / steps, y + (dy * i) / steps);
+		claimed = dispatch("touchmove", finger, true) || claimed;
+	}
+	dispatch("touchend", finger, false);
+	return claimed;
+}
+
+/** Where a swipe starts: the point `x,y`, or the middle of what the selector finds. */
+async function startPoint(find, from) {
+	const point = /^(-?[\d.]+),(-?[\d.]+)$/.exec(from);
+	if (point) {
+		return { x: Number(point[1]), y: Number(point[2]) };
+	}
+	const box = await find(from).boundingBox();
+	if (!box) {
+		throw new Error(`${from} is not on screen`);
+	}
+	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
 function actions(page, baseUrl, platform) {
 	const phone = platform === "iphone";
 	const find = (selector) => page.locator(selector).first();
@@ -235,6 +291,18 @@ function actions(page, baseUrl, platform) {
 		scroll: async ([selector, pixels = "400"]) => {
 			await find(selector).evaluate(scrollNearest, Number(pixels));
 			return `scrolled ${selector}`;
+		},
+		swipe: async ([from = "", dx = "0", dy = "0"], flags) => {
+			const { x, y } = await startPoint(find, from);
+			const claimed = await page.evaluate(fingerDrag, {
+				x,
+				y,
+				dx: Number(dx),
+				dy: Number(dy),
+				steps: Number(flags.steps ?? 8),
+				ms: Number(flags.ms ?? 240),
+			});
+			return `swiped from ${Math.round(x)},${Math.round(y)} by ${dx},${dy}${claimed ? " (the page took it)" : ""}`;
 		},
 		tour: async ([folder = "tour"]) => {
 			const lines = [];
@@ -438,8 +506,13 @@ async function send(command, args, flags) {
 	}
 }
 
+/** A negative number on the command line (a swipe's -120) is a value, not a flag. */
+const NEGATIVE = /^-[\d.]/;
+
 function main() {
 	const { positionals, values: flags } = parseArgs({
+		// Hidden behind a space while flags are read, so it stays among the positionals.
+		args: process.argv.slice(2).map((arg) => (NEGATIVE.test(arg) ? ` ${arg}` : arg)),
 		allowPositionals: true,
 		options: {
 			platform: { type: "string" },
@@ -451,9 +524,11 @@ function main() {
 			motion: { type: "boolean" },
 			right: { type: "boolean" },
 			double: { type: "boolean" },
+			steps: { type: "string" },
+			ms: { type: "string" },
 		},
 	});
-	const [command, ...args] = positionals;
+	const [command, ...args] = positionals.map((arg) => arg.trimStart());
 	if (command === "daemon") {
 		return runDaemon(JSON.parse(args[0]));
 	}
