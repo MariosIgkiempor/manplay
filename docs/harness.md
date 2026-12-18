@@ -21,12 +21,12 @@ pnpm exec playwright install webkit chromium   # once per machine
 
 ```bash
 pnpm harness start                 # dev server + browser, left running in the background
-pnpm harness goto /export          # open a route
+pnpm harness goto /backups         # open a route
 pnpm harness text                  # the page as an accessibility tree
 pnpm harness text 'role=dialog'    # one part of it
-pnpm harness shot export           # PNG in node_modules/.cache/manplay-harness/shots/
+pnpm harness shot backups          # PNG in node_modules/.cache/manplay-harness/shots/
 pnpm harness shot out/x.png --selector 'main header'
-pnpm harness click 'text=Add destination'
+pnpm harness click 'text=New Backup'
 pnpm harness fill 'role=textbox[name="Bucket"]' my-bucket
 pnpm harness press Meta+k
 pnpm harness errors                # console errors; commands the fake backend lacks
@@ -72,7 +72,7 @@ Windows mode shows the Windows wording (`Ctrl+K`, Recycle Bin). Fonts are still 
 ### Scenarios
 
 ```bash
-pnpm harness scenario empty   # a first launch: no library folder, no destinations
+pnpm harness scenario empty   # a first launch: no library folder, no Remote Library, no Backups
 pnpm harness scenario large   # about 1,400 songs, the size of a real collection
 pnpm harness scenario full    # the default
 pnpm harness scenario newer-library   # a library a newer manplay set up: only the update notice
@@ -97,7 +97,9 @@ Event names and payloads are the `listen(...)` calls in `src/lib/api.ts`.
   album covers from the album's name, and gives the player silent audio of the right length.
 - `fake-backend.ts` holds the commands. Reads come from `fake-library.ts` (songs, tags, playlists)
   and `fake-places.ts` (destinations, drives, import folders). Playlist, tag and settings edits
-  change that state so a click shows its result; other writes succeed and do nothing.
+  change that state so a click shows its result; other writes succeed and do nothing. On the
+  made-up server, the `Music` share holds Booth Library, to join, and `Backups` is empty, to start
+  a library or a Backup in.
 - `scripts/harness.mjs` is the driver: `start` leaves one process holding Vite, the browser and
   the page, and the other commands are requests to it.
 

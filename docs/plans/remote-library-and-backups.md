@@ -68,8 +68,10 @@ DJ GEAR
 
 Adding either kind starts with what you want ("Share a library" or "Back up this device"). The
 service comes second. The choice is made before anything is saved, so no destination exists
-without a role. Until PR 8 the add screen asks after the folder is picked: such a destination has
-no role (`sync_targets.role` is null), and nothing reads or writes it before the answer.
+without a role. A Backup gets its role in the same press that adds its folder. Starting or joining
+a library has to add the folder first, to see what is in it; backing out forgets it again. A folder
+added by an older version can still be without a role (`sync_targets.role` is null): its page asks,
+and nothing reads or writes it before the answer.
 
 Leaving a Remote Library also removes its destination. The files there stay.
 

@@ -21,7 +21,7 @@ a sync finishes), so the demo walks the same path a real user does.
 | 4b | Tag fast | The "No tags" search pill, paint mode, tagging while listening, a tag key | Songs list, sidebar tag menu, tagging strip | a song tagged with its key |
 | 5 | Analyse | BPM, key, beat grid, waveform, cues, computed locally; progress in the status bar | analysis settings, job pills | analysis job finished |
 | 6 | Fix the grid | Check a song's downbeat, nudge the grid, set cues | song card → grid editor, cue pads | one grid saved |
-| 7 | Back it up | A destination (WebDAV over Tailscale, or R2); shared library; review before anything is deleted; History and Undo | `/export/add`, `/export/$id`, `/changes`, `/history` | first sync done |
+| 7 | Back it up | A Backup (WebDAV over Tailscale, or R2) that copies on its own; History and Undo | `/backups/add`, `/backups/$id`, `/changes`, `/history` | first sync done |
 | 8 | Take it to the gig | USB for Pioneer/Serato/VirtualDJ/Gemini, or rekordbox XML; play from the player bar | `/usb`, `/rekordbox` | first export |
 
 ## Constraints from the codebase rules
@@ -77,7 +77,7 @@ One line of text, one thing to press. The card grows out of that control; the ap
 | 5 | Work out BPM, key and the grid. | Analyze | A pill in the status bar counts down; BPM and key fill in row by row |
 | 6 | Is beat 1 on the kick? | Metronome in the grid editor | Clicks play over the song; if late, press "Make the playhead beat 1 of a bar" |
 | 6b | Mark the drop. | Hot cue A | A coloured marker lands on the waveform |
-| 7 | Back up to your own server or R2. | Add destination | Before anything copies, the review lists every change |
+| 7 | Back up to your own server or R2. | New Backup | It copies on its own and never changes the library |
 | 7b | Nothing is lost. | History | Each edit with its old value and Undo |
 | 8 | Ready for the booth. | USB export with a drive in | Choose players; the drive fills; eject |
 
@@ -263,33 +263,31 @@ start with the first song's grid edited and a cue on pad A (`gridFixedLibrary`).
 
 ### 7. Back it up (built)
 
-Starts on Export, with no destination (the sandbox hides the rekordbox file the other scenarios
-have; the USB stick stays for chapter 8). The real flow after adding a Tailscale folder has a
-"shared library?" question; the made-up destination is already part of the library, so it is
-skipped and the pull check ("folder empty") follows, which got its own step.
+Starts on Backups, with none yet (the sandbox hides the rekordbox file the other scenarios have;
+the USB stick stays for chapter 8). **New Backup** already says what the folder is for, so nothing
+asks again: the copy starts as the folder is added, and the Backup's page shows it.
 
 | Step | Light up | Card | Moves on | Backend |
 |---|---|---|---|---|
-| add | + on Export in the sidebar (`destination-add`) | "A copy somewhere safe. Add a destination." | press | `list_sync_targets` is empty |
-| kind | Tailscale folder (`destination-tailscale`) | "Your own server, over Tailscale. R2 works too." | press | ok |
+| add | + on Backups in the sidebar (`backup-add`) | "A copy somewhere safe. Add a Backup." | press | `list_sync_targets` is empty |
+| kind | Tailscale folder (`service-tailscale`) | "Your own server, over Tailscale. R2 works too." | press | ok |
 | machine | The first online machine that is not this one (`tailscale-machine`) | "Pick the machine that holds the folder." | press | `tailscale_status` |
 | folder | The first folder on it (`tailscale-folder`) | "And the folder on it." | press | `drive_list` |
-| addFolder | Sync to this folder (`tailscale-add`) | "Nothing is copied yet." | press | `add_sync_target` adds `studio-nas / Music` |
-| pulled | Done on the pull check (`pull-done`) | "Songs already there are offered first. This folder is empty." | press | `sync_scan` has nothing to pull |
-| review | Sync N changes (`sync-run`) | "Every change is listed before it happens. Send them." | `finishedSyncRuns > 0` | `sync_scan` lists an upload per song; `sync_apply` sends them |
+| addFolder | Use this folder (`tailscale-add`) | "The first copy starts at once. Nothing there ever changes your library." | press | `add_sync_target`, then `choose_backup` |
+| copied | How the Backup stands (`backup-state`) | "It copies on its own from now on. Keep working meanwhile." | `finishedSyncRuns > 0` | `backup_views` |
 | history | History in the sidebar (`history-link`) | "Every edit, with the old value. Open History." | the page opens (`path = /history`) | `edit_history` |
 
-The harness sends the songs over about four seconds (`createSyncDriver` in `install.ts`) with the
-`sync-progress` events the real backend sends, so the status bar's pill and the Sync page's
-meter fill; the run is written to the history just before the last event, and every song's
-`syncedCount` turns 1. History is built from what the chapters did (`fake-history.ts`: the
-clean-up's tag fixes with their old values, the tag, the playlist, the smart playlist, the
-grid), not from the made-up library's. Later chapters start with the destination, one finished
+The harness copies the songs over a short time (`createBackupDriver` in `install.ts`) with the
+events the real backend sends, so the status bar's pill and the page fill; the run is written to
+the history at the end, and every song's `syncedCount` turns 1. History is built from what the
+chapters did (`fake-history.ts`: the clean-up's tag fixes with their old values, the tag, the
+playlist, the smart playlist, the
+grid), not from the made-up library's. Later chapters start with the Backup, one finished
 run and every song sent (`backedUpLibrary`).
 
 ### 8. Take it to the gig (built)
 
-Starts on Export with the destination from chapter 7 and DJ STICK plugged in and empty (the
+Starts on USB drives with the Backup from chapter 7 and DJ STICK plugged in and empty (the
 sandbox's stick holds nothing until the chapter's export). The export opens in the side panel
 (`UsbExportPanel`), so the steps after "open" light controls inside it. The last chapter: its
 done card shows `TOUR_END`, and the index then reads "9 of 9 chapters done".
