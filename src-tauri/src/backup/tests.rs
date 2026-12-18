@@ -1267,7 +1267,9 @@ async fn a_drive_unplugged_while_songs_are_compared_vouches_for_none_of_them() {
     let differs = "Artist/Album/02 Two.wav";
     for (rel, mut bytes) in b.library_files() {
         if rel == differs {
-            bytes.iter_mut().for_each(|byte| *byte ^= 1);
+            for byte in &mut bytes {
+                *byte ^= 1;
+            }
         }
         write_at(&b.on_server(&rel), &bytes, NOW - 2 * DAY);
     }

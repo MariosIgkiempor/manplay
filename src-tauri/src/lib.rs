@@ -4866,6 +4866,29 @@ struct Confirmed<'a> {
 /// before each run would push out the copies taken before something larger.
 const DATABASE_COPY_EVERY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
+/// The lock to write files to `target`, whose library this version must know. `None` when a sync
+/// the user started goes first.
+async fn lock_for_plan(
+    state: &AppState,
+    target: &db::SyncTarget,
+    owner: &sync::lock::Owner,
+    run: sync::Run<'_>,
+) -> Option<Result<sync::lock::Held, Error>> {
+    let lock = sync::lock::acquire(&state.scan_http, target, owner);
+    let lock = match run {
+        sync::Run::Person => lock.await,
+        // It waits for other devices, but not while the user waits for it.
+        sync::Run::App { .. } => tokio::select! {
+            lock = lock => lock,
+            () = sync_started(state) => return None,
+        },
+    };
+    Some(match lock {
+        Ok(held) => sync::unless_newer(held, &state.scan_http, target).await,
+        Err(e) => Err(e),
+    })
+}
+
 /// Carries out the `confirmed` actions of `plans`, for a sync the user started and for the songs
 /// that sync on their own (`run`). Runs with one `batch` show as one sync in the history.
 async fn apply_plans(
@@ -4923,18 +4946,8 @@ async fn apply_plans(
             root: &root,
             run,
         };
-        let lock = sync::lock::acquire(&state.scan_http, target, &owner);
-        let lock = match run {
-            sync::Run::Person => lock.await,
-            // It waits for other devices, but not while the user waits for it.
-            sync::Run::App { .. } => tokio::select! {
-                lock = lock => lock,
-                () = sync_started(state) => return Ok(summaries),
-            },
-        };
-        let lock = match lock {
-            Ok(held) => sync::unless_newer(held, &state.scan_http, target).await,
-            Err(e) => Err(e),
+        let Some(lock) = lock_for_plan(state, target, &owner, run).await else {
+            return Ok(summaries);
         };
         let held = match lock {
             Ok(held) => held,
@@ -4947,7 +4960,15 @@ async fn apply_plans(
                 continue;
             }
         };
-        let applied = sync::apply_target(app, state.clients(), target, tp, &review).await;
+        // On the heap: every sync in the app holds this one's state.
+        let applied = Box::pin(sync::apply_target(
+            app,
+            state.clients(),
+            target,
+            tp,
+            &review,
+        ))
+        .await;
         held.release().await;
         let s = &applied.summary;
         let record = db::RunRecord {

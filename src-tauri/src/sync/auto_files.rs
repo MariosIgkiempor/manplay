@@ -723,6 +723,11 @@ async fn send(
         }
         tokio::time::sleep(PAUSE).await;
     }
+    tell_it_ended(app, target, &went);
+    Ok(went)
+}
+
+fn tell_it_ended(app: &impl Events, target: TargetId, went: &Went) {
     if went.tried > 0 {
         let _ = app.emit(
             "sync-progress",
@@ -736,7 +741,6 @@ async fn send(
             },
         );
     }
-    Ok(went)
 }
 
 #[cfg(test)]

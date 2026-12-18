@@ -1116,7 +1116,7 @@ async fn pausing_during_a_run_ends_it_after_the_song_it_is_on() {
 fn songs_in(dav: &TestDav, share: &[&str]) -> usize {
     files_below(&dav.disk(share))
         .keys()
-        .filter(|name| !name.ends_with(".part"))
+        .filter(|name| !name.ends_with(crate::sync::PART_SUFFIX))
         .count()
 }
 
@@ -1226,6 +1226,7 @@ async fn a_pass_goes_by_the_library_as_it_is_after_the_wait() {
 /// What a library from a newer manplay is like is not known here, so nothing is written into it:
 /// not by a sync the user starts either, nor by any button that changes the Remote Library.
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // one library, and every way to write into it
 async fn a_library_set_up_by_a_newer_manplay_gets_nothing_written() {
     let _live = LIVE.lock().await;
     let dav = server();
