@@ -7,6 +7,7 @@ import { PANEL_ART, PanelHeader } from "#/components/panel-header.tsx";
 import { SelectableTrackList } from "#/components/selectable-track-list.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
+import { holdingSongs } from "#/lib/destination-role.ts";
 import { splitNames } from "#/lib/names.ts";
 import { albumFact, songFacts } from "#/lib/panel-facts.tsx";
 import { useSyncTargets, useTracks } from "#/lib/queries.ts";
@@ -50,7 +51,7 @@ export function ArtistPanel({ name }: { name: string }) {
 			<Section title="Albums" count={albums.length}>
 				<AlbumGrid
 					albums={albums}
-					targetCount={targets.data?.length ?? 0}
+					targetCount={holdingSongs(targets.data ?? []).length}
 					onOpen={(a) => push({ kind: "album", key: a.key })}
 				/>
 			</Section>

@@ -121,14 +121,7 @@ export function AddR2({ onAdded }: { onAdded: (id: number) => void }) {
 }
 
 /** Pick a Tailscale machine, browse its Taildrive folders, and add one as a destination. */
-export function AddTailscale({
-	onAdded,
-	addLabel = "Sync to this folder",
-}: {
-	onAdded: (id: number) => void;
-	/** What the button that adds the folder says. */
-	addLabel?: string;
-}) {
+export function AddTailscale({ onAdded }: { onAdded: (id: number) => void }) {
 	const queryClient = useQueryClient();
 	const [machine, setMachine] = useState<string | null>(null);
 	const [path, setPath] = useState<string[]>([]);
@@ -190,7 +183,7 @@ export function AddTailscale({
 					disabled={machine === null || path.length === 0 || add.isPending}
 					{...tourTarget("tailscale-add")}
 				>
-					{add.isPending ? "Adding…" : addLabel}
+					{add.isPending ? "Adding…" : "Use this folder"}
 				</Button>
 			</FormFooter>
 		</div>

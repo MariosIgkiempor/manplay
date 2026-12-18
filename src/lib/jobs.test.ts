@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
 	applyReport,
+	backupJobId,
 	clearFinished,
+	dropJob,
 	FINISHED_KEPT,
 	FINISHED_SHOWN_MS,
 	finishJob,
@@ -93,6 +95,22 @@ describe("finishJob", () => {
 	});
 });
 
+describe("dropJob", () => {
+	it("forgets a run that stopped before its end, so it is not among the finished", () => {
+		const started = run([
+			[{ ...syncReport(1, 2, 3, "a.mp3"), id: backupJobId(1), kind: "backup" }, 0],
+			[syncReport(1, 0, 3, null), 0],
+		]);
+		const state = dropJob(started, backupJobId(1));
+		expect([...state.running.keys()]).toEqual([syncJobId(1)]);
+		expect(state.finished).toEqual([]);
+	});
+
+	it("leaves the state as it is for a job that is not running", () => {
+		expect(dropJob(NO_JOBS, backupJobId(9))).toBe(NO_JOBS);
+	});
+});
+
 describe("finishKinds", () => {
 	it("ends the other jobs of the kinds, keeping the one named", () => {
 		const analysing: JobReport = {
@@ -163,6 +181,17 @@ describe("percentDone", () => {
 });
 
 describe("statusEntries", () => {
+	it("shows a Backup's run apart from a sync to the same destination", () => {
+		const state = run([
+			[syncReport(1, 1, 4, null), 0],
+			[{ ...syncReport(1, 2, 6, null), id: backupJobId(1), kind: "backup" }, 0],
+		]);
+		expect(statusEntries(state, 0).map((entry) => [entry.label, entry.done, entry.total])).toEqual([
+			["Syncing", 1, 4],
+			["Backing up", 2, 6],
+		]);
+	});
+
 	it("sums running syncs into one pill", () => {
 		const state = run([
 			[syncReport(1, 1, 4, null), 0],

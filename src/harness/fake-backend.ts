@@ -1,5 +1,5 @@
 import type {
-	ApplySummary,
+	BackupStatus,
 	DeleteHold,
 	Device,
 	DifferingCues,
@@ -14,16 +14,17 @@ import type {
 	ImportFolderId,
 	ItemKind,
 	LibraryChangeBatch,
+	LibraryHome,
 	ReleaseId,
 	RunFile,
 	Scope,
 	SmartListing,
 	SmartPlaylist,
 	SmartRules,
-	SyncAction,
 	SyncRun,
 	SyncTarget,
 	Tag,
+	TargetRole,
 	Track,
 	TrackAnalysis,
 	UsbDiff,
@@ -37,6 +38,14 @@ import type { Cue, CueEdit } from "#/lib/cues.ts";
 import { tagIconSchema } from "#/lib/item-labels.ts";
 import { TAG_SEP, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { CHAPTER_IDS, type ChapterId } from "#/lib/tutorial.ts";
+import {
+	type BackupWork,
+	backupWork,
+	type FakeBackup,
+	newBackup,
+	settledBackup,
+	viewOf,
+} from "./fake-backups.ts";
 import { buildTutorialEditHistory } from "./fake-history.ts";
 import {
 	buildAnalysis,
@@ -62,7 +71,6 @@ import {
 	buildTargets,
 	buildTutorialDuplicates,
 	buildTutorialImportScan,
-	buildUploadActions,
 	buildUsbLibrary,
 	CLASHES,
 	DEFAULT_SELECTION,
@@ -109,6 +117,9 @@ export const SCENARIOS: readonly Scenario[] = [
 	"tutorial",
 ];
 
+/** The scenarios with a library, sources and destinations from the start. */
+const SET_UP: ReadonlySet<Scenario> = new Set(["full", "large"]);
+
 /** How many times `large` repeats the library. */
 const LARGE_COPIES = 12;
 
@@ -142,6 +153,10 @@ const DEVICES: Record<FakeDevice, Device> = {
 
 const UNSENT_ON_PHONE = 3;
 
+const LIBRARY_NAME = "Booth Library";
+
+const HOME_ON_NAS: LibraryHome = { kind: "target", targetId: NAS_TARGET_ID, name: LIBRARY_NAME };
+
 interface State {
 	device: Device;
 	/** The drive picked on the made-up iPhone, until it is forgotten. */
@@ -164,10 +179,8 @@ interface State {
 	deviceName: string;
 	/** Whether the shared library syncs on its own. */
 	libraryAuto: boolean;
-	/** Whether this device is in the shared library on the NAS; Leave takes it out. */
-	inLibrary: boolean;
-	/** The shared library's name, the same for every member (`library.json`). */
-	libraryName: string;
+	/** Where the shared library this device is in is kept; Leave takes it out. */
+	home: LibraryHome;
 	/** Deletions from another device waiting for a choice, until one is made. */
 	deleteHold: DeleteHold | null;
 	libraryChanges: LibraryChangeBatch[];
@@ -197,9 +210,13 @@ interface State {
 	cues: Map<number, Cue[]>;
 	/** Songs that had other cues here than in the shared library, until one set is picked. */
 	differingCues: Omit<DifferingCues, "used">[];
-	/** The tutorial's destinations: it starts with none, and adding one puts it here. */
+	/** The destinations set up; adding one puts it here. */
 	destinations: SyncTarget[];
-	/** The tutorial's finished syncs, newest first. */
+	/** How the destinations that are Backups stand, by destination. */
+	backups: Map<number, FakeBackup>;
+	/** Destinations whose files the user asked to see, though nothing reads them on its own. */
+	readOnRequest: Set<number>;
+	/** The runs finished since the app started, newest first. */
 	syncRuns: SyncRun[];
 	/** Mounts of the drives the tutorial has ejected: they stop being listed. */
 	ejectedDrives: Set<string>;
@@ -241,6 +258,7 @@ const unsorted = (track: Track): Track => ({
 	key: null,
 	edited: { bpm: false, key: false, grid: false },
 	syncedCount: 0,
+	fileState: "here",
 });
 
 /** The Tailscale folder the tutorial's backup goes to. */
@@ -250,8 +268,8 @@ const TUTORIAL_DESTINATION: Pick<SyncTarget, "tailnet" | "machine" | "path"> = {
 	path: ["Music"],
 };
 
-/** A destination the tutorial added: part of the made-up shared library, so no question is asked. */
-const tutorialDestination = (
+/** A destination just added: the page asks what it is for. */
+const newDestination = (
 	id: number,
 	spec: Pick<SyncTarget, "tailnet" | "machine" | "path">,
 ): SyncTarget => ({
@@ -259,12 +277,12 @@ const tutorialDestination = (
 	id,
 	service: serviceOf(spec.tailnet, spec.machine),
 	syncedTracks: 0,
-	role: "remoteLibrary",
-	libraryName: "Booth Library",
+	role: null,
+	libraryName: null,
 });
 
-/** A finished first sync of `songs` songs, as the destination's history lists it. */
-function finishedSyncRun(id: number, target: SyncTarget, songs: number): SyncRun {
+/** A finished run that sent `songs` songs, as the destination's history lists it. */
+function finishedRun(id: number, target: SyncTarget, songs: number): SyncRun {
 	return {
 		id,
 		targetId: target.id,
@@ -295,10 +313,44 @@ function songsOn(on: FakeDevice, copies: number): Track[] {
 			}));
 }
 
+type Destinations = Pick<State, "destinations" | "backups">;
+
+const NO_DESTINATIONS = (): Destinations => ({ destinations: [], backups: new Map() });
+
+/** The Remote Library and a Backup; a phone has no song files to back up. */
+function destinationsFor(tracks: readonly Track[], setUp: boolean, phone: boolean): Destinations {
+	if (!setUp) {
+		return NO_DESTINATIONS();
+	}
+	const targets = buildTargets();
+	return phone
+		? { destinations: targets.filter((target) => target.role !== "backup"), backups: new Map() }
+		: {
+				destinations: targets,
+				backups: new Map([
+					[R2_TARGET_ID, settledBackup(tracks.filter((track) => track.syncedCount > 1))],
+				]),
+			};
+}
+
+/** What only the tutorial starts with something in. */
+const outsideTutorial = (tracks: readonly Track[]) =>
+	({
+		tutorial: false,
+		pending: [],
+		found: new Map(),
+		cleanTags: new Map(),
+		covers: new Map(),
+		grids: new Map(),
+		cues: new Map(),
+		differingCues: differingCues(tracks),
+		syncRuns: [],
+	}) satisfies Partial<State>;
+
 function createState(scenario: Scenario, tutorialStart: ChapterId, on: FakeDevice): State {
 	const newerLibrary = scenario === "newer-library";
 	const tutorial = scenario === "tutorial";
-	const setUp = scenario !== "empty" && !newerLibrary && !tutorial;
+	const setUp = SET_UP.has(scenario);
 	const phone = on === "iphone";
 	const tracks = setUp ? songsOn(on, scenario === "large" ? LARGE_COPIES : 1) : [];
 	return {
@@ -319,9 +371,7 @@ function createState(scenario: Scenario, tutorialStart: ChapterId, on: FakeDevic
 		selections: new Map(),
 		deviceName: "booth-macbook",
 		libraryAuto: true,
-		// A phone with nothing on it yet has joined nothing: its first run.
-		inLibrary: setUp || !phone,
-		libraryName: "Booth Library",
+		home: setUp ? HOME_ON_NAS : { kind: "none" },
 		deleteHold: DELETE_HOLD,
 		libraryChanges: LIBRARY_CHANGES,
 		fileRemovals: FILE_REMOVALS,
@@ -330,20 +380,10 @@ function createState(scenario: Scenario, tutorialStart: ChapterId, on: FakeDevic
 		analysis: { keyFormat: "camelot", replaceEdits: false },
 		trashed: new Set(),
 		ejectedDrives: new Set(),
+		readOnRequest: new Set(),
 		...(tutorial
 			? tutorialState(tutorialStart)
-			: {
-					tutorial: false,
-					pending: [],
-					found: new Map(),
-					cleanTags: new Map(),
-					covers: new Map(),
-					grids: new Map(),
-					cues: new Map(),
-					differingCues: differingCues(tracks),
-					destinations: [],
-					syncRuns: [],
-				}),
+			: { ...outsideTutorial(tracks), ...destinationsFor(tracks, setUp, phone) }),
 	};
 }
 
@@ -402,13 +442,24 @@ function gridFixedLibrary(song: Track | undefined): Pick<State, "grids" | "cues"
 	};
 }
 
-/** What the Back it up chapter leaves: one destination and a finished first sync to it. */
-function backedUpLibrary(done: boolean, songs: number): Pick<State, "destinations" | "syncRuns"> {
+/** What the Back it up chapter leaves: one Backup that holds `songs`, after its first run. */
+function backedUpLibrary(
+	done: boolean,
+	songs: readonly Track[],
+): Destinations & Pick<State, "syncRuns"> {
 	if (!done) {
-		return { destinations: [], syncRuns: [] };
+		return { ...NO_DESTINATIONS(), syncRuns: [] };
 	}
-	const destination = tutorialDestination(NAS_TARGET_ID, TUTORIAL_DESTINATION);
-	return { destinations: [destination], syncRuns: [finishedSyncRun(1, destination, songs)] };
+	const destination: SyncTarget = {
+		...newDestination(NAS_TARGET_ID, TUTORIAL_DESTINATION),
+		role: "backup",
+	};
+	const backup = settledBackup(songs);
+	return {
+		destinations: [destination],
+		backups: new Map([[destination.id, backup]]),
+		syncRuns: [finishedRun(1, destination, songs.length)],
+	};
 }
 
 /**
@@ -439,6 +490,8 @@ function tutorialState(
 	| "grids"
 	| "cues"
 	| "destinations"
+	| "backups"
+	| "home"
 	| "syncRuns"
 > {
 	const finished = (chapter: ChapterId) =>
@@ -485,7 +538,9 @@ function tutorialState(
 		),
 		trashed: new Set(spareCopy !== null && finished("cleanUp") ? [spareCopy] : []),
 		...gridFixedLibrary(finished("grid") ? untidy : undefined),
-		...backedUpLibrary(finished("backUp"), arrived.length),
+		...backedUpLibrary(finished("backUp"), arrived),
+		// Kept in the library folder, so the edits made here have a history from the start.
+		home: { kind: "folder", root: LIBRARY_ROOT, name: LIBRARY_NAME },
 		// The Songs view, where a list of songs can be pointed at.
 		settings: new Map([["library_view", "songs"]]),
 		deleteHold: null,
@@ -1519,27 +1574,56 @@ function jellyfinCommands(state: State): Record<string, Command> {
 	};
 }
 
-/** The tutorial's destinations, each holding as many songs as have been sent to it. */
-function tutorialTargets(state: State): SyncTarget[] {
-	const sent = state.tracks.filter((track) => track.syncedCount > 0).length;
-	return state.destinations.map((destination) => ({ ...destination, syncedTracks: sent }));
-}
+/** How many Backups hold the song: the rest of its count is the Remote Library. */
+const onBackups = (state: State, track: Track): number =>
+	[...state.backups.values()].filter((backup) => backup.songs.has(track.id)).length;
 
-/** The destinations the library shows: the tutorial's own, or the made-up ones once it has songs. */
+/** The songs as the Remote Library alone has them. */
+const withoutBackups = (state: State): Track[] =>
+	state.tracks.map((track) => ({
+		...track,
+		syncedCount: track.syncedCount - onBackups(state, track),
+	}));
+
+/** The destinations, each with as many songs as it holds. */
 function destinationsOf(state: State): SyncTarget[] {
-	if (state.tutorial) {
-		return tutorialTargets(state);
-	}
-	return state.tracks.length > 0 ? buildTargets(state.tracks) : state.destinations;
+	const inRemoteLibrary = withoutBackups(state).filter((track) => track.syncedCount > 0).length;
+	return state.destinations.map((destination) => ({
+		...destination,
+		syncedTracks:
+			destination.role === "remoteLibrary"
+				? inRemoteLibrary
+				: (state.backups.get(destination.id)?.songs.size ?? 0),
+	}));
 }
 
-/** Adds one of the made-up destinations to a library that has none, and answers with its id. */
+/** Adds one of the made-up destinations if it is not there, and answers with its id. */
 function addMadeUpTarget(state: State, id: number): number {
-	const target = buildTargets([]).find((candidate) => candidate.id === id);
+	const target = buildTargets().find((candidate) => candidate.id === id);
 	if (target && !state.destinations.some((destination) => destination.id === id)) {
-		state.destinations.push(target);
+		state.destinations.push(newDestination(id, target));
 	}
 	return id;
+}
+
+/** Gives a destination what it is for. */
+function setRole(state: State, targetId: number, role: TargetRole): void {
+	state.destinations = state.destinations.map((destination) =>
+		destination.id === targetId
+			? { ...destination, role, libraryName: role === "remoteLibrary" ? LIBRARY_NAME : null }
+			: destination,
+	);
+}
+
+function forgetDestination(state: State, targetId: number): void {
+	state.destinations = state.destinations.filter((destination) => destination.id !== targetId);
+	const held = state.backups.get(targetId)?.songs;
+	for (const track of state.tracks) {
+		if (held?.has(track.id)) {
+			track.syncedCount -= 1;
+		}
+	}
+	state.backups.delete(targetId);
 }
 
 /** What joining brings to a phone that had nothing: the shared library's songs and lists. */
@@ -1553,17 +1637,6 @@ function receiveLibrary(state: State): void {
 	state.smart = buildSmartPlaylists();
 }
 
-/** What a sync to the destination would change: the tutorial sends every song, the rest has made-up work. */
-function plannedActions(state: State, targetId: number): SyncAction[] {
-	if (state.tutorial) {
-		return buildUploadActions(
-			state.tracks.filter((track) => track.syncedCount === 0),
-			targetId,
-		);
-	}
-	return targetId === NAS_TARGET_ID ? buildNasActions(state.tracks) : [];
-}
-
 /** Adds the Tailscale folder the tutorial's user picked, and answers with its id. */
 function addTutorialTarget(state: State, args: Args): number {
 	const picked = (args.get("target") ?? {}) as Partial<
@@ -1571,7 +1644,7 @@ function addTutorialTarget(state: State, args: Args): number {
 	>;
 	const id = Math.max(0, ...state.destinations.map((destination) => destination.id)) + 1;
 	state.destinations.push(
-		tutorialDestination(id, {
+		newDestination(id, {
 			tailnet: picked.tailnet ?? TUTORIAL_DESTINATION.tailnet,
 			machine: picked.machine ?? TUTORIAL_DESTINATION.machine,
 			path: picked.path ?? TUTORIAL_DESTINATION.path,
@@ -1580,7 +1653,7 @@ function addTutorialTarget(state: State, args: Args): number {
 	return id;
 }
 
-/** Every song a finished tutorial sync sent, as the run's file list shows them. */
+/** Every song a finished tutorial run sent, as the run's file list shows them. */
 function tutorialRunFiles(state: State, runId: number): RunFile[] {
 	if (!state.syncRuns.some((run) => run.id === runId)) {
 		return [];
@@ -1620,80 +1693,74 @@ function editsOf(state: State): EditHistoryEntry[] {
 	});
 }
 
-/**
- * One tutorial sync to one destination, worked through a file at a time, so the page can send
- * progress between files the way the real backend does.
- */
-export interface SyncWork {
-	targetId: number;
-	/** Where each song to send goes on the destination, in the order they are sent. */
-	files: readonly string[];
-	/** Marks the song at `index` as sent. */
-	finishFile: (index: number) => void;
-	/** Writes the run into the destination's history and answers as `sync_apply` does. */
-	finish: () => ApplySummary;
+/** The run a Backup makes now, noted in its destination's history once it ends; null for others. */
+function backupWorkOf(state: State, targetId: number): BackupWork | null {
+	const target = state.destinations.find((candidate) => candidate.id === targetId);
+	const backup = state.backups.get(targetId);
+	if (target === undefined || backup === undefined) {
+		return null;
+	}
+	const work = backupWork(targetId, backup, state.tracks, (track) => relOf(track).join("/"));
+	return {
+		...work,
+		finish: () => {
+			const run = work.finish();
+			if (run.uploaded > 0) {
+				state.syncRuns.unshift({
+					...finishedRun(1000 + state.syncRuns.length, target, run.uploaded),
+					startedAt: run.startedAt,
+					finishedAt: run.finishedAt,
+				});
+			}
+			return run;
+		},
+	};
 }
 
-/** What `sync_apply` with `args` would send, destination by destination; nothing outside the tutorial. */
-function syncWorkOf(state: State, args: Args): SyncWork[] {
-	if (!state.tutorial) {
-		return [];
-	}
-	const planIds = new Set(strings(args.get("planIds")));
-	const chosen = new Set(numbers(args.get("actionIds")));
-	return state.destinations.flatMap((destination) => {
-		if (!planIds.has(`plan-${destination.id}`)) {
-			return [];
-		}
-		const unsent = state.tracks.filter((track) => track.syncedCount === 0);
-		const songs = buildUploadActions(unsent, destination.id).flatMap((action, index) =>
-			chosen.has(action.id) && unsent[index] !== undefined ? [unsent[index]] : [],
-		);
-		if (songs.length === 0) {
-			return [];
-		}
-		const startedAt = Math.floor(Date.now() / 1000);
-		return [
-			{
-				targetId: destination.id,
-				files: songs.map((song) => relOf(song).join("/")),
-				finishFile: (index) => {
-					const song = songs[index];
-					if (song !== undefined) {
-						song.syncedCount = 1;
-					}
-				},
-				finish: () => {
-					state.syncRuns.unshift({
-						...finishedSyncRun(state.syncRuns.length + 1, destination, songs.length),
-						startedAt,
-						finishedAt: Math.floor(Date.now() / 1000),
-					});
-					return {
-						targetId: destination.id,
-						name: [destination.machine, ...destination.path].join(" / "),
-						uploaded: songs.length,
-						moved: 0,
-						deleted: 0,
-						updated: 0,
-						merged: 0,
-						sidecarsRemoved: 0,
-						failed: [],
-						failedTotal: 0,
-						backupDir: null,
-					};
-				},
-			},
-		];
-	});
+function backupCommands(state: State): Record<string, Command> {
+	return {
+		backup_views: () =>
+			state.destinations.flatMap((target) => {
+				const backup = state.backups.get(target.id);
+				return backup === undefined ? [] : [viewOf(target, backup, state.tracks)];
+			}),
+		// The page's driver runs the Backup once these have answered (`createBackupDriver`).
+		backup_now: () => null,
+		backup_allow_removals: (args) => {
+			const status = state.backups.get(count(args.get("targetId")))?.status;
+			return status?.kind === "heldForRemovals" ? status.count : 0;
+		},
+		choose_backup: (args) => {
+			const id = count(args.get("targetId"));
+			setRole(state, id, "backup");
+			state.backups.set(id, newBackup());
+		},
+	};
 }
+
+/** Files on a destination that the library does not have. */
+const NOT_IN_LIBRARY = [
+	{
+		rel: ["Odessa Vale", "Paper Lanterns", "08 Quiet Harbour (Live).mp3"],
+		size: 12_480_112,
+		otherFormat: null,
+	},
+	{
+		rel: ["Halden", "Fjordlight", "07 Distant Tide.flac"],
+		size: 41_802_556,
+		otherFormat: "mp3",
+	},
+];
 
 function syncCommands(state: State): Record<string, Command> {
-	// Removing a destination takes it off the list, so the sidebar shows it go.
-	const removedTargets = new Set<unknown>();
-	const targets = () => destinationsOf(state).filter((target) => !removedTargets.has(target.id));
+	const targets = () => destinationsOf(state);
+	/** The destinations a background read looks at: not the Backups, until the user asks. */
+	const readTargets = () =>
+		targets().filter(
+			(target) => target.role === "remoteLibrary" || state.readOnRequest.has(target.id),
+		);
 	const scanOf = (targetId: unknown) => {
-		const target = targets().find((candidate) => candidate.id === targetId);
+		const target = readTargets().find((candidate) => candidate.id === targetId);
 		if (!target) {
 			return null;
 		}
@@ -1705,22 +1772,10 @@ function syncCommands(state: State): Record<string, Command> {
 			return rule.scope === "file" ? path === own : path.startsWith(`${own}/`);
 		};
 		const hidden = (rel: readonly string[]) => rules.some((rule) => covers(rule, rel));
-		const allActions = plannedActions(state, target.id);
+		const allActions =
+			busy && state.tracks.length > 0 ? buildNasActions(withoutBackups(state)) : [];
 		const actions = allActions.filter((a) => !(a.kind === "delete" && hidden(a.rel)));
-		const allMissing = busy
-			? [
-					{
-						rel: ["Odessa Vale", "Paper Lanterns", "08 Quiet Harbour (Live).mp3"],
-						size: 12_480_112,
-						otherFormat: null,
-					},
-					{
-						rel: ["Halden", "Fjordlight", "07 Distant Tide.flac"],
-						size: 41_802_556,
-						otherFormat: "mp3",
-					},
-				]
-			: [];
+		const allMissing = state.tutorial ? [] : NOT_IN_LIBRARY;
 		const missing = allMissing.filter((m) => !hidden(m.rel));
 		const hiddenPaths = new Set(
 			[
@@ -1775,7 +1830,9 @@ function syncCommands(state: State): Record<string, Command> {
 			state.tutorial ? addTutorialTarget(state, args) : addMadeUpTarget(state, NAS_TARGET_ID),
 		add_r2_target: () => addMadeUpTarget(state, R2_TARGET_ID),
 		sync_history: () =>
-			state.tutorial ? state.syncRuns : state.tracks.length > 0 ? buildSyncHistory() : [],
+			state.tutorial || state.tracks.length === 0
+				? state.syncRuns
+				: [...state.syncRuns, ...buildSyncHistory()],
 		sync_run_files: (args) =>
 			state.tutorial
 				? tutorialRunFiles(state, count(args.get("runId")))
@@ -1810,7 +1867,7 @@ function syncCommands(state: State): Record<string, Command> {
 				? buildActivity(text(args.get("source")))
 				: [],
 		sync_scans: () => ({
-			scans: targets().map((target) => {
+			scans: readTargets().map((target) => {
 				const scan = scanOf(target.id);
 				return {
 					targetId: target.id,
@@ -1825,6 +1882,11 @@ function syncCommands(state: State): Record<string, Command> {
 			scanning: null,
 		}),
 		sync_scan: (args) => scanOf(args.get("targetId")),
+		sync_rescan: (args) => {
+			for (const id of numbers(args.get("targetIds"))) {
+				state.readOnRequest.add(id);
+			}
+		},
 		sync_ignore: (args) => {
 			const id = count(args.get("targetId"));
 			const now = state.ignored.get(id) ?? [];
@@ -1871,12 +1933,14 @@ function syncCommands(state: State): Record<string, Command> {
 			],
 			lastChange: NOW - 2 * DAY,
 		}),
-		libsync_join: () => {
-			state.inLibrary = true;
+		libsync_join: (args) => {
+			const targetId = count(args.get("targetId"));
+			state.home = { kind: "target", targetId, name: LIBRARY_NAME };
+			setRole(state, targetId, "remoteLibrary");
 			receiveLibrary(state);
 			return {
-				targetId: NAS_TARGET_ID,
-				name: "Booth Library",
+				targetId,
+				name: LIBRARY_NAME,
 				sent: 0,
 				received: 0,
 				unreadable: 0,
@@ -1887,17 +1951,16 @@ function syncCommands(state: State): Record<string, Command> {
 				error: null,
 			};
 		},
-		libsync_home: () =>
-			state.inLibrary
-				? { kind: "target", targetId: NAS_TARGET_ID, name: state.libraryName }
-				: { kind: "none" },
+		libsync_home: () => state.home,
 		libsync_inspect_folder: () => null,
 		libsync_rename: (args) => {
 			const name = String(args.get("name") ?? "").trim();
 			if (name === "") {
 				throw new Error("A library needs a name.");
 			}
-			state.libraryName = name;
+			if (state.home.kind !== "none") {
+				state.home = { ...state.home, name };
+			}
 			return name;
 		},
 		libsync_join_folder: () => ({
@@ -1930,11 +1993,19 @@ function syncCommands(state: State): Record<string, Command> {
 		}),
 		remove_unavailable_streamed_songs: () => 0,
 		libsync_leave: (args) => {
-			state.inLibrary = false;
+			// Leaving a library kept on a destination forgets the destination too.
+			if (state.home.kind === "target") {
+				forgetDestination(state, state.home.targetId);
+			}
+			state.home = { kind: "none" };
 			return settleStreamed(state, args.get("streamed"));
 		},
 		remove_sync_target: (args) => {
-			removedTargets.add(args.get("id"));
+			const id = count(args.get("id"));
+			forgetDestination(state, id);
+			if (state.home.kind === "target" && state.home.targetId === id) {
+				state.home = { kind: "none" };
+			}
 			return settleStreamed(state, args.get("streamed"));
 		},
 		apply_file_removals: (args) => settleRemovals(state, args.get("audioFps")),
@@ -2434,8 +2505,10 @@ export interface FakeBackend {
 	coverOf: (source: string) => ReleaseId | null | undefined;
 	/** What `analyze_tracks` with `args` would work through; `null` outside the tutorial. */
 	analysisRun: (args: Record<string, unknown>) => AnalysisRun | null;
-	/** What `sync_apply` with `args` would send, per destination; none outside the tutorial. */
-	syncWork: (args: Record<string, unknown>) => SyncWork[];
+	/** The run the Backup on a destination would make now; `null` when it is not one. */
+	backupWork: (targetId: number) => BackupWork | null;
+	/** Shows a Backup in another state, until its next run. */
+	setBackupStatus: (targetId: number, status: BackupStatus) => void;
 	/** What `export_to_usb` with `args` would write; `null` outside the tutorial. */
 	usbExportRun: (args: Record<string, unknown>) => UsbExportRun | null;
 }
@@ -2456,7 +2529,6 @@ const ACCEPTED = new Set([
 	"jellyfin_forget",
 	"dismiss_sync_runs",
 	"dismiss_activity",
-	"sync_rescan",
 	"share_item",
 	"make_private",
 	"restore_deleted",
@@ -2485,6 +2557,7 @@ export function createFakeBackend(
 		...tagCommands(state),
 		...jellyfinCommands(state),
 		...syncCommands(state),
+		...backupCommands(state),
 		...exportCommands(state),
 		...importCommands(state),
 		...pickerCommands(state),
@@ -2507,7 +2580,13 @@ export function createFakeBackend(
 				: state.tracks.find((candidate) => candidate.path === source);
 			return track === undefined ? undefined : state.covers.get(track.id);
 		},
-		syncWork: (args) => syncWorkOf(state, new Map(Object.entries(args))),
+		backupWork: (targetId) => backupWorkOf(state, targetId),
+		setBackupStatus: (targetId, status) => {
+			const backup = state.backups.get(targetId);
+			if (backup !== undefined) {
+				backup.status = status;
+			}
+		},
 		usbExportRun: (args) =>
 			state.tutorial ? tutorialUsbExport(state, selectionArg(new Map(Object.entries(args)))) : null,
 		analysisRun: (args) => {

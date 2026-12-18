@@ -28,7 +28,7 @@ pub struct Owner {
     pub name: String,
 }
 
-const LOCK_FILE: &str = "sync.lock";
+pub(crate) const LOCK_FILE: &str = "sync.lock";
 /// How long a lock holds without being renewed. Renewed every [`RENEW_EVERY`], so it also absorbs
 /// a few minutes of clock difference between devices.
 const LEASE_SECS: UnixSeconds = 5 * 60;

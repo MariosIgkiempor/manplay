@@ -734,7 +734,8 @@ export const targetSchema = newTargetSchema.extend({
 	id: int,
 	service: targetServiceSchema,
 	syncedTracks: int,
-	role: targetRoleSchema,
+	/** `null` until the user said what the destination is for: nothing runs on it before. */
+	role: targetRoleSchema.nullable(),
 	/** The shared library's name, once known, on the Remote Library. */
 	libraryName: z.string().nullable(),
 });
@@ -1142,6 +1143,123 @@ export async function setDeviceName(name: string): Promise<string> {
 /** Removes a destination; `streamed` says what becomes of the songs streamed from its shared library. */
 export async function removeSyncTarget(id: number, streamed?: StreamedOnLeaving): Promise<void> {
 	await invoke("remove_sync_target", { id, streamed: streamed ?? null });
+}
+
+// ---- backups ----------------------------------------------------------------
+
+/** How a Backup stands, and why when it is stopped (`backup::BackupStatus`). */
+export const backupStatusSchema = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("notYet") }),
+	z.object({ kind: z.literal("running") }),
+	z.object({ kind: z.literal("upToDate") }),
+	z.object({ kind: z.literal("incomplete"), failed: int }),
+	z.object({ kind: z.literal("unreachable"), error: z.string() }),
+	z.object({ kind: z.literal("failed"), error: z.string() }),
+	z.object({ kind: z.literal("heldForRemovals"), count: int }),
+	z.object({ kind: z.literal("claimedByAnotherDevice"), deviceName: z.string() }),
+	z.object({ kind: z.literal("holdsSharedLibrary") }),
+]);
+
+export type BackupStatus = z.infer<typeof backupStatusSchema>;
+
+/** What a Backup's last run did (`backup::LastRun`). */
+const backupRunSchema = z.object({
+	startedAt: int,
+	finishedAt: int,
+	outcome: backupStatusSchema,
+	uploaded: int,
+	moved: int,
+	replaced: int,
+	removed: int,
+	failed: int,
+	/** The first failures, in words. */
+	errors: z.array(z.string()),
+	/** Files this device did not put there and that are no song's: left alone. */
+	foreign: int,
+	/** How many of those are audio files. */
+	foreignSongs: int,
+	/** Files of songs that went missing less than 7 days ago, or are streamed now: kept. */
+	held: int,
+});
+
+export type BackupRun = z.infer<typeof backupRunSchema>;
+
+export const backupViewSchema = z.object({
+	targetId: int,
+	status: backupStatusSchema,
+	lastRun: backupRunSchema.nullable(),
+	songsHeld: int,
+	bytesHeld: int,
+	/** Songs this device streams: it has no file of them to copy. */
+	streamedNotIncluded: int,
+	/** When the copy of the database was last made or found unchanged. */
+	databaseCheckedAt: int.nullable(),
+});
+
+export type BackupView = z.infer<typeof backupViewSchema>;
+
+/** How every Backup stands. */
+export async function backupViews(): Promise<BackupView[]> {
+	return z.array(backupViewSchema).parse(await invoke("backup_views"));
+}
+
+/** Backs up one destination as soon as nothing else uses the destinations. */
+export async function backupNow(targetId: number): Promise<void> {
+	await invoke("backup_now", { targetId });
+}
+
+/** Lets the removals the last run held go through, and backs up again. */
+export async function backupAllowRemovals(targetId: number): Promise<number> {
+	return int.parse(await invoke("backup_allow_removals", { targetId }));
+}
+
+/** Makes a destination without a role a Backup of this device, and starts its first run. */
+export async function chooseBackup(targetId: number): Promise<void> {
+	await invoke("choose_backup", { targetId });
+}
+
+export const backupProgressSchema = z.object({
+	targetId: int,
+	done: int,
+	total: int,
+	failed: int,
+	current: z.string(),
+});
+
+export type BackupProgress = z.infer<typeof backupProgressSchema>;
+
+/** Subscribes to the progress of Backup runs that copy something. */
+export function onBackupProgress(handler: (p: BackupProgress) => void): Promise<() => void> {
+	return listen("backup-progress", (e) => {
+		const parsed = backupProgressSchema.safeParse(e.payload);
+		if (parsed.success) {
+			handler(parsed.data);
+		}
+	});
+}
+
+export const backupStatusChangeSchema = z.discriminatedUnion("phase", [
+	z.object({ phase: z.literal("started"), targetId: int }),
+	z.object({
+		phase: z.literal("ended"),
+		targetId: int,
+		/** The run put, moved or set aside a song. */
+		wrote: z.boolean(),
+		/** It got through everything, rather than giving way to a sync or being stopped. */
+		completed: z.boolean(),
+	}),
+]);
+
+export type BackupStatusChange = z.infer<typeof backupStatusChangeSchema>;
+
+/** Fires when a Backup's run starts and when it ends. */
+export function onBackupStatus(handler: (change: BackupStatusChange) => void): Promise<() => void> {
+	return listen("backup-status", (e) => {
+		const parsed = backupStatusChangeSchema.safeParse(e.payload);
+		if (parsed.success) {
+			handler(parsed.data);
+		}
+	});
 }
 
 // ---- Jellyfin ---------------------------------------------------------------

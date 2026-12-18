@@ -1,8 +1,9 @@
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronRight, FolderOpen, Usb } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { AddR2, AddTailscale } from "#/components/add-destination.tsx";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
+import { ChooseRole } from "#/components/choose-role.tsx";
 import { Framed } from "#/components/frame.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
@@ -13,6 +14,7 @@ import { PullReview } from "#/components/pull-review.tsx";
 import { JoinLibraryDialog } from "#/components/shared-library.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
+import type { SyncTarget } from "#/lib/api.ts";
 import { PAGE_ART, WELL_ROWS } from "#/lib/page-layout.ts";
 import type { DestinationService } from "#/lib/places.ts";
 import { useSyncTargets } from "#/lib/queries.ts";
@@ -111,53 +113,45 @@ function Pick() {
 
 const plural = (n: number) => `${n} plugged in`;
 
-/** Tailscale or R2: the form, then a look at what is already there to pull. */
+/**
+ * Tailscale or R2: the form, then what the folder is for. A Backup goes to its page; joining a
+ * library first offers the songs that are already there.
+ */
 function SyncTargetStep({ service }: { service: "tailscale" | "r2" }) {
 	const navigate = useNavigate();
+	const [added, setAdded] = useState<number | null>(null);
+	const [sharing, setSharing] = useState<SyncTarget | null>(null);
+	const target = useSyncTargets().data?.find((t) => t.id === added);
+	const backupId = target?.role === "backup" ? target.id : null;
 	const openTarget = (targetId: number) =>
 		void navigate({ to: "/export/$targetId", params: { targetId } });
-	const [added, setAdded] = useState<number | null>(null);
-	// A new destination is first asked what it should be: part of the shared library, or files
-	// only. A device already in a library keeps it files only; Sync has "Join or start".
-	const [asked, setAsked] = useState<number | null>(null);
-	const [offering, setOffering] = useState<number | null>(null);
-	const targets = useSyncTargets().data;
 	useEffect(() => {
-		if (
-			added !== null &&
-			added !== asked &&
-			offering === null &&
-			targets?.some((t) => t.id === added)
-		) {
-			if (targets.some((t) => t.role === "remoteLibrary")) {
-				setAsked(added);
-			} else {
-				setOffering(added);
-			}
+		if (backupId !== null) {
+			void navigate({ to: "/export/$targetId", params: { targetId: backupId } });
 		}
-	}, [added, asked, offering, targets]);
-	const offer = targets?.find((t) => t.id === offering);
+	}, [backupId, navigate]);
 	const meta = SERVICES.find((s) => s.id === service);
+	// Once added, the form gives way to the next step in the same place.
+	let step: ReactNode = null;
+	if (target === undefined) {
+		step = service === "r2" ? <AddR2 onAdded={setAdded} /> : <AddTailscale onAdded={setAdded} />;
+	} else if (target.role === null) {
+		step = <ChooseRole target={target} onShare={() => setSharing(target)} />;
+	} else if (target.role === "remoteLibrary") {
+		step = (
+			<section aria-label="Pull existing files" className="space-y-3">
+				<h2 className="font-medium text-[0.9375rem]">Pull existing files</h2>
+				<PullReview targetId={target.id} onDone={() => openTarget(target.id)} />
+			</section>
+		);
+	}
 	return (
 		<PlaceFrame header={<Heading brand={meta?.brand} title={meta?.title ?? ""} />}>
-			{/* Once added, the form gives way to the next step in the same place. */}
-			{added !== null && added === asked ? (
-				<section aria-label="Pull existing files" className="space-y-3">
-					<h2 className="font-medium text-[0.9375rem]">Pull existing files</h2>
-					<PullReview targetId={added} onDone={() => openTarget(added)} />
-				</section>
-			) : service === "r2" ? (
-				<AddR2 onAdded={setAdded} />
-			) : (
-				<AddTailscale onAdded={setAdded} />
-			)}
-			{offer && (
+			{step}
+			{sharing && (
 				<JoinLibraryDialog
-					place={{ kind: "target", target: offer }}
-					onClose={() => {
-						setAsked(offer.id);
-						setOffering(null);
-					}}
+					place={{ kind: "target", target: sharing }}
+					onClose={() => setSharing(null)}
 				/>
 			)}
 		</PlaceFrame>

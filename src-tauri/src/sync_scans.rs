@@ -290,6 +290,11 @@ impl ScanStore {
         }
     }
 
+    /// A destination is being read, or waits to be.
+    pub fn is_busy(&self) -> bool {
+        self.scanning.is_some() || !self.queue.is_empty()
+    }
+
     /// Takes the next destination to read and marks it as being read.
     pub fn start_next(&mut self) -> Option<(TargetId, ReadDepth)> {
         let next = self.queue.pop_front()?;
@@ -520,7 +525,7 @@ mod tests {
             path: Vec::new(),
             service: crate::db::TargetService::parse("tailnet", "machine"),
             synced_tracks: 0,
-            role: crate::db::TargetRole::Backup,
+            role: Some(crate::db::TargetRole::Backup),
             library_name: None,
         };
         TargetPlan::failed(&target, String::new())

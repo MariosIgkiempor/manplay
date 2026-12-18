@@ -50,13 +50,45 @@ CREATE TABLE IF NOT EXISTS sync_targets (
     tailnet TEXT NOT NULL,
     machine TEXT NOT NULL,
     path    TEXT NOT NULL,
-    role    TEXT NOT NULL CHECK (role IN ('remoteLibrary', 'backup')),
+    -- NULL until the user chooses what the destination is for: nothing runs on it on its own.
+    role    TEXT CHECK (role IN ('remoteLibrary', 'backup')),
     UNIQUE (tailnet, machine, path)
 );
 
 -- At most one destination holds this device's shared library.
 CREATE UNIQUE INDEX IF NOT EXISTS sync_targets_one_remote_library
     ON sync_targets(role) WHERE role = 'remoteLibrary';
+
+-- Every file this device put on a Backup (backup.rs), so a run tells its own files from anyone
+-- else's. rel is the path below the backup folder, '/'-separated; track_id the song it was copied
+-- from, NULL once it is no song's; size, local_modified and identity what the song's file was then;
+-- version what the destination said of the file the last time it was listed; gone_since when a run
+-- first found the file without a song, 0 when the user deleted the song in the app.
+CREATE TABLE IF NOT EXISTS backup_files (
+    target_id      INTEGER NOT NULL REFERENCES sync_targets(id) ON DELETE CASCADE,
+    rel            TEXT NOT NULL,
+    track_id       INTEGER REFERENCES tracks(id) ON DELETE SET NULL,
+    identity       TEXT,
+    size           INTEGER NOT NULL,
+    local_modified INTEGER NOT NULL,
+    version        TEXT,
+    gone_since     INTEGER,
+    PRIMARY KEY (target_id, rel)
+);
+
+CREATE INDEX IF NOT EXISTS backup_files_track ON backup_files(track_id);
+
+-- How each Backup stands: the version of .manplay/backup.json this device last read as its own,
+-- the last run (JSON of backup::LastRun), how many removals the user let through, and when the
+-- database copy was last made and what it held.
+CREATE TABLE IF NOT EXISTS backup_state (
+    target_id        INTEGER PRIMARY KEY REFERENCES sync_targets(id) ON DELETE CASCADE,
+    claim            TEXT,
+    last_run         TEXT,
+    removals_allowed INTEGER NOT NULL DEFAULT 0,
+    copy_checked_at  INTEGER,
+    copy_hash        TEXT
+);
 
 CREATE TABLE IF NOT EXISTS synced_files (
     target_id INTEGER NOT NULL REFERENCES sync_targets(id) ON DELETE CASCADE,

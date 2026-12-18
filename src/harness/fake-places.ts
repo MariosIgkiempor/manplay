@@ -46,7 +46,8 @@ export function serviceOf(tailnet: string, machine: string): TargetService {
 		: { kind: "tailscale", tailnet, machine };
 }
 
-export function buildTargets(tracks: readonly Track[]): SyncTarget[] {
+/** The Remote Library and a Backup. How many songs each holds is counted when they are listed. */
+export function buildTargets(): SyncTarget[] {
 	return [
 		{
 			id: NAS_TARGET_ID,
@@ -54,7 +55,7 @@ export function buildTargets(tracks: readonly Track[]): SyncTarget[] {
 			machine: "studio-nas",
 			path: ["Music", "DJ Library"],
 			service: serviceOf("tail1234.ts.net", "studio-nas"),
-			syncedTracks: tracks.filter((track) => track.syncedCount > 0).length,
+			syncedTracks: 0,
 			role: "remoteLibrary",
 			libraryName: "Booth Library",
 		},
@@ -64,7 +65,7 @@ export function buildTargets(tracks: readonly Track[]): SyncTarget[] {
 			machine: "manplay-backup",
 			path: ["library"],
 			service: serviceOf("r2:4f1c9a", "manplay-backup"),
-			syncedTracks: tracks.filter((track) => track.syncedCount > 1).length,
+			syncedTracks: 0,
 			role: "backup",
 			libraryName: null,
 		},
@@ -88,21 +89,16 @@ const NO_EXTRAS = {
 	place: null,
 };
 
-function uploadAction(track: Track, id: number, targetId = NAS_TARGET_ID): SyncAction {
+function uploadAction(track: Track, id: number): SyncAction {
 	return {
 		...NO_EXTRAS,
 		id,
-		targetId,
+		targetId: NAS_TARGET_ID,
 		kind: "upload",
 		rel: relOf(track),
 		size: track.size,
 		trackId: track.id,
 	};
-}
-
-/** What a first sync to `targetId` would do: send every song in `tracks`. */
-export function buildUploadActions(tracks: readonly Track[], targetId: number): SyncAction[] {
-	return tracks.map((track, index) => uploadAction(track, index + 1, targetId));
 }
 
 /** One of each kind of change a sync review can show. */

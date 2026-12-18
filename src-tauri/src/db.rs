@@ -598,7 +598,9 @@ impl std::fmt::Display for SchemaVersion {
 /// 6: a tag's subtags can be one-of (`tags.one_of`).
 /// 7: cues are shared; this device's from before that are kept aside (`cues_unshared`).
 /// 8: every destination has a role (`sync_targets.role`) in place of `libsync`.
-pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(8);
+/// 9: a destination can be without a role until one is chosen, and Backups keep their files
+/// (`backup_files`) and how they stand (`backup_state`).
+pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(9);
 
 /// Where a song's audio is for this device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, serde::Deserialize)]
@@ -707,7 +709,62 @@ const MIGRATIONS: &[Migration] = &[
         to: SchemaVersion(8),
         run: add_target_roles,
     },
+    Migration {
+        to: SchemaVersion(9),
+        run: add_backups,
+    },
 ];
+
+/// Lets a destination be without a role (`role` NULL) until the user chooses one, and adds the
+/// tables a Backup keeps (`backup.rs`). Every destination keeps its role: the ones that were
+/// "Files only" stay Backups, as chosen when roles came in. The table is rebuilt with foreign keys
+/// off ([`migrate`]), so what other tables keep per destination stays.
+fn add_backups(conn: &Connection) -> Result<(), Error> {
+    conn.execute_batch(
+        "CREATE TABLE sync_targets_chosen (
+    id      INTEGER PRIMARY KEY,
+    tailnet TEXT NOT NULL,
+    machine TEXT NOT NULL,
+    path    TEXT NOT NULL,
+    role    TEXT CHECK (role IN ('remoteLibrary', 'backup')),
+    UNIQUE (tailnet, machine, path)
+);
+
+INSERT INTO sync_targets_chosen (id, tailnet, machine, path, role)
+SELECT id, tailnet, machine, path, role FROM sync_targets;
+
+DROP TABLE sync_targets;
+
+ALTER TABLE sync_targets_chosen RENAME TO sync_targets;
+
+CREATE UNIQUE INDEX IF NOT EXISTS sync_targets_one_remote_library
+    ON sync_targets(role) WHERE role = 'remoteLibrary';
+
+CREATE TABLE IF NOT EXISTS backup_files (
+    target_id      INTEGER NOT NULL REFERENCES sync_targets(id) ON DELETE CASCADE,
+    rel            TEXT NOT NULL,
+    track_id       INTEGER REFERENCES tracks(id) ON DELETE SET NULL,
+    identity       TEXT,
+    size           INTEGER NOT NULL,
+    local_modified INTEGER NOT NULL,
+    version        TEXT,
+    gone_since     INTEGER,
+    PRIMARY KEY (target_id, rel)
+);
+
+CREATE INDEX IF NOT EXISTS backup_files_track ON backup_files(track_id);
+
+CREATE TABLE IF NOT EXISTS backup_state (
+    target_id        INTEGER PRIMARY KEY REFERENCES sync_targets(id) ON DELETE CASCADE,
+    claim            TEXT,
+    last_run         TEXT,
+    removals_allowed INTEGER NOT NULL DEFAULT 0,
+    copy_checked_at  INTEGER,
+    copy_hash        TEXT
+);",
+    )?;
+    Ok(())
+}
 
 /// Gives every destination a role in place of `libsync`: the one that held the shared library is
 /// the Remote Library, every other one a Backup. Should an old database have two marked, the
@@ -2767,7 +2824,8 @@ pub struct SyncTarget {
     pub path: Vec<String>,
     pub service: TargetService,
     pub synced_tracks: i64,
-    pub role: TargetRole,
+    /// `None` until the user chooses what the destination is for: nothing runs on it on its own.
+    pub role: Option<TargetRole>,
     /// Name of the library when this is the Remote Library, once known (a device that shared
     /// before libraries existed learns it at its next sync).
     pub library_name: Option<String>,
@@ -2775,7 +2833,11 @@ pub struct SyncTarget {
 
 impl SyncTarget {
     pub fn is_remote_library(&self) -> bool {
-        self.role == TargetRole::RemoteLibrary
+        self.role == Some(TargetRole::RemoteLibrary)
+    }
+
+    pub fn is_backup(&self) -> bool {
+        self.role == Some(TargetRole::Backup)
     }
 }
 
@@ -2783,13 +2845,14 @@ fn parse_path(raw: &str) -> Vec<String> {
     serde_json::from_str(raw).unwrap_or_default()
 }
 
-/// Adds a destination as a [`TargetRole::Backup`]; joining a library on it makes it the Remote
-/// Library ([`set_target_role`]). One already there keeps its role.
+/// Adds a destination without a role: the user then chooses one, a Backup ([`choose_backup`]) or
+/// the Remote Library by joining a library on it ([`set_target_role`]). Until then nothing runs
+/// on it on its own. One already there keeps its role.
 pub fn add_target(conn: &Connection, t: &NewTarget) -> Result<i64, Error> {
     let path = serde_json::to_string(&t.path).map_err(|e| Error::Msg(e.to_string()))?;
     conn.execute(
-        "INSERT OR IGNORE INTO sync_targets (tailnet, machine, path, role) VALUES (?1, ?2, ?3, ?4)",
-        params![t.tailnet, t.machine, path, TargetRole::Backup],
+        "INSERT OR IGNORE INTO sync_targets (tailnet, machine, path) VALUES (?1, ?2, ?3)",
+        params![t.tailnet, t.machine, path],
     )?;
     Ok(conn.query_row(
         "SELECT id FROM sync_targets WHERE tailnet = ?1 AND machine = ?2 AND path = ?3",
@@ -2815,8 +2878,37 @@ pub fn set_target_path(conn: &mut Connection, id: i64, path: &[String]) -> Resul
         tx.execute("DELETE FROM stale_remote WHERE target_id = ?1", params![id])?;
         // Ignored paths were relative to the old folder.
         tx.execute("DELETE FROM sync_ignored WHERE target_id = ?1", params![id])?;
+        // A Backup starts again in the new folder; the old one keeps what it holds.
+        tx.execute("DELETE FROM backup_files WHERE target_id = ?1", params![id])?;
+        tx.execute("DELETE FROM backup_state WHERE target_id = ?1", params![id])?;
     }
     tx.commit()?;
+    Ok(())
+}
+
+/// Makes a destination that has no role yet a Backup of this device. One that has a role keeps it:
+/// a Remote Library becomes something else only by leaving its library.
+pub fn choose_backup(conn: &Connection, id: i64) -> Result<(), Error> {
+    let changed = conn.execute(
+        "UPDATE sync_targets SET role = ?2 WHERE id = ?1 AND role IS NULL",
+        params![id, TargetRole::Backup],
+    )?;
+    if changed == 0 {
+        let role: Option<Option<TargetRole>> = conn
+            .query_row(
+                "SELECT role FROM sync_targets WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        return match role {
+            None => Err(Error::Msg("That destination no longer exists.".into())),
+            Some(Some(TargetRole::Backup)) => Ok(()),
+            Some(_) => Err(Error::Msg(
+                "This destination holds your shared library. Leave the library first.".into(),
+            )),
+        };
+    }
     Ok(())
 }
 
@@ -5156,7 +5248,7 @@ mod tests {
             .collect()
     }
 
-    fn roles(conn: &Connection) -> Vec<(i64, TargetRole)> {
+    fn roles(conn: &Connection) -> Vec<(i64, Option<TargetRole>)> {
         conn.prepare("SELECT id, role FROM sync_targets ORDER BY id")
             .expect("prepare")
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -5196,17 +5288,22 @@ mod tests {
         .expect("rows");
         let before = row_counts(&conn);
 
-        migrate(&mut conn, MIGRATIONS, None).expect("layout 8");
+        migrate(&mut conn, MIGRATIONS, None).expect("newest layout");
 
-        assert_eq!(row_counts(&conn), before);
+        let after: Vec<(String, i64)> = row_counts(&conn)
+            .into_iter()
+            .filter(|(table, _)| before.iter().any(|(t, _)| t == table))
+            .collect();
+        assert_eq!(after, before);
         assert_eq!(
             roles(&conn),
             [
-                (1, TargetRole::Backup),
-                (2, TargetRole::RemoteLibrary),
-                (3, TargetRole::Backup),
-                (4, TargetRole::Backup),
-            ]
+                (1, Some(TargetRole::Backup)),
+                (2, Some(TargetRole::RemoteLibrary)),
+                (3, Some(TargetRole::Backup)),
+                (4, Some(TargetRole::Backup)),
+            ],
+            "Files only destinations stay chosen Backups through layout 9"
         );
         assert_eq!(
             crate::libsync::membership::home(&conn).expect("home"),
@@ -5312,15 +5409,19 @@ mod tests {
                 "INSERT INTO sync_targets (tailnet, machine, path, role)
                  VALUES ('t', 'other', '[]', '1')",
             ),
-            (
-                "no role",
-                "INSERT INTO sync_targets (tailnet, machine, path) VALUES ('t', 'other', '[]')",
-            ),
         ];
         for (case, sql) in refused {
             assert!(conn.execute(sql, []).is_err(), "{case}");
         }
-        assert_eq!(roles(&conn), [(1, TargetRole::RemoteLibrary)]);
+        conn.execute(
+            "INSERT INTO sync_targets (tailnet, machine, path) VALUES ('t', 'unchosen', '[]')",
+            [],
+        )
+        .expect("a destination whose role is not chosen yet");
+        assert_eq!(
+            roles(&conn),
+            [(1, Some(TargetRole::RemoteLibrary)), (2, None)]
+        );
     }
 
     #[test]
@@ -5335,8 +5436,8 @@ mod tests {
         let two = add_target(&conn, &target("two")).expect("two");
         assert_eq!(
             roles(&conn),
-            [(one, TargetRole::Backup), (two, TargetRole::Backup)],
-            "an added destination is a Backup"
+            [(one, None), (two, None)],
+            "an added destination has no role until one is chosen"
         );
         set_target_role(&mut conn, one, TargetRole::RemoteLibrary).expect("join");
         assert!(set_target_role(&mut conn, two, TargetRole::RemoteLibrary).is_err());
@@ -5344,11 +5445,46 @@ mod tests {
         set_target_role(&mut conn, two, TargetRole::RemoteLibrary).expect("join the other");
         assert_eq!(
             roles(&conn),
-            [(one, TargetRole::Backup), (two, TargetRole::RemoteLibrary)]
+            [
+                (one, Some(TargetRole::Backup)),
+                (two, Some(TargetRole::RemoteLibrary))
+            ]
         );
         assert!(
             set_target_role(&mut conn, 99, TargetRole::Backup).is_err(),
             "gone"
+        );
+    }
+
+    /// Only a destination without a role becomes a Backup by choice: the Remote Library becomes
+    /// something else only by leaving its library, which leaves it without a role.
+    #[test]
+    fn a_backup_is_chosen_only_for_a_destination_without_a_role() {
+        let mut conn = open(Path::new(":memory:")).expect("db");
+        let target = |machine: &str| NewTarget {
+            tailnet: "t".to_owned(),
+            machine: machine.to_owned(),
+            path: Vec::new(),
+        };
+        let fresh = add_target(&conn, &target("fresh")).expect("fresh");
+        let library = add_target(&conn, &target("library")).expect("library");
+        set_target_role(&mut conn, library, TargetRole::RemoteLibrary).expect("join");
+        choose_backup(&conn, fresh).expect("chosen");
+        choose_backup(&conn, fresh).expect("chosen again changes nothing");
+        assert!(
+            choose_backup(&conn, library).is_err(),
+            "the Remote Library stays"
+        );
+        assert!(choose_backup(&conn, 99).is_err(), "gone");
+        crate::libsync::membership::leave_local(
+            &conn,
+            crate::libsync::membership::LeaveChoice::KeepCopy,
+        )
+        .expect("leave");
+        assert_eq!(
+            roles(&conn),
+            [(fresh, Some(TargetRole::Backup)), (library, None)],
+            "leaving leaves the library's destination without a role, and Backups as they were"
         );
     }
 

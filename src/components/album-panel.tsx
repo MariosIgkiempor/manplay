@@ -11,6 +11,7 @@ import { TagEditor } from "#/components/tag-editor.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { albumKey, groupAlbums, syncState } from "#/lib/albums.ts";
+import { holdingSongs } from "#/lib/destination-role.ts";
 import { songFacts } from "#/lib/panel-facts.tsx";
 import { usePanelTabs, useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { tagTargetFor } from "#/lib/tag-target.ts";
@@ -58,7 +59,9 @@ export function AlbumPanel({ albumKey: key }: { albumKey: string }) {
 				}
 				title={album.album}
 				subtitle={<ArtistLinks artist={album.artist} icon />}
-				badge={<SyncBadge state={syncState(album.tracks, targets.data?.length ?? 0)} />}
+				badge={
+					<SyncBadge state={syncState(album.tracks, holdingSongs(targets.data ?? []).length)} />
+				}
 				facts={songFacts(album.tracks)}
 				art={
 					<CoverPicker paths={paths} name={album.album}>

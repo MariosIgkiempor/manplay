@@ -59,7 +59,7 @@ pub struct Known {
 const MAX_REPORTED_FAILURES: usize = 20;
 
 /// Path segments of the destination folder as the backend addresses them.
-fn base_of(target: &SyncTarget) -> Vec<String> {
+pub(crate) fn base_of(target: &SyncTarget) -> Vec<String> {
     match &target.service {
         TargetService::R2 { .. } => target.path.clone(),
         TargetService::Tailscale { tailnet, machine } => [tailnet.clone(), machine.clone()]
@@ -76,13 +76,13 @@ pub fn target_name(target: &SyncTarget) -> String {
         .join(" / ")
 }
 
-enum Backend<'a> {
+pub(crate) enum Backend<'a> {
     Dav(&'a Client),
     R2(&'a Client, R2),
 }
 
 impl<'a> Backend<'a> {
-    fn for_target(client: &'a Client, target: &SyncTarget) -> Result<Self, Error> {
+    pub(crate) fn for_target(client: &'a Client, target: &SyncTarget) -> Result<Self, Error> {
         match &target.service {
             TargetService::R2 { account, bucket } => {
                 Ok(Self::R2(client, R2::load(account, bucket, target.id)?))
@@ -91,21 +91,21 @@ impl<'a> Backend<'a> {
         }
     }
 
-    async fn exists(&self, base: &[String]) -> Result<bool, Error> {
+    pub(crate) async fn exists(&self, base: &[String]) -> Result<bool, Error> {
         match self {
             Self::Dav(c) => webdav::exists(c, base).await,
             Self::R2(c, r) => r.check(c).await.map(|()| true),
         }
     }
 
-    async fn remote_size(&self, dest: &[String]) -> Result<Option<u64>, Error> {
+    pub(crate) async fn remote_size(&self, dest: &[String]) -> Result<Option<u64>, Error> {
         match self {
             Self::Dav(c) => webdav::remote_size(c, dest).await,
             Self::R2(c, r) => r.remote_size(c, dest).await,
         }
     }
 
-    async fn mkdir(&self, dir: &[String]) -> Result<(), Error> {
+    pub(crate) async fn mkdir(&self, dir: &[String]) -> Result<(), Error> {
         match self {
             Self::Dav(c) => webdav::mkcol(c, dir).await,
             Self::R2(..) => Ok(()),
@@ -122,7 +122,7 @@ impl<'a> Backend<'a> {
     /// Uploads `file` so that `dest` is never seen half written: on `WebDAV` it goes to a
     /// [`PART_SUFFIX`] file next to `dest` first and is renamed once complete (R2 only ever shows
     /// whole objects). Unless `overwrite`, fails when something is already at `dest`.
-    async fn put_whole(
+    pub(crate) async fn put_whole(
         &self,
         dest: &[String],
         file: &std::path::Path,
@@ -148,7 +148,7 @@ impl<'a> Backend<'a> {
     /// Uploads `file` to `dest` only if nothing is there yet, in one step on the server, so two
     /// devices racing for `dest` cannot both win. Returns `false` when something already is.
     /// `nonce` keeps this device's temporary `WebDAV` file apart from another's.
-    async fn put_new(
+    pub(crate) async fn put_new(
         &self,
         dest: &[String],
         file: &std::path::Path,
@@ -174,7 +174,7 @@ impl<'a> Backend<'a> {
     }
 
     /// The folders and files directly inside `dir`, folders first, then by name.
-    async fn list_dir(&self, dir: &[String]) -> Result<Vec<webdav::Entry>, Error> {
+    pub(crate) async fn list_dir(&self, dir: &[String]) -> Result<Vec<webdav::Entry>, Error> {
         match self {
             Self::Dav(c) => webdav::list(c, dir).await,
             Self::R2(c, r) => {
@@ -190,7 +190,7 @@ impl<'a> Backend<'a> {
     }
 
     /// Every file below `base`, relative to it.
-    async fn list(&self, base: &[String]) -> Result<Vec<Remote>, Error> {
+    pub(crate) async fn list(&self, base: &[String]) -> Result<Vec<Remote>, Error> {
         match self {
             Self::Dav(c) => Ok(webdav::list_files(c, base)
                 .await?
@@ -219,7 +219,7 @@ impl<'a> Backend<'a> {
         }
     }
 
-    async fn get(&self, src: &[String], dest: &Path) -> Result<(), Error> {
+    pub(crate) async fn get(&self, src: &[String], dest: &Path) -> Result<(), Error> {
         match self {
             Self::Dav(c) => webdav::get(c, src, dest).await,
             Self::R2(c, r) => r.get(c, src, dest).await,
@@ -234,7 +234,7 @@ impl<'a> Backend<'a> {
     }
 
     /// Renames a file on the destination. Never overwrites an existing file.
-    async fn rename(&self, from: &[String], to: &[String]) -> Result<(), Error> {
+    pub(crate) async fn rename(&self, from: &[String], to: &[String]) -> Result<(), Error> {
         match self {
             Self::Dav(c) => webdav::move_file(c, from, to, false).await,
             Self::R2(c, r) => {
@@ -244,7 +244,7 @@ impl<'a> Backend<'a> {
         }
     }
 
-    async fn delete(&self, dest: &[String]) -> Result<(), Error> {
+    pub(crate) async fn delete(&self, dest: &[String]) -> Result<(), Error> {
         match self {
             Self::Dav(c) => webdav::delete(c, dest).await,
             Self::R2(c, r) => r.delete(c, dest).await,
@@ -1212,7 +1212,7 @@ fn with_prints<'a>(
         .collect()
 }
 
-fn is_audio_name(rel: &[String]) -> bool {
+pub(crate) fn is_audio_name(rel: &[String]) -> bool {
     rel.last()
         .is_some_and(|n| !n.starts_with('.') && crate::scan::is_audio(Path::new(n)))
 }
@@ -1673,7 +1673,7 @@ fn sidecars_in(folder: &Path, rel: &[String]) -> Vec<LibrarySidecar> {
 }
 
 /// A [`safe_rel`] path whose last segment is a macOS `._` file's name.
-fn is_sidecar_rel(rel: &[String]) -> bool {
+pub(crate) fn is_sidecar_rel(rel: &[String]) -> bool {
     safe_rel(rel)
         && rel
             .last()
@@ -1886,7 +1886,7 @@ fn signature_ranges(size: u64) -> Vec<(u64, u64)> {
 }
 
 /// Hash of the size, tags region and audio samples of a destination file.
-async fn remote_signature(
+pub(crate) async fn remote_signature(
     backend: &Backend<'_>,
     dest: &[String],
     size: u64,
@@ -1903,7 +1903,7 @@ async fn remote_signature(
 }
 
 /// Same as [`remote_signature`] for a local file.
-async fn local_signature(path: &Path, size: u64) -> Result<String, Error> {
+pub(crate) async fn local_signature(path: &Path, size: u64) -> Result<String, Error> {
     let path = path.to_path_buf();
     tauri::async_runtime::spawn_blocking(move || {
         use std::io::{Read, Seek, SeekFrom};
@@ -2487,7 +2487,7 @@ fn emit(app: &AppHandle, target_id: i64, done: usize, total: usize, failed: usiz
     );
 }
 
-fn dest_of(base: &[String], rel: &[String]) -> Vec<String> {
+pub(crate) fn dest_of(base: &[String], rel: &[String]) -> Vec<String> {
     base.iter().chain(rel.iter()).cloned().collect()
 }
 
@@ -3032,7 +3032,7 @@ async fn merge_library(
 }
 
 /// Creates each parent folder below the target folder once.
-async fn ensure_dirs(
+pub(crate) async fn ensure_dirs(
     backend: &Backend<'_>,
     base: &[String],
     dest: &[String],
@@ -3227,10 +3227,10 @@ pub async fn list_remote(client: &Client, target: &SyncTarget) -> Result<Vec<Rem
 }
 
 /// Appended to a file's name while it uploads to a `WebDAV` destination.
-const PART_SUFFIX: &str = ".part";
+pub(crate) const PART_SUFFIX: &str = ".part";
 
 /// A file left behind by an upload that was cut off.
-fn is_unfinished_upload(rel: &[String]) -> bool {
+pub(crate) fn is_unfinished_upload(rel: &[String]) -> bool {
     rel.last().is_some_and(|n| n.ends_with(PART_SUFFIX))
 }
 

@@ -794,10 +794,11 @@ pub fn leave_local(conn: &Connection, choice: LeaveChoice) -> Result<(), Error> 
          DELETE FROM libsync_devices;
          UPDATE analysis SET wf_pushed = 0;",
     )?;
-    // The destination stays, as a Backup; the files on it stay too.
+    // The destination is left without a role, so nothing starts on it on its own; leaving from
+    // the app then removes it (`libsync_leave`). The files on it stay.
     conn.execute(
-        "UPDATE sync_targets SET role = ?1",
-        [db::TargetRole::Backup],
+        "UPDATE sync_targets SET role = NULL WHERE role = ?1",
+        [db::TargetRole::RemoteLibrary],
     )?;
     for key in [SETTING_LIBRARY_ID, SETTING_LIBRARY_NAME, SETTING_IN_FOLDER] {
         db::set_setting(conn, key, None)?;

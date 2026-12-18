@@ -117,6 +117,16 @@ pnpm harness eval 'window.__harness.fault("list_tracks", { error: "Disk full" })
 A fault lasts until cleared, through reloads and `goto`, so a page's first reads can be slow or
 fail too. `"*"` covers every command that has no fault of its own.
 
+### A Backup in another state
+
+```bash
+pnpm harness eval 'window.__harness.backup(2, { kind: "heldForRemovals", count: 31 })'
+pnpm harness eval 'window.__harness.backup(2, { kind: "claimedByAnotherDevice", deviceName: "studio-mac" })'
+```
+
+The states are `backupStatusSchema` in `src/lib/api.ts`. One lasts until the Backup's next run or
+a reload. **Back up now** plays a run of about 4 seconds, with its events.
+
 ## Keeping it honest
 
 `src/harness/fake-backend.test.ts` runs with `pnpm test` and fails when:

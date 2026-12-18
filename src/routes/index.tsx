@@ -12,6 +12,7 @@ import { useDetail } from "#/context/detail-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
 import { playlistTracks } from "#/lib/api.ts";
 import { groupArtists } from "#/lib/artists.ts";
+import { holdingSongs } from "#/lib/destination-role.ts";
 import { useLibrarySorts } from "#/lib/library-sorts.ts";
 import { PAGE_BODY, PAGE_SECTIONS } from "#/lib/page-layout.ts";
 import {
@@ -57,7 +58,7 @@ function Library() {
 
 	const tracks = useTracks();
 	const targets = useSyncTargets();
-	const targetCount = targets.data?.length ?? 0;
+	const targetCount = holdingSongs(targets.data ?? []).length;
 	const root = useLibraryRoot();
 	const scan = useScan();
 	// Also true while the automatic launch-time rescan is running.

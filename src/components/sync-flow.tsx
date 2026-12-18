@@ -4,10 +4,11 @@ import { useEffect } from "react";
 import type { SyncMode } from "#/components/sync-summary.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { type SyncKind, useSyncActions } from "#/context/sync-actions-context.ts";
+import { syncedByHand } from "#/lib/destination-role.ts";
 import { useSyncTargets } from "#/lib/queries.ts";
 
 interface Props {
-	/** Destinations to act on; every destination when omitted. */
+	/** Destinations to act on; every one a sync goes to when omitted. */
 	ids?: number[];
 	size?: "sm" | "default";
 	variant?: "default" | "outline";
@@ -16,10 +17,10 @@ interface Props {
 
 function useIds(ids: number[] | undefined) {
 	const targets = useSyncTargets();
-	return ids ?? targets.data?.map((t) => t.id) ?? [];
+	return ids ?? syncedByHand(targets.data ?? []).map((t) => t.id);
 }
 
-/** Opens the sync review for every destination, or the ones `ids` names. */
+/** Opens the sync review for the Remote Library, or the destinations `ids` names. */
 export function SyncButton({
 	ids,
 	size,
@@ -57,7 +58,7 @@ export function SyncRequests() {
 		if (!(request && known)) {
 			return;
 		}
-		const ids = request.ids ?? known.map((t) => t.id);
+		const ids = request.ids ?? syncedByHand(known).map((t) => t.id);
 		const mode = modeOf(request.kind);
 		const [only] = ids;
 		if (ids.length === 1 && only !== undefined) {

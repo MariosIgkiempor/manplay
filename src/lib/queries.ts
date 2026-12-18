@@ -18,8 +18,12 @@ import {
 	auditFix,
 	auditLibrary,
 	auditPlace,
+	backupAllowRemovals,
+	backupNow,
+	backupViews,
 	type CoverReport,
 	carryOver,
+	chooseBackup,
 	coverSearch,
 	DEFAULT_PANEL_TABS,
 	type Device,
@@ -381,6 +385,52 @@ export function useActivity(source: ActivitySource) {
 
 export function useSyncTargets() {
 	return useQuery({ queryKey: ["sync-targets"], queryFn: listSyncTargets });
+}
+
+/** Refetched when a Backup's run starts or ends (`JobsProvider`). */
+export const BACKUPS_KEY = ["backups"] as const;
+
+/** How every Backup stands. */
+export function useBackups() {
+	return useQuery({ queryKey: BACKUPS_KEY, queryFn: backupViews });
+}
+
+/** How one Backup stands; `null` when the destination is not one. */
+export function useBackup(targetId: number) {
+	return useQuery({
+		queryKey: BACKUPS_KEY,
+		queryFn: backupViews,
+		select: (all) => all.find((backup) => backup.targetId === targetId) ?? null,
+	});
+}
+
+export function useBackupNow() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: backupNow,
+		onSettled: () => queryClient.invalidateQueries({ queryKey: BACKUPS_KEY }),
+	});
+}
+
+/** Lets the songs a run would not remove on its own leave the Backup. */
+export function useAllowBackupRemovals() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: backupAllowRemovals,
+		onSettled: () => queryClient.invalidateQueries({ queryKey: BACKUPS_KEY }),
+	});
+}
+
+/** Makes a destination the user has not said the use of yet a Backup. */
+export function useChooseBackup() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: chooseBackup,
+		onSettled: async () => {
+			await queryClient.invalidateQueries({ queryKey: BACKUPS_KEY });
+			await queryClient.invalidateQueries({ queryKey: ["sync-targets"] });
+		},
+	});
 }
 
 /** Every destination with a Jellyfin server, with the playlists it sends. */
