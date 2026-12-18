@@ -9,10 +9,10 @@ use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
 
-use super::plan::Step;
+use super::plan::{Step, when_different};
 use super::{
-    BackupStatus, LastRun, Progress, REMOVAL_LIMIT, RelPath, UnixSeconds, claim, database, keep,
-    manplay_path, plan, restore, store,
+    BackupStatus, Holds, LastRun, Progress, REMOVAL_LIMIT, RelPath, UnixSeconds, claim, database,
+    keep, manplay_path, plan, restore, store,
 };
 use crate::db::{self, SyncTarget};
 use crate::error::Error;
@@ -373,6 +373,10 @@ async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt
     if held_removals {
         plan.steps.retain(|s| !matches!(s, Step::Remove { .. }));
     }
+    // More may turn up as files are compared: the writer decides once it knows them all.
+    let differing = plan.differing();
+    let mut held_differing = differing.len();
+    let replacing = held_differing > 0 && held_differing <= local.state.replacing_allowed;
     in_db(r, |c| {
         record_what_is_known(c, id, r.now, &plan, &local.items, &listing.files)
     })?;
@@ -401,7 +405,7 @@ async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt
     };
     let chores = Chores::of(&listing, &claim);
 
-    let written = if plan.writes() || copy.is_some() || old.any() || chores.any() {
+    let written = if plan.writes() || replacing || copy.is_some() || old.any() || chores.any() {
         let held = sync::lock::acquire(r.clients.requests, r.target, r.owner)
             .await
             .map_err(|e| Halt::unreachable(&e))?;
@@ -419,10 +423,13 @@ async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt
             last,
             files: Vec::new(),
             filed_at: None,
+            differing,
+            replacing_allowed: local.state.replacing_allowed,
         };
         let written = writer
             .write(&chores, copy.as_ref(), &plan.steps, &old)
             .await;
+        held_differing = writer.differing.len();
         let history = writer.record_history();
         held.release().await;
         written.and(history)
@@ -431,19 +438,12 @@ async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt
     };
     in_db(r, |c| store::match_synced_files(c, id, r.now))?;
     written?;
-    if held_removals {
-        return Ok(BackupStatus::HeldForRemovals { count: removals });
-    }
-    if local.state.removals_allowed > 0 {
-        in_db(r, |c| store::allow_removals(c, id, 0))?;
-    }
-    Ok(if last.failed > 0 {
-        BackupStatus::Incomplete {
-            failed: last.failed,
-        }
-    } else {
-        BackupStatus::UpToDate
-    })
+    let holds = Holds {
+        removals: if held_removals { removals } else { 0 },
+        differing: held_differing,
+    };
+    in_db(r, |c| holds.use_up_allowed(c, id, &local.state))?;
+    Ok(holds.outcome(last.failed))
 }
 
 /// Whether the folder is this device's, or nobody's yet; anything else ends the run before it
@@ -583,7 +583,7 @@ fn kept_of(
 fn kind_of(step: &Step) -> Kind {
     match step {
         Step::Upload { .. } | Step::Adopt { .. } => Kind::Upload,
-        Step::Replace { .. } | Step::Compare { .. } => Kind::Replace,
+        Step::Replace { .. } | Step::Compare { .. } | Step::Differs { .. } => Kind::Replace,
         Step::Move { .. } => Kind::Move,
         Step::Retire { .. } | Step::Remove { .. } => Kind::Delete,
     }
@@ -620,6 +620,12 @@ struct Writer<'a, 'r> {
     files: Vec<RunFile>,
     /// When what this run sets aside or copies is filed under, once asked.
     filed_at: Option<UnixSeconds>,
+    /// Files this Backup did not upload that differ from the song at their path, as
+    /// `(item, file)`: from the plan, and from the files compared. Left as they are unless the user
+    /// let as many be replaced.
+    differing: Vec<(usize, RelPath)>,
+    /// How many such files the user let this Backup replace ([`store::State::replacing_allowed`]).
+    replacing_allowed: usize,
 }
 
 impl Writer<'_, '_> {
@@ -636,8 +642,22 @@ impl Writer<'_, '_> {
             self.upload_copy(copy).await?;
         }
         self.take_steps(steps).await?;
+        self.replace_differing().await?;
         self.remove_old(old).await;
         Ok(())
+    }
+
+    /// Sets aside and replaces the files that differ from their songs when the user let this many
+    /// through, all of them at once; more than that, and they all stay as they are.
+    async fn replace_differing(&mut self) -> Result<(), Halt> {
+        if self.differing.is_empty() || self.differing.len() > self.replacing_allowed {
+            return Ok(());
+        }
+        let replacements: Vec<Step> = std::mem::take(&mut self.differing)
+            .into_iter()
+            .map(|(item, old)| Step::Replace { item, old })
+            .collect();
+        self.take_steps(&replacements).await
     }
 
     async fn do_chores(&mut self, chores: &Chores) -> Result<(), Halt> {
@@ -745,6 +765,7 @@ impl Writer<'_, '_> {
             | Step::Replace { item, .. }
             | Step::Move { item, .. }
             | Step::Compare { item, .. }
+            | Step::Differs { item, .. }
             | Step::Adopt { item, .. } => self.items[*item].rel.join("/"),
             Step::Retire { file } | Step::Remove { file } => file.join("/"),
         }
@@ -780,15 +801,22 @@ impl Writer<'_, '_> {
                 self.note(Kind::Delete, file, None, self.listed_size(file));
             }
             Step::Replace { item, old } => self.replace(&items[*item], old).await?,
-            Step::Compare { item, file, origin } => {
-                let item = &items[*item];
+            Step::Compare {
+                item: at,
+                file,
+                origin,
+            } => {
+                let item = &items[*at];
                 if self.is_same(item, file).await? {
                     let version = self.listed.get(file.as_slice());
                     let version = version.and_then(|f| f.version.clone());
                     let kept = kept_of(item, file, version, *origin);
                     self.record(|c, id| store::keep(c, id, &kept))?;
                 } else {
-                    self.replace(item, file).await?;
+                    match when_different(*origin, *at, file.clone()) {
+                        Step::Differs { item, file } => self.differing.push((item, file)),
+                        _ => self.replace(item, file).await?,
+                    }
                 }
             }
             Step::Upload { item } => {
@@ -799,7 +827,7 @@ impl Writer<'_, '_> {
                     self.note(Kind::Upload, &item.rel, None, item.size);
                 }
             }
-            Step::Adopt { .. } => {}
+            Step::Adopt { .. } | Step::Differs { .. } => {}
         }
         Ok(())
     }

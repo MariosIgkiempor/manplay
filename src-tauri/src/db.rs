@@ -761,7 +761,8 @@ CREATE TABLE IF NOT EXISTS backup_state (
     last_run         TEXT,
     removals_allowed INTEGER NOT NULL DEFAULT 0,
     copy_checked_at  INTEGER,
-    copy_hash        TEXT
+    copy_hash        TEXT,
+    replacing_allowed INTEGER NOT NULL DEFAULT 0
 );",
     )?;
     Ok(())

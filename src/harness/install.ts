@@ -265,7 +265,12 @@ function createBackupDriver(backend: FakeBackend, events: ReturnType<typeof crea
 			completed: true,
 		});
 	};
-	const starts = new Set(["backup_now", "backup_allow_removals", "choose_backup"]);
+	const starts = new Set([
+		"backup_now",
+		"backup_allow_removals",
+		"backup_allow_replacing",
+		"choose_backup",
+	]);
 	return {
 		/** Starts a Backup's run once a command that asks for one has been answered. */
 		after: (command: string, { targetId }: { targetId?: unknown }) => {

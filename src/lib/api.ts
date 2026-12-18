@@ -1204,7 +1204,11 @@ export const backupStatusSchema = z.discriminatedUnion("kind", [
 	/** The destination's key is not in this computer's keychain, as after a restore. */
 	z.object({ kind: z.literal("needsCredentials") }),
 	z.object({ kind: z.literal("failed"), error: z.string() }),
-	z.object({ kind: z.literal("heldForRemovals"), count: int }),
+	/**
+	 * What waits for the user: `removals` when more than 25 songs left at once, and `differing`
+	 * files this Backup did not put there that sit at a song's path and differ from it.
+	 */
+	z.object({ kind: z.literal("held"), removals: int, differing: int }),
 	z.object({ kind: z.literal("claimedByAnotherDevice"), deviceName: z.string() }),
 	z.object({ kind: z.literal("holdsSharedLibrary") }),
 ]);
@@ -1262,6 +1266,11 @@ export async function backupNow(targetId: number): Promise<void> {
 /** Lets the removals the last run held go through, and backs up again. */
 export async function backupAllowRemovals(targetId: number): Promise<number> {
 	return int.parse(await invoke("backup_allow_removals", { targetId }));
+}
+
+/** Lets the Backup replace the files that differ from your songs, and backs up again. */
+export async function backupAllowReplacing(targetId: number): Promise<number> {
+	return int.parse(await invoke("backup_allow_replacing", { targetId }));
 }
 
 /** Makes a destination without a role a Backup of this device, and starts its first run. */

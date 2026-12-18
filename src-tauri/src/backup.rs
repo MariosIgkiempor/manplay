@@ -68,9 +68,12 @@ pub enum BackupStatus {
     NeedsCredentials,
     /// Something on this device stopped the run, e.g. no library folder was chosen yet.
     Failed { error: String },
-    /// More than [`REMOVAL_LIMIT`] songs would leave the Backup at once: the run did everything
-    /// else, and the removals wait until the user lets them through.
-    HeldForRemovals { count: usize },
+    /// The run did everything else, and holds back what waits for the user to let it through:
+    /// `removals` when more than [`REMOVAL_LIMIT`] songs would leave the Backup at once (0 when
+    /// they went), and `differing` files this Backup did not upload that sit at a song's path and
+    /// differ from it. Such a file may be the only copy of an edit made elsewhere: it stays as it
+    /// is, and its song is not backed up, until the user lets the Backup replace it.
+    Held { removals: usize, differing: usize },
     /// `.manplay/backup.json` names another device: only that device writes here.
     ClaimedByAnotherDevice {
         #[serde(rename = "deviceName")]
@@ -133,9 +136,7 @@ impl LastRun {
     pub fn completed(&self) -> bool {
         matches!(
             self.outcome,
-            BackupStatus::UpToDate
-                | BackupStatus::Incomplete { .. }
-                | BackupStatus::HeldForRemovals { .. }
+            BackupStatus::UpToDate | BackupStatus::Incomplete { .. } | BackupStatus::Held { .. }
         )
     }
 
@@ -204,14 +205,84 @@ pub fn view(conn: &Connection, target_id: i64, running: bool) -> Result<BackupVi
 
 /// Lets the removals the last run held go through at the next run, up to how many there were.
 pub fn allow_removals(conn: &Connection, target_id: i64) -> Result<usize, Error> {
-    let state = store::state(conn, target_id)?;
-    let Some(BackupStatus::HeldForRemovals { count }) = state.last_run.map(|r| r.outcome) else {
+    let count = held(conn, target_id)?.removals;
+    if count == 0 {
         return Err(Error::Msg(
             "No removals are waiting on this Backup.".to_owned(),
         ));
-    };
+    }
     store::allow_removals(conn, target_id, count)?;
     Ok(count)
+}
+
+/// Lets the next run set aside and replace the files that differ from their songs, which the last
+/// run left as they were. Should it find more of them than there were, it holds them all again.
+pub fn allow_replacing(conn: &Connection, target_id: i64) -> Result<usize, Error> {
+    let count = held(conn, target_id)?.differing;
+    if count == 0 {
+        return Err(Error::Msg(
+            "No files are waiting to be replaced on this Backup.".to_owned(),
+        ));
+    }
+    store::allow_replacing(conn, target_id, count)?;
+    Ok(count)
+}
+
+/// What a run that went through held back for the user ([`BackupStatus::Held`]).
+struct Holds {
+    /// Removals, when more than [`REMOVAL_LIMIT`] (and more than the user allowed) were due.
+    removals: usize,
+    /// Files this Backup did not upload that differ from their songs.
+    differing: usize,
+}
+
+impl Holds {
+    /// What the user let through counts for one run that let it through, or found none of it.
+    fn use_up_allowed(
+        &self,
+        conn: &Connection,
+        target_id: i64,
+        state: &store::State,
+    ) -> Result<(), Error> {
+        if self.removals == 0 && state.removals_allowed > 0 {
+            store::allow_removals(conn, target_id, 0)?;
+        }
+        if self.differing == 0 && state.replacing_allowed > 0 {
+            store::allow_replacing(conn, target_id, 0)?;
+        }
+        Ok(())
+    }
+
+    fn outcome(&self, failed: usize) -> BackupStatus {
+        if self.removals > 0 || self.differing > 0 {
+            BackupStatus::Held {
+                removals: self.removals,
+                differing: self.differing,
+            }
+        } else if failed > 0 {
+            BackupStatus::Incomplete { failed }
+        } else {
+            BackupStatus::UpToDate
+        }
+    }
+}
+
+/// What the last run held back for the user.
+fn held(conn: &Connection, target_id: i64) -> Result<Holds, Error> {
+    let outcome = store::state(conn, target_id)?.last_run.map(|r| r.outcome);
+    Ok(match outcome {
+        Some(BackupStatus::Held {
+            removals,
+            differing,
+        }) => Holds {
+            removals,
+            differing,
+        },
+        _ => Holds {
+            removals: 0,
+            differing: 0,
+        },
+    })
 }
 
 /// The user deleted these songs in the app: each Backup sets their files aside at its next run,

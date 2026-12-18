@@ -4,8 +4,8 @@ import type { BackupRun, BackupStatus } from "#/lib/api.ts";
 export type BackupNeed =
 	/** Nothing. */
 	| "none"
-	/** To let the removals it holds go through, or bring the songs back. */
-	| "allowRemovals"
+	/** To let through what it holds: removals, files to replace, or both. */
+	| "letThrough"
 	/** To point it at another folder: this one is not this device's to write to. */
 	| "anotherFolder"
 	/** To enter the destination's key, which is not on this computer. */
@@ -70,13 +70,8 @@ export function backupStanding(status: BackupStatus): BackupStanding {
 			};
 		case "failed":
 			return { tone: "warning", title: "Could not run", detail: status.error, need: "none" };
-		case "heldForRemovals":
-			return {
-				tone: "warning",
-				title: `${count(status.count, "removal waits", "removals wait")} for you`,
-				detail: "Many songs left your library at once. Their files stay here until you say so.",
-				need: "allowRemovals",
-			};
+		case "held":
+			return { tone: "warning", ...heldStanding(status), need: "letThrough" };
 		case "claimedByAnotherDevice":
 			return {
 				tone: "warning",
@@ -92,6 +87,31 @@ export function backupStanding(status: BackupStatus): BackupStanding {
 				need: "anotherFolder",
 			};
 	}
+}
+
+/** What a Backup holds back for the user, in words. */
+function heldStanding({
+	removals,
+	differing,
+}: Extract<BackupStatus, { kind: "held" }>): Pick<BackupStanding, "title" | "detail"> {
+	if (differing === 0) {
+		return {
+			title: `${count(removals, "removal waits", "removals wait")} for you`,
+			detail: "Many songs left your library at once. Their files stay here until you say so.",
+		};
+	}
+	if (removals === 0) {
+		return {
+			title: `${count(differing, "file differs", "files differ")} from your songs`,
+			detail:
+				"This Backup did not put them here, so they stay as they are until you say so. Those songs are not backed up meanwhile.",
+		};
+	}
+	return {
+		title: `${count(removals, "removal", "removals")} and ${count(differing, "file", "files")} wait for you`,
+		detail:
+			"Many songs left your library at once, and some files here differ from your songs. All of them stay as they are until you say so.",
+	};
 }
 
 /** What a run did, one phrase each; empty when there was nothing to do. */

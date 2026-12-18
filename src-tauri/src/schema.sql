@@ -83,15 +83,17 @@ CREATE TABLE IF NOT EXISTS backup_files (
 CREATE INDEX IF NOT EXISTS backup_files_track ON backup_files(track_id);
 
 -- How each Backup stands: the version of .manplay/backup.json this device last read as its own,
--- the last run (JSON of backup::LastRun), how many removals the user let through, and when the
--- database copy was last made and what it held.
+-- the last run (JSON of backup::LastRun), how many removals the user let through, when the
+-- database copy was last made and what it held, and how many files that differ from their songs
+-- the user let the Backup replace.
 CREATE TABLE IF NOT EXISTS backup_state (
     target_id        INTEGER PRIMARY KEY REFERENCES sync_targets(id) ON DELETE CASCADE,
     claim            TEXT,
     last_run         TEXT,
     removals_allowed INTEGER NOT NULL DEFAULT 0,
     copy_checked_at  INTEGER,
-    copy_hash        TEXT
+    copy_hash        TEXT,
+    replacing_allowed INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS synced_files (

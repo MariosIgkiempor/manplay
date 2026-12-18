@@ -8625,6 +8625,7 @@ pub fn run() {
             backup::worker::backup_views,
             backup::worker::backup_now,
             backup::worker::backup_allow_removals,
+            backup::worker::backup_allow_replacing,
             backup::worker::choose_backup,
             backup::restore::restore_view,
             backup::restore::restore_contents,

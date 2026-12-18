@@ -366,6 +366,18 @@ pub fn backup_allow_removals(
     Ok(count)
 }
 
+/// Lets the next run replace the files that differ from their songs, which the last run left as
+/// they were, and runs again.
+#[tauri::command]
+pub fn backup_allow_replacing(
+    state: State<'_, AppState>,
+    target_id: TargetId,
+) -> Result<usize, Error> {
+    let count = super::allow_replacing(&*db_of(&state)?, target_id)?;
+    state.backups.ask(target_id);
+    Ok(count)
+}
+
 /// Makes a destination that has no role yet a Backup of this device, and backs it up.
 #[tauri::command]
 pub fn choose_backup(state: State<'_, AppState>, target_id: TargetId) -> Result<(), Error> {

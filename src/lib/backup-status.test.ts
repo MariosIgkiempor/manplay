@@ -10,11 +10,11 @@ const { backupStanding, runParts } = await import("#/lib/backup-status.ts");
 /** A view as `backup_views` sends it (`backup::BackupView`). */
 const VIEW = {
 	targetId: 2,
-	status: { kind: "heldForRemovals", count: 31 },
+	status: { kind: "held", removals: 31, differing: 2 },
 	lastRun: {
 		startedAt: 1_797_502_500,
 		finishedAt: 1_797_502_560,
-		outcome: { kind: "heldForRemovals", count: 31 },
+		outcome: { kind: "held", removals: 31, differing: 2 },
 		uploaded: 4,
 		moved: 1,
 		replaced: 0,
@@ -41,7 +41,9 @@ describe("the Backup schemas", () => {
 
 	it.each([
 		["a state it does not know", { kind: "paused" }],
-		["a hold without its count", { kind: "heldForRemovals" }],
+		["a hold without its counts", { kind: "held" }],
+		["a hold without the files that differ", { kind: "held", removals: 31 }],
+		["the hold as an earlier build said it", { kind: "heldForRemovals", count: 31 }],
 		["a claim without the device", { kind: "claimedByAnotherDevice" }],
 		["a flag in place of a state", true],
 	])("refuses %s", (_name, status) => {
@@ -73,7 +75,14 @@ describe("backupStanding", () => {
 		[{ kind: "incomplete", failed: 1 }, "1 file not copied", "none"],
 		[{ kind: "unreachable", error: "timed out" }, "Can't be reached", "none"],
 		[{ kind: "failed", error: "no library folder" }, "Could not run", "none"],
-		[{ kind: "heldForRemovals", count: 31 }, "31 removals wait for you", "allowRemovals"],
+		[{ kind: "held", removals: 31, differing: 0 }, "31 removals wait for you", "letThrough"],
+		[{ kind: "held", removals: 0, differing: 1 }, "1 file differs from your songs", "letThrough"],
+		[{ kind: "held", removals: 0, differing: 3 }, "3 files differ from your songs", "letThrough"],
+		[
+			{ kind: "held", removals: 31, differing: 2 },
+			"31 removals and 2 files wait for you",
+			"letThrough",
+		],
 		[
 			{ kind: "claimedByAnotherDevice", deviceName: "Studio Mac" },
 			"Studio Mac backs up here",

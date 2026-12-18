@@ -530,7 +530,7 @@ async fn an_older_copy_brings_back_the_library_of_its_day() {
     assert_eq!(b.trashed(), [] as [Vec<u8>; 0], "the library folder waits");
 
     assert_eq!(b.restart(), RestoreState::None);
-    assert_eq!(b.trashed(), [now_there]);
+    assert_eq!(b.trashed(), [now_there.clone()]);
     let here = b.library_files();
     for song in ["Artist/Album/01 One.wav", "Artist/Album/02 Two.wav"] {
         assert_eq!(here.get(song), files.get(song), "{song}");
@@ -571,7 +571,18 @@ async fn an_older_copy_brings_back_the_library_of_its_day() {
     })
     .await
     .expect("ran");
-    assert_eq!(last.outcome, BackupStatus::UpToDate, "{last:?}");
+    // The Backup holds the newer take of a song, which the restored device did not upload: it
+    // stays, and waits for the user, rather than give way to the older one.
+    let newer = "Artist/Album/01 One.wav";
+    assert_eq!(
+        last.outcome,
+        BackupStatus::Held {
+            removals: 0,
+            differing: 1
+        },
+        "{last:?}"
+    );
+    assert_eq!(files_below(&a.folder).get(newer), Some(&now_there));
 }
 
 /// What a shared library holds, as this device has it.

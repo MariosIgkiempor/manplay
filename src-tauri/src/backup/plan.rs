@@ -2,9 +2,9 @@
 //! Backup and a listing of it. Reads nothing and changes nothing.
 //!
 //! One way only: the library's file always wins over a file this Backup uploaded, which is set aside
-//! first when it is replaced or removed (`keep.rs`). A file this device never put there is left
-//! alone, unless it sits at a song's path and is that song's file: then it is taken as it is
-//! ([`Origin::Found`]), and never replaced or removed.
+//! first when it is replaced or removed (`keep.rs`). A file this Backup did not upload is never
+//! replaced or removed on its own: one that is the song's file at the song's path is taken as it is
+//! ([`Origin::Found`]); one that differs from it waits for the user ([`Step::Differs`]).
 
 use std::collections::{HashMap, HashSet};
 
@@ -47,8 +47,12 @@ pub struct Inputs<'a> {
 pub enum Step {
     /// Copy a song the Backup lacks.
     Upload { item: usize },
-    /// The file at the song's path differs from the library's: set it aside, then copy the song.
+    /// This Backup's upload at the song's path differs from the library's file: set it aside,
+    /// then copy the song.
     Replace { item: usize, old: RelPath },
+    /// A file this Backup did not upload sits at the song's path and differs from the library's
+    /// file: leave it as it is and copy nothing there, until the user lets the Backup replace it.
+    Differs { item: usize, file: RelPath },
     /// The song moved in the library: rename the Backup's file of it, which is unchanged.
     Move {
         item: usize,
@@ -56,7 +60,8 @@ pub enum Step {
         origin: Origin,
     },
     /// A file at the song's path, the same size, that may not be the song's: read a little of both
-    /// to tell whether it is the same file. `origin` is the file's when it is the song's.
+    /// to tell whether it is the same file. `origin` is the file's: it says what becomes of it when
+    /// it is not ([`when_different`]).
     Compare {
         item: usize,
         file: RelPath,
@@ -75,7 +80,16 @@ pub enum Step {
 impl Step {
     /// Whether the step changes something on the Backup.
     pub fn writes(&self) -> bool {
-        !matches!(self, Self::Adopt { .. })
+        !matches!(self, Self::Adopt { .. } | Self::Differs { .. })
+    }
+}
+
+/// What a run does about a file at a song's path that is not the song's file: this Backup's own
+/// upload is replaced, any other file waits for the user.
+pub fn when_different(origin: Origin, item: usize, file: RelPath) -> Step {
+    match origin {
+        Origin::Uploaded => Step::Replace { item, old: file },
+        Origin::Found => Step::Differs { item, file },
     }
 }
 
@@ -111,6 +125,18 @@ impl Plan {
             .iter()
             .filter(|s| matches!(s, Step::Remove { .. }))
             .count()
+    }
+
+    /// The files that differ from their songs and that this Backup did not upload, as
+    /// `(item, file)`.
+    pub fn differing(&self) -> Vec<(usize, RelPath)> {
+        self.steps
+            .iter()
+            .filter_map(|s| match s {
+                Step::Differs { item, file } => Some((*item, file.clone())),
+                _ => None,
+            })
+            .collect()
     }
 
     pub fn writes(&self) -> bool {
@@ -185,10 +211,8 @@ pub fn plan(inputs: &Inputs<'_>) -> Plan {
                 let changed_on_backup = file.size != mine.size
                     || matches!((&mine.version, &file.version), (Some(a), Some(b)) if a != b);
                 if changed_in_library || changed_on_backup {
-                    out.steps.push(Step::Replace {
-                        item: i,
-                        old: file.rel.clone(),
-                    });
+                    out.steps
+                        .push(when_different(mine.origin, i, file.rel.clone()));
                     continue;
                 }
                 // Two songs of the same size and time may have swapped names.
@@ -208,10 +232,10 @@ pub fn plan(inputs: &Inputs<'_>) -> Plan {
                     out.reassigned.push((i, file.rel.clone(), mine.origin));
                 }
             }
-            None if file.size != item.size => out.steps.push(Step::Replace {
-                item: i,
-                old: file.rel.clone(),
-            }),
+            None if file.size != item.size => {
+                out.steps
+                    .push(when_different(Origin::Found, i, file.rel.clone()));
+            }
             None => {
                 let as_last_synced = synced_before.get(&item.track_id).is_some_and(|base| {
                     base.local_modified == item.modified
@@ -347,7 +371,7 @@ fn order(step: &Step) -> u8 {
         Step::Replace { .. } => 3,
         Step::Compare { .. } => 4,
         Step::Upload { .. } => 5,
-        Step::Adopt { .. } => 6,
+        Step::Adopt { .. } | Step::Differs { .. } => 6,
     }
 }
 
@@ -693,12 +717,44 @@ mod tests {
                 ..Case::default()
             },
             Case {
-                name: "a different file at a song's path is set aside and replaced",
+                name: "someone else's different file at a song's path waits for the user",
                 items: vec![item(1, "A/a.mp3", 10, 5)],
                 listed: vec![remote("A/a.mp3", 99, "v1")],
-                steps: vec![Step::Replace {
+                steps: vec![Step::Differs {
                     item: 0,
-                    old: rel("A/a.mp3"),
+                    file: rel("A/a.mp3"),
+                }],
+                ..Case::default()
+            },
+            Case {
+                name: "and so does one at the song's path in other letters",
+                items: vec![item(1, "A/Song.mp3", 10, 5)],
+                listed: vec![remote("a/song.mp3", 99, "v1")],
+                steps: vec![Step::Differs {
+                    item: 0,
+                    file: rel("a/song.mp3"),
+                }],
+                ..Case::default()
+            },
+            Case {
+                name: "and a file it found there that was edited there since",
+                items: vec![item(1, "A/a.mp3", 10, 5)],
+                kept: vec![found(Some(1), "A/a.mp3", 10, 5)],
+                listed: vec![remote("A/a.mp3", 10, "v2")],
+                steps: vec![Step::Differs {
+                    item: 0,
+                    file: rel("A/a.mp3"),
+                }],
+                ..Case::default()
+            },
+            Case {
+                name: "and a file it found there whose song was edited here since",
+                items: vec![item(1, "A/a.mp3", 12, 6)],
+                kept: vec![found(Some(1), "A/a.mp3", 10, 5)],
+                listed: vec![remote("A/a.mp3", 10, "v1")],
+                steps: vec![Step::Differs {
+                    item: 0,
+                    file: rel("A/a.mp3"),
                 }],
                 ..Case::default()
             },

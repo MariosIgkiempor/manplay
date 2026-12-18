@@ -808,7 +808,10 @@ async fn more_than_25_removals_wait_for_the_user() {
         }
         assert_eq!(
             run.outcome,
-            BackupStatus::HeldForRemovals { count: removals }
+            BackupStatus::Held {
+                removals,
+                differing: 0
+            }
         );
         assert_eq!(run.removed, 0);
         assert_eq!(b.songs_on_backup().len(), removals + 1);
@@ -817,7 +820,10 @@ async fn more_than_25_removals_wait_for_the_user() {
         let still = b.run_at(NOW + 120).await.expect("ran");
         assert_eq!(
             still.outcome,
-            BackupStatus::HeldForRemovals { count: removals }
+            BackupStatus::Held {
+                removals,
+                differing: 0
+            }
         );
         assert_eq!(dav.writes(), Vec::new(), "held removals stay held");
 
@@ -917,8 +923,8 @@ async fn a_run_stopped_anywhere_and_run_again_ends_the_same() {
     }
 }
 
-/// Files this device never put there are counted and left alone, unless one sits at a song's
-/// path: then it is taken as the song's file when it is the same, and set aside when not.
+/// Files this device never put there are counted and left alone. One at a song's path is taken as
+/// the song's file when it is the same; when not, it waits for the user.
 #[tokio::test]
 async fn files_it_did_not_put_there_are_left_alone() {
     let dav = TestDav::start();
@@ -931,39 +937,209 @@ async fn files_it_did_not_put_there_are_left_alone() {
     write_at(&b.on_server("notes.txt"), b"notes", NOW - DAY);
     let same = library.get("Artist/Album/01 One.wav").expect("one");
     write_at(&b.on_server("Artist/Album/01 One.wav"), same, NOW - DAY);
-    let mut different = library.get("Artist/Album/02 Two.wav").expect("two").clone();
-    if let Some(last) = different.last_mut() {
-        *last = last.wrapping_add(1);
-    }
+    let different = edited_in_place(library.get("Artist/Album/02 Two.wav").expect("two"));
     write_at(
         &b.on_server("Artist/Album/02 Two.wav"),
         &different,
         NOW - DAY,
     );
 
-    let run = b.backed_up(NOW).await;
+    let run = b.run_at(NOW).await.expect("ran");
+    let waits = BackupStatus::Held {
+        removals: 0,
+        differing: 1,
+    };
+    assert_eq!(run.outcome, waits, "{run:?}");
     assert_eq!((run.foreign, run.foreign_songs), (2, 1), "{run:?}");
-    assert_eq!((run.uploaded, run.replaced), (1, 1), "{run:?}");
+    assert_eq!((run.uploaded, run.replaced), (1, 0), "{run:?}");
     assert!(
         !song_writes(&dav, Method::Put)
             .iter()
             .any(|p| p.contains("01 One.wav")),
         "the same file is not copied again"
     );
-    let day = keep::day_name(NOW).expect("day");
-    assert_eq!(
-        b.manplay()
-            .get(&format!("replaced/{day}/Artist/Album/02 Two.wav")),
-        Some(&different)
-    );
-    b.backed_up(NOW + 60).await;
+    let again = b.run_at(NOW + 60).await.expect("ran");
+    assert_eq!(again.outcome, waits, "{again:?}");
     let on_backup = b.songs_on_backup();
+    assert_eq!(on_backup.get("Artist/Album/02 Two.wav"), Some(&different));
     assert_eq!(on_backup.get("Elsewhere/theirs.wav"), Some(&theirs));
     assert_eq!(
         on_backup.get("notes.txt").map(Vec::as_slice),
         Some(&b"notes"[..])
     );
     assert_eq!(b.library_files(), library);
+}
+
+/// How a file the Backup did not upload comes to differ from the song at its path.
+#[derive(Debug, Clone, Copy)]
+enum Differs {
+    /// Put there by someone else, of another size.
+    OtherSize,
+    /// Put there by someone else, as long as the song but other bytes (tags edited in place).
+    SameSizeOtherBytes,
+    /// At the song's path but for the case of its letters, which a Mac or Windows share takes as
+    /// the same path.
+    OtherCase,
+    /// The song's file, found there and taken as it was, then edited there.
+    FoundThenEditedThere,
+    /// The song's file, found there and taken as it was; then the song changed in the library.
+    FoundThenEditedHere,
+}
+
+/// Bytes of the same length as `bytes`, but other ones.
+fn edited_in_place(bytes: &[u8]) -> Vec<u8> {
+    let mut edited = bytes.to_vec();
+    if let Some(last) = edited.last_mut() {
+        *last = last.wrapping_add(1);
+    }
+    edited
+}
+
+/// A file the Backup did not upload, which differs from the song at its path, may be the only copy
+/// of an edit made elsewhere: it is left as it is, the song is not written there, and it waits for
+/// the user, however few there are.
+#[tokio::test]
+async fn a_file_it_did_not_upload_that_differs_waits_for_the_user() {
+    for case in [
+        Differs::OtherSize,
+        Differs::SameSizeOtherBytes,
+        Differs::OtherCase,
+        Differs::FoundThenEditedThere,
+        Differs::FoundThenEditedHere,
+    ] {
+        let dav = TestDav::start();
+        let _here = dav.serve_here();
+        let b = Bench::new(&dav, "dev-a", "differs");
+        three_songs(&b);
+        let song = "Other/03 Three.wav";
+        let library = b.library_files();
+        let mine = library.get(song).expect("song").clone();
+        let mut now = NOW;
+        let (there, theirs) = match case {
+            Differs::OtherSize => (song, wav(50)),
+            Differs::SameSizeOtherBytes => (song, edited_in_place(&mine)),
+            Differs::OtherCase => ("other/03 three.wav", wav(50)),
+            Differs::FoundThenEditedThere | Differs::FoundThenEditedHere => {
+                for (rel, bytes) in &library {
+                    write_at(&b.on_server(rel), bytes, NOW - 2 * DAY);
+                }
+                let first = b.backed_up(now).await;
+                assert!(
+                    !first.wrote_songs(),
+                    "{case:?}: taken as it was ({first:?})"
+                );
+                now += 60;
+                if matches!(case, Differs::FoundThenEditedHere) {
+                    b.add(song, 42);
+                    b.scan();
+                    (song, mine.clone())
+                } else {
+                    let mut edited = mine.clone();
+                    edited.extend_from_slice(b"edited there");
+                    (song, edited)
+                }
+            }
+        };
+        if !matches!(case, Differs::FoundThenEditedHere) {
+            write_at(&b.on_server(there), &theirs, NOW - DAY);
+        }
+        dav.reset_log();
+
+        b.run_at(now).await.expect("ran");
+        assert_eq!(
+            files_below(&b.folder).get(there),
+            Some(&theirs),
+            "{case:?}: left as it is"
+        );
+        assert!(
+            !b.manplay().keys().any(|k| k.starts_with("replaced/")),
+            "{case:?}: nothing set aside"
+        );
+        assert!(
+            !song_writes(&dav, Method::Put)
+                .iter()
+                .any(|p| p.to_lowercase().contains("03 three.wav")),
+            "{case:?}: the song is not written there"
+        );
+        let waits = BackupStatus::Held {
+            removals: 0,
+            differing: 1,
+        };
+        let view = super::view(&b.conn(), b.target.id, false).expect("view");
+        assert_eq!(view.status, waits, "{case:?}");
+        assert_eq!(
+            b.run_at(now + 60).await.map(|run| run.outcome),
+            Some(waits),
+            "{case:?}: it waits until the user says so"
+        );
+
+        assert_eq!(
+            super::allow_replacing(&b.conn(), b.target.id).expect("allow"),
+            1
+        );
+        let replaced = b.backed_up(now + 120).await;
+        assert_eq!(replaced.replaced, 1, "{case:?}: {replaced:?}");
+        let day = keep::day_name(now + 120).expect("day");
+        assert_eq!(
+            b.manplay().get(&format!("replaced/{day}/{there}")),
+            Some(&theirs),
+            "{case:?}: set aside for 30 days"
+        );
+        let on_backup = b.songs_on_backup();
+        let at_song = on_backup
+            .iter()
+            .find(|(rel, _)| rel.to_lowercase() == song.to_lowercase());
+        assert_eq!(
+            at_song.map(|(_, bytes)| bytes),
+            b.library_files().get(song),
+            "{case:?}: the song is backed up"
+        );
+        assert_eq!(
+            store::state(&b.conn(), b.target.id)
+                .expect("state")
+                .replacing_allowed,
+            0,
+            "{case:?}: letting them through counts once"
+        );
+    }
+}
+
+/// The user lets through the files that differ, as many as there were: one more found by the next
+/// run, which the user has not seen, holds them all again.
+#[tokio::test]
+async fn files_that_differ_are_replaced_only_as_many_as_the_user_let_through() {
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let b = Bench::new(&dav, "dev-a", "let-through");
+    three_songs(&b);
+    write_at(&b.on_server("Other/03 Three.wav"), &wav(50), NOW - DAY);
+    let first = b.run_at(NOW).await.expect("ran");
+    assert_eq!(
+        first.outcome,
+        BackupStatus::Held {
+            removals: 0,
+            differing: 1
+        }
+    );
+    assert_eq!(
+        super::allow_replacing(&b.conn(), b.target.id).expect("allow"),
+        1
+    );
+    b.add("New/04 Four.wav", 4);
+    b.scan();
+    write_at(&b.on_server("New/04 Four.wav"), &wav(51), NOW - DAY);
+    let before = b.songs_on_backup();
+
+    let run = b.run_at(NOW + 60).await.expect("ran");
+    assert_eq!(
+        run.outcome,
+        BackupStatus::Held {
+            removals: 0,
+            differing: 2
+        }
+    );
+    assert_eq!(run.replaced, 0, "{run:?}");
+    assert_eq!(b.songs_on_backup(), before);
 }
 
 /// What becomes of a song whose file the Backup found in the folder rather than copied.
@@ -1463,8 +1639,19 @@ async fn a_drive_unplugged_while_songs_are_compared_vouches_for_none_of_them() {
     );
 
     std::fs::rename(&away, &b.library).expect("plug back");
-    let again = b.backed_up(NOW + 60).await;
-    assert_eq!((again.replaced, again.uploaded), (1, 0), "{again:?}");
+    let again = b.run_at(NOW + 60).await.expect("ran");
+    let waits = BackupStatus::Held {
+        removals: 0,
+        differing: 1,
+    };
+    assert_eq!(again.outcome, waits, "{again:?}");
+    assert_eq!((again.replaced, again.uploaded), (0, 0), "{again:?}");
+    assert_eq!(
+        super::allow_replacing(&b.conn(), b.target.id).expect("allow"),
+        1
+    );
+    let replaced = b.backed_up(NOW + 120).await;
+    assert_eq!(replaced.replaced, 1, "{replaced:?}");
     assert_eq!(b.songs_on_backup(), b.library_files());
 }
 

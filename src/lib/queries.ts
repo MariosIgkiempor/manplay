@@ -18,6 +18,7 @@ import {
 	auditLibrary,
 	auditPlace,
 	backupAllowRemovals,
+	backupAllowReplacing,
 	backupNow,
 	backupViews,
 	type CoverReport,
@@ -426,6 +427,14 @@ export function useAllowBackupRemovals() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: backupAllowRemovals,
+		onSettled: () => queryClient.invalidateQueries({ queryKey: BACKUPS_KEY }),
+	});
+}
+
+export function useAllowBackupReplacing() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: backupAllowReplacing,
 		onSettled: () => queryClient.invalidateQueries({ queryKey: BACKUPS_KEY }),
 	});
 }

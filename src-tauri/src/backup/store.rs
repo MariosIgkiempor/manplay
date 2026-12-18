@@ -49,6 +49,9 @@ pub struct State {
     pub last_run: Option<LastRun>,
     /// Removals the user let through at once, above [`super::REMOVAL_LIMIT`].
     pub removals_allowed: usize,
+    /// Files this Backup did not upload that differ from their songs, which the user let it
+    /// replace: as many as there were, all at once.
+    pub replacing_allowed: usize,
     /// When the database copy was last made, and the hash of what it held.
     pub copy_checked_at: Option<UnixSeconds>,
     pub copy_hash: Option<String>,
@@ -187,17 +190,20 @@ pub fn set_version(
 pub fn state(conn: &Connection, target_id: i64) -> Result<State, Error> {
     let row = conn
         .query_row(
-            "SELECT claim, last_run, removals_allowed, copy_checked_at, copy_hash
+            "SELECT claim, last_run, removals_allowed, copy_checked_at, copy_hash,
+                    replacing_allowed
              FROM backup_state WHERE target_id = ?1",
             params![target_id],
             |r| {
                 let record: Option<String> = r.get(1)?;
                 let record = Record::parse(record.as_deref());
                 let allowed: i64 = r.get(2)?;
+                let replacing: i64 = r.get(5)?;
                 Ok(State {
                     claim: r.get(0)?,
                     last_run: record.last_run,
                     removals_allowed: usize::try_from(allowed).unwrap_or(0),
+                    replacing_allowed: usize::try_from(replacing).unwrap_or(0),
                     copy_checked_at: r.get(3)?,
                     copy_hash: r.get(4)?,
                     copy_failed: record.copy_failed,
@@ -274,6 +280,15 @@ pub fn allow_removals(conn: &Connection, target_id: i64, count: usize) -> Result
     ensure_state(conn, target_id)?;
     conn.execute(
         "UPDATE backup_state SET removals_allowed = ?2 WHERE target_id = ?1",
+        params![target_id, to_i64(count as u64)],
+    )?;
+    Ok(())
+}
+
+pub fn allow_replacing(conn: &Connection, target_id: i64, count: usize) -> Result<(), Error> {
+    ensure_state(conn, target_id)?;
+    conn.execute(
+        "UPDATE backup_state SET replacing_allowed = ?2 WHERE target_id = ?1",
         params![target_id, to_i64(count as u64)],
     )?;
     Ok(())

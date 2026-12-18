@@ -1893,7 +1893,11 @@ function backupCommands(state: State): Record<string, Command> {
 		backup_now: () => null,
 		backup_allow_removals: (args) => {
 			const status = state.backups.get(count(args.get("targetId")))?.status;
-			return status?.kind === "heldForRemovals" ? status.count : 0;
+			return status?.kind === "held" ? status.removals : 0;
+		},
+		backup_allow_replacing: (args) => {
+			const status = state.backups.get(count(args.get("targetId")))?.status;
+			return status?.kind === "held" ? status.differing : 0;
 		},
 		choose_backup: (args) => {
 			const id = count(args.get("targetId"));

@@ -29,6 +29,7 @@ import { backupJobId } from "#/lib/jobs.ts";
 import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
 import {
 	useAllowBackupRemovals,
+	useAllowBackupReplacing,
 	useBackup,
 	useBackupNow,
 	useRestore,
@@ -114,6 +115,29 @@ function AllowRemovalsButton({ targetId, count }: { targetId: number; count: num
 	);
 }
 
+/** Lets the Backup replace files someone else put at your songs' paths, after saying where they go. */
+function AllowReplacingButton({ targetId, count }: { targetId: number; count: number }) {
+	const allow = useAllowBackupReplacing();
+	const files = `${count.toLocaleString()} ${count === 1 ? "file" : "files"}`;
+	return (
+		<ConfirmButton
+			size="sm"
+			variant="outline"
+			disabled={allow.isPending}
+			confirmLabel={`Replace ${files} with your songs`}
+			consequence={
+				<Facts label="The files in the folder move to .manplay/replaced in the Backup's folder and are deleted after 30 days. Your songs are copied in their place.">
+					<Fact tone="changed">Set aside for 30 days</Fact>
+					<Fact tone="kept">Your library stays as it is</Fact>
+				</Facts>
+			}
+			onConfirm={() => allow.mutate(targetId)}
+		>
+			Replace them…
+		</ConfirmButton>
+	);
+}
+
 /** What the state asks for: a button that settles it, beside "Back up now". */
 function Answer({
 	targetId,
@@ -129,8 +153,11 @@ function Answer({
 	const { need } = backupStanding(status);
 	return (
 		<>
-			{need === "allowRemovals" && status.kind === "heldForRemovals" && (
-				<AllowRemovalsButton targetId={targetId} count={status.count} />
+			{need === "letThrough" && status.kind === "held" && status.removals > 0 && (
+				<AllowRemovalsButton targetId={targetId} count={status.removals} />
+			)}
+			{need === "letThrough" && status.kind === "held" && status.differing > 0 && (
+				<AllowReplacingButton targetId={targetId} count={status.differing} />
 			)}
 			{canTakeOver && status.kind === "claimedByAnotherDevice" && (
 				<TakeOverButton targetId={targetId} deviceName={status.deviceName} />

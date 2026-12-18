@@ -123,7 +123,8 @@ fail too. `"*"` covers every command that has no fault of its own.
 ### A Backup in another state
 
 ```bash
-pnpm harness eval 'window.__harness.backup(2, { kind: "heldForRemovals", count: 31 })'
+pnpm harness eval 'window.__harness.backup(2, { kind: "held", removals: 31, differing: 0 })'
+pnpm harness eval 'window.__harness.backup(2, { kind: "held", removals: 0, differing: 3 })'
 pnpm harness eval 'window.__harness.backup(2, { kind: "claimedByAnotherDevice", deviceName: "studio-mac" })'
 ```
 
