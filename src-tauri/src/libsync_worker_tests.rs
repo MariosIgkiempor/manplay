@@ -54,6 +54,7 @@ fn install(root: &Path) -> AppState {
         libsync_asked: AtomicBool::new(false),
         libsync_focused: AtomicBool::new(false),
         libsync_last: Mutex::new(None),
+        backups: crate::backup::worker::Worker::default(),
     }
 }
 

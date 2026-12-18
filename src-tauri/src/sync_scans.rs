@@ -520,7 +520,7 @@ mod tests {
             path: Vec::new(),
             service: crate::db::TargetService::parse("tailnet", "machine"),
             synced_tracks: 0,
-            role: crate::db::TargetRole::Backup,
+            role: Some(crate::db::TargetRole::Backup),
             library_name: None,
         };
         TargetPlan::failed(&target, String::new())

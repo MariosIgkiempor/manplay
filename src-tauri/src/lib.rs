@@ -7,6 +7,7 @@ mod apple_double;
 mod art;
 mod audioprint;
 mod audit;
+mod backup;
 mod convert;
 mod db;
 mod device;
@@ -117,6 +118,8 @@ struct AppState {
     libsync_focused: AtomicBool,
     /// How the shared library's last sync went, for the settings.
     libsync_last: Mutex<Option<LastLibrarySync>>,
+    /// When the Backups run (`backup::worker`).
+    backups: backup::worker::Worker,
 }
 
 /// When the app started, for [`launch_mark`].
@@ -219,6 +222,7 @@ fn library_changed(state: &AppState) {
     }
     state.scan_wake.notify_one();
     state.analysis_wake.notify_one();
+    state.backups.library_changed();
 }
 
 /// After an update that changed the audio fingerprint algorithm (`audioprint::VERSION`): prints
@@ -962,6 +966,7 @@ async fn apply_file_removals(
             .map(|(id, _)| id)
             .collect();
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
+        backup::deleted_here(&conn, &gone)?;
         libsync::files::deleted_here(&conn, &root, &gone, unix_now())?;
         removed += gone.len();
     }
@@ -2584,7 +2589,7 @@ async fn remove_sync_target(
         let (target, _) = find_target(&state, id)?;
         download_every_streamed_song(&app, &target).await?;
     }
-    with_db!(state, |c| db::remove_target(c, id))?;
+    forget_destination(&app, &state, id)?;
     if count > 0 && streamed == Some(libsync::streamed::OnLeaving::Remove) {
         with_db!(state, |c| libsync::streamed::remove(
             c,
@@ -2592,6 +2597,13 @@ async fn remove_sync_target(
             &state.data_dir.join("backups")
         ))?;
     }
+    Ok(())
+}
+
+/// Forgets a destination and what this device keeps for it: its credentials, its Jellyfin
+/// server, its reads. The files on it stay.
+fn forget_destination(app: &AppHandle, state: &AppState, id: i64) -> Result<(), Error> {
+    with_db!(state, |c| db::remove_target(c, id))?;
     r2::forget_credentials(id);
     jellyfin::forget_key(id);
     with_db!(state, |c| db::remove_export_selection(
@@ -4245,6 +4257,8 @@ fn queue_all_scans(app: &AppHandle, depth: ReadDepth) -> Result<(), Error> {
     let state = app.state::<AppState>();
     let ids: Vec<i64> = with_db!(state, |c| db::list_targets(c))?
         .iter()
+        // A Backup copies on its own, one way (`backup.rs`): it has no review to read.
+        .filter(|t| !t.is_backup())
         .map(|t| t.id)
         .collect();
     queue_scans(app, &ids, false, depth)
@@ -4737,6 +4751,14 @@ async fn apply_plans(
         if tp.error.is_some() || !tp.actions.iter().any(|a| selected.contains(&a.id)) {
             continue;
         }
+        if target.is_backup() {
+            summaries.push(sync::ApplySummary::refused(
+                target.id,
+                tp.name.clone(),
+                "A Backup copies on its own, one way: it is not synced from a review.".to_owned(),
+            ));
+            continue;
+        }
         let started_at = unix_now();
         let review = sync::Review {
             selected,
@@ -4973,6 +4995,13 @@ async fn libsync_join(
     }
     let _claim = claim_sync(&state).await?;
     let target = shared_target(&state, target_id)?;
+    // A Backup's private database copies would be read by every member of a library there.
+    if target.is_backup() || backup::folder_holds_backup(&state.http, &target).await? {
+        return Err(Error::Msg(
+            "This folder holds a Backup of a device. A shared library needs a folder of its own."
+                .to_owned(),
+        ));
+    }
     state.wf_misses.clear();
     let out = sync::join_library(&state.http, &target, &state.db, choice).await?;
     if device::this().streams_everything() {
@@ -5108,10 +5137,13 @@ async fn libsync_leave(
         })?;
         download_every_streamed_song(&app, &target).await?;
     }
-    let _claim = claim_sync(&state).await?;
+    let claim = claim_sync(&state).await?;
     match shared_place(&state)? {
         Some(SharedPlace::Target(target)) => {
             sync::leave_library(&state.http, &target, &state.db, choice, sync).await?;
+            drop(claim);
+            // Leaving a Remote Library takes its destination away too. The files there stay.
+            forget_destination(&app, &state, target.id)?;
         }
         Some(SharedPlace::Folder(root)) => {
             let store = libsync::folder::FolderStore::new(&root);
@@ -5820,6 +5852,7 @@ async fn fs_trash(state: State<'_, AppState>, paths: Vec<PathBuf>) -> Result<(),
             .map(|(id, _)| id)
             .collect();
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
+        backup::deleted_here(&conn, &gone)?;
         libsync::files::deleted_here(&conn, &root, &gone, unix_now())?;
     }
     refresh_after_fs_change(&state, root).await;
@@ -8040,6 +8073,7 @@ fn start_workers(app: &AppHandle) {
     tauri::async_runtime::spawn(reprint_audio_fps(app.clone()));
     tauri::async_runtime::spawn(scan_worker(app.clone()));
     tauri::async_runtime::spawn(auto_import_worker(app.clone()));
+    tauri::async_runtime::spawn(backup::worker::work(app.clone()));
 }
 
 /// # Panics
@@ -8174,6 +8208,7 @@ pub fn run() {
                 libsync_asked: AtomicBool::new(false),
                 libsync_focused: AtomicBool::new(false),
                 libsync_last: Mutex::new(None),
+                backups: backup::worker::Worker::default(),
             });
             if newer.is_some() {
                 return Ok(());
@@ -8261,6 +8296,10 @@ pub fn run() {
             libsync_home,
             libsync_join,
             libsync_leave,
+            backup::worker::backup_view,
+            backup::worker::backup_now,
+            backup::worker::backup_allow_removals,
+            backup::worker::choose_backup,
             streamed_songs,
             remove_unavailable_streamed_songs,
             get_device_name,
@@ -9430,6 +9469,7 @@ mod tests {
             libsync_asked: AtomicBool::new(false),
             libsync_focused: AtomicBool::new(false),
             libsync_last: Mutex::new(None),
+            backups: backup::worker::Worker::default(),
         };
         assert!(export_inner(&state, false).expect("export"));
 
@@ -9540,6 +9580,7 @@ mod tests {
             libsync_asked: AtomicBool::new(false),
             libsync_focused: AtomicBool::new(false),
             libsync_last: Mutex::new(None),
+            backups: backup::worker::Worker::default(),
         };
         assert!(export_inner(&state, false).expect("export"));
 
@@ -9596,6 +9637,7 @@ mod tests {
             libsync_asked: AtomicBool::new(false),
             libsync_focused: AtomicBool::new(false),
             libsync_last: Mutex::new(None),
+            backups: backup::worker::Worker::default(),
         };
         assert!(!export_inner(&state, false).expect("no-op"));
     }
