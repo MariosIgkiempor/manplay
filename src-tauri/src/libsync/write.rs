@@ -9,7 +9,7 @@ use super::state;
 use crate::db;
 use crate::error::Error;
 
-const SETTING_DEVICE_ID: &str = "device_id";
+pub(crate) const SETTING_DEVICE_ID: &str = "device_id";
 
 /// A fresh time-ordered UUID for a tag, playlist or smart playlist.
 pub fn new_uid() -> String {

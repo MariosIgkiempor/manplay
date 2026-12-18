@@ -20,6 +20,12 @@ pub enum Error {
         .0.supported
     )]
     NewerLibrary(crate::db::NewerLibrary),
+    /// The keychain holds no key for the bucket: it was never entered on this device, e.g. the
+    /// destination came with a restored library.
+    #[error(
+        "no access key for this bucket is saved on this device: enter it in the destination's settings"
+    )]
+    NoCredentials,
 }
 
 impl Serialize for Error {

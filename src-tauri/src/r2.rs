@@ -465,9 +465,7 @@ impl R2 {
         let stored = match cached {
             Some(s) => s,
             None => {
-                let s = entry(target_id)?
-                    .get_password()
-                    .map_err(|e| Error::Msg(format!("keychain: {e}")))?;
+                let s = entry(target_id)?.get_password().map_err(unreadable)?;
                 if let Ok(mut c) = cache().lock() {
                     c.insert(target_id, s.clone());
                 }
@@ -496,6 +494,13 @@ pub fn forget_credentials(target_id: i64) {
     }
 }
 
+fn unreadable(e: keyring::Error) -> Error {
+    match e {
+        keyring::Error::NoEntry => Error::NoCredentials,
+        e => Error::Msg(format!("keychain: {e}")),
+    }
+}
+
 fn entry(target_id: i64) -> Result<keyring::Entry, Error> {
     keyring::Entry::new(&crate::device::keychain_service(KEYCHAIN_SERVICE), &format!("target-{target_id}"))
         .map_err(|e| Error::Msg(format!("keychain: {e}")))
@@ -504,6 +509,21 @@ fn entry(target_id: i64) -> Result<keyring::Entry, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bucket_without_a_saved_key_asks_for_one() {
+        assert!(matches!(
+            unreadable(keyring::Error::NoEntry),
+            Error::NoCredentials
+        ));
+        assert!(matches!(
+            unreadable(keyring::Error::Invalid(
+                "target".to_owned(),
+                "bad".to_owned()
+            )),
+            Error::Msg(_)
+        ));
+    }
 
     #[test]
     fn timestamps_format() {

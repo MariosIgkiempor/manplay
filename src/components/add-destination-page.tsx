@@ -10,7 +10,7 @@ import { PlaceCrumb } from "#/components/place-crumb.tsx";
 import { PlaceFrame } from "#/components/place-page.tsx";
 import { PullReview } from "#/components/pull-review.tsx";
 import { JoinLibraryDialog } from "#/components/shared-library.tsx";
-import type { SyncTarget } from "#/lib/api.ts";
+import { type SyncTarget, targetShortName } from "#/lib/api.ts";
 import { PAGE_ART, WELL_ROWS } from "#/lib/page-layout.ts";
 import type { DestinationService } from "#/lib/places.ts";
 import { useSyncTargets } from "#/lib/queries.ts";
@@ -26,7 +26,16 @@ const SERVICES: { id: DestinationService; brand: Brand; title: string; what: str
 	{ id: "r2", brand: "cloudflare", title: "Cloudflare R2", what: "A bucket, or a folder in one" },
 ];
 
-function Heading({ brand, title }: { brand?: Brand | undefined; title: string }) {
+function Heading({
+	brand,
+	title,
+	restore = false,
+}: {
+	brand?: Brand | undefined;
+	title: string;
+	/** Going back to the other kinds is still to restore. */
+	restore?: boolean;
+}) {
 	const navigate = useNavigate();
 	return (
 		<PageHeader
@@ -39,7 +48,9 @@ function Heading({ brand, title }: { brand?: Brand | undefined; title: string })
 							<ChevronRight className="size-3.5 shrink-0" />
 							<button
 								type="button"
-								onClick={() => void navigate({ to: "/export/add", search: {} })}
+								onClick={() =>
+									void navigate({ to: "/export/add", search: restore ? { restore } : {} })
+								}
 								className="hover:text-foreground hover:underline"
 							>
 								Other kinds
@@ -53,18 +64,57 @@ function Heading({ brand, title }: { brand?: Brand | undefined; title: string })
 	);
 }
 
-/** Step one: pick what kind of destination. */
-function Pick() {
+/** The kinds of destination a Backup can be on. */
+const HOLDS_BACKUPS: ReadonlySet<DestinationService> = new Set(["tailscale", "r2"]);
+
+/** Step one: pick what kind of destination; to restore, where the Backup is. */
+function Pick({ restore }: { restore: boolean }) {
 	const navigate = useNavigate();
+	const services = restore ? SERVICES.filter((s) => HOLDS_BACKUPS.has(s.id)) : SERVICES;
+	const added = useSyncTargets().data ?? [];
 	return (
-		<PlaceFrame header={<Heading title="Where to?" />}>
+		<PlaceFrame header={<Heading title={restore ? "Where is your Backup?" : "Where to?"} />}>
 			<Framed>
 				<ul className={WELL_ROWS}>
-					{SERVICES.map((s) => (
+					{restore &&
+						added.map((target) => (
+							<li key={target.id}>
+								<button
+									type="button"
+									onClick={() =>
+										void navigate({
+											to: "/export/$targetId",
+											params: { targetId: target.id },
+										})
+									}
+									className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40"
+								>
+									<BrandIcon
+										brand={target.service.kind === "r2" ? "cloudflare" : "tailscale"}
+										className="size-9"
+									/>
+									<span className="min-w-0 flex-1">
+										<span className="block truncate font-medium text-sm">
+											{targetShortName(target)}
+										</span>
+										<span className="block truncate text-muted-foreground text-xs">
+											Added already
+										</span>
+									</span>
+									<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+								</button>
+							</li>
+						))}
+					{services.map((s) => (
 						<li key={s.id}>
 							<button
 								type="button"
-								onClick={() => void navigate({ to: "/export/add", search: { service: s.id } })}
+								onClick={() =>
+									void navigate({
+										to: "/export/add",
+										search: { service: s.id, ...(restore && { restore }) },
+									})
+								}
 								{...(s.id === "tailscale" ? tourTarget("destination-tailscale") : {})}
 								className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40"
 							>
@@ -87,7 +137,7 @@ function Pick() {
  * Tailscale or R2: the form, then what the folder is for. A Backup goes to its page; joining a
  * library first offers the songs that are already there.
  */
-function SyncTargetStep({ service }: { service: "tailscale" | "r2" }) {
+function SyncTargetStep({ service, restore }: { service: "tailscale" | "r2"; restore: boolean }) {
 	const navigate = useNavigate();
 	const [added, setAdded] = useState<number | null>(null);
 	const [sharing, setSharing] = useState<SyncTarget | null>(null);
@@ -106,7 +156,13 @@ function SyncTargetStep({ service }: { service: "tailscale" | "r2" }) {
 	if (target === undefined) {
 		step = service === "r2" ? <AddR2 onAdded={setAdded} /> : <AddTailscale onAdded={setAdded} />;
 	} else if (target.role === null) {
-		step = <ChooseRole target={target} onShare={() => setSharing(target)} />;
+		step = (
+			<ChooseRole
+				target={target}
+				onShare={() => setSharing(target)}
+				startAt={restore ? "restore" : "ask"}
+			/>
+		);
 	} else if (target.role === "remoteLibrary") {
 		step = (
 			<section aria-label="Pull existing files" className="space-y-3">
@@ -116,7 +172,9 @@ function SyncTargetStep({ service }: { service: "tailscale" | "r2" }) {
 		);
 	}
 	return (
-		<PlaceFrame header={<Heading brand={meta?.brand} title={meta?.title ?? ""} />}>
+		<PlaceFrame
+			header={<Heading brand={meta?.brand} title={meta?.title ?? ""} restore={restore} />}
+		>
 			{step}
 			{sharing && (
 				<JoinLibraryDialog
@@ -129,6 +187,17 @@ function SyncTargetStep({ service }: { service: "tailscale" | "r2" }) {
 }
 
 /** Add an export destination: pick the service, then set it up. */
-export function AddDestinationPage({ service }: { service?: DestinationService | undefined }) {
-	return service === undefined ? <Pick /> : <SyncTargetStep service={service} />;
+export function AddDestinationPage({
+	service,
+	restore = false,
+}: {
+	service?: DestinationService | undefined;
+	/** Its Backup is restored once it is added. */
+	restore?: boolean;
+}) {
+	return service === undefined ? (
+		<Pick restore={restore} />
+	) : (
+		<SyncTargetStep service={service} restore={restore} />
+	);
 }

@@ -122,6 +122,8 @@ struct AppState {
     libsync_last: Mutex<Option<LastLibrarySync>>,
     /// When the Backups run (`backup::worker`).
     backups: backup::worker::Worker,
+    /// The whole library being restored from a Backup, if any.
+    restore: backup::restore::Session,
 }
 
 /// When the app started, for [`launch_mark`].
@@ -1204,6 +1206,9 @@ async fn rescan_library(
 #[tauri::command]
 async fn reset_library(state: State<'_, AppState>) -> Result<Option<usize>, Error> {
     needs_library_folder()?;
+    if state.restore.is_active() {
+        return Err(backup::restore::refusal());
+    }
     if state.syncing.load(Ordering::SeqCst) {
         return Err(Error::Msg(
             "a sync is running; try again when it finishes".to_owned(),
@@ -1789,7 +1794,7 @@ async fn analysis_worker(app: AppHandle) {
     // Lets the launch's own scan and fingerprinting go first.
     tokio::time::sleep(std::time::Duration::from_secs(5)).await;
     loop {
-        while state.syncing.load(Ordering::SeqCst) || state.analyzing.load(Ordering::SeqCst) {
+        while destinations_taken(&state) || state.analyzing.load(Ordering::SeqCst) {
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
         }
         if library_root(&state).is_ok()
@@ -4209,18 +4214,40 @@ struct SyncClaim<'a> {
     _libsync: tokio::sync::MutexGuard<'a, ()>,
 }
 
+impl<'a> SyncClaim<'a> {
+    /// For whoever has just set the "sync running" flag.
+    async fn of_flag(state: &'a AppState) -> Self {
+        Self {
+            _flag: SyncGuard(&state.syncing),
+            _io: state.destination_io.lock().await,
+            _libsync: state.libsync_io.lock().await,
+        }
+    }
+}
+
 async fn claim_sync(state: &AppState) -> Result<SyncClaim<'_>, Error> {
+    if state.restore.is_active() {
+        return Err(backup::restore::refusal());
+    }
     if state.syncing.swap(true, Ordering::SeqCst) {
         return Err(Error::Msg("a sync is already running".to_owned()));
     }
-    let flag = SyncGuard(&state.syncing);
-    let io = state.destination_io.lock().await;
-    let libsync = state.libsync_io.lock().await;
-    Ok(SyncClaim {
-        _flag: flag,
-        _io: io,
-        _libsync: libsync,
-    })
+    Ok(SyncClaim::of_flag(state).await)
+}
+
+/// Whether the destinations belong to a sync the user started or to a whole restore: every
+/// background job that reads or writes them waits.
+fn destinations_taken(state: &AppState) -> bool {
+    state.syncing.load(Ordering::SeqCst) || state.restore.is_active()
+}
+
+/// [`claim_sync`] for a whole restore, once the sync that runs, if any, has ended. Meanwhile
+/// every other claim is refused (`restore::Session::is_active`).
+async fn claim_for_restore(state: &AppState) -> SyncClaim<'_> {
+    while state.syncing.swap(true, Ordering::SeqCst) {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    SyncClaim::of_flag(state).await
 }
 
 /// This device, as a destination lock names it to other devices.
@@ -4287,7 +4314,7 @@ async fn scan_worker(app: AppHandle) {
         {
             log::warn!("could not queue a read of the Remote Library: {e}");
         }
-        if state.syncing.load(Ordering::SeqCst) {
+        if destinations_taken(&state) {
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
             continue;
         }
@@ -4434,7 +4461,7 @@ fn next_wake(
 
 /// Resolves once a sync has started, so a background read gives way to it.
 async fn sync_started(state: &AppState) {
-    while !state.syncing.load(Ordering::SeqCst) {
+    while !destinations_taken(state) {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
 }
@@ -5743,7 +5770,7 @@ fn due_library_sync(
 /// user started is running or another library sync holds the library.
 fn library_sync_slot(state: &AppState) -> Option<tokio::sync::MutexGuard<'_, ()>> {
     let slot = state.libsync_io.try_lock().ok()?;
-    if state.syncing.load(Ordering::SeqCst) {
+    if destinations_taken(state) {
         return None;
     }
     Some(slot)
@@ -8226,6 +8253,8 @@ async fn sync_before_sleep(app: AppHandle) {
 /// Starts the work this device does in the background. Without a library folder there is nothing
 /// to print again, to compare with destinations, or to import into.
 fn start_workers(app: &AppHandle) {
+    // First, so a restore that goes on has the destinations before any other work looks at them.
+    backup::restore::resume(app);
     tauri::async_runtime::spawn(libsync_worker(app.clone()));
     tauri::async_runtime::spawn(analysis_worker(app.clone()));
     #[cfg(target_os = "ios")]
@@ -8309,6 +8338,8 @@ pub fn run() {
         .setup(|app| {
             let dir = device::data_dir(app.handle())?;
             std::fs::create_dir_all(&dir)?;
+            // A restored library takes the database's place while nothing has it open.
+            let restore = backup::restore::at_launch(&dir, unix_now());
             // A database a newer manplay set up is left alone: the app runs on an empty one in
             // memory, starts no background work, and the window only says to update.
             let (conn, newer) = match db::open(&dir.join("library.db")) {
@@ -8372,6 +8403,7 @@ pub fn run() {
                 libsync_focused: AtomicBool::new(false),
                 libsync_last: Mutex::new(None),
                 backups: backup::worker::Worker::default(),
+                restore,
             });
             if newer.is_some() {
                 return Ok(());
@@ -8464,6 +8496,13 @@ pub fn run() {
             backup::worker::backup_now,
             backup::worker::backup_allow_removals,
             backup::worker::choose_backup,
+            backup::restore::restore_view,
+            backup::restore::restore_contents,
+            backup::restore::start_restore,
+            backup::restore::retry_restore,
+            backup::restore::stop_restore,
+            backup::restore::dismiss_restored,
+            backup::restore::take_over_backup,
             streamed_songs,
             remove_unavailable_streamed_songs,
             get_device_name,
@@ -9738,6 +9777,7 @@ mod tests {
             libsync_focused: AtomicBool::new(false),
             libsync_last: Mutex::new(None),
             backups: backup::worker::Worker::default(),
+            restore: backup::restore::Session::default(),
         };
         assert!(export_inner(&state, false).expect("export"));
 
@@ -9849,6 +9889,7 @@ mod tests {
             libsync_focused: AtomicBool::new(false),
             libsync_last: Mutex::new(None),
             backups: backup::worker::Worker::default(),
+            restore: backup::restore::Session::default(),
         };
         assert!(export_inner(&state, false).expect("export"));
 
@@ -9906,6 +9947,7 @@ mod tests {
             libsync_focused: AtomicBool::new(false),
             libsync_last: Mutex::new(None),
             backups: backup::worker::Worker::default(),
+            restore: backup::restore::Session::default(),
         };
         assert!(!export_inner(&state, false).expect("no-op"));
     }

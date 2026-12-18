@@ -8,6 +8,7 @@
 export type JobKind =
 	| "sync"
 	| "backup"
+	| "restore"
 	| "analysis"
 	| "analysisSave"
 	| "songFetch"
@@ -209,6 +210,7 @@ export interface StatusEntry {
 const RUNNING_LABEL: Record<JobKind, string> = {
 	sync: "Syncing",
 	backup: "Backing up",
+	restore: "Restoring songs",
 	analysis: "Analyzing BPM & key",
 	analysisSave: "Saving to files",
 	songFetch: "Downloading songs",
@@ -219,6 +221,7 @@ const RUNNING_LABEL: Record<JobKind, string> = {
 const FINISHED_LABEL: Record<JobKind, string> = {
 	sync: "Synced",
 	backup: "Backed up",
+	restore: "Songs restored",
 	analysis: "Analyzed",
 	analysisSave: "Saved to files",
 	songFetch: "Downloaded songs",

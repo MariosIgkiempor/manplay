@@ -34,4 +34,6 @@ export const usbSearchSchema = z.object({ mount: z.string().min(1).optional() })
 /** `/export/add?service=…`: without one, the step that picks it. An unknown service falls back. */
 export const addSearchSchema = z.object({
 	service: z.enum(DESTINATION_SERVICES).optional().catch(undefined),
+	/** The destination holds a Backup to restore from, not one to send to. */
+	restore: z.boolean().optional().catch(undefined),
 });

@@ -762,6 +762,7 @@ fn state(conn: Connection, data_dir: &Path) -> AppState {
         lookup: crate::lookup::Session::default(),
         scans: Mutex::new(ScanStore::default()),
         backups: crate::backup::worker::Worker::default(),
+        restore: crate::backup::restore::Session::default(),
         scan_wake: tokio::sync::Notify::new(),
         analysis_wake: tokio::sync::Notify::new(),
         import_wake: tokio::sync::Notify::new(),

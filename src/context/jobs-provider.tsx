@@ -5,9 +5,11 @@ import {
 	cancelAnalysis,
 	onBackupProgress,
 	onBackupStatus,
+	onRestoreStatus,
 	onSongFetchProgress,
 	onSyncProgress,
 	onWaveformProgress,
+	type RestoreView,
 	targetName,
 	type WaveformProgress,
 } from "#/lib/api.ts";
@@ -23,7 +25,7 @@ import {
 	NO_JOBS,
 	syncJobId,
 } from "#/lib/jobs.ts";
-import { BACKUPS_KEY, useSyncTargets } from "#/lib/queries.ts";
+import { BACKUPS_KEY, RESTORE_KEY, useSyncTargets } from "#/lib/queries.ts";
 import { useAnalysisProgress } from "#/lib/use-analysis-progress.ts";
 
 /** Show new analysis results in the lists every this many files. */
@@ -129,6 +131,37 @@ export function JobsProvider({ children }: { children: ReactNode }) {
 			void queryClient.invalidateQueries({ queryKey: ["sync-targets"] });
 			void queryClient.invalidateQueries({ queryKey: ["tracks"] });
 		}
+	});
+
+	useEvent(onRestoreStatus, (next) => {
+		const id = jobId("restore");
+		const now = Date.now();
+		const before = queryClient.getQueryData<RestoreView>(RESTORE_KEY)?.state.kind;
+		queryClient.setQueryData<RestoreView>(RESTORE_KEY, (view) => view && { ...view, state: next });
+		if (next.kind !== before) {
+			void queryClient.invalidateQueries({ queryKey: RESTORE_KEY });
+		}
+		if (next.kind !== "downloading") {
+			setJobs((state) =>
+				next.kind === "waitingForRestart" ? finishJob(state, id, now) : dropJob(state, id),
+			);
+			return;
+		}
+		setJobs((state) =>
+			applyReport(
+				state,
+				{
+					id,
+					kind: "restore",
+					title: "Songs of your library, from the Backup",
+					done: next.done,
+					total: next.total,
+					failed: next.failed,
+					current: next.current,
+				},
+				now,
+			),
+		);
 	});
 
 	useEvent(onSongFetchProgress, (p) => {

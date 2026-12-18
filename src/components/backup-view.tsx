@@ -1,5 +1,6 @@
 import {
 	Archive,
+	ArchiveRestore,
 	CircleCheck,
 	Clock,
 	FileQuestion,
@@ -15,6 +16,12 @@ import { FrameSection } from "#/components/frame.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { PullReview } from "#/components/pull-review.tsx";
+import {
+	AsideSongs,
+	RestoreLibrary,
+	RestoreProgress,
+	TakeOverButton,
+} from "#/components/restore.tsx";
 import { SettingRow } from "#/components/setting-row.tsx";
 import { StatusIcon } from "#/components/status-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -30,6 +37,7 @@ import {
 	useAllowBackupRemovals,
 	useBackup,
 	useBackupNow,
+	useRestore,
 	useSyncRescan,
 	useTracks,
 } from "#/lib/queries.ts";
@@ -75,11 +83,13 @@ export function BackupNowButton({
 	variant?: "outline" | "default";
 }) {
 	const run = useBackupNow();
+	// What it would copy is about to be replaced.
+	const restoring = (useRestore().data?.restore ?? null) !== null;
 	return (
 		<Button
 			size={size}
 			variant={variant}
-			disabled={status === undefined || status.kind === "running" || run.isPending}
+			disabled={status === undefined || status.kind === "running" || run.isPending || restoring}
 			onClick={() => run.mutate(targetId)}
 		>
 			<FolderSync /> Back up now
@@ -114,11 +124,13 @@ function AllowRemovalsButton({ targetId, count }: { targetId: number; count: num
 function Answer({
 	targetId,
 	status,
-	onChooseFolder,
+	canTakeOver,
+	onSettings,
 }: {
 	targetId: number;
 	status: BackupStatus;
-	onChooseFolder: () => void;
+	canTakeOver: boolean;
+	onSettings: () => void;
 }) {
 	const { need } = backupStanding(status);
 	return (
@@ -126,9 +138,17 @@ function Answer({
 			{need === "allowRemovals" && status.kind === "heldForRemovals" && (
 				<AllowRemovalsButton targetId={targetId} count={status.count} />
 			)}
+			{canTakeOver && status.kind === "claimedByAnotherDevice" && (
+				<TakeOverButton targetId={targetId} deviceName={status.deviceName} />
+			)}
 			{need === "anotherFolder" && (
-				<Button size="sm" variant="outline" onClick={onChooseFolder}>
+				<Button size="sm" variant="outline" onClick={onSettings}>
 					Choose another folder
+				</Button>
+			)}
+			{need === "credentials" && (
+				<Button size="sm" variant="outline" onClick={onSettings}>
+					Enter the key
 				</Button>
 			)}
 			<BackupNowButton targetId={targetId} status={status} />
@@ -148,11 +168,13 @@ function useRunDetail(targetId: number, status: BackupStatus): string {
 function StateRow({
 	targetId,
 	status,
-	onChooseFolder,
+	canTakeOver,
+	onSettings,
 }: {
 	targetId: number;
 	status: BackupStatus;
-	onChooseFolder: () => void;
+	canTakeOver: boolean;
+	onSettings: () => void;
 }) {
 	const { tone, title } = backupStanding(status);
 	const { icon, className } = TONE_ICON[tone];
@@ -169,7 +191,12 @@ function StateRow({
 				</span>
 			}
 		>
-			<Answer targetId={targetId} status={status} onChooseFolder={onChooseFolder} />
+			<Answer
+				targetId={targetId}
+				status={status}
+				canTakeOver={canTakeOver}
+				onSettings={onSettings}
+			/>
 		</SettingRow>
 	);
 }
@@ -263,31 +290,75 @@ function ForeignRow({ run, onBringIn }: { run: BackupRun | null; onBringIn: () =
 	);
 }
 
+/** The two ways back from a Backup. Nothing else on this page changes the library. */
+function RestoreRow({
+	disabled,
+	onSong,
+	onLibrary,
+}: {
+	disabled: boolean;
+	onSong: () => void;
+	onLibrary: () => void;
+}) {
+	return (
+		<SettingRow
+			label={
+				<SettingLabel
+					icon={<ArchiveRestore />}
+					title="Restore"
+					hint="One song it replaced or removed, or your whole library as it was on a day"
+				/>
+			}
+		>
+			<Button size="sm" variant="outline" disabled={disabled} onClick={onSong}>
+				A song…
+			</Button>
+			<Button size="sm" variant="outline" disabled={disabled} onClick={onLibrary}>
+				Whole library…
+			</Button>
+		</SettingRow>
+	);
+}
+
+/** What the page shows in place of how the Backup stands, once asked for. */
+type Open = "bringIn" | "song" | "library";
+
 /** A Backup's page: how it stands, what it holds, and what it leaves to the user. */
 export function BackupPanel({
 	target,
-	onChooseFolder,
+	onSettings,
 }: {
 	target: SyncTarget;
-	/** Goes to where the folder is set. */
-	onChooseFolder: () => void;
+	/** Goes to where the folder and its key are set. */
+	onSettings: () => void;
 }) {
 	const backup = useBackup(target.id);
 	const librarySize = useTracks().data?.length;
 	const rescan = useSyncRescan();
 	const backupNow = useBackupNow();
-	const [bringingIn, setBringingIn] = useState(false);
+	const restore = useRestore().data;
+	const [open, setOpen] = useState<Open | null>(null);
+	const close = () => setOpen(null);
 	const bringIn = () => {
 		rescan.mutate([target.id]);
-		setBringingIn(true);
+		setOpen("bringIn");
 	};
-	if (bringingIn) {
+	if (restore && restore.restore?.targetId === target.id) {
+		return <RestoreProgress view={restore} />;
+	}
+	if (open === "library") {
+		return <RestoreLibrary target={target} onCancel={close} />;
+	}
+	if (open === "song") {
+		return <AsideSongs target={target} onBack={close} />;
+	}
+	if (open === "bringIn") {
 		return (
 			<section aria-label="Bring songs into your library" className="space-y-3">
 				<PullReview
 					targetId={target.id}
 					onDone={() => {
-						setBringingIn(false);
+						close();
 						backupNow.mutate(target.id);
 					}}
 				/>
@@ -300,11 +371,21 @@ export function BackupPanel({
 				view && (
 					<div className={PAGE_SECTIONS}>
 						<FrameSection title="Backup" description={<OneWayFacts />} wellClassName="px-4">
-							<StateRow targetId={target.id} status={view.status} onChooseFolder={onChooseFolder} />
+							<StateRow
+								targetId={target.id}
+								status={view.status}
+								canTakeOver={view.canTakeOver}
+								onSettings={onSettings}
+							/>
 							<HeldRow view={view} librarySize={librarySize} />
 							<LastRunRow run={view.lastRun} />
 							<StreamedRow count={view.streamedNotIncluded} />
 							<ForeignRow run={view.lastRun} onBringIn={bringIn} />
+							<RestoreRow
+								disabled={(restore?.restore ?? null) !== null}
+								onSong={() => setOpen("song")}
+								onLibrary={() => setOpen("library")}
+							/>
 						</FrameSection>
 						{view.lastRun && view.lastRun.failed > 0 && (
 							<FailureList messages={view.lastRun.errors} total={view.lastRun.failed} />

@@ -81,7 +81,7 @@ const USAGE = `manplay harness: the app in a headless browser, on a fake backend
   pnpm harness eval <javascript>           runs in the page, prints the result as JSON
   pnpm harness errors                      console errors and commands the fake backend lacks
   pnpm harness resize <width> <height>
-  pnpm harness scenario <full|empty|large> restart the app from another set of data
+  pnpm harness scenario <full|empty|large|restored> restart the app from another set of data
   pnpm harness emit <event> <json>         send a backend event, e.g. sync-progress
 
 Selectors are Playwright's: text=Settings, role=button[name="Sync"], or CSS.

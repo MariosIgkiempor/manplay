@@ -31,6 +31,7 @@ import {
 	discogsTokenSave,
 	discogsTokenSaved,
 	dismissCarry,
+	dismissRestored,
 	type EditHistoryQuery,
 	type ExportName,
 	editHistory,
@@ -58,6 +59,7 @@ import {
 	keepFileRemovals,
 	keepSongs,
 	type LeaveChoice,
+	type LibraryRestore,
 	libraryStatus,
 	libsyncDecideDeletes,
 	libsyncHome,
@@ -92,7 +94,10 @@ import {
 	removeUnavailableStreamedSongs,
 	rescanLibrary,
 	resetLibrary,
+	restoreContents,
 	restoreDeleted,
+	restoreView,
+	retryRestore,
 	type ServiceId,
 	type StreamCacheUsage,
 	type StreamedOnLeaving,
@@ -111,6 +116,8 @@ import {
 	setStreamCacheLimit,
 	setTagClipboard,
 	setUiSetting,
+	startRestore,
+	stopRestore,
 	streamCacheUsage,
 	streamOnly,
 	syncApply,
@@ -135,6 +142,7 @@ import {
 	tagValueCreate,
 	tagValues,
 	tagValuesMigrate,
+	takeOverBackup,
 	thisDevice,
 	trackCues,
 	trashDuplicates,
@@ -430,6 +438,56 @@ export function useChooseBackup() {
 			await queryClient.invalidateQueries({ queryKey: BACKUPS_KEY });
 			await queryClient.invalidateQueries({ queryKey: ["sync-targets"] });
 		},
+	});
+}
+
+/** Kept up to date by the `restore-status` events (`JobsProvider`). */
+export const RESTORE_KEY = ["restore"] as const;
+
+/** How far restoring a library is, and what it left to do. */
+export function useRestore() {
+	return useQuery({ queryKey: RESTORE_KEY, queryFn: restoreView });
+}
+
+const restoreContentsKey = (targetId: number) => ["restore-contents", targetId] as const;
+
+/** What a destination has to restore, read from it when shown. */
+export function useRestoreContents(targetId: number) {
+	return useQuery({
+		queryKey: restoreContentsKey(targetId),
+		queryFn: () => restoreContents(targetId),
+		refetchOnWindowFocus: false,
+		// A wrong key or a folder that is gone does not change by asking again.
+		retry: false,
+	});
+}
+
+export function useStartLibraryRestore() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (what: LibraryRestore) => startRestore({ kind: "library", ...what }),
+		onSettled: () => queryClient.invalidateQueries({ queryKey: RESTORE_KEY }),
+	});
+}
+
+function useRestoreAction(run: () => Promise<void>) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: run,
+		onSettled: () => queryClient.invalidateQueries({ queryKey: RESTORE_KEY }),
+	});
+}
+
+export const useRetryRestore = () => useRestoreAction(retryRestore);
+export const useStopRestore = () => useRestoreAction(stopRestore);
+export const useDismissRestored = () => useRestoreAction(dismissRestored);
+
+/** Makes the Backup this library was restored from this device's own. */
+export function useTakeOverBackup() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: takeOverBackup,
+		onSettled: () => queryClient.invalidateQueries({ queryKey: BACKUPS_KEY }),
 	});
 }
 

@@ -60,6 +60,14 @@ describe("addSearchSchema", () => {
 	])("reads $raw as $service", ({ raw, service }) => {
 		expect(addSearchSchema.parse(raw).service).toBe(service);
 	});
+
+	it.each([
+		{ raw: {}, restore: undefined },
+		{ raw: { restore: true }, restore: true },
+		{ raw: { restore: "yes" }, restore: undefined },
+	])("reads $raw as restoring: $restore", ({ raw, restore }) => {
+		expect(addSearchSchema.parse(raw).restore).toBe(restore);
+	});
 });
 
 describe("targetSearchSchema", () => {

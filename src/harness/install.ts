@@ -1,7 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import type { EventCallback } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import type { BackupStatus, UsbExportProgress } from "#/lib/api.ts";
+import type { BackupStatus, RestoreState, UsbExportProgress } from "#/lib/api.ts";
 import { type Backend, replaceBackend } from "#/lib/backend.ts";
 import type { ChapterId } from "#/lib/tutorial.ts";
 import { exportSteps } from "#/lib/usb-outputs.ts";
@@ -44,6 +44,8 @@ export interface HarnessHandle {
 	fault: (command: string, fault: CommandFault | null) => void;
 	/** Shows the Backup on a destination in another state, until its next run or a reload. */
 	backup: (targetId: number, status: BackupStatus) => void;
+	/** Shows the whole restore that goes on in another state; start one first. */
+	restore: (state: RestoreState) => void;
 }
 
 /** How a command misbehaves, for `HarnessHandle.fault`. */
@@ -275,6 +277,44 @@ function createBackupDriver(backend: FakeBackend, events: ReturnType<typeof crea
 	};
 }
 
+/** How long a made-up restore takes in all. */
+const RESTORE_TOTAL_MS = 6000;
+
+/** Takes a whole restore to its restart, a song at a time, with the events of the real one. */
+function createRestoreDriver(backend: FakeBackend, show: (state: RestoreState) => Promise<void>) {
+	/** Counts the runs, so one that was stopped or started again sends nothing more. */
+	let latest = 0;
+	const work = async (states: readonly RestoreState[]) => {
+		latest += 1;
+		const run = latest;
+		for (const state of states) {
+			if (run !== latest) {
+				return;
+			}
+			await show(state);
+			await new Promise((resolve) => setTimeout(resolve, RESTORE_TOTAL_MS / states.length));
+		}
+	};
+	return {
+		after: (command: string) => {
+			if (command === "stop_restore") {
+				latest += 1;
+				void show({ kind: "none" });
+			}
+			const states =
+				command === "start_restore" || command === "retry_restore" ? backend.restoreStates() : null;
+			if (states !== null) {
+				setTimeout(() => void work(states), 0);
+			}
+		},
+		/** Holds the restore in `state`. */
+		hold: (state: RestoreState) => {
+			latest += 1;
+			void show(state);
+		},
+	};
+}
+
 /** How long the made-up export to the stick takes in all: long enough to read its steps. */
 const USB_EXPORT_TOTAL_MS = 4000;
 
@@ -327,15 +367,21 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 		/iPhone/.test(navigator.userAgent) ? "iphone" : "computer",
 	);
 	const events = createEventBus();
+	const setScenario = (next: Scenario) => {
+		window.sessionStorage.setItem(SCENARIO_KEY, next);
+		window.location.reload();
+	};
+	const restoreDriver = createRestoreDriver(backend, (state) => {
+		backend.setRestoreState(state);
+		return events.emit("restore-status", state);
+	});
 	const handle: HarnessHandle = {
 		scenario,
 		unhandled: [],
 		calls: [],
 		emit: events.emit,
-		setScenario: (next) => {
-			window.sessionStorage.setItem(SCENARIO_KEY, next);
-			window.location.reload();
-		},
+		setScenario,
+		restore: restoreDriver.hold,
 		fault: () => undefined,
 		backup: (targetId, status) => {
 			backend.setBackupStatus(targetId, status);
@@ -375,6 +421,11 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 			throw new Error(`harness: the fake backend has no answer for "${command}"`);
 		}
 		backupDriver.after(command, payload);
+		restoreDriver.after(command);
+		// Started again, the app has the restored library.
+		if (command === "plugin:process|restart" && backend.restoreStates() !== null) {
+			setScenario("restored");
+		}
 		return answered.result;
 	};
 	const fakeBackend: Backend = {

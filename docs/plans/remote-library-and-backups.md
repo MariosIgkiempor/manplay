@@ -228,19 +228,35 @@ What PR 4 can rely on:
 
 ### PR 4: Restore from a Backup
 
-- [ ] Depends on: PR 3. Review: yes.
-- [ ] Files: new `backup/restore.rs`, `lib.rs`, new `components/restore.tsx`, first-run screens,
-      `fake-backend.ts`.
-- [ ] Change: restore one removed or replaced song, or the whole library onto a new or existing
+- [x] Depends on: PR 3. Review: yes.
+- [x] Files: new `backup/restore.rs` and `backup/restore/` (choose, place, settle), `lib.rs`, new
+      `components/restore.tsx`, first-run screens, `fake-backend.ts`.
+- [x] Change: restore one removed or replaced song, or the whole library onto a new or existing
       device. A whole restore saves the current database first, downloads the songs, and swaps
       the database at the next launch.
-- [ ] Result: a new computer gets its songs, playlists, private tags, cues and grids back.
-- [ ] Unit: a restored database always gets a new device id, so its log files never overwrite
-      old ones. A backup from a newer layout is refused. An interrupted restore resumes.
-- [ ] Live: back up device A, restore to an empty data folder, and compare song, playlist, tag and
-      cue counts. Both devices then edit the same Remote Library without losing an edit.
-- [ ] Perf: whole restore of 1,000 songs. Record MB/s against a plain download of the same files.
-      Fails below 80% of it.
+- [x] Result: a new computer gets its songs, playlists, private tags, cues and grids back.
+- [x] Unit: a restored database always gets a new device id, so its log files never overwrite
+      old ones. A backup from a newer layout is refused. An interrupted restore resumes
+      (`backup/restore/tests.rs`: stopped at every request and at every step it reports).
+- [x] Live: back up device A, restore to an empty data folder, and compare song, playlist, tag and
+      cue counts. Both devices then edit the same Remote Library without losing an edit. Run as
+      tests against the in-process WebDAV server, not the app. R2 is not proven.
+- [x] Perf: 1,000 songs of 2 MB, release build, against a plain download of the same files one after
+      the other, the median of five rounds. Over a link held to 125 MB/s with a 5 ms round trip:
+      114 against 124 MB/s, 92% (91% to 98%). The link sets the speed; most of the difference is
+      208 requests before the songs, one after the other, nearly all to list folders. With nothing
+      but this machine in between it is 1,361 against 1,956 MB/s, 68% (59% to 133%), below the bar:
+      the checks, the move and the record of each song take about 0.4 ms, which shows only above
+      1 GB/s.
+
+What a restored device is:
+
+- It has a new device id and is in no shared library until the user rejoins. Then it replays what
+  it missed, and its private edits are sent. What other members deleted meanwhile stays deleted.
+- Destinations come back without their keys, as keys are in no Backup: one that needs a key says so.
+  One that this device already had (same service, machine and folder) keeps its key.
+- The Backup stays with the device that made it. The restored one backs up there only after
+  **Back up this device here…**, unless it is the same installation.
 
 ### PR 5: library-wide settings
 

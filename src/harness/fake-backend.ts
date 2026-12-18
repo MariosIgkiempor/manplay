@@ -17,6 +17,9 @@ import type {
 	LibraryChangeBatch,
 	LibraryHome,
 	ReleaseId,
+	Restore,
+	RestoreState,
+	RestoreView,
 	RunFile,
 	Scope,
 	SmartListing,
@@ -94,6 +97,13 @@ import {
 	USB_DRIVES,
 	USB_FORMATS,
 } from "./fake-places.ts";
+import {
+	contentsOf,
+	NOT_RESTORING,
+	OLD_DEVICE,
+	RESTORED_VIEW,
+	restoreStates,
+} from "./fake-restore.ts";
 
 /**
  * The backend the harness runs the app against: every Tauri command answered from memory.
@@ -104,8 +114,9 @@ import {
 /**
  * `full`: a library with every source and destination set up. `empty`: a first launch.
  * `large`: `full` with about 1,400 songs, for how the app holds up at a real library's size.
+ * `restored`: `full` on a new computer, just restored from the old one's Backup.
  */
-export type Scenario = "full" | "empty" | "large" | "newer-library" | "tutorial";
+export type Scenario = "full" | "empty" | "large" | "restored" | "newer-library" | "tutorial";
 
 /**
  * `tutorial`: a first launch with the made-up library's songs waiting in Downloads. Importing,
@@ -115,12 +126,13 @@ export const SCENARIOS: readonly Scenario[] = [
 	"full",
 	"empty",
 	"large",
+	"restored",
 	"newer-library",
 	"tutorial",
 ];
 
 /** The scenarios with a library, sources and destinations from the start. */
-const SET_UP: ReadonlySet<Scenario> = new Set(["full", "large"]);
+const SET_UP: ReadonlySet<Scenario> = new Set(["full", "large", "restored"]);
 
 /** How many times `large` repeats the library. */
 const LARGE_COPIES = 12;
@@ -216,6 +228,8 @@ interface State {
 	destinations: SyncTarget[];
 	/** How the destinations that are Backups stand, by destination. */
 	backups: Map<number, FakeBackup>;
+	/** How far restoring a library is, and how the last one went. */
+	restoring: RestoreView;
 	/** Destinations whose files the user asked to see, though nothing reads them on its own. */
 	readOnRequest: Set<number>;
 	/** The runs finished since the app started, newest first. */
@@ -335,6 +349,32 @@ function destinationsFor(tracks: readonly Track[], setUp: boolean, phone: boolea
 			};
 }
 
+/**
+ * What restoring the old computer's Backup leaves, in `restored` on a computer: the Backup is
+ * still the old one's, and the shared library it was in waits to be joined.
+ */
+function afterRestore(
+	scenario: Scenario,
+	on: FakeDevice,
+	{ destinations, backups }: Destinations,
+): Partial<State> {
+	if (scenario !== "restored" || on === "iphone") {
+		return {};
+	}
+	const backup = backups.get(R2_TARGET_ID);
+	if (backup !== undefined) {
+		backup.status = { kind: "claimedByAnotherDevice", deviceName: OLD_DEVICE };
+		backup.canTakeOver = true;
+	}
+	return {
+		destinations: destinations.map((target) =>
+			target.role === "remoteLibrary" ? { ...target, role: null, libraryName: null } : target,
+		),
+		home: { kind: "none" },
+		restoring: RESTORED_VIEW,
+	};
+}
+
 /** What only the tutorial starts with something in. */
 const outsideTutorial = (tracks: readonly Track[]) =>
 	({
@@ -355,6 +395,7 @@ function createState(scenario: Scenario, tutorialStart: ChapterId, on: FakeDevic
 	const setUp = SET_UP.has(scenario);
 	const phone = on === "iphone";
 	const tracks = setUp ? songsOn(on, scenario === "large" ? LARGE_COPIES : 1) : [];
+	const destinations = destinationsFor(tracks, setUp, phone);
 	return {
 		device: DEVICES[on],
 		drivePicked: false,
@@ -383,9 +424,9 @@ function createState(scenario: Scenario, tutorialStart: ChapterId, on: FakeDevic
 		trashed: new Set(),
 		ejectedDrives: new Set(),
 		readOnRequest: new Set(),
-		...(tutorial
-			? tutorialState(tutorialStart)
-			: { ...outsideTutorial(tracks), ...destinationsFor(tracks, setUp, phone) }),
+		restoring: NOT_RESTORING,
+		...(tutorial ? tutorialState(tutorialStart) : { ...outsideTutorial(tracks), ...destinations }),
+		...afterRestore(scenario, on, destinations),
 	};
 }
 
@@ -1740,6 +1781,60 @@ function backupCommands(state: State): Record<string, Command> {
 	};
 }
 
+/** The songs a restore brings: the library's own, or on a new computer those of the old one. */
+const songsToRestore = (state: State): readonly Track[] =>
+	state.tracks.length > 0 ? state.tracks : buildTracks(1);
+
+function restoreCommands(state: State): Record<string, Command> {
+	const targetOf = (args: Args) => {
+		const id = count(args.get("targetId"));
+		return state.destinations.find((target) => target.id === id);
+	};
+	return {
+		restore_view: () => state.restoring,
+		restore_contents: (args) => {
+			const target = targetOf(args);
+			const own = state.backups.get(target?.id ?? -1)?.canTakeOver === false;
+			return target === undefined
+				? { owner: { kind: "unknown" }, copies: [], aside: [] }
+				: contentsOf(
+						target,
+						own ? { kind: "thisDevice" } : { kind: "anotherDevice", deviceName: OLD_DEVICE },
+						songsToRestore(state),
+					);
+		},
+		// The page's driver takes a library from here (`createRestoreDriver`).
+		start_restore: (args) => {
+			// `startRestore` sends nothing else.
+			const what = args.get("what") as Restore;
+			if (what.kind === "song") {
+				return { kind: "songBack", replaced: what.path.length % 2 === 1 };
+			}
+			const { targetId, copy, root } = what;
+			state.restoring = {
+				...state.restoring,
+				state: { kind: "listing" },
+				restore: { targetId, copy, root },
+			};
+			return { kind: "library" };
+		},
+		retry_restore: () => null,
+		stop_restore: () => {
+			state.restoring = { ...state.restoring, state: { kind: "none" }, restore: null };
+		},
+		dismiss_restored: () => {
+			state.restoring = { ...state.restoring, restored: null };
+		},
+		take_over_backup: (args) => {
+			const backup = state.backups.get(count(args.get("targetId")));
+			if (backup !== undefined) {
+				backup.canTakeOver = false;
+				backup.status = { kind: "upToDate" };
+			}
+		},
+	};
+}
+
 function syncCommands(state: State): Record<string, Command> {
 	const targets = () => destinationsOf(state);
 	/** The destinations a background read looks at: not the Backups, until the user asks. */
@@ -2503,6 +2598,9 @@ export interface FakeBackend {
 	analysisRun: (args: Record<string, unknown>) => AnalysisRun | null;
 	/** The run the Backup on a destination would make now; `null` when it is not one. */
 	backupWork: (targetId: number) => BackupWork | null;
+	/** The states a whole restore goes through from here; `null` while none goes on. */
+	restoreStates: () => RestoreState[] | null;
+	setRestoreState: (state: RestoreState) => void;
 	/** Shows a Backup in another state, until its next run. */
 	setBackupStatus: (targetId: number, status: BackupStatus) => void;
 	/** What `export_to_usb` with `args` would write; `null` outside the tutorial. */
@@ -2554,6 +2652,7 @@ export function createFakeBackend(
 		...jellyfinCommands(state),
 		...syncCommands(state),
 		...backupCommands(state),
+		...restoreCommands(state),
 		...exportCommands(state),
 		...importCommands(state),
 		...pickerCommands(state),
@@ -2577,6 +2676,11 @@ export function createFakeBackend(
 			return track === undefined ? undefined : state.covers.get(track.id);
 		},
 		backupWork: (targetId) => backupWorkOf(state, targetId),
+		restoreStates: () =>
+			state.restoring.restore === null ? null : restoreStates(songsToRestore(state)),
+		setRestoreState: (next) => {
+			state.restoring = { ...state.restoring, state: next };
+		},
 		setBackupStatus: (targetId, status) => {
 			const backup = state.backups.get(targetId);
 			if (backup !== undefined) {

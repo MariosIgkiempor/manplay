@@ -7,12 +7,14 @@ export interface FakeBackup {
 	lastRun: BackupRun | null;
 	/** The songs it holds, by id. */
 	songs: Set<number>;
+	canTakeOver: boolean;
 }
 
 export const newBackup = (): FakeBackup => ({
 	status: { kind: "notYet" },
 	lastRun: null,
 	songs: new Set(),
+	canTakeOver: false,
 });
 
 const NOTHING_DONE = {
@@ -43,6 +45,7 @@ export function settledBackup(songs: readonly Track[]): FakeBackup {
 			foreignSongs: 2,
 		},
 		songs: new Set(songs.map((song) => song.id)),
+		canTakeOver: false,
 	};
 }
 
@@ -62,6 +65,7 @@ export function viewOf(
 		bytesHeld: held.reduce((sum, track) => sum + track.size, 0),
 		streamedNotIncluded: tracks.filter(isStreamed).length,
 		databaseCheckedAt: backup.lastRun?.finishedAt ?? null,
+		canTakeOver: backup.canTakeOver,
 	};
 }
 

@@ -16,12 +16,12 @@ use crate::db::{self, SyncTarget};
 use crate::sync::lock::{DeviceId, Owner};
 use crate::test_dav::{Method, TestDav};
 
-const DAY: i64 = 24 * 60 * 60;
+pub(super) const DAY: i64 = 24 * 60 * 60;
 /// 2026-12-17 10:15:00 UTC.
-const NOW: i64 = 1_797_502_500;
+pub(super) const NOW: i64 = 1_797_502_500;
 
 /// A short mono WAV whose samples and length depend on `seed`, so each song is its own file.
-fn wav(seed: u32) -> Vec<u8> {
+pub(super) fn wav(seed: u32) -> Vec<u8> {
     let rate: u32 = 8_000;
     let samples = 2_000 + seed * 16;
     let data_len = samples * 2;
@@ -48,7 +48,7 @@ fn wav(seed: u32) -> Vec<u8> {
 }
 
 /// Every file below `dir`, by its path below it with `/` between folders.
-fn files_below(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+pub(super) fn files_below(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     let mut out = BTreeMap::new();
     let mut stack = vec![PathBuf::new()];
     while let Some(rel) = stack.pop() {
@@ -73,7 +73,7 @@ fn system_time(at: i64) -> SystemTime {
 }
 
 /// Writes `bytes` at `path`, giving it the modification time `at`.
-fn write_at(path: &Path, bytes: &[u8], at: i64) {
+pub(super) fn write_at(path: &Path, bytes: &[u8], at: i64) {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).expect("folder");
     }
@@ -87,15 +87,15 @@ fn write_at(path: &Path, bytes: &[u8], at: i64) {
 
 /// One device: a data folder with its library and database, and a Backup destination on the
 /// test server.
-struct Bench {
-    dir: PathBuf,
-    library: PathBuf,
-    db: Mutex<Connection>,
-    target: SyncTarget,
-    owner: Owner,
-    client: reqwest::Client,
+pub(super) struct Bench {
+    pub(super) dir: PathBuf,
+    pub(super) library: PathBuf,
+    pub(super) db: Mutex<Connection>,
+    pub(super) target: SyncTarget,
+    pub(super) owner: Owner,
+    pub(super) client: reqwest::Client,
     /// The backup folder on the server's disk.
-    folder: PathBuf,
+    pub(super) folder: PathBuf,
 }
 
 impl Drop for Bench {
@@ -117,7 +117,7 @@ struct Settled {
 
 impl Bench {
     /// `device` writes to `<server>/tn/box/Backups/<folder>`.
-    fn new(dav: &TestDav, device: &str, folder: &str) -> Self {
+    pub(super) fn new(dav: &TestDav, device: &str, folder: &str) -> Self {
         // Each bench has its own target id: lock files in the temp folder are named by it.
         static NEXT: AtomicI64 = AtomicI64::new(1);
         let n = NEXT.fetch_add(1, Ordering::SeqCst);
@@ -157,26 +157,30 @@ impl Bench {
         }
     }
 
-    fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
+    pub(super) fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.db.lock().expect("db")
     }
 
-    fn add(&self, rel: &str, seed: u32) {
+    pub(super) fn add(&self, rel: &str, seed: u32) {
         write_at(&self.library.join(rel), &wav(seed), NOW - DAY);
     }
 
     /// Reads the library folder into the database, as Scan folder does for new and changed files.
-    fn scan(&self) {
+    pub(super) fn scan(&self) {
         let found = crate::scan::scan(&self.library, HashMap::new());
         assert_eq!(found.errors, 0, "every file reads");
         db::upsert(&mut self.conn(), &found.tracks).expect("upsert");
     }
 
+    /// The song's path as the scan writes it down, with this system's separators throughout.
     fn path_of(&self, rel: &str) -> String {
-        self.library.join(rel).to_string_lossy().into_owned()
+        rel.split('/')
+            .fold(self.library.clone(), |path, name| path.join(name))
+            .to_string_lossy()
+            .into_owned()
     }
 
-    fn track_id(&self, rel: &str) -> i64 {
+    pub(super) fn track_id(&self, rel: &str) -> i64 {
         self.conn()
             .query_row(
                 "SELECT id FROM tracks WHERE path = ?1",
@@ -198,14 +202,14 @@ impl Bench {
     }
 
     /// The user deleted the song in the app (`fs_trash`).
-    fn delete_in_app(&self, rel: &str, now: i64) {
+    pub(super) fn delete_in_app(&self, rel: &str, now: i64) {
         let id = self.track_id(rel);
         self.missing(rel, now);
         super::deleted_here(&self.conn(), &[id]).expect("deleted");
     }
 
     /// The song moved in the library and the scan followed it, keeping its id.
-    fn move_song(&self, from: &str, to: &str) {
+    pub(super) fn move_song(&self, from: &str, to: &str) {
         let target = self.library.join(to);
         std::fs::create_dir_all(target.parent().expect("parent")).expect("folder");
         std::fs::rename(self.library.join(from), &target).expect("move");
@@ -217,7 +221,7 @@ impl Bench {
             .expect("moved");
     }
 
-    async fn run_at(&self, now: i64) -> Option<LastRun> {
+    pub(super) async fn run_at(&self, now: i64) -> Option<LastRun> {
         self.run_with(now, &|| GiveWay::No, &|_| {}).await
     }
 
@@ -244,24 +248,24 @@ impl Bench {
     }
 
     /// Runs, and checks the run went through.
-    async fn backed_up(&self, now: i64) -> LastRun {
+    pub(super) async fn backed_up(&self, now: i64) -> LastRun {
         let run = self.run_at(now).await.expect("not stopped");
         assert_eq!(run.outcome, BackupStatus::UpToDate, "{run:?}");
         run
     }
 
-    fn library_files(&self) -> BTreeMap<String, Vec<u8>> {
+    pub(super) fn library_files(&self) -> BTreeMap<String, Vec<u8>> {
         files_below(&self.library)
     }
 
-    fn songs_on_backup(&self) -> BTreeMap<String, Vec<u8>> {
+    pub(super) fn songs_on_backup(&self) -> BTreeMap<String, Vec<u8>> {
         files_below(&self.folder)
             .into_iter()
             .filter(|(rel, _)| !rel.starts_with(".manplay/"))
             .collect()
     }
 
-    fn manplay(&self) -> BTreeMap<String, Vec<u8>> {
+    pub(super) fn manplay(&self) -> BTreeMap<String, Vec<u8>> {
         files_below(&self.folder.join(".manplay"))
     }
 
@@ -326,7 +330,7 @@ fn song_writes(dav: &TestDav, method: Method) -> Vec<String> {
         .collect()
 }
 
-fn three_songs(b: &Bench) {
+pub(super) fn three_songs(b: &Bench) {
     b.add("Artist/Album/01 One.wav", 1);
     b.add("Artist/Album/02 Two.wav", 2);
     b.add("Other/03 Three.wav", 3);
