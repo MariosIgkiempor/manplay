@@ -794,6 +794,92 @@ async fn removals_that_waited_for_this_version_are_held_for_a_person_once() {
     assert_eq!(b.questions(), BTreeMap::new());
 }
 
+/// Writes what v0.39.0 wrote of a song whose file was gone from a device, deleted in the app or
+/// missing for long: `present: false` alone, with no `removed` before it, made `days` ago.
+fn marked_gone_by_v0_39(device: &Device, audio_fp: &str, days: i64) {
+    let mark = crate::libsync::write::Field {
+        e: files::E_FILE.to_owned(),
+        id: audio_fp.to_owned(),
+        f: "present".to_owned(),
+        val: false.into(),
+    };
+    crate::libsync::write::stamp(&device.conn(), &[mark]).expect("mark");
+    if days > 0 {
+        device.backdate(audio_fp, days);
+    }
+}
+
+/// The first launch of this version: removals made until now wait for a person.
+fn updated_to_this_version(device: &Device) {
+    db::set_setting(&device.conn(), "libsync_removals", None).expect("setting");
+    removals::begin(&device.conn()).expect("first launch");
+}
+
+#[tokio::test]
+async fn songs_an_older_version_marked_gone_move_nowhere_and_wait_for_a_person_everywhere() {
+    let _live = LIVE.lock().await;
+    let dav = server();
+    let _here = dav.serve_here();
+    let (mut a, mut b, _) = two_devices(&dav, 501, 5).await;
+    // Both had the songs long before any was marked gone.
+    for device in [&a, &b] {
+        device.long_updated(90);
+    }
+    // Marked gone by the first device or the second, some days before both were updated.
+    let marks = [
+        ("d/01.wav", true, 40),
+        ("d/02.wav", true, 2),
+        ("d/03.wav", false, 40),
+        ("d/04.wav", false, 2),
+    ];
+    for (path, by_first, days) in marks {
+        let by = if by_first { &a } else { &b };
+        marked_gone_by_v0_39(by, &by.fp(path), days);
+    }
+    updated_to_this_version(&a);
+    // The other device marks one more while it still runs v0.39.0, and is updated after.
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    marked_gone_by_v0_39(&b, &b.fp("d/05.wav"), 0);
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    updated_to_this_version(&b);
+    let share = dav.disk(&SHARE);
+    let (on_a, on_b, there) = (
+        files_below(&a.root),
+        files_below(&b.root),
+        files_below(&share),
+    );
+
+    for _ in 0..2 {
+        a.turn().await;
+        b.turn().await;
+    }
+    assert_eq!(
+        (a.removed(), b.removed()),
+        (5, 5),
+        "every mark reached both"
+    );
+    assert_same(&files_below(&share), &there);
+    assert_eq!(in_trash(&dav), Vec::<String>::new());
+    // The system Trash takes a file only by moving it out of the library folder.
+    assert_same(&files_below(&a.root), &on_a);
+    assert_same(&files_below(&b.root), &on_b);
+    let waiting = |last: WhyKept| -> BTreeMap<String, WhyKept> {
+        let marked = marks
+            .iter()
+            .map(|(path, ..)| (*path, WhyKept::AlreadyWaiting));
+        marked
+            .chain([("d/05.wav", last)])
+            .map(|(path, why)| (path.to_owned(), why))
+            .collect()
+    };
+    // Removed after this device was updated, by a version that did not say it was on purpose.
+    assert_eq!(a.questions(), waiting(WhyKept::MissingOnly));
+    assert_eq!(b.questions(), waiting(WhyKept::AlreadyWaiting));
+    for device in [&a, &b] {
+        assert_eq!(device.listed().len(), 5, "device {}", device.target);
+    }
+}
+
 #[tokio::test]
 async fn a_song_the_remote_library_has_no_copy_of_is_asked_about_before_its_last_file_goes() {
     let _live = LIVE.lock().await;
