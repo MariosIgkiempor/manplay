@@ -5,6 +5,7 @@ import { homeLabel, homePlace } from "#/lib/library-place.ts";
 import {
 	type LibraryPlace,
 	useClashes,
+	useDevice,
 	useFileRemovals,
 	useLibraryHome,
 	useLibrarySyncStatus,
@@ -43,6 +44,7 @@ export function useRemoteLibrary(): JoinedLibrary | null | undefined {
 export function useRemoteState(): RemoteState {
 	const home = useLibraryHome().data;
 	const targetId = home?.kind === "target" ? home.targetId : null;
+	const { songs } = useDevice();
 	const status = useLibrarySyncStatus().data;
 	const scans = useSyncScans().data;
 	const removals = useFileRemovals().data?.length ?? 0;
@@ -53,7 +55,11 @@ export function useRemoteState(): RemoteState {
 	return remoteState({
 		run: run ? { done: run.done, total: run.total } : null,
 		status,
-		files: targetId === null ? null : destinationStatus(scans, targetId, status?.auto === false),
+		// A device that streams its songs has no files to compare, so none of them can need it.
+		files:
+			targetId === null || songs === "streamed"
+				? null
+				: destinationStatus(scans, targetId, status?.auto === false),
 		waiting: { removals, heldDeletes: status?.hold?.count ?? 0, clashes },
 	});
 }
