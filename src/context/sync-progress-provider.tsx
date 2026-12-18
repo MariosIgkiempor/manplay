@@ -16,9 +16,10 @@ export function SyncProgressProvider({ children }: { children: ReactNode }) {
 			const finished = p.done >= p.total;
 			setRunning((prev) => {
 				const next = new Map(prev);
+				// Songs syncing on their own hold nobody up: only the status bar shows them.
 				if (finished) {
 					next.delete(p.targetId);
-				} else {
+				} else if (!p.automatic) {
 					next.set(p.targetId, p);
 				}
 				return next;

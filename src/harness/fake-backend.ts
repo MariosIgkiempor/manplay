@@ -9,6 +9,7 @@ import type {
 	ExportSelection,
 	FileRemoval,
 	FsEntry,
+	Handling,
 	HistoryDeviceEdits,
 	IgnoreRule,
 	ImportFolderId,
@@ -71,6 +72,7 @@ import {
 	FILE_REMOVALS,
 	IMPORT_FOLDERS,
 	LIBRARY_CHANGES,
+	NAS_ONLY,
 	NAS_TARGET_ID,
 	PICKER_FOLDERS,
 	PICKER_PLACES,
@@ -1692,6 +1694,9 @@ function syncCommands(state: State): Record<string, Command> {
 	// Removing a destination takes it off the list, so the sidebar shows it go.
 	const removedTargets = new Set<unknown>();
 	const targets = () => destinationsOf(state).filter((target) => !removedTargets.has(target.id));
+	/** Outside the shared library no file syncs on its own, so none says what becomes of it. */
+	const handled = <T extends { handling: Handling | null }>(file: T): T =>
+		state.inLibrary ? file : { ...file, handling: null };
 	const scanOf = (targetId: unknown) => {
 		const target = targets().find((candidate) => candidate.id === targetId);
 		if (!target) {
@@ -1705,22 +1710,9 @@ function syncCommands(state: State): Record<string, Command> {
 			return rule.scope === "file" ? path === own : path.startsWith(`${own}/`);
 		};
 		const hidden = (rel: readonly string[]) => rules.some((rule) => covers(rule, rel));
-		const allActions = plannedActions(state, target.id);
+		const allActions = plannedActions(state, target.id).map(handled);
 		const actions = allActions.filter((a) => !(a.kind === "delete" && hidden(a.rel)));
-		const allMissing = busy
-			? [
-					{
-						rel: ["Odessa Vale", "Paper Lanterns", "08 Quiet Harbour (Live).mp3"],
-						size: 12_480_112,
-						otherFormat: null,
-					},
-					{
-						rel: ["Halden", "Fjordlight", "07 Distant Tide.flac"],
-						size: 41_802_556,
-						otherFormat: "mp3",
-					},
-				]
-			: [];
+		const allMissing = busy ? NAS_ONLY.map(handled) : [];
 		const missing = allMissing.filter((m) => !hidden(m.rel));
 		const hiddenPaths = new Set(
 			[
@@ -1819,6 +1811,10 @@ function syncCommands(state: State): Record<string, Command> {
 					error: null,
 					toPull: scan?.pull.missing.length ?? 0,
 					toPush: scan?.plan.actions.length ?? 0,
+					needsYou:
+						target.id === NAS_TARGET_ID && state.inLibrary && !state.tutorial
+							? (scan?.plan.actions.filter((a) => a.handling?.how === "needsYou").length ?? 0)
+							: null,
 				};
 			}),
 			queued: [],
@@ -1861,16 +1857,20 @@ function syncCommands(state: State): Record<string, Command> {
 				strings(args.get("rel")),
 			),
 		libsync_run: () => [],
-		libsync_inspect: () => ({
-			libraryId: "library-booth",
-			name: "Booth Library",
-			createdAt: NOW - 200 * DAY,
-			members: [
-				{ name: state.deviceName, lastSeen: NOW - 420, mine: true },
-				{ name: "studio-mac", lastSeen: NOW - 2 * DAY, mine: false },
-			],
-			lastChange: NOW - 2 * DAY,
-		}),
+		// The backup holds no shared library yet: one can be started there.
+		libsync_inspect: (args) =>
+			args.get("targetId") === R2_TARGET_ID
+				? null
+				: {
+						libraryId: "library-booth",
+						name: "Booth Library",
+						createdAt: NOW - 200 * DAY,
+						members: [
+							{ name: state.deviceName, lastSeen: NOW - 420, mine: true },
+							{ name: "studio-mac", lastSeen: NOW - 2 * DAY, mine: false },
+						],
+						lastChange: NOW - 2 * DAY,
+					},
 		libsync_join: () => {
 			state.inLibrary = true;
 			receiveLibrary(state);

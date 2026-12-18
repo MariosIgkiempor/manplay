@@ -248,6 +248,7 @@ function createSyncDriver(backend: FakeBackend, events: ReturnType<typeof create
 					total,
 					failed: 0,
 					current: destination.files[Math.max(0, done - 1)] ?? "",
+					automatic: false,
 				});
 			await report(0);
 			for (let index = 0; index < total; index += 1) {

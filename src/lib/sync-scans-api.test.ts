@@ -23,6 +23,7 @@ const upload = {
 	trackId: 7,
 	duplicateOf: null,
 	place: null,
+	handling: { how: "automatic" },
 };
 
 const plan = {
@@ -42,12 +43,25 @@ const scan = {
 	planId: "1700000000-1",
 	scannedAt: 1_700_000_000,
 	plan,
-	pull: { total: 5, missing: [{ rel: ["a", "b.mp3"], size: 10, otherFormat: null }], error: null },
+	pull: {
+		total: 5,
+		missing: [
+			{
+				rel: ["a", "b.mp3"],
+				size: 10,
+				otherFormat: null,
+				handling: { how: "needsYou", why: "bringIn" },
+			},
+		],
+		error: null,
+	},
 	ignored: [{ rel: ["Them", "Live"], scope: "folder", files: 3 }],
 };
 
 const status = {
-	scans: [{ targetId: 1, planId: "1-1", scannedAt: 1, error: null, toPull: 1, toPush: 0 }],
+	scans: [
+		{ targetId: 1, planId: "1-1", scannedAt: 1, error: null, toPull: 1, toPush: 0, needsYou: 1 },
+	],
 	queued: [2],
 	scanning: null,
 };
@@ -83,6 +97,20 @@ describe("syncScan", () => {
 		{
 			name: "a duplicate names its song as text",
 			value: { ...scan, plan: { ...plan, actions: [{ ...upload, duplicateOf: "7" }] } },
+		},
+		{
+			name: "an action waits for a reason this version does not know",
+			value: {
+				...scan,
+				plan: { ...plan, actions: [{ ...upload, handling: { how: "needsYou", why: "mood" } }] },
+			},
+		},
+		{
+			name: "an action needs someone and does not say why",
+			value: {
+				...scan,
+				plan: { ...plan, actions: [{ ...upload, handling: { how: "needsYou" } }] },
+			},
 		},
 		{ name: "the ignored list is absent", value: { ...scan, ignored: undefined } },
 		{
