@@ -172,8 +172,12 @@ impl Bench {
         db::upsert(&mut self.conn(), &found.tracks).expect("upsert");
     }
 
+    /// The song's path as the scan writes it down, with this system's separators throughout.
     fn path_of(&self, rel: &str) -> String {
-        self.library.join(rel).to_string_lossy().into_owned()
+        rel.split('/')
+            .fold(self.library.clone(), |path, name| path.join(name))
+            .to_string_lossy()
+            .into_owned()
     }
 
     pub(super) fn track_id(&self, rel: &str) -> i64 {
