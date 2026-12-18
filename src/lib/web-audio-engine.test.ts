@@ -105,7 +105,7 @@ describe("WebAudioEngine", () => {
 
 	it.each([
 		{ index: 0, error: "Could not play this file" },
-		{ index: 1, error: "Could not stream this song: the destination may be out of reach" },
+		{ index: 1, error: "Could not stream this song: the Remote Library may be out of reach" },
 	])("says $error", ({ index, error }) => {
 		const engine = new WebAudioEngine(1);
 		engine.play(QUEUE, index);

@@ -102,7 +102,7 @@ function GettingStartedPage() {
 			}
 		>
 			<RestoreOffer
-				onRestore={() => void navigate({ to: "/export/add", search: { restore: true } })}
+				onRestore={() => void navigate({ to: "/backups/add", search: { restore: true } })}
 			/>
 			<SettingRows>
 				{CHAPTERS.map((chapter, index) => (

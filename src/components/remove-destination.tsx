@@ -78,7 +78,9 @@ export function useRemoveDestination(onRemoved?: (target: SyncTarget) => void): 
 			confirmLabel={
 				streamedCount > 0 && onLeaving === "download"
 					? "Download songs and remove"
-					: "Remove destination"
+					: asking.role === "backup"
+						? "Remove Backup"
+						: "Remove"
 			}
 			destructive
 			busy={remove.isPending}

@@ -7,7 +7,6 @@ import { RestoreLibrary } from "#/components/restore.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { type SyncTarget, targetShortName } from "#/lib/api.ts";
 import { useChooseBackup, useDevice, useLibraryHome, useRestore } from "#/lib/queries.ts";
-import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 
 function Use({
 	icon,
@@ -15,7 +14,6 @@ function Use({
 	what,
 	facts,
 	disabled,
-	tour,
 	onClick,
 }: {
 	icon: ReactNode;
@@ -23,7 +21,6 @@ function Use({
 	what: string;
 	facts: ReactNode;
 	disabled: boolean;
-	tour?: TourTarget;
 	onClick: () => void;
 }) {
 	return (
@@ -31,7 +28,6 @@ function Use({
 			type="button"
 			disabled={disabled}
 			onClick={onClick}
-			{...(tour === undefined ? {} : tourTarget(tour))}
 			className="flex w-full items-center gap-3 px-4 py-3.5 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 disabled:opacity-50"
 		>
 			<span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary [&_svg]:size-4">
@@ -58,8 +54,9 @@ function shareText(current: string | null, rejoining: boolean): string {
 }
 
 /**
- * What a new destination is for. Nothing is read from it or written to it until this is
- * answered; the answer gives the destination its role, which the page then shows.
+ * What a folder added without a use is for, e.g. one added by an older version. Nothing is read
+ * from it or written to it until this is answered; the answer gives it its role, which the page
+ * then shows.
  */
 export function ChooseRole({
 	target,
@@ -96,7 +93,6 @@ export function ChooseRole({
 						what="Keeps a copy of your songs, playlists and tags there, on its own."
 						facts={<OneWayFacts />}
 						disabled={backUp.isPending}
-						tour="choose-backup"
 						onClick={() => backUp.mutate(target.id)}
 					/>
 				)}

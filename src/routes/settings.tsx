@@ -6,7 +6,7 @@ import { AppearanceSettings } from "#/components/appearance-settings.tsx";
 import { LibrarySettings } from "#/components/library-settings.tsx";
 import { LookupSettings } from "#/components/lookup-settings.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
-import { SharedLibrarySettings } from "#/components/shared-library.tsx";
+import { RemoteLibraryLink } from "#/components/remote-library-link.tsx";
 import { ShortcutSettings } from "#/components/shortcut-settings.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { TutorialSetting } from "#/components/tutorial-entries.tsx";
@@ -47,7 +47,7 @@ function SettingsPage() {
 	const tracks = useTracks();
 	const section = Route.useSearch().section ?? "library";
 	const navigate = useNavigate({ from: "/settings" });
-	// Rows and lists that come and go (destinations, members, failures, keys) slide the others.
+	// Rows and lists that come and go (failures, keys) slide the others.
 	const moveRows = useListMotion();
 	return (
 		<main>
@@ -69,7 +69,7 @@ function SettingsPage() {
 				{section === "library" && (
 					<>
 						{songs === "folder" && <LibrarySettings />}
-						<SharedLibrarySettings />
+						<RemoteLibraryLink />
 					</>
 				)}
 				{section === "analysis" && <AnalysisSettings />}

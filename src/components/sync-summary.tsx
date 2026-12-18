@@ -110,6 +110,7 @@ type Phase =
 export function SyncPanel({
 	ids,
 	mode: startMode = "both",
+	scope: startScope = null,
 	variant = "drawer",
 	onClose,
 	onModeChange,
@@ -117,6 +118,8 @@ export function SyncPanel({
 	ids: number[];
 	/** The direction the review starts in; the toolbar switches it. */
 	mode?: SyncMode;
+	/** The part of the Remote Library's read it starts with; its own choice without one. */
+	scope?: ReviewScope | null;
 	variant?: SyncShellVariant;
 	onClose?: () => void;
 	onModeChange?: (mode: SyncMode) => void;
@@ -124,7 +127,7 @@ export function SyncPanel({
 	const rescan = useSyncRescan();
 	// Kept here so a Refresh, which starts the review afresh, keeps the chosen direction.
 	const [mode, setMode] = useState<SyncMode>(startMode);
-	const [scope, setScope] = useState<ReviewScope | null>(null);
+	const [scope, setScope] = useState<ReviewScope | null>(startScope);
 	const chooseMode = (next: SyncMode) => {
 		setMode(next);
 		onModeChange?.(next);
@@ -221,7 +224,7 @@ const MODES: {
 	{
 		mode: "push",
 		label: "Push only",
-		hint: "Tick only what goes to the destination.",
+		hint: "Tick only what this device sends.",
 		icon: <ArrowUp />,
 		on: "border-primary/50 bg-primary/15 text-primary",
 		tint: "[&_svg]:text-primary",
@@ -520,9 +523,7 @@ function notReady({
 			<div className="space-y-4 px-[var(--diff-inset)] py-6">
 				<EmptyState
 					kind="loading"
-					title={
-						waiting ? "Waiting for another destination to be read…" : "Reading the destinations…"
-					}
+					title={waiting ? "Waiting for another read to finish…" : "Reading the songs there…"}
 				/>
 				{!waiting && progress && progress.total > 0 && (
 					<div className="mx-auto max-w-sm px-[var(--diff-inset)]">
@@ -917,7 +918,7 @@ const showsUpToDate = (phase: Phase, newer: boolean, targets: readonly Row[]) =>
 function upToDateWords(targets: readonly Row[]): { title: string; matches: string } {
 	const matching = targets.reduce((n, t) => n + t.plan.inSync, 0);
 	const only = targets.length === 1 ? targets[0] : undefined;
-	const where = only ? only.plan.name : `${targets.length} destinations`;
+	const where = only ? only.plan.name : `${targets.length} folders`;
 	return {
 		title: only ? `${where} is up to date` : "Everything is up to date",
 		matches:
@@ -1047,7 +1048,7 @@ function NewerRead({ show, onShow }: { show: boolean; onShow: () => void }) {
 	return (
 		<div className="flex items-center justify-between gap-3 border-b bg-muted/40 px-[var(--diff-inset)] py-2 text-sm">
 			<span className="text-muted-foreground">
-				<Facts label="The destination was read again since you started ticking.">
+				<Facts label="The songs there were read again since you started ticking.">
 					<Fact tone="changed">Newer read ready</Fact>
 				</Facts>
 			</span>

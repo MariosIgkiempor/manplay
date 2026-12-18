@@ -191,7 +191,7 @@ export function FolderTree({
 			))}
 			{rows.length === 0 && (
 				<p className="px-[var(--diff-inset)] py-3 text-muted-foreground text-sm">
-					Nothing changes on the destination.
+					Nothing changes there.
 				</p>
 			)}
 			{rows.length > shown && (

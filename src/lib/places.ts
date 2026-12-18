@@ -6,11 +6,11 @@ import { useSyncTargets } from "#/lib/queries.ts";
 import { useImportFolders } from "#/lib/use-import.ts";
 import { useUsbDrives } from "#/lib/use-usb.ts";
 
-/** Kinds of export destination that can be added. */
+/** The services a Remote Library or a Backup can be kept on. */
 export const DESTINATION_SERVICES = ["tailscale", "r2"] as const;
 export type DestinationService = (typeof DESTINATION_SERVICES)[number];
 
-/** One import source, export destination or piece of DJ gear, as its page and the pickers name it. */
+/** One import source, Backup or piece of DJ gear, as its page and the pickers name it. */
 export type PlaceKey =
 	| `target:${number}`
 	| "rekordbox"
@@ -18,8 +18,8 @@ export type PlaceKey =
 	| `import:${number}`
 	| "add";
 
-/** The sidebar's groups of places: Import and Export under Sync, and DJ gear. */
-export type PlaceSection = "import" | "export" | "gear";
+/** The sidebar's groups of places: Backups and Import under Sync, and DJ gear. */
+export type PlaceSection = "import" | "backups" | "gear";
 
 export interface PlaceOption {
 	key: PlaceKey;
@@ -28,16 +28,16 @@ export interface PlaceOption {
 	go: () => void;
 }
 
-/** Every export destination there is now, in sidebar order. */
-export function useExportPlaces(): PlaceOption[] {
+/** Every Backup, and every folder nobody chose the use of yet, in sidebar order. */
+export function useBackupPlaces(): PlaceOption[] {
 	const navigate = useNavigate();
-	const targets = useSyncTargets().data ?? [];
-	return targets.map(
+	const backups = (useSyncTargets().data ?? []).filter((t) => t.role !== "remoteLibrary");
+	return backups.map(
 		(t): PlaceOption => ({
 			key: `target:${t.id}`,
 			label: targetShortName(t),
 			brand: t.service.kind === "r2" ? "cloudflare" : "tailscale",
-			go: () => void navigate({ to: "/export/$targetId", params: { targetId: t.id } }),
+			go: () => void navigate({ to: "/backups/$targetId", params: { targetId: t.id } }),
 		}),
 	);
 }

@@ -184,7 +184,7 @@ export class WebAudioEngine implements AudioEngine {
 		this.store.change({
 			error:
 				this.store.current()?.fileState === "streamed"
-					? "Could not stream this song: the destination may be out of reach"
+					? "Could not stream this song: the Remote Library may be out of reach"
 					: "Could not play this file",
 		});
 	}

@@ -16,7 +16,7 @@ import { cn } from "#/lib/utils.ts";
 const NO_ZONE: DropZone = {};
 
 /**
- * A group in the sidebar (Import, Export, USB drives, Playlists, Tags…): a chevron in the left gutter folding
+ * A group in the sidebar (Backups, Import, USB drives, Playlists, Tags…): a chevron in the left gutter folding
  * its rows away, its icon and name, and an optional action at the right end, shown on hover. With `to` the name opens that page;
  * without, it folds the group too.
  */
@@ -39,7 +39,7 @@ export function GroupHeading({
 	shown?: boolean;
 	onToggle: () => void;
 	action?: ReactNode;
-	to?: "/import" | "/export" | "/usb";
+	to?: "/backups" | "/import" | "/usb";
 	/**
 	 * Whether `to` is the page open now, when matching its path is not enough: `/usb` names a
 	 * drive in its search, and the drive's own row is the open page then, not the heading.

@@ -128,7 +128,7 @@ function Library() {
 			<div className={cn(PAGE_SECTIONS, PAGE_BODY)}>
 				<RestoreOnLibrary
 					onOpenTarget={(targetId) =>
-						void navigate({ to: "/export/$targetId", params: { targetId } })
+						void navigate({ to: "/backups/$targetId", params: { targetId } })
 					}
 				/>
 				<Loaded
@@ -149,7 +149,7 @@ function Library() {
 								scanning={scanning}
 								onPick={() => scan.mutate("pick")}
 								onRescan={() => scan.mutate("saved")}
-								onRestore={() => void navigate({ to: "/export/add", search: { restore: true } })}
+								onRestore={() => void navigate({ to: "/backups/add", search: { restore: true } })}
 							/>
 						) : (
 							<LibraryList

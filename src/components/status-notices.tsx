@@ -24,7 +24,7 @@ export function StatusNotices() {
 	return (
 		<>
 			<RestoreIndicator
-				onClick={(id) => void navigate({ to: "/export/$targetId", params: { targetId: id } })}
+				onClick={(id) => void navigate({ to: "/backups/$targetId", params: { targetId: id } })}
 			/>
 			{/* Problems of files, which a device that streams its songs has none of. */}
 			{songs === "folder" && (

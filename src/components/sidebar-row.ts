@@ -19,7 +19,7 @@ export const rowIdle = "transition-colors hover:bg-foreground/[0.04] hover:text-
 export const CURRENT_ROW = "sidebar-current";
 
 /**
- * The open page's row. A destination's page also marks its group (Export), so the deepest row,
+ * The open page's row. A Backup's page also marks its group (Backups), so the deepest row,
  * the last marked, is the page itself.
  */
 export function currentRow(within: ParentNode): Element | null {

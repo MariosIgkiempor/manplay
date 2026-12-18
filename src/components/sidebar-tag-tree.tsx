@@ -79,7 +79,7 @@ function askBody(ask: Ask, tags: readonly TagItem[]): string {
 		return `${ask.count} ${ask.count === 1 ? "song loses" : "songs lose"} it, subtags too. The songs stay in your library.`;
 	}
 	const note = sharesPrivate(tags, ask.from, ask.to)
-		? ` “${ask.from}” is only on this device: its ${ask.count} ${ask.count === 1 ? "song becomes" : "songs become"} visible to everyone on the destination.`
+		? ` “${ask.from}” is only on this device: its ${ask.count} ${ask.count === 1 ? "song becomes" : "songs become"} visible to everyone in the library.`
 		: "";
 	return `“${ask.to}” already exists, so its songs and these become one tag.${note}`;
 }

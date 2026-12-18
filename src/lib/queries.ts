@@ -640,6 +640,8 @@ export function useJoinLibrary() {
 				? (await libsyncJoin(place.target.id, choice)).error
 				: (await libsyncJoinFolder(choice)).error,
 		onSettled: async () => {
+			// Not read again now: the dialog that asked is still open on what it found before.
+			await queryClient.invalidateQueries({ queryKey: LIBRARY_INSPECT_KEY, refetchType: "none" });
 			await queryClient.invalidateQueries({ queryKey: ["sync-targets"] });
 			await queryClient.invalidateQueries({ queryKey: LIBRARY_HOME_KEY });
 			await refresh();
@@ -647,6 +649,8 @@ export function useJoinLibrary() {
 	});
 }
 
+/** What a folder holds, as the dialogs that join or start a library and the members list read it. */
+export const LIBRARY_INSPECT_KEY = ["library-inspect"] as const;
 export const LIBRARY_SYNC_KEY = ["library-sync-status"] as const;
 export const LIBRARY_CHANGES_KEY = ["library-changes"] as const;
 export const FILE_REMOVALS_KEY = ["file-removals"] as const;

@@ -56,12 +56,11 @@ export type TourTarget =
 	| "deck-metronome"
 	| "deck-set-one"
 	| "deck-pad-a"
-	| "destination-add"
-	| "destination-tailscale"
+	| "backup-add"
+	| "service-tailscale"
 	| "tailscale-machine"
 	| "tailscale-folder"
 	| "tailscale-add"
-	| "choose-backup"
 	| "backup-state"
 	| "history-link"
 	| "usb-drive"
@@ -500,15 +499,15 @@ export const TOUR_STEPS: readonly TourStep[] = [
 	{
 		id: "backUp.add",
 		chapter: "backUp",
-		target: "destination-add",
-		text: "A copy somewhere safe. Add a destination.",
-		route: { to: "/export" },
+		target: "backup-add",
+		text: "A copy somewhere safe. Add a Backup.",
+		route: { to: "/backups" },
 		advance: PRESS,
 	},
 	{
 		id: "backUp.kind",
 		chapter: "backUp",
-		target: "destination-tailscale",
+		target: "service-tailscale",
 		text: "Your own server, over Tailscale. R2 works too.",
 		advance: PRESS,
 	},
@@ -530,14 +529,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		id: "backUp.addFolder",
 		chapter: "backUp",
 		target: "tailscale-add",
-		text: "Nothing is copied yet.",
-		advance: PRESS,
-	},
-	{
-		id: "backUp.choose",
-		chapter: "backUp",
-		target: "choose-backup",
-		text: "A private copy. Nothing in the folder ever changes your library.",
+		text: "The first copy starts at once. Nothing there ever changes your library.",
 		advance: PRESS,
 	},
 	{

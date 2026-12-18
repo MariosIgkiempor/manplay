@@ -1,16 +1,18 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
+	Archive,
 	ArrowRight,
 	Check,
-	CloudUpload,
 	Download,
 	FolderOpen,
 	FolderSync,
+	ListChecks,
 	Loader2,
+	Pause,
+	Play,
 	RefreshCw,
 	Trash2,
 	TriangleAlert,
-	Upload,
 	Users,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -31,61 +33,29 @@ import {
 	UNDER_HOVER_END,
 	useRowMatch,
 } from "#/components/sidebar-row.ts";
-import { type SyncKind, useSyncActions } from "#/context/sync-actions-context.ts";
-import { useSyncProgress } from "#/context/sync-progress-context.ts";
 import { type ImportFolder, type SyncTarget, targetShortName } from "#/lib/api.ts";
-import { syncedByHand } from "#/lib/destination-role.ts";
 import { compactCount as compact } from "#/lib/format.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import {
 	useBackup,
 	useBackupNow,
-	useClashes,
+	useDevice,
 	useLibrarySyncStatus,
-	useSyncScans,
+	useSetLibraryAuto,
+	useSyncLibraryNow,
 	useSyncTargets,
 } from "#/lib/queries.ts";
-import { CLASHES_ANCHOR } from "#/lib/settings-sections.ts";
+import { type RemoteState, remoteStateText } from "#/lib/remote-library.ts";
 import { type GroupRows, groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
-import { type DestinationStatus, destinationStatus } from "#/lib/sync-status.ts";
 import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 import { useAddImportFolder, useImportFolders, useImportNewCount } from "#/lib/use-import.ts";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
+import { type JoinedLibrary, useRemoteLibrary, useRemoteState } from "#/lib/use-remote-library.ts";
 import { cn } from "#/lib/utils.ts";
 
-const ACTIONS: { kind: SyncKind; label: string; icon: ReactNode }[] = [
-	{ kind: "pull", label: "Review pull", icon: <Download /> },
-	{ kind: "push", label: "Review push", icon: <CloudUpload /> },
-	{ kind: "sync", label: "Sync", icon: <RefreshCw /> },
-];
-
-/** Pull, push and sync, one click from anywhere; each opens its review before changing anything. */
-function QuickActions() {
-	const { start } = useSyncActions();
-	const busy = useSyncProgress().size > 0;
-	const none = syncedByHand(useSyncTargets().data ?? []).length === 0;
-	return (
-		<div className="flex items-center gap-0.5">
-			{ACTIONS.map((a) => (
-				<button
-					key={a.kind}
-					type="button"
-					aria-label={a.label}
-					data-hint={none ? `${a.label} (share a library first)` : a.label}
-					disabled={busy || none}
-					onClick={() => start(a.kind)}
-					className={ICON_BUTTON}
-				>
-					{a.icon}
-				</button>
-			))}
-		</div>
-	);
-}
-
 /**
- * A source, destination or drive: opens its page. Its state sits at the right end, lined up with
+ * A source, Backup or drive: opens its page. Its state sits at the right end, lined up with
  * every row's count; its hover action (Browse files, Eject) takes that spot while hovered.
  */
 export function ChildRow({
@@ -94,7 +64,6 @@ export function ChildRow({
 	title,
 	active,
 	dim,
-	shared,
 	trailing,
 	hoverAction,
 	tour,
@@ -106,8 +75,6 @@ export function ChildRow({
 	active: boolean;
 	/** Switched off: shown, but quieter. */
 	dim?: boolean;
-	/** Holds the shared library: a small mark on the icon's corner. */
-	shared?: boolean;
 	trailing?: ReactNode;
 	/** A button shown over the trailing state while the row is hovered. */
 	hoverAction?: ReactNode;
@@ -125,9 +92,8 @@ export function ChildRow({
 				className={cn(rowBase, "text-left outline-none", dim && "opacity-60")}
 				style={{ paddingLeft: `${CHILD_PAD}px` }}
 			>
-				<span className="-my-0.5 relative shrink-0">
+				<span className="-my-0.5 shrink-0">
 					<BrandIcon brand={brand} className="size-5 rounded-[5px] ring-0" />
-					{shared && <SharedMark />}
 				</span>
 				<span className="min-w-0 truncate">{label}</span>
 				{trailing && (
@@ -141,21 +107,7 @@ export function ChildRow({
 	);
 }
 
-/** That a destination holds the shared library, as a dot with people on the icon's top-left. */
-function SharedMark() {
-	return (
-		<span
-			role="img"
-			aria-label="Shared library"
-			data-hint="Shared library: tags, playlists and analysis sync through here"
-			className="-top-1 -left-1 absolute grid size-3 place-items-center rounded-full bg-primary text-primary-foreground ring-2 ring-canvas"
-		>
-			<Users className="size-2" strokeWidth={3} />
-		</span>
-	);
-}
-
-/** Browse files on a destination, shown over its state while the row is hovered. */
+/** Browse files there, shown over its state while the row is hovered. */
 function BrowseButton({ target, label }: { target: number; label: string }) {
 	return (
 		<Link
@@ -170,7 +122,7 @@ function BrowseButton({ target, label }: { target: number; label: string }) {
 	);
 }
 
-/** Songs waiting to be imported, as ↓N like a destination's songs to pull. */
+/** Songs waiting to be imported, as ↓N. */
 function PendingCount({ count, what }: { count: number | null; what: string }) {
 	if (count === null || count === 0) {
 		return null;
@@ -217,127 +169,163 @@ function ImportFolderItem({ folder }: { folder: ImportFolder }) {
 	);
 }
 
-/** A destination's state at the end of its row: what a sync would do, or how its Backup stands. */
-function TargetState({ target, scan }: { target: SyncTarget; scan: DestinationStatus | null }) {
-	const backup = useBackup(target.id).data;
-	if (target.role === "backup") {
-		return backup ? <BackupMark status={backup.status} /> : null;
+/** How the Remote Library stands, at the end of its row. */
+function RemoteMark({ state }: { state: RemoteState }) {
+	const text = remoteStateText(state);
+	switch (state.kind) {
+		case "syncing":
+			return (
+				<span
+					role="img"
+					aria-label={text}
+					data-hint={text}
+					className="block size-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none"
+				/>
+			);
+		case "needsYou":
+			return (
+				<span data-hint={text} className="text-warning">
+					<span aria-hidden="true">{compact(state.count)}</span>
+					<span className="sr-only">{text}</span>
+				</span>
+			);
+		case "reading":
+			return (
+				<Loader2
+					role="img"
+					aria-label={text}
+					className="size-3.5 animate-spin text-muted-foreground motion-reduce:animate-none"
+				/>
+			);
+		case "paused":
+			return <span data-hint={text}>Paused</span>;
+		case "error":
+			return (
+				<span role="img" aria-label={`${text}: ${state.message}`} data-hint={state.message}>
+					<TriangleAlert className="size-3.5 text-destructive" />
+				</span>
+			);
+		case "onTheirOwn":
+			return (
+				<span role="img" aria-label={text} data-hint={text}>
+					<RefreshCw className="size-3.5 text-muted-foreground" />
+				</span>
+			);
+		case "inSync":
+			return (
+				<span role="img" aria-label={text} data-hint={text}>
+					<Check className="size-3.5 text-success" />
+				</span>
+			);
 	}
-	return target.role === null ? "Set up" : <ScanIndicator status={scan} />;
 }
 
-const SCAN_TEXT: Record<DestinationStatus["kind"], string> = {
-	scanning: "Reading the destination…",
-	waiting: "Waiting to be read",
-	error: "Could not be read",
-	upToDate: "Up to date",
-	needsYou: "Needs you",
-	onTheirOwn: "Syncing on its own",
-	changes: "Changes to sync",
-};
-
-/** How the destination compares with the library, from its last background read. */
-function ScanIndicator({ status }: { status: DestinationStatus | null }) {
-	if (status === null || status.kind === "waiting") {
-		return null;
-	}
-	if (status.kind === "scanning") {
-		return (
-			<Loader2
-				role="img"
-				aria-label={SCAN_TEXT.scanning}
-				className="size-3.5 animate-spin text-muted-foreground motion-reduce:animate-none"
-			/>
-		);
-	}
-	if (status.kind === "error") {
-		return (
-			<span
-				role="img"
-				aria-label={`${SCAN_TEXT.error}: ${status.message}`}
-				data-hint={status.message}
-			>
-				<TriangleAlert className="size-3.5 text-destructive" />
-			</span>
-		);
-	}
-	if (status.kind === "upToDate") {
-		return (
-			<span role="img" aria-label={SCAN_TEXT.upToDate} data-hint={SCAN_TEXT.upToDate}>
-				<Check className="size-3.5 text-success" />
-			</span>
-		);
-	}
-	if (status.kind === "needsYou") {
-		return <NeedsYouCount files={status.files} />;
-	}
-	if (status.kind === "onTheirOwn") {
-		return <OnTheirOwn files={status.files} />;
-	}
-	return <PendingChanges toPull={status.toPull} toPush={status.toPush} />;
-}
-
-/** The Remote Library: how many files wait for the user. */
-function NeedsYouCount({ files }: { files: number }) {
-	const hint = `${files.toLocaleString()} ${files === 1 ? "file needs" : "files need"} you`;
-	return (
-		<span data-hint={hint} className="text-warning">
-			{compact(files)}
-			<span className="sr-only"> need you</span>
-		</span>
+/** The Remote Library's row; outside one, the way to share or join a library. */
+function RemoteRow() {
+	const active = Boolean(useRowMatch()({ to: "/remote", fuzzy: true }));
+	const library = useRemoteLibrary();
+	const label = library === null ? "Share a library…" : "Remote Library";
+	const row = (hoverAction?: ReactNode, trailing?: ReactNode) => (
+		<div className={cn("group/row relative", rowClass(active))}>
+			<Link to="/remote" className={cn(rowBase, "outline-none")} {...pageRow(label)}>
+				<Users className="size-4 shrink-0" />
+				<span className="truncate">{label}</span>
+				{trailing && (
+					<RowTrailing className={cn(hoverAction && UNDER_HOVER_END)}>{trailing}</RowTrailing>
+				)}
+			</Link>
+			{hoverAction}
+		</div>
 	);
+	return library ? <JoinedRemoteRow library={library} row={row} /> : row();
 }
 
-/** The Remote Library: changes that sync on their own, with nothing to decide. */
-function OnTheirOwn({ files }: { files: number }) {
-	const hint = `${files.toLocaleString()} ${files === 1 ? "change syncs on its" : "changes sync on their"} own`;
-	return (
-		<span role="img" aria-label={SCAN_TEXT.onTheirOwn} data-hint={hint}>
-			<RefreshCw className="size-3.5 text-muted-foreground" />
-		</span>
-	);
-}
-
-/** What a sync would bring and send. */
-function PendingChanges({ toPull, toPush }: { toPull: number; toPush: number }) {
-	const parts = [
-		toPull > 0 && `${toPull.toLocaleString()} to pull`,
-		toPush > 0 && `${toPush.toLocaleString()} to push`,
-	].filter(Boolean);
-	return (
-		<span data-hint={parts.join(", ")} className="flex items-center gap-1.5">
-			{toPull > 0 && <span className="text-success">↓{compact(toPull)}</span>}
-			{toPush > 0 && <span className="text-primary">↑{compact(toPush)}</span>}
-		</span>
-	);
-}
-
-function ExportItems({ rows }: { rows: GroupRows }) {
+function JoinedRemoteRow({
+	library,
+	row,
+}: {
+	library: JoinedLibrary;
+	row: (hoverAction: ReactNode, trailing: ReactNode) => ReactNode;
+}) {
 	const navigate = useNavigate();
-	const matchRoute = useRowMatch();
-	const scans = useSyncScans().data;
+	const state = useRemoteState();
+	const syncNow = useSyncLibraryNow();
+	const setAuto = useSetLibraryAuto();
 	const paused = useLibrarySyncStatus().data?.auto === false;
-	const targets = useSyncTargets().data ?? [];
-	const progress = useSyncProgress();
-	const syncing = new Set([...progress.values()].map((p) => p.targetId));
-	const { start } = useSyncActions();
+	const hasFiles = useDevice().songs === "folder";
+	const target = library.place?.kind === "target" ? library.place.target : null;
+	return (
+		<RowMenu
+			label="Remote Library"
+			items={[
+				{ label: "Open", icon: <ArrowRight />, onSelect: () => void navigate({ to: "/remote" }) },
+				{
+					label: "Sync now",
+					icon: <RefreshCw />,
+					disabled: syncNow.isPending,
+					onSelect: () => syncNow.mutate(),
+				},
+				...(target && hasFiles
+					? [
+							{
+								label: "Review before syncing…",
+								icon: <ListChecks />,
+								onSelect: () => void navigate({ to: "/remote", search: { review: "both" } }),
+							},
+						]
+					: []),
+				...(target
+					? [
+							{
+								label: "Browse files",
+								icon: <FolderOpen />,
+								onSelect: () => void navigate({ to: "/files", search: { target: target.id } }),
+							},
+						]
+					: []),
+				...(hasFiles
+					? [
+							{
+								label: paused ? "Resume on this device" : "Pause on this device",
+								icon: paused ? <Play /> : <Pause />,
+								disabled: setAuto.isPending,
+								onSelect: () => setAuto.mutate(paused),
+							},
+						]
+					: []),
+			]}
+		>
+			{row(
+				target && <BrowseButton target={target.id} label="the Remote Library" />,
+				<RemoteMark state={state} />,
+			)}
+		</RowMenu>
+	);
+}
+
+/** How a Backup stands, at the end of its row; "Set up" while nobody chose what the folder is for. */
+function BackupState({ target }: { target: SyncTarget }) {
+	const backup = useBackup(target.id).data;
+	if (target.role === null) {
+		return "Set up";
+	}
+	return backup ? <BackupMark status={backup.status} /> : null;
+}
+
+function BackupItems({ rows, openId }: { rows: GroupRows; openId: number | null }) {
+	const navigate = useNavigate();
+	const backups = (useSyncTargets().data ?? []).filter((t) => t.role !== "remoteLibrary");
 	const backupNow = useBackupNow();
-	const matchTarget = matchRoute({ to: "/export/$targetId", fuzzy: true });
 	// Off its page once it is gone.
 	const removal = useRemoveDestination((t) => {
-		if (matchTarget && Number(matchTarget.targetId) === t.id) {
-			void navigate({ to: "/export" });
+		if (openId === t.id) {
+			void navigate({ to: "/backups" });
 		}
 	});
 	return (
 		<>
-			{rowsShown(
-				rows,
-				targets,
-				(t) => matchTarget !== false && Number(matchTarget.targetId) === t.id,
-			).map((t) => {
-				const status = destinationStatus(scans, t.id, paused);
-				const open = () => void navigate({ to: "/export/$targetId", params: { targetId: t.id } });
+			{rowsShown(rows, backups, (t) => openId === t.id).map((t) => {
+				const open = () => void navigate({ to: "/backups/$targetId", params: { targetId: t.id } });
 				return (
 					<RowMenu
 						key={t.id}
@@ -349,16 +337,6 @@ function ExportItems({ rows }: { rows: GroupRows }) {
 								icon: <FolderOpen />,
 								onSelect: () => void navigate({ to: "/files", search: { target: t.id } }),
 							},
-							...(t.role === "remoteLibrary"
-								? [
-										{
-											label: "Sync…",
-											icon: <RefreshCw />,
-											disabled: syncing.size > 0,
-											onSelect: () => start("sync", [t.id]),
-										},
-									]
-								: []),
 							...(t.role === "backup"
 								? [
 										{
@@ -370,7 +348,7 @@ function ExportItems({ rows }: { rows: GroupRows }) {
 								: []),
 							"separator",
 							{
-								label: "Remove destination…",
+								label: "Remove…",
 								icon: <Trash2 />,
 								destructive: true,
 								disabled: removal.busy,
@@ -382,21 +360,9 @@ function ExportItems({ rows }: { rows: GroupRows }) {
 							brand={t.service.kind === "r2" ? "cloudflare" : "tailscale"}
 							label={targetShortName(t)}
 							title={`${t.machine}: ${t.path.join(" / ") || "bucket root"}`}
-							// The URL holds the id as text; compare it as a number.
-							active={matchTarget !== false && Number(matchTarget.targetId) === t.id}
+							active={openId === t.id}
 							hoverAction={<BrowseButton target={t.id} label={targetShortName(t)} />}
-							shared={t.role === "remoteLibrary"}
-							trailing={
-								syncing.has(t.id) ? (
-									<span
-										role="img"
-										aria-label="Syncing"
-										className="block size-2 animate-pulse rounded-full bg-primary"
-									/>
-								) : (
-									<TargetState target={t} scan={status} />
-								)
-							}
+							trailing={<BackupState target={t} />}
 							onOpen={open}
 						/>
 					</RowMenu>
@@ -407,58 +373,54 @@ function ExportItems({ rows }: { rows: GroupRows }) {
 	);
 }
 
-/** Items with the same name on two sides, with their count; opens them in Settings. */
-function ClashesRow() {
-	const count = useClashes().data?.length ?? 0;
-	const inLibrary = useSyncTargets().data?.some((t) => t.role === "remoteLibrary") ?? false;
-	if (!inLibrary || count === 0) {
+/** Backups with each one folded under them. A device that streams its songs makes none. */
+function BackupsGroup() {
+	const navigate = useNavigate();
+	const [closed, setClosed] = useStoredFlag("manplay.sidebar.backupsClosed");
+	const onPage = useRowMatch()({ to: "/backups/$targetId" });
+	// The URL holds the id as text; compare it as a number.
+	const openId = onPage === false ? null : Number(onPage.targetId);
+	const rows = groupRows(!closed, openId !== null);
+	if (useDevice().songs === "streamed") {
 		return null;
 	}
 	return (
-		<div className={rowClass(false)}>
-			{/* Lands on the clashes themselves, far down the Library settings, not at their top. */}
-			<Link
-				to="/settings"
-				search={{ section: "library" }}
-				hash={CLASHES_ANCHOR}
-				className={cn(rowBase, "text-left outline-none")}
-			>
-				<TriangleAlert className="size-4 shrink-0 text-warning" />
-				<span className="truncate">Clashes</span>
-				<RowTrailing>
-					<span className="text-warning">{compact(count)}</span>
-				</RowTrailing>
-			</Link>
-		</div>
+		<>
+			<GroupHeading
+				to="/backups"
+				label="Backups"
+				icon={<Archive />}
+				open={!closed}
+				shown={rows !== "none"}
+				onToggle={() => setClosed(!closed)}
+				action={
+					<AddButton
+						label="New Backup"
+						tour="backup-add"
+						onClick={() => void navigate({ to: "/backups/add", search: {} })}
+						className={HOVER_ACTION}
+					/>
+				}
+			/>
+			<BackupItems rows={rows} openId={openId} />
+		</>
 	);
 }
 
-/**
- * Import and Export with their sources and destinations folded under them, and pull, push and
- * sync on the heading. Choosing a source or destination opens its page.
- */
-export function SidebarSync() {
+function ImportGroup() {
 	const navigate = useNavigate();
 	const addFolder = useAddImportFolder();
-	const [importClosed, setImportClosed] = useStoredFlag("manplay.sidebar.importClosed");
-	const [exportClosed, setExportClosed] = useStoredFlag("manplay.sidebar.exportClosed");
-	const matchRoute = useRowMatch();
-	const importRows = groupRows(!importClosed, Boolean(matchRoute({ to: "/import/$folderId" })));
-	const exportRows = groupRows(
-		!exportClosed,
-		Boolean(matchRoute({ to: "/export/$targetId", fuzzy: true })),
-	);
+	const [closed, setClosed] = useStoredFlag("manplay.sidebar.importClosed");
+	const rows = groupRows(!closed, Boolean(useRowMatch()({ to: "/import/$folderId" })));
 	return (
-		<section {...LIST_GROUP} className="space-y-0.5">
-			<SectionLabel action={<QuickActions />}>Sync</SectionLabel>
-			<ClashesRow />
+		<>
 			<GroupHeading
 				to="/import"
 				label="Import"
 				icon={<Download />}
-				open={!importClosed}
-				shown={importRows !== "none"}
-				onToggle={() => setImportClosed(!importClosed)}
+				open={!closed}
+				shown={rows !== "none"}
+				onToggle={() => setClosed(!closed)}
 				action={
 					<AddButton
 						label="Add import folder"
@@ -472,24 +434,22 @@ export function SidebarSync() {
 					/>
 				}
 			/>
-			<ImportItems rows={importRows} />
-			<GroupHeading
-				to="/export"
-				label="Export"
-				icon={<Upload />}
-				open={!exportClosed}
-				shown={exportRows !== "none"}
-				onToggle={() => setExportClosed(!exportClosed)}
-				action={
-					<AddButton
-						label="Add destination"
-						tour="destination-add"
-						onClick={() => void navigate({ to: "/export/add", search: {} })}
-						className={HOVER_ACTION}
-					/>
-				}
-			/>
-			<ExportItems rows={exportRows} />
+			<ImportItems rows={rows} />
+		</>
+	);
+}
+
+/**
+ * Everything that moves songs between this device and somewhere else: the Remote Library, the
+ * Backups and the folders songs are imported from. Each row says how it stands and opens its page.
+ */
+export function SidebarSync() {
+	return (
+		<section {...LIST_GROUP} className="space-y-0.5">
+			<SectionLabel>Sync</SectionLabel>
+			<RemoteRow />
+			<BackupsGroup />
+			<ImportGroup />
 		</section>
 	);
 }

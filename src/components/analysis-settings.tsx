@@ -247,7 +247,8 @@ function RunControls({
 	);
 }
 
-function KeyFormatPicker({
+/** The notation keys are written in, as a pair of buttons. */
+export function KeyFormatPicker({
 	settings,
 	onChange,
 }: {
@@ -342,6 +343,22 @@ function FileTags({
 	);
 }
 
+export function ReplaceEditsSwitch({
+	settings,
+	onChange,
+}: {
+	settings: AnalysisSettingsValue;
+	onChange: (s: AnalysisSettingsValue) => void;
+}) {
+	return (
+		<Switch
+			label="Re-analysis replaces BPM, keys and beat grids set by hand"
+			checked={settings.replaceEdits}
+			onChange={(on) => onChange({ ...settings, replaceEdits: on })}
+		/>
+	);
+}
+
 /** Whether re-analysis may replace BPM, keys and grids set by hand. Off unless chosen. */
 function HandEdits({ edited }: { edited: number }) {
 	const settings = useAnalysisSettings();
@@ -357,11 +374,7 @@ function HandEdits({ edited }: { edited: number }) {
 					label={<LibraryWideLabel>Re-analysis replaces hand edits</LibraryWideLabel>}
 					title="Off: BPM, key and beat grids you set by hand survive re-analysis. Right-click a song to discard its edits."
 				>
-					<Switch
-						label="Re-analysis replaces BPM, keys and beat grids set by hand"
-						checked={current.replaceEdits}
-						onChange={(on) => setSettings.mutate({ ...current, replaceEdits: on })}
-					/>
+					<ReplaceEditsSwitch settings={current} onChange={(s) => setSettings.mutate(s)} />
 				</SettingRow>
 			</SettingRows>
 		</Section>

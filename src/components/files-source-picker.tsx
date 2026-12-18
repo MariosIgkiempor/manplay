@@ -146,7 +146,7 @@ export function FilesSourcePicker({
 					</MenuRadioItem>
 					<MenuGroup>
 						<MenuGroupLabel className="px-2 pt-2.5 pb-1 text-muted-foreground text-xs">
-							Destinations
+							Remote Library and Backups
 						</MenuGroupLabel>
 						{targets.map((t) => (
 							<MenuRadioItem

@@ -1,6 +1,5 @@
 import {
 	Archive,
-	ArchiveRestore,
 	CircleCheck,
 	Clock,
 	FileQuestion,
@@ -16,12 +15,7 @@ import { FrameSection } from "#/components/frame.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { PullReview } from "#/components/pull-review.tsx";
-import {
-	AsideSongs,
-	RestoreLibrary,
-	RestoreProgress,
-	TakeOverButton,
-} from "#/components/restore.tsx";
+import { RestoreProgress, TakeOverButton } from "#/components/restore.tsx";
 import { SettingRow } from "#/components/setting-row.tsx";
 import { StatusIcon } from "#/components/status-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -256,7 +250,7 @@ function StreamedRow({ count }: { count: number }) {
 				<SettingLabel
 					icon={<Radio />}
 					title={`${songs(count)} not included`}
-					hint="Streamed from the shared library: this device has no file to copy."
+					hint="Streamed from the Remote Library: this device has no file to copy."
 				/>
 			}
 		>
@@ -290,75 +284,38 @@ function ForeignRow({ run, onBringIn }: { run: BackupRun | null; onBringIn: () =
 	);
 }
 
-/** The two ways back from a Backup. Nothing else on this page changes the library. */
-function RestoreRow({
-	disabled,
-	onSong,
-	onLibrary,
-}: {
-	disabled: boolean;
-	onSong: () => void;
-	onLibrary: () => void;
-}) {
-	return (
-		<SettingRow
-			label={
-				<SettingLabel
-					icon={<ArchiveRestore />}
-					title="Restore"
-					hint="One song it replaced or removed, or your whole library as it was on a day"
-				/>
-			}
-		>
-			<Button size="sm" variant="outline" disabled={disabled} onClick={onSong}>
-				A song…
-			</Button>
-			<Button size="sm" variant="outline" disabled={disabled} onClick={onLibrary}>
-				Whole library…
-			</Button>
-		</SettingRow>
-	);
-}
-
-/** What the page shows in place of how the Backup stands, once asked for. */
-type Open = "bringIn" | "song" | "library";
-
-/** A Backup's page: how it stands, what it holds, and what it leaves to the user. */
+/** A Backup's first tab: how it stands, what it holds, and what it leaves to the user. */
 export function BackupPanel({
 	target,
 	onSettings,
+	children,
 }: {
 	target: SyncTarget;
 	/** Goes to where the folder and its key are set. */
 	onSettings: () => void;
+	/** Under how it stands, e.g. its runs; not while something else takes the tab over. */
+	children?: ReactNode;
 }) {
 	const backup = useBackup(target.id);
 	const librarySize = useTracks().data?.length;
 	const rescan = useSyncRescan();
 	const backupNow = useBackupNow();
 	const restore = useRestore().data;
-	const [open, setOpen] = useState<Open | null>(null);
-	const close = () => setOpen(null);
+	const [bringingIn, setBringingIn] = useState(false);
 	const bringIn = () => {
 		rescan.mutate([target.id]);
-		setOpen("bringIn");
+		setBringingIn(true);
 	};
 	if (restore && restore.restore?.targetId === target.id) {
 		return <RestoreProgress view={restore} />;
 	}
-	if (open === "library") {
-		return <RestoreLibrary target={target} onCancel={close} />;
-	}
-	if (open === "song") {
-		return <AsideSongs target={target} onBack={close} />;
-	}
-	if (open === "bringIn") {
+	if (bringingIn) {
 		return (
 			<section aria-label="Bring songs into your library" className="space-y-3">
 				<PullReview
 					targetId={target.id}
 					onDone={() => {
-						close();
+						setBringingIn(false);
 						backupNow.mutate(target.id);
 					}}
 				/>
@@ -381,16 +338,12 @@ export function BackupPanel({
 							<LastRunRow run={view.lastRun} />
 							<StreamedRow count={view.streamedNotIncluded} />
 							<ForeignRow run={view.lastRun} onBringIn={bringIn} />
-							<RestoreRow
-								disabled={(restore?.restore ?? null) !== null}
-								onSong={() => setOpen("song")}
-								onLibrary={() => setOpen("library")}
-							/>
 						</FrameSection>
 						{view.lastRun && view.lastRun.failed > 0 && (
 							<FailureList messages={view.lastRun.errors} total={view.lastRun.failed} />
 						)}
 						{backupNow.isError && <ErrorLine>{String(backupNow.error)}</ErrorLine>}
+						{children}
 					</div>
 				)
 			}

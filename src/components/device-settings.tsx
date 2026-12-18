@@ -1,6 +1,5 @@
 import { useEffect, useId, useState } from "react";
 import { FieldRow } from "#/components/frame.tsx";
-import { ForEveryone } from "#/components/library-wide.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { MoreInfo } from "#/components/ui/facts.tsx";
 import { Input } from "#/components/ui/input.tsx";
@@ -27,8 +26,8 @@ export function DeviceNameRow() {
 			htmlFor={inputId}
 			description={
 				<>
-					Your name to other members{" "}
-					<MoreInfo hint="How other members see this device. Empty uses the device's own name." />
+					How members of a Remote Library and your Backups name this device{" "}
+					<MoreInfo hint="Empty uses the device's own name." />
 				</>
 			}
 		>
@@ -72,7 +71,11 @@ export function LibraryNameRow() {
 		}
 	};
 	return (
-		<FieldRow label="Library name" htmlFor={inputId} description={<ForEveryone library={name} />}>
+		<FieldRow
+			label="Library name"
+			htmlFor={inputId}
+			description="What every member sees, under Remote Library."
+		>
 			<Input
 				id={inputId}
 				value={draft}

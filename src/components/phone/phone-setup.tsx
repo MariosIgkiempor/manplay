@@ -8,7 +8,7 @@ import { Button } from "#/components/ui/button.tsx";
 import { libsyncInspect, openInApp, type SyncTarget, targetName } from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
 import { WELL, WELL_ROWS } from "#/lib/page-layout.ts";
-import { useJoinLibrary, useSyncTargets } from "#/lib/queries.ts";
+import { LIBRARY_INSPECT_KEY, useJoinLibrary, useSyncTargets } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
 
 type Service = "tailscale" | "r2";
@@ -71,7 +71,7 @@ function Step({
 function Join({ target, onBack }: { target: SyncTarget; onBack: () => void }) {
 	const join = useJoinLibrary();
 	const found = useQuery({
-		queryKey: ["library-inspect", target.id],
+		queryKey: [...LIBRARY_INSPECT_KEY, target.id],
 		queryFn: () => libsyncInspect(target.id),
 		retry: false,
 	});
@@ -97,7 +97,8 @@ function Join({ target, onBack }: { target: SyncTarget; onBack: () => void }) {
 					title="Share your library from a computer first"
 					action={<Button onClick={() => void found.refetch()}>Look again</Button>}
 				>
-					In manplay on the computer: Settings, Library, Shared library. Choose this same folder.
+					In manplay on the computer, open Remote Library and press Start a library. Choose this
+					same folder.
 				</EmptyState>
 			</Step>
 		);

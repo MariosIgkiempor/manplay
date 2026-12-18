@@ -104,8 +104,8 @@ export function confirmStreamOnly(count: number): Promise<boolean> {
 		title: `Stream ${what} only?`,
 		lines: [
 			`${count === 1 ? "Its file goes" : "Their files go"} to the ${TRASH}.`,
-			"The songs stay in the library and play from the shared library's destination.",
-			"A song the destination does not have yet is left kept.",
+			"The songs stay in the library and play from the Remote Library.",
+			"A song the Remote Library does not have yet is left kept.",
 		],
 		confirmLabel: "Stream only",
 		destructive: true,

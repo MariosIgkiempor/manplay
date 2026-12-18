@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
 	addSearchSchema,
 	folderParamsSchema,
-	syncSearchSchema,
+	remoteAddSearchSchema,
+	remoteSearchSchema,
 	targetParamsSchema,
-	targetSearchSchema,
 	usbSearchSchema,
 } from "#/lib/place-routes.ts";
 
@@ -70,29 +70,30 @@ describe("addSearchSchema", () => {
 	});
 });
 
-describe("targetSearchSchema", () => {
+describe("remoteSearchSchema", () => {
 	it.each([
-		{ raw: {}, mode: undefined },
-		{ raw: { mode: "both" }, mode: "both" },
-		{ raw: { mode: "pull" }, mode: "pull" },
-		{ raw: { mode: "push" }, mode: "push" },
-		{ raw: { mode: "sideways" }, mode: undefined },
-		{ raw: { mode: 2 }, mode: undefined },
-	])("reads $raw as $mode", ({ raw, mode }) => {
-		expect(targetSearchSchema.parse(raw).mode).toBe(mode);
+		{ raw: {}, expected: { tab: undefined, review: undefined } },
+		{ raw: { tab: "members" }, expected: { tab: "members", review: undefined } },
+		{ raw: { tab: "settings" }, expected: { tab: "settings", review: undefined } },
+		{ raw: { tab: "clashes" }, expected: { tab: undefined, review: undefined } },
+		{ raw: { review: "both" }, expected: { tab: undefined, review: "both" } },
+		{ raw: { review: "pull" }, expected: { tab: undefined, review: "pull" } },
+		{ raw: { review: "push" }, expected: { tab: undefined, review: "push" } },
+		{ raw: { review: "sideways" }, expected: { tab: undefined, review: undefined } },
+		{ raw: { review: 2 }, expected: { tab: undefined, review: undefined } },
+	])("reads $raw", ({ raw, expected }) => {
+		expect(remoteSearchSchema.parse(raw)).toEqual(expected);
 	});
 });
 
-describe("syncSearchSchema", () => {
+describe("remoteAddSearchSchema", () => {
 	it.each([
-		{ raw: {}, expected: { mode: undefined, ids: undefined } },
-		{ raw: { mode: "pull", ids: [1, 2] }, expected: { mode: "pull", ids: [1, 2] } },
-		{ raw: { ids: ["3"] }, expected: { mode: undefined, ids: [3] } },
-		{ raw: { mode: "nope", ids: [1] }, expected: { mode: undefined, ids: [1] } },
-		{ raw: { ids: [0] }, expected: { mode: undefined, ids: undefined } },
-		{ raw: { ids: [1.5] }, expected: { mode: undefined, ids: undefined } },
-		{ raw: { ids: "all" }, expected: { mode: undefined, ids: undefined } },
+		{ raw: {}, expected: { intent: "start", service: undefined } },
+		{ raw: { intent: "join" }, expected: { intent: "join", service: undefined } },
+		{ raw: { intent: "join", service: "r2" }, expected: { intent: "join", service: "r2" } },
+		{ raw: { intent: "sell" }, expected: { intent: "start", service: undefined } },
+		{ raw: { service: "dropbox" }, expected: { intent: "start", service: undefined } },
 	])("reads $raw", ({ raw, expected }) => {
-		expect(syncSearchSchema.parse(raw)).toEqual(expected);
+		expect(remoteAddSearchSchema.parse(raw)).toEqual(expected);
 	});
 });

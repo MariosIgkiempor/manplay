@@ -7,7 +7,7 @@ import {
 	type PlaceKey,
 	type PlaceOption,
 	type PlaceSection,
-	useExportPlaces,
+	useBackupPlaces,
 	useGearPlaces,
 	useImportPlaces,
 } from "#/lib/places.ts";
@@ -18,13 +18,17 @@ const item =
 /** What a section's crumb says, and the overview its menu opens with. */
 const SECTIONS: Record<
 	PlaceSection,
-	{ title: string; others: string; overview: { to: "/import" | "/export" | "/usb"; label: string } }
+	{
+		title: string;
+		others: string;
+		overview: { to: "/import" | "/backups" | "/usb"; label: string };
+	}
 > = {
 	import: { title: "Import", others: "sources", overview: { to: "/import", label: "All sources" } },
-	export: {
-		title: "Export",
-		others: "destinations",
-		overview: { to: "/export", label: "All destinations" },
+	backups: {
+		title: "Backups",
+		others: "Backups",
+		overview: { to: "/backups", label: "All Backups" },
 	},
 	gear: {
 		title: "DJ gear",
@@ -36,14 +40,14 @@ const SECTIONS: Record<
 function useSectionPlaces(section: PlaceSection): PlaceOption[] {
 	const places = {
 		import: useImportPlaces(),
-		export: useExportPlaces(),
+		backups: useBackupPlaces(),
 		gear: useGearPlaces(),
 	};
 	return places[section];
 }
 
 /**
- * `Export ▾` (or `Import ▾`, `DJ gear ▾`) above a place's title: one menu to the section's
+ * `Backups ▾` (or `Import ▾`, `DJ gear ▾`) above a place's title: one menu to the section's
  * overview or a sibling. The page's own name is its title, so the crumb doesn't repeat it.
  */
 export function PlaceCrumb({ section, current }: { section: PlaceSection; current: PlaceKey }) {
@@ -79,15 +83,15 @@ export function PlaceCrumb({ section, current }: { section: PlaceSection; curren
 							{p.key === current && <Check className="size-3.5 text-primary" />}
 						</MenuItem>
 					))}
-					{section === "export" && (
+					{section === "backups" && (
 						<>
 							{places.length > 0 && <MenuSeparator className="-mx-1 my-1 h-px bg-border" />}
 							<MenuItem
 								className={item}
-								onSelect={() => void navigate({ to: "/export/add", search: {} })}
+								onSelect={() => void navigate({ to: "/backups/add", search: {} })}
 							>
 								<Plus className="size-4 text-muted-foreground" />
-								<span className="flex-1">Add destination…</span>
+								<span className="flex-1">New Backup…</span>
 								{current === "add" && <Check className="size-3.5 text-primary" />}
 							</MenuItem>
 						</>

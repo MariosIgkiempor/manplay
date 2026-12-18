@@ -4,8 +4,8 @@ import { type ReactNode, useState } from "react";
 import { Shell } from "#/components/app-shell.tsx";
 import { AutoRefresh } from "#/components/auto-refresh.tsx";
 import { DeviceGate } from "#/components/device-gate.tsx";
+import { FolderLibraryWatch } from "#/components/join-library.tsx";
 import { NewerLibraryGate } from "#/components/newer-library-gate.tsx";
-import { FolderLibraryWatch } from "#/components/shared-library.tsx";
 import { StatusBarHost, StatusScopeProvider } from "#/components/status-bar.tsx";
 import { StatusNotices } from "#/components/status-notices.tsx";
 import { SyncScanEvents } from "#/components/sync-scan-events.tsx";
@@ -17,7 +17,6 @@ import { DetailProvider } from "#/context/detail-provider.tsx";
 import { JobsProvider } from "#/context/jobs-provider.tsx";
 import { PlayerProvider } from "#/context/player-provider.tsx";
 import { SaveSlotContext } from "#/context/status-context.ts";
-import { SyncActionsProvider } from "#/context/sync-actions-provider.tsx";
 import { SyncProgressProvider } from "#/context/sync-progress-provider.tsx";
 import { UndoProvider } from "#/context/undo-provider.tsx";
 import { themeBootScript } from "#/lib/theme.ts";
@@ -65,28 +64,26 @@ function RootDocument({ children }: { children: ReactNode }) {
 									<JobsProvider>
 										<UndoProvider>
 											<DetailProvider>
-												<SyncActionsProvider>
-													<StatusScopeProvider>
-														<StatusSlotContext.Provider value={statusSlot}>
-															<SaveSlotContext.Provider value={saveSlot}>
-																<AutoRefresh />
-																<SyncScanEvents />
-																<FolderLibraryWatch />
-																<TutorialLaunch />
-																<TutorialSandboxLayer />
-																<TutorialCrossing />
-																<Shell>{children}</Shell>
-																{!phone && (
-																	<StatusBarHost
-																		setSlot={setStatusSlot}
-																		setSaveSlot={setSaveSlot}
-																		notices={<StatusNotices />}
-																	/>
-																)}
-															</SaveSlotContext.Provider>
-														</StatusSlotContext.Provider>
-													</StatusScopeProvider>
-												</SyncActionsProvider>
+												<StatusScopeProvider>
+													<StatusSlotContext.Provider value={statusSlot}>
+														<SaveSlotContext.Provider value={saveSlot}>
+															<AutoRefresh />
+															<SyncScanEvents />
+															<FolderLibraryWatch />
+															<TutorialLaunch />
+															<TutorialSandboxLayer />
+															<TutorialCrossing />
+															<Shell>{children}</Shell>
+															{!phone && (
+																<StatusBarHost
+																	setSlot={setStatusSlot}
+																	setSaveSlot={setSaveSlot}
+																	notices={<StatusNotices />}
+																/>
+															)}
+														</SaveSlotContext.Provider>
+													</StatusSlotContext.Provider>
+												</StatusScopeProvider>
 											</DetailProvider>
 										</UndoProvider>
 									</JobsProvider>

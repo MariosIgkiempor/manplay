@@ -21,14 +21,16 @@ import { Route as RekordboxRouteImport } from './routes/rekordbox'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SyncRouteImport } from './routes/sync'
 import { Route as UsbRouteImport } from './routes/usb'
-import { Route as ExportIndexRouteImport } from './routes/export.index'
-import { Route as ExportTargetIdRouteImport } from './routes/export.$targetId'
-import { Route as ExportAddRouteImport } from './routes/export.add'
-import { Route as ExportSyncRouteImport } from './routes/export.sync'
+import { Route as BackupsIndexRouteImport } from './routes/backups.index'
+import { Route as BackupsTargetIdRouteImport } from './routes/backups.$targetId'
+import { Route as BackupsAddRouteImport } from './routes/backups.add'
+import { Route as ExportSplatRouteImport } from './routes/export.$'
 import { Route as ImportIndexRouteImport } from './routes/import.index'
 import { Route as ImportFolderIdRouteImport } from './routes/import.$folderId'
 import { Route as PlaylistsIndexRouteImport } from './routes/playlists.index'
 import { Route as PlaylistsIdRouteImport } from './routes/playlists.$id'
+import { Route as RemoteIndexRouteImport } from './routes/remote.index'
+import { Route as RemoteAddRouteImport } from './routes/remote.add'
 import { Route as SmartIdRouteImport } from './routes/smart.$id'
 import { Route as TagsIndexRouteImport } from './routes/tags.index'
 import { Route as TagsSplatRouteImport } from './routes/tags.$'
@@ -93,24 +95,24 @@ const UsbRoute = UsbRouteImport.update({
   path: '/usb',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ExportIndexRoute = ExportIndexRouteImport.update({
-  id: '/export/',
-  path: '/export/',
+const BackupsIndexRoute = BackupsIndexRouteImport.update({
+  id: '/backups/',
+  path: '/backups/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ExportTargetIdRoute = ExportTargetIdRouteImport.update({
-  id: '/export/$targetId',
-  path: '/export/$targetId',
+const BackupsTargetIdRoute = BackupsTargetIdRouteImport.update({
+  id: '/backups/$targetId',
+  path: '/backups/$targetId',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ExportAddRoute = ExportAddRouteImport.update({
-  id: '/export/add',
-  path: '/export/add',
+const BackupsAddRoute = BackupsAddRouteImport.update({
+  id: '/backups/add',
+  path: '/backups/add',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ExportSyncRoute = ExportSyncRouteImport.update({
-  id: '/export/sync',
-  path: '/export/sync',
+const ExportSplatRoute = ExportSplatRouteImport.update({
+  id: '/export/$',
+  path: '/export/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ImportIndexRoute = ImportIndexRouteImport.update({
@@ -131,6 +133,16 @@ const PlaylistsIndexRoute = PlaylistsIndexRouteImport.update({
 const PlaylistsIdRoute = PlaylistsIdRouteImport.update({
   id: '/playlists/$id',
   path: '/playlists/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RemoteIndexRoute = RemoteIndexRouteImport.update({
+  id: '/remote/',
+  path: '/remote/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RemoteAddRoute = RemoteAddRouteImport.update({
+  id: '/remote/add',
+  path: '/remote/add',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SmartIdRoute = SmartIdRouteImport.update({
@@ -162,16 +174,18 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/sync': typeof SyncRoute
   '/usb': typeof UsbRoute
-  '/export/$targetId': typeof ExportTargetIdRoute
-  '/export/add': typeof ExportAddRoute
-  '/export/sync': typeof ExportSyncRoute
+  '/backups/$targetId': typeof BackupsTargetIdRoute
+  '/backups/add': typeof BackupsAddRoute
+  '/export/$': typeof ExportSplatRoute
   '/import/$folderId': typeof ImportFolderIdRoute
   '/playlists/$id': typeof PlaylistsIdRoute
+  '/remote/add': typeof RemoteAddRoute
   '/smart/$id': typeof SmartIdRoute
   '/tags/$': typeof TagsSplatRoute
-  '/export/': typeof ExportIndexRoute
+  '/backups/': typeof BackupsIndexRoute
   '/import/': typeof ImportIndexRoute
   '/playlists/': typeof PlaylistsIndexRoute
+  '/remote/': typeof RemoteIndexRoute
   '/tags/': typeof TagsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -187,16 +201,18 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/sync': typeof SyncRoute
   '/usb': typeof UsbRoute
-  '/export/$targetId': typeof ExportTargetIdRoute
-  '/export/add': typeof ExportAddRoute
-  '/export/sync': typeof ExportSyncRoute
+  '/backups/$targetId': typeof BackupsTargetIdRoute
+  '/backups/add': typeof BackupsAddRoute
+  '/export/$': typeof ExportSplatRoute
   '/import/$folderId': typeof ImportFolderIdRoute
   '/playlists/$id': typeof PlaylistsIdRoute
+  '/remote/add': typeof RemoteAddRoute
   '/smart/$id': typeof SmartIdRoute
   '/tags/$': typeof TagsSplatRoute
-  '/export': typeof ExportIndexRoute
+  '/backups': typeof BackupsIndexRoute
   '/import': typeof ImportIndexRoute
   '/playlists': typeof PlaylistsIndexRoute
+  '/remote': typeof RemoteIndexRoute
   '/tags': typeof TagsIndexRoute
 }
 export interface FileRoutesById {
@@ -213,16 +229,18 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/sync': typeof SyncRoute
   '/usb': typeof UsbRoute
-  '/export/$targetId': typeof ExportTargetIdRoute
-  '/export/add': typeof ExportAddRoute
-  '/export/sync': typeof ExportSyncRoute
+  '/backups/$targetId': typeof BackupsTargetIdRoute
+  '/backups/add': typeof BackupsAddRoute
+  '/export/$': typeof ExportSplatRoute
   '/import/$folderId': typeof ImportFolderIdRoute
   '/playlists/$id': typeof PlaylistsIdRoute
+  '/remote/add': typeof RemoteAddRoute
   '/smart/$id': typeof SmartIdRoute
   '/tags/$': typeof TagsSplatRoute
-  '/export/': typeof ExportIndexRoute
+  '/backups/': typeof BackupsIndexRoute
   '/import/': typeof ImportIndexRoute
   '/playlists/': typeof PlaylistsIndexRoute
+  '/remote/': typeof RemoteIndexRoute
   '/tags/': typeof TagsIndexRoute
 }
 export interface FileRouteTypes {
@@ -240,16 +258,18 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sync'
     | '/usb'
-    | '/export/$targetId'
-    | '/export/add'
-    | '/export/sync'
+    | '/backups/$targetId'
+    | '/backups/add'
+    | '/export/$'
     | '/import/$folderId'
     | '/playlists/$id'
+    | '/remote/add'
     | '/smart/$id'
     | '/tags/$'
-    | '/export/'
+    | '/backups/'
     | '/import/'
     | '/playlists/'
+    | '/remote/'
     | '/tags/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -265,16 +285,18 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sync'
     | '/usb'
-    | '/export/$targetId'
-    | '/export/add'
-    | '/export/sync'
+    | '/backups/$targetId'
+    | '/backups/add'
+    | '/export/$'
     | '/import/$folderId'
     | '/playlists/$id'
+    | '/remote/add'
     | '/smart/$id'
     | '/tags/$'
-    | '/export'
+    | '/backups'
     | '/import'
     | '/playlists'
+    | '/remote'
     | '/tags'
   id:
     | '__root__'
@@ -290,16 +312,18 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sync'
     | '/usb'
-    | '/export/$targetId'
-    | '/export/add'
-    | '/export/sync'
+    | '/backups/$targetId'
+    | '/backups/add'
+    | '/export/$'
     | '/import/$folderId'
     | '/playlists/$id'
+    | '/remote/add'
     | '/smart/$id'
     | '/tags/$'
-    | '/export/'
+    | '/backups/'
     | '/import/'
     | '/playlists/'
+    | '/remote/'
     | '/tags/'
   fileRoutesById: FileRoutesById
 }
@@ -316,16 +340,18 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   SyncRoute: typeof SyncRoute
   UsbRoute: typeof UsbRoute
-  ExportTargetIdRoute: typeof ExportTargetIdRoute
-  ExportAddRoute: typeof ExportAddRoute
-  ExportSyncRoute: typeof ExportSyncRoute
+  BackupsTargetIdRoute: typeof BackupsTargetIdRoute
+  BackupsAddRoute: typeof BackupsAddRoute
+  ExportSplatRoute: typeof ExportSplatRoute
   ImportFolderIdRoute: typeof ImportFolderIdRoute
   PlaylistsIdRoute: typeof PlaylistsIdRoute
+  RemoteAddRoute: typeof RemoteAddRoute
   SmartIdRoute: typeof SmartIdRoute
   TagsSplatRoute: typeof TagsSplatRoute
-  ExportIndexRoute: typeof ExportIndexRoute
+  BackupsIndexRoute: typeof BackupsIndexRoute
   ImportIndexRoute: typeof ImportIndexRoute
   PlaylistsIndexRoute: typeof PlaylistsIndexRoute
+  RemoteIndexRoute: typeof RemoteIndexRoute
   TagsIndexRoute: typeof TagsIndexRoute
 }
 
@@ -415,32 +441,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UsbRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/export/': {
-      id: '/export/'
-      path: '/export'
-      fullPath: '/export/'
-      preLoaderRoute: typeof ExportIndexRouteImport
+    '/backups/': {
+      id: '/backups/'
+      path: '/backups'
+      fullPath: '/backups/'
+      preLoaderRoute: typeof BackupsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/export/$targetId': {
-      id: '/export/$targetId'
-      path: '/export/$targetId'
-      fullPath: '/export/$targetId'
-      preLoaderRoute: typeof ExportTargetIdRouteImport
+    '/backups/$targetId': {
+      id: '/backups/$targetId'
+      path: '/backups/$targetId'
+      fullPath: '/backups/$targetId'
+      preLoaderRoute: typeof BackupsTargetIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/export/add': {
-      id: '/export/add'
-      path: '/export/add'
-      fullPath: '/export/add'
-      preLoaderRoute: typeof ExportAddRouteImport
+    '/backups/add': {
+      id: '/backups/add'
+      path: '/backups/add'
+      fullPath: '/backups/add'
+      preLoaderRoute: typeof BackupsAddRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/export/sync': {
-      id: '/export/sync'
-      path: '/export/sync'
-      fullPath: '/export/sync'
-      preLoaderRoute: typeof ExportSyncRouteImport
+    '/export/$': {
+      id: '/export/$'
+      path: '/export/$'
+      fullPath: '/export/$'
+      preLoaderRoute: typeof ExportSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/import/': {
@@ -469,6 +495,20 @@ declare module '@tanstack/react-router' {
       path: '/playlists/$id'
       fullPath: '/playlists/$id'
       preLoaderRoute: typeof PlaylistsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/remote/': {
+      id: '/remote/'
+      path: '/remote'
+      fullPath: '/remote/'
+      preLoaderRoute: typeof RemoteIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/remote/add': {
+      id: '/remote/add'
+      path: '/remote/add'
+      fullPath: '/remote/add'
+      preLoaderRoute: typeof RemoteAddRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/smart/$id': {
@@ -508,16 +548,18 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   SyncRoute: SyncRoute,
   UsbRoute: UsbRoute,
-  ExportTargetIdRoute: ExportTargetIdRoute,
-  ExportAddRoute: ExportAddRoute,
-  ExportSyncRoute: ExportSyncRoute,
+  BackupsTargetIdRoute: BackupsTargetIdRoute,
+  BackupsAddRoute: BackupsAddRoute,
+  ExportSplatRoute: ExportSplatRoute,
   ImportFolderIdRoute: ImportFolderIdRoute,
   PlaylistsIdRoute: PlaylistsIdRoute,
+  RemoteAddRoute: RemoteAddRoute,
   SmartIdRoute: SmartIdRoute,
   TagsSplatRoute: TagsSplatRoute,
-  ExportIndexRoute: ExportIndexRoute,
+  BackupsIndexRoute: BackupsIndexRoute,
   ImportIndexRoute: ImportIndexRoute,
   PlaylistsIndexRoute: PlaylistsIndexRoute,
+  RemoteIndexRoute: RemoteIndexRoute,
   TagsIndexRoute: TagsIndexRoute,
 }
 export const routeTree = rootRouteImport

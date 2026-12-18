@@ -146,7 +146,7 @@ export function ConflictChoice({
 			side: "mine",
 			who: "Keep yours",
 			size: action.localSize,
-			result: "Yours replaces the destination copy, which is backed up first.",
+			result: "Yours replaces the copy there, which is backed up first.",
 		},
 		{
 			side: "theirs",

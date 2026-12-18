@@ -21,7 +21,7 @@ import { EmptyState, ErrorLine, Page, Section } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
-import type { DeleteHold, LibraryChange, LibraryChangeBatch } from "#/lib/api.ts";
+import type { DeleteHold, FileRemoval, LibraryChange, LibraryChangeBatch } from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
 import { changedBy, changeFacts, changeTitle } from "#/lib/library-changes.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
@@ -180,6 +180,45 @@ function HeldDeletions({ hold }: { hold: DeleteHold }) {
 	);
 }
 
+/** What waits for a choice: deletions held back for being many at once, and removed songs. */
+export function WaitingForChoice({
+	hold,
+	removals,
+}: {
+	hold: DeleteHold | null;
+	removals: FileRemoval[];
+}) {
+	return (
+		(hold !== null || removals.length > 0) && (
+			<Section title="Waiting for your choice">
+				{hold && <HeldDeletions hold={hold} />}
+				<HeldRemovals removals={removals} />
+			</Section>
+		)
+	);
+}
+
+/** What other devices changed, one entry per sync, newest first, each with Undo. */
+export function ChangeBatches({ batches }: { batches: LibraryChangeBatch[] }) {
+	return (
+		<Section title="Last 30 days">
+			<WellCard rows>
+				{batches.map((batch) => (
+					<BatchRow key={batch.id} batch={batch} />
+				))}
+			</WellCard>
+		</Section>
+	);
+}
+
+export function NoChanges() {
+	return (
+		<EmptyState icon={<ArrowDownToLine />} title="Nothing changed">
+			What other devices change in the shared library shows here for 30 days.
+		</EmptyState>
+	);
+}
+
 /**
  * What other devices changed in the shared library in the last 30 days, one entry per sync, each
  * with Undo; and on top, what waits for a choice: deletions a sync held back because there were
@@ -197,32 +236,12 @@ export function LibraryChanges() {
 			meta={syncs > 0 && <span>{syncs === 1 ? "1 sync" : `${syncs.toLocaleString()} syncs`}</span>}
 		>
 			<Loaded queries={reads} what="the changes">
-				{(batches, status, removals) => {
-					const hold = status.hold ?? null;
+				{(batches, { hold }, removals) => {
 					const waiting = hold !== null || removals.length > 0;
 					return (
 						<div ref={moveCards} className={PAGE_SECTIONS}>
-							{waiting && (
-								<Section title="Waiting for your choice">
-									{hold && <HeldDeletions hold={hold} />}
-									<HeldRemovals removals={removals} />
-								</Section>
-							)}
-							{batches.length === 0 ? (
-								!waiting && (
-									<EmptyState icon={<ArrowDownToLine />} title="Nothing changed">
-										What other devices change in the shared library shows here for 30 days.
-									</EmptyState>
-								)
-							) : (
-								<Section title="Last 30 days">
-									<WellCard rows>
-										{batches.map((batch) => (
-											<BatchRow key={batch.id} batch={batch} />
-										))}
-									</WellCard>
-								</Section>
-							)}
+							<WaitingForChoice hold={hold} removals={removals} />
+							{batches.length > 0 ? <ChangeBatches batches={batches} /> : !waiting && <NoChanges />}
 						</div>
 					);
 				}}

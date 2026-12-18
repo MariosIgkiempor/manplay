@@ -322,7 +322,7 @@ function RestoreForm({
 	);
 }
 
-/** Restoring a whole library from a destination: the form, then how far it is. */
+/** Restoring a whole library from a folder or bucket: the form, then how far it is. */
 export function RestoreLibrary({
 	target,
 	onCancel,
@@ -436,20 +436,15 @@ function AsideRow({ target, song }: { target: SyncTarget; song: Aside }) {
 }
 
 /** The songs a Backup replaced or removed in the last 30 days, each with a way back. */
-export function AsideSongs({ target, onBack }: { target: SyncTarget; onBack: () => void }) {
+function AsideSongs({ target }: { target: SyncTarget }) {
 	const contents = useRestoreContents(target.id);
 	const [query, setQuery] = useState("");
-	const back = (
-		<Button size="sm" variant="outline" onClick={onBack}>
-			Back
-		</Button>
-	);
 	return (
 		<Loaded queries={[contents]} what="what this Backup set aside">
 			{({ aside }) => {
 				if (aside.length === 0) {
 					return (
-						<EmptyState icon={<Undo2 />} title="Nothing set aside" action={back}>
+						<EmptyState icon={<Undo2 />} title="Nothing set aside">
 							A song you replace or delete is kept on the Backup for 30 days, and listed here.
 						</EmptyState>
 					);
@@ -468,7 +463,6 @@ export function AsideSongs({ target, onBack }: { target: SyncTarget; onBack: () 
 							title="Replaced and removed songs"
 							count={aside.length}
 							description="Kept for 30 days. A song goes back to where it was."
-							action={back}
 						>
 							<ul className="divide-y divide-hairline">
 								{found.slice(0, ASIDE_SHOWN).map((song) => (
@@ -485,6 +479,20 @@ export function AsideSongs({ target, onBack }: { target: SyncTarget; onBack: () 
 				);
 			}}
 		</Loaded>
+	);
+}
+
+/**
+ * The two ways back from a Backup, the only things that change the library from it: the whole
+ * library as it was on a day, or one song it replaced or removed.
+ */
+export function RestoreFromBackup({ target }: { target: SyncTarget }) {
+	const restoring = (useRestore().data?.restore ?? null) !== null;
+	return (
+		<>
+			<RestoreLibrary target={target} />
+			{!restoring && <AsideSongs target={target} />}
+		</>
 	);
 }
 

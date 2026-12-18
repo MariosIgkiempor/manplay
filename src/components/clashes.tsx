@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { ListMusic, Sparkles, Tag } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
+import { FrameSection } from "#/components/frame.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -67,8 +68,8 @@ function CombineDialog({
 			{data.sharesLocal
 				? clash.kind === "smart_playlist"
 					? "Your local smart playlist is replaced by the shared one and its rules."
-					: `${songs(data.songs)} from your local ${word} become visible to everyone on the destination. The shared ${word} keeps the name and your local one goes away.`
-				: `The two ${word}s become one for everyone on the destination, with the songs of both.`}
+					: `${songs(data.songs)} from your local ${word} become visible to everyone in the library. The shared ${word} keeps the name and your local one goes away.`
+				: `The two ${word}s become one for everyone in the library, with the songs of both.`}
 			{combine.isError && <ErrorLine className="mt-2">{String(combine.error)}</ErrorLine>}
 		</ConfirmDialog>
 	);
@@ -161,7 +162,7 @@ function ClashRow({ clash, onDone }: { clash: Clash; onDone: () => Promise<void>
  * Items with the same name on two sides (yours and a shared one, or shared by two devices at
  * once). Until settled both show in the sidebar, the shared one under a held name.
  */
-export function ClashList() {
+function ClashList() {
 	const clashes = useClashes();
 	const refresh = useRefreshItems();
 	const list = clashes.data ?? [];
@@ -176,5 +177,23 @@ export function ClashList() {
 				))}
 			</ul>
 		</section>
+	);
+}
+
+/** The clashes in a frame of their own. Nothing when there are none. */
+export function ClashPanel() {
+	const count = useClashes().data?.length ?? 0;
+	if (count === 0) {
+		return null;
+	}
+	return (
+		<FrameSection
+			title={`Clashes · ${count}`}
+			description="Two items have the same name. Combine them, or rename one."
+		>
+			<div className="[--diff-inset:1rem] [&_section]:border-b-0">
+				<ClashList />
+			</div>
+		</FrameSection>
 	);
 }

@@ -63,14 +63,14 @@ export function ScopeMark({ scope, held }: { scope: Scope; held: boolean }) {
 			focusable={false}
 			icon={<Lock />}
 			label="Only on this device"
-			detail="Not shared with the other devices on the destination."
+			detail="Not shared with the other devices in the library."
 		/>
 	) : (
 		<StatusIcon
 			focusable={false}
 			icon={<Users />}
 			label="Shared"
-			detail="Everyone on the destination has it."
+			detail="Everyone in the library has it."
 		/>
 	);
 }
@@ -286,12 +286,12 @@ export function ShareDialog({
 			onConfirm={() => share.mutate({})}
 		>
 			{item.kind === "smart_playlist" ? (
-				<Facts label="Everyone on the destination gets its rules.">
+				<Facts label="Everyone in the library gets its rules.">
 					<Fact tone="sent">Rules to everyone</Fact>
 				</Facts>
 			) : (
 				<Facts
-					label={`Everyone on the destination gets it${data.songs > 0 ? `, and it shows ${songs(data.songs)} to them` : ""}. They can change it, and changes come back to you.`}
+					label={`Everyone in the library gets it${data.songs > 0 ? `, and it shows ${songs(data.songs)} to them` : ""}. They can change it, and changes come back to you.`}
 				>
 					<Fact tone="sent">To everyone</Fact>
 					{data.songs > 0 && <Fact tone="sent">{songs(data.songs)} shown</Fact>}

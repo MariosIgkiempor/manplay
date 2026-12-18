@@ -15,7 +15,7 @@ import type { PlaceSection } from "#/lib/places.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
- * A source's or destination's page: its header across the top and what is under it, scrolling
+ * A source's, Backup's or drive's page: its header across the top and what is under it, scrolling
  * together, so the header folds away to its tabs as on every page. By default the rest sits in the
  * page's width; `flush` hands it the whole width, for screens with their own layout and pinned bars
  * (a drive's library browser, a sync review), which pin below the header's tabs
@@ -32,7 +32,8 @@ export function PlaceFrame({
 }) {
 	const [footer, setFooter] = useState<HTMLElement | null>(null);
 	return (
-		<main className="flex h-full min-h-0 flex-col overflow-y-auto overscroll-contain">
+		// Positioned, so a switch's hidden input scrolls with it instead of lengthening the page behind.
+		<main className="relative flex h-full min-h-0 flex-col overflow-y-auto overscroll-contain">
 			{header}
 			{flush ? (
 				<div className="flex flex-1 flex-col">{children}</div>
@@ -56,14 +57,14 @@ export function PlaceFrame({
 }
 
 /** Where a page whose thing is gone leads back to: the list it was in. */
-const BACK: Record<PlaceSection, { to: "/import" | "/export" | "/usb"; label: string }> = {
+const BACK: Record<PlaceSection, { to: "/import" | "/backups" | "/usb"; label: string }> = {
 	import: { to: "/import", label: "Back to Import" },
-	export: { to: "/export", label: "Back to Export" },
+	backups: { to: "/backups", label: "Back to Backups" },
 	gear: { to: "/usb", label: "Back to USB drives" },
 };
 
 /**
- * A source or destination page whose thing is not in its list: while the list is read, a
+ * A page whose thing is not in its list: while the list is read, a
  * placeholder; when reading it failed, what went wrong; else it is no longer there (removed,
  * unplugged): what happened, one sentence, and the way back to the list it was in.
  */
@@ -76,7 +77,7 @@ export function PlaceGone({
 	children,
 }: {
 	section: PlaceSection;
-	/** What the list holds, in a few words: "destinations". */
+	/** What the list holds, in a few words: "your Backups". */
 	what: string;
 	/** The list the thing is looked for in. */
 	read: Pick<UseQueryResult<unknown>, "isPending" | "isError" | "error" | "data" | "refetch">;
@@ -115,7 +116,7 @@ export interface MainTab {
 }
 
 /**
- * Body of a source or destination page under its header: its own `main` tab when it has one, then
+ * Body of a source page under its header: its own `main` tab when it has one, then
  * History and Settings. A switched-off source shows them faded and out of reach until it is
  * switched back on.
  */
@@ -159,7 +160,7 @@ export function PlacePage({
 }
 
 /**
- * One source's or destination's settings among every one's, on the Import or Export page: its
+ * One source's settings among every one's, on the Import page: its
  * mark and name, a way to its own page, and its settings under them.
  */
 export function PlaceSettingsGroup({
@@ -199,7 +200,7 @@ export function PlaceSettingsGroup({
 
 export type OverviewTab = "list" | "history" | "settings";
 
-/** The Import and Export pages' tabs: every source (or destination), then all their history and settings. */
+/** The Import page's tabs: every source, then all their history and settings. */
 export function OverviewTabs({
 	tab,
 	onChange,

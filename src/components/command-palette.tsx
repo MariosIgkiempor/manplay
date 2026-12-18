@@ -10,6 +10,7 @@ import {
 	CommandList,
 } from "@ui-sdk/react/command";
 import {
+	Archive,
 	AudioWaveform,
 	Compass,
 	Database,
@@ -25,8 +26,8 @@ import {
 	Settings,
 	Sparkles,
 	Tag,
-	Upload,
 	Usb,
+	Users,
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
@@ -46,6 +47,7 @@ import { DIALOG_BACKDROP, DIALOG_FRAME } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { useScan, useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { canDraw } from "#/lib/tag-icons.ts";
+import { targetPage } from "#/lib/target-page.ts";
 import { useShortcut } from "#/lib/use-shortcuts.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
 import { cn } from "#/lib/utils.ts";
@@ -67,7 +69,7 @@ const LIMITS = { pages: 6, actions: 4, places: 5, artists: 4, albums: 5, songs: 
 
 const go = (run: () => void, icon: ReactNode): Target => ({ kind: "go", run, icon });
 
-/** Every page, action, playlist, tag, destination, artist, album and song the palette can find. */
+/** Every page, action, playlist, tag, Backup, artist, album and song the palette can find. */
 function usePaletteGroups(query: string): Group[] {
 	const navigate = useNavigate();
 	const openTutorial = useOpenTutorial();
@@ -106,10 +108,16 @@ function usePaletteGroups(query: string): Group[] {
 				value: go(() => void navigate({ to: "/import" }), <Download />),
 			},
 			{
-				id: "page:/export",
-				label: "Export",
-				detail: "Tailscale folders and R2 buckets",
-				value: go(() => void navigate({ to: "/export" }), <Upload />),
+				id: "page:/remote",
+				label: "Remote Library",
+				detail: "One library on all your devices",
+				value: go(() => void navigate({ to: "/remote" }), <Users />),
+			},
+			{
+				id: "page:/backups",
+				label: "Backups",
+				detail: "Private copies of this library",
+				value: go(() => void navigate({ to: "/backups" }), <Archive />),
 			},
 			{
 				id: "page:/usb",
@@ -126,7 +134,7 @@ function usePaletteGroups(query: string): Group[] {
 			{
 				id: "page:/settings",
 				label: "Settings",
-				detail: "Library folder, shared library, lookup",
+				detail: "Library folder, device name, lookup",
 				value: go(() => void navigate({ to: "/settings" }), <Settings />),
 			},
 			{
@@ -153,10 +161,10 @@ function usePaletteGroups(query: string): Group[] {
 				),
 			},
 			{
-				id: "action:add-destination",
-				label: "Add a destination",
-				detail: "Tailscale folder or R2 bucket",
-				value: go(() => void navigate({ to: "/export/add", search: {} }), <Plus />),
+				id: "action:add-backup",
+				label: "Back up this device",
+				detail: "To a Tailscale folder or an R2 bucket",
+				value: go(() => void navigate({ to: "/backups/add", search: {} }), <Plus />),
 			},
 		];
 		const places: PaletteItem<Target>[] = [
@@ -190,10 +198,10 @@ function usePaletteGroups(query: string): Group[] {
 			...(targets ?? []).map((t) => ({
 				id: `target:${t.id}`,
 				label: targetName(t),
-				detail: "Destination",
+				detail: t.role === "remoteLibrary" ? "Remote Library" : "Backup",
 				value: go(
-					() => void navigate({ to: "/export/$targetId", params: { targetId: t.id } }),
-					<Upload />,
+					() => void navigate(targetPage(t)),
+					t.role === "remoteLibrary" ? <Users /> : <Archive />,
 				),
 			})),
 		];
@@ -230,7 +238,7 @@ function usePaletteGroups(query: string): Group[] {
 		if (q !== "") {
 			groups.push(
 				{
-					label: "Playlists, tags and destinations",
+					label: "Playlists, tags and Backups",
 					items: rankMatches(all.places, q, LIMITS.places),
 				},
 				{ label: "Artists", items: rankMatches(all.artists, q, LIMITS.artists) },
