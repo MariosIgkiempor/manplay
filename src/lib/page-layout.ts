@@ -1,11 +1,14 @@
 /**
- * Spacing every page shares, so a page's search row and content line up with its header (which
- * uses the same 1.5rem sides): the row under the header that sticks while the page scrolls, and
+ * A page's sides, which its header, its search row and its content all keep so they line up:
+ * 1.5rem, or 1rem on a phone, where every bit of width goes to the songs' names.
+ */
+export const PAGE_SIDES = "px-4 sm:px-6";
+/**
+ * Spacing every page shares: the row under the header that sticks while the page scrolls, and
  * the content below it.
  */
-export const PAGE_TOOLBAR =
-	"sticky top-0 z-30 space-y-2 border-hairline border-b bg-background px-6 py-2";
-export const PAGE_BODY = "px-6 pt-6 pb-10";
+export const PAGE_TOOLBAR = `sticky top-0 z-30 space-y-2 border-hairline border-b bg-background ${PAGE_SIDES} py-2`;
+export const PAGE_BODY = `${PAGE_SIDES} pt-6 pb-10`;
 /**
  * How wide a page of settings, forms and frames runs, from its left edge. A page built around a
  * song list or a table takes the whole width instead; a frame on such a page still keeps to this.
