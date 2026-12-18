@@ -68,7 +68,8 @@ DJ GEAR
 
 Adding either kind starts with what you want ("Share a library" or "Back up this device"). The
 service comes second. The choice is made before anything is saved, so no destination exists
-without a role.
+without a role. Until PR 8 the add screen asks after the folder is picked: such a destination has
+no role (`sync_targets.role` is null), and nothing reads or writes it before the answer.
 
 Leaving a Remote Library also removes its destination. The files there stay.
 
@@ -195,21 +196,35 @@ two devices. R2 checks need a test bucket.
 
 ### PR 3: Backups run on their own, one way
 
-- [ ] Depends on: PR 2. Review: no.
-- [ ] Files: new `backup.rs` and `backup/` (plan, claim, keep, database copy), `sync.rs`,
+- [x] Depends on: PR 2. Review: no.
+- [x] Files: new `backup.rs` and `backup/` (plan, claim, keep, database copy), `sync.rs`,
       `lib.rs`, `db.rs`, `jobs.ts`, `target-page.tsx`.
-- [ ] Change: a backup worker runs 30 seconds after the library settles, at launch, and every
+- [x] Change: a backup worker runs 30 seconds after the library settles, at launch, and every
       10 minutes. It uploads new songs and follows moves. Before it replaces or removes a file,
-      it moves the old one to `replaced/`. It then writes the database copy.
-- [ ] Result: the status bar shows a Backup job. The page shows songs held, the last run, and how
+      it moves the old one to `replaced/`. It writes the database copy first, not last: a first
+      run can take hours, and the copy is the part that cannot be made again.
+- [x] Result: the status bar shows a Backup job. The page shows songs held, the last run, and how
       many streamed songs are not in the backup because this device has no file for them.
-- [ ] Unit: one test per safety rule 1 to 4 and 7, the 25-removal stop, and a run that is
-      interrupted and repeated ends in the same state.
-- [ ] Live: edit, move and delete songs. The WebDAV folder matches the library, the old files are
+- [x] Unit: one test per safety rule 1 to 4 and 7, the 25-removal stop, and a run that is
+      interrupted and repeated ends in the same state (`backup/tests.rs`).
+- [x] Live: edit, move and delete songs. The WebDAV folder matches the library, the old files are
       in `replaced/`, and the library is byte-identical. Edit a file on the server: the library
-      does not change. Point the app at a folder with a `library.json`: nothing is written.
-- [ ] Perf: a run with nothing to do at 20,000 songs. Record requests and seconds against today's
-      quick read. Fails if it makes more requests than the quick read.
+      does not change. Point the app at a folder with a `library.json`: nothing is written. Run as
+      tests against an in-process WebDAV server (`test_dav.rs`), not the app. R2 is not proven.
+- [x] Perf: a run with nothing to do at 20,000 songs in 2,000 album folders: 4,003 requests and
+      0.83 s, against 4,004 requests and 0.73 s for the quick read, on a server on this machine.
+      The listing sets the number: one PROPFIND a folder, one after the other
+      (`webdav::list_files`), so a 20 ms link takes about 80 s for both. Listing several folders
+      at once would speed up every read, not only this one.
+
+What PR 4 can rely on:
+
+- A song's place on the Backup is its place in the library folder. A rename that only changes case
+  keeps the Backup's old case, so match paths with `sync::folded`.
+- The ignore rules of a Remote Library do not apply: a Backup copies every song with a file here.
+- Every database copy has `analysis.waveform` cleared, and no credentials. Its name is its UTC
+  time.
+- Removing a Backup in the app leaves `backup.json`, so the same device can pick it up again.
 
 ### PR 4: Restore from a Backup
 
