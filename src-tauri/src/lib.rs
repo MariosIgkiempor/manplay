@@ -44,6 +44,8 @@ mod sync_scans;
 mod tag_region;
 mod tags;
 mod tailscale;
+#[cfg(test)]
+mod test_dav;
 mod usb;
 mod usb_browse;
 mod usb_edit;
