@@ -18,6 +18,7 @@ use super::{
 use crate::db::{self, SyncTarget};
 use crate::error::Error;
 use crate::libsync::membership::{IGNORE_FILE, LIBRARY_FILE};
+use crate::libsync::prune::SafeToPrune;
 use crate::libsync::remote::DIR as MANPLAY_DIR;
 use crate::sync::lock::Owner;
 use crate::sync::{self, Backend, Item, Kind, Remote, RunFile, SignatureCache};
@@ -283,33 +284,53 @@ impl Chores {
     }
 }
 
-/// What a run removes for good: days of `replaced/` and database copies older than 30 days, and
-/// uploads of a database copy that were cut off.
+/// What a run removes for good.
 #[derive(Default)]
 struct Old {
+    /// Uploads of a database copy that were cut off.
+    unfinished: Vec<Vec<String>>,
+    /// `None` unless something is that old and the clock can be believed.
+    aged: Option<Aged>,
+}
+
+/// Days of `replaced/` and database copies older than 30 days.
+struct Aged {
+    safe: SafeToPrune,
     days: Vec<Vec<String>>,
     copies: Vec<Vec<String>>,
 }
 
 impl Old {
     async fn find(
+        r: &Run<'_>,
         backend: &Backend<'_>,
         base: &[String],
-        now: UnixSeconds,
         may_prune: bool,
     ) -> Result<Self, Error> {
+        let mut copies = database::Copies::read(backend, base).await?;
+        let unfinished = std::mem::take(&mut copies.unfinished);
+        let claim = super::manplay_path(base, &[claim::BACKUP_FILE]);
+        let safe = if may_prune {
+            SafeToPrune::check(r.db, r.now * 1000, backend.time_there(&claim)).await?
+        } else {
+            None
+        };
+        let aged = match safe {
+            Some(safe) => Some(Aged {
+                days: keep::old(backend, base, &safe).await?,
+                copies: copies.old(&safe),
+                safe,
+            }),
+            None => None,
+        };
         Ok(Self {
-            days: if may_prune {
-                keep::old(backend, base, now).await?
-            } else {
-                Vec::new()
-            },
-            copies: database::unwanted(backend, base, now, may_prune).await?,
+            unfinished,
+            aged: aged.filter(|aged| !(aged.days.is_empty() && aged.copies.is_empty())),
         })
     }
 
     fn any(&self) -> bool {
-        !(self.days.is_empty() && self.copies.is_empty())
+        self.aged.is_some() || !self.unfinished.is_empty()
     }
 }
 
@@ -358,7 +379,7 @@ async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt
         None
     };
     let old = if daily {
-        Old::find(&backend, &base, r.now, local.may_prune)
+        Old::find(r, &backend, &base, local.may_prune)
             .await
             .map_err(|e| Halt::unreachable(&e))?
     } else {
@@ -863,14 +884,23 @@ impl Writer<'_, '_> {
     }
 
     async fn remove_old(&mut self, old: &Old) {
-        for day in &old.days {
-            if let Err(e) = keep::delete_tree(self.backend, day).await {
+        for path in &old.unfinished {
+            if let Err(e) = self.backend.delete(path).await {
+                self.last
+                    .fail(format!("removing an unfinished database copy: {e}"));
+            }
+        }
+        let Some(Aged { safe, days, copies }) = &old.aged else {
+            return;
+        };
+        for day in days {
+            if let Err(e) = self.backend.prune_folder(day, safe).await {
                 self.last
                     .fail(format!("removing what was set aside 30 days ago: {e}"));
             }
         }
-        for path in &old.copies {
-            if let Err(e) = self.backend.delete(path).await {
+        for path in copies {
+            if let Err(e) = self.backend.prune_file(path, safe).await {
                 self.last
                     .fail(format!("removing an old database copy: {e}"));
             }

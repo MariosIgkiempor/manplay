@@ -26,6 +26,7 @@ pub mod journal;
 pub mod keep;
 pub mod membership;
 pub mod ops;
+pub mod prune;
 pub mod recent;
 pub mod remap;
 pub mod remote;

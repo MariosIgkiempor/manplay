@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::compact;
+use super::prune::UnixMillis;
 use super::remote::{self, ChunkInfo, ChunkRef, ChunkStore};
 use super::waveforms::{self, WaveformRef};
 use crate::error::Error;
@@ -127,6 +128,11 @@ impl FolderStore {
 }
 
 impl ChunkStore for FolderStore {
+    /// A folder has no clock of its own: the times of its files may be this computer's.
+    fn time_there(&self) -> impl Future<Output = Result<Option<UnixMillis>, Error>> + Send {
+        std::future::ready(Ok(None))
+    }
+
     async fn list_chunks(&self) -> Result<Vec<ChunkInfo>, Error> {
         let log = self.dir.join(remote::LOG_DIR);
         let mut out = Vec::new();

@@ -23,6 +23,7 @@ use super::apply::{self, apply_ops};
 use super::brake;
 use super::entities;
 use super::ops::{F_DELETE, F_MERGE, F_PRESENT, F_RULES, FORMAT, Op};
+use super::prune::{SafeToPrune, UnixMillis};
 use super::remote::ChunkStore;
 use super::state;
 use super::{clock, write};
@@ -201,9 +202,9 @@ fn follow_merges(conn: &Connection, mut rules: Value) -> Result<Value, Error> {
 /// The ops of a snapshot: every register this device holds, except what has aged out. Tombstones
 /// (`_delete`, `_merge`) and removed memberships older than `TOMBSTONE_MS` go, with everything
 /// else the entity had, so nothing is left to bring it back. Ops of kinds this build does not
-/// know, and ops from a newer format, are carried over untouched.
-pub fn build(conn: &Connection, now_ms: i64) -> Result<Vec<Op>, Error> {
-    let old = clock::before_ms(now_ms - TOMBSTONE_MS);
+/// know, and ops from a newer format, are carried over untouched. `horizon_ms` is when that was.
+pub fn build(conn: &Connection, horizon_ms: UnixMillis) -> Result<Vec<Op>, Error> {
+    let old = clock::before_ms(horizon_ms);
     let mut gone: HashSet<(String, String)> = HashSet::new();
     let mut gone_parents: HashSet<(&str, String)> = HashSet::new();
     {
@@ -320,15 +321,17 @@ pub struct Draft {
     pub ops: Vec<Op>,
 }
 
-/// Builds this device's snapshot from what it holds, stamping it with a fresh clock.
-pub fn draft(conn: &mut Connection, now_ms: i64) -> Result<Draft, Error> {
+/// Builds this device's snapshot from what it holds, stamping it with a fresh clock. Without
+/// `safe` nothing ages out of it, and no device is told it was away too long.
+pub fn draft(conn: &mut Connection, safe: Option<&SafeToPrune>) -> Result<Draft, Error> {
+    let horizon = safe.map_or(0, |safe| safe.now_ms() - TOMBSTONE_MS);
     let tx = conn.transaction()?;
     let covers = cursors(&tx)?;
     let me = write::device_id(&tx)?;
     let mut hlc = clock::load(&tx)?;
     let (ms, counter) = hlc.tick(clock::now_ms());
     clock::save(&tx, hlc)?;
-    let ops = build(&tx, now_ms)?;
+    let ops = build(&tx, horizon)?;
     tx.commit()?;
     Ok(Draft {
         header: Header {
@@ -336,7 +339,7 @@ pub fn draft(conn: &mut Connection, now_ms: i64) -> Result<Draft, Error> {
             format: FORMAT,
             covers,
             clock: clock::format(ms, counter, &me),
-            horizon: now_ms - TOMBSTONE_MS,
+            horizon,
         },
         ops,
     })

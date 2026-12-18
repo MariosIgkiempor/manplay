@@ -21,7 +21,7 @@ use crate::sync::auto_files::tests::{
     settle, wav,
 };
 use crate::sync_ignore::{IgnoreRule, IgnoreScope, RemotePath};
-use crate::test_dav::{Method, TestDav};
+use crate::test_dav::{Method, ServerDate, TestDav};
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -934,6 +934,17 @@ async fn the_trash_keeps_files_for_thirty_days_and_then_says_they_are_gone() {
         .expect("prune");
     assert_eq!(went, 0, "not while the clock may be wrong");
     crate::libsync::skew::set_clock_wrong(&a.conn(), false).expect("clock");
+    // Nobody has noticed yet, but the destination's time is another: here its clock is right and
+    // this device's is 40 days ahead.
+    let in_days = |n: i64| ServerDate::At(crate::unix_now() + n * 24 * 60 * 60);
+    for there in [in_days(-40), in_days(2), ServerDate::Untold] {
+        dav.clock().set(there);
+        let went = prune(&a.state, &a.the_target(), &held)
+            .await
+            .expect("prune");
+        assert_eq!(went, 0, "{there:?}");
+    }
+    dav.clock().set(ServerDate::Now);
     let went = prune(&a.state, &a.the_target(), &held)
         .await
         .expect("prune");

@@ -24,6 +24,8 @@ use crate::db::{self, SyncTarget};
 use crate::error::Error;
 use crate::fsops::{self, Took};
 use crate::libsync::files::{self, Gone, LoggedRemoval, RelPath, RemovalName, TrashPlace, Trashed};
+use crate::libsync::membership::LIBRARY_FILE;
+use crate::libsync::prune::SafeToPrune;
 use crate::libsync::remote::DIR;
 use crate::libsync::{clock, removals, settings, song_tags};
 use crate::sync_ignore::IgnoreList;
@@ -503,19 +505,24 @@ fn look_again(state: &AppState, target: TargetId, gone: &[Vec<String>]) -> Resul
 
 /// Deletes what has been in the Remote Library's trash for 30 days, once a day, while its lock is
 /// held. Only whole day folders, by the day in their name, and not while this device's clock may
-/// be wrong.
+/// be wrong ([`SafeToPrune`]).
 async fn prune(state: &AppState, target: &SyncTarget, _lock: &lock::Held) -> Result<usize, Error> {
     if !removals::prune_due(&*conn(state)?)? {
         return Ok(0);
     }
     let backend = Backend::for_target(&state.http, target)?;
     let base = base_of(target);
-    let now = crate::unix_now();
+    let library = [base.clone(), vec![DIR.to_owned(), LIBRARY_FILE.to_owned()]].concat();
+    let time_there = backend.time_there(&library);
+    let Some(safe) = SafeToPrune::check(&state.db, clock::now_ms(), time_there).await? else {
+        return Ok(0);
+    };
+    let now = safe.now_ms() / 1000;
     let mut went = 0;
     for day in trash_days(&backend, &base).await? {
         if removals::kept_until(day).is_some_and(|until| until <= now) {
             let folder = [base.clone(), trash_rel(), vec![day.to_string()]].concat();
-            backend.delete_folder(&folder).await?;
+            backend.prune_folder(&folder, &safe).await?;
             went += 1;
         }
     }

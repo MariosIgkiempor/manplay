@@ -14,6 +14,7 @@ use std::sync::Mutex;
 use rusqlite::{Connection, params};
 
 use super::journal;
+use super::prune::SafeToPrune;
 use super::remote::ChunkStore;
 use super::song_tags::{self, COVER, E_SONG_TAGS};
 use super::write::{active, device_id, is_early};
@@ -297,8 +298,9 @@ fn back_in_use(conn: &Connection) -> Result<(), Error> {
 pub async fn clean<S: ChunkStore>(
     db: &Mutex<Connection>,
     store: &S,
-    now_ms: i64,
+    safe: &SafeToPrune,
 ) -> Result<usize, Error> {
+    let now_ms = safe.now_ms();
     let there = listed(store, DIR).await?;
     let asked = listed(store, WANTED_DIR).await?;
     // Chunks of other devices not applied here yet may name a picture: this device cannot tell

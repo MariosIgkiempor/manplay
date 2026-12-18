@@ -14,7 +14,7 @@ use super::run::{GiveWay, Run, run};
 use super::{BackupStatus, LastRun, Progress, claim, database, keep, store};
 use crate::db::{self, SyncTarget};
 use crate::sync::lock::{DeviceId, Owner};
-use crate::test_dav::{Method, TestDav};
+use crate::test_dav::{Method, ServerClock, ServerDate, TestDav};
 
 pub(super) const DAY: i64 = 24 * 60 * 60;
 /// 2026-12-17 10:15:00 UTC.
@@ -96,6 +96,10 @@ pub(super) struct Bench {
     pub(super) client: reqwest::Client,
     /// The backup folder on the server's disk.
     pub(super) folder: PathBuf,
+    server_clock: ServerClock,
+    /// How far this device's clock is ahead of the server's; `None` when the server does not say
+    /// what time it is.
+    ahead: Mutex<Option<i64>>,
 }
 
 impl Drop for Bench {
@@ -154,6 +158,8 @@ impl Bench {
             },
             client: reqwest::Client::new(),
             folder,
+            server_clock: dav.clock(),
+            ahead: Mutex::new(Some(0)),
         }
     }
 
@@ -232,6 +238,9 @@ impl Bench {
         give_way: &(dyn Fn() -> GiveWay + Sync),
         progress: &(dyn Fn(&Progress) + Sync),
     ) -> Option<LastRun> {
+        let ahead = *self.ahead.lock().expect("ahead");
+        self.server_clock
+            .set(ahead.map_or(ServerDate::Untold, |ahead| ServerDate::At(now - ahead)));
         let scratch = self.dir.join("scratch");
         run(&Run {
             client: &self.client,
@@ -608,14 +617,14 @@ async fn nothing_old_goes_while_the_clock_may_be_wrong() {
         let _here = dav.serve_here();
         let b = Bench::new(&dav, "dev-a", "aging");
         three_songs(&b);
-        match clock {
-            Clock::Fine => {}
-            Clock::SaidWrong => {
-                crate::libsync::skew::set_clock_wrong(&b.conn(), true).expect("wrong");
-            }
-            Clock::Jumped => {
-                b.backed_up(NOW - 3 * DAY).await;
-            }
+        let last_run = match clock {
+            Clock::Fine | Clock::SaidWrong => NOW - DAY,
+            Clock::Jumped => NOW - 3 * DAY,
+        };
+        b.backed_up(last_run).await;
+        std::fs::remove_dir_all(b.folder.join(".manplay/database")).expect("its copy");
+        if matches!(clock, Clock::SaidWrong) {
+            crate::libsync::skew::set_clock_wrong(&b.conn(), true).expect("wrong");
         }
         let old_day = format!(
             "replaced/{}/Gone/old.wav",
@@ -647,6 +656,50 @@ async fn nothing_old_goes_while_the_clock_may_be_wrong() {
             manplay.contains_key(&newest),
             "{clock:?}: the newest copy is kept"
         );
+    }
+}
+
+/// A device whose clock is far ahead has nothing to notice it by on its first run, new or restored:
+/// the server's time is what it goes by before anything is removed for good.
+#[tokio::test]
+async fn nothing_old_goes_when_the_backups_own_clock_says_another_time() {
+    const HOUR: i64 = 60 * 60;
+    let cases = [
+        ("the same time", Some(0), true),
+        ("23 hours ahead", Some(23 * HOUR), true),
+        ("23 hours behind", Some(-23 * HOUR), true),
+        ("25 hours ahead", Some(25 * HOUR), false),
+        ("40 days ahead", Some(40 * DAY), false),
+        ("25 hours behind", Some(-25 * HOUR), false),
+        ("no time told", None, false),
+    ];
+    for (what, ahead, removed) in cases {
+        let dav = TestDav::start();
+        let _here = dav.serve_here();
+        let b = Bench::new(&dav, "dev-a", "ahead");
+        three_songs(&b);
+        *b.ahead.lock().expect("ahead") = ahead;
+        b.backed_up(NOW).await;
+        let old = [
+            format!(
+                "replaced/{}/Gone/old.wav",
+                keep::day_name(NOW - 40 * DAY).expect("day")
+            ),
+            format!("database/{}", database::name(NOW - 40 * DAY).expect("name")),
+        ];
+        for rel in &old {
+            write_at(&b.folder.join(".manplay").join(rel), b"old", NOW - 40 * DAY);
+        }
+        crate::libsync::skew::forget_clock(&b.conn()).expect("a restored device");
+        let run = b.backed_up(NOW + DAY).await;
+        let manplay = b.manplay();
+        for rel in &old {
+            assert_eq!(
+                !manplay.contains_key(rel),
+                removed,
+                "{what}: {rel} ({run:?})"
+            );
+        }
     }
 }
 

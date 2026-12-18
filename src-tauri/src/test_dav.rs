@@ -1,7 +1,8 @@
 //! A small `WebDAV` server for tests, on `127.0.0.1`, serving a folder on disk the way Taildrive
 //! serves a share: `GET` (with a byte range), `PUT`, `DELETE`, `MOVE` (with `Overwrite`), `MKCOL`
 //! and `PROPFIND` (`Depth` 0 and 1). It keeps every request it answered, and can be told to fail
-//! some requests or to stop answering part way, to test what a run left half done does next.
+//! some requests or to stop answering part way, to test what a run left half done does next. Its
+//! answers carry a `Date`, which can be set ([`ServerClock`]).
 //!
 //! The code under test reaches it through [`TestDav::serve_here`], which points `webdav` at it for
 //! the calling thread (a `#[tokio::test]` runs every task on that thread), or through
@@ -68,6 +69,40 @@ impl Logged {
     }
 }
 
+/// What the server's answers say in their `Date` header.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ServerDate {
+    /// The time of this computer.
+    #[default]
+    Now,
+    /// Unix seconds, standing still.
+    At(i64),
+    /// No `Date` at all.
+    Untold,
+}
+
+/// The server's clock: a handle to set it by, which outlives any borrow of the server.
+#[derive(Debug, Clone, Default)]
+pub struct ServerClock(Arc<Mutex<ServerDate>>);
+
+impl ServerClock {
+    pub fn set(&self, date: ServerDate) {
+        *self.0.lock().expect("server date") = date;
+    }
+
+    fn header(&self) -> Option<String> {
+        let date = *self.0.lock().expect("server date");
+        let at = match date {
+            ServerDate::Now => jiff::Timestamp::now(),
+            ServerDate::At(secs) => jiff::Timestamp::from_second(secs).expect("a time"),
+            ServerDate::Untold => return None,
+        };
+        jiff::fmt::rfc2822::DateTimePrinter::new()
+            .timestamp_to_rfc9110_string(&at)
+            .ok()
+    }
+}
+
 /// Decides whether a request fails, and with which status, before it is carried out.
 type Rule = Box<dyn Fn(usize, Method, &[String]) -> Option<u16> + Send>;
 
@@ -80,6 +115,7 @@ struct Shared {
     /// Held while a request changes the folder: as on a real server, which locks the paths of a
     /// request, one `MOVE` with `Overwrite: F` of two at once finds the other's file there.
     changing: Mutex<()>,
+    clock: ServerClock,
 }
 
 /// A running test server. Stops taking connections when dropped.
@@ -130,6 +166,7 @@ impl TestDav {
             seen: AtomicUsize::new(0),
             rules: Mutex::new(Vec::new()),
             changing: Mutex::new(()),
+            clock: ServerClock::default(),
         });
         let serving = Arc::downgrade(&shared);
         std::thread::Builder::new()
@@ -168,6 +205,11 @@ impl TestDav {
         segments
             .iter()
             .fold(self.shared.root.clone(), |p, s| p.join(s))
+    }
+
+    /// What sets the `Date` of the server's answers.
+    pub fn clock(&self) -> ServerClock {
+        self.shared.clock.clone()
     }
 
     /// Points the `webdav` client at this server for the calling thread, until the guard drops.
@@ -392,6 +434,9 @@ fn answer(shared: &Shared, stream: TcpStream) -> std::io::Result<()> {
         reason(response.status),
         response.body.len()
     )?;
+    if let Some(date) = shared.clock.header() {
+        write!(out, "Date: {date}\r\n")?;
+    }
     for (name, value) in &response.headers {
         write!(out, "{name}: {value}\r\n")?;
     }

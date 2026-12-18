@@ -7,6 +7,7 @@ use std::collections::HashSet;
 
 use super::{RelPath, UnixSeconds, manplay_path};
 use crate::error::Error;
+use crate::libsync::prune::SafeToPrune;
 use crate::sync::{Backend, ensure_dirs};
 
 /// Under `.manplay/`.
@@ -96,8 +97,9 @@ pub async fn set_aside(
 pub async fn old(
     backend: &Backend<'_>,
     base: &[String],
-    now: UnixSeconds,
+    safe: &SafeToPrune,
 ) -> Result<Vec<Vec<String>>, Error> {
+    let now = safe.now_ms() / 1000;
     let dir = manplay_path(base, &[REPLACED_DIR]);
     Ok(backend
         .list_dir(&dir)
@@ -113,21 +115,6 @@ pub async fn old(
             folder
         })
         .collect())
-}
-
-/// Deletes a folder and everything in it.
-pub async fn delete_tree(backend: &Backend<'_>, folder: &[String]) -> Result<(), Error> {
-    match backend {
-        // A WebDAV DELETE of a folder takes what it holds along.
-        Backend::Dav(_) => backend.delete(folder).await,
-        Backend::R2(..) => {
-            for file in backend.list(folder).await? {
-                let key: Vec<String> = folder.iter().chain(&file.rel).cloned().collect();
-                backend.delete(&key).await?;
-            }
-            Ok(())
-        }
-    }
 }
 
 #[cfg(test)]

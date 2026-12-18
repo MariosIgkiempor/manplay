@@ -12,10 +12,11 @@ use super::clock::{self, Hlc};
 use super::frac;
 use super::membership::{self, JoinChoice, LeaveChoice};
 use super::ops::{FORMAT, Op};
+use super::prune::SafeToPrune;
 use super::remote::run_at;
 use super::remote::{self, ChunkInfo, ChunkRef, ChunkStore};
 use super::waveforms::{self, Misses, WaveformRef};
-use super::{clashes, compact, recent, share, snapshot};
+use super::{clashes, compact, recent, share, skew, snapshot};
 use super::{run, seed, state};
 use crate::db;
 use crate::error::Error;
@@ -566,6 +567,16 @@ struct Memory {
     calls: std::sync::atomic::AtomicUsize,
     /// A `library.json` another device writes right after the next one written here.
     rival_library: Mutex<Option<Vec<u8>>>,
+    time: Mutex<Told>,
+}
+
+/// What a [`Memory`] says the time is.
+#[derive(Debug, Default, Clone, Copy)]
+enum Told {
+    #[default]
+    Now,
+    At(i64),
+    Nothing,
 }
 
 impl Memory {
@@ -587,6 +598,15 @@ impl Memory {
 
 #[allow(clippy::unused_async_trait_impl)] // the trait is async; memory never waits
 impl ChunkStore for Memory {
+    async fn time_there(&self) -> Result<Option<i64>, Error> {
+        self.touch();
+        Ok(match *self.time.lock().expect("lock") {
+            Told::Now => Some(clock::now_ms()),
+            Told::At(at) => Some(at),
+            Told::Nothing => None,
+        })
+    }
+
     async fn list_chunks(&self) -> Result<Vec<ChunkInfo>, Error> {
         self.touch();
         Ok(self
@@ -2229,6 +2249,9 @@ async fn leaving_waits_for_a_reachable_destination_unless_told_not_to() {
     struct Down;
     #[allow(clippy::unused_async_trait_impl)]
     impl ChunkStore for Down {
+        async fn time_there(&self) -> Result<Option<i64>, Error> {
+            Err(Error::Msg("offline".into()))
+        }
         async fn list_chunks(&self) -> Result<Vec<ChunkInfo>, Error> {
             Err(Error::Msg("offline".into()))
         }
@@ -2440,6 +2463,23 @@ async fn compacted(db: &Mutex<Connection>, store: &Memory, threshold: u64) -> co
         .expect("compact")
 }
 
+/// A pass at `later`, which it really is: the destination says so too, and the device was on all
+/// along.
+async fn compacted_at(db: &Mutex<Connection>, store: &Memory, later: i64) -> compact::Outcome {
+    skew::forget_clock(&db.lock().expect("lock")).expect("forget");
+    *store.time.lock().expect("lock") = Told::At(later);
+    compact::maybe(db, store, later, 1).await.expect("compact")
+}
+
+/// The proof that old things may go at `at`, which the destination agrees to.
+async fn safe_at(at: i64) -> SafeToPrune {
+    let db = Mutex::new(open());
+    SafeToPrune::check(&db, at, async { Ok(Some(at)) })
+        .await
+        .expect("check")
+        .expect("safe")
+}
+
 fn delete_tag_named(db: &Mutex<Connection>, name: &str) {
     let id = row_id(db, "tags", name);
     db::delete_tag(&db.lock().expect("lock"), id).expect("delete");
@@ -2627,7 +2667,8 @@ async fn a_hole_the_newest_snapshot_does_not_explain_is_filled_from_another_snap
     sync(&a, &store).await;
     // B, which only knew chunk 1, wrote a snapshot at the same time and its is the newer one.
     std::thread::sleep(std::time::Duration::from_millis(5));
-    let draft = snapshot::draft(&mut b.lock().expect("lock"), clock::now_ms()).expect("draft");
+    let safe = safe_at(clock::now_ms()).await;
+    let draft = snapshot::draft(&mut b.lock().expect("lock"), Some(&safe)).expect("draft");
     assert_eq!(draft.header.covers.get(&my_id(&a)), Some(&1));
     snapshot::write(&store, &draft).await.expect("write");
     assert_eq!(snapshots(&store).len(), 2);
@@ -2648,7 +2689,8 @@ async fn two_devices_compacting_at_once_leave_a_readable_newest_snapshot() {
     compacted(&a, &store, 1).await;
     // B writes its own snapshot without having seen A's.
     std::thread::sleep(std::time::Duration::from_millis(5));
-    let draft = snapshot::draft(&mut b.lock().expect("lock"), clock::now_ms()).expect("draft");
+    let safe = safe_at(clock::now_ms()).await;
+    let draft = snapshot::draft(&mut b.lock().expect("lock"), Some(&safe)).expect("draft");
     snapshot::write(&store, &draft).await.expect("write");
     assert_eq!(
         snapshots(&store).len(),
@@ -2728,7 +2770,9 @@ async fn tombstones_are_kept_for_90_days_and_then_leave_nothing_behind() {
     sync(&a, &store).await;
     delete_tag_named(&a, "Old");
     let now = clock::now_ms();
-    let ops_at = |at: i64| snapshot::build(&a.lock().expect("lock"), at).expect("build");
+    let ops_at = |at: i64| {
+        snapshot::build(&a.lock().expect("lock"), at - snapshot::TOMBSTONE_MS).expect("build")
+    };
 
     let young = ops_at(now + 10 * DAY_MS);
     assert!(young.iter().any(|o| o.id == old && o.f == "_delete"));
@@ -2773,8 +2817,7 @@ async fn a_device_away_for_over_90_days_starts_over_and_drops_its_stale_edits() 
     tag(&a, "New", &[3]);
     sync(&a, &store).await;
     let later = clock::now_ms() + 100 * DAY_MS;
-    let out = compact::maybe(&a, &store, later, 1).await.expect("compact");
-    assert!(out.snapshot.is_some());
+    assert!(compacted_at(&a, &store, later).await.snapshot.is_some());
 
     // The tombstone is not in the snapshot, so B only learns of the deletion by starting over.
     let back = run_at(&b, &store, later).await;

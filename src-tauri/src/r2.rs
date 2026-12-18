@@ -254,9 +254,15 @@ impl R2 {
 
     /// Verifies credentials and that the bucket exists.
     pub async fn check(&self, client: &Client) -> Result<(), Error> {
+        self.time_there(client).await.map(|_| ())
+    }
+
+    /// R2's own time in Unix seconds, from asking for the bucket; `None` when the answer does not
+    /// say.
+    pub async fn time_there(&self, client: &Client) -> Result<Option<i64>, Error> {
         let resp = self.request(client, &Method::HEAD, &[]).send().await?;
         match resp.status() {
-            s if s.is_success() => Ok(()),
+            s if s.is_success() => Ok(crate::webdav::date_of(&resp)),
             StatusCode::NOT_FOUND => Err(Error::Msg("bucket not found".to_owned())),
             StatusCode::FORBIDDEN | StatusCode::UNAUTHORIZED => Err(Error::Msg(
                 "access denied: check the account ID, keys and bucket permissions".to_owned(),
