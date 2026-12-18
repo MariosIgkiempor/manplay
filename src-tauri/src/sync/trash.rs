@@ -649,6 +649,7 @@ pub struct Restored {
 /// it had. A song whose file is still here is kept even when the Remote Library has none: it is
 /// uploaded again.
 pub async fn restore(state: &AppState, audio_fps: &[String]) -> Result<Restored, Error> {
+    crate::not_while_restoring(state)?;
     let root = crate::library_root(state)?;
     let target = crate::library_destination(&*conn(state)?)?
         .ok_or_else(|| Error::Msg("there is no Remote Library to restore songs from".to_owned()))?;

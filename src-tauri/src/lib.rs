@@ -928,6 +928,7 @@ async fn keep_file_removals(
     state: State<'_, AppState>,
     audio_fps: Vec<String>,
 ) -> Result<sync::trash::Restored, Error> {
+    not_while_restoring(&state)?;
     let root = library_root(&state)?;
     let (kept, elsewhere) = {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
@@ -954,6 +955,7 @@ async fn apply_file_removals(
     state: State<'_, AppState>,
     audio_fps: Vec<String>,
 ) -> Result<usize, Error> {
+    not_while_restoring(&state)?;
     let root = library_root(&state)?;
     let allowed = {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
@@ -4218,10 +4220,17 @@ impl<'a> SyncClaim<'a> {
     }
 }
 
-async fn claim_sync(state: &AppState) -> Result<SyncClaim<'_>, Error> {
+/// Fails while a whole restore has the library, which can take hours: what waits for the same
+/// locks would wait as long.
+fn not_while_restoring(state: &AppState) -> Result<(), Error> {
     if state.restore.is_active() {
         return Err(backup::restore::refusal());
     }
+    Ok(())
+}
+
+async fn claim_sync(state: &AppState) -> Result<SyncClaim<'_>, Error> {
+    not_while_restoring(state)?;
     if state.syncing.swap(true, Ordering::SeqCst) {
         return Err(Error::Msg("a sync is already running".to_owned()));
     }

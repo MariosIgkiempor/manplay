@@ -830,7 +830,7 @@ impl Session {
     }
 
     /// Takes the one place there is for a restore. `false` when another has it.
-    pub(super) fn begin(&self, restore: LibraryRestore) -> bool {
+    pub(crate) fn begin(&self, restore: LibraryRestore) -> bool {
         self.with(|now| {
             if now.restore.is_some() {
                 return false;
