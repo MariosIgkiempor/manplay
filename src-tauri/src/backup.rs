@@ -125,6 +125,16 @@ impl LastRun {
         }
     }
 
+    /// Whether the run got through everything, files it could not copy aside.
+    pub fn completed(&self) -> bool {
+        matches!(
+            self.outcome,
+            BackupStatus::UpToDate
+                | BackupStatus::Incomplete { .. }
+                | BackupStatus::HeldForRemovals { .. }
+        )
+    }
+
     /// Whether the run changed any song's file on the Backup.
     pub fn wrote_songs(&self) -> bool {
         self.uploaded + self.moved + self.replaced + self.removed > 0
