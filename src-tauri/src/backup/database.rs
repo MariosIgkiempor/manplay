@@ -14,6 +14,7 @@ use rusqlite::{Connection, OpenFlags, params};
 use super::keep::{KEEP_SECS, moment_name, moment_of};
 use super::{UnixSeconds, manplay_path};
 use crate::error::Error;
+use crate::libsync::prune::SafeToPrune;
 use crate::sync::Backend;
 
 /// Under `.manplay/`.
@@ -183,38 +184,45 @@ pub async fn upload(
     backend.put_whole(&dest, &copy.path, true).await
 }
 
-/// What may go from `.manplay/database/`, by path: uploads that were cut off (only this device
-/// writes there, one run at a time), and, when `may_prune`, the copies older than [`KEEP_SECS`],
-/// never the newest one.
-pub async fn unwanted(
-    backend: &Backend<'_>,
-    base: &[String],
-    now: UnixSeconds,
-    may_prune: bool,
-) -> Result<Vec<Vec<String>>, Error> {
-    let dir = manplay_path(base, &[DATABASE_DIR]);
-    let mut unwanted = Vec::new();
-    let mut copies: Vec<(UnixSeconds, String)> = Vec::new();
-    for entry in backend.list_dir(&dir).await? {
-        if entry.is_dir {
-            continue;
+/// What `.manplay/database/` holds.
+pub struct Copies {
+    /// Uploads that were cut off, by path. Only this device writes there, one run at a time.
+    pub unfinished: Vec<Vec<String>>,
+    /// When each copy was made and its path, the oldest first.
+    made: Vec<(UnixSeconds, Vec<String>)>,
+}
+
+impl Copies {
+    pub async fn read(backend: &Backend<'_>, base: &[String]) -> Result<Self, Error> {
+        let mut copies = Self {
+            unfinished: Vec::new(),
+            made: Vec::new(),
+        };
+        for entry in backend
+            .list_dir(&manplay_path(base, &[DATABASE_DIR]))
+            .await?
+        {
+            let path = manplay_path(base, &[DATABASE_DIR, &entry.name]);
+            if entry.is_dir {
+                continue;
+            }
+            if entry.name.ends_with(crate::sync::PART_SUFFIX) {
+                copies.unfinished.push(path);
+            } else if let Some(at) = made_at(&entry.name) {
+                copies.made.push((at, path));
+            }
         }
-        if entry.name.ends_with(crate::sync::PART_SUFFIX) {
-            unwanted.push(entry.name);
-        } else if let Some(at) = made_at(&entry.name) {
-            copies.push((at, entry.name));
-        }
+        copies.made.sort();
+        Ok(copies)
     }
-    copies.sort();
-    copies.pop();
-    if may_prune {
-        let old = copies.into_iter().filter(|(at, _)| at + KEEP_SECS <= now);
-        unwanted.extend(old.map(|(_, name)| name));
+
+    /// The copies older than [`KEEP_SECS`], never the newest one.
+    pub fn old(mut self, safe: &SafeToPrune) -> Vec<Vec<String>> {
+        let now = safe.now_ms() / 1000;
+        self.made.pop();
+        self.made.retain(|(at, _)| at + KEEP_SECS <= now);
+        self.made.into_iter().map(|(_, path)| path).collect()
     }
-    Ok(unwanted
-        .into_iter()
-        .map(|name| dir.iter().cloned().chain([name]).collect())
-        .collect())
 }
 
 #[cfg(test)]

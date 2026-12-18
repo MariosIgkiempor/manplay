@@ -12,6 +12,7 @@ use std::sync::Mutex;
 use rusqlite::Connection;
 
 use super::membership::{self, DEVICES_DIR, DeviceFile};
+use super::prune::SafeToPrune;
 use super::remote::{ChunkInfo, ChunkRef, ChunkStore, decode};
 use super::snapshot::{self, Known, TOMBSTONE_MS};
 use super::waveforms::WaveformRef;
@@ -67,7 +68,7 @@ pub async fn maybe<S: ChunkStore>(
         .filter(|c| past_covers(c))
         .map(|c| c.size)
         .sum();
-    let mut wrote = false;
+    let mut wrote = None;
     if uncovered > threshold {
         let cursors = {
             let conn = lock(db)?;
@@ -82,9 +83,10 @@ pub async fn maybe<S: ChunkStore>(
             .last()
             .is_some_and(|top| known.as_ref().is_none_or(|k| *top > k.clock));
         if advances && !newer {
+            let safe = SafeToPrune::check(db, now_ms, store.time_there()).await?;
             let draft = {
                 let mut conn = lock(db)?;
-                snapshot::draft(&mut conn, now_ms)?
+                snapshot::draft(&mut conn, safe.as_ref())?
             };
             snapshot::write(store, &draft).await?;
             {
@@ -98,11 +100,17 @@ pub async fn maybe<S: ChunkStore>(
                 )?;
             }
             out.snapshot = Some(draft.header.clock);
-            wrote = true;
+            wrote = Some(Wrote { safe });
         }
     }
-    clean_up(db, store, now_ms, &listed, wrote, &mut out).await?;
+    clean_up(db, store, &listed, wrote.as_ref(), &mut out).await?;
     Ok(out)
+}
+
+/// This pass wrote a snapshot, which is when everything else is cleaned up too.
+struct Wrote {
+    /// What goes for being old goes only with this.
+    safe: Option<SafeToPrune>,
 }
 
 /// The most every snapshot on the destination agrees is covered, per device: chunks at or below
@@ -126,9 +134,8 @@ async fn safe_covers<S: ChunkStore>(
 async fn clean_up<S: ChunkStore>(
     db: &Mutex<Connection>,
     store: &S,
-    now_ms: i64,
     listed: &[ChunkInfo],
-    wrote: bool,
+    wrote: Option<&Wrote>,
     out: &mut Outcome,
 ) -> Result<(), Error> {
     let (me, known, cursor) = {
@@ -175,15 +182,13 @@ async fn clean_up<S: ChunkStore>(
             rusqlite::params![i64::try_from(upto).unwrap_or(i64::MAX), me],
         )?;
     }
-    if wrote {
-        out.chunks_deleted += clean_abandoned(store, &me, &covers, listed, now_ms).await?;
+    if let Some(wrote) = wrote {
+        if let Some(safe) = &wrote.safe {
+            out.chunks_deleted += clean_abandoned(store, &me, &covers, listed, safe).await?;
+        }
         out.waveforms_deleted += clean_waveforms(db, store).await?;
-        let aging = {
-            let conn = lock(db)?;
-            super::skew::old_things_may_go(&conn, now_ms)?
-        };
-        if aging {
-            out.covers_deleted += super::covers::clean(db, store, now_ms).await?;
+        if let Some(safe) = &wrote.safe {
+            out.covers_deleted += super::covers::clean(db, store, safe).await?;
         }
     }
     Ok(())
@@ -196,7 +201,7 @@ async fn clean_abandoned<S: ChunkStore>(
     me: &str,
     covers: &BTreeMap<String, u64>,
     listed: &[ChunkInfo],
-    now_ms: i64,
+    safe: &SafeToPrune,
 ) -> Result<usize, Error> {
     let members: HashSet<String> = store
         .list_meta(DEVICES_DIR)
@@ -236,7 +241,7 @@ async fn clean_abandoned<S: ChunkStore>(
             .filter_map(|op| clock::parse(&op.clock).map(|(ms, _)| ms))
             .max()
             .unwrap_or(0);
-        if now_ms - latest_ms < TOMBSTONE_MS {
+        if safe.now_ms() - latest_ms < TOMBSTONE_MS {
             continue;
         }
         for seq in seqs.into_iter().filter(|s| *s <= covered) {

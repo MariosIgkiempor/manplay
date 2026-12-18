@@ -2918,6 +2918,17 @@ impl SyncTarget {
     pub fn is_backup(&self) -> bool {
         self.role == Some(TargetRole::Backup)
     }
+
+    /// What to ask, in the words of its page (`choose-role.tsx`), while the user has not said what
+    /// it is for. Nothing is read from it or written to it until then.
+    pub fn undecided(&self) -> Option<String> {
+        let name = match &self.service {
+            TargetService::R2 { bucket, .. } => bucket,
+            TargetService::Tailscale { machine, .. } => self.path.last().unwrap_or(machine),
+        };
+        let ask = || format!("What is {name} for? Nothing is copied until you choose.");
+        self.role.is_none().then(ask)
+    }
 }
 
 fn parse_path(raw: &str) -> Vec<String> {

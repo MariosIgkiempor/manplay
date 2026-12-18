@@ -10,6 +10,7 @@ use crate::error::Error;
 use crate::events::Events;
 use crate::fsops;
 use crate::libsync;
+use crate::libsync::prune::{SafeToPrune, UnixMillis};
 use crate::r2::R2;
 use crate::tags::{FieldMerge, Side};
 use crate::webdav;
@@ -168,8 +169,24 @@ impl<'a> Backend<'a> {
         }
     }
 
-    /// Deletes a folder with everything in it. One that is already gone counts as deleted.
-    async fn delete_folder(&self, dir: &[String]) -> Result<(), Error> {
+    /// The destination's own time, asked now: of `file`, which is there, on `WebDAV`. `None` when
+    /// it does not say.
+    pub(crate) async fn time_there(&self, file: &[String]) -> Result<Option<UnixMillis>, Error> {
+        let seconds = match self {
+            Self::Dav(c) => webdav::time_there(c, file).await?,
+            Self::R2(c, r) => r.time_there(c).await?,
+        };
+        Ok(seconds.map(|seconds| seconds.saturating_mul(1000)))
+    }
+
+    /// Deletes a file for being old.
+    pub(crate) async fn prune_file(&self, file: &[String], _: &SafeToPrune) -> Result<(), Error> {
+        self.delete(file).await
+    }
+
+    /// Deletes a folder for being old, with everything in it. One that is already gone counts as
+    /// deleted.
+    pub(crate) async fn prune_folder(&self, dir: &[String], _: &SafeToPrune) -> Result<(), Error> {
         match self {
             Self::Dav(c) => webdav::delete(c, dir).await,
             Self::R2(c, r) => {
@@ -335,10 +352,7 @@ impl<'a> Backend<'a> {
     pub(crate) async fn rename(&self, from: &[String], to: &[String]) -> Result<(), Error> {
         match self {
             Self::Dav(c) => webdav::move_file(c, from, to, false).await,
-            Self::R2(c, r) => {
-                r.copy(c, from, to).await?;
-                r.delete(c, from).await
-            }
+            Self::R2(c, r) => crate::r2::rename(&(r, *c), from, to).await,
         }
     }
 
@@ -376,6 +390,11 @@ fn plain_segment(s: &str) -> bool {
 }
 
 impl libsync::ChunkStore for LogStore<'_, '_> {
+    async fn time_there(&self) -> Result<Option<UnixMillis>, Error> {
+        let library = self.meta_path(libsync::membership::LIBRARY_FILE)?;
+        self.backend.time_there(&library).await
+    }
+
     async fn list_chunks(&self) -> Result<Vec<libsync::remote::ChunkInfo>, Error> {
         let files = self.backend.list(&self.dir(None)).await?;
         Ok(files
@@ -656,6 +675,31 @@ impl LibraryOutcome {
             delete_hold: None,
             songs_gone: 0,
             error: None,
+        }
+    }
+
+    /// What keeps part of other devices' changes from being taken in although the sync went
+    /// through, for the window to say. No song file goes out on its own meanwhile.
+    pub fn kept_back(&self) -> Option<String> {
+        if let Some(hold) = &self.delete_hold {
+            Some(format!(
+                "{} deletions from another device are waiting: choose under Changes. No song is \
+                 copied on its own until then.",
+                hold.count
+            ))
+        } else if self.held > 0 {
+            Some(format!(
+                "{} edits held back: another device's clock is ahead of yours. No song is copied \
+                 on its own until it is right.",
+                self.held
+            ))
+        } else if self.unreadable > 0 {
+            Some(format!(
+                "{} edits from other devices could not be read, so no song was copied on its own.",
+                self.unreadable
+            ))
+        } else {
+            None
         }
     }
 

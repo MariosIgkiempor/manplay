@@ -226,6 +226,30 @@ pub async fn stat(
     Ok(Some((size, text("getlastmodified").and_then(http_date))))
 }
 
+/// The server's own time in Unix seconds, from reading a byte of a file that is there. A `GET`
+/// and not a `PROPFIND`: Tailscale answers those from what it remembers, on this device, and
+/// with this device's time. `None` when the file is not there or the answer has no `Date`.
+pub async fn time_there(client: &Client, segments: &[String]) -> Result<Option<i64>, Error> {
+    let resp = client
+        .get(url(segments))
+        .header(header::RANGE, "bytes=0-0")
+        .send()
+        .await?;
+    match resp.status() {
+        StatusCode::NOT_FOUND => Ok(None),
+        s if s.is_success() => Ok(date_of(&resp)),
+        s => Err(Error::Msg(format!("webdav GET {s}"))),
+    }
+}
+
+/// When the server that sent a response says it did.
+pub fn date_of(resp: &reqwest::Response) -> Option<i64> {
+    resp.headers()
+        .get(header::DATE)
+        .and_then(|date| date.to_str().ok())
+        .and_then(http_date)
+}
+
 /// An HTTP date as Unix seconds.
 fn http_date(text: &str) -> Option<i64> {
     let at = jiff::fmt::rfc2822::parse(text.trim()).ok()?;

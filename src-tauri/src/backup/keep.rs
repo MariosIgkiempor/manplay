@@ -7,6 +7,7 @@ use std::collections::HashSet;
 
 use super::{RelPath, UnixSeconds, manplay_path};
 use crate::error::Error;
+use crate::libsync::prune::SafeToPrune;
 use crate::sync::{Backend, ensure_dirs};
 
 /// Under `.manplay/`.
@@ -54,18 +55,18 @@ pub fn moment_of(name: &str) -> Option<UnixSeconds> {
     )
 }
 
-/// Moves the Backup's file at `rel` aside, out of the way of what replaces it. Returns where it
-/// went, below the backup folder.
+/// Moves the Backup's file at `rel` aside, out of the way of what replaces it, filed under `at`.
+/// Returns where it went, below the backup folder.
 pub async fn set_aside(
     backend: &Backend<'_>,
     base: &[String],
     rel: &[String],
-    now: UnixSeconds,
+    at: UnixSeconds,
     made: &mut HashSet<Vec<String>>,
 ) -> Result<RelPath, Error> {
     let from: Vec<String> = base.iter().chain(rel).cloned().collect();
-    let day = day_name(now)?;
-    let moment = moment_name(now)?;
+    let day = day_name(at)?;
+    let moment = moment_name(at)?;
     let folders = [day, moment.clone()]
         .into_iter()
         .chain((2..10).map(|n| format!("{moment}-{n}")));
@@ -96,8 +97,9 @@ pub async fn set_aside(
 pub async fn old(
     backend: &Backend<'_>,
     base: &[String],
-    now: UnixSeconds,
+    safe: &SafeToPrune,
 ) -> Result<Vec<Vec<String>>, Error> {
+    let now = safe.now_ms() / 1000;
     let dir = manplay_path(base, &[REPLACED_DIR]);
     Ok(backend
         .list_dir(&dir)
@@ -113,21 +115,6 @@ pub async fn old(
             folder
         })
         .collect())
-}
-
-/// Deletes a folder and everything in it.
-pub async fn delete_tree(backend: &Backend<'_>, folder: &[String]) -> Result<(), Error> {
-    match backend {
-        // A WebDAV DELETE of a folder takes what it holds along.
-        Backend::Dav(_) => backend.delete(folder).await,
-        Backend::R2(..) => {
-            for file in backend.list(folder).await? {
-                let key: Vec<String> = folder.iter().chain(&file.rel).cloned().collect();
-                backend.delete(&key).await?;
-            }
-            Ok(())
-        }
-    }
 }
 
 #[cfg(test)]

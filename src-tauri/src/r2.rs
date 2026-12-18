@@ -124,6 +124,23 @@ pub async fn move_new(
     Ok(true)
 }
 
+/// Moves an object as [`move_new`] does, whatever it is now, and fails when something else is at
+/// `to`. There is no move that replaces: nothing that moves files wants one, and an upload that
+/// replaces an object does so in one step.
+pub async fn rename(store: &impl Objects, from: &[String], to: &[String]) -> Result<(), Error> {
+    let Some(seen) = store.stat(from).await? else {
+        return Err(Error::Msg(format!("r2 COPY: no {} there", from.join("/"))));
+    };
+    if move_new(store, from, to, &seen).await? {
+        Ok(())
+    } else {
+        Err(Error::Msg(format!(
+            "r2 COPY: something else is at {}",
+            to.join("/")
+        )))
+    }
+}
+
 impl R2 {
     pub fn new(account: &str, bucket: &str, key_id: &str, secret: &str) -> Self {
         Self {
@@ -254,9 +271,15 @@ impl R2 {
 
     /// Verifies credentials and that the bucket exists.
     pub async fn check(&self, client: &Client) -> Result<(), Error> {
+        self.time_there(client).await.map(|_| ())
+    }
+
+    /// R2's own time in Unix seconds, from asking for the bucket; `None` when the answer does not
+    /// say.
+    pub async fn time_there(&self, client: &Client) -> Result<Option<i64>, Error> {
         let resp = self.request(client, &Method::HEAD, &[]).send().await?;
         match resp.status() {
-            s if s.is_success() => Ok(()),
+            s if s.is_success() => Ok(crate::webdav::date_of(&resp)),
             StatusCode::NOT_FOUND => Err(Error::Msg("bucket not found".to_owned())),
             StatusCode::FORBIDDEN | StatusCode::UNAUTHORIZED => Err(Error::Msg(
                 "access denied: check the account ID, keys and bucket permissions".to_owned(),
@@ -678,6 +701,53 @@ mod tests {
             assert!(move_a_to_trash(&bucket).expect("move"));
             assert_eq!(bucket.keys(), ["trash/a.mp3"], "{answers}");
         }
+    }
+
+    /// What a Backup sets aside, and every other move on a bucket, goes the same checked way.
+    #[test]
+    fn a_rename_never_loses_the_object_or_the_one_in_its_way() {
+        let key = |text: &str| text.split('/').map(str::to_owned).collect::<Vec<_>>();
+        let rename = |bucket: &Bucket| {
+            tauri::async_runtime::block_on(rename(bucket, &key("a.mp3"), &key("b/a.mp3")))
+        };
+        let only = Bucket::with(&[("a.mp3", 9, "a")]);
+        assert!(rename(&only).is_ok());
+        assert_eq!(only.keys(), ["b/a.mp3"]);
+
+        let refused = [
+            (
+                "a copy that is not whole",
+                Bucket {
+                    cuts_copies: true,
+                    ..Bucket::with(&[("a.mp3", 9, "a")])
+                },
+                vec![("a.mp3", 9)],
+            ),
+            (
+                "something else there",
+                Bucket::with(&[("a.mp3", 9, "a"), ("b/a.mp3", 7, "b")]),
+                vec![("a.mp3", 9), ("b/a.mp3", 7)],
+            ),
+            ("nothing to move", Bucket::with(&[]), vec![]),
+        ];
+        for (what, bucket, kept) in refused {
+            assert!(rename(&bucket).is_err(), "{what}");
+            let objects = bucket.objects.borrow();
+            for (key, size) in kept {
+                assert_eq!(objects.get(key).map(|o| o.0), Some(size), "{what}: {key}");
+            }
+        }
+
+        // Stopped between the copy and the delete: the next try finishes it.
+        let mut stopped = Bucket {
+            answers: Some(4),
+            ..Bucket::with(&[("a.mp3", 9, "a")])
+        };
+        assert!(rename(&stopped).is_err());
+        assert_eq!(stopped.keys(), ["a.mp3", "b/a.mp3"]);
+        stopped.answers = None;
+        assert!(rename(&stopped).is_ok());
+        assert_eq!(stopped.keys(), ["b/a.mp3"]);
     }
 
     #[test]

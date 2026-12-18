@@ -16,7 +16,11 @@ use std::time::{Duration, Instant, SystemTime};
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
-use super::{Action, Kind, Run, Since, TargetPlan, folded, is_audio_name, is_unfinished_upload};
+use super::trash::heard_everything;
+use super::{
+    Action, Kind, LibraryOutcome, Run, Since, TargetPlan, folded, is_audio_name,
+    is_unfinished_upload,
+};
 use crate::AppState;
 use crate::db;
 use crate::error::Error;
@@ -484,7 +488,23 @@ pub enum LibraryFirst {
     Synced,
     /// Another sync was running.
     Busy,
+    /// Part of what other devices wrote is kept back or could not be read
+    /// ([`LibraryOutcome::kept_back`]): a song that looks as if it has to go there may be one they
+    /// removed.
+    Incomplete,
     Failed,
+}
+
+impl LibraryFirst {
+    pub fn after(outcome: &LibraryOutcome) -> Self {
+        if outcome.error.is_some() {
+            Self::Failed
+        } else if heard_everything(outcome) && outcome.held == 0 {
+            Self::Synced
+        } else {
+            Self::Incomplete
+        }
+    }
 }
 
 /// What the library and its settings are at this moment, and the latest plan to go by.
@@ -538,7 +558,7 @@ fn runs_with(state: &AppState, target: TargetId, asked: bool) -> Result<bool, Er
 
 /// Carries out what the latest read of `target` leaves nobody to decide, in parts with a pause
 /// between them. `library_first` syncs the shared library's data, and no file goes unless it
-/// did. Ends early when the user starts a sync, pauses syncing, or asks for a destination to be
+/// did and left nothing out. Ends early when the user starts a sync, pauses syncing, or asks for a destination to be
 /// read. Returns whether any file was changed.
 pub async fn pass(
     app: &impl Events,
@@ -575,7 +595,7 @@ pub async fn pass(
             runs.look_in(BUSY, Instant::now());
             return Ok(false);
         }
-        LibraryFirst::Failed => {
+        LibraryFirst::Incomplete | LibraryFirst::Failed => {
             runs.pass_failed(Instant::now());
             return Ok(false);
         }

@@ -153,7 +153,9 @@ write files, and state the result in the PR.
    offered as **Bring into your library**.
 6. Removals that were already waiting when a device updates are held once for review.
 7. Nothing older than 30 days is deleted while the clock may be wrong
-   (`skew::old_things_may_go`).
+   (`skew::old_things_may_go`), or unless the destination's own time is within a day of this
+   device's (`prune::SafeToPrune`, which every such delete takes). A destination that does not say
+   its time, as a shared library kept in a plain folder, keeps everything.
 
 ## Landing order
 

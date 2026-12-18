@@ -464,9 +464,7 @@ async fn a_tag_edited_while_away_for_over_90_days_is_sent_not_written_over() {
     super::tag(&a, "Filler", &[1]);
     super::sync(&a, &store).await;
     let later = clock::now_ms() + 100 * super::DAY_MS;
-    let snapshot = crate::libsync::compact::maybe(&a, &store, later, 1)
-        .await
-        .expect("compact");
+    let snapshot = super::compacted_at(&a, &store, later).await;
     assert!(snapshot.snapshot.is_some());
 
     let back = super::run_at(&b, &store, later).await;

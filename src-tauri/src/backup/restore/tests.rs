@@ -12,6 +12,8 @@ use super::super::tests::{Bench, DAY, NOW, files_below, three_songs, wav, write_
 use super::super::{BackupStatus, view};
 use super::*;
 use crate::libsync::membership::JoinChoice;
+use crate::sync::auto_files::NeedsYou;
+use crate::sync::auto_files::tests as syncing;
 use crate::sync::lock::Owner;
 use crate::test_dav::{Method, TestDav};
 
@@ -1440,4 +1442,115 @@ async fn perf_a_whole_restore_of_1000_songs_against_a_plain_download() {
         );
         assert!(at_least.is_none_or(|least| share >= least), "{share:.0}%");
     }
+}
+
+/// Before the restore, the old device had synced a newer file than the one its Backup holds: the
+/// run was cut off after the database copy and before the song. The restored device was never at
+/// that sync, so the two files differ and nobody knows which is newer.
+#[tokio::test]
+async fn an_older_song_from_a_backup_waits_instead_of_replacing_a_newer_one() {
+    /// The same song with another last chunk, of the same length.
+    fn song(edit: u8) -> Vec<u8> {
+        let mut bytes = syncing::wav(1);
+        bytes.extend_from_slice(b"junk");
+        bytes.extend_from_slice(&8_u32.to_le_bytes());
+        bytes.extend_from_slice(&[edit; 8]);
+        let riff = u32::try_from(bytes.len() - 8).expect("size").to_le_bytes();
+        bytes[4..8].copy_from_slice(&riff);
+        bytes
+    }
+    /// A run of the Backup at `target`, on a device of the shared library.
+    async fn back_up(device: &syncing::Device, target: &SyncTarget, now: UnixSeconds) {
+        let owner = Owner {
+            device: DeviceId("dev-a".to_owned()),
+            name: "Old Mac".to_owned(),
+        };
+        crate::backup::run::run(&crate::backup::run::Run {
+            client: &device.state.http,
+            uploads: &device.state.http,
+            db: &device.state.db,
+            target,
+            owner: &owner,
+            scratch: &device.dir.join("scratch"),
+            now,
+            progress: &|_| {},
+            give_way: &|| crate::backup::run::GiveWay::No,
+        })
+        .await;
+        let after = view(&device.conn(), target.id, false).expect("view");
+        assert_eq!(after.status, BackupStatus::UpToDate);
+    }
+
+    let _live = syncing::LIVE.lock().await;
+    let dav = syncing::server();
+    let _here = dav.serve_here();
+    let now = crate::unix_now();
+    let mut a = syncing::Device::new(471);
+    a.put("One/1.wav", &song(1));
+    a.scan().await;
+    a.join(JoinChoice::Start).await;
+    a.turn().await;
+    let backup = library_place(&dav, &a.conn(), "Backup");
+    db::choose_backup(&a.conn(), backup.id).expect("role");
+    let backup = target_of(&a.conn(), backup.id).expect("target");
+    back_up(&a, &backup, now).await;
+    // A server tells two versions of a file apart by the second they were written in.
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    a.put("One/1.wav", &song(2));
+    a.turn_after_a_rest().await;
+    let in_library = dav.disk(&syncing::SHARE).join("One/1.wav");
+    assert_eq!(std::fs::read(&in_library).expect("there"), song(2));
+    back_up(&a, &backup, now + DAY).await;
+    let on_backup = dav.disk(&["tn", "box", "Backup", "One/1.wav"]);
+    std::fs::write(on_backup, song(1)).expect("cut off");
+
+    let mut b = syncing::Device::new(472);
+    let target = library_place(&dav, &b.conn(), "Backup");
+    let copies = contents(&b.state.http, &target, &DeviceId(String::new()))
+        .await
+        .expect("contents")
+        .copies;
+    let restore = LibraryRestore {
+        target_id: target.id,
+        copy: copies[0].name.clone(),
+        root: b.root.clone(),
+    };
+    let mut marker = Marker {
+        id: crate::libsync::write::new_uid(),
+        restore,
+        target: Destination::of(&target),
+        owner: Vec::new(),
+        saved: false,
+        ready: None,
+    };
+    Files::new(&b.dir).write(&marker).expect("marker");
+    Job {
+        client: &b.state.http,
+        db: &b.state.db,
+        data_dir: &b.dir,
+        trash: Arc::new(|_| Ok(())),
+        now,
+        tell: &|_| {},
+    }
+    .run(&mut marker)
+    .await
+    .expect("restored");
+    *b.conn() = Connection::open_in_memory().expect("mem");
+    at_launch(&b.dir, now);
+    *b.conn() = db::open(&b.dir.join("library.db")).expect("reopen");
+    assert_eq!(std::fs::read(b.at("One/1.wav")).expect("song"), song(1));
+
+    let again = rejoin(&b.conn()).expect("rejoin").expect("was in one");
+    b.target = again.target_id.expect("its destination");
+    b.join(JoinChoice::Merge).await;
+    b.turn().await;
+    assert_eq!(
+        std::fs::read(&in_library).expect("there"),
+        song(2),
+        "the newer file stays"
+    );
+    assert_eq!(
+        b.needs(),
+        BTreeMap::from([("One/1.wav".to_owned(), NeedsYou::NoEarlierSync)])
+    );
 }

@@ -24,6 +24,8 @@ use crate::db::{self, SyncTarget};
 use crate::error::Error;
 use crate::fsops::{self, Took};
 use crate::libsync::files::{self, Gone, LoggedRemoval, RelPath, RemovalName, TrashPlace, Trashed};
+use crate::libsync::membership::LIBRARY_FILE;
+use crate::libsync::prune::{self, SafeToPrune, UnixMillis};
 use crate::libsync::remote::DIR;
 use crate::libsync::{clock, removals, settings, song_tags};
 use crate::sync_ignore::IgnoreList;
@@ -85,6 +87,14 @@ impl<'a> Shelf<'a> {
 
     async fn stat(&self, rel: &[String]) -> Result<Option<Stat>, Error> {
         self.backend.stat(&self.at(rel)).await
+    }
+
+    /// The day a file moved at this moment is filed under, in UTC.
+    async fn today(&self) -> Result<Date, Error> {
+        let time_there = time_there(&self.backend, &self.base);
+        let ms = prune::filed_at(&self.state.db, clock::now_ms(), time_there).await?;
+        let at = jiff::Timestamp::from_millisecond(ms).map_err(|e| Error::Msg(e.to_string()))?;
+        Ok(at.to_zoned(jiff::tz::TimeZone::UTC).date())
     }
 
     /// Whether the file at `rel` is the song: as it was when this device last saw it there, or
@@ -337,6 +347,12 @@ fn numbered_path(path: &RelPath, n: usize) -> Option<RelPath> {
     RelPath::of_parts(&[folders, &[name]].concat())
 }
 
+/// The Remote Library's own time, asked now.
+async fn time_there(backend: &Backend<'_>, base: &[String]) -> Result<Option<UnixMillis>, Error> {
+    let library = [DIR.to_owned(), LIBRARY_FILE.to_owned()];
+    backend.time_there(&[base, &library].concat()).await
+}
+
 /// The days the trash has a folder of. Anything else in it is not the app's.
 async fn trash_days(backend: &Backend<'_>, base: &[String]) -> Result<Vec<Date>, Error> {
     let folder = [base, &trash_rel()].concat();
@@ -346,14 +362,6 @@ async fn trash_days(backend: &Backend<'_>, base: &[String]) -> Result<Vec<Date>,
         .filter(|entry| entry.is_dir)
         .filter_map(|entry| files::trash_day(&entry.name))
         .collect())
-}
-
-/// The day a file moved at this moment is filed under, in UTC. Never before the newest time this
-/// device has heard of: a clock that is behind must not make the file look old already.
-fn today(conn: &Connection) -> Result<Date, Error> {
-    let ms = clock::now_ms().max(clock::load(conn)?.ms());
-    let at = jiff::Timestamp::from_millisecond(ms).map_err(|e| Error::Msg(e.to_string()))?;
-    Ok(at.to_zoned(jiff::tz::TimeZone::UTC).date())
 }
 
 /// What a sync does on the Remote Library about removals, right after the library's data and under
@@ -441,15 +449,15 @@ async fn clear_remote(
         }
         removals::returned(&*conn(state)?, &fp)?;
     }
-    let (songs, day): (Vec<LoggedRemoval>, Date) = {
-        let conn = conn(state)?;
-        let songs = removals::open(&conn, root)?
-            .into_iter()
-            .filter(|open| open.on_remote && open.goes())
-            .map(|open| open.logged)
-            .collect();
-        (songs, today(&conn)?)
-    };
+    let songs: Vec<LoggedRemoval> = removals::open(&*conn(state)?, root)?
+        .into_iter()
+        .filter(|open| open.on_remote && open.goes())
+        .map(|open| open.logged)
+        .collect();
+    if songs.is_empty() {
+        return Ok(settled);
+    }
+    let day = shelf.today().await?;
     let mut gone: Vec<Vec<String>> = Vec::new();
     for song in &songs {
         // The rest goes with the next sync, which what is written below asks for.
@@ -503,19 +511,23 @@ fn look_again(state: &AppState, target: TargetId, gone: &[Vec<String>]) -> Resul
 
 /// Deletes what has been in the Remote Library's trash for 30 days, once a day, while its lock is
 /// held. Only whole day folders, by the day in their name, and not while this device's clock may
-/// be wrong.
+/// be wrong ([`SafeToPrune`]).
 async fn prune(state: &AppState, target: &SyncTarget, _lock: &lock::Held) -> Result<usize, Error> {
     if !removals::prune_due(&*conn(state)?)? {
         return Ok(0);
     }
     let backend = Backend::for_target(&state.http, target)?;
     let base = base_of(target);
-    let now = crate::unix_now();
+    let time_there = time_there(&backend, &base);
+    let Some(safe) = SafeToPrune::check(&state.db, clock::now_ms(), time_there).await? else {
+        return Ok(0);
+    };
+    let now = safe.now_ms() / 1000;
     let mut went = 0;
     for day in trash_days(&backend, &base).await? {
         if removals::kept_until(day).is_some_and(|until| until <= now) {
             let folder = [base.clone(), trash_rel(), vec![day.to_string()]].concat();
-            backend.delete_folder(&folder).await?;
+            backend.prune_folder(&folder, &safe).await?;
             went += 1;
         }
     }

@@ -18,6 +18,7 @@ use super::{
 use crate::db::{self, SyncTarget};
 use crate::error::Error;
 use crate::libsync::membership::{IGNORE_FILE, LIBRARY_FILE};
+use crate::libsync::prune::{self, SafeToPrune};
 use crate::libsync::remote::DIR as MANPLAY_DIR;
 use crate::sync::lock::Owner;
 use crate::sync::{self, Backend, Item, Kind, Remote, RunFile, SignatureCache};
@@ -283,33 +284,53 @@ impl Chores {
     }
 }
 
-/// What a run removes for good: days of `replaced/` and database copies older than 30 days, and
-/// uploads of a database copy that were cut off.
+/// What a run removes for good.
 #[derive(Default)]
 struct Old {
+    /// Uploads of a database copy that were cut off.
+    unfinished: Vec<Vec<String>>,
+    /// `None` unless something is that old and the clock can be believed.
+    aged: Option<Aged>,
+}
+
+/// Days of `replaced/` and database copies older than 30 days.
+struct Aged {
+    safe: SafeToPrune,
     days: Vec<Vec<String>>,
     copies: Vec<Vec<String>>,
 }
 
 impl Old {
     async fn find(
+        r: &Run<'_>,
         backend: &Backend<'_>,
         base: &[String],
-        now: UnixSeconds,
         may_prune: bool,
     ) -> Result<Self, Error> {
+        let mut copies = database::Copies::read(backend, base).await?;
+        let unfinished = std::mem::take(&mut copies.unfinished);
+        let claim = manplay_path(base, &[claim::BACKUP_FILE]);
+        let safe = if may_prune {
+            SafeToPrune::check(r.db, r.now * 1000, backend.time_there(&claim)).await?
+        } else {
+            None
+        };
+        let aged = match safe {
+            Some(safe) => Some(Aged {
+                days: keep::old(backend, base, &safe).await?,
+                copies: copies.old(&safe),
+                safe,
+            }),
+            None => None,
+        };
         Ok(Self {
-            days: if may_prune {
-                keep::old(backend, base, now).await?
-            } else {
-                Vec::new()
-            },
-            copies: database::unwanted(backend, base, now, may_prune).await?,
+            unfinished,
+            aged: aged.filter(|aged| !(aged.days.is_empty() && aged.copies.is_empty())),
         })
     }
 
     fn any(&self) -> bool {
-        !(self.days.is_empty() && self.copies.is_empty())
+        self.aged.is_some() || !self.unfinished.is_empty()
     }
 }
 
@@ -358,7 +379,7 @@ async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt
         None
     };
     let old = if daily {
-        Old::find(&backend, &base, r.now, local.may_prune)
+        Old::find(r, &backend, &base, local.may_prune)
             .await
             .map_err(|e| Halt::unreachable(&e))?
     } else {
@@ -383,6 +404,7 @@ async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt
             made: HashSet::new(),
             last,
             files: Vec::new(),
+            filed_at: None,
         };
         let written = writer
             .write(&chores, copy.as_ref(), &plan.steps, &old)
@@ -566,6 +588,8 @@ struct Writer<'a, 'r> {
     made: HashSet<Vec<String>>,
     last: &'a mut LastRun,
     files: Vec<RunFile>,
+    /// When what this run sets aside or copies is filed under, once asked.
+    filed_at: Option<UnixSeconds>,
 }
 
 impl Writer<'_, '_> {
@@ -620,8 +644,14 @@ impl Writer<'_, '_> {
 
     async fn upload_copy(&mut self, copy: &database::Copy) -> Result<(), Halt> {
         let size = std::fs::metadata(&copy.path).map_or(0, |m| m.len());
-        let upload = database::upload(self.uploads, self.base, copy, self.r.now);
-        match self.unless_stopped(size, upload).await {
+        let uploaded = match self.filed_at().await {
+            Ok(at) => {
+                let upload = database::upload(self.uploads, self.base, copy, at);
+                self.unless_stopped(size, upload).await
+            }
+            Err(e) => Err(Failure::There(e)),
+        };
+        match uploaded {
             Ok(()) => in_db(self.r, |c| {
                 store::set_copy(c, self.r.target.id, self.r.now, &copy.hash)
             }),
@@ -779,8 +809,21 @@ impl Writer<'_, '_> {
         Ok(theirs == mine)
     }
 
+    /// The time to file what is kept for 30 days under ([`prune::filed_at`]).
+    async fn filed_at(&mut self) -> Result<UnixSeconds, Error> {
+        if let Some(at) = self.filed_at {
+            return Ok(at);
+        }
+        let claim = manplay_path(self.base, &[claim::BACKUP_FILE]);
+        let time_there = self.backend.time_there(&claim);
+        let at = prune::filed_at(self.r.db, self.r.now * 1000, time_there).await? / 1000;
+        self.filed_at = Some(at);
+        Ok(at)
+    }
+
     async fn set_aside(&mut self, file: &[String]) -> Result<(), Failure> {
-        keep::set_aside(self.backend, self.base, file, self.r.now, &mut self.made)
+        let at = self.filed_at().await.map_err(Failure::There)?;
+        keep::set_aside(self.backend, self.base, file, at, &mut self.made)
             .await
             .map_err(Failure::There)?;
         self.record(|c, id| store::forget(c, id, file))
@@ -863,14 +906,23 @@ impl Writer<'_, '_> {
     }
 
     async fn remove_old(&mut self, old: &Old) {
-        for day in &old.days {
-            if let Err(e) = keep::delete_tree(self.backend, day).await {
+        for path in &old.unfinished {
+            if let Err(e) = self.backend.delete(path).await {
+                self.last
+                    .fail(format!("removing an unfinished database copy: {e}"));
+            }
+        }
+        let Some(Aged { safe, days, copies }) = &old.aged else {
+            return;
+        };
+        for day in days {
+            if let Err(e) = self.backend.prune_folder(day, safe).await {
                 self.last
                     .fail(format!("removing what was set aside 30 days ago: {e}"));
             }
         }
-        for path in &old.copies {
-            if let Err(e) = self.backend.delete(path).await {
+        for path in copies {
+            if let Err(e) = self.backend.prune_file(path, safe).await {
                 self.last
                     .fail(format!("removing an old database copy: {e}"));
             }

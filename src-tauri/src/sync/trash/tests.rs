@@ -21,7 +21,7 @@ use crate::sync::auto_files::tests::{
     settle, wav,
 };
 use crate::sync_ignore::{IgnoreRule, IgnoreScope, RemotePath};
-use crate::test_dav::{Method, TestDav};
+use crate::test_dav::{Method, ServerDate, TestDav};
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -865,6 +865,22 @@ async fn files_the_library_does_not_know_are_never_moved() {
 }
 
 #[tokio::test]
+async fn a_song_is_filed_under_the_day_the_remote_library_says_when_the_clock_here_is_behind() {
+    let _live = LIVE.lock().await;
+    let dav = server();
+    let _here = dav.serve_here();
+    let (a, _b, _) = two_devices(&dav, 456, 2).await;
+    let there = crate::unix_now() + 3 * 24 * 60 * 60;
+    dav.clock().set(ServerDate::At(there));
+    a.delete(&["d/01.wav"]).await;
+    a.library_worker().await;
+    let days = std::fs::read_dir(dav.disk(&SHARE).join(DIR).join(TRASH)).expect("trash");
+    let days: Vec<_> = days.map(|day| day.expect("day").file_name()).collect();
+    let day = jiff::Timestamp::from_second(there).expect("time");
+    assert_eq!(days, [day.strftime("%Y-%m-%d").to_string().as_str()]);
+}
+
+#[tokio::test]
 async fn the_trash_keeps_files_for_thirty_days_and_then_says_they_are_gone() {
     let _live = LIVE.lock().await;
     let dav = server();
@@ -934,6 +950,17 @@ async fn the_trash_keeps_files_for_thirty_days_and_then_says_they_are_gone() {
         .expect("prune");
     assert_eq!(went, 0, "not while the clock may be wrong");
     crate::libsync::skew::set_clock_wrong(&a.conn(), false).expect("clock");
+    // Nobody has noticed yet, but the destination's time is another: here its clock is right and
+    // this device's is 40 days ahead.
+    let in_days = |n: i64| ServerDate::At(crate::unix_now() + n * 24 * 60 * 60);
+    for there in [in_days(-40), in_days(2), ServerDate::Untold] {
+        dav.clock().set(there);
+        let went = prune(&a.state, &a.the_target(), &held)
+            .await
+            .expect("prune");
+        assert_eq!(went, 0, "{there:?}");
+    }
+    dav.clock().set(ServerDate::Now);
     let went = prune(&a.state, &a.the_target(), &held)
         .await
         .expect("prune");
