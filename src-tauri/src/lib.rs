@@ -162,6 +162,9 @@ fn device() -> device::Device {
 /// How long a track must stay missing before its record and remote copies are removed.
 const GRACE_SECS: i64 = 7 * 24 * 60 * 60;
 const GRACE_DAYS: i64 = 7;
+/// How long the record of a song removed from the shared library stays here: as long as its file
+/// can be put back, and a little more.
+const REMOVED_KEEP_SECS: i64 = (libsync::removals::KEPT_DAYS + 2) * 24 * 60 * 60;
 const BACKUPS_KEEP: usize = 5;
 /// How long copies of files removed from destinations are kept.
 const SYNC_BACKUP_KEEP_SECS: i64 = 30 * 24 * 60 * 60;
@@ -417,11 +420,14 @@ fn reconcile_missing(
 /// library hears first where the songs are and which are gone for good, while their records
 /// still say so.
 fn purge_expired(conn: &Connection, backups: &Path, now: i64) -> Result<(), Error> {
-    let cutoff = now - GRACE_SECS;
-    record_files(conn, cutoff)?;
-    if db::purgeable_count(conn, cutoff)? > 0 {
+    let expired = db::Expired {
+        missing: now - GRACE_SECS,
+        removed: now - REMOVED_KEEP_SECS,
+    };
+    record_files(conn, expired.missing)?;
+    if db::purgeable_count(conn, expired)? > 0 {
         db::backup(conn, backups, now, BACKUPS_KEEP)?;
-        db::purge_expired(conn, cutoff)?;
+        db::purge_expired(conn, expired)?;
     }
     Ok(())
 }
@@ -617,19 +623,22 @@ async fn settle_kept_songs(app: &AppHandle) -> Result<(), Error> {
 const FILL_WAITS: usize = 120;
 
 /// The songs to download from the shared library's destination: the streamed songs this device
-/// keeps (`libsync::keep`), and, while new songs are set to download, the songs other devices
-/// added, but for the ones at an ignored path. While new songs stream, those are streamed rows
-/// instead (`libsync::streamed`).
+/// keeps (`libsync::keep`), the songs that were removed here and are back, and, while new songs are
+/// set to download, the songs other devices added, but for the ones at an ignored path. While new
+/// songs stream, those are streamed rows instead (`libsync::streamed`).
 fn songs_to_fetch(conn: &Connection, root: &Path) -> Result<Vec<libsync::keep::ToDownload>, Error> {
     let mut wanted = libsync::keep::to_download(conn, root)?;
-    if libsync::streamed::NewSongs::get(conn)? == libsync::streamed::NewSongs::Download {
+    let all = libsync::streamed::NewSongs::get(conn)? == libsync::streamed::NewSongs::Download;
+    let mut arrivals = libsync::files::arrivals_wanted(conn)?;
+    arrivals.retain(|arrival| all || arrival.back);
+    if !arrivals.is_empty() {
         let ignored = match library_destination(conn)? {
             Some(target) => libsync::settings::ignores(conn)?.remove(&target.id),
             None => None,
         }
         .unwrap_or_default();
         wanted.extend(
-            libsync::files::arrivals_wanted(conn)?
+            arrivals
                 .into_iter()
                 .filter(|arrival| !ignored.covers(arrival.path.parts()))
                 .map(|arrival| libsync::keep::ToDownload {
@@ -868,121 +877,86 @@ fn keep_streamed_songs(state: &AppState) {
     }
 }
 
-/// The songs another device removed from the shared library that this library still has.
+/// The removals that wait for someone's word, each with why.
 #[tauri::command]
-fn list_file_removals(state: State<'_, AppState>) -> Result<Vec<libsync::files::Removal>, Error> {
+fn list_file_removals(
+    state: State<'_, AppState>,
+) -> Result<Vec<libsync::removals::Question>, Error> {
     let Ok(root) = library_root(&state) else {
         return Ok(Vec::new());
     };
     let conn = state.db.lock().map_err(|_| Error::Lock)?;
-    libsync::files::removals_waiting(&conn, &root)
+    libsync::removals::questions(&conn, &root)
 }
 
-/// What keeping removed songs did.
-#[derive(Debug, Default, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-struct KeepRemovalsReport {
-    /// Songs present again for every device.
-    kept: usize,
-    /// Streamed songs that were not kept because the destination no longer has their file (or it
-    /// is another song's, or the destination cannot be asked): no device would have the audio.
-    /// By title.
-    no_file: Vec<String>,
+/// The songs that were removed for everyone, newest first.
+#[tauri::command]
+fn list_removed_songs(
+    state: State<'_, AppState>,
+) -> Result<Vec<libsync::removals::RemovedSong>, Error> {
+    let Ok(root) = library_root(&state) else {
+        return Ok(Vec::new());
+    };
+    let conn = state.db.lock().map_err(|_| Error::Lock)?;
+    libsync::removals::recently_removed(&conn, &root)
+}
+
+/// Puts removed songs back for everyone, from the Remote Library's trash.
+#[tauri::command]
+async fn restore_removed_songs(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    audio_fps: Vec<String>,
+) -> Result<sync::trash::Restored, Error> {
+    let restored = sync::trash::restore(&state, &audio_fps).await?;
+    keep_streamed_songs(&state);
+    fetch_kept_songs(&app)?;
+    Ok(restored)
 }
 
 /// Keeps songs another device removed: every device has them again after its next sync. A song
-/// this device only streams is kept only while the destination still has its file.
+/// with no file here comes back from the Remote Library, or not at all.
 #[tauri::command]
 async fn keep_file_removals(
     app: AppHandle,
     state: State<'_, AppState>,
     audio_fps: Vec<String>,
-) -> Result<KeepRemovalsReport, Error> {
+) -> Result<sync::trash::Restored, Error> {
     let root = library_root(&state)?;
-    let (target, asked, paths) = {
+    let (kept, elsewhere) = {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        let (asked, paths) = libsync::files::waiting_with_paths(&conn, &root, &audio_fps)?;
-        (library_destination(&conn)?, asked, paths)
+        let (here, elsewhere): (Vec<String>, Vec<String>) = audio_fps
+            .into_iter()
+            .partition(|fp| libsync::files::has_file(&conn, fp).unwrap_or(false));
+        (libsync::files::keep(&conn, &root, &here)?, elsewhere)
     };
-    let mut report = KeepRemovalsReport::default();
-    let mut keepable = Vec::new();
-    for removal in asked {
-        if !removal.streamed {
-            keepable.push(removal.audio_fp);
-            continue;
-        }
-        let there = match (&target, paths.get(&removal.audio_fp)) {
-            (Some(target), Some(rel)) => {
-                destination_has_the_song(&app, &state, target, rel, &removal.audio_fp)
-                    .await
-                    .unwrap_or(false)
-            }
-            _ => false,
-        };
-        if there {
-            keepable.push(removal.audio_fp);
-        } else {
-            report.no_file.push(removal.title);
-        }
-    }
-    report.kept = {
-        let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        libsync::files::keep(&conn, &root, &keepable)?
+    let mut report = if elsewhere.is_empty() {
+        sync::trash::Restored::default()
+    } else {
+        restore_removed_songs(app, state.clone(), elsewhere).await?
     };
+    report.restored += kept;
     state.libsync_wake.notify_one();
     Ok(report)
 }
 
-/// Removes songs here that another device removed: every kept copy of them goes to the system
-/// Trash, and a song this device only streams leaves the library (it has no file; a copy of the
-/// database is saved first). Only songs that are waiting for this are touched, whatever was asked
-/// for.
+/// Lets removals through that were waiting: the songs go to the system Trash here, and their
+/// files to the trash of the Remote Library at the next sync, which is asked for. Only removals
+/// that are waiting are touched, whatever was asked for. Returns how many there were.
 #[tauri::command]
 async fn apply_file_removals(
     state: State<'_, AppState>,
     audio_fps: Vec<String>,
 ) -> Result<usize, Error> {
     let root = library_root(&state)?;
-    let (copies, streamed) = {
+    let allowed = {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        let waiting: Vec<libsync::files::Removal> = libsync::files::removals_waiting(&conn, &root)?
-            .into_iter()
-            .filter(|removal| audio_fps.contains(&removal.audio_fp))
-            .collect();
-        let kept_fps: Vec<String> = waiting
-            .iter()
-            .filter(|w| !w.streamed)
-            .map(|w| w.audio_fp.clone())
-            .collect();
-        // A streamed row beside a kept copy goes with it.
-        let all_fps: Vec<String> = waiting.into_iter().map(|w| w.audio_fp).collect();
-        (libsync::files::copies_here(&conn, &kept_fps)?, all_fps)
+        libsync::removals::allow(&conn, &root, &audio_fps)?
     };
-    let mut removed = 0;
-    if !copies.is_empty() {
-        let folder = root.clone();
-        let files: Vec<PathBuf> = copies.iter().map(|(_, path)| path.clone()).collect();
-        tauri::async_runtime::spawn_blocking(move || fsops::trash(&folder, &files))
-            .await
-            .map_err(|e| Error::Msg(e.to_string()))??;
-        let gone: Vec<i64> = copies
-            .into_iter()
-            .filter(|(_, path)| !path.exists())
-            .map(|(id, _)| id)
-            .collect();
-        let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        libsync::files::deleted_here(&conn, &root, &gone, unix_now())?;
-        removed += gone.len();
-    }
-    if !streamed.is_empty() {
-        let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        removed +=
-            libsync::streamed::remove(&conn, Some(&streamed), &state.data_dir.join("backups"))?;
-    }
-    if removed > 0 {
-        refresh_after_fs_change(&state, root).await;
-    }
-    Ok(removed)
+    sync::trash::carry_out_here(&state, sync::trash::Which::Answered(&audio_fps)).await;
+    state.libsync_asked.store(true, Ordering::SeqCst);
+    state.libsync_wake.notify_one();
+    Ok(allowed)
 }
 
 /// The present songs at or below `paths`, as `(id, path)`.
@@ -5451,10 +5425,17 @@ async fn exchange_library_data(state: &AppState, target: &db::SyncTarget) -> syn
         Ok(held) => held,
         Err(e) => return sync::LibraryOutcome::failed(target, e.to_string()),
     };
-    let outcome = sync::run_library_data(&state.http, target, &state.db).await;
+    let mut outcome = sync::run_library_data(&state.http, target, &state.db).await;
+    let complete = sync::trash::heard_everything(&outcome);
+    if complete {
+        sync::trash::carry_out_there(state, target, &held).await;
+    }
     held.release().await;
     if outcome.error.is_none() {
         follow_shared_files(state).await;
+        if complete {
+            outcome.songs_gone = sync::trash::carry_out_here(state, sync::trash::Which::All).await;
+        }
         keep_streamed_songs(state);
     }
     outcome
@@ -5519,6 +5500,8 @@ struct LastLibrarySync {
     sent: usize,
     /// Other devices' edits applied here.
     received: usize,
+    /// Songs that left this device because they were removed from the library.
+    songs_gone: usize,
     error: Option<String>,
 }
 
@@ -5528,6 +5511,7 @@ impl LastLibrarySync {
             at: unix_now(),
             sent: summary.sent,
             received: summary.received,
+            songs_gone: 0,
             error: summary.error.clone(),
         }
     }
@@ -5537,6 +5521,7 @@ impl LastLibrarySync {
             at: unix_now(),
             sent: outcome.sent,
             received: outcome.received,
+            songs_gone: outcome.songs_gone,
             error: outcome.error.clone(),
         }
     }
@@ -5951,30 +5936,79 @@ async fn fs_reveal(state: State<'_, AppState>, path: PathBuf) -> Result<(), Erro
         .map_err(|e| Error::Msg(e.to_string()))?
 }
 
-/// Moves to the system Trash. The songs that went are marked missing at once, and the shared
-/// library hears they were deleted on purpose (`libsync::files::deleted_here`).
 #[tauri::command]
 async fn fs_trash(state: State<'_, AppState>, paths: Vec<PathBuf>) -> Result<(), Error> {
-    let root = library_root(&state)?;
+    delete_songs(&state, paths).await
+}
+
+/// Moves what the app just made (a copy, a new folder) back out, to the system Trash. Nobody
+/// asked for songs to be deleted, so one that went with it only counts as missing: no other device
+/// is told to remove it.
+#[tauri::command]
+async fn fs_undo_create(state: State<'_, AppState>, paths: Vec<PathBuf>) -> Result<(), Error> {
+    take_back_created(&state, paths).await
+}
+
+async fn take_back_created(state: &AppState, paths: Vec<PathBuf>) -> Result<(), Error> {
+    let root = library_root(state)?;
     let r = root.clone();
-    let doomed = {
-        let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        tracks_below(&conn, &paths)?
-    };
     tauri::async_runtime::spawn_blocking(move || fsops::trash(&r, &paths))
         .await
         .map_err(|e| Error::Msg(e.to_string()))??;
-    {
-        let gone: Vec<i64> = doomed
-            .into_iter()
-            .filter(|(_, path)| !path.exists())
-            .map(|(id, _)| id)
-            .collect();
-        let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        libsync::files::deleted_here(&conn, &root, &gone, unix_now())?;
-    }
-    refresh_after_fs_change(&state, root).await;
+    refresh_after_fs_change(state, root).await;
     Ok(())
+}
+
+/// Moves what the user deletes to the system Trash. The songs that went are marked missing at
+/// once, and the shared library hears they were deleted on purpose
+/// (`libsync::files::deleted_here`): they leave every device.
+async fn delete_songs(state: &AppState, paths: Vec<PathBuf>) -> Result<(), Error> {
+    let root = library_root(state)?;
+    let r = root.clone();
+    let doomed = {
+        let conn = state.db.lock().map_err(|_| Error::Lock)?;
+        libsync::removals::begin(&conn)?;
+        tracks_below(&conn, &paths)?
+    };
+    let gone = tauri::async_runtime::spawn_blocking(move || trash_songs(&r, &paths, doomed))
+        .await
+        .map_err(|e| Error::Msg(e.to_string()))??;
+    {
+        let conn = state.db.lock().map_err(|_| Error::Lock)?;
+        let why = libsync::files::Gone::OnPurpose;
+        libsync::files::deleted_here(&conn, &root, &gone, unix_now(), why)?;
+    }
+    state.libsync_wake.notify_one();
+    refresh_after_fs_change(state, root).await;
+    Ok(())
+}
+
+/// Moves `paths` to the system Trash and returns which of the songs `below` them went with it. A
+/// song whose file was gone before is not one: nobody deleted it just now.
+fn trash_songs(
+    root: &Path,
+    paths: &[PathBuf],
+    below: Vec<(i64, PathBuf)>,
+) -> Result<Vec<i64>, Error> {
+    let there: Vec<(i64, PathBuf)> = below.into_iter().filter(|(_, p)| p.exists()).collect();
+    let trashed = fsops::trash(root, paths);
+    let gone = there.into_iter().filter(|(_, p)| !p.exists());
+    let gone: Vec<i64> = gone.map(|(id, _)| id).collect();
+    // Looked at last: the files of a drive that went away meanwhile only seem to be gone.
+    if !root.is_dir() {
+        return Err(Error::Msg(
+            "the library folder cannot be reached".to_owned(),
+        ));
+    }
+    // Some may have gone before one was refused: those were deleted all the same.
+    match trashed {
+        Err(e) if gone.is_empty() => Err(e),
+        Err(e) => {
+            log::warn!("not everything went to the Trash: {e}");
+            Ok(gone)
+        }
+        Ok(()) => Ok(gone),
+    }
 }
 
 #[tauri::command]
@@ -8273,6 +8307,8 @@ pub fn run() {
                 }
                 Err(e) => return Err(e.into()),
             };
+            // Before anyone can delete a song: what was removed until now waits for a person.
+            libsync::removals::begin(&conn)?;
             app.manage(LibraryGate(newer));
             app.manage(LocalAudio(Mutex::new(start_local_audio(app.handle()))));
             app.manage(player::Player::default());
@@ -8407,6 +8443,8 @@ pub fn run() {
             libsync_decide_deletes,
             list_library_changes,
             list_file_removals,
+            list_removed_songs,
+            restore_removed_songs,
             keep_file_removals,
             apply_file_removals,
             undo_library_changes,
@@ -8491,6 +8529,7 @@ pub fn run() {
             fs_move,
             fs_copy,
             fs_trash,
+            fs_undo_create,
             trash_duplicates,
             open_privacy_settings,
             newer_library,

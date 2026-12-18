@@ -8,7 +8,7 @@
 //! its next sync. A file without an entry is one nobody has in their library: it is offered, not
 //! fetched.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
@@ -70,6 +70,9 @@ pub enum LogWord {
     Here,
     /// It belongs at another path.
     Elsewhere,
+    /// Its removal is carried out apart from this, or asked about as a removal.
+    Leaving,
+    /// It was removed, and nobody sees to this file.
     Removed,
 }
 
@@ -77,7 +80,7 @@ pub enum LogWord {
 pub fn handling(action: &Action, log: LogWord, ignored: bool) -> Handling {
     use Handling::{Automatic, LeftAlone};
     let needs = Handling::NeedsYou;
-    if ignored {
+    if ignored || log == LogWord::Leaving {
         return LeftAlone;
     }
     if action.kind == Kind::Sidecar {
@@ -92,7 +95,7 @@ pub fn handling(action: &Action, log: LogWord, ignored: bool) -> Handling {
         Kind::Upload | Kind::Move => match log {
             _ if action.optional || duplicate => needs(NeedsYou::Duplicate),
             LogWord::Elsewhere => needs(NeedsYou::OtherPlace),
-            LogWord::Silent | LogWord::Here | LogWord::Removed => Automatic,
+            LogWord::Silent | LogWord::Here | LogWord::Leaving | LogWord::Removed => Automatic,
         },
         Kind::Replace | Kind::Update => match action.since {
             Since::OneChanged if !action.optional => Automatic,
@@ -126,8 +129,8 @@ fn only_there(action: &Action, log: LogWord) -> Handling {
         return Handling::LeftAlone;
     }
     match log {
-        // It is on its way here.
-        LogWord::Here => Handling::LeftAlone,
+        // It is on its way here, or to the trash.
+        LogWord::Here | LogWord::Leaving => Handling::LeftAlone,
         LogWord::Removed => needs(NeedsYou::RemovedFromLibrary),
         LogWord::Silent | LogWord::Elsewhere => needs(if action.duplicate_of.is_some() {
             NeedsYou::Duplicate
@@ -144,7 +147,7 @@ fn only_there(action: &Action, log: LogWord) -> Handling {
 #[derive(Debug, Default)]
 pub struct SharedSongs {
     files: HashMap<String, SharedPlace>,
-    /// The songs that belong at each path.
+    /// The songs that belong at each path, or did until they were removed and are [`leaving`](Self::leaving).
     at: HashMap<Vec<String>, String>,
     /// The audio of each track here, and how many copies of it there are.
     tracks: HashMap<i64, String>,
@@ -153,6 +156,8 @@ pub struct SharedSongs {
     prints: HashMap<(String, u64), String>,
     /// The tracks here that were on the destination when it was last read or synced.
     synced: HashSet<i64>,
+    /// The songs that were removed and are still somewhere (`removals::spoken_for`).
+    leaving: BTreeSet<String>,
 }
 
 #[derive(Debug)]
@@ -174,10 +179,21 @@ impl SharedSongs {
                 (fp, place)
             })
             .collect();
-        let at = files
-            .iter()
-            .filter(|(_, place)| place.present)
-            .filter_map(|(fp, place)| Some((place.path.clone()?, fp.clone())))
+        let leaving = match crate::root_setting(conn)? {
+            Some(root) => libsync::removals::spoken_for(conn, Path::new(&root))?,
+            None => BTreeSet::new(),
+        };
+        let places = |of: &dyn Fn(&String, &SharedPlace) -> bool| -> Vec<_> {
+            files
+                .iter()
+                .filter(|(fp, place)| of(fp, place))
+                .filter_map(|(fp, place)| Some((place.path.clone()?, fp.clone())))
+                .collect()
+        };
+        // A song that is in the library now goes before one that was at its place.
+        let at = places(&|fp, _| leaving.contains(fp))
+            .into_iter()
+            .chain(places(&|_, place| place.present))
             .collect();
         let mut stmt = conn.prepare(
             "SELECT id, audio_fp, missing_since IS NULL AND file_state = 'here' FROM tracks
@@ -206,6 +222,7 @@ impl SharedSongs {
             copies,
             prints: db::remote_prints(conn, target)?,
             synced: db::synced_tracks_here(conn, target)?,
+            leaving,
         })
     }
 
@@ -228,10 +245,14 @@ impl SharedSongs {
     }
 
     fn word(&self, action: &Action) -> LogWord {
-        let Some(place) = self.audio_of(action).and_then(|fp| self.files.get(fp)) else {
+        let Some((fp, place)) = self
+            .audio_of(action)
+            .and_then(|fp| Some((fp, self.files.get(fp)?)))
+        else {
             return LogWord::Silent;
         };
         match &place.path {
+            _ if self.leaving.contains(fp) => LogWord::Leaving,
             _ if !place.present => LogWord::Removed,
             None => LogWord::Silent,
             Some(path) if *path == folded(&action.rel) => LogWord::Here,
@@ -710,4 +731,4 @@ async fn send(
 }
 
 #[cfg(test)]
-mod tests;
+pub mod tests;
