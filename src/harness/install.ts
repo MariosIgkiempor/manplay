@@ -405,6 +405,18 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 	const analysisDriver = createAnalysisDriver(backend, events);
 	const backupDriver = createBackupDriver(backend, events);
 	const usbExportDriver = createUsbExportDriver(events);
+	/** What the real backend goes on to do once it has answered. */
+	const afterAnswer = (command: string, payload: object) => {
+		backupDriver.after(command, payload);
+		restoreDriver.after(command);
+		if (command === "sync_rescan") {
+			void events.emit("sync-scan", null);
+		}
+		// Started again, the app has the restored library.
+		if (command === "plugin:process|restart" && backend.restoreStates() !== null) {
+			setScenario("restored");
+		}
+	};
 	const answer = async (command: string, args: unknown) => {
 		handle.calls.push(command);
 		await misbehave(faults.get(command) ?? faults.get("*"));
@@ -420,12 +432,7 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 			handle.unhandled.push(command);
 			throw new Error(`harness: the fake backend has no answer for "${command}"`);
 		}
-		backupDriver.after(command, payload);
-		restoreDriver.after(command);
-		// Started again, the app has the restored library.
-		if (command === "plugin:process|restart" && backend.restoreStates() !== null) {
-			setScenario("restored");
-		}
+		afterAnswer(command, payload);
 		return answered.result;
 	};
 	const fakeBackend: Backend = {

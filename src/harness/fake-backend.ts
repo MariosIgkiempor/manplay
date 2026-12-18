@@ -1567,7 +1567,7 @@ function tagCommands(state: State): Record<string, Command> {
 		},
 		share_preview: () => ({ name: "Closing Tracks", songs: 9, localTags: [] }),
 		private_preview: () => ({ name: "Peak Time", usedBy: ["Peak, no vocals"] }),
-		list_clashes: () => (state.tracks.length > 0 ? CLASHES : []),
+		list_clashes: () => (state.tracks.length > 0 && !state.tutorial ? CLASHES : []),
 		clash_combine_preview: () => ({ sharesLocal: false, songs: 31, name: "Peak Time" }),
 		list_recently_deleted: () => (state.tracks.length > 0 ? RECENTLY_DELETED : []),
 	};
@@ -1703,11 +1703,14 @@ function addMadeUpTarget(state: State, id: number): number {
 }
 
 /** Gives a destination what it is for. */
-function setRole(state: State, targetId: number, role: TargetRole): void {
+function setRole(
+	state: State,
+	targetId: number,
+	role: TargetRole,
+	libraryName: string | null = null,
+): void {
 	state.destinations = state.destinations.map((destination) =>
-		destination.id === targetId
-			? { ...destination, role, libraryName: role === "remoteLibrary" ? LIBRARY_NAME : null }
-			: destination,
+		destination.id === targetId ? { ...destination, role, libraryName } : destination,
 	);
 }
 
@@ -1733,8 +1736,40 @@ function receiveLibrary(state: State): void {
 	state.smart = buildSmartPlaylists();
 }
 
-/** Adds the Tailscale folder the tutorial's user picked, and answers with its id. */
-function addTutorialTarget(state: State, args: Args): number {
+/**
+ * The share of the made-up server with nothing in it, to start a library or a Backup in; the rest
+ * of the server stands for the folder Booth Library is in.
+ */
+const EMPTY_SHARE = "Backups";
+
+const pickedPath = (args: Args): string[] =>
+	strings(((args.get("target") ?? {}) as Partial<Pick<SyncTarget, "path">>).path);
+
+/** The library in a folder, as the dialogs that join or start one find it. */
+function inspectLibrary(state: State, targetId: number) {
+	const me = { name: state.deviceName, lastSeen: NOW - 420, mine: true };
+	if (targetId === NAS_TARGET_ID || targetId === R2_TARGET_ID) {
+		return {
+			libraryId: "library-booth",
+			name: LIBRARY_NAME,
+			createdAt: NOW - 200 * DAY,
+			members: [me, { name: "studio-mac", lastSeen: NOW - 2 * DAY, mine: false }],
+			lastChange: NOW - 2 * DAY,
+		};
+	}
+	return state.home.kind === "target" && state.home.targetId === targetId
+		? {
+				libraryId: "library-started-here",
+				name: state.home.name,
+				createdAt: NOW,
+				members: [me],
+				lastChange: NOW,
+			}
+		: null;
+}
+
+/** Adds the Tailscale folder the user picked, and answers with its id. */
+function addPickedTarget(state: State, args: Args): number {
 	const picked = (args.get("target") ?? {}) as Partial<
 		Pick<SyncTarget, "tailnet" | "machine" | "path">
 	>;
@@ -1967,7 +2002,9 @@ function syncCommands(state: State): Record<string, Command> {
 	return {
 		list_sync_targets: targets,
 		add_sync_target: (args) =>
-			state.tutorial ? addTutorialTarget(state, args) : addMadeUpTarget(state, NAS_TARGET_ID),
+			state.tutorial || pickedPath(args)[0] === EMPTY_SHARE
+				? addPickedTarget(state, args)
+				: addMadeUpTarget(state, NAS_TARGET_ID),
 		add_r2_target: () => addMadeUpTarget(state, R2_TARGET_ID),
 		sync_history: () =>
 			state.tutorial || state.tracks.length === 0
@@ -2067,24 +2104,23 @@ function syncCommands(state: State): Record<string, Command> {
 				strings(args.get("rel")),
 			),
 		libsync_run: () => [],
-		libsync_inspect: () => ({
-			libraryId: "library-booth",
-			name: "Booth Library",
-			createdAt: NOW - 200 * DAY,
-			members: [
-				{ name: state.deviceName, lastSeen: NOW - 420, mine: true },
-				{ name: "studio-mac", lastSeen: NOW - 2 * DAY, mine: false },
-			],
-			lastChange: NOW - 2 * DAY,
-		}),
+		libsync_inspect: (args) => inspectLibrary(state, count(args.get("targetId"))),
 		libsync_join: (args) => {
 			const targetId = count(args.get("targetId"));
-			state.home = { kind: "target", targetId, name: LIBRARY_NAME };
-			setRole(state, targetId, "remoteLibrary");
+			const target = state.destinations.find((destination) => destination.id === targetId);
+			// A library started here is named after its folder.
+			const started = args.get("choice") === "start";
+			const name = started ? (target?.path.at(-1) ?? LIBRARY_NAME) : LIBRARY_NAME;
+			if (started) {
+				// Nobody else is in it yet, so nothing came from another device.
+				Object.assign(state, { deleteHold: null, fileRemovals: [], libraryChanges: [] });
+			}
+			state.home = { kind: "target", targetId, name };
+			setRole(state, targetId, "remoteLibrary", name);
 			receiveLibrary(state);
 			return {
 				targetId,
-				name: LIBRARY_NAME,
+				name,
 				sent: 0,
 				received: 0,
 				unreadable: 0,
@@ -2183,7 +2219,7 @@ function syncCommands(state: State): Record<string, Command> {
 		}),
 		drive_list: () => [
 			{ name: "Music", isDir: true },
-			{ name: "Backups", isDir: true },
+			{ name: EMPTY_SHARE, isDir: true },
 		],
 		service_flags: () => [...state.services],
 		set_service_enabled: (args) =>
