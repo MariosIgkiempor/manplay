@@ -76,6 +76,7 @@ pnpm harness scenario empty   # a first launch: no library folder, no destinatio
 pnpm harness scenario large   # about 1,400 songs, the size of a real collection
 pnpm harness scenario full    # the default
 pnpm harness scenario newer-library   # a library a newer manplay set up: only the update notice
+pnpm harness scenario restored   # just started again after restoring a whole library from a Backup
 ```
 
 ### Backend events
@@ -126,6 +127,18 @@ pnpm harness eval 'window.__harness.backup(2, { kind: "claimedByAnotherDevice", 
 
 The states are `backupStatusSchema` in `src/lib/api.ts`. One lasts until the Backup's next run or
 a reload. **Back up now** plays a run of about 4 seconds, with its events.
+
+### A restore in another state
+
+Start a whole restore first (**Restore from a Backup** on an empty library, or **Whole library…** on a
+Backup's page). It plays for a few seconds with its events, and **Restart now** opens the
+`restored` scenario. To hold it in one state:
+
+```bash
+pnpm harness eval 'window.__harness.restore({ kind: "failed", at: "songs", error: "The machine is offline", triesAgain: true })'
+```
+
+The states are `restoreStateSchema` in `src/lib/api.ts`.
 
 ## Keeping it honest
 
