@@ -59,11 +59,14 @@ CREATE TABLE IF NOT EXISTS sync_targets (
 CREATE UNIQUE INDEX IF NOT EXISTS sync_targets_one_remote_library
     ON sync_targets(role) WHERE role = 'remoteLibrary';
 
--- Every file this device put on a Backup (backup.rs), so a run tells its own files from anyone
--- else's. rel is the path below the backup folder, '/'-separated; track_id the song it was copied
--- from, NULL once it is no song's; size, local_modified and identity what the song's file was then;
--- version what the destination said of the file the last time it was listed; gone_since when a run
--- first found the file without a song, 0 when the user deleted the song in the app.
+-- Every file this device put on a Backup or took there as a song's (backup.rs), so a run tells its
+-- own files from anyone else's. rel is the path below the backup folder, '/'-separated; track_id
+-- the song it was copied from, NULL once it is no song's; size, local_modified and identity what
+-- the song's file was then; version what the destination said of the file the last time it was
+-- listed; gone_since when a run first found the file without a song, 0 when the user deleted the
+-- song in the app; uploaded 1 when this device uploaded the file (or moved one it uploaded), 0 when
+-- it found the song's file there and took it as it was: a run replaces or removes only the files it
+-- uploaded.
 CREATE TABLE IF NOT EXISTS backup_files (
     target_id      INTEGER NOT NULL REFERENCES sync_targets(id) ON DELETE CASCADE,
     rel            TEXT NOT NULL,
@@ -73,6 +76,7 @@ CREATE TABLE IF NOT EXISTS backup_files (
     local_modified INTEGER NOT NULL,
     version        TEXT,
     gone_since     INTEGER,
+    uploaded       INTEGER NOT NULL,
     PRIMARY KEY (target_id, rel)
 );
 

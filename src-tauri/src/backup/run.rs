@@ -521,7 +521,8 @@ fn copy_failed(r: &Run<'_>, last: &mut LastRun, error: &Error) -> Result<(), Hal
 }
 
 /// Records what the listing says of files this device knows, which needs no write on the Backup:
-/// versions it now has, files gone, songs whose ids changed, files taken as this device's own.
+/// versions it now has, files gone, songs whose ids changed, files taken as this device's own, and
+/// files it found there that it no longer looks after.
 fn record_what_is_known(
     conn: &mut Connection,
     target_id: i64,
@@ -538,29 +539,34 @@ fn record_what_is_known(
     for (rel, version) in &plan.versions {
         store::set_version(&tx, target_id, rel, version)?;
     }
-    for rel in &plan.gone {
+    for rel in plan.gone.iter().chain(&plan.released) {
         store::forget(&tx, target_id, rel)?;
     }
     for rel in &plan.newly_without_song {
         store::gone_from(&tx, target_id, rel, now)?;
     }
     let adopted = plan.steps.iter().filter_map(|step| match step {
-        Step::Adopt { item, file } => Some((*item, file)),
+        Step::Adopt { item, file } => Some((*item, file, store::Origin::Found)),
         _ => None,
     });
-    for (item, rel) in plan
+    for (item, rel, origin) in plan
         .reassigned
         .iter()
-        .map(|(item, rel)| (*item, rel))
+        .map(|(item, rel, origin)| (*item, rel, *origin))
         .chain(adopted)
     {
         let version = versions.get(rel.as_slice()).copied().flatten().cloned();
-        store::keep(&tx, target_id, &kept_of(&items[item], rel, version))?;
+        store::keep(&tx, target_id, &kept_of(&items[item], rel, version, origin))?;
     }
     Ok(tx.commit()?)
 }
 
-fn kept_of(item: &Item, rel: &[String], version: Option<String>) -> store::Kept {
+fn kept_of(
+    item: &Item,
+    rel: &[String],
+    version: Option<String>,
+    origin: store::Origin,
+) -> store::Kept {
     store::Kept {
         rel: rel.to_vec(),
         track_id: Some(item.track_id),
@@ -569,6 +575,7 @@ fn kept_of(item: &Item, rel: &[String], version: Option<String>) -> store::Kept 
         local_modified: item.modified,
         version,
         gone_since: None,
+        origin,
     }
 }
 
@@ -746,7 +753,7 @@ impl Writer<'_, '_> {
     async fn take_step(&mut self, step: &Step) -> Result<(), Failure> {
         let items = self.items;
         match step {
-            Step::Move { item, from } => {
+            Step::Move { item, from, origin } => {
                 let item = &items[*item];
                 let to = sync::dest_of(self.base, &item.rel);
                 self.make_folders(&to).await?;
@@ -757,7 +764,7 @@ impl Writer<'_, '_> {
                 moved.map_err(Failure::There)?;
                 self.record(|c, id| {
                     store::forget(c, id, from)?;
-                    store::keep(c, id, &kept_of(item, &item.rel, None))
+                    store::keep(c, id, &kept_of(item, &item.rel, None, *origin))
                 })?;
                 self.last.moved += 1;
                 self.note(Kind::Move, &item.rel, Some(from), item.size);
@@ -773,12 +780,13 @@ impl Writer<'_, '_> {
                 self.note(Kind::Delete, file, None, self.listed_size(file));
             }
             Step::Replace { item, old } => self.replace(&items[*item], old).await?,
-            Step::Compare { item, file } => {
+            Step::Compare { item, file, origin } => {
                 let item = &items[*item];
                 if self.is_same(item, file).await? {
                     let version = self.listed.get(file.as_slice());
                     let version = version.and_then(|f| f.version.clone());
-                    self.record(|c, id| store::keep(c, id, &kept_of(item, file, version)))?;
+                    let kept = kept_of(item, file, version, *origin);
+                    self.record(|c, id| store::keep(c, id, &kept))?;
                 } else {
                     self.replace(item, file).await?;
                 }
@@ -866,7 +874,7 @@ impl Writer<'_, '_> {
         let copied = store::Kept {
             size: meta.len(),
             local_modified: sync::modified_secs(meta),
-            ..kept_of(item, &item.rel, None)
+            ..kept_of(item, &item.rel, None, store::Origin::Uploaded)
         };
         self.record(|c, id| store::keep(c, id, &copied))
     }

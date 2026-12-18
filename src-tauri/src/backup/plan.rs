@@ -1,14 +1,14 @@
 //! What one Backup run does, worked out from the library, the files this device put on the
 //! Backup and a listing of it. Reads nothing and changes nothing.
 //!
-//! One way only: the library's file always wins, and the Backup's file it replaces or removes is
-//! set aside first (`keep.rs`). A file this device never put there is left alone, unless it sits
-//! at a song's path: then it is that song's file, taken as it is when it is the same, or set aside
-//! and replaced when not.
+//! One way only: the library's file always wins over a file this Backup uploaded, which is set aside
+//! first when it is replaced or removed (`keep.rs`). A file this device never put there is left
+//! alone, unless it sits at a song's path and is that song's file: then it is taken as it is
+//! ([`Origin::Found`]), and never replaced or removed.
 
 use std::collections::{HashMap, HashSet};
 
-use super::store::{Kept, rel_key};
+use super::store::{Kept, Origin, rel_key};
 use super::{RelPath, UnixSeconds};
 use crate::db::Exact;
 use crate::sync::{Item, Remote, folded, is_sidecar_rel, is_unfinished_upload};
@@ -50,16 +50,25 @@ pub enum Step {
     /// The file at the song's path differs from the library's: set it aside, then copy the song.
     Replace { item: usize, old: RelPath },
     /// The song moved in the library: rename the Backup's file of it, which is unchanged.
-    Move { item: usize, from: RelPath },
+    Move {
+        item: usize,
+        from: RelPath,
+        origin: Origin,
+    },
     /// A file at the song's path, the same size, that may not be the song's: read a little of both
-    /// to tell whether it is the same file.
-    Compare { item: usize, file: RelPath },
+    /// to tell whether it is the same file. `origin` is the file's when it is the song's.
+    Compare {
+        item: usize,
+        file: RelPath,
+        origin: Origin,
+    },
     /// A file this device did not put there is the song's file, unchanged: take it as its own.
     Adopt { item: usize, file: RelPath },
-    /// This device's file of a song whose newer file is elsewhere on the Backup: set it aside.
+    /// This Backup's upload of a song whose newer file is elsewhere on the Backup: set it aside.
     Retire { file: RelPath },
-    /// The song left the library (deleted in the app, or missing for longer than the grace
-    /// period): set its file aside. Counted against [`super::REMOVAL_LIMIT`].
+    /// The song of this Backup's upload left the library (deleted in the app, or missing for
+    /// longer than the grace period): set its file aside. Counted against
+    /// [`super::REMOVAL_LIMIT`].
     Remove { file: RelPath },
 }
 
@@ -78,12 +87,15 @@ pub struct Plan {
     /// version not yet remembered.
     pub versions: Vec<(RelPath, String)>,
     /// This device's files whose song has another track id or identity now, unchanged otherwise:
-    /// `(item, rel)`.
-    pub reassigned: Vec<(usize, RelPath)>,
+    /// `(item, rel, origin)`.
+    pub reassigned: Vec<(usize, RelPath, Origin)>,
     /// Files this device put on the Backup that are no longer there.
     pub gone: Vec<RelPath>,
     /// This device's files found without a song for the first time: their grace period starts.
     pub newly_without_song: Vec<RelPath>,
+    /// Files this Backup found there whose song left the library or is elsewhere now: no longer
+    /// this device's to look after, and left as they are.
+    pub released: Vec<RelPath>,
     /// Files this device did not put there and that are no song's file, left alone.
     pub foreign: Vec<RelPath>,
     /// This device's files of songs missing for less than the grace period, or streamed now:
@@ -184,6 +196,7 @@ pub fn plan(inputs: &Inputs<'_>) -> Plan {
                     out.steps.push(Step::Compare {
                         item: i,
                         file: file.rel.clone(),
+                        origin: mine.origin,
                     });
                     continue;
                 }
@@ -192,7 +205,7 @@ pub fn plan(inputs: &Inputs<'_>) -> Plan {
                     out.versions.push((file.rel.clone(), version.clone()));
                 }
                 if mine.track_id != Some(item.track_id) || mine.identity != item.identity {
-                    out.reassigned.push((i, file.rel.clone()));
+                    out.reassigned.push((i, file.rel.clone(), mine.origin));
                 }
             }
             None if file.size != item.size => out.steps.push(Step::Replace {
@@ -214,6 +227,7 @@ pub fn plan(inputs: &Inputs<'_>) -> Plan {
                     Step::Compare {
                         item: i,
                         file: file.rel.clone(),
+                        origin: Origin::Found,
                     }
                 });
             }
@@ -277,6 +291,7 @@ pub fn plan(inputs: &Inputs<'_>) -> Plan {
                 out.steps.push(Step::Move {
                     item: i,
                     from: file.rel.clone(),
+                    origin: mine.origin,
                 });
             }
         }
@@ -294,7 +309,9 @@ pub fn plan(inputs: &Inputs<'_>) -> Plan {
             _ => false,
         };
         let copied_elsewhere = matches!(song, Some((id, Standing::Here)) if present.contains(&id));
-        if left_the_library {
+        if (left_the_library || copied_elsewhere) && mine.origin == Origin::Found {
+            out.released.push(file);
+        } else if left_the_library {
             out.steps.push(Step::Remove { file });
         } else if copied_elsewhere {
             out.steps.push(Step::Retire { file });
@@ -372,6 +389,15 @@ mod tests {
             local_modified: modified,
             version: Some("v1".to_owned()),
             gone_since: None,
+            origin: Origin::Uploaded,
+        }
+    }
+
+    /// A file this Backup took as the song's without uploading it.
+    fn found(track_id: Option<i64>, path: &str, size: u64, modified: i64) -> Kept {
+        Kept {
+            origin: Origin::Found,
+            ..kept(track_id, path, size, modified)
         }
     }
 
@@ -403,6 +429,7 @@ mod tests {
         listed: Vec<Remote>,
         synced: Vec<(i64, Exact)>,
         steps: Vec<Step>,
+        released: Vec<RelPath>,
     }
 
     fn run(case: &Case) -> Plan {
@@ -467,6 +494,7 @@ mod tests {
                 steps: vec![Step::Move {
                     item: 0,
                     from: rel("A/a.mp3"),
+                    origin: Origin::Uploaded,
                 }],
                 ..Case::default()
             },
@@ -482,6 +510,7 @@ mod tests {
                 steps: vec![Step::Move {
                     item: 0,
                     from: rel("A/a.mp3"),
+                    origin: Origin::Uploaded,
                 }],
                 ..Case::default()
             },
@@ -546,6 +575,45 @@ mod tests {
                 ..Case::default()
             },
             Case {
+                name: "a file found there whose song was deleted in the app is left alone",
+                kept: vec![Kept {
+                    origin: Origin::Found,
+                    ..without_song("A/a.mp3", Some(0))
+                }],
+                listed: vec![remote("A/a.mp3", 10, "v1")],
+                released: vec![rel("A/a.mp3")],
+                ..Case::default()
+            },
+            Case {
+                name: "and so is one whose song is missing for longer than the grace period",
+                songs: vec![(1, Standing::Missing { in_grace: false })],
+                kept: vec![found(Some(1), "A/a.mp3", 10, 5)],
+                listed: vec![remote("A/a.mp3", 10, "v1")],
+                released: vec![rel("A/a.mp3")],
+                ..Case::default()
+            },
+            Case {
+                name: "and one whose song moved and changed, which uploads where it is now",
+                items: vec![item(1, "B/a.mp3", 12, 6)],
+                kept: vec![found(Some(1), "A/a.mp3", 10, 5)],
+                listed: vec![remote("A/a.mp3", 10, "v1")],
+                steps: vec![Step::Upload { item: 0 }],
+                released: vec![rel("A/a.mp3")],
+                ..Case::default()
+            },
+            Case {
+                name: "a file found there follows its song when it moves, and stays found",
+                items: vec![item(1, "B/a.mp3", 10, 5)],
+                kept: vec![found(Some(1), "A/a.mp3", 10, 5)],
+                listed: vec![remote("A/a.mp3", 10, "v1")],
+                steps: vec![Step::Move {
+                    item: 0,
+                    from: rel("A/a.mp3"),
+                    origin: Origin::Found,
+                }],
+                ..Case::default()
+            },
+            Case {
                 name: "a song read again after a reset takes its file back",
                 items: vec![item(7, "A/a.mp3", 10, 5)],
                 kept: vec![Kept {
@@ -567,10 +635,12 @@ mod tests {
                     Step::Compare {
                         item: 0,
                         file: rel("A/a.mp3"),
+                        origin: Origin::Uploaded,
                     },
                     Step::Compare {
                         item: 1,
                         file: rel("A/b.mp3"),
+                        origin: Origin::Uploaded,
                     },
                 ],
                 ..Case::default()
@@ -606,6 +676,7 @@ mod tests {
                 steps: vec![Step::Compare {
                     item: 0,
                     file: rel("A/a.mp3"),
+                    origin: Origin::Found,
                 }],
                 ..Case::default()
             },
@@ -617,6 +688,7 @@ mod tests {
                 steps: vec![Step::Compare {
                     item: 0,
                     file: rel("A/a.mp3"),
+                    origin: Origin::Found,
                 }],
                 ..Case::default()
             },
@@ -647,7 +719,9 @@ mod tests {
             },
         ];
         for case in cases {
-            assert_eq!(run(&case).steps, case.steps, "{}", case.name);
+            let plan = run(&case);
+            assert_eq!(plan.steps, case.steps, "{}", case.name);
+            assert_eq!(plan.released, case.released, "{}", case.name);
         }
     }
 

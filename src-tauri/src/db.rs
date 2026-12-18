@@ -749,6 +749,7 @@ CREATE TABLE IF NOT EXISTS backup_files (
     local_modified INTEGER NOT NULL,
     version        TEXT,
     gone_since     INTEGER,
+    uploaded       INTEGER NOT NULL,
     PRIMARY KEY (target_id, rel)
 );
 

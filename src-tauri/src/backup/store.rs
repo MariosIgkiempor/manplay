@@ -7,7 +7,17 @@ use serde::{Deserialize, Serialize};
 use super::{LastRun, RelPath, UnixSeconds, database};
 use crate::error::Error;
 
-/// A file this device put on a Backup, as it was when put there.
+/// How a file came to be this device's on the Backup, which says what a run may do to it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    /// This Backup uploaded it, or moved a file it had uploaded: a run may replace or remove it.
+    Uploaded,
+    /// It was in the folder already and was the song's file: taken as it was, without a copy.
+    /// Someone else put it there and may rely on it, so a run never replaces or removes it.
+    Found,
+}
+
+/// A file this device put on a Backup or took there as a song's, as it was then.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kept {
     /// Below the backup folder.
@@ -27,6 +37,7 @@ pub struct Kept {
     /// app. A song whose record alone is gone (the library was reset and is being read again) is
     /// no removal until the grace period passed, the same as one whose file is missing.
     pub gone_since: Option<UnixSeconds>,
+    pub origin: Origin,
 }
 
 /// How one Backup stands, between runs.
@@ -77,7 +88,7 @@ fn to_i64(n: u64) -> i64 {
 
 pub fn kept_files(conn: &Connection, target_id: i64) -> Result<Vec<Kept>, Error> {
     let mut stmt = conn.prepare(
-        "SELECT rel, track_id, identity, size, local_modified, version, gone_since
+        "SELECT rel, track_id, identity, size, local_modified, version, gone_since, uploaded
          FROM backup_files WHERE target_id = ?1 ORDER BY rel",
     )?;
     let rows = stmt.query_map(params![target_id], |r| {
@@ -91,22 +102,28 @@ pub fn kept_files(conn: &Connection, target_id: i64) -> Result<Vec<Kept>, Error>
             local_modified: r.get(4)?,
             version: r.get(5)?,
             gone_since: r.get(6)?,
+            origin: if r.get(7)? {
+                Origin::Uploaded
+            } else {
+                Origin::Found
+            },
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-/// Records a file this device put on the Backup, or what it now is. Its song may have left the
-/// library since the run began.
+/// Records a file this device put on the Backup or took there, or what it now is. Its song may have
+/// left the library since the run began.
 pub fn keep(conn: &Connection, target_id: i64, file: &Kept) -> Result<(), Error> {
     conn.prepare_cached(
         "INSERT INTO backup_files
-             (target_id, rel, track_id, identity, size, local_modified, version, gone_since)
-         VALUES (?1, ?2, (SELECT id FROM tracks WHERE id = ?3), ?4, ?5, ?6, ?7, ?8)
+             (target_id, rel, track_id, identity, size, local_modified, version, gone_since,
+              uploaded)
+         VALUES (?1, ?2, (SELECT id FROM tracks WHERE id = ?3), ?4, ?5, ?6, ?7, ?8, ?9)
          ON CONFLICT(target_id, rel) DO UPDATE SET
              track_id = excluded.track_id, identity = excluded.identity, size = excluded.size,
              local_modified = excluded.local_modified, version = excluded.version,
-             gone_since = excluded.gone_since",
+             gone_since = excluded.gone_since, uploaded = excluded.uploaded",
     )?
     .execute(params![
         target_id,
@@ -116,7 +133,8 @@ pub fn keep(conn: &Connection, target_id: i64, file: &Kept) -> Result<(), Error>
         to_i64(file.size),
         file.local_modified,
         file.version,
-        file.gone_since
+        file.gone_since,
+        file.origin == Origin::Uploaded
     ])?;
     Ok(())
 }

@@ -966,6 +966,68 @@ async fn files_it_did_not_put_there_are_left_alone() {
     assert_eq!(b.library_files(), library);
 }
 
+/// What becomes of a song whose file the Backup found in the folder rather than copied.
+#[derive(Debug, Clone, Copy)]
+enum FoundThen {
+    DeletedInApp,
+    MissingPastTheGracePeriod,
+    MovedAndEdited,
+}
+
+/// A file the Backup took as the song's without copying it (a folder that was in sync both ways
+/// before it was a Backup) is someone else's, who may still need it: a run never sets it aside,
+/// whatever becomes of the song. It only stops looking after it.
+#[tokio::test]
+async fn a_file_it_found_there_is_never_taken_away() {
+    for then in [
+        FoundThen::DeletedInApp,
+        FoundThen::MissingPastTheGracePeriod,
+        FoundThen::MovedAndEdited,
+    ] {
+        let dav = TestDav::start();
+        let _here = dav.serve_here();
+        let b = Bench::new(&dav, "dev-a", "found");
+        three_songs(&b);
+        for (rel, bytes) in b.library_files() {
+            write_at(&b.on_server(&rel), &bytes, NOW - 2 * DAY);
+        }
+        let first = b.backed_up(NOW).await;
+        assert!(
+            !first.wrote_songs(),
+            "{then:?}: taken as they are ({first:?})"
+        );
+        let song = "Artist/Album/01 One.wav";
+        let found = b.songs_on_backup().remove(song).expect("there");
+        match then {
+            FoundThen::DeletedInApp => b.delete_in_app(song, NOW + 30),
+            FoundThen::MissingPastTheGracePeriod => b.missing(song, NOW - 8 * DAY),
+            FoundThen::MovedAndEdited => {
+                let moved = "Artist/Best Of/01 One.wav";
+                b.move_song(song, moved);
+                write_at(&b.library.join(moved), &wav(41), NOW);
+                b.scan();
+            }
+        }
+
+        let run = b.backed_up(NOW + 60).await;
+        assert_eq!((run.removed, run.replaced), (0, 0), "{then:?}: {run:?}");
+        assert_eq!(
+            b.songs_on_backup().get(song),
+            Some(&found),
+            "{then:?}: left as it was"
+        );
+        assert!(
+            !b.manplay().keys().any(|k| k.starts_with("replaced/")),
+            "{then:?}: nothing set aside"
+        );
+        let again = b.backed_up(NOW + 120).await;
+        assert_eq!(
+            again.foreign, 1,
+            "{then:?}: no longer the Backup's ({again:?})"
+        );
+    }
+}
+
 /// A song that moved in the library moves on the Backup, in one request, also when the scan took
 /// it for a new song.
 #[tokio::test]
