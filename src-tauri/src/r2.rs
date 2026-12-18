@@ -74,6 +74,56 @@ fn now() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
 }
 
+/// Size and `ETag` of an object.
+pub type Stat = (u64, Option<String>);
+
+/// What moving an object takes: a bucket cannot rename.
+pub trait Objects {
+    async fn stat(&self, key: &[String]) -> Result<Option<Stat>, Error>;
+    async fn copy(&self, from: &[String], to: &[String]) -> Result<(), Error>;
+    async fn delete(&self, key: &[String]) -> Result<(), Error>;
+}
+
+impl Objects for (&R2, &Client) {
+    async fn stat(&self, key: &[String]) -> Result<Option<Stat>, Error> {
+        self.0.stat(self.1, key).await
+    }
+
+    async fn copy(&self, from: &[String], to: &[String]) -> Result<(), Error> {
+        self.0.copy(self.1, from, to).await
+    }
+
+    async fn delete(&self, key: &[String]) -> Result<(), Error> {
+        self.0.delete(self.1, key).await
+    }
+}
+
+/// Moves an object that is as `seen`, never over another: `false` when something else is at `to`.
+/// The old one goes only once the copy is there whole, so a stop in between leaves two, and the
+/// next try finishes the move.
+pub async fn move_new(
+    store: &impl Objects,
+    from: &[String],
+    to: &[String],
+    seen: &Stat,
+) -> Result<bool, Error> {
+    match store.stat(to).await? {
+        Some(there) if there == *seen && seen.1.is_some() => {}
+        Some(_) => return Ok(false),
+        None => {
+            store.copy(from, to).await?;
+            let copied = store.stat(to).await?;
+            if copied.as_ref().map(|(size, _)| *size) != Some(seen.0) {
+                return Err(Error::Msg(
+                    "r2 COPY left an object that is not whole".to_owned(),
+                ));
+            }
+        }
+    }
+    store.delete(from).await?;
+    Ok(true)
+}
+
 impl R2 {
     pub fn new(account: &str, bucket: &str, key_id: &str, secret: &str) -> Self {
         Self {
@@ -216,14 +266,24 @@ impl R2 {
     }
 
     pub async fn remote_size(&self, client: &Client, key: &[String]) -> Result<Option<u64>, Error> {
+        Ok(self.stat(client, key).await?.map(|(size, _)| size))
+    }
+
+    /// Size and `ETag` of an object, or `None` when there is none.
+    pub async fn stat(
+        &self,
+        client: &Client,
+        key: &[String],
+    ) -> Result<Option<(u64, Option<String>)>, Error> {
         let resp = self.request(client, &Method::HEAD, key).send().await?;
         match resp.status() {
             StatusCode::NOT_FOUND => Ok(None),
-            s if s.is_success() => Ok(resp
-                .headers()
-                .get(header::CONTENT_LENGTH)
-                .and_then(|v| v.to_str().ok())
-                .and_then(|v| v.parse().ok())),
+            s if s.is_success() => {
+                let text = |name| resp.headers().get(name).and_then(|v| v.to_str().ok());
+                let size = text(header::CONTENT_LENGTH).and_then(|v| v.parse().ok());
+                let etag = text(header::ETAG).map(str::to_owned);
+                Ok(size.map(|size| (size, etag)))
+            }
             s => Err(Error::Msg(format!("r2 HEAD {s}"))),
         }
     }
@@ -507,8 +567,118 @@ fn entry(target_id: i64) -> Result<keyring::Entry, Error> {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)] // tests: panicking is the failure mode
 mod tests {
     use super::*;
+
+    use std::future::{Future, ready};
+
+    /// A bucket in memory that counts what it is asked, and can stop part way.
+    #[derive(Default)]
+    struct Bucket {
+        objects: std::cell::RefCell<std::collections::BTreeMap<String, Stat>>,
+        asked: std::cell::Cell<usize>,
+        /// How many requests it answers before it goes away.
+        answers: Option<usize>,
+        /// A copy that comes out shorter than what was copied.
+        cuts_copies: bool,
+    }
+
+    impl Bucket {
+        fn with(objects: &[(&str, u64, &str)]) -> Self {
+            let objects = objects
+                .iter()
+                .map(|(key, size, etag)| ((*key).to_owned(), (*size, Some((*etag).to_owned()))));
+            Self {
+                objects: std::cell::RefCell::new(objects.collect()),
+                ..Self::default()
+            }
+        }
+
+        fn ask(&self) -> Result<(), Error> {
+            self.asked.set(self.asked.get() + 1);
+            if self
+                .answers
+                .is_some_and(|answers| self.asked.get() > answers)
+            {
+                return Err(Error::Msg("gone".to_owned()));
+            }
+            Ok(())
+        }
+
+        fn keys(&self) -> Vec<String> {
+            self.objects.borrow().keys().cloned().collect()
+        }
+    }
+
+    impl Objects for Bucket {
+        fn stat(&self, key: &[String]) -> impl Future<Output = Result<Option<Stat>, Error>> {
+            ready(
+                self.ask()
+                    .map(|()| self.objects.borrow().get(&key.join("/")).cloned()),
+            )
+        }
+
+        fn copy(&self, from: &[String], to: &[String]) -> impl Future<Output = Result<(), Error>> {
+            ready(self.ask().and_then(|()| {
+                let from = self.objects.borrow().get(&from.join("/")).cloned();
+                let (size, etag) = from.ok_or_else(|| Error::Msg("no such key".to_owned()))?;
+                let size = if self.cuts_copies { size - 1 } else { size };
+                self.objects.borrow_mut().insert(to.join("/"), (size, etag));
+                Ok(())
+            }))
+        }
+
+        fn delete(&self, key: &[String]) -> impl Future<Output = Result<(), Error>> {
+            ready(self.ask().map(|()| {
+                self.objects.borrow_mut().remove(&key.join("/"));
+            }))
+        }
+    }
+
+    fn move_a_to_trash(bucket: &Bucket) -> Result<bool, Error> {
+        let key = |text: &str| text.split('/').map(str::to_owned).collect::<Vec<_>>();
+        let seen = (9, Some("a".to_owned()));
+        tauri::async_runtime::block_on(move_new(bucket, &key("a.mp3"), &key("trash/a.mp3"), &seen))
+    }
+
+    #[test]
+    fn an_object_moves_by_a_copy_that_is_whole_before_the_old_one_goes() {
+        let bucket = Bucket::with(&[("a.mp3", 9, "a")]);
+        assert!(move_a_to_trash(&bucket).expect("move"));
+        assert_eq!(bucket.keys(), ["trash/a.mp3"]);
+        // With the look at the object that goes before it, 5 for each song.
+        assert_eq!(bucket.asked.get(), 4);
+
+        let cut = Bucket {
+            cuts_copies: true,
+            ..Bucket::with(&[("a.mp3", 9, "a")])
+        };
+        assert!(move_a_to_trash(&cut).is_err());
+        assert_eq!(cut.keys(), ["a.mp3", "trash/a.mp3"], "the old one stays");
+    }
+
+    #[test]
+    fn an_object_is_never_moved_over_another() {
+        let bucket = Bucket::with(&[("a.mp3", 9, "a"), ("trash/a.mp3", 9, "other")]);
+        assert!(!move_a_to_trash(&bucket).expect("move"));
+        assert_eq!(bucket.keys(), ["a.mp3", "trash/a.mp3"]);
+    }
+
+    #[test]
+    fn a_move_that_stops_anywhere_keeps_the_object_and_is_finished_by_the_next() {
+        for answers in 0..4 {
+            let mut bucket = Bucket {
+                answers: Some(answers),
+                ..Bucket::with(&[("a.mp3", 9, "a")])
+            };
+            assert!(move_a_to_trash(&bucket).is_err());
+            assert!(bucket.keys().contains(&"a.mp3".to_owned()), "{answers}");
+            bucket.answers = None;
+            assert!(move_a_to_trash(&bucket).expect("move"));
+            assert_eq!(bucket.keys(), ["trash/a.mp3"], "{answers}");
+        }
+    }
 
     #[test]
     fn a_bucket_without_a_saved_key_asks_for_one() {

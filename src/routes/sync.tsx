@@ -13,7 +13,7 @@ import {
 	useClashes,
 	useFileRemovals,
 	useLibrarySyncStatus,
-	useRecentlyDeleted,
+	useRecentlyDeletedCount,
 	useSyncLibraryNow,
 	useUnsentChanges,
 } from "#/lib/queries.ts";
@@ -82,7 +82,7 @@ function SharedLibraryRows() {
 /** What came from other devices, and what waits for an answer. */
 function ChangeRows() {
 	const clashes = useClashes().data?.length ?? 0;
-	const deleted = useRecentlyDeleted().data?.length ?? 0;
+	const deleted = useRecentlyDeletedCount();
 	const heldDeletes = useLibrarySyncStatus().data?.hold?.count ?? 0;
 	const removals = useFileRemovals().data?.length ?? 0;
 	return (

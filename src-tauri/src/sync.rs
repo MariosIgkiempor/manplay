@@ -19,6 +19,7 @@ pub mod auto_files;
 mod dup_repro;
 pub mod lock;
 pub mod transfer;
+pub mod trash;
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -128,10 +129,56 @@ impl<'a> Backend<'a> {
         }
     }
 
+    /// Size and version ([`Remote::version`]) of a file, or `None` when it is not there.
+    async fn stat(&self, dest: &[String]) -> Result<Option<(u64, Option<String>)>, Error> {
+        match self {
+            Self::Dav(c) => Ok(webdav::stat(c, dest)
+                .await?
+                .map(|(size, modified)| (size, modified.map(|m| m.to_string())))),
+            Self::R2(c, r) => r.stat(c, dest).await,
+        }
+    }
+
     pub(crate) async fn mkdir(&self, dir: &[String]) -> Result<(), Error> {
         match self {
             Self::Dav(c) => webdav::mkcol(c, dir).await,
             Self::R2(..) => Ok(()),
+        }
+    }
+
+    /// Makes a folder that may be there already, and does not look for what a Mac leaves beside it.
+    async fn make_folder(&self, dir: &[String]) -> Result<(), Error> {
+        match self {
+            Self::Dav(c) => webdav::make_folder(c, dir).await.map(|_| ()),
+            Self::R2(..) => Ok(()),
+        }
+    }
+
+    /// Moves a file that is as `seen` (its size and version), never over another: `false` when
+    /// something else is at `to`. It is never in neither place.
+    async fn move_new(
+        &self,
+        from: &[String],
+        to: &[String],
+        seen: &(u64, Option<String>),
+    ) -> Result<bool, Error> {
+        match self {
+            Self::Dav(c) => webdav::move_new(c, from, to).await,
+            Self::R2(c, r) => crate::r2::move_new(&(r, *c), from, to, seen).await,
+        }
+    }
+
+    /// Deletes a folder with everything in it. One that is already gone counts as deleted.
+    async fn delete_folder(&self, dir: &[String]) -> Result<(), Error> {
+        match self {
+            Self::Dav(c) => webdav::delete(c, dir).await,
+            Self::R2(c, r) => {
+                for (key, ..) in r.list(c, dir).await? {
+                    let key: Vec<String> = key.split('/').map(str::to_owned).collect();
+                    r.delete(c, &key).await?;
+                }
+                Ok(())
+            }
         }
     }
 
@@ -230,8 +277,20 @@ impl<'a> Backend<'a> {
 
     /// Every file below `base`, relative to it.
     pub(crate) async fn list(&self, base: &[String]) -> Result<Vec<Remote>, Error> {
+        self.list_but(base, None).await
+    }
+
+    /// Every file of a destination but the shared library's own (`.manplay/`), whose folders are
+    /// not even looked into: removed songs wait there for a month.
+    async fn list_songs(&self, base: &[String]) -> Result<Vec<Remote>, Error> {
+        let mut files = self.list_but(base, Some(libsync::remote::DIR)).await?;
+        files.retain(|r| !is_library_data(&r.rel));
+        Ok(files)
+    }
+
+    async fn list_but(&self, base: &[String], skip: Option<&str>) -> Result<Vec<Remote>, Error> {
         match self {
-            Self::Dav(c) => Ok(webdav::list_files(c, base)
+            Self::Dav(c) => Ok(webdav::list_files(c, base, skip)
                 .await?
                 .into_iter()
                 .map(|(rel, size, modified)| Remote {
@@ -578,6 +637,8 @@ pub struct LibraryOutcome {
     pub new_device_id: bool,
     /// Deletions another device made that wait for the user's word (`libsync::brake`).
     pub delete_hold: Option<libsync::brake::Hold>,
+    /// Songs that left this device because they were removed from the library (`sync/trash.rs`).
+    pub songs_gone: usize,
     pub error: Option<String>,
 }
 
@@ -593,6 +654,7 @@ impl LibraryOutcome {
             clock_wrong: false,
             new_device_id: false,
             delete_hold: None,
+            songs_gone: 0,
             error: None,
         }
     }
@@ -730,6 +792,7 @@ pub async fn join_library(
         clock_wrong: summary.clock_wrong,
         new_device_id: summary.new_device_id,
         delete_hold: summary.delete_hold,
+        songs_gone: 0,
         error: summary.error,
     };
     Ok(out)
@@ -3451,9 +3514,7 @@ pub async fn list_remote(client: &Client, target: &SyncTarget) -> Result<Vec<Rem
             "folder not found (is the machine online and the folder still shared?)".to_owned(),
         ));
     }
-    let mut files = backend.list(&base).await?;
-    files.retain(|r| !is_library_data(&r.rel));
-    Ok(files)
+    backend.list_songs(&base).await
 }
 
 /// Appended to a file's name while it uploads to a `WebDAV` destination.
@@ -3482,7 +3543,10 @@ pub async fn remote_dir_sizes(
         .chain(rel.iter().cloned())
         .collect();
     let mut out: HashMap<String, u64> = HashMap::new();
-    for file in Backend::for_target(client, target)?.list(&dir).await? {
+    let files = Backend::for_target(client, target)?
+        .list_but(&dir, Some(libsync::remote::DIR))
+        .await?;
+    for file in files {
         // Files directly in `rel` belong to no subfolder.
         if let (Some(folder), true) = (file.rel.first(), file.rel.len() > 1)
             && !folder.starts_with('.')
@@ -3755,7 +3819,7 @@ pub async fn fetch_songs(
     let listed: Option<HashMap<Vec<String>, u64>> = if wanted.len() > LIST_ABOVE {
         Some(
             backend
-                .list(&base)
+                .list_songs(&base)
                 .await?
                 .into_iter()
                 .map(|file| (file.rel, file.size))

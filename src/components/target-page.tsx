@@ -17,10 +17,11 @@ import { BackupPanel } from "#/components/backup-view.tsx";
 import { ChooseRole } from "#/components/choose-role.tsx";
 import { DestinationHeader, SettingLabel, UsageRing } from "#/components/destination-header.tsx";
 import { HeaderMenu } from "#/components/header-menu.tsx";
+import { HeldRemovals } from "#/components/held-removals.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { JellyfinSection } from "#/components/jellyfin-section.tsx";
 import { Loaded } from "#/components/loaded.tsx";
-import { ErrorLine } from "#/components/page.tsx";
+import { ErrorLine, SectionHeading } from "#/components/page.tsx";
 import { PlaceFrame, PlaceGone } from "#/components/place-page.tsx";
 import { removalConsequence, useRemoveDestination } from "#/components/remove-destination.tsx";
 import { SaveState } from "#/components/save-state.tsx";
@@ -33,8 +34,15 @@ import { Input } from "#/components/ui/input.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { type SyncTarget, type TargetRole, targetShortName, updateSyncTarget } from "#/lib/api.ts";
 import { syncEntries } from "#/lib/history.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
-import { useRestore, useSyncHistory, useSyncTargets, useTracks } from "#/lib/queries.ts";
+import {
+	useFileRemovals,
+	useRestore,
+	useSyncHistory,
+	useSyncTargets,
+	useTracks,
+} from "#/lib/queries.ts";
 import { useAutosave } from "#/lib/unsaved.tsx";
 
 /** A text setting as a settings row: name and hint on the left, the field on the right. */
@@ -294,6 +302,20 @@ function ActionError({ error, flush }: { error: unknown; flush: boolean }) {
 	return <ErrorLine className={flush ? "px-6 py-3" : undefined}>{String(error)}</ErrorLine>;
 }
 
+/** Above the files of the Remote Library: the removed songs whose removal waits for the user. */
+function RemovedSongs() {
+	const removals = useFileRemovals().data ?? [];
+	const moveSongs = useListMotion();
+	return (
+		removals.length > 0 && (
+			<div ref={moveSongs} className="space-y-3 border-b px-6 py-4">
+				<SectionHeading title="Needs you" />
+				<HeldRemovals removals={removals} />
+			</div>
+		)
+	);
+}
+
 /** The runs that went to one destination. */
 function TargetHistory({ target }: { target: SyncTarget }) {
 	const history = useSyncHistory();
@@ -351,7 +373,10 @@ function TargetBody({
 	return target.role === "backup" ? (
 		<BackupPanel target={target} onSettings={() => onTab("settings")} />
 	) : (
-		<SyncPanel key={mode} ids={[target.id]} mode={mode} variant="page" />
+		<>
+			<RemovedSongs />
+			<SyncPanel key={mode} ids={[target.id]} mode={mode} variant="page" />
+		</>
 	);
 }
 

@@ -14,7 +14,6 @@ import {
 	analysisFailures,
 	analysisSettings,
 	analyzeTracks,
-	applyFileRemovals,
 	auditFix,
 	auditLibrary,
 	auditPlace,
@@ -78,6 +77,7 @@ import {
 	listLibraryChanges,
 	listMissing,
 	listRecentlyDeleted,
+	listRemovedSongs,
 	listSyncTargets,
 	listTracks,
 	migrateLibraryTags,
@@ -150,6 +150,7 @@ import {
 	unsentChanges,
 } from "#/lib/api.ts";
 import { bumpArt } from "#/lib/art-version.ts";
+import { deletionsOf } from "#/lib/removals.ts";
 import type { CoverWrite, LookupWrite } from "#/lib/tag-lookup.ts";
 import { type TagReach, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { undoCoverChange, undoTagWrite } from "#/lib/undo-entries.ts";
@@ -675,10 +676,12 @@ export function useLibrarySyncWatch() {
 			void queryClient.invalidateQueries({ queryKey: UNSENT_KEY });
 			void queryClient.invalidateQueries({ queryKey: EDIT_HISTORY_KEY });
 			void queryClient.invalidateQueries({ queryKey: DIFFERING_CUES_KEY });
-			if (last.received > 0) {
+			// What a removal waits for can change with nothing received: a Trash that refused.
+			void queryClient.invalidateQueries({ queryKey: FILE_REMOVALS_KEY });
+			void queryClient.invalidateQueries({ queryKey: REMOVED_SONGS_KEY });
+			if (last.received > 0 || last.songsGone > 0) {
 				refetchLibrarySettings(queryClient);
 				bumpArt();
-				void queryClient.invalidateQueries({ queryKey: FILE_REMOVALS_KEY });
 				void queryClient.invalidateQueries({ queryKey: LIBRARY_CHANGES_KEY });
 				void refreshRef.current();
 			}
@@ -743,28 +746,26 @@ export function useFileRemovals() {
 	});
 }
 
-/**
- * Settles removed songs: `keep` brings them back for everyone, `remove` trashes them here. The
- * result lists the streamed songs that could not be kept because the destination has no file.
- */
-export function useSettleFileRemovals() {
-	const refreshRemovals = useRefreshFileRemovals();
-	return useMutation({
-		mutationFn: async ({
-			choice,
-			audioFps,
-		}: {
-			choice: "keep" | "remove";
-			audioFps: string[];
-		}): Promise<{ noFile: string[] }> => {
-			if (choice === "keep") {
-				return { noFile: (await keepFileRemovals(audioFps)).noFile };
-			}
-			await applyFileRemovals(audioFps);
-			return { noFile: [] };
-		},
-		onSettled: refreshRemovals,
+/** Keeps songs whose removal waits: every device has them again. */
+export function useKeepFileRemovals() {
+	return useMutation({ mutationFn: keepFileRemovals, onSettled: useRefreshFileRemovals() });
+}
+
+const REMOVED_SONGS_KEY = ["removed-songs"] as const;
+
+/** The songs removed for everyone in the last 90 days, newest first. */
+export function useRemovedSongs() {
+	return useQuery({
+		queryKey: REMOVED_SONGS_KEY,
+		queryFn: listRemovedSongs,
 	});
+}
+
+/** How many entries Recently deleted lists. */
+export function useRecentlyDeletedCount(): number {
+	const items = useRecentlyDeleted().data?.length ?? 0;
+	const removed = useRemovedSongs().data;
+	return items + (removed ? deletionsOf(removed).length : 0);
 }
 
 /** Reads again the removed songs and the library, once some were kept or removed. */
@@ -772,8 +773,11 @@ export function useRefreshFileRemovals() {
 	const queryClient = useQueryClient();
 	const refresh = useRefreshItems();
 	return async () => {
-		await queryClient.invalidateQueries({ queryKey: FILE_REMOVALS_KEY });
-		await refresh();
+		await Promise.all([
+			queryClient.invalidateQueries({ queryKey: FILE_REMOVALS_KEY }),
+			queryClient.invalidateQueries({ queryKey: REMOVED_SONGS_KEY }),
+			refresh(),
+		]);
 	};
 }
 
@@ -1160,6 +1164,8 @@ export async function refreshAfterFsChange(queryClient: ReturnType<typeof useQue
 			"tag-values",
 			"duplicates",
 			"carry",
+			...FILE_REMOVALS_KEY,
+			...REMOVED_SONGS_KEY,
 		].map((k) => queryClient.invalidateQueries({ queryKey: [k] })),
 	);
 }

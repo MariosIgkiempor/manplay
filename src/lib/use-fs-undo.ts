@@ -1,5 +1,5 @@
 import type { UndoEntry } from "#/context/undo-context.ts";
-import { fsMove, fsRename, fsTrash } from "#/lib/api.ts";
+import { fsMove, fsRename, fsUndoCreate } from "#/lib/api.ts";
 import { joinPath, parentPath } from "#/lib/fs-path.ts";
 
 const baseName = (p: string) => p.split(/[\\/]/).pop() ?? p;
@@ -29,7 +29,7 @@ export function undoCopy(created: string[]): UndoEntry {
 			created.length === 1
 				? `Copy “${baseName(created[0] ?? "")}”`
 				: `Copy of ${created.length} items`,
-		run: () => fsTrash(created),
+		run: () => fsUndoCreate(created),
 	};
 }
 
@@ -43,5 +43,5 @@ export function undoRename(from: string, to: string): UndoEntry {
 }
 
 export function undoMakeDir(created: string): UndoEntry {
-	return { label: `New folder “${baseName(created)}”`, run: () => fsTrash([created]) };
+	return { label: `New folder “${baseName(created)}”`, run: () => fsUndoCreate([created]) };
 }

@@ -17,7 +17,7 @@ use crate::sync_scans::{MissingFile, PlanId, PullScan, ScanStore};
 use crate::tags::{FieldMerge, Side};
 use crate::test_dav::{Method, TestDav};
 
-fn rel(path: &str) -> Vec<String> {
+pub fn rel(path: &str) -> Vec<String> {
     path.split('/').map(str::to_owned).collect()
 }
 
@@ -40,7 +40,7 @@ fn field(side: Option<Side>) -> FieldMerge {
 #[test]
 fn every_kind_of_action_is_automatic_or_needs_someone() {
     use Handling::{Automatic, LeftAlone, NeedsYou as Needs};
-    use LogWord::{Elsewhere, Here, Removed, Silent};
+    use LogWord::{Elsewhere, Here, Leaving, Removed, Silent};
     use NeedsYou::{
         BringIn, ChangedOnBoth, Duplicate, NoEarlierSync, OtherPlace, RemovedFromLibrary,
         SameTagChanged, SystemFile,
@@ -188,6 +188,18 @@ fn every_kind_of_action_is_automatic_or_needs_someone() {
             Needs(RemovedFromLibrary),
         ),
         (
+            "a song on its way to the trash",
+            action(Kind::Delete),
+            Leaving,
+            LeftAlone,
+        ),
+        (
+            "upload, on its way to the trash",
+            action(Kind::Upload),
+            Leaving,
+            LeftAlone,
+        ),
+        (
             "a song that left the library here",
             action(Kind::Delete),
             Silent,
@@ -218,7 +230,7 @@ fn every_kind_of_action_is_automatic_or_needs_someone() {
         assert_eq!(handling(action, *log, true), LeftAlone, "{name}, ignored");
     }
     // Nothing is ever deleted on its own, whatever the shared library says.
-    for log in [Silent, Here, Elsewhere, Removed] {
+    for log in [Silent, Here, Elsewhere, Leaving, Removed] {
         for a in [
             action(Kind::Delete),
             optional(action(Kind::Delete)),
@@ -457,11 +469,11 @@ fn a_marked_read_says_what_becomes_of_each_file() {
 // ---- two devices -------------------------------------------------------------------------------
 
 /// The live tests share the app's own flags (what was asked for, whose tags to compare).
-static LIVE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub static LIVE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Where the app would tell its windows; keeps what it was told.
 #[derive(Default)]
-struct Told(Mutex<Vec<(String, serde_json::Value)>>);
+pub struct Told(Mutex<Vec<(String, serde_json::Value)>>);
 
 impl Events for Told {
     fn emit<P: Serialize + Clone>(&self, event: &str, payload: P) -> tauri::Result<()> {
@@ -475,7 +487,7 @@ impl Events for Told {
 }
 
 /// Makes the file look last written `secs` ago.
-fn set_age(path: &Path, secs: u64) {
+pub fn set_age(path: &Path, secs: u64) {
     std::fs::File::options()
         .write(true)
         .open(path)
@@ -484,7 +496,7 @@ fn set_age(path: &Path, secs: u64) {
 }
 
 /// Every file below `dir` but for the shared library's own, by path.
-fn files_below(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+pub fn files_below(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     walkdir::WalkDir::new(dir)
         .into_iter()
         .filter_entry(|e| e.file_name() != ".manplay")
@@ -499,7 +511,7 @@ fn files_below(dir: &Path) -> BTreeMap<String, Vec<u8>> {
 }
 
 /// A short stereo WAV; each `seed` is its own audio.
-fn wav(seed: u32) -> Vec<u8> {
+pub fn wav(seed: u32) -> Vec<u8> {
     let rate: u32 = 8_000;
     let frames = 24_000 + seed * 160;
     let data_len = frames * 4;
@@ -528,11 +540,11 @@ fn wav(seed: u32) -> Vec<u8> {
 }
 
 /// One computer in the shared library.
-struct Device {
-    dir: PathBuf,
-    root: PathBuf,
-    state: AppState,
-    target: TargetId,
+pub struct Device {
+    pub dir: PathBuf,
+    pub root: PathBuf,
+    pub state: AppState,
+    pub target: TargetId,
     runs: Runs,
     told: Told,
 }
@@ -543,12 +555,12 @@ impl Drop for Device {
     }
 }
 
-const SHARE: [&str; 3] = ["tn", "box", "Shared"];
+pub const SHARE: [&str; 3] = ["tn", "box", "Shared"];
 
 impl Device {
     /// `n` keeps the devices of one test apart: its ids are never another's, as the app names
     /// files in the temp folder by them.
-    fn new(n: i64) -> Self {
+    pub fn new(n: i64) -> Self {
         let dir = std::env::temp_dir().join(format!("manplay-auto-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let root = dir.join("Music");
@@ -579,17 +591,17 @@ impl Device {
         }
     }
 
-    fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
+    pub fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.state.db.lock().expect("db")
     }
 
-    fn the_target(&self) -> crate::db::SyncTarget {
+    pub fn the_target(&self) -> crate::db::SyncTarget {
         crate::db::get_targets(&self.conn(), Some(&[self.target]))
             .expect("targets")
             .remove(0)
     }
 
-    async fn join(&self, choice: JoinChoice) {
+    pub async fn join(&self, choice: JoinChoice) {
         let target = self.the_target();
         let out = crate::sync::join_library(&self.state.http, &target, &self.state.db, choice)
             .await
@@ -597,24 +609,24 @@ impl Device {
         assert_eq!(out.error, None);
     }
 
-    fn at(&self, path: &str) -> PathBuf {
+    pub fn at(&self, path: &str) -> PathBuf {
         rel(path).iter().fold(self.root.clone(), |p, s| p.join(s))
     }
 
     /// Puts `bytes` at `path` in the library folder.
-    fn put(&self, path: &str, bytes: &[u8]) {
+    pub fn put(&self, path: &str, bytes: &[u8]) {
         let file = self.at(path);
         std::fs::create_dir_all(file.parent().expect("folder")).expect("folder");
         std::fs::write(file, bytes).expect("write");
     }
 
-    fn rename(&self, from: &str, to: &str) {
+    pub fn rename(&self, from: &str, to: &str) {
         let to = self.at(to);
         std::fs::create_dir_all(to.parent().expect("folder")).expect("folder");
         std::fs::rename(self.at(from), to).expect("rename");
     }
 
-    fn tag(&self, path: &str, edits: &[(&str, &str)]) {
+    pub fn tag(&self, path: &str, edits: &[(&str, &str)]) {
         let edits = edits
             .iter()
             .map(|(f, v)| ((*f).to_owned(), (*v).to_owned()))
@@ -628,12 +640,12 @@ impl Device {
         );
     }
 
-    fn title(&self, path: &str) -> Option<String> {
+    pub fn title(&self, path: &str) -> Option<String> {
         crate::tags::file_fields(&self.at(path))?.remove("title")
     }
 
     /// The library as it is once nothing has been written to it for a while, scanned.
-    async fn scan(&self) {
+    pub async fn scan(&self) {
         for path in files_below(&self.root).keys() {
             let file = self.at(path);
             let modified = file
@@ -651,7 +663,7 @@ impl Device {
         *self.state.library_changed.lock().expect("changed") = None;
     }
 
-    async fn sync_data(&self) -> Option<String> {
+    pub async fn sync_data(&self) -> Option<String> {
         let outcome = crate::exchange_library_data(&self.state, &self.the_target()).await;
         crate::SONG_TAGS_TO_COMPARE.store(true, Ordering::SeqCst);
         outcome.error
@@ -659,7 +671,7 @@ impl Device {
 
     /// What `libsync_worker` does: the files' tags into the log, the log both ways, what it says
     /// into the files, and the songs other devices added.
-    async fn library_worker(&self) {
+    pub async fn library_worker(&self) {
         crate::SONG_TAGS_TO_COMPARE.store(true, Ordering::SeqCst);
         crate::keep_song_tags(&self.state).await.expect("tags");
         assert_eq!(self.sync_data().await, None);
@@ -670,7 +682,7 @@ impl Device {
     }
 
     /// What `scan_worker` does when the destination is due: reads it.
-    async fn read(&self, depth: ReadDepth) {
+    pub async fn read(&self, depth: ReadDepth) {
         {
             let mut scans = self.state.scans.lock().expect("scans");
             scans.enqueue(&[self.target], false, depth);
@@ -683,7 +695,7 @@ impl Device {
 
     /// What `scan_worker` does after a read. Returns whether the library's data was synced, which
     /// it is only when there is something to carry out, and whether a file changed.
-    async fn pass(&mut self) -> (bool, bool) {
+    pub async fn pass(&mut self) -> (bool, bool) {
         let data = std::cell::Cell::new(false);
         let target = self.the_target();
         let (state, data_synced) = (&self.state, &data);
@@ -710,7 +722,7 @@ impl Device {
     }
 
     /// One turn of every worker.
-    async fn turn(&mut self) {
+    pub async fn turn(&mut self) {
         self.scan().await;
         self.library_worker().await;
         self.scan().await;
@@ -719,7 +731,7 @@ impl Device {
     }
 
     /// The files waiting for a person in the latest read, by path.
-    fn needs(&self) -> BTreeMap<String, NeedsYou> {
+    pub fn needs(&self) -> BTreeMap<String, NeedsYou> {
         self.handlings()
             .into_iter()
             .filter_map(|(path, handling)| match handling {
@@ -730,7 +742,7 @@ impl Device {
     }
 
     /// What becomes of every file of the latest read, by path.
-    fn handlings(&self) -> Vec<(String, Handling)> {
+    pub fn handlings(&self) -> Vec<(String, Handling)> {
         let conn = self.conn();
         let said = SharedSongs::load(&conn, self.target).expect("shared");
         let ignored = crate::libsync::settings::ignores(&conn)
@@ -792,14 +804,14 @@ fn song_writes(dav: &TestDav) -> Vec<String> {
 }
 
 /// A server with an empty share.
-fn server() -> TestDav {
+pub fn server() -> TestDav {
     let dav = TestDav::start();
     std::fs::create_dir_all(dav.disk(&SHARE)).expect("share");
     dav
 }
 
 /// A device with `songs` that started a library on the server, and downloads what others add.
-async fn first_device(n: i64, songs: &[(&str, u32)]) -> Device {
+pub async fn first_device(n: i64, songs: &[(&str, u32)]) -> Device {
     let a = Device::new(n);
     for (path, seed) in songs {
         a.put(path, &wav(*seed));
@@ -813,7 +825,7 @@ async fn first_device(n: i64, songs: &[(&str, u32)]) -> Device {
 }
 
 /// A device with an empty library that joined the first one's, and downloads what others add.
-async fn second_device(n: i64) -> Device {
+pub async fn second_device(n: i64) -> Device {
     let b = Device::new(n);
     b.join(JoinChoice::Merge).await;
     NewSongs::Download.set(&b.conn()).expect("setting");
@@ -821,7 +833,7 @@ async fn second_device(n: i64) -> Device {
 }
 
 /// Every file name and whether its bytes are the same on both devices and the server.
-fn assert_identical(dav: &TestDav, devices: &[&Device]) {
+pub fn assert_identical(dav: &TestDav, devices: &[&Device]) {
     let server = files_below(&dav.disk(&SHARE));
     for device in devices {
         let here = files_below(&device.root);
@@ -840,7 +852,7 @@ fn assert_identical(dav: &TestDav, devices: &[&Device]) {
 /// Lets both devices take turns until a whole round writes no song to the server and nothing is
 /// left to carry out, and returns how many rounds that took. What was tried has rested by the
 /// next round.
-async fn settle(dav: &TestDav, a: &mut Device, b: &mut Device) -> usize {
+pub async fn settle(dav: &TestDav, a: &mut Device, b: &mut Device) -> usize {
     for round in 0..8 {
         dav.reset_log();
         for device in [&mut *a, &mut *b] {
@@ -1195,25 +1207,22 @@ async fn a_song_nobody_has_is_offered_and_not_fetched() {
 }
 
 #[tokio::test]
-async fn a_removed_song_is_neither_deleted_nor_sent_back() {
+async fn a_song_that_waits_to_be_removed_is_not_sent_back() {
     let _live = LIVE.lock().await;
     let dav = server();
     let _here = dav.serve_here();
     let mut a = first_device(181, &[("d/1.wav", 1), ("d/2.wav", 2)]).await;
     let mut b = second_device(182).await;
     settle(&dav, &mut a, &mut b).await;
-    // Deleted in the app on one device, and its copy on the server by hand.
-    let id: i64 = a
-        .conn()
-        .query_row(
-            "SELECT id FROM tracks WHERE path LIKE '%d/1.wav'",
-            [],
-            |r| r.get(0),
-        )
-        .expect("id");
+    // Missing for so long that the library took it out, and deleted on the server by hand.
     std::fs::remove_file(a.at("d/1.wav")).expect("remove");
-    crate::libsync::files::deleted_here(&a.conn(), &a.root, &[id], crate::unix_now())
-        .expect("deleted");
+    a.scan().await;
+    a.conn()
+        .execute(
+            "UPDATE tracks SET missing_since = 5 WHERE missing_since IS NOT NULL",
+            [],
+        )
+        .expect("a week later");
     a.turn().await;
     b.turn().await;
     assert!(
@@ -1230,10 +1239,7 @@ async fn a_removed_song_is_neither_deleted_nor_sent_back() {
         b.at("d/1.wav").is_file(),
         "and stays here until someone decides"
     );
-    assert_eq!(
-        b.needs(),
-        BTreeMap::from([("d/1.wav".to_owned(), NeedsYou::RemovedFromLibrary)])
-    );
+    assert_eq!(b.needs(), BTreeMap::new(), "which the removal asks about");
 }
 
 #[tokio::test]

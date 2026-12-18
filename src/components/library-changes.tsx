@@ -14,39 +14,23 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { WellCard } from "#/components/frame.tsx";
+import { HeldRemovals } from "#/components/held-removals.tsx";
 import { LibraryHistoryList } from "#/components/library-history-list.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, Page, Section } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
-import { useActionState } from "#/lib/action-state.ts";
-import {
-	applyFileRemovals,
-	type DeleteHold,
-	type FileRemoval,
-	type LibraryChange,
-	type LibraryChangeBatch,
-} from "#/lib/api.ts";
+import type { DeleteHold, LibraryChange, LibraryChangeBatch } from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
-import {
-	changedBy,
-	changeFacts,
-	changeTitle,
-	removalBy,
-	removalsTitle,
-	removedBy,
-} from "#/lib/library-changes.ts";
-import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
+import { changedBy, changeFacts, changeTitle } from "#/lib/library-changes.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
-import { TRASH } from "#/lib/platform.ts";
 import {
 	useDecideDeletes,
 	useFileRemovals,
 	useLibraryChanges,
 	useLibrarySyncStatus,
-	useRefreshFileRemovals,
-	useSettleFileRemovals,
 	useUndoLibraryChanges,
 } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
@@ -196,140 +180,10 @@ function HeldDeletions({ hold }: { hold: DeleteHold }) {
 	);
 }
 
-function capitalised(text: string): string {
-	return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/** A removed song as its question names it, so the card says which row it is about. */
-function songName(removal: FileRemoval): string {
-	return `“${removal.title || removal.path}”`;
-}
-
-/** How many removed songs are listed before the rest becomes a count. */
-const REMOVALS_SHOWN = 8;
-
-/**
- * Songs another device removed from the shared library that are still here. Nothing is deleted
- * until the user says so, song by song or all at once.
- */
-function RemovedSongs({ removals }: { removals: FileRemoval[] }) {
-	const settle = useSettleFileRemovals();
-	const refreshRemovals = useRefreshFileRemovals();
-	const remove = useActionState((audioFps: string[]) => applyFileRemovals(audioFps), {
-		removes: true,
-		onDone: refreshRemovals,
-		onFailed: () => void refreshRemovals(),
-	});
-	const busy = settle.isPending || remove.pending;
-	const all = removals.map((removal) => removal.audioFp);
-	const shown = removals.slice(0, REMOVALS_SHOWN);
-	const more = removals.length - shown.length;
-	const by = removedBy(removals);
-	// One device at about one time says so once, above the songs; otherwise each song does.
-	const latest = Math.max(...removals.map((removal) => removal.at));
-	return (
-		<WellCard wellClassName="space-y-3 px-4 py-4">
-			<div>
-				<p className="font-medium text-sm">{removalsTitle(removals)}</p>
-				<p className="text-muted-foreground text-xs">
-					{by.kind !== "several" && `${capitalised(timeAgo(latest))}. `}
-					Keep them, and every device has them again.
-				</p>
-			</div>
-			<ul {...LIST_GROUP} className="space-y-1.5">
-				{shown.map((removal) => (
-					<li key={removal.audioFp} className="flex items-center gap-2 text-sm">
-						<div className="min-w-0 flex-1">
-							<div className="truncate">
-								{removal.title || removal.path}
-								{removal.artist && (
-									<span className="text-muted-foreground"> · {removal.artist}</span>
-								)}
-							</div>
-							<div className="truncate text-muted-foreground text-xs">
-								{removal.streamed ? "Streamed, no file here · " : ""}
-								{removal.path}
-								{by.kind === "several" && ` · ${removalBy(removal)}, ${timeAgo(removal.at)}`}
-							</div>
-						</div>
-						<ConfirmButton
-							size="xs"
-							variant="outline"
-							disabled={busy}
-							confirmLabel="Keep for everyone"
-							consequence={
-								removal.streamed
-									? `Every device has ${songName(removal)} again, as long as the destination still has its file.`
-									: `Every device has ${songName(removal)} again; one that no longer has the file gets it back.`
-							}
-							onConfirm={() => settle.mutate({ choice: "keep", audioFps: [removal.audioFp] })}
-						>
-							Keep
-						</ConfirmButton>
-						<ConfirmButton
-							size="xs"
-							variant="outline"
-							destructive
-							disabled={busy}
-							confirmLabel={removal.streamed ? "Remove from the library" : `Move to ${TRASH}`}
-							consequence={
-								removal.streamed
-									? `${capitalised(songName(removal))} leaves this library. There is no file here to move; a copy of the database is saved first.`
-									: `The file of ${songName(removal)} goes to the ${TRASH} on this device.`
-							}
-							onConfirm={() => void remove.start([removal.audioFp])}
-						>
-							Remove
-						</ConfirmButton>
-					</li>
-				))}
-				{more > 0 && (
-					<li className="text-muted-foreground text-xs">and {more.toLocaleString()} more</li>
-				)}
-			</ul>
-			{removals.length > 1 && (
-				<div className="flex flex-wrap gap-2">
-					<ConfirmButton
-						variant="outline"
-						disabled={busy}
-						confirmLabel={`Keep all ${removals.length.toLocaleString()} for everyone`}
-						consequence="Every device has these songs again; one that no longer has the files gets them back."
-						onConfirm={() => settle.mutate({ choice: "keep", audioFps: all })}
-					>
-						Keep all
-					</ConfirmButton>
-					<ConfirmButton
-						variant="outline"
-						destructive
-						disabled={busy}
-						confirmLabel={`Move all ${removals.length.toLocaleString()} to ${TRASH}`}
-						consequence={
-							removals.some((removal) => removal.streamed)
-								? `Their files go to the ${TRASH} on this device. Songs that are only streamed leave the library; a copy of the database is saved first.`
-								: `Their files go to the ${TRASH} on this device.`
-						}
-						onConfirm={() => void remove.start(all)}
-					>
-						Remove all here
-					</ConfirmButton>
-				</div>
-			)}
-			{settle.isError && <ErrorLine>{String(settle.error)}</ErrorLine>}
-			{remove.state.phase === "failed" && <ErrorLine>{String(remove.state.error)}</ErrorLine>}
-			{(settle.data?.noFile.length ?? 0) > 0 && (
-				<ErrorLine>
-					Not kept: the destination no longer has the file of {settle.data?.noFile.join(", ")}, so
-					no device could play it. Remove it here, or put the file back on the destination first.
-				</ErrorLine>
-			)}
-		</WellCard>
-	);
-}
-
 /**
  * What other devices changed in the shared library in the last 30 days, one entry per sync, each
  * with Undo; and on top, what waits for a choice: deletions a sync held back because there were
- * many at once, and songs another device removed that are still here.
+ * many at once, and removed songs that need an answer.
  */
 export function LibraryChanges() {
 	const reads = [useLibraryChanges(), useLibrarySyncStatus(), useFileRemovals()] as const;
@@ -351,7 +205,7 @@ export function LibraryChanges() {
 							{waiting && (
 								<Section title="Waiting for your choice">
 									{hold && <HeldDeletions hold={hold} />}
-									{removals.length > 0 && <RemovedSongs removals={removals} />}
+									<HeldRemovals removals={removals} />
 								</Section>
 							)}
 							{batches.length === 0 ? (

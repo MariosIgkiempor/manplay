@@ -18,7 +18,7 @@ use super::cues;
 use super::entities;
 use super::remote::{ChunkStore, RunSummary, run_at};
 use super::write::{active, device_id, new_uid};
-use super::{clock, compact, remap, settings, skew, snapshot};
+use super::{clock, compact, remap, removals, settings, skew, snapshot};
 use crate::db;
 use crate::error::Error;
 
@@ -389,6 +389,7 @@ pub async fn join<S: ChunkStore>(
             db::set_setting(&conn, SETTING_LIBRARY_NAME, name)?;
             return Err(e);
         }
+        removals::begin_again(&conn)?;
         if choice == JoinChoice::Start {
             // A new library's settings are the device's that started it.
             settings::seed(&conn)?;
@@ -530,6 +531,11 @@ async fn write_device<S: ChunkStore>(
 fn fp_version_of(db: &Mutex<Connection>) -> Result<i64, Error> {
     let conn = lock(db)?;
     remap::local_version(&conn)
+}
+
+/// The shared library this device is in, by the id in its `library.json`.
+pub fn library_id(conn: &Connection) -> Result<Option<String>, Error> {
+    db::get_setting(conn, SETTING_LIBRARY_ID)
 }
 
 fn remember(conn: &Connection, file: &LibraryFile) -> Result<(), Error> {

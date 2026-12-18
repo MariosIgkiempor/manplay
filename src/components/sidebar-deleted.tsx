@@ -7,7 +7,7 @@ import {
 	useEditHistoryDevices,
 	useFileRemovals,
 	useLibrarySyncStatus,
-	useRecentlyDeleted,
+	useRecentlyDeletedCount,
 	useSharingOn,
 } from "#/lib/queries.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
@@ -15,7 +15,7 @@ import { tourTarget } from "#/lib/tutorial-script.ts";
 /** Under Organise while the library is shared: what was deleted lately, with Restore. */
 export function SidebarRecentlyDeleted() {
 	const active = !!useRowMatch()({ to: "/deleted" });
-	const count = useRecentlyDeleted().data?.length ?? 0;
+	const count = useRecentlyDeletedCount();
 	if (!useSharingOn()) {
 		return null;
 	}

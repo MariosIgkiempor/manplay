@@ -1234,8 +1234,12 @@ async fn a_destination_removed_during_a_run_ends_it() {
     assert_eq!(left, 0);
 }
 
+/// The one request a Backup's run makes that the quick read of a destination does not: the look
+/// into `.manplay/`, which says whose folder it is before anything is written.
+const WHOSE_FOLDER: usize = 1;
+
 /// A run with nothing to do writes nothing, takes no lock, and reads no more than the quick read
-/// of a destination does.
+/// of a destination does, but for the look at whose folder it is.
 #[tokio::test]
 async fn a_run_with_nothing_to_do_reads_no_more_than_the_quick_read() {
     let dav = TestDav::start();
@@ -1260,7 +1264,7 @@ async fn a_run_with_nothing_to_do_reads_no_more_than_the_quick_read() {
         .await
         .expect("quick read");
     assert!(
-        quiet.len() <= dav.count(),
+        quiet.len() <= dav.count() + WHOSE_FOLDER,
         "{} > {}",
         quiet.len(),
         dav.count()
@@ -1320,5 +1324,5 @@ async fn perf_a_run_with_nothing_to_do_at_20000_songs() {
     eprintln!(
         "nothing to do: {quiet} requests, {quiet_secs:.2}s; quick read: {quick} requests, {quick_secs:.2}s"
     );
-    assert!(quiet <= quick, "{quiet} > {quick}");
+    assert!(quiet <= quick + WHOSE_FOLDER, "{quiet} > {quick}");
 }

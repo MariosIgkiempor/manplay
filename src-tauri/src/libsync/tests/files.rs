@@ -7,7 +7,7 @@ use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
 use super::{Memory, device, library, open, run_both, track};
-use crate::libsync::files::{self, Move, RelPath, Stayed, UnixSeconds};
+use crate::libsync::files::{self, Gone, Move, RelPath, Stayed, UnixSeconds};
 use crate::libsync::{clock, journal};
 use crate::libsync::{remap, state};
 
@@ -18,6 +18,13 @@ const JUST_NOW: UnixSeconds = 2_000;
 
 fn record(db: &Mutex<Connection>) -> usize {
     files::record(&db.lock().expect("lock"), Path::new(ROOT), EXPIRED_BEFORE).expect("record")
+}
+
+/// The user deletes tracks in the app; their files are gone.
+fn delete(db: &Mutex<Connection>, track_ids: &[i64]) -> usize {
+    let conn = db.lock().expect("lock");
+    files::deleted_here(&conn, Path::new(ROOT), track_ids, JUST_NOW, Gone::OnPurpose)
+        .expect("deleted")
 }
 
 fn sql(db: &Mutex<Connection>, statement: &str, song: usize) {
@@ -260,10 +267,12 @@ fn deleting_in_the_app_removes_the_song_at_once_unless_a_copy_is_left() {
                 |r| r.get::<_, i64>(0),
             )
             .expect("id");
-        let written =
-            files::deleted_here(&a.lock().expect("lock"), Path::new(ROOT), &[id], JUST_NOW)
-                .expect("deleted");
-        assert_eq!(written, usize::from(!copy_left));
+        let written = delete(&a, &[id]);
+        assert_eq!(
+            written,
+            if copy_left { 0 } else { 2 },
+            "that it is gone, and that someone deleted it"
+        );
         assert_eq!(register(&a, 1, "present"), Some(json!(want_present)));
         let missing: Option<i64> = a
             .lock()
@@ -322,8 +331,7 @@ async fn a_song_removed_elsewhere_is_not_brought_back_by_a_device_that_still_has
     record(&b);
     assert!(run_both(&a, &b, &store).await);
     let id = track(&a, 1);
-    files::deleted_here(&a.lock().expect("lock"), Path::new(ROOT), &[id], JUST_NOW)
-        .expect("deleted");
+    delete(&a, &[id]);
     assert!(run_both(&a, &b, &store).await);
     assert_eq!(register(&b, 1, "present"), Some(json!(false)));
     assert_eq!(record(&b), 0);
@@ -546,8 +554,7 @@ async fn nothing_is_moved_for_a_song_removed_elsewhere_or_a_path_that_climbs_out
     );
     record(&a);
     let id = track(&a, 1);
-    files::deleted_here(&a.lock().expect("lock"), Path::new(ROOT), &[id], JUST_NOW)
-        .expect("deleted");
+    delete(&a, &[id]);
     {
         let conn = a.lock().expect("lock");
         crate::libsync::write::stamp(
@@ -636,8 +643,7 @@ fn waiting(db: &Mutex<Connection>) -> Vec<String> {
 async fn one_removed(store: &Memory) -> (Mutex<Connection>, Mutex<Connection>) {
     let (a, b) = two(store).await;
     let id = track(&a, 1);
-    files::deleted_here(&a.lock().expect("lock"), Path::new(ROOT), &[id], JUST_NOW)
-        .expect("deleted");
+    delete(&a, &[id]);
     assert!(run_both(&a, &b, store).await);
     (a, b)
 }
@@ -681,8 +687,14 @@ async fn removing_it_here_too_settles_it() {
     let copies = files::copies_here(&b.lock().expect("lock"), &["fp1".to_owned()]).expect("copies");
     assert_eq!(copies.len(), 1);
     let ids: Vec<i64> = copies.iter().map(|(id, _)| *id).collect();
-    let written = files::deleted_here(&b.lock().expect("lock"), Path::new(ROOT), &ids, JUST_NOW)
-        .expect("gone");
+    let written = files::deleted_here(
+        &b.lock().expect("lock"),
+        Path::new(ROOT),
+        &ids,
+        JUST_NOW,
+        Gone::AsTheLibrarySays,
+    )
+    .expect("gone");
     assert_eq!(written, 0, "everyone already knows it is removed");
     assert_eq!(waiting(&b).len(), 0);
     assert!(run_both(&a, &b, &store).await);

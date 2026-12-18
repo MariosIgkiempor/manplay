@@ -28,7 +28,6 @@ import {
 	fsReveal,
 	type TrashDuplicatesReport,
 } from "#/lib/api.ts";
-import { confirmTrash } from "#/lib/confirm.ts";
 import {
 	type CueApp,
 	copyMarker,
@@ -59,6 +58,7 @@ import {
 	useTrashDuplicates,
 } from "#/lib/queries.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
+import { useConfirmDelete } from "#/lib/use-confirm-delete.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Status bar notice: the same audio is stored in more than one file, or a song was re-encoded. */
@@ -196,6 +196,7 @@ function GroupCard({
 	onChoose: (choice: GroupChoice | null) => void;
 }) {
 	const trash = useFsTrash();
+	const confirmDelete = useConfirmDelete();
 	const player = usePlayer();
 	const library = useTracks().data;
 	const songs = useMemo(() => new Map((library ?? []).map((t) => [t.id, t])), [library]);
@@ -269,7 +270,9 @@ function GroupCard({
 								destructive: true,
 								disabled: trash.isPending,
 								onSelect: async () => {
-									if (await confirmTrash([baseName(t.path)])) {
+									// Another copy of the same audio stays, so the song stays everywhere.
+									const lastCopies = group.kind === "sameAudio" ? 0 : 1;
+									if (await confirmDelete([t.path], lastCopies)) {
 										trash.mutate([t.path]);
 									}
 								},

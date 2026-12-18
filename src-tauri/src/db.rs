@@ -2494,6 +2494,64 @@ pub fn store_bases(
     Ok(())
 }
 
+/// What the copy of a song on a destination was like when it was last seen to be the library's:
+/// its size and version (`sync::Remote::version`).
+pub fn seen_copies(
+    conn: &Connection,
+    target_id: i64,
+    audio_fp: &str,
+) -> Result<Vec<(u64, String)>, Error> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT sf.size, sf.base_version FROM synced_files sf JOIN tracks t ON t.id = sf.track_id
+         WHERE sf.target_id = ?1 AND t.audio_fp = ?2 AND sf.size >= 0
+           AND sf.base_version IS NOT NULL AND sf.remote_sig IS sf.local_sig",
+    )?;
+    let rows = stmt.query_map(params![target_id, audio_fp], |r| {
+        let size: i64 = r.get(0)?;
+        Ok((u64::try_from(size).unwrap_or(0), r.get(1)?))
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Other paths a destination may have a song at: where one was read, and where it was before it
+/// was moved here.
+pub fn other_places(
+    conn: &Connection,
+    target_id: i64,
+    audio_fp: &str,
+) -> Result<Vec<Vec<String>>, Error> {
+    let read: Vec<String> = conn
+        .prepare_cached("SELECT path FROM remote_prints WHERE target_id = ?1 AND fingerprint = ?2")?
+        .query_map(params![target_id, audio_fp], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    let moved: Vec<String> = conn
+        .prepare_cached(
+            "SELECT s.rel FROM stale_remote s JOIN tracks t ON t.id = s.track_id
+             WHERE s.target_id = ?1 AND t.audio_fp = ?2",
+        )?
+        .query_map(params![target_id, audio_fp], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    Ok(read
+        .iter()
+        .map(|path| path.split('/').map(str::to_owned).collect())
+        .chain(
+            moved
+                .iter()
+                .filter_map(|rel| serde_json::from_str(rel).ok()),
+        )
+        .collect())
+}
+
+/// Forgets that a destination had a song: its copy there was moved to the trash.
+pub fn forget_synced(conn: &Connection, target_id: i64, audio_fp: &str) -> Result<(), Error> {
+    conn.execute(
+        "DELETE FROM synced_files WHERE target_id = ?1
+         AND track_id IN (SELECT id FROM tracks WHERE audio_fp = ?2)",
+        params![target_id, audio_fp],
+    )?;
+    Ok(())
+}
+
 /// Fingerprints of destination files read on earlier runs, keyed by `(path, size)`.
 pub fn remote_prints(
     conn: &Connection,
@@ -3426,9 +3484,16 @@ pub fn mark_missing(conn: &mut Connection, ids: &[i64], now: i64) -> Result<(), 
     Ok(())
 }
 
+/// A track whose file vanished. Not one that was removed from the shared library on purpose: that
+/// is listed as deleted, not as missing.
+const MISSING: &str = "missing_since IS NOT NULL AND file_state = 'here' AND NOT EXISTS (
+    SELECT 1 FROM op_state p JOIN op_state r ON r.e = p.e AND r.id = p.id
+    WHERE p.e = 'file' AND p.id = tracks.audio_fp AND p.f = 'present' AND p.val = 'false'
+      AND r.f IN ('removed', 'trashed'))";
+
 pub fn missing_count(conn: &Connection) -> Result<i64, Error> {
     Ok(conn.query_row(
-        "SELECT COUNT(*) FROM tracks WHERE missing_since IS NOT NULL",
+        &format!("SELECT COUNT(*) FROM tracks WHERE {MISSING}"),
         [],
         |r| r.get(0),
     )?)
@@ -3445,10 +3510,10 @@ pub struct MissingTrack {
 
 /// Tracks whose files vanished from disk, longest-missing first.
 pub fn missing_tracks(conn: &Connection) -> Result<Vec<MissingTrack>, Error> {
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare(&format!(
         "SELECT id, path, title, artist, album, missing_since FROM tracks
-         WHERE missing_since IS NOT NULL ORDER BY missing_since, path",
-    )?;
+         WHERE {MISSING} ORDER BY missing_since, path"
+    ))?;
     let rows = stmt.query_map([], |r| {
         Ok(MissingTrack {
             id: r.get(0)?,
@@ -3465,30 +3530,41 @@ pub fn missing_tracks(conn: &Connection) -> Result<Vec<MissingTrack>, Error> {
 /// Treats every missing track as past its grace period (the user asked to remove them now).
 pub fn expire_missing_now(conn: &Connection) -> Result<(), Error> {
     conn.execute(
-        "UPDATE tracks SET missing_since = 0 WHERE missing_since IS NOT NULL",
+        &format!("UPDATE tracks SET missing_since = 0 WHERE {MISSING}"),
         [],
     )?;
     Ok(())
 }
 
 const PURGEABLE: &str = "missing_since IS NOT NULL AND missing_since <= ?1
-    AND file_state = 'here'
+    AND (missing_since <= ?2 OR NOT EXISTS (
+        SELECT 1 FROM op_state s
+        WHERE s.e = 'file' AND s.id = tracks.audio_fp AND s.f IN ('removed', 'trashed')))
     AND NOT EXISTS (SELECT 1 FROM synced_files sf WHERE sf.track_id = tracks.id AND sf.size >= 0)";
+
+/// When a missing track may go for good (Unix seconds): gone since before that.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Expired {
+    pub missing: i64,
+    /// A song that was removed from the shared library keeps its row for longer: its private tags
+    /// and playlists come back with it when it is restored.
+    pub removed: i64,
+}
 
 /// Expired missing tracks with no remaining remote copies; removing them also drops
 /// their playlist entries and tags.
-pub fn purgeable_count(conn: &Connection, cutoff: i64) -> Result<i64, Error> {
+pub fn purgeable_count(conn: &Connection, expired: Expired) -> Result<i64, Error> {
     Ok(conn.query_row(
         &format!("SELECT COUNT(*) FROM tracks WHERE {PURGEABLE}"),
-        params![cutoff],
+        params![expired.missing, expired.removed],
         |r| r.get(0),
     )?)
 }
 
-pub fn purge_expired(conn: &Connection, cutoff: i64) -> Result<usize, Error> {
+pub fn purge_expired(conn: &Connection, expired: Expired) -> Result<usize, Error> {
     Ok(conn.execute(
         &format!("DELETE FROM tracks WHERE {PURGEABLE}"),
-        params![cutoff],
+        params![expired.missing, expired.removed],
     )?)
 }
 
