@@ -23,8 +23,8 @@ pub const LIMIT: usize = 25;
 /// Names shown of what would be deleted; the rest is a count.
 const NAMES_SHOWN: usize = 5;
 
-const SETTING_HOLD: &str = "libsync_delete_hold";
-const SETTING_DECISION: &str = "libsync_delete_decision";
+pub(crate) const SETTING_HOLD: &str = "libsync_delete_hold";
+pub(crate) const SETTING_DECISION: &str = "libsync_delete_decision";
 
 /// Unix time in seconds, UTC.
 pub type UnixSeconds = i64;
