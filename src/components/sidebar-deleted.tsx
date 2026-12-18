@@ -21,7 +21,12 @@ export function SidebarRecentlyDeleted() {
 	}
 	return (
 		<div className={rowClass(active)}>
-			<Link to="/deleted" className={rowBase} {...pageRow("Recently deleted")}>
+			<Link
+				to="/deleted"
+				className={rowBase}
+				{...pageRow("Recently deleted")}
+				{...tourTarget("deleted-link")}
+			>
 				<span className="[&_svg]:size-4">
 					<History />
 				</span>

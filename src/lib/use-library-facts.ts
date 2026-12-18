@@ -6,6 +6,7 @@ import {
 	CUES_KEY_PREFIX,
 	cuesHaveHotCue,
 	useDuplicates,
+	useLibraryHome,
 	useLibraryRoot,
 	useSyncHistory,
 	useTracks,
@@ -46,6 +47,7 @@ export function useLibraryFacts(): LibraryFacts | null {
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
 	const smart = useSmartPlaylists();
 	const syncRuns = useSyncHistory();
+	const home = useLibraryHome();
 	const drivesQuery = useUsbDrives();
 	// A computer that cannot list its drives has none, so the first launch is not held up.
 	const drives = drivesQuery.isError ? [] : drivesQuery.data;
@@ -60,6 +62,7 @@ export function useLibraryFacts(): LibraryFacts | null {
 		playlists.data === undefined ||
 		smart.data === undefined ||
 		syncRuns.data === undefined ||
+		home.data === undefined ||
 		drives === undefined ||
 		drivesExported === undefined ||
 		duplicates.data === undefined
@@ -82,6 +85,7 @@ export function useLibraryFacts(): LibraryFacts | null {
 		smartPlaylists: smart.data.length,
 		smartPlaylistsWithRules: smart.data.filter((playlist) => hasRules(playlist.rules)).length,
 		finishedSyncRuns: syncRuns.data.filter((run) => run.failed === 0).length,
+		inRemoteLibrary: home.data.kind === "target",
 		usbDrives: drives.length,
 		usbDrivesExported: drivesExported,
 	};

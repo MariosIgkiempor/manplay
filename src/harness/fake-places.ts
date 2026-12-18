@@ -125,6 +125,11 @@ function uploadAction(track: Track, id: number): SyncAction {
 }
 
 /** One of each kind of change a sync review can show. */
+/** What a folder with nothing in it would take: every song, uploaded. */
+export function buildFirstUploads(tracks: readonly Track[]): SyncAction[] {
+	return tracks.map((track, index) => uploadAction(track, index + 1));
+}
+
 export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 	const unsynced = tracks.filter((track) => track.syncedCount === 0);
 	const synced = tracks.filter((track) => track.syncedCount > 0);

@@ -40,6 +40,7 @@ import {
 	useTracks,
 } from "#/lib/queries.ts";
 import type { SyncDirection } from "#/lib/sync-choices.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { type JoinedLibrary, joinedLibrary } from "#/lib/use-remote-library.ts";
 
 /** A library left behind by a restore, waiting to be joined again. */
@@ -81,7 +82,7 @@ function NotSetUp() {
 					<div className="flex flex-wrap justify-center gap-2">
 						{/* A device that streams its songs has none to start a library with. */}
 						{songs === "folder" && (
-							<Button size="sm" onClick={() => add("start")}>
+							<Button size="sm" onClick={() => add("start")} {...tourTarget("remote-start")}>
 								Start a library
 							</Button>
 						)}

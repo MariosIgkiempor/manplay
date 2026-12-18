@@ -63,6 +63,13 @@ export type TourTarget =
 	| "tailscale-add"
 	| "backup-state"
 	| "history-link"
+	| "remote-start"
+	| "library-start"
+	| "file-row"
+	| "file-trash"
+	| "remove-confirm"
+	| "deleted-link"
+	| "restore-everyone"
 	| "usb-drive"
 	| "usb-export"
 	| "usb-playlist"
@@ -545,6 +552,85 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		target: "history-link",
 		text: "Every edit, with the old value. Open History.",
 		advance: when(({ path }) => path === "/history"),
+	},
+	{
+		id: "share.start",
+		chapter: "share",
+		target: "remote-start",
+		text: "One library on every device you own. Start one.",
+		route: { to: "/remote" },
+		advance: PRESS,
+	},
+	{
+		id: "share.kind",
+		chapter: "share",
+		target: "service-tailscale",
+		text: "The same server will do. A Backup's folder is never shared.",
+		advance: PRESS,
+	},
+	{
+		id: "share.machine",
+		chapter: "share",
+		target: "tailscale-machine",
+		text: "The same machine.",
+		advance: PRESS,
+	},
+	{
+		id: "share.folder",
+		chapter: "share",
+		target: "tailscale-folder",
+		text: "A folder of its own.",
+		advance: PRESS,
+	},
+	{
+		id: "share.addFolder",
+		chapter: "share",
+		target: "tailscale-add",
+		text: "Nothing is written yet. You see what is there first.",
+		advance: PRESS,
+	},
+	{
+		id: "share.begin",
+		chapter: "share",
+		target: "library-start",
+		text: "Empty, so a library starts here. Your songs upload on their own.",
+		advance: when(({ facts }) => facts.inRemoteLibrary),
+	},
+	{
+		id: "share.pick",
+		chapter: "share",
+		target: "file-row",
+		text: "Now delete something. Pick a folder of songs.",
+		route: { to: "/files" },
+		advance: PRESS,
+	},
+	{
+		id: "share.trash",
+		chapter: "share",
+		target: "file-trash",
+		text: "To the Trash.",
+		advance: PRESS,
+	},
+	{
+		id: "share.sure",
+		chapter: "share",
+		target: "remove-confirm",
+		text: "It leaves every device, so it asks first. Say yes.",
+		advance: when(({ facts, atStart }) => facts.songs < atStart.songs),
+	},
+	{
+		id: "share.deleted",
+		chapter: "share",
+		target: "deleted-link",
+		text: "Kept for 30 days. Open Recently deleted.",
+		advance: when(({ path }) => path === "/deleted"),
+	},
+	{
+		id: "share.restore",
+		chapter: "share",
+		target: "restore-everyone",
+		text: "Back in the library, on every device.",
+		advance: when(({ facts, atStart }) => facts.songs > atStart.songs),
 	},
 	{
 		id: "export.drive",

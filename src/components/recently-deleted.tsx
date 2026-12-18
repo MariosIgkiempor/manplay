@@ -30,6 +30,7 @@ import {
 	songTitle,
 	timeLeft,
 } from "#/lib/removals.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 
 const ICON: Record<ItemKind, ReactNode> = {
 	tag: <Tag />,
@@ -146,6 +147,7 @@ function DeletionEntry({ deletion }: { deletion: Deletion }) {
 							variant="outline"
 							disabled={restore.pending}
 							onClick={() => restoreThese(back)}
+							{...tourTarget("restore-everyone")}
 						>
 							Restore for everyone
 						</Button>

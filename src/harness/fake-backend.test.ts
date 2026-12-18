@@ -538,6 +538,64 @@ describe("the destinations", () => {
 	});
 });
 
+describe("the tutorial's share it chapter", () => {
+	interface Home {
+		kind: string;
+		targetId?: number;
+	}
+	interface Song {
+		path: string;
+	}
+	interface Removed {
+		audioFp: string;
+	}
+	const homeOf = (tutorial: FakeBackend) => tutorial.run("libsync_home", {}).result as Home;
+	const songsOf = (tutorial: FakeBackend) => tutorial.run("list_tracks", {}).result as Song[];
+	const removedOf = (tutorial: FakeBackend) =>
+		tutorial.run("list_removed_songs", {}).result as Removed[];
+	const folders = (tutorial: FakeBackend) =>
+		(tutorial.run("drive_list", {}).result as { name: string }[]).map((folder) => folder.name);
+
+	it.each<[ChapterId, string, string[]]>([
+		["home", "none", ["Backups", "Music"]],
+		["backUp", "none", ["Backups", "Music"]],
+		["share", "none", ["Music"]],
+		["export", "target", []],
+	])("%s: in a library: %s, folders the server still offers: %j", (start, kind, offered) => {
+		const tutorial = createFakeBackend("tutorial", start);
+		expect(homeOf(tutorial).kind).toBe(kind);
+		expect(folders(tutorial)).toEqual(offered);
+	});
+
+	it("starts a library in a folder that would take every song", () => {
+		const tutorial = createFakeBackend("tutorial", "share");
+		const songs = songsOf(tutorial).length;
+		const target = { tailnet: "tail1234.ts.net", machine: "studio-nas", path: ["Music"] };
+		const id = tutorial.run("add_sync_target", { target }).result as number;
+		expect(tutorial.run("libsync_inspect", { targetId: id }).result).toBeNull();
+		tutorial.run("sync_rescan", { targetIds: [id] });
+		const read = tutorial.run("sync_scan", { targetId: id }).result as {
+			plan: { actions: { kind: string }[] };
+		};
+		expect(read.plan.actions.filter((action) => action.kind === "upload")).toHaveLength(songs);
+		tutorial.run("libsync_join", { targetId: id, choice: "start" });
+		expect(homeOf(tutorial)).toMatchObject({ kind: "target", targetId: id, name: "Music" });
+	});
+
+	it("keeps a deleted song for Restore for everyone, which brings it back", () => {
+		const tutorial = createFakeBackend("tutorial", "export");
+		const songs = songsOf(tutorial);
+		const gone = songs[0]?.path ?? "";
+		tutorial.run("fs_trash", { paths: [gone] });
+		expect(songsOf(tutorial)).toHaveLength(songs.length - 1);
+		const removed = removedOf(tutorial);
+		expect(removed).toHaveLength(1);
+		tutorial.run("restore_removed_songs", { audioFps: removed.map((song) => song.audioFp) });
+		expect(songsOf(tutorial)).toHaveLength(songs.length);
+		expect(removedOf(tutorial)).toEqual([]);
+	});
+});
+
 describe("the tutorial's back it up chapter", () => {
 	interface Synced {
 		syncedCount: number;
@@ -555,7 +613,8 @@ describe("the tutorial's back it up chapter", () => {
 		["home", 0, 0, false],
 		["grid", 0, 0, false],
 		["backUp", 0, 0, false],
-		["export", 1, 1, true],
+		["share", 1, 1, true],
+		["export", 2, 1, true],
 	])("%s: %s destinations, %s synced runs, songs sent %s", (start, destinations, runs, sent) => {
 		const tutorial = createFakeBackend("tutorial", start);
 		expect(destinationsOf(tutorial)).toHaveLength(destinations);

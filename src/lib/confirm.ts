@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { TRASH } from "#/lib/platform.ts";
 import { REMOVALS_WITHOUT_ASKING } from "#/lib/removals.ts";
+import type { TourTarget } from "#/lib/tutorial-script.ts";
 
 /**
  * A yes/no question asked from anywhere (a menu, a keyboard shortcut): {@link askConfirm} shows
@@ -13,6 +14,8 @@ export interface ConfirmQuestion {
 	lines?: readonly string[];
 	confirmLabel: string;
 	destructive?: boolean;
+	/** The name the tutorial lights the yes button by. */
+	confirmTour?: TourTarget;
 }
 
 interface Pending {
@@ -83,6 +86,7 @@ export function removeForEveryoneQuestion(
 				: []),
 		],
 		confirmLabel: "Remove for everyone",
+		confirmTour: "remove-confirm",
 		destructive: true,
 	};
 }

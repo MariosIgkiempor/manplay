@@ -33,6 +33,7 @@ import {
 	useSyncTargets,
 	useTargetScan,
 } from "#/lib/queries.ts";
+import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** What a shared library carries between computers. */
@@ -68,18 +69,21 @@ function Choice({
 	onClick,
 	disabled,
 	tone = "plain",
+	tour,
 }: {
 	label: string;
 	hint: string;
 	onClick: () => void;
 	disabled?: boolean;
 	tone?: "main" | "plain" | "danger";
+	tour?: TourTarget;
 }) {
 	return (
 		<button
 			type="button"
 			onClick={onClick}
 			disabled={disabled}
+			{...(tour === undefined ? {} : tourTarget(tour))}
 			className={cn(
 				"w-full rounded-lg border px-3 py-2 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50",
 				tone === "main" && "border-primary/50 bg-primary/5",
@@ -461,6 +465,7 @@ function StartDialog({
 						tone="main"
 						label={words.startLabel}
 						hint="Tags and playlists are shared. Make any private from its page."
+						tour="library-start"
 						disabled={join.isPending}
 						onClick={() => onChoose("start")}
 					/>

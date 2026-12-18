@@ -27,6 +27,7 @@ import type {
 	SmartListing,
 	SmartPlaylist,
 	SmartRules,
+	SyncAction,
 	SyncRun,
 	SyncTarget,
 	Tag,
@@ -69,6 +70,7 @@ import {
 	buildAuditIssues,
 	buildDuplicates,
 	buildEditHistory,
+	buildFirstUploads,
 	buildImportScan,
 	buildMissing,
 	buildNasActions,
@@ -283,10 +285,20 @@ const unsorted = (track: Track): Track => ({
 	fileState: "here",
 });
 
-/** The Tailscale folder the tutorial's backup goes to. */
-const TUTORIAL_DESTINATION: Pick<SyncTarget, "tailnet" | "machine" | "path"> = {
+const TUTORIAL_SERVER: Pick<SyncTarget, "tailnet" | "machine"> = {
 	tailnet: "tail1234.ts.net",
 	machine: "studio-nas",
+};
+
+/** The Tailscale folder the tutorial's Backup goes to: the first the server lists. */
+const TUTORIAL_DESTINATION: Pick<SyncTarget, "tailnet" | "machine" | "path"> = {
+	...TUTORIAL_SERVER,
+	path: ["Backups"],
+};
+
+/** The folder the tutorial's Remote Library is started in: the one left once the Backup has its own. */
+const TUTORIAL_LIBRARY_FOLDER: Pick<SyncTarget, "tailnet" | "machine" | "path"> = {
+	...TUTORIAL_SERVER,
 	path: ["Music"],
 };
 
@@ -514,6 +526,23 @@ function backedUpLibrary(
 }
 
 /**
+ * What the Share it chapter leaves: a Remote Library started in a folder of its own, named after
+ * it. Before, the device is in no library, as on a first launch.
+ */
+function sharedLibrary(done: boolean): { home: LibraryHome; library: SyncTarget[] } {
+	if (!done) {
+		return { home: { kind: "none" }, library: [] };
+	}
+	const name = TUTORIAL_LIBRARY_FOLDER.path.at(-1) ?? LIBRARY_NAME;
+	const library: SyncTarget = {
+		...newDestination(R2_TARGET_ID, TUTORIAL_LIBRARY_FOLDER),
+		role: "remoteLibrary",
+		libraryName: name,
+	};
+	return { home: { kind: "target", targetId: library.id, name }, library: [library] };
+}
+
+/**
  * The tutorial's library as the chapters before `start` leave it: at the first, the songs wait
  * in Downloads and nothing else is going on; later, the folder is chosen, the songs imported, and
  * so on, so any chapter can be started on its own.
@@ -569,7 +598,9 @@ function tutorialState(
 			? { ...track, edited: { ...track.edited, grid: true } }
 			: track;
 	const backedUp = (track: Track): Track =>
-		finished("backUp") ? { ...track, syncedCount: 1 } : track;
+		finished("backUp") ? { ...track, syncedCount: finished("share") ? 2 : 1 } : track;
+	const backUp = backedUpLibrary(finished("backUp"), arrived);
+	const shared = sharedLibrary(finished("share"));
 	const organised = (track: Track): Track =>
 		finished("organise") && track.id === untidy?.id
 			? { ...track, tags: [TUTORIAL_TAG_NAME] }
@@ -590,9 +621,9 @@ function tutorialState(
 		),
 		trashed: new Set(spareCopy !== null && finished("cleanUp") ? [spareCopy] : []),
 		...gridFixedLibrary(finished("grid") ? untidy : undefined),
-		...backedUpLibrary(finished("backUp"), arrived),
-		// Kept in the library folder, so the edits made here have a history from the start.
-		home: { kind: "folder", root: LIBRARY_ROOT, name: LIBRARY_NAME },
+		...backUp,
+		destinations: [...backUp.destinations, ...shared.library],
+		home: shared.home,
 		// The Songs view, where a list of songs can be pointed at.
 		settings: new Map([["library_view", "songs"]]),
 		deleteHold: null,
@@ -960,7 +991,7 @@ function trashFiles(state: State, paths: readonly string[]) {
 	}
 	const gone = state.tracks.filter((track) => paths.some((path) => isWithin(track.path, path)));
 	state.tracks = state.tracks.filter((track) => !gone.includes(track));
-	if (state.home.kind === "none" || state.tutorial) {
+	if (state.home.kind === "none") {
 		return;
 	}
 	for (const track of gone) {
@@ -1569,7 +1600,9 @@ function tagCommands(state: State): Record<string, Command> {
 		private_preview: () => ({ name: "Peak Time", usedBy: ["Peak, no vocals"] }),
 		list_clashes: () => (state.tracks.length > 0 && !state.tutorial ? CLASHES : []),
 		clash_combine_preview: () => ({ sharesLocal: false, songs: 31, name: "Peak Time" }),
-		list_recently_deleted: () => (state.tracks.length > 0 ? RECENTLY_DELETED : []),
+		// The tutorial's library has had no tag or playlist deleted.
+		list_recently_deleted: () =>
+			state.tracks.length > 0 && !state.tutorial ? RECENTLY_DELETED : [],
 	};
 }
 
@@ -1748,7 +1781,8 @@ const pickedPath = (args: Args): string[] =>
 /** The library in a folder, as the dialogs that join or start one find it. */
 function inspectLibrary(state: State, targetId: number) {
 	const me = { name: state.deviceName, lastSeen: NOW - 420, mine: true };
-	if (targetId === NAS_TARGET_ID || targetId === R2_TARGET_ID) {
+	// The tutorial's server holds no library until one is started there.
+	if (!state.tutorial && (targetId === NAS_TARGET_ID || targetId === R2_TARGET_ID)) {
 		return {
 			libraryId: "library-booth",
 			name: LIBRARY_NAME,
@@ -1933,6 +1967,13 @@ function syncCommands(state: State): Record<string, Command> {
 	/** Outside the shared library no file syncs on its own, so none says what becomes of it. */
 	const handled = <T extends { handling: Handling | null }>(file: T): T =>
 		state.home.kind === "none" ? { ...file, handling: null } : file;
+	const changesFor = (target: SyncTarget, busy: boolean): SyncAction[] => {
+		// The tutorial's server starts empty, so a folder nothing uses yet lacks every song.
+		if (state.tutorial && target.role === null) {
+			return buildFirstUploads(state.tracks);
+		}
+		return busy && state.tracks.length > 0 ? buildNasActions(withoutBackups(state)) : [];
+	};
 	const scanOf = (targetId: unknown) => {
 		const target = readTargets().find((candidate) => candidate.id === targetId);
 		if (!target) {
@@ -1946,9 +1987,7 @@ function syncCommands(state: State): Record<string, Command> {
 			return rule.scope === "file" ? path === own : path.startsWith(`${own}/`);
 		};
 		const hidden = (rel: readonly string[]) => rules.some((rule) => covers(rule, rel));
-		const allActions = (
-			busy && state.tracks.length > 0 ? buildNasActions(withoutBackups(state)) : []
-		).map(handled);
+		const allActions = changesFor(target, busy).map(handled);
 		const actions = allActions.filter((a) => !(a.kind === "delete" && hidden(a.rel)));
 		const allMissing = state.tutorial ? [] : NAS_ONLY.map(handled);
 		const missing = allMissing.filter((m) => !hidden(m.rel));
@@ -2217,10 +2256,19 @@ function syncCommands(state: State): Record<string, Command> {
 				{ name: "studio-mac", hostName: "studio-mac", os: "macOS", online: false, isSelf: false },
 			],
 		}),
-		drive_list: () => [
-			{ name: "Music", isDir: true },
-			{ name: EMPTY_SHARE, isDir: true },
-		],
+		drive_list: () => {
+			const shares = [
+				{ name: "Music", isDir: true },
+				{ name: EMPTY_SHARE, isDir: true },
+			];
+			// The tutorial lights the first folder listed, so a share it has put to use is left
+			// out, the empty one comes first, and each chapter picks a folder of its own.
+			return state.tutorial
+				? shares
+						.filter((share) => !state.destinations.some((d) => d.path[0] === share.name))
+						.reverse()
+				: shares;
+		},
 		service_flags: () => [...state.services],
 		set_service_enabled: (args) =>
 			state.services.set(text(args.get("id")), args.get("enabled") === true ? "on" : "off"),
