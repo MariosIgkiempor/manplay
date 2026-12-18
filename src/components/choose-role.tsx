@@ -1,11 +1,12 @@
-import { Archive, ChevronRight, Users } from "lucide-react";
-import type { ReactNode } from "react";
+import { Archive, ArchiveRestore, ChevronRight, Users } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { OneWayFacts } from "#/components/backup-view.tsx";
 import { FrameSection } from "#/components/frame.tsx";
 import { ErrorLine } from "#/components/page.tsx";
+import { RestoreLibrary } from "#/components/restore.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { type SyncTarget, targetShortName } from "#/lib/api.ts";
-import { useChooseBackup, useDevice, useLibraryHome } from "#/lib/queries.ts";
+import { useChooseBackup, useDevice, useLibraryHome, useRestore } from "#/lib/queries.ts";
 import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 
 function Use({
@@ -46,6 +47,16 @@ function Use({
 	);
 }
 
+/** What sharing does for the user as they are: in the library `current`, or out of it. */
+function shareText(current: string | null, rejoining: boolean): string {
+	if (current !== null) {
+		return `You are in ${current} already. Leave it first to use this folder.`;
+	}
+	return rejoining
+		? "Gets what other members changed since the Backup, and shares your edits again."
+		: "Your other computers join it and keep the same songs, playlists and tags.";
+}
+
 /**
  * What a new destination is for. Nothing is read from it or written to it until this is
  * answered; the answer gives the destination its role, which the page then shows.
@@ -53,16 +64,25 @@ function Use({
 export function ChooseRole({
 	target,
 	onShare,
+	startAt = "ask",
 }: {
 	target: SyncTarget;
 	/** Opens `JoinLibraryDialog`, which outlives this once the library gives the folder its role. */
 	onShare: () => void;
+	/** `restore` when the user came here to restore a library. */
+	startAt?: "ask" | "restore";
 }) {
+	const [restoring, setRestoring] = useState(startAt === "restore");
+	const restore = useRestore().data;
 	const backUp = useChooseBackup();
 	// A device that streams every song has no files to copy.
 	const hasSongFiles = useDevice().songs === "folder";
 	const home = useLibraryHome().data;
 	const inLibrary = home !== undefined && home.kind !== "none";
+	const rejoin = restore?.rejoin?.targetId === target.id ? restore.rejoin : null;
+	if (restoring || restore?.restore?.targetId === target.id) {
+		return <RestoreLibrary target={target} onCancel={() => setRestoring(false)} />;
+	}
 	return (
 		<div className="space-y-3">
 			<FrameSection
@@ -82,12 +102,8 @@ export function ChooseRole({
 				)}
 				<Use
 					icon={<Users />}
-					title="Share a library"
-					what={
-						inLibrary
-							? `You are in ${home.name ?? "a shared library"} already. Leave it first to use this folder.`
-							: "Your other computers join it and keep the same songs, playlists and tags."
-					}
+					title={rejoin ? `Rejoin ${rejoin.name ?? "your shared library"}` : "Share a library"}
+					what={shareText(inLibrary ? (home.name ?? "a shared library") : null, rejoin !== null)}
 					facts={
 						<Facts>
 							<Fact tone="sent">Every member reads and changes it</Fact>
@@ -96,6 +112,20 @@ export function ChooseRole({
 					disabled={backUp.isPending || home === undefined || inLibrary}
 					onClick={onShare}
 				/>
+				{hasSongFiles && (
+					<Use
+						icon={<ArchiveRestore />}
+						title="Restore from a Backup"
+						what="Brings back the library a device backed up there."
+						facts={
+							<Facts>
+								<Fact tone="kept">The Backup stays as it is</Fact>
+							</Facts>
+						}
+						disabled={backUp.isPending}
+						onClick={() => setRestoring(true)}
+					/>
+				)}
 			</FrameSection>
 			{backUp.isError && <ErrorLine>{String(backUp.error)}</ErrorLine>}
 		</div>

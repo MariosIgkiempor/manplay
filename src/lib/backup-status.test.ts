@@ -29,6 +29,7 @@ const VIEW = {
 	bytesHeld: 21_474_836_480,
 	streamedNotIncluded: 3,
 	databaseCheckedAt: 1_797_502_510,
+	canTakeOver: false,
 };
 
 describe("the Backup schemas", () => {

@@ -1138,6 +1138,8 @@ export const backupStatusSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("upToDate") }),
 	z.object({ kind: z.literal("incomplete"), failed: int }),
 	z.object({ kind: z.literal("unreachable"), error: z.string() }),
+	/** The destination's key is not in this computer's keychain, as after a restore. */
+	z.object({ kind: z.literal("needsCredentials") }),
 	z.object({ kind: z.literal("failed"), error: z.string() }),
 	z.object({ kind: z.literal("heldForRemovals"), count: int }),
 	z.object({ kind: z.literal("claimedByAnotherDevice"), deviceName: z.string() }),
@@ -1178,6 +1180,8 @@ export const backupViewSchema = z.object({
 	streamedNotIncluded: int,
 	/** When the copy of the database was last made or found unchanged. */
 	databaseCheckedAt: int.nullable(),
+	/** It is of the device this library was restored from: this one may back up here instead. */
+	canTakeOver: z.boolean(),
 });
 
 export type BackupView = z.infer<typeof backupViewSchema>;
@@ -1240,6 +1244,187 @@ export type BackupStatusChange = z.infer<typeof backupStatusChangeSchema>;
 export function onBackupStatus(handler: (change: BackupStatusChange) => void): Promise<() => void> {
 	return listen("backup-status", (e) => {
 		const parsed = backupStatusChangeSchema.safeParse(e.payload);
+		if (parsed.success) {
+			handler(parsed.data);
+		}
+	});
+}
+
+// ---- restoring from a backup -------------------------------------------------
+
+const relPathSchema = z.array(z.string()).min(1);
+
+/** A database copy by its file name on the Backup. */
+const copyNameSchema = z.string().min(1).brand<"CopyName">();
+export type CopyName = z.infer<typeof copyNameSchema>;
+
+/** A folder of songs the Backup set aside, named by when it did. */
+const asideFolderSchema = z.string().min(1).brand<"AsideFolder">();
+export type AsideFolder = z.infer<typeof asideFolderSchema>;
+
+/** A song the Backup replaced or removed, kept for 30 days (`backup::restore::Aside`). */
+const asideSchema = z.object({
+	folder: asideFolderSchema,
+	path: relPathSchema,
+	size: int,
+	at: int,
+});
+export type Aside = z.infer<typeof asideSchema>;
+
+const databaseCopySchema = z.object({ name: copyNameSchema, at: int, size: int });
+export type DatabaseCopy = z.infer<typeof databaseCopySchema>;
+
+/** Whose Backup a folder holds (`backup::restore::BackupOwner`). */
+const backupOwnerSchema = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("thisDevice") }),
+	z.object({ kind: z.literal("anotherDevice"), deviceName: z.string() }),
+	z.object({ kind: z.literal("unknown") }),
+]);
+export type BackupOwner = z.infer<typeof backupOwnerSchema>;
+
+/** What can be restored from a destination; both lists newest first. */
+export const restoreContentsSchema = z.object({
+	owner: backupOwnerSchema,
+	copies: z.array(databaseCopySchema),
+	aside: z.array(asideSchema),
+});
+export type RestoreContents = z.infer<typeof restoreContentsSchema>;
+
+/** What a whole restore did to the library folder (`backup::restore::Counts`). */
+const restoreCountsSchema = z.object({
+	downloaded: int,
+	alreadyHere: int,
+	/** Of `downloaded`, how many took the place of another file, now in the Trash. */
+	replaced: int,
+	failed: int,
+	/** The first failures, in words. */
+	errors: z.array(z.string()),
+	/** Songs of the copy that the Backup has no file for. */
+	missing: int,
+});
+export type RestoreCounts = z.infer<typeof restoreCountsSchema>;
+
+/** Where a whole restore stopped (`backup::restore::Step`). */
+const restoreStepSchema = z.enum(["savingLibrary", "databaseCopy", "listing", "songs", "swap"]);
+export type RestoreStep = z.infer<typeof restoreStepSchema>;
+
+/** How far a whole restore is (`backup::restore::RestoreState`). */
+export const restoreStateSchema = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("none") }),
+	z.object({ kind: z.literal("listing") }),
+	z.object({
+		kind: z.literal("downloading"),
+		done: int,
+		total: int,
+		failed: int,
+		/** Of `done`, how many were there from before the app was last quit. */
+		resumed: int,
+		current: z.string(),
+	}),
+	z.object({ kind: z.literal("waitingForRestart"), counts: restoreCountsSchema }),
+	z.object({
+		kind: z.literal("failed"),
+		at: restoreStepSchema,
+		error: z.string(),
+		/** It goes on by itself once the destination answers. */
+		triesAgain: z.boolean(),
+	}),
+]);
+export type RestoreState = z.infer<typeof restoreStateSchema>;
+
+/** A whole library to restore. */
+const libraryRestoreSchema = z.object({
+	targetId: int,
+	copy: copyNameSchema,
+	/** The library folder the songs go to. */
+	root: z.string().min(1),
+});
+export type LibraryRestore = z.infer<typeof libraryRestoreSchema>;
+
+/** What `start_restore` takes (`backup::restore::Restore`). */
+export const restoreSchema = z.discriminatedUnion("kind", [
+	z.object({
+		kind: z.literal("song"),
+		targetId: int,
+		folder: asideFolderSchema,
+		path: relPathSchema,
+	}),
+	libraryRestoreSchema.extend({ kind: z.literal("library") }),
+]);
+export type Restore = z.infer<typeof restoreSchema>;
+
+export const startedRestoreSchema = z.discriminatedUnion("kind", [
+	/** `replaced`: the file that was there is in the Trash. */
+	z.object({ kind: z.literal("songBack"), replaced: z.boolean() }),
+	z.object({ kind: z.literal("songAlreadyThere") }),
+	z.object({ kind: z.literal("library") }),
+]);
+export type StartedRestore = z.infer<typeof startedRestoreSchema>;
+
+/** Everything there is to show of restoring (`backup::restore::RestoreView`). */
+export const restoreViewSchema = z.object({
+	state: restoreStateSchema,
+	/** What is being restored, while a restore goes on. */
+	restore: libraryRestoreSchema.nullable(),
+	/** The restore this library came from, until the user has read it. */
+	restored: z
+		.object({ targetId: int, copyAt: int, restoredAt: int, counts: restoreCountsSchema })
+		.nullable(),
+	/** The shared library the restored one was in, until this device is in one again. */
+	rejoin: z.object({ name: z.string().nullable(), targetId: int.nullable() }).nullable(),
+});
+export type RestoreView = z.infer<typeof restoreViewSchema>;
+
+export async function restoreView(): Promise<RestoreView> {
+	return restoreViewSchema.parse(await invoke("restore_view"));
+}
+
+/** Reads from the destination what it has to restore. */
+export async function restoreContents(targetId: number): Promise<RestoreContents> {
+	return restoreContentsSchema.parse(await invoke("restore_contents", { targetId }));
+}
+
+/** Puts one song back at once, or starts restoring a whole library. */
+export async function startRestore(what: Restore): Promise<StartedRestore> {
+	return startedRestoreSchema.parse(
+		await invoke("start_restore", { what: restoreSchema.parse(what) }),
+	);
+}
+
+/** Goes on with a restore that stopped, or looks again for the songs that did not come. */
+export async function retryRestore(): Promise<void> {
+	await invoke("retry_restore");
+}
+
+/** Gives a whole restore up: the library stays as it is. */
+export async function stopRestore(): Promise<void> {
+	await invoke("stop_restore");
+}
+
+/** The user has read how the restore went. */
+export async function dismissRestored(): Promise<void> {
+	await invoke("dismiss_restored");
+}
+
+/** Backs up to this destination in place of the device the library was restored from. */
+export async function takeOverBackup(targetId: number): Promise<void> {
+	await invoke("take_over_backup", { targetId });
+}
+
+/** Asks for the folder a restored library's songs go to; null when cancelled. */
+export function pickRestoreFolder(): Promise<string | null> {
+	return pickPath({
+		kind: "folder",
+		purpose: "library",
+		title: "Choose where your songs go",
+		confirmLabel: "Use this folder",
+	});
+}
+
+/** Fires at every step of a whole restore. */
+export function onRestoreStatus(handler: (state: RestoreState) => void): Promise<() => void> {
+	return listen("restore-status", (e) => {
+		const parsed = restoreStateSchema.safeParse(e.payload);
 		if (parsed.success) {
 			handler(parsed.data);
 		}

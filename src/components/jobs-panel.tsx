@@ -33,6 +33,7 @@ function seconds(ms: number): number {
 const ITEM: Record<JobKind, string> = {
 	sync: "file",
 	backup: "file",
+	restore: "song",
 	analysis: "song",
 	analysisSave: "song",
 	songFetch: "song",
