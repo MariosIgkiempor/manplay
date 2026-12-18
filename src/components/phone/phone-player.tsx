@@ -182,19 +182,14 @@ function TempoKey({ track }: { track: Track }) {
 	);
 }
 
-/** The song's cover, pushed aside for the next or the previous song. */
+/** The song's cover, as large as there is room for. */
 function Cover({ track }: { track: Track }) {
-	const area = useRef<HTMLDivElement>(null);
-	const art = useRef<HTMLDivElement>(null);
-	useSongSwipe(area, art);
 	return (
-		<div ref={area} className="grid min-h-0 flex-1">
-			<div ref={art} className="grid min-h-0 place-items-center px-8 py-4">
-				<AlbumArt
-					trackId={track.id}
-					className="aspect-square max-h-full w-full max-w-80 rounded-xl shadow-2xl"
-				/>
-			</div>
+		<div className="grid min-h-0 flex-1 place-items-center px-8 py-4">
+			<AlbumArt
+				trackId={track.id}
+				className="aspect-square max-h-full w-full max-w-80 rounded-xl shadow-2xl"
+			/>
 		</div>
 	);
 }
@@ -217,6 +212,8 @@ function FullPlayer({ track }: { track: Track }) {
 	const analysis = useTrackAnalysis(track.id).data ?? null;
 	const cues = useTrackCues(track.id).data ?? [];
 	const order = player.queue.map((t) => t.id);
+	const song = useRef<HTMLDivElement>(null);
+	useSongSwipe(song, song);
 	return (
 		<SaveSlotContext.Provider value={slot}>
 			<TrackOrderContext.Provider value={order}>
@@ -244,7 +241,7 @@ function FullPlayer({ track }: { track: Track }) {
 						<MoreButton label={`More for ${track.title}`} icon={<Ellipsis />} />
 					</AddToPlaylistMenu>
 				</header>
-				{view === "deck" ? (
+				{view === "deck" && (
 					<Deck
 						track={track}
 						saveSlot={
@@ -254,11 +251,11 @@ function FullPlayer({ track }: { track: Track }) {
 							/>
 						}
 					/>
-				) : (
-					<Cover track={track} />
 				)}
-				<div className="shrink-0 space-y-4 px-5 pt-4 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]">
-					<div className="flex items-end justify-between gap-3">
+				{/* The song, pushed aside for the next or the previous one: its cover, and its name. */}
+				<div ref={song} className={view === "deck" ? "shrink-0" : "flex min-h-0 flex-1 flex-col"}>
+					{view === "cover" && <Cover track={track} />}
+					<div className="flex items-end justify-between gap-3 px-5 pt-4">
 						<div className="min-w-0">
 							<button
 								type="button"
@@ -276,6 +273,8 @@ function FullPlayer({ track }: { track: Track }) {
 						</div>
 						<TempoKey track={track} />
 					</div>
+				</div>
+				<div className="shrink-0 space-y-4 px-5 pt-4 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]">
 					<div className="space-y-1">
 						<div className="flex h-9 items-center">
 							<SeekBar analysis={analysis} cues={cues} />
