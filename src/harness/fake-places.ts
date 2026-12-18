@@ -20,6 +20,7 @@ import type {
 	NeedsYouReason,
 	PickerPlace,
 	RekordboxStatus,
+	RemovedSong,
 	RunFile,
 	SyncAction,
 	SyncRun,
@@ -835,56 +836,87 @@ export const DELETE_HOLD: DeleteHold = {
 	at: NOW - 900,
 };
 
-/** Songs another device removed that this library still has. */
+const REMOVED_HERE = { by: "tour-laptop", here: false, onThisDevice: "file" } as const;
+
+/** Songs whose removal waits for the user, for several reasons. */
 export const FILE_REMOVALS: FileRemoval[] = [
+	...Array.from(
+		{ length: 28 },
+		(_, i): FileRemoval => ({
+			...REMOVED_HERE,
+			why: "tooMany",
+			count: 28,
+			audioFp: `removed-many-${i + 1}`,
+			title: `Festival tool ${i + 1}`,
+			artist: "Various",
+			path: `Festival 2026/Festival tool ${i + 1}.mp3`,
+			at: NOW - 3600,
+		}),
+	),
 	{
+		...REMOVED_HERE,
+		why: "editedAfter",
+		editedBy: "studio-mac",
+		editedAt: NOW - 1800,
 		audioFp: "removed-1",
-		trackId: 1,
 		title: "Glue",
 		artist: "Bicep",
 		path: "Bicep/Bicep/Glue.flac",
-		by: "tour-laptop",
-		here: false,
-		streamed: false,
 		at: NOW - 3600,
 	},
 	{
+		...REMOVED_HERE,
+		why: "missingOnly",
 		audioFp: "removed-2",
-		trackId: 2,
 		title: "Opal (Four Tet Remix)",
 		artist: "Bicep",
 		path: "Bicep/Singles/Opal (Four Tet Remix).mp3",
-		by: "tour-laptop",
-		here: false,
-		streamed: false,
 		at: NOW - 3500,
 	},
 	{
-		audioFp: "removed-3",
-		trackId: 5,
-		title: "Night Drive",
-		artist: "Kas",
-		path: "Kas/Singles/Night Drive.mp3",
-		by: "tour-laptop",
-		here: false,
-		streamed: true,
-		at: NOW - 3400,
-	},
-	{
+		...REMOVED_HERE,
+		why: "missingOnly",
+		onThisDevice: "streamed",
 		audioFp: "removed-4",
-		trackId: 11,
 		title: "Lost Signal",
 		artist: "Kas",
 		path: "Kas/Singles/Lost Signal.mp3",
-		by: "tour-laptop",
-		here: false,
-		streamed: true,
 		at: NOW - 3300,
 	},
 ];
 
-/** The streamed song the fake destination has no file of any more: keeping it is refused. */
+/** The streamed song the fake Remote Library has no file of any more: it cannot be kept. */
 export const STREAMED_REMOVAL_WITHOUT_FILE = "removed-4";
+
+/** Songs removed for everyone: three at once, and one whose file is no longer kept. */
+export const REMOVED_SONGS: RemovedSong[] = [
+	...["Doorway", "Northbound", "Second Wind"].map(
+		(title, i): RemovedSong => ({
+			audioFp: `gone-${i + 1}`,
+			title,
+			artist: "Overmono",
+			path: `Overmono/Singles/${title}.flac`,
+			by: "tour-laptop",
+			here: false,
+			onThisDevice: "nothing",
+			at: NOW - 2 * DAY,
+			deletion: "tour-laptop-1",
+			keptUntil: NOW + 28 * DAY + 60,
+		}),
+	),
+	{
+		audioFp: "gone-9",
+		title: "Old Demo",
+		artist: "Kas",
+		path: "Kas/Demos/Old Demo.mp3",
+		by: "booth-macbook",
+		here: true,
+		onThisDevice: "nothing",
+		at: NOW - 40 * DAY,
+		deletion: "booth-macbook-1",
+		keptUntil: null,
+	},
+];
 
 const pickerFolder = (name: string): FsEntry => ({ name, isDir: true, size: 0, modified: NOW });
 const pickerFile = (name: string, size: number): FsEntry => ({

@@ -14,10 +14,11 @@ import {
 import { type ReactNode, useId, useState } from "react";
 import { DestinationHeader, SettingLabel, UsageRing } from "#/components/destination-header.tsx";
 import { HeaderMenu } from "#/components/header-menu.tsx";
+import { HeldRemovals } from "#/components/held-removals.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { JellyfinSection } from "#/components/jellyfin-section.tsx";
 import { Loaded } from "#/components/loaded.tsx";
-import { ErrorLine } from "#/components/page.tsx";
+import { ErrorLine, SectionHeading } from "#/components/page.tsx";
 import { PlaceFrame, PlaceGone } from "#/components/place-page.tsx";
 import { removalConsequence, useRemoveDestination } from "#/components/remove-destination.tsx";
 import { SaveState } from "#/components/save-state.tsx";
@@ -29,8 +30,9 @@ import { Input } from "#/components/ui/input.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { type SyncTarget, targetShortName, updateSyncTarget } from "#/lib/api.ts";
 import { syncEntries } from "#/lib/history.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
-import { useSyncHistory, useSyncTargets, useTracks } from "#/lib/queries.ts";
+import { useFileRemovals, useSyncHistory, useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { useAutosave } from "#/lib/unsaved.tsx";
 
 /** A text setting as a settings row: name and hint on the left, the field on the right. */
@@ -285,6 +287,20 @@ function ActionError({ error, flush }: { error: unknown; flush: boolean }) {
 	return <ErrorLine className={flush ? "px-6 py-3" : undefined}>{String(error)}</ErrorLine>;
 }
 
+/** Above the files of the Remote Library: the removed songs whose removal waits for the user. */
+function RemovedSongs() {
+	const removals = useFileRemovals().data ?? [];
+	const moveSongs = useListMotion();
+	return (
+		removals.length > 0 && (
+			<div ref={moveSongs} className="space-y-3 border-b px-6 py-4">
+				<SectionHeading title="Needs you" />
+				<HeldRemovals removals={removals} />
+			</div>
+		)
+	);
+}
+
 /**
  * One machine/folder or bucket/folder: what a sync would do (read in the background, so it shows
  * at once), its own sync history and its settings.
@@ -373,7 +389,10 @@ export function TargetPage({
 			{/* A failed action is said at the top of the page, above what it was done to. */}
 			<ActionError error={removal.error} flush={tab === "sync"} />
 			{tab === "sync" ? (
-				<SyncPanel key={`${id}:${mode}`} ids={[id]} mode={mode} variant="page" />
+				<>
+					{target.role === "remoteLibrary" && <RemovedSongs />}
+					<SyncPanel key={`${id}:${mode}`} ids={[id]} mode={mode} variant="page" />
+				</>
 			) : tab === "history" ? (
 				<Loaded queries={[history]} what="this destination's history">
 					{(runs) => (

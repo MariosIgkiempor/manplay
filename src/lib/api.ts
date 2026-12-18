@@ -935,6 +935,8 @@ const lastLibrarySyncSchema = z.object({
 	at: int,
 	sent: int,
 	received: int,
+	/** Songs that left this device because they were removed from the library. */
+	songsGone: int,
 	error: z.string().nullable(),
 });
 
@@ -1030,48 +1032,93 @@ export async function listLibraryChanges(): Promise<LibraryChangeBatch[]> {
 	return z.array(libraryChangeBatchSchema).parse(await invoke("list_library_changes"));
 }
 
-const fileRemovalSchema = z.object({
+const removedShownSchema = z.object({
 	audioFp: z.string(),
-	trackId: int,
 	title: z.string(),
 	artist: z.string(),
-	/** Where the song is, below the library folder. */
+	/** Where the song is or was, below the library folder. */
 	path: z.string(),
 	/** The device that removed it, by name. */
 	by: z.string(),
-	/** Whether that device is this one: it took back a song another device added. */
+	/** Whether that device is this one. */
 	here: z.boolean(),
-	/** This device only streams it: there is no file here to move to the Trash. */
-	streamed: z.boolean(),
-	/** Unix seconds. */
+	/** What this device has of it; `streamed` is a listed song without a file. */
+	onThisDevice: z.enum(["file", "streamed", "nothing"]),
+	/** When it was removed, Unix seconds. */
 	at: int,
 });
 
-/** A song this library has that was removed from the shared library. */
+/**
+ * Why a removal waits for a person (`WhyKept` in `libsync/removals.rs`, the ones that are a
+ * question).
+ */
+const fileRemovalSchema = z.discriminatedUnion("why", [
+	/** So many songs would go at once that someone is asked first. */
+	removedShownSchema.extend({ why: z.literal("tooMany"), count: int }),
+	/** Someone changed the song after it was removed; `editedAt` is Unix seconds. */
+	removedShownSchema.extend({
+		why: z.literal("editedAfter"),
+		editedBy: z.string(),
+		editedAt: int,
+	}),
+	/** Removed before this device carried removals out on its own. */
+	removedShownSchema.extend({ why: z.literal("alreadyWaiting") }),
+	/** Its file went missing on a device; nobody is known to have deleted it. */
+	removedShownSchema.extend({ why: z.literal("missingOnly") }),
+	/** Nothing keeps the file for 30 days: no Remote Library, or it has no file of the song. */
+	removedShownSchema.extend({ why: z.literal("noCopyKept") }),
+	/** A device's clock is wrong, so it is not known what happened last. */
+	removedShownSchema.extend({ why: z.literal("clockWrong") }),
+	removedShownSchema.extend({ why: z.literal("trashRefused"), said: z.string() }),
+	removedShownSchema.extend({ why: z.literal("remoteRefused"), said: z.string() }),
+]);
+
+/** A song that was removed from the shared library and waits for someone's word. */
 export type FileRemoval = z.infer<typeof fileRemovalSchema>;
 
-/** The songs another device removed that are still here. */
+export type WhyRemovalWaits = FileRemoval["why"];
+
+/** The removals that wait for someone, each with why. */
 export async function listFileRemovals(): Promise<FileRemoval[]> {
 	return z.array(fileRemovalSchema).parse(await invoke("list_file_removals"));
 }
 
-const keptRemovalsSchema = z.object({
-	kept: int,
-	/** Streamed songs left removed: the destination no longer has their file, so none can play. */
-	noFile: z.array(z.string()),
+const removedSongSchema = removedShownSchema.extend({
+	/** Songs deleted together have the same. */
+	deletion: z.string(),
+	/** Until when the Remote Library keeps the file, Unix seconds; `null` when it is gone. */
+	keptUntil: int.nullable(),
 });
 
-/** What keeping removed songs did. */
-export type KeptRemovals = z.infer<typeof keptRemovalsSchema>;
+/** A song removed for everyone in the last 90 days. */
+export type RemovedSong = z.infer<typeof removedSongSchema>;
 
-/** Keeps removed songs: every device has them again. A streamed song is kept only while the destination has its file. */
-export async function keepFileRemovals(audioFps: string[]): Promise<KeptRemovals> {
-	return keptRemovalsSchema.parse(await invoke("keep_file_removals", { audioFps }));
+export async function listRemovedSongs(): Promise<RemovedSong[]> {
+	return z.array(removedSongSchema).parse(await invoke("list_removed_songs"));
+}
+
+const restoredSchema = z.object({
+	restored: int,
+	/** Songs no file is left of, by title. */
+	gone: z.array(z.string()),
+});
+
+/** What putting removed songs back did. */
+export type Restored = z.infer<typeof restoredSchema>;
+
+/** Puts removed songs back for everyone, with their tags, playlists and cues. */
+export async function restoreRemovedSongs(audioFps: string[]): Promise<Restored> {
+	return restoredSchema.parse(await invoke("restore_removed_songs", { audioFps }));
+}
+
+/** Keeps songs whose removal waits: every device has them again. */
+export async function keepFileRemovals(audioFps: string[]): Promise<Restored> {
+	return restoredSchema.parse(await invoke("keep_file_removals", { audioFps }));
 }
 
 /**
- * Removes the songs here too: kept files go to the system Trash, and a song that is only
- * streamed leaves the library (a copy of the database is saved first). Returns how many went.
+ * Lets removals through that wait: the files go to the system Trash here, and to the trash of the
+ * Remote Library at the sync this asks for. Returns how many there were.
  */
 export async function applyFileRemovals(audioFps: string[]): Promise<number> {
 	return int.parse(await invoke("apply_file_removals", { audioFps }));
@@ -2313,6 +2360,11 @@ export async function fsReveal(path: string): Promise<void> {
 /** Moves to the system Trash. */
 export async function fsTrash(paths: string[]): Promise<void> {
 	await invoke("fs_trash", { paths });
+}
+
+/** Takes back files and folders the app just made. No other device is told to remove a song. */
+export async function fsUndoCreate(paths: string[]): Promise<void> {
+	await invoke("fs_undo_create", { paths });
 }
 
 /** Moves files and folders into `dest`. Fails without changing anything on a name clash. */

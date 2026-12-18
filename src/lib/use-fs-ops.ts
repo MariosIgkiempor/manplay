@@ -1,6 +1,6 @@
 import type { UndoEntry } from "#/context/undo-context.ts";
-import { confirmTrash } from "#/lib/confirm.ts";
 import { useFsCopy, useFsMakeDir, useFsMove, useFsRename, useFsTrash } from "#/lib/queries.ts";
+import { useConfirmDelete } from "#/lib/use-confirm-delete.ts";
 import { undoCopy, undoMove } from "#/lib/use-fs-undo.ts";
 
 /** Cut/copied items waiting to be pasted; shared by both panes. */
@@ -37,6 +37,7 @@ export function useFsOps({
 	const move = useFsMove();
 	const copy = useFsCopy();
 	const trash = useFsTrash();
+	const confirmDelete = useConfirmDelete();
 	const busy =
 		makeDir.isPending || rename.isPending || move.isPending || copy.isPending || trash.isPending;
 	const fail = (e: unknown) => setError(String(e));
@@ -84,8 +85,7 @@ export function useFsOps({
 	};
 
 	const remove = async (paths: string[]) => {
-		const names = paths.map((p) => p.split(/[\\/]/).pop() ?? p);
-		if (paths.length === 0 || !(await confirmTrash(names))) {
+		if (paths.length === 0 || !(await confirmDelete(paths))) {
 			return;
 		}
 		setError(null);

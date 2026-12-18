@@ -83,6 +83,8 @@ const READS: [name: string, read: () => Promise<unknown>][] = [
 	["getStreamedSongs", () => api.getStreamedSongs()],
 	["removeUnavailableStreamedSongs", () => api.removeUnavailableStreamedSongs()],
 	["applyFileRemovals", () => api.applyFileRemovals(["removed-2"])],
+	["listRemovedSongs", () => api.listRemovedSongs()],
+	["restoreRemovedSongs", () => api.restoreRemovedSongs(["gone-1"])],
 	["undoLibraryChanges", () => api.undoLibraryChanges(1)],
 	["fsList", () => api.fsList("/Users/dj/Music/Library")],
 	["fsDirSizes", () => api.fsDirSizes("/Users/dj/Music/Library")],
@@ -220,6 +222,19 @@ describe("edits", () => {
 		);
 		await api.fsTrash([`${root}/${first.name}`]);
 		expect((await api.fsList(root)).map((entry) => entry.name)).not.toContain(first.name);
+	});
+
+	it("lists deleted songs as removed for everyone, and puts them back", async () => {
+		const [track] = await api.listTracks();
+		if (track === undefined) {
+			throw new Error("the library needs a song");
+		}
+		await api.fsTrash([track.path]);
+		const [removed] = await api.listRemovedSongs();
+		expect(removed?.title).toBe(track.title);
+		const report = await api.restoreRemovedSongs([removed?.audioFp ?? ""]);
+		expect(report).toEqual({ restored: 1, gone: [] });
+		expect((await api.listTracks()).map((t) => t.path)).toContain(track.path);
 	});
 
 	it("hides a playlist and brings it back", async () => {

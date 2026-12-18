@@ -1,12 +1,35 @@
-import { History, ListMusic, Sparkles, Tag } from "lucide-react";
-import type { ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { History, ListMusic, Music, Sparkles, Tag } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { WellCard } from "#/components/frame.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import type { DeletedItem, ItemKind } from "#/lib/api.ts";
+import { useActionState } from "#/lib/action-state.ts";
+import {
+	type DeletedItem,
+	type ItemKind,
+	type RemovedSong,
+	restoreRemovedSongs,
+} from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
-import { useRecentlyDeleted, useRestoreDeleted } from "#/lib/queries.ts";
+import { songs } from "#/lib/library-changes.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
+import {
+	refreshAfterFsChange,
+	useRecentlyDeleted,
+	useRemovedSongs,
+	useRestoreDeleted,
+} from "#/lib/queries.ts";
+import {
+	type Deletion,
+	deletionsOf,
+	deletionTitle,
+	goneText,
+	restorable,
+	songTitle,
+	timeLeft,
+} from "#/lib/removals.ts";
 
 const ICON: Record<ItemKind, ReactNode> = {
 	tag: <Tag />,
@@ -14,22 +37,49 @@ const ICON: Record<ItemKind, ReactNode> = {
 	smart_playlist: <Sparkles />,
 };
 
-function detail(item: DeletedItem): string {
-	const songs = item.songs === 1 ? "1 song" : `${item.songs} songs`;
+function itemDetail(item: DeletedItem): string {
 	const when = `${item.by}, ${timeAgo(item.at)}`;
-	return item.kind === "smart_playlist" ? when : `${when} · ${songs}`;
+	return item.kind === "smart_playlist" ? when : `${when} · ${songs(item.songs)}`;
 }
 
-function Row({ item }: { item: DeletedItem }) {
-	const restore = useRestoreDeleted();
+/** One entry: what was deleted, by whom, and the button that brings it back. */
+function Entry({
+	icon,
+	title,
+	detail,
+	action,
+	children,
+}: {
+	icon: ReactNode;
+	title: string;
+	detail: string;
+	action: ReactNode;
+	children?: ReactNode;
+}) {
 	return (
 		<div className="space-y-1 px-4 py-3">
-			<div className="flex items-center gap-2">
-				<span className="text-muted-foreground [&_svg]:size-4">{ICON[item.kind]}</span>
-				<div className="min-w-0 flex-1">
-					<div className="truncate font-medium text-sm">{item.name}</div>
-					<div className="truncate text-muted-foreground text-xs">{detail(item)}</div>
+			{/* On a phone the buttons go below the words when both do not fit. */}
+			<div className="flex flex-wrap items-center gap-2">
+				<span className="text-muted-foreground [&_svg]:size-4">{icon}</span>
+				<div className="min-w-40 flex-1">
+					<div className="truncate font-medium text-sm">{title}</div>
+					<div className="truncate text-muted-foreground text-xs">{detail}</div>
 				</div>
+				<div className="ml-auto flex items-center gap-2">{action}</div>
+			</div>
+			{children}
+		</div>
+	);
+}
+
+function ItemEntry({ item }: { item: DeletedItem }) {
+	const restore = useRestoreDeleted();
+	return (
+		<Entry
+			icon={ICON[item.kind]}
+			title={item.name}
+			detail={itemDetail(item)}
+			action={
 				<Button
 					size="xs"
 					variant="outline"
@@ -38,39 +88,141 @@ function Row({ item }: { item: DeletedItem }) {
 				>
 					Restore
 				</Button>
-			</div>
+			}
+		>
 			{restore.isError && <ErrorLine>{String(restore.error)}</ErrorLine>}
-		</div>
+		</Entry>
 	);
 }
 
+/** Brings songs back on every device, and says which have no file left. */
+function useRestoreSongs() {
+	const queryClient = useQueryClient();
+	const [gone, setGone] = useState<string[]>([]);
+	const restore = useActionState((audioFps: string[]) => restoreRemovedSongs(audioFps), {
+		onDone: (done) => {
+			setGone(done.gone);
+			return refreshAfterFsChange(queryClient);
+		},
+	});
+	return { restore, gone };
+}
+
+function left(song: RemovedSong): string {
+	return song.keptUntil === null ? "the file is gone" : timeLeft(song.keptUntil);
+}
+
+function deletionDetail({ songs: [first] }: Deletion, alone: boolean): string {
+	if (!first) {
+		return "";
+	}
+	const who = `${first.here ? "This device" : first.by}, ${timeAgo(first.at)}`;
+	return [alone && first.artist, who, left(first)].filter(Boolean).join(" · ");
+}
+
+/** Songs removed together, restored together or, opened, one at a time. */
+function DeletionEntry({ deletion }: { deletion: Deletion }) {
+	const { restore, gone } = useRestoreSongs();
+	const [open, setOpen] = useState(false);
+	const alone = deletion.songs.length === 1;
+	const back = restorable(deletion);
+	const restoreThese = (these: readonly RemovedSong[]) =>
+		void restore.start(these.map((song) => song.audioFp));
+	return (
+		<Entry
+			icon={<Music />}
+			title={deletionTitle(deletion)}
+			detail={deletionDetail(deletion, alone)}
+			action={
+				<>
+					{!alone && (
+						<Button size="xs" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
+							{open ? "Hide the songs" : "Show the songs"}
+						</Button>
+					)}
+					{back.length > 0 && (
+						<Button
+							size="xs"
+							variant="outline"
+							disabled={restore.pending}
+							onClick={() => restoreThese(back)}
+						>
+							Restore for everyone
+						</Button>
+					)}
+				</>
+			}
+		>
+			{open && !alone && (
+				<ul {...LIST_GROUP} className="fold-in space-y-1 pl-6">
+					{deletion.songs.map((song) => (
+						<li key={song.audioFp} className="flex items-center gap-2 text-sm">
+							<div className="min-w-0 flex-1 truncate">
+								{songTitle(song)}
+								{song.artist && <span className="text-muted-foreground"> · {song.artist}</span>}
+							</div>
+							{song.keptUntil === null ? (
+								<span className="text-muted-foreground text-xs">The file is gone</span>
+							) : (
+								<Button
+									size="xs"
+									variant="ghost"
+									disabled={restore.pending}
+									aria-label={`Restore “${songTitle(song)}” for everyone`}
+									onClick={() => restoreThese([song])}
+								>
+									Restore
+								</Button>
+							)}
+						</li>
+					))}
+				</ul>
+			)}
+			{restore.state.phase === "failed" && <ErrorLine>{String(restore.error)}</ErrorLine>}
+			{gone.length > 0 && <ErrorLine>{goneText(gone)}</ErrorLine>}
+		</Entry>
+	);
+}
+
+/** Songs and items in one list, by when they were deleted. */
+function newestFirst(removed: readonly RemovedSong[], items: readonly DeletedItem[]) {
+	const entries = [
+		...deletionsOf(removed).map((deletion) => ({
+			at: deletion.songs[0]?.at ?? 0,
+			entry: <DeletionEntry key={`songs/${deletion.id}`} deletion={deletion} />,
+		})),
+		...items.map((item) => ({
+			at: item.at,
+			entry: <ItemEntry key={`${item.kind}/${item.uid}`} item={item} />,
+		})),
+	];
+	return entries.sort((a, b) => b.at - a.at).map(({ entry }) => entry);
+}
+
 /**
- * Shared tags, playlists and smart playlists someone deleted in the last 90 days. Restoring one
- * brings it back for everyone, with its songs.
+ * What someone deleted from the shared library in the last 90 days: tags, playlists, smart
+ * playlists and songs. Restoring brings it back for everyone; a song's file is kept for 30 days.
  */
 export function RecentlyDeleted() {
-	const deleted = useRecentlyDeleted();
-	// Nothing in the header until the list is read, and none when it is empty.
-	const items = deleted.data ?? [];
+	const reads = [useRemovedSongs(), useRecentlyDeleted()] as const;
+	const moveEntries = useListMotion();
+	// Nothing in the header until the lists are read, and none when they are empty.
+	const count = deletionsOf(reads[0].data ?? []).length + (reads[1].data?.length ?? 0);
 	return (
 		<Page
 			title="Recently deleted"
-			meta={
-				items.length > 0 && <span>{items.length === 1 ? "1 item" : `${items.length} items`}</span>
-			}
+			meta={count > 0 && <span>{count === 1 ? "1 item" : `${count.toLocaleString()} items`}</span>}
 		>
-			<Loaded queries={[deleted]} what="what was deleted">
-				{(list) =>
-					list.length === 0 ? (
+			<Loaded queries={reads} what="what was deleted">
+				{(removed, items) =>
+					removed.length + items.length === 0 ? (
 						<EmptyState icon={<History />} title="Nothing deleted">
-							Shared tags and playlists stay here for 90 days after they are deleted.
+							Songs stay here for 30 days after they are deleted, shared tags and playlists for 90.
 						</EmptyState>
 					) : (
-						<WellCard rows>
-							{list.map((item) => (
-								<Row key={`${item.kind}/${item.uid}`} item={item} />
-							))}
-						</WellCard>
+						<div ref={moveEntries}>
+							<WellCard rows>{newestFirst(removed, items)}</WellCard>
+						</div>
 					)
 				}
 			</Loaded>
