@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 
 use reqwest::Client;
 use serde::Deserialize;
-use tauri::{AppHandle, Emitter};
 
 use super::{
     Backend, MAX_REPORTED_FAILURES, PullOutcome, PullProgress, Remote, base_of, dest_of,
@@ -13,6 +12,7 @@ use super::{
 };
 use crate::db::SyncTarget;
 use crate::error::Error;
+use crate::events::Events;
 
 /// A file or folder on a destination, by path below the destination folder.
 #[derive(Debug, Clone, Deserialize)]
@@ -26,7 +26,7 @@ fn err(msg: impl Into<String>) -> Error {
     Error::Msg(msg.into())
 }
 
-fn progress(app: &AppHandle, done: usize, total: usize, current: &str) {
+fn progress(app: &impl Events, done: usize, total: usize, current: &str) {
     let _ = app.emit(
         "pull-progress",
         PullProgress {
@@ -85,7 +85,7 @@ async fn expand(
 
 /// Copies `items` from the destination into the local folder `dest_dir`.
 pub async fn download(
-    app: &AppHandle,
+    app: &impl Events,
     client: &Client,
     target: &SyncTarget,
     items: &[Item],
@@ -117,7 +117,7 @@ pub async fn download(
 /// Copies local files to the destination. Each is `(local file, path below the destination
 /// folder)`; a file already there is left alone.
 pub async fn upload(
-    app: &AppHandle,
+    app: &impl Events,
     client: &Client,
     target: &SyncTarget,
     files: &[(PathBuf, Vec<String>)],

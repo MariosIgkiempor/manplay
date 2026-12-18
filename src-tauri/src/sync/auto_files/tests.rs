@@ -1223,6 +1223,148 @@ async fn a_pass_goes_by_the_library_as_it_is_after_the_wait() {
     assert_eq!(failed, 0, "a song that changed is not tried as it was");
 }
 
+/// What a library from a newer manplay is like is not known here, so nothing is written into it:
+/// not by a sync the user starts either, nor by any button that changes the Remote Library.
+#[tokio::test]
+async fn a_library_set_up_by_a_newer_manplay_gets_nothing_written() {
+    let _live = LIVE.lock().await;
+    let dav = server();
+    let _here = dav.serve_here();
+    let mut a = first_device(231, &[("n/1.wav", 1), ("n/2.wav", 2)]).await;
+    a.turn().await;
+    a.put("n/3.wav", &wav(3));
+    a.scan().await;
+    a.read(ReadDepth::Full).await;
+    let fp = crate::audioprint::audio_print_path(&a.at("n/1.wav")).expect("audio");
+    // A waveform to send, and a cover someone asks for that is there by now.
+    a.conn()
+        .execute(
+            "INSERT INTO analysis (audio_fp, version, analyzed_at, waveform)
+             VALUES (?1, 1, 1, zeroblob(100))
+             ON CONFLICT (audio_fp) DO UPDATE SET waveform = excluded.waveform, wf_pushed = 0",
+            [&fp],
+        )
+        .expect("waveform");
+    let picture = crate::tags::tests::picture(10);
+    let name = crate::tags::CoverBackupName::of_image(&picture).expect("name");
+    let cover = a.dir.join("cover.png");
+    std::fs::write(&cover, &picture).expect("cover");
+    for dir in ["covers", "covers-wanted"] {
+        let dir = dav.disk(&SHARE).join(".manplay").join(dir);
+        std::fs::create_dir_all(&dir).expect("folder");
+        std::fs::write(dir.join(name.as_str()), &picture).expect("cover");
+    }
+    // Set up by a version whose library.json is not even shaped like this one's.
+    std::fs::write(
+        dav.disk(&SHARE).join(".manplay/library.json"),
+        br#"{ "format": 4, "name": "Ours", "createdAt": "2027-01-01" }"#,
+    )
+    .expect("library.json");
+    dav.reset_log();
+
+    let (state, target) = (&a.state, a.the_target());
+    let plan = state
+        .scans
+        .lock()
+        .expect("scans")
+        .latest_plan(a.target, crate::unix_now())
+        .cloned()
+        .expect("plan");
+    let selected: HashSet<u32> = plan.plan.actions.iter().map(|action| action.id).collect();
+    assert_eq!(selected.len(), 1, "a new song to send");
+    let confirmed = crate::Confirmed {
+        selected: &selected,
+        resolutions: &HashMap::new(),
+    };
+    let plans = std::slice::from_ref(&plan);
+    let batch = crate::unix_now();
+    let synced = crate::apply_plans(&a.told, state, plans, &confirmed, Run::Person, batch)
+        .await
+        .expect("applied");
+    let said = |e: Option<crate::error::Error>| e.map(|e| e.to_string());
+    let song = crate::sync::transfer::Item {
+        rel: rel("n/1.wav"),
+        is_dir: false,
+    };
+    let new_song = [(a.at("n/3.wav"), rel("n/3.wav"))];
+    let place = crate::libsync::files::RelPath::below(&a.root, &a.at("n/cover.png"));
+    let answers = [
+        ("Sync", synced[0].failed.first().cloned()),
+        (
+            "files dragged there",
+            said(
+                crate::upload_to(&a.told, state, &target, &new_song)
+                    .await
+                    .err(),
+            ),
+        ),
+        (
+            "files moved there",
+            said(
+                crate::move_on(state, &target, &[song], &rel("other"))
+                    .await
+                    .err(),
+            ),
+        ),
+        (
+            "Restore for everyone",
+            said(crate::sync::trash::restore(state, &[fp]).await.err()),
+        ),
+        (
+            "cover pictures",
+            said(
+                crate::sync::transfer_covers(&state.http, &target, &state.db, &a.root, &a.dir)
+                    .await
+                    .err(),
+            ),
+        ),
+        (
+            "waveforms",
+            said(
+                crate::sync::transfer_waveforms(
+                    &state.http,
+                    &target,
+                    &state.db,
+                    &state.wf_misses,
+                    crate::libsync::waveforms::Wanted::All,
+                    |_| {},
+                )
+                .await
+                .err(),
+            ),
+        ),
+        (
+            "a folder's cover",
+            said(
+                crate::put_folder_cover(state, &target, &place.expect("place"), &cover)
+                    .await
+                    .err(),
+            ),
+        ),
+    ];
+    for (what, answer) in answers {
+        assert_eq!(
+            answer.as_deref(),
+            Some(
+                "The shared library “Ours” was set up by a newer version of manplay. Update \
+                 manplay to use it."
+            ),
+            "{what}"
+        );
+    }
+    let written: Vec<String> = dav
+        .writes()
+        .into_iter()
+        .filter(|r| r.method != Method::Mkcol && !r.joined().contains("sync.lock"))
+        .map(|r| format!("{:?} {}", r.method, r.joined()))
+        .collect();
+    assert_eq!(written, Vec::<String>::new());
+    assert!(
+        !dav.disk(&SHARE).join(".manplay/sync.lock").exists(),
+        "the lock is given back"
+    );
+}
+
 #[tokio::test]
 async fn a_file_that_changes_during_the_run_is_left_alone() {
     let _live = LIVE.lock().await;

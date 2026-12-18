@@ -14,6 +14,7 @@ use std::sync::Mutex;
 use rusqlite::{Connection, params};
 
 use super::journal;
+use super::membership;
 use super::remote::ChunkStore;
 use super::song_tags::{self, COVER, E_SONG_TAGS};
 use super::write::{active, device_id, is_early};
@@ -204,6 +205,7 @@ pub async fn transfer<S: ChunkStore>(
     if send.is_empty() && fetch.is_empty() && asked.is_empty() {
         return Ok(out);
     }
+    membership::refuse_newer(store).await?;
     let mut there = listed(store, DIR).await?;
     for (name, held) in send.into_iter().take(limit) {
         if there.contains(name.as_str()) {

@@ -655,7 +655,7 @@ pub async fn restore(state: &AppState, audio_fps: &[String]) -> Result<Restored,
     // The destination's lock keeps other devices out, not this device's own syncs.
     let _io = state.libsync_io.lock().await;
     let owner = crate::lock_owner(state)?;
-    let held = lock::acquire(&state.http, &target, &owner).await?;
+    let held = super::lock_for_files(&state.http, &target, &owner).await?;
     let restored = restore_under(state, &target, &root, audio_fps).await;
     held.release().await;
     restored

@@ -821,6 +821,43 @@ pub async fn leave_library(
     libsync::membership::leave(db, &store, choice, false).await
 }
 
+/// Fails when the shared library on `target` was set up by a newer version of manplay
+/// (see [`libsync::membership::refuse_newer`]).
+pub async fn refuse_newer_library(client: &Client, target: &SyncTarget) -> Result<(), Error> {
+    let backend = Backend::for_target(client, target)?;
+    let store = LogStore {
+        backend: &backend,
+        base: base_of(target),
+    };
+    libsync::membership::refuse_newer(&store).await
+}
+
+/// Takes the lock of `target` to change the files there, as far as [`unless_newer`] lets it.
+pub async fn lock_for_files(
+    client: &Client,
+    target: &SyncTarget,
+    owner: &lock::Owner,
+) -> Result<lock::Held, Error> {
+    let held = lock::acquire(client, target, owner).await?;
+    unless_newer(held, client, target).await
+}
+
+/// The lock `held` of `target`, or why the library in it must not be written to: then the lock
+/// is given back.
+pub async fn unless_newer(
+    held: lock::Held,
+    client: &Client,
+    target: &SyncTarget,
+) -> Result<lock::Held, Error> {
+    match refuse_newer_library(client, target).await {
+        Ok(()) => Ok(held),
+        Err(e) => {
+            held.release().await;
+            Err(e)
+        }
+    }
+}
+
 /// Uploads every waveform this device made that the destination lacks, then downloads every one
 /// other devices made that this device lacks (see [`libsync::waveforms::transfer`]).
 pub async fn transfer_waveforms(

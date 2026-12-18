@@ -2524,9 +2524,19 @@ async fn remote_upload(
     let files = tauri::async_runtime::spawn_blocking(move || upload_list(&root, &paths, &dest))
         .await
         .map_err(|e| Error::Msg(e.to_string()))??;
-    let _claim = claim_sync(&state).await?;
-    let held = sync::lock::acquire(&state.http, &target, &lock_owner(&state)?).await?;
-    let uploaded = sync::transfer::upload(&app, &state.http, &target, &files).await;
+    upload_to(&app, &state, &target, &files).await
+}
+
+/// [`remote_upload`], once it is known which file goes where.
+async fn upload_to(
+    app: &impl events::Events,
+    state: &AppState,
+    target: &db::SyncTarget,
+    files: &[(PathBuf, Vec<String>)],
+) -> Result<sync::PullOutcome, Error> {
+    let _claim = claim_sync(state).await?;
+    let held = sync::lock_for_files(&state.http, target, &lock_owner(state)?).await?;
+    let uploaded = sync::transfer::upload(app, &state.http, target, files).await;
     held.release().await;
     uploaded
 }
@@ -2540,9 +2550,19 @@ async fn remote_move(
     dest: Vec<String>,
 ) -> Result<usize, Error> {
     let (target, _) = find_target(&state, target_id)?;
-    let _claim = claim_sync(&state).await?;
-    let held = sync::lock::acquire(&state.http, &target, &lock_owner(&state)?).await?;
-    let moved = sync::transfer::move_items(&state.http, &target, &items, &dest).await;
+    move_on(&state, &target, &items, &dest).await
+}
+
+/// [`remote_move`] on `target`.
+async fn move_on(
+    state: &AppState,
+    target: &db::SyncTarget,
+    items: &[sync::transfer::Item],
+    dest: &[String],
+) -> Result<usize, Error> {
+    let _claim = claim_sync(state).await?;
+    let held = sync::lock_for_files(&state.http, target, &lock_owner(state)?).await?;
+    let moved = sync::transfer::move_items(&state.http, target, items, dest).await;
     held.release().await;
     moved
 }
@@ -4889,6 +4909,10 @@ async fn apply_plans(
                 () = sync_started(state) => return Ok(summaries),
             },
         };
+        let lock = match lock {
+            Ok(held) => sync::unless_newer(held, &state.http, target).await,
+            Err(e) => Err(e),
+        };
         let held = match lock {
             Ok(held) => held,
             Err(e) => {
@@ -7036,6 +7060,7 @@ async fn put_folder_cover(
     rel: &libsync::files::RelPath,
     upload: &Path,
 ) -> Result<(), Error> {
+    sync::refuse_newer_library(&state.http, target).await?;
     let backups = destination_cover_backups(state);
     std::fs::create_dir_all(&backups)?;
     let incoming = backups.join(unique_incoming_name());

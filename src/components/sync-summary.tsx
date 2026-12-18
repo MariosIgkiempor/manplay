@@ -447,6 +447,12 @@ async function runSync({
 	try {
 		setPhase({ step: "pulling" });
 		const library = await exchangeLibraryData(libraryIds, queryClient);
+		// The files follow the library's data: when that was refused, they stay as they are.
+		const refusal = library.find((outcome) => outcome.error)?.error;
+		if (refusal) {
+			setPhase({ step: "failed", error: refusal });
+			return;
+		}
 		const pulled: PullOutcome[] = [];
 		for (const t of pulls) {
 			pulled.push(
