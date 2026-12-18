@@ -447,8 +447,13 @@ pub fn settle(
     }
 
     move_to_root(&tx, &marker.restore.root, now)?;
+    // A song may have come back older than the last sync the old device had of it: with that sync
+    // remembered it would pass for an edit, and replace the newer file. `remote_signatures` stays,
+    // as each holds for one version of a destination's file only; `remote_prints` know no version.
     tx.execute_batch(
-        "DELETE FROM file_local;
+        "DELETE FROM synced_files;
+         DELETE FROM remote_prints;
+         DELETE FROM file_local;
          DELETE FROM song_tags_local;
          DELETE FROM tags_read;
          DELETE FROM stale_remote;
