@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, CircleCheck, CircleDashed, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, CircleDashed, RefreshCw, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { EmptyState } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -10,7 +10,7 @@ import { cn } from "#/lib/utils.ts";
 /**
  * The parts every library-problem panel (file issues, duplicates, missing files, subtag clashes)
  * is built from, so they read alike: a bar with what acting on everything would do, then the files in
- * flat cards.
+ * lists under a one-line heading.
  */
 
 /** What the problem is and what fixing it does, at the top of the panel. */
@@ -85,10 +85,10 @@ export function ProblemList({
 	);
 }
 
-/** Shown when there is nothing left to fix: a calm, settled state rather than a blank panel. */
+/** Shown when there is nothing left to fix: the record runs out to a tick. */
 export function ProblemsCleared({ title, children }: { title: string; children: ReactNode }) {
 	return (
-		<EmptyState icon={<CircleCheck className="text-success" />} title={title}>
+		<EmptyState kind="done" title={title}>
 			{children}
 		</EmptyState>
 	);

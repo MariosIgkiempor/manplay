@@ -1,8 +1,9 @@
 import { useNavigate } from "@tanstack/react-router";
-import { CircleAlert, CircleCheck, Loader, Settings2, Square, Trash2 } from "lucide-react";
+import { CircleAlert, CircleCheck, Settings2, Square, Trash2 } from "lucide-react";
 import { EmptyState } from "#/components/page.tsx";
 import { ProgressBar } from "#/components/progress-pill.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { SpinningRecord } from "#/components/vinyl/states.tsx";
 import { useJobs } from "#/context/jobs-context.ts";
 import { PanelBarTitle } from "#/context/panel-bar.tsx";
 import { duration, timeAgo } from "#/lib/format.ts";
@@ -69,7 +70,7 @@ function RunningJob({ job, now }: { job: Job; now: EpochMs }) {
 	return (
 		<section aria-label={job.title}>
 			<header className="flex min-h-8 items-center gap-2 px-3 py-1">
-				<Loader className="size-3.5 shrink-0 animate-spin text-primary motion-reduce:animate-none" />
+				<SpinningRecord className="shrink-0" />
 				<h2 className="min-w-0 flex-1 truncate font-medium text-sm">{job.title}</h2>
 				{analysing && (
 					<>
@@ -168,7 +169,7 @@ export function JobsPanel() {
 			<PanelBarTitle>Background jobs</PanelBarTitle>
 			<div className="space-y-4">
 				{running.length === 0 && jobs.finished.length === 0 && (
-					<EmptyState icon={<CircleCheck className="text-success" />} title="Nothing running">
+					<EmptyState kind="done" title="Nothing running">
 						Syncs, analysis and downloads show here while they run, and once they end.
 					</EmptyState>
 				)}
