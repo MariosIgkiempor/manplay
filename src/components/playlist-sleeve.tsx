@@ -7,6 +7,7 @@ import { usePlayer } from "#/context/player-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
+import { typeScale } from "#/lib/type-scale.ts";
 import { cn } from "#/lib/utils.ts";
 import { FIGURE } from "#/lib/vinyl.ts";
 
@@ -169,7 +170,7 @@ export function PlaylistSleeve({
 				</button>
 			</div>
 			<div className="min-w-0">
-				<p className="mb-2 font-mono text-[0.6875rem] text-primary uppercase tracking-[0.14em]">
+				<p className={cn(typeScale.eyebrow, "mb-2 text-primary")}>
 					{sidesOf(songs.length)}
 					{known.length > 0 && (
 						<>

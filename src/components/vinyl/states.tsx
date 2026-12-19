@@ -92,7 +92,7 @@ export function NeedleSkip({ query }: { query?: string | undefined }) {
 				</span>
 			</div>
 			{query && (
-				<span className="max-w-full truncate font-mono text-[10px] text-muted-foreground">
+				<span className="max-w-full truncate font-mono text-3xs text-muted-foreground">
 					“{query}”
 				</span>
 			)}
@@ -168,7 +168,7 @@ export function CuttingPlate({ progress }: { progress: number }) {
 			>
 				<span className="absolute -top-[3px] -left-0.5 h-3.5 w-[7px] rounded-[2px] bg-primary" />
 			</span>
-			<span className="absolute top-1/2 left-1/2 grid size-11 -translate-1/2 place-items-center rounded-full bg-primary font-mono font-semibold text-[11px] text-primary-foreground tabular-nums">
+			<span className="absolute top-1/2 left-1/2 grid size-11 -translate-1/2 place-items-center rounded-full bg-primary font-mono font-semibold text-2xs text-primary-foreground tabular-nums">
 				{Math.round(done * 100)}%
 			</span>
 		</div>
@@ -206,7 +206,7 @@ export function Slipmat({ children, className }: { children?: ReactNode; classNa
 		>
 			<div aria-hidden="true" className="vinyl-slipmat absolute inset-0 rounded-full" />
 			{children && (
-				<span className="relative font-mono text-[11px] text-primary uppercase tracking-[0.1em]">
+				<span className="relative font-mono text-2xs text-primary uppercase tracking-[0.12em]">
 					{children}
 				</span>
 			)}
@@ -223,7 +223,7 @@ export function BeatMatch({ lead, follow }: { lead?: ReactNode; follow?: ReactNo
 		<div aria-hidden="true" className="flex items-center gap-2.5">
 			<Disc label="cut" className="vinyl-match-lead w-14" />
 			{(lead !== undefined || follow !== undefined) && (
-				<div className="flex flex-col items-center gap-1 font-mono text-[11px] text-muted-foreground tabular-nums">
+				<div className="flex flex-col items-center gap-1 font-mono text-2xs text-muted-foreground tabular-nums">
 					<span>{lead}</span>
 					<ArrowLeftRight className="size-3 text-primary" />
 					<span>{follow}</span>

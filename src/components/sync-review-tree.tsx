@@ -26,7 +26,7 @@ const indent = (depth: number): CSSProperties => ({
 
 function Roll({ tally }: { tally: FolderTally }) {
 	return (
-		<span className="ml-auto flex shrink-0 gap-2 font-mono text-[11px] tabular-nums">
+		<span className="ml-auto flex shrink-0 gap-2 font-mono text-2xs tabular-nums">
 			{TALLY_TONES.filter((t) => tally[t] > 0).map((t) => (
 				<span key={t} className={TONE[t].text}>
 					{TONE[t].sign}

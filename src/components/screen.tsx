@@ -116,7 +116,7 @@ export function Group({
 				<span
 					aria-hidden="true"
 					data-side-label=""
-					className="absolute top-4 left-5 font-mono text-[0.6875rem] text-primary leading-4 tracking-[0.06em] max-sm:top-[1.125rem] max-sm:left-8 max-sm:text-[0.65625rem]"
+					className="absolute top-4 left-5 font-mono text-2xs text-primary leading-4 tracking-[0.06em] max-sm:top-[1.125rem] max-sm:left-8 max-sm:text-[0.65625rem]"
 				/>
 			)}
 			<div className="@container/group">
@@ -133,7 +133,7 @@ export function Group({
 									className={cn(
 										typeScale.groupTitle,
 										"flex min-w-0 items-center gap-2",
-										"max-sm:pl-6 max-sm:font-mono max-sm:font-normal max-sm:text-[0.65625rem] max-sm:text-muted-foreground max-sm:uppercase max-sm:leading-4 max-sm:tracking-[0.1em] max-sm:[font-stretch:100%] max-sm:[&_svg]:size-3.5",
+										"max-sm:pl-6 max-sm:font-mono max-sm:font-normal max-sm:text-[0.65625rem] max-sm:text-muted-foreground max-sm:uppercase max-sm:leading-4 max-sm:tracking-[0.12em] max-sm:[font-stretch:100%] max-sm:[&_svg]:size-3.5",
 									)}
 								>
 									{icon}

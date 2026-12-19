@@ -10,7 +10,7 @@ export function DropChip({ op, className }: { op: "move" | "copy"; className?: s
 	return (
 		<span
 			className={cn(
-				"flex shrink-0 items-center gap-1 rounded-md bg-primary px-1.5 py-0.5 font-medium text-[11px] text-primary-foreground shadow-sm [&_svg]:size-3",
+				"flex shrink-0 items-center gap-1 rounded-md bg-primary px-1.5 py-0.5 font-medium text-2xs text-primary-foreground shadow-sm [&_svg]:size-3",
 				className,
 			)}
 		>

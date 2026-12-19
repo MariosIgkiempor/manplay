@@ -17,7 +17,7 @@ export const HINT_FRAME = cn(FLOATING_FRAME, "max-w-72 rounded-xl p-0.5 text-xs 
 /** The key that does what the hint says, as a keycap at the end of its title. */
 function HintKeys({ keys }: { keys: string }) {
 	return (
-		<kbd className="ml-auto shrink-0 rounded border border-hairline border-b-2 bg-muted/60 px-1 font-sans text-[0.6875rem] text-muted-foreground leading-4">
+		<kbd className="ml-auto shrink-0 rounded border border-hairline border-b-2 bg-muted/60 px-1 font-sans text-2xs text-muted-foreground leading-4">
 			{keys}
 		</kbd>
 	);

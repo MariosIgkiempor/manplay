@@ -127,7 +127,7 @@ function Toolbar(p: ToolbarProps) {
 		// while the list scrolls.
 		<div className="sticky top-0 z-10 border-hairline border-b bg-well">
 			<div className="relative flex h-14 items-center gap-1.5 pr-3 pl-5">
-				<h2 className="min-w-0 flex-1 truncate font-medium text-[0.9375rem]">
+				<h2 className="min-w-0 flex-1 truncate font-medium text-md">
 					<ToolbarText {...p} />
 				</h2>
 				<Button

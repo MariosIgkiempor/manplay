@@ -502,7 +502,7 @@ function TagGroup({
 			<p className="flex items-center gap-2 text-sm">
 				<span
 					className={cn(
-						"w-9 shrink-0 rounded py-px text-center font-semibold text-[0.6875rem] tracking-wide",
+						"w-9 shrink-0 rounded py-px text-center font-semibold text-2xs tracking-wide",
 						badge,
 					)}
 				>

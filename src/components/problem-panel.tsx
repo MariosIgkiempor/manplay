@@ -149,7 +149,7 @@ export function NoteChip({
 	return (
 		<span
 			className={cn(
-				"inline-flex max-w-full items-center truncate rounded px-1.5 py-px text-[0.6875rem] leading-4",
+				"inline-flex max-w-full items-center truncate rounded px-1.5 py-px text-2xs leading-4",
 				tone === "warning" && "bg-warning/10 text-warning",
 				tone === "destructive" && "bg-destructive/10 text-destructive",
 				tone === "muted" && "bg-muted text-muted-foreground",

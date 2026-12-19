@@ -117,7 +117,7 @@ function NavBar({
 			)}
 			<div
 				ref={onTitle}
-				className="pointer-events-none min-w-0 flex-1 truncate text-center font-semibold text-[0.9375rem] group-has-[[data-search-open]]/nav:hidden"
+				className="pointer-events-none min-w-0 flex-1 truncate text-center font-semibold text-md group-has-[[data-search-open]]/nav:hidden"
 			/>
 			<div ref={onTools} className={NAV_TOOLS} />
 		</div>

@@ -351,7 +351,7 @@ export function CommandPalette() {
 							placeholder="Search songs, albums, artists, playlists, pages…"
 							className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60"
 						/>
-						<kbd className="shrink-0 rounded border border-hairline px-1.5 text-[11px] text-muted-foreground/70">
+						<kbd className="shrink-0 rounded border border-hairline px-1.5 text-2xs text-muted-foreground/70">
 							esc
 						</kbd>
 					</div>

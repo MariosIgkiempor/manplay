@@ -20,7 +20,7 @@ export function KeyChip({
 		<span
 			data-hint={keyName(musicalKey) ?? musicalKey}
 			className={cn(
-				"inline-block min-w-[2.6em] rounded px-1 text-center font-mono font-semibold text-[0.6875rem] leading-[1.45] tabular-nums",
+				"inline-block min-w-[2.6em] rounded px-1 text-center font-mono font-semibold text-2xs leading-[1.45] tabular-nums",
 				hue === null ? "bg-muted text-muted-foreground" : "key-chip",
 				className,
 			)}
