@@ -196,14 +196,15 @@ export function PhoneSetup() {
 			title={service === "tailscale" ? "Pick the folder" : "Your R2 bucket"}
 			onBack={() => setService(null)}
 		>
-			{service === "tailscale" ? (
-				<>
-					<OpenTailscale />
+			{service === "tailscale" && <OpenTailscale />}
+			{/* The form's groups run to the screen's edges, past the step's sides. */}
+			<div className="-mx-5">
+				{service === "tailscale" ? (
 					<AddTailscale onAdded={(id) => void added(id)} />
-				</>
-			) : (
-				<AddR2 onAdded={(id) => void added(id)} />
-			)}
+				) : (
+					<AddR2 onAdded={(id) => void added(id)} />
+				)}
+			</div>
 		</Step>
 	);
 }
