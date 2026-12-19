@@ -210,9 +210,22 @@ pub fn plan(inputs: &Inputs<'_>) -> Plan {
                     item.size != mine.size || item.modified != mine.local_modified;
                 let changed_on_backup = file.size != mine.size
                     || matches!((&mine.version, &file.version), (Some(a), Some(b)) if a != b);
-                if changed_in_library || changed_on_backup {
+                // A file found there that the destination says is still the one this Backup
+                // took holds only what the song held before it was edited here, so it is
+                // replaced like an upload. Otherwise a folder used before Backups came, where
+                // every file was found, would wait for the user after each edit of a song.
+                let as_taken = !changed_on_backup
+                    && matches!((&mine.version, &file.version), (Some(a), Some(b)) if a == b);
+                if changed_on_backup || (changed_in_library && !as_taken) {
                     out.steps
                         .push(when_different(mine.origin, i, file.rel.clone()));
+                    continue;
+                }
+                if changed_in_library {
+                    out.steps.push(Step::Replace {
+                        item: i,
+                        old: file.rel.clone(),
+                    });
                     continue;
                 }
                 // Two songs of the same size and time may have swapped names.
@@ -748,13 +761,13 @@ mod tests {
                 ..Case::default()
             },
             Case {
-                name: "and a file it found there whose song was edited here since",
+                name: "a file it found there, still as it was, is replaced when its song is edited here",
                 items: vec![item(1, "A/a.mp3", 12, 6)],
                 kept: vec![found(Some(1), "A/a.mp3", 10, 5)],
                 listed: vec![remote("A/a.mp3", 10, "v1")],
-                steps: vec![Step::Differs {
+                steps: vec![Step::Replace {
                     item: 0,
-                    file: rel("A/a.mp3"),
+                    old: rel("A/a.mp3"),
                 }],
                 ..Case::default()
             },

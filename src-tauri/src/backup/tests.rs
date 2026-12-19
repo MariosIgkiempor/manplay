@@ -970,6 +970,42 @@ async fn files_it_did_not_put_there_are_left_alone() {
     assert_eq!(b.library_files(), library);
 }
 
+/// A file found there that is still as it was taken holds only what the song held before it was
+/// edited here: the edit is backed up without a question, and the file it replaces is set aside.
+#[tokio::test]
+async fn a_file_it_found_there_follows_its_song_when_the_song_is_edited_here() {
+    let dav = TestDav::start();
+    let _here = dav.serve_here();
+    let b = Bench::new(&dav, "dev-a", "follows");
+    three_songs(&b);
+    let song = "Other/03 Three.wav";
+    for (rel, bytes) in &b.library_files() {
+        write_at(&b.on_server(rel), bytes, NOW - 2 * DAY);
+    }
+    let first = b.backed_up(NOW).await;
+    assert!(!first.wrote_songs(), "taken as it was ({first:?})");
+
+    b.add(song, 42);
+    b.scan();
+    b.run_at(NOW + 60).await.expect("ran");
+
+    assert_eq!(
+        files_below(&b.folder).get(song),
+        b.library_files().get(song),
+        "the edited song is there"
+    );
+    assert!(
+        b.manplay().keys().any(|k| k.starts_with("replaced/")),
+        "the file it replaced is set aside"
+    );
+    let view = super::view(&b.conn(), b.target.id, false).expect("view");
+    assert!(
+        !matches!(view.status, BackupStatus::Held { .. }),
+        "nothing waits ({:?})",
+        view.status
+    );
+}
+
 /// How a file the Backup did not upload comes to differ from the song at its path.
 #[derive(Debug, Clone, Copy)]
 enum Differs {
@@ -982,8 +1018,6 @@ enum Differs {
     OtherCase,
     /// The song's file, found there and taken as it was, then edited there.
     FoundThenEditedThere,
-    /// The song's file, found there and taken as it was; then the song changed in the library.
-    FoundThenEditedHere,
 }
 
 /// Bytes of the same length as `bytes`, but other ones.
@@ -1005,7 +1039,6 @@ async fn a_file_it_did_not_upload_that_differs_waits_for_the_user() {
         Differs::SameSizeOtherBytes,
         Differs::OtherCase,
         Differs::FoundThenEditedThere,
-        Differs::FoundThenEditedHere,
     ] {
         let dav = TestDav::start();
         let _here = dav.serve_here();
@@ -1019,7 +1052,7 @@ async fn a_file_it_did_not_upload_that_differs_waits_for_the_user() {
             Differs::OtherSize => (song, wav(50)),
             Differs::SameSizeOtherBytes => (song, edited_in_place(&mine)),
             Differs::OtherCase => ("other/03 three.wav", wav(50)),
-            Differs::FoundThenEditedThere | Differs::FoundThenEditedHere => {
+            Differs::FoundThenEditedThere => {
                 for (rel, bytes) in &library {
                     write_at(&b.on_server(rel), bytes, NOW - 2 * DAY);
                 }
@@ -1029,20 +1062,12 @@ async fn a_file_it_did_not_upload_that_differs_waits_for_the_user() {
                     "{case:?}: taken as it was ({first:?})"
                 );
                 now += 60;
-                if matches!(case, Differs::FoundThenEditedHere) {
-                    b.add(song, 42);
-                    b.scan();
-                    (song, mine.clone())
-                } else {
-                    let mut edited = mine.clone();
-                    edited.extend_from_slice(b"edited there");
-                    (song, edited)
-                }
+                let mut edited = mine.clone();
+                edited.extend_from_slice(b"edited there");
+                (song, edited)
             }
         };
-        if !matches!(case, Differs::FoundThenEditedHere) {
-            write_at(&b.on_server(there), &theirs, NOW - DAY);
-        }
+        write_at(&b.on_server(there), &theirs, NOW - DAY);
         dav.reset_log();
 
         b.run_at(now).await.expect("ran");
