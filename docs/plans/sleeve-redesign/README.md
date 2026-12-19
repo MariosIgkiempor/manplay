@@ -133,14 +133,26 @@ report.
   the left, the control on the right.
 - Tokens in `src/lib/page-layout.ts`. `PAGE_SIDES` is the sides of content in the well, which
   line up with the header and the rows. `PAGE_BODY` pads content that is not rows, such as a
-  grid of covers. `ROWS` splits rows by hairlines. `INSET_BOX` is a box of choices inside a form.
-  `SCREEN_FRAME` and `SCREEN_WELL` are the frame and the well that `Screen` and the app shell
-  draw. `WELL`, `FLOATING_FRAME` and `DIALOG_FRAME` are for cards that float over the page and
-  never go on a page.
+  grid of covers. `ROWS` splits rows by hairlines. Every row in a well takes `PAGE_SIDES`, never a
+  bare `px-5`, so it keeps 16px sides on a phone. `ROW_HOVER` tints a row under the pointer,
+  `ROW_CHOSEN` a chosen one, and `ROW_RULE` draws the rule down the start of a row that is
+  playing, chosen or open. `INSET_BOX` is a box of choices inside a form. `SCREEN_FRAME` and
+  `SCREEN_WELL` are the frame and the well that `Screen` and the app shell draw. `WELL`,
+  `FLOATING_FRAME` and `DIALOG_FRAME` are for cards that float over the page and never go on a
+  page.
+- Theme steps in `src/styles.css`, beside Tailwind's own: `text-md` (15px, titles of cards, nav
+  bars and groups), `text-2xs` (11px, figures, counts and keys), `text-3xs` (10px, captions under
+  the deck's figures and cue letters), `tracking-caps` and `tracking-figure` for the mono face,
+  `bezel` (5px, the frame round a well) for spacing, and `destructive-foreground` and
+  `success-foreground` for text on those fills. `pnpm style-drift` lists the styles that bypass
+  them.
+- Buttons in a group's rows are `size="sm"`, and per-item buttons in a list inside a row
+  `size="xs"`. Header actions and dialog and footer buttons keep the default size.
 - `Segmented` (`src/components/view-toggle.tsx`) is the one tab style: counts as mono figures
   and an orange underline. With `compact`, the icons stand in for the words on a narrow page.
-- Type in `src/lib/type-scale.ts`: `screenTitle`, `groupTitle` and `eyebrow`, the mono small
-  capitals over lists of places.
+- Type in `src/lib/type-scale.ts`: `screenTitle`, `groupTitle`, `eyebrow`, the mono small
+  capitals over lists of places, a chart or a sleeve, and `figureCaption`, the smaller small
+  capitals under the deck's figures. A row's name is `text-sm` and its sentence `text-xs`.
 
 ### Records and figures
 
