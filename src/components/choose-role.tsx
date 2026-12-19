@@ -1,9 +1,9 @@
 import { Archive, ArchiveRestore, ChevronRight, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { OneWayFacts } from "#/components/backup-view.tsx";
-import { FrameSection } from "#/components/frame.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { RestoreLibrary } from "#/components/restore.tsx";
+import { Group } from "#/components/screen.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { type SyncTarget, targetShortName } from "#/lib/api.ts";
 import { useChooseBackup, useDevice, useLibraryHome, useRestore } from "#/lib/queries.ts";
@@ -82,7 +82,7 @@ export function ChooseRole({
 	}
 	return (
 		<div className="space-y-3">
-			<FrameSection
+			<Group
 				title={`What is ${targetShortName(target)} for?`}
 				description="Nothing is copied until you choose."
 			>
@@ -122,7 +122,7 @@ export function ChooseRole({
 						onClick={() => setRestoring(true)}
 					/>
 				)}
-			</FrameSection>
+			</Group>
 			{backUp.isError && <ErrorLine>{String(backUp.error)}</ErrorLine>}
 		</div>
 	);

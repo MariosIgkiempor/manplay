@@ -7,8 +7,8 @@ import { HistoryList } from "#/components/history-list.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { MutationErrors } from "#/components/path-setting.tsx";
-import { PlaceFrame } from "#/components/place-page.tsx";
 import { RekordboxExportButton } from "#/components/rekordbox-view.tsx";
+import { Screen } from "#/components/screen.tsx";
 import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Fact, Facts, UiPath } from "#/components/ui/facts.tsx";
@@ -205,7 +205,7 @@ export function RekordboxPage() {
 	);
 
 	return (
-		<PlaceFrame
+		<Screen
 			header={
 				<DestinationHeader
 					section="gear"
@@ -266,6 +266,6 @@ export function RekordboxPage() {
 					)}
 				</Loaded>
 			)}
-		</PlaceFrame>
+		</Screen>
 	);
 }

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { ResizeHandle } from "#/components/resize-handle.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { useSplitSlot } from "#/context/split-slot.ts";
-import { CARD } from "#/lib/page-layout.ts";
+import { SCREEN_FRAME } from "#/lib/page-layout.ts";
 import { PAGE_MOTION_ATTRIBUTE } from "#/lib/page-transition.ts";
 import { usePaneWidth } from "#/lib/use-pane-width.ts";
 import { cn } from "#/lib/utils.ts";
@@ -36,7 +36,7 @@ export function FilesSplitCard({ children }: { children: ReactNode }) {
 			{...{ [PAGE_MOTION_ATTRIBUTE]: "pane" }}
 			style={sharing ? undefined : { width }}
 			className={cn(
-				CARD,
+				SCREEN_FRAME,
 				// Arrives the same way as the page beside it (`page-transition.ts`).
 				"relative flex flex-col [view-transition-name:pane]",
 				// flex-1 is a zero basis, as the page's card has: the two come out the same width.

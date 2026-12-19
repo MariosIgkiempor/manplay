@@ -17,10 +17,10 @@ import { type ReactNode, useId, useState } from "react";
 import { SettingLabel } from "#/components/destination-header.tsx";
 import { FailureList } from "#/components/failure-list.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
-import { FrameSection } from "#/components/frame.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { ProgressBar } from "#/components/progress-pill.tsx";
+import { Group } from "#/components/screen.tsx";
 import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
@@ -150,7 +150,7 @@ export function RestoreProgress({ view }: { view: RestoreView }) {
 	const { state } = view;
 	return (
 		<div className="space-y-3">
-			<FrameSection title="Restoring your library" wellClassName="px-4">
+			<Group title="Restoring your library" rowsClassName="px-4">
 				<SettingRow
 					label={
 						<span aria-live="polite">
@@ -175,7 +175,7 @@ export function RestoreProgress({ view }: { view: RestoreView }) {
 				{state.kind === "waitingForRestart" && (
 					<SongsRow counts={state.counts} placing="atRestart" />
 				)}
-			</FrameSection>
+			</Group>
 			{state.kind === "waitingForRestart" && state.counts.failed > 0 && (
 				<FailureList messages={state.counts.errors} total={state.counts.failed} />
 			)}
@@ -253,7 +253,7 @@ function RestoreForm({
 	};
 	const ready = root !== null && !start.isPending;
 	return (
-		<FrameSection title="Restore your library" description={ownerText(owner)} wellClassName="px-4">
+		<Group title="Restore your library" description={ownerText(owner)} rowsClassName="px-4">
 			<SettingRow
 				label={
 					<label htmlFor={copyId}>
@@ -321,7 +321,7 @@ function RestoreForm({
 					</Button>
 				)}
 			</FormFooter>
-		</FrameSection>
+		</Group>
 	);
 }
 
@@ -462,7 +462,7 @@ function AsideSongs({ target }: { target: SyncTarget }) {
 							count={found.length}
 							pageSearch
 						/>
-						<FrameSection
+						<Group
 							title="Replaced and removed songs"
 							count={aside.length}
 							description="Kept for 30 days. A song goes back to where it was."
@@ -477,7 +477,7 @@ function AsideSongs({ target }: { target: SyncTarget }) {
 									{(found.length - ASIDE_SHOWN).toLocaleString()} more. Search to find them.
 								</p>
 							)}
-						</FrameSection>
+						</Group>
 					</div>
 				);
 			}}
@@ -567,10 +567,10 @@ export function RestoredNotice({ onOpenTarget }: { onOpenTarget: (targetId: numb
 	}
 	const { restored, rejoin } = view;
 	return (
-		<FrameSection
+		<Group
 			title="Your library is restored"
 			description={`Database copy · ${copyLabel(restored.copyAt)}`}
-			wellClassName="px-4"
+			rowsClassName="px-4"
 			action={
 				<Button
 					size="sm"
@@ -605,7 +605,7 @@ export function RestoredNotice({ onOpenTarget }: { onOpenTarget: (targetId: numb
 					)}
 				</SettingRow>
 			)}
-		</FrameSection>
+		</Group>
 	);
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
-import { FieldRow } from "#/components/frame.tsx";
 import { ErrorLine } from "#/components/page.tsx";
+import { FieldRow } from "#/components/screen.tsx";
 import { MoreInfo } from "#/components/ui/facts.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { useDeviceName, useLibraryHome, useRenameLibrary } from "#/lib/queries.ts";

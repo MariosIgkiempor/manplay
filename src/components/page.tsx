@@ -1,53 +1,56 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import {
-	CircleCheck,
-	CircleSlash,
-	Inbox,
-	LoaderCircle,
-	RefreshCw,
-	SearchX,
-	TriangleAlert,
-} from "lucide-react";
+import { RefreshCw, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
-import { WellCard } from "#/components/frame.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
+import { Screen } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { NeedleSkip, SpinningRecord, TestPressing, Turntable } from "#/components/vinyl/states.tsx";
 import { openPrivacySettings } from "#/lib/api.ts";
 import { describeError } from "#/lib/errors.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
-import { PAGE_BODY, PAGE_SECTIONS, PAGE_WIDTH } from "#/lib/page-layout.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { cn } from "#/lib/utils.ts";
+import type { RecordLabel } from "#/lib/vinyl.ts";
 
 /**
- * A page with the shared header (title, figures, buttons, optional tabs) and its sections
- * below. No intro prose: what a control does belongs on the control.
+ * A screen with the shared header (title, figures, buttons, optional tabs) and its well below.
+ * No intro prose: what a control does belongs on the control.
  */
 export function Page({
 	title,
 	meta,
 	actions,
 	tabs,
+	record,
 	children,
-	wide = false,
+	className,
 }: {
 	title: string;
 	meta?: ReactNode;
 	actions?: ReactNode;
 	tabs?: ReactNode;
+	/** The label of the record in the header's corner: what the page is. */
+	record?: RecordLabel | undefined;
 	children: ReactNode;
-	/** Use the full width, for screens built around one big list. */
-	wide?: boolean;
+	/** For the well. */
+	className?: string | undefined;
 }) {
 	return (
-		<main>
-			<PageHeader title={title} meta={meta} actions={actions} tabs={tabs} />
-			<div className={cn("w-full", PAGE_SECTIONS, PAGE_BODY, !wide && PAGE_WIDTH)}>{children}</div>
-		</main>
+		<Screen
+			header={
+				<PageHeader title={title} meta={meta} actions={actions} tabs={tabs} record={record} />
+			}
+			className={className}
+		>
+			{children}
+		</Screen>
 	);
 }
 
-/** A titled part of a screen or panel, with an optional count and action. */
+/**
+ * A titled part of a panel (the side panel, a card), with an optional count and action. A screen's
+ * well uses `Group` instead.
+ */
 export function Section({
 	title,
 	count,
@@ -92,74 +95,68 @@ export function SectionHeading({
 	);
 }
 
-/** A bordered surface for a group of settings or a summary. */
-export function Panel({ children, className }: { children: ReactNode; className?: string }) {
-	return <WellCard wellClassName={cn("p-4", className)}>{children}</WellCard>;
-}
-
 /**
- * Why a place shows nothing, which picks its mark when the caller gives none:
- * - `empty`: nothing here yet.
- * - `search`: things exist, none match the search or filter.
- * - `gone`: the thing this page was about no longer exists.
- * - `loading`: still being read.
- * - `done`: nothing left to do, which is good news.
+ * Why a place shows nothing, which picks the record drawn above the words:
+ * - `empty`: nothing here yet. A test pressing slides out of a blank sleeve.
+ * - `search`: things exist, none match the search or filter. The needle skips.
+ * - `gone`: the thing this page was about no longer exists. The platter is bare.
+ * - `loading`: still being read. The turntable spins up.
+ * - `done`: nothing left to do, which is good news. The record runs out to a tick.
  */
 export type EmptyKind = "empty" | "search" | "gone" | "loading" | "done";
 
-const EMPTY_ICON: Record<EmptyKind, ReactNode> = {
-	empty: <Inbox />,
-	search: <SearchX />,
-	gone: <CircleSlash />,
-	loading: <LoaderCircle className="animate-spin motion-reduce:animate-none" />,
-	done: <CircleCheck className="text-success" />,
+const EMPTY_ART: Record<
+	EmptyKind,
+	(mark: { icon: ReactNode; query: string | undefined }) => ReactNode
+> = {
+	empty: ({ icon }) => <TestPressing icon={icon} />,
+	search: ({ query }) => <NeedleSkip query={query} />,
+	gone: () => <Turntable state="parked" />,
+	loading: ({ icon }) => <Turntable state="spinning-up" icon={icon} />,
+	done: () => <Turntable state="run-out" />,
 };
 
 /**
- * What to show where a page, panel or list has nothing: always the same shape, a mark, what is
- * missing in a few words, one plain sentence, and the way forward when there is one, in the app's
- * one card (`WellCard`).
+ * What to show where a page, panel or list has nothing: always the same shape, the kind's record,
+ * what is missing in a few words, one plain sentence, and the way forward when there is one. It
+ * sits straight in the well it stands in for, so a page keeps its shape when it is empty.
  */
 export function EmptyState({
 	kind = "empty",
 	icon,
+	query,
 	title,
 	children,
 	action,
-	bare = false,
 	className,
 }: {
 	kind?: EmptyKind;
-	/** A mark of the thing itself, in place of the kind's own. */
+	/** A mark of the thing itself, printed on the record's label. */
 	icon?: ReactNode;
+	/** What was searched for, by the needle of a `search` state. */
+	query?: string | undefined;
 	title: string;
 	children?: ReactNode;
 	action?: ReactNode;
-	/** Already inside a well (a list's own, a popup's): no card of its own. */
-	bare?: boolean;
 	className?: string | undefined;
 }) {
-	const body = (
+	return (
 		<div
 			role={kind === "loading" ? "status" : undefined}
-			className={cn("flex flex-col items-center gap-2 px-4 py-12 text-center", bare && className)}
+			className={cn("flex flex-col items-center gap-1.5 px-6 py-12 text-center", className)}
 		>
-			<div className="mb-1 text-muted-foreground/60 [&_svg:not([class*='size-'])]:size-6">
-				{icon ?? EMPTY_ICON[kind]}
-			</div>
-			<p className="font-medium text-sm">{title}</p>
+			<div className="mb-3">{EMPTY_ART[kind]({ icon, query })}</div>
+			<p className={typeScale.groupTitle}>{title}</p>
 			{children && <p className={cn(typeScale.description, "max-w-sm")}>{children}</p>}
-			{action && <div className="mt-2">{action}</div>}
+			{action && <div className="mt-3">{action}</div>}
 		</div>
 	);
-	// In the same card as the list it stands in for, so a page keeps its shape when it is empty.
-	return bare ? body : <WellCard className={cn("w-full", className)}>{body}</WellCard>;
 }
 
 /**
  * A page or step that could not be shown at all because reading it failed: the same shape as an
- * empty state, saying what went wrong in plain words (`describeError`), with Try again and any
- * other way on. A failed action on a page that does show uses `ErrorLine`, at the top of the page.
+ * empty state, over a warped record, saying what went wrong in plain words (`describeError`),
+ * with Try again and any other way on. A failed action on a page that does show uses `ErrorLine`, at the top of the page.
  */
 export function ErrorState({
 	what,
@@ -183,26 +180,26 @@ export function ErrorState({
 	const title = raw ? `Could not read ${what}` : described.title;
 	const detail = raw ? sentence(described.title) : described.detail;
 	return (
-		<div role="alert" data-hint={error}>
-			<EmptyState
-				icon={<TriangleAlert className="text-destructive" />}
-				title={title}
-				className={className}
-				action={
-					(onRetry ?? action) && (
-						<div className="flex items-center gap-2">
-							{onRetry && (
-								<Button size="sm" onClick={onRetry}>
-									<RefreshCw /> Try again
-								</Button>
-							)}
-							{action}
-						</div>
-					)
-				}
-			>
-				{detail}
-			</EmptyState>
+		<div
+			role="alert"
+			data-hint={error}
+			className={cn("flex flex-col items-center gap-1.5 px-6 py-12 text-center", className)}
+		>
+			<div className="mb-3">
+				<Turntable state="warped" />
+			</div>
+			<p className={typeScale.groupTitle}>{title}</p>
+			{detail && <p className={cn(typeScale.description, "max-w-sm")}>{detail}</p>}
+			{(onRetry ?? action) && (
+				<div className="mt-3 flex items-center gap-2">
+					{onRetry && (
+						<Button size="sm" onClick={onRetry}>
+							<RefreshCw /> Try again
+						</Button>
+					)}
+					{action}
+				</div>
+			)}
 		</div>
 	);
 }
@@ -292,11 +289,11 @@ export function ErrorLine({
 	);
 }
 
-/** Something is being fetched or worked on. Say what, in the present tense. */
+/** Something is being fetched or worked on, beside a small turning record. Say what, in the present tense. */
 export function LoadingLine({ children, className }: { children: ReactNode; className?: string }) {
 	return (
 		<output className={cn("flex items-center gap-2 text-muted-foreground text-sm", className)}>
-			<LoaderCircle className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
+			<SpinningRecord />
 			{children}
 		</output>
 	);

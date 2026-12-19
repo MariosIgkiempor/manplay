@@ -1,9 +1,9 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 import { EmptyState } from "#/components/page.tsx";
+import { Screen } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { describeError } from "#/lib/errors.ts";
-import { PAGE_BODY } from "#/lib/page-layout.ts";
 
 /**
  * A page that could not be shown, e.g. a link to a destination that no longer exists: what went
@@ -22,7 +22,7 @@ export function RouteError({ error }: { error: unknown }) {
 			}
 		: describeError(raw);
 	return (
-		<main className={PAGE_BODY}>
+		<Screen>
 			<EmptyState
 				icon={<TriangleAlert className="text-warning" />}
 				title={typeof title === "string" ? title : "This page could not be shown"}
@@ -39,6 +39,6 @@ export function RouteError({ error }: { error: unknown }) {
 			>
 				<span data-hint={raw}>{detail ?? "Something went wrong opening it."}</span>
 			</EmptyState>
-		</main>
+		</Screen>
 	);
 }

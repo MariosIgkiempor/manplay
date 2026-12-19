@@ -11,11 +11,10 @@ import {
 	useForgetAdded,
 } from "#/components/add-place.tsx";
 import { BrandIcon } from "#/components/brand-icon.tsx";
-import { FrameSection } from "#/components/frame.tsx";
 import { JoinLibraryDialog } from "#/components/join-library.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
-import { PlaceFrame } from "#/components/place-page.tsx";
+import { Group, Screen } from "#/components/screen.tsx";
 import { listSyncTargets } from "#/lib/api.ts";
 import { PAGE_ART } from "#/lib/page-layout.ts";
 import type { ShareIntent } from "#/lib/place-routes.ts";
@@ -69,8 +68,8 @@ function Pick({ intent, onFolder }: { intent: ShareIntent; onFolder: () => void 
 	const root = useLibraryRoot().data ?? null;
 	const { where, about } = WORDS[intent];
 	return (
-		<PlaceFrame header={<Heading intent={intent} />}>
-			<FrameSection title={where} description={about}>
+		<Screen header={<Heading intent={intent} />}>
+			<Group title={where} description={about}>
 				<PickService
 					onPick={(service) => void navigate({ to: "/remote/add", search: { intent, service } })}
 				/>
@@ -88,8 +87,8 @@ function Pick({ intent, onFolder }: { intent: ShareIntent; onFolder: () => void 
 						/>
 					</ul>
 				)}
-			</FrameSection>
-		</PlaceFrame>
+			</Group>
+		</Screen>
 	);
 }
 
@@ -143,10 +142,10 @@ export function AddRemotePage({
 					onFolder={() => setAsking({ place: { kind: "folder" }, added: null })}
 				/>
 			) : (
-				<PlaceFrame header={<Heading intent={intent} service={service} />}>
+				<Screen header={<Heading intent={intent} service={service} />}>
 					{problem !== null && <ErrorLine>{problem}</ErrorLine>}
 					<AddPlaceForm service={service} onAdded={(added) => void onAdded(added)} />
-				</PlaceFrame>
+				</Screen>
 			)}
 			{asking && (
 				<JoinLibraryDialog

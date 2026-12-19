@@ -2,9 +2,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { ListMusic, Sparkles, Tag } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
-import { FrameSection } from "#/components/frame.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
 import { ErrorLine } from "#/components/page.tsx";
+import { Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { type Clash, clashCombinePreview, type ItemKind, resolveClash } from "#/lib/api.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
@@ -187,13 +187,13 @@ export function ClashPanel() {
 		return null;
 	}
 	return (
-		<FrameSection
+		<Group
 			title={`Clashes · ${count}`}
 			description="Two items have the same name. Combine them, or rename one."
 		>
 			<div className="[--diff-inset:1rem] [&_section]:border-b-0">
 				<ClashList />
 			</div>
-		</FrameSection>
+		</Group>
 	);
 }

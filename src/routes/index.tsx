@@ -7,6 +7,7 @@ import { LibraryEmpty, LibraryList, LibrarySortMenu } from "#/components/library
 import { Loaded, SongsPlaceholder, TilesPlaceholder } from "#/components/loaded.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
 import { RestoreOnLibrary } from "#/components/restore.tsx";
+import { Screen } from "#/components/screen.tsx";
 import { SearchPalette } from "#/components/search-palette.tsx";
 import { ViewToggle } from "#/components/view-toggle.tsx";
 import { useDetail } from "#/context/detail-context.ts";
@@ -15,7 +16,7 @@ import { playlistTracks } from "#/lib/api.ts";
 import { groupArtists } from "#/lib/artists.ts";
 import { holdingSongs } from "#/lib/destination-role.ts";
 import { useLibrarySorts } from "#/lib/library-sorts.ts";
-import { PAGE_BODY, PAGE_SECTIONS } from "#/lib/page-layout.ts";
+import { PAGE_BODY, PAGE_SIDES } from "#/lib/page-layout.ts";
 import {
 	SCAN_KEY,
 	useLibraryRoot,
@@ -85,86 +86,91 @@ function Library() {
 	const libraryEmpty = root.isSuccess && tracks.isSuccess && tracks.data.length === 0;
 
 	return (
-		<main>
-			<PageHeader
-				title="Library"
-				titleHint={root.data ?? undefined}
-				actions={
-					hasRoot ? (
-						<HeaderMenu
-							entries={[
-								{
-									label: scanning ? "Scanning…" : "Rescan",
-									icon: <RefreshCw />,
-									hint: "Look for added, changed and removed files",
-									onSelect: () => scan.mutate("saved"),
-									disabled: scanning,
-								},
-							]}
-						/>
-					) : null
-				}
-				tabs={
-					libraryEmpty ? undefined : (
-						<ViewToggle
-							view={view}
-							onChange={setView}
-							counts={{ albums: albums.length, songs: visible.length, artists: artistCount }}
-						/>
-					)
-				}
-				search={
-					libraryEmpty ? undefined : (
-						<SearchPalette
-							pills={pills}
-							onPills={setPills}
-							text={search}
-							onText={setSearch}
-							trailing={<LibrarySortMenu view={view} sorts={sorts} segment />}
-						/>
-					)
-				}
-			/>
-			<div className={cn(PAGE_SECTIONS, PAGE_BODY)}>
+		<Screen
+			header={
+				<PageHeader
+					title="Library"
+					titleHint={root.data ?? undefined}
+					actions={
+						hasRoot ? (
+							<HeaderMenu
+								entries={[
+									{
+										label: scanning ? "Scanning…" : "Rescan",
+										icon: <RefreshCw />,
+										hint: "Look for added, changed and removed files",
+										onSelect: () => scan.mutate("saved"),
+										disabled: scanning,
+									},
+								]}
+							/>
+						) : null
+					}
+					tabs={
+						libraryEmpty ? undefined : (
+							<ViewToggle
+								view={view}
+								onChange={setView}
+								counts={{ albums: albums.length, songs: visible.length, artists: artistCount }}
+							/>
+						)
+					}
+					search={
+						libraryEmpty ? undefined : (
+							<SearchPalette
+								pills={pills}
+								onPills={setPills}
+								text={search}
+								onText={setSearch}
+								trailing={<LibrarySortMenu view={view} sorts={sorts} segment />}
+							/>
+						)
+					}
+				/>
+			}
+		>
+			<div className={cn(PAGE_SIDES, "pt-4 empty:hidden")}>
 				<RestoreOnLibrary
 					onOpenTarget={(targetId) =>
 						void navigate({ to: "/backups/$targetId", params: { targetId } })
 					}
 				/>
-				<Loaded
-					queries={[tracks, root]}
-					what="your library"
-					placeholder={
-						view === "songs" ? (
-							<SongsPlaceholder />
-						) : (
-							<TilesPlaceholder round={view === "artists"} />
-						)
-					}
-				>
-					{() =>
-						libraryEmpty && restoring ? null : libraryEmpty ? (
-							<LibraryEmpty
-								hasRoot={hasRoot}
-								scanning={scanning}
-								onPick={() => scan.mutate("pick")}
-								onRescan={() => scan.mutate("saved")}
-								onRestore={() => void navigate({ to: "/backups/add", search: { restore: true } })}
-							/>
-						) : (
-							<LibraryList
-								view={view}
-								albums={albums}
-								tracks={visible}
-								targetCount={targetCount}
-								sorts={sorts}
-								onOpen={(key) => detail.open({ kind: "album", key })}
-								onOpenArtist={(name) => detail.open({ kind: "artist", name })}
-							/>
-						)
-					}
-				</Loaded>
 			</div>
-		</main>
+			<Loaded
+				queries={[tracks, root]}
+				what="your library"
+				placeholder={
+					view === "songs" ? (
+						<SongsPlaceholder />
+					) : (
+						<div className={PAGE_BODY}>
+							<TilesPlaceholder round={view === "artists"} />
+						</div>
+					)
+				}
+			>
+				{() =>
+					libraryEmpty && restoring ? null : libraryEmpty ? (
+						<LibraryEmpty
+							hasRoot={hasRoot}
+							scanning={scanning}
+							onPick={() => scan.mutate("pick")}
+							onRescan={() => scan.mutate("saved")}
+							onRestore={() => void navigate({ to: "/backups/add", search: { restore: true } })}
+						/>
+					) : (
+						<LibraryList
+							view={view}
+							albums={albums}
+							tracks={visible}
+							targetCount={targetCount}
+							sorts={sorts}
+							onOpen={(key) => detail.open({ kind: "album", key })}
+							onOpenArtist={(name) => detail.open({ kind: "artist", name })}
+						/>
+					)
+				}
+			</Loaded>
+		</Screen>
 	);
 }

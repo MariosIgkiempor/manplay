@@ -19,7 +19,7 @@ import {
 	type Track,
 } from "#/lib/api.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
-import { PAGE_SECTIONS, WELL_ROWS } from "#/lib/page-layout.ts";
+import { ROWS } from "#/lib/page-layout.ts";
 import {
 	useAnalysisFailures,
 	useAnalysisSettings,
@@ -412,7 +412,7 @@ function Failures({
 			}
 		>
 			<Framed>
-				<ul {...LIST_GROUP} className={WELL_ROWS}>
+				<ul {...LIST_GROUP} className={ROWS}>
 					{shown.map((f) => {
 						const id = idOf(f.path);
 						return (
@@ -475,7 +475,7 @@ function AnalysisBody({
 	};
 
 	return (
-		<div {...LIST_GROUP} className={PAGE_SECTIONS}>
+		<div {...LIST_GROUP}>
 			<section {...LIST_GROUP} className="space-y-3">
 				<Meter counts={counts} running={running} progress={progress} />
 				<Figures counts={counts} failed={failures.length} />

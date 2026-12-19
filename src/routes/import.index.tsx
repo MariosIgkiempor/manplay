@@ -2,12 +2,12 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Download, FolderPlus, ImageDown, PowerOff, Rows3, Settings2 } from "lucide-react";
 import { useState } from "react";
 import { SettingLabel } from "#/components/destination-header.tsx";
-import { FrameSection } from "#/components/frame.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { ImportFolderRow, ImportFolderSettings } from "#/components/import-folder.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { type OverviewTab, OverviewTabs, PlaceSettingsGroup } from "#/components/place-page.tsx";
+import { Group } from "#/components/screen.tsx";
 import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
 import { StatusIcon } from "#/components/status-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -16,7 +16,6 @@ import { type ImportFolder, importActivitySource } from "#/lib/api.ts";
 import { activityEntries, mergedHistory } from "#/lib/history.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
 import { useActivities, useServices } from "#/lib/queries.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useAddImportFolder, useImportFolders, useUpdateImportFolder } from "#/lib/use-import.ts";
@@ -82,9 +81,9 @@ function ImportPage() {
 				what="import folders"
 				placeholder={
 					tab === "list" ? (
-						<FrameSection title="Folders" action={addButton("outline")}>
+						<Group title="Folders" action={addButton("outline")}>
 							<ListPlaceholder />
-						</FrameSection>
+						</Group>
 					) : undefined
 				}
 			>
@@ -101,11 +100,11 @@ function ImportPage() {
 								</EmptyState>
 							) : (
 								<div ref={moveFolders}>
-									<FrameSection title="Folders" action={addButton("outline")}>
+									<Group title="Folders" action={addButton("outline")}>
 										{folders.map((f) => (
 											<ImportFolderRow key={f.id} folder={f} />
 										))}
-									</FrameSection>
+									</Group>
 								</div>
 							))}
 						{tab === "history" && <ImportHistory folders={folders} />}
@@ -148,7 +147,7 @@ function ImportSettings({ folders }: { folders: readonly ImportFolder[] }) {
 	// A folder added or removed slides the others' settings into their new places.
 	const moveGroups = useListMotion();
 	return (
-		<div ref={moveGroups} className={PAGE_SECTIONS}>
+		<div ref={moveGroups}>
 			<SettingRows title="All folders">
 				<SettingRow
 					label={

@@ -25,7 +25,6 @@ import type { DeleteHold, FileRemoval, LibraryChange, LibraryChangeBatch } from 
 import { timeAgo } from "#/lib/format.ts";
 import { changedBy, changeFacts, changeTitle } from "#/lib/library-changes.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
 import {
 	useDecideDeletes,
 	useFileRemovals,
@@ -239,7 +238,7 @@ export function LibraryChanges() {
 				{(batches, { hold }, removals) => {
 					const waiting = hold !== null || removals.length > 0;
 					return (
-						<div ref={moveCards} className={PAGE_SECTIONS}>
+						<div ref={moveCards}>
 							<WaitingForChoice hold={hold} removals={removals} />
 							{batches.length > 0 ? <ChangeBatches batches={batches} /> : !waiting && <NoChanges />}
 						</div>

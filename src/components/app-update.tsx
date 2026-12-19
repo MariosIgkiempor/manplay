@@ -1,6 +1,6 @@
 import { Download, RefreshCw } from "lucide-react";
-import { FieldRow, FrameSection } from "#/components/frame.tsx";
 import { ErrorLine } from "#/components/page.tsx";
+import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useAppVersion, useInstallUpdate, useUpdateCheck } from "#/lib/updater.ts";
 
@@ -23,7 +23,7 @@ export function AppUpdate() {
 	}
 
 	return (
-		<FrameSection title="About">
+		<Group title="About">
 			<FieldRow
 				label={<span className="tabular-nums">dubpl8 {version.data ?? ""}</span>}
 				description={status}
@@ -48,7 +48,7 @@ export function AppUpdate() {
 					<ErrorLine>{String(install.error)}</ErrorLine>
 				</div>
 			)}
-		</FrameSection>
+		</Group>
 	);
 }
 
@@ -56,7 +56,7 @@ export function AppUpdate() {
 export function AppVersion() {
 	const version = useAppVersion();
 	return (
-		<FrameSection title="About">
+		<Group title="About">
 			<FieldRow
 				label={<span className="tabular-nums">dubpl8 {version.data ?? ""}</span>}
 				description="Updates come through TestFlight"
@@ -64,6 +64,6 @@ export function AppVersion() {
 			>
 				{null}
 			</FieldRow>
-		</FrameSection>
+		</Group>
 	);
 }

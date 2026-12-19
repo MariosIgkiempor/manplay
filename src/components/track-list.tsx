@@ -47,7 +47,7 @@ import {
 import { KEY_LIST_ATTRIBUTE, typingKey } from "#/lib/keyboard.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { camelot, formatBpm, keyName, normalizeKey } from "#/lib/musical-key.ts";
-import { FRAME, WELL_ROWS } from "#/lib/page-layout.ts";
+import { ROWS } from "#/lib/page-layout.ts";
 import { paintHandlers, useBrush, useInStroke } from "#/lib/paint-mode.ts";
 import { setPhonePlayer } from "#/lib/phone-player-open.ts";
 import { useDevice, useTracks } from "#/lib/queries.ts";
@@ -763,7 +763,7 @@ function TrackRow({
 				{...tourTarget("song-row")}
 				{...{ [GROW_CELL_ATTRIBUTE]: "", [GROW_OPENER_ATTRIBUTE]: "" }}
 				className={cn(
-					"group grid min-h-16 cursor-default items-center gap-3 px-3 py-1.5 text-sm outline-none transition-[color,background-color,opacity] duration-150 focus-visible:ring-1 focus-visible:ring-ring/70 focus-visible:ring-inset",
+					"group grid min-h-16 cursor-default items-center gap-3 px-5 py-1.5 text-sm outline-none transition-[color,background-color,opacity] duration-150 focus-visible:ring-1 focus-visible:ring-ring/70 focus-visible:ring-inset",
 					rowColumns(layout),
 					// Rows out of view skip layout and paint, so a long list opens and scrolls without
 					// drawing hundreds of rows nobody sees.
@@ -895,33 +895,31 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 	return (
 		<TrackOrderContext.Provider value={tracks.map((t) => t.id)}>
 			<div className="@container/list select-none">
-				{/* The app's one card, on a page and in the side panel alike: a frame round a well. */}
-				<div className={FRAME}>
-					<div
-						ref={listboxRef}
-						role="listbox"
-						aria-multiselectable
-						aria-label="Songs"
-						tabIndex={-1}
-						className={cn("outline-none", WELL_ROWS)}
-						onKeyDown={keys.onKeyDown}
-						{...{ [KEY_LIST_ATTRIBUTE]: "" }}
-					>
-						{page.shown.map((track, i) => (
-							<TrackRow
-								key={rowKey ? rowKey(track, i) : track.id}
-								track={track}
-								index={i}
-								selection={selection}
-								{...rest}
-								menuExtra={selectEntry}
-								layout={layout}
-								menuTracks={menuTracksFor(track)}
-								onPlay={() => player.play(tracks, i)}
-								carried={carried.has(track.id)}
-							/>
-						))}
-					</div>
+				{/* Rows to the edges of the well it is in, on a page and in the side panel alike. */}
+				<div
+					ref={listboxRef}
+					role="listbox"
+					aria-multiselectable
+					aria-label="Songs"
+					tabIndex={-1}
+					className={cn("outline-none", ROWS)}
+					onKeyDown={keys.onKeyDown}
+					{...{ [KEY_LIST_ATTRIBUTE]: "" }}
+				>
+					{page.shown.map((track, i) => (
+						<TrackRow
+							key={rowKey ? rowKey(track, i) : track.id}
+							track={track}
+							index={i}
+							selection={selection}
+							{...rest}
+							menuExtra={selectEntry}
+							layout={layout}
+							menuTracks={menuTracksFor(track)}
+							onPlay={() => player.play(tracks, i)}
+							carried={carried.has(track.id)}
+						/>
+					))}
 				</div>
 				<LoadMore more={page.more} onMore={page.loadMore} />
 				{touch && selection !== undefined && selection.selected.size > 0 && (

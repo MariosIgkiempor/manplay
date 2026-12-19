@@ -8,7 +8,7 @@ import { Button } from "#/components/ui/button.tsx";
 import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { tagsPreview } from "#/lib/api.ts";
 import { useExitGhost } from "#/lib/exit-ghost.ts";
-import { DIALOG_BACKDROP, DIALOG_FRAME, WELL, WELL_ROWS } from "#/lib/page-layout.ts";
+import { DIALOG_BACKDROP, DIALOG_FRAME, ROWS, WELL } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { type FieldSummary, type FileChanges, summarize } from "#/lib/tag-preview.ts";
 import { useGrowFromAction } from "#/lib/use-grow-from-action.ts";
@@ -162,7 +162,7 @@ function PerFile({ files }: { files: FileChanges[] }) {
 				<ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
 				Changes per song
 			</summary>
-			<ul className={`${WELL_ROWS} mt-2`}>
+			<ul className={`${ROWS} mt-2`}>
 				{files.slice(0, MAX_FILES).map((f) => (
 					<li key={f.path} className="px-3 py-2 text-xs">
 						<div className="flex items-baseline gap-2">

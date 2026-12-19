@@ -3,11 +3,11 @@ import { useNavigate } from "@tanstack/react-router";
 import { Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
-import { FrameSection } from "#/components/frame.tsx";
 import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
 import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { CollectionHeader } from "#/components/page-header.tsx";
+import { Group, Screen } from "#/components/screen.tsx";
 import {
 	HeaderSongSort,
 	SelectableTrackList,
@@ -20,9 +20,8 @@ import { deleteSmartPlaylist, type SmartListing, saveSmartPlaylist } from "#/lib
 import { exportNameOf } from "#/lib/export-name.ts";
 import { duration } from "#/lib/format.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { PAGE_BODY, PAGE_SECTIONS, PAGE_WIDTH } from "#/lib/page-layout.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useSetExportName, useTracks } from "#/lib/queries.ts";
-import { typeScale } from "#/lib/type-scale.ts";
 import { SMART_KEY, useSmartPreview } from "#/lib/use-smart.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -58,44 +57,50 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 	// Adding or removing a rule slides the rules after it, and the songs under them, into place.
 	const moveRules = useListMotion();
 	return (
-		<main>
-			<CollectionHeader
-				sort={<HeaderSongSort songs={songs.length} sort={sort} />}
-				title={playlist.name}
-				meta={
-					tracks.data &&
-					preview.data && (
-						<>
-							<span>
-								{songs.length} {songs.length === 1 ? "song" : "songs"}
-							</span>
-							{seconds >= 1 && <span>{duration(seconds)}</span>}
-						</>
-					)
-				}
-				tracks={sort.sorted}
-				fallbackIcon={<Sparkles className="size-10" />}
-				onRename={(name) => name.trim() && rename.mutate(name.trim())}
-				onDelete={() => setConfirming(true)}
-				menuExtra={jellyfinMenu}
-				exportName={exportNameOf("smart_playlist", playlist, playlist.name, exportName.mutate)}
-				sharing={
-					<SharingControl
-						item={{
-							kind: "smart_playlist",
-							id: playlist.id,
-							name: playlist.name,
-							scope: playlist.scope ?? "shared",
-						}}
-					/>
-				}
-			/>
-			<div ref={moveRules} className={cn(PAGE_SECTIONS, PAGE_BODY)}>
+		<Screen
+			header={
+				<CollectionHeader
+					sort={<HeaderSongSort songs={songs.length} sort={sort} />}
+					title={playlist.name}
+					meta={
+						tracks.data &&
+						preview.data && (
+							<>
+								<span>
+									{songs.length} {songs.length === 1 ? "song" : "songs"}
+								</span>
+								{seconds >= 1 && <span>{duration(seconds)}</span>}
+							</>
+						)
+					}
+					tracks={sort.sorted}
+					onRename={(name) => name.trim() && rename.mutate(name.trim())}
+					onDelete={() => setConfirming(true)}
+					menuExtra={jellyfinMenu}
+					exportName={exportNameOf("smart_playlist", playlist, playlist.name, exportName.mutate)}
+					sharing={
+						<SharingControl
+							item={{
+								kind: "smart_playlist",
+								id: playlist.id,
+								name: playlist.name,
+								scope: playlist.scope ?? "shared",
+							}}
+						/>
+					}
+				/>
+			}
+		>
+			<div ref={moveRules}>
 				{[rename, destroy, exportName].map(
-					(m) => m.isError && <ErrorLine key={m.submittedAt}>{String(m.error)}</ErrorLine>,
+					(m) =>
+						m.isError && (
+							<ErrorLine key={m.submittedAt} className={cn(PAGE_SIDES, "py-3")}>
+								{String(m.error)}
+							</ErrorLine>
+						),
 				)}
-				<FrameSection
-					className={PAGE_WIDTH}
+				<Group
 					title="Rules"
 					description={
 						<Facts label="Songs join and leave as you tag and analyze them.">
@@ -103,12 +108,11 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 						</Facts>
 					}
 				>
-					<div className="p-4">
+					<div className="px-5 py-4">
 						<SmartRulesEditor playlist={playlist} />
 					</div>
-				</FrameSection>
-				<section className="space-y-3">
-					<h2 className={typeScale.sectionTitle}>Songs</h2>
+				</Group>
+				<section aria-label="Songs" className="border-hairline border-t">
 					<Loaded queries={[tracks, preview]} what="its songs" placeholder={<SongsPlaceholder />}>
 						{() =>
 							songs.length === 0 ? (
@@ -147,6 +151,6 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 					</Facts>
 				</ConfirmDialog>
 			)}
-		</main>
+		</Screen>
 	);
 }

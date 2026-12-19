@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FrameSection } from "#/components/frame.tsx";
+import { Group } from "#/components/screen.tsx";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -20,14 +20,14 @@ export function SettingRows({
 	className?: string;
 }) {
 	return (
-		<FrameSection
+		<Group
 			title={title}
 			icon={icon}
 			description={description}
-			wellClassName={cn("px-4", className)}
+			rowsClassName={cn("px-4", className)}
 		>
 			{children}
-		</FrameSection>
+		</Group>
 	);
 }
 

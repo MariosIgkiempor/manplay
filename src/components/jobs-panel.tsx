@@ -18,7 +18,7 @@ import {
 } from "#/lib/jobs.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { FRAME, WELL, WELL_ROWS } from "#/lib/page-layout.ts";
+import { ROWS, WELL } from "#/lib/page-layout.ts";
 import { useNow } from "#/lib/use-now.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -67,7 +67,7 @@ function RunningJob({ job, now }: { job: Job; now: EpochMs }) {
 	const earlier = job.done - job.doneAtStart - shown.length;
 	const analysing = job.kind === "analysis";
 	return (
-		<section aria-label={job.title} className={FRAME}>
+		<section aria-label={job.title}>
 			<header className="flex min-h-8 items-center gap-2 px-3 py-1">
 				<Loader className="size-3.5 shrink-0 animate-spin text-primary motion-reduce:animate-none" />
 				<h2 className="min-w-0 flex-1 truncate font-medium text-sm">{job.title}</h2>
@@ -176,7 +176,7 @@ export function JobsPanel() {
 					<RunningJob key={job.id} job={job} now={now} />
 				))}
 				{jobs.finished.length > 0 && (
-					<section ref={moveRows} {...LIST_EDGE} aria-label="Finished" className={FRAME}>
+					<section ref={moveRows} {...LIST_EDGE} aria-label="Finished">
 						<header className="flex min-h-8 items-center gap-2 px-3 py-1">
 							<h2 className="min-w-0 flex-1 truncate font-medium text-sm">Finished</h2>
 							<Button variant="ghost" size="xs" onClick={clearFinished}>
@@ -184,7 +184,7 @@ export function JobsPanel() {
 								Clear
 							</Button>
 						</header>
-						<ul {...LIST_EDGE} className={WELL_ROWS}>
+						<ul {...LIST_EDGE} className={ROWS}>
 							{jobs.finished.map((job) => (
 								<FinishedJob key={`${job.id}@${job.finishedAt}`} job={job} now={now} />
 							))}

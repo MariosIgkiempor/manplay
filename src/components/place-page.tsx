@@ -4,57 +4,13 @@ import { ArrowLeft, ArrowRight, History, Settings2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
 import type { PlaceTab } from "#/components/destination-header.tsx";
-import { FrameFooterSlot } from "#/components/form-frame.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState } from "#/components/page.tsx";
+import { Screen } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
-import { FrameFooterContext } from "#/context/frame-footer.ts";
-import { PAGE_BODY, PAGE_SECTIONS, PAGE_WIDTH } from "#/lib/page-layout.ts";
 import type { PlaceSection } from "#/lib/places.ts";
 import { cn } from "#/lib/utils.ts";
-
-/**
- * A source's, Backup's or drive's page: its header across the top and what is under it, scrolling
- * together, so the header folds away to its tabs as on every page. By default the rest sits in the
- * page's width; `flush` hands it the whole width, for screens with their own layout and pinned bars
- * (a drive's library browser, a sync review), which pin below the header's tabs
- * (`--pinned-header`). Otherwise a `FormFooter` anywhere in it pins to the page's foot.
- */
-export function PlaceFrame({
-	header,
-	children,
-	flush = false,
-}: {
-	header: ReactNode;
-	children: ReactNode;
-	flush?: boolean;
-}) {
-	const [footer, setFooter] = useState<HTMLElement | null>(null);
-	return (
-		// Positioned, so a switch's hidden input scrolls with it instead of lengthening the page behind.
-		<main className="relative flex h-full min-h-0 flex-col overflow-y-auto overscroll-contain">
-			{header}
-			{flush ? (
-				<div className="flex flex-1 flex-col">{children}</div>
-			) : (
-				<>
-					<FrameFooterContext.Provider value={footer}>
-						<div className={cn(PAGE_WIDTH, PAGE_SECTIONS, "flex-1", PAGE_BODY)}>{children}</div>
-					</FrameFooterContext.Provider>
-					{/* A form's buttons, pinned to the page's foot while what is above them scrolls. */}
-					<FrameFooterSlot
-						onSlot={setFooter}
-						className={cn(
-							PAGE_WIDTH,
-							"sticky bottom-0 z-20 shrink-0 border-hairline border-t bg-background pr-4 pb-2 pl-3",
-						)}
-					/>
-				</>
-			)}
-		</main>
-	);
-}
 
 /** Where a page whose thing is gone leads back to: the list it was in. */
 const BACK: Record<PlaceSection, { to: "/import" | "/backups" | "/usb"; label: string }> = {
@@ -87,7 +43,7 @@ export function PlaceGone({
 }) {
 	const back = BACK[section];
 	return (
-		<main className={PAGE_BODY}>
+		<Screen>
 			<Loaded queries={[read]} what={what}>
 				{() => (
 					<EmptyState
@@ -104,7 +60,7 @@ export function PlaceGone({
 					</EmptyState>
 				)}
 			</Loaded>
-		</main>
+		</Screen>
 	);
 }
 
@@ -137,7 +93,7 @@ export function PlacePage({
 	const [tab, setTab] = useState<PlaceTab | "main">(main ? "main" : "history");
 	const content = { main: main?.content, history, settings }[tab];
 	return (
-		<PlaceFrame
+		<Screen
 			header={header(
 				<Segmented
 					ruled={false}
@@ -155,7 +111,7 @@ export function PlacePage({
 			<div className={cn(!enabled && "opacity-50")} inert={!enabled}>
 				{content}
 			</div>
-		</PlaceFrame>
+		</Screen>
 	);
 }
 

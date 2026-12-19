@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { DeviceNameRow } from "#/components/device-settings.tsx";
-import { FieldRow, FrameSection } from "#/components/frame.tsx";
+import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useRemoteLibrary } from "#/lib/use-remote-library.ts";
 
@@ -9,7 +9,7 @@ import { useRemoteLibrary } from "#/lib/use-remote-library.ts";
 export function RemoteLibraryLink() {
 	const library = useRemoteLibrary();
 	return (
-		<FrameSection title="Devices">
+		<Group title="Devices">
 			<DeviceNameRow />
 			<FieldRow
 				label="Remote Library"
@@ -23,6 +23,6 @@ export function RemoteLibraryLink() {
 					{library ? "Open" : "Share a library…"} <ArrowRight />
 				</Button>
 			</FieldRow>
-		</FrameSection>
+		</Group>
 	);
 }

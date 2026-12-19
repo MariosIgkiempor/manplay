@@ -4,7 +4,7 @@ import { EmptyState } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { FRAME, WELL_ROWS } from "#/lib/page-layout.ts";
+import { ROWS } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -68,7 +68,7 @@ export function ProblemList({
 	const moveRows = useListMotion();
 	return (
 		// The app's one card: the title on the frame's lip, the rows in its well.
-		<section ref={moveRows} {...LIST_EDGE} aria-label={title} className={FRAME}>
+		<section ref={moveRows} {...LIST_EDGE} aria-label={title}>
 			<header className="flex min-h-8 items-center gap-2 px-3 py-1">
 				<h2 className="flex min-w-0 flex-1 items-baseline gap-2">
 					<span className="truncate font-medium text-sm">{title}</span>
@@ -78,7 +78,7 @@ export function ProblemList({
 				</h2>
 				{action}
 			</header>
-			<ul {...LIST_EDGE} className={WELL_ROWS}>
+			<ul {...LIST_EDGE} className={ROWS}>
 				{children}
 			</ul>
 		</section>
@@ -275,9 +275,9 @@ export function ReviewSheet({
 /** A group of diff lines under a small heading: one song's copies, one folder's files. */
 export function DiffGroup({ title, children }: { title: ReactNode; children: ReactNode }) {
 	return (
-		<div className={FRAME}>
+		<div>
 			<div className="truncate px-3 pt-1 pb-1.5 font-medium text-xs">{title}</div>
-			<div className={WELL_ROWS}>{children}</div>
+			<div className={ROWS}>{children}</div>
 		</div>
 	);
 }
