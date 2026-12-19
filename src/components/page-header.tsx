@@ -322,6 +322,37 @@ export function PageHeader({
 const META =
 	"flex min-w-0 items-center gap-x-2.5 truncate font-mono text-[0.71875rem] text-muted-foreground tracking-[0.04em] tabular-nums [&>*+*]:before:mr-2.5 [&>*+*]:before:inline-block [&>*+*]:before:size-[5px] [&>*+*]:before:-translate-y-px [&>*+*]:before:rounded-full [&>*+*]:before:bg-primary [&>*+*]:before:align-middle";
 
+/** The Sleeve header's first line: a mark, a crumb, the title and its figures. */
+function SleeveTitle({
+	art,
+	kind,
+	titleIcon,
+	title,
+	meta,
+}: {
+	art: ReactNode;
+	kind: ReactNode;
+	titleIcon: ReactNode;
+	title: ReactNode;
+	meta: ReactNode;
+}) {
+	return (
+		<div className="flex min-w-0 items-baseline gap-3 pr-24">
+			{shows(art) && <span className="flex shrink-0 self-center">{art}</span>}
+			{shows(kind) && (
+				<span className="flex shrink-0 items-center gap-1.5 self-center text-muted-foreground text-sm [&_svg]:size-3.5">
+					{kind}
+					<ChevronRight aria-hidden="true" className="text-muted-foreground/50" />
+				</span>
+			)}
+			{shows(titleIcon) && <span className="flex shrink-0 self-center">{titleIcon}</span>}
+			<div className="min-w-12 shrink [&>h1]:truncate">{title}</div>
+			{/* The figures are the first thing to go in a narrow page. */}
+			{shows(meta) && <div className={cn(META, "shrink-[99] @max-xl/main:hidden")}>{meta}</div>}
+		</div>
+	);
+}
+
 /**
  * A screen's header, the same on every page ("Sleeve"): the title in the wordmark's type with its
  * figures beside it in the mono face, split by small dots; under them the tabs, with their counts,
@@ -357,38 +388,35 @@ function SleeveHeader({
 	children: ReactNode;
 }) {
 	const tools = shows(search) || shows(badge) || shows(actions);
+	const row = shows(tabs) || tools;
 	return (
-		<header className="relative shrink-0 overflow-hidden pt-3.5 pr-2 pl-4 max-sm:px-4 max-sm:pt-4 sm:-mx-bezel sm:pl-5">
-			<div className="flex min-w-0 items-baseline gap-3 pr-24">
-				{shows(art) && <span className="flex shrink-0 self-center">{art}</span>}
-				{shows(kind) && (
-					<span className="flex shrink-0 items-center gap-1.5 self-center text-muted-foreground text-sm [&_svg]:size-3.5">
-						{kind}
-						<ChevronRight aria-hidden="true" className="text-muted-foreground/50" />
-					</span>
-				)}
-				{shows(titleIcon) && <span className="flex shrink-0 self-center">{titleIcon}</span>}
-				<div className="min-w-12 shrink [&>h1]:truncate">{title}</div>
-				{/* The figures are the first thing to go in a narrow page. */}
-				{shows(meta) && <div className={cn(META, "shrink-[99] @max-xl/main:hidden")}>{meta}</div>}
-			</div>
+		<header
+			className={cn(
+				"relative shrink-0 overflow-hidden pt-3.5 pr-2 pl-4 max-sm:px-4 max-sm:pt-4 sm:-mx-bezel sm:pl-5",
+				!row && !shows(below) && "pb-3.5",
+			)}
+		>
+			<SleeveTitle art={art} kind={kind} titleIcon={titleIcon} title={title} meta={meta} />
 			{shows(children) && <div className="pt-2.5 pr-24">{children}</div>}
-			{/* As tall as the buttons, so every page's well starts at the same height. */}
-			<div className="mt-3 flex min-h-9.5 flex-wrap items-end gap-x-4 gap-y-1">
-				<div className="min-w-0 flex-1">{tabs}</div>
-				{tools && (
-					// Clear of the record in the corner.
-					<div className="mb-1 ml-auto flex shrink-0 items-center gap-1.5 sm:mr-[4.5rem] has-[[data-search-open]]:min-w-64">
-						{shows(search) && (
-							<div className="flex min-w-fit max-w-md flex-1 items-center justify-end">
-								{search}
-							</div>
-						)}
-						{badge}
-						{shows(actions) && <ButtonGroup>{actions}</ButtonGroup>}
-					</div>
-				)}
-			</div>
+			{/* As tall as the buttons, so pages with tabs or buttons start their wells level. A page
+			    with neither has no row, rather than an empty band under its title. */}
+			{row && (
+				<div className="mt-3 flex min-h-9.5 flex-wrap items-end gap-x-4 gap-y-1">
+					<div className="min-w-0 flex-1">{tabs}</div>
+					{tools && (
+						// Clear of the record in the corner.
+						<div className="mb-1 ml-auto flex shrink-0 items-center gap-1.5 sm:mr-[4.5rem] has-[[data-search-open]]:min-w-64">
+							{shows(search) && (
+								<div className="flex min-w-fit max-w-md flex-1 items-center justify-end">
+									{search}
+								</div>
+							)}
+							{badge}
+							{shows(actions) && <ButtonGroup>{actions}</ButtonGroup>}
+						</div>
+					)}
+				</div>
+			)}
 			{shows(below) && <div className="pt-1 pb-2">{below}</div>}
 			<Disc
 				label={record}
