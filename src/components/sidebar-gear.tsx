@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Eject, FolderOpen, Loader2, Trash2, Usb } from "lucide-react";
+import { ArrowRight, Eject, FolderOpen, Trash2, Usb } from "lucide-react";
 import { BrandGlyph } from "#/components/brand-icon.tsx";
 import { RowMenu } from "#/components/menu.tsx";
 import { GroupHeading, SectionLabel } from "#/components/sidebar-parts.tsx";
@@ -13,6 +13,7 @@ import {
 	useRowMatch,
 } from "#/components/sidebar-row.ts";
 import { ChildRow } from "#/components/sidebar-sync.tsx";
+import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { type UsbDrive, usbEject, usbReveal } from "#/lib/api.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
@@ -72,11 +73,7 @@ function EjectButton({
 				eject.isPending && "opacity-100",
 			)}
 		>
-			{eject.isPending ? (
-				<Loader2 className="animate-spin motion-reduce:animate-none" />
-			) : (
-				<Eject />
-			)}
+			{eject.isPending ? <BeatLoader /> : <Eject />}
 		</button>
 	);
 }
