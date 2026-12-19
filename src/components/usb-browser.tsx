@@ -40,6 +40,7 @@ import {
 	usbEditPlaylists,
 } from "#/lib/api.ts";
 import { duration } from "#/lib/format.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { freeName, moveTargets, playlistTree, usbAsTracks, within } from "#/lib/usb-library.ts";
 import { cn } from "#/lib/utils.ts";
@@ -144,7 +145,7 @@ export function UsbBrowser({
 			style={{ "--filter-height": `${filterHeight}px` } as CSSProperties}
 		>
 			{edit.isError && (
-				<div className="shrink-0 px-6 pt-3">
+				<div className={cn("shrink-0 pt-3", PAGE_SIDES)}>
 					<ErrorLine>{String(edit.error)}</ErrorLine>
 				</div>
 			)}
@@ -152,7 +153,10 @@ export function UsbBrowser({
 				// Pinned under the tabs too; the playlists pin under it (`--filter-height`).
 				<div
 					ref={filterRef}
-					className="sticky top-[var(--pinned-header,0px)] z-10 border-hairline border-b bg-background px-6 py-2.5"
+					className={cn(
+						"sticky top-[var(--pinned-header,0px)] z-10 border-hairline border-b bg-background py-2.5",
+						PAGE_SIDES,
+					)}
 				>
 					{filter}
 				</div>
@@ -181,7 +185,7 @@ export function UsbBrowser({
 						/>
 					</div>
 				</div>
-				<div className="min-w-0 flex-1 px-6 pt-5 pb-6 max-sm:w-full">
+				<div className={cn("min-w-0 flex-1 pt-5 pb-6 max-sm:w-full", PAGE_SIDES)}>
 					<SongsView
 						mount={mount}
 						songs={tracks}

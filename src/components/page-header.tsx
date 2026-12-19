@@ -19,7 +19,7 @@ import { groupAlbums } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
 import { type ExportNameProp, exportNameMenuLabel } from "#/lib/export-name.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
-import { PAGE_ART } from "#/lib/page-layout.ts";
+import { PAGE_ART, PAGE_SIDES } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Four album covers in a grid, one cover when fewer albums exist, or `fallback` for none. */
@@ -138,7 +138,7 @@ function HeaderTitle({
 const VARIANTS = {
 	/** A full page: the band runs edge to edge under the page's own padding. */
 	page: {
-		band: "border-hairline border-b px-6 pt-5",
+		band: `border-hairline border-b ${PAGE_SIDES} pt-5`,
 		bottom: "pb-4",
 		gap: "gap-4",
 		title: "text-xl",
@@ -413,7 +413,10 @@ function CompactHeader({
 	return (
 		<header
 			ref={ref}
-			className="sticky top-0 z-30 shrink-0 border-hairline border-b bg-background px-6"
+			className={cn(
+				"sticky top-0 z-30 shrink-0 border-hairline border-b bg-background",
+				PAGE_SIDES,
+			)}
 		>
 			{/* Where and what, then the buttons; they drop under a long title instead of squeezing it. */}
 			<div className={cn("flex min-h-12 flex-wrap items-center gap-x-4", hasTabs && "pt-1")}>

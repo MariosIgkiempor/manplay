@@ -27,7 +27,7 @@ import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { placeName } from "#/lib/library-place.ts";
-import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
+import { PAGE_SECTIONS, PAGE_SIDES } from "#/lib/page-layout.ts";
 import type { RemoteTab } from "#/lib/place-routes.ts";
 import {
 	useDevice,
@@ -229,7 +229,9 @@ function Joined({
 			}
 		>
 			{syncNow.isError && (
-				<ErrorLine className={flush ? "px-6 py-3" : undefined}>{String(syncNow.error)}</ErrorLine>
+				<ErrorLine className={flush ? `py-3 ${PAGE_SIDES}` : undefined}>
+					{String(syncNow.error)}
+				</ErrorLine>
 			)}
 			{tab === "sync" && (
 				<RemoteSync place={library.place} review={review} onReviewDone={() => onGo("sync")} />
