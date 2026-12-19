@@ -3,7 +3,7 @@ import { Check, Play, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Page } from "#/components/page.tsx";
 import { RestoreOffer } from "#/components/restore.tsx";
-import { SettingRows } from "#/components/setting-row.tsx";
+import { Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { landTick } from "#/lib/celebrate-motion.ts";
@@ -104,7 +104,7 @@ function GettingStartedPage() {
 			<RestoreOffer
 				onRestore={() => void navigate({ to: "/backups/add", search: { restore: true } })}
 			/>
-			<SettingRows>
+			<Group title="Chapters" titleHidden>
 				{CHAPTERS.map((chapter, index) => (
 					<ChapterRow
 						key={chapter.id}
@@ -115,7 +115,7 @@ function GettingStartedPage() {
 						landed={landed}
 					/>
 				))}
-			</SettingRows>
+			</Group>
 		</Page>
 	);
 }
@@ -144,11 +144,11 @@ function ChapterRow({
 	}, [landing]);
 	const built = chapterIsBuilt(chapter.id);
 	return (
-		<div ref={row} className="flex min-h-14 items-center gap-3 py-2">
+		<div ref={row} className="flex min-h-14 items-center gap-3 px-5 py-2">
 			<span
 				ref={tick}
 				className={cn(
-					"grid size-6 shrink-0 place-items-center rounded-full text-xs tabular-nums",
+					"grid size-6 shrink-0 place-items-center rounded-full font-mono text-xs tabular-nums",
 					done ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
 				)}
 			>

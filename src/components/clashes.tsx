@@ -180,7 +180,7 @@ function ClashList() {
 	);
 }
 
-/** The clashes in a frame of their own. Nothing when there are none. */
+/** The clashes as a group of their own. Nothing when there are none. */
 export function ClashPanel() {
 	const count = useClashes().data?.length ?? 0;
 	if (count === 0) {
@@ -188,10 +188,11 @@ export function ClashPanel() {
 	}
 	return (
 		<Group
-			title={`Clashes · ${count}`}
+			title="Clashes"
+			count={count}
 			description="Two items have the same name. Combine them, or rename one."
 		>
-			<div className="[--diff-inset:1rem] [&_section]:border-b-0">
+			<div className="[--diff-inset:1.25rem] [&_li:last-child]:border-b-0 [&_section]:border-b-0">
 				<ClashList />
 			</div>
 		</Group>
