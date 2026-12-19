@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ListMusic, ListX, X } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
 import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { CollectionHeader } from "#/components/page-header.tsx";
+import { PlaylistSleeve } from "#/components/playlist-sleeve.tsx";
 import { Screen } from "#/components/screen.tsx";
 import {
 	HeaderSongSort,
@@ -73,6 +74,8 @@ function PlaylistPage() {
 	const jellyfinMenu = useJellyfinMenu(playlist ? { kind: "playlist", id: playlist.id } : null);
 	const seconds = list.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
 	const sort = useSongSort(list, "Playlist order");
+	// Each song keeps its side number from the playlist's order, however the list is sorted.
+	const places = useMemo(() => new Map(list.map((t, i) => [t.id, i])), [list]);
 
 	return (
 		<Screen
@@ -128,40 +131,44 @@ function PlaylistPage() {
 								Right-click songs in the library to add them.
 							</EmptyState>
 						) : (
-							<SelectableTrackList
-								tracks={list}
-								listOrder="Playlist order"
-								sort={sort.sort}
-								onSortChange={sort.setSort}
-								hideSortMenu
-								menuExtra={(ts) => [
-									{
-										label:
-											ts.length === 1
-												? "Remove from playlist"
-												: `Remove ${ts.length} from playlist`,
-										icon: <ListX />,
-										destructive: true,
-										onSelect: () => remove.mutate(ts.map((t) => t.id)),
-									},
-								]}
-								renderAction={(t) => (
-									// Shown on hover or focus, so a long playlist is not a column of "Remove".
-									<Button
-										variant="ghost"
-										size="icon-sm"
-										aria-label={`Remove ${t.title} from playlist`}
-										data-hint="Remove from playlist"
-										className="text-muted-foreground opacity-0 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
-										onClick={(e) => {
-											e.stopPropagation();
-											remove.mutate([t.id]);
-										}}
-									>
-										<X />
-									</Button>
-								)}
-							/>
+							<>
+								<PlaylistSleeve name={title} songs={list} shown={sort.sorted} />
+								<SelectableTrackList
+									tracks={list}
+									placeOf={(t) => places.get(t.id)}
+									listOrder="Playlist order"
+									sort={sort.sort}
+									onSortChange={sort.setSort}
+									hideSortMenu
+									menuExtra={(ts) => [
+										{
+											label:
+												ts.length === 1
+													? "Remove from playlist"
+													: `Remove ${ts.length} from playlist`,
+											icon: <ListX />,
+											destructive: true,
+											onSelect: () => remove.mutate(ts.map((t) => t.id)),
+										},
+									]}
+									renderAction={(t) => (
+										// Shown on hover or focus, so a long playlist is not a column of "Remove".
+										<Button
+											variant="ghost"
+											size="icon-sm"
+											aria-label={`Remove ${t.title} from playlist`}
+											data-hint="Remove from playlist"
+											className="text-muted-foreground opacity-0 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
+											onClick={(e) => {
+												e.stopPropagation();
+												remove.mutate([t.id]);
+											}}
+										>
+											<X />
+										</Button>
+									)}
+								/>
+							</>
 						)
 					}
 				</Loaded>
