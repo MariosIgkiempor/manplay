@@ -13,11 +13,11 @@ import {
 	Tag,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { WellCard } from "#/components/frame.tsx";
 import { HeldRemovals } from "#/components/held-removals.tsx";
 import { LibraryHistoryList } from "#/components/library-history-list.tsx";
 import { Loaded } from "#/components/loaded.tsx";
-import { EmptyState, ErrorLine, Page, Section } from "#/components/page.tsx";
+import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
+import { Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
@@ -75,7 +75,7 @@ function BatchRow({ batch }: { batch: LibraryChangeBatch }) {
 	const more = batch.changes.length - shown.length;
 	const left = undo.data?.skipped ?? 0;
 	return (
-		<div className="space-y-2 px-4 py-3">
+		<div className="space-y-2 px-5 py-3">
 			<div className="flex items-center gap-2">
 				<div className="min-w-0 flex-1 truncate text-sm">
 					<span className="font-medium">{changedBy(batch.by)}</span>{" "}
@@ -136,7 +136,7 @@ function HeldDeletions({ hold }: { hold: DeleteHold }) {
 	const decide = useDecideDeletes();
 	const rest = hold.count - hold.names.length;
 	return (
-		<WellCard wellClassName="space-y-3 px-4 py-4">
+		<div className="space-y-3 px-5 py-4">
 			<div>
 				<p className="font-medium text-sm">
 					{changedBy(hold.by)} deleted {hold.count.toLocaleString()} tags and playlists
@@ -175,7 +175,7 @@ function HeldDeletions({ hold }: { hold: DeleteHold }) {
 				</ConfirmButton>
 			</div>
 			{decide.isError && <ErrorLine>{String(decide.error)}</ErrorLine>}
-		</WellCard>
+		</div>
 	);
 }
 
@@ -189,10 +189,10 @@ export function WaitingForChoice({
 }) {
 	return (
 		(hold !== null || removals.length > 0) && (
-			<Section title="Waiting for your choice">
+			<Group title="Waiting for you">
 				{hold && <HeldDeletions hold={hold} />}
 				<HeldRemovals removals={removals} />
-			</Section>
+			</Group>
 		)
 	);
 }
@@ -200,13 +200,11 @@ export function WaitingForChoice({
 /** What other devices changed, one entry per sync, newest first, each with Undo. */
 export function ChangeBatches({ batches }: { batches: LibraryChangeBatch[] }) {
 	return (
-		<Section title="Last 30 days">
-			<WellCard rows>
-				{batches.map((batch) => (
-					<BatchRow key={batch.id} batch={batch} />
-				))}
-			</WellCard>
-		</Section>
+		<Group title="Last 30 days" description="What other devices changed, with Undo">
+			{batches.map((batch) => (
+				<BatchRow key={batch.id} batch={batch} />
+			))}
+		</Group>
 	);
 }
 
