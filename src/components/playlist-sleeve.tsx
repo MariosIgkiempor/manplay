@@ -8,14 +8,17 @@ import { groupAlbums } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
-import { FIGURE, sideNumber } from "#/lib/vinyl.ts";
+import { FIGURE } from "#/lib/vinyl.ts";
 
 /** Each song's BPM as a list shows it, rounded; null where it is not known. */
 const bpmOf = (t: Track): number | null => (t.bpm === null ? null : Math.round(t.bpm));
 
-/** The sides a set of `count` songs takes, numbered four to a side: "Side A", "Sides A–E". */
+/**
+ * The sides a set of `count` songs takes, four to a side: "Side A", "Sides A–E". A set longer than
+ * the alphabet says A–Z, where `sideNumber` starts again at A.
+ */
 function sidesOf(count: number): string {
-	const last = sideNumber(count - 1).slice(0, 1);
+	const last = String.fromCharCode(65 + Math.min(25, Math.floor((count - 1) / 4)));
 	return last === "A" ? "Side A" : `Sides A–${last}`;
 }
 
@@ -49,13 +52,9 @@ function BpmFlow({ bpms, playing }: { bpms: readonly (number | null)[]; playing:
 	const path = points
 		.map((p, i) => (p === null ? "" : `${points[i - 1] ? "L" : "M"}${p.x} ${p.y}`))
 		.join(" ");
-	const known = bpms.filter((b) => b !== null);
+	// The range and both ends are said in words above it, so a screen reader skips the drawing.
 	return (
-		<div
-			role="img"
-			aria-label={`BPM through the playlist: ${known.join(", ")}`}
-			className="relative mt-4 h-11 text-primary"
-		>
+		<div aria-hidden="true" className="relative mt-4 h-11 text-primary">
 			<svg
 				aria-hidden="true"
 				viewBox="0 0 100 100"
@@ -79,7 +78,6 @@ function BpmFlow({ bpms, playing }: { bpms: readonly (number | null)[]; playing:
 							<span
 								// biome-ignore lint/suspicious/noArrayIndexKey: a song's place in the set is its key here.
 								key={i}
-								aria-hidden="true"
 								className={cn(
 									"absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-current",
 									i === playing ? "size-2.5 ring-2 ring-well" : "size-1.5",
