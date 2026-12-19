@@ -24,7 +24,8 @@ const STORED = {
 	repeat: { key: "manplay.player.repeat", schema: z.enum(REPEATS) },
 } as const satisfies { [K in keyof PlayerSettings]: { key: string; schema: z.ZodType } };
 
-function storage(): Storage | null {
+/** This device's localStorage, or null where the page may not use it. */
+export function storage(): Storage | null {
 	try {
 		return typeof localStorage === "undefined" ? null : localStorage;
 	} catch {

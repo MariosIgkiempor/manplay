@@ -1,3 +1,4 @@
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import {
 	type ReactNode,
 	useCallback,
@@ -17,11 +18,18 @@ import type { Track } from "#/lib/api.ts";
 import { type AudioEngine, nextIndex, type Repeat } from "#/lib/audio-engine.ts";
 import { NativeAudioEngine } from "#/lib/native-audio-engine.ts";
 import {
+	type Restored,
+	readStoredPosition,
+	readStoredQueue,
+	restored,
+	SessionSaver,
+} from "#/lib/player-session.ts";
+import {
 	type PlayerSettings,
 	readPlayerSettings,
 	savePlayerSetting,
 } from "#/lib/player-settings.ts";
-import { useDevice } from "#/lib/queries.ts";
+import { tracksQuery, useDevice } from "#/lib/queries.ts";
 import {
 	moved,
 	type Placed,
@@ -35,14 +43,43 @@ import {
 import { useMediaSession } from "#/lib/use-media-session.ts";
 import { WebAudioEngine } from "#/lib/web-audio-engine.ts";
 
+/**
+ * Puts back the queue the player was left with on this device, paused where it was. The songs
+ * come from the library as the query cache has it; when the library cannot be listed, nothing is
+ * put back and nothing is said. Settles with what was put back, or null.
+ */
+async function restoreQueue(
+	engine: AudioEngine,
+	queryClient: QueryClient,
+	signal: AbortSignal,
+): Promise<Restored | null> {
+	const stored = readStoredQueue();
+	const position = readStoredPosition();
+	if (stored === null) {
+		return null;
+	}
+	const tracks = await queryClient.fetchQuery(tracksQuery).catch(() => null);
+	if (tracks === null || signal.aborted) {
+		return null;
+	}
+	const back = restored(stored, position, new Map(tracks.map((track) => [track.id, track])));
+	if (back === null) {
+		return null;
+	}
+	return (await engine.restore(back.queue, back.index, back.at)) ? back : null;
+}
+
 function EngineProvider({
 	engine,
 	settings,
+	restoring,
 	children,
 }: {
 	engine: AudioEngine;
 	/** How the player was left, read once when the engine was made. */
 	settings: PlayerSettings;
+	/** The queue as it was left being put back; settles with what was, or null. */
+	restoring: Promise<Restored | null>;
 	children: ReactNode;
 }) {
 	const state = useSyncExternalStore(engine.subscribe, engine.getState, engine.getState);
@@ -57,6 +94,32 @@ function EngineProvider({
 	/** The queue as it was before shuffle mixed it, to put it back; null when not shuffled. */
 	const source = useRef<readonly Track[] | null>(null);
 	const current = state.queue[state.index] ?? null;
+
+	// What is stored is kept until the queue has been put back from it, so the empty player at
+	// launch cannot wipe it first; then the player is stored as it stands, and on every change.
+	useEffect(() => {
+		let saver: SessionSaver | null = null;
+		let live = true;
+		const save = () => saver?.saw(engine.getState(), engine.getReportedTime(), source.current);
+		const leave = () => saver?.leaving(engine.getState(), engine.getReportedTime());
+		const unsubscribe = engine.subscribe(save);
+		window.addEventListener("pagehide", leave);
+		void restoring.then((back) => {
+			if (!live) {
+				return;
+			}
+			if (back !== null) {
+				source.current = back.source;
+			}
+			saver = new SessionSaver();
+			save();
+		});
+		return () => {
+			live = false;
+			unsubscribe();
+			window.removeEventListener("pagehide", leave);
+		};
+	}, [engine, restoring]);
 
 	const setVolume = useCallback(
 		(next: number) => {
@@ -193,7 +256,12 @@ function MediaKeys() {
 /** Plays songs, with the engine this device has, set as the player was left on this device. */
 export function PlayerProvider({ children }: { children: ReactNode }) {
 	const { player } = useDevice();
-	const [made, setMade] = useState<{ engine: AudioEngine; settings: PlayerSettings } | null>(null);
+	const queryClient = useQueryClient();
+	const [made, setMade] = useState<{
+		engine: AudioEngine;
+		settings: PlayerSettings;
+		restoring: Promise<Restored | null>;
+	} | null>(null);
 	useEffect(() => {
 		const settings = readPlayerSettings();
 		const engine =
@@ -201,9 +269,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 				? new NativeAudioEngine()
 				: new WebAudioEngine(settings.muted ? 0 : settings.volume);
 		engine.setRepeat(settings.repeat);
-		setMade({ engine, settings });
-		return () => engine.dispose();
-	}, [player]);
+		const stop = new AbortController();
+		const restoring = restoreQueue(engine, queryClient, stop.signal).catch(() => null);
+		setMade({ engine, settings, restoring });
+		return () => {
+			stop.abort();
+			engine.dispose();
+		};
+	}, [player, queryClient]);
 	if (made === null) {
 		return null;
 	}

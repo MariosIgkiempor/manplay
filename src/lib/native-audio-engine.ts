@@ -31,6 +31,8 @@ export class NativeAudioEngine implements AudioEngine {
 	private unlisten: (() => void) | null = null;
 	private disposed = false;
 	private readonly ticking: ReturnType<typeof setInterval>;
+	/** Settles once a system player that outlived the page has been picked up, or found idle. */
+	private readonly pickedUp: Promise<void>;
 
 	readonly getState = this.store.getState;
 	readonly getReportedTime = this.store.getReportedTime;
@@ -48,7 +50,7 @@ export class NativeAudioEngine implements AudioEngine {
 			})
 			.catch(() => undefined);
 		// A page opened again while a song plays picks up where the player is.
-		systemPlayer
+		this.pickedUp = systemPlayer
 			.state()
 			.then((state) => (state.queue.length > 0 ? this.hear(state) : undefined))
 			.catch(() => undefined);
@@ -67,6 +69,16 @@ export class NativeAudioEngine implements AudioEngine {
 		if (queue[index]?.path !== this.store.current()?.path) {
 			void this.start(queue, index, false);
 		}
+	}
+
+	async restore(queue: readonly Track[], index: number, at: Seconds): Promise<boolean> {
+		await this.pickedUp;
+		const busy = this.store.current() !== null || this.asked !== null;
+		if (this.disposed || busy || queue[index] === undefined) {
+			return false;
+		}
+		void this.start(queue, index, false, at);
+		return true;
 	}
 
 	setQueue(queue: readonly Track[], index: number): void {
@@ -122,7 +134,13 @@ export class NativeAudioEngine implements AudioEngine {
 		this.unlisten?.();
 	}
 
-	private async start(queue: readonly Track[], index: number, play: boolean): Promise<void> {
+	/** Loads `queue[index]` at `from` seconds, or where the start point puts it when not given. */
+	private async start(
+		queue: readonly Track[],
+		index: number,
+		play: boolean,
+		from?: Seconds,
+	): Promise<void> {
 		const track = queue[index];
 		if (track === undefined) {
 			return;
@@ -131,9 +149,9 @@ export class NativeAudioEngine implements AudioEngine {
 		const request = this.requests;
 		this.asked = { id: track.id, request };
 		const duration = (track.durationMs ?? 0) / 1000;
-		this.place(0);
+		this.place(from ?? 0);
 		this.store.change({ queue, index, playing: false, duration, error: null });
-		const at = await this.startOf(track, duration);
+		const at = from ?? (await this.startOf(track, duration));
 		if (request !== this.requests) {
 			return;
 		}

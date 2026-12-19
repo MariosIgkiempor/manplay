@@ -89,6 +89,26 @@ describe("NativeAudioEngine", () => {
 		engine.dispose();
 	});
 
+	it("puts a queue back paused where it was left, not at the start point", async () => {
+		const engine = new NativeAudioEngine();
+		engine.setStartPoint(() => 30);
+		await expect(engine.restore(QUEUE, 1, 75)).resolves.toBe(true);
+		expect(engine.getState()).toMatchObject({ queue: QUEUE, index: 1, playing: false });
+		expect(engine.getReportedTime()).toBe(75);
+		await settle();
+		expect(player.play).toHaveBeenCalledWith(QUEUE, 1, 75, false);
+		engine.dispose();
+	});
+
+	it("puts nothing back when the system's player already holds a queue", async () => {
+		player.state.mockResolvedValue(heard({ index: 2, position: 40 }));
+		const engine = new NativeAudioEngine();
+		await expect(engine.restore(QUEUE, 0, 75)).resolves.toBe(false);
+		expect(player.play).not.toHaveBeenCalled();
+		expect(engine.getState()).toMatchObject({ index: 2, playing: true });
+		engine.dispose();
+	});
+
 	it("starts a song the player went on to by itself where the page wants it", async () => {
 		const engine = new NativeAudioEngine();
 		engine.setStartPoint((track) => track.id * 10);

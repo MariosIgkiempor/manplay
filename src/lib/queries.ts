@@ -1,4 +1,5 @@
 import {
+	queryOptions,
 	type UseQueryResult,
 	useInfiniteQuery,
 	useMutation,
@@ -157,12 +158,6 @@ import { type TagReach, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { undoCoverChange, undoTagWrite } from "#/lib/undo-entries.ts";
 import { TRACK_ANALYSIS_KEY } from "#/lib/use-track-analysis.ts";
 
-/**
- * Every song in the library. It is read once and kept: each change the app makes (an edit, a
- * scan, a sync, an import) marks it stale, and only then is it read again. Reading it on every
- * page that shows songs meant moving and checking the whole library again each time. It is still
- * read again when the window comes back, for changes made to the files outside the app.
- */
 /** Whether a newer dubpl8 set up the library, read once: it cannot change while the app runs. */
 export function useNewerLibrary() {
 	return useQuery({
@@ -197,13 +192,21 @@ export function useDevice(): Device {
 	return useDeviceQuery().data ?? COMPUTER;
 }
 
+/**
+ * Every song in the library. It is read once and kept: each change the app makes (an edit, a
+ * scan, a sync, an import) marks it stale, and only then is it read again. Reading it on every
+ * page that shows songs meant moving and checking the whole library again each time. It is still
+ * read again when the window comes back, for changes made to the files outside the app.
+ */
+export const tracksQuery = queryOptions({
+	queryKey: ["tracks"],
+	queryFn: listTracks,
+	staleTime: Number.POSITIVE_INFINITY,
+	refetchOnWindowFocus: "always",
+});
+
 export function useTracks() {
-	return useQuery({
-		queryKey: ["tracks"],
-		queryFn: listTracks,
-		staleTime: Number.POSITIVE_INFINITY,
-		refetchOnWindowFocus: "always",
-	});
+	return useQuery(tracksQuery);
 }
 
 /** A library tag's full path, `Genre/House`. */

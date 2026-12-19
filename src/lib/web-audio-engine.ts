@@ -19,6 +19,10 @@ export class WebAudioEngine implements AudioEngine {
 	private startPoint: StartPoint | null = null;
 	/** Counts songs loaded, so one overtaken while its address was looked up gives way. */
 	private loads = 0;
+	/** The load whose song the element holds; the one before keeps playing until the next arrives. */
+	private sourced = 0;
+	/** A load put back at launch, which starts where it was left instead of at the start point. */
+	private resumeAt: { load: number; at: Seconds } | null = null;
 
 	readonly getState = this.store.getState;
 	readonly getReportedTime = this.store.getReportedTime;
@@ -32,7 +36,13 @@ export class WebAudioEngine implements AudioEngine {
 		on("pause", () => this.store.change({ playing: false }));
 		// A new source stops the old one without a pause event; a song loaded to edit stays still.
 		on("emptied", () => this.store.change({ playing: false }));
-		on("timeupdate", () => this.store.report(this.audio.currentTime));
+		// The song before, still playing while the next one's address is looked up, is not this one;
+		// nor is the start of a song put back at launch, before it has been moved to where it was left.
+		on("timeupdate", () => {
+			if (this.sourced === this.loads && this.resumeAt?.load !== this.loads) {
+				this.store.report(this.audio.currentTime);
+			}
+		});
 		on("loadedmetadata", () => this.loaded());
 		on("ended", () => this.ended());
 		on("error", () => this.failed());
@@ -62,6 +72,18 @@ export class WebAudioEngine implements AudioEngine {
 		this.store.change({ queue, index });
 		this.open(false);
 		this.prefetchNext();
+	}
+
+	restore(queue: readonly Track[], index: number, at: Seconds): Promise<boolean> {
+		if (this.store.current() !== null || queue[index] === undefined) {
+			return Promise.resolve(false);
+		}
+		this.store.change({ queue, index });
+		this.open(false);
+		this.resumeAt = { load: this.loads, at };
+		this.store.report(at);
+		this.prefetchNext();
+		return Promise.resolve(true);
 	}
 
 	setQueue(queue: readonly Track[], index: number): void {
@@ -151,10 +173,12 @@ export class WebAudioEngine implements AudioEngine {
 		}
 		this.loads += 1;
 		const load = this.loads;
+		this.store.report(0);
 		this.store.change({ error: null });
 		trackUrl(track)
 			.then((src) => {
 				if (load === this.loads) {
+					this.sourced = load;
 					this.audio.src = src;
 					if (play) {
 						this.resume();
@@ -179,8 +203,18 @@ export class WebAudioEngine implements AudioEngine {
 	}
 
 	private loaded(): void {
-		this.store.change({ duration: this.audio.duration });
-		this.startAtPick();
+		const { audio } = this;
+		this.store.change({ duration: audio.duration });
+		const resume = this.resumeAt;
+		this.resumeAt = null;
+		if (resume?.load !== this.loads) {
+			this.startAtPick();
+		} else if (resume.at > 0 && resume.at < audio.duration) {
+			audio.currentTime = resume.at;
+		} else {
+			// Left at its start, or past the end of the song as it is now: it waits at its start.
+			this.store.report(audio.currentTime);
+		}
 	}
 
 	/** Moves to where the page wants the loaded song to start, once it has said. */

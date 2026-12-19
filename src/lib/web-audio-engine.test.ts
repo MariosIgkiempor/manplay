@@ -65,6 +65,43 @@ describe("WebAudioEngine", () => {
 		expect(engine.getState().playing).toBe(false);
 	});
 
+	it("puts a queue back paused where it was left, and starts the next song at the start point", async () => {
+		const engine = new WebAudioEngine(1);
+		engine.setStartPoint(() => 30);
+		await expect(engine.restore(QUEUE, 2, 75)).resolves.toBe(true);
+		expect(engine.getReportedTime()).toBe(75);
+		await settle();
+		audio.dispatchEvent(new Event("loadedmetadata"));
+		await settle();
+		expect(audio).toMatchObject({ src: "url:/3.mp3", currentTime: 75 });
+		expect(engine.getState()).toMatchObject({ index: 2, playing: false });
+		engine.play(QUEUE, 0);
+		await settle();
+		audio.dispatchEvent(new Event("loadedmetadata"));
+		await settle();
+		expect(audio).toMatchObject({ src: "url:/1.mp3", currentTime: 30 });
+	});
+
+	it("puts nothing back over a song already loaded", async () => {
+		const engine = new WebAudioEngine(1);
+		engine.play(QUEUE, 0);
+		await expect(engine.restore(QUEUE, 2, 75)).resolves.toBe(false);
+		await settle();
+		expect(audio.src).toBe("url:/1.mp3");
+		expect(engine.getState()).toMatchObject({ index: 0, playing: true });
+	});
+
+	it("does not show the position of the song before as the next one's", async () => {
+		const engine = new WebAudioEngine(1);
+		engine.play(QUEUE, 0);
+		await settle();
+		trackUrl.mockReturnValueOnce(new Promise(() => undefined));
+		engine.next();
+		audio.currentTime = 120;
+		audio.dispatchEvent(new Event("timeupdate"));
+		expect(engine.getReportedTime()).toBe(0);
+	});
+
 	it("gives way when a later song is asked for while an address is looked up", async () => {
 		const engine = new WebAudioEngine(1);
 		let answerFirst: (url: string) => void = vi.fn();

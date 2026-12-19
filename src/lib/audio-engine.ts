@@ -71,6 +71,13 @@ export interface AudioEngine {
 	play(queue: readonly Track[], index: number): void;
 	/** Replaces the queue without playing; a song already loaded stays. */
 	load(queue: readonly Track[], index: number): void;
+	/**
+	 * Loads `queue[index]` without playing, at `at` seconds instead of where the start point would
+	 * put it: the queue as it was left, at launch. Does nothing when a song is already loaded or
+	 * asked for (someone pressed play first, or on the iPhone the system player outlived the page).
+	 * Settles once it has decided; true when it loaded the queue.
+	 */
+	restore(queue: readonly Track[], index: number, at: Seconds): Promise<boolean>;
 	/** Changes the songs around the one playing. */
 	setQueue(queue: readonly Track[], index: number): void;
 	resume(): void;
