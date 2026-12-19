@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { type MutationState, useMutationState, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { JobsContext } from "#/context/jobs-context.ts";
 import {
@@ -8,9 +8,12 @@ import {
 	onRestoreStatus,
 	onSongFetchProgress,
 	onSyncProgress,
+	onUsbExportProgress,
 	onWaveformProgress,
 	type RestoreView,
 	targetName,
+	type UsbExportProgress,
+	type UsbExportReport,
 	type WaveformProgress,
 } from "#/lib/api.ts";
 import {
@@ -18,15 +21,27 @@ import {
 	backupJobId,
 	clearFinished,
 	dropJob,
+	exportFailure,
+	exportOutcome,
 	finishJob,
 	finishKinds,
 	type JobsState,
 	jobId,
 	NO_JOBS,
+	scanOutcome,
+	startJob,
 	syncJobId,
 } from "#/lib/jobs.ts";
-import { BACKUPS_KEY, RESTORE_KEY, useSyncTargets } from "#/lib/queries.ts";
+import {
+	BACKUPS_KEY,
+	RESTORE_KEY,
+	SCAN_KEY,
+	type ScanMode,
+	type ScanResult,
+	useSyncTargets,
+} from "#/lib/queries.ts";
 import { useAnalysisProgress } from "#/lib/use-analysis-progress.ts";
+import { USB_EXPORT_KEY } from "#/lib/use-usb.ts";
 
 /** Show new analysis results in the lists every this many files. */
 const ANALYSIS_REFRESH_EVERY = 10;
@@ -40,6 +55,17 @@ const syncTitle = (name: string | undefined, automatic: boolean) =>
 		: name === undefined
 			? "Sync"
 			: `Sync to ${name}`;
+
+/**
+ * The steps of an export to a drive that count nothing worth showing, by what the jobs card says
+ * the export is on. The others count songs and name the song.
+ */
+const EXPORT_STEP: Partial<Record<UsbExportProgress["phase"], string>> = {
+	analyzing: "Beat grids and waveforms",
+	writing: "Writing the library",
+	folders: "Filling the playlist folders",
+	libraries: "Writing the other DJ libraries",
+};
 
 /** Subscribes to a backend event for as long as the provider is mounted. */
 function useEvent<T>(
@@ -227,6 +253,83 @@ export function JobsProvider({ children }: { children: ReactNode }) {
 			void queryClient.invalidateQueries({ queryKey: ["tracks"] });
 		}
 	});
+
+	// A read of the music folder sends no progress: its job runs from the press to the answer.
+	const scan = useMutationState({
+		filters: { mutationKey: SCAN_KEY },
+		select: (m) => m.state as MutationState<ScanResult | null, Error, ScanMode | undefined>,
+	}).at(-1);
+	useEffect(() => {
+		// A pick waits on the folder picker before it reads anything, so only rereads are a job.
+		if (scan?.variables !== "saved" && scan?.variables !== "changed") {
+			return;
+		}
+		const id = jobId("scan");
+		const now = Date.now();
+		if (scan.status === "pending") {
+			setJobs((state) => startJob(state, { id, kind: "scan", title: "Your music folder" }, now));
+		} else if (scan.status === "success" && scan.data) {
+			const { songs, change } = scan.data;
+			setJobs((state) => finishJob(state, id, now, { ...scanOutcome(songs, change), failed: 0 }));
+		} else {
+			// The status bar says why a read failed.
+			setJobs((state) => dropJob(state, id));
+		}
+	}, [scan]);
+
+	const usbExport = useMutationState({
+		filters: { mutationKey: USB_EXPORT_KEY },
+		select: (m) => ({
+			run: m.state as MutationState<UsbExportReport, Error, void>,
+			drive: (m.options.meta as { drive?: string } | undefined)?.drive ?? "the drive",
+		}),
+	}).at(-1);
+	const exportDrive = useRef("the drive");
+	exportDrive.current = usbExport?.drive ?? "the drive";
+	useEvent(onUsbExportProgress, (p) => {
+		const id = jobId("usbExport");
+		const step = EXPORT_STEP[p.phase];
+		setJobs((state) =>
+			applyReport(
+				state,
+				{
+					id,
+					kind: "usbExport",
+					title: `Export to ${exportDrive.current}`,
+					done: step === undefined ? p.done : 0,
+					total: step === undefined ? p.total : 0,
+					failed: 0,
+					current: step ?? p.current,
+				},
+				Date.now(),
+			),
+		);
+	});
+	useEffect(() => {
+		if (usbExport === undefined || usbExport.run.status === "idle") {
+			return;
+		}
+		const { run, drive } = usbExport;
+		const id = jobId("usbExport");
+		const now = Date.now();
+		if (run.status === "pending") {
+			// In the bar from the press, before the first step reports.
+			setJobs((state) =>
+				startJob(state, { id, kind: "usbExport", title: `Export to ${drive}` }, now),
+			);
+			return;
+		}
+		setJobs((state) =>
+			finishJob(
+				state,
+				id,
+				now,
+				run.status === "success" && run.data
+					? exportOutcome(drive, run.data)
+					: exportFailure(drive, String(run.error)),
+			),
+		);
+	}, [usbExport]);
 
 	const analysis = useAnalysisProgress();
 	useEffect(() => {

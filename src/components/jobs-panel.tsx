@@ -40,7 +40,21 @@ const ITEM: Record<JobKind, string> = {
 	songFetch: "song",
 	waveformUpload: "waveform",
 	waveformDownload: "waveform",
+	scan: "file",
+	usbExport: "song",
 };
+
+/** What a job is doing while it has no count: before its first, or in a step that counts nothing. */
+function uncounted(job: Job): string {
+	switch (job.kind) {
+		case "scan":
+			return "Looking for added, changed and removed files";
+		case "usbExport":
+			return "Writing to the drive";
+		default:
+			return "Getting ready…";
+	}
+}
 
 /** "1 song", "12 files": what a job's items are, counted. */
 function items(job: Pick<Job, "kind">, n: number): string {
@@ -91,19 +105,23 @@ function RunningJob({ job, now }: { job: Job; now: EpochMs }) {
 			</header>
 			<div className={cn(WELL, "space-y-2 px-3 py-2.5")}>
 				<div className="flex items-baseline justify-between gap-3 text-sm tabular-nums">
-					<span>
-						{job.total > 0 ? `${job.done} of ${items(job, job.total)}` : "Getting ready…"}
-					</span>
-					<span className="text-muted-foreground text-xs">{percentDone(job)}%</span>
+					<span>{job.total > 0 ? `${job.done} of ${items(job, job.total)}` : uncounted(job)}</span>
+					{job.total > 0 && (
+						<span className="text-muted-foreground text-xs">{percentDone(job)}%</span>
+					)}
 				</div>
 				<ProgressBar done={job.done} total={job.total} className="w-full" />
 				<p className="flex flex-wrap gap-x-3 text-muted-foreground text-xs tabular-nums">
-					<span>{items(job, remainingItems(job))} left</span>
-					<span>
-						{left === null
-							? "Working out the time left…"
-							: `About ${duration(seconds(left))} to go`}
-					</span>
+					{job.total > 0 && (
+						<>
+							<span>{items(job, remainingItems(job))} left</span>
+							<span>
+								{left === null
+									? "Working out the time left…"
+									: `About ${duration(seconds(left))} to go`}
+							</span>
+						</>
+					)}
 					<span>Running {duration(seconds(elapsed(job, now)))}</span>
 					{job.failed > 0 && <span className="text-warning">{job.failed} failed so far</span>}
 				</p>
@@ -145,8 +163,14 @@ function FinishedJob({ job, now }: { job: Job; now: EpochMs }) {
 			<div className="min-w-0 flex-1">
 				<p className="truncate text-sm">{job.title}</p>
 				<p className="flex flex-wrap gap-x-3 text-muted-foreground text-xs tabular-nums">
-					<span>{items(job, job.total - job.failed)} done</span>
-					{failed && <span className="text-warning">{job.failed} failed</span>}
+					{job.outcome ? (
+						<span className={cn(failed && "text-warning")}>{job.outcome.detail}</span>
+					) : (
+						<>
+							<span>{items(job, job.total - job.failed)} done</span>
+							{failed && <span className="text-warning">{job.failed} failed</span>}
+						</>
+					)}
 					<span>took {duration(seconds(elapsed(job, now)))}</span>
 					{job.finishedAt !== null && <span>{timeAgo(job.finishedAt / 1000, now)}</span>}
 				</p>

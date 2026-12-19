@@ -4,6 +4,8 @@ import {
 	backupJobId,
 	clearFinished,
 	dropJob,
+	exportFailure,
+	exportOutcome,
 	FINISHED_KEPT,
 	FINISHED_SHOWN_MS,
 	finishJob,
@@ -13,6 +15,7 @@ import {
 	jobId,
 	NO_JOBS,
 	percentDone,
+	scanOutcome,
 	statusEntries,
 	statusSummary,
 	syncJobId,
@@ -233,5 +236,55 @@ describe("statusSummary", () => {
 	])("shows %s", (_name, entries, expected) => {
 		const summary = statusSummary(entries);
 		expect(summary && { key: summary.shown.key, more: summary.more }).toEqual(expected);
+	});
+});
+
+describe("a job that ends with its own words", () => {
+	const scanning: JobReport = {
+		id: jobId("scan"),
+		kind: "scan",
+		title: "Your music folder",
+		done: 0,
+		total: 0,
+		failed: 0,
+		current: null,
+	};
+
+	it("shows them in the status bar instead of a count", () => {
+		const state = finishJob(run([[scanning, 0]]), jobId("scan"), 500, {
+			...scanOutcome(114, { added: 2, gone: 1 }),
+			failed: 0,
+		});
+		const [entry] = statusEntries(state, 600);
+		expect(entry?.outcome).toBe("Music folder read: 2 new songs, 1 song gone");
+		expect(state.finished[0]?.outcome?.detail).toBe("2 new songs, 1 song gone, 114 songs in all");
+	});
+
+	it.each([
+		["nothing changed", { added: 0, gone: 0 }, "Music folder read: nothing added or removed"],
+		["no list to compare with", null, "Music folder read: 114 songs"],
+	])("says when %s", (_name, change, pill) => {
+		expect(scanOutcome(114, change).pill).toBe(pill);
+	});
+
+	it("counts an export's failures as the job's", () => {
+		const report = { copied: 6, alreadyThere: 36, playlists: 4, failed: [{}, {}] };
+		const outcome = exportOutcome("DJ STICK", report);
+		expect(outcome).toEqual({
+			pill: "Exported to DJ STICK: 6 songs copied, 2 failed",
+			detail: "6 songs copied, 36 already there, 4 playlists, 2 failed",
+			failed: 2,
+		});
+		const exporting: JobReport = { ...scanning, id: jobId("usbExport"), kind: "usbExport" };
+		const state = finishJob(run([[exporting, 0]]), jobId("usbExport"), 500, outcome);
+		expect(state.finished[0]?.failed).toBe(2);
+	});
+
+	it("reads as failed when an export stops with an error", () => {
+		expect(exportFailure("DJ STICK", "The drive was unplugged")).toEqual({
+			pill: "Export to DJ STICK failed",
+			detail: "The drive was unplugged",
+			failed: 1,
+		});
 	});
 });
