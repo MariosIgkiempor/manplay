@@ -159,7 +159,7 @@ function CueMarks({ cues, length }: { cues: readonly Cue[]; length: number }) {
 				style={{ left: `min(${(cue.start / length) * 100}%, 100% - 2px)`, background }}
 			>
 				<span
-					className="absolute top-0 left-0 rounded-xs px-[3px] font-mono font-semibold text-3xs text-black/85 leading-3"
+					className="absolute top-0 left-0 rounded-xs px-0.75 font-mono font-semibold text-3xs text-black/85 leading-3"
 					style={{ background }}
 				>
 					{PAD_LETTERS[cue.slot] ?? ""}

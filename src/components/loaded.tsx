@@ -125,7 +125,7 @@ export function TilesPlaceholder({
 	return (
 		<div
 			aria-hidden
-			className="grid animate-pulse grid-cols-[repeat(auto-fill,minmax(min(10rem,42%),1fr))] gap-x-6 gap-y-[30px] motion-reduce:animate-none"
+			className="grid animate-pulse grid-cols-[repeat(auto-fill,minmax(min(10rem,42%),1fr))] gap-x-6 gap-y-7.5 motion-reduce:animate-none"
 		>
 			{Array.from({ length: tiles }, (_, i) => (
 				<div

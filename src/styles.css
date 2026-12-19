@@ -123,6 +123,8 @@
 	/* Letter spacing in the mono face: small capitals (caps), and figures set apart (figure). */
 	--tracking-caps: 0.12em;
 	--tracking-figure: 0.06em;
+	/* The frame round a screen's well: the well sits this far in from it at the sides and foot. */
+	--spacing-bezel: 5px;
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
 	--color-card: var(--card);

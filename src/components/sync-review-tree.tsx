@@ -128,7 +128,7 @@ function Line({
 				className="py-1 pr-[var(--diff-inset)] text-muted-foreground text-xs italic"
 				style={indent(row.depth)}
 			>
-				<span className="ml-[2.75rem]">
+				<span className="ml-11">
 					{row.count.toLocaleString()} unchanged {row.count === 1 ? "file" : "files"}
 				</span>
 			</p>

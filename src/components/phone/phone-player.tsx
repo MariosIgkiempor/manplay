@@ -338,7 +338,7 @@ function Wave({ analysis, cues }: { analysis: TrackAnalysis | null; cues: readon
 function Pads({ cues }: { cues: readonly Cue[] }) {
 	const p = usePlayer();
 	return (
-		<div className="grid grid-cols-4 gap-[0.4375rem]">
+		<div className="grid grid-cols-4 gap-1.75">
 			{PAD_LETTERS.map((letter, slot) => {
 				const cue = cues.find((c) => c.slot === slot);
 				return (

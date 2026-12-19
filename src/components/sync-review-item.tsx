@@ -322,9 +322,7 @@ function ThereRow({
 					<EyeOff />
 				</Button>
 			</div>
-			{file.note && (
-				<span className="block pl-[2.75rem] text-muted-foreground text-xs">{file.note}</span>
-			)}
+			{file.note && <span className="block pl-11 text-muted-foreground text-xs">{file.note}</span>}
 		</div>
 	);
 }
@@ -382,7 +380,7 @@ export function ItemRow({
 					{formatBytes(a.size)}
 				</span>
 			</label>
-			<div className={cn("pl-[2.75rem]", !picked && item.side === "send" && "opacity-60")}>
+			<div className={cn("pl-11", !picked && item.side === "send" && "opacity-60")}>
 				{item.side === "send" ? (
 					<SendDetail action={item.action} picked={picked} moveAs={moveAs} />
 				) : (
