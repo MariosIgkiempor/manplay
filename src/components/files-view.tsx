@@ -11,6 +11,7 @@ import { Loaded } from "#/components/loaded.tsx";
 import { NoticeBar } from "#/components/notice-bar.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { RemotePane } from "#/components/remote-pane.tsx";
+import { Screen } from "#/components/screen.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { TagCopyDialog } from "#/components/tag-copy-dialog.tsx";
 import type { TagTarget } from "#/components/tag-editor.tsx";
@@ -128,23 +129,21 @@ async function pasteTagsOnto(
 function NoFolderNote({ read }: { read: ReturnType<typeof useLibraryRoot> }) {
 	const navigate = useNavigate();
 	return (
-		<div className="p-6">
-			<Loaded queries={[read]} what="the music folder">
-				{() => (
-					<EmptyState
-						icon={<FolderOpen />}
-						title="No library folder yet"
-						action={
-							<Button variant="outline" onClick={() => void navigate({ to: "/" })}>
-								Open Library
-							</Button>
-						}
-					>
-						Your library folders show here once you choose one.
-					</EmptyState>
-				)}
-			</Loaded>
-		</div>
+		<Loaded queries={[read]} what="the music folder">
+			{() => (
+				<EmptyState
+					icon={<FolderOpen />}
+					title="No library folder yet"
+					action={
+						<Button variant="outline" onClick={() => void navigate({ to: "/" })}>
+							Open Library
+						</Button>
+					}
+				>
+					Your library folders show here once you choose one.
+				</EmptyState>
+			)}
+		</Loaded>
 	);
 }
 
@@ -249,10 +248,9 @@ export function FilesView({
 
 	if (hasLocal && (root.data === undefined || root.data === null)) {
 		return (
-			<main className="flex h-full flex-col">
-				<div className="flex justify-end border-b px-3 py-2">{tools}</div>
+			<Screen header={<div className="flex justify-end px-3 py-2">{tools}</div>}>
 				<NoFolderNote read={root} />
-			</main>
+			</Screen>
 		);
 	}
 	const base = root.data ?? "";

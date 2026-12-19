@@ -14,11 +14,13 @@ import {
 	MenuShell,
 	Name,
 	PaneFooter,
+	PaneWell,
 	type PlayState,
 	rowTone,
 	SongIcon,
 } from "#/components/file-pane.tsx";
 import { NoticeBar } from "#/components/notice-bar.tsx";
+import { EmptyState, LoadingLine } from "#/components/page.tsx";
 import { PathCrumbs } from "#/components/path-crumbs.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import {
@@ -290,9 +292,9 @@ export function RemotePane({
 		// biome-ignore lint/a11y/noStaticElementInteractions: a click anywhere in the pane makes it the active one
 		<section
 			onMouseDown={onActivate}
-			className="@container/pane relative flex h-full min-h-0 min-w-0 flex-1 flex-col border-r bg-card/40 outline-none last:border-r-0"
+			className="@container/pane relative flex h-full min-h-0 min-w-0 flex-1 flex-col outline-none"
 		>
-			<div className="flex items-center gap-1 border-b px-3 py-2 @3xl/pane:px-6">
+			<div className="flex items-center gap-1 px-3 py-2 @3xl/pane:px-4">
 				<Button
 					variant="ghost"
 					size="icon-sm"
@@ -330,70 +332,72 @@ export function RemotePane({
 				</Button>
 				{toolbarEnd}
 			</div>
-			<NoticeBar notice={notice} />
-			<Banners error={null} listError={listing?.isError ? String(listing.error) : null} />
-			<ColumnHeader sort={sort} onSort={setSort} />
-			{/* biome-ignore lint/a11y/noStaticElementInteractions: drop zone for the current folder */}
-			<div
-				data-pane-list
-				className={cn(
-					"min-h-0 flex-1 overflow-y-auto py-0.5",
-					drag.dropTarget === path && DROP_PANE,
-				)}
-				onDragOver={(ev) => drag.allowDrop(ev, path)}
-				onDragLeave={drag.clearDrop}
-				onDrop={(ev) => drag.dropInto(ev, path)}
-			>
-				{listing?.isPending && <p className="px-3 py-2 text-muted-foreground text-sm">Loading…</p>}
-				{/* A folder opened is a new list: its rows are drawn as they are, not moved in. */}
-				<div key={path} ref={moveRows}>
-					{shown.map((r) => (
-						<RemoteRow
-							key={r.path}
-							row={r}
-							query={query}
-							selected={sel.selected.has(r.path)}
-							expanded={expanded.has(r.path)}
-							loading={expanded.has(r.path) && isLoading(r.path)}
-							playState={playStateOf(r.path)}
-							menu={menuFor(r)}
-							drag={drag}
-							onClick={(ev) =>
-								setSel((prev) =>
-									applyClick(prev, visible, r.path, {
-										shift: ev.shiftKey,
-										toggle: ev.metaKey || ev.ctrlKey,
-									}),
-								)
-							}
-							onContextMenu={() =>
-								setSel((prev) =>
-									prev.selected.has(r.path)
-										? prev
-										: { selected: new Set([r.path]), anchor: r.path },
-								)
-							}
-							onOpen={() => (r.entry.isDir ? setPath(r.path) : play(r.path))}
-							onToggle={() => setOpen(r.path, !expanded.has(r.path))}
-							onPlay={() => play(r.path)}
-						/>
-					))}
+			<PaneWell>
+				<NoticeBar notice={notice} />
+				<Banners error={null} listError={listing?.isError ? String(listing.error) : null} />
+				<ColumnHeader sort={sort} onSort={setSort} />
+				{/* biome-ignore lint/a11y/noStaticElementInteractions: drop zone for the current folder */}
+				<div
+					data-pane-list
+					className={cn(
+						"min-h-0 flex-1 overflow-y-auto py-0.5",
+						drag.dropTarget === path && DROP_PANE,
+					)}
+					onDragOver={(ev) => drag.allowDrop(ev, path)}
+					onDragLeave={drag.clearDrop}
+					onDrop={(ev) => drag.dropInto(ev, path)}
+				>
+					{listing?.isPending && (
+						<LoadingLine className="px-3 py-2">Reading the folder…</LoadingLine>
+					)}
+					{/* A folder opened is a new list: its rows are drawn as they are, not moved in. */}
+					<div key={path} ref={moveRows}>
+						{shown.map((r) => (
+							<RemoteRow
+								key={r.path}
+								row={r}
+								query={query}
+								selected={sel.selected.has(r.path)}
+								expanded={expanded.has(r.path)}
+								loading={expanded.has(r.path) && isLoading(r.path)}
+								playState={playStateOf(r.path)}
+								menu={menuFor(r)}
+								drag={drag}
+								onClick={(ev) =>
+									setSel((prev) =>
+										applyClick(prev, visible, r.path, {
+											shift: ev.shiftKey,
+											toggle: ev.metaKey || ev.ctrlKey,
+										}),
+									)
+								}
+								onContextMenu={() =>
+									setSel((prev) =>
+										prev.selected.has(r.path)
+											? prev
+											: { selected: new Set([r.path]), anchor: r.path },
+									)
+								}
+								onOpen={() => (r.entry.isDir ? setPath(r.path) : play(r.path))}
+								onToggle={() => setOpen(r.path, !expanded.has(r.path))}
+								onPlay={() => play(r.path)}
+							/>
+						))}
+					</div>
+					{listing?.isSuccess && entries.length === 0 && (
+						<EmptyState title="This folder is empty" />
+					)}
 				</div>
-				{listing?.isSuccess && entries.length === 0 && (
-					<p className="px-6 py-12 text-center text-muted-foreground text-sm">
-						This folder is empty
-					</p>
-				)}
-			</div>
-			<PaneFooter
-				count={shown.length}
-				matches={filtering ? shown.length : null}
-				selected={picked.length}
-				bytes={pickedFiles.reduce((n, r) => n + r.entry.size, 0)}
-			/>
-			<DropHintBar
-				hint={drag.hintFor((p) => (p === ROOT ? label : (relSegments(ROOT, p).pop() ?? label)))}
-			/>
+				<PaneFooter
+					count={shown.length}
+					matches={filtering ? shown.length : null}
+					selected={picked.length}
+					bytes={pickedFiles.reduce((n, r) => n + r.entry.size, 0)}
+				/>
+				<DropHintBar
+					hint={drag.hintFor((p) => (p === ROOT ? label : (relSegments(ROOT, p).pop() ?? label)))}
+				/>
+			</PaneWell>
 		</section>
 	);
 }
