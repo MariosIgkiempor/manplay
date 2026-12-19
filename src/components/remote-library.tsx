@@ -40,7 +40,8 @@ import {
 } from "#/lib/queries.ts";
 import type { SyncDirection } from "#/lib/sync-choices.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
-import { type JoinedLibrary, joinedLibrary } from "#/lib/use-remote-library.ts";
+import { type JoinedLibrary, joinedLibrary, useRemoteState } from "#/lib/use-remote-library.ts";
+import { cn } from "#/lib/utils.ts";
 
 /** A library left behind by a restore, waiting to be joined again. */
 function RejoinRow() {
@@ -194,14 +195,15 @@ function Joined({
 }) {
 	const [leaving, setLeaving] = useState(false);
 	const syncNow = useSyncLibraryNow();
-	// The review runs to the page's edges; the other tabs are padded.
-	const flush = tab === "sync";
+	const needsYou = useRemoteState().kind === "needsYou";
 	return (
 		<Screen
-			className={flush ? "flex flex-col" : undefined}
+			// The review fills the well, and its buttons sit on the frame under it.
+			className={tab === "sync" ? "flex flex-col" : undefined}
 			header={
 				<PageHeader
 					title="Remote Library"
+					record={needsYou ? "warn" : "cut"}
 					meta={<LibraryMeta library={library} />}
 					actions={
 						<Actions
@@ -229,9 +231,7 @@ function Joined({
 			}
 		>
 			{syncNow.isError && (
-				<ErrorLine className={flush ? `py-3 ${PAGE_SIDES}` : undefined}>
-					{String(syncNow.error)}
-				</ErrorLine>
+				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(syncNow.error)}</ErrorLine>
 			)}
 			{tab === "sync" && (
 				<RemoteSync place={library.place} review={review} onReviewDone={() => onGo("sync")} />
@@ -265,11 +265,9 @@ export function RemoteLibraryPage({
 	if (home.data === undefined || targets.data === undefined) {
 		return (
 			<Screen header={<PageHeader title="Remote Library" />}>
-				<div>
-					<Loaded queries={[home, targets]} what="the Remote Library">
-						{() => null}
-					</Loaded>
-				</div>
+				<Loaded queries={[home, targets]} what="the Remote Library">
+					{() => null}
+				</Loaded>
 			</Screen>
 		);
 	}

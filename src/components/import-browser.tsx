@@ -7,7 +7,6 @@ import {
 	Disc3,
 	FileArchive,
 	ImageIcon,
-	Loader2,
 	Mic2,
 	Music,
 	Pause,
@@ -28,6 +27,7 @@ import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
 import { Badge } from "#/components/ui/badge.tsx";
 import { inputClassName } from "#/components/ui/input.tsx";
 import { SuggestInput } from "#/components/ui/suggest-input.tsx";
+import { SpinningRecord } from "#/components/vinyl/states.tsx";
 import { audioUrl, type ImportGroup, type ImportTrack } from "#/lib/api.ts";
 import { clock } from "#/lib/format.ts";
 import { groupFacts, type Quality, qualityOf } from "#/lib/import-meta.ts";
@@ -174,7 +174,7 @@ function PlayCell({
 		</>
 	);
 	if (s.loading) {
-		icon = <Loader2 className="size-3.5 animate-spin" />;
+		icon = <SpinningRecord className="size-3.5" />;
 	} else if (s.active) {
 		icon = s.playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />;
 	}
@@ -610,7 +610,10 @@ export function BrowserHeader() {
 	return (
 		<div className="@container/import">
 			<div
-				className={cn(ROW_COLUMNS, "h-7 border-b px-2 font-medium text-muted-foreground text-xs")}
+				className={cn(
+					ROW_COLUMNS,
+					"h-7 border-hairline border-b px-5 font-medium text-muted-foreground text-xs",
+				)}
 			>
 				<span />
 				<span />

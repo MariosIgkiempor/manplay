@@ -9,7 +9,9 @@ import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { type SyncTarget, targetShortName, updateSyncTarget } from "#/lib/api.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useAutosave } from "#/lib/unsaved.tsx";
+import { cn } from "#/lib/utils.ts";
 
 /** A text setting as a settings row: name and hint on the left, the field on the right. */
 function Field({
@@ -163,7 +165,6 @@ export function FolderSettings({ target, children }: { target: SyncTarget; child
 
 	return (
 		<form
-			className="space-y-3"
 			onSubmit={(e) => {
 				e.preventDefault();
 				void autosave.flush();
@@ -182,11 +183,13 @@ export function FolderSettings({ target, children }: { target: SyncTarget; child
 				)}
 				{children}
 			</Group>
-			<SaveState
-				status={autosave.status}
-				error={autosave.error}
-				invalid={r2 ? "Enter both credentials to save them" : "Choose a shared folder"}
-			/>
+			<div className={cn(PAGE_SIDES, "py-2 empty:hidden")}>
+				<SaveState
+					status={autosave.status}
+					error={autosave.error}
+					invalid={r2 ? "Enter both credentials to save them" : "Choose a shared folder"}
+				/>
+			</div>
 		</form>
 	);
 }

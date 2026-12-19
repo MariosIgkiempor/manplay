@@ -1,11 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { FolderOpen, ListPlus, LoaderCircle, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
-import { Framed } from "#/components/frame.tsx";
+import { FolderOpen, ListPlus, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
 import { BrowserHeader, ReleaseRows } from "#/components/import-browser.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { ProgressPill } from "#/components/progress-pill.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { BeatLoader } from "#/components/vinyl/states.tsx";
 import type { ImportProgress, ImportReport, ImportScan } from "#/lib/api.ts";
 import { confirmTrash } from "#/lib/confirm.ts";
 import {
@@ -16,7 +16,7 @@ import {
 	trashTargets,
 	useLibraryIndex,
 } from "#/lib/import-state.ts";
-import { WELL } from "#/lib/page-layout.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
@@ -123,10 +123,10 @@ function Toolbar(p: ToolbarProps) {
 	const picked = s.selected.size;
 	const ready = s.importable.size;
 	return (
-		// The frame's own header, as every card has: what it holds on the left, its buttons right.
-		// It stays in view (opaque, in the frame's shade) while the list scrolls.
-		<div className="sticky top-[var(--pinned-header,0px)] z-10 rounded-t-2xl bg-background">
-			<div className="relative flex h-14 items-center gap-1.5 rounded-t-2xl bg-foreground/[0.018] pr-2 pl-4">
+		// What the list holds on the left, its buttons right. It stays at the top of the well
+		// while the list scrolls.
+		<div className="sticky top-0 z-10 border-hairline border-b bg-well">
+			<div className="relative flex h-14 items-center gap-1.5 pr-3 pl-5">
 				<h2 className="min-w-0 flex-1 truncate font-medium text-[0.9375rem]">
 					<ToolbarText {...p} />
 				</h2>
@@ -148,7 +148,7 @@ function Toolbar(p: ToolbarProps) {
 					onClick={() => s.rescan(false)}
 					disabled={s.folder === null || scanning}
 				>
-					<RefreshCw className={scanning ? "animate-spin" : undefined} />
+					{scanning ? <BeatLoader /> : <RefreshCw />}
 				</Button>
 				{picked > 0 ? (
 					<Button
@@ -178,7 +178,7 @@ function Toolbar(p: ToolbarProps) {
 					{...tourTarget("import-run")}
 					disabled={s.add.isPending || ready === 0 || !s.canAdd}
 				>
-					{s.add.isPending ? <LoaderCircle className="animate-spin" /> : <ListPlus />}
+					{s.add.isPending ? <BeatLoader /> : <ListPlus />}
 					{s.add.isPending
 						? "Importing…"
 						: `Import${ready > 0 ? ` ${ready.toLocaleString()}` : ""}`}
@@ -194,7 +194,7 @@ function Summary({ scan, report }: { scan: ImportScan; report: ImportReport | nu
 		return null;
 	}
 	return (
-		<div className="space-y-1 border-b px-4 py-2 text-sm">
+		<div className="space-y-1 border-hairline border-b px-5 py-2 text-sm">
 			{report && (
 				<p className="font-medium text-primary">
 					Imported {report.imported} track{report.imported === 1 ? "" : "s"}
@@ -287,71 +287,73 @@ export function ImportView({ s }: { s: ReturnType<typeof useImport> }) {
 		);
 	}
 	return (
-		<div className="space-y-3">
+		<>
 			{errors.map((e) => (
-				<ErrorLine key={e}>{e}</ErrorLine>
+				<ErrorLine key={e} className={cn(PAGE_SIDES, "py-3")}>
+					{e}
+				</ErrorLine>
 			))}
-			{s.preview.error && <ErrorLine>{s.preview.error}</ErrorLine>}
+			{s.preview.error && (
+				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{s.preview.error}</ErrorLine>
+			)}
 
-			{/* The header and the column names stick at the top while the releases scroll. */}
-			<Framed className="pt-0">
-				<Toolbar
-					s={s}
-					total={total}
-					groups={groups.length}
-					progress={progress}
-					onTrash={() => void trashKeys(s.selected)}
-				/>
-				<div className={WELL}>
-					{groups.length > 0 && (
-						<div className="sticky top-[calc(var(--pinned-header,0px)+3.5rem)] z-10 rounded-t-xl bg-well">
-							<BrowserHeader />
-						</div>
-					)}
-					{s.scan && <Summary scan={s.scan} report={s.report} />}
-					{groups.length === 0 ? (
-						<EmptyList s={s} />
-					) : (
-						<div
-							role="listbox"
-							aria-multiselectable
-							aria-label="New music"
-							className={cn("p-1", s.trash.isPending && "pointer-events-none opacity-60")}
-						>
-							{groups.map((g) => {
-								const key = groupKey(g);
-								const edit = editOf(s.edits, g);
-								return (
-									<ReleaseRows
-										key={key}
-										group={g}
-										edit={edit}
-										onEdit={(next) => s.edit(key, next)}
-										selected={s.selected}
-										onClick={s.click}
-										onToggle={s.toggle}
-										onSetMany={s.setMany}
-										onImport={(keys) => s.add.mutate(new Set(keys))}
-										onTrash={(keys) => void trashKeys(new Set(keys))}
-										busy={s.add.isPending || !s.canAdd}
-										artists={artists}
-										albums={[...(albumsByArtist.get(edit.artist.trim()) ?? [])].sort((x, y) =>
-											x.localeCompare(y),
-										)}
-										placement={placementOf(edit, artists, existing)}
-										playback={{
-											activeKey: s.preview.activeKey,
-											isPlaying: s.preview.isPlaying,
-											loading: s.preview.loading,
-											onToggle: (t) => void s.preview.toggle(key, t),
-										}}
-									/>
-								);
-							})}
-						</div>
-					)}
-				</div>
-			</Framed>
+			{/* The toolbar and the column names stick at the top while the releases scroll. */}
+			<Toolbar
+				s={s}
+				total={total}
+				groups={groups.length}
+				progress={progress}
+				onTrash={() => void trashKeys(s.selected)}
+			/>
+			<div>
+				{groups.length > 0 && (
+					<div className="sticky top-14 z-10 bg-well">
+						<BrowserHeader />
+					</div>
+				)}
+				{s.scan && <Summary scan={s.scan} report={s.report} />}
+				{groups.length === 0 ? (
+					<EmptyList s={s} />
+				) : (
+					<div
+						role="listbox"
+						aria-multiselectable
+						aria-label="New music"
+						className={cn("px-3 py-1", s.trash.isPending && "pointer-events-none opacity-60")}
+					>
+						{groups.map((g) => {
+							const key = groupKey(g);
+							const edit = editOf(s.edits, g);
+							return (
+								<ReleaseRows
+									key={key}
+									group={g}
+									edit={edit}
+									onEdit={(next) => s.edit(key, next)}
+									selected={s.selected}
+									onClick={s.click}
+									onToggle={s.toggle}
+									onSetMany={s.setMany}
+									onImport={(keys) => s.add.mutate(new Set(keys))}
+									onTrash={(keys) => void trashKeys(new Set(keys))}
+									busy={s.add.isPending || !s.canAdd}
+									artists={artists}
+									albums={[...(albumsByArtist.get(edit.artist.trim()) ?? [])].sort((x, y) =>
+										x.localeCompare(y),
+									)}
+									placement={placementOf(edit, artists, existing)}
+									playback={{
+										activeKey: s.preview.activeKey,
+										isPlaying: s.preview.isPlaying,
+										loading: s.preview.loading,
+										onToggle: (t) => void s.preview.toggle(key, t),
+									}}
+								/>
+							);
+						})}
+					</div>
+				)}
+			</div>
 
 			<StatusBar leading={<ScanPill progress={progress} />}>
 				<Stat label="Releases" value={groups.length} />
@@ -359,6 +361,6 @@ export function ImportView({ s }: { s: ReturnType<typeof useImport> }) {
 				{s.selected.size > 0 && <Stat label="Picked" value={s.selected.size} />}
 				<Stat label="In library" value={s.scan?.alreadyInLibrary ?? 0} />
 			</StatusBar>
-		</div>
+		</>
 	);
 }

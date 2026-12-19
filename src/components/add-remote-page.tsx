@@ -16,10 +16,11 @@ import { ErrorLine } from "#/components/page.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
 import { Group, Screen } from "#/components/screen.tsx";
 import { listSyncTargets } from "#/lib/api.ts";
-import { PAGE_ART } from "#/lib/page-layout.ts";
+import { PAGE_ART, PAGE_SIDES } from "#/lib/page-layout.ts";
 import type { ShareIntent } from "#/lib/place-routes.ts";
 import type { DestinationService } from "#/lib/places.ts";
 import { type LibraryPlace, useDevice, useLibraryHome, useLibraryRoot } from "#/lib/queries.ts";
+import { cn } from "#/lib/utils.ts";
 
 const WORDS: Record<ShareIntent, { title: string; where: string; about: string }> = {
 	start: {
@@ -143,7 +144,7 @@ export function AddRemotePage({
 				/>
 			) : (
 				<Screen header={<Heading intent={intent} service={service} />}>
-					{problem !== null && <ErrorLine>{problem}</ErrorLine>}
+					{problem !== null && <ErrorLine className={cn(PAGE_SIDES, "py-3")}>{problem}</ErrorLine>}
 					<AddPlaceForm service={service} onAdded={(added) => void onAdded(added)} />
 				</Screen>
 			)}
