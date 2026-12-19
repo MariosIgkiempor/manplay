@@ -178,7 +178,7 @@ export function RemoteSettings({
 					description="This device stops syncing. The files there stay, and so does everything you sent."
 					align="center"
 				>
-					<Button variant="outline" onClick={onLeave}>
+					<Button variant="outline" size="sm" onClick={onLeave}>
 						Leave…
 					</Button>
 				</FieldRow>

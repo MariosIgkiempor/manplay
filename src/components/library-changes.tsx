@@ -157,6 +157,7 @@ function HeldDeletions({ hold }: { hold: DeleteHold }) {
 			<div className="flex flex-wrap gap-2">
 				<ConfirmButton
 					variant="outline"
+					size="sm"
 					disabled={decide.isPending}
 					confirmLabel="Keep them for everyone"
 					consequence="The deletions are taken back: every device gets these tags and playlists again, with their songs."
@@ -166,6 +167,7 @@ function HeldDeletions({ hold }: { hold: DeleteHold }) {
 				</ConfirmButton>
 				<ConfirmButton
 					variant="outline"
+					size="sm"
 					destructive
 					disabled={decide.isPending}
 					confirmLabel="Delete them here too"

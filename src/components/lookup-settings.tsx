@@ -121,6 +121,7 @@ function DiscogsToken() {
 					<Button
 						type="submit"
 						variant="outline"
+						size="sm"
 						disabled={typed.trim() === "" || token.save.isPending}
 					>
 						{token.save.isPending ? "Checking…" : "Save"}

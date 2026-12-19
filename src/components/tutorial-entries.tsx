@@ -65,7 +65,7 @@ export function TutorialSetting() {
 				description="From scattered files to a library ready for the booth."
 				align="center"
 			>
-				<Button variant="outline" onClick={open}>
+				<Button variant="outline" size="sm" onClick={open}>
 					<Compass />
 					Open
 				</Button>

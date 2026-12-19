@@ -88,12 +88,17 @@ function MusicFolder() {
 				}
 				align="center"
 			>
-				<Button variant="outline" onClick={() => scan.mutate("pick")} disabled={scanning}>
+				<Button variant="outline" size="sm" onClick={() => scan.mutate("pick")} disabled={scanning}>
 					<FolderOpen />
 					{root.data ? "Change folder" : "Choose folder"}
 				</Button>
 				{root.data && (
-					<Button variant="outline" onClick={() => scan.mutate("saved")} disabled={scanning}>
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => scan.mutate("saved")}
+						disabled={scanning}
+					>
 						{scanning ? <BeatLoader /> : <RefreshCw />}
 						{scanning ? "Scanning…" : "Rescan"}
 					</Button>
@@ -118,6 +123,7 @@ function MusicFolder() {
 				>
 					<ConfirmButton
 						variant="destructive"
+						size="sm"
 						disabled={scanning}
 						destructive
 						confirmLabel="Reset the library database"
