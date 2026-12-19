@@ -1,6 +1,7 @@
-import { Check, CircleAlert, LoaderCircle } from "lucide-react";
+import { Check, CircleAlert } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { SpinningRecord } from "#/components/vinyl/states.tsx";
 import { SaveSlotContext } from "#/context/status-context.ts";
 import type { SaveStatus } from "#/lib/unsaved.tsx";
 import { cn } from "#/lib/utils.ts";
@@ -45,7 +46,7 @@ export function SaveState({
 	}
 	let body: { icon: React.ReactNode; text: string; error?: boolean } | null = null;
 	if (status === "pending" || status === "saving") {
-		body = { icon: <LoaderCircle className="animate-spin" />, text: "Saving…" };
+		body = { icon: <SpinningRecord className="size-3.5" />, text: "Saving…" };
 	} else if (status === "error") {
 		body = { icon: <CircleAlert />, text: `Not saved: ${error ?? ""}`, error: true };
 	} else if (justSaved) {

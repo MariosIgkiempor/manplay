@@ -17,6 +17,7 @@ import {
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Input } from "#/components/ui/input.tsx";
+import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { PanelBarTitle } from "#/context/panel-bar.tsx";
 import type { AuditIssue } from "#/lib/api.ts";
 import {
@@ -647,7 +648,7 @@ function IssueLists({
 					disabled={checking || fixing}
 					onClick={onRecheck}
 				>
-					<RefreshCw className={checking ? "animate-spin motion-reduce:animate-none" : undefined} />
+					{checking ? <BeatLoader /> : <RefreshCw />}
 				</Button>
 				<Button size="sm" disabled={tickedCount === 0 || fixing} onClick={onReview}>
 					Review
