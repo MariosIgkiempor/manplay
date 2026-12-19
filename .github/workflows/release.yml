@@ -1,8 +1,13 @@
 name: Release
 
-# Push a tag like v0.2.0 to build the macOS DMGs, the Windows installer and the Linux AppImage and
-# .deb, sign the updater artifacts and
-# publish a GitHub release (including latest.json, which the in-app updater reads).
+# Push a tag like v0.2.0 to:
+# - build the macOS DMGs (signed with Developer ID and notarized), the Windows installer and the
+#   Linux AppImage and .deb, sign the updater artifacts and publish a GitHub release (including
+#   latest.json, which the in-app updater reads);
+# - build the iPhone app, signed for App Store Connect, and upload it to TestFlight.
+#
+# The Apple certificates, profile and API key this needs are GitHub secrets; docs/release-signing.md
+# says how to make each one.
 on:
   push:
     tags: ["v*"]
@@ -51,6 +56,40 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           jq --arg v "$VERSION" '.version = $v' src-tauri/tauri.conf.json > tauri.conf.tmp
           mv tauri.conf.tmp src-tauri/tauri.conf.json
+      # An unsigned or ad-hoc signed Mac build is refused by Gatekeeper, so a release without the
+      # secrets stops here rather than publishing one.
+      - name: Check the macOS signing secrets
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          missing=0
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY \
+            APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_P8; do
+            if [ -z "${!name}" ]; then echo "::error::secret $name is not set"; missing=1; fi
+          done
+          exit $missing
+      # tauri.conf.json signs ad hoc ("-") so local builds need no certificate; a release signs
+      # with the Developer ID certificate instead. The bundler turns on the hardened runtime and
+      # signs the ffmpeg sidecar with the same identity.
+      - name: Sign with Developer ID
+        if: runner.os == 'macOS'
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          jq --arg id "$APPLE_SIGNING_IDENTITY" '.bundle.macOS.signingIdentity = $id' \
+            src-tauri/tauri.conf.json > tauri.conf.tmp
+          mv tauri.conf.tmp src-tauri/tauri.conf.json
+          key_path="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY.p8"
+          printf '%s' "$APPLE_API_KEY_P8" > "$key_path"
+          echo "APPLE_API_KEY_PATH=$key_path" >> "$GITHUB_ENV"
       - run: pnpm install --frozen-lockfile
       - name: Fetch the bundled ffmpeg for this target
         run: node scripts/fetch-ffmpeg.mjs ${{ matrix.target }}
@@ -59,10 +98,107 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # macOS only: the Developer ID certificate, imported by the bundler into a keychain of
+          # its own, and the App Store Connect API key it notarizes with (APPLE_API_KEY_PATH is
+          # set by the step above). Empty on Windows and Linux, where they are not read.
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_API_ISSUER: ${{ runner.os == 'macOS' && secrets.APPLE_API_ISSUER || '' }}
+          APPLE_API_KEY: ${{ runner.os == 'macOS' && secrets.APPLE_API_KEY || '' }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: manplay ${{ github.ref_name }}
+          releaseName: dubpl8 ${{ github.ref_name }}
           releaseBody: See the assets below to download and install.
           releaseDraft: false
           prerelease: false
           args: --target ${{ matrix.target }}
+      # Gatekeeper's own check of what was published: signed by Developer ID and notarized.
+      - name: Check the Mac app is signed and notarized
+        if: runner.os == 'macOS'
+        run: |
+          app=$(find src-tauri/target/${{ matrix.target }}/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)
+          codesign --verify --deep --strict --verbose=2 "$app"
+          spctl --assess --type execute --verbose=2 "$app"
+          xcrun stapler validate "$app"
+
+  testflight:
+    # Xcode 26 or later: App Store Connect takes nothing older.
+    runs-on: macos-26
+    env:
+      APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the iPhone signing secrets
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          missing=0
+          for name in APPLE_TEAM_ID IOS_CERTIFICATE IOS_CERTIFICATE_PASSWORD IOS_MOBILE_PROVISION \
+            APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_P8; do
+            if [ -z "${!name}" ]; then echo "::error::secret $name is not set"; missing=1; fi
+          done
+          exit $missing
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: aarch64-apple-ios
+      # `tauri ios init` makes the Xcode project (git-ignored) with XcodeGen.
+      - run: brew install xcodegen
+      # The version people see comes from the tag. The build number has to grow with every upload
+      # of the same version, so it is the run's number, and the attempt when a run is retried.
+      - name: Set app version and build number from tag
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          jq --arg v "$VERSION" '.version = $v' src-tauri/tauri.conf.json > tauri.conf.tmp
+          mv tauri.conf.tmp src-tauri/tauri.conf.json
+          BUILD="${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          jq --arg b "$BUILD" '.bundle.iOS.bundleVersion = $b' src-tauri/tauri.ios.conf.json > tauri.ios.tmp
+          mv tauri.ios.tmp src-tauri/tauri.ios.conf.json
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri ios init --ci
+      # Signed by hand: the bundler imports the Apple Distribution certificate into a keychain of
+      # its own and installs the App Store provisioning profile for app.dubpl8.
+      - name: Build the iPhone app
+        env:
+          IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
+        run: pnpm tauri ios build --export-method app-store-connect --ci
+      - name: Upload to TestFlight
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          # altool looks for the key under this name in this folder.
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s' "$APPLE_API_KEY_P8" > "$HOME/.appstoreconnect/private_keys/AuthKey_$APPLE_API_KEY.p8"
+          ipa=$(find src-tauri/gen/apple/build -name '*.ipa' | head -n 1)
+          if [ -z "$ipa" ]; then echo "::error::no .ipa was built"; exit 1; fi
+          echo "Uploading $ipa"
+          xcrun altool --upload-app --type ios --file "$ipa" \
+            --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-app
+          path: src-tauri/gen/apple/build/**/*.ipa
+          if-no-files-found: ignore
