@@ -1,9 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import {
-	Archive,
 	Eject,
-	Eraser,
 	FolderOpen,
 	FolderTree,
 	LibraryBig,
@@ -15,15 +13,14 @@ import {
 import { type ReactNode, useId, useState } from "react";
 import { BrandGlyph } from "#/components/brand-icon.tsx";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
-import { DestinationHeader, SettingLabel, UsageRing } from "#/components/destination-header.tsx";
+import { DestinationHeader, UsageRing } from "#/components/destination-header.tsx";
 import { HeaderMenu } from "#/components/header-menu.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, ErrorState, Page } from "#/components/page.tsx";
 import { PlaceGone } from "#/components/place-page.tsx";
 import { PlaceFill, PlaceRow } from "#/components/place-row.tsx";
-import { Group, Screen } from "#/components/screen.tsx";
+import { FieldRow, Group, Screen } from "#/components/screen.tsx";
 import { SearchField } from "#/components/search-field.tsx";
-import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
 import { StatusIcon } from "#/components/status-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
@@ -364,6 +361,7 @@ function DriveHeader({
 			<DestinationHeader
 				section="gear"
 				place={`usb:${drive.mount}`}
+				record="gear"
 				brand="usb"
 				title={drive.name}
 				titleHint={[drive.mount, drive.filesystem?.toUpperCase()].filter(Boolean).join(" · ")}
@@ -617,10 +615,10 @@ function DriveSettings({ drive }: { drive: UsbDrive }) {
 					<Fact tone="warn">Read-only drive</Fact>
 				</Facts>
 			)}
-			<SettingRows title="Drive">
+			<Group title="Drive">
 				<BackupsRow drive={drive} />
 				<ResetRow drive={drive} />
-			</SettingRows>
+			</Group>
 		</div>
 	);
 }
@@ -651,7 +649,7 @@ function BackupsRow({ drive }: { drive: UsbDrive }) {
 	}
 	const older = (b?.count ?? 0) - 1;
 	return (
-		<SettingRow label={<SettingLabel icon={<Archive />} title="Library backups" hint={hint} />}>
+		<FieldRow label="Library backups" description={hint} align="center">
 			<ConfirmButton
 				size="sm"
 				variant="outline"
@@ -673,7 +671,7 @@ function BackupsRow({ drive }: { drive: UsbDrive }) {
 			</ConfirmButton>
 			{prune.isError && <ErrorLine>{String(prune.error)}</ErrorLine>}
 			{backups.isError && <ErrorLine>{String(backups.error)}</ErrorLine>}
-		</SettingRow>
+		</FieldRow>
 	);
 }
 
@@ -707,21 +705,17 @@ function ResetRow({ drive }: { drive: UsbDrive }) {
 	});
 	const empty = !(drive.hasLibrary || drive.hasOneLibrary);
 	return (
-		<SettingRow
-			label={
-				<SettingLabel
-					icon={<Eraser className="text-destructive" />}
-					title="Reset drive"
-					hint={
-						<Facts label="Removes libraries, analysis and exported songs. Player settings stay.">
-							<Fact tone="lost">Libraries</Fact>
-							<Fact tone="lost">Analysis</Fact>
-							<Fact tone="lost">Exported songs</Fact>
-							<Fact tone="kept">Player settings</Fact>
-						</Facts>
-					}
-				/>
+		<FieldRow
+			label="Reset drive"
+			description={
+				<Facts label="Removes libraries, analysis and exported songs. Player settings stay.">
+					<Fact tone="lost">Libraries</Fact>
+					<Fact tone="lost">Analysis</Fact>
+					<Fact tone="lost">Exported songs</Fact>
+					<Fact tone="kept">Player settings</Fact>
+				</Facts>
 			}
+			align="center"
 		>
 			<Button
 				size="sm"
@@ -787,6 +781,6 @@ function ResetRow({ drive }: { drive: UsbDrive }) {
 					</div>
 				</ConfirmDialog>
 			)}
-		</SettingRow>
+		</FieldRow>
 	);
 }

@@ -18,9 +18,10 @@ import { PlaceCrumb } from "#/components/place-crumb.tsx";
 import { RestoreLibrary } from "#/components/restore.tsx";
 import { Group, Screen } from "#/components/screen.tsx";
 import { listSyncTargets, targetShortName } from "#/lib/api.ts";
-import { PAGE_ART } from "#/lib/page-layout.ts";
+import { PAGE_ART, PAGE_SIDES } from "#/lib/page-layout.ts";
 import type { DestinationService } from "#/lib/places.ts";
 import { useChooseBackup, useSyncTargets } from "#/lib/queries.ts";
+import { cn } from "#/lib/utils.ts";
 
 function Heading({
 	service,
@@ -154,7 +155,7 @@ function Place({ service, restore }: { service: DestinationService; restore: boo
 	}
 	return (
 		<Screen header={<Heading service={service} restore={restore} />}>
-			{problem !== null && <ErrorLine>{problem}</ErrorLine>}
+			{problem !== null && <ErrorLine className={cn(PAGE_SIDES, "py-3")}>{problem}</ErrorLine>}
 			{step}
 		</Screen>
 	);

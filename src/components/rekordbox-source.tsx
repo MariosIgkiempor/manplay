@@ -1,6 +1,6 @@
-import { Copy, FolderOpen, History, Settings2, Trash2 } from "lucide-react";
+import { Copy, FolderOpen, History, Settings2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { DestinationHeader, SettingLabel } from "#/components/destination-header.tsx";
+import { DestinationHeader } from "#/components/destination-header.tsx";
 import { Framed } from "#/components/frame.tsx";
 import { HeaderMenu } from "#/components/header-menu.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
@@ -8,8 +8,7 @@ import { Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { MutationErrors } from "#/components/path-setting.tsx";
 import { RekordboxExportButton } from "#/components/rekordbox-view.tsx";
-import { Screen } from "#/components/screen.tsx";
-import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
+import { FieldRow, Group, Screen } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Fact, Facts, UiPath } from "#/components/ui/facts.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
@@ -101,32 +100,24 @@ function RekordboxSettings({
 }) {
 	return (
 		<div className="space-y-3">
-			<SettingRows title="File">
-				<SettingRow
-					label={
-						<SettingLabel
-							icon={<FolderOpen />}
-							title="File location"
-							hint={path ?? "Nothing is written until you choose where and export."}
-						/>
-					}
+			<Group title="File">
+				<FieldRow
+					label="File location"
+					description={path ?? "Nothing is written until you choose where and export."}
+					align="center"
 				>
 					{chooseButton}
-				</SettingRow>
+				</FieldRow>
 				{path !== null && (
-					<SettingRow
-						label={
-							<SettingLabel
-								icon={<Trash2 className="text-destructive" />}
-								title="Stop exporting"
-								hint={
-									<Facts label="dubpl8 stops writing the file. The file stays where it is.">
-										<Fact tone="lost">Updates</Fact>
-										<Fact tone="kept">The file</Fact>
-									</Facts>
-								}
-							/>
+					<FieldRow
+						label="Stop exporting"
+						description={
+							<Facts label="dubpl8 stops writing the file. The file stays where it is.">
+								<Fact tone="lost">Updates</Fact>
+								<Fact tone="kept">The file</Fact>
+							</Facts>
 						}
+						align="center"
 					>
 						<Button
 							size="sm"
@@ -137,9 +128,9 @@ function RekordboxSettings({
 						>
 							Remove
 						</Button>
-					</SettingRow>
+					</FieldRow>
 				)}
-			</SettingRows>
+			</Group>
 			<Setup />
 		</div>
 	);
@@ -210,6 +201,7 @@ export function RekordboxPage() {
 				<DestinationHeader
 					section="gear"
 					place="rekordbox"
+					record="gear"
 					brand="rekordbox"
 					title={path === null ? "rekordbox" : fileName(path)}
 					titleHint={path ?? undefined}

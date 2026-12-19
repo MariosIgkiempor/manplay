@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Folder, KeyRound, LockKeyhole, Trash2 } from "lucide-react";
+import { Folder, KeyRound, LockKeyhole } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
-import { SettingLabel, UsageRing } from "#/components/destination-header.tsx";
+import { UsageRing } from "#/components/destination-header.tsx";
 import { removalConsequence } from "#/components/remove-destination.tsx";
 import { SaveState } from "#/components/save-state.tsx";
-import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
+import { FieldRow, Group } from "#/components/screen.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { Input } from "#/components/ui/input.tsx";
@@ -24,15 +24,9 @@ function Field({
 } & React.ComponentProps<typeof Input>) {
 	const id = useId();
 	return (
-		<SettingRow
-			label={
-				<label htmlFor={id}>
-					<SettingLabel icon={icon} title={label} hint={hint} />
-				</label>
-			}
-		>
+		<FieldRow label={label} description={hint} htmlFor={id} align="center">
 			<Input id={id} autoComplete="off" spellCheck={false} className="w-60" {...props} />
-		</SettingRow>
+		</FieldRow>
 	);
 }
 
@@ -95,17 +89,10 @@ function FolderRow({
 	const r2 = target.service.kind === "r2";
 	if (target.role === "remoteLibrary") {
 		return (
-			<SettingRow
-				label={
-					<SettingLabel
-						icon={<Folder />}
-						title={target.path.join(" / ") || "The whole bucket"}
-						hint={`On ${target.machine}. To keep it elsewhere, leave and start a library there.`}
-					/>
-				}
-			>
-				{null}
-			</SettingRow>
+			<FieldRow
+				label={target.path.join(" / ") || "The whole bucket"}
+				description={`On ${target.machine}. To keep it elsewhere, leave and start a library there.`}
+			/>
 		);
 	}
 	const pathChanged = parsePath(folder).join("/") !== target.path.join("/");
@@ -182,7 +169,7 @@ export function FolderSettings({ target, children }: { target: SyncTarget; child
 				void autosave.flush();
 			}}
 		>
-			<SettingRows title="Where it is kept">
+			<Group title="Where it is kept">
 				<FolderRow target={target} folder={folder} onFolder={setFolder} />
 				{r2 && (
 					<CredentialFields
@@ -194,7 +181,7 @@ export function FolderSettings({ target, children }: { target: SyncTarget; child
 					/>
 				)}
 				{children}
-			</SettingRows>
+			</Group>
 			<SaveState
 				status={autosave.status}
 				error={autosave.error}
@@ -224,15 +211,7 @@ export function RemoveRow({
 	busy: boolean;
 }) {
 	return (
-		<SettingRow
-			label={
-				<SettingLabel
-					icon={<Trash2 className="text-destructive" />}
-					title="Remove Backup"
-					hint={<RemovalFacts target={target} />}
-				/>
-			}
-		>
+		<FieldRow label="Remove Backup" description={<RemovalFacts target={target} />} align="center">
 			<ConfirmButton
 				type="button"
 				size="sm"
@@ -246,7 +225,7 @@ export function RemoveRow({
 			>
 				Remove
 			</ConfirmButton>
-		</SettingRow>
+		</FieldRow>
 	);
 }
 

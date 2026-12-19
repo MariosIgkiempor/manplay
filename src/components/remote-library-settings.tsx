@@ -1,13 +1,10 @@
-import { FolderOpen } from "lucide-react";
 import { KeyFormatPicker, ReplaceEditsSwitch } from "#/components/analysis-settings.tsx";
-import { SettingLabel } from "#/components/destination-header.tsx";
 import { DeviceNameRow, LibraryNameRow } from "#/components/device-settings.tsx";
 import { ScopeSwitch } from "#/components/item-sharing.tsx";
 import { JellyfinSection } from "#/components/jellyfin-section.tsx";
 import { ErrorLine, Section } from "#/components/page.tsx";
 import { FolderSettings } from "#/components/place-settings.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
-import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
 import { StreamingSettings } from "#/components/streaming-settings.tsx";
 import { SyncIgnoredList } from "#/components/sync-ignored.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -144,13 +141,9 @@ function KeptOnTarget({ target }: { target: SyncTarget }) {
 
 function KeptInFolder({ root }: { root: string }) {
 	return (
-		<SettingRows title="Where it is kept">
-			<SettingRow
-				label={<SettingLabel icon={<FolderOpen />} title={root} hint="Your library folder" />}
-			>
-				{null}
-			</SettingRow>
-		</SettingRows>
+		<Group title="Where it is kept">
+			<FieldRow label={root} description="Your library folder" />
+		</Group>
 	);
 }
 

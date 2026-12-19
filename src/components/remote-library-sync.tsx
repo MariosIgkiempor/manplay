@@ -1,7 +1,6 @@
 import {
 	CircleCheck,
 	Clock,
-	Loader2,
 	Pause,
 	Play,
 	RefreshCw,
@@ -15,11 +14,13 @@ import { EmptyState } from "#/components/page.tsx";
 import { ProgressBar } from "#/components/progress-pill.tsx";
 import { SyncPanel } from "#/components/sync-summary.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { SpinningRecord } from "#/components/vinyl/states.tsx";
 import { useJobs } from "#/context/jobs-context.ts";
 import { describeError } from "#/lib/errors.ts";
 import { baseName } from "#/lib/fs-path.ts";
 import { syncJobId } from "#/lib/jobs.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import {
 	type LibraryPlace,
 	useClashes,
@@ -33,10 +34,8 @@ import type { SyncDirection } from "#/lib/sync-choices.ts";
 import { useRemoteState } from "#/lib/use-remote-library.ts";
 import { cn } from "#/lib/utils.ts";
 
-const SPINNER = <Loader2 className="animate-spin motion-reduce:animate-none" />;
-
 const STATE_ICON: Record<RemoteState["kind"], { icon: ReactNode; className: string }> = {
-	syncing: { icon: SPINNER, className: "text-primary" },
+	syncing: { icon: <SpinningRecord />, className: "text-primary" },
 	needsYou: { icon: <UserRoundPen />, className: "text-warning" },
 	paused: { icon: <Pause />, className: "text-muted-foreground" },
 	error: { icon: <TriangleAlert />, className: "text-destructive" },
@@ -138,8 +137,10 @@ export function RemoteSync({
 	const waiting = hold !== null || removals.length > 0 || clashes > 0;
 	return (
 		<>
-			<div ref={moveCards} className="space-y-6 border-b px-6 py-4">
+			<div className={cn(PAGE_SIDES, "border-hairline border-b py-4")}>
 				<StateLine targetId={targetId} />
+			</div>
+			<div ref={moveCards}>
 				<WaitingForChoice hold={hold} removals={removals} />
 				<ClashPanel />
 				{reviewed === null && !waiting && (

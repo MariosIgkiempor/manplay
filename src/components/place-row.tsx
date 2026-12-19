@@ -68,7 +68,7 @@ export function PlaceRow({
 		>
 			<div
 				className={cn(
-					"group grid min-h-16 items-center gap-4 px-4 py-3 transition-colors hover:bg-muted/40",
+					"group grid min-h-16 items-center gap-4 px-5 py-3 transition-colors hover:bg-muted/40",
 					GRID,
 				)}
 			>
