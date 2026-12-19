@@ -15,9 +15,13 @@ function FinishedPill({ entry }: { entry: StatusEntry }) {
 		<span className={cn("flex items-center gap-1.5", failed ? "text-warning" : "text-success")}>
 			{failed ? <CircleAlert className="size-3.5" /> : <CircleCheck className="size-3.5" />}
 			<span className="tabular-nums">
-				{entry.label}
-				{entry.total > 0 && ` ${entry.total}`}
-				{failed && `, ${entry.failed} failed`}
+				{entry.outcome ?? (
+					<>
+						{entry.label}
+						{entry.total > 0 && ` ${entry.total}`}
+						{failed && `, ${entry.failed} failed`}
+					</>
+				)}
 			</span>
 		</span>
 	);

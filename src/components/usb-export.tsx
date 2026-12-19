@@ -61,7 +61,7 @@ import { trackHasTag } from "#/lib/tag-tree.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { exportSteps, outputProblems, outputResults } from "#/lib/usb-outputs.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
-import { usbNextExportKey, useUsbDrives, useUsbLibrary } from "#/lib/use-usb.ts";
+import { USB_EXPORT_KEY, usbNextExportKey, useUsbDrives, useUsbLibrary } from "#/lib/use-usb.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Room the export keeps free for the databases and analysis files (as the backend does). */
@@ -442,6 +442,8 @@ function useUsbExport(drive: UsbDrive, library: UsbLibrary | undefined, open: bo
 		mutationFn: () => usbExportPreview(drive.mount, selection),
 	});
 	const run = useMutation({
+		mutationKey: USB_EXPORT_KEY,
+		meta: { drive: drive.name },
 		mutationFn: () => exportToUsb(drive.mount, selection),
 		onSuccess: () => {
 			setDraft(null);

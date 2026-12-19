@@ -25,6 +25,9 @@ export function useUsbLibrary(mount: string | null, format?: UsbLibraryFormat) {
 /** The query key of what the next export would change on a drive (`useUsbNextExport`). */
 export const usbNextExportKey = (mount: string) => ["usb-next-export", mount] as const;
 
+/** The export to a drive while it runs, for the status bar; its `meta.drive` names the drive. */
+export const USB_EXPORT_KEY = ["usb-export"] as const;
+
 /**
  * What exporting the drive's last choice again would change on it, worked out without writing.
  * Null before its first export, when there is no choice to repeat.

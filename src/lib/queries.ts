@@ -152,6 +152,7 @@ import {
 	unsentChanges,
 } from "#/lib/api.ts";
 import { bumpArt } from "#/lib/art-version.ts";
+import type { SongChange } from "#/lib/jobs.ts";
 import { deletionsOf } from "#/lib/removals.ts";
 import type { CoverWrite, LookupWrite } from "#/lib/tag-lookup.ts";
 import { type TagReach, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
@@ -1142,28 +1143,60 @@ export const SCAN_KEY = ["scan"] as const;
 
 export type ScanMode = "saved" | "changed" | "pick";
 
+/** What a read of the music folder found: the songs it holds, and which came and went since the last list. */
+export interface ScanResult {
+	songs: number;
+	/** Null for a new folder, or when no list was read before to compare with. */
+	change: SongChange | null;
+}
+
+/** Songs in `after` but not `before`, and the other way round. */
+function songChange(before: readonly Track[], after: readonly Track[]): SongChange {
+	const was = new Set(before.map((t) => t.id));
+	const now = new Set(after.map((t) => t.id));
+	return {
+		added: after.filter((t) => !was.has(t.id)).length,
+		gone: before.filter((t) => !now.has(t.id)).length,
+	};
+}
+
 /**
  * Scans the library: `"saved"` reads every file of the remembered folder again, `"changed"` only
- * its new and changed files (what a launch does), `"pick"` asks for a new folder.
+ * its new and changed files (what a launch does), `"pick"` asks for a new folder. Resolves to
+ * what it found, or null when no folder was chosen.
  * Nothing is sent to a sync destination until it is reviewed and confirmed in Export.
  */
 export function useScan() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationKey: SCAN_KEY,
-		mutationFn: (mode: ScanMode) =>
-			mode === "pick" ? pickAndScan() : rescanLibrary(mode === "saved"),
-		onSuccess: async (count) => {
-			await queryClient.invalidateQueries({ queryKey: ["tracks"] });
+		mutationFn: async (mode: ScanMode): Promise<ScanResult | null> => {
+			const before = queryClient.getQueryData<Track[]>(["tracks"]);
+			const songs = mode === "pick" ? await pickAndScan() : await rescanLibrary(mode === "saved");
+			if (songs === null) {
+				return null;
+			}
+			if (mode === "pick" || before === undefined) {
+				return { songs, change: null };
+			}
+			const after = await queryClient.fetchQuery({
+				queryKey: ["tracks"],
+				queryFn: listTracks,
+				staleTime: 0,
+			});
+			return { songs, change: songChange(before, after) };
+		},
+		onSuccess: async (result) => {
+			// A read compared against the list has fetched it again already.
+			if (result?.change == null) {
+				await queryClient.invalidateQueries({ queryKey: ["tracks"] });
+			}
 			await queryClient.invalidateQueries({ queryKey: ["library-root"] });
 			// A new folder leaves the shared library the old one held.
 			await queryClient.invalidateQueries({ queryKey: LIBRARY_HOME_KEY });
 			await queryClient.invalidateQueries({ queryKey: ["library-status"] });
 			await queryClient.invalidateQueries({ queryKey: ["playlists"] });
 			await queryClient.invalidateQueries({ queryKey: ["tags"] });
-			if (count === null) {
-				return;
-			}
 		},
 	});
 }

@@ -29,6 +29,9 @@ const GEAR_SOURCES: ReadonlySet<string> = new Set([
 	"lib/library-changes.ts",
 	"lib/library-history.ts",
 	"lib/tutorial-script.ts",
+	// The status bar and the jobs card follow an export to a drive, which they name.
+	"context/jobs-provider.tsx",
+	"lib/jobs.ts",
 ]);
 
 /** A value code compares or stores, e.g. `export_to_usb` or `jellyfin-destinations`, not a sentence. */
