@@ -320,7 +320,7 @@ export function PageHeader({
 
 /** Between the pieces of a header's figures: a small dot in the accent. */
 const META =
-	"flex min-w-0 items-baseline gap-x-2.5 truncate font-mono text-[0.71875rem] text-muted-foreground tracking-[0.04em] tabular-nums [&>*+*]:before:mr-2.5 [&>*+*]:before:inline-block [&>*+*]:before:size-[5px] [&>*+*]:before:-translate-y-px [&>*+*]:before:rounded-full [&>*+*]:before:bg-primary [&>*+*]:before:align-middle";
+	"flex min-w-0 items-center gap-x-2.5 truncate font-mono text-[0.71875rem] text-muted-foreground tracking-[0.04em] tabular-nums [&>*+*]:before:mr-2.5 [&>*+*]:before:inline-block [&>*+*]:before:size-[5px] [&>*+*]:before:-translate-y-px [&>*+*]:before:rounded-full [&>*+*]:before:bg-primary [&>*+*]:before:align-middle";
 
 /**
  * A screen's header, the same on every page ("Sleeve"): the title in the wordmark's type with its
@@ -373,7 +373,8 @@ function SleeveHeader({
 				{shows(meta) && <div className={cn(META, "shrink-[99] @max-xl/main:hidden")}>{meta}</div>}
 			</div>
 			{shows(children) && <div className="pt-2.5 pr-24">{children}</div>}
-			<div className="mt-3 flex min-h-[2.125rem] flex-wrap items-end gap-x-4 gap-y-1">
+			{/* As tall as the buttons, so every page's well starts at the same height. */}
+			<div className="mt-3 flex min-h-9.5 flex-wrap items-end gap-x-4 gap-y-1">
 				<div className="min-w-0 flex-1">{tabs}</div>
 				{tools && (
 					// Clear of the record in the corner.
