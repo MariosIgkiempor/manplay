@@ -51,7 +51,9 @@
 	--accent: oklch(0.926 0.012 85);
 	--accent-foreground: oklch(0.168 0.004 264);
 	--destructive: oklch(0.53 0.19 5);
+	--destructive-foreground: oklch(1 0 0);
 	--success: oklch(0.52 0.13 155);
+	--success-foreground: oklch(1 0 0);
 	--warning: oklch(0.58 0.14 60);
 	--move: oklch(0.5 0.17 295);
 	--border: oklch(0 0 0 / 10%);
@@ -91,7 +93,9 @@
 	--accent: oklch(0.269 0.01 268);
 	--accent-foreground: oklch(0.95 0.011 85);
 	--destructive: oklch(0.7 0.17 5);
+	--destructive-foreground: oklch(0.168 0.004 264);
 	--success: oklch(0.74 0.15 158);
+	--success-foreground: oklch(0.168 0.004 264);
 	--warning: oklch(0.8 0.15 75);
 	--move: oklch(0.76 0.11 295);
 	--border: oklch(1 0 0 / 8%);
@@ -140,7 +144,9 @@
 	--color-accent: var(--accent);
 	--color-accent-foreground: var(--accent-foreground);
 	--color-destructive: var(--destructive);
+	--color-destructive-foreground: var(--destructive-foreground);
 	--color-success: var(--success);
+	--color-success-foreground: var(--success-foreground);
 	--color-warning: var(--warning);
 	--color-move: var(--move);
 	--color-border: var(--border);
