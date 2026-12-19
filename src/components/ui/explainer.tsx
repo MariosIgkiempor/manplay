@@ -92,7 +92,7 @@ export function EffectList({ effects }: { effects: readonly Effect[] }) {
 				<section key={tone} aria-label={TONES[tone].label}>
 					<h3
 						className={cn(
-							"flex items-center gap-1.5 font-medium text-[0.6875rem] uppercase tracking-wide",
+							"flex items-center gap-1.5 font-medium text-2xs uppercase tracking-wide",
 							TONES[tone].text,
 						)}
 					>

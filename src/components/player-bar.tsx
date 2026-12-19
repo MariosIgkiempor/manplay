@@ -32,6 +32,7 @@ import { formatBpm } from "#/lib/musical-key.ts";
 import { DECK_COLUMNS, SCREEN_FRAME } from "#/lib/page-layout.ts";
 import { NOW_PLAYING_ATTRIBUTE } from "#/lib/playing-picker.ts";
 import { useTrackCues, useTracks } from "#/lib/queries.ts";
+import { typeScale } from "#/lib/type-scale.ts";
 import { useShortcut, useShortcutHint } from "#/lib/use-shortcuts.ts";
 import { useTrackAnalysis } from "#/lib/use-track-analysis.ts";
 import { setWaveformShown, useWaveformShown } from "#/lib/use-waveform-shown.ts";
@@ -49,12 +50,8 @@ function Readout({
 }) {
 	return (
 		<div className="shrink-0 text-right" data-hint={hint}>
-			<div className="font-mono font-semibold text-[1.0625rem] tabular-nums leading-none">
-				{children}
-			</div>
-			<div className="mt-1 font-mono text-[0.59375rem] text-muted-foreground uppercase tabular-nums tracking-[0.12em]">
-				{caption}
-			</div>
+			<div className="font-mono font-semibold text-lg tabular-nums leading-none">{children}</div>
+			<div className={cn(typeScale.figureCaption, "mt-1 tabular-nums")}>{caption}</div>
 		</div>
 	);
 }
@@ -156,7 +153,7 @@ export function CueButton({ cue }: { cue: Cue }) {
 			aria-label="Back to the cue"
 			data-hint="Back to the cue and pause"
 			// Round and orange like the CUE button on the deck above and on a CDJ.
-			className="mx-0.5 grid size-8 shrink-0 place-items-center rounded-full border-2 font-semibold text-[9px] tracking-wide outline-none transition-colors hover:bg-[color-mix(in_oklch,var(--cue)_15%,transparent)] focus-visible:ring-2 focus-visible:ring-ring/60"
+			className="mx-0.5 grid size-8 shrink-0 place-items-center rounded-full border-2 font-semibold text-3xs tracking-wide outline-none transition-colors hover:bg-[color-mix(in_oklch,var(--cue)_15%,transparent)] focus-visible:ring-2 focus-visible:ring-ring/60"
 			style={
 				{ borderColor: START_COLOR, color: START_COLOR, "--cue": START_COLOR } as CSSProperties
 			}

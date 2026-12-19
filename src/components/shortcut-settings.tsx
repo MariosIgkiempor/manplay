@@ -117,7 +117,7 @@ const SECTIONS: readonly {
 function When({ children }: { children: ReactNode }) {
 	return (
 		<span className="flex items-center gap-2">
-			<span className="rounded bg-foreground/[0.06] px-1.5 py-px font-medium text-[11px] text-muted-foreground">
+			<span className="rounded bg-foreground/[0.06] px-1.5 py-px font-medium text-2xs text-muted-foreground">
 				When
 			</span>
 			<span>{children}</span>

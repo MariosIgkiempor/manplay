@@ -114,6 +114,12 @@
 @theme inline {
 	--font-sans: "Archivo", ui-sans-serif, system-ui, sans-serif;
 	--font-mono: "OpenMono Condensed", ui-monospace, "SF Mono", Menlo, monospace;
+	/* Sizes between Tailwind's: a step over sm for the titles of cards, nav bars and groups (md);
+	 * under xs, figures, counts and keys (2xs), and the captions under a deck's figures and the
+	 * letters on cue pads (3xs). None sets a line height, so each keeps its line's. */
+	--text-md: 0.9375rem;
+	--text-2xs: 0.6875rem;
+	--text-3xs: 0.625rem;
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
 	--color-card: var(--card);

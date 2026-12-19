@@ -98,7 +98,7 @@ function SongsCard({
 				</div>
 			</div>
 			{count > 1 && (
-				<span className="-top-2 -right-2 absolute min-w-5 rounded-full bg-primary px-1.5 text-center font-semibold text-[11px] text-primary-foreground tabular-nums leading-5 shadow-sm">
+				<span className="-top-2 -right-2 absolute min-w-5 rounded-full bg-primary px-1.5 text-center font-semibold text-2xs text-primary-foreground tabular-nums leading-5 shadow-sm">
 					{count.toLocaleString()}
 				</span>
 			)}

@@ -292,9 +292,7 @@ function PushedHead({ title, onBack }: { title: string; onBack: () => void }) {
 				<ChevronLeft aria-hidden="true" strokeWidth={2.25} />
 				Back
 			</button>
-			<h3 className="min-w-0 flex-1 truncate pr-16 text-center font-semibold text-[0.9375rem]">
-				{title}
-			</h3>
+			<h3 className="min-w-0 flex-1 truncate pr-16 text-center font-semibold text-md">{title}</h3>
 		</div>
 	);
 }

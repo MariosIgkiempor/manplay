@@ -98,7 +98,7 @@ export function RowTrailing({ children, className }: { children: ReactNode; clas
 	return (
 		<span
 			className={cn(
-				"ml-auto flex h-4 shrink-0 items-center gap-1.5 pl-2 font-mono text-[11px] tabular-nums",
+				"ml-auto flex h-4 shrink-0 items-center gap-1.5 pl-2 font-mono text-2xs tabular-nums",
 				className,
 			)}
 		>

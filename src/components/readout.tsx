@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
+import { typeScale } from "#/lib/type-scale.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** The colour a figure takes when it says something: healthy, waiting for the person, failed. */
@@ -120,7 +121,7 @@ export function SplitBar({ total, parts }: { total: number; parts: readonly BarP
 					/>
 				))}
 			</div>
-			<ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 font-mono text-[0.6875rem] text-muted-foreground tabular-nums">
+			<ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 font-mono text-2xs text-muted-foreground tabular-nums">
 				{shown.map((part) => (
 					<li
 						key={part.fill}
@@ -165,10 +166,8 @@ export function DayBars({
 	return (
 		<section aria-label={title} className="border-hairline border-b">
 			<div className={cn(PAGE_SIDES, "flex items-baseline justify-between gap-4 pt-3.5 pb-2")}>
-				<h3 className="font-mono text-[0.6875rem] text-primary uppercase tracking-[0.12em]">
-					{title}
-				</h3>
-				<p className="truncate font-mono text-[0.6875rem] text-muted-foreground">{legend}</p>
+				<h3 className={cn(typeScale.eyebrow, "text-primary")}>{title}</h3>
+				<p className="truncate font-mono text-2xs text-muted-foreground">{legend}</p>
 			</div>
 			<div className={cn(PAGE_SIDES, "flex h-14 items-end gap-[3px] pb-3.5")}>
 				{days.map((d) => (

@@ -189,7 +189,7 @@ function Times() {
 	const { duration } = usePlayer();
 	const time = usePlayerTime();
 	return (
-		<div className="flex justify-between font-mono text-[0.6875rem] text-muted-foreground tabular-nums">
+		<div className="flex justify-between font-mono text-2xs text-muted-foreground tabular-nums">
 			<span>{clock(time)}</span>
 			<span>−{clock(Math.max(0, duration - time))}</span>
 		</div>
@@ -281,9 +281,7 @@ function Readouts({ track, cues }: { track: Track; cues: readonly Cue[] }) {
 					<dd className="flex h-6 items-center font-mono font-semibold text-lg tabular-nums">
 						{value}
 					</dd>
-					<dt className="order-last font-mono text-[0.59375rem] text-muted-foreground uppercase tracking-[0.12em]">
-						{label}
-					</dt>
+					<dt className={cn(typeScale.figureCaption, "order-last")}>{label}</dt>
 				</div>
 			))}
 		</dl>
@@ -397,7 +395,7 @@ function FullPlayer({ track }: { track: Track }) {
 					>
 						<ChevronDown />
 					</button>
-					<span className="font-mono text-[0.6875rem] text-primary uppercase tracking-[0.1em]">
+					<span className={cn(typeScale.eyebrow, "text-primary")}>
 						{sideNumber(Math.max(0, player.index))} · 33⅓
 					</span>
 					<span className="flex items-center justify-self-end gap-1">

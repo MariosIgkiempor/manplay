@@ -92,7 +92,7 @@ function TagChip({
 			{chord !== null && (
 				<kbd
 					className={cn(
-						"grid h-5 min-w-5 place-items-center rounded-full px-1 font-sans text-[10px] tabular-nums",
+						"grid h-5 min-w-5 place-items-center rounded-full px-1 font-sans text-3xs tabular-nums",
 						on ? "bg-primary text-primary-foreground" : "bg-foreground/[0.07]",
 					)}
 				>

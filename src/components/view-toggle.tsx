@@ -89,7 +89,7 @@ export function Segmented<T extends string>({
 							{item.label}
 						</span>
 						{item.count !== undefined && item.count > 0 && (
-							<span className="font-mono text-[0.6875rem] text-muted-foreground tabular-nums in-data-selected:text-foreground">
+							<span className="font-mono text-2xs text-muted-foreground tabular-nums in-data-selected:text-foreground">
 								{item.count.toLocaleString()}
 							</span>
 						)}

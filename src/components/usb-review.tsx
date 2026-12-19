@@ -146,7 +146,7 @@ function SongList({
 						</span>
 					)}
 				</p>
-				<span className={cn(COLS, "pr-1 text-[0.6875rem] text-muted-foreground")}>
+				<span className={cn(COLS, "pr-1 text-2xs text-muted-foreground")}>
 					<span>BPM</span>
 					<span>Key</span>
 					<span>Time</span>

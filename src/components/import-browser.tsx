@@ -120,7 +120,7 @@ function QualityChip({ quality }: { quality: Quality }) {
 		<span
 			data-hint={quality.low ? "Low bitrate: may sound thin on a club system" : quality.label}
 			className={cn(
-				"inline-flex max-w-full truncate rounded px-1.5 py-px font-medium text-[11px] tabular-nums",
+				"inline-flex max-w-full truncate rounded px-1.5 py-px font-medium text-2xs tabular-nums",
 				quality.low ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground",
 			)}
 		>
