@@ -30,7 +30,7 @@ export function Stat({ label, value }: { label: string; value: number | string }
 		<span
 			data-stat=""
 			data-hint={label}
-			className="font-mono text-2xs uppercase tabular-nums tracking-[0.06em]"
+			className="font-mono text-2xs uppercase tabular-nums tracking-figure"
 		>
 			<span className="sr-only">{label}: </span>
 			<span className="text-foreground">{figure}</span>

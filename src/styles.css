@@ -120,6 +120,9 @@
 	--text-md: 0.9375rem;
 	--text-2xs: 0.6875rem;
 	--text-3xs: 0.625rem;
+	/* Letter spacing in the mono face: small capitals (caps), and figures set apart (figure). */
+	--tracking-caps: 0.12em;
+	--tracking-figure: 0.06em;
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
 	--color-card: var(--card);

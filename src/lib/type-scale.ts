@@ -12,6 +12,6 @@ export const typeScale = {
 	sectionTitle: "font-semibold text-sm",
 	label: "font-medium text-muted-foreground text-xs",
 	description: "text-muted-foreground text-sm text-pretty",
-	eyebrow: "font-mono text-[0.65625rem] text-muted-foreground uppercase tracking-[0.12em]",
-	figureCaption: "font-mono text-3xs text-muted-foreground uppercase tracking-[0.12em]",
+	eyebrow: "font-mono text-[0.65625rem] text-muted-foreground uppercase tracking-caps",
+	figureCaption: "font-mono text-3xs text-muted-foreground uppercase tracking-caps",
 } as const;

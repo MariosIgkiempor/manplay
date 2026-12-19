@@ -111,7 +111,7 @@ export function TestPressing({ icon }: { icon?: ReactNode }) {
 				{icon !== undefined && icon !== null ? (
 					<span className="text-foreground/70 dark:text-neutral-700 [&_svg]:size-4">{icon}</span>
 				) : (
-					<span className="-rotate-12 text-center font-mono text-[6px] text-neutral-700 leading-tight tracking-[0.06em]">
+					<span className="-rotate-12 text-center font-mono text-[6px] text-neutral-700 leading-tight tracking-figure">
 						TEST
 						<br />
 						PRESSING
@@ -206,7 +206,7 @@ export function Slipmat({ children, className }: { children?: ReactNode; classNa
 		>
 			<div aria-hidden="true" className="vinyl-slipmat absolute inset-0 rounded-full" />
 			{children && (
-				<span className="relative font-mono text-2xs text-primary uppercase tracking-[0.12em]">
+				<span className="relative font-mono text-2xs text-primary uppercase tracking-caps">
 					{children}
 				</span>
 			)}
