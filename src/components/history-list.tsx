@@ -18,7 +18,6 @@ import { useState } from "react";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
 import { CreditLine } from "#/components/credit-line.tsx";
 import { FailureList } from "#/components/failure-list.tsx";
-import { WellCard } from "#/components/frame.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { RunFiles } from "#/components/run-files.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -26,6 +25,8 @@ import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { dismissActivity, dismissSyncRuns } from "#/lib/api.ts";
 import { dayLabel, duration, timeInDay } from "#/lib/format.ts";
 import type { HistoryEntry, HistorySource, Part, Stat, Status } from "#/lib/history.ts";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
+import { ROWS } from "#/lib/page-layout.ts";
 import { PLATFORM } from "#/lib/platform.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -251,7 +252,7 @@ function Row({
 	const { Icon, tone, label } = STATUS[entry.status];
 	return (
 		<li className="group/row">
-			<div className="flex items-center gap-2 px-3 transition-colors hover:bg-foreground/[0.03]">
+			<div className="flex items-center gap-2 px-5 transition-colors hover:bg-foreground/[0.03]">
 				<button
 					type="button"
 					aria-expanded={open}
@@ -296,7 +297,7 @@ function Row({
 				</Button>
 			</div>
 			{open && (
-				<div className="fold-in space-y-4 border-hairline border-t bg-foreground/[0.03] py-3 pl-7 [--diff-inset:1rem]">
+				<div className="fold-in space-y-4 border-hairline border-t bg-foreground/[0.03] py-3 pl-9 [--diff-inset:1rem]">
 					{entry.parts.map((p) => (
 						<PartDetail key={p.id} part={p} titled={entry.parts.length > 1} />
 					))}
@@ -353,10 +354,10 @@ export function HistoryList({
 	return (
 		<>
 			{/* One list, the day named once above its runs, instead of a card for every day. */}
-			<WellCard rows>
+			<div {...LIST_EDGE} className={ROWS}>
 				{days.map(([label, list]) => (
 					<section key={label} aria-label={label}>
-						<h2 className="bg-foreground/[0.018] px-4 py-1.5 font-medium text-muted-foreground text-xs">
+						<h2 className="bg-foreground/[0.018] px-5 py-1.5 font-medium text-muted-foreground text-xs">
 							{label}
 						</h2>
 						<ul className="divide-y divide-hairline border-hairline border-t">
@@ -374,7 +375,7 @@ export function HistoryList({
 						</ul>
 					</section>
 				))}
-			</WellCard>
+			</div>
 			{hidden > 0 && (
 				<button
 					type="button"
