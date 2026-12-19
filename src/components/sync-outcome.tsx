@@ -53,12 +53,12 @@ export interface OutcomeDestination {
 const PLACE_TONE: Record<Place, { text: string; soft: string; band: string }> = {
 	here: {
 		text: "text-success",
-		soft: "bg-success/12 text-success",
+		soft: "bg-success/15 text-success",
 		band: "bg-[color-mix(in_oklab,var(--success)_12%,var(--well))]",
 	},
 	there: {
 		text: "text-primary",
-		soft: "bg-primary/12 text-primary",
+		soft: "bg-primary/15 text-primary",
 		band: "bg-[color-mix(in_oklab,var(--primary)_12%,var(--well))]",
 	},
 };
@@ -113,8 +113,8 @@ type TokenTone = Place | "warn" | "remove" | "plain";
 const TOKEN_TONE: Record<TokenTone, string> = {
 	here: PLACE_TONE.here.soft,
 	there: PLACE_TONE.there.soft,
-	warn: "bg-warning/14 text-warning",
-	remove: "bg-destructive/12 text-destructive",
+	warn: "bg-warning/15 text-warning",
+	remove: "bg-destructive/15 text-destructive",
 	plain: "bg-muted text-muted-foreground",
 };
 
@@ -633,7 +633,7 @@ function Aside({
 			className={cn(
 				FLAT,
 				"px-[var(--diff-inset)] py-2 outline-none",
-				tone === "warn" ? "bg-warning/8" : "bg-muted/40",
+				tone === "warn" ? "bg-warning/5" : "bg-muted/40",
 			)}
 		>
 			<h3

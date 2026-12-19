@@ -177,7 +177,7 @@ export function DiffRow({
 }) {
 	return (
 		<label
-			className={`${GRID} cursor-pointer py-1.5 text-sm transition-opacity hover:bg-muted/40 has-disabled:cursor-default ${picked ? "" : "opacity-45"}`}
+			className={`${GRID} cursor-pointer py-1.5 text-sm transition-opacity hover:bg-muted/50 has-disabled:cursor-default ${picked ? "" : "opacity-45"}`}
 		>
 			<input
 				type="checkbox"

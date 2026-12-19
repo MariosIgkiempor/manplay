@@ -50,7 +50,7 @@ import {
 import { KEY_LIST_ATTRIBUTE, typingKey } from "#/lib/keyboard.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { camelot, formatBpm, keyName, normalizeKey } from "#/lib/musical-key.ts";
-import { PAGE_SIDES, ROWS } from "#/lib/page-layout.ts";
+import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-layout.ts";
 import { paintHandlers, useBrush, useInStroke } from "#/lib/paint-mode.ts";
 import { setPhonePlayer } from "#/lib/phone-player-open.ts";
 import { useDevice, useTracks } from "#/lib/queries.ts";
@@ -839,8 +839,8 @@ function TrackRow({
 						phone ? "[contain-intrinsic-size:auto_3.25rem]" : "[contain-intrinsic-size:auto_4rem]",
 						// Like a highlighted line in a code listing: chosen rows take a cue tint, and the
 						// playing song a cue rule down its left edge.
-						isSelected ? "bg-primary/[0.09]" : "hover:bg-foreground/[0.03]",
-						(isCurrent || isSelected) && "shadow-[inset_2px_0_0_0_var(--primary)]",
+						isSelected ? ROW_CHOSEN : ROW_HOVER,
+						(isCurrent || isSelected) && ROW_RULE,
 						pointer.className,
 					)}
 					onClick={pointer.onClick}

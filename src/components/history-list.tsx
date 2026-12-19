@@ -26,7 +26,7 @@ import { dismissActivity, dismissSyncRuns } from "#/lib/api.ts";
 import { dayLabel, duration, timeInDay } from "#/lib/format.ts";
 import type { HistoryEntry, HistorySource, Part, Stat, Status } from "#/lib/history.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
-import { PAGE_SIDES, ROWS } from "#/lib/page-layout.ts";
+import { PAGE_SIDES, ROW_HOVER, ROWS } from "#/lib/page-layout.ts";
 import { PLATFORM } from "#/lib/platform.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -252,12 +252,7 @@ function Row({
 	const { Icon, tone, label } = STATUS[entry.status];
 	return (
 		<li className="group/row">
-			<div
-				className={cn(
-					PAGE_SIDES,
-					"flex items-center gap-2 transition-colors hover:bg-foreground/[0.03]",
-				)}
-			>
+			<div className={cn(PAGE_SIDES, "flex items-center gap-2 transition-colors", ROW_HOVER)}>
 				<button
 					type="button"
 					aria-expanded={open}
@@ -302,7 +297,7 @@ function Row({
 				</Button>
 			</div>
 			{open && (
-				<div className="fold-in space-y-4 border-hairline border-t bg-foreground/[0.03] py-3 pl-9 [--diff-inset:1rem]">
+				<div className="fold-in space-y-4 border-hairline border-t bg-muted/50 py-3 pl-9 [--diff-inset:1rem]">
 					{entry.parts.map((p) => (
 						<PartDetail key={p.id} part={p} titled={entry.parts.length > 1} />
 					))}
@@ -365,7 +360,7 @@ export function HistoryList({
 						<h2
 							className={cn(
 								PAGE_SIDES,
-								"bg-foreground/[0.018] py-1.5 font-medium text-muted-foreground text-xs",
+								"bg-muted/30 py-1.5 font-medium text-muted-foreground text-xs",
 							)}
 						>
 							{label}
