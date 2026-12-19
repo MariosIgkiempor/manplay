@@ -131,7 +131,8 @@ an encrypted disk image, and delete it from the Mac.
 ## After the first iPhone upload
 
 - **Export compliance:** App Store Connect asks once per build whether the app uses encryption.
-  dubpl8 does: SQLCipher encrypts the library database, and it uses HTTPS. Answer in App Store
+  dubpl8 does, with standard algorithms it brings itself rather than Apple's: rustls for HTTPS, and
+  SQLCipher (AES) for the rekordbox database it writes to USB drives. Answer in App Store
   Connect, and then `ITSAppUsesNonExemptEncryption` can go in `src-tauri/Info.ios.plist` so later
   builds skip the question. That answer is a legal declaration, so it was not decided here.
 - Builds wait in TestFlight with "Missing Compliance" until the question is answered.
