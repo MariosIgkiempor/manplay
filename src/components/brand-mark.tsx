@@ -63,7 +63,7 @@ export function Wordmark({ className }: { className?: string }) {
 	return (
 		<span
 			className={cn(
-				"inline-block whitespace-nowrap font-extrabold leading-none tracking-[-0.04em] [font-stretch:125%]",
+				"inline-block whitespace-nowrap font-extrabold leading-none tracking-[-0.04em] font-stretch-125%",
 				className,
 			)}
 		>

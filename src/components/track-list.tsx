@@ -671,7 +671,7 @@ function useRowPointer(
 			onClick: undefined,
 			// A press paints while painting, so two quick ones do not also play the song.
 			onDoubleClick: undefined,
-			className: cn("cursor-crosshair", inStroke && "bg-primary/[0.16]"),
+			className: cn("cursor-crosshair", inStroke && "bg-primary/15"),
 		};
 	}
 	return {

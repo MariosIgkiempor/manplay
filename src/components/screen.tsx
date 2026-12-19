@@ -133,13 +133,13 @@ export function Group({
 									className={cn(
 										typeScale.groupTitle,
 										"flex min-w-0 items-center gap-2",
-										"max-sm:pl-6 max-sm:font-mono max-sm:font-normal max-sm:text-[0.65625rem] max-sm:text-muted-foreground max-sm:uppercase max-sm:leading-4 max-sm:tracking-caps max-sm:[font-stretch:100%] max-sm:[&_svg]:size-3.5",
+										"max-sm:pl-6 max-sm:font-mono max-sm:font-normal max-sm:text-[0.65625rem] max-sm:text-muted-foreground max-sm:uppercase max-sm:leading-4 max-sm:tracking-caps max-sm:font-stretch-normal max-sm:[&_svg]:size-3.5",
 									)}
 								>
 									{icon}
 									<span className="min-w-0 truncate">{title}</span>
 									{count !== undefined && (
-										<span className="font-mono font-normal text-muted-foreground text-xs tabular-nums [font-stretch:100%]">
+										<span className="font-mono font-normal text-muted-foreground text-xs tabular-nums font-stretch-normal">
 											{count.toLocaleString()}
 										</span>
 									)}
