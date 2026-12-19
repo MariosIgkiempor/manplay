@@ -7,6 +7,7 @@ import { Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { landTick } from "#/lib/celebrate-motion.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import {
 	CHAPTER_IDS,
 	CHAPTERS,
@@ -144,7 +145,7 @@ function ChapterRow({
 	}, [landing]);
 	const built = chapterIsBuilt(chapter.id);
 	return (
-		<div ref={row} className="flex min-h-14 items-center gap-3 px-5 py-2">
+		<div ref={row} className={cn(PAGE_SIDES, "flex min-h-14 items-center gap-3 py-2")}>
 			<span
 				ref={tick}
 				className={cn(

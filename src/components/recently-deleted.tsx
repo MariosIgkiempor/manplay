@@ -15,7 +15,7 @@ import { timeAgo } from "#/lib/format.ts";
 import { songs } from "#/lib/library-changes.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
-import { ROWS } from "#/lib/page-layout.ts";
+import { PAGE_SIDES, ROWS } from "#/lib/page-layout.ts";
 import {
 	refreshAfterFsChange,
 	useRecentlyDeleted,
@@ -32,6 +32,7 @@ import {
 	timeLeft,
 } from "#/lib/removals.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
+import { cn } from "#/lib/utils.ts";
 
 const ICON: Record<ItemKind, ReactNode> = {
 	tag: <Tag />,
@@ -59,7 +60,7 @@ function Entry({
 	children?: ReactNode;
 }) {
 	return (
-		<div className="space-y-1 px-5 py-3">
+		<div className={cn(PAGE_SIDES, "space-y-1 py-3")}>
 			{/* On a phone the buttons go below the words when both do not fit. */}
 			<div className="flex flex-wrap items-center gap-2">
 				<span className="text-muted-foreground [&_svg]:size-4">{icon}</span>

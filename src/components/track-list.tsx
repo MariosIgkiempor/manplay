@@ -51,7 +51,7 @@ import {
 import { KEY_LIST_ATTRIBUTE, typingKey } from "#/lib/keyboard.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { camelot, formatBpm, keyName, normalizeKey } from "#/lib/musical-key.ts";
-import { ROWS } from "#/lib/page-layout.ts";
+import { PAGE_SIDES, ROWS } from "#/lib/page-layout.ts";
 import { paintHandlers, useBrush, useInStroke } from "#/lib/paint-mode.ts";
 import { setPhonePlayer } from "#/lib/phone-player-open.ts";
 import { useDevice, useTracks } from "#/lib/queries.ts";
@@ -860,7 +860,8 @@ function TrackRow({
 					{...tourTarget("song-row")}
 					{...{ [GROW_CELL_ATTRIBUTE]: "", [GROW_OPENER_ATTRIBUTE]: "" }}
 					className={cn(
-						"group grid min-h-16 cursor-default items-center gap-3 px-5 py-1.5 text-sm outline-none transition-[color,background-color,opacity] duration-150 focus-visible:ring-1 focus-visible:ring-ring/70 focus-visible:ring-inset",
+						PAGE_SIDES,
+						"group grid min-h-16 cursor-default items-center gap-3 py-1.5 text-sm outline-none transition-[color,background-color,opacity] duration-150 focus-visible:ring-1 focus-visible:ring-ring/70 focus-visible:ring-inset",
 						rowColumns(layout),
 						// Rows out of view skip layout and paint, so a long list opens and scrolls without
 						// drawing hundreds of rows nobody sees. Sized like a drawn row (padding aside), so a

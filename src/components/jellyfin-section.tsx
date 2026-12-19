@@ -25,7 +25,9 @@ import {
 	saveJellyfin,
 } from "#/lib/api.ts";
 import { normaliseVisibility, sameVisibility, toggleViewer } from "#/lib/jellyfin-visibility.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useJellyfinSettings } from "#/lib/queries.ts";
+import { cn } from "#/lib/utils.ts";
 
 /** A labelled control as a settings row; the label points at the control. */
 function Row({
@@ -255,7 +257,7 @@ function VisibilityRows({
 				)}
 			/>
 			{draft.visibility.kind === "users" && (
-				<fieldset className="space-y-1 px-5 py-3">
+				<fieldset className={cn(PAGE_SIDES, "space-y-1 py-3")}>
 					<legend className="sr-only">Users who see the playlists</legend>
 					{others.length === 0 && (
 						<p className="text-muted-foreground text-sm">The server has no other users.</p>
@@ -439,7 +441,7 @@ function SongCheck({ targetId }: { targetId: number }) {
 				</Button>
 			</FieldRow>
 			{check.data && check.data.examples.length > 0 && (
-				<ul className="space-y-0.5 px-5 py-3 font-mono text-muted-foreground text-xs">
+				<ul className={cn(PAGE_SIDES, "space-y-0.5 py-3 font-mono text-muted-foreground text-xs")}>
 					{check.data.examples.map((rel) => (
 						<li key={rel} className="truncate" data-hint={rel}>
 							{rel}
@@ -447,7 +449,9 @@ function SongCheck({ targetId }: { targetId: number }) {
 					))}
 				</ul>
 			)}
-			{check.error && <ErrorLine className="px-5 py-3">{String(check.error)}</ErrorLine>}
+			{check.error && (
+				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(check.error)}</ErrorLine>
+			)}
 		</Group>
 	);
 }

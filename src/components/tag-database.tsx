@@ -122,8 +122,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const byName = (a: Item, b: Item) => a.value.localeCompare(b.value);
 
 /** One value's row, laid out like a song row, in the list's well. */
-const ROW =
-	"group grid min-h-14 grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_auto_auto] @max-md/main:grid-cols-[2.5rem_minmax(0,1fr)_auto_auto] items-center gap-3 px-5 py-1.5 text-sm";
+const ROW = `${PAGE_SIDES} group grid min-h-14 grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_auto_auto] @max-md/main:grid-cols-[2.5rem_minmax(0,1fr)_auto_auto] items-center gap-3 py-1.5 text-sm`;
 
 const NO_SONGS: readonly Track[] = [];
 

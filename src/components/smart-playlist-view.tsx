@@ -107,7 +107,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 						</Facts>
 					}
 				>
-					<div className="px-5 py-4">
+					<div className={cn(PAGE_SIDES, "py-4")}>
 						<SmartRulesEditor playlist={playlist} />
 					</div>
 				</Group>

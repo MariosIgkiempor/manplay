@@ -194,7 +194,7 @@ function Summary({ scan, report }: { scan: ImportScan; report: ImportReport | nu
 		return null;
 	}
 	return (
-		<div className="space-y-1 border-hairline border-b px-5 py-2 text-sm">
+		<div className={cn(PAGE_SIDES, "space-y-1 border-hairline border-b py-2 text-sm")}>
 			{report && (
 				<p className="font-medium text-primary">
 					Imported {report.imported} track{report.imported === 1 ? "" : "s"}

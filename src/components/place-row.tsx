@@ -4,6 +4,7 @@ import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
 import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
 import { ProgressBar } from "#/components/progress-pill.tsx";
 import { StatusIcon } from "#/components/status-icon.tsx";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -68,7 +69,8 @@ export function PlaceRow({
 		>
 			<div
 				className={cn(
-					"group grid min-h-16 items-center gap-4 px-5 py-3 transition-colors hover:bg-muted/40",
+					PAGE_SIDES,
+					"group grid min-h-16 items-center gap-4 py-3 transition-colors hover:bg-muted/40",
 					GRID,
 				)}
 			>

@@ -26,7 +26,7 @@ import { dismissActivity, dismissSyncRuns } from "#/lib/api.ts";
 import { dayLabel, duration, timeInDay } from "#/lib/format.ts";
 import type { HistoryEntry, HistorySource, Part, Stat, Status } from "#/lib/history.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
-import { ROWS } from "#/lib/page-layout.ts";
+import { PAGE_SIDES, ROWS } from "#/lib/page-layout.ts";
 import { PLATFORM } from "#/lib/platform.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -252,7 +252,12 @@ function Row({
 	const { Icon, tone, label } = STATUS[entry.status];
 	return (
 		<li className="group/row">
-			<div className="flex items-center gap-2 px-5 transition-colors hover:bg-foreground/[0.03]">
+			<div
+				className={cn(
+					PAGE_SIDES,
+					"flex items-center gap-2 transition-colors hover:bg-foreground/[0.03]",
+				)}
+			>
 				<button
 					type="button"
 					aria-expanded={open}
@@ -357,7 +362,12 @@ export function HistoryList({
 			<div {...LIST_EDGE} className={ROWS}>
 				{days.map(([label, list]) => (
 					<section key={label} aria-label={label}>
-						<h2 className="bg-foreground/[0.018] px-5 py-1.5 font-medium text-muted-foreground text-xs">
+						<h2
+							className={cn(
+								PAGE_SIDES,
+								"bg-foreground/[0.018] py-1.5 font-medium text-muted-foreground text-xs",
+							)}
+						>
 							{label}
 						</h2>
 						<ul className="divide-y divide-hairline border-hairline border-t">

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Group } from "#/components/screen.tsx";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -24,7 +25,7 @@ export function SettingRows({
 			title={title}
 			icon={icon}
 			description={description}
-			rowsClassName={cn("px-5", className)}
+			rowsClassName={cn(PAGE_SIDES, className)}
 		>
 			{children}
 		</Group>
