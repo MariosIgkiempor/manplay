@@ -10,12 +10,14 @@ import {
 import { JobPills } from "#/components/job-pills.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { ErrorLine, Page } from "#/components/page.tsx";
-import { PhoneLink, PhoneRows } from "#/components/phone/phone-rows.tsx";
+import { PhoneLink } from "#/components/phone/phone-rows.tsx";
+import { Group } from "#/components/screen.tsx";
 import { StatusNotices } from "#/components/status-notices.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useJobs } from "#/context/jobs-context.ts";
 import { describeError } from "#/lib/errors.ts";
 import { timeAgo } from "#/lib/format.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import {
 	useClashes,
 	useFileRemovals,
@@ -24,6 +26,7 @@ import {
 	useSyncLibraryNow,
 	useUnsentChanges,
 } from "#/lib/queries.ts";
+import { cn } from "#/lib/utils.ts";
 
 export const Route = createFileRoute("/sync")({ component: SyncPage });
 
@@ -47,7 +50,7 @@ function SharedLibraryRows() {
 	const unsentRead = useUnsentChanges();
 	const syncNow = useSyncLibraryNow();
 	return (
-		<PhoneRows title="Remote Library">
+		<Group title="Remote Library">
 			<Loaded
 				queries={[status, unsentRead]}
 				what="the Remote Library"
@@ -56,7 +59,7 @@ function SharedLibraryRows() {
 				{({ last }, unsent) => {
 					const problem = last?.error ? describeError(last.error) : null;
 					return (
-						<div className="space-y-3 px-4 py-3">
+						<div className="space-y-3 px-5 py-3">
 							<p className="text-sm">{waitingText(unsent)}</p>
 							<div className="flex items-center justify-between gap-3">
 								<span className="text-muted-foreground text-sm">{lastSyncText(last)}</span>
@@ -82,7 +85,7 @@ function SharedLibraryRows() {
 					);
 				}}
 			</Loaded>
-		</PhoneRows>
+		</Group>
 	);
 }
 
@@ -93,7 +96,7 @@ function ChangeRows() {
 	const heldDeletes = useLibrarySyncStatus().data?.hold?.count ?? 0;
 	const removals = useFileRemovals().data?.length ?? 0;
 	return (
-		<PhoneRows title="What changed">
+		<Group title="What changed">
 			{clashes > 0 && (
 				<PhoneLink
 					to="/remote"
@@ -116,7 +119,7 @@ function ChangeRows() {
 				label="Recently deleted"
 				trailing={deleted || undefined}
 			/>
-		</PhoneRows>
+		</Group>
 	);
 }
 
@@ -127,13 +130,18 @@ function SyncPage() {
 		<Page title="Sync">
 			<SharedLibraryRows />
 			{jobs.running.size > 0 && (
-				<PhoneRows title="Running">
-					<div className="flex min-h-12 items-center px-4">
+				<Group title="Running">
+					<div className="flex min-h-12 items-center px-5">
 						<JobPills />
 					</div>
-				</PhoneRows>
+				</Group>
 			)}
-			<div className="flex flex-wrap gap-2 text-sm empty:hidden [&>button]:min-h-11 [&>button]:bg-warning/10 [&>button]:px-3">
+			<div
+				className={cn(
+					PAGE_SIDES,
+					"flex flex-wrap gap-2 border-hairline border-b py-3 text-sm empty:hidden [&>button]:min-h-11 [&>button]:bg-warning/10 [&>button]:px-3",
+				)}
+			>
 				<StatusNotices />
 			</div>
 			<ChangeRows />
