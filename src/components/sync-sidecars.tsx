@@ -33,7 +33,7 @@ export function SyncSidecars({
 	].join(" · ");
 	const on = sidecars.every(picked);
 	return (
-		<div className="mx-[var(--diff-inset)] mb-3 rounded-md border px-3 py-2 text-xs">
+		<div className="border-hairline border-t px-[var(--diff-inset)] py-2 text-xs">
 			<label
 				className="flex cursor-pointer flex-wrap items-center gap-x-2 gap-y-1"
 				data-hint="Files macOS leaves beside songs and folders on disks like exFAT. They hold no music."
