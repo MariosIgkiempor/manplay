@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 import { FailureList } from "#/components/failure-list.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
+import { ProgressBar } from "#/components/progress-pill.tsx";
 import { PullReview } from "#/components/pull-review.tsx";
 import { DayBars, Readout, ReadoutFigure } from "#/components/readout.tsx";
 import { RestoreProgress, TakeOverButton } from "#/components/restore.tsx";
@@ -169,10 +170,17 @@ function Answer({
 }
 
 /** What the run going now is on, once it copies something; the state's own words until then. */
-function useRunDetail(targetId: number, status: BackupStatus): string {
+function useRunDetail(targetId: number, status: BackupStatus): ReactNode {
 	const job = useJobs().jobs.running.get(backupJobId(targetId));
 	if (status.kind === "running" && job) {
-		return `${job.done.toLocaleString()} of ${job.total.toLocaleString()} done`;
+		return (
+			<>
+				<span className="tabular-nums">
+					{job.done.toLocaleString()} of {job.total.toLocaleString()} done
+				</span>
+				<ProgressBar done={job.done} total={job.total} className="mt-1.5 w-full max-w-xs" />
+			</>
+		);
 	}
 	return backupStanding(status).detail;
 }
