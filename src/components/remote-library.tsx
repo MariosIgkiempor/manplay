@@ -22,8 +22,7 @@ import { RemoteHistory } from "#/components/remote-library-history.tsx";
 import { RemoteMembers } from "#/components/remote-library-members.tsx";
 import { RemoteSettings, UnavailableSongs } from "#/components/remote-library-settings.tsx";
 import { RemoteSync } from "#/components/remote-library-sync.tsx";
-import { Screen } from "#/components/screen.tsx";
-import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
+import { FieldRow, Group, Screen } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { placeName } from "#/lib/library-place.ts";
@@ -50,9 +49,10 @@ function RejoinRow() {
 		return null;
 	}
 	return (
-		<SettingRows>
-			<SettingRow
+		<Group>
+			<FieldRow
 				label={`You were in ${rejoin.name ?? "a Remote Library"} before this library was restored.`}
+				align="center"
 			>
 				<Button
 					size="sm"
@@ -61,8 +61,8 @@ function RejoinRow() {
 				>
 					Rejoin…
 				</Button>
-			</SettingRow>
-		</SettingRows>
+			</FieldRow>
+		</Group>
 	);
 }
 

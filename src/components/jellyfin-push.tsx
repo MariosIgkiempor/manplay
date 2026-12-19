@@ -1,11 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
-import { Send } from "lucide-react";
 import { useState } from "react";
-import { SettingLabel } from "#/components/destination-header.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
 import { ErrorLine } from "#/components/page.tsx";
-import { SettingRow } from "#/components/setting-row.tsx";
+import { FieldRow } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
@@ -139,23 +137,19 @@ export function JellyfinPushRow({ targetId }: { targetId: number }) {
 	const [open, setOpen] = useState(false);
 	const last = destinations.data?.find((d) => d.targetId === targetId)?.lastPush ?? null;
 	return (
-		<SettingRow
-			label={
-				<SettingLabel
-					icon={<Send />}
-					title="Send playlists"
-					hint={
-						last ? (
-							`Sent ${timeAgo(last.at)}: ${pushSummaryText(last.summary)}.`
-						) : (
-							<Facts label="Sent after each sync. Renames, removals and take-overs wait for review.">
-								<Fact tone="changed">After each sync</Fact>
-								<Fact tone="warn">Renames, removals, take-overs: review</Fact>
-							</Facts>
-						)
-					}
-				/>
+		<FieldRow
+			label="Send playlists"
+			description={
+				last ? (
+					`Sent ${timeAgo(last.at)}: ${pushSummaryText(last.summary)}.`
+				) : (
+					<Facts label="Sent after each sync. Renames, removals and take-overs wait for review.">
+						<Fact tone="changed">After each sync</Fact>
+						<Fact tone="warn">Renames, removals, take-overs: review</Fact>
+					</Facts>
+				)
 			}
+			align="center"
 		>
 			{/* The step grows out of its button and floats over the settings; nothing moves. */}
 			<Popover open={open} onOpenChange={setOpen}>
@@ -174,6 +168,6 @@ export function JellyfinPushRow({ targetId }: { targetId: number }) {
 					</div>
 				</GrowPopup>
 			</Popover>
-		</SettingRow>
+		</FieldRow>
 	);
 }

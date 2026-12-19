@@ -6,9 +6,10 @@ import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
 import type { PlaceTab } from "#/components/destination-header.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState } from "#/components/page.tsx";
-import { Screen } from "#/components/screen.tsx";
+import { Group, Screen } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import type { PlaceSection } from "#/lib/places.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -78,6 +79,7 @@ export interface MainTab {
  */
 export function PlacePage({
 	header,
+	notices,
 	main,
 	history,
 	settings,
@@ -85,6 +87,8 @@ export function PlacePage({
 }: {
 	/** The page's header, given the tabs to put on its bottom edge. */
 	header: (tabs: ReactNode) => ReactNode;
+	/** What went wrong with the page's own controls, at the top of the well on every tab. */
+	notices?: ReactNode;
 	main?: MainTab;
 	history: ReactNode;
 	settings: ReactNode;
@@ -108,6 +112,7 @@ export function PlacePage({
 				/>,
 			)}
 		>
+			<div className={cn(PAGE_SIDES, "space-y-2 py-3 empty:hidden")}>{notices}</div>
 			<div className={cn(!enabled && "opacity-50")} inert={!enabled}>
 				{content}
 			</div>
@@ -116,8 +121,8 @@ export function PlacePage({
 }
 
 /**
- * One source's settings among every one's, on the Import page: its
- * mark and name, a way to its own page, and its settings under them.
+ * One source's settings among every one's, on the Import page: a group named after it, with its
+ * mark, where it is, its switch and a way to its own page, and its settings as the rows.
  */
 export function PlaceSettingsGroup({
 	brand,
@@ -129,7 +134,7 @@ export function PlaceSettingsGroup({
 }: {
 	brand: Brand;
 	title: string;
-	/** Where it is, quietly after the name. */
+	/** Where it is, under the name. */
 	detail?: string | undefined;
 	/** Its on/off switch, for a source that has one. */
 	toggle?: ReactNode;
@@ -137,20 +142,21 @@ export function PlaceSettingsGroup({
 	children: ReactNode;
 }) {
 	return (
-		<section aria-label={title} className="space-y-3">
-			<div className="flex items-center gap-3">
-				<BrandIcon brand={brand} className="size-7 shrink-0 rounded-md" />
-				<div className="min-w-0 flex-1">
-					<h2 className="truncate font-medium text-[0.9375rem]">{title}</h2>
-					{detail && <p className="truncate text-muted-foreground text-xs">{detail}</p>}
-				</div>
-				{toggle}
-				<Button variant="ghost" size="sm" onClick={onOpen}>
-					Open <ArrowRight />
-				</Button>
-			</div>
+		<Group
+			title={title}
+			icon={<BrandIcon brand={brand} className="size-5 shrink-0 rounded" />}
+			description={detail && <span className="block truncate">{detail}</span>}
+			action={
+				<>
+					{toggle}
+					<Button variant="outline" size="sm" onClick={onOpen}>
+						Open <ArrowRight />
+					</Button>
+				</>
+			}
+		>
 			{children}
-		</section>
+		</Group>
 	);
 }
 

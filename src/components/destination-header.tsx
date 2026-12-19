@@ -7,6 +7,7 @@ import { PAGE_ART } from "#/lib/page-layout.ts";
 import type { PlaceKey, PlaceSection } from "#/lib/places.ts";
 import { useDevice } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
+import type { RecordLabel } from "#/lib/vinyl.ts";
 
 /**
  * Top of an import folder's or export destination's page: the shared header with the brand's
@@ -23,6 +24,7 @@ export function DestinationHeader({
 	actions,
 	toggle,
 	tabs,
+	record,
 }: {
 	section: PlaceSection;
 	place: PlaceKey;
@@ -39,6 +41,8 @@ export function DestinationHeader({
 	toggle?: ReactNode;
 	/** Tabs on the header's bottom edge. */
 	tabs?: ReactNode;
+	/** The label of the record in the corner: what the place is and how it stands. */
+	record: RecordLabel;
 }) {
 	const { songs } = useDevice();
 	return (
@@ -52,6 +56,7 @@ export function DestinationHeader({
 			meta={meta}
 			actions={actions}
 			tabs={tabs}
+			record={record}
 		>
 			{extra}
 		</PageHeader>

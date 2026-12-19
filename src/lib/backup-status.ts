@@ -1,4 +1,5 @@
 import type { BackupRun, BackupStatus } from "#/lib/api.ts";
+import type { RecordTone } from "#/lib/vinyl.ts";
 
 /** What a Backup's state asks of the user. */
 export type BackupNeed =
@@ -125,4 +126,23 @@ export function runParts(
 		[run.removed, "removed"],
 	];
 	return parts.filter(([n]) => n > 0).map(([n, what]) => `${n.toLocaleString()} ${what}`);
+}
+
+const TONE_RECORD: Record<BackupStanding["tone"], RecordTone> = {
+	ok: "ok",
+	warning: "warn",
+	busy: "cut",
+	waiting: "cut",
+};
+
+/**
+ * The record on the header of a Backup, or of every Backup: green while each one is safe, amber
+ * while one waits for the person or cannot run.
+ */
+export function backupRecord(statuses: readonly BackupStatus[]): RecordTone {
+	const tones = statuses.map((status) => TONE_RECORD[backupStanding(status).tone]);
+	if (tones.includes("warn")) {
+		return "warn";
+	}
+	return tones.length > 0 && tones.every((tone) => tone === "ok") ? "ok" : "cut";
 }

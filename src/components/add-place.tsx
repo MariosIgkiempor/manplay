@@ -42,7 +42,7 @@ export function PlaceOptionRow({
 				type="button"
 				onClick={onPick}
 				{...(tour === undefined ? {} : tourTarget(tour))}
-				className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40"
+				className="flex w-full items-center gap-3 px-5 py-3 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40"
 			>
 				{mark}
 				<span className="min-w-0 flex-1">

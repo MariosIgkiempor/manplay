@@ -1,4 +1,3 @@
-import { WellCard } from "#/components/frame.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { useActionState } from "#/lib/action-state.ts";
@@ -96,7 +95,7 @@ function Group({ group }: { group: RemovalGroup }) {
 	const latest = Math.max(...removals.map((removal) => removal.at));
 	const gone = keep.data?.gone ?? [];
 	return (
-		<WellCard wellClassName="space-y-3 px-4 py-4">
+		<div className="space-y-3 px-5 py-4">
 			<div>
 				<p className="font-medium text-sm">{removalsTitle(removals)}</p>
 				<p className="text-muted-foreground text-xs">
@@ -140,7 +139,7 @@ function Group({ group }: { group: RemovalGroup }) {
 			{keep.isError && <ErrorLine>{String(keep.error)}</ErrorLine>}
 			{remove.state.phase === "failed" && <ErrorLine>{String(remove.state.error)}</ErrorLine>}
 			{gone.length > 0 && <ErrorLine>Not kept. {goneText(gone)}</ErrorLine>}
-		</WellCard>
+		</div>
 	);
 }
 
