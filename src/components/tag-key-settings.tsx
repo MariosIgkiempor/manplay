@@ -242,7 +242,7 @@ function TagKeyRow({ tag, chord }: { tag: Tag; chord: Chord }) {
 	const mac = useMacLabels();
 	const [open, setOpen] = useState(false);
 	return (
-		<div className="flex min-h-9 items-center gap-4 px-4 py-2">
+		<div className="flex min-h-9 items-center gap-4 px-5 py-2">
 			<span className="flex min-w-0 flex-1 items-center gap-2 text-sm">
 				<TagIcon className="size-4 shrink-0 text-muted-foreground" />
 				<span className="truncate">{tag.name}</span>
@@ -298,12 +298,12 @@ export function TagKeySettings({ when }: { when: (text: string) => ReactNode }) 
 				/>
 			}
 		>
-			<div {...LIST_GROUP}>
+			<div {...LIST_GROUP} className="divide-y divide-hairline">
 				{keyed.map(({ tag, chord }) => (
 					<TagKeyRow key={tag.id} tag={tag} chord={chord} />
 				))}
 				{keyed.length === 0 && (
-					<p className="px-4 py-3 text-muted-foreground text-sm">
+					<p className="px-5 py-3 text-muted-foreground text-sm">
 						No tag has a key yet. A tag's key turns it on or off with one press.
 					</p>
 				)}

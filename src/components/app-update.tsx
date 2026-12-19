@@ -2,6 +2,7 @@ import { Download, RefreshCw } from "lucide-react";
 import { ErrorLine } from "#/components/page.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { useAppVersion, useInstallUpdate, useUpdateCheck } from "#/lib/updater.ts";
 
 /** App version plus update check / install, backed by GitHub releases. */
@@ -36,15 +37,13 @@ export function AppUpdate() {
 					</Button>
 				) : (
 					<Button variant="outline" onClick={() => update.refetch()} disabled={update.isFetching}>
-						<RefreshCw
-							className={update.isFetching ? "animate-spin motion-reduce:animate-none" : ""}
-						/>
+						{update.isFetching ? <BeatLoader /> : <RefreshCw />}
 						Check for updates
 					</Button>
 				)}
 			</FieldRow>
 			{install.isError && (
-				<div className="px-4 py-3">
+				<div className="px-5 py-3">
 					<ErrorLine>{String(install.error)}</ErrorLine>
 				</div>
 			)}

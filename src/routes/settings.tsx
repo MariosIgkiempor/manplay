@@ -13,7 +13,7 @@ import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { TutorialSetting } from "#/components/tutorial-entries.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { useDevice, useTracks } from "#/lib/queries.ts";
+import { useDevice, useDeviceName, useTracks } from "#/lib/queries.ts";
 import { parseSettingsSection, type SettingsSection } from "#/lib/settings-sections.ts";
 
 export const Route = createFileRoute("/settings")({
@@ -44,6 +44,7 @@ function SettingsPage() {
 	const { songs, updatesItself } = useDevice();
 	const tabs = useSections();
 	const tracks = useTracks();
+	const deviceName = useDeviceName().name.data;
 	const section = Route.useSearch().section ?? "library";
 	const navigate = useNavigate({ from: "/settings" });
 	// Rows and lists that come and go (failures, keys) slide the others.
@@ -53,6 +54,7 @@ function SettingsPage() {
 			header={
 				<PageHeader
 					title="Settings"
+					meta={deviceName && <span>{deviceName}</span>}
 					record="plain"
 					tabs={
 						<Segmented

@@ -25,6 +25,7 @@ import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
 import { listTags } from "#/lib/api.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import {
 	assign,
@@ -47,6 +48,7 @@ import {
 import { clearTagKey, tagOnKey } from "#/lib/tag-keys.ts";
 import { getOverrides, setOverrides, useBindings, useMacLabels } from "#/lib/use-shortcuts.ts";
 import { getTagKeys, setTagKeys, useTagKeys } from "#/lib/use-tag-keys.ts";
+import { cn } from "#/lib/utils.ts";
 
 /** The card that is open: which action, and which of its keys it replaces (null adds one). */
 interface Editing {
@@ -132,7 +134,12 @@ export function ShortcutSettings() {
 
 	return (
 		<>
-			<div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+			<div
+				className={cn(
+					PAGE_SIDES,
+					"flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-hairline border-b py-2.5",
+				)}
+			>
 				<p className="max-w-prose text-muted-foreground text-sm">
 					Click a shortcut to record a new one. Kept on this computer only.
 				</p>
@@ -188,7 +195,7 @@ function ShortcutRow({
 		editing?.id === def.id && editing.replacing === replacing;
 
 	return (
-		<div className="px-4 py-2">
+		<div className="px-5 py-2">
 			<div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2">
 				<span className="flex min-w-0 flex-1 items-baseline gap-2 text-sm">
 					{def.label}
