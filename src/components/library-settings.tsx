@@ -6,6 +6,7 @@ import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { type Effect, EffectList, Explainer } from "#/components/ui/explainer.tsx";
+import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { SCAN_KEY, useLibraryRoot, useResetLibrary, useScan, useTracks } from "#/lib/queries.ts";
 
 const FOLDER_EFFECTS: readonly Effect[] = [
@@ -91,13 +92,13 @@ function MusicFolder() {
 				</Button>
 				{root.data && (
 					<Button variant="outline" onClick={() => scan.mutate("saved")} disabled={scanning}>
-						<RefreshCw className={scanning ? "animate-spin motion-reduce:animate-none" : ""} />
+						{scanning ? <BeatLoader /> : <RefreshCw />}
 						{scanning ? "Scanning…" : "Rescan"}
 					</Button>
 				)}
 			</FieldRow>
 			{lastError && !scanning && (
-				<div className="px-4 py-3">
+				<div className="px-5 py-3">
 					<ErrorLine>{lastError}</ErrorLine>
 				</div>
 			)}
@@ -127,7 +128,7 @@ function MusicFolder() {
 				</FieldRow>
 			)}
 			{reset.isError && !scanning && (
-				<div className="px-4 py-3">
+				<div className="px-5 py-3">
 					<ErrorLine>{String(reset.error)}</ErrorLine>
 				</div>
 			)}

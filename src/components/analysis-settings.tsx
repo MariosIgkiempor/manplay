@@ -1,10 +1,9 @@
 import { AudioWaveform, FileAudio, RotateCcw, Square } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Framed } from "#/components/frame.tsx";
 import { LibraryWideLabel } from "#/components/library-wide.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
-import { ErrorLine, Section } from "#/components/page.tsx";
-import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
+import { ErrorLine } from "#/components/page.tsx";
+import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
@@ -19,7 +18,6 @@ import {
 	type Track,
 } from "#/lib/api.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
-import { ROWS } from "#/lib/page-layout.ts";
 import {
 	useAnalysisFailures,
 	useAnalysisSettings,
@@ -33,6 +31,7 @@ import {
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useAnalysisProgress } from "#/lib/use-analysis-progress.ts";
 import { cn } from "#/lib/utils.ts";
+import { FIGURE } from "#/lib/vinyl.ts";
 
 const plural = (n: number, one: string, many: string) =>
 	`${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -182,7 +181,8 @@ function Figures({ counts, failed }: { counts: Counts; failed: number }) {
 				<div key={i.label} className="flex gap-1">
 					<dt className="sr-only">{i.label}</dt>
 					<dd>
-						<span className="text-foreground">{i.value.toLocaleString()}</span> {i.label}
+						<span className={cn(FIGURE, "text-foreground")}>{i.value.toLocaleString()}</span>{" "}
+						{i.label}
 					</dd>
 				</div>
 			))}
@@ -304,8 +304,9 @@ function FileTags({
 	}
 	const notation = current.keyFormat === "camelot" ? "Camelot (8A)" : "musical (Am)";
 	return (
-		<Section
+		<Group
 			title="File tags"
+			description="BPM and key, so other apps and players see them"
 			action={
 				<ConfirmButton
 					variant="ghost"
@@ -334,12 +335,10 @@ function FileTags({
 				</ConfirmButton>
 			}
 		>
-			<SettingRows>
-				<SettingRow label={<LibraryWideLabel>Key notation</LibraryWideLabel>}>
-					<KeyFormatPicker settings={current} onChange={(s) => setSettings.mutate(s)} />
-				</SettingRow>
-			</SettingRows>
-		</Section>
+			<FieldRow label={<LibraryWideLabel>Key notation</LibraryWideLabel>} align="center">
+				<KeyFormatPicker settings={current} onChange={(s) => setSettings.mutate(s)} />
+			</FieldRow>
+		</Group>
 	);
 }
 
@@ -368,16 +367,15 @@ function HandEdits({ edited }: { edited: number }) {
 		return null;
 	}
 	return (
-		<Section title="Your edits" count={edited}>
-			<SettingRows>
-				<SettingRow
-					label={<LibraryWideLabel>Re-analysis replaces hand edits</LibraryWideLabel>}
-					title="Off: BPM, key and beat grids you set by hand survive re-analysis. Right-click a song to discard its edits."
-				>
-					<ReplaceEditsSwitch settings={current} onChange={(s) => setSettings.mutate(s)} />
-				</SettingRow>
-			</SettingRows>
-		</Section>
+		<Group title="Your edits" count={edited} description="BPM, keys and beat grids set by hand">
+			<FieldRow
+				label={<LibraryWideLabel>Re-analysis replaces hand edits</LibraryWideLabel>}
+				description="Off: what you set by hand survives re-analysis. Right-click a song to discard its edits."
+				align="center"
+			>
+				<ReplaceEditsSwitch settings={current} onChange={(s) => setSettings.mutate(s)} />
+			</FieldRow>
+		</Group>
 	);
 }
 
@@ -401,7 +399,7 @@ function Failures({
 	const shown = showAll ? failures : failures.slice(0, 5);
 	const ids = failures.map((f) => idOf(f.path)).filter((id) => id !== undefined);
 	return (
-		<Section
+		<Group
 			title="Could not analyze"
 			count={failures.length}
 			action={
@@ -411,40 +409,40 @@ function Failures({
 				</Button>
 			}
 		>
-			<Framed>
-				<ul {...LIST_GROUP} className={ROWS}>
-					{shown.map((f) => {
-						const id = idOf(f.path);
-						return (
-							<li key={f.path} className="flex items-center gap-3 px-3 py-2">
-								<div className="min-w-0 flex-1 text-xs">
-									<div className="truncate" data-hint={f.path}>
-										{relative(f.path, root)}
-									</div>
-									<div className="truncate text-destructive" data-hint={f.error}>
-										{f.error}
-									</div>
+			<ul {...LIST_GROUP} className="divide-y divide-hairline">
+				{shown.map((f) => {
+					const id = idOf(f.path);
+					return (
+						<li key={f.path} className="flex items-center gap-3 px-5 py-2.5">
+							<div className="min-w-0 flex-1 text-xs">
+								<div className="truncate" data-hint={f.path}>
+									{relative(f.path, root)}
 								</div>
-								<Button
-									variant="ghost"
-									size="icon-sm"
-									aria-label={`Retry ${relative(f.path, root)}`}
-									disabled={running || id === undefined}
-									onClick={() => id !== undefined && onRetry([id])}
-								>
-									<RotateCcw />
-								</Button>
-							</li>
-						);
-					})}
-				</ul>
-			</Framed>
+								<div className="truncate text-destructive" data-hint={f.error}>
+									{f.error}
+								</div>
+							</div>
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								aria-label={`Retry ${relative(f.path, root)}`}
+								disabled={running || id === undefined}
+								onClick={() => id !== undefined && onRetry([id])}
+							>
+								<RotateCcw />
+							</Button>
+						</li>
+					);
+				})}
+			</ul>
 			{failures.length > shown.length && (
-				<Button variant="ghost" size="sm" onClick={() => setShowAll(true)}>
-					Show all {failures.length.toLocaleString()}
-				</Button>
+				<div className="px-3 py-1.5">
+					<Button variant="ghost" size="sm" onClick={() => setShowAll(true)}>
+						Show all {failures.length.toLocaleString()}
+					</Button>
+				</div>
 			)}
-		</Section>
+		</Group>
 	);
 }
 
@@ -476,23 +474,25 @@ function AnalysisBody({
 
 	return (
 		<div {...LIST_GROUP}>
-			<section {...LIST_GROUP} className="space-y-3">
-				<Meter counts={counts} running={running} progress={progress} />
-				<Figures counts={counts} failed={failures.length} />
-				<RunControls
-					counts={counts}
-					replaceEdits={replaceEdits}
-					running={running}
-					stopping={stopping}
-					saving={progress?.phase === "saving"}
-					onRun={(all) => run(all ? tracks.map((t) => t.id) : undefined)}
-					onStop={() => {
-						setStopping(true);
-						void cancelAnalysis();
-					}}
-				/>
-				{outcome && !running && <OutcomeLine outcome={outcome} />}
-			</section>
+			<Group title="Analysis" description={<AnalysisFacts />} rowsClassName="px-5 py-4">
+				<div {...LIST_GROUP} className="space-y-3">
+					<Meter counts={counts} running={running} progress={progress} />
+					<Figures counts={counts} failed={failures.length} />
+					<RunControls
+						counts={counts}
+						replaceEdits={replaceEdits}
+						running={running}
+						stopping={stopping}
+						saving={progress?.phase === "saving"}
+						onRun={(all) => run(all ? tracks.map((t) => t.id) : undefined)}
+						onStop={() => {
+							setStopping(true);
+							void cancelAnalysis();
+						}}
+					/>
+					{outcome && !running && <OutcomeLine outcome={outcome} />}
+				</div>
+			</Group>
 			{/* Where songs are streamed there are no files here to write tags into. */}
 			{songs === "folder" && (
 				<FileTags withResults={counts.withResults} running={running} onOutcome={setOutcome} />
@@ -509,39 +509,43 @@ function AnalysisBody({
 	);
 }
 
+/** What happens to songs on their own, and what is never touched. */
+function AnalysisFacts() {
+	const { songs } = useDevice();
+	return songs === "streamed" ? (
+		<Facts label="A song is downloaded to analyze it, and BPM and key go to your other devices. Hand edits are never replaced.">
+			<Fact tone="changed">Downloads each song it analyzes</Fact>
+			<Fact tone="kept">Hand edits kept</Fact>
+		</Facts>
+	) : (
+		<Facts label="New songs are analyzed on import, and BPM and key are written into the files. Hand edits are never replaced.">
+			<Fact tone="changed">Analyzed on arrival</Fact>
+			<Fact tone="changed" hint="So other apps and players see them">
+				Written into files
+			</Fact>
+			<Fact tone="kept">Hand edits kept</Fact>
+		</Facts>
+	);
+}
+
 /**
  * BPM and key analysis in Settings: how much of the library is analysed, running it again, the
  * key notation written into files, hand edits and failures. New songs are analysed on their own.
  */
 export function AnalysisSettings() {
-	const { songs } = useDevice();
 	const tracks = useTracks();
 	const failures = useAnalysisFailures(true);
 	return (
-		<section {...LIST_GROUP} aria-label="BPM & key" className="space-y-4">
-			<p>
-				{songs === "streamed" ? (
-					<Facts label="A song is downloaded to analyze it, and BPM and key go to your other devices. Hand edits are never replaced.">
-						<Fact tone="changed">Downloads each song it analyzes</Fact>
-						<Fact tone="kept">Hand edits kept</Fact>
-					</Facts>
-				) : (
-					<Facts label="New songs are analyzed on import, and BPM and key are written into the files. Hand edits are never replaced.">
-						<Fact tone="changed">Analyzed on arrival</Fact>
-						<Fact tone="changed" hint="So other apps and players see them">
-							Written into files
-						</Fact>
-						<Fact tone="kept">Hand edits kept</Fact>
-					</Facts>
-				)}
-			</p>
-			<Loaded
-				queries={[tracks, failures]}
-				what="the analysis"
-				placeholder={<ListPlaceholder rows={4} />}
-			>
-				{(all, failed) => <AnalysisBody tracks={all} failures={failed} />}
-			</Loaded>
-		</section>
+		<Loaded
+			queries={[tracks, failures]}
+			what="the analysis"
+			placeholder={
+				<Group title="Analysis" description={<AnalysisFacts />}>
+					<ListPlaceholder rows={3} />
+				</Group>
+			}
+		>
+			{(all, failed) => <AnalysisBody tracks={all} failures={failed} />}
+		</Loaded>
 	);
 }

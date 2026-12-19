@@ -3,8 +3,8 @@ import { Group } from "#/components/screen.tsx";
 import { cn } from "#/lib/utils.ts";
 
 /**
- * A group of labelled rows, as used for settings across the app: the rows in a well, inside a
- * frame that carries the group's name when it has one.
+ * A group of labelled rows, as used for settings across the app: a `Group` in the screen's well,
+ * named when it has a title.
  */
 export function SettingRows({
 	title,
@@ -24,7 +24,7 @@ export function SettingRows({
 			title={title}
 			icon={icon}
 			description={description}
-			rowsClassName={cn("px-4", className)}
+			rowsClassName={cn("px-5", className)}
 		>
 			{children}
 		</Group>

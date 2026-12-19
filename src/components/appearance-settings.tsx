@@ -19,7 +19,7 @@ const OPTIONS: {
 export function AppearanceSettings() {
 	const choice = useThemeChoice();
 	return (
-		<Group title="Appearance" titleHidden>
+		<Group title="Appearance" description="Kept on this computer">
 			<FieldRow
 				label="Theme"
 				description={
