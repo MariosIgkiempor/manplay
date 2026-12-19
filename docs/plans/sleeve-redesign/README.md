@@ -102,6 +102,87 @@ The phone uses familiar iOS patterns, not a smaller desktop.
 
 ![Phone](shots/phone-1.png)
 
+## Foundation API
+
+What an area uses to move onto the foundation. The files listed under "Shared" belong to the
+foundation. An area does not edit them. When an area needs a change in one, it says so in its
+report.
+
+### The screen
+
+- `Screen` (`src/components/screen.tsx`) is a whole page: `header` on the frame, `children` in
+  the one well, which scrolls. `className` goes on the well, for example `flex flex-col` for a
+  screen whose content fills it and scrolls its own parts. A screen with nothing to show but why
+  leaves out `header`. A `FormFooter` in the well, outside a `Group`, sits on the frame under the
+  well.
+- `Page` (`src/components/page.tsx`) is `Screen` with a `PageHeader` built from `title`, `meta`,
+  `actions`, `tabs` and `record`.
+- `PageHeader` (`src/components/page-header.tsx`) with the default `variant="page"` draws the
+  Sleeve header. Its props are `title`, `meta` (each child is one figure, and the header puts the
+  orange dot between them), `tabs` (a `Segmented` with `ruled={false}`), `search`, `actions`,
+  `badge`, `kind` (a crumb before the title), `art` (a small mark before the title), `titleIcon`,
+  `children` (a line under the title, such as subtags), `below` (a row under the tabs) and
+  `record`, the label of the record in the corner. `CollectionHeader` puts the first album's
+  cover on that record.
+- `Group` (`src/components/screen.tsx`) is a full-width spec-sheet group in the well. Its props
+  are `title`, `description`, `action`, `count`, `icon`, `titleHidden` and `rowsClassName`. On a
+  wide well the label is a column on the left with its side number. On a narrow one it sits
+  above the rows. Groups are numbered A1, A2 and on, in the order they are on the screen,
+  without any prop. A group without a title gives its rows the whole width.
+- `FieldRow` (`src/components/screen.tsx`) is one setting in a group: the name and a sentence on
+  the left, the control on the right.
+- Tokens in `src/lib/page-layout.ts`. `PAGE_SIDES` is the sides of content in the well, which
+  line up with the header and the rows. `PAGE_BODY` pads content that is not rows, such as a
+  grid of covers. `ROWS` splits rows by hairlines. `INSET_BOX` is a box of choices inside a form.
+  `SCREEN_FRAME` and `SCREEN_WELL` are the frame and the well that `Screen` and the app shell
+  draw. `WELL`, `FLOATING_FRAME` and `DIALOG_FRAME` are for cards that float over the page and
+  never go on a page.
+- `Segmented` (`src/components/view-toggle.tsx`) is the one tab style: counts as mono figures
+  and an orange underline. With `compact`, the icons stand in for the words on a narrow page.
+- Type in `src/lib/type-scale.ts`: `screenTitle`, `groupTitle` and `eyebrow`, the mono small
+  capitals over lists of places.
+
+### Records and figures
+
+- `RecordTone` (`src/lib/vinyl.ts`) is the colour of a record's label. `cut` is the library and
+  anything ordinary. `ok` is healthy or done, `warn` waits for the person, `bad` failed, `gear`
+  is DJ gear, `plain` is settings and other quiet pages, and `blank` is a white label for what is
+  still empty. A `RecordLabel` is a tone or `{ cover: trackId }`.
+- `Disc` (`src/components/vinyl/disc.tsx`) is a record. Its props are `label`, `spin` and
+  `className` for its size. Children are drawn on the label.
+- `KeyChip` (`src/components/vinyl/key-chip.tsx`) shows a key in rekordbox spelling as its
+  Camelot code on a chip in the wheel's colour, with the key's name as the hover text.
+- `SideNumber` (`src/components/vinyl/side-number.tsx`) and `sideNumber(index)` number an order
+  of songs. Lists that are not an order use plain numbers.
+- `Figure` (`src/components/vinyl/figure.tsx`) and the `FIGURE` class set a figure in the mono
+  face.
+
+### States
+
+- `EmptyState` (`src/components/page.tsx`) picks its record from `kind`. `empty` is a test
+  pressing, `search` is the needle skipping, with `query` beside it, `gone` is a bare platter,
+  `loading` is the turntable spinning up and `done` is the record running out to a tick. `icon`
+  is printed on the record's label. It sits straight in the well, with no card of its own.
+- `ErrorState` draws the warped plate. `LoadingLine` turns a 16px record beside its words.
+  `Loaded` shows the spinning-up turntable while it reads, unless the caller gives a placeholder
+  in the shape of what comes.
+- From `src/components/vinyl/states.tsx`: `Turntable` takes `state` and `icon`. `CuttingPlate`
+  takes `progress` from 0 to 1. `BeatLoader` is for a wait inside a button or a row.
+  `SpinningRecord` is the 16px record. `Slipmat` is a drop target. `BeatMatch` takes `lead` and
+  `follow` for two devices syncing. They all stop under Reduce Motion.
+- Motion tokens: `--spin-ms` and `SPIN_MS` are one turn at 33⅓ rpm, and `--beat-ms` and
+  `BEAT_MS` are one beat at 120 BPM. Keyframes live in `src/styles.css` beside the other motion
+  tokens.
+
+### Shared files
+
+`src/components/screen.tsx`, `page.tsx`, `page-header.tsx`, `view-toggle.tsx`, `loaded.tsx`,
+`app-shell.tsx`, `files-split-card.tsx`, `src/components/vinyl/`, `src/lib/page-layout.ts`,
+`type-scale.ts`, `vinyl.ts`, `motion.ts`, `page-transition.ts`, `src/styles.css`,
+`src/context/frame-footer.ts` and `src/components/form-frame.tsx`. The app shell's parts are
+shared too: `sidebar*.tsx`, `status-bar.tsx`, `player-bar.tsx`, `waveform.tsx` and
+`album-grid.tsx`.
+
 ## Rules that do not change
 
 `CLAUDE.md` still holds: no native UI, one motion, the wording tests, platform parity. No
