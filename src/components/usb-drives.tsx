@@ -224,7 +224,7 @@ function DriveDetail({ drive }: { drive: UsbDrive }) {
 	const browsing = tab === "contents" && library.data !== undefined && drive.hasLibrary;
 	return (
 		<Screen
-			className={browsing ? "flex flex-col" : undefined}
+			className={browsing ? "flex flex-col sm:[scrollbar-gutter:auto]" : undefined}
 			header={
 				<DriveHeader
 					drive={drive}
