@@ -1,8 +1,9 @@
 //! A small `WebDAV` server for tests, on `127.0.0.1`, serving a folder on disk the way Taildrive
 //! serves a share: `GET` (with a byte range), `PUT`, `DELETE`, `MOVE` (with `Overwrite`), `MKCOL`
 //! and `PROPFIND` (`Depth` 0 and 1). It keeps every request it answered, and can be told to fail
-//! some requests or to stop answering part way, to test what a run left half done does next. Its
-//! answers carry a `Date`, which can be set ([`ServerClock`]).
+//! some requests or to stop answering part way, to test what a run left half done does next, or to
+//! hold whole-file downloads part way. Its answers carry a `Date`, which can be set
+//! ([`ServerClock`]).
 //!
 //! The code under test reaches it through [`TestDav::serve_here`], which points `webdav` at it for
 //! the calling thread (a `#[tokio::test]` runs every task on that thread), or through
@@ -13,7 +14,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Condvar, Mutex, Weak};
 
 use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
@@ -117,6 +118,45 @@ struct Shared {
     /// request, one `MOVE` with `Overwrite: F` of two at once finds the other's file there.
     changing: Mutex<()>,
     clock: ServerClock,
+    /// Whole-file `GET` answers send this many bytes of their body, then wait for the gate.
+    held: Mutex<Option<(usize, Arc<Gate>)>>,
+}
+
+/// Shut until opened, once.
+#[derive(Default)]
+struct Gate {
+    open: Mutex<bool>,
+    opened: Condvar,
+}
+
+impl Gate {
+    fn wait(&self) {
+        let mut open = self.open.lock().expect("gate");
+        while !*open {
+            open = self.opened.wait(open).expect("gate");
+        }
+    }
+
+    fn open(&self) {
+        *self.open.lock().expect("gate") = true;
+        self.opened.notify_all();
+    }
+}
+
+/// Holds whole-file downloads part way ([`TestDav::hold_downloads_after`]) until released or
+/// dropped.
+pub struct Held(Arc<Gate>);
+
+impl Held {
+    pub fn release(&self) {
+        self.0.open();
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.release();
+    }
 }
 
 /// A running test server. Stops taking connections when dropped.
@@ -168,6 +208,7 @@ impl TestDav {
             rules: Mutex::new(Vec::new()),
             changing: Mutex::new(()),
             clock: ServerClock::default(),
+            held: Mutex::new(None),
         });
         let serving = Arc::downgrade(&shared);
         std::thread::Builder::new()
@@ -268,6 +309,15 @@ impl TestDav {
             .lock()
             .expect("rules")
             .push(Arc::new(rule));
+    }
+
+    /// Sends the first `bytes` of each whole-file download (a `GET` without a range), then the rest
+    /// only once the returned handle is released, as a slow download part way. Reads of a range
+    /// are answered at once.
+    pub fn hold_downloads_after(&self, bytes: usize) -> Held {
+        let gate = Arc::new(Gate::default());
+        *self.shared.held.lock().expect("held") = Some((bytes, Arc::clone(&gate)));
+        Held(gate)
     }
 
     /// Answers every request normally again.
@@ -455,7 +505,20 @@ fn answer(shared: &Shared, request: &Request, out: &mut TcpStream) -> std::io::R
         write!(out, "{name}: {value}\r\n")?;
     }
     out.write_all(b"\r\n")?;
-    out.write_all(&response.body)?;
+    let held = if request.method == Method::Get && response.status == 200 {
+        shared.held.lock().ok().and_then(|held| held.clone())
+    } else {
+        None
+    };
+    match held {
+        Some((sent, gate)) if sent < response.body.len() => {
+            out.write_all(&response.body[..sent])?;
+            out.flush()?;
+            gate.wait();
+            out.write_all(&response.body[sent..])?;
+        }
+        _ => out.write_all(&response.body)?,
+    }
     out.flush()
 }
 

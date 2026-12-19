@@ -108,7 +108,7 @@ impl Downloads {
         let tmp = self
             .dir
             .join(self.next.fetch_add(1, Ordering::Relaxed).to_string());
-        let got = match backend.get(src, &tmp).await {
+        let got = match backend.get(src, &tmp, None).await {
             Ok(()) => tokio::fs::metadata(&tmp).await?.len(),
             Err(e) => {
                 let _ = tokio::fs::remove_file(&tmp).await;

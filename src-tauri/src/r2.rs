@@ -7,7 +7,6 @@ use hmac::{Hmac, KeyInit, Mac};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use reqwest::{Body, Client, Method, StatusCode, header};
 use sha2::{Digest, Sha256};
-use tokio::io::AsyncWriteExt;
 
 use crate::error::Error;
 use crate::sync::{CHANGED_WHILE_SENT, FileState};
@@ -571,18 +570,19 @@ impl R2 {
             .ok_or_else(|| Error::Msg("r2 range read past the end".to_owned()))
     }
 
-    /// Downloads an object to `dest`.
-    pub async fn get(&self, client: &Client, key: &[String], dest: &Path) -> Result<(), Error> {
-        let mut resp = self.request(client, &Method::GET, key).send().await?;
+    /// Downloads an object to `dest`, counting what came down in `progress`.
+    pub async fn get(
+        &self,
+        client: &Client,
+        key: &[String],
+        dest: &Path,
+        progress: Option<&tokio::sync::watch::Sender<crate::sync::DownloadProgress>>,
+    ) -> Result<(), Error> {
+        let resp = self.request(client, &Method::GET, key).send().await?;
         if !resp.status().is_success() {
             return Err(Error::Msg(format!("r2 GET {}", resp.status())));
         }
-        let mut out = tokio::fs::File::create(dest).await?;
-        while let Some(chunk) = resp.chunk().await? {
-            out.write_all(&chunk).await?;
-        }
-        out.flush().await?;
-        Ok(())
+        crate::webdav::save(resp, dest, progress).await
     }
 
     /// A file that is already gone counts as success.

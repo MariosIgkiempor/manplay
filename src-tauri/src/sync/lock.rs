@@ -111,7 +111,7 @@ async fn read(backend: &Backend<'_>, path: &[String], tmp: &Path) -> Result<Foun
     if backend.remote_size(path).await?.is_none() {
         return Ok(Found::Absent);
     }
-    backend.get(path, tmp).await?;
+    backend.get(path, tmp, None).await?;
     let bytes = tokio::fs::read(tmp).await;
     let _ = tokio::fs::remove_file(tmp).await;
     Ok(serde_json::from_slice(&bytes?).map_or(Found::Unreadable, Found::Lock))

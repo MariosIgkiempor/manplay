@@ -763,7 +763,7 @@ async fn fetch_copy(
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).map_err(|e| here(e.into()))?;
     let packed = folder.join("copy.db.gz");
-    backend.get(&src, &packed).await.map_err(&there)?;
+    backend.get(&src, &packed, None).await.map_err(&there)?;
     tokio::task::spawn_blocking(move || -> Result<(), Error> {
         let unpacked = folder.join("library.db");
         let checked = unpack(&packed, &unpacked);

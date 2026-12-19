@@ -6,8 +6,10 @@ use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode
 use reqwest::{Body, Client, Method, StatusCode, header};
 use serde::Serialize;
 use tokio::io::AsyncWriteExt;
+use tokio::sync::watch;
 
 use crate::error::Error;
+use crate::sync::DownloadProgress;
 
 const DEFAULT_BASE: &str = "http://100.100.100.100:8080";
 
@@ -162,15 +164,35 @@ pub async fn list_files(
     Ok(out)
 }
 
-/// Downloads a remote file to `dest`.
-pub async fn get(client: &Client, segments: &[String], dest: &Path) -> Result<(), Error> {
-    let mut resp = client.get(url(segments)).send().await?;
+/// Downloads a remote file to `dest`, counting what came down in `progress`.
+pub async fn get(
+    client: &Client,
+    segments: &[String],
+    dest: &Path,
+    progress: Option<&watch::Sender<DownloadProgress>>,
+) -> Result<(), Error> {
+    let resp = client.get(url(segments)).send().await?;
     if !resp.status().is_success() {
         return Err(Error::Msg(format!("webdav GET {}", resp.status())));
     }
+    save(resp, dest, progress).await
+}
+
+/// Writes a download's body to `dest` as it comes. With `progress`, each piece is in the file
+/// before `written` counts it, so another reader of the file can read up to `written`.
+pub(crate) async fn save(
+    mut resp: reqwest::Response,
+    dest: &Path,
+    progress: Option<&watch::Sender<DownloadProgress>>,
+) -> Result<(), Error> {
     let mut out = tokio::fs::File::create(dest).await?;
     while let Some(chunk) = resp.chunk().await? {
         out.write_all(&chunk).await?;
+        if let Some(progress) = progress {
+            // Writes are queued: only a flush puts them in the file for other readers.
+            out.flush().await?;
+            progress.send_modify(|p| p.written += chunk.len() as u64);
+        }
     }
     out.flush().await?;
     Ok(())

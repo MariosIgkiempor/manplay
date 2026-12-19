@@ -6,10 +6,13 @@ WebDAV server behind a simulated link (slowserve.py: a round trip per request, o
 bandwidth cap). Prints seconds to first sound per song, plus what crossed the link.
 
 usage: /usr/bin/python3 -I scripts/stream-bench/run.py [--rtt 100] [--mbit 10] [--runs 5]
-       [--downloads 0|1|2] [--direct] [--imprecise]
+       [--downloads 0|1|2|shared] [--direct] [--imprecise]
 
 --downloads  how many whole files come down while the song starts: 1 is the song itself
-             (`fill_stream_cache`), 2 adds the next one (`player::ready_next`), as the app does
+             (`fill_stream_cache`), 2 adds the next one (`player::ready_next`), as the app does,
+             each a download of its own beside the player's reads. shared: the bench server
+             brings the song down itself with `stream::fill`, as the app does now, and answers the
+             player's reads near what came down from that download; each run starts with no cache
 --direct     AVPlayer reads from the slow server itself: what the link allows, the floor
 --imprecise  AVPlayer without AVURLAssetPreferPreciseDurationAndTimingKey
 """
@@ -66,10 +69,14 @@ def main():
     ap.add_argument("--rtt", type=float, default=100)
     ap.add_argument("--mbit", type=float, default=10)
     ap.add_argument("--runs", type=int, default=5)
-    ap.add_argument("--downloads", type=int, default=0, choices=[0, 1, 2])
+    ap.add_argument("--downloads", default="0", choices=["0", "1", "2", "shared"])
     ap.add_argument("--direct", action="store_true")
     ap.add_argument("--imprecise", action="store_true")
     a = ap.parse_args()
+    shared = a.downloads == "shared"
+    if shared and a.direct:
+        sys.exit("--downloads shared needs the bench server, not --direct")
+    side_downloads = 0 if shared else int(a.downloads)
 
     names = songs()
     probe = os.path.join(WORK, "avprobe")
@@ -112,14 +119,16 @@ def main():
                 time.sleep(1)  # let the link drain
                 start = os.path.getsize(log_path)
                 fetches = []
-                for whole in (name, "next-" + name)[: a.downloads]:
+                for whole in (name, "next-" + name)[:side_downloads]:
                     fetches.append(
                         subprocess.Popen(
                             ["curl", "-s", "-o", "/dev/null", f"{dav}/tailnet/machine/{whole}"]
                         )
                     )
+                # `fill-<run>/` has the bench server download the song into a cache of its own.
+                url = f"{base}/fill-{run}-{name}/{name}" if shared else f"{base}/{name}"
                 out = subprocess.run(
-                    [probe, f"{base}/{name}", "0" if a.imprecise else "1"],
+                    [probe, url, "0" if a.imprecise else "1"],
                     capture_output=True,
                     text=True,
                 ).stdout.strip()

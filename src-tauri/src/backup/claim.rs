@@ -78,7 +78,7 @@ async fn read_file(
         return Ok(None);
     }
     let tmp = scratch(target_id, "read");
-    backend.get(&path, &tmp).await?;
+    backend.get(&path, &tmp, None).await?;
     let bytes = tokio::fs::read(&tmp).await;
     let _ = tokio::fs::remove_file(&tmp).await;
     Ok(Some(

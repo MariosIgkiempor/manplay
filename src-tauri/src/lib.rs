@@ -6301,8 +6301,9 @@ async fn fill_stream_cache(app: &AppHandle, song: &StreamedFile) -> Result<Optio
                 .next()
                 .ok_or_else(|| Error::Msg("the Remote Library's folder is gone".to_owned()))?
         };
-        // What comes down must be the song's audio, or nothing is cached.
-        sync::fetch_file(
+        // What comes down must be the song's audio, or nothing is cached. The player's reads of
+        // the song are answered from this download as it comes.
+        stream::fill(
             &state.http,
             &target,
             song.rel.parts(),
@@ -7134,7 +7135,7 @@ async fn put_folder_cover(
     let backups = destination_cover_backups(state);
     std::fs::create_dir_all(&backups)?;
     let incoming = backups.join(unique_incoming_name());
-    let fetched = sync::fetch_file(&state.http, target, rel.parts(), &incoming, None).await?;
+    let fetched = sync::fetch_file(&state.http, target, rel.parts(), &incoming, None, None).await?;
     if must_save_before_replacing(fetched)? {
         let saved = std::fs::read(&incoming)
             .map_err(Error::from)

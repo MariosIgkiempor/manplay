@@ -1757,7 +1757,7 @@ async fn perf_a_whole_restore_of_1000_songs_against_a_plain_download() {
         for (n, file) in songs.iter().enumerate() {
             let src = sync::dest_of(&base, &file.rel);
             backend
-                .get(&src, &plain_to.join(n.to_string()))
+                .get(&src, &plain_to.join(n.to_string()), None)
                 .await
                 .expect("get");
         }

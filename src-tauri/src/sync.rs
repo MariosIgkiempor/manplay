@@ -367,10 +367,16 @@ impl<'a> Backend<'a> {
         }
     }
 
-    pub(crate) async fn get(&self, src: &[String], dest: &Path) -> Result<(), Error> {
+    /// Downloads `src` to `dest`, counting what came down in `progress`.
+    pub(crate) async fn get(
+        &self,
+        src: &[String],
+        dest: &Path,
+        progress: Option<&tokio::sync::watch::Sender<DownloadProgress>>,
+    ) -> Result<(), Error> {
         match self {
-            Self::Dav(c) => webdav::get(c, src, dest).await,
-            Self::R2(c, r) => r.get(c, src, dest).await,
+            Self::Dav(c) => webdav::get(c, src, dest, progress).await,
+            Self::R2(c, r) => r.get(c, src, dest, progress).await,
         }
     }
 
@@ -496,7 +502,7 @@ impl libsync::ChunkStore for LogStore<'_, '_> {
             chunk.dev,
             chunk.seq
         ));
-        let got = self.backend.get(&src, &tmp).await;
+        let got = self.backend.get(&src, &tmp, None).await;
         let bytes = match got {
             Ok(()) => tokio::fs::read(&tmp).await.map_err(Error::from),
             Err(e) => Err(e),
@@ -537,7 +543,7 @@ impl libsync::ChunkStore for LogStore<'_, '_> {
             return Ok(None);
         }
         let tmp = Self::meta_tmp("get");
-        let got = self.backend.get(&full, &tmp).await;
+        let got = self.backend.get(&full, &tmp, None).await;
         let bytes = match got {
             Ok(()) => tokio::fs::read(&tmp).await.map(Some).map_err(Error::from),
             Err(e) => Err(e),
@@ -602,7 +608,7 @@ impl libsync::ChunkStore for LogStore<'_, '_> {
             w.audio_fp,
             w.version
         ));
-        let got = self.backend.get(&path, &tmp).await;
+        let got = self.backend.get(&path, &tmp, None).await;
         let bytes = match got {
             Ok(()) => tokio::fs::read(&tmp).await.map(Some).map_err(Error::from),
             Err(e) => Err(e),
@@ -2310,7 +2316,7 @@ async fn remote_content_hash(backend: &Backend<'_>, dest: &[String]) -> Result<S
         std::process::id(),
         blake3::hash(dest.join("/").as_bytes()).to_hex()
     ));
-    let got = backend.get(dest, &tmp).await;
+    let got = backend.get(dest, &tmp, None).await;
     let hash = match got {
         Ok(()) => content_hash(&tmp).await,
         Err(e) => Err(e),
@@ -2679,7 +2685,7 @@ async fn compare_contents(backend: &Backend<'_>, dest: &[String], pair: Pair<'_>
     ));
     let local = pair.item.local.clone();
     let result = async {
-        backend.get(dest, &tmp).await?;
+        backend.get(dest, &tmp, None).await?;
         let theirs = tmp.clone();
         tauri::async_runtime::spawn_blocking(move || likeness(&local, &theirs))
             .await
@@ -3238,9 +3244,7 @@ async fn run_action(
             }
             if job.kind == Kind::Replace {
                 if current != a.remote_size {
-                    return Err(Error::Msg(
-                        "changed there since review".to_owned(),
-                    ));
+                    return Err(Error::Msg("changed there since review".to_owned()));
                 }
                 let size = a.remote_size.unwrap_or(a.size);
                 ensure_unchanged(backend, &dest, size, a.seen.as_deref()).await?;
@@ -3398,7 +3402,7 @@ async fn update_library(
     let size = ensure_remote_unchanged(backend, dest, a).await?;
     let tmp = part_path(&local);
     let installed = async {
-        backend.get(dest, &tmp).await?;
+        backend.get(dest, &tmp, None).await?;
         // The download took a while: an edit made meanwhile is not written over.
         ensure_local_unchanged(a).await?;
         install_update(&local, &tmp, size, a.seen.as_deref(), move |old| {
@@ -3551,7 +3555,7 @@ async fn backup_one(
     tmp_name.push(".part");
     let tmp = PathBuf::from(tmp_name);
     let result = async {
-        backend.get(&src, &tmp).await?;
+        backend.get(&src, &tmp, None).await?;
         let got = tokio::fs::metadata(&tmp).await?.len();
         if got != expected {
             return Err(Error::Msg(format!(
@@ -3589,7 +3593,7 @@ async fn backup_sidecar(
     }
     let tmp = part_path(&dest);
     let result = async {
-        backend.get(&dest_of(base, &a.rel), &tmp).await?;
+        backend.get(&dest_of(base, &a.rel), &tmp, None).await?;
         check_sidecar(&tokio::fs::read(&tmp).await?, a.size)?;
         tokio::fs::rename(&tmp, &dest).await?;
         Ok(())
@@ -3897,18 +3901,36 @@ async fn pull_one(
         return Err(Error::Msg("unsafe path there".to_owned()));
     }
     let dest = file.rel.iter().fold(root.to_path_buf(), |p, s| p.join(s));
-    pull_file(backend, base, file, &dest, None).await
+    pull_file(backend, base, file, &dest, None, None).await
+}
+
+/// How far a download into a part file ([`part_file`]) has come: the bytes from its start that
+/// are in the file, of how many the whole file has (0 until known).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DownloadProgress {
+    pub written: u64,
+    pub total: u64,
+}
+
+/// Where a download to `dest` comes down before it is complete: a name no song has, so the
+/// download cannot land on a file of the user's.
+pub(crate) fn part_file(dest: &Path) -> PathBuf {
+    let mut name = dest.as_os_str().to_owned();
+    name.push(".manplay-part");
+    PathBuf::from(name)
 }
 
 /// Downloads one destination file to exactly `dest`. Returns `false` if a file is already there.
 /// With `expected_audio` (a song's `audio_fp`), the download must hold that audio: another file
-/// at the same place on the destination is thrown away and nothing is put at `dest`.
+/// at the same place on the destination is thrown away and nothing is put at `dest`. With
+/// `progress`, it says the file's size, then each piece as it is in the part file.
 async fn pull_file(
     backend: &Backend<'_>,
     base: &[String],
     file: &Remote,
     dest: &Path,
     expected_audio: Option<&str>,
+    progress: Option<&tokio::sync::watch::Sender<DownloadProgress>>,
 ) -> Result<bool, Error> {
     if tokio::fs::try_exists(dest).await? {
         return Ok(false);
@@ -3919,13 +3941,16 @@ async fn pull_file(
             .await
             .map_err(|e| Error::Msg(e.to_string()))??;
     }
-    // A name no song has, so the download cannot land on a file of the user's.
-    let mut tmp_name = dest.as_os_str().to_owned();
-    tmp_name.push(".manplay-part");
-    let tmp = PathBuf::from(tmp_name);
+    let tmp = part_file(dest);
     let src: Vec<String> = base.iter().chain(file.rel.iter()).cloned().collect();
+    if let Some(progress) = progress {
+        progress.send_replace(DownloadProgress {
+            written: 0,
+            total: file.size,
+        });
+    }
     let result = async {
-        backend.get(&src, &tmp).await?;
+        backend.get(&src, &tmp, progress).await?;
         let got = tokio::fs::metadata(&tmp).await?.len();
         if file.size != 0 && got != file.size {
             return Err(Error::Msg(format!(
@@ -4069,7 +4094,7 @@ pub async fn fetch_songs(
             .rel
             .iter()
             .fold(root.to_path_buf(), |at, part| at.join(part));
-        match pull_file(&backend, &base, file, &dest, Some(audio_fp)).await {
+        match pull_file(&backend, &base, file, &dest, Some(audio_fp), None).await {
             Ok(true) => out.downloaded += 1,
             Ok(false) => out.waiting += 1,
             Err(e) => {
@@ -4100,13 +4125,15 @@ pub enum Fetch {
 }
 
 /// Downloads the file at `rel` below the destination folder to `dest`, by way of a part file next
-/// to it. With `expected_audio` the file must hold that audio, or nothing is put at `dest`.
+/// to it ([`part_file`]). With `expected_audio` the file must hold that audio, or nothing is put
+/// at `dest`. `progress` follows the download as it comes.
 pub async fn fetch_file(
     client: &Client,
     target: &SyncTarget,
     rel: &[String],
     dest: &Path,
     expected_audio: Option<&str>,
+    progress: Option<&tokio::sync::watch::Sender<DownloadProgress>>,
 ) -> Result<Fetch, Error> {
     if !safe_rel(rel) {
         return Err(Error::Msg("unsafe path there".to_owned()));
@@ -4122,7 +4149,7 @@ pub async fn fetch_file(
         version: None,
     };
     Ok(
-        if pull_file(&backend, &base, &file, dest, expected_audio).await? {
+        if pull_file(&backend, &base, &file, dest, expected_audio, progress).await? {
             Fetch::Downloaded
         } else {
             Fetch::DestinationTaken
