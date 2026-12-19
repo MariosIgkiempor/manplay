@@ -17,7 +17,9 @@ import { cn } from "#/lib/utils.ts";
  * way a dialog holds its answers, so its buttons stay put while the well scrolls.
  *
  * On a phone the window scrolls, not the well: the header sits on the background and the well is
- * a sheet under it, edge to edge.
+ * a sheet under it, edge to edge with rounded top corners. A sheet that holds groups is a step
+ * darker, so each group reads as an inset list on it. The sheet runs on under the player that
+ * floats over the foot of the page (`--phone-float`), so its last row can scroll clear of it.
  */
 export function Screen({
 	header,
@@ -34,7 +36,7 @@ export function Screen({
 	return (
 		<main
 			className={cn(
-				"flex flex-col sm:h-full sm:min-h-0 sm:px-[5px] sm:pb-[5px]",
+				"flex flex-col max-sm:flex-1 sm:h-full sm:min-h-0 sm:px-[5px] sm:pb-[5px]",
 				header === undefined && "sm:pt-[5px]",
 			)}
 		>
@@ -43,7 +45,8 @@ export function Screen({
 				// Positioned, so a switch's hidden input scrolls with the well instead of past it.
 				className={cn(
 					SCREEN_WELL,
-					"@container/main relative z-10 max-sm:flex-1 max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-contain sm:[scrollbar-gutter:stable]",
+					"@container/main relative z-10 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-contain sm:[scrollbar-gutter:stable]",
+					"max-sm:flex-1 max-sm:rounded-t-[1.375rem] max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[var(--phone-float,0px)] max-sm:shadow-none max-sm:has-[[data-group]]:bg-background",
 					className,
 				)}
 				data-side-numbers=""
@@ -53,7 +56,7 @@ export function Screen({
 			</div>
 			<FrameFooterSlot
 				onSlot={setFooter}
-				className="max-sm:sticky max-sm:bottom-0 max-sm:z-20 max-sm:border-hairline max-sm:border-t max-sm:bg-well sm:-mb-[5px] sm:px-1 sm:pb-1"
+				className="max-sm:sticky max-sm:bottom-[var(--phone-float,0px)] max-sm:z-20 max-sm:border-hairline max-sm:border-t max-sm:bg-well/95 max-sm:backdrop-blur-md sm:-mb-[5px] sm:px-1 sm:pb-1"
 			/>
 		</main>
 	);
@@ -67,6 +70,9 @@ export function Screen({
  * whole width.
  *
  * A `FormFooter` inside a group ends its rows.
+ *
+ * On a phone a group is an inset list, as in an iPhone's settings: its side number and name in
+ * small capitals over a rounded box that holds its rows.
  */
 export function Group({
 	title,
@@ -99,22 +105,37 @@ export function Group({
 		<section
 			aria-label={title}
 			data-side-number={named ? "" : undefined}
-			className={cn("relative border-hairline border-b last:border-b-0", className)}
+			data-group=""
+			className={cn(
+				"relative border-hairline border-b last:border-b-0 max-sm:border-b-0 max-sm:last:pb-6",
+				className,
+			)}
 		>
 			{/* Outside the container below, whose style containment would keep the count from it. */}
 			{named && (
 				<span
 					aria-hidden="true"
 					data-side-label=""
-					className="absolute top-4 left-5 font-mono text-[0.6875rem] text-primary leading-4 tracking-[0.06em]"
+					className="absolute top-4 left-5 font-mono text-[0.6875rem] text-primary leading-4 tracking-[0.06em] max-sm:top-[1.125rem] max-sm:left-8 max-sm:text-[0.65625rem]"
 				/>
 			)}
 			<div className="@container/group">
 				<div className="grid @3xl/group:grid-cols-[13.75rem_minmax(0,1fr)]">
 					{labelled && (
-						<div className={cn("min-w-0 px-5 pb-3 @3xl/group:pb-4", named ? "pt-9" : "pt-4")}>
+						<div
+							className={cn(
+								"min-w-0 px-5 pb-3 @3xl/group:pb-4 max-sm:px-8 max-sm:pb-2",
+								named ? "pt-9 max-sm:pt-[1.125rem]" : "pt-4",
+							)}
+						>
 							{named && (
-								<h2 className={cn(typeScale.groupTitle, "flex min-w-0 items-center gap-2")}>
+								<h2
+									className={cn(
+										typeScale.groupTitle,
+										"flex min-w-0 items-center gap-2",
+										"max-sm:pl-6 max-sm:font-mono max-sm:font-normal max-sm:text-[0.65625rem] max-sm:text-muted-foreground max-sm:uppercase max-sm:leading-4 max-sm:tracking-[0.1em] max-sm:[font-stretch:100%] max-sm:[&_svg]:size-3.5",
+									)}
+								>
 									{icon}
 									<span className="min-w-0 truncate">{title}</span>
 									{count !== undefined && (
@@ -138,7 +159,8 @@ export function Group({
 							"@container/rows min-w-0 divide-y divide-hairline",
 							labelled
 								? "border-hairline border-t @3xl/group:border-t-0 @3xl/group:border-l"
-								: "@3xl/group:col-span-2",
+								: "@3xl/group:col-span-2 max-sm:mt-4",
+							"max-sm:mx-4 max-sm:overflow-hidden max-sm:rounded-xl max-sm:border max-sm:border-hairline max-sm:bg-well",
 							rowsClassName,
 						)}
 					>
@@ -173,12 +195,16 @@ export function FieldRow({
 	return (
 		<div
 			className={cn(
-				"grid gap-x-6 gap-y-3 px-5 py-3.5 @xl/rows:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]",
-				align === "center" && "items-center",
+				"grid gap-x-6 gap-y-3 px-5 py-3.5 @xl/rows:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] max-sm:gap-x-4 max-sm:px-4 max-sm:py-3",
+				// On a phone a lone switch or button sits at the row's end, as in an iPhone's settings.
+				align === "center" && "items-center max-sm:grid-cols-[minmax(0,1fr)_auto]",
 			)}
 		>
 			<div className="min-w-0">
-				<Label htmlFor={htmlFor} className="block font-medium text-[0.84375rem]">
+				<Label
+					htmlFor={htmlFor}
+					className="block font-medium text-[0.84375rem] max-sm:text-[0.90625rem]"
+				>
 					{label}
 				</Label>
 				{description && (
@@ -188,7 +214,12 @@ export function FieldRow({
 				)}
 			</div>
 			{children && (
-				<div className="flex min-w-0 flex-wrap items-center gap-2 @xl/rows:justify-end">
+				<div
+					className={cn(
+						"flex min-w-0 flex-wrap items-center gap-2 @xl/rows:justify-end",
+						align === "center" && "max-sm:justify-end",
+					)}
+				>
 					{children}
 				</div>
 			)}

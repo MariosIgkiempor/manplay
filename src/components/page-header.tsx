@@ -1,5 +1,14 @@
 import { Check, ChevronRight, FileOutput, Pencil, Play, Trash2, X } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import {
+	type FormEvent,
+	type ReactNode,
+	type RefObject,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ExportNameField } from "#/components/export-name-field.tsx";
 import { HeaderMenu, type HeaderMenuEntry } from "#/components/header-menu.tsx";
@@ -7,12 +16,14 @@ import { Button } from "#/components/ui/button.tsx";
 import { ButtonGroup } from "#/components/ui/button-group.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { Disc } from "#/components/vinyl/disc.tsx";
+import { usePhoneNav } from "#/context/phone-nav.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
 import { type ExportNameProp, exportNameMenuLabel } from "#/lib/export-name.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
 import { typeScale } from "#/lib/type-scale.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 import type { RecordLabel } from "#/lib/vinyl.ts";
 
@@ -252,9 +263,11 @@ export function PageHeader({
 	/** `page` is a screen's header; the others are a panel's. */
 	variant?: "page" | keyof typeof VARIANTS;
 }) {
+	const phone = usePhoneLayout();
 	if (variant === "page") {
+		const Header = phone ? PhoneHeader : SleeveHeader;
 		return (
-			<SleeveHeader
+			<Header
 				art={art}
 				kind={kind}
 				badge={badge}
@@ -268,7 +281,7 @@ export function PageHeader({
 				record={record}
 			>
 				{children}
-			</SleeveHeader>
+			</Header>
 		);
 	}
 	const v = VARIANTS[variant];
@@ -380,6 +393,136 @@ function SleeveHeader({
 				label={record}
 				className="absolute -top-[3.125rem] -right-[1.875rem] w-[7.375rem] max-sm:-top-[3.5rem] max-sm:w-24"
 			/>
+		</header>
+	);
+}
+
+/**
+ * A page's tabs on a phone, as an iPhone's segmented control: the words on a faint track, the
+ * chosen one on a raised pill that slides between them. Restyles the app's one tab row
+ * (`Segmented`) from outside, so its keys and counts stay as they are.
+ */
+const PHONE_SEGMENTS = cn(
+	"[&_[data-slot=tabs-list]]:m-0 [&_[data-slot=tabs-list]]:gap-0 [&_[data-slot=tabs-list]]:rounded-[0.5625rem] [&_[data-slot=tabs-list]]:bg-foreground/[0.06] [&_[data-slot=tabs-list]]:p-0.5 [&_[data-slot=tabs-list]]:shadow-none",
+	// Each tab takes an equal share, and the row scrolls sideways once there are more than fit.
+	"[&_[data-slot=tabs-tab]]:relative [&_[data-slot=tabs-tab]]:z-10 [&_[data-slot=tabs-tab]]:flex-[1_0_auto] [&_[data-slot=tabs-tab]]:justify-center [&_[data-slot=tabs-tab]]:px-3 [&_[data-slot=tabs-tab]]:py-1.5 [&_[data-slot=tabs-tab]]:text-[0.8125rem] [&_[data-slot=tabs-tab][data-selected]]:font-semibold",
+	// The words always: the icons that stand in for them on a narrow desktop page say less.
+	"[&_[data-slot=tabs-tab]>span]:not-sr-only [&_[data-slot=tabs-tab]>span]:whitespace-nowrap [&_[data-slot=tabs-tab]>span:has(>svg)]:hidden",
+	"[&_[data-slot=tabs-indicator]]:top-0.5 [&_[data-slot=tabs-indicator]]:bottom-0.5 [&_[data-slot=tabs-indicator]]:h-auto [&_[data-slot=tabs-indicator]]:rounded-[0.4375rem] [&_[data-slot=tabs-indicator]]:bg-well [&_[data-slot=tabs-indicator]]:shadow-[0_1px_3px_oklch(0_0_0/12%),0_0_0_0.5px_oklch(0_0_0/8%)]",
+);
+
+/**
+ * Whether `el` has scrolled up out of the page under the phone's nav bar, so the nav bar shows the
+ * title in its place.
+ */
+function useScrolledAway(el: RefObject<HTMLElement | null>): boolean {
+	const [away, setAway] = useState(false);
+	useEffect(() => {
+		const target = el.current;
+		const root = target?.closest("[data-phone-scroller]") ?? null;
+		if (!target) {
+			return;
+		}
+		const watch = new IntersectionObserver(([entry]) => setAway(!(entry?.isIntersecting ?? true)), {
+			root,
+		});
+		watch.observe(target);
+		return () => watch.disconnect();
+	}, [el]);
+	return away;
+}
+
+/**
+ * What a phone's header gives the nav bar above it: its round buttons, and a small copy of its
+ * title that shows once `heading` has scrolled away. Outside the phone's frame the buttons stay
+ * where they are.
+ */
+function NavParts({
+	tools,
+	heading,
+}: {
+	tools: ReactNode;
+	heading: RefObject<HTMLElement | null>;
+}) {
+	const nav = usePhoneNav();
+	const away = useScrolledAway(heading);
+	const [shortTitle, setShortTitle] = useState("");
+	// biome-ignore lint/correctness/useExhaustiveDependencies: read again whenever it hides
+	useEffect(() => {
+		setShortTitle(heading.current?.querySelector("h1")?.textContent ?? "");
+	}, [away]);
+	return (
+		<>
+			{nav?.tools && tools ? createPortal(tools, nav.tools) : tools}
+			{nav?.title &&
+				createPortal(
+					<span
+						aria-hidden="true"
+						className={cn(
+							"block truncate transition-opacity motion-leave",
+							away ? "opacity-100" : "opacity-0",
+						)}
+					>
+						{shortTitle}
+					</span>,
+					nav.title,
+				)}
+		</>
+	);
+}
+
+/**
+ * A screen's header on a phone, in an iPhone's shape: the large title in the wordmark's type on the
+ * background, its figures under it in the mono face, the tabs as a segmented control, and the
+ * record in the corner. The search and buttons go to the nav bar above, as round buttons, and the
+ * nav bar takes the title once this one scrolls away.
+ */
+function PhoneHeader({
+	art,
+	kind,
+	badge,
+	title,
+	titleIcon,
+	meta,
+	actions,
+	tabs,
+	search,
+	below,
+	record,
+	children,
+}: Parameters<typeof SleeveHeader>[0]) {
+	const heading = useRef<HTMLDivElement>(null);
+	return (
+		<header className="relative shrink-0 overflow-hidden px-4 pt-0.5 pb-3">
+			<NavParts
+				heading={heading}
+				tools={
+					(shows(search) || shows(actions)) && (
+						<>
+							{search}
+							{actions}
+						</>
+					)
+				}
+			/>
+			{shows(kind) && (
+				<div className="flex min-w-0 items-center gap-1.5 pr-24 pb-1 text-muted-foreground text-xs [&_svg]:size-3.5">
+					{kind}
+				</div>
+			)}
+			<div ref={heading} className="flex min-w-0 items-center gap-2.5 pr-20">
+				{shows(art) && <span className="flex shrink-0">{art}</span>}
+				{shows(titleIcon) && <span className="flex shrink-0">{titleIcon}</span>}
+				<div className="min-w-0 [&_h1]:truncate [&_h1]:py-0.5 [&_h1]:text-[1.875rem] [&_h1]:leading-[1.1]">
+					{title}
+				</div>
+			</div>
+			{shows(meta) && <div className={cn(META, "mt-1.5 pr-20")}>{meta}</div>}
+			{shows(children) && <div className="pt-2.5">{children}</div>}
+			{shows(badge) && <div className="mt-3 flex">{badge}</div>}
+			{shows(tabs) && <div className={cn("mt-3", PHONE_SEGMENTS)}>{tabs}</div>}
+			{shows(below) && <div className="pt-2">{below}</div>}
+			<Disc label={record} className="absolute -top-14 -right-[1.625rem] w-28" />
 		</header>
 	);
 }

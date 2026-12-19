@@ -2,33 +2,41 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Archive, Database, Settings, Usb } from "lucide-react";
 import { BrandGlyph } from "#/components/brand-icon.tsx";
 import { Page } from "#/components/page.tsx";
-import { PhoneLink, PhoneRows } from "#/components/phone/phone-rows.tsx";
+import { PhoneLink } from "#/components/phone/phone-rows.tsx";
+import { Group } from "#/components/screen.tsx";
 import { useDevice } from "#/lib/queries.ts";
 
 export const Route = createFileRoute("/more")({ component: MorePage });
 
-/** The pages without a tab of their own on a phone. */
+/** The pages without a tab of their own on a phone, grouped as an iPhone's settings are. */
 function MorePage() {
 	const { songs } = useDevice();
+	const files = songs !== "streamed";
 	return (
-		<Page title="More">
-			<PhoneRows>
-				<PhoneLink to="/metadata" icon={<Database />} label="Metadata" />
-				{songs === "streamed" ? (
-					<PhoneLink to="/usb" icon={<Usb />} label="USB drive" />
-				) : (
-					<>
-						<PhoneLink to="/backups" icon={<Archive />} label="Backups" />
-						<PhoneLink to="/usb" icon={<Usb />} label="USB drives" />
-						<PhoneLink
-							to="/rekordbox"
-							icon={<BrandGlyph brand="rekordbox" />}
-							label="rekordbox XML"
-						/>
-					</>
+		<Page title="More" record="plain">
+			<Group title="Library">
+				<PhoneLink to="/metadata" icon={<Database />} label="Metadata" tone="cut" />
+				{files && <PhoneLink to="/backups" icon={<Archive />} label="Backups" tone="ok" />}
+			</Group>
+			<Group title="DJ gear">
+				<PhoneLink
+					to="/usb"
+					icon={<Usb />}
+					label={files ? "USB drives" : "USB drive"}
+					tone="gear"
+				/>
+				{files && (
+					<PhoneLink
+						to="/rekordbox"
+						icon={<BrandGlyph brand="rekordbox" />}
+						label="rekordbox XML"
+						tone="gear"
+					/>
 				)}
-				<PhoneLink to="/settings" icon={<Settings />} label="Settings" />
-			</PhoneRows>
+			</Group>
+			<Group title="App">
+				<PhoneLink to="/settings" icon={<Settings />} label="Settings" tone="plain" />
+			</Group>
 		</Page>
 	);
 }
