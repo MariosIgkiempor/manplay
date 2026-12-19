@@ -24,7 +24,9 @@ import {
 	type Verified,
 } from "#/lib/api.ts";
 import { formatBytes } from "#/lib/format.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useTargetScan } from "#/lib/queries.ts";
+import { cn } from "#/lib/utils.ts";
 
 const key = (f: RemoteFile) => f.rel.join("/");
 const dirOf = (f: RemoteFile) => f.rel.slice(0, -1).join("/") || "(top level)";
@@ -34,7 +36,7 @@ const HUNKS_PER_PAGE = 40;
 function Notice({ text, onDone }: { text: string; onDone: () => void }) {
 	return (
 		<div>
-			<p className="text-sm">{text}</p>
+			<p className={cn(PAGE_SIDES, "py-4 text-sm")}>{text}</p>
 			<FormFooter>
 				<Button onClick={onDone}>Done</Button>
 			</FormFooter>
@@ -89,21 +91,29 @@ function FileRow({
 
 function PullResult({ outcome: r, onDone }: { outcome: PullOutcome; onDone: () => void }) {
 	return (
-		<div className="space-y-5">
-			<div className="flex items-center gap-2">
-				<CheckCircle2 className={`size-5 ${r.failedTotal > 0 ? "text-warning" : "text-success"}`} />
-				<h3 className="font-semibold text-xl tracking-tight">
-					{r.failedTotal > 0 ? `Pulled with ${r.failedTotal} errors` : "Pull complete"}
-				</h3>
+		<div>
+			<div className={cn(PAGE_SIDES, "space-y-2 py-4")}>
+				<div className="flex items-center gap-2">
+					<CheckCircle2
+						className={`size-5 ${r.failedTotal > 0 ? "text-warning" : "text-success"}`}
+					/>
+					<h3 className="font-semibold text-xl tracking-tight">
+						{r.failedTotal > 0 ? `Pulled with ${r.failedTotal} errors` : "Pull complete"}
+					</h3>
+				</div>
+				<Tally
+					items={[
+						{ tone: "add", label: "pulled", count: r.pulled },
+						{ tone: "change", label: "already existed", count: r.skipped },
+					]}
+					empty="Nothing was pulled"
+				/>
 			</div>
-			<Tally
-				items={[
-					{ tone: "add", label: "pulled", count: r.pulled },
-					{ tone: "change", label: "already existed", count: r.skipped },
-				]}
-				empty="Nothing was pulled"
-			/>
-			{r.failedTotal > 0 && <FailureList messages={r.failed} total={r.failedTotal} />}
+			{r.failedTotal > 0 && (
+				<div className="border-hairline border-y px-5 py-4 [--diff-inset:1.25rem]">
+					<FailureList messages={r.failed} total={r.failedTotal} />
+				</div>
+			)}
 			<FormFooter>
 				<Button onClick={onDone}>Done</Button>
 			</FormFooter>
@@ -170,7 +180,7 @@ function FilterBar({
 	onOnly: () => void;
 }) {
 	return (
-		<div className="flex flex-wrap items-center gap-2">
+		<div className="flex flex-wrap items-center gap-2 border-hairline border-b px-[var(--diff-inset)] py-2">
 			<SearchField
 				value={query}
 				onChange={onQuery}
@@ -274,8 +284,8 @@ function Picker({
 	const duplicates = missing.filter((f) => verdicts.get(key(f))?.duplicateOf).length;
 	const otherFormat = missing.filter((f) => !verdicts.has(key(f)) && f.otherFormat).length;
 	return (
-		<div className="space-y-5">
-			<div className="space-y-2">
+		<div className="[--diff-inset:1rem] sm:[--diff-inset:1.25rem]">
+			<div className="space-y-2 border-hairline border-b px-[var(--diff-inset)] py-4">
 				<h2 className="font-semibold text-xl tracking-tight">
 					{missing.length.toLocaleString()} {missing.length === 1 ? "track" : "tracks"} not in your
 					library
@@ -298,7 +308,7 @@ function Picker({
 				onOnly={() => setSkipped(new Set(missing.filter((f) => !matching.includes(f)).map(key)))}
 			/>
 
-			<div className="space-y-2">
+			<div>
 				{hunks.slice(0, shown).map(([dir, files]) => (
 					<DiffHunk
 						key={dir}
@@ -325,7 +335,12 @@ function Picker({
 					</DiffHunk>
 				))}
 				{hunks.length > shown && (
-					<Button variant="ghost" size="sm" onClick={() => setShown(shown + HUNKS_PER_PAGE)}>
+					<Button
+						variant="ghost"
+						size="sm"
+						className="mx-[var(--diff-inset)] my-2"
+						onClick={() => setShown(shown + HUNKS_PER_PAGE)}
+					>
 						Show more folders ({hunks.length - shown} hidden)
 					</Button>
 				)}
