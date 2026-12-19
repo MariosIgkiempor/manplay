@@ -15,8 +15,8 @@ export interface SwipeAction {
 
 const TONE: Record<SwipeAction["tone"], string> = {
 	primary: "bg-primary text-primary-foreground",
-	ok: "bg-success text-white",
-	destructive: "bg-destructive text-white",
+	ok: "bg-success text-success-foreground",
+	destructive: "bg-destructive text-destructive-foreground",
 };
 
 /** How wide each action's button is, in pixels. */

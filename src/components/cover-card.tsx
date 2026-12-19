@@ -43,7 +43,7 @@ const STAGE_COLOUR: Record<Exclude<DownloadStage, "ready">, string> = {
 	searching: "bg-white/90 text-black",
 	loading: "bg-white/90 text-black",
 	none: "bg-warning text-black hover:bg-warning/85",
-	failed: "bg-destructive text-white hover:bg-destructive/85",
+	failed: "bg-destructive text-destructive-foreground hover:bg-destructive/85",
 };
 
 /**
@@ -477,7 +477,7 @@ function Banner({ children }: { children: ReactNode }) {
 	return (
 		<p
 			role="alert"
-			className="absolute inset-x-0 top-0 bg-destructive px-3 py-1.5 text-white text-xs"
+			className="absolute inset-x-0 top-0 bg-destructive px-3 py-1.5 text-destructive-foreground text-xs"
 		>
 			{children}
 		</p>

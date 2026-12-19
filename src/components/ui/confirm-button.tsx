@@ -28,7 +28,7 @@ function armedSize(size: ButtonProps["size"]): ButtonProps["size"] {
 /** Armed colours outrank whatever the button wears at rest (a tint, a red outline, red text). */
 const ARMED_COLOUR = {
 	destructive:
-		"border-transparent! bg-destructive! text-white! ring-3 ring-destructive/30 hover:bg-destructive/90!",
+		"border-transparent! bg-destructive! text-destructive-foreground! ring-3 ring-destructive/30 hover:bg-destructive/90!",
 	plain:
 		"border-transparent! bg-primary! text-primary-foreground! ring-3 ring-primary/30 hover:bg-primary/85!",
 };

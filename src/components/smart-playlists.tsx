@@ -294,7 +294,7 @@ const ROLES: Record<
 		title: "Must have none of these",
 		chip: "bg-destructive/15 text-destructive",
 		bar: "border-destructive",
-		badge: "bg-destructive text-white",
+		badge: "bg-destructive text-destructive-foreground",
 	},
 };
 
