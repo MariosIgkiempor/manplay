@@ -32,7 +32,7 @@ import { audioUrl, type ImportGroup, type ImportTrack } from "#/lib/api.ts";
 import { clock } from "#/lib/format.ts";
 import { groupFacts, type Quality, qualityOf } from "#/lib/import-meta.ts";
 import { allKeys, type Edit, newKeys, type Placement, trackKey } from "#/lib/import-state.ts";
-import { PAGE_SIDES } from "#/lib/page-layout.ts";
+import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import type { Modifiers } from "#/lib/selection.ts";
 import { cn } from "#/lib/utils.ts";
@@ -392,7 +392,7 @@ function TrackRow({
 				className={cn(
 					ROW_COLUMNS,
 					"group/row h-8 cursor-default rounded-md px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-					picked ? "bg-primary/15" : "hover:bg-muted/50",
+					picked ? ROW_CHOSEN : ROW_HOVER,
 					active && !picked && "bg-muted",
 					!isNew && "text-muted-foreground",
 				)}
@@ -562,7 +562,7 @@ export function ReleaseRows(p: ReleaseProps) {
 					className={cn(
 						ROW_COLUMNS,
 						"group/row min-h-11 cursor-default rounded-md px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-						single && all ? "bg-primary/15" : "hover:bg-muted/50",
+						single && all ? ROW_CHOSEN : ROW_HOVER,
 					)}
 				>
 					<Check
