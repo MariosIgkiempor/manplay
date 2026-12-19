@@ -17,9 +17,11 @@ import { TagIconPicker } from "#/components/tag-icon-picker.tsx";
 import { TagSongList } from "#/components/tag-song-list.tsx";
 import { listTags, type Tag as TagItem } from "#/lib/api.ts";
 import { exportNameOf } from "#/lib/export-name.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useSetExportName, useTagMove, useTagSongs } from "#/lib/queries.ts";
 import { useTagPageReach } from "#/lib/tag-page-reach.ts";
 import { TAG_SEP, type TagReach, tagLeaf, tagWithin } from "#/lib/tag-tree.ts";
+import { cn } from "#/lib/utils.ts";
 
 export const Route = createFileRoute("/tags/$")({ component: TagPage });
 
@@ -40,7 +42,9 @@ function useOwnTag(tags: readonly TagItem[] | undefined, listedAs: string, name:
 	return {
 		tag: tag ?? null,
 		exportName: exportNameOf("tag", tag, name.replaceAll(TAG_SEP, " › "), save.mutate),
-		errorLine: save.isError ? <ErrorLine>{String(save.error)}</ErrorLine> : null,
+		errorLine: save.isError ? (
+			<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(save.error)}</ErrorLine>
+		) : null,
 	};
 }
 
@@ -80,7 +84,7 @@ function SubtagRow({
 /** What the page says when it lists no songs. */
 function NoTagSongs({ leftOutSubtags }: { leftOutSubtags: boolean }) {
 	return leftOutSubtags ? (
-		<EmptyState icon={<Tag />} title="No songs have just this tag">
+		<EmptyState kind="search" title="No songs have just this tag">
 			Turn on Include subtags to list the songs of its subtags.
 		</EmptyState>
 	) : (
@@ -202,7 +206,9 @@ function TagPage() {
 			}
 		>
 			<div>
-				{migrate.isError && <ErrorLine>{String(migrate.error)}</ErrorLine>}
+				{migrate.isError && (
+					<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(migrate.error)}</ErrorLine>
+				)}
 				{own.errorLine}
 				<Loaded queries={[tracks]} what="this tag's songs" placeholder={<SongsPlaceholder />}>
 					{() =>
