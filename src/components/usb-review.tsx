@@ -28,7 +28,7 @@ import {
 import { compareText } from "#/lib/compare-text.ts";
 import { plural } from "#/lib/export-selection.ts";
 import { clock, formatBytes } from "#/lib/format.ts";
-import { WELL_ROWS } from "#/lib/page-layout.ts";
+import { ROWS } from "#/lib/page-layout.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { reviewNotes } from "#/lib/usb-outputs.ts";
 import { cn } from "#/lib/utils.ts";
@@ -308,7 +308,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 		<section className="space-y-2">
 			<h3 className={typeScale.sectionTitle}>{title}</h3>
 			<Framed>
-				<div className={WELL_ROWS}>{children}</div>
+				<div className={ROWS}>{children}</div>
 			</Framed>
 		</section>
 	);

@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Plus, Tag as TagIcon, Trash2 } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
-import { FrameSection } from "#/components/frame.tsx";
 import { Caps, KeyRecorder } from "#/components/key-recorder.tsx";
+import { Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
 import { listTags, type Tag } from "#/lib/api.ts";
@@ -279,7 +279,7 @@ export function TagKeySettings({ when }: { when: (text: string) => ReactNode }) 
 		})
 		.sort((a, b) => compareText(a.tag.name, b.tag.name));
 	return (
-		<FrameSection
+		<Group
 			icon={<TagIcon className="size-4 text-muted-foreground" />}
 			title="Tag keys"
 			description={when("In a song list: the songs at the cursor. Elsewhere: the playing song.")}
@@ -308,6 +308,6 @@ export function TagKeySettings({ when }: { when: (text: string) => ReactNode }) 
 					</p>
 				)}
 			</div>
-		</FrameSection>
+		</Group>
 	);
 }

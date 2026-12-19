@@ -26,7 +26,6 @@ import {
 	saveJellyfin,
 } from "#/lib/api.ts";
 import { normaliseVisibility, sameVisibility, toggleViewer } from "#/lib/jellyfin-visibility.ts";
-import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
 import { useJellyfinSettings } from "#/lib/queries.ts";
 
 /** A labelled control as a settings row; the label points at the control. */
@@ -492,7 +491,7 @@ export function JellyfinSection({ targetId }: { targetId: number }) {
 	}
 	const saved = settings.data ?? null;
 	return (
-		<section aria-label="Jellyfin" className={PAGE_SECTIONS}>
+		<section aria-label="Jellyfin">
 			<JellyfinForm
 				key={saved ? "saved" : "new"}
 				targetId={targetId}

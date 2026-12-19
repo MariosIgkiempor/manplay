@@ -1,8 +1,8 @@
 import { Monitor } from "lucide-react";
-import { FrameSection } from "#/components/frame.tsx";
 import { useInspect } from "#/components/join-library.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState } from "#/components/page.tsx";
+import { Group } from "#/components/screen.tsx";
 import { timeAgo } from "#/lib/format.ts";
 import { placeName } from "#/lib/library-place.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
@@ -20,16 +20,16 @@ function MemberList({ place }: { place: LibraryPlace }) {
 			queries={[found]}
 			what="the members"
 			placeholder={
-				<FrameSection title="Members">
+				<Group title="Members">
 					<ListPlaceholder rows={2} />
-				</FrameSection>
+				</Group>
 			}
 		>
 			{(library) =>
 				library === null ? (
 					<Unreachable where={placeName(place)} />
 				) : (
-					<FrameSection
+					<Group
 						title="Members"
 						count={library.members.length}
 						description={
@@ -55,7 +55,7 @@ function MemberList({ place }: { place: LibraryPlace }) {
 								</li>
 							))}
 						</ul>
-					</FrameSection>
+					</Group>
 				)
 			}
 		</Loaded>

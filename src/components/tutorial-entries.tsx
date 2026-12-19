@@ -1,7 +1,7 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { Compass } from "lucide-react";
 import { useEffect } from "react";
-import { FieldRow, FrameSection } from "#/components/frame.tsx";
+import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useDevice } from "#/lib/queries.ts";
 import {
@@ -59,7 +59,7 @@ export function useTutorialShown(): boolean {
 export function TutorialSetting() {
 	const open = useOpenTutorial();
 	return (
-		<FrameSection title="Getting started">
+		<Group title="Getting started">
 			<FieldRow
 				label="The tutorial"
 				description="From scattered files to a library ready for the booth."
@@ -70,6 +70,6 @@ export function TutorialSetting() {
 					Open
 				</Button>
 			</FieldRow>
-		</FrameSection>
+		</Group>
 	);
 }

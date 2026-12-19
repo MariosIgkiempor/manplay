@@ -1,8 +1,8 @@
 import { useIsMutating, useMutationState } from "@tanstack/react-query";
 import { FolderOpen, Music, RefreshCw, Trash2 } from "lucide-react";
-import { FieldRow, FrameSection } from "#/components/frame.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
+import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { type Effect, EffectList, Explainer } from "#/components/ui/explainer.tsx";
@@ -29,9 +29,9 @@ export function LibrarySettings() {
 			queries={[root]}
 			what="the music folder"
 			placeholder={
-				<FrameSection title="Library">
+				<Group title="Library">
 					<ListPlaceholder rows={2} />
-				</FrameSection>
+				</Group>
 			}
 		>
 			{() => <MusicFolder />}
@@ -54,7 +54,7 @@ function MusicFolder() {
 	const count = tracks.data?.length;
 
 	return (
-		<FrameSection
+		<Group
 			title="Library"
 			description={
 				<Explainer
@@ -131,6 +131,6 @@ function MusicFolder() {
 					<ErrorLine>{String(reset.error)}</ErrorLine>
 				</div>
 			)}
-		</FrameSection>
+		</Group>
 	);
 }

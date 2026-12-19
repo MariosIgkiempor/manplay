@@ -1,6 +1,6 @@
 import { Monitor, Moon, Sun } from "lucide-react";
 import type { ComponentType } from "react";
-import { FieldRow, FrameSection } from "#/components/frame.tsx";
+import { FieldRow, Group } from "#/components/screen.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import type { ThemeChoice } from "#/lib/theme.ts";
 import { setThemeChoice, useThemeChoice } from "#/lib/use-theme.ts";
@@ -19,7 +19,7 @@ const OPTIONS: {
 export function AppearanceSettings() {
 	const choice = useThemeChoice();
 	return (
-		<FrameSection title="Appearance" titleHidden>
+		<Group title="Appearance" titleHidden>
 			<FieldRow
 				label="Theme"
 				description={
@@ -45,6 +45,6 @@ export function AppearanceSettings() {
 					))}
 				</fieldset>
 			</FieldRow>
-		</FrameSection>
+		</Group>
 	);
 }

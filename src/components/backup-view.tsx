@@ -11,11 +11,11 @@ import {
 import { type ReactNode, useState } from "react";
 import { SettingLabel } from "#/components/destination-header.tsx";
 import { FailureList } from "#/components/failure-list.tsx";
-import { FrameSection } from "#/components/frame.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { PullReview } from "#/components/pull-review.tsx";
 import { RestoreProgress, TakeOverButton } from "#/components/restore.tsx";
+import { Group } from "#/components/screen.tsx";
 import { SettingRow } from "#/components/setting-row.tsx";
 import { StatusIcon } from "#/components/status-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -26,7 +26,6 @@ import type { BackupRun, BackupStatus, BackupView, SyncTarget } from "#/lib/api.
 import { type BackupStanding, backupStanding, runParts } from "#/lib/backup-status.ts";
 import { formatBytes, timeAgo } from "#/lib/format.ts";
 import { backupJobId } from "#/lib/jobs.ts";
-import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
 import {
 	useAllowBackupRemovals,
 	useAllowBackupReplacing,
@@ -353,8 +352,8 @@ export function BackupPanel({
 		<Loaded queries={[backup]} what="this Backup">
 			{(view) =>
 				view && (
-					<div className={PAGE_SECTIONS}>
-						<FrameSection title="Backup" description={<OneWayFacts />} wellClassName="px-4">
+					<div>
+						<Group title="Backup" description={<OneWayFacts />} rowsClassName="px-5">
 							<StateRow
 								targetId={target.id}
 								status={view.status}
@@ -365,7 +364,7 @@ export function BackupPanel({
 							<LastRunRow run={view.lastRun} />
 							<StreamedRow count={view.streamedNotIncluded} />
 							<ForeignRow run={view.lastRun} onBringIn={bringIn} />
-						</FrameSection>
+						</Group>
 						{view.lastRun && view.lastRun.failed > 0 && (
 							<FailureList messages={view.lastRun.errors} total={view.lastRun.failed} />
 						)}

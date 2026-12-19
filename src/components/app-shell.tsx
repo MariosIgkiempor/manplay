@@ -18,7 +18,7 @@ import { TextFieldMenu } from "#/components/text-field-menu.tsx";
 import { SplitSlotContext } from "#/context/split-slot.ts";
 import { useStatusScopeHandlers } from "#/context/status-context.ts";
 import { GROW_LAYER_ATTRIBUTE } from "#/lib/grow-card.ts";
-import { CARD } from "#/lib/page-layout.ts";
+import { SCREEN_FRAME } from "#/lib/page-layout.ts";
 import { PAGE_MOTION_ATTRIBUTE, usePageDirection } from "#/lib/page-transition.ts";
 import { useAnalysisResults } from "#/lib/queries.ts";
 import { useListEntryKeys } from "#/lib/use-list-entry-keys.ts";
@@ -55,7 +55,7 @@ export function Shell({ children }: { children: ReactNode }) {
 	);
 }
 
-/** Sidebar, the page's card and the cards beside it, and the player; the status bar sits below. */
+/** Sidebar, the page's frame and the frames beside it, and the player; the status bar sits below. */
 function DesktopShell({ children }: { children: ReactNode }) {
 	const mainScope = useStatusScopeHandlers("main");
 	const [splitSlot, setSplitSlot] = useState<HTMLElement | null>(null);
@@ -64,22 +64,22 @@ function DesktopShell({ children }: { children: ReactNode }) {
 			<div className="flex min-h-0 flex-1 flex-col">
 				<div className="flex min-h-0 flex-1">
 					<Sidebar />
-					{/* The page, a page's own second pane and the side panel: each a card on the canvas. */}
-					{/* Clips the cards as they slide in, so they rise from the canvas's edge. */}
+					{/* The page, a page's own second pane and the side panel: each a frame on the canvas. */}
+					{/* Clips the frames as they slide in, so they rise from the canvas's edge. */}
 					<div className="relative flex min-w-0 flex-1 gap-2 overflow-hidden py-2 pr-2">
-						{/* The whole card moves as the page changes, outline and all. */}
+						{/* The whole frame moves as the page changes, outline and all. */}
 						<div
 							className={cn(
-								CARD,
+								SCREEN_FRAME,
 								"relative min-w-0 flex-1 overflow-hidden [view-transition-name:page]",
 							)}
 							{...{ [PAGE_MOTION_ATTRIBUTE]: "page" }}
 							{...mainScope}
 						>
-							{/* The scrollbar's lane is kept on every page, so the page's right edge never shifts. */}
-							{/* A card grown out of something on the page is laid out here and scrolls with it. */}
+							{/* A page scrolls its own well (`Screen`); one with a layout of its own fills this. */}
+							{/* A card grown out of something on the page is laid out in the well, or here. */}
 							<div
-								className="@container/main relative h-full overflow-y-auto [scrollbar-gutter:stable]"
+								className="@container/main relative flex h-full flex-col"
 								{...{ [GROW_LAYER_ATTRIBUTE]: "" }}
 							>
 								{children}

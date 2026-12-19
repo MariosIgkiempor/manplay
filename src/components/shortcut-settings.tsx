@@ -17,8 +17,8 @@ import {
 } from "lucide-react";
 import * as React from "react";
 import { type ReactNode, useState } from "react";
-import { FrameSection } from "#/components/frame.tsx";
 import { Caps, KeyRecorder } from "#/components/key-recorder.tsx";
+import { Group } from "#/components/screen.tsx";
 import { TagKeySettings } from "#/components/tag-key-settings.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
@@ -150,7 +150,7 @@ export function ShortcutSettings() {
 			</div>
 			{SECTIONS.map((section) => (
 				<React.Fragment key={section.group}>
-					<FrameSection
+					<Group
 						icon={section.icon}
 						title={section.title}
 						description={<When>{section.when ?? WHEN[section.scope]}</When>}
@@ -160,7 +160,7 @@ export function ShortcutSettings() {
 								<ShortcutRow key={def.id} def={def} {...rows} />
 							),
 						)}
-					</FrameSection>
+					</Group>
 					{/* A tag's own key turns it on or off; beside the keys used while tagging. */}
 					{section.group === "Tagging while listening" && (
 						<TagKeySettings when={(text) => <When>{text}</When>} />

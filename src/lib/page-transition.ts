@@ -2,7 +2,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { useLayoutEffect } from "react";
 import { currentRow, PAGE_ROW_ATTRIBUTE } from "#/components/sidebar-row.ts";
 import { tripMotion } from "#/lib/motion.ts";
-import { CARD } from "#/lib/page-layout.ts";
+import { SCREEN_FRAME } from "#/lib/page-layout.ts";
 
 /**
  * Pages scroll past each other in the order the sidebar lists them: going to a page lower in the
@@ -108,7 +108,7 @@ const PLACEHOLDER_LINES = ["38%", "72%", "64%", "80%", "56%", "70%", "48%", "76%
 function placeholderFor(row: HTMLElement, card: HTMLElement): HTMLElement {
 	const ghost = document.createElement("div");
 	ghost.setAttribute("aria-hidden", "true");
-	ghost.className = `${CARD} pointer-events-none absolute overflow-hidden [contain:strict]`;
+	ghost.className = `${SCREEN_FRAME} pointer-events-none absolute overflow-hidden [contain:strict]`;
 	ghost.style.left = `${card.offsetLeft}px`;
 	ghost.style.top = `${card.offsetTop}px`;
 	ghost.style.width = `${card.offsetWidth}px`;

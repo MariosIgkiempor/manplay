@@ -9,8 +9,8 @@ import {
 	type TagReachChoice,
 	TagTree,
 } from "#/components/check-list.tsx";
-import { FrameSection } from "#/components/frame.tsx";
 import { EmptyLine, ErrorLine } from "#/components/page.tsx";
+import { Group } from "#/components/screen.tsx";
 import { SmartPicker } from "#/components/smart-playlists.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
@@ -181,7 +181,7 @@ export function HeldPlaylists({
 	return (
 		<div className="space-y-4">
 			{[...groups].map(([folder, lists]) => (
-				<FrameSection key={folder} title={folder} count={lists.length}>
+				<Group key={folder} title={folder} count={lists.length}>
 					<div>
 						{lists.map((p, i) => (
 							<details
@@ -218,7 +218,7 @@ export function HeldPlaylists({
 							</details>
 						))}
 					</div>
-				</FrameSection>
+				</Group>
 			))}
 		</div>
 	);

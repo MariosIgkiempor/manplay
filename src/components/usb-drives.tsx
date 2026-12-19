@@ -16,12 +16,12 @@ import { type ReactNode, useId, useState } from "react";
 import { BrandGlyph } from "#/components/brand-icon.tsx";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { DestinationHeader, SettingLabel, UsageRing } from "#/components/destination-header.tsx";
-import { FrameSection } from "#/components/frame.tsx";
 import { HeaderMenu } from "#/components/header-menu.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, ErrorState, Page } from "#/components/page.tsx";
-import { PlaceFrame, PlaceGone } from "#/components/place-page.tsx";
+import { PlaceGone } from "#/components/place-page.tsx";
 import { PlaceFill, PlaceRow } from "#/components/place-row.tsx";
+import { Group, Screen } from "#/components/screen.tsx";
 import { SearchField } from "#/components/search-field.tsx";
 import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
 import { StatusIcon } from "#/components/status-icon.tsx";
@@ -148,13 +148,13 @@ function DriveList({ drives }: { drives: readonly UsbDrive[] }) {
 	const moveRows = useListMotion();
 	return (
 		<div ref={moveRows}>
-			<FrameSection title="Plugged in" count={drives.length}>
+			<Group title="Plugged in" count={drives.length}>
 				<div {...LIST_GROUP} className="divide-y divide-hairline">
 					{drives.map((d) => (
 						<DriveRow key={d.mount} drive={d} />
 					))}
 				</div>
-			</FrameSection>
+			</Group>
 		</div>
 	);
 }
@@ -223,8 +223,8 @@ function DriveDetail({ drive }: { drive: UsbDrive }) {
 	// columns each on their own).
 	const browsing = tab === "contents" && library.data !== undefined && drive.hasLibrary;
 	return (
-		<PlaceFrame
-			flush={browsing}
+		<Screen
+			className={browsing ? "flex flex-col" : undefined}
 			header={
 				<DriveHeader
 					drive={drive}
@@ -279,7 +279,7 @@ function DriveDetail({ drive }: { drive: UsbDrive }) {
 					<DriveSettings drive={drive} />
 				)}
 			</div>
-		</PlaceFrame>
+		</Screen>
 	);
 }
 

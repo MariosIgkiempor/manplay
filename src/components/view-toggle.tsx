@@ -8,9 +8,9 @@ export type View = LibraryView;
 
 /**
  * The app's one tab style: labels on a rule, the chosen one underlined in the accent colour.
- * For switching a page, panel or drawer between views; `count` adds a badge. Arrow keys, Home and
- * End move between tabs (UI SDK Tabs); the underline slides to the chosen tab. Tabs that do not
- * fit scroll sideways, and the chosen one is scrolled into view.
+ * For switching a page, panel or drawer between views; `count` follows the label as a figure.
+ * Arrow keys, Home and End move between tabs (UI SDK Tabs); the underline slides to the chosen
+ * tab. Tabs that do not fit scroll sideways, and the chosen one is scrolled into view.
  */
 export function Segmented<T extends string>({
 	value,
@@ -25,7 +25,7 @@ export function Segmented<T extends string>({
 	onChange: (v: T) => void;
 	label: string;
 	items: readonly { value: T; label: string; icon?: ReactNode; count?: number | undefined }[];
-	/** Drop the words, keeping the icons, when the page is narrow (on by default). */
+	/** Swap the words for the icons when the page is narrow (on by default). */
 	compact?: boolean;
 	/** Draw a rule under the tabs; off where they sit on a header's bottom edge, which is the rule. */
 	ruled?: boolean;
@@ -66,7 +66,7 @@ export function Segmented<T extends string>({
 				className={cn(
 					// The underline hangs 1px below the tabs, over the rule; the padding keeps it inside the
 					// scroller, which would clip it.
-					"no-scrollbar fades-at-overflow relative flex min-w-0 gap-1 overflow-x-auto overflow-y-hidden pb-px",
+					"no-scrollbar fades-at-overflow relative flex min-w-0 gap-5 overflow-x-auto overflow-y-hidden pb-px",
 					ruled ? "shadow-[inset_0_-1px_0_var(--color-border)]" : "-mb-px",
 					className,
 				)}
@@ -78,22 +78,24 @@ export function Segmented<T extends string>({
 						value={item.value}
 						data-hint={item.label}
 						className={cn(
-							"flex shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2 font-medium text-muted-foreground text-sm outline-none transition-colors hover:text-foreground focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring/60 data-selected:text-foreground [&_svg]:size-4 [&_svg]:shrink-0",
+							"flex shrink-0 items-baseline gap-1.5 whitespace-nowrap pt-1 pb-2.5 font-medium text-[0.84375rem] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring/60 data-selected:text-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:self-center",
 						)}
 					>
-						{item.icon}
-						{/* Icons only once the page is too narrow for the words and a search beside them (42rem). */}
+						{/* The icon stands in for the words once the page is too narrow for them (42rem). */}
+						{item.icon && compact && (
+							<span className="hidden @max-2xl/main:contents">{item.icon}</span>
+						)}
 						<span className={cn(item.icon && compact && "@max-2xl/main:sr-only")}>
 							{item.label}
 						</span>
 						{item.count !== undefined && item.count > 0 && (
-							<span className="min-w-5 rounded-full bg-muted px-1.5 text-center text-muted-foreground text-xs tabular-nums in-data-selected:text-foreground">
-								{item.count}
+							<span className="font-mono text-[0.6875rem] text-muted-foreground tabular-nums in-data-selected:text-foreground">
+								{item.count.toLocaleString()}
 							</span>
 						)}
 					</TabsTab>
 				))}
-				<TabsIndicator className="absolute bottom-0 left-0 h-0.5 w-(--active-tab-width) translate-x-(--active-tab-left) rounded-full bg-primary transition-[translate,width] motion-pop motion-reduce:transition-none" />
+				<TabsIndicator className="absolute bottom-0 left-0 h-[3px] w-(--active-tab-width) translate-x-(--active-tab-left) rounded-t-[2px] bg-primary transition-[translate,width] motion-pop motion-reduce:transition-none" />
 			</TabsList>
 		</Tabs>
 	);

@@ -7,6 +7,7 @@ import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
 import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { CollectionHeader } from "#/components/page-header.tsx";
+import { Screen } from "#/components/screen.tsx";
 import {
 	HeaderSongSort,
 	SelectableTrackList,
@@ -18,7 +19,6 @@ import { useUndo } from "#/context/undo-context.ts";
 import { deletePlaylist, listPlaylists, playlistTracks, renamePlaylist } from "#/lib/api.ts";
 import { exportNameOf } from "#/lib/export-name.ts";
 import { duration } from "#/lib/format.ts";
-import { PAGE_BODY, PAGE_LINES } from "#/lib/page-layout.ts";
 import { useSetExportName } from "#/lib/queries.ts";
 import { removeTracksFromPlaylist } from "#/lib/use-add-to-playlist.ts";
 
@@ -73,42 +73,44 @@ function PlaylistPage() {
 	const sort = useSongSort(list, "Playlist order");
 
 	return (
-		<main>
-			<CollectionHeader
-				sort={<HeaderSongSort songs={list.length} sort={sort} />}
-				title={title}
-				meta={
-					tracks.data && (
-						<>
-							<span>
-								{list.length} {list.length === 1 ? "song" : "songs"}
-							</span>
-							{seconds >= 1 && <span>{duration(seconds)}</span>}
-						</>
-					)
-				}
-				tracks={sort.sorted}
-				fallbackIcon={<ListMusic className="size-10" />}
-				onRename={(name) => rename.mutate(name)}
-				onDelete={() => setConfirming(true)}
-				menuExtra={jellyfinMenu}
-				exportName={exportNameOf("playlist", playlist, title, exportName.mutate)}
-				sharing={
-					<SharingControl
-						item={
-							playlist
-								? {
-										kind: "playlist",
-										id: playlist.id,
-										name: playlist.name,
-										scope: playlist.scope ?? "shared",
-									}
-								: null
-						}
-					/>
-				}
-			/>
-			<div className={`${PAGE_LINES} ${PAGE_BODY}`}>
+		<Screen
+			header={
+				<CollectionHeader
+					sort={<HeaderSongSort songs={list.length} sort={sort} />}
+					title={title}
+					meta={
+						tracks.data && (
+							<>
+								<span>
+									{list.length} {list.length === 1 ? "song" : "songs"}
+								</span>
+								{seconds >= 1 && <span>{duration(seconds)}</span>}
+							</>
+						)
+					}
+					tracks={sort.sorted}
+					onRename={(name) => rename.mutate(name)}
+					onDelete={() => setConfirming(true)}
+					menuExtra={jellyfinMenu}
+					exportName={exportNameOf("playlist", playlist, title, exportName.mutate)}
+					sharing={
+						<SharingControl
+							item={
+								playlist
+									? {
+											kind: "playlist",
+											id: playlist.id,
+											name: playlist.name,
+											scope: playlist.scope ?? "shared",
+										}
+									: null
+							}
+						/>
+					}
+				/>
+			}
+		>
+			<div>
 				{[remove, rename, destroy, exportName].map(
 					(m) => m.isError && <ErrorLine key={m.submittedAt}>{String(m.error)}</ErrorLine>,
 				)}
@@ -172,6 +174,6 @@ function PlaylistPage() {
 					The songs stay in your library.
 				</ConfirmDialog>
 			)}
-		</main>
+		</Screen>
 	);
 }

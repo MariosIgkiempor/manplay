@@ -19,7 +19,7 @@ import {
 	type Tag,
 } from "#/lib/api.ts";
 import { EMPTY_SELECTION, plural } from "#/lib/export-selection.ts";
-import { WELL_ROWS } from "#/lib/page-layout.ts";
+import { ROWS } from "#/lib/page-layout.ts";
 import { useJellyfinDestinations } from "#/lib/queries.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
 
@@ -55,7 +55,7 @@ function OnServer({ targetId }: { targetId: number }) {
 		return <EmptyLine className="px-0">No playlists in Jellyfin yet</EmptyLine>;
 	}
 	return (
-		<ul className={`${WELL_ROWS} px-4`}>
+		<ul className={`${ROWS} px-4`}>
 			{playlists.data.map((p) => (
 				<li key={p.name} className="flex justify-between gap-3 py-2 text-sm">
 					<span className="truncate">{p.name}</span>

@@ -10,14 +10,14 @@ import { JellyfinSection } from "#/components/jellyfin-section.tsx";
 import { JoinLibraryDialog } from "#/components/join-library.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { ErrorLine, Section } from "#/components/page.tsx";
-import { PlaceFrame, PlaceGone } from "#/components/place-page.tsx";
+import { PlaceGone } from "#/components/place-page.tsx";
 import { FolderSettings, RemoveRow, SyncedFigure } from "#/components/place-settings.tsx";
 import { useRemoveDestination } from "#/components/remove-destination.tsx";
 import { RestoreFromBackup } from "#/components/restore.tsx";
+import { Screen } from "#/components/screen.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { type SyncTarget, targetShortName } from "#/lib/api.ts";
 import { syncEntries } from "#/lib/history.ts";
-import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
 import { useBackup, useRestore, useSyncHistory, useSyncTargets, useTracks } from "#/lib/queries.ts";
 
 type Tab = "backup" | "restore" | "settings";
@@ -139,7 +139,7 @@ function BackupTab({
 		return <RestoreFromBackup target={target} />;
 	}
 	return (
-		<div className={PAGE_SECTIONS}>
+		<div>
 			<FolderSettings target={target}>
 				<RemoveRow
 					target={target}
@@ -180,9 +180,7 @@ export function BackupPage({ id, onRemoved }: { id: number; onRemoved: () => voi
 		return <Navigate to="/remote" replace />;
 	}
 	return (
-		<PlaceFrame
-			header={<BackupHeader target={target} tab={tab} onTab={setTab} removal={removal} />}
-		>
+		<Screen header={<BackupHeader target={target} tab={tab} onTab={setTab} removal={removal} />}>
 			{/* A failed action is said at the top of the page, above what it was done to. */}
 			{removal.error && <ErrorLine>{String(removal.error)}</ErrorLine>}
 			{target.role === "backup" ? (
@@ -197,6 +195,6 @@ export function BackupPage({ id, onRemoved }: { id: number; onRemoved: () => voi
 				/>
 			)}
 			{removal.dialog}
-		</PlaceFrame>
+		</Screen>
 	);
 }

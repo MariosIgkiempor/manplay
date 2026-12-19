@@ -7,15 +7,14 @@ import { LibrarySettings } from "#/components/library-settings.tsx";
 import { LookupSettings } from "#/components/lookup-settings.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
 import { RemoteLibraryLink } from "#/components/remote-library-link.tsx";
+import { Screen } from "#/components/screen.tsx";
 import { ShortcutSettings } from "#/components/shortcut-settings.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { TutorialSetting } from "#/components/tutorial-entries.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { PAGE_BODY, PAGE_SECTIONS, PAGE_WIDTH } from "#/lib/page-layout.ts";
 import { useDevice, useTracks } from "#/lib/queries.ts";
 import { parseSettingsSection, type SettingsSection } from "#/lib/settings-sections.ts";
-import { cn } from "#/lib/utils.ts";
 
 export const Route = createFileRoute("/settings")({
 	// `?section=shortcuts` opens that tab; anything else opens Library.
@@ -50,22 +49,26 @@ function SettingsPage() {
 	// Rows and lists that come and go (failures, keys) slide the others.
 	const moveRows = useListMotion();
 	return (
-		<main>
-			<PageHeader
-				title="Settings"
-				tabs={
-					<Segmented
-						ruled={false}
-						value={section}
-						onChange={(next) => void navigate({ search: { section: next }, replace: true })}
-						label="Settings section"
-						items={tabs}
-						compact
-					/>
-				}
-			/>
+		<Screen
+			header={
+				<PageHeader
+					title="Settings"
+					record="plain"
+					tabs={
+						<Segmented
+							ruled={false}
+							value={section}
+							onChange={(next) => void navigate({ search: { section: next }, replace: true })}
+							label="Settings section"
+							items={tabs}
+							compact
+						/>
+					}
+				/>
+			}
+		>
 			{/* A new tab is a new page, so it draws as it is instead of sliding out of the last. */}
-			<div key={section} ref={moveRows} className={cn(PAGE_WIDTH, PAGE_SECTIONS, PAGE_BODY)}>
+			<div key={section} ref={moveRows}>
 				{section === "library" && (
 					<>
 						{songs === "folder" && <LibrarySettings />}
@@ -84,6 +87,6 @@ function SettingsPage() {
 				)}
 			</div>
 			<StatusBar>{tracks.data && <Stat label="Songs" value={tracks.data.length} />}</StatusBar>
-		</main>
+		</Screen>
 	);
 }

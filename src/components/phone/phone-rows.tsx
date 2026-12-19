@@ -1,7 +1,7 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { FRAME, WELL_ROWS } from "#/lib/page-layout.ts";
+import { ROWS } from "#/lib/page-layout.ts";
 
 /** A row that opens a page, as tall as a finger needs. */
 export function PhoneLink({
@@ -32,8 +32,8 @@ export function PhoneRows({ title, children }: { title?: string; children: React
 	return (
 		<section className="space-y-2">
 			{title && <h2 className="px-1 font-medium text-muted-foreground text-sm">{title}</h2>}
-			<div className={FRAME}>
-				<div className={WELL_ROWS}>{children}</div>
+			<div>
+				<div className={ROWS}>{children}</div>
 			</div>
 		</section>
 	);

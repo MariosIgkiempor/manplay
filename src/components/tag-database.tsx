@@ -29,6 +29,7 @@ import { RowMenu } from "#/components/menu.tsx";
 import { MoreButton } from "#/components/more-button.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { Cover, PageHeader } from "#/components/page-header.tsx";
+import { Screen } from "#/components/screen.tsx";
 import { SortMenu } from "#/components/sort-menu.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { TagCombobox } from "#/components/tag-combobox.tsx";
@@ -45,7 +46,7 @@ import { flyInto, liftCopies, popLanded, riseFrom } from "#/lib/drop-motion.ts";
 import { duration } from "#/lib/format.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { FRAME, PAGE_BODY, PAGE_LINES, WELL_ROWS } from "#/lib/page-layout.ts";
+import { ROWS } from "#/lib/page-layout.ts";
 import { useTagDatabaseOps, useTracks } from "#/lib/queries.ts";
 import { type ListSort, VALUE_SORTS, type ValueSort } from "#/lib/sorting.ts";
 import { songsByValue, songsWithValue, VALUE_FIELDS, type ValueField } from "#/lib/track-fields.ts";
@@ -307,7 +308,48 @@ export function TagDatabase() {
 
 	const unused = items.filter((i) => i.count === 0).length;
 	return (
-		<main>
+		<Screen
+			// The fields, the search across all of them, and any selection stay at hand.
+			header={
+				<PageHeader
+					title="Metadata"
+					actions={
+						<Button variant="outline" disabled={busy || creating} onClick={() => setCreating(true)}>
+							<Plus /> Create
+						</Button>
+					}
+					tabs={<FieldTabs all={all} query={query} source={source} onPick={setSource} />}
+					search={
+						<ValueSearch
+							search={search}
+							onSearch={setSearch}
+							found={read.data === undefined ? undefined : shown.length}
+							sort={sort}
+							onSort={setSort}
+						/>
+					}
+					below={
+						selected.size > 0 && (
+							<MigrateBar
+								selected={[...selected]}
+								items={items}
+								busy={busy}
+								onClear={() => setSelected(new Set())}
+								onMigrate={(to) => run({ from: [...selected], to })}
+								describe={(to) =>
+									describeChange(
+										{ from: [...selected], to },
+										countOf([...selected]),
+										items,
+										!isLibrary,
+									)
+								}
+							/>
+						)
+					}
+				/>
+			}
+		>
 			<DatabaseStats
 				label={label}
 				total={items.length}
@@ -315,46 +357,7 @@ export function TagDatabase() {
 				search={search}
 				selected={selected.size}
 			/>
-			{/* The fields, the search across all of them, and any selection stay at hand. */}
-			<PageHeader
-				title="Metadata"
-				actions={
-					<Button variant="outline" disabled={busy || creating} onClick={() => setCreating(true)}>
-						<Plus /> Create
-					</Button>
-				}
-				tabs={<FieldTabs all={all} query={query} source={source} onPick={setSource} />}
-				search={
-					<ValueSearch
-						search={search}
-						onSearch={setSearch}
-						found={read.data === undefined ? undefined : shown.length}
-						sort={sort}
-						onSort={setSort}
-					/>
-				}
-				below={
-					selected.size > 0 && (
-						<MigrateBar
-							selected={[...selected]}
-							items={items}
-							busy={busy}
-							onClear={() => setSelected(new Set())}
-							onMigrate={(to) => run({ from: [...selected], to })}
-							describe={(to) =>
-								describeChange(
-									{ from: [...selected], to },
-									countOf([...selected]),
-									items,
-									!isLibrary,
-								)
-							}
-						/>
-					)
-				}
-			/>
-
-			<div ref={moveRows} className={cn(PAGE_LINES, PAGE_BODY)}>
+			<div ref={moveRows}>
 				<Notices notice={notice} error={ops.create.error} />
 				<Loaded
 					queries={[read]}
@@ -378,8 +381,8 @@ export function TagDatabase() {
 						</>
 					)}
 				</Loaded>
-				<div {...LIST_EDGE} className={cn(FRAME, "has-[>div:empty]:hidden")}>
-					<div {...LIST_EDGE} className={cn(WELL_ROWS, "empty:hidden")}>
+				<div {...LIST_EDGE} className={cn("has-[>div:empty]:hidden")}>
+					<div {...LIST_EDGE} className={cn(ROWS, "empty:hidden")}>
 						{creating && (
 							<NewValueRow
 								existing={items}
@@ -451,7 +454,6 @@ export function TagDatabase() {
 				</div>
 				<LoadMore more={page.more} onMore={page.loadMore} />
 			</div>
-
 			{pending && (
 				<Confirm
 					pending={pending}
@@ -462,7 +464,7 @@ export function TagDatabase() {
 					onConfirm={() => run(pending)}
 				/>
 			)}
-		</main>
+		</Screen>
 	);
 }
 

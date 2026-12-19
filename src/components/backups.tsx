@@ -2,11 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Archive, ArchiveRestore, FolderSync, Plus, Radio, Trash2 } from "lucide-react";
 import { BackupMark, BackupNowButton, OneWayFacts } from "#/components/backup-view.tsx";
-import { FrameSection } from "#/components/frame.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { PlaceFill, PlaceRow, type PlaceRowProps } from "#/components/place-row.tsx";
 import { useRemoveDestination } from "#/components/remove-destination.tsx";
+import { Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { type SyncTarget, tailscaleStatus, targetShortName } from "#/lib/api.ts";
 import { backupStanding } from "#/lib/backup-status.ts";
@@ -152,7 +152,7 @@ function BackupList() {
 						{list.length === 0 ? (
 							<NoBackups />
 						) : (
-							<FrameSection title="On this device" description={<OneWayFacts />}>
+							<Group title="On this device" description={<OneWayFacts />}>
 								<div {...LIST_GROUP} className="divide-y divide-hairline">
 									{list.map((target) => {
 										const Row = target.role === null ? UndecidedRow : BackupRow;
@@ -166,7 +166,7 @@ function BackupList() {
 										);
 									})}
 								</div>
-							</FrameSection>
+							</Group>
 						)}
 						{removal.dialog}
 					</div>
