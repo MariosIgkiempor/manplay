@@ -137,7 +137,7 @@ function RemoteReadout({ place }: { place: LibraryPlace | null }) {
 				<>
 					<ReadoutFigure
 						value={`${last.sent.toLocaleString()} / ${last.received.toLocaleString()}`}
-						label="sent / received"
+						label="changes sent / received"
 						hint="Changes the last sync sent and received"
 					/>
 					<ReadoutFigure

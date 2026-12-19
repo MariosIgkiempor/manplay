@@ -64,6 +64,8 @@ export function RemoteHistory({ place }: { place: LibraryPlace | null }) {
 					value={view}
 					onChange={setView}
 					label="History of"
+					// The labels fit a phone, and icons alone would not say which history is which.
+					compact={false}
 					items={[
 						{ value: "changes", label: "From other devices", icon: <ArrowDownToLine /> },
 						{ value: "edits", label: "Every edit", icon: <ScrollText /> },
