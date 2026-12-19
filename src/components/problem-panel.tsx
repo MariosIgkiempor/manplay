@@ -4,7 +4,7 @@ import { EmptyState } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { ROWS } from "#/lib/page-layout.ts";
+import { ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -95,8 +95,7 @@ export function ProblemsCleared({ title, children }: { title: string; children: 
 }
 
 /** A file row's layout in a problem list; the row's own content goes inside. */
-export const PROBLEM_ROW =
-	"flex items-start gap-3 px-3 py-2.5 transition-colors hover:bg-foreground/[0.02]";
+export const PROBLEM_ROW = `flex items-start gap-3 px-3 py-2.5 transition-colors ${ROW_HOVER}`;
 
 /** A file row's text: its name, where it is, and what is wrong with it as chips. */
 export function ProblemText({
@@ -172,22 +171,22 @@ export type DiffSide = "keep" | "remove" | "change" | "open";
 const DIFF_SIDE: Record<DiffSide, { icon: ReactNode; row: string; mark: string }> = {
 	keep: {
 		icon: <Check aria-hidden />,
-		row: "bg-success/[0.06] shadow-[inset_2px_0_0_var(--success)]",
+		row: "bg-success/5 shadow-[inset_2px_0_0_0_var(--success)]",
 		mark: "text-success",
 	},
 	remove: {
 		icon: <Trash2 aria-hidden />,
-		row: "bg-destructive/[0.06] shadow-[inset_2px_0_0_var(--destructive)]",
+		row: "bg-destructive/5 shadow-[inset_2px_0_0_0_var(--destructive)]",
 		mark: "text-destructive",
 	},
 	change: {
 		icon: <RefreshCw aria-hidden />,
-		row: "bg-primary/[0.05] shadow-[inset_2px_0_0_var(--primary)]",
+		row: `bg-primary/5 ${ROW_RULE}`,
 		mark: "text-primary",
 	},
 	open: {
 		icon: <CircleDashed aria-hidden />,
-		row: "shadow-[inset_2px_0_0_var(--hairline)]",
+		row: "shadow-[inset_2px_0_0_0_var(--hairline)]",
 		mark: "text-muted-foreground",
 	},
 };

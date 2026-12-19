@@ -73,7 +73,7 @@ function FolderRow({
 }) {
 	return (
 		<div
-			className="flex min-h-8 items-center gap-2 pr-[var(--diff-inset)] text-sm hover:bg-muted/40"
+			className="flex min-h-8 items-center gap-2 pr-[var(--diff-inset)] text-sm hover:bg-muted/50"
 			style={indent(depth)}
 		>
 			<button
@@ -136,7 +136,7 @@ function Line({
 	}
 	const e = row.entry;
 	return (
-		<div className="py-1 pr-[var(--diff-inset)] hover:bg-muted/40" style={indent(row.depth)}>
+		<div className="py-1 pr-[var(--diff-inset)] hover:bg-muted/50" style={indent(row.depth)}>
 			{e.ghost ? (
 				<Ghost entry={e} />
 			) : (

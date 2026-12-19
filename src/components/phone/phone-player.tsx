@@ -365,7 +365,7 @@ function Deck({ track, saveSlot }: { track: Track; saveSlot: ReactNode }) {
 
 /** Round buttons on the player's top line. */
 const TOP_BUTTON =
-	"grid size-9 place-items-center rounded-full text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60 aria-pressed:bg-primary/12 aria-pressed:text-primary [&_svg]:size-5";
+	"grid size-9 place-items-center rounded-full text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60 aria-pressed:bg-primary/15 aria-pressed:text-primary [&_svg]:size-5";
 
 /**
  * Now playing: a whole turntable. The record turns with the cover as its label, under it the

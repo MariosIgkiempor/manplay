@@ -46,7 +46,7 @@ export function PlaceOptionRow({
 				{...(tour === undefined ? {} : tourTarget(tour))}
 				className={cn(
 					PAGE_SIDES,
-					"flex w-full items-center gap-3 py-3 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40",
+					"flex w-full items-center gap-3 py-3 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/50",
 				)}
 			>
 				{mark}

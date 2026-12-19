@@ -44,7 +44,7 @@ export function OptionCard({
 			onClick={onChoose}
 			className={cn(
 				"flex min-w-0 cursor-pointer items-start gap-2 rounded-lg border bg-background px-2.5 py-2 text-left text-sm outline-none transition-colors hover:border-ring/50 hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50",
-				chosen && "border-primary bg-primary/8 hover:border-primary hover:bg-primary/8",
+				chosen && "border-primary bg-primary/5 hover:border-primary hover:bg-primary/5",
 				decided && !chosen && "text-muted-foreground",
 			)}
 		>

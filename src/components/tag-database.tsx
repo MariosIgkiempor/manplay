@@ -45,7 +45,7 @@ import { flyInto, liftCopies, popLanded, riseFrom } from "#/lib/drop-motion.ts";
 import { duration } from "#/lib/format.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { PAGE_SIDES, ROWS } from "#/lib/page-layout.ts";
+import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-layout.ts";
 import { useTagDatabaseOps, useTracks } from "#/lib/queries.ts";
 import { type ListSort, VALUE_SORTS, type ValueSort } from "#/lib/sorting.ts";
 import { songsByValue, songsWithValue, VALUE_FIELDS, type ValueField } from "#/lib/track-fields.ts";
@@ -727,11 +727,9 @@ function MigrateBar({
 function rowTint(checked: boolean, open: boolean): string {
 	// The same marks as a song row: a cue tint for chosen rows, a cue rule for the one open.
 	if (checked) {
-		return "bg-primary/[0.09] shadow-[inset_2px_0_0_0_var(--primary)]";
+		return `${ROW_CHOSEN} ${ROW_RULE}`;
 	}
-	return open
-		? "bg-foreground/[0.03] shadow-[inset_2px_0_0_0_var(--primary)]"
-		: "hover:bg-foreground/[0.03]";
+	return open ? `bg-muted/50 ${ROW_RULE}` : ROW_HOVER;
 }
 
 /** What a value's songs come to, under its name: how many albums they span and how long they run. */

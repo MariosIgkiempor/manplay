@@ -22,6 +22,12 @@ export const SCREEN_WELL =
 
 /** Rows split by hairlines, inside a well. */
 export const ROWS = "divide-y divide-hairline";
+/** A row in a well under the pointer. */
+export const ROW_HOVER = "hover:bg-muted/50";
+/** A chosen row in a well (a selected song, a checked value). */
+export const ROW_CHOSEN = "bg-primary/10";
+/** The rule down the start of a row that is playing, chosen or open beside the list. */
+export const ROW_RULE = "shadow-[inset_2px_0_0_0_var(--primary)]";
 /**
  * A box of choices inside a form (a list of checkboxes, a summary of what is chosen): edged like
  * a text field, not a card, since it sits in a group's rows.

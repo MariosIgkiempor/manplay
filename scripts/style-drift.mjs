@@ -63,6 +63,11 @@ const KINDS = [
 		re: /(?<![\w-])((?:border|ring|outline|divide)(?:-[a-z])?-\[(?!color|var)[^\]\s"'`]+\])/g,
 	},
 	{
+		kind: "opacity",
+		what: "opacities off the scale",
+		re: /(?<![\w-])((?:[a-z]+-)+[a-z]+\/\[[^\]\s"'`]+\])/g,
+	},
+	{
 		kind: "property",
 		what: "arbitrary properties",
 		re: /(?<![\w-])(\[[a-z-]+:[^\]\s"'`]+\])/g,
