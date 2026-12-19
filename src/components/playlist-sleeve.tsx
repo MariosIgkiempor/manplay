@@ -23,74 +23,6 @@ function sidesOf(count: number): string {
 	return last === "A" ? "Side A" : `Sides A–${last}`;
 }
 
-/** Fewer than this many songs get a dot each on the flow line; more would blur into it. */
-const DOTS_UP_TO = 48;
-
-/**
- * Where each song sits on the flow line, in a 100 by 100 box: across in order, up by BPM. Songs
- * without a BPM have no place and break the line.
- */
-function flowPoints(bpms: readonly (number | null)[]): ({ x: number; y: number } | null)[] {
-	const known = bpms.filter((b) => b !== null);
-	const low = Math.min(...known);
-	const high = Math.max(...known);
-	return bpms.map((b, i) => {
-		if (b === null) {
-			return null;
-		}
-		const x = bpms.length === 1 ? 50 : (i / (bpms.length - 1)) * 100;
-		const y = high === low ? 50 : 100 - ((b - low) / (high - low)) * 100;
-		return { x, y };
-	});
-}
-
-/**
- * The BPM of every song in the playlist's order, as one line across the set, with the playing
- * song's dot (`playing`, its place) larger.
- */
-function BpmFlow({ bpms, playing }: { bpms: readonly (number | null)[]; playing: number }) {
-	const points = flowPoints(bpms);
-	const path = points
-		.map((p, i) => (p === null ? "" : `${points[i - 1] ? "L" : "M"}${p.x} ${p.y}`))
-		.join(" ");
-	// The range and both ends are said in words above it, so a screen reader skips the drawing.
-	return (
-		<div aria-hidden="true" className="relative mt-4 h-11 text-primary">
-			<svg
-				aria-hidden="true"
-				viewBox="0 0 100 100"
-				preserveAspectRatio="none"
-				className="absolute inset-0 size-full overflow-visible"
-			>
-				<path
-					d={path}
-					fill="none"
-					stroke="currentColor"
-					strokeWidth={2}
-					strokeLinejoin="round"
-					strokeLinecap="round"
-					vectorEffect="non-scaling-stroke"
-				/>
-			</svg>
-			{bpms.length <= DOTS_UP_TO &&
-				points.map(
-					(p, i) =>
-						p && (
-							<span
-								// biome-ignore lint/suspicious/noArrayIndexKey: a song's place in the set is its key here.
-								key={i}
-								className={cn(
-									"absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-current",
-									i === playing ? "size-2.5 ring-2 ring-well" : "size-1.5",
-								)}
-								style={{ left: `${p.x}%`, top: `${p.y}%` }}
-							/>
-						),
-				)}
-		</div>
-	);
-}
-
 /** How the set opens and closes: the first and last song's BPM and key, as far as they are known. */
 function OpensCloses({ first, last }: { first: Track; last: Track }) {
 	const end = (t: Track) => (
@@ -115,8 +47,7 @@ function OpensCloses({ first, last }: { first: Track; last: Track }) {
 
 /**
  * The top of a playlist's well, shaped like a record sleeve: the cover with its record sliding
- * out, the sides it takes and its BPM range, how it opens and closes, the BPM of every song as
- * one line, and Play. `songs` is the playlist's own order; `shown` is the order the list shows,
+ * out, the sides it takes and its BPM range, how it opens and closes, and Play. `songs` is the playlist's own order; `shown` is the order the list shows,
  * which Play plays and whose first album is the cover, as in the header.
  */
 export function PlaylistSleeve({
@@ -143,7 +74,7 @@ export function PlaylistSleeve({
 			aria-label={`${name}, ${sidesOf(songs.length)}`}
 			className={cn(
 				PAGE_SIDES,
-				"grid grid-cols-[auto_minmax(0,1fr)] items-end gap-x-14 border-hairline border-b py-6 sm:gap-x-20",
+				"grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-14 border-hairline border-b py-6 sm:gap-x-20",
 			)}
 		>
 			<div className="group/sleeve relative w-28 sm:w-36">
@@ -180,9 +111,6 @@ export function PlaylistSleeve({
 					)}
 				</p>
 				{first && last && songs.length > 1 && <OpensCloses first={first} last={last} />}
-				{known.length > 1 && (
-					<BpmFlow bpms={bpms} playing={songs.findIndex((t) => t.id === player.current?.id)} />
-				)}
 			</div>
 		</section>
 	);
