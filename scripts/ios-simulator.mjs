@@ -88,6 +88,7 @@ await warnIfLibraryUnreachable();
 
 if (options.build) {
 	log("building (the first build takes several minutes)");
+	run("node", [join(repoRoot, "scripts/ios-icons.mjs")]);
 	run("pnpm", ["tauri", "ios", "build", "--target", "aarch64-sim", "--ci"]);
 }
 if (!existsSync(appPath)) fail(`no build at ${appPath}: run without --no-build`);
