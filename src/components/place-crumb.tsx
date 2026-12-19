@@ -78,7 +78,7 @@ export function PlaceCrumb({ section, current }: { section: PlaceSection; curren
 								p.go();
 							}}
 						>
-							<BrandIcon brand={p.brand} className="size-4 rounded-[4px] ring-0" />
+							<BrandIcon brand={p.brand} className="size-4 rounded ring-0" />
 							<span className="flex-1 truncate">{p.label}</span>
 							{p.key === current && <Check className="size-3.5 text-primary" />}
 						</MenuItem>

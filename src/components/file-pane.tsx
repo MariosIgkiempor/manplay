@@ -1300,7 +1300,7 @@ export function SongIcon({
 			<EntryIcon entry={entry} path={path} />
 			<span
 				className={cn(
-					"absolute inset-0 grid place-items-center rounded-md bg-black/55 text-white transition-opacity",
+					"absolute inset-0 grid place-items-center rounded-md bg-black/50 text-white transition-opacity",
 					state ? "opacity-100" : "opacity-0 group-hover/row:opacity-100",
 				)}
 			>
