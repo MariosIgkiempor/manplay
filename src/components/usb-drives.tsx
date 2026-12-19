@@ -19,6 +19,7 @@ import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, ErrorState, Page } from "#/components/page.tsx";
 import { PlaceGone } from "#/components/place-page.tsx";
 import { PlaceFill, PlaceRow } from "#/components/place-row.tsx";
+import { type BarPart, Readout, ReadoutFigure, SplitBar } from "#/components/readout.tsx";
 import { FieldRow, Group, Screen } from "#/components/screen.tsx";
 import { SearchField } from "#/components/search-field.tsx";
 import { StatusIcon } from "#/components/status-icon.tsx";
@@ -33,6 +34,7 @@ import { Segmented } from "#/components/view-toggle.tsx";
 import {
 	forgetUsbDrive,
 	pickUsbDrive,
+	type UsbDiff,
 	type UsbDrive,
 	type UsbFormats,
 	type UsbLibrarySummary,
@@ -48,7 +50,7 @@ import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { DRIVES_HAVE_TRASH, FILE_MANAGER } from "#/lib/platform.ts";
 import { useDevice } from "#/lib/queries.ts";
-import { useUsbDrives, useUsbLibrary } from "#/lib/use-usb.ts";
+import { useUsbDrives, useUsbLibrary, useUsbNextExport } from "#/lib/use-usb.ts";
 import { cn } from "#/lib/utils.ts";
 
 const plural = (n: number, one: string, many: string) =>
@@ -292,7 +294,7 @@ function DriveDetail({ drive }: { drive: UsbDrive }) {
 	);
 }
 
-/** The Contents tab: the library picked, read and browsable, or why there is none. */
+/** The Contents tab: the drive's figures, then the library picked, or why there is none. */
 function DriveContents({
 	drive,
 	library,
@@ -306,27 +308,113 @@ function DriveContents({
 	filter: ReactNode;
 	editable: boolean;
 }) {
+	let body: ReactNode;
 	if (!drive.hasLibrary) {
-		return (
+		body = (
 			<EmptyState icon={<LibraryBig />} title="No library yet">
 				Export playlists or tags to create one.
 			</EmptyState>
 		);
-	}
-	if (library.isError) {
-		return <ErrorState error={String(library.error)} onRetry={() => void library.refetch()} />;
-	}
-	if (!library.data) {
-		return <EmptyState kind="loading" title="Reading library…" />;
+	} else if (library.isError) {
+		body = <ErrorState error={String(library.error)} onRetry={() => void library.refetch()} />;
+	} else if (!library.data) {
+		body = <EmptyState kind="loading" title="Reading library…" />;
+	} else {
+		body = (
+			<UsbBrowser
+				mount={drive.mount}
+				library={library.data}
+				editable={editable}
+				query={query}
+				filter={filter}
+			/>
+		);
 	}
 	return (
-		<UsbBrowser
-			mount={drive.mount}
-			library={library.data}
-			editable={editable}
-			query={query}
-			filter={filter}
-		/>
+		<>
+			<DriveReadout drive={drive} />
+			{body}
+		</>
+	);
+}
+
+/**
+ * A drive's space in parts: its songs (`songBytes`, unknown before its library is read), the
+ * rest of what is used, and what the next export adds, as far as it fits.
+ */
+function spaceParts(
+	drive: UsbDrive,
+	songBytes: number | undefined,
+	next: UsbDiff | null,
+): BarPart[] {
+	const songs = songBytes ?? 0;
+	const rest = Math.max(0, drive.totalBytes - drive.freeBytes - songs);
+	const tooBig = next !== null && next.copyBytes > drive.freeBytes;
+	return [
+		{ size: songs, fill: "bg-primary", label: `songs ${formatBytes(songs)}` },
+		{
+			size: rest,
+			fill: "bg-muted-foreground/50",
+			label: `${songBytes === undefined ? "used" : "other"} ${formatBytes(rest)}`,
+		},
+		next === null
+			? { size: 0, fill: "bg-warning", label: null }
+			: {
+					size: Math.min(next.copyBytes, drive.freeBytes),
+					fill: "bg-warning",
+					label: `${plural(next.copy.length, "song", "songs")} to add ${formatBytes(next.copyBytes)}${tooBig ? ", more than is free" : ""}`,
+					tone: tooBig ? "bad" : undefined,
+				},
+	];
+}
+
+/**
+ * The Contents tab's figures: the drive's space split into its songs, the songs the next export
+ * adds and everything else, then how many songs and playlists it holds.
+ */
+function DriveReadout({ drive }: { drive: UsbDrive }) {
+	const library = useUsbLibrary(drive.hasLibrary ? drive.mount : null).data;
+	const next = useUsbNextExport(drive).data ?? null;
+	const full = drive.totalBytes > 0 && drive.freeBytes / drive.totalBytes < 0.1;
+	return (
+		<Readout label="The drive in figures">
+			<ReadoutFigure
+				wide
+				value={formatBytes(drive.freeBytes)}
+				of=" free"
+				label={`of ${formatBytes(drive.totalBytes)}`}
+				tone={full ? "warn" : undefined}
+			>
+				<SplitBar
+					total={drive.totalBytes}
+					parts={spaceParts(
+						drive,
+						library?.tracks.reduce((n, t) => n + t.fileSize, 0),
+						next,
+					)}
+				/>
+			</ReadoutFigure>
+			{library && (
+				<>
+					<ReadoutFigure
+						value={library.tracks.length.toLocaleString()}
+						label="songs on the drive"
+					/>
+					<ReadoutFigure
+						value={library.playlists.filter((p) => !p.isFolder).length.toLocaleString()}
+						label="playlists"
+					/>
+				</>
+			)}
+			{next !== null && (
+				<ReadoutFigure
+					value={next.copy.length.toLocaleString()}
+					label="to add at the next Export"
+					tone={next.copyBytes > drive.freeBytes ? "bad" : undefined}
+					hint="Songs new to the drive when the last export's playlists and tags are exported again"
+				/>
+			)}
+		</Readout>
 	);
 }
 

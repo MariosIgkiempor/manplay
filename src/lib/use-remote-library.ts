@@ -12,7 +12,7 @@ import {
 	useSyncScans,
 	useSyncTargets,
 } from "#/lib/queries.ts";
-import { type RemoteState, remoteState } from "#/lib/remote-library.ts";
+import { type RemoteFacts, type RemoteState, remoteState } from "#/lib/remote-library.ts";
 import { destinationStatus } from "#/lib/sync-status.ts";
 
 /** The Remote Library this device is in. */
@@ -42,6 +42,11 @@ export function useRemoteLibrary(): JoinedLibrary | null | undefined {
 
 /** How the Remote Library stands now. Only means something inside one. */
 export function useRemoteState(): RemoteState {
+	return remoteState(useRemoteFacts());
+}
+
+/** Everything known of the Remote Library this device is in, as `remoteState` reads it. */
+export function useRemoteFacts(): RemoteFacts {
 	const home = useLibraryHome().data;
 	const targetId = home?.kind === "target" ? home.targetId : null;
 	const { songs } = useDevice();
@@ -52,7 +57,7 @@ export function useRemoteState(): RemoteState {
 	// Both a sync someone started and the songs going on their own.
 	const { running } = useJobs().jobs;
 	const run = targetId === null ? undefined : running.get(syncJobId(targetId));
-	return remoteState({
+	return {
 		run: run ? { done: run.done, total: run.total } : null,
 		status,
 		// A device that streams its songs has no files to compare, so none of them can need it.
@@ -61,5 +66,5 @@ export function useRemoteState(): RemoteState {
 				? null
 				: destinationStatus(scans, targetId, status?.auto === false),
 		waiting: { removals, heldDeletes: status?.hold?.count ?? 0, clashes },
-	});
+	};
 }

@@ -17,6 +17,21 @@ export function timeAgo(unixSeconds: number, nowMs: number = Date.now()): string
 	return "just now";
 }
 
+/** How long ago in a few characters, for a large figure: "<1m", "4m", "3h", "9d". */
+export function shortAgo(unixSeconds: number, nowMs: number = Date.now()): string {
+	const secs = Math.max(0, Math.floor(nowMs / 1000) - unixSeconds);
+	if (secs < 60) {
+		return "<1m";
+	}
+	if (secs < 3600) {
+		return `${Math.floor(secs / 60)}m`;
+	}
+	if (secs < 86_400) {
+		return `${Math.floor(secs / 3600)}h`;
+	}
+	return `${Math.floor(secs / 86_400)}d`;
+}
+
 function startOfDay(ms: number): number {
 	const day = new Date(ms);
 	return new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
