@@ -1,7 +1,6 @@
 import { Copy, FolderOpen, History, Settings2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { DestinationHeader } from "#/components/destination-header.tsx";
-import { Framed } from "#/components/frame.tsx";
 import { HeaderMenu } from "#/components/header-menu.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { Loaded } from "#/components/loaded.tsx";
@@ -15,9 +14,10 @@ import { Segmented } from "#/components/view-toggle.tsx";
 import type { RekordboxStatus } from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
 import { activityEntries } from "#/lib/history.ts";
-import { WELL } from "#/lib/page-layout.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useActivity } from "#/lib/queries.ts";
 import { useRekordbox } from "#/lib/use-rekordbox.ts";
+import { cn } from "#/lib/utils.ts";
 
 /** The setup, each step as where to go in rekordbox and what to do there. */
 const STEPS = [
@@ -40,27 +40,32 @@ const STEPS = [
 
 function Setup() {
 	return (
-		<Framed>
-			<details className={`${WELL} p-3 text-sm`}>
-				<summary className="cursor-pointer font-medium">One-time setup in rekordbox</summary>
-				<ol className="mt-3 list-decimal space-y-2 pl-5">
-					{STEPS.map((step) => (
-						<li key={step.said} aria-label={step.said} data-hint={step.said}>
-							<span className="flex flex-wrap items-center gap-1.5">
-								<UiPath parts={step.path} />
-								<span className="text-muted-foreground text-xs">{step.action}</span>
-							</span>
-						</li>
-					))}
-				</ol>
-				<Facts
-					label="After changing a playlist, export again and re-import it in rekordbox."
-					className="mt-3"
-				>
-					<Fact tone="changed">Playlist changed? Export, then re-import</Fact>
-				</Facts>
-			</details>
-		</Framed>
+		<Group title="Setup in rekordbox" description="Once, so rekordbox shows the file's playlists.">
+			<ol>
+				{STEPS.map((step, i) => (
+					<li
+						key={step.said}
+						aria-label={step.said}
+						data-hint={step.said}
+						className="flex items-baseline gap-3 border-hairline border-b px-5 py-3 text-sm last:border-b-0"
+					>
+						<span className="shrink-0 font-mono text-muted-foreground text-xs tabular-nums">
+							{i + 1}
+						</span>
+						<span className="flex flex-wrap items-center gap-1.5">
+							<UiPath parts={step.path} />
+							<span className="text-muted-foreground text-xs">{step.action}</span>
+						</span>
+					</li>
+				))}
+			</ol>
+			<Facts
+				label="After changing a playlist, export again and re-import it in rekordbox."
+				className="flex px-5 py-3"
+			>
+				<Fact tone="changed">Playlist changed? Export, then re-import</Fact>
+			</Facts>
+		</Group>
 	);
 }
 
@@ -99,7 +104,7 @@ function RekordboxSettings({
 	stopping: boolean;
 }) {
 	return (
-		<div className="space-y-3">
+		<>
 			<Group title="File">
 				<FieldRow
 					label="File location"
@@ -132,6 +137,25 @@ function RekordboxSettings({
 				)}
 			</Group>
 			<Setup />
+		</>
+	);
+}
+
+/** What went wrong with the file or the last choice, at the top of the well. */
+function TopErrors({
+	error,
+	mutations,
+}: {
+	error: string | null | undefined;
+	mutations: readonly { isError: boolean; error: unknown; submittedAt: number }[];
+}) {
+	if (!(error || mutations.some((m) => m.isError))) {
+		return null;
+	}
+	return (
+		<div className={cn(PAGE_SIDES, "space-y-2 py-3")}>
+			{error && <ErrorLine>{error}</ErrorLine>}
+			<MutationErrors mutations={mutations} />
 		</div>
 	);
 }
@@ -242,8 +266,7 @@ export function RekordboxPage() {
 				/>
 			}
 		>
-			{data?.error && <ErrorLine>{data.error}</ErrorLine>}
-			<MutationErrors mutations={[choose, stop]} />
+			<TopErrors error={data?.error} mutations={[choose, stop]} />
 			{tab === "history" ? (
 				<RekordboxHistory />
 			) : (

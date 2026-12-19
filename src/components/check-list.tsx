@@ -5,12 +5,11 @@ import { SearchField } from "#/components/search-field.tsx";
 import { SubtagsButton } from "#/components/subtags-toggle.tsx";
 import { TagIconGlyph, useTagIcons } from "#/components/tag-icon.tsx";
 import type { Tag } from "#/lib/api.ts";
-import { WELL } from "#/lib/page-layout.ts";
+import { INSET_BOX } from "#/lib/page-layout.ts";
 import { setTagTree, type TagCheck, tagCheck } from "#/lib/rekordbox-selection.ts";
 import { buildTagTree, type TagNode, type TagReach } from "#/lib/tag-tree.ts";
 import { cn } from "#/lib/utils.ts";
 
-/** The scrolling box a list of check rows sits in. */
 /** A tag's own icon where a list draws the tag glyph, beside its name. */
 function OwnTagIcon({ name }: { name: string }) {
 	const icon = useTagIcons().get(name.toLowerCase());
@@ -21,8 +20,11 @@ function OwnTagIcon({ name }: { name: string }) {
 	);
 }
 
+/** The scrolling box a list of check rows sits in, edged like a text field. */
 export function CheckList({ children }: { children: ReactNode }) {
-	return <div className={`${WELL} max-h-72 space-y-0.5 overflow-y-auto p-1`}>{children}</div>;
+	return (
+		<div className={cn(INSET_BOX, "max-h-72 space-y-0.5 overflow-y-auto p-1")}>{children}</div>
+	);
 }
 
 const tracks = (n: number) => `${n.toLocaleString()} ${n === 1 ? "track" : "tracks"}`;
