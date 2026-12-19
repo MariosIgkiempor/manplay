@@ -1,11 +1,14 @@
 //! The queue of a device whose system plays the sound (`device::Player::Native`). An iPhone's
 //! page sleeps while the phone is locked, so the queue cannot be the page's there: this module
 //! holds it, gives the system's player the song to play and the one after it, and tells the page
-//! how it stands (`player-state` events). On a computer the page plays songs itself and none of
-//! this is used.
+//! how it stands (`player-state` events), and remembers it for the next launch (`session`). On a
+//! computer the page plays songs itself and none of this is used.
 
 #![cfg_attr(not(target_os = "ios"), allow(dead_code))] // compiled and tested everywhere
 
+mod session;
+
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicU64;
 
@@ -14,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 
 use crate::db::FileState;
+use crate::device;
 use crate::error::Error;
 
 type Seconds = f64;
@@ -193,6 +197,13 @@ pub struct Player {
     state: Mutex<PlayerState>,
     /// Counts loads, so one that was overtaken while its song was looked up gives way.
     loads: AtomicU64,
+    /// What is remembered for the next launch; taken after `state`, never before it.
+    session: Mutex<session::Saver>,
+}
+
+/// Where the queue is remembered on this device.
+fn session_dir(app: &AppHandle) -> Result<PathBuf, Error> {
+    Ok(device::data_dir(app)?.join("player"))
 }
 
 impl Player {
@@ -200,19 +211,39 @@ impl Player {
         Ok(work(&mut *self.queue.lock().map_err(|_| Error::Lock)?))
     }
 
-    /// Changes the state and tells the page.
+    /// Changes the state, tells the page and remembers it. The session is decided while the state
+    /// is held, so what is written follows the order of the changes, and written after it is let
+    /// go, so the system's player is not kept waiting on the disk. A write that fails is logged:
+    /// the player goes on.
     fn change(&self, app: &AppHandle, work: impl FnOnce(&mut PlayerState)) -> Result<(), Error> {
-        let state = {
+        let (state, kept) = {
             let mut state = self.state.lock().map_err(|_| Error::Lock)?;
             work(&mut state);
-            let queue = self.queue.lock().map_err(|_| Error::Lock)?;
-            state.queue = queue.entries.iter().map(|e| e.song.id).collect();
-            state.index = queue.index;
-            state.key = queue.current().map(|e| e.key);
-            state.repeat = queue.repeat;
-            state.clone()
+            {
+                let queue = self.queue.lock().map_err(|_| Error::Lock)?;
+                state.queue = queue.entries.iter().map(|e| e.song.id).collect();
+                state.index = queue.index;
+                state.key = queue.current().map(|e| e.key);
+                state.repeat = queue.repeat;
+            }
+            let kept = self.session.lock().ok().map(|mut saver| {
+                let writes = saver.saw(&state);
+                (saver, writes)
+            });
+            (state.clone(), kept)
         };
         let _ = app.emit("player-state", state);
+        if let Some((_saver, writes)) = kept.filter(|(_, writes)| !writes.is_empty()) {
+            let written = session_dir(app).and_then(|dir| {
+                writes
+                    .iter()
+                    .try_for_each(|write| session::apply(&dir, write))
+                    .map_err(Error::from)
+            });
+            if let Err(e) = written {
+                log::warn!("the queue could not be remembered: {e}");
+            }
+        }
         Ok(())
     }
 
@@ -584,6 +615,26 @@ pub async fn player_set_repeat(
 #[tauri::command]
 pub async fn player_state(player: State<'_, Player>) -> Result<PlayerState, Error> {
     Ok(player.state.lock().map_err(|_| Error::Lock)?.clone())
+}
+
+/// The queue and position remembered at the last run, for the page to put back paused at launch;
+/// none when nothing was playing.
+#[tauri::command]
+pub async fn player_session(app: AppHandle) -> Result<Option<session::Stored>, Error> {
+    Ok(session::read(&session_dir(&app)?))
+}
+
+/// Remembers the queue as it was before shuffle mixed it, to put it back after a relaunch; none
+/// when it is not shuffled. The page knows it; the queue here is only ever the shuffled one.
+#[tauri::command]
+pub async fn player_set_source(
+    app: AppHandle,
+    player: State<'_, Player>,
+    source: Option<Vec<i64>>,
+) -> Result<(), Error> {
+    // Held so a song that ends meanwhile, and forgets the session, does not cross this write.
+    let _saver = player.session.lock().map_err(|_| Error::Lock)?;
+    Ok(session::set_source(&session_dir(&app)?, source.as_deref())?)
 }
 
 #[cfg(test)]

@@ -60,6 +60,35 @@ export const playerStateSchema = z.object({
 
 export type SystemPlayerState = z.infer<typeof playerStateSchema>;
 
+/**
+ * The play queue as it was left, to put back at launch: in localStorage on a computer, from
+ * `player::session` on an iPhone.
+ */
+export const storedQueueSchema = z.object({
+	/** The queue's songs in the order they play, shuffled or not. */
+	ids: z.array(int),
+	/** The loaded song's place in `ids`. */
+	index: int.nonnegative(),
+	/** The queue before shuffle mixed it, to put it back; null when not shuffled. */
+	source: z.array(int).nullable(),
+});
+export type StoredQueue = z.infer<typeof storedQueueSchema>;
+
+/** Where in its song the player was left; it names the song so it never lands on another one. */
+export const storedPositionSchema = z.object({
+	id: int,
+	seconds: z.number().nonnegative(),
+});
+export type StoredPosition = z.infer<typeof storedPositionSchema>;
+
+/** What the iPhone remembered of its player (`player::session::Stored`); a position that cannot be
+ * read is left out. */
+const storedSessionSchema = z.object({
+	queue: storedQueueSchema,
+	position: storedPositionSchema.nullable().catch(null),
+});
+export type StoredSession = z.infer<typeof storedSessionSchema>;
+
 /** What the system's player needs of each song (`player::QueuedSong`). */
 function queuedSongs(queue: readonly Track[]) {
 	return queue.map(({ id, path, title, artist, album, durationMs, fileState }) => ({
@@ -101,6 +130,13 @@ export const systemPlayer = {
 	},
 	state: async (): Promise<SystemPlayerState> =>
 		playerStateSchema.parse(await invoke("player_state")),
+	/** The queue and position remembered at the last run; null when nothing was playing. */
+	session: async (): Promise<StoredSession | null> =>
+		storedSessionSchema.nullable().parse(await invoke("player_session")),
+	/** Remembers the queue before shuffle, by song id; null when not shuffled. */
+	setSource: async (source: readonly number[] | null) => {
+		await invoke("player_set_source", { source });
+	},
 	onState: (handler: (state: SystemPlayerState) => void): Promise<() => void> =>
 		listen("player-state", (e) => {
 			const parsed = playerStateSchema.safeParse(e.payload);

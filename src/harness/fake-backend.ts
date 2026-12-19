@@ -1032,6 +1032,7 @@ function libraryCommands(state: State): Record<string, Command> {
 			key: null,
 			repeat: "off",
 		}),
+		player_session: () => null,
 		list_tracks: () => state.tracks,
 		get_library_root: () => state.root,
 		newer_library: () =>
@@ -2761,6 +2762,7 @@ const ACCEPTED = new Set([
 	"player_pause",
 	"player_seek",
 	"player_set_repeat",
+	"player_set_source",
 	"cancel_analysis",
 	"dismiss_carry",
 	"remove_missing_now",

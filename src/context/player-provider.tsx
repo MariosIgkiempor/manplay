@@ -19,10 +19,10 @@ import { type AudioEngine, nextIndex, type Repeat } from "#/lib/audio-engine.ts"
 import { NativeAudioEngine } from "#/lib/native-audio-engine.ts";
 import {
 	type Restored,
-	readStoredPosition,
-	readStoredQueue,
 	restored,
-	SessionSaver,
+	type Session,
+	type SessionKeeper,
+	sessionOf,
 } from "#/lib/player-session.ts";
 import {
 	type PlayerSettings,
@@ -50,19 +50,23 @@ import { WebAudioEngine } from "#/lib/web-audio-engine.ts";
  */
 async function restoreQueue(
 	engine: AudioEngine,
+	session: Session,
 	queryClient: QueryClient,
 	signal: AbortSignal,
 ): Promise<Restored | null> {
-	const stored = readStoredQueue();
-	const position = readStoredPosition();
-	if (stored === null) {
+	const stored = await session.read();
+	if (stored === null || signal.aborted) {
 		return null;
 	}
 	const tracks = await queryClient.fetchQuery(tracksQuery).catch(() => null);
 	if (tracks === null || signal.aborted) {
 		return null;
 	}
-	const back = restored(stored, position, new Map(tracks.map((track) => [track.id, track])));
+	const back = restored(
+		stored.queue,
+		stored.position,
+		new Map(tracks.map((track) => [track.id, track])),
+	);
 	if (back === null) {
 		return null;
 	}
@@ -71,11 +75,14 @@ async function restoreQueue(
 
 function EngineProvider({
 	engine,
+	session,
 	settings,
 	restoring,
 	children,
 }: {
 	engine: AudioEngine;
+	/** Where this device keeps the player between launches. */
+	session: Session;
 	/** How the player was left, read once when the engine was made. */
 	settings: PlayerSettings;
 	/** The queue as it was left being put back; settles with what was, or null. */
@@ -98,7 +105,7 @@ function EngineProvider({
 	// What is stored is kept until the queue has been put back from it, so the empty player at
 	// launch cannot wipe it first; then the player is stored as it stands, and on every change.
 	useEffect(() => {
-		let saver: SessionSaver | null = null;
+		let saver: SessionKeeper | null = null;
 		let live = true;
 		const save = () => saver?.saw(engine.getState(), engine.getReportedTime(), source.current);
 		const leave = () => saver?.leaving(engine.getState(), engine.getReportedTime());
@@ -111,7 +118,7 @@ function EngineProvider({
 			if (back !== null) {
 				source.current = back.source;
 			}
-			saver = new SessionSaver();
+			saver = session.keeper();
 			save();
 		});
 		return () => {
@@ -119,7 +126,7 @@ function EngineProvider({
 			unsubscribe();
 			window.removeEventListener("pagehide", leave);
 		};
-	}, [engine, restoring]);
+	}, [engine, session, restoring]);
 
 	const setVolume = useCallback(
 		(next: number) => {
@@ -259,6 +266,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 	const queryClient = useQueryClient();
 	const [made, setMade] = useState<{
 		engine: AudioEngine;
+		session: Session;
 		settings: PlayerSettings;
 		restoring: Promise<Restored | null>;
 	} | null>(null);
@@ -269,9 +277,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 				? new NativeAudioEngine()
 				: new WebAudioEngine(settings.muted ? 0 : settings.volume);
 		engine.setRepeat(settings.repeat);
+		const session = sessionOf(player);
 		const stop = new AbortController();
-		const restoring = restoreQueue(engine, queryClient, stop.signal).catch(() => null);
-		setMade({ engine, settings, restoring });
+		const restoring = restoreQueue(engine, session, queryClient, stop.signal).catch(() => null);
+		setMade({ engine, session, settings, restoring });
 		return () => {
 			stop.abort();
 			engine.dispose();

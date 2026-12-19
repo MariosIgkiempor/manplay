@@ -1,5 +1,14 @@
-import { z } from "zod";
-import type { Track } from "#/lib/api.ts";
+import type { z } from "zod";
+import {
+	type Device,
+	type StoredPosition,
+	type StoredQueue,
+	type StoredSession,
+	storedPositionSchema,
+	storedQueueSchema,
+	systemPlayer,
+	type Track,
+} from "#/lib/api.ts";
 import type { EngineState, Seconds } from "#/lib/audio-engine.ts";
 import { storage } from "#/lib/player-settings.ts";
 
@@ -11,24 +20,6 @@ import { storage } from "#/lib/player-settings.ts";
 
 const QUEUE_KEY = "manplay.player.queue";
 const POSITION_KEY = "manplay.player.position";
-
-const songId = z.number().int();
-
-const storedQueueSchema = z.object({
-	/** The queue's songs in the order they play, shuffled or not. */
-	ids: z.array(songId),
-	/** The loaded song's place in `ids`. */
-	index: z.number().int().nonnegative(),
-	/** The queue before shuffle mixed it, to put it back; null when not shuffled. */
-	source: z.array(songId).nullable(),
-});
-export type StoredQueue = z.infer<typeof storedQueueSchema>;
-
-const storedPositionSchema = z.object({
-	id: songId,
-	seconds: z.number().nonnegative(),
-});
-export type StoredPosition = z.infer<typeof storedPositionSchema>;
 
 type Reads = Pick<Storage, "getItem">;
 type Writes = Pick<Storage, "setItem" | "removeItem">;
@@ -129,7 +120,7 @@ export const POSITION_SAVE_STEP: Seconds = 5;
  * the player lets go of its song; until a song is loaded, what is stored stays, so a launch that
  * could not put the queue back (the library could not be listed) does not lose it.
  */
-export class SessionSaver {
+export class SessionSaver implements SessionKeeper {
 	private songs: readonly Track[] | null = null;
 	private index = -1;
 	private position: StoredPosition | null = null;
@@ -190,4 +181,59 @@ export class SessionSaver {
 		this.position = null;
 		clearSession(this.to);
 	}
+}
+
+/** Keeps the player as it stands, as it changes. */
+export interface SessionKeeper {
+	/** Takes in the player as it stands now; `source` is the queue before shuffle, or null. */
+	saw(state: EngineState, time: Seconds, source: readonly Track[] | null): void;
+	/** The page is going away. */
+	leaving(state: EngineState, time: Seconds): void;
+}
+
+/** Where a device keeps its player between launches. */
+export interface Session {
+	/** What was kept at the last run; null when nothing, or when it cannot be read. */
+	read(): Promise<StoredSession | null>;
+	/** Starts keeping the player; made once what was kept has been put back. */
+	keeper(): SessionKeeper;
+}
+
+type SystemSession = Pick<typeof systemPlayer, "session" | "setSource">;
+
+/**
+ * Where a device keeps its player between launches. A computer's page plays the songs and keeps
+ * them in localStorage. On an iPhone the system's player goes on while the page sleeps, so the
+ * backend keeps the queue and the position itself (`player/session.rs`), and the page only tells
+ * it the order before shuffle, which only the page knows.
+ */
+export function sessionOf(player: Device["player"], system: SystemSession = systemPlayer): Session {
+	if (player === "page") {
+		return {
+			read: () => {
+				const queue = readStoredQueue();
+				return Promise.resolve(queue === null ? null : { queue, position: readStoredPosition() });
+			},
+			keeper: () => new SessionSaver(),
+		};
+	}
+	return {
+		read: () => system.session().catch(() => null),
+		keeper: () => {
+			/** The order before shuffle last told; undefined until one is. */
+			let told: readonly Track[] | null | undefined;
+			return {
+				// With no song loaded the backend forgets on its own, and before one is loaded nothing
+				// may be wiped.
+				saw: (state, _time, source) => {
+					if (state.queue[state.index] === undefined || source === told) {
+						return;
+					}
+					told = source;
+					void system.setSource(source?.map((song) => song.id) ?? null).catch(() => undefined);
+				},
+				leaving: () => undefined,
+			};
+		},
+	};
 }

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import type { Track } from "#/lib/api.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { StoredSession, Track } from "#/lib/api.ts";
 import { type EngineState, NOTHING_LOADED } from "#/lib/audio-engine.ts";
 import {
 	clearSession,
@@ -10,6 +10,7 @@ import {
 	SessionSaver,
 	savePosition,
 	saveQueue,
+	sessionOf,
 } from "#/lib/player-session.ts";
 
 /** A localStorage of its own for each test. */
@@ -197,5 +198,88 @@ describe("SessionSaver", () => {
 		new SessionSaver(store).saw(NOTHING_LOADED, 0, null);
 		expect(readStoredQueue(store)).toEqual({ ids: [1, 2], index: 1, source: null });
 		expect(readStoredPosition(store)).toEqual({ id: 2, seconds: 40 });
+	});
+});
+
+describe("sessionOf", () => {
+	const QUEUE = [song(1), song(2), song(3)];
+	const loaded: EngineState = { ...NOTHING_LOADED, queue: QUEUE, index: 1, playing: true };
+	const SHUFFLED_FROM = [song(3), song(2), song(1)];
+
+	/** The backend's player as the iPhone's session sees it: what it remembered, and what it was told. */
+	function backend(remembered: Promise<StoredSession | null> = Promise.resolve(null)) {
+		const told: (readonly number[] | null)[] = [];
+		return {
+			told,
+			session: () => remembered,
+			setSource: async (source: readonly number[] | null) => void told.push(source),
+		};
+	}
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it("reads a computer's session from localStorage and keeps it there", async () => {
+		const store = memory();
+		vi.stubGlobal("localStorage", store);
+		const session = sessionOf("page", backend());
+		await expect(session.read()).resolves.toBeNull();
+		session.keeper().saw(loaded, 12, null);
+		await expect(session.read()).resolves.toEqual({
+			queue: { ids: [1, 2, 3], index: 1, source: null },
+			position: { id: 2, seconds: 12 },
+		});
+	});
+
+	it("reads an iPhone's session from the backend, and nothing when it cannot", async () => {
+		const remembered = {
+			queue: { ids: [1, 2], index: 1, source: [2, 1] },
+			position: { id: 2, seconds: 40 },
+		};
+		await expect(sessionOf("native", backend(Promise.resolve(remembered))).read()).resolves.toEqual(
+			remembered,
+		);
+		await expect(
+			sessionOf("native", backend(Promise.reject(new Error("no data dir")))).read(),
+		).resolves.toBeNull();
+	});
+
+	it("tells an iPhone's backend the order before shuffle once each time it changes", () => {
+		const system = backend();
+		const keeper = sessionOf("native", system).keeper();
+		keeper.saw(loaded, 0, SHUFFLED_FROM);
+		keeper.saw(loaded, 30, SHUFFLED_FROM);
+		keeper.saw({ ...loaded, index: 2 }, 0, SHUFFLED_FROM);
+		keeper.saw(loaded, 0, null);
+		keeper.saw(loaded, 1, null);
+		keeper.saw(loaded, 0, QUEUE);
+		expect(system.told).toEqual([[3, 2, 1], null, [1, 2, 3]]);
+	});
+
+	it("tells an iPhone's backend nothing while no song is loaded", () => {
+		const system = backend();
+		const keeper = sessionOf("native", system).keeper();
+		keeper.saw(NOTHING_LOADED, 0, SHUFFLED_FROM);
+		expect(system.told).toEqual([]);
+		keeper.saw(loaded, 0, null);
+		keeper.saw(NOTHING_LOADED, 0, SHUFFLED_FROM);
+		keeper.leaving(loaded, 3);
+		expect(system.told).toEqual([null]);
+	});
+
+	it("leaves localStorage alone on an iPhone", async () => {
+		const store = memory();
+		vi.stubGlobal("localStorage", store);
+		saveQueue({ ids: [9], index: 0, source: null }, store);
+		const session = sessionOf("native", backend());
+		await expect(session.read()).resolves.toBeNull();
+		const keeper = session.keeper();
+		keeper.saw(loaded, 12, SHUFFLED_FROM);
+		keeper.saw(NOTHING_LOADED, 0, null);
+		keeper.leaving(loaded, 13);
+		expect(Object.fromEntries(store.items)).toEqual({
+			"manplay.player.queue": '{"ids":[9],"index":0,"source":null}',
+		});
 	});
 });
