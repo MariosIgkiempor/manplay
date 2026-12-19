@@ -37,6 +37,12 @@ function Progress() {
 }
 
 /**
+ * How long a song pushed aside waits for the player to change song: changing never asks first, so
+ * the next one always comes, only later on a phone whose player loads it first.
+ */
+const SONG_WAIT_MS = 5000;
+
+/**
  * Next and previous by pushing the song aside on `area`: left for the next one, right for the one
  * before, each when there is one. Unlike the Previous button, right never starts the song again.
  * `song` follows the finger, slides out, and the song it changed to comes in from the other side.
@@ -61,6 +67,7 @@ function useSongSwipe(
 		go: (way) => (way === "left" ? player.next() : player.play(player.queue, player.index - 1)),
 		showing: `${player.index} ${player.current?.id}`,
 		enter: true,
+		waitMs: SONG_WAIT_MS,
 	});
 	useTouchSwipe(area, {
 		ways: ["up"],

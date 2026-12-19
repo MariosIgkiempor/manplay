@@ -11,7 +11,10 @@ import {
 
 /** How far a song is pushed aside for letting go to change it. */
 export const PUSH_SONG = 80;
-/** Longest something stays out of sight waiting for what comes next before it comes back. */
+/**
+ * Longest something stays out of sight waiting for what comes next before it comes back, when
+ * asking for it may end in nothing (a question answered no).
+ */
 const WAIT_MS = 1000;
 
 const OPPOSITE: Record<Way, Way> = { left: "right", right: "left", up: "down", down: "up" };
@@ -23,6 +26,11 @@ export interface SwipeAwayOptions extends Omit<TouchSwipeOptions, "onMove" | "on
 	showing: string;
 	/** Comes back in from the other side, as something new, rather than at once. */
 	enter?: boolean;
+	/**
+	 * How long it waits out of sight for `showing` to change before it comes back as it was. Long
+	 * where what comes next always comes but may take a while, as a song the player loads.
+	 */
+	waitMs?: number;
 }
 
 /**
@@ -34,7 +42,7 @@ export interface SwipeAwayOptions extends Omit<TouchSwipeOptions, "onMove" | "on
 export function useSwipeAway(
 	area: RefObject<HTMLElement | null>,
 	moved: RefObject<HTMLElement | null>,
-	{ go, showing, enter = false, ...swipe }: SwipeAwayOptions,
+	{ go, showing, enter = false, waitMs = WAIT_MS, ...swipe }: SwipeAwayOptions,
 ): RefObject<Animation | null> {
 	const away = useRef<Animation | null>(null);
 	const wentTo = useRef<Way>("left");
@@ -62,7 +70,7 @@ export function useSwipeAway(
 							slide.cancel();
 							away.current = null;
 						}
-					}, WAIT_MS);
+					}, waitMs);
 				})
 				.catch(() => undefined);
 		},
