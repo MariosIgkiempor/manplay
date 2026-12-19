@@ -160,7 +160,8 @@ jobs:
         with:
           workspaces: src-tauri
           key: aarch64-apple-ios
-      # `tauri ios init` makes the Xcode project (git-ignored) with XcodeGen.
+      # The Xcode project is committed (src-tauri/gen/apple). XcodeGen stays for the case where
+      # the build regenerates it from project.yml.
       - run: brew install xcodegen
       # The version people see comes from the tag. The build number has to grow with every upload
       # of the same version, so it is the run's number, and the attempt when a run is retried.
@@ -173,9 +174,6 @@ jobs:
           jq --arg b "$BUILD" '.bundle.iOS.bundleVersion = $b' src-tauri/tauri.ios.conf.json > tauri.ios.tmp
           mv tauri.ios.tmp src-tauri/tauri.ios.conf.json
       - run: pnpm install --frozen-lockfile
-      - run: pnpm tauri ios init --ci
-      # init fills the icon set with Tauri's own icon; this puts dubpl8's in its place.
-      - run: node scripts/ios-icons.mjs
       # Signed by hand: the bundler imports the Apple Distribution certificate into a keychain of
       # its own and installs the App Store provisioning profile for app.dubpl8.
       - name: Build the iPhone app
