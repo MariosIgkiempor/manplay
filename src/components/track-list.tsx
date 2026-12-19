@@ -832,8 +832,10 @@ function TrackRow({
 						"group grid min-h-16 cursor-default items-center gap-3 px-5 py-1.5 text-sm outline-none transition-[color,background-color,opacity] duration-150 focus-visible:ring-1 focus-visible:ring-ring/70 focus-visible:ring-inset",
 						rowColumns(layout),
 						// Rows out of view skip layout and paint, so a long list opens and scrolls without
-						// drawing hundreds of rows nobody sees.
-						"[contain-intrinsic-size:auto_4rem] [content-visibility:auto]",
+						// drawing hundreds of rows nobody sees. Sized like a drawn row (padding aside), so a
+						// row coming into view keeps its height: two lines on a phone, three elsewhere.
+						"[content-visibility:auto]",
+						phone ? "[contain-intrinsic-size:auto_3.25rem]" : "[contain-intrinsic-size:auto_4rem]",
 						// Like a highlighted line in a code listing: chosen rows take a cue tint, and the
 						// playing song a cue rule down its left edge.
 						isSelected ? "bg-primary/[0.09]" : "hover:bg-foreground/[0.03]",
