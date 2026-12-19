@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "manplay",
+  "productName": "dubpl8",
   "version": "0.1.0",
-  "identifier": "dev.manplay.app",
+  "identifier": "app.dubpl8",
   "build": {
     "frontendDist": "../dist/client",
     "devUrl": "http://localhost:3000",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "manplay",
+        "title": "dubpl8",
         "width": 1280,
         "height": 820,
         "resizable": true,
@@ -20,7 +20,7 @@
         "minWidth": 960,
         "minHeight": 600,
         "dragDropEnabled": false,
-        "backgroundColor": "#0e1012"
+        "backgroundColor": "#0E0F11"
       }
     ],
     "security": {

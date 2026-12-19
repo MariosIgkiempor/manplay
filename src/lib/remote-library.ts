@@ -98,7 +98,7 @@ export function remoteStateText(state: RemoteState): string {
 /** How the last sync went, in a few words. */
 export function lastSyncText(last: LibrarySyncStatus["last"]): string {
 	if (last === null) {
-		return "Not synced yet since manplay opened";
+		return "Not synced yet since dubpl8 opened";
 	}
 	const moved = [
 		last.sent > 0 ? `${last.sent.toLocaleString()} sent` : null,

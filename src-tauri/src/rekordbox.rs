@@ -1,5 +1,5 @@
-//! Writes a rekordbox XML library (`DJ_PLAYLISTS`): the whole collection plus manplay's
-//! playlists inside a "manplay" folder. rekordbox imports from this file.
+//! Writes a rekordbox XML library (`DJ_PLAYLISTS`): the whole collection plus dubpl8's
+//! playlists inside a "dubpl8" folder. rekordbox imports from this file.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -9,7 +9,7 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use crate::db::{ExportPlaylist, ExportTrack};
 
 /// Playlists live in this folder so they never mix with the user's own rekordbox playlists.
-pub const FOLDER_NAME: &str = "manplay";
+pub const FOLDER_NAME: &str = "dubpl8";
 
 /// Keeps `/` and the unreserved characters literal, escapes the rest like rekordbox does.
 const PATH_SET: &AsciiSet = &NON_ALPHANUMERIC
@@ -163,7 +163,7 @@ fn write_cue(out: &mut String, c: &crate::db::Cue) {
     let _ = writeln!(out, "/>");
 }
 
-/// Tag playlists live in this sub-folder of the manplay folder.
+/// Tag playlists live in this sub-folder of the dubpl8 folder.
 pub const TAGS_FOLDER_NAME: &str = "Tags";
 
 fn write_playlist(
@@ -214,7 +214,7 @@ pub fn build_xml(
     let mut out = String::new();
     out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     out.push_str("<DJ_PLAYLISTS Version=\"1.0.0\">\n");
-    out.push_str("  <PRODUCT Name=\"manplay\" Version=\"0.1.0\" Company=\"manplay\"/>\n");
+    out.push_str("  <PRODUCT Name=\"dubpl8\" Version=\"0.1.0\" Company=\"dubpl8\"/>\n");
     let _ = writeln!(out, "  <COLLECTION Entries=\"{}\">", tracks.len());
     for t in tracks {
         write_track(&mut out, t);
@@ -511,7 +511,7 @@ mod tests {
         let folder = doc
             .descendants()
             .find(|n| n.has_tag_name("NODE") && n.attribute("Name") == Some(FOLDER_NAME))
-            .expect("manplay folder");
+            .expect("dubpl8 folder");
         assert_eq!(folder.attribute("Type"), Some("0"));
         assert_eq!(folder.attribute("Count"), Some("2"));
 
@@ -563,7 +563,7 @@ mod tests {
         let folder = doc
             .descendants()
             .find(|n| n.has_tag_name("NODE") && n.attribute("Name") == Some(FOLDER_NAME))
-            .expect("manplay folder");
+            .expect("dubpl8 folder");
         assert_eq!(
             folder.attribute("Count"),
             Some("2"),
@@ -573,10 +573,10 @@ mod tests {
         let lib = read_library(&xml).expect("reads back");
         assert_eq!(lib.tracks, 2);
         assert_eq!(lib.playlists.len(), 2);
-        assert_eq!(lib.playlists[0].folders, ["manplay"]);
+        assert_eq!(lib.playlists[0].folders, ["dubpl8"]);
         assert_eq!(lib.playlists[0].name, "Friday");
         assert_eq!(lib.playlists[0].tracks[0].title, "Two");
-        assert_eq!(lib.playlists[1].folders, ["manplay", "Tags"]);
+        assert_eq!(lib.playlists[1].folders, ["dubpl8", "Tags"]);
         assert_eq!(lib.playlists[1].name, "Genre › House");
         assert_eq!(lib.playlists[1].tracks.len(), 2);
     }

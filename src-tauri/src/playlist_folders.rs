@@ -30,7 +30,7 @@ use std::path::{Path, PathBuf};
 /// The folder holding the playlist folders. The players this is for browse any folder, so the
 /// name only has to say what is inside.
 pub const DIR: &str = "Playlists";
-/// The copies manplay made, one `<track id>\t<path>` a line, so only those are ever replaced or
+/// The copies dubpl8 made, one `<track id>\t<path>` a line, so only those are ever replaced or
 /// removed. The file being there is what says a drive has playlist folders.
 const LIST: &str = ".manplay/playlist-folders.txt";
 /// The file name each song in the folders had before it was named from its tags, one
@@ -68,17 +68,17 @@ pub struct Summary {
     pub moved: usize,
     /// Places left empty because the path would be longer than a player reads.
     pub too_long: usize,
-    /// Places left empty because a file manplay did not put there is in the way.
+    /// Places left empty because a file dubpl8 did not put there is in the way.
     pub in_the_way: usize,
 }
 
-/// Whether the drive at `mount` has playlist folders manplay wrote.
+/// Whether the drive at `mount` has playlist folders dubpl8 wrote.
 pub fn is_on(mount: &Path) -> bool {
     mount.join(LIST).is_file()
 }
 
 /// How many songs and folders the drive's playlist folders hold, counting a song in each folder
-/// it is in; `None` when the drive has none of manplay's.
+/// it is in; `None` when the drive has none of dubpl8's.
 pub fn held(mount: &Path) -> Option<(usize, usize)> {
     if !is_on(mount) {
         return None;
@@ -101,7 +101,7 @@ pub fn held(mount: &Path) -> Option<(usize, usize)> {
 }
 
 /// How the drive's playlist folders name their songs; `None` when the drive has none of
-/// manplay's. A drive with folders but no saved template uses the file names.
+/// dubpl8's. A drive with folders but no saved template uses the file names.
 pub fn template(mount: &Path) -> Option<FileNameTemplate> {
     if !is_on(mount) {
         return None;
@@ -172,14 +172,14 @@ fn write_names(
     }
 }
 
-/// The further copies manplay made of songs in several playlists, each with its song.
+/// The further copies dubpl8 made of songs in several playlists, each with its song.
 pub fn copies(mount: &Path) -> Vec<Copy> {
     listed(mount)
 }
 
 /// The drive's playlist folders as paths from the drive root: every song file in them, and each
 /// folder with its songs in order (their names start with their place). `None` when the drive
-/// has none of manplay's.
+/// has none of dubpl8's.
 pub fn contents(mount: &Path) -> Option<crate::usb_browse::Contents> {
     if !is_on(mount) {
         return None;
@@ -211,7 +211,7 @@ pub fn contents(mount: &Path) -> Option<crate::usb_browse::Contents> {
     Some(crate::usb_browse::Contents { songs, playlists })
 }
 
-/// The paths, in lower case, of the further copies manplay made of songs in several playlists.
+/// The paths, in lower case, of the further copies dubpl8 made of songs in several playlists.
 pub fn copy_paths(mount: &Path) -> HashSet<String> {
     listed(mount)
         .into_iter()
@@ -337,7 +337,7 @@ fn size(path: &Path) -> Option<u64> {
         .map(|m| m.len())
 }
 
-/// A song manplay analysed keeps its analysis files where its path says they are, so they move
+/// A song dubpl8 analysed keeps its analysis files where its path says they are, so they move
 /// with it, naming the new path. Files rekordbox wrote stay where rekordbox put them.
 fn follow_analysis(mount: &Path, track: &mut pdb::Track, old_path: &str) {
     if track.analyze_path.is_empty() || track.analyze_path != anlz::dat_path(track.id, old_path) {
@@ -370,7 +370,7 @@ pub struct Arrangement {
     template: Option<FileNameTemplate>,
     /// The copies the layout asks for.
     copies: Vec<Copy>,
-    /// Files in the folders that are manplay's: the copies listed before, and songs a copy took
+    /// Files in the folders that are dubpl8's: the copies listed before, and songs a copy took
     /// the place of.
     owned: Vec<Copy>,
     moved: usize,
@@ -423,7 +423,7 @@ struct Moves<'a> {
 }
 
 impl<'a> Moves<'a> {
-    /// The drive as it is: each song where the library has it, and the copies manplay made.
+    /// The drive as it is: each song where the library has it, and the copies dubpl8 made.
     fn new(
         mount: &'a Path,
         lib: &Library,
@@ -457,7 +457,7 @@ impl<'a> Moves<'a> {
     }
 
     /// Frees `home` for the song `track` (now at `old`, `bytes` long), or finds the place beside
-    /// it when what is there is not manplay's to move.
+    /// it when what is there is not dubpl8's to move.
     fn make_room(
         &mut self,
         track: TrackId,
@@ -470,7 +470,7 @@ impl<'a> Moves<'a> {
             Some(Holder::Copy(of)) if of == track && size(&there) == Some(bytes) => {
                 return Ok(Place::Taken(home.to_owned()));
             }
-            // Any other copy of manplay's is in the way and can be made again.
+            // Any other copy of dubpl8's is in the way and can be made again.
             Some(Holder::Copy(_)) => remove_if_there(&there)?,
             // A song that has yet to move away steps aside until its turn.
             Some(Holder::Song(other))
@@ -568,7 +568,7 @@ pub fn move_homes(
                 dest
             }
             Ok(Place::Taken(dest)) => {
-                // The file left behind is now a spare of manplay's: kept if the layout wants a
+                // The file left behind is now a spare of dubpl8's: kept if the layout wants a
                 // copy there, removed otherwise.
                 out.owned
                     .retain(|c| c.path.to_lowercase() != dest.to_lowercase());
@@ -630,7 +630,7 @@ fn remove_empty_folders(dir: &Path) {
 }
 
 impl Arrangement {
-    /// Makes the copies the layout asks for and removes manplay's files it no longer does, after
+    /// Makes the copies the layout asks for and removes dubpl8's files it no longer does, after
     /// the libraries were written. `progress` hears of each copy: how many are done, of how
     /// many, and the file's name. Returns what the folders now hold and the copies in place.
     pub fn fill(
@@ -926,7 +926,7 @@ mod tests {
         assert_eq!(file_names(&mount.join("Playlists/Friday")), ["01 Two.mp3"]);
         assert_eq!(read(&mount, "/Playlists/Late/01 One.mp3"), "one");
 
-        // No playlist holds it any more: back to Contents. A file that is not manplay's stays.
+        // No playlist holds it any more: back to Contents. A file that is not dubpl8's stays.
         fs::write(mount.join("Playlists/Late/mine.txt"), "keep").expect("own file");
         lib.playlists.truncate(1);
         arrange(&mount, &mut lib, true);

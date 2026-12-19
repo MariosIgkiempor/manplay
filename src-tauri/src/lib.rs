@@ -15,6 +15,8 @@ mod duplicate_trash;
 mod error;
 mod events;
 mod file_picker;
+#[cfg(desktop)]
+mod former_identifier;
 mod fsops;
 mod gemini;
 mod import;
@@ -2293,7 +2295,7 @@ async fn update_sync_target(
     let target = with_db!(state, |c| db::list_targets(c))?
         .into_iter()
         .find(|t| t.id == id)
-        .ok_or_else(|| Error::Msg("that folder is no longer in manplay".to_owned()))?;
+        .ok_or_else(|| Error::Msg("that folder is no longer in dubpl8".to_owned()))?;
     let path: Vec<String> = path
         .into_iter()
         .map(|s| s.trim().to_owned())
@@ -2326,7 +2328,7 @@ async fn update_sync_target(
     }
     with_db!(state, |c| db::set_target_path(c, id, &path)).map_err(|e| {
         if e.to_string().contains("UNIQUE") {
-            Error::Msg("manplay already uses that folder".to_owned())
+            Error::Msg("dubpl8 already uses that folder".to_owned())
         } else {
             e
         }
@@ -2346,7 +2348,7 @@ fn find_target(state: &AppState, id: i64) -> Result<(SyncTarget, PathBuf), Error
     let target = db::get_targets(&conn, Some(&[id]))?
         .into_iter()
         .next()
-        .ok_or_else(|| Error::Msg("that folder is no longer in manplay".to_owned()))?;
+        .ok_or_else(|| Error::Msg("that folder is no longer in dubpl8".to_owned()))?;
     let root = root_setting(&conn)?.ok_or_else(|| {
         Error::Msg("library folder unknown: choose one in Library first".to_owned())
     })?;
@@ -2684,7 +2686,7 @@ async fn jellyfin_save(
         .iter()
         .any(|t| t.id == target_id)
     {
-        return Err(Error::Msg("that folder is no longer in manplay".to_owned()));
+        return Err(Error::Msg("that folder is no longer in dubpl8".to_owned()));
     }
     let url = jellyfin::ServerUrl::parse(&url)?;
     let typed = api_key.as_deref().is_some_and(|k| !k.trim().is_empty());
@@ -3008,7 +3010,7 @@ async fn jellyfin_prepare(
         items = jellyfin_wait_for_new(&server, &settings, &songs, &chosen, items).await?;
     }
     let found = jellyfin::matching::match_songs(&songs, &items).found;
-    // Songs are read only for playlists manplay may change: its own, and same-named ones.
+    // Songs are read only for playlists dubpl8 may change: its own, and same-named ones.
     let names: HashSet<&str> = wanted.iter().map(|w| w.name.as_str()).collect();
     let owned: HashSet<&jellyfin::PlaylistId> = known.values().map(|s| &s.id).collect();
     let mut on_server = Vec::new();
@@ -3343,7 +3345,7 @@ async fn usb_formats(mount: PathBuf) -> Result<usb::Formats, Error> {
     .map_err(Error::Msg)
 }
 
-/// One of the libraries on a plugged-in drive (its main one, rekordbox's or manplay's own list,
+/// One of the libraries on a plugged-in drive (its main one, rekordbox's or dubpl8's own list,
 /// when `format` is not given); empty if it has none.
 #[tauri::command]
 async fn usb_library(
@@ -3897,7 +3899,7 @@ async fn usb_reveal(mount: PathBuf) -> Result<(), Error> {
     .map_err(Error::Msg)
 }
 
-/// The copies of earlier libraries manplay kept on a drive.
+/// The copies of earlier libraries dubpl8 kept on a drive.
 #[tauri::command]
 async fn usb_backups(mount: PathBuf) -> Result<usb::Backups, Error> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -4073,7 +4075,7 @@ async fn set_beat_grid(
     }))
 }
 
-/// The cues set in manplay for a song; empty when there are none.
+/// The cues set in dubpl8 for a song; empty when there are none.
 #[tauri::command]
 fn track_cues(state: State<'_, AppState>, track_id: i64) -> Result<Vec<db::Cue>, Error> {
     with_db!(state, |c| {
@@ -5485,7 +5487,7 @@ fn shared_target(state: &AppState, id: i64) -> Result<db::SyncTarget, Error> {
     db::list_targets(&conn)?
         .into_iter()
         .find(|t| t.id == id)
-        .ok_or_else(|| Error::Msg("That folder is no longer in manplay.".to_owned()))
+        .ok_or_else(|| Error::Msg("That folder is no longer in dubpl8.".to_owned()))
 }
 
 /// Renames the shared library for everyone, under its place's lock. Returns the name.
@@ -6493,10 +6495,10 @@ fn start_local_audio(app: &AppHandle) -> Option<String> {
         .ok()
 }
 
-/// Set when the library database was set up by a newer manplay and was not opened.
+/// Set when the library database was set up by a newer dubpl8 and was not opened.
 struct LibraryGate(Option<db::NewerLibrary>);
 
-/// Why the library was not opened, when a newer manplay set it up; `None` when it is open.
+/// Why the library was not opened, when a newer dubpl8 set it up; `None` when it is open.
 #[tauri::command]
 fn newer_library(gate: State<'_, LibraryGate>) -> Option<db::NewerLibrary> {
     gate.0
@@ -7844,7 +7846,7 @@ const SETTING_RB_PATH: &str = "rekordbox_xml_path";
 const SETTING_RB_LAST: &str = "rekordbox_last_export";
 
 /// What goes into the playlists part of the file: the chosen playlists, and each chosen tag as a
-/// playlist. Before the first choice is saved, a file that exists holds every playlist (as manplay
+/// playlist. Before the first choice is saved, a file that exists holds every playlist (as dubpl8
 /// used to export), so that is what it starts with.
 fn rekordbox_selection_of(conn: &Connection) -> Result<db::ExportSelection, Error> {
     if let Some(saved) = db::export_selection(conn, db::RB_DESTINATION)? {
@@ -8401,8 +8403,11 @@ fn start_workers(app: &AppHandle) {
 pub fn run() {
     launch_mark("the app started");
     let builder = tauri::Builder::default();
+    // The former identifier's folders move first, before any other plugin makes the new ones.
+    // A phone keeps no folders outside its own app, so there is nothing to move there.
     #[cfg(desktop)]
     let builder = builder
+        .plugin(former_identifier::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init());
     #[cfg(target_os = "ios")]
@@ -8466,7 +8471,7 @@ pub fn run() {
             std::fs::create_dir_all(&dir)?;
             // A restored library takes the database's place while nothing has it open.
             let restore = backup::restore::at_launch(&dir, unix_now(), &fsops::trash_unattended);
-            // A database a newer manplay set up is left alone: the app runs on an empty one in
+            // A database a newer dubpl8 set up is left alone: the app runs on an empty one in
             // memory, starts no background work, and the window only says to update.
             let (conn, newer) = match db::open(&dir.join("library.db")) {
                 Ok(conn) => (conn, None),
@@ -10035,9 +10040,9 @@ mod tests {
         assert_eq!(
             names,
             [
-                ("manplay".to_owned(), "Keep".to_owned(), 1),
-                ("manplay/Tags".to_owned(), "Genre › House".to_owned(), 3),
-                ("manplay/Smart".to_owned(), "Deep cuts".to_owned(), 1),
+                ("dubpl8".to_owned(), "Keep".to_owned(), 1),
+                ("dubpl8/Tags".to_owned(), "Genre › House".to_owned(), 3),
+                ("dubpl8/Smart".to_owned(), "Deep cuts".to_owned(), 1),
             ],
             "Skip is not chosen, the tag includes songs from tags below it, unknown tags and \
              empty smart playlists vanish"

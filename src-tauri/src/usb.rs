@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 /// Where players look for the database, relative to the drive root.
 pub const PDB_PATH: &str = "PIONEER/rekordbox/export.pdb";
 pub const ONE_LIBRARY_PATH: &str = "PIONEER/rekordbox/exportLibrary.db";
-/// The drive's songs and playlists as manplay keeps them on a drive it writes no rekordbox
+/// The drive's songs and playlists as dubpl8 keeps them on a drive it writes no rekordbox
 /// library to, in `export.pdb`'s format. Every other library on the drive is written from it.
 pub const OWN_LIBRARY_PATH: &str = ".manplay/library.pdb";
 
@@ -69,7 +69,7 @@ pub fn reveal(_mount: &Path) -> Result<(), String> {
     Err("open the drive in the Files app".to_owned())
 }
 
-/// The drive's songs and playlists: its rekordbox library, else the list manplay keeps on a
+/// The drive's songs and playlists: its rekordbox library, else the list dubpl8 keeps on a
 /// drive without one (see [`OWN_LIBRARY_PATH`]), else nothing yet.
 pub fn library(mount: &Path) -> Result<pdb::Library, String> {
     for rel in [PDB_PATH, OWN_LIBRARY_PATH] {
@@ -166,7 +166,7 @@ pub fn formats(mount: &Path) -> Formats {
 /// Where each export and the first edit of a day keep a copy of the databases they replaced.
 pub const BACKUP_DIR: &str = "PIONEER/manplay-backup";
 
-/// The copies of earlier libraries manplay kept on a drive.
+/// The copies of earlier libraries dubpl8 kept on a drive.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Backups {

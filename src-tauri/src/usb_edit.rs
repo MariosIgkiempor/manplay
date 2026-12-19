@@ -203,12 +203,12 @@ pub fn edit(mount: &Path, edit: Edit, stamp: &str, today: &str) -> Result<Outcom
     })
 }
 
-/// What a reset clears: everything rekordbox and manplay export (the libraries, the analysis
+/// What a reset clears: everything rekordbox and dubpl8 export (the libraries, the analysis
 /// files, artwork, the songs in `Contents` and the playlist folders) and the libraries other
 /// players keep of those songs (Gemini's, `VirtualDJ`'s, and Serato's with its backups), which would otherwise
-/// list songs that are gone. Player settings (`*SETTING.DAT`, `djprofile.nxs`), manplay's
+/// list songs that are gone. Player settings (`*SETTING.DAT`, `djprofile.nxs`), dubpl8's
 /// backups and anything else on the drive stay, so the `PIONEER` folder itself does too.
-/// `.manplay` is manplay's own record of what it put on the drive.
+/// `.manplay` is dubpl8's own record of what it put on the drive.
 pub const RESET_PATHS: [&str; 11] = [
     "Contents",
     "Playlists",
@@ -254,7 +254,7 @@ fn set_aside(_mount: &Path, targets: Vec<PathBuf>) -> Result<(), String> {
 #[cfg(mobile)]
 fn set_aside(mount: &Path, targets: Vec<PathBuf>) -> Result<(), String> {
     let aside = mount
-        .join("Removed by manplay")
+        .join("Removed by dubpl8")
         .join(crate::unix_now().to_string());
     for from in targets {
         let rel = from.strip_prefix(mount).map_err(|e| e.to_string())?;

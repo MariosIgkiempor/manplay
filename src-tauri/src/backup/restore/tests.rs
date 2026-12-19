@@ -917,7 +917,7 @@ async fn a_copy_this_build_cannot_read_is_refused_before_any_song_comes_down() {
                         .expect("version");
                 });
             },
-            "Update manplay",
+            "Update dubpl8",
         ),
         (
             "a file cut off on the Backup",

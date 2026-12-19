@@ -6,7 +6,7 @@ import { useNewerLibrary } from "#/lib/queries.ts";
 import { useInstallUpdate, useUpdateCheck } from "#/lib/updater.ts";
 
 /**
- * The app, or, when a newer manplay set up the library, only a notice to update: this version
+ * The app, or, when a newer dubpl8 set up the library, only a notice to update: this version
  * would take songs that version streams as removed, so the backend left the library closed.
  */
 export function NewerLibraryGate({ children }: { children: ReactNode }) {
@@ -22,11 +22,11 @@ export function NewerLibraryGate({ children }: { children: ReactNode }) {
 		<main className="flex flex-1 items-center justify-center p-8">
 			<EmptyState
 				icon={<TriangleAlert className="text-destructive" />}
-				title="This library needs a newer manplay"
+				title="This library needs a newer dubpl8"
 				className="max-w-md"
 				action={<UpdateButton />}
 			>
-				A newer manplay set up this library. Update to open it. Nothing was changed.
+				A newer dubpl8 set up this library. Update to open it. Nothing was changed.
 			</EmptyState>
 		</main>
 	);

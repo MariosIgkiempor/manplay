@@ -15,7 +15,7 @@ export const THEME_STORAGE_KEY = "manplay.theme";
  * The window's colour before the stylesheet has loaded (each theme's canvas), so a launch does
  * not flash the other theme.
  */
-const CANVAS_COLOUR: Record<ResolvedTheme, string> = { dark: "#0b0d10", light: "#eceef1" };
+const CANVAS_COLOUR: Record<ResolvedTheme, string> = { dark: "#0E0F11", light: "#E9E4DA" };
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 

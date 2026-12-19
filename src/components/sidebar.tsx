@@ -6,7 +6,6 @@ import {
 	Download,
 	FolderTree,
 	Library,
-	Music,
 	PanelLeft,
 	Settings,
 	Usb,
@@ -22,6 +21,7 @@ import {
 	useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { BrandMark, Wordmark } from "#/components/brand-mark.tsx";
 import { ResizeHandle } from "#/components/resize-handle.tsx";
 import {
 	SidebarEditHistory,
@@ -364,11 +364,10 @@ export function Sidebar() {
 				<SidebarHighlight aside={asideRef} />
 				<SidebarToggle collapsed={collapsed} hint={toggleTitle} onToggle={toggle} />
 				<div
-					className={cn("flex items-center gap-2 pt-1 font-semibold", !collapsed && "pl-2")}
-					data-hint={collapsed ? "manplay" : undefined}
+					className={cn("flex items-center pt-1", !collapsed && "pl-2")}
+					data-hint={collapsed ? "dubpl8" : undefined}
 				>
-					<Music className="size-5 shrink-0 text-primary" />
-					{!collapsed && <span className="flex-1 truncate">manplay</span>}
+					{collapsed ? <BrandMark className="h-6" /> : <Wordmark className="text-xl" />}
 				</div>
 				<nav className={cn("space-y-0.5", collapsed && "flex flex-col items-center")}>
 					<NavLink to="/" label="Library" icon={<Library />} count={songCount} />

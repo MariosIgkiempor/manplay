@@ -75,7 +75,7 @@ type TrackId = u32;
 /// What the library knows about a drive track that the drive's own files do not hold.
 #[derive(Debug, Clone, Default)]
 pub struct FromLibrary {
-    /// Cues set in manplay, which replace the ones in the drive's analysis files; `None` when
+    /// Cues set in dubpl8, which replace the ones in the drive's analysis files; `None` when
     /// never set here.
     pub cues: Option<Vec<Cue>>,
     /// The library's copy of the song, whose embedded artwork becomes the cover when the drive
@@ -210,7 +210,7 @@ fn cue_value(at: Milliseconds) -> String {
     format!("0:0:{units}")
 }
 
-/// The cues a row is built from, whichever of manplay or the drive's files they come from.
+/// The cues a row is built from, whichever of dubpl8 or the drive's files they come from.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct RowCues {
     main: Option<Milliseconds>,
@@ -224,7 +224,7 @@ fn milliseconds(seconds: f64) -> Milliseconds {
 }
 
 impl RowCues {
-    /// From cues set in manplay: the start cue (else the earliest memory cue) and the hot cues.
+    /// From cues set in dubpl8: the start cue (else the earliest memory cue) and the hot cues.
     fn of_library(cues: &[Cue]) -> Self {
         let mut out = Self::default();
         let mut memory: Vec<&Cue> = cues.iter().filter(|c| c.slot.is_none()).collect();

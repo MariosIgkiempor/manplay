@@ -97,8 +97,8 @@ function Join({ target, onBack }: { target: SyncTarget; onBack: () => void }) {
 					title="Share your library from a computer first"
 					action={<Button onClick={() => void found.refetch()}>Look again</Button>}
 				>
-					In manplay on the computer, open Remote Library and press Start a library. Choose this
-					same folder.
+					In dubpl8 on the computer, open Remote Library and press Start a library. Choose this same
+					folder.
 				</EmptyState>
 			</Step>
 		);

@@ -655,7 +655,7 @@ function IssueLists({
 			</ActionBar>
 			{noFfmpeg && (
 				<ErrorLine>
-					ffmpeg is missing, so files can't be converted to MP3. Reinstall manplay.
+					ffmpeg is missing, so files can't be converted to MP3. Reinstall dubpl8.
 				</ErrorLine>
 			)}
 			{notice && <ResultLine notice={notice} />}

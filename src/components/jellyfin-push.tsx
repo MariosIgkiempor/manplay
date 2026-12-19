@@ -76,7 +76,7 @@ function PlanList({ rows }: { rows: JellyfinPlanRow[] }) {
 						</div>
 					</div>
 					{row.adopted && (
-						<Pill tone="bg-warning/15 text-warning">Made outside manplay: taken over</Pill>
+						<Pill tone="bg-warning/15 text-warning">Made outside dubpl8: taken over</Pill>
 					)}
 					<Pill tone={ACTION[row.action].tone}>{ACTION[row.action].label}</Pill>
 				</li>

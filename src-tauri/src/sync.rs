@@ -898,7 +898,7 @@ pub async fn leave_library(
     libsync::membership::leave(db, &store, choice, false).await
 }
 
-/// Fails when the shared library on `target` was set up by a newer version of manplay
+/// Fails when the shared library on `target` was set up by a newer version of dubpl8
 /// (see [`libsync::membership::refuse_newer`]).
 pub async fn refuse_newer_library(client: &Client, target: &SyncTarget) -> Result<(), Error> {
     let backend = Backend::for_target(client, target)?;
@@ -1822,7 +1822,7 @@ pub async fn plan_target(
         duplicate_of,
     } in &matched.deletes
     {
-        // Suggested: manplay's own leftover, and a song removed from the library since it was
+        // Suggested: dubpl8's own leftover, and a song removed from the library since it was
         // synced (its grace period over), which the last sync left here.
         let removed = known.get(&file.rel).filter(|k| k.missing && !k.in_grace);
         let note = if is_unfinished_upload(&file.rel) {

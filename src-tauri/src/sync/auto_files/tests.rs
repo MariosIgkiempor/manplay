@@ -1224,7 +1224,7 @@ async fn a_pass_goes_by_the_library_as_it_is_after_the_wait() {
     assert_eq!(failed, 0, "a song that changed is not tried as it was");
 }
 
-/// What a library from a newer manplay is like is not known here, so nothing is written into it:
+/// What a library from a newer dubpl8 is like is not known here, so nothing is written into it:
 /// not by a sync the user starts either, nor by any button that changes the Remote Library.
 #[tokio::test]
 #[allow(clippy::too_many_lines)] // one library, and every way to write into it
@@ -1348,8 +1348,8 @@ async fn a_library_set_up_by_a_newer_manplay_gets_nothing_written() {
         assert_eq!(
             answer.as_deref(),
             Some(
-                "The shared library “Ours” was set up by a newer version of manplay. Update \
-                 manplay to use it."
+                "The shared library “Ours” was set up by a newer version of dubpl8. Update \
+                 dubpl8 to use it."
             ),
             "{what}"
         );

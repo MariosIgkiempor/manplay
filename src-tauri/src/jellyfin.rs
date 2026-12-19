@@ -1,5 +1,5 @@
 //! A Jellyfin server that scans a destination: where it is, its API key (in the OS keychain),
-//! and the calls manplay makes to it. Songs reach Jellyfin as files on the destination; only
+//! and the calls dubpl8 makes to it. Songs reach Jellyfin as files on the destination; only
 //! playlists go through this API (see `docs/plans/shared-library/08-jellyfin-playlists.md`).
 
 pub mod matching;
@@ -142,11 +142,11 @@ pub struct Settings {
     pub user: User,
     /// The library that scans the destination.
     pub library: LibraryRef,
-    /// Who else sees the playlists manplay makes.
+    /// Who else sees the playlists dubpl8 makes.
     pub visibility: Visibility,
 }
 
-/// Who sees the playlists manplay makes, besides the user they belong to.
+/// Who sees the playlists dubpl8 makes, besides the user they belong to.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum Visibility {
@@ -873,7 +873,7 @@ mod tests {
         }
     }
 
-    /// Shapes as Jellyfin 12.4.0 sends them (trimmed to the fields manplay reads plus a few it
+    /// Shapes as Jellyfin 12.4.0 sends them (trimmed to the fields dubpl8 reads plus a few it
     /// ignores).
     #[test]
     fn server_replies_parse() {
@@ -952,12 +952,12 @@ mod tests {
     #[test]
     fn playlist_pages_parse() {
         let page: RawPlaylistPage = parse(
-            br#"{"Items":[{"Name":"manplay test","Id":"p1","Type":"Playlist","ChildCount":2},
+            br#"{"Items":[{"Name":"dubpl8 test","Id":"p1","Type":"Playlist","ChildCount":2},
                           {"Name":"Empty","Id":"p2","Type":"Playlist"}],"TotalRecordCount":2}"#,
             "playlists",
         )
         .expect("page");
-        assert_eq!(page.items[0].name, "manplay test");
+        assert_eq!(page.items[0].name, "dubpl8 test");
         assert_eq!(page.items[0].id, PlaylistId("p1".to_owned()));
         assert_eq!(page.items[0].child_count, Some(2));
         assert_eq!(page.items[1].child_count, None);

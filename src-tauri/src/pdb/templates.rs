@@ -1,4 +1,4 @@
-// Rows rekordbox 7 writes into tables manplay has no data of its own for, copied from a real export.
+// Rows rekordbox 7 writes into tables dubpl8 has no data of its own for, copied from a real export.
 pub const COLUMNS: [&[u8]; 27] = [
     &[
         0x01, 0x00, 0x80, 0x00, 0x90, 0x12, 0x00, 0x00, 0xfa, 0xff, 0x47, 0x00, 0x45, 0x00, 0x4e,

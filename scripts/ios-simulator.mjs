@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const REAL_LIBRARY_ADDRESS = "100.100.100.100:8080";
-const BUNDLE_ID = "dev.manplay.app";
+const BUNDLE_ID = "app.dubpl8";
 const repoRoot = resolve(import.meta.dirname, "..");
 const appPath = join(repoRoot, "src-tauri/gen/apple/build/arm64-sim/manplay.app");
 const davBase = process.env.MANPLAY_DAV_BASE ?? "http://127.0.0.1:8099";

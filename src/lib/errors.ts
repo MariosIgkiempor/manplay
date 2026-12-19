@@ -18,7 +18,7 @@ const RULES: readonly Rule[] = [
 		describe: () => ({
 			title: "Keychain access was declined",
 			detail:
-				"manplay reads the login for this folder from the keychain. Try again and choose Allow.",
+				"dubpl8 reads the login for this folder from the keychain. Try again and choose Allow.",
 		}),
 	},
 	{

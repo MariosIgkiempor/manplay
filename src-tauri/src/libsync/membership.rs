@@ -108,7 +108,7 @@ pub async fn library_format<S: ChunkStore>(store: &S) -> Result<Option<u32>, Err
 
 fn newer_version(library: &str) -> Error {
     Error::Msg(format!(
-        "The shared library “{library}” was set up by a newer version of manplay. Update manplay to use it."
+        "The shared library “{library}” was set up by a newer version of dubpl8. Update dubpl8 to use it."
     ))
 }
 
@@ -356,7 +356,7 @@ pub async fn join<S: ChunkStore>(
                 |r| r.get(0),
             )?;
             if !exists {
-                return Err(Error::Msg("That folder is no longer in manplay.".into()));
+                return Err(Error::Msg("That folder is no longer in dubpl8.".into()));
             }
         }
         if let Some(other) = self::home(&conn)? {
@@ -486,7 +486,7 @@ async fn ensure<S: ChunkStore>(
     check_format(&file)?;
     if file.audio_fp_version > build_fp_version {
         return Err(Error::Msg(
-            "This shared library names songs in a newer way than this version of manplay knows. Update manplay to keep syncing."
+            "This shared library names songs in a newer way than this version of dubpl8 knows. Update dubpl8 to keep syncing."
                 .into(),
         ));
     }

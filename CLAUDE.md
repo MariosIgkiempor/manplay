@@ -1,9 +1,11 @@
-# manplay
+# dubpl8
 
-Desktop music library for DJs: scan, tag, play, analyse (BPM, key, beat grid, waveform, cues),
+dubpl8 is a desktop music library for DJs: scan, tag, play, analyse (BPM, key, beat grid, waveform, cues),
 sync to remote destinations, and export to rekordbox and Pioneer USB drives. macOS,
 Windows 10/11 x64, Linux x86_64 (in progress: `docs/plans/linux-build.md`), and iPhone (in
 progress: `docs/plans/mobile-app.md`).
+
+Formerly manplay: stored names (`.manplay/` folders, `PIONEER/manplay-backup`, `manplay.*` localStorage keys, `MANPLAY_*` env vars, keychain services, the crate and plugin names) keep the old name so existing data keeps working.
 
 ## Stack
 
@@ -68,7 +70,7 @@ pnpm install          # also fetches ffmpeg
 pnpm tauri dev        # run the app
 pnpm verify           # typecheck + biome + vitest
 pnpm setup-worktree   # in a new git worktree: clone the main checkout's Rust build, then install
-pnpm ios:sim          # build manplay for the iOS Simulator, install it and open it
+pnpm ios:sim          # build dubpl8 for the iOS Simulator, install it and open it
 cargo clippy --manifest-path src-tauri/Cargo.toml
 cargo test   --manifest-path src-tauri/Cargo.toml
 ```

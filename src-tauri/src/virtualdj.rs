@@ -198,7 +198,7 @@ pub struct CuePoint {
     pub color: Option<Rgb>,
 }
 
-/// Cues set in manplay as `VirtualDJ` numbers them: a hot cue keeps its pad (A is 1), and the
+/// Cues set in dubpl8 as `VirtualDJ` numbers them: a hot cue keeps its pad (A is 1), and the
 /// memory cues take the numbers left free, in the order they come in the song.
 pub fn cue_points(cues: &[Cue]) -> Vec<CuePoint> {
     let point = |number: u8, cue: &Cue| CuePoint {
@@ -245,7 +245,7 @@ pub struct Song {
 /// One list to put on the drive.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct List {
-    /// As the playlist is named in manplay.
+    /// As the playlist is named in dubpl8.
     pub name: String,
     pub tracks: Vec<VirtualDjPath>,
 }

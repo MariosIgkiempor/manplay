@@ -17,7 +17,7 @@ use super::{
 use crate::error::Error;
 
 const BASE: &str = "https://api.discogs.com";
-const USER_AGENT: &str = concat!("manplay/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("dubpl8/", env!("CARGO_PKG_VERSION"));
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const KEYCHAIN_SERVICE: &str = "manplay-discogs";
 const KEYCHAIN_ACCOUNT: &str = "token";
@@ -408,7 +408,7 @@ impl Listed {
 }
 
 fn unreadable(e: &serde_json::Error) -> Error {
-    Error::Msg(format!("Discogs sent an answer manplay cannot read: {e}"))
+    Error::Msg(format!("Discogs sent an answer dubpl8 cannot read: {e}"))
 }
 
 /// The releases in a search answer. One that lacks an id or a title is left out, so a single

@@ -90,7 +90,7 @@ fn judge(found: Option<Result<BackupFile, String>>, me: &DeviceId) -> Claim {
     match found {
         None => Claim::Free,
         Some(Ok(file)) if file.format > FORMAT => Claim::Theirs {
-            device_name: format!("{} (a newer manplay)", file.device_name),
+            device_name: format!("{} (a newer dubpl8)", file.device_name),
         },
         Some(Ok(file)) if file.device_id == *me => Claim::Ours,
         Some(Ok(file)) => Claim::Theirs {
@@ -297,7 +297,7 @@ mod tests {
                 "a newer format, even naming this device",
                 Some(Ok(file("me", FORMAT + 1))),
                 Claim::Theirs {
-                    device_name: "me's Mac (a newer manplay)".to_owned(),
+                    device_name: "me's Mac (a newer dubpl8)".to_owned(),
                 },
             ),
             (

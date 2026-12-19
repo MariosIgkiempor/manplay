@@ -129,7 +129,7 @@ function renderBars(
 		detail,
 		theme,
 		canvas: renderTimeline(analysis, size.w, size.h, size.scale, cssColour("--foreground", "#fff")),
-		lit: renderTimeline(analysis, size.w, size.h, size.scale, cssColour("--primary", "#3fa6f0")),
+		lit: renderTimeline(analysis, size.w, size.h, size.scale, cssColour("--primary", "#FF5A1F")),
 	};
 }
 

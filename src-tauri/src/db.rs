@@ -578,7 +578,7 @@ fn drop_smart_rule_tag(conn: &Connection, tag_uid: &str) -> Result<(), Error> {
 }
 
 /// The layout of the database, kept in SQLite's `user_version`. Raised when a change would let an
-/// older manplay harm what it finds: a song this one streams has no file, and an older one would
+/// older dubpl8 harm what it finds: a song this one streams has no file, and an older one would
 /// take it as removed and tell every device in the shared library so.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(transparent)]
@@ -590,7 +590,7 @@ impl std::fmt::Display for SchemaVersion {
     }
 }
 
-/// The newest layout this manplay reads and writes. 2: songs can be streamed (`FileState`).
+/// The newest layout this dubpl8 reads and writes. 2: songs can be streamed (`FileState`).
 /// 3: an export can leave out the songs of a chosen tag's subtags (`export_selections.tag_only`).
 /// 4: every edit to the shared library's data is kept for a while (`edit_history`), and every
 /// file a sync touched (`sync_run_files`).
@@ -642,7 +642,7 @@ impl rusqlite::types::FromSql for FileState {
     }
 }
 
-/// A database a newer manplay set up, which this one leaves untouched.
+/// A database a newer dubpl8 set up, which this one leaves untouched.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewerLibrary {
@@ -897,7 +897,7 @@ FROM op_journal j ORDER BY j.clock;",
 }
 
 /// Opens the library database: makes a new one from `schema.sql`, brings an older one up to date
-/// one migration at a time, and refuses one a newer manplay set up ([`Error::NewerLibrary`]).
+/// one migration at a time, and refuses one a newer dubpl8 set up ([`Error::NewerLibrary`]).
 pub fn open(path: &Path) -> Result<Connection, Error> {
     let mut conn = Connection::open(path)?;
     check_schema_version(&conn)?;
@@ -943,7 +943,7 @@ fn migrate(
     let found = schema_version(conn)?;
     if found < FIRST_LAYOUT {
         return Err(Error::Msg(format!(
-            "this library is of layout {found}, older than any this manplay can bring up to date"
+            "this library is of layout {found}, older than any this dubpl8 can bring up to date"
         )));
     }
     let due: Vec<&Migration> = steps.iter().filter(|step| step.to > found).collect();
@@ -1076,7 +1076,7 @@ fn visibility_json(visibility: &crate::jellyfin::Visibility) -> Result<String, E
     serde_json::to_string(visibility).map_err(|e| Error::Msg(e.to_string()))
 }
 
-/// Which Jellyfin playlist each manplay playlist was sent to, for one destination.
+/// Which Jellyfin playlist each dubpl8 playlist was sent to, for one destination.
 pub fn jellyfin_known(
     conn: &Connection,
     target_id: i64,
@@ -1105,7 +1105,7 @@ pub fn jellyfin_known(
 
 /// Records where a playlist was sent. `visibility` is what it was made with; `None` keeps what
 /// was recorded for the same playlist (filled again, its sharing is unchanged), and marks a
-/// taken-over one, whose sharing manplay leaves alone.
+/// taken-over one, whose sharing dubpl8 leaves alone.
 pub fn set_jellyfin_known(
     conn: &Connection,
     target_id: i64,
@@ -2714,7 +2714,7 @@ pub struct Cue {
     pub main: bool,
 }
 
-/// The cues set in manplay for audio with this `audio_fp`, hot cues first; `None` when cues
+/// The cues set in dubpl8 for audio with this `audio_fp`, hot cues first; `None` when cues
 /// were never set here (so a drive's own cues are left alone).
 pub fn cues_of(conn: &Connection, audio_fp: &str) -> Result<Option<Vec<Cue>>, Error> {
     let edited: bool = conn
@@ -3006,7 +3006,7 @@ pub fn choose_backup(conn: &Connection, id: i64) -> Result<(), Error> {
             )
             .optional()?;
         return match role {
-            None => Err(Error::Msg("That folder is no longer in manplay.".into())),
+            None => Err(Error::Msg("That folder is no longer in dubpl8.".into())),
             Some(Some(TargetRole::Backup)) => Ok(()),
             Some(_) => Err(Error::Msg(
                 "This folder holds your shared library. Leave the library first.".into(),
@@ -3037,7 +3037,7 @@ pub fn set_target_role(conn: &mut Connection, id: i64, role: TargetRole) -> Resu
         params![id, role],
     )?;
     if changed == 0 {
-        return Err(Error::Msg("That folder is no longer in manplay.".into()));
+        return Err(Error::Msg("That folder is no longer in dubpl8.".into()));
     }
     if role == TargetRole::RemoteLibrary {
         crate::libsync::seed::seed(conn)?;
@@ -3872,9 +3872,9 @@ pub struct ExportTrack {
     pub audio_fp: Option<String>,
     /// The kept beat grid, written as a rekordbox `TEMPO` marker; filled in by the caller.
     pub grid: Option<crate::rekordbox::Grid>,
-    /// The beat grid was set by hand in manplay.
+    /// The beat grid was set by hand in dubpl8.
     pub grid_edited: bool,
-    /// Cues set in manplay, written as `POSITION_MARK`s; filled in by the caller.
+    /// Cues set in dubpl8, written as `POSITION_MARK`s; filled in by the caller.
     pub cues: Vec<Cue>,
     /// A streamed song has no file here: the rekordbox XML leaves it out, a USB export takes its
     /// copy in the stream cache, Jellyfin finds it on the destination like any song.

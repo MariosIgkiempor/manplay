@@ -118,7 +118,7 @@ export function ImportFolderPage({ id }: { id: ImportFolderId }) {
 							// The switch says what it switches: a bare one in a header reads as nothing.
 							<span
 								className="flex items-center gap-2 text-muted-foreground text-xs"
-								data-hint="Off: manplay stops looking in this folder. Nothing is removed."
+								data-hint="Off: dubpl8 stops looking in this folder. Nothing is removed."
 							>
 								{folder.enabled ? "Watching" : "Not watching"}
 								<Switch
@@ -197,7 +197,7 @@ export function ImportFolderSettings({ folder }: { folder: ImportFolder }) {
 						<SettingLabel
 							icon={<Trash2 className="text-destructive" />}
 							title="Stop importing from here"
-							hint="manplay forgets this folder. Its files, and the songs already imported, stay where they are."
+							hint="dubpl8 forgets this folder. Its files, and the songs already imported, stay where they are."
 						/>
 					}
 				>

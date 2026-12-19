@@ -50,13 +50,13 @@ function hint(error: string): Tip | null {
 		return {
 			mac: {
 				problem: "macOS blocks a folder",
-				fix: "Allow manplay in Privacy & Security",
-				full: "macOS is blocking access to a folder. Grant manplay (or the app that launches it) access under System Settings → Privacy & Security → Files & Folders / Full Disk Access.",
+				fix: "Allow dubpl8 in Privacy & Security",
+				full: "macOS is blocking access to a folder. Grant dubpl8 (or the app that launches it) access under System Settings → Privacy & Security → Files & Folders / Full Disk Access.",
 			},
 			windows: {
 				problem: "Windows blocks a folder",
 				fix: "Check read-only and Controlled folder access",
-				full: "Windows is blocking access to a folder. Check that the folder is not read-only, and that Controlled folder access in Windows Security allows manplay.",
+				full: "Windows is blocking access to a folder. Check that the folder is not read-only, and that Controlled folder access in Windows Security allows dubpl8.",
 			},
 			linux: {
 				problem: "No permission for a folder",

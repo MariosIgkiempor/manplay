@@ -33,8 +33,8 @@ const STEPS = [
 		action: "Tick “rekordbox xml”",
 	},
 	{
-		said: "Open “rekordbox xml” → “manplay” in the tree, right-click a playlist and choose Import Playlist.",
-		path: ["rekordbox xml", "manplay"],
+		said: "Open “rekordbox xml” → “dubpl8” in the tree, right-click a playlist and choose Import Playlist.",
+		path: ["rekordbox xml", "dubpl8"],
 		action: "Right-click a playlist → Import Playlist",
 	},
 ] as const;
@@ -120,7 +120,7 @@ function RekordboxSettings({
 								icon={<Trash2 className="text-destructive" />}
 								title="Stop exporting"
 								hint={
-									<Facts label="manplay stops writing the file. The file stays where it is.">
+									<Facts label="dubpl8 stops writing the file. The file stays where it is.">
 										<Fact tone="lost">Updates</Fact>
 										<Fact tone="kept">The file</Fact>
 									</Facts>

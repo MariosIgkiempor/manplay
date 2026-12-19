@@ -25,7 +25,7 @@ export function AppUpdate() {
 	return (
 		<FrameSection title="About">
 			<FieldRow
-				label={<span className="tabular-nums">manplay {version.data ?? ""}</span>}
+				label={<span className="tabular-nums">dubpl8 {version.data ?? ""}</span>}
 				description={status}
 				align="center"
 			>
@@ -58,7 +58,7 @@ export function AppVersion() {
 	return (
 		<FrameSection title="About">
 			<FieldRow
-				label={<span className="tabular-nums">manplay {version.data ?? ""}</span>}
+				label={<span className="tabular-nums">dubpl8 {version.data ?? ""}</span>}
 				description="Updates come through TestFlight"
 				align="center"
 			>

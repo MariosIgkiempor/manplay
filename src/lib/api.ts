@@ -1530,7 +1530,7 @@ const jellyfinServerSchema = z.object({
 });
 export type JellyfinServer = z.infer<typeof jellyfinServerSchema>;
 
-/** Who sees the playlists manplay makes, besides the user they belong to. */
+/** Who sees the playlists dubpl8 makes, besides the user they belong to. */
 const jellyfinVisibilitySchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("onlyMe") }),
 	z.object({ kind: z.literal("everyone") }),
@@ -2102,9 +2102,9 @@ export function pickRekordboxFile(): Promise<string | null> {
 	return pickPath({
 		kind: "save",
 		purpose: "rekordbox",
-		title: "Where should manplay save the rekordbox library?",
+		title: "Where should dubpl8 save the rekordbox library?",
 		confirmLabel: "Save here",
-		defaultName: "manplay-rekordbox.xml",
+		defaultName: "dubpl8-rekordbox.xml",
 		extension: "xml",
 	});
 }
@@ -2300,7 +2300,7 @@ const jellyfinPlanRowSchema = z.object({
 	action: z.enum(["create", "update", "rename", "reshare", "remove", "unchanged"]),
 	/** The name on the server before a rename. */
 	oldName: z.string().nullable(),
-	/** Made outside manplay with the same name: manplay takes it over. */
+	/** Made outside dubpl8 with the same name: dubpl8 takes it over. */
 	adopted: z.boolean(),
 	songs: int.nonnegative(),
 	added: int.nonnegative(),
@@ -2691,7 +2691,7 @@ export const newerLibrarySchema = z
 	.object({ found: schemaVersionSchema, supported: schemaVersionSchema })
 	.nullable();
 
-/** Set when a newer manplay set up the library database, so this one did not open it. */
+/** Set when a newer dubpl8 set up the library database, so this one did not open it. */
 export type NewerLibrary = NonNullable<z.infer<typeof newerLibrarySchema>>;
 
 export async function newerLibrary(): Promise<NewerLibrary | null> {
@@ -3335,7 +3335,7 @@ export type UsbLibraryFormat =
 	| "playlistFolders";
 
 /**
- * A library on a drive: its main list (rekordbox's, or manplay's own) without `format`, else the
+ * A library on a drive: its main list (rekordbox's, or dubpl8's own) without `format`, else the
  * one in that format, with each song's details from the main list.
  */
 export async function usbLibrary(mount: string, format?: UsbLibraryFormat): Promise<UsbLibrary> {
@@ -3385,7 +3385,7 @@ const usbBackupsSchema = z.object({
 
 export type UsbBackups = z.infer<typeof usbBackupsSchema>;
 
-/** Copies of earlier libraries manplay kept on the drive (in `PIONEER/manplay-backup`). */
+/** Copies of earlier libraries dubpl8 kept on the drive (in `PIONEER/manplay-backup`). */
 export async function usbBackups(mount: string): Promise<UsbBackups> {
 	return usbBackupsSchema.parse(await invoke("usb_backups", { mount }));
 }
@@ -3467,7 +3467,7 @@ const playlistFoldersSummarySchema = z.object({
 	moved: int,
 	/** Places left empty because the path would be longer than a player reads. */
 	tooLong: int,
-	/** Places left empty because a file manplay did not put there is in the way. */
+	/** Places left empty because a file dubpl8 did not put there is in the way. */
 	inTheWay: int,
 });
 
@@ -3636,7 +3636,7 @@ const cueSchema = z.object({
 	main: z.boolean(),
 });
 
-/** Cues set in manplay for a song; they go into the rekordbox file and onto USB drives. */
+/** Cues set in dubpl8 for a song; they go into the rekordbox file and onto USB drives. */
 export async function trackCues(trackId: number): Promise<Cue[]> {
 	return z.array(cueSchema).parse(await invoke("track_cues", { trackId }));
 }

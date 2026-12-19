@@ -18,7 +18,7 @@ export function RouteError({ error }: { error: unknown }) {
 	const { title, detail } = unreadable
 		? {
 				title: "This page does not exist",
-				detail: "The link points at something manplay does not have.",
+				detail: "The link points at something dubpl8 does not have.",
 			}
 		: describeError(raw);
 	return (

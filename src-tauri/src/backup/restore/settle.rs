@@ -494,7 +494,7 @@ fn into_one_file(conn: Connection) -> Result<(), Error> {
     let mode: String = conn.query_row("PRAGMA journal_mode = DELETE", [], |r| r.get(0))?;
     if mode != "delete" {
         return Err(Error::Msg(
-            "the library database is open elsewhere: quit every other manplay and start again"
+            "the library database is open elsewhere: quit every other dubpl8 and start again"
                 .to_owned(),
         ));
     }

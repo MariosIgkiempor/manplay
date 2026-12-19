@@ -735,7 +735,7 @@ fn write_placed(record: &mut std::fs::File, file: &Fetch, placed: Placed) -> Res
 fn refused(e: Error) -> Error {
     match e {
         Error::NewerLibrary(_) => Error::Msg(
-            "This copy was made by a newer version of manplay. Update manplay, then restore it."
+            "This copy was made by a newer version of dubpl8. Update dubpl8, then restore it."
                 .to_owned(),
         ),
         e => e,
@@ -885,7 +885,7 @@ fn give_up(files: &Files) -> Result<(), Error> {
 pub fn refuse_half_placed(data_dir: &Path) -> Result<(), Error> {
     if Files::new(data_dir).is_placing() {
         return Err(Error::Msg(
-            "your library folder is half restored: start manplay again to finish, or stop the \
+            "your library folder is half restored: start dubpl8 again to finish, or stop the \
              restore"
                 .to_owned(),
         ));
@@ -1159,7 +1159,7 @@ fn target_of(conn: &Connection, id: TargetId) -> Result<SyncTarget, Error> {
     db::get_targets(conn, Some(&[id]))?
         .into_iter()
         .next()
-        .ok_or_else(|| Error::Msg("That folder is no longer in manplay.".to_owned()))
+        .ok_or_else(|| Error::Msg("That folder is no longer in dubpl8.".to_owned()))
 }
 
 /// What a destination's folder offers to restore.

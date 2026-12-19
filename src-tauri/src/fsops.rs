@@ -180,7 +180,7 @@ pub fn read_dir(dir: &Path) -> Result<std::fs::ReadDir, Error> {
     std::fs::read_dir(dir).map_err(|e| {
         if e.kind() == std::io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(1) {
             err(format!(
-                "macOS blocked access to {}. Allow manplay under System Settings → Privacy & \
+                "macOS blocked access to {}. Allow dubpl8 under System Settings → Privacy & \
                  Security → Files and Folders (or Full Disk Access), then reopen it.",
                 dir.display()
             ))

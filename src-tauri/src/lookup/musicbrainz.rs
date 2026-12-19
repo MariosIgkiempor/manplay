@@ -13,7 +13,7 @@ use super::{
 use crate::error::Error;
 
 const BASE: &str = "https://musicbrainz.org/ws/2";
-const USER_AGENT: &str = concat!("manplay/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("dubpl8/", env!("CARGO_PKG_VERSION"));
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 /// How many times a request is sent before giving up on a busy `MusicBrainz`.
 const ATTEMPTS: u32 = 5;
@@ -352,7 +352,7 @@ fn found(json: RecordingJson) -> Found {
 
 fn unreadable(e: &serde_json::Error) -> Error {
     Error::Msg(format!(
-        "MusicBrainz sent an answer manplay cannot read: {e}"
+        "MusicBrainz sent an answer dubpl8 cannot read: {e}"
     ))
 }
 

@@ -361,16 +361,21 @@ function createUsbExportDriver(events: ReturnType<typeof createEventBus>) {
 }
 
 /**
+ * The device the made-up library runs on. An iPhone's browser is one; so is a page opened with
+ * `?device=iphone`, which the website uses to show the phone app in a frame on a computer.
+ */
+function madeUpDevice(): "iphone" | "computer" {
+	const asked = new URLSearchParams(window.location.search).get("device");
+	return /iPhone/.test(navigator.userAgent) || asked === "iphone" ? "iphone" : "computer";
+}
+
+/**
  * Runs the app on the fake backend: from the scenario the harness chose, or the tutorial's
  * library built up to the chapter it starts at.
  */
 export function installFakeBackend(tutorialStart?: ChapterId): void {
 	const scenario = tutorialStart === undefined ? readScenario() : "tutorial";
-	const backend = createFakeBackend(
-		scenario,
-		tutorialStart,
-		/iPhone/.test(navigator.userAgent) ? "iphone" : "computer",
-	);
+	const backend = createFakeBackend(scenario, tutorialStart, madeUpDevice());
 	const events = createEventBus();
 	const setScenario = (next: Scenario) => {
 		window.sessionStorage.setItem(SCENARIO_KEY, next);

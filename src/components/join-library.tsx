@@ -308,10 +308,10 @@ const WORDING = {
 			"For a folder other computers open too, like a network share. They are offered to join.",
 		starting: "Sharing the library…",
 		notNow: "Not now",
-		notNowHint: "Keep it to this computer. manplay writes nothing more in the folder.",
+		notNowHint: "Keep it to this computer. dubpl8 writes nothing more in the folder.",
 		foundTitle: (name: string) => `This folder holds a shared library: ${name}`,
 		dontJoin: "Don't join",
-		dontJoinHint: "Use the songs only. manplay never reads or writes .manplay in the folder.",
+		dontJoinHint: "Use the songs only. dubpl8 never reads or writes .manplay in the folder.",
 	},
 } as const;
 

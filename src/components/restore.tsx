@@ -610,7 +610,7 @@ export function RestoredNotice({ onOpenTarget }: { onOpenTarget: (targetId: numb
 }
 
 /**
- * On a first launch, the way back for someone who had manplay before; nothing once there are
+ * On a first launch, the way back for someone who had dubpl8 before; nothing once there are
  * songs, or where there is no library folder to restore into.
  */
 export function RestoreOffer({ onRestore }: { onRestore: () => void }) {
@@ -626,7 +626,7 @@ export function RestoreOffer({ onRestore }: { onRestore: () => void }) {
 				label={
 					<SettingLabel
 						icon={<ArchiveRestore />}
-						title="Used manplay before?"
+						title="Used dubpl8 before?"
 						hint="Bring your songs, playlists and tags back from a Backup."
 					/>
 				}

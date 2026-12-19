@@ -180,7 +180,7 @@ interface State {
 	device: Device;
 	/** The drive picked on the made-up iPhone, until it is forgotten. */
 	drivePicked: boolean;
-	/** A newer manplay set up the library, so the backend left it closed. */
+	/** A newer dubpl8 set up the library, so the backend left it closed. */
 	newerLibrary: boolean;
 	streamCacheUsed: number;
 	streamCacheLimit: number;

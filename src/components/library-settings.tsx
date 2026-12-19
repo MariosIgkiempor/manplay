@@ -60,7 +60,7 @@ function MusicFolder() {
 				<Explainer
 					summary="Files stay where they are"
 					title="Your music folder"
-					lead="manplay reads your music from this folder."
+					lead="dubpl8 reads your music from this folder."
 					effects={FOLDER_EFFECTS}
 				/>
 			}

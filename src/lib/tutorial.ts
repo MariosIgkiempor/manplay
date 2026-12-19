@@ -31,7 +31,7 @@ export interface Chapter {
 }
 
 export const CHAPTERS: readonly Chapter[] = [
-	{ id: "home", title: "Pick a home", purpose: "One folder manplay owns and keeps tidy." },
+	{ id: "home", title: "Pick a home", purpose: "One folder dubpl8 owns and keeps tidy." },
 	{
 		id: "import",
 		title: "Bring it in",

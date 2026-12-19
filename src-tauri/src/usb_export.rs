@@ -3,7 +3,7 @@
 //! `OneLibrary` `exportLibrary.db` for the CDJ-3000X, OPUS-QUAD, XDJ-AZ, OMNIS-DUO), Serato
 //! crates, a `VirtualDJ` library, a Gemini library, and the playlists as folders. All are written from one list of the
 //! drive's songs and playlists, so they hold the same tracks, ids and playlists. That list is
-//! the rekordbox library when one is written, and manplay's own copy of it otherwise.
+//! the rekordbox library when one is written, and dubpl8's own copy of it otherwise.
 //!
 //! The drive's existing library is kept: its tracks keep their ids (so rekordbox's beat grids and
 //! `exportExt.pdb` tags still line up) and its playlists stay, except ones with the same name as
@@ -46,11 +46,11 @@ pub struct Source {
     pub bpm: Option<f64>,
     /// As the player should show it, already in the chosen notation.
     pub key: Option<String>,
-    /// `audio_fp`, under which manplay keeps the song's analysis.
+    /// `audio_fp`, under which dubpl8 keeps the song's analysis.
     pub audio_fp: Option<String>,
     /// The beat grid was set by hand: it replaces the grid in analysis files rekordbox wrote.
     pub grid_edited: bool,
-    /// Cues set in manplay, which replace the drive's own; `None` when never set here.
+    /// Cues set in dubpl8, which replace the drive's own; `None` when never set here.
     pub cues: Option<Vec<crate::db::Cue>>,
     /// The song's file name, when `path` is a copy under another name (a streamed song's file in
     /// the stream cache); `None` takes the name from `path`.
@@ -191,7 +191,7 @@ pub struct Report {
     pub bytes_copied: u64,
     /// Songs given a beat grid and waveform.
     pub analyzed: usize,
-    /// Songs already on the drive whose beat grid changed since (edited in manplay) and was
+    /// Songs already on the drive whose beat grid changed since (edited in dubpl8) and was
     /// rewritten.
     pub regridded: usize,
     /// Playlists written (new or replaced).
@@ -512,7 +512,7 @@ struct Analyzed {
     key: Option<String>,
 }
 
-/// The analysis manplay already keeps for the song, or a fresh one (then kept too). A kept
+/// The analysis dubpl8 already keeps for the song, or a fresh one (then kept too). A kept
 /// analysis without a beat grid is redone when the library has a tempo to lay one out with.
 fn analyzed(source: &Source, store: Option<&Store>) -> Result<Analyzed, String> {
     let kept = store
@@ -632,7 +632,7 @@ fn write_analysis(
 }
 
 /// New contents for a song's analysis files on the drive, from the kept analysis: the whole files
-/// when manplay wrote them; when rekordbox did, just what was set by hand in manplay (beat grid,
+/// when dubpl8 wrote them; when rekordbox did, just what was set by hand in dubpl8 (beat grid,
 /// cues) swapped into its files, keeping the rest. `None` to leave the song alone.
 fn refreshed(
     mount: &Path,
@@ -785,7 +785,7 @@ fn remove_one_library(mount: &Path) -> io::Result<()> {
 }
 
 /// The drive's songs and playlists, and the sequence number to write after: its `export.pdb`
-/// with what only its `OneLibrary` has added, or the list manplay keeps on a drive without a
+/// with what only its `OneLibrary` has added, or the list dubpl8 keeps on a drive without a
 /// rekordbox library. Ids are kept.
 pub(crate) fn read_libraries(mount: &Path) -> Result<(Library, u32), String> {
     let pdb_path = mount.join(PDB_PATH);
@@ -829,7 +829,7 @@ pub(crate) fn has_library(mount: &Path) -> bool {
 
 /// Saves `lib` as the drive's list of songs and playlists, after keeping a copy of the rekordbox
 /// libraries there: the rekordbox libraries `rekordbox` names (`export.pdb` and `OneLibrary`),
-/// and manplay's own file when `export.pdb` is not one of them. A rekordbox library not written
+/// and dubpl8's own file when `export.pdb` is not one of them. A rekordbox library not written
 /// is removed so no player reads one that is out of date. Returns the backup folder, and whether
 /// the `OneLibrary` could be written; when it could not, the old one is removed for the same
 /// reason.
@@ -1559,7 +1559,7 @@ fn write_serato(
 }
 
 /// The exported playlists as `VirtualDJ` lists, with their songs as the drive's library now has
-/// them, and every song they hold. `cues` are the cues set in manplay, by drive track id.
+/// them, and every song they hold. `cues` are the cues set in dubpl8, by drive track id.
 fn virtual_dj_library(
     lib: &Library,
     exported: &[SourcePlaylist],
@@ -1604,7 +1604,7 @@ fn virtual_dj_library(
 
 /// Writes the exported playlists to the drive as `VirtualDJ` lists with their songs in the
 /// drive's `database.xml`, and takes away the lists of playlists and the songs this export
-/// removed. `cues` are the cues set in manplay, by drive track id.
+/// removed. `cues` are the cues set in dubpl8, by drive track id.
 fn write_virtual_dj(
     mount: &Path,
     lib: &Library,
@@ -2010,7 +2010,7 @@ mod tests {
         assert_eq!(
             ukg.track_ids,
             [42],
-            "replaced by manplay's playlist of the same name"
+            "replaced by dubpl8's playlist of the same name"
         );
         assert_eq!(
             &lib.tracks[..41],
@@ -2631,7 +2631,7 @@ mod tests {
             id: 1,
             size: fs::metadata(&song).expect("song").len(),
             path: song,
-            artist: "manplay test".into(),
+            artist: "dubpl8 test".into(),
             album: "Dry run".into(),
             title: "Dry run song".into(),
             duration_ms: Some(180_000),
@@ -2645,14 +2645,14 @@ mod tests {
             name: None,
         };
         let playlists = [SourcePlaylist {
-            name: "manplay dry run".into(),
+            name: "dubpl8 dry run".into(),
             track_ids: vec![1],
         }];
         let report = export(&usb, &[source], &playlists, &opts(1 << 40), |_| {}).expect("exports");
         println!("{report:?}");
         let after = crate::usb::library(&usb).expect("reads");
         assert_eq!(&after.tracks[..before.tracks.len()], &before.tracks[..]);
-        assert!(after.playlists.iter().any(|p| p.name == "manplay dry run"));
+        assert!(after.playlists.iter().any(|p| p.name == "dubpl8 dry run"));
         if report.one_library {
             let one = onelib::read(&usb.join(ONE_LIBRARY_PATH)).expect("OneLibrary");
             assert_eq!(one, after, "both databases agree");

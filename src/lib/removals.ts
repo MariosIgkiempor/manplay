@@ -77,12 +77,12 @@ const WHY_IT_WAITS: Record<WhyRemovalWaits, [one: string, many: string]> = {
 		"The clock of a device is wrong, so it is not clear what happened last.",
 	],
 	trashRefused: [
-		`The ${TRASH} on this device did not take the file. manplay tries again later.`,
-		`The ${TRASH} on this device did not take the files. manplay tries again later.`,
+		`The ${TRASH} on this device did not take the file. dubpl8 tries again later.`,
+		`The ${TRASH} on this device did not take the files. dubpl8 tries again later.`,
 	],
 	remoteRefused: [
-		"The Remote Library did not move the file. manplay tries again later.",
-		"The Remote Library did not move the files. manplay tries again later.",
+		"The Remote Library did not move the file. dubpl8 tries again later.",
+		"The Remote Library did not move the files. dubpl8 tries again later.",
 	],
 };
 

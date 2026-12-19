@@ -72,7 +72,7 @@ pub struct Song {
 /// One crate to put on the drive.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Crate {
-    /// As the playlist is named in manplay.
+    /// As the playlist is named in dubpl8.
     pub name: String,
     pub tracks: Vec<SeratoPath>,
 }

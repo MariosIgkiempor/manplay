@@ -395,7 +395,7 @@ fn apply(conn: &mut Connection, lib: &Library, today: &str) -> rusqlite::Result<
         let key = keys.id(&tx, &t.key)?;
         let analysis = (!t.analyze_path.is_empty()).then_some(t.analyze_path.as_str());
         if kept {
-            // rekordbox's row: keep it, but take a beat grid, tempo or key manplay added.
+            // rekordbox's row: keep it, but take a beat grid, tempo or key dubpl8 added.
             tx.execute(
                 "update content set
                    analysisDataFilePath = coalesce(?2, analysisDataFilePath),
@@ -483,7 +483,7 @@ fn apply(conn: &mut Connection, lib: &Library, today: &str) -> rusqlite::Result<
         )?;
     }
 
-    // Playlists are rewritten whole: `lib` already holds rekordbox's as well as manplay's.
+    // Playlists are rewritten whole: `lib` already holds rekordbox's as well as dubpl8's.
     tx.execute("delete from playlist_content", [])?;
     tx.execute("delete from playlist", [])?;
     for p in &lib.playlists {
@@ -794,7 +794,7 @@ mod tests {
                 |r| r.get(0),
             )
             .expect("row");
-        assert_eq!(master, Some(0), "id 3 is manplay's row now");
+        assert_eq!(master, Some(0), "id 3 is dubpl8's row now");
         let _ = fs::remove_dir_all(path.parent().expect("dir"));
         let _ = fs::remove_dir_all(out.parent().expect("dir"));
     }

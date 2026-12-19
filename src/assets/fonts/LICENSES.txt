@@ -1,0 +1,2 @@
+archivo-latin.woff2: Archivo by Omnibus-Type, SIL Open Font License 1.1 (https://openfontlicense.org).
+openmono-condensed-*.woff2: OpenMono, SIL Open Font License 1.1; full text in OpenMono-OFL.txt.

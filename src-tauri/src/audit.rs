@@ -414,7 +414,7 @@ pub fn fix_file(root: &Path, path: &Path, ffmpeg: Option<&Path>) -> Result<PathB
     let mut cur = fsops::inside(&root, path)?;
     if !is_mp3(&cur) {
         let ffmpeg = ffmpeg.ok_or_else(|| {
-            err("ffmpeg is missing from this copy of manplay. Reinstall the app.")
+            err("ffmpeg is missing from this copy of dubpl8. Reinstall the app.")
         })?;
         cur = convert(&cur, ffmpeg)?;
     }

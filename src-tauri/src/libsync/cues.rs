@@ -286,7 +286,7 @@ impl CueEdit {
     }
 }
 
-/// Makes the song's rows `set`, and marks its cues as set in manplay.
+/// Makes the song's rows `set`, and marks its cues as set in dubpl8.
 fn write_rows(conn: &Connection, audio_fp: &str, set: &CueSet) -> Result<(), Error> {
     let analysed: bool = conn.query_row(
         "SELECT EXISTS (SELECT 1 FROM analysis WHERE audio_fp = ?1)",
@@ -418,7 +418,7 @@ pub fn materialize(conn: &Connection, audio_fp: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// Shared cues of songs that show none here: the song arrived after them, or an older manplay
+/// Shared cues of songs that show none here: the song arrived after them, or an older dubpl8
 /// read them and did not know what they were.
 pub fn materialize_waiting(conn: &Connection) -> Result<usize, Error> {
     let fps: Vec<String> = conn

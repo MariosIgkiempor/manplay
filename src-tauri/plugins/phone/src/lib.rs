@@ -1,4 +1,4 @@
-//! What manplay needs from iOS that Rust cannot do itself: playing songs while the page sleeps,
+//! What dubpl8 needs from iOS that Rust cannot do itself: playing songs while the page sleeps,
 //! the system's pickers for a USB drive, songs and a picture, and a little time to finish a sync
 //! when the app is left. Swift does the work (`ios/Sources`); this crate is its types.
 
@@ -19,7 +19,7 @@ static MODEL: OnceLock<String> = OnceLock::new();
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("the phone's part of manplay has not started")]
+    #[error("the phone's part of dubpl8 has not started")]
     NotStarted,
     #[error("{0}")]
     Refused(#[from] tauri::plugin::mobile::PluginInvokeError),

@@ -338,7 +338,7 @@ export function buildActivity(source: string): Activity[] {
 }
 
 export const REKORDBOX_STATUS: RekordboxStatus = {
-	path: "/Users/dj/Documents/manplay-rekordbox.xml",
+	path: "/Users/dj/Documents/dubpl8-rekordbox.xml",
 	exportedAt: NOW - 2 * DAY,
 	playlists: 5,
 	tracks: 61,
@@ -943,7 +943,7 @@ export const PICKER_FOLDERS: Readonly<Record<string, FsEntry[]>> = {
 	"/": [pickerFolder("Users"), pickerFolder("Volumes")],
 	"/Users": [pickerFolder("dj")],
 	"/Users/dj": ["Desktop", "Documents", "Downloads", "Music", "Pictures"].map(pickerFolder),
-	"/Users/dj/Documents": [pickerFolder("Sets"), pickerFile("manplay-rekordbox.xml", 482_113)],
+	"/Users/dj/Documents": [pickerFolder("Sets"), pickerFile("dubpl8-rekordbox.xml", 482_113)],
 	[DOWNLOADS_FOLDER]: [
 		pickerFolder("Bandcamp"),
 		pickerFolder("Promos 2026"),

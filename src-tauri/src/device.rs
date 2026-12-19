@@ -1,4 +1,4 @@
-//! What this device can do. The one place that knows whether manplay runs on a phone: everything
+//! What this device can do. The one place that knows whether dubpl8 runs on a phone: everything
 //! else asks [`this`] about the one thing it needs.
 //!
 //! `MANPLAY_DEVICE=phone` makes a computer's build behave as a phone, with its own data folder
@@ -117,7 +117,7 @@ fn apart(dir: PathBuf) -> PathBuf {
 }
 
 /// `dir` with `-phone` after its name.
-fn beside(dir: &Path) -> PathBuf {
+pub fn beside(dir: &Path) -> PathBuf {
     let mut name = dir.file_name().unwrap_or_default().to_os_string();
     name.push("-phone");
     dir.with_file_name(name)
@@ -140,8 +140,8 @@ mod tests {
     #[test]
     fn a_rehearsal_keeps_its_data_beside_the_real_library() {
         assert_eq!(
-            beside(Path::new("/Users/me/Library/dev.manplay.app")),
-            Path::new("/Users/me/Library/dev.manplay.app-phone")
+            beside(Path::new("/Users/me/Library/app.dubpl8")),
+            Path::new("/Users/me/Library/app.dubpl8-phone")
         );
     }
 

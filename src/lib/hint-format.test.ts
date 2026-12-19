@@ -41,9 +41,9 @@ describe("parseHint", () => {
 			},
 		},
 		{
-			text: "Off: manplay stops looking in this folder. Nothing is removed.",
+			text: "Off: dubpl8 stops looking in this folder. Nothing is removed.",
 			expected: {
-				title: "Off: manplay stops looking in this folder",
+				title: "Off: dubpl8 stops looking in this folder",
 				detail: ["Nothing is removed."],
 				keys: null,
 			},

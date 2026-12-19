@@ -23,12 +23,12 @@ export function removalConsequence(target: SyncTarget): string {
 			? `${target.machine} / ${target.path.join(" / ")}`
 			: `${target.machine} (whole bucket)`;
 	const stops = target.role === "backup" ? "backing up" : "syncing";
-	return `manplay stops ${stops} there and forgets it. Nothing is deleted: the files in ${where} stay as they are.`;
+	return `dubpl8 stops ${stops} there and forgets it. Nothing is deleted: the files in ${where} stay as they are.`;
 }
 
 /**
- * Removing a destination from manplay, after a confirmation that says the files there stay: only
- * manplay's record of it goes. `ask` opens the confirmation (for menu entries); render `dialog`
+ * Removing a destination from dubpl8, after a confirmation that says the files there stay: only
+ * dubpl8's record of it goes. `ask` opens the confirmation (for menu entries); render `dialog`
  * somewhere. A button confirms in place instead, and calls `remove` on its second press.
  *
  * A destination that holds the shared library this device streams songs from asks what becomes

@@ -29,7 +29,7 @@ use super::waveforms::WaveformRef;
 use super::write::device_id;
 use crate::error::Error;
 
-/// Folder under the library root that holds everything manplay shares.
+/// Folder under the library root that holds everything dubpl8 shares.
 pub const DIR: &str = ".manplay";
 pub const LOG_DIR: &str = "log";
 const SUFFIX: &str = ".jsonl.gz";

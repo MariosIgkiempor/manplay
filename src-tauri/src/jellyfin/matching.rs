@@ -1,5 +1,5 @@
 //! Which Jellyfin item is which song on a destination. Jellyfin knows a file by its full path on
-//! the server; manplay knows it by its path inside the destination folder. The same file is the
+//! the server; dubpl8 knows it by its path inside the destination folder. The same file is the
 //! item whose path ends with the song's path, so no mount or prefix has to be set up.
 
 use std::collections::HashMap;

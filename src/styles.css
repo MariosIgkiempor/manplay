@@ -2,86 +2,110 @@
 @layer ui-sdk;
 
 @import "tailwindcss";
-@import "@fontsource/iosevka/latin-400.css";
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+
+/* The brand's type, kept with the app so it works offline: Archivo for text (wide and heavy for
+ * the name and titles), OpenMono Condensed for BPM, keys, times and numbers. Both SIL OFL 1.1. */
+@font-face {
+	font-family: "Archivo";
+	font-style: normal;
+	font-weight: 100 900;
+	font-stretch: 62% 125%;
+	font-display: swap;
+	src: url("./assets/fonts/archivo-latin.woff2") format("woff2");
+}
+@font-face {
+	font-family: "OpenMono Condensed";
+	font-weight: 400;
+	font-display: swap;
+	src: url("./assets/fonts/openmono-condensed-400.woff2") format("woff2");
+}
+@font-face {
+	font-family: "OpenMono Condensed";
+	font-weight: 600;
+	font-display: swap;
+	src: url("./assets/fonts/openmono-condensed-600.woff2") format("woff2");
+}
 
 :root {
 	color-scheme: light;
 	--radius: 0.625rem;
 	/*
-	 * Light: paper-white panels on a cool grey window, with the same faint blue cast as dark and
-	 * the same cue accent, deepened so it still reads as a colour on white.
+	 * Light: white-label paper. The window is a step darker than the page, wells and cards are
+	 * nearly white, and Cut deepens so it still reads as text on paper.
 	 */
-	--background: oklch(0.985 0.002 255);
-	--foreground: oklch(0.2 0.01 255);
-	--card: oklch(1 0 0);
-	--card-foreground: oklch(0.2 0.01 255);
+	--background: oklch(0.95 0.011 85);
+	--foreground: oklch(0.168 0.004 264);
+	--card: oklch(0.983 0.006 85);
+	--card-foreground: oklch(0.168 0.004 264);
 	--popover: oklch(1 0 0);
-	--popover-foreground: oklch(0.2 0.01 255);
-	--primary: oklch(0.55 0.15 245);
-	--primary-foreground: oklch(0.99 0.005 245);
-	--secondary: oklch(0.94 0.005 255);
-	--secondary-foreground: oklch(0.2 0.01 255);
-	--muted: oklch(0.94 0.005 255);
-	--muted-foreground: oklch(0.47 0.015 255);
-	--accent: oklch(0.94 0.005 255);
-	--accent-foreground: oklch(0.2 0.01 255);
-	--destructive: oklch(0.55 0.2 25);
+	--popover-foreground: oklch(0.168 0.004 264);
+	--primary: oklch(0.54 0.17 38);
+	--primary-foreground: oklch(1 0 0);
+	--secondary: oklch(0.926 0.012 85);
+	--secondary-foreground: oklch(0.168 0.004 264);
+	--muted: oklch(0.926 0.012 85);
+	--muted-foreground: oklch(0.482 0.013 269);
+	--accent: oklch(0.926 0.012 85);
+	--accent-foreground: oklch(0.168 0.004 264);
+	--destructive: oklch(0.53 0.19 5);
 	--success: oklch(0.52 0.13 155);
 	--warning: oklch(0.58 0.14 60);
 	--move: oklch(0.5 0.17 295);
 	--border: oklch(0 0 0 / 10%);
 	--input: oklch(0 0 0 / 15%);
-	--ring: oklch(0.6 0.13 242);
+	--ring: oklch(0.6 0.17 38);
 	/* The bezel, as in dark: the window is the deepest layer and wells sit a step lighter. */
-	--canvas: oklch(0.945 0.004 255);
-	--well: oklch(1 0 0);
+	--canvas: oklch(0.92 0.014 85);
+	--well: oklch(0.983 0.006 85);
 	--hairline: oklch(0 0 0 / 8%);
 }
 
 /*
- * Dark: graphite with a faint blue cast (the colour of a booth in low light), and one accent,
- * "cue": a deep azure, the blue of a player's screen at night. Cue marks what is playing,
- * selected or focused, and the one main action on a screen. Nothing else is coloured, so it
- * always means something.
+ * Dark, the brand's first look ("Cutting Room"): black lacquer and white-label paper, with one
+ * accent, Cut, the red-orange light of a cutting lathe. Cut marks what is playing, selected or
+ * focused, and the one main action on a screen. Nothing else is coloured, so it always means
+ * something; a delete is crimson so it never reads as Cut.
  */
 .dark {
 	color-scheme: dark;
-	--background: oklch(0.17 0.006 255);
-	--foreground: oklch(0.96 0.004 255);
-	--card: oklch(0.2 0.007 255);
-	--card-foreground: oklch(0.96 0.004 255);
-	--popover: oklch(0.215 0.008 255);
-	--popover-foreground: oklch(0.96 0.004 255);
-	--primary: oklch(0.72 0.135 238);
-	--primary-foreground: oklch(0.17 0.04 245);
-	--secondary: oklch(0.255 0.008 255);
-	--secondary-foreground: oklch(0.96 0.004 255);
-	--muted: oklch(0.255 0.008 255);
-	--muted-foreground: oklch(0.7 0.012 255);
-	--accent: oklch(0.255 0.008 255);
-	--accent-foreground: oklch(0.96 0.004 255);
-	--destructive: oklch(0.7 0.18 22);
+	--background: oklch(0.196 0.006 271);
+	--foreground: oklch(0.95 0.011 85);
+	--card: oklch(0.226 0.008 264);
+	--card-foreground: oklch(0.95 0.011 85);
+	--popover: oklch(0.248 0.01 268);
+	--popover-foreground: oklch(0.95 0.011 85);
+	--primary: oklch(0.682 0.211 38);
+	--primary-foreground: oklch(0.168 0.004 264);
+	--secondary: oklch(0.269 0.01 268);
+	--secondary-foreground: oklch(0.95 0.011 85);
+	--muted: oklch(0.269 0.01 268);
+	--muted-foreground: oklch(0.701 0.013 260);
+	--accent: oklch(0.269 0.01 268);
+	--accent-foreground: oklch(0.95 0.011 85);
+	--destructive: oklch(0.7 0.17 5);
 	--success: oklch(0.74 0.15 158);
 	--warning: oklch(0.8 0.15 75);
 	--move: oklch(0.76 0.11 295);
 	--border: oklch(1 0 0 / 8%);
 	--input: oklch(1 0 0 / 13%);
-	--ring: oklch(0.66 0.12 238);
+	--ring: oklch(0.7 0.19 38);
 	/*
-	 * The bezel: the window is the darkest layer (canvas), each page sits on it in a framed panel
-	 * (background), and groups of rows sit in a well inset into that frame, a step lighter.
-	 * Hairlines separate rows inside a well; the frame's own edge is a touch brighter.
+	 * The bezel: the window is the darkest layer (canvas, Lacquer), each page sits on it in a
+	 * framed panel (background), and groups of rows sit in a well inset into that frame, a step
+	 * lighter (Groove). Hairlines separate rows inside a well; the frame's own edge is a touch
+	 * brighter.
 	 */
-	--canvas: oklch(0.135 0.006 255);
-	--well: oklch(0.198 0.007 255);
+	--canvas: oklch(0.168 0.004 264);
+	--well: oklch(0.226 0.008 264);
 	--hairline: oklch(1 0 0 / 6.5%);
 }
 
 @theme inline {
-	--font-mono: "Iosevka", ui-monospace, "SF Mono", Menlo, monospace;
+	--font-sans: "Archivo", ui-sans-serif, system-ui, sans-serif;
+	--font-mono: "OpenMono Condensed", ui-monospace, "SF Mono", Menlo, monospace;
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
 	--color-card: var(--card);

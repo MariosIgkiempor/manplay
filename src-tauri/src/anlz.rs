@@ -172,7 +172,7 @@ fn cue_list_ext(cues: &[Cue], hot: bool) -> Vec<u8> {
 
 /// Hot cues then memory cues, as rekordbox orders them. Memory cues (and the start cue, which
 /// goes out as one) are left out: rekordbox 7 throws away a whole analysis file whose memory
-/// list manplay wrote, grid and hot cues included, and no rekordbox-written example of a
+/// list dubpl8 wrote, grid and hot cues included, and no rekordbox-written example of a
 /// memory cue entry has been seen to copy.
 fn cue_sections(cues: &[Cue]) -> Vec<Vec<u8>> {
     vec![cue_list(cues, true), cue_list(&[], false)]
@@ -508,7 +508,7 @@ fn preview_section(code: [u8; 4], bytes: &[u8]) -> Vec<u8> {
     section(code, &header, bytes)
 }
 
-/// A track's analysis as manplay keeps it: everything the drive's files are built from, so the
+/// A track's analysis as dubpl8 keeps it: everything the drive's files are built from, so the
 /// library shows exactly what a CDJ will.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stored {

@@ -34,7 +34,7 @@ const SAVE: SavePick = {
 	purpose: "rekordbox",
 	title: "Save",
 	confirmLabel: "Save",
-	defaultName: "manplay-rekordbox.xml",
+	defaultName: "dubpl8-rekordbox.xml",
 	extension: "xml",
 };
 

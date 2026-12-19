@@ -7,14 +7,14 @@ use serde::{Deserialize, Serialize};
 
 use super::{AudioId, PlaylistId, Visibility};
 
-/// What a manplay playlist is known by across renames: `playlist:<uid>`, `smart:<uid>` or
+/// What a dubpl8 playlist is known by across renames: `playlist:<uid>`, `smart:<uid>` or
 /// `tag:<name>`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct PlaylistKey(pub String);
 
-/// Where a manplay playlist was sent before, and who it was made visible to (`None` for one
-/// taken over: its sharing was never manplay's).
+/// Where a dubpl8 playlist was sent before, and who it was made visible to (`None` for one
+/// taken over: its sharing was never dubpl8's).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sent {
     pub id: PlaylistId,
@@ -32,7 +32,7 @@ pub struct Wanted {
 pub struct OnServer {
     pub id: PlaylistId,
     pub name: String,
-    /// Its songs in order; only read for playlists manplay may change.
+    /// Its songs in order; only read for playlists dubpl8 may change.
     pub songs: Vec<AudioId>,
 }
 
@@ -70,7 +70,7 @@ pub struct Planned {
     pub key: PlaylistKey,
     pub name: String,
     pub action: Action,
-    /// The playlist was made outside manplay and has the same name: manplay takes it over.
+    /// The playlist was made outside dubpl8 and has the same name: dubpl8 takes it over.
     pub adopted: bool,
     /// Its songs after the push.
     pub songs: Vec<AudioId>,
@@ -183,7 +183,7 @@ pub fn plan(
 ) -> Vec<Planned> {
     let by_id: HashMap<&PlaylistId, &OnServer> = server.iter().map(|p| (&p.id, p)).collect();
     let owned: HashSet<&PlaylistId> = known.values().map(|s| &s.id).collect();
-    // A playlist made outside manplay can be taken over once, by the first wanted one named so.
+    // A playlist made outside dubpl8 can be taken over once, by the first wanted one named so.
     let mut claimed: HashSet<&PlaylistId> = HashSet::new();
     let mut out = Vec::new();
 
@@ -329,7 +329,7 @@ mod tests {
                 vec![("House", Action::Refill { id: pid("p1") }, false, 0)],
             ),
             (
-                "renamed in manplay",
+                "renamed in dubpl8",
                 vec![wanted("playlist:u1", "Deep House", &[1])],
                 vec![("playlist:u1", "p1", Some(Visibility::Everyone))],
                 vec![on_server("p1", "House", &["a"])],
@@ -351,7 +351,7 @@ mod tests {
                 vec![("House", Action::Create, false, 0)],
             ),
             (
-                "made outside manplay with that name: taken over",
+                "made outside dubpl8 with that name: taken over",
                 vec![wanted("playlist:u1", "House", &[1])],
                 vec![],
                 vec![on_server("p7", "House", &["c"])],

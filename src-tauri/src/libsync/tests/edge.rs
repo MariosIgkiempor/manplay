@@ -261,7 +261,7 @@ async fn a_library_of_a_newer_format_is_neither_joined_nor_synced() {
 
 #[tokio::test]
 async fn nothing_is_written_into_a_library_this_version_does_not_know() {
-    const NEWER: &str = "was set up by a newer version of manplay";
+    const NEWER: &str = "was set up by a newer version of dubpl8";
     const UNREADABLE: &str = "cannot be read";
     let cases = [
         ("no library", None, None),
@@ -335,7 +335,7 @@ async fn a_new_audio_fingerprint_is_remapped_and_older_builds_wait() {
 
     // B still runs the old algorithm: it must not sync, and nothing it has is touched.
     let old = membership::run_joined_as(&b, &store, "x", now, 1).await;
-    assert!(old.error.is_some_and(|e| e.contains("Update manplay")));
+    assert!(old.error.is_some_and(|e| e.contains("Update dubpl8")));
     // B is updated but has not re-printed yet.
     let waiting = membership::run_joined_as(&b, &store, "x", now, 2).await;
     assert!(

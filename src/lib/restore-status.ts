@@ -51,7 +51,7 @@ export function restoreStanding(state: RestoreState): RestoreStanding | null {
 			return {
 				tone: "ok",
 				title: "Restart to finish",
-				detail: "Your playlists, tags and cues change when manplay starts again.",
+				detail: "Your playlists, tags and cues change when dubpl8 starts again.",
 			};
 		case "failed":
 			return {

@@ -15,7 +15,7 @@ pub enum Error {
     #[error("state lock poisoned")]
     Lock,
     #[error(
-        "this library was set up by a newer manplay (layout {}, this one reads up to {})",
+        "this library was set up by a newer dubpl8 (layout {}, this one reads up to {})",
         .0.found,
         .0.supported
     )]
