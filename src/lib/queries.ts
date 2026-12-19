@@ -340,7 +340,8 @@ export function useTrackCues(trackId: number | null) {
 	});
 }
 
-const HISTORY_LIMIT = 200;
+/** The most runs a history list reads; a list this long may stop short of the oldest. */
+export const HISTORY_LIMIT = 200;
 
 /** Every list of the edit history; each is read again whenever it is shown. */
 export const EDIT_HISTORY_KEY = ["edit-history"] as const;

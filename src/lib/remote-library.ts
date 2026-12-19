@@ -40,15 +40,12 @@ export type RemoteState =
  * One state out of everything known: what moves now, then what waits for the user, as that is
  * what they can act on, then what keeps it from syncing.
  */
-export function remoteState({ run, status, files, waiting }: RemoteFacts): RemoteState {
+export function remoteState(facts: RemoteFacts): RemoteState {
+	const { run, status, files } = facts;
 	if (run !== null) {
 		return { kind: "syncing", ...run };
 	}
-	const count =
-		(files?.kind === "needsYou" ? files.files : 0) +
-		waiting.removals +
-		waiting.heldDeletes +
-		waiting.clashes;
+	const count = needsYouCount(facts);
 	if (count > 0) {
 		return { kind: "needsYou", count };
 	}
@@ -71,6 +68,16 @@ export function remoteState({ run, status, files, waiting }: RemoteFacts): Remot
 		default:
 			return status === undefined ? { kind: "reading" } : { kind: "inSync" };
 	}
+}
+
+/** How many things wait for a person, wherever on the page they are answered. */
+export function needsYouCount({ files, waiting }: Pick<RemoteFacts, "files" | "waiting">): number {
+	return (
+		(files?.kind === "needsYou" ? files.files : 0) +
+		waiting.removals +
+		waiting.heldDeletes +
+		waiting.clashes
+	);
 }
 
 /** The state in a few words, for the sidebar's hint and the page's first line. */

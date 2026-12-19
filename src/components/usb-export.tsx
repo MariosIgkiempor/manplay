@@ -61,7 +61,7 @@ import { trackHasTag } from "#/lib/tag-tree.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { exportSteps, outputProblems, outputResults } from "#/lib/usb-outputs.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
-import { useUsbDrives, useUsbLibrary } from "#/lib/use-usb.ts";
+import { usbNextExportKey, useUsbDrives, useUsbLibrary } from "#/lib/use-usb.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Room the export keeps free for the databases and analysis files (as the backend does). */
@@ -453,6 +453,7 @@ function useUsbExport(drive: UsbDrive, library: UsbLibrary | undefined, open: bo
 				["usb-formats", drive.mount],
 				["usb-drives"],
 				["usb-export-selection", drive.id],
+				usbNextExportKey(drive.mount),
 			]) {
 				await queryClient.invalidateQueries({ queryKey: key });
 			}

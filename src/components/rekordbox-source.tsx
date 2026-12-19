@@ -6,13 +6,14 @@ import { HistoryList } from "#/components/history-list.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { MutationErrors } from "#/components/path-setting.tsx";
+import { Readout, ReadoutFigure } from "#/components/readout.tsx";
 import { RekordboxExportButton } from "#/components/rekordbox-view.tsx";
 import { FieldRow, Group, Screen } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Fact, Facts, UiPath } from "#/components/ui/facts.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import type { RekordboxStatus } from "#/lib/api.ts";
-import { timeAgo } from "#/lib/format.ts";
+import { shortAgo, timeAgo } from "#/lib/format.ts";
 import { activityEntries } from "#/lib/history.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useActivity } from "#/lib/queries.ts";
@@ -163,6 +164,25 @@ function TopErrors({
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 const plural = (n: number, one: string) => `${n.toLocaleString()} ${n === 1 ? one : `${one}s`}`;
 
+/** The History tab's figures: what the file holds, and how long since it was written. */
+function FileReadout({ status }: { status: RekordboxStatus }) {
+	return (
+		<Readout label="The rekordbox file in figures">
+			<ReadoutFigure value={status.tracks.toLocaleString()} label="songs in the file" />
+			<ReadoutFigure value={status.playlists.toLocaleString()} label="playlists" />
+			{status.exportedAt === null ? (
+				<ReadoutFigure value="–" label="not exported yet" />
+			) : (
+				<ReadoutFigure
+					value={shortAgo(status.exportedAt)}
+					label="since the last export"
+					hint={`Exported ${timeAgo(status.exportedAt)}`}
+				/>
+			)}
+		</Readout>
+	);
+}
+
 /** Every export to the rekordbox file, newest first. */
 function RekordboxHistory() {
 	const history = useActivity("rekordbox");
@@ -267,6 +287,7 @@ export function RekordboxPage() {
 			}
 		>
 			<TopErrors error={data?.error} mutations={[choose, stop]} />
+			{tab === "history" && data?.path && <FileReadout status={data} />}
 			{tab === "history" ? (
 				<RekordboxHistory />
 			) : (

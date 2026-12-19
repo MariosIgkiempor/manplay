@@ -33,6 +33,7 @@ import { SyncBadge } from "#/components/sync-badge.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
+import { SideNumber } from "#/components/vinyl/side-number.tsx";
 import { PanelScopeContext, useDetail, useDetailNav } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
@@ -88,6 +89,11 @@ interface Props {
 	hideAlbum?: boolean;
 	/** Shown when there are no tracks. */
 	empty?: ReactNode;
+	/**
+	 * A song's place in the order the list is of, such as a playlist's, shown before it as a side
+	 * number (A1, A2, ...) whichever way the list is sorted.
+	 */
+	placeOf?: ((track: Track) => number | undefined) | undefined;
 }
 
 const stop = (e: MouseEvent) => e.stopPropagation();
@@ -270,6 +276,7 @@ function SongCell({
 	onEdit,
 	touch,
 	playButton,
+	place,
 }: {
 	track: Track;
 	isCurrent: boolean;
@@ -287,6 +294,8 @@ function SongCell({
 	touch: boolean;
 	/** Laid over the artwork. */
 	playButton: ReactNode;
+	/** Its place in the list's own order, as a side number before it. */
+	place: number | undefined;
 }) {
 	let title: ReactNode = track.title;
 	if (renaming) {
@@ -320,6 +329,7 @@ function SongCell({
 	}
 	return (
 		<div className="flex min-w-0 items-center gap-3">
+			{place !== undefined && <SideNumber index={place} className="w-6 shrink-0" />}
 			{!hideArt && (
 				<div className="relative size-12 shrink-0">
 					<span className="block" {...{ [GROW_FROM_ATTRIBUTE]: "" }}>
@@ -744,6 +754,7 @@ function TrackRow({
 	index,
 	onPlay,
 	carried,
+	placeOf,
 }: RowProps) {
 	const player = usePlayer();
 	const go = useDetailNav();
@@ -815,6 +826,7 @@ function TrackRow({
 					onEdit={onEdit}
 					touch={touch}
 					playButton={<PlayButton track={track} isCurrent={isCurrent} onPlay={onPlay} onArt />}
+					place={placeOf?.(track)}
 				/>
 				{layout.tags && (
 					<div className="hidden min-w-0 @3xl/list:block">

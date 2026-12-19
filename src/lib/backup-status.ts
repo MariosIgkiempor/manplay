@@ -1,4 +1,4 @@
-import type { BackupRun, BackupStatus } from "#/lib/api.ts";
+import type { BackupRun, BackupStatus, SyncRun } from "#/lib/api.ts";
 import type { RecordTone } from "#/lib/vinyl.ts";
 
 /** What a Backup's state asks of the user. */
@@ -145,4 +145,47 @@ export function backupRecord(statuses: readonly BackupStatus[]): RecordTone {
 		return "warn";
 	}
 	return tones.length > 0 && tones.every((tone) => tone === "ok") ? "ok" : "cut";
+}
+
+/** One day of a Backup's recent past, as its runs left it in the history. */
+export interface BackupDay {
+	/** Unix seconds at the start of the local day. */
+	start: number;
+	/** Files its runs copied, moved, replaced or removed. */
+	files: number;
+	/** A run that day left files out. */
+	failed: boolean;
+	/** False for a day older than every run the history still lists, when it was cut short. */
+	known: boolean;
+}
+
+/**
+ * The last `days` days of one Backup, the oldest first, from the history of every place's runs.
+ * `complete` is false when the history read stopped at its limit: days before the oldest run it
+ * holds may have had runs it no longer lists.
+ */
+export function backupDays(
+	runs: readonly SyncRun[],
+	targetId: number,
+	{ complete, nowMs = Date.now(), days = 30 }: { complete: boolean; nowMs?: number; days?: number },
+): BackupDay[] {
+	const since =
+		complete || runs.length === 0 ? -Infinity : Math.min(...runs.map((r) => r.finishedAt));
+	const today = new Date(nowMs);
+	return Array.from({ length: days }, (_, i) => {
+		const back = days - 1 - i;
+		const start =
+			new Date(today.getFullYear(), today.getMonth(), today.getDate() - back).getTime() / 1000;
+		const end =
+			new Date(today.getFullYear(), today.getMonth(), today.getDate() - back + 1).getTime() / 1000;
+		const that = runs.filter(
+			(r) => r.targetId === targetId && r.finishedAt >= start && r.finishedAt < end,
+		);
+		return {
+			start,
+			files: that.reduce((n, r) => n + r.uploaded + r.deleted, 0),
+			failed: that.some((r) => r.failed > 0),
+			known: end > since,
+		};
+	});
 }

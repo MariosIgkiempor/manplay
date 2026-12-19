@@ -4,6 +4,7 @@ import { FailureList } from "#/components/failure-list.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { PullReview } from "#/components/pull-review.tsx";
+import { DayBars, Readout, ReadoutFigure } from "#/components/readout.tsx";
 import { RestoreProgress, TakeOverButton } from "#/components/restore.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
 import { StatusIcon } from "#/components/status-icon.tsx";
@@ -13,16 +14,19 @@ import { Fact, Facts, MoreInfo } from "#/components/ui/facts.tsx";
 import { SpinningRecord } from "#/components/vinyl/states.tsx";
 import { useJobs } from "#/context/jobs-context.ts";
 import type { BackupRun, BackupStatus, BackupView, SyncTarget } from "#/lib/api.ts";
-import { type BackupStanding, backupStanding, runParts } from "#/lib/backup-status.ts";
-import { formatBytes, timeAgo } from "#/lib/format.ts";
+import { type BackupStanding, backupDays, backupStanding, runParts } from "#/lib/backup-status.ts";
+import { formatBytes, shortAgo, timeAgo } from "#/lib/format.ts";
 import { backupJobId } from "#/lib/jobs.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import {
+	HISTORY_LIMIT,
 	useAllowBackupRemovals,
 	useAllowBackupReplacing,
 	useBackup,
 	useBackupNow,
 	useRestore,
+	useRestoreContents,
+	useSyncHistory,
 	useSyncRescan,
 	useTracks,
 } from "#/lib/queries.ts";
@@ -282,6 +286,100 @@ function ForeignRow({ run, onBringIn }: { run: BackupRun | null; onBringIn: () =
 	);
 }
 
+/** Whether every song this device has a file of is in the Backup, as a figure. */
+function CopiesFigure({ view, librarySize }: { view: BackupView; librarySize: number }) {
+	const missing = Math.max(0, librarySize - view.streamedNotIncluded - view.songsHeld);
+	if (missing === 0) {
+		return <ReadoutFigure value="All" label="songs have a copy" tone="ok" />;
+	}
+	return (
+		<ReadoutFigure
+			value={missing.toLocaleString()}
+			label={missing === 1 ? "song without a copy" : "songs without a copy"}
+			tone={backupStanding(view.status).tone === "warning" ? "warn" : undefined}
+		/>
+	);
+}
+
+/**
+ * The tab's figures: whether every song has a copy, how long since the last run, and what the
+ * folder keeps for a restore. Those two are read from the folder, and left out when it cannot be.
+ */
+function BackupReadout({
+	view,
+	librarySize,
+}: {
+	view: BackupView;
+	librarySize: number | undefined;
+}) {
+	const contents = useRestoreContents(view.targetId);
+	const kept = contents.isError ? null : contents.data;
+	return (
+		<Readout label="The Backup in figures">
+			{librarySize !== undefined && <CopiesFigure view={view} librarySize={librarySize} />}
+			{view.lastRun === null ? (
+				<ReadoutFigure value="–" label="not run yet" />
+			) : (
+				<ReadoutFigure
+					value={shortAgo(view.lastRun.finishedAt)}
+					label="since the last run"
+					hint={`Last run ${timeAgo(view.lastRun.finishedAt)}`}
+				/>
+			)}
+			{kept !== null && (
+				<>
+					<ReadoutFigure
+						value={kept === undefined ? "–" : kept.copies.length.toLocaleString()}
+						label="database copies"
+						hint="A copy of your playlists, tags and cues a day, each kept for 30 days"
+					/>
+					<ReadoutFigure
+						value={kept === undefined ? "–" : kept.aside.length.toLocaleString()}
+						label="replaced songs kept"
+						hint="Songs the Backup replaced or removed, kept in .manplay/replaced for 30 days"
+					/>
+				</>
+			)}
+		</Readout>
+	);
+}
+
+const dayName = (start: number) =>
+	new Date(start * 1000).toLocaleDateString(undefined, {
+		weekday: "short",
+		day: "numeric",
+		month: "short",
+	});
+
+/** A bar a day for the last 30 days: how many files the Backup's runs wrote. */
+function BackupDayBars({ targetId }: { targetId: number }) {
+	const runs = useSyncHistory().data;
+	if (runs === undefined) {
+		return null;
+	}
+	const days = backupDays(runs, targetId, { complete: runs.length < HISTORY_LIMIT });
+	const failed = days.some((d) => d.failed);
+	return (
+		<DayBars
+			title="Last 30 days"
+			legend={
+				failed
+					? "files changed each day · amber: some not copied"
+					: "files the Backup changed each day"
+			}
+			days={days.map((d) => ({
+				day: d.start,
+				value: d.files,
+				tone: d.failed ? "warn" : "ok",
+				known: d.known,
+				hint: d.known
+					? `${dayName(d.start)}: ${d.files.toLocaleString()} ${d.files === 1 ? "file" : "files"}${d.failed ? ", some not copied" : ""}`
+					: `${dayName(d.start)}: no longer in the history`,
+			}))}
+		/>
+	);
+}
+
 /** A Backup's first tab: how it stands, what it holds, and what it leaves to the user. */
 export function BackupPanel({
 	target,
@@ -325,6 +423,8 @@ export function BackupPanel({
 			{(view) =>
 				view && (
 					<>
+						<BackupReadout view={view} librarySize={librarySize} />
+						<BackupDayBars targetId={target.id} />
 						<Group title="Backup" description={<OneWayFacts />}>
 							<StateRow
 								targetId={target.id}
