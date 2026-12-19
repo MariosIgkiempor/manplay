@@ -29,6 +29,7 @@ const action = (kind: SyncAction["kind"], extra: Partial<SyncAction> = {}): Sync
 	trackId: null,
 	duplicateOf: null,
 	place: null,
+	handling: null,
 	...extra,
 });
 

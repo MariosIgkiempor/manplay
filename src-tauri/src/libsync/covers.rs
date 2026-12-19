@@ -14,6 +14,8 @@ use std::sync::Mutex;
 use rusqlite::{Connection, params};
 
 use super::journal;
+use super::membership;
+use super::prune::SafeToPrune;
 use super::remote::ChunkStore;
 use super::song_tags::{self, COVER, E_SONG_TAGS};
 use super::write::{active, device_id, is_early};
@@ -204,6 +206,7 @@ pub async fn transfer<S: ChunkStore>(
     if send.is_empty() && fetch.is_empty() && asked.is_empty() {
         return Ok(out);
     }
+    membership::refuse_newer(store).await?;
     let mut there = listed(store, DIR).await?;
     for (name, held) in send.into_iter().take(limit) {
         if there.contains(name.as_str()) {
@@ -243,7 +246,7 @@ pub async fn transfer<S: ChunkStore>(
         };
         if bytes.len() > MAX_BYTES || !name.names(&bytes) || !crate::tags::is_cover(&bytes) {
             log::warn!(
-                "the cover {} on the destination is not usable",
+                "the cover {} there is not usable",
                 name.as_str()
             );
             continue;
@@ -297,8 +300,9 @@ fn back_in_use(conn: &Connection) -> Result<(), Error> {
 pub async fn clean<S: ChunkStore>(
     db: &Mutex<Connection>,
     store: &S,
-    now_ms: i64,
+    safe: &SafeToPrune,
 ) -> Result<usize, Error> {
+    let now_ms = safe.now_ms();
     let there = listed(store, DIR).await?;
     let asked = listed(store, WANTED_DIR).await?;
     // Chunks of other devices not applied here yet may name a picture: this device cannot tell

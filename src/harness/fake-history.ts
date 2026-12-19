@@ -17,7 +17,7 @@ export interface TutorialEdits {
 type Draft = Omit<EditHistoryEntry, "n">;
 
 /** An edit as this device made it, `secondsAgo` before now. */
-type Edit = Omit<EditHistoryEntry, "n" | "at" | "device" | "batch">;
+type Edit = Omit<EditHistoryEntry, "n" | "at" | "device" | "batch" | "setting">;
 
 const songOf = (track: Track) => ({
 	audioFp: `fp-${track.id}`,
@@ -31,6 +31,7 @@ const made = (secondsAgo: number, edit: Edit): Draft => ({
 	at: NOW - secondsAgo,
 	device: HERE_DEVICE,
 	batch: null,
+	setting: null,
 });
 
 const tagFixes = (edits: TutorialEdits): Draft[] =>

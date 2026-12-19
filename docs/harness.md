@@ -21,12 +21,12 @@ pnpm exec playwright install webkit chromium   # once per machine
 
 ```bash
 pnpm harness start                 # dev server + browser, left running in the background
-pnpm harness goto /export          # open a route
+pnpm harness goto /backups         # open a route
 pnpm harness text                  # the page as an accessibility tree
 pnpm harness text 'role=dialog'    # one part of it
-pnpm harness shot export           # PNG in node_modules/.cache/manplay-harness/shots/
+pnpm harness shot backups          # PNG in node_modules/.cache/manplay-harness/shots/
 pnpm harness shot out/x.png --selector 'main header'
-pnpm harness click 'text=Add destination'
+pnpm harness click 'text=New Backup'
 pnpm harness fill 'role=textbox[name="Bucket"]' my-bucket
 pnpm harness press Meta+k
 pnpm harness errors                # console errors; commands the fake backend lacks
@@ -72,10 +72,11 @@ Windows mode shows the Windows wording (`Ctrl+K`, Recycle Bin). Fonts are still 
 ### Scenarios
 
 ```bash
-pnpm harness scenario empty   # a first launch: no library folder, no destinations
+pnpm harness scenario empty   # a first launch: no library folder, no Remote Library, no Backups
 pnpm harness scenario large   # about 1,400 songs, the size of a real collection
 pnpm harness scenario full    # the default
 pnpm harness scenario newer-library   # a library a newer manplay set up: only the update notice
+pnpm harness scenario restored   # just started again after restoring a whole library from a Backup
 ```
 
 ### Backend events
@@ -83,7 +84,7 @@ pnpm harness scenario newer-library   # a library a newer manplay set up: only t
 Progress arrives from the backend as events. Send one by hand to see a screen mid-run:
 
 ```bash
-pnpm harness emit sync-progress '{"targetId":1,"done":3,"total":12,"failed":0,"current":"a.mp3"}'
+pnpm harness emit sync-progress '{"targetId":1,"done":3,"total":12,"failed":0,"current":"a.mp3","automatic":true}'
 ```
 
 Event names and payloads are the `listen(...)` calls in `src/lib/api.ts`.
@@ -96,7 +97,9 @@ Event names and payloads are the `listen(...)` calls in `src/lib/api.ts`.
   album covers from the album's name, and gives the player silent audio of the right length.
 - `fake-backend.ts` holds the commands. Reads come from `fake-library.ts` (songs, tags, playlists)
   and `fake-places.ts` (destinations, drives, import folders). Playlist, tag and settings edits
-  change that state so a click shows its result; other writes succeed and do nothing.
+  change that state so a click shows its result; other writes succeed and do nothing. On the
+  made-up server, the `Music` share holds Booth Library, to join, and `Backups` is empty, to start
+  a library or a Backup in.
 - `scripts/harness.mjs` is the driver: `start` leaves one process holding Vite, the browser and
   the page, and the other commands are requests to it.
 
@@ -116,6 +119,29 @@ pnpm harness eval 'window.__harness.fault("list_tracks", { error: "Disk full" })
 
 A fault lasts until cleared, through reloads and `goto`, so a page's first reads can be slow or
 fail too. `"*"` covers every command that has no fault of its own.
+
+### A Backup in another state
+
+```bash
+pnpm harness eval 'window.__harness.backup(2, { kind: "held", removals: 31, differing: 0 })'
+pnpm harness eval 'window.__harness.backup(2, { kind: "held", removals: 0, differing: 3 })'
+pnpm harness eval 'window.__harness.backup(2, { kind: "claimedByAnotherDevice", deviceName: "studio-mac" })'
+```
+
+The states are `backupStatusSchema` in `src/lib/api.ts`. One lasts until the Backup's next run or
+a reload. **Back up now** plays a run of about 4 seconds, with its events.
+
+### A restore in another state
+
+Start a whole restore first (**Restore from a Backup** on an empty library, or **Whole library…** on a
+Backup's page). It plays for a few seconds with its events, and **Restart now** opens the
+`restored` scenario. To hold it in one state:
+
+```bash
+pnpm harness eval 'window.__harness.restore({ kind: "failed", at: "songs", error: "The machine is offline", triesAgain: true })'
+```
+
+The states are `restoreStateSchema` in `src/lib/api.ts`.
 
 ## Keeping it honest
 

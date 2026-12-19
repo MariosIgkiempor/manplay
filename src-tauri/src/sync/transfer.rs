@@ -5,14 +5,14 @@ use std::path::{Path, PathBuf};
 
 use reqwest::Client;
 use serde::Deserialize;
-use tauri::{AppHandle, Emitter};
 
 use super::{
-    Backend, MAX_REPORTED_FAILURES, PullOutcome, PullProgress, Remote, base_of, dest_of,
-    ensure_dirs, pull_file, safe_rel,
+    Backend, Clients, MAX_REPORTED_FAILURES, PullOutcome, PullProgress, Remote, base_of, dest_of,
+    ensure_dirs, pull_file, safe_rel, stalled_before,
 };
 use crate::db::SyncTarget;
 use crate::error::Error;
+use crate::events::Events;
 
 /// A file or folder on a destination, by path below the destination folder.
 #[derive(Debug, Clone, Deserialize)]
@@ -26,7 +26,7 @@ fn err(msg: impl Into<String>) -> Error {
     Error::Msg(msg.into())
 }
 
-fn progress(app: &AppHandle, done: usize, total: usize, current: &str) {
+fn progress(app: &impl Events, done: usize, total: usize, current: &str) {
     let _ = app.emit(
         "pull-progress",
         PullProgress {
@@ -60,7 +60,7 @@ async fn expand(
     let mut out = Vec::new();
     for item in items {
         if !safe_rel(&item.rel) {
-            return Err(err("unsafe path on destination"));
+            return Err(err("unsafe path there"));
         }
         let name = item.rel[item.rel.len() - 1].clone();
         if item.is_dir {
@@ -85,7 +85,7 @@ async fn expand(
 
 /// Copies `items` from the destination into the local folder `dest_dir`.
 pub async fn download(
-    app: &AppHandle,
+    app: &impl Events,
     client: &Client,
     target: &SyncTarget,
     items: &[Item],
@@ -100,7 +100,7 @@ pub async fn download(
         let label = file.rel.join("/");
         progress(app, i, total, &label);
         if !safe_rel(local) {
-            record(&mut out, &label, Err(err("unsafe path on destination")));
+            record(&mut out, &label, Err(err("unsafe path there")));
             continue;
         }
         let dest = local.iter().fold(dest_dir.to_path_buf(), |p, s| p.join(s));
@@ -117,13 +117,14 @@ pub async fn download(
 /// Copies local files to the destination. Each is `(local file, path below the destination
 /// folder)`; a file already there is left alone.
 pub async fn upload(
-    app: &AppHandle,
-    client: &Client,
+    app: &impl Events,
+    clients: Clients<'_>,
     target: &SyncTarget,
     files: &[(PathBuf, Vec<String>)],
 ) -> Result<PullOutcome, Error> {
     let base = base_of(target);
-    let backend = Backend::for_target(client, target)?;
+    let backend = Backend::for_target(clients.requests, target)?;
+    let uploads = Backend::for_target(clients.uploads, target)?;
     let mut out = PullOutcome::default();
     let mut made = std::collections::HashSet::new();
     let total = files.len();
@@ -132,17 +133,21 @@ pub async fn upload(
         progress(app, i, total, &label);
         let one = async {
             if !safe_rel(rel) {
-                return Err(err("unsafe path on destination"));
+                return Err(err("unsafe path there"));
             }
             let dest = dest_of(&base, rel);
             if backend.remote_size(&dest).await?.is_some() {
                 return Ok(false);
             }
             ensure_dirs(&backend, &base, &dest, &mut made).await?;
-            backend.put_whole(&dest, local, false).await?;
+            uploads.put_whole(&dest, local, false).await?;
             Ok(true)
         }
         .await;
+        if matches!(one, Err(Error::Stalled)) {
+            record(&mut out, &label, Err(stalled_before(total - i - 1)));
+            break;
+        }
         record(&mut out, &label, one);
     }
     progress(app, total, total, "");
@@ -160,12 +165,12 @@ pub async fn move_items(
     let base = base_of(target);
     let backend = Backend::for_target(client, target)?;
     if !dest.iter().all(|s| safe_rel(std::slice::from_ref(s))) {
-        return Err(err("unsafe path on destination"));
+        return Err(err("unsafe path there"));
     }
     let mut plan: Vec<(&Item, Vec<String>)> = Vec::new();
     for item in items {
         if !safe_rel(&item.rel) {
-            return Err(err("unsafe path on destination"));
+            return Err(err("unsafe path there"));
         }
         let name = &item.rel[item.rel.len() - 1];
         let to: Vec<String> = dest.iter().cloned().chain([name.clone()]).collect();

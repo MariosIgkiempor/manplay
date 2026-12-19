@@ -19,7 +19,7 @@ export const rowIdle = "transition-colors hover:bg-foreground/[0.04] hover:text-
 export const CURRENT_ROW = "sidebar-current";
 
 /**
- * The open page's row. A destination's page also marks its group (Export), so the deepest row,
+ * The open page's row. A Backup's page also marks its group (Backups), so the deepest row,
  * the last marked, is the page itself.
  */
 export function currentRow(within: ParentNode): Element | null {
@@ -52,6 +52,10 @@ export const chevronLeft = (pad: number) => pad - 18;
 /** A chevron in a row's left gutter that folds what is under the row. */
 export const CHEVRON =
 	"-translate-y-1/2 absolute top-1/2 grid size-4 place-items-center rounded text-muted-foreground hover:bg-background/60 hover:text-foreground";
+
+/** A small icon button on a sidebar row or heading: Browse files, Eject, the sync actions. */
+export const ICON_BUTTON =
+	"grid size-6 shrink-0 place-items-center rounded text-muted-foreground outline-none transition-colors hover:bg-background/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5";
 
 /** A row's hover button over its count at the right end (the count hides meanwhile). */
 export const HOVER_END =

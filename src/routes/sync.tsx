@@ -1,5 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowDownToLine, History, RefreshCw, ScrollText, TriangleAlert } from "lucide-react";
+import {
+	ArrowDownToLine,
+	History,
+	RefreshCw,
+	ScrollText,
+	TriangleAlert,
+	Users,
+} from "lucide-react";
 import { JobPills } from "#/components/job-pills.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { ErrorLine, Page } from "#/components/page.tsx";
@@ -13,7 +20,7 @@ import {
 	useClashes,
 	useFileRemovals,
 	useLibrarySyncStatus,
-	useRecentlyDeleted,
+	useRecentlyDeletedCount,
 	useSyncLibraryNow,
 	useUnsentChanges,
 } from "#/lib/queries.ts";
@@ -22,7 +29,7 @@ export const Route = createFileRoute("/sync")({ component: SyncPage });
 
 function waitingText(unsent: number): string {
 	if (unsent === 0) {
-		return "Everything you changed here is in the shared library.";
+		return "Everything you changed here is in the Remote Library.";
 	}
 	return `${unsent.toLocaleString()} ${unsent === 1 ? "change is" : "changes are"} waiting to be sent.`;
 }
@@ -40,10 +47,10 @@ function SharedLibraryRows() {
 	const unsentRead = useUnsentChanges();
 	const syncNow = useSyncLibraryNow();
 	return (
-		<PhoneRows title="Shared library">
+		<PhoneRows title="Remote Library">
 			<Loaded
 				queries={[status, unsentRead]}
-				what="the shared library"
+				what="the Remote Library"
 				placeholder={<ListPlaceholder rows={1} />}
 			>
 				{({ last }, unsent) => {
@@ -82,20 +89,20 @@ function SharedLibraryRows() {
 /** What came from other devices, and what waits for an answer. */
 function ChangeRows() {
 	const clashes = useClashes().data?.length ?? 0;
-	const deleted = useRecentlyDeleted().data?.length ?? 0;
+	const deleted = useRecentlyDeletedCount();
 	const heldDeletes = useLibrarySyncStatus().data?.hold?.count ?? 0;
 	const removals = useFileRemovals().data?.length ?? 0;
 	return (
 		<PhoneRows title="What changed">
 			{clashes > 0 && (
 				<PhoneLink
-					to="/settings"
-					search={{ section: "library" }}
+					to="/remote"
 					icon={<TriangleAlert className="text-warning" />}
 					label="Clashes"
 					trailing={clashes}
 				/>
 			)}
+			<PhoneLink to="/remote" icon={<Users />} label="Remote Library" />
 			<PhoneLink
 				to="/changes"
 				icon={<ArrowDownToLine />}
@@ -113,7 +120,7 @@ function ChangeRows() {
 	);
 }
 
-/** How the shared library stands on a phone, in place of a computer's status bar. */
+/** How the Remote Library stands on a phone, in place of a computer's status bar. */
 function SyncPage() {
 	const { jobs } = useJobs();
 	return (

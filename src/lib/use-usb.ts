@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type UsbDrive, type UsbLibraryFormat, usbDrives, usbLibrary } from "#/lib/api.ts";
-import { formatBytes } from "#/lib/format.ts";
+import { type UsbLibraryFormat, usbDrives, usbLibrary } from "#/lib/api.ts";
 
 /** Plugged-in drives, re-checked every few seconds so plugging one in shows up on its own. */
 export function useUsbDrives() {
@@ -14,8 +13,4 @@ export function useUsbLibrary(mount: string | null, format?: UsbLibraryFormat) {
 		queryFn: () => usbLibrary(mount ?? "", format),
 		enabled: mount !== null,
 	});
-}
-
-export function space(d: UsbDrive): string {
-	return `${formatBytes(d.freeBytes)} free of ${formatBytes(d.totalBytes)}`;
 }

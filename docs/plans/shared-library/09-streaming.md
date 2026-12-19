@@ -181,9 +181,10 @@ Streaming must never lose a song, a playlist place or a tag.
 - `streamed::refresh` never deletes a row because a device left, or because another device
   removed the song. Leaving the library (or removing its destination) asks what becomes of the
   streamed songs: download them first (leaves only when every one is here), keep them as
-  unplayable entries, or remove them (after `db::backup`). A song another device removed waits in
-  the review of removals with the kept ones; removing a streamed one deletes only its row, after
-  a backup; keeping it needs the destination to still have the same audio.
+  unplayable entries, or remove them (after `db::backup`). A song that was
+  removed for everyone is only hidden: its row stays for 32 days, so restoring the song finds its
+  playlists and tags. Keeping or restoring one needs the Remote Library to still have the file,
+  at its place or in `.manplay/trash/`.
 - A streamed row whose audio is kept here as well hands its playlists and tags to the kept row
   before it goes, after a backup.
 - A USB export pins the cache files it downloads and stops before touching the drive when a

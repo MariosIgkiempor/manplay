@@ -35,6 +35,7 @@ export const KIND_LABELS: Readonly<Record<string, string>> = {
 	cues: "Cues",
 	file: "Files",
 	tag_custom: "Tag Database",
+	library_setting: "Library settings",
 };
 
 const SONG_FIELD_LABELS: ReadonlyMap<string, string> = new Map([
@@ -291,6 +292,8 @@ export function describeEdit(entry: EditHistoryEntry): EditDescription {
 			return entry.value === false
 				? said(`Took “${entry.item}” out of the Tag Database`, "remove")
 				: said(`Put “${entry.item}” in the Tag Database`, "add");
+		case "library_setting":
+			return entry.setting === null ? changed(entry.item, entry) : { ...entry.setting };
 		default:
 			return changed(`${entry.kind} ${entry.field}`, entry);
 	}
@@ -605,9 +608,11 @@ function noteValue(
 	// Tags keep their own field names, so list tags (artists, genres) split into their values.
 	const field = entry.kind === "song_tags" ? entry.field : words.label;
 	const newer = values.get(field);
-	// A cue is stored as an object; its words are what there is to show.
+	// A cue is stored as an object and a setting as its code; their words are what there is to show.
 	const { from, to } =
-		entry.kind === "cues" ? words : { from: textOf(entry.previous), to: textOf(entry.value) };
+		entry.kind === "cues" || entry.kind === "library_setting"
+			? words
+			: { from: textOf(entry.previous), to: textOf(entry.value) };
 	values.set(field, { from, to: newer ? newer.to : to });
 }
 

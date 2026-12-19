@@ -78,7 +78,7 @@ pub struct ToDownload {
 pub fn to_download(conn: &Connection, root: &std::path::Path) -> Result<Vec<ToDownload>, Error> {
     let mut stmt = conn.prepare(
         "SELECT t.path, t.audio_fp FROM tracks t
-         WHERE t.file_state = 'streamed' AND (
+         WHERE t.file_state = 'streamed' AND t.missing_since IS NULL AND (
              EXISTS (SELECT 1 FROM keep_rules k WHERE k.kind = 'song' AND k.id = t.audio_fp)
              OR EXISTS (
                  SELECT 1 FROM keep_rules k

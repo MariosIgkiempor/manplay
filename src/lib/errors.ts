@@ -9,7 +9,8 @@ type Rule = {
 	describe: (match: RegExpMatchArray) => ErrorDescription;
 };
 
-const UNREACHABLE_PREFIX = /^destination unreachable: /;
+/** The second is how versions before the Backups page said it, still in their saved history. */
+const UNREACHABLE_PREFIX = /^(out of reach|destination unreachable): /;
 
 const RULES: readonly Rule[] = [
 	{
@@ -17,14 +18,14 @@ const RULES: readonly Rule[] = [
 		describe: () => ({
 			title: "Keychain access was declined",
 			detail:
-				"manplay reads this destination's login from the keychain. Try again and choose Allow.",
+				"manplay reads the login for this folder from the keychain. Try again and choose Allow.",
 		}),
 	},
 	{
 		pattern: /^keychain: malformed/i,
 		describe: () => ({
 			title: "The saved login is unreadable",
-			detail: "Remove the destination and add it again to save a fresh login.",
+			detail: "Remove the folder and add it again to save a fresh login.",
 		}),
 	},
 	{
@@ -37,7 +38,7 @@ const RULES: readonly Rule[] = [
 	{
 		pattern: /^http: error sending request/i,
 		describe: () => ({
-			title: "Could not reach the destination",
+			title: "Could not reach the folder",
 			detail: "Check the connection. Changes made here are kept and sent once it answers.",
 		}),
 	},
@@ -52,7 +53,7 @@ export function describeError(raw: string): ErrorDescription {
 	if (UNREACHABLE_PREFIX.test(message)) {
 		const cause = describeError(message.replace(UNREACHABLE_PREFIX, ""));
 		return {
-			title: "Destination unreachable",
+			title: "The folder is out of reach",
 			detail: cause.detail ?? cause.title,
 		};
 	}

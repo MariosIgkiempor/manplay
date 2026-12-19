@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use rusqlite::{Connection, params};
 
-use super::{Memory, open, run_both, share};
+use super::{Memory, open, run_both, safe_at, share};
 use crate::libsync::covers::{self, Transfer};
 use crate::libsync::song_tags::{self, COVER, TagWrite};
 use crate::libsync::{clock, journal};
@@ -291,7 +291,8 @@ async fn a_picture_no_song_has_any_more_is_removed_after_thirty_days() {
         ),
     ];
     for (what, at, removed, left) in cases {
-        let did = covers::clean(&a.db, &store, at).await.expect("clean");
+        let safe = safe_at(at).await;
+        let did = covers::clean(&a.db, &store, &safe).await.expect("clean");
         assert_eq!((did, pictures_on(&store).len()), (removed, left), "{what}");
     }
     assert_eq!(
@@ -426,7 +427,8 @@ async fn a_picture_used_again_is_kept_thirty_days_from_when_it_is_next_unused() 
         assert!(run_both(&a.db, &b.db, &store).await);
         a.transfer(&store).await;
     }
-    assert_eq!(covers::clean(&a.db, &store, now).await.expect("clean"), 0);
+    let safe = safe_at(now).await;
+    assert_eq!(covers::clean(&a.db, &store, &safe).await.expect("clean"), 0);
     // The first picture is a song's cover again for a while, then not.
     for seed in [70, 71] {
         set(seed);
@@ -438,8 +440,9 @@ async fn a_picture_used_again_is_kept_thirty_days_from_when_it_is_next_unused() 
         ("thirty days from the second", now + 2 * kept, 1),
     ];
     for (what, at, removed) in cases {
+        let safe = safe_at(at).await;
         assert_eq!(
-            covers::clean(&a.db, &store, at).await.expect("clean"),
+            covers::clean(&a.db, &store, &safe).await.expect("clean"),
             removed,
             "{what}"
         );

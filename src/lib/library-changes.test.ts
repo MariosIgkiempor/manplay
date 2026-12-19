@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { FileRemoval, LibraryChange } from "#/lib/api.ts";
-import {
-	changedBy,
-	changeFacts,
-	changeTitle,
-	removalBy,
-	removalsTitle,
-} from "#/lib/library-changes.ts";
+import type { LibraryChange } from "#/lib/api.ts";
+import { changedBy, changeFacts, changeTitle } from "#/lib/library-changes.ts";
 
 const PLAIN: LibraryChange = {
 	kind: "playlist",
@@ -41,6 +35,12 @@ describe("changeFacts", () => {
 		["songs with another cover", { kind: "covers", name: "", count: 1 }, ["1 song"]],
 		["songs moved", { kind: "songs_moved", name: "", count: 4 }, ["4 songs"]],
 		["songs added", { kind: "songs_added", name: "", count: 1 }, ["1 song"]],
+		[
+			"a library setting",
+			{ kind: "library_setting", name: "Key notation" },
+			["Changed for everyone"],
+		],
+		["ignored paths", { kind: "ignored_paths", name: "", count: 2 }, ["2 paths"]],
 		["nothing worth a fact", {}, []],
 	])("%s", (_name, change, facts) => {
 		expect(changeFacts({ ...PLAIN, ...change })).toEqual(facts);
@@ -58,6 +58,8 @@ describe("changeTitle", () => {
 		[{ kind: "covers", name: "" }, "Covers"],
 		[{ kind: "songs_moved", name: "" }, "Songs moved or renamed"],
 		[{ kind: "songs_added", name: "" }, "Songs added"],
+		[{ kind: "library_setting", name: "Key notation" }, "Key notation"],
+		[{ kind: "ignored_paths", name: "" }, "Files ignored on the Remote Library"],
 	])("%o", (change, title) => {
 		expect(changeTitle({ ...PLAIN, ...change })).toBe(title);
 	});
@@ -71,51 +73,5 @@ describe("changedBy", () => {
 		[["a", "b", "c"], "3 devices"],
 	])("%j", (by, text) => {
 		expect(changedBy(by)).toBe(text);
-	});
-});
-
-describe("removalsTitle", () => {
-	const removal = (by: string, here = false): FileRemoval => ({
-		audioFp: `${by}-${here}`,
-		trackId: 1,
-		title: "Glue",
-		artist: "Bicep",
-		path: "Bicep/Glue.flac",
-		by,
-		here,
-		streamed: false,
-		at: 0,
-	});
-	it.each<[string, FileRemoval[], string]>([
-		["one song, one device", [removal("tour-laptop")], "tour-laptop removed 1 song"],
-		[
-			"several songs, one device",
-			[removal("tour-laptop"), removal("tour-laptop")],
-			"tour-laptop removed 2 songs",
-		],
-		[
-			"two devices",
-			[removal("tour-laptop"), removal("studio-mac")],
-			"2 songs removed from the shared library",
-		],
-		[
-			"taken back on this device",
-			[removal("this-mac", true), removal("this-mac", true)],
-			"You took back 2 songs another device added",
-		],
-		[
-			"this device and another",
-			[removal("this-mac", true), removal("tour-laptop")],
-			"2 songs removed from the shared library",
-		],
-	])("%s", (_name, removals, title) => {
-		expect(removalsTitle(removals)).toBe(title);
-	});
-
-	it.each<[FileRemoval, string]>([
-		[removal("tour-laptop"), "tour-laptop"],
-		[removal("this-mac", true), "taken back here"],
-	])("who removed %o", (one, by) => {
-		expect(removalBy(one)).toBe(by);
 	});
 });

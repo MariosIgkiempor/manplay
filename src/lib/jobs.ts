@@ -7,13 +7,15 @@
 /** The kinds of background work that report progress. */
 export type JobKind =
 	| "sync"
+	| "backup"
+	| "restore"
 	| "analysis"
 	| "analysisSave"
 	| "songFetch"
 	| "waveformUpload"
 	| "waveformDownload";
 
-/** Tells one job from another: a sync runs once per destination, the rest once each. */
+/** Tells one job from another: a sync and a backup run once per destination, the rest once each. */
 export type JobId = string & { readonly __brand: "JobId" };
 
 /** Milliseconds since the Unix epoch, as `Date.now()` gives them. */
@@ -72,7 +74,11 @@ export function syncJobId(targetId: number): JobId {
 	return `sync:${targetId}` as JobId;
 }
 
-export function jobId(kind: Exclude<JobKind, "sync">): JobId {
+export function backupJobId(targetId: number): JobId {
+	return `backup:${targetId}` as JobId;
+}
+
+export function jobId(kind: Exclude<JobKind, "sync" | "backup">): JobId {
 	return kind as JobId;
 }
 
@@ -129,6 +135,16 @@ export function finishJob(state: JobsState, id: JobId, now: EpochMs): JobsState 
 		recent: pushRecent(job.recent, job.current, now),
 	};
 	return { running, finished: [ended, ...state.finished].slice(0, FINISHED_KEPT) };
+}
+
+/** Forgets a running job that stopped before its end, so it never reads as done. */
+export function dropJob(state: JobsState, id: JobId): JobsState {
+	if (!state.running.has(id)) {
+		return state;
+	}
+	const running = new Map(state.running);
+	running.delete(id);
+	return { ...state, running };
 }
 
 /** Ends every running job of `kinds` except `keep`, e.g. analysing once saving starts. */
@@ -193,6 +209,8 @@ export interface StatusEntry {
 
 const RUNNING_LABEL: Record<JobKind, string> = {
 	sync: "Syncing",
+	backup: "Backing up",
+	restore: "Restoring songs",
 	analysis: "Analyzing BPM & key",
 	analysisSave: "Saving to files",
 	songFetch: "Downloading songs",
@@ -202,6 +220,8 @@ const RUNNING_LABEL: Record<JobKind, string> = {
 
 const FINISHED_LABEL: Record<JobKind, string> = {
 	sync: "Synced",
+	backup: "Backed up",
+	restore: "Songs restored",
 	analysis: "Analyzed",
 	analysisSave: "Saved to files",
 	songFetch: "Downloaded songs",

@@ -165,8 +165,8 @@ pub fn materialize(conn: &Connection, ops: &[&Op]) -> Result<(), Error> {
                 cued.insert(op.id.clone());
             }
             // Recorded only: what happens to the files is decided after the sync (`files.rs`,
-            // `song_tags.rs`).
-            Entity::File | Entity::SongTags => {}
+            // `song_tags.rs`), and settings are read where they are used (`settings.rs`).
+            Entity::File | Entity::SongTags | Entity::LibrarySetting => {}
             Entity::Other(name) => {
                 if name == super::remap::E_REMAP
                     && let Some(new) = op.val.as_str()

@@ -9,6 +9,7 @@ import type {
 	ExportSelection,
 	FileRemoval,
 	FsEntry,
+	Handling,
 	ImportFolder,
 	ImportFolderId,
 	ImportGroup,
@@ -16,12 +17,15 @@ import type {
 	ImportTrack,
 	LibraryChangeBatch,
 	MissingTrack,
+	NeedsYouReason,
 	PickerPlace,
 	RekordboxStatus,
+	RemovedSong,
 	RunFile,
 	SyncAction,
 	SyncRun,
 	SyncTarget,
+	TargetService,
 	Track,
 	UsbDrive,
 	UsbFormats,
@@ -38,15 +42,24 @@ export const USB_MOUNT = "/Volumes/DJ STICK";
 export const NAS_TARGET_ID = 1;
 export const R2_TARGET_ID = 2;
 
-export function buildTargets(tracks: readonly Track[]): SyncTarget[] {
+/** The service a destination's `tailnet` and `machine` name, read as `db::TargetService::parse` does. */
+export function serviceOf(tailnet: string, machine: string): TargetService {
+	return tailnet.startsWith("r2:")
+		? { kind: "r2", account: tailnet.slice("r2:".length), bucket: machine }
+		: { kind: "tailscale", tailnet, machine };
+}
+
+/** The Remote Library and a Backup. How many songs each holds is counted when they are listed. */
+export function buildTargets(): SyncTarget[] {
 	return [
 		{
 			id: NAS_TARGET_ID,
 			tailnet: "tail1234.ts.net",
 			machine: "studio-nas",
 			path: ["Music", "DJ Library"],
-			syncedTracks: tracks.filter((track) => track.syncedCount > 0).length,
-			libsync: true,
+			service: serviceOf("tail1234.ts.net", "studio-nas"),
+			syncedTracks: 0,
+			role: "remoteLibrary",
 			libraryName: "Booth Library",
 		},
 		{
@@ -54,8 +67,9 @@ export function buildTargets(tracks: readonly Track[]): SyncTarget[] {
 			tailnet: "r2:4f1c9a",
 			machine: "manplay-backup",
 			path: ["library"],
-			syncedTracks: tracks.filter((track) => track.syncedCount > 1).length,
-			libsync: false,
+			service: serviceOf("r2:4f1c9a", "manplay-backup"),
+			syncedTracks: 0,
+			role: "backup",
 			libraryName: null,
 		},
 	];
@@ -76,13 +90,33 @@ const NO_EXTRAS = {
 	merge: null,
 	duplicateOf: null,
 	place: null,
+	handling: null,
 };
 
-function uploadAction(track: Track, id: number, targetId = NAS_TARGET_ID): SyncAction {
+const AUTOMATIC: Handling = { how: "automatic" };
+const needsYou = (why: NeedsYouReason): Handling => ({ how: "needsYou", why });
+
+/** Songs on the NAS that nobody has in their library: new there, and one the library has as MP3. */
+export const NAS_ONLY = [
+	{
+		rel: ["Odessa Vale", "Paper Lanterns", "08 Quiet Harbour (Live).mp3"],
+		size: 12_480_112,
+		otherFormat: null,
+		handling: needsYou("bringIn"),
+	},
+	{
+		rel: ["Halden", "Fjordlight", "07 Distant Tide.flac"],
+		size: 41_802_556,
+		otherFormat: "mp3",
+		handling: needsYou("bringIn"),
+	},
+];
+
+function uploadAction(track: Track, id: number): SyncAction {
 	return {
 		...NO_EXTRAS,
 		id,
-		targetId,
+		targetId: NAS_TARGET_ID,
 		kind: "upload",
 		rel: relOf(track),
 		size: track.size,
@@ -90,18 +124,21 @@ function uploadAction(track: Track, id: number, targetId = NAS_TARGET_ID): SyncA
 	};
 }
 
-/** What a first sync to `targetId` would do: send every song in `tracks`. */
-export function buildUploadActions(tracks: readonly Track[], targetId: number): SyncAction[] {
-	return tracks.map((track, index) => uploadAction(track, index + 1, targetId));
+/** One of each kind of change a sync review can show. */
+/** What a folder with nothing in it would take: every song, uploaded. */
+export function buildFirstUploads(tracks: readonly Track[]): SyncAction[] {
+	return tracks.map((track, index) => uploadAction(track, index + 1));
 }
 
-/** One of each kind of change a sync review can show. */
 export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 	const unsynced = tracks.filter((track) => track.syncedCount === 0);
 	const synced = tracks.filter((track) => track.syncedCount > 0);
 	const at = (index: number) => synced[index] as Track;
 	const base = { ...NO_EXTRAS, targetId: NAS_TARGET_ID };
-	const uploads = unsynced.map((track, index) => uploadAction(track, index + 1));
+	const uploads = unsynced.map((track, index) => ({
+		...uploadAction(track, index + 1),
+		handling: AUTOMATIC,
+	}));
 	const next = uploads.length + 1;
 	return [
 		...uploads,
@@ -109,6 +146,7 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next,
 			kind: "replace",
+			handling: AUTOMATIC,
 			rel: relOf(at(0)),
 			size: at(0).size,
 			remoteSize: at(0).size - 48_000,
@@ -119,6 +157,7 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next + 1,
 			kind: "move",
+			handling: AUTOMATIC,
 			rel: relOf(at(3)),
 			from: ["Unsorted", relOf(at(3)).at(-1) ?? ""],
 			size: at(3).size,
@@ -128,6 +167,7 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next + 2,
 			kind: "update",
+			handling: AUTOMATIC,
 			rel: relOf(at(5)),
 			size: at(5).size,
 			tags: [
@@ -140,6 +180,7 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next + 3,
 			kind: "merge",
+			handling: needsYou("sameTagChanged"),
 			rel: relOf(at(8)),
 			size: at(8).size,
 			merge: [
@@ -152,6 +193,7 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next + 4,
 			kind: "conflict",
+			handling: needsYou("changedOnBoth"),
 			rel: relOf(at(12)),
 			size: at(12).size,
 			remoteSize: at(12).size + 120_000,
@@ -163,6 +205,7 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next + 5,
 			kind: "delete",
+			handling: needsYou("removedFromLibrary"),
 			rel: ["Old Rips", "Unknown Artist", "track 07 (final) (2).mp3"],
 			size: 9_812_344,
 			optional: true,
@@ -172,6 +215,7 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next + 6,
 			kind: "delete",
+			handling: needsYou("duplicate"),
 			rel: ["Mira Solène", "Glasshouse", "01 Glasshouse (copy).mp3"],
 			size: 11_204_113,
 			trackId: null,
@@ -181,6 +225,7 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next + 7,
 			kind: "sidecar",
+			handling: needsYou("systemFile"),
 			rel: [...relOf(at(1)).slice(0, -1), `._${relOf(at(1)).at(-1) ?? ""}`],
 			size: 4_096,
 			trackId: null,
@@ -190,6 +235,7 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next + 8,
 			kind: "sidecar",
+			handling: needsYou("systemFile"),
 			rel: [relOf(at(2))[0] ?? "", "._Album"],
 			size: 4_096,
 			trackId: null,
@@ -199,11 +245,24 @@ export function buildNasActions(tracks: readonly Track[]): SyncAction[] {
 			...base,
 			id: next + 9,
 			kind: "sidecar",
+			handling: needsYou("systemFile"),
 			rel: [...relOf(at(4)).slice(0, -1), `._${relOf(at(4)).at(-1) ?? ""}`],
 			size: 4_096,
 			trackId: null,
 			place: "library",
 		},
+		...NAS_ONLY.map(
+			({ rel, size, handling }, index): SyncAction => ({
+				...base,
+				id: next + 10 + index,
+				kind: "delete",
+				rel,
+				size,
+				optional: true,
+				trackId: null,
+				handling,
+			}),
+		),
 	];
 }
 
@@ -755,6 +814,7 @@ export const LIBRARY_CHANGES: LibraryChangeBatch[] = [
 		changes: [
 			{ ...NO_CHANGE, kind: "playlist", name: "Closing", renamedFrom: "Last hour", songsMoved: 3 },
 			{ ...NO_CHANGE, kind: "tag", name: "Energy/Low", standing: "deleted" },
+			{ ...NO_CHANGE, kind: "library_setting", name: "Key notation" },
 			{ ...NO_CHANGE, kind: "covers", name: "", count: 3 },
 			{ ...NO_CHANGE, kind: "songs_moved", name: "", count: 4 },
 			{ ...NO_CHANGE, kind: "songs_added", name: "", count: 2 },
@@ -777,56 +837,87 @@ export const DELETE_HOLD: DeleteHold = {
 	at: NOW - 900,
 };
 
-/** Songs another device removed that this library still has. */
+const REMOVED_HERE = { by: "tour-laptop", here: false, onThisDevice: "file" } as const;
+
+/** Songs whose removal waits for the user, for several reasons. */
 export const FILE_REMOVALS: FileRemoval[] = [
+	...Array.from(
+		{ length: 28 },
+		(_, i): FileRemoval => ({
+			...REMOVED_HERE,
+			why: "tooMany",
+			count: 28,
+			audioFp: `removed-many-${i + 1}`,
+			title: `Festival tool ${i + 1}`,
+			artist: "Various",
+			path: `Festival 2026/Festival tool ${i + 1}.mp3`,
+			at: NOW - 3600,
+		}),
+	),
 	{
+		...REMOVED_HERE,
+		why: "editedAfter",
+		editedBy: "studio-mac",
+		editedAt: NOW - 1800,
 		audioFp: "removed-1",
-		trackId: 1,
 		title: "Glue",
 		artist: "Bicep",
 		path: "Bicep/Bicep/Glue.flac",
-		by: "tour-laptop",
-		here: false,
-		streamed: false,
 		at: NOW - 3600,
 	},
 	{
+		...REMOVED_HERE,
+		why: "missingOnly",
 		audioFp: "removed-2",
-		trackId: 2,
 		title: "Opal (Four Tet Remix)",
 		artist: "Bicep",
 		path: "Bicep/Singles/Opal (Four Tet Remix).mp3",
-		by: "tour-laptop",
-		here: false,
-		streamed: false,
 		at: NOW - 3500,
 	},
 	{
-		audioFp: "removed-3",
-		trackId: 5,
-		title: "Night Drive",
-		artist: "Kas",
-		path: "Kas/Singles/Night Drive.mp3",
-		by: "tour-laptop",
-		here: false,
-		streamed: true,
-		at: NOW - 3400,
-	},
-	{
+		...REMOVED_HERE,
+		why: "missingOnly",
+		onThisDevice: "streamed",
 		audioFp: "removed-4",
-		trackId: 11,
 		title: "Lost Signal",
 		artist: "Kas",
 		path: "Kas/Singles/Lost Signal.mp3",
-		by: "tour-laptop",
-		here: false,
-		streamed: true,
 		at: NOW - 3300,
 	},
 ];
 
-/** The streamed song the fake destination has no file of any more: keeping it is refused. */
+/** The streamed song the fake Remote Library has no file of any more: it cannot be kept. */
 export const STREAMED_REMOVAL_WITHOUT_FILE = "removed-4";
+
+/** Songs removed for everyone: three at once, and one whose file is no longer kept. */
+export const REMOVED_SONGS: RemovedSong[] = [
+	...["Doorway", "Northbound", "Second Wind"].map(
+		(title, i): RemovedSong => ({
+			audioFp: `gone-${i + 1}`,
+			title,
+			artist: "Overmono",
+			path: `Overmono/Singles/${title}.flac`,
+			by: "tour-laptop",
+			here: false,
+			onThisDevice: "nothing",
+			at: NOW - 2 * DAY,
+			deletion: "tour-laptop-1",
+			keptUntil: NOW + 28 * DAY + 60,
+		}),
+	),
+	{
+		audioFp: "gone-9",
+		title: "Old Demo",
+		artist: "Kas",
+		path: "Kas/Demos/Old Demo.mp3",
+		by: "booth-macbook",
+		here: true,
+		onThisDevice: "nothing",
+		at: NOW - 40 * DAY,
+		deletion: "booth-macbook-1",
+		keptUntil: null,
+	},
+];
 
 const pickerFolder = (name: string): FsEntry => ({ name, isDir: true, size: 0, modified: NOW });
 const pickerFile = (name: string, size: number): FsEntry => ({
@@ -885,8 +976,23 @@ export function buildEditHistory(tracks: readonly Track[]): EditHistoryEntry[] {
 		title: track.title,
 		artist: track.artist,
 	});
-	const push = (entry: Omit<EditHistoryEntry, "n">) => out.push({ ...entry, n: 0 });
+	const push = (
+		entry: Omit<EditHistoryEntry, "n" | "setting"> & Partial<Pick<EditHistoryEntry, "setting">>,
+	) => out.push({ setting: null, ...entry, n: 0 });
 	const studioBatch = LIBRARY_CHANGES[0]?.id ?? (NOW - 140) * 1000;
+	push({
+		at: NOW - 2 * DAY,
+		device: STUDIO_DEVICE,
+		kind: "library_setting",
+		item: "key_format",
+		itemName: null,
+		song: null,
+		field: "value",
+		value: "camelot",
+		previous: "musical",
+		batch: LIBRARY_CHANGES[1]?.id ?? (NOW - 2 * DAY) * 1000,
+		setting: { label: "Key notation", from: "Musical", to: "Camelot", tone: "change" },
+	});
 	for (const track of tracks.slice(0, 6)) {
 		push({
 			at: NOW - 140,

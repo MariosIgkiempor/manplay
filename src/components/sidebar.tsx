@@ -1,5 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
+	Archive,
 	Compass,
 	Database,
 	Download,
@@ -8,7 +9,8 @@ import {
 	Music,
 	PanelLeft,
 	Settings,
-	Upload,
+	Usb,
+	Users,
 } from "lucide-react";
 import {
 	createContext,
@@ -26,6 +28,7 @@ import {
 	SidebarLibraryChanges,
 	SidebarRecentlyDeleted,
 } from "#/components/sidebar-deleted.tsx";
+import { SidebarGear } from "#/components/sidebar-gear.tsx";
 import { SidebarHighlight } from "#/components/sidebar-highlight.tsx";
 import { RowCount, SectionLabel } from "#/components/sidebar-parts.tsx";
 import { SidebarPlaylists } from "#/components/sidebar-playlists.tsx";
@@ -39,7 +42,6 @@ import { SidebarSmartPlaylists } from "#/components/sidebar-smart-playlists.tsx"
 import { SidebarSync } from "#/components/sidebar-sync.tsx";
 import { SidebarTagTree } from "#/components/sidebar-tag-tree.tsx";
 import { useTutorialShown } from "#/components/tutorial-entries.tsx";
-import { useSyncProgress } from "#/context/sync-progress-context.ts";
 import {
 	DRAG_SCROLL,
 	DROP_HOLD,
@@ -50,12 +52,13 @@ import {
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { reducedMotion, tripMotion } from "#/lib/motion.ts";
 import { SIDEBAR_TOGGLE_SLOT } from "#/lib/page-layout.ts";
-import { useClashes, useTracks } from "#/lib/queries.ts";
+import { useDevice, useTracks } from "#/lib/queries.ts";
 import { type OrderList, SIDEBAR_GROUPS, type SidebarGroup } from "#/lib/sidebar-order.ts";
 import { useUpdateCheck } from "#/lib/updater.ts";
 import { useOrderedList } from "#/lib/use-ordered-list.ts";
 import { usePaneWidth, useStoredFlag } from "#/lib/use-pane-width.ts";
 import { usePressNavigation } from "#/lib/use-press-navigation.ts";
+import { useRemoteLibrary, useRemoteState } from "#/lib/use-remote-library.ts";
 import { useShortcut, useShortcutHint } from "#/lib/use-shortcuts.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -141,7 +144,16 @@ function NavLink({
 	count,
 	...props
 }: {
-	to: "/" | "/files" | "/import" | "/export" | "/metadata" | "/settings" | "/getting-started";
+	to:
+		| "/"
+		| "/files"
+		| "/remote"
+		| "/backups"
+		| "/import"
+		| "/usb"
+		| "/metadata"
+		| "/settings"
+		| "/getting-started";
 	label: string;
 	icon: ReactNode;
 	/** A dot or pill at the end of the row (on the icon when collapsed). */
@@ -188,24 +200,25 @@ function TutorialRow() {
 	);
 }
 
-/** Folded away, Import and Export are plain icons; otherwise they live in the Sync section. */
-function RailSyncLinks({ syncing }: { syncing: boolean }) {
-	const clashes = (useClashes().data?.length ?? 0) > 0;
+/**
+ * Folded away, the Remote Library, Backups, Import and USB drives are plain icons; otherwise they
+ * live in the Sync and DJ gear sections.
+ */
+function RailPlaceLinks() {
+	const library = useRemoteLibrary();
+	const state = useRemoteState();
+	const { songs } = useDevice();
 	return (
 		<>
-			<NavLink to="/import" label="Import" icon={<Download />} />
 			<NavLink
-				to="/export"
-				label="Export"
-				icon={<Upload />}
-				badge={
-					syncing ? (
-						<span className="ml-auto size-2 animate-pulse rounded-full bg-primary" />
-					) : (
-						clashes && <span className="ml-auto size-2 rounded-full bg-warning" />
-					)
-				}
+				to="/remote"
+				label={library === null ? "Share a library…" : "Remote Library"}
+				icon={<Users />}
+				badge={library && (state.kind === "syncing" || state.kind === "needsYou")}
 			/>
+			{songs === "folder" && <NavLink to="/backups" label="Backups" icon={<Archive />} />}
+			<NavLink to="/import" label="Import" icon={<Download />} />
+			<NavLink to="/usb" label="USB drives" icon={<Usb />} />
 		</>
 	);
 }
@@ -315,7 +328,6 @@ function SidebarToggle({
  * an icon rail with the button in the status bar, by dragging it narrow, or with ⌘\.
  */
 export function Sidebar() {
-	const syncing = useSyncProgress().size > 0;
 	const songCount = useTracks().data?.length;
 	const updateAvailable = useUpdateCheck().data != null;
 	const [width, setWidth] = usePaneWidth({
@@ -362,7 +374,7 @@ export function Sidebar() {
 					<NavLink to="/" label="Library" icon={<Library />} count={songCount} />
 					<NavLink to="/files" label="Files" icon={<FolderTree />} />
 					<NavLink to="/metadata" label="Metadata" icon={<Database />} />
-					{collapsed && <RailSyncLinks syncing={syncing} />}
+					{collapsed && <RailPlaceLinks />}
 				</nav>
 				{collapsed ? (
 					<div className="flex-1" />
@@ -374,6 +386,7 @@ export function Sidebar() {
 						className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1"
 					>
 						<SidebarSync />
+						<SidebarGear />
 						<section {...LIST_GROUP} {...DROP_HOLD} className="mt-4 space-y-0.5">
 							<SectionLabel>Organise</SectionLabel>
 							<OrganiseGroups />

@@ -6,31 +6,44 @@ export const folderParamsSchema = z.object({
 	folderId: z.coerce.number().int().positive().brand<"ImportFolderId">(),
 });
 
-/** `/export/$targetId`: the destination's database id. */
+/** `/backups/$targetId`: the Backup's database id. */
 export const targetParamsSchema = z.object({ targetId: z.coerce.number().int().positive() });
 
-/** The direction a sync review starts ticked in. An unknown one falls back to both ways. */
-const syncModeSchema = z.enum(["both", "pull", "push"]).optional().catch(undefined);
+/** The direction a sync review starts ticked in. */
+const syncModeSchema = z.enum(["both", "pull", "push"]);
 
-/** `/export/$targetId?mode=…`: the direction the destination's review starts in. */
-export const targetSearchSchema = z.object({ mode: syncModeSchema });
+export const REMOTE_TABS = ["sync", "members", "history", "settings"] as const;
+export type RemoteTab = (typeof REMOTE_TABS)[number];
 
 /**
- * `/export/sync?mode=…&ids=…`: one review of several destinations; every destination without
- * `ids`.
+ * `/remote?tab=…&review=…`: the tab shown, and the review of every change opened in a direction.
+ * Without `review` the Sync tab starts with what needs the user.
  */
-export const syncSearchSchema = z.object({
-	mode: syncModeSchema,
-	ids: z.array(z.coerce.number().int().positive()).optional().catch(undefined),
+export const remoteSearchSchema = z.object({
+	tab: z.enum(REMOTE_TABS).optional().catch(undefined),
+	review: syncModeSchema.optional().catch(undefined),
+});
+
+export const SHARE_INTENTS = ["start", "join"] as const;
+/** What someone setting up a Remote Library came to do. */
+export type ShareIntent = (typeof SHARE_INTENTS)[number];
+
+/** `/remote/add?intent=…&service=…`: what to do, then where the library is kept. */
+export const remoteAddSearchSchema = z.object({
+	intent: z.enum(SHARE_INTENTS).catch("start"),
+	service: z.enum(DESTINATION_SERVICES).optional().catch(undefined),
 });
 
 /**
- * `/export/usb?mount=…`: the mount point is a path ("/Volumes/CDJ", "E:\"), so it travels as a
- * search value rather than a path segment. Without one, the drive picked on a phone.
+ * `/usb?mount=…`: the mount point is a path ("/Volumes/CDJ", "E:\"), so it travels as a search
+ * value rather than a path segment. Without one, every drive plugged in, or the drive picked on a
+ * phone.
  */
 export const usbSearchSchema = z.object({ mount: z.string().min(1).optional() });
 
-/** `/export/add?service=…`: without one, the step that picks it. An unknown service falls back. */
+/** `/backups/add?service=…`: without one, the step that picks it. An unknown service falls back. */
 export const addSearchSchema = z.object({
 	service: z.enum(DESTINATION_SERVICES).optional().catch(undefined),
+	/** The folder holds a Backup to restore from, not one to copy to. */
+	restore: z.boolean().optional().catch(undefined),
 });

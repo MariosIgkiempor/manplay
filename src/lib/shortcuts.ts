@@ -332,7 +332,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
 	define("goFiles", "Go to", "app", "Files", ["mod+Digit2"], ANYWHERE),
 	define("goMetadata", "Go to", "app", "Metadata", ["mod+Digit3"], ANYWHERE),
 	define("goImport", "Go to", "app", "Import", ["mod+Digit4"], ANYWHERE),
-	define("goExport", "Go to", "app", "Export", ["mod+Digit5"], ANYWHERE),
+	define("goExport", "Go to", "app", "Remote Library", ["mod+Digit5"], ANYWHERE),
 	define("settings", "Go to", "app", "Settings", ["mod+Comma"], ANYWHERE),
 	define("shortcuts", "Go to", "app", "Every shortcut", ["mod+Slash"], ANYWHERE),
 	define("back", "Go to", "app", "Back", ["mod+BracketLeft"], ANYWHERE),

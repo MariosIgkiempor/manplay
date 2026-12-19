@@ -20,6 +20,18 @@ pub enum Error {
         .0.supported
     )]
     NewerLibrary(crate::db::NewerLibrary),
+    /// The keychain holds no key for the bucket: it was never entered on this device, e.g. the
+    /// destination came with a restored library.
+    #[error(
+        "no access key for this bucket is saved on this device: enter it in the bucket's settings"
+    )]
+    NoCredentials,
+    /// An upload took longer than `sync::patience` lets it.
+    #[error("the destination stopped taking the file")]
+    Stalled,
+    /// An upload that may not replace anything found another file at its place.
+    #[error("another file is already there")]
+    AlreadyThere,
 }
 
 impl Serialize for Error {

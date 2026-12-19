@@ -1,23 +1,26 @@
 import { useIsMutating, useQueries } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { HeaderMenu } from "#/components/header-menu.tsx";
 import { LibraryEmpty, LibraryList, LibrarySortMenu } from "#/components/library-parts.tsx";
 import { Loaded, SongsPlaceholder, TilesPlaceholder } from "#/components/loaded.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
+import { RestoreOnLibrary } from "#/components/restore.tsx";
 import { SearchPalette } from "#/components/search-palette.tsx";
 import { ViewToggle } from "#/components/view-toggle.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
 import { playlistTracks } from "#/lib/api.ts";
 import { groupArtists } from "#/lib/artists.ts";
+import { holdingSongs } from "#/lib/destination-role.ts";
 import { useLibrarySorts } from "#/lib/library-sorts.ts";
 import { PAGE_BODY, PAGE_SECTIONS } from "#/lib/page-layout.ts";
 import {
 	SCAN_KEY,
 	useLibraryRoot,
 	useLibraryView,
+	useRestore,
 	useScan,
 	useSyncTargets,
 	useTracks,
@@ -57,8 +60,10 @@ function Library() {
 
 	const tracks = useTracks();
 	const targets = useSyncTargets();
-	const targetCount = targets.data?.length ?? 0;
+	const targetCount = holdingSongs(targets.data ?? []).length;
 	const root = useLibraryRoot();
+	const navigate = useNavigate();
+	const restoring = (useRestore().data?.restore ?? null) !== null;
 	const scan = useScan();
 	// Also true while the automatic launch-time rescan is running.
 	const scanning = useIsMutating({ mutationKey: SCAN_KEY }) > 0;
@@ -121,6 +126,11 @@ function Library() {
 				}
 			/>
 			<div className={cn(PAGE_SECTIONS, PAGE_BODY)}>
+				<RestoreOnLibrary
+					onOpenTarget={(targetId) =>
+						void navigate({ to: "/backups/$targetId", params: { targetId } })
+					}
+				/>
 				<Loaded
 					queries={[tracks, root]}
 					what="your library"
@@ -133,12 +143,13 @@ function Library() {
 					}
 				>
 					{() =>
-						libraryEmpty ? (
+						libraryEmpty && restoring ? null : libraryEmpty ? (
 							<LibraryEmpty
 								hasRoot={hasRoot}
 								scanning={scanning}
 								onPick={() => scan.mutate("pick")}
 								onRescan={() => scan.mutate("saved")}
+								onRestore={() => void navigate({ to: "/backups/add", search: { restore: true } })}
 							/>
 						) : (
 							<LibraryList

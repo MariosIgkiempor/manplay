@@ -6,7 +6,7 @@ Maintained source for verifying manplay's UI in the harness. Pick the feature fi
 
 - `pnpm harness start`, then `.claude/skills/verify-manplay/doctor.sh` prints `OK`.
 - Scenario `full` (default). Fresh page: `pnpm harness goto /`.
-- Ids below are the `full` scenario's: playlist 1 "Friday Warm-up", destination 1 "DJ Library".
+- Ids below are the `full` scenario's: playlist 1 "Friday Warm-up", Remote Library 1 "DJ Library", Backup 2 "manplay-backup".
 
 ## Driving conventions
 
@@ -27,5 +27,5 @@ Each file: H1, one paragraph, then H2s `Sub-features`, `How to get to it (user P
 
 - [Library browse and search](./library-search.md) tabs Albums/Songs/Artists and page search.
 - [Playlist](./playlist.md) song list, tag chips, who-has-it switch.
-- [Export destinations](./export-destinations.md) destination list, sync buttons, page tabs.
+- [Remote Library and Backups](./remote-and-backups.md) the shared library, its tabs, starting and joining, Backups.
 - [Settings](./settings.md) section tabs.

@@ -17,6 +17,7 @@ export const CHAPTER_IDS = [
 	"analyse",
 	"grid",
 	"backUp",
+	"share",
 	"export",
 ] as const;
 
@@ -57,7 +58,12 @@ export const CHAPTERS: readonly Chapter[] = [
 		purpose: "BPM, key, beat grid and waveform, on this computer.",
 	},
 	{ id: "grid", title: "Fix the grid", purpose: "Beat 1 on the kick, cues on the drop." },
-	{ id: "backUp", title: "Back it up", purpose: "Your own server or R2. Nothing goes unreviewed." },
+	{ id: "backUp", title: "Back it up", purpose: "Your own server or R2. It copies on its own." },
+	{
+		id: "share",
+		title: "Share it",
+		purpose: "One library on every device. A song deleted by mistake comes back.",
+	},
 	{
 		id: "export",
 		title: "Take it to the gig",
@@ -90,6 +96,8 @@ export interface LibraryFacts {
 	/** Smart playlists with at least one rule: a new one starts empty. */
 	smartPlaylistsWithRules: ItemCount;
 	finishedSyncRuns: RunCount;
+	/** Whether this device is in a Remote Library kept on a server or in a bucket. */
+	inRemoteLibrary: boolean;
 	/** Drives plugged in now. */
 	usbDrives: ItemCount;
 	/** Plugged-in drives something has been exported to. */

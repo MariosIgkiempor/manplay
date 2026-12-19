@@ -65,6 +65,21 @@ pub fn device_of(clock: &str) -> Option<&str> {
     clock.splitn(3, '-').nth(2)
 }
 
+/// Whether `later` is the stamp its device made right after `earlier`: the two were written as one
+/// edit.
+pub fn follows(later: &str, earlier: &str) -> bool {
+    let (Some((ms, counter)), Some((ms_before, counter_before))) = (parse(later), parse(earlier))
+    else {
+        return false;
+    };
+    let next = if counter_before >= MAX_COUNTER {
+        (ms_before + 1, 0)
+    } else {
+        (ms_before, counter_before + 1)
+    };
+    device_of(later) == device_of(earlier) && (ms, counter) == next
+}
+
 /// The prefix of a clock string for `ms`: a clock sorts before it exactly when it is older.
 pub fn before_ms(ms: i64) -> String {
     format!("{ms:015}")

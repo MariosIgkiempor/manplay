@@ -303,7 +303,7 @@ pub fn rename(root: &Path, path: &Path, new_name: &str) -> Result<PathBuf, Error
 pub fn move_into(root: &Path, paths: &[PathBuf], dest: &Path) -> Result<Vec<PathBuf>, Error> {
     let dest = inside(root, dest)?;
     if !dest.is_dir() {
-        return Err(err("destination is not a folder"));
+        return Err(err("that is not a folder"));
     }
     let root = root.canonicalize()?;
     let mut plan: Vec<(PathBuf, PathBuf)> = Vec::new();
@@ -325,7 +325,7 @@ pub fn move_into(root: &Path, paths: &[PathBuf], dest: &Path) -> Result<Vec<Path
         }
         if to.symlink_metadata().is_ok() || plan.iter().any(|(_, t)| *t == to) {
             return Err(err(format!(
-                "“{}” already exists in the destination",
+                "“{}” already exists there",
                 name.to_string_lossy()
             )));
         }
@@ -392,7 +392,7 @@ fn copy_tree(from: &Path, to: &Path) -> Result<(), Error> {
 pub fn copy_into(root: &Path, paths: &[PathBuf], dest: &Path) -> Result<Vec<PathBuf>, Error> {
     let dest = inside(root, dest)?;
     if !dest.is_dir() {
-        return Err(err("destination is not a folder"));
+        return Err(err("that is not a folder"));
     }
     let root = root.canonicalize()?;
     let mut sources = Vec::new();
@@ -438,6 +438,37 @@ pub fn trash(root: &Path, paths: &[PathBuf]) -> Result<(), Error> {
         resolved.push(from);
     }
     crate::recycle::delete_all(resolved).map_err(|e| err(format!("could not move to Trash: {e}")))
+}
+
+/// What the system Trash did with one file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Took {
+    Gone,
+    /// It stays where it is; what the Trash said.
+    Refused(String),
+    /// The library folder went away meanwhile (a drive that was unplugged), so nothing can be said.
+    Unknown,
+}
+
+/// Moves one file of the library folder to the system Trash for a removal nobody is looking at,
+/// and looks whether it went: on Windows a file the Recycle Bin skips is no error.
+pub fn trash_unattended(root: &Path, file: &Path) -> Took {
+    let tried = root
+        .canonicalize()
+        .map_err(Error::from)
+        .and_then(|root| inside(&root, file))
+        .map_err(|e| e.to_string())
+        .and_then(|file| crate::recycle::delete_unattended(&file));
+    let still_there = file.symlink_metadata().is_ok();
+    // Looked at after the file: one on a drive that went away meanwhile only seems to be gone.
+    if !root.is_dir() {
+        return Took::Unknown;
+    }
+    match (still_there, tried) {
+        (false, _) => Took::Gone,
+        (true, Err(said)) => Took::Refused(said),
+        (true, Ok(())) => Took::Refused("the file is still there".to_owned()),
+    }
 }
 
 #[cfg(test)]

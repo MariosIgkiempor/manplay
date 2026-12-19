@@ -499,7 +499,12 @@ async fn leaving_keeps_the_cues_and_joining_again_asks_nothing_new() {
         .expect("lock")
         .query_row("SELECT id FROM sync_targets", params![], |r| r.get(0))
         .expect("target");
-    db::set_target_libsync(&mut b.lock().expect("lock"), id, true).expect("join again");
+    db::set_target_role(
+        &mut b.lock().expect("lock"),
+        id,
+        db::TargetRole::RemoteLibrary,
+    )
+    .expect("join again");
     sync(&b, &store).await;
     assert_eq!(copies(&b), 0);
 }

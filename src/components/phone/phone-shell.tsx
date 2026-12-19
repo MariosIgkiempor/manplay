@@ -6,7 +6,6 @@ import { PhonePlayer } from "#/components/phone/phone-player.tsx";
 import { PhoneSetup } from "#/components/phone/phone-setup.tsx";
 import { PhoneUndo } from "#/components/phone/phone-undo.tsx";
 import { useCurrentTrack } from "#/components/player-bar.tsx";
-import { SyncRequests } from "#/components/sync-flow.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { SplitSlotContext } from "#/context/split-slot.ts";
 import { GROW_LAYER_ATTRIBUTE } from "#/lib/grow-card.ts";
@@ -128,7 +127,6 @@ export function PhoneShell({ children }: { children: ReactNode }) {
 					>
 						{unset ? <PhoneSetup /> : children}
 					</div>
-					<SyncRequests />
 					<div ref={setSplitSlot} className="contents" />
 					<div className="contents" inert={playerOpen}>
 						<PhoneDetail />

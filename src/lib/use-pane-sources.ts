@@ -16,7 +16,7 @@ export function usePaneSources(first: number | undefined, second: number | null)
 			return "Library";
 		}
 		const t = destinations?.find((x) => x.id === source.id);
-		return t ? [t.machine, ...t.path].join(" / ") : "destination";
+		return t ? [t.machine, ...t.path].join(" / ") : "Removed folder";
 	};
 	const sources: [PaneSource, PaneSource] = [pick(first), pick(second)];
 	return { sources, nameOf };

@@ -30,7 +30,7 @@ impl TryFrom<Vec<String>> for RemotePath {
         if safe_rel(&segments) {
             Ok(Self(segments))
         } else {
-            Err(format!("not a path on the destination: {segments:?}"))
+            Err(format!("not a path in the folder: {segments:?}"))
         }
     }
 }
@@ -101,6 +101,10 @@ pub type Ignores = HashMap<TargetId, IgnoreList>;
 impl IgnoreList {
     pub fn new(rules: Vec<IgnoreRule>) -> Self {
         Self { rules }
+    }
+
+    pub fn rules(&self) -> &[IgnoreRule] {
+        &self.rules
     }
 
     pub fn covers(&self, rel: &[String]) -> bool {
@@ -283,6 +287,7 @@ mod tests {
                 version: None,
             },
             other_format: None,
+            handling: None,
         }
     }
 
@@ -296,8 +301,9 @@ mod tests {
             tailnet: "tailnet".to_owned(),
             machine: "machine".to_owned(),
             path: Vec::new(),
+            service: crate::db::TargetService::parse("tailnet", "machine"),
             synced_tracks: 0,
-            libsync: false,
+            role: Some(crate::db::TargetRole::Backup),
             library_name: None,
         };
         let mut plan = TargetPlan::failed(&target, String::new());

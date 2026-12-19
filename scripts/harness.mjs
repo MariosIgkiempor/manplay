@@ -51,12 +51,16 @@ const TOUR = [
 	["import", "/import"],
 	["import-downloads", "/import/1"],
 	["import-itunes", "/import/2"],
-	["export", "/export"],
-	["export-add", "/export/add"],
-	["export-sync-folder", "/export/1"],
-	["export-r2", "/export/2"],
-	["export-rekordbox", "/export/rekordbox"],
-	["export-usb", "/export/usb?mount=%2FVolumes%2FDJ%20STICK"],
+	["remote", "/remote"],
+	["remote-review", "/remote?review=both"],
+	["remote-members", "/remote?tab=members"],
+	["remote-history", "/remote?tab=history"],
+	["remote-settings", "/remote?tab=settings"],
+	["backups", "/backups"],
+	["backup", "/backups/2"],
+	["backup-add", "/backups/add"],
+	["usb", "/usb?mount=%2FVolumes%2FDJ%20STICK"],
+	["rekordbox", "/rekordbox"],
 	["deleted", "/deleted"],
 	["changes", "/changes"],
 	["settings", "/settings"],
@@ -81,7 +85,7 @@ const USAGE = `manplay harness: the app in a headless browser, on a fake backend
   pnpm harness eval <javascript>           runs in the page, prints the result as JSON
   pnpm harness errors                      console errors and commands the fake backend lacks
   pnpm harness resize <width> <height>
-  pnpm harness scenario <full|empty|large> restart the app from another set of data
+  pnpm harness scenario <full|empty|large|restored> restart the app from another set of data
   pnpm harness emit <event> <json>         send a backend event, e.g. sync-progress
 
 Selectors are Playwright's: text=Settings, role=button[name="Sync"], or CSS.

@@ -15,7 +15,7 @@ function usePageKeys() {
 	useShortcut("goFiles", () => void navigate({ to: "/files" }));
 	useShortcut("goMetadata", () => void navigate({ to: "/metadata" }));
 	useShortcut("goImport", () => void navigate({ to: "/import" }));
-	useShortcut("goExport", () => void navigate({ to: "/export" }));
+	useShortcut("goExport", () => void navigate({ to: "/remote" }));
 	useShortcut("settings", () => void navigate({ to: "/settings" }));
 	useShortcut(
 		"shortcuts",

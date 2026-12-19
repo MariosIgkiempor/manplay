@@ -28,11 +28,15 @@ pub struct Owner {
     pub name: String,
 }
 
-const LOCK_FILE: &str = "sync.lock";
+pub(crate) const LOCK_FILE: &str = "sync.lock";
 /// How long a lock holds without being renewed. Renewed every [`RENEW_EVERY`], so it also absorbs
 /// a few minutes of clock difference between devices.
 const LEASE_SECS: UnixSeconds = 5 * 60;
 const RENEW_EVERY: Duration = Duration::from_secs(60);
+/// How long to wait for another device that is writing. Devices send their songs on their own, a
+/// minute at a time with a pause between (`auto_files`), so one that asks gets its turn.
+const PATIENCE: Duration = Duration::from_secs(90);
+const LOOK_AGAIN: Duration = Duration::from_secs(2);
 
 /// What `sync.lock` holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,8 +136,36 @@ pub struct Held {
     device: DeviceId,
 }
 
-/// Takes the destination's lock, or fails with who holds it.
+/// Why a lock was not taken.
+enum Refused {
+    /// Another device holds it, as a sentence for the user.
+    Busy(String),
+    Failed(Error),
+}
+
+impl From<Error> for Refused {
+    fn from(e: Error) -> Self {
+        Self::Failed(e)
+    }
+}
+
+/// Takes the destination's lock, waiting up to [`PATIENCE`] for another device to give it back,
+/// or fails with who holds it.
 pub async fn acquire(client: &Client, target: &SyncTarget, owner: &Owner) -> Result<Held, Error> {
+    let asked = std::time::Instant::now();
+    loop {
+        match try_acquire(client, target, owner).await {
+            Ok(held) => return Ok(held),
+            Err(Refused::Busy(_)) if asked.elapsed() < PATIENCE => {
+                tokio::time::sleep(LOOK_AGAIN).await;
+            }
+            Err(Refused::Busy(message)) => return Err(Error::Msg(message)),
+            Err(Refused::Failed(e)) => return Err(e),
+        }
+    }
+}
+
+async fn try_acquire(client: &Client, target: &SyncTarget, owner: &Owner) -> Result<Held, Refused> {
     let backend = Backend::for_target(client, target)?;
     let path = lock_path(target);
     backend.mkdir(&path[..path.len() - 1]).await?;
@@ -144,11 +176,11 @@ pub async fn acquire(client: &Client, target: &SyncTarget, owner: &Owner) -> Res
         let found = read(&backend, &path, &tmp).await?;
         match standing(&found, &owner.device, now) {
             Standing::Busy { name, expires_at } => {
-                return Err(Error::Msg(busy_message(
+                return Err(Refused::Busy(busy_message(
                     &name,
                     expires_at,
                     now,
-                    "this destination",
+                    "this folder",
                 )));
             }
             Standing::Ours | Standing::Stale => backend.delete(&path).await?,
@@ -170,8 +202,8 @@ pub async fn acquire(client: &Client, target: &SyncTarget, owner: &Owner) -> Res
             });
         }
     }
-    Err(Error::Msg(
-        "Another device is syncing with this destination. Try again when it finishes.".to_owned(),
+    Err(Refused::Busy(
+        "Another device is syncing with this folder. Try again when it finishes.".to_owned(),
     ))
 }
 
@@ -433,7 +465,7 @@ mod tests {
     #[test]
     fn busy_message_rounds_up_to_whole_minutes() {
         for (left, minutes) in [(0, 1), (1, 1), (60, 1), (61, 2), (300, 5)] {
-            let msg = busy_message("Studio", 1_000 + left, 1_000, "this destination");
+            let msg = busy_message("Studio", 1_000 + left, 1_000, "this folder");
             assert!(
                 msg.contains(&format!("within {minutes} min")),
                 "{left}s: {msg}"

@@ -21,8 +21,9 @@ a sync finishes), so the demo walks the same path a real user does.
 | 4b | Tag fast | The "No tags" search pill, paint mode, tagging while listening, a tag key | Songs list, sidebar tag menu, tagging strip | a song tagged with its key |
 | 5 | Analyse | BPM, key, beat grid, waveform, cues, computed locally; progress in the status bar | analysis settings, job pills | analysis job finished |
 | 6 | Fix the grid | Check a song's downbeat, nudge the grid, set cues | song card → grid editor, cue pads | one grid saved |
-| 7 | Back it up | A destination (WebDAV over Tailscale, or R2); shared library; review before anything is deleted; History and Undo | `/export/add`, `/export/$id`, `/changes`, `/history` | first sync done |
-| 8 | Take it to the gig | USB for Pioneer/Serato/VirtualDJ/Gemini, or rekordbox XML; play from the player bar | `/export/usb`, `/export/rekordbox` | first export |
+| 7 | Back it up | A Backup (WebDAV over Tailscale, or R2) that copies on its own; History and Undo | `/backups/add`, `/backups/$id`, `/changes`, `/history` | first sync done |
+| 7b | Share it | A Remote Library every device syncs with on its own; a song deleted in the app leaves every device and comes back with Restore for everyone | `/remote`, `/remote/add`, `/files`, `/deleted` | a removed song restored |
+| 8 | Take it to the gig | USB for Pioneer/Serato/VirtualDJ/Gemini, or rekordbox XML; play from the player bar | `/usb`, `/rekordbox` | first export |
 
 ## Constraints from the codebase rules
 
@@ -77,8 +78,9 @@ One line of text, one thing to press. The card grows out of that control; the ap
 | 5 | Work out BPM, key and the grid. | Analyze | A pill in the status bar counts down; BPM and key fill in row by row |
 | 6 | Is beat 1 on the kick? | Metronome in the grid editor | Clicks play over the song; if late, press "Make the playhead beat 1 of a bar" |
 | 6b | Mark the drop. | Hot cue A | A coloured marker lands on the waveform |
-| 7 | Back up to your own server or R2. | Add destination | Before anything copies, the review lists every change |
+| 7 | Back up to your own server or R2. | New Backup | It copies on its own and never changes the library |
 | 7b | Nothing is lost. | History | Each edit with its old value and Undo |
+| 7c | One library on every device. | Start a library | The songs upload on their own; a deleted song leaves every device and is restored for everyone |
 | 8 | Ready for the booth. | USB export with a drive in | Choose players; the drive fills; eject |
 
 Demo: the fake backend gives each "what happens" a real response (import adds songs, analysis
@@ -105,8 +107,8 @@ fills values over a few seconds, the drive shows its files).
 
 ## Index, progress and chapter ends (2026-12-10)
 
-- **Index:** Getting started lists the chapters (nine since Tag fast), with a progress bar and
-  "N of 9 chapters done". Each built chapter has Start (or Again once done); the rest say Soon.
+- **Index:** Getting started lists the chapters (ten since Share it), with a progress bar and
+  "N of 10 chapters done". Each built chapter has Start (or Again once done); the rest say Soon.
   The header button continues at the first chapter not done yet.
 - **Progress:** `done` and `seen` chapters in `manplay.tutorial` (localStorage, this device).
   Chapters finished since the index was last open tick in one after another as it opens.
@@ -263,36 +265,62 @@ start with the first song's grid edited and a cue on pad A (`gridFixedLibrary`).
 
 ### 7. Back it up (built)
 
-Starts on Export, with no destination (the sandbox hides the rekordbox file the other scenarios
-have; the USB stick stays for chapter 8). The real flow after adding a Tailscale folder has a
-"shared library?" question; the made-up destination is already part of the library, so it is
-skipped and the pull check ("folder empty") follows, which got its own step.
+Starts on Backups, with none yet (the sandbox hides the rekordbox file the other scenarios have;
+the USB stick stays for chapter 8). **New Backup** already says what the folder is for, so nothing
+asks again: the copy starts as the folder is added, and the Backup's page shows it.
 
 | Step | Light up | Card | Moves on | Backend |
 |---|---|---|---|---|
-| add | + on Export in the sidebar (`destination-add`) | "A copy somewhere safe. Add a destination." | press | `list_sync_targets` is empty |
-| kind | Tailscale folder (`destination-tailscale`) | "Your own server, over Tailscale. R2 works too." | press | ok |
+| add | + on Backups in the sidebar (`backup-add`) | "A copy somewhere safe. Add a Backup." | press | `list_sync_targets` is empty |
+| kind | Tailscale folder (`service-tailscale`) | "Your own server, over Tailscale. R2 works too." | press | ok |
 | machine | The first online machine that is not this one (`tailscale-machine`) | "Pick the machine that holds the folder." | press | `tailscale_status` |
 | folder | The first folder on it (`tailscale-folder`) | "And the folder on it." | press | `drive_list` |
-| addFolder | Sync to this folder (`tailscale-add`) | "Nothing is copied yet." | press | `add_sync_target` adds `studio-nas / Music` |
-| pulled | Done on the pull check (`pull-done`) | "Songs already there are offered first. This folder is empty." | press | `sync_scan` has nothing to pull |
-| review | Sync N changes (`sync-run`) | "Every change is listed before it happens. Send them." | `finishedSyncRuns > 0` | `sync_scan` lists an upload per song; `sync_apply` sends them |
+| addFolder | Use this folder (`tailscale-add`) | "The first copy starts at once. Nothing there ever changes your library." | press | `add_sync_target`, then `choose_backup` |
+| copied | How the Backup stands (`backup-state`) | "It copies on its own from now on. Keep working meanwhile." | `finishedSyncRuns > 0` | `backup_views` |
 | history | History in the sidebar (`history-link`) | "Every edit, with the old value. Open History." | the page opens (`path = /history`) | `edit_history` |
 
-The harness sends the songs over about four seconds (`createSyncDriver` in `install.ts`) with the
-`sync-progress` events the real backend sends, so the status bar's pill and the Sync page's
-meter fill; the run is written to the history just before the last event, and every song's
-`syncedCount` turns 1. History is built from what the chapters did (`fake-history.ts`: the
-clean-up's tag fixes with their old values, the tag, the playlist, the smart playlist, the
-grid), not from the made-up library's. Later chapters start with the destination, one finished
+The harness copies the songs over a short time (`createBackupDriver` in `install.ts`) with the
+events the real backend sends, so the status bar's pill and the page fill; the run is written to
+the history at the end, and every song's `syncedCount` turns 1. History is built from what the
+chapters did (`fake-history.ts`: the clean-up's tag fixes with their old values, the tag, the
+playlist, the smart playlist, the
+grid), not from the made-up library's. Later chapters start with the Backup, one finished
 run and every song sent (`backedUpLibrary`).
+
+### 7b. Share it (built)
+
+A chapter of its own after Back it up (`share`), so the index reads ten chapters. Starts on the
+Remote Library's page outside a library: the sandbox is in none until this chapter, as on a first
+launch, and the chapters before it never needed one. The made-up server lists two folders and
+leaves out the ones in use, the empty one first (`drive_list`), so the Backup takes "Backups" and
+the library "Music", each the first folder lit.
+
+| Step | Light up | Card | Moves on | Backend |
+|---|---|---|---|---|
+| start | Start a library (`remote-start`) | "One library on every device you own. Start one." | press | `libsync_home` is none |
+| kind | Tailscale folder (`service-tailscale`) | "The same server will do. A Backup's folder is never shared." | press | ok |
+| machine | The first online machine (`tailscale-machine`) | "The same machine." | press | `tailscale_status` |
+| folder | The folder left (`tailscale-folder`) | "A folder of its own." | press | `drive_list` |
+| addFolder | Use this folder (`tailscale-add`) | "Nothing is written yet. You see what is there first." | press | `add_sync_target`; `libsync_inspect` finds no library; `sync_scan` counts every song as an upload |
+| begin | Start a library, in the question (`library-start`) | "Empty, so a library starts here. Your songs upload on their own." | `inRemoteLibrary` | `libsync_join` |
+| pick | The first folder on Files (`file-row`) | "Now delete something. Pick a folder of songs." | press | `fs_list` |
+| trash | The bin in the toolbar (`file-trash`) | "To the Trash." | press | ok |
+| sure | Remove for everyone (`remove-confirm`) | "It leaves every device, so it asks first. Say yes." | fewer songs than at the step's start | `fs_trash` notes the removed songs |
+| deleted | Recently deleted in the sidebar (`deleted-link`) | "Kept for 30 days. Open Recently deleted." | the page opens (`path = /deleted`) | `list_removed_songs` |
+| restore | Restore for everyone (`restore-everyone`) | "Back in the library, on every device." | more songs than at the step's start | `restore_removed_songs` |
+
+`inRemoteLibrary` is a fact (`libsync_home` is a folder on a server or a bucket). The question
+before a delete carries its own name for the tutorial (`ConfirmQuestion.confirmTour`), as
+`ConfirmButton` does. The harness does not move the songs over time here: the page reads in sync
+once the library is started. Later chapters start in the library, with every song on both the
+Backup and the Remote Library (`sharedLibrary`).
 
 ### 8. Take it to the gig (built)
 
-Starts on Export with the destination from chapter 7 and DJ STICK plugged in and empty (the
+Starts on USB drives with the Backup from chapter 7, the Remote Library from 7b and DJ STICK plugged in and empty (the
 sandbox's stick holds nothing until the chapter's export). The export opens in the side panel
 (`UsbExportPanel`), so the steps after "open" light controls inside it. The last chapter: its
-done card shows `TOUR_END`, and the index then reads "9 of 9 chapters done".
+done card shows `TOUR_END`, and the index then reads "10 of 10 chapters done".
 
 | Step | Light up | Card | Moves on | Backend |
 |---|---|---|---|---|

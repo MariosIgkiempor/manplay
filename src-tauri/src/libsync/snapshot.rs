@@ -23,6 +23,7 @@ use super::apply::{self, apply_ops};
 use super::brake;
 use super::entities;
 use super::ops::{F_DELETE, F_MERGE, F_PRESENT, F_RULES, FORMAT, Op};
+use super::prune::{SafeToPrune, UnixMillis};
 use super::remote::ChunkStore;
 use super::state;
 use super::{clock, write};
@@ -109,7 +110,7 @@ pub fn decode(bytes: &[u8]) -> Result<Loaded, Error> {
         .map_err(|e| Error::Msg(format!("snapshot header: {e}")))?;
     if header.v > SNAPSHOT_FORMAT {
         return Err(Error::Msg(
-            "A snapshot on the destination was written by a newer manplay. Update to read it."
+            "A snapshot there was written by a newer manplay. Update to read it."
                 .into(),
         ));
     }
@@ -201,9 +202,9 @@ fn follow_merges(conn: &Connection, mut rules: Value) -> Result<Value, Error> {
 /// The ops of a snapshot: every register this device holds, except what has aged out. Tombstones
 /// (`_delete`, `_merge`) and removed memberships older than `TOMBSTONE_MS` go, with everything
 /// else the entity had, so nothing is left to bring it back. Ops of kinds this build does not
-/// know, and ops from a newer format, are carried over untouched.
-pub fn build(conn: &Connection, now_ms: i64) -> Result<Vec<Op>, Error> {
-    let old = clock::before_ms(now_ms - TOMBSTONE_MS);
+/// know, and ops from a newer format, are carried over untouched. `horizon_ms` is when that was.
+pub fn build(conn: &Connection, horizon_ms: UnixMillis) -> Result<Vec<Op>, Error> {
+    let old = clock::before_ms(horizon_ms);
     let mut gone: HashSet<(String, String)> = HashSet::new();
     let mut gone_parents: HashSet<(&str, String)> = HashSet::new();
     {
@@ -320,15 +321,17 @@ pub struct Draft {
     pub ops: Vec<Op>,
 }
 
-/// Builds this device's snapshot from what it holds, stamping it with a fresh clock.
-pub fn draft(conn: &mut Connection, now_ms: i64) -> Result<Draft, Error> {
+/// Builds this device's snapshot from what it holds, stamping it with a fresh clock. Without
+/// `safe` nothing ages out of it, and no device is told it was away too long.
+pub fn draft(conn: &mut Connection, safe: Option<&SafeToPrune>) -> Result<Draft, Error> {
+    let horizon = safe.map_or(0, |safe| safe.now_ms() - TOMBSTONE_MS);
     let tx = conn.transaction()?;
     let covers = cursors(&tx)?;
     let me = write::device_id(&tx)?;
     let mut hlc = clock::load(&tx)?;
     let (ms, counter) = hlc.tick(clock::now_ms());
     clock::save(&tx, hlc)?;
-    let ops = build(&tx, now_ms)?;
+    let ops = build(&tx, horizon)?;
     tx.commit()?;
     Ok(Draft {
         header: Header {
@@ -336,7 +339,7 @@ pub fn draft(conn: &mut Connection, now_ms: i64) -> Result<Draft, Error> {
             format: FORMAT,
             covers,
             clock: clock::format(ms, counter, &me),
-            horizon: now_ms - TOMBSTONE_MS,
+            horizon,
         },
         ops,
     })
@@ -360,18 +363,19 @@ pub async fn write<S: ChunkStore>(store: &S, draft: &Draft) -> Result<(), Error>
 fn apply_loaded(conn: &Connection, loaded: &Loaded, stale: bool) -> Result<(), Error> {
     let horizon = clock::before_ms(loaded.header.horizon);
     if stale {
-        // What this device wrote about its files (where they are, their tags) and its cues is kept
-        // and sent: nothing there is a deletion that could come back, and dropping it would let
-        // the snapshot's older word be written over them.
+        // What this device wrote about its files (where they are, their tags), its cues and the
+        // library's settings is kept and sent: nothing there is a deletion that could come back,
+        // and dropping it would let the snapshot's older word be written over them. A seed of the
+        // settings has an early clock and would otherwise always go.
         conn.execute(
             "DELETE FROM op_state WHERE clock IN
                  (SELECT clock FROM oplog WHERE uploaded = 0 AND clock < ?1
-                    AND e NOT IN ('file', 'song_tags', 'cues'))",
+                    AND e NOT IN ('file', 'song_tags', 'cues', 'library_setting'))",
             params![horizon],
         )?;
         conn.execute(
             "DELETE FROM oplog WHERE uploaded = 0 AND clock < ?1
-               AND e NOT IN ('file', 'song_tags', 'cues')",
+               AND e NOT IN ('file', 'song_tags', 'cues', 'library_setting')",
             params![horizon],
         )?;
     }
@@ -409,7 +413,8 @@ fn forget_aged_out(conn: &Connection, loaded: &Loaded, horizon: &str) -> Result<
         }
     }
     conn.execute(
-        "DELETE FROM op_state WHERE clock < ?1 AND e NOT IN ('file', 'song_tags', 'cues')
+        "DELETE FROM op_state WHERE clock < ?1
+           AND e NOT IN ('file', 'song_tags', 'cues', 'library_setting')
            AND NOT EXISTS
              (SELECT 1 FROM snapshot_keys k
               WHERE k.e = op_state.e AND k.id = op_state.id AND k.f = op_state.f)",

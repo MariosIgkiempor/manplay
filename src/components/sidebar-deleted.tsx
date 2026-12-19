@@ -7,7 +7,7 @@ import {
 	useEditHistoryDevices,
 	useFileRemovals,
 	useLibrarySyncStatus,
-	useRecentlyDeleted,
+	useRecentlyDeletedCount,
 	useSharingOn,
 } from "#/lib/queries.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
@@ -15,13 +15,18 @@ import { tourTarget } from "#/lib/tutorial-script.ts";
 /** Under Organise while the library is shared: what was deleted lately, with Restore. */
 export function SidebarRecentlyDeleted() {
 	const active = !!useRowMatch()({ to: "/deleted" });
-	const count = useRecentlyDeleted().data?.length ?? 0;
+	const count = useRecentlyDeletedCount();
 	if (!useSharingOn()) {
 		return null;
 	}
 	return (
 		<div className={rowClass(active)}>
-			<Link to="/deleted" className={rowBase} {...pageRow("Recently deleted")}>
+			<Link
+				to="/deleted"
+				className={rowBase}
+				{...pageRow("Recently deleted")}
+				{...tourTarget("deleted-link")}
+			>
 				<span className="[&_svg]:size-4">
 					<History />
 				</span>

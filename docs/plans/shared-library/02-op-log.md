@@ -33,8 +33,8 @@ One JSON object per line:
 | `v` | op format version |
 | `clock` | hybrid logical clock: UTC ms (15 digits, zero-padded), counter (4 digits), device ID. Compares as a string. |
 | `dev` | writer |
-| `e` | entity: `tag`, `playlist`, `playlist_track`, `track_tag`, `smart_playlist`, `tag_custom`, `analysis` |
-| `id` | entity key: `uid`; memberships `<parent uid>/<audio_fp>`; `tag_custom` `<field>/<value>`; `analysis` `<audio_fp>` |
+| `e` | entity: `tag`, `playlist`, `playlist_track`, `track_tag`, `smart_playlist`, `tag_custom`, `analysis`, `library_setting` (format 3, `libsync/settings.rs`) |
+| `id` | entity key: `uid`; memberships `<parent uid>/<audio_fp>`; `tag_custom` `<field>/<value>`; `analysis` `<audio_fp>`; `library_setting` the setting (`key_format`, `replace_edits`, `default_scope`, field `value`) or an ignored path `ignored/<file\|folder>/<segments>` (field `present`) |
 | `f` | field, or `_delete`, `_merge` |
 | `val` | new value (JSON) |
 

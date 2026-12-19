@@ -35,10 +35,10 @@ export function DeleteGuard({
 			{drastic && (
 				<p
 					className="flex items-center gap-1.5 font-medium text-destructive"
-					data-hint="Deletes over half the destination. Right folder?"
+					data-hint="Deletes over half the files there. Right folder?"
 				>
 					<ShieldAlert className="size-4 shrink-0" />
-					Over half the destination
+					Over half the files there
 				</p>
 			)}
 			<label className="flex cursor-pointer items-center gap-2 whitespace-nowrap">

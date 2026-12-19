@@ -189,7 +189,7 @@ export function OutcomeSummary({
 	destinations: readonly OutcomeDestination[];
 }) {
 	const names = destinations.map((d) => d.name);
-	const from = names.length === 1 ? names[0] : "your destinations";
+	const from = names.length === 1 ? names[0] : "your Remote Library";
 	const sharing = destinations.filter((d) => d.sharesLibrary).map((d) => d.name);
 	const questions = outcome.questions.length;
 	const left = outcome.leftAlone.length;
@@ -242,7 +242,7 @@ export function OutcomeSummary({
 			)}
 			{sharing.length > 0 && (
 				<p className="text-muted-foreground text-xs leading-5">
-					Playlists, tags and analysis sync with {joined(sharing)} on their own. See{" "}
+					Songs, playlists, tags and analysis sync with {joined(sharing)} on their own. See{" "}
 					<Link to="/changes" className="underline underline-offset-2 hover:text-foreground">
 						Changes
 					</Link>
@@ -793,7 +793,7 @@ export function OutcomeBreakdown({
 			<PlaceBlock
 				place="here"
 				title="Your library"
-				from={`from ${multi ? "your destinations" : (names[0] ?? "")}`}
+				from={`from ${multi ? "your Remote Library" : (names[0] ?? "")}`}
 				lines={linesFor(outcome.lines, "here")}
 				targetId={null}
 				destinationOf={destinationOf}
@@ -819,7 +819,7 @@ export function OutcomeBreakdown({
 				<Aside
 					anchor={LEFT_ANCHOR}
 					tone="plain"
-					title={`Only on ${multi ? "your destinations" : names[0]}, left there`}
+					title={`Only on ${multi ? "your Remote Library" : names[0]}, left there`}
 				>
 					{outcome.leftAlone.map((f) => {
 						const d = byId.get(f.targetId);

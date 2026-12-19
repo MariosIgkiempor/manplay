@@ -1,7 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import type { EventCallback } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import type { ApplySummary, UsbExportProgress } from "#/lib/api.ts";
+import type { BackupStatus, RestoreState, UsbExportProgress } from "#/lib/api.ts";
 import { type Backend, replaceBackend } from "#/lib/backend.ts";
 import type { ChapterId } from "#/lib/tutorial.ts";
 import { exportSteps } from "#/lib/usb-outputs.ts";
@@ -11,9 +11,9 @@ import {
 	type FakeBackend,
 	SCENARIOS,
 	type Scenario,
-	type SyncWork,
 	type UsbExportRun,
 } from "./fake-backend.ts";
+import type { BackupWork } from "./fake-backups.ts";
 import { hashText, LIBRARY_ROOT } from "./fake-library.ts";
 
 /**
@@ -42,6 +42,10 @@ export interface HarnessHandle {
 	 * fault of its own.
 	 */
 	fault: (command: string, fault: CommandFault | null) => void;
+	/** Shows the Backup on a destination in another state, until its next run or a reload. */
+	backup: (targetId: number, status: BackupStatus) => void;
+	/** Shows the whole restore that goes on in another state; start one first. */
+	restore: (state: RestoreState) => void;
 }
 
 /** How a command misbehaves, for `HarnessHandle.fault`. */
@@ -229,45 +233,89 @@ function createAnalysisDriver(backend: FakeBackend, events: ReturnType<typeof cr
 	};
 }
 
-/** How long the made-up sync takes in all: long enough to watch its pill fill. */
-const SYNC_TOTAL_MS = 4000;
+/** How long a made-up Backup's run takes in all: long enough to watch its pill fill. */
+const BACKUP_TOTAL_MS = 4000;
 
 /**
- * Sends the tutorial's songs to its destination a file at a time, with the `sync-progress` events
- * the real backend sends, and answers `sync_apply` when the last one is there.
+ * Runs a Backup the way the real worker does: the command answers at once, then the songs go a
+ * file at a time with the `backup-status` and `backup-progress` events of a run.
  */
-function createSyncDriver(backend: FakeBackend, events: ReturnType<typeof createEventBus>) {
-	const work = async (destinations: readonly SyncWork[]) => {
-		const summaries: ApplySummary[] = [];
-		for (const destination of destinations) {
-			const total = destination.files.length;
-			const report = (done: number) =>
-				events.emit("sync-progress", {
-					targetId: destination.targetId,
-					done,
-					total,
-					failed: 0,
-					current: destination.files[Math.max(0, done - 1)] ?? "",
-				});
-			await report(0);
-			for (let index = 0; index < total; index += 1) {
-				await new Promise((resolve) => setTimeout(resolve, SYNC_TOTAL_MS / total));
-				destination.finishFile(index);
-				// The last report ends the job, so the run is written before it is sent.
-				if (index + 1 < total) {
-					await report(index + 1);
-				}
-			}
-			summaries.push(destination.finish());
-			await report(total);
+function createBackupDriver(backend: FakeBackend, events: ReturnType<typeof createEventBus>) {
+	const work = async (run: BackupWork) => {
+		const { targetId, files } = run;
+		const total = files.length;
+		run.start();
+		await events.emit("backup-status", { targetId, phase: "started" });
+		for (let done = 0; done < total; done += 1) {
+			await events.emit("backup-progress", {
+				targetId,
+				done,
+				total,
+				failed: 0,
+				current: files[done] ?? "",
+			});
+			await new Promise((resolve) => setTimeout(resolve, BACKUP_TOTAL_MS / total));
+			run.finishFile(done);
 		}
-		return summaries;
+		run.finish();
+		await events.emit("backup-status", {
+			targetId,
+			phase: "ended",
+			wrote: total > 0,
+			completed: true,
+		});
+	};
+	const starts = new Set([
+		"backup_now",
+		"backup_allow_removals",
+		"backup_allow_replacing",
+		"choose_backup",
+	]);
+	return {
+		/** Starts a Backup's run once a command that asks for one has been answered. */
+		after: (command: string, { targetId }: { targetId?: unknown }) => {
+			const run = starts.has(command) ? backend.backupWork(Number(targetId)) : null;
+			if (run !== null) {
+				setTimeout(() => void work(run), 0);
+			}
+		},
+	};
+}
+
+/** How long a made-up restore takes in all. */
+const RESTORE_TOTAL_MS = 6000;
+
+/** Takes a whole restore to its restart, a song at a time, with the events of the real one. */
+function createRestoreDriver(backend: FakeBackend, show: (state: RestoreState) => Promise<void>) {
+	/** Counts the runs, so one that was stopped or started again sends nothing more. */
+	let latest = 0;
+	const work = async (states: readonly RestoreState[]) => {
+		latest += 1;
+		const run = latest;
+		for (const state of states) {
+			if (run !== latest) {
+				return;
+			}
+			await show(state);
+			await new Promise((resolve) => setTimeout(resolve, RESTORE_TOTAL_MS / states.length));
+		}
 	};
 	return {
-		/** Answers `sync_apply` over time; `null` for any other command, or a sync with nothing to send. */
-		answer: (command: string, args: Record<string, unknown>) => {
-			const destinations = command === "sync_apply" ? backend.syncWork(args) : [];
-			return destinations.length === 0 ? null : work(destinations);
+		after: (command: string) => {
+			if (command === "stop_restore") {
+				latest += 1;
+				void show({ kind: "none" });
+			}
+			const states =
+				command === "start_restore" || command === "retry_restore" ? backend.restoreStates() : null;
+			if (states !== null) {
+				setTimeout(() => void work(states), 0);
+			}
+		},
+		/** Holds the restore in `state`. */
+		hold: (state: RestoreState) => {
+			latest += 1;
+			void show(state);
 		},
 	};
 }
@@ -281,8 +329,7 @@ const USB_EXPORT_TOTAL_MS = 4000;
  */
 function createUsbExportDriver(events: ReturnType<typeof createEventBus>) {
 	const work = async (run: UsbExportRun) => {
-		// The tutorial's library lives on a shared folder, so the page lists the download step too.
-		const steps = exportSteps(run.outputs, true);
+		const steps = exportSteps(run.outputs);
 		const stepMs = USB_EXPORT_TOTAL_MS / steps.length;
 		const report = (
 			phase: UsbExportProgress["phase"],
@@ -325,16 +372,31 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 		/iPhone/.test(navigator.userAgent) ? "iphone" : "computer",
 	);
 	const events = createEventBus();
+	const setScenario = (next: Scenario) => {
+		window.sessionStorage.setItem(SCENARIO_KEY, next);
+		window.location.reload();
+	};
+	const restoreDriver = createRestoreDriver(backend, (state) => {
+		backend.setRestoreState(state);
+		return events.emit("restore-status", state);
+	});
 	const handle: HarnessHandle = {
 		scenario,
 		unhandled: [],
 		calls: [],
 		emit: events.emit,
-		setScenario: (next) => {
-			window.sessionStorage.setItem(SCENARIO_KEY, next);
-			window.location.reload();
-		},
+		setScenario,
+		restore: restoreDriver.hold,
 		fault: () => undefined,
+		backup: (targetId, status) => {
+			backend.setBackupStatus(targetId, status);
+			void events.emit("backup-status", {
+				targetId,
+				phase: "ended",
+				wrote: false,
+				completed: false,
+			});
+		},
 	};
 	const faults = readFaults();
 	handle.fault = (command, fault) => {
@@ -346,15 +408,26 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 		window.sessionStorage.setItem(FAULTS_KEY, JSON.stringify([...faults]));
 	};
 	const analysisDriver = createAnalysisDriver(backend, events);
-	const syncDriver = createSyncDriver(backend, events);
+	const backupDriver = createBackupDriver(backend, events);
 	const usbExportDriver = createUsbExportDriver(events);
+	/** What the real backend goes on to do once it has answered. */
+	const afterAnswer = (command: string, payload: object) => {
+		backupDriver.after(command, payload);
+		restoreDriver.after(command);
+		if (command === "sync_rescan") {
+			void events.emit("sync-scan", null);
+		}
+		// Started again, the app has the restored library.
+		if (command === "plugin:process|restart" && backend.restoreStates() !== null) {
+			setScenario("restored");
+		}
+	};
 	const answer = async (command: string, args: unknown) => {
 		handle.calls.push(command);
 		await misbehave(faults.get(command) ?? faults.get("*"));
 		const payload = typeof args === "object" && args && !ArrayBuffer.isView(args) ? args : {};
 		const timed =
 			analysisDriver.answer(command, payload as Record<string, unknown>) ??
-			syncDriver.answer(command, payload as Record<string, unknown>) ??
 			usbExportDriver.answer(backend, command, payload as Record<string, unknown>);
 		if (timed !== null) {
 			return timed;
@@ -364,6 +437,7 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 			handle.unhandled.push(command);
 			throw new Error(`harness: the fake backend has no answer for "${command}"`);
 		}
+		afterAnswer(command, payload);
 		return answered.result;
 	};
 	const fakeBackend: Backend = {

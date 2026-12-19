@@ -19,6 +19,19 @@ const ENTRY = {
 	value: true,
 	previous: null,
 	batch: 1_700_000_000_123,
+	setting: null,
+};
+
+const KEY_NOTATION = {
+	...ENTRY,
+	kind: "library_setting",
+	item: "key_format",
+	itemName: null,
+	song: null,
+	field: "value",
+	value: "camelot",
+	previous: "musical",
+	setting: { label: "Key notation", from: "Musical", to: "Camelot", tone: "change" },
 };
 
 describe("editHistoryEntrySchema", () => {
@@ -30,6 +43,7 @@ describe("editHistoryEntrySchema", () => {
 			{ ...ENTRY, song: { audioFp: "f", trackId: null, title: null, artist: null } },
 		],
 		["a value of any shape", { ...ENTRY, value: { rules: [] }, previous: [1, 2] }],
+		["a library setting in words", KEY_NOTATION],
 	])("takes %s", (_name, payload) => {
 		expect(editHistoryEntrySchema.parse(payload)).toEqual(payload);
 	});
@@ -40,6 +54,11 @@ describe("editHistoryEntrySchema", () => {
 		["a device without its name", { ...ENTRY, device: { id: "d", here: true } }],
 		["no field", { ...ENTRY, field: undefined }],
 		["a song without its audio", { ...ENTRY, song: { trackId: 1, title: null, artist: null } }],
+		["no setting at all", { ...ENTRY, setting: undefined }],
+		[
+			"a setting in an unknown tone",
+			{ ...KEY_NOTATION, setting: { ...KEY_NOTATION.setting, tone: "loud" } },
+		],
 	])("refuses %s", (_name, payload) => {
 		expect(editHistoryEntrySchema.safeParse(payload).success).toBe(false);
 	});

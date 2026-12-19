@@ -318,7 +318,7 @@ function ChoiceRows({
 			<Row
 				icon={<LibraryBig />}
 				title="Library"
-				hint="The Jellyfin library that scans this destination."
+				hint="The Jellyfin library that scans this folder."
 				control={(id) =>
 					server.libraries.length === 0 ? (
 						<span className="text-muted-foreground text-sm">No music libraries</span>
@@ -471,7 +471,7 @@ function SongCheck({ targetId }: { targetId: number }) {
 	);
 }
 
-/** The Jellyfin server that scans this destination, where its playlists will be sent. */
+/** The Jellyfin server that scans this folder, where its playlists will be sent. */
 export function JellyfinSection({ targetId }: { targetId: number }) {
 	const settings = useJellyfinSettings(targetId);
 	const queryClient = useQueryClient();
@@ -500,7 +500,7 @@ export function JellyfinSection({ targetId }: { targetId: number }) {
 				about={
 					saved
 						? `Connected to ${saved.serverName} as ${saved.user.name}, library ${saved.library.name}.`
-						: "Connect the server playing this destination, to send playlists."
+						: "Connect the server playing this folder, to send playlists."
 				}
 			/>
 			{saved && <SongCheck targetId={targetId} />}

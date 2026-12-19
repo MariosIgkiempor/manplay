@@ -21,6 +21,7 @@ use super::cues;
 use super::identity;
 use super::journal;
 use super::ops::Op;
+use super::prune::UnixMillis;
 use super::skew;
 use super::snapshot;
 use super::state;
@@ -61,6 +62,8 @@ pub fn parse_chunk_name(name: &str) -> Option<u64> {
 
 /// Where chunks live. The real one is a `WebDAV` or R2 destination (`sync.rs`); tests use memory.
 pub trait ChunkStore {
+    /// The time the place itself says it is, asked now; `None` when it has no clock of its own.
+    fn time_there(&self) -> impl Future<Output = Result<Option<UnixMillis>, Error>> + Send;
     /// Every chunk of every device.
     fn list_chunks(&self) -> impl Future<Output = Result<Vec<ChunkInfo>, Error>> + Send;
     /// Removes a chunk; one that is already gone counts as removed.

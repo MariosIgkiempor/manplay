@@ -22,7 +22,8 @@ export function removalConsequence(target: SyncTarget): string {
 		target.path.length > 0
 			? `${target.machine} / ${target.path.join(" / ")}`
 			: `${target.machine} (whole bucket)`;
-	return `manplay stops syncing there and forgets it. Nothing is deleted: the files in ${where} stay as they are.`;
+	const stops = target.role === "backup" ? "backing up" : "syncing";
+	return `manplay stops ${stops} there and forgets it. Nothing is deleted: the files in ${where} stay as they are.`;
 }
 
 /**
@@ -77,7 +78,9 @@ export function useRemoveDestination(onRemoved?: (target: SyncTarget) => void): 
 			confirmLabel={
 				streamedCount > 0 && onLeaving === "download"
 					? "Download songs and remove"
-					: "Remove destination"
+					: asking.role === "backup"
+						? "Remove Backup"
+						: "Remove"
 			}
 			destructive
 			busy={remove.isPending}

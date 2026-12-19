@@ -9,8 +9,7 @@ use super::state;
 use crate::db;
 use crate::error::Error;
 
-const SETTING_DEVICE_ID: &str = "device_id";
-const SETTING_DEFAULT_SCOPE: &str = "default_scope";
+pub(crate) const SETTING_DEVICE_ID: &str = "device_id";
 
 /// A fresh time-ordered UUID for a tag, playlist or smart playlist.
 pub fn new_uid() -> String {
@@ -27,15 +26,10 @@ pub fn device_id(conn: &Connection) -> Result<String, Error> {
     Ok(id)
 }
 
-/// Scope for new tags and playlists: `shared` unless the library default says `local`.
+/// Scope for new tags and playlists: `shared` unless the library's setting says `local`
+/// (`settings.rs`).
 pub fn default_scope(conn: &Connection) -> Result<&'static str, Error> {
-    Ok(
-        if db::get_setting(conn, SETTING_DEFAULT_SCOPE)?.as_deref() == Some("local") {
-            "local"
-        } else {
-            "shared"
-        },
-    )
+    Ok(super::settings::default_scope(conn)?.as_str())
 }
 
 /// `shared` or `local` from a caller; anything else is refused.
@@ -47,18 +41,23 @@ pub fn scope_of(label: &str) -> Result<&'static str, Error> {
     }
 }
 
-/// Sets the scope new tags and playlists get.
+/// Sets the scope new tags and playlists get: for everyone inside a library.
 pub fn set_default_scope(conn: &Connection, scope: &str) -> Result<(), Error> {
-    db::set_setting(conn, SETTING_DEFAULT_SCOPE, Some(scope_of(scope)?))
+    let scope = super::settings::ItemScope::parse(scope_of(scope)?)
+        .ok_or_else(|| Error::Msg(format!("Unknown scope: {scope}.")))?;
+    super::settings::set(conn, &super::settings::LibrarySetting::DefaultScope(scope))
 }
 
 /// Whether library data is being shared: some destination holds this device's library, or the
 /// library folder does. Until then no edit writes an op.
 pub fn active(conn: &Connection) -> Result<bool, Error> {
     Ok(conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM sync_targets WHERE libsync = 1)
+        "SELECT EXISTS (SELECT 1 FROM sync_targets WHERE role = ?2)
              OR EXISTS (SELECT 1 FROM settings WHERE key = ?1 AND value = '1')",
-        [super::membership::SETTING_IN_FOLDER],
+        params![
+            super::membership::SETTING_IN_FOLDER,
+            db::TargetRole::RemoteLibrary
+        ],
         |r| r.get(0),
     )?)
 }

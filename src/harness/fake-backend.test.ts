@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ImportFolderId } from "#/lib/api.ts";
 import type { ChapterId } from "#/lib/tutorial.ts";
 import { createFakeBackend, type FakeBackend, SCENARIOS } from "./fake-backend.ts";
-import { DOWNLOADS_FOLDER, NAS_TARGET_ID, USB_MOUNT } from "./fake-places.ts";
+import { DOWNLOADS_FOLDER, NAS_TARGET_ID, R2_TARGET_ID, USB_MOUNT } from "./fake-places.ts";
 
 /** The fake backend only helps while the app accepts what it answers: every answer below goes
  * through the same zod schemas in `api.ts` that check the real backend's. */
@@ -52,6 +52,9 @@ const READS: [name: string, read: () => Promise<unknown>][] = [
 	["tailscaleStatus", () => api.tailscaleStatus()],
 	["driveList", () => api.driveList("tail1234.ts.net", "studio-nas", [])],
 	["listSyncTargets", () => api.listSyncTargets()],
+	["backupViews", () => api.backupViews()],
+	["restoreView", () => api.restoreView()],
+	["restoreContents", () => api.restoreContents(R2_TARGET_ID)],
 	["libsyncInspect", () => api.libsyncInspect(NAS_TARGET_ID)],
 	["getDeviceName", () => api.getDeviceName()],
 	["jellyfinSettings", () => api.jellyfinSettings(NAS_TARGET_ID)],
@@ -83,6 +86,8 @@ const READS: [name: string, read: () => Promise<unknown>][] = [
 	["getStreamedSongs", () => api.getStreamedSongs()],
 	["removeUnavailableStreamedSongs", () => api.removeUnavailableStreamedSongs()],
 	["applyFileRemovals", () => api.applyFileRemovals(["removed-2"])],
+	["listRemovedSongs", () => api.listRemovedSongs()],
+	["restoreRemovedSongs", () => api.restoreRemovedSongs(["gone-1"])],
 	["undoLibraryChanges", () => api.undoLibraryChanges(1)],
 	["fsList", () => api.fsList("/Users/dj/Music/Library")],
 	["fsDirSizes", () => api.fsDirSizes("/Users/dj/Music/Library")],
@@ -220,6 +225,19 @@ describe("edits", () => {
 		);
 		await api.fsTrash([`${root}/${first.name}`]);
 		expect((await api.fsList(root)).map((entry) => entry.name)).not.toContain(first.name);
+	});
+
+	it("lists deleted songs as removed for everyone, and puts them back", async () => {
+		const [track] = await api.listTracks();
+		if (track === undefined) {
+			throw new Error("the library needs a song");
+		}
+		await api.fsTrash([track.path]);
+		const [removed] = await api.listRemovedSongs();
+		expect(removed?.title).toBe(track.title);
+		const report = await api.restoreRemovedSongs([removed?.audioFp ?? ""]);
+		expect(report).toEqual({ restored: 1, gone: [] });
+		expect((await api.listTracks()).map((t) => t.path)).toContain(track.path);
 	});
 
 	it("hides a playlist and brings it back", async () => {
@@ -471,6 +489,113 @@ describe("the tutorial's grid chapter", () => {
 	});
 });
 
+describe("the destinations", () => {
+	interface Destination {
+		id: number;
+		role: string | null;
+		syncedTracks: number;
+	}
+	const destinationsOf = (fake: FakeBackend) =>
+		fake.run("list_sync_targets", {}).result as Destination[];
+	const scanned = (fake: FakeBackend) =>
+		(fake.run("sync_scans", {}).result as { scans: { targetId: number }[] }).scans.map(
+			(scan) => scan.targetId,
+		);
+
+	it("a Backup's files are read only once asked for", () => {
+		const fake = createFakeBackend("full");
+		expect(scanned(fake)).toEqual([NAS_TARGET_ID]);
+		expect(fake.run("sync_scan", { targetId: R2_TARGET_ID }).result).toBeNull();
+		fake.run("sync_rescan", { targetIds: [R2_TARGET_ID] });
+		expect(scanned(fake)).toEqual([NAS_TARGET_ID, R2_TARGET_ID]);
+	});
+
+	it("a Backup's run leaves the Remote Library's own work as it was", () => {
+		const fake = createFakeBackend("full");
+		const planned = () =>
+			(fake.run("sync_scan", { targetId: NAS_TARGET_ID }).result as { plan: { actions: unknown } })
+				.plan.actions;
+		const before = planned();
+		const work = fake.backupWork(R2_TARGET_ID);
+		expect(work?.files.length).toBeGreaterThan(0);
+		for (const index of work?.files.keys() ?? []) {
+			work?.finishFile(index);
+		}
+		expect(planned()).toEqual(before);
+	});
+
+	it("leaving the library forgets its destination and keeps the Backup", () => {
+		const fake = createFakeBackend("full");
+		fake.run("libsync_leave", { choice: "keepCopy", streamed: "download" });
+		expect(destinationsOf(fake).map((destination) => destination.id)).toEqual([R2_TARGET_ID]);
+		expect(fake.run("libsync_home", {}).result).toEqual({ kind: "none" });
+	});
+
+	it("a phone, which streams every song, has no Backup", () => {
+		const phone = createFakeBackend("full", "home", "iphone");
+		expect(destinationsOf(phone).map((destination) => destination.role)).toEqual(["remoteLibrary"]);
+		expect(phone.run("backup_views", {}).result).toEqual([]);
+	});
+});
+
+describe("the tutorial's share it chapter", () => {
+	interface Home {
+		kind: string;
+		targetId?: number;
+	}
+	interface Song {
+		path: string;
+	}
+	interface Removed {
+		audioFp: string;
+	}
+	const homeOf = (tutorial: FakeBackend) => tutorial.run("libsync_home", {}).result as Home;
+	const songsOf = (tutorial: FakeBackend) => tutorial.run("list_tracks", {}).result as Song[];
+	const removedOf = (tutorial: FakeBackend) =>
+		tutorial.run("list_removed_songs", {}).result as Removed[];
+	const folders = (tutorial: FakeBackend) =>
+		(tutorial.run("drive_list", {}).result as { name: string }[]).map((folder) => folder.name);
+
+	it.each<[ChapterId, string, string[]]>([
+		["home", "none", ["Backups", "Music"]],
+		["backUp", "none", ["Backups", "Music"]],
+		["share", "none", ["Music"]],
+		["export", "target", []],
+	])("%s: in a library: %s, folders the server still offers: %j", (start, kind, offered) => {
+		const tutorial = createFakeBackend("tutorial", start);
+		expect(homeOf(tutorial).kind).toBe(kind);
+		expect(folders(tutorial)).toEqual(offered);
+	});
+
+	it("starts a library in a folder that would take every song", () => {
+		const tutorial = createFakeBackend("tutorial", "share");
+		const songs = songsOf(tutorial).length;
+		const target = { tailnet: "tail1234.ts.net", machine: "studio-nas", path: ["Music"] };
+		const id = tutorial.run("add_sync_target", { target }).result as number;
+		expect(tutorial.run("libsync_inspect", { targetId: id }).result).toBeNull();
+		tutorial.run("sync_rescan", { targetIds: [id] });
+		const read = tutorial.run("sync_scan", { targetId: id }).result as {
+			plan: { actions: { kind: string }[] };
+		};
+		expect(read.plan.actions.filter((action) => action.kind === "upload")).toHaveLength(songs);
+		tutorial.run("libsync_join", { targetId: id, choice: "start" });
+		expect(homeOf(tutorial)).toMatchObject({ kind: "target", targetId: id, name: "Music" });
+	});
+
+	it("keeps a deleted song for Restore for everyone, which brings it back", () => {
+		const tutorial = createFakeBackend("tutorial", "export");
+		const songs = songsOf(tutorial);
+		const gone = songs[0]?.path ?? "";
+		tutorial.run("fs_trash", { paths: [gone] });
+		expect(songsOf(tutorial)).toHaveLength(songs.length - 1);
+		const removed = removedOf(tutorial);
+		expect(removed).toHaveLength(1);
+		tutorial.run("restore_removed_songs", { audioFps: removed.map((song) => song.audioFp) });
+		expect(songsOf(tutorial)).toHaveLength(songs.length);
+		expect(removedOf(tutorial)).toEqual([]);
+	});
+});
+
 describe("the tutorial's back it up chapter", () => {
 	interface Synced {
 		syncedCount: number;
@@ -488,7 +613,8 @@ describe("the tutorial's back it up chapter", () => {
 		["home", 0, 0, false],
 		["grid", 0, 0, false],
 		["backUp", 0, 0, false],
-		["export", 1, 1, true],
+		["share", 1, 1, true],
+		["export", 2, 1, true],
 	])("%s: %s destinations, %s synced runs, songs sent %s", (start, destinations, runs, sent) => {
 		const tutorial = createFakeBackend("tutorial", start);
 		expect(destinationsOf(tutorial)).toHaveLength(destinations);
@@ -497,39 +623,23 @@ describe("the tutorial's back it up chapter", () => {
 		expect(songs.length > 0 && songs.every((song) => song.syncedCount > 0)).toBe(sent);
 	});
 
-	it("lists a new destination's songs for review, then sends them as a run", () => {
+	it("asks what a new destination is for, then backs up to it as a run", () => {
 		const tutorial = createFakeBackend("tutorial", "backUp");
 		const songs = songsOf(tutorial).length;
 		const id = tutorial.run("add_sync_target", { target: A_FOLDER }).result as number;
-		expect(destinationsOf(tutorial).map((destination) => destination.id)).toEqual([id]);
-		const scan = tutorial.run("sync_scan", { targetId: id }).result as {
-			planId: string;
-			plan: { actions: { id: number; kind: string }[] };
-		};
-		expect(scan.plan.actions).toHaveLength(songs);
-		const work = tutorial.syncWork({
-			planIds: [scan.planId],
-			actionIds: scan.plan.actions.map((action) => action.id),
-		});
-		expect(work.map((destination) => destination.files.length)).toEqual([songs]);
-		for (const destination of work) {
-			for (const index of destination.files.keys()) {
-				destination.finishFile(index);
-			}
-			expect(destination.finish()).toMatchObject({ uploaded: songs, failedTotal: 0 });
+		expect(destinationsOf(tutorial)).toEqual([expect.objectContaining({ id, role: null })]);
+		expect(tutorial.backupWork(id)).toBeNull();
+		tutorial.run("choose_backup", { targetId: id });
+		expect(destinationsOf(tutorial)).toEqual([expect.objectContaining({ id, role: "backup" })]);
+		const work = tutorial.backupWork(id);
+		expect(work?.files).toHaveLength(songs);
+		for (const index of work?.files.keys() ?? []) {
+			work?.finishFile(index);
 		}
+		expect(work?.finish()).toMatchObject({ uploaded: songs, outcome: { kind: "upToDate" } });
 		expect(runsOf(tutorial)).toHaveLength(1);
 		expect(songsOf(tutorial).every((song) => song.syncedCount > 0)).toBe(true);
-	});
-
-	it("sends nothing when no change is ticked", () => {
-		const tutorial = createFakeBackend("tutorial", "backUp");
-		tutorial.run("add_sync_target", { target: A_FOLDER });
-		expect(tutorial.syncWork({ planIds: ["plan-1"], actionIds: [] })).toEqual([]);
-	});
-
-	it("has no timed sync outside the tutorial", () => {
-		expect(createFakeBackend("full").syncWork({ planIds: ["plan-1"], actionIds: [1] })).toEqual([]);
+		expect(tutorial.backupWork(id)?.files).toEqual([]);
 	});
 
 	it.each<[ChapterId, string[]]>([

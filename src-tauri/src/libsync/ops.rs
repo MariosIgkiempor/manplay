@@ -11,6 +11,11 @@ pub const F_PRESENT: &str = "present";
 pub const F_POS: &str = "pos";
 /// Where a `file` is, below the library folder: the folder names and the file name, in order.
 pub const F_PATH: &str = "path";
+/// `true` written right before a `file`'s `present: false` when the user deleted the song in the app:
+/// only then does the song leave every device on its own. See `files::logged_removals`.
+pub const F_REMOVED: &str = "removed";
+/// Where the Remote Library keeps a removed `file` (`files::Trashed`).
+pub const F_TRASHED: &str = "trashed";
 /// A smart playlist's rules (tags by uid).
 pub const F_RULES: &str = "rules";
 /// A tag's icon, shown in place of its name (`labels::TagIcon`), or `null` for none.
@@ -65,6 +70,8 @@ pub enum Entity {
     SongTags,
     /// A song's hot and memory cues, by `audio_fp`, one field a pad. See `cues.rs`.
     Cues,
+    /// A setting of the whole library, by its name. See `settings.rs`.
+    LibrarySetting,
     Other(String),
 }
 
@@ -81,6 +88,7 @@ impl Entity {
             "file" => Self::File,
             "song_tags" => Self::SongTags,
             "cues" => Self::Cues,
+            "library_setting" => Self::LibrarySetting,
             other => Self::Other(other.to_owned()),
         }
     }

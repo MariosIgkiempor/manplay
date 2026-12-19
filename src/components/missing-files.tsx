@@ -106,7 +106,7 @@ function MissingBody({ onEmpty }: { onEmpty: () => void }) {
 					disabled={remove.isPending}
 					destructive
 					confirmLabel={`Remove ${status.missing} missing ${status.missing === 1 ? "song" : "songs"}`}
-					consequence="Removed from the library and from your sync destinations."
+					consequence="Removed from the library and, with the next sync, from your Remote Library."
 					onConfirm={() => remove.mutate(undefined, { onSuccess: onEmpty })}
 				>
 					<Trash2 />

@@ -18,7 +18,7 @@ Estimate: 1 day. Some of these land earlier, inside the step they touch; the res
 | Clock far ahead (laptop set a year ahead) | Reject ops whose clock is more than 10 min past the newest clock already on the destination and this device's UTC time. Show "This device's clock is wrong". |
 | Cloned device ID (copied app data, restored backup) | On sync, if the remote already has chunk seqs this device doesn't know, make a new device ID and re-upload unsent ops under it. |
 | Half-written file on WebDAV | Write to `<name>.part`, then `MOVE`. Readers skip `.part` and ignore a trailing partial line. |
-| Mixed app versions | Unknown entities/fields are stored and kept, never dropped, including in snapshots. A device refuses to compact if `library.json` `format` is newer than it knows. |
+| Mixed app versions | Unknown entities/fields are stored and kept, never dropped, including in snapshots. A device refuses to compact if `library.json` `format` is newer than it knows. Format 3 (library-wide settings): builds that know format 2 refuse the library's data; their manual file Sync still copies and deletes files. |
 | Two shared libraries | Not allowed: one per device (step 5). |
 
 ## Semantics

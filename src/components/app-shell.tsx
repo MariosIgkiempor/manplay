@@ -13,7 +13,6 @@ import { PlayerBar } from "#/components/player-bar.tsx";
 import { PlayingPicker } from "#/components/playing-picker.tsx";
 import { Sidebar } from "#/components/sidebar.tsx";
 import { SplitPane } from "#/components/split-pane.tsx";
-import { SyncRequests } from "#/components/sync-flow.tsx";
 import { TagKeysListener } from "#/components/tag-keys-listener.tsx";
 import { TextFieldMenu } from "#/components/text-field-menu.tsx";
 import { SplitSlotContext } from "#/context/split-slot.ts";
@@ -85,7 +84,6 @@ function DesktopShell({ children }: { children: ReactNode }) {
 							>
 								{children}
 							</div>
-							<SyncRequests />
 						</div>
 						<div ref={setSplitSlot} className="contents" />
 						<SplitPane />

@@ -90,7 +90,7 @@ export function syncEntries(runs: readonly SyncRun[]): HistoryEntry[] {
 			key,
 			// A batch of several is marked by its first; they all went out with one command.
 			source: first?.tailnet.startsWith("r2:") ? "r2" : "tailscale",
-			title: rs.length === 1 && first ? targetLabel(first) : `${rs.length} destinations`,
+			title: rs.length === 1 && first ? targetLabel(first) : `${rs.length} folders`,
 			startedAt: Math.min(...rs.map((r) => r.startedAt)),
 			finishedAt: Math.max(...rs.map((r) => r.finishedAt)),
 			status: statusOf(done ? 1 : 0, failed),

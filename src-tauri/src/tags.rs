@@ -714,6 +714,86 @@ pub fn file_tags(path: &Path) -> Option<FileTags> {
     })
 }
 
+/// Everything the tags of the file at `path` hold, one entry a part and sorted, so two files
+/// with the same tags written in another order compare equal. `None` when the tags cannot be read
+/// or the format is not one the library keeps.
+pub fn tag_parts(path: &Path) -> Option<Vec<String>> {
+    use lofty::config::ParseOptions;
+    use lofty::file::FileType;
+    use lofty::ogg::OggPictureStorage;
+
+    let options = ParseOptions::new().read_properties(false);
+    let probe = lofty::probe::Probe::open(path)
+        .ok()?
+        .guess_file_type()
+        .ok()?;
+    let file_type = probe.file_type()?;
+    let mut reader = probe.into_inner();
+    let mut parts = Vec::new();
+    match file_type {
+        FileType::Mpeg => {
+            let file = lofty::mpeg::MpegFile::read_from(&mut reader, options).ok()?;
+            id3v2_parts(file.id3v2(), &mut parts);
+            parts.extend(file.id3v1().map(|tag| format!("{tag:?}")));
+            parts.extend(
+                file.ape()
+                    .into_iter()
+                    .flatten()
+                    .map(|item| format!("{item:?}")),
+            );
+        }
+        FileType::Flac => {
+            let file = lofty::flac::FlacFile::read_from(&mut reader, options).ok()?;
+            id3v2_parts(file.id3v2(), &mut parts);
+            parts.extend(file.pictures().iter().map(|(p, _)| picture_part(p)));
+            if let Some(tag) = file.vorbis_comments() {
+                parts.extend(tag.items().map(|(key, value)| format!("{key}={value}")));
+                parts.extend(tag.pictures().iter().map(|(p, _)| picture_part(p)));
+            }
+        }
+        FileType::Mp4 => {
+            let file = lofty::mp4::Mp4File::read_from(&mut reader, options).ok()?;
+            if let Some(tag) = file.ilst() {
+                parts.extend(tag.into_iter().map(|atom| format!("{atom:?}")));
+                parts.extend(tag.pictures().into_iter().flatten().map(picture_part));
+            }
+        }
+        FileType::Wav => {
+            let file = lofty::iff::wav::WavFile::read_from(&mut reader, options).ok()?;
+            id3v2_parts(file.id3v2(), &mut parts);
+            parts.extend(
+                file.riff_info()
+                    .into_iter()
+                    .flatten()
+                    .map(|(key, value)| format!("{key}={value}")),
+            );
+        }
+        FileType::Aiff => {
+            let file = lofty::iff::aiff::AiffFile::read_from(&mut reader, options).ok()?;
+            id3v2_parts(file.id3v2(), &mut parts);
+            parts.extend(file.text_chunks().map(|tag| format!("{tag:?}")));
+        }
+        _ => return None,
+    }
+    parts.sort_unstable();
+    Some(parts)
+}
+
+/// lofty's frames count as equal when they are the same field, whatever they say, so they are
+/// compared by how they print. A picture prints without its bytes: those are added as a hash.
+fn id3v2_parts(tag: Option<&lofty::id3::v2::Id3v2Tag>, parts: &mut Vec<String>) {
+    for frame in tag.into_iter().flatten() {
+        parts.push(match frame {
+            lofty::id3::v2::Frame::Picture(frame) => picture_part(&frame.picture),
+            other => format!("{other:?}"),
+        });
+    }
+}
+
+fn picture_part(picture: &Picture) -> String {
+    format!("{picture:?} {}", blake3::hash(picture.data()).to_hex())
+}
+
 /// The front cover of the file at `path`: its name and the picture itself.
 pub fn front_cover(path: &Path) -> Option<(CoverBackupName, Vec<u8>)> {
     let file = read_from_path(path).ok()?;

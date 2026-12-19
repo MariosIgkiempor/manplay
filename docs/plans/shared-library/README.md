@@ -36,7 +36,9 @@ everyone connected to the same destination, not just the audio files.
   Artist/Album/01 Song.flac                      audio; Jellyfin reads this
   .manplay/                                      dot-folder: Jellyfin skips it
     .ignore                                      belt and braces for Jellyfin
-    library.json                                 {format, libraryId, name, createdAt}
+    library.json                                 {format, libraryId, name, createdAt, audioFpVersion}
+                                                 format 3 since library-wide settings; the name
+                                                 lives here only (renamed under the sync lock)
     devices/<device-id>.json                     {name, lastSeen} — member list for the join dialog
     log/<device-id>/<seq>.jsonl.gz               immutable op chunks, one per sync run
     snapshot/<device-id>-<clock>.jsonl.gz        compacted state; newest wins
@@ -48,6 +50,7 @@ everyone connected to the same destination, not just the audio files.
 | Where | What | Synced |
 |---|---|---|
 | `library.db` shared tables | `tags`, `track_tags`, `playlists`, `playlist_tracks`, `smart_playlists`, `tag_custom`, `analysis` grid/BPM/key, `cues` | ops |
+| `op_state` `library_setting` | the library-wide settings (key notation, re-analysis of hand edits, where new items start, the Remote Library's ignored paths); the device's own values stay in `settings` and `sync_ignored` for when it is outside a library | ops |
 | `library.db` `analysis.waveform` | waveform blob | files |
 | `library.db` local tables | `settings`, `sync_targets`, `synced_files`, `sync_runs`, `import_cache`, `itunes_imported`, `activity`, `remote_prints`, `stale_remote`, `export_selections`, `tag_values` | no |
 | `library.db` new sync state | scope per item, clashes, applied-op cursor per device, tombstones, device ID | no |

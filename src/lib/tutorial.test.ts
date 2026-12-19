@@ -25,6 +25,7 @@ const EMPTY: LibraryFacts = {
 	smartPlaylists: 0,
 	smartPlaylistsWithRules: 0,
 	finishedSyncRuns: 0,
+	inRemoteLibrary: false,
 	usbDrives: 0,
 	usbDrivesExported: 0,
 };

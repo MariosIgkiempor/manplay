@@ -11,7 +11,7 @@ const NEW_SONGS: readonly SelectOption[] = [
 	{
 		value: "stream",
 		label: "Stream",
-		hint: "Listed and played from the destination; kept on request",
+		hint: "Listed here and played from the Remote Library; kept on request",
 	},
 	{ value: "download", label: "Download", hint: "Downloaded into the library folder" },
 ];
@@ -75,7 +75,7 @@ export function StreamingSettings() {
 					size="sm"
 					disabled={!cache || cache.used === 0 || empty.isPending}
 					confirmLabel="Empty the stream cache"
-					consequence="Played songs stream from the destination again. Kept songs stay."
+					consequence="Played songs stream from the Remote Library again. Kept songs stay."
 					onConfirm={() => empty.mutate()}
 				>
 					<Trash2 />

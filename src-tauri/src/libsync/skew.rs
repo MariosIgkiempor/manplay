@@ -191,6 +191,15 @@ pub fn old_things_may_go(conn: &Connection, now_ms: i64) -> Result<bool, Error> 
     Ok(!held && !clock_wrong(conn)?)
 }
 
+/// Forgets what this device knows of its own clock, in a copy of the database (`backup.rs`): it
+/// changes at every look, and a device restored from the copy has a clock of its own.
+pub fn forget_clock(conn: &Connection) -> Result<(), Error> {
+    for key in [SETTING_TIME_SEEN, SETTING_AGING_HELD, SETTING_CLOCK_WRONG] {
+        db::set_setting(conn, key, None)?;
+    }
+    Ok(())
+}
+
 /// Whether other devices have said this device's clock is wrong.
 pub fn clock_wrong(conn: &Connection) -> Result<bool, Error> {
     Ok(db::get_setting(conn, SETTING_CLOCK_WRONG)?.is_some())

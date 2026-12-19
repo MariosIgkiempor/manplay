@@ -56,14 +56,20 @@ export type TourTarget =
 	| "deck-metronome"
 	| "deck-set-one"
 	| "deck-pad-a"
-	| "destination-add"
-	| "destination-tailscale"
+	| "backup-add"
+	| "service-tailscale"
 	| "tailscale-machine"
 	| "tailscale-folder"
 	| "tailscale-add"
-	| "pull-done"
-	| "sync-run"
+	| "backup-state"
 	| "history-link"
+	| "remote-start"
+	| "library-start"
+	| "file-row"
+	| "file-trash"
+	| "remove-confirm"
+	| "deleted-link"
+	| "restore-everyone"
 	| "usb-drive"
 	| "usb-export"
 	| "usb-playlist"
@@ -500,15 +506,15 @@ export const TOUR_STEPS: readonly TourStep[] = [
 	{
 		id: "backUp.add",
 		chapter: "backUp",
-		target: "destination-add",
-		text: "A copy somewhere safe. Add a destination.",
-		route: { to: "/export" },
+		target: "backup-add",
+		text: "A copy somewhere safe. Add a Backup.",
+		route: { to: "/backups" },
 		advance: PRESS,
 	},
 	{
 		id: "backUp.kind",
 		chapter: "backUp",
-		target: "destination-tailscale",
+		target: "service-tailscale",
 		text: "Your own server, over Tailscale. R2 works too.",
 		advance: PRESS,
 	},
@@ -530,21 +536,14 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		id: "backUp.addFolder",
 		chapter: "backUp",
 		target: "tailscale-add",
-		text: "Nothing is copied yet.",
+		text: "The first copy starts at once. Nothing there ever changes your library.",
 		advance: PRESS,
 	},
 	{
-		id: "backUp.pulled",
+		id: "backUp.copied",
 		chapter: "backUp",
-		target: "pull-done",
-		text: "Songs already there are offered first. This folder is empty.",
-		advance: PRESS,
-	},
-	{
-		id: "backUp.review",
-		chapter: "backUp",
-		target: "sync-run",
-		text: "Every change is listed before it happens. Send them.",
+		target: "backup-state",
+		text: "It copies on its own from now on. Keep working meanwhile.",
 		advance: when(({ facts }) => facts.finishedSyncRuns > 0),
 	},
 	{
@@ -555,11 +554,89 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		advance: when(({ path }) => path === "/history"),
 	},
 	{
+		id: "share.start",
+		chapter: "share",
+		target: "remote-start",
+		text: "One library on every device you own. Start one.",
+		route: { to: "/remote" },
+		advance: PRESS,
+	},
+	{
+		id: "share.kind",
+		chapter: "share",
+		target: "service-tailscale",
+		text: "The same server will do. A Backup's folder is never shared.",
+		advance: PRESS,
+	},
+	{
+		id: "share.machine",
+		chapter: "share",
+		target: "tailscale-machine",
+		text: "The same machine.",
+		advance: PRESS,
+	},
+	{
+		id: "share.folder",
+		chapter: "share",
+		target: "tailscale-folder",
+		text: "A folder of its own.",
+		advance: PRESS,
+	},
+	{
+		id: "share.addFolder",
+		chapter: "share",
+		target: "tailscale-add",
+		text: "Nothing is written yet. You see what is there first.",
+		advance: PRESS,
+	},
+	{
+		id: "share.begin",
+		chapter: "share",
+		target: "library-start",
+		text: "Empty, so a library starts here. Your songs upload on their own.",
+		advance: when(({ facts }) => facts.inRemoteLibrary),
+	},
+	{
+		id: "share.pick",
+		chapter: "share",
+		target: "file-row",
+		text: "Now delete something. Pick a folder of songs.",
+		route: { to: "/files" },
+		advance: PRESS,
+	},
+	{
+		id: "share.trash",
+		chapter: "share",
+		target: "file-trash",
+		text: "To the Trash.",
+		advance: PRESS,
+	},
+	{
+		id: "share.sure",
+		chapter: "share",
+		target: "remove-confirm",
+		text: "It leaves every device, so it asks first. Say yes.",
+		advance: when(({ facts, atStart }) => facts.songs < atStart.songs),
+	},
+	{
+		id: "share.deleted",
+		chapter: "share",
+		target: "deleted-link",
+		text: "Kept for 30 days. Open Recently deleted.",
+		advance: when(({ path }) => path === "/deleted"),
+	},
+	{
+		id: "share.restore",
+		chapter: "share",
+		target: "restore-everyone",
+		text: "Back in the library, on every device.",
+		advance: when(({ facts, atStart }) => facts.songs > atStart.songs),
+	},
+	{
 		id: "export.drive",
 		chapter: "export",
 		target: "usb-drive",
 		text: "A stick plugged in shows up here. Open it.",
-		route: { to: "/export" },
 		advance: PRESS,
 	},
 	{

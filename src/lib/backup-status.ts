@@ -1,0 +1,128 @@
+import type { BackupRun, BackupStatus } from "#/lib/api.ts";
+
+/** What a Backup's state asks of the user. */
+export type BackupNeed =
+	/** Nothing. */
+	| "none"
+	/** To let through what it holds: removals, files to replace, or both. */
+	| "letThrough"
+	/** To point it at another folder: this one is not this device's to write to. */
+	| "anotherFolder"
+	/** To enter the destination's key, which is not on this computer. */
+	| "credentials";
+
+/** A Backup's state in words. */
+export interface BackupStanding {
+	tone: "busy" | "ok" | "waiting" | "warning";
+	/** A few words, for a row. */
+	title: string;
+	/** What it means, or what went wrong. */
+	detail: string;
+	need: BackupNeed;
+}
+
+const count = (n: number, one: string, many: string) =>
+	`${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+export function backupStanding(status: BackupStatus): BackupStanding {
+	switch (status.kind) {
+		case "notYet":
+			return {
+				tone: "waiting",
+				title: "Not backed up yet",
+				detail: "The first copy starts on its own.",
+				need: "none",
+			};
+		case "running":
+			return {
+				tone: "busy",
+				title: "Backing up…",
+				detail: "Comparing the folder with your library and copying what changed.",
+				need: "none",
+			};
+		case "upToDate":
+			return {
+				tone: "ok",
+				title: "Up to date",
+				detail: "Runs on its own after each change, and every 10 minutes.",
+				need: "none",
+			};
+		case "incomplete":
+			return {
+				tone: "warning",
+				title: `${count(status.failed, "file", "files")} not copied`,
+				detail: "The next run tries again.",
+				need: "none",
+			};
+		case "unreachable":
+			return {
+				tone: "warning",
+				title: "Can't be reached",
+				detail: `${status.error}. Tried again every 10 minutes.`,
+				need: "none",
+			};
+		case "needsCredentials":
+			return {
+				tone: "warning",
+				title: "Needs its access key",
+				detail: "The key is not on this computer. A Backup never holds keys.",
+				need: "credentials",
+			};
+		case "failed":
+			return { tone: "warning", title: "Could not run", detail: status.error, need: "none" };
+		case "held":
+			return { tone: "warning", ...heldStanding(status), need: "letThrough" };
+		case "claimedByAnotherDevice":
+			return {
+				tone: "warning",
+				title: `${status.deviceName} backs up here`,
+				detail: "A folder is the Backup of one device. Nothing is written here.",
+				need: "anotherFolder",
+			};
+		case "holdsSharedLibrary":
+			return {
+				tone: "warning",
+				title: "Holds a shared library",
+				detail: "A Backup needs a folder of its own. Nothing is written here.",
+				need: "anotherFolder",
+			};
+	}
+}
+
+/** What a Backup holds back for the user, in words. */
+function heldStanding({
+	removals,
+	differing,
+}: Extract<BackupStatus, { kind: "held" }>): Pick<BackupStanding, "title" | "detail"> {
+	if (differing === 0) {
+		return {
+			title: `${count(removals, "removal waits", "removals wait")} for you`,
+			detail: "Many songs left your library at once. Their files stay here until you say so.",
+		};
+	}
+	if (removals === 0) {
+		return {
+			title: `${count(differing, "file differs", "files differ")} from your songs`,
+			detail:
+				"This Backup did not put them here, so they stay as they are until you say so. Those songs are not backed up meanwhile.",
+		};
+	}
+	return {
+		title: `${count(removals, "removal", "removals")} and ${count(differing, "file", "files")} wait for you`,
+		detail:
+			"Many songs left your library at once, and some files here differ from your songs. All of them stay as they are until you say so.",
+	};
+}
+
+/** What a run did, one phrase each; empty when there was nothing to do. */
+export function runParts(
+	run: Pick<BackupRun, "uploaded" | "moved" | "replaced" | "removed">,
+): string[] {
+	const parts: [number, string][] = [
+		[run.uploaded, "copied"],
+		[run.moved, "moved"],
+		[run.replaced, "replaced"],
+		[run.removed, "removed"],
+	];
+	return parts.filter(([n]) => n > 0).map(([n, what]) => `${n.toLocaleString()} ${what}`);
+}

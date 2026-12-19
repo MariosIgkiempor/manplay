@@ -71,6 +71,7 @@ const remove = (id: number, rel: string, optional: boolean, note: string | null)
 	trackId: null,
 	duplicateOf: null,
 	place: null,
+	handling: null,
 });
 
 describe("onlyThere", () => {

@@ -12,7 +12,11 @@ describe("phoneTabOf", () => {
 		["/sync", "sync"],
 		["/deleted", "sync"],
 		["/settings", "more"],
-		["/export/usb", "more"],
+		["/usb", "more"],
+		["/rekordbox", "more"],
+		["/backups", "more"],
+		["/remote", "sync"],
+		["/remote/add", "sync"],
 	])("puts %s under %s", (path, tab) => {
 		expect(phoneTabOf(path)).toBe(tab);
 	});

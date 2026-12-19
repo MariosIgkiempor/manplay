@@ -3,7 +3,7 @@ import { TriangleAlert } from "lucide-react";
 /** Reasons the sync reports, in words that say what happened to the file. */
 const FRIENDLY: [RegExp, { title: string; detail: string }][] = [
 	[
-		/^destination path already exists$/,
+		/^(a file is already at that path|destination path already exists)$/,
 		{
 			title: "A file is already at the new path",
 			detail: "Nothing was overwritten. Remove or rename the file that is there, then sync again.",
@@ -13,8 +13,7 @@ const FRIENDLY: [RegExp, { title: string; detail: string }][] = [
 		/^source changed since review$/,
 		{
 			title: "The file changed after the review",
-			detail:
-				"Someone edited it on the destination while you were reviewing. Sync again to compare.",
+			detail: "Someone edited it there while you were reviewing. Sync again to compare.",
 		},
 	],
 	[

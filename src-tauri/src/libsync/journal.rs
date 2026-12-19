@@ -19,6 +19,7 @@ use super::ops::{
     F_RULES, FORMAT, Op,
 };
 use super::recent;
+use super::settings::{self, E_LIBRARY_SETTING};
 use super::song_tags::{COVER, E_SONG_TAGS};
 use super::state;
 use super::write::{self, Field};
@@ -78,6 +79,10 @@ pub fn note(conn: &Connection, batch: BatchId, ops: &[Op]) -> Result<usize, Erro
         }
         // A device's cues from before they were shared are not an edit either (`cues.rs`).
         if op.entity() == Entity::Cues && write::is_early(&op.clock) {
+            continue;
+        }
+        // Nor is the first device's seed of the library's settings (`settings::seed`).
+        if op.entity() == Entity::LibrarySetting && write::is_early(&op.clock) {
             continue;
         }
         let prev = current
@@ -165,9 +170,10 @@ pub enum Standing {
 #[allow(clippy::struct_excessive_bools)] // one flag a kind of detail, each changed or not by itself
 pub struct Change {
     /// `tag`, `playlist`, `smart_playlist`, `analysis`, `cues`, `tag_custom`, `song_tags`,
-    /// `covers`, `songs_moved` or `songs_added`.
+    /// `covers`, `songs_moved`, `songs_added`, `library_setting` (one per setting, `name` says
+    /// which) or `ignored_paths`.
     pub kind: String,
-    /// The item's name now; empty for `analysis` and `tag_custom`.
+    /// The item's name now, or the setting's; empty for `analysis` and `tag_custom`.
     pub name: String,
     pub standing: Standing,
     pub renamed_from: Option<String>,
@@ -187,6 +193,7 @@ pub struct Change {
     /// `tag_custom`: values added or removed. `song_tags`: songs whose file tags changed.
     /// `covers`: songs whose cover changed.
     /// `songs_moved`: songs moved or renamed. `songs_added`: songs new to this library.
+    /// `ignored_paths`: paths ignored or no longer ignored on the Remote Library.
     pub count: usize,
 }
 
@@ -264,7 +271,7 @@ fn note_detail(change: &mut Change, field: &str) {
 
 /// The changes that say how many songs (or values) they are about and not which, in the order
 /// they are listed.
-const COUNTED_KINDS: [&str; 7] = [
+const COUNTED_KINDS: [&str; 8] = [
     "analysis",
     E_CUES,
     "tag_custom",
@@ -272,6 +279,7 @@ const COUNTED_KINDS: [&str; 7] = [
     "covers",
     "songs_moved",
     "songs_added",
+    "ignored_paths",
 ];
 
 /// Which of [`COUNTED_KINDS`] a line counts towards; `None` for tags and playlists.
@@ -284,6 +292,7 @@ fn counted_kind(line: &Line) -> Option<&'static str> {
         "file" => "songs_added",
         E_SONG_TAGS if line.f == COVER => "covers",
         E_SONG_TAGS => E_SONG_TAGS,
+        E_LIBRARY_SETTING if settings::is_ignored_path(&line.id) => "ignored_paths",
         _ => return None,
     })
 }
@@ -292,6 +301,7 @@ fn counted_kind(line: &Line) -> Option<&'static str> {
 fn changes_of(conn: &Connection, batch: &[&Line]) -> Result<Vec<Change>, Error> {
     let mut items: BTreeMap<(&str, &str), Change> = BTreeMap::new();
     let mut counted: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let mut settings_changed: BTreeSet<&str> = BTreeSet::new();
     // A song added to or taken out of a list also gets a position: that is not a move.
     let came_or_went: BTreeSet<&str> = batch
         .iter()
@@ -304,6 +314,11 @@ fn changes_of(conn: &Connection, batch: &[&Line]) -> Result<Vec<Change>, Error> 
             continue;
         }
         match line.e.as_str() {
+            E_LIBRARY_SETTING => {
+                if let Some(label) = settings::label_of(&line.id) {
+                    settings_changed.insert(label);
+                }
+            }
             "tag" | "playlist" | "smart_playlist" => {
                 let kind: &str = &line.e;
                 let change = items.entry((kind, &line.id)).or_default();
@@ -352,6 +367,13 @@ fn changes_of(conn: &Connection, batch: &[&Line]) -> Result<Vec<Change>, Error> 
             change.rules_changed = false;
         }
         out.push(change);
+    }
+    for label in settings_changed {
+        out.push(Change {
+            kind: E_LIBRARY_SETTING.to_owned(),
+            name: label.to_owned(),
+            ..Change::default()
+        });
     }
     for kind in COUNTED_KINDS {
         let count = counted.get(kind).map_or(0, BTreeSet::len);
@@ -438,6 +460,9 @@ fn reversal(line: &Line) -> Reversal {
         (f, None) if line.e == E_SONG_TAGS => write(f, Value::String(String::new())),
         // The line set a pad, or the memory cues, for the first time: taking it back clears them.
         (f, None) if line.e == E_CUES => write(f, Value::Null),
+        // The line gave the library its first value of a setting: taking it back leaves it with
+        // none, so each device goes by its own again.
+        (f, None) if line.e == E_LIBRARY_SETTING => write(f, Value::Null),
         // The line made the item: taking it back deletes it.
         (F_NAME, None) if is_item(&line.e) => write(F_DELETE, Value::Null),
         // The line gave the item its first icon, one-of switch or export name: taking it back

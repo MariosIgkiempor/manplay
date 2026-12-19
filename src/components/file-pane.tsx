@@ -63,6 +63,7 @@ import {
 	nameMatches,
 	type TreeRow,
 } from "#/lib/tree.ts";
+import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 import { useFileDrag } from "#/lib/use-file-drag.tsx";
 import { useFilePlay } from "#/lib/use-file-play.ts";
 import type { FsClipboard } from "#/lib/use-fs-ops.ts";
@@ -887,6 +888,7 @@ function Tool({
 	plain = false,
 	disabled,
 	onClick,
+	tour,
 	children,
 }: {
 	label: string;
@@ -894,6 +896,7 @@ function Tool({
 	plain?: boolean;
 	disabled?: boolean;
 	onClick: () => void;
+	tour?: TourTarget;
 	children: React.ReactNode;
 }) {
 	return (
@@ -901,6 +904,7 @@ function Tool({
 			variant="ghost"
 			size="icon-sm"
 			aria-label={label}
+			{...(tour === undefined ? {} : tourTarget(tour))}
 			data-hint={plain ? undefined : label}
 			disabled={disabled}
 			onClick={onClick}
@@ -971,6 +975,7 @@ function PaneActions({
 						plain
 						disabled={busy}
 						onClick={onTrash}
+						tour="file-trash"
 					>
 						<Trash2 />
 					</Tool>
@@ -1483,6 +1488,7 @@ function EntryRow({
 			<div
 				data-row-path={path}
 				data-selected={selected ? "true" : undefined}
+				{...tourTarget("file-row")}
 				draggable
 				onDragStart={onDragStart}
 				onDragEnd={onDragEnd}

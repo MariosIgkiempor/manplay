@@ -172,10 +172,16 @@ const analysisReportSchema = z.object({
 
 export type AnalysisReport = z.infer<typeof analysisReportSchema>;
 
-/** How analysis results are written; they always go into the files' tags too. */
+/** Key notation in file tags: musical (`Am`) or Camelot (`8A`). A library-wide setting. */
+const keyFormatSchema = z.enum(["musical", "camelot"]);
+
+/**
+ * How analysis results are written; they always go into the files' tags too. Inside a shared
+ * library both are the library's, for everyone in it (`libsync/settings.rs`).
+ */
 const analysisSettingsSchema = z.object({
 	/** Key notation in the tags. */
-	keyFormat: z.enum(["musical", "camelot"]),
+	keyFormat: keyFormatSchema,
 	/** Re-analysing replaces BPM, key and beat grids set by hand. */
 	replaceEdits: z.boolean(),
 });
@@ -711,12 +717,26 @@ const newTargetSchema = z.object({
 
 export type NewTarget = z.infer<typeof newTargetSchema>;
 
-const targetSchema = newTargetSchema.extend({
+/** What a destination is for: this device's shared library, or a copy of its songs only. */
+const targetRoleSchema = z.enum(["remoteLibrary", "backup"]);
+
+export type TargetRole = z.infer<typeof targetRoleSchema>;
+
+/** The service a destination is on, with what names it there (`db::TargetService`). */
+const targetServiceSchema = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("tailscale"), tailnet: z.string(), machine: z.string() }),
+	z.object({ kind: z.literal("r2"), account: z.string(), bucket: z.string() }),
+]);
+
+export type TargetService = z.infer<typeof targetServiceSchema>;
+
+export const targetSchema = newTargetSchema.extend({
 	id: int,
+	service: targetServiceSchema,
 	syncedTracks: int,
-	/** This device's shared library lives on this destination (the others are files only). */
-	libsync: z.boolean(),
-	/** The shared library's name, once known. */
+	/** `null` until the user said what the destination is for: nothing runs on it before. */
+	role: targetRoleSchema.nullable(),
+	/** The shared library's name, once known, on the Remote Library. */
 	libraryName: z.string().nullable(),
 });
 
@@ -740,11 +760,12 @@ export function targetName(target: SyncTarget): string {
  * several), an R2 bucket by its bucket name.
  */
 export function targetShortName(target: SyncTarget): string {
-	return isR2(target) ? target.machine : (target.path.at(-1) ?? target.machine);
-}
-
-export function isR2(target: SyncTarget): boolean {
-	return target.tailnet.startsWith("r2:");
+	switch (target.service.kind) {
+		case "r2":
+			return target.service.bucket;
+		case "tailscale":
+			return target.path.at(-1) ?? target.service.machine;
+	}
 }
 
 export interface NewR2Target {
@@ -892,6 +913,14 @@ export async function libsyncHome(): Promise<LibraryHome> {
 	return libraryHomeSchema.parse(await invoke("libsync_home"));
 }
 
+/** Renames the shared library for everyone in it; returns the name now in use. */
+export async function libsyncRename(name: string): Promise<string> {
+	return z
+		.string()
+		.min(1)
+		.parse(await invoke("libsync_rename", { name }));
+}
+
 /** What the library folder holds: a shared library other computers keep there, or null. */
 export async function libsyncInspectFolder(): Promise<FoundLibrary | null> {
 	return foundLibrarySchema.nullable().parse(await invoke("libsync_inspect_folder"));
@@ -907,6 +936,8 @@ const lastLibrarySyncSchema = z.object({
 	at: int,
 	sent: int,
 	received: int,
+	/** Songs that left this device because they were removed from the library. */
+	songsGone: int,
 	error: z.string().nullable(),
 });
 
@@ -962,8 +993,10 @@ const libraryChangeSchema = z.object({
 		"covers",
 		"songs_moved",
 		"songs_added",
+		"library_setting",
+		"ignored_paths",
 	]),
-	/** The item's name now; empty for `analysis` and `tag_custom`. */
+	/** The item's name now, or a library setting's; empty for `analysis` and `tag_custom`. */
 	name: z.string(),
 	/** Whether the sync made the item, removed it or brought it back. */
 	standing: z.enum(["existing", "created", "deleted", "restored"]),
@@ -1000,48 +1033,93 @@ export async function listLibraryChanges(): Promise<LibraryChangeBatch[]> {
 	return z.array(libraryChangeBatchSchema).parse(await invoke("list_library_changes"));
 }
 
-const fileRemovalSchema = z.object({
+const removedShownSchema = z.object({
 	audioFp: z.string(),
-	trackId: int,
 	title: z.string(),
 	artist: z.string(),
-	/** Where the song is, below the library folder. */
+	/** Where the song is or was, below the library folder. */
 	path: z.string(),
 	/** The device that removed it, by name. */
 	by: z.string(),
-	/** Whether that device is this one: it took back a song another device added. */
+	/** Whether that device is this one. */
 	here: z.boolean(),
-	/** This device only streams it: there is no file here to move to the Trash. */
-	streamed: z.boolean(),
-	/** Unix seconds. */
+	/** What this device has of it; `streamed` is a listed song without a file. */
+	onThisDevice: z.enum(["file", "streamed", "nothing"]),
+	/** When it was removed, Unix seconds. */
 	at: int,
 });
 
-/** A song this library has that was removed from the shared library. */
+/**
+ * Why a removal waits for a person (`WhyKept` in `libsync/removals.rs`, the ones that are a
+ * question).
+ */
+const fileRemovalSchema = z.discriminatedUnion("why", [
+	/** So many songs would go at once that someone is asked first. */
+	removedShownSchema.extend({ why: z.literal("tooMany"), count: int }),
+	/** Someone changed the song after it was removed; `editedAt` is Unix seconds. */
+	removedShownSchema.extend({
+		why: z.literal("editedAfter"),
+		editedBy: z.string(),
+		editedAt: int,
+	}),
+	/** Removed before this device carried removals out on its own. */
+	removedShownSchema.extend({ why: z.literal("alreadyWaiting") }),
+	/** Its file went missing on a device; nobody is known to have deleted it. */
+	removedShownSchema.extend({ why: z.literal("missingOnly") }),
+	/** Nothing keeps the file for 30 days: no Remote Library, or it has no file of the song. */
+	removedShownSchema.extend({ why: z.literal("noCopyKept") }),
+	/** A device's clock is wrong, so it is not known what happened last. */
+	removedShownSchema.extend({ why: z.literal("clockWrong") }),
+	removedShownSchema.extend({ why: z.literal("trashRefused"), said: z.string() }),
+	removedShownSchema.extend({ why: z.literal("remoteRefused"), said: z.string() }),
+]);
+
+/** A song that was removed from the shared library and waits for someone's word. */
 export type FileRemoval = z.infer<typeof fileRemovalSchema>;
 
-/** The songs another device removed that are still here. */
+export type WhyRemovalWaits = FileRemoval["why"];
+
+/** The removals that wait for someone, each with why. */
 export async function listFileRemovals(): Promise<FileRemoval[]> {
 	return z.array(fileRemovalSchema).parse(await invoke("list_file_removals"));
 }
 
-const keptRemovalsSchema = z.object({
-	kept: int,
-	/** Streamed songs left removed: the destination no longer has their file, so none can play. */
-	noFile: z.array(z.string()),
+const removedSongSchema = removedShownSchema.extend({
+	/** Songs deleted together have the same. */
+	deletion: z.string(),
+	/** Until when the Remote Library keeps the file, Unix seconds; `null` when it is gone. */
+	keptUntil: int.nullable(),
 });
 
-/** What keeping removed songs did. */
-export type KeptRemovals = z.infer<typeof keptRemovalsSchema>;
+/** A song removed for everyone in the last 90 days. */
+export type RemovedSong = z.infer<typeof removedSongSchema>;
 
-/** Keeps removed songs: every device has them again. A streamed song is kept only while the destination has its file. */
-export async function keepFileRemovals(audioFps: string[]): Promise<KeptRemovals> {
-	return keptRemovalsSchema.parse(await invoke("keep_file_removals", { audioFps }));
+export async function listRemovedSongs(): Promise<RemovedSong[]> {
+	return z.array(removedSongSchema).parse(await invoke("list_removed_songs"));
+}
+
+const restoredSchema = z.object({
+	restored: int,
+	/** Songs no file is left of, by title. */
+	gone: z.array(z.string()),
+});
+
+/** What putting removed songs back did. */
+export type Restored = z.infer<typeof restoredSchema>;
+
+/** Puts removed songs back for everyone, with their tags, playlists and cues. */
+export async function restoreRemovedSongs(audioFps: string[]): Promise<Restored> {
+	return restoredSchema.parse(await invoke("restore_removed_songs", { audioFps }));
+}
+
+/** Keeps songs whose removal waits: every device has them again. */
+export async function keepFileRemovals(audioFps: string[]): Promise<Restored> {
+	return restoredSchema.parse(await invoke("keep_file_removals", { audioFps }));
 }
 
 /**
- * Removes the songs here too: kept files go to the system Trash, and a song that is only
- * streamed leaves the library (a copy of the database is saved first). Returns how many went.
+ * Lets removals through that wait: the files go to the system Trash here, and to the trash of the
+ * Remote Library at the sync this asks for. Returns how many there were.
  */
 export async function applyFileRemovals(audioFps: string[]): Promise<number> {
 	return int.parse(await invoke("apply_file_removals", { audioFps }));
@@ -1112,6 +1190,317 @@ export async function setDeviceName(name: string): Promise<string> {
 /** Removes a destination; `streamed` says what becomes of the songs streamed from its shared library. */
 export async function removeSyncTarget(id: number, streamed?: StreamedOnLeaving): Promise<void> {
 	await invoke("remove_sync_target", { id, streamed: streamed ?? null });
+}
+
+// ---- backups ----------------------------------------------------------------
+
+/** How a Backup stands, and why when it is stopped (`backup::BackupStatus`). */
+export const backupStatusSchema = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("notYet") }),
+	z.object({ kind: z.literal("running") }),
+	z.object({ kind: z.literal("upToDate") }),
+	z.object({ kind: z.literal("incomplete"), failed: int }),
+	z.object({ kind: z.literal("unreachable"), error: z.string() }),
+	/** The destination's key is not in this computer's keychain, as after a restore. */
+	z.object({ kind: z.literal("needsCredentials") }),
+	z.object({ kind: z.literal("failed"), error: z.string() }),
+	/**
+	 * What waits for the user: `removals` when more than 25 songs left at once, and `differing`
+	 * files this Backup did not put there that sit at a song's path and differ from it.
+	 */
+	z.object({ kind: z.literal("held"), removals: int, differing: int }),
+	z.object({ kind: z.literal("claimedByAnotherDevice"), deviceName: z.string() }),
+	z.object({ kind: z.literal("holdsSharedLibrary") }),
+]);
+
+export type BackupStatus = z.infer<typeof backupStatusSchema>;
+
+/** What a Backup's last run did (`backup::LastRun`). */
+const backupRunSchema = z.object({
+	startedAt: int,
+	finishedAt: int,
+	outcome: backupStatusSchema,
+	uploaded: int,
+	moved: int,
+	replaced: int,
+	removed: int,
+	failed: int,
+	/** The first failures, in words. */
+	errors: z.array(z.string()),
+	/** Files this device did not put there and that are no song's: left alone. */
+	foreign: int,
+	/** How many of those are audio files. */
+	foreignSongs: int,
+	/** Files of songs that went missing less than 7 days ago, or are streamed now: kept. */
+	held: int,
+});
+
+export type BackupRun = z.infer<typeof backupRunSchema>;
+
+export const backupViewSchema = z.object({
+	targetId: int,
+	status: backupStatusSchema,
+	lastRun: backupRunSchema.nullable(),
+	songsHeld: int,
+	bytesHeld: int,
+	/** Songs this device streams: it has no file of them to copy. */
+	streamedNotIncluded: int,
+	/** When the copy of the database was last made or found unchanged. */
+	databaseCheckedAt: int.nullable(),
+	/** It is of the device this library was restored from: this one may back up here instead. */
+	canTakeOver: z.boolean(),
+});
+
+export type BackupView = z.infer<typeof backupViewSchema>;
+
+/** How every Backup stands. */
+export async function backupViews(): Promise<BackupView[]> {
+	return z.array(backupViewSchema).parse(await invoke("backup_views"));
+}
+
+/** Backs up one destination as soon as nothing else uses the destinations. */
+export async function backupNow(targetId: number): Promise<void> {
+	await invoke("backup_now", { targetId });
+}
+
+/** Lets the removals the last run held go through, and backs up again. */
+export async function backupAllowRemovals(targetId: number): Promise<number> {
+	return int.parse(await invoke("backup_allow_removals", { targetId }));
+}
+
+/** Lets the Backup replace the files that differ from your songs, and backs up again. */
+export async function backupAllowReplacing(targetId: number): Promise<number> {
+	return int.parse(await invoke("backup_allow_replacing", { targetId }));
+}
+
+/** Makes a destination without a role a Backup of this device, and starts its first run. */
+export async function chooseBackup(targetId: number): Promise<void> {
+	await invoke("choose_backup", { targetId });
+}
+
+export const backupProgressSchema = z.object({
+	targetId: int,
+	done: int,
+	total: int,
+	failed: int,
+	current: z.string(),
+});
+
+export type BackupProgress = z.infer<typeof backupProgressSchema>;
+
+/** Subscribes to the progress of Backup runs that copy something. */
+export function onBackupProgress(handler: (p: BackupProgress) => void): Promise<() => void> {
+	return listen("backup-progress", (e) => {
+		const parsed = backupProgressSchema.safeParse(e.payload);
+		if (parsed.success) {
+			handler(parsed.data);
+		}
+	});
+}
+
+export const backupStatusChangeSchema = z.discriminatedUnion("phase", [
+	z.object({ phase: z.literal("started"), targetId: int }),
+	z.object({
+		phase: z.literal("ended"),
+		targetId: int,
+		/** The run put, moved or set aside a song. */
+		wrote: z.boolean(),
+		/** It got through everything, rather than giving way to a sync or being stopped. */
+		completed: z.boolean(),
+	}),
+]);
+
+export type BackupStatusChange = z.infer<typeof backupStatusChangeSchema>;
+
+/** Fires when a Backup's run starts and when it ends. */
+export function onBackupStatus(handler: (change: BackupStatusChange) => void): Promise<() => void> {
+	return listen("backup-status", (e) => {
+		const parsed = backupStatusChangeSchema.safeParse(e.payload);
+		if (parsed.success) {
+			handler(parsed.data);
+		}
+	});
+}
+
+// ---- restoring from a backup -------------------------------------------------
+
+const relPathSchema = z.array(z.string()).min(1);
+
+/** A database copy by its file name on the Backup. */
+const copyNameSchema = z.string().min(1).brand<"CopyName">();
+export type CopyName = z.infer<typeof copyNameSchema>;
+
+/** A folder of songs the Backup set aside, named by when it did. */
+const asideFolderSchema = z.string().min(1).brand<"AsideFolder">();
+export type AsideFolder = z.infer<typeof asideFolderSchema>;
+
+/** A song the Backup replaced or removed, kept for 30 days (`backup::restore::Aside`). */
+const asideSchema = z.object({
+	folder: asideFolderSchema,
+	path: relPathSchema,
+	size: int,
+	at: int,
+});
+export type Aside = z.infer<typeof asideSchema>;
+
+const databaseCopySchema = z.object({ name: copyNameSchema, at: int, size: int });
+export type DatabaseCopy = z.infer<typeof databaseCopySchema>;
+
+/** Whose Backup a folder holds (`backup::restore::BackupOwner`). */
+const backupOwnerSchema = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("thisDevice") }),
+	z.object({ kind: z.literal("anotherDevice"), deviceName: z.string() }),
+	z.object({ kind: z.literal("unknown") }),
+]);
+export type BackupOwner = z.infer<typeof backupOwnerSchema>;
+
+/** What can be restored from a destination; both lists newest first. */
+export const restoreContentsSchema = z.object({
+	owner: backupOwnerSchema,
+	copies: z.array(databaseCopySchema),
+	aside: z.array(asideSchema),
+});
+export type RestoreContents = z.infer<typeof restoreContentsSchema>;
+
+/** What a whole restore did to the library folder (`backup::restore::Counts`). */
+const restoreCountsSchema = z.object({
+	downloaded: int,
+	alreadyHere: int,
+	/** Of `downloaded`, how many took the place of another file, now in the Trash. */
+	replaced: int,
+	failed: int,
+	/** The first failures, in words. */
+	errors: z.array(z.string()),
+	/** Songs of the copy that the Backup has no file for. */
+	missing: int,
+});
+export type RestoreCounts = z.infer<typeof restoreCountsSchema>;
+
+/** Where a whole restore stopped (`backup::restore::Step`). */
+const restoreStepSchema = z.enum(["savingLibrary", "databaseCopy", "listing", "songs", "swap"]);
+export type RestoreStep = z.infer<typeof restoreStepSchema>;
+
+/** How far a whole restore is (`backup::restore::RestoreState`). */
+export const restoreStateSchema = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("none") }),
+	z.object({ kind: z.literal("listing") }),
+	z.object({
+		kind: z.literal("downloading"),
+		done: int,
+		total: int,
+		failed: int,
+		/** Of `done`, how many were there from before the app was last quit. */
+		resumed: int,
+		current: z.string(),
+	}),
+	z.object({ kind: z.literal("waitingForRestart"), counts: restoreCountsSchema }),
+	z.object({
+		kind: z.literal("failed"),
+		at: restoreStepSchema,
+		error: z.string(),
+		/** It goes on by itself once the destination answers. */
+		triesAgain: z.boolean(),
+	}),
+]);
+export type RestoreState = z.infer<typeof restoreStateSchema>;
+
+/** A whole library to restore. */
+const libraryRestoreSchema = z.object({
+	targetId: int,
+	copy: copyNameSchema,
+	/** The library folder the songs go to. */
+	root: z.string().min(1),
+});
+export type LibraryRestore = z.infer<typeof libraryRestoreSchema>;
+
+/** What `start_restore` takes (`backup::restore::Restore`). */
+export const restoreSchema = z.discriminatedUnion("kind", [
+	z.object({
+		kind: z.literal("song"),
+		targetId: int,
+		folder: asideFolderSchema,
+		path: relPathSchema,
+	}),
+	libraryRestoreSchema.extend({ kind: z.literal("library") }),
+]);
+export type Restore = z.infer<typeof restoreSchema>;
+
+export const startedRestoreSchema = z.discriminatedUnion("kind", [
+	/** `replaced`: the file that was there is in the Trash. */
+	z.object({ kind: z.literal("songBack"), replaced: z.boolean() }),
+	z.object({ kind: z.literal("songAlreadyThere") }),
+	z.object({ kind: z.literal("library") }),
+]);
+export type StartedRestore = z.infer<typeof startedRestoreSchema>;
+
+/** Everything there is to show of restoring (`backup::restore::RestoreView`). */
+export const restoreViewSchema = z.object({
+	state: restoreStateSchema,
+	/** What is being restored, while a restore goes on. */
+	restore: libraryRestoreSchema.nullable(),
+	/** The restore this library came from, until the user has read it. */
+	restored: z
+		.object({ targetId: int, copyAt: int, restoredAt: int, counts: restoreCountsSchema })
+		.nullable(),
+	/** The shared library the restored one was in, until this device is in one again. */
+	rejoin: z.object({ name: z.string().nullable(), targetId: int.nullable() }).nullable(),
+});
+export type RestoreView = z.infer<typeof restoreViewSchema>;
+
+export async function restoreView(): Promise<RestoreView> {
+	return restoreViewSchema.parse(await invoke("restore_view"));
+}
+
+/** Reads from the destination what it has to restore. */
+export async function restoreContents(targetId: number): Promise<RestoreContents> {
+	return restoreContentsSchema.parse(await invoke("restore_contents", { targetId }));
+}
+
+/** Puts one song back at once, or starts restoring a whole library. */
+export async function startRestore(what: Restore): Promise<StartedRestore> {
+	return startedRestoreSchema.parse(
+		await invoke("start_restore", { what: restoreSchema.parse(what) }),
+	);
+}
+
+/** Goes on with a restore that stopped, or looks again for the songs that did not come. */
+export async function retryRestore(): Promise<void> {
+	await invoke("retry_restore");
+}
+
+/** Gives a whole restore up: the library stays as it is. */
+export async function stopRestore(): Promise<void> {
+	await invoke("stop_restore");
+}
+
+/** The user has read how the restore went. */
+export async function dismissRestored(): Promise<void> {
+	await invoke("dismiss_restored");
+}
+
+/** Backs up to this destination in place of the device the library was restored from. */
+export async function takeOverBackup(targetId: number): Promise<void> {
+	await invoke("take_over_backup", { targetId });
+}
+
+/** Asks for the folder a restored library's songs go to; null when cancelled. */
+export function pickRestoreFolder(): Promise<string | null> {
+	return pickPath({
+		kind: "folder",
+		purpose: "library",
+		title: "Choose where your songs go",
+		confirmLabel: "Use this folder",
+	});
+}
+
+/** Fires at every step of a whole restore. */
+export function onRestoreStatus(handler: (state: RestoreState) => void): Promise<() => void> {
+	return listen("restore-status", (e) => {
+		const parsed = restoreStateSchema.safeParse(e.payload);
+		if (parsed.success) {
+			handler(parsed.data);
+		}
+	});
 }
 
 // ---- Jellyfin ---------------------------------------------------------------
@@ -1273,6 +1662,15 @@ const historyDeviceSchema = z.object({
 
 export type HistoryDevice = z.infer<typeof historyDeviceSchema>;
 
+/** A change to a library setting in words, as the backend's registry of settings says it. */
+const librarySettingWordsSchema = z.object({
+	/** What changed, e.g. "Key notation". */
+	label: z.string(),
+	from: z.string().nullable(),
+	to: z.string().nullable(),
+	tone: z.enum(["add", "remove", "change"]),
+});
+
 export const editHistoryEntrySchema = z.object({
 	n: int,
 	/** Unix seconds. */
@@ -1298,6 +1696,8 @@ export const editHistoryEntrySchema = z.object({
 	previous: z.unknown().nullable(),
 	/** The sync that brought it in; `null` for this device's own edits. */
 	batch: int.nullable(),
+	/** A change to a library setting, in words. */
+	setting: librarySettingWordsSchema.nullable(),
 });
 
 /** One field of one thing, changed, with who changed it and when. */
@@ -1382,6 +1782,29 @@ export interface Resolution {
 	fields: Record<string, Side>;
 }
 
+/** Why a change on the Remote Library waits for a person (`NeedsYou` in `auto_files.rs`). */
+const needsYouReasonSchema = z.enum([
+	"changedOnBoth",
+	"sameTagChanged",
+	"noEarlierSync",
+	"otherPlace",
+	"duplicate",
+	"removedFromLibrary",
+	"bringIn",
+	"systemFile",
+	"emptied",
+]);
+export type NeedsYouReason = z.infer<typeof needsYouReasonSchema>;
+
+/** What becomes of a planned change on the Remote Library when nobody presses Sync. */
+const handlingSchema = z.discriminatedUnion("how", [
+	z.object({ how: z.literal("automatic") }),
+	z.object({ how: z.literal("needsYou"), why: needsYouReasonSchema }),
+	/** Nothing to decide: it is on its way here, or ignored. */
+	z.object({ how: z.literal("leftAlone") }),
+]);
+export type Handling = z.infer<typeof handlingSchema>;
+
 const actionSchema = z.object({
 	id: int,
 	targetId: int,
@@ -1403,6 +1826,8 @@ const actionSchema = z.object({
 	duplicateOf: int.nullable(),
 	/** Sidecar only: a macOS `._` file on the destination, or in the library (`rel` below it). */
 	place: z.enum(["destination", "library"]).nullable(),
+	/** `null` on every destination but the Remote Library. */
+	handling: handlingSchema.nullable(),
 });
 export type SyncAction = z.infer<typeof actionSchema>;
 
@@ -1458,7 +1883,11 @@ export async function syncApply(
 const remoteFileSchema = z.object({ rel: z.array(z.string()), size: int });
 export type RemoteFile = z.infer<typeof remoteFileSchema> & { otherFormat?: string | null };
 
-const missingFileSchema = remoteFileSchema.extend({ otherFormat: z.string().nullable() });
+const missingFileSchema = remoteFileSchema.extend({
+	otherFormat: z.string().nullable(),
+	/** `null` on every destination but the Remote Library. */
+	handling: handlingSchema.nullable(),
+});
 
 /** The pull side of a read: audio files on the destination that the library does not have. */
 const pullScanSchema = z.object({
@@ -1504,6 +1933,8 @@ const scanSummarySchema = z.object({
 	error: z.string().nullable(),
 	toPull: int,
 	toPush: int,
+	/** How many files wait for a person; `null` on every destination but the Remote Library. */
+	needsYou: int.nullable(),
 });
 export type ScanSummary = z.infer<typeof scanSummarySchema>;
 
@@ -1634,6 +2065,8 @@ export const syncProgressSchema = z.object({
 	/** Files that went wrong so far in this run. */
 	failed: int,
 	current: z.string(),
+	/** The Remote Library's songs syncing on their own, not a sync someone started. */
+	automatic: z.boolean(),
 });
 
 export type SyncProgress = z.infer<typeof syncProgressSchema>;
@@ -2239,6 +2672,11 @@ export async function fsReveal(path: string): Promise<void> {
 /** Moves to the system Trash. */
 export async function fsTrash(paths: string[]): Promise<void> {
 	await invoke("fs_trash", { paths });
+}
+
+/** Takes back files and folders the app just made. No other device is told to remove a song. */
+export async function fsUndoCreate(paths: string[]): Promise<void> {
+	await invoke("fs_undo_create", { paths });
 }
 
 /** Moves files and folders into `dest`. Fails without changing anything on a name clash. */

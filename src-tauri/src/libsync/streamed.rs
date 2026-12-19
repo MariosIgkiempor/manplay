@@ -8,9 +8,10 @@
 //! [`refresh`] keeps these rows the same as the log after every sync of a shared library kept on a
 //! destination: it adds a row for each song the shared library has and this library has no file
 //! of (when new songs are set to stream, [`NewSongs`]), follows renames and tag edits, and folds
-//! the row of a song that is kept here now into the kept row. A song another device removed, or a
-//! device that left its library, never deletes a row on its own: those are decisions for a person
-//! (the review of removals; the choice when leaving). Nothing here touches a file.
+//! the row of a song that is kept here now into the kept row. A song removed on purpose leaves the
+//! list on its own (`sync/trash.rs`): its row is marked missing, and waits a month for the song to be
+//! restored. What becomes of the rows when a device leaves its library is for a person to say.
+//! Nothing here touches a file.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -93,8 +94,8 @@ struct Described {
 /// whether they are downloaded, kept as unplayable entries or removed is for whoever leaves the
 /// library to choose ([`count`], [`remove_all`]).
 ///
-/// It never removes a song another device removed: that waits in the review of removals
-/// (`files::removals_waiting`). The one row it removes is a streamed row of a song this library
+/// It never removes a song another device removed: that is for `removals::decide`. The one row it
+/// removes is a streamed row of a song this library
 /// has a file of now, after the row's playlists and tags moved to the kept row, and after a copy
 /// of the database was saved into `backups`.
 pub fn refresh(conn: &Connection, root: &Path, backups: &Path) -> Result<Refreshed, Error> {
@@ -213,7 +214,7 @@ pub fn streamed_from_home(conn: &Connection) -> Result<usize, Error> {
 /// How many songs this library streams.
 pub fn count(conn: &Connection) -> Result<usize, Error> {
     let n: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM tracks WHERE file_state = 'streamed'",
+        "SELECT COUNT(*) FROM tracks WHERE file_state = 'streamed' AND missing_since IS NULL",
         [],
         |r| r.get(0),
     )?;
@@ -225,7 +226,8 @@ pub fn count(conn: &Connection) -> Result<usize, Error> {
 pub fn all(conn: &Connection, root: &Path) -> Result<Vec<super::keep::ToDownload>, Error> {
     let mut stmt = conn.prepare(
         "SELECT path, audio_fp FROM tracks
-         WHERE file_state = 'streamed' AND audio_fp IS NOT NULL AND audio_fp <> ''
+         WHERE file_state = 'streamed' AND missing_since IS NULL
+           AND audio_fp IS NOT NULL AND audio_fp <> ''
          ORDER BY path",
     )?;
     let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
@@ -414,8 +416,9 @@ fn insert(conn: &Connection, fp: &str, song: &Described) -> Result<bool, Error> 
     Ok(true)
 }
 
-/// Brings a streamed row up to the log; true when something changed. A new path that another
-/// song's row holds is not taken: the row stays where it was.
+/// Brings a streamed row up to the log; true when something changed. A song that was removed is
+/// listed again. A new path that another song's row holds is not taken: the row stays where it
+/// was.
 fn update(conn: &Connection, id: i64, song: &Described) -> Result<bool, Error> {
     let path_free = !path_taken(conn, &song.path, Some(id))? && !on_disk(&song.path);
     let changed = conn.execute(
@@ -426,9 +429,11 @@ fn update(conn: &Connection, id: i64, song: &Described) -> Result<bool, Error> {
              duration_ms = COALESCE(?8, duration_ms),
              bitrate = COALESCE(?9, bitrate),
              sample_rate = COALESCE(?10, sample_rate),
-             fields = ?11
+             fields = ?11,
+             missing_since = NULL
          WHERE id = ?1 AND (
-             (?2 AND path IS NOT ?3) OR artist IS NOT ?4 OR album IS NOT ?5 OR title IS NOT ?6
+             missing_since IS NOT NULL
+             OR (?2 AND path IS NOT ?3) OR artist IS NOT ?4 OR album IS NOT ?5 OR title IS NOT ?6
              OR (?7 IS NOT NULL AND size IS NOT ?7)
              OR (?8 IS NOT NULL AND duration_ms IS NOT ?8)
              OR (?9 IS NOT NULL AND bitrate IS NOT ?9)

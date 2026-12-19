@@ -69,21 +69,21 @@ function hint(error: string): Tip | null {
 		return {
 			problem: "Credentials rejected",
 			fix: "Check the key's permissions and bucket name",
-			full: "The destination rejected the credentials. Check the key's permissions and the bucket name.",
+			full: "The other side rejected the credentials. Check the key's permissions and the bucket name.",
 		};
 	}
-	if (/unreachable|timed out|dns|connect/i.test(error)) {
+	if (/unreachable|out of reach|timed out|dns|connect/i.test(error)) {
 		return {
 			problem: "Unreachable",
 			fix: "Check your connection and that it is online",
-			full: "The destination could not be reached. Check your connection and that it is online.",
+			full: "It could not be reached. Check your connection and that it is online.",
 		};
 	}
 	if (/MKCOL 409/i.test(error)) {
 		return {
 			problem: "Folder refused",
 			fix: "Check the shared folder exists and is writable",
-			full: "The destination refused to create a folder. Check that the shared folder still exists and is writable.",
+			full: "The folder there refused to create a folder. Check that the shared folder still exists and is writable.",
 		};
 	}
 	if (/no such file|not found/i.test(error)) {

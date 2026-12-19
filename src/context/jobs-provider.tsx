@@ -3,15 +3,21 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { JobsContext } from "#/context/jobs-context.ts";
 import {
 	cancelAnalysis,
+	onBackupProgress,
+	onBackupStatus,
+	onRestoreStatus,
 	onSongFetchProgress,
 	onSyncProgress,
 	onWaveformProgress,
+	type RestoreView,
 	targetName,
 	type WaveformProgress,
 } from "#/lib/api.ts";
 import {
 	applyReport,
+	backupJobId,
 	clearFinished,
+	dropJob,
 	finishJob,
 	finishKinds,
 	type JobsState,
@@ -19,13 +25,21 @@ import {
 	NO_JOBS,
 	syncJobId,
 } from "#/lib/jobs.ts";
-import { useSyncTargets } from "#/lib/queries.ts";
+import { BACKUPS_KEY, RESTORE_KEY, useSyncTargets } from "#/lib/queries.ts";
 import { useAnalysisProgress } from "#/lib/use-analysis-progress.ts";
 
 /** Show new analysis results in the lists every this many files. */
 const ANALYSIS_REFRESH_EVERY = 10;
 /** Show downloaded waveforms in the lists every this many files. */
 const WAVEFORM_REFRESH_EVERY = 40;
+
+/** What the jobs card calls a sync: one someone started, or songs going on their own. */
+const syncTitle = (name: string | undefined, automatic: boolean) =>
+	automatic
+		? `Songs with ${name ?? "the Remote Library"}`
+		: name === undefined
+			? "Sync"
+			: `Sync to ${name}`;
 
 /** Subscribes to a backend event for as long as the provider is mounted. */
 function useEvent<T>(
@@ -73,7 +87,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
 				{
 					id,
 					kind: "sync",
-					title: name ? `Sync to ${name}` : "Sync",
+					title: syncTitle(name, p.automatic),
 					done: p.done,
 					total: p.total,
 					failed: p.failed,
@@ -83,6 +97,71 @@ export function JobsProvider({ children }: { children: ReactNode }) {
 			);
 			return p.done >= p.total ? finishJob(next, id, now) : next;
 		});
+	});
+
+	useEvent(onBackupProgress, (p) => {
+		const name = targetNames.current.get(p.targetId);
+		setJobs((state) =>
+			applyReport(
+				state,
+				{
+					id: backupJobId(p.targetId),
+					kind: "backup",
+					title: name ? `Backup to ${name}` : "Backup",
+					done: p.done,
+					total: p.total,
+					failed: p.failed,
+					current: p.current,
+				},
+				Date.now(),
+			),
+		);
+	});
+
+	useEvent(onBackupStatus, (change) => {
+		void queryClient.invalidateQueries({ queryKey: BACKUPS_KEY });
+		if (change.phase === "started") {
+			return;
+		}
+		const id = backupJobId(change.targetId);
+		const now = Date.now();
+		setJobs((state) => (change.completed ? finishJob(state, id, now) : dropJob(state, id)));
+		void queryClient.invalidateQueries({ queryKey: ["sync-history"] });
+		if (change.wrote) {
+			void queryClient.invalidateQueries({ queryKey: ["sync-targets"] });
+			void queryClient.invalidateQueries({ queryKey: ["tracks"] });
+		}
+	});
+
+	useEvent(onRestoreStatus, (next) => {
+		const id = jobId("restore");
+		const now = Date.now();
+		const before = queryClient.getQueryData<RestoreView>(RESTORE_KEY)?.state.kind;
+		queryClient.setQueryData<RestoreView>(RESTORE_KEY, (view) => view && { ...view, state: next });
+		if (next.kind !== before) {
+			void queryClient.invalidateQueries({ queryKey: RESTORE_KEY });
+		}
+		if (next.kind !== "downloading") {
+			setJobs((state) =>
+				next.kind === "waitingForRestart" ? finishJob(state, id, now) : dropJob(state, id),
+			);
+			return;
+		}
+		setJobs((state) =>
+			applyReport(
+				state,
+				{
+					id,
+					kind: "restore",
+					title: "Songs of your library, from the Backup",
+					done: next.done,
+					total: next.total,
+					failed: next.failed,
+					current: next.current,
+				},
+				now,
+			),
+		);
 	});
 
 	useEvent(onSongFetchProgress, (p) => {

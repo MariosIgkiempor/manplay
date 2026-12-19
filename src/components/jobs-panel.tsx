@@ -11,6 +11,7 @@ import {
 	type EpochMs,
 	elapsed,
 	type Job,
+	type JobKind,
 	percentDone,
 	remainingItems,
 	timeLeft,
@@ -28,10 +29,21 @@ function seconds(ms: number): number {
 	return ms / 1000;
 }
 
+/** What one of a job's items is. */
+const ITEM: Record<JobKind, string> = {
+	sync: "file",
+	backup: "file",
+	restore: "song",
+	analysis: "song",
+	analysisSave: "song",
+	songFetch: "song",
+	waveformUpload: "waveform",
+	waveformDownload: "waveform",
+};
+
 /** "1 song", "12 files": what a job's items are, counted. */
 function items(job: Pick<Job, "kind">, n: number): string {
-	const song = job.kind === "sync" ? "file" : job.kind.startsWith("waveform") ? "waveform" : "song";
-	return `${n} ${n === 1 ? song : `${song}s`}`;
+	return `${n} ${ITEM[job.kind]}${n === 1 ? "" : "s"}`;
 }
 
 /** What the line under the bar says the job is on: analysis runs several songs at once. */

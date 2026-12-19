@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Check, Play, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Page } from "#/components/page.tsx";
+import { RestoreOffer } from "#/components/restore.tsx";
 import { SettingRows } from "#/components/setting-row.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
@@ -100,6 +101,9 @@ function GettingStartedPage() {
 				</>
 			}
 		>
+			<RestoreOffer
+				onRestore={() => void navigate({ to: "/backups/add", search: { restore: true } })}
+			/>
 			<SettingRows>
 				{CHAPTERS.map((chapter, index) => (
 					<ChapterRow

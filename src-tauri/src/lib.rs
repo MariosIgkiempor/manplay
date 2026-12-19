@@ -7,11 +7,13 @@ mod apple_double;
 mod art;
 mod audioprint;
 mod audit;
+mod backup;
 mod convert;
 mod db;
 mod device;
 mod duplicate_trash;
 mod error;
+mod events;
 mod file_picker;
 mod fsops;
 mod gemini;
@@ -44,6 +46,8 @@ mod sync_scans;
 mod tag_region;
 mod tags;
 mod tailscale;
+#[cfg(test)]
+mod test_dav;
 mod usb;
 mod usb_browse;
 mod usb_edit;
@@ -62,6 +66,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::db::{NewTarget, Playlist, RunView, SyncTarget, Tag, Track};
 use crate::error::Error;
+use crate::libsync::settings::{AnalysisSettings, KeyFormat};
 use crate::sync_scans::ReadDepth;
 
 struct AppState {
@@ -115,6 +120,19 @@ struct AppState {
     libsync_focused: AtomicBool,
     /// How the shared library's last sync went, for the settings.
     libsync_last: Mutex<Option<LastLibrarySync>>,
+    /// When the Backups run (`backup::worker`).
+    backups: backup::worker::Worker,
+    /// The whole library being restored from a Backup, if any.
+    restore: backup::restore::Session,
+}
+
+impl AppState {
+    fn clients(&self) -> sync::Clients<'_> {
+        sync::Clients {
+            requests: &self.scan_http,
+            uploads: &self.http,
+        }
+    }
 }
 
 /// When the app started, for [`launch_mark`].
@@ -158,6 +176,9 @@ fn device() -> device::Device {
 /// How long a track must stay missing before its record and remote copies are removed.
 const GRACE_SECS: i64 = 7 * 24 * 60 * 60;
 const GRACE_DAYS: i64 = 7;
+/// How long the record of a song removed from the shared library stays here: as long as its file
+/// can be put back, and a little more.
+const REMOVED_KEEP_SECS: i64 = (libsync::removals::KEPT_DAYS + 2) * 24 * 60 * 60;
 const BACKUPS_KEEP: usize = 5;
 /// How long copies of files removed from destinations are kept.
 const SYNC_BACKUP_KEEP_SECS: i64 = 30 * 24 * 60 * 60;
@@ -179,6 +200,7 @@ enum ScanDepth {
 /// folder must never be read as songs that were removed.
 async fn scan_and_store(state: &AppState, root: PathBuf, depth: ScanDepth) -> Result<usize, Error> {
     needs_library_folder()?;
+    backup::restore::refuse_half_placed(&state.data_dir)?;
     let known = match depth {
         ScanDepth::Changed => {
             let conn = state.db.lock().map_err(|_| Error::Lock)?;
@@ -217,6 +239,7 @@ fn library_changed(state: &AppState) {
     }
     state.scan_wake.notify_one();
     state.analysis_wake.notify_one();
+    state.backups.library_changed();
 }
 
 /// After an update that changed the audio fingerprint algorithm (`audioprint::VERSION`): prints
@@ -413,11 +436,14 @@ fn reconcile_missing(
 /// library hears first where the songs are and which are gone for good, while their records
 /// still say so.
 fn purge_expired(conn: &Connection, backups: &Path, now: i64) -> Result<(), Error> {
-    let cutoff = now - GRACE_SECS;
-    record_files(conn, cutoff)?;
-    if db::purgeable_count(conn, cutoff)? > 0 {
+    let expired = db::Expired {
+        missing: now - GRACE_SECS,
+        removed: now - REMOVED_KEEP_SECS,
+    };
+    record_files(conn, expired.missing)?;
+    if db::purgeable_count(conn, expired)? > 0 {
         db::backup(conn, backups, now, BACKUPS_KEEP)?;
-        db::purge_expired(conn, cutoff)?;
+        db::purge_expired(conn, expired)?;
     }
     Ok(())
 }
@@ -495,52 +521,52 @@ async fn fetch_shared_songs(app: AppHandle, target: db::SyncTarget) {
         let _ = app.emit("song-fetch-progress", sync::FetchProgress::default());
         return;
     }
-    let state = app.state::<AppState>();
-    let Ok(root) = library_root(&state) else {
-        return;
+    if let Err(e) = fetch_added_songs(&app, &app.state::<AppState>(), &target).await {
+        log::warn!("could not fetch songs other devices added: {e}");
+    }
+}
+
+/// The downloads of [`fetch_shared_songs`] on a device with a library folder.
+async fn fetch_added_songs(
+    app: &impl events::Events,
+    state: &AppState,
+    target: &db::SyncTarget,
+) -> Result<(), Error> {
+    let root = library_root(state)?;
+    let added = {
+        let conn = state.db.lock().map_err(|_| Error::Lock)?;
+        songs_to_fetch(&conn, &root)?
     };
-    let wanted = match state.db.lock().map_err(|_| Error::Lock) {
-        Ok(conn) => songs_to_fetch(&conn, &root),
-        Err(e) => Err(e),
-    };
-    let wanted: Vec<sync::SongToFetch> = match wanted {
-        Ok(wanted) => wanted
-            .into_iter()
-            .map(|song| sync::SongToFetch {
-                rel: song.path.parts().to_vec(),
-                audio_fp: song.audio_fp,
-            })
-            .collect(),
-        Err(e) => {
-            log::warn!("could not tell which songs to fetch: {e}");
-            return;
-        }
-    };
+    let wanted: Vec<sync::SongToFetch> = added
+        .into_iter()
+        .map(|song| sync::SongToFetch {
+            rel: song.path.parts().to_vec(),
+            audio_fp: song.audio_fp,
+        })
+        .collect();
     if wanted.is_empty() {
-        return;
+        return Ok(());
     }
     let report = |progress: sync::FetchProgress| {
         let _ = app.emit("song-fetch-progress", progress);
     };
-    let fetched = sync::fetch_songs(&state.http, &target, &root, &wanted, report).await;
-    match &fetched {
-        Ok(got) => {
-            log::info!(
-                "songs from other devices: {} fetched, {} not there yet, {} failed",
-                got.downloaded,
-                got.waiting,
-                got.failed
-            );
-            if got.downloaded > 0
-                && let Err(e) = scan_and_store(&state, root, ScanDepth::Changed).await
-            {
-                log::warn!("could not read the library after fetching songs: {e}");
-            }
+    let fetched = async {
+        let got = sync::fetch_songs(&state.http, target, &root, &wanted, report).await?;
+        log::info!(
+            "songs from other devices: {} fetched, {} not there yet, {} failed",
+            got.downloaded,
+            got.waiting,
+            got.failed
+        );
+        if got.downloaded > 0 {
+            scan_and_store(state, root.clone(), ScanDepth::Changed).await?;
         }
-        Err(e) => log::warn!("could not fetch songs other devices added: {e}"),
+        Ok(())
     }
+    .await;
     // After the library was read again, so the songs are in the lists when the bar goes.
     report(sync::FetchProgress::default());
+    fetched
 }
 
 /// On a device that streams every song: makes the files it keeps the ones its keep rules want.
@@ -598,7 +624,7 @@ async fn settle_kept_songs(app: &AppHandle) -> Result<(), Error> {
                 }
                 tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             }
-            Err(Error::Msg("the destination does not have it".to_owned()))
+            Err(Error::Msg("the Remote Library does not have it".to_owned()))
         }
         .await;
         if let Err(e) = got {
@@ -613,14 +639,24 @@ async fn settle_kept_songs(app: &AppHandle) -> Result<(), Error> {
 const FILL_WAITS: usize = 120;
 
 /// The songs to download from the shared library's destination: the streamed songs this device
-/// keeps (`libsync::keep`), and, while new songs are set to download, the songs other devices
-/// added. While new songs stream, those are streamed rows instead (`libsync::streamed`).
+/// keeps (`libsync::keep`), the songs that were removed here and are back, and, while new songs are
+/// set to download, the songs other devices added, but for the ones at an ignored path. While new
+/// songs stream, those are streamed rows instead (`libsync::streamed`).
 fn songs_to_fetch(conn: &Connection, root: &Path) -> Result<Vec<libsync::keep::ToDownload>, Error> {
     let mut wanted = libsync::keep::to_download(conn, root)?;
-    if libsync::streamed::NewSongs::get(conn)? == libsync::streamed::NewSongs::Download {
+    let all = libsync::streamed::NewSongs::get(conn)? == libsync::streamed::NewSongs::Download;
+    let mut arrivals = libsync::files::arrivals_wanted(conn)?;
+    arrivals.retain(|arrival| all || arrival.back);
+    if !arrivals.is_empty() {
+        let ignored = match library_destination(conn)? {
+            Some(target) => libsync::settings::ignores(conn)?.remove(&target.id),
+            None => None,
+        }
+        .unwrap_or_default();
         wanted.extend(
-            libsync::files::arrivals_wanted(conn)?
+            arrivals
                 .into_iter()
+                .filter(|arrival| !ignored.covers(arrival.path.parts()))
                 .map(|arrival| libsync::keep::ToDownload {
                     path: arrival.path,
                     audio_fp: arrival.audio_fp,
@@ -741,8 +777,12 @@ static SONG_TAGS_TO_COMPARE: AtomicBool = AtomicBool::new(true);
 /// reads the tags of files that changed, writes what changed here to the shared library, and
 /// writes what other devices changed into the files, after saving each file as it was under
 /// `sync-backups`. A file that could not be written is not tried again until the app restarts.
+/// Rests while a whole restore has the library, which is about to be another one.
 async fn keep_song_tags(state: &AppState) -> Result<(), Error> {
     static REFUSED: Mutex<Vec<libsync::song_tags::TagWrite>> = Mutex::new(Vec::new());
+    if state.restore.is_active() {
+        return Ok(());
+    }
     let Ok(root) = library_root(state) else {
         return Ok(());
     };
@@ -857,121 +897,88 @@ fn keep_streamed_songs(state: &AppState) {
     }
 }
 
-/// The songs another device removed from the shared library that this library still has.
+/// The removals that wait for someone's word, each with why.
 #[tauri::command]
-fn list_file_removals(state: State<'_, AppState>) -> Result<Vec<libsync::files::Removal>, Error> {
+fn list_file_removals(
+    state: State<'_, AppState>,
+) -> Result<Vec<libsync::removals::Question>, Error> {
     let Ok(root) = library_root(&state) else {
         return Ok(Vec::new());
     };
     let conn = state.db.lock().map_err(|_| Error::Lock)?;
-    libsync::files::removals_waiting(&conn, &root)
+    libsync::removals::questions(&conn, &root)
 }
 
-/// What keeping removed songs did.
-#[derive(Debug, Default, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-struct KeepRemovalsReport {
-    /// Songs present again for every device.
-    kept: usize,
-    /// Streamed songs that were not kept because the destination no longer has their file (or it
-    /// is another song's, or the destination cannot be asked): no device would have the audio.
-    /// By title.
-    no_file: Vec<String>,
+/// The songs that were removed for everyone, newest first.
+#[tauri::command]
+fn list_removed_songs(
+    state: State<'_, AppState>,
+) -> Result<Vec<libsync::removals::RemovedSong>, Error> {
+    let Ok(root) = library_root(&state) else {
+        return Ok(Vec::new());
+    };
+    let conn = state.db.lock().map_err(|_| Error::Lock)?;
+    libsync::removals::recently_removed(&conn, &root)
+}
+
+/// Puts removed songs back for everyone, from the Remote Library's trash.
+#[tauri::command]
+async fn restore_removed_songs(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    audio_fps: Vec<String>,
+) -> Result<sync::trash::Restored, Error> {
+    let restored = sync::trash::restore(&state, &audio_fps).await?;
+    keep_streamed_songs(&state);
+    fetch_kept_songs(&app)?;
+    Ok(restored)
 }
 
 /// Keeps songs another device removed: every device has them again after its next sync. A song
-/// this device only streams is kept only while the destination still has its file.
+/// with no file here comes back from the Remote Library, or not at all.
 #[tauri::command]
 async fn keep_file_removals(
     app: AppHandle,
     state: State<'_, AppState>,
     audio_fps: Vec<String>,
-) -> Result<KeepRemovalsReport, Error> {
+) -> Result<sync::trash::Restored, Error> {
+    not_while_restoring(&state)?;
     let root = library_root(&state)?;
-    let (target, asked, paths) = {
+    let (kept, elsewhere) = {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        let (asked, paths) = libsync::files::waiting_with_paths(&conn, &root, &audio_fps)?;
-        (library_destination(&conn)?, asked, paths)
+        let (here, elsewhere): (Vec<String>, Vec<String>) = audio_fps
+            .into_iter()
+            .partition(|fp| libsync::files::has_file(&conn, fp).unwrap_or(false));
+        (libsync::files::keep(&conn, &root, &here)?, elsewhere)
     };
-    let mut report = KeepRemovalsReport::default();
-    let mut keepable = Vec::new();
-    for removal in asked {
-        if !removal.streamed {
-            keepable.push(removal.audio_fp);
-            continue;
-        }
-        let there = match (&target, paths.get(&removal.audio_fp)) {
-            (Some(target), Some(rel)) => {
-                destination_has_the_song(&app, &state, target, rel, &removal.audio_fp)
-                    .await
-                    .unwrap_or(false)
-            }
-            _ => false,
-        };
-        if there {
-            keepable.push(removal.audio_fp);
-        } else {
-            report.no_file.push(removal.title);
-        }
-    }
-    report.kept = {
-        let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        libsync::files::keep(&conn, &root, &keepable)?
+    let mut report = if elsewhere.is_empty() {
+        sync::trash::Restored::default()
+    } else {
+        restore_removed_songs(app, state.clone(), elsewhere).await?
     };
+    report.restored += kept;
     state.libsync_wake.notify_one();
     Ok(report)
 }
 
-/// Removes songs here that another device removed: every kept copy of them goes to the system
-/// Trash, and a song this device only streams leaves the library (it has no file; a copy of the
-/// database is saved first). Only songs that are waiting for this are touched, whatever was asked
-/// for.
+/// Lets removals through that were waiting: the songs go to the system Trash here, and their
+/// files to the trash of the Remote Library at the next sync, which is asked for. Only removals
+/// that are waiting are touched, whatever was asked for. Returns how many there were.
 #[tauri::command]
 async fn apply_file_removals(
     state: State<'_, AppState>,
     audio_fps: Vec<String>,
 ) -> Result<usize, Error> {
+    not_while_restoring(&state)?;
     let root = library_root(&state)?;
-    let (copies, streamed) = {
+    let allowed = {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        let waiting: Vec<libsync::files::Removal> = libsync::files::removals_waiting(&conn, &root)?
-            .into_iter()
-            .filter(|removal| audio_fps.contains(&removal.audio_fp))
-            .collect();
-        let kept_fps: Vec<String> = waiting
-            .iter()
-            .filter(|w| !w.streamed)
-            .map(|w| w.audio_fp.clone())
-            .collect();
-        // A streamed row beside a kept copy goes with it.
-        let all_fps: Vec<String> = waiting.into_iter().map(|w| w.audio_fp).collect();
-        (libsync::files::copies_here(&conn, &kept_fps)?, all_fps)
+        libsync::removals::allow(&conn, &root, &audio_fps)?
     };
-    let mut removed = 0;
-    if !copies.is_empty() {
-        let folder = root.clone();
-        let files: Vec<PathBuf> = copies.iter().map(|(_, path)| path.clone()).collect();
-        tauri::async_runtime::spawn_blocking(move || fsops::trash(&folder, &files))
-            .await
-            .map_err(|e| Error::Msg(e.to_string()))??;
-        let gone: Vec<i64> = copies
-            .into_iter()
-            .filter(|(_, path)| !path.exists())
-            .map(|(id, _)| id)
-            .collect();
-        let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        libsync::files::deleted_here(&conn, &root, &gone, unix_now())?;
-        removed += gone.len();
-    }
-    if !streamed.is_empty() {
-        let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        removed +=
-            libsync::streamed::remove(&conn, Some(&streamed), &state.data_dir.join("backups"))?;
-    }
-    if removed > 0 {
-        refresh_after_fs_change(&state, root).await;
-    }
-    Ok(removed)
+    sync::trash::carry_out_here(&state, sync::trash::Which::Answered(&audio_fps)).await;
+    state.libsync_asked.store(true, Ordering::SeqCst);
+    state.libsync_wake.notify_one();
+    Ok(allowed)
 }
 
 /// The present songs at or below `paths`, as `(id, path)`.
@@ -1043,6 +1050,15 @@ async fn trash_duplicates(
     })
     .await
     .map_err(|e| Error::Msg(e.to_string()))??;
+    {
+        let trashed: Vec<PathBuf> = report.trashed.iter().map(PathBuf::from).collect();
+        let conn = state.db.lock().map_err(|_| Error::Lock)?;
+        let gone: Vec<i64> = tracks_below(&conn, &trashed)?
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        backup::deleted_here(&conn, &gone)?;
+    }
     refresh_after_fs_change(&state, root).await;
     Ok(report)
 }
@@ -1179,6 +1195,9 @@ async fn rescan_library(
 #[tauri::command]
 async fn reset_library(state: State<'_, AppState>) -> Result<Option<usize>, Error> {
     needs_library_folder()?;
+    if state.restore.is_active() {
+        return Err(backup::restore::refusal());
+    }
     if state.syncing.load(Ordering::SeqCst) {
         return Err(Error::Msg(
             "a sync is running; try again when it finishes".to_owned(),
@@ -1220,31 +1239,9 @@ struct AnalysisProgress {
     current: Option<String>,
 }
 
-const SETTING_ANALYSIS: &str = "analysis";
-
-/// How analysis results are written. Detected BPM and key always go into the files' tags too,
-/// so other apps and players see them.
-#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
-#[serde(rename_all = "camelCase", default)]
-struct AnalysisSettings {
-    /// Key notation in the tags: `musical` (`Am`) or `camelot` (`8A`).
-    key_format: KeyFormat,
-    /// Re-analysing replaces BPM, key and beat grids set by hand. Off: they are kept.
-    replace_edits: bool,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-enum KeyFormat {
-    #[default]
-    Musical,
-    Camelot,
-}
-
+/// The analysis settings in force: the shared library's inside one (`libsync::settings`).
 fn analysis_settings_of(conn: &Connection) -> Result<AnalysisSettings, Error> {
-    Ok(db::get_setting(conn, SETTING_ANALYSIS)?
-        .and_then(|raw| serde_json::from_str(&raw).ok())
-        .unwrap_or_default())
+    libsync::settings::analysis(conn)
 }
 
 #[tauri::command]
@@ -1258,9 +1255,8 @@ fn set_analysis_settings(
     state: State<'_, AppState>,
     settings: AnalysisSettings,
 ) -> Result<(), Error> {
-    let raw = serde_json::to_string(&settings).map_err(|e| Error::Msg(e.to_string()))?;
-    let conn = state.db.lock().map_err(|_| Error::Lock)?;
-    db::set_setting(&conn, SETTING_ANALYSIS, Some(&raw))
+    let mut conn = state.db.lock().map_err(|_| Error::Lock)?;
+    libsync::settings::set_analysis(&mut conn, settings)
 }
 
 /// Songs whose analysis failed, and why.
@@ -1787,7 +1783,7 @@ async fn analysis_worker(app: AppHandle) {
     // Lets the launch's own scan and fingerprinting go first.
     tokio::time::sleep(std::time::Duration::from_secs(5)).await;
     loop {
-        while state.syncing.load(Ordering::SeqCst) || state.analyzing.load(Ordering::SeqCst) {
+        while destinations_taken(&state) || state.analyzing.load(Ordering::SeqCst) {
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
         }
         if library_root(&state).is_ok()
@@ -1922,7 +1918,7 @@ async fn stream_only(
     let (target, candidates) = {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
         let target = library_destination(&conn)?.ok_or_else(|| {
-            Error::Msg("songs stream only from a shared library on a destination".to_owned())
+            Error::Msg("songs stream only from a Remote Library on another machine or in a bucket".to_owned())
         })?;
         let mut candidates = Vec::new();
         for id in &track_ids {
@@ -2240,20 +2236,14 @@ fn list_sync_targets(state: State<'_, AppState>) -> Result<Vec<SyncTarget>, Erro
     with_db!(state, |c| db::list_targets(c))
 }
 
+/// Adds a destination. Nothing reads or writes it until the user says what it is for.
 #[tauri::command]
-fn add_sync_target(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    target: NewTarget,
-) -> Result<i64, Error> {
-    let id = with_db!(state, |c| db::add_target(c, &target))?;
-    queue_scans(&app, &[id], true, ReadDepth::Full)?;
-    Ok(id)
+fn add_sync_target(state: State<'_, AppState>, target: NewTarget) -> Result<i64, Error> {
+    with_db!(state, |c| db::add_target(c, &target))
 }
 
 #[tauri::command]
 async fn add_r2_target(
-    app: AppHandle,
     state: State<'_, AppState>,
     account: String,
     bucket: String,
@@ -2272,16 +2262,20 @@ async fn add_r2_target(
         .filter(|s| !s.trim().is_empty())
         .map(str::to_owned)
         .collect();
+    let (tailnet, machine) = db::TargetService::R2 {
+        account: account.to_owned(),
+        bucket: bucket.to_owned(),
+    }
+    .columns();
     let id = with_db!(state, |c| db::add_target(
         c,
         &NewTarget {
-            tailnet: format!("{}{account}", r2::TARGET_PREFIX),
-            machine: bucket.to_owned(),
+            tailnet,
+            machine,
             path,
         }
     ))?;
     client.save_credentials(id)?;
-    queue_scans(&app, &[id], true, ReadDepth::Full)?;
     Ok(id)
 }
 
@@ -2299,27 +2293,32 @@ async fn update_sync_target(
     let target = with_db!(state, |c| db::list_targets(c))?
         .into_iter()
         .find(|t| t.id == id)
-        .ok_or_else(|| Error::Msg("destination no longer exists".to_owned()))?;
+        .ok_or_else(|| Error::Msg("that folder is no longer in manplay".to_owned()))?;
     let path: Vec<String> = path
         .into_iter()
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty())
         .collect();
-    if let Some(account) = target.tailnet.strip_prefix(r2::TARGET_PREFIX) {
-        let secret = secret.filter(|s| !s.is_empty());
-        if let (Some(key_id), Some(secret)) = (key_id.filter(|k| !k.trim().is_empty()), secret) {
-            let client = r2::R2::new(account, &target.machine, key_id.trim(), secret.trim());
-            client.check(&state.http).await?;
-            client.save_credentials(id)?;
+    match &target.service {
+        db::TargetService::R2 { account, bucket } => {
+            let secret = secret.filter(|s| !s.is_empty());
+            if let (Some(key_id), Some(secret)) = (key_id.filter(|k| !k.trim().is_empty()), secret)
+            {
+                let client = r2::R2::new(account, bucket, key_id.trim(), secret.trim());
+                client.check(&state.http).await?;
+                client.save_credentials(id)?;
+            }
         }
-    } else if path.is_empty() {
-        return Err(Error::Msg("choose a shared folder".to_owned()));
+        db::TargetService::Tailscale { .. } if path.is_empty() => {
+            return Err(Error::Msg("choose a shared folder".to_owned()));
+        }
+        db::TargetService::Tailscale { .. } => {}
     }
     if path != target.path {
         let count = with_db!(state, |c| libsync::streamed::streamed_from(c, id))?;
         if count > 0 {
             return Err(Error::Msg(format!(
-                "This device streams {count} {} from the shared library on this destination. \
+                "This device streams {count} {} from the shared library in this folder. \
                  Leave the shared library first, and choose what happens to them.",
                 if count == 1 { "song" } else { "songs" }
             )));
@@ -2327,12 +2326,19 @@ async fn update_sync_target(
     }
     with_db!(state, |c| db::set_target_path(c, id, &path)).map_err(|e| {
         if e.to_string().contains("UNIQUE") {
-            Error::Msg("another destination already uses that folder".to_owned())
+            Error::Msg("manplay already uses that folder".to_owned())
         } else {
             e
         }
     })?;
-    queue_scans(&app, &[id], true, ReadDepth::Full)
+    match target.role {
+        Some(db::TargetRole::RemoteLibrary) => queue_scans(&app, &[id], true, ReadDepth::Full),
+        Some(db::TargetRole::Backup) => {
+            state.backups.restart(id);
+            Ok(())
+        }
+        None => Ok(()),
+    }
 }
 
 fn find_target(state: &AppState, id: i64) -> Result<(SyncTarget, PathBuf), Error> {
@@ -2340,11 +2346,20 @@ fn find_target(state: &AppState, id: i64) -> Result<(SyncTarget, PathBuf), Error
     let target = db::get_targets(&conn, Some(&[id]))?
         .into_iter()
         .next()
-        .ok_or_else(|| Error::Msg("destination no longer exists".to_owned()))?;
+        .ok_or_else(|| Error::Msg("that folder is no longer in manplay".to_owned()))?;
     let root = root_setting(&conn)?.ok_or_else(|| {
         Error::Msg("library folder unknown: choose one in Library first".to_owned())
     })?;
     Ok((target, PathBuf::from(root)))
+}
+
+/// [`find_target`], to copy songs to or from: refused until the user has said what it is for.
+fn find_decided_target(state: &AppState, id: i64) -> Result<(SyncTarget, PathBuf), Error> {
+    let (target, root) = find_target(state, id)?;
+    match target.undecided() {
+        Some(asks) => Err(Error::Msg(asks)),
+        None => Ok((target, root)),
+    }
 }
 
 /// One folder of a destination, for the file browser. `rel` is relative to the destination folder.
@@ -2436,7 +2451,7 @@ async fn remote_pull(
     target_id: i64,
     files: Vec<Vec<String>>,
 ) -> Result<sync::PullOutcome, Error> {
-    let (target, root) = find_target(&state, target_id)?;
+    let (target, root) = find_decided_target(&state, target_id)?;
     let _claim = claim_sync(&state).await?;
     // Only paths the destination really lists are downloaded. A chosen folder brings everything
     // under it.
@@ -2465,10 +2480,10 @@ async fn remote_download(
     items: Vec<sync::transfer::Item>,
     dest: PathBuf,
 ) -> Result<sync::PullOutcome, Error> {
-    let (target, root) = find_target(&state, target_id)?;
+    let (target, root) = find_decided_target(&state, target_id)?;
     let dest = fsops::inside(&root, &dest)?;
     if !dest.is_dir() {
-        return Err(Error::Msg("destination is not a folder".to_owned()));
+        return Err(Error::Msg("that is not a folder".to_owned()));
     }
     let _claim = claim_sync(&state).await?;
     let outcome = sync::transfer::download(&app, &state.http, &target, &items, &dest).await?;
@@ -2530,13 +2545,23 @@ async fn remote_upload(
     paths: Vec<PathBuf>,
     dest: Vec<String>,
 ) -> Result<sync::PullOutcome, Error> {
-    let (target, root) = find_target(&state, target_id)?;
+    let (target, root) = find_decided_target(&state, target_id)?;
     let files = tauri::async_runtime::spawn_blocking(move || upload_list(&root, &paths, &dest))
         .await
         .map_err(|e| Error::Msg(e.to_string()))??;
-    let _claim = claim_sync(&state).await?;
-    let held = sync::lock::acquire(&state.http, &target, &lock_owner(&state)?).await?;
-    let uploaded = sync::transfer::upload(&app, &state.http, &target, &files).await;
+    upload_to(&app, &state, &target, &files).await
+}
+
+/// [`remote_upload`], once it is known which file goes where.
+async fn upload_to(
+    app: &impl events::Events,
+    state: &AppState,
+    target: &db::SyncTarget,
+    files: &[(PathBuf, Vec<String>)],
+) -> Result<sync::PullOutcome, Error> {
+    let _claim = claim_sync(state).await?;
+    let held = sync::lock_for_files(&state.scan_http, target, &lock_owner(state)?).await?;
+    let uploaded = sync::transfer::upload(app, state.clients(), target, files).await;
     held.release().await;
     uploaded
 }
@@ -2549,10 +2574,20 @@ async fn remote_move(
     items: Vec<sync::transfer::Item>,
     dest: Vec<String>,
 ) -> Result<usize, Error> {
-    let (target, _) = find_target(&state, target_id)?;
-    let _claim = claim_sync(&state).await?;
-    let held = sync::lock::acquire(&state.http, &target, &lock_owner(&state)?).await?;
-    let moved = sync::transfer::move_items(&state.http, &target, &items, &dest).await;
+    let (target, _) = find_decided_target(&state, target_id)?;
+    move_on(&state, &target, &items, &dest).await
+}
+
+/// [`remote_move`] on `target`.
+async fn move_on(
+    state: &AppState,
+    target: &db::SyncTarget,
+    items: &[sync::transfer::Item],
+    dest: &[String],
+) -> Result<usize, Error> {
+    let _claim = claim_sync(state).await?;
+    let held = sync::lock_for_files(&state.http, target, &lock_owner(state)?).await?;
+    let moved = sync::transfer::move_items(&state.http, target, items, dest).await;
     held.release().await;
     moved
 }
@@ -2572,7 +2607,7 @@ async fn remove_sync_target(
         let (target, _) = find_target(&state, id)?;
         download_every_streamed_song(&app, &target).await?;
     }
-    with_db!(state, |c| db::remove_target(c, id))?;
+    forget_destination(&app, &state, id)?;
     if count > 0 && streamed == Some(libsync::streamed::OnLeaving::Remove) {
         with_db!(state, |c| libsync::streamed::remove(
             c,
@@ -2580,6 +2615,13 @@ async fn remove_sync_target(
             &state.data_dir.join("backups")
         ))?;
     }
+    Ok(())
+}
+
+/// Forgets a destination and what this device keeps for it: its credentials, its Jellyfin
+/// server, its reads. The files on it stay.
+fn forget_destination(app: &AppHandle, state: &AppState, id: i64) -> Result<(), Error> {
+    with_db!(state, |c| db::remove_target(c, id))?;
     r2::forget_credentials(id);
     jellyfin::forget_key(id);
     with_db!(state, |c| db::remove_export_selection(
@@ -2587,6 +2629,7 @@ async fn remove_sync_target(
         &jellyfin_destination(id)
     ))?;
     state.scans.lock().map_err(|_| Error::Lock)?.forget(id);
+    state.backups.forget(id);
     let _ = app.emit("sync-scan", ());
     Ok(())
 }
@@ -2641,7 +2684,7 @@ async fn jellyfin_save(
         .iter()
         .any(|t| t.id == target_id)
     {
-        return Err(Error::Msg("destination no longer exists".to_owned()));
+        return Err(Error::Msg("that folder is no longer in manplay".to_owned()));
     }
     let url = jellyfin::ServerUrl::parse(&url)?;
     let typed = api_key.as_deref().is_some_and(|k| !k.trim().is_empty());
@@ -3687,7 +3730,7 @@ async fn download_streamed_for_usb(
                 path: song.rel.parts().join("/"),
                 error: match got {
                     Err(e) => format!("could not download it: {e}"),
-                    Ok(_) => "the destination does not have it".to_owned(),
+                    Ok(_) => "the Remote Library does not have it".to_owned(),
                 },
             });
         }
@@ -4189,18 +4232,47 @@ struct SyncClaim<'a> {
     _libsync: tokio::sync::MutexGuard<'a, ()>,
 }
 
+impl<'a> SyncClaim<'a> {
+    /// For whoever has just set the "sync running" flag.
+    async fn of_flag(state: &'a AppState) -> Self {
+        Self {
+            _flag: SyncGuard(&state.syncing),
+            _io: state.destination_io.lock().await,
+            _libsync: state.libsync_io.lock().await,
+        }
+    }
+}
+
+/// Fails while a whole restore has the library, which can take hours: what waits for the same
+/// locks would wait as long.
+fn not_while_restoring(state: &AppState) -> Result<(), Error> {
+    if state.restore.is_active() {
+        return Err(backup::restore::refusal());
+    }
+    Ok(())
+}
+
 async fn claim_sync(state: &AppState) -> Result<SyncClaim<'_>, Error> {
+    not_while_restoring(state)?;
     if state.syncing.swap(true, Ordering::SeqCst) {
         return Err(Error::Msg("a sync is already running".to_owned()));
     }
-    let flag = SyncGuard(&state.syncing);
-    let io = state.destination_io.lock().await;
-    let libsync = state.libsync_io.lock().await;
-    Ok(SyncClaim {
-        _flag: flag,
-        _io: io,
-        _libsync: libsync,
-    })
+    Ok(SyncClaim::of_flag(state).await)
+}
+
+/// Whether the destinations belong to a sync the user started or to a whole restore: every
+/// background job that reads or writes them waits.
+fn destinations_taken(state: &AppState) -> bool {
+    state.syncing.load(Ordering::SeqCst) || state.restore.is_active()
+}
+
+/// [`claim_sync`] for a whole restore, once the sync that runs, if any, has ended. Meanwhile
+/// every other claim is refused (`restore::Session::is_active`).
+async fn claim_for_restore(state: &AppState) -> SyncClaim<'_> {
+    while state.syncing.swap(true, Ordering::SeqCst) {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    SyncClaim::of_flag(state).await
 }
 
 /// This device, as a destination lock names it to other devices.
@@ -4233,6 +4305,9 @@ fn queue_all_scans(app: &AppHandle, depth: ReadDepth) -> Result<(), Error> {
     let state = app.state::<AppState>();
     let ids: Vec<i64> = with_db!(state, |c| db::list_targets(c))?
         .iter()
+        // A Backup copies on its own, one way (`backup.rs`), and one without a role waits for the
+        // user to choose: neither has a review to read.
+        .filter(|t| t.role == Some(db::TargetRole::RemoteLibrary))
         .map(|t| t.id)
         .collect();
     queue_scans(app, &ids, false, depth)
@@ -4248,6 +4323,9 @@ async fn scan_worker(app: AppHandle) {
         log::warn!("could not queue destination reads: {e}");
     }
     let mut last_round = std::time::Instant::now();
+    let mut runs = sync::auto_files::Runs::default();
+    // A destination was read since the songs last synced on their own.
+    let mut read_since = false;
     loop {
         let settled = library_settled(&state);
         if settled || last_round.elapsed() >= sync_scans::RESCAN_INTERVAL {
@@ -4256,16 +4334,28 @@ async fn scan_worker(app: AppHandle) {
                 log::warn!("could not queue destination reads: {e}");
             }
         }
-        if state.syncing.load(Ordering::SeqCst) {
+        if runs.time_to_look(std::time::Instant::now())
+            && let Err(e) = read_remote_library(&app)
+        {
+            log::warn!("could not queue a read of the Remote Library: {e}");
+        }
+        if destinations_taken(&state) {
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
             continue;
         }
         let next = state.scans.lock().ok().and_then(|mut s| s.start_next());
         let Some((id, depth)) = next else {
-            let _ = tokio::time::timeout(next_wake(&state, last_round), state.scan_wake.notified())
-                .await;
+            if std::mem::take(&mut read_since) {
+                if let Err(e) = sync_songs(&app, &state, &mut runs).await {
+                    log::warn!("songs could not be synced: {e}");
+                }
+            } else {
+                let wake = next_wake(&state, last_round, runs.look_again());
+                let _ = tokio::time::timeout(wake, state.scan_wake.notified()).await;
+            }
             continue;
         };
+        read_since = true;
         let _ = app.emit("sync-scan", ());
         let read = tokio::select! {
             read = async {
@@ -4283,26 +4373,77 @@ async fn scan_worker(app: AppHandle) {
             let _ = app.emit("sync-scan", ());
             continue;
         };
-        if let Ok(mut store) = state.scans.lock() {
-            match read {
-                Ok(DestinationRead::Read(read)) => {
-                    let FreshRead {
-                        scan,
-                        stored,
-                        stamp,
-                    } = *read;
-                    store.finish(scan, stored, stamp, unix_now());
-                }
-                Ok(DestinationRead::Unchanged) => {}
-                Ok(DestinationRead::Gone) => store.abandon(),
-                Err(e) => {
-                    log::warn!("reading destination {id} failed: {e}");
-                    store.abandon();
-                }
-            }
-        }
+        keep_read(&state, id, read);
         let _ = app.emit("sync-scan", ());
     }
+}
+
+/// Keeps what a read of destination `id` came to, for the reviews and for the songs that sync on
+/// their own.
+fn keep_read(state: &AppState, id: i64, read: Result<DestinationRead, Error>) {
+    let Ok(mut store) = state.scans.lock() else {
+        return;
+    };
+    match read {
+        Ok(DestinationRead::Read(read)) => {
+            let FreshRead {
+                scan,
+                stored,
+                stamp,
+            } = *read;
+            store.finish(scan, stored, stamp, unix_now());
+        }
+        Ok(DestinationRead::Unchanged) => {}
+        Ok(DestinationRead::Gone) => store.abandon(),
+        Err(e) => {
+            log::warn!("reading destination {id} failed: {e}");
+            store.abandon();
+        }
+    }
+}
+
+/// Syncs the songs of the Remote Library as far as nothing is left to decide
+/// (`sync::auto_files`).
+async fn sync_songs(
+    app: &AppHandle,
+    state: &AppState,
+    runs: &mut sync::auto_files::Runs,
+) -> Result<(), Error> {
+    use sync::auto_files::LibraryFirst;
+    let Some(target) = with_db!(state, |c| library_destination(c))? else {
+        return Ok(());
+    };
+    let id = target.id;
+    let library_first = async || {
+        let Some(_slot) = library_sync_slot(state) else {
+            return LibraryFirst::Busy;
+        };
+        let outcome = sync_shared_target(app, state, target).await;
+        remember_library_sync(app, state, LastLibrarySync::of_outcome(&outcome));
+        LibraryFirst::after(&outcome)
+    };
+    if sync::auto_files::pass(app, state, runs, id, library_first).await? {
+        tauri::async_runtime::spawn(jellyfin_after_sync(app.clone(), vec![id]));
+    }
+    Ok(())
+}
+
+/// Has the Remote Library looked at now, and its songs synced, when this device is in one.
+fn read_remote_library(app: &AppHandle) -> Result<(), Error> {
+    let state = app.state::<AppState>();
+    let target = with_db!(state, |c| library_destination(c))?;
+    match target {
+        Some(target) => queue_scans(app, &[target.id], true, ReadDepth::Quick),
+        None => Ok(()),
+    }
+}
+
+/// Whether the library changed since the destinations were last checked against it.
+fn library_settling(state: &AppState) -> bool {
+    state
+        .library_changed
+        .lock()
+        .is_ok_and(|changed| changed.is_some())
 }
 
 /// Whether the library changed and has been still for [`sync_scans::LIBRARY_SETTLE`]; clears the
@@ -4318,9 +4459,13 @@ fn library_settled(state: &AppState) -> bool {
     settled
 }
 
-/// How long the background reader can sleep: until the next round, or until a library change
-/// has settled.
-fn next_wake(state: &AppState, last_round: std::time::Instant) -> std::time::Duration {
+/// How long the background reader can sleep: until the next round, until a library change
+/// has settled, or until `look_again`.
+fn next_wake(
+    state: &AppState,
+    last_round: std::time::Instant,
+    look_again: Option<std::time::Instant>,
+) -> std::time::Duration {
     let round = sync_scans::RESCAN_INTERVAL.saturating_sub(last_round.elapsed());
     let settle = state
         .library_changed
@@ -4328,12 +4473,16 @@ fn next_wake(state: &AppState, last_round: std::time::Instant) -> std::time::Dur
         .ok()
         .and_then(|c| *c)
         .map(|at| sync_scans::LIBRARY_SETTLE.saturating_sub(at.elapsed()));
-    settle.map_or(round, |s| s.min(round))
+    let look = look_again.map(|at| at.saturating_duration_since(std::time::Instant::now()));
+    [settle, look]
+        .into_iter()
+        .flatten()
+        .fold(round, std::cmp::min)
 }
 
 /// Resolves once a sync has started, so a background read gives way to it.
 async fn sync_started(state: &AppState) {
-    while !state.syncing.load(Ordering::SeqCst) {
+    while !destinations_taken(state) {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
 }
@@ -4442,7 +4591,7 @@ impl FreshRead {
 /// the destination; remembers fingerprints and bases it learned. A quick read stops after listing
 /// the destination when nothing changed since the latest read.
 async fn scan_target(
-    app: &AppHandle,
+    app: &impl events::Events,
     state: &AppState,
     target_id: i64,
     depth: ReadDepth,
@@ -4451,7 +4600,7 @@ async fn scan_target(
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
         let Some(target) = db::get_targets(&conn, Some(&[target_id]))?
             .into_iter()
-            .next()
+            .find(|target| target.undecided().is_none())
         else {
             return Ok(DestinationRead::Gone);
         };
@@ -4576,29 +4725,53 @@ async fn remember_read(
 /// What the background reads found for each destination, and which are queued or being read.
 #[tauri::command]
 fn sync_scans(state: State<'_, AppState>) -> Result<sync_scans::ScanStatus, Error> {
-    let ignores = with_db!(state, |c| db::sync_ignores(c))?;
+    let (ignores, said) = {
+        let conn = state.db.lock().map_err(|_| Error::Lock)?;
+        (libsync::settings::ignores(&conn)?, shared_songs(&conn)?)
+    };
+    let home = said.as_ref().map(|(id, said)| (*id, said));
     Ok(state
         .scans
         .lock()
         .map_err(|_| Error::Lock)?
-        .status(&ignores))
+        .status(&ignores, home))
+}
+
+/// The Remote Library this device is in, and what the shared library says about its songs.
+fn shared_songs(
+    conn: &Connection,
+) -> Result<Option<(sync_scans::TargetId, sync::auto_files::SharedSongs)>, Error> {
+    let Some(target) = library_destination(conn)? else {
+        return Ok(None);
+    };
+    let said = sync::auto_files::SharedSongs::load(conn, target.id)?;
+    Ok(Some((target.id, said)))
 }
 
 /// The latest read of one destination in full, if it has been read yet, without the files the
-/// user ignored there.
+/// user ignored there. On the Remote Library every file says what becomes of it on its own.
 #[tauri::command]
 fn sync_scan(
     state: State<'_, AppState>,
     target_id: i64,
 ) -> Result<Option<sync_ignore::ShownScan>, Error> {
-    let ignores = with_db!(state, |c| db::sync_ignores(c))?;
-    let list = ignores.get(&target_id).cloned().unwrap_or_default();
-    Ok(state
+    let (list, said) = {
+        let conn = state.db.lock().map_err(|_| Error::Lock)?;
+        let list = libsync::settings::ignores(&conn)?.remove(&target_id);
+        (list.unwrap_or_default(), shared_songs(&conn)?)
+    };
+    let mut shown = state
         .scans
         .lock()
         .map_err(|_| Error::Lock)?
         .latest(target_id)
-        .map(|scan| sync_ignore::shown(scan, &list)))
+        .map(|scan| sync_ignore::shown(scan, &list));
+    if let (Some(shown), Some((home, said))) = (&mut shown, said)
+        && home == target_id
+    {
+        sync::auto_files::mark(&mut shown.scan, &said, &list);
+    }
+    Ok(shown)
 }
 
 /// Leaves destination-only files or folders out of a destination's review from now on.
@@ -4609,10 +4782,11 @@ fn sync_ignore(
     target_id: i64,
     rules: Vec<sync_ignore::IgnoreRule>,
 ) -> Result<(), Error> {
-    with_db!(state, |c| db::add_sync_ignores(
+    with_db!(state, |c| libsync::settings::ignore(
         c,
         target_id,
         &rules,
+        true,
         unix_now()
     ))?;
     let _ = app.emit("sync-scan", ());
@@ -4627,14 +4801,28 @@ fn sync_unignore(
     target_id: i64,
     rules: Vec<sync_ignore::IgnoreRule>,
 ) -> Result<(), Error> {
-    with_db!(state, |c| db::remove_sync_ignores(c, target_id, &rules))?;
+    with_db!(state, |c| libsync::settings::ignore(
+        c,
+        target_id,
+        &rules,
+        false,
+        unix_now()
+    ))?;
     let _ = app.emit("sync-scan", ());
     Ok(())
 }
 
 /// Reads the given destinations again, before any other waiting.
 #[tauri::command]
-fn sync_rescan(app: AppHandle, target_ids: Vec<i64>) -> Result<(), Error> {
+fn sync_rescan(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    target_ids: Vec<i64>,
+) -> Result<(), Error> {
+    let targets = with_db!(state, |c| db::get_targets(c, Some(&target_ids)))?;
+    if let Some(asks) = targets.iter().find_map(SyncTarget::undecided) {
+        return Err(Error::Msg(asks));
+    }
     queue_scans(&app, &target_ids, true, ReadDepth::Full)
 }
 
@@ -4663,12 +4851,8 @@ async fn sync_apply(
     let _claim = claim?;
     {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        let items = collect_items(&conn)?;
-        let known = collect_known(&conn)?;
-        if plans
-            .iter()
-            .any(|p| !p.library.still_matches(&items, &known))
-        {
+        let now = sync_scans::LibraryDigest::of(&collect_items(&conn)?, &collect_known(&conn)?);
+        if plans.iter().any(|p| !p.library.still_matches(&now)) {
             return Err(Error::Msg(sync_scans::OUT_OF_DATE.to_owned()));
         }
     }
@@ -4677,23 +4861,65 @@ async fn sync_apply(
         selected: &selected,
         resolutions: &resolutions.unwrap_or_default(),
     };
-    let summaries = apply_plans(&app, &state, &plans, &review).await?;
+    let run = sync::Run::Person;
+    let summaries = apply_plans(&app, &state, &plans, &review, run, unix_now()).await?;
     let synced: Vec<i64> = summaries.iter().map(|s| s.target_id).collect();
     tauri::async_runtime::spawn(jellyfin_after_sync(app.clone(), synced));
     Ok(summaries)
 }
 
-/// The actions the user ticked, and how they settled merges and conflicts.
+/// The actions to carry out, and how the user settled merges and conflicts.
 struct Confirmed<'a> {
     selected: &'a HashSet<u32>,
     resolutions: &'a HashMap<u32, sync::Resolution>,
 }
 
+/// How often the songs syncing on their own save a copy of the database first. They run many
+/// times a day and what they change in it is which files match, so one copy a day is enough; one
+/// before each run would push out the copies taken before something larger.
+const DATABASE_COPY_EVERY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+/// Why a destination is not synced from a review: only the Remote Library is.
+fn why_no_review(target: &SyncTarget) -> Option<String> {
+    if target.is_backup() {
+        Some("A Backup copies on its own, one way: it is not synced from a review.".to_owned())
+    } else {
+        target.undecided()
+    }
+}
+
+/// The lock to write files to `target`, whose library this version must know. `None` when a sync
+/// the user started goes first.
+async fn lock_for_plan(
+    state: &AppState,
+    target: &db::SyncTarget,
+    owner: &sync::lock::Owner,
+    run: sync::Run<'_>,
+) -> Option<Result<sync::lock::Held, Error>> {
+    let lock = sync::lock::acquire(&state.scan_http, target, owner);
+    let lock = match run {
+        sync::Run::Person => lock.await,
+        // It waits for other devices, but not while the user waits for it.
+        sync::Run::App { .. } => tokio::select! {
+            lock = lock => lock,
+            () = sync_started(state) => return None,
+        },
+    };
+    Some(match lock {
+        Ok(held) => sync::unless_newer(held, &state.scan_http, target).await,
+        Err(e) => Err(e),
+    })
+}
+
+/// Carries out the `confirmed` actions of `plans`, for a sync the user started and for the songs
+/// that sync on their own (`run`). Runs with one `batch` show as one sync in the history.
 async fn apply_plans(
-    app: &AppHandle,
+    app: &impl events::Events,
     state: &AppState,
     plans: &[sync_scans::StoredPlan],
     confirmed: &Confirmed<'_>,
+    run: sync::Run<'_>,
+    batch: UnixSeconds,
 ) -> Result<Vec<sync::ApplySummary>, Error> {
     let Confirmed {
         selected,
@@ -4705,17 +4931,18 @@ async fn apply_plans(
     let targets = {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
         // Safety net for the library records, taken before anything on a destination changes.
-        db::backup(
-            &conn,
-            &state.data_dir.join("backups"),
-            unix_now(),
-            BACKUPS_KEEP,
-        )?;
+        let copies = state.data_dir.join("backups");
+        let has_one_today = match run {
+            sync::Run::Person => false,
+            sync::Run::App { .. } => db::backed_up_within(&copies, DATABASE_COPY_EVERY),
+        };
+        if !has_one_today {
+            db::backup(&conn, &copies, unix_now(), BACKUPS_KEEP)?;
+        }
         db::get_targets(&conn, Some(&ids))?
     };
     let owner = lock_owner(state)?;
     let backups = state.data_dir.join("sync-backups");
-    let batch = unix_now();
     let backup_dir = backups.join(format!("{batch:012}"));
     let mut summaries = Vec::new();
     for tp in plans.iter().map(|p| &p.plan) {
@@ -4725,14 +4952,22 @@ async fn apply_plans(
         if tp.error.is_some() || !tp.actions.iter().any(|a| selected.contains(&a.id)) {
             continue;
         }
+        if let Some(why) = why_no_review(target) {
+            summaries.push(sync::ApplySummary::refused(target.id, tp.name.clone(), why));
+            continue;
+        }
         let started_at = unix_now();
         let review = sync::Review {
             selected,
             resolutions,
             backup_dir: &backup_dir,
             root: &root,
+            run,
         };
-        let held = match sync::lock::acquire(&state.http, target, &owner).await {
+        let Some(lock) = lock_for_plan(state, target, &owner, run).await else {
+            return Ok(summaries);
+        };
+        let held = match lock {
             Ok(held) => held,
             Err(e) => {
                 summaries.push(sync::ApplySummary::refused(
@@ -4743,7 +4978,15 @@ async fn apply_plans(
                 continue;
             }
         };
-        let applied = sync::apply_target(app, &state.http, target, tp, &review).await;
+        // On the heap: every sync in the app holds this one's state.
+        let applied = Box::pin(sync::apply_target(
+            app,
+            state.clients(),
+            target,
+            tp,
+            &review,
+        ))
+        .await;
         held.release().await;
         let s = &applied.summary;
         let record = db::RunRecord {
@@ -4961,12 +5204,20 @@ async fn libsync_join(
     }
     let _claim = claim_sync(&state).await?;
     let target = shared_target(&state, target_id)?;
+    // A Backup's private database copies would be read by every member of a library there.
+    if target.is_backup() || backup::folder_holds_backup(&state.http, &target).await? {
+        return Err(Error::Msg(
+            "This folder holds a Backup of a device. A shared library needs a folder of its own."
+                .to_owned(),
+        ));
+    }
     state.wf_misses.clear();
     let out = sync::join_library(&state.http, &target, &state.db, choice).await?;
     if device::this().streams_everything() {
         keep_streamed_songs(&state);
     }
     let target = shared_target(&state, target_id)?;
+    queue_scans(&app, &[target_id], true, ReadDepth::Full)?;
     tauri::async_runtime::spawn(transfer_waveforms(app, SharedPlace::Target(target)));
     Ok(out)
 }
@@ -5090,16 +5341,19 @@ async fn libsync_leave(
     if count > 0 && streamed == Some(libsync::streamed::OnLeaving::Download) {
         let target = with_db!(state, |c| library_destination(c))?.ok_or_else(|| {
             Error::Msg(
-                "The songs can only be downloaded from the shared library's destination."
+                "The songs can only be downloaded from the Remote Library."
                     .to_owned(),
             )
         })?;
         download_every_streamed_song(&app, &target).await?;
     }
-    let _claim = claim_sync(&state).await?;
+    let claim = claim_sync(&state).await?;
     match shared_place(&state)? {
         Some(SharedPlace::Target(target)) => {
             sync::leave_library(&state.http, &target, &state.db, choice, sync).await?;
+            drop(claim);
+            // Leaving a Remote Library takes its destination away too. The files there stay.
+            forget_destination(&app, &state, target.id)?;
         }
         Some(SharedPlace::Folder(root)) => {
             let store = libsync::folder::FolderStore::new(&root);
@@ -5231,7 +5485,32 @@ fn shared_target(state: &AppState, id: i64) -> Result<db::SyncTarget, Error> {
     db::list_targets(&conn)?
         .into_iter()
         .find(|t| t.id == id)
-        .ok_or_else(|| Error::Msg("That destination no longer exists.".to_owned()))
+        .ok_or_else(|| Error::Msg("That folder is no longer in manplay.".to_owned()))
+}
+
+/// Renames the shared library for everyone, under its place's lock. Returns the name.
+#[tauri::command]
+async fn libsync_rename(state: State<'_, AppState>, name: String) -> Result<String, Error> {
+    let _claim = claim_sync(&state).await?;
+    let owner = lock_owner(&state)?;
+    match shared_place(&state)? {
+        Some(SharedPlace::Target(target)) => {
+            let held = sync::lock::acquire(&state.http, &target, &owner).await?;
+            let out = sync::rename_library(&state.http, &target, &state.db, &name).await;
+            held.release().await;
+            out
+        }
+        Some(SharedPlace::Folder(root)) => {
+            let held = sync::lock::acquire_folder(&root, &owner).await?;
+            let store = libsync::folder::FolderStore::new(&root);
+            let out = libsync::membership::rename(&state.db, &store, &name).await;
+            held.release().await;
+            out
+        }
+        None => Err(Error::Msg(
+            "This device is not in a shared library.".to_owned(),
+        )),
+    }
 }
 
 /// The name other members see this device as.
@@ -5263,7 +5542,7 @@ async fn libsync_run(
         db::get_targets(&conn, Some(&target_ids))?
     };
     let mut out = Vec::new();
-    for target in targets.into_iter().filter(|t| t.libsync) {
+    for target in targets.into_iter().filter(SyncTarget::is_remote_library) {
         let outcome = sync_shared_target(&app, &state, target).await;
         remember_library_sync(&app, &state, LastLibrarySync::of_outcome(&outcome));
         out.push(outcome);
@@ -5271,33 +5550,49 @@ async fn libsync_run(
     Ok(out)
 }
 
-/// One sync of the shared library kept on `target`, under the destination's lock; the waveforms
-/// follow in the background.
+/// One sync of the shared library kept on `target`; new songs, covers and waveforms follow in
+/// the background.
 async fn sync_shared_target(
     app: &AppHandle,
     state: &AppState,
     target: db::SyncTarget,
 ) -> sync::LibraryOutcome {
-    let owner = match lock_owner(state) {
-        Ok(owner) => owner,
-        Err(e) => return sync::LibraryOutcome::failed(&target, e.to_string()),
-    };
-    state.wf_misses.clear();
-    let held = match sync::lock::acquire(&state.http, &target, &owner).await {
-        Ok(held) => held,
-        Err(e) => return sync::LibraryOutcome::failed(&target, e.to_string()),
-    };
-    let outcome = sync::run_library_data(&state.http, &target, &state.db).await;
-    held.release().await;
+    let outcome = exchange_library_data(state, &target).await;
     if outcome.error.is_none() {
-        follow_shared_files(state).await;
-        keep_streamed_songs(state);
         tauri::async_runtime::spawn(fetch_shared_songs(app.clone(), target.clone()));
         tauri::async_runtime::spawn(transfer_covers(
             app.clone(),
             SharedPlace::Target(target.clone()),
         ));
         tauri::async_runtime::spawn(transfer_waveforms(app.clone(), SharedPlace::Target(target)));
+    }
+    outcome
+}
+
+/// The sync itself of [`sync_shared_target`]: exchanges edits under the destination's lock, then
+/// brings the library in line with what other devices did to their songs.
+async fn exchange_library_data(state: &AppState, target: &db::SyncTarget) -> sync::LibraryOutcome {
+    let owner = match lock_owner(state) {
+        Ok(owner) => owner,
+        Err(e) => return sync::LibraryOutcome::failed(target, e.to_string()),
+    };
+    state.wf_misses.clear();
+    let held = match sync::lock::acquire(&state.http, target, &owner).await {
+        Ok(held) => held,
+        Err(e) => return sync::LibraryOutcome::failed(target, e.to_string()),
+    };
+    let mut outcome = sync::run_library_data(&state.http, target, &state.db).await;
+    let complete = sync::trash::heard_everything(&outcome);
+    if complete {
+        sync::trash::carry_out_there(state, target, &held).await;
+    }
+    held.release().await;
+    if outcome.error.is_none() {
+        follow_shared_files(state).await;
+        if complete {
+            outcome.songs_gone = sync::trash::carry_out_here(state, sync::trash::Which::All).await;
+        }
+        keep_streamed_songs(state);
     }
     outcome
 }
@@ -5361,7 +5656,13 @@ struct LastLibrarySync {
     sent: usize,
     /// Other devices' edits applied here.
     received: usize,
+    /// Songs that left this device because they were removed from the library.
+    songs_gone: usize,
+    /// What went wrong, or what keeps part of it and the song files waiting.
     error: Option<String>,
+    /// It did not get through.
+    #[serde(skip)]
+    failed: bool,
 }
 
 impl LastLibrarySync {
@@ -5370,7 +5671,9 @@ impl LastLibrarySync {
             at: unix_now(),
             sent: summary.sent,
             received: summary.received,
+            songs_gone: 0,
             error: summary.error.clone(),
+            failed: summary.error.is_some(),
         }
     }
 
@@ -5379,7 +5682,9 @@ impl LastLibrarySync {
             at: unix_now(),
             sent: outcome.sent,
             received: outcome.received,
-            error: outcome.error.clone(),
+            songs_gone: outcome.songs_gone,
+            error: outcome.error.clone().or_else(|| outcome.kept_back()),
+            failed: outcome.error.is_some(),
         }
     }
 }
@@ -5416,19 +5721,24 @@ fn libsync_status(state: State<'_, AppState>) -> Result<LibrarySyncStatus, Error
     })
 }
 
-/// Switches the shared library's own syncing on or off. Off, it syncs when asked and with a
-/// Sync of its destination.
+/// Switches the syncing of the shared library and its songs on this device on or off. Off, it
+/// syncs when asked and with a Sync of its destination.
 #[tauri::command]
-fn libsync_set_auto(state: State<'_, AppState>, on: bool) -> Result<(), Error> {
+fn libsync_set_auto(app: AppHandle, state: State<'_, AppState>, on: bool) -> Result<(), Error> {
     with_db!(state, |c| libsync::auto::set_enabled(c, on))?;
     state.libsync_wake.notify_one();
+    if on {
+        read_remote_library(&app)?;
+    }
     Ok(())
 }
 
-/// Asks for a sync of the shared library now; it runs in the background.
+/// Asks for a sync of the shared library and its songs now; it runs in the background.
 #[tauri::command]
-fn libsync_sync_now(state: State<'_, AppState>) {
+fn libsync_sync_now(app: AppHandle, state: State<'_, AppState>) -> Result<(), Error> {
     ask_library_sync(&state);
+    sync::auto_files::ask();
+    read_remote_library(&app)
 }
 
 fn ask_library_sync(state: &AppState) {
@@ -5489,7 +5799,7 @@ async fn libsync_worker(app: AppHandle) {
         match due_library_sync(&state, pace, last_try, asked, focused) {
             Ok(Some(home)) => {
                 if let Some(last) = auto_sync_library(&app, &state, home).await {
-                    if last.error.is_some() {
+                    if last.failed {
                         pace.failed();
                     } else {
                         pace.succeeded();
@@ -5536,7 +5846,7 @@ fn due_library_sync(
 /// user started is running or another library sync holds the library.
 fn library_sync_slot(state: &AppState) -> Option<tokio::sync::MutexGuard<'_, ()>> {
     let slot = state.libsync_io.try_lock().ok()?;
-    if state.syncing.load(Ordering::SeqCst) {
+    if destinations_taken(state) {
         return None;
     }
     Some(slot)
@@ -5788,30 +6098,80 @@ async fn fs_reveal(state: State<'_, AppState>, path: PathBuf) -> Result<(), Erro
         .map_err(|e| Error::Msg(e.to_string()))?
 }
 
-/// Moves to the system Trash. The songs that went are marked missing at once, and the shared
-/// library hears they were deleted on purpose (`libsync::files::deleted_here`).
 #[tauri::command]
 async fn fs_trash(state: State<'_, AppState>, paths: Vec<PathBuf>) -> Result<(), Error> {
-    let root = library_root(&state)?;
+    delete_songs(&state, paths).await
+}
+
+/// Moves what the app just made (a copy, a new folder) back out, to the system Trash. Nobody
+/// asked for songs to be deleted, so one that went with it only counts as missing: no other device
+/// is told to remove it.
+#[tauri::command]
+async fn fs_undo_create(state: State<'_, AppState>, paths: Vec<PathBuf>) -> Result<(), Error> {
+    take_back_created(&state, paths).await
+}
+
+async fn take_back_created(state: &AppState, paths: Vec<PathBuf>) -> Result<(), Error> {
+    let root = library_root(state)?;
     let r = root.clone();
-    let doomed = {
-        let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        tracks_below(&conn, &paths)?
-    };
     tauri::async_runtime::spawn_blocking(move || fsops::trash(&r, &paths))
         .await
         .map_err(|e| Error::Msg(e.to_string()))??;
-    {
-        let gone: Vec<i64> = doomed
-            .into_iter()
-            .filter(|(_, path)| !path.exists())
-            .map(|(id, _)| id)
-            .collect();
-        let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        libsync::files::deleted_here(&conn, &root, &gone, unix_now())?;
-    }
-    refresh_after_fs_change(&state, root).await;
+    refresh_after_fs_change(state, root).await;
     Ok(())
+}
+
+/// Moves what the user deletes to the system Trash. The songs that went are marked missing at
+/// once, and the shared library hears they were deleted on purpose
+/// (`libsync::files::deleted_here`): they leave every device.
+async fn delete_songs(state: &AppState, paths: Vec<PathBuf>) -> Result<(), Error> {
+    let root = library_root(state)?;
+    let r = root.clone();
+    let doomed = {
+        let conn = state.db.lock().map_err(|_| Error::Lock)?;
+        libsync::removals::begin(&conn)?;
+        tracks_below(&conn, &paths)?
+    };
+    let gone = tauri::async_runtime::spawn_blocking(move || trash_songs(&r, &paths, doomed))
+        .await
+        .map_err(|e| Error::Msg(e.to_string()))??;
+    {
+        let conn = state.db.lock().map_err(|_| Error::Lock)?;
+        let why = libsync::files::Gone::OnPurpose;
+        backup::deleted_here(&conn, &gone)?;
+        libsync::files::deleted_here(&conn, &root, &gone, unix_now(), why)?;
+    }
+    state.libsync_wake.notify_one();
+    refresh_after_fs_change(state, root).await;
+    Ok(())
+}
+
+/// Moves `paths` to the system Trash and returns which of the songs `below` them went with it. A
+/// song whose file was gone before is not one: nobody deleted it just now.
+fn trash_songs(
+    root: &Path,
+    paths: &[PathBuf],
+    below: Vec<(i64, PathBuf)>,
+) -> Result<Vec<i64>, Error> {
+    let there: Vec<(i64, PathBuf)> = below.into_iter().filter(|(_, p)| p.exists()).collect();
+    let trashed = fsops::trash(root, paths);
+    let gone = there.into_iter().filter(|(_, p)| !p.exists());
+    let gone: Vec<i64> = gone.map(|(id, _)| id).collect();
+    // Looked at last: the files of a drive that went away meanwhile only seem to be gone.
+    if !root.is_dir() {
+        return Err(Error::Msg(
+            "the library folder cannot be reached".to_owned(),
+        ));
+    }
+    // Some may have gone before one was refused: those were deleted all the same.
+    match trashed {
+        Err(e) if gone.is_empty() => Err(e),
+        Err(e) => {
+            log::warn!("not everything went to the Trash: {e}");
+            Ok(gone)
+        }
+        Ok(()) => Ok(gone),
+    }
 }
 
 #[tauri::command]
@@ -5937,7 +6297,7 @@ async fn fill_stream_cache(app: &AppHandle, song: &StreamedFile) -> Result<Optio
             db::get_targets(&conn, Some(&[song.target_id]))?
                 .into_iter()
                 .next()
-                .ok_or_else(|| Error::Msg("the shared library's destination is gone".to_owned()))?
+                .ok_or_else(|| Error::Msg("the Remote Library's folder is gone".to_owned()))?
         };
         // What comes down must be the song's audio, or nothing is cached.
         sync::fetch_file(
@@ -5997,7 +6357,7 @@ async fn stream_source(
         return fill_stream_cache(&app, &song)
             .await?
             .map(|file| file.to_string_lossy().into_owned())
-            .ok_or_else(|| Error::Msg("this song is not on the destination yet".to_owned()));
+            .ok_or_else(|| Error::Msg("this song is not in the Remote Library yet".to_owned()));
     }
     let remote = song.remote();
     tauri::async_runtime::spawn(async move {
@@ -6019,7 +6379,7 @@ async fn download_to_play(app: &AppHandle, track_id: i64) -> Result<(), Error> {
     };
     while fill_stream_cache(app, &song).await?.is_none() {
         if !being_filled(&song.audio_fp) {
-            return Err(Error::Msg("the destination does not have it".to_owned()));
+            return Err(Error::Msg("the Remote Library does not have it".to_owned()));
         }
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     }
@@ -6749,7 +7109,7 @@ async fn cover_streamed_songs(
         if let Err(e) = put_folder_cover(state, &target, &rel, &upload).await {
             report.failed.push(audit::FixFailure {
                 path: rel.parts().join("/"),
-                error: format!("not put on the destination: {e}"),
+                error: format!("not put there: {e}"),
             });
         }
     }
@@ -6768,6 +7128,7 @@ async fn put_folder_cover(
     rel: &libsync::files::RelPath,
     upload: &Path,
 ) -> Result<(), Error> {
+    sync::refuse_newer_library(&state.http, target).await?;
     let backups = destination_cover_backups(state);
     std::fs::create_dir_all(&backups)?;
     let incoming = backups.join(unique_incoming_name());
@@ -6798,7 +7159,7 @@ fn must_save_before_replacing(fetched: sync::Fetch) -> Result<bool, Error> {
         sync::Fetch::Downloaded => Ok(true),
         sync::Fetch::NotOnDestination => Ok(false),
         sync::Fetch::DestinationTaken => Err(Error::Msg(
-            "the cover on the destination could not be saved first, so it was left as it is"
+            "the cover there could not be saved first, so it was left as it is"
                 .to_owned(),
         )),
     }
@@ -8003,7 +8364,7 @@ async fn sync_before_sleep(app: AppHandle) {
         let place = shared_place(&state).ok().flatten();
         let Some(place) = place else { break };
         if let Some(last) = auto_sync_library(&app, &state, place).await {
-            let failed = last.error.is_some();
+            let failed = last.failed;
             remember_library_sync(&app, &state, last);
             if failed {
                 break;
@@ -8018,6 +8379,8 @@ async fn sync_before_sleep(app: AppHandle) {
 /// Starts the work this device does in the background. Without a library folder there is nothing
 /// to print again, to compare with destinations, or to import into.
 fn start_workers(app: &AppHandle) {
+    // First, so a restore that goes on has the destinations before any other work looks at them.
+    backup::restore::resume(app);
     tauri::async_runtime::spawn(libsync_worker(app.clone()));
     tauri::async_runtime::spawn(analysis_worker(app.clone()));
     #[cfg(target_os = "ios")]
@@ -8028,6 +8391,7 @@ fn start_workers(app: &AppHandle) {
     tauri::async_runtime::spawn(reprint_audio_fps(app.clone()));
     tauri::async_runtime::spawn(scan_worker(app.clone()));
     tauri::async_runtime::spawn(auto_import_worker(app.clone()));
+    tauri::async_runtime::spawn(backup::worker::work(app.clone()));
 }
 
 /// # Panics
@@ -8100,6 +8464,8 @@ pub fn run() {
         .setup(|app| {
             let dir = device::data_dir(app.handle())?;
             std::fs::create_dir_all(&dir)?;
+            // A restored library takes the database's place while nothing has it open.
+            let restore = backup::restore::at_launch(&dir, unix_now(), &fsops::trash_unattended);
             // A database a newer manplay set up is left alone: the app runs on an empty one in
             // memory, starts no background work, and the window only says to update.
             let (conn, newer) = match db::open(&dir.join("library.db")) {
@@ -8110,6 +8476,8 @@ pub fn run() {
                 }
                 Err(e) => return Err(e.into()),
             };
+            // Before anyone can delete a song: what was removed until now waits for a person.
+            libsync::removals::begin(&conn)?;
             app.manage(LibraryGate(newer));
             app.manage(LocalAudio(Mutex::new(start_local_audio(app.handle()))));
             app.manage(player::Player::default());
@@ -8162,6 +8530,8 @@ pub fn run() {
                 libsync_asked: AtomicBool::new(false),
                 libsync_focused: AtomicBool::new(false),
                 libsync_last: Mutex::new(None),
+                backups: backup::worker::Worker::default(),
+                restore,
             });
             if newer.is_some() {
                 return Ok(());
@@ -8217,6 +8587,7 @@ pub fn run() {
             create_tag,
             default_scope,
             set_default_scope,
+            libsync_rename,
             rename_playlist,
             delete_playlist,
             add_to_playlist,
@@ -8243,12 +8614,26 @@ pub fn run() {
             libsync_decide_deletes,
             list_library_changes,
             list_file_removals,
+            list_removed_songs,
+            restore_removed_songs,
             keep_file_removals,
             apply_file_removals,
             undo_library_changes,
             libsync_home,
             libsync_join,
             libsync_leave,
+            backup::worker::backup_views,
+            backup::worker::backup_now,
+            backup::worker::backup_allow_removals,
+            backup::worker::backup_allow_replacing,
+            backup::worker::choose_backup,
+            backup::restore::restore_view,
+            backup::restore::restore_contents,
+            backup::restore::start_restore,
+            backup::restore::retry_restore,
+            backup::restore::stop_restore,
+            backup::restore::dismiss_restored,
+            backup::restore::take_over_backup,
             streamed_songs,
             remove_unavailable_streamed_songs,
             get_device_name,
@@ -8327,6 +8712,7 @@ pub fn run() {
             fs_move,
             fs_copy,
             fs_trash,
+            fs_undo_create,
             trash_duplicates,
             open_privacy_settings,
             newer_library,
@@ -8757,12 +9143,14 @@ mod tests {
             let target = if case.on_destination {
                 f.conn
                     .execute(
-                        "INSERT INTO sync_targets (tailnet, machine, path) VALUES ('t', 'm', '[]')",
+                        "INSERT INTO sync_targets (tailnet, machine, path, role)
+                         VALUES ('t', 'm', '[]', 'backup')",
                         [],
                     )
                     .expect("target");
                 let target = f.conn.last_insert_rowid();
-                db::set_target_libsync(&mut f.conn, target, true).expect("share");
+                db::set_target_role(&mut f.conn, target, db::TargetRole::RemoteLibrary)
+                    .expect("share");
                 target
             } else {
                 0
@@ -9265,6 +9653,110 @@ mod tests {
         assert_eq!(db::synced_bases(&f.conn, target).expect("read").len(), 0);
     }
 
+    /// A read that finds both copies identical gives a song a base, whether or not it was sent
+    /// from here, and the base goes along when the song moves.
+    #[test]
+    fn a_song_found_identical_counts_as_synced_and_keeps_its_base_when_it_moves() {
+        let mut f = Fixture::new("base-moves");
+        f.apply(&f.scan_of(&["1"], 0));
+        let id = ids_by_title(&f)["1"];
+        let target = db::add_target(
+            &f.conn,
+            &db::NewTarget {
+                tailnet: "t".into(),
+                machine: "m".into(),
+                path: vec!["s".into()],
+            },
+        )
+        .expect("target");
+        let synced = |conn: &Connection| db::list_targets(conn).expect("targets")[0].synced_tracks;
+        let base = db::Base {
+            local_sig: "a".to_owned(),
+            remote_sig: "a".to_owned(),
+            tags: None,
+            exact: None,
+        };
+        assert_eq!(synced(&f.conn), 0);
+        db::store_bases(&mut f.conn, target, &[(id, base.clone())]).expect("seed");
+        assert_eq!(synced(&f.conn), 1);
+
+        let mut moved = f.scan_of(&["1"], 0).tracks.remove(0);
+        moved.path = f.dir.join("elsewhere.mp3").to_string_lossy().into_owned();
+        let stale = ["1.mp3".to_owned()];
+        db::apply_move(&mut f.conn, id, &moved, Some(&stale)).expect("move");
+        assert_eq!(synced(&f.conn), 0, "it is not at its new place there yet");
+        assert_eq!(db::synced_bases(&f.conn, target).expect("read")[&id], base);
+        // Moved once more before any sync: nothing was ever at the place between.
+        let between = ["elsewhere.mp3".to_owned()];
+        moved.path = f.dir.join("further.mp3").to_string_lossy().into_owned();
+        db::apply_move(&mut f.conn, id, &moved, Some(&between)).expect("move");
+        assert_eq!(
+            db::stale_for(&f.conn, target).expect("stale"),
+            [(id, stale.to_vec())]
+        );
+    }
+
+    #[test]
+    fn the_parts_of_one_run_are_one_entry_in_the_history() {
+        let mut f = Fixture::new("run-parts");
+        let target = db::add_target(
+            &f.conn,
+            &db::NewTarget {
+                tailnet: "t".into(),
+                machine: "m".into(),
+                path: vec!["s".into()],
+            },
+        )
+        .expect("target");
+        let part = |finished_at, uploaded, error: Option<&str>, path: &str| db::RunRecord {
+            target_id: target,
+            started_at: 1,
+            finished_at,
+            uploaded,
+            skipped: 5,
+            failed: usize::from(error.is_some()),
+            deleted: 0,
+            first_error: error.map(str::to_owned),
+            errors: error.map(str::to_owned).into_iter().collect(),
+            batch: 1,
+            files: vec![sync::RunFile {
+                kind: sync::Kind::Upload,
+                path: path.to_owned(),
+                from: None,
+                size: Some(1),
+                error: error.map(str::to_owned),
+            }],
+        };
+        for run in [
+            part(2, 1, None, "a.mp3"),
+            part(3, 0, Some("refused"), "b.mp3"),
+            part(4, 2, None, "c.mp3"),
+            db::RunRecord {
+                batch: 5,
+                ..part(6, 1, None, "d.mp3")
+            },
+        ] {
+            db::record_run(&mut f.conn, &run, &[], &[]).expect("run");
+        }
+        let rows = |sql: &str| -> Vec<String> {
+            let mut stmt = f.conn.prepare(sql).expect("query");
+            let rows = stmt.query_map([], |r| r.get(0)).expect("rows");
+            rows.collect::<Result<_, _>>().expect("row")
+        };
+        assert_eq!(
+            rows(
+                "SELECT started_at || ' ' || finished_at || ' ' || uploaded || ' ' || skipped || ' '
+                     || failed || ' ' || COALESCE(first_error, '-') || ' ' || errors
+                 FROM sync_runs ORDER BY id"
+            ),
+            ["1 4 3 5 1 refused [\"refused\"]", "1 6 1 5 0 - []"]
+        );
+        assert_eq!(
+            rows("SELECT n || ' ' || path FROM sync_run_files ORDER BY run_id, n"),
+            ["0 a.mp3", "1 b.mp3", "2 c.mp3", "0 d.mp3"]
+        );
+    }
+
     fn ids_by_title(f: &Fixture) -> HashMap<String, i64> {
         db::list(&f.conn)
             .expect("list")
@@ -9416,6 +9908,8 @@ mod tests {
             libsync_asked: AtomicBool::new(false),
             libsync_focused: AtomicBool::new(false),
             libsync_last: Mutex::new(None),
+            backups: backup::worker::Worker::default(),
+            restore: backup::restore::Session::default(),
         };
         assert!(export_inner(&state, false).expect("export"));
 
@@ -9526,6 +10020,8 @@ mod tests {
             libsync_asked: AtomicBool::new(false),
             libsync_focused: AtomicBool::new(false),
             libsync_last: Mutex::new(None),
+            backups: backup::worker::Worker::default(),
+            restore: backup::restore::Session::default(),
         };
         assert!(export_inner(&state, false).expect("export"));
 
@@ -9582,6 +10078,8 @@ mod tests {
             libsync_asked: AtomicBool::new(false),
             libsync_focused: AtomicBool::new(false),
             libsync_last: Mutex::new(None),
+            backups: backup::worker::Worker::default(),
+            restore: backup::restore::Session::default(),
         };
         assert!(!export_inner(&state, false).expect("no-op"));
     }

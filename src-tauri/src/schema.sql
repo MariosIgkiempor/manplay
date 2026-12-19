@@ -50,8 +50,50 @@ CREATE TABLE IF NOT EXISTS sync_targets (
     tailnet TEXT NOT NULL,
     machine TEXT NOT NULL,
     path    TEXT NOT NULL,
-    libsync INTEGER NOT NULL DEFAULT 0,
+    -- NULL until the user chooses what the destination is for: nothing runs on it on its own.
+    role    TEXT CHECK (role IN ('remoteLibrary', 'backup')),
     UNIQUE (tailnet, machine, path)
+);
+
+-- At most one destination holds this device's shared library.
+CREATE UNIQUE INDEX IF NOT EXISTS sync_targets_one_remote_library
+    ON sync_targets(role) WHERE role = 'remoteLibrary';
+
+-- Every file this device put on a Backup or took there as a song's (backup.rs), so a run tells its
+-- own files from anyone else's. rel is the path below the backup folder, '/'-separated; track_id
+-- the song it was copied from, NULL once it is no song's; size, local_modified and identity what
+-- the song's file was then; version what the destination said of the file the last time it was
+-- listed; gone_since when a run first found the file without a song, 0 when the user deleted the
+-- song in the app; uploaded 1 when this device uploaded the file (or moved one it uploaded), 0 when
+-- it found the song's file there and took it as it was: a run replaces or removes only the files it
+-- uploaded.
+CREATE TABLE IF NOT EXISTS backup_files (
+    target_id      INTEGER NOT NULL REFERENCES sync_targets(id) ON DELETE CASCADE,
+    rel            TEXT NOT NULL,
+    track_id       INTEGER REFERENCES tracks(id) ON DELETE SET NULL,
+    identity       TEXT,
+    size           INTEGER NOT NULL,
+    local_modified INTEGER NOT NULL,
+    version        TEXT,
+    gone_since     INTEGER,
+    uploaded       INTEGER NOT NULL,
+    PRIMARY KEY (target_id, rel)
+);
+
+CREATE INDEX IF NOT EXISTS backup_files_track ON backup_files(track_id);
+
+-- How each Backup stands: the version of .manplay/backup.json this device last read as its own,
+-- the last run (JSON of backup::LastRun), how many removals the user let through, when the
+-- database copy was last made and what it held, and how many files that differ from their songs
+-- the user let the Backup replace.
+CREATE TABLE IF NOT EXISTS backup_state (
+    target_id        INTEGER PRIMARY KEY REFERENCES sync_targets(id) ON DELETE CASCADE,
+    claim            TEXT,
+    last_run         TEXT,
+    removals_allowed INTEGER NOT NULL DEFAULT 0,
+    copy_checked_at  INTEGER,
+    copy_hash        TEXT,
+    replacing_allowed INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS synced_files (

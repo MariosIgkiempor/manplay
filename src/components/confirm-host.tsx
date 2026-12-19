@@ -16,6 +16,7 @@ export function ConfirmHost() {
 				title={question.title}
 				confirmLabel={question.confirmLabel}
 				destructive={question.destructive ?? false}
+				confirmTour={question.confirmTour}
 				onCancel={() => answerConfirm(false)}
 				onConfirm={() => answerConfirm(true)}
 			>

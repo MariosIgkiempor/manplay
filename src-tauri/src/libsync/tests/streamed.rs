@@ -7,7 +7,7 @@ use rusqlite::{Connection, params};
 
 use super::{Memory, device, run_both, tag};
 use crate::db::FileState;
-use crate::libsync::files::{self, UnixSeconds};
+use crate::libsync::files::{self, OnThisDevice, RelPath, UnixSeconds};
 use crate::libsync::keep::{self, KeepKind, KeepRule};
 use crate::libsync::song_tags::{self, Fields};
 use crate::libsync::streamed::{self, NewSongs, Refreshed};
@@ -240,7 +240,7 @@ async fn a_streamed_row_stays_when_the_song_is_removed_or_the_library_left_and_f
         Case {
             what: "the shared library was left: the rows stay as unplayable songs",
             on_a: nothing,
-            on_b: "UPDATE sync_targets SET libsync = 0 WHERE ?1 IS NOT NULL",
+            on_b: "UPDATE sync_targets SET role = 'backup' WHERE ?1 IS NOT NULL",
             rows_left: 3,
             state_left: Some(FileState::Streamed),
         },
@@ -372,7 +372,11 @@ async fn a_streamed_row_never_folds_into_a_row_that_is_only_missing() {
     let dir = backups_named("missing kept row");
     let refreshed = streamed::refresh(&lock(&b), Path::new(ROOT), &dir).expect("refresh");
     assert_eq!(refreshed.removed, 0);
-    crate::db::purge_expired(&lock(&b), i64::MAX).expect("purge");
+    let everything = crate::db::Expired {
+        missing: i64::MAX,
+        removed: i64::MAX,
+    };
+    crate::db::purge_expired(&lock(&b), everything).expect("purge");
     assert_eq!(memberships_of_song_3(&b), before);
     let streamed_rows: i64 = lock(&b)
         .query_row(
@@ -385,8 +389,7 @@ async fn a_streamed_row_never_folds_into_a_row_that_is_only_missing() {
 }
 
 #[tokio::test]
-async fn a_streamed_song_another_device_removed_is_listed_for_review_and_applying_it_saves_a_copy()
-{
+async fn a_streamed_song_another_device_removed_leaves_the_list_and_comes_back_with_its_playlist() {
     let store = Memory::default();
     let (a, b) = one_more(&store).await;
     super::playlist(&a, "Set", &[3]);
@@ -403,50 +406,48 @@ async fn a_streamed_song_another_device_removed_is_listed_for_review_and_applyin
 
     let waiting = files::removals_waiting(&lock(&b), Path::new(ROOT)).expect("waiting");
     assert_eq!(waiting.len(), 1);
-    assert!(waiting[0].streamed);
+    assert_eq!(waiting[0].on_this_device, OnThisDevice::Streamed);
     assert_eq!(waiting[0].audio_fp, "fp3");
     assert_eq!(rows(&b), 3, "nothing is removed before someone decides");
 
-    let dir = backups_named("apply-streamed-removal");
-    let removed = streamed::remove(&lock(&b), Some(&["fp3".to_owned()]), &dir).expect("apply");
-    assert_eq!(removed, 1);
-    assert_eq!(rows(&b), 2);
-    assert_eq!(
-        std::fs::read_dir(&dir).expect("backups").count(),
-        1,
-        "a copy first"
-    );
+    let left = files::streamed_left(&lock(&b), &["fp3".to_owned()], 5).expect("leave");
+    assert_eq!(left, 1);
+    assert_eq!(listed(&b), 2);
+    assert_eq!(streamed::count(&lock(&b)).expect("count"), 0);
     assert_eq!(
         files::removals_waiting(&lock(&b), Path::new(ROOT))
             .expect("waiting")
             .len(),
         0
     );
-}
-
-#[tokio::test]
-async fn a_removed_streamed_song_still_has_the_place_its_file_was_at_for_keeping_it() {
-    let store = Memory::default();
-    let (a, b) = one_more(&store).await;
     refresh(&b);
-    sql(
-        &a,
-        "UPDATE tracks SET missing_since = 0 WHERE audio_fp = ?1",
-        3,
-    );
-    record(&a);
+    assert_eq!(listed(&b), 2, "a sync does not bring it back");
+
+    let path = RelPath::of_parts(&["Artist", "Album", "3.mp3"].map(str::to_owned)).expect("path");
+    files::bring_back(&lock(&a), "fp3", &path).expect("restore");
     assert!(run_both(&a, &b, &store).await);
     refresh(&b);
-    let conn = lock(&b);
-    assert_eq!(files::shared_path(&conn, "fp3").expect("path"), None);
-    let asked = ["fp3".to_owned(), "fp1".to_owned()];
-    let (waiting, paths) =
-        files::waiting_with_paths(&conn, Path::new(ROOT), &asked).expect("waiting");
-    assert_eq!(waiting.len(), 1);
-    assert_eq!(
-        paths.get("fp3").map(|rel| rel.parts().join("/")),
-        Some("Artist/Album/3.mp3".to_owned())
-    );
+    assert_eq!(listed(&b), 3);
+    let in_playlist: i64 = lock(&b)
+        .query_row(
+            "SELECT COUNT(*) FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id
+             WHERE t.audio_fp = 'fp3' AND t.missing_since IS NULL",
+            [],
+            |r| r.get(0),
+        )
+        .expect("playlist");
+    assert_eq!(in_playlist, 1);
+}
+
+/// The songs of the library as it is listed.
+fn listed(db: &Mutex<Connection>) -> i64 {
+    lock(db)
+        .query_row(
+            "SELECT COUNT(*) FROM tracks WHERE missing_since IS NULL",
+            [],
+            |r| r.get(0),
+        )
+        .expect("count")
 }
 
 #[tokio::test]

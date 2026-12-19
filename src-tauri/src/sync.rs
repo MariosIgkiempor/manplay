@@ -1,23 +1,28 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::future::Future;
 use std::path::{Path, PathBuf};
 
 use reqwest::Client;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
 use unicode_normalization::UnicodeNormalization;
 
-use crate::db::{Base, BaseUpdate, Exact, SyncTarget, Synced};
+use crate::db::{Base, BaseUpdate, Exact, SyncTarget, Synced, TargetService};
 use crate::error::Error;
+use crate::events::Events;
 use crate::fsops;
 use crate::libsync;
-use crate::r2::{self, R2};
+use crate::libsync::prune::{SafeToPrune, UnixMillis};
+use crate::r2::R2;
 use crate::tags::{FieldMerge, Side};
 use crate::webdav;
 
+pub mod auto_files;
 #[cfg(test)]
 mod dup_repro;
 pub mod lock;
+pub mod patience;
 pub mod transfer;
+pub mod trash;
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -28,6 +33,8 @@ struct Progress<'a> {
     /// Items that went wrong so far in this run.
     failed: usize,
     current: &'a str,
+    /// The app started the run on its own.
+    automatic: bool,
 }
 
 /// A library file that exists on disk.
@@ -56,21 +63,17 @@ pub struct Known {
     pub streamed: bool,
 }
 
-const MAX_REPORTED_FAILURES: usize = 20;
-
-fn is_r2(target: &SyncTarget) -> bool {
-    target.tailnet.starts_with(r2::TARGET_PREFIX)
-}
+pub const MAX_REPORTED_FAILURES: usize = 20;
 
 /// Path segments of the destination folder as the backend addresses them.
-fn base_of(target: &SyncTarget) -> Vec<String> {
-    if is_r2(target) {
-        return target.path.clone();
+pub(crate) fn base_of(target: &SyncTarget) -> Vec<String> {
+    match &target.service {
+        TargetService::R2 { .. } => target.path.clone(),
+        TargetService::Tailscale { tailnet, machine } => [tailnet.clone(), machine.clone()]
+            .into_iter()
+            .chain(target.path.iter().cloned())
+            .collect(),
     }
-    [target.tailnet.clone(), target.machine.clone()]
-        .into_iter()
-        .chain(target.path.iter().cloned())
-        .collect()
 }
 
 pub fn target_name(target: &SyncTarget) -> String {
@@ -80,56 +83,160 @@ pub fn target_name(target: &SyncTarget) -> String {
         .join(" / ")
 }
 
-enum Backend<'a> {
+pub(crate) const CHANGED_WHILE_SENT: &str = "changed in your library while it was being sent";
+
+/// A local file's size and modification time, to tell whether it was written to meanwhile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FileState {
+    size: u64,
+    modified: Option<std::time::SystemTime>,
+}
+
+impl FileState {
+    pub(crate) async fn of(file: &Path) -> Result<Self, Error> {
+        let meta = tokio::fs::metadata(file).await?;
+        Ok(Self {
+            size: meta.len(),
+            modified: meta.modified().ok(),
+        })
+    }
+}
+
+/// What a run reaches a destination with.
+#[derive(Clone, Copy)]
+pub struct Clients<'a> {
+    /// Gives up on a destination that stops answering. Not for uploads: to it, one that takes its
+    /// time is a destination that says nothing.
+    pub requests: &'a Client,
+    /// For uploads, which [`patience`] ends when they stall.
+    pub uploads: &'a Client,
+}
+
+pub(crate) enum Backend<'a> {
     Dav(&'a Client),
     R2(&'a Client, R2),
 }
 
 impl<'a> Backend<'a> {
-    fn for_target(client: &'a Client, target: &SyncTarget) -> Result<Self, Error> {
-        if is_r2(target) {
-            let account = target.tailnet.trim_start_matches(r2::TARGET_PREFIX);
-            Ok(Self::R2(
-                client,
-                R2::load(account, &target.machine, target.id)?,
-            ))
-        } else {
-            Ok(Self::Dav(client))
+    pub(crate) fn for_target(client: &'a Client, target: &SyncTarget) -> Result<Self, Error> {
+        match &target.service {
+            TargetService::R2 { account, bucket } => {
+                Ok(Self::R2(client, R2::load(account, bucket, target.id)?))
+            }
+            TargetService::Tailscale { .. } => Ok(Self::Dav(client)),
         }
     }
 
-    async fn exists(&self, base: &[String]) -> Result<bool, Error> {
+    pub(crate) async fn exists(&self, base: &[String]) -> Result<bool, Error> {
         match self {
             Self::Dav(c) => webdav::exists(c, base).await,
             Self::R2(c, r) => r.check(c).await.map(|()| true),
         }
     }
 
-    async fn remote_size(&self, dest: &[String]) -> Result<Option<u64>, Error> {
+    pub(crate) async fn remote_size(&self, dest: &[String]) -> Result<Option<u64>, Error> {
         match self {
             Self::Dav(c) => webdav::remote_size(c, dest).await,
             Self::R2(c, r) => r.remote_size(c, dest).await,
         }
     }
 
-    async fn mkdir(&self, dir: &[String]) -> Result<(), Error> {
+    /// Size and version ([`Remote::version`]) of a file, or `None` when it is not there.
+    async fn stat(&self, dest: &[String]) -> Result<Option<(u64, Option<String>)>, Error> {
+        match self {
+            Self::Dav(c) => Ok(webdav::stat(c, dest)
+                .await?
+                .map(|(size, modified)| (size, modified.map(|m| m.to_string())))),
+            Self::R2(c, r) => r.stat(c, dest).await,
+        }
+    }
+
+    pub(crate) async fn mkdir(&self, dir: &[String]) -> Result<(), Error> {
         match self {
             Self::Dav(c) => webdav::mkcol(c, dir).await,
             Self::R2(..) => Ok(()),
         }
     }
 
-    async fn put(&self, dest: &[String], file: &std::path::Path) -> Result<(), Error> {
+    /// Makes a folder that may be there already, and does not look for what a Mac leaves beside it.
+    async fn make_folder(&self, dir: &[String]) -> Result<(), Error> {
         match self {
-            Self::Dav(c) => webdav::put(c, dest, file).await,
-            Self::R2(c, r) => r.put(c, dest, file).await,
+            Self::Dav(c) => webdav::make_folder(c, dir).await.map(|_| ()),
+            Self::R2(..) => Ok(()),
         }
+    }
+
+    /// Moves a file that is as `seen` (its size and version), never over another: `false` when
+    /// something else is at `to`. It is never in neither place.
+    async fn move_new(
+        &self,
+        from: &[String],
+        to: &[String],
+        seen: &(u64, Option<String>),
+    ) -> Result<bool, Error> {
+        match self {
+            Self::Dav(c) => webdav::move_new(c, from, to).await,
+            Self::R2(c, r) => crate::r2::move_new(&(r, *c), from, to, seen).await,
+        }
+    }
+
+    /// The destination's own time, asked now: of `file`, which is there, on `WebDAV`. `None` when
+    /// it does not say.
+    pub(crate) async fn time_there(&self, file: &[String]) -> Result<Option<UnixMillis>, Error> {
+        let seconds = match self {
+            Self::Dav(c) => webdav::time_there(c, file).await?,
+            Self::R2(c, r) => r.time_there(c).await?,
+        };
+        Ok(seconds.map(|seconds| seconds.saturating_mul(1000)))
+    }
+
+    /// Deletes a file for being old.
+    pub(crate) async fn prune_file(&self, file: &[String], _: &SafeToPrune) -> Result<(), Error> {
+        self.delete(file).await
+    }
+
+    /// Deletes a folder for being old, with everything in it. One that is already gone counts as
+    /// deleted.
+    pub(crate) async fn prune_folder(&self, dir: &[String], _: &SafeToPrune) -> Result<(), Error> {
+        match self {
+            Self::Dav(c) => webdav::delete(c, dir).await,
+            Self::R2(c, r) => {
+                for (key, ..) in r.list(c, dir).await? {
+                    let key: Vec<String> = key.split('/').map(str::to_owned).collect();
+                    r.delete(c, &key).await?;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    async fn put(&self, dest: &[String], file: &std::path::Path) -> Result<(), Error> {
+        let sent = async {
+            match self {
+                Self::Dav(c) => webdav::put(c, dest, file).await,
+                Self::R2(c, r) => r.put(c, dest, file).await,
+            }
+        };
+        patience::patiently(FileState::of(file).await?.size, sent).await
     }
 
     /// Uploads `file` so that `dest` is never seen half written: on `WebDAV` it goes to a
     /// [`PART_SUFFIX`] file next to `dest` first and is renamed once complete (R2 only ever shows
-    /// whole objects). Unless `overwrite`, fails when something is already at `dest`.
-    async fn put_whole(
+    /// whole objects). Unless `overwrite`, fails with [`Error::AlreadyThere`] when something is
+    /// already at `dest`, checked in the same step on the server. A `file` that changes while it is
+    /// read is not left there: what went up may be half of each version.
+    pub(crate) async fn put_whole(
+        &self,
+        dest: &[String],
+        file: &std::path::Path,
+        overwrite: bool,
+    ) -> Result<(), Error> {
+        let bytes = FileState::of(file).await?.size;
+        patience::patiently(bytes, self.put_and_rename(dest, file, overwrite)).await
+    }
+
+    /// [`Self::put_whole`], however long it takes.
+    async fn put_and_rename(
         &self,
         dest: &[String],
         file: &std::path::Path,
@@ -141,21 +248,43 @@ impl<'a> Backend<'a> {
                 if let Some(name) = part.last_mut() {
                     name.push_str(PART_SUFFIX);
                 }
+                let before = FileState::of(file).await?;
                 webdav::put(c, &part, file).await?;
-                let moved = webdav::move_file(c, &part, dest, overwrite).await;
+                let moved = if FileState::of(file).await? != before {
+                    Err(Error::Msg(CHANGED_WHILE_SENT.to_owned()))
+                } else if overwrite {
+                    webdav::move_file(c, &part, dest, true).await
+                } else {
+                    match webdav::move_new(c, &part, dest).await {
+                        Ok(true) => Ok(()),
+                        Ok(false) => Err(Error::AlreadyThere),
+                        Err(e) => Err(e),
+                    }
+                };
                 if moved.is_err() {
                     let _ = webdav::delete(c, &part).await;
                 }
                 moved
             }
-            Self::R2(c, r) => r.put(c, dest, file).await,
+            Self::R2(c, r) => crate::r2::put_whole(&(r, *c), dest, file, overwrite).await,
         }
     }
 
     /// Uploads `file` to `dest` only if nothing is there yet, in one step on the server, so two
     /// devices racing for `dest` cannot both win. Returns `false` when something already is.
     /// `nonce` keeps this device's temporary `WebDAV` file apart from another's.
-    async fn put_new(
+    pub(crate) async fn put_new(
+        &self,
+        dest: &[String],
+        file: &std::path::Path,
+        nonce: &str,
+    ) -> Result<bool, Error> {
+        let bytes = FileState::of(file).await?.size;
+        patience::patiently(bytes, self.put_and_rename_new(dest, file, nonce)).await
+    }
+
+    /// [`Self::put_new`], however long it takes.
+    async fn put_and_rename_new(
         &self,
         dest: &[String],
         file: &std::path::Path,
@@ -181,7 +310,7 @@ impl<'a> Backend<'a> {
     }
 
     /// The folders and files directly inside `dir`, folders first, then by name.
-    async fn list_dir(&self, dir: &[String]) -> Result<Vec<webdav::Entry>, Error> {
+    pub(crate) async fn list_dir(&self, dir: &[String]) -> Result<Vec<webdav::Entry>, Error> {
         match self {
             Self::Dav(c) => webdav::list(c, dir).await,
             Self::R2(c, r) => {
@@ -197,9 +326,21 @@ impl<'a> Backend<'a> {
     }
 
     /// Every file below `base`, relative to it.
-    async fn list(&self, base: &[String]) -> Result<Vec<Remote>, Error> {
+    pub(crate) async fn list(&self, base: &[String]) -> Result<Vec<Remote>, Error> {
+        self.list_but(base, None).await
+    }
+
+    /// Every file of a destination but the shared library's own (`.manplay/`), whose folders are
+    /// not even looked into: removed songs wait there for a month.
+    async fn list_songs(&self, base: &[String]) -> Result<Vec<Remote>, Error> {
+        let mut files = self.list_but(base, Some(libsync::remote::DIR)).await?;
+        files.retain(|r| !is_library_data(&r.rel));
+        Ok(files)
+    }
+
+    async fn list_but(&self, base: &[String], skip: Option<&str>) -> Result<Vec<Remote>, Error> {
         match self {
-            Self::Dav(c) => Ok(webdav::list_files(c, base)
+            Self::Dav(c) => Ok(webdav::list_files(c, base, skip)
                 .await?
                 .into_iter()
                 .map(|(rel, size, modified)| Remote {
@@ -226,7 +367,7 @@ impl<'a> Backend<'a> {
         }
     }
 
-    async fn get(&self, src: &[String], dest: &Path) -> Result<(), Error> {
+    pub(crate) async fn get(&self, src: &[String], dest: &Path) -> Result<(), Error> {
         match self {
             Self::Dav(c) => webdav::get(c, src, dest).await,
             Self::R2(c, r) => r.get(c, src, dest).await,
@@ -241,17 +382,14 @@ impl<'a> Backend<'a> {
     }
 
     /// Renames a file on the destination. Never overwrites an existing file.
-    async fn rename(&self, from: &[String], to: &[String]) -> Result<(), Error> {
+    pub(crate) async fn rename(&self, from: &[String], to: &[String]) -> Result<(), Error> {
         match self {
             Self::Dav(c) => webdav::move_file(c, from, to, false).await,
-            Self::R2(c, r) => {
-                r.copy(c, from, to).await?;
-                r.delete(c, from).await
-            }
+            Self::R2(c, r) => crate::r2::rename(&(r, *c), from, to).await,
         }
     }
 
-    async fn delete(&self, dest: &[String]) -> Result<(), Error> {
+    pub(crate) async fn delete(&self, dest: &[String]) -> Result<(), Error> {
         match self {
             Self::Dav(c) => webdav::delete(c, dest).await,
             Self::R2(c, r) => r.delete(c, dest).await,
@@ -285,6 +423,11 @@ fn plain_segment(s: &str) -> bool {
 }
 
 impl libsync::ChunkStore for LogStore<'_, '_> {
+    async fn time_there(&self) -> Result<Option<UnixMillis>, Error> {
+        let library = self.meta_path(libsync::membership::LIBRARY_FILE)?;
+        self.backend.time_there(&library).await
+    }
+
     async fn list_chunks(&self) -> Result<Vec<libsync::remote::ChunkInfo>, Error> {
         let files = self.backend.list(&self.dir(None)).await?;
         Ok(files
@@ -360,7 +503,7 @@ impl libsync::ChunkStore for LogStore<'_, '_> {
         dest.push(name.clone());
         if self.backend.remote_size(&dest).await?.is_some() {
             return Err(Error::Msg(format!(
-                "chunk {name} of this device already exists on the destination"
+                "chunk {name} of this device already exists there"
             )));
         }
         let tmp = std::env::temp_dir().join(format!(
@@ -546,6 +689,8 @@ pub struct LibraryOutcome {
     pub new_device_id: bool,
     /// Deletions another device made that wait for the user's word (`libsync::brake`).
     pub delete_hold: Option<libsync::brake::Hold>,
+    /// Songs that left this device because they were removed from the library (`sync/trash.rs`).
+    pub songs_gone: usize,
     pub error: Option<String>,
 }
 
@@ -561,7 +706,33 @@ impl LibraryOutcome {
             clock_wrong: false,
             new_device_id: false,
             delete_hold: None,
+            songs_gone: 0,
             error: None,
+        }
+    }
+
+    /// What keeps part of other devices' changes from being taken in although the sync went
+    /// through, for the window to say. No song file goes out on its own meanwhile.
+    pub fn kept_back(&self) -> Option<String> {
+        if let Some(hold) = &self.delete_hold {
+            Some(format!(
+                "{} deletions from another device are waiting: choose under Changes. No song is \
+                 copied on its own until then.",
+                hold.count
+            ))
+        } else if self.held > 0 {
+            Some(format!(
+                "{} edits held back: another device's clock is ahead of yours. No song is copied \
+                 on its own until it is right.",
+                self.held
+            ))
+        } else if self.unreadable > 0 {
+            Some(format!(
+                "{} edits from other devices could not be read, so no song was copied on its own.",
+                self.unreadable
+            ))
+        } else {
+            None
         }
     }
 
@@ -580,6 +751,21 @@ pub(crate) const WAVEFORM_BATCH: usize = 20;
 pub(crate) const COVER_BATCH: usize = 200;
 /// Pause between waveform downloads, so the destination is not hammered.
 pub(crate) const FILL_PAUSE: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// Renames the shared library kept on `target` (`membership::rename`). Take the lock first.
+pub async fn rename_library(
+    client: &Client,
+    target: &SyncTarget,
+    db: &std::sync::Mutex<rusqlite::Connection>,
+    name: &str,
+) -> Result<String, Error> {
+    let backend = Backend::for_target(client, target)?;
+    let store = LogStore {
+        backend: &backend,
+        base: base_of(target),
+    };
+    libsync::membership::rename(db, &store, name).await
+}
 
 /// Sends this device's new library edits to the destination and applies everyone else's. Runs
 /// before the files so tags and playlists are in place when songs arrive.
@@ -600,11 +786,11 @@ pub async fn run_library_data(
     match backend.exists(&base).await {
         Ok(true) => {}
         Ok(false) => {
-            out.error = Some("destination folder not found (is the machine online?)".to_owned());
+            out.error = Some("folder not found (is the machine online?)".to_owned());
             return out;
         }
         Err(e) => {
-            out.error = Some(format!("destination unreachable: {e}"));
+            out.error = Some(format!("out of reach: {e}"));
             return out;
         }
     }
@@ -630,9 +816,9 @@ async fn reachable(backend: &Backend<'_>, base: &[String]) -> Result<(), Error> 
     match backend.exists(base).await {
         Ok(true) => Ok(()),
         Ok(false) => Err(Error::Msg(
-            "destination folder not found (is the machine online?)".to_owned(),
+            "folder not found (is the machine online?)".to_owned(),
         )),
-        Err(e) => Err(Error::Msg(format!("destination unreachable: {e}"))),
+        Err(e) => Err(Error::Msg(format!("out of reach: {e}"))),
     }
 }
 
@@ -683,6 +869,7 @@ pub async fn join_library(
         clock_wrong: summary.clock_wrong,
         new_device_id: summary.new_device_id,
         delete_hold: summary.delete_hold,
+        songs_gone: 0,
         error: summary.error,
     };
     Ok(out)
@@ -709,6 +896,43 @@ pub async fn leave_library(
     }
     // Out of reach: leaving does not wait for it, and the member file is removed if it answers.
     libsync::membership::leave(db, &store, choice, false).await
+}
+
+/// Fails when the shared library on `target` was set up by a newer version of manplay
+/// (see [`libsync::membership::refuse_newer`]).
+pub async fn refuse_newer_library(client: &Client, target: &SyncTarget) -> Result<(), Error> {
+    let backend = Backend::for_target(client, target)?;
+    let store = LogStore {
+        backend: &backend,
+        base: base_of(target),
+    };
+    libsync::membership::refuse_newer(&store).await
+}
+
+/// Takes the lock of `target` to change the files there, as far as [`unless_newer`] lets it.
+pub async fn lock_for_files(
+    client: &Client,
+    target: &SyncTarget,
+    owner: &lock::Owner,
+) -> Result<lock::Held, Error> {
+    let held = lock::acquire(client, target, owner).await?;
+    unless_newer(held, client, target).await
+}
+
+/// The lock `held` of `target`, or why the library in it must not be written to: then the lock
+/// is given back.
+pub async fn unless_newer(
+    held: lock::Held,
+    client: &Client,
+    target: &SyncTarget,
+) -> Result<lock::Held, Error> {
+    match refuse_newer_library(client, target).await {
+        Ok(()) => Ok(held),
+        Err(e) => {
+            held.release().await;
+            Err(e)
+        }
+    }
 }
 
 /// Uploads every waveform this device made that the destination lacks, then downloads every one
@@ -823,6 +1047,17 @@ pub enum SidecarPlace {
     Library,
 }
 
+/// What the last sync says about the two copies of a file that differ.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Since {
+    /// Nothing: they were never synced here, or what was kept of it cannot be trusted.
+    #[default]
+    Unknown,
+    /// Only one copy changed since: the one the action puts in place of the other.
+    OneChanged,
+    BothChanged,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Action {
@@ -857,6 +1092,12 @@ pub struct Action {
     pub duplicate_of: Option<i64>,
     /// Sidecar only: whether it is on the destination or in the library.
     pub place: Option<SidecarPlace>,
+    /// On the Remote Library, whose songs sync on their own: what becomes of it without anyone
+    /// asking. Set when a read is shown ([`auto_files::mark`]), since it goes by what the shared
+    /// library says at that moment.
+    pub handling: Option<auto_files::Handling>,
+    #[serde(skip)]
+    pub since: Since,
     #[serde(skip)]
     pub local: Option<PathBuf>,
     /// Update, merge and conflict: [`local_signature`] of the library file as reviewed. The action
@@ -887,6 +1128,8 @@ impl Action {
             track_id: None,
             duplicate_of: None,
             place: None,
+            handling: None,
+            since: Since::Unknown,
             local: None,
             local_seen: None,
             seen: None,
@@ -1204,7 +1447,7 @@ fn with_prints<'a>(
         .collect()
 }
 
-fn is_audio_name(rel: &[String]) -> bool {
+pub(crate) fn is_audio_name(rel: &[String]) -> bool {
     rel.last()
         .is_some_and(|n| !n.starts_with('.') && crate::scan::is_audio(Path::new(n)))
 }
@@ -1262,7 +1505,7 @@ struct Differing<'a> {
 /// `listing` is the destination's [`list_remote`], read once by the caller so the pull side can use
 /// it too.
 pub async fn plan_target(
-    app: &AppHandle,
+    app: &impl Events,
     client: &Client,
     target: &SyncTarget,
     inputs: &Inputs<'_>,
@@ -1282,7 +1525,7 @@ pub async fn plan_target(
     let listed = match listing {
         Ok(r) => r,
         Err(e) => {
-            plan.error = Some(format!("destination unreachable: {e}"));
+            plan.error = Some(format!("out of reach: {e}"));
             return plan;
         }
     };
@@ -1337,7 +1580,7 @@ pub async fn plan_target(
                     Cmp::Differs { local, remote } => (local, remote),
                 };
                 let base = bases.get(&id);
-                let sides = match (base, &backend) {
+                let changed = match (base, &backend) {
                     (Some(base), Some(backend)) => {
                         let dest = dest_of(&base_of(target), &pair.item.rel);
                         changed_since(backend, &dest, *pair, base, local, remote)
@@ -1350,7 +1593,8 @@ pub async fn plan_target(
                     pair: *pair,
                     sigs: Some((remote.clone(), local.clone())),
                 };
-                match verdict(local == remote, base.is_some(), sides) {
+                let same = local == remote && !changed.as_ref().is_some_and(|c| c.hashes_differ);
+                match verdict(same, base.is_some(), changed.map(|c| c.sides)) {
                     Verdict::Same => {
                         matching.push(pair.item);
                         if base.is_none_or(|b| needs_seed(b, local, *pair)) {
@@ -1511,6 +1755,7 @@ pub async fn plan_target(
             size: item.size,
             remote_size: Some(row.pair.remote_size),
             track_id: Some(item.track_id),
+            since: Since::OneChanged,
             local: Some(item.local.clone()),
             seen: row.sigs.as_ref().map(|(remote, _)| remote.clone()),
             ..new(Kind::Replace, &item.rel)
@@ -1523,6 +1768,7 @@ pub async fn plan_target(
             remote_size: Some(row.pair.remote_size),
             local_size: Some(item.size),
             track_id: Some(item.track_id),
+            since: Since::OneChanged,
             local: Some(item.local.clone()),
             seen: row.sigs.as_ref().map(|(remote, _)| remote.clone()),
             local_seen: row.sigs.as_ref().map(|(_, local)| local.clone()),
@@ -1536,12 +1782,19 @@ pub async fn plan_target(
             remote_size: Some(row.pair.remote_size),
             local_size: Some(item.size),
             track_id: Some(item.track_id),
+            since: Since::BothChanged,
             local: Some(item.local.clone()),
             seen: row.sigs.as_ref().map(|(remote, _)| remote.clone()),
             local_seen: row.sigs.as_ref().map(|(_, local)| local.clone()),
             ..new(Kind::Conflict, &item.rel)
         };
         add(match how {
+            Resolved::SameEdit => Action {
+                kind: Kind::Update,
+                size: row.pair.remote_size,
+                note: Some(SAME_EDIT_NOTE.to_owned()),
+                ..base
+            },
             Resolved::Merge(fields) => Action {
                 kind: Kind::Merge,
                 optional: fields.iter().any(|f| f.side.is_none()),
@@ -1605,6 +1858,13 @@ pub async fn plan_target(
     }
     record_tag_changes(app, client, target, &mut plan.actions).await;
     record_seen(app, client, target, &mut plan.actions).await;
+    // A song that was moved and edited here: its moved copy is still the one of the last sync.
+    for a in plan.actions.iter_mut().filter(|a| a.kind == Kind::Move) {
+        let synced = a.track_id.and_then(|id| bases.get(&id));
+        if a.seen.is_some() && synced.map(|b| b.remote_sig.as_str()) == a.seen.as_deref() {
+            a.since = Since::OneChanged;
+        }
+    }
     plan
 }
 
@@ -1665,7 +1925,7 @@ fn sidecars_in(folder: &Path, rel: &[String]) -> Vec<LibrarySidecar> {
 }
 
 /// A [`safe_rel`] path whose last segment is a macOS `._` file's name.
-fn is_sidecar_rel(rel: &[String]) -> bool {
+pub(crate) fn is_sidecar_rel(rel: &[String]) -> bool {
     safe_rel(rel)
         && rel
             .last()
@@ -1675,7 +1935,8 @@ fn is_sidecar_rel(rel: &[String]) -> bool {
 const EDITED_HERE: &str = "Edited here";
 const UNFINISHED_NOTE: &str = "Left by an upload that was cut off";
 const REMOVED_NOTE: &str = "Removed from your library";
-const NO_BASE_NOTE: &str = "Differs from the destination (no earlier sync to compare with)";
+const NO_BASE_NOTE: &str = "Differs from the copy there (no earlier sync to compare with)";
+const SAME_EDIT_NOTE: &str = "The same edit on both sides, saved in another order";
 const BOTH_NOTE: &str = "Changed on both sides, nothing earlier to merge from";
 
 /// Replaces compared tag by tag at most; past this the review shows only the size.
@@ -1684,7 +1945,7 @@ const MAX_TAG_DIFFS: usize = 500;
 /// Lists which tags each replace changes, reading only the tag region of the destination copy.
 /// A note that only guessed at a tag edit is dropped once the actual tags are known.
 async fn record_tag_changes(
-    app: &AppHandle,
+    app: &impl Events,
     client: &Client,
     target: &SyncTarget,
     actions: &mut [Action],
@@ -1819,7 +2080,7 @@ async fn tag_changes(
 /// Reads the tags region and audio samples of every destination file an action would overwrite,
 /// rename or remove, so applying can refuse if someone changed it after this review.
 async fn record_seen(
-    app: &AppHandle,
+    app: &impl Events,
     client: &Client,
     target: &SyncTarget,
     actions: &mut [Action],
@@ -1878,7 +2139,7 @@ fn signature_ranges(size: u64) -> Vec<(u64, u64)> {
 }
 
 /// Hash of the size, tags region and audio samples of a destination file.
-async fn remote_signature(
+pub(crate) async fn remote_signature(
     backend: &Backend<'_>,
     dest: &[String],
     size: u64,
@@ -1895,7 +2156,7 @@ async fn remote_signature(
 }
 
 /// Same as [`remote_signature`] for a local file.
-async fn local_signature(path: &Path, size: u64) -> Result<String, Error> {
+pub(crate) async fn local_signature(path: &Path, size: u64) -> Result<String, Error> {
     let path = path.to_path_buf();
     tauri::async_runtime::spawn_blocking(move || {
         use std::io::{Read, Seek, SeekFrom};
@@ -1929,7 +2190,7 @@ async fn ensure_unchanged(
         Ok(())
     } else {
         Err(Error::Msg(
-            "tags or audio changed on the destination since review".to_owned(),
+            "tags or audio changed there since review".to_owned(),
         ))
     }
 }
@@ -2053,6 +2314,13 @@ struct Sides {
     remote: bool,
 }
 
+/// What [`changed_since`] found.
+struct Changed {
+    sides: Sides,
+    /// Both copies were hashed whole and are not the same, whatever their samples say.
+    hashes_differ: bool,
+}
+
 /// Which sides must be hashed whole: those whose signature still matches the base although
 /// their change marker moved since it, which is where an edit the samples miss would hide. A
 /// destination copy written by a sync has no marker in its base yet and is trusted until read.
@@ -2082,7 +2350,7 @@ async fn changed_since(
     base: &Base,
     local_sig: &str,
     remote_sig: &str,
-) -> Result<Sides, Error> {
+) -> Result<Changed, Error> {
     let by_sig = Sides {
         local: local_sig != base.local_sig,
         remote: remote_sig != base.remote_sig,
@@ -2099,9 +2367,12 @@ async fn changed_since(
     } else {
         None
     };
-    let local = by_sig.local || local_hash.is_some_and(|h| Some(h.as_str()) != content);
+    let local = by_sig.local || local_hash.as_deref().is_some_and(|h| Some(h) != content);
     let remote = by_sig.remote || remote_hash.as_deref().is_some_and(|h| Some(h) != content);
-    Ok(Sides { local, remote })
+    Ok(Changed {
+        sides: Sides { local, remote },
+        hashes_differ: local_hash.is_some() && remote_hash.is_some() && local_hash != remote_hash,
+    })
 }
 
 /// Whether a matching pair's base should be stored again: it is missing pieces, or the change
@@ -2145,14 +2416,22 @@ enum Verdict {
 /// base or the check could not read a copy: then only the signatures decide.
 fn verdict(sigs_match: bool, has_base: bool, sides: Option<Sides>) -> Verdict {
     match (sigs_match, has_base, sides) {
+        // Both changed into the same file: one edit that reached both copies by itself (a tag
+        // another device wrote travels in the shared library too).
         (
             true,
             _,
             None
-            | Some(Sides {
-                local: false,
-                remote: false,
-            }),
+            | Some(
+                Sides {
+                    local: false,
+                    remote: false,
+                }
+                | Sides {
+                    local: true,
+                    remote: true,
+                },
+            ),
         ) => Verdict::Same,
         (
             _,
@@ -2206,7 +2485,7 @@ struct Compared {
 /// that could not be read is missing) and how many could not be read. A destination file whose
 /// size and change marker match `cache` is not read again.
 async fn compare_pairs(
-    app: &AppHandle,
+    app: &impl Events,
     client: &Client,
     target: &SyncTarget,
     pairs: &[Pair<'_>],
@@ -2282,6 +2561,9 @@ async fn compare_one<'i>(
 
 /// What two edited copies of one file come to.
 enum Resolved {
+    /// The same tags, pictures and audio, only laid out differently in the file: an edit that
+    /// reached both copies, written by each device in its own order. Either copy will do.
+    SameEdit,
     /// Tags only: every field either side changed, with who wins where only one did.
     Merge(Vec<FieldMerge>),
     /// Cannot be combined; the note says why.
@@ -2293,7 +2575,7 @@ enum Resolved {
 /// Looks inside every pair both sides edited: tag edits to the same audio merge, anything else is
 /// a conflict.
 async fn resolve_boths(
-    app: &AppHandle,
+    app: &impl Events,
     client: &Client,
     target: &SyncTarget,
     rows: &[Differing<'_>],
@@ -2344,18 +2626,34 @@ async fn resolve_both(
     else {
         return Resolved::Unknown;
     };
-    if mine == theirs {
-        return Resolved::Conflict("Artwork or other tag data differs on both sides".to_owned());
+    let likeness = compare_contents(backend, dest, pair).await;
+    match (likeness, mine == theirs) {
+        (Likeness::Same, true) => Resolved::SameEdit,
+        (Likeness::OtherTags | Likeness::Same, false) => {
+            Resolved::Merge(crate::tags::merge(base_tags, &mine, &theirs))
+        }
+        (Likeness::OtherTags, true) => {
+            Resolved::Conflict("Artwork or other tag data differs on both sides".to_owned())
+        }
+        (Likeness::OtherAudio, _) => {
+            Resolved::Conflict("The audio differs on both sides".to_owned())
+        }
     }
-    if !same_audio(backend, dest, pair).await {
-        return Resolved::Conflict("The audio differs on both sides".to_owned());
-    }
-    Resolved::Merge(crate::tags::merge(base_tags, &mine, &theirs))
 }
 
-/// Whether the library file and the destination copy hold the same audio (tags aside). The
-/// destination copy is downloaded to compare; anything unreadable counts as different.
-async fn same_audio(backend: &Backend<'_>, dest: &[String], pair: Pair<'_>) -> bool {
+/// How alike the library file and the destination copy are inside.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Likeness {
+    /// The same audio and the same tag data, every part of it.
+    Same,
+    /// The same audio with other tag data, or tag data that cannot be compared part by part.
+    OtherTags,
+    /// Other audio, or a copy that could not be read.
+    OtherAudio,
+}
+
+/// Compares the library file with the destination copy, which is downloaded for it.
+async fn compare_contents(backend: &Backend<'_>, dest: &[String], pair: Pair<'_>) -> Likeness {
     let ext = pair
         .item
         .local
@@ -2370,17 +2668,27 @@ async fn same_audio(backend: &Backend<'_>, dest: &[String], pair: Pair<'_>) -> b
     let local = pair.item.local.clone();
     let result = async {
         backend.get(dest, &tmp).await?;
-        let (theirs, mine) = (tmp.clone(), local);
-        tauri::async_runtime::spawn_blocking(move || {
-            let a = crate::audioprint::audio_print_path(&theirs)?;
-            Some(a == crate::audioprint::audio_print_path(&mine)?)
-        })
-        .await
-        .map_err(|e| Error::Msg(e.to_string()))
+        let theirs = tmp.clone();
+        tauri::async_runtime::spawn_blocking(move || likeness(&local, &theirs))
+            .await
+            .map_err(|e| Error::Msg(e.to_string()))
     }
     .await;
     let _ = tokio::fs::remove_file(&tmp).await;
-    matches!(result, Ok(Some(true)))
+    result.unwrap_or(Likeness::OtherAudio)
+}
+
+fn likeness(mine: &Path, theirs: &Path) -> Likeness {
+    let audio = crate::audioprint::audio_print_path(mine);
+    if audio.is_none() || audio != crate::audioprint::audio_print_path(theirs) {
+        return Likeness::OtherAudio;
+    }
+    let parts = crate::tags::tag_parts(mine);
+    if parts.is_some() && parts == crate::tags::tag_parts(theirs) {
+        Likeness::Same
+    } else {
+        Likeness::OtherTags
+    }
 }
 
 // ---- applying a confirmed plan -------------------------------------------------
@@ -2403,6 +2711,18 @@ pub struct ApplySummary {
     pub failed_total: usize,
     /// Where copies of every overwritten or removed file were saved first.
     pub backup_dir: Option<String>,
+    /// Every action the run got to, by id, and whether it was carried out.
+    #[serde(skip)]
+    pub tried: Vec<Tried>,
+    /// The destination stopped taking files: the run ended there.
+    #[serde(skip)]
+    pub stalled: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tried {
+    pub action: u32,
+    pub done: bool,
 }
 
 /// One file a sync run touched, or tried to, for the run's history.
@@ -2432,6 +2752,28 @@ impl Kind {
             Self::Conflict => "conflict",
             Self::Sidecar => "sidecar",
         }
+    }
+
+    /// When a run gets to it: renames, uploads, updates, then removals.
+    fn turn(self) -> u8 {
+        match self {
+            Self::Move => 0,
+            Self::Upload => 1,
+            Self::Update => 2,
+            Self::Replace => 3,
+            Self::Merge => 4,
+            Self::Conflict => 5,
+            Self::Delete => 6,
+            Self::Sidecar => 7,
+        }
+    }
+
+    /// Whether the destination file (or a library `._` file) it touches is saved first.
+    fn needs_copy(self) -> bool {
+        matches!(
+            self,
+            Self::Delete | Self::Replace | Self::Merge | Self::Sidecar
+        )
     }
 }
 
@@ -2465,21 +2807,7 @@ impl ApplySummary {
     }
 }
 
-fn emit(app: &AppHandle, target_id: i64, done: usize, total: usize, failed: usize, current: &str) {
-    // Progress is best-effort; a closed window must not abort the sync.
-    let _ = app.emit(
-        "sync-progress",
-        Progress {
-            target_id,
-            done,
-            total,
-            failed,
-            current,
-        },
-    );
-}
-
-fn dest_of(base: &[String], rel: &[String]) -> Vec<String> {
+pub(crate) fn dest_of(base: &[String], rel: &[String]) -> Vec<String> {
     base.iter().chain(rel.iter()).cloned().collect()
 }
 
@@ -2491,6 +2819,76 @@ pub struct Review<'a> {
     pub backup_dir: &'a Path,
     /// The library folder: files replaced by an update are moved to the Trash from here.
     pub root: &'a Path,
+    pub run: Run<'a>,
+}
+
+/// Who started a run, and what that changes about it.
+#[derive(Clone, Copy)]
+pub enum Run<'a> {
+    /// The user pressed Sync: every chosen action is tried, and a library file an update replaces
+    /// goes to the Trash.
+    Person,
+    /// The app, on its own. A library file an update replaces is saved beside the other copies
+    /// under `backup_dir`: the Trash is the user's, and a sync nobody asked for does not fill it.
+    App {
+        /// Asked before each file: the run ends there once it says so.
+        stop: &'a (dyn Fn() -> bool + Sync),
+        /// Asked while a file goes up: it is cut short once this says so.
+        stop_now: &'a (dyn Fn() -> bool + Sync),
+        /// Files the same run went through before this part of it, and all it has to go through.
+        before: usize,
+        total: usize,
+    },
+}
+
+impl Run<'_> {
+    fn stops(self) -> bool {
+        match self {
+            Self::Person => false,
+            Self::App { stop, .. } => stop(),
+        }
+    }
+
+    /// Waits for the upload of a file, or returns `None` when it was cut short for something else.
+    async fn send(
+        self,
+        upload: impl Future<Output = Result<(), Error>>,
+    ) -> Result<Option<()>, Error> {
+        match self {
+            Self::Person => upload.await.map(Some),
+            Self::App { stop_now, .. } => patience::unless(stop_now, upload).await.transpose(),
+        }
+    }
+}
+
+/// Tells the app's windows how far a run on one destination is.
+struct Teller<'a, E: Events> {
+    app: &'a E,
+    target_id: i64,
+    run: Run<'a>,
+    /// Files in this part of the run.
+    total: usize,
+}
+
+impl<E: Events> Teller<'_, E> {
+    fn tell(&self, done: usize, failed: usize, current: &str) {
+        let (done, total, automatic) = match self.run {
+            Run::Person => (done, self.total, false),
+            Run::App { before, total, .. } => (before + done, total, true),
+        };
+        // Progress is best-effort; a closed window must not abort the sync.
+        let _ = self.app.emit(
+            "sync-progress",
+            Progress {
+                target_id: self.target_id,
+                done,
+                total,
+                failed,
+                current,
+                automatic,
+            },
+        );
+    }
 }
 
 /// A selected action with the choice that settles it.
@@ -2513,8 +2911,8 @@ struct Done {
 /// fails, the file is left alone.
 #[allow(clippy::too_many_lines)]
 pub async fn apply_target(
-    app: &AppHandle,
-    client: &Client,
+    app: &impl Events,
+    clients: Clients<'_>,
     target: &SyncTarget,
     plan: &TargetPlan,
     review: &Review<'_>,
@@ -2561,10 +2959,11 @@ pub async fn apply_target(
         };
         jobs.push(Job { a, kind, res });
     }
-    let total = jobs.len();
     let base = base_of(target);
-    let backend = match Backend::for_target(client, target) {
-        Ok(b) => b,
+    let backends = Backend::for_target(clients.requests, target)
+        .and_then(|requests| Ok((requests, Backend::for_target(clients.uploads, target)?)));
+    let (backend, uploads) = match backends {
+        Ok(backends) => backends,
         Err(e) => {
             out.summary.fail(e.to_string());
             return out;
@@ -2574,133 +2973,134 @@ pub async fn apply_target(
         Ok(true) => {}
         Ok(false) => {
             out.summary
-                .fail("destination folder not found (is the machine online?)".to_owned());
+                .fail("folder not found (is the machine online?)".to_owned());
             return out;
         }
         Err(e) => {
-            out.summary.fail(format!("destination unreachable: {e}"));
+            out.summary.fail(format!("out of reach: {e}"));
             return out;
         }
     }
 
-    let mut done = 0;
-    // 1. Save a copy of everything that will be overwritten or removed.
-    let mut backed_up: HashSet<u32> = HashSet::new();
+    let teller = Teller {
+        app,
+        target_id: target.id,
+        run: review.run,
+        total: jobs.len(),
+    };
     let target_backup = review.backup_dir.join(format!("target-{}", target.id));
-    for job in &jobs {
-        let a = job.a;
-        if !matches!(
-            job.kind,
-            Kind::Delete | Kind::Replace | Kind::Merge | Kind::Sidecar
-        ) {
-            continue;
+    let mut made: HashSet<Vec<String>> = HashSet::new();
+    jobs.sort_by_key(|job| job.kind.turn());
+    for (done, job) in jobs.iter().enumerate() {
+        if review.run.stops() {
+            return out;
         }
+        let a = job.a;
         let label = a.rel.join("/");
-        emit(
-            app,
-            target.id,
-            done,
-            total,
-            out.summary.failed_total,
-            &format!("Backing up {label}"),
-        );
-        let expected = a.remote_size.unwrap_or(a.size);
-        let saved = match (job.kind, a.place) {
-            (Kind::Sidecar, Some(SidecarPlace::Destination)) => {
-                backup_sidecar(&backend, &base, a, &target_backup).await
-            }
-            (Kind::Sidecar, _) => {
-                backup_library_sidecar(review.root, a, &target_backup.join("library")).await
-            }
-            _ => {
-                backup_one(
-                    &backend,
-                    &base,
-                    &a.rel,
-                    expected,
-                    a.seen.as_deref(),
-                    &target_backup,
-                )
+        // A copy of everything that is overwritten or removed is saved first.
+        let saved = if job.kind.needs_copy() {
+            teller.tell(
+                done,
+                out.summary.failed_total,
+                &format!("Backing up {label}"),
+            );
+            save_copy(&backend, &base, job, review.root, &target_backup)
                 .await
-            }
+                .map(|()| {
+                    out.summary.backup_dir = Some(review.backup_dir.to_string_lossy().into_owned());
+                })
+                .map_err(|e| Error::Msg(format!("not changed, backup failed: {e}")))
+        } else {
+            Ok(())
         };
-        match saved {
+        teller.tell(done, out.summary.failed_total, &label);
+        let result = match saved {
             Ok(()) => {
-                backed_up.insert(a.id);
-                out.summary.backup_dir = Some(review.backup_dir.to_string_lossy().into_owned());
+                let there = There {
+                    backend: &backend,
+                    uploads: &uploads,
+                    base: &base,
+                };
+                run_action(&there, job, &mut made, review, &target_backup).await
+            }
+            Err(e) => Err(e),
+        };
+        // Cut short for something else: not tried, so the next run does it.
+        let Some(result) = result.transpose() else {
+            return out;
+        };
+        out.summary.tried.push(Tried {
+            action: a.id,
+            done: result.is_ok(),
+        });
+        let file = RunFile {
+            kind: job.kind,
+            path: label.clone(),
+            from: a.from.as_ref().map(|from| from.join("/")),
+            size: None,
+            error: None,
+        };
+        match result {
+            Ok(d) => {
+                out.files.push(RunFile {
+                    size: Some(if job.kind == Kind::Delete {
+                        a.size
+                    } else {
+                        d.size
+                    }),
+                    ..file
+                });
+                record_done(&mut out, job, d);
             }
             Err(e) => {
                 out.files.push(RunFile {
-                    kind: job.kind,
-                    path: label.clone(),
-                    from: a.from.as_ref().map(|from| from.join("/")),
-                    size: None,
-                    error: Some(format!("not changed, backup failed: {e}")),
+                    error: Some(e.to_string()),
+                    ..file
                 });
-                out.summary
-                    .fail(format!("{label}: not changed, backup failed: {e}"));
-            }
-        }
-    }
-
-    // 2. Renames, uploads, updates, then removals.
-    let mut made: HashSet<Vec<String>> = HashSet::new();
-    let order = [
-        Kind::Move,
-        Kind::Upload,
-        Kind::Update,
-        Kind::Replace,
-        Kind::Merge,
-        Kind::Delete,
-        Kind::Sidecar,
-    ];
-    for kind in order {
-        for job in jobs.iter().filter(|j| j.kind == kind) {
-            let a = job.a;
-            let label = a.rel.join("/");
-            emit(
-                app,
-                target.id,
-                done,
-                total,
-                out.summary.failed_total,
-                &label,
-            );
-            done += 1;
-            if matches!(
-                kind,
-                Kind::Delete | Kind::Replace | Kind::Merge | Kind::Sidecar
-            ) && !backed_up.contains(&a.id)
-            {
-                continue; // already reported above
-            }
-            let from = a.from.as_ref().map(|from| from.join("/"));
-            match run_action(&backend, &base, job, &mut made, review, &target_backup).await {
-                Ok(d) => {
-                    out.files.push(RunFile {
-                        kind,
-                        path: label,
-                        from,
-                        size: Some(if kind == Kind::Delete { a.size } else { d.size }),
-                        error: None,
-                    });
-                    record_done(&mut out, job, d);
-                }
-                Err(e) => {
+                if matches!(e, Error::Stalled) {
+                    out.summary.stalled = true;
+                    let e = stalled_before(jobs.len() - done - 1);
                     out.summary.fail(format!("{label}: {e}"));
-                    out.files.push(RunFile {
-                        kind,
-                        path: label,
-                        from,
-                        size: None,
-                        error: Some(e.to_string()),
-                    });
+                    break;
                 }
+                out.summary.fail(format!("{label}: {e}"));
             }
         }
     }
-    emit(app, target.id, total, total, out.summary.failed_total, "");
+    // A run of the app's goes on after this part; whoever runs it says when it ends.
+    if matches!(review.run, Run::Person) {
+        teller.tell(jobs.len(), out.summary.failed_total, "");
+    }
     out
+}
+
+/// Saves a copy of what `job` overwrites or removes under `target_backup`.
+async fn save_copy(
+    backend: &Backend<'_>,
+    base: &[String],
+    job: &Job<'_>,
+    root: &Path,
+    target_backup: &Path,
+) -> Result<(), Error> {
+    let a = job.a;
+    match (job.kind, a.place) {
+        (Kind::Sidecar, Some(SidecarPlace::Destination)) => {
+            backup_sidecar(backend, base, a, target_backup).await
+        }
+        (Kind::Sidecar, _) => backup_library_sidecar(root, a, &target_backup.join("library")).await,
+        _ => {
+            let expected = a.remote_size.unwrap_or(a.size);
+            backup_one(
+                backend,
+                base,
+                &a.rel,
+                expected,
+                a.seen.as_deref(),
+                target_backup,
+            )
+            .await
+        }
+    }
 }
 
 fn record_done(out: &mut Applied, job: &Job<'_>, done: Done) {
@@ -2755,14 +3155,36 @@ async fn base_after(local: &Path, size: u64, sig: Option<String>) -> BaseUpdate 
         .map_or(BaseUpdate::Clear, BaseUpdate::Set)
 }
 
+/// What a run says when a file stalled and ended it with `left` files to go: each of those would
+/// take as long to fail.
+fn stalled_before(left: usize) -> Error {
+    match left {
+        0 => Error::Stalled,
+        left => Error::Msg(format!("{}; {left} more were not tried", Error::Stalled)),
+    }
+}
+
+/// Where a run's files go.
+struct There<'a> {
+    backend: &'a Backend<'a>,
+    /// The same place, for uploads ([`Clients::uploads`]).
+    uploads: &'a Backend<'a>,
+    base: &'a [String],
+}
+
+/// Does one action. `None` when its upload was cut short for something else.
 async fn run_action(
-    backend: &Backend<'_>,
-    base: &[String],
+    there: &There<'_>,
     job: &Job<'_>,
     made: &mut HashSet<Vec<String>>,
     review: &Review<'_>,
     backups: &Path,
-) -> Result<Done, Error> {
+) -> Result<Option<Done>, Error> {
+    let There {
+        backend,
+        uploads,
+        base,
+    } = *there;
     let a = job.a;
     if !safe_rel(&a.rel) || a.from.as_deref().is_some_and(|f| !safe_rel(f)) {
         return Err(Error::Msg("unsafe path".to_owned()));
@@ -2778,6 +3200,11 @@ async fn run_action(
                 .local
                 .as_deref()
                 .ok_or_else(|| Error::Msg("no local file".to_owned()))?;
+            if tokio::fs::metadata(local).await?.len() != a.size {
+                return Err(Error::Msg(
+                    "changed in your library since review: review again".to_owned(),
+                ));
+            }
             let current = backend.remote_size(&dest).await?;
             let before = local_signature(local, a.size).await.ok();
             // The destination must still look as it did when it was reviewed.
@@ -2787,80 +3214,106 @@ async fn run_action(
                     && remote_signature(backend, &dest, size).await?
                         == local_signature(local, a.size).await?;
                 return if same {
-                    Ok(Done {
+                    Ok(Some(Done {
                         size: a.size,
                         base: base_after(local, a.size, before).await,
-                    })
+                    }))
                 } else {
                     Err(Error::Msg(
-                        "appeared on the destination since review".to_owned(),
+                        "appeared there since review".to_owned(),
                     ))
                 };
             }
             if job.kind == Kind::Replace {
                 if current != a.remote_size {
                     return Err(Error::Msg(
-                        "changed on the destination since review".to_owned(),
+                        "changed there since review".to_owned(),
                     ));
                 }
                 let size = a.remote_size.unwrap_or(a.size);
                 ensure_unchanged(backend, &dest, size, a.seen.as_deref()).await?;
             }
             ensure_dirs(backend, base, &dest, made).await?;
-            backend
-                .put_whole(&dest, local, job.kind == Kind::Replace)
-                .await?;
-            Ok(Done {
+            let upload = uploads.put_whole(&dest, local, job.kind == Kind::Replace);
+            if review.run.send(upload).await?.is_none() {
+                return Ok(None);
+            }
+            Ok(Some(Done {
                 size: a.size,
                 base: base_after(local, a.size, before).await,
-            })
+            }))
         }
-        Kind::Move => {
-            let from = dest_of(base, a.from.as_deref().unwrap_or_default());
-            if backend.remote_size(&from).await? != Some(a.size) {
-                return Err(Error::Msg("source changed since review".to_owned()));
-            }
-            ensure_unchanged(backend, &from, a.size, a.seen.as_deref()).await?;
-            if backend.remote_size(&dest).await?.is_some() {
-                return Err(Error::Msg("destination path already exists".to_owned()));
-            }
-            ensure_dirs(backend, base, &dest, made).await?;
-            backend.rename(&from, &dest).await?;
-            // The moved copy is the reviewed one; it is a base only if the library file matches it.
-            let state = match a.local.as_deref() {
-                Some(local) => {
-                    let sig = local_signature(local, a.size).await.ok();
-                    if sig.is_some() && sig.as_deref() == a.seen.as_deref() {
-                        base_after(local, a.size, sig).await
-                    } else {
-                        BaseUpdate::Clear
-                    }
-                }
-                None => BaseUpdate::Clear,
-            };
-            Ok(Done {
-                size: a.size,
-                base: state,
-            })
-        }
+        Kind::Move => move_there(backend, base, &dest, a, made).await.map(Some),
         Kind::Delete => match backend.remote_size(&dest).await? {
-            None => Ok(plain(a.size)),
+            None => Ok(Some(plain(a.size))),
             Some(size) if size == a.size => {
                 ensure_unchanged(backend, &dest, size, a.seen.as_deref()).await?;
                 backend.delete(&dest).await?;
-                Ok(plain(a.size))
+                Ok(Some(plain(a.size)))
             }
             Some(_) => Err(Error::Msg(
-                "changed on the destination since review".to_owned(),
+                "changed there since review".to_owned(),
             )),
         },
         Kind::Sidecar => remove_sidecar(backend, &dest, a, review.root)
             .await
-            .map(|()| plain(a.size)),
-        Kind::Update => update_library(backend, &dest, a, review.root).await,
-        Kind::Merge => merge_library(backend, &dest, job, &backups.join("library")).await,
+            .map(|()| Some(plain(a.size))),
+        Kind::Update => {
+            let old_file = match review.run {
+                Run::Person => OldFile::Trash {
+                    root: review.root.to_path_buf(),
+                },
+                Run::App { .. } => OldFile::Keep {
+                    copy: a.rel.iter().fold(backups.join("library"), |p, s| p.join(s)),
+                },
+            };
+            update_library(backend, &dest, a, old_file)
+                .await
+                .map(Some)
+        }
+        Kind::Merge => merge_library(there, &dest, job, &backups.join("library"))
+            .await
+            .map(Some),
         Kind::Conflict => Err(Error::Msg("choose which copy to keep".to_owned())),
     }
+}
+
+/// Renames a song on the destination to `dest`, where the library has it.
+async fn move_there(
+    backend: &Backend<'_>,
+    base: &[String],
+    dest: &[String],
+    a: &Action,
+    made: &mut HashSet<Vec<String>>,
+) -> Result<Done, Error> {
+    let from = dest_of(base, a.from.as_deref().unwrap_or_default());
+    if backend.remote_size(&from).await? != Some(a.size) {
+        return Err(Error::Msg("source changed since review".to_owned()));
+    }
+    ensure_unchanged(backend, &from, a.size, a.seen.as_deref()).await?;
+    if backend.remote_size(dest).await?.is_some() {
+        return Err(Error::Msg("a file is already at that path".to_owned()));
+    }
+    ensure_dirs(backend, base, dest, made).await?;
+    backend.rename(&from, dest).await?;
+    // The moved copy is the reviewed one: it is a base when the library file matches it. When it
+    // was also edited here, the last sync's base still tells who did.
+    let edited = match a.since {
+        Since::OneChanged => BaseUpdate::Keep,
+        Since::Unknown | Since::BothChanged => BaseUpdate::Clear,
+    };
+    let local = a.local.as_deref();
+    let sig = match local {
+        Some(local) => local_signature(local, a.size).await.ok(),
+        None => None,
+    };
+    let base = match local {
+        Some(local) if sig.is_some() && sig.as_deref() == a.seen.as_deref() => {
+            base_after(local, a.size, sig).await
+        }
+        _ => edited,
+    };
+    Ok(Done { size: a.size, base })
 }
 
 /// Fails unless the library file is still the one that was reviewed.
@@ -2891,29 +3344,53 @@ async fn ensure_remote_unchanged(
     let size = a.remote_size.unwrap_or(a.size);
     if backend.remote_size(dest).await? != Some(size) {
         return Err(Error::Msg(
-            "changed on the destination since review".to_owned(),
+            "changed there since review".to_owned(),
         ));
     }
     ensure_unchanged(backend, dest, size, a.seen.as_deref()).await?;
     Ok(size)
 }
 
+/// What becomes of a library file that an update replaces.
+enum OldFile {
+    /// It goes to the Trash.
+    Trash { root: PathBuf },
+    /// It is saved at `copy`.
+    Keep { copy: PathBuf },
+}
+
+impl OldFile {
+    fn set_aside(&self, old: &Path) -> Result<(), Error> {
+        match self {
+            Self::Trash { root } => fsops::trash(root, &[old.to_path_buf()]),
+            Self::Keep { copy } => {
+                if let Some(folder) = copy.parent() {
+                    std::fs::create_dir_all(folder)?;
+                }
+                std::fs::copy(old, copy)?;
+                Ok(())
+            }
+        }
+    }
+}
+
 /// Replaces the library file with the destination copy. The new file is downloaded beside the old
-/// one and checked against the review first; the old one goes to the Trash before it is swapped in.
+/// one and checked against the review first; the old one is set aside before it is swapped in.
 async fn update_library(
     backend: &Backend<'_>,
     dest: &[String],
     a: &Action,
-    root: &Path,
+    old_file: OldFile,
 ) -> Result<Done, Error> {
     let local = ensure_local_unchanged(a).await?;
     let size = ensure_remote_unchanged(backend, dest, a).await?;
     let tmp = part_path(&local);
-    let root = root.to_path_buf();
     let installed = async {
         backend.get(dest, &tmp).await?;
+        // The download took a while: an edit made meanwhile is not written over.
+        ensure_local_unchanged(a).await?;
         install_update(&local, &tmp, size, a.seen.as_deref(), move |old| {
-            fsops::trash(&root, &[old.to_path_buf()])
+            old_file.set_aside(old)
         })
         .await
     }
@@ -2930,35 +3407,35 @@ async fn update_library(
 }
 
 /// Checks the downloaded `tmp` is the copy that was reviewed (`size`, signature `seen`), then
-/// moves the library file `local` to the Trash and puts `tmp` in its place.
+/// sets the library file `local` aside and puts `tmp` in its place.
 async fn install_update(
     local: &Path,
     tmp: &Path,
     size: u64,
     seen: Option<&str>,
-    trash: impl FnOnce(&Path) -> Result<(), Error> + Send + 'static,
+    set_aside: impl FnOnce(&Path) -> Result<(), Error> + Send + 'static,
 ) -> Result<(), Error> {
     let got = tokio::fs::metadata(tmp).await?.len();
     if got != size || seen.is_none() || local_signature(tmp, got).await.ok().as_deref() != seen {
         return Err(Error::Msg("download differs from review".to_owned()));
     }
     let (old, new) = (local.to_path_buf(), tmp.to_path_buf());
-    tauri::async_runtime::spawn_blocking(move || replace_library_file(&old, &new, trash))
+    tauri::async_runtime::spawn_blocking(move || replace_library_file(&old, &new, set_aside))
         .await
         .map_err(|e| Error::Msg(e.to_string()))?
 }
 
-/// Swaps `new` in for the library file `old`. `old` is first handed to `trash`; if that fails
+/// Swaps `new` in for the library file `old`. `old` is first handed to `set_aside`; if that fails
 /// nothing is changed.
 fn replace_library_file(
     old: &Path,
     new: &Path,
-    trash: impl FnOnce(&Path) -> Result<(), Error>,
+    set_aside: impl FnOnce(&Path) -> Result<(), Error>,
 ) -> Result<(), Error> {
-    trash(old)?;
+    set_aside(old)?;
     std::fs::rename(new, old).map_err(|e| {
         Error::Msg(format!(
-            "the old file is in the Trash; the new one stays at {}: {e}",
+            "could not put the new file in place; it stays at {}: {e}",
             new.display()
         ))
     })
@@ -2991,16 +3468,17 @@ fn merge_edits(
 }
 
 /// Writes the fields taken from the destination into the library file, then pushes it. A copy
-/// of the library file is saved under `library_backup` first.
+/// of the library file is saved under `library_backup` first. The push is not cut short for
+/// anything: the library file is changed by then.
 async fn merge_library(
-    backend: &Backend<'_>,
+    there: &There<'_>,
     dest: &[String],
     job: &Job<'_>,
     library_backup: &Path,
 ) -> Result<Done, Error> {
     let a = job.a;
     let local = ensure_local_unchanged(a).await?;
-    ensure_remote_unchanged(backend, dest, a).await?;
+    ensure_remote_unchanged(there.backend, dest, a).await?;
     let edits = merge_edits(a.merge.as_deref().unwrap_or_default(), job.res)?;
     let copy = a
         .rel
@@ -3016,7 +3494,7 @@ async fn merge_library(
         .map_err(|e| Error::Msg(e.to_string()))??;
     let size = tokio::fs::metadata(&local).await?.len();
     let sig = local_signature(&local, size).await.ok();
-    backend.put_whole(dest, &local, true).await?;
+    there.uploads.put_whole(dest, &local, true).await?;
     Ok(Done {
         size,
         base: base_after(&local, size, sig).await,
@@ -3024,7 +3502,7 @@ async fn merge_library(
 }
 
 /// Creates each parent folder below the target folder once.
-async fn ensure_dirs(
+pub(crate) async fn ensure_dirs(
     backend: &Backend<'_>,
     base: &[String],
     dest: &[String],
@@ -3050,7 +3528,7 @@ async fn backup_one(
     dir: &Path,
 ) -> Result<(), Error> {
     if !safe_rel(rel) {
-        return Err(Error::Msg("unsafe path on destination".to_owned()));
+        return Err(Error::Msg("unsafe path there".to_owned()));
     }
     let src = dest_of(base, rel);
     let dest = rel.iter().fold(dir.to_path_buf(), |p, s| p.join(s));
@@ -3091,7 +3569,7 @@ async fn backup_sidecar(
     dir: &Path,
 ) -> Result<(), Error> {
     if !is_sidecar_rel(&a.rel) {
-        return Err(Error::Msg("unsafe path on destination".to_owned()));
+        return Err(Error::Msg("unsafe path there".to_owned()));
     }
     let dest = a.rel.iter().fold(dir.to_path_buf(), |p, s| p.join(s));
     if let Some(parent) = dest.parent() {
@@ -3162,7 +3640,7 @@ async fn remove_sidecar(
             None => Ok(()),
             Some(size) if size == a.size => backend.delete(dest).await,
             Some(_) => Err(Error::Msg(
-                "changed on the destination since review".to_owned(),
+                "changed there since review".to_owned(),
             )),
         };
     }
@@ -3213,16 +3691,14 @@ pub async fn list_remote(client: &Client, target: &SyncTarget) -> Result<Vec<Rem
             "folder not found (is the machine online and the folder still shared?)".to_owned(),
         ));
     }
-    let mut files = backend.list(&base).await?;
-    files.retain(|r| !is_library_data(&r.rel));
-    Ok(files)
+    backend.list_songs(&base).await
 }
 
 /// Appended to a file's name while it uploads to a `WebDAV` destination.
-const PART_SUFFIX: &str = ".part";
+pub(crate) const PART_SUFFIX: &str = ".part";
 
 /// A file left behind by an upload that was cut off.
-fn is_unfinished_upload(rel: &[String]) -> bool {
+pub(crate) fn is_unfinished_upload(rel: &[String]) -> bool {
     rel.last().is_some_and(|n| n.ends_with(PART_SUFFIX))
 }
 
@@ -3244,7 +3720,10 @@ pub async fn remote_dir_sizes(
         .chain(rel.iter().cloned())
         .collect();
     let mut out: HashMap<String, u64> = HashMap::new();
-    for file in Backend::for_target(client, target)?.list(&dir).await? {
+    let files = Backend::for_target(client, target)?
+        .list_but(&dir, Some(libsync::remote::DIR))
+        .await?;
+    for file in files {
         // Files directly in `rel` belong to no subfolder.
         if let (Some(folder), true) = (file.rel.first(), file.rel.len() > 1)
             && !folder.starts_with('.')
@@ -3328,7 +3807,7 @@ pub(crate) fn safe_rel(rel: &[String]) -> bool {
 /// Downloads `files` from the destination into the library folder. Never overwrites an
 /// existing file; each download lands in a `.part` file first and is renamed once complete.
 pub async fn pull(
-    app: &AppHandle,
+    app: &impl Events,
     client: &Client,
     target: &SyncTarget,
     root: &Path,
@@ -3385,7 +3864,7 @@ async fn pull_one(
     file: &Remote,
 ) -> Result<bool, Error> {
     if !safe_rel(&file.rel) {
-        return Err(Error::Msg("unsafe path on destination".to_owned()));
+        return Err(Error::Msg("unsafe path there".to_owned()));
     }
     let dest = file.rel.iter().fold(root.to_path_buf(), |p, s| p.join(s));
     pull_file(backend, base, file, &dest, None).await
@@ -3463,7 +3942,7 @@ async fn check_audio(path: &Path, expected: &str) -> Result<(), Error> {
         Ok(())
     } else {
         Err(Error::Msg(
-            "the file on the destination is not the song that was expected".to_owned(),
+            "the file there is not the song that was expected".to_owned(),
         ))
     }
 }
@@ -3517,7 +3996,7 @@ pub async fn fetch_songs(
     let listed: Option<HashMap<Vec<String>, u64>> = if wanted.len() > LIST_ABOVE {
         Some(
             backend
-                .list(&base)
+                .list_songs(&base)
                 .await?
                 .into_iter()
                 .map(|file| (file.rel, file.size))
@@ -3600,7 +4079,7 @@ pub async fn fetch_file(
     expected_audio: Option<&str>,
 ) -> Result<Fetch, Error> {
     if !safe_rel(rel) {
-        return Err(Error::Msg("unsafe path on destination".to_owned()));
+        return Err(Error::Msg("unsafe path there".to_owned()));
     }
     let base = base_of(target);
     let backend = Backend::for_target(client, target)?;
@@ -3630,7 +4109,7 @@ pub async fn replace_file(
     file: &Path,
 ) -> Result<(), Error> {
     if !safe_rel(rel) {
-        return Err(Error::Msg("unsafe path on destination".to_owned()));
+        return Err(Error::Msg("unsafe path there".to_owned()));
     }
     let base = base_of(target);
     let backend = Backend::for_target(client, target)?;
@@ -3640,7 +4119,7 @@ pub async fn replace_file(
 /// Fingerprints of remote files, fetched with small range reads (never the whole file).
 /// Each entry is `None` when that file could not be sampled.
 pub async fn fingerprint_remote(
-    app: &AppHandle,
+    app: &impl Events,
     client: &Client,
     target: &SyncTarget,
     files: &[Remote],
@@ -3678,7 +4157,7 @@ async fn fingerprint_one(
     file: &Remote,
 ) -> Result<String, Error> {
     if !safe_rel(&file.rel) {
-        return Err(Error::Msg("unsafe path on destination".to_owned()));
+        return Err(Error::Msg("unsafe path there".to_owned()));
     }
     let src: Vec<String> = base.iter().chain(file.rel.iter()).cloned().collect();
     let audio = crate::audioprint::audio_print_fetching(file.size, |start, len| {
@@ -3723,6 +4202,92 @@ mod tests {
         file.extend([0xff, 0xfb]);
         file.extend((0..200_000_u32).map(|i| u8::try_from(i % 251).unwrap_or(0) ^ seed));
         file
+    }
+
+    /// Two devices write one edit into their own copies, each in its own order. That is no
+    /// conflict in any format; a picture, another value or other audio still is.
+    #[test]
+    fn copies_with_the_same_tags_in_another_order_are_the_same_edit() {
+        let Some(ffmpeg) = crate::convert::find_ffmpeg() else {
+            return;
+        };
+        let dir = std::env::temp_dir().join(format!("manplay-likeness-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("dir");
+        let tone = |name: &str, hertz: u32| {
+            let file = dir.join(name);
+            let made = crate::process::command(&ffmpeg)
+                .args(["-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i"])
+                .arg(format!("sine=f={hertz}:d=1"))
+                .arg(&file)
+                .status()
+                .expect("run ffmpeg");
+            assert!(made.success());
+            file
+        };
+        let tag = |file: &Path, field: &str, value: &str| {
+            let edit = BTreeMap::from([(field.to_owned(), value.to_owned())]);
+            crate::tags::write_file(file, &edit).expect("tags");
+        };
+        let cover = |red: u8| {
+            let picture = image::RgbImage::from_pixel(4, 4, image::Rgb([red, 0, 0]));
+            let mut png = std::io::Cursor::new(Vec::new());
+            picture
+                .write_to(&mut png, image::ImageFormat::Png)
+                .expect("png");
+            png.into_inner()
+        };
+        for ext in ["mp3", "flac", "m4a", "aiff", "wav"] {
+            let mine = tone(&format!("mine.{ext}"), 440);
+            let theirs = dir.join(format!("theirs.{ext}"));
+            std::fs::copy(&mine, &theirs).expect("copy");
+            for (field, value) in [("title", "One"), ("genre", "House"), ("artist", "Two")] {
+                tag(&mine, field, value);
+            }
+            for (field, value) in [("artist", "Two"), ("genre", "House"), ("title", "One")] {
+                tag(&theirs, field, value);
+            }
+            assert_eq!(likeness(&mine, &theirs), Likeness::Same, "{ext}");
+
+            crate::tags::set_cover(&mine, Some(&cover(1))).expect("cover");
+            assert_eq!(
+                likeness(&mine, &theirs),
+                Likeness::OtherTags,
+                "{ext}: a cover"
+            );
+            crate::tags::set_cover(&theirs, Some(&cover(1))).expect("cover");
+            assert_eq!(
+                likeness(&mine, &theirs),
+                Likeness::Same,
+                "{ext}: the same cover"
+            );
+            crate::tags::set_cover(&theirs, Some(&cover(2))).expect("cover");
+            assert_eq!(
+                likeness(&mine, &theirs),
+                Likeness::OtherTags,
+                "{ext}: other covers"
+            );
+            crate::tags::set_cover(&mine, Some(&cover(2))).expect("cover");
+            assert_eq!(
+                likeness(&mine, &theirs),
+                Likeness::Same,
+                "{ext}: covers again"
+            );
+
+            tag(&theirs, "genre", "Techno");
+            assert_eq!(
+                likeness(&mine, &theirs),
+                Likeness::OtherTags,
+                "{ext}: a value"
+            );
+            let other = tone(&format!("other.{ext}"), 880);
+            assert_eq!(
+                likeness(&mine, &other),
+                Likeness::OtherAudio,
+                "{ext}: audio"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]
@@ -4225,6 +4790,13 @@ mod tests {
                 true,
                 Some(sides(true, true)),
                 Verdict::Both,
+            ),
+            (
+                "the same edit on both",
+                true,
+                true,
+                Some(sides(true, true)),
+                Verdict::Same,
             ),
             // An edit the samples missed: the copies look the same but one changed.
             (

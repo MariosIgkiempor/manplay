@@ -17,7 +17,7 @@ use super::state;
 use crate::db;
 use crate::error::Error;
 
-const SETTING_SENT: &str = "libsync_sent";
+pub(crate) const SETTING_SENT: &str = "libsync_sent";
 
 fn lock(db: &Mutex<Connection>) -> Result<std::sync::MutexGuard<'_, Connection>, Error> {
     db.lock().map_err(|_| Error::Lock)

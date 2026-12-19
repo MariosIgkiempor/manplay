@@ -136,7 +136,7 @@ export function ThereChoicePicker({
 }
 
 const BRING_WHAT: Record<IncomingAction["kind"], string> = {
-	update: `Edited on the destination. Replaces your file; the old one goes to the ${TRASH}.`,
+	update: `Edited there. Replaces your file; the old one goes to the ${TRASH}.`,
 	merge: "Tags edited on both sides. The merged file goes to both.",
 	conflict: "Edited on both sides.",
 };
@@ -297,7 +297,7 @@ function ThereRow({
 						"min-w-0 flex-1 break-words rounded-sm outline-1 outline-border outline-dashed outline-offset-2",
 						choice === "delete" && "text-muted-foreground line-through",
 					)}
-					data-hint="Only on the destination"
+					data-hint="Only there"
 				>
 					{nameOf(item)}
 				</span>

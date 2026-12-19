@@ -14,12 +14,16 @@ import {
 	analysisFailures,
 	analysisSettings,
 	analyzeTracks,
-	applyFileRemovals,
 	auditFix,
 	auditLibrary,
 	auditPlace,
+	backupAllowRemovals,
+	backupAllowReplacing,
+	backupNow,
+	backupViews,
 	type CoverReport,
 	carryOver,
+	chooseBackup,
 	coverSearch,
 	DEFAULT_PANEL_TABS,
 	type Device,
@@ -27,6 +31,7 @@ import {
 	discogsTokenSave,
 	discogsTokenSaved,
 	dismissCarry,
+	dismissRestored,
 	type EditHistoryQuery,
 	type ExportName,
 	editHistory,
@@ -54,12 +59,14 @@ import {
 	keepFileRemovals,
 	keepSongs,
 	type LeaveChoice,
+	type LibraryRestore,
 	libraryStatus,
 	libsyncDecideDeletes,
 	libsyncHome,
 	libsyncJoin,
 	libsyncJoinFolder,
 	libsyncLeave,
+	libsyncRename,
 	libsyncSetAuto,
 	libsyncStatus,
 	libsyncSyncNow,
@@ -71,6 +78,7 @@ import {
 	listLibraryChanges,
 	listMissing,
 	listRecentlyDeleted,
+	listRemovedSongs,
 	listSyncTargets,
 	listTracks,
 	migrateLibraryTags,
@@ -87,7 +95,10 @@ import {
 	removeUnavailableStreamedSongs,
 	rescanLibrary,
 	resetLibrary,
+	restoreContents,
 	restoreDeleted,
+	restoreView,
+	retryRestore,
 	type ServiceId,
 	type StreamCacheUsage,
 	type StreamedOnLeaving,
@@ -106,6 +117,8 @@ import {
 	setStreamCacheLimit,
 	setTagClipboard,
 	setUiSetting,
+	startRestore,
+	stopRestore,
 	streamCacheUsage,
 	streamOnly,
 	syncApply,
@@ -130,6 +143,7 @@ import {
 	tagValueCreate,
 	tagValues,
 	tagValuesMigrate,
+	takeOverBackup,
 	thisDevice,
 	trackCues,
 	trashDuplicates,
@@ -137,6 +151,7 @@ import {
 	unsentChanges,
 } from "#/lib/api.ts";
 import { bumpArt } from "#/lib/art-version.ts";
+import { deletionsOf } from "#/lib/removals.ts";
 import type { CoverWrite, LookupWrite } from "#/lib/tag-lookup.ts";
 import { type TagReach, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { undoCoverChange, undoTagWrite } from "#/lib/undo-entries.ts";
@@ -382,6 +397,110 @@ export function useSyncTargets() {
 	return useQuery({ queryKey: ["sync-targets"], queryFn: listSyncTargets });
 }
 
+/** Refetched when a Backup's run starts or ends (`JobsProvider`). */
+export const BACKUPS_KEY = ["backups"] as const;
+
+/** How every Backup stands. */
+export function useBackups() {
+	return useQuery({ queryKey: BACKUPS_KEY, queryFn: backupViews });
+}
+
+/** How one Backup stands; `null` when the destination is not one. */
+export function useBackup(targetId: number) {
+	return useQuery({
+		queryKey: BACKUPS_KEY,
+		queryFn: backupViews,
+		select: (all) => all.find((backup) => backup.targetId === targetId) ?? null,
+	});
+}
+
+export function useBackupNow() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: backupNow,
+		onSettled: () => queryClient.invalidateQueries({ queryKey: BACKUPS_KEY }),
+	});
+}
+
+/** Lets the songs a run would not remove on its own leave the Backup. */
+export function useAllowBackupRemovals() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: backupAllowRemovals,
+		onSettled: () => queryClient.invalidateQueries({ queryKey: BACKUPS_KEY }),
+	});
+}
+
+export function useAllowBackupReplacing() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: backupAllowReplacing,
+		onSettled: () => queryClient.invalidateQueries({ queryKey: BACKUPS_KEY }),
+	});
+}
+
+/** Makes a destination the user has not said the use of yet a Backup. */
+export function useChooseBackup() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: chooseBackup,
+		onSettled: async () => {
+			await queryClient.invalidateQueries({ queryKey: BACKUPS_KEY });
+			await queryClient.invalidateQueries({ queryKey: ["sync-targets"] });
+		},
+	});
+}
+
+/** Kept up to date by the `restore-status` events (`JobsProvider`). */
+export const RESTORE_KEY = ["restore"] as const;
+
+/** How far restoring a library is, and what it left to do. */
+export function useRestore() {
+	return useQuery({ queryKey: RESTORE_KEY, queryFn: restoreView });
+}
+
+const restoreContentsKey = (targetId: number) => ["restore-contents", targetId] as const;
+
+/** What a destination has to restore, read from it when shown. */
+export function useRestoreContents(targetId: number) {
+	return useQuery({
+		queryKey: restoreContentsKey(targetId),
+		queryFn: () => restoreContents(targetId),
+		refetchOnWindowFocus: false,
+		// A wrong key or a folder that is gone does not change by asking again.
+		retry: false,
+	});
+}
+
+export function useStartLibraryRestore() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (what: LibraryRestore) => startRestore({ kind: "library", ...what }),
+		onSettled: () => queryClient.invalidateQueries({ queryKey: RESTORE_KEY }),
+	});
+}
+
+function useRestoreAction(run: () => Promise<void>) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: run,
+		onSettled: () => queryClient.invalidateQueries({ queryKey: RESTORE_KEY }),
+	});
+}
+
+export const useRetryRestore = () => useRestoreAction(retryRestore);
+export const useStopRestore = () => useRestoreAction(stopRestore);
+export const useDismissRestored = () => useRestoreAction(dismissRestored);
+
+/** Makes the Backup this library was restored from this device's own. */
+export function useTakeOverBackup() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: takeOverBackup,
+		onSettled: () => queryClient.invalidateQueries({ queryKey: BACKUPS_KEY }),
+	});
+}
+
 /** Every destination with a Jellyfin server, with the playlists it sends. */
 export function useJellyfinDestinations() {
 	return useQuery({ queryKey: ["jellyfin-destinations"], queryFn: jellyfinDestinations });
@@ -396,6 +515,32 @@ export function useJellyfinSettings(targetId: number) {
 }
 
 export const LIBRARY_HOME_KEY = ["library-home"] as const;
+const ANALYSIS_SETTINGS_KEY = ["analysis-settings"] as const;
+const DEFAULT_SCOPE_KEY = ["default-scope"] as const;
+
+/**
+ * Reads the library's settings again: another member may have changed them (a sync brought it
+ * in), or an undo put one back. The library's name comes with its home.
+ */
+function refetchLibrarySettings(queryClient: ReturnType<typeof useQueryClient>): void {
+	for (const queryKey of [
+		ANALYSIS_SETTINGS_KEY,
+		DEFAULT_SCOPE_KEY,
+		LIBRARY_HOME_KEY,
+		SYNC_SCANS_KEY,
+	]) {
+		void queryClient.invalidateQueries({ queryKey });
+	}
+}
+
+/** Renames the shared library for everyone in it. */
+export function useRenameLibrary() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: libsyncRename,
+		onSettled: () => queryClient.invalidateQueries({ queryKey: LIBRARY_HOME_KEY }),
+	});
+}
 
 /** Where this device's shared library is kept, if it is in one. */
 export function useLibraryHome() {
@@ -504,6 +649,8 @@ export function useJoinLibrary() {
 				? (await libsyncJoin(place.target.id, choice)).error
 				: (await libsyncJoinFolder(choice)).error,
 		onSettled: async () => {
+			// Not read again now: the dialog that asked is still open on what it found before.
+			await queryClient.invalidateQueries({ queryKey: LIBRARY_INSPECT_KEY, refetchType: "none" });
 			await queryClient.invalidateQueries({ queryKey: ["sync-targets"] });
 			await queryClient.invalidateQueries({ queryKey: LIBRARY_HOME_KEY });
 			await refresh();
@@ -511,6 +658,8 @@ export function useJoinLibrary() {
 	});
 }
 
+/** What a folder holds, as the dialogs that join or start a library and the members list read it. */
+export const LIBRARY_INSPECT_KEY = ["library-inspect"] as const;
 export const LIBRARY_SYNC_KEY = ["library-sync-status"] as const;
 export const LIBRARY_CHANGES_KEY = ["library-changes"] as const;
 export const FILE_REMOVALS_KEY = ["file-removals"] as const;
@@ -540,9 +689,12 @@ export function useLibrarySyncWatch() {
 			void queryClient.invalidateQueries({ queryKey: UNSENT_KEY });
 			void queryClient.invalidateQueries({ queryKey: EDIT_HISTORY_KEY });
 			void queryClient.invalidateQueries({ queryKey: DIFFERING_CUES_KEY });
-			if (last.received > 0) {
+			// What a removal waits for can change with nothing received: a Trash that refused.
+			void queryClient.invalidateQueries({ queryKey: FILE_REMOVALS_KEY });
+			void queryClient.invalidateQueries({ queryKey: REMOVED_SONGS_KEY });
+			if (last.received > 0 || last.songsGone > 0) {
+				refetchLibrarySettings(queryClient);
 				bumpArt();
-				void queryClient.invalidateQueries({ queryKey: FILE_REMOVALS_KEY });
 				void queryClient.invalidateQueries({ queryKey: LIBRARY_CHANGES_KEY });
 				void refreshRef.current();
 			}
@@ -607,28 +759,26 @@ export function useFileRemovals() {
 	});
 }
 
-/**
- * Settles removed songs: `keep` brings them back for everyone, `remove` trashes them here. The
- * result lists the streamed songs that could not be kept because the destination has no file.
- */
-export function useSettleFileRemovals() {
-	const refreshRemovals = useRefreshFileRemovals();
-	return useMutation({
-		mutationFn: async ({
-			choice,
-			audioFps,
-		}: {
-			choice: "keep" | "remove";
-			audioFps: string[];
-		}): Promise<{ noFile: string[] }> => {
-			if (choice === "keep") {
-				return { noFile: (await keepFileRemovals(audioFps)).noFile };
-			}
-			await applyFileRemovals(audioFps);
-			return { noFile: [] };
-		},
-		onSettled: refreshRemovals,
+/** Keeps songs whose removal waits: every device has them again. */
+export function useKeepFileRemovals() {
+	return useMutation({ mutationFn: keepFileRemovals, onSettled: useRefreshFileRemovals() });
+}
+
+const REMOVED_SONGS_KEY = ["removed-songs"] as const;
+
+/** The songs removed for everyone in the last 90 days, newest first. */
+export function useRemovedSongs() {
+	return useQuery({
+		queryKey: REMOVED_SONGS_KEY,
+		queryFn: listRemovedSongs,
 	});
+}
+
+/** How many entries Recently deleted lists. */
+export function useRecentlyDeletedCount(): number {
+	const items = useRecentlyDeleted().data?.length ?? 0;
+	const removed = useRemovedSongs().data;
+	return items + (removed ? deletionsOf(removed).length : 0);
 }
 
 /** Reads again the removed songs and the library, once some were kept or removed. */
@@ -636,8 +786,11 @@ export function useRefreshFileRemovals() {
 	const queryClient = useQueryClient();
 	const refresh = useRefreshItems();
 	return async () => {
-		await queryClient.invalidateQueries({ queryKey: FILE_REMOVALS_KEY });
-		await refresh();
+		await Promise.all([
+			queryClient.invalidateQueries({ queryKey: FILE_REMOVALS_KEY }),
+			queryClient.invalidateQueries({ queryKey: REMOVED_SONGS_KEY }),
+			refresh(),
+		]);
 	};
 }
 
@@ -648,6 +801,7 @@ export function useUndoLibraryChanges() {
 	return useMutation({
 		mutationFn: undoLibraryChanges,
 		onSettled: async () => {
+			refetchLibrarySettings(queryClient);
 			await queryClient.invalidateQueries({ queryKey: LIBRARY_CHANGES_KEY });
 			await refresh();
 		},
@@ -741,10 +895,10 @@ export function useSetPlaylistKept() {
 /** The scope new tags and playlists get, and the means to change it. */
 export function useDefaultScope() {
 	const queryClient = useQueryClient();
-	const scope = useQuery({ queryKey: ["default-scope"], queryFn: getDefaultScope });
+	const scope = useQuery({ queryKey: DEFAULT_SCOPE_KEY, queryFn: getDefaultScope });
 	const save = useMutation({
 		mutationFn: setDefaultScope,
-		onSuccess: (_, next) => queryClient.setQueryData(["default-scope"], next),
+		onSuccess: (_, next) => queryClient.setQueryData(DEFAULT_SCOPE_KEY, next),
 	});
 	return { scope, save };
 }
@@ -963,15 +1117,15 @@ export function useSaveAnalysisToFiles() {
 }
 
 export function useAnalysisSettings() {
-	return useQuery({ queryKey: ["analysis-settings"], queryFn: analysisSettings });
+	return useQuery({ queryKey: ANALYSIS_SETTINGS_KEY, queryFn: analysisSettings });
 }
 
 export function useSetAnalysisSettings() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: setAnalysisSettings,
-		onMutate: (next) => queryClient.setQueryData(["analysis-settings"], next),
-		onSettled: () => queryClient.invalidateQueries({ queryKey: ["analysis-settings"] }),
+		onMutate: (next) => queryClient.setQueryData(ANALYSIS_SETTINGS_KEY, next),
+		onSettled: () => queryClient.invalidateQueries({ queryKey: ANALYSIS_SETTINGS_KEY }),
 	});
 }
 
@@ -1023,6 +1177,8 @@ export async function refreshAfterFsChange(queryClient: ReturnType<typeof useQue
 			"tag-values",
 			"duplicates",
 			"carry",
+			...FILE_REMOVALS_KEY,
+			...REMOVED_SONGS_KEY,
 		].map((k) => queryClient.invalidateQueries({ queryKey: [k] })),
 	);
 }
