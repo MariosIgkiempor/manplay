@@ -2,7 +2,14 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { MORPH_SPRING, POP_SPRING, springCurve, springDuration } from "#/lib/motion.ts";
+import {
+	BEAT_MS,
+	MORPH_SPRING,
+	POP_SPRING,
+	SPIN_MS,
+	springCurve,
+	springDuration,
+} from "#/lib/motion.ts";
 
 /**
  * The app moves one way: everything rides the curves in `motion.ts` and the tokens in
@@ -54,5 +61,11 @@ describe("one motion", () => {
 		const wanted = springCurve(spring).slice("linear(".length, -1);
 		expect(points(written)).toEqual(points(wanted));
 		expect(css).toContain(`--spring-${name}-ms: ${springDuration(spring)}ms;`);
+	});
+
+	it("the stylesheet's records turn and its loaders beat as scripts count them", () => {
+		const css = readFileSync(join(SOURCE_ROOT, "styles.css"), "utf8");
+		expect(css).toContain(`--spin-ms: ${SPIN_MS}ms;`);
+		expect(css).toContain(`--beat-ms: ${BEAT_MS}ms;`);
 	});
 });
