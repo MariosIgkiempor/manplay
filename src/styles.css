@@ -810,6 +810,7 @@ details[open] > :not(summary) {
 @layer components {
 	.disc {
 		--disc-label: var(--primary);
+		display: block;
 		position: relative;
 		aspect-ratio: 1;
 		flex-shrink: 0;

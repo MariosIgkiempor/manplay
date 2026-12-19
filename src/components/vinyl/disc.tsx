@@ -5,7 +5,8 @@ import { type RecordLabel, TONE_COLOR } from "#/lib/vinyl.ts";
 
 /**
  * A record seen from above: lacquer and grooves, its label in a tone or a song's cover, and a
- * light mark on the label so a turning record reads as turning. Size it with `className`.
+ * light mark on the label so a turning record reads as turning. Size it with `className`. A span,
+ * so a small one can turn inside a line of text.
  */
 export function Disc({
 	label = "cut",
@@ -25,7 +26,7 @@ export function Disc({
 	const cover = typeof label === "object" ? label.cover : null;
 	const tone = typeof label === "object" ? null : TONE_COLOR[label];
 	return (
-		<div
+		<span
 			aria-hidden="true"
 			className={cn("disc", spin && "disc-spin", className)}
 			style={{ ...(tone !== null && { "--disc-label": tone }), ...style } as CSSProperties}
@@ -37,7 +38,7 @@ export function Disc({
 				</>
 			)}
 			<span className="absolute top-[24%] left-1/2 h-[8%] w-[2.5%] min-w-px -translate-x-1/2 rounded-full bg-white/50" />
-			{children && <div className="absolute inset-0 grid place-items-center">{children}</div>}
-		</div>
+			{children && <span className="absolute inset-0 grid place-items-center">{children}</span>}
+		</span>
 	);
 }
