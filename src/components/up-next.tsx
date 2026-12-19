@@ -2,6 +2,8 @@ import { X } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { KeyChip } from "#/components/vinyl/key-chip.tsx";
+import { SideNumber } from "#/components/vinyl/side-number.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import type { Track } from "#/lib/api.ts";
 import {
@@ -13,7 +15,10 @@ import {
 	useDropZone,
 } from "#/lib/drag-drop.ts";
 import { songs } from "#/lib/library-changes.ts";
+import { formatBpm } from "#/lib/musical-key.ts";
+import { ROW_HOVER } from "#/lib/page-layout.ts";
 import { movesToward, placeKey, previewOrder } from "#/lib/sidebar-order.ts";
+import { typeScale } from "#/lib/type-scale.ts";
 import { useTouch } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -94,7 +99,7 @@ export function UpNext({
 		<div className={cn("space-y-3", className)}>
 			{nowPlaying && p.current && (
 				<section aria-label="Now playing" className="space-y-1">
-					<h3 className="px-2 font-medium text-muted-foreground text-xs">Now playing</h3>
+					<h3 className={cn(typeScale.eyebrow, "px-2")}>Now playing</h3>
 					<div className="flex items-center gap-2.5 px-2">
 						<AlbumArt trackId={p.current.id} className="size-9 shrink-0 rounded-md" />
 						<SongNames track={p.current} strong />
@@ -103,7 +108,7 @@ export function UpNext({
 			)}
 			<section aria-label="Up next" className="space-y-1">
 				<div className="flex h-7 items-center justify-between gap-2 px-2">
-					<h3 className="font-medium text-muted-foreground text-xs">
+					<h3 className={typeScale.eyebrow}>
 						Up next{waiting > 0 && <span className="tabular-nums"> · {songs(waiting)}</span>}
 					</h3>
 					{waiting > 0 && (
@@ -125,10 +130,11 @@ export function UpNext({
 					</p>
 				) : (
 					<ol className="space-y-px">
-						{shown.map((row) => (
+						{shown.map((row, seat) => (
 							<WaitingRow
 								key={row.key}
 								row={row}
+								seat={seat}
 								order={shownKeys}
 								carried={carried === row.key}
 								draggable={!touch}
@@ -165,8 +171,26 @@ function SongNames({ track, strong = false }: { track: Track; strong?: boolean }
 	);
 }
 
+/** The BPM over the key, the two figures a DJ checks before choosing what plays next. */
+function SongFigures({ track }: { track: Track }) {
+	if (track.bpm === null && track.key === null) {
+		return null;
+	}
+	return (
+		<span className="flex shrink-0 flex-col items-end gap-0.5">
+			{track.bpm !== null && (
+				<span className="font-mono text-2xs text-muted-foreground tabular-nums">
+					{formatBpm(track.bpm)}
+				</span>
+			)}
+			{track.key !== null && <KeyChip musicalKey={track.key} />}
+		</span>
+	);
+}
+
 function WaitingRow({
 	row,
+	seat,
 	order,
 	carried,
 	draggable,
@@ -174,6 +198,8 @@ function WaitingRow({
 	onNudge,
 }: {
 	row: Row;
+	/** Its place among the waiting songs as drawn, shown as a side number. */
+	seat: number;
 	/** The waiting songs as drawn now, a dragged one already in its new place. */
 	order: readonly string[];
 	/** Picked up and being moved: it stays dim where it would land. */
@@ -221,7 +247,7 @@ function WaitingRow({
 		<li
 			ref={zoneRef}
 			data-carried={carried}
-			className="flex items-center gap-1 rounded-lg pr-1 transition-opacity hover:bg-muted/60"
+			className={cn("flex items-center gap-1 rounded-lg pr-1 transition-opacity", ROW_HOVER)}
 			onPointerDown={
 				draggable
 					? (e) =>
@@ -248,8 +274,10 @@ function WaitingRow({
 				}}
 				className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
 			>
+				<SideNumber index={seat} className="w-6 shrink-0" />
 				<AlbumArt trackId={track.id} className="size-8 shrink-0 rounded" />
 				<SongNames track={track} />
+				<SongFigures track={track} />
 			</button>
 			<Button
 				variant="ghost"

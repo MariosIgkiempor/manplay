@@ -35,6 +35,7 @@ import { SyncBadge } from "#/components/sync-badge.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
+import { SideNumber } from "#/components/vinyl/side-number.tsx";
 import { PanelScopeContext, useDetail, useDetailNav } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
@@ -90,6 +91,11 @@ interface Props {
 	hideAlbum?: boolean;
 	/** Shown when there are no tracks. */
 	empty?: ReactNode;
+	/**
+	 * A song's place in the order the list is of, such as a playlist's, shown before it as a side
+	 * number (A1, A2, ...) whichever way the list is sorted.
+	 */
+	placeOf?: ((track: Track) => number | undefined) | undefined;
 }
 
 const stop = (e: MouseEvent) => e.stopPropagation();
@@ -259,45 +265,22 @@ function ArtistAlbumLine({
 	);
 }
 
-/**
- * The song in three lines: title; artist and album; length, BPM and key. BPM and key can be
- * edited in place when the list can save.
- */
-function SongCell({
+/** A song's title as its row shows it: a field while it is renamed, a link to the song when the row can open it. */
+function songTitle({
 	track,
-	isCurrent,
-	isOpen,
 	open,
-	hideArt,
-	hideArtist,
-	hideAlbum,
 	renaming,
 	onRename,
 	onRenameEnd,
-	onEdit,
 	touch,
-	phone,
-	playButton,
 }: {
 	track: Track;
-	isCurrent: boolean;
-	/** The song is the one the split shows. */
-	isOpen: boolean;
-	/** Opens the song; absent for songs that are not in the library. */
 	open: (() => void) | undefined;
-	hideArt?: boolean | undefined;
-	hideArtist?: boolean | undefined;
-	hideAlbum?: boolean | undefined;
 	renaming: boolean;
 	onRename: (title: string) => void;
 	onRenameEnd: () => void;
-	onEdit: Props["onEdit"];
 	touch: boolean;
-	/** BPM and key go to the row's end instead (`PhoneFigures`). */
-	phone: boolean;
-	/** Laid over the artwork. */
-	playButton: ReactNode;
-}) {
+}): ReactNode {
 	let title: ReactNode = track.title;
 	if (renaming) {
 		title = (
@@ -328,8 +311,55 @@ function SongCell({
 			</button>
 		);
 	}
+	return title;
+}
+
+/**
+ * The song in three lines: title; artist and album; length, BPM and key. BPM and key can be
+ * edited in place when the list can save.
+ */
+function SongCell({
+	track,
+	isCurrent,
+	isOpen,
+	open,
+	hideArt,
+	hideArtist,
+	hideAlbum,
+	renaming,
+	onRename,
+	onRenameEnd,
+	onEdit,
+	touch,
+	phone,
+	playButton,
+	place,
+}: {
+	track: Track;
+	isCurrent: boolean;
+	/** The song is the one the split shows. */
+	isOpen: boolean;
+	/** Opens the song; absent for songs that are not in the library. */
+	open: (() => void) | undefined;
+	hideArt?: boolean | undefined;
+	hideArtist?: boolean | undefined;
+	hideAlbum?: boolean | undefined;
+	renaming: boolean;
+	onRename: (title: string) => void;
+	onRenameEnd: () => void;
+	onEdit: Props["onEdit"];
+	touch: boolean;
+	/** BPM and key go to the row's end instead (`PhoneFigures`). */
+	phone: boolean;
+	/** Laid over the artwork. */
+	playButton: ReactNode;
+	/** Its place in the list's own order, as a side number before it. */
+	place: number | undefined;
+}) {
+	const title = songTitle({ track, open, renaming, onRename, onRenameEnd, touch });
 	return (
 		<div className="flex min-w-0 items-center gap-3">
+			{place !== undefined && <SideNumber index={place} className="w-6 shrink-0" />}
 			{!hideArt && (
 				<div className="relative size-12 shrink-0">
 					<span className="block" {...{ [GROW_FROM_ATTRIBUTE]: "" }}>
@@ -787,6 +817,7 @@ function TrackRow({
 	index,
 	onPlay,
 	carried,
+	placeOf,
 	swipe,
 }: RowProps) {
 	const player = usePlayer();
@@ -864,6 +895,7 @@ function TrackRow({
 						touch={touch}
 						phone={phone}
 						playButton={<PlayButton track={track} isCurrent={isCurrent} onPlay={onPlay} onArt />}
+						place={placeOf?.(track)}
 					/>
 					{layout.tags && (
 						<div className="hidden min-w-0 @3xl/list:block">
