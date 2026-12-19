@@ -174,6 +174,8 @@ jobs:
           mv tauri.ios.tmp src-tauri/tauri.ios.conf.json
       - run: pnpm install --frozen-lockfile
       - run: pnpm tauri ios init --ci
+      # init fills the icon set with Tauri's own icon; this puts dubpl8's in its place.
+      - run: node scripts/ios-icons.mjs
       # Signed by hand: the bundler imports the Apple Distribution certificate into a keychain of
       # its own and installs the App Store provisioning profile for app.dubpl8.
       - name: Build the iPhone app
