@@ -226,6 +226,7 @@ function RunControls({
 	return (
 		<div className="flex flex-wrap items-center gap-2">
 			<Button
+				size="sm"
 				{...tourTarget("analyze-new")}
 				disabled={counts.pending === 0}
 				onClick={() => onRun(false)}
@@ -235,6 +236,7 @@ function RunControls({
 			</Button>
 			<ConfirmButton
 				variant="ghost"
+				size="sm"
 				disabled={counts.analyzed === 0}
 				data-hint="Detect every song again, replacing earlier results"
 				confirmLabel={`Re-analyze ${plural(counts.total, "song", "songs")}`}

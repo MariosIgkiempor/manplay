@@ -33,12 +33,17 @@ export function AppUpdate() {
 				align="center"
 			>
 				{available ? (
-					<Button onClick={() => install.mutate()} disabled={install.isPending}>
+					<Button size="sm" onClick={() => install.mutate()} disabled={install.isPending}>
 						<Download />
 						Install and restart
 					</Button>
 				) : (
-					<Button variant="outline" onClick={() => update.refetch()} disabled={update.isFetching}>
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => update.refetch()}
+						disabled={update.isFetching}
+					>
 						{update.isFetching ? <BeatLoader /> : <RefreshCw />}
 						Check for updates
 					</Button>

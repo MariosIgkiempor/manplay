@@ -42,7 +42,7 @@ function Answers({
 	onRemove: (audioFps: string[]) => void;
 }) {
 	const all = removals.length > 1;
-	const size = all ? "default" : "xs";
+	const size = all ? "sm" : "xs";
 	const audioFps = removals.map((removal) => removal.audioFp);
 	const [first] = removals;
 	const what =
