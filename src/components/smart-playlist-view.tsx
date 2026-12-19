@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
@@ -112,11 +111,11 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 						<SmartRulesEditor playlist={playlist} />
 					</div>
 				</Group>
-				<section aria-label="Songs" className="border-hairline border-t">
+				<section aria-label="Songs">
 					<Loaded queries={[tracks, preview]} what="its songs" placeholder={<SongsPlaceholder />}>
 						{() =>
 							songs.length === 0 ? (
-								<EmptyState icon={<Sparkles />} title="No song matches every rule">
+								<EmptyState kind="search" title="No song matches every rule">
 									Remove a tag or filter to widen it.{" "}
 									<MoreInfo hint="Songs join as you tag them." />
 								</EmptyState>

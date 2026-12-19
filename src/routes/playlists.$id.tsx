@@ -19,8 +19,10 @@ import { useUndo } from "#/context/undo-context.ts";
 import { deletePlaylist, listPlaylists, playlistTracks, renamePlaylist } from "#/lib/api.ts";
 import { exportNameOf } from "#/lib/export-name.ts";
 import { duration } from "#/lib/format.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useSetExportName } from "#/lib/queries.ts";
 import { removeTracksFromPlaylist } from "#/lib/use-add-to-playlist.ts";
+import { cn } from "#/lib/utils.ts";
 
 export const Route = createFileRoute("/playlists/$id")({ component: PlaylistPage });
 
@@ -112,7 +114,12 @@ function PlaylistPage() {
 		>
 			<div>
 				{[remove, rename, destroy, exportName].map(
-					(m) => m.isError && <ErrorLine key={m.submittedAt}>{String(m.error)}</ErrorLine>,
+					(m) =>
+						m.isError && (
+							<ErrorLine key={m.submittedAt} className={cn(PAGE_SIDES, "py-3")}>
+								{String(m.error)}
+							</ErrorLine>
+						),
 				)}
 				<Loaded queries={[tracks]} what="this playlist" placeholder={<SongsPlaceholder />}>
 					{() =>

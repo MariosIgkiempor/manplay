@@ -62,6 +62,7 @@ export function LibraryList({
 	view,
 	albums,
 	tracks,
+	query,
 	targetCount,
 	sorts,
 	onOpen,
@@ -69,7 +70,10 @@ export function LibraryList({
 }: {
 	view: View;
 	albums: ReturnType<typeof groupAlbums>;
+	/** The songs the search lets through. */
 	tracks: Track[];
+	/** What the search holds, said by the needle when nothing matches. */
+	query: string;
 	targetCount: number;
 	sorts: LibrarySorts;
 	onOpen: (albumKey: string) => void;
@@ -79,6 +83,13 @@ export function LibraryList({
 		() => sortArtists(groupArtists(tracks), sorts.artists),
 		[tracks, sorts.artists],
 	);
+	if (tracks.length === 0) {
+		return (
+			<EmptyState kind="search" query={query} title="No songs match">
+				Clear the search to see the whole library.
+			</EmptyState>
+		);
+	}
 	if (view === "artists") {
 		return (
 			<>

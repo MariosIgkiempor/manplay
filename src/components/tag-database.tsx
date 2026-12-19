@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
-import { WellCard } from "#/components/frame.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
 import { LoadMore } from "#/components/load-more.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
@@ -46,12 +45,13 @@ import { flyInto, liftCopies, popLanded, riseFrom } from "#/lib/drop-motion.ts";
 import { duration } from "#/lib/format.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { ROWS } from "#/lib/page-layout.ts";
+import { PAGE_SIDES, ROWS } from "#/lib/page-layout.ts";
 import { useTagDatabaseOps, useTracks } from "#/lib/queries.ts";
 import { type ListSort, VALUE_SORTS, type ValueSort } from "#/lib/sorting.ts";
 import { songsByValue, songsWithValue, VALUE_FIELDS, type ValueField } from "#/lib/track-fields.ts";
 import { useProgressive } from "#/lib/use-progressive.ts";
 import { cn } from "#/lib/utils.ts";
+import { FIGURE } from "#/lib/vinyl.ts";
 
 interface Item {
 	value: string;
@@ -123,7 +123,7 @@ const byName = (a: Item, b: Item) => a.value.localeCompare(b.value);
 
 /** One value's row, laid out like a song row, in the list's well. */
 const ROW =
-	"group grid min-h-14 grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_auto_auto] @max-md/main:grid-cols-[2.5rem_minmax(0,1fr)_auto_auto] items-center gap-3 px-3 py-1.5 text-sm";
+	"group grid min-h-14 grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_auto_auto] @max-md/main:grid-cols-[2.5rem_minmax(0,1fr)_auto_auto] items-center gap-3 px-5 py-1.5 text-sm";
 
 const NO_SONGS: readonly Track[] = [];
 
@@ -362,21 +362,21 @@ export function TagDatabase() {
 				<Loaded
 					queries={[read]}
 					what={label.toLowerCase()}
-					placeholder={
-						<WellCard>
-							<ListPlaceholder rows={6} />
-						</WellCard>
-					}
+					placeholder={<ListPlaceholder rows={6} />}
 				>
 					{() => (
 						<>
 							{unused > 0 && (
-								<p className="text-muted-foreground text-xs">
+								<p className={cn(PAGE_SIDES, "py-2.5 text-muted-foreground text-xs")}>
 									{plural(unused, "value is", "values are")} not used by any song.
 								</p>
 							)}
 							{shown.length === 0 && !creating && (
-								<NoValues label={label} isLibrary={isLibrary} searching={items.length > 0} />
+								<NoValues
+									label={label}
+									isLibrary={isLibrary}
+									search={items.length > 0 ? search : null}
+								/>
 							)}
 						</>
 					)}
@@ -478,11 +478,17 @@ function Notices({
 	return (
 		<>
 			{notice && (
-				<p className={cn("text-sm", notice.ok ? "text-muted-foreground" : "text-destructive")}>
+				<p
+					className={cn(
+						PAGE_SIDES,
+						"py-3 text-sm",
+						notice.ok ? "text-muted-foreground" : "text-destructive",
+					)}
+				>
 					{notice.text}
 				</p>
 			)}
-			{error != null && <ErrorLine>{String(error)}</ErrorLine>}
+			{error != null && <ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(error)}</ErrorLine>}
 		</>
 	);
 }
@@ -580,15 +586,16 @@ const FIELD_ICONS: Record<ValueField, ReactNode> = {
 function NoValues({
 	label,
 	isLibrary,
-	searching,
+	search,
 }: {
 	label: string;
 	isLibrary: boolean;
-	searching: boolean;
+	/** What was searched for, when the field has values and none matched. */
+	search: string | null;
 }) {
-	if (searching) {
+	if (search !== null) {
 		return (
-			<EmptyState kind="search" title="No match">
+			<EmptyState kind="search" query={search} title="No match">
 				Clear the search to see everything.
 			</EmptyState>
 		);
@@ -871,7 +878,7 @@ function Row({
 						/>
 					</span>
 				)}
-				<span className={cn("min-w-9 text-right", item.count === 0 && "italic")}>
+				<span className={cn("min-w-9 text-right", item.count === 0 ? "italic" : FIGURE)}>
 					{item.count === 0 ? "Unused" : item.count}
 				</span>
 			</span>
