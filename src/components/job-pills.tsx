@@ -1,6 +1,7 @@
 import { CircleAlert, CircleCheck, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ProgressPill } from "#/components/progress-pill.tsx";
+import { SpinningRecord } from "#/components/vinyl/states.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { useJobs } from "#/context/jobs-context.ts";
 import { FINISHED_SHOWN_MS, type StatusEntry, statusEntries, statusSummary } from "#/lib/jobs.ts";
@@ -23,8 +24,8 @@ function FinishedPill({ entry }: { entry: StatusEntry }) {
 }
 
 /**
- * The status bar's background jobs: a pill each with its progress, and for a few seconds after
- * one ends, what it did. Pressing one opens the jobs card with the details; pressed again while
+ * The status bar's background jobs: a pill each with a turning record and its progress, and for a
+ * few seconds after one ends, what it did. Pressing one opens the jobs card with the details; pressed again while
  * that card is showing, it closes it.
  */
 export function JobPills() {
@@ -66,12 +67,15 @@ export function JobPills() {
 				{entry.finished ? (
 					<FinishedPill entry={entry} />
 				) : (
-					<ProgressPill
-						label={analysing && analysisStopping ? "Stopping analysis…" : entry.label}
-						done={entry.done}
-						total={entry.total}
-						failed={entry.failed}
-					/>
+					<span className="flex items-center gap-1.5">
+						<SpinningRecord className="size-3.5" />
+						<ProgressPill
+							label={analysing && analysisStopping ? "Stopping analysis…" : entry.label}
+							done={entry.done}
+							total={entry.total}
+							failed={entry.failed}
+						/>
+					</span>
 				)}
 				{more > 0 && (
 					<span className="ml-2 rounded-full bg-primary/15 px-1.5 text-primary tabular-nums">

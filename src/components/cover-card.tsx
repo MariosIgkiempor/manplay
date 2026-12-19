@@ -1,14 +1,6 @@
-import {
-	Check,
-	ChevronLeft,
-	ChevronRight,
-	Download,
-	LoaderCircle,
-	Music,
-	Upload,
-	X,
-} from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, Music, Upload, X } from "lucide-react";
 import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { BeatLoader, SpinningRecord } from "#/components/vinyl/states.tsx";
 import {
 	lookupCoverUrl,
 	pathArtUrl,
@@ -365,7 +357,7 @@ function DownloadButton({
 			onClick={onPress}
 			{...tourTarget("cover-download")}
 		>
-			{working ? <LoaderCircle className="animate-spin" /> : <Download />}
+			{working ? <BeatLoader /> : <Download />}
 			<span className="truncate">{stage === "failed" && error ? error : STAGE_WORDS[stage]}</span>
 		</button>
 	);
@@ -507,7 +499,7 @@ function Status({
 			{problem && <Banner>{problem}</Banner>}
 			{(dragging || busy) && (
 				<div className="absolute inset-0 grid place-items-center bg-black/60 text-sm text-white">
-					{busy ? <LoaderCircle className="size-6 animate-spin" /> : "Drop to use this picture"}
+					{busy ? <SpinningRecord className="size-8" /> : "Drop to use this picture"}
 				</div>
 			)}
 		</>
