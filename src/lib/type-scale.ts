@@ -6,8 +6,8 @@
  * the captions under a deck's figures (BPM, key), a step smaller.
  */
 export const typeScale = {
-	screenTitle: "font-extrabold text-2xl leading-none tracking-[-0.035em] [font-stretch:125%]",
-	groupTitle: "font-bold text-md tracking-[-0.01em] [font-stretch:115%]",
+	screenTitle: "font-extrabold text-2xl leading-none tracking-[-0.035em] font-stretch-125%",
+	groupTitle: "font-bold text-md tracking-[-0.01em] font-stretch-115%",
 	panelTitle: "font-semibold text-xl tracking-tight",
 	sectionTitle: "font-semibold text-sm",
 	label: "font-medium text-muted-foreground text-xs",

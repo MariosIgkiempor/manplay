@@ -102,7 +102,7 @@ function Title({
 				onChange={(e) => setText(e.target.value)}
 				onKeyDown={(e) => e.key === "Escape" && onCancel()}
 				aria-label="Name"
-				className="h-9 max-w-md font-bold text-lg [font-stretch:125%]"
+				className="h-9 max-w-md font-bold text-lg font-stretch-125%"
 			/>
 			<Button type="submit" size="icon" aria-label="Save name">
 				<Check />
