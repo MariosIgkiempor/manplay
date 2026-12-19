@@ -16,7 +16,6 @@ import {
 import { type ReactNode, useState } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { LinkButton } from "#/components/check-list.tsx";
-import { Framed } from "#/components/frame.tsx";
 import { Hint } from "#/components/ui/hint.tsx";
 import {
 	pathArtUrl,
@@ -307,9 +306,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 	return (
 		<section className="space-y-2">
 			<h3 className={typeScale.sectionTitle}>{title}</h3>
-			<Framed>
-				<div className={ROWS}>{children}</div>
-			</Framed>
+			<div className={cn(ROWS, "border-hairline border-y")}>{children}</div>
 		</section>
 	);
 }

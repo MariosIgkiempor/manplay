@@ -18,7 +18,6 @@ import {
 	HeldPlaylists,
 } from "#/components/export-chooser.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
-import { Framed } from "#/components/frame.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ButtonGroup } from "#/components/ui/button-group.tsx";
@@ -57,7 +56,6 @@ import {
 } from "#/lib/export-selection.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { baseName } from "#/lib/fs-path.ts";
-import { WELL } from "#/lib/page-layout.ts";
 import { useLibraryHome, useTracks } from "#/lib/queries.ts";
 import { trackHasTag } from "#/lib/tag-tree.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
@@ -294,58 +292,56 @@ function Summary({ report, drive }: { report: UsbExportReport; drive: UsbDrive }
 					</p>
 				</div>
 			</div>
-			<Framed>
-				<dl className={`${WELL} grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 p-4 text-sm`}>
-					<dt className="text-muted-foreground">Copied</dt>
-					<dd className="tabular-nums">
-						{plural(report.copied, "song")}, {formatBytes(report.bytesCopied)}
-					</dd>
-					{report.playlistsRemoved > 0 && (
-						<>
-							<dt className="text-muted-foreground">Removed</dt>
-							<dd className="tabular-nums">
-								{plural(report.playlistsRemoved, "playlist or folder", "playlists and folders")}
-							</dd>
-						</>
-					)}
-					{report.songsDeleted > 0 && (
-						<>
-							<dt className="text-muted-foreground">Deleted</dt>
-							<dd className="tabular-nums">
-								{plural(report.songsDeleted, "song")}, {formatBytes(report.bytesFreed)} freed
-							</dd>
-						</>
-					)}
-					<dt className="text-muted-foreground">Already there</dt>
-					<dd className="tabular-nums">{plural(report.alreadyThere, "song")}</dd>
-					{report.analyzed > 0 && (
-						<>
-							<dt className="text-muted-foreground">Analysed</dt>
-							<dd className="tabular-nums">{plural(report.analyzed, "song")}</dd>
-						</>
-					)}
-					{report.regridded > 0 && (
-						<>
-							<dt className="text-muted-foreground">Grids updated</dt>
-							<dd className="tabular-nums">{plural(report.regridded, "song")}</dd>
-						</>
-					)}
-					{outputResults(report).map((result) => (
-						<div key={result.label} className="contents">
-							<dt className="text-muted-foreground">{result.label}</dt>
-							<dd className="tabular-nums">{result.text}</dd>
-						</div>
-					))}
-					{report.backup && (
-						<>
-							<dt className="text-muted-foreground">Previous library</dt>
-							<dd className="min-w-0 truncate" data-hint={report.backup}>
-								<code className="text-xs">{report.backup}</code>
-							</dd>
-						</>
-					)}
-				</dl>
-			</Framed>
+			<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-hairline border-y py-3 text-sm">
+				<dt className="text-muted-foreground">Copied</dt>
+				<dd className="tabular-nums">
+					{plural(report.copied, "song")}, {formatBytes(report.bytesCopied)}
+				</dd>
+				{report.playlistsRemoved > 0 && (
+					<>
+						<dt className="text-muted-foreground">Removed</dt>
+						<dd className="tabular-nums">
+							{plural(report.playlistsRemoved, "playlist or folder", "playlists and folders")}
+						</dd>
+					</>
+				)}
+				{report.songsDeleted > 0 && (
+					<>
+						<dt className="text-muted-foreground">Deleted</dt>
+						<dd className="tabular-nums">
+							{plural(report.songsDeleted, "song")}, {formatBytes(report.bytesFreed)} freed
+						</dd>
+					</>
+				)}
+				<dt className="text-muted-foreground">Already there</dt>
+				<dd className="tabular-nums">{plural(report.alreadyThere, "song")}</dd>
+				{report.analyzed > 0 && (
+					<>
+						<dt className="text-muted-foreground">Analysed</dt>
+						<dd className="tabular-nums">{plural(report.analyzed, "song")}</dd>
+					</>
+				)}
+				{report.regridded > 0 && (
+					<>
+						<dt className="text-muted-foreground">Grids updated</dt>
+						<dd className="tabular-nums">{plural(report.regridded, "song")}</dd>
+					</>
+				)}
+				{outputResults(report).map((result) => (
+					<div key={result.label} className="contents">
+						<dt className="text-muted-foreground">{result.label}</dt>
+						<dd className="tabular-nums">{result.text}</dd>
+					</div>
+				))}
+				{report.backup && (
+					<>
+						<dt className="text-muted-foreground">Previous library</dt>
+						<dd className="min-w-0 truncate" data-hint={report.backup}>
+							<code className="text-xs">{report.backup}</code>
+						</dd>
+					</>
+				)}
+			</dl>
 			{outputProblems(report).map((problem) => (
 				<ErrorLine key={problem}>{problem}</ErrorLine>
 			))}
