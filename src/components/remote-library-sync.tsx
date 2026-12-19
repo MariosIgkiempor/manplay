@@ -12,11 +12,13 @@ import { ClashPanel } from "#/components/clashes.tsx";
 import { WaitingForChoice } from "#/components/library-changes.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { ProgressBar } from "#/components/progress-pill.tsx";
+import { Meter, Readout, ReadoutFigure } from "#/components/readout.tsx";
 import { SyncPanel } from "#/components/sync-summary.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { SpinningRecord } from "#/components/vinyl/states.tsx";
 import { useJobs } from "#/context/jobs-context.ts";
 import { describeError } from "#/lib/errors.ts";
+import { shortAgo } from "#/lib/format.ts";
 import { baseName } from "#/lib/fs-path.ts";
 import { syncJobId } from "#/lib/jobs.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
@@ -28,10 +30,16 @@ import {
 	useFileRemovals,
 	useLibrarySyncStatus,
 	useSetLibraryAuto,
+	useTracks,
 } from "#/lib/queries.ts";
-import { lastSyncText, type RemoteState, remoteStateText } from "#/lib/remote-library.ts";
+import {
+	lastSyncText,
+	needsYouCount,
+	type RemoteState,
+	remoteStateText,
+} from "#/lib/remote-library.ts";
 import type { SyncDirection } from "#/lib/sync-choices.ts";
-import { useRemoteState } from "#/lib/use-remote-library.ts";
+import { useRemoteFacts, useRemoteState } from "#/lib/use-remote-library.ts";
 import { cn } from "#/lib/utils.ts";
 
 const STATE_ICON: Record<RemoteState["kind"], { icon: ReactNode; className: string }> = {
@@ -98,6 +106,55 @@ function StateLine({ targetId }: { targetId: number | null }) {
 	);
 }
 
+/** The tab's figures: what needs the person, songs in sync, the last sync's traffic and age. */
+function RemoteReadout({ place }: { place: LibraryPlace | null }) {
+	const waiting = needsYouCount(useRemoteFacts());
+	const last = useLibrarySyncStatus().data?.last ?? null;
+	const library = useTracks().data?.length;
+	const { songs } = useDevice();
+	// A device that streams its songs has none of its own to be in sync.
+	const target = place?.kind === "target" && songs === "folder" ? place.target : null;
+	return (
+		<Readout label="The Remote Library in figures">
+			<ReadoutFigure
+				value={waiting.toLocaleString()}
+				label={waiting === 1 ? "needs you" : "need you"}
+				tone={waiting > 0 ? "warn" : undefined}
+			/>
+			{target && library !== undefined && (
+				<ReadoutFigure
+					value={target.syncedTracks.toLocaleString()}
+					of={`/${library.toLocaleString()}`}
+					label="songs in sync"
+					hint={`${target.syncedTracks.toLocaleString()} of ${library.toLocaleString()} songs are in the Remote Library`}
+				>
+					<Meter share={library > 0 ? target.syncedTracks / library : 1} />
+				</ReadoutFigure>
+			)}
+			{last === null ? (
+				<ReadoutFigure value="–" label="no sync since dubpl8 opened" />
+			) : (
+				<>
+					<ReadoutFigure
+						value={`${last.sent.toLocaleString()} / ${last.received.toLocaleString()}`}
+						label="sent / received"
+						hint="Changes the last sync sent and received"
+					/>
+					<ReadoutFigure
+						value={shortAgo(last.at)}
+						label={last.error === null ? "since the last sync" : "since a sync failed"}
+						tone={last.error === null ? undefined : "bad"}
+						hint={lastSyncText(last)}
+					/>
+				</>
+			)}
+		</Readout>
+	);
+}
+
+/** States the readout says all of: what needs the person, and in sync. */
+const SAID_BY_READOUT: ReadonlySet<RemoteState["kind"]> = new Set(["needsYou", "inSync"]);
+
 /**
  * The first tab: how the library stands, then what waits for the user (deletions, removed songs,
  * clashes, and the song files of the last read). With `review` it is the review of every change,
@@ -113,6 +170,7 @@ export function RemoteSync({
 	onReviewDone: () => void;
 }) {
 	const { songs } = useDevice();
+	const state = useRemoteState();
 	const hold = useLibrarySyncStatus().data?.hold ?? null;
 	const removals = useFileRemovals().data ?? [];
 	const clashes = useClashes().data?.length ?? 0;
@@ -137,9 +195,12 @@ export function RemoteSync({
 	const waiting = hold !== null || removals.length > 0 || clashes > 0;
 	return (
 		<>
-			<div className={cn(PAGE_SIDES, "border-hairline border-b py-4")}>
-				<StateLine targetId={targetId} />
-			</div>
+			<RemoteReadout place={place} />
+			{!SAID_BY_READOUT.has(state.kind) && (
+				<div className={cn(PAGE_SIDES, "border-hairline border-b py-4")}>
+					<StateLine targetId={targetId} />
+				</div>
+			)}
 			<div ref={moveCards}>
 				<WaitingForChoice hold={hold} removals={removals} />
 				<ClashPanel />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, timeInDay } from "#/lib/format.ts";
+import { dayLabel, shortAgo, timeInDay } from "#/lib/format.ts";
 
 const NOW = new Date(2026, 11, 6, 15, 0).getTime();
 const at = (year: number, month: number, day: number, hour = 12, minute = 0) =>
@@ -45,5 +45,17 @@ describe("timeInDay", () => {
 				minute: "2-digit",
 			}),
 		);
+	});
+});
+
+describe("shortAgo", () => {
+	it.each([
+		["seconds", NOW / 1000 - 20, "<1m"],
+		["minutes", NOW / 1000 - 4 * 60, "4m"],
+		["hours", NOW / 1000 - 3 * 3600 - 59, "3h"],
+		["days", NOW / 1000 - 9 * 86_400, "9d"],
+		["a clock a little behind", NOW / 1000 + 30, "<1m"],
+	])("says %s", (_name, unixSeconds, label) => {
+		expect(shortAgo(unixSeconds, NOW)).toBe(label);
 	});
 });
