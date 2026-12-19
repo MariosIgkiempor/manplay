@@ -41,7 +41,7 @@ function SheetRow({
 			disabled={disabled}
 			onClick={onPress}
 			className={cn(
-				"flex min-h-12 w-full items-center gap-3.5 px-5 py-2.5 text-left text-[0.96875rem] outline-none active:bg-foreground/[0.05] focus-visible:bg-muted/60 disabled:opacity-50 [&_svg]:size-5 [&_svg]:shrink-0",
+				"flex min-h-12 w-full items-center gap-3.5 px-5 py-2.5 text-left text-md outline-none active:bg-muted/50 focus-visible:bg-muted/50 disabled:opacity-50 [&_svg]:size-5 [&_svg]:shrink-0",
 				destructive && "text-destructive",
 			)}
 		>
