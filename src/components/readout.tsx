@@ -169,7 +169,7 @@ export function DayBars({
 				<h3 className={cn(typeScale.eyebrow, "text-primary")}>{title}</h3>
 				<p className="truncate font-mono text-2xs text-muted-foreground">{legend}</p>
 			</div>
-			<div className={cn(PAGE_SIDES, "flex h-14 items-end gap-[3px] pb-3.5")}>
+			<div className={cn(PAGE_SIDES, "flex h-14 items-end gap-0.75 pb-3.5")}>
 				{days.map((d) => (
 					<div key={d.day} data-hint={d.hint} className="flex h-full min-w-0 flex-1 items-end">
 						{d.known !== false && (

@@ -180,7 +180,7 @@ export function BeatLoader({ className }: { className?: string | undefined }) {
 	return (
 		<span
 			aria-hidden="true"
-			className={cn("vinyl-beat inline-flex h-3.5 items-center gap-[2px]", className)}
+			className={cn("vinyl-beat inline-flex h-3.5 items-center gap-0.5", className)}
 		>
 			<i className="h-full w-[3px] rounded-[1px] bg-primary" />
 			<i className="h-full w-[3px] rounded-[1px] bg-current" />

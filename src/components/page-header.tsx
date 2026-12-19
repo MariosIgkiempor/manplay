@@ -358,7 +358,7 @@ function SleeveHeader({
 }) {
 	const tools = shows(search) || shows(badge) || shows(actions);
 	return (
-		<header className="relative shrink-0 overflow-hidden pt-3.5 pr-2 pl-4 max-sm:px-4 max-sm:pt-4 sm:-mx-[5px] sm:pl-5">
+		<header className="relative shrink-0 overflow-hidden pt-3.5 pr-2 pl-4 max-sm:px-4 max-sm:pt-4 sm:-mx-bezel sm:pl-5">
 			<div className="flex min-w-0 items-baseline gap-3 pr-24">
 				{shows(art) && <span className="flex shrink-0 self-center">{art}</span>}
 				{shows(kind) && (

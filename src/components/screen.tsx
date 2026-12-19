@@ -36,8 +36,8 @@ export function Screen({
 	return (
 		<main
 			className={cn(
-				"flex flex-col max-sm:flex-1 sm:h-full sm:min-h-0 sm:px-[5px] sm:pb-[5px]",
-				header === undefined && "sm:pt-[5px]",
+				"flex flex-col max-sm:flex-1 sm:h-full sm:min-h-0 sm:px-bezel sm:pb-bezel",
+				header === undefined && "sm:pt-bezel",
 			)}
 		>
 			{header}
@@ -56,7 +56,7 @@ export function Screen({
 			</div>
 			<FrameFooterSlot
 				onSlot={setFooter}
-				className="max-sm:sticky max-sm:bottom-[var(--phone-float,0px)] max-sm:z-20 max-sm:border-hairline max-sm:border-t max-sm:bg-well/95 max-sm:backdrop-blur-md sm:-mb-[5px] sm:px-1 sm:pb-1"
+				className="max-sm:sticky max-sm:bottom-[var(--phone-float,0px)] max-sm:z-20 max-sm:border-hairline max-sm:border-t max-sm:bg-well/95 max-sm:backdrop-blur-md sm:-mb-bezel sm:px-1 sm:pb-1"
 			/>
 		</main>
 	);
@@ -116,7 +116,7 @@ export function Group({
 				<span
 					aria-hidden="true"
 					data-side-label=""
-					className="absolute top-4 left-5 font-mono text-2xs text-primary leading-4 tracking-figure max-sm:top-[1.125rem] max-sm:left-8 max-sm:text-[0.65625rem]"
+					className="absolute top-4 left-5 font-mono text-2xs text-primary leading-4 tracking-figure max-sm:top-4.5 max-sm:left-8 max-sm:text-[0.65625rem]"
 				/>
 			)}
 			<div className="@container/group">
@@ -125,7 +125,7 @@ export function Group({
 						<div
 							className={cn(
 								"min-w-0 px-5 pb-3 @3xl/group:pb-4 max-sm:px-8 max-sm:pb-2",
-								named ? "pt-9 max-sm:pt-[1.125rem]" : "pt-4",
+								named ? "pt-9 max-sm:pt-4.5" : "pt-4",
 							)}
 						>
 							{named && (

@@ -650,7 +650,7 @@ export function PaneWell({
 		<div
 			className={cn(
 				SCREEN_WELL,
-				"mx-[5px] mb-[5px] flex min-h-0 flex-1 flex-col overflow-hidden",
+				"mx-bezel mb-bezel flex min-h-0 flex-1 flex-col overflow-hidden",
 				active && "border-primary/40",
 			)}
 		>
@@ -812,7 +812,7 @@ const SORT_COLUMNS: { key: FileSortKey; label: string; className: string; desc: 
 /** Column names that sort when clicked; clicking the sorted one flips it. */
 export function ColumnHeader({ sort, onSort }: { sort: FileSort; onSort: (s: FileSort) => void }) {
 	return (
-		<div className="flex h-7 items-center gap-2 border-b pr-3 pl-[72px] text-muted-foreground text-xs">
+		<div className="flex h-7 items-center gap-2 border-b pr-3 pl-18 text-muted-foreground text-xs">
 			{SORT_COLUMNS.map((c) => {
 				const on = sort.key === c.key;
 				const Arrow = sort.desc ? ArrowDown : ArrowUp;

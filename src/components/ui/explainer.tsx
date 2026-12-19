@@ -99,7 +99,7 @@ export function EffectList({ effects }: { effects: readonly Effect[] }) {
 						<ToneMark tone={tone} />
 						{TONES[tone].label}
 					</h3>
-					<ul className="mt-1 space-y-1 pl-[1.375rem]">
+					<ul className="mt-1 space-y-1 pl-5.5">
 						{inGroup.map((effect, index) => (
 							// Effects are fixed lists written in place; their order is their identity.
 							// biome-ignore lint/suspicious/noArrayIndexKey: see above
