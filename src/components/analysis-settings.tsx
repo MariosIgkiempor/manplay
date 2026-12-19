@@ -18,6 +18,7 @@ import {
 	type Track,
 } from "#/lib/api.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import {
 	useAnalysisFailures,
 	useAnalysisSettings,
@@ -413,7 +414,7 @@ function Failures({
 				{shown.map((f) => {
 					const id = idOf(f.path);
 					return (
-						<li key={f.path} className="flex items-center gap-3 px-5 py-2.5">
+						<li key={f.path} className={cn(PAGE_SIDES, "flex items-center gap-3 py-2.5")}>
 							<div className="min-w-0 flex-1 text-xs">
 								<div className="truncate" data-hint={f.path}>
 									{relative(f.path, root)}
@@ -474,7 +475,11 @@ function AnalysisBody({
 
 	return (
 		<div {...LIST_GROUP}>
-			<Group title="Analysis" description={<AnalysisFacts />} rowsClassName="px-5 py-4">
+			<Group
+				title="Analysis"
+				description={<AnalysisFacts />}
+				rowsClassName={cn(PAGE_SIDES, "py-4")}
+			>
 				<div {...LIST_GROUP} className="space-y-3">
 					<Meter counts={counts} running={running} progress={progress} />
 					<Figures counts={counts} failed={failures.length} />

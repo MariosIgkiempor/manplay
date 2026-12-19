@@ -32,6 +32,7 @@ import { audioUrl, type ImportGroup, type ImportTrack } from "#/lib/api.ts";
 import { clock } from "#/lib/format.ts";
 import { groupFacts, type Quality, qualityOf } from "#/lib/import-meta.ts";
 import { allKeys, type Edit, newKeys, type Placement, trackKey } from "#/lib/import-state.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import type { Modifiers } from "#/lib/selection.ts";
 import { cn } from "#/lib/utils.ts";
@@ -612,7 +613,8 @@ export function BrowserHeader() {
 			<div
 				className={cn(
 					ROW_COLUMNS,
-					"h-7 border-hairline border-b px-5 font-medium text-muted-foreground text-xs",
+					PAGE_SIDES,
+					"h-7 border-hairline border-b font-medium text-muted-foreground text-xs",
 				)}
 			>
 				<span />

@@ -438,7 +438,9 @@ export function BackupPanel({
 							<ForeignRow run={view.lastRun} onBringIn={bringIn} />
 						</Group>
 						{view.lastRun && view.lastRun.failed > 0 && (
-							<div className="border-hairline border-b px-5 py-4 [--diff-inset:1.25rem]">
+							<div
+								className={cn(PAGE_SIDES, "border-hairline border-b py-4 [--diff-inset:1.25rem]")}
+							>
 								<FailureList messages={view.lastRun.errors} total={view.lastRun.failed} />
 							</div>
 						)}

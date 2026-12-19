@@ -3,7 +3,9 @@ import { ErrorLine } from "#/components/page.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { BeatLoader } from "#/components/vinyl/states.tsx";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useAppVersion, useInstallUpdate, useUpdateCheck } from "#/lib/updater.ts";
+import { cn } from "#/lib/utils.ts";
 
 /** App version plus update check / install, backed by GitHub releases. */
 export function AppUpdate() {
@@ -43,7 +45,7 @@ export function AppUpdate() {
 				)}
 			</FieldRow>
 			{install.isError && (
-				<div className="px-5 py-3">
+				<div className={cn(PAGE_SIDES, "py-3")}>
 					<ErrorLine>{String(install.error)}</ErrorLine>
 				</div>
 			)}

@@ -1,7 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { EmptyState, ErrorState } from "#/components/page.tsx";
-import { ROWS } from "#/lib/page-layout.ts";
+import { PAGE_SIDES, ROWS } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** How long a read may take before its placeholder shows, so a quick one never flashes. */
@@ -79,7 +79,7 @@ export function ListPlaceholder({ rows = 3 }: { rows?: number }) {
 				<div
 					// biome-ignore lint/suspicious/noArrayIndexKey: identical rows; their place is their identity
 					key={i}
-					className="flex items-center gap-3 px-5 py-3.5"
+					className={cn(PAGE_SIDES, "flex items-center gap-3 py-3.5")}
 				>
 					<div className="size-9 shrink-0 rounded-lg bg-muted" />
 					<div className="min-w-0 flex-1 space-y-2">
@@ -101,7 +101,7 @@ export function SongsPlaceholder({ rows = 8 }: { rows?: number }) {
 					// biome-ignore lint/suspicious/noArrayIndexKey: identical rows; their place is their identity
 					key={i}
 					aria-hidden
-					className="flex min-h-16 items-center gap-3 px-5 py-1.5"
+					className={cn(PAGE_SIDES, "flex min-h-16 items-center gap-3 py-1.5")}
 				>
 					<div className="size-12 shrink-0 rounded-md bg-muted" />
 					<div className="min-w-0 flex-1 space-y-2">

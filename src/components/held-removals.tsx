@@ -4,6 +4,7 @@ import { useActionState } from "#/lib/action-state.ts";
 import { applyFileRemovals, type FileRemoval } from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import { useKeepFileRemovals, useRefreshFileRemovals } from "#/lib/queries.ts";
 import {
@@ -19,6 +20,7 @@ import {
 	removedBy,
 	songTitle,
 } from "#/lib/removals.ts";
+import { cn } from "#/lib/utils.ts";
 
 /** How many removed songs are listed before the rest becomes a count. */
 const REMOVALS_SHOWN = 8;
@@ -95,7 +97,7 @@ function Group({ group }: { group: RemovalGroup }) {
 	const latest = Math.max(...removals.map((removal) => removal.at));
 	const gone = keep.data?.gone ?? [];
 	return (
-		<div className="space-y-3 px-5 py-4">
+		<div className={cn(PAGE_SIDES, "space-y-3 py-4")}>
 			<div>
 				<p className="font-medium text-sm">{removalsTitle(removals)}</p>
 				<p className="text-muted-foreground text-xs">

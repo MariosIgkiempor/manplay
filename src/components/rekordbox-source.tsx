@@ -48,7 +48,10 @@ function Setup() {
 						key={step.said}
 						aria-label={step.said}
 						data-hint={step.said}
-						className="flex items-baseline gap-3 border-hairline border-b px-5 py-3 text-sm last:border-b-0"
+						className={cn(
+							PAGE_SIDES,
+							"flex items-baseline gap-3 border-hairline border-b py-3 text-sm last:border-b-0",
+						)}
 					>
 						<span className="shrink-0 font-mono text-muted-foreground text-xs tabular-nums">
 							{i + 1}
@@ -62,7 +65,7 @@ function Setup() {
 			</ol>
 			<Facts
 				label="After changing a playlist, export again and re-import it in rekordbox."
-				className="flex px-5 py-3"
+				className={cn(PAGE_SIDES, "flex py-3")}
 			>
 				<Fact tone="changed">Playlist changed? Export, then re-import</Fact>
 			</Facts>

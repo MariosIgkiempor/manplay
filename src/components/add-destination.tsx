@@ -8,6 +8,7 @@ import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { addR2Target, addSyncTarget, type Machine, tailscaleStatus } from "#/lib/api.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -151,7 +152,7 @@ export function AddTailscale({ onAdded }: { onAdded: (id: number) => void }) {
 						<RefreshCw /> Refresh
 					</Button>
 				}
-				rowsClassName="px-5 py-4"
+				rowsClassName={cn(PAGE_SIDES, "py-4")}
 			>
 				<div className="space-y-4">
 					{status.isError && <ErrorLine>{String(status.error)}</ErrorLine>}

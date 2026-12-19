@@ -59,7 +59,7 @@ function SharedLibraryRows() {
 				{({ last }, unsent) => {
 					const problem = last?.error ? describeError(last.error) : null;
 					return (
-						<div className="space-y-3 px-5 py-3">
+						<div className={cn(PAGE_SIDES, "space-y-3 py-3")}>
 							<p className="text-sm">{waitingText(unsent)}</p>
 							<div className="flex items-center justify-between gap-3">
 								<span className="text-muted-foreground text-sm">{lastSyncText(last)}</span>
@@ -131,7 +131,7 @@ function SyncPage() {
 			<SharedLibraryRows />
 			{jobs.running.size > 0 && (
 				<Group title="Running">
-					<div className="flex min-h-12 items-center px-5">
+					<div className={cn(PAGE_SIDES, "flex min-h-12 items-center")}>
 						<JobPills />
 					</div>
 				</Group>

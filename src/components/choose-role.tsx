@@ -6,7 +6,9 @@ import { RestoreLibrary } from "#/components/restore.tsx";
 import { Group } from "#/components/screen.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { type SyncTarget, targetShortName } from "#/lib/api.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useChooseBackup, useDevice, useLibraryHome, useRestore } from "#/lib/queries.ts";
+import { cn } from "#/lib/utils.ts";
 
 function Use({
 	icon,
@@ -28,7 +30,10 @@ function Use({
 			type="button"
 			disabled={disabled}
 			onClick={onClick}
-			className="flex w-full items-center gap-3 px-5 py-3.5 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 disabled:opacity-50"
+			className={cn(
+				PAGE_SIDES,
+				"flex w-full items-center gap-3 py-3.5 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 disabled:opacity-50",
+			)}
 		>
 			<span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary [&_svg]:size-4">
 				{icon}
@@ -121,7 +126,9 @@ export function ChooseRole({
 					onClick={() => setRestoring(true)}
 				/>
 			)}
-			{backUp.isError && <ErrorLine className="px-5 py-3">{String(backUp.error)}</ErrorLine>}
+			{backUp.isError && (
+				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(backUp.error)}</ErrorLine>
+			)}
 		</Group>
 	);
 }

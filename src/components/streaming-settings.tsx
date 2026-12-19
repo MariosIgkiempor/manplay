@@ -5,7 +5,9 @@ import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Select, type SelectOption } from "#/components/ui/select.tsx";
 import { GB, type NewSongs, newSongsSchema } from "#/lib/api.ts";
 import { formatBytes } from "#/lib/format.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useDevice, useNewSharedSongs, useStreamCache } from "#/lib/queries.ts";
+import { cn } from "#/lib/utils.ts";
 
 const NEW_SONGS: readonly SelectOption[] = [
 	{
@@ -83,7 +85,7 @@ export function StreamingSettings() {
 					Empty cache
 				</ConfirmButton>
 			</FieldRow>
-			{error && <ErrorLine className="px-5 py-3">{String(error)}</ErrorLine>}
+			{error && <ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(error)}</ErrorLine>}
 		</Group>
 	);
 }

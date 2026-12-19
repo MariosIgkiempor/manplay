@@ -17,6 +17,7 @@ import { type ImportFolder, type ImportFolderId, importActivitySource } from "#/
 import { activityEntries } from "#/lib/history.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
 import { countNew } from "#/lib/import-state.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useActivity } from "#/lib/queries.ts";
 import {
 	useImport,
@@ -25,6 +26,7 @@ import {
 	useRemoveImportFolder,
 	useUpdateImportFolder,
 } from "#/lib/use-import.ts";
+import { cn } from "#/lib/utils.ts";
 
 /** How a folder's songs come in, in a few words. */
 function howLine(f: ImportFolder): string {
@@ -213,8 +215,12 @@ export function ImportFolderSettings({ folder }: { folder: ImportFolder }) {
 					Remove
 				</ConfirmButton>
 			</FieldRow>
-			{update.isError && <ErrorLine className="px-5 py-3">{String(update.error)}</ErrorLine>}
-			{remove.isError && <ErrorLine className="px-5 py-3">{String(remove.error)}</ErrorLine>}
+			{update.isError && (
+				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(update.error)}</ErrorLine>
+			)}
+			{remove.isError && (
+				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(remove.error)}</ErrorLine>
+			)}
 		</>
 	);
 }

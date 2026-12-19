@@ -30,6 +30,7 @@ import {
 	targetShortName,
 } from "#/lib/api.ts";
 import { formatBytes } from "#/lib/format.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import {
 	useBackup,
@@ -144,7 +145,7 @@ export function RestoreProgress({ view }: { view: RestoreView }) {
 					<RestoreButtons state={state} />
 				</FieldRow>
 				{state.kind === "downloading" && (
-					<div className="space-y-1.5 px-5 py-3">
+					<div className={cn(PAGE_SIDES, "space-y-1.5 py-3")}>
 						<ProgressBar done={state.done} total={state.total} className="w-full" />
 						<p className="truncate text-muted-foreground text-xs">
 							{state.current.split("/").at(-1) || "Comparing what is here already"}
@@ -156,7 +157,7 @@ export function RestoreProgress({ view }: { view: RestoreView }) {
 				)}
 			</Group>
 			{state.kind === "waitingForRestart" && state.counts.failed > 0 && (
-				<div className="border-hairline border-b px-5 py-4 [--diff-inset:1.25rem]">
+				<div className={cn(PAGE_SIDES, "border-hairline border-b py-4 [--diff-inset:1.25rem]")}>
 					<FailureList messages={state.counts.errors} total={state.counts.failed} />
 				</div>
 			)}
@@ -265,7 +266,7 @@ function RestoreForm({
 				</Button>
 			</FieldRow>
 			{hasLibrary && (
-				<div className="px-5 py-3">
+				<div className={cn(PAGE_SIDES, "py-3")}>
 					<RestoreFacts />
 				</div>
 			)}
@@ -372,7 +373,7 @@ function AsideRow({ target, song }: { target: SyncTarget; song: Aside }) {
 	);
 	const { file, folder } = asideName(song);
 	return (
-		<li className="flex items-center gap-3 px-5 py-2.5">
+		<li className={cn(PAGE_SIDES, "flex items-center gap-3 py-2.5")}>
 			<span className="min-w-0 flex-1">
 				<span className="block truncate text-sm">{file}</span>
 				<span className="block truncate text-muted-foreground text-xs">
@@ -446,7 +447,7 @@ function AsideSongs({ target }: { target: SyncTarget }) {
 							))}
 						</ul>
 						{found.length > ASIDE_SHOWN && (
-							<p className="px-5 py-2.5 text-muted-foreground text-xs">
+							<p className={cn(PAGE_SIDES, "py-2.5 text-muted-foreground text-xs")}>
 								{(found.length - ASIDE_SHOWN).toLocaleString()} more. Search to find them.
 							</p>
 						)}

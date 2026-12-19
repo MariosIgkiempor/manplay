@@ -291,7 +291,7 @@ function Lines({ entries }: { entries: readonly EditHistoryEntry[] }) {
 
 function GroupRow({ group, layout }: { group: EditGroup; layout: HistoryLayout }) {
 	return (
-		<div className={cn("space-y-2 py-3", layout === "page" ? "px-5" : "px-4")}>
+		<div className={cn("space-y-2 py-3", layout === "page" ? PAGE_SIDES : "px-4")}>
 			<GroupHeading group={group} layout={layout} />
 			{layout === "song" ? <Lines entries={group.entries} /> : <Blocks entries={group.entries} />}
 		</div>

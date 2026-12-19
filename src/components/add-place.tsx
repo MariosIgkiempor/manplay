@@ -4,9 +4,11 @@ import type { ReactNode } from "react";
 import { AddR2, AddTailscale } from "#/components/add-destination.tsx";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
 import { removeSyncTarget } from "#/lib/api.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import type { DestinationService } from "#/lib/places.ts";
 import { useSyncTargets } from "#/lib/queries.ts";
 import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
+import { cn } from "#/lib/utils.ts";
 
 /** The services a Remote Library or a Backup can be kept on. */
 export const SERVICES: Record<DestinationService, { brand: Brand; title: string; what: string }> = {
@@ -42,7 +44,10 @@ export function PlaceOptionRow({
 				type="button"
 				onClick={onPick}
 				{...(tour === undefined ? {} : tourTarget(tour))}
-				className="flex w-full items-center gap-3 px-5 py-3 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40"
+				className={cn(
+					PAGE_SIDES,
+					"flex w-full items-center gap-3 py-3 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40",
+				)}
 			>
 				{mark}
 				<span className="min-w-0 flex-1">

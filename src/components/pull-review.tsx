@@ -110,7 +110,7 @@ function PullResult({ outcome: r, onDone }: { outcome: PullOutcome; onDone: () =
 				/>
 			</div>
 			{r.failedTotal > 0 && (
-				<div className="border-hairline border-y px-5 py-4 [--diff-inset:1.25rem]">
+				<div className={cn(PAGE_SIDES, "border-hairline border-y py-4 [--diff-inset:1.25rem]")}>
 					<FailureList messages={r.failed} total={r.failedTotal} />
 				</div>
 			)}
