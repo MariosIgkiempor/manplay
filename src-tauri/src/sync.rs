@@ -374,6 +374,18 @@ impl<'a> Backend<'a> {
         }
     }
 
+    async fn get_part(
+        &self,
+        src: &[String],
+        start: u64,
+        len: u64,
+    ) -> Result<Option<webdav::Part>, Error> {
+        match self {
+            Self::Dav(c) => webdav::get_part(c, src, start, len).await,
+            Self::R2(c, r) => r.get_part(c, src, start, len).await,
+        }
+    }
+
     async fn get_range(&self, src: &[String], start: u64, len: u64) -> Result<Vec<u8>, Error> {
         match self {
             Self::Dav(c) => webdav::get_range(c, src, start, len).await,
@@ -3763,6 +3775,24 @@ pub async fn read_remote_range(
         .collect();
     Backend::for_target(client, target)?
         .get_range(&path, start, len)
+        .await
+}
+
+/// At most `len` bytes of one destination file starting at `start`, for streaming playback, with
+/// the file's size; `None` when the file ends before `start`.
+pub async fn read_remote_part(
+    client: &Client,
+    target: &SyncTarget,
+    rel: &[String],
+    start: u64,
+    len: u64,
+) -> Result<Option<webdav::Part>, Error> {
+    let path: Vec<String> = base_of(target)
+        .into_iter()
+        .chain(rel.iter().cloned())
+        .collect();
+    Backend::for_target(client, target)?
+        .get_part(&path, start, len)
         .await
 }
 

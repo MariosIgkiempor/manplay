@@ -535,6 +535,28 @@ impl R2 {
         Ok(out)
     }
 
+    /// Reads at most `len` bytes starting at `start`, fewer where the object ends: `None` when it
+    /// ends before `start`.
+    pub async fn get_part(
+        &self,
+        client: &Client,
+        key: &[String],
+        start: u64,
+        len: u64,
+    ) -> Result<Option<crate::webdav::Part>, Error> {
+        let end = start + len.saturating_sub(1);
+        let resp = self
+            .request(client, &Method::GET, key)
+            .header(header::RANGE, format!("bytes={start}-{end}"))
+            .send()
+            .await?;
+        match resp.status() {
+            StatusCode::PARTIAL_CONTENT => Ok(Some(crate::webdav::part_of(resp).await?)),
+            StatusCode::RANGE_NOT_SATISFIABLE => Ok(None),
+            s => Err(Error::Msg(format!("r2 range read {s}"))),
+        }
+    }
+
     /// Reads `len` bytes starting at `start`.
     pub async fn get_range(
         &self,
@@ -543,16 +565,10 @@ impl R2 {
         start: u64,
         len: u64,
     ) -> Result<Vec<u8>, Error> {
-        let end = start + len.saturating_sub(1);
-        let resp = self
-            .request(client, &Method::GET, key)
-            .header(header::RANGE, format!("bytes={start}-{end}"))
-            .send()
-            .await?;
-        if resp.status() != StatusCode::PARTIAL_CONTENT {
-            return Err(Error::Msg(format!("r2 range read {}", resp.status())));
-        }
-        Ok(resp.bytes().await?.to_vec())
+        self.get_part(client, key, start, len)
+            .await?
+            .map(|part| part.bytes)
+            .ok_or_else(|| Error::Msg("r2 range read past the end".to_owned()))
     }
 
     /// Downloads an object to `dest`.

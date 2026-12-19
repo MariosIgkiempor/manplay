@@ -265,6 +265,25 @@ mod native {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
             let player = app.state::<Player>();
+            // The playing song comes down whole first: a second download at the same time would
+            // take half the link from the song the player is waiting on.
+            let current = player
+                .with_queue(|q| q.current().cloned())
+                .unwrap_or_default();
+            if let Some(current) = current.filter(|e| e.song.file_state == FileState::Streamed) {
+                if let Err(e) = crate::download_to_play(&app, current.song.id).await {
+                    log::info!("could not fetch the playing song: {e}");
+                }
+                // Another song started meanwhile, and readies its own next one.
+                if player
+                    .with_queue(|q| q.current().map(|e| e.key))
+                    .ok()
+                    .flatten()
+                    != Some(current.key)
+                {
+                    return;
+                }
+            }
             let following = |player: &Player| {
                 player
                     .with_queue(|q| q.following().cloned())

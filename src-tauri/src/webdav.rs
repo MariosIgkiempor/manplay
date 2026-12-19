@@ -176,6 +176,58 @@ pub async fn get(client: &Client, segments: &[String], dest: &Path) -> Result<()
     Ok(())
 }
 
+/// Bytes read from a file with a `Range` header, and where they sit in it.
+#[derive(Debug)]
+pub struct Part {
+    pub bytes: Vec<u8>,
+    /// Where the first byte is in the file.
+    pub start: u64,
+    /// How many bytes the whole file has.
+    pub total: u64,
+}
+
+/// What a `206` answer carries, placed by its `Content-Range: bytes <start>-<end>/<total>`.
+pub(crate) async fn part_of(resp: reqwest::Response) -> Result<Part, Error> {
+    let (start, total) = resp
+        .headers()
+        .get(header::CONTENT_RANGE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| {
+            let (span, total) = v.strip_prefix("bytes ")?.split_once('/')?;
+            Some((span.split_once('-')?.0.parse().ok()?, total.parse().ok()?))
+        })
+        .ok_or_else(|| Error::Msg("a range read came back without its place".to_owned()))?;
+    Ok(Part {
+        bytes: resp.bytes().await?.to_vec(),
+        start,
+        total,
+    })
+}
+
+/// Reads at most `len` bytes starting at `start`, fewer where the file ends: `None` when it ends
+/// before `start`. One request, with no need to know the file's size first.
+pub async fn get_part(
+    client: &Client,
+    segments: &[String],
+    start: u64,
+    len: u64,
+) -> Result<Option<Part>, Error> {
+    let end = start + len.saturating_sub(1);
+    let resp = client
+        .get(url(segments))
+        .header(header::RANGE, format!("bytes={start}-{end}"))
+        .send()
+        .await?;
+    match resp.status() {
+        StatusCode::PARTIAL_CONTENT => Ok(Some(part_of(resp).await?)),
+        StatusCode::RANGE_NOT_SATISFIABLE => Ok(None),
+        // A 200 means the server ignored the range and would send the whole file.
+        s => Err(Error::Msg(format!(
+            "webdav range read {s} (server may not support ranges)"
+        ))),
+    }
+}
+
 /// Reads `len` bytes starting at `start`.
 pub async fn get_range(
     client: &Client,
@@ -183,20 +235,10 @@ pub async fn get_range(
     start: u64,
     len: u64,
 ) -> Result<Vec<u8>, Error> {
-    let end = start + len.saturating_sub(1);
-    let resp = client
-        .get(url(segments))
-        .header(header::RANGE, format!("bytes={start}-{end}"))
-        .send()
-        .await?;
-    // A 200 means the server ignored the range and would send the whole file.
-    if resp.status() != StatusCode::PARTIAL_CONTENT {
-        return Err(Error::Msg(format!(
-            "webdav range read {} (server may not support ranges)",
-            resp.status()
-        )));
-    }
-    Ok(resp.bytes().await?.to_vec())
+    get_part(client, segments, start, len)
+        .await?
+        .map(|part| part.bytes)
+        .ok_or_else(|| Error::Msg("webdav range read past the end".to_owned()))
 }
 
 /// Size of the remote file, or `None` if it does not exist.
