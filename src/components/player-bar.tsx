@@ -9,9 +9,15 @@ import {
 	Volume2,
 	VolumeX,
 } from "lucide-react";
-import { type CSSProperties, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	type ReactNode,
+	type RefObject,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { AddToPlaylistMenu } from "#/components/add-to-playlist-menu.tsx";
-import { AlbumArt } from "#/components/album-art.tsx";
 import { ArtistLinks } from "#/components/artist-links.tsx";
 import { DeckEditor } from "#/components/grid-editor.tsx";
 import { Marquee } from "#/components/marquee.tsx";
@@ -20,6 +26,8 @@ import { TaggingStrip } from "#/components/tagging-strip.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
 import { UpNext } from "#/components/up-next.tsx";
+import { Disc } from "#/components/vinyl/disc.tsx";
+import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { WaveformSeek } from "#/components/waveform.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { usePlayer, usePlayerTime } from "#/context/player-context.ts";
@@ -33,8 +41,8 @@ import {
 	GROW_OPENER_ATTRIBUTE,
 } from "#/lib/grow-card.ts";
 import { LEAVE_MOTION, popMotion, reducedMotion } from "#/lib/motion.ts";
-import { camelot, formatBpm, keyName } from "#/lib/musical-key.ts";
-import { DECK_COLUMNS } from "#/lib/page-layout.ts";
+import { formatBpm } from "#/lib/musical-key.ts";
+import { DECK_COLUMNS, SCREEN_FRAME } from "#/lib/page-layout.ts";
 import { NOW_PLAYING_ATTRIBUTE } from "#/lib/playing-picker.ts";
 import { useTrackCues, useTracks } from "#/lib/queries.ts";
 import { useShortcut, useShortcutHint } from "#/lib/use-shortcuts.ts";
@@ -42,37 +50,47 @@ import { useTrackAnalysis } from "#/lib/use-track-analysis.ts";
 import { setWaveformShown, useWaveformShown } from "#/lib/use-waveform-shown.ts";
 import { cn } from "#/lib/utils.ts";
 
+/** A figure on the deck: large and mono, with a small mono caption under it. */
+function Readout({
+	caption,
+	hint,
+	children,
+}: {
+	caption: ReactNode;
+	hint?: string;
+	children: ReactNode;
+}) {
+	return (
+		<div className="shrink-0 text-right" data-hint={hint}>
+			<div className="font-mono font-semibold text-[1.0625rem] tabular-nums leading-none">
+				{children}
+			</div>
+			<div className="mt-1 font-mono text-[0.59375rem] text-muted-foreground uppercase tabular-nums tracking-[0.12em]">
+				{caption}
+			</div>
+		</div>
+	);
+}
+
 /** BPM and key of the playing song, the two figures a DJ checks before mixing it. */
 function TempoKey({ track }: { track: Track }) {
-	const bpm = track.bpm === null ? "" : formatBpm(track.bpm);
-	const key = track.key === null ? "" : (camelot(track.key) ?? track.key);
-	if (bpm === "" && key === "") {
-		return null;
-	}
 	return (
-		<div className="mr-3 flex items-baseline gap-3 text-xs tabular-nums">
-			{bpm !== "" && (
-				<span>
-					<span className="font-semibold text-foreground text-sm">{bpm}</span>{" "}
-					<span className="text-muted-foreground">BPM</span>
-				</span>
+		<>
+			{track.bpm !== null && <Readout caption="BPM">{formatBpm(track.bpm)}</Readout>}
+			{track.key !== null && (
+				<Readout caption="Key">
+					<KeyChip musicalKey={track.key} className="align-top" />
+				</Readout>
 			)}
-			{key !== "" && (
-				<span
-					data-hint={keyName(track.key ?? "") ?? "Key"}
-					className="font-semibold text-primary text-sm"
-				>
-					{key}
-				</span>
-			)}
-		</div>
+		</>
 	);
 }
 
 const NO_CUES: readonly Cue[] = [];
 
 /**
- * Cover, title and artist of the playing song, as wide as the sidebar above it. Names too long for
+ * The playing song's record, turning while it plays with the cover as its label, then its title
+ * and artist, as wide as the sidebar above it. Names too long for
  * it scroll round. The title opens the song and the artist the artist; a right-click offers the
  * same menu as a song in any list, stepping through the queue.
  */
@@ -87,7 +105,7 @@ function NowPlaying({ track, error }: { track: Track; error: string | null }) {
 					{...{ [NOW_PLAYING_ATTRIBUTE]: "", [GROW_CELL_ATTRIBUTE]: "" }}
 				>
 					<span className="block shrink-0" {...{ [GROW_FROM_ATTRIBUTE]: "" }}>
-						<AlbumArt trackId={track.id} className="size-10 rounded-md" />
+						<Disc label={{ cover: track.id }} spin={p.playing} className="size-12" />
 					</span>
 					<div className="min-w-0 flex-1">
 						<Marquee>
@@ -167,18 +185,16 @@ export function CueButton({ cue }: { cue: Cue }) {
 	);
 }
 
-/** Time left, a little quieter, then the song's length: what a DJ reads to time the next mix. */
+/** Time left, with the song's length under it: what a DJ reads to time the next mix. */
 function TimeLeft() {
 	const p = usePlayer();
 	const time = usePlayerTime();
 	const duration = Number.isFinite(p.duration) && p.duration > 0 ? p.duration : 0;
 	const left = Math.max(0, duration - time);
 	return (
-		<span className="shrink-0 text-xs tabular-nums" data-hint="Time left / length">
-			<span className="text-muted-foreground">−{clock(left)}</span>
-			<span className="text-muted-foreground/60"> / </span>
-			<span className="text-foreground">{clock(duration)}</span>
-		</span>
+		<Readout caption={clock(duration)} hint="Time left / length">
+			−{clock(left)}
+		</Readout>
 	);
 }
 
@@ -283,8 +299,9 @@ function usePlayerPresence(open: boolean, bar: RefObject<HTMLElement | null>): b
 
 /**
  * The player, below the pages. It slides up when a song starts and away when the queue runs out;
- * pausing keeps it. The song column lines up with the sidebar, the buttons follow it on the left,
- * and the song's waveform takes the rest of the width.
+ * pausing keeps it. The song column lines up with the sidebar. The deck beside it is a frame under
+ * the page's: the buttons on the left, the song's waveform with its hot cues, then BPM, key, time
+ * and volume.
  */
 export function PlayerBar() {
 	const p = usePlayer();
@@ -322,12 +339,21 @@ export function PlayerBar() {
 						{shown && <NowPlaying track={shown} error={p.error} />}
 					</div>
 
-					{/* The transport, then the song's timeline: its waveform once analysed. */}
-					<div className="flex min-w-0 items-center gap-3 pr-4">
-						<Transport mainCue={mainCue} waveform={waveform} onWaveform={setWaveformShown} />
-						<SeekBar analysis={analysis} cues={cues} />
-						<TimeLeft />
-						<VolumeAndTempo track={shown} open={open} />
+					{/* The transport, the song's timeline (its waveform once analysed) and the readouts, */}
+					{/* on a frame that lines up with the page's frame above it. */}
+					<div className="h-full min-w-0 pr-2 pb-2">
+						<div
+							className={cn(
+								SCREEN_FRAME,
+								"flex h-full min-w-0 items-center gap-3.5 rounded-xl px-3",
+							)}
+						>
+							<Transport mainCue={mainCue} waveform={waveform} onWaveform={setWaveformShown} />
+							<SeekBar analysis={analysis} cues={cues} />
+							{shown && <TempoKey track={shown} />}
+							<TimeLeft />
+							<Volume open={open} />
+						</div>
 					</div>
 				</div>
 			</footer>
@@ -335,14 +361,13 @@ export function PlayerBar() {
 	);
 }
 
-/** The song's BPM and key, then the volume and what plays next, at the bar's right end. */
-function VolumeAndTempo({ track, open }: { track: Track | null; open: boolean }) {
+/** The volume and what plays next, at the deck's right end. */
+function Volume({ open }: { open: boolean }) {
 	const p = usePlayer();
 	const muteHint = useShortcutHint("mute", p.muted ? "Unmute" : "Mute");
 	const shownVolume = p.muted ? 0 : p.volume;
 	return (
-		<div className="flex shrink-0 items-center justify-end gap-1 pl-3">
-			{track && <TempoKey track={track} />}
+		<div className="flex shrink-0 items-center gap-1 pl-1">
 			<Button
 				variant="ghost"
 				size="icon-sm"
@@ -357,7 +382,7 @@ function VolumeAndTempo({ track, open }: { track: Track | null; open: boolean })
 			<input
 				type="range"
 				aria-label="Volume"
-				className="slider mr-1 w-24"
+				className="slider mr-1 w-20"
 				style={{ "--fill": shownVolume } as CSSProperties}
 				min={0}
 				max={1}
@@ -421,7 +446,7 @@ export function SeekBar({
 				onSeek={p.seek}
 				cues={cues}
 				quiet
-				className="h-7 min-w-0"
+				className="h-9 min-w-0"
 			/>
 		);
 	}
