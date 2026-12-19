@@ -1,9 +1,10 @@
 import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
-import { ImagePlus, LoaderCircle } from "lucide-react";
+import { ImagePlus } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type CoverAlbum, CoverCard } from "#/components/cover-card.tsx";
 import { SaveState } from "#/components/save-state.tsx";
 import { PopoverPopup } from "#/components/ui/popup.tsx";
+import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { bumpArt } from "#/lib/art-version.ts";
 import { COVER_TYPES } from "#/lib/cover-choice.ts";
 import { isPickOpen } from "#/lib/file-picker.ts";
@@ -148,7 +149,7 @@ export function CoverPicker({
 								: "opacity-0 group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100",
 						)}
 					>
-						{busy ? <LoaderCircle className="animate-spin" /> : <ImagePlus />}
+						{busy ? <BeatLoader /> : <ImagePlus />}
 					</span>
 				</PopoverTrigger>
 				{/* Centred on the cover and grown out from its middle, so the cover itself seems to grow. */}

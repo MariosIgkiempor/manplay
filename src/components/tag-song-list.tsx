@@ -5,8 +5,10 @@ import { SelectableTrackList, type useSongSort } from "#/components/selectable-t
 import { Button } from "#/components/ui/button.tsx";
 import { useUndo } from "#/context/undo-context.ts";
 import type { Track } from "#/lib/api.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import type { TagReach } from "#/lib/tag-tree.ts";
 import { TAG_REFRESH, untagTracksUndoable } from "#/lib/use-tag-tracks.ts";
+import { cn } from "#/lib/utils.ts";
 
 /** The tag's songs, each of which can be taken out of the tag. */
 export function TagSongList({
@@ -37,7 +39,9 @@ export function TagSongList({
 	});
 	return (
 		<>
-			{untag.isError && <ErrorLine>{String(untag.error)}</ErrorLine>}
+			{untag.isError && (
+				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(untag.error)}</ErrorLine>
+			)}
 			<SelectableTrackList
 				tracks={tagged}
 				sort={sort.sort}

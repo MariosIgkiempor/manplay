@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { ProgressBar } from "#/components/progress-pill.tsx";
 import { compareText } from "#/lib/compare-text.ts";
-import { WELL } from "#/lib/page-layout.ts";
 
 /** The look of one kind of change in a diff: add, change, move or remove. */
 export type Tone = "add" | "change" | "move" | "remove";
@@ -178,7 +177,7 @@ export function DiffRow({
 }) {
 	return (
 		<label
-			className={`${GRID} cursor-pointer py-1.5 text-sm transition-opacity hover:bg-muted/40 has-disabled:cursor-default ${picked ? "" : "opacity-45"}`}
+			className={`${GRID} cursor-pointer py-1.5 text-sm transition-opacity hover:bg-muted/50 has-disabled:cursor-default ${picked ? "" : "opacity-45"}`}
 		>
 			<input
 				type="checkbox"
@@ -223,7 +222,10 @@ function FolderPath({ dir }: { dir: string }) {
 	);
 }
 
-/** A folder's changes under a header with the folder path, its counts and a select-all checkbox. */
+/**
+ * A folder's changes under a header with the folder path, its counts and a select-all checkbox,
+ * full width. The header stays at the top of the well while its rows scroll under it.
+ */
 export function DiffHunk({
 	dir,
 	total,
@@ -231,7 +233,6 @@ export function DiffHunk({
 	onToggleAll,
 	tallies,
 	disabled,
-	flush,
 	children,
 }: {
 	dir: string;
@@ -240,15 +241,13 @@ export function DiffHunk({
 	onToggleAll: (on: boolean) => void;
 	tallies: readonly { tone: Tone; count: number }[];
 	disabled?: boolean;
-	/** Runs edge to edge: no card around the folder, just rules above and below. */
-	flush?: boolean;
 	children: ReactNode;
 }) {
 	const shown = tallies.filter((t) => t.count > 0);
 	return (
-		<section className={flush ? "border-b last:border-b-0" : `${WELL} overflow-clip`}>
+		<section className="border-hairline border-b last:border-b-0">
 			<label
-				className={`${GRID} sticky top-[calc(var(--sync-top,-1rem)+var(--sync-head,0rem))] z-10 cursor-pointer border-b bg-card py-2 text-sm has-disabled:cursor-default`}
+				className={`${GRID} sticky top-0 z-10 cursor-pointer border-hairline border-b bg-well py-2 text-sm has-disabled:cursor-default`}
 			>
 				<input
 					type="checkbox"
@@ -275,7 +274,7 @@ export function DiffHunk({
 					))}
 				</span>
 			</label>
-			<div className="divide-y divide-border/60">{children}</div>
+			<div className="divide-y divide-hairline">{children}</div>
 		</section>
 	);
 }

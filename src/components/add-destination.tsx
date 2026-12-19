@@ -3,12 +3,13 @@ import { Monitor, RefreshCw, Smartphone } from "lucide-react";
 import { useId, useState } from "react";
 import { FolderBrowser } from "#/components/folder-browser.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
-import { ErrorLine, SectionHeading } from "#/components/page.tsx";
+import { ErrorLine } from "#/components/page.tsx";
+import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { addR2Target, addSyncTarget, type Machine, tailscaleStatus } from "#/lib/api.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
-import { typeScale } from "#/lib/type-scale.ts";
 import { cn } from "#/lib/utils.ts";
 
 function MachineButton({
@@ -75,18 +76,14 @@ export function AddR2({ onAdded }: { onAdded: (id: number) => void }) {
 	return (
 		<form
 			id={formId}
-			className="max-w-lg space-y-4"
 			onSubmit={(e) => {
 				e.preventDefault();
 				add.mutate(form);
 			}}
 		>
-			<div className="space-y-4">
+			<Group title="Bucket">
 				{R2_FIELDS.map(([key, label, type, hint]) => (
-					<div key={key} className="space-y-1.5 text-sm">
-						<label htmlFor={`r2-${key}`} className={typeScale.label}>
-							{label}
-						</label>
+					<FieldRow key={key} label={label} description={hint} htmlFor={`r2-${key}`}>
 						<Input
 							id={`r2-${key}`}
 							type={type}
@@ -96,10 +93,9 @@ export function AddR2({ onAdded }: { onAdded: (id: number) => void }) {
 							spellCheck={false}
 							className="h-9"
 						/>
-						{hint && <p className="text-muted-foreground text-xs">{hint}</p>}
-					</div>
+					</FieldRow>
 				))}
-			</div>
+			</Group>
 			{/* Pinned to the page's foot, outside the <form>: the button names its form. */}
 			<FormFooter status={add.isError ? String(add.error) : undefined} warn>
 				<Button
@@ -143,8 +139,8 @@ export function AddTailscale({ onAdded }: { onAdded: (id: number) => void }) {
 	};
 
 	return (
-		<div className="space-y-4">
-			<SectionHeading
+		<>
+			<Group
 				title={tailnet ? `Machines on ${tailnet}` : "Machines"}
 				action={
 					<Button
@@ -156,24 +152,28 @@ export function AddTailscale({ onAdded }: { onAdded: (id: number) => void }) {
 						<RefreshCw /> Refresh
 					</Button>
 				}
-			/>
-			{status.isError && <ErrorLine>{String(status.error)}</ErrorLine>}
-			<div className="grid grid-cols-2 gap-2">
-				{status.data?.machines.map((m) => (
-					<MachineButton
-						key={m.name}
-						machine={m}
-						active={machine === m.name}
-						onClick={() => {
-							setMachine(m.name);
-							setPath([]);
-						}}
-					/>
-				))}
-			</div>
-			{tailnet !== undefined && machine !== null && (
-				<FolderBrowser tailnet={tailnet} machine={machine} path={path} setPath={setPath} />
-			)}
+				rowsClassName={cn(PAGE_SIDES, "py-4")}
+			>
+				<div className="space-y-4">
+					{status.isError && <ErrorLine>{String(status.error)}</ErrorLine>}
+					<div className="grid grid-cols-2 gap-2">
+						{status.data?.machines.map((m) => (
+							<MachineButton
+								key={m.name}
+								machine={m}
+								active={machine === m.name}
+								onClick={() => {
+									setMachine(m.name);
+									setPath([]);
+								}}
+							/>
+						))}
+					</div>
+					{tailnet !== undefined && machine !== null && (
+						<FolderBrowser tailnet={tailnet} machine={machine} path={path} setPath={setPath} />
+					)}
+				</div>
+			</Group>
 			<FormFooter
 				status={add.isError ? String(add.error) : pickedLine(machine, path)}
 				warn={add.isError}
@@ -186,7 +186,7 @@ export function AddTailscale({ onAdded }: { onAdded: (id: number) => void }) {
 					{add.isPending ? "Adding…" : "Use this folder"}
 				</Button>
 			</FormFooter>
-		</div>
+		</>
 	);
 }
 

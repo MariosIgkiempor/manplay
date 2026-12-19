@@ -13,4 +13,4 @@ __unconfig*
 todos.json
 
 src-tauri/target
-src-tauri/gen
+src-tauri/gen/android

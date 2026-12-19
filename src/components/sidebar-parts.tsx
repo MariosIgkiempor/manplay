@@ -11,6 +11,7 @@ import {
 } from "#/components/sidebar-row.ts";
 import { type DropZone, useDropZone } from "#/lib/drag-drop.ts";
 import { compactCount } from "#/lib/format.ts";
+import { typeScale } from "#/lib/type-scale.ts";
 import { cn } from "#/lib/utils.ts";
 
 const NO_ZONE: DropZone = {};
@@ -92,12 +93,12 @@ export function GroupHeading({
 	);
 }
 
-/** The right end of a sidebar row's text: its count or state, in small figures. */
+/** The right end of a sidebar row's text: its count or state, in small mono figures. */
 export function RowTrailing({ children, className }: { children: ReactNode; className?: string }) {
 	return (
 		<span
 			className={cn(
-				"ml-auto flex h-4 shrink-0 items-center gap-1.5 pl-2 text-[11px] tabular-nums",
+				"ml-auto flex h-4 shrink-0 items-center gap-1.5 pl-2 font-mono text-2xs tabular-nums",
 				className,
 			)}
 		>
@@ -115,11 +116,14 @@ export function RowCount({ n, className }: { n: number; className?: string }) {
 	);
 }
 
-/** A sidebar section's heading, with an optional action (e.g. +) lined up with the row ends. */
+/**
+ * A sidebar section's heading in mono small capitals, with an optional action (e.g. +) lined up
+ * with the row ends.
+ */
 export function SectionLabel({ children, action }: { children: string; action?: ReactNode }) {
 	return (
 		<div className="flex items-center justify-between pt-1 pr-1 pb-1 pl-5">
-			<span className="font-medium text-muted-foreground/70 text-xs">{children}</span>
+			<span className={typeScale.eyebrow}>{children}</span>
 			{action}
 		</div>
 	);

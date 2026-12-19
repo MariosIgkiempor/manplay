@@ -1,13 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
-import { ListMusic, Send } from "lucide-react";
+import { Send } from "lucide-react";
 import { useState } from "react";
-import { SettingLabel } from "#/components/destination-header.tsx";
 import { type ChooserTab, ExportChooser } from "#/components/export-chooser.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
 import { EmptyLine, ErrorLine } from "#/components/page.tsx";
 import { MutationErrors } from "#/components/path-setting.tsx";
-import { SettingRow } from "#/components/setting-row.tsx";
+import { FieldRow } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
 import {
@@ -19,7 +18,7 @@ import {
 	type Tag,
 } from "#/lib/api.ts";
 import { EMPTY_SELECTION, plural } from "#/lib/export-selection.ts";
-import { WELL_ROWS } from "#/lib/page-layout.ts";
+import { ROWS } from "#/lib/page-layout.ts";
 import { useJellyfinDestinations } from "#/lib/queries.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
 
@@ -55,7 +54,7 @@ function OnServer({ targetId }: { targetId: number }) {
 		return <EmptyLine className="px-0">No playlists in Jellyfin yet</EmptyLine>;
 	}
 	return (
-		<ul className={`${WELL_ROWS} px-4`}>
+		<ul className={`${ROWS} px-4`}>
 			{playlists.data.map((p) => (
 				<li key={p.name} className="flex justify-between gap-3 py-2 text-sm">
 					<span className="truncate">{p.name}</span>
@@ -130,18 +129,14 @@ export function JellyfinPlaylistsRow({ targetId }: { targetId: number }) {
 		destinations.data?.find((d) => d.targetId === targetId)?.selection ?? EMPTY_SELECTION;
 	const count = useChosenCount(saved);
 	return (
-		<SettingRow
-			label={
-				<SettingLabel
-					icon={<ListMusic />}
-					title="Playlists"
-					hint={
-						count === 0
-							? "None chosen: pick here or from a playlist's ⋯"
-							: `${plural(count, "playlist")} chosen: change here or from a playlist's ⋯`
-					}
-				/>
+		<FieldRow
+			label="Playlists"
+			description={
+				count === 0
+					? "None chosen: pick here or from a playlist's ⋯"
+					: `${plural(count, "playlist")} chosen: change here or from a playlist's ⋯`
 			}
+			align="center"
 		>
 			{/* The step grows out of its button and floats over the settings; nothing moves. */}
 			<Popover open={open} onOpenChange={setOpen}>
@@ -156,6 +151,6 @@ export function JellyfinPlaylistsRow({ targetId }: { targetId: number }) {
 					</div>
 				</GrowPopup>
 			</Popover>
-		</SettingRow>
+		</FieldRow>
 	);
 }

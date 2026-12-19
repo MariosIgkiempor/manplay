@@ -9,8 +9,7 @@ import {
 	type TagReachChoice,
 	TagTree,
 } from "#/components/check-list.tsx";
-import { FrameSection } from "#/components/frame.tsx";
-import { EmptyLine, ErrorLine } from "#/components/page.tsx";
+import { EmptyLine, ErrorLine, Section } from "#/components/page.tsx";
 import { SmartPicker } from "#/components/smart-playlists.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
@@ -181,8 +180,8 @@ export function HeldPlaylists({
 	return (
 		<div className="space-y-4">
 			{[...groups].map(([folder, lists]) => (
-				<FrameSection key={folder} title={folder} count={lists.length}>
-					<div>
+				<Section key={folder} title={folder} count={lists.length}>
+					<div className="border-hairline border-y">
 						{lists.map((p, i) => (
 							<details
 								// biome-ignore lint/suspicious/noArrayIndexKey: names can repeat in a folder
@@ -218,7 +217,7 @@ export function HeldPlaylists({
 							</details>
 						))}
 					</div>
-				</FrameSection>
+				</Section>
 			))}
 		</div>
 	);

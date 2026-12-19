@@ -52,6 +52,7 @@ export function EditHistoryFilters({
 
 /** Every edit `filter` picks, by day. */
 export function EditHistory({ filter }: { filter: EditFilter }) {
+	const filtered = filter.device !== undefined || filter.kind !== undefined;
 	return (
 		<LibraryHistoryList
 			filter={{
@@ -59,7 +60,8 @@ export function EditHistory({ filter }: { filter: EditFilter }) {
 				...(filter.kind === undefined ? {} : { kinds: [filter.kind] }),
 			}}
 			layout="page"
-			empty="No edits yet"
+			empty={filtered ? "No edits match" : "No edits yet"}
+			filtered={filtered}
 		/>
 	);
 }

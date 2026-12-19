@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
+import type { SyncRun } from "#/lib/api.ts";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), convertFileSrc: (p: string) => p }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
 const { backupProgressSchema, backupStatusChangeSchema, backupStatusSchema, backupViewSchema } =
 	await import("#/lib/api.ts");
-const { backupStanding, runParts } = await import("#/lib/backup-status.ts");
+const { backupDays, backupStanding, runParts } = await import("#/lib/backup-status.ts");
 
 /** A view as `backup_views` sends it (`backup::BackupView`). */
 const VIEW = {
@@ -104,5 +105,53 @@ describe("runParts", () => {
 		],
 	])("%s", (_name, run, want) => {
 		expect(runParts(run)).toEqual(want);
+	});
+});
+
+describe("backupDays", () => {
+	const NOW = new Date(2026, 11, 19, 15, 0).getTime();
+	const daysAgo = (days: number, hour = 12) => new Date(2026, 11, 19 - days, hour).getTime() / 1000;
+	const run = (targetId: number, finishedAt: number, counts: Partial<SyncRun> = {}): SyncRun => ({
+		id: finishedAt,
+		targetId,
+		tailnet: "r2:1",
+		machine: "bucket",
+		path: [],
+		startedAt: finishedAt - 60,
+		finishedAt,
+		uploaded: 0,
+		skipped: 0,
+		failed: 0,
+		deleted: 0,
+		firstError: null,
+		errors: [],
+		batch: finishedAt,
+		...counts,
+	});
+
+	it("adds up each day's files for the one Backup, the oldest day first", () => {
+		const days = backupDays(
+			[
+				run(2, daysAgo(0, 9), { uploaded: 3 }),
+				run(2, daysAgo(0, 14), { uploaded: 1, deleted: 2 }),
+				run(2, daysAgo(9), { uploaded: 77, failed: 1 }),
+				run(5, daysAgo(0), { uploaded: 40 }),
+			],
+			2,
+			{ complete: true, nowMs: NOW },
+		);
+		expect(days).toHaveLength(30);
+		expect(days[29]).toMatchObject({ files: 6, failed: false, known: true });
+		expect(days[20]).toMatchObject({ files: 77, failed: true, known: true });
+		expect(days[0]).toMatchObject({ files: 0, known: true });
+	});
+
+	it("knows nothing of the days before the oldest run of a history cut short", () => {
+		const days = backupDays([run(5, daysAgo(3)), run(2, daysAgo(1), { uploaded: 2 })], 2, {
+			complete: false,
+			nowMs: NOW,
+		});
+		expect(days.slice(0, 26).every((d) => !d.known)).toBe(true);
+		expect(days.slice(26).every((d) => d.known)).toBe(true);
 	});
 });

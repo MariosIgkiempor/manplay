@@ -2,13 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Plus, Tag as TagIcon, Trash2 } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
-import { FrameSection } from "#/components/frame.tsx";
 import { Caps, KeyRecorder } from "#/components/key-recorder.tsx";
+import { Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
 import { listTags, type Tag } from "#/lib/api.ts";
 import { compareText } from "#/lib/compare-text.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { pickerKey } from "#/lib/playing-picker.ts";
 import {
 	type Chord,
@@ -242,7 +243,7 @@ function TagKeyRow({ tag, chord }: { tag: Tag; chord: Chord }) {
 	const mac = useMacLabels();
 	const [open, setOpen] = useState(false);
 	return (
-		<div className="flex min-h-9 items-center gap-4 px-4 py-2">
+		<div className={cn(PAGE_SIDES, "flex min-h-9 items-center gap-4 py-2")}>
 			<span className="flex min-w-0 flex-1 items-center gap-2 text-sm">
 				<TagIcon className="size-4 shrink-0 text-muted-foreground" />
 				<span className="truncate">{tag.name}</span>
@@ -279,7 +280,7 @@ export function TagKeySettings({ when }: { when: (text: string) => ReactNode }) 
 		})
 		.sort((a, b) => compareText(a.tag.name, b.tag.name));
 	return (
-		<FrameSection
+		<Group
 			icon={<TagIcon className="size-4 text-muted-foreground" />}
 			title="Tag keys"
 			description={when("In a song list: the songs at the cursor. Elsewhere: the playing song.")}
@@ -298,16 +299,16 @@ export function TagKeySettings({ when }: { when: (text: string) => ReactNode }) 
 				/>
 			}
 		>
-			<div {...LIST_GROUP}>
+			<div {...LIST_GROUP} className="divide-y divide-hairline">
 				{keyed.map(({ tag, chord }) => (
 					<TagKeyRow key={tag.id} tag={tag} chord={chord} />
 				))}
 				{keyed.length === 0 && (
-					<p className="px-4 py-3 text-muted-foreground text-sm">
+					<p className={cn(PAGE_SIDES, "py-3 text-muted-foreground text-sm")}>
 						No tag has a key yet. A tag's key turns it on or off with one press.
 					</p>
 				)}
 			</div>
-		</FrameSection>
+		</Group>
 	);
 }

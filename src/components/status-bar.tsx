@@ -1,19 +1,5 @@
 import { useMutationState } from "@tanstack/react-query";
-import {
-	CircleAlert,
-	Clock,
-	Disc3,
-	Download,
-	Library,
-	ListMusic,
-	type LucideIcon,
-	Mic2,
-	PanelRight,
-	Search,
-	SquareCheck,
-	TriangleAlert,
-	Undo2,
-} from "lucide-react";
+import { CircleAlert, PanelRight, Undo2 } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { JobPills } from "#/components/job-pills.tsx";
@@ -30,36 +16,25 @@ import { keyLabel } from "#/lib/platform.ts";
 import { SCAN_KEY, SYNC_KEY } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
 
-/** The mark of each figure the status bar shows; a figure without one keeps its words. */
-const STAT_ICONS: Readonly<Record<string, LucideIcon>> = {
-	Songs: ListMusic,
-	Albums: Disc3,
-	Artists: Mic2,
-	Releases: Disc3,
-	Duration: Clock,
-	Selected: SquareCheck,
-	Picked: SquareCheck,
-	Matching: Search,
-	Issues: TriangleAlert,
-	"New tracks": Download,
-	"In library": Library,
-};
+/** Figures that carry their own unit (7h 52m), so no word follows them. */
+const UNIT_FIGURES = new Set(["Duration"]);
 
-/** A figure in a status bar: its mark and the value, named on hover. */
+/**
+ * A figure in the status bar, in mono small capitals as "114 SONGS", named in full on hover.
+ * Figures in a row are split by a dot (`StatusBarHost`).
+ */
 export function Stat({ label, value }: { label: string; value: number | string }) {
-	const Icon = STAT_ICONS[label];
-	if (!Icon) {
-		return (
-			<span>
-				{label}: <span className="text-foreground">{value}</span>
-			</span>
-		);
-	}
+	const figure = typeof value === "number" ? value.toLocaleString() : value;
+	const word = value === 1 && label.endsWith("s") ? label.slice(0, -1) : label;
 	return (
-		<span data-hint={label} className="inline-flex items-center gap-1 tabular-nums">
-			<Icon aria-hidden className="size-3.5" />
+		<span
+			data-stat=""
+			data-hint={label}
+			className="font-mono text-2xs uppercase tabular-nums tracking-figure"
+		>
 			<span className="sr-only">{label}: </span>
-			<span className="text-foreground">{value}</span>
+			<span className="text-foreground">{figure}</span>
+			{!UNIT_FIGURES.has(label) && <span aria-hidden="true"> {word}</span>}
 		</span>
 	);
 }
@@ -190,7 +165,11 @@ export function StatusBarHost({
 			</div>
 			<div className="flex min-w-0 items-center justify-end gap-4">
 				<div ref={setSaveSlot} className="flex min-w-0 items-center gap-3 empty:hidden" />
-				<div ref={setSlot} className="flex min-w-0 items-center justify-end gap-4" />
+				{/* A view's figures, split by a dot: 114 SONGS · 7H 52M. */}
+				<div
+					ref={setSlot}
+					className="flex min-w-0 items-center justify-end gap-2 [&>[data-stat]+[data-stat]]:before:mr-2 [&>[data-stat]+[data-stat]]:before:content-['·']"
+				/>
 				<PanelToggle />
 			</div>
 		</footer>

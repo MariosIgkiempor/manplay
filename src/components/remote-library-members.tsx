@@ -1,12 +1,14 @@
 import { Monitor } from "lucide-react";
-import { FrameSection } from "#/components/frame.tsx";
 import { useInspect } from "#/components/join-library.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState } from "#/components/page.tsx";
+import { Group } from "#/components/screen.tsx";
 import { timeAgo } from "#/lib/format.ts";
 import { placeName } from "#/lib/library-place.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import type { LibraryPlace } from "#/lib/queries.ts";
+import { cn } from "#/lib/utils.ts";
 
 /** Every device that reads and changes the library, read from where it is kept. */
 export function RemoteMembers({ place }: { place: LibraryPlace | null }) {
@@ -20,16 +22,16 @@ function MemberList({ place }: { place: LibraryPlace }) {
 			queries={[found]}
 			what="the members"
 			placeholder={
-				<FrameSection title="Members">
+				<Group title="Members">
 					<ListPlaceholder rows={2} />
-				</FrameSection>
+				</Group>
 			}
 		>
 			{(library) =>
 				library === null ? (
 					<Unreachable where={placeName(place)} />
 				) : (
-					<FrameSection
+					<Group
 						title="Members"
 						count={library.members.length}
 						description={
@@ -42,7 +44,7 @@ function MemberList({ place }: { place: LibraryPlace }) {
 							{library.members.map((member) => (
 								<li
 									key={`${member.name}-${member.lastSeen}`}
-									className="flex items-center gap-3 px-4 py-3 text-sm"
+									className={cn(PAGE_SIDES, "flex items-center gap-3 py-3 text-sm")}
 								>
 									<Monitor aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
 									<span className="min-w-0 flex-1 truncate">
@@ -55,7 +57,7 @@ function MemberList({ place }: { place: LibraryPlace }) {
 								</li>
 							))}
 						</ul>
-					</FrameSection>
+					</Group>
 				)
 			}
 		</Loaded>

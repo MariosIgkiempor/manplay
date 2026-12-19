@@ -7,7 +7,6 @@ import {
 	FolderOpen,
 	FolderSync,
 	ListChecks,
-	Loader2,
 	Pause,
 	Play,
 	RefreshCw,
@@ -33,6 +32,7 @@ import {
 	UNDER_HOVER_END,
 	useRowMatch,
 } from "#/components/sidebar-row.ts";
+import { SpinningRecord } from "#/components/vinyl/states.tsx";
 import { type ImportFolder, type SyncTarget, targetShortName } from "#/lib/api.ts";
 import { compactCount as compact } from "#/lib/format.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
@@ -175,12 +175,9 @@ function RemoteMark({ state }: { state: RemoteState }) {
 	switch (state.kind) {
 		case "syncing":
 			return (
-				<span
-					role="img"
-					aria-label={text}
-					data-hint={text}
-					className="block size-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none"
-				/>
+				<span role="img" aria-label={text} data-hint={text}>
+					<SpinningRecord className="size-3.5" />
+				</span>
 			);
 		case "needsYou":
 			return (
@@ -191,11 +188,9 @@ function RemoteMark({ state }: { state: RemoteState }) {
 			);
 		case "reading":
 			return (
-				<Loader2
-					role="img"
-					aria-label={text}
-					className="size-3.5 animate-spin text-muted-foreground motion-reduce:animate-none"
-				/>
+				<span role="img" aria-label={text} data-hint={text}>
+					<SpinningRecord className="size-3.5" />
+				</span>
 			);
 		case "paused":
 			return <span data-hint={text}>Paused</span>;

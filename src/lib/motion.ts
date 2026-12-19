@@ -151,6 +151,12 @@ export const TRAVEL_MOTION: Motion = { easing: "cubic-bezier(0.32, 0.72, 0, 1)",
  */
 export const HOLD_MS: Milliseconds = 900;
 
+/** One turn of a record at 33⅓ rpm: how fast every spinning record in the app turns. */
+export const SPIN_MS: Milliseconds = 1800;
+
+/** One beat at 120 BPM: what the loaders keep time to. */
+export const BEAT_MS: Milliseconds = 500;
+
 /** True when the user asked the system for less motion: everything then changes at once. */
 export function reducedMotion(): boolean {
 	return window.matchMedia("(prefers-reduced-motion: reduce)").matches;

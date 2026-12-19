@@ -1,16 +1,16 @@
-import { ArrowLeft, Check, CircleCheck, CircleDashed, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, CircleDashed, RefreshCw, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { EmptyState } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { FRAME, WELL_ROWS } from "#/lib/page-layout.ts";
+import { ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
  * The parts every library-problem panel (file issues, duplicates, missing files, subtag clashes)
  * is built from, so they read alike: a bar with what acting on everything would do, then the files in
- * flat cards.
+ * lists under a one-line heading.
  */
 
 /** What the problem is and what fixing it does, at the top of the panel. */
@@ -68,7 +68,7 @@ export function ProblemList({
 	const moveRows = useListMotion();
 	return (
 		// The app's one card: the title on the frame's lip, the rows in its well.
-		<section ref={moveRows} {...LIST_EDGE} aria-label={title} className={FRAME}>
+		<section ref={moveRows} {...LIST_EDGE} aria-label={title}>
 			<header className="flex min-h-8 items-center gap-2 px-3 py-1">
 				<h2 className="flex min-w-0 flex-1 items-baseline gap-2">
 					<span className="truncate font-medium text-sm">{title}</span>
@@ -78,25 +78,24 @@ export function ProblemList({
 				</h2>
 				{action}
 			</header>
-			<ul {...LIST_EDGE} className={WELL_ROWS}>
+			<ul {...LIST_EDGE} className={ROWS}>
 				{children}
 			</ul>
 		</section>
 	);
 }
 
-/** Shown when there is nothing left to fix: a calm, settled state rather than a blank panel. */
+/** Shown when there is nothing left to fix: the record runs out to a tick. */
 export function ProblemsCleared({ title, children }: { title: string; children: ReactNode }) {
 	return (
-		<EmptyState icon={<CircleCheck className="text-success" />} title={title}>
+		<EmptyState kind="done" title={title}>
 			{children}
 		</EmptyState>
 	);
 }
 
 /** A file row's layout in a problem list; the row's own content goes inside. */
-export const PROBLEM_ROW =
-	"flex items-start gap-3 px-3 py-2.5 transition-colors hover:bg-foreground/[0.02]";
+export const PROBLEM_ROW = `flex items-start gap-3 px-3 py-2.5 transition-colors ${ROW_HOVER}`;
 
 /** A file row's text: its name, where it is, and what is wrong with it as chips. */
 export function ProblemText({
@@ -149,7 +148,7 @@ export function NoteChip({
 	return (
 		<span
 			className={cn(
-				"inline-flex max-w-full items-center truncate rounded px-1.5 py-px text-[0.6875rem] leading-4",
+				"inline-flex max-w-full items-center truncate rounded px-1.5 py-px text-2xs leading-4",
 				tone === "warning" && "bg-warning/10 text-warning",
 				tone === "destructive" && "bg-destructive/10 text-destructive",
 				tone === "muted" && "bg-muted text-muted-foreground",
@@ -172,22 +171,22 @@ export type DiffSide = "keep" | "remove" | "change" | "open";
 const DIFF_SIDE: Record<DiffSide, { icon: ReactNode; row: string; mark: string }> = {
 	keep: {
 		icon: <Check aria-hidden />,
-		row: "bg-success/[0.06] shadow-[inset_2px_0_0_var(--success)]",
+		row: "bg-success/5 shadow-[inset_2px_0_0_0_var(--success)]",
 		mark: "text-success",
 	},
 	remove: {
 		icon: <Trash2 aria-hidden />,
-		row: "bg-destructive/[0.06] shadow-[inset_2px_0_0_var(--destructive)]",
+		row: "bg-destructive/5 shadow-[inset_2px_0_0_0_var(--destructive)]",
 		mark: "text-destructive",
 	},
 	change: {
 		icon: <RefreshCw aria-hidden />,
-		row: "bg-primary/[0.05] shadow-[inset_2px_0_0_var(--primary)]",
+		row: `bg-primary/5 ${ROW_RULE}`,
 		mark: "text-primary",
 	},
 	open: {
 		icon: <CircleDashed aria-hidden />,
-		row: "shadow-[inset_2px_0_0_var(--hairline)]",
+		row: "shadow-[inset_2px_0_0_0_var(--hairline)]",
 		mark: "text-muted-foreground",
 	},
 };
@@ -275,9 +274,9 @@ export function ReviewSheet({
 /** A group of diff lines under a small heading: one song's copies, one folder's files. */
 export function DiffGroup({ title, children }: { title: ReactNode; children: ReactNode }) {
 	return (
-		<div className={FRAME}>
+		<div>
 			<div className="truncate px-3 pt-1 pb-1.5 font-medium text-xs">{title}</div>
-			<div className={WELL_ROWS}>{children}</div>
+			<div className={ROWS}>{children}</div>
 		</div>
 	);
 }

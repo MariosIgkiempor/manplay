@@ -17,14 +17,15 @@ import {
 } from "lucide-react";
 import * as React from "react";
 import { type ReactNode, useState } from "react";
-import { FrameSection } from "#/components/frame.tsx";
 import { Caps, KeyRecorder } from "#/components/key-recorder.tsx";
+import { Group } from "#/components/screen.tsx";
 import { TagKeySettings } from "#/components/tag-key-settings.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
 import { listTags } from "#/lib/api.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import {
 	assign,
@@ -47,6 +48,7 @@ import {
 import { clearTagKey, tagOnKey } from "#/lib/tag-keys.ts";
 import { getOverrides, setOverrides, useBindings, useMacLabels } from "#/lib/use-shortcuts.ts";
 import { getTagKeys, setTagKeys, useTagKeys } from "#/lib/use-tag-keys.ts";
+import { cn } from "#/lib/utils.ts";
 
 /** The card that is open: which action, and which of its keys it replaces (null adds one). */
 interface Editing {
@@ -115,7 +117,7 @@ const SECTIONS: readonly {
 function When({ children }: { children: ReactNode }) {
 	return (
 		<span className="flex items-center gap-2">
-			<span className="rounded bg-foreground/[0.06] px-1.5 py-px font-medium text-[11px] text-muted-foreground">
+			<span className="rounded bg-foreground/[0.06] px-1.5 py-px font-medium text-2xs text-muted-foreground">
 				When
 			</span>
 			<span>{children}</span>
@@ -132,7 +134,12 @@ export function ShortcutSettings() {
 
 	return (
 		<>
-			<div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+			<div
+				className={cn(
+					PAGE_SIDES,
+					"flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-hairline border-b py-2.5",
+				)}
+			>
 				<p className="max-w-prose text-muted-foreground text-sm">
 					Click a shortcut to record a new one. Kept on this computer only.
 				</p>
@@ -150,7 +157,7 @@ export function ShortcutSettings() {
 			</div>
 			{SECTIONS.map((section) => (
 				<React.Fragment key={section.group}>
-					<FrameSection
+					<Group
 						icon={section.icon}
 						title={section.title}
 						description={<When>{section.when ?? WHEN[section.scope]}</When>}
@@ -160,7 +167,7 @@ export function ShortcutSettings() {
 								<ShortcutRow key={def.id} def={def} {...rows} />
 							),
 						)}
-					</FrameSection>
+					</Group>
 					{/* A tag's own key turns it on or off; beside the keys used while tagging. */}
 					{section.group === "Tagging while listening" && (
 						<TagKeySettings when={(text) => <When>{text}</When>} />
@@ -188,7 +195,7 @@ function ShortcutRow({
 		editing?.id === def.id && editing.replacing === replacing;
 
 	return (
-		<div className="px-4 py-2">
+		<div className={cn(PAGE_SIDES, "py-2")}>
 			<div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2">
 				<span className="flex min-w-0 flex-1 items-baseline gap-2 text-sm">
 					{def.label}

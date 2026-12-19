@@ -688,7 +688,7 @@ function HelpRow({ what, keys }: { what: string; keys: string }) {
 		<div className="flex items-baseline justify-between gap-3">
 			<dt className="text-xs">{what}</dt>
 			<dd>
-				<kbd className="whitespace-nowrap rounded border bg-muted px-1.5 py-0.5 font-mono text-[11px]">
+				<kbd className="whitespace-nowrap rounded border bg-muted px-1.5 py-0.5 font-mono text-2xs">
 					{keys}
 				</kbd>
 			</dd>
@@ -786,7 +786,7 @@ function DeckControls({
 							: `The song starts at ${stamp(startAt)}. Click to start it at its first beat again.`
 					}
 					aria-label={startAt === null ? "Set the start at the playhead" : "Clear the start"}
-					className="mr-1.5 grid size-8 pointer-coarse:size-11 shrink-0 place-items-center rounded-full border-2 font-semibold text-[9px] tracking-wide outline-none transition-colors hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring/60"
+					className="mr-1.5 grid size-8 pointer-coarse:size-11 shrink-0 place-items-center rounded-full border-2 font-semibold text-3xs tracking-wide outline-none transition-colors hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring/60"
 					style={
 						startAt === null
 							? { borderColor: START_COLOR, color: START_COLOR }
@@ -923,7 +923,7 @@ function ZoomPresets({ zoom, onZoom }: { zoom: number; onZoom: (z: number) => vo
 			data-hint={`Showing ${zoomLabel(zoom)}. Pinch the waveform or press + and − to zoom, 0 to reset.`}
 		>
 			{!ZOOM_PRESETS.some((z) => Math.abs(z - zoom) < 1e-6) && (
-				<span className="rounded bg-white/15 px-1.5 py-0.5 text-[11px] text-neutral-50 tabular-nums">
+				<span className="rounded bg-white/15 px-1.5 py-0.5 text-2xs text-neutral-50 tabular-nums">
 					{zoomLabel(zoom)}
 				</span>
 			)}
@@ -935,7 +935,7 @@ function ZoomPresets({ zoom, onZoom }: { zoom: number; onZoom: (z: number) => vo
 					data-hint={`Show ${z * 2} seconds`}
 					onClick={() => onZoom(z)}
 					className={cn(
-						"rounded px-1.5 py-0.5 text-[11px] tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+						"rounded px-1.5 py-0.5 text-2xs tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
 						Math.abs(z - zoom) < 1e-6
 							? "bg-white/15 text-neutral-50"
 							: "text-neutral-400 hover:text-neutral-100",

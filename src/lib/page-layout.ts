@@ -1,40 +1,46 @@
 /**
- * A page's sides, which its header, its search row and its content all keep so they line up:
- * 1.5rem, or 1rem on a phone, where every bit of width goes to the songs' names.
+ * The sides content keeps inside a screen's well (a notice, a toolbar, a padded grid), so it lines
+ * up with the header's title and the rows of its groups: 1.25rem, or 1rem on a phone.
  */
-export const PAGE_SIDES = "px-4 sm:px-6";
-/**
- * Spacing every page shares: the row under the header that sticks while the page scrolls, and
- * the content below it.
- */
-export const PAGE_TOOLBAR = `sticky top-0 z-30 space-y-2 border-hairline border-b bg-background ${PAGE_SIDES} py-2`;
-export const PAGE_BODY = `${PAGE_SIDES} pt-6 pb-10`;
-/**
- * How wide a page of settings, forms and frames runs, from its left edge. A page built around a
- * song list or a table takes the whole width instead; a frame on such a page still keeps to this.
- */
-export const PAGE_WIDTH = "w-full max-w-5xl";
-/** The gap between a page's sections: its frames, groups of rows, its song list. */
-export const PAGE_SECTIONS = "space-y-8";
-/** A page of one section (a song list, a list of values): its notice lines sit this close above it. */
-export const PAGE_LINES = "space-y-3";
-/**
- * The small square that starts a page header's line (a cover or a brand): one size and one
- * corner for all of them, the size of the sidebar's marks.
- */
-export const PAGE_ART = "size-7 shrink-0 rounded-md";
+export const PAGE_SIDES = "px-4 sm:px-5";
+/** Padding round content in a well that is not rows: a grid of covers, a form, a notice. */
+export const PAGE_BODY = `${PAGE_SIDES} pt-5 pb-8`;
+/** A small mark before a header's title (a service's logo), the size of the sidebar's marks. */
+export const PAGE_ART = "size-6 shrink-0 rounded-md";
 
 /**
- * The inset surface groups of rows sit in (the "well" of the bezel): a step lighter than the
- * page, a hairline edge, and a faint shadow under it so it reads as set into the frame.
+ * A screen's frame, set into the window's canvas: the page, and the Files page's second pane. Its
+ * top holds the header; one well (`SCREEN_WELL`) is inset into it on the sides and the bottom.
+ */
+export const SCREEN_FRAME = "rounded-[14px] border border-foreground/10 bg-frame";
+/**
+ * A screen's one well: a step lighter than the frame, a hairline edge and a faint shadow under it
+ * so it reads as set in. Content runs to its edges.
+ */
+export const SCREEN_WELL =
+	"rounded-lg border border-hairline bg-well shadow-[0_1px_2px_0_oklch(0_0_0/10%)]";
+
+/** Rows split by hairlines, inside a well. */
+export const ROWS = "divide-y divide-hairline";
+/** A row in a well under the pointer. */
+export const ROW_HOVER = "hover:bg-muted/50";
+/** A chosen row in a well (a selected song, a checked value). */
+export const ROW_CHOSEN = "bg-primary/10";
+/** The rule down the start of a row that is playing, chosen or open beside the list. */
+export const ROW_RULE = "shadow-[inset_2px_0_0_0_var(--primary)]";
+/**
+ * A box of choices inside a form (a list of checkboxes, a summary of what is chosen): edged like
+ * a text field, not a card, since it sits in a group's rows.
+ */
+export const INSET_BOX = "rounded-lg border border-input bg-background/50";
+
+/**
+ * The inset surface inside a card that floats over the page (a popup, a dialog, the detail card):
+ * a step lighter than its frame, a hairline edge, and a faint shadow under it. Pages use
+ * `SCREEN_WELL` through `Screen`, never this.
  */
 export const WELL =
 	"rounded-xl border border-hairline bg-well shadow-[0_1px_2px_0_oklch(0_0_0/30%)]";
-/** The frame round a well: a thin lip, a shade lighter than the page, that names the group. */
-export const FRAME = "rounded-2xl border border-hairline bg-foreground/[0.018] p-1";
-
-/** A well whose direct children are rows split by hairlines. */
-export const WELL_ROWS = `${WELL} divide-y divide-hairline overflow-hidden`;
 
 /** The dimmed window behind a dialog, fading in as it opens. */
 export const DIALOG_BACKDROP =
@@ -48,13 +54,6 @@ export const DIALOG_FRAME =
 	"relative animate-in rounded-2xl border border-foreground/10 bg-background shadow-2xl fade-in-0 zoom-in-[0.9] motion-pop transition-none motion-reduce:animate-none";
 
 /**
- * A card set into the window's canvas: the page, and any pane opened beside it. A hairline a
- * touch brighter than the ones inside, with a faint highlight along its top edge.
- */
-export const CARD =
-	"rounded-xl border border-foreground/9 bg-background shadow-[0_1px_0_0_oklch(1_0_0/4%)_inset]";
-
-/**
  * The bottom deck's columns: the sidebar's width on the left (the song, the grid editor's
  * controls), the rest for the transport and waveforms, lined up with the page above. One above
  * the other in a window as narrow as a phone.
@@ -66,9 +65,9 @@ export const DECK_COLUMNS =
 export const SIDEBAR_TOGGLE_SLOT = "sidebar-toggle-slot";
 
 /**
- * The frame of a card that floats over the page (`GrowPopup`, the shortcut sheet): the same lip
- * round a well as a section of a page (`FRAME`), on a solid ground since it lies over other
- * things, lifted by a deep shadow. Its content sits in a `WELL` inside it.
+ * The frame of a card that floats over the page (`GrowPopup`, the shortcut sheet): a thin lip on
+ * a solid ground, since it lies over other things, lifted by a deep shadow. Its content sits in a
+ * `WELL` inside it.
  */
 export const FLOATING_FRAME =
 	"rounded-2xl border border-hairline bg-[color-mix(in_oklab,var(--foreground)_2%,var(--background))] p-1 text-foreground shadow-2xl outline-none";

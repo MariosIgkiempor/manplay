@@ -13,7 +13,7 @@ import { cn } from "#/lib/utils.ts";
 /** One key, as on the keyboard; ⌘ reads Ctrl on Windows. */
 export function Key({ children }: { children: string }) {
 	return (
-		<kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-b-2 bg-muted/60 px-1.5 font-sans text-[11px] text-foreground">
+		<kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-b-2 bg-muted/60 px-1.5 font-sans text-2xs text-foreground">
 			{keyLabel(children)}
 		</kbd>
 	);
@@ -83,7 +83,7 @@ export function FileShortcuts({ onClose }: { onClose: () => void }) {
 				)}
 			>
 				<div className="flex items-center justify-between py-0.5 pr-1 pl-3">
-					<h2 className="font-medium text-[0.9375rem]">Keyboard shortcuts</h2>
+					<h2 className="font-medium text-md">Keyboard shortcuts</h2>
 					<Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}>
 						<X />
 					</Button>

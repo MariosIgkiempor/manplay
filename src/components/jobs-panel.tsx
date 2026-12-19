@@ -1,8 +1,9 @@
 import { useNavigate } from "@tanstack/react-router";
-import { CircleAlert, CircleCheck, Loader, Settings2, Square, Trash2 } from "lucide-react";
+import { CircleAlert, CircleCheck, Settings2, Square, Trash2 } from "lucide-react";
 import { EmptyState } from "#/components/page.tsx";
 import { ProgressBar } from "#/components/progress-pill.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { SpinningRecord } from "#/components/vinyl/states.tsx";
 import { useJobs } from "#/context/jobs-context.ts";
 import { PanelBarTitle } from "#/context/panel-bar.tsx";
 import { duration, timeAgo } from "#/lib/format.ts";
@@ -18,7 +19,7 @@ import {
 } from "#/lib/jobs.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { FRAME, WELL, WELL_ROWS } from "#/lib/page-layout.ts";
+import { ROWS, WELL } from "#/lib/page-layout.ts";
 import { useNow } from "#/lib/use-now.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -39,7 +40,21 @@ const ITEM: Record<JobKind, string> = {
 	songFetch: "song",
 	waveformUpload: "waveform",
 	waveformDownload: "waveform",
+	scan: "file",
+	usbExport: "song",
 };
+
+/** What a job is doing while it has no count: before its first, or in a step that counts nothing. */
+function uncounted(job: Job): string {
+	switch (job.kind) {
+		case "scan":
+			return "Looking for added, changed and removed files";
+		case "usbExport":
+			return "Writing to the drive";
+		default:
+			return "Getting ready…";
+	}
+}
 
 /** "1 song", "12 files": what a job's items are, counted. */
 function items(job: Pick<Job, "kind">, n: number): string {
@@ -67,9 +82,9 @@ function RunningJob({ job, now }: { job: Job; now: EpochMs }) {
 	const earlier = job.done - job.doneAtStart - shown.length;
 	const analysing = job.kind === "analysis";
 	return (
-		<section aria-label={job.title} className={FRAME}>
+		<section aria-label={job.title}>
 			<header className="flex min-h-8 items-center gap-2 px-3 py-1">
-				<Loader className="size-3.5 shrink-0 animate-spin text-primary motion-reduce:animate-none" />
+				<SpinningRecord className="shrink-0" />
 				<h2 className="min-w-0 flex-1 truncate font-medium text-sm">{job.title}</h2>
 				{analysing && (
 					<>
@@ -90,19 +105,23 @@ function RunningJob({ job, now }: { job: Job; now: EpochMs }) {
 			</header>
 			<div className={cn(WELL, "space-y-2 px-3 py-2.5")}>
 				<div className="flex items-baseline justify-between gap-3 text-sm tabular-nums">
-					<span>
-						{job.total > 0 ? `${job.done} of ${items(job, job.total)}` : "Getting ready…"}
-					</span>
-					<span className="text-muted-foreground text-xs">{percentDone(job)}%</span>
+					<span>{job.total > 0 ? `${job.done} of ${items(job, job.total)}` : uncounted(job)}</span>
+					{job.total > 0 && (
+						<span className="text-muted-foreground text-xs">{percentDone(job)}%</span>
+					)}
 				</div>
 				<ProgressBar done={job.done} total={job.total} className="w-full" />
 				<p className="flex flex-wrap gap-x-3 text-muted-foreground text-xs tabular-nums">
-					<span>{items(job, remainingItems(job))} left</span>
-					<span>
-						{left === null
-							? "Working out the time left…"
-							: `About ${duration(seconds(left))} to go`}
-					</span>
+					{job.total > 0 && (
+						<>
+							<span>{items(job, remainingItems(job))} left</span>
+							<span>
+								{left === null
+									? "Working out the time left…"
+									: `About ${duration(seconds(left))} to go`}
+							</span>
+						</>
+					)}
 					<span>Running {duration(seconds(elapsed(job, now)))}</span>
 					{job.failed > 0 && <span className="text-warning">{job.failed} failed so far</span>}
 				</p>
@@ -144,8 +163,14 @@ function FinishedJob({ job, now }: { job: Job; now: EpochMs }) {
 			<div className="min-w-0 flex-1">
 				<p className="truncate text-sm">{job.title}</p>
 				<p className="flex flex-wrap gap-x-3 text-muted-foreground text-xs tabular-nums">
-					<span>{items(job, job.total - job.failed)} done</span>
-					{failed && <span className="text-warning">{job.failed} failed</span>}
+					{job.outcome ? (
+						<span className={cn(failed && "text-warning")}>{job.outcome.detail}</span>
+					) : (
+						<>
+							<span>{items(job, job.total - job.failed)} done</span>
+							{failed && <span className="text-warning">{job.failed} failed</span>}
+						</>
+					)}
 					<span>took {duration(seconds(elapsed(job, now)))}</span>
 					{job.finishedAt !== null && <span>{timeAgo(job.finishedAt / 1000, now)}</span>}
 				</p>
@@ -168,7 +193,7 @@ export function JobsPanel() {
 			<PanelBarTitle>Background jobs</PanelBarTitle>
 			<div className="space-y-4">
 				{running.length === 0 && jobs.finished.length === 0 && (
-					<EmptyState icon={<CircleCheck className="text-success" />} title="Nothing running">
+					<EmptyState kind="done" title="Nothing running">
 						Syncs, analysis and downloads show here while they run, and once they end.
 					</EmptyState>
 				)}
@@ -176,7 +201,7 @@ export function JobsPanel() {
 					<RunningJob key={job.id} job={job} now={now} />
 				))}
 				{jobs.finished.length > 0 && (
-					<section ref={moveRows} {...LIST_EDGE} aria-label="Finished" className={FRAME}>
+					<section ref={moveRows} {...LIST_EDGE} aria-label="Finished">
 						<header className="flex min-h-8 items-center gap-2 px-3 py-1">
 							<h2 className="min-w-0 flex-1 truncate font-medium text-sm">Finished</h2>
 							<Button variant="ghost" size="xs" onClick={clearFinished}>
@@ -184,7 +209,7 @@ export function JobsPanel() {
 								Clear
 							</Button>
 						</header>
-						<ul {...LIST_EDGE} className={WELL_ROWS}>
+						<ul {...LIST_EDGE} className={ROWS}>
 							{jobs.finished.map((job) => (
 								<FinishedJob key={`${job.id}@${job.finishedAt}`} job={job} now={now} />
 							))}

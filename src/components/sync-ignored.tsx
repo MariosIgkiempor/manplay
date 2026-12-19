@@ -29,7 +29,7 @@ export function SyncIgnoredList({
 	}
 	const rules = ignored.map(({ rel, scope }) => ({ rel, scope }));
 	return (
-		<details className="mx-[var(--diff-inset)] mb-3 rounded-md border px-3 py-2 text-xs">
+		<details className="px-[var(--diff-inset,0px)] py-2 text-xs">
 			<summary className="cursor-pointer text-muted-foreground">
 				{ignored.length.toLocaleString()} ignored: never copied here or deleted there
 			</summary>

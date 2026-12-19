@@ -51,7 +51,9 @@
 	--accent: oklch(0.926 0.012 85);
 	--accent-foreground: oklch(0.168 0.004 264);
 	--destructive: oklch(0.53 0.19 5);
+	--destructive-foreground: oklch(1 0 0);
 	--success: oklch(0.52 0.13 155);
+	--success-foreground: oklch(1 0 0);
 	--warning: oklch(0.58 0.14 60);
 	--move: oklch(0.5 0.17 295);
 	--border: oklch(0 0 0 / 10%);
@@ -61,6 +63,11 @@
 	--canvas: oklch(0.92 0.014 85);
 	--well: oklch(0.983 0.006 85);
 	--hairline: oklch(0 0 0 / 8%);
+	/* A screen's frame, round its header and its well: a breath darker than the page. */
+	--frame: color-mix(in oklab, var(--foreground) 2.5%, var(--background));
+	/* A record: black lacquer, its grooves a step lighter. */
+	--vinyl: oklch(0.19 0.004 264);
+	--vinyl-groove: oklch(0.26 0.004 264);
 }
 
 /*
@@ -86,7 +93,9 @@
 	--accent: oklch(0.269 0.01 268);
 	--accent-foreground: oklch(0.95 0.011 85);
 	--destructive: oklch(0.7 0.17 5);
+	--destructive-foreground: oklch(0.168 0.004 264);
 	--success: oklch(0.74 0.15 158);
+	--success-foreground: oklch(0.168 0.004 264);
 	--warning: oklch(0.8 0.15 75);
 	--move: oklch(0.76 0.11 295);
 	--border: oklch(1 0 0 / 8%);
@@ -101,11 +110,25 @@
 	--canvas: oklch(0.168 0.004 264);
 	--well: oklch(0.226 0.008 264);
 	--hairline: oklch(1 0 0 / 6.5%);
+	--frame: oklch(0.235 0.007 268);
+	--vinyl: oklch(0.12 0.004 264);
+	--vinyl-groove: oklch(0.2 0.004 264);
 }
 
 @theme inline {
 	--font-sans: "Archivo", ui-sans-serif, system-ui, sans-serif;
 	--font-mono: "OpenMono Condensed", ui-monospace, "SF Mono", Menlo, monospace;
+	/* Sizes between Tailwind's: a step over sm for the titles of cards, nav bars and groups (md);
+	 * under xs, figures, counts and keys (2xs), and the captions under a deck's figures and the
+	 * letters on cue pads (3xs). None sets a line height, so each keeps its line's. */
+	--text-md: 0.9375rem;
+	--text-2xs: 0.6875rem;
+	--text-3xs: 0.625rem;
+	/* Letter spacing in the mono face: small capitals (caps), and figures set apart (figure). */
+	--tracking-caps: 0.12em;
+	--tracking-figure: 0.06em;
+	/* The frame round a screen's well: the well sits this far in from it at the sides and foot. */
+	--spacing-bezel: 5px;
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
 	--color-card: var(--card);
@@ -121,7 +144,9 @@
 	--color-accent: var(--accent);
 	--color-accent-foreground: var(--accent-foreground);
 	--color-destructive: var(--destructive);
+	--color-destructive-foreground: var(--destructive-foreground);
 	--color-success: var(--success);
+	--color-success-foreground: var(--success-foreground);
 	--color-warning: var(--warning);
 	--color-move: var(--move);
 	--color-border: var(--border);
@@ -130,6 +155,8 @@
 	--color-canvas: var(--canvas);
 	--color-well: var(--well);
 	--color-hairline: var(--hairline);
+	--color-frame: var(--frame);
+	--color-vinyl: var(--vinyl);
 	--radius-lg: var(--radius);
 	--radius-md: calc(var(--radius) - 2px);
 	--radius-sm: calc(var(--radius) - 4px);
@@ -764,6 +791,316 @@ details[open] > :not(summary) {
 @media (prefers-reduced-motion: reduce) {
 	.fold-in,
 	details[open] > :not(summary) {
+		animation: none;
+	}
+}
+
+/*
+ * Records (`src/components/vinyl/`). A record is black lacquer with grooves, a label in the middle
+ * and a hole in that; `--disc-label` colours the label. It turns at 33⅓ rpm, once every 1.8 s, and
+ * the loaders keep time at 120 BPM, a beat every 500 ms (`SPIN_MS` and `BEAT_MS` in `motion.ts`).
+ * Every animation here stops under Reduce Motion, and what is left standing is the state's own
+ * picture: the tick on a finished record, the needle on the groove.
+ */
+:root {
+	--spin-ms: 1800ms;
+	--beat-ms: 500ms;
+}
+/* In the components layer, so a utility (a size, a position) still wins over these. */
+@layer components {
+	.disc {
+		--disc-label: var(--primary);
+		display: block;
+		position: relative;
+		aspect-ratio: 1;
+		flex-shrink: 0;
+		border-radius: 9999px;
+		background:
+			radial-gradient(
+				circle,
+				var(--disc-hole, var(--well)) 0 3%,
+				var(--disc-label) 3.5% 30%,
+				transparent 30.5%
+			),
+			repeating-radial-gradient(circle, var(--vinyl) 0 1.6px, var(--vinyl-groove) 1.6px 2.6px);
+		box-shadow: 0 1px 4px oklch(0 0 0 / 25%);
+	}
+	@keyframes disc-turn {
+		to {
+			rotate: 360deg;
+		}
+	}
+	.disc-spin {
+		animation: disc-turn var(--spin-ms) linear infinite;
+	}
+
+	/* A key on the Camelot wheel: one hue per number, set by `--key-hue`. */
+	.key-chip {
+		color: oklch(0.32 0.1 var(--key-hue));
+		background-color: oklch(0.89 0.075 var(--key-hue));
+	}
+	.dark .key-chip {
+		color: oklch(0.9 0.09 var(--key-hue));
+		background-color: oklch(0.36 0.075 var(--key-hue));
+	}
+}
+
+/* Groups are numbered like the sides of a record: A1 to A4, then B1 to B4, and on. */
+@counter-style side-number {
+	system: fixed;
+	symbols: "A1" "A2" "A3" "A4" "B1" "B2" "B3" "B4" "C1" "C2" "C3" "C4" "D1" "D2" "D3" "D4" "E1" "E2"
+		"E3" "E4" "F1" "F2" "F3" "F4" "G1" "G2" "G3" "G4" "H1" "H2" "H3" "H4";
+	fallback: decimal;
+}
+[data-side-numbers] {
+	counter-reset: side;
+}
+/* Counted outside any container: a container's style containment would keep the count inside. */
+[data-side-number] {
+	counter-increment: side;
+}
+[data-side-label]::before {
+	content: counter(side, side-number);
+}
+
+/* Spinning up: the tonearm swings onto the record, the platter gets to speed, the light comes on. */
+@keyframes tonearm-in {
+	from {
+		rotate: 4deg;
+	}
+}
+@keyframes disc-spin-up {
+	0% {
+		rotate: 0deg;
+	}
+	33% {
+		rotate: 13deg;
+	}
+	66% {
+		rotate: 53deg;
+	}
+	100% {
+		rotate: 120deg;
+	}
+}
+@keyframes disc-turn-on {
+	from {
+		rotate: 120deg;
+	}
+	to {
+		rotate: 480deg;
+	}
+}
+@keyframes light-on {
+	from {
+		opacity: 0;
+	}
+}
+.vinyl-spin-up .vinyl-arm {
+	animation: tonearm-in var(--spring-pop-ms) var(--spring-pop) 200ms both;
+}
+.vinyl-spin-up .vinyl-platter {
+	animation:
+		disc-spin-up 1200ms linear 500ms both,
+		disc-turn-on var(--spin-ms) linear 1700ms infinite;
+}
+.vinyl-spin-up .vinyl-light {
+	animation: light-on var(--leave-ms) var(--ease-leave) 1500ms both;
+}
+
+/* Run-out: the record slows to a stop and its label turns into a tick. */
+@keyframes disc-run-out {
+	from {
+		rotate: -720deg;
+	}
+}
+@keyframes tick-in {
+	from {
+		opacity: 0;
+		scale: 0.4;
+	}
+}
+.vinyl-run-out .vinyl-platter {
+	animation: disc-run-out 2400ms var(--ease-travel) both;
+}
+.vinyl-run-out .vinyl-tick {
+	animation: tick-in var(--spring-pop-ms) var(--spring-pop) 2000ms both;
+}
+
+/* A warped plate: the record wobbles as it turns and the needle jumps. */
+@keyframes disc-warp {
+	0% {
+		rotate: 0deg;
+		scale: 1 1;
+	}
+	25% {
+		rotate: 90deg;
+		scale: 1 0.94;
+	}
+	50% {
+		rotate: 180deg;
+		scale: 1 1;
+	}
+	75% {
+		rotate: 270deg;
+		scale: 1 0.94;
+	}
+	100% {
+		rotate: 360deg;
+		scale: 1 1;
+	}
+}
+@keyframes needle-jump {
+	0%,
+	60%,
+	74%,
+	100% {
+		translate: 0 0;
+		rotate: 27deg;
+	}
+	66% {
+		translate: 0 -5px;
+		rotate: 22deg;
+	}
+}
+.vinyl-warped .vinyl-platter {
+	animation: disc-warp 1600ms linear infinite;
+}
+.vinyl-warped .vinyl-arm {
+	animation: needle-jump 1600ms var(--ease-travel) infinite;
+}
+
+/* The needle skips across the grooves, looking for a match. */
+@keyframes needle-skip {
+	0%,
+	20% {
+		rotate: 8deg;
+	}
+	26% {
+		rotate: 2deg;
+		translate: 0 -4px;
+	}
+	32%,
+	50% {
+		rotate: -4deg;
+		translate: 0 0;
+	}
+	56% {
+		rotate: -10deg;
+		translate: 0 -4px;
+	}
+	62%,
+	80% {
+		rotate: -16deg;
+		translate: 0 0;
+	}
+	88% {
+		rotate: -4deg;
+		translate: 0 -6px;
+	}
+	100% {
+		rotate: 8deg;
+		translate: 0 0;
+	}
+}
+.vinyl-skip .vinyl-platter {
+	animation: disc-turn calc(var(--spin-ms) * 2) linear infinite;
+}
+.vinyl-skip .vinyl-arm {
+	animation: needle-skip 2200ms var(--ease-travel) infinite;
+}
+
+/* A test pressing: a white-label record slides out of its blank sleeve. */
+@keyframes press-out {
+	from {
+		translate: 0 0;
+		rotate: -120deg;
+	}
+}
+.vinyl-press .vinyl-platter {
+	animation: press-out 900ms var(--spring-pop) 250ms both;
+}
+
+/* Cutting the plate: the blank turns under the cutting head, which rides inward with the work. */
+.vinyl-lathe .vinyl-platter {
+	animation: disc-turn calc(var(--spin-ms) * 1.33) linear infinite;
+}
+
+/* Four bars at 120 BPM, the first in the accent, each lighting on its beat. */
+@keyframes beat-bar {
+	0% {
+		opacity: 0.9;
+		scale: 1 1;
+	}
+	25%,
+	100% {
+		opacity: 0.25;
+		scale: 1 0.55;
+	}
+}
+.vinyl-beat > * {
+	opacity: 0.25;
+	scale: 1 0.55;
+	animation: beat-bar calc(var(--beat-ms) * 4) linear infinite;
+}
+.vinyl-beat > :nth-child(1) {
+	opacity: 1;
+	scale: 1 1;
+}
+.vinyl-beat > :nth-child(2) {
+	animation-delay: var(--beat-ms);
+}
+.vinyl-beat > :nth-child(3) {
+	animation-delay: calc(var(--beat-ms) * 2);
+}
+.vinyl-beat > :nth-child(4) {
+	animation-delay: calc(var(--beat-ms) * 3);
+}
+
+/* The slipmat turns under a held record while it is over a place it can drop. */
+.vinyl-slipmat {
+	background: repeating-conic-gradient(
+		from 0deg,
+		color-mix(in oklab, var(--foreground) 6%, transparent) 0 10deg,
+		transparent 10deg 20deg
+	);
+	animation: disc-turn calc(var(--spin-ms) * 4) linear infinite;
+}
+
+/* Beat-matching: the second platter runs behind, is nudged, and locks to the first. */
+@keyframes disc-nudge {
+	0% {
+		rotate: 0deg;
+	}
+	35% {
+		rotate: 300deg;
+	}
+	70% {
+		rotate: 740deg;
+	}
+	100% {
+		rotate: 1080deg;
+	}
+}
+.vinyl-match-lead {
+	animation: disc-turn var(--spin-ms) linear infinite;
+}
+.vinyl-match-follow {
+	animation: disc-nudge calc(var(--spin-ms) * 3) linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.disc-spin,
+	.vinyl-spin-up *,
+	.vinyl-run-out *,
+	.vinyl-warped *,
+	.vinyl-skip *,
+	.vinyl-press *,
+	.vinyl-lathe *,
+	.vinyl-beat > *,
+	.vinyl-slipmat,
+	.vinyl-match-lead,
+	.vinyl-match-follow {
 		animation: none;
 	}
 }

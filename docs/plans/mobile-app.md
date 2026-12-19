@@ -36,8 +36,11 @@ refuses a build whose built-in address is the real Taildrive. On a real iPhone w
 account, `tauri ios run` builds and signs but its export step fails (`Couldn't load
 -exportOptionsPlist`): install `src-tauri/gen/apple/build/manplay_iOS.xcarchive/Products/Applications/manplay.app`
 with `xcrun devicectl device install app`. The phone must first be picked as the run destination
-in Xcode once, so the free team registers it. The Xcode project is git-ignored; `pnpm exec tauri ios init` (needs XcodeGen) makes it, and `src-tauri/Info.ios.plist`
-holds background audio and local networking.
+in Xcode once, so the free team registers it. The Xcode project is committed in `src-tauri/gen/apple`, with dubpl8's icons in its asset
+catalogue; `pnpm tauri icon assets/icon-ios.svg --ios-color "#F2EEE6"` rewrites them there and in
+`src-tauri/icons/ios`. Run `pnpm exec tauri ios init` (needs XcodeGen and CocoaPods) only to
+regenerate the project after a Tauri upgrade, then check the icons are still ours.
+`src-tauri/Info.ios.plist` holds background audio and local networking.
 
 **Read first:** `CLAUDE.md`, then `docs/plans/shared-library/09-streaming.md` (streamed songs, which
 the phone is built on), `10-cues.md` next to it, and `docs/harness.md`.

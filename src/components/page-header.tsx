@@ -2,25 +2,30 @@ import { Check, ChevronRight, FileOutput, Pencil, Play, Trash2, X } from "lucide
 import {
 	type FormEvent,
 	type ReactNode,
+	type RefObject,
 	useEffect,
-	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ExportNameField } from "#/components/export-name-field.tsx";
 import { HeaderMenu, type HeaderMenuEntry } from "#/components/header-menu.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ButtonGroup } from "#/components/ui/button-group.tsx";
 import { Input } from "#/components/ui/input.tsx";
+import { Disc } from "#/components/vinyl/disc.tsx";
+import { usePhoneNav } from "#/context/phone-nav.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
 import { type ExportNameProp, exportNameMenuLabel } from "#/lib/export-name.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
-import { PAGE_ART, PAGE_SIDES } from "#/lib/page-layout.ts";
+import { typeScale } from "#/lib/type-scale.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
+import type { RecordLabel } from "#/lib/vinyl.ts";
 
 /** Four album covers in a grid, one cover when fewer albums exist, or `fallback` for none. */
 export function Cover({
@@ -78,7 +83,7 @@ function Title({
 	}, [editing, initial]);
 	if (!editing) {
 		return (
-			<h1 className="truncate font-semibold text-lg tracking-tight" data-hint={title}>
+			<h1 className={cn("truncate", typeScale.screenTitle)} data-hint={title}>
 				{title}
 			</h1>
 		);
@@ -97,7 +102,7 @@ function Title({
 				onChange={(e) => setText(e.target.value)}
 				onKeyDown={(e) => e.key === "Escape" && onCancel()}
 				aria-label="Name"
-				className="h-9 max-w-md font-semibold text-lg"
+				className="h-9 max-w-md font-bold text-lg font-stretch-125%"
 			/>
 			<Button type="submit" size="icon" aria-label="Save name">
 				<Check />
@@ -129,31 +134,29 @@ function HeaderTitle({
 		return title;
 	}
 	return (
-		<h1 className={cn("truncate font-semibold tracking-tight", size)} data-hint={hint ?? title}>
+		<h1 className={cn("truncate", size)} data-hint={hint ?? title}>
 			{title}
 		</h1>
 	);
 }
 
 const VARIANTS = {
-	/** A full page: the band runs edge to edge under the page's own padding. */
-	page: {
-		band: `border-hairline border-b ${PAGE_SIDES} pt-5`,
-		bottom: "pb-4",
-		gap: "gap-4",
-		title: "text-xl",
-		small: "text-sm",
-	},
 	/** A drawer or the split: the band bleeds over the panel's 1.25rem padding to its edges. */
 	panel: {
 		band: "-mx-5 -mt-5 border-hairline border-b px-5 pt-5",
 		bottom: "pb-4",
 		gap: "gap-4",
-		title: "text-lg",
+		title: "font-semibold text-lg tracking-tight",
 		small: "text-xs",
 	},
 	/** Inside other content: no band, same layout. */
-	plain: { band: "", bottom: "", gap: "gap-5", title: "text-xl", small: "text-xs" },
+	plain: {
+		band: "",
+		bottom: "",
+		gap: "gap-5",
+		title: "font-semibold text-xl tracking-tight",
+		small: "text-xs",
+	},
 } as const;
 
 /**
@@ -224,6 +227,7 @@ export function PageHeader({
 	tabs,
 	search,
 	below,
+	record = "cut",
 	variant = "page",
 }: {
 	/** A cover or brand at the start; app pages have none. */
@@ -254,24 +258,30 @@ export function PageHeader({
 	search?: ReactNode;
 	/** A row under the tabs, pinned with them, e.g. what to do with a selection (page headers only). */
 	below?: ReactNode;
-	variant?: keyof typeof VARIANTS;
+	/** The label of the record in the corner: what the page is (page headers only). */
+	record?: RecordLabel | undefined;
+	/** `page` is a screen's header; the others are a panel's. */
+	variant?: "page" | keyof typeof VARIANTS;
 }) {
+	const phone = usePhoneLayout();
 	if (variant === "page") {
+		const Header = phone ? PhoneHeader : SleeveHeader;
 		return (
-			<CompactHeader
+			<Header
 				art={art}
 				kind={kind}
 				badge={badge}
-				title={<HeaderTitle title={title} hint={titleHint} size="text-lg" />}
+				title={<HeaderTitle title={title} hint={titleHint} size={typeScale.screenTitle} />}
 				titleIcon={titleIcon}
 				meta={meta}
 				actions={actions}
 				tabs={tabs}
 				search={search}
 				below={below}
+				record={record}
 			>
 				{children}
-			</CompactHeader>
+			</Header>
 		);
 	}
 	const v = VARIANTS[variant];
@@ -308,64 +318,49 @@ export function PageHeader({
 	);
 }
 
-/** The start of a page header's title line: its mark, where it is, its title and its figures. */
-function Lead({
+/** Between the pieces of a header's figures: a small dot in the accent. */
+const META =
+	"flex min-w-0 items-center gap-x-2.5 truncate font-mono text-[0.71875rem] text-muted-foreground tracking-[0.04em] tabular-nums [&>*+*]:before:mr-2.5 [&>*+*]:before:inline-block [&>*+*]:before:size-[5px] [&>*+*]:before:-translate-y-px [&>*+*]:before:rounded-full [&>*+*]:before:bg-primary [&>*+*]:before:align-middle";
+
+/** The Sleeve header's first line: a mark, a crumb, the title and its figures. */
+function SleeveTitle({
 	art,
 	kind,
-	title,
 	titleIcon,
+	title,
 	meta,
 }: {
 	art: ReactNode;
 	kind: ReactNode;
-	title: ReactNode;
 	titleIcon: ReactNode;
+	title: ReactNode;
 	meta: ReactNode;
 }) {
 	return (
-		<div className="flex min-w-0 flex-1 basis-60 items-center gap-3 py-2">
-			{art}
+		<div className="flex min-w-0 items-baseline gap-3 pr-24">
+			{shows(art) && <span className="flex shrink-0 self-center">{art}</span>}
 			{shows(kind) && (
-				<span className="flex shrink-0 items-center gap-1.5 text-muted-foreground text-sm [&_svg]:size-3.5">
+				<span className="flex shrink-0 items-center gap-1.5 self-center text-muted-foreground text-sm [&_svg]:size-3.5">
 					{kind}
 					<ChevronRight aria-hidden="true" className="text-muted-foreground/50" />
 				</span>
 			)}
-			{/* Centred on the line beside the title, so the title and figures keep one baseline. */}
-			{shows(titleIcon) && <span className="-mr-1.5 flex shrink-0 items-center">{titleIcon}</span>}
-			<div className="flex min-w-0 items-baseline gap-3 [&>h1]:min-w-12 [&>h1]:shrink [&>h1]:truncate">
-				{title}
-				{shows(meta) && (
-					// The figures are the first thing to go in a narrow page.
-					<div className="flex min-w-0 shrink-[99] items-center gap-3 truncate text-muted-foreground text-sm tabular-nums @max-2xl/main:hidden">
-						{meta}
-					</div>
-				)}
-			</div>
-		</div>
-	);
-}
-
-/** The end of a page header's title line: a status or switch, then the buttons. */
-function Side({ badge, actions }: { badge: ReactNode; actions: ReactNode }) {
-	if (!(shows(badge) || shows(actions))) {
-		return null;
-	}
-	return (
-		<div className="ml-auto flex shrink-0 items-center gap-2 py-2 @max-md/main:max-w-full @max-md/main:shrink @max-md/main:flex-wrap @max-md/main:justify-end">
-			{badge}
-			{shows(actions) && <ButtonGroup>{actions}</ButtonGroup>}
+			{shows(titleIcon) && <span className="flex shrink-0 self-center">{titleIcon}</span>}
+			<div className="min-w-12 shrink [&>h1]:truncate">{title}</div>
+			{/* The figures are the first thing to go in a narrow page. */}
+			{shows(meta) && <div className={cn(META, "shrink-[99] @max-xl/main:hidden")}>{meta}</div>}
 		</div>
 	);
 }
 
 /**
- * A full page's header, the same on every page. The title line holds a small mark, where the page
- * is, its title and figures, and its buttons at the right. Under it, when the page has them, the
- * tabs sit on the header's bottom edge with the page's search and sort at the right. The header
- * stays at the top while the page scrolls, so the page's buttons are always in reach.
+ * A screen's header, the same on every page ("Sleeve"): the title in the wordmark's type with its
+ * figures beside it in the mono face, split by small dots; under them the tabs, with their counts,
+ * and the page's search and buttons at the right of the same row. A record peeks out of the top
+ * right corner, its label in a tone that says what the page is (`record`). It sits on the
+ * screen's frame above the well, so it never scrolls away.
  */
-function CompactHeader({
+function SleeveHeader({
 	art,
 	kind,
 	badge,
@@ -376,6 +371,7 @@ function CompactHeader({
 	tabs,
 	search,
 	below,
+	record,
 	children,
 }: {
 	art: ReactNode;
@@ -388,57 +384,174 @@ function CompactHeader({
 	tabs: ReactNode;
 	search: ReactNode;
 	below: ReactNode;
+	record: RecordLabel;
 	children: ReactNode;
 }) {
-	const ref = useRef<HTMLElement>(null);
-	const hasTabs = shows(tabs) || shows(search);
-	useLayoutEffect(() => {
-		const header = ref.current;
-		const page = header?.parentElement;
-		if (!(header && page)) {
-			return;
-		}
-		// The header stays put. What else the page pins goes under it (`--pinned-header`), within
-		// what is left of the page's height (`--page-height`).
-		const measure = () => {
-			page.style.setProperty("--pinned-header", `${header.offsetHeight}px`);
-			page.style.setProperty("--page-height", `${page.clientHeight}px`);
-		};
-		measure();
-		const watch = new ResizeObserver(measure);
-		watch.observe(header);
-		watch.observe(page);
-		return () => watch.disconnect();
-	}, []);
+	const tools = shows(search) || shows(badge) || shows(actions);
+	const row = shows(tabs) || tools;
 	return (
 		<header
-			ref={ref}
 			className={cn(
-				"sticky top-0 z-30 shrink-0 border-hairline border-b bg-background",
-				PAGE_SIDES,
+				"relative shrink-0 overflow-hidden pt-3.5 pr-2 pl-4 max-sm:px-4 max-sm:pt-4 sm:-mx-bezel sm:pl-5",
+				!row && !shows(below) && "pb-3.5",
 			)}
 		>
-			{/* Where and what, then the buttons; they drop under a long title instead of squeezing it. */}
-			<div className={cn("flex min-h-12 flex-wrap items-center gap-x-4", hasTabs && "pt-1")}>
-				<Lead art={art} kind={kind} title={title} titleIcon={titleIcon} meta={meta} />
-				<Side badge={badge} actions={actions} />
-			</div>
-			{shows(children) && <div className="pb-3">{children}</div>}
-			{hasTabs && (
-				<div className="flex min-h-9 items-end gap-x-4">
-					{shows(tabs) && (
-						// Without a search of its own the tabs take the spare room, for whatever they bring along.
-						<div className={cn("-mb-px min-w-0", shows(search) ? "shrink" : "flex-1")}>{tabs}</div>
-					)}
-					{shows(search) && (
-						// Room for typing only while the search is open; folded, the tabs get the space.
-						<div className="ml-auto flex min-w-fit max-w-md flex-1 items-center justify-end self-center pb-px has-[[data-search-open]]:min-w-64">
-							{search}
+			<SleeveTitle art={art} kind={kind} titleIcon={titleIcon} title={title} meta={meta} />
+			{shows(children) && <div className="pt-2.5 pr-24">{children}</div>}
+			{/* As tall as the buttons, so pages with tabs or buttons start their wells level. A page
+			    with neither has no row, rather than an empty band under its title. */}
+			{row && (
+				<div className="mt-3 flex min-h-9.5 flex-wrap items-end gap-x-4 gap-y-1">
+					<div className="min-w-0 flex-1">{tabs}</div>
+					{tools && (
+						// Clear of the record in the corner.
+						<div className="mb-1 ml-auto flex shrink-0 items-center gap-1.5 sm:mr-[4.5rem] has-[[data-search-open]]:min-w-64">
+							{shows(search) && (
+								<div className="flex min-w-fit max-w-md flex-1 items-center justify-end">
+									{search}
+								</div>
+							)}
+							{badge}
+							{shows(actions) && <ButtonGroup>{actions}</ButtonGroup>}
 						</div>
 					)}
 				</div>
 			)}
-			{hasTabs && shows(below) && <div className="pt-1 pb-2">{below}</div>}
+			{shows(below) && <div className="pt-1 pb-2">{below}</div>}
+			<Disc
+				label={record}
+				className="absolute -top-[3.125rem] -right-[1.875rem] w-[7.375rem] max-sm:-top-[3.5rem] max-sm:w-24"
+			/>
+		</header>
+	);
+}
+
+/**
+ * A page's tabs on a phone, as an iPhone's segmented control: the words on a faint track, the
+ * chosen one on a raised pill that slides between them. Restyles the app's one tab row
+ * (`Segmented`) from outside, so its keys and counts stay as they are.
+ */
+const PHONE_SEGMENTS = cn(
+	"[&_[data-slot=tabs-list]]:m-0 [&_[data-slot=tabs-list]]:gap-0 [&_[data-slot=tabs-list]]:rounded-[0.5625rem] [&_[data-slot=tabs-list]]:bg-foreground/[0.06] [&_[data-slot=tabs-list]]:p-0.5 [&_[data-slot=tabs-list]]:shadow-none",
+	// Each tab takes an equal share, and the row scrolls sideways once there are more than fit.
+	"[&_[data-slot=tabs-tab]]:relative [&_[data-slot=tabs-tab]]:z-10 [&_[data-slot=tabs-tab]]:flex-[1_0_auto] [&_[data-slot=tabs-tab]]:justify-center [&_[data-slot=tabs-tab]]:px-3 [&_[data-slot=tabs-tab]]:py-1.5 [&_[data-slot=tabs-tab]]:text-[0.8125rem] [&_[data-slot=tabs-tab][data-selected]]:font-semibold",
+	// The words always: the icons that stand in for them on a narrow desktop page say less.
+	"[&_[data-slot=tabs-tab]>span]:not-sr-only [&_[data-slot=tabs-tab]>span]:whitespace-nowrap [&_[data-slot=tabs-tab]>span:has(>svg)]:hidden",
+	"[&_[data-slot=tabs-indicator]]:top-0.5 [&_[data-slot=tabs-indicator]]:bottom-0.5 [&_[data-slot=tabs-indicator]]:h-auto [&_[data-slot=tabs-indicator]]:rounded-[0.4375rem] [&_[data-slot=tabs-indicator]]:bg-well [&_[data-slot=tabs-indicator]]:shadow-[0_1px_3px_oklch(0_0_0/12%),0_0_0_0.5px_oklch(0_0_0/8%)]",
+);
+
+/**
+ * Whether `el` has scrolled up out of the page under the phone's nav bar, so the nav bar shows the
+ * title in its place.
+ */
+function useScrolledAway(el: RefObject<HTMLElement | null>): boolean {
+	const [away, setAway] = useState(false);
+	useEffect(() => {
+		const target = el.current;
+		const root = target?.closest("[data-phone-scroller]") ?? null;
+		if (!target) {
+			return;
+		}
+		const watch = new IntersectionObserver(([entry]) => setAway(!(entry?.isIntersecting ?? true)), {
+			root,
+		});
+		watch.observe(target);
+		return () => watch.disconnect();
+	}, [el]);
+	return away;
+}
+
+/**
+ * What a phone's header gives the nav bar above it: its round buttons, and a small copy of its
+ * title that shows once `heading` has scrolled away. Outside the phone's frame the buttons stay
+ * where they are.
+ */
+function NavParts({
+	tools,
+	heading,
+}: {
+	tools: ReactNode;
+	heading: RefObject<HTMLElement | null>;
+}) {
+	const nav = usePhoneNav();
+	const away = useScrolledAway(heading);
+	const [shortTitle, setShortTitle] = useState("");
+	// biome-ignore lint/correctness/useExhaustiveDependencies: read again whenever it hides
+	useEffect(() => {
+		setShortTitle(heading.current?.querySelector("h1")?.textContent ?? "");
+	}, [away]);
+	return (
+		<>
+			{nav?.tools && tools ? createPortal(tools, nav.tools) : tools}
+			{nav?.title &&
+				createPortal(
+					<span
+						aria-hidden="true"
+						className={cn(
+							"block truncate transition-opacity motion-leave",
+							away ? "opacity-100" : "opacity-0",
+						)}
+					>
+						{shortTitle}
+					</span>,
+					nav.title,
+				)}
+		</>
+	);
+}
+
+/**
+ * A screen's header on a phone, in an iPhone's shape: the large title in the wordmark's type on the
+ * background, its figures under it in the mono face, the tabs as a segmented control, and the
+ * record in the corner. The search and buttons go to the nav bar above, as round buttons, and the
+ * nav bar takes the title once this one scrolls away.
+ */
+function PhoneHeader({
+	art,
+	kind,
+	badge,
+	title,
+	titleIcon,
+	meta,
+	actions,
+	tabs,
+	search,
+	below,
+	record,
+	children,
+}: Parameters<typeof SleeveHeader>[0]) {
+	const heading = useRef<HTMLDivElement>(null);
+	return (
+		<header className="relative shrink-0 overflow-hidden px-4 pt-0.5 pb-3">
+			<NavParts
+				heading={heading}
+				tools={
+					(shows(search) || shows(actions)) && (
+						<>
+							{search}
+							{actions}
+						</>
+					)
+				}
+			/>
+			{shows(kind) && (
+				<div className="flex min-w-0 items-center gap-1.5 pr-24 pb-1 text-muted-foreground text-xs [&_svg]:size-3.5">
+					{kind}
+				</div>
+			)}
+			<div ref={heading} className="flex min-w-0 items-center gap-2.5 pr-20">
+				{shows(art) && <span className="flex shrink-0">{art}</span>}
+				{shows(titleIcon) && <span className="flex shrink-0">{titleIcon}</span>}
+				<div className="min-w-0 [&_h1]:line-clamp-2 [&_h1]:py-0.5 [&_h1]:text-balance [&_h1]:break-words [&_h1]:whitespace-normal [&_h1]:text-3xl [&_h1]:leading-[1.1]">
+					{title}
+				</div>
+			</div>
+			{shows(meta) && <div className={cn(META, "mt-1.5 pr-20")}>{meta}</div>}
+			{shows(children) && <div className="pt-2.5">{children}</div>}
+			{shows(badge) && <div className="mt-3 flex">{badge}</div>}
+			{shows(tabs) && <div className={cn("mt-3", PHONE_SEGMENTS)}>{tabs}</div>}
+			{shows(below) && <div className="pt-2">{below}</div>}
+			<Disc label={record} className="absolute -top-14 -right-[1.625rem] w-28" />
 		</header>
 	);
 }
@@ -451,8 +564,6 @@ interface CollectionProps {
 	renameFrom?: string;
 	meta: ReactNode;
 	tracks: readonly Track[];
-	/** Shown in place of the cover while no song has artwork. */
-	fallbackIcon: ReactNode;
 	onRename: (name: string) => void;
 	onDelete: () => void;
 	/** Shared / Private switch at the top right (shown while in a shared library). */
@@ -476,7 +587,6 @@ export function CollectionHeader({
 	renameFrom,
 	meta,
 	tracks,
-	fallbackIcon,
 	onRename,
 	onDelete,
 	sharing,
@@ -490,9 +600,11 @@ export function CollectionHeader({
 	const [editing, setEditing] = useState(false);
 	const [editingExport, setEditingExport] = useState(false);
 	usePageEdit(exportName?.item ?? null, "export-name", () => setEditingExport(true));
+	// The record in the corner wears the first album's cover as its label.
+	const cover = useMemo(() => groupAlbums(tracks)[0]?.coverTrackId, [tracks]);
 	return (
 		<PageHeader
-			art={<Cover tracks={tracks} fallback={fallbackIcon} className={PAGE_ART} />}
+			record={cover === undefined ? "blank" : { cover }}
 			kind={kind}
 			title={
 				<Title

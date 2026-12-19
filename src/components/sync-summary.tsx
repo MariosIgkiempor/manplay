@@ -20,6 +20,7 @@ import { SyncShell, type SyncShellVariant } from "#/components/sync-shell.tsx";
 import { SyncSidecars } from "#/components/sync-sidecars.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
+import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
 import {
 	type ApplySummary,
@@ -294,7 +295,7 @@ function TargetNotice({ t }: { t: Row }) {
 		return null;
 	}
 	return (
-		<div className="border-b px-4 py-2">
+		<div className="border-hairline border-b px-[var(--diff-inset)] py-2">
 			{messages.map((message) => (
 				<ErrorLine key={message}>{message}</ErrorLine>
 			))}
@@ -311,27 +312,35 @@ function TargetFoot({ t, ignore }: { t: Row; ignore: ReturnType<typeof useSyncIg
 	const home = useLibraryHome().data;
 	const library = useLibraryWide();
 	const sharedList = home?.kind === "target" && home.targetId === id ? library : null;
+	const notes = t.plan.unchecked > 0 || t.plan.held.length > 0 || ignore.isError;
+	if (!notes && t.ignored.length === 0) {
+		return null;
+	}
 	return (
-		<div className="space-y-2 border-t px-4 py-2 text-xs empty:hidden">
-			{t.plan.unchecked > 0 && (
-				<p className="text-muted-foreground">{count(t.plan.unchecked)} files not compared.</p>
+		<div className="border-hairline border-t">
+			{notes && (
+				<div className="space-y-2 px-[var(--diff-inset)] pt-2 text-xs last:pb-2">
+					{t.plan.unchecked > 0 && (
+						<p className="text-muted-foreground">{count(t.plan.unchecked)} files not compared.</p>
+					)}
+					{t.plan.held.length > 0 && (
+						<details>
+							<summary className="cursor-pointer text-muted-foreground">
+								{count(t.plan.held.length)} kept for 7 days after leaving the library
+							</summary>
+							<ul className="mt-2 space-y-0.5 font-mono">
+								{t.plan.held.slice(0, 50).map((h) => (
+									<li key={h.rel.join("/")} className="break-all">
+										{h.rel.join("/")}
+									</li>
+								))}
+								{t.plan.held.length > 50 && <li>…and {count(t.plan.held.length - 50)} more</li>}
+							</ul>
+						</details>
+					)}
+					{ignore.isError && <ErrorLine>{String(ignore.error)}</ErrorLine>}
+				</div>
 			)}
-			{t.plan.held.length > 0 && (
-				<details>
-					<summary className="cursor-pointer text-muted-foreground">
-						{count(t.plan.held.length)} kept for 7 days after leaving the library
-					</summary>
-					<ul className="mt-2 space-y-0.5 font-mono">
-						{t.plan.held.slice(0, 50).map((h) => (
-							<li key={h.rel.join("/")} className="break-all">
-								{h.rel.join("/")}
-							</li>
-						))}
-						{t.plan.held.length > 50 && <li>…and {count(t.plan.held.length - 50)} more</li>}
-					</ul>
-				</details>
-			)}
-			{ignore.isError && <ErrorLine>{String(ignore.error)}</ErrorLine>}
 			<SyncIgnoredList
 				ignored={t.ignored}
 				busy={ignore.isPending}
@@ -360,32 +369,32 @@ function FoldersBlock({
 }) {
 	const items = reviewItems(t.send, t.incoming, t.there);
 	return (
-		<section className="overflow-clip rounded-xl border">
-			{multi && <h3 className="border-b px-4 py-2 font-semibold text-sm">{t.plan.name}</h3>}
+		<section className="border-hairline border-b last:border-b-0">
+			{multi && (
+				<h3 className="border-hairline border-b px-[var(--diff-inset)] py-2 font-semibold text-sm">
+					{t.plan.name}
+				</h3>
+			)}
 			<TargetNotice t={t} />
 			{items.length === 0 && !t.plan.error && (
-				<p className="flex items-center gap-2 px-4 py-3 text-muted-foreground text-sm">
+				<p className="flex items-center gap-2 px-[var(--diff-inset)] py-3 text-muted-foreground text-sm">
 					<CheckCircle2 className="size-4 text-success" /> Up to date
 				</p>
 			)}
 			{items.length > 0 && (
-				<div className="[--diff-inset:1rem]">
-					<FolderTree
-						items={items}
-						folders={t.plan.folders}
-						controls={controls}
-						showUnchanged={showUnchanged}
-					/>
-				</div>
-			)}
-			<div className="[--diff-inset:1rem]">
-				<SyncSidecars
-					sidecars={t.sidecars}
-					destination={destination}
-					picked={controls.picked}
-					onPick={(on) => controls.toggleAll(t.sidecars, on)}
+				<FolderTree
+					items={items}
+					folders={t.plan.folders}
+					controls={controls}
+					showUnchanged={showUnchanged}
 				/>
-			</div>
+			)}
+			<SyncSidecars
+				sidecars={t.sidecars}
+				destination={destination}
+				picked={controls.picked}
+				onPick={(on) => controls.toggleAll(t.sidecars, on)}
+			/>
 			<TargetFoot t={t} ignore={ignore} />
 		</section>
 	);
@@ -887,7 +896,7 @@ function Gather({
 				{view === "changes" ? (
 					<OutcomeBreakdown outcome={outcome} destinations={destinations} />
 				) : (
-					<div className="space-y-4">
+					<div>
 						{targets.map((t) => (
 							<FoldersBlock
 								key={t.plan.targetId}
@@ -1040,7 +1049,7 @@ function SyncButton({
 			onClick={onRun}
 			disabled={busy || (total === 0 && (!libraryData || waiting > 0)) || needsConfirm}
 		>
-			<RefreshCw className={busy ? "animate-spin motion-reduce:animate-none" : ""} />
+			{busy ? <BeatLoader /> : <RefreshCw />}
 			{label}
 		</Button>
 	);
@@ -1052,7 +1061,7 @@ function NewerRead({ show, onShow }: { show: boolean; onShow: () => void }) {
 		return null;
 	}
 	return (
-		<div className="flex items-center justify-between gap-3 border-b bg-muted/40 px-[var(--diff-inset)] py-2 text-sm">
+		<div className="flex items-center justify-between gap-3 border-hairline border-b bg-muted/40 px-[var(--diff-inset)] py-2 text-sm">
 			<span className="text-muted-foreground">
 				<Facts label="The songs there were read again since you started ticking.">
 					<Fact tone="changed">Newer read ready</Fact>

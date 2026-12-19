@@ -18,7 +18,6 @@ import {
 	HeldPlaylists,
 } from "#/components/export-chooser.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
-import { Framed } from "#/components/frame.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ButtonGroup } from "#/components/ui/button-group.tsx";
@@ -57,13 +56,12 @@ import {
 } from "#/lib/export-selection.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { baseName } from "#/lib/fs-path.ts";
-import { WELL } from "#/lib/page-layout.ts";
 import { useLibraryHome, useTracks } from "#/lib/queries.ts";
 import { trackHasTag } from "#/lib/tag-tree.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { exportSteps, outputProblems, outputResults } from "#/lib/usb-outputs.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
-import { useUsbDrives, useUsbLibrary } from "#/lib/use-usb.ts";
+import { USB_EXPORT_KEY, usbNextExportKey, useUsbDrives, useUsbLibrary } from "#/lib/use-usb.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Room the export keeps free for the databases and analysis files (as the backend does). */
@@ -294,58 +292,56 @@ function Summary({ report, drive }: { report: UsbExportReport; drive: UsbDrive }
 					</p>
 				</div>
 			</div>
-			<Framed>
-				<dl className={`${WELL} grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 p-4 text-sm`}>
-					<dt className="text-muted-foreground">Copied</dt>
-					<dd className="tabular-nums">
-						{plural(report.copied, "song")}, {formatBytes(report.bytesCopied)}
-					</dd>
-					{report.playlistsRemoved > 0 && (
-						<>
-							<dt className="text-muted-foreground">Removed</dt>
-							<dd className="tabular-nums">
-								{plural(report.playlistsRemoved, "playlist or folder", "playlists and folders")}
-							</dd>
-						</>
-					)}
-					{report.songsDeleted > 0 && (
-						<>
-							<dt className="text-muted-foreground">Deleted</dt>
-							<dd className="tabular-nums">
-								{plural(report.songsDeleted, "song")}, {formatBytes(report.bytesFreed)} freed
-							</dd>
-						</>
-					)}
-					<dt className="text-muted-foreground">Already there</dt>
-					<dd className="tabular-nums">{plural(report.alreadyThere, "song")}</dd>
-					{report.analyzed > 0 && (
-						<>
-							<dt className="text-muted-foreground">Analysed</dt>
-							<dd className="tabular-nums">{plural(report.analyzed, "song")}</dd>
-						</>
-					)}
-					{report.regridded > 0 && (
-						<>
-							<dt className="text-muted-foreground">Grids updated</dt>
-							<dd className="tabular-nums">{plural(report.regridded, "song")}</dd>
-						</>
-					)}
-					{outputResults(report).map((result) => (
-						<div key={result.label} className="contents">
-							<dt className="text-muted-foreground">{result.label}</dt>
-							<dd className="tabular-nums">{result.text}</dd>
-						</div>
-					))}
-					{report.backup && (
-						<>
-							<dt className="text-muted-foreground">Previous library</dt>
-							<dd className="min-w-0 truncate" data-hint={report.backup}>
-								<code className="text-xs">{report.backup}</code>
-							</dd>
-						</>
-					)}
-				</dl>
-			</Framed>
+			<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-hairline border-y py-3 text-sm">
+				<dt className="text-muted-foreground">Copied</dt>
+				<dd className="tabular-nums">
+					{plural(report.copied, "song")}, {formatBytes(report.bytesCopied)}
+				</dd>
+				{report.playlistsRemoved > 0 && (
+					<>
+						<dt className="text-muted-foreground">Removed</dt>
+						<dd className="tabular-nums">
+							{plural(report.playlistsRemoved, "playlist or folder", "playlists and folders")}
+						</dd>
+					</>
+				)}
+				{report.songsDeleted > 0 && (
+					<>
+						<dt className="text-muted-foreground">Deleted</dt>
+						<dd className="tabular-nums">
+							{plural(report.songsDeleted, "song")}, {formatBytes(report.bytesFreed)} freed
+						</dd>
+					</>
+				)}
+				<dt className="text-muted-foreground">Already there</dt>
+				<dd className="tabular-nums">{plural(report.alreadyThere, "song")}</dd>
+				{report.analyzed > 0 && (
+					<>
+						<dt className="text-muted-foreground">Analysed</dt>
+						<dd className="tabular-nums">{plural(report.analyzed, "song")}</dd>
+					</>
+				)}
+				{report.regridded > 0 && (
+					<>
+						<dt className="text-muted-foreground">Grids updated</dt>
+						<dd className="tabular-nums">{plural(report.regridded, "song")}</dd>
+					</>
+				)}
+				{outputResults(report).map((result) => (
+					<div key={result.label} className="contents">
+						<dt className="text-muted-foreground">{result.label}</dt>
+						<dd className="tabular-nums">{result.text}</dd>
+					</div>
+				))}
+				{report.backup && (
+					<>
+						<dt className="text-muted-foreground">Previous library</dt>
+						<dd className="min-w-0 truncate" data-hint={report.backup}>
+							<code className="text-xs">{report.backup}</code>
+						</dd>
+					</>
+				)}
+			</dl>
 			{outputProblems(report).map((problem) => (
 				<ErrorLine key={problem}>{problem}</ErrorLine>
 			))}
@@ -446,6 +442,8 @@ function useUsbExport(drive: UsbDrive, library: UsbLibrary | undefined, open: bo
 		mutationFn: () => usbExportPreview(drive.mount, selection),
 	});
 	const run = useMutation({
+		mutationKey: USB_EXPORT_KEY,
+		meta: { drive: drive.name },
 		mutationFn: () => exportToUsb(drive.mount, selection),
 		onSuccess: () => {
 			setDraft(null);
@@ -457,6 +455,7 @@ function useUsbExport(drive: UsbDrive, library: UsbLibrary | undefined, open: bo
 				["usb-formats", drive.mount],
 				["usb-drives"],
 				["usb-export-selection", drive.id],
+				usbNextExportKey(drive.mount),
 			]) {
 				await queryClient.invalidateQueries({ queryKey: key });
 			}

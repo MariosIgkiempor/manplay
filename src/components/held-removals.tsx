@@ -1,10 +1,10 @@
-import { WellCard } from "#/components/frame.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { useActionState } from "#/lib/action-state.ts";
 import { applyFileRemovals, type FileRemoval } from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import { useKeepFileRemovals, useRefreshFileRemovals } from "#/lib/queries.ts";
 import {
@@ -20,6 +20,7 @@ import {
 	removedBy,
 	songTitle,
 } from "#/lib/removals.ts";
+import { cn } from "#/lib/utils.ts";
 
 /** How many removed songs are listed before the rest becomes a count. */
 const REMOVALS_SHOWN = 8;
@@ -41,7 +42,7 @@ function Answers({
 	onRemove: (audioFps: string[]) => void;
 }) {
 	const all = removals.length > 1;
-	const size = all ? "default" : "xs";
+	const size = all ? "sm" : "xs";
 	const audioFps = removals.map((removal) => removal.audioFp);
 	const [first] = removals;
 	const what =
@@ -96,7 +97,7 @@ function Group({ group }: { group: RemovalGroup }) {
 	const latest = Math.max(...removals.map((removal) => removal.at));
 	const gone = keep.data?.gone ?? [];
 	return (
-		<WellCard wellClassName="space-y-3 px-4 py-4">
+		<div className={cn(PAGE_SIDES, "space-y-3 py-4")}>
 			<div>
 				<p className="font-medium text-sm">{removalsTitle(removals)}</p>
 				<p className="text-muted-foreground text-xs">
@@ -140,7 +141,7 @@ function Group({ group }: { group: RemovalGroup }) {
 			{keep.isError && <ErrorLine>{String(keep.error)}</ErrorLine>}
 			{remove.state.phase === "failed" && <ErrorLine>{String(remove.state.error)}</ErrorLine>}
 			{gone.length > 0 && <ErrorLine>Not kept. {goneText(gone)}</ErrorLine>}
-		</WellCard>
+		</div>
 	);
 }
 

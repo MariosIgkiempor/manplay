@@ -1,12 +1,14 @@
 import { Archive, ArchiveRestore, ChevronRight, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { OneWayFacts } from "#/components/backup-view.tsx";
-import { FrameSection } from "#/components/frame.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { RestoreLibrary } from "#/components/restore.tsx";
+import { Group } from "#/components/screen.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { type SyncTarget, targetShortName } from "#/lib/api.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useChooseBackup, useDevice, useLibraryHome, useRestore } from "#/lib/queries.ts";
+import { cn } from "#/lib/utils.ts";
 
 function Use({
 	icon,
@@ -28,7 +30,10 @@ function Use({
 			type="button"
 			disabled={disabled}
 			onClick={onClick}
-			className="flex w-full items-center gap-3 px-4 py-3.5 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 disabled:opacity-50"
+			className={cn(
+				PAGE_SIDES,
+				"flex w-full items-center gap-3 py-3.5 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 disabled:opacity-50",
+			)}
 		>
 			<span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary [&_svg]:size-4">
 				{icon}
@@ -81,49 +86,49 @@ export function ChooseRole({
 		return <RestoreLibrary target={target} onCancel={() => setRestoring(false)} />;
 	}
 	return (
-		<div className="space-y-3">
-			<FrameSection
-				title={`What is ${targetShortName(target)} for?`}
-				description="Nothing is copied until you choose."
-			>
-				{hasSongFiles && (
-					<Use
-						icon={<Archive />}
-						title="Back up this device"
-						what="Keeps a copy of your songs, playlists and tags there, on its own."
-						facts={<OneWayFacts />}
-						disabled={backUp.isPending}
-						onClick={() => backUp.mutate(target.id)}
-					/>
-				)}
+		<Group
+			title={`What is ${targetShortName(target)} for?`}
+			description="Nothing is copied until you choose."
+		>
+			{hasSongFiles && (
 				<Use
-					icon={<Users />}
-					title={rejoin ? `Rejoin ${rejoin.name ?? "your shared library"}` : "Share a library"}
-					what={shareText(inLibrary ? (home.name ?? "a shared library") : null, rejoin !== null)}
+					icon={<Archive />}
+					title="Back up this device"
+					what="Keeps a copy of your songs, playlists and tags there, on its own."
+					facts={<OneWayFacts />}
+					disabled={backUp.isPending}
+					onClick={() => backUp.mutate(target.id)}
+				/>
+			)}
+			<Use
+				icon={<Users />}
+				title={rejoin ? `Rejoin ${rejoin.name ?? "your shared library"}` : "Share a library"}
+				what={shareText(inLibrary ? (home.name ?? "a shared library") : null, rejoin !== null)}
+				facts={
+					<Facts>
+						<Fact tone="sent">Every member reads and changes it</Fact>
+					</Facts>
+				}
+				disabled={backUp.isPending || home === undefined || inLibrary}
+				onClick={onShare}
+			/>
+			{hasSongFiles && (
+				<Use
+					icon={<ArchiveRestore />}
+					title="Restore from a Backup"
+					what="Brings back the library a device backed up there."
 					facts={
 						<Facts>
-							<Fact tone="sent">Every member reads and changes it</Fact>
+							<Fact tone="kept">The Backup stays as it is</Fact>
 						</Facts>
 					}
-					disabled={backUp.isPending || home === undefined || inLibrary}
-					onClick={onShare}
+					disabled={backUp.isPending}
+					onClick={() => setRestoring(true)}
 				/>
-				{hasSongFiles && (
-					<Use
-						icon={<ArchiveRestore />}
-						title="Restore from a Backup"
-						what="Brings back the library a device backed up there."
-						facts={
-							<Facts>
-								<Fact tone="kept">The Backup stays as it is</Fact>
-							</Facts>
-						}
-						disabled={backUp.isPending}
-						onClick={() => setRestoring(true)}
-					/>
-				)}
-			</FrameSection>
-			{backUp.isError && <ErrorLine>{String(backUp.error)}</ErrorLine>}
-		</div>
+			)}
+			{backUp.isError && (
+				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(backUp.error)}</ErrorLine>
+			)}
+		</Group>
 	);
 }

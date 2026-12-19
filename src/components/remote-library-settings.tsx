@@ -1,13 +1,10 @@
-import { FolderOpen } from "lucide-react";
 import { KeyFormatPicker, ReplaceEditsSwitch } from "#/components/analysis-settings.tsx";
-import { SettingLabel } from "#/components/destination-header.tsx";
 import { DeviceNameRow, LibraryNameRow } from "#/components/device-settings.tsx";
-import { FieldRow, FrameSection } from "#/components/frame.tsx";
 import { ScopeSwitch } from "#/components/item-sharing.tsx";
 import { JellyfinSection } from "#/components/jellyfin-section.tsx";
-import { ErrorLine, Section } from "#/components/page.tsx";
+import { ErrorLine } from "#/components/page.tsx";
 import { FolderSettings } from "#/components/place-settings.tsx";
-import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
+import { FieldRow, Group } from "#/components/screen.tsx";
 import { StreamingSettings } from "#/components/streaming-settings.tsx";
 import { SyncIgnoredList } from "#/components/sync-ignored.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -90,7 +87,7 @@ function IgnoredFiles({ targetId }: { targetId: number }) {
 				}
 			/>
 			{ignored.length > 0 && (
-				<div className="pt-3 [--diff-inset:1rem]">
+				<div className="pb-2 [--diff-inset:1.25rem]">
 					<SyncIgnoredList
 						ignored={ignored}
 						busy={ignore.isPending}
@@ -144,13 +141,9 @@ function KeptOnTarget({ target }: { target: SyncTarget }) {
 
 function KeptInFolder({ root }: { root: string }) {
 	return (
-		<SettingRows title="Where it is kept">
-			<SettingRow
-				label={<SettingLabel icon={<FolderOpen />} title={root} hint="Your library folder" />}
-			>
-				{null}
-			</SettingRow>
-		</SettingRows>
+		<Group title="Where it is kept">
+			<FieldRow label={root} description="Your library folder" />
+		</Group>
 	);
 }
 
@@ -165,33 +158,31 @@ export function RemoteSettings({
 	const target = place?.kind === "target" ? place.target : null;
 	return (
 		<>
-			<FrameSection title={`For everyone in ${name}`} description="A change reaches every member.">
+			<Group title={`For everyone in ${name}`} description="A change reaches every member.">
 				<LibraryNameRow />
 				<DefaultScope />
 				<AnalysisRows />
 				{target && <IgnoredFiles targetId={target.id} />}
-			</FrameSection>
-			<Section title="This device" className="space-y-6">
-				<FrameSection title="Syncing">
-					<DeviceNameRow />
-					<PauseRow />
-				</FrameSection>
-				{target && <StreamingSettings />}
-				{target && <KeptOnTarget target={target} />}
-				{home.kind === "folder" && <KeptInFolder root={home.root} />}
-				<UnavailableSongs />
-				<FrameSection>
-					<FieldRow
-						label={`Leave ${name}`}
-						description="This device stops syncing. The files there stay, and so does everything you sent."
-						align="center"
-					>
-						<Button variant="outline" onClick={onLeave}>
-							Leave…
-						</Button>
-					</FieldRow>
-				</FrameSection>
-			</Section>
+			</Group>
+			<Group title="This device" description="Only this device's own settings.">
+				<DeviceNameRow />
+				<PauseRow />
+			</Group>
+			{target && <StreamingSettings />}
+			{target && <KeptOnTarget target={target} />}
+			{home.kind === "folder" && <KeptInFolder root={home.root} />}
+			<UnavailableSongs />
+			<Group>
+				<FieldRow
+					label={`Leave ${name}`}
+					description="This device stops syncing. The files there stay, and so does everything you sent."
+					align="center"
+				>
+					<Button variant="outline" size="sm" onClick={onLeave}>
+						Leave…
+					</Button>
+				</FieldRow>
+			</Group>
 		</>
 	);
 }
@@ -208,7 +199,7 @@ export function UnavailableSongs() {
 		return null;
 	}
 	return (
-		<FrameSection>
+		<Group>
 			<FieldRow
 				label="Songs that cannot play"
 				description={`${count === 1 ? "1 song is" : `${count.toLocaleString()} songs are`} listed from a Remote Library this device left. They play again after joining it again.`}
@@ -228,6 +219,6 @@ export function UnavailableSongs() {
 					{remove.isError && <ErrorLine>{String(remove.error)}</ErrorLine>}
 				</div>
 			</FieldRow>
-		</FrameSection>
+		</Group>
 	);
 }

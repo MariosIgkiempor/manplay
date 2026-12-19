@@ -41,7 +41,7 @@ import {
 } from "#/lib/file-picker.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { baseName, isAudioName, isInside, joinPath } from "#/lib/fs-path.ts";
-import { DIALOG_BACKDROP, DIALOG_FRAME, WELL } from "#/lib/page-layout.ts";
+import { DIALOG_BACKDROP, DIALOG_FRAME, ROW_CHOSEN, WELL } from "#/lib/page-layout.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useGrowFromAction } from "#/lib/use-grow-from-action.ts";
 import { cn } from "#/lib/utils.ts";
@@ -610,7 +610,7 @@ function Entries({
 							type="button"
 							disabled={!isUsable(entry, request)}
 							aria-pressed={request.kind === "file" && !entry.isDir ? selected : undefined}
-							className={cn(ROW, selected && "bg-primary/15 hover:bg-primary/20")}
+							className={cn(ROW, selected && [ROW_CHOSEN, "hover:bg-primary/10"])}
 							onClick={() => onActivate(entry)}
 							onDoubleClick={() => request.kind === "file" && !entry.isDir && onChoose(entry)}
 						>

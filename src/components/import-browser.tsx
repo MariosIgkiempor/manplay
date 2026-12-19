@@ -7,7 +7,6 @@ import {
 	Disc3,
 	FileArchive,
 	ImageIcon,
-	Loader2,
 	Mic2,
 	Music,
 	Pause,
@@ -28,10 +27,12 @@ import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
 import { Badge } from "#/components/ui/badge.tsx";
 import { inputClassName } from "#/components/ui/input.tsx";
 import { SuggestInput } from "#/components/ui/suggest-input.tsx";
+import { SpinningRecord } from "#/components/vinyl/states.tsx";
 import { audioUrl, type ImportGroup, type ImportTrack } from "#/lib/api.ts";
 import { clock } from "#/lib/format.ts";
 import { groupFacts, type Quality, qualityOf } from "#/lib/import-meta.ts";
 import { allKeys, type Edit, newKeys, type Placement, trackKey } from "#/lib/import-state.ts";
+import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import type { Modifiers } from "#/lib/selection.ts";
 import { cn } from "#/lib/utils.ts";
@@ -120,7 +121,7 @@ function QualityChip({ quality }: { quality: Quality }) {
 		<span
 			data-hint={quality.low ? "Low bitrate: may sound thin on a club system" : quality.label}
 			className={cn(
-				"inline-flex max-w-full truncate rounded px-1.5 py-px font-medium text-[11px] tabular-nums",
+				"inline-flex max-w-full truncate rounded px-1.5 py-px font-medium text-2xs tabular-nums",
 				quality.low ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground",
 			)}
 		>
@@ -174,7 +175,7 @@ function PlayCell({
 		</>
 	);
 	if (s.loading) {
-		icon = <Loader2 className="size-3.5 animate-spin" />;
+		icon = <SpinningRecord className="size-3.5" />;
 	} else if (s.active) {
 		icon = s.playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />;
 	}
@@ -391,7 +392,7 @@ function TrackRow({
 				className={cn(
 					ROW_COLUMNS,
 					"group/row h-8 cursor-default rounded-md px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-					picked ? "bg-primary/15" : "hover:bg-muted/50",
+					picked ? ROW_CHOSEN : ROW_HOVER,
 					active && !picked && "bg-muted",
 					!isNew && "text-muted-foreground",
 				)}
@@ -561,7 +562,7 @@ export function ReleaseRows(p: ReleaseProps) {
 					className={cn(
 						ROW_COLUMNS,
 						"group/row min-h-11 cursor-default rounded-md px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-						single && all ? "bg-primary/15" : "hover:bg-muted/50",
+						single && all ? ROW_CHOSEN : ROW_HOVER,
 					)}
 				>
 					<Check
@@ -610,7 +611,11 @@ export function BrowserHeader() {
 	return (
 		<div className="@container/import">
 			<div
-				className={cn(ROW_COLUMNS, "h-7 border-b px-2 font-medium text-muted-foreground text-xs")}
+				className={cn(
+					ROW_COLUMNS,
+					PAGE_SIDES,
+					"h-7 border-hairline border-b font-medium text-muted-foreground text-xs",
+				)}
 			>
 				<span />
 				<span />

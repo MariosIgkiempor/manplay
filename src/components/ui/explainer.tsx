@@ -45,15 +45,15 @@ interface ToneLook {
 const TONE_ORDER: readonly EffectTone[] = ["changed", "sent", "lost", "kept", "warn", "info"];
 
 const TONES: Record<EffectTone, ToneLook> = {
-	changed: { label: "Redone", icon: RefreshCw, text: "text-primary", tint: "bg-primary/12" },
-	sent: { label: "Sent out", icon: ArrowUpRight, text: "text-warning", tint: "bg-warning/12" },
-	lost: { label: "Removed", icon: X, text: "text-destructive", tint: "bg-destructive/12" },
-	kept: { label: "Kept", icon: Check, text: "text-success", tint: "bg-success/12" },
+	changed: { label: "Redone", icon: RefreshCw, text: "text-primary", tint: "bg-primary/15" },
+	sent: { label: "Sent out", icon: ArrowUpRight, text: "text-warning", tint: "bg-warning/15" },
+	lost: { label: "Removed", icon: X, text: "text-destructive", tint: "bg-destructive/15" },
+	kept: { label: "Kept", icon: Check, text: "text-success", tint: "bg-success/15" },
 	warn: {
 		label: "Worth knowing",
 		icon: TriangleAlert,
 		text: "text-warning",
-		tint: "bg-warning/12",
+		tint: "bg-warning/15",
 	},
 	info: { label: "Details", icon: Info, text: "text-muted-foreground", tint: "bg-muted" },
 };
@@ -92,14 +92,14 @@ export function EffectList({ effects }: { effects: readonly Effect[] }) {
 				<section key={tone} aria-label={TONES[tone].label}>
 					<h3
 						className={cn(
-							"flex items-center gap-1.5 font-medium text-[0.6875rem] uppercase tracking-wide",
+							"flex items-center gap-1.5 font-medium text-2xs uppercase tracking-wide",
 							TONES[tone].text,
 						)}
 					>
 						<ToneMark tone={tone} />
 						{TONES[tone].label}
 					</h3>
-					<ul className="mt-1 space-y-1 pl-[1.375rem]">
+					<ul className="mt-1 space-y-1 pl-5.5">
 						{inGroup.map((effect, index) => (
 							// Effects are fixed lists written in place; their order is their identity.
 							// biome-ignore lint/suspicious/noArrayIndexKey: see above

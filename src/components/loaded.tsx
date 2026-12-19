@@ -1,7 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
-import { WellCard } from "#/components/frame.tsx";
-import { ErrorState } from "#/components/page.tsx";
+import { EmptyState, ErrorState } from "#/components/page.tsx";
+import { PAGE_SIDES, ROWS } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** How long a read may take before its placeholder shows, so a quick one never flashes. */
@@ -26,7 +26,7 @@ export function Loaded<const Q extends readonly Read[]>({
 	queries: Q;
 	/** What is read, in a few words: "destinations". */
 	what: string;
-	/** Stands in while reading, in the shape of what comes. A plain placeholder without one. */
+	/** Stands in while reading, in the shape of what comes. A turntable spinning up without one. */
 	placeholder?: ReactNode;
 	children: (...data: DataOf<Q>) => ReactNode;
 }) {
@@ -47,7 +47,11 @@ export function Loaded<const Q extends readonly Read[]>({
 		);
 	}
 	if (queries.some((q) => q.isPending)) {
-		return <Reading what={what}>{placeholder ?? <ListPlaceholder />}</Reading>;
+		return (
+			<Reading what={what}>
+				{placeholder ?? <EmptyState kind="loading" title={`Reading ${what}…`} />}
+			</Reading>
+		);
 	}
 	// Every read is there: the boundary where their data stops being optional.
 	return children(...(queries.map((q) => q.data) as unknown as DataOf<Q>));
@@ -75,7 +79,7 @@ export function ListPlaceholder({ rows = 3 }: { rows?: number }) {
 				<div
 					// biome-ignore lint/suspicious/noArrayIndexKey: identical rows; their place is their identity
 					key={i}
-					className="flex items-center gap-3 px-4 py-3.5"
+					className={cn(PAGE_SIDES, "flex items-center gap-3 py-3.5")}
 				>
 					<div className="size-9 shrink-0 rounded-lg bg-muted" />
 					<div className="min-w-0 flex-1 space-y-2">
@@ -88,16 +92,16 @@ export function ListPlaceholder({ rows = 3 }: { rows?: number }) {
 	);
 }
 
-/** Grey song rows in the app's song list card: a cover, a title and an artist under it. */
+/** Grey song rows in the shape of the app's song list: a cover, a title and an artist under it. */
 export function SongsPlaceholder({ rows = 8 }: { rows?: number }) {
 	return (
-		<WellCard rows className="animate-pulse motion-reduce:animate-none">
+		<div className={cn(ROWS, "animate-pulse motion-reduce:animate-none")}>
 			{Array.from({ length: rows }, (_, i) => (
 				<div
 					// biome-ignore lint/suspicious/noArrayIndexKey: identical rows; their place is their identity
 					key={i}
 					aria-hidden
-					className="flex min-h-16 items-center gap-3 px-3 py-1.5"
+					className={cn(PAGE_SIDES, "flex min-h-16 items-center gap-3 py-1.5")}
 				>
 					<div className="size-12 shrink-0 rounded-md bg-muted" />
 					<div className="min-w-0 flex-1 space-y-2">
@@ -106,7 +110,7 @@ export function SongsPlaceholder({ rows = 8 }: { rows?: number }) {
 					</div>
 				</div>
 			))}
-		</WellCard>
+		</div>
 	);
 }
 
@@ -121,7 +125,7 @@ export function TilesPlaceholder({
 	return (
 		<div
 			aria-hidden
-			className="grid animate-pulse grid-cols-[repeat(auto-fill,minmax(min(10rem,42%),1fr))] gap-x-4 gap-y-6 motion-reduce:animate-none"
+			className="grid animate-pulse grid-cols-[repeat(auto-fill,minmax(min(10rem,42%),1fr))] gap-x-6 gap-y-7.5 motion-reduce:animate-none"
 		>
 			{Array.from({ length: tiles }, (_, i) => (
 				<div

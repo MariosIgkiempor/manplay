@@ -1,0 +1,158 @@
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { reducedMotion, TRAVEL_MOTION } from "#/lib/motion.ts";
+import { draggedTo, follow, useTouchSwipe } from "#/lib/use-touch-swipe.ts";
+import { cn } from "#/lib/utils.ts";
+
+/** One action behind a row: a short word on the button, the whole of it as its name. */
+export interface SwipeAction {
+	label: string;
+	/** The word on the button, when `label` is too long for it. */
+	short?: string | undefined;
+	icon?: ReactNode;
+	tone: "primary" | "ok" | "destructive";
+	onSelect: () => void;
+}
+
+const TONE: Record<SwipeAction["tone"], string> = {
+	primary: "bg-primary text-primary-foreground",
+	ok: "bg-success text-success-foreground",
+	destructive: "bg-destructive text-destructive-foreground",
+};
+
+/** How wide each action's button is, in pixels. */
+const ACTION_PX = 74;
+
+/** Opening one row's actions closes the others', as in an iPhone's lists. */
+const opened = new EventTarget();
+
+/** Takes `el` from where the finger left it to `to` pixels along. */
+function settle(el: HTMLElement, to: number) {
+	const from = draggedTo(el);
+	const target = `${to}px 0`;
+	el.style.translate = to === 0 ? "" : target;
+	if (!reducedMotion() && from !== target) {
+		el.animate([{ translate: from }, { translate: target }], TRAVEL_MOTION);
+	}
+}
+
+/**
+ * A row that slides left under a finger to show its actions at its end. Let go past halfway it
+ * stays open; a tap on the row or a swipe back closes it. The actions are buttons all along, so a
+ * screen reader or a keyboard reaches them without the swipe, and focusing one opens the row.
+ * Without actions it is the row as it is.
+ */
+export function SwipeActions({
+	actions,
+	children,
+}: {
+	actions: readonly SwipeAction[];
+	children: ReactNode;
+}) {
+	if (actions.length === 0) {
+		return children;
+	}
+	return <Swipeable actions={actions}>{children}</Swipeable>;
+}
+
+function Swipeable({
+	actions,
+	children,
+}: {
+	actions: readonly SwipeAction[];
+	children: ReactNode;
+}) {
+	const id = useId();
+	const area = useRef<HTMLDivElement>(null);
+	const row = useRef<HTMLDivElement>(null);
+	const [open, setOpen] = useState(false);
+	const width = actions.length * ACTION_PX;
+	useTouchSwipe(area, {
+		ways: open ? ["right"] : ["left"],
+		distance: width / 2,
+		edge: "never",
+		onMove: (axis, offset) =>
+			follow(row.current, axis, Math.max(-width * 1.2, Math.min(0, (open ? -width : 0) + offset))),
+		onRelease: (verdict) => {
+			const next = verdict.result === "commit" ? verdict.way === "left" : open;
+			if (next === open && row.current) {
+				settle(row.current, open ? -width : 0);
+			}
+			setOpen(next);
+		},
+	});
+	const first = useRef(true);
+	useLayoutEffect(() => {
+		if (first.current) {
+			first.current = false;
+			return;
+		}
+		if (row.current) {
+			settle(row.current, open ? -width : 0);
+		}
+		if (open) {
+			opened.dispatchEvent(new CustomEvent("open", { detail: id }));
+		}
+	}, [open, width, id]);
+	useEffect(() => {
+		const onOpen = (e: Event) => (e as CustomEvent).detail !== id && setOpen(false);
+		opened.addEventListener("open", onOpen);
+		return () => opened.removeEventListener("open", onOpen);
+	}, [id]);
+	useEffect(() => {
+		const el = area.current;
+		if (!(open && el)) {
+			return;
+		}
+		// While open, a press anywhere else closes it, and so does focus leaving it.
+		const outside = (target: EventTarget | null) =>
+			!(target instanceof Node && el.contains(target));
+		const onPress = (e: PointerEvent) => outside(e.target) && setOpen(false);
+		const onFocusOut = (e: FocusEvent) => outside(e.relatedTarget) && setOpen(false);
+		document.addEventListener("pointerdown", onPress, true);
+		el.addEventListener("focusout", onFocusOut);
+		return () => {
+			document.removeEventListener("pointerdown", onPress, true);
+			el.removeEventListener("focusout", onFocusOut);
+		};
+	}, [open]);
+	return (
+		<div ref={area} className="relative overflow-hidden">
+			<div className="absolute inset-y-0 right-0 flex">
+				{actions.map((action) => (
+					<button
+						key={action.label}
+						type="button"
+						aria-label={action.label}
+						onFocus={() => setOpen(true)}
+						onClick={() => {
+							setOpen(false);
+							action.onSelect();
+						}}
+						className={cn(
+							"flex flex-col items-center justify-center gap-1 font-semibold text-[0.8125rem] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-5",
+							TONE[action.tone],
+						)}
+						style={{ width: ACTION_PX }}
+					>
+						{action.icon}
+						{action.short ?? action.label}
+					</button>
+				))}
+			</div>
+			<div
+				ref={row}
+				className="relative z-10 bg-well"
+				onClickCapture={(e) => {
+					// While open, a tap on the row only closes it.
+					if (open) {
+						e.preventDefault();
+						e.stopPropagation();
+						setOpen(false);
+					}
+				}}
+			>
+				{children}
+			</div>
+		</div>
+	);
+}

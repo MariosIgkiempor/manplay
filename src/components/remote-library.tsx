@@ -17,17 +17,16 @@ import { LeaveLibraryDialog } from "#/components/join-library.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
-import { PlaceFrame } from "#/components/place-page.tsx";
 import { SyncedFigure } from "#/components/place-settings.tsx";
 import { RemoteHistory } from "#/components/remote-library-history.tsx";
 import { RemoteMembers } from "#/components/remote-library-members.tsx";
 import { RemoteSettings, UnavailableSongs } from "#/components/remote-library-settings.tsx";
 import { RemoteSync } from "#/components/remote-library-sync.tsx";
-import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
+import { FieldRow, Group, Screen } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { placeName } from "#/lib/library-place.ts";
-import { PAGE_SECTIONS, PAGE_SIDES } from "#/lib/page-layout.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import type { RemoteTab } from "#/lib/place-routes.ts";
 import {
 	useDevice,
@@ -41,7 +40,8 @@ import {
 } from "#/lib/queries.ts";
 import type { SyncDirection } from "#/lib/sync-choices.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
-import { type JoinedLibrary, joinedLibrary } from "#/lib/use-remote-library.ts";
+import { type JoinedLibrary, joinedLibrary, useRemoteState } from "#/lib/use-remote-library.ts";
+import { cn } from "#/lib/utils.ts";
 
 /** A library left behind by a restore, waiting to be joined again. */
 function RejoinRow() {
@@ -50,9 +50,10 @@ function RejoinRow() {
 		return null;
 	}
 	return (
-		<SettingRows>
-			<SettingRow
+		<Group>
+			<FieldRow
 				label={`You were in ${rejoin.name ?? "a Remote Library"} before this library was restored.`}
+				align="center"
 			>
 				<Button
 					size="sm"
@@ -61,8 +62,8 @@ function RejoinRow() {
 				>
 					Rejoin…
 				</Button>
-			</SettingRow>
-		</SettingRows>
+			</FieldRow>
+		</Group>
 	);
 }
 
@@ -73,7 +74,7 @@ function NotSetUp() {
 	const add = (intent: "start" | "join") =>
 		void navigate({ to: "/remote/add", search: { intent } });
 	return (
-		<PlaceFrame header={<PageHeader title="Remote Library" />}>
+		<Screen header={<PageHeader title="Remote Library" />}>
 			<RejoinRow />
 			<EmptyState
 				icon={<Users />}
@@ -100,7 +101,7 @@ function NotSetUp() {
 				changes them. Changes travel on their own.
 			</EmptyState>
 			<UnavailableSongs />
-		</PlaceFrame>
+		</Screen>
 	);
 }
 
@@ -194,14 +195,15 @@ function Joined({
 }) {
 	const [leaving, setLeaving] = useState(false);
 	const syncNow = useSyncLibraryNow();
-	// The review runs to the page's edges; the other tabs are padded.
-	const flush = tab === "sync";
+	const needsYou = useRemoteState().kind === "needsYou";
 	return (
-		<PlaceFrame
-			flush={flush}
+		<Screen
+			// The review fills the well, and its buttons sit on the frame under it.
+			className={tab === "sync" ? "flex flex-col" : undefined}
 			header={
 				<PageHeader
 					title="Remote Library"
+					record={needsYou ? "warn" : "cut"}
 					meta={<LibraryMeta library={library} />}
 					actions={
 						<Actions
@@ -229,9 +231,7 @@ function Joined({
 			}
 		>
 			{syncNow.isError && (
-				<ErrorLine className={flush ? `py-3 ${PAGE_SIDES}` : undefined}>
-					{String(syncNow.error)}
-				</ErrorLine>
+				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(syncNow.error)}</ErrorLine>
 			)}
 			{tab === "sync" && (
 				<RemoteSync place={library.place} review={review} onReviewDone={() => onGo("sync")} />
@@ -246,7 +246,7 @@ function Joined({
 					onCancel={() => setLeaving(false)}
 				/>
 			)}
-		</PlaceFrame>
+		</Screen>
 	);
 }
 
@@ -264,13 +264,11 @@ export function RemoteLibraryPage({
 	const targets = useSyncTargets();
 	if (home.data === undefined || targets.data === undefined) {
 		return (
-			<PlaceFrame header={<PageHeader title="Remote Library" />}>
-				<div className={PAGE_SECTIONS}>
-					<Loaded queries={[home, targets]} what="the Remote Library">
-						{() => null}
-					</Loaded>
-				</div>
-			</PlaceFrame>
+			<Screen header={<PageHeader title="Remote Library" />}>
+				<Loaded queries={[home, targets]} what="the Remote Library">
+					{() => null}
+				</Loaded>
+			</Screen>
 		);
 	}
 	const library = joinedLibrary(home.data, targets.data);

@@ -13,15 +13,7 @@ import {
 	Trash2,
 	X,
 } from "lucide-react";
-import {
-	type CSSProperties,
-	type ReactNode,
-	type RefObject,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
 import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
@@ -50,24 +42,6 @@ type View = { kind: "all" } | { kind: "playlist"; id: number };
 const plural = (n: number, one: string, many: string) =>
 	`${n.toLocaleString()} ${n === 1 ? one : many}`;
 const nonBlank = (v: string) => (v.trim() === "" ? null : v.trim());
-
-/** The height of an element, kept up to date as it wraps or changes; 0 while it is not there. */
-function useHeight(ref: RefObject<HTMLElement | null>): number {
-	const [height, setHeight] = useState(0);
-	useLayoutEffect(() => {
-		const el = ref.current;
-		if (!el) {
-			setHeight(0);
-			return;
-		}
-		const measure = () => setHeight(el.offsetHeight);
-		measure();
-		const watch = new ResizeObserver(measure);
-		watch.observe(el);
-		return () => watch.disconnect();
-	});
-	return height;
-}
 
 /** Sends one edit to the drive and shows the library it returns straight away. */
 function useUsbEdit(mount: string) {
@@ -107,8 +81,6 @@ export function UsbBrowser({
 	const [renaming, setRenaming] = useState<number | null>(null);
 	const [deleting, setDeleting] = useState<UsbPlaylist | null>(null);
 	const edit = useUsbEdit(mount);
-	const filterRef = useRef<HTMLDivElement>(null);
-	const filterHeight = useHeight(filterRef);
 	const byId = useMemo(() => new Map(library.tracks.map((t) => [t.id, t])), [library.tracks]);
 	const playlist =
 		view.kind === "playlist" ? library.playlists.find((p) => p.id === view.id) : undefined;
@@ -140,31 +112,17 @@ export function UsbBrowser({
 	};
 
 	return (
-		<div
-			className="flex flex-col"
-			style={{ "--filter-height": `${filterHeight}px` } as CSSProperties}
-		>
+		// Fills the well: the library row stays at the top, and the playlists and the songs below it
+		// each scroll on their own. On a phone the page scrolls instead, the playlists above the songs.
+		<div className="flex flex-col sm:min-h-0 sm:flex-1">
 			{edit.isError && (
-				<div className={cn("shrink-0 pt-3", PAGE_SIDES)}>
-					<ErrorLine>{String(edit.error)}</ErrorLine>
-				</div>
+				<ErrorLine className={cn(PAGE_SIDES, "shrink-0 py-3")}>{String(edit.error)}</ErrorLine>
 			)}
 			{filter && (
-				// Pinned under the tabs too; the playlists pin under it (`--filter-height`).
-				<div
-					ref={filterRef}
-					className={cn(
-						"sticky top-[var(--pinned-header,0px)] z-10 border-hairline border-b bg-background py-2.5",
-						PAGE_SIDES,
-					)}
-				>
-					{filter}
-				</div>
+				<div className={cn("shrink-0 border-hairline border-b py-2.5", PAGE_SIDES)}>{filter}</div>
 			)}
-			{/* The songs scroll with the page; the playlists stay pinned beside them, under the tabs,
-			    and scroll on their own when there are many. */}
-			<div className="flex items-start max-sm:flex-col">
-				<div className="max-sm:static max-sm:h-auto max-sm:max-h-64 max-sm:w-full max-sm:border-r-0 max-sm:border-b sticky top-[calc(var(--pinned-header,0px)+var(--filter-height,0px))] flex h-[calc(var(--page-height,100vh)-var(--pinned-header,0px)-var(--filter-height,0px))] w-60 shrink-0 flex-col border-hairline border-r">
+			<div className="flex max-sm:flex-col sm:min-h-0 sm:flex-1">
+				<div className="flex w-60 shrink-0 flex-col border-hairline border-r max-sm:max-h-64 max-sm:w-full max-sm:border-r-0 max-sm:border-b">
 					<div className="flex shrink-0 items-center justify-between pt-3 pr-3 pb-1 pl-5">
 						<span className="font-medium text-muted-foreground/70 text-xs">Playlists</span>
 						{editable && <NewMenu disabled={edit.isPending} onCreate={(f) => create(0, f)} />}
@@ -185,7 +143,7 @@ export function UsbBrowser({
 						/>
 					</div>
 				</div>
-				<div className={cn("min-w-0 flex-1 pt-5 pb-6 max-sm:w-full", PAGE_SIDES)}>
+				<div className="min-w-0 flex-1 pb-6 max-sm:w-full sm:overflow-y-auto sm:overscroll-contain">
 					<SongsView
 						mount={mount}
 						songs={tracks}
@@ -510,31 +468,35 @@ function SongsView({
 	const slotOf = (i: number) => shown[i]?.slot ?? -1;
 
 	return (
-		<div className="min-w-0 space-y-5">
-			<PanelHeader
-				plain
-				kind={
-					<>
-						{isPlaylist ? <ListMusic /> : <Music />}{" "}
-						{isPlaylist ? "Playlist on the drive" : "On the drive"}
-					</>
-				}
-				title={title}
-				meta={
-					<>
-						<span>{plural(all.length, "song", "songs")}</span>
-						{seconds >= 1 && <span>{duration(seconds)}</span>}
-					</>
-				}
-				art={
-					<Cover
-						tracks={all.filter((t) => t.id > 0)}
-						fallback={isPlaylist ? <ListMusic className="size-8" /> : <Music className="size-8" />}
-						className="size-24"
-					/>
-				}
-				tracks={all}
-			/>
+		<div className="min-w-0">
+			<div className={cn(PAGE_SIDES, "pt-5 pb-3")}>
+				<PanelHeader
+					plain
+					kind={
+						<>
+							{isPlaylist ? <ListMusic /> : <Music />}{" "}
+							{isPlaylist ? "Playlist on the drive" : "On the drive"}
+						</>
+					}
+					title={title}
+					meta={
+						<>
+							<span>{plural(all.length, "song", "songs")}</span>
+							{seconds >= 1 && <span>{duration(seconds)}</span>}
+						</>
+					}
+					art={
+						<Cover
+							tracks={all.filter((t) => t.id > 0)}
+							fallback={
+								isPlaylist ? <ListMusic className="size-8" /> : <Music className="size-8" />
+							}
+							className="size-24"
+						/>
+					}
+					tracks={all}
+				/>
+			</div>
 			<TrackList
 				tracks={shown.map((r) => r.track)}
 				targetCount={0}

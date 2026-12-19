@@ -28,7 +28,7 @@ export function riseFrom(row: Element, text: string) {
 	chip.textContent = text;
 	chip.setAttribute("aria-hidden", "true");
 	chip.className =
-		"pointer-events-none fixed z-[200] rounded-full bg-primary px-1.5 font-semibold text-[11px] text-primary-foreground tabular-nums shadow-sm";
+		"pointer-events-none fixed z-[200] rounded-full bg-primary px-1.5 font-semibold text-2xs text-primary-foreground tabular-nums shadow-sm";
 	Object.assign(chip.style, {
 		top: `${rect.top + rect.height / 2 - 9}px`,
 		left: `${rect.right - 12}px`,

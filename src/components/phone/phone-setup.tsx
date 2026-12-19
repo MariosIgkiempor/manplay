@@ -7,7 +7,7 @@ import { EmptyState, ErrorLine, ErrorState, LoadingLine } from "#/components/pag
 import { Button } from "#/components/ui/button.tsx";
 import { libsyncInspect, openInApp, type SyncTarget, targetName } from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
-import { WELL, WELL_ROWS } from "#/lib/page-layout.ts";
+import { ROWS, WELL } from "#/lib/page-layout.ts";
 import { LIBRARY_INSPECT_KEY, useJoinLibrary, useSyncTargets } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -106,7 +106,7 @@ function Join({ target, onBack }: { target: SyncTarget; onBack: () => void }) {
 	const library = found.data;
 	return (
 		<Step title={library.name} onBack={onBack}>
-			<ul className={WELL_ROWS} aria-label="Who is in this library">
+			<ul className={ROWS} aria-label="Who is in this library">
 				{library.members.map((member) => (
 					<li
 						key={`${member.name}-${member.lastSeen}`}
@@ -135,7 +135,7 @@ function Join({ target, onBack }: { target: SyncTarget; onBack: () => void }) {
 function Pick({ onPick }: { onPick: (service: Service) => void }) {
 	return (
 		<Step title="Where is your library?">
-			<ul className={WELL_ROWS}>
+			<ul className={ROWS}>
 				{SERVICES.map((service) => (
 					<li key={service.id}>
 						<button
@@ -196,14 +196,15 @@ export function PhoneSetup() {
 			title={service === "tailscale" ? "Pick the folder" : "Your R2 bucket"}
 			onBack={() => setService(null)}
 		>
-			{service === "tailscale" ? (
-				<>
-					<OpenTailscale />
+			{service === "tailscale" && <OpenTailscale />}
+			{/* The form's groups run to the screen's edges, past the step's sides. */}
+			<div className="-mx-5">
+				{service === "tailscale" ? (
 					<AddTailscale onAdded={(id) => void added(id)} />
-				</>
-			) : (
-				<AddR2 onAdded={(id) => void added(id)} />
-			)}
+				) : (
+					<AddR2 onAdded={(id) => void added(id)} />
+				)}
+			</div>
 		</Step>
 	);
 }

@@ -13,11 +13,11 @@ import {
 	Tag,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { WellCard } from "#/components/frame.tsx";
 import { HeldRemovals } from "#/components/held-removals.tsx";
 import { LibraryHistoryList } from "#/components/library-history-list.tsx";
 import { Loaded } from "#/components/loaded.tsx";
-import { EmptyState, ErrorLine, Page, Section } from "#/components/page.tsx";
+import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
+import { Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
@@ -25,7 +25,7 @@ import type { DeleteHold, FileRemoval, LibraryChange, LibraryChangeBatch } from 
 import { timeAgo } from "#/lib/format.ts";
 import { changedBy, changeFacts, changeTitle } from "#/lib/library-changes.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import {
 	useDecideDeletes,
 	useFileRemovals,
@@ -76,7 +76,7 @@ function BatchRow({ batch }: { batch: LibraryChangeBatch }) {
 	const more = batch.changes.length - shown.length;
 	const left = undo.data?.skipped ?? 0;
 	return (
-		<div className="space-y-2 px-4 py-3">
+		<div className={cn(PAGE_SIDES, "space-y-2 py-3")}>
 			<div className="flex items-center gap-2">
 				<div className="min-w-0 flex-1 truncate text-sm">
 					<span className="font-medium">{changedBy(batch.by)}</span>{" "}
@@ -137,7 +137,7 @@ function HeldDeletions({ hold }: { hold: DeleteHold }) {
 	const decide = useDecideDeletes();
 	const rest = hold.count - hold.names.length;
 	return (
-		<WellCard wellClassName="space-y-3 px-4 py-4">
+		<div className={cn(PAGE_SIDES, "space-y-3 py-4")}>
 			<div>
 				<p className="font-medium text-sm">
 					{changedBy(hold.by)} deleted {hold.count.toLocaleString()} tags and playlists
@@ -157,6 +157,7 @@ function HeldDeletions({ hold }: { hold: DeleteHold }) {
 			<div className="flex flex-wrap gap-2">
 				<ConfirmButton
 					variant="outline"
+					size="sm"
 					disabled={decide.isPending}
 					confirmLabel="Keep them for everyone"
 					consequence="The deletions are taken back: every device gets these tags and playlists again, with their songs."
@@ -166,6 +167,7 @@ function HeldDeletions({ hold }: { hold: DeleteHold }) {
 				</ConfirmButton>
 				<ConfirmButton
 					variant="outline"
+					size="sm"
 					destructive
 					disabled={decide.isPending}
 					confirmLabel="Delete them here too"
@@ -176,7 +178,7 @@ function HeldDeletions({ hold }: { hold: DeleteHold }) {
 				</ConfirmButton>
 			</div>
 			{decide.isError && <ErrorLine>{String(decide.error)}</ErrorLine>}
-		</WellCard>
+		</div>
 	);
 }
 
@@ -190,10 +192,10 @@ export function WaitingForChoice({
 }) {
 	return (
 		(hold !== null || removals.length > 0) && (
-			<Section title="Waiting for your choice">
+			<Group title="Waiting for you">
 				{hold && <HeldDeletions hold={hold} />}
 				<HeldRemovals removals={removals} />
-			</Section>
+			</Group>
 		)
 	);
 }
@@ -201,13 +203,11 @@ export function WaitingForChoice({
 /** What other devices changed, one entry per sync, newest first, each with Undo. */
 export function ChangeBatches({ batches }: { batches: LibraryChangeBatch[] }) {
 	return (
-		<Section title="Last 30 days">
-			<WellCard rows>
-				{batches.map((batch) => (
-					<BatchRow key={batch.id} batch={batch} />
-				))}
-			</WellCard>
-		</Section>
+		<Group title="Last 30 days" description="What other devices changed, with Undo">
+			{batches.map((batch) => (
+				<BatchRow key={batch.id} batch={batch} />
+			))}
+		</Group>
 	);
 }
 
@@ -239,7 +239,7 @@ export function LibraryChanges() {
 				{(batches, { hold }, removals) => {
 					const waiting = hold !== null || removals.length > 0;
 					return (
-						<div ref={moveCards} className={PAGE_SECTIONS}>
+						<div ref={moveCards}>
 							<WaitingForChoice hold={hold} removals={removals} />
 							{batches.length > 0 ? <ChangeBatches batches={batches} /> : !waiting && <NoChanges />}
 						</div>

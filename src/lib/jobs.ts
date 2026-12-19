@@ -1,7 +1,7 @@
 /**
- * Background work the app runs on its own (syncs, analysis, downloads), as the status bar and the
- * jobs card show it: how far each job is, what it is on, what it went past, and the jobs that
- * ended this session.
+ * Background work (syncs, analysis, downloads, reads of the music folder, exports to a drive), as
+ * the status bar and the jobs card show it: how far each job is, what it is on, what it went
+ * past, and the jobs that ended this session.
  */
 
 /** The kinds of background work that report progress. */
@@ -13,7 +13,9 @@ export type JobKind =
 	| "analysisSave"
 	| "songFetch"
 	| "waveformUpload"
-	| "waveformDownload";
+	| "waveformDownload"
+	| "scan"
+	| "usbExport";
 
 /** Tells one job from another: a sync and a backup run once per destination, the rest once each. */
 export type JobId = string & { readonly __brand: "JobId" };
@@ -42,6 +44,17 @@ export interface JobReport {
 	current: string | null;
 }
 
+/**
+ * What an ended job did, in words, for a job whose count of items does not say it: a read of the
+ * music folder counts no files, and an export copies songs in one step of several.
+ */
+export interface JobOutcome {
+	/** The status bar's words, e.g. "Music folder read: 2 new songs". */
+	pill: string;
+	/** The jobs card's line under the title, e.g. "6 songs copied, 4 playlists". */
+	detail: string;
+}
+
 /** A job and what it did so far. */
 export interface Job extends JobReport {
 	startedAt: EpochMs;
@@ -51,6 +64,7 @@ export interface Job extends JobReport {
 	finishedAt: EpochMs | null;
 	/** Items gone past, newest first; at most `RECENT_KEPT`. */
 	recent: readonly JobItem[];
+	outcome?: JobOutcome;
 }
 
 export interface JobsState {
@@ -118,8 +132,27 @@ export function applyReport(state: JobsState, report: JobReport, now: EpochMs): 
 	return { ...state, running };
 }
 
-/** Ends a running job and keeps it among the finished; a job not running is left alone. */
-export function finishJob(state: JobsState, id: JobId, now: EpochMs): JobsState {
+/** Puts a job in the status bar before it reports a count; a job already running is left as it is. */
+export function startJob(
+	state: JobsState,
+	job: Pick<JobReport, "id" | "kind" | "title">,
+	now: EpochMs,
+): JobsState {
+	return state.running.has(job.id)
+		? state
+		: applyReport(state, { ...job, done: 0, total: 0, failed: 0, current: null }, now);
+}
+
+/**
+ * Ends a running job and keeps it among the finished; a job not running is left alone. `outcome`
+ * says what it did when its count does not, and `failed` overrides the count of failures.
+ */
+export function finishJob(
+	state: JobsState,
+	id: JobId,
+	now: EpochMs,
+	outcome?: JobOutcome & { failed: number },
+): JobsState {
 	const job = state.running.get(id);
 	if (!job) {
 		return state;
@@ -133,6 +166,10 @@ export function finishJob(state: JobsState, id: JobId, now: EpochMs): JobsState 
 		updatedAt: now,
 		finishedAt: now,
 		recent: pushRecent(job.recent, job.current, now),
+		...(outcome && {
+			failed: outcome.failed,
+			outcome: { pill: outcome.pill, detail: outcome.detail },
+		}),
 	};
 	return { running, finished: [ended, ...state.finished].slice(0, FINISHED_KEPT) };
 }
@@ -205,6 +242,8 @@ export interface StatusEntry {
 	failed: number;
 	/** Ended in the last few seconds: shown as done, then gone. */
 	finished: boolean;
+	/** The ended job's own words, said instead of the label and count. */
+	outcome?: string;
 }
 
 const RUNNING_LABEL: Record<JobKind, string> = {
@@ -216,6 +255,8 @@ const RUNNING_LABEL: Record<JobKind, string> = {
 	songFetch: "Downloading songs",
 	waveformUpload: "Uploading waveforms",
 	waveformDownload: "Downloading waveforms",
+	scan: "Reading the music folder",
+	usbExport: "Exporting",
 };
 
 const FINISHED_LABEL: Record<JobKind, string> = {
@@ -227,6 +268,8 @@ const FINISHED_LABEL: Record<JobKind, string> = {
 	songFetch: "Downloaded songs",
 	waveformUpload: "Uploaded waveforms",
 	waveformDownload: "Downloaded waveforms",
+	scan: "Music folder read",
+	usbExport: "Exported",
 };
 
 /** The status bar's pills: the running jobs, then those that just ended. */
@@ -264,6 +307,7 @@ export function statusEntries(state: JobsState, now: EpochMs): StatusEntry[] {
 				total: job.total,
 				failed: job.failed,
 				finished: true,
+				...(job.outcome && { outcome: job.outcome.pill }),
 			});
 		}
 	}
@@ -285,4 +329,49 @@ export function statusSummary(entries: readonly StatusEntry[]): StatusSummary | 
 	}
 	const alike = entries.filter((entry) => entry.finished === shown.finished).length;
 	return { shown, more: alike - 1 };
+}
+
+/** "1 song", "12 songs". */
+function counted(n: number, one: string): string {
+	return `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
+}
+
+/** Songs a read of the music folder found that were not in the list before, and songs it no longer found. */
+export interface SongChange {
+	added: number;
+	gone: number;
+}
+
+/** What a read of the music folder did: `change` is null when there was no list to compare with. */
+export function scanOutcome(songs: number, change: SongChange | null): JobOutcome {
+	const total = `${counted(songs, "song")} in all`;
+	if (change === null) {
+		return { pill: `Music folder read: ${counted(songs, "song")}`, detail: total };
+	}
+	const parts = [
+		change.added > 0 && `${counted(change.added, "new song")}`,
+		change.gone > 0 && `${counted(change.gone, "song")} gone`,
+	].filter((part): part is string => part !== false);
+	const found = parts.length > 0 ? parts.join(", ") : "nothing added or removed";
+	return { pill: `Music folder read: ${found}`, detail: `${found}, ${total}` };
+}
+
+/** What an export to a drive did, in the counts its report gives. */
+export function exportOutcome(
+	drive: string,
+	report: { copied: number; alreadyThere: number; playlists: number; failed: readonly unknown[] },
+): JobOutcome & { failed: number } {
+	const failed = report.failed.length;
+	const copied = report.copied > 0 ? `${counted(report.copied, "song")} copied` : "no new songs";
+	const failures = failed > 0 ? `, ${failed.toLocaleString()} failed` : "";
+	return {
+		pill: `Exported to ${drive}: ${copied}${failures}`,
+		detail: `${copied}, ${report.alreadyThere.toLocaleString()} already there, ${counted(report.playlists, "playlist")}${failures}`,
+		failed,
+	};
+}
+
+/** An export to a drive that stopped with an error. */
+export function exportFailure(drive: string, error: string): JobOutcome & { failed: number } {
+	return { pill: `Export to ${drive} failed`, detail: error, failed: 1 };
 }

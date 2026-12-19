@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Sparkles } from "lucide-react";
 import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState } from "#/components/page.tsx";
+import { Screen } from "#/components/screen.tsx";
 import { SmartPlaylistView } from "#/components/smart-playlist-view.tsx";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
 
@@ -15,14 +15,14 @@ function SmartPlaylistPage() {
 		return <SmartPlaylistView key={playlist.id} playlist={playlist} />;
 	}
 	return (
-		<main className="p-6">
+		<Screen>
 			<Loaded queries={[list]} what="this smart playlist" placeholder={<SongsPlaceholder />}>
 				{() => (
-					<EmptyState icon={<Sparkles />} title="This smart playlist is gone">
+					<EmptyState kind="gone" title="This smart playlist is gone">
 						It was deleted. Pick another from the sidebar.
 					</EmptyState>
 				)}
 			</Loaded>
-		</main>
+		</Screen>
 	);
 }

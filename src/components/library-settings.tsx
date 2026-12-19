@@ -1,12 +1,15 @@
 import { useIsMutating, useMutationState } from "@tanstack/react-query";
 import { FolderOpen, Music, RefreshCw, Trash2 } from "lucide-react";
-import { FieldRow, FrameSection } from "#/components/frame.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
+import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { type Effect, EffectList, Explainer } from "#/components/ui/explainer.tsx";
+import { BeatLoader } from "#/components/vinyl/states.tsx";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { SCAN_KEY, useLibraryRoot, useResetLibrary, useScan, useTracks } from "#/lib/queries.ts";
+import { cn } from "#/lib/utils.ts";
 
 const FOLDER_EFFECTS: readonly Effect[] = [
 	{ tone: "kept", what: "Your music files", detail: "They stay where they are." },
@@ -29,9 +32,9 @@ export function LibrarySettings() {
 			queries={[root]}
 			what="the music folder"
 			placeholder={
-				<FrameSection title="Library">
+				<Group title="Library">
 					<ListPlaceholder rows={2} />
-				</FrameSection>
+				</Group>
 			}
 		>
 			{() => <MusicFolder />}
@@ -54,7 +57,7 @@ function MusicFolder() {
 	const count = tracks.data?.length;
 
 	return (
-		<FrameSection
+		<Group
 			title="Library"
 			description={
 				<Explainer
@@ -85,19 +88,24 @@ function MusicFolder() {
 				}
 				align="center"
 			>
-				<Button variant="outline" onClick={() => scan.mutate("pick")} disabled={scanning}>
+				<Button variant="outline" size="sm" onClick={() => scan.mutate("pick")} disabled={scanning}>
 					<FolderOpen />
 					{root.data ? "Change folder" : "Choose folder"}
 				</Button>
 				{root.data && (
-					<Button variant="outline" onClick={() => scan.mutate("saved")} disabled={scanning}>
-						<RefreshCw className={scanning ? "animate-spin motion-reduce:animate-none" : ""} />
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => scan.mutate("saved")}
+						disabled={scanning}
+					>
+						{scanning ? <BeatLoader /> : <RefreshCw />}
 						{scanning ? "Scanning…" : "Rescan"}
 					</Button>
 				)}
 			</FieldRow>
 			{lastError && !scanning && (
-				<div className="px-4 py-3">
+				<div className={cn(PAGE_SIDES, "py-3")}>
 					<ErrorLine>{lastError}</ErrorLine>
 				</div>
 			)}
@@ -115,6 +123,7 @@ function MusicFolder() {
 				>
 					<ConfirmButton
 						variant="destructive"
+						size="sm"
 						disabled={scanning}
 						destructive
 						confirmLabel="Reset the library database"
@@ -127,10 +136,10 @@ function MusicFolder() {
 				</FieldRow>
 			)}
 			{reset.isError && !scanning && (
-				<div className="px-4 py-3">
+				<div className={cn(PAGE_SIDES, "py-3")}>
 					<ErrorLine>{String(reset.error)}</ErrorLine>
 				</div>
 			)}
-		</FrameSection>
+		</Group>
 	);
 }

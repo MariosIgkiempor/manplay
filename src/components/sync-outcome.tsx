@@ -53,13 +53,13 @@ export interface OutcomeDestination {
 const PLACE_TONE: Record<Place, { text: string; soft: string; band: string }> = {
 	here: {
 		text: "text-success",
-		soft: "bg-success/12 text-success",
-		band: "bg-[color-mix(in_oklab,var(--success)_12%,var(--background))]",
+		soft: "bg-success/15 text-success",
+		band: "bg-[color-mix(in_oklab,var(--success)_12%,var(--well))]",
 	},
 	there: {
 		text: "text-primary",
-		soft: "bg-primary/12 text-primary",
-		band: "bg-[color-mix(in_oklab,var(--primary)_12%,var(--background))]",
+		soft: "bg-primary/15 text-primary",
+		band: "bg-[color-mix(in_oklab,var(--primary)_12%,var(--well))]",
 	},
 };
 
@@ -68,6 +68,14 @@ const SECTION: Record<OutcomeSection, { title: string; icon: ReactNode }> = {
 	tags: { title: "Tags in files", icon: <Tag /> },
 	tidy: { title: "macOS ._ files", icon: <Eraser /> },
 };
+
+/** A part of the breakdown: full width, split from the next by a hairline. */
+const FLAT = "border-hairline border-b last:border-b-0";
+/** The heading of a part, kept in view at the top of the well while its lines scroll under it. */
+const BAND =
+	"sticky top-0 z-10 flex items-center gap-2.5 px-[var(--diff-inset)] py-2.5 [&>svg]:size-4";
+
+const WARN_BAND = "bg-[color-mix(in_oklab,var(--warning)_12%,var(--well))]";
 
 /** Where on the page a place, or one section of it, starts. */
 const anchorOf = (place: Place, targetId: number | null, section?: OutcomeSection) =>
@@ -105,8 +113,8 @@ type TokenTone = Place | "warn" | "remove" | "plain";
 const TOKEN_TONE: Record<TokenTone, string> = {
 	here: PLACE_TONE.here.soft,
 	there: PLACE_TONE.there.soft,
-	warn: "bg-warning/14 text-warning",
-	remove: "bg-destructive/12 text-destructive",
+	warn: "bg-warning/15 text-warning",
+	remove: "bg-destructive/15 text-destructive",
 	plain: "bg-muted text-muted-foreground",
 };
 
@@ -503,7 +511,7 @@ function SectionBlock({
 			id={anchorOf(place, targetId, section)}
 			tabIndex={-1}
 			aria-label={SECTION[section].title}
-			className="scroll-mt-14 border-t px-4 py-2 outline-none first:border-t-0"
+			className="scroll-mt-14 border-hairline border-t px-[var(--diff-inset)] py-2 outline-none first:border-t-0"
 		>
 			<h4 className="flex items-center gap-2 py-1 font-semibold text-sm [&_svg]:size-3.5 [&_svg]:text-muted-foreground">
 				{SECTION[section].icon}
@@ -514,7 +522,7 @@ function SectionBlock({
 					{count(lines.reduce((n, l) => n + filesIn(l), 0))}
 				</span>
 			</h4>
-			<div {...LIST_GROUP} className="divide-y divide-border/60">
+			<div {...LIST_GROUP} className="divide-y divide-hairline">
 				{shown.map((line) => {
 					const d = destinationOf(line.targetId);
 					return d ? (
@@ -568,13 +576,8 @@ function PlaceBlock({
 	foot?: ReactNode;
 }) {
 	return (
-		<section id={anchorOf(place, targetId)} className="overflow-clip rounded-xl border">
-			<header
-				className={cn(
-					"sticky top-[var(--pinned-header,0px)] z-10 flex items-center gap-2.5 px-4 py-2.5 [&>svg]:size-4",
-					PLACE_TONE[place].band,
-				)}
-			>
+		<section id={anchorOf(place, targetId)} className={FLAT}>
+			<header className={cn(BAND, PLACE_TONE[place].band)}>
 				{place === "here" ? (
 					<Laptop className={PLACE_TONE.here.text} />
 				) : (
@@ -601,7 +604,9 @@ function PlaceBlock({
 					) : null;
 				})}
 				{lines.length === 0 && (
-					<p className="px-4 py-3 text-muted-foreground text-sm">Stays as it is.</p>
+					<p className="px-[var(--diff-inset)] py-3 text-muted-foreground text-sm">
+						Stays as it is.
+					</p>
 				)}
 			</div>
 			{foot}
@@ -626,8 +631,9 @@ function Aside({
 			id={anchor}
 			tabIndex={-1}
 			className={cn(
-				"scroll-mt-4 rounded-xl border px-4 py-2 outline-none",
-				tone === "warn" ? "border-warning/40 bg-warning/8" : "bg-muted/40",
+				FLAT,
+				"px-[var(--diff-inset)] py-2 outline-none",
+				tone === "warn" ? "bg-warning/5" : "bg-muted/40",
 			)}
 		>
 			<h3
@@ -638,14 +644,12 @@ function Aside({
 			>
 				{title}
 			</h3>
-			<div {...LIST_GROUP} className="divide-y divide-border/60 [&>*]:py-2">
+			<div {...LIST_GROUP} className="divide-y divide-hairline [&>*]:py-2">
 				{children}
 			</div>
 		</section>
 	);
 }
-
-const WARN_BAND = "bg-[color-mix(in_oklab,var(--warning)_12%,var(--background))]";
 
 /** A song both sides edited: what each side did, and the choice that settles it. */
 function QuestionRow({
@@ -668,7 +672,7 @@ function QuestionRow({
 	const settled = mergeDiffs(fields, choice);
 	const open = fields.filter((f) => f.side === null);
 	return (
-		<div className="flex min-w-0 items-start gap-2.5 px-4 py-3">
+		<div className="flex min-w-0 items-start gap-2.5 px-[var(--diff-inset)] py-3">
 			<SongCover trackId={trackIdOf(item)} />
 			<div className="min-w-0 flex-1 space-y-2.5 text-sm">
 				<div>
@@ -729,24 +733,15 @@ function QuestionsBlock({
 }) {
 	const itemName = useItemNames();
 	return (
-		<section
-			id={QUESTIONS_ANCHOR}
-			tabIndex={-1}
-			className="scroll-mt-4 overflow-clip rounded-xl border outline-none"
-		>
-			<header
-				className={cn(
-					"sticky top-[var(--pinned-header,0px)] z-10 flex items-center gap-2.5 px-4 py-2.5 [&>svg]:size-4",
-					WARN_BAND,
-				)}
-			>
+		<section id={QUESTIONS_ANCHOR} tabIndex={-1} className={cn(FLAT, "outline-none")}>
+			<header className={cn(BAND, WARN_BAND)}>
 				<TriangleAlert className="text-warning" />
 				<h3 className="min-w-0 flex-1 truncate font-semibold">Edited on both sides</h3>
 				<span className="text-muted-foreground text-xs">
 					{questions.length === 1 ? "1 song to settle" : `${questions.length} songs to settle`}
 				</span>
 			</header>
-			<div {...LIST_GROUP} className="divide-y divide-border/60">
+			<div {...LIST_GROUP} className="divide-y divide-hairline">
 				{questions.map((q) => {
 					const d = destinationOf(q.targetId);
 					return d ? (
@@ -782,7 +777,7 @@ export function OutcomeBreakdown({
 	const multi = destinations.length > 1;
 	const names = destinations.map((d) => d.name);
 	return (
-		<div ref={moveLines} className="space-y-4">
+		<div ref={moveLines}>
 			{outcome.questions.length > 0 && (
 				<QuestionsBlock
 					questions={outcome.questions}
@@ -858,12 +853,10 @@ export function OutcomeBreakdown({
 export function OutcomeLayout({ aside, children }: { aside: ReactNode; children: ReactNode }) {
 	return (
 		<div className="grid grid-cols-1 @4xl:grid-cols-[20rem_minmax(0,1fr)]">
-			<aside className="border-b px-[var(--diff-inset)] py-4 @4xl:border-r @4xl:border-b-0">
-				<div className="space-y-4 @4xl:sticky @4xl:top-[calc(var(--pinned-header,0px)+1rem)]">
-					{aside}
-				</div>
+			<aside className="border-hairline border-b px-[var(--diff-inset)] py-4 @4xl:border-r @4xl:border-b-0">
+				<div className="space-y-4 @4xl:sticky @4xl:top-4">{aside}</div>
 			</aside>
-			<div className="min-w-0 px-[var(--diff-inset)] py-4">{children}</div>
+			<div className="min-w-0">{children}</div>
 		</div>
 	);
 }

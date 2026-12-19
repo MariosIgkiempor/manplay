@@ -1,13 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, KeyRound, LibraryBig, ListMusic, Server, Unplug, UserRound } from "lucide-react";
+import { Unplug } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { BrandGlyph } from "#/components/brand-icon.tsx";
-import { SettingLabel } from "#/components/destination-header.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
 import { JellyfinPlaylistsRow } from "#/components/jellyfin-playlists.tsx";
 import { JellyfinPushRow } from "#/components/jellyfin-push.tsx";
 import { ErrorLine } from "#/components/page.tsx";
-import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
+import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Fact, Facts, UiPath } from "#/components/ui/facts.tsx";
 import { Input } from "#/components/ui/input.tsx";
@@ -26,32 +25,25 @@ import {
 	saveJellyfin,
 } from "#/lib/api.ts";
 import { normaliseVisibility, sameVisibility, toggleViewer } from "#/lib/jellyfin-visibility.ts";
-import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useJellyfinSettings } from "#/lib/queries.ts";
+import { cn } from "#/lib/utils.ts";
 
 /** A labelled control as a settings row; the label points at the control. */
 function Row({
-	icon,
 	title,
 	hint,
 	control,
 }: {
-	icon: ReactNode;
 	title: string;
 	hint: ReactNode;
 	control: (id: string) => ReactNode;
 }) {
 	const id = useId();
 	return (
-		<SettingRow
-			label={
-				<label htmlFor={id}>
-					<SettingLabel icon={icon} title={title} hint={hint} />
-				</label>
-			}
-		>
+		<FieldRow label={title} description={hint} htmlFor={id} align="center">
 			{control(id)}
-		</SettingRow>
+		</FieldRow>
 	);
 }
 
@@ -247,7 +239,6 @@ function VisibilityRows({
 	return (
 		<>
 			<Row
-				icon={<Eye />}
 				title="Visible to"
 				hint={
 					<Facts label="Playlists already sent are made again when this changes, after a review.">
@@ -266,7 +257,7 @@ function VisibilityRows({
 				)}
 			/>
 			{draft.visibility.kind === "users" && (
-				<fieldset className="space-y-1 py-2">
+				<fieldset className={cn(PAGE_SIDES, "space-y-1 py-3")}>
 					<legend className="sr-only">Users who see the playlists</legend>
 					{others.length === 0 && (
 						<p className="text-muted-foreground text-sm">The server has no other users.</p>
@@ -300,7 +291,6 @@ function ChoiceRows({
 	return (
 		<>
 			<Row
-				icon={<UserRound />}
 				title="Jellyfin user"
 				hint="Playlists are made for this user."
 				control={(id) => (
@@ -316,7 +306,6 @@ function ChoiceRows({
 				)}
 			/>
 			<Row
-				icon={<LibraryBig />}
 				title="Library"
 				hint="The Jellyfin library that scans this folder."
 				control={(id) =>
@@ -363,9 +352,8 @@ function JellyfinForm({
 				form.submit();
 			}}
 		>
-			<SettingRows title="Jellyfin" icon={<BrandGlyph brand="jellyfin" />} description={about}>
+			<Group title="Jellyfin" icon={<BrandGlyph brand="jellyfin" />} description={about}>
 				<Row
-					icon={<Server />}
 					title="Server address"
 					hint={
 						read
@@ -385,7 +373,6 @@ function JellyfinForm({
 					)}
 				/>
 				<Row
-					icon={<KeyRound />}
 					title="API key"
 					hint={
 						<Facts label="Make one in Jellyfin under Dashboard → API Keys. Kept in the keychain.">
@@ -408,7 +395,7 @@ function JellyfinForm({
 				{read && <ChoiceRows server={read.server} draft={draft} edit={form.edit} />}
 				{read && <VisibilityRows server={read.server} draft={draft} edit={form.edit} />}
 				<Actions form={form} targetId={targetId} saved={saved !== null} />
-			</SettingRows>
+			</Group>
 		</form>
 	);
 }
@@ -431,21 +418,17 @@ function songCheckText(check: JellyfinSongCheck): string {
 function SongCheck({ targetId }: { targetId: number }) {
 	const check = useMutation({ mutationFn: checkJellyfinSongs });
 	return (
-		<SettingRows title="Playlists in Jellyfin" icon={<BrandGlyph brand="jellyfin" />}>
+		<Group title="Playlists in Jellyfin" icon={<BrandGlyph brand="jellyfin" />}>
 			<JellyfinPlaylistsRow targetId={targetId} />
 			<JellyfinPushRow targetId={targetId} />
-			<SettingRow
-				label={
-					<SettingLabel
-						icon={<ListMusic />}
-						title="Songs in Jellyfin"
-						hint={
-							check.data
-								? songCheckText(check.data)
-								: "Finds each synced song in Jellyfin, as playlists will."
-						}
-					/>
+			<FieldRow
+				label="Songs in Jellyfin"
+				description={
+					check.data
+						? songCheckText(check.data)
+						: "Finds each synced song in Jellyfin, as playlists will."
 				}
+				align="center"
 			>
 				<Button
 					type="button"
@@ -456,9 +439,9 @@ function SongCheck({ targetId }: { targetId: number }) {
 				>
 					{check.isPending ? "Checking…" : "Check songs"}
 				</Button>
-			</SettingRow>
+			</FieldRow>
 			{check.data && check.data.examples.length > 0 && (
-				<ul className="space-y-0.5 py-2 font-mono text-muted-foreground text-xs">
+				<ul className={cn(PAGE_SIDES, "space-y-0.5 py-3 font-mono text-muted-foreground text-xs")}>
 					{check.data.examples.map((rel) => (
 						<li key={rel} className="truncate" data-hint={rel}>
 							{rel}
@@ -466,8 +449,10 @@ function SongCheck({ targetId }: { targetId: number }) {
 					))}
 				</ul>
 			)}
-			{check.error && <ErrorLine>{String(check.error)}</ErrorLine>}
-		</SettingRows>
+			{check.error && (
+				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(check.error)}</ErrorLine>
+			)}
+		</Group>
 	);
 }
 
@@ -492,7 +477,7 @@ export function JellyfinSection({ targetId }: { targetId: number }) {
 	}
 	const saved = settings.data ?? null;
 	return (
-		<section aria-label="Jellyfin" className={PAGE_SECTIONS}>
+		<section aria-label="Jellyfin">
 			<JellyfinForm
 				key={saved ? "saved" : "new"}
 				targetId={targetId}

@@ -1,11 +1,13 @@
 import { Trash2 } from "lucide-react";
 import { ErrorLine } from "#/components/page.tsx";
-import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
+import { FieldRow, Group } from "#/components/screen.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Select, type SelectOption } from "#/components/ui/select.tsx";
 import { GB, type NewSongs, newSongsSchema } from "#/lib/api.ts";
 import { formatBytes } from "#/lib/format.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useDevice, useNewSharedSongs, useStreamCache } from "#/lib/queries.ts";
+import { cn } from "#/lib/utils.ts";
 
 const NEW_SONGS: readonly SelectOption[] = [
 	{
@@ -37,9 +39,9 @@ export function StreamingSettings() {
 	const cache = usage.data;
 	const error = save.error ?? resize.error ?? empty.error;
 	return (
-		<SettingRows title="Streaming">
+		<Group title="Streaming">
 			{songs === "folder" && (
-				<SettingRow label="Songs other devices add">
+				<FieldRow label="Songs other devices add" align="center">
 					<Select
 						label="Songs other devices add"
 						value={choice.data ?? "stream"}
@@ -51,9 +53,9 @@ export function StreamingSettings() {
 							}
 						}}
 					/>
-				</SettingRow>
+				</FieldRow>
 			)}
-			<SettingRow label="Stream cache size">
+			<FieldRow label="Stream cache size" align="center">
 				{cache && (
 					<Select
 						label="Stream cache size"
@@ -62,8 +64,9 @@ export function StreamingSettings() {
 						onChange={(next) => resize.mutate(Number(next))}
 					/>
 				)}
-			</SettingRow>
-			<SettingRow
+			</FieldRow>
+			<FieldRow
+				align="center"
 				label={
 					cache
 						? `Stream cache: ${formatBytes(cache.used)} of ${formatBytes(cache.limit)}`
@@ -81,8 +84,8 @@ export function StreamingSettings() {
 					<Trash2 />
 					Empty cache
 				</ConfirmButton>
-			</SettingRow>
-			{error && <ErrorLine compact>{String(error)}</ErrorLine>}
-		</SettingRows>
+			</FieldRow>
+			{error && <ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(error)}</ErrorLine>}
+		</Group>
 	);
 }

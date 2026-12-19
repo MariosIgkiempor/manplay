@@ -15,7 +15,7 @@ export function FrameHeading({
 }) {
 	return (
 		<div className={cn("min-w-0 px-3 pt-1.5 pb-2", className)}>
-			<h2 className="truncate font-medium text-[0.9375rem]">{title}</h2>
+			<h2 className="truncate font-medium text-md">{title}</h2>
 			{description && <p className="truncate text-muted-foreground text-xs">{description}</p>}
 		</div>
 	);

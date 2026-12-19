@@ -13,7 +13,8 @@
 			"!**/src-tauri",
 			"!**/assets",
 			"!**/dist",
-			"!**/.tanstack"
+			"!**/.tanstack",
+			"!**/docs/plans/**/*.html"
 		]
 	},
 	"formatter": {

@@ -1,9 +1,9 @@
 import { Database, FileAudio, ListMusic, Pencil, Settings2, Sparkles, Tag } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { TONE } from "#/components/diff-view.tsx";
-import { WellCard } from "#/components/frame.tsx";
 import { LoadMore } from "#/components/load-more.tsx";
-import { EmptyState, ErrorState, LoadingLine, Section } from "#/components/page.tsx";
+import { EmptyState, ErrorState, LoadingLine } from "#/components/page.tsx";
+import { Group } from "#/components/screen.tsx";
 import { MoveLine } from "#/components/sync-review-item.tsx";
 import { FieldDiffs } from "#/components/tag-diff.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -24,6 +24,8 @@ import {
 	type ItemBlock,
 	type SongsRun,
 } from "#/lib/library-history.ts";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
+import { PAGE_SIDES, ROWS } from "#/lib/page-layout.ts";
 import { useEditHistory } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -289,7 +291,7 @@ function Lines({ entries }: { entries: readonly EditHistoryEntry[] }) {
 
 function GroupRow({ group, layout }: { group: EditGroup; layout: HistoryLayout }) {
 	return (
-		<div className="space-y-2 px-4 py-3">
+		<div className={cn("space-y-2 py-3", layout === "page" ? PAGE_SIDES : "px-4")}>
 			<GroupHeading group={group} layout={layout} />
 			{layout === "song" ? <Lines entries={group.entries} /> : <Blocks entries={group.entries} />}
 		</div>
@@ -298,11 +300,11 @@ function GroupRow({ group, layout }: { group: EditGroup; layout: HistoryLayout }
 
 function Groups({ groups, layout }: { groups: readonly EditGroup[]; layout: HistoryLayout }) {
 	return (
-		<WellCard rows>
+		<div {...LIST_EDGE} className={ROWS}>
 			{groups.map((group) => (
 				<GroupRow key={group.key} group={group} layout={layout} />
 			))}
-		</WellCard>
+		</div>
 	);
 }
 
@@ -314,11 +316,14 @@ export function LibraryHistoryList({
 	filter,
 	layout,
 	empty,
+	filtered = false,
 	limit,
 }: {
 	filter: Omit<EditHistoryQuery, "before" | "limit">;
 	layout: HistoryLayout;
 	empty: string;
+	/** The person narrowed the list, so an empty one is a search that found nothing. */
+	filtered?: boolean;
 	/** Edits per page; the whole history pages on as it scrolls. */
 	limit?: number;
 }) {
@@ -333,15 +338,20 @@ export function LibraryHistoryList({
 		);
 	}
 	if (!history.data) {
-		return <LoadingLine>Reading the history…</LoadingLine>;
+		return (
+			<LoadingLine className={cn(layout === "page" && PAGE_SIDES, "py-3")}>
+				Reading the history…
+			</LoadingLine>
+		);
 	}
 	const entries = history.data.pages.flat();
 	const groups = groupEdits(entries);
 	if (groups.length === 0) {
 		return (
-			<EmptyState icon={<Pencil />} title={empty}>
-				Edits to tags, playlists, BPM, key and song tags show here for 90 days, with the device that
-				made them.
+			<EmptyState kind={filtered ? "search" : "empty"} icon={<Pencil />} title={empty}>
+				{filtered
+					? "Choose All devices and Every change to see every edit."
+					: "Edits to tags, playlists, BPM, key and song tags show here for 90 days, with the device that made them."}
 			</EmptyState>
 		);
 	}
@@ -371,9 +381,11 @@ export function LibraryHistoryList({
 	return (
 		<>
 			{groupByDay(groups).map((day) => (
-				<Section key={day.key} title={day.label}>
-					<Groups groups={day.groups} layout={layout} />
-				</Section>
+				<Group key={day.key} title={day.label}>
+					{day.groups.map((group) => (
+						<GroupRow key={group.key} group={group} layout={layout} />
+					))}
+				</Group>
 			))}
 			{more}
 		</>

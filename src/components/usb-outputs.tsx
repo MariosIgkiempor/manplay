@@ -2,10 +2,11 @@ import { ChevronDown } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { BrandGlyph } from "#/components/brand-icon.tsx";
 import { FolderFileNamesEditor, Highlighted } from "#/components/folder-file-names-editor.tsx";
-import { WellCard } from "#/components/frame.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
 import type { FolderFileNames, RekordboxFormats, UsbOutputs } from "#/lib/api.ts";
 import { formatFolderFileName } from "#/lib/folder-file-names.ts";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
+import { ROWS } from "#/lib/page-layout.ts";
 import { isLinux } from "#/lib/platform.ts";
 import { useUiSetting } from "#/lib/queries.ts";
 import {
@@ -77,7 +78,7 @@ export function UsbOutputsSettings({
 	return (
 		<section aria-label="Formats" className="space-y-1.5">
 			<h3 className="px-1 font-medium text-muted-foreground text-xs">Formats</h3>
-			<WellCard rows>
+			<div {...LIST_EDGE} className={cn(ROWS, "border-hairline border-y")}>
 				{USB_OUTPUTS.map((option) => (
 					<OutputRow
 						key={option.key}
@@ -87,7 +88,7 @@ export function UsbOutputsSettings({
 						extra={extras[option.key]}
 					/>
 				))}
-			</WellCard>
+			</div>
 		</section>
 	);
 }

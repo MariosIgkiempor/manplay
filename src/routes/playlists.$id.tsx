@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ListMusic, ListX, X } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
 import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { CollectionHeader } from "#/components/page-header.tsx";
+import { PlaylistSleeve } from "#/components/playlist-sleeve.tsx";
+import { Screen } from "#/components/screen.tsx";
 import {
 	HeaderSongSort,
 	SelectableTrackList,
@@ -18,9 +20,10 @@ import { useUndo } from "#/context/undo-context.ts";
 import { deletePlaylist, listPlaylists, playlistTracks, renamePlaylist } from "#/lib/api.ts";
 import { exportNameOf } from "#/lib/export-name.ts";
 import { duration } from "#/lib/format.ts";
-import { PAGE_BODY, PAGE_LINES } from "#/lib/page-layout.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useSetExportName } from "#/lib/queries.ts";
 import { removeTracksFromPlaylist } from "#/lib/use-add-to-playlist.ts";
+import { cn } from "#/lib/utils.ts";
 
 export const Route = createFileRoute("/playlists/$id")({ component: PlaylistPage });
 
@@ -71,46 +74,55 @@ function PlaylistPage() {
 	const jellyfinMenu = useJellyfinMenu(playlist ? { kind: "playlist", id: playlist.id } : null);
 	const seconds = list.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
 	const sort = useSongSort(list, "Playlist order");
+	// Each song keeps its side number from the playlist's order, however the list is sorted.
+	const places = useMemo(() => new Map(list.map((t, i) => [t.id, i])), [list]);
 
 	return (
-		<main>
-			<CollectionHeader
-				sort={<HeaderSongSort songs={list.length} sort={sort} />}
-				title={title}
-				meta={
-					tracks.data && (
-						<>
-							<span>
-								{list.length} {list.length === 1 ? "song" : "songs"}
-							</span>
-							{seconds >= 1 && <span>{duration(seconds)}</span>}
-						</>
-					)
-				}
-				tracks={sort.sorted}
-				fallbackIcon={<ListMusic className="size-10" />}
-				onRename={(name) => rename.mutate(name)}
-				onDelete={() => setConfirming(true)}
-				menuExtra={jellyfinMenu}
-				exportName={exportNameOf("playlist", playlist, title, exportName.mutate)}
-				sharing={
-					<SharingControl
-						item={
-							playlist
-								? {
-										kind: "playlist",
-										id: playlist.id,
-										name: playlist.name,
-										scope: playlist.scope ?? "shared",
-									}
-								: null
-						}
-					/>
-				}
-			/>
-			<div className={`${PAGE_LINES} ${PAGE_BODY}`}>
+		<Screen
+			header={
+				<CollectionHeader
+					sort={<HeaderSongSort songs={list.length} sort={sort} />}
+					title={title}
+					meta={
+						tracks.data && (
+							<>
+								<span>
+									{list.length} {list.length === 1 ? "song" : "songs"}
+								</span>
+								{seconds >= 1 && <span>{duration(seconds)}</span>}
+							</>
+						)
+					}
+					tracks={sort.sorted}
+					onRename={(name) => rename.mutate(name)}
+					onDelete={() => setConfirming(true)}
+					menuExtra={jellyfinMenu}
+					exportName={exportNameOf("playlist", playlist, title, exportName.mutate)}
+					sharing={
+						<SharingControl
+							item={
+								playlist
+									? {
+											kind: "playlist",
+											id: playlist.id,
+											name: playlist.name,
+											scope: playlist.scope ?? "shared",
+										}
+									: null
+							}
+						/>
+					}
+				/>
+			}
+		>
+			<div>
 				{[remove, rename, destroy, exportName].map(
-					(m) => m.isError && <ErrorLine key={m.submittedAt}>{String(m.error)}</ErrorLine>,
+					(m) =>
+						m.isError && (
+							<ErrorLine key={m.submittedAt} className={cn(PAGE_SIDES, "py-3")}>
+								{String(m.error)}
+							</ErrorLine>
+						),
 				)}
 				<Loaded queries={[tracks]} what="this playlist" placeholder={<SongsPlaceholder />}>
 					{() =>
@@ -119,40 +131,44 @@ function PlaylistPage() {
 								Right-click songs in the library to add them.
 							</EmptyState>
 						) : (
-							<SelectableTrackList
-								tracks={list}
-								listOrder="Playlist order"
-								sort={sort.sort}
-								onSortChange={sort.setSort}
-								hideSortMenu
-								menuExtra={(ts) => [
-									{
-										label:
-											ts.length === 1
-												? "Remove from playlist"
-												: `Remove ${ts.length} from playlist`,
-										icon: <ListX />,
-										destructive: true,
-										onSelect: () => remove.mutate(ts.map((t) => t.id)),
-									},
-								]}
-								renderAction={(t) => (
-									// Shown on hover or focus, so a long playlist is not a column of "Remove".
-									<Button
-										variant="ghost"
-										size="icon-sm"
-										aria-label={`Remove ${t.title} from playlist`}
-										data-hint="Remove from playlist"
-										className="text-muted-foreground opacity-0 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
-										onClick={(e) => {
-											e.stopPropagation();
-											remove.mutate([t.id]);
-										}}
-									>
-										<X />
-									</Button>
-								)}
-							/>
+							<>
+								<PlaylistSleeve name={title} songs={list} shown={sort.sorted} />
+								<SelectableTrackList
+									tracks={list}
+									placeOf={(t) => places.get(t.id)}
+									listOrder="Playlist order"
+									sort={sort.sort}
+									onSortChange={sort.setSort}
+									hideSortMenu
+									menuExtra={(ts) => [
+										{
+											label:
+												ts.length === 1
+													? "Remove from playlist"
+													: `Remove ${ts.length} from playlist`,
+											icon: <ListX />,
+											destructive: true,
+											onSelect: () => remove.mutate(ts.map((t) => t.id)),
+										},
+									]}
+									renderAction={(t) => (
+										// Shown on hover or focus, so a long playlist is not a column of "Remove".
+										<Button
+											variant="ghost"
+											size="icon-sm"
+											aria-label={`Remove ${t.title} from playlist`}
+											data-hint="Remove from playlist"
+											className="text-muted-foreground opacity-0 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
+											onClick={(e) => {
+												e.stopPropagation();
+												remove.mutate([t.id]);
+											}}
+										>
+											<X />
+										</Button>
+									)}
+								/>
+							</>
 						)
 					}
 				</Loaded>
@@ -172,6 +188,6 @@ function PlaylistPage() {
 					The songs stay in your library.
 				</ConfirmDialog>
 			)}
-		</main>
+		</Screen>
 	);
 }

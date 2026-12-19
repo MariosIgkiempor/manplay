@@ -1,14 +1,6 @@
-import {
-	Check,
-	ChevronLeft,
-	ChevronRight,
-	Download,
-	LoaderCircle,
-	Music,
-	Upload,
-	X,
-} from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, Music, Upload, X } from "lucide-react";
 import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { BeatLoader, SpinningRecord } from "#/components/vinyl/states.tsx";
 import {
 	lookupCoverUrl,
 	pathArtUrl,
@@ -51,7 +43,7 @@ const STAGE_COLOUR: Record<Exclude<DownloadStage, "ready">, string> = {
 	searching: "bg-white/90 text-black",
 	loading: "bg-white/90 text-black",
 	none: "bg-warning text-black hover:bg-warning/85",
-	failed: "bg-destructive text-white hover:bg-destructive/85",
+	failed: "bg-destructive text-destructive-foreground hover:bg-destructive/85",
 };
 
 /**
@@ -365,7 +357,7 @@ function DownloadButton({
 			onClick={onPress}
 			{...tourTarget("cover-download")}
 		>
-			{working ? <LoaderCircle className="animate-spin" /> : <Download />}
+			{working ? <BeatLoader /> : <Download />}
 			<span className="truncate">{stage === "failed" && error ? error : STAGE_WORDS[stage]}</span>
 		</button>
 	);
@@ -485,7 +477,7 @@ function Banner({ children }: { children: ReactNode }) {
 	return (
 		<p
 			role="alert"
-			className="absolute inset-x-0 top-0 bg-destructive px-3 py-1.5 text-white text-xs"
+			className="absolute inset-x-0 top-0 bg-destructive px-3 py-1.5 text-destructive-foreground text-xs"
 		>
 			{children}
 		</p>
@@ -507,7 +499,7 @@ function Status({
 			{problem && <Banner>{problem}</Banner>}
 			{(dragging || busy) && (
 				<div className="absolute inset-0 grid place-items-center bg-black/60 text-sm text-white">
-					{busy ? <LoaderCircle className="size-6 animate-spin" /> : "Drop to use this picture"}
+					{busy ? <SpinningRecord className="size-8" /> : "Drop to use this picture"}
 				</div>
 			)}
 		</>

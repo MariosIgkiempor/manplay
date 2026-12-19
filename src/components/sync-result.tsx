@@ -7,7 +7,6 @@ import type { ApplySummary, LibraryOutcome, PullOutcome } from "#/lib/api.ts";
 import { TRASH } from "#/lib/platform.ts";
 import { cn } from "#/lib/utils.ts";
 
-/** One figure of the result: a big number in its tone's colour and what it counts. */
 /** Things worth knowing about a library sync that are not errors. */
 function libraryNotes(l: LibraryOutcome): string[] {
 	const notes: string[] = [];
@@ -34,6 +33,7 @@ function libraryNotes(l: LibraryOutcome): string[] {
 	return notes;
 }
 
+/** One figure of the result: a big number in its tone's colour and what it counts. */
 function Stat({ tone, count, label }: { tone: Tone; count: number; label: string }) {
 	return (
 		<div className="min-w-0">
@@ -46,7 +46,7 @@ function Stat({ tone, count, label }: { tone: Tone; count: number; label: string
 	);
 }
 
-/** A destination, or the pull, with its figures and whatever failed. Runs edge to edge. */
+/** A destination, or the pull, with its figures and whatever failed: a full-width section. */
 function Block({
 	title,
 	stats,
@@ -67,7 +67,7 @@ function Block({
 }) {
 	const shown = stats.filter((s) => s.count > 0);
 	return (
-		<section className="space-y-4 border-y px-[var(--diff-inset)] py-4">
+		<section className="space-y-4 border-hairline border-b px-[var(--diff-inset)] py-4 last:border-b-0">
 			<h3 className="break-words font-semibold text-sm">{title}</h3>
 			{shown.length > 0 ? (
 				<div className="flex flex-wrap gap-x-8 gap-y-3">
@@ -132,8 +132,8 @@ export function SyncResult({
 				</Button>
 			}
 		>
-			<div className="space-y-6 py-4">
-				<header className="flex items-center gap-3 px-[var(--diff-inset)]">
+			<div>
+				<header className="flex items-center gap-3 border-hairline border-b px-[var(--diff-inset)] py-4">
 					<Icon className={cn("size-8 shrink-0", errors > 0 ? "text-warning" : "text-success")} />
 					<div>
 						<h2 className="font-semibold text-xl tracking-tight">
@@ -146,7 +146,7 @@ export function SyncResult({
 						)}
 					</div>
 				</header>
-				<div className="-space-y-px">
+				<div>
 					{library.map((l) => (
 						<Block
 							key={`library-${l.targetId}`}

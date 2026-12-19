@@ -1,32 +1,19 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { relaunch } from "@tauri-apps/plugin-process";
-import {
-	ArchiveRestore,
-	Check,
-	CircleCheck,
-	Database,
-	FolderOpen,
-	Loader2,
-	Music,
-	RotateCcw,
-	TriangleAlert,
-	Undo2,
-	Users,
-} from "lucide-react";
+import { ArchiveRestore, Check, CircleCheck, RotateCcw, TriangleAlert, Undo2 } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
-import { SettingLabel } from "#/components/destination-header.tsx";
 import { FailureList } from "#/components/failure-list.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
-import { FrameSection } from "#/components/frame.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { ProgressBar } from "#/components/progress-pill.tsx";
-import { SettingRow, SettingRows } from "#/components/setting-row.tsx";
+import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { SearchField } from "#/components/ui/search-field.tsx";
 import { Select } from "#/components/ui/select.tsx";
+import { SpinningRecord } from "#/components/vinyl/states.tsx";
 import { useActionState } from "#/lib/action-state.ts";
 import {
 	type Aside,
@@ -43,6 +30,7 @@ import {
 	targetShortName,
 } from "#/lib/api.ts";
 import { formatBytes } from "#/lib/format.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import {
 	useBackup,
@@ -70,10 +58,7 @@ import {
 import { cn } from "#/lib/utils.ts";
 
 const TONE_ICON: Record<RestoreStanding["tone"], { icon: ReactNode; className: string }> = {
-	busy: {
-		icon: <Loader2 className="animate-spin motion-reduce:animate-none" />,
-		className: "text-muted-foreground",
-	},
+	busy: { icon: <SpinningRecord />, className: "text-muted-foreground" },
 	ok: { icon: <CircleCheck />, className: "text-success" },
 	warning: { icon: <TriangleAlert />, className: "text-warning" },
 };
@@ -126,17 +111,13 @@ function RestoreButtons({ state }: { state: RestoreState }) {
 function SongsRow({ counts, placing }: { counts: RestoreCounts; placing: RestorePlacing }) {
 	const here = counts.downloaded + counts.alreadyHere;
 	return (
-		<SettingRow
-			label={
-				<SettingLabel
-					icon={<Music />}
-					title="Songs"
-					hint={countsParts(counts, placing).join(", ") || "None in this copy"}
-				/>
-			}
+		<FieldRow
+			label="Songs"
+			description={countsParts(counts, placing).join(", ") || "None in this copy"}
+			align="center"
 		>
 			<span className="text-sm tabular-nums">{here.toLocaleString()}</span>
-		</SettingRow>
+		</FieldRow>
 	);
 }
 
@@ -149,23 +130,22 @@ export function RestoreProgress({ view }: { view: RestoreView }) {
 	const { icon, className } = TONE_ICON[standing.tone];
 	const { state } = view;
 	return (
-		<div className="space-y-3">
-			<FrameSection title="Restoring your library" wellClassName="px-4">
-				<SettingRow
+		<>
+			<Group title="Restoring your library">
+				<FieldRow
 					label={
-						<span aria-live="polite">
-							<SettingLabel
-								icon={<span className={className}>{icon}</span>}
-								title={standing.title}
-								hint={standing.detail}
-							/>
+						<span aria-live="polite" className="flex items-center gap-2 [&_svg]:size-4">
+							<span className={cn("flex shrink-0", className)}>{icon}</span>
+							{standing.title}
 						</span>
 					}
+					description={standing.detail}
+					align="center"
 				>
 					<RestoreButtons state={state} />
-				</SettingRow>
+				</FieldRow>
 				{state.kind === "downloading" && (
-					<div className="space-y-1.5 py-3">
+					<div className={cn(PAGE_SIDES, "space-y-1.5 py-3")}>
 						<ProgressBar done={state.done} total={state.total} className="w-full" />
 						<p className="truncate text-muted-foreground text-xs">
 							{state.current.split("/").at(-1) || "Comparing what is here already"}
@@ -175,11 +155,13 @@ export function RestoreProgress({ view }: { view: RestoreView }) {
 				{state.kind === "waitingForRestart" && (
 					<SongsRow counts={state.counts} placing="atRestart" />
 				)}
-			</FrameSection>
+			</Group>
 			{state.kind === "waitingForRestart" && state.counts.failed > 0 && (
-				<FailureList messages={state.counts.errors} total={state.counts.failed} />
+				<div className={cn(PAGE_SIDES, "border-hairline border-b py-4 [--diff-inset:1.25rem]")}>
+					<FailureList messages={state.counts.errors} total={state.counts.failed} />
+				</div>
 			)}
-		</div>
+		</>
 	);
 }
 
@@ -253,17 +235,12 @@ function RestoreForm({
 	};
 	const ready = root !== null && !start.isPending;
 	return (
-		<FrameSection title="Restore your library" description={ownerText(owner)} wellClassName="px-4">
-			<SettingRow
-				label={
-					<label htmlFor={copyId}>
-						<SettingLabel
-							icon={<Database />}
-							title="Copy"
-							hint="Your playlists, tags, cues and settings as they were then"
-						/>
-					</label>
-				}
+		<Group title="Restore your library" description={ownerText(owner)}>
+			<FieldRow
+				label="Copy"
+				description="Your playlists, tags, cues and settings as they were then"
+				htmlFor={copyId}
+				align="center"
 			>
 				<Select
 					id={copyId}
@@ -278,22 +255,18 @@ function RestoreForm({
 						setChosen(next?.name ?? copies[0].name);
 					}}
 				/>
-			</SettingRow>
-			<SettingRow
-				label={
-					<SettingLabel
-						icon={<FolderOpen />}
-						title="Songs go to"
-						hint={root ?? "Choose a folder for your music"}
-					/>
-				}
+			</FieldRow>
+			<FieldRow
+				label="Songs go to"
+				description={root ?? "Choose a folder for your music"}
+				align="center"
 			>
 				<Button size="sm" variant="outline" onClick={() => void chooseFolder()}>
 					{root === null ? "Choose folder…" : "Change…"}
 				</Button>
-			</SettingRow>
+			</FieldRow>
 			{hasLibrary && (
-				<div className="py-3">
+				<div className={cn(PAGE_SIDES, "py-3")}>
 					<RestoreFacts />
 				</div>
 			)}
@@ -321,7 +294,7 @@ function RestoreForm({
 					</Button>
 				)}
 			</FormFooter>
-		</FrameSection>
+		</Group>
 	);
 }
 
@@ -400,7 +373,7 @@ function AsideRow({ target, song }: { target: SyncTarget; song: Aside }) {
 	);
 	const { file, folder } = asideName(song);
 	return (
-		<li className="flex items-center gap-3 px-4 py-2.5">
+		<li className={cn(PAGE_SIDES, "flex items-center gap-3 py-2.5")}>
 			<span className="min-w-0 flex-1">
 				<span className="block truncate text-sm">{file}</span>
 				<span className="block truncate text-muted-foreground text-xs">
@@ -454,31 +427,31 @@ function AsideSongs({ target }: { target: SyncTarget }) {
 				}
 				const found = findAside(aside, query);
 				return (
-					<div className="space-y-3">
-						<SearchField
-							value={query}
-							onChange={setQuery}
-							placeholder="Find a replaced or removed song"
-							count={found.length}
-							pageSearch
-						/>
-						<FrameSection
-							title="Replaced and removed songs"
-							count={aside.length}
-							description="Kept for 30 days. A song goes back to where it was."
-						>
-							<ul className="divide-y divide-hairline">
-								{found.slice(0, ASIDE_SHOWN).map((song) => (
-									<AsideRow key={asideKey(song)} target={target} song={song} />
-								))}
-							</ul>
-							{found.length > ASIDE_SHOWN && (
-								<p className="px-4 py-2.5 text-muted-foreground text-xs">
-									{(found.length - ASIDE_SHOWN).toLocaleString()} more. Search to find them.
-								</p>
-							)}
-						</FrameSection>
-					</div>
+					<Group
+						title="Replaced and removed songs"
+						count={aside.length}
+						description="Kept for 30 days. A song goes back to where it was."
+						action={
+							<SearchField
+								value={query}
+								onChange={setQuery}
+								placeholder="Find a replaced or removed song"
+								count={found.length}
+								pageSearch
+							/>
+						}
+					>
+						<ul className="divide-y divide-hairline">
+							{found.slice(0, ASIDE_SHOWN).map((song) => (
+								<AsideRow key={asideKey(song)} target={target} song={song} />
+							))}
+						</ul>
+						{found.length > ASIDE_SHOWN && (
+							<p className={cn(PAGE_SIDES, "py-2.5 text-muted-foreground text-xs")}>
+								{(found.length - ASIDE_SHOWN).toLocaleString()} more. Search to find them.
+							</p>
+						)}
+					</Group>
 				);
 			}}
 		</Loaded>
@@ -544,17 +517,13 @@ function TakeOverRow({ targetId }: { targetId: number }) {
 	const { status } = backup;
 	const old = status.kind === "claimedByAnotherDevice" ? status.deviceName : null;
 	return (
-		<SettingRow
-			label={
-				<SettingLabel
-					icon={<ArchiveRestore />}
-					title="This device is not backed up yet"
-					hint={`The Backup still belongs to ${old ?? "the device it came from"}`}
-				/>
-			}
+		<FieldRow
+			label="This device is not backed up yet"
+			description={`The Backup still belongs to ${old ?? "the device it came from"}`}
+			align="center"
 		>
 			<TakeOverButton targetId={targetId} deviceName={old} />
-		</SettingRow>
+		</FieldRow>
 	);
 }
 
@@ -567,10 +536,9 @@ export function RestoredNotice({ onOpenTarget }: { onOpenTarget: (targetId: numb
 	}
 	const { restored, rejoin } = view;
 	return (
-		<FrameSection
+		<Group
 			title="Your library is restored"
 			description={`Database copy · ${copyLabel(restored.copyAt)}`}
-			wellClassName="px-4"
 			action={
 				<Button
 					size="sm"
@@ -585,14 +553,10 @@ export function RestoredNotice({ onOpenTarget }: { onOpenTarget: (targetId: numb
 			<SongsRow counts={restored.counts} placing="done" />
 			<TakeOverRow targetId={restored.targetId} />
 			{rejoin && (
-				<SettingRow
-					label={
-						<SettingLabel
-							icon={<Users />}
-							title={`${rejoin.name ?? "Your shared library"} is not joined yet`}
-							hint="Rejoin to get what other members changed since, and to share your edits again"
-						/>
-					}
+				<FieldRow
+					label={`${rejoin.name ?? "Your shared library"} is not joined yet`}
+					description="Rejoin to get what other members changed since, and to share your edits again"
+					align="center"
 				>
 					{rejoin.targetId !== null && (
 						<Button
@@ -603,9 +567,9 @@ export function RestoredNotice({ onOpenTarget }: { onOpenTarget: (targetId: numb
 							Rejoin…
 						</Button>
 					)}
-				</SettingRow>
+				</FieldRow>
 			)}
-		</FrameSection>
+		</Group>
 	);
 }
 
@@ -621,21 +585,17 @@ export function RestoreOffer({ onRestore }: { onRestore: () => void }) {
 		return null;
 	}
 	return (
-		<SettingRows>
-			<SettingRow
-				label={
-					<SettingLabel
-						icon={<ArchiveRestore />}
-						title="Used dubpl8 before?"
-						hint="Bring your songs, playlists and tags back from a Backup."
-					/>
-				}
+		<Group>
+			<FieldRow
+				label="Used dubpl8 before?"
+				description="Bring your songs, playlists and tags back from a Backup."
+				align="center"
 			>
 				<Button size="sm" variant="outline" onClick={onRestore}>
 					Restore from a Backup
 				</Button>
-			</SettingRow>
-		</SettingRows>
+			</FieldRow>
+		</Group>
 	);
 }
 

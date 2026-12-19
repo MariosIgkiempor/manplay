@@ -1,8 +1,8 @@
 import { KeyRound } from "lucide-react";
 import { useId, useState } from "react";
 import { BrandGlyph } from "#/components/brand-icon.tsx";
-import { FieldRow, FrameSection } from "#/components/frame.tsx";
 import { ErrorLine } from "#/components/page.tsx";
+import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
@@ -15,9 +15,8 @@ export function LookupSettings() {
 	const services = useServices();
 	const switchId = useId();
 	return (
-		<FrameSection
+		<Group
 			title="Tag lookup"
-			titleHidden
 			description={
 				<Facts label="Find missing tags and covers online, only for songs you choose.">
 					<Fact tone="sent">Only songs you choose</Fact>
@@ -49,7 +48,7 @@ export function LookupSettings() {
 				/>
 			</FieldRow>
 			<DiscogsToken />
-		</FrameSection>
+		</Group>
 	);
 }
 
@@ -122,6 +121,7 @@ function DiscogsToken() {
 					<Button
 						type="submit"
 						variant="outline"
+						size="sm"
 						disabled={typed.trim() === "" || token.save.isPending}
 					>
 						{token.save.isPending ? "Checking…" : "Save"}

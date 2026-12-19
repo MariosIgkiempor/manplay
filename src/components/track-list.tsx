@@ -8,6 +8,7 @@ import {
 	Disc3,
 	KeyRound,
 	ListChecks,
+	ListStart,
 	Pause,
 	Play,
 	X,
@@ -26,12 +27,15 @@ import { AlbumArt } from "#/components/album-art.tsx";
 import { ArtistLinks } from "#/components/artist-links.tsx";
 import { InlineEdit, InlineInput } from "#/components/inline-edit.tsx";
 import { LoadMore } from "#/components/load-more.tsx";
-import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
+import { type MenuAction, type MenuEntry, RowMenu } from "#/components/menu.tsx";
 import { MoreButton } from "#/components/more-button.tsx";
 import { EmptyState } from "#/components/page.tsx";
+import { type SwipeAction, SwipeActions } from "#/components/phone/swipe-actions.tsx";
 import { SyncBadge } from "#/components/sync-badge.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { KeyChip } from "#/components/vinyl/key-chip.tsx";
+import { SideNumber } from "#/components/vinyl/side-number.tsx";
 import { PanelScopeContext, useDetail, useDetailNav } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
@@ -47,19 +51,20 @@ import {
 import { KEY_LIST_ATTRIBUTE, typingKey } from "#/lib/keyboard.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { camelot, formatBpm, keyName, normalizeKey } from "#/lib/musical-key.ts";
-import { FRAME, WELL_ROWS } from "#/lib/page-layout.ts";
+import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-layout.ts";
 import { paintHandlers, useBrush, useInStroke } from "#/lib/paint-mode.ts";
 import { setPhonePlayer } from "#/lib/phone-player-open.ts";
 import { useDevice, useTracks } from "#/lib/queries.ts";
 import { parseBpm } from "#/lib/track-fields.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useListKeys } from "#/lib/use-list-keys.ts";
-import { useTouch } from "#/lib/use-phone-layout.ts";
+import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
 import { useProgressive } from "#/lib/use-progressive.ts";
 import { shortcutFor } from "#/lib/use-shortcuts.ts";
 import type { InlineField } from "#/lib/use-track-edit.ts";
 import type { TrackSelection } from "#/lib/use-track-selection.ts";
 import { cn } from "#/lib/utils.ts";
+import { FIGURE } from "#/lib/vinyl.ts";
 
 interface Props {
 	tracks: readonly Track[];
@@ -86,6 +91,11 @@ interface Props {
 	hideAlbum?: boolean;
 	/** Shown when there are no tracks. */
 	empty?: ReactNode;
+	/**
+	 * A song's place in the order the list is of, such as a playlist's, shown before it as a side
+	 * number (A1, A2, ...) whichever way the list is sorted.
+	 */
+	placeOf?: ((track: Track) => number | undefined) | undefined;
 }
 
 const stop = (e: MouseEvent) => e.stopPropagation();
@@ -100,6 +110,11 @@ interface Layout {
 	 * text (they are in its menu), and a button opens the menu.
 	 */
 	touch: boolean;
+	/**
+	 * In a window as narrow as a phone: BPM and key in a column at the row's end, the menu opened by
+	 * a long press (its button kept for screen readers), and the row's actions behind a left swipe.
+	 */
+	phone: boolean;
 }
 
 /**
@@ -250,42 +265,22 @@ function ArtistAlbumLine({
 	);
 }
 
-/**
- * The song in three lines: title; artist and album; length, BPM and key. BPM and key can be
- * edited in place when the list can save.
- */
-function SongCell({
+/** A song's title as its row shows it: a field while it is renamed, a link to the song when the row can open it. */
+function songTitle({
 	track,
-	isCurrent,
-	isOpen,
 	open,
-	hideArt,
-	hideArtist,
-	hideAlbum,
 	renaming,
 	onRename,
 	onRenameEnd,
-	onEdit,
 	touch,
-	playButton,
 }: {
 	track: Track;
-	isCurrent: boolean;
-	/** The song is the one the split shows. */
-	isOpen: boolean;
-	/** Opens the song; absent for songs that are not in the library. */
 	open: (() => void) | undefined;
-	hideArt?: boolean | undefined;
-	hideArtist?: boolean | undefined;
-	hideAlbum?: boolean | undefined;
 	renaming: boolean;
 	onRename: (title: string) => void;
 	onRenameEnd: () => void;
-	onEdit: Props["onEdit"];
 	touch: boolean;
-	/** Laid over the artwork. */
-	playButton: ReactNode;
-}) {
+}): ReactNode {
 	let title: ReactNode = track.title;
 	if (renaming) {
 		title = (
@@ -316,8 +311,55 @@ function SongCell({
 			</button>
 		);
 	}
+	return title;
+}
+
+/**
+ * The song in three lines: title; artist and album; length, BPM and key. BPM and key can be
+ * edited in place when the list can save.
+ */
+function SongCell({
+	track,
+	isCurrent,
+	isOpen,
+	open,
+	hideArt,
+	hideArtist,
+	hideAlbum,
+	renaming,
+	onRename,
+	onRenameEnd,
+	onEdit,
+	touch,
+	phone,
+	playButton,
+	place,
+}: {
+	track: Track;
+	isCurrent: boolean;
+	/** The song is the one the split shows. */
+	isOpen: boolean;
+	/** Opens the song; absent for songs that are not in the library. */
+	open: (() => void) | undefined;
+	hideArt?: boolean | undefined;
+	hideArtist?: boolean | undefined;
+	hideAlbum?: boolean | undefined;
+	renaming: boolean;
+	onRename: (title: string) => void;
+	onRenameEnd: () => void;
+	onEdit: Props["onEdit"];
+	touch: boolean;
+	/** BPM and key go to the row's end instead (`PhoneFigures`). */
+	phone: boolean;
+	/** Laid over the artwork. */
+	playButton: ReactNode;
+	/** Its place in the list's own order, as a side number before it. */
+	place: number | undefined;
+}) {
+	const title = songTitle({ track, open, renaming, onRename, onRenameEnd, touch });
 	return (
 		<div className="flex min-w-0 items-center gap-3">
+			{place !== undefined && <SideNumber index={place} className="w-6 shrink-0" />}
 			{!hideArt && (
 				<div className="relative size-12 shrink-0">
 					<span className="block" {...{ [GROW_FROM_ATTRIBUTE]: "" }}>
@@ -336,10 +378,17 @@ function SongCell({
 					album={!hideAlbum && track.album !== ""}
 					touch={touch}
 				/>
-				<div className="mt-0.5 flex h-5 items-center gap-3 text-muted-foreground text-xs tabular-nums">
+				<div
+					className={cn(
+						"mt-0.5 flex h-5 items-center gap-3 text-muted-foreground text-xs tabular-nums",
+						phone && "hidden",
+					)}
+				>
 					<span className="flex items-center gap-1">
 						<Clock aria-hidden="true" className="size-3 opacity-60" />
-						{track.durationMs === null ? "–" : clock(track.durationMs / 1000)}
+						<span className={FIGURE}>
+							{track.durationMs === null ? "–" : clock(track.durationMs / 1000)}
+						</span>
 					</span>
 					<FieldCell track={track} field="bpm" onEdit={touch ? undefined : onEdit} />
 					<FieldCell track={track} field="key" onEdit={touch ? undefined : onEdit} />
@@ -374,8 +423,26 @@ function shown(track: Track, field: "bpm" | "key"): { value: string; hint: strin
 }
 
 /**
- * Tempo and key as DJs read them: "128" and Camelot "8A", with the full key name and where the
- * value came from on hover. Editable when the list can save.
+ * What says which figure a cell holds: the BPM's icon, in the accent colour once set by hand
+ * (re-analysis keeps such values). A key on its chip needs no icon, so it shows one only when set
+ * by hand.
+ */
+function FieldIcon({ field, edited }: { field: "bpm" | "key"; edited: boolean }) {
+	if (field === "key" && !edited) {
+		return null;
+	}
+	const Icon = field === "bpm" ? Activity : KeyRound;
+	return (
+		<Icon
+			aria-hidden="true"
+			className={cn("size-3 shrink-0", edited ? "text-primary" : "opacity-60")}
+		/>
+	);
+}
+
+/**
+ * Tempo and key as DJs read them: "128" in mono and the Camelot code on a key chip, with the full
+ * key name and where the value came from on hover. Editable when the list can save.
  */
 function FieldCell({
 	track,
@@ -389,37 +456,36 @@ function FieldCell({
 	const { value, hint: base } = shown(track, field);
 	const edited = track.edited[field];
 	const hint = edited ? `${base}, set by you` : base;
-	const Icon = field === "bpm" ? Activity : KeyRound;
-	// Values set by hand show the icon in the accent colour; re-analysis keeps them.
-	const icon = (
-		<Icon
-			aria-hidden="true"
-			className={cn("size-3 shrink-0", edited ? "text-primary" : "opacity-60")}
-		/>
-	);
+	// The chip lets the pointer through, so the hover text is the cell's, not only the key's name.
+	const chip =
+		field === "key" && track.key !== null ? (
+			<KeyChip musicalKey={track.key} className="pointer-events-none align-middle" />
+		) : undefined;
 	if (!onEdit) {
 		return (
 			<span
 				data-hint={hint}
 				className={cn("flex items-center gap-1", value === "" && "opacity-50")}
 			>
-				{icon}
-				{value || "–"}
+				<FieldIcon field={field} edited={edited} />
+				{chip ?? <span className={FIGURE}>{value || "–"}</span>}
 			</span>
 		);
 	}
+	const bpm = field === "bpm";
 	return (
 		<span className="flex min-w-0 items-center gap-0.5">
-			{icon}
+			<FieldIcon field={field} edited={edited} />
 			<InlineEdit
 				value={value}
+				display={chip}
 				hint={`${hint}. Click to edit`}
-				label={field === "bpm" ? "BPM" : "Key"}
-				inputMode={field === "bpm" ? "numeric" : "text"}
-				parse={field === "bpm" ? parseBpm : parseKey}
-				suggestions={field === "key" ? CAMELOT : undefined}
+				label={bpm ? "BPM" : "Key"}
+				inputMode={bpm ? "numeric" : "text"}
+				parse={bpm ? parseBpm : parseKey}
+				suggestions={bpm ? undefined : CAMELOT}
 				onCommit={(v) => onEdit(track, field, v)}
-				className="mx-0 h-5 w-auto min-w-6 px-1 text-xs"
+				className={cn("mx-0 h-5 w-auto min-w-6 px-1 text-xs", bpm && FIGURE)}
 			/>
 		</span>
 	);
@@ -435,6 +501,8 @@ interface RowProps extends Omit<Props, "tracks" | "selection" | "empty"> {
 	onPlay: () => void;
 	/** Dimmed: dragged away to a playlist or tag, and not dropped yet. */
 	carried: boolean;
+	/** What a left swipe shows at the row's end, on a phone. */
+	swipe: readonly SwipeAction[];
 }
 
 /** The library's song menu, or the list's own `rowMenu` in its place. */
@@ -633,7 +701,7 @@ function useRowPointer(
 			onClick: undefined,
 			// A press paints while painting, so two quick ones do not also play the song.
 			onDoubleClick: undefined,
-			className: cn("cursor-crosshair", inStroke && "bg-primary/[0.16]"),
+			className: cn("cursor-crosshair", inStroke && "bg-primary/15"),
 		};
 	}
 	return {
@@ -659,25 +727,51 @@ function useRowPointer(
 }
 
 /** A row's end: how far the song is synced and its buttons, or for a finger its menu's button. */
+/** A song's BPM over its key, at the row's end on a phone. */
+function PhoneFigures({ track }: { track: Track }) {
+	return (
+		<div className="flex flex-col items-end gap-1 text-xs">
+			<span className={cn(FIGURE, track.bpm === null && "text-muted-foreground")}>
+				{track.bpm === null ? "–" : formatBpm(track.bpm)}
+			</span>
+			{track.key !== null && <KeyChip musicalKey={track.key} />}
+		</div>
+	);
+}
+
 function RowEnd({
 	track,
 	index,
 	targetCount,
 	touch,
+	phone,
 	rowMenu,
 	children,
 }: Pick<RowProps, "track" | "index" | "targetCount"> & {
 	touch: boolean;
+	phone: boolean;
 	rowMenu: RowProps["rowMenu"] | undefined;
 	children: ReactNode;
 }) {
 	if (touch) {
 		const empty = rowMenu !== undefined && rowMenu(track, index).length === 0;
-		return empty ? null : (
+		const more = empty ? null : (
 			<MoreButton
 				label={`More for ${track.title}`}
-				className="-mr-2 size-11 text-muted-foreground"
+				className={cn(
+					"-mr-2 size-11 text-muted-foreground",
+					// A long press opens the menu; the button stays for screen readers and keys.
+					phone && "sr-only focus-visible:not-sr-only",
+				)}
 			/>
+		);
+		return phone ? (
+			<div className="flex items-center">
+				<PhoneFigures track={track} />
+				{more}
+			</div>
+		) : (
+			more
 		);
 	}
 	return (
@@ -723,6 +817,8 @@ function TrackRow({
 	index,
 	onPlay,
 	carried,
+	placeOf,
+	swipe,
 }: RowProps) {
 	const player = usePlayer();
 	const go = useDetailNav();
@@ -733,7 +829,7 @@ function TrackRow({
 	const isSelected = selection?.selected.has(track.id) ?? false;
 	const canRename = onEdit !== undefined;
 	const rename = useRename(canRename);
-	const { touch } = layout;
+	const { touch, phone } = layout;
 	const onTap = useRowTap(track, { touch, selection, onPlay });
 	const openSong = () => go({ kind: "song", trackId: track.id, list: order ?? undefined });
 	const pointer = useRowPointer(track, {
@@ -755,66 +851,117 @@ function TrackRow({
 			onRename={canRename && menuTracks.length === 1 ? rename.start : undefined}
 			noGoTo={hideArt ?? false}
 		>
-			<div
-				role="option"
-				aria-selected={isSelected}
-				tabIndex={0}
-				data-carried={carried}
-				{...tourTarget("song-row")}
-				{...{ [GROW_CELL_ATTRIBUTE]: "", [GROW_OPENER_ATTRIBUTE]: "" }}
-				className={cn(
-					"group grid min-h-16 cursor-default items-center gap-3 px-3 py-1.5 text-sm outline-none transition-[color,background-color,opacity] duration-150 focus-visible:ring-1 focus-visible:ring-ring/70 focus-visible:ring-inset",
-					rowColumns(layout),
-					// Rows out of view skip layout and paint, so a long list opens and scrolls without
-					// drawing hundreds of rows nobody sees.
-					"[contain-intrinsic-size:auto_4rem] [content-visibility:auto]",
-					// Like a highlighted line in a code listing: chosen rows take a cue tint, and the
-					// playing song a cue rule down its left edge.
-					isSelected ? "bg-primary/[0.09]" : "hover:bg-foreground/[0.03]",
-					(isCurrent || isSelected) && "shadow-[inset_2px_0_0_0_var(--primary)]",
-					pointer.className,
-				)}
-				onClick={pointer.onClick}
-				onPointerDown={pointer.onPointerDown}
-				onPointerEnter={pointer.onPointerEnter}
-				onDoubleClick={pointer.onDoubleClick}
-				onKeyDown={rename.onKeyDown}
-			>
-				<SongCell
-					track={track}
-					isCurrent={isCurrent}
-					isOpen={isOpen}
-					open={rowMenu ? undefined : openSong}
-					hideArt={hideArt}
-					hideArtist={hideArtist}
-					hideAlbum={hideAlbum}
-					renaming={rename.active}
-					onRename={(title) => onEdit?.(track, "title", title)}
-					onRenameEnd={rename.end}
-					onEdit={onEdit}
-					touch={touch}
-					playButton={<PlayButton track={track} isCurrent={isCurrent} onPlay={onPlay} onArt />}
-				/>
-				{layout.tags && (
-					<div className="hidden min-w-0 @3xl/list:block">
-						<TagChips track={track} onRemoveTag={onRemoveTag} />
-					</div>
-				)}
-				<RowEnd
-					track={track}
-					index={index}
-					targetCount={targetCount}
-					touch={touch}
-					rowMenu={rowMenu}
-				>
-					{hideArt && isCurrent && (
-						<PlayButton track={track} isCurrent={isCurrent} onPlay={onPlay} />
+			<SwipeActions actions={swipe}>
+				<div
+					role="option"
+					aria-selected={isSelected}
+					tabIndex={0}
+					data-carried={carried}
+					{...tourTarget("song-row")}
+					{...{ [GROW_CELL_ATTRIBUTE]: "", [GROW_OPENER_ATTRIBUTE]: "" }}
+					className={cn(
+						PAGE_SIDES,
+						"group grid min-h-16 cursor-default items-center gap-3 py-1.5 text-sm outline-none transition-[color,background-color,opacity] duration-150 focus-visible:ring-1 focus-visible:ring-ring/70 focus-visible:ring-inset",
+						rowColumns(layout),
+						// Rows out of view skip layout and paint, so a long list opens and scrolls without
+						// drawing hundreds of rows nobody sees. Sized like a drawn row (padding aside), so a
+						// row coming into view keeps its height: two lines on a phone, three elsewhere.
+						"[content-visibility:auto]",
+						phone ? "[contain-intrinsic-size:auto_3.25rem]" : "[contain-intrinsic-size:auto_4rem]",
+						// Like a highlighted line in a code listing: chosen rows take a cue tint, and the
+						// playing song a cue rule down its left edge.
+						isSelected ? ROW_CHOSEN : ROW_HOVER,
+						(isCurrent || isSelected) && ROW_RULE,
+						pointer.className,
 					)}
-					{renderAction?.(track, index)}
-				</RowEnd>
-			</div>
+					onClick={pointer.onClick}
+					onPointerDown={pointer.onPointerDown}
+					onPointerEnter={pointer.onPointerEnter}
+					onDoubleClick={pointer.onDoubleClick}
+					onKeyDown={rename.onKeyDown}
+				>
+					<SongCell
+						track={track}
+						isCurrent={isCurrent}
+						isOpen={isOpen}
+						open={rowMenu ? undefined : openSong}
+						hideArt={hideArt}
+						hideArtist={hideArtist}
+						hideAlbum={hideAlbum}
+						renaming={rename.active}
+						onRename={(title) => onEdit?.(track, "title", title)}
+						onRenameEnd={rename.end}
+						onEdit={onEdit}
+						touch={touch}
+						phone={phone}
+						playButton={<PlayButton track={track} isCurrent={isCurrent} onPlay={onPlay} onArt />}
+						place={placeOf?.(track)}
+					/>
+					{layout.tags && (
+						<div className="hidden min-w-0 @3xl/list:block">
+							<TagChips track={track} onRemoveTag={onRemoveTag} />
+						</div>
+					)}
+					<RowEnd
+						track={track}
+						index={index}
+						targetCount={targetCount}
+						touch={touch}
+						phone={phone}
+						rowMenu={rowMenu}
+					>
+						{hideArt && isCurrent && (
+							<PlayButton track={track} isCurrent={isCurrent} onPlay={onPlay} />
+						)}
+						{renderAction?.(track, index)}
+					</RowEnd>
+				</div>
+			</SwipeActions>
 		</RowMenuFor>
 	);
+}
+
+/**
+ * What a left swipe on a song's row shows on a phone: Play next, and the list's own way to take
+ * the song out of it (a playlist's Remove) when it has one.
+ */
+function swipeActions(
+	track: Track,
+	index: number,
+	{
+		playNext,
+		rowMenu,
+		menuExtra,
+	}: {
+		playNext: (tracks: readonly Track[]) => void;
+		rowMenu: Props["rowMenu"] | undefined;
+		menuExtra: Props["menuExtra"] | undefined;
+	},
+): SwipeAction[] {
+	const own = rowMenu ? rowMenu(track, index) : (menuExtra?.([track]) ?? []);
+	const remove = own.find(
+		(e): e is MenuAction =>
+			typeof e === "object" && e !== null && !("items" in e) && e.destructive === true,
+	);
+	const actions: SwipeAction[] = [];
+	if (!rowMenu) {
+		actions.push({
+			label: "Play next",
+			icon: <ListStart />,
+			tone: "primary",
+			onSelect: () => playNext([track]),
+		});
+	}
+	if (remove) {
+		actions.push({
+			label: remove.label,
+			short: remove.label.split(" ")[0],
+			icon: remove.icon,
+			tone: "destructive",
+			onSelect: remove.onSelect,
+		});
+	}
+	return actions;
 }
 
 /** What can be done to the songs chosen with a finger, at the foot of the list while there are any. */
@@ -828,8 +975,16 @@ function SelectionBar({
 	menuExtra: Props["menuExtra"];
 }) {
 	const label = `${songs.length} ${songs.length === 1 ? "song" : "songs"}`;
+	const phone = usePhoneLayout();
 	return (
-		<div className="card-surface sticky bottom-2 z-20 mt-2 flex items-center gap-1 p-1 pl-4 text-sm">
+		<div
+			className={
+				phone
+					? // On a phone, a bar pinned to the foot of the sheet, above the floating player.
+						"sticky bottom-[var(--phone-float,0px)] z-20 flex items-center gap-1 border-hairline border-t bg-well/95 py-1.5 pr-2 pl-4 text-sm backdrop-blur-md"
+					: "card-surface sticky bottom-2 z-20 mt-2 flex items-center gap-1 p-1 pl-4 text-sm"
+			}
+		>
 			<span className="flex-1 font-medium tabular-nums">{label}</span>
 			<Button variant="ghost" className="h-11" onClick={selection.selectAll}>
 				All
@@ -848,6 +1003,7 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 	const player = usePlayer();
 	const inPanel = useContext(PanelScopeContext);
 	const touch = useTouch();
+	const phone = usePhoneLayout() && touch;
 	const carried = carriedSongIds(useCarried());
 	// Rows are added a page at a time as the list scrolls; play and select still use every track.
 	const page = useProgressive(tracks, (t) => t.id);
@@ -874,7 +1030,7 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 		return empty ?? <EmptyState title="No songs" />;
 	}
 	// The side panel is too narrow for tag chips; the right-click menu still manages tags.
-	const layout: Layout = { tags: !inPanel, touch };
+	const layout: Layout = { tags: !inPanel, touch, phone };
 	const menuTracksFor = (track: Track): readonly Track[] =>
 		selection?.selected.has(track.id) && selection.selected.size > 1
 			? tracks.filter((t) => selection.selected.has(t.id))
@@ -895,33 +1051,40 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 	return (
 		<TrackOrderContext.Provider value={tracks.map((t) => t.id)}>
 			<div className="@container/list select-none">
-				{/* The app's one card, on a page and in the side panel alike: a frame round a well. */}
-				<div className={FRAME}>
-					<div
-						ref={listboxRef}
-						role="listbox"
-						aria-multiselectable
-						aria-label="Songs"
-						tabIndex={-1}
-						className={cn("outline-none", WELL_ROWS)}
-						onKeyDown={keys.onKeyDown}
-						{...{ [KEY_LIST_ATTRIBUTE]: "" }}
-					>
-						{page.shown.map((track, i) => (
-							<TrackRow
-								key={rowKey ? rowKey(track, i) : track.id}
-								track={track}
-								index={i}
-								selection={selection}
-								{...rest}
-								menuExtra={selectEntry}
-								layout={layout}
-								menuTracks={menuTracksFor(track)}
-								onPlay={() => player.play(tracks, i)}
-								carried={carried.has(track.id)}
-							/>
-						))}
-					</div>
+				{/* Rows to the edges of the well it is in, on a page and in the side panel alike. */}
+				<div
+					ref={listboxRef}
+					role="listbox"
+					aria-multiselectable
+					aria-label="Songs"
+					tabIndex={-1}
+					className={cn("outline-none", ROWS)}
+					onKeyDown={keys.onKeyDown}
+					{...{ [KEY_LIST_ATTRIBUTE]: "" }}
+				>
+					{page.shown.map((track, i) => (
+						<TrackRow
+							key={rowKey ? rowKey(track, i) : track.id}
+							track={track}
+							index={i}
+							selection={selection}
+							{...rest}
+							menuExtra={selectEntry}
+							layout={layout}
+							menuTracks={menuTracksFor(track)}
+							onPlay={() => player.play(tracks, i)}
+							carried={carried.has(track.id)}
+							swipe={
+								phone
+									? swipeActions(track, i, {
+											playNext: player.playNext,
+											rowMenu: rest.rowMenu,
+											menuExtra,
+										})
+									: []
+							}
+						/>
+					))}
 				</div>
 				<LoadMore more={page.more} onMore={page.loadMore} />
 				{touch && selection !== undefined && selection.selected.size > 0 && (

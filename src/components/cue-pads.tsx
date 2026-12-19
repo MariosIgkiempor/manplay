@@ -154,9 +154,7 @@ function SetPad({
 						{letter}
 					</span>
 					{!strip && (
-						<span className="text-[11px] text-muted-foreground tabular-nums">
-							{stamp(cue.start)}
-						</span>
+						<span className="text-2xs text-muted-foreground tabular-nums">{stamp(cue.start)}</span>
 					)}
 				</span>
 				{renaming ? (

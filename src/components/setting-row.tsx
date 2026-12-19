@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
-import { FrameSection } from "#/components/frame.tsx";
+import { Group } from "#/components/screen.tsx";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
- * A group of labelled rows, as used for settings across the app: the rows in a well, inside a
- * frame that carries the group's name when it has one.
+ * A group of labelled rows, as used for settings across the app: a `Group` in the screen's well,
+ * named when it has a title.
  */
 export function SettingRows({
 	title,
@@ -20,14 +21,14 @@ export function SettingRows({
 	className?: string;
 }) {
 	return (
-		<FrameSection
+		<Group
 			title={title}
 			icon={icon}
 			description={description}
-			wellClassName={cn("px-4", className)}
+			rowsClassName={cn(PAGE_SIDES, className)}
 		>
 			{children}
-		</FrameSection>
+		</Group>
 	);
 }
 

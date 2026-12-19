@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
-import { WellCard } from "#/components/frame.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
 import { LoadMore } from "#/components/load-more.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
@@ -29,6 +28,7 @@ import { RowMenu } from "#/components/menu.tsx";
 import { MoreButton } from "#/components/more-button.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { Cover, PageHeader } from "#/components/page-header.tsx";
+import { Screen } from "#/components/screen.tsx";
 import { SortMenu } from "#/components/sort-menu.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { TagCombobox } from "#/components/tag-combobox.tsx";
@@ -45,12 +45,13 @@ import { flyInto, liftCopies, popLanded, riseFrom } from "#/lib/drop-motion.ts";
 import { duration } from "#/lib/format.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { FRAME, PAGE_BODY, PAGE_LINES, WELL_ROWS } from "#/lib/page-layout.ts";
+import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-layout.ts";
 import { useTagDatabaseOps, useTracks } from "#/lib/queries.ts";
 import { type ListSort, VALUE_SORTS, type ValueSort } from "#/lib/sorting.ts";
 import { songsByValue, songsWithValue, VALUE_FIELDS, type ValueField } from "#/lib/track-fields.ts";
 import { useProgressive } from "#/lib/use-progressive.ts";
 import { cn } from "#/lib/utils.ts";
+import { FIGURE } from "#/lib/vinyl.ts";
 
 interface Item {
 	value: string;
@@ -121,8 +122,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const byName = (a: Item, b: Item) => a.value.localeCompare(b.value);
 
 /** One value's row, laid out like a song row, in the list's well. */
-const ROW =
-	"group grid min-h-14 grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_auto_auto] @max-md/main:grid-cols-[2.5rem_minmax(0,1fr)_auto_auto] items-center gap-3 px-3 py-1.5 text-sm";
+const ROW = `${PAGE_SIDES} group grid min-h-14 grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_auto_auto] @max-md/main:grid-cols-[2.5rem_minmax(0,1fr)_auto_auto] items-center gap-3 py-1.5 text-sm`;
 
 const NO_SONGS: readonly Track[] = [];
 
@@ -307,7 +307,48 @@ export function TagDatabase() {
 
 	const unused = items.filter((i) => i.count === 0).length;
 	return (
-		<main>
+		<Screen
+			// The fields, the search across all of them, and any selection stay at hand.
+			header={
+				<PageHeader
+					title="Metadata"
+					actions={
+						<Button variant="outline" disabled={busy || creating} onClick={() => setCreating(true)}>
+							<Plus /> Create
+						</Button>
+					}
+					tabs={<FieldTabs all={all} query={query} source={source} onPick={setSource} />}
+					search={
+						<ValueSearch
+							search={search}
+							onSearch={setSearch}
+							found={read.data === undefined ? undefined : shown.length}
+							sort={sort}
+							onSort={setSort}
+						/>
+					}
+					below={
+						selected.size > 0 && (
+							<MigrateBar
+								selected={[...selected]}
+								items={items}
+								busy={busy}
+								onClear={() => setSelected(new Set())}
+								onMigrate={(to) => run({ from: [...selected], to })}
+								describe={(to) =>
+									describeChange(
+										{ from: [...selected], to },
+										countOf([...selected]),
+										items,
+										!isLibrary,
+									)
+								}
+							/>
+						)
+					}
+				/>
+			}
+		>
 			<DatabaseStats
 				label={label}
 				total={items.length}
@@ -315,71 +356,32 @@ export function TagDatabase() {
 				search={search}
 				selected={selected.size}
 			/>
-			{/* The fields, the search across all of them, and any selection stay at hand. */}
-			<PageHeader
-				title="Metadata"
-				actions={
-					<Button variant="outline" disabled={busy || creating} onClick={() => setCreating(true)}>
-						<Plus /> Create
-					</Button>
-				}
-				tabs={<FieldTabs all={all} query={query} source={source} onPick={setSource} />}
-				search={
-					<ValueSearch
-						search={search}
-						onSearch={setSearch}
-						found={read.data === undefined ? undefined : shown.length}
-						sort={sort}
-						onSort={setSort}
-					/>
-				}
-				below={
-					selected.size > 0 && (
-						<MigrateBar
-							selected={[...selected]}
-							items={items}
-							busy={busy}
-							onClear={() => setSelected(new Set())}
-							onMigrate={(to) => run({ from: [...selected], to })}
-							describe={(to) =>
-								describeChange(
-									{ from: [...selected], to },
-									countOf([...selected]),
-									items,
-									!isLibrary,
-								)
-							}
-						/>
-					)
-				}
-			/>
-
-			<div ref={moveRows} className={cn(PAGE_LINES, PAGE_BODY)}>
+			<div ref={moveRows}>
 				<Notices notice={notice} error={ops.create.error} />
 				<Loaded
 					queries={[read]}
 					what={label.toLowerCase()}
-					placeholder={
-						<WellCard>
-							<ListPlaceholder rows={6} />
-						</WellCard>
-					}
+					placeholder={<ListPlaceholder rows={6} />}
 				>
 					{() => (
 						<>
 							{unused > 0 && (
-								<p className="text-muted-foreground text-xs">
+								<p className={cn(PAGE_SIDES, "py-2.5 text-muted-foreground text-xs")}>
 									{plural(unused, "value is", "values are")} not used by any song.
 								</p>
 							)}
 							{shown.length === 0 && !creating && (
-								<NoValues label={label} isLibrary={isLibrary} searching={items.length > 0} />
+								<NoValues
+									label={label}
+									isLibrary={isLibrary}
+									search={items.length > 0 ? search : null}
+								/>
 							)}
 						</>
 					)}
 				</Loaded>
-				<div {...LIST_EDGE} className={cn(FRAME, "has-[>div:empty]:hidden")}>
-					<div {...LIST_EDGE} className={cn(WELL_ROWS, "empty:hidden")}>
+				<div {...LIST_EDGE} className={cn("has-[>div:empty]:hidden")}>
+					<div {...LIST_EDGE} className={cn(ROWS, "empty:hidden")}>
 						{creating && (
 							<NewValueRow
 								existing={items}
@@ -451,7 +453,6 @@ export function TagDatabase() {
 				</div>
 				<LoadMore more={page.more} onMore={page.loadMore} />
 			</div>
-
 			{pending && (
 				<Confirm
 					pending={pending}
@@ -462,7 +463,7 @@ export function TagDatabase() {
 					onConfirm={() => run(pending)}
 				/>
 			)}
-		</main>
+		</Screen>
 	);
 }
 
@@ -476,11 +477,17 @@ function Notices({
 	return (
 		<>
 			{notice && (
-				<p className={cn("text-sm", notice.ok ? "text-muted-foreground" : "text-destructive")}>
+				<p
+					className={cn(
+						PAGE_SIDES,
+						"py-3 text-sm",
+						notice.ok ? "text-muted-foreground" : "text-destructive",
+					)}
+				>
 					{notice.text}
 				</p>
 			)}
-			{error != null && <ErrorLine>{String(error)}</ErrorLine>}
+			{error != null && <ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(error)}</ErrorLine>}
 		</>
 	);
 }
@@ -578,15 +585,16 @@ const FIELD_ICONS: Record<ValueField, ReactNode> = {
 function NoValues({
 	label,
 	isLibrary,
-	searching,
+	search,
 }: {
 	label: string;
 	isLibrary: boolean;
-	searching: boolean;
+	/** What was searched for, when the field has values and none matched. */
+	search: string | null;
 }) {
-	if (searching) {
+	if (search !== null) {
 		return (
-			<EmptyState kind="search" title="No match">
+			<EmptyState kind="search" query={search} title="No match">
 				Clear the search to see everything.
 			</EmptyState>
 		);
@@ -719,11 +727,9 @@ function MigrateBar({
 function rowTint(checked: boolean, open: boolean): string {
 	// The same marks as a song row: a cue tint for chosen rows, a cue rule for the one open.
 	if (checked) {
-		return "bg-primary/[0.09] shadow-[inset_2px_0_0_0_var(--primary)]";
+		return `${ROW_CHOSEN} ${ROW_RULE}`;
 	}
-	return open
-		? "bg-foreground/[0.03] shadow-[inset_2px_0_0_0_var(--primary)]"
-		: "hover:bg-foreground/[0.03]";
+	return open ? `bg-muted/50 ${ROW_RULE}` : ROW_HOVER;
 }
 
 /** What a value's songs come to, under its name: how many albums they span and how long they run. */
@@ -869,7 +875,7 @@ function Row({
 						/>
 					</span>
 				)}
-				<span className={cn("min-w-9 text-right", item.count === 0 && "italic")}>
+				<span className={cn("min-w-9 text-right", item.count === 0 ? "italic" : FIGURE)}>
 					{item.count === 0 ? "Unused" : item.count}
 				</span>
 			</span>

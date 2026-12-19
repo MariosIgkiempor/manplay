@@ -1,6 +1,6 @@
 import { type PointerEvent, type RefObject, useCallback, useEffect, useRef } from "react";
 import type { TrackAnalysis } from "#/lib/api.ts";
-import type { Cue } from "#/lib/cues.ts";
+import { CUE_COLORS, type Cue, PAD_LETTERS } from "#/lib/cues.ts";
 import { seekSeconds } from "#/lib/seek-position.ts";
 import { createSmoothClock, type SmoothClock, tick } from "#/lib/smooth-clock.ts";
 import type { ResolvedTheme } from "#/lib/theme.ts";
@@ -138,6 +138,37 @@ function cssColour(variable: string, fallback: string): string {
 	return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || fallback;
 }
 
+/**
+ * The hot cues over the quiet seek bar: a line in each cue's own colour, with its pad letter
+ * (A, B, C...) on a flag at the top. They let presses through to the bar under them.
+ */
+function CueMarks({ cues, length }: { cues: readonly Cue[]; length: number }) {
+	if (length <= 0) {
+		return null;
+	}
+	return cues.map((cue) => {
+		if (cue.slot === null || cue.start > length) {
+			return null;
+		}
+		const background = cue.color || CUE_COLORS[0].hex;
+		return (
+			<span
+				key={cue.slot}
+				aria-hidden="true"
+				className="pointer-events-none absolute -top-0.5 -bottom-0.5 w-0.5 rounded-full"
+				style={{ left: `min(${(cue.start / length) * 100}%, 100% - 2px)`, background }}
+			>
+				<span
+					className="absolute top-0 left-0 rounded-xs px-0.75 font-mono font-semibold text-3xs text-black/85 leading-3"
+					style={{ background }}
+				>
+					{PAD_LETTERS[cue.slot] ?? ""}
+				</span>
+			</span>
+		);
+	});
+}
+
 export function WaveformSeek({
 	analysis,
 	position,
@@ -157,7 +188,10 @@ export function WaveformSeek({
 	disabled: boolean;
 	onSeek: (seconds: number) => void;
 	cues?: readonly Cue[];
-	/** The player bar's look: slim mirrored bars in one colour instead of the deck's colours. */
+	/**
+	 * The player bar's look: slim mirrored bars in one colour instead of the deck's colours, with
+	 * the hot cues as lettered flags.
+	 */
 	quiet?: boolean;
 	className?: string;
 }) {
@@ -194,6 +228,7 @@ export function WaveformSeek({
 	return (
 		<div className={cn("relative h-8 flex-1", className)}>
 			<canvas ref={ref} className="pointer-events-none absolute inset-0 size-full" />
+			{quiet && cues && <CueMarks cues={cues} length={length} />}
 			<input
 				type="range"
 				aria-label="Seek"

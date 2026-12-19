@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>dubpl8 · B flavours</title>
+<style>
+@font-face{font-family:Archivo;font-weight:100 900;font-stretch:62% 125%;src:url(../../../src/assets/fonts/archivo-latin.woff2) format("woff2")}
+@font-face{font-family:Mono;font-weight:400;src:url(../../../src/assets/fonts/openmono-condensed-400.woff2) format("woff2")}
+@font-face{font-family:Mono;font-weight:600;src:url(../../../src/assets/fonts/openmono-condensed-600.woff2) format("woff2")}
+:root{
+ --bg:oklch(0.95 0.011 85);--fg:oklch(0.168 0.004 264);--muted:oklch(0.482 0.013 269);
+ --primary:oklch(0.54 0.17 38);--canvas:oklch(0.92 0.014 85);--well:oklch(0.983 0.006 85);
+ --hair:oklch(0 0 0/8%);--hair2:oklch(0 0 0/13%);--tint:oklch(0 0 0/3%);--warn:oklch(0.58 0.14 60);
+ --ok:oklch(0.52 0.13 155);--bad:oklch(0.53 0.19 5);--chip:oklch(0 0 0/6%);--vinyl:oklch(0.19 0.004 264);--vinyl2:oklch(0.26 0.004 264);
+ --frame:color-mix(in oklab,var(--fg) 2.5%,var(--bg));
+}
+.dark{--bg:oklch(0.196 0.006 271);--fg:oklch(0.95 0.011 85);--muted:oklch(0.701 0.013 260);
+ --primary:oklch(0.682 0.211 38);--canvas:oklch(0.168 0.004 264);--well:oklch(0.205 0.006 268);
+ --hair:oklch(1 0 0/6.5%);--hair2:oklch(1 0 0/11%);--tint:oklch(1 0 0/3%);--warn:oklch(0.8 0.15 75);
+ --ok:oklch(0.74 0.15 158);--bad:oklch(0.7 0.17 5);--chip:oklch(1 0 0/7%);--vinyl:oklch(0.12 0.004 264);--vinyl2:oklch(0.2 0.004 264);
+ --frame:oklch(0.235 0.007 268)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:Archivo,system-ui;font-size:14px;color:var(--fg);background:var(--canvas);overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.mono{font-family:Mono,ui-monospace,monospace}
+.muted{color:var(--muted)}
+.wide{font-weight:800;font-stretch:125%;letter-spacing:-.035em}
+/* switcher */
+#switch{position:fixed;z-index:99;left:50%;bottom:112px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:3px;padding:4px;border-radius:16px;background:oklch(0.2 0 0/.9);color:#fff;font-size:12px;box-shadow:0 8px 24px #0004;max-width:96vw}
+#switch button{padding:5px 10px;border-radius:999px;color:#fffa}
+#switch button.on{background:#fff;color:#111}
+#switch .sep{width:1px;background:#fff3;margin:3px 3px}
+/* shell */
+.app{display:grid;grid-template-columns:232px 1fr;grid-template-rows:1fr 78px 30px;height:100vh}
+.side{padding:18px 10px 10px;overflow:hidden;display:flex;flex-direction:column}
+.word{font-size:21px;padding:0 10px 14px;display:flex;align-items:baseline}
+.word svg{height:.74em;margin-left:.02em}
+.nav a{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:8px;color:var(--fg);opacity:.82;font-size:14px;cursor:pointer}
+.nav a .n{margin-left:auto;font-family:Mono;font-size:11px;color:var(--muted)}
+.nav a .n.w{color:var(--warn)}
+.nav a.on{background:var(--chip);opacity:1}
+.nav .h{font-family:Mono;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:14px 10px 4px}
+.nav .sub{padding-left:32px;font-size:13.5px}
+.ico{width:15px;height:15px;border:1.5px solid currentColor;border-radius:4px;opacity:.6;flex:none}
+.ico.rec{border-radius:50%;border-width:4.5px;opacity:.75}
+.ico.pl{border-radius:2px;border-width:0 0 0 0;background:repeating-linear-gradient(currentColor 0 1.5px,transparent 1.5px 4.5px);opacity:.55}
+.ico.dot{width:8px;height:8px;border:0;border-radius:50%;margin:0 3px;opacity:1}
+.main{padding:8px 8px 6px 0;min-width:0;min-height:0}
+/* the one container: frame with header lip + one inset well */
+.box{height:100%;background:var(--frame);border:1px solid var(--hair2);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;padding:0 5px 5px;position:relative}
+.scroll{flex:1;overflow:auto;min-height:0;background:var(--well);border:1px solid var(--hair);border-radius:10px;box-shadow:0 1px 2px 0 oklch(0 0 0/10%);position:relative;z-index:1}
+/* status */
+.status{grid-column:1/-1;display:flex;align-items:center;gap:18px;padding:0 16px;font-size:12px;color:var(--warn)}
+.status .r{margin-left:auto;color:var(--muted);font-family:Mono;font-size:11px;letter-spacing:.06em}
+/* controls */
+.btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:7px;border:1px solid var(--hair2);background:var(--well);font-size:13px;white-space:nowrap}
+.btn.primary{background:var(--primary);color:#fff;border-color:transparent;font-weight:600}
+.btn.ghost{background:none;border-color:transparent;color:var(--muted)}
+.btn.icon{width:28px;padding:0;justify-content:center}
+.btn.danger{color:var(--bad);background:color-mix(in oklab,var(--bad) 10%,transparent);border-color:transparent}
+.input{height:30px;border:1px solid var(--hair2);border-radius:7px;background:var(--bg);padding:0 10px;display:flex;align-items:center;width:240px}
+.kbd{font-family:Mono;font-size:10.5px;border:1px solid var(--hair2);border-radius:4px;padding:0 4px;color:var(--muted)}
+.switch{width:32px;height:19px;border-radius:999px;background:var(--hair2);position:relative}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0003}
+.switch.on{background:var(--primary)}.switch.on::after{left:15px}
+.key{display:inline-block;font-family:Mono;font-size:11px;font-weight:600;padding:1px 5px;border-radius:4px;min-width:30px;text-align:center;color:oklch(0.3 0.1 var(--h));background:oklch(0.88 0.08 var(--h))}
+.dark .key{color:oklch(0.9 0.1 var(--h));background:oklch(0.35 0.08 var(--h))}
+
+/* covers & sleeves */
+.cover{aspect-ratio:1;border-radius:4px;position:relative;overflow:hidden;background:linear-gradient(135deg,oklch(.58 .14 var(--h)),oklch(.33 .12 calc(var(--h) + 40)))}
+.cover::after{content:"";position:absolute;width:62%;aspect-ratio:1;border-radius:50%;background:oklch(1 0 0/.17);left:var(--x);top:var(--y)}
+.disc{border-radius:50%;background:radial-gradient(circle,var(--well) 0 3%,var(--lab,var(--primary)) 3.5% 30%,transparent 30.5%),repeating-radial-gradient(circle,var(--vinyl) 0 1.6px,var(--vinyl2) 1.6px 2.6px);box-shadow:0 1px 4px #0004}
+
+/* ---------- header flavours ---------- */
+.hd{flex:none;position:relative;overflow:hidden;margin:0 -5px;padding:0 13px 0 20px}
+.tabs{display:flex;gap:20px}
+.tab{padding:0 0 9px;font-size:13.5px;color:var(--muted);position:relative;display:flex;gap:6px;align-items:baseline;white-space:nowrap}
+.tab .c{font-family:Mono;font-size:11px}
+.tab.on{color:var(--fg);font-weight:600}
+.tab.on::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--fg);border-radius:2px 2px 0 0}
+.tools{display:flex;gap:4px;align-items:center}
+.sp{flex:1}
+.meta{font-family:Mono;font-size:11.5px;color:var(--muted);letter-spacing:.04em;display:flex;gap:9px;white-space:nowrap}
+.meta i{font-style:normal;color:var(--primary)}
+
+/* B1 Sleeve: two rows, record in the corner, tools on the tab row */
+.B1 .hd{padding-top:14px}
+.B1 .r1{display:flex;align-items:baseline;gap:12px;padding-right:96px}
+.B1 .title{font-size:24px;line-height:1}
+.B1 .r2{display:flex;align-items:flex-end;margin-top:12px;padding-right:0}
+.B1 .r2 .tools{margin-bottom:5px;margin-right:84px}
+.B1 .corner{position:absolute;right:-30px;top:-50px;width:118px;height:118px}
+.B1 .r2 .tab.on::after{background:var(--primary)}
+
+/* B2 Label: record is the page's mark beside the title, no corner art */
+.B2 .hd{padding-top:12px}
+.B2 .r1{display:flex;align-items:center;gap:11px}
+.B2 .mark{width:30px;height:30px;flex:none}
+.B2 .title{font-size:22px;line-height:1}
+.B2 .r2{display:flex;align-items:flex-end;margin-top:10px;padding-left:41px}
+.B2 .tab{font-family:Mono;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase}
+.B2 .tab .c{color:var(--primary)}
+.B2 .tab.on::after{height:2px;background:var(--primary)}
+
+/* B3 Run-out: one tall title row, tabs as a pill track on the right, groove rule under */
+.B3 .hd{display:flex;align-items:center;gap:16px;height:64px;padding-right:10px}
+.B3 .tt{display:flex;flex-direction:column;gap:5px;min-width:0}
+.B3 .title{font-size:27px;line-height:.95}
+.B3 .tabs{gap:2px;padding:3px;border-radius:9px;background:var(--chip)}
+.B3 .tab{padding:4px 11px;border-radius:7px;font-size:13px}
+.B3 .tab.on{background:var(--well);box-shadow:0 1px 2px #0002}
+.B3 .tab.on::after{display:none}
+.B3 .groove{position:absolute;left:20px;right:20px;bottom:1px;height:5px;background:repeating-linear-gradient(var(--hair2) 0 1px,transparent 1px 2px);mask:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+
+/* ---------- body ---------- */
+.pad{padding:22px 24px 28px}
+.albums{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:30px 24px}
+.sleeve{position:relative}
+.sleeve .disc{position:absolute;top:3%;left:3%;width:94%;aspect-ratio:1;transition:transform .35s cubic-bezier(.3,1.4,.5,1)}
+.sleeve .cover{z-index:1;box-shadow:0 1px 2px #0002,0 6px 14px -6px #0004}
+.sleeve:hover .disc,.sleeve.peek .disc{transform:translateX(24%) rotate(40deg)}
+.sleeve .t{font-size:13.5px;font-weight:650;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sleeve .a{font-size:12.5px;color:var(--muted);display:flex;justify-content:space-between;gap:6px;margin-top:1px}
+.sleeve .a .mono{font-size:11px}
+/* table */
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{position:sticky;top:0;background:var(--well);z-index:2;text-align:left;font-family:Mono;font-weight:400;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:9px 10px;border-bottom:1px solid var(--hair)}
+.tbl td{padding:7px 10px;border-bottom:1px solid var(--hair);white-space:nowrap;font-size:13px}
+.tbl tr.playing td{background:color-mix(in oklab,var(--primary) 8%,transparent)}
+.tbl tr.playing .n{color:var(--primary)}
+.tbl td:first-child,.tbl th:first-child{padding-left:20px}
+.tbl td:last-child,.tbl th:last-child{padding-right:20px}
+.tbl .n{font-family:Mono;font-size:11px;color:var(--muted);width:34px}
+.tbl .num{font-family:Mono;font-size:12px;text-align:right}
+.tbl .ttl{font-weight:550}
+.tbl .art{width:30px}
+.tbl .art .cover{width:30px;border-radius:3px}
+.cues{display:flex;gap:2px}.cues i{width:6px;height:10px;border-radius:1.5px;background:oklch(.65 .17 var(--h))}
+.energy{display:flex;gap:1.5px;align-items:flex-end;height:12px}.energy i{width:3px;background:var(--muted);opacity:.5;border-radius:1px}
+/* spec sheet */
+.sec{display:grid;grid-template-columns:220px 1fr;border-bottom:1px solid var(--hair)}
+.sec:last-child{border-bottom:0}
+.sec .lab{padding:18px 20px}
+.sec .lab b{display:block;font-weight:750;font-stretch:115%;font-size:15px;letter-spacing:-.01em}
+.sec .lab span{display:block;font-size:12px;color:var(--muted);margin-top:4px;line-height:1.45}
+.side-no{font-family:Mono;font-size:11px;color:var(--primary);margin-bottom:6px;letter-spacing:.06em}
+.sec .rows{border-left:1px solid var(--hair)}
+.row{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:center;padding:14px 20px;border-bottom:1px solid var(--hair)}
+.row:last-child{border-bottom:0}
+.row .l{font-weight:550;font-size:13.5px}
+.row .d{font-size:12.5px;color:var(--muted);margin-top:2px}
+.row .ctl{display:flex;gap:6px;align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+.chips span{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--chip)}
+/* playlist sleeve header (in body) */
+.plhead{display:grid;grid-template-columns:168px 1fr;gap:80px;padding:24px;border-bottom:1px solid var(--hair);align-items:end;position:relative;overflow:hidden}
+.plhead .sleeve .cover{border-radius:4px}
+.plhead .sleeve .disc{transform:translateX(30%) rotate(30deg)}
+.plhead h2{font-size:34px;line-height:1;margin:6px 0 10px}
+.plhead .sideA{margin-bottom:8px;font-family:Mono;font-size:11px;letter-spacing:.14em;color:var(--primary)}
+.flow{height:44px;margin-top:14px;position:relative}
+.flow svg{width:100%;height:100%;overflow:visible}
+/* readout */
+.readout{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--hair)}
+.readout>div{padding:14px 20px;border-right:1px solid var(--hair)}
+.readout>div:last-child{border-right:0}
+.readout b{display:block;font-family:Mono;font-weight:600;font-size:24px;line-height:1.1}
+.readout span{font-size:11.5px;color:var(--muted)}
+.readout .w b{color:var(--warn)}.readout .g b{color:var(--ok)}
+.meter{height:3px;background:var(--chip);margin-top:8px;border-radius:2px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--ok)}
+.held{padding:16px 20px;border-bottom:1px solid var(--hair)}
+.held h3{font-size:14px;font-weight:650}
+.held p{font-size:12.5px;color:var(--muted);margin-top:2px}
+.lrow{display:grid;grid-template-columns:34px 1fr auto;align-items:center;padding:8px 20px;border-bottom:1px solid var(--hair);font-size:13px}
+.lrow .no{font-family:Mono;font-size:11px;color:var(--muted)}
+.lrow .p{font-size:12px;color:var(--muted)}
+/* timeline (backups) */
+.tl{display:flex;gap:3px;align-items:flex-end;height:46px;padding:0 20px 14px}
+.tl i{flex:1;background:var(--ok);opacity:.75;border-radius:2px 2px 0 0}
+.tl i.x{background:var(--warn)}
+/* usb */
+.drive{display:grid;grid-template-columns:auto 1fr;gap:22px;align-items:center;padding:22px 24px;border-bottom:1px solid var(--hair)}
+.cap{height:10px;border-radius:999px;background:var(--chip);overflow:hidden;display:flex;margin:10px 0 6px}
+.cap i{height:100%}
+.fmt{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:0;border-bottom:1px solid var(--hair)}
+.fmt>div{padding:16px 20px;border-right:1px solid var(--hair);border-bottom:1px solid var(--hair);display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+.fmt b{font-size:13.5px;font-weight:600}.fmt p{font-size:12px;color:var(--muted);margin-top:2px}
+/* empty */
+.empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;padding:40px}
+.empty .stage{position:relative;width:200px;height:130px;margin-bottom:14px}
+.empty .stage .disc{position:absolute;width:120px;height:120px;left:60px;top:4px;animation:spin 4s linear infinite;--lab:var(--chip)}
+.empty .stage .arm{position:absolute;right:14px;top:0;width:6px;height:96px;background:var(--muted);border-radius:3px;transform-origin:top;transform:rotate(26deg);opacity:.6}
+.empty h3{font-size:22px}
+.empty p{color:var(--muted);max-width:340px;font-size:13.5px;line-height:1.5}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---------- states gallery ---------- */
+.states{display:grid;grid-template-columns:repeat(3,1fr)}
+.cell{border-right:1px solid var(--hair);border-bottom:1px solid var(--hair);padding:18px 20px 20px;display:flex;flex-direction:column;align-items:center;text-align:center;min-height:300px}
+.cell:nth-child(3n){border-right:0}
+.cell .tag{align-self:stretch;display:flex;justify-content:space-between;font-family:Mono;font-size:10.5px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.cell .tag i{font-style:normal;color:var(--primary)}
+.cell .art{flex:1;display:grid;place-items:center;width:100%;position:relative;min-height:170px}
+.cell h4{font-size:15px;font-weight:750;font-stretch:115%}
+.cell p{font-size:12.5px;color:var(--muted);margin-top:3px;max-width:260px;line-height:1.45}
+/* turntable plinth */
+.plinth{position:relative;width:190px;height:150px;border-radius:12px;background:var(--frame);border:1px solid var(--hair2);box-shadow:0 1px 2px #0001}
+.plinth .rec{position:absolute;left:14px;top:12px;width:124px;height:124px}
+.plinth .rec .disc{width:100%;height:100%;--lab:var(--primary)}
+.plinth .rec .disc::after{content:"";position:absolute;left:50%;top:14%;width:3px;height:9%;background:oklch(1 0 0/.5);border-radius:2px;transform:translateX(-50%)}
+.plinth .disc{position:relative}
+.plinth .pivot{position:absolute;right:18px;top:16px;width:18px;height:18px;border-radius:50%;background:var(--hair2);border:3px solid var(--well)}
+.plinth .arm{position:absolute;right:26px;top:24px;width:4px;height:92px;background:var(--muted);border-radius:2px;transform-origin:2px 0;transform:rotate(4deg)}
+.plinth .arm::after{content:"";position:absolute;bottom:-6px;left:-4px;width:12px;height:14px;border-radius:2px;background:var(--fg)}
+.plinth .led{position:absolute;left:14px;bottom:8px;width:6px;height:6px;border-radius:50%;background:var(--hair2)}
+.plinth .knob{position:absolute;right:14px;bottom:10px;font-family:Mono;font-size:9px;color:var(--muted);letter-spacing:.1em}
+/* 1 spin up: arm swings in, platter accelerates, LED goes on */
+.s-up .arm{animation:armIn 4s infinite}
+.s-up .rec .disc{animation:spinUp 4s infinite linear}
+.s-up .led{animation:ledOn 4s infinite}
+@keyframes armIn{0%,10%{transform:rotate(4deg)}30%,85%{transform:rotate(27deg)}100%{transform:rotate(4deg)}}
+@keyframes spinUp{0%{transform:rotate(0)}15%{transform:rotate(20deg)}30%{transform:rotate(200deg)}100%{transform:rotate(2000deg)}}
+@keyframes ledOn{0%,25%{background:var(--hair2);box-shadow:none}30%,90%{background:var(--primary);box-shadow:0 0 8px var(--primary)}100%{background:var(--hair2)}}
+/* 2 spin down: the record slows to a stop and the label turns into a tick */
+.s-down .rec .disc{animation:spinDown 5s infinite cubic-bezier(.15,.6,.3,1)}
+.s-down .arm{transform:rotate(4deg)}
+.s-down .tick{position:absolute;left:14px;top:12px;width:124px;height:124px;display:grid;place-items:center;font-size:22px;color:#fff;font-weight:800;animation:tick 5s infinite}
+@keyframes spinDown{0%{transform:rotate(0)}70%,100%{transform:rotate(1440deg)}}
+@keyframes tick{0%,68%{opacity:0;transform:scale(.4)}76%{opacity:1;transform:scale(1.15)}82%,95%{opacity:1;transform:scale(1)}100%{opacity:0}}
+/* 3 lathe: a groove cut inward, cutter head riding along */
+.lathe{width:170px;height:170px;position:relative}
+.lathe .blank{position:absolute;inset:0;border-radius:50%;background:var(--vinyl);box-shadow:0 1px 4px #0004;animation:spin 2.4s linear infinite}
+.lathe svg{position:absolute;inset:0;animation:spin 2.4s linear infinite}
+.lathe svg path{stroke-dasharray:var(--len);stroke-dashoffset:var(--len);animation:cut 6s infinite linear}
+.lathe .head{position:absolute;top:50%;right:-6px;width:70px;height:10px;margin-top:-5px;border-radius:3px;background:var(--muted);transform-origin:right;animation:head 6s infinite linear}
+.lathe .head::before{content:"";position:absolute;left:-2px;top:-3px;width:8px;height:16px;border-radius:2px;background:var(--primary)}
+.lathe .pct{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-family:Mono;font-size:12px;font-weight:600;color:#fff;background:var(--primary);border-radius:50%;width:44px;height:44px;display:grid;place-items:center;z-index:2}
+@keyframes cut{to{stroke-dashoffset:0}}
+@keyframes head{from{transform:translateX(0)}to{transform:translateX(-52px)}}
+/* 4 needle skip: no search results */
+.skip{width:190px;height:130px;position:relative;overflow:hidden}
+.skip .half{position:absolute;left:-60px;top:6px;width:240px;height:240px}
+.skip .half .disc{width:100%;height:100%;--lab:var(--chip);animation:spin 3s linear infinite}
+.skip .needle{position:absolute;top:8px;left:110px;width:4px;height:80px;background:var(--muted);border-radius:2px;transform-origin:2px 0;animation:hop 2.2s infinite}
+.skip .needle::after{content:"";position:absolute;bottom:-6px;left:-4px;width:12px;height:12px;background:var(--fg);border-radius:2px}
+.skip .q{position:absolute;right:6px;top:4px;font-family:Mono;font-size:11px;color:var(--muted)}
+@keyframes hop{0%,20%{transform:rotate(8deg)}26%{transform:rotate(2deg) translateY(-4px)}32%,50%{transform:rotate(-4deg)}56%{transform:rotate(-10deg) translateY(-4px)}62%,80%{transform:rotate(-16deg)}88%{transform:rotate(-4deg) translateY(-6px)}100%{transform:rotate(8deg)}}
+/* 5 test pressing: empty playlist, record slides out of a blank sleeve */
+.press{width:190px;height:150px;position:relative}
+.press .disc{position:absolute;left:30px;top:10px;width:128px;height:128px;--lab:oklch(.97 .005 85);animation:slide 4s infinite}
+.press .disc span{position:absolute;inset:0;display:grid;place-items:center;font-family:Mono;font-size:7px;letter-spacing:.06em;color:var(--fg);line-height:1.2;text-align:center;transform:rotate(-12deg)}
+.dark .press .disc span{color:#222}
+.press .slv{position:absolute;left:20px;top:4px;width:140px;height:140px;border-radius:4px;background:var(--well);border:1px dashed var(--hair2);box-shadow:0 1px 2px #0002;display:grid;place-items:center}
+.press .slv::after{content:"";width:46px;height:46px;border-radius:50%;border:1px dashed var(--hair2)}
+@keyframes slide{0%,15%{transform:translateX(0) rotate(0)}45%,80%{transform:translateX(40px) rotate(120deg)}100%{transform:translateX(0) rotate(0)}}
+/* 6 beat loader: inline, 120 BPM, kick on the one */
+.beat{display:flex;gap:6px;align-items:center}
+.beat i{width:10px;height:36px;border-radius:3px;background:var(--muted);opacity:.25;animation:pulse 2s infinite}
+.beat i:nth-child(1){animation-delay:0s}.beat i:nth-child(2){animation-delay:.5s}.beat i:nth-child(3){animation-delay:1s}.beat i:nth-child(4){animation-delay:1.5s}
+.beat i:nth-child(1){animation-name:pulse1}
+@keyframes pulse{0%{opacity:.85;transform:scaleY(1);background:var(--fg)}25%,100%{opacity:.25;transform:scaleY(.55)}}
+@keyframes pulse1{0%{opacity:1;transform:scaleY(1.15);background:var(--primary)}25%,100%{opacity:.25;transform:scaleY(.55)}}
+.inline{display:flex;flex-direction:column;gap:14px;align-items:center}
+.mini{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
+.mini .disc{width:16px;height:16px;animation:spin 1.2s linear infinite;--lab:var(--primary)}
+/* 7 warped / error: the record wobbles and the label shows a crack */
+.warp .rec .disc{animation:wobble 1.6s infinite ease-in-out;--lab:var(--bad)}
+.warp .arm{transform:rotate(27deg);animation:jump 1.6s infinite}
+@keyframes wobble{0%{transform:rotate(0) scaleY(1)}25%{transform:rotate(90deg) scaleY(.94)}50%{transform:rotate(180deg) scaleY(1)}75%{transform:rotate(270deg) scaleY(.94)}100%{transform:rotate(360deg) scaleY(1)}}
+@keyframes jump{0%,60%{transform:rotate(27deg)}66%{transform:rotate(22deg) translateY(-5px)}74%,100%{transform:rotate(27deg)}}
+/* 8 slipmat drag: drop target, record held still while the slipmat turns */
+.slip{width:170px;height:170px;border-radius:50%;border:2px dashed color-mix(in oklab,var(--primary) 60%,transparent);display:grid;place-items:center;animation:spin 8s linear infinite;background:repeating-conic-gradient(from 0deg,var(--chip) 0 10deg,transparent 10deg 20deg)}
+.slip span{animation:spin 8s linear infinite reverse;font-family:Mono;font-size:11px;letter-spacing:.1em;color:var(--primary)}
+/* 9 sync: two platters beat-matched */
+.match{display:flex;gap:10px;align-items:center}
+.match .disc{width:78px;height:78px;position:relative}
+.match .disc::after{content:"";position:absolute;left:50%;top:10%;width:3px;height:12%;background:oklch(1 0 0/.6);border-radius:2px;transform:translateX(-50%)}
+.match .a{animation:spin 1.5s linear infinite;--lab:var(--primary)}
+.match .b{animation:nudge 6s infinite linear;--lab:oklch(.6 .14 200)}
+.match .bpm{font-family:Mono;font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:4px;align-items:center}
+@keyframes nudge{0%{transform:rotate(0)}50%{transform:rotate(1100deg)}100%{transform:rotate(2160deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+
+/* ---------- deck ---------- */
+.deck{grid-column:1/-1;display:grid;grid-template-columns:232px 1fr;align-items:center;padding:0 8px 0 0}
+.np{display:flex;align-items:center;gap:11px;padding:0 10px 0 14px;min-width:0}
+.np .platter{width:52px;height:52px;flex:none;position:relative}
+.np .platter .disc{width:100%;height:100%;animation:spin 1.8s linear infinite;--lab:oklch(.6 .14 200)}
+.np b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np span{font-size:12px;color:var(--muted)}
+.trans{display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;height:62px;padding:0 14px;border:1px solid var(--hair2);border-radius:12px;background:var(--frame)}
+.play{width:34px;height:34px;border-radius:50%;background:var(--primary);color:#fff;display:grid;place-items:center;font-size:12px}
+.wave{height:40px;display:flex;align-items:center;gap:1px;position:relative}
+.wave i{flex:1;border-radius:1px;background:var(--muted);opacity:.35}
+.wave i.p{background:var(--primary);opacity:.9}
+.wave .cue{position:absolute;top:-2px;width:2px;height:44px;border-radius:1px}
+.wave .cue::before{content:attr(data-l);position:absolute;top:-1px;left:2px;font-family:Mono;font-size:9px;color:#fff;background:inherit;padding:0 2px;border-radius:2px;line-height:12px}
+.read{display:flex;gap:14px;align-items:center}
+.read div{text-align:right}
+.read b{display:block;font-family:Mono;font-weight:600;font-size:17px;line-height:1}
+.read span{font-family:Mono;font-size:9.5px;color:var(--muted);letter-spacing:.12em}
+</style>
+</head>
+<body>
+<div id="switch"></div>
+<div class="app">
+ <aside class="side">
+  <div class="word wide">dubpl<svg viewBox="0 0 92 128"><g fill="currentColor"><circle cx="46" cy="33" r="31"/><circle cx="46" cy="92" r="35"/></g><g fill="var(--canvas)"><circle cx="46" cy="33" r="11"/><circle cx="46" cy="92" r="13"/></g></svg></div>
+  <nav class="nav" id="nav"></nav>
+ </aside>
+ <section class="main"><div class="box" id="box"></div></section>
+ <div class="deck" id="deck"></div>
+ <footer class="status"><span>⚠ 10 issues</span><span>5 duplicates</span><span>2 missing</span><span>Different cues on 2 songs</span><span class="r">114 SONGS · 7H 52M · BOOTH LIBRARY</span></footer>
+</div>
+<script>
+const V={B1:"B1 · Sleeve",B2:"B2 · Label",B3:"B3 · Run-out"};
+const SCR={library:"Albums",songs:"Songs",playlist:"Playlist",settings:"Settings",remote:"Remote",backups:"Backup",usb:"USB drive",empty:"Empty",states:"States"};
+let st=Object.assign({v:"B1",s:"library",dark:false},(()=>{try{return JSON.parse(decodeURIComponent(location.hash.slice(1)))}catch{return {}}})());
+const albums=[["Vacancy","Atlas Motel",10,124,"8A"],["Balearic Letters","Costa Meridian",250,118,"11B"],["Breaks From the Basement","DJ Parallax",120,132,"4A"],["Fjordlight","Halden",290,122,"9A"],["Slow Motion Disco","Juniper & Rye",70,112,"6B"],["Concrete Bloom","Kaito Brandt",200,128,"2A"],["Signal Loss","Kaito Brandt",230,130,"5A"],["Glasshouse","Mira Solène",330,120,"10B"],["Night Swim EP","Mira Solène",270,124,"7A"],["Après Minuit","Nuit Blanche",20,116,"12A"],["Tidal","Ostrava",140,126,"3B"],["Palm Static","Rue Verte",210,121,"1A"]];
+const cov=(h,i,w="")=>`<div class="cover" style="--h:${h};--x:${15+(i*37)%40}%;--y:${10+(i*23)%35}%;${w}"></div>`;
+const keyChip=k=>`<span class="key" style="--h:${(parseInt(k)-1)*30+(k.endsWith("B")?12:0)}">${k}</span>`;
+const songs=[["Harbour Lights","Atlas Motel",10,118,"8A",3,"5:42",[0,2,5]],["Costa Nights","Costa Meridian",250,119,"9A",3,"6:10",[0,3]],["Blue Hour","Halden",290,120,"9B",4,"6:31",[0,1,2,6]],["Tidal Pull","Ostrava",140,121,"10B",4,"5:58",[0,4]],["Palm Static","Rue Verte",210,121,"10A",5,"6:44",[0,2,3,5,7]],["Glass Floor","Mira Solène",330,122,"11A",5,"7:02",[0,6]],["Night Swim","Mira Solène",270,122,"11B",6,"6:20",[0,1,4]],["Concrete Bloom","Kaito Brandt",200,123,"12B",6,"6:55",[0,3,5]],["Signal Loss","Kaito Brandt",230,124,"1B",7,"7:18",[0,2]],["Vacancy","Atlas Motel",10,124,"1A",7,"6:03",[0,5,6]],["Fjordlight","Halden",290,124,"2A",8,"6:47",[0,1]],["Après Minuit","Nuit Blanche",20,125,"2B",8,"7:30",[0,2,4,6]],["Low Season","Tannin",150,125,"3B",7,"6:12",[0]],["Weekender","Yuzu",60,126,"3A",9,"5:50",[0,3]]];
+const cueH=[0,40,90,150,200,260,300,330];
+
+const H={
+ library:{title:"Library",meta:["DPL-114","16 albums · 14 artists"],tabs:[["Albums",16],["Songs",114],["Artists",14]],tools:'<button class="btn ghost icon">⌕</button><button class="btn ghost">↑ Artist</button><button class="btn ghost icon">⋯</button>',lab:"var(--primary)"},
+ songs:{title:"Library",meta:["DPL-114","114 songs · 7h 52m"],tabs:[["Albums",16],["Songs",114],["Artists",14]],on:1,tools:'<button class="btn ghost icon">⌕</button><button class="btn ghost">↑ BPM</button><button class="btn ghost icon">⋯</button>',lab:"var(--primary)"},
+ playlist:{title:"Friday Warm-up",meta:["Side A","14 songs · 1h 32m"],tabs:[["Songs",14],["Flow"],["History"]],tools:'<button class="btn primary">▶ Play</button><button class="btn ghost icon">⋯</button>',lab:"oklch(.6 .14 250)"},
+ settings:{title:"Settings",meta:["booth-macbook"],tabs:[["Library"],["BPM & key"],["Tag lookup"],["Appearance"],["Shortcuts"],["About"]],tools:"",lab:"var(--muted)"},
+ remote:{title:"Remote Library",meta:["Booth Library","102/114 in sync"],tabs:[["Sync",72],["Members",3],["History"],["Settings"]],tools:'<button class="btn">⟳ Sync now</button><button class="btn ghost icon">⋯</button>',lab:"var(--warn)"},
+ backups:{title:"manplay-backup",meta:["R2","safe · 4 min ago"],tabs:[["Backup"],["Restore"],["Settings"]],tools:'<button class="btn">Back up now</button><button class="btn ghost icon">⋯</button>',lab:"var(--ok)"},
+ usb:{title:"DJ STICK",meta:["USB · exFAT","38.5 GB free"],tabs:[["Export"],["Playlists",6],["Formats"]],tools:'<button class="btn primary">Export</button><button class="btn ghost">Eject</button>',lab:"oklch(.6 .14 300)"},
+ states:{title:"Loading & empty",meta:["9 sketches","reduced motion stops all"],tabs:[["Loading"],["Empty"],["Errors"]],tools:"",lab:"var(--primary)"},
+ empty:{title:"Tags",meta:["0 tags"],tabs:[],tools:'<button class="btn primary">+ New tag</button>',lab:"var(--chip)"},
+};
+
+function header(v,s){
+ const h=H[s],on=h.on||0;
+ const tabs=h.tabs.length?`<div class="tabs">${h.tabs.map((x,i)=>`<button class="tab${i===on?" on":""}">${x[0]}${x[1]!=null?`<span class="c">${x[1]}</span>`:""}</button>`).join("")}</div>`:"";
+ const meta=`<span class="meta">${h.meta.map((m,i)=>i?`<i>●</i><span>${m}</span>`:`<span>${m}</span>`).join("")}</span>`;
+ if(v==="B1")return `<div class="hd"><div class="r1"><span class="title wide">${h.title}</span>${meta}</div><div class="r2">${tabs||'<div style="height:30px"></div>'}<span class="sp"></span><div class="tools">${h.tools}</div></div><div class="disc corner" style="--lab:${h.lab}"></div></div>`;
+ if(v==="B2")return `<div class="hd"><div class="r1"><div class="disc mark" style="--lab:${h.lab}"></div><span class="title wide">${h.title}</span><span class="sp"></span>${meta}<div class="tools" style="margin-left:12px">${h.tools}</div></div><div class="r2">${tabs||'<div style="height:24px"></div>'}</div></div>`;
+ return `<div class="hd"><div class="tt"><span class="title wide">${h.title}</span>${meta}</div><span class="sp"></span>${tabs}<div class="tools">${h.tools}</div><div class="groove"></div></div>`;
+}
+const side=i=>`${"AB"[Math.floor(i/4)%2]}${i%4+1}`;
+function songTable(list,{numbers="side",playing=-1}={}){
+ return `<table class="tbl"><thead><tr><th>#</th><th></th><th>Title</th><th>Artist</th><th style="text-align:right">BPM</th><th>Key</th><th>Energy</th><th>Cues</th><th style="text-align:right">Time</th></tr></thead><tbody>${list.map((x,i)=>`<tr class="${i===playing?"playing":""}"><td class="n">${i===playing?"▶":numbers==="side"?side(i):String(i+1).padStart(2,"0")}</td><td class="art">${cov(x[2],i)}</td><td class="ttl">${x[0]}</td><td class="muted">${x[1]}</td><td class="num">${x[3]}</td><td>${keyChip(x[4])}</td><td><div class="energy">${Array.from({length:10},(_,j)=>`<i style="height:${j<x[5]?30+j*7:15}%;${j<x[5]?"opacity:.8":""}"></i>`).join("")}</div></td><td><div class="cues">${x[7].map(c=>`<i style="--h:${cueH[c]}"></i>`).join("")}</div></td><td class="num muted">${x[6]}</td></tr>`).join("")}</tbody></table>`;
+}
+const settingsGroups=[
+ ["Library","Files stay where they are",[["Music folder","/Users/dj/Music/Library · read again at every launch",'<button class="btn">Change folder</button><button class="btn">Rescan</button>'],["Reset database","Starts the song list over from the folder",'<button class="btn danger">Reset database</button>']]],
+ ["Devices","How this computer shows up to others",[["Device name","How members of a Remote Library and your Backups name this device",'<div class="input">booth-macbook</div>'],["Remote Library","This device is in Booth Library",'<button class="btn">Open →</button>']]],
+ ["Playback","",[["Start at first cue","Begin songs at hot cue A when there is one",'<span class="switch on"></span>'],["Key notation","How keys are written everywhere",'<button class="btn">Camelot · 8A ▾</button>']]]];
+function body(v,s){
+ if(s==="library")return `<div class="pad"><div class="albums">${albums.map((a,i)=>`<div class="sleeve${i===1?" peek":""}"><div class="disc" style="--lab:oklch(.62 .13 ${a[2]})"></div>${cov(a[2],i)}<div class="t">${a[0]}</div><div class="a"><span>${a[1]}</span><span class="mono">${a[3]} ${keyChip(a[4])}</span></div></div>`).join("")}</div></div>`;
+ if(s==="songs")return songTable(songs,{numbers:"num",playing:2});
+ if(s==="playlist"){
+  const pts=songs.map((x,i)=>[i/(songs.length-1)*100,100-(x[3]-116)/(127-116)*100]);
+  return `<div class="plhead"><div class="sleeve">${'<div class="disc" style="--lab:oklch(.62 .13 250)"></div>'}<div class="cover" style="--h:250;--x:20%;--y:20%"></div></div><div><div class="sideA">SIDE A · WARM-UP · 118 → 126 BPM</div><div class="muted" style="font-size:13px">14 songs · 1h 32m · keys move 8A → 3A, one step at a time</div><div class="flow"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline fill="none" stroke="var(--primary)" stroke-width="2" vector-effect="non-scaling-stroke" points="${pts.map(p=>p.join(",")).join(" ")}"/>${pts.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="1.4" fill="var(--primary)" />`).join("")}</svg></div></div></div>${songTable(songs,{playing:2})}`;
+ }
+ if(s==="settings")return settingsGroups.map((g,i)=>`<div class="sec"><div class="lab"><div class="side-no">${side(i)}</div><b>${g[0]}</b><span>${g[1]}</span></div><div class="rows">${g[2].map(r=>`<div class="row"><div><div class="l">${r[0]}</div><div class="d">${r[1]}</div></div><div class="ctl">${r[2]}</div></div>`).join("")}</div></div>`).join("");
+ if(s==="remote")return `<div class="readout"><div class="w"><b>72</b><span>need you</span></div><div><b>102<span style="font-size:14px;color:var(--muted)">/114</span></b><span>songs in sync</span><div class="meter"><i style="width:89%"></i></div></div><div><b>2 / 14</b><span>sent / received</span></div><div><b>2m</b><span>since last sync</span></div></div>
+  <div class="sec"><div class="lab"><div class="side-no">A1</div><b>Needs you</b><span>Nothing else from tour-laptop arrives until you choose.</span></div><div class="rows">
+  <div class="held"><h3>tour-laptop deleted 31 tags and playlists</h3><p>Held 15 minutes ago.</p><div class="chips">${["Genre/Techno","Genre/Techno/Hard","Genre/Techno/Dub","Festival 2026","B2B ideas","and 26 more"].map(c=>`<span>${c}</span>`).join("")}</div><div style="display:flex;gap:6px"><button class="btn primary">Keep them</button><button class="btn">Delete them here</button></div></div>
+  <div class="held" style="border-bottom:0"><h3>tour-laptop removed 28 songs</h3><p>1 hour ago. More than 25 songs at once wait for your OK.</p></div>
+  ${Array.from({length:6},(_,i)=>`<div class="lrow"><span class="no">${String(i+1).padStart(2,"0")}</span><div>Festival tool ${i+1} <span class="muted">· Various</span><div class="p">Festival 2026/Festival tool ${i+1}.mp3</div></div><div style="display:flex;gap:6px"><button class="btn">Keep</button><button class="btn">Remove</button></div></div>`).join("")}
+  </div></div>`;
+ if(s==="backups")return `<div class="readout"><div class="g"><b>Safe</b><span>every song has a copy</span></div><div><b>4m</b><span>since last copy</span></div><div><b>30</b><span>daily database copies</span></div><div><b>12</b><span>replaced files kept</span></div></div>
+  <div style="padding:16px 20px 6px;display:flex;justify-content:space-between"><span class="side-no" style="margin:0">LAST 30 DAYS</span><span class="mono muted" style="font-size:11px">one bar per day · amber held removals</span></div>
+  <div class="tl">${Array.from({length:30},(_,i)=>`<i class="${i===18?"x":""}" style="height:${25+((i*53)%70)}%"></i>`).join("")}</div>
+  <div class="sec" style="border-top:1px solid var(--hair)"><div class="lab"><div class="side-no">A1</div><b>Recent runs</b><span>Every file each run touched.</span></div><div class="rows">${["Today 14:02 · 3 songs copied","Today 13:52 · 1 song replaced, old one kept 30 days","Today 09:10 · database copy","Yesterday 22:41 · 12 songs copied"].map((r,i)=>`<div class="row"><div><div class="l">${r.split(" · ")[1]}</div><div class="d mono">${r.split(" · ")[0]}</div></div><div class="ctl"><button class="btn ghost">Files →</button></div></div>`).join("")}</div></div>`;
+ if(s==="usb")return `<div class="drive"><div class="disc" style="width:76px;height:76px;--lab:oklch(.6 .14 300)"></div><div><div style="display:flex;justify-content:space-between;align-items:baseline"><b class="wide" style="font-size:18px">64 GB · 38.5 GB free</b><span class="mono muted" style="font-size:11px">LAST EXPORT · FRI 18:20</span></div><div class="cap"><i style="width:28%;background:var(--primary)"></i><i style="width:8%;background:var(--warn)"></i><i style="width:4%;background:var(--muted);opacity:.5"></i></div><div class="mono muted" style="font-size:11px;display:flex;gap:16px"><span style="color:var(--primary)">■ songs 18.1 GB</span><span style="color:var(--warn)">■ 412 to add 5.2 GB</span><span>■ other 2.2 GB</span></div></div></div>
+  <div class="fmt">${[["rekordbox","CDJs and XDJs read this",1],["Serato crates","For Serato DJ on any laptop",1],["VirtualDJ","VirtualDJ/ library",0],["Gemini MDJ","V-CASE players",0],["Playlists as folders","Any player that reads folders",1]].map(f=>`<div><div><b>${f[0]}</b><p>${f[1]}</p></div><span class="switch${f[2]?" on":""}"></span></div>`).join("")}</div>
+  <div class="sec"><div class="lab"><div class="side-no">A1</div><b>On this drive</b><span>6 playlists, 412 songs to add at the next Export.</span></div><div class="rows">${["Friday Warm-up · 14","Peak Time · 24","Closing · 11","B2B ideas · 31"].map(p=>`<div class="row"><div class="l">${p.split(" · ")[0]} <span class="mono muted" style="font-size:11px;font-weight:400">${p.split(" · ")[1]}</span></div><div class="ctl"><span class="switch on"></span></div></div>`).join("")}</div></div>`;
+ if(s==="states"){
+  const R=78,turns=9;let d="";for(let i=0;i<=turns*60;i++){const a=i/60*2*Math.PI,r=R-i/(turns*60)*(R-28);d+=(i?"L":"M")+(85+r*Math.cos(a)).toFixed(1)+" "+(85+r*Math.sin(a)).toFixed(1)}
+  const tt=(cls,extra="")=>`<div class="plinth ${cls}"><div class="rec"><div class="disc"></div></div>${extra}<div class="pivot"></div><div class="arm"></div><div class="led"></div><div class="knob">33 · 45</div></div>`;
+  const cells=[
+   ["Loading","A1","Spinning up","Opening the library: the arm swings in, the platter gets to speed, the light comes on.",tt("s-up")],
+   ["Done","A2","Run-out","A job ends: the record slows to a stop and its label becomes a tick. Nothing left to sync.",tt("s-down",'<div class="tick">✓</div>')],
+   ["Progress","A3","Cutting the plate","Analysis, export, a backup run: the lathe cuts the groove inward as the work goes.",`<div class="lathe" style="--len:4200"><div class="blank"></div><svg viewBox="0 0 170 170"><path d="${d}" fill="none" stroke="var(--primary)" stroke-opacity=".7" stroke-width="1.2" pathLength="4200"/></svg><div class="head"></div><div class="pct">62%</div></div>`],
+   ["Empty search","B1","Needle skips","No match: the needle hops across the grooves looking for “deep minimal 2019”.",`<div class="skip"><div class="half"><div class="disc"></div></div><div class="needle"></div><div class="q">“deep minimal”</div></div>`],
+   ["Empty playlist","B2","Test pressing","A new playlist: a blank white-label slides out of its sleeve. Drop songs to press it.",`<div class="press"><div class="disc"><span>TEST<br>PRESSING<br>—<br>FRIDAY<br>WARM-UP</span></div><div class="slv"></div></div>`],
+   ["Inline","B3","On the beat","Small waits in rows and buttons: four bars at 120 BPM, the kick on the one. Or a 16px record.",`<div class="inline"><div class="beat"><i></i><i></i><i></i><i></i></div><div class="mini"><span class="disc"></span>Reading DJ STICK…</div></div>`],
+   ["Failed","C1","Warped plate","A read that failed: the record wobbles and the needle jumps. Try again sits under it.",tt("warp")],
+   ["Drop target","C2","Slipmat","Dragging songs over a playlist or the drive: the slipmat turns under the held record.",`<div class="slip"><span>DROP TO ADD</span></div>`],
+   ["Syncing","C3","Beat-matching","Two devices catching up: the second platter nudges until it locks to the first.",`<div class="match"><div class="disc a"></div><div class="bpm"><span>124.0</span><span style="color:var(--primary)">⇄</span><span>123.6</span></div><div class="disc b"></div></div>`]];
+  return `<div class="states">${cells.map(c=>`<div class="cell"><div class="tag"><span>${c[0]}</span><i>${c[1]}</i></div><div class="art">${c[4]}</div><h4>${c[2]}</h4><p>${c[3]}</p></div>`).join("")}</div>`;
+ }
+ return `<div class="empty"><div class="stage"><div class="disc"></div><div class="arm"></div></div><h3 class="wide">Nothing on the platter</h3><p>Tags group songs your way: moods, sets, crowds. Make one, then drag songs onto it in the sidebar.</p><div style="margin-top:10px;display:flex;gap:6px"><button class="btn primary">+ New tag</button><button class="btn">Import from rekordbox</button></div></div>`;
+}
+function deck(){
+ const bars=Array.from({length:150},(_,i)=>{const v=Math.abs(Math.sin(i*.37)*Math.sin(i*.071)+Math.sin(i*1.7)*.2)*.9+.08;return `<i class="${i<62?"p":""}" style="height:${Math.min(100,v*100)}%"></i>`}).join("");
+ const cues=[[0,0,"A"],[20,40,"B"],[41,90,"C"],[74,150,"D"]].map(c=>`<span class="cue" data-l="${c[2]}" style="left:${c[0]}%;background:oklch(.65 .17 ${c[1]})"></span>`).join("");
+ return `<div class="np"><div class="platter"><div class="disc"></div></div><div style="min-width:0"><b>Blue Hour</b><span>Halden</span></div></div><div class="trans"><button class="play">▶</button><div class="wave">${bars}${cues}</div><div class="read"><div><b>120.0</b><span>BPM</span></div><div><b>${keyChip("9B")}</b><span>KEY</span></div><div><b>2:41</b><span>−3:50</span></div></div></div>`;
+}
+function nav(){
+ const it=[["Library",114,"library","rec"],["Files"],["Metadata"],["h","Sync"],["Remote Library",72,"remote",,"w"],["Backups",null,"backups"],["sub","manplay-backup",null,"backups"],["h","DJ gear"],["USB drives",null,"usb"],["sub","DJ STICK",null,"usb"],["rekordbox XML"],["h","Organise"],["Tags",null,"empty"],["Playlists",null,"playlist","pl"],["sub","Friday Warm-up",14,"playlist"],["sub","Peak Time",24]];
+ return it.map(x=>x[0]==="h"?`<div class="h">${x[1]}</div>`:x[0]==="sub"?`<a class="sub${x[3]&&x[3]===st.s?" on":""}" data-s="${x[3]||""}">${x[1]}${x[2]?`<span class="n">${x[2]}</span>`:""}</a>`:`<a class="${x[2]&&(x[2]===st.s||(x[2]==="library"&&st.s==="songs"))?"on":""}" data-s="${x[2]||""}"><span class="ico ${x[3]||""}"></span>${x[0]}${x[1]?`<span class="n ${x[4]||""}">${x[1]}</span>`:""}</a>`).join("")+`<div style="flex:1"></div><a data-s="settings" class="${st.s==="settings"?"on":""}"><span class="ico"></span>Settings</a>`;
+}
+function render(){
+ document.documentElement.classList.toggle("dark",st.dark);
+ document.body.className=st.v;
+ document.getElementById("switch").innerHTML=Object.entries(V).map(([k,l])=>`<button data-v="${k}" class="${st.v===k?"on":""}">${l}</button>`).join("")+'<span class="sep"></span>'+Object.entries(SCR).map(([k,l])=>`<button data-s="${k}" class="${st.s===k?"on":""}">${l}</button>`).join("")+`<span class="sep"></span><button data-d class="${st.dark?"on":""}">Dark</button>`;
+ document.querySelector(".side").innerHTML=document.querySelector(".side .word").outerHTML+`<nav class="nav">${nav()}</nav>`;
+ document.getElementById("box").innerHTML=header(st.v,st.s)+`<div class="scroll">${body(st.v,st.s)}</div>`;
+ document.getElementById("deck").innerHTML=deck();
+ history.replaceState(null,"","#"+encodeURIComponent(JSON.stringify(st)));
+}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-v],[data-s],[data-d]");if(!b)return;if(b.dataset.v)st.v=b.dataset.v;else if(b.dataset.s)st.s=b.dataset.s;else if("d" in b.dataset)st.dark=!st.dark;else return;render()});
+document.addEventListener("keydown",e=>{const k=["B1","B2","B3"]["123".indexOf(e.key)];if(k){st.v=k;render()}if(e.key==="d"){st.dark=!st.dark;render()}
+ const ks=Object.keys(SCR),i=ks.indexOf(st.s);if(e.key==="ArrowRight"){st.s=ks[(i+1)%ks.length];render()}if(e.key==="ArrowLeft"){st.s=ks[(i+ks.length-1)%ks.length];render()}});
+render();
+</script>
+</body>
+</html>

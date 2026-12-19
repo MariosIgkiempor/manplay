@@ -9,16 +9,19 @@ import { HistoryList } from "#/components/history-list.tsx";
 import { JellyfinSection } from "#/components/jellyfin-section.tsx";
 import { JoinLibraryDialog } from "#/components/join-library.tsx";
 import { Loaded } from "#/components/loaded.tsx";
-import { ErrorLine, Section } from "#/components/page.tsx";
-import { PlaceFrame, PlaceGone } from "#/components/place-page.tsx";
+import { ErrorLine } from "#/components/page.tsx";
+import { PlaceGone } from "#/components/place-page.tsx";
 import { FolderSettings, RemoveRow, SyncedFigure } from "#/components/place-settings.tsx";
 import { useRemoveDestination } from "#/components/remove-destination.tsx";
 import { RestoreFromBackup } from "#/components/restore.tsx";
+import { Group, Screen } from "#/components/screen.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { type SyncTarget, targetShortName } from "#/lib/api.ts";
+import { backupRecord } from "#/lib/backup-status.ts";
 import { syncEntries } from "#/lib/history.ts";
-import { PAGE_SECTIONS } from "#/lib/page-layout.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useBackup, useRestore, useSyncHistory, useSyncTargets, useTracks } from "#/lib/queries.ts";
+import { cn } from "#/lib/utils.ts";
 
 type Tab = "backup" | "restore" | "settings";
 
@@ -26,7 +29,7 @@ type Tab = "backup" | "restore" | "settings";
 function RunHistory({ target }: { target: SyncTarget }) {
 	const history = useSyncHistory();
 	return (
-		<Section title="Runs">
+		<Group title="Runs">
 			<Loaded queries={[history]} what="this Backup's runs">
 				{(runs) => (
 					<HistoryList
@@ -36,7 +39,7 @@ function RunHistory({ target }: { target: SyncTarget }) {
 					/>
 				)}
 			</Loaded>
-		</Section>
+		</Group>
 	);
 }
 
@@ -79,10 +82,12 @@ function BackupHeader({
 }) {
 	const navigate = useNavigate();
 	const isBackup = target.role === "backup";
+	const status = useBackup(target.id).data?.status;
 	return (
 		<DestinationHeader
 			section="backups"
 			place={`target:${target.id}`}
+			record={isBackup && status ? backupRecord([status]) : "cut"}
 			brand={target.service.kind === "r2" ? "cloudflare" : "tailscale"}
 			title={targetShortName(target)}
 			titleHint={`${target.machine}: ${target.path.join(" / ") || "Bucket root"}`}
@@ -139,7 +144,7 @@ function BackupTab({
 		return <RestoreFromBackup target={target} />;
 	}
 	return (
-		<div className={PAGE_SECTIONS}>
+		<>
 			<FolderSettings target={target}>
 				<RemoveRow
 					target={target}
@@ -148,7 +153,7 @@ function BackupTab({
 				/>
 			</FolderSettings>
 			<JellyfinSection targetId={target.id} />
-		</div>
+		</>
 	);
 }
 
@@ -180,11 +185,11 @@ export function BackupPage({ id, onRemoved }: { id: number; onRemoved: () => voi
 		return <Navigate to="/remote" replace />;
 	}
 	return (
-		<PlaceFrame
-			header={<BackupHeader target={target} tab={tab} onTab={setTab} removal={removal} />}
-		>
+		<Screen header={<BackupHeader target={target} tab={tab} onTab={setTab} removal={removal} />}>
 			{/* A failed action is said at the top of the page, above what it was done to. */}
-			{removal.error && <ErrorLine>{String(removal.error)}</ErrorLine>}
+			{removal.error && (
+				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(removal.error)}</ErrorLine>
+			)}
 			{target.role === "backup" ? (
 				<BackupTab target={target} tab={tab} onTab={setTab} removal={removal} />
 			) : (
@@ -197,6 +202,6 @@ export function BackupPage({ id, onRemoved }: { id: number; onRemoved: () => voi
 				/>
 			)}
 			{removal.dialog}
-		</PlaceFrame>
+		</Screen>
 	);
 }

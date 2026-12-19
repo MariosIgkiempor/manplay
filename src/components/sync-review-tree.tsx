@@ -26,7 +26,7 @@ const indent = (depth: number): CSSProperties => ({
 
 function Roll({ tally }: { tally: FolderTally }) {
 	return (
-		<span className="ml-auto flex shrink-0 gap-2 font-mono text-[11px] tabular-nums">
+		<span className="ml-auto flex shrink-0 gap-2 font-mono text-2xs tabular-nums">
 			{TALLY_TONES.filter((t) => tally[t] > 0).map((t) => (
 				<span key={t} className={TONE[t].text}>
 					{TONE[t].sign}
@@ -73,7 +73,7 @@ function FolderRow({
 }) {
 	return (
 		<div
-			className="flex min-h-8 items-center gap-2 pr-[var(--diff-inset)] text-sm hover:bg-muted/40"
+			className="flex min-h-8 items-center gap-2 pr-[var(--diff-inset)] text-sm hover:bg-muted/50"
 			style={indent(depth)}
 		>
 			<button
@@ -128,7 +128,7 @@ function Line({
 				className="py-1 pr-[var(--diff-inset)] text-muted-foreground text-xs italic"
 				style={indent(row.depth)}
 			>
-				<span className="ml-[2.75rem]">
+				<span className="ml-11">
 					{row.count.toLocaleString()} unchanged {row.count === 1 ? "file" : "files"}
 				</span>
 			</p>
@@ -136,7 +136,7 @@ function Line({
 	}
 	const e = row.entry;
 	return (
-		<div className="py-1 pr-[var(--diff-inset)] hover:bg-muted/40" style={indent(row.depth)}>
+		<div className="py-1 pr-[var(--diff-inset)] hover:bg-muted/50" style={indent(row.depth)}>
 			{e.ghost ? (
 				<Ghost entry={e} />
 			) : (

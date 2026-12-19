@@ -2,6 +2,7 @@ import { Download, RefreshCw, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { useNewerLibrary } from "#/lib/queries.ts";
 import { useInstallUpdate, useUpdateCheck } from "#/lib/updater.ts";
 
@@ -48,7 +49,7 @@ function UpdateButton() {
 	}
 	return (
 		<Button variant="outline" onClick={() => update.refetch()} disabled={update.isFetching}>
-			<RefreshCw className={update.isFetching ? "animate-spin motion-reduce:animate-none" : ""} />
+			{update.isFetching ? <BeatLoader /> : <RefreshCw />}
 			{update.isFetching ? "Checking for updates…" : "Check for updates"}
 		</Button>
 	);

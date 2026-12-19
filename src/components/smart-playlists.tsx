@@ -45,7 +45,7 @@ import {
 import { plural } from "#/lib/export-selection.ts";
 import { duration, formatBytes } from "#/lib/format.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
-import { WELL } from "#/lib/page-layout.ts";
+import { INSET_BOX } from "#/lib/page-layout.ts";
 import { useRefreshItems } from "#/lib/queries.ts";
 import {
 	type AddedKind,
@@ -184,7 +184,7 @@ export function SmartPicker({
 			</div>
 			{list.isError && <ErrorLine>{String(list.error)}</ErrorLine>}
 			{all.length > 0 && (
-				<div className={`${WELL} max-h-72 space-y-0.5 overflow-y-auto p-1`}>
+				<div className={`${INSET_BOX} max-h-72 space-y-0.5 overflow-y-auto p-1`}>
 					{all.map((p) => (
 						<PickRow
 							key={p.id}
@@ -294,7 +294,7 @@ const ROLES: Record<
 		title: "Must have none of these",
 		chip: "bg-destructive/15 text-destructive",
 		bar: "border-destructive",
-		badge: "bg-destructive text-white",
+		badge: "bg-destructive text-destructive-foreground",
 	},
 };
 
@@ -502,7 +502,7 @@ function TagGroup({
 			<p className="flex items-center gap-2 text-sm">
 				<span
 					className={cn(
-						"w-9 shrink-0 rounded py-px text-center font-semibold text-[0.6875rem] tracking-wide",
+						"w-9 shrink-0 rounded py-px text-center font-semibold text-2xs tracking-wide",
 						badge,
 					)}
 				>
