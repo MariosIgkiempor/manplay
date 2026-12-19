@@ -62,7 +62,7 @@ export function ReadoutFigure({
 			className={cn(
 				PAGE_SIDES,
 				"-mt-px -ml-px min-w-0 border-hairline border-t border-l py-3.5",
-				wide ? "flex-[2_1_18rem]" : "flex-[1_1_9rem]",
+				wide ? "flex-[2_1_15rem]" : "flex-[1_1_8rem]",
 			)}
 		>
 			<p
@@ -76,7 +76,7 @@ export function ReadoutFigure({
 					<span className="font-normal text-muted-foreground text-sm">{of}</span>
 				)}
 			</p>
-			<p className="truncate text-muted-foreground text-xs">{label}</p>
+			<p className="text-pretty text-muted-foreground text-xs">{label}</p>
 			{children}
 		</div>
 	);
