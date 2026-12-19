@@ -1,4 +1,11 @@
-import { type KeyboardEvent, type SyntheticEvent, useEffect, useRef, useState } from "react";
+import {
+	type KeyboardEvent,
+	type ReactNode,
+	type SyntheticEvent,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { SuggestInput } from "#/components/ui/suggest-input.tsx";
 import { cn } from "#/lib/utils.ts";
 
@@ -109,9 +116,12 @@ export function InlineEdit({
 	className,
 	inputMode,
 	hint,
+	display,
 }: {
 	value: string;
 	label: string;
+	/** What the button shows for a set value in place of its text, e.g. a key as a chip. */
+	display?: ReactNode;
 	/** Hover text; defaults to "Edit <label>". */
 	hint?: string;
 	onCommit: (value: string) => void;
@@ -158,7 +168,7 @@ export function InlineEdit({
 				className,
 			)}
 		>
-			{value === "" ? placeholder : value}
+			{value === "" ? placeholder : (display ?? value)}
 		</button>
 	);
 }

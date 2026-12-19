@@ -32,6 +32,7 @@ import { EmptyState } from "#/components/page.tsx";
 import { SyncBadge } from "#/components/sync-badge.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { PanelScopeContext, useDetail, useDetailNav } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
@@ -60,6 +61,7 @@ import { shortcutFor } from "#/lib/use-shortcuts.ts";
 import type { InlineField } from "#/lib/use-track-edit.ts";
 import type { TrackSelection } from "#/lib/use-track-selection.ts";
 import { cn } from "#/lib/utils.ts";
+import { FIGURE } from "#/lib/vinyl.ts";
 
 interface Props {
 	tracks: readonly Track[];
@@ -339,7 +341,9 @@ function SongCell({
 				<div className="mt-0.5 flex h-5 items-center gap-3 text-muted-foreground text-xs tabular-nums">
 					<span className="flex items-center gap-1">
 						<Clock aria-hidden="true" className="size-3 opacity-60" />
-						{track.durationMs === null ? "–" : clock(track.durationMs / 1000)}
+						<span className={FIGURE}>
+							{track.durationMs === null ? "–" : clock(track.durationMs / 1000)}
+						</span>
 					</span>
 					<FieldCell track={track} field="bpm" onEdit={touch ? undefined : onEdit} />
 					<FieldCell track={track} field="key" onEdit={touch ? undefined : onEdit} />
@@ -374,8 +378,26 @@ function shown(track: Track, field: "bpm" | "key"): { value: string; hint: strin
 }
 
 /**
- * Tempo and key as DJs read them: "128" and Camelot "8A", with the full key name and where the
- * value came from on hover. Editable when the list can save.
+ * What says which figure a cell holds: the BPM's icon, in the accent colour once set by hand
+ * (re-analysis keeps such values). A key on its chip needs no icon, so it shows one only when set
+ * by hand.
+ */
+function FieldIcon({ field, edited }: { field: "bpm" | "key"; edited: boolean }) {
+	if (field === "key" && !edited) {
+		return null;
+	}
+	const Icon = field === "bpm" ? Activity : KeyRound;
+	return (
+		<Icon
+			aria-hidden="true"
+			className={cn("size-3 shrink-0", edited ? "text-primary" : "opacity-60")}
+		/>
+	);
+}
+
+/**
+ * Tempo and key as DJs read them: "128" in mono and the Camelot code on a key chip, with the full
+ * key name and where the value came from on hover. Editable when the list can save.
  */
 function FieldCell({
 	track,
@@ -389,37 +411,36 @@ function FieldCell({
 	const { value, hint: base } = shown(track, field);
 	const edited = track.edited[field];
 	const hint = edited ? `${base}, set by you` : base;
-	const Icon = field === "bpm" ? Activity : KeyRound;
-	// Values set by hand show the icon in the accent colour; re-analysis keeps them.
-	const icon = (
-		<Icon
-			aria-hidden="true"
-			className={cn("size-3 shrink-0", edited ? "text-primary" : "opacity-60")}
-		/>
-	);
+	// The chip lets the pointer through, so the hover text is the cell's, not only the key's name.
+	const chip =
+		field === "key" && track.key !== null ? (
+			<KeyChip musicalKey={track.key} className="pointer-events-none align-middle" />
+		) : undefined;
 	if (!onEdit) {
 		return (
 			<span
 				data-hint={hint}
 				className={cn("flex items-center gap-1", value === "" && "opacity-50")}
 			>
-				{icon}
-				{value || "–"}
+				<FieldIcon field={field} edited={edited} />
+				{chip ?? <span className={FIGURE}>{value || "–"}</span>}
 			</span>
 		);
 	}
+	const bpm = field === "bpm";
 	return (
 		<span className="flex min-w-0 items-center gap-0.5">
-			{icon}
+			<FieldIcon field={field} edited={edited} />
 			<InlineEdit
 				value={value}
+				display={chip}
 				hint={`${hint}. Click to edit`}
-				label={field === "bpm" ? "BPM" : "Key"}
-				inputMode={field === "bpm" ? "numeric" : "text"}
-				parse={field === "bpm" ? parseBpm : parseKey}
-				suggestions={field === "key" ? CAMELOT : undefined}
+				label={bpm ? "BPM" : "Key"}
+				inputMode={bpm ? "numeric" : "text"}
+				parse={bpm ? parseBpm : parseKey}
+				suggestions={bpm ? undefined : CAMELOT}
 				onCommit={(v) => onEdit(track, field, v)}
-				className="mx-0 h-5 w-auto min-w-6 px-1 text-xs"
+				className={cn("mx-0 h-5 w-auto min-w-6 px-1 text-xs", bpm && FIGURE)}
 			/>
 		</span>
 	);

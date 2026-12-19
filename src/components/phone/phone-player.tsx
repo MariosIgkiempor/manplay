@@ -10,13 +10,14 @@ import { CueButton, SeekBar, useCurrentTrack } from "#/components/player-bar.tsx
 import { TaggingStrip } from "#/components/tagging-strip.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
+import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { usePlayer, usePlayerTime } from "#/context/player-context.ts";
 import { SaveSlotContext } from "#/context/status-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
 import type { Track } from "#/lib/api.ts";
 import { clock } from "#/lib/format.ts";
-import { camelot, formatBpm } from "#/lib/musical-key.ts";
+import { formatBpm } from "#/lib/musical-key.ts";
 import { type PhonePlayerView, setPhonePlayer, usePhonePlayer } from "#/lib/phone-player-open.ts";
 import { useTrackCues } from "#/lib/queries.ts";
 import type { Way } from "#/lib/touch-swipe.ts";
@@ -142,7 +143,7 @@ function Times() {
 	const { duration } = usePlayer();
 	const time = usePlayerTime();
 	return (
-		<div className="flex justify-between text-muted-foreground text-xs tabular-nums">
+		<div className="flex justify-between font-mono text-muted-foreground text-xs tabular-nums">
 			<span>{clock(time)}</span>
 			<span>−{clock(Math.max(0, duration - time))}</span>
 		</div>
@@ -178,13 +179,17 @@ function Transport({ track }: { track: Track }) {
 	);
 }
 
-/** BPM and key, the two figures a DJ checks before mixing a song. */
+/** BPM and key, the two figures a DJ checks before mixing a song: BPM in mono, the key on its chip. */
 function TempoKey({ track }: { track: Track }) {
-	const key = track.key === null ? null : (camelot(track.key) ?? track.key);
 	return (
-		<p className="flex shrink-0 gap-3 whitespace-nowrap text-sm tabular-nums">
-			{track.bpm !== null && <span>{formatBpm(track.bpm)} BPM</span>}
-			{key !== null && <span className="font-semibold text-primary">{key}</span>}
+		<p className="flex shrink-0 items-center gap-3 whitespace-nowrap text-sm">
+			{track.bpm !== null && (
+				<span className="font-mono tabular-nums">
+					<span className="font-semibold">{formatBpm(track.bpm)}</span>{" "}
+					<span className="text-muted-foreground text-xs">BPM</span>
+				</span>
+			)}
+			{track.key !== null && <KeyChip musicalKey={track.key} className="text-xs" />}
 		</p>
 	);
 }
