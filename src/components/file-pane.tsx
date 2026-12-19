@@ -38,7 +38,7 @@ import {
 	DropHintBar,
 } from "#/components/drop-feedback.tsx";
 import { IssuePopover } from "#/components/issue-popover.tsx";
-import { ErrorLine } from "#/components/page.tsx";
+import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { PathCrumbs } from "#/components/path-crumbs.tsx";
 import { KeyCap, SearchGlyph } from "#/components/search-field.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -50,6 +50,7 @@ import type { IssueIndex } from "#/lib/audit.ts";
 import { LIBRARY } from "#/lib/drag-session.ts";
 import { isAudioName, joinPath, parentPath, relSegments } from "#/lib/fs-path.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
+import { SCREEN_WELL } from "#/lib/page-layout.ts";
 import { FILE_MANAGER, keyLabel, TRASH } from "#/lib/platform.ts";
 import { SEARCH_FIELD } from "#/lib/search-field.ts";
 import { applyClick, EMPTY_SELECTION, type Selection } from "#/lib/selection.ts";
@@ -492,17 +493,14 @@ export function FilePane({
 			ref={sectionRef}
 			data-file-pane
 			tabIndex={-1}
-			className={cn(
-				"@container/pane relative flex min-h-0 min-w-0 flex-1 flex-col border-r bg-card/40 outline-none last:border-r-0",
-				active && "bg-card/70",
-			)}
+			className="@container/pane relative flex min-h-0 min-w-0 flex-1 flex-col outline-none"
 			onKeyDown={onKeyDown}
 			onMouseDown={(ev) => {
 				onActivate();
 				focusUnlessTyping(ev);
 			}}
 		>
-			<div className="flex items-center gap-1 border-b px-3 py-2 @3xl/pane:px-6">
+			<div className="flex items-center gap-1 px-3 py-2 @3xl/pane:px-4">
 				<Button
 					variant="ghost"
 					size="icon-sm"
@@ -546,92 +544,118 @@ export function FilePane({
 				<ToolbarEnd>{toolbarEnd}</ToolbarEnd>
 			</div>
 
-			<Banners error={error} listError={listing?.isError ? String(listing.error) : null} />
-			<ColumnHeader sort={sort} onSort={onSort} />
+			<PaneWell active={active}>
+				<Banners error={error} listError={listing?.isError ? String(listing.error) : null} />
+				<ColumnHeader sort={sort} onSort={onSort} />
 
-			<MenuShell items={paneMenu}>
-				{/* biome-ignore lint/a11y/noStaticElementInteractions: drop zone for the current folder */}
-				<div
-					data-pane-list
-					className={cn(
-						"min-h-0 flex-1 overflow-y-auto py-0.5",
-						drag.dropTarget === path && DROP_PANE,
-					)}
-					onDragOver={(ev) => drag.allowDrop(ev, path)}
-					onDragLeave={drag.clearDrop}
-					onDrop={(ev) => drag.dropInto(ev, path)}
-				>
-					{/* A folder opened is a new list: its rows are drawn as they are, not moved in. */}
-					<div key={path} ref={moveRows}>
-						{creatingIn === path && newFolderRow(path, 0)}
-						{shown.flatMap((r) => {
-							const row =
-								renaming === r.path ? (
-									<NameRow
-										key={r.path}
-										depth={r.depth}
-										icon={<EntryIcon entry={r.entry} />}
-										initial={r.entry.name}
-										onCancel={() => setRenaming(null)}
-										onSubmit={(newName) => submitRename(r, newName)}
-									/>
-								) : (
-									<EntryRow
-										key={r.path}
-										row={r}
-										query={query}
-										selected={selected.has(r.path)}
-										active={active}
-										expanded={expanded}
-										isLoading={isLoading}
-										health={health}
-										fixing={fixing}
-										onFix={onFix}
-										issueOpen={issueNav.issueOpen === r.path}
-										onIssueOpen={(open) => issueNav.toggleIssue(r.path, open)}
-										clipboard={clipboard}
-										dropTarget={drag.dropTarget}
-										dropOp={drag.dropOp}
-										carried={drag.carried.has(r.path)}
-										playState={playStateOf(r.path)}
-										onPlay={isSong(r) ? () => play(r) : undefined}
-										onToggle={() => setOpen(r.path, !expanded.has(r.path))}
-										onDragStart={(ev) => drag.dragStart(ev, r.path)}
-										onDragEnd={drag.dragEnd}
-										onClick={(ev) => onRowClick(r, ev)}
-										onOpen={() => enter(r)}
-										onDragOver={(ev) => drag.allowDrop(ev, r.path)}
-										onDragLeave={drag.clearDrop}
-										onDrop={(ev) => drag.dropInto(ev, r.path)}
-										menu={menuFor(r)}
-										onContextMenu={() => selectForMenu(r)}
-									/>
-								);
-							return r.entry.isDir && creatingIn === r.path
-								? [row, newFolderRow(r.path, r.depth + 1)]
-								: [row];
-						})}
+				<MenuShell items={paneMenu}>
+					{/* biome-ignore lint/a11y/noStaticElementInteractions: drop zone for the current folder */}
+					<div
+						data-pane-list
+						className={cn(
+							"min-h-0 flex-1 overflow-y-auto py-0.5",
+							drag.dropTarget === path && DROP_PANE,
+						)}
+						onDragOver={(ev) => drag.allowDrop(ev, path)}
+						onDragLeave={drag.clearDrop}
+						onDrop={(ev) => drag.dropInto(ev, path)}
+					>
+						{/* A folder opened is a new list: its rows are drawn as they are, not moved in. */}
+						<div key={path} ref={moveRows}>
+							{creatingIn === path && newFolderRow(path, 0)}
+							{shown.flatMap((r) => {
+								const row =
+									renaming === r.path ? (
+										<NameRow
+											key={r.path}
+											depth={r.depth}
+											icon={<EntryIcon entry={r.entry} />}
+											initial={r.entry.name}
+											onCancel={() => setRenaming(null)}
+											onSubmit={(newName) => submitRename(r, newName)}
+										/>
+									) : (
+										<EntryRow
+											key={r.path}
+											row={r}
+											query={query}
+											selected={selected.has(r.path)}
+											active={active}
+											expanded={expanded}
+											isLoading={isLoading}
+											health={health}
+											fixing={fixing}
+											onFix={onFix}
+											issueOpen={issueNav.issueOpen === r.path}
+											onIssueOpen={(open) => issueNav.toggleIssue(r.path, open)}
+											clipboard={clipboard}
+											dropTarget={drag.dropTarget}
+											dropOp={drag.dropOp}
+											carried={drag.carried.has(r.path)}
+											playState={playStateOf(r.path)}
+											onPlay={isSong(r) ? () => play(r) : undefined}
+											onToggle={() => setOpen(r.path, !expanded.has(r.path))}
+											onDragStart={(ev) => drag.dragStart(ev, r.path)}
+											onDragEnd={drag.dragEnd}
+											onClick={(ev) => onRowClick(r, ev)}
+											onOpen={() => enter(r)}
+											onDragOver={(ev) => drag.allowDrop(ev, r.path)}
+											onDragLeave={drag.clearDrop}
+											onDrop={(ev) => drag.dropInto(ev, r.path)}
+											menu={menuFor(r)}
+											onContextMenu={() => selectForMenu(r)}
+										/>
+									);
+								return r.entry.isDir && creatingIn === r.path
+									? [row, newFolderRow(r.path, r.depth + 1)]
+									: [row];
+							})}
+						</div>
+						<PaneEmpty
+							empty={listing?.isSuccess === true && listed.length === 0 && creatingIn !== path}
+							noMatch={matches === 0}
+							query={query}
+							onNewFolder={() => actions.newFolder(path)}
+							onClearFilter={() => setQuery("")}
+						/>
 					</div>
-					<PaneEmpty
-						empty={listing?.isSuccess === true && listed.length === 0 && creatingIn !== path}
-						noMatch={matches === 0}
-						query={query}
-						onNewFolder={() => actions.newFolder(path)}
-						onClearFilter={() => setQuery("")}
-					/>
-				</div>
-			</MenuShell>
-			<PaneFooter
-				count={listed.length}
-				matches={matches}
-				selected={selected.size}
-				bytes={selectedBytes}
-				onShowShortcuts={onShowShortcuts}
-			/>
-			<DropHintBar
-				hint={drag.hintFor((p) => (p === root ? "Library" : (p.split(/[\\/]/).pop() ?? p)))}
-			/>
+				</MenuShell>
+				<PaneFooter
+					count={listed.length}
+					matches={matches}
+					selected={selected.size}
+					bytes={selectedBytes}
+					onShowShortcuts={onShowShortcuts}
+				/>
+				<DropHintBar
+					hint={drag.hintFor((p) => (p === root ? "Library" : (p.split(/[\\/]/).pop() ?? p)))}
+				/>
+			</PaneWell>
 		</section>
+	);
+}
+
+/**
+ * The well a pane's list sits in, under its toolbar on the frame: the column names, the rows and
+ * the counts. The pane that keys go to, in a split view, has a warmer edge.
+ */
+export function PaneWell({
+	active = false,
+	children,
+}: {
+	active?: boolean;
+	children: React.ReactNode;
+}) {
+	return (
+		<div
+			className={cn(
+				SCREEN_WELL,
+				"mx-[5px] mb-[5px] flex min-h-0 flex-1 flex-col overflow-hidden",
+				active && "border-primary/40",
+			)}
+		>
+			{children}
+		</div>
 	);
 }
 
@@ -835,42 +859,34 @@ function PaneEmpty({
 	onClearFilter: () => void;
 }) {
 	if (empty) {
-		return <EmptyNote title="This folder is empty" action="New folder" onAction={onNewFolder} />;
-	}
-	if (noMatch) {
 		return (
-			<EmptyNote
-				title={`Nothing here matches “${query.trim()}”`}
-				hint="The filter looks at this folder and any folders you have open."
-				action="Clear filter"
-				onAction={onClearFilter}
+			<EmptyState
+				title="This folder is empty"
+				action={
+					<Button variant="outline" size="sm" onClick={onNewFolder}>
+						New folder
+					</Button>
+				}
 			/>
 		);
 	}
+	if (noMatch) {
+		return (
+			<EmptyState
+				kind="search"
+				query={query.trim()}
+				title="Nothing here matches"
+				action={
+					<Button variant="outline" size="sm" onClick={onClearFilter}>
+						Clear filter
+					</Button>
+				}
+			>
+				The filter looks at this folder and any folders you have open.
+			</EmptyState>
+		);
+	}
 	return null;
-}
-
-/** What an empty list means and the one thing to do about it. */
-export function EmptyNote({
-	title,
-	hint,
-	action,
-	onAction,
-}: {
-	title: string;
-	hint?: string;
-	action: string;
-	onAction: () => void;
-}) {
-	return (
-		<div className="flex flex-col items-center gap-1 px-6 py-12 text-center">
-			<p className="text-sm">{title}</p>
-			{hint && <p className="max-w-64 text-muted-foreground text-xs">{hint}</p>}
-			<Button variant="outline" size="sm" className="mt-2" onClick={onAction}>
-				{action}
-			</Button>
-		</div>
-	);
 }
 
 export function Banners({ error, listError }: { error: string | null; listError: string | null }) {

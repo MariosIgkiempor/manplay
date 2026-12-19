@@ -1,9 +1,9 @@
 import { useIsMutating } from "@tanstack/react-query";
 import { Columns2, FolderOpen, RefreshCw, Tags } from "lucide-react";
 import { Button } from "#/components/ui/button.tsx";
+import { BeatLoader } from "#/components/vinyl/states.tsx";
 import type { SyncTarget } from "#/lib/api.ts";
 import { SCAN_KEY, useLibraryRoot, useScan } from "#/lib/queries.ts";
-import { cn } from "#/lib/utils.ts";
 
 export interface FilesToolsProps {
 	/** The destination shown in the first pane, if any. */
@@ -58,11 +58,7 @@ export function FilesTools(p: FilesToolsProps) {
 					disabled={scanning}
 					onClick={() => scan.mutate(hasRoot ? "saved" : "pick")}
 				>
-					{hasRoot ? (
-						<RefreshCw className={cn(scanning && "animate-spin motion-reduce:animate-none")} />
-					) : (
-						<FolderOpen />
-					)}
+					{hasRoot ? scanning ? <BeatLoader /> : <RefreshCw /> : <FolderOpen />}
 				</Button>
 			)}
 			<Button
