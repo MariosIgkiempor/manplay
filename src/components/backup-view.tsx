@@ -335,8 +335,8 @@ function BackupReadout({
 					/>
 					<ReadoutFigure
 						value={kept === undefined ? "–" : kept.aside.length.toLocaleString()}
-						label="replaced or removed songs kept"
-						hint="Kept in .manplay/replaced for 30 days, then deleted"
+						label="replaced songs kept"
+						hint="Songs the Backup replaced or removed, kept in .manplay/replaced for 30 days"
 					/>
 				</>
 			)}
