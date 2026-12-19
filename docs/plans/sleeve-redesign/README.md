@@ -156,6 +156,14 @@ report.
   of songs. Lists that are not an order use plain numbers.
 - `Figure` (`src/components/vinyl/figure.tsx`) and the `FIGURE` class set a figure in the mono
   face.
+- `backupRecord(statuses)` (`src/lib/backup-status.ts`) gives a Backup's header, or the header
+  over every Backup, its tone: `ok` while each one is safe, `warn` while one waits for the person
+  or cannot run, and `cut` otherwise.
+- An `InlineEdit` (`src/components/inline-edit.tsx`) takes `display` to show something other
+  than its text while it is not being edited. The track list uses it to put a `KeyChip` in the
+  key column.
+- `PaneWell` (`src/components/file-pane.tsx`) is the well of one pane on the Files page, with
+  that pane's toolbar on the frame above it.
 
 ### States
 
