@@ -23,7 +23,7 @@ export function PhoneLink({
 	return (
 		<Link
 			{...link}
-			className="flex min-h-12 items-center gap-3 px-4 py-2 outline-none active:bg-foreground/[0.04] focus-visible:bg-muted/40 [&_svg]:size-4 [&_svg]:shrink-0"
+			className="flex min-h-12 items-center gap-3 px-4 py-2 outline-none active:bg-muted/50 focus-visible:bg-muted/50 [&_svg]:size-4 [&_svg]:shrink-0"
 		>
 			<span
 				className={cn(
@@ -35,7 +35,7 @@ export function PhoneLink({
 			>
 				{icon}
 			</span>
-			<span className="min-w-0 flex-1 truncate text-[0.90625rem]">{label}</span>
+			<span className="min-w-0 flex-1 truncate text-sm">{label}</span>
 			{trailing && <span className="text-muted-foreground text-sm tabular-nums">{trailing}</span>}
 			<ChevronRight className="text-muted-foreground/60" />
 		</Link>
