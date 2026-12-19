@@ -6,6 +6,7 @@ import { PanelBarTitle, useHasPanelBar } from "#/context/panel-bar.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import type { Track } from "#/lib/api.ts";
 import { GROW_HERO_ATTRIBUTE } from "#/lib/grow-card.ts";
+import { FIGURE } from "#/lib/vinyl.ts";
 
 /** The artwork frame every panel header uses, so songs, albums and artists line up. */
 export const PANEL_ART = "size-full rounded-lg shadow-lg ring-1 ring-foreground/10";
@@ -32,7 +33,8 @@ interface Props {
 
 export interface Fact {
 	icon: ReactNode;
-	label: string;
+	/** The figure, set in mono; or a mark of its own, such as a key chip. */
+	label: ReactNode;
 	/** What the figure is, on hover. */
 	title: string;
 }
@@ -47,7 +49,7 @@ function Facts({ facts }: { facts: readonly Fact[] }) {
 					<span aria-hidden="true" className="[&_svg]:size-3.5">
 						{f.icon}
 					</span>
-					<dd>{f.label}</dd>
+					<dd className={FIGURE}>{f.label}</dd>
 				</div>
 			))}
 		</dl>

@@ -1,4 +1,4 @@
-import { Activity, ChevronLeft, ChevronRight, Clock, Disc3, KeyRound, Music } from "lucide-react";
+import { Activity, ChevronLeft, ChevronRight, Clock, Disc3, Music } from "lucide-react";
 import { type ReactNode, useMemo, useRef } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ArtistLinks } from "#/components/artist-links.tsx";
@@ -9,13 +9,14 @@ import { type Fact, PANEL_ART, PanelHeader } from "#/components/panel-header.tsx
 import { SyncBadge } from "#/components/sync-badge.tsx";
 import { TagEditor } from "#/components/tag-editor.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { useDetail, useDetailNav } from "#/context/detail-context.ts";
 import { PanelBarActions, useHasPanelBar } from "#/context/panel-bar.tsx";
 import { albumKey, albumOfSong, syncState } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
 import { holdingSongs } from "#/lib/destination-role.ts";
 import { clock } from "#/lib/format.ts";
-import { camelot, formatBpm, keyName } from "#/lib/musical-key.ts";
+import { formatBpm, keyName } from "#/lib/musical-key.ts";
 import { useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { tagTargetFor } from "#/lib/tag-target.ts";
 import { useShortcut, useShortcutLabel } from "#/lib/use-shortcuts.ts";
@@ -48,8 +49,8 @@ export function SongPanel({
 		},
 		track.bpm !== null && { icon: <Activity />, label: formatBpm(track.bpm), title: "BPM" },
 		track.key !== null && {
-			icon: <KeyRound />,
-			label: camelot(track.key) ?? track.key,
+			icon: null,
+			label: <KeyChip musicalKey={track.key} className="pointer-events-none" />,
 			title: keyName(track.key) ?? "Key",
 		},
 	].filter((f) => f !== false) as Fact[];
