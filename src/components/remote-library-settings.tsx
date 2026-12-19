@@ -2,7 +2,7 @@ import { KeyFormatPicker, ReplaceEditsSwitch } from "#/components/analysis-setti
 import { DeviceNameRow, LibraryNameRow } from "#/components/device-settings.tsx";
 import { ScopeSwitch } from "#/components/item-sharing.tsx";
 import { JellyfinSection } from "#/components/jellyfin-section.tsx";
-import { ErrorLine, Section } from "#/components/page.tsx";
+import { ErrorLine } from "#/components/page.tsx";
 import { FolderSettings } from "#/components/place-settings.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
 import { StreamingSettings } from "#/components/streaming-settings.tsx";
@@ -87,7 +87,7 @@ function IgnoredFiles({ targetId }: { targetId: number }) {
 				}
 			/>
 			{ignored.length > 0 && (
-				<div className="pt-3 [--diff-inset:1rem]">
+				<div className="pb-2 [--diff-inset:1.25rem]">
 					<SyncIgnoredList
 						ignored={ignored}
 						busy={ignore.isPending}
@@ -164,27 +164,25 @@ export function RemoteSettings({
 				<AnalysisRows />
 				{target && <IgnoredFiles targetId={target.id} />}
 			</Group>
-			<Section title="This device" className="space-y-6">
-				<Group title="Syncing">
-					<DeviceNameRow />
-					<PauseRow />
-				</Group>
-				{target && <StreamingSettings />}
-				{target && <KeptOnTarget target={target} />}
-				{home.kind === "folder" && <KeptInFolder root={home.root} />}
-				<UnavailableSongs />
-				<Group>
-					<FieldRow
-						label={`Leave ${name}`}
-						description="This device stops syncing. The files there stay, and so does everything you sent."
-						align="center"
-					>
-						<Button variant="outline" onClick={onLeave}>
-							Leave…
-						</Button>
-					</FieldRow>
-				</Group>
-			</Section>
+			<Group title="This device" description="Only this device's own settings.">
+				<DeviceNameRow />
+				<PauseRow />
+			</Group>
+			{target && <StreamingSettings />}
+			{target && <KeptOnTarget target={target} />}
+			{home.kind === "folder" && <KeptInFolder root={home.root} />}
+			<UnavailableSongs />
+			<Group>
+				<FieldRow
+					label={`Leave ${name}`}
+					description="This device stops syncing. The files there stay, and so does everything you sent."
+					align="center"
+				>
+					<Button variant="outline" onClick={onLeave}>
+						Leave…
+					</Button>
+				</FieldRow>
+			</Group>
 		</>
 	);
 }

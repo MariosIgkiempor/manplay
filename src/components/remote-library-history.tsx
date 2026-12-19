@@ -7,7 +7,9 @@ import { Loaded } from "#/components/loaded.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { syncEntries } from "#/lib/history.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
+import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { type LibraryPlace, useLibraryChanges, useSyncHistory } from "#/lib/queries.ts";
+import { cn } from "#/lib/utils.ts";
 
 type View = "changes" | "edits" | "files";
 
@@ -52,7 +54,12 @@ export function RemoteHistory({ place }: { place: LibraryPlace | null }) {
 	const targetId = place?.kind === "target" ? place.target.id : null;
 	return (
 		<>
-			<div className="flex flex-wrap items-center justify-between gap-2">
+			<div
+				className={cn(
+					PAGE_SIDES,
+					"flex flex-wrap items-center justify-between gap-2 border-hairline border-b py-2.5",
+				)}
+			>
 				<Segmented
 					value={view}
 					onChange={setView}

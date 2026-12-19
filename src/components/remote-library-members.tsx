@@ -42,7 +42,7 @@ function MemberList({ place }: { place: LibraryPlace }) {
 							{library.members.map((member) => (
 								<li
 									key={`${member.name}-${member.lastSeen}`}
-									className="flex items-center gap-3 px-4 py-3 text-sm"
+									className="flex items-center gap-3 px-5 py-3 text-sm"
 								>
 									<Monitor aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
 									<span className="min-w-0 flex-1 truncate">
