@@ -1,8 +1,8 @@
 import { Ban } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { AlbumArt } from "#/components/album-art.tsx";
 import { CURRENT_ROW } from "#/components/sidebar-row.ts";
+import { Disc } from "#/components/vinyl/disc.tsx";
 import {
 	type DragPayload,
 	type DragSnapshot,
@@ -60,8 +60,17 @@ function RowCard({ face, width }: { face: HTMLElement; width: number }) {
 	);
 }
 
-/** Songs on a small card: the cover and names of what is carried, a pile when there are several. */
-function SongsCard({ payload }: { payload: Extract<DragPayload, { type: "songs" }> }) {
+/**
+ * Songs on a small card: the record held (its label the cover) and the names of what is carried,
+ * a pile when there are several. Over a place that takes them, the slipmat turns under the record.
+ */
+function SongsCard({
+	payload,
+	onMat,
+}: {
+	payload: Extract<DragPayload, { type: "songs" }>;
+	onMat: boolean;
+}) {
 	const count = payload.tracks.length;
 	return (
 		<div className="relative w-60">
@@ -72,11 +81,15 @@ function SongsCard({ payload }: { payload: Extract<DragPayload, { type: "songs" 
 				<div className="card-surface absolute inset-0 translate-x-0.5 translate-y-1 -rotate-[2deg]" />
 			)}
 			<div className="card-surface relative flex items-center gap-2.5 p-2">
-				{payload.coverTrackId === null ? (
-					<div className="size-9 shrink-0 rounded bg-muted" />
-				) : (
-					<AlbumArt trackId={payload.coverTrackId} className="size-9 shrink-0 rounded" />
-				)}
+				<div className="relative size-9 shrink-0">
+					{onMat && (
+						<span className="vinyl-slipmat absolute -inset-1.5 rounded-full border border-primary/60 border-dashed" />
+					)}
+					<Disc
+						label={payload.coverTrackId === null ? "cut" : { cover: payload.coverTrackId }}
+						className="size-9"
+					/>
+				</div>
 				<div className="min-w-0 flex-1">
 					<div className="truncate font-medium text-sm">{payload.title}</div>
 					{payload.subtitle !== "" && (
@@ -228,7 +241,9 @@ function Card({ drag }: { drag: DragSnapshot }) {
 
 	let content: ReactNode = null;
 	if (drag.payload.type === "songs") {
-		content = <SongsCard payload={drag.payload} />;
+		const aim = drag.aim;
+		const onMat = phase.kind === "dragging" && aim?.mark === "row" && aim.verdict.accepts;
+		content = <SongsCard payload={drag.payload} onMat={onMat} />;
 	} else if (drag.face !== null) {
 		content = <RowCard face={drag.face} width={drag.face.getBoundingClientRect().width} />;
 	}
