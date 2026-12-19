@@ -17,6 +17,7 @@ import { type ReactNode, useState } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { LinkButton } from "#/components/check-list.tsx";
 import { Hint } from "#/components/ui/hint.tsx";
+import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import {
 	pathArtUrl,
 	type SongRef,
@@ -83,7 +84,8 @@ function SongArt({ song }: { song: SongRef }) {
 }
 
 /** BPM, key and length, in fixed columns so they line up down the list. */
-const COLS = "grid grid-cols-[2.25rem_2rem_2.5rem] gap-x-2 text-right tabular-nums";
+const COLS =
+	"grid grid-cols-[2.25rem_2.5rem_2.5rem] items-center gap-x-2 text-right font-mono tabular-nums";
 
 function SongRow({ song }: { song: SongRef }) {
 	const sub = [song.artist, song.album].filter((s) => s !== "").join(" · ");
@@ -96,7 +98,7 @@ function SongRow({ song }: { song: SongRef }) {
 			</span>
 			<span className={cn(COLS, "shrink-0 text-muted-foreground text-xs")}>
 				<span>{song.bpm ? Math.round(song.bpm) : "–"}</span>
-				<span>{song.key ?? "–"}</span>
+				{song.key ? <KeyChip musicalKey={song.key} /> : <span>–</span>}
 				<span>{song.durationSecs ? clock(song.durationSecs) : "–"}</span>
 			</span>
 		</li>

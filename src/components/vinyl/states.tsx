@@ -84,13 +84,15 @@ function Label({ icon }: { icon: ReactNode }) {
 /** Nothing matched: the needle skips across the grooves. `query` is what was looked for. */
 export function NeedleSkip({ query }: { query?: string | undefined }) {
 	return (
-		<div aria-hidden="true" className="vinyl-skip relative h-[110px] w-40 shrink-0 overflow-hidden">
-			<Disc label="blank" className="vinyl-platter absolute top-1 -left-[50px] w-[200px]" />
-			<span className="vinyl-arm absolute top-1.5 left-[92px] h-[67px] w-[3.5px] origin-top rotate-[8deg] rounded-full bg-muted-foreground">
-				<span className="absolute -bottom-[5px] -left-[3.5px] size-[10px] rounded-[2px] bg-foreground" />
-			</span>
+		<div aria-hidden="true" className="vinyl-skip flex w-40 shrink-0 flex-col items-center gap-1.5">
+			<div className="relative h-[110px] w-full overflow-hidden">
+				<Disc label="blank" className="vinyl-platter absolute top-1 -left-[50px] w-[200px]" />
+				<span className="vinyl-arm absolute top-1.5 left-[92px] h-[67px] w-[3.5px] origin-top rotate-[8deg] rounded-full bg-muted-foreground">
+					<span className="absolute -bottom-[5px] -left-[3.5px] size-[10px] rounded-[2px] bg-foreground" />
+				</span>
+			</div>
 			{query && (
-				<span className="absolute top-0.5 right-1 max-w-20 truncate font-mono text-[10px] text-muted-foreground">
+				<span className="max-w-full truncate font-mono text-[10px] text-muted-foreground">
 					“{query}”
 				</span>
 			)}
