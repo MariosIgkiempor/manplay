@@ -95,7 +95,7 @@ export function Segmented<T extends string>({
 						)}
 					</TabsTab>
 				))}
-				<TabsIndicator className="absolute bottom-0 left-0 h-[3px] w-(--active-tab-width) translate-x-(--active-tab-left) rounded-t-[2px] bg-primary transition-[translate,width] motion-pop motion-reduce:transition-none" />
+				<TabsIndicator className="absolute bottom-0 left-0 h-[3px] w-(--active-tab-width) translate-x-(--active-tab-left) rounded-t-xs bg-primary transition-[translate,width] motion-pop motion-reduce:transition-none" />
 			</TabsList>
 		</Tabs>
 	);

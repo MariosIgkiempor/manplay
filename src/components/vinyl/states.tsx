@@ -35,7 +35,7 @@ export function Turntable({ state, icon }: { state: TurntableState; icon?: React
 		<div
 			aria-hidden="true"
 			className={cn(
-				"relative h-[126px] w-40 shrink-0 rounded-[10px] border border-foreground/12 bg-frame shadow-xs",
+				"relative h-[126px] w-40 shrink-0 rounded-lg border border-foreground/12 bg-frame shadow-xs",
 				className,
 			)}
 		>

@@ -127,7 +127,7 @@ export function SplitBar({ total, parts }: { total: number; parts: readonly BarP
 						key={part.fill}
 						className={cn("flex items-center gap-1.5", part.tone && TONE_TEXT[part.tone])}
 					>
-						<span aria-hidden="true" className={cn("size-2 shrink-0 rounded-[2px]", part.fill)} />
+						<span aria-hidden="true" className={cn("size-2 shrink-0 rounded-xs", part.fill)} />
 						{part.label}
 					</li>
 				))}
@@ -175,7 +175,7 @@ export function DayBars({
 						{d.known !== false && (
 							<div
 								className={cn(
-									"w-full rounded-t-[2px]",
+									"w-full rounded-t-xs",
 									d.value > 0 ? cn(TONE_FILL[d.tone ?? "ok"], "opacity-75") : "bg-hairline",
 								)}
 								// An empty day keeps a stub, so the days still read as a row.

@@ -18,7 +18,7 @@ export const SCREEN_FRAME = "rounded-[14px] border border-foreground/10 bg-frame
  * so it reads as set in. Content runs to its edges.
  */
 export const SCREEN_WELL =
-	"rounded-[10px] border border-hairline bg-well shadow-[0_1px_2px_0_oklch(0_0_0/10%)]";
+	"rounded-lg border border-hairline bg-well shadow-[0_1px_2px_0_oklch(0_0_0/10%)]";
 
 /** Rows split by hairlines, inside a well. */
 export const ROWS = "divide-y divide-hairline";

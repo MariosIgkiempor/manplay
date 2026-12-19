@@ -91,7 +91,7 @@ export function FilesSourcePicker({
 	const library = useLibraryRoot().data;
 	const current = targets.find((t) => t.id === target);
 	const icon = (
-		<BrandIcon brand={current ? brandOf(current) : "library"} className="size-4 rounded-[4px]" />
+		<BrandIcon brand={current ? brandOf(current) : "library"} className="size-4 rounded" />
 	);
 	const name = current ? targetShortName(current) : "Library";
 	if (targets.length === 0) {
