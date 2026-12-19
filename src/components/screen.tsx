@@ -201,14 +201,11 @@ export function FieldRow({
 			)}
 		>
 			<div className="min-w-0">
-				<Label
-					htmlFor={htmlFor}
-					className="block font-medium text-[0.84375rem] max-sm:text-[0.90625rem]"
-				>
+				<Label htmlFor={htmlFor} className="block font-medium text-sm">
 					{label}
 				</Label>
 				{description && (
-					<div className="mt-0.5 max-w-prose text-pretty text-[0.78125rem] text-muted-foreground leading-relaxed">
+					<div className="mt-0.5 max-w-prose text-pretty text-muted-foreground text-xs leading-relaxed">
 						{description}
 					</div>
 				)}
