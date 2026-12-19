@@ -37,18 +37,53 @@ pub struct QueuedSong {
 /// Names a place in the queue, so a song that is in it twice is told apart.
 pub type Key = u64;
 
+/// What happens when a song ends: the queue goes on and stops after its last song, starts over
+/// after it, or the song plays again (`Repeat` in `audio-engine.ts`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Repeat {
+    #[default]
+    Off,
+    All,
+    One,
+}
+
+/// Why the player leaves a song: it finished by itself, or someone pressed Next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Ended,
+    Pressed,
+}
+
+/// The position played after `index` in a queue of `length`, or none when the queue stops
+/// there. Repeat one plays the song again only when it ends by itself; Next still goes on. The
+/// same rule as `nextIndex` in `audio-engine.ts`.
+fn next_index(length: usize, index: usize, repeat: Repeat, step: Step) -> Option<usize> {
+    if index >= length {
+        return None;
+    }
+    if repeat == Repeat::One && step == Step::Ended {
+        return Some(index);
+    }
+    if index + 1 < length {
+        return Some(index + 1);
+    }
+    (repeat == Repeat::All).then_some(0)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 struct Entry {
     key: Key,
     song: QueuedSong,
 }
 
-/// The songs to play and which one is playing.
+/// The songs to play, which one is playing, and what happens when it ends.
 #[derive(Debug, Default)]
 struct Queue {
     entries: Vec<Entry>,
     index: usize,
     last_key: Key,
+    repeat: Repeat,
 }
 
 impl Queue {
@@ -89,8 +124,28 @@ impl Queue {
         self.entries.get(self.index)
     }
 
+    /// The entry that plays when the current one ends by itself, readied ahead so it starts with
+    /// no gap. None when that is the same entry again: it is loaded again once it has ended.
     fn following(&self) -> Option<&Entry> {
-        self.entries.get(self.index + 1)
+        next_index(self.entries.len(), self.index, self.repeat, Step::Ended)
+            .filter(|&index| index != self.index)
+            .and_then(|index| self.entries.get(index))
+    }
+
+    /// Moves to the entry played after the current one. The same entry played again takes a new
+    /// key, as every song loaded does. False when the queue stops here.
+    fn step(&mut self, step: Step) -> bool {
+        let Some(index) = next_index(self.entries.len(), self.index, self.repeat, step) else {
+            return false;
+        };
+        if index == self.index {
+            self.last_key += 1;
+            let key = self.last_key;
+            if let Some(entry) = self.entries.get_mut(index) {
+                entry.key = key;
+            }
+        }
+        self.go_to(index)
     }
 
     fn go_to(&mut self, index: usize) -> bool {
@@ -109,6 +164,7 @@ impl Queue {
             .is_some_and(|index| self.go_to(index))
     }
 
+    /// Lets go of the songs; the repeat setting stays, it is not the queue's.
     fn clear(&mut self) {
         self.entries.clear();
         self.index = 0;
@@ -128,6 +184,7 @@ pub struct PlayerState {
     error: Option<String>,
     /// Changes each time another song (or the same one again) is loaded.
     key: Option<Key>,
+    repeat: Repeat,
 }
 
 #[derive(Default)]
@@ -152,6 +209,7 @@ impl Player {
             state.queue = queue.entries.iter().map(|e| e.song.id).collect();
             state.index = queue.index;
             state.key = queue.current().map(|e| e.key);
+            state.repeat = queue.repeat;
             state.clone()
         };
         let _ = app.emit("player-state", state);
@@ -187,7 +245,7 @@ mod native {
     use tauri::Manager;
 
     use super::{
-        AppHandle, Entry, Error, FileState, Key, Player, RESTART_AFTER, Seconds, address,
+        AppHandle, Entry, Error, FileState, Key, Player, RESTART_AFTER, Seconds, Step, address,
     };
     use crate::{AppState, device};
 
@@ -327,11 +385,17 @@ mod native {
     }
 
     pub async fn next(app: &AppHandle) -> Result<(), Error> {
+        advance(app, Step::Pressed).await.map(|_| ())
+    }
+
+    /// Plays the song after the current one. False when the queue stops here.
+    async fn advance(app: &AppHandle, step: Step) -> Result<bool, Error> {
         let player = app.state::<Player>();
-        if player.with_queue(|q| q.go_to(q.index + 1))? {
+        let moved = player.with_queue(|q| q.step(step))?;
+        if moved {
             load(app, 0.0, true).await?;
         }
-        Ok(())
+        Ok(moved)
     }
 
     pub async fn previous(app: &AppHandle) -> Result<(), Error> {
@@ -384,10 +448,10 @@ mod native {
                 }
                 Ok(())
             }
-            // The next song was not ready in time: it is loaded now.
+            // The next song was not ready in time, or it is this one again: it is loaded now.
             Kind::Ended if about_current => {
-                if player.with_queue(|q| q.following().is_some())? {
-                    next(app).await
+                if advance(app, Step::Ended).await? {
+                    Ok(())
                 } else {
                     clear(app).await
                 }
@@ -504,6 +568,18 @@ pub async fn player_seek(to: Seconds) -> Result<(), Error> {
     native::seek(to).await
 }
 
+/// What happens when a song ends, from now on; the song readied ahead changes with it.
+#[tauri::command]
+pub async fn player_set_repeat(
+    app: AppHandle,
+    player: State<'_, Player>,
+    repeat: Repeat,
+) -> Result<(), Error> {
+    player.with_queue(|q| q.repeat = repeat)?;
+    native::ready_next(&app);
+    player.change(&app, |_| {})
+}
+
 /// How the player stands, for a page that was just opened.
 #[tauri::command]
 pub async fn player_state(player: State<'_, Player>) -> Result<PlayerState, Error> {
@@ -565,6 +641,82 @@ mod tests {
         assert_eq!(queue.index, 1);
         queue.clear();
         assert!(queue.current().is_none());
+    }
+
+    #[test]
+    fn what_plays_after_a_song() {
+        use Repeat::{All, Off, One};
+        use Step::{Ended, Pressed};
+        // (length, index, repeat, step, what plays next): the same table as `audio-engine.test.ts`.
+        for (length, index, repeat, step, want) in [
+            (3, 0, Off, Ended, Some(1)),
+            (3, 2, Off, Ended, None),
+            (3, 2, Off, Pressed, None),
+            (3, 2, All, Ended, Some(0)),
+            (3, 2, All, Pressed, Some(0)),
+            (1, 0, All, Ended, Some(0)),
+            (3, 1, One, Ended, Some(1)),
+            (3, 1, One, Pressed, Some(2)),
+            (3, 2, One, Pressed, None),
+            (0, 0, All, Ended, None),
+            (2, 5, All, Ended, None),
+        ] {
+            assert_eq!(
+                next_index(length, index, repeat, step),
+                want,
+                "{length} songs, at {index}, {repeat:?}, {step:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn repeat_all_readies_the_first_song_after_the_last() {
+        let mut queue = playing(&[1, 2], 1);
+        assert!(queue.following().is_none());
+        queue.repeat = Repeat::All;
+        let first = queue.entries.first().expect("first").key;
+        assert_eq!(queue.following().map(|e| e.key), Some(first));
+        assert!(queue.advanced_to(first));
+        assert_eq!(queue.index, 0);
+    }
+
+    #[test]
+    fn a_song_played_again_is_loaded_again_with_a_new_key() {
+        for (ids, repeat) in [(&[1, 2][..], Repeat::One), (&[1][..], Repeat::All)] {
+            let mut queue = playing(ids, 0);
+            queue.repeat = repeat;
+            // Nothing is readied ahead: the player says the song ended, and it is loaded again.
+            assert!(queue.following().is_none());
+            let key = queue.current().expect("playing").key;
+            assert!(queue.step(Step::Ended));
+            assert_eq!(queue.index, 0);
+            assert_ne!(queue.current().expect("playing").key, key);
+        }
+    }
+
+    #[test]
+    fn next_goes_on_under_repeat_one_and_the_queue_stops_without_repeat() {
+        let mut queue = playing(&[1, 2], 0);
+        queue.repeat = Repeat::One;
+        assert!(queue.step(Step::Pressed));
+        assert_eq!(queue.index, 1);
+        queue.repeat = Repeat::Off;
+        assert!(!queue.step(Step::Ended));
+        assert_eq!(queue.index, 1);
+        queue.clear();
+        assert!(!queue.step(Step::Pressed));
+    }
+
+    #[test]
+    fn repeat_is_told_to_the_page_by_name() {
+        let state = PlayerState {
+            repeat: Repeat::All,
+            ..PlayerState::default()
+        };
+        let json = serde_json::to_value(&state).expect("json");
+        assert_eq!(json["repeat"], "all");
+        let one: Repeat = serde_json::from_str("\"one\"").expect("one");
+        assert_eq!(one, Repeat::One);
     }
 
     #[test]

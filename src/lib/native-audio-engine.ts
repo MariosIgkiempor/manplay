@@ -4,7 +4,7 @@ import {
 	type AudioEngine,
 	describeError,
 	EngineStore,
-	NOTHING_LOADED,
+	type Repeat,
 	type Seconds,
 } from "#/lib/audio-engine.ts";
 
@@ -100,6 +100,11 @@ export class NativeAudioEngine implements AudioEngine {
 		// Nothing to set.
 	}
 
+	setRepeat(repeat: Repeat): void {
+		this.store.change({ repeat });
+		this.ask(systemPlayer.setRepeat(repeat));
+	}
+
 	setStartPoint(pick: StartPoint | null): void {
 		this.startPoint = pick;
 	}
@@ -170,13 +175,13 @@ export class NativeAudioEngine implements AudioEngine {
 		const movedOn = this.asked === null && this.key !== null && state.key !== this.key;
 		this.key = state.key;
 		if (current === null) {
-			this.store.change(NOTHING_LOADED);
+			this.store.unload({ repeat: state.repeat });
 			this.place(0);
 			return;
 		}
 		this.place(state.position);
-		const { index, playing, duration, error } = state;
-		this.store.change({ queue, index, playing, duration, error });
+		const { index, playing, duration, error, repeat } = state;
+		this.store.change({ queue, index, playing, duration, error, repeat });
 		const track = queue[index];
 		// The player went on to another song by itself: it starts where the page wants it to.
 		if (movedOn && track !== undefined && this.startPoint !== null) {

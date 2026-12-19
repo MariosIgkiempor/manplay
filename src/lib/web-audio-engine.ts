@@ -4,9 +4,11 @@ import {
 	type AudioEngine,
 	describeError,
 	EngineStore,
-	NOTHING_LOADED,
+	nextIndex,
 	RESTART_THRESHOLD_SECONDS,
+	type Repeat,
 	type Seconds,
+	type Step,
 } from "#/lib/audio-engine.ts";
 
 /** Plays songs in the page, with an `<audio>` element: how a computer plays them. */
@@ -78,7 +80,7 @@ export class WebAudioEngine implements AudioEngine {
 	}
 
 	next(): void {
-		this.goTo(this.store.getState().index + 1);
+		this.step("pressed");
 	}
 
 	previous(): void {
@@ -95,6 +97,11 @@ export class WebAudioEngine implements AudioEngine {
 
 	setVolume(volume: number): void {
 		this.audio.volume = volume;
+	}
+
+	setRepeat(repeat: Repeat): void {
+		this.store.change({ repeat });
+		this.prefetchNext();
 	}
 
 	setStartPoint(pick: StartPoint | null): void {
@@ -117,6 +124,24 @@ export class WebAudioEngine implements AudioEngine {
 			this.open(true);
 			this.prefetchNext();
 		}
+	}
+
+	/** Leaves the playing song for the one `nextIndex` gives; false when the queue stops here. */
+	private step(step: Step): boolean {
+		const { queue, index, repeat } = this.store.getState();
+		const to = nextIndex(queue.length, index, repeat, step);
+		if (to === null) {
+			return false;
+		}
+		if (to === index) {
+			// The same song again: it is loaded already, so it starts over where songs start.
+			this.audio.currentTime = 0;
+			this.startAtPick();
+			this.resume();
+		} else {
+			this.goTo(to);
+		}
+		return true;
 	}
 
 	private open(play: boolean): void {
@@ -145,16 +170,22 @@ export class WebAudioEngine implements AudioEngine {
 
 	/** The next song, when it is streamed, comes down while this one plays, so it starts at once. */
 	private prefetchNext(): void {
-		const { queue, index } = this.store.getState();
-		const following = queue[index + 1];
+		const { queue, index, repeat } = this.store.getState();
+		const at = nextIndex(queue.length, index, repeat, "ended");
+		const following = at === null || at === index ? undefined : queue[at];
 		if (following?.fileState === "streamed") {
 			streamPrefetch(following.id).catch(() => undefined);
 		}
 	}
 
 	private loaded(): void {
+		this.store.change({ duration: this.audio.duration });
+		this.startAtPick();
+	}
+
+	/** Moves to where the page wants the loaded song to start, once it has said. */
+	private startAtPick(): void {
 		const { audio } = this;
-		this.store.change({ duration: audio.duration });
 		const track = this.store.current();
 		if (track === null || this.startPoint === null) {
 			return;
@@ -170,13 +201,10 @@ export class WebAudioEngine implements AudioEngine {
 	}
 
 	private ended(): void {
-		const { queue, index } = this.store.getState();
-		if (index + 1 < queue.length) {
-			this.next();
-		} else {
+		if (!this.step("ended")) {
 			// The queue has run out: nothing is loaded any more, so the player bar can go.
 			const { duration, error } = this.store.getState();
-			this.store.change({ ...NOTHING_LOADED, duration, error });
+			this.store.unload({ duration, error });
 		}
 	}
 

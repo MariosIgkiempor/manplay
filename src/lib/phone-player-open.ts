@@ -1,7 +1,10 @@
 import { useSyncExternalStore } from "react";
 
-/** What the full player shows over its controls: the song's cover, or its grid and cue editor. */
-export type PhonePlayerView = "cover" | "deck";
+/**
+ * What the full player shows over its controls: the song's cover, its grid and cue editor, or
+ * the songs waiting after it.
+ */
+export type PhonePlayerView = "cover" | "deck" | "queue";
 
 interface PhonePlayer {
 	open: boolean;

@@ -1,6 +1,7 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useDetail, useDetailNav } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
+import { nextRepeat } from "#/lib/audio-engine.ts";
 import { revealTrack } from "#/lib/reveal-playing.ts";
 import { useShortcut } from "#/lib/use-shortcuts.ts";
 import { setWaveformShown, useWaveformShown } from "#/lib/use-waveform-shown.ts";
@@ -23,12 +24,15 @@ function usePageKeys() {
 	);
 }
 
-/** Stepping through the queue and skipping within the song. */
+/** Stepping through the queue, how it plays, and skipping within the song. */
 function usePlayerKeys() {
 	const player = usePlayer();
 	const go = useDetailNav();
 	useShortcut("playerNext", player.next);
 	useShortcut("playerPrev", player.prev);
+	useShortcut("shuffle", () => player.setShuffle(!player.shuffle));
+	useShortcut("repeat", () => player.setRepeat(nextRepeat(player.repeat)));
+	useShortcut("mute", player.toggleMute);
 	useShortcut("seekBack", () => player.seek(Math.max(0, player.getTime() - SKIP_SECONDS)));
 	useShortcut("seekForward", () =>
 		player.seek(Math.min(player.duration, player.getTime() + SKIP_SECONDS)),

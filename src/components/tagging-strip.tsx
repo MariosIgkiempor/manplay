@@ -7,6 +7,7 @@ import { TagKeyCard, useTagList } from "#/components/tag-key-settings.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import { type Tag, type Track, trackCues } from "#/lib/api.ts";
+import { nextIndex } from "#/lib/audio-engine.ts";
 import { cuesKey, useTracks } from "#/lib/queries.ts";
 import { chordLabel, chordParts } from "#/lib/shortcuts.ts";
 import { tagLeaf } from "#/lib/tag-tree.ts";
@@ -260,7 +261,12 @@ export function TaggingStrip() {
 	}
 	const fresh = tracks.data?.find((t) => t.id === player.current?.id) ?? player.current;
 	return (
-		<Session session={session} next={player.queue[player.index + 1]}>
+		<Session
+			session={session}
+			next={
+				player.queue[nextIndex(player.queue.length, player.index, player.repeat, "ended") ?? -1]
+			}
+		>
 			<TaggingBar track={fresh} progress={progress} />
 		</Session>
 	);

@@ -3,6 +3,43 @@ import type { Track } from "#/lib/api.ts";
 
 export type Seconds = number;
 
+/**
+ * What happens when a song ends: the queue goes on and stops after its last song, starts over
+ * after it, or the song plays again. In the order the repeat button goes through them.
+ */
+export const REPEATS = ["off", "all", "one"] as const;
+
+export type Repeat = (typeof REPEATS)[number];
+
+/** The repeat setting the button goes to from `repeat`. */
+export const nextRepeat = (repeat: Repeat): Repeat =>
+	REPEATS[(REPEATS.indexOf(repeat) + 1) % REPEATS.length] ?? "off";
+
+/** Why the player leaves a song: it finished by itself, or someone pressed Next. */
+export type Step = "ended" | "pressed";
+
+/**
+ * The position played after `index` in a queue of `length`, or null when the queue stops there.
+ * Repeat one plays the song again only when it ends by itself; Next still goes on.
+ */
+export function nextIndex(
+	length: number,
+	index: number,
+	repeat: Repeat,
+	step: Step,
+): number | null {
+	if (index < 0 || index >= length) {
+		return null;
+	}
+	if (repeat === "one" && step === "ended") {
+		return index;
+	}
+	if (index + 1 < length) {
+		return index + 1;
+	}
+	return repeat === "all" ? 0 : null;
+}
+
 /** How the player stands, leaving out the position, which changes all the time. */
 export interface EngineState {
 	queue: readonly Track[];
@@ -10,6 +47,7 @@ export interface EngineState {
 	playing: boolean;
 	duration: Seconds;
 	error: string | null;
+	repeat: Repeat;
 }
 
 export const NOTHING_LOADED: EngineState = {
@@ -18,6 +56,7 @@ export const NOTHING_LOADED: EngineState = {
 	playing: false,
 	duration: 0,
 	error: null,
+	repeat: "off",
 };
 
 /** Going back this far into a song starts it again instead of going to the one before. */
@@ -40,6 +79,7 @@ export interface AudioEngine {
 	previous(): void;
 	seek(to: Seconds): void;
 	setVolume(volume: number): void;
+	setRepeat(repeat: Repeat): void;
 	setStartPoint(pick: StartPoint | null): void;
 	/** The position right now; read every frame by the waveform. */
 	getTime(): Seconds;
@@ -74,6 +114,11 @@ export class EngineStore {
 	change(part: Partial<EngineState>): void {
 		this.state = { ...this.state, ...part };
 		this.tell();
+	}
+
+	/** Nothing is loaded any more; the repeat setting stays, it is not the queue's. */
+	unload(part: Partial<EngineState> = {}): void {
+		this.change({ ...NOTHING_LOADED, repeat: this.state.repeat, ...part });
 	}
 
 	report(time: Seconds): void {

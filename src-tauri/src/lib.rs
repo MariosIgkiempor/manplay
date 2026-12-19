@@ -8762,6 +8762,7 @@ pub fn run() {
             player::player_resume,
             player::player_pause,
             player::player_seek,
+            player::player_set_repeat,
             player::player_state,
             phone_pick_drive,
             phone_forget_drive,

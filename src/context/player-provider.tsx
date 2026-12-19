@@ -3,6 +3,7 @@ import {
 	useCallback,
 	useEffect,
 	useMemo,
+	useRef,
 	useState,
 	useSyncExternalStore,
 } from "react";
@@ -13,29 +14,107 @@ import {
 	usePlayer,
 } from "#/context/player-context.ts";
 import type { Track } from "#/lib/api.ts";
-import type { AudioEngine } from "#/lib/audio-engine.ts";
+import { type AudioEngine, nextIndex, type Repeat } from "#/lib/audio-engine.ts";
 import { NativeAudioEngine } from "#/lib/native-audio-engine.ts";
+import {
+	type PlayerSettings,
+	readPlayerSettings,
+	savePlayerSetting,
+} from "#/lib/player-settings.ts";
 import { useDevice } from "#/lib/queries.ts";
-import { withAdded, withNext } from "#/lib/queue.ts";
+import {
+	moved,
+	type Placed,
+	removedAt,
+	shuffled,
+	unshuffled,
+	withAdded,
+	withNext,
+	withoutUpcoming,
+} from "#/lib/queue.ts";
 import { useMediaSession } from "#/lib/use-media-session.ts";
 import { WebAudioEngine } from "#/lib/web-audio-engine.ts";
 
-const INITIAL_VOLUME = 0.9;
-
-function EngineProvider({ engine, children }: { engine: AudioEngine; children: ReactNode }) {
+function EngineProvider({
+	engine,
+	settings,
+	children,
+}: {
+	engine: AudioEngine;
+	/** How the player was left, read once when the engine was made. */
+	settings: PlayerSettings;
+	children: ReactNode;
+}) {
 	const state = useSyncExternalStore(engine.subscribe, engine.getState, engine.getState);
 	const time = useSyncExternalStore(
 		engine.subscribe,
 		engine.getReportedTime,
 		engine.getReportedTime,
 	);
-	const [volume, setVolumeState] = useState(INITIAL_VOLUME);
+	const [volume, setVolumeState] = useState(settings.volume);
+	const [muted, setMuted] = useState(settings.muted);
+	const [shuffle, setShuffleState] = useState(settings.shuffle);
+	/** The queue as it was before shuffle mixed it, to put it back; null when not shuffled. */
+	const source = useRef<readonly Track[] | null>(null);
 	const current = state.queue[state.index] ?? null;
 
 	const setVolume = useCallback(
 		(next: number) => {
 			engine.setVolume(next);
 			setVolumeState(next);
+			setMuted(false);
+			savePlayerSetting("volume", next);
+			savePlayerSetting("muted", false);
+		},
+		[engine],
+	);
+
+	const toggleMute = useCallback(() => {
+		const next = !muted;
+		engine.setVolume(next ? 0 : volume);
+		setMuted(next);
+		savePlayerSetting("muted", next);
+	}, [engine, muted, volume]);
+
+	const play = useCallback(
+		(queue: readonly Track[], index: number) => {
+			source.current = shuffle ? queue : null;
+			const shown = shuffle ? shuffled(queue, index, Math.random) : { queue, index };
+			engine.play(shown.queue, shown.index);
+		},
+		[engine, shuffle],
+	);
+
+	const setShuffle = useCallback(
+		(on: boolean) => {
+			setShuffleState(on);
+			savePlayerSetting("shuffle", on);
+			const { queue, index } = engine.getState();
+			if (queue[index] === undefined) {
+				source.current = null;
+				return;
+			}
+			if (on) {
+				source.current = queue;
+				const mixed = shuffled(queue, index, Math.random);
+				engine.setQueue(mixed.queue, mixed.index);
+			} else if (source.current !== null) {
+				const back = unshuffled(queue, index, source.current);
+				source.current = null;
+				engine.setQueue(back.queue, back.index);
+			}
+		},
+		[engine],
+	);
+
+	/** Changes the queue around the playing song with `edit`. */
+	const edit = useCallback(
+		(change: (queue: readonly Track[], index: number) => Placed<Track>) => {
+			const { queue, index } = engine.getState();
+			if (queue[index] !== undefined) {
+				const next = change(queue, index);
+				engine.setQueue(next.queue, next.index);
+			}
 		},
 		[engine],
 	);
@@ -45,20 +124,30 @@ function EngineProvider({ engine, children }: { engine: AudioEngine; children: R
 		(songs: readonly Track[], place: typeof withNext) => {
 			const { queue, index } = engine.getState();
 			if (queue[index] === undefined) {
-				engine.play(songs, 0);
+				play(songs, 0);
 			} else {
 				engine.setQueue(place(queue, index, songs), index);
 			}
 		},
-		[engine],
+		[engine, play],
 	);
 
 	const controls = useMemo(
 		() => ({
-			play: (queue: readonly Track[], index: number) => engine.play(queue, index),
+			play,
+			setShuffle,
 			load: (queue: readonly Track[], index: number) => engine.load(queue, index),
+			jumpTo: (index: number) => engine.play(engine.getState().queue, index),
 			playNext: (songs: readonly Track[]) => queueSongs(songs, withNext),
 			addToQueue: (songs: readonly Track[]) => queueSongs(songs, withAdded),
+			removeFromQueue: (at: number) => edit((queue, index) => removedAt(queue, index, at)),
+			moveInQueue: (from: number, to: number) =>
+				edit((queue, index) => moved(queue, index, from, to)),
+			clearUpcoming: () => edit(withoutUpcoming),
+			setRepeat: (repeat: Repeat) => {
+				engine.setRepeat(repeat);
+				savePlayerSetting("repeat", repeat);
+			},
 			toggle: () => (engine.getState().playing ? engine.pause() : engine.resume()),
 			next: () => engine.next(),
 			prev: () => engine.previous(),
@@ -67,12 +156,22 @@ function EngineProvider({ engine, children }: { engine: AudioEngine; children: R
 			setStartPoint: (pick: Parameters<AudioEngine["setStartPoint"]>[0]) =>
 				engine.setStartPoint(pick),
 		}),
-		[engine, queueSongs],
+		[engine, play, setShuffle, queueSongs, edit],
 	);
 
 	const value = useMemo<PlayerApi>(
-		() => ({ ...state, ...controls, current, volume, setVolume }),
-		[state, controls, current, volume, setVolume],
+		() => ({
+			...state,
+			...controls,
+			current,
+			hasNext: nextIndex(state.queue.length, state.index, state.repeat, "pressed") !== null,
+			volume,
+			setVolume,
+			muted,
+			toggleMute,
+			shuffle,
+		}),
+		[state, controls, current, volume, setVolume, muted, toggleMute, shuffle],
 	);
 
 	return (
@@ -91,20 +190,25 @@ function MediaKeys() {
 	return null;
 }
 
-/** Plays songs, with the engine this device has. */
+/** Plays songs, with the engine this device has, set as the player was left on this device. */
 export function PlayerProvider({ children }: { children: ReactNode }) {
 	const { player } = useDevice();
-	const [engine, setEngine] = useState<AudioEngine | null>(null);
+	const [made, setMade] = useState<{ engine: AudioEngine; settings: PlayerSettings } | null>(null);
 	useEffect(() => {
-		const made = player === "native" ? new NativeAudioEngine() : new WebAudioEngine(INITIAL_VOLUME);
-		setEngine(made);
-		return () => made.dispose();
+		const settings = readPlayerSettings();
+		const engine =
+			player === "native"
+				? new NativeAudioEngine()
+				: new WebAudioEngine(settings.muted ? 0 : settings.volume);
+		engine.setRepeat(settings.repeat);
+		setMade({ engine, settings });
+		return () => engine.dispose();
 	}, [player]);
-	if (engine === null) {
+	if (made === null) {
 		return null;
 	}
 	return (
-		<EngineProvider engine={engine}>
+		<EngineProvider {...made}>
 			{player === "page" && <MediaKeys />}
 			{children}
 		</EngineProvider>

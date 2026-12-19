@@ -178,6 +178,10 @@ export type AppShortcutId =
 	| "nextSong"
 	| "playerPrev"
 	| "playerNext"
+	| "shuffle"
+	| "repeat"
+	| "mute"
+	| "queue"
 	| "waveform"
 	| "addPlaying"
 	| "back"
@@ -319,6 +323,10 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
 	define("nextSong", "Anywhere", "app", "Next song in the side panel", ["BracketRight"]),
 	define("playerPrev", "Anywhere", "app", "Play the previous song", ["mod+ArrowLeft"]),
 	define("playerNext", "Anywhere", "app", "Play the next song", ["mod+ArrowRight"]),
+	define("shuffle", "Anywhere", "app", "Shuffle on or off", ["shift+KeyS"]),
+	define("repeat", "Anywhere", "app", "Repeat the queue, the song, or nothing", ["shift+KeyR"]),
+	define("mute", "Anywhere", "app", "Mute or unmute", ["KeyM"]),
+	define("queue", "Anywhere", "app", "Show what plays next", ["KeyQ"]),
 	define("waveform", "Anywhere", "app", "Show or hide the grid editor", ["KeyE"]),
 	define("addPlaying", "Anywhere", "app", "Add the playing song to a playlist or tag", ["KeyA"]),
 	define("revealPlaying", "Anywhere", "app", "Find the playing song in the list", ["KeyF"]),

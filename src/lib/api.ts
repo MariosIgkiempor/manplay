@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { REPEATS, type Repeat } from "#/lib/audio-engine.ts";
 import { convertFileSrc, invoke, listen } from "#/lib/backend.ts";
 import type { Cue, CueEdit } from "#/lib/cues.ts";
 import { pickPath } from "#/lib/file-picker.ts";
@@ -54,6 +55,7 @@ export const playerStateSchema = z.object({
 	error: z.string().nullable(),
 	/** Another value for each song loaded. */
 	key: int.nullable(),
+	repeat: z.enum(REPEATS),
 });
 
 export type SystemPlayerState = z.infer<typeof playerStateSchema>;
@@ -93,6 +95,9 @@ export const systemPlayer = {
 	},
 	seek: async (to: number) => {
 		await invoke("player_seek", { to });
+	},
+	setRepeat: async (repeat: Repeat) => {
+		await invoke("player_set_repeat", { repeat });
 	},
 	state: async (): Promise<SystemPlayerState> =>
 		playerStateSchema.parse(await invoke("player_state")),

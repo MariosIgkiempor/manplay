@@ -1,12 +1,25 @@
-import { AudioWaveform, Pause, Play, SkipBack, SkipForward, Volume2 } from "lucide-react";
+import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
+import {
+	AudioWaveform,
+	ListMusic,
+	Pause,
+	Play,
+	SkipBack,
+	SkipForward,
+	Volume2,
+	VolumeX,
+} from "lucide-react";
 import { type CSSProperties, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { AddToPlaylistMenu } from "#/components/add-to-playlist-menu.tsx";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ArtistLinks } from "#/components/artist-links.tsx";
 import { DeckEditor } from "#/components/grid-editor.tsx";
 import { Marquee } from "#/components/marquee.tsx";
+import { RepeatButton, ShuffleButton } from "#/components/player-modes.tsx";
 import { TaggingStrip } from "#/components/tagging-strip.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { GrowPopup } from "#/components/ui/popup.tsx";
+import { UpNext } from "#/components/up-next.tsx";
 import { WaveformSeek } from "#/components/waveform.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { usePlayer, usePlayerTime } from "#/context/player-context.ts";
@@ -169,7 +182,10 @@ function TimeLeft() {
 	);
 }
 
-/** Previous, play, the main cue when the song has one, next, and the big waveform's switch. */
+/**
+ * Shuffle, previous, play, the main cue when the song has one, next, repeat, and the big
+ * waveform's switch.
+ */
 function Transport({
 	mainCue,
 	waveform,
@@ -181,13 +197,13 @@ function Transport({
 }) {
 	const p = usePlayer();
 	const PlayIcon = p.playing ? Pause : Play;
-	const hasNext = p.index + 1 < p.queue.length;
 	const waveformHint = useShortcutHint(
 		"waveform",
 		waveform ? "Hide the grid editor" : "Show the grid editor",
 	);
 	return (
 		<div className="flex shrink-0 items-center gap-1">
+			<ShuffleButton />
 			<Button variant="ghost" size="icon" aria-label="Previous" onClick={p.prev}>
 				<SkipBack />
 			</Button>
@@ -195,9 +211,10 @@ function Transport({
 				<PlayIcon />
 			</Button>
 			{mainCue && <CueButton cue={mainCue} />}
-			<Button variant="ghost" size="icon" aria-label="Next" disabled={!hasNext} onClick={p.next}>
+			<Button variant="ghost" size="icon" aria-label="Next" disabled={!p.hasNext} onClick={p.next}>
 				<SkipForward />
 			</Button>
+			<RepeatButton />
 			<Button
 				variant="ghost"
 				size="icon"
@@ -310,7 +327,7 @@ export function PlayerBar() {
 						<Transport mainCue={mainCue} waveform={waveform} onWaveform={setWaveformShown} />
 						<SeekBar analysis={analysis} cues={cues} />
 						<TimeLeft />
-						<VolumeAndTempo track={shown} />
+						<VolumeAndTempo track={shown} open={open} />
 					</div>
 				</div>
 			</footer>
@@ -318,25 +335,67 @@ export function PlayerBar() {
 	);
 }
 
-/** The song's BPM and key, then the volume, at the bar's right end. */
-function VolumeAndTempo({ track }: { track: Track | null }) {
+/** The song's BPM and key, then the volume and what plays next, at the bar's right end. */
+function VolumeAndTempo({ track, open }: { track: Track | null; open: boolean }) {
 	const p = usePlayer();
+	const muteHint = useShortcutHint("mute", p.muted ? "Unmute" : "Mute");
+	const shownVolume = p.muted ? 0 : p.volume;
 	return (
-		<div className="flex shrink-0 items-center justify-end gap-2 pl-3">
+		<div className="flex shrink-0 items-center justify-end gap-1 pl-3">
 			{track && <TempoKey track={track} />}
-			<Volume2 className="size-4 text-muted-foreground" />
+			<Button
+				variant="ghost"
+				size="icon-sm"
+				aria-label="Mute"
+				aria-pressed={p.muted}
+				data-hint={muteHint}
+				className="text-muted-foreground"
+				onClick={p.toggleMute}
+			>
+				{p.muted ? <VolumeX /> : <Volume2 />}
+			</Button>
 			<input
 				type="range"
 				aria-label="Volume"
-				className="slider w-24"
-				style={{ "--fill": p.volume } as CSSProperties}
+				className="slider mr-1 w-24"
+				style={{ "--fill": shownVolume } as CSSProperties}
 				min={0}
 				max={1}
 				step={0.01}
-				value={p.volume}
+				value={shownVolume}
 				onChange={(e) => p.setVolume(Number(e.target.value))}
 			/>
+			<QueueButton open={open} />
 		</div>
+	);
+}
+
+/** What plays next, in a card that grows out of its button; Q opens it too. */
+function QueueButton({ open }: { open: boolean }) {
+	const [shown, setShown] = useState(false);
+	// The bar going away closes the card, so it does not open again with the next song.
+	if (shown && !open) {
+		setShown(false);
+	}
+	useShortcut("queue", () => setShown((was) => open && !was));
+	const hint = useShortcutHint("queue", "Up next");
+	return (
+		<Popover open={shown} onOpenChange={setShown}>
+			<PopoverTrigger
+				render={<Button variant="ghost" size="icon" />}
+				aria-label="Up next"
+				data-hint={hint}
+				className={shown ? "text-primary" : "text-muted-foreground"}
+			>
+				<ListMusic />
+			</PopoverTrigger>
+			{/* The card takes the focus, not its first button (Clear), so Enter clears nothing. */}
+			<GrowPopup overlap={32} side="top" align="end" initialFocus="content" className="w-96 p-1">
+				<div className="max-h-[min(32rem,calc(100dvh-12rem))] overflow-y-auto overscroll-contain py-1">
+					<UpNext />
+				</div>
+			</GrowPopup>
+		</Popover>
 	);
 }
 

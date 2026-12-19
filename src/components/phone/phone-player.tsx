@@ -7,8 +7,10 @@ import { DeckEditor } from "#/components/grid-editor.tsx";
 import { MoreButton } from "#/components/more-button.tsx";
 import { PhoneSheet, useSheetPresence } from "#/components/phone/phone-sheet.tsx";
 import { CueButton, SeekBar, useCurrentTrack } from "#/components/player-bar.tsx";
+import { RepeatButton, ShuffleButton } from "#/components/player-modes.tsx";
 import { TaggingStrip } from "#/components/tagging-strip.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { UpNext } from "#/components/up-next.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { usePlayer, usePlayerTime } from "#/context/player-context.ts";
@@ -58,13 +60,13 @@ function useSongSwipe(
 	if (player.index > 0) {
 		ways.push("right");
 	}
-	if (player.index + 1 < player.queue.length) {
+	if (player.hasNext) {
 		ways.push("left");
 	}
 	useSwipeAway(area, song, {
 		ways,
 		distance: PUSH_SONG,
-		go: (way) => (way === "left" ? player.next() : player.play(player.queue, player.index - 1)),
+		go: (way) => (way === "left" ? player.next() : player.jumpTo(player.index - 1)),
 		showing: `${player.index} ${player.current?.id}`,
 		enter: true,
 		waitMs: SONG_WAIT_MS,
@@ -127,7 +129,7 @@ function SmallPlayer({ track }: { track: Track }) {
 					variant="ghost"
 					className="size-11"
 					aria-label="Next"
-					disabled={player.index + 1 >= player.queue.length}
+					disabled={!player.hasNext}
 					onClick={player.next}
 				>
 					<SkipForward className="size-5" />
@@ -149,31 +151,37 @@ function Times() {
 	);
 }
 
+/** Shuffle at one end and repeat at the other, the song's own buttons between them. */
 function Transport({ track }: { track: Track }) {
 	const player = usePlayer();
 	const cue = useTrackCues(track.id).data?.find((c) => c.main);
+	const mode = "size-11 [&_svg:not([class*='size-'])]:size-5";
 	return (
-		<div className="flex items-center justify-center gap-4">
-			<Button variant="ghost" className="size-14" aria-label="Previous" onClick={player.prev}>
-				<SkipBack className="size-6" />
-			</Button>
-			<Button
-				className="size-16 rounded-full"
-				aria-label={player.playing ? "Pause" : "Play"}
-				onClick={player.toggle}
-			>
-				{player.playing ? <Pause className="size-7" /> : <Play className="size-7" />}
-			</Button>
-			{cue && <CueButton cue={cue} />}
-			<Button
-				variant="ghost"
-				className="size-14"
-				aria-label="Next"
-				disabled={player.index + 1 >= player.queue.length}
-				onClick={player.next}
-			>
-				<SkipForward className="size-6" />
-			</Button>
+		<div className="flex items-center justify-between">
+			<ShuffleButton className={mode} />
+			<div className="flex items-center gap-2">
+				<Button variant="ghost" className="size-14" aria-label="Previous" onClick={player.prev}>
+					<SkipBack className="size-6" />
+				</Button>
+				<Button
+					className="size-16 rounded-full"
+					aria-label={player.playing ? "Pause" : "Play"}
+					onClick={player.toggle}
+				>
+					{player.playing ? <Pause className="size-7" /> : <Play className="size-7" />}
+				</Button>
+				{cue && <CueButton cue={cue} />}
+				<Button
+					variant="ghost"
+					className="size-14"
+					aria-label="Next"
+					disabled={!player.hasNext}
+					onClick={player.next}
+				>
+					<SkipForward className="size-6" />
+				</Button>
+			</div>
+			<RepeatButton className={mode} />
 		</div>
 	);
 }
@@ -242,6 +250,7 @@ function FullPlayer({ track }: { track: Track }) {
 						items={[
 							{ value: "cover", label: "Cover" },
 							{ value: "deck", label: "Grid & cues" },
+							{ value: "queue", label: "Up next" },
 						]}
 					/>
 					<AddToPlaylistMenu tracks={[track]} label={track.title}>
@@ -260,7 +269,12 @@ function FullPlayer({ track }: { track: Track }) {
 					/>
 				)}
 				{/* The song, pushed aside for the next or the previous one: its cover, and its name. */}
-				<div ref={song} className={view === "deck" ? "shrink-0" : "flex min-h-0 flex-1 flex-col"}>
+				{view === "queue" && (
+					<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
+						<UpNext nowPlaying={false} />
+					</div>
+				)}
+				<div ref={song} className={view === "cover" ? "flex min-h-0 flex-1 flex-col" : "shrink-0"}>
 					{view === "cover" && <Cover track={track} />}
 					<div className="flex items-end justify-between gap-3 px-5 pt-4">
 						<div className="min-w-0">

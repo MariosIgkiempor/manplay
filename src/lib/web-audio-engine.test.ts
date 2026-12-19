@@ -103,6 +103,45 @@ describe("WebAudioEngine", () => {
 		expect(engine.getState()).toMatchObject({ queue: [], playing: false });
 	});
 
+	it("starts the queue over after its last song under repeat all", async () => {
+		const engine = new WebAudioEngine(1);
+		engine.setRepeat("all");
+		engine.play([song(1), song(2)], 0);
+		await settle();
+		audio.dispatchEvent(new Event("ended"));
+		await settle();
+		expect(engine.getState()).toMatchObject({ index: 1, playing: true });
+		audio.dispatchEvent(new Event("ended"));
+		await settle();
+		expect(engine.getState()).toMatchObject({ index: 0, playing: true });
+		expect(audio.src).toBe("url:/1.mp3");
+	});
+
+	it("plays the song again from its start under repeat one, and Next still goes on", async () => {
+		const engine = new WebAudioEngine(1);
+		engine.setStartPoint(() => 30);
+		engine.play([song(1), song(2)], 0);
+		engine.setRepeat("one");
+		await settle();
+		audio.currentTime = 190;
+		audio.dispatchEvent(new Event("ended"));
+		await settle();
+		expect(engine.getState()).toMatchObject({ index: 0, playing: true, repeat: "one" });
+		expect(audio.currentTime).toBe(30);
+		engine.next();
+		await settle();
+		expect(engine.getState().index).toBe(1);
+		expect(audio.src).toBe("url:/2.mp3");
+	});
+
+	it("brings the first song down ahead at the end of the queue under repeat all", () => {
+		const engine = new WebAudioEngine(1);
+		engine.play([song(1, "streamed"), song(2)], 1);
+		expect(streamPrefetch).not.toHaveBeenCalled();
+		engine.setRepeat("all");
+		expect(streamPrefetch).toHaveBeenCalledWith(1);
+	});
+
 	it.each([
 		{ index: 0, error: "Could not play this file" },
 		{ index: 1, error: "Could not stream this song: the Remote Library may be out of reach" },

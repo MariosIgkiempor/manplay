@@ -90,7 +90,14 @@ export interface ChipDrag {
 	name: string;
 }
 
-export type DragPayload = SongsDrag | SidebarItemDrag | ChipDrag;
+/** A song waiting in the play queue, moved to another place in it. */
+export interface QueueDrag {
+	type: "queue";
+	/** Its place in the queue and its id (`queueKey`), so a queue that changed meanwhile is told. */
+	key: string;
+}
+
+export type DragPayload = SongsDrag | SidebarItemDrag | ChipDrag | QueueDrag;
 
 /** True for what a folded group or tag opens up for when it rests on it: songs, or a tag. */
 export const opensFolds = (payload: DragPayload) =>
@@ -98,7 +105,7 @@ export const opensFolds = (payload: DragPayload) =>
 
 /** True for a sidebar item being moved. */
 export const isSidebarItem = (payload: DragPayload): payload is SidebarItemDrag =>
-	payload.type !== "songs" && payload.type !== "chip";
+	payload.type !== "songs" && payload.type !== "chip" && payload.type !== "queue";
 
 /** Where on a target a drop would go: beside it in its list, or inside it. */
 export type DropSide = Side | "into";

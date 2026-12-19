@@ -9,6 +9,7 @@ const player = vi.hoisted(() => ({
 	resume: vi.fn(),
 	pause: vi.fn(),
 	seek: vi.fn(),
+	setRepeat: vi.fn(),
 	state: vi.fn(),
 	onState: vi.fn(),
 }));
@@ -28,6 +29,7 @@ const heard = (part: Partial<SystemPlayerState>): SystemPlayerState => ({
 	position: 0,
 	duration: 200,
 	error: null,
+	repeat: "off",
 	...part,
 });
 
@@ -99,6 +101,34 @@ describe("NativeAudioEngine", () => {
 		tell(heard({ index: 1, key: 2 }));
 		await settle();
 		expect(player.seek).toHaveBeenCalledWith(20);
+		engine.dispose();
+	});
+
+	it("asks the system's player to repeat, and starts a song played again where the page wants it", async () => {
+		const engine = new NativeAudioEngine();
+		engine.setStartPoint(() => 15);
+		engine.play(QUEUE, 0);
+		await settle();
+		engine.setRepeat("one");
+		expect(player.setRepeat).toHaveBeenCalledWith("one");
+		expect(engine.getState().repeat).toBe("one");
+		tell(heard({ key: 1, repeat: "one" }));
+		await settle();
+		// The song ended and was loaded again: the same place in the queue, a new key.
+		tell(heard({ key: 2, repeat: "one" }));
+		await settle();
+		expect(player.seek).toHaveBeenCalledWith(15);
+		expect(engine.getState()).toMatchObject({ index: 0, repeat: "one" });
+		engine.dispose();
+	});
+
+	it("keeps the repeat setting the system's player has once its queue runs out", async () => {
+		const engine = new NativeAudioEngine();
+		engine.play(QUEUE, 2);
+		await settle();
+		tell(heard({ queue: [], index: 0, key: null, playing: false, repeat: "all" }));
+		await settle();
+		expect(engine.getState()).toMatchObject({ queue: [], repeat: "all" });
 		engine.dispose();
 	});
 
