@@ -22,6 +22,7 @@ import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
 import { EmptyLine, EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { CollectionHeader, Cover, PageHeader } from "#/components/page-header.tsx";
 import { PanelHeader } from "#/components/panel-header.tsx";
+import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { PhoneLink } from "#/components/phone/phone-rows.tsx";
 import { Group, Screen } from "#/components/screen.tsx";
 import { SearchField } from "#/components/search-field.tsx";
@@ -42,6 +43,7 @@ import { foldText } from "#/lib/compare-text.ts";
 import { duration } from "#/lib/format.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
+import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { freeName, moveTargets, playlistTree, usbAsTracks, within } from "#/lib/usb-library.ts";
@@ -232,19 +234,39 @@ export function UsbBrowser({
 	);
 }
 
-/**
- * New playlist or folder at the top level, from the + by the column's heading, or from a `row` of
- * its own at the end of a phone's list.
- */
-function NewMenu({
-	disabled,
-	onCreate,
-	row = false,
-}: {
+interface NewMenuProps {
 	disabled: boolean;
 	onCreate: (folder: boolean) => void;
-	row?: boolean;
-}) {
+}
+
+/** New playlist or folder at the top level, from a row of its own at the end of a phone's list. */
+function NewRow({ disabled, onCreate }: NewMenuProps) {
+	return (
+		<button
+			type="button"
+			disabled={disabled}
+			aria-haspopup="menu"
+			onClick={() =>
+				openPhoneMenu({
+					kind: "entries",
+					name: "New playlist or folder",
+					head: <SheetHead title="New" />,
+					entries: [
+						{ label: "Playlist", icon: <ListPlus />, onSelect: () => onCreate(false) },
+						{ label: "Folder", icon: <FolderPlus />, onSelect: () => onCreate(true) },
+					],
+				})
+			}
+			className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-primary text-sm outline-none focus-visible:bg-muted/50 active:bg-muted/50 disabled:opacity-40 [&_svg]:size-4"
+		>
+			<Plus />
+			New playlist or folder
+		</button>
+	);
+}
+
+/** New playlist or folder at the top level, from the + by the column's heading. */
+function NewMenu({ disabled, onCreate }: NewMenuProps) {
 	const item =
 		"flex cursor-default items-center gap-2.5 rounded-md px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-muted [&_svg]:size-4 [&_svg]:text-muted-foreground";
 	return (
@@ -253,15 +275,9 @@ function NewMenu({
 				disabled={disabled}
 				aria-label="New playlist or folder"
 				data-hint="New playlist or folder"
-				className={cn(
-					"outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40",
-					row
-						? "flex min-h-12 w-full items-center gap-3 px-4 text-left text-primary text-sm active:bg-muted/50 [&_svg]:size-4"
-						: "grid size-5 place-items-center rounded text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground data-[open]:bg-foreground/[0.06] [&_svg]:size-3.5",
-				)}
+				className="grid size-5 place-items-center rounded text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40 data-[open]:bg-foreground/[0.06] [&_svg]:size-3.5"
 			>
 				<Plus />
-				{row && "New playlist or folder"}
 			</MenuTrigger>
 			<MenuPopup sideOffset={4} align="end" className="card-surface w-44 p-1 outline-none">
 				<MenuItem
@@ -649,11 +665,7 @@ export function PhoneDrivePlaylists({
 	format: UsbLibraryFormat | undefined;
 	editable: boolean;
 }) {
-	const { edit, actions, renaming, onRenamed, question } = usePlaylistEdits({
-		mount,
-		library,
-		editable,
-	});
+	const { edit, actions, question } = usePlaylistEdits({ mount, library, editable });
 	const tree = useMemo(() => playlistTree(library.playlists), [library.playlists]);
 	const moveRows = useListMotion();
 	const songsOf = (playlist: DrivePlaylist) =>
@@ -677,20 +689,10 @@ export function PhoneDrivePlaylists({
 					{tree.map(({ playlist: p, depth }) => (
 						<RowMenu key={p.id} label={p.name} items={menuFor(p, actions)}>
 							<div style={{ paddingLeft: `${depth * 1.25}rem` }}>
-								{renaming === p.id || p.isFolder ? (
+								{p.isFolder ? (
 									<div className="flex min-h-12 items-center gap-3 px-4 text-sm [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground">
-										{p.isFolder ? <Folder /> : <ListMusic />}
-										{renaming === p.id ? (
-											<InlineInput
-												initial={p.name}
-												label={`Rename ${p.name}`}
-												parse={nonBlank}
-												onCancel={() => onRenamed(p, null)}
-												onCommit={(name) => onRenamed(p, name)}
-											/>
-										) : (
-											<span className="min-w-0 truncate font-medium">{p.name}</span>
-										)}
+										<Folder />
+										<span className="min-w-0 truncate font-medium">{p.name}</span>
 									</div>
 								) : (
 									<PhoneLink
@@ -706,7 +708,7 @@ export function PhoneDrivePlaylists({
 				</div>
 				{tree.length === 0 && <EmptyLine>No playlists yet</EmptyLine>}
 				{editable && (
-					<NewMenu disabled={edit.isPending} onCreate={(folder) => actions.create(0, folder)} row />
+					<NewRow disabled={edit.isPending} onCreate={(folder) => actions.create(0, folder)} />
 				)}
 			</Group>
 			{question}

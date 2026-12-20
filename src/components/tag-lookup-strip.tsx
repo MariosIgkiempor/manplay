@@ -2,6 +2,7 @@ import { MenuItemIndicator, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@
 import { Check, ChevronsUpDown, Globe, Music, RefreshCw, X } from "lucide-react";
 import { useState } from "react";
 import { ErrorLine } from "#/components/page.tsx";
+import { SheetPicker } from "#/components/phone/sheet-picker.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
@@ -17,6 +18,7 @@ import {
 } from "#/lib/tag-lookup.ts";
 import { labelOf } from "#/lib/tag-preview.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import type { TagSuggestions } from "#/lib/use-tag-suggestions.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -84,16 +86,24 @@ function Close({ found, label }: { found: TagSuggestions; label: string }) {
 
 /** Shown until lookups are switched on: what is sent, and where. */
 function Consent({ found }: { found: TagSuggestions }) {
+	const phone = usePhoneLayout();
 	return (
 		<div className="space-y-2">
-			<Facts label="A lookup sends the song's title and first artist to MusicBrainz, and to Discogs if you saved a token. Nothing else leaves this computer. Switch it off in Settings.">
-				<Fact tone="sent">Title</Fact>
-				<Fact tone="sent">First artist</Fact>
-				<Fact tone="sent">Album, for covers</Fact>
-				<Fact>MusicBrainz · Discogs with a token</Fact>
-				<Fact tone="kept">Nothing else</Fact>
-				<Fact>Only songs you choose</Fact>
-			</Facts>
+			{phone ? (
+				<p className="text-muted-foreground">
+					A lookup sends the song's title and first artist to MusicBrainz, and to Discogs if you
+					saved a token. Nothing else leaves this phone. Switch it off in Settings.
+				</p>
+			) : (
+				<Facts label="A lookup sends the song's title and first artist to MusicBrainz, and to Discogs if you saved a token. Nothing else leaves this computer. Switch it off in Settings.">
+					<Fact tone="sent">Title</Fact>
+					<Fact tone="sent">First artist</Fact>
+					<Fact tone="sent">Album, for covers</Fact>
+					<Fact>MusicBrainz · Discogs with a token</Fact>
+					<Fact tone="kept">Nothing else</Fact>
+					<Fact>Only songs you choose</Fact>
+				</Facts>
+			)}
 			<div className="flex gap-2">
 				<Button size="sm" onClick={found.allow} {...tourTarget("lookup-allow")}>
 					Turn on and look up
@@ -406,6 +416,10 @@ function FoundCover({ release }: { release: ReleaseId }) {
 	);
 }
 
+function confidenceOf({ likely, confidence }: LookupCandidate): string {
+	return `${likely ? "Match" : "Unsure"} ${confidence}%`;
+}
+
 function Confidence({ candidate }: { candidate: LookupCandidate }) {
 	return (
 		<span
@@ -419,7 +433,7 @@ function Confidence({ candidate }: { candidate: LookupCandidate }) {
 					: "Not sure this is the same recording: check before using"
 			}
 		>
-			{candidate.likely ? "Match" : "Unsure"} {candidate.confidence}%
+			{confidenceOf(candidate)}
 		</span>
 	);
 }
@@ -441,6 +455,7 @@ function songOf(candidate: LookupCandidate): string {
  * the others, each with how sure it is.
  */
 function MatchChoice({ song, found }: { song: MatchedSong; found: TagSuggestions }) {
+	const phone = usePhoneLayout();
 	const { candidates } = song.outcome;
 	const chosen = found.using.chosen.get(song.path) ?? 0;
 	const current = candidates[chosen];
@@ -450,6 +465,31 @@ function MatchChoice({ song, found }: { song: MatchedSong; found: TagSuggestions
 	if (candidates.length < 2) {
 		return <span className="truncate">{releaseOf(current)}</span>;
 	}
+	const shown = (
+		<>
+			<span className="min-w-0 flex-1 truncate text-left">{releaseOf(current)}</span>
+			<span className="shrink-0 text-muted-foreground tabular-nums">
+				{chosen + 1} of {candidates.length}
+			</span>
+			<ChevronsUpDown className="size-3 shrink-0 text-muted-foreground" />
+		</>
+	);
+	if (phone) {
+		return (
+			<SheetPicker
+				label="Match"
+				value={String(chosen)}
+				options={candidates.map((candidate, index) => ({
+					value: String(index),
+					label: `${releaseOf(candidate)} · ${confidenceOf(candidate)}`,
+				}))}
+				onChange={(index) => found.choose(song.path, Number(index))}
+				className="flex h-11 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-input px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60 dark:bg-input/30"
+			>
+				{shown}
+			</SheetPicker>
+		);
+	}
 	return (
 		<MenuRoot>
 			<MenuTrigger
@@ -457,11 +497,7 @@ function MatchChoice({ song, found }: { song: MatchedSong; found: TagSuggestions
 				data-hint="Choose another match"
 				className="flex h-6 min-w-0 items-center gap-1.5 rounded-md border border-input bg-transparent pr-1.5 pl-2 text-xs outline-none transition-colors hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-[open]:bg-muted/50 motion-reduce:transition-none dark:bg-input/30"
 			>
-				<span className="min-w-0 flex-1 truncate text-left">{releaseOf(current)}</span>
-				<span className="shrink-0 text-muted-foreground tabular-nums">
-					{chosen + 1} of {candidates.length}
-				</span>
-				<ChevronsUpDown className="size-3 shrink-0 text-muted-foreground" />
+				{shown}
 			</MenuTrigger>
 			<MenuPopup
 				sideOffset={4}

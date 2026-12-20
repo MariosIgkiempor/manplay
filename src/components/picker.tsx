@@ -1,9 +1,8 @@
 import { MenuItemIndicator, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Check, ChevronsUpDown, type LucideIcon } from "lucide-react";
-import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
+import { SheetPicker } from "#/components/phone/sheet-picker.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
 import { pickerItem, pickerPopup, pickerTrigger } from "#/lib/menu-styles.ts";
-import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -42,27 +41,15 @@ export function Picker<T extends string>({
 	);
 	if (phone) {
 		return (
-			<button
-				type="button"
-				aria-label={label}
-				aria-haspopup="menu"
+			<SheetPicker
+				label={label}
+				value={value}
+				options={options.map((o) => ({ value: o.value, label: o.label, icon: <o.icon /> }))}
+				onChange={onChange}
 				className={cn(pickerTrigger, "h-11", className)}
-				onClick={() =>
-					openPhoneMenu({
-						kind: "entries",
-						name: label,
-						head: <SheetHead title={label} />,
-						entries: options.map((o) => ({
-							label: o.label,
-							icon: <o.icon />,
-							checked: o.value === value,
-							onSelect: () => onChange(o.value),
-						})),
-					})
-				}
 			>
 				{face}
-			</button>
+			</SheetPicker>
 		);
 	}
 	return (

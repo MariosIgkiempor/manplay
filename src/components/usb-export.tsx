@@ -19,6 +19,7 @@ import {
 } from "#/components/export-chooser.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
+import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ButtonGroup } from "#/components/ui/button-group.tsx";
 import { Fact, Facts, type FactTone } from "#/components/ui/facts.tsx";
@@ -57,10 +58,12 @@ import {
 import { formatBytes } from "#/lib/format.ts";
 import { baseName } from "#/lib/fs-path.ts";
 import { feel } from "#/lib/haptics.ts";
+import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { useDevice, useLibraryHome, useTracks } from "#/lib/queries.ts";
 import { trackHasTag } from "#/lib/tag-tree.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { exportSteps, outputProblems, outputResults } from "#/lib/usb-outputs.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
 import { USB_EXPORT_KEY, usbNextExportKey, useUsbDrives, useUsbLibrary } from "#/lib/use-usb.ts";
 import { cn } from "#/lib/utils.ts";
@@ -656,12 +659,16 @@ function confirmLabel(mode: UsbMode, diff: UsbDiff): string {
 	return mode === "add" ? "Export" : "Export and replace";
 }
 
+const MODE_MENU = "What happens on the drive";
+
 /**
  * Review, with a menu beside it choosing what happens to what is already on the drive. The
  * choice is saved for the drive with the export.
  */
 function ReviewSplitButton({ x }: { x: ExportState }) {
 	const busy = x.review.isPending;
+	const phone = usePhoneLayout();
+	const setMode = (usbMode: UsbMode) => x.setDraft({ ...x.selection, usbMode });
 	return (
 		<ButtonGroup>
 			<Button
@@ -671,63 +678,89 @@ function ReviewSplitButton({ x }: { x: ExportState }) {
 			>
 				{busy ? "Checking the drive…" : `Review ${plural(x.count, "playlist")}`}
 			</Button>
-			<MenuRoot>
-				<MenuTrigger
+			{phone ? (
+				<Button
+					aria-label={MODE_MENU}
+					aria-haspopup="menu"
 					disabled={busy}
-					render={
-						<Button aria-label="What happens on the drive" style={{ paddingInline: "0.5rem" }} />
+					style={{ paddingInline: "0.875rem" }}
+					onClick={() =>
+						openPhoneMenu({
+							kind: "entries",
+							name: MODE_MENU,
+							head: (
+								<SheetHead title={MODE_MENU}>
+									You see every change before anything is written.
+								</SheetHead>
+							),
+							entries: MODES.map((m) => ({
+								label: m.title,
+								icon: <m.icon />,
+								checked: m.value === x.selection.usbMode,
+								onSelect: () => setMode(m.value),
+							})),
+						})
 					}
 				>
 					<ChevronDown />
-				</MenuTrigger>
-				<MenuPopup
-					side="top"
-					align="end"
-					sideOffset={6}
-					className="card-surface w-80 p-1.5 outline-none"
-				>
-					<MenuRadioGroup
-						value={x.selection.usbMode}
-						onValueChange={(v: string) => x.setDraft({ ...x.selection, usbMode: v as UsbMode })}
+				</Button>
+			) : (
+				<MenuRoot>
+					<MenuTrigger
+						disabled={busy}
+						render={<Button aria-label={MODE_MENU} style={{ paddingInline: "0.5rem" }} />}
 					>
-						{MODES.map((m) => (
-							<MenuRadioItem
-								key={m.value}
-								value={m.value}
-								closeOnSelect
-								className="flex cursor-default items-start gap-3 rounded-md px-2 py-2 outline-none data-[highlighted]:bg-muted"
-							>
-								<m.icon
-									className={cn(
-										"mt-0.5 size-4 shrink-0",
-										m.value === "add" ? "text-muted-foreground" : "text-destructive",
-									)}
-								/>
-								<span className="flex min-w-0 flex-1 flex-col gap-0.5">
-									<span className="font-medium text-sm">{m.title}</span>
-									<Facts label={m.detail}>
-										{m.facts.map((f) => (
-											<Fact key={f.text} tone={f.tone}>
-												{f.text}
-											</Fact>
-										))}
-									</Facts>
-								</span>
-								<MenuItemIndicator className="mt-0.5 text-primary">
-									<Check className="size-4" />
-								</MenuItemIndicator>
-							</MenuRadioItem>
-						))}
-					</MenuRadioGroup>
-					<Facts
-						label={`You see every change before anything is written. Remembered for ${x.drive.name}.`}
-						className="px-2 pt-1.5 pb-1"
+						<ChevronDown />
+					</MenuTrigger>
+					<MenuPopup
+						side="top"
+						align="end"
+						sideOffset={6}
+						className="card-surface w-80 p-1.5 outline-none"
 					>
-						<Fact tone="kept">Reviewed first</Fact>
-						<Fact>Remembered for {x.drive.name}</Fact>
-					</Facts>
-				</MenuPopup>
-			</MenuRoot>
+						<MenuRadioGroup
+							value={x.selection.usbMode}
+							onValueChange={(v: string) => setMode(v as UsbMode)}
+						>
+							{MODES.map((m) => (
+								<MenuRadioItem
+									key={m.value}
+									value={m.value}
+									closeOnSelect
+									className="flex cursor-default items-start gap-3 rounded-md px-2 py-2 outline-none data-[highlighted]:bg-muted"
+								>
+									<m.icon
+										className={cn(
+											"mt-0.5 size-4 shrink-0",
+											m.value === "add" ? "text-muted-foreground" : "text-destructive",
+										)}
+									/>
+									<span className="flex min-w-0 flex-1 flex-col gap-0.5">
+										<span className="font-medium text-sm">{m.title}</span>
+										<Facts label={m.detail}>
+											{m.facts.map((f) => (
+												<Fact key={f.text} tone={f.tone}>
+													{f.text}
+												</Fact>
+											))}
+										</Facts>
+									</span>
+									<MenuItemIndicator className="mt-0.5 text-primary">
+										<Check className="size-4" />
+									</MenuItemIndicator>
+								</MenuRadioItem>
+							))}
+						</MenuRadioGroup>
+						<Facts
+							label={`You see every change before anything is written. Remembered for ${x.drive.name}.`}
+							className="px-2 pt-1.5 pb-1"
+						>
+							<Fact tone="kept">Reviewed first</Fact>
+							<Fact>Remembered for {x.drive.name}</Fact>
+						</Facts>
+					</MenuPopup>
+				</MenuRoot>
+			)}
 		</ButtonGroup>
 	);
 }
