@@ -223,6 +223,7 @@ function RowCheckbox({
 			checked={row.check === "on"}
 			onChange={(e) => onTick(e.target.checked)}
 			className="size-4 accent-primary max-sm:size-5"
+			{...(row.origin.kind === "playlist" ? tourTarget("usb-playlist") : {})}
 		/>
 	);
 }
@@ -331,7 +332,6 @@ function TreeRow({
 				songs ? COLUMNS.drive : COLUMNS.plain,
 				focused ? cn(ROW_CHOSEN, ROW_RULE) : ROW_HOVER,
 			)}
-			{...(library?.origin.kind === "playlist" ? tourTarget("usb-playlist") : {})}
 		>
 			{library && act ? <TreeRowBox row={library} act={act} /> : <span />}
 			<span className="flex min-w-0 items-center gap-1" style={indentOf(row, INDENT_REM)}>
