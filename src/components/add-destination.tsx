@@ -48,11 +48,11 @@ function MachineButton({
 }
 
 const R2_FIELDS = [
-	["account", "Account ID", "text", "In the Cloudflare dashboard, under R2"],
-	["bucket", "Bucket", "text", ""],
-	["prefix", "Folder in bucket", "text", "Optional. Leave empty for the bucket root"],
-	["keyId", "Access key ID", "text", ""],
-	["secret", "Secret access key", "password", "Kept in your system keychain"],
+	["account", "Account ID", "text", "In the Cloudflare dashboard, under R2", ""],
+	["bucket", "Bucket", "text", "", ""],
+	["prefix", "Folder in bucket", "text", "", "(bucket root)"],
+	["keyId", "Access key ID", "text", "", ""],
+	["secret", "Secret access key", "password", "", ""],
 ] as const;
 
 /** What has been filled in for a new place, held by whoever shows the form so it outlives it. */
@@ -108,12 +108,13 @@ export function AddR2({
 				add.mutate(form);
 			}}
 		>
-			<Group title="Bucket">
-				{R2_FIELDS.map(([key, label, type, hint]) => (
+			<Group title="Bucket" titleHidden>
+				{R2_FIELDS.map(([key, label, type, hint, placeholder]) => (
 					<FieldRow key={key} label={label} description={hint} htmlFor={`r2-${key}`}>
 						<Input
 							id={`r2-${key}`}
 							type={type}
+							placeholder={placeholder}
 							value={form[key]}
 							onChange={(e) => setForm({ ...form, [key]: e.target.value })}
 							autoComplete="off"

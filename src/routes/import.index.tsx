@@ -73,10 +73,10 @@ function ImportPage() {
 						icon={<PowerOff />}
 						value={read.data.length - on}
 						label={`${read.data.length - on} of ${read.data.length} folders off`}
-						detail="New music in them is not imported."
 					/>
 				)
 			}
+			actions={tab === "list" && Boolean(read.data?.length) && addButton("outline")}
 			tabs={
 				<OverviewTabs
 					tab={tab}
@@ -91,7 +91,7 @@ function ImportPage() {
 				what="import folders"
 				placeholder={
 					tab === "list" ? (
-						<Group title="Folders" action={addButton("outline")}>
+						<Group title="Folders" titleHidden>
 							<ListPlaceholder />
 						</Group>
 					) : undefined
@@ -106,11 +106,11 @@ function ImportPage() {
 									title="No import folders yet"
 									action={addButton("default")}
 								>
-									Folders where new music lands, such as Downloads or iTunes Media.
+									Such as Downloads or iTunes Media.
 								</EmptyState>
 							) : (
 								<div ref={moveFolders}>
-									<Group title="Folders" action={addButton("outline")}>
+									<Group title="Folders" titleHidden>
 										{folders.map((f) => (
 											<ImportFolderRow key={f.id} folder={f} />
 										))}
@@ -161,7 +161,7 @@ function ImportSettings({ folders }: { folders: readonly ImportFolder[] }) {
 			<Group title="All folders">
 				<FieldRow
 					label="Covers for songs bought from Apple"
-					description="Fetch the official cover from Apple when importing iTunes songs. Only the album's catalogue number is sent."
+					description="Sends the album's catalogue number to Apple."
 					align="center"
 				>
 					<Switch
@@ -172,16 +172,13 @@ function ImportSettings({ folders }: { folders: readonly ImportFolder[] }) {
 				</FieldRow>
 			</Group>
 			{folders.length === 0 && (
-				<EmptyState icon={<Settings2 />} title="No import folders to set up">
-					Each folder's settings show here once it is added.
-				</EmptyState>
+				<EmptyState icon={<Settings2 />} title="No import folders to set up" />
 			)}
 			{folders.map((f) => (
 				<PlaceSettingsGroup
 					key={f.id}
 					brand={folderBrand(f.path)}
 					title={folderName(f.path)}
-					detail={f.path}
 					toggle={
 						<Switch
 							checked={f.enabled}

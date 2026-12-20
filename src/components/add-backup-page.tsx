@@ -10,7 +10,7 @@ import {
 	SERVICES,
 	useForgetAdded,
 } from "#/components/add-place.tsx";
-import { OneWayFacts } from "#/components/backup-view.tsx";
+import { NOT_ENCRYPTED } from "#/components/backup-view.tsx";
 import { BrandIcon } from "#/components/brand-icon.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
@@ -81,7 +81,8 @@ function Pick({ restore }: { restore: boolean }) {
 		<Screen header={<Heading restore={restore} />}>
 			<Group
 				title={restore ? "Where is your Backup?" : "Where should the copy go?"}
-				description={!restore && <OneWayFacts />}
+				titleHidden
+				description={!restore && NOT_ENCRYPTED}
 			>
 				<PickService
 					onPick={(service) =>

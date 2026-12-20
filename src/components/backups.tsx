@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Archive, ArchiveRestore, FolderSync, Plus, Trash2 } from "lucide-react";
-import { BackupMark, BackupNowButton, OneWayFacts } from "#/components/backup-view.tsx";
+import { BackupMark, BackupNowButton } from "#/components/backup-view.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { PlaceFill, PlaceRow, type PlaceRowProps } from "#/components/place-row.tsx";
@@ -130,8 +130,7 @@ function NoBackups() {
 				</div>
 			}
 		>
-			A private copy of your songs, playlists and tags, kept up to date on its own. It never changes
-			your library.
+			A private copy of your songs, playlists and tags.
 		</EmptyState>
 	);
 }
@@ -155,7 +154,7 @@ function BackupList() {
 						{list.length === 0 ? (
 							<NoBackups />
 						) : (
-							<Group title="On this device" description={<OneWayFacts />}>
+							<Group title="On this device" titleHidden>
 								<div {...LIST_GROUP} className="divide-y divide-hairline">
 									{list.map((target) => {
 										const Row = target.role === null ? UndecidedRow : BackupRow;

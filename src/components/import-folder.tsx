@@ -31,7 +31,7 @@ import { cn } from "#/lib/utils.ts";
 /** How a folder's songs come in, in a few words. */
 function howLine(f: ImportFolder): string {
 	const parts = [
-		f.autoImport ? "Imports everything new" : "You pick what to import",
+		f.autoImport ? "Imports new songs automatically" : "You pick what to import",
 		f.convertAac && "AAC converted to MP3",
 	];
 	return parts.filter(Boolean).join(" · ");
@@ -96,9 +96,7 @@ export function ImportFolderPage({ id }: { id: ImportFolderId }) {
 				read={folders}
 				icon={<FolderOpen />}
 				title="Folder removed"
-			>
-				It is no longer one of your import folders.
-			</PlaceGone>
+			/>
 		);
 	}
 	return (
@@ -145,7 +143,7 @@ export function ImportFolderPage({ id }: { id: ImportFolderId }) {
 				</Loaded>
 			}
 			settings={
-				<Group title="Folder">
+				<Group title="Folder" titleHidden>
 					<ImportFolderSettings folder={folder} />
 				</Group>
 			}
@@ -165,33 +163,21 @@ export function ImportFolderSettings({ folder }: { folder: ImportFolder }) {
 	return (
 		<>
 			<FieldRow label="Location" description={folder.path} />
-			<FieldRow
-				label="Import everything new"
-				description="New songs import on launch and every few minutes. Off: you choose what to import."
-				align="center"
-			>
+			<FieldRow label="Import new songs automatically" align="center">
 				<Switch
 					checked={folder.autoImport}
 					onChange={(autoImport) => set({ autoImport })}
-					label="Import everything new"
+					label="Import new songs automatically"
 				/>
 			</FieldRow>
-			<FieldRow
-				label="Convert AAC to MP3"
-				description="AAC songs (.m4a) import as 320 kbps MP3 with tags and cover. Originals stay in the folder."
-				align="center"
-			>
+			<FieldRow label="Convert AAC to MP3" align="center">
 				<Switch
 					checked={folder.convertAac}
 					onChange={(convertAac) => set({ convertAac })}
 					label="Convert AAC to MP3"
 				/>
 			</FieldRow>
-			<FieldRow
-				label="Stop importing from here"
-				description="dubpl8 forgets this folder. Its files, and the songs already imported, stay where they are."
-				align="center"
-			>
+			<FieldRow label="Stop importing from here" align="center">
 				<ConfirmButton
 					size="sm"
 					variant="outline"

@@ -1,10 +1,9 @@
 import { Archive, ArchiveRestore, ChevronRight, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { OneWayFacts } from "#/components/backup-view.tsx";
+import { NOT_ENCRYPTED } from "#/components/backup-view.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { RestoreLibrary } from "#/components/restore.tsx";
 import { Group } from "#/components/screen.tsx";
-import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { type SyncTarget, targetShortName } from "#/lib/api.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useChooseBackup, useDevice, useLibraryHome, useRestore } from "#/lib/queries.ts";
@@ -14,14 +13,13 @@ function Use({
 	icon,
 	title,
 	what,
-	facts,
 	disabled,
 	onClick,
 }: {
 	icon: ReactNode;
 	title: string;
-	what: string;
-	facts: ReactNode;
+	/** What its name does not say, above all who else can read or change what is there. */
+	what?: string | undefined;
 	disabled: boolean;
 	onClick: () => void;
 }) {
@@ -40,8 +38,7 @@ function Use({
 			</span>
 			<span className="min-w-0 flex-1 space-y-1">
 				<span className="block font-medium text-sm">{title}</span>
-				<span className="block text-muted-foreground text-xs">{what}</span>
-				{facts}
+				{what && <span className="block text-muted-foreground text-xs">{what}</span>}
 			</span>
 			<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
 		</button>
@@ -49,14 +46,10 @@ function Use({
 }
 
 /** What sharing does for the user as they are: in the library `current`, or out of it. */
-function shareText(current: string | null, rejoining: boolean): string {
-	if (current !== null) {
-		return `You are in ${current} already. Leave it first to use this folder.`;
-	}
-	return rejoining
-		? "Gets what other members changed since the Backup, and shares your edits again."
-		: "Your other computers join it and keep the same songs, playlists and tags.";
-}
+const shareText = (current: string | null): string =>
+	current === null
+		? "Every member reads and changes it."
+		: `You are in ${current} already. Leave it first to use this folder.`;
 
 /**
  * What a folder added without a use is for, e.g. one added by an older version. Nothing is read
@@ -86,16 +79,12 @@ export function ChooseRole({
 		return <RestoreLibrary target={target} onCancel={() => setRestoring(false)} />;
 	}
 	return (
-		<Group
-			title={`What is ${targetShortName(target)} for?`}
-			description="Nothing is copied until you choose."
-		>
+		<Group title={`What is ${targetShortName(target)} for?`}>
 			{hasSongFiles && (
 				<Use
 					icon={<Archive />}
 					title="Back up this device"
-					what="Keeps a copy of your songs, playlists and tags there, on its own."
-					facts={<OneWayFacts />}
+					what={NOT_ENCRYPTED}
 					disabled={backUp.isPending}
 					onClick={() => backUp.mutate(target.id)}
 				/>
@@ -103,12 +92,7 @@ export function ChooseRole({
 			<Use
 				icon={<Users />}
 				title={rejoin ? `Rejoin ${rejoin.name ?? "your shared library"}` : "Share a library"}
-				what={shareText(inLibrary ? (home.name ?? "a shared library") : null, rejoin !== null)}
-				facts={
-					<Facts>
-						<Fact tone="sent">Every member reads and changes it</Fact>
-					</Facts>
-				}
+				what={shareText(inLibrary ? (home.name ?? "a shared library") : null)}
 				disabled={backUp.isPending || home === undefined || inLibrary}
 				onClick={onShare}
 			/>
@@ -116,12 +100,6 @@ export function ChooseRole({
 				<Use
 					icon={<ArchiveRestore />}
 					title="Restore from a Backup"
-					what="Brings back the library a device backed up there."
-					facts={
-						<Facts>
-							<Fact tone="kept">The Backup stays as it is</Fact>
-						</Facts>
-					}
 					disabled={backUp.isPending}
 					onClick={() => setRestoring(true)}
 				/>

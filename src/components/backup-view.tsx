@@ -11,7 +11,7 @@ import { FieldRow, Group } from "#/components/screen.tsx";
 import { StatusIcon } from "#/components/status-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
-import { Fact, Facts, MoreInfo } from "#/components/ui/facts.tsx";
+import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { SpinningRecord } from "#/components/vinyl/states.tsx";
 import { useJobs } from "#/context/jobs-context.ts";
 import type { BackupRun, BackupStatus, BackupView, SyncTarget } from "#/lib/api.ts";
@@ -97,7 +97,6 @@ function AllowRemovalsButton({ targetId, count }: { targetId: number; count: num
 			consequence={
 				<Facts label="The files move to .manplay/replaced in the Backup's folder and are deleted after 30 days.">
 					<Fact tone="changed">Set aside for 30 days</Fact>
-					<Fact tone="kept">Your library stays as it is</Fact>
 				</Facts>
 			}
 			onConfirm={() => allow.mutate(targetId)}
@@ -120,7 +119,6 @@ function AllowReplacingButton({ targetId, count }: { targetId: number; count: nu
 			consequence={
 				<Facts label="The files in the folder move to .manplay/replaced in the Backup's folder and are deleted after 30 days. Your songs are copied in their place.">
 					<Fact tone="changed">Set aside for 30 days</Fact>
-					<Fact tone="kept">Your library stays as it is</Fact>
 				</Facts>
 			}
 			onConfirm={() => allow.mutate(targetId)}
@@ -245,12 +243,7 @@ function HeldRow({ view, librarySize }: { view: BackupView; librarySize: number 
 	return (
 		<FieldRow
 			label="Songs held"
-			description={
-				<>
-					{view.bytesHeld > 0 ? `${formatBytes(view.bytesHeld)} used` : "Nothing copied yet"}{" "}
-					<MoreInfo hint="Files the Backup replaced or removed, and a daily copy of your playlists, tags and cues, take some more. Both go after 30 days." />
-				</>
-			}
+			description={view.bytesHeld > 0 ? `${formatBytes(view.bytesHeld)} used` : undefined}
 			align="center"
 		>
 			<span className="text-sm tabular-nums">
@@ -267,8 +260,7 @@ function StreamedRow({ count }: { count: number }) {
 	}
 	return (
 		<FieldRow
-			label={`${songs(count)} not included`}
-			description="Streamed from the Remote Library: this device has no file to copy."
+			label={`${count.toLocaleString()} streamed ${count === 1 ? "song" : "songs"} not included`}
 		/>
 	);
 }
@@ -278,13 +270,9 @@ function ForeignRow({ run, onBringIn }: { run: BackupRun | null; onBringIn: () =
 	if (run === null || run.foreign === 0) {
 		return null;
 	}
-	const files = `${run.foreign.toLocaleString()} other ${run.foreign === 1 ? "file" : "files"} here`;
+	const files = `${run.foreign.toLocaleString()} other ${run.foreign === 1 ? "file" : "files"} in the folder`;
 	return (
-		<FieldRow
-			label={files}
-			description="Not put there by this device. The Backup leaves them alone."
-			align="center"
-		>
+		<FieldRow label={files} align="center">
 			{run.foreignSongs > 0 && (
 				<Button size="sm" variant="outline" onClick={onBringIn}>
 					Bring {songs(run.foreignSongs)} into your library…
@@ -328,23 +316,17 @@ function BackupReadout({
 			{view.lastRun === null ? (
 				<ReadoutFigure value="–" label="not run yet" />
 			) : (
-				<ReadoutFigure
-					value={shortAgo(view.lastRun.finishedAt)}
-					label="since the last run"
-					hint={`Last run ${timeAgo(view.lastRun.finishedAt)}`}
-				/>
+				<ReadoutFigure value={shortAgo(view.lastRun.finishedAt)} label="since the last run" />
 			)}
 			{kept !== null && (
 				<>
 					<ReadoutFigure
 						value={kept === undefined ? "–" : kept.copies.length.toLocaleString()}
 						label="database copies"
-						hint="A copy of your playlists, tags and cues a day, each kept for 30 days"
 					/>
 					<ReadoutFigure
 						value={kept === undefined ? "–" : kept.aside.length.toLocaleString()}
 						label="replaced songs kept"
-						hint="Songs the Backup replaced or removed, kept in .manplay/replaced for 30 days"
 					/>
 				</>
 			)}
@@ -370,11 +352,7 @@ function BackupDayBars({ targetId }: { targetId: number }) {
 	return (
 		<DayBars
 			title="Last 30 days"
-			legend={
-				failed
-					? "files changed each day · amber: some not copied"
-					: "files the Backup changed each day"
-			}
+			legend={failed ? "files changed each day · amber: some not copied" : "files changed each day"}
 			days={days.map((d) => ({
 				day: d.start,
 				value: d.files,
@@ -433,7 +411,7 @@ export function BackupPanel({
 					<>
 						<BackupReadout view={view} librarySize={librarySize} />
 						<BackupDayBars targetId={target.id} />
-						<Group title="Backup" description={<OneWayFacts />}>
+						<Group title="Backup" titleHidden>
 							<StateRow
 								targetId={target.id}
 								status={view.status}
@@ -465,13 +443,5 @@ export function BackupPanel({
 	);
 }
 
-/** What a Backup is, wherever one is offered or shown. */
-export function OneWayFacts() {
-	return (
-		<Facts label="A private copy of this device's songs, playlists and tags. Nothing in the folder changes your library, and no other device shares it. It is not encrypted: anyone who can open the folder can read it.">
-			<Fact tone="kept">Only this device</Fact>
-			<Fact tone="kept">Never changes your library</Fact>
-			<Fact tone="warn">Not encrypted</Fact>
-		</Facts>
-	);
-}
+/** What nobody can see about a Backup, wherever a place for one is chosen. */
+export const NOT_ENCRYPTED = "Not encrypted: anyone who can open the folder can read it.";

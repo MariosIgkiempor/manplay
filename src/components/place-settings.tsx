@@ -48,7 +48,6 @@ const parsePath = (raw: string) =>
 function CredentialFields(p: {
 	keyId: string;
 	secret: string;
-	incomplete: boolean;
 	onKeyId: (v: string) => void;
 	onSecret: (v: string) => void;
 }) {
@@ -68,11 +67,6 @@ function CredentialFields(p: {
 				value={p.secret}
 				placeholder="Unchanged"
 				onChange={(e) => p.onSecret(e.target.value)}
-				hint={
-					p.incomplete
-						? "Enter both the key ID and the secret to replace credentials."
-						: "Leave both empty to keep the saved ones."
-				}
 			/>
 		</>
 	);
@@ -93,12 +87,11 @@ function FolderRow({
 		return (
 			<FieldRow
 				label={target.path.join(" / ") || "The whole bucket"}
-				description={`On ${target.machine}. To keep it elsewhere, leave and start a library there.`}
+				description={`On ${target.machine}`}
 			/>
 		);
 	}
 	const pathChanged = parsePath(folder).join("/") !== target.path.join("/");
-	const format = r2 ? "Separate subfolders with /" : "The share, then subfolders, separated by /";
 	return (
 		<Field
 			icon={<Folder />}
@@ -106,7 +99,7 @@ function FolderRow({
 			value={folder}
 			placeholder={r2 ? "(bucket root)" : "Music / Backup"}
 			onChange={(e) => onFolder(e.target.value)}
-			hint={pathChanged ? MOVE_HINT : format}
+			hint={pathChanged && MOVE_HINT}
 		/>
 	);
 }
@@ -137,8 +130,6 @@ export function FolderSettings({ target, children }: { target: SyncTarget; child
 
 	const id = target.id;
 	const r2 = target.service.kind === "r2";
-	const credsChanged = r2 && (keyId.trim() !== "" || secret !== "");
-	const credsIncomplete = credsChanged && (keyId.trim() === "" || secret === "");
 	const autosave = useAutosave({
 		label: `Settings of ${target.machine}`,
 		value: { folder, keyId, secret },
@@ -173,13 +164,7 @@ export function FolderSettings({ target, children }: { target: SyncTarget; child
 			<Group title="Where it is kept">
 				<FolderRow target={target} folder={folder} onFolder={setFolder} />
 				{r2 && (
-					<CredentialFields
-						keyId={keyId}
-						secret={secret}
-						incomplete={credsIncomplete}
-						onKeyId={setKeyId}
-						onSecret={setSecret}
-					/>
+					<CredentialFields keyId={keyId} secret={secret} onKeyId={setKeyId} onSecret={setSecret} />
 				)}
 				{children}
 			</Group>
@@ -214,7 +199,7 @@ export function RemoveRow({
 	busy: boolean;
 }) {
 	return (
-		<FieldRow label="Remove Backup" description={<RemovalFacts target={target} />} align="center">
+		<FieldRow label="Remove Backup" align="center">
 			<ConfirmButton
 				type="button"
 				size="sm"

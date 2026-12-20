@@ -242,11 +242,7 @@ function EmptyList({ s }: { s: ReturnType<typeof useImport> }) {
 	if (s.find.isPending) {
 		return <EmptyState kind="loading" title="Checking for anything new…" />;
 	}
-	return (
-		<EmptyState kind="done" title="All caught up">
-			Everything in this folder is already in your library.
-		</EmptyState>
-	);
+	return <EmptyState kind="done" title="All caught up" />;
 }
 
 export function ImportView({ s }: { s: ReturnType<typeof useImport> }) {
@@ -281,9 +277,7 @@ export function ImportView({ s }: { s: ReturnType<typeof useImport> }) {
 						Go to Library
 					</Button>
 				}
-			>
-				Imported songs are filed into it.
-			</EmptyState>
+			/>
 		);
 	}
 	return (

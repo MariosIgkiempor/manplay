@@ -9,7 +9,7 @@ export interface RestoreStanding {
 	/** A few words, for a row or the status bar. */
 	title: string;
 	/** What it means, or what went wrong. */
-	detail: string;
+	detail?: string;
 }
 
 const songs = (n: number) => `${n.toLocaleString()} ${n === 1 ? "song" : "songs"}`;
@@ -37,7 +37,6 @@ export function restoreStanding(state: RestoreState): RestoreStanding | null {
 			return {
 				tone: "busy",
 				title: "Reading the Backup…",
-				detail: "Your library is saved first, and stays as it is until you restart.",
 			};
 		case "downloading": {
 			const resumed =
@@ -52,7 +51,6 @@ export function restoreStanding(state: RestoreState): RestoreStanding | null {
 			return {
 				tone: "ok",
 				title: "Restart to finish",
-				detail: "Your playlists, tags and cues change when dubpl8 starts again.",
 			};
 		case "failed":
 			return {

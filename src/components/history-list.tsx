@@ -335,11 +335,7 @@ export function HistoryList({
 	const visible = expanded ? entries : entries.slice(0, COLLAPSED_ROWS);
 	const hidden = entries.length - COLLAPSED_ROWS;
 	if (entries.length === 0) {
-		return (
-			<EmptyState icon={<History />} title={empty}>
-				Each run is listed here with what it changed.
-			</EmptyState>
-		);
+		return <EmptyState icon={<History />} title={empty} />;
 	}
 	const days: [string, HistoryEntry[]][] = [];
 	for (const e of visible) {

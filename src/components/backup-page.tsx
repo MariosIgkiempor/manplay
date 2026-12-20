@@ -29,7 +29,7 @@ type Tab = "backup" | "restore" | "settings";
 function RunHistory({ target }: { target: SyncTarget }) {
 	const history = useSyncHistory();
 	return (
-		<Group title="Runs">
+		<Group title="Runs" titleHidden>
 			<Loaded queries={[history]} what="this Backup's runs">
 				{(runs) => (
 					<HistoryList
@@ -175,9 +175,7 @@ export function BackupPage({ id, onRemoved }: { id: number; onRemoved: () => voi
 				read={targets}
 				icon={<FolderX />}
 				title="Backup removed"
-			>
-				It is no longer one of your Backups.
-			</PlaceGone>
+			/>
 		);
 	}
 	// The dialog stays until it is closed: it may still say how the first sync went.

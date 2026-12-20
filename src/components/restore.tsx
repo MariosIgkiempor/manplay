@@ -131,7 +131,7 @@ export function RestoreProgress({ view }: { view: RestoreView }) {
 	const { state } = view;
 	return (
 		<>
-			<Group title="Restoring your library">
+			<Group title="Restoring your library" titleHidden>
 				<FieldRow
 					label={
 						<span aria-live="polite" className="flex items-center gap-2 [&_svg]:size-4">
@@ -167,16 +167,9 @@ export function RestoreProgress({ view }: { view: RestoreView }) {
 
 // ---- starting one ------------------------------------------------------------------------------
 
-const ownerText = (owner: BackupOwner): string => {
-	switch (owner.kind) {
-		case "thisDevice":
-			return "This device's Backup";
-		case "anotherDevice":
-			return `The Backup of ${owner.deviceName}`;
-		case "unknown":
-			return "A Backup";
-	}
-};
+/** Whose library it is, where it is not this device's own. */
+const ownerText = (owner: BackupOwner): string | undefined =>
+	owner.kind === "anotherDevice" ? `The Backup of ${owner.deviceName}` : undefined;
 
 /** What restoring does to the library that is here. */
 function RestoreFacts() {
@@ -236,12 +229,7 @@ function RestoreForm({
 	const ready = root !== null && !start.isPending;
 	return (
 		<Group title="Restore your library" description={ownerText(owner)}>
-			<FieldRow
-				label="Copy"
-				description="Your playlists, tags, cues and settings as they were then"
-				htmlFor={copyId}
-				align="center"
-			>
+			<FieldRow label="Copy from" htmlFor={copyId} align="center">
 				<Select
 					id={copyId}
 					value={copy.name}
@@ -256,20 +244,11 @@ function RestoreForm({
 					}}
 				/>
 			</FieldRow>
-			<FieldRow
-				label="Songs go to"
-				description={root ?? "Choose a folder for your music"}
-				align="center"
-			>
+			<FieldRow label="Songs go to" description={root} align="center">
 				<Button size="sm" variant="outline" onClick={() => void chooseFolder()}>
 					{root === null ? "Choose folder…" : "Change…"}
 				</Button>
 			</FieldRow>
-			{hasLibrary && (
-				<div className={cn(PAGE_SIDES, "py-3")}>
-					<RestoreFacts />
-				</div>
-			)}
 			<FormFooter
 				warn={start.isError}
 				status={start.isError ? String(start.error) : root === null && "Choose a folder first"}
@@ -419,18 +398,14 @@ function AsideSongs({ target }: { target: SyncTarget }) {
 		<Loaded queries={[contents]} what="what this Backup set aside">
 			{({ aside }) => {
 				if (aside.length === 0) {
-					return (
-						<EmptyState icon={<Undo2 />} title="Nothing set aside">
-							A song you replace or delete is kept on the Backup for 30 days, and listed here.
-						</EmptyState>
-					);
+					return <EmptyState icon={<Undo2 />} title="No replaced or removed songs" />;
 				}
 				const found = findAside(aside, query);
 				return (
 					<Group
 						title="Replaced and removed songs"
 						count={aside.length}
-						description="Kept for 30 days. A song goes back to where it was."
+						description="Kept for 30 days"
 						action={
 							<SearchField
 								value={query}
@@ -538,7 +513,7 @@ export function RestoredNotice({ onOpenTarget }: { onOpenTarget: (targetId: numb
 	return (
 		<Group
 			title="Your library is restored"
-			description={`Database copy · ${copyLabel(restored.copyAt)}`}
+			description={copyLabel(restored.copyAt)}
 			action={
 				<Button
 					size="sm"
@@ -555,7 +530,6 @@ export function RestoredNotice({ onOpenTarget }: { onOpenTarget: (targetId: numb
 			{rejoin && (
 				<FieldRow
 					label={`${rejoin.name ?? "Your shared library"} is not joined yet`}
-					description="Rejoin to get what other members changed since, and to share your edits again"
 					align="center"
 				>
 					{rejoin.targetId !== null && (
@@ -586,11 +560,7 @@ export function RestoreOffer({ onRestore }: { onRestore: () => void }) {
 	}
 	return (
 		<Group>
-			<FieldRow
-				label="Used dubpl8 before?"
-				description="Bring your songs, playlists and tags back from a Backup."
-				align="center"
-			>
+			<FieldRow label="Used dubpl8 before?" align="center">
 				<Button size="sm" variant="outline" onClick={onRestore}>
 					Restore from a Backup
 				</Button>
