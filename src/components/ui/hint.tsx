@@ -8,13 +8,14 @@ import {
 	TextHint,
 } from "#/components/ui/bubble.tsx";
 import { popupContainer } from "#/components/ui/popup.tsx";
+import { useTouch } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
  * A hover and focus hint for an icon or figure whose meaning is not written next to it, where a
  * `data-hint` will not do (the hint has parts, or must follow its own element). It looks as every
  * hint does: `label` alone is a few words in a small well; with `detail` it is a title over a
- * well, in a frame.
+ * well, in a frame. None with a finger, as for `data-hint`.
  */
 export function Hint({
 	label,
@@ -30,6 +31,9 @@ export function Hint({
 	children: ReactElement;
 	side?: "top" | "bottom" | "left" | "right";
 }) {
+	if (useTouch()) {
+		return children;
+	}
 	const written = typeof label === "string" && detail === undefined ? label : null;
 	const framed = written === null ? detail !== undefined : hintHasDetail(written);
 	return (

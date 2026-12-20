@@ -1,6 +1,7 @@
 import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
 import { Bubble, hintHasDetail, TextHint } from "#/components/ui/bubble.tsx";
 import { repeatsVisibleText } from "#/lib/hint-format.ts";
+import { useTouch } from "#/lib/use-phone-layout.ts";
 
 /** The attribute an element names its hover hint in. */
 const HINT_ATTRIBUTE = "data-hint";
@@ -17,9 +18,6 @@ interface ShownHint {
 function hintAnchor(target: EventTarget | null): Element | null {
 	return target instanceof Element ? target.closest(`[${HINT_ATTRIBUTE}]`) : null;
 }
-
-/** Whether the screen is used with a finger: the mouse events a tap also sends are no hover. */
-const touched = () => window.matchMedia("(pointer: coarse)").matches;
 
 /** Whether some text in `el` is cut off, e.g. by `truncate`. */
 function isCutOff(el: Element): boolean {
@@ -64,7 +62,7 @@ function watchForHints(setShown: Dispatch<SetStateAction<ShownHint | null>>): ()
 		waiting = setTimeout(() => show(anchor), delay);
 	};
 	const onPointerOver = (e: PointerEvent) => {
-		const anchor = e.pointerType === "touch" || touched() ? null : hintAnchor(e.target);
+		const anchor = e.pointerType === "touch" ? null : hintAnchor(e.target);
 		if (anchor === pointed) {
 			return;
 		}
@@ -105,12 +103,14 @@ function watchForHints(setShown: Dispatch<SetStateAction<ShownHint | null>>): ()
 /**
  * Shows the hint of whatever the pointer rests on or the keyboard focuses: any element with a
  * `data-hint`. One layer for the whole app, mounted in the shell, in place of the browser's own
- * `title` tooltips. A hint with more than words in it uses `Hint` instead.
+ * `title` tooltips. A hint with more than words in it uses `Hint` instead. None with a finger, which
+ * never rests on anything: what needs saying there is written out.
  */
 export function HintLayer() {
+	const touch = useTouch();
 	const [shown, setShown] = useState<ShownHint | null>(null);
 
-	useEffect(() => watchForHints(setShown), []);
+	useEffect(() => (touch ? undefined : watchForHints(setShown)), [touch]);
 
 	// What a hint points at can change under it (a count ticks up) or go away (a row is removed).
 	useEffect(() => {
