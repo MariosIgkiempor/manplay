@@ -422,8 +422,8 @@ function Pads({ cues }: { cues: readonly Cue[] }) {
 /** The grid and cue editor, with what it offers (Undo, Revert, Saved) on a line above it. */
 function Deck({ track, saveSlot }: { track: Track; saveSlot: ReactNode }) {
 	return (
-		<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-neutral-950">
-			<div className="flex h-11 items-center px-3">{saveSlot}</div>
+		<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-neutral-950 flex flex-col">
+			{saveSlot && <div className="flex h-11 shrink-0 items-center px-3">{saveSlot}</div>}
 			<DeckEditor track={track} />
 		</div>
 	);
@@ -595,10 +595,13 @@ function FullPlayer({ track }: { track: Track }) {
 							<Deck
 								track={track}
 								saveSlot={
-									<div
-										ref={setSlot}
-										className="dark no-scrollbar flex h-full min-w-0 items-center gap-2 overflow-x-auto text-neutral-200 text-xs [&_button]:touch-target [&_button]:h-8 [&_button]:px-3"
-									/>
+									// A song not analyzed yet has nothing to save: its state takes the whole deck.
+									analysis && (
+										<div
+											ref={setSlot}
+											className="dark no-scrollbar flex h-full min-w-0 items-center gap-2 overflow-x-auto text-neutral-200 text-xs [&_button]:touch-target [&_button]:h-8 [&_button]:px-3"
+										/>
+									)
 								}
 							/>
 						</div>

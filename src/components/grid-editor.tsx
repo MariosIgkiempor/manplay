@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PadStrip } from "#/components/cue-pads.tsx";
+import { EmptyState } from "#/components/page.tsx";
 import { ButtonGroup, GroupButton, PropertyRow } from "#/components/property-row.tsx";
 import { SaveState } from "#/components/save-state.tsx";
 import { StatusButton, StatusPortal } from "#/components/status-action.tsx";
@@ -128,19 +129,40 @@ export function DeckEditor({ track }: { track: Track }) {
 function NotAnalyzed({ trackId }: { trackId: number }) {
 	const analyze = useAnalyze();
 	const { running } = useAnalysisProgress();
+	const phone = usePhoneLayout();
 	const failed = analyze.isError || (analyze.data !== undefined && analyze.data.failed > 0);
+	const why = failed
+		? analyze.isError
+			? String(analyze.error)
+			: "The audio could not be analyzed."
+		: "Analyze the song to see its waveform and edit its beat grid.";
+	const label = analyze.isPending
+		? "Analyzing…"
+		: running
+			? "Library analysis running…"
+			: "Analyze now";
+	if (phone) {
+		return (
+			<EmptyState
+				icon={<AudioWaveform />}
+				title="Not analyzed yet"
+				action={
+					<Button disabled={running} onClick={() => analyze.mutate([trackId])}>
+						{label}
+					</Button>
+				}
+				className="dark my-auto py-5 text-neutral-200"
+			>
+				{why}
+			</EmptyState>
+		);
+	}
 	return (
 		<div className={cn(DECK_COLUMNS, "dark h-14 items-center bg-neutral-950 text-neutral-300")}>
 			<div />
 			<div className="flex min-w-0 items-center gap-3 pr-4 text-sm">
 				<AudioWaveform className="size-4 shrink-0 text-neutral-500" />
-				<span className="truncate">
-					{failed
-						? analyze.isError
-							? String(analyze.error)
-							: "The audio could not be analyzed."
-						: "Analyze the song to see its waveform and edit its beat grid."}
-				</span>
+				<span className="truncate">{why}</span>
 				<Button
 					size="sm"
 					variant="secondary"
@@ -148,7 +170,7 @@ function NotAnalyzed({ trackId }: { trackId: number }) {
 					disabled={running}
 					onClick={() => analyze.mutate([trackId])}
 				>
-					{analyze.isPending ? "Analyzing…" : running ? "Library analysis running…" : "Analyze now"}
+					{label}
 				</Button>
 			</div>
 		</div>
