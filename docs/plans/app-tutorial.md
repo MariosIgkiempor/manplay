@@ -318,24 +318,22 @@ Backup and the Remote Library (`sharedLibrary`).
 ### 8. Take it to the gig (built)
 
 Starts on USB drives with the Backup from chapter 7, the Remote Library from 7b and DJ STICK plugged in and empty (the
-sandbox's stick holds nothing until the chapter's export). The export opens in the side panel
-(`UsbExportPanel`), so the steps after "open" light controls inside it. The last chapter: its
+sandbox's stick holds nothing until the chapter's export). The steps after
+"open" light controls on the drive's Export tab. The last chapter: its
 done card shows `TOUR_END`, and the index then reads "10 of 10 chapters done".
 
 | Step | Light up | Card | Moves on | Backend |
 |---|---|---|---|---|
 | drive | DJ STICK in the sidebar (`usb-drive`) | "A stick plugged in shows up here. Open it." | press | `usb_drives` (tutorial: the stick until ejected) |
-| open | Export to drive… (`usb-export`) | "Put playlists on it for the booth's players." | press | `usb_export_selection` is null |
-| pick | The first playlist's row (`usb-playlist`; the list is scrolled into view) | "Tick what goes on the stick." | press | ok |
-| players | The Serato switch (`usb-format`) | "rekordbox is on. Serato, VirtualDJ and Gemini are a switch away." | press | ok |
-| review | Review N playlist (`usb-review`) | "Every change to the stick is listed before it is written." | press | `usb_export_preview` lists the chosen playlists as new |
-| run | Export (`usb-run`) | "Looks right? Export." | `usbDrivesExported > 0` | `export_to_usb` over time; saves the selection |
+| open | The Export tab (`usb-export`) | "Put playlists on it for the booth's players." | press | `usb_export_selection` is null |
+| pick | The first playlist's checkbox (`usb-playlist`; the list is scrolled into view) | "Tick what goes on the stick." | press | ok |
+| players | The Serato chip (`usb-format`) | "rekordbox is on. Serato, VirtualDJ and Gemini are a press away." | press | ok |
+| run | Export (`usb-run`) | "The list says what changes on the stick. Looks right? Export." | `usbDrivesExported > 0` | `usb_export_preview` marks the chosen playlists as new; `export_to_usb` over time; saves the selection |
 | eject | Eject on the drive's sidebar row (`usb-eject`, shown while lit) | "Eject before you pull it out." | `usbDrives = 0` | `usb_eject` removes the stick |
 
-Deviations from the sketch: a "pick" step was added (the real panel starts with nothing chosen on
-a new stick, and Review stays off until something is); "players" lights one switch (Serato)
-because a press on it is what the step waits for; "review" and "run" are two steps (Review, then
-Export). USB exports are not recorded in any activity history in the real app, so the fact is
+Deviations from the sketch: a "pick" step was added (the tab starts with nothing chosen on a
+new stick, and Export stays off until something is); "players" lights one chip (Serato) because a
+press on it is what the step waits for. USB exports are not recorded in any activity history in the real app, so the fact is
 what the app itself keeps: the saved selection of the last export to a drive
 (`usb-export-selection`, null before the first), counted over the drives plugged in
 (`usbDrivesExported`); `usbDrives` counts the plugged-in ones. `rekordboxExports` is gone (no step
@@ -343,7 +341,7 @@ used it), and in the tutorial `activity_history` for rekordbox is empty, so fact
 the tutorial did. Eject says "Eject" on every platform (the app has no per-platform wording).
 
 The harness writes the stick over about four seconds (`createUsbExportDriver` in `install.ts`)
-with the `usb-export-progress` events the real backend sends, so the panel's steps fill; the
+with the `usb-export-progress` events the real backend sends, so the tab's steps fill; the
 selection is saved just before the answer. USB exports do not use the status bar's jobs. After
 the export the stick holds the chosen playlists (`usb_library`, `usb_formats`). The tutorial's
 scroll rule: when the lit control sits past the edge of a scrolling parent, the layer scrolls it

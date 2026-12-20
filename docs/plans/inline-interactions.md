@@ -74,7 +74,7 @@ After: tokens in `styles.css`, and nothing else names a curve or a duration.
 | Now-playing title / artist → panel (`player-bar.tsx:70`) | `GrowPopup` upward out of the player bar |
 | Files: Metadata button → `edit` panel following the selection (`files-view.tsx:198`) | `GrowCard` out of the selected file row. See the open question: this is the one place a panel beside the list does real work |
 | Status bar: issues / duplicates / missing → panel (`status-notices.tsx:19`) | `GrowPopup` upward out of the notice; Review swaps inside it as it does now (`problem-panel.tsx:237`) |
-| USB "Export to drive…" → `usbExport` panel (`usb-export.tsx:758`) | A step on the USB page itself: chooser → review → progress → summary swap in the page, like the sync review |
+| USB "Export to drive…" → `usbExport` panel (`usb-export.tsx:758`) | Done: an Export tab on the drive's page. The list says what changes, so there is no separate review; Export turns into a question when something is removed, then progress and summary show in the tab |
 | rekordbox "Export…" → `rekordboxExport` panel (`rekordbox-view.tsx:187`) | Same: a step on the rekordbox page |
 | ⌘K album / artist → panel (`command-palette.tsx:279`) | Goes to the library, scrolls to the tile and grows its card |
 
