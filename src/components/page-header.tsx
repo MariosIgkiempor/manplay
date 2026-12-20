@@ -12,7 +12,7 @@ import { usePhoneNav } from "#/context/phone-nav.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
-import { type ExportNameProp, exportNameMenuLabel, parseExportName } from "#/lib/export-name.ts";
+import { askExportName, type ExportNameProp, exportNameMenuLabel } from "#/lib/export-name.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { parseTagLeaf } from "#/lib/tag-tree.ts";
@@ -534,18 +534,7 @@ export function CollectionHeader({
 	const [editing, setEditing] = useState(false);
 	const [editingExport, setEditingExport] = useState(false);
 	const editExportName = () =>
-		phone && exportName
-			? askName({
-					title: "Export as",
-					about: "Its name on drives and servers. Empty uses its own name.",
-					initial: exportName.value ?? "",
-					mayBeBlank: true,
-					placeholder: exportName.ownName,
-					parse: parseExportName,
-					refusal: "This name is too long",
-					onName: (name) => exportName.onSave(name === "" ? null : name),
-				})
-			: setEditingExport(true);
+		phone && exportName ? askExportName(exportName) : setEditingExport(true);
 	usePageEdit(exportName?.item ?? null, "export-name", editExportName);
 	// The record in the corner wears the first album's cover as its label.
 	const cover = useMemo(() => groupAlbums(tracks)[0]?.coverTrackId, [tracks]);
