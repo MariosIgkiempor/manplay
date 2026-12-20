@@ -728,6 +728,7 @@ export function PhoneDriveSongs({
 }) {
 	const player = usePlayer();
 	const { history } = useRouter();
+	const phone = usePhoneLayout();
 	const [query, setQuery] = useState("");
 	const { edit, actions, onRenamed, question } = usePlaylistEdits({
 		mount,
@@ -770,9 +771,11 @@ export function PhoneDriveSongs({
 						record="gear"
 						search={search}
 						actions={
-							<Button disabled={all.length === 0} onClick={() => player.play(all, 0)}>
-								<Play /> Play
-							</Button>
+							!(phone && all.length === 0) && (
+								<Button disabled={all.length === 0} onClick={() => player.play(all, 0)}>
+									<Play /> Play
+								</Button>
+							)
 						}
 					/>
 				)
