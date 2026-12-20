@@ -1,4 +1,4 @@
-import { isTauri } from "@tauri-apps/api/core";
+import { isTauri, invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { EventCallback } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { BackupStatus, RestoreState, UsbExportProgress } from "#/lib/api.ts";
@@ -369,6 +369,9 @@ function madeUpDevice(): "iphone" | "computer" {
 	return /iPhone/.test(navigator.userAgent) || asked === "iphone" ? "iphone" : "computer";
 }
 
+/** What the phone itself does for how the app looks and feels, whatever library is in it. */
+const ASKED_OF_THE_PHONE = new Set(["phone_page_shown", "phone_haptic", "phone_set_theme"]);
+
 /**
  * Runs the app on the fake backend: from the scenario the harness chose, or the tutorial's
  * library built up to the chapter it starts at.
@@ -446,7 +449,11 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 		return answered.result;
 	};
 	const fakeBackend: Backend = {
-		invoke: answer,
+		// On the iOS Simulator (`pnpm ios:sim --made-up`) the phone under the page is a real one.
+		invoke: (command, args) =>
+			isTauri() && ASKED_OF_THE_PHONE.has(command)
+				? tauriInvoke(command, args)
+				: answer(command, args),
 		listen: events.listen,
 		convertFileSrc: (path, protocol = "asset") => fileUrl(backend, path, protocol),
 	};
