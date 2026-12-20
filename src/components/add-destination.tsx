@@ -156,7 +156,7 @@ export function AddTailscale({ onAdded }: { onAdded: (id: number) => void }) {
 			>
 				<div className="space-y-4">
 					{status.isError && <ErrorLine>{String(status.error)}</ErrorLine>}
-					<div className="grid grid-cols-2 gap-2">
+					<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
 						{status.data?.machines.map((m) => (
 							<MachineButton
 								key={m.name}
