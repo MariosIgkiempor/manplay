@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AudioWaveform, Globe, Info, Keyboard, Library, Palette, Smartphone } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { AnalysisSettings } from "#/components/analysis-settings.tsx";
 import { AppUpdate, AppVersion } from "#/components/app-update.tsx";
 import { AppearanceSettings } from "#/components/appearance-settings.tsx";
@@ -85,7 +85,7 @@ function PhoneSettings() {
 	const moveRows = useListMotion();
 	const tab = TABS.find(({ value }) => value === section);
 	return (
-		<Fragment key={section}>
+		<div key={section} className="contents">
 			{tab === undefined ? (
 				<SectionList />
 			) : (
@@ -95,7 +95,7 @@ function PhoneSettings() {
 					</div>
 				</Page>
 			)}
-		</Fragment>
+		</div>
 	);
 }
 

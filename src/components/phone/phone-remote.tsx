@@ -1,5 +1,5 @@
 import { CircleDot, Drum, Users } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { ClashPanel } from "#/components/clashes.tsx";
 import { WaitingForChoice } from "#/components/library-changes.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
@@ -144,5 +144,9 @@ export function PhoneRemote({
 	tab: RemoteTab;
 	onLeave: () => void;
 }) {
-	return <Fragment key={tab}>{pageOf(tab, library, onLeave)}</Fragment>;
+	return (
+		<div key={tab} className="contents">
+			{pageOf(tab, library, onLeave)}
+		</div>
+	);
 }
