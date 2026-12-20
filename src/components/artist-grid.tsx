@@ -76,11 +76,7 @@ export function ArtistGrid({
 	const { shown, more, loadMore } = useProgressive(artists, (a) => a.name, GRID_PAGE_SIZE);
 	const keys = useTileGridKeys({ more, loadMore });
 	if (artists.length === 0) {
-		return (
-			<EmptyState kind="search" title="No artists">
-				Clear the search to see everything.
-			</EmptyState>
-		);
+		return <EmptyState kind="search" title="No artists" />;
 	}
 	return (
 		<>

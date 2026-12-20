@@ -56,11 +56,6 @@ export function SidebarSmartPlaylists() {
 					/>
 				}
 			/>
-			{shownAll && list.isSuccess && everything.length === 0 && (
-				<p className="py-1 pr-2 text-muted-foreground text-xs" style={{ paddingLeft: CHILD_PAD }}>
-					Playlists that fill themselves from tags and filters.
-				</p>
-			)}
 			{rowsShown(rows, order.shown, (p) => p.id === active).map((p) => (
 				<RowMenu key={p.id} label={p.name} items={menu.entries(p)}>
 					<DropRow

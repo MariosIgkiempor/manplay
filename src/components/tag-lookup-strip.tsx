@@ -91,17 +91,15 @@ function Consent({ found }: { found: TagSuggestions }) {
 		<div className="space-y-2">
 			{phone ? (
 				<p className="text-muted-foreground">
-					A lookup sends the song's title and first artist to MusicBrainz, and to Discogs if you
-					saved a token. Nothing else leaves this phone. Switch it off in Settings.
+					Sends the title, first artist and album of songs you look up to MusicBrainz, and to
+					Discogs if you saved a token.
 				</p>
 			) : (
-				<Facts label="A lookup sends the song's title and first artist to MusicBrainz, and to Discogs if you saved a token. Nothing else leaves this computer. Switch it off in Settings.">
+				<Facts label="Sends the title, first artist and album of songs you look up to MusicBrainz, and to Discogs if you saved a token.">
 					<Fact tone="sent">Title</Fact>
 					<Fact tone="sent">First artist</Fact>
 					<Fact tone="sent">Album, for covers</Fact>
 					<Fact>MusicBrainz · Discogs with a token</Fact>
-					<Fact tone="kept">Nothing else</Fact>
-					<Fact>Only songs you choose</Fact>
 				</Facts>
 			)}
 			<div className="flex gap-2">
@@ -245,7 +243,7 @@ function LeftOut({ found }: { found: TagSuggestions }) {
 	return (
 		<p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
 			{found.using.includeUnsure
-				? "Unsure matches are included: check their values before using them."
+				? "Unsure matches are included."
 				: `${count(leftOut, "unsure match is", "unsure matches are")} left out.`}
 			<button
 				type="button"

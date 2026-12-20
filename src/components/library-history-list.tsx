@@ -364,13 +364,7 @@ export function LibraryHistoryList({
 	const entries = history.data.pages.flat();
 	const groups = groupEdits(entries);
 	if (groups.length === 0) {
-		return (
-			<EmptyState kind={filtered ? "search" : "empty"} icon={<Pencil />} title={empty}>
-				{filtered
-					? "Choose All devices and Every change to see every edit."
-					: "Edits to tags, playlists, BPM, key and song tags show here for 90 days, with the device that made them."}
-			</EmptyState>
-		);
+		return <EmptyState kind={filtered ? "search" : "empty"} icon={<Pencil />} title={empty} />;
 	}
 	const more = (
 		<LoadMore

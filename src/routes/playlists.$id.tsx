@@ -152,9 +152,7 @@ function PlaylistPage() {
 								title="This playlist is empty"
 								action={phone && <Button onClick={pickSongs}>Add songs</Button>}
 							>
-								{phone
-									? "Pick songs from your Library."
-									: "Right-click songs in the library to add them."}
+								{!phone && "Right-click songs in the library to add them."}
 							</EmptyState>
 						) : (
 							<SelectableTrackList

@@ -2,14 +2,12 @@ import {
 	ArrowUpRight,
 	Check,
 	ChevronRight,
-	Info,
 	type LucideIcon,
 	RefreshCw,
 	TriangleAlert,
 	X,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -99,26 +97,6 @@ export function UiPath({ parts }: { parts: readonly string[] }) {
 					</kbd>
 				</span>
 			))}
-		</span>
-	);
-}
-
-/**
- * An ⓘ that holds a longer explanation on hover, for detail that a chip cannot carry. A phone,
- * where nothing hovers, has the explanation itself, on a line of its own.
- */
-export function MoreInfo({ hint }: { hint: string }) {
-	if (usePhoneLayout()) {
-		return <span className="block">{hint}</span>;
-	}
-	return (
-		<span
-			role="img"
-			aria-label={hint}
-			data-hint={hint}
-			className="inline-flex align-middle text-muted-foreground hover:text-foreground"
-		>
-			<Info className="size-3.5" />
 		</span>
 	);
 }

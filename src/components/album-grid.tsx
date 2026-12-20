@@ -169,11 +169,7 @@ export function AlbumGrid({ albums, targetCount, onOpen }: Props) {
 		[gridRef, moveTiles],
 	);
 	if (albums.length === 0) {
-		return (
-			<EmptyState kind="search" title="No albums">
-				Clear the search to see everything.
-			</EmptyState>
-		);
+		return <EmptyState kind="search" title="No albums" />;
 	}
 	return (
 		<>

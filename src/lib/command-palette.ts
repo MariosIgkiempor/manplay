@@ -10,12 +10,14 @@ export interface PaletteItem<T> {
 	id: string;
 	label: string;
 	detail: string;
+	/** Other words it is found by, which its row does not show. */
+	keywords?: string;
 	value: T;
 }
 
 /** How well `query` (trimmed, as `foldText` gives it) matches an item; 0 is no match. */
 export function matchScore(
-	item: Pick<PaletteItem<unknown>, "label" | "detail">,
+	item: Pick<PaletteItem<unknown>, "label" | "detail" | "keywords">,
 	query: string,
 ): number {
 	if (query === "") {
@@ -34,7 +36,7 @@ export function matchScore(
 	if (label.includes(query)) {
 		return 2;
 	}
-	return foldText(item.detail).includes(query) ? 1 : 0;
+	return foldText(`${item.detail} ${item.keywords ?? ""}`).includes(query) ? 1 : 0;
 }
 
 /** The items matching `query`, best first (then by name), at most `limit` of them. */

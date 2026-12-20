@@ -89,11 +89,7 @@ export function LibraryList({
 		return phone ? ownNamesFirst(sorted, text) : sorted;
 	}, [tracks, sorts.artists, phone, text]);
 	if (tracks.length === 0) {
-		return (
-			<EmptyState kind="search" query={query} title="No songs match">
-				Clear the search to see the whole library.
-			</EmptyState>
-		);
+		return <EmptyState kind="search" query={query} title="No songs match" />;
 	}
 	if (view === "artists") {
 		return (
@@ -161,9 +157,7 @@ export function LibraryEmpty({
 						</Button>
 					</div>
 				}
-			>
-				Add music files to the folder, or bring some in from Import.
-			</EmptyState>
+			/>
 		);
 	}
 	return (

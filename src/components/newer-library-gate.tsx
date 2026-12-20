@@ -28,7 +28,7 @@ export function NewerLibraryGate({ children }: { children: ReactNode }) {
 				className="max-w-md"
 				action={<UpdateButton />}
 			>
-				A newer dubpl8 set up this library. Update to open it. Nothing was changed.
+				Nothing was changed.
 			</EmptyState>
 		</main>
 	);

@@ -157,14 +157,11 @@ export function DifferingCuesPanel() {
 			<PanelBarTitle>Different cues</PanelBarTitle>
 			{failure != null && <ErrorLine>{String(failure)}</ErrorLine>}
 			{songs.length === 0 ? (
-				<ProblemsCleared title="Nothing to pick">
-					Every song has the same cues here and in the shared library.
-				</ProblemsCleared>
+				<ProblemsCleared title="Nothing to pick" />
 			) : (
 				<div className="space-y-4">
 					<PanelIntro>
-						These songs have other cues here than in the shared library. The shared ones play until
-						you pick. Your pick goes to every device.
+						The shared cues play until you pick. Your pick goes to every device.
 					</PanelIntro>
 					{songs.length > 1 && (
 						<PanelActions>

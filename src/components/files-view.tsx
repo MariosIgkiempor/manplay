@@ -139,9 +139,7 @@ function NoFolderNote({ read }: { read: ReturnType<typeof useLibraryRoot> }) {
 							Open Library
 						</Button>
 					}
-				>
-					Your library folders show here once you choose one.
-				</EmptyState>
+				/>
 			)}
 		</Loaded>
 	);

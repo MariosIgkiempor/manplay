@@ -4,7 +4,6 @@ import { EditHistory, EditHistoryFilters } from "#/components/edit-history.tsx";
 import { Page } from "#/components/page.tsx";
 import { PhoneHistory } from "#/components/remote-library-history.tsx";
 import { KIND_LABELS } from "#/lib/library-history.ts";
-import { useEditHistoryDevices } from "#/lib/queries.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 
 /** The page's filters, kept in its address so Back and a reload keep them. */
@@ -38,12 +37,9 @@ function HistoryRoute() {
 function HistoryPage() {
 	const search = Route.useSearch();
 	const navigate = useNavigate({ from: "/history" });
-	const devices = useEditHistoryDevices().data ?? [];
-	const total = devices.reduce((n, d) => n + d.edits, 0);
 	return (
 		<Page
 			title="History"
-			meta={total > 0 && <span>{total === 1 ? "1 edit" : `${total.toLocaleString()} edits`}</span>}
 			actions={
 				<EditHistoryFilters
 					value={search}

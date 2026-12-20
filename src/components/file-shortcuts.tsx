@@ -110,8 +110,7 @@ export function FileShortcuts({ onClose }: { onClose: () => void }) {
 							</section>
 						))}
 					</div>
-					<p className="mt-5 flex items-center justify-between gap-3 text-muted-foreground text-xs">
-						Double-click plays a song or opens a folder.
+					<p className="mt-5 flex justify-end text-xs">
 						<Link
 							to="/settings"
 							search={{ section: "shortcuts" }}

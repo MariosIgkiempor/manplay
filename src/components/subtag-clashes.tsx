@@ -147,9 +147,7 @@ export function SubtagClashesPanel() {
 		<>
 			<PanelBarTitle>Subtag clashes</PanelBarTitle>
 			{clashes.length === 0 ? (
-				<ProblemsCleared title="No clashes">
-					Every song holds one subtag of each tag that takes one per song.
-				</ProblemsCleared>
+				<ProblemsCleared title="No clashes" />
 			) : (
 				<div className="space-y-4">
 					<PanelIntro>

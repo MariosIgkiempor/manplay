@@ -616,11 +616,7 @@ export function DuplicatesPanel() {
 						{groups.length > 0 ? (
 							<DuplicateList groups={groups} />
 						) : (
-							carry.length === 0 && (
-								<ProblemsCleared title="No duplicates">
-									Every recording in the library is stored once.
-								</ProblemsCleared>
-							)
+							carry.length === 0 && <ProblemsCleared title="No duplicates" />
 						)}
 						{carry.length > 0 && <CarryList items={carry} />}
 					</div>

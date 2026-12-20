@@ -107,7 +107,7 @@ function NoTagSongs({ leftOutSubtags }: { leftOutSubtags: boolean }) {
 	const phone = usePhoneLayout();
 	return leftOutSubtags ? (
 		<EmptyState kind="search" title="No songs have just this tag">
-			Turn on Include subtags{phone && " in the menu at the top"} to list the songs of its subtags.
+			Turn on Include subtags{phone && " in the menu at the top"} to list theirs.
 		</EmptyState>
 	) : (
 		<EmptyState icon={<Tag />} title="No songs have this tag">

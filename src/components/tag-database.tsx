@@ -632,19 +632,12 @@ function NoValues({
 }) {
 	const touch = useTouch();
 	if (search !== null) {
-		return (
-			<EmptyState kind="search" query={search} title="No match">
-				Clear the search to see everything.
-			</EmptyState>
-		);
+		return <EmptyState kind="search" query={search} title="No match" />;
 	}
 	return (
 		<EmptyState title={`No ${label.toLowerCase()} yet`}>
-			{isLibrary
-				? touch
-					? "Hold a song in the Library to tag it."
-					: "Tag songs from their right-click menu."
-				: "Values appear once a song has them."}
+			{isLibrary &&
+				(touch ? "Hold a song in the Library to tag it." : "Right-click a song to tag it.")}
 		</EmptyState>
 	);
 }

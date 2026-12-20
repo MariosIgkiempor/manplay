@@ -87,61 +87,71 @@ function usePaletteGroups(query: string): Group[] {
 			{
 				id: "page:/",
 				label: "Library",
-				detail: "Songs, albums and artists",
+				detail: "",
+				keywords: "Songs, albums and artists",
 				value: go(() => void navigate({ to: "/" }), <Library />),
 			},
 			{
 				id: "page:/files",
 				label: "Files",
-				detail: "The library folder",
+				detail: "",
+				keywords: "The library folder",
 				value: go(() => void navigate({ to: "/files" }), <FolderTree />),
 			},
 			{
 				id: "page:/metadata",
 				label: "Metadata",
-				detail: "Artists, genres, labels and tags",
+				detail: "",
+				keywords: "Artists, genres, labels and tags",
 				value: go(() => void navigate({ to: "/metadata" }), <Database />),
 			},
 			{
 				id: "page:/import",
 				label: "Import",
-				detail: "Downloads and iTunes",
+				detail: "",
+				keywords: "Downloads and iTunes",
 				value: go(() => void navigate({ to: "/import" }), <Download />),
 			},
 			{
 				id: "page:/remote",
 				label: "Remote Library",
-				detail: "One library on all your devices",
+				detail: "",
+				keywords: "One library on all your devices",
 				value: go(() => void navigate({ to: "/remote" }), <Users />),
 			},
 			{
 				id: "page:/backups",
 				label: "Backups",
-				detail: "Private copies of this library",
+				detail: "",
+				keywords: "Private copies of this library",
 				value: go(() => void navigate({ to: "/backups" }), <Archive />),
 			},
 			{
 				id: "page:/usb",
 				label: "USB drives",
-				detail: "Playlists on a stick for the booth's players",
+				detail: "",
+				keywords: "Playlists on a stick for the booth's players",
 				value: go(() => void navigate({ to: "/usb" }), <Usb />),
 			},
 			{
 				id: "page:/rekordbox",
 				label: "rekordbox XML",
-				detail: "The file rekordbox imports your playlists from",
+				detail: "",
+				keywords: "The file rekordbox imports your playlists from",
 				value: go(() => void navigate({ to: "/rekordbox" }), <BrandGlyph brand="rekordbox" />),
 			},
 			{
 				id: "page:/settings",
 				label: "Settings",
-				detail: "Library folder, device name, lookup",
+				detail: "",
+				keywords: "Library folder, device name, lookup",
 				value: go(() => void navigate({ to: "/settings" }), <Settings />),
 			},
 			{
 				id: "page:/getting-started",
 				label: "Getting started",
-				detail: "The tutorial: from scattered files to the booth",
+				detail: "",
+				keywords: "The tutorial: from scattered files to the booth",
 				value: go(openTutorial, <Compass />),
 			},
 		];
@@ -149,13 +159,15 @@ function usePaletteGroups(query: string): Group[] {
 			{
 				id: "action:rescan",
 				label: "Rescan the library",
-				detail: "Look for added, changed and removed files",
+				detail: "",
+				keywords: "Look for added, changed and removed files",
 				value: go(() => scan.mutate("saved"), <RefreshCw />),
 			},
 			{
 				id: "action:analyse",
 				label: "BPM and key analysis",
-				detail: "In Settings: progress, notation and failures",
+				detail: "",
+				keywords: "In Settings: progress, notation and failures",
 				value: go(
 					() => void navigate({ to: "/settings", search: { section: "analysis" } }),
 					<AudioWaveform />,
@@ -164,7 +176,8 @@ function usePaletteGroups(query: string): Group[] {
 			{
 				id: "action:add-backup",
 				label: "Back up this device",
-				detail: "To a Tailscale folder or an R2 bucket",
+				detail: "",
+				keywords: "To a Tailscale folder or an R2 bucket",
 				value: go(() => void navigate({ to: "/backups/add", search: {} }), <Plus />),
 			},
 		];
@@ -396,7 +409,6 @@ export function CommandPalette() {
 						</CommandEmpty>
 					</div>
 					<p className="flex items-center gap-3 px-3 pt-2 pb-1 text-muted-foreground/70 text-xs">
-						<span>↑↓ to move, ↵ to choose</span>
 						<span className="ml-auto">{keyLabel("⌘F")} searches this page</span>
 					</p>
 				</Command>

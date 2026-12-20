@@ -247,18 +247,8 @@ function newestFirst(removed: readonly RemovedSong[], items: readonly DeletedIte
 export function RecentlyDeleted() {
 	const reads = [useRemovedSongs(), useRecentlyDeleted()] as const;
 	const moveEntries = useListMotion();
-	// A phone's Sync tab says how many, and a line that comes in late would push the list down.
-	const phone = usePhoneLayout();
-	// Nothing in the header until the lists are read, and none when they are empty.
-	const count = deletionsOf(reads[0].data ?? []).length + (reads[1].data?.length ?? 0);
 	return (
-		<Page
-			title="Recently deleted"
-			meta={
-				!phone &&
-				count > 0 && <span>{count === 1 ? "1 item" : `${count.toLocaleString()} items`}</span>
-			}
-		>
+		<Page title="Recently deleted">
 			<Loaded
 				queries={reads}
 				what="what was deleted"
@@ -267,7 +257,7 @@ export function RecentlyDeleted() {
 				{(removed, items) =>
 					removed.length + items.length === 0 ? (
 						<EmptyState icon={<History />} title="Nothing deleted">
-							Songs stay here for 30 days after they are deleted, shared tags and playlists for 90.
+							Songs stay here for 30 days, shared tags and playlists for 90.
 						</EmptyState>
 					) : (
 						<div ref={moveEntries} {...LIST_EDGE} className={ROWS}>

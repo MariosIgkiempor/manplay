@@ -86,7 +86,7 @@ function GettingStartedPage() {
 						<ConfirmButton
 							variant="ghost"
 							confirmLabel="Reset progress"
-							consequence={`All ${CHAPTER_IDS.length} chapters start unfinished again. Your own library is not touched.`}
+							consequence={`All ${CHAPTER_IDS.length} chapters start unfinished again.`}
 							onConfirm={resetTutorialProgress}
 						>
 							<RotateCcw />

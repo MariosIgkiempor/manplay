@@ -185,8 +185,8 @@ export function UpNext({
 				{waiting === 0 ? (
 					<p className="px-2 py-3 text-muted-foreground text-sm">
 						{p.repeat === "all" && p.queue.length > 0
-							? "Nothing else is waiting: the queue starts over after this song."
-							: "Nothing is waiting. Play next and Add to the queue put songs here."}
+							? "The queue starts over after this song"
+							: "Nothing is waiting"}
 					</p>
 				) : (
 					<ol

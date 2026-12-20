@@ -20,9 +20,7 @@ export function RouteError({ error }: { error: unknown }) {
 	if (raw.trimStart().startsWith("[")) {
 		return (
 			<Screen>
-				<EmptyState kind="gone" title="This page does not exist" action={home}>
-					<span data-hint={raw}>The link points at something dubpl8 does not have.</span>
-				</EmptyState>
+				<EmptyState kind="gone" title="This page does not exist" action={home} />
 			</Screen>
 		);
 	}

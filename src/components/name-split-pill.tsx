@@ -69,11 +69,7 @@ function DismissSplit({ name, onDismiss }: { name: string; onDismiss: () => void
 					openPhoneMenu({
 						kind: "entries",
 						name: "One artist?",
-						head: (
-							<SheetHead title={`Is “${name}” one artist?`}>
-								dubpl8 will not suggest splitting this name again.
-							</SheetHead>
-						),
+						head: <SheetHead title={`Is “${name}” one artist?`} />,
 						entries: [{ label: "Keep as one artist", icon: <UserRound />, onSelect: onDismiss }],
 					})
 				}
@@ -94,9 +90,6 @@ function DismissSplit({ name, onDismiss }: { name: string; onDismiss: () => void
 			>
 				<p>
 					Treat <span className="font-medium">{name}</span> as one artist?
-				</p>
-				<p className="text-muted-foreground text-xs">
-					The split suggestion won't appear for this name again.
 				</p>
 				<Button size="sm" className="w-full" onClick={onDismiss}>
 					Don't suggest splitting

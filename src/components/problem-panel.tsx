@@ -86,12 +86,8 @@ export function ProblemList({
 }
 
 /** Shown when there is nothing left to fix: the record runs out to a tick. */
-export function ProblemsCleared({ title, children }: { title: string; children: ReactNode }) {
-	return (
-		<EmptyState kind="done" title={title}>
-			{children}
-		</EmptyState>
-	);
+export function ProblemsCleared({ title }: { title: string }) {
+	return <EmptyState kind="done" title={title} />;
 }
 
 /** A file row's layout in a problem list; the row's own content goes inside. */

@@ -29,7 +29,6 @@ import { SubtagsButton } from "#/components/subtags-toggle.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { DateField } from "#/components/ui/date-field.tsx";
-import { Fact, Facts, MoreInfo } from "#/components/ui/facts.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import {
 	type AddedRule,
@@ -168,7 +167,11 @@ export function SmartPicker({
 	return (
 		<div className="space-y-2">
 			<div className="flex items-center justify-between gap-3 text-xs">
-				<p className="text-muted-foreground">Songs are picked by the rules when you export</p>
+				{all.length > 0 && (
+					<p className="text-muted-foreground">
+						{count} of {all.length} chosen
+					</p>
+				)}
 				{all.length > 0 && (
 					<div className="flex shrink-0 gap-3">
 						<LinkButton
@@ -207,10 +210,7 @@ export function SmartPicker({
 				</div>
 			)}
 			{list.isSuccess && all.length === 0 && (
-				<p className="py-4 text-center text-muted-foreground text-sm">
-					No smart playlists yet.{" "}
-					<MoreInfo hint="No smart playlists yet. Make one from rules like “instrumental and house”." />
-				</p>
+				<p className="py-4 text-center text-muted-foreground text-sm">No smart playlists yet</p>
 			)}
 			<Button
 				variant="outline"
@@ -834,24 +834,12 @@ function TagSection({ rules, setRules }: SectionProps) {
 	return (
 		<section {...LIST_GROUP} className="space-y-2">
 			<h3 className={typeScale.sectionTitle}>Tags</h3>
-			<TagGroup
-				group="all"
-				rules={rules}
-				setRules={setRules}
-				placeholder="Search your tags, e.g. instrumental"
-			/>
+			<TagGroup group="all" rules={rules} setRules={setRules} placeholder="Search your tags" />
 			{noTags && <Suggestions onPick={(tag) => setRules(placeTag(rules, tag, "all"))} />}
 			<AndRule />
 			<TagGroup group="any" rules={rules} setRules={setRules} placeholder="e.g. house, techno" />
 			<AndRule />
 			<TagGroup group="none" rules={rules} setRules={setRules} placeholder="e.g. vocal" />
-			<Facts
-				className="pt-1"
-				label="A tag includes its subtags unless you turn that off. Empty groups are ignored."
-			>
-				<Fact>Empty groups ignored</Fact>
-				<Fact>Genre covers Genre › House</Fact>
-			</Facts>
 		</section>
 	);
 }

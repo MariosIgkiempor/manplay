@@ -17,7 +17,7 @@ import {
 } from "#/components/selectable-track-list.tsx";
 import { usePageSharing } from "#/components/sharing-control.tsx";
 import { SmartRulesEditor } from "#/components/smart-playlists.tsx";
-import { Fact, Facts, MoreInfo } from "#/components/ui/facts.tsx";
+import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { useLeavePage } from "#/context/phone-nav.ts";
 import { useSayFailed } from "#/context/undo-context.ts";
 import { deleteSmartPlaylist, type SmartListing, saveSmartPlaylist } from "#/lib/api.ts";
@@ -112,14 +112,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 				{phone ? (
 					<PhoneRules playlist={playlist} />
 				) : (
-					<Group
-						title="Rules"
-						description={
-							<Facts label="Songs join and leave as you tag and analyze them.">
-								<Fact tone="changed">Updates as you tag</Fact>
-							</Facts>
-						}
-					>
+					<Group title="Rules">
 						<div className={cn(PAGE_SIDES, "py-4")}>
 							<SmartRulesEditor playlist={playlist} />
 						</div>
@@ -129,10 +122,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 					<Loaded queries={[tracks, preview]} what="its songs" placeholder={<SongsPlaceholder />}>
 						{() =>
 							songs.length === 0 ? (
-								<EmptyState kind="search" title="No song matches every rule">
-									Remove a tag or filter to widen it.{" "}
-									<MoreInfo hint="Songs join as you tag them." />
-								</EmptyState>
+								<EmptyState kind="search" title="No song matches every rule" />
 							) : (
 								<SelectableTrackList
 									tracks={songs}
