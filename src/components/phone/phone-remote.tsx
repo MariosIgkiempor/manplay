@@ -39,7 +39,7 @@ function SongsToSettle({ differingCues }: { differingCues: number }) {
 				{differingCues > 0 && (
 					<PhoneButton
 						icon={<Drum />}
-						label="Cues that differ"
+						label="Different cues"
 						trailing={songs(differingCues)}
 						tone="warn"
 						onClick={() => detail.open({ kind: "differingCues" })}

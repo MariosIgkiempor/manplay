@@ -34,7 +34,11 @@ export function FolderBrowser({ tailnet, machine, path, setPath }: BrowserProps)
 		<div className="space-y-3">
 			<div className="flex items-center justify-between gap-2">
 				<nav className="flex flex-wrap items-center gap-1 text-sm">
-					<button type="button" className="font-medium hover:underline" onClick={() => setPath([])}>
+					<button
+						type="button"
+						className="touch-target font-medium hover:underline"
+						onClick={() => setPath([])}
+					>
 						{machine}
 					</button>
 					{path.map((seg, i) => (
@@ -42,7 +46,7 @@ export function FolderBrowser({ tailnet, machine, path, setPath }: BrowserProps)
 							<ChevronRight className="size-3 text-muted-foreground" />
 							<button
 								type="button"
-								className="hover:underline"
+								className="touch-target hover:underline"
 								onClick={() => setPath(path.slice(0, i + 1))}
 							>
 								{seg}
@@ -57,12 +61,16 @@ export function FolderBrowser({ tailnet, machine, path, setPath }: BrowserProps)
 					<li key={e.name}>
 						<button
 							type="button"
-							className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
+							className="flex pointer-coarse:min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
 							onClick={() => setPath([...path, e.name])}
 							{...tourTarget("tailscale-folder")}
 						>
 							<Folder className="size-4 text-muted-foreground" />
-							<span className="truncate">{e.name}</span>
+							<span className="min-w-0 flex-1 truncate">{e.name}</span>
+							<ChevronRight
+								aria-hidden="true"
+								className="hidden size-4 shrink-0 text-muted-foreground pointer-coarse:block"
+							/>
 						</button>
 					</li>
 				))}
