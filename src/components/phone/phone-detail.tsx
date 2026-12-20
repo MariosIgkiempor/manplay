@@ -28,8 +28,8 @@ const LARGE_TITLE = cn(
 const SHEET = cn(
 	"flex-1 overflow-clip rounded-t-[1.375rem] bg-background px-5 pt-5 pb-[calc(var(--phone-float,0px)+1.5rem)] [&_[aria-multiselectable]]:-mx-5",
 	"[&>div>div>[data-song-list]:first-child]:-mt-5 [&>div>div>[data-song-list]:first-child]:shadow-[0_0_0_100vmax_var(--color-well)]",
-	// The screen comes in as a whole; its content does not rise in as well.
-	"[&>.fold-in]:animate-none",
+	// The screen comes in as a whole; its content does not rise in as well, nor on the way back to it.
+	"[&>.fold-in]:animate-none!",
 );
 
 /**
