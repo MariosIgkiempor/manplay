@@ -387,7 +387,7 @@ function HandEdits({ edited }: { edited: number }) {
 		<Group title="Your edits" count={edited} description="BPM, keys and beat grids set by hand">
 			<FieldRow
 				label={<LibraryWideLabel>Re-analysis replaces hand edits</LibraryWideLabel>}
-				description={`Off: what you set by hand survives re-analysis. ${touch ? "Hold" : "Right-click"} a song to discard its edits.`}
+				description={`${current.replaceEdits ? "What you set by hand is replaced when a song is analyzed again." : "Off: what you set by hand survives re-analysis."} ${touch ? "Hold" : "Right-click"} a song to discard its edits.`}
 				align="center"
 			>
 				<ReplaceEditsSwitch settings={current} onChange={(s) => setSettings.mutate(s)} />

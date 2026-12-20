@@ -6,12 +6,9 @@ import {
 	type DetailView,
 } from "#/context/detail-context.ts";
 import { currentActionOrigin } from "#/lib/action-anchor.ts";
+import { detailViewKey } from "#/lib/detail-views.ts";
 import { useUnsavedGuard } from "#/lib/unsaved.tsx";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
-
-function same(a: DetailView | undefined, b: DetailView): boolean {
-	return a !== undefined && JSON.stringify(a) === JSON.stringify(b);
-}
 
 const NO_ORIGIN: DetailOrigin = { element: null, box: null };
 
@@ -62,7 +59,13 @@ function usePane<V extends DetailView>() {
 	const push = useCallback(
 		(view: V) =>
 			void guard(() =>
-				setShown((s) => (same(s.stack.at(-1), view) ? s : { ...s, stack: [...s.stack, view] })),
+				setShown((s) => {
+					const top = s.stack.at(-1);
+					// The same thing again, say a song from another list: one way back, not two.
+					const under =
+						top && detailViewKey(top) === detailViewKey(view) ? s.stack.slice(0, -1) : s.stack;
+					return { ...s, stack: [...under, view] };
+				}),
 			),
 		[guard],
 	);

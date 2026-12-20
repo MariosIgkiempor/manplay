@@ -9,11 +9,13 @@ import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
 import { useDiscogsToken, useServices } from "#/lib/queries.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 
 /** Whether songs may be looked up online. Off until switched on, since it sends song names out. */
 export function LookupSettings() {
 	const services = useServices();
 	const switchId = useId();
+	const phone = usePhoneLayout();
 	return (
 		<Group
 			title="Tag lookup"
@@ -32,11 +34,15 @@ export function LookupSettings() {
 				}
 				htmlFor={switchId}
 				description={
-					<Facts label="Sends title and first artist to MusicBrainz, a public music database. Covers come from its Cover Art Archive by album name.">
-						<Fact tone="sent">Title</Fact>
-						<Fact tone="sent">First artist</Fact>
-						<Fact tone="sent">Album, for covers</Fact>
-					</Facts>
+					phone ? (
+						"Sends title and first artist to MusicBrainz. Covers come from its Cover Art Archive, by album name."
+					) : (
+						<Facts label="Sends title and first artist to MusicBrainz, a public music database. Covers come from its Cover Art Archive by album name.">
+							<Fact tone="sent">Title</Fact>
+							<Fact tone="sent">First artist</Fact>
+							<Fact tone="sent">Album, for covers</Fact>
+						</Facts>
+					)
 				}
 				align="center"
 			>
@@ -58,6 +64,7 @@ export function LookupSettings() {
  */
 function DiscogsToken() {
 	const token = useDiscogsToken();
+	const phone = usePhoneLayout();
 	const [typed, setTyped] = useState("");
 	const inputId = useId();
 	const save = () =>
@@ -78,9 +85,12 @@ function DiscogsToken() {
 					<Fact tone="changed">Style</Fact>
 					<Fact tone="changed">Label</Fact>
 					<Fact tone="changed">Cover</Fact>
-					<Fact icon={<KeyRound />} hint="Make a free token at discogs.com/settings/developers">
-						discogs.com/settings/developers
-					</Fact>
+					{/* Where to make one is of no use once it is saved, and a phone has no room for it. */}
+					{!(phone && token.saved) && (
+						<Fact icon={<KeyRound />} hint="Make a free token at discogs.com/settings/developers">
+							discogs.com/settings/developers
+						</Fact>
+					)}
 					<Fact tone="kept" hint="Kept in the keychain and sent only to Discogs">
 						Keychain
 					</Fact>

@@ -35,7 +35,7 @@ function MachineButton({
 		>
 			<Icon className="size-4 shrink-0 text-muted-foreground" />
 			<span className="min-w-0 flex-1">
-				<span className="block truncate">
+				<span className="block truncate max-sm:whitespace-normal max-sm:break-words">
 					{machine.hostName}
 					{machine.isSelf && " (this machine)"}
 				</span>

@@ -145,7 +145,7 @@ function SongBarActions({ badge, nav }: { badge: ReactNode; nav: ReactNode }) {
 /** Edits to this song lately, newest first: its tags, playlists, BPM, key and file, and who made them. */
 function SongHistory({ trackId }: { trackId: number }) {
 	return (
-		<Section title="History" className="px-3 pt-6">
+		<Section title="History" className="pt-6 sm:px-3">
 			<LibraryHistoryList
 				filter={{ trackId }}
 				layout="song"
