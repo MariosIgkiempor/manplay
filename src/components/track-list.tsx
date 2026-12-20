@@ -51,6 +51,7 @@ import {
 import { KEY_LIST_ATTRIBUTE, typingKey } from "#/lib/keyboard.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { camelot, formatBpm, keyName, normalizeKey } from "#/lib/musical-key.ts";
+import { isOnDevice } from "#/lib/on-device.ts";
 import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-layout.ts";
 import { paintHandlers, useBrush, useInStroke } from "#/lib/paint-mode.ts";
 import { setPhonePlayer } from "#/lib/phone-player-open.ts";
@@ -632,13 +633,13 @@ function TitleLine({
 function KeptMark({ track }: { track: Track }) {
 	const { songs } = useDevice();
 	if (songs === "streamed") {
-		return track.kept ? (
+		return isOnDevice(track, songs) ? (
 			<span role="img" aria-label="Kept on this phone" className="shrink-0 text-success">
 				<CircleArrowDown aria-hidden="true" className="size-3.5" />
 			</span>
 		) : null;
 	}
-	if (track.fileState !== "streamed") {
+	if (isOnDevice(track, songs)) {
 		return null;
 	}
 	return (

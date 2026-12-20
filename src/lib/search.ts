@@ -2,11 +2,11 @@ import type { Playlist, Tag, Track } from "#/lib/api.ts";
 import { splitNames } from "#/lib/names.ts";
 import { type TagReach, trackHasTag } from "#/lib/tag-tree.ts";
 
-export type PillKind = "artist" | "song" | "playlist" | "tag" | "untagged";
+export type PillKind = "artist" | "song" | "playlist" | "tag" | "untagged" | "onDevice";
 
 /**
  * A picked filter shown in the search bar. `id` is the artist name, track id, playlist id or tag
- * name; `untagged` has the one id `UNTAGGED_PILL.id`.
+ * name; `untagged` and `onDevice` have the one id of their constant pill.
  */
 export interface Pill {
 	kind: PillKind;
@@ -24,9 +24,22 @@ export const UNTAGGED_PILL: Pill = { kind: "untagged", label: "No tags", id: "no
 /** Words that find the untagged pill when typed. */
 const UNTAGGED_WORDS = ["no tags", "untagged", "without tags"];
 
+/** Songs of the Remote Library that play from a file on this device (`on-device.ts`). */
+export const ON_DEVICE_PILL: Pill = { kind: "onDevice", label: "On this device", id: "here" };
+
+/** Words that find the on-device pill when typed. */
+const ON_DEVICE_WORDS = ["on this device", "downloaded", "offline", "kept"];
+
+/**
+ * The songs on this device, while the library is a Remote Library kept on a remote place; null
+ * otherwise, and then the on-device pill is never offered and finds nothing.
+ */
+export type OnDeviceIds = ReadonlySet<number> | null;
+
 /**
  * Pills that answer the same question count as alternatives: "No tags" sits with the tags, so
- * "No tags" and "House" together show untagged songs and House songs.
+ * "No tags" and "House" together show untagged songs and House songs. "On this device" is a
+ * question of its own, so it narrows the others: with "House", the House songs kept here.
  */
 type PillGroup = Exclude<PillKind, "untagged">;
 const pillGroup = (kind: PillKind): PillGroup => (kind === "untagged" ? "tag" : kind);
@@ -35,7 +48,7 @@ const isUntagged = (t: Track): boolean => t.tags.length === 0;
 
 export type PlaylistMembers = ReadonlyMap<number, ReadonlySet<number>>;
 
-function matchesPill(t: Track, p: Pill, members: PlaylistMembers): boolean {
+function matchesPill(t: Track, p: Pill, members: PlaylistMembers, onDevice: OnDeviceIds): boolean {
 	switch (p.kind) {
 		case "artist":
 			return splitNames(t.artist).includes(String(p.id));
@@ -47,6 +60,8 @@ function matchesPill(t: Track, p: Pill, members: PlaylistMembers): boolean {
 			return trackHasTag(t, String(p.id), p.reach ?? "withSubtags");
 		case "untagged":
 			return isUntagged(t);
+		case "onDevice":
+			return onDevice?.has(t.id) ?? false;
 	}
 }
 
@@ -59,6 +74,7 @@ export function filterTracks(
 	pills: readonly Pill[],
 	text: string,
 	members: PlaylistMembers,
+	onDevice: OnDeviceIds,
 ): Track[] {
 	const q = text.trim().toLowerCase();
 	const byKind = new Map<PillGroup, Pill[]>();
@@ -70,7 +86,9 @@ export function filterTracks(
 		if (q !== "" && !`${t.title} ${t.artist} ${t.album}`.toLowerCase().includes(q)) {
 			return false;
 		}
-		return [...byKind.values()].every((group) => group.some((p) => matchesPill(t, p, members)));
+		return [...byKind.values()].every((group) =>
+			group.some((p) => matchesPill(t, p, members, onDevice)),
+		);
 	});
 }
 
@@ -99,6 +117,7 @@ export function suggest(
 	playlists: readonly Playlist[],
 	tags: readonly Tag[],
 	picked: readonly Pill[],
+	onDevice: OnDeviceIds,
 ): SuggestionGroup[] {
 	const q = query.trim().toLowerCase();
 	const taken = new Set(picked.map(pillKey));
@@ -166,5 +185,12 @@ export function suggest(
 			.filter(fresh)
 			.slice(0, LIMIT),
 	});
+	const onDeviceCount = onDevice?.size ?? 0;
+	if (onDeviceCount > 0 && (q === "" || ON_DEVICE_WORDS.some((w) => w.includes(q)))) {
+		groups.push({
+			title: "Where it plays from",
+			items: [{ pill: ON_DEVICE_PILL, hint: songCount(onDeviceCount) }].filter(fresh),
+		});
+	}
 	return groups.filter((g) => g.items.length > 0);
 }

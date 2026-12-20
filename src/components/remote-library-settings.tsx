@@ -2,6 +2,7 @@ import { KeyFormatPicker, ReplaceEditsSwitch } from "#/components/analysis-setti
 import { DeviceNameRow, LibraryNameRow } from "#/components/device-settings.tsx";
 import { ScopeSwitch } from "#/components/item-sharing.tsx";
 import { JellyfinSection } from "#/components/jellyfin-section.tsx";
+import { OnDeviceSettings } from "#/components/on-device-settings.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { FolderSettings } from "#/components/place-settings.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
@@ -169,6 +170,7 @@ export function RemoteSettings({
 				<PauseRow />
 			</Group>
 			{target && <StreamingSettings />}
+			{target && <OnDeviceSettings />}
 			{target && <KeptOnTarget target={target} />}
 			{home.kind === "folder" && <KeptInFolder root={home.root} />}
 			<UnavailableSongs />

@@ -24,6 +24,7 @@ import { albumKey } from "#/lib/albums.ts";
 import { fsReveal, type Track } from "#/lib/api.ts";
 import { confirmStreamOnly } from "#/lib/confirm.ts";
 import { loadForEditing } from "#/lib/load-for-editing.ts";
+import { isOnDevice } from "#/lib/on-device.ts";
 import { FILE_MANAGER } from "#/lib/platform.ts";
 import {
 	ANALYSIS_KEY,
@@ -100,9 +101,8 @@ function useKeepEntries(tracks: readonly Track[]): MenuEntry[] {
 	if (home?.kind !== "target") {
 		return [];
 	}
-	const isKept = (t: Track) => (songs === "streamed" ? t.kept : t.fileState === "here");
-	const streamed = tracks.filter((t) => !isKept(t)).map((t) => t.id);
-	const kept = tracks.filter(isKept).map((t) => t.id);
+	const streamed = tracks.filter((t) => !isOnDevice(t, songs)).map((t) => t.id);
+	const kept = tracks.filter((t) => isOnDevice(t, songs)).map((t) => t.id);
 	const some = (n: number) => (n === tracks.length ? "" : ` ${n.toLocaleString()}`);
 	return [
 		streamed.length > 0 && {

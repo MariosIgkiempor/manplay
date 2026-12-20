@@ -1,7 +1,8 @@
 import { useIsMutating, useQueries } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { z } from "zod";
 import { HeaderMenu } from "#/components/header-menu.tsx";
 import { LibraryEmpty, LibraryList, LibrarySortMenu } from "#/components/library-parts.tsx";
 import { Loaded, SongsPlaceholder, TilesPlaceholder } from "#/components/loaded.tsx";
@@ -12,13 +13,16 @@ import { SearchPalette } from "#/components/search-palette.tsx";
 import { ViewToggle } from "#/components/view-toggle.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
-import { playlistTracks } from "#/lib/api.ts";
+import { type LibraryView, playlistTracks, type Track } from "#/lib/api.ts";
 import { groupArtists } from "#/lib/artists.ts";
 import { holdingSongs } from "#/lib/destination-role.ts";
 import { useLibrarySorts } from "#/lib/library-sorts.ts";
+import { onDevice } from "#/lib/on-device.ts";
 import { PAGE_BODY, PAGE_SIDES } from "#/lib/page-layout.ts";
 import {
 	SCAN_KEY,
+	useDevice,
+	useLibraryHome,
 	useLibraryRoot,
 	useLibraryView,
 	useRestore,
@@ -26,11 +30,26 @@ import {
 	useSyncTargets,
 	useTracks,
 } from "#/lib/queries.ts";
-import { filterTracks, type Pill, type PlaylistMembers } from "#/lib/search.ts";
+import {
+	filterTracks,
+	ON_DEVICE_PILL,
+	type OnDeviceIds,
+	type Pill,
+	type PlaylistMembers,
+} from "#/lib/search.ts";
 import { sortAlbums } from "#/lib/sorting.ts";
 import { cn } from "#/lib/utils.ts";
 
-export const Route = createFileRoute("/")({ component: Library });
+/** `?songs=onDevice` opens the songs kept on this device: the Songs tab, with that pill picked. */
+const librarySearchSchema = z.object({
+	songs: z.literal("onDevice").optional().catch(undefined),
+});
+
+export const Route = createFileRoute("/")({
+	validateSearch: (search: Record<string, unknown>): z.infer<typeof librarySearchSchema> =>
+		librarySearchSchema.parse(search),
+	component: Library,
+});
 
 /** Track ids of each playlist that is picked as a pill, for filtering. */
 function usePlaylistMembers(pills: readonly Pill[]): PlaylistMembers {
@@ -50,20 +69,51 @@ function usePlaylistMembers(pills: readonly Pill[]): PlaylistMembers {
 	});
 }
 
+/**
+ * The tab shown: the saved one, Albums until it has loaded. Opened on the songs kept here, the
+ * Songs tab shows without changing the saved one.
+ */
+function useShownView(showOnDevice: boolean) {
+	const saved = useLibraryView();
+	const [opened, setOpened] = useState<LibraryView | null>(showOnDevice ? "songs" : null);
+	return {
+		view: opened ?? saved.view ?? "albums",
+		setView: (next: LibraryView) => {
+			setOpened(null);
+			saved.setView(next);
+		},
+	};
+}
+
+/** The songs on this device while the library is a Remote Library on a remote place. */
+function useOnDeviceIds(tracks: readonly Track[] | undefined): OnDeviceIds {
+	const { songs } = useDevice();
+	const remote = useLibraryHome().data?.kind === "target";
+	return useMemo(
+		() => (remote ? onDevice(tracks ?? [], songs).ids : null),
+		[remote, tracks, songs],
+	);
+}
+
 function Library() {
 	const detail = useDetail();
-	// Saved in the database; the Albums default shows only until the saved tab has loaded.
-	const saved = useLibraryView();
-	const view = saved.view ?? "albums";
-	const setView = saved.setView;
+	const showOnDevice = Route.useSearch().songs === "onDevice";
+	const { view, setView } = useShownView(showOnDevice);
 	const [search, setSearch] = useState("");
-	const [pills, setPills] = useState<Pill[]>([]);
+	const [pills, setPills] = useState<Pill[]>(showOnDevice ? [ON_DEVICE_PILL] : []);
+	const navigate = useNavigate();
+	// Read once into the pills: dropped from the address so a removed pill stays removed.
+	useEffect(() => {
+		if (showOnDevice) {
+			void navigate({ to: "/", search: {}, replace: true, viewTransition: false });
+		}
+	}, [showOnDevice, navigate]);
 
 	const tracks = useTracks();
+	const onDeviceIds = useOnDeviceIds(tracks.data);
 	const targets = useSyncTargets();
 	const targetCount = holdingSongs(targets.data ?? []).length;
 	const root = useLibraryRoot();
-	const navigate = useNavigate();
 	const restoring = (useRestore().data?.restore ?? null) !== null;
 	const scan = useScan();
 	// Also true while the automatic launch-time rescan is running.
@@ -71,8 +121,8 @@ function Library() {
 
 	const members = usePlaylistMembers(pills);
 	const visible = useMemo(
-		() => filterTracks(tracks.data ?? [], pills, search, members),
-		[tracks.data, pills, search, members],
+		() => filterTracks(tracks.data ?? [], pills, search, members, onDeviceIds),
+		[tracks.data, pills, search, members, onDeviceIds],
 	);
 	const sorts = useLibrarySorts();
 	const artistCount = useMemo(() => groupArtists(visible).length, [visible]);
@@ -122,6 +172,7 @@ function Library() {
 								onPills={setPills}
 								text={search}
 								onText={setSearch}
+								onDevice={onDeviceIds}
 								trailing={<LibrarySortMenu view={view} sorts={sorts} segment />}
 							/>
 						)

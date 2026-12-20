@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ListMusic, Music, Tag, TagX, User, X } from "lucide-react";
+import { CircleArrowDown, ListMusic, Music, Tag, TagX, User, X } from "lucide-react";
 import {
 	type ComponentType,
 	type KeyboardEvent,
@@ -16,6 +16,7 @@ import { listPlaylists, listTags } from "#/lib/api.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { useTracks } from "#/lib/queries.ts";
 import {
+	type OnDeviceIds,
 	type Pill,
 	type PillKind,
 	pillKey,
@@ -35,6 +36,7 @@ const ICONS: Record<PillKind, ComponentType<{ className?: string | undefined }>>
 	playlist: ListMusic,
 	tag: Tag,
 	untagged: TagX,
+	onDevice: CircleArrowDown,
 };
 
 function KindIcon({ kind, className }: { kind: PillKind; className?: string | undefined }) {
@@ -100,10 +102,12 @@ interface Props {
 	onText: (text: string) => void;
 	/** A segment at the bar's right end, e.g. how the results are sorted. */
 	trailing?: ReactNode;
+	/** The songs the on-device pill finds; null leaves the pill out. */
+	onDevice: OnDeviceIds;
 }
 
 /** Command-palette search: type to filter, or pick artists, songs, playlists and tags as pills. */
-export function SearchPalette({ pills, onPills, text, onText, trailing }: Props) {
+export function SearchPalette({ pills, onPills, text, onText, trailing, onDevice }: Props) {
 	const tracks = useTracks();
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
 	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
@@ -113,8 +117,8 @@ export function SearchPalette({ pills, onPills, text, onText, trailing }: Props)
 	const [active, setActive] = useState(0);
 
 	const groups = useMemo(
-		() => suggest(text, tracks.data ?? [], playlists.data ?? [], tags.data ?? [], pills),
-		[text, tracks.data, playlists.data, tags.data, pills],
+		() => suggest(text, tracks.data ?? [], playlists.data ?? [], tags.data ?? [], pills, onDevice),
+		[text, tracks.data, playlists.data, tags.data, pills, onDevice],
 	);
 	const flat: Suggestion[] = groups.flatMap((g) => g.items);
 

@@ -1,4 +1,14 @@
-import { Activity, ChevronLeft, ChevronRight, Clock, Disc3, Music } from "lucide-react";
+import {
+	Activity,
+	ChevronLeft,
+	ChevronRight,
+	CircleArrowDown,
+	Clock,
+	Cloud,
+	Disc3,
+	HardDrive,
+	Music,
+} from "lucide-react";
 import { type ReactNode, useMemo, useRef } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ArtistLinks } from "#/components/artist-links.tsx";
@@ -15,12 +25,26 @@ import { PanelBarActions, useHasPanelBar } from "#/context/panel-bar.tsx";
 import { albumKey, albumOfSong, syncState } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
 import { holdingSongs } from "#/lib/destination-role.ts";
-import { clock } from "#/lib/format.ts";
+import { clock, formatBytes } from "#/lib/format.ts";
 import { formatBpm, keyName } from "#/lib/musical-key.ts";
-import { useSyncTargets, useTracks } from "#/lib/queries.ts";
+import { isOnDevice } from "#/lib/on-device.ts";
+import { useDevice, useLibraryHome, useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { tagTargetFor } from "#/lib/tag-target.ts";
 import { useShortcut, useShortcutLabel } from "#/lib/use-shortcuts.ts";
 import { useSongSteps } from "#/lib/use-song-steps.ts";
+
+/**
+ * The file's size, and in a Remote Library whether it is on this device (`here`) or streamed.
+ */
+function sizeFact(track: Track, here: boolean | null): Fact {
+	const label = formatBytes(track.size);
+	if (here === null) {
+		return { icon: <HardDrive />, label, title: "File size" };
+	}
+	return here
+		? { icon: <CircleArrowDown />, label, title: "On this device" }
+		: { icon: <Cloud />, label, title: "Streamed from the Remote Library" };
+}
 
 /**
  * One song in the left split: its metadata. The beat grid and cues are edited on the deck above
@@ -36,6 +60,8 @@ export function SongPanel({
 	const tracks = useTracks();
 	const targets = useSyncTargets();
 	const go = useDetailNav();
+	const { songs } = useDevice();
+	const remote = useLibraryHome().data?.kind === "target";
 	const track = tracks.data?.find((t) => t.id === trackId);
 	if (!track) {
 		return <NotThere what="song" read={tracks} />;
@@ -53,6 +79,7 @@ export function SongPanel({
 			label: <KeyChip musicalKey={track.key} className="pointer-events-none" />,
 			title: keyName(track.key) ?? "Key",
 		},
+		sizeFact(track, remote ? isOnDevice(track, songs) : null),
 	].filter((f) => f !== false) as Fact[];
 	return (
 		<div className="pb-8">
