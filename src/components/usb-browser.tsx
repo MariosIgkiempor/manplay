@@ -41,6 +41,7 @@ import {
 	usbEditPlaylists,
 } from "#/lib/api.ts";
 import { foldText } from "#/lib/compare-text.ts";
+import { askConfirm } from "#/lib/confirm.ts";
 import { duration } from "#/lib/format.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
@@ -608,14 +609,20 @@ function DriveSongs({
 			tracks={shown.map((r) => r.track)}
 			targetCount={0}
 			rowKey={(_, i) => slotOf(i)}
-			rowMenu={(_, i) =>
+			rowMenu={(song, i) =>
 				onRemove
 					? [
 							{
-								label: "Remove from playlist",
+								label: "Remove from playlist…",
 								icon: <ListX />,
 								destructive: true,
-								onSelect: () => onRemove([slotOf(i)]),
+								onSelect: () =>
+									void askConfirm({
+										title: `Remove “${song.title}” from this playlist?`,
+										lines: ["The song stays on the drive."],
+										confirmLabel: "Remove from playlist",
+										destructive: true,
+									}).then((yes) => yes && onRemove([slotOf(i)])),
 							},
 						]
 					: []
