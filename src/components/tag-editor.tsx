@@ -420,9 +420,12 @@ function FieldInput(props: FieldProps) {
 	const id = useId();
 	const moveFound = useListMotion();
 	const touched = draft !== undefined;
+	const phone = usePhoneLayout();
 	const canFill =
 		fill !== null &&
 		!(touched ? draft === fill.value : shared?.value === fill.value && !shared?.mixed);
+	// A phone offers it in words, which have room only where there is nothing to read yet.
+	const offersFill = canFill && phone && !shared?.mixed && (draft ?? shared?.value ?? "") === "";
 	return (
 		<PropertyRow
 			label={
@@ -438,7 +441,7 @@ function FieldInput(props: FieldProps) {
 					>
 						{field.label}
 					</label>
-					{canFill && (
+					{canFill && !phone && (
 						<button
 							type="button"
 							onClick={() => onChange(fill.value)}
@@ -470,6 +473,17 @@ function FieldInput(props: FieldProps) {
 				<FlagSelect id={id} {...props} />
 			) : (
 				<TextWithSplits id={id} {...props} />
+			)}
+			{offersFill && (
+				<button
+					type="button"
+					onClick={() => onChange(fill.value)}
+					className="flex min-h-11 w-full items-center px-2.5 text-left text-primary text-sm outline-none active:opacity-50 focus-visible:ring-2 focus-visible:ring-ring/60"
+				>
+					<span className="line-clamp-2 break-words">
+						Use {fill.from} “{fill.value}”
+					</span>
+				</button>
 			)}
 			{/* A found value used leaves from under the field. */}
 			<div ref={moveFound}>{found && <div className="mt-0.5 mb-1.5 px-2.5">{found}</div>}</div>

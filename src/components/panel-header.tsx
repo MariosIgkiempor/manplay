@@ -9,6 +9,7 @@ import { usePlayer } from "#/context/player-context.ts";
 import type { Track } from "#/lib/api.ts";
 import { GROW_HERO_ATTRIBUTE } from "#/lib/grow-card.ts";
 import { typeScale } from "#/lib/type-scale.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 import { FIGURE } from "#/lib/vinyl.ts";
 
@@ -41,19 +42,24 @@ export interface Fact {
 	label: ReactNode;
 	/** What the figure is, on hover. */
 	title: string;
+	/** The figure in words, where a phone, which has no hover, could not tell what it counts. */
+	words?: string;
 }
 
 /** Figures with icons, after the other figures. */
 function Facts({ facts }: { facts: readonly Fact[] }) {
+	const phone = usePhoneLayout();
 	return (
 		<dl className="contents">
 			{facts.map((f) => (
 				<div key={f.title} className="flex items-center gap-1" data-hint={f.title}>
 					<dt className="sr-only">{f.title}</dt>
-					<span aria-hidden="true" className="[&_svg]:size-3.5">
-						{f.icon}
-					</span>
-					<dd className={FIGURE}>{f.label}</dd>
+					{!(phone && f.words) && (
+						<span aria-hidden="true" className="[&_svg]:size-3.5">
+							{f.icon}
+						</span>
+					)}
+					<dd className={FIGURE}>{(phone && f.words) || f.label}</dd>
 				</div>
 			))}
 		</dl>

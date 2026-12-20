@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { listTags, type Tag, type TagIcon } from "#/lib/api.ts";
 import { iconsByTag, symbolOf } from "#/lib/tag-icons.ts";
 import { tagLeaf } from "#/lib/tag-tree.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** A tag's icon on its own: the symbol, or the emoji at the size of the text around it. */
@@ -29,7 +30,8 @@ const NONE: ReadonlyMap<string, TagIcon> = new Map();
 
 /**
  * A tag where it is named: its icon when it has one, with the name as the hint and for screen
- * readers, else `label` (its last level unless given). A tag's own page shows both instead.
+ * readers, else `label` (its last level unless given). A tag's own page shows both instead, and
+ * so does a phone, where nothing hovers to read the hint.
  */
 export function TagName({
 	name,
@@ -42,8 +44,17 @@ export function TagName({
 	className?: string;
 }) {
 	const icon = useTagIcons().get(name.toLowerCase());
+	const phone = usePhoneLayout();
 	if (icon === undefined) {
 		return <span className={cn("truncate", className)}>{label}</span>;
+	}
+	if (phone) {
+		return (
+			<span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>
+				<TagIconGlyph icon={icon} />
+				<span className="truncate">{label}</span>
+			</span>
+		);
 	}
 	return (
 		<span

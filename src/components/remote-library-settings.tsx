@@ -32,6 +32,7 @@ import type { JoinedLibrary } from "#/lib/use-remote-library.ts";
 /** The scope new tags and playlists get. */
 function DefaultScope() {
 	const { scope, save } = useDefaultScope();
+	const phone = usePhoneLayout();
 	return (
 		<FieldRow
 			label="New tags and playlists"
@@ -40,7 +41,7 @@ function DefaultScope() {
 					Where they start <MoreInfo hint="Each one can be switched later from its page header." />
 				</>
 			}
-			align="center"
+			align={phone ? "start" : "center"}
 		>
 			<ScopeSwitch
 				value={scope.data ?? "shared"}

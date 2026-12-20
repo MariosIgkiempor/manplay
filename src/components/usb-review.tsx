@@ -31,6 +31,7 @@ import { clock, formatBytes } from "#/lib/format.ts";
 import { ROWS } from "#/lib/page-layout.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { reviewNotes } from "#/lib/usb-outputs.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 type PlaylistChange = UsbDiff["playlists"][number];
@@ -458,12 +459,41 @@ function Count({
 	);
 }
 
-/** The review in figures for the footer: playlists new, changed, removed; songs in and out. */
+/**
+ * The review in figures for the footer: playlists new, changed, removed; songs in and out. In
+ * words on a phone, where no hint says what each figure counts.
+ */
 export function ReviewCounts({ diff }: { diff: UsbDiff }) {
+	const phone = usePhoneLayout();
 	const n = (kind: Kind) => diff.playlists.filter((p) => p.change === kind).length;
 	const lists = (k: number, what: string) => `${plural(k, "playlist")} ${what}`;
 	const songs = (k: number, what: string, bytes: number) =>
 		`${plural(k, "song")} ${what}${k > 0 ? `, ${formatBytes(bytes)}` : ""}`;
+	if (phone) {
+		const some = (parts: readonly (string | false)[]) =>
+			parts.filter((part) => part !== false).join(", ") || "nothing changes";
+		return (
+			<span className="block whitespace-normal">
+				<span className="block">
+					Playlists:{" "}
+					{some([
+						n("added") > 0 && `${n("added")} new`,
+						n("updated") > 0 && `${n("updated")} changed`,
+						n("removed") > 0 && `${n("removed")} removed`,
+					])}
+				</span>
+				<span className="block">
+					Songs:{" "}
+					{some([
+						diff.copy.length > 0 &&
+							`${diff.copy.length.toLocaleString()} to copy (${formatBytes(diff.copyBytes)})`,
+						diff.delete.length > 0 &&
+							`${diff.delete.length.toLocaleString()} to delete (${formatBytes(diff.deleteBytes)})`,
+					])}
+				</span>
+			</span>
+		);
+	}
 	return (
 		<span className="flex min-w-0 items-center gap-3 text-sm">
 			<Count
