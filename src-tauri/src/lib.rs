@@ -29,6 +29,7 @@ mod local_audio;
 mod lookup;
 mod onelib;
 mod pdb;
+mod perform;
 mod phone_feel;
 mod playback;
 mod player;
