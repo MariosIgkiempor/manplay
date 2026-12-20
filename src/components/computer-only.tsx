@@ -17,6 +17,10 @@ const WORK = {
 		title: "Import",
 		where: "Songs are imported on a computer",
 	},
+	perform: {
+		title: "Perform",
+		where: "Performance mode runs on a computer",
+	},
 	rekordbox: {
 		title: "rekordbox XML",
 		where: "The rekordbox file is made on a computer",

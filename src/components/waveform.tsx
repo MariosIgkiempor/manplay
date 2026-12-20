@@ -1,5 +1,5 @@
 import { type PointerEvent, type RefObject, useCallback, useEffect, useRef } from "react";
-import type { TrackAnalysis } from "#/lib/api.ts";
+import type { LoopRegion, TrackAnalysis } from "#/lib/api.ts";
 import { CUE_COLORS, type Cue, PAD_LETTERS } from "#/lib/cues.ts";
 import { seekSeconds } from "#/lib/seek-position.ts";
 import { createSmoothClock, type SmoothClock, tick } from "#/lib/smooth-clock.ts";
@@ -177,6 +177,7 @@ export function WaveformSeek({
 	disabled,
 	onSeek,
 	cues,
+	loop = null,
 	quiet = false,
 	className,
 }: {
@@ -188,6 +189,8 @@ export function WaveformSeek({
 	disabled: boolean;
 	onSeek: (seconds: number) => void;
 	cues?: readonly Cue[];
+	/** A loop to mark on the deck's colours (not the quiet look). */
+	loop?: LoopRegion | null;
 	/**
 	 * The player bar's look: slim mirrored bars in one colour instead of the deck's colours, with
 	 * the hot cues as lettered flags.
@@ -217,7 +220,7 @@ export function WaveformSeek({
 			if (fresh.lit) {
 				drawTimeline(ctx, size, fresh.canvas, fresh.lit, played, cssColour("--foreground", "#fff"));
 			} else {
-				drawOverview(ctx, size, fresh.canvas, played, length, cues);
+				drawOverview(ctx, size, fresh.canvas, played, length, cues, loop);
 			}
 		});
 	}, running);
@@ -319,6 +322,7 @@ export function WaveformDetail({
 	window = WINDOW,
 	onScrub,
 	cues,
+	loop = null,
 	onZoom,
 	className,
 }: {
@@ -330,6 +334,8 @@ export function WaveformDetail({
 	window?: number;
 	onScrub?: (seconds: number) => void;
 	cues?: readonly Cue[];
+	/** A loop to draw under the waveform. */
+	loop?: LoopRegion | null;
 	/**
 	 * Pinching on a trackpad (or ⌃-scrolling): the new `window` from the old one. Without it the
 	 * gesture is left to the page.
@@ -343,7 +349,7 @@ export function WaveformDetail({
 	const drag = useRef<{ x: number; from: number } | null>(null);
 	useFrames(() => {
 		const now = tick(clock.current, position(), performance.now(), running);
-		paint((ctx, size) => drawDetail(ctx, size, analysis, now, window, cues));
+		paint((ctx, size) => drawDetail(ctx, size, analysis, now, window, cues, loop));
 	}, running);
 
 	const onPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {

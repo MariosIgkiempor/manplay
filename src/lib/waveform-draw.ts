@@ -1,4 +1,4 @@
-import type { TrackAnalysis } from "#/lib/api.ts";
+import type { LoopRegion, TrackAnalysis } from "#/lib/api.ts";
 import { type Cue, MEMORY_COLOR, PAD_LETTERS, START_COLOR } from "#/lib/cues.ts";
 import {
 	type Beat,
@@ -109,6 +109,28 @@ export function drawTimeline(
 	ctx.globalAlpha = 1;
 }
 
+/** A loop's stretch: green while the song goes round it, grey once it was left. */
+const LOOP_ACTIVE = "rgba(34, 197, 94, 0.22)";
+const LOOP_EDGE_ACTIVE = "rgba(74, 222, 128, 0.95)";
+const LOOP_LEFT = "rgba(255, 255, 255, 0.08)";
+const LOOP_EDGE_LEFT = "rgba(255, 255, 255, 0.4)";
+
+/** A loop as a band between two edges, from `x` to `x + width` device pixels. */
+function drawLoopBand(
+	ctx: CanvasRenderingContext2D,
+	{ h, scale }: { h: number; scale: number },
+	x: number,
+	width: number,
+	active: boolean,
+) {
+	const edge = Math.max(1, Math.round(1.5 * scale));
+	ctx.fillStyle = active ? LOOP_ACTIVE : LOOP_LEFT;
+	ctx.fillRect(x, 0, width, h);
+	ctx.fillStyle = active ? LOOP_EDGE_ACTIVE : LOOP_EDGE_LEFT;
+	ctx.fillRect(x - edge / 2, 0, edge, h);
+	ctx.fillRect(x + width - edge / 2, 0, edge, h);
+}
+
 /** The overview with the part before `played` (0–1) bright, cue pins and the playhead. */
 export function drawOverview(
 	ctx: CanvasRenderingContext2D,
@@ -117,6 +139,7 @@ export function drawOverview(
 	played: number,
 	duration: number,
 	cues: readonly Cue[] = [],
+	loop: LoopRegion | null = null,
 ) {
 	const { w, h, scale } = size;
 	const at = Math.round(Math.max(0, Math.min(1, played)) * w);
@@ -126,6 +149,16 @@ export function drawOverview(
 	if (at > 0) {
 		ctx.clearRect(0, 0, at, h);
 		ctx.drawImage(bars, 0, 0, at, h, 0, 0, at, h);
+	}
+	if (loop && duration > 0) {
+		const x = (loop.start / duration) * w;
+		drawLoopBand(
+			ctx,
+			size,
+			x,
+			Math.max(scale, ((loop.end - loop.start) / duration) * w),
+			loop.active,
+		);
 	}
 	drawCuePins(ctx, size, duration, cues);
 	const line = Math.max(2, Math.round(1.5 * scale));
@@ -317,10 +350,15 @@ export function drawDetail(
 	now: number,
 	window: number,
 	cues: readonly Cue[] = [],
+	loop: LoopRegion | null = null,
 ) {
 	const view: View = { ...size, from: now - window, perPixel: (2 * window) / size.w };
 	const beats = beatsBetween(analysis, view.from, now + window);
 	drawOutside(ctx, view, analysis.duration);
+	if (loop) {
+		const x = (loop.start - view.from) / view.perPixel;
+		drawLoopBand(ctx, view, x, (loop.end - loop.start) / view.perPixel, loop.active);
+	}
 	drawBeatLines(ctx, view, beats);
 	drawColumns(ctx, view, analysis);
 	// What has played fades toward the deck, in one fill instead of a colour per bar.

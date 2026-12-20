@@ -1,6 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
 	Archive,
+	AudioLines,
 	Compass,
 	Database,
 	Download,
@@ -152,6 +153,7 @@ function NavLink({
 		| "/import"
 		| "/usb"
 		| "/metadata"
+		| "/perform"
 		| "/settings"
 		| "/getting-started";
 	label: string;
@@ -373,6 +375,7 @@ export function Sidebar() {
 					<NavLink to="/" label="Library" icon={<Library />} count={songCount} />
 					<NavLink to="/files" label="Files" icon={<FolderTree />} />
 					<NavLink to="/metadata" label="Metadata" icon={<Database />} />
+					<NavLink to="/perform" label="Perform" icon={<AudioLines />} />
 					{collapsed && <RailPlaceLinks />}
 				</nav>
 				{collapsed ? (

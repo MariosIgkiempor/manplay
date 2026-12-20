@@ -75,12 +75,36 @@ export function useBindings(): Bindings {
 	);
 }
 
+/** Actions whose keys do nothing for now, with how many holders each has. */
+const held = new Map<ShortcutId, number>();
+
+/**
+ * Makes the keys of `ids` do nothing until the returned function is called: the player's, while
+ * the performance page plays the decks and the player must stay quiet.
+ */
+export function holdShortcuts(ids: readonly ShortcutId[]): () => void {
+	for (const id of ids) {
+		held.set(id, (held.get(id) ?? 0) + 1);
+	}
+	return () => {
+		for (const id of ids) {
+			const holders = (held.get(id) ?? 1) - 1;
+			if (holders > 0) {
+				held.set(id, holders);
+			} else {
+				held.delete(id);
+			}
+		}
+	};
+}
+
 /** Which action of `scope` a key press means, with the current keys, or null. */
 export function shortcutFor(
 	e: KeyboardEvent,
 	scope: ShortcutScope,
 ): { id: ShortcutId; alt: boolean } | null {
-	return recording ? null : actionFor(bindings, e, scope);
+	const action = recording ? null : actionFor(bindings, e, scope);
+	return action !== null && held.has(action.id) ? null : action;
 }
 
 /** Whether a key press is `id`'s shortcut. */
