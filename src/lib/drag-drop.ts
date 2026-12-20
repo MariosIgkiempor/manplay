@@ -424,6 +424,8 @@ export interface DragStart {
 	 * `origin` may be the row with its subtags).
 	 */
 	face?: HTMLElement;
+	/** Started by a finger too: for a handle the page does not scroll from (`touch-none`). */
+	byTouch?: boolean;
 }
 
 /** True while a press is waiting to become a drag, or a drag is going on. */
@@ -437,7 +439,7 @@ export function startDrag(event: ReactPointerEvent, start: DragStart) {
 	if (
 		busy ||
 		event.button !== 0 ||
-		event.pointerType === "touch" ||
+		(event.pointerType === "touch" && start.byTouch !== true) ||
 		event.metaKey ||
 		event.ctrlKey ||
 		event.shiftKey ||

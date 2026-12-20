@@ -72,11 +72,26 @@ describe("NativeAudioEngine", () => {
 		await settle();
 		tell(heard({ position: 10 }));
 		await settle();
-		await vi.advanceTimersByTimeAsync(2000);
-		expect(engine.getTime()).toBeCloseTo(12, 1);
-		expect(engine.getReportedTime()).toBeCloseTo(12, 1);
-		await vi.advanceTimersByTimeAsync(500_000);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(engine.getTime()).toBeCloseTo(11, 1);
+		expect(engine.getReportedTime()).toBeCloseTo(11, 1);
+		tell(heard({ position: 199.5 }));
+		await settle();
+		await vi.advanceTimersByTimeAsync(1000);
 		expect(engine.getTime()).toBe(200);
+		engine.dispose();
+	});
+
+	it("stands still once the player stops saying where it is, as a song waiting for more", async () => {
+		const engine = new NativeAudioEngine();
+		engine.play(QUEUE, 0);
+		await settle();
+		tell(heard({ position: 10 }));
+		await settle();
+		await vi.advanceTimersByTimeAsync(2000);
+		const stopped = engine.getReportedTime();
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(engine.getReportedTime()).toBe(stopped);
 		engine.dispose();
 	});
 

@@ -1,6 +1,7 @@
 import { Tabs, TabsIndicator, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 import { Disc3, ListMusic, Mic2 } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
+import { PHONE_SEGMENTS } from "#/components/page-header.tsx";
 import type { LibraryView } from "#/lib/api.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -98,6 +99,25 @@ export function Segmented<T extends string>({
 				<TabsIndicator className="absolute bottom-0 left-0 h-[3px] w-(--active-tab-width) translate-x-(--active-tab-left) rounded-t-xs bg-primary transition-[translate,width] motion-pop motion-reduce:transition-none" />
 			</TabsList>
 		</Tabs>
+	);
+}
+
+/**
+ * `Segmented` as an iPhone's segmented control, as a phone's header shows a page's tabs: for a
+ * setting of two or three choices on a phone.
+ */
+export function SegmentedPill<T extends string>(
+	props: Omit<ComponentProps<typeof Segmented<T>>, "compact" | "ruled" | "className">,
+) {
+	return (
+		<div
+			className={cn(
+				PHONE_SEGMENTS,
+				"min-w-0 [&_[data-slot=tabs-tab]]:min-h-10 [&_[data-slot=tabs-tab]]:items-center",
+			)}
+		>
+			<Segmented {...props} compact={false} ruled={false} />
+		</div>
 	);
 }
 

@@ -11,6 +11,12 @@ import {
 /** How often the position is told to the page while a song plays. */
 const REPORT_EVERY_MS = 250;
 
+/**
+ * How long after the player last said where it is the position is still worked out: it says so
+ * twice a second while it is heard, so a longer silence is a song waiting for more of itself.
+ */
+const LONGEST_SILENCE: Seconds = 1.2;
+
 const sameSongs = (ids: readonly number[], queue: readonly Track[]) =>
 	ids.length === queue.length && ids.every((id, at) => queue[at]?.id === id);
 
@@ -123,7 +129,9 @@ export class NativeAudioEngine implements AudioEngine {
 
 	getTime = (): Seconds => {
 		const { playing, duration } = this.store.getState();
-		const since = playing ? (performance.now() - this.heard.at) / 1000 : 0;
+		const since = playing
+			? Math.min((performance.now() - this.heard.at) / 1000, LONGEST_SILENCE)
+			: 0;
 		const time = this.heard.position + since;
 		return duration > 0 ? Math.min(time, duration) : time;
 	};
