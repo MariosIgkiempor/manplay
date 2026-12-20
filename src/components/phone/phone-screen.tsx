@@ -6,16 +6,17 @@ import { SHADE_ATTRIBUTE } from "#/lib/push-stage.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
- * The screen's round buttons in the nav bar (search, sort, its menu): the accent on a faint disc,
- * each taking presses 44 points wide. An open search takes the whole bar, as on an iPhone.
+ * The screen's buttons in the nav bar (search, sort, its menu, a search's Cancel): the accent on
+ * one solid ground, since the record lies behind them, each taking presses 44 points wide. An open
+ * search takes the whole bar, as on an iPhone.
  */
 const NAV_TOOLS = cn(
 	"flex min-w-0 shrink-0 items-center justify-end gap-2 group-has-[[data-search-open]]/nav:flex-1",
-	"[&_button]:relative [&_button]:h-9 [&_button]:min-h-0 [&_button]:min-w-9 [&_button]:justify-center [&_button]:rounded-full [&_button]:border-0 [&_button]:bg-nav-tool [&_button]:px-2 [&_button]:font-semibold [&_button]:text-primary [&_button]:shadow-none [&_button_svg]:size-[1.125rem]",
+	"[&_button]:relative [&_button]:h-9 [&_button]:min-h-0 [&_button]:min-w-9 [&_button]:justify-center [&_button]:rounded-full [&_button]:border-0 [&_button]:bg-nav-tool! [&_button]:px-2 [&_button]:font-semibold [&_button]:text-primary [&_button]:shadow-none [&_button_svg]:size-[1.125rem]",
 	"[&_button]:after:absolute [&_button]:after:-inset-x-1 [&_button]:after:top-1/2 [&_button]:after:h-11 [&_button]:after:-translate-y-1/2 [&_button]:after:content-['']",
 	// A menu button that names its choice (a sort) shows only its icon here; the words stay its name.
 	"[&_button[aria-haspopup=menu]]:gap-0 [&_button[aria-haspopup=menu]]:text-[0px]",
-	"[&_search[data-search-open]]:h-9 [&_search[data-search-open]]:rounded-full [&_search[data-search-open]]:bg-nav-tool [&_search[data-search-open]]:px-3 [&_search[data-search-open]_button]:bg-transparent",
+	"[&_search[data-search-open]]:h-9 [&_search[data-search-open]]:rounded-full [&_search[data-search-open]]:bg-nav-tool [&_search[data-search-open]]:px-3 [&_search[data-search-open]_button]:bg-transparent!",
 );
 
 /** What has gone under the nav bar. */

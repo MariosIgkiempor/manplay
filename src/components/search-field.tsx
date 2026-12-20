@@ -115,7 +115,7 @@ export function SearchShell({
 			{phone && open ? (
 				<button
 					type="button"
-					className="h-11! shrink-0 bg-transparent! px-1! text-[1.0625rem] text-primary active:opacity-50"
+					className="shrink-0 px-3! text-md text-primary active:opacity-50"
 					// The field keeps its focus until the press lands, or it would fold from under it.
 					onMouseDown={(e) => e.preventDefault()}
 					onClick={() => {
