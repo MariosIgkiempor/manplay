@@ -21,7 +21,7 @@ import { songs } from "#/lib/library-changes.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { formatBpm } from "#/lib/musical-key.ts";
 import { ROW_HOVER } from "#/lib/page-layout.ts";
-import { movesToward, placeKey, previewOrder } from "#/lib/sidebar-order.ts";
+import { previewOrder } from "#/lib/sidebar-order.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { useTouch } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
@@ -59,6 +59,16 @@ const queueKeyOf = (payload: DragPayload | null) =>
 /** Waiting songs say nothing as they are dragged over each other: the list shows the new order. */
 const QUIET_MOVE = { accepts: true, verb: "" } as const;
 
+/**
+ * Which side of the row in `seat` a song dragged from `from` goes: past it, the way it came. A
+ * finger moves it as soon as it reaches the row, a mouse past the row's middle; null until then.
+ */
+function sideTowards(from: number, seat: number, down: number, touch: boolean) {
+	const side = seat > from ? "after" : "before";
+	const past = touch || (side === "after" ? down >= 0.5 : down < 0.5);
+	return past ? side : null;
+}
+
 /** Each row the dragged song passes is felt. */
 function useRowsFelt(moving: string | null, aim: ZoneAim | null) {
 	const passed = aim?.place && `${aim.place.target} ${aim.place.side}`;
@@ -95,14 +105,45 @@ export function UpNext({
 	const moveRows = useListMotion();
 	useRowsFelt(moving, aim);
 
-	/** Puts the dragged song `movedKey` on `side` of `target`. */
-	const place = (movedKey: string, target: string, side: "before" | "after") => {
-		const from = rows.find((row) => row.key === movedKey);
-		if (from !== undefined) {
-			const order = placeKey(rows.map(keyOf), movedKey, target, side);
-			p.moveInQueue(from.at, p.index + 1 + order.indexOf(movedKey));
-		}
-	};
+	// The list itself takes the drop, not its rows: those slide aside as the song passes them, so the
+	// row drawn under the pointer is not the one whose place it is in.
+	const zoneRef = useDropZone({
+		aim: (payload, down) => {
+			const movedKey = queueKeyOf(payload);
+			if (movedKey === null) {
+				return null;
+			}
+			const seats = down * shownKeys.length;
+			const seat = Math.min(Math.floor(seats), shownKeys.length - 1);
+			const target = shownKeys[seat];
+			if (target === undefined || target === movedKey) {
+				return "hold";
+			}
+			const side = sideTowards(shownKeys.indexOf(movedKey), seat, seats - seat, touch);
+			return side === null
+				? "hold"
+				: { side, mark: "none", verdict: QUIET_MOVE, place: { list: LIST, target, side } };
+		},
+		drop: (payload) => {
+			const movedKey = queueKeyOf(payload);
+			const from = rows.find((row) => row.key === movedKey);
+			if (from !== undefined) {
+				p.moveInQueue(from.at, p.index + 1 + shownKeys.indexOf(from.key));
+			}
+			return "origin";
+		},
+	});
+	const holdList = useCallback(
+		(list: HTMLOListElement | null) => {
+			zoneRef(list);
+			const stopMoving = touch ? moveRows(list) : undefined;
+			return () => {
+				stopMoving?.();
+				zoneRef(null);
+			};
+		},
+		[zoneRef, moveRows, touch],
+	);
 
 	/** Moves a waiting song one place, staying among the waiting songs. */
 	const nudge = (row: Row, step: -1 | 1) => {
@@ -147,7 +188,7 @@ export function UpNext({
 					</p>
 				) : (
 					<ol
-						ref={touch ? moveRows : undefined}
+						ref={holdList}
 						className={
 							touch
 								? "divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-well"
@@ -159,10 +200,8 @@ export function UpNext({
 								key={row.key}
 								row={row}
 								seat={seat}
-								order={shownKeys}
 								carried={carried === row.key}
 								touch={touch}
-								onPlace={place}
 								onNudge={(step) => nudge(row, step)}
 							/>
 						))}
@@ -225,22 +264,17 @@ function SongFigures({ track }: { track: Track }) {
 function WaitingRow({
 	row,
 	seat,
-	order,
 	carried,
 	touch,
-	onPlace,
 	onNudge,
 }: {
 	row: Row;
 	/** Its place among the waiting songs as drawn, shown as a side number. */
 	seat: number;
-	/** The waiting songs as drawn now, a dragged one already in its new place. */
-	order: readonly string[];
 	/** Picked up and being moved: it stays dim where it would land. */
 	carried: boolean;
 	/** Used with a finger: moved by its handle, as a finger on the row scrolls the list. */
 	touch: boolean;
-	onPlace: (moved: string, target: string, side: "before" | "after") => void;
 	onNudge: (step: -1 | 1) => void;
 }) {
 	const p = usePlayer();
@@ -254,30 +288,7 @@ function WaitingRow({
 			button.current?.focus();
 		}
 	}, [at]);
-	const zoneRef = useDropZone({
-		aim: (payload, down) => {
-			const movedKey = queueKeyOf(payload);
-			if (movedKey === null) {
-				return null;
-			}
-			if (movedKey === key) {
-				return "hold";
-			}
-			const side = down < 0.5 ? "before" : "after";
-			if (!movesToward(order, movedKey, key, side)) {
-				return "hold";
-			}
-			return { side, mark: "none", verdict: QUIET_MOVE, place: { list: LIST, target: key, side } };
-		},
-		drop: (payload, side) => {
-			const movedKey = queueKeyOf(payload);
-			if (movedKey !== null && side !== "into") {
-				onPlace(movedKey, key, side);
-			}
-			return "origin";
-		},
-	});
-	const item = useRef<HTMLLIElement | null>(null);
+	const item = useRef<HTMLLIElement>(null);
 	const lift = (e: PointerEvent<HTMLElement>) => {
 		const face = item.current;
 		if (face !== null) {
@@ -312,16 +323,9 @@ function WaitingRow({
 			<SongFigures track={track} />
 		</button>
 	);
-	const hold = useCallback(
-		(element: HTMLLIElement | null) => {
-			item.current = element;
-			zoneRef(element);
-		},
-		[zoneRef],
-	);
 	if (touch) {
 		return (
-			<li ref={hold} data-carried={carried} className="transition-opacity">
+			<li ref={item} data-carried={carried} className="transition-opacity">
 				<SwipeActions
 					actions={[
 						{
@@ -350,7 +354,7 @@ function WaitingRow({
 	}
 	return (
 		<li
-			ref={hold}
+			ref={item}
 			data-carried={carried}
 			className={cn("flex items-center gap-1 rounded-lg pr-1 transition-opacity", ROW_HOVER)}
 			onPointerDown={lift}

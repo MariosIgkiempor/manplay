@@ -31,7 +31,7 @@ import { TrackOrderContext } from "#/context/track-order.ts";
 import { albumKey } from "#/lib/albums.ts";
 import type { Track, TrackAnalysis } from "#/lib/api.ts";
 import { type Cue, defaultColor, PAD_LETTERS } from "#/lib/cues.ts";
-import { DRAG_SCROLL } from "#/lib/drag-drop.ts";
+import { DRAG_SCROLL, DROP_HOLD } from "#/lib/drag-drop.ts";
 import { describeError } from "#/lib/errors.ts";
 import { clock } from "#/lib/format.ts";
 import { reducedMotion, TRAVEL_MOTION } from "#/lib/motion.ts";
@@ -588,7 +588,8 @@ function FullPlayer({ track }: { track: Track }) {
 	return (
 		<SaveSlotContext.Provider value={slot}>
 			<TrackOrderContext.Provider value={order}>
-				<div ref={player} className="flex min-h-0 flex-1 flex-col">
+				{/* A song dragged in the queue keeps its new place when the finger slips off the list. */}
+				<div ref={player} {...DROP_HOLD} className="flex min-h-0 flex-1 flex-col">
 					<TopLine track={track} order={order} onTurn={turn} />
 					{view === "deck" && (
 						<div key="deck" {...part} className="flex min-h-0 flex-1 flex-col">
