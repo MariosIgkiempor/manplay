@@ -59,7 +59,7 @@ function RowCard({ face, width }: { face: HTMLElement; width: number }) {
 		<div
 			ref={card}
 			// A list's row is copied without its list. Under a finger nothing shows through it.
-			className="card-surface box-content list-none overflow-hidden text-sm opacity-90 pointer-coarse:opacity-100"
+			className="card-surface box-content list-none text-sm pointer-coarse:overflow-hidden opacity-90 pointer-coarse:opacity-100"
 			style={{ width }}
 		/>
 	);

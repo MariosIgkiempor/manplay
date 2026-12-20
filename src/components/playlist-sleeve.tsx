@@ -35,7 +35,7 @@ function OpensCloses({ first, last }: { first: Track; last: Track }) {
 		return null;
 	}
 	// A phone has no room for both on one line: each takes its own, with no dot left at an end.
-	const half = "flex items-center gap-x-1.5 whitespace-nowrap sm:contents";
+	const half = "flex items-center gap-x-1.5 max-sm:whitespace-nowrap sm:contents";
 	return (
 		<p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-muted-foreground text-sm">
 			<span className={half}>
