@@ -142,15 +142,25 @@ function Swipeable({
 		if (!(open && el)) {
 			return;
 		}
-		// While open, a press anywhere else closes it, and so does focus leaving it.
+		// While open, a touch anywhere else closes it and does nothing more: no tap, scroll or hold.
+		// Focus leaving it closes it too.
 		const outside = (target: EventTarget | null) =>
 			!(target instanceof Node && el.contains(target));
-		const onPress = (e: PointerEvent) => outside(e.target) && setOpen(false);
+		const onPointer = (e: PointerEvent) => outside(e.target) && e.stopPropagation();
+		const onTouch = (e: TouchEvent) => {
+			if (outside(e.target)) {
+				e.preventDefault();
+				e.stopPropagation();
+				setOpen(false);
+			}
+		};
 		const onFocusOut = (e: FocusEvent) => outside(e.relatedTarget) && setOpen(false);
-		document.addEventListener("pointerdown", onPress, true);
+		document.addEventListener("pointerdown", onPointer, true);
+		document.addEventListener("touchstart", onTouch, { capture: true, passive: false });
 		el.addEventListener("focusout", onFocusOut);
 		return () => {
-			document.removeEventListener("pointerdown", onPress, true);
+			document.removeEventListener("pointerdown", onPointer, true);
+			document.removeEventListener("touchstart", onTouch, true);
 			el.removeEventListener("focusout", onFocusOut);
 		};
 	}, [open]);
