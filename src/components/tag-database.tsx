@@ -49,6 +49,7 @@ import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-layout.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useTagDatabaseOps, useTracks } from "#/lib/queries.ts";
+import { useScreenState } from "#/lib/screen-memory.ts";
 import { type ListSort, VALUE_SORTS, type ValueSort } from "#/lib/sorting.ts";
 import {
 	songsByValue,
@@ -211,11 +212,14 @@ export function TagDatabase() {
 	const phone = usePhoneLayout();
 	const tracks = useTracks();
 	const all = useAllItems();
-	const [source, setSource] = useState<ValueField>("artist");
+	const [source, setSource] = useScreenState<ValueField>("source", "artist");
 	const { items, read } = all[source];
 	const ops = useTagDatabaseOps(source);
-	const [search, setSearch] = useState("");
-	const [sort, setSort] = useState<ListSort<ValueSort>>({ key: "name", desc: false });
+	const [search, setSearch] = useScreenState("search", "");
+	const [sort, setSort] = useScreenState<ListSort<ValueSort>>("sort", {
+		key: "name",
+		desc: false,
+	});
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [editing, setEditing] = useState<string | null>(null);
 	const [pending, setPending] = useState<Pending | null>(null);
@@ -264,7 +268,7 @@ export function TagDatabase() {
 	const query = foldText(search.trim());
 	useEffect(() => {
 		setSource((open) => fieldWithMatches(all, open, query));
-	}, [all, query]);
+	}, [all, query, setSource]);
 
 	const shown = useMemo(() => sorted(matching(items, query), sort), [items, query, sort]);
 	// Rows are drawn a page at a time as the list scrolls; counts and search use every value.

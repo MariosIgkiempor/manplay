@@ -1,7 +1,7 @@
 import { useIsMutating, useQueries } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useLayoutEffect, useMemo } from "react";
 import { z } from "zod";
 import { HeaderMenu, type HeaderMenuEntry } from "#/components/header-menu.tsx";
 import { LibraryEmpty, LibraryList, LibrarySortMenu } from "#/components/library-parts.tsx";
@@ -31,6 +31,7 @@ import {
 	useSyncTargets,
 	useTracks,
 } from "#/lib/queries.ts";
+import { useScreenState } from "#/lib/screen-memory.ts";
 import {
 	filterTracks,
 	ON_DEVICE_PILL,
@@ -105,11 +106,12 @@ function libraryMenu({
  * The tab shown: the saved one, Albums until it has loaded. Opened on the songs kept here, the
  * Songs tab shows without changing the saved one.
  */
-function useShownView(showOnDevice: boolean) {
+function useShownView() {
 	const saved = useLibraryView();
-	const [opened, setOpened] = useState<LibraryView | null>(showOnDevice ? "songs" : null);
+	const [opened, setOpened] = useScreenState<LibraryView | null>("opened", null);
 	return {
 		view: opened ?? saved.view ?? "albums",
+		openSongs: useCallback(() => setOpened("songs"), [setOpened]),
 		setView: (next: LibraryView) => {
 			setOpened(null);
 			saved.setView(next);
@@ -130,16 +132,19 @@ function useOnDeviceIds(tracks: readonly Track[] | undefined): OnDeviceIds {
 function Library() {
 	const detail = useDetail();
 	const showOnDevice = Route.useSearch().songs === "onDevice";
-	const { view, setView } = useShownView(showOnDevice);
-	const [search, setSearch] = useState("");
-	const [pills, setPills] = useState<Pill[]>(showOnDevice ? [ON_DEVICE_PILL] : []);
+	const { view, setView, openSongs } = useShownView();
+	const [search, setSearch] = useScreenState("search", "");
+	const [pills, setPills] = useScreenState<Pill[]>("pills", []);
 	const navigate = useNavigate();
-	// Read once into the pills: dropped from the address so a removed pill stays removed.
-	useEffect(() => {
+	// Read once, over what the tab remembers: dropped from the address so a removed pill stays removed.
+	useLayoutEffect(() => {
 		if (showOnDevice) {
+			openSongs();
+			setSearch("");
+			setPills([ON_DEVICE_PILL]);
 			void navigate({ to: "/", search: {}, replace: true, viewTransition: false });
 		}
-	}, [showOnDevice, navigate]);
+	}, [showOnDevice, navigate, openSongs, setSearch, setPills]);
 
 	const tracks = useTracks();
 	const onDeviceIds = useOnDeviceIds(tracks.data);

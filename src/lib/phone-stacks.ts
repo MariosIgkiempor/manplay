@@ -1,6 +1,7 @@
 import type { DetailView } from "#/context/detail-context.ts";
 import { detailViewKey } from "#/lib/detail-views.ts";
 import { PHONE_TABS, type PhoneTab, phoneTabOf, tabWithRoot } from "#/lib/phone-tabs.ts";
+import { PAGE_PART, type ScreenPart } from "#/lib/screen-memory.ts";
 
 /**
  * Where the phone is: every tab keeps its own stack of screens, and only the shown tab's changes.
@@ -294,6 +295,18 @@ export function screenIds(stacks: PhoneStacks): ReadonlySet<ScreenId> {
 	return new Set(
 		Object.values(stacks.tabs).flatMap((stack) =>
 			stack.flatMap((page) => [page.id, ...page.details.map((screen) => screen.id)]),
+		),
+	);
+}
+
+/** The page and the details over it that each page on a stack still has, by `detailViewKey`. */
+export function screenParts(stacks: PhoneStacks): ReadonlyMap<ScreenId, ReadonlySet<ScreenPart>> {
+	return new Map(
+		Object.values(stacks.tabs).flatMap((stack) =>
+			stack.map((page) => [
+				page.id,
+				new Set([PAGE_PART, ...page.details.map((screen) => detailViewKey(screen.view))]),
+			]),
 		),
 	);
 }

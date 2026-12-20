@@ -14,6 +14,7 @@ import { startChoosing, useChoice } from "#/lib/choosing-songs.ts";
 import { holdingSongs } from "#/lib/destination-role.ts";
 import { duration } from "#/lib/format.ts";
 import { useSyncTargets } from "#/lib/queries.ts";
+import { useScreenState } from "#/lib/screen-memory.ts";
 import { type ListSort, type SongSort, songSortOptions, sortSongs } from "#/lib/sorting.ts";
 import { undoUntag } from "#/lib/undo-entries.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
@@ -35,7 +36,8 @@ type ListProps = Omit<
 
 /** A song list's sort, kept by a page that shows the sort menu in its header, and the songs in it. */
 export function useSongSort(songs: readonly Track[], listOrder?: string) {
-	const [sort, setSort] = useState<ListSort<SongSort>>(
+	const [sort, setSort] = useScreenState<ListSort<SongSort>>(
+		"song-sort",
 		listOrder ? { key: "list", desc: false } : { key: "title", desc: false },
 	);
 	// The page's Play plays the songs in the order the list shows them.
@@ -88,7 +90,8 @@ export function SelectableTrackList({
 	...rest
 }: ListProps) {
 	const queryClient = useQueryClient();
-	const [ownSort, setOwnSort] = useState<ListSort<SongSort>>(
+	const [ownSort, setOwnSort] = useScreenState<ListSort<SongSort>>(
+		"list-sort",
 		listOrder ? { key: "list", desc: false } : { key: "title", desc: false },
 	);
 	const sort = givenSort ?? ownSort;

@@ -745,6 +745,7 @@ export function LocationBar({
 				ref={inputRef}
 				data-page-search
 				value={value}
+				enterKeyHint="search"
 				placeholder="Filter by name"
 				aria-label="Filter by name"
 				spellCheck={false}

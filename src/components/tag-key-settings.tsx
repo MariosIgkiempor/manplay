@@ -140,6 +140,7 @@ function TagFinder({ onPick, onClose }: { onPick: (tag: Tag) => void; onClose: (
 					setActive(0);
 				}}
 				onKeyDown={onKeyDown}
+				enterKeyHint="search"
 				placeholder="Find a tag…"
 				aria-label="Find a tag to give a key"
 				role="combobox"

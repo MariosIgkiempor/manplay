@@ -55,6 +55,7 @@ import {
 	type RestoreStanding,
 	restoreStanding,
 } from "#/lib/restore-status.ts";
+import { useScreenState } from "#/lib/screen-memory.ts";
 import { cn } from "#/lib/utils.ts";
 
 const TONE_ICON: Record<RestoreStanding["tone"], { icon: ReactNode; className: string }> = {
@@ -393,7 +394,7 @@ function AsideRow({ target, song }: { target: SyncTarget; song: Aside }) {
 /** The songs a Backup replaced or removed in the last 30 days, each with a way back. */
 function AsideSongs({ target }: { target: SyncTarget }) {
 	const contents = useRestoreContents(target.id);
-	const [query, setQuery] = useState("");
+	const [query, setQuery] = useScreenState("aside-search", "");
 	return (
 		<Loaded queries={[contents]} what="what this Backup set aside">
 			{({ aside }) => {

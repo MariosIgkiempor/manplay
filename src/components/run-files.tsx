@@ -8,13 +8,13 @@ import {
 	RefreshCw,
 	Trash2,
 } from "lucide-react";
-import { useState } from "react";
 import { LoadingLine } from "#/components/page.tsx";
 import { SearchField } from "#/components/ui/search-field.tsx";
 import type { RunFile } from "#/lib/api.ts";
 import { foldText } from "#/lib/compare-text.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { useSyncRunFiles } from "#/lib/queries.ts";
+import { useScreenState } from "#/lib/screen-memory.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** What a run did to a file, in a word, and its mark. */
@@ -80,7 +80,7 @@ function FileRow({ file }: { file: RunFile }) {
 /** Every file a sync run touched: what it did to each, failures first, with a search. */
 export function RunFiles({ runId }: { runId: number }) {
 	const files = useSyncRunFiles(runId);
-	const [query, setQuery] = useState("");
+	const [query, setQuery] = useScreenState(`run-${runId}-search`, "");
 	if (!files.data) {
 		return files.isError ? null : <LoadingLine>Reading the run's files…</LoadingLine>;
 	}

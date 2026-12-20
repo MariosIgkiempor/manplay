@@ -2,6 +2,7 @@ import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { Disc3, Ellipsis, ListMusic, RefreshCw, Tags } from "lucide-react";
 import {
 	type ReactNode,
+	useCallback,
 	useEffect,
 	useLayoutEffect,
 	useMemo,
@@ -23,11 +24,14 @@ import { useCurrentTrack } from "#/components/player-bar.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { PhoneNavContext } from "#/context/phone-nav.ts";
 import { SplitSlotContext } from "#/context/split-slot.ts";
+import { detailViewKey } from "#/lib/detail-views.ts";
 import { PhoneNavigator, STATUS_BAR_TAP, scrollFrontToTop } from "#/lib/phone-navigator.ts";
 import { setPhonePlayer, usePhonePlayer } from "#/lib/phone-player-open.ts";
 import { PHONE_TABS, type PhoneTab } from "#/lib/phone-tabs.ts";
 import { PULL_BACK } from "#/lib/push-stage.ts";
 import { useDevice, useLibraryHome, useUnsentChanges } from "#/lib/queries.ts";
+import { ScreenNotesContext } from "#/lib/screen-memory.ts";
+import { useDragEndsSearch } from "#/lib/use-drag-ends-search.ts";
 import { useKeyboard } from "#/lib/use-keyboard-inset.ts";
 import { DrawnRowsContext } from "#/lib/use-progressive.ts";
 import { useWaitingCount } from "#/lib/use-remote-library.ts";
@@ -136,6 +140,8 @@ function Screens({
 		}),
 		[place.tab, tools, navigator],
 	);
+	const viewKey = detail.view && detailViewKey(detail.view);
+	const detailNotes = useCallback(() => navigator.detailNotes(viewKey ?? ""), [navigator, viewKey]);
 	const backTo = (label: string | null): Back | null =>
 		label === null ? null : { label, go: navigator.back };
 	const detailBack = backTo(place.detailBack) ?? { label: "Back", go: navigator.back };
@@ -176,11 +182,15 @@ function Screens({
 						inert={covered || detail.view !== null}
 						onTools={setTools}
 					>
-						{children}
+						<ScreenNotesContext.Provider value={navigator.pageNotes}>
+							{children}
+						</ScreenNotesContext.Provider>
 					</PhoneScreen>
 					{detail.view && (
 						<div className="contents" inert={covered}>
-							<PhoneDetail ref={details} view={detail.view} back={detailBack} />
+							<ScreenNotesContext.Provider value={detailNotes}>
+								<PhoneDetail ref={details} view={detail.view} back={detailBack} />
+							</ScreenNotesContext.Provider>
 						</div>
 					)}
 				</PhoneNavContext.Provider>
@@ -208,6 +218,7 @@ export function PhoneShell({ children }: { children: ReactNode }) {
 	const detailView = useDetail().view;
 	const playing = useCurrentTrack() !== null;
 	const playerOpen = usePhonePlayer().open && playing;
+	useDragEndsSearch();
 	useLayoutEffect(() => navigator.follow(), [navigator]);
 	useEffect(() => {
 		window.addEventListener(STATUS_BAR_TAP, scrollFrontToTop);
@@ -249,7 +260,7 @@ export function PhoneShell({ children }: { children: ReactNode }) {
 								typing && !playerOpen && "hidden",
 							)}
 						>
-							<PhoneUndo />
+							{!playerOpen && <PhoneUndo />}
 							<div className="empty:hidden" inert={playerOpen}>
 								<SelectionBar tab={tab} openTab={navigator.pressTab} />
 							</div>

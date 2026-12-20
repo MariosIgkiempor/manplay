@@ -458,6 +458,7 @@ export function SearchField({
 								tabIndex={shown ? 0 : -1}
 								onChange={(e) => onChange(e.target.value)}
 								onKeyDown={searchKeys(value, onChange, onGoToResults, onEscapeEmpty)}
+								enterKeyHint="search"
 								placeholder={placeholder}
 								aria-label={name}
 								spellCheck={false}

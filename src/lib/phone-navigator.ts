@@ -19,12 +19,14 @@ import {
 	sameDetails,
 	screenBehind,
 	screenIds,
+	screenParts,
 	showDetails,
 	startStacks,
 	topPage,
 } from "#/lib/phone-stacks.ts";
 import type { PhoneTab } from "#/lib/phone-tabs.ts";
 import { PushStage } from "#/lib/push-stage.ts";
+import { PAGE_PART, ScreenMemory, type ScreenNotes } from "#/lib/screen-memory.ts";
 import { type Picture, pictureOf } from "#/lib/screen-picture.ts";
 
 type Router = ReturnType<typeof useRouter>;
@@ -125,6 +127,8 @@ export class PhoneNavigator {
 	readonly #listeners = new Set<() => void>();
 	/** How each screen that is under another looked, for pulling that one back off it. */
 	readonly #pictures = new Map<ScreenId, Picture>();
+	/** What each screen keeps of how it was left, such as its search. */
+	readonly #memory = new ScreenMemory();
 	#stacks: PhoneStacks;
 	#place: Place;
 	/** The page the router has put in its state; drawn by the commit that follows. */
@@ -169,14 +173,27 @@ export class PhoneNavigator {
 
 	readonly place = () => this.#place;
 
+	/**
+	 * The notes of the page being drawn. A page is drawn before the change that brings it reaches
+	 * the stacks, so this says where that change will leave them.
+	 */
+	readonly pageNotes = (): ScreenNotes => {
+		const arrival = this.#nextArrival();
+		const stacks = arrival ? arrive(this.#stacks, arrival).stacks : this.#stacks;
+		return this.#memory.notesOf(topPage(stacks).id, PAGE_PART);
+	};
+
+	/** The notes of the details `key` over the page in view. */
+	readonly detailNotes = (key: string): ScreenNotes =>
+		this.#memory.notesOf(topPage(this.#stacks).id, key);
+
 	/** The router's newly committed page, unless it has been drawn already. */
-	#arrival(): Arrival | null {
+	#nextArrival(): Arrival | null {
 		const from = this.#drawn;
 		const to = this.#committed;
 		if (to === from) {
 			return null;
 		}
-		this.#drawn = to;
 		return {
 			href: to.href,
 			screen: to.state.phoneScreen ?? null,
@@ -187,7 +204,8 @@ export class PhoneNavigator {
 
 	/** The details or the page are about to change in the page; everything is still as it was. */
 	leave(views: readonly DetailView[]) {
-		const arrival = this.#arrival();
+		const arrival = this.#nextArrival();
+		this.#drawn = this.#committed;
 		const before = this.#stacks;
 		const kept = this.#keepAsLeft();
 		let change: Change = { stacks: kept, move: "none" };
@@ -292,6 +310,7 @@ export class PhoneNavigator {
 				this.#pictures.delete(id);
 			}
 		}
+		this.#memory.keepOnly(screenParts(this.#stacks));
 		this.#place = placeOf(this.#stacks);
 		for (const listener of this.#listeners) {
 			listener();
