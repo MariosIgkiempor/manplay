@@ -1,5 +1,6 @@
 import { GripVertical, Trash2, X } from "lucide-react";
 import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { AddToPlaylistMenu } from "#/components/add-to-playlist-menu.tsx";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { SwipeActions } from "#/components/phone/swipe-actions.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -20,6 +21,7 @@ import { feel } from "#/lib/haptics.ts";
 import { songs } from "#/lib/library-changes.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { formatBpm } from "#/lib/musical-key.ts";
+import { listNames } from "#/lib/names.ts";
 import { ROW_HOVER } from "#/lib/page-layout.ts";
 import { previewOrder } from "#/lib/sidebar-order.ts";
 import { typeScale } from "#/lib/type-scale.ts";
@@ -239,7 +241,9 @@ function SongNames({ track, strong = false }: { track: Track; strong?: boolean }
 	return (
 		<span className="min-w-0 flex-1">
 			<span className={cn("block truncate text-sm", strong && "font-medium")}>{track.title}</span>
-			<span className="block truncate text-muted-foreground text-xs">{track.artist}</span>
+			<span className="block truncate text-muted-foreground text-xs">
+				{listNames(track.artist)}
+			</span>
 		</span>
 	);
 }
@@ -311,7 +315,7 @@ function WaitingRow({
 			}}
 			className={cn(
 				"flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-				touch && "min-h-14 pl-3",
+				touch && "min-h-14 w-full pl-3",
 			)}
 		>
 			<SideNumber index={seat} className="w-6 shrink-0" />
@@ -338,7 +342,24 @@ function WaitingRow({
 					]}
 				>
 					<div className="flex items-center">
-						{song}
+						{/* Holding the song opens its menu; the handle beside it only moves it. */}
+						<div className="min-w-0 flex-1">
+							<AddToPlaylistMenu
+								tracks={[track]}
+								label={track.title}
+								onPlay={() => p.jumpTo(at)}
+								extra={[
+									{
+										label: "Remove from queue",
+										icon: <Trash2 />,
+										destructive: true,
+										onSelect: () => p.removeFromQueue(at),
+									},
+								]}
+							>
+								{song}
+							</AddToPlaylistMenu>
+						</div>
 						<button
 							type="button"
 							aria-label={`Move ${track.title}`}
