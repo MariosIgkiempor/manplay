@@ -20,8 +20,9 @@ export type DetailView =
 	| { kind: "subtagClashes" }
 	/** Songs whose cues here differ from the shared library's. */
 	| { kind: "differingCues" }
-	/** Exporting playlists and tags to the USB drive at `mount`. */
-	| { kind: "usbExport"; mount: string }
+	/** Exporting playlists and tags to the USB drive at `mount`. On a phone the review of its changes
+	 * is a screen of its own over the choices, so going back returns to them. */
+	| { kind: "usbExport"; mount: string; step?: "review" }
 	/** Choosing what goes into the rekordbox file, and writing it. */
 	| { kind: "rekordboxExport" }
 	/** The background jobs (syncs, analysis, downloads): what is running, what is left, what

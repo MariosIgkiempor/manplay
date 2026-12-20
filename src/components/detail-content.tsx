@@ -16,7 +16,7 @@ import { type DetailView, PanelScopeContext, useDetail } from "#/context/detail-
 import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { PanelBarContext, type PanelBarSlots } from "#/context/panel-bar.tsx";
 import { StatusScopeContext } from "#/context/status-context.ts";
-import { detailViewKey } from "#/lib/detail-views.ts";
+import { detailContentKey } from "#/lib/detail-views.ts";
 
 function Content({ view }: { view: DetailView }) {
 	switch (view.kind) {
@@ -41,7 +41,7 @@ function Content({ view }: { view: DetailView }) {
 		case "differingCues":
 			return <DifferingCuesPanel />;
 		case "usbExport":
-			return <UsbExportPanel mount={view.mount} />;
+			return <UsbExportPanel mount={view.mount} reviewing={view.step === "review"} />;
 		case "rekordboxExport":
 			return <RekordboxExportPanel />;
 		case "jobs":
@@ -62,7 +62,7 @@ export function DetailBody({ view, slots }: { view: DetailView; slots: PanelBarS
 					<StatusScopeContext.Provider value="panel">
 						<UnsavedScope>
 							{/* Each new thing eases in; switching a song's tab does not. */}
-							<div key={detailViewKey(view)} className="fold-in">
+							<div key={detailContentKey(view)} className="fold-in">
 								<Content view={view} />
 							</div>
 						</UnsavedScope>

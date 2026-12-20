@@ -14,6 +14,11 @@ export function detailViewKey(view: DetailView): string {
 	}
 }
 
+/** What holds the state of a view: the steps of one export share it. */
+export function detailContentKey(view: DetailView): string {
+	return view.kind === "usbExport" ? `usbExport:${view.mount}` : detailViewKey(view);
+}
+
 /** What a view is, for a screen reader. */
 const LABELS: Record<DetailView["kind"], string> = {
 	song: "Song",

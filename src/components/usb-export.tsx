@@ -10,7 +10,7 @@ import {
 	type LucideIcon,
 	Trash2,
 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import {
 	type ChooserTab,
 	ExportChooser,
@@ -292,7 +292,7 @@ function Summary({ report, drive }: { report: UsbExportReport; drive: UsbDrive }
 						{plural(report.playlists, "playlist")} on {drive.name}
 					</p>
 					<p className="text-muted-foreground text-sm">
-						{plural(report.libraryTracks, "track")} in the drive's library now
+						{plural(report.libraryTracks, "song")} in the drive's library now
 					</p>
 				</div>
 			</div>
@@ -321,7 +321,7 @@ function Summary({ report, drive }: { report: UsbExportReport; drive: UsbDrive }
 				<dd className="tabular-nums">{plural(report.alreadyThere, "song")}</dd>
 				{report.analyzed > 0 && (
 					<>
-						<dt className="text-muted-foreground">Analysed</dt>
+						<dt className="text-muted-foreground">Analyzed</dt>
 						<dd className="tabular-nums">{plural(report.analyzed, "song")}</dd>
 					</>
 				)}
@@ -416,8 +416,55 @@ function startingSelection(
 	};
 }
 
+/** The changes an export would make, shown for a yes before anything is written. */
+function useReview(
+	mount: string,
+	selection: ExportSelection,
+	run: { isPending: boolean; reset: () => void },
+	/** On a phone: the review's own screen is on top. */
+	reviewing: boolean,
+) {
+	const detail = useDetail();
+	const phone = usePhoneLayout();
+	const preview = useMutation({ mutationFn: () => usbExportPreview(mount, selection) });
+	const forget = () => {
+		preview.reset();
+		if (!run.isPending) {
+			run.reset();
+		}
+	};
+	// Before the choices are painted again: a swipe back leaves the review without its button.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: only as the review's screen goes
+	useLayoutEffect(() => {
+		if (phone && !reviewing) {
+			forget();
+		}
+	}, [reviewing]);
+	return {
+		isPending: preview.isPending,
+		error: preview.error,
+		/** Null until it is asked for and worked out. */
+		changes: (phone && !reviewing ? undefined : preview.data) ?? null,
+		forget: preview.reset,
+		start: () =>
+			preview.mutate(undefined, {
+				onSuccess: () => {
+					if (phone) {
+						detail.push({ kind: "usbExport", mount, step: "review" });
+					}
+				},
+			}),
+		leave: phone ? detail.back : forget,
+	};
+}
+
 /** Everything the export drawer shows: what is chosen, what it adds up to, and the run. */
-function useUsbExport(drive: UsbDrive, library: UsbLibrary | undefined, open: boolean) {
+function useUsbExport(
+	drive: UsbDrive,
+	library: UsbLibrary | undefined,
+	open: boolean,
+	reviewing: boolean,
+) {
 	const queryClient = useQueryClient();
 	const [tab, setTab] = useState<ChooserTab>("playlists");
 	const [draft, setDraft] = useState<ExportSelection | null>(null);
@@ -441,10 +488,6 @@ function useUsbExport(drive: UsbDrive, library: UsbLibrary | undefined, open: bo
 	const selection =
 		draft ??
 		(ready ? startingSelection(saved.data, onDrive, playlists.data, tags.data) : EMPTY_SELECTION);
-	/** The changes the export would make, shown for a yes before anything is written. */
-	const review = useMutation({
-		mutationFn: () => usbExportPreview(drive.mount, selection),
-	});
 	const run = useMutation({
 		mutationKey: USB_EXPORT_KEY,
 		meta: { drive: drive.name },
@@ -452,7 +495,7 @@ function useUsbExport(drive: UsbDrive, library: UsbLibrary | undefined, open: bo
 		onSuccess: () => {
 			feel("done");
 			setDraft(null);
-			review.reset();
+			review.forget();
 		},
 		onError: () => feel("failed"),
 		onSettled: async () => {
@@ -467,6 +510,7 @@ function useUsbExport(drive: UsbDrive, library: UsbLibrary | undefined, open: bo
 			}
 		},
 	});
+	const review = useReview(drive.mount, selection, run, reviewing);
 	const progress = useExportProgress(run.isPending);
 	const smart = useSmartPlaylists();
 	const chosenSmart = (smart.data ?? []).filter((p) => selection.smart.includes(p.id));
@@ -544,10 +588,10 @@ function Body({ x, onLeave }: { x: ExportState; onLeave: () => void }) {
 	if (x.run.isPending) {
 		return <Steps progress={x.progress} outputs={x.selection.usbOutputs} />;
 	}
-	if (x.review.isSuccess) {
+	if (x.review.changes) {
 		return (
 			<Review
-				diff={x.review.data}
+				diff={x.review.changes}
 				mode={x.selection.usbMode}
 				outputs={x.selection.usbOutputs}
 				sourceOf={x.sourceOf}
@@ -592,8 +636,8 @@ function status(x: ExportState): { text: ReactNode; warn: boolean } {
 	if (x.review.isPending) {
 		return { text: "Working out the changes…", warn: false };
 	}
-	if (x.review.isSuccess) {
-		return { text: <ReviewCounts diff={x.review.data} />, warn: false };
+	if (x.review.changes) {
+		return { text: <ReviewCounts diff={x.review.changes} />, warn: false };
 	}
 	if (x.count === 0) {
 		return { text: "Choose playlists, tags or smart playlists", warn: false };
@@ -672,7 +716,7 @@ function ReviewSplitButton({ x }: { x: ExportState }) {
 	return (
 		<ButtonGroup>
 			<Button
-				onClick={() => x.review.mutate()}
+				onClick={x.review.start}
 				disabled={x.count === 0 || busy}
 				{...tourTarget("usb-review")}
 			>
@@ -773,15 +817,8 @@ function Footer({ x, onClose }: { x: ExportState; onClose: () => void }) {
 				<Button onClick={onClose}>Done</Button>
 			) : (
 				<>
-					{x.review.isSuccess ? (
-						<Button
-							variant="ghost"
-							onClick={() => {
-								x.review.reset();
-								x.run.reset();
-							}}
-							disabled={x.run.isPending}
-						>
+					{x.review.changes ? (
+						<Button variant="ghost" onClick={x.review.leave} disabled={x.run.isPending}>
 							Back
 						</Button>
 					) : (
@@ -789,14 +826,14 @@ function Footer({ x, onClose }: { x: ExportState; onClose: () => void }) {
 							Cancel
 						</Button>
 					)}
-					{x.review.isSuccess ? (
+					{x.review.changes ? (
 						<Button
-							variant={x.review.data.delete.length > 0 ? "destructive" : "default"}
+							variant={x.review.changes.delete.length > 0 ? "destructive" : "default"}
 							onClick={() => x.run.mutate()}
 							disabled={x.run.isPending}
 							{...tourTarget("usb-run")}
 						>
-							{x.run.isPending ? "Exporting…" : confirmLabel(x.selection.usbMode, x.review.data)}
+							{x.run.isPending ? "Exporting…" : confirmLabel(x.selection.usbMode, x.review.changes)}
 						</Button>
 					) : (
 						<ReviewSplitButton x={x} />
@@ -830,18 +867,26 @@ export function UsbExportButton({ drive }: { drive: UsbDrive }) {
  * The export to a drive, in the side panel: playlists and tags to choose, the formats, a review of
  * every change, then the run. It starts afresh each time it opens.
  */
-export function UsbExportPanel({ mount }: { mount: string }) {
+export function UsbExportPanel({ mount, reviewing }: { mount: string; reviewing: boolean }) {
 	const drive = useUsbDrives().data?.find((d) => d.mount === mount);
 	const library = useUsbLibrary(drive?.hasLibrary ? mount : null);
 	if (!drive) {
 		return <EmptyState kind="gone" title="The drive is no longer connected" />;
 	}
-	return <UsbExportBody drive={drive} library={library.data} />;
+	return <UsbExportBody drive={drive} library={library.data} reviewing={reviewing} />;
 }
 
-function UsbExportBody({ drive, library }: { drive: UsbDrive; library: UsbLibrary | undefined }) {
+function UsbExportBody({
+	drive,
+	library,
+	reviewing,
+}: {
+	drive: UsbDrive;
+	library: UsbLibrary | undefined;
+	reviewing: boolean;
+}) {
 	const detail = useDetail();
-	const x = useUsbExport(drive, library, true);
+	const x = useUsbExport(drive, library, true, reviewing);
 	const close = () => {
 		if (!x.run.isPending) {
 			detail.close();
@@ -850,11 +895,13 @@ function UsbExportBody({ drive, library }: { drive: UsbDrive; library: UsbLibrar
 	return (
 		<div className="flex min-h-full flex-col">
 			<PanelBarTitle>
-				<span className="truncate font-medium text-sm">Export to {drive.name}</span>
+				<span className="truncate font-medium text-sm">
+					{reviewing && x.review.changes ? "Review" : `Export to ${drive.name}`}
+				</span>
 			</PanelBarTitle>
 			<div className="flex-1 space-y-5 pb-6">
 				<SpaceMeter drive={drive} adding={x.run.isSuccess ? 0 : x.estimate.bytes} />
-				{!x.review.isSuccess && !x.run.isPending && !x.run.isSuccess && (
+				{!x.review.changes && !x.run.isPending && !x.run.isSuccess && (
 					<UsbOutputsSettings
 						outputs={x.selection.usbOutputs}
 						onChange={(usbOutputs) => x.setDraft({ ...x.selection, usbOutputs })}
@@ -863,7 +910,7 @@ function UsbExportBody({ drive, library }: { drive: UsbDrive; library: UsbLibrar
 					/>
 				)}
 				<Body x={x} onLeave={close} />
-				{x.review.isError && <ErrorLine>{String(x.review.error)}</ErrorLine>}
+				{x.review.error && <ErrorLine>{String(x.review.error)}</ErrorLine>}
 				{x.run.isError && <ErrorLine>{String(x.run.error)}</ErrorLine>}
 			</div>
 			<Footer x={x} onClose={close} />
