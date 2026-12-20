@@ -11,7 +11,7 @@ import { cn } from "#/lib/utils.ts";
  * search takes the whole bar, as on an iPhone.
  */
 const NAV_TOOLS = cn(
-	"flex min-w-0 shrink-0 items-center justify-end gap-2 group-has-[[data-search-open]]/nav:flex-1 [&>div]:h-9",
+	"col-start-3 row-start-1 flex items-center justify-end gap-2 group-has-[[data-search-open]]/nav:col-span-full group-has-[[data-search-open]]/nav:min-w-0 [&>div]:h-9",
 	"[&_button]:relative [&_button]:h-9 [&_button]:min-h-0 [&_button]:min-w-9 [&_button]:justify-center [&_button]:rounded-full [&_button]:border-0 [&_button]:bg-nav-tool! [&_button]:px-2 [&_button]:font-semibold [&_button]:text-primary [&_button]:shadow-none [&_button_svg]:size-[1.125rem]",
 	"[&_button]:after:absolute [&_button]:after:-inset-x-1 [&_button]:after:top-1/2 [&_button]:after:h-11 [&_button]:after:-translate-y-1/2 [&_button]:after:content-['']",
 	// A menu button that names its choice (a sort) shows only its icon here; the words stay its name.
@@ -98,18 +98,19 @@ function NavBar({
 					!content && "opacity-0",
 				)}
 			/>
-			<div className="group/nav relative flex h-11 items-center gap-2 px-3">
+			{/* The title keeps to the middle of the screen while there is room beside the buttons. */}
+			<div className="group/nav relative grid h-11 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 px-3">
 				{back && (
 					<BackButton
 						label={back.label}
 						onPress={back.go}
-						className="group-has-[[data-search-open]]/nav:hidden"
+						className="row-start-1 justify-self-start group-has-[[data-search-open]]/nav:hidden"
 					/>
 				)}
 				<div
 					aria-hidden="true"
 					className={cn(
-						"pointer-events-none min-w-0 flex-1 truncate text-center font-semibold text-md transition-opacity motion-leave group-has-[[data-search-open]]/nav:hidden",
+						"pointer-events-none col-start-2 row-start-1 min-w-0 truncate font-semibold text-md transition-opacity motion-leave group-has-[[data-search-open]]/nav:hidden",
 						title === null && "opacity-0",
 					)}
 				>
@@ -178,7 +179,7 @@ export function PhoneScreen({
 			<div
 				ref={scroller}
 				className={cn(
-					"@container/main relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain pt-[calc(env(safe-area-inset-top)+2.75rem)]",
+					"@container/main relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain scroll-pt-[calc(env(safe-area-inset-top)+2.75rem)] scroll-pb-[var(--phone-float,0px)] pt-[calc(env(safe-area-inset-top)+2.75rem)]",
 					className,
 				)}
 				{...{ [SCREEN_SCROLLER_ATTRIBUTE]: "", [GROW_LAYER_ATTRIBUTE]: "" }}
