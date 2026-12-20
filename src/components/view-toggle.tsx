@@ -113,7 +113,7 @@ export function SegmentedPill<T extends string>(
 		<div
 			className={cn(
 				PHONE_SEGMENTS,
-				"min-w-0 [&_[data-slot=tabs-tab]]:min-h-10 [&_[data-slot=tabs-tab]]:items-center",
+				"w-full min-w-0 [&_[data-slot=tabs-tab]]:min-h-10 [&_[data-slot=tabs-tab]]:items-center",
 			)}
 		>
 			<Segmented {...props} compact={false} ruled={false} />

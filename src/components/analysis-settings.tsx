@@ -8,6 +8,7 @@ import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
+import { SegmentedPill } from "#/components/view-toggle.tsx";
 import {
 	type AnalysisProgress,
 	type AnalysisReport,
@@ -31,6 +32,7 @@ import {
 } from "#/lib/queries.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useAnalysisProgress } from "#/lib/use-analysis-progress.ts";
+import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 import { FIGURE } from "#/lib/vinyl.ts";
 
@@ -258,10 +260,21 @@ export function KeyFormatPicker({
 	settings: AnalysisSettingsValue;
 	onChange: (s: AnalysisSettingsValue) => void;
 }) {
+	const phone = usePhoneLayout();
 	const options = [
 		{ id: "musical", label: "Am", title: "Musical (Am, F#)" },
 		{ id: "camelot", label: "8A", title: "Camelot (8A, 2B)" },
 	] as const;
+	if (phone) {
+		return (
+			<SegmentedPill
+				label="Key notation"
+				value={settings.keyFormat}
+				onChange={(keyFormat) => onChange({ ...settings, keyFormat })}
+				items={options.map(({ id, label }) => ({ value: id, label }))}
+			/>
+		);
+	}
 	return (
 		<div
 			role="radiogroup"
@@ -363,6 +376,7 @@ export function ReplaceEditsSwitch({
 
 /** Whether re-analysis may replace BPM, keys and grids set by hand. Off unless chosen. */
 function HandEdits({ edited }: { edited: number }) {
+	const touch = useTouch();
 	const settings = useAnalysisSettings();
 	const setSettings = useSetAnalysisSettings();
 	const current = settings.data;
@@ -373,7 +387,7 @@ function HandEdits({ edited }: { edited: number }) {
 		<Group title="Your edits" count={edited} description="BPM, keys and beat grids set by hand">
 			<FieldRow
 				label={<LibraryWideLabel>Re-analysis replaces hand edits</LibraryWideLabel>}
-				description="Off: what you set by hand survives re-analysis. Right-click a song to discard its edits."
+				description={`Off: what you set by hand survives re-analysis. ${touch ? "Hold" : "Right-click"} a song to discard its edits.`}
 				align="center"
 			>
 				<ReplaceEditsSwitch settings={current} onChange={(s) => setSettings.mutate(s)} />

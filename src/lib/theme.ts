@@ -8,6 +8,12 @@ export type ThemeChoice = z.infer<typeof themeChoiceSchema>;
 export type ResolvedTheme = "light" | "dark";
 
 export const THEME_CHOICES: readonly ThemeChoice[] = themeChoiceSchema.options;
+/** What each choice is called in Settings. */
+export const THEME_LABELS: Record<ThemeChoice, string> = {
+	light: "Light",
+	dark: "Dark",
+	system: "System",
+};
 export const DEFAULT_THEME_CHOICE: ThemeChoice = "system";
 export const THEME_STORAGE_KEY = "manplay.theme";
 
