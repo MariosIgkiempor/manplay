@@ -33,7 +33,11 @@ function Changes() {
 function FileRuns({ targetId }: { targetId: number }) {
 	const runs = useSyncHistory();
 	return (
-		<Loaded queries={[runs]} what="the syncs of song files">
+		<Loaded
+			queries={[runs]}
+			what="the syncs of song files"
+			phonePlaceholder={<EventsPlaceholder />}
+		>
 			{(all) => (
 				<HistoryList
 					entries={syncEntries(all.filter((run) => run.targetId === targetId))}

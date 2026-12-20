@@ -454,7 +454,11 @@ function spaceParts(
  * adds and everything else, then how many songs and playlists it holds.
  */
 function DriveReadout({ drive }: { drive: UsbDrive }) {
-	const library = useUsbLibrary(drive.hasLibrary ? drive.mount : null).data;
+	const phone = usePhoneLayout();
+	const read = useUsbLibrary(drive.hasLibrary ? drive.mount : null);
+	const library = read.data;
+	// On a phone these figures take a row of their own, which is held while they are read.
+	const held = phone && drive.hasLibrary && read.isPending;
 	const next = useUsbNextExport(drive).data ?? null;
 	const full = drive.totalBytes > 0 && drive.freeBytes / drive.totalBytes < 0.1;
 	return (
@@ -475,14 +479,14 @@ function DriveReadout({ drive }: { drive: UsbDrive }) {
 					)}
 				/>
 			</ReadoutFigure>
-			{library && (
+			{(library || held) && (
 				<>
 					<ReadoutFigure
-						value={library.tracks.length.toLocaleString()}
+						value={library?.tracks.length.toLocaleString() ?? "–"}
 						label="songs on the drive"
 					/>
 					<ReadoutFigure
-						value={library.playlists.filter((p) => !p.isFolder).length.toLocaleString()}
+						value={library?.playlists.filter((p) => !p.isFolder).length.toLocaleString() ?? "–"}
 						label="playlists"
 					/>
 				</>
