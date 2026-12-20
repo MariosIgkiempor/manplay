@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Send } from "lucide-react";
 import { useState } from "react";
 import { type ChooserTab, ExportChooser } from "#/components/export-chooser.tsx";
@@ -8,7 +7,7 @@ import { EmptyLine, ErrorLine } from "#/components/page.tsx";
 import { MutationErrors } from "#/components/path-setting.tsx";
 import { FieldRow } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import { GrowPopup } from "#/components/ui/popup.tsx";
+import { GrowPopover } from "#/components/ui/grow-popover.tsx";
 import {
 	type ExportSelection,
 	jellyfinServerPlaylists,
@@ -138,19 +137,14 @@ export function JellyfinPlaylistsRow({ targetId }: { targetId: number }) {
 			}
 			align="center"
 		>
-			{/* The step grows out of its button and floats over the settings; nothing moves. */}
-			<Popover open={open} onOpenChange={setOpen}>
-				<PopoverTrigger
-					render={<Button type="button" size="sm" variant={open ? "secondary" : "outline"} />}
-				>
-					Choose…
-				</PopoverTrigger>
-				<GrowPopup align="end" title="Playlists for Jellyfin" className="w-[40rem] overflow-hidden">
-					<div className="max-h-[min(36rem,var(--available-height,70vh))] overflow-y-auto p-4">
-						{open && <Chooser targetId={targetId} saved={saved} onClose={() => setOpen(false)} />}
-					</div>
-				</GrowPopup>
-			</Popover>
+			<GrowPopover
+				label="Choose…"
+				title="Playlists for Jellyfin"
+				open={open}
+				onOpenChange={setOpen}
+			>
+				<Chooser targetId={targetId} saved={saved} onClose={() => setOpen(false)} />
+			</GrowPopover>
 		</FieldRow>
 	);
 }

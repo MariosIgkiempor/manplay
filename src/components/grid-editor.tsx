@@ -22,6 +22,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PadStrip } from "#/components/cue-pads.tsx";
 import { EmptyState } from "#/components/page.tsx";
+import { FormSheet } from "#/components/phone/bottom-sheet.tsx";
 import { ButtonGroup, GroupButton, PropertyRow } from "#/components/property-row.tsx";
 import { SaveState } from "#/components/save-state.tsx";
 import { StatusButton, StatusPortal } from "#/components/status-action.tsx";
@@ -724,6 +725,16 @@ function DownbeatButton({ onDownbeat, children }: { onDownbeat: () => void; chil
 	const title = useShortcutHint("downbeat", "Make the playhead beat 1 of a bar");
 	const half =
 		"flex h-7 pointer-coarse:h-11 items-center gap-1.5 whitespace-nowrap text-neutral-300 text-xs outline-none transition-colors hover:bg-white/10 hover:text-neutral-50 focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5";
+	const phone = usePhoneLayout();
+	const [open, setOpen] = useState(false);
+	const settings = {
+		"aria-label": "Beat grid settings",
+		"data-hint": "Beat grid settings",
+		className: cn(
+			half,
+			"rounded-r-md border-white/10 border-l px-1.5 pointer-coarse:px-4 data-[open]:bg-white/10 data-[open]:text-neutral-50 [&_svg]:size-3",
+		),
+	};
 	return (
 		<div className="flex items-center rounded-md bg-white/5">
 			<button
@@ -735,21 +746,25 @@ function DownbeatButton({ onDownbeat, children }: { onDownbeat: () => void; chil
 			>
 				<Crosshair /> Set 1
 			</button>
-			<Popover>
-				<PopoverTrigger
-					aria-label="Beat grid settings"
-					data-hint="Beat grid settings"
-					className={cn(
-						half,
-						"rounded-r-md border-white/10 border-l px-1.5 data-[open]:bg-white/10 data-[open]:text-neutral-50 [&_svg]:size-3",
-					)}
-				>
-					<ChevronDown />
-				</PopoverTrigger>
-				<PopoverPopup sideOffset={6} align="end" className="card-surface w-80 p-3 outline-none">
-					{children}
-				</PopoverPopup>
-			</Popover>
+			{phone ? (
+				<>
+					<button type="button" {...settings} onClick={() => setOpen(true)}>
+						<ChevronDown />
+					</button>
+					<FormSheet open={open} title="Beat grid" onClose={() => setOpen(false)}>
+						{children}
+					</FormSheet>
+				</>
+			) : (
+				<Popover>
+					<PopoverTrigger {...settings}>
+						<ChevronDown />
+					</PopoverTrigger>
+					<PopoverPopup sideOffset={6} align="end" className="card-surface w-80 p-3 outline-none">
+						{children}
+					</PopoverPopup>
+				</Popover>
+			)}
 		</div>
 	);
 }
@@ -1207,7 +1222,8 @@ function GridControls({
 	return (
 		<div className="space-y-2">
 			<div className="flex items-baseline justify-between gap-3">
-				<h3 className={typeScale.sectionTitle}>Beat grid</h3>
+				{/* A phone's sheet is named so already. */}
+				<h3 className={cn(typeScale.sectionTitle, "max-sm:sr-only")}>Beat grid</h3>
 				<span className="text-muted-foreground text-xs tabular-nums">
 					{grid.bpm ? `${formatBpm(grid.bpm)} BPM` : "No tempo"}
 				</span>

@@ -1,12 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import { useState } from "react";
 import { FormFooter } from "#/components/form-frame.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { FieldRow } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
-import { GrowPopup } from "#/components/ui/popup.tsx";
+import { GrowPopover } from "#/components/ui/grow-popover.tsx";
 import { type JellyfinPlanRow, jellyfinPlan, pushJellyfin } from "#/lib/api.ts";
 import { plural } from "#/lib/export-selection.ts";
 import { timeAgo } from "#/lib/format.ts";
@@ -151,23 +150,14 @@ export function JellyfinPushRow({ targetId }: { targetId: number }) {
 			}
 			align="center"
 		>
-			{/* The step grows out of its button and floats over the settings; nothing moves. */}
-			<Popover open={open} onOpenChange={setOpen}>
-				<PopoverTrigger
-					render={<Button type="button" size="sm" variant={open ? "secondary" : "outline"} />}
-				>
-					Review and send…
-				</PopoverTrigger>
-				<GrowPopup
-					align="end"
-					title="Send playlists to Jellyfin"
-					className="w-[40rem] overflow-hidden"
-				>
-					<div className="max-h-[min(36rem,var(--available-height,70vh))] overflow-y-auto p-4">
-						{open && <Review targetId={targetId} onClose={() => setOpen(false)} />}
-					</div>
-				</GrowPopup>
-			</Popover>
+			<GrowPopover
+				label="Review and send…"
+				title="Send playlists to Jellyfin"
+				open={open}
+				onOpenChange={setOpen}
+			>
+				<Review targetId={targetId} onClose={() => setOpen(false)} />
+			</GrowPopover>
 		</FieldRow>
 	);
 }
