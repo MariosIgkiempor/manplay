@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { AddR2, AddTailscale } from "#/components/add-destination.tsx";
+import { AddR2, AddTailscale, usePlaceDrafts } from "#/components/add-destination.tsx";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
 import { removeSyncTarget } from "#/lib/api.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
@@ -105,7 +105,12 @@ export function AddPlaceForm({
 }) {
 	const before = useSyncTargets().data ?? [];
 	const added = (id: number) => onAdded({ id, created: !before.some((t) => t.id === id) });
-	return service === "r2" ? <AddR2 onAdded={added} /> : <AddTailscale onAdded={added} />;
+	const drafts = usePlaceDrafts();
+	return service === "r2" ? (
+		<AddR2 draft={drafts.r2} onAdded={added} />
+	) : (
+		<AddTailscale draft={drafts.tailscale} onAdded={added} />
+	);
 }
 
 /**

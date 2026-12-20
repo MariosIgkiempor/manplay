@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Music } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
-import { AddR2, AddTailscale } from "#/components/add-destination.tsx";
+import { AddR2, AddTailscale, usePlaceDrafts } from "#/components/add-destination.tsx";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
 import { BrandMark } from "#/components/brand-mark.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
@@ -96,16 +96,24 @@ function PickService({ onPick }: { onPick: (service: Service) => void }) {
 	);
 }
 
-function AddPlace({ service, onAdded }: { service: Service; onAdded: (id: number) => void }) {
+function AddPlace({
+	service,
+	drafts,
+	onAdded,
+}: {
+	service: Service;
+	drafts: ReturnType<typeof usePlaceDrafts>;
+	onAdded: (id: number) => void;
+}) {
 	return (
 		<Screen header={<PageHeader title={ADD_TITLES[service]} />}>
 			{service === "tailscale" ? (
 				<>
 					<OpenTailscale />
-					<AddTailscale onAdded={onAdded} />
+					<AddTailscale draft={drafts.tailscale} onAdded={onAdded} />
 				</>
 			) : (
-				<AddR2 onAdded={onAdded} />
+				<AddR2 draft={drafts.r2} onAdded={onAdded} />
 			)}
 		</Screen>
 	);
@@ -329,6 +337,8 @@ function SetupSteps({ targets }: { targets: readonly SyncTarget[] }) {
 			? [{ kind: "welcome" }, { kind: "pick" }, { kind: "join", targetId: last.id }]
 			: [{ kind: "welcome" }];
 	});
+	// Kept here, over the steps, for coming back to one.
+	const drafts = usePlaceDrafts();
 	const go = (next: Step) => setSteps((taken) => [...taken, next]);
 	const back = () =>
 		setSteps(([first, ...taken]) => [first, ...taken.slice(0, Math.max(0, taken.length - 1))]);
@@ -344,7 +354,7 @@ function SetupSteps({ targets }: { targets: readonly SyncTarget[] }) {
 				{step.kind === "welcome" && <Welcome onStart={() => go({ kind: "pick" })} />}
 				{step.kind === "pick" && <PickService onPick={(service) => go({ kind: "add", service })} />}
 				{step.kind === "add" && (
-					<AddPlace service={step.service} onAdded={(id) => void added(id)} />
+					<AddPlace service={step.service} drafts={drafts} onAdded={(id) => void added(id)} />
 				)}
 				{target && <Join target={target} />}
 			</StepScreen>

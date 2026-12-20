@@ -55,16 +55,43 @@ const R2_FIELDS = [
 	["secret", "Secret access key", "password", "Kept in your system keychain"],
 ] as const;
 
-/** Credentials for a Cloudflare R2 bucket. The secret is stored in the OS keychain. */
-export function AddR2({ onAdded }: { onAdded: (id: number) => void }) {
-	const queryClient = useQueryClient();
-	const [form, setForm] = useState({
+/** What has been filled in for a new place, held by whoever shows the form so it outlives it. */
+interface Draft<Value> {
+	value: Value;
+	onChange: (value: Value) => void;
+}
+
+export type R2Draft = Record<(typeof R2_FIELDS)[number][0], string>;
+export interface TailscaleDraft {
+	machine: string | null;
+	path: string[];
+}
+
+/** The drafts of a new place, one for each service. */
+export function usePlaceDrafts(): { r2: Draft<R2Draft>; tailscale: Draft<TailscaleDraft> } {
+	const [r2, setR2] = useState<R2Draft>({
 		account: "",
 		bucket: "",
 		prefix: "",
 		keyId: "",
 		secret: "",
 	});
+	const [tailscale, setTailscale] = useState<TailscaleDraft>({ machine: null, path: [] });
+	return {
+		r2: { value: r2, onChange: setR2 },
+		tailscale: { value: tailscale, onChange: setTailscale },
+	};
+}
+
+/** Credentials for a Cloudflare R2 bucket. The secret is stored in the OS keychain. */
+export function AddR2({
+	draft: { value: form, onChange: setForm },
+	onAdded,
+}: {
+	draft: Draft<R2Draft>;
+	onAdded: (id: number) => void;
+}) {
+	const queryClient = useQueryClient();
 	const formId = useId();
 	const add = useMutation({
 		mutationFn: addR2Target,
@@ -117,10 +144,15 @@ export function AddR2({ onAdded }: { onAdded: (id: number) => void }) {
 }
 
 /** Pick a Tailscale machine, browse its Taildrive folders, and add one as a destination. */
-export function AddTailscale({ onAdded }: { onAdded: (id: number) => void }) {
+export function AddTailscale({
+	draft,
+	onAdded,
+}: {
+	draft: Draft<TailscaleDraft>;
+	onAdded: (id: number) => void;
+}) {
 	const queryClient = useQueryClient();
-	const [machine, setMachine] = useState<string | null>(null);
-	const [path, setPath] = useState<string[]>([]);
+	const { machine, path } = draft.value;
 	const status = useQuery({ queryKey: ["ts-status"], queryFn: tailscaleStatus });
 	const tailnet = status.data?.tailnet;
 
@@ -162,15 +194,17 @@ export function AddTailscale({ onAdded }: { onAdded: (id: number) => void }) {
 								key={m.name}
 								machine={m}
 								active={machine === m.name}
-								onClick={() => {
-									setMachine(m.name);
-									setPath([]);
-								}}
+								onClick={() => draft.onChange({ machine: m.name, path: [] })}
 							/>
 						))}
 					</div>
 					{tailnet !== undefined && machine !== null && (
-						<FolderBrowser tailnet={tailnet} machine={machine} path={path} setPath={setPath} />
+						<FolderBrowser
+							tailnet={tailnet}
+							machine={machine}
+							path={path}
+							setPath={(next) => draft.onChange({ machine, path: next })}
+						/>
 					)}
 				</div>
 			</Group>
