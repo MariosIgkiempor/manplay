@@ -21,11 +21,13 @@ const LARGE_TITLE = cn(
 /**
  * The sheet under the header, as a page's. What it holds is made for a panel: the sides are the
  * panel's, which some of it runs past to the edges, and a list of songs does here; songs that come
- * first fill the sheet from its top.
+ * first fill the sheet from its top, in the colour a list has, by moving over its padding and
+ * painting the rest of it. The sheet does not ask itself what it holds (`:has`): WebKit misses the
+ * answer changing once the songs are read.
  */
 const SHEET = cn(
 	"flex-1 overflow-clip rounded-t-[1.375rem] bg-background px-5 pt-5 pb-[calc(var(--phone-float,0px)+1.5rem)] [&_[aria-multiselectable]]:-mx-5",
-	"has-[>div>div>:first-child_[aria-multiselectable]]:bg-well has-[>div>div>:first-child_[aria-multiselectable]]:pt-0",
+	"[&>div>div>[data-song-list]:first-child]:-mt-5 [&>div>div>[data-song-list]:first-child]:shadow-[0_0_0_100vmax_var(--color-well)]",
 	// The screen comes in as a whole; its content does not rise in as well.
 	"[&>.fold-in]:animate-none",
 );

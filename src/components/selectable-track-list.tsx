@@ -108,7 +108,7 @@ export function SelectableTrackList({
 	const totalSeconds = tracks.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
 
 	return (
-		<div className="space-y-3">
+		<div data-song-list="" className="space-y-3">
 			{untag.isError && <ErrorLine>{String(untag.error)}</ErrorLine>}
 			{editError && <ErrorLine>Could not save: {editError}</ErrorLine>}
 			{/* In the side panel the sort goes in its top bar, so the list starts under the tabs. */}

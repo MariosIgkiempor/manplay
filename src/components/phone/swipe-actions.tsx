@@ -45,13 +45,26 @@ const ACTION_PX = 74;
 /** Opening one row's actions closes the others', as in an iPhone's lists. */
 const opened = new EventTarget();
 
-/** Takes `el` from where the finger left it to `to` pixels along. */
-function settle(el: HTMLElement, to: number) {
-	const from = draggedTo(el);
+function draw(actions: HTMLElement | null, shown: boolean) {
+	if (actions) {
+		actions.style.opacity = shown ? "1" : "0";
+	}
+}
+
+/**
+ * Takes `row` from where the finger left it to `to` pixels along. Once it is shut the actions are
+ * not drawn: their colour would show as a hairline around a list's rounded corner.
+ */
+function settle(row: HTMLElement, actions: HTMLElement | null, to: number) {
+	const from = draggedTo(row);
 	const target = `${to}px 0`;
-	el.style.translate = to === 0 ? "" : target;
+	row.style.translate = to === 0 ? "" : target;
+	draw(actions, true);
+	const hideIfShut = () => draw(actions, row.style.translate !== "");
 	if (!reducedMotion() && from !== target) {
-		el.animate([{ translate: from }, { translate: target }], TRAVEL_MOTION);
+		row.animate([{ translate: from }, { translate: target }], TRAVEL_MOTION).onfinish = hideIfShut;
+	} else {
+		hideIfShut();
 	}
 }
 
@@ -93,6 +106,7 @@ function Swipeable({
 	const id = useId();
 	const area = useRef<HTMLDivElement>(null);
 	const row = useRef<HTMLDivElement>(null);
+	const buttons = useRef<HTMLDivElement>(null);
 	const [open, setOpen] = useState(false);
 	const width = actions.length * ACTION_PX;
 	/** Whether letting go now would open or close it, so passing that point is felt once. */
@@ -108,13 +122,14 @@ function Swipeable({
 				feel("tick");
 			}
 			past.current = commits;
+			draw(buttons.current, true);
 			follow(row.current, axis, Math.max(-width * 1.2, Math.min(0, (open ? -width : 0) + offset)));
 		},
 		onRelease: (verdict) => {
 			past.current = false;
 			const next = verdict.result === "commit" ? verdict.way === "left" : open;
 			if (next === open && row.current) {
-				settle(row.current, open ? -width : 0);
+				settle(row.current, buttons.current, open ? -width : 0);
 			}
 			setOpen(next);
 		},
@@ -126,7 +141,7 @@ function Swipeable({
 			return;
 		}
 		if (row.current) {
-			settle(row.current, open ? -width : 0);
+			settle(row.current, buttons.current, open ? -width : 0);
 		}
 		if (open) {
 			opened.dispatchEvent(new CustomEvent("open", { detail: id }));
@@ -166,7 +181,7 @@ function Swipeable({
 	}, [open]);
 	return (
 		<div ref={area} className="relative overflow-hidden">
-			<div className="absolute inset-y-0 right-0 flex">
+			<div ref={buttons} className="absolute inset-y-0 right-0 flex opacity-0">
 				{actions.map((action) => (
 					<button
 						key={action.label}
