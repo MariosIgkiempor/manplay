@@ -1,5 +1,5 @@
 import { Check, ChevronRight } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MenuSubmenu } from "#/components/menu.tsx";
 import { BackButton } from "#/components/phone/phone-buttons.tsx";
@@ -86,7 +86,9 @@ export function SheetRow({
 	destructive = false,
 	disabled = false,
 	onPress,
+	ref,
 }: {
+	ref?: Ref<HTMLButtonElement> | undefined;
 	icon?: ReactNode;
 	label: string;
 	/** A quiet line under it, e.g. why it is off. */
@@ -99,6 +101,7 @@ export function SheetRow({
 }) {
 	return (
 		<button
+			ref={ref}
 			type="button"
 			aria-pressed={checked}
 			disabled={disabled}

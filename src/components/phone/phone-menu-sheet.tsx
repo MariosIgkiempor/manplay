@@ -1,5 +1,5 @@
 import { Check, ChevronRight, ListMusic, ListPlus, Music, Plus } from "lucide-react";
-import { type FormEvent, useMemo, useState } from "react";
+import { type FormEvent, useMemo, useRef, useState } from "react";
 import type { MenuSubmenu } from "#/components/menu.tsx";
 import { Cover } from "#/components/page-header.tsx";
 import {
@@ -16,6 +16,7 @@ import { CHIP, CHIP_OFF, TagChip } from "#/components/phone/tag-chip.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import type { Track } from "#/lib/api.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { ROWS } from "#/lib/page-layout.ts";
 import { closePhoneMenu, type PhoneMenu, usePhoneMenu } from "#/lib/phone-menu.ts";
 import { useTracks } from "#/lib/queries.ts";
@@ -61,7 +62,7 @@ function TagChips({ tracks }: { tracks: readonly Track[] }) {
 	const [naming, setNaming] = useState(false);
 	const [name, setName] = useState("");
 	// The songs' own tags as the sheet opened, so a chip stays where it is as it is pressed.
-	const [own] = useState(
+	const [own, setOwn] = useState(
 		() =>
 			new Set(
 				(tracks[0]?.tags ?? [])
@@ -78,6 +79,8 @@ function TagChips({ tracks }: { tracks: readonly Track[] }) {
 		e.preventDefault();
 		if (name.trim() !== "") {
 			tag(name.trim());
+			// With the songs' own, so it does not hide behind "more".
+			setOwn(new Set([...own, name.trim().toLowerCase()]));
 		}
 		setName("");
 		setNaming(false);
@@ -137,6 +140,16 @@ function TagChips({ tracks }: { tracks: readonly Track[] }) {
 function PlaylistRows({ tracks }: { tracks: readonly Track[] }) {
 	const { playlists, holding, add, remove } = useAddToPlaylist(tracks);
 	const [name, setName] = useState("");
+	const field = useRef<HTMLInputElement>(null);
+	const rows = useListMotion();
+	// The playlist just made, until its row is drawn: the library's order puts it anywhere.
+	const [made, setMade] = useState<string | null>(null);
+	const madeRow = (row: HTMLElement | null) => {
+		if (row) {
+			row.scrollIntoView({ block: "center", behavior: "smooth" });
+			setMade(null);
+		}
+	};
 	return (
 		<>
 			<form
@@ -144,27 +157,33 @@ function PlaylistRows({ tracks }: { tracks: readonly Track[] }) {
 					e.preventDefault();
 					if (name.trim() !== "") {
 						add(name.trim(), true);
+						setMade(name.trim().toLowerCase());
 						setName("");
+						field.current?.blur();
 					}
 				}}
 				className="flex gap-2 px-5 pb-3"
 			>
 				<Input
+					ref={field}
 					value={name}
+					enterKeyHint="done"
 					onChange={(e) => setName(e.target.value)}
 					aria-label="New playlist"
 					placeholder="New playlist"
+					className="h-11"
 				/>
-				<Button type="submit" disabled={name.trim() === ""}>
+				<Button type="submit" className="h-11 px-5" disabled={name.trim() === ""}>
 					Add
 				</Button>
 			</form>
-			<div className={cn(ROWS, "border-hairline border-t")}>
+			<div ref={rows} className={cn(ROWS, "border-hairline border-t")}>
 				{playlists.map((p) => {
 					const holds = holding.has(p.id);
 					return (
 						<SheetRow
 							key={p.id}
+							ref={p.name.toLowerCase() === made ? madeRow : undefined}
 							icon={<ListMusic />}
 							label={p.name}
 							trailing={
