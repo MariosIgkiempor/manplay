@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { ComputerOnly } from "#/components/computer-only.tsx";
 import { FilesView } from "#/components/files-view.tsx";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 
@@ -16,16 +17,18 @@ function FilesPage() {
 	const navigate = useNavigate();
 	const phone = usePhoneLayout();
 	return (
-		<FilesView
-			target={target}
-			onSourceChange={(next) =>
-				void navigate({
-					to: "/files",
-					search: next === undefined ? {} : { target: next },
-					// On a phone Back leaves Files, not the last place picked in it.
-					replace: phone,
-				})
-			}
-		/>
+		<ComputerOnly work="files">
+			<FilesView
+				target={target}
+				onSourceChange={(next) =>
+					void navigate({
+						to: "/files",
+						search: next === undefined ? {} : { target: next },
+						// On a phone Back leaves Files, not the last place picked in it.
+						replace: phone,
+					})
+				}
+			/>
+		</ComputerOnly>
 	);
 }

@@ -356,7 +356,7 @@ function Group({
 			open={OPEN_BY_DEFAULT.has(group.title) || filled > 0 || changed > 0 || suggested > 0}
 			className="group"
 		>
-			<summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-1.5 text-sm hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
+			<summary className="flex pointer-coarse:min-h-11 cursor-pointer list-none items-center gap-1.5 px-3 pointer-coarse:px-4 py-1.5 text-sm hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
 				<ChevronRight className="size-3.5 text-muted-foreground transition-transform group-open:rotate-90" />
 				<span className="font-medium">{group.title}</span>
 				<span className="ml-auto text-muted-foreground text-xs">
@@ -368,7 +368,7 @@ function Group({
 					)}
 				</span>
 			</summary>
-			<div className="space-y-px px-3 pt-0.5 pb-3">
+			<div className="space-y-px px-3 pointer-coarse:px-4 pt-0.5 pb-3">
 				{shown.map((f) => {
 					const suggestion = found.inline.get(f.id);
 					return (
@@ -457,7 +457,7 @@ function FieldInput(props: FieldProps) {
 						aria-label={`Undo change to ${field.label}`}
 						data-hint="Undo change"
 						// It pops in as the field is first changed.
-						className="press-squash flex size-6 animate-in items-center justify-center rounded-md text-muted-foreground motion-pop fade-in-0 zoom-in-50 hover:bg-muted hover:text-foreground motion-reduce:animate-none"
+						className="press-squash touch-target flex size-6 animate-in items-center justify-center rounded-md text-muted-foreground motion-pop fade-in-0 zoom-in-50 hover:bg-muted hover:text-foreground motion-reduce:animate-none"
 					>
 						<Undo2 className="size-3.5" />
 					</button>
@@ -477,7 +477,7 @@ function FieldInput(props: FieldProps) {
 
 /** Field chrome that only shows on hover and focus, so a column of values reads as a list. */
 const QUIET =
-	"min-h-7 h-auto border-transparent bg-transparent dark:bg-transparent hover:border-input focus-visible:border-ring focus-within:border-ring";
+	"min-h-7 pointer-coarse:min-h-11 h-auto border-transparent bg-transparent dark:bg-transparent hover:border-input focus-visible:border-ring focus-within:border-ring";
 
 function FlagSelect({ id, shared, draft, onChange, onRevert }: FieldProps & { id: string }) {
 	const mixed = shared?.mixed ?? false;
@@ -500,7 +500,7 @@ function FlagSelect({ id, shared, draft, onChange, onRevert }: FieldProps & { id
 			options={options}
 			onChange={(next) => (next === "mixed" ? onRevert() : onChange(next))}
 			className={cn(
-				"h-7 w-full px-1.5",
+				"h-7 pointer-coarse:h-11 w-full px-1.5",
 				touched ? "border-primary/60 bg-primary/5 dark:bg-primary/10" : QUIET,
 			)}
 		/>
@@ -546,7 +546,7 @@ function PickControl({ id, field, shared, draft, onChange }: FieldProps & { id: 
 			placeholder={placeholder || (field.multi ? "Add…" : "Search or type…")}
 			touched={touched}
 			onChange={onChange}
-			className={touched ? "min-h-7 py-0.5" : `${QUIET} py-0.5`}
+			className={touched ? "min-h-7 pointer-coarse:min-h-11 py-0.5" : `${QUIET} py-0.5`}
 		/>
 	);
 }
@@ -565,9 +565,9 @@ function PlainControl({ id, field, shared, draft, onChange }: FieldProps & { id:
 				onValueChange={onChange}
 				className={cn(
 					inputClassName,
-					"h-7 px-1.5",
+					"h-7 pointer-coarse:h-11 px-1.5",
 					touched ? "border-primary/60 bg-primary/5 dark:bg-primary/10" : QUIET,
-					hasValue && !touched && "pr-8",
+					hasValue && !touched && "pr-8 pointer-coarse:pr-11",
 				)}
 			/>
 			{hasValue && !touched && (
@@ -575,7 +575,7 @@ function PlainControl({ id, field, shared, draft, onChange }: FieldProps & { id:
 					type="button"
 					aria-label={`Clear ${field.label}`}
 					onClick={() => onChange("")}
-					className="absolute inset-y-0 right-1 my-auto flex size-5 items-center justify-center rounded-md text-muted-foreground/70 opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/field:opacity-100 pointer-coarse:opacity-100"
+					className="absolute inset-y-0 right-1 my-auto flex size-5 pointer-coarse:size-11 pointer-coarse:right-0 items-center justify-center rounded-md text-muted-foreground/70 opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/field:opacity-100 pointer-coarse:opacity-100"
 				>
 					<Eraser className="size-3.5" />
 				</button>

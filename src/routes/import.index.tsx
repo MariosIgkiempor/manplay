@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Download, FolderPlus, PowerOff, Rows3, Settings2 } from "lucide-react";
 import { useState } from "react";
+import { ComputerOnly } from "#/components/computer-only.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { ImportFolderRow, ImportFolderSettings } from "#/components/import-folder.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
@@ -20,7 +21,15 @@ import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useAddImportFolder, useImportFolders, useUpdateImportFolder } from "#/lib/use-import.ts";
 import { cn } from "#/lib/utils.ts";
 
-export const Route = createFileRoute("/import/")({ component: ImportPage });
+export const Route = createFileRoute("/import/")({ component: ImportRoute });
+
+function ImportRoute() {
+	return (
+		<ComputerOnly work="import">
+			<ImportPage />
+		</ComputerOnly>
+	);
+}
 
 /**
  * Every folder music is imported from, like the Export page's destinations, with what all of

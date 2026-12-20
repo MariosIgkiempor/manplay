@@ -49,6 +49,7 @@ import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-la
 import { useTagDatabaseOps, useTracks } from "#/lib/queries.ts";
 import { type ListSort, VALUE_SORTS, type ValueSort } from "#/lib/sorting.ts";
 import { songsByValue, songsWithValue, VALUE_FIELDS, type ValueField } from "#/lib/track-fields.ts";
+import { useTouch } from "#/lib/use-phone-layout.ts";
 import { useProgressive } from "#/lib/use-progressive.ts";
 import { cn } from "#/lib/utils.ts";
 import { FIGURE } from "#/lib/vinyl.ts";
@@ -123,6 +124,9 @@ const byName = (a: Item, b: Item) => a.value.localeCompare(b.value);
 
 /** One value's row, laid out like a song row, in the list's well. */
 const ROW = `${PAGE_SIDES} group grid min-h-14 grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_auto_auto] @max-md/main:grid-cols-[2.5rem_minmax(0,1fr)_auto_auto] items-center gap-3 py-1.5 text-sm`;
+
+/** The field a row's name turns into, as tall as a finger needs. */
+const NAME_FIELD = "pointer-coarse:h-11";
 
 const NO_SONGS: readonly Track[] = [];
 
@@ -592,6 +596,7 @@ function NoValues({
 	/** What was searched for, when the field has values and none matched. */
 	search: string | null;
 }) {
+	const touch = useTouch();
 	if (search !== null) {
 		return (
 			<EmptyState kind="search" query={search} title="No match">
@@ -601,7 +606,11 @@ function NoValues({
 	}
 	return (
 		<EmptyState title={`No ${label.toLowerCase()} yet`}>
-			{isLibrary ? "Tag songs from their right-click menu." : "Values appear once a song has them."}
+			{isLibrary
+				? touch
+					? "Hold a song in the Library to tag it."
+					: "Tag songs from their right-click menu."
+				: "Values appear once a song has them."}
 		</EmptyState>
 	);
 }
@@ -643,8 +652,9 @@ function NewValueRow({
 }) {
 	return (
 		<div className={`${ROW} bg-primary/5`}>
-			<Plus className="size-3.5 text-primary" aria-hidden="true" />
+			<Plus className="size-3.5 @max-md/main:justify-self-center text-primary" aria-hidden="true" />
 			<InlineInput
+				className={NAME_FIELD}
 				initial=""
 				label={`New ${label.toLowerCase()} value`}
 				parse={(v) => {
@@ -654,8 +664,8 @@ function NewValueRow({
 				onCommit={onCreate}
 				onCancel={onCancel}
 			/>
-			<span className="w-36 text-right text-muted-foreground text-xs">New</span>
-			<span className="w-14" />
+			<span className="w-36 @max-md/main:hidden text-right text-muted-foreground text-xs">New</span>
+			<span className="w-14 @max-md/main:hidden" />
 		</div>
 	);
 }
@@ -756,7 +766,7 @@ function ValueCover({
 			onClick={onPlay}
 			disabled={!playable}
 			aria-label={`Play ${name}`}
-			className="group/cover relative size-10 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50"
+			className="group/cover touch-target relative size-10 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50"
 		>
 			<Cover
 				tracks={songs}
@@ -828,6 +838,7 @@ function Row({
 			<ValueCover name={item.value} songs={songs} onPlay={onPlay} />
 			{editing ? (
 				<InlineInput
+					className={NAME_FIELD}
 					initial={item.value}
 					label={`Rename ${item.value}`}
 					parse={(v) => (v.trim() === "" ? null : v.trim())}
@@ -841,7 +852,7 @@ function Row({
 					onDoubleClick={busy ? undefined : onEdit}
 					data-hint={`Show songs with “${item.value}”. Double-click to rename.`}
 					className={cn(
-						"group/name min-w-0 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+						"group/name min-w-0 pointer-coarse:min-h-11 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
 						item.count === 0 && "text-muted-foreground",
 					)}
 				>

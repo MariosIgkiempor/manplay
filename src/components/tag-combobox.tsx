@@ -279,7 +279,7 @@ export function TagCombobox({
 					onCopy={(e) => onCopy(e, false)}
 					onCut={(e) => onCopy(e, true)}
 					onPaste={onPaste}
-					className="h-6 min-w-6 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground"
+					className="h-6 pointer-coarse:h-9 min-w-6 pointer-coarse:min-w-4 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground"
 				/>
 			</div>
 			{open && rows.length > 0 && (
@@ -301,7 +301,7 @@ export function TagCombobox({
 							}}
 							onMouseEnter={() => setActive(i)}
 							className={cn(
-								"flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-sm",
+								"flex pointer-coarse:min-h-11 cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-sm",
 								i === active && "bg-muted",
 							)}
 						>
@@ -410,7 +410,7 @@ function Chip({
 				}
 			}}
 			className={cn(
-				"flex max-w-full cursor-grab items-center gap-0.5 rounded-md bg-secondary py-0.5 pr-0.5 pl-0.5 text-secondary-foreground text-xs outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring",
+				"flex pointer-coarse:h-9 max-w-full cursor-grab items-center gap-0.5 rounded-md bg-secondary py-0.5 pr-0.5 pl-0.5 text-secondary-foreground pointer-coarse:text-sm text-xs outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring",
 				selected && "bg-primary text-primary-foreground",
 			)}
 		>
@@ -420,7 +420,7 @@ function Chip({
 				type="button"
 				aria-label={`Remove ${name}`}
 				onClick={onRemove}
-				className="rounded-md p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
+				className="touch-target rounded-md p-0.5 pointer-coarse:p-2 text-muted-foreground hover:bg-background hover:text-foreground"
 			>
 				<X className="size-3" />
 			</button>

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Archive, ArchiveRestore, FolderSync, Plus, Radio, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, FolderSync, Plus, Trash2 } from "lucide-react";
 import { BackupMark, BackupNowButton, OneWayFacts } from "#/components/backup-view.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
@@ -12,7 +12,7 @@ import { type SyncTarget, tailscaleStatus, targetShortName } from "#/lib/api.ts"
 import { backupRecord, backupStanding } from "#/lib/backup-status.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
-import { useBackup, useBackups, useDevice, useSyncTargets, useTracks } from "#/lib/queries.ts";
+import { useBackup, useBackups, useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
 
 const plural = (n: number, one: string, many: string) =>
@@ -181,23 +181,12 @@ function BackupList() {
 
 export function BackupsPage() {
 	const navigate = useNavigate();
-	const { songs } = useDevice();
 	const targets = useSyncTargets().data;
 	const any = targets?.some((t) => t.role !== "remoteLibrary") ?? false;
 	const backups = new Set(targets?.filter((t) => t.role === "backup").map((t) => t.id));
 	const statuses = (useBackups().data ?? [])
 		.filter((view) => backups.has(view.targetId))
 		.map((view) => view.status);
-	if (songs === "streamed") {
-		return (
-			<Page title="Backups">
-				<EmptyState icon={<Radio />} title="Backups are made on a computer">
-					This device streams its songs, so it has no files to copy. Back up the computer that holds
-					them.
-				</EmptyState>
-			</Page>
-		);
-	}
 	return (
 		<Page
 			title="Backups"

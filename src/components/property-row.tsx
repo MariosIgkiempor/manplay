@@ -23,7 +23,7 @@ export function PropertyRow({
 		<div
 			data-hint={title}
 			className={cn(
-				"group/field grid min-h-8 grid-cols-[7rem_minmax(0,1fr)_1.5rem] items-center gap-2",
+				"group/field grid min-h-8 pointer-coarse:min-h-11 grid-cols-[7rem_minmax(0,1fr)_1.5rem] items-center gap-2",
 				className,
 			)}
 		>
