@@ -37,6 +37,7 @@ import {
 } from "#/lib/queries.ts";
 import { tagTargetFor } from "#/lib/tag-target.ts";
 import { startTagging } from "#/lib/tagging-session.ts";
+import { useQueueing } from "#/lib/use-queueing.ts";
 import { useShortcutLabel } from "#/lib/use-shortcuts.ts";
 
 /** What the song menu and the phone's song sheet offer, and for which songs. */
@@ -167,6 +168,7 @@ export function useTrackMenuEntries({
 }: TrackMenu): { play: MenuEntry[]; edits: MenuEntry[] } {
 	const go = useDetailNav();
 	const player = usePlayer();
+	const queueing = useQueueing();
 	const queryClient = useQueryClient();
 	const keyOf = (shortcut: string | null) => (shortcut === null ? {} : { shortcut });
 	const playNextKey = keyOf(useShortcutLabel("listPlayNext"));
@@ -198,14 +200,14 @@ export function useTrackMenuEntries({
 			icon: <ListStart />,
 			disabled: tracks.length === 0,
 			...playNextKey,
-			onSelect: () => player.playNext(tracks),
+			onSelect: () => queueing.playNext(tracks),
 		},
 		{
 			label: "Add to queue",
 			icon: <ListEnd />,
 			disabled: tracks.length === 0,
 			...queueKey,
-			onSelect: () => player.addToQueue(tracks),
+			onSelect: () => queueing.addToQueue(tracks),
 		},
 		tagEntry,
 	];

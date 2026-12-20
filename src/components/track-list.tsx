@@ -67,6 +67,7 @@ import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useListKeys } from "#/lib/use-list-keys.ts";
 import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
 import { useProgressive } from "#/lib/use-progressive.ts";
+import { useQueueing } from "#/lib/use-queueing.ts";
 import { shortcutFor } from "#/lib/use-shortcuts.ts";
 import type { InlineField } from "#/lib/use-track-edit.ts";
 import type { TrackSelection } from "#/lib/use-track-selection.ts";
@@ -1088,6 +1089,7 @@ function SelectionBar({
 
 export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) {
 	const player = usePlayer();
+	const queueing = useQueueing();
 	const inPanel = useContext(PanelScopeContext);
 	const touch = useTouch();
 	const phone = usePhoneLayout() && touch;
@@ -1170,7 +1172,7 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 							swipe={
 								phone
 									? swipeActions(track, i, {
-											playNext: player.playNext,
+											playNext: queueing.playNext,
 											rowMenu: rest.rowMenu,
 											menuExtra,
 										})
