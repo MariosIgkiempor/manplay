@@ -119,7 +119,7 @@ const ACTIVITY: Record<
 	{ ok: string; skipped: string; title: (a: Activity) => string }
 > = {
 	import: {
-		ok: "tracks added",
+		ok: "songs added",
 		skipped: "skipped",
 		title: (a) =>
 			a.items.length === 1
@@ -127,7 +127,7 @@ const ACTIVITY: Record<
 				: plural(a.items.length, "album added", "albums added"),
 	},
 	rekordbox: {
-		ok: "tracks exported",
+		ok: "songs exported",
 		skipped: "skipped",
 		title: (a) => (a.failed > 0 ? "Export failed" : "Library exported"),
 	},

@@ -87,7 +87,7 @@ function FileFigures({ status }: { status: RekordboxStatus | undefined }) {
 	return (
 		<>
 			<span>
-				{plural(status.tracks, "track")} in {plural(status.playlists, "playlist")}
+				{plural(status.tracks, "song")} in {plural(status.playlists, "playlist")}
 			</span>
 			<span>
 				{status.exportedAt ? `Exported ${timeAgo(status.exportedAt)}` : "Not exported yet"}

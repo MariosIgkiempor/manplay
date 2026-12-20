@@ -648,7 +648,7 @@ const FORMATS = [
 	name: string;
 	file: string;
 	players: string;
-	/** What the format calls its tracks and playlists, when not that. */
+	/** What the format calls its songs and playlists, when not that. */
 	holds?: readonly [string, string];
 }[];
 
@@ -664,7 +664,7 @@ function formatsAdvice(f: UsbFormats): string | null {
 	const pdb = f.deviceLibrary;
 	const one = f.oneLibrary;
 	if (pdb && one && pdb.tracks !== one.tracks) {
-		return `The two libraries differ (${pdb.tracks.toLocaleString()} and ${one.tracks.toLocaleString()} tracks), so players show different songs. A CDJ-3000 on firmware 3.30 reads the OneLibrary first. Export from dubpl8 to write both from one list.`;
+		return `The two libraries differ (${pdb.tracks.toLocaleString()} and ${one.tracks.toLocaleString()} songs), so players show different songs. A CDJ-3000 on firmware 3.30 reads the OneLibrary first. Export from dubpl8 to write both from one list.`;
 	}
 	if (pdb && pdb.tracks > 0 && !one) {
 		return "OneLibrary-only players show nothing from this drive. Export to add it.";
@@ -706,7 +706,7 @@ function formatStatus(
 	}
 	return {
 		short: summary.tracks.toLocaleString(),
-		text: summaryText(summary, "holds" in format ? format.holds : ["track", "playlist"]),
+		text: summaryText(summary, "holds" in format ? format.holds : ["song", "playlist"]),
 		tone: summary.tracks > 0 ? "ok" : "off",
 	};
 }

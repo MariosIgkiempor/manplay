@@ -34,13 +34,21 @@ function OpensCloses({ first, last }: { first: Track; last: Track }) {
 	if (bpmOf(first) === null && !first.key && bpmOf(last) === null && !last.key) {
 		return null;
 	}
+	// A phone has no room for both on one line: each takes its own, with no dot left at an end.
+	const half = "flex items-center gap-x-1.5 whitespace-nowrap sm:contents";
 	return (
 		<p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-muted-foreground text-sm">
-			<span>Opens at</span>
-			{end(first)}
-			<span aria-hidden="true">·</span>
-			<span>closes at</span>
-			{end(last)}
+			<span className={half}>
+				<span>Opens at</span>
+				{end(first)}
+			</span>
+			<span aria-hidden="true" className="max-sm:hidden">
+				·
+			</span>
+			<span className={half}>
+				<span className="max-sm:first-letter:uppercase">closes at</span>
+				{end(last)}
+			</span>
 		</p>
 	);
 }

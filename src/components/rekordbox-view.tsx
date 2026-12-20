@@ -57,7 +57,7 @@ function FileTitle({
 				{path === null ? "rekordbox" : (path.split(/[\\/]/).pop() ?? path)}
 			</h2>
 			<p className="flex flex-wrap gap-x-3 text-muted-foreground text-xs tabular-nums">
-				{tracks !== null && <span>{plural(tracks, "track")} in the file</span>}
+				{tracks !== null && <span>{plural(tracks, "song")} in the file</span>}
 				{playlists !== null && <span>{plural(playlists, "playlist")}</span>}
 				<span>{exportedAt === null ? "Never exported" : `Exported ${timeAgo(exportedAt)}`}</span>
 			</p>

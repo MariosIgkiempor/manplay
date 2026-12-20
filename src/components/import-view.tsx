@@ -109,7 +109,7 @@ function ToolbarText({ s, total, groups, progress }: ToolbarProps) {
 	}
 	return (
 		<span>
-			{total.toLocaleString()} new {total === 1 ? "track" : "tracks"}
+			{total.toLocaleString()} new {total === 1 ? "song" : "songs"}
 			<span className="ml-2 font-normal text-muted-foreground tabular-nums">
 				in {groups.toLocaleString()} {groups === 1 ? "release" : "releases"}
 			</span>
@@ -357,7 +357,7 @@ export function ImportView({ s }: { s: ReturnType<typeof useImport> }) {
 
 			<StatusBar leading={<ScanPill progress={progress} />}>
 				<Stat label="Releases" value={groups.length} />
-				<Stat label="New tracks" value={total} />
+				<Stat label="New songs" value={total} />
 				{s.selected.size > 0 && <Stat label="Picked" value={s.selected.size} />}
 				<Stat label="In library" value={s.scan?.alreadyInLibrary ?? 0} />
 			</StatusBar>

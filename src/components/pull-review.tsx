@@ -288,7 +288,7 @@ function Picker({
 		<div className="[--diff-inset:1rem] sm:[--diff-inset:1.25rem]">
 			<div className="space-y-2 border-hairline border-b px-[var(--diff-inset)] py-4">
 				<h2 className="font-semibold text-xl tracking-tight">
-					{missing.length.toLocaleString()} {missing.length === 1 ? "track" : "tracks"} not in your
+					{missing.length.toLocaleString()} {missing.length === 1 ? "song" : "songs"} not in your
 					library
 				</h2>
 				<Tally
