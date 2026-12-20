@@ -1,5 +1,6 @@
 import type { useRouter } from "@tanstack/react-router";
 import type { DetailApi, DetailView } from "#/context/detail-context.ts";
+import { largeTitleIn, restingTop } from "#/lib/large-title.ts";
 import { reducedMotion } from "#/lib/motion.ts";
 import {
 	type Arrival,
@@ -56,10 +57,24 @@ export function scrollFrontToTop() {
 /** How `screen` is being left: what its header says, and how far down it is. */
 function leftAt(screen: HTMLElement): Left {
 	const scroller = scrollerOf(screen);
-	const title = [...(scroller?.querySelectorAll("h1") ?? [])]
-		.map((heading) => heading.textContent.trim())
-		.find((text) => text !== "");
-	return { title: title ?? null, scrollTop: scroller?.scrollTop ?? 0 };
+	const title = scroller && largeTitleIn(scroller);
+	return {
+		title: title?.textContent.trim() ?? null,
+		// One left while a flick carried it is found where it would have come to rest.
+		scrollTop: scroller ? restingTop(scroller) : 0,
+	};
+}
+
+/**
+ * Ends a flick `scroller` is still carried on by, which iOS would go on applying to the screen it
+ * now holds, whatever is put there. Only a scroller that cannot scroll lets go of it, and only once
+ * that has been drawn.
+ */
+function stopCoasting(scroller: HTMLElement) {
+	scroller.style.overflowY = "hidden";
+	requestAnimationFrame(() =>
+		requestAnimationFrame(() => scroller.style.removeProperty("overflow-y")),
+	);
 }
 
 /**
@@ -67,6 +82,7 @@ function leftAt(screen: HTMLElement): Left {
  * the rest, a list is still being read), until a finger lands on it.
  */
 function scrollBackTo(scroller: HTMLElement, top: Pixels): () => void {
+	stopCoasting(scroller);
 	const put = () => {
 		scroller.scrollTop = top;
 	};

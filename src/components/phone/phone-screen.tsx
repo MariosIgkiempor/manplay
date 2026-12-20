@@ -1,6 +1,8 @@
 import { type ReactNode, type Ref, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { BackButton } from "#/components/phone/phone-buttons.tsx";
 import { GROW_LAYER_ATTRIBUTE } from "#/lib/grow-card.ts";
+import { largeTitleIn, restingTop } from "#/lib/large-title.ts";
+import { reducedMotion } from "#/lib/motion.ts";
 import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
 import { SHADE_ATTRIBUTE } from "#/lib/push-stage.ts";
 import { cn } from "#/lib/utils.ts";
@@ -29,11 +31,13 @@ interface Under {
 	scrolled: boolean;
 }
 
+const TOUCHES = ["touchstart", "touchend", "touchcancel"] as const;
+
 const NOTHING: Under = { content: false, title: null, scrolled: false };
 
 /** Reads what of `bar`'s screen has scrolled under it. */
 function readUnder(bar: HTMLElement, scroller: HTMLElement): Omit<Under, "scrolled"> {
-	const heading = [...scroller.querySelectorAll("h1")].find((h1) => h1.textContent.trim() !== "");
+	const heading = largeTitleIn(scroller);
 	const gone = heading
 		? heading.getBoundingClientRect().bottom <= bar.getBoundingClientRect().bottom
 		: false;
@@ -59,15 +63,35 @@ function useUnder(bar: RefObject<HTMLElement | null>) {
 			const next = { ...readUnder(el, scroller), scrolled };
 			setUnder((now) => (now.content === next.content && now.title === next.title ? now : next));
 		};
-		const onTouch = () => {
+		let touching = false;
+		/** It stopped with the finger still on it, so it comes to rest as the finger lifts. */
+		let stopped = false;
+		const rest = () => {
+			stopped = scrolled && touching;
+			const top = restingTop(scroller);
+			if (scrolled && !touching && top !== scroller.scrollTop) {
+				scroller.scrollTo({ top, behavior: reducedMotion() ? "instant" : "smooth" });
+			}
+		};
+		const onTouch = (e: TouchEvent) => {
 			scrolled = true;
+			touching = e.touches.length > 0;
+			if (stopped && !touching) {
+				rest();
+			}
 		};
 		read();
 		scroller.addEventListener("scroll", read, { passive: true });
-		scroller.addEventListener("touchstart", onTouch, { passive: true });
+		scroller.addEventListener("scrollend", rest);
+		for (const touch of TOUCHES) {
+			scroller.addEventListener(touch, onTouch, { passive: true });
+		}
 		return () => {
 			scroller.removeEventListener("scroll", read);
-			scroller.removeEventListener("touchstart", onTouch);
+			scroller.removeEventListener("scrollend", rest);
+			for (const touch of TOUCHES) {
+				scroller.removeEventListener(touch, onTouch);
+			}
 		};
 	}, [bar]);
 	return under;
