@@ -3,13 +3,12 @@ import { useMemo } from "react";
 import { ScopeMark } from "#/components/item-sharing.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import type { MenuEntry } from "#/components/menu.tsx";
-import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
+import { EmptyState, Page } from "#/components/page.tsx";
 import { RoundButton } from "#/components/phone/phone-buttons.tsx";
 import { HiddenRow, PhoneListRow, PhoneListSection } from "#/components/phone/phone-list.tsx";
 import { TagIconGlyph, useTagIcons } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { askName } from "#/lib/phone-name.ts";
 import { buildTagTree, parseTagLeaf, type TagNode } from "#/lib/tag-tree.ts";
 import { useTagMenu } from "#/lib/use-tag-menu.tsx";
@@ -59,7 +58,6 @@ export function usePhoneTagMenu() {
 	};
 	return {
 		tags: menu.tags,
-		error: menu.error,
 		unhide: menu.unhide,
 		counted,
 		entries,
@@ -82,9 +80,6 @@ export function PhoneTags() {
 				</RoundButton>
 			}
 		>
-			{menu.error != null && (
-				<ErrorLine className={`${PAGE_SIDES} py-3`}>{String(menu.error)}</ErrorLine>
-			)}
 			<Loaded queries={[menu.tags]} what="your tags" placeholder={<ListPlaceholder rows={6} />}>
 				{(tags) => {
 					const tree = buildTagTree(tags.filter((t) => !t.hidden));

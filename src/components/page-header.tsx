@@ -1,9 +1,10 @@
-import { Check, ChevronRight, FileOutput, Pencil, Play, Trash2, X } from "lucide-react";
+import { Check, ChevronRight, Ellipsis, FileOutput, Pencil, Play, Trash2, X } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ExportNameField } from "#/components/export-name-field.tsx";
 import { HeaderMenu, type HeaderMenuEntry } from "#/components/header-menu.tsx";
+import { RoundButton } from "#/components/phone/phone-buttons.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ButtonGroup } from "#/components/ui/button-group.tsx";
 import { Input } from "#/components/ui/input.tsx";
@@ -14,6 +15,7 @@ import { groupAlbums } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
 import { askExportName, type ExportNameProp, exportNameMenuLabel } from "#/lib/export-name.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
+import { openPhoneMenu, type SheetEntry } from "#/lib/phone-menu.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { parseTagLeaf } from "#/lib/tag-tree.ts";
 import { typeScale } from "#/lib/type-scale.ts";
@@ -502,6 +504,8 @@ interface CollectionProps {
 	sharing?: ReactNode;
 	/** More ⋯ rows, between Rename and Delete. */
 	menuExtra?: readonly HeaderMenuEntry[];
+	/** All the ⋯ rows on a phone: those holding it in a list gives, and the page's own. */
+	phoneMenu?: readonly SheetEntry[] | undefined;
 	/** Extra content under the buttons, such as subtags. */
 	children?: ReactNode;
 	/** How the songs are sorted (a `SortMenu` as a segment), before Play. */
@@ -524,6 +528,7 @@ export function CollectionHeader({
 	onDelete,
 	sharing,
 	menuExtra = [],
+	phoneMenu,
 	children,
 	sort,
 	titleIcon,
@@ -581,34 +586,45 @@ export function CollectionHeader({
 							<Play /> Play
 						</Button>
 					)}
-					<HeaderMenu
-						entries={[
-							{
-								label: "Rename",
-								icon: <Pencil />,
-								onSelect: () =>
-									phone
-										? askName({
-												title: `Rename ${what}`,
-												initial: renameFrom ?? title,
-												parse: what === "tag" ? parseTagLeaf : nonBlankName,
-												onName: onRename,
-											})
-										: setEditing(true),
-								disabled: editing,
-							},
-							exportName !== undefined && {
-								label: exportNameMenuLabel(exportName.value),
-								icon: <FileOutput />,
-								onSelect: editExportName,
-								disabled: editingExport,
-							},
-							"separator",
-							...menuExtra,
-							"separator",
-							{ label: "Delete…", icon: <Trash2 />, onSelect: onDelete, destructive: true },
-						]}
-					/>
+					{phone && phoneMenu ? (
+						<RoundButton
+							label="More actions"
+							onPress={() =>
+								openPhoneMenu({ kind: "entries", name: "More actions", entries: phoneMenu })
+							}
+						>
+							<Ellipsis />
+						</RoundButton>
+					) : (
+						<HeaderMenu
+							entries={[
+								{
+									label: "Rename",
+									icon: <Pencil />,
+									onSelect: () =>
+										phone
+											? askName({
+													title: `Rename ${what}`,
+													initial: renameFrom ?? title,
+													parse: what === "tag" ? parseTagLeaf : nonBlankName,
+													onName: onRename,
+												})
+											: setEditing(true),
+									disabled: editing,
+								},
+								exportName !== undefined && {
+									label: exportNameMenuLabel(exportName.value),
+									icon: <FileOutput />,
+									onSelect: editExportName,
+									disabled: editingExport,
+								},
+								"separator",
+								...menuExtra,
+								"separator",
+								{ label: "Delete…", icon: <Trash2 />, onSelect: onDelete, destructive: true },
+							]}
+						/>
+					)}
 				</>
 			}
 		>

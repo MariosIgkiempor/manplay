@@ -7,6 +7,7 @@ import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
 import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { CollectionHeader } from "#/components/page-header.tsx";
+import { usePhonePlaylistMenu } from "#/components/phone/phone-playlists.tsx";
 import { PlaylistSleeve } from "#/components/playlist-sleeve.tsx";
 import { Screen } from "#/components/screen.tsx";
 import {
@@ -18,7 +19,7 @@ import {
 import { usePageSharing } from "#/components/sharing-control.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useLeavePage } from "#/context/phone-nav.ts";
-import { useUndo } from "#/context/undo-context.ts";
+import { useSayFailed, useUndo } from "#/context/undo-context.ts";
 import { deletePlaylist, listPlaylists, playlistTracks, renamePlaylist } from "#/lib/api.ts";
 import { exportNameOf } from "#/lib/export-name.ts";
 import { duration } from "#/lib/format.ts";
@@ -53,6 +54,7 @@ function PlaylistPage() {
 		await queryClient.invalidateQueries({ queryKey: ["playlists"] });
 		await queryClient.invalidateQueries({ queryKey: ["playlist-tracks", playlistId] });
 	};
+	const sayFailed = useSayFailed();
 	const remove = useMutation({
 		mutationFn: (trackIds: readonly number[]) =>
 			removeTracksFromPlaylist(
@@ -60,14 +62,17 @@ function PlaylistPage() {
 				trackIds,
 				record,
 			),
+		onError: sayFailed("Could not remove from the playlist"),
 		onSuccess: refresh,
 	});
 	const rename = useMutation({
 		mutationFn: (name: string) => renamePlaylist(playlistId, name),
+		onError: sayFailed("Could not rename the playlist"),
 		onSuccess: refresh,
 	});
 	const destroy = useMutation({
 		mutationFn: () => deletePlaylist(playlistId),
+		onError: sayFailed("Could not delete the playlist"),
 		// The page leaves first, so what scrolls away is the playlist, not the page for a missing one.
 		onSuccess: async () => {
 			await leavePage(() => navigate({ to: "/" }));
@@ -79,6 +84,7 @@ function PlaylistPage() {
 	const list = tracks.data ?? [];
 	const jellyfinMenu = useJellyfinMenu(playlist ? { kind: "playlist", id: playlist.id } : null);
 	const sharing = usePageSharing(playlist ? shareablePlaylist(playlist) : null);
+	const phoneMenu = usePhonePlaylistMenu();
 	const chooseSongs = useChooseSongsEntry(list.length);
 	const seconds = list.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
 	const sort = useSongSort(list, "Playlist order");
@@ -106,7 +112,10 @@ function PlaylistPage() {
 					tracks={sort.sorted}
 					onRename={(name) => rename.mutate(name)}
 					onDelete={() => setConfirming(true)}
-					menuExtra={[chooseSongs, "separator", sharing.entry, ...jellyfinMenu]}
+					menuExtra={jellyfinMenu}
+					phoneMenu={
+						playlist && [chooseSongs, ...jellyfinMenu, "separator", ...phoneMenu.entries(playlist)]
+					}
 					exportName={exportNameOf("playlist", playlist, title, exportName.mutate)}
 					sharing={sharing.control}
 				/>
@@ -115,7 +124,8 @@ function PlaylistPage() {
 			<div>
 				{[remove, rename, destroy, exportName].map(
 					(m) =>
-						m.isError && (
+						m.isError &&
+						!phone && (
 							<ErrorLine key={m.submittedAt} className={cn(PAGE_SIDES, "py-3")}>
 								{String(m.error)}
 							</ErrorLine>
@@ -172,7 +182,7 @@ function PlaylistPage() {
 					}
 				</Loaded>
 			</div>
-			{sharing.dialogs}
+			{phone && phoneMenu.dialogs}
 			{confirming && (
 				<ConfirmDialog
 					title={`Delete playlist “${playlist?.name ?? ""}”?`}

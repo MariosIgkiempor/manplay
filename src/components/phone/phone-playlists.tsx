@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { ScopeMark } from "#/components/item-sharing.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import type { MenuEntry } from "#/components/menu.tsx";
-import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
+import { EmptyState, Page } from "#/components/page.tsx";
 import { Cover } from "#/components/page-header.tsx";
 import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { RoundButton } from "#/components/phone/phone-buttons.tsx";
@@ -13,7 +13,6 @@ import { Button } from "#/components/ui/button.tsx";
 import { type Playlist, playlistTracks, type SmartListing } from "#/lib/api.ts";
 import { duration } from "#/lib/format.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useTracks } from "#/lib/queries.ts";
@@ -78,26 +77,38 @@ function SmartRow({
 	);
 }
 
-/** The phone's Playlists tab: every playlist, then every smart one. */
-export function PhonePlaylists() {
-	const playlists = usePlaylistMenu({
+/** What a phone does with a playlist wherever it shows one, the Playlists tab and its own page. */
+export function usePhonePlaylistMenu() {
+	const menu = usePlaylistMenu({
 		onRename: (p) =>
 			askName({
 				title: "Rename playlist",
 				initial: p.name,
 				parse: nonBlankName,
-				onName: (name) => playlists.rename(p, name),
+				onName: (name) => menu.rename(p, name),
 			}),
 	});
-	const smart = useSmartPlaylistMenu({
+	return menu;
+}
+
+/** The same for a smart playlist. */
+export function usePhoneSmartMenu() {
+	const menu = useSmartPlaylistMenu({
 		onRename: (p) =>
 			askName({
 				title: "Rename smart playlist",
 				initial: p.name,
 				parse: nonBlankName,
-				onName: (name) => smart.rename(p, name),
+				onName: (name) => menu.rename(p, name),
 			}),
 	});
+	return menu;
+}
+
+/** The phone's Playlists tab: every playlist, then every smart one. */
+export function PhonePlaylists() {
+	const playlists = usePhonePlaylistMenu();
+	const smart = usePhoneSmartMenu();
 	const createSmart = useCreateSmartPlaylist();
 	const nameNew = () =>
 		askName({
@@ -106,7 +117,6 @@ export function PhonePlaylists() {
 			parse: nonBlankName,
 			onName: playlists.create,
 		});
-	const error = playlists.error ?? smart.error ?? createSmart.error;
 	const list = useListMotion();
 	return (
 		<Page
@@ -134,7 +144,6 @@ export function PhonePlaylists() {
 				</RoundButton>
 			}
 		>
-			{error != null && <ErrorLine className={`${PAGE_SIDES} py-3`}>{String(error)}</ErrorLine>}
 			<Loaded
 				queries={[playlists.playlists, smart.list]}
 				what="your playlists"

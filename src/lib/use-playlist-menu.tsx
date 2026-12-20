@@ -7,6 +7,7 @@ import type { Shareable } from "#/components/item-sharing.tsx";
 import type { MenuEntry } from "#/components/menu.tsx";
 import { useRowMatch } from "#/components/sidebar-row.ts";
 import { usePlayer } from "#/context/player-context.ts";
+import { useSayFailed } from "#/context/undo-context.ts";
 import { useActionState } from "#/lib/action-state.ts";
 import {
 	addToPlaylist,
@@ -67,8 +68,10 @@ export function usePlaylistMenu({ onRename }: { onRename: (p: Playlist) => void 
 			queryFn: () => playlistTracks(id),
 		});
 	const goTo = (id: number) => navigate({ to: "/playlists/$id", params: { id: String(id) } });
+	const sayFailed = useSayFailed();
 	const rename = useMutation({
 		mutationFn: ({ id, name }: { id: number; name: string }) => renamePlaylist(id, name),
+		onError: sayFailed("Could not rename the playlist"),
 		onSettled: refresh,
 	});
 	const duplicate = useMutation({
@@ -81,6 +84,7 @@ export function usePlaylistMenu({ onRename }: { onRename: (p: Playlist) => void 
 			);
 			return id;
 		},
+		onError: sayFailed("Could not duplicate the playlist"),
 		onSuccess: async (id) => {
 			await refresh();
 			await goTo(id);
@@ -88,6 +92,7 @@ export function usePlaylistMenu({ onRename }: { onRename: (p: Playlist) => void 
 	});
 	const remove = useActionState(({ id }: { id: number; open: boolean }) => deletePlaylist(id), {
 		removes: true,
+		onFailed: sayFailed("Could not delete the playlist"),
 		// Its open page leaves first, so what scrolls away is the playlist, not a nameless one.
 		onDone: async (_, { id, open: wasOpen }) => {
 			if (wasOpen) {

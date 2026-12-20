@@ -130,7 +130,7 @@ export function SongPanel({
  */
 function SongBarActions({ badge, nav }: { badge: ReactNode; nav: ReactNode }) {
 	const content = (
-		<div className="order-last flex items-center gap-1.5 pl-1">
+		<div className="order-1 flex items-center gap-1.5 pl-1">
 			<span className="grid size-7 place-items-center empty:hidden">{badge}</span>
 			{nav}
 		</div>

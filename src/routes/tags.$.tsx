@@ -46,12 +46,14 @@ function shareableTag(tags: readonly TagItem[], name: string): Shareable | null 
 function useOwnTag(tags: readonly TagItem[] | undefined, listedAs: string, name: string) {
 	const tag = (tags ?? []).find((t) => t.name.toLowerCase() === listedAs.toLowerCase());
 	const save = useSetExportName("tag", tag?.id ?? null);
+	const phone = usePhoneLayout();
 	return {
 		tag: tag ?? null,
 		exportName: exportNameOf("tag", tag, name.replaceAll(TAG_SEP, " › "), save.mutate),
-		errorLine: save.isError ? (
-			<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(save.error)}</ErrorLine>
-		) : null,
+		errorLine:
+			save.isError && !phone ? (
+				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(save.error)}</ErrorLine>
+			) : null,
 	};
 }
 
@@ -221,13 +223,7 @@ function TagPage() {
 			</>
 		),
 		titleIcon: onPhone.icon,
-		menuExtra: [
-			chooseSongs,
-			...onPhone.entries,
-			"separator" as const,
-			sharing.entry,
-			...jellyfinMenu,
-		],
+		phoneMenu: [chooseSongs, ...jellyfinMenu, ...onPhone.entries],
 		children: onPhone.subtags,
 	};
 	return (
@@ -247,7 +243,7 @@ function TagPage() {
 			}
 		>
 			<div>
-				{migrate.isError && (
+				{migrate.isError && !phone && (
 					<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(migrate.error)}</ErrorLine>
 				)}
 				{own.errorLine}
@@ -262,7 +258,6 @@ function TagPage() {
 				</Loaded>
 			</div>
 			{phone && onPhone.sheets}
-			{sharing.dialogs}
 			{ask?.kind === "delete" && (
 				<ConfirmDialog
 					title={`Delete tag “${name}”?`}

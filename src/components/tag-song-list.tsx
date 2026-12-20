@@ -3,10 +3,11 @@ import { TagX, X } from "lucide-react";
 import { ErrorLine } from "#/components/page.tsx";
 import { SelectableTrackList, type useSongSort } from "#/components/selectable-track-list.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import { useUndo } from "#/context/undo-context.ts";
+import { useSayFailed, useUndo } from "#/context/undo-context.ts";
 import type { Track } from "#/lib/api.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import type { TagReach } from "#/lib/tag-tree.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { TAG_REFRESH, untagTracksUndoable } from "#/lib/use-tag-tracks.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -26,11 +27,14 @@ export function TagSongList({
 	const queryClient = useQueryClient();
 	const { record } = useUndo();
 	// When the page lists the songs of the subtags too, those come off with it.
+	const sayFailed = useSayFailed();
+	const phone = usePhoneLayout();
 	const untag = useMutation({
 		mutationFn: (songsToRemove: readonly Track[]) =>
 			untagTracksUndoable(name, songsToRemove, record, {
 				withSubtags: reach === "withSubtags",
 			}),
+		onError: sayFailed("Could not take the tag off"),
 		onSettled: async () => {
 			for (const key of TAG_REFRESH) {
 				await queryClient.invalidateQueries({ queryKey: [key] });
@@ -39,7 +43,7 @@ export function TagSongList({
 	});
 	return (
 		<>
-			{untag.isError && (
+			{untag.isError && !phone && (
 				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(untag.error)}</ErrorLine>
 			)}
 			<SelectableTrackList

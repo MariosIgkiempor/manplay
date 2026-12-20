@@ -8,6 +8,7 @@ import type { MenuEntry } from "#/components/menu.tsx";
 import { useRowMatch } from "#/components/sidebar-row.ts";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { usePlayer } from "#/context/player-context.ts";
+import { useSayFailed } from "#/context/undo-context.ts";
 import { useActionState } from "#/lib/action-state.ts";
 import {
 	deleteSmartPlaylist,
@@ -46,13 +47,16 @@ export function useSmartPlaylistMenu({ onRename }: { onRename?: (p: SmartListing
 	const open = matchRoute({ to: "/smart/$id" });
 	const openId = open ? Number(open.id) : null;
 	const refresh = () => queryClient.invalidateQueries({ queryKey: SMART_KEY });
+	const sayFailed = useSayFailed();
 	const rename = useMutation({
 		mutationFn: ({ p, name }: { p: SmartListing; name: string }) =>
 			saveSmartPlaylist({ ...p, name }),
+		onError: sayFailed("Could not rename the smart playlist"),
 		onSettled: refresh,
 	});
 	const remove = useActionState((id: number) => deleteSmartPlaylist(id), {
 		removes: true,
+		onFailed: sayFailed("Could not delete the smart playlist"),
 		// Its open page leaves first, so what scrolls away is the playlist, not the page for a missing one.
 		onDone: async (_, id) => {
 			if (openId === id) {

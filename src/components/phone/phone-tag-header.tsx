@@ -1,9 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { ListTree, Plus, SmilePlus } from "lucide-react";
+import { ListTree } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
-import type { HeaderMenuEntry } from "#/components/header-menu.tsx";
 import { RowMenu } from "#/components/menu.tsx";
-import { ErrorLine } from "#/components/page.tsx";
 import { BottomSheet, SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { TagTile, usePhoneTagMenu } from "#/components/phone/phone-tags.tsx";
 import { CHIP, CHIP_OFF } from "#/components/phone/tag-chip.tsx";
@@ -12,6 +10,7 @@ import { TagIconChoices } from "#/components/tag-icon-picker.tsx";
 import type { Tag } from "#/lib/api.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
+import type { SheetEntry } from "#/lib/phone-menu.ts";
 import { canDraw } from "#/lib/tag-icons.ts";
 import { buildTagTree, type TagNode, type TagReach, tagLeaf } from "#/lib/tag-tree.ts";
 import { cn } from "#/lib/utils.ts";
@@ -29,7 +28,8 @@ function findNode(nodes: readonly TagNode[], name: string): TagNode | undefined 
 
 /**
  * The parts of a tag page's header a phone draws its own way: the tag it is under among its
- * figures, its icon only when it has one, its subtags as one row of chips, and the rest in `⋯`.
+ * figures, its icon only when it has one, its subtags as one row of chips, and the rest in `⋯`,
+ * with what holding the tag in a list gives.
  * Render `sheets` once.
  */
 export function usePhoneTagHeader({
@@ -52,37 +52,31 @@ export function usePhoneTagHeader({
 	const moveChips = useListMotion();
 	const [choosingIcon, setChoosingIcon] = useState(false);
 	usePageEdit(tag && { kind: "tag", id: tag.id }, "icon", () => setChoosingIcon(true));
-	const node = useMemo(
-		() => findNode(buildTagTree((menu.tags.data ?? []).filter((t) => !t.hidden)), name),
-		[menu.tags.data, name],
+	const all = menu.tags.data;
+	const node = useMemo(() => findNode(buildTagTree(all ?? []), name), [all, name]);
+	const shownNode = useMemo(
+		() => findNode(buildTagTree((all ?? []).filter((t) => !t.hidden)), name),
+		[all, name],
 	);
 	const icon = tag !== null && canDraw(tag.icon) ? tag.icon : null;
-	const entries: HeaderMenuEntry[] = [
+	const entries: SheetEntry[] = [
 		hasSubtags && {
 			label: "Include subtags",
 			icon: <ListTree />,
 			checked: reach === "withSubtags",
 			onSelect: () => onReach(reach === "withSubtags" ? "tagOnly" : "withSubtags"),
 		},
-		node && {
-			label: `New tag in ${node.label}`,
-			icon: <Plus />,
-			onSelect: () => menu.nameNew(node),
-		},
-		tag && {
-			label: icon ? "Change icon…" : "Icon…",
-			icon: <SmilePlus />,
-			onSelect: () => setChoosingIcon(true),
-		},
+		"separator",
+		...(node ? menu.entries(node) : []),
 	];
-	const subtags: ReactNode = node && node.children.length > 0 && (
+	const subtags: ReactNode = shownNode && shownNode.children.length > 0 && (
 		<nav
 			ref={moveChips}
 			aria-label="Subtags"
 			// One row, however many there are, running off the screen's edge.
 			className="-mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar"
 		>
-			{node.children.map((n) => (
+			{shownNode.children.map((n) => (
 				<RowMenu
 					key={n.name}
 					label={n.label}
@@ -120,7 +114,6 @@ export function usePhoneTagHeader({
 		),
 		sheets: (
 			<>
-				{menu.error != null && <ErrorLine className="px-4 py-3">{String(menu.error)}</ErrorLine>}
 				{menu.dialogs}
 				{tag && (
 					<BottomSheet open={choosingIcon} label="Icon" onClose={() => setChoosingIcon(false)}>

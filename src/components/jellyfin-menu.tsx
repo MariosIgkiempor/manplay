@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BrandGlyph } from "#/components/brand-icon.tsx";
 import type { HeaderMenuEntry } from "#/components/header-menu.tsx";
+import { useSayFailed } from "#/context/undo-context.ts";
 import { setJellyfinSelection, targetShortName } from "#/lib/api.ts";
 import { type SelectionItem, selectionIncludes, toggleSelection } from "#/lib/export-selection.ts";
 import { useJellyfinDestinations, useSyncTargets } from "#/lib/queries.ts";
@@ -13,8 +14,10 @@ export function useJellyfinMenu(item: SelectionItem | null): HeaderMenuEntry[] {
 	const queryClient = useQueryClient();
 	const destinations = useJellyfinDestinations();
 	const targets = useSyncTargets();
+	const sayFailed = useSayFailed();
 	const save = useMutation({
 		mutationFn: setJellyfinSelection,
+		onError: sayFailed("Could not change what goes to Jellyfin"),
 		onSettled: () => queryClient.invalidateQueries({ queryKey: ["jellyfin-destinations"] }),
 	});
 	if (item === null) {

@@ -6,6 +6,7 @@ import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
 import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { CollectionHeader } from "#/components/page-header.tsx";
+import { usePhoneSmartMenu } from "#/components/phone/phone-playlists.tsx";
 import { PhoneRules } from "#/components/phone/phone-rules.tsx";
 import { Group, Screen } from "#/components/screen.tsx";
 import {
@@ -18,6 +19,7 @@ import { usePageSharing } from "#/components/sharing-control.tsx";
 import { SmartRulesEditor } from "#/components/smart-playlists.tsx";
 import { Fact, Facts, MoreInfo } from "#/components/ui/facts.tsx";
 import { useLeavePage } from "#/context/phone-nav.ts";
+import { useSayFailed } from "#/context/undo-context.ts";
 import { deleteSmartPlaylist, type SmartListing, saveSmartPlaylist } from "#/lib/api.ts";
 import { exportNameOf } from "#/lib/export-name.ts";
 import { duration } from "#/lib/format.ts";
@@ -46,12 +48,15 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 	const jellyfinMenu = useJellyfinMenu({ kind: "smart", id: playlist.id });
 	const exportName = useSetExportName("smart_playlist", playlist.id);
 
+	const sayFailed = useSayFailed();
 	const rename = useMutation({
 		mutationFn: (name: string) => saveSmartPlaylist({ ...playlist, name }),
+		onError: sayFailed("Could not rename the smart playlist"),
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: SMART_KEY }),
 	});
 	const destroy = useMutation({
 		mutationFn: () => deleteSmartPlaylist(playlist.id),
+		onError: sayFailed("Could not delete the smart playlist"),
 		// The page leaves first, so what scrolls away is the playlist, not "This smart playlist is gone".
 		onSuccess: async () => {
 			await leavePage(() => navigate({ to: "/" }));
@@ -61,6 +66,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 
 	const sort = useSongSort(songs);
 	const sharing = usePageSharing(shareableSmart(playlist));
+	const phoneMenu = usePhoneSmartMenu();
 	const chooseSongs = useChooseSongsEntry(songs.length);
 	// Adding or removing a rule slides the rules after it, and the songs under them, into place.
 	const moveRules = useListMotion();
@@ -86,7 +92,8 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 					tracks={sort.sorted}
 					onRename={(name) => name.trim() && rename.mutate(name.trim())}
 					onDelete={() => setConfirming(true)}
-					menuExtra={[chooseSongs, "separator", sharing.entry, ...jellyfinMenu]}
+					menuExtra={jellyfinMenu}
+					phoneMenu={[chooseSongs, ...jellyfinMenu, "separator", ...phoneMenu.entries(playlist)]}
 					exportName={exportNameOf("smart_playlist", playlist, playlist.name, exportName.mutate)}
 					sharing={sharing.control}
 				/>
@@ -95,7 +102,8 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 			<div ref={moveRules}>
 				{[rename, destroy, exportName].map(
 					(m) =>
-						m.isError && (
+						m.isError &&
+						!phone && (
 							<ErrorLine key={m.submittedAt} className={cn(PAGE_SIDES, "py-3")}>
 								{String(m.error)}
 							</ErrorLine>
@@ -137,7 +145,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 					</Loaded>
 				</section>
 			</div>
-			{sharing.dialogs}
+			{phone && phoneMenu.dialogs}
 			{confirming && (
 				<ConfirmDialog
 					title={`Delete smart playlist “${playlist.name}”?`}

@@ -15,6 +15,7 @@ import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import type { MenuEntry } from "#/components/menu.tsx";
 import { useRowMatch } from "#/components/sidebar-row.ts";
 import { usePlayer } from "#/context/player-context.ts";
+import { useSayFailed } from "#/context/undo-context.ts";
 import { useActionState } from "#/lib/action-state.ts";
 import {
 	createTag,
@@ -142,10 +143,14 @@ async function setOneOf(node: TagNode, on: boolean): Promise<void> {
 function useOneOfToggle() {
 	const queryClient = useQueryClient();
 	const [error, setError] = useState<unknown>(null);
+	const sayFailed = useSayFailed();
 	const toggle = (node: TagNode, on: boolean) => {
 		setError(null);
 		void setOneOf(node, on)
-			.catch(setError)
+			.catch((failure: unknown) => {
+				setError(failure);
+				sayFailed("Could not change its subtags")(failure);
+			})
 			.finally(() => queryClient.invalidateQueries({ queryKey: ["tags"] }));
 	};
 	return { toggle, error };
@@ -172,9 +177,11 @@ export function useTagMenu({
 	const sharing = useItemSharing();
 	const move = useFollowingTagMove();
 	const oneOf = useOneOfToggle();
+	const sayFailed = useSayFailed();
 	const [ask, setAsk] = useState<Ask | null>(null);
 	const remove = useActionState((name: string) => migrateLibraryTags([name], null), {
 		removes: true,
+		onFailed: sayFailed("Could not delete the tag"),
 		onDone: async (_, name) => {
 			await move.follow(name, null)();
 			await refreshAfterTagMove(queryClient);

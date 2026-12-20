@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type UndoEntry, useUndo } from "#/context/undo-context.ts";
+import { type UndoEntry, useSayFailed, useUndo } from "#/context/undo-context.ts";
 import {
 	addToPlaylist,
 	createPlaylist,
@@ -73,6 +73,7 @@ export function useAddToPlaylist(tracks: readonly Track[]) {
 			await queryClient.invalidateQueries({ queryKey: [key] });
 		}
 	};
+	const sayFailed = useSayFailed();
 	const add = useMutation({
 		mutationFn: async ({ name, isNew }: { name: string; isNew: boolean }) => {
 			const existing = playlists.data?.find((p) => p.name.toLowerCase() === name.toLowerCase());
@@ -83,6 +84,7 @@ export function useAddToPlaylist(tracks: readonly Track[]) {
 			}
 			await addTracksToPlaylist({ id, name: existing?.name ?? name }, ids, created, record);
 		},
+		onError: sayFailed("Could not add to the playlist"),
 		onSettled: refresh,
 	});
 	const remove = useMutation({
@@ -92,6 +94,7 @@ export function useAddToPlaylist(tracks: readonly Track[]) {
 				await removeTracksFromPlaylist(playlist, ids, record);
 			}
 		},
+		onError: sayFailed("Could not remove from the playlist"),
 		onSettled: refresh,
 	});
 

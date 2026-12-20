@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { useSayFailed } from "#/context/undo-context.ts";
 import {
 	type SmartRules,
 	saveSmartPlaylist,
@@ -29,8 +30,10 @@ export function useSmartPlaylists() {
 export function useCreateSmartPlaylist() {
 	const queryClient = useQueryClient();
 	const navigate = useNavigate();
+	const sayFailed = useSayFailed();
 	return useMutation({
 		mutationFn: () => saveSmartPlaylist({ id: 0, name: autoName(EMPTY_RULES), rules: EMPTY_RULES }),
+		onError: sayFailed("Could not make the smart playlist"),
 		onSuccess: async (made) => {
 			await queryClient.invalidateQueries({ queryKey: SMART_KEY });
 			askPageEdit({ kind: "smart_playlist", id: made.id }, "rules");

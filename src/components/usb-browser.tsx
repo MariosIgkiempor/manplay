@@ -30,6 +30,7 @@ import { TrackList } from "#/components/track-list.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
 import { usePlayer } from "#/context/player-context.ts";
+import { useSayFailed } from "#/context/undo-context.ts";
 import {
 	type Track,
 	type UsbEdit,
@@ -59,8 +60,10 @@ const nonBlank = (v: string) => (v.trim() === "" ? null : v.trim());
 /** Sends one edit to the drive and shows the library it returns straight away. */
 function useUsbEdit(mount: string) {
 	const queryClient = useQueryClient();
+	const sayFailed = useSayFailed();
 	return useMutation({
 		mutationFn: (edit: UsbEdit) => usbEditPlaylists(mount, edit),
+		onError: sayFailed("Could not change the drive"),
 		onSuccess: async () => {
 			// Every library on the drive follows the edit, so all of them are read again.
 			for (const key of ["usb-library", "usb-formats", "usb-drives"]) {
@@ -672,9 +675,6 @@ export function PhoneDrivePlaylists({
 		({ to: "/usb", search: { mount, playlist, format } }) as const;
 	return (
 		<>
-			{edit.isError && (
-				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(edit.error)}</ErrorLine>
-			)}
 			<Group>
 				<PhoneLink
 					{...songsOf("all")}
@@ -783,7 +783,7 @@ export function PhoneDriveSongs({
 				)
 			}
 		>
-			{edit.isError && (
+			{!phone && edit.isError && (
 				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(edit.error)}</ErrorLine>
 			)}
 			<DriveSongs

@@ -1,13 +1,17 @@
-import { ArrowLeft, Play, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowLeft, Ellipsis, Play, X } from "lucide-react";
+import { type ReactNode, useContext } from "react";
 import { createPortal } from "react-dom";
 import { PageHeader, PHONE_SEGMENTS } from "#/components/page-header.tsx";
+import { RoundButton } from "#/components/phone/phone-buttons.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import { PanelBarTitle, useHasPanelBar } from "#/context/panel-bar.tsx";
+import { PanelBarActions, PanelBarTitle, useHasPanelBar } from "#/context/panel-bar.tsx";
 import { usePhoneNav } from "#/context/phone-nav.ts";
 import { usePlayer } from "#/context/player-context.ts";
+import { TrackOrderContext } from "#/context/track-order.ts";
 import type { Track } from "#/lib/api.ts";
 import { GROW_HERO_ATTRIBUTE } from "#/lib/grow-card.ts";
+import { songs } from "#/lib/library-changes.ts";
+import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
@@ -152,7 +156,8 @@ function CardPanelHeader({
 
 /**
  * The header of details on a phone, as a page's: the large title, then the art with who and what
- * it is beside it, Play at the end of that row, and the tabs as a segmented control.
+ * it is beside it, Play at the end of that row, and the tabs as a segmented control. Its `⋯` in the
+ * nav bar is what holding it in a list gives.
  */
 function PhonePanelHeader({
 	title,
@@ -166,8 +171,23 @@ function PhonePanelHeader({
 	tabs,
 }: Props) {
 	const player = usePlayer();
+	const order = useContext(TrackOrderContext);
+	const label = tracks.length === 1 ? title : `${title} · ${songs(tracks.length)}`;
 	return (
 		<header>
+			{tracks.length > 0 && (
+				<PanelBarActions>
+					<RoundButton
+						label={`More for ${title}`}
+						onPress={() =>
+							openPhoneMenu({ kind: "songs", menu: { tracks, label, order, noGoTo: true } })
+						}
+						className="order-last"
+					>
+						<Ellipsis />
+					</RoundButton>
+				</PanelBarActions>
+			)}
 			<h1
 				className={cn(
 					typeScale.screenTitle,

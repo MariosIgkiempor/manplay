@@ -1,4 +1,6 @@
-import { createContext, useContext } from "react";
+import { createContext, useCallback, useContext } from "react";
+import { describeError } from "#/lib/errors.ts";
+import { inPhoneLayout } from "#/lib/use-phone-layout.ts";
 
 /** One undoable operation: what it was called, and how to reverse it. */
 export interface UndoEntry {
@@ -16,9 +18,10 @@ export interface UndoApi {
 	recorded: number;
 	/**
 	 * Shows a short note above the status bar, where an undo says what it did. `undoable`: it is
-	 * about what was just recorded, which a phone's Undo card already says.
+	 * about what was just recorded, which a phone's Undo card already says. `failed`: in red, and for
+	 * longer.
 	 */
-	note: (text: string, about?: { undoable: boolean }) => void;
+	note: (text: string, about?: { undoable?: boolean; failed?: boolean }) => void;
 }
 
 export const UndoContext = createContext<UndoApi | null>(null);
@@ -29,4 +32,21 @@ export function useUndo(): UndoApi {
 		throw new Error("useUndo must be used inside UndoProvider");
 	}
 	return api;
+}
+
+/**
+ * Says on a phone what could not be done and why, over whatever is on screen: the page's own error
+ * line may be scrolled away, under a sheet, or on a page already left. A computer keeps that line.
+ * `sayFailed("Could not rename it")` is an action's `onError`.
+ */
+export function useSayFailed(): (what: string) => (error: unknown) => void {
+	const { note } = useUndo();
+	return useCallback(
+		(what) => (error) => {
+			if (inPhoneLayout()) {
+				note(`${what}: ${describeError(String(error)).title}`, { failed: true });
+			}
+		},
+		[note],
+	);
 }

@@ -170,7 +170,7 @@ export function useToggleTag() {
 						note(text, { undoable: true });
 					}
 				})
-				.catch((e: unknown) => note(`Could not tag: ${String(e)}`));
+				.catch((e: unknown) => note(`Could not tag: ${String(e)}`, { failed: true }));
 		},
 		[queryClient, record, note],
 	);
