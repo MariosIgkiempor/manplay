@@ -46,6 +46,22 @@ describe("usbSearchSchema", () => {
 	it.each([{ mount: "" }, { mount: 3 }])("refuses %j", (raw) => {
 		expect(usbSearchSchema.safeParse(raw).success).toBe(false);
 	});
+
+	it("keeps the tab and the list whose songs show", () => {
+		const search = { mount: "/Volumes/CDJ", tab: "export", list: "tag:genre/house" };
+		expect(usbSearchSchema.parse(search)).toEqual(search);
+	});
+
+	it.each([
+		{ tab: "review" },
+		{ tab: 1 },
+		{ list: "" },
+		{ list: 3 },
+	])("opens the drive's page without %j, which no page has", (raw) => {
+		expect(usbSearchSchema.parse({ mount: "/Volumes/CDJ", ...raw })).toEqual({
+			mount: "/Volumes/CDJ",
+		});
+	});
 });
 
 describe("addSearchSchema", () => {

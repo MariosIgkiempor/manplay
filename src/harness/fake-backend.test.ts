@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ImportFolderId, UsbDiff } from "#/lib/api.ts";
+import type { ExportSelection, ImportFolderId, UsbDiff, UsbDrive } from "#/lib/api.ts";
 import type { ChapterId } from "#/lib/tutorial.ts";
-import { createFakeBackend, type FakeBackend, SCENARIOS } from "./fake-backend.ts";
+import { createFakeBackend, type FakeBackend, SCENARIOS, type Scenario } from "./fake-backend.ts";
 import { DOWNLOADS_FOLDER, NAS_TARGET_ID, R2_TARGET_ID, USB_MOUNT } from "./fake-places.ts";
 
 /** The fake backend only helps while the app accepts what it answers: every answer below goes
@@ -730,5 +730,40 @@ describe("the tutorial's export chapter", () => {
 		expect(after?.freeBytes).toBeLessThan(before?.freeBytes ?? 0);
 		tutorial.run("usb_eject", { mount: USB_MOUNT });
 		expect(drivesOf(tutorial)).toEqual([]);
+	});
+});
+
+describe("the USB scenarios", () => {
+	const previewOf = (name: Scenario) => {
+		const app = createFakeBackend(name);
+		const [drive] = app.run("usb_drives", {}).result as UsbDrive[];
+		const saved = app.run("usb_export_selection", { driveId: drive?.id }).result as ExportSelection;
+		const diff = app.run("usb_export_preview", { mount: USB_MOUNT, selection: saved })
+			.result as UsbDiff;
+		return { diff, freeBytes: drive?.freeBytes ?? 0 };
+	};
+
+	it("usb-first: an empty drive nothing was exported to", () => {
+		const app = createFakeBackend("usb-first");
+		expect(app.run("usb_drives", {}).result).toMatchObject([{ hasLibrary: false }]);
+		expect(app.run("usb_export_selection", { driveId: "usb-7C2A-11F0" }).result).toBeNull();
+	});
+
+	it("usb-changes: exporting again removes playlists and deletes songs", () => {
+		const { diff } = previewOf("usb-changes");
+		expect(diff.delete.length).toBeGreaterThan(0);
+		expect(new Set(diff.playlists.map((p) => p.change))).toEqual(
+			new Set(["added", "updated", "unchanged", "removed"]),
+		);
+	});
+
+	it("usb-tight: one more playlist does not fit", () => {
+		const { diff, freeBytes: free } = previewOf("usb-tight");
+		expect(diff.neededBytes).toBeLessThan(free);
+		expect(free).toBeLessThan(100_000_000);
+	});
+
+	it("usb-gemini: some chosen songs do not play on Gemini's players", () => {
+		expect(previewOf("usb-gemini").diff.geminiUnplayable).toBeGreaterThan(0);
 	});
 });
