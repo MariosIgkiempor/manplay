@@ -764,7 +764,7 @@ function ValueCover({
 				className="size-10 rounded-md shadow-none"
 			/>
 			{playable && (
-				<span className="absolute inset-0 grid place-items-center rounded-md bg-black/50 text-white opacity-0 transition-opacity group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100 [&_svg]:size-4">
+				<span className="absolute inset-0 grid place-items-center rounded-md bg-black/50 text-white opacity-0 transition-opacity group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-4">
 					<Play />
 				</span>
 			)}
@@ -821,7 +821,7 @@ function Row({
 				onChange={onToggle}
 				aria-label={`Select ${item.value}`}
 				className={cn(
-					"size-3.5 accent-primary @max-md/main:hidden focus-visible:opacity-100 group-hover:opacity-100",
+					"size-3.5 accent-primary @max-md/main:hidden focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100",
 					!(checked || selecting) && "opacity-0",
 				)}
 			/>

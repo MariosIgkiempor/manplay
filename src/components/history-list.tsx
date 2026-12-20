@@ -290,7 +290,7 @@ function Row({
 					variant="ghost"
 					size="icon-xs"
 					aria-label="Dismiss"
-					className="text-muted-foreground opacity-0 transition-opacity focus-visible:opacity-100 group-hover/row:opacity-100"
+					className="text-muted-foreground opacity-0 transition-opacity focus-visible:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100"
 					onClick={onDismiss}
 				>
 					<X />

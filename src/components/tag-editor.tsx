@@ -442,7 +442,7 @@ function FieldInput(props: FieldProps) {
 							onClick={() => onChange(fill.value)}
 							aria-label={`Copy ${field.label} from ${fill.from}`}
 							data-hint={`Copy from ${fill.from}: ${fill.value}`}
-							className="shrink-0 rounded-md p-0.5 text-muted-foreground opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/field:opacity-100"
+							className="shrink-0 rounded-md p-0.5 text-muted-foreground opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/field:opacity-100 pointer-coarse:opacity-100"
 						>
 							<TextCursorInput className="size-3" />
 						</button>
@@ -575,7 +575,7 @@ function PlainControl({ id, field, shared, draft, onChange }: FieldProps & { id:
 					type="button"
 					aria-label={`Clear ${field.label}`}
 					onClick={() => onChange("")}
-					className="absolute inset-y-0 right-1 my-auto flex size-5 items-center justify-center rounded-md text-muted-foreground/70 opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/field:opacity-100"
+					className="absolute inset-y-0 right-1 my-auto flex size-5 items-center justify-center rounded-md text-muted-foreground/70 opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/field:opacity-100 pointer-coarse:opacity-100"
 				>
 					<Eraser className="size-3.5" />
 				</button>

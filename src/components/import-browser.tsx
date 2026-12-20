@@ -463,7 +463,7 @@ function ImportReleaseButton({ keys, p }: { keys: readonly string[]; p: ReleaseP
 				p.onImport(keys);
 			}}
 			data-hint={`Import the ${keys.length} new ${keys.length === 1 ? "track" : "tracks"} of this release`}
-			className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-primary text-xs opacity-0 outline-none transition-opacity hover:bg-primary/10 focus-visible:opacity-100 disabled:hidden group-hover/row:opacity-100 [&_svg]:size-3.5"
+			className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-primary text-xs opacity-0 outline-none transition-opacity hover:bg-primary/10 focus-visible:opacity-100 disabled:hidden group-hover/row:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-3.5"
 		>
 			<Plus /> Import
 		</button>

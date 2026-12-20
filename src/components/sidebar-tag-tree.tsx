@@ -243,7 +243,7 @@ export function SidebarTagTree() {
 							<AddButton
 								label={`New tag in ${n.label}`}
 								onClick={() => startTag(n)}
-								className={HOVER_END}
+								className={cn(HOVER_END, "pointer-coarse:hidden")}
 							/>
 							<ExpandButton node={n} open={isOpen} pad={pad} onToggle={() => toggle(key)} />
 						</DropRow>

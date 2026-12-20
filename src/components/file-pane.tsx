@@ -1301,7 +1301,9 @@ export function SongIcon({
 			<span
 				className={cn(
 					"absolute inset-0 grid place-items-center rounded-md bg-black/50 text-white transition-opacity",
-					state ? "opacity-100" : "opacity-0 group-hover/row:opacity-100",
+					state
+						? "opacity-100"
+						: "opacity-0 group-hover/row:opacity-100 pointer-coarse:opacity-100",
 				)}
 			>
 				<Glyph className="size-3.5 fill-current" />
