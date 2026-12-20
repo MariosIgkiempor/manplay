@@ -99,8 +99,7 @@ export function NotSetUp() {
 					</div>
 				}
 			>
-				Songs, playlists, tags and cues are kept in a folder you own, and every device reads and
-				changes them. Changes travel on their own.
+				Songs, playlists, tags and cues live in a folder you own.
 			</EmptyState>
 			<UnavailableSongs />
 		</Screen>

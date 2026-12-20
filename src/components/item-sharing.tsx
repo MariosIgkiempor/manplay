@@ -51,7 +51,7 @@ export function ScopeMark({ scope, held }: { scope: Scope; held: boolean }) {
 				focusable={false}
 				icon={<TriangleAlert className="text-warning" />}
 				label="Name clash"
-				detail="Another item has the same name. Settle it in Clashes."
+				detail="Settle it in Clashes."
 			/>
 		);
 	}
@@ -59,19 +59,9 @@ export function ScopeMark({ scope, held }: { scope: Scope; held: boolean }) {
 		return null;
 	}
 	return scope === "local" ? (
-		<StatusIcon
-			focusable={false}
-			icon={<Lock />}
-			label="Only on this device"
-			detail="Not shared with the other devices in the library."
-		/>
+		<StatusIcon focusable={false} icon={<Lock />} label="Only on this device" />
 	) : (
-		<StatusIcon
-			focusable={false}
-			icon={<Users />}
-			label="Shared"
-			detail="Everyone in the library has it."
-		/>
+		<StatusIcon focusable={false} icon={<Users />} label="Shared" />
 	);
 }
 

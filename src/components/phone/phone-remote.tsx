@@ -35,7 +35,7 @@ function SongsToSettle({ differingCues }: { differingCues: number }) {
 	const subtagClashes = useSubtagClashCount();
 	return (
 		differingCues + subtagClashes > 0 && (
-			<Group title="Songs to settle">
+			<Group title="Songs to settle" titleHidden>
 				{differingCues > 0 && (
 					<PhoneButton
 						icon={<Drum />}
@@ -90,11 +90,7 @@ function WaitingForYou() {
 							<WaitingForChoice hold={hold} removals={removals} titleHidden />
 							<ClashPanel />
 							<SongsToSettle differingCues={differingCues.length} />
-							{nothing && (
-								<EmptyState kind="done" title="Nothing needs you">
-									Tags, playlists and cues travel on their own.
-								</EmptyState>
-							)}
+							{nothing && <EmptyState kind="done" title="Nothing needs you" />}
 						</div>
 					);
 				}}

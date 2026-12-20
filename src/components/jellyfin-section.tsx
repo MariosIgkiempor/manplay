@@ -8,7 +8,7 @@ import { JellyfinPushRow } from "#/components/jellyfin-push.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import { Fact, Facts, UiPath } from "#/components/ui/facts.tsx";
+import { UiPath } from "#/components/ui/facts.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { Select, type SelectOption } from "#/components/ui/select.tsx";
 import {
@@ -37,7 +37,7 @@ function Row({
 	control,
 }: {
 	title: string;
-	hint: ReactNode;
+	hint?: ReactNode;
 	control: (id: string) => ReactNode;
 }) {
 	const id = useId();
@@ -248,12 +248,6 @@ function VisibilityRows({
 		<>
 			<Row
 				title="Visible to"
-				hint={
-					<Facts label="Playlists already sent are made again when this changes, after a review.">
-						<Fact tone="changed">Sent playlists remade</Fact>
-						<Fact tone="warn">After review</Fact>
-					</Facts>
-				}
 				control={(id) => (
 					<Select
 						id={id}
@@ -278,7 +272,6 @@ function VisibilityRows({
 								onChange={() => edit({ visibility: toggleViewer(draft.visibility, u.id) })}
 							/>
 							{u.name}
-							<span className="text-muted-foreground text-xs">can play, not edit</span>
 						</label>
 					))}
 				</fieldset>
@@ -299,8 +292,7 @@ function ChoiceRows({
 	return (
 		<>
 			<Row
-				title="Jellyfin user"
-				hint="Playlists are made for this user."
+				title="Make playlists for"
 				control={(id) => (
 					<Select
 						id={id}
@@ -314,8 +306,7 @@ function ChoiceRows({
 				)}
 			/>
 			<Row
-				title="Library"
-				hint="The Jellyfin library that scans this folder."
+				title="Library with these songs"
 				control={(id) =>
 					server.libraries.length === 0 ? (
 						<span className="text-muted-foreground text-sm">No music libraries</span>
@@ -340,16 +331,7 @@ function ChoiceRows({
 	);
 }
 
-function JellyfinForm({
-	targetId,
-	saved,
-	about,
-}: {
-	targetId: number;
-	saved: JellyfinSettings | null;
-	/** What is connected, or what connecting does; under the group's name. */
-	about: string;
-}) {
+function JellyfinForm({ targetId, saved }: { targetId: number; saved: JellyfinSettings | null }) {
 	const form = useJellyfinForm(targetId, saved);
 	const { draft, read } = form;
 
@@ -360,14 +342,13 @@ function JellyfinForm({
 				form.submit();
 			}}
 		>
-			<Group title="Jellyfin" icon={<BrandGlyph brand="jellyfin" />} description={about}>
+			<Group
+				title={saved ? "Jellyfin" : "Send playlists to Jellyfin"}
+				icon={<BrandGlyph brand="jellyfin" />}
+			>
 				<Row
 					title="Server address"
-					hint={
-						read
-							? `${read.server.name} · Jellyfin ${read.server.version}`
-							: "Where Jellyfin runs, e.g. http://nas:8096"
-					}
+					hint={read && `${read.server.name} · Jellyfin ${read.server.version}`}
 					control={(id) => (
 						<Input
 							id={id}
@@ -382,12 +363,7 @@ function JellyfinForm({
 				/>
 				<Row
 					title="API key"
-					hint={
-						<Facts label="Make one in Jellyfin under Dashboard → API Keys. Kept in the keychain.">
-							<UiPath parts={["Dashboard", "API Keys"]} />
-							<Fact tone="kept">Keychain</Fact>
-						</Facts>
-					}
+					hint={saved === null && <UiPath parts={["Dashboard", "API Keys"]} />}
 					control={(id) => (
 						<Input
 							id={id}
@@ -431,11 +407,7 @@ function SongCheck({ targetId }: { targetId: number }) {
 			<JellyfinPushRow targetId={targetId} />
 			<FieldRow
 				label="Songs in Jellyfin"
-				description={
-					check.data
-						? songCheckText(check.data)
-						: "Finds each synced song in Jellyfin, as playlists will."
-				}
+				description={check.data && songCheckText(check.data)}
 				align="center"
 			>
 				<Button
@@ -486,16 +458,7 @@ export function JellyfinSection({ targetId }: { targetId: number }) {
 	const saved = settings.data ?? null;
 	return (
 		<section aria-label="Jellyfin">
-			<JellyfinForm
-				key={saved ? "saved" : "new"}
-				targetId={targetId}
-				saved={saved}
-				about={
-					saved
-						? `Connected to ${saved.serverName} as ${saved.user.name}, library ${saved.library.name}.`
-						: "Connect the server playing this folder, to send playlists."
-				}
-			/>
+			<JellyfinForm key={saved ? "saved" : "new"} targetId={targetId} saved={saved} />
 			{saved && <SongCheck targetId={targetId} />}
 		</section>
 	);

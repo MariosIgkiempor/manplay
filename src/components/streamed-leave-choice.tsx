@@ -5,17 +5,17 @@ const OPTIONS: readonly { value: StreamedOnLeaving; label: string; hint: string 
 	{
 		value: "download",
 		label: "Download them first (recommended)",
-		hint: "Every one is downloaded into your library folder, then this device leaves. If any cannot be downloaded, nothing changes.",
+		hint: "If any cannot be downloaded, this device does not leave.",
 	},
 	{
 		value: "keepUnplayable",
 		label: "Keep them as unplayable entries",
-		hint: "They stay in your playlists and tags, shown as unavailable. They play again after you join the library again.",
+		hint: "They play again after you join the library again.",
 	},
 	{
 		value: "remove",
 		label: "Remove them",
-		hint: "They leave your library, playlists and tags. The database is backed up first.",
+		hint: "They leave your playlists and tags too. The database is backed up first.",
 	},
 ];
 

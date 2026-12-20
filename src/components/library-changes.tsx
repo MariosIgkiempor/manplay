@@ -211,11 +211,7 @@ export function ChangeBatches({ batches }: { batches: LibraryChangeBatch[] }) {
 	// On a phone the tab above already says whose changes these are.
 	const phone = usePhoneLayout();
 	return (
-		<Group
-			title="Last 30 days"
-			titleHidden={phone}
-			description={phone ? undefined : "What other devices changed, with Undo"}
-		>
+		<Group title="Last 30 days" titleHidden={phone}>
 			{batches.map((batch) => (
 				<BatchRow key={batch.id} batch={batch} />
 			))}
@@ -224,11 +220,7 @@ export function ChangeBatches({ batches }: { batches: LibraryChangeBatch[] }) {
 }
 
 export function NoChanges() {
-	return (
-		<EmptyState icon={<ArrowDownToLine />} title="Nothing changed">
-			What other devices change in the shared library shows here for 30 days.
-		</EmptyState>
-	);
+	return <EmptyState icon={<ArrowDownToLine />} title="Nothing changed" />;
 }
 
 /**
@@ -238,15 +230,10 @@ export function NoChanges() {
  */
 export function LibraryChanges() {
 	const reads = [useLibraryChanges(), useLibrarySyncStatus(), useFileRemovals()] as const;
-	// Nothing in the header until the syncs are read, and none when there are none.
-	const syncs = reads[0].data?.length ?? 0;
 	// Settled choices and new syncs slide the cards and songs around them into their new places.
 	const moveCards = useListMotion();
 	return (
-		<Page
-			title="Changes"
-			meta={syncs > 0 && <span>{syncs === 1 ? "1 sync" : `${syncs.toLocaleString()} syncs`}</span>}
-		>
+		<Page title="Changes">
 			<Loaded queries={reads} what="the changes">
 				{(batches, { hold }, removals) => {
 					const waiting = hold !== null || removals.length > 0;

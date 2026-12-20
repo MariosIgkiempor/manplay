@@ -222,11 +222,7 @@ export function ClashPanel() {
 		return null;
 	}
 	return (
-		<Group
-			title="Clashes"
-			count={count}
-			description="Two items have the same name. Combine them, or rename one."
-		>
+		<Group title="Clashes" count={count}>
 			<div className="[--diff-inset:1.25rem] [&_li:last-child]:border-b-0 [&_section]:border-b-0">
 				<ClashList />
 			</div>

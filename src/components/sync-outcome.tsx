@@ -1,6 +1,4 @@
-import { Link } from "@tanstack/react-router";
 import { Eraser, Laptop, Music, Server, Tag, TriangleAlert } from "lucide-react";
-import * as React from "react";
 import { type ReactNode, useMemo, useState } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ConflictChoice, MergeTable } from "#/components/sync-incoming.tsx";
@@ -41,8 +39,6 @@ export interface OutcomeDestination {
 	targetId: number;
 	/** Its short name. */
 	name: string;
-	/** It shares a library: tags, playlists and analysis go with it on their own. */
-	sharesLibrary: boolean;
 	controls: ReviewControls;
 	/** What went wrong reading it, above its list. */
 	notice?: ReactNode;
@@ -97,17 +93,6 @@ function jumpTo(anchor: string) {
 
 const count = (n: number) => n.toLocaleString();
 const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
-
-/** "a, b and c" from parts that are already elements. */
-function joined(parts: readonly ReactNode[]): ReactNode {
-	return parts.map((p, i) => (
-		// biome-ignore lint/suspicious/noArrayIndexKey: the parts are a sentence; their order is their identity
-		<React.Fragment key={i}>
-			{i > 0 && (i === parts.length - 1 ? " and " : ", ")}
-			{p}
-		</React.Fragment>
-	));
-}
 
 type TokenTone = Place | "warn" | "remove" | "plain";
 
@@ -199,7 +184,6 @@ export function OutcomeSummary({
 }) {
 	const names = destinations.map((d) => d.name);
 	const from = names.length === 1 ? names[0] : "your Remote Library";
-	const sharing = destinations.filter((d) => d.sharesLibrary).map((d) => d.name);
 	const questions = outcome.questions.length;
 	const left = outcome.leftAlone.length;
 	const skipped = outcome.skipped.length;
@@ -248,15 +232,6 @@ export function OutcomeSummary({
 						</p>
 					)}
 				</div>
-			)}
-			{sharing.length > 0 && (
-				<p className="text-muted-foreground text-xs leading-5">
-					Songs, playlists, tags and analysis sync with {joined(sharing)} on their own. See{" "}
-					<Link to="/changes" className="underline underline-offset-2 hover:text-foreground">
-						Changes
-					</Link>
-					.
-				</p>
 			)}
 		</div>
 	);

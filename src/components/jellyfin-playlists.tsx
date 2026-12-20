@@ -130,11 +130,7 @@ export function JellyfinPlaylistsRow({ targetId }: { targetId: number }) {
 	return (
 		<FieldRow
 			label="Playlists"
-			description={
-				count === 0
-					? "None chosen: pick here or from a playlist's ⋯"
-					: `${plural(count, "playlist")} chosen: change here or from a playlist's ⋯`
-			}
+			description={`${count === 0 ? "None" : count.toLocaleString()} chosen`}
 			align="center"
 		>
 			<GrowPopover

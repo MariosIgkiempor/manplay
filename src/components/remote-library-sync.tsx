@@ -126,7 +126,6 @@ function RemoteReadout({ place }: { place: LibraryPlace | null }) {
 					value={target.syncedTracks.toLocaleString()}
 					of={`/${library.toLocaleString()}`}
 					label="songs in sync"
-					hint={`${target.syncedTracks.toLocaleString()} of ${library.toLocaleString()} songs are in the Remote Library`}
 				>
 					<Meter share={library > 0 ? target.syncedTracks / library : 1} />
 				</ReadoutFigure>
@@ -138,7 +137,6 @@ function RemoteReadout({ place }: { place: LibraryPlace | null }) {
 					<ReadoutFigure
 						value={`${last.sent.toLocaleString()} / ${last.received.toLocaleString()}`}
 						label="changes sent / received"
-						hint="Changes the last sync sent and received"
 					/>
 					<ReadoutFigure
 						value={shortAgo(last.at)}
@@ -204,11 +202,7 @@ export function RemoteSync({
 			<div ref={moveCards}>
 				<WaitingForChoice hold={hold} removals={removals} />
 				<ClashPanel />
-				{reviewed === null && !waiting && (
-					<EmptyState kind="done" title="Nothing needs you">
-						Tags, playlists and cues travel on their own.
-					</EmptyState>
-				)}
+				{reviewed === null && !waiting && <EmptyState kind="done" title="Nothing needs you" />}
 			</div>
 			{reviewed !== null && <SyncPanel ids={[reviewed]} variant="page" />}
 		</>

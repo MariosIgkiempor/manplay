@@ -8,7 +8,6 @@ import { placeName } from "#/lib/library-place.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import type { LibraryPlace } from "#/lib/queries.ts";
-import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Every device that reads and changes the library, read from where it is kept. */
@@ -17,14 +16,13 @@ export function RemoteMembers({ place }: { place: LibraryPlace | null }) {
 }
 
 function MemberList({ place }: { place: LibraryPlace }) {
-	const phone = usePhoneLayout();
 	const found = useInspect(place, { staleTime: 60_000 });
 	return (
 		<Loaded
 			queries={[found]}
 			what="the members"
 			placeholder={
-				<Group title="Members" titleHidden={phone}>
+				<Group title="Members" titleHidden>
 					<ListPlaceholder rows={2} />
 				</Group>
 			}
@@ -33,18 +31,7 @@ function MemberList({ place }: { place: LibraryPlace }) {
 				library === null ? (
 					<Unreachable where={placeName(place)} />
 				) : (
-					<Group
-						title="Members"
-						titleHidden={phone}
-						count={library.members.length}
-						description={
-							phone
-								? undefined
-								: library.lastChange === null
-									? "No device has changed anything yet"
-									: `Last change ${timeAgo(library.lastChange)}`
-						}
-					>
+					<Group title="Members" titleHidden>
 						<ul {...LIST_GROUP} className="divide-y divide-hairline">
 							{library.members.map((member) => (
 								<li

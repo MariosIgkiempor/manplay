@@ -4,7 +4,6 @@ import { FormFooter } from "#/components/form-frame.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { FieldRow } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { GrowPopover } from "#/components/ui/grow-popover.tsx";
 import { type JellyfinPlanRow, jellyfinPlan, pushJellyfin } from "#/lib/api.ts";
 import { plural } from "#/lib/export-selection.ts";
@@ -104,10 +103,6 @@ function Review({ targetId, onClose }: { targetId: number; onClose: () => void }
 	const changing = rows.filter((r) => r.action !== "unchanged" || r.adopted).length;
 	return (
 		<div className="flex min-h-full flex-col gap-4">
-			<Facts label="What Send changes in Jellyfin. A playlist's song list is saved here before it is changed or deleted.">
-				<Fact tone="changed">What Send changes</Fact>
-				<Fact tone="kept">Song lists backed up first</Fact>
-			</Facts>
 			{plan.isPending && <p className="text-muted-foreground text-sm">Reading Jellyfin…</p>}
 			{plan.isError && <ErrorLine>{String(plan.error)}</ErrorLine>}
 			{plan.isSuccess && <PlanList rows={rows} />}
@@ -139,14 +134,9 @@ export function JellyfinPushRow({ targetId }: { targetId: number }) {
 		<FieldRow
 			label="Send playlists"
 			description={
-				last ? (
-					`Sent ${timeAgo(last.at)}: ${pushSummaryText(last.summary)}.`
-				) : (
-					<Facts label="Sent after each sync. Renames, removals and take-overs wait for review.">
-						<Fact tone="changed">After each sync</Fact>
-						<Fact tone="warn">Renames, removals, take-overs: review</Fact>
-					</Facts>
-				)
+				last
+					? `Sent ${timeAgo(last.at)}: ${pushSummaryText(last.summary)}.`
+					: "Sent after each sync. Renames and removals wait for your review."
 			}
 			align="center"
 		>

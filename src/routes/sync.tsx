@@ -102,9 +102,7 @@ function SendingGroup() {
 									<p className="font-medium text-base">{stateTitle(state)}</p>
 									{state.kind === "failed" && <Why message={state.message} />}
 									{hold !== null && (
-										<p className="text-sm">
-											Nothing more arrives until you answer what waits for you.
-										</p>
+										<p className="text-sm">Nothing more arrives until you answer.</p>
 									)}
 									<p className="text-muted-foreground text-sm">{lastSyncText(last)}</p>
 								</div>
@@ -202,7 +200,7 @@ function SyncPage() {
 		<Page title="Sync">
 			<SendingGroup />
 			{jobs.running.size > 0 && (
-				<Group title="Running">
+				<Group title="Running" titleHidden>
 					<div className={cn(PAGE_SIDES, "flex min-h-12 items-center")}>
 						<JobPills />
 					</div>
