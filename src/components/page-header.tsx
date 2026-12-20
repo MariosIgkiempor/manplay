@@ -388,7 +388,9 @@ function SleeveHeader({
 	return (
 		<header
 			className={cn(
-				"relative shrink-0 overflow-hidden pt-3.5 pr-2 pl-4 max-sm:px-4 max-sm:pt-4 sm:-mx-bezel sm:pl-5",
+				"relative shrink-0 pt-3.5 pr-2 pl-4 max-sm:px-4 max-sm:pt-4 sm:-mx-bezel sm:pl-5",
+				// What a search suggests hangs over the well.
+				"has-[[data-search-open]]:z-20",
 				!row && !shows(below) && "pb-3.5",
 			)}
 		>
@@ -414,10 +416,12 @@ function SleeveHeader({
 				</div>
 			)}
 			{shows(below) && <div className="pt-1 pb-2">{below}</div>}
-			<Disc
-				label={record}
-				className="absolute -top-[3.125rem] -right-[1.875rem] w-[7.375rem] max-sm:-top-[3.5rem] max-sm:w-24"
-			/>
+			<div className="pointer-events-none absolute inset-0 overflow-hidden">
+				<Disc
+					label={record}
+					className="absolute -top-[3.125rem] -right-[1.875rem] w-[7.375rem] max-sm:-top-[3.5rem] max-sm:w-24"
+				/>
+			</div>
 		</header>
 	);
 }
