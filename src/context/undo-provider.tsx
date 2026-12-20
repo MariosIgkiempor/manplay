@@ -36,6 +36,8 @@ function ToastNote({ toast }: { toast: Toast }) {
 			ref={leave}
 			className={cn(
 				"fixed bottom-20 left-1/2 z-50 max-w-lg -translate-x-1/2 animate-in rounded-md border bg-popover px-3 py-2 text-sm shadow-md fade-in-0 slide-in-from-bottom-2 motion-pop motion-reduce:animate-none",
+				// Clear of a phone's tabs and small player.
+				"max-sm:bottom-[calc(env(safe-area-inset-bottom)+8.5rem)] max-sm:w-max max-sm:max-w-[calc(100vw-2rem)]",
 				toast.error && "text-destructive",
 			)}
 		>
