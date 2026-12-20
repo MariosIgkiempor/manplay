@@ -101,7 +101,9 @@ export function ScopeSwitch({
 			aria-label="Who has it"
 			className={cn(
 				"m-0 inline-flex min-w-0 shrink-0 items-center rounded-lg border border-border bg-background p-0.5 dark:border-input dark:bg-input/30",
-				compact ? "h-6" : "h-8 max-sm:flex max-sm:h-11 max-sm:[&>button]:flex-1 max-sm:[&>button]:justify-center",
+				compact
+					? "h-6"
+					: "h-8 max-sm:flex max-sm:h-11 max-sm:[&>button]:flex-1 max-sm:[&>button]:justify-center",
 			)}
 		>
 			{SCOPE_OPTIONS.map((o) => {

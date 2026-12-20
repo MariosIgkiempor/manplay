@@ -12,9 +12,10 @@ import { Screen } from "#/components/screen.tsx";
 import {
 	HeaderSongSort,
 	SelectableTrackList,
+	useChooseSongsEntry,
 	useSongSort,
 } from "#/components/selectable-track-list.tsx";
-import { SharingControl } from "#/components/sharing-control.tsx";
+import { usePageSharing } from "#/components/sharing-control.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useUndo } from "#/context/undo-context.ts";
 import { deletePlaylist, listPlaylists, playlistTracks, renamePlaylist } from "#/lib/api.ts";
@@ -23,6 +24,9 @@ import { duration } from "#/lib/format.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useSetExportName } from "#/lib/queries.ts";
 import { removeTracksFromPlaylist } from "#/lib/use-add-to-playlist.ts";
+import { useDeletedHome } from "#/lib/use-deleted-home.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
+import { shareablePlaylist } from "#/lib/use-playlist-menu.tsx";
 import { cn } from "#/lib/utils.ts";
 
 export const Route = createFileRoute("/playlists/$id")({ component: PlaylistPage });
@@ -33,6 +37,8 @@ function PlaylistPage() {
 	const queryClient = useQueryClient();
 	const navigate = useNavigate();
 	const { record } = useUndo();
+	const phone = usePhoneLayout();
+	const home = useDeletedHome("playlists");
 
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
 	const tracks = useQuery({
@@ -64,7 +70,7 @@ function PlaylistPage() {
 		mutationFn: () => deletePlaylist(playlistId),
 		// The page leaves first, so what scrolls away is the playlist, not the page for a missing one.
 		onSuccess: async () => {
-			await navigate({ to: "/" });
+			await navigate({ to: home, replace: phone });
 			await queryClient.invalidateQueries({ queryKey: ["playlists"] });
 		},
 	});
@@ -72,6 +78,8 @@ function PlaylistPage() {
 	const [confirming, setConfirming] = useState(false);
 	const list = tracks.data ?? [];
 	const jellyfinMenu = useJellyfinMenu(playlist ? { kind: "playlist", id: playlist.id } : null);
+	const sharing = usePageSharing(playlist ? shareablePlaylist(playlist) : null);
+	const chooseSongs = useChooseSongsEntry(list.length);
 	const seconds = list.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
 	const sort = useSongSort(list, "Playlist order");
 	// Each song keeps its side number from the playlist's order, however the list is sorted.
@@ -90,28 +98,16 @@ function PlaylistPage() {
 									{list.length} {list.length === 1 ? "song" : "songs"}
 								</span>
 								{seconds >= 1 && <span>{duration(seconds)}</span>}
+								{sharing.mark}
 							</>
 						)
 					}
 					tracks={sort.sorted}
 					onRename={(name) => rename.mutate(name)}
 					onDelete={() => setConfirming(true)}
-					menuExtra={jellyfinMenu}
+					menuExtra={[chooseSongs, "separator", sharing.entry, ...jellyfinMenu]}
 					exportName={exportNameOf("playlist", playlist, title, exportName.mutate)}
-					sharing={
-						<SharingControl
-							item={
-								playlist
-									? {
-											kind: "playlist",
-											id: playlist.id,
-											name: playlist.name,
-											scope: playlist.scope ?? "shared",
-										}
-									: null
-							}
-						/>
-					}
+					sharing={sharing.control}
 				/>
 			}
 		>
@@ -128,7 +124,9 @@ function PlaylistPage() {
 					{() =>
 						list.length === 0 ? (
 							<EmptyState icon={<ListMusic />} title="This playlist is empty">
-								Right-click songs in the library to add them.
+								{phone
+									? "Hold a song in the Library, then tap Add to playlist."
+									: "Right-click songs in the library to add them."}
 							</EmptyState>
 						) : (
 							<>
@@ -173,6 +171,7 @@ function PlaylistPage() {
 					}
 				</Loaded>
 			</div>
+			{sharing.dialogs}
 			{confirming && (
 				<ConfirmDialog
 					title={`Delete playlist “${playlist?.name ?? ""}”?`}

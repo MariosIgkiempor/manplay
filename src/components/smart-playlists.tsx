@@ -298,6 +298,10 @@ const ROLES: Record<
 	},
 };
 
+/** A chip's own button, as big as a finger needs on a phone. */
+const CHIP_BUTTON =
+	"max-sm:grid max-sm:size-11 max-sm:place-items-center max-sm:rounded-full max-sm:p-0 max-sm:[&_svg]:size-4";
+
 /**
  * A chosen tag in a group's input. A tag with subtags has a button to leave their songs out.
  */
@@ -318,17 +322,22 @@ function RoleChip({
 	return (
 		<span
 			className={cn(
-				"inline-flex max-w-full items-center gap-0.5 rounded-md py-0.5 pr-0.5 pl-2 text-sm",
+				"inline-flex max-w-full items-center gap-0.5 rounded-md py-0.5 pr-0.5 pl-2 text-sm max-sm:min-h-11 max-sm:rounded-full max-sm:py-0 max-sm:pl-3.5",
 				ROLES[role].chip,
 			)}
 		>
 			<TagPath name={tag} />
-			{onReach && <SubtagsButton tag={tag} reach={reach} onChange={onReach} />}
+			{onReach && (
+				<SubtagsButton tag={tag} reach={reach} onChange={onReach} className={CHIP_BUTTON} />
+			)}
 			<button
 				type="button"
 				onClick={onRemove}
 				aria-label={`Remove ${tag}`}
-				className="rounded p-0.5 opacity-60 hover:bg-foreground/10 hover:opacity-100"
+				className={cn(
+					"rounded p-0.5 opacity-60 hover:bg-foreground/10 hover:opacity-100",
+					CHIP_BUTTON,
+				)}
 			>
 				<X className="size-3" />
 			</button>
@@ -396,7 +405,7 @@ function RuleTags({
 		<div className="relative">
 			<div
 				{...LIST_GROUP}
-				className="flex min-h-8 flex-wrap items-center gap-1 rounded-lg border border-input px-1.5 py-1 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30"
+				className="flex min-h-8 flex-wrap items-center gap-1 rounded-lg border border-input px-1.5 py-1 max-sm:min-h-11 max-sm:bg-well focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30"
 			>
 				{value.map((name, i) => (
 					// No wrapper: each word and chip is its own box, to slide on its own.
@@ -433,7 +442,7 @@ function RuleTags({
 					onFocus={() => setOpen(true)}
 					onBlur={() => setOpen(false)}
 					onKeyDown={onKeyDown}
-					className="h-6 min-w-24 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground"
+					className="h-6 min-w-24 flex-1 bg-transparent max-sm:h-9 px-1 text-sm outline-none placeholder:text-muted-foreground"
 				/>
 			</div>
 			{open && (
@@ -457,7 +466,7 @@ function RuleTags({
 								}}
 								onMouseEnter={() => setActive(i)}
 								className={cn(
-									"flex cursor-pointer items-center gap-3 rounded-md px-2 py-1 text-sm",
+									"flex cursor-pointer items-center gap-3 rounded-md px-2 py-1 text-sm max-sm:min-h-11",
 									i === active && "bg-muted",
 								)}
 							>
@@ -564,7 +573,7 @@ function FilterRow({
 						size="xs"
 						variant="ghost"
 						onClick={onClear}
-						className="text-muted-foreground"
+						className="text-muted-foreground max-sm:h-11 max-sm:text-sm"
 						aria-label={`Clear the ${label.toLowerCase()} filter`}
 					>
 						<X /> Clear
@@ -613,7 +622,7 @@ function NumberBox({
 			min={min}
 			aria-label={label}
 			placeholder={placeholder}
-			className="w-16 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+			className="w-16 text-center tabular-nums max-sm:h-11 max-sm:w-20 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
 			value={text}
 			onChange={(e) => {
 				setText(e.target.value);
@@ -701,7 +710,7 @@ function Suggestions({ onPick }: { onPick: (name: string) => void }) {
 					type="button"
 					onClick={() => onPick(t.name)}
 					{...tourTarget("smart-suggestion")}
-					className="rounded-md border px-2 py-0.5 text-xs transition-colors hover:border-primary/50 hover:bg-primary/5"
+					className="rounded-md border px-2 py-0.5 text-xs max-sm:min-h-11 max-sm:rounded-full max-sm:px-3.5 max-sm:text-sm transition-colors hover:border-primary/50 hover:bg-primary/5"
 				>
 					{tagLeaf(t.name)}
 				</button>

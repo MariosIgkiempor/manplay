@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { EyeOff, Lock, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { PrivateDialog, type Shareable, ShareDialog } from "#/components/item-sharing.tsx";
-import type { MenuEntry } from "#/components/menu.tsx";
+import type { MenuAction, MenuEntry } from "#/components/menu.tsx";
 import { type Scope, setItemHidden } from "#/lib/api.ts";
 import { useDefaultScope, useRefreshItems, useSharingOn } from "#/lib/queries.ts";
 
@@ -18,14 +18,16 @@ export function useItemSharing() {
 			setItemHidden(item.kind, item.id, hidden),
 		onSettled: refresh,
 	});
-	const entries = (item: Shareable): MenuEntry[] => [
+	const scopeEntry = (item: Shareable): MenuAction =>
 		item.scope === "local"
 			? { label: "Share…", icon: <Users />, onSelect: () => setAsking({ item, what: "share" }) }
 			: {
 					label: "Make private…",
 					icon: <Lock />,
 					onSelect: () => setAsking({ item, what: "private" }),
-				},
+				};
+	const entries = (item: Shareable): MenuEntry[] => [
+		scopeEntry(item),
 		{ label: "Hide", icon: <EyeOff />, onSelect: () => hide.mutate({ item, hidden: true }) },
 	];
 	const dialogs: ReactNode =
@@ -37,6 +39,8 @@ export function useItemSharing() {
 		));
 	return {
 		entries,
+		/** Only Share or Make private. */
+		scopeEntry,
 		dialogs,
 		error: hide.error,
 		unhide: (item: Shareable) => hide.mutate({ item, hidden: false }),

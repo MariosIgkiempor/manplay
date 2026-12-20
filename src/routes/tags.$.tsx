@@ -8,9 +8,14 @@ import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
 import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { CollectionHeader } from "#/components/page-header.tsx";
+import { usePhoneTagHeader } from "#/components/phone/phone-tag-header.tsx";
 import { Screen } from "#/components/screen.tsx";
-import { HeaderSongSort, useSongSort } from "#/components/selectable-track-list.tsx";
-import { SharingControl } from "#/components/sharing-control.tsx";
+import {
+	HeaderSongSort,
+	useChooseSongsEntry,
+	useSongSort,
+} from "#/components/selectable-track-list.tsx";
+import { usePageSharing } from "#/components/sharing-control.tsx";
 import { SubtagsSwitch } from "#/components/subtags-toggle.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { TagIconPicker } from "#/components/tag-icon-picker.tsx";
@@ -21,6 +26,8 @@ import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useSetExportName, useTagMove, useTagSongs } from "#/lib/queries.ts";
 import { useTagPageReach } from "#/lib/tag-page-reach.ts";
 import { TAG_SEP, type TagReach, tagLeaf, tagWithin } from "#/lib/tag-tree.ts";
+import { useDeletedHome } from "#/lib/use-deleted-home.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 export const Route = createFileRoute("/tags/$")({ component: TagPage });
@@ -81,15 +88,30 @@ function SubtagRow({
 	);
 }
 
+/** The tags this one is under, each a link to its page. */
+function Parents({ names }: { names: readonly string[] }) {
+	return names.map((p, i) => (
+		<span key={p} className="inline-flex items-center gap-1.5">
+			{i > 0 && <ChevronRight className="size-3.5" />}
+			<Link to="/tags/$" params={{ _splat: p }} className="hover:text-foreground hover:underline">
+				<TagName name={p} />
+			</Link>
+		</span>
+	));
+}
+
 /** What the page says when it lists no songs. */
 function NoTagSongs({ leftOutSubtags }: { leftOutSubtags: boolean }) {
+	const phone = usePhoneLayout();
 	return leftOutSubtags ? (
 		<EmptyState kind="search" title="No songs have just this tag">
-			Turn on Include subtags to list the songs of its subtags.
+			Turn on Include subtags{phone && " in the menu at the top"} to list the songs of its subtags.
 		</EmptyState>
 	) : (
 		<EmptyState icon={<Tag />} title="No songs have this tag">
-			Right-click songs in the library to tag them.
+			{phone
+				? "Hold a song in the Library to tag it."
+				: "Right-click songs in the library to tag them."}
 		</EmptyState>
 	);
 }
@@ -123,6 +145,8 @@ function TagPage() {
 	const parentPath = parents.at(-1);
 
 	const migrate = useTagMove();
+	const phone = usePhoneLayout();
+	const home = useDeletedHome("tags");
 
 	const rename = (leaf: string) => {
 		const to = parentPath ? `${parentPath}${TAG_SEP}${leaf}` : leaf;
@@ -159,8 +183,8 @@ function TagPage() {
 				to: null,
 				follow: () =>
 					parentPath
-						? navigate({ to: "/tags/$", params: { _splat: parentPath } })
-						: navigate({ to: "/" }),
+						? navigate({ to: "/tags/$", params: { _splat: parentPath }, replace: phone })
+						: navigate({ to: home, replace: phone }),
 			});
 		} catch {
 			// The error line under the header reports it.
@@ -168,41 +192,55 @@ function TagPage() {
 	};
 
 	const sort = useSongSort(tagged);
+	const sharing = usePageSharing(tagRow);
+	const chooseSongs = useChooseSongsEntry(tagged.length);
+	const count = !tracks.isPending && !tracks.isError && <span>{songs(tagged.length)}</span>;
+	const onPhone = usePhoneTagHeader({
+		name: listedAs,
+		tag: own.tag,
+		parent: parentPath,
+		hasSubtags: subtags.length > 0,
+		reach,
+		onReach: setReach,
+	});
+	const desktopHeader = {
+		kind: parents.length > 0 && <Parents names={parents} />,
+		meta: count,
+		titleIcon: <TagIconPicker tag={own.tag} />,
+		menuExtra: jellyfinMenu,
+		children: <SubtagRow subtags={subtags} reach={reach} onReach={setReach} />,
+	};
+	const phoneHeader = {
+		meta: (
+			<>
+				{onPhone.parent}
+				{count}
+				{sharing.mark}
+			</>
+		),
+		titleIcon: onPhone.icon,
+		menuExtra: [
+			chooseSongs,
+			...onPhone.entries,
+			"separator" as const,
+			sharing.entry,
+			...jellyfinMenu,
+		],
+		children: onPhone.subtags,
+	};
 	return (
 		<Screen
 			header={
 				<CollectionHeader
 					sort={<HeaderSongSort songs={tagged.length} sort={sort} />}
-					kind={
-						parents.length === 0 ? undefined : (
-							<>
-								{parents.map((p, i) => (
-									<span key={p} className="inline-flex items-center gap-1.5">
-										{i > 0 && <ChevronRight className="size-3.5" />}
-										<Link
-											to="/tags/$"
-											params={{ _splat: p }}
-											className="hover:text-foreground hover:underline"
-										>
-											<TagName name={p} />
-										</Link>
-									</span>
-								))}
-							</>
-						)
-					}
+					{...(phone ? phoneHeader : desktopHeader)}
 					title={tagLeaf(name)}
-					meta={!tracks.isPending && !tracks.isError && <span>{songs(tagged.length)}</span>}
 					tracks={sort.sorted}
 					onRename={rename}
 					onDelete={() => setAsk({ kind: "delete" })}
-					menuExtra={jellyfinMenu}
-					sharing={<SharingControl item={tagRow} />}
-					titleIcon={<TagIconPicker tag={own.tag} />}
+					sharing={sharing.control}
 					exportName={own.exportName}
-				>
-					<SubtagRow subtags={subtags} reach={reach} onReach={setReach} />
-				</CollectionHeader>
+				/>
 			}
 		>
 			<div>
@@ -220,6 +258,8 @@ function TagPage() {
 					}
 				</Loaded>
 			</div>
+			{phone && onPhone.sheets}
+			{sharing.dialogs}
 			{ask?.kind === "delete" && (
 				<ConfirmDialog
 					title={`Delete tag “${name}”?`}

@@ -15,7 +15,7 @@ import { buildTagTree, type TagNode } from "#/lib/tag-tree.ts";
 import { parseTagLeaf, useTagMenu } from "#/lib/use-tag-menu.tsx";
 
 /** A tag's icon on a tile, or the mark every tag shares. */
-function TagTile({ name }: { name: string }) {
+export function TagTile({ name }: { name: string }) {
 	const icon = useTagIcons().get(name.toLowerCase());
 	return (
 		<span className="grid size-12 shrink-0 place-items-center rounded-md bg-foreground/[0.06] text-xl text-muted-foreground [&_svg]:size-5">
