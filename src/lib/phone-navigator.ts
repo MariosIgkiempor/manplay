@@ -31,7 +31,7 @@ type RouterLocation = Router["latestLocation"];
 type Pixels = number;
 
 /** On the part of a screen that scrolls, under its nav bar. */
-export const SCREEN_SCROLLER_ATTRIBUTE = "data-screen-scroller";
+export const SCREEN_SCROLLER_ATTRIBUTE = "data-phone-scroller";
 
 /** Longest a list that is still being read is waited for, to scroll it to where it was. */
 const FILL_MS = 3000;
