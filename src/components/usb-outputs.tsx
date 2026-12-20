@@ -3,6 +3,7 @@ import { type ReactNode, useId, useState } from "react";
 import { BrandGlyph } from "#/components/brand-icon.tsx";
 import { FolderFileNamesEditor, Highlighted } from "#/components/folder-file-names-editor.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
+import { SegmentedPill } from "#/components/view-toggle.tsx";
 import type { FolderFileNames, RekordboxFormats, UsbOutputs } from "#/lib/api.ts";
 import { formatFolderFileName } from "#/lib/folder-file-names.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
@@ -20,6 +21,7 @@ import {
 	VIRTUALDJ_COMPUTERS,
 	type VirtualDjComputer,
 } from "#/lib/usb-outputs.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** A format's further choices: what they are called, their current value, and the controls. */
@@ -146,7 +148,7 @@ function OutputRow({
 						aria-expanded={open}
 						aria-controls={panelId}
 						onClick={() => setOpen(!open)}
-						className="flex w-full items-center gap-3 px-3 py-2 text-left text-xs outline-none transition-colors hover:bg-muted focus-visible:bg-muted"
+						className="flex pointer-coarse:min-h-11 w-full items-center gap-3 px-3 py-2 text-left text-xs outline-none transition-colors hover:bg-muted focus-visible:bg-muted"
 					>
 						<span className="shrink-0 text-muted-foreground">{extra.label}</span>
 						{/* Open, the controls show the value; the summary would only repeat it. */}
@@ -208,6 +210,7 @@ function RekordboxFormatsChoice({
 			<legend className="sr-only">rekordbox libraries to write</legend>
 			<Segments
 				name={name}
+				label="rekordbox libraries to write"
 				choices={REKORDBOX_CHOICES}
 				value={choice}
 				onChange={(value) => onChange(formatsOf(value))}
@@ -238,15 +241,21 @@ function RekordboxFormatsChoice({
 /** One choice of a few, as a row of segments. */
 function Segments<T extends string>({
 	name,
+	label,
 	choices,
 	value,
 	onChange,
 }: {
 	name: string;
+	label: string;
 	choices: readonly { value: T; label: string }[];
 	value: T;
 	onChange: (value: T) => void;
 }) {
+	const phone = usePhoneLayout();
+	if (phone) {
+		return <SegmentedPill label={label} items={choices} value={value} onChange={onChange} />;
+	}
 	return (
 		<div className="flex rounded-lg bg-muted p-0.5">
 			{choices.map((c) => (
@@ -287,7 +296,13 @@ function VirtualDjComputerChoice({
 	return (
 		<fieldset className="space-y-2.5">
 			<legend className="sr-only">The computer VirtualDJ runs on</legend>
-			<Segments name={name} choices={VIRTUALDJ_COMPUTERS} value={computer} onChange={onChange} />
+			<Segments
+				name={name}
+				label="The computer VirtualDJ runs on"
+				choices={VIRTUALDJ_COMPUTERS}
+				value={computer}
+				onChange={onChange}
+			/>
 			<p className="text-pretty text-muted-foreground text-xs leading-relaxed">
 				{VIRTUALDJ_COMPUTERS.find((c) => c.value === computer)?.note}
 			</p>
