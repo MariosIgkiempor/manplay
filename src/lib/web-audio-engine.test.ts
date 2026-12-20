@@ -82,6 +82,22 @@ describe("WebAudioEngine", () => {
 		expect(audio).toMatchObject({ src: "url:/1.mp3", currentTime: 30 });
 	});
 
+	it("shows a seek at once while paused, also in a song put back that has not been read yet", async () => {
+		const engine = new WebAudioEngine(1);
+		await engine.restore(QUEUE, 2, 75);
+		engine.seek(120);
+		expect(engine.getReportedTime()).toBe(120);
+		expect(engine.getTime()).toBe(120);
+		await settle();
+		audio.dispatchEvent(new Event("loadedmetadata"));
+		expect(audio.currentTime).toBe(120);
+		engine.seek(40);
+		expect(engine.getReportedTime()).toBe(40);
+		engine.previous();
+		expect(engine.getReportedTime()).toBe(0);
+		expect(engine.getState()).toMatchObject({ index: 2, playing: false });
+	});
+
 	it("puts nothing back over a song already loaded", async () => {
 		const engine = new WebAudioEngine(1);
 		engine.play(QUEUE, 0);

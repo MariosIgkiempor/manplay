@@ -23,20 +23,19 @@ import { UpNext } from "#/components/up-next.tsx";
 import { Disc } from "#/components/vinyl/disc.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { BeatLoader } from "#/components/vinyl/states.tsx";
-import { WaveformSeek } from "#/components/waveform.tsx";
 import { type DetailView, useDetail } from "#/context/detail-context.ts";
 import { usePlayer, usePlayerTime } from "#/context/player-context.ts";
 import { SaveSlotContext } from "#/context/status-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
 import { albumKey } from "#/lib/albums.ts";
-import type { Track, TrackAnalysis } from "#/lib/api.ts";
+import type { Track } from "#/lib/api.ts";
 import { type Cue, defaultColor, PAD_LETTERS } from "#/lib/cues.ts";
 import { DRAG_SCROLL, DROP_HOLD } from "#/lib/drag-drop.ts";
 import { describeError } from "#/lib/errors.ts";
 import { clock } from "#/lib/format.ts";
 import { reducedMotion, TRAVEL_MOTION } from "#/lib/motion.ts";
 import { formatBpm } from "#/lib/musical-key.ts";
-import { splitNames } from "#/lib/names.ts";
+import { listNames, splitNames } from "#/lib/names.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
 import { type PhonePlayerView, setPhonePlayer, usePhonePlayer } from "#/lib/phone-player-open.ts";
@@ -153,7 +152,7 @@ function SongFacts({ track }: { track: Track }) {
 		<span className="flex h-4 min-w-0 items-center gap-1.5 text-muted-foreground text-xs">
 			{trouble ?? (
 				<>
-					<span className="min-w-0 truncate">{track.artist}</span>
+					<span className="min-w-0 truncate">{listNames(track.artist)}</span>
 					{track.bpm !== null && (
 						<span className={cn(FIGURE, "shrink-0")}>· {formatBpm(track.bpm)}</span>
 					)}
@@ -355,32 +354,6 @@ function Readouts({ track, cues }: { track: Track; cues: readonly Cue[] }) {
 	);
 }
 
-/** The song's waveform with its hot cues lettered on it, as a seek bar, or a slider before analysis. */
-function Wave({ analysis, cues }: { analysis: TrackAnalysis | null; cues: readonly Cue[] }) {
-	const p = usePlayer();
-	const duration = Number.isFinite(p.duration) && p.duration > 0 ? p.duration : 0;
-	if (!analysis) {
-		return (
-			<div className="flex h-12 items-center">
-				<SeekBar analysis={null} cues={cues} />
-			</div>
-		);
-	}
-	return (
-		<WaveformSeek
-			analysis={analysis}
-			position={p.getTime}
-			running={p.playing}
-			duration={duration}
-			disabled={false}
-			onSeek={p.seek}
-			cues={cues}
-			quiet
-			className="h-12 min-w-0"
-		/>
-	);
-}
-
 /**
  * The eight hot cue pads, as on a CDJ: a set pad is lit in its colour and jumps there and plays; a
  * free one stays dark (cues are set in Grid & cues).
@@ -543,7 +516,7 @@ function SongTitle({ track, order }: { track: Track; order: readonly number[] })
 			<div className="-mt-1 -mb-2 flex h-11 items-center justify-center text-muted-foreground text-sm">
 				{trouble ?? (
 					<>
-						{splitNames(track.artist).map((name) => (
+						{splitNames(track.artist).map((name, at, names) => (
 							<button
 								key={name}
 								type="button"
@@ -551,6 +524,7 @@ function SongTitle({ track, order }: { track: Track; order: readonly number[] })
 								onClick={() => open({ kind: "artist", name })}
 							>
 								{name}
+								{at < names.length - 1 && ","}
 							</button>
 						))}
 						{track.album !== "" && (
@@ -638,7 +612,9 @@ function FullPlayer({ track }: { track: Track }) {
 							</div>
 						)}
 						<div {...part} className="space-y-1.5">
-							<Wave analysis={analysis} cues={cues} />
+							<div className="flex h-12 items-center">
+								<SeekBar analysis={analysis} cues={cues} className="h-full" />
+							</div>
 							<Times />
 						</div>
 						{cover && (

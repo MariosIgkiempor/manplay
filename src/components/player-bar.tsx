@@ -428,11 +428,15 @@ function QueueButton({ open }: { open: boolean }) {
 export function SeekBar({
 	analysis,
 	cues,
+	className,
 }: {
 	analysis: TrackAnalysis | null;
 	cues: readonly Cue[];
+	/** For the waveform. */
+	className?: string;
 }) {
 	const p = usePlayer();
+	// Draws the bar again on every report, so a seek moves the playhead while the song is paused too.
 	const time = usePlayerTime();
 	const duration = Number.isFinite(p.duration) && p.duration > 0 ? p.duration : 0;
 	if (analysis) {
@@ -446,7 +450,7 @@ export function SeekBar({
 				onSeek={p.seek}
 				cues={cues}
 				quiet
-				className="h-9 min-w-0"
+				className={cn("h-9 min-w-0", className)}
 			/>
 		);
 	}
