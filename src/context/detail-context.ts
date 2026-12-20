@@ -60,7 +60,8 @@ export interface DetailApi {
 	close: () => void;
 	/** Wraps the panel's content so its unsaved changes are saved or confirmed on leaving. */
 	UnsavedScope: ComponentType<{ children: ReactNode }>;
-	/** Show a view fresh, discarding the history: in the side panel when pinned, else as a card. */
+	/** Show a view fresh, discarding the history: in the side panel when pinned, else as a card. On
+	 * a phone it goes over the details that are open, as `push`. */
 	open: (view: DetailView) => void;
 	/** Navigate deeper from inside the panel, keeping back-history. */
 	push: (view: DetailView) => void;

@@ -7,6 +7,7 @@ import {
 } from "#/context/detail-context.ts";
 import { currentActionOrigin } from "#/lib/action-anchor.ts";
 import { useUnsavedGuard } from "#/lib/unsaved.tsx";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 
 function same(a: DetailView | undefined, b: DetailView): boolean {
 	return a !== undefined && JSON.stringify(a) === JSON.stringify(b);
@@ -89,6 +90,8 @@ function usePane<V extends DetailView>() {
 export function DetailProvider({ children }: { children: ReactNode }) {
 	const pane = usePane<DetailView>();
 	const { shown } = pane;
+	// A phone's details are screens: whatever opens one leaves a way back to the one it covers.
+	const open = usePhoneLayout() ? pane.push : pane.open;
 	const [last, setLast] = useState<DetailView | null>(null);
 	const top = shown.stack.at(-1);
 	useEffect(() => {
@@ -110,12 +113,12 @@ export function DetailProvider({ children }: { children: ReactNode }) {
 			back: pane.back,
 			close: pane.close,
 			UnsavedScope: pane.Provider,
-			open: pane.open,
+			open,
 			push: pane.push,
 			replace: pane.replace,
 			restore: pane.restore,
 		}),
-		[pane, shown, top, last],
+		[pane, open, shown, top, last],
 	);
 	return (
 		<DetailContext.Provider value={value}>
