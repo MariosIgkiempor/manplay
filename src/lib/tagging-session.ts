@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { Track } from "#/lib/api.ts";
 import type { Cue } from "#/lib/cues.ts";
+import { setPhonePlayer } from "#/lib/phone-player-open.ts";
 
 /**
  * Tagging while listening: the songs being gone through, played in turn with the tagging strip
@@ -31,6 +32,8 @@ export function startTagging(
 		return;
 	}
 	set({ ids: tracks.map((t) => t.id) });
+	// A phone's full player would cover the strip.
+	setPhonePlayer({ open: false });
 	play(tracks, index);
 }
 
