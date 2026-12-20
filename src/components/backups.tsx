@@ -129,9 +129,7 @@ function NoBackups() {
 					</Button>
 				</div>
 			}
-		>
-			A private copy of your songs, playlists and tags.
-		</EmptyState>
+		/>
 	);
 }
 
