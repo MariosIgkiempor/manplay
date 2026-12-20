@@ -14,6 +14,7 @@ import type {
 	IgnoreRule,
 	ImportFolderId,
 	ItemKind,
+	LastLibrarySync,
 	LibraryChangeBatch,
 	LibraryHome,
 	ReleaseId,
@@ -198,6 +199,9 @@ interface State {
 	deviceName: string;
 	/** Whether the shared library syncs on its own. */
 	libraryAuto: boolean;
+	lastLibrarySync: LastLibrarySync;
+	/** Edits made here that wait to be sent. */
+	unsent: number;
 	/** Where the shared library this device is in is kept; Leave takes it out. */
 	home: LibraryHome;
 	/** Deletions from another device waiting for a choice, until one is made. */
@@ -432,6 +436,8 @@ function createState(scenario: Scenario, tutorialStart: ChapterId, on: FakeDevic
 		selections: new Map(),
 		deviceName: "booth-macbook",
 		libraryAuto: true,
+		lastLibrarySync: { at: NOW - 140, sent: 2, received: 14, songsGone: 0, error: null },
+		unsent: phone ? UNSENT_ON_PHONE : 0,
 		home: setUp ? HOME_ON_NAS : { kind: "none" },
 		deleteHold: DELETE_HOLD,
 		libraryChanges: LIBRARY_CHANGES,
@@ -1021,7 +1027,7 @@ function libraryCommands(state: State): Record<string, Command> {
 	const phone = state.device.songs === "streamed";
 	return {
 		device: () => state.device,
-		unsent_changes: () => (phone ? UNSENT_ON_PHONE : 0),
+		unsent_changes: () => state.unsent,
 		player_state: () => ({
 			queue: [],
 			index: 0,
@@ -2200,13 +2206,22 @@ function syncCommands(state: State): Record<string, Command> {
 		}),
 		libsync_status: () => ({
 			auto: state.libraryAuto,
-			last: { at: NOW - 140, sent: 2, received: 14, songsGone: 0, error: null },
+			last: state.lastLibrarySync,
 			hold: state.deleteHold,
 		}),
 		libsync_set_auto: (args) => {
 			state.libraryAuto = args.get("on") === true;
 		},
-		libsync_sync_now: () => undefined,
+		libsync_sync_now: () => {
+			state.lastLibrarySync = {
+				at: Math.floor(Date.now() / 1000),
+				sent: state.unsent,
+				received: 0,
+				songsGone: 0,
+				error: null,
+			};
+			state.unsent = 0;
+		},
 		libsync_decide_deletes: () => {
 			state.deleteHold = null;
 		},

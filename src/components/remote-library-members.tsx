@@ -8,6 +8,7 @@ import { placeName } from "#/lib/library-place.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import type { LibraryPlace } from "#/lib/queries.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Every device that reads and changes the library, read from where it is kept. */
@@ -16,13 +17,14 @@ export function RemoteMembers({ place }: { place: LibraryPlace | null }) {
 }
 
 function MemberList({ place }: { place: LibraryPlace }) {
+	const phone = usePhoneLayout();
 	const found = useInspect(place, { staleTime: 60_000 });
 	return (
 		<Loaded
 			queries={[found]}
 			what="the members"
 			placeholder={
-				<Group title="Members">
+				<Group title="Members" titleHidden={phone}>
 					<ListPlaceholder rows={2} />
 				</Group>
 			}
@@ -33,11 +35,14 @@ function MemberList({ place }: { place: LibraryPlace }) {
 				) : (
 					<Group
 						title="Members"
+						titleHidden={phone}
 						count={library.members.length}
 						description={
-							library.lastChange === null
-								? "No device has changed anything yet"
-								: `Last change ${timeAgo(library.lastChange)}`
+							phone
+								? undefined
+								: library.lastChange === null
+									? "No device has changed anything yet"
+									: `Last change ${timeAgo(library.lastChange)}`
 						}
 					>
 						<ul {...LIST_GROUP} className="divide-y divide-hairline">
@@ -47,13 +52,15 @@ function MemberList({ place }: { place: LibraryPlace }) {
 									className={cn(PAGE_SIDES, "flex items-center gap-3 py-3 text-sm")}
 								>
 									<Monitor aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-									<span className="min-w-0 flex-1 truncate">
-										{member.name}
-										{member.mine && <span className="text-muted-foreground"> (this device)</span>}
-									</span>
-									<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-										synced {timeAgo(member.lastSeen)}
-									</span>
+									<div className="min-w-0 flex-1 gap-3 sm:flex sm:items-center">
+										<p className="min-w-0 flex-1 truncate">
+											{member.name}
+											{member.mine && <span className="text-muted-foreground"> (this device)</span>}
+										</p>
+										<p className="shrink-0 text-muted-foreground text-xs tabular-nums">
+											synced {timeAgo(member.lastSeen)}
+										</p>
+									</div>
 								</li>
 							))}
 						</ul>

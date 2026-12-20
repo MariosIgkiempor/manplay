@@ -3,7 +3,8 @@ import { useState } from "react";
 import { type EditFilter, EditHistory, EditHistoryFilters } from "#/components/edit-history.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { ChangeBatches, NoChanges } from "#/components/library-changes.tsx";
-import { Loaded } from "#/components/loaded.tsx";
+import { EventsPlaceholder, Loaded } from "#/components/loaded.tsx";
+import { Page } from "#/components/page.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { syncEntries } from "#/lib/history.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
@@ -18,7 +19,7 @@ function Changes() {
 	const changes = useLibraryChanges();
 	const moveCards = useListMotion();
 	return (
-		<Loaded queries={[changes]} what="the changes">
+		<Loaded queries={[changes]} what="the changes" phonePlaceholder={<EventsPlaceholder />}>
 			{(batches) => (
 				<div ref={moveCards}>
 					{batches.length > 0 ? <ChangeBatches batches={batches} /> : <NoChanges />}
@@ -44,13 +45,74 @@ function FileRuns({ targetId }: { targetId: number }) {
 	);
 }
 
+function HistoryViews({
+	view,
+	onChange,
+	hasFiles,
+	ruled,
+}: {
+	view: View;
+	onChange: (view: View) => void;
+	hasFiles: boolean;
+	ruled?: boolean;
+}) {
+	return (
+		<Segmented
+			value={view}
+			onChange={onChange}
+			label="History of"
+			// The labels fit a phone, and icons alone would not say which history is which.
+			compact={false}
+			{...(ruled !== undefined && { ruled })}
+			items={[
+				{ value: "changes", label: "From other devices", icon: <ArrowDownToLine /> },
+				{ value: "edits", label: "Every edit", icon: <ScrollText /> },
+				// In the library folder the songs are everyone's already: no files are synced.
+				...(hasFiles
+					? [{ value: "files" as const, label: "Song files", icon: <FileAudio /> }]
+					: []),
+			]}
+		/>
+	);
+}
+
+function HistoryOf({
+	view,
+	filter,
+	targetId,
+}: {
+	view: View;
+	filter: EditFilter;
+	targetId: number | null;
+}) {
+	if (view === "changes") {
+		return <Changes />;
+	}
+	if (view === "edits") {
+		return <EditHistory filter={filter} />;
+	}
+	return targetId === null ? null : <FileRuns targetId={targetId} />;
+}
+
+/** Which history shows, and what narrows the edits. */
+function useHistoryView(start: View, startFilter: EditFilter = {}) {
+	const [view, setView] = useState<View>(start);
+	const [filter, setFilter] = useState<EditFilter>(startFilter);
+	const filters = view === "edits" && (
+		<EditHistoryFilters
+			value={filter}
+			onChange={(next) => setFilter((was) => ({ ...was, ...next }))}
+		/>
+	);
+	return { view, setView, filter, filters };
+}
+
 /**
  * What happened in the library, three ways: what came from other devices with Undo, every single
  * edit, and the song files each sync moved.
  */
 export function RemoteHistory({ place }: { place: LibraryPlace | null }) {
-	const [view, setView] = useState<View>("changes");
-	const [filter, setFilter] = useState<EditFilter>({});
+	const { view, setView, filter, filters } = useHistoryView("changes");
 	const targetId = place?.kind === "target" ? place.target.id : null;
 	return (
 		<>
@@ -60,33 +122,36 @@ export function RemoteHistory({ place }: { place: LibraryPlace | null }) {
 					"flex flex-wrap items-center justify-between gap-2 border-hairline border-b py-2.5",
 				)}
 			>
-				<Segmented
-					value={view}
-					onChange={setView}
-					label="History of"
-					// The labels fit a phone, and icons alone would not say which history is which.
-					compact={false}
-					items={[
-						{ value: "changes", label: "From other devices", icon: <ArrowDownToLine /> },
-						{ value: "edits", label: "Every edit", icon: <ScrollText /> },
-						// In the library folder the songs are everyone's already: no files are synced.
-						...(targetId === null
-							? []
-							: [{ value: "files" as const, label: "Song files", icon: <FileAudio /> }]),
-					]}
-				/>
-				{view === "edits" && (
-					<div className="flex items-center gap-2">
-						<EditHistoryFilters
-							value={filter}
-							onChange={(next) => setFilter((was) => ({ ...was, ...next }))}
-						/>
-					</div>
-				)}
+				<HistoryViews view={view} onChange={setView} hasFiles={targetId !== null} />
+				{filters && <div className="flex items-center gap-2">{filters}</div>}
 			</div>
-			{view === "changes" && <Changes />}
-			{view === "edits" && <EditHistory filter={filter} />}
-			{view === "files" && targetId !== null && <FileRuns targetId={targetId} />}
+			<HistoryOf view={view} filter={filter} targetId={targetId} />
 		</>
+	);
+}
+
+/**
+ * The same on a phone: the one History page, whichever of the app's links led to it. A phone
+ * streams its songs, so no files are synced.
+ */
+export function PhoneHistory({ filter: startFilter = {} }: { filter?: EditFilter }) {
+	const filtered = startFilter.device !== undefined || startFilter.kind !== undefined;
+	const { view, setView, filter, filters } = useHistoryView(
+		filtered ? "edits" : "changes",
+		startFilter,
+	);
+	return (
+		<Page
+			title="History"
+			tabs={<HistoryViews view={view} onChange={setView} hasFiles={false} ruled={false} />}
+		>
+			{filters && (
+				<div className={cn(PAGE_SIDES, "flex items-center gap-2 pt-4 *:flex-1")}>{filters}</div>
+			)}
+			{/* Another history draws as it is, instead of sliding out of the last. */}
+			<div key={view}>
+				<HistoryOf view={view} filter={filter} targetId={null} />
+			</div>
+		</Page>
 	);
 }

@@ -1,7 +1,12 @@
 import { isTauri, invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { EventCallback } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import type { BackupStatus, RestoreState, UsbExportProgress } from "#/lib/api.ts";
+import type {
+	BackupStatus,
+	LibrarySyncStatus,
+	RestoreState,
+	UsbExportProgress,
+} from "#/lib/api.ts";
 import { type Backend, replaceBackend } from "#/lib/backend.ts";
 import type { ChapterId } from "#/lib/tutorial.ts";
 import { exportSteps } from "#/lib/usb-outputs.ts";
@@ -233,6 +238,9 @@ function createAnalysisDriver(backend: FakeBackend, events: ReturnType<typeof cr
 	};
 }
 
+/** How long a made-up sync of the shared library takes: long enough to see that it runs. */
+const LIBRARY_SYNC_MS = 900;
+
 /** How long a made-up Backup's run takes in all: long enough to watch its pill fill. */
 const BACKUP_TOTAL_MS = 4000;
 
@@ -422,6 +430,10 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 	const afterAnswer = (command: string, payload: object) => {
 		backupDriver.after(command, payload);
 		restoreDriver.after(command);
+		if (command === "libsync_sync_now") {
+			const { last } = backend.run("libsync_status", {}).result as LibrarySyncStatus;
+			setTimeout(() => void events.emit("libsync-synced", last), LIBRARY_SYNC_MS);
+		}
 		if (command === "sync_rescan") {
 			void events.emit("sync-scan", null);
 		}

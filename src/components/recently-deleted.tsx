@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { History, ListMusic, Music, Sparkles, Tag } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Loaded } from "#/components/loaded.tsx";
+import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useActionState } from "#/lib/action-state.ts";
@@ -32,6 +32,7 @@ import {
 	timeLeft,
 } from "#/lib/removals.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 const ICON: Record<ItemKind, ReactNode> = {
@@ -210,14 +211,23 @@ function newestFirst(removed: readonly RemovedSong[], items: readonly DeletedIte
 export function RecentlyDeleted() {
 	const reads = [useRemovedSongs(), useRecentlyDeleted()] as const;
 	const moveEntries = useListMotion();
+	// A phone's Sync tab says how many, and a line that comes in late would push the list down.
+	const phone = usePhoneLayout();
 	// Nothing in the header until the lists are read, and none when they are empty.
 	const count = deletionsOf(reads[0].data ?? []).length + (reads[1].data?.length ?? 0);
 	return (
 		<Page
 			title="Recently deleted"
-			meta={count > 0 && <span>{count === 1 ? "1 item" : `${count.toLocaleString()} items`}</span>}
+			meta={
+				!phone &&
+				count > 0 && <span>{count === 1 ? "1 item" : `${count.toLocaleString()} items`}</span>
+			}
 		>
-			<Loaded queries={reads} what="what was deleted">
+			<Loaded
+				queries={reads}
+				what="what was deleted"
+				phonePlaceholder={<ListPlaceholder rows={5} />}
+			>
 				{(removed, items) =>
 					removed.length + items.length === 0 ? (
 						<EmptyState icon={<History />} title="Nothing deleted">

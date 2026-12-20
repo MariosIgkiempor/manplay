@@ -27,6 +27,7 @@ import {
 import { normaliseVisibility, sameVisibility, toggleViewer } from "#/lib/jellyfin-visibility.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useJellyfinSettings } from "#/lib/queries.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** A labelled control as a settings row; the label points at the control. */
@@ -40,14 +41,21 @@ function Row({
 	control: (id: string) => ReactNode;
 }) {
 	const id = useId();
+	const phone = usePhoneLayout();
 	return (
-		<FieldRow label={title} description={hint} htmlFor={id} align="center">
+		<FieldRow
+			label={title}
+			description={hint}
+			htmlFor={id}
+			// Beside a field this wide a phone has no room left for the words.
+			align={phone ? "start" : "center"}
+		>
 			{control(id)}
 		</FieldRow>
 	);
 }
 
-const SELECT = "w-60";
+const SELECT = "w-60 max-sm:w-full";
 
 /** What is typed and chosen in the form. An empty `apiKey` means the saved one. */
 type Draft = {
@@ -363,7 +371,7 @@ function JellyfinForm({
 					control={(id) => (
 						<Input
 							id={id}
-							className="w-60"
+							className={SELECT}
 							autoComplete="off"
 							spellCheck={false}
 							placeholder="http://nas:8096"
@@ -384,7 +392,7 @@ function JellyfinForm({
 						<Input
 							id={id}
 							type="password"
-							className="w-60"
+							className={SELECT}
 							autoComplete="off"
 							placeholder={saved ? "Unchanged" : ""}
 							value={draft.apiKey}

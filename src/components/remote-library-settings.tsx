@@ -26,6 +26,7 @@ import {
 	useTargetScan,
 } from "#/lib/queries.ts";
 import { lastSyncText } from "#/lib/remote-library.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import type { JoinedLibrary } from "#/lib/use-remote-library.ts";
 
 /** The scope new tags and playlists get. */
@@ -50,25 +51,33 @@ function DefaultScope() {
 	);
 }
 
-/** Key notation and hand edits: the same settings as under BPM & key, where they are the library's too. */
+/**
+ * Key notation and hand edits: the same settings as under BPM & key, where they are the library's
+ * too. A phone has room for each in one place only, and hand edits are asked about where songs are
+ * analysed.
+ */
 function AnalysisRows() {
+	const phone = usePhoneLayout();
 	const settings = useAnalysisSettings().data;
 	const setSettings = useSetAnalysisSettings();
-	if (!settings) {
-		return null;
-	}
 	return (
 		<>
 			<FieldRow label="Key notation" description="In the files' key tags" align="center">
-				<KeyFormatPicker settings={settings} onChange={(next) => setSettings.mutate(next)} />
+				{settings && (
+					<KeyFormatPicker settings={settings} onChange={(next) => setSettings.mutate(next)} />
+				)}
 			</FieldRow>
-			<FieldRow
-				label="Re-analysis replaces hand edits"
-				description="Off: a BPM, key or beat grid set by hand survives re-analysis"
-				align="center"
-			>
-				<ReplaceEditsSwitch settings={settings} onChange={(next) => setSettings.mutate(next)} />
-			</FieldRow>
+			{!phone && (
+				<FieldRow
+					label="Re-analysis replaces hand edits"
+					description="Off: a BPM, key or beat grid set by hand survives re-analysis"
+					align="center"
+				>
+					{settings && (
+						<ReplaceEditsSwitch settings={settings} onChange={(next) => setSettings.mutate(next)} />
+					)}
+				</FieldRow>
+			)}
 		</>
 	);
 }
@@ -157,18 +166,24 @@ export function RemoteSettings({
 	onLeave: () => void;
 }) {
 	const target = place?.kind === "target" ? place.target : null;
+	const phone = usePhoneLayout();
+	const { songs } = useDevice();
 	return (
 		<>
 			<Group title={`For everyone in ${name}`} description="A change reaches every member.">
 				<LibraryNameRow />
 				<DefaultScope />
 				<AnalysisRows />
-				{target && <IgnoredFiles targetId={target.id} />}
+				{/* Ignored in the review of song files, which a device without any never has. */}
+				{target && songs === "folder" && <IgnoredFiles targetId={target.id} />}
 			</Group>
-			<Group title="This device" description="Only this device's own settings.">
-				<DeviceNameRow />
-				<PauseRow />
-			</Group>
+			{/* On a phone these are under Settings, This device. */}
+			{!phone && (
+				<Group title="This device" description="Only this device's own settings.">
+					<DeviceNameRow />
+					<PauseRow />
+				</Group>
+			)}
 			{target && <StreamingSettings />}
 			{target && <OnDeviceSettings />}
 			{target && <KeptOnTarget target={target} />}

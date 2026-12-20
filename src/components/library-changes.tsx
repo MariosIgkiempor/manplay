@@ -33,6 +33,7 @@ import {
 	useLibrarySyncStatus,
 	useUndoLibraryChanges,
 } from "#/lib/queries.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 const ICON: Record<LibraryChange["kind"], ReactNode> = {
@@ -186,13 +187,16 @@ function HeldDeletions({ hold }: { hold: DeleteHold }) {
 export function WaitingForChoice({
 	hold,
 	removals,
+	titleHidden = false,
 }: {
 	hold: DeleteHold | null;
 	removals: FileRemoval[];
+	/** Where the page's own title says it. */
+	titleHidden?: boolean;
 }) {
 	return (
 		(hold !== null || removals.length > 0) && (
-			<Group title="Waiting for you">
+			<Group title="Waiting for you" titleHidden={titleHidden}>
 				{hold && <HeldDeletions hold={hold} />}
 				<HeldRemovals removals={removals} />
 			</Group>
@@ -202,8 +206,14 @@ export function WaitingForChoice({
 
 /** What other devices changed, one entry per sync, newest first, each with Undo. */
 export function ChangeBatches({ batches }: { batches: LibraryChangeBatch[] }) {
+	// On a phone the tab above already says whose changes these are.
+	const phone = usePhoneLayout();
 	return (
-		<Group title="Last 30 days" description="What other devices changed, with Undo">
+		<Group
+			title="Last 30 days"
+			titleHidden={phone}
+			description={phone ? undefined : "What other devices changed, with Undo"}
+		>
 			{batches.map((batch) => (
 				<BatchRow key={batch.id} batch={batch} />
 			))}

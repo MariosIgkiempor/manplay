@@ -114,7 +114,8 @@ function DiscogsToken() {
 						id={inputId}
 						type="password"
 						autoComplete="off"
-						placeholder="Personal access token"
+						placeholder={token.reading ? "Reading…" : "Personal access token"}
+						disabled={token.reading}
 						value={typed}
 						onChange={(e) => setTyped(e.target.value)}
 					/>

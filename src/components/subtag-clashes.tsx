@@ -39,12 +39,17 @@ function useClashes(): { clashes: OneOfClash[]; byId: ReadonlyMap<number, Track>
 	);
 }
 
+/** How many songs hold more than one subtag of a tag that takes one per song. */
+export function useSubtagClashCount(): number {
+	return clashingSongs(useClashes().clashes);
+}
+
 /**
  * Status bar notice: songs holding more than one subtag of a tag that takes one per song. Hidden
  * when none do.
  */
 export function SubtagClashesIndicator({ onClick }: { onClick: () => void }) {
-	const songs = clashingSongs(useClashes().clashes);
+	const songs = useSubtagClashCount();
 	if (songs === 0) {
 		return null;
 	}

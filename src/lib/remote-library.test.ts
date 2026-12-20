@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { LibrarySyncStatus } from "#/lib/api.ts";
-import { type RemoteFacts, remoteState, remoteStateText } from "#/lib/remote-library.ts";
+import {
+	type RemoteFacts,
+	remoteState,
+	remoteStateText,
+	type SendingState,
+	sendingState,
+} from "#/lib/remote-library.ts";
 
 const SYNCED: LibrarySyncStatus = {
 	auto: true,
@@ -95,5 +101,41 @@ describe("remoteStateText", () => {
 		{ state: { kind: "inSync" }, text: "In sync" },
 	] as const)("says $text", ({ state, text }) => {
 		expect(remoteStateText(state)).toBe(text);
+	});
+});
+
+describe("sendingState", () => {
+	it.each<{
+		what: string;
+		facts: Parameters<typeof sendingState>[0];
+		state: SendingState;
+	}>([
+		{
+			what: "nothing to send",
+			facts: { syncing: false, unsent: 0, last: SYNCED.last },
+			state: { kind: "sent" },
+		},
+		{
+			what: "no sync yet and nothing to send",
+			facts: { syncing: false, unsent: 0, last: null },
+			state: { kind: "sent" },
+		},
+		{
+			what: "edits that wait",
+			facts: { syncing: false, unsent: 3, last: SYNCED.last },
+			state: { kind: "unsent", changes: 3 },
+		},
+		{
+			what: "a failed sync, before the edits that wait because of it",
+			facts: { syncing: false, unsent: 3, last: FAILED.last },
+			state: { kind: "failed", message: "offline" },
+		},
+		{
+			what: "a sync that runs after a failed one",
+			facts: { syncing: true, unsent: 3, last: FAILED.last },
+			state: { kind: "syncing" },
+		},
+	])("$what", ({ facts, state }) => {
+		expect(sendingState(facts)).toEqual(state);
 	});
 });

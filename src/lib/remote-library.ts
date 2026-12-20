@@ -102,6 +102,31 @@ export function remoteStateText(state: RemoteState): string {
 	}
 }
 
+/** How this device's own changes stand, as the top of the phone's Sync tab says it. */
+export type SendingState =
+	| { kind: "syncing" }
+	| { kind: "failed"; message: string }
+	| { kind: "unsent"; changes: number }
+	| { kind: "sent" };
+
+export function sendingState({
+	syncing,
+	unsent,
+	last,
+}: {
+	syncing: boolean;
+	unsent: number;
+	last: LibrarySyncStatus["last"];
+}): SendingState {
+	if (syncing) {
+		return { kind: "syncing" };
+	}
+	if (last?.error) {
+		return { kind: "failed", message: last.error };
+	}
+	return unsent > 0 ? { kind: "unsent", changes: unsent } : { kind: "sent" };
+}
+
 /** How the last sync went, in a few words. */
 export function lastSyncText(last: LibrarySyncStatus["last"]): string {
 	if (last === null) {

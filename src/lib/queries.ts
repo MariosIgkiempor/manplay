@@ -1581,7 +1581,7 @@ export function useDiscogsToken() {
 	const done = () => queryClient.invalidateQueries({ queryKey: ["discogs-token"] });
 	const save = useMutation({ mutationFn: discogsTokenSave, onSuccess: done });
 	const forget = useMutation({ mutationFn: discogsTokenForget, onSuccess: done });
-	return { saved: saved.data ?? false, save, forget };
+	return { reading: saved.isPending, saved: saved.data ?? false, save, forget };
 }
 
 /** Tag database edits. Library tags live in the database; the rest rewrite the songs' files. */
