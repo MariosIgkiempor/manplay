@@ -90,9 +90,7 @@ export function PhoneTags() {
 									icon={<TagMark />}
 									title="No tags yet"
 									action={<Button onClick={() => menu.nameNew()}>New tag</Button>}
-								>
-									Make one, then hold a song in the Library to tag it.
-								</EmptyState>
+								/>
 							) : (
 								<PhoneListSection label="Tags" titled={false}>
 									{tree.map((n) => (

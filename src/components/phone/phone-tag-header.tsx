@@ -117,7 +117,7 @@ export function usePhoneTagHeader({
 				{menu.dialogs}
 				{tag && (
 					<BottomSheet open={choosingIcon} label="Icon" onClose={() => setChoosingIcon(false)}>
-						<SheetHead title="Icon">Shown in place of the name.</SheetHead>
+						<SheetHead title="Icon" />
 						<div className="space-y-3 px-5 pt-4">
 							<TagIconChoices tag={tag} onSaved={() => setChoosingIcon(false)} />
 						</div>

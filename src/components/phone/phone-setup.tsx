@@ -21,14 +21,9 @@ import { useTouchSwipe } from "#/lib/use-touch-swipe.ts";
 
 type Service = "tailscale" | "r2";
 
-const SERVICES: readonly { id: Service; brand: Brand; title: string; what: string }[] = [
-	{
-		id: "tailscale",
-		brand: "tailscale",
-		title: "Tailscale folder",
-		what: "A folder shared from one of your machines",
-	},
-	{ id: "r2", brand: "cloudflare", title: "Cloudflare R2", what: "A bucket, or a folder in one" },
+const SERVICES: readonly { id: Service; brand: Brand; title: string }[] = [
+	{ id: "tailscale", brand: "tailscale", title: "Tailscale folder" },
+	{ id: "r2", brand: "cloudflare", title: "Cloudflare R2" },
 ];
 
 const TAILSCALE_APP = "tailscale://";
@@ -43,7 +38,7 @@ function OpenTailscale() {
 		},
 	});
 	return (
-		<Group title="On this phone" rowsClassName="p-4 text-sm">
+		<Group title="On this phone" titleHidden rowsClassName="p-4 text-sm">
 			<div className="space-y-3">
 				<p>Tailscale has to be connected on this phone.</p>
 				<Button variant="outline" className="h-11" onClick={() => open.mutate()}>
@@ -75,7 +70,7 @@ function Welcome({ onStart }: { onStart: () => void }) {
 function PickService({ onPick }: { onPick: (service: Service) => void }) {
 	return (
 		<Screen header={<PageHeader title="Find your library" />}>
-			<Group title="Where is it?">
+			<Group title="Where is it?" titleHidden>
 				{SERVICES.map((service) => (
 					<button
 						key={service.id}
@@ -84,10 +79,7 @@ function PickService({ onPick }: { onPick: (service: Service) => void }) {
 						className="flex w-full items-center gap-3 px-4 py-3.5 text-left outline-none focus-visible:bg-muted/40 active:bg-muted"
 					>
 						<BrandIcon brand={service.brand} className="size-9" />
-						<span className="min-w-0 flex-1">
-							<span className="block font-medium">{service.title}</span>
-							<span className="block text-muted-foreground text-sm">{service.what}</span>
-						</span>
+						<span className="min-w-0 flex-1 font-medium">{service.title}</span>
 						<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
 					</button>
 				))}
@@ -161,8 +153,7 @@ function Join({ target }: { target: SyncTarget }) {
 						</Button>
 					}
 				>
-					In dubpl8 on the computer, open Remote Library and press Start a library. Choose this same
-					folder.
+					On the computer, open Remote Library, press Start a library and choose this same folder.
 				</EmptyState>
 			</Screen>
 		);
@@ -170,10 +161,7 @@ function Join({ target }: { target: SyncTarget }) {
 	const library = found.data;
 	return (
 		<Screen header={<PageHeader title={library.name} />}>
-			<Group
-				title="Who is in it"
-				description="Songs stream from there. What you change here reaches your other devices on its own."
-			>
+			<Group title="Who is in it">
 				{library.members.map((member) => (
 					<div
 						key={`${member.name}-${member.lastSeen}`}

@@ -118,7 +118,7 @@ export function HiddenRow({
 				openPhoneMenu({
 					kind: "entries",
 					name: title,
-					head: <SheetHead title={title}>Tap one to show it again.</SheetHead>,
+					head: <SheetHead title={title} />,
 					entries: items.map(({ name, onShow }) => ({
 						label: name,
 						icon: <Eye />,

@@ -161,9 +161,7 @@ export function PhonePlaylists() {
 									icon={<ListMusic />}
 									title="No playlists yet"
 									action={<Button onClick={nameNew}>New playlist</Button>}
-								>
-									Make one, then hold a song in the Library to add it.
-								</EmptyState>
+								/>
 							)}
 							{shown.length > 0 && (
 								<PhoneListSection label="Playlists" titled={false}>
