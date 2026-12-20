@@ -28,6 +28,7 @@ import { useTagsRead, useTagsWrite, useTagValues } from "#/lib/queries.ts";
 import { TAG_GROUPS, type TagField, type TagGroup } from "#/lib/tag-fields.ts";
 import { fillFromPath } from "#/lib/tag-fill.ts";
 import { type SaveStatus, useAutosave } from "#/lib/unsaved.tsx";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { isShortcut } from "#/lib/use-shortcuts.ts";
 import { type TagSuggestions, useTagSuggestions } from "#/lib/use-tag-suggestions.ts";
 import { cn } from "#/lib/utils.ts";
@@ -430,7 +431,8 @@ function FieldInput(props: FieldProps) {
 						htmlFor={id}
 						data-hint={field.hint ?? field.label}
 						className={cn(
-							"truncate text-xs",
+							// A finger gets the whole of the row's start, not only the word.
+							"truncate pointer-coarse:flex-1 pointer-coarse:py-3.5 text-xs",
 							touched ? "font-medium text-primary" : "text-muted-foreground",
 						)}
 					>
@@ -507,11 +509,13 @@ function FlagSelect({ id, shared, draft, onChange, onRevert }: FieldProps & { id
 	);
 }
 
-function placeholderFor(shared: Shared | undefined, touched: boolean): string {
+/** What an empty field says. A phone, where no field shows its edge, says the same in each. */
+function usePlaceholder(shared: Shared | undefined, touched: boolean, empty: string): string {
+	const phone = usePhoneLayout();
 	if (touched) {
 		return "Will be cleared";
 	}
-	return shared?.mixed ? "Differs between songs" : "";
+	return shared?.mixed ? "Differs between songs" : phone ? "Add…" : empty;
 }
 
 /** The text control, with split suggestions under fields that hold credited names. */
@@ -536,14 +540,14 @@ function TextControl(props: FieldProps & { id: string }) {
 function PickControl({ id, field, shared, draft, onChange }: FieldProps & { id: string }) {
 	const touched = draft !== undefined;
 	const known = useTagValues(field.id, true);
-	const placeholder = placeholderFor(shared, touched);
+	const placeholder = usePlaceholder(shared, touched, field.multi ? "Add…" : "Search or type…");
 	return (
 		<TagCombobox
 			id={id}
 			value={touched ? draft : (shared?.value ?? "")}
 			options={pickOptions(known.data, field)}
 			multi={Boolean(field.multi)}
-			placeholder={placeholder || (field.multi ? "Add…" : "Search or type…")}
+			placeholder={placeholder}
 			touched={touched}
 			onChange={onChange}
 			className={touched ? "min-h-7 pointer-coarse:min-h-11 py-0.5" : `${QUIET} py-0.5`}
@@ -554,14 +558,15 @@ function PickControl({ id, field, shared, draft, onChange }: FieldProps & { id: 
 function PlainControl({ id, field, shared, draft, onChange }: FieldProps & { id: string }) {
 	const touched = draft !== undefined;
 	const hasValue = Boolean(shared?.mixed || shared?.value);
+	const placeholder = usePlaceholder(shared, touched, "");
 	return (
 		<div className="relative">
 			<SuggestInput
 				id={id}
 				value={touched ? draft : (shared?.value ?? "")}
-				placeholder={placeholderFor(shared, touched)}
+				placeholder={placeholder}
 				suggestions={field.suggestions ?? []}
-				inputMode={field.kind === "number" ? "numeric" : undefined}
+				inputMode={field.id === "bpm" ? "decimal" : field.kind === "number" ? "numeric" : undefined}
 				onValueChange={onChange}
 				className={cn(
 					inputClassName,
