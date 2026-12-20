@@ -33,10 +33,35 @@ function set(next: PhoneMenu | null) {
 
 export const openPhoneMenu = (menu: PhoneMenu) => set(menu);
 
+/** How long after the finger lifts its click can still come. */
+const LATE_CLICK_MS = 500;
+
+/**
+ * An iPhone clicks whatever a held finger lifts over when the hold began on a link: here the sheet
+ * that has come up under it. That click is dropped; the next touch is a press of its own.
+ */
+function ignoreRelease() {
+	const drop = (e: Event) => {
+		e.preventDefault();
+		e.stopImmediatePropagation();
+	};
+	const clicks = ["mousedown", "mouseup", "click"] as const;
+	const over = new AbortController();
+	const capture = { capture: true, signal: over.signal };
+	const lifted = () => setTimeout(() => over.abort(), LATE_CLICK_MS);
+	for (const click of clicks) {
+		window.addEventListener(click, drop, capture);
+	}
+	window.addEventListener("touchstart", () => over.abort(), capture);
+	window.addEventListener("touchend", lifted, capture);
+	window.addEventListener("touchcancel", lifted, capture);
+}
+
 /** Opens the sheet for what a finger pressed and held, or for its button; only holding is felt. */
 export function openHeldMenu(menu: PhoneMenu, by: { source: string }) {
 	if (by.source === "touch") {
 		feel("press");
+		ignoreRelease();
 	}
 	set(menu);
 }

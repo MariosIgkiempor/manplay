@@ -175,6 +175,20 @@
 	::selection {
 		@apply bg-primary/30;
 	}
+	/* A phone's interface does not select under a held finger: only fields do, and messages and
+	 * paths a person would copy. */
+	@media (pointer: coarse) and (max-width: 639px) {
+		body {
+			@apply select-none;
+			-webkit-touch-callout: none;
+		}
+		input,
+		textarea,
+		[data-copyable],
+		[role="alert"]:not(button *) {
+			@apply select-text;
+		}
+	}
 	input[type="checkbox"],
 	input[type="range"] {
 		accent-color: var(--primary);
