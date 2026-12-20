@@ -119,6 +119,9 @@ events, adding a command to the fake backend. The backend is fake, so anything i
   `askConfirm` (`src/lib/confirm.ts`). A right-click opens an app menu or, in a text field,
   `TextFieldMenu`; never the webview's. The one exception is the iPhone's own picker, for a USB
   drive, photos and files outside the app, which nothing else may read. `src/lib/no-native-ui.test.ts` enforces what it can.
+- **Text earns its place.** The UI explains itself: no captions, descriptions or hints that
+  restate a label or say how a feature works. Keep only what someone would act wrongly without
+  (what is deleted, shared or sent, a requirement, an error and its fix, a status to act on).
 - **One motion.** Never write a curve or a spring: use `motion-pop`, `motion-leave`,
   `motion-travel`, `press-squash` or `fold-in` in classes and `popMotion()`, `LEAVE_MOTION`,
   `TRAVEL_MOTION` in scripts (`src/lib/motion.ts`). Animate `transform`, `scale` and `opacity`
