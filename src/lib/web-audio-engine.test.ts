@@ -130,6 +130,25 @@ describe("WebAudioEngine", () => {
 		expect(engine.getState().index).toBe(index);
 	});
 
+	it.each([
+		{ position: 32, index: 0, at: 30, why: "just after its start point goes to the song before" },
+		{ position: 40, index: 1, at: 30, why: "further in goes back to the start point" },
+	])("previous $why", async ({ position, index, at }) => {
+		const engine = new WebAudioEngine(1);
+		engine.setStartPoint(() => 30);
+		engine.play(QUEUE, 1);
+		await settle();
+		audio.dispatchEvent(new Event("loadedmetadata"));
+		await settle();
+		audio.currentTime = position;
+		engine.previous();
+		await settle();
+		audio.dispatchEvent(new Event("loadedmetadata"));
+		await settle();
+		expect(engine.getState().index).toBe(index);
+		expect(audio.currentTime).toBe(at);
+	});
+
 	it("goes on at the end of a song, and lets go after the last one", async () => {
 		const engine = new WebAudioEngine(1);
 		engine.play(QUEUE, 1);

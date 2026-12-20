@@ -167,6 +167,37 @@ describe("NativeAudioEngine", () => {
 		engine.dispose();
 	});
 
+	it.each([
+		{ position: 32, why: "just after its start point goes to the song before" },
+		{ position: 40, why: "further in goes back to the start point" },
+	])("previous $why", async ({ position }) => {
+		const engine = new NativeAudioEngine();
+		engine.setStartPoint(() => 30);
+		engine.play(QUEUE, 1);
+		await settle();
+		tell(heard({ index: 1, key: 2, position }));
+		await settle();
+		player.play.mockClear();
+		engine.previous();
+		await settle();
+		if (position === 32) {
+			expect(player.play).toHaveBeenCalledWith(QUEUE, 0, 30, true);
+		} else {
+			expect(player.seek).toHaveBeenCalledWith(30);
+		}
+		expect(player.previous).not.toHaveBeenCalled();
+		engine.dispose();
+	});
+
+	it("leaves Previous to the system's player for a song that started at its beginning", async () => {
+		const engine = new NativeAudioEngine();
+		engine.play(QUEUE, 1);
+		await settle();
+		engine.previous();
+		expect(player.previous).toHaveBeenCalled();
+		engine.dispose();
+	});
+
 	it("says why a song could not play", async () => {
 		const engine = new NativeAudioEngine();
 		player.play.mockRejectedValue(new Error("No connection"));

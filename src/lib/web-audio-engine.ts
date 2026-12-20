@@ -23,6 +23,8 @@ export class WebAudioEngine implements AudioEngine {
 	private sourced = 0;
 	/** A load put back at launch, which starts where it was left instead of at the start point. */
 	private resumeAt: { load: number; at: Seconds } | null = null;
+	/** Where the start point put the loaded song, for Previous to go back to. */
+	private startedAt: Seconds = 0;
 
 	readonly getState = this.store.getState;
 	readonly getReportedTime = this.store.getReportedTime;
@@ -56,6 +58,7 @@ export class WebAudioEngine implements AudioEngine {
 		const again = target.path === this.store.current()?.path;
 		this.store.change({ queue, index });
 		if (again) {
+			this.startedAt = 0;
 			this.audio.currentTime = 0;
 			this.resume();
 		} else {
@@ -106,8 +109,8 @@ export class WebAudioEngine implements AudioEngine {
 	}
 
 	previous(): void {
-		if (this.audio.currentTime > RESTART_THRESHOLD_SECONDS) {
-			this.audio.currentTime = 0;
+		if (this.audio.currentTime > this.startedAt + RESTART_THRESHOLD_SECONDS) {
+			this.audio.currentTime = this.startedAt;
 			return;
 		}
 		this.goTo(this.store.getState().index - 1);
@@ -157,6 +160,7 @@ export class WebAudioEngine implements AudioEngine {
 		}
 		if (to === index) {
 			// The same song again: it is loaded already, so it starts over where songs start.
+			this.startedAt = 0;
 			this.audio.currentTime = 0;
 			this.startAtPick();
 			this.resume();
@@ -173,6 +177,7 @@ export class WebAudioEngine implements AudioEngine {
 		}
 		this.loads += 1;
 		const load = this.loads;
+		this.startedAt = 0;
 		this.store.report(0);
 		this.store.change({ error: null });
 		trackUrl(track)
@@ -228,6 +233,7 @@ export class WebAudioEngine implements AudioEngine {
 		void Promise.resolve(this.startPoint(track, audio.duration))
 			.then((at) => {
 				if (at !== null && at > 0 && at < audio.duration && audio.src === src) {
+					this.startedAt = at;
 					audio.currentTime = at;
 				}
 			})
