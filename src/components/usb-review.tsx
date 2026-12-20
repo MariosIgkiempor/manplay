@@ -177,7 +177,7 @@ function SongList({
 function Row({ head, children }: { head: ReactNode; children: ReactNode }) {
 	return (
 		<details className="group/row">
-			<summary className="flex min-h-9 cursor-pointer list-none items-center gap-2.5 px-3 py-1.5 text-sm hover:bg-muted/50">
+			<summary className="flex min-h-9 pointer-coarse:min-h-11 cursor-pointer list-none items-center gap-2.5 px-3 py-1.5 text-sm hover:bg-muted/50">
 				{head}
 				<ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open/row:rotate-90" />
 			</summary>
@@ -283,7 +283,7 @@ function ChangeGroup({
 			<details className="group/same">
 				<summary
 					className={cn(
-						"flex cursor-pointer list-none items-center gap-1.5 px-3 py-2.5 font-medium text-xs hover:bg-muted/50",
+						"flex pointer-coarse:min-h-11 cursor-pointer list-none items-center gap-1.5 px-3 py-2.5 font-medium text-xs hover:bg-muted/50",
 						tone,
 					)}
 				>

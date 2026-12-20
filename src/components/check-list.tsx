@@ -72,13 +72,13 @@ export function CheckRow({
 			{...tourTarget}
 		>
 			<span className="flex size-6 shrink-0 items-center justify-center">{lead}</span>
-			<label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1.5 text-sm">
+			<label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1.5 text-sm pointer-coarse:min-h-11">
 				<input
 					ref={box}
 					type="checkbox"
 					checked={state === "on"}
 					onChange={(e) => onChange(e.target.checked)}
-					className="size-4 accent-primary"
+					className="size-4 pointer-coarse:size-5 accent-primary"
 				/>
 				<span className="shrink-0 text-muted-foreground">{icon}</span>
 				<span className="min-w-0 flex-1">
@@ -108,7 +108,7 @@ export function LinkButton({
 			type="button"
 			onClick={onClick}
 			disabled={disabled}
-			className="rounded text-muted-foreground hover:text-foreground focus-visible:outline-2 disabled:pointer-events-none disabled:opacity-40"
+			className="touch-target rounded text-muted-foreground hover:text-foreground focus-visible:outline-2 disabled:pointer-events-none disabled:opacity-40"
 		>
 			{children}
 		</button>

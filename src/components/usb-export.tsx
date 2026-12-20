@@ -56,7 +56,8 @@ import {
 } from "#/lib/export-selection.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { baseName } from "#/lib/fs-path.ts";
-import { useLibraryHome, useTracks } from "#/lib/queries.ts";
+import { feel } from "#/lib/haptics.ts";
+import { useDevice, useLibraryHome, useTracks } from "#/lib/queries.ts";
 import { trackHasTag } from "#/lib/tag-tree.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { exportSteps, outputProblems, outputResults } from "#/lib/usb-outputs.ts";
@@ -446,9 +447,11 @@ function useUsbExport(drive: UsbDrive, library: UsbLibrary | undefined, open: bo
 		meta: { drive: drive.name },
 		mutationFn: () => exportToUsb(drive.mount, selection),
 		onSuccess: () => {
+			feel("done");
 			setDraft(null);
 			review.reset();
 		},
+		onError: () => feel("failed"),
 		onSettled: async () => {
 			for (const key of [
 				["usb-library", drive.mount],
@@ -486,8 +489,11 @@ function useUsbExport(drive: UsbDrive, library: UsbLibrary | undefined, open: bo
 	]);
 	const removing =
 		selection.usbMode !== "add" ? removedByExport(library, exportNames) : new Set<number>();
+	// A drive picked on a phone is never mounted, so there is nothing to eject.
+	const picked = useDevice().drives === "picked";
 	return {
 		drive,
+		picked,
 		removing,
 		sourceOf: (name: string): PlaylistSource => sources.get(name) ?? "playlist",
 		/** Playlists (not folders) the export takes off the drive. */
@@ -572,7 +578,10 @@ function Body({ x, onLeave }: { x: ExportState; onLeave: () => void }) {
 /** The footer line: what the choice adds up to, or what to do now. */
 function status(x: ExportState): { text: ReactNode; warn: boolean } {
 	if (x.run.isSuccess) {
-		return { text: "Eject the drive before unplugging it", warn: false };
+		return {
+			text: x.picked ? "The drive can be pulled out now" : "Eject the drive before unplugging it",
+			warn: false,
+		};
 	}
 	if (x.run.isPending) {
 		return { text: "Keep the drive plugged in", warn: false };
@@ -732,7 +741,14 @@ function Footer({ x, onClose }: { x: ExportState; onClose: () => void }) {
 			) : (
 				<>
 					{x.review.isSuccess ? (
-						<Button variant="ghost" onClick={() => x.review.reset()} disabled={x.run.isPending}>
+						<Button
+							variant="ghost"
+							onClick={() => {
+								x.review.reset();
+								x.run.reset();
+							}}
+							disabled={x.run.isPending}
+						>
 							Back
 						</Button>
 					) : (

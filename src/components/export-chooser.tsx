@@ -12,7 +12,7 @@ import {
 import { EmptyLine, ErrorLine, Section } from "#/components/page.tsx";
 import { SmartPicker } from "#/components/smart-playlists.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
-import { Segmented } from "#/components/view-toggle.tsx";
+import { Segmented, SegmentedPill } from "#/components/view-toggle.tsx";
 import {
 	type ExportSelection,
 	listPlaylists,
@@ -28,6 +28,7 @@ import {
 	withExportTags,
 } from "#/lib/export-selection.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -188,7 +189,7 @@ export function HeldPlaylists({
 								key={`${p.name}-${i}`}
 								className="group border-hairline border-b last:border-b-0"
 							>
-								<summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm">
+								<summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm pointer-coarse:min-h-11">
 									<ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
 									<span
 										className={cn(
@@ -249,6 +250,7 @@ export function ExportChooser({
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
 	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
 	const smart = useSmartPlaylists();
+	const Views = usePhoneLayout() ? SegmentedPill : Segmented;
 	const smartCount = chosenCount(selection, smart.data);
 	const list = (playlists.data ?? []).filter((p) => p.trackCount > 0);
 	const tagList = (tags.data ?? []).filter((t) => t.trackCount > 0);
@@ -258,7 +260,7 @@ export function ExportChooser({
 		replaces.has(name) ? "Replaces the one already there" : undefined;
 	return (
 		<div className="space-y-3">
-			<Segmented
+			<Views
 				value={tab}
 				onChange={onTab}
 				label="What to export"
