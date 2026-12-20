@@ -84,7 +84,9 @@ function Block({
 						<FolderArchive className="size-3.5 shrink-0" />
 						Backed up first, kept for 30 days
 					</p>
-					<p className="break-all font-mono opacity-70">{backupDir}</p>
+					<p data-copyable className="break-all font-mono opacity-70">
+						{backupDir}
+					</p>
 				</div>
 			)}
 			{trashed !== undefined && trashed > 0 && (

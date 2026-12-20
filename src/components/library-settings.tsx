@@ -73,7 +73,9 @@ function MusicFolder() {
 				description={
 					root.data ? (
 						<>
-							<code className="break-all font-mono text-foreground/90 text-xs">{root.data}</code>
+							<code data-copyable className="break-all font-mono text-foreground/90 text-xs">
+								{root.data}
+							</code>
 							{count !== undefined && (
 								<span className="mt-1 flex items-center gap-1.5 tabular-nums">
 									<Music className="size-3.5" aria-hidden />
