@@ -25,7 +25,7 @@ import { SearchField } from "#/components/search-field.tsx";
 import { StatusIcon } from "#/components/status-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
-import { Fact, Facts, MoreInfo } from "#/components/ui/facts.tsx";
+import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { Hint } from "#/components/ui/hint.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import {
@@ -106,9 +106,13 @@ export function UsbDrivePage({ mount, songs }: { mount: string | undefined; song
 	}
 	if (!drive) {
 		return (
-			<PlaceGone section="gear" what="drives" read={drives} icon={<Usb />} title="Drive unplugged">
-				Plug it back in to see its library.
-			</PlaceGone>
+			<PlaceGone
+				section="gear"
+				what="drives"
+				read={drives}
+				icon={<Usb />}
+				title="Drive unplugged"
+			/>
 		);
 	}
 	return songs === undefined ? (
@@ -179,9 +183,7 @@ export function UsbDrivesPage() {
 			<Loaded queries={[drives]} what="drives">
 				{(plugged) =>
 					plugged.length === 0 ? (
-						<EmptyState icon={<Usb />} title="Plug in a USB drive">
-							It shows here, and in the sidebar, while it is plugged in.
-						</EmptyState>
+						<EmptyState icon={<Usb />} title="Plug in a USB drive" />
 					) : (
 						<DriveList drives={plugged} />
 					)
@@ -196,7 +198,7 @@ function DriveList({ drives }: { drives: readonly UsbDrive[] }) {
 	const moveRows = useListMotion();
 	return (
 		<div ref={moveRows}>
-			<Group title="Plugged in" count={drives.length}>
+			<Group title="Plugged in" titleHidden>
 				<div {...LIST_GROUP} className="divide-y divide-hairline">
 					{drives.map((d) => (
 						<DriveRow key={d.mount} drive={d} />
@@ -367,11 +369,7 @@ function DriveContents({
 	const phone = usePhoneLayout();
 	let body: ReactNode;
 	if (!drive.hasLibrary) {
-		body = (
-			<EmptyState icon={<LibraryBig />} title="No library yet">
-				Export playlists or tags to create one.
-			</EmptyState>
-		);
+		body = <EmptyState icon={<LibraryBig />} title="No library yet" />;
 	} else if (phone) {
 		body = (
 			<Loaded
@@ -496,7 +494,6 @@ function DriveReadout({ drive }: { drive: UsbDrive }) {
 					value={next.copy.length.toLocaleString()}
 					label="to add at the next Export"
 					tone={next.copyBytes > drive.freeBytes ? "bad" : undefined}
-					hint="Songs new to the drive when the last export's playlists and tags are exported again"
 				/>
 			)}
 		</Readout>
@@ -558,14 +555,7 @@ function DriveHeader({
 			meta={
 				<>
 					<SpaceBar drive={drive} />
-					{!drive.writable && (
-						<StatusIcon
-							icon={<Lock />}
-							tone="warning"
-							label="Read-only"
-							detail="dubpl8 can show this drive but not write to it."
-						/>
-					)}
+					{!drive.writable && <StatusIcon icon={<Lock />} tone="warning" label="Read-only" />}
 				</>
 			}
 			actions={
@@ -805,7 +795,7 @@ function DriveSettings({ drive }: { drive: UsbDrive }) {
 					<Fact tone="warn">Read-only drive</Fact>
 				</Facts>
 			)}
-			<Group title="Drive">
+			<Group title="Drive" titleHidden>
 				<BackupsRow drive={drive} />
 				<ResetRow drive={drive} />
 			</Group>
@@ -829,13 +819,9 @@ function BackupsRow({ drive }: { drive: UsbDrive }) {
 	let hint: ReactNode = "Checking…";
 	if (b) {
 		hint =
-			b.count === 0 ? (
-				<>
-					None yet <MoreInfo hint="Each export keeps a copy of the library it replaces." />
-				</>
-			) : (
-				`${plural(b.count, "copy", "copies")}, ${formatBytes(b.bytes)}, newest ${b.latest === null ? "unknown" : stampedDay(b.latest)}`
-			);
+			b.count === 0
+				? "None yet"
+				: `${plural(b.count, "copy", "copies")}, ${formatBytes(b.bytes)}, newest ${b.latest === null ? "unknown" : stampedDay(b.latest)}`;
 	}
 	const older = (b?.count ?? 0) - 1;
 	return (
@@ -895,18 +881,7 @@ function ResetRow({ drive }: { drive: UsbDrive }) {
 	});
 	const empty = !(drive.hasLibrary || drive.hasOneLibrary);
 	return (
-		<FieldRow
-			label="Reset drive"
-			description={
-				<Facts label="Removes libraries, analysis and exported songs. Player settings stay.">
-					<Fact tone="lost">Libraries</Fact>
-					<Fact tone="lost">Analysis</Fact>
-					<Fact tone="lost">Exported songs</Fact>
-					<Fact tone="kept">Player settings</Fact>
-				</Facts>
-			}
-			align="center"
-		>
+		<FieldRow label="Reset drive" align="center">
 			<Button
 				size="sm"
 				variant="outline"
@@ -949,7 +924,7 @@ function ResetRow({ drive }: { drive: UsbDrive }) {
 							) : (
 								<Fact tone="warn">Deleted for good, no Recycle Bin</Fact>
 							)}
-							<Fact tone="info">Players see an empty drive</Fact>
+							<Fact tone="kept">Player settings</Fact>
 						</Facts>
 						<div className="space-y-1.5">
 							<label htmlFor={field} className="block text-foreground text-xs">

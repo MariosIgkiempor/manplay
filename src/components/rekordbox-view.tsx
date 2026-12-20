@@ -67,8 +67,7 @@ function FileTitle({
 
 function NoFile({ onChoose, pending }: { onChoose: () => void; pending: boolean }) {
 	return (
-		<div className="space-y-3 py-6 text-center">
-			<p className="text-sm">Choose where dubpl8 should save the rekordbox file.</p>
+		<div className="py-6 text-center">
 			<Button onClick={onChoose} disabled={pending}>
 				<FolderOpen /> Choose location…
 			</Button>

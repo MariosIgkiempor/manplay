@@ -11,7 +11,6 @@ import {
 } from "#/components/check-list.tsx";
 import { EmptyLine, ErrorLine, Section } from "#/components/page.tsx";
 import { SmartPicker } from "#/components/smart-playlists.tsx";
-import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { Segmented, SegmentedPill } from "#/components/view-toggle.tsx";
 import {
 	type ExportSelection,
@@ -142,12 +141,7 @@ function TagPicker({
 	return (
 		<div className="space-y-2">
 			<PickerHeader
-				hint={
-					<Facts label="Each tag becomes a playlist, its subtags included unless turned off">
-						<Fact tone="changed">Each tag → a playlist</Fact>
-						<Fact>Includes tags below it</Fact>
-					</Facts>
-				}
+				hint={`${tags.filter((t) => chosen.includes(t.name)).length} of ${tags.length} chosen`}
 				allOn={chosen.length >= tags.length}
 				noneOn={chosen.length === 0}
 				onAll={() => onChange(tags.map((t) => t.name))}

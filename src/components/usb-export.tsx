@@ -732,11 +732,7 @@ function ReviewSplitButton({ x }: { x: ExportState }) {
 						openPhoneMenu({
 							kind: "entries",
 							name: MODE_MENU,
-							head: (
-								<SheetHead title={MODE_MENU}>
-									You see every change before anything is written.
-								</SheetHead>
-							),
+							head: <SheetHead title={MODE_MENU} />,
 							entries: MODES.map((m) => ({
 								label: m.title,
 								icon: <m.icon />,
@@ -795,13 +791,6 @@ function ReviewSplitButton({ x }: { x: ExportState }) {
 								</MenuRadioItem>
 							))}
 						</MenuRadioGroup>
-						<Facts
-							label={`You see every change before anything is written. Remembered for ${x.drive.name}.`}
-							className="px-2 pt-1.5 pb-1"
-						>
-							<Fact tone="kept">Reviewed first</Fact>
-							<Fact>Remembered for {x.drive.name}</Fact>
-						</Facts>
 					</MenuPopup>
 				</MenuRoot>
 			)}

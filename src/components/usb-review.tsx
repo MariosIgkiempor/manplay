@@ -389,11 +389,6 @@ export function Review({
 					</div>
 				)}
 				<ChangeGroup kind="unchanged" lists={of("unchanged")} sourceOf={sourceOf} />
-				{mode === "add" && (
-					<p className="px-3 py-2 text-muted-foreground text-xs">
-						Other playlists on the drive stay as they are.
-					</p>
-				)}
 				{reviewNotes(outputs, mode).map((note) => (
 					<p key={note} className="px-3 py-2 text-muted-foreground text-xs">
 						{note}

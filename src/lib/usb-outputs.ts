@@ -23,9 +23,10 @@ export interface UsbOutputOption {
 	/** Short name, for lists of what is switched on. */
 	name: string;
 	title: string;
-	detail: string;
-	/** What the review says the export will do, given what happens to the drive's other playlists. */
-	reviewNote: (mode: UsbMode, outputs: UsbOutputs) => string;
+	/** What its title does not tell: the players it needs, or what else it does to the drive. */
+	detail?: string;
+	/** What the review says the export will also do, or null when its title says it all. */
+	reviewNote: (mode: UsbMode, outputs: UsbOutputs) => string | null;
 	/** What the review says when it is switched off, if that changes the drive too. */
 	offNote?: string;
 }
@@ -49,14 +50,11 @@ export function rekordboxFormatsName(formats: RekordboxFormats): string {
 	return listed(REKORDBOX_FORMATS.filter((f) => formats[f.key]).map((f) => f.title));
 }
 
-function rekordboxNote(formats: RekordboxFormats): string {
-	const both = formats.deviceLibrary && formats.oneLibrary;
-	if (both) {
-		return "The drive's songs and playlists are written as a rekordbox library.";
-	}
-	const kept = REKORDBOX_FORMATS.find((f) => formats[f.key]);
+function rekordboxNote(formats: RekordboxFormats): string | null {
 	const dropped = REKORDBOX_FORMATS.find((f) => !formats[f.key]);
-	return `The drive's songs and playlists are written as rekordbox's ${kept?.title}, for the ${kept?.players}. A ${dropped?.title} already on the drive is removed, with a copy kept in PIONEER/manplay-backup.`;
+	return dropped === undefined
+		? null
+		: `Any ${dropped.title} already on the drive is removed, with a copy kept in PIONEER/manplay-backup.`;
 }
 
 /** The kind of computer VirtualDJ runs on. Linux, where it does not run, asks which one a
@@ -74,12 +72,12 @@ export const VIRTUALDJ_COMPUTERS: readonly {
 	{
 		value: "mac",
 		label: "Mac",
-		note: "Songs are named as a Mac finds them, by the drive's name. Export again if the drive is renamed.",
+		note: "Export again if the drive is renamed.",
 	},
 	{
 		value: "windows",
 		label: "Windows PC",
-		note: "Songs are named as on drive E:, since Windows picks the letter when the drive is plugged in.",
+		note: "VirtualDJ finds the songs only when Windows names the drive E:.",
 	},
 ];
 
@@ -95,7 +93,7 @@ export const USB_OUTPUTS: readonly UsbOutputOption[] = [
 		icon: Usb,
 		name: "rekordbox",
 		title: "rekordbox library",
-		detail: "For Pioneer and AlphaTheta players: CDJ, XDJ, Opus Quad and more.",
+		detail: "For Pioneer and AlphaTheta players",
 		reviewNote: (_, outputs) => rekordboxNote(outputs.rekordboxFormats),
 		offNote:
 			"No rekordbox library is written. One already on the drive is removed, with a copy kept in PIONEER/manplay-backup.",
@@ -106,11 +104,8 @@ export const USB_OUTPUTS: readonly UsbOutputOption[] = [
 		icon: Disc3,
 		name: "Serato",
 		title: "Serato crates",
-		detail: "Serato DJ shows each playlist as a crate and analyzes new songs itself.",
 		reviewNote: (mode) =>
-			`Each exported playlist is written as a Serato crate${
-				mode === "add" ? "" : ", and removed playlists' crates go too"
-			}.`,
+			mode === "add" ? null : "Removed playlists' Serato crates are removed too.",
 	},
 	{
 		key: "virtualDj",
@@ -118,13 +113,9 @@ export const USB_OUTPUTS: readonly UsbOutputOption[] = [
 		icon: Laptop,
 		name: "VirtualDJ",
 		title: "VirtualDJ library",
-		detail: isLinux
-			? "VirtualDJ shows each playlist as a list, with your cues, and analyzes new songs itself. It is written for a Mac or a PC, whichever you choose."
-			: "VirtualDJ shows each playlist as a list, with your cues, and analyzes new songs itself. Export again after moving the drive between a Mac and a PC.",
+		...(!isLinux && { detail: "Export again after moving the drive between a Mac and a PC." }),
 		reviewNote: (mode) =>
-			`Each exported playlist is written as a VirtualDJ list${
-				mode === "add" ? "" : ", and removed playlists' lists go too"
-			}.`,
+			mode === "add" ? null : "Removed playlists' VirtualDJ lists are removed too.",
 	},
 	{
 		key: "gemini",
@@ -132,9 +123,8 @@ export const USB_OUTPUTS: readonly UsbOutputOption[] = [
 		icon: Radio,
 		name: "Gemini",
 		title: "Gemini MDJ library",
-		detail:
-			"Cues, beat grids and waveforms for Gemini MDJ players, as V-CASE wrote them. Those players only load MP3 and WAV.",
-		reviewNote: () => "The drive's songs and playlists are written as a Gemini library.",
+		detail: "These players only load MP3 and WAV.",
+		reviewNote: () => null,
 	},
 	{
 		key: "playlistFolders",
@@ -143,9 +133,8 @@ export const USB_OUTPUTS: readonly UsbOutputOption[] = [
 		name: "Playlist folders",
 		title: "Playlists as folders",
 		detail:
-			"For players that only browse folders, like the MDJ-500. Songs move into their playlist's folder in Playlists; only a song in several playlists is stored again.",
-		reviewNote: () =>
-			"One folder per playlist in Playlists. A song in several playlists is copied into each.",
+			"Songs move into their playlist's folder. One in several playlists is copied into each.",
+		reviewNote: () => "A song in several playlists is copied into each one's folder.",
 	},
 ];
 
@@ -158,7 +147,7 @@ export function chosenOutputs(outputs: UsbOutputs): string[] {
 export function reviewNotes(outputs: UsbOutputs, mode: UsbMode): string[] {
 	return USB_OUTPUTS.flatMap((o) => {
 		if (outputs[o.key]) {
-			return [o.reviewNote(mode, outputs)];
+			return o.reviewNote(mode, outputs) ?? [];
 		}
 		return o.offNote ? [o.offNote] : [];
 	});

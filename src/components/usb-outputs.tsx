@@ -112,7 +112,7 @@ function OutputRow({
 	const showExtra = on && extra !== undefined;
 	return (
 		<div className="px-3 py-2.5">
-			<div className="flex items-start gap-3">
+			<div className={cn("flex gap-3", option.detail ? "items-start" : "items-center")}>
 				<span className="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
 					{option.brand ? (
 						<BrandGlyph brand={option.brand} className="size-6" />
@@ -124,9 +124,11 @@ function OutputRow({
 					<label htmlFor={switchId} className="block font-medium text-sm">
 						{option.title}
 					</label>
-					<p className="mt-0.5 text-pretty text-muted-foreground text-xs leading-relaxed">
-						{option.detail}
-					</p>
+					{option.detail && (
+						<p className="mt-0.5 text-pretty text-muted-foreground text-xs leading-relaxed">
+							{option.detail}
+						</p>
+					)}
 				</div>
 				<Switch
 					id={switchId}
