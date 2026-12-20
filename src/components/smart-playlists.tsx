@@ -555,19 +555,29 @@ function FilterRow({
 	const { icon: Icon, text, label } = FILTER_LOOK[kind];
 	return (
 		<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-			<span className={cn("flex w-20 shrink-0 items-center gap-1.5 font-medium text-sm", text)}>
+			<span
+				className={cn(
+					"flex w-20 shrink-0 items-center gap-1.5 font-medium text-sm max-sm:w-full",
+					text,
+				)}
+			>
 				<Icon className="size-3.5" aria-hidden="true" />
 				{label}
 			</span>
 			<div {...LIST_GROUP} className="flex flex-wrap items-center gap-2">
 				{children}
 				{DEVICE_ONLY_FILTERS[kind] && (
-					<span
-						className="rounded border px-1.5 py-px text-muted-foreground text-xs"
-						data-hint={DEVICE_ONLY_NOTE}
-					>
-						This device only
-					</span>
+					<>
+						<span
+							className="rounded border px-1.5 py-px text-muted-foreground text-xs max-sm:hidden"
+							data-hint={DEVICE_ONLY_NOTE}
+						>
+							This device only
+						</span>
+						<p className="order-last basis-full text-muted-foreground text-xs sm:hidden">
+							{DEVICE_ONLY_NOTE}
+						</p>
+					</>
 				)}
 				{onClear && (
 					<Button
@@ -780,6 +790,16 @@ function SentencePart({ part }: { part: Part }) {
 	return <span>{part.text}</span>;
 }
 
+function matchLine(preview: SmartPreview | undefined): string {
+	if (preview === undefined) {
+		return "Counting songs…";
+	}
+	const count = preview.trackIds.length;
+	return count === 0
+		? "No songs match"
+		: `${plural(count, "song")}, ${duration(preview.durationMs / 1000)}, ${formatBytes(preview.bytes)}`;
+}
+
 /** The rules in words and what they add up to: the first thing to read, kept in step with edits. */
 export function Readout({
 	rules,
@@ -797,9 +817,7 @@ export function Readout({
 				))}
 			</p>
 			<p className="text-muted-foreground text-xs tabular-nums" aria-live="polite">
-				{preview === undefined
-					? "Counting songs…"
-					: `${plural(preview.trackIds.length, "song")}, ${duration(preview.durationMs / 1000)}, ${formatBytes(preview.bytes)}`}
+				{matchLine(preview)}
 			</p>
 		</div>
 	);

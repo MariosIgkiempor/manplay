@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { PhoneSheet, useSheetPresence } from "#/components/phone/phone-sheet.tsx";
 import { SmartRulesEditor } from "#/components/smart-playlists.tsx";
 import { popupContainer } from "#/components/ui/popup.tsx";
+import { SaveSlotContext } from "#/context/status-context.ts";
 import type { SmartListing } from "#/lib/api.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
@@ -17,6 +18,7 @@ import { cn } from "#/lib/utils.ts";
 export function PhoneRules({ playlist }: { playlist: SmartListing }) {
 	const [open, setOpen] = useState(false);
 	usePageEdit({ kind: "smart_playlist", id: playlist.id }, "rules", () => setOpen(true));
+	const [saveSlot, setSaveSlot] = useState<HTMLElement | null>(null);
 	const { drawn, gone } = useSheetPresence(open);
 	const body = popupContainer();
 	const close = () => setOpen(false);
@@ -47,8 +49,10 @@ export function PhoneRules({ playlist }: { playlist: SmartListing }) {
 						onClosed={gone}
 						className="z-[45]"
 					>
-						<div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-4">
-							<h2 className="min-w-0 flex-1 truncate font-semibold text-[1.0625rem]">Rules</h2>
+						<div className="flex min-h-11 shrink-0 items-center gap-2 pr-2 pl-4">
+							<h2 className="flex-1 font-semibold text-[1.0625rem]">Rules</h2>
+							{/* Why a save failed is read whole here: there is no hint to read the rest in. */}
+							<div ref={setSaveSlot} className="min-w-0 [&_.truncate]:whitespace-normal" />
 							<button
 								type="button"
 								onClick={close}
@@ -63,7 +67,9 @@ export function PhoneRules({ playlist }: { playlist: SmartListing }) {
 								"min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2 pb-[calc(env(safe-area-inset-bottom)+2rem)]",
 							)}
 						>
-							<SmartRulesEditor playlist={playlist} />
+							<SaveSlotContext.Provider value={saveSlot}>
+								<SmartRulesEditor playlist={playlist} />
+							</SaveSlotContext.Provider>
 						</div>
 					</PhoneSheet>,
 					body,
