@@ -11,7 +11,7 @@ import { cn } from "#/lib/utils.ts";
  * search takes the whole bar, as on an iPhone.
  */
 const NAV_TOOLS = cn(
-	"flex min-w-0 shrink-0 items-center justify-end gap-2 group-has-[[data-search-open]]/nav:flex-1",
+	"flex min-w-0 shrink-0 items-center justify-end gap-2 group-has-[[data-search-open]]/nav:flex-1 [&>div]:h-9",
 	"[&_button]:relative [&_button]:h-9 [&_button]:min-h-0 [&_button]:min-w-9 [&_button]:justify-center [&_button]:rounded-full [&_button]:border-0 [&_button]:bg-nav-tool! [&_button]:px-2 [&_button]:font-semibold [&_button]:text-primary [&_button]:shadow-none [&_button_svg]:size-[1.125rem]",
 	"[&_button]:after:absolute [&_button]:after:-inset-x-1 [&_button]:after:top-1/2 [&_button]:after:h-11 [&_button]:after:-translate-y-1/2 [&_button]:after:content-['']",
 	// A menu button that names its choice (a sort) shows only its icon here; the words stay its name.
