@@ -107,20 +107,15 @@ export type SendingState =
 	| { kind: "syncing" }
 	| { kind: "failed"; message: string }
 	| { kind: "unsent"; changes: number }
-	/** Sent, but something needs this person's answer. */
-	| { kind: "waiting" }
 	| { kind: "sent" };
 
 export function sendingState({
 	syncing,
 	unsent,
 	last,
-	waiting,
 }: {
 	syncing: boolean;
 	unsent: number;
-	/** How many things wait for an answer. */
-	waiting: number;
 	last: LibrarySyncStatus["last"];
 }): SendingState {
 	if (syncing) {
@@ -132,7 +127,7 @@ export function sendingState({
 	if (unsent > 0) {
 		return { kind: "unsent", changes: unsent };
 	}
-	return { kind: waiting > 0 ? "waiting" : "sent" };
+	return { kind: "sent" };
 }
 
 /** How the last sync went, in a few words. */

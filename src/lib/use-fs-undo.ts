@@ -8,7 +8,10 @@ const baseName = (p: string) => p.split(/[\\/]/).pop() ?? p;
 export function undoMove(paths: string[], dest: string): UndoEntry {
 	const moved = paths.filter((p) => parentPath(p) !== dest);
 	return {
-		label: moved.length === 1 ? `Move “${baseName(moved[0] ?? "")}”` : `Move ${moved.length} items`,
+		label:
+			moved.length === 1
+				? `move of “${baseName(moved[0] ?? "")}”`
+				: `move of ${moved.length} items`,
 		run: async () => {
 			const byParent = new Map<string, string[]>();
 			for (const p of moved) {
@@ -27,15 +30,15 @@ export function undoCopy(created: string[]): UndoEntry {
 	return {
 		label:
 			created.length === 1
-				? `Copy “${baseName(created[0] ?? "")}”`
-				: `Copy of ${created.length} items`,
+				? `copy of “${baseName(created[0] ?? "")}”`
+				: `copy of ${created.length} items`,
 		run: () => fsUndoCreate(created),
 	};
 }
 
 export function undoRename(from: string, to: string): UndoEntry {
 	return {
-		label: `Rename “${baseName(from)}”`,
+		label: `rename of “${baseName(from)}”`,
 		run: async () => {
 			await fsRename(to, baseName(from));
 		},
@@ -43,5 +46,5 @@ export function undoRename(from: string, to: string): UndoEntry {
 }
 
 export function undoMakeDir(created: string): UndoEntry {
-	return { label: `New folder “${baseName(created)}”`, run: () => fsUndoCreate([created]) };
+	return { label: `new folder “${baseName(created)}”`, run: () => fsUndoCreate([created]) };
 }

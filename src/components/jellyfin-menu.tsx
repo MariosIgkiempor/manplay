@@ -10,7 +10,7 @@ import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 /**
  * ⋯ rows that send a playlist, smart playlist or tag to each Jellyfin destination, ticked where
  * it goes now. They edit the same list as the destination's own chooser. A phone's sheet closes over
- * the tick, so there each row says how it stands and a note says what a press changed.
+ * the tick, so there each row says what a press does now and a note says what it did.
  */
 export function useJellyfinMenu(item: SelectionItem | null): HeaderMenuEntry[] {
 	const queryClient = useQueryClient();
@@ -31,11 +31,10 @@ export function useJellyfinMenu(item: SelectionItem | null): HeaderMenuEntry[] {
 		const target = targets.data?.find((t) => t.id === d.targetId);
 		const name = target ? targetShortName(target) : d.serverName;
 		const goes = selectionIncludes(d.selection, item);
-		const state = `${goes ? "Goes" : "Does not go"} to Jellyfin: ${name}`;
 		return {
-			label: phone ? state : `Send to Jellyfin: ${name}`,
+			label: `${phone && goes ? "Stop sending" : "Send"} to Jellyfin: ${name}`,
 			icon: <BrandGlyph brand="jellyfin" />,
-			checked: goes,
+			...(!phone && { checked: goes }),
 			disabled: save.isPending,
 			hint: `Jellyfin on ${d.serverName}`,
 			onSelect: () =>
@@ -43,7 +42,7 @@ export function useJellyfinMenu(item: SelectionItem | null): HeaderMenuEntry[] {
 					{ targetId: d.targetId, selection: toggleSelection(d.selection, item) },
 					{
 						onSuccess: () =>
-							phone && note(`${goes ? "No longer goes" : "Now goes"} to Jellyfin: ${name}`),
+							phone && note(`${goes ? "Stopped sending" : "Will go"} to Jellyfin: ${name}`),
 					},
 				),
 		};

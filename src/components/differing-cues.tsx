@@ -65,7 +65,7 @@ function useChooseCues() {
 				keep,
 			);
 			record({
-				label: `Choice of cues on ${songsText(songs.length)}`,
+				label: `choice of cues on ${songsText(songs.length)}`,
 				run: async () => {
 					await unchooseCues(songs);
 					await refresh();

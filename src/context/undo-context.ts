@@ -4,6 +4,7 @@ import { inPhoneLayout } from "#/lib/use-phone-layout.ts";
 
 /** One undoable operation: what it was called, and how to reverse it. */
 export interface UndoEntry {
+	/** Read after "Undo" and "Undid": "edit to 3 songs". */
 	label: string;
 	run: () => Promise<void>;
 }

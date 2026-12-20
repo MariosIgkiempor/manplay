@@ -41,7 +41,6 @@ const STATE_ICON: Record<SendingState["kind"], { icon: ReactNode; className: str
 	syncing: { icon: <SpinningRecord className="size-5" />, className: "text-primary" },
 	failed: { icon: <TriangleAlert />, className: "text-destructive" },
 	unsent: { icon: <CloudUpload />, className: "text-primary" },
-	waiting: { icon: <UserRoundPen />, className: "text-warning" },
 	sent: { icon: <CircleCheck />, className: "text-success" },
 };
 
@@ -53,8 +52,6 @@ function stateTitle(state: SendingState): string {
 			return "Could not sync";
 		case "unsent":
 			return `${state.changes.toLocaleString()} ${state.changes === 1 ? "change" : "changes"} waiting to be sent`;
-		case "waiting":
-			return "Waiting for you";
 		case "sent":
 			return "Everything is sent";
 	}
@@ -74,7 +71,6 @@ function SendingGroup() {
 	const home = useLibraryHome();
 	const status = useLibrarySyncStatus();
 	const unsentRead = useUnsentChanges();
-	const waiting = useWaitingCount() ?? 0;
 	const { start, state: syncNow, pending, error, reset } = useSyncNow();
 	const done = syncNow.phase === "done";
 	useEffect(() => {
@@ -92,7 +88,7 @@ function SendingGroup() {
 				placeholder={<SendingPlaceholder />}
 			>
 				{(_, { last, hold }, unsent) => {
-					const state = sendingState({ syncing: pending, unsent, last, waiting });
+					const state = sendingState({ syncing: pending, unsent, last });
 					const { icon, className } = STATE_ICON[state.kind];
 					return (
 						<div className={cn(PAGE_SIDES, "space-y-4 py-4")}>
