@@ -1,0 +1,77 @@
+# Performance mode
+
+Two decks and a mixer for DJing from the library with a Pioneer DDJ-400. Computers only: the
+iPhone's commands answer "Performance mode needs a computer".
+
+## How it fits together
+
+- **Engine** (`perform/engine.rs` and the DSP files): takes `Control`s, plays two decks into a
+  master and a headphone buffer, and says how it stands in a `Snapshot`.
+- **Sound card** (`perform/output.rs`, `perform/callback.rs`): the controller's own card when it is
+  plugged in, else the computer's. Four channels when the card has them (master on 1-2,
+  headphones on 3-4), else two (master only). The card's thread owns the engine. It takes
+  controls and songs from a bounded line, hands a snapshot over about 30 times a second, and sends
+  replaced songs back so they are freed elsewhere. It never allocates, locks or waits.
+- **Controller** (`perform/midi.rs`, `perform/midi/pioneer.rs`, `perform/midi/ports.rs`): the ports
+  are found by name ("DDJ-400", "DDJ-FLX4") and listed again every 1.5 s, because MIDI says
+  nothing when a controller is plugged in or out. The input is opened before the greeting is
+  sent, because the controller answers with its knob positions at once. On macOS a thread of its
+  own runs the loop CoreMIDI updates the port list with; without it, a controller plugged in
+  after Perform opened is never seen. The lights follow each snapshot: only what changed is sent,
+  and everything is sent once on connect.
+- **Session** (`perform/session.rs`, `perform/runtime.rs`, `perform/library.rs`): knows which
+  library song is on each deck. When a snapshot shows a hot cue set, moved or cleared, it writes it
+  through `libsync::cues::edit`, the same call the grid editor's save makes. It writes nothing
+  until a snapshot of that load shows the hot cues the deck was loaded with, so an engine that
+  dropped them cannot clear the library's. When the sound card goes away, the session opens the
+  computer's own card. A new engine is then put back as the old one stood: songs, positions, hot
+  cues, every knob and switch.
+- **Commands** (`perform/commands.rs`): `perform_start`, `perform_stop`, `perform_control`,
+  `perform_load { deck, trackId }`, and the events `perform-state` and `perform-browse`.
+
+## The MIDI numbers
+
+From Mixxx's mappings (`res/controllers/Pioneer-DDJ-400.midi.xml`,
+`Pioneer-DDJ-400-script.js` and the DDJ-FLX4's). Pioneer's own "DDJ-400 MIDI message list" could
+not be fetched. These are inferred, not read from a primary source:
+
+- The tempo slider sends 0 at its top end, marked "−", so 1 is its "+" end and the fastest.
+  This follows from Mixxx's script and Pioneer's layout.
+- SHIFT with the browse knob sends control 0x64. Mixxx maps this only for the DDJ-FLX4.
+- SHIFT with LOOP IN (0x4C) makes a 4-beat loop. Mixxx uses it to adjust the loop's start.
+  The hardware's own 4-beat loop is a long press, which no message marks.
+- SHIFT with BEAT SYNC (0x60) is key lock. Mixxx uses it to change the tempo range.
+
+The DDJ-FLX4 shares the DDJ-400's numbers, with two differences. It needs a keep-alive SysEx
+every 200 ms. Its effect channel switch sends on and off per deck. **It has never been tried on
+the hardware.**
+
+## Trying it without a controller
+
+`src-tauri/examples/fake_ddj400.rs` is a made-up DDJ-400 on virtual MIDI ports (macOS and Linux).
+It runs a short set against the running app and checks every light it gets back.
+
+1. `bun run tauri dev`, then open Perform.
+2. In another terminal: `cargo run --manifest-path src-tauri/Cargo.toml --example fake_ddj400`.
+   Add `-- --hold` to keep both decks playing afterwards with the crossfader moving, or
+   `-- --flx4` to act as a DDJ-FLX4.
+
+Each step prints `ok` or `FAIL`. The hot cue it sets on deck two is cleared again before it ends.
+It still goes through the cue log, so it shows in that song's History.
+
+## Tests
+
+- `cargo test --manifest-path src-tauri/Cargo.toml perform::` runs the following, with no
+  devices:
+  - every mapped message and every light, as tables;
+  - a whole set played by the in-process fake through the mapping, the engine and back to its
+    lights (`set_tests.rs`);
+  - the sound card's thread;
+  - hot cues kept in the library;
+  - the state the page gets.
+- `cargo test --manifest-path src-tauri/Cargo.toml perform::runtime -- --ignored --test-threads 1`
+  uses real virtual MIDI ports and the sound card. Build the example first with
+  `cargo build --example fake_ddj400`. These tests:
+  - play a quiet tone for about a second;
+  - unplug the fake and plug it back in;
+  - run the example's whole script against a session.

@@ -37,7 +37,7 @@ as they play. Set `MANPLAY_PCM=1` to use that path on a Mac too.
 
 Builds on x86_64 (work in progress, see `docs/plans/linux-build.md`). To develop there, install
 Rust, Node 22 + Bun and, on Debian or Ubuntu, `libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev
-patchelf build-essential`; to hear AAC and ALAC, `gstreamer1.0-libav`. Then
+libasound2-dev patchelf build-essential`; to hear AAC and ALAC, `gstreamer1.0-libav`. Then
 `bun install && bun run tauri dev`.
 
 Differences from macOS: the webview plays nothing from the app's own URL schemes, so the player

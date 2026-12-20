@@ -8934,7 +8934,11 @@ pub fn run() {
             import_scan,
             import_cached,
             import_preview,
-            import_run
+            import_run,
+            perform::commands::perform_start,
+            perform::commands::perform_stop,
+            perform::commands::perform_control,
+            perform::commands::perform_load
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
