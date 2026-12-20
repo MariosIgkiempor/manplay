@@ -4,9 +4,9 @@ import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useStat
 import { Launching } from "#/components/phone/launch-mark.tsx";
 import { BackButton } from "#/components/phone/phone-buttons.tsx";
 import { PhoneDetail } from "#/components/phone/phone-detail.tsx";
+import { PhoneMenuSheet } from "#/components/phone/phone-menu-sheet.tsx";
 import { PhonePlayer } from "#/components/phone/phone-player.tsx";
 import { PhoneSetup } from "#/components/phone/phone-setup.tsx";
-import { PhoneSongSheet } from "#/components/phone/phone-song-sheet.tsx";
 import { PhoneUndo } from "#/components/phone/phone-undo.tsx";
 import { useCurrentTrack } from "#/components/player-bar.tsx";
 import { useDetail } from "#/context/detail-context.ts";
@@ -233,7 +233,7 @@ export function PhoneShell({ children }: { children: ReactNode }) {
 						</div>
 					)}
 				</div>
-				<PhoneSongSheet />
+				<PhoneMenuSheet />
 			</PhoneNavContext.Provider>
 		</SplitSlotContext.Provider>
 	);

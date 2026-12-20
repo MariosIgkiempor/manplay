@@ -10,6 +10,8 @@ import type { ReactNode } from "react";
 import { Button } from "#/components/ui/button.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
 import { menuItem, popup } from "#/lib/menu-styles.ts";
+import { openPhoneMenu } from "#/lib/phone-menu.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** One row of a header's `⋯` menu. With `checked` it is an on/off option. */
@@ -47,7 +49,7 @@ function shown(entries: readonly HeaderMenuEntry[]): (HeaderMenuItem | "separato
 
 /**
  * The `⋯` button at the end of a page header's buttons: everything but the page's main action.
- * Renders nothing when no entry is shown.
+ * Renders nothing when no entry is shown. On a phone the rows rise in the menu sheet.
  */
 export function HeaderMenu({
 	entries,
@@ -58,17 +60,27 @@ export function HeaderMenu({
 	label?: string;
 	size?: "default" | "sm";
 }) {
+	const phone = usePhoneLayout();
 	const rows = shown(entries);
 	if (rows.length === 0) {
 		return null;
 	}
+	const button = { variant: "outline", size: size === "sm" ? "icon-sm" : "icon" } as const;
+	if (phone) {
+		return (
+			<Button
+				{...button}
+				aria-label={label}
+				aria-haspopup="menu"
+				onClick={() => openPhoneMenu({ kind: "entries", name: label, entries: rows })}
+			>
+				<Ellipsis />
+			</Button>
+		);
+	}
 	return (
 		<MenuRoot>
-			<MenuTrigger
-				render={
-					<Button variant="outline" size={size === "sm" ? "icon-sm" : "icon"} aria-label={label} />
-				}
-			>
+			<MenuTrigger render={<Button {...button} aria-label={label} />}>
 				<Ellipsis />
 			</MenuTrigger>
 			<MenuPopup sideOffset={6} align="end" className={popup}>

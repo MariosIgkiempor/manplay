@@ -32,6 +32,8 @@ const PRESSABLE =
 	"button, a, [data-row-path], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=row], [role=treeitem], [role=tab], li";
 /** Inside one of these the press picks from a list another control opened. */
 const OPENED_LIST = "[role=menu], [role=listbox]";
+/** On the phone's sheets: like a menu, what is pressed in one is about what opened it. */
+export const MENU_SHEET_ATTRIBUTE = "data-menu-sheet";
 /** An item in a list, which a destructive answer takes away. */
 const ITEM = "a, li, [data-row-path], [role=row], [role=treeitem], [role=option]";
 /** A selected row inside a focused list: what a keyboard shortcut acts on. */
@@ -128,6 +130,9 @@ function keyAnchor(focused: Element | null, at: number): ActionAnchor | null {
  * ⋯ button), since the menu is gone by the time the question shows.
  */
 function insideOpenedList(target: EventTarget | null): boolean {
+	if (target instanceof Element && target.closest(`[${MENU_SHEET_ATTRIBUTE}]`) !== null) {
+		return true;
+	}
 	const list = target instanceof Element ? target.closest(OPENED_LIST) : null;
 	if (list === null) {
 		return false;
@@ -154,10 +159,16 @@ function keyOrigin(focused: Element | null, at: number): ActionOrigin | null {
 	return anchorable(box) ? { element: focused, box, at } : null;
 }
 
+/** Whether the last press was in a menu or a list, which is gone by the time a question shows. */
+let throughMenu = false;
+
+export const actedThroughMenu = (): boolean => throughMenu;
+
 /** Starts noting where the user acts. Returns the function that stops it. */
 export function trackActionAnchors(): () => void {
 	const onPress = (event: PointerEvent | MouseEvent) => {
-		if (insideOpenedList(event.target)) {
+		throughMenu = insideOpenedList(event.target);
+		if (throughMenu) {
 			return;
 		}
 		const pressedOn = event.target instanceof Element ? event.target : null;
@@ -169,7 +180,11 @@ export function trackActionAnchors(): () => void {
 		lastOrigin = { element: pressed, box: pressed ? boxOf(pressed) : last.box, at: last.at };
 	};
 	const onKey = (event: KeyboardEvent) => {
-		if (event.repeat || insideOpenedList(event.target)) {
+		if (event.repeat) {
+			return;
+		}
+		throughMenu = insideOpenedList(event.target);
+		if (throughMenu) {
 			return;
 		}
 		const at = performance.now();
