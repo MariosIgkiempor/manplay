@@ -89,6 +89,7 @@ function PlaylistPage() {
 		<Screen
 			header={
 				<CollectionHeader
+					what="playlist"
 					sort={<HeaderSongSort songs={list.length} sort={sort} />}
 					title={title}
 					meta={

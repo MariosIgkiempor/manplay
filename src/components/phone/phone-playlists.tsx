@@ -1,13 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { CircleArrowDown, ListMusic, Plus, Sparkles } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ScopeMark } from "#/components/item-sharing.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import type { MenuEntry } from "#/components/menu.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { Cover } from "#/components/page-header.tsx";
 import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
-import { type NameAsk, NameSheet, nonBlankName } from "#/components/phone/name-sheet.tsx";
 import { RoundButton } from "#/components/phone/phone-buttons.tsx";
 import { HiddenRow, PhoneListRow, PhoneListSection } from "#/components/phone/phone-list.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -16,6 +15,7 @@ import { duration } from "#/lib/format.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
+import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { describeRules } from "#/lib/smart-rules.ts";
 import { shareablePlaylist, usePlaylistMenu } from "#/lib/use-playlist-menu.tsx";
@@ -80,10 +80,9 @@ function SmartRow({
 
 /** The phone's Playlists tab: every playlist, then every smart one. */
 export function PhonePlaylists() {
-	const [asking, setAsking] = useState<NameAsk | null>(null);
 	const playlists = usePlaylistMenu({
 		onRename: (p) =>
-			setAsking({
+			askName({
 				title: "Rename playlist",
 				initial: p.name,
 				parse: nonBlankName,
@@ -92,7 +91,7 @@ export function PhonePlaylists() {
 	});
 	const smart = useSmartPlaylistMenu({
 		onRename: (p) =>
-			setAsking({
+			askName({
 				title: "Rename smart playlist",
 				initial: p.name,
 				parse: nonBlankName,
@@ -101,7 +100,7 @@ export function PhonePlaylists() {
 	});
 	const createSmart = useCreateSmartPlaylist();
 	const nameNew = () =>
-		setAsking({ title: "New playlist", parse: nonBlankName, onName: playlists.create });
+		askName({ title: "New playlist", parse: nonBlankName, onName: playlists.create });
 	const error = playlists.error ?? smart.error ?? createSmart.error;
 	const list = useListMotion();
 	return (
@@ -185,7 +184,6 @@ export function PhonePlaylists() {
 					);
 				}}
 			</Loaded>
-			<NameSheet ask={asking} onClose={() => setAsking(null)} />
 			{playlists.dialogs}
 			{smart.dialogs}
 		</Page>

@@ -110,3 +110,9 @@ export function flattenTagTree(
 	walk(buildTagTree(tags), "", 0);
 	return out;
 }
+
+/** A tag's own name as typed, or null for one that cannot be used. */
+export const parseTagLeaf = (v: string) => {
+	const t = v.trim();
+	return t === "" || t.includes(TAG_SEP) ? null : t;
+};

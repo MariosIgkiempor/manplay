@@ -181,15 +181,16 @@ function PhonePanelHeader({
 					</div>
 					{actions}
 				</div>
-				<button
-					type="button"
-					aria-label="Play"
-					disabled={tracks.length === 0}
-					onClick={() => player.play(tracks, 0)}
-					className="press-squash grid size-11 shrink-0 place-items-center self-end rounded-full bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50 [&_svg]:size-5"
-				>
-					<Play aria-hidden="true" fill="currentColor" strokeWidth={0} />
-				</button>
+				{tracks.length > 0 && (
+					<button
+						type="button"
+						aria-label="Play"
+						onClick={() => player.play(tracks, 0)}
+						className="press-squash grid size-11 shrink-0 place-items-center self-end rounded-full bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-5"
+					>
+						<Play aria-hidden="true" fill="currentColor" strokeWidth={0} />
+					</button>
+				)}
 			</div>
 			{tabs && <div className={cn("mt-3", PHONE_SEGMENTS)}>{tabs}</div>}
 		</header>

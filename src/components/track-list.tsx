@@ -59,6 +59,7 @@ import { camelot, formatBpm, keyName, normalizeKey } from "#/lib/musical-key.ts"
 import { isOnDevice } from "#/lib/on-device.ts";
 import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-layout.ts";
 import { paintHandlers, useBrush, useInStroke } from "#/lib/paint-mode.ts";
+import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { setPhonePlayer } from "#/lib/phone-player-open.ts";
 import { useDevice, useTracks } from "#/lib/queries.ts";
 import { parseBpm } from "#/lib/track-fields.ts";
@@ -695,12 +696,21 @@ function KeptMark({ track }: { track: Track }) {
  * Inline rename of a song's title, from its key on the row or the right-click menu. The list runs
  * the other keys (`useListKeys`).
  */
-function useRename(canRename: boolean) {
+function useRename(track: Track, onEdit: Props["onEdit"]) {
 	const [active, setActive] = useState(false);
-	const start = () => setActive(true);
+	const phone = usePhoneLayout();
+	const start = () =>
+		phone
+			? askName({
+					title: "Rename song",
+					initial: track.title,
+					parse: nonBlankName,
+					onName: (title) => onEdit?.(track, "title", title),
+				})
+			: setActive(true);
 	const onKeyDown = (e: KeyboardEvent) => {
 		const asked = shortcutFor(e.nativeEvent, "list")?.id === "listRename";
-		if (canRename && asked && !typingKey(e.nativeEvent)) {
+		if (onEdit && asked && !typingKey(e.nativeEvent)) {
 			e.preventDefault();
 			start();
 		}
@@ -889,7 +899,7 @@ function TrackRow({
 	const isCurrent = player.current?.id === track.id;
 	const isSelected = selection?.selected.has(track.id) ?? false;
 	const canRename = onEdit !== undefined;
-	const rename = useRename(canRename);
+	const rename = useRename(track, onEdit);
 	const { touch, phone } = layout;
 	const onTap = useRowTap(track, { touch, choosing, selection, onPlay });
 	const openSong = () => go({ kind: "song", trackId: track.id, list: order ?? undefined });

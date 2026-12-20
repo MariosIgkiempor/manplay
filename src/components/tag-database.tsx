@@ -47,10 +47,11 @@ import { duration } from "#/lib/format.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-layout.ts";
+import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useTagDatabaseOps, useTracks } from "#/lib/queries.ts";
 import { type ListSort, VALUE_SORTS, type ValueSort } from "#/lib/sorting.ts";
 import { songsByValue, songsWithValue, VALUE_FIELDS, type ValueField } from "#/lib/track-fields.ts";
-import { useTouch } from "#/lib/use-phone-layout.ts";
+import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
 import { useProgressive } from "#/lib/use-progressive.ts";
 import { cn } from "#/lib/utils.ts";
 import { FIGURE } from "#/lib/vinyl.ts";
@@ -198,6 +199,7 @@ function sorted(items: Item[], sort: ListSort<ValueSort>): Item[] {
 export function TagDatabase() {
 	const detail = useDetail();
 	const player = usePlayer();
+	const phone = usePhoneLayout();
 	const tracks = useTracks();
 	const all = useAllItems();
 	const [source, setSource] = useState<ValueField>("artist");
@@ -417,7 +419,15 @@ export function TagDatabase() {
 										label: "Rename",
 										icon: <Pencil />,
 										disabled: busy,
-										onSelect: () => setEditing(item.value),
+										onSelect: () =>
+											phone
+												? askName({
+														title: "Rename",
+														initial: item.value,
+														parse: nonBlankName,
+														onName: (to) => rename(item, to),
+													})
+												: setEditing(item.value),
 									},
 									{
 										label: "Delete…",

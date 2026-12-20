@@ -234,6 +234,7 @@ function TagPage() {
 		<Screen
 			header={
 				<CollectionHeader
+					what="tag"
 					sort={<HeaderSongSort songs={tagged.length} sort={sort} />}
 					{...(phone ? phoneHeader : desktopHeader)}
 					title={tagLeaf(name)}

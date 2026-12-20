@@ -68,6 +68,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 		<Screen
 			header={
 				<CollectionHeader
+					what="smart playlist"
 					sort={<HeaderSongSort songs={songs.length} sort={sort} />}
 					title={playlist.name}
 					meta={

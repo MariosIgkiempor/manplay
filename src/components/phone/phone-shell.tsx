@@ -12,6 +12,7 @@ import {
 } from "react";
 import { CommitWatch } from "#/components/phone/commit-watch.tsx";
 import { Launching } from "#/components/phone/launch-mark.tsx";
+import { NameSheet } from "#/components/phone/name-sheet.tsx";
 import { PhoneDetail } from "#/components/phone/phone-detail.tsx";
 import { PhoneMenuSheet } from "#/components/phone/phone-menu-sheet.tsx";
 import { PhonePlayer } from "#/components/phone/phone-player.tsx";
@@ -234,6 +235,7 @@ export function PhoneShell({ children }: { children: ReactNode }) {
 					)}
 				</div>
 				<PhoneMenuSheet />
+				<NameSheet />
 			</DrawnRowsContext.Provider>
 		</SplitSlotContext.Provider>
 	);

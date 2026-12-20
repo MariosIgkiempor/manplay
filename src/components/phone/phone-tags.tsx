@@ -1,18 +1,18 @@
 import { Plus, Tag as TagMark } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ScopeMark } from "#/components/item-sharing.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import type { MenuEntry } from "#/components/menu.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
-import { type NameAsk, NameSheet } from "#/components/phone/name-sheet.tsx";
 import { RoundButton } from "#/components/phone/phone-buttons.tsx";
 import { HiddenRow, PhoneListRow, PhoneListSection } from "#/components/phone/phone-list.tsx";
 import { TagIconGlyph, useTagIcons } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
-import { buildTagTree, type TagNode } from "#/lib/tag-tree.ts";
-import { parseTagLeaf, useTagMenu } from "#/lib/use-tag-menu.tsx";
+import { askName } from "#/lib/phone-name.ts";
+import { buildTagTree, parseTagLeaf, type TagNode } from "#/lib/tag-tree.ts";
+import { useTagMenu } from "#/lib/use-tag-menu.tsx";
 
 /** A tag's icon on a tile, or the mark every tag shares. */
 export function TagTile({ name }: { name: string }) {
@@ -26,14 +26,13 @@ export function TagTile({ name }: { name: string }) {
 
 /**
  * What a phone does with tags wherever it shows them, the Tags tab and a tag's own page: the rows
- * of a tag's menu, with a new subtag, and the sheet that asks for a name. Render `sheets` once.
+ * of a tag's menu, with a new subtag, and asking for a name. Render `dialogs` once.
  */
 export function usePhoneTagMenu() {
-	const [asking, setAsking] = useState<NameAsk | null>(null);
 	const menu = useTagMenu({
 		paints: false,
 		onRename: (n) =>
-			setAsking({
+			askName({
 				title: "Rename tag",
 				initial: n.label,
 				parse: parseTagLeaf,
@@ -41,7 +40,7 @@ export function usePhoneTagMenu() {
 			}),
 	});
 	const nameNew = (parent?: TagNode) =>
-		setAsking({
+		askName({
 			title: parent ? `New tag in ${parent.label}` : "New tag",
 			parse: parseTagLeaf,
 			onName: (leaf, scope) => menu.create(leaf, scope, parent?.name),
@@ -57,12 +56,6 @@ export function usePhoneTagMenu() {
 			...rest,
 		];
 	};
-	const sheets: ReactNode = (
-		<>
-			<NameSheet ask={asking} onClose={() => setAsking(null)} />
-			{menu.dialogs}
-		</>
-	);
 	return {
 		tags: menu.tags,
 		error: menu.error,
@@ -70,7 +63,7 @@ export function usePhoneTagMenu() {
 		counted,
 		entries,
 		nameNew,
-		sheets,
+		dialogs: menu.dialogs,
 	};
 }
 
@@ -137,7 +130,7 @@ export function PhoneTags() {
 					);
 				}}
 			</Loaded>
-			{menu.sheets}
+			{menu.dialogs}
 		</Page>
 	);
 }

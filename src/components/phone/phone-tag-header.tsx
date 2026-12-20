@@ -121,7 +121,7 @@ export function usePhoneTagHeader({
 		sheets: (
 			<>
 				{menu.error != null && <ErrorLine className="px-4 py-3">{String(menu.error)}</ErrorLine>}
-				{menu.sheets}
+				{menu.dialogs}
 				{tag && (
 					<BottomSheet open={choosingIcon} label="Icon" onClose={() => setChoosingIcon(false)}>
 						<SheetHead title="Icon">Shown in place of the name.</SheetHead>

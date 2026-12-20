@@ -4,24 +4,15 @@ import { ErrorLine } from "#/components/page.tsx";
 import { BottomSheet, SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
-import type { Scope } from "#/lib/api.ts";
+import { closeNameSheet, type NameAsk, useNameAsk } from "#/lib/phone-name.ts";
 import { useNewItemScope } from "#/lib/use-item-sharing.tsx";
 
-/** A name a phone asks for: for a new playlist or tag, or another one for an old. */
-export interface NameAsk {
-	title: string;
-	/** The name it has now; none for something new. */
-	initial?: string;
-	/** Cleans the typed name; null when it cannot be used. */
-	parse: (raw: string) => string | null;
-	/** `scope` is who gets something new, when the person chose. */
-	onName: (name: string, scope: Scope | undefined) => unknown;
-}
-
-export const nonBlankName = (raw: string) => raw.trim() || null;
-
-/** Asks for a name in a sheet at the foot of the screen, with the keyboard up as it opens. */
-export function NameSheet({ ask, onClose }: { ask: NameAsk | null; onClose: () => void }) {
+/**
+ * The phone's one way to name something, new or old: a sheet at the foot of the screen, with the
+ * keyboard up as it opens. `askName` opens it.
+ */
+export function NameSheet() {
+	const ask = useNameAsk();
 	// While it sinks away it keeps showing what it held.
 	const [kept, setKept] = useState<{ ask: NameAsk; opening: number } | null>(null);
 	if (ask !== null && ask !== kept?.ask) {
@@ -31,8 +22,8 @@ export function NameSheet({ ask, onClose }: { ask: NameAsk | null; onClose: () =
 		return null;
 	}
 	return (
-		<BottomSheet open={ask !== null} label={kept.ask.title} onClose={onClose}>
-			<NameForm key={kept.opening} ask={kept.ask} open={ask !== null} onDone={onClose} />
+		<BottomSheet open={ask !== null} label={kept.ask.title} onClose={closeNameSheet}>
+			<NameForm key={kept.opening} ask={kept.ask} open={ask !== null} onDone={closeNameSheet} />
 		</BottomSheet>
 	);
 }
@@ -90,7 +81,11 @@ function NameForm({ ask, open, onDone }: { ask: NameAsk; open: boolean; onDone: 
 						}}
 						className="h-11 flex-1"
 					/>
-					<Button type="submit" className="h-11 px-5" disabled={busy || name.trim() === ""}>
+					<Button
+						type="submit"
+						className="h-11 px-5"
+						disabled={busy || (!ask.mayBeBlank && name.trim() === "")}
+					>
 						{isNew ? "Create" : "Save"}
 					</Button>
 				</div>

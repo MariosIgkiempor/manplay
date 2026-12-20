@@ -39,13 +39,13 @@ import {
 	usbEditPlaylists,
 } from "#/lib/api.ts";
 import { foldText } from "#/lib/compare-text.ts";
-
 import { duration } from "#/lib/format.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
+import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { freeName, moveTargets, playlistTree, usbAsTracks, within } from "#/lib/usb-library.ts";
-import { useTouch } from "#/lib/use-phone-layout.ts";
+import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 type View = { kind: "all" } | { kind: "playlist"; id: number };
@@ -88,6 +88,22 @@ function usePlaylistEdits({
 	const [renaming, setRenaming] = useState<number | null>(null);
 	const [deleting, setDeleting] = useState<UsbPlaylist | null>(null);
 	const edit = useUsbEdit(mount);
+	const phone = usePhoneLayout();
+	const onRenamed = ({ id }: Pick<UsbPlaylist, "id">, name: string | null) => {
+		setRenaming(null);
+		if (name !== null) {
+			edit.mutate({ kind: "rename", id, name });
+		}
+	};
+	const startRename = (id: number, name: string, isFolder: boolean) =>
+		phone
+			? askName({
+					title: isFolder ? "Rename folder" : "Rename playlist",
+					initial: name,
+					parse: nonBlankName,
+					onName: (to) => onRenamed({ id }, to === name ? null : to),
+				})
+			: setRenaming(id);
 	const create = (parentId: number, folder: boolean) => {
 		const name = freeName(library.playlists, parentId, folder ? "New folder" : "New playlist");
 		edit.mutate(
@@ -95,7 +111,7 @@ function usePlaylistEdits({
 			{
 				onSuccess: ({ created }) => {
 					if (created !== null) {
-						setRenaming(created);
+						startRename(created, name, folder);
 						if (!folder) {
 							onCreated?.(created);
 						}
@@ -108,15 +124,9 @@ function usePlaylistEdits({
 		editable: editable && !edit.isPending,
 		library,
 		create,
-		rename: (p) => setRenaming(p.id),
+		rename: (p) => startRename(p.id, p.name, p.isFolder),
 		move: (p, parentId) => edit.mutate({ kind: "move", id: p.id, parentId }),
 		remove: setDeleting,
-	};
-	const onRenamed = (p: UsbPlaylist, name: string | null) => {
-		setRenaming(null);
-		if (name !== null) {
-			edit.mutate({ kind: "rename", id: p.id, name });
-		}
 	};
 	const question = deleting && (
 		<DeleteConfirm
@@ -205,7 +215,7 @@ export function UsbBrowser({
 					<SongsView
 						mount={mount}
 						songs={tracks}
-						title={playlist?.name ?? "All tracks"}
+						title={playlist?.name ?? "All songs"}
 						isPlaylist={playlist !== undefined}
 						query={query}
 						onRemove={
@@ -344,7 +354,7 @@ function PlaylistNav({
 				active={view.kind === "all"}
 				onClick={() => onView({ kind: "all" })}
 				icon={<Music />}
-				label="All tracks"
+				label="All songs"
 				count={library.tracks.length}
 				depth={0}
 			/>
@@ -745,6 +755,7 @@ export function PhoneDriveSongs({
 			header={
 				playlist && editable ? (
 					<CollectionHeader
+						what="playlist"
 						title={playlist.name}
 						meta={figures}
 						sort={search}

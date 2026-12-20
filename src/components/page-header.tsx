@@ -14,6 +14,8 @@ import { groupAlbums } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
 import { type ExportNameProp, exportNameMenuLabel } from "#/lib/export-name.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
+import { askName, nonBlankName } from "#/lib/phone-name.ts";
+import { parseTagLeaf } from "#/lib/tag-tree.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
@@ -487,6 +489,8 @@ function PhoneHeader({
 interface CollectionProps {
 	/** Where this is, e.g. a tag's parents; none for a playlist. */
 	kind?: ReactNode;
+	/** What it is, as a question about it names it. */
+	what: "playlist" | "smart playlist" | "tag";
 	title: string;
 	/** Text the rename field starts with; defaults to the title. */
 	renameFrom?: string;
@@ -510,6 +514,7 @@ interface CollectionProps {
 
 /** Header of a playlist or tag page: covers, name, figures, Play, and Rename / Delete under ⋯. */
 export function CollectionHeader({
+	what,
 	kind,
 	title,
 	renameFrom,
@@ -525,6 +530,7 @@ export function CollectionHeader({
 	exportName,
 }: CollectionProps) {
 	const player = usePlayer();
+	const phone = usePhoneLayout();
 	const [editing, setEditing] = useState(false);
 	const [editingExport, setEditingExport] = useState(false);
 	usePageEdit(exportName?.item ?? null, "export-name", () => setEditingExport(true));
@@ -568,15 +574,25 @@ export function CollectionHeader({
 			actions={
 				<>
 					{sort}
-					<Button disabled={tracks.length === 0} onClick={() => player.play(tracks, 0)}>
-						<Play /> Play
-					</Button>
+					{!(phone && tracks.length === 0) && (
+						<Button disabled={tracks.length === 0} onClick={() => player.play(tracks, 0)}>
+							<Play /> Play
+						</Button>
+					)}
 					<HeaderMenu
 						entries={[
 							{
 								label: "Rename",
 								icon: <Pencil />,
-								onSelect: () => setEditing(true),
+								onSelect: () =>
+									phone
+										? askName({
+												title: `Rename ${what}`,
+												initial: renameFrom ?? title,
+												parse: what === "tag" ? parseTagLeaf : nonBlankName,
+												onName: onRename,
+											})
+										: setEditing(true),
 								disabled: editing,
 							},
 							exportName !== undefined && {

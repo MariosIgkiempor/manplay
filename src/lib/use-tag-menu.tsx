@@ -151,12 +151,6 @@ function useOneOfToggle() {
 	return { toggle, error };
 }
 
-/** A tag's own name as typed, or null for one that cannot be used. */
-export const parseTagLeaf = (v: string) => {
-	const t = v.trim();
-	return t === "" || t.includes(TAG_SEP) ? null : t;
-};
-
 /**
  * The library's tags and what can be done to each, for every list of them: the sidebar's tree,
  * the phone's Tags tab and a tag's own page there. The list names a tag its own way, so Rename

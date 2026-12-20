@@ -6,8 +6,10 @@ import { type MenuEntry, MenuItems, MenuLabel } from "#/components/menu.tsx";
 import { ContextMenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
 import { CUE_COLORS, type Cue, PAD_LETTERS, stamp } from "#/lib/cues.ts";
 import { popup } from "#/lib/menu-styles.ts";
+import { askName } from "#/lib/phone-name.ts";
 import type { ShortcutId } from "#/lib/shortcuts.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { keyHint, useShortcutLabel } from "#/lib/use-shortcuts.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -117,7 +119,18 @@ function SetPad({
 	strip?: boolean;
 }) {
 	const [renaming, setRenaming] = useState(false);
+	const phone = usePhoneLayout();
 	const letter = PAD_LETTERS[slot] ?? "";
+	const startRenaming = () =>
+		phone
+			? askName({
+					title: `Name hot cue ${letter}`,
+					initial: cue.name,
+					mayBeBlank: true,
+					parse: (v) => v.trim(),
+					onName: (name) => actions.onChange(slot, { name }),
+				})
+			: setRenaming(true);
 	const padKey = keyHint(useShortcutLabel(padShortcut(slot)));
 	const color = cue.color || CUE_COLORS[0].hex;
 	return (
@@ -183,7 +196,7 @@ function SetPad({
 			</MenuContextTrigger>
 			<ContextMenuPopup className={popup} finalFocus="none">
 				<MenuLabel>Hot cue {letter}</MenuLabel>
-				<MenuItems items={padMenu(cue, slot, actions, () => setRenaming(true))} />
+				<MenuItems items={padMenu(cue, slot, actions, startRenaming)} />
 			</ContextMenuPopup>
 		</MenuRoot>
 	);

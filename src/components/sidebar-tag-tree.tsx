@@ -31,12 +31,12 @@ import {
 	rowsShown,
 	subtagRows,
 } from "#/lib/sidebar-hold.ts";
-import { buildTagTree, type TagNode } from "#/lib/tag-tree.ts";
+import { buildTagTree, parseTagLeaf, type TagNode } from "#/lib/tag-tree.ts";
 import { useNewItemScope } from "#/lib/use-item-sharing.tsx";
 import { unfoldOnRest } from "#/lib/use-ordered-list.ts";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
 import { tagKey, useTagDrops } from "#/lib/use-tag-drops.ts";
-import { parseTagLeaf, useTagMenu } from "#/lib/use-tag-menu.tsx";
+import { useTagMenu } from "#/lib/use-tag-menu.tsx";
 import { cn } from "#/lib/utils.ts";
 
 const OPEN_KEY = "manplay.sidebar.openTags";
