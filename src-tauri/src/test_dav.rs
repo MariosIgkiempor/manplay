@@ -10,7 +10,7 @@
 //! `MANPLAY_DAV_BASE` set to [`TestDav::base`].
 #![allow(clippy::expect_used)] // tests: panicking is the failure mode
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -455,9 +455,14 @@ fn reason(status: u16) -> &'static str {
 /// Answers every request a client sends on one connection, until it closes it or the server is
 /// dropped. A connection for each request would use up a Windows machine's ports (about 16,000,
 /// each held for minutes after it closes) part way through the tests.
+///
+/// An answer leaves in one piece and at once. Written a line at a time into a socket that waits
+/// to fill a packet, each answer after the first on a connection is held about 40 ms on Linux,
+/// until the client acknowledges the line before, and the tests make many thousands of requests.
 fn answer_all(serving: &Weak<Shared>, stream: TcpStream) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
-    let mut out = stream;
+    stream.set_nodelay(true)?;
+    let mut out = BufWriter::new(stream);
     while let Some(request) = read_request(&mut reader)? {
         let Some(shared) = serving.upgrade() else {
             break;
@@ -467,7 +472,7 @@ fn answer_all(serving: &Weak<Shared>, stream: TcpStream) -> std::io::Result<()> 
     Ok(())
 }
 
-fn answer(shared: &Shared, request: &Request, out: &mut TcpStream) -> std::io::Result<()> {
+fn answer(shared: &Shared, request: &Request, out: &mut impl Write) -> std::io::Result<()> {
     let seen = shared.seen.fetch_add(1, Ordering::SeqCst) + 1;
     let rules: Vec<Rule> = shared
         .rules
