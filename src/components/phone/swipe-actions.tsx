@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } f
 import type { MenuAction, MenuEntry } from "#/components/menu.tsx";
 import { feel } from "#/lib/haptics.ts";
 import { reducedMotion, TRAVEL_MOTION } from "#/lib/motion.ts";
+import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
 import { draggedTo, follow, useTouchSwipe } from "#/lib/use-touch-swipe.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -49,6 +50,21 @@ function draw(actions: HTMLElement | null, shown: boolean) {
 	if (actions) {
 		actions.style.opacity = shown ? "1" : "0";
 	}
+}
+
+const SWIPE_ROW_ATTRIBUTE = "data-swipe-row";
+const CONTROL = "a, button, input, textarea, [role=tab]";
+
+/**
+ * Whether a touch away from an open row is for something outside the list (a bar, a tab, the small
+ * player): that acts, as the row closes. On another row, or on nothing, it only closes the row.
+ */
+export function actsWhileOpen(target: EventTarget | null, row: Element): boolean {
+	if (!(target instanceof Element) || target.closest(`[${SWIPE_ROW_ATTRIBUTE}]`)) {
+		return false;
+	}
+	const screen = row.closest(`[${SCREEN_SCROLLER_ATTRIBUTE}]`);
+	return target.closest(CONTROL) !== null || (screen !== null && !screen.contains(target));
 }
 
 /**
@@ -157,15 +173,18 @@ function Swipeable({
 		if (!(open && el)) {
 			return;
 		}
-		// While open, a touch anywhere else closes it and does nothing more: no tap, scroll or hold.
-		// Focus leaving it closes it too.
+		// While open, a touch anywhere else closes it. In the list it does nothing more: no tap,
+		// scroll or hold. Focus leaving it closes it too.
 		const outside = (target: EventTarget | null) =>
 			!(target instanceof Node && el.contains(target));
-		const onPointer = (e: PointerEvent) => outside(e.target) && e.stopPropagation();
+		const onPointer = (e: PointerEvent) =>
+			outside(e.target) && !actsWhileOpen(e.target, el) && e.stopPropagation();
 		const onTouch = (e: TouchEvent) => {
 			if (outside(e.target)) {
-				e.preventDefault();
-				e.stopPropagation();
+				if (!actsWhileOpen(e.target, el)) {
+					e.preventDefault();
+					e.stopPropagation();
+				}
 				setOpen(false);
 			}
 		};
@@ -180,7 +199,7 @@ function Swipeable({
 		};
 	}, [open]);
 	return (
-		<div ref={area} className="relative overflow-hidden">
+		<div ref={area} className="relative overflow-hidden" {...{ [SWIPE_ROW_ATTRIBUTE]: "" }}>
 			<div ref={buttons} className="absolute inset-y-0 right-0 flex opacity-0">
 				{actions.map((action) => (
 					<button
