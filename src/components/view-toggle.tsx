@@ -33,6 +33,12 @@ export function Segmented<T extends string>({
 	className?: string;
 }) {
 	const listRef = useRef<HTMLDivElement>(null);
+	// Slides from one tab to another, not from the row's start as the page opens.
+	const opened = useRef<T | null>(value);
+	if (opened.current !== null && opened.current !== value) {
+		opened.current = null;
+	}
+	const slides = opened.current === null;
 	useEffect(() => {
 		const list = listRef.current;
 		if (!list) {
@@ -96,7 +102,12 @@ export function Segmented<T extends string>({
 						)}
 					</TabsTab>
 				))}
-				<TabsIndicator className="absolute bottom-0 left-0 h-[3px] w-(--active-tab-width) translate-x-(--active-tab-left) rounded-t-xs bg-primary transition-[translate,width] motion-pop motion-reduce:transition-none" />
+				<TabsIndicator
+					className={cn(
+						"absolute bottom-0 left-0 h-[3px] w-(--active-tab-width) translate-x-(--active-tab-left) rounded-t-xs bg-primary",
+						slides && "transition-[translate,width] motion-pop motion-reduce:transition-none",
+					)}
+				/>
 			</TabsList>
 		</Tabs>
 	);
@@ -114,6 +125,8 @@ export function SegmentedPill<T extends string>(
 			className={cn(
 				PHONE_SEGMENTS,
 				"w-full min-w-0 [&_[data-slot=tabs-tab]]:min-h-10 [&_[data-slot=tabs-tab]]:items-center",
+				// With the track's edge, 44 points to touch.
+				"[&_[data-slot=tabs-tab]]:after:absolute [&_[data-slot=tabs-tab]]:after:inset-x-0 [&_[data-slot=tabs-tab]]:after:-inset-y-0.5",
 			)}
 		>
 			<Segmented {...props} compact={false} ruled={false} />
