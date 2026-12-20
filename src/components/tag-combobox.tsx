@@ -280,7 +280,11 @@ export function TagCombobox({
 					onCopy={(e) => onCopy(e, false)}
 					onCut={(e) => onCopy(e, true)}
 					onPaste={onPaste}
-					className="h-6 pointer-coarse:h-9 min-w-6 pointer-coarse:min-w-4 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground"
+					className={cn(
+						"h-6 pointer-coarse:h-9 min-w-6 pointer-coarse:min-w-4 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground",
+						// In line with the fields that hold no chips.
+						chips.length === 0 && "pointer-coarse:px-0",
+					)}
 				/>
 			</div>
 			{open && rows.length > 0 && (
