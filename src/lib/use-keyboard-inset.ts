@@ -3,8 +3,8 @@ import { flushSync } from "react-dom";
 
 type Pixels = number;
 
-/** Less than this is not a keyboard: the bar over a hardware one, a rounding. */
-const LEAST_KEYBOARD: Pixels = 80;
+/** Less than this covers nothing: a rounding. The bar over a hardware keyboard covers more. */
+const LEAST_COVERED: Pixels = 10;
 /** How much of the window's foot the keyboard covers, on the root element for styles to use. */
 const KEYBOARD_PROPERTY = "--keyboard";
 /** Room left over a field, and under it for what it suggests. */
@@ -16,7 +16,7 @@ const FIELD_ROOM = "16px 160px";
  */
 export function keyboardInset(windowHeight: Pixels, shown: Pixels, zoom: number): Pixels {
 	const covered = Math.round(windowHeight - shown);
-	return zoom > 1.01 || covered < LEAST_KEYBOARD ? 0 : covered;
+	return zoom > 1.01 || covered < LEAST_COVERED ? 0 : covered;
 }
 
 /** Scrolls the field being typed in into the room the keyboard leaves. */

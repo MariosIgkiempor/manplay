@@ -1,8 +1,8 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ScopeSwitch } from "#/components/item-sharing.tsx";
 import { ErrorLine } from "#/components/page.tsx";
-import { BottomSheet, SheetHead } from "#/components/phone/bottom-sheet.tsx";
-import { Button } from "#/components/ui/button.tsx";
+import { BottomSheet } from "#/components/phone/bottom-sheet.tsx";
+import { BarButton } from "#/components/phone/phone-buttons.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { closeNameSheet, type NameAsk, useNameAsk } from "#/lib/phone-name.ts";
 import { useNewItemScope } from "#/lib/use-item-sharing.tsx";
@@ -59,36 +59,41 @@ function NameForm({ ask, open, onDone }: { ask: NameAsk; open: boolean; onDone: 
 	};
 	return (
 		<form onSubmit={(e) => void submit(e)}>
-			<SheetHead title={ask.title}>{ask.about}</SheetHead>
-			<div className="flex flex-col gap-3 px-5 pt-4 pb-2">
+			{/* Its buttons over the field, not under it, where the keyboard would cover them. */}
+			<div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1 px-2">
+				<BarButton onClick={onDone} className="justify-self-start">
+					Cancel
+				</BarButton>
+				<h2 className="min-w-0 truncate font-semibold text-[1.0625rem]">{ask.title}</h2>
+				<BarButton
+					type="submit"
+					strong
+					disabled={busy || (!ask.mayBeBlank && name.trim() === "")}
+					className="justify-self-end"
+				>
+					{isNew ? "Create" : "Save"}
+				</BarButton>
+			</div>
+			<div className="flex flex-col gap-3 px-5 pt-3 pb-2">
+				{ask.about && <p className="text-muted-foreground text-sm">{ask.about}</p>}
 				{ask.scoped && scope.prop && (
 					<ScopeSwitch value={scope.prop.value} onChange={scope.prop.onChange} />
 				)}
-				{/* The button beside the field, not under it, where the keyboard would cover it. */}
-				<div className="flex gap-2">
-					<Input
-						ref={input}
-						value={name}
-						disabled={busy}
-						aria-label="Name"
-						aria-invalid={error !== null || undefined}
-						placeholder={ask.placeholder ?? "Name"}
-						enterKeyHint="done"
-						autoCapitalize="sentences"
-						onChange={(e) => {
-							setName(e.target.value);
-							setError(null);
-						}}
-						className="h-11 flex-1"
-					/>
-					<Button
-						type="submit"
-						className="h-11 px-5"
-						disabled={busy || (!ask.mayBeBlank && name.trim() === "")}
-					>
-						{isNew ? "Create" : "Save"}
-					</Button>
-				</div>
+				<Input
+					ref={input}
+					value={name}
+					disabled={busy}
+					aria-label="Name"
+					aria-invalid={error !== null || undefined}
+					placeholder={ask.placeholder ?? "Name"}
+					enterKeyHint="done"
+					autoCapitalize="sentences"
+					onChange={(e) => {
+						setName(e.target.value);
+						setError(null);
+					}}
+					className="h-11"
+				/>
 				{error && <ErrorLine>{error}</ErrorLine>}
 			</div>
 		</form>

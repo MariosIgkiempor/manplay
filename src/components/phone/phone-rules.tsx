@@ -1,6 +1,7 @@
 import { Sparkles } from "lucide-react";
 import { useState } from "react";
 import { createPortal } from "react-dom";
+import { BarButton } from "#/components/phone/phone-buttons.tsx";
 import { PhoneSheet, useSheetPresence } from "#/components/phone/phone-sheet.tsx";
 import { SmartRulesEditor } from "#/components/smart-playlists.tsx";
 import { popupContainer } from "#/components/ui/popup.tsx";
@@ -53,13 +54,9 @@ export function PhoneRules({ playlist }: { playlist: SmartListing }) {
 							<h2 className="flex-1 font-semibold text-[1.0625rem]">Rules</h2>
 							{/* Why a save failed is read whole here: there is no hint to read the rest in. */}
 							<div ref={setSaveSlot} className="min-w-0 [&_.truncate]:whitespace-normal" />
-							<button
-								type="button"
-								onClick={close}
-								className="h-11 rounded-md px-3 font-semibold text-[1.0625rem] text-primary outline-none active:opacity-50 focus-visible:ring-2 focus-visible:ring-ring/60"
-							>
+							<BarButton strong onClick={close}>
 								Done
-							</button>
+							</BarButton>
 						</div>
 						<div
 							className={cn(

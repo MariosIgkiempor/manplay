@@ -1,5 +1,5 @@
 import { ChevronLeft } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { cn } from "#/lib/utils.ts";
 
 /** The way back on a phone, in a nav bar or a sheet: a chevron and where it goes. */
@@ -26,6 +26,28 @@ export function BackButton({
 			<ChevronLeft aria-hidden="true" strokeWidth={2.25} />
 			<span className="truncate">{label}</span>
 		</button>
+	);
+}
+
+/** A button of words on a sheet's top line: Cancel at its start, what the sheet does at its end. */
+export function BarButton({
+	strong = false,
+	className,
+	...props
+}: ComponentProps<"button"> & {
+	/** For the one that does it. */
+	strong?: boolean;
+}) {
+	return (
+		<button
+			type="button"
+			{...props}
+			className={cn(
+				"h-11 shrink-0 rounded-md px-3 text-[1.0625rem] text-primary outline-none active:opacity-50 focus-visible:ring-2 focus-visible:ring-ring/60 disabled:text-muted-foreground",
+				strong && "font-semibold",
+				className,
+			)}
+		/>
 	);
 }
 
