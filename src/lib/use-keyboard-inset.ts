@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
+import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
 
 type Pixels = number;
 
@@ -19,12 +20,27 @@ export function keyboardInset(windowHeight: Pixels, shown: Pixels, zoom: number)
 	return zoom > 1.01 || covered < LEAST_COVERED ? 0 : covered;
 }
 
-/** Scrolls the field being typed in into the room the keyboard leaves. */
+const FIELDS = "input, textarea, [contenteditable=true]";
+
+/** The field after `field` on its screen, where the keyboard's ∨ goes. */
+function nextField(field: HTMLElement): HTMLElement | undefined {
+	const screen = field.closest(`[${SCREEN_SCROLLER_ATTRIBUTE}]`);
+	const fields = [...(screen?.querySelectorAll<HTMLElement>(FIELDS) ?? [])];
+	return fields
+		.slice(fields.indexOf(field) + 1)
+		.find((other) => !other.closest("details:not([open])") && other.getClientRects().length > 0);
+}
+
+/**
+ * Scrolls the field being typed in into the room the keyboard leaves, with the one after it when
+ * both fit: an iPhone's ∨ passes over a field that is out of sight or covered.
+ */
 function showField() {
 	// An iPhone moves the whole app up to show a field, which by now has room of its own.
 	window.scrollTo(0, 0);
 	const field = document.activeElement;
-	if (field instanceof HTMLElement && field.matches("input, textarea, [contenteditable=true]")) {
+	if (field instanceof HTMLElement && field.matches(FIELDS)) {
+		nextField(field)?.scrollIntoView({ block: "nearest" });
 		field.style.scrollMarginBlock = FIELD_ROOM;
 		field.scrollIntoView({ block: "nearest" });
 	}
@@ -61,9 +77,9 @@ export function useKeyboard(): boolean {
 			}
 		};
 		const followField = () => {
-			if (last > 0) {
-				requestAnimationFrame(showField);
-			}
+			// At once, as the iPhone looks for the next field now; and once what opens with it is drawn.
+			showField();
+			requestAnimationFrame(showField);
 		};
 		read();
 		visible.addEventListener("resize", read);

@@ -428,6 +428,8 @@ function FieldInput(props: FieldProps) {
 	const offersFill = canFill && phone && !shared?.mixed && (draft ?? shared?.value ?? "") === "";
 	return (
 		<PropertyRow
+			// Beside the field's first line, whatever opens under it.
+			className="pointer-coarse:items-start"
 			label={
 				<>
 					<label
@@ -462,7 +464,7 @@ function FieldInput(props: FieldProps) {
 						aria-label={`Undo change to ${field.label}`}
 						data-hint="Undo change"
 						// It pops in as the field is first changed.
-						className="press-squash touch-target flex size-6 animate-in items-center justify-center rounded-md text-muted-foreground motion-pop fade-in-0 zoom-in-50 hover:bg-muted hover:text-foreground motion-reduce:animate-none"
+						className="press-squash touch-target pointer-coarse:mt-2.5 flex size-6 animate-in items-center justify-center rounded-md text-muted-foreground motion-pop fade-in-0 zoom-in-50 hover:bg-muted hover:text-foreground motion-reduce:animate-none"
 					>
 						<Undo2 className="size-3.5" />
 					</button>

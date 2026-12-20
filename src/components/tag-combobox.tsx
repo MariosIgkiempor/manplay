@@ -24,6 +24,7 @@ import { laidOutRect, useListMotion } from "#/lib/list-motion.ts";
 import { popMotion, reducedMotion } from "#/lib/motion.ts";
 import { joinNames, splitNames } from "#/lib/names.ts";
 import { movesToward, placeKey, previewOrder, type Side } from "#/lib/sidebar-order.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 export interface ComboOption {
@@ -57,6 +58,7 @@ export function TagCombobox({
 	className?: string;
 }) {
 	const listId = useId();
+	const phone = usePhoneLayout();
 	const [text, setText] = useState("");
 	const [open, setOpen] = useState(false);
 	// Single-value fields start with nothing highlighted, so Enter keeps what was typed.
@@ -78,6 +80,15 @@ export function TagCombobox({
 	const canAdd =
 		typedNew !== "" && !options.some((o) => o.value.toLowerCase() === typedNew.toLowerCase());
 	const rows: ComboOption[] = canAdd ? [...matches, { value: typedNew }] : matches;
+
+	/**
+	 * The name that text never picked stands for as the field is left. On a phone, where ✓ leaves
+	 * it, part of a known name was a search for it; only a name like no other is a new one.
+	 */
+	const nameLeft = () => {
+		const known = options.find((o) => foldText(o.value) === foldText(typedNew));
+		return phone && matches.length > 0 ? (known?.value ?? "") : typedNew;
+	};
 
 	const commit = (picked: string) => {
 		const name = picked.trim();
@@ -268,9 +279,8 @@ export function TagCombobox({
 					}}
 					onFocus={() => setOpen(true)}
 					onBlur={() => {
-						// Typed text that was never picked still counts, as a name.
-						if (multi && typedNew !== "") {
-							commit(typedNew);
+						if (multi) {
+							commit(nameLeft());
 						}
 						setText("");
 						setAllSelected(false);
@@ -291,7 +301,8 @@ export function TagCombobox({
 				<div
 					id={listId}
 					role="listbox"
-					className="card-surface absolute z-20 mt-1 max-h-56 w-full overflow-y-auto p-1"
+					// A finger's pushes the fields under it down: an iPhone's keyboard skips covered ones.
+					className="card-surface absolute pointer-coarse:static z-20 mt-1 max-h-56 w-full overflow-y-auto p-1"
 				>
 					{rows.map((o, i) => (
 						<div
