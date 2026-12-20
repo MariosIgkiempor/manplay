@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { ErrorLine } from "#/components/page.tsx";
+import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { useActionState } from "#/lib/action-state.ts";
 import { applyFileRemovals, type FileRemoval } from "#/lib/api.ts";
@@ -95,7 +97,8 @@ function Group({ group }: { group: RemovalGroup }) {
 		onKeep: (audioFps: string[]) => keep.mutate(audioFps),
 		onRemove: (audioFps: string[]) => void remove.start(audioFps),
 	};
-	const shown = removals.slice(0, REMOVALS_SHOWN);
+	const [all, setAll] = useState(false);
+	const shown = all ? removals : removals.slice(0, REMOVALS_SHOWN);
 	const more = removals.length - shown.length;
 	const several = removedBy(removals).kind === "several";
 	// One device at about one time says so once, above the songs; otherwise each song does.
@@ -135,7 +138,16 @@ function Group({ group }: { group: RemovalGroup }) {
 					</li>
 				))}
 				{more > 0 && (
-					<li className="text-muted-foreground text-xs">and {more.toLocaleString()} more</li>
+					<li>
+						<Button
+							variant="ghost"
+							size="xs"
+							className={cn(FINGER, "-ml-2 text-primary max-sm:-ml-3")}
+							onClick={() => setAll(true)}
+						>
+							Show {more.toLocaleString()} more
+						</Button>
+					</li>
 				)}
 			</ul>
 			{removals.length > 1 && (
