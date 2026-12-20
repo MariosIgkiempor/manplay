@@ -461,7 +461,7 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 		return answered.result;
 	};
 	const fakeBackend: Backend = {
-		// On the iOS Simulator (`pnpm ios:sim --made-up`) the phone under the page is a real one.
+		// On the iOS Simulator (`bun run ios:sim --made-up`) the phone under the page is a real one.
 		invoke: (command, args) =>
 			isTauri() && ASKED_OF_THE_PHONE.has(command)
 				? tauriInvoke(command, args)

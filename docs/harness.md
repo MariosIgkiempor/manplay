@@ -47,7 +47,7 @@ the question is how something looks.
 ### In a real iPhone's web view
 
 The harness's iPhone is a desktop browser: it has no safe areas, no keyboard and no finger. To see
-the phone app as iOS draws it, on the same made-up library, run `pnpm ios:sim --made-up` with a
+the phone app as iOS draws it, on the same made-up library, run `bun run ios:sim --made-up` with a
 simulator booted.
 
 ### All pages at once

@@ -161,7 +161,7 @@ describe("typed text without its accents", () => {
 		{ text: "apres", expected: [2] },
 		{ text: "Après", expected: [2] },
 	])("finds $expected by $text", ({ text, expected }) => {
-		expect(ids(filterTracks(accented, [], text, new Map()))).toEqual(expected);
+		expect(ids(filterTracks(accented, [], text, new Map(), null))).toEqual(expected);
 	});
 });
 

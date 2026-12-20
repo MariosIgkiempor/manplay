@@ -14,6 +14,7 @@ import { useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import type { MenuEntry } from "#/components/menu.tsx";
 import { useRowMatch } from "#/components/sidebar-row.ts";
+import { useLeavePage } from "#/context/phone-nav.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { useSayFailed } from "#/context/undo-context.ts";
 import { useActionState } from "#/lib/action-state.ts";
@@ -30,7 +31,6 @@ import { askPageEdit, type PageEdit } from "#/lib/page-edit.ts";
 import { startPainting } from "#/lib/paint-mode.ts";
 import { refreshAfterTagMove, useTagMove, useTracks } from "#/lib/queries.ts";
 import { TAG_SEP, type TagNode, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
-import { useDeletedHome } from "#/lib/use-deleted-home.ts";
 import { useItemSharing } from "#/lib/use-item-sharing.tsx";
 
 /** A rename or delete waiting for a yes: `to` is the new full name, `null` deletes. */
@@ -57,7 +57,7 @@ function askBody(ask: Ask, tags: readonly Tag[]): string {
 function useFollowingTagMove() {
 	const navigate = useNavigate();
 	const matchRoute = useRowMatch();
-	const home = useDeletedHome("tags");
+	const leavePage = useLeavePage();
 	const move = useTagMove();
 	/** Moves the open tag's page with it, before the lists are read again (`useTagMove`). */
 	const follow = (from: string, to: string | null) => () => {
@@ -67,7 +67,7 @@ function useFollowingTagMove() {
 			return Promise.resolve();
 		}
 		return to === null
-			? navigate({ to: home })
+			? leavePage(() => navigate({ to: "/" }))
 			: navigate({
 					to: "/tags/$",
 					params: { _splat: to + current.slice(from.length) },

@@ -36,8 +36,6 @@ function nextField(field: HTMLElement): HTMLElement | undefined {
  * both fit: an iPhone's ∨ passes over a field that is out of sight or covered.
  */
 function showField() {
-	// An iPhone moves the whole app up to show a field, which by now has room of its own.
-	window.scrollTo(0, 0);
 	const field = document.activeElement;
 	if (field instanceof HTMLElement && field.matches(FIELDS)) {
 		nextField(field)?.scrollIntoView({ block: "nearest" });

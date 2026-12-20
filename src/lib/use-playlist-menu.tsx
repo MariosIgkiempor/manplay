@@ -6,6 +6,7 @@ import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import type { Shareable } from "#/components/item-sharing.tsx";
 import type { MenuEntry } from "#/components/menu.tsx";
 import { useRowMatch } from "#/components/sidebar-row.ts";
+import { useLeavePage } from "#/context/phone-nav.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { useSayFailed } from "#/context/undo-context.ts";
 import { useActionState } from "#/lib/action-state.ts";
@@ -22,7 +23,6 @@ import {
 import { exportNameMenuLabel } from "#/lib/export-name.ts";
 import { askPageEdit } from "#/lib/page-edit.ts";
 import { useLibraryHome, useSetPlaylistKept } from "#/lib/queries.ts";
-import { useDeletedHome } from "#/lib/use-deleted-home.ts";
 import { useItemSharing } from "#/lib/use-item-sharing.tsx";
 
 /** The first free "<name> copy", "<name> copy 2", … */
@@ -52,7 +52,7 @@ export function usePlaylistMenu({ onRename }: { onRename: (p: Playlist) => void 
 	const navigate = useNavigate();
 	const player = usePlayer();
 	const matchRoute = useRowMatch();
-	const home = useDeletedHome("playlists");
+	const leavePage = useLeavePage();
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
 	const sharing = useItemSharing();
 	const streaming = useLibraryHome().data?.kind === "target";
@@ -96,7 +96,7 @@ export function usePlaylistMenu({ onRename }: { onRename: (p: Playlist) => void 
 		// Its open page leaves first, so what scrolls away is the playlist, not a nameless one.
 		onDone: async (_, { id, open: wasOpen }) => {
 			if (wasOpen) {
-				await navigate({ to: home });
+				await leavePage(() => navigate({ to: "/" }));
 			}
 			queryClient.removeQueries({ queryKey: ["playlist-tracks", id] });
 			await refresh();

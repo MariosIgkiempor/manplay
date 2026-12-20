@@ -7,6 +7,7 @@ import type { Shareable } from "#/components/item-sharing.tsx";
 import type { MenuEntry } from "#/components/menu.tsx";
 import { useRowMatch } from "#/components/sidebar-row.ts";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
+import { useLeavePage } from "#/context/phone-nav.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { useSayFailed } from "#/context/undo-context.ts";
 import { useActionState } from "#/lib/action-state.ts";
@@ -19,7 +20,6 @@ import {
 } from "#/lib/api.ts";
 import { exportNameMenuLabel } from "#/lib/export-name.ts";
 import { askPageEdit } from "#/lib/page-edit.ts";
-import { useDeletedHome } from "#/lib/use-deleted-home.ts";
 import { useItemSharing } from "#/lib/use-item-sharing.tsx";
 import { SMART_KEY, useSmartPlaylists } from "#/lib/use-smart.ts";
 
@@ -40,7 +40,7 @@ export function useSmartPlaylistMenu({ onRename }: { onRename?: (p: SmartListing
 	const navigate = useNavigate();
 	const player = usePlayer();
 	const matchRoute = useRowMatch();
-	const home = useDeletedHome("playlists");
+	const leavePage = useLeavePage();
 	const list = useSmartPlaylists();
 	const sharing = useItemSharing();
 	const [deleting, setDeleting] = useState<SmartListing | null>(null);
@@ -60,7 +60,7 @@ export function useSmartPlaylistMenu({ onRename }: { onRename?: (p: SmartListing
 		// Its open page leaves first, so what scrolls away is the playlist, not the page for a missing one.
 		onDone: async (_, id) => {
 			if (openId === id) {
-				await navigate({ to: home });
+				await leavePage(() => navigate({ to: "/" }));
 			}
 			await refresh();
 		},
