@@ -8,7 +8,6 @@ import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { CollectionHeader } from "#/components/page-header.tsx";
 import { usePhonePlaylistMenu } from "#/components/phone/phone-playlists.tsx";
-import { PlaylistSleeve } from "#/components/playlist-sleeve.tsx";
 import { Screen } from "#/components/screen.tsx";
 import {
 	HeaderSongSort,
@@ -152,44 +151,41 @@ function PlaylistPage() {
 									: "Right-click songs in the library to add them."}
 							</EmptyState>
 						) : (
-							<>
-								<PlaylistSleeve name={title} songs={list} shown={sort.sorted} />
-								<SelectableTrackList
-									tracks={list}
-									placeOf={(t) => places.get(t.id)}
-									listOrder="Playlist order"
-									sort={sort.sort}
-									onSortChange={sort.setSort}
-									hideSortMenu
-									menuExtra={(ts) => [
-										{
-											label:
-												ts.length === 1
-													? "Remove from playlist"
-													: `Remove ${ts.length} from playlist`,
-											icon: <ListX />,
-											destructive: true,
-											onSelect: () => remove.mutate(ts.map((t) => t.id)),
-										},
-									]}
-									renderAction={(t) => (
-										// Shown on hover or focus, so a long playlist is not a column of "Remove".
-										<Button
-											variant="ghost"
-											size="icon-sm"
-											aria-label={`Remove ${t.title} from playlist`}
-											data-hint="Remove from playlist"
-											className="text-muted-foreground opacity-0 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
-											onClick={(e) => {
-												e.stopPropagation();
-												remove.mutate([t.id]);
-											}}
-										>
-											<X />
-										</Button>
-									)}
-								/>
-							</>
+							<SelectableTrackList
+								tracks={list}
+								placeOf={(t) => places.get(t.id)}
+								listOrder="Playlist order"
+								sort={sort.sort}
+								onSortChange={sort.setSort}
+								hideSortMenu
+								menuExtra={(ts) => [
+									{
+										label:
+											ts.length === 1
+												? "Remove from playlist"
+												: `Remove ${ts.length} from playlist`,
+										icon: <ListX />,
+										destructive: true,
+										onSelect: () => remove.mutate(ts.map((t) => t.id)),
+									},
+								]}
+								renderAction={(t) => (
+									// Shown on hover or focus, so a long playlist is not a column of "Remove".
+									<Button
+										variant="ghost"
+										size="icon-sm"
+										aria-label={`Remove ${t.title} from playlist`}
+										data-hint="Remove from playlist"
+										className="text-muted-foreground opacity-0 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
+										onClick={(e) => {
+											e.stopPropagation();
+											remove.mutate([t.id]);
+										}}
+									>
+										<X />
+									</Button>
+								)}
+							/>
 						)
 					}
 				</Loaded>
