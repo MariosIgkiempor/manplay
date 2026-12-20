@@ -11,7 +11,6 @@ import { createPortal } from "react-dom";
 import { Button } from "#/components/ui/button.tsx";
 import {
 	type ActionAnchor,
-	actedThroughMenu,
 	currentActionAnchor,
 	litBoxes,
 	showLeaving,
@@ -143,10 +142,8 @@ interface DialogProps {
 export function Dialog({ morph = true, ...props }: DialogProps) {
 	const phone = usePhoneLayout();
 	// Taken once, as the question opens: the button it grows out of, or the card it follows on. A
-	// menu's sheet has sunk by then, so on a phone its question does not come from a button.
-	const [origin] = useState(() =>
-		morph && !(phone && actedThroughMenu()) ? morphOrigin(props.anchor) : null,
-	);
+	// phone asks every question at its foot, whatever was pressed.
+	const [origin] = useState(() => (morph && !phone ? morphOrigin(props.anchor) : null));
 	if (origin) {
 		return <MorphDialog {...props} origin={origin} />;
 	}

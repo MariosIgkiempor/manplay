@@ -159,16 +159,10 @@ function keyOrigin(focused: Element | null, at: number): ActionOrigin | null {
 	return anchorable(box) ? { element: focused, box, at } : null;
 }
 
-/** Whether the last press was in a menu or a list, which is gone by the time a question shows. */
-let throughMenu = false;
-
-export const actedThroughMenu = (): boolean => throughMenu;
-
 /** Starts noting where the user acts. Returns the function that stops it. */
 export function trackActionAnchors(): () => void {
 	const onPress = (event: PointerEvent | MouseEvent) => {
-		throughMenu = insideOpenedList(event.target);
-		if (throughMenu) {
+		if (insideOpenedList(event.target)) {
 			return;
 		}
 		const pressedOn = event.target instanceof Element ? event.target : null;
@@ -183,8 +177,7 @@ export function trackActionAnchors(): () => void {
 		if (event.repeat) {
 			return;
 		}
-		throughMenu = insideOpenedList(event.target);
-		if (throughMenu) {
+		if (insideOpenedList(event.target)) {
 			return;
 		}
 		const at = performance.now();
