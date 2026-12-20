@@ -56,6 +56,7 @@ mod usb_browse;
 mod usb_edit;
 mod usb_export;
 mod usb_files;
+mod usb_library_cache;
 mod virtualdj;
 mod webdav;
 
@@ -84,6 +85,8 @@ struct AppState {
     analyzing: AtomicBool,
     /// Held while songs are being copied onto a USB drive.
     usb_exporting: AtomicBool,
+    /// The libraries of the plugged-in drives, for the preview of an export.
+    usb_libraries: usb_library_cache::UsbLibraryCache,
     /// Set to stop the running analysis after the files in progress.
     cancel_analysis: AtomicBool,
     /// The tag lookup in progress, if any, and the pacing of its requests.
@@ -3331,6 +3334,9 @@ async fn usb_drives(app: AppHandle) -> Result<Vec<usb::Drive>, Error> {
     for d in &drives {
         allow_assets(&app, &d.mount);
     }
+    app.state::<AppState>()
+        .usb_libraries
+        .keep_only(drives.iter().map(|d| d.mount.as_path()));
     Ok(drives)
 }
 
@@ -3400,24 +3406,30 @@ fn usb_playlists(
         .playlists
         .iter()
         .filter_map(|id| lists.iter().find(|p| p.id == Some(*id)))
-        .map(|p| usb_export::SourcePlaylist {
-            name: labels::exported_as(p.export_name.as_ref(), || p.name.clone()),
-            track_ids: p.track_ids.clone(),
+        .filter_map(|p| {
+            Some(usb_export::SourcePlaylist {
+                origin: usb_export::Origin::Playlist { id: p.id? },
+                name: labels::exported_as(p.export_name.as_ref(), || p.name.clone()),
+                track_ids: p.track_ids.clone(),
+            })
         });
     let tags = db::export_tag_playlists(conn, selection)?
         .into_iter()
         .filter(|p| !p.track_ids.is_empty())
         .map(|p| usb_export::SourcePlaylist {
             name: labels::exported_as(p.export_name.as_ref(), || tag_export_name(&p.name)),
+            origin: usb_export::Origin::Tag { name: p.name },
             track_ids: p.track_ids,
         });
-    let smart =
-        chosen_smart(conn, &selection.smart)?
-            .into_iter()
-            .map(|p| usb_export::SourcePlaylist {
+    let smart = chosen_smart(conn, &selection.smart)?
+        .into_iter()
+        .filter_map(|p| {
+            Some(usb_export::SourcePlaylist {
+                origin: usb_export::Origin::Smart { id: p.id? },
                 name: labels::exported_as(p.export_name.as_ref(), || p.name),
                 track_ids: p.track_ids,
-            });
+            })
+        });
     Ok(library.chain(tags).chain(smart).collect())
 }
 
@@ -3444,7 +3456,7 @@ fn chosen_smart(conn: &Connection, ids: &[i64]) -> Result<Vec<db::ExportPlaylist
             continue;
         }
         out.push(db::ExportPlaylist {
-            id: None,
+            id: Some(p.id),
             export_name: db::smart_export_name(conn, p.id)?,
             track_ids,
             name: p.name,
@@ -3570,21 +3582,25 @@ fn usb_inputs(
                     k
                 }
             }),
-            cues: t
-                .audio_fp
-                .as_deref()
-                .and_then(|fp| db::cues_of(&conn, fp).ok().flatten()),
+            // Read for each song, and only an export writes them.
+            cues: match streamed {
+                StreamedForUsb::Cached => t
+                    .audio_fp
+                    .as_deref()
+                    .and_then(|fp| db::cues_of(&conn, fp).ok().flatten()),
+                StreamedForUsb::Planned => None,
+            },
             audio_fp: t.audio_fp,
             grid_edited: t.grid_edited,
         })
         .collect();
     let playlists = usb_playlists(&conn, &lists, selection)?;
-    if playlists.is_empty() {
-        return Err(Error::Msg(
-            "Choose at least one playlist, tag or smart playlist with songs.".into(),
-        ));
-    }
     if streamed == StreamedForUsb::Cached {
+        if playlists.is_empty() {
+            return Err(Error::Msg(
+                "Choose at least one playlist, tag or smart playlist with songs.".into(),
+            ));
+        }
         let have: HashSet<i64> = sources.iter().map(|s| s.id).collect();
         let left_out = chosen_songs_without_a_file(&playlists, &have);
         if !left_out.is_empty() {
@@ -3652,7 +3668,120 @@ async fn usb_export_preview(
         let cache = stream_cache_of(&app).ok();
         let (sources, playlists, _) =
             usb_inputs(&state, cache.as_ref(), StreamedForUsb::Planned, &selection)?;
-        usb_export::preview(&mount, &sources, &playlists, selection.usb_mode).map_err(Error::Msg)
+        let before = state.usb_libraries.read(&mount).map_err(Error::Msg)?;
+        Ok(usb_export::preview(
+            &mount,
+            &before,
+            &sources,
+            &playlists,
+            &usb_export::PreviewOptions {
+                mode: selection.usb_mode,
+                outputs: selection.usb_outputs,
+                folder_file_names: &selection.usb_folder_file_names,
+            },
+        ))
+    })
+    .await
+    .map_err(|e| Error::Msg(e.to_string()))?
+}
+
+/// A playlist, tag or smart playlist an export can take, and how much is in it.
+#[derive(serde::Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+struct ExportList {
+    origin: usb_export::Origin,
+    /// The name it is exported under.
+    name: String,
+    songs: usize,
+    bytes: u64,
+}
+
+/// Every playlist, tag and smart playlist with songs, as an export would take it; the tags of
+/// `tag_only` without the songs of their subtags.
+#[tauri::command]
+async fn export_lists(app: AppHandle, tag_only: Vec<String>) -> Result<Vec<ExportList>, Error> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let selection = {
+            let conn = state.db.lock().map_err(|_| Error::Lock)?;
+            everything_to_export(&conn, tag_only)?
+        };
+        let cache = stream_cache_of(&app).ok();
+        let (sources, playlists, _) =
+            usb_inputs(&state, cache.as_ref(), StreamedForUsb::Planned, &selection)?;
+        let sizes = sources.iter().map(|s| (s.id, s.size)).collect();
+        Ok(sizes_of_lists(&sizes, playlists))
+    })
+    .await
+    .map_err(|e| Error::Msg(e.to_string()))?
+}
+
+/// The choice of every playlist, tag and smart playlist there is.
+fn everything_to_export(
+    conn: &Connection,
+    tag_only: Vec<String>,
+) -> Result<db::ExportSelection, Error> {
+    Ok(db::ExportSelection {
+        playlists: db::playlist_ids(conn)?,
+        tags: db::list_tags(conn)?.into_iter().map(|t| t.name).collect(),
+        tag_only,
+        smart: db::smart_playlists(conn)?.iter().map(|p| p.id).collect(),
+        ..db::ExportSelection::default()
+    })
+}
+
+fn sizes_of_lists(
+    sizes: &HashMap<i64, u64>,
+    playlists: Vec<usb_export::SourcePlaylist>,
+) -> Vec<ExportList> {
+    playlists
+        .into_iter()
+        .map(|p| ExportList {
+            songs: p.track_ids.len(),
+            bytes: p
+                .track_ids
+                .iter()
+                .collect::<HashSet<_>>()
+                .into_iter()
+                .filter_map(|id| sizes.get(id))
+                .sum(),
+            origin: p.origin,
+            name: p.name,
+        })
+        .filter(|list| list.songs > 0)
+        .collect()
+}
+
+/// The songs of one playlist, tag or smart playlist, as an export would take them.
+#[tauri::command]
+async fn export_list_songs(
+    app: AppHandle,
+    origin: usb_export::Origin,
+    tag_only: Vec<String>,
+) -> Result<Vec<usb_export::SongRef>, Error> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut selection = db::ExportSelection {
+            tag_only,
+            ..db::ExportSelection::default()
+        };
+        match origin {
+            usb_export::Origin::Playlist { id } => selection.playlists.push(id),
+            usb_export::Origin::Tag { name } => selection.tags.push(name),
+            usb_export::Origin::Smart { id } => selection.smart.push(id),
+            usb_export::Origin::Drive { .. } => {
+                return Err(Error::Msg("That playlist is only on the drive.".into()));
+            }
+        }
+        let state = app.state::<AppState>();
+        let cache = stream_cache_of(&app).ok();
+        let (sources, playlists, _) =
+            usb_inputs(&state, cache.as_ref(), StreamedForUsb::Planned, &selection)?;
+        let by_id: HashMap<i64, &usb_export::Source> = sources.iter().map(|s| (s.id, s)).collect();
+        Ok(playlists
+            .iter()
+            .flat_map(|p| &p.track_ids)
+            .filter_map(|id| by_id.get(id).map(|s| usb_export::SongRef::of_source(s)))
+            .collect())
     })
     .await
     .map_err(|e| Error::Msg(e.to_string()))?
@@ -3836,9 +3965,12 @@ async fn export_with_streamed_songs(
             folder_file_names: &selection.usb_folder_file_names,
             virtual_dj_computer,
         };
-        let report = usb_export::export(&mount, &sources, &playlists, &opts, |p| {
+        let exported = usb_export::export(&mount, &sources, &playlists, &opts, |p| {
             let _ = app.emit("usb-export-progress", p);
-        })?;
+        });
+        // Also after a failure, which can leave some of it written.
+        state.usb_libraries.forget(&mount);
+        let report = exported?;
         remember_usb_selection(&state, &drive.id, selection)?;
         Ok(report)
     })
@@ -3860,15 +3992,18 @@ async fn usb_edit_playlists(
             "Songs are being exported to a USB drive. Try again when that finishes.".into(),
         ));
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    let drive = mount.clone();
+    let edited = tauri::async_runtime::spawn_blocking(move || {
         usb::check_mount(&mount)?;
         let today = usb_export::date(unix_now());
         let stamp = format!("{today}-edits");
         usb_edit::edit(&mount, edit, &stamp, &today)
     })
-    .await
-    .map_err(|e| Error::Msg(e.to_string()))?
-    .map_err(Error::Msg)
+    .await;
+    state.usb_libraries.forget(&drive);
+    edited
+        .map_err(|e| Error::Msg(e.to_string()))?
+        .map_err(Error::Msg)
 }
 
 /// Unmounts a drive so it can be unplugged.
@@ -8518,6 +8653,7 @@ pub fn run() {
                 fixing: AtomicBool::new(false),
                 analyzing: AtomicBool::new(false),
                 usb_exporting: AtomicBool::new(false),
+                usb_libraries: usb_library_cache::UsbLibraryCache::default(),
                 cancel_analysis: AtomicBool::new(false),
                 lookup: lookup::Session::default(),
                 scans: Mutex::new(sync_scans::ScanStore::default()),
@@ -8705,6 +8841,8 @@ pub fn run() {
             smart_playlist_delete,
             smart_playlist_preview,
             usb_export_preview,
+            export_lists,
+            export_list_songs,
             rekordbox_set_selection,
             clipboard_read_text,
             picker_places,
@@ -8858,8 +8996,28 @@ mod tests {
     }
 
     #[test]
+    fn the_size_of_a_list_counts_each_of_its_songs_once_and_empty_lists_are_left_out() {
+        let list = |id: i64, ids: &[i64]| usb_export::SourcePlaylist {
+            origin: usb_export::Origin::Playlist { id },
+            name: format!("Set {id}"),
+            track_ids: ids.to_vec(),
+        };
+        let got = sizes_of_lists(
+            &HashMap::from([(1, 10), (2, 200)]),
+            vec![list(1, &[1, 2, 1]), list(2, &[]), list(3, &[2])],
+        );
+        assert_eq!(
+            got.iter()
+                .map(|l| (l.name.as_str(), l.songs, l.bytes))
+                .collect::<Vec<_>>(),
+            [("Set 1", 3, 210), ("Set 3", 1, 200)]
+        );
+    }
+
+    #[test]
     fn a_usb_export_names_the_chosen_songs_that_have_no_file() {
         let playlist = |ids: &[i64]| usb_export::SourcePlaylist {
+            origin: usb_export::Origin::Playlist { id: 1 },
             name: "Set".to_owned(),
             track_ids: ids.to_vec(),
         };
@@ -9902,6 +10060,7 @@ mod tests {
             fixing: AtomicBool::new(false),
             analyzing: AtomicBool::new(false),
             usb_exporting: AtomicBool::new(false),
+            usb_libraries: usb_library_cache::UsbLibraryCache::default(),
             cancel_analysis: AtomicBool::new(false),
             lookup: lookup::Session::default(),
             scans: Mutex::new(sync_scans::ScanStore::default()),
@@ -10014,6 +10173,7 @@ mod tests {
             fixing: AtomicBool::new(false),
             analyzing: AtomicBool::new(false),
             usb_exporting: AtomicBool::new(false),
+            usb_libraries: usb_library_cache::UsbLibraryCache::default(),
             cancel_analysis: AtomicBool::new(false),
             lookup: lookup::Session::default(),
             scans: Mutex::new(sync_scans::ScanStore::default()),
@@ -10072,6 +10232,7 @@ mod tests {
             fixing: AtomicBool::new(false),
             analyzing: AtomicBool::new(false),
             usb_exporting: AtomicBool::new(false),
+            usb_libraries: usb_library_cache::UsbLibraryCache::default(),
             cancel_analysis: AtomicBool::new(false),
             lookup: lookup::Session::default(),
             scans: Mutex::new(sync_scans::ScanStore::default()),

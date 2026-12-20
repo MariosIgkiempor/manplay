@@ -35,6 +35,7 @@ pub(crate) fn install(root: &Path) -> AppState {
         fixing: AtomicBool::new(false),
         analyzing: AtomicBool::new(false),
         usb_exporting: AtomicBool::new(false),
+        usb_libraries: crate::usb_library_cache::UsbLibraryCache::default(),
         cancel_analysis: AtomicBool::new(false),
         lookup: lookup::Session::default(),
         scans: Mutex::new(sync_scans::ScanStore::default()),
