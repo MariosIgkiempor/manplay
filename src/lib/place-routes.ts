@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { USB_LIBRARY_FORMATS } from "#/lib/api.ts";
 import { DESTINATION_SERVICES } from "#/lib/places.ts";
 
 /** `/import/$folderId`: the import folder's database id. */
@@ -39,7 +40,18 @@ export const remoteAddSearchSchema = z.object({
  * value rather than a path segment. Without one, every drive plugged in, or the drive picked on a
  * phone.
  */
-export const usbSearchSchema = z.object({ mount: z.string().min(1).optional() });
+export const usbSearchSchema = z.object({
+	mount: z.string().min(1).optional(),
+	/** On a phone, the songs of one of the drive's playlists, or all of them, as a page. */
+	playlist: z
+		.union([z.literal("all"), z.number().int()])
+		.optional()
+		.catch(undefined),
+	/** The library on the drive that `playlist` is of; its main one without. */
+	format: z.enum(USB_LIBRARY_FORMATS).optional().catch(undefined),
+});
+
+export type UsbSearch = z.infer<typeof usbSearchSchema>;
 
 /** `/backups/add?service=…`: without one, the step that picks it. An unknown service falls back. */
 export const addSearchSchema = z.object({

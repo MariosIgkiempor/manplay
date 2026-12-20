@@ -15,7 +15,7 @@ import { BrandGlyph } from "#/components/brand-icon.tsx";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { DestinationHeader, UsageRing } from "#/components/destination-header.tsx";
 import { HeaderMenu } from "#/components/header-menu.tsx";
-import { Loaded } from "#/components/loaded.tsx";
+import { ListPlaceholder, Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, ErrorState, Page } from "#/components/page.tsx";
 import { PlaceGone } from "#/components/place-page.tsx";
 import { PlaceFill, PlaceRow } from "#/components/place-row.tsx";
@@ -28,7 +28,12 @@ import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts, MoreInfo } from "#/components/ui/facts.tsx";
 import { Hint } from "#/components/ui/hint.tsx";
 import { Input } from "#/components/ui/input.tsx";
-import { UsbBrowser } from "#/components/usb-browser.tsx";
+import {
+	type DrivePlaylist,
+	PhoneDrivePlaylists,
+	PhoneDriveSongs,
+	UsbBrowser,
+} from "#/components/usb-browser.tsx";
 import { UsbExportButton } from "#/components/usb-export.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import {
@@ -37,6 +42,7 @@ import {
 	type UsbDiff,
 	type UsbDrive,
 	type UsbFormats,
+	type UsbLibraryFormat,
 	type UsbLibrarySummary,
 	usbBackups,
 	usbDeleteBackups,
@@ -50,6 +56,7 @@ import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { DRIVES_HAVE_TRASH, FILE_MANAGER } from "#/lib/platform.ts";
 import { useDevice } from "#/lib/queries.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useUsbDrives, useUsbLibrary, useUsbNextExport } from "#/lib/use-usb.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -90,7 +97,7 @@ function PickDrive() {
 }
 
 /** One plugged-in drive: its space, the rekordbox library on it, and export. */
-export function UsbDrivePage({ mount }: { mount: string | undefined }) {
+export function UsbDrivePage({ mount, songs }: { mount: string | undefined; songs?: SongsOf }) {
 	const drives = useUsbDrives();
 	const picked = useDevice().drives === "picked";
 	const drive = picked ? drives.data?.[0] : drives.data?.find((d) => d.mount === mount);
@@ -104,8 +111,47 @@ export function UsbDrivePage({ mount }: { mount: string | undefined }) {
 			</PlaceGone>
 		);
 	}
-	return <DriveDetail drive={drive} />;
+	return songs === undefined ? (
+		<DriveDetail drive={drive} />
+	) : (
+		<DriveSongsPage drive={drive} {...songs} />
+	);
 }
+
+/** A page of the drive's songs on a phone: which playlist, of which of its libraries. */
+interface SongsOf {
+	playlist: DrivePlaylist;
+	format: UsbLibraryFormat | undefined;
+}
+
+function DriveSongsPage({ drive, playlist, format }: SongsOf & { drive: UsbDrive }) {
+	const library = useUsbLibrary(drive.mount, format);
+	if (library.data === undefined) {
+		return (
+			<Page title="Songs" record="gear">
+				<Loaded
+					queries={[library]}
+					what="the drive's library"
+					phonePlaceholder={<SongsPlaceholder />}
+				>
+					{() => null}
+				</Loaded>
+			</Page>
+		);
+	}
+	return (
+		<PhoneDriveSongs
+			mount={drive.mount}
+			library={library.data}
+			playlist={playlist}
+			editable={isEditable(drive, format)}
+		/>
+	);
+}
+
+/** Playlists are edited in rekordbox's library, which the others follow. */
+const isEditable = (drive: UsbDrive, format: UsbLibraryFormat | undefined) =>
+	drive.writable && (format === undefined || isRekordbox(format));
 
 /**
  * The drives plugged in, when none is named: the only one opens at once, and with none the page
@@ -222,8 +268,21 @@ function DriveDetail({ drive }: { drive: UsbDrive }) {
 	const [tab, setTab] = useState<Tab>("contents");
 	const [query, setQuery] = useState("");
 	const actions = useDriveActions(drive);
+	const phone = usePhoneLayout();
+	const views = (
+		<Segmented
+			ruled={false}
+			value={tab}
+			onChange={setTab}
+			label="Drive view"
+			items={[
+				{ value: "contents", label: "Contents", icon: <LibraryBig /> },
+				{ value: "settings", label: "Settings", icon: <Settings2 /> },
+			]}
+		/>
+	);
 	// Fills the well: the browser's two columns each scroll on their own.
-	const browsing = tab === "contents" && library.data !== undefined && drive.hasLibrary;
+	const browsing = !phone && tab === "contents" && library.data !== undefined && drive.hasLibrary;
 	return (
 		<Screen
 			className={browsing ? "flex flex-col sm:[scrollbar-gutter:auto]" : undefined}
@@ -233,27 +292,22 @@ function DriveDetail({ drive }: { drive: UsbDrive }) {
 					driveActions={actions}
 					actions={<UsbExportButton drive={drive} />}
 					tabs={
-						// The search sits at the tab row's end, as on the Library's page.
-						<div className="flex min-w-0 items-end gap-4 overflow-hidden">
-							<Segmented
-								ruled={false}
-								value={tab}
-								onChange={setTab}
-								label="Drive view"
-								items={[
-									{ value: "contents", label: "Contents", icon: <LibraryBig /> },
-									{ value: "settings", label: "Settings", icon: <Settings2 /> },
-								]}
-							/>
-							{browsing && (
-								<SearchField
-									className="mb-1.5 ml-auto w-full min-w-0 max-w-xs shrink"
-									value={query}
-									onChange={setQuery}
-									placeholder="Search the drive's songs"
-								/>
-							)}
-						</div>
+						phone ? (
+							views
+						) : (
+							// The search sits at the tab row's end, as on the Library's page.
+							<div className="flex min-w-0 items-end gap-4 overflow-hidden">
+								{views}
+								{browsing && (
+									<SearchField
+										className="mb-1.5 ml-auto w-full min-w-0 max-w-xs shrink"
+										value={query}
+										onChange={setQuery}
+										placeholder="Search the drive's songs"
+									/>
+								)}
+							</div>
+						)
 					}
 				/>
 			}
@@ -284,8 +338,8 @@ function DriveDetail({ drive }: { drive: UsbDrive }) {
 							/>
 						)
 					}
-					// Playlists are edited in rekordbox's library, which the others follow.
-					editable={drive.writable && (format === undefined || isRekordbox(format))}
+					format={format}
+					editable={isEditable(drive, format)}
 				/>
 			) : (
 				<DriveSettings drive={drive} />
@@ -300,20 +354,47 @@ function DriveContents({
 	library,
 	query,
 	filter,
+	format,
 	editable,
 }: {
 	drive: UsbDrive;
 	library: ReturnType<typeof useUsbLibrary>;
 	query: string;
 	filter: ReactNode;
+	format: UsbLibraryFormat | undefined;
 	editable: boolean;
 }) {
+	const phone = usePhoneLayout();
 	let body: ReactNode;
 	if (!drive.hasLibrary) {
 		body = (
 			<EmptyState icon={<LibraryBig />} title="No library yet">
 				Export playlists or tags to create one.
 			</EmptyState>
+		);
+	} else if (phone) {
+		body = (
+			<Loaded
+				queries={[library]}
+				what="the drive's library"
+				phonePlaceholder={
+					<Group>
+						<ListPlaceholder rows={4} />
+					</Group>
+				}
+			>
+				{(shown) => (
+					<>
+						{filter && <div className={cn(PAGE_SIDES, "pt-4")}>{filter}</div>}
+						<PhoneDrivePlaylists
+							mount={drive.mount}
+							library={shown}
+							format={format}
+							editable={editable}
+						/>
+					</>
+				)}
+			</Loaded>
 		);
 	} else if (library.isError) {
 		body = <ErrorState error={String(library.error)} onRetry={() => void library.refetch()} />;
@@ -679,7 +760,7 @@ function FormatFilter({
 							disabled={status.tone === "error"}
 							onClick={() => onChange(format.key)}
 							className={cn(
-								"flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50",
+								"flex h-7 pointer-coarse:h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50",
 								on
 									? "border-primary/40 bg-primary/15 text-foreground"
 									: "text-muted-foreground hover:bg-muted hover:text-foreground",

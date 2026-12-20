@@ -28,10 +28,13 @@ import type {
 	TargetService,
 	Track,
 	UsbDrive,
+	UsbEdit,
 	UsbFormats,
 	UsbLibrary,
+	UsbPlaylist,
 } from "#/lib/api.ts";
 import { fieldOf } from "#/lib/track-fields.ts";
+import { within } from "#/lib/usb-library.ts";
 import { DAY, LIBRARY_ROOT, NOW } from "./fake-library.ts";
 
 /** Sources and destinations the harness pretends are set up: two sync destinations (one with
@@ -407,6 +410,35 @@ export const USB_FORMATS: UsbFormats = {
 	virtualDjError: null,
 	geminiError: null,
 };
+
+/** The drive's playlists after an edit, and the new one's id for a `create`. */
+export function editUsbPlaylists(playlists: readonly UsbPlaylist[], edit: UsbEdit) {
+	const change = (id: number, with_: (p: UsbPlaylist) => Partial<UsbPlaylist>) =>
+		playlists.map((p) => (p.id === id ? { ...p, ...with_(p) } : p));
+	switch (edit.kind) {
+		case "rename":
+			return { playlists: change(edit.id, () => ({ name: edit.name })), created: null };
+		case "move":
+			return { playlists: change(edit.id, () => ({ parentId: edit.parentId })), created: null };
+		case "removeTracks":
+			return {
+				playlists: change(edit.playlistId, (p) => ({
+					trackIds: p.trackIds.filter((_, at) => !edit.positions.includes(at)),
+				})),
+				created: null,
+			};
+		case "delete": {
+			const gone = within(playlists, edit.id);
+			return { playlists: playlists.filter((p) => !gone.has(p.id)), created: null };
+		}
+		case "create": {
+			const { parentId, name, folder: isFolder } = edit;
+			const id = Math.max(0, ...playlists.map((p) => p.id)) + 1;
+			const made = { id, parentId, name, isFolder, sortOrder: id, trackIds: [] };
+			return { playlists: [...playlists, made], created: id };
+		}
+	}
+}
 
 export function buildUsbLibrary(tracks: readonly Track[]): UsbLibrary {
 	const onDrive = tracks.slice(0, 42);

@@ -37,10 +37,12 @@ import type {
 	TrackAnalysis,
 	UsbDiff,
 	UsbDrive,
+	UsbEdit,
 	UsbExportReport,
 	UsbFormats,
 	UsbLibrary,
 	UsbOutputs,
+	UsbPlaylist,
 } from "#/lib/api.ts";
 import type { Cue, CueEdit } from "#/lib/cues.ts";
 import { tagIconSchema } from "#/lib/item-labels.ts";
@@ -85,6 +87,7 @@ import {
 	DEFAULT_SELECTION,
 	DELETE_HOLD,
 	DOWNLOADS_FOLDER,
+	editUsbPlaylists,
 	FILE_REMOVALS,
 	IMPORT_FOLDERS,
 	LIBRARY_CHANGES,
@@ -181,6 +184,8 @@ interface State {
 	device: Device;
 	/** The drive picked on the made-up iPhone, until it is forgotten. */
 	drivePicked: boolean;
+	/** The drive's playlists once edited; null before. */
+	drivePlaylists: UsbPlaylist[] | null;
 	/** A newer dubpl8 set up the library, so the backend left it closed. */
 	newerLibrary: boolean;
 	streamCacheUsed: number;
@@ -421,6 +426,7 @@ function createState(scenario: Scenario, tutorialStart: ChapterId, on: FakeDevic
 	return {
 		device: DEVICES[on],
 		drivePicked: false,
+		drivePlaylists: null,
 		newerLibrary,
 		streamCacheUsed: setUp ? 1_830_000_000 : 0,
 		streamCacheLimit: 5 * 1024 * 1024 * 1024,
@@ -2345,8 +2351,7 @@ function exportCommands(state: State): Record<string, Command> {
 		phone_page_shown: () => null,
 		phone_haptic: () => null,
 		phone_set_theme: () => null,
-		usb_library: () =>
-			state.tutorial ? tutorialDriveLibrary(state) : buildUsbLibrary(state.tracks),
+		usb_library: () => (state.tutorial ? tutorialDriveLibrary(state) : driveLibrary(state)),
 		usb_formats: () => (state.tutorial ? tutorialDriveFormats(state) : USB_FORMATS),
 		usb_backups: () =>
 			state.tutorial
@@ -2356,7 +2361,12 @@ function exportCommands(state: State): Record<string, Command> {
 		// The tutorial's stick is empty: nothing was exported to it until the chapter does.
 		usb_export_selection: () =>
 			state.tutorial ? (state.selections.get("usb") ?? null) : selection("usb"),
-		usb_edit_playlists: () => ({ library: buildUsbLibrary(state.tracks), created: null }),
+		usb_edit_playlists: (args) => {
+			const { playlists } = driveLibrary(state);
+			const edited = editUsbPlaylists(playlists, args.get("edit") as UsbEdit);
+			state.drivePlaylists = edited.playlists;
+			return { library: driveLibrary(state), created: edited.created };
+		},
 		usb_reset: () => 4,
 		usb_export_preview: (args) =>
 			state.tutorial ? tutorialUsbDiff(state, selectionArg(args)) : usbDiff(state),
@@ -2451,6 +2461,12 @@ function usbDiff(state: State) {
 }
 
 /** The selection an export command was sent. */
+/** What is on the plugged-in drive, with the edits made to its playlists. */
+const driveLibrary = (state: State): UsbLibrary => {
+	const library = buildUsbLibrary(state.tracks);
+	return { ...library, playlists: state.drivePlaylists ?? library.playlists };
+};
+
 const selectionArg = (args: Args): ExportSelection => args.get("selection") as ExportSelection;
 
 /** A playlist an export would write onto a drive, with its songs. */

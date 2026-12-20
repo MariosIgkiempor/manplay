@@ -3386,13 +3386,16 @@ export async function pickPhonePicture(): Promise<Blob | null> {
 }
 
 /** A library on a drive that can be browsed, besides its main list. */
-export type UsbLibraryFormat =
-	| "deviceLibrary"
-	| "oneLibrary"
-	| "serato"
-	| "virtualDj"
-	| "gemini"
-	| "playlistFolders";
+export const USB_LIBRARY_FORMATS = [
+	"deviceLibrary",
+	"oneLibrary",
+	"serato",
+	"virtualDj",
+	"gemini",
+	"playlistFolders",
+] as const;
+
+export type UsbLibraryFormat = (typeof USB_LIBRARY_FORMATS)[number];
 
 /**
  * A library on a drive: its main list (rekordbox's, or dubpl8's own) without `format`, else the
