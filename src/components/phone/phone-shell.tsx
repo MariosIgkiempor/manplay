@@ -18,6 +18,7 @@ import { PhonePlayer } from "#/components/phone/phone-player.tsx";
 import { type Back, PhoneScreen } from "#/components/phone/phone-screen.tsx";
 import { PhoneSetup } from "#/components/phone/phone-setup.tsx";
 import { PhoneUndo } from "#/components/phone/phone-undo.tsx";
+import { SELECTION_BAR_SLOT_ATTRIBUTE } from "#/components/phone/selection-bar.tsx";
 import { useCurrentTrack } from "#/components/player-bar.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { PhoneNavContext } from "#/context/phone-nav.ts";
@@ -233,6 +234,11 @@ export function PhoneShell({ children }: { children: ReactNode }) {
 							)}
 						>
 							<PhoneUndo />
+							<div
+								className="empty:hidden"
+								inert={playerOpen}
+								{...{ [SELECTION_BAR_SLOT_ATTRIBUTE]: "" }}
+							/>
 							<PhonePlayer />
 						</div>
 					</div>
