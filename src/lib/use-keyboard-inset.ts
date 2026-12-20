@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 
 type Pixels = number;
 
@@ -51,8 +52,9 @@ export function useKeyboard(): boolean {
 				return;
 			}
 			last = inset;
+			// In one frame with the room it makes, or the tabs ride up over the keyboard before they go.
+			flushSync(() => setUp(inset > 0));
 			document.documentElement.style.setProperty(KEYBOARD_PROPERTY, `${inset}px`);
-			setUp(inset > 0);
 			if (inset > 0) {
 				// Once the page has been laid out in the room that is left.
 				requestAnimationFrame(showField);

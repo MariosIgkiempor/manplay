@@ -37,8 +37,8 @@ import { clock } from "#/lib/format.ts";
 import { reducedMotion, TRAVEL_MOTION } from "#/lib/motion.ts";
 import { formatBpm } from "#/lib/musical-key.ts";
 import { splitNames } from "#/lib/names.ts";
+import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { type PhonePlayerView, setPhonePlayer, usePhonePlayer } from "#/lib/phone-player-open.ts";
-import { openSongSheet } from "#/lib/phone-song-sheet.ts";
 import { useTrackCues } from "#/lib/queries.ts";
 import type { Way } from "#/lib/touch-swipe.ts";
 import { typeScale } from "#/lib/type-scale.ts";
@@ -501,7 +501,9 @@ function TopLine({
 				</RoundButton>
 				<RoundButton
 					label={`More for ${track.title}`}
-					onPress={() => openSongSheet({ tracks: [track], label: track.title, order })}
+					onPress={() =>
+						openPhoneMenu({ kind: "songs", menu: { tracks: [track], label: track.title, order } })
+					}
 				>
 					<Ellipsis />
 				</RoundButton>

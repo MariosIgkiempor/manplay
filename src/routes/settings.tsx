@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AudioWaveform, Globe, Info, Keyboard, Library, Palette, Smartphone } from "lucide-react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { AnalysisSettings } from "#/components/analysis-settings.tsx";
 import { AppUpdate, AppVersion } from "#/components/app-update.tsx";
 import { AppearanceSettings } from "#/components/appearance-settings.tsx";
@@ -21,7 +21,6 @@ import { parseSettingsSection, type SettingsSection } from "#/lib/settings-secti
 import { THEME_LABELS } from "#/lib/theme.ts";
 import { useAppVersion } from "#/lib/updater.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
-import { useStartAtTop } from "#/lib/use-start-at-top.ts";
 import { useThemeChoice } from "#/lib/use-theme.ts";
 
 export const Route = createFileRoute("/settings")({
@@ -84,10 +83,9 @@ function SectionBody({ section }: { section: SettingsSection }) {
 function PhoneSettings() {
 	const { section } = Route.useSearch();
 	const moveRows = useListMotion();
-	const top = useStartAtTop(section);
 	const tab = TABS.find(({ value }) => value === section);
 	return (
-		<div ref={top} key={section} className="contents">
+		<Fragment key={section}>
 			{tab === undefined ? (
 				<SectionList />
 			) : (
@@ -97,7 +95,7 @@ function PhoneSettings() {
 					</div>
 				</Page>
 			)}
-		</div>
+		</Fragment>
 	);
 }
 

@@ -762,6 +762,7 @@ function tagView(state: State, paths: readonly string[]) {
 		"label",
 		"bpm",
 		"key",
+		...songs.flatMap((track) => Object.keys(track.fields)),
 	];
 	const tagValueOf = (track: Track, field: string): string | null => {
 		const direct: Record<string, string | null> = {

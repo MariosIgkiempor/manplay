@@ -45,6 +45,7 @@ class PhonePlugin: Plugin {
   private lazy var drives = PickedDrives()
   private lazy var haptics = Haptics()
   private lazy var launchCover = LaunchCover()
+  private var heldStill: NSKeyValueObservation?
   private var toApp: Channel?
   /// The time iOS gives after the app is left, held until Rust says it is done.
   private var extraTime = UIBackgroundTaskIdentifier.invalid
@@ -53,6 +54,11 @@ class PhonePlugin: Plugin {
     // The app draws to the screen's edges and keeps clear of the notch itself (`env(safe-area-…)`).
     webview.scrollView.contentInsetAdjustmentBehavior = .never
     webview.scrollView.bounces = false
+    // To show a field over the keyboard, iOS scrolls the whole app up. The page makes room for the
+    // keyboard itself (`use-keyboard-inset.ts`), so both together would put the field off the top.
+    heldStill = webview.scrollView.observe(\.contentOffset) { scroller, _ in
+      if scroller.contentOffset != .zero { scroller.contentOffset = .zero }
+    }
     webview.allowsLinkPreview = false
     launchCover.cover(webview)
     let center = NotificationCenter.default

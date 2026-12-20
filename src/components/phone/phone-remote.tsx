@@ -1,5 +1,5 @@
 import { CircleDot, Drum, Users } from "lucide-react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { ClashPanel } from "#/components/clashes.tsx";
 import { WaitingForChoice } from "#/components/library-changes.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
@@ -19,7 +19,6 @@ import {
 	useLibrarySyncStatus,
 } from "#/lib/queries.ts";
 import type { JoinedLibrary } from "#/lib/use-remote-library.ts";
-import { useStartAtTop } from "#/lib/use-start-at-top.ts";
 
 export const PHONE_TITLE: Record<RemoteTab, string> = {
 	sync: "Waiting for you",
@@ -145,10 +144,5 @@ export function PhoneRemote({
 	tab: RemoteTab;
 	onLeave: () => void;
 }) {
-	const top = useStartAtTop(tab);
-	return (
-		<div ref={top} key={tab} className="contents">
-			{pageOf(tab, library, onLeave)}
-		</div>
-	);
+	return <Fragment key={tab}>{pageOf(tab, library, onLeave)}</Fragment>;
 }

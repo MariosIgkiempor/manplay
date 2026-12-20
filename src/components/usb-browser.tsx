@@ -45,7 +45,6 @@ import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { freeName, moveTargets, playlistTree, usbAsTracks, within } from "#/lib/usb-library.ts";
 import { useTouch } from "#/lib/use-phone-layout.ts";
-import { useStartAtTop } from "#/lib/use-start-at-top.ts";
 import { cn } from "#/lib/utils.ts";
 
 type View = { kind: "all" } | { kind: "playlist"; id: number };
@@ -732,7 +731,6 @@ export function PhoneDriveSongs({
 		[playlist, byId, library.tracks],
 	);
 	const { all, figures } = useDriveSongs(mount, songs);
-	const top = useStartAtTop(String(shown));
 	if (shown !== "all" && playlist === undefined) {
 		return (
 			<Page title="Playlist" record="gear">
@@ -742,48 +740,46 @@ export function PhoneDriveSongs({
 	}
 	const search = <SearchField value={query} onChange={setQuery} placeholder="Search these songs" />;
 	return (
-		<div ref={top} className="contents">
-			<Screen
-				header={
-					playlist && editable ? (
-						<CollectionHeader
-							title={playlist.name}
-							meta={figures}
-							sort={search}
-							tracks={all}
-							onRename={(name) => onRenamed(playlist, name)}
-							onDelete={() => actions.remove(playlist)}
-						/>
-					) : (
-						<PageHeader
-							title={playlist?.name ?? "All songs"}
-							meta={figures}
-							record="gear"
-							search={search}
-							actions={
-								<Button disabled={all.length === 0} onClick={() => player.play(all, 0)}>
-									<Play /> Play
-								</Button>
-							}
-						/>
-					)
+		<Screen
+			header={
+				playlist && editable ? (
+					<CollectionHeader
+						title={playlist.name}
+						meta={figures}
+						sort={search}
+						tracks={all}
+						onRename={(name) => onRenamed(playlist, name)}
+						onDelete={() => actions.remove(playlist)}
+					/>
+				) : (
+					<PageHeader
+						title={playlist?.name ?? "All songs"}
+						meta={figures}
+						record="gear"
+						search={search}
+						actions={
+							<Button disabled={all.length === 0} onClick={() => player.play(all, 0)}>
+								<Play /> Play
+							</Button>
+						}
+					/>
+				)
+			}
+		>
+			{edit.isError && (
+				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(edit.error)}</ErrorLine>
+			)}
+			<DriveSongs
+				all={all}
+				query={query}
+				onRemove={
+					playlist && editable
+						? (positions) =>
+								edit.mutate({ kind: "removeTracks", playlistId: playlist.id, positions })
+						: undefined
 				}
-			>
-				{edit.isError && (
-					<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(edit.error)}</ErrorLine>
-				)}
-				<DriveSongs
-					all={all}
-					query={query}
-					onRemove={
-						playlist && editable
-							? (positions) =>
-									edit.mutate({ kind: "removeTracks", playlistId: playlist.id, positions })
-							: undefined
-					}
-				/>
-				{question}
-			</Screen>
-		</div>
+			/>
+			{question}
+		</Screen>
 	);
 }
