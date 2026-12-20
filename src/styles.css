@@ -828,7 +828,9 @@ html[data-dragging] [data-drop-verdict="refuse"] * {
 	visibility: hidden;
 }
 
-/* Content that appears in place (a fold opening, a new view in a card): it fades and rises. */
+/* Content that appears in place (a fold opening, a new view in a card): it fades and rises. Its end
+ * is never held: that would keep it a layer of its own, and what follows it would be drawn over a
+ * list opened in it. */
 @keyframes fold-in {
 	from {
 		opacity: 0;
@@ -837,7 +839,7 @@ html[data-dragging] [data-drop-verdict="refuse"] * {
 }
 .fold-in,
 details[open] > :not(summary) {
-	animation: fold-in var(--spring-pop-ms) var(--spring-pop) both;
+	animation: fold-in var(--spring-pop-ms) var(--spring-pop) backwards;
 }
 @media (prefers-reduced-motion: reduce) {
 	.fold-in,
