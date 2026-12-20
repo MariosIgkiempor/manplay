@@ -17,13 +17,13 @@ import {
 import { usePageSharing } from "#/components/sharing-control.tsx";
 import { SmartRulesEditor } from "#/components/smart-playlists.tsx";
 import { Fact, Facts, MoreInfo } from "#/components/ui/facts.tsx";
+import { useLeavePage } from "#/context/phone-nav.ts";
 import { deleteSmartPlaylist, type SmartListing, saveSmartPlaylist } from "#/lib/api.ts";
 import { exportNameOf } from "#/lib/export-name.ts";
 import { duration } from "#/lib/format.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useSetExportName, useTracks } from "#/lib/queries.ts";
-import { useDeletedHome } from "#/lib/use-deleted-home.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { SMART_KEY, useSmartPreview } from "#/lib/use-smart.ts";
 import { shareableSmart } from "#/lib/use-smart-playlist-menu.tsx";
@@ -33,8 +33,8 @@ import { cn } from "#/lib/utils.ts";
 export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 	const queryClient = useQueryClient();
 	const navigate = useNavigate();
+	const leavePage = useLeavePage();
 	const phone = usePhoneLayout();
-	const home = useDeletedHome("playlists");
 	const tracks = useTracks();
 	const preview = useSmartPreview(playlist.rules);
 	const songs = useMemo(() => {
@@ -54,7 +54,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 		mutationFn: () => deleteSmartPlaylist(playlist.id),
 		// The page leaves first, so what scrolls away is the playlist, not "This smart playlist is gone".
 		onSuccess: async () => {
-			await navigate({ to: home, replace: phone });
+			await leavePage(() => navigate({ to: "/" }));
 			await queryClient.invalidateQueries({ queryKey: SMART_KEY });
 		},
 	});

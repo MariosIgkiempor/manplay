@@ -194,7 +194,7 @@ function TrackNav({ trackId, list }: { trackId: number; list: readonly number[] 
 			>
 				<ChevronLeft />
 			</Button>
-			<span className="min-w-12 whitespace-nowrap text-center tabular-nums">
+			<span className="min-w-12 whitespace-nowrap text-center tabular-nums max-sm:sr-only">
 				{at + 1} of {count}
 			</span>
 			<Button

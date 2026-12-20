@@ -17,6 +17,7 @@ import {
 } from "#/components/selectable-track-list.tsx";
 import { usePageSharing } from "#/components/sharing-control.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { useLeavePage } from "#/context/phone-nav.ts";
 import { useUndo } from "#/context/undo-context.ts";
 import { deletePlaylist, listPlaylists, playlistTracks, renamePlaylist } from "#/lib/api.ts";
 import { exportNameOf } from "#/lib/export-name.ts";
@@ -24,7 +25,6 @@ import { duration } from "#/lib/format.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useSetExportName } from "#/lib/queries.ts";
 import { removeTracksFromPlaylist } from "#/lib/use-add-to-playlist.ts";
-import { useDeletedHome } from "#/lib/use-deleted-home.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { shareablePlaylist } from "#/lib/use-playlist-menu.tsx";
 import { cn } from "#/lib/utils.ts";
@@ -36,9 +36,9 @@ function PlaylistPage() {
 	const playlistId = Number(id);
 	const queryClient = useQueryClient();
 	const navigate = useNavigate();
+	const leavePage = useLeavePage();
 	const { record } = useUndo();
 	const phone = usePhoneLayout();
-	const home = useDeletedHome("playlists");
 
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
 	const tracks = useQuery({
@@ -70,7 +70,7 @@ function PlaylistPage() {
 		mutationFn: () => deletePlaylist(playlistId),
 		// The page leaves first, so what scrolls away is the playlist, not the page for a missing one.
 		onSuccess: async () => {
-			await navigate({ to: home, replace: phone });
+			await leavePage(() => navigate({ to: "/" }));
 			await queryClient.invalidateQueries({ queryKey: ["playlists"] });
 		},
 	});

@@ -1,40 +1,60 @@
-import { useRouterState } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type Ref, useMemo, useRef, useState } from "react";
 import { DetailBody } from "#/components/detail-content.tsx";
 import { FrameFooterSlot } from "#/components/form-frame.tsx";
-import { PanelBar } from "#/components/panel-header.tsx";
-import { PhoneSheet } from "#/components/phone/phone-sheet.tsx";
-import { type DetailView, useDetail } from "#/context/detail-context.ts";
+import { type Back, PhoneScreen } from "#/components/phone/phone-screen.tsx";
+import type { DetailView } from "#/context/detail-context.ts";
+import { PhoneNavContext, usePhoneNav } from "#/context/phone-nav.ts";
+import { SaveSlotContext } from "#/context/status-context.ts";
 import { detailLabel, detailViewKey } from "#/lib/detail-views.ts";
 import type { Way } from "#/lib/touch-swipe.ts";
+import { typeScale } from "#/lib/type-scale.ts";
 import { useSongSteps } from "#/lib/use-song-steps.ts";
 import { PUSH_SONG, useSwipeAway } from "#/lib/use-swipe-away.ts";
+import { cn } from "#/lib/utils.ts";
+
+/** The large title of details that only name themselves, whatever size they ask for in a bar. */
+const LARGE_TITLE = cn(
+	typeScale.screenTitle,
+	"text-balance text-3xl leading-[1.1] [&>span]:block [&>span]:whitespace-normal [&>span]:text-[length:inherit] [&>span]:[font:inherit] [&_svg]:hidden",
+);
 
 /**
- * Details (a song, an album, a review) on a phone: a page of their own above the small player. A
- * song's are pushed aside for the next or the previous song of their list, like its Previous and
- * Next buttons.
+ * The sheet under the header, as a page's. What it holds is made for a panel: the sides are the
+ * panel's, which some of it runs past to the edges, and a list of songs does here; songs that come
+ * first fill the sheet from its top.
  */
-export function PhoneDetail() {
-	const detail = useDetail();
-	const { close } = detail;
-	const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
-	const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
-	const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
-	const slots = useMemo(
-		() => ({ title: titleSlot, actions: actionsSlot, footer: footerSlot }),
-		[titleSlot, actionsSlot, footerSlot],
-	);
-	const open = detail.view !== null;
-	// While it sinks away it keeps showing what it held.
-	const [shown, setShown] = useState<DetailView | null>(null);
-	if (detail.view !== null && detail.view !== shown) {
-		setShown(detail.view);
-	}
+const SHEET = cn(
+	"flex-1 overflow-clip rounded-t-[1.375rem] bg-background px-5 pt-5 pb-[calc(var(--phone-float,0px)+1.5rem)] [&_[aria-multiselectable]]:-mx-5",
+	"has-[>div>div>:first-child_[aria-multiselectable]]:bg-well has-[>div>div>:first-child_[aria-multiselectable]]:pt-0",
+	// The screen comes in as a whole; its content does not rise in as well.
+	"[&>.fold-in]:animate-none",
+);
+
+/**
+ * Details (a song, an album, a review) on a phone: a screen of their own over the page, under the
+ * small player. A song's are pushed aside for the next or the previous song of their list, like
+ * its Previous and Next buttons.
+ */
+export function PhoneDetail({
+	ref,
+	view,
+	back,
+}: {
+	ref: Ref<HTMLElement>;
+	view: DetailView;
+	back: Back;
+}) {
+	const nav = usePhoneNav();
+	const [title, setTitle] = useState<HTMLElement | null>(null);
+	const [header, setHeader] = useState<HTMLElement | null>(null);
+	const [tools, setTools] = useState<HTMLElement | null>(null);
+	const [footer, setFooter] = useState<HTMLElement | null>(null);
+	const [saveSlot, setSaveSlot] = useState<HTMLElement | null>(null);
+	const slots = useMemo(() => ({ title, actions: tools, footer }), [title, tools, footer]);
+	const ownNav = useMemo(() => nav && { ...nav, tools, header }, [nav, tools, header]);
 	const scroller = useRef<HTMLDivElement>(null);
 	const content = useRef<HTMLDivElement>(null);
-	const key = shown ? detailViewKey(shown) : null;
-	const song = shown?.kind === "song" ? shown : null;
+	const song = view.kind === "song" ? view : null;
 	const steps = useSongSteps(song?.trackId ?? null, song?.list);
 	const ways: Way[] = [];
 	if (steps.prev) {
@@ -47,57 +67,39 @@ export function PhoneDetail() {
 		ways,
 		distance: PUSH_SONG,
 		edge: "never",
-		enabled: open,
 		go: (way) => steps.go(way === "left" ? 1 : -1),
-		showing: key ?? "",
+		showing: detailViewKey(view),
 		enter: true,
 	});
-	// biome-ignore lint/correctness/useExhaustiveDependencies: another thing starts at its top
-	useEffect(() => {
-		scroller.current?.scrollTo({ top: 0 });
-	}, [key]);
-
-	const path = useRouterState({ select: (s) => s.location.pathname });
-	const openRef = useRef(open);
-	openRef.current = open;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: closes when the page changes
-	useEffect(() => {
-		if (openRef.current) {
-			close();
-		}
-	}, [path, close]);
-
-	if (!shown) {
-		return null;
-	}
 	return (
-		<PhoneSheet
-			open={open}
-			label={detailLabel(shown)}
-			onDismiss={close}
-			back={{ go: detail.canGoBack ? detail.back : close, showing: key ?? "" }}
-			onClosed={() => setShown(null)}
-			className="absolute"
-		>
-			<div className="border-hairline border-b py-1 pr-1">
-				<PanelBar
-					canGoBack={detail.canGoBack}
-					onBack={detail.back}
-					onClose={close}
-					closeLabel="Close"
-					onTitleSlot={setTitleSlot}
-					onActionsSlot={setActionsSlot}
-				/>
-			</div>
-			<div
-				ref={scroller}
-				className="@container/split min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pt-5 pb-6"
-			>
-				<div ref={content}>
-					<DetailBody view={shown} slots={slots} />
-				</div>
-			</div>
-			<FrameFooterSlot onSlot={setFooterSlot} className="border-hairline border-t px-3 pb-2" />
-		</PhoneSheet>
+		<PhoneNavContext.Provider value={ownNav}>
+			<SaveSlotContext.Provider value={saveSlot}>
+				<PhoneScreen
+					ref={ref}
+					showing={detailViewKey(view)}
+					label={detailLabel(view)}
+					back={back}
+					onTools={setTools}
+					onSaveSlot={setSaveSlot}
+					scroller={scroller}
+					className="@container/split"
+					foot={
+						<FrameFooterSlot
+							onSlot={setFooter}
+							className="border-hairline border-t bg-well px-2 pt-1 pb-[calc(var(--phone-float,0px)+0.5rem)]"
+						/>
+					}
+				>
+					<div ref={content} className="flex flex-1 flex-col">
+						{/* biome-ignore lint/a11y/useHeadingContent: the details put their name in it */}
+						<h1 ref={setTitle} className={cn(LARGE_TITLE, "px-4 pb-3 empty:hidden")} />
+						<div ref={setHeader} className="px-4 pb-4 empty:hidden" />
+						<div className={SHEET}>
+							<DetailBody view={view} slots={slots} />
+						</div>
+					</div>
+				</PhoneScreen>
+			</SaveSlotContext.Provider>
+		</PhoneNavContext.Provider>
 	);
 }

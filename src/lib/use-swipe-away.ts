@@ -34,16 +34,16 @@ export interface SwipeAwayOptions extends Omit<TouchSwipeOptions, "onMove" | "on
 }
 
 /**
- * Pushes `moved` out of sight with a finger on `area` for something else: the page behind it, the
- * next song. It follows the finger, and let go far enough it slides away and `go` asks for what
- * comes next. It is back in place when `showing` changes, or after a while if that never comes
- * (a question was asked first, and answered no). Returns the slide while it is away.
+ * Pushes `moved` out of sight with a finger on `area` for another song. It follows the
+ * finger, and let go far enough it slides away and `go` asks for what comes next. It is back in
+ * place when `showing` changes, or after a while if that never comes (a question was asked first,
+ * and answered no).
  */
 export function useSwipeAway(
 	area: RefObject<HTMLElement | null>,
 	moved: RefObject<HTMLElement | null>,
 	{ go, showing, enter = false, waitMs = WAIT_MS, ...swipe }: SwipeAwayOptions,
-): RefObject<Animation | null> {
+) {
 	const away = useRef<Animation | null>(null);
 	const wentTo = useRef<Way>("left");
 	useTouchSwipe(area, {
@@ -88,5 +88,4 @@ export function useSwipeAway(
 			slideIn(el, OPPOSITE[wentTo.current]);
 		}
 	}, [showing]);
-	return away;
 }

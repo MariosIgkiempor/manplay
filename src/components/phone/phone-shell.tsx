@@ -1,55 +1,69 @@
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { Disc3, Ellipsis, ListMusic, RefreshCw, Tags } from "lucide-react";
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	type ReactNode,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
+import { CommitWatch } from "#/components/phone/commit-watch.tsx";
 import { Launching } from "#/components/phone/launch-mark.tsx";
-import { BackButton } from "#/components/phone/phone-buttons.tsx";
 import { PhoneDetail } from "#/components/phone/phone-detail.tsx";
 import { PhoneMenuSheet } from "#/components/phone/phone-menu-sheet.tsx";
 import { PhonePlayer } from "#/components/phone/phone-player.tsx";
+import { type Back, PhoneScreen } from "#/components/phone/phone-screen.tsx";
 import { PhoneSetup } from "#/components/phone/phone-setup.tsx";
 import { PhoneUndo } from "#/components/phone/phone-undo.tsx";
 import { useCurrentTrack } from "#/components/player-bar.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { PhoneNavContext } from "#/context/phone-nav.ts";
 import { SplitSlotContext } from "#/context/split-slot.ts";
-import { GROW_LAYER_ATTRIBUTE } from "#/lib/grow-card.ts";
+import { PhoneNavigator } from "#/lib/phone-navigator.ts";
 import { setPhonePlayer, usePhonePlayer } from "#/lib/phone-player-open.ts";
-import { type PhoneTab, phoneTabOf } from "#/lib/phone-tabs.ts";
+import { PHONE_TABS, type PhoneTab } from "#/lib/phone-tabs.ts";
+import { PULL_BACK } from "#/lib/push-stage.ts";
 import { useDevice, useLibraryHome, useUnsentChanges } from "#/lib/queries.ts";
-import { useEdgeBack } from "#/lib/use-edge-back.ts";
+import { useKeyboard } from "#/lib/use-keyboard-inset.ts";
+import { DrawnRowsContext } from "#/lib/use-progressive.ts";
+import { useTouchSwipe } from "#/lib/use-touch-swipe.ts";
 import { cn } from "#/lib/utils.ts";
 
-const TABS: readonly { tab: PhoneTab; to: string; label: string; icon: ReactNode }[] = [
-	{ tab: "library", to: "/", label: "Library", icon: <Disc3 /> },
-	{ tab: "playlists", to: "/playlists", label: "Playlists", icon: <ListMusic /> },
-	{ tab: "tags", to: "/tags", label: "Tags", icon: <Tags /> },
-	{ tab: "sync", to: "/sync", label: "Sync", icon: <RefreshCw /> },
-	{ tab: "more", to: "/more", label: "More", icon: <Ellipsis /> },
+const TAB_ICONS: readonly { tab: PhoneTab; icon: ReactNode }[] = [
+	{ tab: "library", icon: <Disc3 /> },
+	{ tab: "playlists", icon: <ListMusic /> },
+	{ tab: "tags", icon: <Tags /> },
+	{ tab: "sync", icon: <RefreshCw /> },
+	{ tab: "more", icon: <Ellipsis /> },
 ];
 
-function TabBar() {
-	const path = useRouterState({ select: (s) => s.location.pathname });
-	const { close } = useDetail();
-	const active = phoneTabOf(path);
+function TabBar({ active, onPress }: { active: PhoneTab; onPress: (tab: PhoneTab) => void }) {
 	const unsent = useUnsentChanges().data ?? 0;
 	return (
 		<nav
 			aria-label="Pages"
 			className="grid shrink-0 grid-cols-5 border-hairline border-t bg-well/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
 		>
-			{TABS.map(({ tab, to, label, icon }) => (
+			{TAB_ICONS.map(({ tab, icon }) => (
 				<Link
 					key={tab}
-					to={to}
-					onClick={close}
+					to={PHONE_TABS[tab].to}
+					onClick={(e) => {
+						// Where a tab goes depends on where it was left.
+						e.preventDefault();
+						onPress(tab);
+					}}
 					aria-current={active === tab ? "page" : undefined}
 					className={cn(
-						"press-squash relative flex h-[3.25rem] flex-col items-center justify-center gap-1 text-[0.65625rem] outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset [&_svg]:size-[1.375rem]",
+						"press-squash relative flex h-[3.25rem] flex-col items-center justify-center gap-1 text-2xs outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset [&_svg]:size-[1.375rem]",
 						active === tab ? "text-primary" : "text-muted-foreground",
 					)}
 				>
 					{icon}
-					{label}
+					{PHONE_TABS[tab].label}
 					{tab === "sync" && unsent > 0 && (
 						<span
 							role="img"
@@ -60,66 +74,6 @@ function TabBar() {
 				</Link>
 			))}
 		</nav>
-	);
-}
-
-/** Whether a page is one of the tabs' own, with nothing to go back to. */
-const isTabRoot = (path: string) => TABS.some((t) => t.to === path);
-
-/** The tab a page is under. */
-const tabOf = (path: string) => TABS.find((t) => t.tab === phoneTabOf(path)) ?? TABS[0];
-
-/** Back to the page this one was opened from, else to its tab's own page. */
-function goBack(router: ReturnType<typeof useRouter>, path: string) {
-	if (router.history.canGoBack()) {
-		router.history.back();
-	} else {
-		void router.navigate({ to: tabOf(path)?.to ?? "/" });
-	}
-}
-
-/**
- * The page's round buttons in the nav bar (search, sort, its menu): the accent on a faint disc. An
- * open search takes the whole bar, as on an iPhone.
- */
-const NAV_TOOLS = cn(
-	"flex min-w-0 shrink-0 items-center justify-end gap-1.5 group-has-[[data-search-open]]/nav:flex-1",
-	"[&_button]:h-[2.125rem] [&_button]:min-w-[2.125rem] [&_button]:justify-center [&_button]:rounded-full [&_button]:border-0 [&_button]:bg-foreground/[0.06] [&_button]:px-2 [&_button]:font-semibold [&_button]:text-primary [&_button]:shadow-none [&_button_svg]:size-[1.125rem]",
-	// A menu button that names its choice (a sort) shows only its icon here; the words stay its name.
-	"[&_button[aria-haspopup=menu]]:gap-0 [&_button[aria-haspopup=menu]]:text-[0px]",
-	"[&_search[data-search-open]]:h-[2.125rem] [&_search[data-search-open]]:rounded-full [&_search[data-search-open]]:bg-foreground/[0.06] [&_search[data-search-open]]:px-3 [&_search[data-search-open]_button]:bg-transparent",
-);
-
-/**
- * The bar over every page: back to where the page was opened from, the page's title once its large
- * one has scrolled away, and the page's round buttons.
- */
-function NavBar({
-	path,
-	onTools,
-	onTitle,
-}: {
-	path: string;
-	onTools: (el: HTMLElement | null) => void;
-	onTitle: (el: HTMLElement | null) => void;
-}) {
-	const router = useRouter();
-	const root = isTabRoot(path);
-	return (
-		<div className="group/nav flex h-11 shrink-0 items-center gap-2 px-3">
-			{!root && (
-				<BackButton
-					label={tabOf(path)?.label ?? "Back"}
-					onPress={() => goBack(router, path)}
-					className="group-has-[[data-search-open]]/nav:hidden"
-				/>
-			)}
-			<div
-				ref={onTitle}
-				className="pointer-events-none min-w-0 flex-1 truncate text-center font-semibold text-md group-has-[[data-search-open]]/nav:hidden"
-			/>
-			<div ref={onTools} className={NAV_TOOLS} />
-		</div>
 	);
 }
 
@@ -139,102 +93,148 @@ function useFloatHeight() {
 	return { ref, height };
 }
 
+/** The screens between the display's top and the tabs: the page, and the details over it. */
+function Screens({
+	navigator,
+	covered,
+	children,
+}: {
+	navigator: PhoneNavigator;
+	/** The full player is over them. */
+	covered: boolean;
+	children: ReactNode;
+}) {
+	const detail = useDetail();
+	const place = useSyncExternalStore(navigator.subscribe, navigator.place, navigator.place);
+	const stage = useRef<HTMLDivElement>(null);
+	const page = useRef<HTMLElement>(null);
+	const details = useRef<HTMLElement>(null);
+	const [tools, setTools] = useState<HTMLElement | null>(null);
+	const nav = useMemo(
+		() => ({ tools, header: null, leavePage: navigator.leavePage }),
+		[tools, navigator],
+	);
+	const backTo = (label: string | null): Back | null =>
+		label === null ? null : { label, go: navigator.back };
+	const detailBack = backTo(place.detailBack) ?? { label: "Back", go: navigator.back };
+	useTouchSwipe(stage, {
+		ways: ["right"],
+		distance: PULL_BACK,
+		edge: "only",
+		enabled: !covered && (detail.view !== null || place.pageBack !== null),
+		onMove: (_axis, offset) => navigator.pull(offset),
+		onRelease: (verdict) => navigator.letGo(verdict.result === "commit"),
+	});
+	// Every commit of a page or of details, whatever asked for it, goes by the navigator.
+	const matches = useRouterState({ select: (s) => s.matches });
+	const lend = () => {
+		navigator.stage = stage.current;
+		navigator.page = page.current;
+		navigator.details = details.current;
+		navigator.detail = detail;
+	};
+	return (
+		<CommitWatch
+			on={[matches, detail.views]}
+			before={() => {
+				lend();
+				navigator.leave(detail.views);
+			}}
+			after={() => {
+				lend();
+				navigator.arrive(detail.views);
+			}}
+		>
+			<div ref={stage} className="absolute inset-0 overflow-hidden">
+				<PhoneNavContext.Provider value={nav}>
+					<PhoneScreen
+						ref={page}
+						showing={place.page}
+						back={backTo(place.pageBack)}
+						inert={covered || detail.view !== null}
+						onTools={setTools}
+					>
+						{children}
+					</PhoneScreen>
+					{detail.view && (
+						<div className="contents" inert={covered}>
+							<PhoneDetail ref={details} view={detail.view} back={detailBack} />
+						</div>
+					)}
+				</PhoneNavContext.Provider>
+			</div>
+		</CommitWatch>
+	);
+}
+
 /**
- * The app's frame in a window as narrow as a phone: the nav bar, the page, the small player
- * floating over its foot, and the tabs. Details cover the page only, so what plays stays in reach;
- * the full player covers everything.
+ * The app's frame in a window as narrow as a phone: the screens, the small player floating over
+ * their foot, and the tabs. The full player covers everything. While a field has the keyboard,
+ * the screens have all the room there is over it.
  */
 export function PhoneShell({ children }: { children: ReactNode }) {
 	const router = useRouter();
-	const path = useRouterState({ select: (s) => s.location.pathname });
-	const href = useRouterState({ select: (s) => s.location.href });
-	const page = useRef<HTMLDivElement>(null);
-	const scroller = useRef<HTMLDivElement>(null);
+	const [navigator] = useState(() => new PhoneNavigator(router));
+	const { tab } = useSyncExternalStore(navigator.subscribe, navigator.place, navigator.place);
 	const [splitSlot, setSplitSlot] = useState<HTMLElement | null>(null);
-	const [tools, setTools] = useState<HTMLElement | null>(null);
-	const [title, setTitle] = useState<HTMLElement | null>(null);
-	const nav = useMemo(() => ({ tools, title }), [tools, title]);
+	// How far down each long list was drawn, so going back to one finds the row it was left at.
+	const [drawnRows] = useState(() => new Map<string, number>());
 	const float = useFloatHeight();
+	const typing = useKeyboard();
 	const device = useDevice();
 	const home = useLibraryHome();
 	const detailView = useDetail().view;
 	const playing = useCurrentTrack() !== null;
 	const playerOpen = usePhonePlayer().open && playing;
-	const covered = detailView !== null || playerOpen;
+	useLayoutEffect(() => navigator.follow(), [navigator]);
 	useEffect(() => {
 		// Details opened from the full player would lie under it.
 		if (detailView !== null) {
 			setPhonePlayer({ open: false });
 		}
 	}, [detailView]);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: a new page starts at its top
-	useEffect(() => {
-		scroller.current?.scrollTo({ top: 0 });
-	}, [path]);
-	const unset = device.songs === "streamed" && home.data?.kind === "none";
-	const waiting = device.songs === "streamed" && home.isPending;
-	useEdgeBack(page, {
-		// Not while waiting: the page is not there yet to be pulled.
-		enabled: !(waiting || unset || covered || isTabRoot(path)),
-		go: () => goBack(router, path),
-		showing: href,
-	});
-	if (waiting) {
-		return <Launching />;
+	if (device.songs === "streamed") {
+		if (home.isPending) {
+			return <Launching />;
+		}
+		if (home.data?.kind === "none") {
+			return <PhoneSetup />;
+		}
 	}
 	return (
 		<SplitSlotContext.Provider value={splitSlot}>
-			<PhoneNavContext.Provider value={nav}>
+			<DrawnRowsContext.Provider value={drawnRows}>
 				<div
-					className="flex min-h-0 flex-1 flex-col bg-canvas"
+					className="flex min-h-0 flex-1 flex-col bg-canvas pb-[var(--keyboard,0px)]"
 					// The floating stack sits 0.5rem above the tabs.
 					style={
 						{ "--phone-float": `${float.height > 0 ? float.height + 8 : 0}px` } as CSSProperties
 					}
 				>
-					{/* Pulling the page back from the edge shows the canvas behind it. */}
-					<div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
-						<div
-							ref={page}
-							className="flex min-h-0 flex-1 flex-col bg-canvas pt-[env(safe-area-inset-top)]"
-						>
-							{!unset && (
-								<div className="contents" inert={covered}>
-									<NavBar path={path} onTools={setTools} onTitle={setTitle} />
-								</div>
-							)}
-							<div
-								ref={scroller}
-								inert={covered}
-								data-phone-scroller=""
-								className="@container/main relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain"
-								{...{ [GROW_LAYER_ATTRIBUTE]: "" }}
-							>
-								{unset ? <PhoneSetup /> : children}
-							</div>
-						</div>
+					<div className="relative min-h-0 flex-1">
+						<Screens navigator={navigator} covered={playerOpen}>
+							{children}
+						</Screens>
 						<div ref={setSplitSlot} className="contents" />
-						<div className="contents" inert={playerOpen}>
-							<PhoneDetail />
+						<div
+							ref={float.ref}
+							className={cn(
+								"pointer-events-none absolute inset-x-2 bottom-2 z-[41] flex flex-col gap-2 empty:hidden [&>*]:pointer-events-auto",
+								typing && !playerOpen && "hidden",
+							)}
+						>
+							<PhoneUndo />
+							<PhonePlayer />
 						</div>
-						{!unset && (
-							<div
-								ref={float.ref}
-								className="pointer-events-none absolute inset-x-2 bottom-2 z-[41] flex flex-col gap-2 empty:hidden [&>*]:pointer-events-auto"
-							>
-								<PhoneUndo />
-								<PhonePlayer />
-							</div>
-						)}
 					</div>
-					{!unset && (
+					{!typing && (
 						<div className="contents" inert={playerOpen}>
-							<TabBar />
+							<TabBar active={tab} onPress={navigator.pressTab} />
 						</div>
 					)}
 				</div>
 				<PhoneMenuSheet />
-			</PhoneNavContext.Provider>
+			</DrawnRowsContext.Provider>
 		</SplitSlotContext.Provider>
 	);
 }

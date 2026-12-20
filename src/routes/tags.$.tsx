@@ -20,13 +20,13 @@ import { SubtagsSwitch } from "#/components/subtags-toggle.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { TagIconPicker } from "#/components/tag-icon-picker.tsx";
 import { TagSongList } from "#/components/tag-song-list.tsx";
+import { useLeavePage } from "#/context/phone-nav.ts";
 import { listTags, type Tag as TagItem } from "#/lib/api.ts";
 import { exportNameOf } from "#/lib/export-name.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useSetExportName, useTagMove, useTagSongs } from "#/lib/queries.ts";
 import { useTagPageReach } from "#/lib/tag-page-reach.ts";
 import { TAG_SEP, type TagReach, tagLeaf, tagWithin } from "#/lib/tag-tree.ts";
-import { useDeletedHome } from "#/lib/use-deleted-home.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -121,6 +121,7 @@ function TagPage() {
 	const { _splat } = Route.useParams();
 	const name = _splat ?? "";
 	const navigate = useNavigate();
+	const leavePage = useLeavePage();
 	const [reach, setReach] = useTagPageReach(name);
 	const tracks = useTagSongs(name, reach);
 	// A delete or merge takes the subtags along, whatever the list shows.
@@ -146,7 +147,6 @@ function TagPage() {
 
 	const migrate = useTagMove();
 	const phone = usePhoneLayout();
-	const home = useDeletedHome("tags");
 
 	const rename = (leaf: string) => {
 		const to = parentPath ? `${parentPath}${TAG_SEP}${leaf}` : leaf;
@@ -182,9 +182,11 @@ function TagPage() {
 				from: name,
 				to: null,
 				follow: () =>
-					parentPath
-						? navigate({ to: "/tags/$", params: { _splat: parentPath }, replace: phone })
-						: navigate({ to: home, replace: phone }),
+					leavePage(() =>
+						parentPath
+							? navigate({ to: "/tags/$", params: { _splat: parentPath } })
+							: navigate({ to: "/" }),
+					),
 			});
 		} catch {
 			// The error line under the header reports it.

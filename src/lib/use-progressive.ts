@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 
 /**
  * Items shown at first, and added each time the end of the list comes near: about five screens of
@@ -10,6 +10,13 @@ export const PAGE_SIZE = 60;
  * about two screens of them, and the page opens without drawing hundreds out of sight.
  */
 export const GRID_PAGE_SIZE = 48;
+
+/**
+ * How many items each long list had drawn, by its sequence, where screens are left and come back
+ * to (a phone's): the list then opens as deep as it was, so there is a row to scroll back to.
+ * Null elsewhere.
+ */
+export const DrawnRowsContext = createContext<Map<string, number> | null>(null);
 
 /** The first `limit` items, and whether more are left: one page of a progressively shown list. */
 export function firstPage<T>(items: readonly T[], limit: number): { shown: T[]; more: boolean } {
@@ -26,12 +33,20 @@ export function useProgressive<T>(
 	keyOf: (item: T) => string | number,
 	pageSize = PAGE_SIZE,
 ) {
-	const [limit, setLimit] = useState(pageSize);
+	const drawnRows = useContext(DrawnRowsContext);
 	const identity = items.map(keyOf).join("\u0000");
-	// biome-ignore lint/correctness/useExhaustiveDependencies: start over only when the sequence changes
+	const [limit, setLimit] = useState(() => drawnRows?.get(identity) ?? pageSize);
+	const countedFor = useRef(identity);
 	useEffect(() => {
-		setLimit(pageSize);
-	}, [identity, pageSize]);
+		if (countedFor.current !== identity) {
+			countedFor.current = identity;
+			setLimit(pageSize);
+		} else if (limit > pageSize) {
+			drawnRows?.set(identity, limit);
+		} else {
+			drawnRows?.delete(identity);
+		}
+	}, [identity, pageSize, limit, drawnRows]);
 	const { shown, more } = firstPage(items, limit);
 	const loadMore = useCallback(() => setLimit((n) => n + pageSize), [pageSize]);
 	/** Draws whole pages until item `index` is among them. */

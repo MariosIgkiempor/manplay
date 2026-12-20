@@ -1,11 +1,15 @@
 import { ArrowLeft, Play, X } from "lucide-react";
 import type { ReactNode } from "react";
-import { PageHeader } from "#/components/page-header.tsx";
+import { createPortal } from "react-dom";
+import { PageHeader, PHONE_SEGMENTS } from "#/components/page-header.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { PanelBarTitle, useHasPanelBar } from "#/context/panel-bar.tsx";
+import { usePhoneNav } from "#/context/phone-nav.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import type { Track } from "#/lib/api.ts";
 import { GROW_HERO_ATTRIBUTE } from "#/lib/grow-card.ts";
+import { typeScale } from "#/lib/type-scale.ts";
+import { cn } from "#/lib/utils.ts";
 import { FIGURE } from "#/lib/vinyl.ts";
 
 /** The artwork frame every panel header uses, so songs, albums and artists line up. */
@@ -56,8 +60,21 @@ function Facts({ facts }: { facts: readonly Fact[] }) {
 	);
 }
 
-/** The shared header in a panel (song, album, artist, tag value): art, title, Play and figures. */
-export function PanelHeader({
+/**
+ * The shared header of details (song, album, artist, tag value): art, title, Play and figures. A
+ * phone puts it over the sheet that holds the rest, as a page's.
+ */
+export function PanelHeader(props: Props) {
+	const over = usePhoneNav()?.header;
+	return over && !props.plain ? (
+		createPortal(<PhonePanelHeader {...props} />, over)
+	) : (
+		<CardPanelHeader {...props} />
+	);
+}
+
+/** In a card, the side panel, or inside other content. */
+function CardPanelHeader({
 	kind,
 	title,
 	subtitle,
@@ -124,6 +141,58 @@ export function PanelHeader({
 				}
 			/>
 		</>
+	);
+}
+
+/**
+ * The header of details on a phone, as a page's: the large title, then the art with who and what
+ * it is beside it, Play at the end of that row, and the tabs as a segmented control.
+ */
+function PhonePanelHeader({
+	title,
+	subtitle,
+	meta,
+	art,
+	tracks,
+	actions,
+	badge,
+	facts = [],
+	tabs,
+}: Props) {
+	const player = usePlayer();
+	return (
+		<header>
+			<h1
+				className={cn(
+					typeScale.screenTitle,
+					"line-clamp-3 text-balance break-words py-0.5 text-3xl leading-[1.1]",
+				)}
+			>
+				{title}
+			</h1>
+			<div className="mt-2.5 flex items-center gap-4">
+				{art && <div className="size-24 shrink-0">{art}</div>}
+				<div className="min-w-0 flex-1 space-y-1.5 text-muted-foreground text-sm">
+					{subtitle !== undefined && <div className="truncate">{subtitle}</div>}
+					{meta !== undefined && <div className="min-w-0 text-sm">{meta}</div>}
+					<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums">
+						<Facts facts={facts} />
+						{badge}
+					</div>
+					{actions}
+				</div>
+				<button
+					type="button"
+					aria-label="Play"
+					disabled={tracks.length === 0}
+					onClick={() => player.play(tracks, 0)}
+					className="press-squash grid size-11 shrink-0 place-items-center self-end rounded-full bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50 [&_svg]:size-5"
+				>
+					<Play aria-hidden="true" fill="currentColor" strokeWidth={0} />
+				</button>
+			</div>
+			{tabs && <div className={cn("mt-3", PHONE_SEGMENTS)}>{tabs}</div>}
+		</header>
 	);
 }
 

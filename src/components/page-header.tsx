@@ -1,13 +1,5 @@
 import { Check, ChevronRight, FileOutput, Pencil, Play, Trash2, X } from "lucide-react";
-import {
-	type FormEvent,
-	type ReactNode,
-	type RefObject,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ExportNameField } from "#/components/export-name-field.tsx";
@@ -431,7 +423,7 @@ function SleeveHeader({
  * chosen one on a raised pill that slides between them. Restyles the app's one tab row
  * (`Segmented`) from outside, so its keys and counts stay as they are.
  */
-const PHONE_SEGMENTS = cn(
+export const PHONE_SEGMENTS = cn(
 	"[&_[data-slot=tabs-list]]:m-0 [&_[data-slot=tabs-list]]:gap-0 [&_[data-slot=tabs-list]]:rounded-[0.5625rem] [&_[data-slot=tabs-list]]:bg-foreground/[0.06] [&_[data-slot=tabs-list]]:p-0.5 [&_[data-slot=tabs-list]]:shadow-none",
 	// Each tab takes an equal share, and the row scrolls sideways once there are more than fit.
 	"[&_[data-slot=tabs-tab]]:relative [&_[data-slot=tabs-tab]]:z-10 [&_[data-slot=tabs-tab]]:flex-[1_0_auto] [&_[data-slot=tabs-tab]]:justify-center [&_[data-slot=tabs-tab]]:px-3 [&_[data-slot=tabs-tab]]:py-1.5 [&_[data-slot=tabs-tab]]:text-[0.8125rem] [&_[data-slot=tabs-tab][data-selected]]:font-semibold",
@@ -441,70 +433,10 @@ const PHONE_SEGMENTS = cn(
 );
 
 /**
- * Whether `el` has scrolled up out of the page under the phone's nav bar, so the nav bar shows the
- * title in its place.
- */
-function useScrolledAway(el: RefObject<HTMLElement | null>): boolean {
-	const [away, setAway] = useState(false);
-	useEffect(() => {
-		const target = el.current;
-		const root = target?.closest("[data-phone-scroller]") ?? null;
-		if (!target) {
-			return;
-		}
-		const watch = new IntersectionObserver(([entry]) => setAway(!(entry?.isIntersecting ?? true)), {
-			root,
-		});
-		watch.observe(target);
-		return () => watch.disconnect();
-	}, [el]);
-	return away;
-}
-
-/**
- * What a phone's header gives the nav bar above it: its round buttons, and a small copy of its
- * title that shows once `heading` has scrolled away. Outside the phone's frame the buttons stay
- * where they are.
- */
-function NavParts({
-	tools,
-	heading,
-}: {
-	tools: ReactNode;
-	heading: RefObject<HTMLElement | null>;
-}) {
-	const nav = usePhoneNav();
-	const away = useScrolledAway(heading);
-	const [shortTitle, setShortTitle] = useState("");
-	// biome-ignore lint/correctness/useExhaustiveDependencies: read again whenever it hides
-	useEffect(() => {
-		setShortTitle(heading.current?.querySelector("h1")?.textContent ?? "");
-	}, [away]);
-	return (
-		<>
-			{nav?.tools && tools ? createPortal(tools, nav.tools) : tools}
-			{nav?.title &&
-				createPortal(
-					<span
-						aria-hidden="true"
-						className={cn(
-							"block truncate transition-opacity motion-leave",
-							away ? "opacity-100" : "opacity-0",
-						)}
-					>
-						{shortTitle}
-					</span>,
-					nav.title,
-				)}
-		</>
-	);
-}
-
-/**
  * A screen's header on a phone, in an iPhone's shape: the large title in the wordmark's type on the
  * background, its figures under it in the mono face, the tabs as a segmented control, and the
- * record in the corner. The search and buttons go to the nav bar above, as round buttons, and the
- * nav bar takes the title once this one scrolls away.
+ * record coming out of the screen's corner behind the nav bar. The search and buttons go to that
+ * bar, as round buttons, and it takes the title once this one scrolls away.
  */
 function PhoneHeader({
 	art,
@@ -520,26 +452,22 @@ function PhoneHeader({
 	record,
 	children,
 }: Parameters<typeof SleeveHeader>[0]) {
-	const heading = useRef<HTMLDivElement>(null);
+	const nav = usePhoneNav();
+	const tools = (
+		<>
+			{search}
+			{actions}
+		</>
+	);
 	return (
-		<header className="relative shrink-0 overflow-hidden px-4 pt-0.5 pb-3">
-			<NavParts
-				heading={heading}
-				tools={
-					(shows(search) || shows(actions)) && (
-						<>
-							{search}
-							{actions}
-						</>
-					)
-				}
-			/>
+		<header className="relative shrink-0 px-4 pt-0.5 pb-3">
+			{nav?.tools ? createPortal(tools, nav.tools) : tools}
 			{shows(kind) && (
 				<div className="flex min-w-0 items-center gap-1.5 pr-24 pb-1 text-muted-foreground text-xs [&_svg]:size-3.5">
 					{kind}
 				</div>
 			)}
-			<div ref={heading} className="flex min-w-0 items-center gap-2.5 pr-20">
+			<div className="flex min-w-0 items-center gap-2.5 pr-20">
 				{shows(art) && <span className="flex shrink-0">{art}</span>}
 				{shows(titleIcon) && <span className="flex shrink-0">{titleIcon}</span>}
 				<div className="min-w-0 [&_h1]:line-clamp-2 [&_h1]:py-0.5 [&_h1]:text-balance [&_h1]:break-words [&_h1]:whitespace-normal [&_h1]:text-3xl [&_h1]:leading-[1.1]">

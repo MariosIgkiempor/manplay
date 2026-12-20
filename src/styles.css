@@ -157,6 +157,9 @@
 	--color-hairline: var(--hairline);
 	--color-frame: var(--frame);
 	--color-vinyl: var(--vinyl);
+	/* A round button in the phone's nav bar: a faint disc on the canvas, but solid, since the
+	 * record in the corner lies behind it. */
+	--color-nav-tool: color-mix(in oklab, var(--foreground) 6%, var(--canvas));
 	--radius-lg: var(--radius);
 	--radius-md: calc(var(--radius) - 2px);
 	--radius-sm: calc(var(--radius) - 4px);
@@ -765,6 +768,16 @@ html[data-dragging] [data-drop-verdict="refuse"] * {
 	to {
 		transform: translateY(var(--page-scroll-to, 0));
 	}
+}
+
+/* A still copy of a phone's screen, on its way out or under another (`screen-picture.ts`). */
+[data-screen-picture],
+[data-screen-picture] *,
+[data-screen-picture] *::before,
+[data-screen-picture] *::after {
+	animation: none !important;
+	transition: none !important;
+	pointer-events: none;
 }
 
 /*

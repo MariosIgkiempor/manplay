@@ -36,7 +36,7 @@ export function TagLookupStrip({ found }: { found: TagSuggestions }) {
 	if (found.stage === "idle") {
 		const button = (
 			<Button variant="ghost" size="sm" onClick={found.start} {...tourTarget("lookup-start")}>
-				<Globe /> Look up tags
+				<Globe /> <span className={cn(inBar && "max-sm:sr-only")}>Look up tags</span>
 			</Button>
 		);
 		// In the side panel the button sits in its top bar, so it costs no row of its own.

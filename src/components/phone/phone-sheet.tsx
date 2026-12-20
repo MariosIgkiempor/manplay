@@ -1,6 +1,5 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LEAVE_MOTION, reducedMotion, TRAVEL_MOTION } from "#/lib/motion.ts";
-import { useEdgeBack } from "#/lib/use-edge-back.ts";
 import { draggedTo, follow, snapBack, useTouchSwipe } from "#/lib/use-touch-swipe.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -28,15 +27,13 @@ const PULL_TO_CLOSE = 120;
 /**
  * A page of its own that rises over the app, or over the part `className` puts it in, and sinks
  * away again. Pulled down, from its top or from a list at its top, it follows the finger, and
- * `onDismiss` asks for it to close. With `back`, pulled right from the screen's left edge it goes
- * back (`back.go`), to the page under it in the sheet or out of the way. What it holds stays while
- * it sinks, and `onClosed` says when it has gone.
+ * `onDismiss` asks for it to close. What it holds stays while it sinks, and `onClosed` says when it
+ * has gone. The keyboard never covers its foot.
  */
 export function PhoneSheet({
 	open,
 	label,
 	onDismiss,
-	back,
 	onClosed,
 	className,
 	children,
@@ -44,8 +41,6 @@ export function PhoneSheet({
 	open: boolean;
 	label: string;
 	onDismiss: () => void;
-	/** What going back does, and what the sheet shows, so it comes back into place for the next. */
-	back?: { go: () => void; showing: string };
 	onClosed: () => void;
 	className?: string;
 	children: ReactNode;
@@ -60,18 +55,12 @@ export function PhoneSheet({
 		onMove: (axis, offset) => follow(sheet.current, axis, offset),
 		onRelease: (verdict) => (verdict.result === "commit" ? onDismiss() : snapBack(sheet.current)),
 	});
-	const away = useEdgeBack(sheet, {
-		enabled: open && back !== undefined,
-		go: () => back?.go(),
-		showing: back?.showing ?? "",
-	});
 	useLayoutEffect(() => {
 		const el = sheet.current;
 		if (!el) {
 			return;
 		}
-		// Pulled out of sight from the edge, it has already gone.
-		const motion = !open && away.current ? null : travel(el, open);
+		const motion = travel(el, open);
 		if (!open) {
 			if (motion) {
 				motion.finished.then(() => closed.current()).catch(() => undefined);
@@ -80,7 +69,7 @@ export function PhoneSheet({
 			}
 		}
 		return () => motion?.cancel();
-	}, [open, away]);
+	}, [open]);
 	useEffect(() => {
 		if (open) {
 			sheet.current?.focus({ preventScroll: true });
@@ -93,7 +82,7 @@ export function PhoneSheet({
 			tabIndex={-1}
 			inert={!open}
 			className={cn(
-				"fixed inset-0 z-40 flex flex-col bg-background pt-[env(safe-area-inset-top)] outline-none",
+				"fixed inset-0 z-40 flex flex-col bg-background pt-[env(safe-area-inset-top)] pb-[var(--keyboard,0px)] outline-none",
 				className,
 			)}
 		>

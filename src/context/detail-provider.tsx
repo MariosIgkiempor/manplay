@@ -70,6 +70,11 @@ function usePane<V extends DetailView>() {
 			void guard(() => setShown((s) => ({ ...s, stack: [...s.stack.slice(0, -1), view] }))),
 		[guard],
 	);
+	const restore = useCallback(
+		(views: readonly V[]) =>
+			void guard(() => setShown((s) => ({ ...s, stack: views, pinned: false }))),
+		[guard],
+	);
 	const back = useCallback(
 		() => void guard(() => setShown((s) => ({ ...s, stack: s.stack.slice(0, -1) }))),
 		[guard],
@@ -78,7 +83,7 @@ function usePane<V extends DetailView>() {
 		() => void guard(() => setShown((s) => ({ ...s, stack: [], pinned: false }))),
 		[guard],
 	);
-	return { shown, open, openPinned, pin, push, replace, back, close, dialog, Provider };
+	return { shown, open, openPinned, pin, push, replace, restore, back, close, dialog, Provider };
 }
 
 export function DetailProvider({ children }: { children: ReactNode }) {
@@ -94,6 +99,7 @@ export function DetailProvider({ children }: { children: ReactNode }) {
 	const value = useMemo<DetailApi>(
 		() => ({
 			view: top ?? null,
+			views: shown.stack,
 			pinned: shown.pinned,
 			origin: shown.origin,
 			opened: shown.opened,
@@ -107,6 +113,7 @@ export function DetailProvider({ children }: { children: ReactNode }) {
 			open: pane.open,
 			push: pane.push,
 			replace: pane.replace,
+			restore: pane.restore,
 		}),
 		[pane, shown, top, last],
 	);

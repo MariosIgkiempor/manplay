@@ -41,6 +41,8 @@ export interface DetailOrigin {
  */
 export interface DetailApi {
 	view: DetailView | null;
+	/** Every view that is open, the one on show last. */
+	views: readonly DetailView[];
 	/** True while details show in the side panel instead of a card. */
 	pinned: boolean;
 	/** What the card on show grew out of. */
@@ -64,6 +66,8 @@ export interface DetailApi {
 	push: (view: DetailView) => void;
 	/** Swap the current view of the panel for another, keeping the history behind it. */
 	replace: (view: DetailView) => void;
+	/** Shows just these views, as they were when a phone's screen was left. */
+	restore: (views: readonly DetailView[]) => void;
 }
 
 export const DetailContext = createContext<DetailApi | null>(null);

@@ -1,15 +1,24 @@
-import { createContext, useContext } from "react";
+import { createContext, useCallback, useContext } from "react";
 
-/**
- * The phone's nav bar, above the page: where a page's header puts its round buttons (`tools`) and
- * the small copy of its title that shows once the large one has scrolled away (`title`). Null
- * outside the phone's frame.
- */
-export interface PhoneNavSlots {
+/** What the phone's frame gives the page in it. Null outside the phone's frame. */
+export interface PhoneNav {
+	/** Where a page's header puts its round buttons, in the nav bar. */
 	tools: HTMLElement | null;
-	title: HTMLElement | null;
+	/** Where details put their header, over the sheet that holds the rest; null on a page. */
+	header: HTMLElement | null;
+	/** Goes back from a page whose subject is gone. */
+	leavePage: () => Promise<void>;
 }
 
-export const PhoneNavContext = createContext<PhoneNavSlots | null>(null);
+export const PhoneNavContext = createContext<PhoneNav | null>(null);
 
 export const usePhoneNav = () => useContext(PhoneNavContext);
+
+/**
+ * Leaves a page for what was deleted on it. A phone goes back, since the page must not stay on the
+ * stack; a computer goes where `onComputer` takes it.
+ */
+export function useLeavePage(): (onComputer: () => Promise<void>) => Promise<void> {
+	const phone = usePhoneNav();
+	return useCallback((onComputer) => (phone ? phone.leavePage() : onComputer()), [phone]);
+}
