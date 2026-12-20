@@ -179,9 +179,7 @@ function PhonePanelHeader({
 				<PanelBarActions>
 					<RoundButton
 						label={`More for ${title}`}
-						onPress={() =>
-							openPhoneMenu({ kind: "songs", menu: { tracks, label, order, noGoTo: true } })
-						}
+						onPress={() => openPhoneMenu({ kind: "songs", menu: { tracks, label, order } })}
 						className="order-last"
 					>
 						<Ellipsis />

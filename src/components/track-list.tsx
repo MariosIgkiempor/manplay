@@ -1053,6 +1053,10 @@ function SelectionBar({
 }) {
 	const phone = usePhoneLayout();
 	const label = `${songs.length} ${songs.length === 1 ? "song" : "songs"}`;
+	const finish = () => {
+		selection.clear();
+		stopChoosing();
+	};
 	const parts = (
 		<>
 			<span className="min-w-0 flex-1 truncate font-medium tabular-nums">
@@ -1062,18 +1066,16 @@ function SelectionBar({
 				All
 			</Button>
 			{songs.length > 0 && (
-				<AddToPlaylistMenu tracks={songs} label={label} extra={menuExtra?.(songs)}>
+				<AddToPlaylistMenu
+					tracks={songs}
+					label={label}
+					extra={menuExtra?.(songs)}
+					onAddedToPlaylist={finish}
+				>
 					<MoreButton label={`More for ${label}`} />
 				</AddToPlaylistMenu>
 			)}
-			<Button
-				variant="ghost"
-				className="h-11 text-primary"
-				onClick={() => {
-					selection.clear();
-					stopChoosing();
-				}}
-			>
+			<Button variant="ghost" className="h-11 text-primary" onClick={finish}>
 				Done
 			</Button>
 		</>

@@ -17,12 +17,13 @@ import {
 	Undo2,
 	UserRound,
 } from "lucide-react";
-import type { MenuEntry } from "#/components/menu.tsx";
-import { useDetailNav } from "#/context/detail-context.ts";
+import type { MenuAction, MenuEntry } from "#/components/menu.tsx";
+import { type DetailView, useDetailNav } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { albumKey } from "#/lib/albums.ts";
 import { fsReveal, type Track } from "#/lib/api.ts";
-import { confirmStreamOnly } from "#/lib/confirm.ts";
+import { confirmDiscardEdits, confirmStreamOnly } from "#/lib/confirm.ts";
+import { detailViewKey } from "#/lib/detail-views.ts";
 import { loadForEditing } from "#/lib/load-for-editing.ts";
 import { isOnDevice } from "#/lib/on-device.ts";
 import { FILE_MANAGER } from "#/lib/platform.ts";
@@ -37,6 +38,7 @@ import {
 } from "#/lib/queries.ts";
 import { tagTargetFor } from "#/lib/tag-target.ts";
 import { startTagging } from "#/lib/tagging-session.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useQueueing } from "#/lib/use-queueing.ts";
 import { useShortcutLabel } from "#/lib/use-shortcuts.ts";
 
@@ -54,22 +56,50 @@ export interface TrackMenu {
 	extra?: readonly MenuEntry[] | undefined;
 	/** Hide "Go to album" / "Go to artist", e.g. on the album's own panel. */
 	noGoTo?: boolean;
+	/** The details the menu is opened on, which it does not offer to open again. */
+	page?: DetailView | null;
+	/** The songs are in a playlist they were added to from here. */
+	onAddedToPlaylist?: (() => void) | undefined;
 	/** The list the songs were picked from, for Open song and Tag while listening. */
 	order: readonly number[] | null;
 }
 
-/** The one album and the one artist the songs share, if they share one. */
-function shared(tracks: readonly Track[]) {
-	const first = tracks[0];
-	if (!first) {
-		return { album: null, artist: null };
-	}
-	const oneAlbum = tracks.every((t) => t.album === first.album && t.artist === first.artist);
-	const oneArtist = tracks.every((t) => t.artist === first.artist);
-	return {
-		album: oneAlbum && first.album !== "" ? albumKey(first.artist, first.album) : null,
-		artist: oneArtist && first.artist !== "" ? first.artist : null,
+/** The details the songs lead to: the editor of their metadata, which is a song's own page, and the
+ * one album and the one artist they share. Null for what they do not have. */
+function detailsOf(tracks: readonly Track[], order: readonly number[] | null) {
+	const views: Record<"metadata" | "album" | "artist", DetailView | null> = {
+		metadata: null,
+		album: null,
+		artist: null,
 	};
+	const [first] = tracks;
+	const target = tagTargetFor(tracks);
+	if (!(first && target)) {
+		return views;
+	}
+	const { album, artist } = first;
+	views.metadata =
+		tracks.length === 1
+			? { kind: "song", trackId: first.id, list: order ?? undefined }
+			: { kind: "edit", target };
+	if (artist !== "" && tracks.every((t) => t.artist === artist)) {
+		views.artist = { kind: "artist", name: artist };
+	}
+	if (album !== "" && tracks.every((t) => t.album === album && t.artist === artist)) {
+		views.album = { kind: "album", key: albumKey(artist, album) };
+	}
+	return views;
+}
+
+/** Rows that open details, unless they are those of `page`, which the menu is opened on. */
+function useOpens(page: DetailView | null) {
+	const go = useDetailNav();
+	return (view: DetailView | null, row: Pick<MenuAction, "label" | "icon" | "shortcut">) =>
+		view !== null &&
+		(page === null || detailViewKey(view) !== detailViewKey(page)) && {
+			...row,
+			onSelect: () => go(view),
+		};
 }
 
 /** For one song: find its file (a streamed song has none here), and copy its name to paste
@@ -115,7 +145,7 @@ function useKeepEntries(tracks: readonly Track[]): MenuEntry[] {
 			label: `Stream${some(kept.length)} only`,
 			icon: <CloudUpload />,
 			onSelect: () =>
-				void confirmStreamOnly(kept.length).then((yes) => yes && streamOnly.mutate(kept)),
+				void confirmStreamOnly(kept.length, songs).then((yes) => yes && streamOnly.mutate(kept)),
 		},
 	];
 }
@@ -164,9 +194,11 @@ export function useTrackMenuEntries({
 	onRename,
 	extra,
 	noGoTo = false,
+	page = null,
 	order,
 }: TrackMenu): { play: MenuEntry[]; edits: MenuEntry[] } {
-	const go = useDetailNav();
+	const opens = useOpens(page);
+	const phone = usePhoneLayout();
 	const player = usePlayer();
 	const queueing = useQueueing();
 	const queryClient = useQueryClient();
@@ -176,10 +208,9 @@ export function useTrackMenuEntries({
 	const editKey = keyOf(useShortcutLabel("listEdit"));
 	const analyze = useAnalyze();
 	const redetect = useRedetect();
-	const hasEdits = tracks.some((t) => t.edited.bpm || t.edited.key || t.edited.grid);
+	const edited = tracks.filter((t) => t.edited.bpm || t.edited.key || t.edited.grid);
 	const analyzing = useIsMutating({ mutationKey: ANALYSIS_KEY }) > 0;
-	const { album, artist } = noGoTo ? { album: null, artist: null } : shared(tracks);
-	const target = tagTargetFor(tracks);
+	const details = detailsOf(tracks, order);
 	const song = tracks.length === 1 ? tracks[0] : undefined;
 	const keepEntries = useKeepEntries(tracks);
 	const tagEntry = tagWhileListening(
@@ -218,20 +249,13 @@ export function useTrackMenuEntries({
 			shortcut: "F2",
 			onSelect: onRename,
 		},
-		song && {
-			label: "Open song",
-			icon: <Music />,
-			onSelect: () => go({ kind: "song", trackId: song.id, list: order ?? undefined }),
-		},
-		target && {
+		// On a phone "Edit metadata…" names the same page.
+		!phone && song && opens(details.metadata, { label: "Open song", icon: <Music /> }),
+		opens(details.metadata, {
 			label: "Edit metadata…",
 			icon: <TextCursorInput />,
 			...editKey,
-			onSelect: () =>
-				song
-					? go({ kind: "song", trackId: song.id, list: order ?? undefined })
-					: go({ kind: "edit", target }),
-		},
+		}),
 		song && {
 			label: "Edit grid & cues…",
 			icon: <Grid3x3 />,
@@ -247,24 +271,19 @@ export function useTrackMenuEntries({
 			disabled: analyzing,
 			onSelect: () => analyze.mutate(tracks.map((t) => t.id)),
 		},
-		hasEdits && {
-			label: "Discard my BPM, key & grid edits",
+		edited.length > 0 && {
+			label: "Discard my BPM, key & grid edits…",
 			icon: <Undo2 />,
 			destructive: true,
 			disabled: analyzing,
-			onSelect: () => redetect.mutate(tracks.map((t) => t.id)),
+			onSelect: () =>
+				void confirmDiscardEdits(edited.length).then(
+					(yes) => yes && redetect.mutate(edited.map((t) => t.id)),
+				),
 		},
 		"separator",
-		album !== null && {
-			label: "Go to album",
-			icon: <Disc3 />,
-			onSelect: () => go({ kind: "album", key: album }),
-		},
-		artist !== null && {
-			label: "Go to artist",
-			icon: <UserRound />,
-			onSelect: () => go({ kind: "artist", name: artist }),
-		},
+		!noGoTo && opens(details.album, { label: "Go to album", icon: <Disc3 /> }),
+		!noGoTo && opens(details.artist, { label: "Go to artist", icon: <UserRound /> }),
 		"separator",
 		...keepEntries,
 		"separator",

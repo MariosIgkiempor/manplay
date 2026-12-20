@@ -55,9 +55,9 @@ export async function addTracksToPlaylist(
 /**
  * The library's playlists in the sidebar's order, which of them already hold every one of `tracks`, and adding `tracks`
  * to one by name (an existing one, or a new one made for them) or taking them out of one. Each
- * change can be undone.
+ * change can be undone. `onAdded` hears of songs put in.
  */
-export function useAddToPlaylist(tracks: readonly Track[]) {
+export function useAddToPlaylist(tracks: readonly Track[], onAdded?: () => void) {
 	const queryClient = useQueryClient();
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
 	const { record } = useUndo();
@@ -84,6 +84,7 @@ export function useAddToPlaylist(tracks: readonly Track[]) {
 			}
 			await addTracksToPlaylist({ id, name: existing?.name ?? name }, ids, created, record);
 		},
+		onSuccess: () => onAdded?.(),
 		onError: sayFailed("Could not add to the playlist"),
 		onSettled: refresh,
 	});

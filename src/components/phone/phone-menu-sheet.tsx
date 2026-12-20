@@ -15,10 +15,12 @@ import { SongLine } from "#/components/phone/song-line.tsx";
 import { CHIP, CHIP_OFF, TagChip } from "#/components/phone/tag-chip.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
+import { useDetail } from "#/context/detail-context.ts";
 import type { Track } from "#/lib/api.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { ROWS } from "#/lib/page-layout.ts";
 import { closePhoneMenu, type PhoneMenu, usePhoneMenu } from "#/lib/phone-menu.ts";
+import { usePhonePlayer } from "#/lib/phone-player-open.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { tagLeaf } from "#/lib/tag-tree.ts";
 import { type TrackMenu, useTrackMenuEntries } from "#/lib/track-menu.tsx";
@@ -137,8 +139,14 @@ function TagChips({ tracks }: { tracks: readonly Track[] }) {
 }
 
 /** The playlists, ticked where they hold the songs: a press puts them in or takes them out. */
-function PlaylistRows({ tracks }: { tracks: readonly Track[] }) {
-	const { playlists, holding, add, remove } = useAddToPlaylist(tracks);
+function PlaylistRows({
+	tracks,
+	onAdded,
+}: {
+	tracks: readonly Track[];
+	onAdded: (() => void) | undefined;
+}) {
+	const { playlists, holding, add, remove } = useAddToPlaylist(tracks, onAdded);
 	const [name, setName] = useState("");
 	const field = useRef<HTMLInputElement>(null);
 	const rows = useListMotion();
@@ -219,13 +227,17 @@ function useFresh(tracks: readonly Track[]): readonly Track[] {
 /** A song's own page of the sheet, or songs': the library's tags as chips and the song menu's rows. */
 function SongPages({ menu }: { menu: TrackMenu }) {
 	const tracks = useFresh(menu.tracks);
-	const { play, edits } = useTrackMenuEntries({ ...menu, tracks });
+	const top = useDetail().view;
+	const overPages = usePhonePlayer().open;
+	// As the sheet opened, so its rows stay as it sinks away over what one of them opened.
+	const [page] = useState(overPages ? null : top);
+	const { play, edits } = useTrackMenuEntries({ ...menu, tracks, page });
 	const [pushed, setPushed] = useState<"playlists" | MenuSubmenu | null>(null);
 	if (pushed === "playlists") {
 		return (
 			<>
 				<PushedHead title="Add to playlist" onBack={() => setPushed(null)} />
-				<PlaylistRows tracks={tracks} />
+				<PlaylistRows tracks={tracks} onAdded={menu.onAddedToPlaylist} />
 			</>
 		);
 	}

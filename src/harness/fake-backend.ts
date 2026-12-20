@@ -360,6 +360,12 @@ type Destinations = Pick<State, "destinations" | "backups">;
 
 const NO_DESTINATIONS = (): Destinations => ({ destinations: [], backups: new Map() });
 
+/** The songs whose removal waits; a phone has no files of its own for them. */
+const removalsOn = (on: FakeDevice): FileRemoval[] =>
+	on === "iphone"
+		? FILE_REMOVALS.map((removal) => ({ ...removal, onThisDevice: "streamed" }))
+		: FILE_REMOVALS;
+
 /** The Remote Library and a Backup; a phone has no song files to back up. */
 function destinationsFor(tracks: readonly Track[], setUp: boolean, phone: boolean): Destinations {
 	if (!setUp) {
@@ -447,7 +453,7 @@ function createState(scenario: Scenario, tutorialStart: ChapterId, on: FakeDevic
 		home: setUp ? HOME_ON_NAS : { kind: "none" },
 		deleteHold: DELETE_HOLD,
 		libraryChanges: LIBRARY_CHANGES,
-		fileRemovals: FILE_REMOVALS,
+		fileRemovals: removalsOn(on),
 		removedSongs: REMOVED_SONGS,
 		removedTracks: new Map(),
 		defaultScope: "shared",

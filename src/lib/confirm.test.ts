@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { answerConfirm, askConfirm, removeForEveryoneQuestion } from "./confirm.ts";
+import {
+	answerConfirm,
+	askConfirm,
+	discardEditsQuestion,
+	removeForEveryoneQuestion,
+	streamOnlyQuestion,
+} from "./confirm.ts";
 
 const QUESTION = { title: "Remove it?", confirmLabel: "Remove" };
 
@@ -61,5 +67,41 @@ describe("removeForEveryoneQuestion", () => {
 			title,
 			lines,
 		});
+	});
+});
+
+describe("streamOnlyQuestion", () => {
+	it.each([
+		{
+			device: "folder",
+			count: 1,
+			first: "Its file goes to the Trash.",
+			destructive: true,
+		},
+		{
+			device: "streamed",
+			count: 1,
+			first: "dubpl8 can clear its file from this phone to make room.",
+			destructive: false,
+		},
+		{
+			device: "streamed",
+			count: 3,
+			first: "dubpl8 can clear their files from this phone to make room.",
+			destructive: false,
+		},
+	] as const)("$device, $count", ({ device, count, first, destructive }) => {
+		const question = streamOnlyQuestion(count, device);
+		expect(question.lines?.[0]).toBe(first);
+		expect(question.destructive).toBe(destructive);
+	});
+});
+
+describe("discardEditsQuestion", () => {
+	it.each([
+		[1, "Discard your BPM, key and grid edits to this song?"],
+		[12, "Discard your BPM, key and grid edits to 12 songs?"],
+	])("%i", (count, title) => {
+		expect(discardEditsQuestion(count).title).toBe(title);
 	});
 });
