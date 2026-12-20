@@ -20,7 +20,7 @@ const GEAR_SOURCES: ReadonlySet<string> = new Set([
 	"lib/export-name.ts",
 	"lib/usb-outputs.ts",
 	// A smart playlist's songs are picked when it is written to a drive.
-	"components/sidebar-smart-playlists.tsx",
+	"lib/use-smart-playlist-menu.tsx",
 	"components/smart-playlist-view.tsx",
 	"components/smart-playlists.tsx",
 	// The player's own history, card and tutorial name the drive or rekordbox beside the word.
