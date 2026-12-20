@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ListMusic, ListX, X } from "lucide-react";
+import { ListMusic, ListPlus, ListX, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
@@ -90,7 +90,7 @@ function PlaylistPage() {
 	const pickSongs = () => {
 		if (playlist) {
 			setView("songs");
-			void navigate({ to: "/" }).then(() => startChoosing(playlist.name));
+			void navigate({ to: "/" }).then(() => startChoosing("library", { into: playlist.id }));
 		}
 	};
 	const seconds = list.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
@@ -121,7 +121,13 @@ function PlaylistPage() {
 					onDelete={() => setConfirming(true)}
 					menuExtra={jellyfinMenu}
 					phoneMenu={
-						playlist && [chooseSongs, ...jellyfinMenu, "separator", ...phoneMenu.entries(playlist)]
+						playlist && [
+							{ label: "Add songs", icon: <ListPlus />, onSelect: pickSongs },
+							chooseSongs,
+							...jellyfinMenu,
+							"separator",
+							...phoneMenu.entries(playlist),
+						]
 					}
 					exportName={exportNameOf("playlist", playlist, title, exportName.mutate)}
 					sharing={sharing.control}

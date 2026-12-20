@@ -7,9 +7,10 @@ import { SortMenu } from "#/components/sort-menu.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { TrackList } from "#/components/track-list.tsx";
 import { PanelBarActions, useHasPanelBar } from "#/context/panel-bar.tsx";
+import { usePhoneNav } from "#/context/phone-nav.ts";
 import { useUndo } from "#/context/undo-context.ts";
 import { type Track, untagTrack } from "#/lib/api.ts";
-import { startChoosing, useChoosingSongs } from "#/lib/choosing-songs.ts";
+import { startChoosing, useChoice } from "#/lib/choosing-songs.ts";
 import { holdingSongs } from "#/lib/destination-role.ts";
 import { duration } from "#/lib/format.ts";
 import { useSyncTargets } from "#/lib/queries.ts";
@@ -59,15 +60,17 @@ export function HeaderSongSort({
 /** The row of a page's `⋯` that starts choosing its songs on a phone; none without songs. */
 export function useChooseSongsEntry(songs: number): HeaderMenuEntry {
 	const phone = usePhoneLayout();
-	const choosing = useChoosingSongs() !== null;
+	const tab = usePhoneNav()?.tab ?? null;
+	const choosing = useChoice(tab) !== null;
 	return (
 		phone &&
+		tab !== null &&
 		songs > 0 &&
 		!choosing && {
 			label: "Select songs",
 			alone: "Select",
 			icon: <ListChecks />,
-			onSelect: () => startChoosing(),
+			onSelect: () => startChoosing(tab),
 		}
 	);
 }

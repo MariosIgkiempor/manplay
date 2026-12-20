@@ -3,6 +3,8 @@ import type { PhoneTab } from "#/lib/phone-tabs.ts";
 
 /** What the phone's frame gives the page in it. Null outside the phone's frame. */
 export interface PhoneNav {
+	/** The tab its screens are in. */
+	tab: PhoneTab;
 	/** Where a page's header puts its round buttons, in the nav bar. */
 	tools: HTMLElement | null;
 	/** Where details put their header, over the sheet that holds the rest; null on a page. */

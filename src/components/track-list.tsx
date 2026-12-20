@@ -21,7 +21,7 @@ import {
 	type PointerEvent as ReactPointerEvent,
 	useCallback,
 	useContext,
-	useEffect,
+	useMemo,
 	useState,
 } from "react";
 import { AddToPlaylistMenu } from "#/components/add-to-playlist-menu.tsx";
@@ -32,7 +32,6 @@ import { LoadMore } from "#/components/load-more.tsx";
 import { type MenuAction, type MenuEntry, RowMenu } from "#/components/menu.tsx";
 import { MoreButton } from "#/components/more-button.tsx";
 import { EmptyState } from "#/components/page.tsx";
-import { FloatingBar } from "#/components/phone/selection-bar.tsx";
 import { type SwipeAction, SwipeActions } from "#/components/phone/swipe-actions.tsx";
 import { SyncBadge } from "#/components/sync-badge.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
@@ -41,12 +40,11 @@ import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { SideNumber } from "#/components/vinyl/side-number.tsx";
 import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { PanelScopeContext, useDetail, useDetailNav } from "#/context/detail-context.ts";
-import { usePhoneNav } from "#/context/phone-nav.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
 import { albumKey, syncState } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
-import { type PlaylistName, stopChoosing, useChoosingSongs } from "#/lib/choosing-songs.ts";
+import { useOfferSongs } from "#/lib/choosing-songs.ts";
 import { carriedSongIds, songsDrag, startDrag, useCarried } from "#/lib/drag-drop.ts";
 import { clock } from "#/lib/format.ts";
 import {
@@ -57,6 +55,7 @@ import {
 import { KEY_LIST_ATTRIBUTE, typingKey } from "#/lib/keyboard.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { camelot, formatBpm, keyName, normalizeKey } from "#/lib/musical-key.ts";
+import { listNames } from "#/lib/names.ts";
 import { isOnDevice } from "#/lib/on-device.ts";
 import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-layout.ts";
 import { paintHandlers, useBrush, useInStroke } from "#/lib/paint-mode.ts";
@@ -65,7 +64,6 @@ import { setPhonePlayer } from "#/lib/phone-player-open.ts";
 import { useDevice, useTracks } from "#/lib/queries.ts";
 import { parseBpm } from "#/lib/track-fields.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
-import { useAddToPlaylist } from "#/lib/use-add-to-playlist.ts";
 import { useListKeys } from "#/lib/use-list-keys.ts";
 import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
 import { useProgressive } from "#/lib/use-progressive.ts";
@@ -254,7 +252,7 @@ function ArtistAlbumLine({
 		return null;
 	}
 	if (touch) {
-		const names = [artist && track.artist, album && track.album].filter(Boolean);
+		const names = [artist && listNames(track.artist), album && track.album].filter(Boolean);
 		return <div className="mt-0.5 truncate text-muted-foreground text-xs">{names.join(" · ")}</div>;
 	}
 	return (
@@ -797,10 +795,13 @@ function RowEnd({
 	touch,
 	phone,
 	rowMenu,
+	ticked,
 	children,
 }: Pick<RowProps, "track" | "index" | "targetCount"> & {
 	touch: boolean;
 	phone: boolean;
+	/** Chosen, in a list without covers to carry the tick. */
+	ticked: boolean;
 	rowMenu: RowProps["rowMenu"] | undefined;
 	children: ReactNode;
 }) {
@@ -813,7 +814,14 @@ function RowEnd({
 			/>
 		);
 		return phone ? (
-			<div className="flex items-center">
+			<div className="flex items-center gap-3">
+				{ticked && (
+					<Check
+						aria-hidden="true"
+						className="fade-in-0 size-5 animate-in text-primary motion-pop"
+						strokeWidth={3}
+					/>
+				)}
 				<PhoneFigures track={track} />
 				{/* A long press opens the menu; the button stays for screen readers and keys. */}
 				<span className="sr-only">{more}</span>
@@ -986,6 +994,7 @@ function TrackRow({
 						touch={touch}
 						phone={phone}
 						rowMenu={rowMenu}
+						ticked={isSelected && (hideArt ?? false)}
 					>
 						{hideArt && isCurrent && (
 							<PlayButton track={track} isCurrent={isCurrent} onPlay={onPlay} />
@@ -1041,81 +1050,31 @@ function swipeActions(
 	return actions;
 }
 
-/** Puts the chosen songs in the playlist they were chosen for. */
-function AddChosen({
-	songs,
-	into,
-	onAdded,
-}: {
-	songs: readonly Track[];
-	into: PlaylistName;
-	onAdded: () => void;
-}) {
-	const { add } = useAddToPlaylist(songs);
-	return (
-		<Button
-			className="h-11"
-			aria-label={`Add to ${into}`}
-			onClick={() => {
-				add(into, false);
-				onAdded();
-			}}
-		>
-			Add
-		</Button>
-	);
-}
-
-/** What can be done to the songs chosen with a finger, at the foot of the list while there are any. */
+/**
+ * What can be done to the songs chosen with a finger, at the foot of the list while there are any.
+ * A phone has one for the whole tab instead (`phone/selection-bar.tsx`).
+ */
 function SelectionBar({
-	songs,
 	selection,
 	menuExtra,
-	inPanel,
-	into,
 }: {
-	inPanel: boolean;
-	/** The playlist the songs are for, when one asked for them. */
-	into: PlaylistName | null;
-	songs: readonly Track[];
 	selection: TrackSelection;
 	menuExtra: Props["menuExtra"];
 }) {
-	const phone = usePhoneLayout();
-	const nav = usePhoneNav();
+	const { songs, selectAll, clear } = selection;
 	const label = `${songs.length} ${songs.length === 1 ? "song" : "songs"}`;
-	const finish = () => {
-		selection.clear();
-		stopChoosing();
-		if (into) {
-			// Back to the playlist that asked.
-			nav?.openTab("playlists");
-		}
-	};
-	const parts = (
-		<>
-			<span className="min-w-0 flex-1 truncate font-medium tabular-nums">
-				{songs.length > 0 ? label : into ? `Tap songs for “${into}”` : "Tap the songs you want"}
-			</span>
-			<Button variant="ghost" className="h-11" onClick={selection.selectAll}>
+	return (
+		<div className="card-surface sticky bottom-2 z-20 mt-2 flex items-center gap-1 p-1 pl-4 text-sm">
+			<span className="min-w-0 flex-1 truncate font-medium tabular-nums">{label}</span>
+			<Button variant="ghost" className="h-11" onClick={selectAll}>
 				All
 			</Button>
-			{songs.length > 0 && !into && (
-				<AddToPlaylistMenu tracks={songs} label={label} extra={menuExtra?.(songs)} onDone={finish}>
-					<MoreButton label={`More for ${label}`} />
-				</AddToPlaylistMenu>
-			)}
-			<Button variant="ghost" className="h-11 text-primary" onClick={finish}>
-				{into ? "Cancel" : "Done"}
+			<AddToPlaylistMenu tracks={songs} label={label} extra={menuExtra?.(songs)} onDone={clear}>
+				<MoreButton label={`More for ${label}`} />
+			</AddToPlaylistMenu>
+			<Button variant="ghost" className="h-11 text-primary" onClick={clear}>
+				Done
 			</Button>
-			{songs.length > 0 && into && <AddChosen songs={songs} into={into} onAdded={finish} />}
-		</>
-	);
-	return phone ? (
-		<FloatingBar inPanel={inPanel}>{parts}</FloatingBar>
-	) : (
-		<div className="card-surface sticky bottom-2 z-20 mt-2 flex items-center gap-1 p-1 pl-4 text-sm">
-			{parts}
 		</div>
 	);
 }
@@ -1127,13 +1086,13 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 	const touch = useTouch();
 	const phone = usePhoneLayout() && touch;
 	const carried = carriedSongIds(useCarried());
-	const pageChoosing = useChoosingSongs();
-	const choosing =
-		touch &&
-		selection !== undefined &&
-		((pageChoosing !== null && !inPanel) || selection.selected.size > 0);
-	// Choosing is over once its page is left.
-	useEffect(() => (inPanel ? undefined : stopChoosing), [inPanel]);
+	const choosing = touch && selection !== undefined && selection.choosing;
+	const ids = useMemo(() => tracks.map((t) => t.id), [tracks]);
+	const inList = useMemo(() => new Set(ids), [ids]);
+	useOfferSongs(phone && selection !== undefined && ids.length > 0, inPanel, {
+		ids,
+		menuExtra: rest.menuExtra,
+	});
 	// Rows are added a page at a time as the list scrolls; play and select still use every track.
 	const page = useProgressive(tracks, (t) => t.id);
 	const keys = useListKeys({
@@ -1161,13 +1120,11 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 	// The side panel is too narrow for tag chips; the right-click menu still manages tags.
 	const layout: Layout = { tags: !inPanel, touch, phone };
 	const menuTracksFor = (track: Track): readonly Track[] =>
-		selection?.selected.has(track.id) && selection.selected.size > 1
-			? tracks.filter((t) => selection.selected.has(t.id))
-			: [track];
+		selection?.selected.has(track.id) && selection.selected.size > 1 ? selection.songs : [track];
 	// With a finger, songs are first chosen from a song's menu; then a tap adds or takes away one.
 	const { menuExtra } = rest;
 	const selectEntry = (songs: readonly Track[]): readonly MenuEntry[] => [
-		...(menuExtra?.(songs) ?? []),
+		...((songs.every((t) => inList.has(t.id)) && menuExtra?.(songs)) || []),
 		"separator",
 		touch &&
 			selection !== undefined &&
@@ -1178,7 +1135,7 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 			},
 	];
 	return (
-		<TrackOrderContext.Provider value={tracks.map((t) => t.id)}>
+		<TrackOrderContext.Provider value={ids}>
 			<div className="@container/list select-none">
 				{/* Rows to the edges of the well it is in, on a page and in the side panel alike. */}
 				<div
@@ -1217,15 +1174,7 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 					))}
 				</div>
 				<LoadMore more={page.more} onMore={page.loadMore} />
-				{choosing && (
-					<SelectionBar
-						inPanel={inPanel}
-						into={inPanel ? null : (pageChoosing?.into ?? null)}
-						songs={tracks.filter((t) => selection.selected.has(t.id))}
-						selection={selection}
-						menuExtra={menuExtra}
-					/>
-				)}
+				{choosing && !phone && <SelectionBar selection={selection} menuExtra={menuExtra} />}
 			</div>
 		</TrackOrderContext.Provider>
 	);

@@ -18,7 +18,7 @@ import { PhonePlayer } from "#/components/phone/phone-player.tsx";
 import { type Back, PhoneScreen } from "#/components/phone/phone-screen.tsx";
 import { PhoneSetup } from "#/components/phone/phone-setup.tsx";
 import { PhoneUndo } from "#/components/phone/phone-undo.tsx";
-import { SELECTION_BAR_SLOT_ATTRIBUTE } from "#/components/phone/selection-bar.tsx";
+import { SelectionBar } from "#/components/phone/selection-bar.tsx";
 import { useCurrentTrack } from "#/components/player-bar.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { PhoneNavContext } from "#/context/phone-nav.ts";
@@ -128,12 +128,13 @@ function Screens({
 	const [tools, setTools] = useState<HTMLElement | null>(null);
 	const nav = useMemo(
 		() => ({
+			tab: place.tab,
 			tools,
 			header: null,
 			leavePage: navigator.leavePage,
 			openTab: navigator.pressTab,
 		}),
-		[tools, navigator],
+		[place.tab, tools, navigator],
 	);
 	const backTo = (label: string | null): Back | null =>
 		label === null ? null : { label, go: navigator.back };
@@ -249,11 +250,9 @@ export function PhoneShell({ children }: { children: ReactNode }) {
 							)}
 						>
 							<PhoneUndo />
-							<div
-								className="empty:hidden"
-								inert={playerOpen}
-								{...{ [SELECTION_BAR_SLOT_ATTRIBUTE]: "" }}
-							/>
+							<div className="empty:hidden" inert={playerOpen}>
+								<SelectionBar tab={tab} openTab={navigator.pressTab} />
+							</div>
 							<PhonePlayer />
 						</div>
 					</div>
