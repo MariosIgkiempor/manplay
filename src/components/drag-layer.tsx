@@ -56,7 +56,12 @@ function RowCard({ face, width }: { face: HTMLElement; width: number }) {
 		card.current?.replaceChildren(copyOf(face));
 	}, [face]);
 	return (
-		<div ref={card} className="card-surface box-content text-sm opacity-90" style={{ width }} />
+		<div
+			ref={card}
+			// A list's row is copied without its list. Under a finger nothing shows through it.
+			className="card-surface box-content list-none overflow-hidden text-sm opacity-90 pointer-coarse:opacity-100"
+			style={{ width }}
+		/>
 	);
 }
 
