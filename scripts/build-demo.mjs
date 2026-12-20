@@ -17,7 +17,7 @@ const outDir = resolve(process.argv[2] ?? join(ROOT, "..", "manplay-web", "publi
 const log = (message) => process.stdout.write(`build-demo: ${message}\n`);
 
 log(`building with base ${BASE_PATH}`);
-execFileSync("pnpm", ["exec", "vite", "build", "--mode", "demo", "--base", BASE_PATH], {
+execFileSync("bun", ["x", "vite", "build", "--mode", "demo", "--base", BASE_PATH], {
 	cwd: ROOT,
 	stdio: "inherit",
 });

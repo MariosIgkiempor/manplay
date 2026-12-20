@@ -38,11 +38,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev patchelf
-      - uses: pnpm/action-setup@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -90,7 +91,7 @@ jobs:
           key_path="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY.p8"
           printf '%s' "$APPLE_API_KEY_P8" > "$key_path"
           echo "APPLE_API_KEY_PATH=$key_path" >> "$GITHUB_ENV"
-      - run: pnpm install --frozen-lockfile
+      - run: bun install --frozen-lockfile
       - name: Fetch the bundled ffmpeg for this target
         run: node scripts/fetch-ffmpeg.mjs ${{ matrix.target }}
       - uses: tauri-apps/tauri-action@v0
@@ -107,6 +108,7 @@ jobs:
           APPLE_API_ISSUER: ${{ runner.os == 'macOS' && secrets.APPLE_API_ISSUER || '' }}
           APPLE_API_KEY: ${{ runner.os == 'macOS' && secrets.APPLE_API_KEY || '' }}
         with:
+          tauriScript: bun run tauri
           tagName: ${{ github.ref_name }}
           releaseName: dubpl8 ${{ github.ref_name }}
           releaseBody: See the assets below to download and install.
@@ -148,11 +150,12 @@ jobs:
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
-      - uses: pnpm/action-setup@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios
@@ -173,7 +176,7 @@ jobs:
           BUILD="${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
           jq --arg b "$BUILD" '.bundle.iOS.bundleVersion = $b' src-tauri/tauri.ios.conf.json > tauri.ios.tmp
           mv tauri.ios.tmp src-tauri/tauri.ios.conf.json
-      - run: pnpm install --frozen-lockfile
+      - run: bun install --frozen-lockfile
       # Signed by hand: the bundler imports the Apple Distribution certificate into a keychain of
       # its own and installs the App Store provisioning profile for app.dubpl8.
       - name: Build the iPhone app
@@ -181,7 +184,7 @@ jobs:
           IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
           IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
           IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
-        run: pnpm tauri ios build --export-method app-store-connect --ci
+        run: bun run tauri ios build --export-method app-store-connect --ci
       - name: Upload to TestFlight
         env:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}

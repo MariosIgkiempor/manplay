@@ -15,13 +15,13 @@ The Remote Library page shows the library this device shares with others; the Ba
 
 ## Driving it with the harness
 
-Preconditions: baseline; `pnpm harness goto /remote`.
+Preconditions: baseline; `bun run harness goto /remote`.
 
-- **Remote Library.** `pnpm harness text 'main header'`: heading `Remote Library`, `Booth Library`, `102/114`, tabs `Sync`, `Members`, `History`, `Settings`.
+- **Remote Library.** `bun run harness text 'main header'`: heading `Remote Library`, `Booth Library`, `102/114`, tabs `Sync`, `Members`, `History`, `Settings`.
 - **Leave, then start.** More actions, `Leave library…`, `Keep a copy`; then `Start a library`, `Tailscale folder`, `studio-nas`, `Backups` (an empty share), `Use this folder`. `Music` instead holds Booth Library, to join.
-- **Backup.** `pnpm harness goto /backups/2`: tabs `Backup`, `Restore`, `Settings`.
-- **Add a Backup.** `pnpm harness goto /backups/add`, then the same picks; the page of the new Backup fills as it copies.
-- **Proof.** `pnpm harness shot verify-remote`.
+- **Backup.** `bun run harness goto /backups/2`: tabs `Backup`, `Restore`, `Settings`.
+- **Add a Backup.** `bun run harness goto /backups/add`, then the same picks; the page of the new Backup fills as it copies.
+- **Proof.** `bun run harness shot verify-remote`.
 
 ## Gotchas
 

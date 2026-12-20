@@ -94,7 +94,7 @@ pub fn find_ffmpeg() -> Option<PathBuf> {
         .or_else(fetched_for_tests)
 }
 
-/// In tests, the ffmpeg `pnpm install` fetched into `binaries/` (named for the platform, e.g.
+/// In tests, the ffmpeg `bun install` fetched into `binaries/` (named for the platform, e.g.
 /// `ffmpeg-aarch64-apple-darwin`, `manplay-ffmpeg-x86_64-unknown-linux-gnu`), for when no build
 /// has copied it next to the test binary, as on CI.
 #[cfg(test)]
@@ -180,8 +180,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tests_find_the_ffmpeg_pnpm_install_fetched() {
-        let ffmpeg = fetched_for_tests().expect("run pnpm install to fetch ffmpeg");
+    fn tests_find_the_ffmpeg_bun_install_fetched() {
+        let ffmpeg = fetched_for_tests().expect("run bun install to fetch ffmpeg");
         let ran = crate::process::command(&ffmpeg)
             .arg("-version")
             .output()

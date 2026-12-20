@@ -78,7 +78,7 @@ ends up with the same list. `tag_custom` (values typed by hand in the Tag Databa
 | 10 | [10-cues.md](10-cues.md) | Share hot cues and the start cue (built) | |
 
 Total about 6½ days. Step 0 is useful on its own and ships first. Each step ends with
-`pnpm verify`, `cargo clippy` and `cargo test` passing (see `CLAUDE.md`).
+`bun run verify`, `cargo clippy` and `cargo test` passing (see `CLAUDE.md`).
 
 ## Sizes (20k-track library)
 

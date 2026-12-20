@@ -24,7 +24,7 @@ Three things would compile and then quietly misbehave:
   when the app quits, so R2, Jellyfin and Discogs logins would vanish on restart with no error.
 - **The UI would think it is a Mac.** `platform.ts` has `isMac = /Mac/ || !/Windows/`, so
   Linux gets ⌘ symbols, "Finder", the macOS privacy hint and the Full Disk Access button.
-- **`pnpm install` would fail** in `postinstall`: `fetch-ffmpeg.mjs` has no Linux build listed.
+- **`bun install` would fail** in `postinstall`: `fetch-ffmpeg.mjs` has no Linux build listed.
 
 And one thing does not work at all as built: **playback in WebKitGTK** (step 1).
 
@@ -192,7 +192,7 @@ destinations, ask about older builds before making it.
 |---|---|---|
 | 1. Playback over loopback HTTP | Done | Still wants a listen on a real desktop |
 | 2. Compile and start | Done in code; builds and its tests pass on Ubuntu 24.04 | Drives, eject and the keyring need a real desktop and real USB sticks |
-| 3. Wording | Done | `pnpm harness start --platform linux` |
+| 3. Wording | Done | `bun run harness start --platform linux` |
 | 4. Differences | 2 to 4 days | Mostly tests and decisions |
 | 5. CI and release | Jobs added; updater on a `.deb` install, icons, README and website still to do | First CI run will show what the runners lack |
 

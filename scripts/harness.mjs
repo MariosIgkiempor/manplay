@@ -68,28 +68,28 @@ const TOUR = [
 
 const USAGE = `manplay harness: the app in a headless browser, on a fake backend.
 
-  pnpm harness start [--platform mac|windows|linux|iphone] [--width 1280] [--height 820] [--scale 1] [--motion]
-  pnpm harness stop | status
+  bun run harness start [--platform mac|windows|linux|iphone] [--width 1280] [--height 820] [--scale 1] [--motion]
+  bun run harness stop | status
 
-  pnpm harness goto <path>                 open a route, e.g. /settings
-  pnpm harness text [selector]             the page (or one part) as an accessibility tree
-  pnpm harness shot [name] [--selector s] [--full]   save a PNG, print its path
-  pnpm harness click <selector> [--right] [--double]
-  pnpm harness tap <selector>              a finger's press, on the phone
-  pnpm harness hover <selector>
-  pnpm harness fill <selector> <text>
-  pnpm harness press <key>                 e.g. Escape, Meta+k, ArrowDown
-  pnpm harness type <text>
-  pnpm harness scroll <selector> <pixels>  scrolls it, or the scrolling area it is in
-  pnpm harness swipe <selector | x,y> <dx> <dy> [--steps 8] [--ms 240]
-                                           a finger dragged from the middle of it, or a point
-  pnpm harness tour [folder]               a screenshot of every kind of page
-  pnpm harness wait <selector | milliseconds>
-  pnpm harness eval <javascript>           runs in the page, prints the result as JSON
-  pnpm harness errors                      console errors and commands the fake backend lacks
-  pnpm harness resize <width> <height>
-  pnpm harness scenario <full|empty|large|restored> restart the app from another set of data
-  pnpm harness emit <event> <json>         send a backend event, e.g. sync-progress
+  bun run harness goto <path>                 open a route, e.g. /settings
+  bun run harness text [selector]             the page (or one part) as an accessibility tree
+  bun run harness shot [name] [--selector s] [--full]   save a PNG, print its path
+  bun run harness click <selector> [--right] [--double]
+  bun run harness tap <selector>              a finger's press, on the phone
+  bun run harness hover <selector>
+  bun run harness fill <selector> <text>
+  bun run harness press <key>                 e.g. Escape, Meta+k, ArrowDown
+  bun run harness type <text>
+  bun run harness scroll <selector> <pixels>  scrolls it, or the scrolling area it is in
+  bun run harness swipe <selector | x,y> <dx> <dy> [--steps 8] [--ms 240]
+                                              a finger dragged from the middle of it, or a point
+  bun run harness tour [folder]               a screenshot of every kind of page
+  bun run harness wait <selector | milliseconds>
+  bun run harness eval <javascript>           runs in the page, prints the result as JSON
+  bun run harness errors                      console errors and commands the fake backend lacks
+  bun run harness resize <width> <height>
+  bun run harness scenario <full|empty|large|restored> restart the app from another set of data
+  bun run harness emit <event> <json>         send a backend event, e.g. sync-progress
 
 Selectors are Playwright's: text=Settings, role=button[name="Sync"], or CSS.
 `;
@@ -445,7 +445,7 @@ function print(line) {
 
 async function start(flags) {
 	if (runningState()) {
-		print("harness is already running (pnpm harness stop to end it)");
+		print("harness is already running (bun run harness stop to end it)");
 		return;
 	}
 	mkdirSync(WORK_DIR, { recursive: true });
@@ -478,14 +478,14 @@ async function start(flags) {
 	}
 	print(`harness did not start. The end of ${LOG_FILE}:`);
 	print(readFileSync(LOG_FILE, "utf8").trim().split("\n").slice(-12).join("\n"));
-	print("If a browser is missing: pnpm exec playwright install webkit chromium");
+	print("If a browser is missing: bunx playwright install webkit chromium");
 	process.exitCode = 1;
 }
 
 async function send(command, args, flags) {
 	const state = runningState();
 	if (!state) {
-		print("harness is not running: pnpm harness start");
+		print("harness is not running: bun run harness start");
 		process.exitCode = 1;
 		return;
 	}

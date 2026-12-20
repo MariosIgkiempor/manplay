@@ -4,7 +4,7 @@
 	"bundler": "vite",
 	"typescript": true,
 	"tailwind": false,
-	"packageManager": "pnpm",
+	"packageManager": "bun",
 	"git": false,
 	"install": true,
 	"intent": false,

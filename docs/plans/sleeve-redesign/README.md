@@ -144,7 +144,7 @@ report.
   bars and groups), `text-2xs` (11px, figures, counts and keys), `text-3xs` (10px, captions under
   the deck's figures and cue letters), `tracking-caps` and `tracking-figure` for the mono face,
   `bezel` (5px, the frame round a well) for spacing, and `destructive-foreground` and
-  `success-foreground` for text on those fills. `pnpm style-drift` lists the styles that bypass
+  `success-foreground` for text on those fills. `bun run style-drift` lists the styles that bypass
   them.
 - Buttons in a group's rows are `size="sm"`, and per-item buttons in a list inside a row
   `size="xs"`. Header actions and dialog and footer buttons keep the default size.

@@ -77,11 +77,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev patchelf
-      - uses: pnpm/action-setup@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
         if: steps.changed.outputs.rust == 'true'
         with:
@@ -91,11 +92,11 @@ jobs:
         with:
           workspaces: src-tauri
       # Also fetches the bundled ffmpeg (postinstall), which the Tauri build expects.
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm verify
+      - run: bun install --frozen-lockfile
+      - run: bun run verify
         if: steps.changed.outputs.frontend == 'true'
       # The Tauri build embeds the built frontend, so the Rust checks need it too.
-      - run: pnpm build
+      - run: bun run build
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml
         if: steps.changed.outputs.rust == 'true'
       # Only that the iPhone app's Rust and Swift compile; nothing runs on a phone here.

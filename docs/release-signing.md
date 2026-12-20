@@ -139,13 +139,13 @@ an encrypted disk image, and delete it from the Mac.
 
 ## Signing a Mac build locally
 
-`tauri.conf.json` signs ad hoc (`"signingIdentity": "-"`), so `pnpm tauri build` works on any Mac.
+`tauri.conf.json` signs ad hoc (`"signingIdentity": "-"`), so `bun run tauri build` works on any Mac.
 To sign and notarize a local build, install `devid.p12` in the login keychain, then:
 
 ```bash
 APPLE_SIGNING_IDENTITY="Developer ID Application: Your Name (ABCDE12345)" \
 APPLE_API_ISSUER=… APPLE_API_KEY=… APPLE_API_KEY_PATH=~/dubpl8-signing/AuthKey_….p8 \
-pnpm tauri build --bundles dmg
+bun run tauri build --bundles dmg
 ```
 
 ## When something fails

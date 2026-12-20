@@ -178,7 +178,7 @@ interacts with the app and wait for Mario's review.
 Hold the release until PR 8 lands. Between PR 3 and PR 8 the behaviour is new but the Export page
 still has the old words.
 
-Every PR ends with `pnpm verify`, `cargo clippy` and `cargo test` passing. Live checks of sync run
+Every PR ends with `bun run verify`, `cargo clippy` and `cargo test` passing. Live checks of sync run
 the real app against a local WebDAV server through `MANPLAY_DAV_BASE`, with two data folders as
 two devices. R2 checks need a test bucket.
 

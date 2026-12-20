@@ -8,32 +8,32 @@ The Rust backend does not run. A fake one in `src/harness/` answers every Tauri 
 memory with a made-up library, so each run shows the same songs and the same sources and
 destinations. That makes the harness right for layout, wording, states and flows of the UI, and
 wrong for anything the backend does: scanning, tags on disk, syncing, exports. Check those with
-`cargo test` or `pnpm tauri dev`.
+`cargo test` or `bun run tauri dev`.
 
 ## Setup
 
 ```bash
-pnpm install
-pnpm exec playwright install webkit chromium   # once per machine
+bun install
+bunx playwright install webkit chromium   # once per machine
 ```
 
 ## Use
 
 ```bash
-pnpm harness start                 # dev server + browser, left running in the background
-pnpm harness goto /backups         # open a route
-pnpm harness text                  # the page as an accessibility tree
-pnpm harness text 'role=dialog'    # one part of it
-pnpm harness shot backups          # PNG in node_modules/.cache/manplay-harness/shots/
-pnpm harness shot out/x.png --selector 'main header'
-pnpm harness click 'text=New Backup'
-pnpm harness fill 'role=textbox[name="Bucket"]' my-bucket
-pnpm harness press Meta+k
-pnpm harness errors                # console errors; commands the fake backend lacks
-pnpm harness stop
+bun run harness start                 # dev server + browser, left running in the background
+bun run harness goto /backups         # open a route
+bun run harness text                  # the page as an accessibility tree
+bun run harness text 'role=dialog'    # one part of it
+bun run harness shot backups          # PNG in node_modules/.cache/manplay-harness/shots/
+bun run harness shot out/x.png --selector 'main header'
+bun run harness click 'text=New Backup'
+bun run harness fill 'role=textbox[name="Bucket"]' my-bucket
+bun run harness press Meta+k
+bun run harness errors                # console errors; commands the fake backend lacks
+bun run harness stop
 ```
 
-`pnpm harness help` lists every command. Selectors are Playwright's: `text=…`,
+`bun run harness help` lists every command. Selectors are Playwright's: `text=…`,
 `role=button[name="…"]`, or CSS.
 
 The page stays open between commands, so a click followed by `shot` shows the result of the
@@ -47,9 +47,9 @@ the question is how something looks.
 ### All pages at once
 
 ```bash
-pnpm harness tour before     # one screenshot per kind of page, in shots/before/
+bun run harness tour before     # one screenshot per kind of page, in shots/before/
 # …change the UI…
-pnpm harness tour after
+bun run harness tour after
 ```
 
 The routes are the `TOUR` list in `scripts/harness.mjs`. Add a route there when a new kind of
@@ -70,9 +70,9 @@ milliseconds (8 and 240 by default; fewer, quicker moves are a fling). `swipe` s
 took the moves for itself, i.e. a gesture caught them instead of the page scrolling:
 
 ```bash
-pnpm harness swipe 'role=button[name="Close the player"]' 0 300   # pull the player down
-pnpm harness swipe 8,400 220 0                             # from the left edge: back
-pnpm harness swipe 'role=button[name^="Open the player"]' -120 0 --steps 4 --ms 80
+bun run harness swipe 'role=button[name="Close the player"]' 0 300   # pull the player down
+bun run harness swipe 8,400 220 0                             # from the left edge: back
+bun run harness swipe 'role=button[name^="Open the player"]' -120 0 --steps 4 --ms 80
 ```
 
 The harness asks for reduced motion, so screenshots are steady and animations skip to their end.
@@ -83,11 +83,11 @@ Windows mode shows the Windows wording (`Ctrl+K`, Recycle Bin). Fonts are still 
 ### Scenarios
 
 ```bash
-pnpm harness scenario empty   # a first launch: no library folder, no Remote Library, no Backups
-pnpm harness scenario large   # about 1,400 songs, the size of a real collection
-pnpm harness scenario full    # the default
-pnpm harness scenario newer-library   # a library a newer manplay set up: only the update notice
-pnpm harness scenario restored   # just started again after restoring a whole library from a Backup
+bun run harness scenario empty   # a first launch: no library folder, no Remote Library, no Backups
+bun run harness scenario large   # about 1,400 songs, the size of a real collection
+bun run harness scenario full    # the default
+bun run harness scenario newer-library   # a library a newer manplay set up: only the update notice
+bun run harness scenario restored   # just started again after restoring a whole library from a Backup
 ```
 
 ### Backend events
@@ -95,7 +95,7 @@ pnpm harness scenario restored   # just started again after restoring a whole li
 Progress arrives from the backend as events. Send one by hand to see a screen mid-run:
 
 ```bash
-pnpm harness emit sync-progress '{"targetId":1,"done":3,"total":12,"failed":0,"current":"a.mp3","automatic":true}'
+bun run harness emit sync-progress '{"targetId":1,"done":3,"total":12,"failed":0,"current":"a.mp3","automatic":true}'
 ```
 
 Event names and payloads are the `listen(...)` calls in `src/lib/api.ts`.
@@ -121,11 +121,11 @@ Event names and payloads are the `listen(...)` calls in `src/lib/api.ts`.
 To watch what an action shows while it runs or when it fails, make its command slow or fail:
 
 ```bash
-pnpm harness eval 'window.__harness.fault("delete_playlist", { delayMs: 800 })'
-pnpm harness eval 'window.__harness.fault("tag_values_migrate", { delayMs: 400, error: "Disk full" })'
-pnpm harness eval 'window.__harness.fault("delete_playlist", null)'   # back to normal
-pnpm harness eval 'window.__harness.fault("*", { delayMs: 60000 })'           # every read hangs: loading states
-pnpm harness eval 'window.__harness.fault("list_tracks", { error: "Disk full" })'  # one read fails
+bun run harness eval 'window.__harness.fault("delete_playlist", { delayMs: 800 })'
+bun run harness eval 'window.__harness.fault("tag_values_migrate", { delayMs: 400, error: "Disk full" })'
+bun run harness eval 'window.__harness.fault("delete_playlist", null)'   # back to normal
+bun run harness eval 'window.__harness.fault("*", { delayMs: 60000 })'           # every read hangs: loading states
+bun run harness eval 'window.__harness.fault("list_tracks", { error: "Disk full" })'  # one read fails
 ```
 
 A fault lasts until cleared, through reloads and `goto`, so a page's first reads can be slow or
@@ -134,9 +134,9 @@ fail too. `"*"` covers every command that has no fault of its own.
 ### A Backup in another state
 
 ```bash
-pnpm harness eval 'window.__harness.backup(2, { kind: "held", removals: 31, differing: 0 })'
-pnpm harness eval 'window.__harness.backup(2, { kind: "held", removals: 0, differing: 3 })'
-pnpm harness eval 'window.__harness.backup(2, { kind: "claimedByAnotherDevice", deviceName: "studio-mac" })'
+bun run harness eval 'window.__harness.backup(2, { kind: "held", removals: 31, differing: 0 })'
+bun run harness eval 'window.__harness.backup(2, { kind: "held", removals: 0, differing: 3 })'
+bun run harness eval 'window.__harness.backup(2, { kind: "claimedByAnotherDevice", deviceName: "studio-mac" })'
 ```
 
 The states are `backupStatusSchema` in `src/lib/api.ts`. One lasts until the Backup's next run or
@@ -149,14 +149,14 @@ Backup's page). It plays for a few seconds with its events, and **Restart now** 
 `restored` scenario. To hold it in one state:
 
 ```bash
-pnpm harness eval 'window.__harness.restore({ kind: "failed", at: "songs", error: "The machine is offline", triesAgain: true })'
+bun run harness eval 'window.__harness.restore({ kind: "failed", at: "songs", error: "The machine is offline", triesAgain: true })'
 ```
 
 The states are `restoreStateSchema` in `src/lib/api.ts`.
 
 ## Keeping it honest
 
-`src/harness/fake-backend.test.ts` runs with `pnpm test` and fails when:
+`src/harness/fake-backend.test.ts` runs with `bun run test` and fails when:
 
 - `api.ts` calls a command the fake backend has no answer for, or
 - an answer no longer passes the zod schema `api.ts` checks the real backend with.
@@ -171,8 +171,8 @@ The live demo on the website is this harness built as a static site, in the `dem
 fake backend, opening on Getting started (the tutorial) instead of the Library.
 
 ```bash
-pnpm build:demo                 # into ../manplay-web/public/demo
-pnpm build:demo path/to/out     # anywhere else
+bun run build:demo                 # into ../manplay-web/public/demo
+bun run build:demo path/to/out     # anywhere else
 ```
 
 It is served under `/demo/`, so the build uses that base. The website's page drives it from

@@ -14,7 +14,7 @@ Formerly manplay: stored names (`.manplay/` folders, `PIONEER/manplay-backup`, `
 - **Frontend:** React 19, TanStack Router (file routes in `src/routes/`, `routeTree.gen.ts` is
   generated), TanStack Query, Tailwind 4, UI SDK (`@ui-sdk/react`; menus and popovers go through
   `src/components/ui/popup.tsx`). Zod schemas in `src/lib/api.ts` validate every `invoke` result.
-- **Sidecar:** static ffmpeg in `src-tauri/binaries/`, fetched by `pnpm install`
+- **Sidecar:** static ffmpeg in `src-tauri/binaries/`, fetched by `bun install`
   (`scripts/fetch-ffmpeg.mjs`).
 
 ## Map
@@ -68,11 +68,11 @@ Formerly manplay: stored names (`.manplay/` folders, `PIONEER/manplay-backup`, `
 ## Commands
 
 ```bash
-pnpm install          # also fetches ffmpeg
-pnpm tauri dev        # run the app
-pnpm verify           # typecheck + biome + vitest
-pnpm setup-worktree   # in a new git worktree: clone the main checkout's Rust build, then install
-pnpm ios:sim          # build dubpl8 for the iOS Simulator, install it and open it
+bun install              # also fetches ffmpeg
+bun run tauri dev        # run the app
+bun run verify           # typecheck + biome + vitest
+bun run setup-worktree   # in a new git worktree: clone the main checkout's Rust build, then install
+bun run ios:sim          # build dubpl8 for the iOS Simulator, install it and open it
 cargo clippy --manifest-path src-tauri/Cargo.toml
 cargo test   --manifest-path src-tauri/Cargo.toml
 ```
@@ -85,13 +85,13 @@ To look at a screen or check a UI change, use the harness instead of the desktop
 screenshots. It runs the frontend in a headless browser against a made-up library:
 
 ```bash
-pnpm harness start            # once; --platform windows, or iphone for the phone layout
-pnpm harness goto /settings
-pnpm harness text             # the page as an accessibility tree (cheap; read this first)
-pnpm harness shot settings    # a PNG; prints its path
-pnpm harness click 'role=tab[name="Songs"]'
-pnpm harness tour             # a screenshot of every kind of page
-pnpm harness stop
+bun run harness start            # once; --platform windows, or iphone for the phone layout
+bun run harness goto /settings
+bun run harness text             # the page as an accessibility tree (cheap; read this first)
+bun run harness shot settings    # a PNG; prints its path
+bun run harness click 'role=tab[name="Songs"]'
+bun run harness tour             # a screenshot of every kind of page
+bun run harness stop
 ```
 
 Every command also prints new console errors. `docs/harness.md` has the rest: scenarios, backend

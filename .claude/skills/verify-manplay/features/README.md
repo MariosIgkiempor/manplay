@@ -4,14 +4,14 @@ Maintained source for verifying manplay's UI in the harness. Pick the feature fi
 
 ## Baseline preconditions
 
-- `pnpm harness start`, then `.claude/skills/verify-manplay/doctor.sh` prints `OK`.
-- Scenario `full` (default). Fresh page: `pnpm harness goto /`.
+- `bun run harness start`, then `.claude/skills/verify-manplay/doctor.sh` prints `OK`.
+- Scenario `full` (default). Fresh page: `bun run harness goto /`.
 - Ids below are the `full` scenario's: playlist 1 "Friday Warm-up", Remote Library 1 "DJ Library", Backup 2 "manplay-backup".
 
 ## Driving conventions
 
 - Prefer role and accessible-name selectors.
-- Start each recipe with `pnpm harness goto <route>`; that reloads the page and resets in-memory edits.
+- Start each recipe with `bun run harness goto <route>`; that reloads the page and resets in-memory edits.
 - Known noise: `uncaught: ResizeObserver loop completed with undelivered notifications.` after opening page search. Ignore it, report anything else.
 
 ## Proof and skip reporting

@@ -13,7 +13,7 @@ export it. TestFlight only.
 | 0 | | Everything links for the iOS simulator, SQLCipher included. On a real iPhone 15 Plus (2026-12-17) another app reaches Taildrive at `100.100.100.100:8080` with Tailscale on: no R2 or other route is needed |
 | 1 | `device.rs` and what asks it | Two throwaway apps on a Mac sharing generated songs (below) |
 | 2 | `src/lib/audio-engine.ts` and the two engines | Unit tests; computers play as before |
-| 3 | `src/components/phone/`, `pnpm harness start --platform iphone` | The harness tour and first run at 390×844. 16 of 18 desktop pages are pixel-identical to before; the other two are the changed wording in Settings and a tiny difference on the rekordbox page that was not looked into |
+| 3 | `src/components/phone/`, `bun run harness start --platform iphone` | The harness tour and first run at 390×844. 16 of 18 desktop pages are pixel-identical to before; the other two are the changed wording in Settings and a tiny difference on the rekordbox page that was not looked into |
 | 4 | `plugins/phone` (Swift), `player.rs`, `NativeAudioEngine` | iPhone 18 Pro simulator, made-up library: join, leave, play, play on in the background into the next song, an edit sent within 2 seconds of leaving the app. iOS is handed the song, cover and play state, but the simulator draws no lock screen or Control Centre player, for a bare `AVAudioPlayer` app either: those buttons need a real iPhone. On a real iPhone 15 Plus with a test library on Taildrive: songs play, and the lock screen shows the player and its buttons work. Not tried: pickers |
 | 5 | Full player and deck by touch | Harness |
 | 6 | `usb_ios.rs`, the drive picker | Compiles; nothing was written to a drive |
@@ -31,14 +31,14 @@ simulator shares the Mac's network, so it would reach the real library.
 first and hangs in the second. Joining hung on "Joining…" this way; the phone's name is now learned
 once at the start (`manplay_phone::learn_model`).
 
-**Next:** the rest of the features on a real iPhone. `pnpm ios:sim` builds for the simulator and
+**Next:** the rest of the features on a real iPhone. `bun run ios:sim` builds for the simulator and
 refuses a build whose built-in address is the real Taildrive. On a real iPhone with a free Apple
 account, `tauri ios run` builds and signs but its export step fails (`Couldn't load
 -exportOptionsPlist`): install `src-tauri/gen/apple/build/manplay_iOS.xcarchive/Products/Applications/manplay.app`
 with `xcrun devicectl device install app`. The phone must first be picked as the run destination
 in Xcode once, so the free team registers it. The Xcode project is committed in `src-tauri/gen/apple`, with dubpl8's icons in its asset
-catalogue; `pnpm tauri icon assets/icon-ios.svg --ios-color "#F2EEE6"` rewrites them there and in
-`src-tauri/icons/ios`. Run `pnpm exec tauri ios init` (needs XcodeGen and CocoaPods) only to
+catalogue; `bun run tauri icon assets/icon-ios.svg --ios-color "#F2EEE6"` rewrites them there and in
+`src-tauri/icons/ios`. Run `bunx tauri ios init` (needs XcodeGen and CocoaPods) only to
 regenerate the project after a Tauri upgrade, then check the icons are still ours.
 `src-tauri/Info.ios.plist` holds background audio and local networking.
 
@@ -56,8 +56,8 @@ the phone is built on), `10-cues.md` next to it, and `docs/harness.md`.
 - `cargo` may need `export PATH="$HOME/.cargo/bin:$PATH"`.
 - Do not run `cargo fmt` on the whole crate: it rewrites files that have nothing to do with the
   change. Use `rustfmt --edition 2024 <file>` and check the diff.
-- `pnpm verify` stops at the formatting of `.claude/settings.json`, which was so before this plan.
-  Run `pnpm typecheck`, `pnpm exec biome check src scripts` and `pnpm exec vitest run` one by one.
+- `bun run verify` stops at the formatting of `.claude/settings.json`, which was so before this plan.
+  Run `bun run typecheck`, `bunx biome check src scripts` and `bunx vitest run` one by one.
 
 ## Short answer
 
@@ -131,7 +131,7 @@ pub fn this() -> Device;
 The page reads it once (`device` command, zod schema in `api.ts`, `useDevice()`), and hides what
 cannot work.
 
-`MANPLAY_DEVICE=phone` turns phone mode on in `pnpm tauri dev` on a Mac, **with its own data
+`MANPLAY_DEVICE=phone` turns phone mode on in `bun run tauri dev` on a Mac, **with its own data
 folder**, so it never opens the real library. Most of this plan can be built and tested that way.
 
 Layout is separate: it follows the window's width, and touch follows the pointer
@@ -264,14 +264,14 @@ button to press.
 
 ## Steps
 
-Each ends with `pnpm verify`, `cargo clippy` and `cargo test` passing.
+Each ends with `bun run verify`, `cargo clippy` and `cargo test` passing.
 
 | # | What | Done when |
 |---|---|---|
 | 0 | **Try the risky parts** in a throwaway iOS build (below) | Each has a yes or no from a real iPhone |
 | 1 | `device.rs`, no library folder, worker list, waveforms on demand, kept songs | `MANPLAY_DEVICE=phone` on a Mac joins a test library, plays, tags, and the edit shows on another device |
 | 2 | `AudioEngine`, with `WebAudioEngine` moved out | Computers play as before |
-| 3 | Phone frame, sheets, touch, first run; `pnpm harness start --platform iphone` | The harness tour at 390×844 has no sideways scroll and every row action works by touch |
+| 3 | Phone frame, sheets, touch, first run; `bun run harness start --platform iphone` | The harness tour at 390×844 has no sideways scroll and every row action works by touch |
 | 4 | iOS project, signing, plugin, `NativeAudioEngine`, sending edits on leaving the app; first TestFlight build | A playlist plays through with the phone locked, and a tag and a cue edited just before leaving reach a computer |
 | 5 | Full-screen player, grid and cue editing by touch | A grid and cues can be set by touch alone |
 | 6 | USB export through the picked drive | A CDJ or rekordbox reads the drive |

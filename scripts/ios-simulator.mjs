@@ -1,8 +1,8 @@
 // Builds manplay for the iOS Simulator, installs it and opens it.
 //
-//   pnpm ios:sim                       # build, install, open on the booted simulator
-//   pnpm ios:sim --no-build            # install and open the last build again
-//   pnpm ios:sim --device "iPhone 18 Pro"   # a simulator by name or UDID (booted if needed)
+//   bun run ios:sim                       # build, install, open on the booted simulator
+//   bun run ios:sim --no-build            # install and open the last build again
+//   bun run ios:sim --device "iPhone 18 Pro"   # a simulator by name or UDID (booted if needed)
 //
 // The app is opened with MANPLAY_DAV_BASE (default http://127.0.0.1:8099, the made-up library
 // served on this Mac), which overrides the address built into webdav.rs. The simulator shares
@@ -88,7 +88,7 @@ await warnIfLibraryUnreachable();
 
 if (options.build) {
 	log("building (the first build takes several minutes)");
-	run("pnpm", ["tauri", "ios", "build", "--target", "aarch64-sim", "--ci"]);
+	run("bun", ["run", "tauri", "ios", "build", "--target", "aarch64-sim", "--ci"]);
 }
 if (!existsSync(appPath)) fail(`no build at ${appPath}: run without --no-build`);
 if (readFileSync(join(appPath, "manplay")).includes(REAL_LIBRARY_ADDRESS)) {

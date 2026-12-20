@@ -14,11 +14,11 @@ The Library page shows the whole collection as albums, songs or artists, and a p
 
 ## Driving it with the harness
 
-Preconditions: baseline; `pnpm harness goto /`.
+Preconditions: baseline; `bun run harness goto /`.
 
-- **Views.** `pnpm harness click 'role=tab[name="Songs"]'`. `pnpm harness text 'role=listbox[name="Songs"]'` lists `option "Play …"` rows; first is `Distant Current`.
-- **Search.** `pnpm harness click 'role=button[name^="Search this page"]'`, then `pnpm harness type neon`. The Songs listbox has 6 options, including `Neon Hours`, `Neon Letters`, `Neon Harbour (Original Mix)`.
-- **Proof.** `pnpm harness shot verify-library-search`.
+- **Views.** `bun run harness click 'role=tab[name="Songs"]'`. `bun run harness text 'role=listbox[name="Songs"]'` lists `option "Play …"` rows; first is `Distant Current`.
+- **Search.** `bun run harness click 'role=button[name^="Search this page"]'`, then `bun run harness type neon`. The Songs listbox has 6 options, including `Neon Hours`, `Neon Letters`, `Neon Harbour (Original Mix)`.
+- **Proof.** `bun run harness shot verify-library-search`.
 
 ## Gotchas
 

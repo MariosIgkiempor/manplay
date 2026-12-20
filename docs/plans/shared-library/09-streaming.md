@@ -260,7 +260,7 @@ Streaming must never lose a song, a playlist place or a tag.
 | 9.6 | Tag edits, analysis and export for streamed songs | 1 day |
 
 About 6 days. 9.0 and 9.1 land before anything a person can see. Each step ends with
-`pnpm verify`, `cargo clippy` and `cargo test` passing, and harness checks for the UI steps.
+`bun run verify`, `cargo clippy` and `cargo test` passing, and harness checks for the UI steps.
 
 ## Settings
 

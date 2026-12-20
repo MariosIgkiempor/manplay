@@ -14,12 +14,12 @@ A playlist page lists its songs with BPM, key and tag chips, and a switch for wh
 
 ## Driving it with the harness
 
-Preconditions: baseline; `pnpm harness goto /playlists/1`.
+Preconditions: baseline; `bun run harness goto /playlists/1`.
 
-- **List.** `pnpm harness text main`. Heading `Friday Warm-up`, `18 songs`, listbox `Songs`; first row `Midnight Hours (Kaito Brandt Remix)`, BPM 120, key 4A.
-- **Privacy question.** `pnpm harness click 'role=button[name="Private"]'`. `pnpm harness text 'role=dialog'` shows a dialog `Make playlist “…” private?` with `Cancel` and `Make private`. Finish with `click 'role=button[name="Cancel"]'` (or `Make private`); an open dialog blocks every other click.
-- **Remove tag.** `pnpm harness click 'role=button[name="Remove tag Energy/Warm-up"]'`. `pnpm harness text main | grep -c 'Remove tag Energy/Warm-up'` drops (8 to 6 in the `full` scenario).
-- **Proof.** `pnpm harness shot verify-playlist`.
+- **List.** `bun run harness text main`. Heading `Friday Warm-up`, `18 songs`, listbox `Songs`; first row `Midnight Hours (Kaito Brandt Remix)`, BPM 120, key 4A.
+- **Privacy question.** `bun run harness click 'role=button[name="Private"]'`. `bun run harness text 'role=dialog'` shows a dialog `Make playlist “…” private?` with `Cancel` and `Make private`. Finish with `click 'role=button[name="Cancel"]'` (or `Make private`); an open dialog blocks every other click.
+- **Remove tag.** `bun run harness click 'role=button[name="Remove tag Energy/Warm-up"]'`. `bun run harness text main | grep -c 'Remove tag Energy/Warm-up'` drops (8 to 6 in the `full` scenario).
+- **Proof.** `bun run harness shot verify-playlist`.
 
 ## Gotchas
 

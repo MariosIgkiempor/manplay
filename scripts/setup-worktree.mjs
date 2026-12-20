@@ -1,8 +1,8 @@
 // Gets a new git worktree ready to build without starting from cold:
 //   1. clones the main checkout's Rust build output (src-tauri/target/debug), so only the
 //      manplay crate itself recompiles instead of every dependency;
-//   2. copies the bundled ffmpeg, so `pnpm install` doesn't download it again;
-//   3. runs `pnpm install`.
+//   2. copies the bundled ffmpeg, so `bun install` doesn't download it again;
+//   3. runs `bun install`.
 //
 //   node scripts/setup-worktree.mjs      # run from inside the new worktree
 //
@@ -64,7 +64,7 @@ function copyBundledFfmpeg() {
 
 cloneRustTarget();
 copyBundledFfmpeg();
-execFileSync("pnpm", ["install", "--frozen-lockfile"], {
+execFileSync("bun", ["install", "--frozen-lockfile"], {
 	cwd: worktreeRoot,
 	stdio: "inherit",
 	shell: process.platform === "win32",
