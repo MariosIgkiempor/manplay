@@ -89,15 +89,15 @@ Windows mode shows the Windows wording (`Ctrl+K`, Recycle Bin). Fonts are still 
 ### Scenarios
 
 ```bash
-bun harness scenario empty   # a first launch: no library folder, no Remote Library, no Backups
-bun harness scenario large   # about 1,400 songs, the size of a real collection
-bun harness scenario full    # the default
-bun harness scenario newer-library   # a library a newer manplay set up: only the update notice
-bun harness scenario restored   # just started again after restoring a whole library from a Backup
-bun harness scenario usb-first    # an empty USB drive nothing was exported to yet
-bun harness scenario usb-changes  # an export that removes playlists and deletes songs from the drive
-bun harness scenario usb-tight    # a nearly full drive: one more playlist does not fit
-bun harness scenario usb-gemini   # Gemini is on and some chosen songs are FLAC, which its players cannot load
+bun run harness scenario empty   # a first launch: no library folder, no Remote Library, no Backups
+bun run harness scenario large   # about 1,400 songs, the size of a real collection
+bun run harness scenario full    # the default
+bun run harness scenario newer-library   # a library a newer manplay set up: only the update notice
+bun run harness scenario restored   # just started again after restoring a whole library from a Backup
+bun run harness scenario usb-first    # an empty USB drive nothing was exported to yet
+bun run harness scenario usb-changes  # an export that removes playlists and deletes songs from the drive
+bun run harness scenario usb-tight    # a nearly full drive: one more playlist does not fit
+bun run harness scenario usb-gemini   # Gemini is on and some chosen songs are FLAC, which its players cannot load
 ```
 
 ### Backend events
