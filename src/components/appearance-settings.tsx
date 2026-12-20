@@ -1,7 +1,6 @@
 import { Monitor, Moon, Sun } from "lucide-react";
 import type { ComponentType } from "react";
 import { FieldRow, Group } from "#/components/screen.tsx";
-import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { SegmentedPill } from "#/components/view-toggle.tsx";
 import { THEME_LABELS, type ThemeChoice } from "#/lib/theme.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
@@ -22,7 +21,7 @@ export function AppearanceSettings() {
 	if (usePhoneLayout()) {
 		return (
 			<Group>
-				<FieldRow label="Theme" description="System follows this phone's light or dark setting.">
+				<FieldRow label="Theme">
 					<SegmentedPill
 						label="Theme"
 						value={choice}
@@ -34,16 +33,8 @@ export function AppearanceSettings() {
 		);
 	}
 	return (
-		<Group title="Appearance" description="Kept on this computer">
-			<FieldRow
-				label="Theme"
-				description={
-					<Facts label="System follows your computer's light or dark setting as it changes.">
-						<Fact tone="changed">System follows your computer</Fact>
-					</Facts>
-				}
-				align="center"
-			>
+		<Group title="Appearance" titleHidden>
+			<FieldRow label="Theme" align="center">
 				<fieldset className="inline-flex overflow-clip rounded-lg border text-sm">
 					<legend className="sr-only">Theme</legend>
 					{OPTIONS.map((o) => (

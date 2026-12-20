@@ -14,9 +14,9 @@ const NEW_SONGS: readonly SelectOption[] = [
 	{
 		value: "stream",
 		label: "Stream",
-		hint: "Listed here and played from the Remote Library; kept on request",
+		hint: "Played from the Remote Library",
 	},
-	{ value: "download", label: "Download", hint: "Downloaded into the library folder" },
+	{ value: "download", label: "Download", hint: "Copied into your library folder" },
 ];
 
 /** Cache sizes offered, in GB. */
@@ -41,7 +41,7 @@ export function StreamingSettings() {
 	const cache = usage.data;
 	const error = save.error ?? resize.error ?? empty.error;
 	return (
-		<Group title="Streaming">
+		<Group title="Streaming" titleHidden={phone}>
 			{songs === "folder" && (
 				<FieldRow label="Songs other devices add" align="center">
 					<Select

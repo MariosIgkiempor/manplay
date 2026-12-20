@@ -14,7 +14,7 @@ export function RemoteLibraryLink() {
 	const { songs } = useDevice();
 	const phone = usePhoneLayout();
 	return (
-		<Group title="Devices">
+		<Group title="Devices" titleHidden>
 			<DeviceNameRow />
 			<Loaded
 				queries={reads}
@@ -25,14 +25,7 @@ export function RemoteLibraryLink() {
 				{(home, targets) => {
 					const library = joinedLibrary(home, targets);
 					return (
-						<FieldRow
-							label="Remote Library"
-							description={
-								library
-									? `This device is in ${library.name}`
-									: "One library on all your devices, in a folder you own"
-							}
-						>
+						<FieldRow label="Remote Library" description={library?.name} align="center">
 							<Button
 								size="sm"
 								variant="outline"

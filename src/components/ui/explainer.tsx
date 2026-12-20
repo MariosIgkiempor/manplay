@@ -1,4 +1,3 @@
-import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import {
 	ArrowUpRight,
 	Check,
@@ -9,8 +8,6 @@ import {
 	X,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { PopoverPopup } from "#/components/ui/popup.tsx";
-import { FLOATING_FRAME, WELL } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -69,12 +66,12 @@ export function groupEffects(
 }
 
 /** A tone's mark: its icon on a round tint. */
-function ToneMark({ tone, className }: { tone: EffectTone; className?: string }) {
+function ToneMark({ tone }: { tone: EffectTone }) {
 	const { icon: Icon, text, tint } = TONES[tone];
 	return (
 		<span
 			aria-hidden
-			className={cn("grid size-4 shrink-0 place-items-center rounded-full", tint, text, className)}
+			className={cn("grid size-4 shrink-0 place-items-center rounded-full", tint, text)}
 		>
 			<Icon className="size-2.5" strokeWidth={2.75} />
 		</span>
@@ -116,92 +113,5 @@ export function EffectList({ effects }: { effects: readonly Effect[] }) {
 				</section>
 			))}
 		</div>
-	);
-}
-
-/** The card an explainer opens and an armed confirm button shows: a title, a lead, the effects. */
-export function EffectCard({
-	title,
-	lead,
-	effects,
-	className,
-}: {
-	title: ReactNode;
-	lead?: ReactNode;
-	effects: readonly Effect[];
-	className?: string;
-}) {
-	return (
-		// A frame's lip holds the title and its lead; the effects sit in the well, as in every card.
-		<div className={cn("w-80 max-w-[calc(100vw-2rem)]", className)}>
-			<div className="px-2.5 pt-1.5 pb-2">
-				<p className="font-medium text-foreground text-sm">{title}</p>
-				{lead && <p className="mt-0.5 text-muted-foreground text-xs leading-snug">{lead}</p>}
-			</div>
-			<div className={cn(WELL, "px-3 pt-2.5 pb-3")}>
-				<EffectList effects={effects} />
-			</div>
-		</div>
-	);
-}
-
-/** Every tone present, once each, in card order: a glance at what the card holds. */
-function ToneMarks({ effects }: { effects: readonly Effect[] }) {
-	return (
-		<span className="inline-flex shrink-0 items-center -space-x-1">
-			{groupEffects(effects).map(({ tone }) => (
-				<ToneMark key={tone} tone={tone} className="ring-2 ring-background" />
-			))}
-		</span>
-	);
-}
-
-/**
- * A short sentence in place, with the whole story a hover or press away: what an action or setting
- * changes, removes, keeps or sends, grouped in a card. In place of a row of chips or a paragraph.
- */
-export function Explainer({
-	summary,
-	title,
-	lead,
-	effects,
-	className,
-}: {
-	/** What shows in place: a few words on the gist. */
-	summary: ReactNode;
-	/** The card's title: the action or setting explained. */
-	title: ReactNode;
-	/** A sentence under the title, for what the groups do not say. */
-	lead?: ReactNode;
-	effects: readonly Effect[];
-	className?: string;
-}) {
-	return (
-		<Popover openOnHover delay={250} closeDelay={150}>
-			<PopoverTrigger
-				render={
-					<button
-						type="button"
-						className={cn(
-							"inline-flex max-w-full items-center gap-1.5 rounded text-left text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 data-[popup-open]:text-foreground",
-							className,
-						)}
-					/>
-				}
-			>
-				<span className="underline decoration-muted-foreground/40 decoration-dotted underline-offset-[3px]">
-					{summary}
-				</span>
-				<ToneMarks effects={effects} />
-			</PopoverTrigger>
-			<PopoverPopup
-				side="bottom"
-				align="start"
-				sideOffset={6}
-				className={cn(FLOATING_FRAME, "floating-card z-50")}
-			>
-				<EffectCard title={title} lead={lead} effects={effects} />
-			</PopoverPopup>
-		</Popover>
 	);
 }

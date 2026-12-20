@@ -26,7 +26,7 @@ export function AppUpdate() {
 	}
 
 	return (
-		<Group title="About">
+		<Group title="About" titleHidden>
 			<FieldRow
 				label={<span className="tabular-nums">dubpl8 {version.data ?? ""}</span>}
 				description={status}
@@ -62,14 +62,8 @@ export function AppUpdate() {
 export function AppVersion() {
 	const version = useAppVersion();
 	return (
-		<Group title="About">
-			<FieldRow
-				label={<span className="tabular-nums">dubpl8 {version.data ?? ""}</span>}
-				description="Updates come through TestFlight"
-				align="center"
-			>
-				{null}
-			</FieldRow>
+		<Group title="About" titleHidden>
+			<FieldRow label={<span className="tabular-nums">dubpl8 {version.data ?? ""}</span>} />
 		</Group>
 	);
 }

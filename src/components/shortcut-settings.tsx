@@ -56,12 +56,10 @@ interface Editing {
 	replacing: Chord | null;
 }
 
-/** When each kind of shortcut listens; the same words under every section of that kind. */
-const WHEN: Record<ShortcutScope, string> = {
-	app: "Always, except while typing",
-	deck: "The waveform is shown",
-	files: "The file browser has focus",
-	list: "A song list or a grid of albums or artists has focus (J or K from the page goes there)",
+/** Where a kind of shortcut works, when its sections' titles do not tell. */
+const WORKS_IN: Partial<Record<ShortcutScope, string>> = {
+	deck: "While the waveform shows",
+	files: "In Files",
 };
 
 const ICON = "size-4 text-muted-foreground";
@@ -72,8 +70,6 @@ const SECTIONS: readonly {
 	group: string;
 	title: string;
 	icon: ReactNode;
-	/** When it listens, where that is narrower than its scope's. */
-	when?: string;
 }[] = [
 	{ scope: "app", group: "Anywhere", title: "General", icon: <Keyboard className={ICON} /> },
 	{
@@ -81,7 +77,6 @@ const SECTIONS: readonly {
 		group: "Tagging while listening",
 		title: "Tagging while listening",
 		icon: <Headphones className={ICON} />,
-		when: "Tagging while listening, except while typing",
 	},
 	{ scope: "app", group: "Go to", title: "Pages", icon: <Compass className={ICON} /> },
 	{
@@ -113,18 +108,6 @@ const SECTIONS: readonly {
 	},
 ];
 
-/** A section's "when" line: the label, then the condition. */
-function When({ children }: { children: ReactNode }) {
-	return (
-		<span className="flex items-center gap-2">
-			<span className="rounded bg-foreground/[0.06] px-1.5 py-px font-medium text-2xs text-muted-foreground">
-				When
-			</span>
-			<span>{children}</span>
-		</span>
-	);
-}
-
 /** Every keyboard shortcut, by where it works; the bindable ones can be changed here. */
 export function ShortcutSettings() {
 	const bindings = useBindings();
@@ -134,15 +117,7 @@ export function ShortcutSettings() {
 
 	return (
 		<>
-			<div
-				className={cn(
-					PAGE_SIDES,
-					"flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-hairline border-b py-2.5",
-				)}
-			>
-				<p className="max-w-prose text-muted-foreground text-sm">
-					Click a shortcut to record a new one. Kept on this computer only.
-				</p>
+			<div className={cn(PAGE_SIDES, "flex justify-end border-hairline border-b py-2.5")}>
 				{/* Stays once nothing is left to reset, so its question has a button to land back in. */}
 				<ConfirmButton
 					variant="ghost"
@@ -157,11 +132,7 @@ export function ShortcutSettings() {
 			</div>
 			{SECTIONS.map((section) => (
 				<React.Fragment key={section.group}>
-					<Group
-						icon={section.icon}
-						title={section.title}
-						description={<When>{section.when ?? WHEN[section.scope]}</When>}
-					>
+					<Group icon={section.icon} title={section.title} description={WORKS_IN[section.scope]}>
 						{SHORTCUTS.filter((s) => s.scope === section.scope && s.group === section.group).map(
 							(def) => (
 								<ShortcutRow key={def.id} def={def} {...rows} />
@@ -169,9 +140,7 @@ export function ShortcutSettings() {
 						)}
 					</Group>
 					{/* A tag's own key turns it on or off; beside the keys used while tagging. */}
-					{section.group === "Tagging while listening" && (
-						<TagKeySettings when={(text) => <When>{text}</When>} />
-					)}
+					{section.group === "Tagging while listening" && <TagKeySettings />}
 				</React.Fragment>
 			))}
 		</>

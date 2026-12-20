@@ -1,19 +1,15 @@
 import { useIsMutating, useMutationState } from "@tanstack/react-query";
-import { FolderOpen, Music, RefreshCw, Trash2 } from "lucide-react";
+import { FolderOpen, RefreshCw, Trash2 } from "lucide-react";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
-import { type Effect, EffectList, Explainer } from "#/components/ui/explainer.tsx";
+import { type Effect, EffectList } from "#/components/ui/explainer.tsx";
 import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
-import { SCAN_KEY, useLibraryRoot, useResetLibrary, useScan, useTracks } from "#/lib/queries.ts";
+import { SCAN_KEY, useLibraryRoot, useResetLibrary, useScan } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
-
-const FOLDER_EFFECTS: readonly Effect[] = [
-	{ tone: "kept", what: "Your music files", detail: "They stay where they are." },
-];
 
 const RESET_EFFECTS: readonly Effect[] = [
 	{ tone: "changed", what: "Song list", detail: "Read again from the music folder." },
@@ -32,7 +28,7 @@ export function LibrarySettings() {
 			queries={[root]}
 			what="the music folder"
 			placeholder={
-				<Group title="Library">
+				<Group title="Library" titleHidden>
 					<ListPlaceholder rows={2} />
 				</Group>
 			}
@@ -45,7 +41,6 @@ export function LibrarySettings() {
 /** The Library section once the folder is read. */
 function MusicFolder() {
 	const root = useLibraryRoot();
-	const tracks = useTracks();
 	const scan = useScan();
 	const reset = useResetLibrary();
 	// Also true while the automatic launch-time rescan is running.
@@ -54,36 +49,16 @@ function MusicFolder() {
 		filters: { mutationKey: SCAN_KEY, status: "error" },
 		select: (m) => String(m.state.error),
 	}).at(-1);
-	const count = tracks.data?.length;
 
 	return (
-		<Group
-			title="Library"
-			description={
-				<Explainer
-					summary="Files stay where they are"
-					title="Your music folder"
-					lead="dubpl8 reads your music from this folder."
-					effects={FOLDER_EFFECTS}
-				/>
-			}
-		>
+		<Group title="Library" titleHidden>
 			<FieldRow
 				label="Music folder"
 				description={
 					root.data ? (
-						<>
-							<code data-copyable className="break-all font-mono text-foreground/90 text-xs">
-								{root.data}
-							</code>
-							{count !== undefined && (
-								<span className="mt-1 flex items-center gap-1.5 tabular-nums">
-									<Music className="size-3.5" aria-hidden />
-									{count.toLocaleString()} {count === 1 ? "song" : "songs"} · read again at every
-									launch
-								</span>
-							)}
-						</>
+						<code data-copyable className="break-all font-mono text-foreground/90 text-xs">
+							{root.data}
+						</code>
 					) : (
 						"Choose a folder laid out as artist, album, then songs."
 					)
@@ -112,17 +87,7 @@ function MusicFolder() {
 				</div>
 			)}
 			{root.data && (
-				<FieldRow
-					label="Reset database"
-					description={
-						<Explainer
-							summary="Starts the song list over from the folder"
-							title="Reset database"
-							effects={RESET_EFFECTS}
-						/>
-					}
-					align="center"
-				>
+				<FieldRow label="Reset database" align="center">
 					<ConfirmButton
 						variant="destructive"
 						size="sm"

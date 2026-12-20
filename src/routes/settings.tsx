@@ -142,7 +142,6 @@ function SectionList() {
 function TabbedSettings() {
 	const tabs = useSections();
 	const tracks = useTracks();
-	const deviceName = useDeviceName().name.data;
 	const section = Route.useSearch().section ?? "library";
 	const navigate = useNavigate({ from: "/settings" });
 	// Rows and lists that come and go (failures, keys) slide the others.
@@ -152,7 +151,6 @@ function TabbedSettings() {
 			header={
 				<PageHeader
 					title="Settings"
-					meta={deviceName && <span>{deviceName}</span>}
 					record="plain"
 					tabs={
 						<Segmented

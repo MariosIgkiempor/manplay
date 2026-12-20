@@ -1,30 +1,19 @@
-import { KeyRound } from "lucide-react";
 import { useId, useState } from "react";
 import { BrandGlyph } from "#/components/brand-icon.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
-import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
 import { useDiscogsToken, useServices } from "#/lib/queries.ts";
-import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 
 /** Whether songs may be looked up online. Off until switched on, since it sends song names out. */
 export function LookupSettings() {
 	const services = useServices();
 	const switchId = useId();
-	const phone = usePhoneLayout();
 	return (
-		<Group
-			title="Tag lookup"
-			description={
-				<Facts label="Find missing tags and covers online, only for songs you choose.">
-					<Fact tone="sent">Only songs you choose</Fact>
-				</Facts>
-			}
-		>
+		<Group title="Tag lookup" titleHidden>
 			<FieldRow
 				label={
 					<span className="flex items-center gap-2">
@@ -33,17 +22,7 @@ export function LookupSettings() {
 					</span>
 				}
 				htmlFor={switchId}
-				description={
-					phone ? (
-						"Sends title and first artist to MusicBrainz. Covers come from its Cover Art Archive, by album name."
-					) : (
-						<Facts label="Sends title and first artist to MusicBrainz, a public music database. Covers come from its Cover Art Archive by album name.">
-							<Fact tone="sent">Title</Fact>
-							<Fact tone="sent">First artist</Fact>
-							<Fact tone="sent">Album, for covers</Fact>
-						</Facts>
-					)
-				}
+				description="Sends the title, first artist and album of songs you look up."
 				align="center"
 			>
 				<Switch
@@ -64,7 +43,6 @@ export function LookupSettings() {
  */
 function DiscogsToken() {
 	const token = useDiscogsToken();
-	const phone = usePhoneLayout();
 	const [typed, setTyped] = useState("");
 	const inputId = useId();
 	const save = () =>
@@ -81,20 +59,14 @@ function DiscogsToken() {
 			}
 			htmlFor={token.saved ? undefined : inputId}
 			description={
-				<Facts label="Adds style, label and cover from Discogs. Make a free token at discogs.com/settings/developers. It stays in the keychain and goes only to Discogs.">
-					<Fact tone="changed">Style</Fact>
-					<Fact tone="changed">Label</Fact>
-					<Fact tone="changed">Cover</Fact>
-					{/* Where to make one is of no use once it is saved, and a phone has no room for it. */}
-					{!(phone && token.saved) && (
-						<Fact icon={<KeyRound />} hint="Make a free token at discogs.com/settings/developers">
+				token.saved ? undefined : (
+					<>
+						Needs a free token from{" "}
+						<span data-copyable className="break-words">
 							discogs.com/settings/developers
-						</Fact>
-					)}
-					<Fact tone="kept" hint="Kept in the keychain and sent only to Discogs">
-						Keychain
-					</Fact>
-				</Facts>
+						</span>
+					</>
+				)
 			}
 			align={token.saved ? "center" : "start"}
 		>
@@ -106,7 +78,6 @@ function DiscogsToken() {
 						size="sm"
 						disabled={token.forget.isPending}
 						confirmLabel="Remove the token"
-						consequence="Discogs is no longer searched until a token is saved again."
 						onConfirm={() => token.forget.mutate()}
 					>
 						Remove

@@ -59,12 +59,8 @@ export function useTutorialShown(): boolean {
 export function TutorialSetting() {
 	const open = useOpenTutorial();
 	return (
-		<Group title="Getting started">
-			<FieldRow
-				label="The tutorial"
-				description="From scattered files to a library ready for the booth."
-				align="center"
-			>
+		<Group title="Getting started" titleHidden>
+			<FieldRow label="Getting started" align="center">
 				<Button variant="outline" size="sm" onClick={open}>
 					<Compass />
 					Open

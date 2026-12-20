@@ -1,7 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { ErrorLine } from "#/components/page.tsx";
 import { FieldRow } from "#/components/screen.tsx";
-import { MoreInfo } from "#/components/ui/facts.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { useDeviceName, useLibraryHome, useRenameLibrary } from "#/lib/queries.ts";
 
@@ -21,16 +20,7 @@ export function DeviceNameRow() {
 		}
 	};
 	return (
-		<FieldRow
-			label="Device name"
-			htmlFor={inputId}
-			description={
-				<>
-					How members of a Remote Library and your Backups name this device{" "}
-					<MoreInfo hint="Empty uses the device's own name." />
-				</>
-			}
-		>
+		<FieldRow label="Device name" htmlFor={inputId}>
 			<Input
 				id={inputId}
 				value={draft}
@@ -71,11 +61,7 @@ export function LibraryNameRow() {
 		}
 	};
 	return (
-		<FieldRow
-			label="Library name"
-			htmlFor={inputId}
-			description="What every member sees, under Remote Library."
-		>
+		<FieldRow label="Library name" htmlFor={inputId}>
 			<Input
 				id={inputId}
 				value={draft}
