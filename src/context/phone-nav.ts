@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext } from "react";
+import type { PhoneTab } from "#/lib/phone-tabs.ts";
 
 /** What the phone's frame gives the page in it. Null outside the phone's frame. */
 export interface PhoneNav {
@@ -8,6 +9,8 @@ export interface PhoneNav {
 	header: HTMLElement | null;
 	/** Goes back from a page whose subject is gone. */
 	leavePage: () => Promise<void>;
+	/** Shows a tab where it was left. */
+	openTab: (tab: PhoneTab) => void;
 }
 
 export const PhoneNavContext = createContext<PhoneNav | null>(null);

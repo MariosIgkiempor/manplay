@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 import { LEAVE_MOTION, reducedMotion, TRAVEL_MOTION } from "#/lib/motion.ts";
 import {
 	type Axis,
@@ -81,6 +82,17 @@ function waysAt(target: EventTarget | null, root: HTMLElement, ways: readonly Wa
 }
 
 /**
+ * Takes the keyboard from the field being typed in, which saves on being left, and draws what that
+ * changed. iOS does so for a tap elsewhere, but not for a swipe, nor as the app is left.
+ */
+export function leaveField() {
+	const field = document.activeElement;
+	if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+		flushSync(() => field.blur());
+	}
+}
+
+/**
  * Drags `ref`'s element with one finger, as `touchStep` reads it. Touch events rather than
  * pointer events: once the finger shows it is dragging this, its moves are claimed
  * (`preventDefault`) so the page under it stops scrolling, which pointer events cannot do. A tap
@@ -105,6 +117,9 @@ export function useTouchSwipe(ref: RefObject<HTMLElement | null>, options: Touch
 				return false;
 			}
 			if (step.verdict) {
+				if (step.verdict.result === "commit") {
+					leaveField();
+				}
 				latest.current.onRelease(step.verdict, step.axis, step.offset);
 			} else {
 				latest.current.onMove?.(step.axis, step.offset);

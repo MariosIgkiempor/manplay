@@ -9,6 +9,7 @@ import { SaveSlotContext } from "#/context/status-context.ts";
 import type { SmartListing } from "#/lib/api.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
+import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
 import { describeRules } from "#/lib/smart-rules.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -59,6 +60,7 @@ export function PhoneRules({ playlist }: { playlist: SmartListing }) {
 							</BarButton>
 						</div>
 						<div
+							{...{ [SCREEN_SCROLLER_ATTRIBUTE]: "" }}
 							className={cn(
 								PAGE_SIDES,
 								"min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2 pb-[calc(env(safe-area-inset-bottom)+2rem)]",

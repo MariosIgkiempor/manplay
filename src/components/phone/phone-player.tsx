@@ -38,6 +38,7 @@ import { reducedMotion, TRAVEL_MOTION } from "#/lib/motion.ts";
 import { formatBpm } from "#/lib/musical-key.ts";
 import { splitNames } from "#/lib/names.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
+import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
 import { type PhonePlayerView, setPhonePlayer, usePhonePlayer } from "#/lib/phone-player-open.ts";
 import { useTrackCues } from "#/lib/queries.ts";
 import type { Way } from "#/lib/touch-swipe.ts";
@@ -422,7 +423,10 @@ function Pads({ cues }: { cues: readonly Cue[] }) {
 /** The grid and cue editor, with what it offers (Undo, Revert, Saved) on a line above it. */
 function Deck({ track, saveSlot }: { track: Track; saveSlot: ReactNode }) {
 	return (
-		<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-neutral-950 flex flex-col">
+		<div
+			{...{ [SCREEN_SCROLLER_ATTRIBUTE]: "" }}
+			className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-neutral-950 flex flex-col"
+		>
 			{saveSlot && <div className="flex h-11 shrink-0 items-center px-3">{saveSlot}</div>}
 			<DeckEditor track={track} />
 		</div>
@@ -612,6 +616,7 @@ function FullPlayer({ track }: { track: Track }) {
 							key="queue"
 							{...part}
 							{...DRAG_SCROLL}
+							{...{ [SCREEN_SCROLLER_ATTRIBUTE]: "" }}
 							className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-2"
 						>
 							<UpNext nowPlaying={false} />

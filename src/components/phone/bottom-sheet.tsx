@@ -1,13 +1,16 @@
 import { Check, ChevronRight } from "lucide-react";
 import { type ReactNode, type Ref, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { FrameFooterSlot } from "#/components/form-frame.tsx";
 import type { MenuSubmenu } from "#/components/menu.tsx";
 import { BackButton } from "#/components/phone/phone-buttons.tsx";
 import { PhoneSheet, useSheetPresence } from "#/components/phone/phone-sheet.tsx";
 import { popupContainer } from "#/components/ui/popup.tsx";
+import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { MENU_SHEET_ATTRIBUTE } from "#/lib/action-anchor.ts";
 import { ROWS } from "#/lib/page-layout.ts";
 import type { SheetEntry } from "#/lib/phone-menu.ts";
+import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -63,12 +66,45 @@ export function BottomSheet({
 				}}
 				className="top-auto z-[61] max-h-[88dvh] rounded-t-3xl bg-well pt-1 shadow-[0_-10px_30px_oklch(0_0_0/20%)]"
 			>
-				<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2.5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
+				<div
+					{...{ [SCREEN_SCROLLER_ATTRIBUTE]: "" }}
+					className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2.5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"
+				>
 					{children}
 				</div>
 			</PhoneSheet>
 		</div>,
 		body,
+	);
+}
+
+/**
+ * A form or a picker in a bottom sheet: its name on top, and its `FormFooter`, when it has one,
+ * held at the foot while the rest scrolls.
+ */
+export function FormSheet({
+	open,
+	title,
+	onClose,
+	children,
+}: {
+	open: boolean;
+	title: string;
+	onClose: () => void;
+	children: ReactNode;
+}) {
+	const [footer, setFooter] = useState<HTMLElement | null>(null);
+	return (
+		<BottomSheet open={open} label={title} onClose={onClose}>
+			<SheetHead title={title} />
+			<div className="px-5 pt-4">
+				<FrameFooterContext.Provider value={footer}>{children}</FrameFooterContext.Provider>
+			</div>
+			<FrameFooterSlot
+				onSlot={setFooter}
+				className="sticky bottom-0 mt-4 -mb-[calc(env(safe-area-inset-bottom)+0.75rem)] border-hairline border-t bg-well px-3 pt-1 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"
+			/>
+		</BottomSheet>
 	);
 }
 

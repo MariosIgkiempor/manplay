@@ -23,7 +23,7 @@ import { useCurrentTrack } from "#/components/player-bar.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { PhoneNavContext } from "#/context/phone-nav.ts";
 import { SplitSlotContext } from "#/context/split-slot.ts";
-import { PhoneNavigator } from "#/lib/phone-navigator.ts";
+import { PhoneNavigator, STATUS_BAR_TAP, scrollFrontToTop } from "#/lib/phone-navigator.ts";
 import { setPhonePlayer, usePhonePlayer } from "#/lib/phone-player-open.ts";
 import { PHONE_TABS, type PhoneTab } from "#/lib/phone-tabs.ts";
 import { PULL_BACK } from "#/lib/push-stage.ts";
@@ -31,7 +31,7 @@ import { useDevice, useLibraryHome, useUnsentChanges } from "#/lib/queries.ts";
 import { useKeyboard } from "#/lib/use-keyboard-inset.ts";
 import { DrawnRowsContext } from "#/lib/use-progressive.ts";
 import { useWaitingCount } from "#/lib/use-remote-library.ts";
-import { useTouchSwipe } from "#/lib/use-touch-swipe.ts";
+import { leaveField, useTouchSwipe } from "#/lib/use-touch-swipe.ts";
 import { cn } from "#/lib/utils.ts";
 
 const TAB_ICONS: readonly { tab: PhoneTab; icon: ReactNode }[] = [
@@ -127,7 +127,12 @@ function Screens({
 	const details = useRef<HTMLElement>(null);
 	const [tools, setTools] = useState<HTMLElement | null>(null);
 	const nav = useMemo(
-		() => ({ tools, header: null, leavePage: navigator.leavePage }),
+		() => ({
+			tools,
+			header: null,
+			leavePage: navigator.leavePage,
+			openTab: navigator.pressTab,
+		}),
 		[tools, navigator],
 	);
 	const backTo = (label: string | null): Back | null =>
@@ -203,6 +208,16 @@ export function PhoneShell({ children }: { children: ReactNode }) {
 	const playing = useCurrentTrack() !== null;
 	const playerOpen = usePhonePlayer().open && playing;
 	useLayoutEffect(() => navigator.follow(), [navigator]);
+	useEffect(() => {
+		window.addEventListener(STATUS_BAR_TAP, scrollFrontToTop);
+		return () => window.removeEventListener(STATUS_BAR_TAP, scrollFrontToTop);
+	}, []);
+	useEffect(() => {
+		// iOS may stop the app once it is left, with what was typed still only in the field.
+		const onLeave = () => document.visibilityState === "hidden" && leaveField();
+		document.addEventListener("visibilitychange", onLeave);
+		return () => document.removeEventListener("visibilitychange", onLeave);
+	}, []);
 	useEffect(() => {
 		// Details opened from the full player would lie under it.
 		if (detailView !== null) {

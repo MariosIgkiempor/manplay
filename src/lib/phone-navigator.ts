@@ -30,7 +30,7 @@ type Router = ReturnType<typeof useRouter>;
 type RouterLocation = Router["latestLocation"];
 type Pixels = number;
 
-/** On the part of a screen that scrolls, under its nav bar. */
+/** On the part of a screen or a sheet that scrolls. */
 export const SCREEN_SCROLLER_ATTRIBUTE = "data-phone-scroller";
 
 /** How long a screen may take to fill, and is kept where it was meanwhile. */
@@ -38,6 +38,20 @@ const FILL_MS = 3000;
 
 const scrollerOf = (screen: HTMLElement) =>
 	screen.querySelector<HTMLElement>(`[${SCREEN_SCROLLER_ATTRIBUTE}]`);
+
+/** The plugin's word for a tap on the status bar (`StatusBarTap.swift`). */
+export const STATUS_BAR_TAP = "phone-status-bar-tap";
+
+/**
+ * Takes what is in front (a sheet, the full player's list, details or the page) to its top.
+ * Whatever is covered is inert, and what covers it is drawn after it.
+ */
+export function scrollFrontToTop() {
+	[...document.querySelectorAll(`[${SCREEN_SCROLLER_ATTRIBUTE}]`)]
+		.filter((scroller) => scroller.closest("[inert]") === null)
+		.at(-1)
+		?.scrollTo({ top: 0, behavior: reducedMotion() ? "instant" : "smooth" });
+}
 
 /** How `screen` is being left: what its header says, and how far down it is. */
 function leftAt(screen: HTMLElement): Left {
@@ -329,11 +343,8 @@ export class PhoneNavigator {
 			void this.#goTo(tab, stacks.tabs[tab][0]);
 		} else if (this.#views.length > 0) {
 			this.detail?.close();
-		} else if (this.page) {
-			scrollerOf(this.page)?.scrollTo({
-				top: 0,
-				behavior: reducedMotion() ? "instant" : "smooth",
-			});
+		} else {
+			scrollFrontToTop();
 		}
 	};
 

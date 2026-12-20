@@ -25,12 +25,14 @@ interface Under {
 	content: boolean;
 	/** The screen's large title, which the bar then shows small. */
 	title: string | null;
+	/** A finger took it there. A screen put back where it was left has its bar's ground at once. */
+	scrolled: boolean;
 }
 
-const NOTHING: Under = { content: false, title: null };
+const NOTHING: Under = { content: false, title: null, scrolled: false };
 
 /** Reads what of `bar`'s screen has scrolled under it. */
-function readUnder(bar: HTMLElement, scroller: HTMLElement): Under {
+function readUnder(bar: HTMLElement, scroller: HTMLElement): Omit<Under, "scrolled"> {
 	const heading = [...scroller.querySelectorAll("h1")].find((h1) => h1.textContent.trim() !== "");
 	const gone = heading
 		? heading.getBoundingClientRect().bottom <= bar.getBoundingClientRect().bottom
@@ -52,13 +54,21 @@ function useUnder(bar: RefObject<HTMLElement | null>) {
 		if (!(el && scroller)) {
 			return undefined;
 		}
+		let scrolled = false;
 		const read = () => {
-			const next = readUnder(el, scroller);
+			const next = { ...readUnder(el, scroller), scrolled };
 			setUnder((now) => (now.content === next.content && now.title === next.title ? now : next));
+		};
+		const onTouch = () => {
+			scrolled = true;
 		};
 		read();
 		scroller.addEventListener("scroll", read, { passive: true });
-		return () => scroller.removeEventListener("scroll", read);
+		scroller.addEventListener("touchstart", onTouch, { passive: true });
+		return () => {
+			scroller.removeEventListener("scroll", read);
+			scroller.removeEventListener("touchstart", onTouch);
+		};
 	}, [bar]);
 	return under;
 }
@@ -83,7 +93,8 @@ function NavBar({
 	onSaveSlot: ((el: HTMLElement | null) => void) | undefined;
 }) {
 	const bar = useRef<HTMLDivElement>(null);
-	const { content, title } = useUnder(bar);
+	const { content, title, scrolled } = useUnder(bar);
+	const fade = scrolled && "transition-opacity motion-leave";
 	// Kept while it fades away.
 	const [shown, setShown] = useState(title);
 	if (title !== null && title !== shown) {
@@ -94,7 +105,8 @@ function NavBar({
 			<div
 				aria-hidden="true"
 				className={cn(
-					"absolute inset-0 border-hairline border-b bg-canvas/85 backdrop-blur-md transition-opacity motion-leave",
+					"absolute inset-0 border-hairline border-b bg-canvas/85 backdrop-blur-md",
+					fade,
 					!content && "opacity-0",
 				)}
 			/>
@@ -110,7 +122,8 @@ function NavBar({
 				<div
 					aria-hidden="true"
 					className={cn(
-						"pointer-events-none col-start-2 row-start-1 min-w-0 truncate font-semibold text-md transition-opacity motion-leave group-has-[[data-search-open]]/nav:hidden",
+						"pointer-events-none col-start-2 row-start-1 min-w-0 truncate font-semibold text-md group-has-[[data-search-open]]/nav:hidden",
+						fade,
 						title === null && "opacity-0",
 					)}
 				>
