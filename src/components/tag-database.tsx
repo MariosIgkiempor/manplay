@@ -50,7 +50,13 @@ import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-la
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useTagDatabaseOps, useTracks } from "#/lib/queries.ts";
 import { type ListSort, VALUE_SORTS, type ValueSort } from "#/lib/sorting.ts";
-import { songsByValue, songsWithValue, VALUE_FIELDS, type ValueField } from "#/lib/track-fields.ts";
+import {
+	songsByValue,
+	songsWithValue,
+	VALUE_FIELDS,
+	type ValueField,
+	valueField,
+} from "#/lib/track-fields.ts";
 import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
 import { useProgressive } from "#/lib/use-progressive.ts";
 import { cn } from "#/lib/utils.ts";
@@ -122,6 +128,9 @@ interface Pending {
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** A typed name for a new value; null when there is one already. */
+const newName = (raw: string, existing: readonly Item[]): string | null =>
+	existing.some((i) => same(i.value, raw)) ? null : raw.trim();
 const byName = (a: Item, b: Item) => a.value.localeCompare(b.value);
 
 /** One value's row, laid out like a song row, in the list's well. */
@@ -232,7 +241,8 @@ export function TagDatabase() {
 	const busy = migration.pending || ops.create.isPending;
 	const isLibrary = source === "library";
 	const unit = isLibrary ? "songs tagged" : "songs";
-	const label = VALUE_FIELDS.find((f) => f.id === source)?.label ?? "Values";
+	const field = valueField(source);
+	const label = field?.label ?? "Values";
 	// Each value's songs, found once for the whole list: a row shows their covers and length.
 	const songsOf = useMemo(() => songsByValue(tracks.data ?? [], source), [tracks.data, source]);
 	const songsWith = (value: string) => {
@@ -275,6 +285,19 @@ export function TagDatabase() {
 			}
 			return next;
 		});
+
+	const startCreating = () =>
+		phone
+			? askName({
+					title: `New ${(field?.one ?? "value").toLowerCase()}`,
+					parse: (raw) => newName(raw, items),
+					refusal: "There is one with that name already",
+					onName: async (name) => {
+						await ops.create.mutateAsync(name);
+						setNotice({ ok: true, text: `Created “${name}”.` });
+					},
+				})
+			: setCreating(true);
 
 	const create = async (name: string) => {
 		setNotice(null);
@@ -320,7 +343,7 @@ export function TagDatabase() {
 				<PageHeader
 					title="Metadata"
 					actions={
-						<Button variant="outline" disabled={busy || creating} onClick={() => setCreating(true)}>
+						<Button variant="outline" disabled={busy || creating} onClick={startCreating}>
 							<Plus /> Create
 						</Button>
 					}
@@ -668,10 +691,7 @@ function NewValueRow({
 				className={NAME_FIELD}
 				initial=""
 				label={`New ${label.toLowerCase()} value`}
-				parse={(v) => {
-					const name = v.trim();
-					return existing.some((i) => same(i.value, name)) ? null : name;
-				}}
+				parse={(raw) => newName(raw, existing)}
 				onCommit={onCreate}
 				onCancel={onCancel}
 			/>
@@ -793,6 +813,18 @@ function ValueCover({
 	);
 }
 
+/** How many songs use a value; a phone names them, as it has no hint to say so. */
+function UseCount({ count }: { count: number }) {
+	return count === 0 ? (
+		<span className="min-w-9 text-right italic">Unused</span>
+	) : (
+		<span className={cn("min-w-9 text-right", FIGURE)}>
+			{count}
+			<span className="font-sans sm:hidden"> {count === 1 ? "song" : "songs"}</span>
+		</span>
+	);
+}
+
 function Row({
 	item,
 	songs,
@@ -897,9 +929,7 @@ function Row({
 						/>
 					</span>
 				)}
-				<span className={cn("min-w-9 text-right", item.count === 0 ? "italic" : FIGURE)}>
-					{item.count === 0 ? "Unused" : item.count}
-				</span>
+				<UseCount count={item.count} />
 			</span>
 			<MoreButton
 				label={`More for ${item.value}`}

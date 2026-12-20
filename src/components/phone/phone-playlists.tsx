@@ -100,7 +100,12 @@ export function PhonePlaylists() {
 	});
 	const createSmart = useCreateSmartPlaylist();
 	const nameNew = () =>
-		askName({ title: "New playlist", parse: nonBlankName, onName: playlists.create });
+		askName({
+			title: "New playlist",
+			scoped: true,
+			parse: nonBlankName,
+			onName: playlists.create,
+		});
 	const error = playlists.error ?? smart.error ?? createSmart.error;
 	const list = useListMotion();
 	return (

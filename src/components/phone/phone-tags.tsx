@@ -42,6 +42,7 @@ export function usePhoneTagMenu() {
 	const nameNew = (parent?: TagNode) =>
 		askName({
 			title: parent ? `New tag in ${parent.label}` : "New tag",
+			scoped: true,
 			parse: parseTagLeaf,
 			onName: (leaf, scope) => menu.create(leaf, scope, parent?.name),
 		});

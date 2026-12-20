@@ -6,10 +6,18 @@ export interface NameAsk {
 	title: string;
 	/** The name it has now; none for something new. */
 	initial?: string;
+	/** Something new that is shared or private, chosen as it is made. */
+	scoped?: boolean;
 	/** It can go without a name of its own, as a hot cue does. */
 	mayBeBlank?: boolean;
+	/** Shown faintly while the field is empty: what it is called without one. */
+	placeholder?: string;
+	/** A line under the title, where that does not say what the name is for. */
+	about?: string;
 	/** Cleans the typed name; null when it cannot be used. */
 	parse: (raw: string) => string | null;
+	/** Why `parse` refuses a name; by default, the slash that parts tags. */
+	refusal?: string;
 	/** `scope` is who gets something new, when the person chose. */
 	onName: (name: string, scope: Scope | undefined) => unknown;
 }

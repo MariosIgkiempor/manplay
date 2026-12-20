@@ -12,7 +12,7 @@ import { usePhoneNav } from "#/context/phone-nav.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
-import { type ExportNameProp, exportNameMenuLabel } from "#/lib/export-name.ts";
+import { type ExportNameProp, exportNameMenuLabel, parseExportName } from "#/lib/export-name.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { parseTagLeaf } from "#/lib/tag-tree.ts";
@@ -431,7 +431,7 @@ export const PHONE_SEGMENTS = cn(
 	"[&_[data-slot=tabs-tab]]:relative [&_[data-slot=tabs-tab]]:z-10 [&_[data-slot=tabs-tab]]:flex-[1_0_auto] [&_[data-slot=tabs-tab]]:justify-center [&_[data-slot=tabs-tab]]:px-3 [&_[data-slot=tabs-tab]]:py-1.5 [&_[data-slot=tabs-tab]]:text-[0.8125rem] [&_[data-slot=tabs-tab][data-selected]]:font-semibold",
 	// The words always: the icons that stand in for them on a narrow desktop page say less.
 	"[&_[data-slot=tabs-tab]>span]:not-sr-only [&_[data-slot=tabs-tab]>span]:whitespace-nowrap [&_[data-slot=tabs-tab]>span:has(>svg)]:hidden",
-	"[&_[data-slot=tabs-indicator]]:top-0.5 [&_[data-slot=tabs-indicator]]:bottom-0.5 [&_[data-slot=tabs-indicator]]:h-auto [&_[data-slot=tabs-indicator]]:rounded-[0.4375rem] [&_[data-slot=tabs-indicator]]:bg-well [&_[data-slot=tabs-indicator]]:shadow-[0_1px_3px_oklch(0_0_0/12%),0_0_0_0.5px_oklch(0_0_0/8%)]",
+	"[&_[data-slot=tabs-indicator]]:top-0.5 [&_[data-slot=tabs-indicator]]:bottom-0.5 [&_[data-slot=tabs-indicator]]:h-auto [&_[data-slot=tabs-indicator]]:rounded-[0.4375rem] [&_[data-slot=tabs-indicator]]:bg-well dark:[&_[data-slot=tabs-indicator]]:bg-foreground/25 [&_[data-slot=tabs-indicator]]:shadow-[0_1px_3px_oklch(0_0_0/12%),0_0_0_0.5px_oklch(0_0_0/8%)]",
 );
 
 /**
@@ -533,7 +533,20 @@ export function CollectionHeader({
 	const phone = usePhoneLayout();
 	const [editing, setEditing] = useState(false);
 	const [editingExport, setEditingExport] = useState(false);
-	usePageEdit(exportName?.item ?? null, "export-name", () => setEditingExport(true));
+	const editExportName = () =>
+		phone && exportName
+			? askName({
+					title: "Export as",
+					about: "Its name on drives and servers. Empty uses its own name.",
+					initial: exportName.value ?? "",
+					mayBeBlank: true,
+					placeholder: exportName.ownName,
+					parse: parseExportName,
+					refusal: "This name is too long",
+					onName: (name) => exportName.onSave(name === "" ? null : name),
+				})
+			: setEditingExport(true);
+	usePageEdit(exportName?.item ?? null, "export-name", editExportName);
 	// The record in the corner wears the first album's cover as its label.
 	const cover = useMemo(() => groupAlbums(tracks)[0]?.coverTrackId, [tracks]);
 	return (
@@ -564,7 +577,7 @@ export function CollectionHeader({
 							value={exportName.value}
 							ownName={exportName.ownName}
 							editing={editingExport}
-							onEdit={() => setEditingExport(true)}
+							onEdit={editExportName}
 							onDone={() => setEditingExport(false)}
 							onSave={exportName.onSave}
 						/>
@@ -598,7 +611,7 @@ export function CollectionHeader({
 							exportName !== undefined && {
 								label: exportNameMenuLabel(exportName.value),
 								icon: <FileOutput />,
-								onSelect: () => setEditingExport(true),
+								onSelect: editExportName,
 								disabled: editingExport,
 							},
 							"separator",

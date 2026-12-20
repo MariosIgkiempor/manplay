@@ -45,7 +45,7 @@ function NameForm({ ask, open, onDone }: { ask: NameAsk; open: boolean; onDone: 
 		e.preventDefault();
 		const parsed = ask.parse(name);
 		if (parsed === null) {
-			setError("Names can't contain /");
+			setError(ask.refusal ?? "Names can't contain /");
 			return;
 		}
 		setBusy(true);
@@ -59,9 +59,9 @@ function NameForm({ ask, open, onDone }: { ask: NameAsk; open: boolean; onDone: 
 	};
 	return (
 		<form onSubmit={(e) => void submit(e)}>
-			<SheetHead title={ask.title} />
+			<SheetHead title={ask.title}>{ask.about}</SheetHead>
 			<div className="flex flex-col gap-3 px-5 pt-4 pb-2">
-				{isNew && scope.prop && (
+				{ask.scoped && scope.prop && (
 					<ScopeSwitch value={scope.prop.value} onChange={scope.prop.onChange} />
 				)}
 				{/* The button beside the field, not under it, where the keyboard would cover it. */}
@@ -72,7 +72,7 @@ function NameForm({ ask, open, onDone }: { ask: NameAsk; open: boolean; onDone: 
 						disabled={busy}
 						aria-label="Name"
 						aria-invalid={error !== null || undefined}
-						placeholder="Name"
+						placeholder={ask.placeholder ?? "Name"}
 						enterKeyHint="done"
 						autoCapitalize="sentences"
 						onChange={(e) => {
