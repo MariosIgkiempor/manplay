@@ -10,13 +10,12 @@ import { MissingPanel } from "#/components/missing-files.tsx";
 import { RekordboxExportPanel } from "#/components/rekordbox-view.tsx";
 import { SongPanel } from "#/components/song-panel.tsx";
 import { SubtagClashesPanel } from "#/components/subtag-clashes.tsx";
-import { UsbExportPanel } from "#/components/usb-export.tsx";
 import { ValuePanel } from "#/components/value-panel.tsx";
 import { type DetailView, PanelScopeContext, useDetail } from "#/context/detail-context.ts";
 import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { PanelBarContext, type PanelBarSlots } from "#/context/panel-bar.tsx";
 import { StatusScopeContext } from "#/context/status-context.ts";
-import { detailContentKey } from "#/lib/detail-views.ts";
+import { detailViewKey } from "#/lib/detail-views.ts";
 
 function Content({ view }: { view: DetailView }) {
 	switch (view.kind) {
@@ -40,8 +39,6 @@ function Content({ view }: { view: DetailView }) {
 			return <SubtagClashesPanel />;
 		case "differingCues":
 			return <DifferingCuesPanel />;
-		case "usbExport":
-			return <UsbExportPanel mount={view.mount} reviewing={view.step === "review"} />;
 		case "rekordboxExport":
 			return <RekordboxExportPanel />;
 		case "jobs":
@@ -62,7 +59,7 @@ export function DetailBody({ view, slots }: { view: DetailView; slots: PanelBarS
 					<StatusScopeContext.Provider value="panel">
 						<UnsavedScope>
 							{/* Each new thing eases in; switching a song's tab does not. */}
-							<div key={detailContentKey(view)} className="fold-in">
+							<div key={detailViewKey(view)} className="fold-in">
 								<Content view={view} />
 							</div>
 						</UnsavedScope>

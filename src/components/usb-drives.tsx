@@ -4,6 +4,7 @@ import {
 	Eject,
 	FolderOpen,
 	FolderTree,
+	HardDriveUpload,
 	LibraryBig,
 	Lock,
 	Settings2,
@@ -34,7 +35,7 @@ import {
 	PhoneDriveSongs,
 	UsbBrowser,
 } from "#/components/usb-browser.tsx";
-import { UsbExportButton } from "#/components/usb-export.tsx";
+import { ExportSearch, ExportSongsPage, UsbExportBody } from "#/components/usb-export.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import {
 	forgetUsbDrive,
@@ -51,13 +52,15 @@ import {
 	usbReset,
 	usbReveal,
 } from "#/lib/api.ts";
+import type { RowKey } from "#/lib/export-rows.ts";
 import { formatBytes, stampedDay } from "#/lib/format.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
+import type { UsbTab } from "#/lib/place-routes.ts";
 import { DRIVES_HAVE_TRASH, FILE_MANAGER } from "#/lib/platform.ts";
 import { useDevice } from "#/lib/queries.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
-import { useUsbDrives, useUsbLibrary, useUsbNextExport } from "#/lib/use-usb.ts";
+import { refreshDrives, useUsbDrives, useUsbLibrary, useUsbNextExport } from "#/lib/use-usb.ts";
 import { cn } from "#/lib/utils.ts";
 
 const plural = (n: number, one: string, many: string) =>
@@ -96,8 +99,15 @@ function PickDrive() {
 	);
 }
 
+/** What of a drive is open: the drive itself, or on a phone a page of songs over it. */
+type DrivePageOf =
+	| { kind: "drive"; tab: UsbTab }
+	| ({ kind: "songs" } & SongsOf)
+	/** The songs of a row of the Export tab. */
+	| { kind: "export"; list: RowKey };
+
 /** One plugged-in drive: its space, the rekordbox library on it, and export. */
-export function UsbDrivePage({ mount, songs }: { mount: string | undefined; songs?: SongsOf }) {
+export function UsbDrivePage({ mount, page }: { mount: string | undefined; page: DrivePageOf }) {
 	const drives = useUsbDrives();
 	const picked = useDevice().drives === "picked";
 	const drive = picked ? drives.data?.[0] : drives.data?.find((d) => d.mount === mount);
@@ -115,11 +125,14 @@ export function UsbDrivePage({ mount, songs }: { mount: string | undefined; song
 			/>
 		);
 	}
-	return songs === undefined ? (
-		<DriveDetail drive={drive} />
-	) : (
-		<DriveSongsPage drive={drive} {...songs} />
-	);
+	switch (page.kind) {
+		case "drive":
+			return <DriveDetail drive={drive} tab={page.tab} />;
+		case "songs":
+			return <DriveSongsPage drive={drive} playlist={page.playlist} format={page.format} />;
+		case "export":
+			return <ExportSongsPage drive={drive} list={page.list} />;
+	}
 }
 
 /** A page of the drive's songs on a phone: which playlist, of which of its libraries. */
@@ -170,7 +183,7 @@ export function UsbDrivesPage() {
 		setListed(true);
 	}
 	if (picked) {
-		return <UsbDrivePage mount={undefined} />;
+		return <UsbDrivePage mount={undefined} page={{ kind: "drive", tab: "contents" }} />;
 	}
 	const list = drives.data;
 	const only = list?.length === 1 ? list[0] : undefined;
@@ -255,9 +268,71 @@ function DriveRow({ drive }: { drive: UsbDrive }) {
 	);
 }
 
-type Tab = "contents" | "settings";
+function DriveTabs({ drive, tab }: { drive: UsbDrive; tab: UsbTab }) {
+	const navigate = useNavigate();
+	return (
+		<Segmented
+			ruled={false}
+			value={tab}
+			onChange={(next) =>
+				void navigate({
+					to: "/usb",
+					search: { mount: drive.mount, ...(next !== "contents" && { tab: next }) },
+					// A tab is only another view of the page.
+					replace: true,
+				})
+			}
+			label="Drive view"
+			items={[
+				{ value: "contents", label: "Contents", icon: <LibraryBig /> },
+				{
+					value: "export",
+					label: "Export",
+					icon: <HardDriveUpload />,
+					tour: "usb-export",
+				},
+				{ value: "settings", label: "Settings", icon: <Settings2 /> },
+			]}
+		/>
+	);
+}
 
-function DriveDetail({ drive }: { drive: UsbDrive }) {
+const TAB_ROW_SEARCH = "mb-1.5 ml-auto w-full min-w-0 max-w-xs shrink";
+
+/** The tabs, with a computer's search at the row's end, as on the Library's page. */
+function DriveTabRow({
+	drive,
+	tab,
+	children,
+}: {
+	drive: UsbDrive;
+	tab: UsbTab;
+	children: ReactNode;
+}) {
+	const tabs = <DriveTabs drive={drive} tab={tab} />;
+	return usePhoneLayout() ? (
+		tabs
+	) : (
+		<div className="flex min-w-0 items-end gap-4 overflow-hidden">
+			{tabs}
+			{children}
+		</div>
+	);
+}
+
+function ActionErrors({ actions }: { actions: ReturnType<typeof useDriveActions> }) {
+	return [actions.reveal, actions.eject].map(
+		({ isError, error }) =>
+			isError && (
+				<ErrorLine key={String(error)} className={cn(PAGE_SIDES, "shrink-0 py-3")}>
+					{String(error)}
+				</ErrorLine>
+			),
+	);
+}
+
+/** The libraries the drive holds and the one looked at. */
+function useDriveLibrary(drive: UsbDrive) {
 	const formats = useQuery({
 		queryKey: ["usb-formats", drive.mount],
 		queryFn: () => usbFormats(drive.mount),
@@ -267,64 +342,44 @@ function DriveDetail({ drive }: { drive: UsbDrive }) {
 	// The one picked while it is still there, else the first the drive holds.
 	const format = present.find((f) => f === picked) ?? present[0];
 	const library = useUsbLibrary(drive.hasLibrary ? drive.mount : null, format);
-	const [tab, setTab] = useState<Tab>("contents");
+	return { formats, present, format, setPicked, library };
+}
+
+function DriveDetail({ drive, tab }: { drive: UsbDrive; tab: UsbTab }) {
+	const { formats, present, format, setPicked, library } = useDriveLibrary(drive);
 	const [query, setQuery] = useState("");
 	const actions = useDriveActions(drive);
 	const phone = usePhoneLayout();
-	const views = (
-		<Segmented
-			ruled={false}
-			value={tab}
-			onChange={setTab}
-			label="Drive view"
-			items={[
-				{ value: "contents", label: "Contents", icon: <LibraryBig /> },
-				{ value: "settings", label: "Settings", icon: <Settings2 /> },
-			]}
-		/>
-	);
-	// Fills the well: the browser's two columns each scroll on their own.
 	const browsing = !phone && tab === "contents" && library.data !== undefined && drive.hasLibrary;
+	const exporting = !phone && tab === "export";
 	return (
 		<Screen
-			className={browsing ? "flex flex-col sm:[scrollbar-gutter:auto]" : undefined}
+			// Fills the well: the two columns of songs and of an export each scroll on their own.
+			className={browsing || exporting ? "flex flex-col sm:[scrollbar-gutter:auto]" : undefined}
 			header={
 				<DriveHeader
 					drive={drive}
 					driveActions={actions}
-					actions={<UsbExportButton drive={drive} />}
 					tabs={
-						phone ? (
-							views
-						) : (
-							// The search sits at the tab row's end, as on the Library's page.
-							<div className="flex min-w-0 items-end gap-4 overflow-hidden">
-								{views}
-								{browsing && (
-									<SearchField
-										className="mb-1.5 ml-auto w-full min-w-0 max-w-xs shrink"
-										value={query}
-										onChange={setQuery}
-										placeholder="Search the drive's songs"
-									/>
-								)}
-							</div>
-						)
+						<DriveTabRow drive={drive} tab={tab}>
+							{browsing && (
+								<SearchField
+									className={TAB_ROW_SEARCH}
+									value={query}
+									onChange={setQuery}
+									placeholder="Search the drive's songs"
+								/>
+							)}
+							{exporting && <ExportSearch drive={drive} className={TAB_ROW_SEARCH} />}
+						</DriveTabRow>
 					}
 				/>
 			}
 		>
-			{actions.reveal.isError && (
-				<ErrorLine className={cn(PAGE_SIDES, "shrink-0 py-3")}>
-					{String(actions.reveal.error)}
-				</ErrorLine>
-			)}
-			{actions.eject.isError && (
-				<ErrorLine className={cn(PAGE_SIDES, "shrink-0 py-3")}>
-					{String(actions.eject.error)}
-				</ErrorLine>
-			)}
-			{tab === "contents" ? (
+			<ActionErrors actions={actions} />
+			{tab === "export" && <UsbExportBody drive={drive} />}
+			{tab === "settings" && <DriveSettings drive={drive} />}
+			{tab === "contents" && (
 				<DriveContents
 					drive={drive}
 					library={library}
@@ -343,8 +398,6 @@ function DriveDetail({ drive }: { drive: UsbDrive }) {
 					format={format}
 					editable={isEditable(drive, format)}
 				/>
-			) : (
-				<DriveSettings drive={drive} />
 			)}
 		</Screen>
 	);
@@ -441,7 +494,7 @@ function spaceParts(
 			: {
 					size: Math.min(next.copyBytes, drive.freeBytes),
 					fill: "bg-warning",
-					label: `${plural(next.copy.length, "song", "songs")} to add ${formatBytes(next.copyBytes)}${tooBig ? ", more than is free" : ""}`,
+					label: `${plural(next.copySongs, "song", "songs")} to add ${formatBytes(next.copyBytes)}${tooBig ? ", more than is free" : ""}`,
 					tone: tooBig ? "bad" : undefined,
 				},
 	];
@@ -491,7 +544,7 @@ function DriveReadout({ drive }: { drive: UsbDrive }) {
 			)}
 			{next !== null && (
 				<ReadoutFigure
-					value={next.copy.length.toLocaleString()}
+					value={next.copySongs.toLocaleString()}
 					label="to add at the next Export"
 					tone={next.copyBytes > drive.freeBytes ? "bad" : undefined}
 				/>
@@ -536,12 +589,10 @@ function useDriveActions(drive: UsbDrive) {
 function DriveHeader({
 	drive,
 	driveActions: { picked, reveal, eject },
-	actions,
 	tabs,
 }: {
 	drive: UsbDrive;
 	driveActions: ReturnType<typeof useDriveActions>;
-	actions: ReactNode;
 	tabs: ReactNode;
 }) {
 	return (
@@ -560,7 +611,6 @@ function DriveHeader({
 			}
 			actions={
 				<>
-					{actions}
 					<HeaderMenu
 						size="sm"
 						entries={[
@@ -874,9 +924,7 @@ function ResetRow({ drive }: { drive: UsbDrive }) {
 		onSuccess: async () => {
 			setAsking(false);
 			setTyped("");
-			for (const key of ["usb-drives", "usb-library", "usb-formats", "usb-backups"]) {
-				await queryClient.invalidateQueries({ queryKey: [key] });
-			}
+			await refreshDrives(queryClient);
 		},
 	});
 	const empty = !(drive.hasLibrary || drive.hasOneLibrary);

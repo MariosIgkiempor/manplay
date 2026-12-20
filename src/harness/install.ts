@@ -16,7 +16,7 @@ import {
 	type FakeBackend,
 	SCENARIOS,
 	type Scenario,
-	type UsbExportRun,
+	type TimedUsbExport,
 } from "./fake-backend.ts";
 import type { BackupWork } from "./fake-backups.ts";
 import { hashText, LIBRARY_ROOT } from "./fake-library.ts";
@@ -332,11 +332,11 @@ function createRestoreDriver(backend: FakeBackend, show: (state: RestoreState) =
 const USB_EXPORT_TOTAL_MS = 4000;
 
 /**
- * Writes the tutorial's export step by step, sending the `usb-export-progress` events the real
+ * Works through an export step by step, sending the `usb-export-progress` events the real
  * backend sends, and answers `export_to_usb` when the stick holds the playlists.
  */
 function createUsbExportDriver(events: ReturnType<typeof createEventBus>) {
-	const work = async (run: UsbExportRun) => {
+	const work = async (run: TimedUsbExport) => {
 		const steps = exportSteps(run.outputs);
 		const stepMs = USB_EXPORT_TOTAL_MS / steps.length;
 		const report = (
@@ -360,11 +360,9 @@ function createUsbExportDriver(events: ReturnType<typeof createEventBus>) {
 		return run.finish();
 	};
 	return {
-		/** Answers `export_to_usb` over time; `null` for any other command, and outside the tutorial. */
-		answer: (backend: FakeBackend, command: string, args: Record<string, unknown>) => {
-			const run = command === "export_to_usb" ? backend.usbExportRun(args) : null;
-			return run === null ? null : work(run);
-		},
+		/** Answers `export_to_usb` over time; `null` for any other command. */
+		answer: (backend: FakeBackend, command: string, args: Record<string, unknown>) =>
+			command === "export_to_usb" ? work(backend.usbExportRun(args)) : null,
 	};
 }
 

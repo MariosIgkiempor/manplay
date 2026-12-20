@@ -1,45 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileDown, FolderOpen } from "lucide-react";
 import { useState } from "react";
-import { type ChooserTab, ExportChooser, HeldPlaylists } from "#/components/export-chooser.tsx";
+import { ExportChecklist } from "#/components/export-checklist.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
-import { EmptyLine, ErrorLine, LoadingLine } from "#/components/page.tsx";
 import { MutationErrors } from "#/components/path-setting.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { PanelBarTitle } from "#/context/panel-bar.tsx";
 import {
 	type ExportSelection,
-	listPlaylists,
 	rekordboxLibrary,
 	rekordboxSelection,
 	setRekordboxSelection,
 } from "#/lib/api.ts";
+import { chosenCount } from "#/lib/export-rows.ts";
 import { EMPTY_SELECTION, plural } from "#/lib/export-selection.ts";
 import { timeAgo } from "#/lib/format.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { useRekordbox } from "#/lib/use-rekordbox.ts";
-import { useSmartPlaylists } from "#/lib/use-smart.ts";
+import { useExportSources } from "#/lib/use-usb-export.ts";
 import { cn } from "#/lib/utils.ts";
 
-/** The file is written whole each time, so no playlist in it is replaced by name. */
-const NOTHING: ReadonlySet<string> = new Set();
-
-function InFile() {
-	const library = useQuery({ queryKey: ["rekordbox-library"], queryFn: rekordboxLibrary });
-	if (library.isError) {
-		return <ErrorLine>{String(library.error)}</ErrorLine>;
-	}
-	if (library.isPending) {
-		return <LoadingLine>Reading the file…</LoadingLine>;
-	}
-	if (library.data === null) {
-		return <EmptyLine className="px-0">Not exported yet</EmptyLine>;
-	}
-	return <HeldPlaylists playlists={library.data.playlists} empty="The file has no playlists." />;
-}
-
-/** The file's name and what it holds, as the USB export drawer shows the drive and its space. */
+/** The file's name and what it holds, over what goes into it. */
 function FileTitle({
 	path,
 	tracks,
@@ -83,10 +65,8 @@ export function RekordboxExport({ onClose }: { onClose: () => void }) {
 	const queryClient = useQueryClient();
 	const { status, choose } = useRekordbox();
 	const saved = useQuery({ queryKey: ["rekordbox-selection"], queryFn: rekordboxSelection });
-	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
 	const library = useQuery({ queryKey: ["rekordbox-library"], queryFn: rekordboxLibrary });
 	const [draft, setDraft] = useState<ExportSelection | null>(null);
-	const [tab, setTab] = useState<ChooserTab>("playlists");
 	const selection = draft ?? saved.data ?? EMPTY_SELECTION;
 
 	const exportNow = useMutation({
@@ -97,18 +77,12 @@ export function RekordboxExport({ onClose }: { onClose: () => void }) {
 			for (const key of [["rekordbox"], ["rekordbox-library"], ["activity", "rekordbox"]]) {
 				void queryClient.invalidateQueries({ queryKey: key });
 			}
-			setTab("destination");
 		},
 	});
 
 	const path = status.data?.path ?? null;
-	const ids = new Set((playlists.data ?? []).map((p) => p.id));
-	const smart = useSmartPlaylists();
-	const smartIds = new Set((smart.data ?? []).map((p) => p.id));
-	const count =
-		selection.playlists.filter((id) => ids.has(id)).length +
-		selection.tags.length +
-		selection.smart.filter((id) => smartIds.has(id)).length;
+	const { sources } = useExportSources(selection.tagOnly);
+	const count = chosenCount(sources?.lists ?? [], selection);
 
 	return (
 		<div className="flex min-h-full flex-col gap-5">
@@ -124,19 +98,7 @@ export function RekordboxExport({ onClose }: { onClose: () => void }) {
 			{status.isSuccess && path === null ? (
 				<NoFile onChoose={() => choose.mutate()} pending={choose.isPending} />
 			) : (
-				<ExportChooser
-					selection={selection}
-					onChange={setDraft}
-					tab={tab}
-					onTab={setTab}
-					replaces={NOTHING}
-					onLeave={onClose}
-					destination={{
-						label: "In rekordbox",
-						icon: <FileDown />,
-						content: <InFile />,
-					}}
-				/>
+				<ExportChecklist selection={selection} starting={saved.data ?? null} onChange={setDraft} />
 			)}
 			<MutationErrors mutations={[exportNow, choose]} />
 			{path !== null && (

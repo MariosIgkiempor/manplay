@@ -50,6 +50,7 @@ import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { freeName, moveTargets, playlistTree, usbAsTracks, within } from "#/lib/usb-library.ts";
 import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
+import { refreshDrives } from "#/lib/use-usb.ts";
 import { cn } from "#/lib/utils.ts";
 
 type View = { kind: "all" } | { kind: "playlist"; id: number };
@@ -65,12 +66,8 @@ function useUsbEdit(mount: string) {
 	return useMutation({
 		mutationFn: (edit: UsbEdit) => usbEditPlaylists(mount, edit),
 		onError: sayFailed("Could not change the drive"),
-		onSuccess: async () => {
-			// Every library on the drive follows the edit, so all of them are read again.
-			for (const key of ["usb-library", "usb-formats", "usb-drives"]) {
-				await queryClient.invalidateQueries({ queryKey: [key] });
-			}
-		},
+		// Every library on the drive follows the edit, so all of them are read again.
+		onSuccess: () => refreshDrives(queryClient),
 	});
 }
 

@@ -17,6 +17,7 @@ import type {
 	LastLibrarySync,
 	LibraryChangeBatch,
 	LibraryHome,
+	LibraryOrigin,
 	ReleaseId,
 	RemovedSong,
 	Restore,
@@ -35,14 +36,8 @@ import type {
 	TargetRole,
 	Track,
 	TrackAnalysis,
-	UsbDiff,
-	UsbDrive,
 	UsbEdit,
 	UsbExportReport,
-	UsbFormats,
-	UsbLibrary,
-	UsbOutputs,
-	UsbPlaylist,
 } from "#/lib/api.ts";
 import type { Cue, CueEdit } from "#/lib/cues.ts";
 import { tagIconSchema } from "#/lib/item-labels.ts";
@@ -82,12 +77,10 @@ import {
 	buildTargets,
 	buildTutorialDuplicates,
 	buildTutorialImportScan,
-	buildUsbLibrary,
 	CLASHES,
 	DEFAULT_SELECTION,
 	DELETE_HOLD,
 	DOWNLOADS_FOLDER,
-	editUsbPlaylists,
 	FILE_REMOVALS,
 	IMPORT_FOLDERS,
 	LIBRARY_CHANGES,
@@ -103,8 +96,7 @@ import {
 	STREAMED_REMOVAL_WITHOUT_FILE,
 	serviceOf,
 	tutorialDuplicatePath,
-	USB_DRIVES,
-	USB_FORMATS,
+	USB_MOUNT,
 } from "./fake-places.ts";
 import {
 	contentsOf,
@@ -113,6 +105,21 @@ import {
 	RESTORED_VIEW,
 	restoreStates,
 } from "./fake-restore.ts";
+import {
+	driveWith,
+	EMPTY_STICK,
+	editStick,
+	type FakeExportList,
+	type FakeStick,
+	formatsOn,
+	libraryOn,
+	sizesOf,
+	songRefOf,
+	type UsbExportRun,
+	usbDiffOf,
+	usbExportOf,
+	usedStick,
+} from "./fake-usb.ts";
 
 /**
  * The backend the harness runs the app against: every Tauri command answered from memory.
@@ -124,8 +131,19 @@ import {
  * `full`: a library with every source and destination set up. `empty`: a first launch.
  * `large`: `full` with about 1,400 songs, for how the app holds up at a real library's size.
  * `restored`: `full` on a new computer, just restored from the old one's Backup.
+ * `usb-…`: `full` with another USB drive plugged in: `usb-first` an empty one, `usb-changes` one
+ * whose last export removed what was not chosen, `usb-tight` a nearly full one, and `usb-gemini`
+ * one for Gemini players, with some songs they cannot load.
  */
-export type Scenario = "full" | "empty" | "large" | "restored" | "newer-library" | "tutorial";
+export type Scenario =
+	| "full"
+	| "empty"
+	| "large"
+	| "restored"
+	| "newer-library"
+	| "tutorial"
+	| UsbScenario;
+type UsbScenario = "usb-first" | "usb-changes" | "usb-tight" | "usb-gemini";
 
 /**
  * `tutorial`: a first launch with the made-up library's songs waiting in Downloads. Importing,
@@ -138,10 +156,22 @@ export const SCENARIOS: readonly Scenario[] = [
 	"restored",
 	"newer-library",
 	"tutorial",
+	"usb-first",
+	"usb-changes",
+	"usb-tight",
+	"usb-gemini",
 ];
 
 /** The scenarios with a library, sources and destinations from the start. */
-const SET_UP: ReadonlySet<Scenario> = new Set(["full", "large", "restored"]);
+const SET_UP: ReadonlySet<Scenario> = new Set([
+	"full",
+	"large",
+	"restored",
+	"usb-first",
+	"usb-changes",
+	"usb-tight",
+	"usb-gemini",
+]);
 
 /** How many times `large` repeats the library. */
 const LARGE_COPIES = 12;
@@ -184,8 +214,7 @@ interface State {
 	device: Device;
 	/** The drive picked on the made-up iPhone, until it is forgotten. */
 	drivePicked: boolean;
-	/** The drive's playlists once edited; null before. */
-	drivePlaylists: UsbPlaylist[] | null;
+	stick: FakeStick;
 	/** A newer dubpl8 set up the library, so the backend left it closed. */
 	newerLibrary: boolean;
 	streamCacheUsed: number;
@@ -422,30 +451,37 @@ const outsideTutorial = (tracks: readonly Track[]) =>
 		syncRuns: [],
 	}) satisfies Partial<State>;
 
+function tracksFor(scenario: Scenario, on: FakeDevice): Track[] {
+	const songs = songsOn(on, scenario === "large" ? LARGE_COPIES : 1);
+	return scenario === "usb-gemini" ? partlyFlac(songs) : songs;
+}
+
 function createState(scenario: Scenario, tutorialStart: ChapterId, on: FakeDevice): State {
 	const newerLibrary = scenario === "newer-library";
 	const tutorial = scenario === "tutorial";
 	const setUp = SET_UP.has(scenario);
 	const phone = on === "iphone";
-	const tracks = setUp ? songsOn(on, scenario === "large" ? LARGE_COPIES : 1) : [];
+	const tracks = setUp ? tracksFor(scenario, on) : [];
+	const library = {
+		tracks,
+		tags: setUp ? buildTags(tracks) : [],
+		playlists: setUp ? buildPlaylists(tracks) : [],
+		smart: setUp ? buildSmartPlaylists() : [],
+	};
 	const destinations = destinationsFor(tracks, setUp, phone);
 	return {
 		device: DEVICES[on],
 		drivePicked: false,
-		drivePlaylists: null,
 		newerLibrary,
 		streamCacheUsed: setUp ? 1_830_000_000 : 0,
 		streamCacheLimit: 5 * 1024 * 1024 * 1024,
 		newSharedSongs: "stream",
 		root: setUp && !phone ? LIBRARY_ROOT : null,
-		tracks,
-		tags: setUp ? buildTags(tracks) : [],
-		playlists: setUp ? buildPlaylists(tracks) : [],
-		smart: setUp ? buildSmartPlaylists() : [],
+		...library,
+		...pluggedIn(scenario, library),
 		settings: new Map(),
 		services: new Map(),
 		discogsToken: false,
-		selections: new Map(),
 		deviceName: "booth-macbook",
 		libraryAuto: true,
 		lastLibrarySync: { at: NOW - 140, sent: 2, received: 14, songsGone: 0, error: null },
@@ -2342,13 +2378,13 @@ function exportCommands(state: State): Record<string, Command> {
 				: null,
 		usb_drives: () => {
 			if (state.device.drives === "picked") {
-				return state.drivePicked ? USB_DRIVES.slice(0, 1) : [];
+				return state.drivePicked ? [driveWith(state.stick)] : [];
 			}
-			return state.tutorial ? tutorialDrives(state) : configured() ? USB_DRIVES : [];
+			return configured() && !state.ejectedDrives.has(USB_MOUNT) ? [driveWith(state.stick)] : [];
 		},
 		phone_pick_drive: () => {
 			state.drivePicked = true;
-			return USB_DRIVES[0];
+			return driveWith(state.stick);
 		},
 		phone_forget_drive: () => {
 			state.drivePicked = false;
@@ -2358,288 +2394,156 @@ function exportCommands(state: State): Record<string, Command> {
 		phone_page_shown: () => null,
 		phone_haptic: () => null,
 		phone_set_theme: () => null,
-		usb_library: () => (state.tutorial ? tutorialDriveLibrary(state) : driveLibrary(state)),
-		usb_formats: () => (state.tutorial ? tutorialDriveFormats(state) : USB_FORMATS),
+		usb_library: () => libraryOn(state.stick, state.tracks),
+		usb_formats: () => formatsOn(state.stick),
 		usb_backups: () =>
-			state.tutorial
+			state.stick.outputs === null
 				? { count: 0, bytes: 0, latest: null }
 				: { count: 3, bytes: 18_400_000, latest: "2026-11-15-221530" },
 		usb_delete_backups: () => ({ count: 1, bytes: 6_100_000, latest: "2026-11-15-221530" }),
-		// The tutorial's stick is empty: nothing was exported to it until the chapter does.
-		usb_export_selection: () =>
-			state.tutorial ? (state.selections.get("usb") ?? null) : selection("usb"),
+		// Null for a drive nothing was exported to.
+		usb_export_selection: () => state.selections.get("usb") ?? null,
 		usb_edit_playlists: (args) => {
-			const { playlists } = driveLibrary(state);
-			const edited = editUsbPlaylists(playlists, args.get("edit") as UsbEdit);
-			state.drivePlaylists = edited.playlists;
-			return { library: driveLibrary(state), created: edited.created };
+			const edited = editStick(state.stick, args.get("edit") as UsbEdit);
+			state.stick = edited.stick;
+			return { library: libraryOn(state.stick, state.tracks), created: edited.created };
 		},
-		usb_reset: () => 4,
-		usb_export_preview: (args) =>
-			state.tutorial ? tutorialUsbDiff(state, selectionArg(args)) : usbDiff(state),
+		usb_reset: () => {
+			state.stick = EMPTY_STICK;
+			return 4;
+		},
+		export_lists: (args) =>
+			sizesOf(exportListsOf(state, args.get("tagOnly") as string[]), state.tracks),
+		export_list_songs: (args) => {
+			const key = JSON.stringify(args.get("origin"));
+			const list = exportListsOf(state, args.get("tagOnly") as string[]).find(
+				(candidate) => JSON.stringify(candidate.origin) === key,
+			);
+			return songsOf(state, list?.trackIds ?? []).map(songRefOf);
+		},
+		usb_export_preview: (args) => {
+			const chosen = selectionArg(args);
+			return usbDiffOf(state.stick, chosenForUsb(state, chosen), chosen, state.tracks);
+		},
 		usb_eject: (args) => {
-			if (state.tutorial) {
-				state.ejectedDrives.add(text(args.get("mount")));
-			}
+			state.ejectedDrives.add(text(args.get("mount")));
 			return null;
 		},
-		export_to_usb: (args) =>
-			state.tutorial ? tutorialUsbExport(state, selectionArg(args)).finish() : MADE_UP_USB_REPORT,
-	};
-}
-
-/** What a drive export reports outside the tutorial: made up, whatever was chosen. */
-const MADE_UP_USB_REPORT: UsbExportReport = {
-	copied: 6,
-	alreadyThere: 36,
-	bytesCopied: 71_200_000,
-	analyzed: 6,
-	regridded: 0,
-	playlists: 4,
-	playlistsRemoved: 0,
-	songsDeleted: 0,
-	bytesFreed: 0,
-	libraryTracks: 48,
-	backup: "PIONEER/manplay-backup/2026-11-21-101500",
-	rekordbox: true,
-	deviceLibrary: true,
-	oneLibrary: true,
-	oneLibraryError: null,
-	seratoCrates: 3,
-	seratoCratesRemoved: 0,
-	seratoError: null,
-	virtualDjLists: null,
-	virtualDjListsRemoved: 0,
-	virtualDjError: null,
-	gemini: null,
-	geminiError: null,
-	playlistFolders: null,
-	playlistFoldersError: null,
-	failed: [],
-};
-
-const usbSongRef = (track: Track) => ({
-	title: track.title,
-	artist: track.artist,
-	album: track.album,
-	bpm: track.bpm,
-	key: track.key,
-	durationSecs: Math.round((track.durationMs ?? 0) / 1000),
-	trackId: track.id,
-	file: null,
-});
-
-function usbDiff(state: State) {
-	const song = usbSongRef;
-	const incoming = state.tracks.slice(42, 48).map(song);
-	const leaving = state.tracks.slice(0, 2).map(song);
-	return {
-		playlists: [
-			{
-				name: "Friday Warm-up",
-				change: "updated",
-				songs: 18,
-				added: incoming.slice(0, 2),
-				removed: leaving.slice(0, 1),
-				tracks: state.tracks.slice(2, 20).map(song),
-			},
-			{
-				name: "Peak Time",
-				change: "unchanged",
-				songs: 22,
-				added: [],
-				removed: [],
-				tracks: state.tracks.slice(14, 36).map(song),
-			},
-			{
-				name: "New This Month",
-				change: "added",
-				songs: 4,
-				added: incoming.slice(2),
-				removed: [],
-				tracks: incoming.slice(2),
-			},
-		],
-		copy: incoming,
-		copyBytes: 71_200_000,
-		delete: leaving,
-		deleteBytes: 19_800_000,
+		export_to_usb: (args) => usbExportRun(state, args).finish(),
 	};
 }
 
 /** The selection an export command was sent. */
-/** What is on the plugged-in drive, with the edits made to its playlists. */
-const driveLibrary = (state: State): UsbLibrary => {
-	const library = buildUsbLibrary(state.tracks);
-	return { ...library, playlists: state.drivePlaylists ?? library.playlists };
-};
-
 const selectionArg = (args: Args): ExportSelection => args.get("selection") as ExportSelection;
 
-/** A playlist an export would write onto a drive, with its songs. */
-interface ChosenPlaylist {
-	name: string;
-	tracks: Track[];
-}
+const songsOf = (state: State, ids: readonly number[]): Track[] => {
+	const songs = new Map(state.tracks.map((track) => [track.id, track]));
+	return ids.flatMap((id) => songs.get(id) ?? []);
+};
 
-/** The playlists and tags `selection` chooses, as the playlists the drive would hold. */
-function chosenForUsb(state: State, selection: ExportSelection): ChosenPlaylist[] {
-	const fromPlaylists = state.playlists
-		.filter((entry) => selection.playlists.includes(entry.playlist.id))
-		.map((entry) => ({
-			name: entry.playlist.name,
-			tracks: state.tracks.filter((track) => entry.trackIds.includes(track.id)),
-		}));
-	const fromTags = selection.tags.map((tag) => ({
-		// As `tagPlaylistName` names it; that module needs the real backend, which this must not.
-		name: tag.split(TAG_SEP).join(" › "),
-		tracks: state.tracks.filter((track) => trackHasTag(track, tag, "withSubtags")),
-	}));
-	return [...fromPlaylists, ...fromTags];
-}
-
-/** Every song in `chosen`, once. */
-const songsOnUsb = (chosen: readonly ChosenPlaylist[]): Track[] => [
-	...new Map(
-		chosen.flatMap((playlist) => playlist.tracks).map((track) => [track.id, track]),
-	).values(),
-];
-
-const bytesOf = (tracks: readonly Track[]) => tracks.reduce((sum, track) => sum + track.size, 0);
-
-/** What the tutorial's stick holds: what its one export wrote, or nothing. */
-function tutorialDriveHolds(state: State) {
-	const exported = state.selections.get("usb");
-	const chosen = exported === undefined ? [] : chosenForUsb(state, exported);
-	return { exported, chosen, songs: songsOnUsb(chosen) };
-}
-
-/** The tutorial's stick while plugged in: empty until its export, then holding that export. */
-function tutorialDrives(state: State): UsbDrive[] {
-	const [stick] = USB_DRIVES;
-	if (stick === undefined || state.tracks.length === 0 || state.ejectedDrives.has(stick.mount)) {
-		return [];
-	}
-	const { exported, songs } = tutorialDriveHolds(state);
+/** Everything that can be exported, in the order an export writes it. */
+function exportListsOf(
+	state: Pick<State, "tracks" | "tags" | "playlists" | "smart">,
+	tagOnly: readonly string[],
+): FakeExportList[] {
+	const idsOf = (wanted: (track: Track) => boolean) =>
+		state.tracks.filter(wanted).map((track) => track.id);
+	const alone = new Set(tagOnly.map((tag) => tag.toLowerCase()));
 	return [
-		{
-			...stick,
-			hasLibrary: exported !== undefined,
-			hasOneLibrary: exported !== undefined,
-			freeBytes: stick.freeBytes - bytesOf(songs),
-		},
+		...state.playlists.map(({ playlist, trackIds }) => ({
+			origin: { kind: "playlist", id: playlist.id } as const,
+			name: playlist.exportName ?? playlist.name,
+			trackIds,
+		})),
+		...tagsWithParents(state.tags).map(({ name, exportName }) => ({
+			origin: { kind: "tag", name } as const,
+			// As `tagPlaylistName` names it; that module needs the real backend, which this must not.
+			name: exportName ?? name.split(TAG_SEP).join(" › "),
+			trackIds: idsOf((track) =>
+				trackHasTag(track, name, alone.has(name.toLowerCase()) ? "tagOnly" : "withSubtags"),
+			),
+		})),
+		...state.smart.map(({ id, name, rules }) => ({
+			origin: { kind: "smart", id } as const,
+			name,
+			trackIds: idsOf((track) => smartMatches(track, rules)),
+		})),
 	];
 }
 
-function tutorialDriveLibrary(state: State): UsbLibrary {
-	const { chosen, songs } = tutorialDriveHolds(state);
-	return {
-		...buildUsbLibrary(songs),
-		playlists: chosen.map((playlist, index) => ({
-			id: index + 1,
-			parentId: 0,
-			name: playlist.name,
-			isFolder: false,
-			sortOrder: index,
-			trackIds: playlist.tracks.map((track) => track.id),
-		})),
-	};
-}
-
-function tutorialDriveFormats(state: State): UsbFormats {
-	const { exported, chosen, songs } = tutorialDriveHolds(state);
-	if (exported === undefined) {
-		return { ...USB_FORMATS, deviceLibrary: null, oneLibrary: null, serato: null };
+/** The tags with the parent levels they name, which the real library always has. */
+function tagsWithParents(tags: readonly Tag[]): Pick<Tag, "name" | "exportName">[] {
+	const all = new Map<string, Pick<Tag, "name" | "exportName">>();
+	for (const { name } of tags) {
+		const levels = name.split(TAG_SEP);
+		for (let depth = 1; depth < levels.length; depth += 1) {
+			const parent = levels.slice(0, depth).join(TAG_SEP);
+			all.set(parent, { name: parent, exportName: null });
+		}
 	}
-	const summary = { tracks: songs.length, playlists: chosen.length };
-	const { usbOutputs: outputs } = exported;
+	for (const tag of tags) {
+		all.set(tag.name, tag);
+	}
+	return [...all.values()];
+}
+
+/** The playlists, tags and smart playlists `selection` chooses that hold songs. */
+function chosenForUsb(state: State, selection: ExportSelection): FakeExportList[] {
+	const tags = new Set(selection.tags.map((tag) => tag.toLowerCase()));
+	const isChosen = (origin: LibraryOrigin) =>
+		origin.kind === "tag"
+			? tags.has(origin.name.toLowerCase())
+			: selection[origin.kind === "playlist" ? "playlists" : "smart"].includes(origin.id);
+	return exportListsOf(state, selection.tagOnly).filter(
+		({ origin, trackIds }) => trackIds.length > 0 && isChosen(origin),
+	);
+}
+
+/** The drive each scenario plugs in, and what was last exported to it. */
+function pluggedIn(
+	scenario: Scenario,
+	library: Pick<State, "tracks" | "tags" | "playlists" | "smart">,
+): Pick<State, "stick" | "selections"> {
+	if (!SET_UP.has(scenario) || scenario === "usb-first") {
+		return { stick: EMPTY_STICK, selections: new Map() };
+	}
+	const used = usedStick(library.tracks, exportListsOf(library, []), DEFAULT_SELECTION.usbOutputs);
+	const saved: ExportSelection = {
+		...DEFAULT_SELECTION,
+		...(scenario === "usb-changes" && { usbMode: "replaceAll" }),
+		...(scenario === "usb-gemini" && {
+			usbOutputs: { ...DEFAULT_SELECTION.usbOutputs, gemini: true },
+		}),
+	};
 	return {
-		...USB_FORMATS,
-		deviceLibrary: outputs.rekordbox && outputs.rekordboxFormats.deviceLibrary ? summary : null,
-		oneLibrary: outputs.rekordbox && outputs.rekordboxFormats.oneLibrary ? summary : null,
-		serato: outputs.serato ? summary : null,
-		virtualDj: outputs.virtualDj ? summary : null,
-		gemini: outputs.gemini ? summary : null,
-		playlistFolders: outputs.playlistFolders ? summary : null,
+		stick: scenario === "usb-tight" ? { ...used, freeBytes: 48_000_000 } : used,
+		selections: new Map([["usb", saved]]),
 	};
 }
 
-/** What an export of `selection` would change on the tutorial's stick: everything is new. */
-function tutorialUsbDiff(state: State, selection: ExportSelection): UsbDiff {
-	const chosen = chosenForUsb(state, selection);
-	const songs = songsOnUsb(chosen);
-	return {
-		playlists: chosen.map((playlist) => ({
-			name: playlist.name,
-			change: "added",
-			songs: playlist.tracks.length,
-			added: playlist.tracks.map(usbSongRef),
-			removed: [],
-			tracks: playlist.tracks.map(usbSongRef),
-		})),
-		copy: songs.map(usbSongRef),
-		copyBytes: bytesOf(songs),
-		delete: [],
-		deleteBytes: 0,
-	};
-}
+/** The songs of `usb-gemini`: some of them in a format its players do not load. */
+const partlyFlac = (tracks: Track[]): Track[] =>
+	tracks.map((track) =>
+		track.id % 8 === 0 ? { ...track, path: track.path.replace(/\.mp3$/, ".flac") } : track,
+	);
 
-/**
- * One tutorial export to the stick, worked through a step at a time, so the page can send
- * progress the way the real backend does.
- */
-export interface UsbExportRun {
-	/** The formats being written, which decide the steps. */
-	outputs: UsbOutputs;
-	/** The songs copied, by file name, in the order they are. */
-	songs: readonly string[];
-	/** Puts the chosen playlists on the stick and answers as `export_to_usb` does. */
-	finish: () => UsbExportReport;
-}
-
-function tutorialUsbExport(state: State, selection: ExportSelection): UsbExportRun {
-	const chosen = chosenForUsb(state, selection);
-	const songs = songsOnUsb(chosen);
-	const { usbOutputs: outputs } = selection;
-	const listsWritten = (on: boolean) => (on ? chosen.length : null);
+/** An export to the made-up drive: finishing it changes what is on the drive. */
+function usbExportRun(state: State, args: Args): TimedUsbExport {
+	const selection = selectionArg(args);
+	const run = usbExportOf(state.stick, chosenForUsb(state, selection), selection, state.tracks);
 	return {
-		outputs,
-		songs: songs.map((song) => relOf(song).join("/")),
+		...run,
 		finish: () => {
+			const { stick, report } = run.finish();
+			state.stick = stick;
 			state.selections.set("usb", selection);
-			return {
-				...MADE_UP_USB_REPORT,
-				copied: songs.length,
-				alreadyThere: 0,
-				bytesCopied: bytesOf(songs),
-				analyzed: outputs.rekordbox ? songs.length : 0,
-				playlists: chosen.length,
-				libraryTracks: songs.length,
-				backup: null,
-				rekordbox: outputs.rekordbox,
-				deviceLibrary: outputs.rekordbox && outputs.rekordboxFormats.deviceLibrary,
-				oneLibrary: outputs.rekordbox && outputs.rekordboxFormats.oneLibrary,
-				seratoCrates: listsWritten(outputs.serato),
-				virtualDjLists: listsWritten(outputs.virtualDj),
-				gemini: outputs.gemini
-					? {
-							tracks: songs.length,
-							playlists: chosen.length,
-							playlistsLeftOut: 0,
-							waveforms: songs.length,
-							covers: 0,
-							unplayable: 0,
-							longPaths: 0,
-							backup: null,
-						}
-					: null,
-				playlistFolders: outputs.playlistFolders
-					? { songs: songs.length, copies: 0, bytesCopied: 0, moved: 0, tooLong: 0, inTheWay: 0 }
-					: null,
-			};
+			return report;
 		},
 	};
 }
+
+/** An export the page works through over time, answering as `export_to_usb` does at its end. */
+export type TimedUsbExport = Omit<UsbExportRun, "finish"> & { finish: () => UsbExportReport };
 
 /** The songs `analyze_tracks` would analyse: those named, or every one not analysed yet. */
 function songsToAnalyse(state: State, args: Args): Track[] {
@@ -2789,8 +2693,8 @@ export interface FakeBackend {
 	setRestoreState: (state: RestoreState) => void;
 	/** Shows a Backup in another state, until its next run. */
 	setBackupStatus: (targetId: number, status: BackupStatus) => void;
-	/** What `export_to_usb` with `args` would write; `null` outside the tutorial. */
-	usbExportRun: (args: Record<string, unknown>) => UsbExportRun | null;
+	/** What `export_to_usb` with `args` would write. */
+	usbExportRun: (args: Record<string, unknown>) => TimedUsbExport;
 }
 
 /** Commands that only change something the harness does not model: they succeed and do nothing. */
@@ -2876,8 +2780,7 @@ export function createFakeBackend(
 				backup.status = status;
 			}
 		},
-		usbExportRun: (args) =>
-			state.tutorial ? tutorialUsbExport(state, selectionArg(new Map(Object.entries(args)))) : null,
+		usbExportRun: (args) => usbExportRun(state, new Map(Object.entries(args))),
 		analysisRun: (args) => {
 			if (!state.tutorial) {
 				return null;

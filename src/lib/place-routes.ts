@@ -35,6 +35,9 @@ export const remoteAddSearchSchema = z.object({
 	service: z.enum(DESTINATION_SERVICES).optional().catch(undefined),
 });
 
+export const USB_TABS = ["contents", "export", "settings"] as const;
+export type UsbTab = (typeof USB_TABS)[number];
+
 /**
  * `/usb?mount=…`: the mount point is a path ("/Volumes/CDJ", "E:\"), so it travels as a search
  * value rather than a path segment. Without one, every drive plugged in, or the drive picked on a
@@ -49,6 +52,10 @@ export const usbSearchSchema = z.object({
 		.catch(undefined),
 	/** The library on the drive that `playlist` is of; its main one without. */
 	format: z.enum(USB_LIBRARY_FORMATS).optional().catch(undefined),
+	/** The tab shown; its contents without. */
+	tab: z.enum(USB_TABS).optional().catch(undefined),
+	/** On a phone, the songs of one row of the Export tab (its `RowKey`), as a page. */
+	list: z.string().min(1).optional().catch(undefined),
 });
 
 export type UsbSearch = z.infer<typeof usbSearchSchema>;

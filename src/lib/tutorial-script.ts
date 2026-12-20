@@ -74,7 +74,6 @@ export type TourTarget =
 	| "usb-export"
 	| "usb-playlist"
 	| "usb-format"
-	| "usb-review"
 	| "usb-run"
 	| "usb-eject";
 
@@ -657,21 +656,14 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		id: "export.players",
 		chapter: "export",
 		target: "usb-format",
-		text: "rekordbox is on. Serato, VirtualDJ and Gemini are a switch away.",
-		advance: PRESS,
-	},
-	{
-		id: "export.review",
-		chapter: "export",
-		target: "usb-review",
-		text: "Every change to the stick is listed before it is written.",
+		text: "rekordbox is on. Serato, VirtualDJ and Gemini are a press away.",
 		advance: PRESS,
 	},
 	{
 		id: "export.run",
 		chapter: "export",
 		target: "usb-run",
-		text: "Looks right? Export.",
+		text: "The list says what changes on the stick. Looks right? Export.",
 		advance: when(({ facts }) => facts.usbDrivesExported > 0),
 	},
 	{

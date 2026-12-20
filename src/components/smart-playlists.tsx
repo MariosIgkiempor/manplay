@@ -1,7 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import {
-	ArrowUpRight,
 	Ban,
 	Calendar1,
 	CalendarArrowDown,
@@ -13,14 +11,11 @@ import {
 	Infinity as InfinityIcon,
 	type LucideIcon,
 	Metronome,
-	Plus,
-	Sparkles,
 	Tag as TagIcon,
 	X,
 } from "lucide-react";
 import * as React from "react";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { LinkButton } from "#/components/check-list.tsx";
 import { LocalTagsDialog } from "#/components/item-sharing.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { Picker, type PickerOption } from "#/components/picker.tsx";
@@ -45,7 +40,6 @@ import { foldText } from "#/lib/compare-text.ts";
 import { plural } from "#/lib/export-selection.ts";
 import { duration, formatBytes } from "#/lib/format.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
-import { INSET_BOX } from "#/lib/page-layout.ts";
 import { useRefreshItems } from "#/lib/queries.ts";
 import {
 	type AddedKind,
@@ -54,7 +48,6 @@ import {
 	DEVICE_ONLY_FILTERS,
 	dateInput,
 	describeParts,
-	describeRules,
 	type FilterKind,
 	fromDateInput,
 	isUnknownTag,
@@ -74,159 +67,9 @@ import { hasSubtags, TAG_SEP, type TagReach, tagLeaf } from "#/lib/tag-tree.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { useAutosave } from "#/lib/unsaved.tsx";
-import {
-	SMART_KEY,
-	useCreateSmartPlaylist,
-	useSmartPlaylists,
-	useSmartPreview,
-} from "#/lib/use-smart.ts";
+import { useDebounced } from "#/lib/use-debounced.ts";
+import { SMART_KEY, useSmartPreview } from "#/lib/use-smart.ts";
 import { cn } from "#/lib/utils.ts";
-
-function useDebounced<T>(value: T, ms: number): T {
-	const [shown, setShown] = useState(value);
-	useEffect(() => {
-		const t = setTimeout(() => setShown(value), ms);
-		return () => clearTimeout(t);
-	}, [value, ms]);
-	return shown;
-}
-
-// ---- picking smart playlists for an export ----------------------------------
-
-function PickRow({
-	playlist,
-	on,
-	onToggle,
-	onOpen,
-}: {
-	playlist: SmartListing;
-	on: boolean;
-	onToggle: (on: boolean) => void;
-	onOpen: () => void;
-}) {
-	const preview = useSmartPreview(playlist.rules);
-	const count = preview.data?.trackIds.length;
-	return (
-		<div
-			className={cn(
-				"flex items-center gap-2 rounded-lg px-2 transition-colors hover:bg-muted/60",
-				on && "bg-primary/5",
-			)}
-		>
-			<label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1.5 text-sm">
-				<input
-					type="checkbox"
-					checked={on}
-					onChange={(e) => onToggle(e.target.checked)}
-					className="size-4 shrink-0 accent-primary"
-				/>
-				<Sparkles className="size-4 shrink-0 text-muted-foreground" />
-				<span className="min-w-0 flex-1">
-					<span className="block truncate">{playlist.name}</span>
-					<span className="block truncate text-muted-foreground text-xs">
-						{describeRules(playlist.rules)}
-					</span>
-				</span>
-				<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-					{count === undefined ? "…" : plural(count, "song")}
-				</span>
-			</label>
-			<Button
-				size="icon-sm"
-				variant="ghost"
-				onClick={onOpen}
-				aria-label={`Open ${playlist.name}`}
-				data-hint="Open to edit its rules"
-			>
-				<ArrowUpRight />
-			</Button>
-		</div>
-	);
-}
-
-/**
- * The Smart tab of an export: the library's smart playlists, ticked to go to this destination.
- * Their songs are worked out from the rules at export time. Editing happens on their own page.
- */
-export function SmartPicker({
-	chosen,
-	onChosen,
-	onLeave,
-}: {
-	chosen: readonly number[];
-	onChosen: (next: number[]) => void;
-	/** Closes the drawer before going to a smart playlist's page. */
-	onLeave: () => void;
-}) {
-	const navigate = useNavigate();
-	const list = useSmartPlaylists();
-	const create = useCreateSmartPlaylist();
-	const all = list.data ?? [];
-	const on = new Set(chosen);
-	const count = all.filter((p) => on.has(p.id)).length;
-	return (
-		<div className="space-y-2">
-			<div className="flex items-center justify-between gap-3 text-xs">
-				{all.length > 0 && (
-					<p className="text-muted-foreground">
-						{count} of {all.length} chosen
-					</p>
-				)}
-				{all.length > 0 && (
-					<div className="flex shrink-0 gap-3">
-						<LinkButton
-							disabled={count === all.length}
-							onClick={() => onChosen(all.map((p) => p.id))}
-						>
-							Select all
-						</LinkButton>
-						<LinkButton disabled={count === 0} onClick={() => onChosen([])}>
-							Clear
-						</LinkButton>
-					</div>
-				)}
-			</div>
-			{list.isError && <ErrorLine>{String(list.error)}</ErrorLine>}
-			{all.length > 0 && (
-				<div className={`${INSET_BOX} max-h-72 space-y-0.5 overflow-y-auto p-1`}>
-					{all.map((p) => (
-						<PickRow
-							key={p.id}
-							playlist={p}
-							on={on.has(p.id)}
-							onToggle={(include) =>
-								onChosen(
-									include
-										? [...chosen.filter((id) => id !== p.id), p.id]
-										: chosen.filter((id) => id !== p.id),
-								)
-							}
-							onOpen={() => {
-								onLeave();
-								void navigate({ to: "/smart/$id", params: { id: String(p.id) } });
-							}}
-						/>
-					))}
-				</div>
-			)}
-			{list.isSuccess && all.length === 0 && (
-				<p className="py-4 text-center text-muted-foreground text-sm">No smart playlists yet</p>
-			)}
-			<Button
-				variant="outline"
-				size="sm"
-				onClick={() => {
-					onLeave();
-					create.mutate();
-				}}
-				disabled={create.isPending}
-			>
-				<Plus /> New smart playlist
-			</Button>
-			{create.isError && <ErrorLine>{String(create.error)}</ErrorLine>}
-		</div>
-	);
-}
 
 // ---- the builder --------------------------------------------------------------
 

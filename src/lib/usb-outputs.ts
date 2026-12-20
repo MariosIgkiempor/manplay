@@ -1,10 +1,8 @@
-import { Disc3, FolderTree, Laptop, type LucideIcon, Radio, Usb } from "lucide-react";
 import type {
 	PlaylistFoldersSummary,
 	RekordboxFormats,
 	UsbExportProgress,
 	UsbExportReport,
-	UsbMode,
 	UsbOutputs,
 } from "#/lib/api.ts";
 import { plural } from "#/lib/export-selection.ts";
@@ -14,21 +12,14 @@ import { isLinux } from "#/lib/platform.ts";
 /** A format the export can switch on, by its switch in `UsbOutputs`. */
 export type UsbOutput = Exclude<keyof UsbOutputs, "rekordboxFormats">;
 
-/** One format an export can write onto the drive, as every part of the drawer shows it. */
+/** One format an export can write onto the drive. */
 export interface UsbOutputOption {
 	key: UsbOutput;
-	icon: LucideIcon;
 	/** The software that reads it, whose mark stands for it; none for plain folders. */
 	brand: "rekordbox" | "serato" | "virtualdj" | "gemini" | null;
-	/** Short name, for lists of what is switched on. */
 	name: string;
-	title: string;
-	/** What its title does not tell: the players it needs, or what else it does to the drive. */
-	detail?: string;
-	/** What the review says the export will also do, or null when its title says it all. */
-	reviewNote: (mode: UsbMode, outputs: UsbOutputs) => string | null;
-	/** What the review says when it is switched off, if that changes the drive too. */
-	offNote?: string;
+	/** A limit its name does not tell. */
+	hint?: string;
 }
 
 /** rekordbox's two libraries, as the export's options name them. */
@@ -44,18 +35,6 @@ export const REKORDBOX_FORMATS: readonly {
 		players: "CDJ-3000X, Opus Quad, XDJ-AZ and Omnis Duo",
 	},
 ];
-
-/** The rekordbox libraries chosen, by name: `Device Library and OneLibrary`. */
-export function rekordboxFormatsName(formats: RekordboxFormats): string {
-	return listed(REKORDBOX_FORMATS.filter((f) => formats[f.key]).map((f) => f.title));
-}
-
-function rekordboxNote(formats: RekordboxFormats): string | null {
-	const dropped = REKORDBOX_FORMATS.find((f) => !formats[f.key]);
-	return dropped === undefined
-		? null
-		: `Any ${dropped.title} already on the drive is removed, with a copy kept in PIONEER/manplay-backup.`;
-}
 
 /** The kind of computer VirtualDJ runs on. Linux, where it does not run, asks which one a
  * drive's library is for, because VirtualDJ names songs by their path on its own computer. */
@@ -87,71 +66,17 @@ export function parseVirtualDjComputer(raw: unknown): VirtualDjComputer | null {
 }
 
 export const USB_OUTPUTS: readonly UsbOutputOption[] = [
-	{
-		key: "rekordbox",
-		brand: "rekordbox",
-		icon: Usb,
-		name: "rekordbox",
-		title: "rekordbox library",
-		detail: "For Pioneer and AlphaTheta players",
-		reviewNote: (_, outputs) => rekordboxNote(outputs.rekordboxFormats),
-		offNote:
-			"No rekordbox library is written. One already on the drive is removed, with a copy kept in PIONEER/manplay-backup.",
-	},
-	{
-		key: "serato",
-		brand: "serato",
-		icon: Disc3,
-		name: "Serato",
-		title: "Serato crates",
-		reviewNote: (mode) =>
-			mode === "add" ? null : "Removed playlists' Serato crates are removed too.",
-	},
+	{ key: "rekordbox", brand: "rekordbox", name: "rekordbox" },
+	{ key: "serato", brand: "serato", name: "Serato" },
 	{
 		key: "virtualDj",
 		brand: "virtualdj",
-		icon: Laptop,
 		name: "VirtualDJ",
-		title: "VirtualDJ library",
-		...(!isLinux && { detail: "Export again after moving the drive between a Mac and a PC." }),
-		reviewNote: (mode) =>
-			mode === "add" ? null : "Removed playlists' VirtualDJ lists are removed too.",
+		...(!isLinux && { hint: "Export again after moving the drive between a Mac and a PC" }),
 	},
-	{
-		key: "gemini",
-		brand: "gemini",
-		icon: Radio,
-		name: "Gemini",
-		title: "Gemini MDJ library",
-		detail: "These players only load MP3 and WAV.",
-		reviewNote: () => null,
-	},
-	{
-		key: "playlistFolders",
-		brand: null,
-		icon: FolderTree,
-		name: "Playlist folders",
-		title: "Playlists as folders",
-		detail:
-			"Songs move into their playlist's folder. One in several playlists is copied into each.",
-		reviewNote: () => "A song in several playlists is copied into each one's folder.",
-	},
+	{ key: "gemini", brand: "gemini", name: "Gemini", hint: "Its players load MP3 and WAV only" },
+	{ key: "playlistFolders", brand: null, name: "Folders" },
 ];
-
-/** The short names of what is switched on, for a one-line summary. */
-export function chosenOutputs(outputs: UsbOutputs): string[] {
-	return USB_OUTPUTS.filter((o) => outputs[o.key]).map((o) => o.name);
-}
-
-/** What the review says about the formats: a note for each one on, and for one whose being off changes the drive. */
-export function reviewNotes(outputs: UsbOutputs, mode: UsbMode): string[] {
-	return USB_OUTPUTS.flatMap((o) => {
-		if (outputs[o.key]) {
-			return o.reviewNote(mode, outputs) ?? [];
-		}
-		return o.offNote ? [o.offNote] : [];
-	});
-}
 
 /** What an export does, in order, given the formats it was asked to write; `streaming` when this
  * device streams songs from a shared library, whose chosen ones come down first. */

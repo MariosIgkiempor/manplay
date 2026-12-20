@@ -1,13 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { RekordboxFormats, UsbExportReport, UsbOutputs } from "#/lib/api.ts";
+import type { UsbExportReport, UsbOutputs } from "#/lib/api.ts";
 import {
-	chosenOutputs,
 	exportSteps,
 	outputProblems,
 	outputResults,
 	parseVirtualDjComputer,
-	rekordboxFormatsName,
-	reviewNotes,
 } from "#/lib/usb-outputs.ts";
 
 const none: UsbOutputs = {
@@ -96,43 +93,7 @@ describe("exportSteps", () => {
 	});
 });
 
-describe("reviewNotes", () => {
-	it("says what the formats on do beyond their names, and what switching rekordbox off does", () => {
-		expect(reviewNotes({ ...rekordbox, serato: true, virtualDj: true }, "add")).toEqual([]);
-		const withoutRekordbox = reviewNotes({ ...none, serato: true }, "replacePlaylists");
-		expect(withoutRekordbox).toHaveLength(2);
-		expect(withoutRekordbox[0]).toContain("No rekordbox library is written");
-		expect(withoutRekordbox[1]).toBe("Removed playlists' Serato crates are removed too.");
-		expect(reviewNotes({ ...rekordbox, virtualDj: true }, "replaceAll")).toEqual([
-			"Removed playlists' VirtualDJ lists are removed too.",
-		]);
-	});
-});
-
 describe("rekordbox's libraries", () => {
-	it.each<[string, RekordboxFormats, string, string[]]>([
-		["both", { deviceLibrary: true, oneLibrary: true }, "Device Library and OneLibrary", []],
-		[
-			"Device Library only",
-			{ deviceLibrary: true, oneLibrary: false },
-			"Device Library",
-			[
-				"Any OneLibrary already on the drive is removed, with a copy kept in PIONEER/manplay-backup.",
-			],
-		],
-		[
-			"OneLibrary only",
-			{ deviceLibrary: false, oneLibrary: true },
-			"OneLibrary",
-			[
-				"Any Device Library already on the drive is removed, with a copy kept in PIONEER/manplay-backup.",
-			],
-		],
-	])("%s are named and reviewed", (_, rekordboxFormats, name, notes) => {
-		expect(rekordboxFormatsName(rekordboxFormats)).toBe(name);
-		expect(reviewNotes({ ...rekordbox, rekordboxFormats }, "add")).toEqual(notes);
-	});
-
 	it.each<[string, Partial<UsbExportReport>, string]>([
 		["both", { deviceLibrary: true, oneLibrary: true }, "Every Pioneer and AlphaTheta player"],
 		["Device Library", { deviceLibrary: true }, "CDJ-3000 and older players only"],
@@ -141,16 +102,6 @@ describe("rekordbox's libraries", () => {
 	])("the summary says which players read %s", (_, written, text) => {
 		expect(outputResults({ ...report, rekordbox: true, ...written })).toEqual([
 			{ label: "rekordbox", text },
-		]);
-	});
-});
-
-describe("chosenOutputs", () => {
-	it("names what is switched on", () => {
-		expect(chosenOutputs(none)).toEqual([]);
-		expect(chosenOutputs({ ...none, gemini: true, playlistFolders: true })).toEqual([
-			"Gemini",
-			"Playlist folders",
 		]);
 	});
 });

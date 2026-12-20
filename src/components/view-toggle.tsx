@@ -3,6 +3,7 @@ import { Disc3, ListMusic, Mic2 } from "lucide-react";
 import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 import { PHONE_SEGMENTS } from "#/components/page-header.tsx";
 import type { LibraryView } from "#/lib/api.ts";
+import type { TourTarget } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
 
 export type View = LibraryView;
@@ -25,7 +26,14 @@ export function Segmented<T extends string>({
 	value: T;
 	onChange: (v: T) => void;
 	label: string;
-	items: readonly { value: T; label: string; icon?: ReactNode; count?: number | undefined }[];
+	items: readonly {
+		value: T;
+		label: string;
+		icon?: ReactNode;
+		count?: number | undefined;
+		/** The tutorial's name for the tab, when it lights it. */
+		tour?: TourTarget;
+	}[];
 	/** Swap the words for the icons when the page is narrow (on by default). */
 	compact?: boolean;
 	/** Draw a rule under the tabs; off where they sit on a header's bottom edge, which is the rule. */
@@ -84,6 +92,7 @@ export function Segmented<T extends string>({
 						key={item.value}
 						value={item.value}
 						data-hint={item.label}
+						data-tour={item.tour}
 						className={cn(
 							"flex shrink-0 items-baseline gap-1.5 whitespace-nowrap pt-1 pb-2.5 font-medium text-[0.84375rem] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring/60 data-selected:text-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:self-center",
 						)}

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ImportFolderId } from "#/lib/api.ts";
+import type { ImportFolderId, UsbDiff } from "#/lib/api.ts";
 import type { ChapterId } from "#/lib/tutorial.ts";
 import { createFakeBackend, type FakeBackend, SCENARIOS } from "./fake-backend.ts";
 import { DOWNLOADS_FOLDER, NAS_TARGET_ID, R2_TARGET_ID, USB_MOUNT } from "./fake-places.ts";
@@ -117,6 +117,8 @@ const READS: [name: string, read: () => Promise<unknown>][] = [
 	["usbBackups", () => api.usbBackups(USB_MOUNT)],
 	["usbExportSelection", () => api.usbExportSelection("usb-7C2A-11F0")],
 	["usbExportPreview", () => api.usbExportPreview(USB_MOUNT, DEFAULT_SELECTION)],
+	["exportLists", () => api.exportLists(["Genre"])],
+	["exportListSongs", () => api.exportListSongs({ kind: "tag", name: "Genre" }, [])],
 	["exportToUsb", () => api.exportToUsb(USB_MOUNT, DEFAULT_SELECTION)],
 	["trackAnalysis", () => api.trackAnalysis(1)],
 	["trackCues", () => api.trackCues(1)],
@@ -665,11 +667,6 @@ describe("the tutorial's export chapter", () => {
 		hasLibrary: boolean;
 		freeBytes: number;
 	}
-	interface Diff {
-		playlists: { name: string; change: string; songs: number }[];
-		copy: unknown[];
-		delete: unknown[];
-	}
 	const FIRST_SET_ONLY = {
 		playlists: [1],
 		tags: [],
@@ -706,18 +703,16 @@ describe("the tutorial's export chapter", () => {
 		expect(tutorial.run("activity_history", { source: "rekordbox" }).result).toEqual([]);
 	});
 
-	it("lists only the chosen playlists as new in the review", () => {
+	it("lists only the chosen playlists, as new", () => {
 		const tutorial = createFakeBackend("tutorial", "export");
 		const diff = tutorial.run("usb_export_preview", {
 			mount: USB_MOUNT,
 			selection: FIRST_SET_ONLY,
-		}).result as Diff;
-		expect(diff.playlists).toEqual(
-			[{ name: "First set", change: "added", songs: 1 }].map((expected) =>
-				expect.objectContaining(expected),
-			),
-		);
-		expect(diff.copy).toHaveLength(1);
+		}).result as UsbDiff;
+		expect(diff.playlists).toMatchObject([
+			{ name: "First set", change: "added", songs: [{ fate: "copied" }] },
+		]);
+		expect(diff.copySongs).toBe(1);
 		expect(diff.delete).toEqual([]);
 	});
 
@@ -735,11 +730,5 @@ describe("the tutorial's export chapter", () => {
 		expect(after?.freeBytes).toBeLessThan(before?.freeBytes ?? 0);
 		tutorial.run("usb_eject", { mount: USB_MOUNT });
 		expect(drivesOf(tutorial)).toEqual([]);
-	});
-
-	it("has no timed export outside the tutorial", () => {
-		expect(
-			createFakeBackend("full").usbExportRun({ mount: USB_MOUNT, selection: FIRST_SET_ONLY }),
-		).toBeNull();
 	});
 });

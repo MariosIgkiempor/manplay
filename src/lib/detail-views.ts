@@ -14,11 +14,6 @@ export function detailViewKey(view: DetailView): string {
 	}
 }
 
-/** What holds the state of a view: the steps of one export share it. */
-export function detailContentKey(view: DetailView): string {
-	return view.kind === "usbExport" ? `usbExport:${view.mount}` : detailViewKey(view);
-}
-
 /** What a view is, for a screen reader. */
 const LABELS: Record<DetailView["kind"], string> = {
 	song: "Song",
@@ -31,7 +26,6 @@ const LABELS: Record<DetailView["kind"], string> = {
 	duplicates: "Duplicates",
 	subtagClashes: "Subtag clashes",
 	differingCues: "Different cues",
-	usbExport: "Export to drive",
 	rekordboxExport: "Export to rekordbox",
 	jobs: "Background jobs",
 };
@@ -41,7 +35,7 @@ export function detailLabel(view: DetailView): string {
 }
 
 /** Views with lists and grids in them get the wider card. */
-const WIDE = new Set<DetailView["kind"]>(["album", "artist", "value", "usbExport"]);
+const WIDE = new Set<DetailView["kind"]>(["album", "artist", "value"]);
 const WIDE_CARD_PX = 672;
 const CARD_PX = 576;
 
