@@ -21,11 +21,14 @@ import {
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PadStrip } from "#/components/cue-pads.tsx";
+import { EmptyState } from "#/components/page.tsx";
+import { FormSheet } from "#/components/phone/bottom-sheet.tsx";
 import { ButtonGroup, GroupButton, PropertyRow } from "#/components/property-row.tsx";
 import { SaveState } from "#/components/save-state.tsx";
 import { StatusButton, StatusPortal } from "#/components/status-action.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { PopoverPopup } from "#/components/ui/popup.tsx";
+import { SegmentedPill } from "#/components/view-toggle.tsx";
 import { WaveformDetail } from "#/components/waveform.tsx";
 import { usePlayer, usePlayerTime } from "#/context/player-context.ts";
 import { editTrackCues, setBeatGrid, type Track, type TrackAnalysis } from "#/lib/api.ts";
@@ -73,7 +76,7 @@ import { typeScale } from "#/lib/type-scale.ts";
 import { useAutosave } from "#/lib/unsaved.tsx";
 import { useAnalysisProgress } from "#/lib/use-analysis-progress.ts";
 import { useMetronome } from "#/lib/use-metronome.ts";
-import { useTouch } from "#/lib/use-phone-layout.ts";
+import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
 import {
 	isShortcut,
 	keyHint,
@@ -127,19 +130,40 @@ export function DeckEditor({ track }: { track: Track }) {
 function NotAnalyzed({ trackId }: { trackId: number }) {
 	const analyze = useAnalyze();
 	const { running } = useAnalysisProgress();
+	const phone = usePhoneLayout();
 	const failed = analyze.isError || (analyze.data !== undefined && analyze.data.failed > 0);
+	const why = failed
+		? analyze.isError
+			? String(analyze.error)
+			: "The audio could not be analyzed."
+		: "Analyze the song to see its waveform and edit its beat grid.";
+	const label = analyze.isPending
+		? "Analyzing…"
+		: running
+			? "Library analysis running…"
+			: "Analyze now";
+	if (phone) {
+		return (
+			<EmptyState
+				icon={<AudioWaveform />}
+				title="Not analyzed yet"
+				action={
+					<Button disabled={running} onClick={() => analyze.mutate([trackId])}>
+						{label}
+					</Button>
+				}
+				className="dark my-auto py-5 text-neutral-200"
+			>
+				{why}
+			</EmptyState>
+		);
+	}
 	return (
 		<div className={cn(DECK_COLUMNS, "dark h-14 items-center bg-neutral-950 text-neutral-300")}>
 			<div />
 			<div className="flex min-w-0 items-center gap-3 pr-4 text-sm">
 				<AudioWaveform className="size-4 shrink-0 text-neutral-500" />
-				<span className="truncate">
-					{failed
-						? analyze.isError
-							? String(analyze.error)
-							: "The audio could not be analyzed."
-						: "Analyze the song to see its waveform and edit its beat grid."}
-				</span>
+				<span className="truncate">{why}</span>
 				<Button
 					size="sm"
 					variant="secondary"
@@ -147,7 +171,7 @@ function NotAnalyzed({ trackId }: { trackId: number }) {
 					disabled={running}
 					onClick={() => analyze.mutate([trackId])}
 				>
-					{analyze.isPending ? "Analyzing…" : running ? "Library analysis running…" : "Analyze now"}
+					{label}
 				</Button>
 			</div>
 		</div>
@@ -448,7 +472,7 @@ function Editor({
 					onStep={step}
 				/>
 				<div className="min-w-0 space-y-2 pt-0 pr-4 pb-2.5 max-sm:order-first max-sm:px-3">
-					<div className="relative">
+					<div className="relative space-y-2">
 						<WaveformDetail
 							analysis={draft}
 							position={pos.position}
@@ -459,7 +483,7 @@ function Editor({
 							onScrub={pos.moveTo}
 							className="h-32 bg-transparent"
 						/>
-						<WaveformCorner
+						<WaveformTools
 							zoom={zoom}
 							onZoom={setZoom}
 							snapOn={snapOn}
@@ -700,7 +724,17 @@ function HelpRow({ what, keys }: { what: string; keys: string }) {
 function DownbeatButton({ onDownbeat, children }: { onDownbeat: () => void; children: ReactNode }) {
 	const title = useShortcutHint("downbeat", "Make the playhead beat 1 of a bar");
 	const half =
-		"flex h-7 pointer-coarse:h-10 items-center gap-1.5 whitespace-nowrap text-neutral-300 text-xs outline-none transition-colors hover:bg-white/10 hover:text-neutral-50 focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5";
+		"flex h-7 pointer-coarse:h-11 items-center gap-1.5 whitespace-nowrap text-neutral-300 text-xs outline-none transition-colors hover:bg-white/10 hover:text-neutral-50 focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5";
+	const phone = usePhoneLayout();
+	const [open, setOpen] = useState(false);
+	const settings = {
+		"aria-label": "Beat grid settings",
+		"data-hint": "Beat grid settings",
+		className: cn(
+			half,
+			"rounded-r-md border-white/10 border-l px-1.5 pointer-coarse:px-4 data-[open]:bg-white/10 data-[open]:text-neutral-50 [&_svg]:size-3",
+		),
+	};
 	return (
 		<div className="flex items-center rounded-md bg-white/5">
 			<button
@@ -712,21 +746,25 @@ function DownbeatButton({ onDownbeat, children }: { onDownbeat: () => void; chil
 			>
 				<Crosshair /> Set 1
 			</button>
-			<Popover>
-				<PopoverTrigger
-					aria-label="Beat grid settings"
-					data-hint="Beat grid settings"
-					className={cn(
-						half,
-						"rounded-r-md border-white/10 border-l px-1.5 data-[open]:bg-white/10 data-[open]:text-neutral-50 [&_svg]:size-3",
-					)}
-				>
-					<ChevronDown />
-				</PopoverTrigger>
-				<PopoverPopup sideOffset={6} align="end" className="card-surface w-80 p-3 outline-none">
-					{children}
-				</PopoverPopup>
-			</Popover>
+			{phone ? (
+				<>
+					<button type="button" {...settings} onClick={() => setOpen(true)}>
+						<ChevronDown />
+					</button>
+					<FormSheet open={open} title="Beat grid" onClose={() => setOpen(false)}>
+						{children}
+					</FormSheet>
+				</>
+			) : (
+				<Popover>
+					<PopoverTrigger {...settings}>
+						<ChevronDown />
+					</PopoverTrigger>
+					<PopoverPopup sideOffset={6} align="end" className="card-surface w-80 p-3 outline-none">
+						{children}
+					</PopoverPopup>
+				</Popover>
+			)}
 		</div>
 	);
 }
@@ -826,7 +864,7 @@ function DeckControls({
 function NudgeButtons({ onNudge }: { onNudge: (seconds: number) => void }) {
 	const touch = useTouch();
 	const half =
-		"grid h-7 w-7 pointer-coarse:size-10 place-items-center text-neutral-300 outline-none transition-colors hover:bg-white/10 hover:text-neutral-50 focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5";
+		"grid h-7 w-7 pointer-coarse:size-11 place-items-center text-neutral-300 outline-none transition-colors hover:bg-white/10 hover:text-neutral-50 focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5";
 	return (
 		<fieldset className="flex items-center rounded-md bg-white/5" aria-label="Move the grid">
 			<button
@@ -863,8 +901,11 @@ function NudgeButtons({ onNudge }: { onNudge: (seconds: number) => void }) {
 	);
 }
 
-/** Snap and the metronome, then the zoom presets, small in the waveform's top corner. */
-function WaveformCorner({
+/**
+ * Snap and the metronome, then the zoom presets: small in the waveform's top corner, or on a phone
+ * a row of their own under it, where a finger hits them and they cover nothing.
+ */
+function WaveformTools({
 	zoom,
 	onZoom,
 	snapOn,
@@ -881,17 +922,31 @@ function WaveformCorner({
 }) {
 	const snapKey = keyHint(useShortcutLabel("snap"));
 	const metronomeKey = keyHint(useShortcutLabel("metronome"));
+	const phone = usePhoneLayout();
+	const toggle = (on: boolean) =>
+		phone
+			? cn(
+					"flex h-11 items-center gap-1.5 rounded-md px-2.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-4",
+					on ? "bg-primary/20 text-primary" : "bg-white/5 text-neutral-300",
+				)
+			: deckToggle(on);
 	return (
-		<div className="absolute top-1.5 right-1.5 flex items-center gap-1 rounded-md bg-neutral-950/80 p-0.5 backdrop-blur-sm">
+		<div
+			className={
+				phone
+					? "flex items-center gap-1.5"
+					: "absolute top-1.5 right-1.5 flex items-center gap-1 rounded-md bg-neutral-950/80 p-0.5 backdrop-blur-sm"
+			}
+		>
 			<button
 				type="button"
 				aria-pressed={snapOn}
 				aria-label="Snap to beat"
 				data-hint={`Snap to beat: ${snapOn ? "on" : "off"}${snapKey}`}
 				onClick={() => onSnap(!snapOn)}
-				className={deckToggle(snapOn)}
+				className={toggle(snapOn)}
 			>
-				<Magnet />
+				<Magnet /> {phone && "Snap"}
 			</button>
 			<button
 				type="button"
@@ -904,12 +959,33 @@ function WaveformCorner({
 						: `Metronome: off. Click to hear the grid's beats while the song plays${metronomeKey}.`
 				}
 				onClick={() => onMetronome(!metronomeOn)}
-				className={deckToggle(metronomeOn)}
+				className={toggle(metronomeOn)}
 			>
-				<Drum />
+				<Drum /> {phone && "Clicks"}
 			</button>
-			<span aria-hidden="true" className="h-4 w-px bg-white/10" />
-			<ZoomPresets zoom={zoom} onZoom={onZoom} />
+			{phone ? (
+				<ZoomPill zoom={zoom} onZoom={onZoom} />
+			) : (
+				<>
+					<span aria-hidden="true" className="h-4 w-px bg-white/10" />
+					<ZoomPresets zoom={zoom} onZoom={onZoom} />
+				</>
+			)}
+		</div>
+	);
+}
+
+/** The zoom presets on a phone; none is chosen while the waveform is pinched between them. */
+function ZoomPill({ zoom, onZoom }: { zoom: number; onZoom: (z: number) => void }) {
+	return (
+		// On the deck's black the chosen one is lit rather than raised.
+		<div className="ml-auto [&_[data-slot=tabs-indicator]]:bg-white/15">
+			<SegmentedPill
+				label="Zoom"
+				value={String(zoom)}
+				onChange={(next) => onZoom(Number(next))}
+				items={ZOOM_PRESETS.map((z) => ({ value: String(z), label: `${z * 2}s` }))}
+			/>
 		</div>
 	);
 }
@@ -1001,14 +1077,14 @@ function BpmField({ grid, onBpm }: { grid: Grid; onBpm: (bpm: number) => void })
 		}
 	};
 	return (
-		<label className="flex h-7 items-baseline gap-1 rounded-md bg-white/5 px-2 focus-within:ring-2 focus-within:ring-ring/60">
+		<label className="flex h-7 pointer-coarse:h-11 items-baseline gap-1 rounded-md bg-white/5 px-2 focus-within:ring-2 focus-within:ring-ring/60">
 			<input
 				value={text}
 				inputMode="decimal"
 				aria-label="BPM"
 				placeholder="–"
 				data-hint="Tempo of the grid. Type a new one and press Enter."
-				className="h-7 w-14 bg-transparent text-right font-medium text-neutral-50 text-sm tabular-nums outline-none placeholder:text-neutral-500"
+				className="h-7 pointer-coarse:h-11 w-14 bg-transparent text-right font-medium text-neutral-50 text-sm tabular-nums outline-none placeholder:text-neutral-500"
 				onChange={(e) => setText(e.target.value)}
 				onBlur={commit}
 				onKeyDown={(e) => {
@@ -1049,7 +1125,7 @@ function TapButton({
 			aria-pressed={tapping}
 			data-hint={`Tap along to the beat${tapKey}. The grid follows from the fourth tap${whole ? ", rounded to a whole BPM" : ""}; stop for two seconds to start over.`}
 			className={cn(
-				"flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60",
+				"flex h-7 pointer-coarse:h-11 pointer-coarse:px-4 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60",
 				tapping
 					? "bg-primary/20 text-primary"
 					: "bg-white/5 text-neutral-300 hover:bg-white/10 hover:text-neutral-50",
@@ -1146,7 +1222,8 @@ function GridControls({
 	return (
 		<div className="space-y-2">
 			<div className="flex items-baseline justify-between gap-3">
-				<h3 className={typeScale.sectionTitle}>Beat grid</h3>
+				{/* A phone's sheet is named so already. */}
+				<h3 className={cn(typeScale.sectionTitle, "max-sm:sr-only")}>Beat grid</h3>
 				<span className="text-muted-foreground text-xs tabular-nums">
 					{grid.bpm ? `${formatBpm(grid.bpm)} BPM` : "No tempo"}
 				</span>

@@ -1,5 +1,6 @@
 import { type ExportName, exportNameSchema, type ItemKind } from "#/lib/api.ts";
 import type { PageItem } from "#/lib/page-edit.ts";
+import { askName } from "#/lib/phone-name.ts";
 
 /** What the field saves: an export name, or `null` to go back to the item's own name. */
 export type ExportNameEdit = ExportName | null;
@@ -25,6 +26,20 @@ export interface ExportNameProp {
 	/** What it is exported as without one. */
 	ownName: string;
 	onSave: (name: ExportNameEdit) => void;
+}
+
+/** Asks for an export name in a phone's sheet. */
+export function askExportName({ value, ownName, onSave }: ExportNameProp): void {
+	askName({
+		title: "Export as",
+		about: "Its name on drives and servers. Empty uses its own name.",
+		initial: value ?? "",
+		mayBeBlank: true,
+		placeholder: ownName,
+		parse: parseExportName,
+		refusal: "This name is too long",
+		onName: (name) => onSave(name === "" ? null : name),
+	});
 }
 
 /** The header's export name for an item, once the item is known. */

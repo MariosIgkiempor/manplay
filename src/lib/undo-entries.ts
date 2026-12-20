@@ -5,6 +5,7 @@ import {
 	type PreviousCover,
 	removeFromPlaylist,
 	type TagPreview,
+	type Track,
 	tagsRestoreCovers,
 	tagsWriteMany,
 	tagTracks,
@@ -24,7 +25,7 @@ export function undoTagWrite(before: TagPreview): UndoEntry | null {
 		edits: Object.fromEntries(f.changes.map((c) => [c.field, c.from ?? ""])),
 	}));
 	return {
-		label: `Metadata edit on ${count(items.length, "song", "songs")}`,
+		label: `edit to ${count(items.length, "song", "songs")}`,
 		run: async () => {
 			const report = await tagsWriteMany(items);
 			if (report.failed.length > 0) {
@@ -40,7 +41,7 @@ export function undoCoverChange(previous: readonly PreviousCover[]): UndoEntry |
 		return null;
 	}
 	return {
-		label: `Cover change on ${count(previous.length, "song", "songs")}`,
+		label: `cover change on ${count(previous.length, "song", "songs")}`,
 		run: async () => {
 			const report = await tagsRestoreCovers(previous);
 			bumpArt();
@@ -62,7 +63,7 @@ export function undoAddToPlaylist(
 		return null;
 	}
 	return {
-		label: `Add ${count(trackIds.length, "song", "songs")} to “${name}”`,
+		label: `adding ${count(trackIds.length, "song", "songs")} to “${name}”`,
 		run: async () => {
 			if (created) {
 				await deletePlaylist(playlistId);
@@ -85,10 +86,7 @@ export function undoRemoveFromPlaylist(
 		return null;
 	}
 	return {
-		label:
-			trackIds.length === 1
-				? `Remove from “${name}”`
-				: `Remove ${count(trackIds.length, "song", "songs")} from “${name}”`,
+		label: `removing ${count(trackIds.length, "song", "songs")} from “${name}”`,
 		run: () => addToPlaylist(playlistId, [...trackIds]),
 	};
 }
@@ -113,7 +111,7 @@ export function undoTagTracks(
 	}
 	const songs = new Set([...trackIds, ...takenOff.map((t) => t.trackId)]).size;
 	return {
-		label: `Tag “${name}” on ${count(songs, "song", "songs")}`,
+		label: `tagging ${count(songs, "song", "songs")} “${name}”`,
 		run: async () => {
 			for (const id of trackIds) {
 				await untagTrack(name, id);
@@ -132,7 +130,7 @@ async function putBack(removed: readonly RemovedTag[]) {
 
 export function undoUntag(name: string, trackId: number): UndoEntry {
 	return {
-		label: `Remove tag “${name}”`,
+		label: `taking off “${name}”`,
 		run: () => putBack([{ name, trackId }]),
 	};
 }
@@ -144,7 +142,21 @@ export function undoUntagTracks(label: string, removed: readonly RemovedTag[]): 
 	}
 	const songs = new Set(removed.map((r) => r.trackId)).size;
 	return {
-		label: `Remove tag “${label}” from ${count(songs, "song", "songs")}`,
+		label: `taking “${label}” off ${count(songs, "song", "songs")}`,
 		run: () => putBack(removed),
+	};
+}
+
+/** Puts the songs taken out of Up next back after the playing one. `null` when none waited. */
+export function undoClearUpNext(
+	cleared: readonly Track[],
+	playNext: (songs: readonly Track[]) => void,
+): UndoEntry | null {
+	if (cleared.length === 0) {
+		return null;
+	}
+	return {
+		label: `clearing ${count(cleared.length, "song", "songs")} from Up next`,
+		run: async () => playNext(cleared),
 	};
 }

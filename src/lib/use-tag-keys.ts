@@ -167,10 +167,10 @@ export function useToggleTag() {
 			queueTagChange(() => toggleNow(queryClient, record, tagId, trackIds))
 				.then((text) => {
 					if (text !== null) {
-						note(text);
+						note(text, { undoable: true });
 					}
 				})
-				.catch((e: unknown) => note(`Could not tag: ${String(e)}`));
+				.catch((e: unknown) => note(`Could not tag: ${String(e)}`, { failed: true }));
 		},
 		[queryClient, record, note],
 	);

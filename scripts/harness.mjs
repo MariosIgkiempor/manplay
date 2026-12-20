@@ -60,6 +60,7 @@ const TOUR = [
 	["backup", "/backups/2"],
 	["backup-add", "/backups/add"],
 	["usb", "/usb?mount=%2FVolumes%2FDJ%20STICK"],
+	["usb-export", "/usb?mount=%2FVolumes%2FDJ%20STICK&tab=export"],
 	["rekordbox", "/rekordbox"],
 	["deleted", "/deleted"],
 	["changes", "/changes"],
@@ -88,7 +89,7 @@ const USAGE = `manplay harness: the app in a headless browser, on a fake backend
   bun run harness eval <javascript>           runs in the page, prints the result as JSON
   bun run harness errors                      console errors and commands the fake backend lacks
   bun run harness resize <width> <height>
-  bun run harness scenario <full|empty|large|restored> restart the app from another set of data
+  bun run harness scenario <full|empty|large|restored|usb-first|usb-changes|usb-tight|usb-gemini> restart the app from another set of data
   bun run harness emit <event> <json>         send a backend event, e.g. sync-progress
 
 Selectors are Playwright's: text=Settings, role=button[name="Sync"], or CSS.

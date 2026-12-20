@@ -9,20 +9,20 @@ import { appSources, textsOf } from "#/lib/shown-texts.ts";
 
 /** The screens and names of DJ gear, where Export is the word. */
 const GEAR_SOURCES: ReadonlySet<string> = new Set([
-	"components/export-chooser.tsx",
+	"components/export-list.tsx",
 	"components/export-name-field.tsx",
 	"components/rekordbox-source.tsx",
 	"components/rekordbox-view.tsx",
 	"components/sidebar-gear.tsx",
 	"components/usb-drives.tsx",
 	"components/usb-export.tsx",
-	"components/usb-review.tsx",
+	"components/usb-export-run.tsx",
 	"lib/export-name.ts",
+	"lib/export-question.ts",
 	"lib/usb-outputs.ts",
 	// A smart playlist's songs are picked when it is written to a drive.
-	"components/sidebar-smart-playlists.tsx",
+	"lib/use-smart-playlist-menu.tsx",
 	"components/smart-playlist-view.tsx",
-	"components/smart-playlists.tsx",
 	// The player's own history, card and tutorial name the drive or rekordbox beside the word.
 	"lib/detail-views.ts",
 	"lib/history.ts",

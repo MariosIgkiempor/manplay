@@ -1,6 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
+import { phoneSetTheme } from "#/lib/api.ts";
 import {
 	applyTheme,
 	isSystemDark,
@@ -66,5 +67,6 @@ export function useAppliedTheme() {
 		getCurrentWindow()
 			.setTheme(choice === "system" ? null : choice)
 			.catch(() => {});
+		phoneSetTheme(choice).catch(() => {});
 	}, [choice]);
 }

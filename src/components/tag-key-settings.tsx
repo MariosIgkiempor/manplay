@@ -7,7 +7,7 @@ import { Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
 import { listTags, type Tag } from "#/lib/api.ts";
-import { compareText } from "#/lib/compare-text.ts";
+import { compareText, foldText } from "#/lib/compare-text.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { pickerKey } from "#/lib/playing-picker.ts";
@@ -99,9 +99,9 @@ function TagFinder({ onPick, onClose }: { onPick: (tag: Tag) => void; onClose: (
 	const [query, setQuery] = useState("");
 	const [active, setActive] = useState(0);
 	const listId = useId();
-	const lower = query.trim().toLowerCase();
+	const needle = foldText(query.trim());
 	const rows = tags
-		.filter((t) => t.name.toLowerCase().includes(lower))
+		.filter((t) => foldText(t.name).includes(needle))
 		.sort((a, b) => compareText(a.name, b.name));
 	const at = Math.max(0, Math.min(active, rows.length - 1));
 
@@ -140,6 +140,7 @@ function TagFinder({ onPick, onClose }: { onPick: (tag: Tag) => void; onClose: (
 					setActive(0);
 				}}
 				onKeyDown={onKeyDown}
+				enterKeyHint="search"
 				placeholder="Find a tag…"
 				aria-label="Find a tag to give a key"
 				role="combobox"
@@ -267,9 +268,8 @@ function TagKeyRow({ tag, chord }: { tag: Tag; chord: Chord }) {
 
 /**
  * Settings' list of the tags that have a key of their own, and the button to give one a key.
- * `when` draws the section's "when" line as the other sections do.
  */
-export function TagKeySettings({ when }: { when: (text: string) => ReactNode }) {
+export function TagKeySettings() {
 	const tags = useTagList();
 	const keys = useTagKeys();
 	const [adding, setAdding] = useState(false);
@@ -283,7 +283,7 @@ export function TagKeySettings({ when }: { when: (text: string) => ReactNode }) 
 		<Group
 			icon={<TagIcon className="size-4 text-muted-foreground" />}
 			title="Tag keys"
-			description={when("In a song list: the songs at the cursor. Elsewhere: the playing song.")}
+			description="In a song list, tags the songs at the cursor. Elsewhere, the playing song."
 			action={
 				<TagKeyCard
 					open={adding}
@@ -305,7 +305,7 @@ export function TagKeySettings({ when }: { when: (text: string) => ReactNode }) 
 				))}
 				{keyed.length === 0 && (
 					<p className={cn(PAGE_SIDES, "py-3 text-muted-foreground text-sm")}>
-						No tag has a key yet. A tag's key turns it on or off with one press.
+						No tag has a key yet
 					</p>
 				)}
 			</div>

@@ -40,40 +40,27 @@ export function OnDeviceSettings() {
 	const streamOnly = useStreamOnly();
 	const count = here.ids.size;
 	const phone = device.songs === "streamed";
-	const keepMore = phone
-		? "press and hold a song and choose Keep on this device"
-		: "right-click a song or playlist and choose Keep on this device";
 	return (
 		<Group title="On this device">
 			<FieldRow
 				align="center"
-				label={
-					count === 0 ? "No songs kept here" : `${songCount(count)} · ${formatBytes(here.bytes)}`
-				}
-				description={
-					count === 0
-						? `Keep songs to play them without the Remote Library: ${keepMore}.`
-						: `They play without the Remote Library. To keep more, ${keepMore}.`
-				}
+				label={count === 0 ? "No songs" : `${songCount(count)} · ${formatBytes(here.bytes)}`}
 			>
-				<Button
-					variant="outline"
-					size="sm"
-					disabled={count === 0}
-					onClick={() => void navigate({ to: "/", search: { songs: "onDevice" } })}
-				>
-					Show
-				</Button>
+				{count > 0 && (
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => void navigate({ to: "/", search: { songs: "onDevice" } })}
+					>
+						Show
+					</Button>
+				)}
 			</FieldRow>
-			{phone && (
+			{phone && (count > 0 || streamOnly.data) && (
 				<FieldRow
 					align="center"
 					label="Make room"
-					description={
-						streamOnly.data
-							? streamOnlyLine(streamOnly.data)
-							: "Frees the room they take. Songs of a playlist you keep stay."
-					}
+					description={streamOnly.data && streamOnlyLine(streamOnly.data)}
 				>
 					<ConfirmButton
 						variant="outline"
@@ -81,7 +68,7 @@ export function OnDeviceSettings() {
 						destructive
 						disabled={count === 0 || streamOnly.isPending}
 						confirmLabel={`Stream ${songCount(count)} only`}
-						consequence="Their files leave this phone. The songs stay in the library and play from the Remote Library. Songs of a playlist you keep stay."
+						consequence="Their files leave this phone, and the songs play from the Remote Library. Songs of a playlist you keep stay."
 						onConfirm={() => streamOnly.mutate([...here.ids])}
 					>
 						<CloudUpload />

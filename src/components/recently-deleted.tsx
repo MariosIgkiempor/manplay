@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { History, ListMusic, Music, Sparkles, Tag } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import { Loaded } from "#/components/loaded.tsx";
+import { type ComponentProps, type ReactNode, useState } from "react";
+import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { useActionState } from "#/lib/action-state.ts";
 import {
 	type DeletedItem,
@@ -15,6 +16,7 @@ import { timeAgo } from "#/lib/format.ts";
 import { songs } from "#/lib/library-changes.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
+import { listNames } from "#/lib/names.ts";
 import { PAGE_SIDES, ROWS } from "#/lib/page-layout.ts";
 import {
 	refreshAfterFsChange,
@@ -32,6 +34,7 @@ import {
 	timeLeft,
 } from "#/lib/removals.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 const ICON: Record<ItemKind, ReactNode> = {
@@ -75,6 +78,32 @@ function Entry({
 	);
 }
 
+/** Brings something back for everyone; on a phone it asks first, as Keep does. */
+function RestoreButton({
+	what,
+	them,
+	onRestore,
+	...button
+}: Omit<ComponentProps<typeof Button>, "onClick"> & {
+	/** What comes back, as the question names it. */
+	what: string;
+	/** "It" or "They", as the answer's consequence names it. */
+	them: "It" | "They";
+	onRestore: () => void;
+}) {
+	const phone = usePhoneLayout();
+	return phone ? (
+		<ConfirmButton
+			{...button}
+			confirmLabel={`Restore ${what} for everyone`}
+			consequence={`${them} ${them === "It" ? "comes" : "come"} back on every device.`}
+			onConfirm={onRestore}
+		/>
+	) : (
+		<Button {...button} onClick={onRestore} />
+	);
+}
+
 function ItemEntry({ item }: { item: DeletedItem }) {
 	const restore = useRestoreDeleted();
 	return (
@@ -83,14 +112,16 @@ function ItemEntry({ item }: { item: DeletedItem }) {
 			title={item.name}
 			detail={itemDetail(item)}
 			action={
-				<Button
+				<RestoreButton
 					size="xs"
 					variant="outline"
 					disabled={restore.isPending}
-					onClick={() => restore.mutate({ kind: item.kind, uid: item.uid })}
+					what={`“${item.name}”`}
+					them="It"
+					onRestore={() => restore.mutate({ kind: item.kind, uid: item.uid })}
 				>
 					Restore
-				</Button>
+				</RestoreButton>
 			}
 		>
 			{restore.isError && <ErrorLine>{String(restore.error)}</ErrorLine>}
@@ -120,7 +151,7 @@ function deletionDetail({ songs: [first] }: Deletion, alone: boolean): string {
 		return "";
 	}
 	const who = `${first.here ? "This device" : first.by}, ${timeAgo(first.at)}`;
-	return [alone && first.artist, who, left(first)].filter(Boolean).join(" · ");
+	return [alone && listNames(first.artist ?? ""), who, left(first)].filter(Boolean).join(" · ");
 }
 
 /** Songs removed together, restored together or, opened, one at a time. */
@@ -144,15 +175,17 @@ function DeletionEntry({ deletion }: { deletion: Deletion }) {
 						</Button>
 					)}
 					{back.length > 0 && (
-						<Button
+						<RestoreButton
 							size="xs"
 							variant="outline"
 							disabled={restore.pending}
-							onClick={() => restoreThese(back)}
+							what={back.length === 1 ? "this song" : songs(back.length)}
+							them={back.length === 1 ? "It" : "They"}
+							onRestore={() => restoreThese(back)}
 							{...tourTarget("restore-everyone")}
 						>
 							Restore for everyone
-						</Button>
+						</RestoreButton>
 					)}
 				</>
 			}
@@ -163,20 +196,24 @@ function DeletionEntry({ deletion }: { deletion: Deletion }) {
 						<li key={song.audioFp} className="flex items-center gap-2 text-sm">
 							<div className="min-w-0 flex-1 truncate">
 								{songTitle(song)}
-								{song.artist && <span className="text-muted-foreground"> · {song.artist}</span>}
+								{song.artist && (
+									<span className="text-muted-foreground"> · {listNames(song.artist)}</span>
+								)}
 							</div>
 							{song.keptUntil === null ? (
 								<span className="text-muted-foreground text-xs">The file is gone</span>
 							) : (
-								<Button
+								<RestoreButton
 									size="xs"
 									variant="ghost"
 									disabled={restore.pending}
 									aria-label={`Restore “${songTitle(song)}” for everyone`}
-									onClick={() => restoreThese([song])}
+									what={`“${songTitle(song)}”`}
+									them="It"
+									onRestore={() => restoreThese([song])}
 								>
 									Restore
-								</Button>
+								</RestoreButton>
 							)}
 						</li>
 					))}
@@ -210,18 +247,17 @@ function newestFirst(removed: readonly RemovedSong[], items: readonly DeletedIte
 export function RecentlyDeleted() {
 	const reads = [useRemovedSongs(), useRecentlyDeleted()] as const;
 	const moveEntries = useListMotion();
-	// Nothing in the header until the lists are read, and none when they are empty.
-	const count = deletionsOf(reads[0].data ?? []).length + (reads[1].data?.length ?? 0);
 	return (
-		<Page
-			title="Recently deleted"
-			meta={count > 0 && <span>{count === 1 ? "1 item" : `${count.toLocaleString()} items`}</span>}
-		>
-			<Loaded queries={reads} what="what was deleted">
+		<Page title="Recently deleted">
+			<Loaded
+				queries={reads}
+				what="what was deleted"
+				phonePlaceholder={<ListPlaceholder rows={5} />}
+			>
 				{(removed, items) =>
 					removed.length + items.length === 0 ? (
 						<EmptyState icon={<History />} title="Nothing deleted">
-							Songs stay here for 30 days after they are deleted, shared tags and playlists for 90.
+							Songs stay here for 30 days, shared tags and playlists for 90.
 						</EmptyState>
 					) : (
 						<div ref={moveEntries} {...LIST_EDGE} className={ROWS}>

@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import {
 	Folder,
@@ -9,6 +10,7 @@ import {
 	ListX,
 	Music,
 	PencilLine,
+	Play,
 	Plus,
 	Trash2,
 	X,
@@ -17,24 +19,38 @@ import { type ReactNode, useMemo, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
 import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
-import { EmptyLine, EmptyState, ErrorLine } from "#/components/page.tsx";
-import { Cover } from "#/components/page-header.tsx";
+import { EmptyLine, EmptyState, ErrorLine, Page } from "#/components/page.tsx";
+import { CollectionHeader, Cover, PageHeader } from "#/components/page-header.tsx";
 import { PanelHeader } from "#/components/panel-header.tsx";
+import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
+import { PhoneLink } from "#/components/phone/phone-rows.tsx";
+import { Group, Screen } from "#/components/screen.tsx";
+import { SearchField } from "#/components/search-field.tsx";
 import { TrackList } from "#/components/track-list.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
+import { usePlayer } from "#/context/player-context.ts";
+import { useSayFailed } from "#/context/undo-context.ts";
 import {
 	type Track,
 	type UsbEdit,
 	type UsbLibrary,
+	type UsbLibraryFormat,
 	type UsbPlaylist,
 	type UsbTrack,
 	usbEditPlaylists,
 } from "#/lib/api.ts";
+import { foldText } from "#/lib/compare-text.ts";
+import { askConfirm } from "#/lib/confirm.ts";
 import { duration } from "#/lib/format.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
+import { openPhoneMenu } from "#/lib/phone-menu.ts";
+import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { freeName, moveTargets, playlistTree, usbAsTracks, within } from "#/lib/usb-library.ts";
+import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
+import { refreshDrives } from "#/lib/use-usb.ts";
 import { cn } from "#/lib/utils.ts";
 
 type View = { kind: "all" } | { kind: "playlist"; id: number };
@@ -46,15 +62,90 @@ const nonBlank = (v: string) => (v.trim() === "" ? null : v.trim());
 /** Sends one edit to the drive and shows the library it returns straight away. */
 function useUsbEdit(mount: string) {
 	const queryClient = useQueryClient();
+	const sayFailed = useSayFailed();
 	return useMutation({
 		mutationFn: (edit: UsbEdit) => usbEditPlaylists(mount, edit),
-		onSuccess: async () => {
-			// Every library on the drive follows the edit, so all of them are read again.
-			for (const key of ["usb-library", "usb-formats", "usb-drives"]) {
-				await queryClient.invalidateQueries({ queryKey: [key] });
-			}
-		},
+		onError: sayFailed("Could not change the drive"),
+		// Every library on the drive follows the edit, so all of them are read again.
+		onSuccess: () => refreshDrives(queryClient),
 	});
+}
+
+/**
+ * The changes to a drive's playlists: what each can be asked to do, the name being typed, and the
+ * question before one is deleted. `onCreated` and `onDeleted` follow with the view.
+ */
+function usePlaylistEdits({
+	mount,
+	library,
+	editable,
+	onCreated,
+	onDeleted,
+}: {
+	mount: string;
+	library: UsbLibrary;
+	editable: boolean;
+	onCreated?: ((id: number) => void) | undefined;
+	onDeleted?: ((gone: ReadonlySet<number>) => void) | undefined;
+}) {
+	const [renaming, setRenaming] = useState<number | null>(null);
+	const [deleting, setDeleting] = useState<UsbPlaylist | null>(null);
+	const edit = useUsbEdit(mount);
+	const phone = usePhoneLayout();
+	const onRenamed = ({ id }: Pick<UsbPlaylist, "id">, name: string | null) => {
+		setRenaming(null);
+		if (name !== null) {
+			edit.mutate({ kind: "rename", id, name });
+		}
+	};
+	const startRename = (id: number, name: string, isFolder: boolean) =>
+		phone
+			? askName({
+					title: isFolder ? "Rename folder" : "Rename playlist",
+					initial: name,
+					parse: nonBlankName,
+					onName: (to) => onRenamed({ id }, to === name ? null : to),
+				})
+			: setRenaming(id);
+	const create = (parentId: number, folder: boolean) => {
+		const name = freeName(library.playlists, parentId, folder ? "New folder" : "New playlist");
+		edit.mutate(
+			{ kind: "create", parentId, name, folder },
+			{
+				onSuccess: ({ created }) => {
+					if (created !== null) {
+						startRename(created, name, folder);
+						if (!folder) {
+							onCreated?.(created);
+						}
+					}
+				},
+			},
+		);
+	};
+	const actions: PlaylistActions = {
+		editable: editable && !edit.isPending,
+		library,
+		create,
+		rename: (p) => startRename(p.id, p.name, p.isFolder),
+		move: (p, parentId) => edit.mutate({ kind: "move", id: p.id, parentId }),
+		remove: setDeleting,
+	};
+	const question = deleting && (
+		<DeleteConfirm
+			playlist={deleting}
+			library={library}
+			busy={edit.isPending}
+			onCancel={() => setDeleting(null)}
+			onConfirm={() => {
+				const { id } = deleting;
+				setDeleting(null);
+				onDeleted?.(within(library.playlists, id));
+				edit.mutate({ kind: "delete", id });
+			}}
+		/>
+	);
+	return { edit, actions, renaming, onRenamed, question };
 }
 
 /**
@@ -78,42 +169,25 @@ export function UsbBrowser({
 	filter?: ReactNode;
 }) {
 	const [view, setView] = useState<View>({ kind: "all" });
-	const [renaming, setRenaming] = useState<number | null>(null);
-	const [deleting, setDeleting] = useState<UsbPlaylist | null>(null);
-	const edit = useUsbEdit(mount);
+	const { edit, actions, renaming, onRenamed, question } = usePlaylistEdits({
+		mount,
+		library,
+		editable,
+		onCreated: (id) => setView({ kind: "playlist", id }),
+		onDeleted: (gone) => {
+			if (view.kind === "playlist" && gone.has(view.id)) {
+				setView({ kind: "all" });
+			}
+		},
+	});
 	const byId = useMemo(() => new Map(library.tracks.map((t) => [t.id, t])), [library.tracks]);
 	const playlist =
 		view.kind === "playlist" ? library.playlists.find((p) => p.id === view.id) : undefined;
 	const tracks = playlist ? playlist.trackIds.flatMap((id) => byId.get(id) ?? []) : library.tracks;
 
-	const create = (parentId: number, folder: boolean) => {
-		const name = freeName(library.playlists, parentId, folder ? "New folder" : "New playlist");
-		edit.mutate(
-			{ kind: "create", parentId, name, folder },
-			{
-				onSuccess: ({ created }) => {
-					if (created !== null) {
-						setRenaming(created);
-						if (!folder) {
-							setView({ kind: "playlist", id: created });
-						}
-					}
-				},
-			},
-		);
-	};
-	const actions: PlaylistActions = {
-		editable: editable && !edit.isPending,
-		library,
-		create,
-		rename: (p) => setRenaming(p.id),
-		move: (p, parentId) => edit.mutate({ kind: "move", id: p.id, parentId }),
-		remove: setDeleting,
-	};
-
 	return (
 		// Fills the well: the library row stays at the top, and the playlists and the songs below it
-		// each scroll on their own. On a phone the page scrolls instead, the playlists above the songs.
+		// each scroll on their own.
 		<div className="flex flex-col sm:min-h-0 sm:flex-1">
 			{edit.isError && (
 				<ErrorLine className={cn(PAGE_SIDES, "shrink-0 py-3")}>{String(edit.error)}</ErrorLine>
@@ -121,11 +195,13 @@ export function UsbBrowser({
 			{filter && (
 				<div className={cn("shrink-0 border-hairline border-b py-2.5", PAGE_SIDES)}>{filter}</div>
 			)}
-			<div className="flex max-sm:flex-col sm:min-h-0 sm:flex-1">
-				<div className="flex w-60 shrink-0 flex-col border-hairline border-r max-sm:max-h-64 max-sm:w-full max-sm:border-r-0 max-sm:border-b">
+			<div className="flex sm:min-h-0 sm:flex-1">
+				<div className="flex w-60 shrink-0 flex-col border-hairline border-r">
 					<div className="flex shrink-0 items-center justify-between pt-3 pr-3 pb-1 pl-5">
 						<span className="font-medium text-muted-foreground/70 text-xs">Playlists</span>
-						{editable && <NewMenu disabled={edit.isPending} onCreate={(f) => create(0, f)} />}
+						{editable && (
+							<NewMenu disabled={edit.isPending} onCreate={(f) => actions.create(0, f)} />
+						)}
 					</div>
 					<div className="min-h-0 flex-1 overflow-y-auto px-2 pb-6">
 						<PlaylistNav
@@ -133,21 +209,16 @@ export function UsbBrowser({
 							view={view}
 							onView={setView}
 							renaming={renaming}
-							onRenamed={(p, name) => {
-								setRenaming(null);
-								if (name !== null) {
-									edit.mutate({ kind: "rename", id: p.id, name });
-								}
-							}}
+							onRenamed={onRenamed}
 							actions={actions}
 						/>
 					</div>
 				</div>
-				<div className="min-w-0 flex-1 pb-6 max-sm:w-full sm:overflow-y-auto sm:overscroll-contain">
+				<div className="min-w-0 flex-1 pb-6 sm:overflow-y-auto sm:overscroll-contain">
 					<SongsView
 						mount={mount}
 						songs={tracks}
-						title={playlist?.name ?? "All tracks"}
+						title={playlist?.name ?? "All songs"}
 						isPlaylist={playlist !== undefined}
 						query={query}
 						onRemove={
@@ -159,34 +230,44 @@ export function UsbBrowser({
 					/>
 				</div>
 			</div>
-			{deleting && (
-				<DeleteConfirm
-					playlist={deleting}
-					library={library}
-					busy={edit.isPending}
-					onCancel={() => setDeleting(null)}
-					onConfirm={() => {
-						const { id } = deleting;
-						setDeleting(null);
-						if (view.kind === "playlist" && within(library.playlists, id).has(view.id)) {
-							setView({ kind: "all" });
-						}
-						edit.mutate({ kind: "delete", id });
-					}}
-				/>
-			)}
+			{question}
 		</div>
 	);
 }
 
-/** New playlist or folder at the top level, from the + by the column's heading. */
-function NewMenu({
-	disabled,
-	onCreate,
-}: {
+interface NewMenuProps {
 	disabled: boolean;
 	onCreate: (folder: boolean) => void;
-}) {
+}
+
+/** New playlist or folder at the top level, from a row of its own at the end of a phone's list. */
+function NewRow({ disabled, onCreate }: NewMenuProps) {
+	return (
+		<button
+			type="button"
+			disabled={disabled}
+			aria-haspopup="menu"
+			onClick={() =>
+				openPhoneMenu({
+					kind: "entries",
+					name: "New playlist or folder",
+					head: <SheetHead title="New" />,
+					entries: [
+						{ label: "Playlist", icon: <ListPlus />, onSelect: () => onCreate(false) },
+						{ label: "Folder", icon: <FolderPlus />, onSelect: () => onCreate(true) },
+					],
+				})
+			}
+			className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-primary text-sm outline-none focus-visible:bg-muted/50 active:bg-muted/50 disabled:opacity-40 [&_svg]:size-4"
+		>
+			<Plus />
+			New playlist or folder
+		</button>
+	);
+}
+
+/** New playlist or folder at the top level, from the + by the column's heading. */
+function NewMenu({ disabled, onCreate }: NewMenuProps) {
 	const item =
 		"flex cursor-default items-center gap-2.5 rounded-md px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-muted [&_svg]:size-4 [&_svg]:text-muted-foreground";
 	return (
@@ -290,7 +371,7 @@ function PlaylistNav({
 				active={view.kind === "all"}
 				onClick={() => onView({ kind: "all" })}
 				icon={<Music />}
-				label="All tracks"
+				label="All songs"
 				count={library.tracks.length}
 				depth={0}
 			/>
@@ -432,7 +513,24 @@ function DeleteConfirm({
 }
 
 function matches(t: Track, q: string): boolean {
-	return [t.title, t.artist, t.album].some((f) => f.toLowerCase().includes(q));
+	return [t.title, t.artist, t.album].some((f) => foldText(f).includes(q));
+}
+
+/** The drive's songs as the app's song list takes them, and how long they play. */
+function useDriveSongs(mount: string, songs: readonly UsbTrack[]) {
+	const library = useTracks();
+	const all = useMemo(
+		() => usbAsTracks(songs, mount, library.data ?? []),
+		[songs, mount, library.data],
+	);
+	const seconds = all.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
+	const figures = (
+		<>
+			<span>{plural(all.length, "song", "songs")}</span>
+			{seconds >= 1 && <span>{duration(seconds)}</span>}
+		</>
+	);
+	return { all, figures };
 }
 
 /**
@@ -452,21 +550,9 @@ function SongsView({
 	title: string;
 	isPlaylist: boolean;
 	query: string;
-	/** Takes entries out of the shown playlist, by their 0-based place in it. */
-	onRemove?: ((positions: number[]) => void) | undefined;
+	onRemove?: RemoveSongs | undefined;
 }) {
-	const library = useTracks();
-	const all = useMemo(
-		() => usbAsTracks(songs, mount, library.data ?? []),
-		[songs, mount, library.data],
-	);
-	// Rows keep their place in the playlist, which removal goes by, even while filtered.
-	const rows = useMemo(() => all.map((track, slot) => ({ track, slot })), [all]);
-	const q = query.trim().toLowerCase();
-	const shown = q === "" ? rows : rows.filter((r) => matches(r.track, q));
-	const seconds = all.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
-	const slotOf = (i: number) => shown[i]?.slot ?? -1;
-
+	const { all, figures } = useDriveSongs(mount, songs);
 	return (
 		<div className="min-w-0">
 			<div className={cn(PAGE_SIDES, "pt-5 pb-3")}>
@@ -479,12 +565,7 @@ function SongsView({
 						</>
 					}
 					title={title}
-					meta={
-						<>
-							<span>{plural(all.length, "song", "songs")}</span>
-							{seconds >= 1 && <span>{duration(seconds)}</span>}
-						</>
-					}
+					meta={figures}
 					art={
 						<Cover
 							tracks={all.filter((t) => t.id > 0)}
@@ -497,47 +578,229 @@ function SongsView({
 					tracks={all}
 				/>
 			</div>
-			<TrackList
-				tracks={shown.map((r) => r.track)}
-				targetCount={0}
-				rowKey={(_, i) => slotOf(i)}
-				rowMenu={(_, i) =>
-					onRemove
-						? [
-								{
-									label: "Remove from playlist",
-									icon: <ListX />,
-									destructive: true,
-									onSelect: () => onRemove([slotOf(i)]),
-								},
-							]
-						: []
-				}
-				renderAction={
-					onRemove &&
-					((t, i) => (
-						<Button
-							size="icon-xs"
-							variant="ghost"
-							aria-label={`Remove ${t.title} from the playlist`}
-							data-hint="Remove from playlist"
-							className="opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
-							onClick={(e) => {
-								e.stopPropagation();
-								onRemove([slotOf(i)]);
-							}}
-						>
-							<X />
-						</Button>
-					))
-				}
-				empty={
-					<EmptyState
-						kind={songs.length === 0 ? "empty" : "search"}
-						title={songs.length === 0 ? "No songs" : "No songs match"}
+			<DriveSongs all={all} query={query} onRemove={onRemove} />
+		</div>
+	);
+}
+
+/** Takes entries out of the shown playlist, by their 0-based place in it. */
+type RemoveSongs = (positions: number[]) => void;
+
+function DriveSongs({
+	all,
+	query,
+	onRemove,
+}: {
+	all: readonly Track[];
+	query: string;
+	onRemove?: RemoveSongs | undefined;
+}) {
+	const touch = useTouch();
+	// Rows keep their place in the playlist, which removal goes by, even while filtered.
+	const rows = useMemo(() => all.map((track, slot) => ({ track, slot })), [all]);
+	const q = foldText(query.trim());
+	const shown = q === "" ? rows : rows.filter((r) => matches(r.track, q));
+	const slotOf = (i: number) => shown[i]?.slot ?? -1;
+	return (
+		<TrackList
+			tracks={shown.map((r) => r.track)}
+			targetCount={0}
+			rowKey={(_, i) => slotOf(i)}
+			rowMenu={(song, i) =>
+				onRemove
+					? [
+							{
+								label: "Remove from playlist…",
+								icon: <ListX />,
+								destructive: true,
+								onSelect: () =>
+									void askConfirm({
+										title: `Remove “${song.title}” from this playlist?`,
+										lines: ["The song stays on the drive."],
+										confirmLabel: "Remove from playlist",
+										destructive: true,
+									}).then((yes) => yes && onRemove([slotOf(i)])),
+							},
+						]
+					: []
+			}
+			renderAction={
+				// A finger holds the song for its menu instead.
+				touch || !onRemove
+					? undefined
+					: (t, i) => (
+							<Button
+								size="icon-xs"
+								variant="ghost"
+								aria-label={`Remove ${t.title} from the playlist`}
+								data-hint="Remove from playlist"
+								className="opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+								onClick={(e) => {
+									e.stopPropagation();
+									onRemove([slotOf(i)]);
+								}}
+							>
+								<X />
+							</Button>
+						)
+			}
+			empty={
+				<EmptyState
+					kind={all.length === 0 ? "empty" : "search"}
+					title={all.length === 0 ? "No songs" : "No songs match"}
+				/>
+			}
+		/>
+	);
+}
+
+/** What the address of a phone's page of a drive's songs says: every song, or a playlist's. */
+export type DrivePlaylist = "all" | number;
+
+/**
+ * The drive's playlists on a phone: a row each, opening its songs as a page of their own. Held, a
+ * row has what can be done to it.
+ */
+export function PhoneDrivePlaylists({
+	mount,
+	library,
+	format,
+	editable,
+}: {
+	mount: string;
+	library: UsbLibrary;
+	format: UsbLibraryFormat | undefined;
+	editable: boolean;
+}) {
+	const { edit, actions, question } = usePlaylistEdits({ mount, library, editable });
+	const tree = useMemo(() => playlistTree(library.playlists), [library.playlists]);
+	const moveRows = useListMotion();
+	const songsOf = (playlist: DrivePlaylist) =>
+		({ to: "/usb", search: { mount, playlist, format } }) as const;
+	return (
+		<>
+			<Group>
+				<PhoneLink
+					{...songsOf("all")}
+					icon={<Music />}
+					label="All songs"
+					trailing={library.tracks.length.toLocaleString()}
+					tone="cut"
+				/>
+			</Group>
+			<Group title="Playlists">
+				<div ref={moveRows} {...LIST_GROUP} className="divide-y divide-hairline">
+					{tree.map(({ playlist: p, depth }) => (
+						<RowMenu key={p.id} label={p.name} items={menuFor(p, actions)}>
+							<div style={{ paddingLeft: `${depth * 1.25}rem` }}>
+								{p.isFolder ? (
+									<div className="flex min-h-12 items-center gap-3 px-4 text-sm [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground">
+										<Folder />
+										<span className="min-w-0 truncate font-medium">{p.name}</span>
+									</div>
+								) : (
+									<PhoneLink
+										{...songsOf(p.id)}
+										icon={<ListMusic />}
+										label={p.name}
+										trailing={p.trackIds.length.toLocaleString()}
+									/>
+								)}
+							</div>
+						</RowMenu>
+					))}
+				</div>
+				{tree.length === 0 && <EmptyLine>No playlists yet</EmptyLine>}
+				{editable && (
+					<NewRow disabled={edit.isPending} onCreate={(folder) => actions.create(0, folder)} />
+				)}
+			</Group>
+			{question}
+		</>
+	);
+}
+
+/** A playlist (or every song) on the drive as a page of its own, on a phone. */
+export function PhoneDriveSongs({
+	mount,
+	library,
+	playlist: shown,
+	editable,
+}: {
+	mount: string;
+	library: UsbLibrary;
+	playlist: DrivePlaylist;
+	editable: boolean;
+}) {
+	const player = usePlayer();
+	const { history } = useRouter();
+	const phone = usePhoneLayout();
+	const [query, setQuery] = useState("");
+	const { edit, actions, onRenamed, question } = usePlaylistEdits({
+		mount,
+		library,
+		editable,
+		onDeleted: () => history.back(),
+	});
+	const playlist = library.playlists.find((p) => p.id === shown);
+	const byId = useMemo(() => new Map(library.tracks.map((t) => [t.id, t])), [library.tracks]);
+	const songs = useMemo(
+		() => playlist?.trackIds.flatMap((id) => byId.get(id) ?? []) ?? library.tracks,
+		[playlist, byId, library.tracks],
+	);
+	const { all, figures } = useDriveSongs(mount, songs);
+	if (shown !== "all" && playlist === undefined) {
+		return (
+			<Page title="Playlist" record="gear">
+				<EmptyState kind="gone" title="This playlist is no longer on the drive" />
+			</Page>
+		);
+	}
+	const search = <SearchField value={query} onChange={setQuery} placeholder="Search these songs" />;
+	return (
+		<Screen
+			header={
+				playlist && editable ? (
+					<CollectionHeader
+						what="playlist"
+						title={playlist.name}
+						meta={figures}
+						sort={search}
+						tracks={all}
+						onRename={(name) => onRenamed(playlist, name)}
+						onDelete={() => actions.remove(playlist)}
 					/>
+				) : (
+					<PageHeader
+						title={playlist?.name ?? "All songs"}
+						meta={figures}
+						record="gear"
+						search={search}
+						actions={
+							!(phone && all.length === 0) && (
+								<Button disabled={all.length === 0} onClick={() => player.play(all, 0)}>
+									<Play /> Play
+								</Button>
+							)
+						}
+					/>
+				)
+			}
+		>
+			{!phone && edit.isError && (
+				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(edit.error)}</ErrorLine>
+			)}
+			<DriveSongs
+				all={all}
+				query={query}
+				onRemove={
+					playlist && editable
+						? (positions) =>
+								edit.mutate({ kind: "removeTracks", playlistId: playlist.id, positions })
+						: undefined
 				}
 			/>
-		</div>
+			{question}
+		</Screen>
 	);
 }

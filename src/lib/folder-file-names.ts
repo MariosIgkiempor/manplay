@@ -7,6 +7,7 @@ import {
 	type FolderNameTag,
 	folderFileNamesSchema,
 } from "#/lib/api.ts";
+import { foldText } from "#/lib/compare-text.ts";
 
 /** What each tag is called in the file name editor. */
 export const FOLDER_NAME_TAG_LABELS: Record<FolderNameTag, string> = {
@@ -175,8 +176,8 @@ export function tagBeingTyped(text: string, caret: number): { from: number; quer
 
 /** The tags whose label holds `query`, those starting with it first. */
 export function tagsMatching(query: string): FolderNameTag[] {
-	const q = query.trim().toLowerCase();
-	const label = (tag: FolderNameTag) => FOLDER_NAME_TAG_LABELS[tag].toLowerCase();
+	const q = foldText(query.trim());
+	const label = (tag: FolderNameTag) => foldText(FOLDER_NAME_TAG_LABELS[tag]);
 	return FOLDER_NAME_TAGS.filter((tag) => label(tag).includes(q)).sort(
 		(a, b) => Number(!label(a).startsWith(q)) - Number(!label(b).startsWith(q)),
 	);

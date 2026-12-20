@@ -3882,7 +3882,7 @@ pub struct ExportTrack {
 }
 
 pub struct ExportPlaylist {
-    /// Playlist id; `None` for playlists made from a tag.
+    /// The playlist's or smart playlist's id; `None` for playlists made from a tag.
     pub id: Option<i64>,
     pub name: String,
     /// The name it is exported as, when not its own.

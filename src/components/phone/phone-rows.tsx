@@ -4,27 +4,19 @@ import type { CSSProperties, ReactNode } from "react";
 import { cn } from "#/lib/utils.ts";
 import { type RecordTone, TONE_COLOR } from "#/lib/vinyl.ts";
 
-/**
- * A row that opens a page, as tall as a finger needs, ending in a chevron. With `tone` its icon
- * sits on a small tile in that colour, as in an iPhone's settings.
- */
-export function PhoneLink({
-	icon,
-	label,
-	trailing,
-	tone,
-	...link
-}: {
+interface PhoneRowProps {
 	icon: ReactNode;
 	label: string;
 	trailing?: ReactNode;
-	tone?: RecordTone;
-} & Pick<LinkProps, "to" | "search">) {
+	tone?: RecordTone | undefined;
+}
+
+const ROW =
+	"flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left outline-none active:bg-muted/50 focus-visible:bg-muted/50 [&_svg]:size-4 [&_svg]:shrink-0";
+
+function RowContent({ icon, label, trailing, tone }: PhoneRowProps) {
 	return (
-		<Link
-			{...link}
-			className="flex min-h-12 items-center gap-3 px-4 py-2 outline-none active:bg-muted/50 focus-visible:bg-muted/50 [&_svg]:size-4 [&_svg]:shrink-0"
-		>
+		<>
 			<span
 				className={cn(
 					tone === undefined
@@ -38,6 +30,33 @@ export function PhoneLink({
 			<span className="min-w-0 flex-1 truncate text-sm">{label}</span>
 			{trailing && <span className="text-muted-foreground text-sm tabular-nums">{trailing}</span>}
 			<ChevronRight className="text-muted-foreground/60" />
+		</>
+	);
+}
+
+/**
+ * A row that opens a page, as tall as a finger needs, ending in a chevron. With `tone` its icon
+ * sits on a small tile in that colour, as in an iPhone's settings.
+ */
+export function PhoneLink({
+	icon,
+	label,
+	trailing,
+	tone,
+	...link
+}: PhoneRowProps & Pick<LinkProps, "to" | "search">) {
+	return (
+		<Link {...link} className={ROW}>
+			<RowContent icon={icon} label={label} trailing={trailing} tone={tone} />
 		</Link>
+	);
+}
+
+/** The same row where what it opens is no page of its own: details, a picker. */
+export function PhoneButton({ onClick, ...row }: PhoneRowProps & { onClick: () => void }) {
+	return (
+		<button type="button" onClick={onClick} className={ROW}>
+			<RowContent {...row} />
+		</button>
 	);
 }

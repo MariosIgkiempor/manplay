@@ -12,6 +12,7 @@ import {
 	useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
 import type { FolderFileNames, FolderNameTag } from "#/lib/api.ts";
 import {
@@ -27,6 +28,8 @@ import {
 	tagToken,
 	tokenAt,
 } from "#/lib/folder-file-names.ts";
+import { openPhoneMenu } from "#/lib/phone-menu.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 const menuItem =
@@ -249,25 +252,7 @@ export function FolderFileNamesEditor({
 						</FloatingList>
 					)}
 				</div>
-				<MenuRoot>
-					<MenuTrigger className="flex h-8 shrink-0 items-center gap-1 rounded-lg border bg-background px-2.5 text-muted-foreground text-xs outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 data-[open]:bg-muted [&_svg]:size-3.5">
-						Presets
-						<ChevronDown />
-					</MenuTrigger>
-					<MenuPopup sideOffset={4} align="end" className="card-surface w-56 p-1 outline-none">
-						{FOLDER_NAME_PRESETS.map((preset) => (
-							<MenuItem
-								key={preset.label}
-								className={menuItem}
-								onSelect={() => {
-									onChange(preset.parts);
-								}}
-							>
-								{preset.label}
-							</MenuItem>
-						))}
-					</MenuPopup>
-				</MenuRoot>
+				<PresetsMenu onChange={onChange} />
 			</div>
 
 			{parsed.ok ? (
@@ -278,6 +263,57 @@ export function FolderFileNamesEditor({
 				<p className="text-destructive text-xs">{parsed.error}</p>
 			)}
 		</fieldset>
+	);
+}
+
+/** The ready-made names, to start from. */
+function PresetsMenu({ onChange }: { onChange: (parts: FolderFileNames) => void }) {
+	const phone = usePhoneLayout();
+	const button =
+		"flex h-8 pointer-coarse:h-11 shrink-0 items-center gap-1 rounded-lg border bg-background px-2.5 text-muted-foreground text-xs outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 data-[open]:bg-muted [&_svg]:size-3.5";
+	if (phone) {
+		return (
+			<button
+				type="button"
+				aria-haspopup="menu"
+				className={button}
+				onClick={() =>
+					openPhoneMenu({
+						kind: "entries",
+						name: "Presets",
+						head: <SheetHead title="Presets" />,
+						entries: FOLDER_NAME_PRESETS.map((preset) => ({
+							label: preset.label,
+							onSelect: () => onChange(preset.parts),
+						})),
+					})
+				}
+			>
+				Presets
+				<ChevronDown />
+			</button>
+		);
+	}
+	return (
+		<MenuRoot>
+			<MenuTrigger className={button}>
+				Presets
+				<ChevronDown />
+			</MenuTrigger>
+			<MenuPopup sideOffset={4} align="end" className="card-surface w-56 p-1 outline-none">
+				{FOLDER_NAME_PRESETS.map((preset) => (
+					<MenuItem
+						key={preset.label}
+						className={menuItem}
+						onSelect={() => {
+							onChange(preset.parts);
+						}}
+					>
+						{preset.label}
+					</MenuItem>
+				))}
+			</MenuPopup>
+		</MenuRoot>
 	);
 }
 

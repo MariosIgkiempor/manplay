@@ -2,9 +2,11 @@ import { useMutation } from "@tanstack/react-query";
 import { EyeOff, Lock, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { PrivateDialog, type Shareable, ShareDialog } from "#/components/item-sharing.tsx";
-import type { MenuEntry } from "#/components/menu.tsx";
+import type { MenuAction, MenuEntry } from "#/components/menu.tsx";
+import { useSayFailed, useUndo } from "#/context/undo-context.ts";
 import { type Scope, setItemHidden } from "#/lib/api.ts";
 import { useDefaultScope, useRefreshItems, useSharingOn } from "#/lib/queries.ts";
+import { inPhoneLayout } from "#/lib/use-phone-layout.ts";
 
 /**
  * The Share / Make private / Hide entries for an item's context menu, and the dialogs they open
@@ -13,19 +15,30 @@ import { useDefaultScope, useRefreshItems, useSharingOn } from "#/lib/queries.ts
 export function useItemSharing() {
 	const refresh = useRefreshItems();
 	const [asking, setAsking] = useState<{ item: Shareable; what: "share" | "private" } | null>(null);
+	const sayFailed = useSayFailed();
+	const { note } = useUndo();
 	const hide = useMutation({
 		mutationFn: ({ item, hidden }: { item: Shareable; hidden: boolean }) =>
 			setItemHidden(item.kind, item.id, hidden),
+		onError: (error, { hidden }) =>
+			sayFailed(hidden ? "Could not hide it" : "Could not show it")(error),
+		onSuccess: (_, { hidden }) => {
+			if (hidden && inPhoneLayout()) {
+				note("Hidden. Show it again at the foot of the list.");
+			}
+		},
 		onSettled: refresh,
 	});
-	const entries = (item: Shareable): MenuEntry[] => [
+	const scopeEntry = (item: Shareable): MenuAction =>
 		item.scope === "local"
 			? { label: "Share…", icon: <Users />, onSelect: () => setAsking({ item, what: "share" }) }
 			: {
 					label: "Make private…",
 					icon: <Lock />,
 					onSelect: () => setAsking({ item, what: "private" }),
-				},
+				};
+	const entries = (item: Shareable): MenuEntry[] => [
+		scopeEntry(item),
 		{ label: "Hide", icon: <EyeOff />, onSelect: () => hide.mutate({ item, hidden: true }) },
 	];
 	const dialogs: ReactNode =

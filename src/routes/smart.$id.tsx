@@ -17,11 +17,7 @@ function SmartPlaylistPage() {
 	return (
 		<Screen>
 			<Loaded queries={[list]} what="this smart playlist" placeholder={<SongsPlaceholder />}>
-				{() => (
-					<EmptyState kind="gone" title="This smart playlist is gone">
-						It was deleted. Pick another from the sidebar.
-					</EmptyState>
-				)}
+				{() => <EmptyState kind="gone" title="This smart playlist is gone" />}
 			</Loaded>
 		</Screen>
 	);

@@ -8,7 +8,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import { useUndo } from "#/context/undo-context.ts";
+import { useSayFailed, useUndo } from "#/context/undo-context.ts";
 import {
 	type ActivitySource,
 	activityHistory,
@@ -302,6 +302,7 @@ export async function refreshAfterTagMove(queryClient: ReturnType<typeof useQuer
 
 export function useTagMove() {
 	const queryClient = useQueryClient();
+	const sayFailed = useSayFailed();
 	return useMutation({
 		mutationFn: async ({ from, to, follow }: TagMoveRequest) => {
 			await migrateLibraryTags([from], to);
@@ -318,6 +319,8 @@ export function useTagMove() {
 				}
 			}
 		},
+		onError: (error, { to }) =>
+			sayFailed(to === null ? "Could not delete the tag" : "Could not rename the tag")(error),
 	});
 }
 
@@ -596,9 +599,11 @@ export function useRecentlyDeleted() {
 /** Sets or clears the name a tag, playlist or smart playlist is exported as. */
 export function useSetExportName(kind: ItemKind, id: number | null) {
 	const refresh = useRefreshItems();
+	const sayFailed = useSayFailed();
 	return useMutation({
 		mutationFn: (name: ExportName | null) =>
 			id === null ? Promise.resolve() : setExportName(kind, id, name),
+		onError: sayFailed("Could not change its name on drives"),
 		onSuccess: refresh,
 	});
 }
@@ -873,8 +878,10 @@ export function useStreamCache() {
 /** Keeps streamed songs on this device; the list shows them kept once their files are in. */
 export function useKeepSongs() {
 	const queryClient = useQueryClient();
+	const sayFailed = useSayFailed();
 	return useMutation({
 		mutationFn: keepSongs,
+		onError: sayFailed("Could not keep them on this device"),
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tracks"] }),
 	});
 }
@@ -882,8 +889,10 @@ export function useKeepSongs() {
 /** Streams kept songs instead: their files go to the trash. */
 export function useStreamOnly() {
 	const queryClient = useQueryClient();
+	const sayFailed = useSayFailed();
 	return useMutation({
 		mutationFn: streamOnly,
+		onError: sayFailed("Could not take them off this device"),
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tracks"] }),
 	});
 }
@@ -891,8 +900,10 @@ export function useStreamOnly() {
 /** Keeps a playlist's songs on this device, or stops. */
 export function useSetPlaylistKept() {
 	const queryClient = useQueryClient();
+	const sayFailed = useSayFailed();
 	return useMutation({
 		mutationFn: ({ id, kept }: { id: number; kept: boolean }) => setPlaylistKept(id, kept),
+		onError: sayFailed("Could not change what is kept here"),
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: ["playlists"] }),
 	});
 }
@@ -1062,9 +1073,11 @@ export const ANALYSIS_KEY = ["analysis"] as const;
  */
 export function useAnalyze() {
 	const queryClient = useQueryClient();
+	const sayFailed = useSayFailed();
 	return useMutation({
 		mutationKey: ANALYSIS_KEY,
 		mutationFn: (trackIds?: number[]) => analyzeTracks(trackIds, trackIds !== undefined),
+		onError: sayFailed("Could not analyze"),
 		onSettled: () => refreshAfterAnalysis(queryClient),
 	});
 }
@@ -1072,9 +1085,11 @@ export function useAnalyze() {
 /** Analyzes songs afresh, discarding the BPM, key and grid set on them by hand. */
 export function useRedetect() {
 	const queryClient = useQueryClient();
+	const sayFailed = useSayFailed();
 	return useMutation({
 		mutationKey: ANALYSIS_KEY,
 		mutationFn: (trackIds: number[]) => analyzeTracks(trackIds, true, true),
+		onError: sayFailed("Could not analyze"),
 		onSettled: () => refreshAfterAnalysis(queryClient),
 	});
 }
@@ -1581,7 +1596,7 @@ export function useDiscogsToken() {
 	const done = () => queryClient.invalidateQueries({ queryKey: ["discogs-token"] });
 	const save = useMutation({ mutationFn: discogsTokenSave, onSuccess: done });
 	const forget = useMutation({ mutationFn: discogsTokenForget, onSuccess: done });
-	return { saved: saved.data ?? false, save, forget };
+	return { reading: saved.isPending, saved: saved.data ?? false, save, forget };
 }
 
 /** Tag database edits. Library tags live in the database; the rest rewrite the songs' files. */

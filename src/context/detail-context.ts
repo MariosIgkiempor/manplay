@@ -20,8 +20,6 @@ export type DetailView =
 	| { kind: "subtagClashes" }
 	/** Songs whose cues here differ from the shared library's. */
 	| { kind: "differingCues" }
-	/** Exporting playlists and tags to the USB drive at `mount`. */
-	| { kind: "usbExport"; mount: string }
 	/** Choosing what goes into the rekordbox file, and writing it. */
 	| { kind: "rekordboxExport" }
 	/** The background jobs (syncs, analysis, downloads): what is running, what is left, what
@@ -41,6 +39,8 @@ export interface DetailOrigin {
  */
 export interface DetailApi {
 	view: DetailView | null;
+	/** Every view that is open, the one on show last. */
+	views: readonly DetailView[];
 	/** True while details show in the side panel instead of a card. */
 	pinned: boolean;
 	/** What the card on show grew out of. */
@@ -58,12 +58,15 @@ export interface DetailApi {
 	close: () => void;
 	/** Wraps the panel's content so its unsaved changes are saved or confirmed on leaving. */
 	UnsavedScope: ComponentType<{ children: ReactNode }>;
-	/** Show a view fresh, discarding the history: in the side panel when pinned, else as a card. */
+	/** Show a view fresh, discarding the history: in the side panel when pinned, else as a card. On
+	 * a phone it goes over the details that are open, as `push`. */
 	open: (view: DetailView) => void;
 	/** Navigate deeper from inside the panel, keeping back-history. */
 	push: (view: DetailView) => void;
 	/** Swap the current view of the panel for another, keeping the history behind it. */
 	replace: (view: DetailView) => void;
+	/** Shows just these views, as they were when a phone's screen was left. */
+	restore: (views: readonly DetailView[]) => void;
 }
 
 export const DetailContext = createContext<DetailApi | null>(null);

@@ -6,28 +6,37 @@ import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
 import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { CollectionHeader } from "#/components/page-header.tsx";
+import { usePhoneSmartMenu } from "#/components/phone/phone-playlists.tsx";
+import { PhoneRules } from "#/components/phone/phone-rules.tsx";
 import { Group, Screen } from "#/components/screen.tsx";
 import {
 	HeaderSongSort,
 	SelectableTrackList,
+	useChooseSongsEntry,
 	useSongSort,
 } from "#/components/selectable-track-list.tsx";
-import { SharingControl } from "#/components/sharing-control.tsx";
+import { usePageSharing } from "#/components/sharing-control.tsx";
 import { SmartRulesEditor } from "#/components/smart-playlists.tsx";
-import { Fact, Facts, MoreInfo } from "#/components/ui/facts.tsx";
+import { Fact, Facts } from "#/components/ui/facts.tsx";
+import { useLeavePage } from "#/context/phone-nav.ts";
+import { useSayFailed } from "#/context/undo-context.ts";
 import { deleteSmartPlaylist, type SmartListing, saveSmartPlaylist } from "#/lib/api.ts";
 import { exportNameOf } from "#/lib/export-name.ts";
 import { duration } from "#/lib/format.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useSetExportName, useTracks } from "#/lib/queries.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { SMART_KEY, useSmartPreview } from "#/lib/use-smart.ts";
+import { shareableSmart } from "#/lib/use-smart-playlist-menu.tsx";
 import { cn } from "#/lib/utils.ts";
 
 /** A smart playlist: its rules, and the songs they pick from the library right now. */
 export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 	const queryClient = useQueryClient();
 	const navigate = useNavigate();
+	const leavePage = useLeavePage();
+	const phone = usePhoneLayout();
 	const tracks = useTracks();
 	const preview = useSmartPreview(playlist.rules);
 	const songs = useMemo(() => {
@@ -39,26 +48,33 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 	const jellyfinMenu = useJellyfinMenu({ kind: "smart", id: playlist.id });
 	const exportName = useSetExportName("smart_playlist", playlist.id);
 
+	const sayFailed = useSayFailed();
 	const rename = useMutation({
 		mutationFn: (name: string) => saveSmartPlaylist({ ...playlist, name }),
+		onError: sayFailed("Could not rename the smart playlist"),
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: SMART_KEY }),
 	});
 	const destroy = useMutation({
 		mutationFn: () => deleteSmartPlaylist(playlist.id),
+		onError: sayFailed("Could not delete the smart playlist"),
 		// The page leaves first, so what scrolls away is the playlist, not "This smart playlist is gone".
 		onSuccess: async () => {
-			await navigate({ to: "/" });
+			await leavePage(() => navigate({ to: "/" }));
 			await queryClient.invalidateQueries({ queryKey: SMART_KEY });
 		},
 	});
 
 	const sort = useSongSort(songs);
+	const sharing = usePageSharing(shareableSmart(playlist));
+	const phoneMenu = usePhoneSmartMenu();
+	const chooseSongs = useChooseSongsEntry(songs.length);
 	// Adding or removing a rule slides the rules after it, and the songs under them, into place.
 	const moveRules = useListMotion();
 	return (
 		<Screen
 			header={
 				<CollectionHeader
+					what="smart playlist"
 					sort={<HeaderSongSort songs={songs.length} sort={sort} />}
 					title={playlist.name}
 					meta={
@@ -69,6 +85,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 									{songs.length} {songs.length === 1 ? "song" : "songs"}
 								</span>
 								{seconds >= 1 && <span>{duration(seconds)}</span>}
+								{sharing.mark}
 							</>
 						)
 					}
@@ -76,49 +93,37 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 					onRename={(name) => name.trim() && rename.mutate(name.trim())}
 					onDelete={() => setConfirming(true)}
 					menuExtra={jellyfinMenu}
+					choose={chooseSongs}
+					phoneMenu={[...jellyfinMenu, "separator", ...phoneMenu.entries(playlist)]}
 					exportName={exportNameOf("smart_playlist", playlist, playlist.name, exportName.mutate)}
-					sharing={
-						<SharingControl
-							item={{
-								kind: "smart_playlist",
-								id: playlist.id,
-								name: playlist.name,
-								scope: playlist.scope ?? "shared",
-							}}
-						/>
-					}
+					sharing={sharing.control}
 				/>
 			}
 		>
 			<div ref={moveRules}>
 				{[rename, destroy, exportName].map(
 					(m) =>
-						m.isError && (
+						m.isError &&
+						!phone && (
 							<ErrorLine key={m.submittedAt} className={cn(PAGE_SIDES, "py-3")}>
 								{String(m.error)}
 							</ErrorLine>
 						),
 				)}
-				<Group
-					title="Rules"
-					description={
-						<Facts label="Songs join and leave as you tag and analyze them.">
-							<Fact tone="changed">Updates as you tag</Fact>
-						</Facts>
-					}
-				>
-					<div className={cn(PAGE_SIDES, "py-4")}>
-						<SmartRulesEditor playlist={playlist} />
-					</div>
-				</Group>
+				{phone ? (
+					<PhoneRules playlist={playlist} />
+				) : (
+					<Group title="Rules">
+						<div className={cn(PAGE_SIDES, "py-4")}>
+							<SmartRulesEditor playlist={playlist} />
+						</div>
+					</Group>
+				)}
 				<section aria-label="Songs">
 					<Loaded queries={[tracks, preview]} what="its songs" placeholder={<SongsPlaceholder />}>
 						{() =>
 							songs.length === 0 ? (
-								<EmptyState kind="search" title="No song matches every rule">
-									Remove a tag or filter to widen it.{" "}
-									<MoreInfo hint="Songs join as you tag them." />
-								</EmptyState>
+								<EmptyState kind="search" title="No song matches every rule" />
 							) : (
 								<SelectableTrackList
 									tracks={songs}
@@ -131,6 +136,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 					</Loaded>
 				</section>
 			</div>
+			{phone && phoneMenu.dialogs}
 			{confirming && (
 				<ConfirmDialog
 					title={`Delete smart playlist “${playlist.name}”?`}

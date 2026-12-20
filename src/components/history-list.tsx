@@ -290,7 +290,7 @@ function Row({
 					variant="ghost"
 					size="icon-xs"
 					aria-label="Dismiss"
-					className="text-muted-foreground opacity-0 transition-opacity focus-visible:opacity-100 group-hover/row:opacity-100"
+					className="text-muted-foreground opacity-0 transition-opacity focus-visible:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100"
 					onClick={onDismiss}
 				>
 					<X />
@@ -335,11 +335,7 @@ export function HistoryList({
 	const visible = expanded ? entries : entries.slice(0, COLLAPSED_ROWS);
 	const hidden = entries.length - COLLAPSED_ROWS;
 	if (entries.length === 0) {
-		return (
-			<EmptyState icon={<History />} title={empty}>
-				Each run is listed here with what it changed.
-			</EmptyState>
-		);
+		return <EmptyState icon={<History />} title={empty} />;
 	}
 	const days: [string, HistoryEntry[]][] = [];
 	for (const e of visible) {

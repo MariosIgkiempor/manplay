@@ -527,7 +527,8 @@ fn fill(conn: &Connection, rows: &[Row]) -> rusqlite::Result<()> {
     Ok(())
 }
 
-fn is_playable(path: &str) -> bool {
+/// Whether a player loads the song at `path`, judged by its file type.
+pub fn is_playable(path: &str) -> bool {
     path.rsplit_once('.')
         .is_some_and(|(_, ext)| PLAYABLE.iter().any(|p| ext.eq_ignore_ascii_case(p)))
 }

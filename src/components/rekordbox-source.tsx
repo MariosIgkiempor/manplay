@@ -10,7 +10,7 @@ import { Readout, ReadoutFigure } from "#/components/readout.tsx";
 import { RekordboxExportButton } from "#/components/rekordbox-view.tsx";
 import { FieldRow, Group, Screen } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import { Fact, Facts, UiPath } from "#/components/ui/facts.tsx";
+import { UiPath } from "#/components/ui/facts.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import type { RekordboxStatus } from "#/lib/api.ts";
 import { shortAgo, timeAgo } from "#/lib/format.ts";
@@ -41,7 +41,7 @@ const STEPS = [
 
 function Setup() {
 	return (
-		<Group title="Setup in rekordbox" description="Once, so rekordbox shows the file's playlists.">
+		<Group title="Setup in rekordbox">
 			<ol>
 				{STEPS.map((step, i) => (
 					<li
@@ -63,38 +63,14 @@ function Setup() {
 					</li>
 				))}
 			</ol>
-			<Facts
-				label="After changing a playlist, export again and re-import it in rekordbox."
-				className={cn(PAGE_SIDES, "flex py-3")}
-			>
-				<Fact tone="changed">Playlist changed? Export, then re-import</Fact>
-			</Facts>
+			<p className={cn(PAGE_SIDES, "py-3 text-muted-foreground text-xs")}>
+				After changing a playlist, export and import it again.
+			</p>
 		</Group>
 	);
 }
 
 type Tab = "history" | "settings";
-
-/** What the file holds and when it was written. */
-function FileFigures({ status }: { status: RekordboxStatus | undefined }) {
-	// Nothing until the file's state is read.
-	if (status === undefined) {
-		return null;
-	}
-	if (!status.path) {
-		return <span>No file chosen yet</span>;
-	}
-	return (
-		<>
-			<span>
-				{plural(status.tracks, "track")} in {plural(status.playlists, "playlist")}
-			</span>
-			<span>
-				{status.exportedAt ? `Exported ${timeAgo(status.exportedAt)}` : "Not exported yet"}
-			</span>
-		</>
-	);
-}
 
 function RekordboxSettings({
 	path,
@@ -109,25 +85,12 @@ function RekordboxSettings({
 }) {
 	return (
 		<>
-			<Group title="File">
-				<FieldRow
-					label="File location"
-					description={path ?? "Nothing is written until you choose where and export."}
-					align="center"
-				>
+			<Group title="File" titleHidden>
+				<FieldRow label="File location" description={path} align="center">
 					{chooseButton}
 				</FieldRow>
 				{path !== null && (
-					<FieldRow
-						label="Stop exporting"
-						description={
-							<Facts label="dubpl8 stops writing the file. The file stays where it is.">
-								<Fact tone="lost">Updates</Fact>
-								<Fact tone="kept">The file</Fact>
-							</Facts>
-						}
-						align="center"
-					>
+					<FieldRow label="Stop exporting" description="The file stays where it is." align="center">
 						<Button
 							size="sm"
 							variant="outline"
@@ -165,7 +128,6 @@ function TopErrors({
 }
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
-const plural = (n: number, one: string) => `${n.toLocaleString()} ${n === 1 ? one : `${one}s`}`;
 
 /** The History tab's figures: what the file holds, and how long since it was written. */
 function FileReadout({ status }: { status: RekordboxStatus }) {
@@ -252,7 +214,6 @@ export function RekordboxPage() {
 					brand="rekordbox"
 					title={path === null ? "rekordbox" : fileName(path)}
 					titleHint={path ?? undefined}
-					meta={<FileFigures status={data} />}
 					actions={
 						// No Choose location before it is known that no file is chosen.
 						data &&

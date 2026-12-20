@@ -64,16 +64,33 @@ function useSessionStart(session: TaggingSession, next: Track | undefined) {
 	}, [nextId, queryClient]);
 }
 
+/**
+ * `tags` with the most used first, each in the place it had when the session first showed it: its
+ * count changes as it is tapped, and a chip that moved would put the next tap on another tag.
+ */
+function useSettledOrder(tags: readonly Tag[]): Tag[] {
+	const seats = useRef(new Map<Tag["id"], number>());
+	const unseated = tags.filter((tag) => !seats.current.has(tag.id));
+	for (const tag of unseated.sort((a, b) => b.trackCount - a.trackCount)) {
+		seats.current.set(tag.id, seats.current.size);
+	}
+	const seatOf = (tag: Tag) => seats.current.get(tag.id) ?? 0;
+	return [...tags].sort((a, b) => seatOf(a) - seatOf(b));
+}
+
 /** A tag as a chip: lit while the song has it, pressed to turn it on or off; its key beside it. */
 function TagChip({
 	tag,
 	on,
 	chord,
+	still,
 	onToggle,
 }: {
 	tag: Tag;
 	on: boolean;
 	chord: string | null;
+	/** Stays as wide when lit, as the chips after it would move from under the finger. */
+	still: boolean;
 	onToggle: () => void;
 }) {
 	return (
@@ -101,7 +118,7 @@ function TagChip({
 				</kbd>
 			)}
 			{tagLeaf(tag.name)}
-			{on && chord === null && <X className="size-3" />}
+			{on && chord === null && !still && <X className="size-3" />}
 			{on && chord !== null && <Check className="size-3 text-primary" />}
 		</button>
 	);
@@ -122,10 +139,11 @@ function Chips({ track }: { track: Track }) {
 		})
 		.sort((a, b) => a.chord.localeCompare(b.chord));
 	const keyedIds = new Set(keyed.map((k) => k.tag.id));
-	// Without keys every tag is a chip, the most used first; they stay put as they go on and off.
-	const others = tags
-		.filter((tag) => !keyedIds.has(tag.id) && (touch || hasTag(track, tag.name)))
-		.sort((a, b) => (touch ? b.trackCount - a.trackCount : 0));
+	// With a finger there are no keys: every tag is a chip.
+	const settled = useSettledOrder(tags);
+	const others = touch
+		? settled.filter((tag) => !keyedIds.has(tag.id))
+		: tags.filter((tag) => !keyedIds.has(tag.id) && hasTag(track, tag.name));
 	return (
 		<div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1 [scrollbar-width:none] max-sm:order-last max-sm:basis-full">
 			{keyed.map(({ tag, chord }) => (
@@ -134,6 +152,7 @@ function Chips({ track }: { track: Track }) {
 					tag={tag}
 					on={hasTag(track, tag.name)}
 					chord={chordLabel(chord, mac)}
+					still={touch}
 					onToggle={() => toggle(tag.id, [track.id])}
 				/>
 			))}
@@ -143,6 +162,7 @@ function Chips({ track }: { track: Track }) {
 					tag={tag}
 					on={hasTag(track, tag.name)}
 					chord={null}
+					still={touch}
 					onToggle={() => toggle(tag.id, [track.id])}
 				/>
 			))}

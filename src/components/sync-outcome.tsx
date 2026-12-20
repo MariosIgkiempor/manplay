@@ -1,6 +1,4 @@
-import { Link } from "@tanstack/react-router";
 import { Eraser, Laptop, Music, Server, Tag, TriangleAlert } from "lucide-react";
-import * as React from "react";
 import { type ReactNode, useMemo, useState } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ConflictChoice, MergeTable } from "#/components/sync-incoming.tsx";
@@ -11,6 +9,7 @@ import type { SyncAction } from "#/lib/api.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { reducedMotion } from "#/lib/motion.ts";
+import { listNames } from "#/lib/names.ts";
 import { TRASH } from "#/lib/platform.ts";
 import { useTracks } from "#/lib/queries.ts";
 import {
@@ -40,8 +39,6 @@ export interface OutcomeDestination {
 	targetId: number;
 	/** Its short name. */
 	name: string;
-	/** It shares a library: tags, playlists and analysis go with it on their own. */
-	sharesLibrary: boolean;
 	controls: ReviewControls;
 	/** What went wrong reading it, above its list. */
 	notice?: ReactNode;
@@ -96,17 +93,6 @@ function jumpTo(anchor: string) {
 
 const count = (n: number) => n.toLocaleString();
 const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
-
-/** "a, b and c" from parts that are already elements. */
-function joined(parts: readonly ReactNode[]): ReactNode {
-	return parts.map((p, i) => (
-		// biome-ignore lint/suspicious/noArrayIndexKey: the parts are a sentence; their order is their identity
-		<React.Fragment key={i}>
-			{i > 0 && (i === parts.length - 1 ? " and " : ", ")}
-			{p}
-		</React.Fragment>
-	));
-}
 
 type TokenTone = Place | "warn" | "remove" | "plain";
 
@@ -198,7 +184,6 @@ export function OutcomeSummary({
 }) {
 	const names = destinations.map((d) => d.name);
 	const from = names.length === 1 ? names[0] : "your Remote Library";
-	const sharing = destinations.filter((d) => d.sharesLibrary).map((d) => d.name);
 	const questions = outcome.questions.length;
 	const left = outcome.leftAlone.length;
 	const skipped = outcome.skipped.length;
@@ -248,15 +233,6 @@ export function OutcomeSummary({
 					)}
 				</div>
 			)}
-			{sharing.length > 0 && (
-				<p className="text-muted-foreground text-xs leading-5">
-					Songs, playlists, tags and analysis sync with {joined(sharing)} on their own. See{" "}
-					<Link to="/changes" className="underline underline-offset-2 hover:text-foreground">
-						Changes
-					</Link>
-					.
-				</p>
-			)}
 		</div>
 	);
 }
@@ -270,7 +246,9 @@ type ItemName = (item: ReviewItem) => { title: string; artist: string };
 function useItemNames(): ItemName {
 	const tracks = useTracks().data;
 	return useMemo(() => {
-		const byId = new Map((tracks ?? []).map((t) => [t.id, { title: t.title, artist: t.artist }]));
+		const byId = new Map(
+			(tracks ?? []).map((t) => [t.id, { title: t.title, artist: listNames(t.artist) }]),
+		);
 		return (item: ReviewItem) => {
 			const id = trackIdOf(item);
 			const known = id === null ? undefined : byId.get(id);

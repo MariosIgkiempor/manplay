@@ -44,6 +44,12 @@ step that broke it.
 `text` costs far less than a screenshot. Read the page with it first and take a screenshot when
 the question is how something looks.
 
+### In a real iPhone's web view
+
+The harness's iPhone is a desktop browser: it has no safe areas, no keyboard and no finger. To see
+the phone app as iOS draws it, on the same made-up library, run `bun run ios:sim --made-up` with a
+simulator booted.
+
 ### All pages at once
 
 ```bash
@@ -88,6 +94,10 @@ bun run harness scenario large   # about 1,400 songs, the size of a real collect
 bun run harness scenario full    # the default
 bun run harness scenario newer-library   # a library a newer manplay set up: only the update notice
 bun run harness scenario restored   # just started again after restoring a whole library from a Backup
+bun run harness scenario usb-first    # an empty USB drive nothing was exported to yet
+bun run harness scenario usb-changes  # an export that removes playlists and deletes songs from the drive
+bun run harness scenario usb-tight    # a nearly full drive: one more playlist does not fit
+bun run harness scenario usb-gemini   # Gemini is on and some chosen songs are FLAC, which its players cannot load
 ```
 
 ### Backend events

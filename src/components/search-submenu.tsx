@@ -2,6 +2,7 @@ import { MenuItem, MenuSub, MenuSubTrigger } from "@ui-sdk/react/menu";
 import { Check, ChevronRight, Plus } from "lucide-react";
 import { type ComponentType, useCallback, useRef, useState } from "react";
 import { SubmenuPopup } from "#/components/ui/popup.tsx";
+import { foldText } from "#/lib/compare-text.ts";
 import { menuItem, popup, submenuTrigger } from "#/lib/menu-styles.ts";
 
 export interface SearchItem {
@@ -58,7 +59,7 @@ export function SearchSubmenu({
 
 	const q = query.trim();
 	const lower = q.toLowerCase();
-	const matches = items.filter((t) => t.name.toLowerCase().includes(lower));
+	const matches = items.filter((t) => foldText(t.name).includes(foldText(q)));
 	const exact = items.find((t) => t.name.toLowerCase() === lower);
 
 	const settle = (name: string, checked: boolean) => {

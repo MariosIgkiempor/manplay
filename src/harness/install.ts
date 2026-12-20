@@ -1,7 +1,12 @@
-import { isTauri } from "@tauri-apps/api/core";
+import { isTauri, invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { EventCallback } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import type { BackupStatus, RestoreState, UsbExportProgress } from "#/lib/api.ts";
+import type {
+	BackupStatus,
+	LibrarySyncStatus,
+	RestoreState,
+	UsbExportProgress,
+} from "#/lib/api.ts";
 import { type Backend, replaceBackend } from "#/lib/backend.ts";
 import type { ChapterId } from "#/lib/tutorial.ts";
 import { exportSteps } from "#/lib/usb-outputs.ts";
@@ -11,7 +16,7 @@ import {
 	type FakeBackend,
 	SCENARIOS,
 	type Scenario,
-	type UsbExportRun,
+	type TimedUsbExport,
 } from "./fake-backend.ts";
 import type { BackupWork } from "./fake-backups.ts";
 import { hashText, LIBRARY_ROOT } from "./fake-library.ts";
@@ -233,6 +238,9 @@ function createAnalysisDriver(backend: FakeBackend, events: ReturnType<typeof cr
 	};
 }
 
+/** How long a made-up sync of the shared library takes: long enough to see that it runs. */
+const LIBRARY_SYNC_MS = 900;
+
 /** How long a made-up Backup's run takes in all: long enough to watch its pill fill. */
 const BACKUP_TOTAL_MS = 4000;
 
@@ -324,11 +332,11 @@ function createRestoreDriver(backend: FakeBackend, show: (state: RestoreState) =
 const USB_EXPORT_TOTAL_MS = 4000;
 
 /**
- * Writes the tutorial's export step by step, sending the `usb-export-progress` events the real
+ * Works through an export step by step, sending the `usb-export-progress` events the real
  * backend sends, and answers `export_to_usb` when the stick holds the playlists.
  */
 function createUsbExportDriver(events: ReturnType<typeof createEventBus>) {
-	const work = async (run: UsbExportRun) => {
+	const work = async (run: TimedUsbExport) => {
 		const steps = exportSteps(run.outputs);
 		const stepMs = USB_EXPORT_TOTAL_MS / steps.length;
 		const report = (
@@ -352,11 +360,9 @@ function createUsbExportDriver(events: ReturnType<typeof createEventBus>) {
 		return run.finish();
 	};
 	return {
-		/** Answers `export_to_usb` over time; `null` for any other command, and outside the tutorial. */
-		answer: (backend: FakeBackend, command: string, args: Record<string, unknown>) => {
-			const run = command === "export_to_usb" ? backend.usbExportRun(args) : null;
-			return run === null ? null : work(run);
-		},
+		/** Answers `export_to_usb` over time; `null` for any other command. */
+		answer: (backend: FakeBackend, command: string, args: Record<string, unknown>) =>
+			command === "export_to_usb" ? work(backend.usbExportRun(args)) : null,
 	};
 }
 
@@ -368,6 +374,9 @@ function madeUpDevice(): "iphone" | "computer" {
 	const asked = new URLSearchParams(window.location.search).get("device");
 	return /iPhone/.test(navigator.userAgent) || asked === "iphone" ? "iphone" : "computer";
 }
+
+/** What the phone itself does for how the app looks and feels, whatever library is in it. */
+const ASKED_OF_THE_PHONE = new Set(["phone_page_shown", "phone_haptic", "phone_set_theme"]);
 
 /**
  * Runs the app on the fake backend: from the scenario the harness chose, or the tutorial's
@@ -419,6 +428,10 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 	const afterAnswer = (command: string, payload: object) => {
 		backupDriver.after(command, payload);
 		restoreDriver.after(command);
+		if (command === "libsync_sync_now") {
+			const { last } = backend.run("libsync_status", {}).result as LibrarySyncStatus;
+			setTimeout(() => void events.emit("libsync-synced", last), LIBRARY_SYNC_MS);
+		}
 		if (command === "sync_rescan") {
 			void events.emit("sync-scan", null);
 		}
@@ -446,7 +459,11 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 		return answered.result;
 	};
 	const fakeBackend: Backend = {
-		invoke: answer,
+		// On the iOS Simulator (`bun run ios:sim --made-up`) the phone under the page is a real one.
+		invoke: (command, args) =>
+			isTauri() && ASKED_OF_THE_PHONE.has(command)
+				? tauriInvoke(command, args)
+				: answer(command, args),
 		listen: events.listen,
 		convertFileSrc: (path, protocol = "asset") => fileUrl(backend, path, protocol),
 	};

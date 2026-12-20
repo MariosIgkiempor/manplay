@@ -208,7 +208,6 @@ function useReviewView() {
 const MODES: {
 	mode: SyncMode;
 	label: string;
-	hint: string;
 	icon: ReactNode;
 	/** The button's colour while chosen; the icon keeps it while not. */
 	on: string;
@@ -217,7 +216,6 @@ const MODES: {
 	{
 		mode: "both",
 		label: "Both ways",
-		hint: "Tick what goes out and what comes in.",
 		icon: <ArrowUpDown />,
 		on: "border-foreground/30 bg-foreground/10 text-foreground",
 		tint: "[&_svg]:text-foreground",
@@ -225,7 +223,6 @@ const MODES: {
 	{
 		mode: "push",
 		label: "Push only",
-		hint: "Tick only what this device sends.",
 		icon: <ArrowUp />,
 		on: "border-primary/50 bg-primary/15 text-primary",
 		tint: "[&_svg]:text-primary",
@@ -233,7 +230,6 @@ const MODES: {
 	{
 		mode: "pull",
 		label: "Pull only",
-		hint: "Tick only what comes into your library.",
 		icon: <ArrowDown />,
 		on: "border-success/50 bg-success/15 text-success",
 		tint: "[&_svg]:text-success",
@@ -268,7 +264,7 @@ function ReviewOptions({
 							size="sm"
 							variant="outline"
 							aria-pressed={chosen}
-							data-hint={`${m.hint} Starts your choices again.`}
+							data-hint="Starts your choices again"
 							onClick={() => onMode(m.mode)}
 							className={cn(chosen ? m.on : "text-muted-foreground", !chosen && m.tint)}
 						>
@@ -833,7 +829,6 @@ function Gather({
 	const destinations: OutcomeDestination[] = targets.map((t) => ({
 		targetId: t.plan.targetId,
 		name: shortName(t.plan),
-		sharesLibrary: libraryIds.includes(t.plan.targetId),
 		controls: controlsFor(t.plan.targetId),
 		notice: <TargetNotice t={t} />,
 		foot: <TargetFoot t={t} ignore={ignore} />,
@@ -930,22 +925,13 @@ const showsUpToDate = (phase: Phase, newer: boolean, targets: readonly Row[]) =>
 			t.pullError === null,
 	);
 
-function upToDateWords(targets: readonly Row[]): { title: string; matches: string } {
-	const matching = targets.reduce((n, t) => n + t.plan.inSync, 0);
+function upToDateTitle(targets: readonly Row[]): string {
 	const only = targets.length === 1 ? targets[0] : undefined;
-	const where = only ? only.plan.name : `${targets.length} folders`;
-	return {
-		title: only ? `${where} is up to date` : "Everything is up to date",
-		matches:
-			matching > 0
-				? `All ${count(matching)} songs match ${where}.`
-				: `Nothing to sync with ${where}.`,
-	};
+	return only ? `${only.plan.name} is up to date` : "Everything is up to date";
 }
 
 /**
- * Nothing to send, bring or settle anywhere: one calm line on how much matches and when it was
- * checked, with Refresh. Destinations sharing library data still offer to exchange it. On the
+ * Nothing to send, bring or settle anywhere: one calm line on when it was checked, with Refresh. Destinations sharing library data still offer to exchange it. On the
  * Remote Library it also stands for "nothing needs you", with what syncs on its own (`rest`).
  */
 function UpToDate({
@@ -969,9 +955,7 @@ function UpToDate({
 	onSyncLibrary: () => void;
 	onClose: (() => void) | undefined;
 }) {
-	const held = targets.reduce((n, t) => n + t.plan.held.length, 0);
 	const going = rest && restText(rest.onTheirOwn, rest.paused);
-	const upToDate = upToDateWords(targets);
 	return (
 		<SyncShell
 			variant={variant}
@@ -995,7 +979,7 @@ function UpToDate({
 			<div className="px-[var(--diff-inset)] py-6">
 				<EmptyState
 					kind="done"
-					title={going ? "Nothing needs you" : upToDate.title}
+					title={going ? "Nothing needs you" : upToDateTitle(targets)}
 					action={
 						<div className="flex gap-2">
 							{going && (
@@ -1009,8 +993,7 @@ function UpToDate({
 						</div>
 					}
 				>
-					{going ?? upToDate.matches} Checked {timeAgo(scannedAt)}.
-					{held > 0 && ` ${count(held)} removed songs are kept there for 7 days.`}
+					{going} Checked {timeAgo(scannedAt)}.
 				</EmptyState>
 			</div>
 		</SyncShell>

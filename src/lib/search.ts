@@ -1,4 +1,5 @@
 import type { Playlist, Tag, Track } from "#/lib/api.ts";
+import { foldText } from "#/lib/compare-text.ts";
 import { splitNames } from "#/lib/names.ts";
 import { type TagReach, trackHasTag } from "#/lib/tag-tree.ts";
 
@@ -76,14 +77,14 @@ export function filterTracks(
 	members: PlaylistMembers,
 	onDevice: OnDeviceIds,
 ): Track[] {
-	const q = text.trim().toLowerCase();
+	const q = foldText(text.trim());
 	const byKind = new Map<PillGroup, Pill[]>();
 	for (const p of pills) {
 		const group = pillGroup(p.kind);
 		byKind.set(group, [...(byKind.get(group) ?? []), p]);
 	}
 	return tracks.filter((t) => {
-		if (q !== "" && !`${t.title} ${t.artist} ${t.album}`.toLowerCase().includes(q)) {
+		if (q !== "" && !foldText(`${t.title} ${t.artist} ${t.album}`).includes(q)) {
 			return false;
 		}
 		return [...byKind.values()].every((group) =>
@@ -119,9 +120,9 @@ export function suggest(
 	picked: readonly Pill[],
 	onDevice: OnDeviceIds,
 ): SuggestionGroup[] {
-	const q = query.trim().toLowerCase();
+	const q = foldText(query.trim());
 	const taken = new Set(picked.map(pillKey));
-	const has = (s: string) => q === "" || s.toLowerCase().includes(q);
+	const has = (s: string) => q === "" || foldText(s).includes(q);
 	const fresh = (s: Suggestion) => !taken.has(pillKey(s.pill));
 
 	const artists = new Map<string, number>();

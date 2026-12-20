@@ -25,7 +25,7 @@ export function StatusIcon({
 	icon: ReactNode;
 	label: string;
 	/** One line on what it means. */
-	detail?: string;
+	detail?: string | undefined;
 	/** A short figure after the icon, said in full by `label`. */
 	value?: ReactNode;
 	tone?: "muted" | "primary" | "warning" | "success";

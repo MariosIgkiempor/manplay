@@ -199,7 +199,7 @@ describe("describeEdit", () => {
 				value: { start: 1, name: "", color: "#e62828" },
 				previous: { start: 1, name: "", color: "#28e214" },
 			}),
-			{ label: "Changed the colour of hot cue A", from: null, to: null, tone: "change" },
+			{ label: "Changed the color of hot cue A", from: null, to: null, tone: "change" },
 		],
 		[
 			"a start cue moved",
@@ -397,7 +397,7 @@ describe("describeInBlock", () => {
 describe("analysis flags", () => {
 	it.each([
 		["bpm_hand", true, "Set the BPM by hand"],
-		["bpm_hand", false, "BPM back to the analysed one"],
+		["bpm_hand", false, "BPM back to the analyzed one"],
 		["grid_edited", true, "Edited the beat grid"],
 	])("words %s turned %s", (field, value, label) => {
 		const said = describeEdit(entry({ kind: "analysis", field, value }));

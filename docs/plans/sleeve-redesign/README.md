@@ -45,10 +45,13 @@ buttons, the rest in the `⋯` menu.
 ## Inside the well
 
 - **Groups** are full-width. On a wide page a group is a two-column spec sheet: a label
-  column (side number, name in the wide face, one line on what it is for) and its rows. On a
-  narrow page the label sits above the rows.
-- **Side numbers.** Groups and playlist songs are numbered like the sides of a record: A1 to
-  A4, then B1 to B4. Lists that are not an order (the library's songs) use plain numbers.
+  column (its name in the wide face) and its rows. On a narrow page the label sits above the
+  rows.
+- **Text earns its place.** Titles, rows and controls explain themselves. Text under them says
+  only what a person cannot see and would act wrongly without: what is deleted, overwritten,
+  shared or sent, what is required, an error and its fix, or a status to act on. A group whose
+  name repeats the page's title or its rows takes `titleHidden`.
+- **Numbers.** Songs in an order (a playlist, the queue) count 1, 2, 3. Groups have no numbers.
 - **Figures** (BPM, key, counts, sizes, times) are in the mono face.
 - **Keys** are chips coloured by their place on the Camelot wheel, one hue per number. The
   B (major) keys are 12° further round than the A keys.
@@ -126,11 +129,11 @@ report.
   cover on that record.
 - `Group` (`src/components/screen.tsx`) is a full-width spec-sheet group in the well. Its props
   are `title`, `description`, `action`, `count`, `icon`, `titleHidden` and `rowsClassName`. On a
-  wide well the label is a column on the left with its side number. On a narrow one it sits
-  above the rows. Groups are numbered A1, A2 and on, in the order they are on the screen,
-  without any prop. A group without a title gives its rows the whole width.
-- `FieldRow` (`src/components/screen.tsx`) is one setting in a group: the name and a sentence on
-  the left, the control on the right.
+  wide well the label is a column on the left. On a narrow one it sits above the rows. A group
+  without a title in view gives its rows the whole width, and `titleHidden` keeps the name for
+  screen readers.
+- `FieldRow` (`src/components/screen.tsx`) is one setting in a group: the name on the left,
+  the control on the right. `description` is for what the name cannot tell.
 - Tokens in `src/lib/page-layout.ts`. `PAGE_SIDES` is the sides of content in the well, which
   line up with the header and the rows. `PAGE_BODY` pads content that is not rows, such as a
   grid of covers. `ROWS` splits rows by hairlines. Every row in a well takes `PAGE_SIDES`, never a
@@ -152,7 +155,7 @@ report.
   and an orange underline. With `compact`, the icons stand in for the words on a narrow page.
 - Type in `src/lib/type-scale.ts`: `screenTitle`, `groupTitle`, `eyebrow`, the mono small
   capitals over lists of places, a chart or a sleeve, and `figureCaption`, the smaller small
-  capitals under the deck's figures. A row's name is `text-sm` and its sentence `text-xs`.
+  capitals under the deck's figures. A row's name is `text-sm` and text under it `text-xs`.
 
 ### Records and figures
 
@@ -164,8 +167,7 @@ report.
   `className` for its size. Children are drawn on the label.
 - `KeyChip` (`src/components/vinyl/key-chip.tsx`) shows a key in rekordbox spelling as its
   Camelot code on a chip in the wheel's colour, with the key's name as the hover text.
-- `SideNumber` (`src/components/vinyl/side-number.tsx`) and `sideNumber(index)` number an order
-  of songs. Lists that are not an order use plain numbers.
+- `PlaceNumber` (`src/components/place-number.tsx`) is a song's place in an order.
 - `Figure` (`src/components/vinyl/figure.tsx`) and the `FIGURE` class set a figure in the mono
   face.
 - `backupRecord(statuses)` (`src/lib/backup-status.ts`) gives a Backup's header, or the header

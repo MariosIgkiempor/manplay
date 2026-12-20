@@ -1,6 +1,7 @@
 import { type ReactNode, useContext } from "react";
 import { createPortal } from "react-dom";
 import { FrameFooterContext } from "#/context/frame-footer.ts";
+import { PHONE_CONTROLS } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** A form's name on the frame's lip above its well, with a line on what it acts on. */
@@ -61,13 +62,16 @@ export function FormFooter({
 				<div
 					className={cn(
 						"min-w-40 flex-1 truncate pl-1 text-sm tabular-nums",
-						warn ? "text-destructive" : "text-muted-foreground",
+						// A phone has no hover to read the rest of a problem by.
+						warn ? "text-destructive max-sm:whitespace-normal" : "text-muted-foreground",
 					)}
 				>
 					{status}
 				</div>
 			)}
-			{children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
+			{children && (
+				<div className={cn("flex shrink-0 items-center gap-2", PHONE_CONTROLS)}>{children}</div>
+			)}
 		</div>
 	);
 	return slot ? createPortal(row, slot) : row;

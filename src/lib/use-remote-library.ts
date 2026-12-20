@@ -1,3 +1,4 @@
+import { useSubtagClashCount } from "#/components/subtag-clashes.tsx";
 import { useJobs } from "#/context/jobs-context.ts";
 import type { LibraryHome, SyncTarget } from "#/lib/api.ts";
 import { syncJobId } from "#/lib/jobs.ts";
@@ -6,13 +7,19 @@ import {
 	type LibraryPlace,
 	useClashes,
 	useDevice,
+	useDifferingCues,
 	useFileRemovals,
 	useLibraryHome,
 	useLibrarySyncStatus,
 	useSyncScans,
 	useSyncTargets,
 } from "#/lib/queries.ts";
-import { type RemoteFacts, type RemoteState, remoteState } from "#/lib/remote-library.ts";
+import {
+	needsYouCount,
+	type RemoteFacts,
+	type RemoteState,
+	remoteState,
+} from "#/lib/remote-library.ts";
 import { destinationStatus } from "#/lib/sync-status.ts";
 
 /** The Remote Library this device is in. */
@@ -43,6 +50,20 @@ export function useRemoteLibrary(): JoinedLibrary | null | undefined {
 /** How the Remote Library stands now. Only means something inside one. */
 export function useRemoteState(): RemoteState {
 	return remoteState(useRemoteFacts());
+}
+
+/**
+ * How many things wait for an answer, as the phone counts them: the library's and the songs' own.
+ * Undefined until all of them are read, so the count never climbs while it is looked at.
+ */
+export function useWaitingCount(): number | undefined {
+	const needsYou = needsYouCount(useRemoteFacts());
+	const differingCues = useDifferingCues().data?.length;
+	const subtagClashes = useSubtagClashCount();
+	const reads = [useLibrarySyncStatus(), useFileRemovals(), useClashes()];
+	return differingCues === undefined || reads.some((read) => read.data === undefined)
+		? undefined
+		: needsYou + differingCues + subtagClashes;
 }
 
 /** Everything known of the Remote Library this device is in, as `remoteState` reads it. */

@@ -1,17 +1,23 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ListChecks } from "lucide-react";
 import { type ComponentProps, useMemo, useState } from "react";
+import type { HeaderMenuEntry } from "#/components/header-menu.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { SortMenu } from "#/components/sort-menu.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { TrackList } from "#/components/track-list.tsx";
 import { PanelBarActions, useHasPanelBar } from "#/context/panel-bar.tsx";
+import { usePhoneNav } from "#/context/phone-nav.ts";
 import { useUndo } from "#/context/undo-context.ts";
 import { type Track, untagTrack } from "#/lib/api.ts";
+import { startChoosing, useChoice } from "#/lib/choosing-songs.ts";
 import { holdingSongs } from "#/lib/destination-role.ts";
 import { duration } from "#/lib/format.ts";
 import { useSyncTargets } from "#/lib/queries.ts";
+import { useScreenState } from "#/lib/screen-memory.ts";
 import { type ListSort, type SongSort, songSortOptions, sortSongs } from "#/lib/sorting.ts";
 import { undoUntag } from "#/lib/undo-entries.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useTrackEdit } from "#/lib/use-track-edit.ts";
 import { useTrackSelection } from "#/lib/use-track-selection.ts";
 
@@ -30,7 +36,8 @@ type ListProps = Omit<
 
 /** A song list's sort, kept by a page that shows the sort menu in its header, and the songs in it. */
 export function useSongSort(songs: readonly Track[], listOrder?: string) {
-	const [sort, setSort] = useState<ListSort<SongSort>>(
+	const [sort, setSort] = useScreenState<ListSort<SongSort>>(
+		"song-sort",
 		listOrder ? { key: "list", desc: false } : { key: "title", desc: false },
 	);
 	// The page's Play plays the songs in the order the list shows them.
@@ -52,6 +59,24 @@ export function HeaderSongSort({
 	return <SortMenu options={sort.options} value={sort.sort} onChange={sort.setSort} segment />;
 }
 
+/** The row of a page's `⋯` that starts choosing its songs on a phone; none without songs. */
+export function useChooseSongsEntry(songs: number): HeaderMenuEntry {
+	const phone = usePhoneLayout();
+	const tab = usePhoneNav()?.tab ?? null;
+	const choosing = useChoice(tab) !== null;
+	return (
+		phone &&
+		tab !== null &&
+		songs > 0 &&
+		!choosing && {
+			label: "Select songs",
+			alone: "Select",
+			icon: <ListChecks />,
+			onSelect: () => startChoosing(tab),
+		}
+	);
+}
+
 /**
  * Track list with click / shift-click / cmd-click selection, a sort menu, and in-place editing of
  * title, BPM and key.
@@ -65,7 +90,8 @@ export function SelectableTrackList({
 	...rest
 }: ListProps) {
 	const queryClient = useQueryClient();
-	const [ownSort, setOwnSort] = useState<ListSort<SongSort>>(
+	const [ownSort, setOwnSort] = useScreenState<ListSort<SongSort>>(
+		"list-sort",
 		listOrder ? { key: "list", desc: false } : { key: "title", desc: false },
 	);
 	const sort = givenSort ?? ownSort;
@@ -93,7 +119,7 @@ export function SelectableTrackList({
 	const totalSeconds = tracks.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
 
 	return (
-		<div className="space-y-3">
+		<div data-song-list="" className="space-y-3">
 			{untag.isError && <ErrorLine>{String(untag.error)}</ErrorLine>}
 			{editError && <ErrorLine>Could not save: {editError}</ErrorLine>}
 			{/* In the side panel the sort goes in its top bar, so the list starts under the tabs. */}

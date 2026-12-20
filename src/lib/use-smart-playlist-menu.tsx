@@ -1,0 +1,136 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { FileOutput, PencilLine, Play, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
+import type { Shareable } from "#/components/item-sharing.tsx";
+import type { MenuEntry } from "#/components/menu.tsx";
+import { useRowMatch } from "#/components/sidebar-row.ts";
+import { Fact, Facts } from "#/components/ui/facts.tsx";
+import { useLeavePage } from "#/context/phone-nav.ts";
+import { usePlayer } from "#/context/player-context.ts";
+import { useSayFailed } from "#/context/undo-context.ts";
+import { useActionState } from "#/lib/action-state.ts";
+import {
+	deleteSmartPlaylist,
+	type SmartListing,
+	saveSmartPlaylist,
+	smartPlaylistPreview,
+	type Track,
+} from "#/lib/api.ts";
+import { exportNameMenuLabel } from "#/lib/export-name.ts";
+import { askPageEdit } from "#/lib/page-edit.ts";
+import { useItemSharing } from "#/lib/use-item-sharing.tsx";
+import { SMART_KEY, useSmartPlaylists } from "#/lib/use-smart.ts";
+
+export const shareableSmart = (p: SmartListing): Shareable => ({
+	kind: "smart_playlist",
+	id: p.id,
+	name: p.name,
+	scope: p.scope ?? "shared",
+});
+
+/**
+ * The smart playlists and what can be done to each, for every list of them: the sidebar and the
+ * phone's Playlists tab. With `onRename` the menu also plays and renames, as a list whose rows
+ * have no page beside them needs. Render `dialogs` once.
+ */
+export function useSmartPlaylistMenu({ onRename }: { onRename?: (p: SmartListing) => void } = {}) {
+	const queryClient = useQueryClient();
+	const navigate = useNavigate();
+	const player = usePlayer();
+	const matchRoute = useRowMatch();
+	const leavePage = useLeavePage();
+	const list = useSmartPlaylists();
+	const sharing = useItemSharing();
+	const [deleting, setDeleting] = useState<SmartListing | null>(null);
+	const open = matchRoute({ to: "/smart/$id" });
+	const openId = open ? Number(open.id) : null;
+	const refresh = () => queryClient.invalidateQueries({ queryKey: SMART_KEY });
+	const sayFailed = useSayFailed();
+	const rename = useMutation({
+		mutationFn: ({ p, name }: { p: SmartListing; name: string }) =>
+			saveSmartPlaylist({ ...p, name }),
+		onError: sayFailed("Could not rename the smart playlist"),
+		onSettled: refresh,
+	});
+	const remove = useActionState((id: number) => deleteSmartPlaylist(id), {
+		removes: true,
+		onFailed: sayFailed("Could not delete the smart playlist"),
+		// Its open page leaves first, so what scrolls away is the playlist, not the page for a missing one.
+		onDone: async (_, id) => {
+			if (openId === id) {
+				await leavePage(() => navigate({ to: "/" }));
+			}
+			await refresh();
+		},
+	});
+	const play = async (p: SmartListing) => {
+		const { trackIds } = await queryClient.fetchQuery({
+			queryKey: ["smart-preview", p.rules],
+			queryFn: () => smartPlaylistPreview(p.rules),
+		});
+		const library = queryClient.getQueryData<readonly Track[]>(["tracks"]) ?? [];
+		const byId = new Map(library.map((t) => [t.id, t]));
+		player.play(
+			trackIds.flatMap((id) => byId.get(id) ?? []),
+			0,
+		);
+	};
+
+	const entries = (p: SmartListing): MenuEntry[] => [
+		onRename && { label: "Play", icon: <Play />, onSelect: () => void play(p) },
+		"separator",
+		onRename && { label: "Rename", icon: <PencilLine />, onSelect: () => onRename(p) },
+		{
+			label: exportNameMenuLabel(p.exportName),
+			icon: <FileOutput />,
+			onSelect: () => {
+				askPageEdit({ kind: "smart_playlist", id: p.id }, "export-name");
+				void navigate({ to: "/smart/$id", params: { id: String(p.id) } });
+			},
+		},
+		"separator",
+		...sharing.entries(shareableSmart(p)),
+		"separator",
+		{
+			label: "Delete…",
+			icon: <Trash2 />,
+			destructive: true,
+			onSelect: () => setDeleting(p),
+		},
+	];
+
+	return {
+		list,
+		openId,
+		entries,
+		rename: (p: SmartListing, name: string) => rename.mutate({ p, name }),
+		unhide: sharing.unhide,
+		error: rename.error ?? remove.error ?? sharing.error,
+		dialogs: (
+			<>
+				{sharing.dialogs}
+				{deleting && (
+					<ConfirmDialog
+						title={`Delete smart playlist “${deleting.name}”?`}
+						confirmLabel="Delete smart playlist"
+						destructive
+						onCancel={() => setDeleting(null)}
+						onConfirm={() => {
+							const { id } = deleting;
+							setDeleting(null);
+							void remove.start(id);
+						}}
+					>
+						<Facts label="Its rules go. The songs stay in your library, and drives keep it until their next export.">
+							<Fact tone="lost">Rules</Fact>
+							<Fact tone="kept">Songs</Fact>
+							<Fact tone="kept">On drives until next export</Fact>
+						</Facts>
+					</ConfirmDialog>
+				)}
+			</>
+		),
+	};
+}

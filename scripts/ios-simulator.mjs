@@ -1,7 +1,8 @@
-// Builds manplay for the iOS Simulator, installs it and opens it.
+// Builds dubpl8 for the iOS Simulator, installs it and opens it.
 //
 //   bun run ios:sim                       # build, install, open on the booted simulator
 //   bun run ios:sim --no-build            # install and open the last build again
+//   bun run ios:sim --made-up         # on the harness's made-up library: nothing to serve or join
 //   bun run ios:sim --device "iPhone 18 Pro"   # a simulator by name or UDID (booted if needed)
 //
 // The app is opened with MANPLAY_DAV_BASE (default http://127.0.0.1:8099, the made-up library
@@ -15,7 +16,7 @@ import { join, resolve } from "node:path";
 const REAL_LIBRARY_ADDRESS = "100.100.100.100:8080";
 const BUNDLE_ID = "app.dubpl8";
 const repoRoot = resolve(import.meta.dirname, "..");
-const appPath = join(repoRoot, "src-tauri/gen/apple/build/arm64-sim/manplay.app");
+const appPath = join(repoRoot, "src-tauri/gen/apple/build/arm64-sim/dubpl8.app");
 const davBase = process.env.MANPLAY_DAV_BASE ?? "http://127.0.0.1:8099";
 
 const log = (message) => process.stdout.write(`ios-simulator: ${message}\n`);
@@ -25,10 +26,11 @@ const fail = (message) => {
 };
 
 function parseArguments(argv) {
-	const options = { build: true, device: undefined };
+	const options = { build: true, madeUp: false, device: undefined };
 	for (let index = 0; index < argv.length; index += 1) {
 		const argument = argv[index];
 		if (argument === "--no-build") options.build = false;
+		else if (argument === "--made-up") options.madeUp = true;
 		else if (argument === "--device") options.device = argv[++index];
 		else fail(`unknown option ${argument}`);
 	}
@@ -84,14 +86,16 @@ async function warnIfLibraryUnreachable() {
 
 const options = parseArguments(process.argv.slice(2));
 const simulator = pickSimulator(options.device);
-await warnIfLibraryUnreachable();
+if (!options.madeUp) await warnIfLibraryUnreachable();
 
 if (options.build) {
 	log("building (the first build takes several minutes)");
-	run("bun", ["run", "tauri", "ios", "build", "--target", "aarch64-sim", "--ci"]);
+	const onFakeBackend = { build: { beforeBuildCommand: "bunx vite build --mode harness" } };
+	const config = options.madeUp ? ["--config", JSON.stringify(onFakeBackend)] : [];
+	run("bun", ["run", "tauri", "ios", "build", "--target", "aarch64-sim", "--ci", ...config]);
 }
 if (!existsSync(appPath)) fail(`no build at ${appPath}: run without --no-build`);
-if (readFileSync(join(appPath, "manplay")).includes(REAL_LIBRARY_ADDRESS)) {
+if (readFileSync(join(appPath, "dubpl8")).includes(REAL_LIBRARY_ADDRESS)) {
 	fail(
 		`this build's built-in address is the real library (${REAL_LIBRARY_ADDRESS}): point DEFAULT_BASE in src-tauri/src/webdav.rs at the made-up one and build again`,
 	);

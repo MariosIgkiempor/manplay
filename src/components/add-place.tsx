@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { AddR2, AddTailscale } from "#/components/add-destination.tsx";
+import { AddR2, AddTailscale, usePlaceDrafts } from "#/components/add-destination.tsx";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
 import { removeSyncTarget } from "#/lib/api.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
@@ -11,13 +11,9 @@ import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** The services a Remote Library or a Backup can be kept on. */
-export const SERVICES: Record<DestinationService, { brand: Brand; title: string; what: string }> = {
-	tailscale: {
-		brand: "tailscale",
-		title: "Tailscale folder",
-		what: "A folder shared from one of your machines",
-	},
-	r2: { brand: "cloudflare", title: "Cloudflare R2", what: "A bucket, or a folder in one" },
+export const SERVICES: Record<DestinationService, { brand: Brand; title: string }> = {
+	tailscale: { brand: "tailscale", title: "Tailscale folder" },
+	r2: { brand: "cloudflare", title: "Cloudflare R2" },
 };
 
 const SERVICE_TOUR: Partial<Record<DestinationService, TourTarget>> = {
@@ -34,7 +30,8 @@ export function PlaceOptionRow({
 }: {
 	mark: ReactNode;
 	title: string;
-	what: string;
+	/** What its name does not say, e.g. when it is the one to pick. */
+	what?: string;
 	tour?: TourTarget | undefined;
 	onPick: () => void;
 }) {
@@ -52,7 +49,7 @@ export function PlaceOptionRow({
 				{mark}
 				<span className="min-w-0 flex-1">
 					<span className="block truncate font-medium text-sm">{title}</span>
-					<span className="block truncate text-muted-foreground text-xs">{what}</span>
+					{what && <span className="block truncate text-muted-foreground text-xs">{what}</span>}
 				</span>
 				<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
 			</button>
@@ -72,13 +69,12 @@ export function PickService({
 		<ul className="divide-y divide-hairline">
 			{children}
 			{(Object.keys(SERVICES) as DestinationService[]).map((service) => {
-				const { brand, title, what } = SERVICES[service];
+				const { brand, title } = SERVICES[service];
 				return (
 					<PlaceOptionRow
 						key={service}
 						mark={<BrandIcon brand={brand} className="size-9" />}
 						title={title}
-						what={what}
 						tour={SERVICE_TOUR[service]}
 						onPick={() => onPick(service)}
 					/>
@@ -105,7 +101,12 @@ export function AddPlaceForm({
 }) {
 	const before = useSyncTargets().data ?? [];
 	const added = (id: number) => onAdded({ id, created: !before.some((t) => t.id === id) });
-	return service === "r2" ? <AddR2 onAdded={added} /> : <AddTailscale onAdded={added} />;
+	const drafts = usePlaceDrafts();
+	return service === "r2" ? (
+		<AddR2 draft={drafts.r2} onAdded={added} />
+	) : (
+		<AddTailscale draft={drafts.tailscale} onAdded={added} />
+	);
 }
 
 /**

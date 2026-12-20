@@ -2,6 +2,7 @@ import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import { ImagePlus } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type CoverAlbum, CoverCard } from "#/components/cover-card.tsx";
+import { FormSheet } from "#/components/phone/bottom-sheet.tsx";
 import { SaveState } from "#/components/save-state.tsx";
 import { PopoverPopup } from "#/components/ui/popup.tsx";
 import { BeatLoader } from "#/components/vinyl/states.tsx";
@@ -11,16 +12,16 @@ import { isPickOpen } from "#/lib/file-picker.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { useTagsSetCover } from "#/lib/queries.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
-import { useTouch } from "#/lib/use-phone-layout.ts";
+import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** The card's side, in pixels: `size-60`. */
 const COVER_CARD_PX = 240;
 
 /**
- * Cover art you can replace. Click it and it grows into a card with the cover large and two
- * buttons on it: upload a picture, or download one found online. ⌘V with a picture copied
- * replaces the cover straight away; the status bar says "Saving…", then "Saved".
+ * Cover art you can replace. Click it and it grows into a card, or on a phone a sheet rises, with
+ * the cover large and two buttons on it: upload a picture, or download one found online. ⌘V with a
+ * picture copied replaces the cover straight away; the status bar says "Saving…", then "Saved".
  */
 export function CoverPicker({
 	paths,
@@ -103,8 +104,9 @@ export function CoverPicker({
 	const busy = setCover.isPending;
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const touch = useTouch();
+	const phone = usePhoneLayout();
 	// The middle of the cover, read on every placement, so the card can open centred on it. On a
-	// phone, where the cover sits at the top of the screen, the card starts level with the cover.
+	// touch screen, where the cover sits at the top, the card starts level with the cover.
 	const centre = {
 		getBoundingClientRect: () => {
 			const rect = triggerRef.current?.getBoundingClientRect() ?? new DOMRect();
@@ -113,67 +115,78 @@ export function CoverPicker({
 			return new DOMRect(rect.x + rect.width / 2, y, 0, 0);
 		},
 	};
+	const close = () => {
+		setOpen(false);
+		setPasted(null);
+	};
+	const card = <CoverCard paths={paths} name={name} album={album} pasted={pasted} onDone={close} />;
+	const trigger = {
+		ref: triggerRef,
+		...tourTarget("song-cover"),
+		"aria-label": `Change the cover of ${name}`,
+		"data-hint": error ?? `Click to change the cover, or paste one (${keyLabel("⌘V")})`,
+		disabled: busy,
+		className: cn(
+			"group/cover relative block size-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+			error && "ring-2 ring-destructive",
+			className,
+		),
+		children: (
+			<>
+				{children}
+				<span
+					className={cn(
+						"absolute inset-0 flex items-center justify-center rounded-lg bg-black/50 text-white transition-opacity [&_svg]:size-1/4 [&_svg]:max-w-8",
+						busy
+							? "opacity-100"
+							: "opacity-0 group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100",
+					)}
+				>
+					{busy ? <BeatLoader /> : <ImagePlus />}
+				</span>
+			</>
+		),
+	};
 	return (
 		<>
 			<SaveState status={busy ? "saving" : error ? "error" : "saved"} error={error} />
-			<Popover
-				open={open}
-				// A click in the file picker is a click outside the card, and must not close it.
-				onOpenChange={(next) => {
-					if (next || !isPickOpen()) {
-						setOpen(next);
-					}
-					if (!next) {
-						setPasted(null);
-					}
-				}}
-			>
-				<PopoverTrigger
-					ref={triggerRef}
-					{...tourTarget("song-cover")}
-					aria-label={`Change the cover of ${name}`}
-					data-hint={error ?? `Click to change the cover, or paste one (${keyLabel("⌘V")})`}
-					disabled={busy}
-					className={cn(
-						"group/cover relative block size-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-						error && "ring-2 ring-destructive",
-						className,
-					)}
-				>
-					{children}
-					<span
-						className={cn(
-							"absolute inset-0 flex items-center justify-center rounded-lg bg-black/50 text-white transition-opacity [&_svg]:size-1/4 [&_svg]:max-w-8",
-							busy
-								? "opacity-100"
-								: "opacity-0 group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100",
-						)}
-					>
-						{busy ? <BeatLoader /> : <ImagePlus />}
-					</span>
-				</PopoverTrigger>
-				{/* Centred on the cover and grown out from its middle, so the cover itself seems to grow. */}
-				<PopoverPopup
-					side="bottom"
-					align="center"
-					anchor={centre}
-					sideOffset={-COVER_CARD_PX / 2}
-					collisionPadding={12}
-					aria-label={`Change the cover of ${name}`}
-					className="size-60 max-w-[calc(100vw-2rem)] origin-center overflow-hidden rounded-xl bg-muted shadow-2xl outline-none ring-1 ring-foreground/15 transition-[scale,opacity] motion-pop data-[ending-style]:motion-leave data-[ending-style]:scale-[0.4] data-[starting-style]:scale-[0.4] data-[ending-style]:opacity-0 data-[starting-style]:opacity-0 motion-reduce:transition-none"
-				>
-					<CoverCard
-						paths={paths}
-						name={name}
-						album={album}
-						pasted={pasted}
-						onDone={() => {
-							setOpen(false);
+			{phone ? (
+				<>
+					<button type="button" {...trigger} onClick={() => setOpen(true)} />
+					<FormSheet open={open} title="Cover" onClose={close}>
+						<div className="mx-auto aspect-square w-full max-w-80 overflow-hidden rounded-xl bg-muted">
+							{card}
+						</div>
+					</FormSheet>
+				</>
+			) : (
+				<Popover
+					open={open}
+					// A click in the file picker is a click outside the card, and must not close it.
+					onOpenChange={(next) => {
+						if (next || !isPickOpen()) {
+							setOpen(next);
+						}
+						if (!next) {
 							setPasted(null);
-						}}
-					/>
-				</PopoverPopup>
-			</Popover>
+						}
+					}}
+				>
+					<PopoverTrigger {...trigger} />
+					{/* Centred on the cover and grown out from its middle, so the cover itself seems to grow. */}
+					<PopoverPopup
+						side="bottom"
+						align="center"
+						anchor={centre}
+						sideOffset={-COVER_CARD_PX / 2}
+						collisionPadding={12}
+						aria-label={`Change the cover of ${name}`}
+						className="size-60 max-w-[calc(100vw-2rem)] origin-center overflow-hidden rounded-xl bg-muted shadow-2xl outline-none ring-1 ring-foreground/15 transition-[scale,opacity] motion-pop data-[ending-style]:motion-leave data-[ending-style]:scale-[0.4] data-[starting-style]:scale-[0.4] data-[ending-style]:opacity-0 data-[starting-style]:opacity-0 motion-reduce:transition-none"
+					>
+						{card}
+					</PopoverPopup>
+				</Popover>
+			)}
 		</>
 	);
 }

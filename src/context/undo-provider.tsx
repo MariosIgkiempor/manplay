@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { UndoContext, type UndoEntry } from "#/context/undo-context.ts";
 import { useExitGhost } from "#/lib/exit-ghost.ts";
+import { inPhoneLayout } from "#/lib/use-phone-layout.ts";
 import { isShortcut } from "#/lib/use-shortcuts.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -36,6 +37,8 @@ function ToastNote({ toast }: { toast: Toast }) {
 			ref={leave}
 			className={cn(
 				"fixed bottom-20 left-1/2 z-50 max-w-lg -translate-x-1/2 animate-in rounded-md border bg-popover px-3 py-2 text-sm shadow-md fade-in-0 slide-in-from-bottom-2 motion-pop motion-reduce:animate-none",
+				// Over a phone's sheets, and its tabs, small player and Undo card, or its keyboard.
+				"max-sm:z-[70] max-sm:bottom-[calc(max(env(safe-area-inset-bottom)+3.25rem+var(--phone-float,0px),var(--keyboard,0px))+0.5rem)] max-sm:w-max max-sm:max-w-[calc(100vw-2rem)]",
 				toast.error && "text-destructive",
 			)}
 		>
@@ -110,7 +113,14 @@ export function UndoProvider({ children }: { children: ReactNode }) {
 		return () => window.removeEventListener("keydown", onKey);
 	}, [undo]);
 
-	const note = useCallback((text: string) => showToast(text, false), [showToast]);
+	const note = useCallback(
+		(text: string, about?: { undoable?: boolean; failed?: boolean }) => {
+			if (!(about?.undoable && inPhoneLayout())) {
+				showToast(text, about?.failed ?? false);
+			}
+		},
+		[showToast],
+	);
 
 	const api = useMemo(
 		() => ({ record, undo, canUndo: label !== null, label, recorded, note }),

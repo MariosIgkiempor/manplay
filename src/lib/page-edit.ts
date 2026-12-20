@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
 import type { ItemKind } from "#/lib/api.ts";
 
-/** What a sidebar menu can ask an item's page to start editing. */
-export type PageEdit = "icon" | "export-name";
+/** What can be asked of an item's page: to start editing this part of it. */
+export type PageEdit = "icon" | "export-name" | "rules";
 
-/** The item a page shows, as the sidebar knows it. */
+/** The item a page shows. */
 export interface PageItem {
 	kind: ItemKind;
 	id: number;

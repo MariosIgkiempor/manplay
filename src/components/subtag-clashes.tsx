@@ -39,12 +39,17 @@ function useClashes(): { clashes: OneOfClash[]; byId: ReadonlyMap<number, Track>
 	);
 }
 
+/** How many songs hold more than one subtag of a tag that takes one per song. */
+export function useSubtagClashCount(): number {
+	return clashingSongs(useClashes().clashes);
+}
+
 /**
  * Status bar notice: songs holding more than one subtag of a tag that takes one per song. Hidden
  * when none do.
  */
 export function SubtagClashesIndicator({ onClick }: { onClick: () => void }) {
-	const songs = clashingSongs(useClashes().clashes);
+	const songs = useSubtagClashCount();
 	if (songs === 0) {
 		return null;
 	}
@@ -76,7 +81,11 @@ function useKeepBranch() {
 			);
 			return takenOff;
 		})
-			.then((takenOff) => note(`Kept ${branch.label} on “${track.title}”${takenOffText(takenOff)}`))
+			.then((takenOff) =>
+				note(`Kept ${branch.label} on “${track.title}”${takenOffText(takenOff)}`, {
+					undoable: true,
+				}),
+			)
 			.catch(setError);
 	};
 	return { keep, error };
@@ -105,6 +114,7 @@ function ClashRow({
 						key={branch.keep}
 						type="button"
 						size="xs"
+						className="max-sm:h-11 max-sm:text-sm"
 						variant="outline"
 						data-hint={`Keep ${branch.label}; the other subtags of ${clash.group} come off`}
 						onClick={() => onKeep(track, branch)}
@@ -137,9 +147,7 @@ export function SubtagClashesPanel() {
 		<>
 			<PanelBarTitle>Subtag clashes</PanelBarTitle>
 			{clashes.length === 0 ? (
-				<ProblemsCleared title="No clashes">
-					Every song holds one subtag of each tag that takes one per song.
-				</ProblemsCleared>
+				<ProblemsCleared title="No clashes" />
 			) : (
 				<div className="space-y-4">
 					<PanelIntro>

@@ -6,7 +6,7 @@ import { TagSubmenu } from "#/components/tag-submenu.tsx";
 import { ContextMenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
 import { TrackOrderContext } from "#/context/track-order.ts";
 import { popup } from "#/lib/menu-styles.ts";
-import { openSongSheet } from "#/lib/phone-song-sheet.ts";
+import { openHeldMenu } from "#/lib/phone-menu.ts";
 import { type TrackMenu, useTrackMenuEntries } from "#/lib/track-menu.tsx";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 
@@ -27,11 +27,11 @@ export function AddToPlaylistMenu({ children, ...menu }: Props) {
 	const order = useContext(TrackOrderContext);
 	return (
 		<MenuRoot
-			// On a phone a long press or the row's button opens the song sheet instead.
+			// On a phone a long press or the row's button opens the menu sheet instead.
 			{...(phone ? { open: false } : {})}
-			onOpenChange={(next) => {
+			onOpenChange={(next, details) => {
 				if (next && phone) {
-					openSongSheet({ ...menu, order });
+					openHeldMenu({ kind: "songs", menu: { ...menu, order } }, details);
 				} else if (next) {
 					setOpened(true);
 				}

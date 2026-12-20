@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Archive, ArchiveRestore, FolderSync, Plus, Radio, Trash2 } from "lucide-react";
-import { BackupMark, BackupNowButton, OneWayFacts } from "#/components/backup-view.tsx";
+import { Archive, ArchiveRestore, FolderSync, Plus, Trash2 } from "lucide-react";
+import { BackupMark, BackupNowButton } from "#/components/backup-view.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { PlaceFill, PlaceRow, type PlaceRowProps } from "#/components/place-row.tsx";
@@ -12,7 +12,7 @@ import { type SyncTarget, tailscaleStatus, targetShortName } from "#/lib/api.ts"
 import { backupRecord, backupStanding } from "#/lib/backup-status.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
-import { useBackup, useBackups, useDevice, useSyncTargets, useTracks } from "#/lib/queries.ts";
+import { useBackup, useBackups, useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
 
 const plural = (n: number, one: string, many: string) =>
@@ -129,10 +129,7 @@ function NoBackups() {
 					</Button>
 				</div>
 			}
-		>
-			A private copy of your songs, playlists and tags, kept up to date on its own. It never changes
-			your library.
-		</EmptyState>
+		/>
 	);
 }
 
@@ -155,7 +152,7 @@ function BackupList() {
 						{list.length === 0 ? (
 							<NoBackups />
 						) : (
-							<Group title="On this device" description={<OneWayFacts />}>
+							<Group title="On this device" titleHidden>
 								<div {...LIST_GROUP} className="divide-y divide-hairline">
 									{list.map((target) => {
 										const Row = target.role === null ? UndecidedRow : BackupRow;
@@ -181,23 +178,12 @@ function BackupList() {
 
 export function BackupsPage() {
 	const navigate = useNavigate();
-	const { songs } = useDevice();
 	const targets = useSyncTargets().data;
 	const any = targets?.some((t) => t.role !== "remoteLibrary") ?? false;
 	const backups = new Set(targets?.filter((t) => t.role === "backup").map((t) => t.id));
 	const statuses = (useBackups().data ?? [])
 		.filter((view) => backups.has(view.targetId))
 		.map((view) => view.status);
-	if (songs === "streamed") {
-		return (
-			<Page title="Backups">
-				<EmptyState icon={<Radio />} title="Backups are made on a computer">
-					This device streams its songs, so it has no files to copy. Back up the computer that holds
-					them.
-				</EmptyState>
-			</Page>
-		);
-	}
 	return (
 		<Page
 			title="Backups"

@@ -1,11 +1,21 @@
-import { ArrowLeft, Play, X } from "lucide-react";
-import type { ReactNode } from "react";
-import { PageHeader } from "#/components/page-header.tsx";
+import { ArrowLeft, Ellipsis, Play, X } from "lucide-react";
+import { type ReactNode, useContext } from "react";
+import { createPortal } from "react-dom";
+import { PageHeader, PHONE_SEGMENTS } from "#/components/page-header.tsx";
+import { RoundButton } from "#/components/phone/phone-buttons.tsx";
+import { PlaySongs } from "#/components/phone/play-songs.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import { PanelBarTitle, useHasPanelBar } from "#/context/panel-bar.tsx";
+import { PanelBarActions, PanelBarTitle, useHasPanelBar } from "#/context/panel-bar.tsx";
+import { usePhoneNav } from "#/context/phone-nav.ts";
 import { usePlayer } from "#/context/player-context.ts";
+import { TrackOrderContext } from "#/context/track-order.ts";
 import type { Track } from "#/lib/api.ts";
 import { GROW_HERO_ATTRIBUTE } from "#/lib/grow-card.ts";
+import { songs } from "#/lib/library-changes.ts";
+import { openPhoneMenu } from "#/lib/phone-menu.ts";
+import { typeScale } from "#/lib/type-scale.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
+import { cn } from "#/lib/utils.ts";
 import { FIGURE } from "#/lib/vinyl.ts";
 
 /** The artwork frame every panel header uses, so songs, albums and artists line up. */
@@ -37,27 +47,45 @@ export interface Fact {
 	label: ReactNode;
 	/** What the figure is, on hover. */
 	title: string;
+	/** The figure in words, where a phone, which has no hover, could not tell what it counts. */
+	words?: string;
 }
 
 /** Figures with icons, after the other figures. */
 function Facts({ facts }: { facts: readonly Fact[] }) {
+	const phone = usePhoneLayout();
 	return (
 		<dl className="contents">
 			{facts.map((f) => (
 				<div key={f.title} className="flex items-center gap-1" data-hint={f.title}>
 					<dt className="sr-only">{f.title}</dt>
-					<span aria-hidden="true" className="[&_svg]:size-3.5">
-						{f.icon}
-					</span>
-					<dd className={FIGURE}>{f.label}</dd>
+					{!(phone && f.words) && (
+						<span aria-hidden="true" className="[&_svg]:size-3.5">
+							{f.icon}
+						</span>
+					)}
+					<dd className={FIGURE}>{(phone && f.words) || f.label}</dd>
 				</div>
 			))}
 		</dl>
 	);
 }
 
-/** The shared header in a panel (song, album, artist, tag value): art, title, Play and figures. */
-export function PanelHeader({
+/**
+ * The shared header of details (song, album, artist, tag value): art, title, Play and figures. A
+ * phone puts it over the sheet that holds the rest, as a page's.
+ */
+export function PanelHeader(props: Props) {
+	const over = usePhoneNav()?.header;
+	return over && !props.plain ? (
+		createPortal(<PhonePanelHeader {...props} />, over)
+	) : (
+		<CardPanelHeader {...props} />
+	);
+}
+
+/** In a card, the side panel, or inside other content. */
+function CardPanelHeader({
 	kind,
 	title,
 	subtitle,
@@ -124,6 +152,65 @@ export function PanelHeader({
 				}
 			/>
 		</>
+	);
+}
+
+/**
+ * The header of details on a phone, as a page's: the large title, then the art with who and what
+ * it is beside it, Play at the end of that row, and the tabs as a segmented control. Its `⋯` in the
+ * nav bar is what holding it in a list gives.
+ */
+function PhonePanelHeader({
+	title,
+	subtitle,
+	meta,
+	art,
+	tracks,
+	actions,
+	badge,
+	facts = [],
+	tabs,
+}: Props) {
+	const order = useContext(TrackOrderContext);
+	const label = tracks.length === 1 ? title : `${title} · ${songs(tracks.length)}`;
+	return (
+		<header>
+			{tracks.length > 0 && (
+				<PanelBarActions>
+					<RoundButton
+						label={`More for ${title}`}
+						onPress={() => openPhoneMenu({ kind: "songs", menu: { tracks, label, order } })}
+						className="order-last"
+					>
+						<Ellipsis />
+					</RoundButton>
+				</PanelBarActions>
+			)}
+			<h1
+				className={cn(
+					typeScale.screenTitle,
+					"line-clamp-3 text-balance break-words py-0.5 text-3xl leading-[1.1]",
+				)}
+			>
+				{title}
+			</h1>
+			<div className="mt-2.5 flex items-center gap-4">
+				{art && <div className="size-24 shrink-0">{art}</div>}
+				<div className="min-w-0 flex-1 space-y-1.5 text-muted-foreground text-sm">
+					{subtitle !== undefined && <div className="truncate">{subtitle}</div>}
+					{meta !== undefined && <div className="min-w-0 text-sm">{meta}</div>}
+					<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums">
+						<Facts facts={facts} />
+						{badge}
+					</div>
+					{actions}
+				</div>
+				<div className="self-end empty:hidden">
+					<PlaySongs tracks={tracks} />
+				</div>
+			</div>
+			{tabs && <div className={cn("mt-3", PHONE_SEGMENTS)}>{tabs}</div>}
+		</header>
 	);
 }
 

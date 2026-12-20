@@ -278,6 +278,48 @@ pub async fn pick_picture() -> Result<Option<PathBuf>, Error> {
         .next())
 }
 
+/// Says the page has something to show, so the launch screen goes.
+pub async fn page_shown() -> Result<(), Error> {
+    ask("pageShown", Nothing {}).await
+}
+
+/// What a tap under the finger means.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Feel {
+    /// Something opened under a long press.
+    Press,
+    /// A drag went far enough that letting go acts, or a choice moved on by one.
+    Tick,
+    Done,
+    Failed,
+}
+
+pub async fn haptic(feel: Feel) -> Result<(), Error> {
+    #[derive(Serialize)]
+    struct Haptic {
+        feel: Feel,
+    }
+    ask("haptic", Haptic { feel }).await
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Theme {
+    System,
+    Light,
+    Dark,
+}
+
+/// Puts what iOS draws itself (the status bar's text, the keyboard) on the app's theme.
+pub async fn set_appearance(theme: Theme) -> Result<(), Error> {
+    #[derive(Serialize)]
+    struct Appearance {
+        theme: Theme,
+    }
+    ask("setAppearance", Appearance { theme }).await
+}
+
 /// Leaves a folder out of the iCloud backup.
 pub async fn leave_out_of_backup(path: &Path) -> Result<(), Error> {
     #[derive(Serialize)]

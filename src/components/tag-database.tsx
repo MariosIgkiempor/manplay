@@ -41,14 +41,24 @@ import { usePlayer } from "#/context/player-context.ts";
 import { useActionState } from "#/lib/action-state.ts";
 import { albumKey } from "#/lib/albums.ts";
 import { type FixReport, listTags, type Track, tagValues } from "#/lib/api.ts";
+import { foldText } from "#/lib/compare-text.ts";
 import { flyInto, liftCopies, popLanded, riseFrom } from "#/lib/drop-motion.ts";
 import { duration } from "#/lib/format.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-layout.ts";
+import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useTagDatabaseOps, useTracks } from "#/lib/queries.ts";
+import { useScreenState } from "#/lib/screen-memory.ts";
 import { type ListSort, VALUE_SORTS, type ValueSort } from "#/lib/sorting.ts";
-import { songsByValue, songsWithValue, VALUE_FIELDS, type ValueField } from "#/lib/track-fields.ts";
+import {
+	songsByValue,
+	songsWithValue,
+	VALUE_FIELDS,
+	type ValueField,
+	valueField,
+} from "#/lib/track-fields.ts";
+import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
 import { useProgressive } from "#/lib/use-progressive.ts";
 import { cn } from "#/lib/utils.ts";
 import { FIGURE } from "#/lib/vinyl.ts";
@@ -119,10 +129,16 @@ interface Pending {
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** A typed name for a new value; null when there is one already. */
+const newName = (raw: string, existing: readonly Item[]): string | null =>
+	existing.some((i) => same(i.value, raw)) ? null : raw.trim();
 const byName = (a: Item, b: Item) => a.value.localeCompare(b.value);
 
 /** One value's row, laid out like a song row, in the list's well. */
 const ROW = `${PAGE_SIDES} group grid min-h-14 grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_auto_auto] @max-md/main:grid-cols-[2.5rem_minmax(0,1fr)_auto_auto] items-center gap-3 py-1.5 text-sm`;
+
+/** The field a row's name turns into, as tall as a finger needs. */
+const NAME_FIELD = "pointer-coarse:h-11";
 
 const NO_SONGS: readonly Track[] = [];
 
@@ -166,9 +182,9 @@ function useAllItems(): Lists {
 	}, [files, tags]);
 }
 
-/** The values whose name holds `query` (already trimmed and lower-cased); all of them for none. */
+/** The values whose name holds `query` (already trimmed and folded); all of them for none. */
 function matching(items: Item[], query: string): Item[] {
-	return query === "" ? items : items.filter((i) => i.value.toLowerCase().includes(query));
+	return query === "" ? items : items.filter((i) => foldText(i.value).includes(query));
 }
 
 /**
@@ -193,13 +209,17 @@ function sorted(items: Item[], sort: ListSort<ValueSort>): Item[] {
 export function TagDatabase() {
 	const detail = useDetail();
 	const player = usePlayer();
+	const phone = usePhoneLayout();
 	const tracks = useTracks();
 	const all = useAllItems();
-	const [source, setSource] = useState<ValueField>("artist");
+	const [source, setSource] = useScreenState<ValueField>("source", "artist");
 	const { items, read } = all[source];
 	const ops = useTagDatabaseOps(source);
-	const [search, setSearch] = useState("");
-	const [sort, setSort] = useState<ListSort<ValueSort>>({ key: "name", desc: false });
+	const [search, setSearch] = useScreenState("search", "");
+	const [sort, setSort] = useScreenState<ListSort<ValueSort>>("sort", {
+		key: "name",
+		desc: false,
+	});
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [editing, setEditing] = useState<string | null>(null);
 	const [pending, setPending] = useState<Pending | null>(null);
@@ -225,7 +245,8 @@ export function TagDatabase() {
 	const busy = migration.pending || ops.create.isPending;
 	const isLibrary = source === "library";
 	const unit = isLibrary ? "songs tagged" : "songs";
-	const label = VALUE_FIELDS.find((f) => f.id === source)?.label ?? "Values";
+	const field = valueField(source);
+	const label = field?.label ?? "Values";
 	// Each value's songs, found once for the whole list: a row shows their covers and length.
 	const songsOf = useMemo(() => songsByValue(tracks.data ?? [], source), [tracks.data, source]);
 	const songsWith = (value: string) => {
@@ -244,10 +265,10 @@ export function TagDatabase() {
 	}, [source]);
 
 	// The search covers every field: jump to one with matches when the open one has none.
-	const query = search.trim().toLowerCase();
+	const query = foldText(search.trim());
 	useEffect(() => {
 		setSource((open) => fieldWithMatches(all, open, query));
-	}, [all, query]);
+	}, [all, query, setSource]);
 
 	const shown = useMemo(() => sorted(matching(items, query), sort), [items, query, sort]);
 	// Rows are drawn a page at a time as the list scrolls; counts and search use every value.
@@ -268,6 +289,19 @@ export function TagDatabase() {
 			}
 			return next;
 		});
+
+	const startCreating = () =>
+		phone
+			? askName({
+					title: `New ${(field?.one ?? "value").toLowerCase()}`,
+					parse: (raw) => newName(raw, items),
+					refusal: "There is one with that name already",
+					onName: async (name) => {
+						await ops.create.mutateAsync(name);
+						setNotice({ ok: true, text: `Created “${name}”.` });
+					},
+				})
+			: setCreating(true);
 
 	const create = async (name: string) => {
 		setNotice(null);
@@ -313,7 +347,7 @@ export function TagDatabase() {
 				<PageHeader
 					title="Metadata"
 					actions={
-						<Button variant="outline" disabled={busy || creating} onClick={() => setCreating(true)}>
+						<Button variant="outline" disabled={busy || creating} onClick={startCreating}>
 							<Plus /> Create
 						</Button>
 					}
@@ -412,7 +446,15 @@ export function TagDatabase() {
 										label: "Rename",
 										icon: <Pencil />,
 										disabled: busy,
-										onSelect: () => setEditing(item.value),
+										onSelect: () =>
+											phone
+												? askName({
+														title: "Rename",
+														initial: item.value,
+														parse: nonBlankName,
+														onName: (to) => rename(item, to),
+													})
+												: setEditing(item.value),
 									},
 									{
 										label: "Delete…",
@@ -592,16 +634,14 @@ function NoValues({
 	/** What was searched for, when the field has values and none matched. */
 	search: string | null;
 }) {
+	const touch = useTouch();
 	if (search !== null) {
-		return (
-			<EmptyState kind="search" query={search} title="No match">
-				Clear the search to see everything.
-			</EmptyState>
-		);
+		return <EmptyState kind="search" query={search} title="No match" />;
 	}
 	return (
 		<EmptyState title={`No ${label.toLowerCase()} yet`}>
-			{isLibrary ? "Tag songs from their right-click menu." : "Values appear once a song has them."}
+			{isLibrary &&
+				(touch ? "Hold a song in the Library to tag it." : "Right-click a song to tag it.")}
 		</EmptyState>
 	);
 }
@@ -643,19 +683,17 @@ function NewValueRow({
 }) {
 	return (
 		<div className={`${ROW} bg-primary/5`}>
-			<Plus className="size-3.5 text-primary" aria-hidden="true" />
+			<Plus className="size-3.5 @max-md/main:justify-self-center text-primary" aria-hidden="true" />
 			<InlineInput
+				className={NAME_FIELD}
 				initial=""
 				label={`New ${label.toLowerCase()} value`}
-				parse={(v) => {
-					const name = v.trim();
-					return existing.some((i) => same(i.value, name)) ? null : name;
-				}}
+				parse={(raw) => newName(raw, existing)}
 				onCommit={onCreate}
 				onCancel={onCancel}
 			/>
-			<span className="w-36 text-right text-muted-foreground text-xs">New</span>
-			<span className="w-14" />
+			<span className="w-36 @max-md/main:hidden text-right text-muted-foreground text-xs">New</span>
+			<span className="w-14 @max-md/main:hidden" />
 		</div>
 	);
 }
@@ -756,7 +794,7 @@ function ValueCover({
 			onClick={onPlay}
 			disabled={!playable}
 			aria-label={`Play ${name}`}
-			className="group/cover relative size-10 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50"
+			className="group/cover touch-target relative size-10 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50"
 		>
 			<Cover
 				tracks={songs}
@@ -764,11 +802,23 @@ function ValueCover({
 				className="size-10 rounded-md shadow-none"
 			/>
 			{playable && (
-				<span className="absolute inset-0 grid place-items-center rounded-md bg-black/50 text-white opacity-0 transition-opacity group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100 [&_svg]:size-4">
+				<span className="absolute inset-0 grid place-items-center rounded-md bg-black/50 text-white opacity-0 transition-opacity group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-4">
 					<Play />
 				</span>
 			)}
 		</button>
+	);
+}
+
+/** How many songs use a value; a phone names them, as it has no hint to say so. */
+function UseCount({ count }: { count: number }) {
+	return count === 0 ? (
+		<span className="min-w-9 text-right italic">Unused</span>
+	) : (
+		<span className={cn("min-w-9 text-right", FIGURE)}>
+			{count}
+			<span className="font-sans sm:hidden"> {count === 1 ? "song" : "songs"}</span>
+		</span>
 	);
 }
 
@@ -821,13 +871,14 @@ function Row({
 				onChange={onToggle}
 				aria-label={`Select ${item.value}`}
 				className={cn(
-					"size-3.5 accent-primary @max-md/main:hidden focus-visible:opacity-100 group-hover:opacity-100",
+					"size-3.5 accent-primary @max-md/main:hidden focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100",
 					!(checked || selecting) && "opacity-0",
 				)}
 			/>
 			<ValueCover name={item.value} songs={songs} onPlay={onPlay} />
 			{editing ? (
 				<InlineInput
+					className={NAME_FIELD}
 					initial={item.value}
 					label={`Rename ${item.value}`}
 					parse={(v) => (v.trim() === "" ? null : v.trim())}
@@ -841,7 +892,7 @@ function Row({
 					onDoubleClick={busy ? undefined : onEdit}
 					data-hint={`Show songs with “${item.value}”. Double-click to rename.`}
 					className={cn(
-						"group/name min-w-0 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+						"group/name min-w-0 pointer-coarse:min-h-11 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
 						item.count === 0 && "text-muted-foreground",
 					)}
 				>
@@ -875,9 +926,7 @@ function Row({
 						/>
 					</span>
 				)}
-				<span className={cn("min-w-9 text-right", item.count === 0 ? "italic" : FIGURE)}>
-					{item.count === 0 ? "Unused" : item.count}
-				</span>
+				<UseCount count={item.count} />
 			</span>
 			<MoreButton
 				label={`More for ${item.value}`}

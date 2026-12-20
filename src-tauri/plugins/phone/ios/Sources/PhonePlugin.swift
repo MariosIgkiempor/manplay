@@ -22,6 +22,11 @@ struct ArtworkArgs: Decodable {
 struct MountArgs: Decodable { let mount: String }
 struct PathArgs: Decodable { let path: String }
 struct UrlArgs: Decodable { let url: String }
+struct HapticArgs: Decodable { let feel: Haptics.Feel }
+struct AppearanceArgs: Decodable {
+  enum Theme: String, Decodable { case system, light, dark }
+  let theme: Theme
+}
 
 struct PickedDrive: Encodable { let drive: Drive? }
 struct DriveList: Encodable { let drives: [Drive] }
@@ -38,6 +43,10 @@ struct AppEvent: Encodable {
 class PhonePlugin: Plugin {
   private lazy var player = SongPlayer()
   private lazy var drives = PickedDrives()
+  private lazy var haptics = Haptics()
+  private lazy var launchCover = LaunchCover()
+  private lazy var statusBarTap = StatusBarTap()
+  private var heldStill: NSKeyValueObservation?
   private var toApp: Channel?
   /// The time iOS gives after the app is left, held until Rust says it is done.
   private var extraTime = UIBackgroundTaskIdentifier.invalid
@@ -46,7 +55,14 @@ class PhonePlugin: Plugin {
     // The app draws to the screen's edges and keeps clear of the notch itself (`env(safe-area-…)`).
     webview.scrollView.contentInsetAdjustmentBehavior = .never
     webview.scrollView.bounces = false
+    // To show a field over the keyboard, iOS scrolls the whole app up. The page makes room for the
+    // keyboard itself (`use-keyboard-inset.ts`), so both together would put the field off the top.
+    heldStill = webview.scrollView.observe(\.contentOffset) { scroller, _ in
+      if scroller.contentOffset != .zero { scroller.contentOffset = .zero }
+    }
     webview.allowsLinkPreview = false
+    launchCover.cover(webview)
+    statusBarTap.listen(in: webview)
     let center = NotificationCenter.default
     center.addObserver(
       self, selector: #selector(left), name: UIApplication.didEnterBackgroundNotification,
@@ -204,6 +220,38 @@ class PhonePlugin: Plugin {
       Picker().picture(on: try self.host()) { url in
         invoke.resolve(PickedFiles(paths: url.map { [$0.path] } ?? []))
       }
+    }
+  }
+
+  // MARK: how it looks and feels
+
+  @objc func pageShown(_ invoke: Invoke) {
+    onMain(invoke) {
+      self.launchCover.lift()
+      invoke.resolve()
+    }
+  }
+
+  @objc func haptic(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(HapticArgs.self)
+    onMain(invoke) {
+      self.haptics.play(args.feel)
+      invoke.resolve()
+    }
+  }
+
+  /// Puts what iOS draws itself (the status bar's text, the keyboard, its pickers) on the app's theme.
+  @objc func setAppearance(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(AppearanceArgs.self)
+    onMain(invoke) {
+      let style: UIUserInterfaceStyle =
+        switch args.theme {
+        case .system: .unspecified
+        case .light: .light
+        case .dark: .dark
+        }
+      try self.host().view.window?.overrideUserInterfaceStyle = style
+      invoke.resolve()
     }
   }
 

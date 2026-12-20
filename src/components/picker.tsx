@@ -1,7 +1,9 @@
 import { MenuItemIndicator, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Check, ChevronsUpDown, type LucideIcon } from "lucide-react";
+import { SheetPicker } from "#/components/phone/sheet-picker.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
 import { pickerItem, pickerPopup, pickerTrigger } from "#/lib/menu-styles.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 export interface PickerOption<T extends string> {
@@ -29,12 +31,31 @@ export function Picker<T extends string>({
 }) {
 	const current = options.find((o) => o.value === value) ?? options[0];
 	const Icon = current?.icon;
+	const phone = usePhoneLayout();
+	const face = (
+		<>
+			{Icon && <Icon className="size-3.5 shrink-0 text-muted-foreground" />}
+			<span className="truncate">{current?.label}</span>
+			<ChevronsUpDown className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
+		</>
+	);
+	if (phone) {
+		return (
+			<SheetPicker
+				label={label}
+				value={value}
+				options={options.map((o) => ({ value: o.value, label: o.label, icon: <o.icon /> }))}
+				onChange={onChange}
+				className={cn(pickerTrigger, "h-11", className)}
+			>
+				{face}
+			</SheetPicker>
+		);
+	}
 	return (
 		<MenuRoot>
 			<MenuTrigger aria-label={label} className={cn(pickerTrigger, className)}>
-				{Icon && <Icon className="size-3.5 shrink-0 text-muted-foreground" />}
-				<span className="truncate">{current?.label}</span>
-				<ChevronsUpDown className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
+				{face}
 			</MenuTrigger>
 			<MenuPopup sideOffset={4} align="start" className={pickerPopup}>
 				<MenuRadioGroup value={value} onValueChange={(v: string) => onChange(v as T)}>

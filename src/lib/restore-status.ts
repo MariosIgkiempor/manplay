@@ -1,4 +1,5 @@
 import type { Aside, RestoreCounts, RestoreState, RestoreStep } from "#/lib/api.ts";
+import { foldText } from "#/lib/compare-text.ts";
 import { dayLabel, timeInDay } from "#/lib/format.ts";
 import { TRASH } from "#/lib/platform.ts";
 
@@ -8,7 +9,7 @@ export interface RestoreStanding {
 	/** A few words, for a row or the status bar. */
 	title: string;
 	/** What it means, or what went wrong. */
-	detail: string;
+	detail?: string;
 }
 
 const songs = (n: number) => `${n.toLocaleString()} ${n === 1 ? "song" : "songs"}`;
@@ -36,7 +37,6 @@ export function restoreStanding(state: RestoreState): RestoreStanding | null {
 			return {
 				tone: "busy",
 				title: "Reading the Backup…",
-				detail: "Your library is saved first, and stays as it is until you restart.",
 			};
 		case "downloading": {
 			const resumed =
@@ -51,7 +51,6 @@ export function restoreStanding(state: RestoreState): RestoreStanding | null {
 			return {
 				tone: "ok",
 				title: "Restart to finish",
-				detail: "Your playlists, tags and cues change when dubpl8 starts again.",
 			};
 		case "failed":
 			return {
@@ -98,11 +97,11 @@ export function asideName(aside: Pick<Aside, "path">): { file: string; folder: s
 	return { file: aside.path.at(-1) ?? "", folder: aside.path.slice(0, -1).join(" / ") };
 }
 
-/** The songs set aside whose place holds every word of `query`, in any case. */
+/** The songs set aside whose place holds every word of `query`, whatever its case or accents. */
 export function findAside(aside: readonly Aside[], query: string): Aside[] {
-	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	const words = foldText(query).split(/\s+/).filter(Boolean);
 	return aside.filter((song) => {
-		const place = song.path.join("/").toLowerCase();
+		const place = foldText(song.path.join("/"));
 		return words.every((word) => place.includes(word));
 	});
 }

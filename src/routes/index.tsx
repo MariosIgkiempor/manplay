@@ -1,15 +1,16 @@
 import { useIsMutating, useQueries } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useLayoutEffect, useMemo } from "react";
 import { z } from "zod";
-import { HeaderMenu } from "#/components/header-menu.tsx";
+import { HeaderMenu, type HeaderMenuEntry } from "#/components/header-menu.tsx";
 import { LibraryEmpty, LibraryList, LibrarySortMenu } from "#/components/library-parts.tsx";
 import { Loaded, SongsPlaceholder, TilesPlaceholder } from "#/components/loaded.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
 import { RestoreOnLibrary } from "#/components/restore.tsx";
 import { Screen } from "#/components/screen.tsx";
 import { SearchPalette } from "#/components/search-palette.tsx";
+import { useChooseSongsEntry } from "#/components/selectable-track-list.tsx";
 import { ViewToggle } from "#/components/view-toggle.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
@@ -30,6 +31,7 @@ import {
 	useSyncTargets,
 	useTracks,
 } from "#/lib/queries.ts";
+import { useScreenState } from "#/lib/screen-memory.ts";
 import {
 	filterTracks,
 	ON_DEVICE_PILL,
@@ -69,15 +71,47 @@ function usePlaylistMembers(pills: readonly Pill[]): PlaylistMembers {
 	});
 }
 
+/** The header's `⋯`: Rescan where songs have a folder, and on a phone choosing songs. */
+function libraryMenu({
+	hasRoot,
+	scanning,
+	onRescan,
+	chooseSongs,
+}: {
+	hasRoot: boolean;
+	scanning: boolean;
+	onRescan: () => void;
+	chooseSongs: HeaderMenuEntry;
+}): ReactNode {
+	if (!(hasRoot || chooseSongs)) {
+		return null;
+	}
+	return (
+		<HeaderMenu
+			entries={[
+				chooseSongs,
+				hasRoot && {
+					label: scanning ? "Scanning…" : "Rescan",
+					icon: <RefreshCw />,
+					hint: "Look for added, changed and removed files",
+					onSelect: onRescan,
+					disabled: scanning,
+				},
+			]}
+		/>
+	);
+}
+
 /**
  * The tab shown: the saved one, Albums until it has loaded. Opened on the songs kept here, the
  * Songs tab shows without changing the saved one.
  */
-function useShownView(showOnDevice: boolean) {
+function useShownView() {
 	const saved = useLibraryView();
-	const [opened, setOpened] = useState<LibraryView | null>(showOnDevice ? "songs" : null);
+	const [opened, setOpened] = useScreenState<LibraryView | null>("opened", null);
 	return {
 		view: opened ?? saved.view ?? "albums",
+		openSongs: useCallback(() => setOpened("songs"), [setOpened]),
 		setView: (next: LibraryView) => {
 			setOpened(null);
 			saved.setView(next);
@@ -98,16 +132,19 @@ function useOnDeviceIds(tracks: readonly Track[] | undefined): OnDeviceIds {
 function Library() {
 	const detail = useDetail();
 	const showOnDevice = Route.useSearch().songs === "onDevice";
-	const { view, setView } = useShownView(showOnDevice);
-	const [search, setSearch] = useState("");
-	const [pills, setPills] = useState<Pill[]>(showOnDevice ? [ON_DEVICE_PILL] : []);
+	const { view, setView, openSongs } = useShownView();
+	const [search, setSearch] = useScreenState("search", "");
+	const [pills, setPills] = useScreenState<Pill[]>("pills", []);
 	const navigate = useNavigate();
-	// Read once into the pills: dropped from the address so a removed pill stays removed.
-	useEffect(() => {
+	// Read once, over what the tab remembers: dropped from the address so a removed pill stays removed.
+	useLayoutEffect(() => {
 		if (showOnDevice) {
+			openSongs();
+			setSearch("");
+			setPills([ON_DEVICE_PILL]);
 			void navigate({ to: "/", search: {}, replace: true, viewTransition: false });
 		}
-	}, [showOnDevice, navigate]);
+	}, [showOnDevice, navigate, openSongs, setSearch, setPills]);
 
 	const tracks = useTracks();
 	const onDeviceIds = useOnDeviceIds(tracks.data);
@@ -132,6 +169,7 @@ function Library() {
 	);
 
 	const hasRoot = typeof root.data === "string";
+	const chooseSongs = useChooseSongsEntry(view === "songs" ? visible.length : 0);
 	// Nothing to search or sort yet: say how to get songs in, instead of an empty list.
 	const libraryEmpty = root.isSuccess && tracks.isSuccess && tracks.data.length === 0;
 
@@ -141,21 +179,12 @@ function Library() {
 				<PageHeader
 					title="Library"
 					titleHint={root.data ?? undefined}
-					actions={
-						hasRoot ? (
-							<HeaderMenu
-								entries={[
-									{
-										label: scanning ? "Scanning…" : "Rescan",
-										icon: <RefreshCw />,
-										hint: "Look for added, changed and removed files",
-										onSelect: () => scan.mutate("saved"),
-										disabled: scanning,
-									},
-								]}
-							/>
-						) : null
-					}
+					actions={libraryMenu({
+						hasRoot,
+						scanning,
+						onRescan: () => scan.mutate("saved"),
+						chooseSongs,
+					})}
 					tabs={
 						libraryEmpty ? undefined : (
 							<ViewToggle
@@ -215,6 +244,7 @@ function Library() {
 							albums={albums}
 							tracks={visible}
 							query={[...pills.map((p) => p.label), search.trim()].filter(Boolean).join(" ")}
+							text={search}
 							targetCount={targetCount}
 							sorts={sorts}
 							onOpen={(key) => detail.open({ kind: "album", key })}

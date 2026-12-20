@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Check, Play, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ComputerOnly } from "#/components/computer-only.tsx";
 import { Page } from "#/components/page.tsx";
 import { RestoreOffer } from "#/components/restore.tsx";
 import { Group } from "#/components/screen.tsx";
@@ -25,7 +26,15 @@ import { chapterIsBuilt } from "#/lib/tutorial-script.ts";
 import { crossingReady, whenUncovered } from "#/lib/tutorial-transition.ts";
 import { cn } from "#/lib/utils.ts";
 
-export const Route = createFileRoute("/getting-started")({ component: GettingStartedPage });
+export const Route = createFileRoute("/getting-started")({ component: GettingStartedRoute });
+
+function GettingStartedRoute() {
+	return (
+		<ComputerOnly work="tutorial">
+			<GettingStartedPage />
+		</ComputerOnly>
+	);
+}
 
 /**
  * The chapters finished since the index was last open, still shown unfinished until the cover
@@ -77,7 +86,7 @@ function GettingStartedPage() {
 						<ConfirmButton
 							variant="ghost"
 							confirmLabel="Reset progress"
-							consequence={`All ${CHAPTER_IDS.length} chapters start unfinished again. Your own library is not touched.`}
+							consequence={`All ${CHAPTER_IDS.length} chapters start unfinished again.`}
 							onConfirm={resetTutorialProgress}
 						>
 							<RotateCcw />

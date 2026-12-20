@@ -10,7 +10,6 @@ import { MissingPanel } from "#/components/missing-files.tsx";
 import { RekordboxExportPanel } from "#/components/rekordbox-view.tsx";
 import { SongPanel } from "#/components/song-panel.tsx";
 import { SubtagClashesPanel } from "#/components/subtag-clashes.tsx";
-import { UsbExportPanel } from "#/components/usb-export.tsx";
 import { ValuePanel } from "#/components/value-panel.tsx";
 import { type DetailView, PanelScopeContext, useDetail } from "#/context/detail-context.ts";
 import { FrameFooterContext } from "#/context/frame-footer.ts";
@@ -40,8 +39,6 @@ function Content({ view }: { view: DetailView }) {
 			return <SubtagClashesPanel />;
 		case "differingCues":
 			return <DifferingCuesPanel />;
-		case "usbExport":
-			return <UsbExportPanel mount={view.mount} />;
 		case "rekordboxExport":
 			return <RekordboxExportPanel />;
 		case "jobs":

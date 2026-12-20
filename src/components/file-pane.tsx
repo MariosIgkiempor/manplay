@@ -47,6 +47,7 @@ import { ContextMenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
 import type { UndoEntry } from "#/context/undo-context.ts";
 import { type FsEntry, fsReveal, pathArtUrl } from "#/lib/api.ts";
 import type { IssueIndex } from "#/lib/audit.ts";
+import { findText } from "#/lib/compare-text.ts";
 import { LIBRARY } from "#/lib/drag-session.ts";
 import { isAudioName, joinPath, parentPath, relSegments } from "#/lib/fs-path.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
@@ -744,6 +745,7 @@ export function LocationBar({
 				ref={inputRef}
 				data-page-search
 				value={value}
+				enterKeyHint="search"
 				placeholder="Filter by name"
 				aria-label="Filter by name"
 				spellCheck={false}
@@ -1301,7 +1303,9 @@ export function SongIcon({
 			<span
 				className={cn(
 					"absolute inset-0 grid place-items-center rounded-md bg-black/50 text-white transition-opacity",
-					state ? "opacity-100" : "opacity-0 group-hover/row:opacity-100",
+					state
+						? "opacity-100"
+						: "opacity-0 group-hover/row:opacity-100 pointer-coarse:opacity-100",
 				)}
 			>
 				<Glyph className="size-3.5 fill-current" />
@@ -1314,16 +1318,17 @@ export type PlayState = "playing" | "paused" | null;
 
 /** The name with the filtered-for part marked. */
 export function Name({ name, query }: { name: string; query: string }) {
-	const q = query.trim().toLowerCase();
-	const at = q === "" ? -1 : name.toLowerCase().indexOf(q);
-	if (at === -1) {
+	const found = findText(name, query);
+	if (found === null) {
 		return <>{name}</>;
 	}
 	return (
 		<>
-			{name.slice(0, at)}
-			<mark className="rounded-sm bg-primary/25 text-inherit">{name.slice(at, at + q.length)}</mark>
-			{name.slice(at + q.length)}
+			{name.slice(0, found.start)}
+			<mark className="rounded-sm bg-primary/25 text-inherit">
+				{name.slice(found.start, found.end)}
+			</mark>
+			{name.slice(found.end)}
 		</>
 	);
 }

@@ -87,17 +87,13 @@ function MissingBody({ onEmpty }: { onEmpty: () => void }) {
 	const status = useLibraryStatus().data;
 	const remove = useRemoveMissing();
 	if (!status || status.missing === 0) {
-		return (
-			<ProblemsCleared title="Nothing is missing">
-				Every song in the library has its file on disk.
-			</ProblemsCleared>
-		);
+		return <ProblemsCleared title="Nothing is missing" />;
 	}
 	return (
 		<div className="space-y-4">
 			<PanelIntro>
-				These songs' files are gone from the library folder. They are hidden until the files come
-				back, and removed from the library after {status.graceDays} days.
+				Hidden until their files come back, and removed from the library after {status.graceDays}{" "}
+				days.
 			</PanelIntro>
 			<PanelActions>
 				<ConfirmButton

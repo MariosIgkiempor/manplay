@@ -42,7 +42,7 @@ function ArtistTile({ artist, onOpen }: { artist: Artist; onOpen: () => void }) 
 					<button
 						type="button"
 						aria-label={`Play ${label}`}
-						className="absolute right-1 bottom-1 flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground opacity-0 shadow-lg transition focus-visible:opacity-100 group-hover:opacity-100"
+						className="absolute right-1 bottom-1 flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground opacity-0 shadow-lg pointer-coarse:hidden transition focus-visible:opacity-100 group-hover:opacity-100"
 						onClick={() => player.play(artist.tracks, 0)}
 					>
 						<Play className="size-5" />
@@ -76,11 +76,7 @@ export function ArtistGrid({
 	const { shown, more, loadMore } = useProgressive(artists, (a) => a.name, GRID_PAGE_SIZE);
 	const keys = useTileGridKeys({ more, loadMore });
 	if (artists.length === 0) {
-		return (
-			<EmptyState kind="search" title="No artists">
-				Clear the search to see everything.
-			</EmptyState>
-		);
+		return <EmptyState kind="search" title="No artists" />;
 	}
 	return (
 		<>

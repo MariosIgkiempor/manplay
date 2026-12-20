@@ -14,11 +14,11 @@ function MorePage() {
 	const files = songs !== "streamed";
 	return (
 		<Page title="More" record="plain">
-			<Group title="Library">
+			<Group title="Library" titleHidden>
 				<PhoneLink to="/metadata" icon={<Database />} label="Metadata" tone="cut" />
 				{files && <PhoneLink to="/backups" icon={<Archive />} label="Backups" tone="ok" />}
 			</Group>
-			<Group title="DJ gear">
+			<Group title="DJ gear" titleHidden>
 				<PhoneLink
 					to="/usb"
 					icon={<Usb />}
@@ -34,7 +34,7 @@ function MorePage() {
 					/>
 				)}
 			</Group>
-			<Group title="App">
+			<Group title="App" titleHidden>
 				<PhoneLink to="/settings" icon={<Settings />} label="Settings" tone="plain" />
 			</Group>
 		</Page>

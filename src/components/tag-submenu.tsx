@@ -14,7 +14,7 @@ export function TagSubmenu({ tracks }: { tracks: readonly Track[] }) {
 			label="Tag"
 			icon={TagIcon}
 			placeholder="Search or create tag (a/b nests)…"
-			emptyHint="Type a name to create a tag. Use / to nest, e.g. Genre/House."
+			emptyHint="Use / to nest, e.g. Genre/House."
 			items={tags}
 			onPick={tag}
 			onUnpick={untag}

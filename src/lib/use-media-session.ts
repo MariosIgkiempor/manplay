@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { PlayerApi } from "#/context/player-context.ts";
 import { artUrl } from "#/lib/api.ts";
+import { listNames } from "#/lib/names.ts";
 
 /**
  * The keyboard's media keys, headphone buttons and the system's Now Playing controls (Control
@@ -55,7 +56,7 @@ export function useMediaSession(player: PlayerApi) {
 				? null
 				: new MediaMetadata({
 						title: current.title,
-						artist: current.artist,
+						artist: listNames(current.artist),
 						album: current.album,
 						artwork: [{ src: artUrl(current.id) }],
 					});

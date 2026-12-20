@@ -23,7 +23,7 @@ export function PropertyRow({
 		<div
 			data-hint={title}
 			className={cn(
-				"group/field grid min-h-8 grid-cols-[7rem_minmax(0,1fr)_1.5rem] items-center gap-2",
+				"group/field grid min-h-8 pointer-coarse:min-h-11 grid-cols-[7rem_minmax(0,1fr)_1.5rem] items-center gap-2",
 				className,
 			)}
 		>
@@ -67,7 +67,7 @@ export function GroupButton({
 			disabled={disabled}
 			onClick={onClick}
 			className={cn(
-				"flex h-6 items-center gap-1 rounded-md px-2 text-xs tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5",
+				"flex h-6 pointer-coarse:h-11 items-center gap-1 rounded-md px-2 text-xs tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5",
 				active
 					? "bg-primary/20 text-primary"
 					: "text-muted-foreground hover:bg-muted hover:text-foreground",

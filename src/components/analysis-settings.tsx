@@ -1,5 +1,5 @@
 import { AudioWaveform, FileAudio, RotateCcw, Square } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { LibraryWideLabel } from "#/components/library-wide.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
@@ -8,6 +8,7 @@ import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
+import { SegmentedPill } from "#/components/view-toggle.tsx";
 import {
 	type AnalysisProgress,
 	type AnalysisReport,
@@ -18,7 +19,7 @@ import {
 	type Track,
 } from "#/lib/api.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
-import { PAGE_SIDES } from "#/lib/page-layout.ts";
+import { PAGE_SIDES, PHONE_CONTROLS } from "#/lib/page-layout.ts";
 import {
 	useAnalysisFailures,
 	useAnalysisSettings,
@@ -31,6 +32,7 @@ import {
 } from "#/lib/queries.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useAnalysisProgress } from "#/lib/use-analysis-progress.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 import { FIGURE } from "#/lib/vinyl.ts";
 
@@ -112,7 +114,7 @@ function ReanalyzeConsequence({ edited, replaceEdits }: { edited: number; replac
 			? `, including the ${songs} you edited by hand.`
 			: `; the ${songs} you edited by hand keep your values.`;
 	}
-	const sentence = `${everything ? "Every BPM, key and beat grid is detected again" : "Detected BPM, keys and beat grids are replaced"}${editsPart} Stop any time; finished songs stay.`;
+	const sentence = `${everything ? "Every BPM, key and beat grid is detected again" : "Detected BPM, keys and beat grids are replaced"}${editsPart}`;
 	return (
 		<Facts label={sentence}>
 			<Fact tone="changed">{everything ? "Every BPM, key, grid" : "Detected BPM, key, grid"}</Fact>
@@ -121,7 +123,6 @@ function ReanalyzeConsequence({ edited, replaceEdits }: { edited: number; replac
 					{plural(edited, "hand edit", "hand edits")}
 				</Fact>
 			)}
-			<Fact tone="kept">Stop any time</Fact>
 		</Facts>
 	);
 }
@@ -238,7 +239,6 @@ function RunControls({
 				variant="ghost"
 				size="sm"
 				disabled={counts.analyzed === 0}
-				data-hint="Detect every song again, replacing earlier results"
 				confirmLabel={`Re-analyze ${plural(counts.total, "song", "songs")}`}
 				consequence={<ReanalyzeConsequence edited={counts.edited} replaceEdits={replaceEdits} />}
 				onConfirm={() => onRun(true)}
@@ -258,10 +258,21 @@ export function KeyFormatPicker({
 	settings: AnalysisSettingsValue;
 	onChange: (s: AnalysisSettingsValue) => void;
 }) {
+	const phone = usePhoneLayout();
 	const options = [
 		{ id: "musical", label: "Am", title: "Musical (Am, F#)" },
 		{ id: "camelot", label: "8A", title: "Camelot (8A, 2B)" },
 	] as const;
+	if (phone) {
+		return (
+			<SegmentedPill
+				label="Key notation"
+				value={settings.keyFormat}
+				onChange={(keyFormat) => onChange({ ...settings, keyFormat })}
+				items={options.map(({ id, label }) => ({ value: id, label }))}
+			/>
+		);
+	}
 	return (
 		<div
 			role="radiogroup"
@@ -309,13 +320,11 @@ function FileTags({
 	return (
 		<Group
 			title="File tags"
-			description="BPM and key, so other apps and players see them"
 			action={
 				<ConfirmButton
 					variant="ghost"
 					size="sm"
 					disabled={running || withResults === 0}
-					data-hint={`Write saved BPM and key of ${plural(withResults, "song", "songs")} into their files`}
 					confirmLabel={`Write tags into ${plural(withResults, "song", "songs")}`}
 					consequence={
 						<Facts
@@ -334,11 +343,11 @@ function FileTags({
 					}
 				>
 					<FileAudio />
-					Write now
+					Write BPM and key
 				</ConfirmButton>
 			}
 		>
-			<FieldRow label={<LibraryWideLabel>Key notation</LibraryWideLabel>} align="center">
+			<FieldRow label={<LibraryWideLabel>Key notation in files</LibraryWideLabel>} align="center">
 				<KeyFormatPicker settings={current} onChange={(s) => setSettings.mutate(s)} />
 			</FieldRow>
 		</Group>
@@ -363,6 +372,7 @@ export function ReplaceEditsSwitch({
 
 /** Whether re-analysis may replace BPM, keys and grids set by hand. Off unless chosen. */
 function HandEdits({ edited }: { edited: number }) {
+	const phone = usePhoneLayout();
 	const settings = useAnalysisSettings();
 	const setSettings = useSetAnalysisSettings();
 	const current = settings.data;
@@ -370,10 +380,9 @@ function HandEdits({ edited }: { edited: number }) {
 		return null;
 	}
 	return (
-		<Group title="Your edits" count={edited} description="BPM, keys and beat grids set by hand">
+		<Group title="Your edits" titleHidden={phone} count={edited}>
 			<FieldRow
 				label={<LibraryWideLabel>Re-analysis replaces hand edits</LibraryWideLabel>}
-				description="Off: what you set by hand survives re-analysis. Right-click a song to discard its edits."
 				align="center"
 			>
 				<ReplaceEditsSwitch settings={current} onChange={(s) => setSettings.mutate(s)} />
@@ -416,7 +425,10 @@ function Failures({
 				{shown.map((f) => {
 					const id = idOf(f.path);
 					return (
-						<li key={f.path} className={cn(PAGE_SIDES, "flex items-center gap-3 py-2.5")}>
+						<li
+							key={f.path}
+							className={cn(PAGE_SIDES, "flex items-center gap-3 py-2.5", PHONE_CONTROLS)}
+						>
 							<div className="min-w-0 flex-1 text-xs">
 								<div className="truncate" data-hint={f.path}>
 									{relative(f.path, root)}
@@ -477,11 +489,7 @@ function AnalysisBody({
 
 	return (
 		<div {...LIST_GROUP}>
-			<Group
-				title="Analysis"
-				description={<AnalysisFacts />}
-				rowsClassName={cn(PAGE_SIDES, "py-4")}
-			>
+			<AnalysisGroup rowsClassName={cn(PAGE_SIDES, "py-4", PHONE_CONTROLS)}>
 				<div {...LIST_GROUP} className="space-y-3">
 					<Meter counts={counts} running={running} progress={progress} />
 					<Figures counts={counts} failed={failures.length} />
@@ -499,7 +507,7 @@ function AnalysisBody({
 					/>
 					{outcome && !running && <OutcomeLine outcome={outcome} />}
 				</div>
-			</Group>
+			</AnalysisGroup>
 			{/* Where songs are streamed there are no files here to write tags into. */}
 			{songs === "folder" && (
 				<FileTags withResults={counts.withResults} running={running} onOutcome={setOutcome} />
@@ -516,22 +524,24 @@ function AnalysisBody({
 	);
 }
 
-/** What happens to songs on their own, and what is never touched. */
-function AnalysisFacts() {
+/** The first group: how far the analysis is. A device that streams its songs is told what it costs. */
+function AnalysisGroup({
+	children,
+	rowsClassName,
+}: {
+	children: ReactNode;
+	rowsClassName?: string;
+}) {
 	const { songs } = useDevice();
-	return songs === "streamed" ? (
-		<Facts label="A song is downloaded to analyze it, and BPM and key go to your other devices. Hand edits are never replaced.">
-			<Fact tone="changed">Downloads each song it analyzes</Fact>
-			<Fact tone="kept">Hand edits kept</Fact>
-		</Facts>
-	) : (
-		<Facts label="New songs are analyzed on import, and BPM and key are written into the files. Hand edits are never replaced.">
-			<Fact tone="changed">Analyzed on arrival</Fact>
-			<Fact tone="changed" hint="So other apps and players see them">
-				Written into files
-			</Fact>
-			<Fact tone="kept">Hand edits kept</Fact>
-		</Facts>
+	return (
+		<Group
+			title="Analysis"
+			titleHidden={usePhoneLayout()}
+			description={songs === "streamed" && "Downloads each song it analyzes"}
+			rowsClassName={rowsClassName}
+		>
+			{children}
+		</Group>
 	);
 }
 
@@ -547,9 +557,9 @@ export function AnalysisSettings() {
 			queries={[tracks, failures]}
 			what="the analysis"
 			placeholder={
-				<Group title="Analysis" description={<AnalysisFacts />}>
+				<AnalysisGroup>
 					<ListPlaceholder rows={3} />
-				</Group>
+				</AnalysisGroup>
 			}
 		>
 			{(all, failed) => <AnalysisBody tracks={all} failures={failed} />}

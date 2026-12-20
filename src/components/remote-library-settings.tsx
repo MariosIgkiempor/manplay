@@ -10,7 +10,6 @@ import { StreamingSettings } from "#/components/streaming-settings.tsx";
 import { SyncIgnoredList } from "#/components/sync-ignored.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
-import { MoreInfo } from "#/components/ui/facts.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
 import type { SyncTarget } from "#/lib/api.ts";
 import {
@@ -26,21 +25,14 @@ import {
 	useTargetScan,
 } from "#/lib/queries.ts";
 import { lastSyncText } from "#/lib/remote-library.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import type { JoinedLibrary } from "#/lib/use-remote-library.ts";
 
 /** The scope new tags and playlists get. */
 function DefaultScope() {
 	const { scope, save } = useDefaultScope();
 	return (
-		<FieldRow
-			label="New tags and playlists"
-			description={
-				<>
-					Where they start <MoreInfo hint="Each one can be switched later from its page header." />
-				</>
-			}
-			align="center"
-		>
+		<FieldRow label="New tags and playlists" align="center">
 			<ScopeSwitch
 				value={scope.data ?? "shared"}
 				disabled={scope.data === undefined || save.isPending}
@@ -50,25 +42,29 @@ function DefaultScope() {
 	);
 }
 
-/** Key notation and hand edits: the same settings as under BPM & key, where they are the library's too. */
+/**
+ * Key notation and hand edits: the same settings as under BPM & key, where they are the library's
+ * too. A phone has room for each in one place only, and hand edits are asked about where songs are
+ * analysed.
+ */
 function AnalysisRows() {
+	const phone = usePhoneLayout();
 	const settings = useAnalysisSettings().data;
 	const setSettings = useSetAnalysisSettings();
-	if (!settings) {
-		return null;
-	}
 	return (
 		<>
-			<FieldRow label="Key notation" description="In the files' key tags" align="center">
-				<KeyFormatPicker settings={settings} onChange={(next) => setSettings.mutate(next)} />
+			<FieldRow label="Key notation in files" align="center">
+				{settings && (
+					<KeyFormatPicker settings={settings} onChange={(next) => setSettings.mutate(next)} />
+				)}
 			</FieldRow>
-			<FieldRow
-				label="Re-analysis replaces hand edits"
-				description="Off: a BPM, key or beat grid set by hand survives re-analysis"
-				align="center"
-			>
-				<ReplaceEditsSwitch settings={settings} onChange={(next) => setSettings.mutate(next)} />
-			</FieldRow>
+			{!phone && (
+				<FieldRow label="Re-analysis replaces hand edits" align="center">
+					{settings && (
+						<ReplaceEditsSwitch settings={settings} onChange={(next) => setSettings.mutate(next)} />
+					)}
+				</FieldRow>
+			)}
 		</>
 	);
 }
@@ -77,26 +73,17 @@ function AnalysisRows() {
 function IgnoredFiles({ targetId }: { targetId: number }) {
 	const ignored = useTargetScan(targetId).data?.ignored ?? [];
 	const ignore = useSyncIgnore();
+	if (ignored.length === 0) {
+		return null;
+	}
 	return (
-		<>
-			<FieldRow
-				label="Ignored files"
-				description={
-					ignored.length === 0
-						? "None. Ignore a file or folder from its menu in a review."
-						: "Never copied here, never deleted there"
-				}
+		<div className="py-1.5 [--diff-inset:1.25rem]">
+			<SyncIgnoredList
+				ignored={ignored}
+				busy={ignore.isPending}
+				onUnignore={(rules) => ignore.mutate({ targetId, rules, ignored: false })}
 			/>
-			{ignored.length > 0 && (
-				<div className="pb-2 [--diff-inset:1.25rem]">
-					<SyncIgnoredList
-						ignored={ignored}
-						busy={ignore.isPending}
-						onUnignore={(rules) => ignore.mutate({ targetId, rules, ignored: false })}
-					/>
-				</div>
-			)}
-		</>
+		</div>
 	);
 }
 
@@ -111,13 +98,8 @@ function PauseRow() {
 	}
 	return (
 		<FieldRow
-			label="Pause on this device"
-			description={
-				<>
-					{lastSyncText(status?.last ?? null)}{" "}
-					<MoreInfo hint="Paused: nothing goes out or comes in, songs included, until you press Sync now. Otherwise it all syncs at launch, on return, after edits and every 5 minutes." />
-				</>
-			}
+			label="Pause syncing on this device"
+			description={lastSyncText(status?.last ?? null)}
 			align="center"
 		>
 			<Switch
@@ -143,7 +125,7 @@ function KeptOnTarget({ target }: { target: SyncTarget }) {
 function KeptInFolder({ root }: { root: string }) {
 	return (
 		<Group title="Where it is kept">
-			<FieldRow label={root} description="Your library folder" />
+			<FieldRow label={root} />
 		</Group>
 	);
 }
@@ -157,29 +139,31 @@ export function RemoteSettings({
 	onLeave: () => void;
 }) {
 	const target = place?.kind === "target" ? place.target : null;
+	const phone = usePhoneLayout();
+	const { songs } = useDevice();
 	return (
 		<>
-			<Group title={`For everyone in ${name}`} description="A change reaches every member.">
+			<Group title={`For everyone in ${name}`}>
 				<LibraryNameRow />
 				<DefaultScope />
 				<AnalysisRows />
-				{target && <IgnoredFiles targetId={target.id} />}
+				{/* Ignored in the review of song files, which a device without any never has. */}
+				{target && songs === "folder" && <IgnoredFiles targetId={target.id} />}
 			</Group>
-			<Group title="This device" description="Only this device's own settings.">
-				<DeviceNameRow />
-				<PauseRow />
-			</Group>
+			{/* On a phone these are under Settings, This device. */}
+			{!phone && (
+				<Group title="This device">
+					<DeviceNameRow />
+					<PauseRow />
+				</Group>
+			)}
 			{target && <StreamingSettings />}
 			{target && <OnDeviceSettings />}
 			{target && <KeptOnTarget target={target} />}
 			{home.kind === "folder" && <KeptInFolder root={home.root} />}
 			<UnavailableSongs />
 			<Group>
-				<FieldRow
-					label={`Leave ${name}`}
-					description="This device stops syncing. The files there stay, and so does everything you sent."
-					align="center"
-				>
+				<FieldRow label={`Leave ${name}`} align="center">
 					<Button variant="outline" size="sm" onClick={onLeave}>
 						Leave…
 					</Button>
@@ -204,7 +188,7 @@ export function UnavailableSongs() {
 		<Group>
 			<FieldRow
 				label="Songs that cannot play"
-				description={`${count === 1 ? "1 song is" : `${count.toLocaleString()} songs are`} listed from a Remote Library this device left. They play again after joining it again.`}
+				description={`${count === 1 ? "1 song" : `${count.toLocaleString()} songs`} from a Remote Library this device left. Join it again to play them.`}
 				align="center"
 			>
 				<div className="space-y-1">

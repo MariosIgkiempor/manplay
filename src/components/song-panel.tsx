@@ -130,7 +130,7 @@ export function SongPanel({
  */
 function SongBarActions({ badge, nav }: { badge: ReactNode; nav: ReactNode }) {
 	const content = (
-		<div className="order-last flex items-center gap-1.5 pl-1">
+		<div className="order-1 flex items-center gap-1.5 pl-1">
 			<span className="grid size-7 place-items-center empty:hidden">{badge}</span>
 			{nav}
 		</div>
@@ -145,7 +145,7 @@ function SongBarActions({ badge, nav }: { badge: ReactNode; nav: ReactNode }) {
 /** Edits to this song lately, newest first: its tags, playlists, BPM, key and file, and who made them. */
 function SongHistory({ trackId }: { trackId: number }) {
 	return (
-		<Section title="History" className="px-3 pt-6">
+		<Section title="History" className="pt-6 sm:px-3">
 			<LibraryHistoryList
 				filter={{ trackId }}
 				layout="song"
@@ -194,7 +194,7 @@ function TrackNav({ trackId, list }: { trackId: number; list: readonly number[] 
 			>
 				<ChevronLeft />
 			</Button>
-			<span className="min-w-12 whitespace-nowrap text-center tabular-nums">
+			<span className="min-w-12 whitespace-nowrap text-center tabular-nums max-sm:sr-only">
 				{at + 1} of {count}
 			</span>
 			<Button

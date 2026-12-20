@@ -262,6 +262,7 @@ function FilePicker({
 					<Crumbs listing={listing.data} onGo={choice.go} />
 					<Input
 						aria-label="Filter this folder"
+						enterKeyHint="search"
 						placeholder="Filter"
 						value={choice.filter}
 						onChange={(e) => choice.setFilter(e.target.value)}

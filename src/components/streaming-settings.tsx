@@ -7,15 +7,16 @@ import { GB, type NewSongs, newSongsSchema } from "#/lib/api.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useDevice, useNewSharedSongs, useStreamCache } from "#/lib/queries.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 const NEW_SONGS: readonly SelectOption[] = [
 	{
 		value: "stream",
 		label: "Stream",
-		hint: "Listed here and played from the Remote Library; kept on request",
+		hint: "Played from the Remote Library",
 	},
-	{ value: "download", label: "Download", hint: "Downloaded into the library folder" },
+	{ value: "download", label: "Download", hint: "Copied into your library folder" },
 ];
 
 /** Cache sizes offered, in GB. */
@@ -36,10 +37,11 @@ export function StreamingSettings() {
 	const { choice, save } = useNewSharedSongs();
 	const { songs } = useDevice();
 	const { usage, resize, empty } = useStreamCache();
+	const phone = usePhoneLayout();
 	const cache = usage.data;
 	const error = save.error ?? resize.error ?? empty.error;
 	return (
-		<Group title="Streaming">
+		<Group title="Streaming" titleHidden={phone}>
 			{songs === "folder" && (
 				<FieldRow label="Songs other devices add" align="center">
 					<Select
@@ -56,7 +58,9 @@ export function StreamingSettings() {
 				</FieldRow>
 			)}
 			<FieldRow label="Stream cache size" align="center">
-				{cache && (
+				{cache === undefined ? (
+					<span aria-hidden className="h-8 pointer-coarse:h-10" />
+				) : (
 					<Select
 						label="Stream cache size"
 						value={String(cache.limit)}
@@ -69,7 +73,7 @@ export function StreamingSettings() {
 				align="center"
 				label={
 					cache
-						? `Stream cache: ${formatBytes(cache.used)} of ${formatBytes(cache.limit)}`
+						? `Stream cache: ${formatBytes(cache.used)}${phone ? "" : ` of ${formatBytes(cache.limit)}`}`
 						: "Stream cache"
 				}
 			>

@@ -1,7 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import {
-	ArrowUpRight,
 	Ban,
 	Calendar1,
 	CalendarArrowDown,
@@ -13,14 +11,11 @@ import {
 	Infinity as InfinityIcon,
 	type LucideIcon,
 	Metronome,
-	Plus,
-	Sparkles,
 	Tag as TagIcon,
 	X,
 } from "lucide-react";
 import * as React from "react";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { LinkButton } from "#/components/check-list.tsx";
 import { LocalTagsDialog } from "#/components/item-sharing.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { Picker, type PickerOption } from "#/components/picker.tsx";
@@ -29,7 +24,6 @@ import { SubtagsButton } from "#/components/subtags-toggle.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { DateField } from "#/components/ui/date-field.tsx";
-import { Fact, Facts, MoreInfo } from "#/components/ui/facts.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import {
 	type AddedRule,
@@ -42,10 +36,10 @@ import {
 	shareItem,
 	smartLocalTags,
 } from "#/lib/api.ts";
+import { foldText } from "#/lib/compare-text.ts";
 import { plural } from "#/lib/export-selection.ts";
 import { duration, formatBytes } from "#/lib/format.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
-import { INSET_BOX } from "#/lib/page-layout.ts";
 import { useRefreshItems } from "#/lib/queries.ts";
 import {
 	type AddedKind,
@@ -54,7 +48,6 @@ import {
 	DEVICE_ONLY_FILTERS,
 	dateInput,
 	describeParts,
-	describeRules,
 	type FilterKind,
 	fromDateInput,
 	isUnknownTag,
@@ -74,158 +67,9 @@ import { hasSubtags, TAG_SEP, type TagReach, tagLeaf } from "#/lib/tag-tree.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { useAutosave } from "#/lib/unsaved.tsx";
-import {
-	SMART_KEY,
-	useCreateSmartPlaylist,
-	useSmartPlaylists,
-	useSmartPreview,
-} from "#/lib/use-smart.ts";
+import { useDebounced } from "#/lib/use-debounced.ts";
+import { SMART_KEY, useSmartPreview } from "#/lib/use-smart.ts";
 import { cn } from "#/lib/utils.ts";
-
-function useDebounced<T>(value: T, ms: number): T {
-	const [shown, setShown] = useState(value);
-	useEffect(() => {
-		const t = setTimeout(() => setShown(value), ms);
-		return () => clearTimeout(t);
-	}, [value, ms]);
-	return shown;
-}
-
-// ---- picking smart playlists for an export ----------------------------------
-
-function PickRow({
-	playlist,
-	on,
-	onToggle,
-	onOpen,
-}: {
-	playlist: SmartListing;
-	on: boolean;
-	onToggle: (on: boolean) => void;
-	onOpen: () => void;
-}) {
-	const preview = useSmartPreview(playlist.rules);
-	const count = preview.data?.trackIds.length;
-	return (
-		<div
-			className={cn(
-				"flex items-center gap-2 rounded-lg px-2 transition-colors hover:bg-muted/60",
-				on && "bg-primary/5",
-			)}
-		>
-			<label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1.5 text-sm">
-				<input
-					type="checkbox"
-					checked={on}
-					onChange={(e) => onToggle(e.target.checked)}
-					className="size-4 shrink-0 accent-primary"
-				/>
-				<Sparkles className="size-4 shrink-0 text-muted-foreground" />
-				<span className="min-w-0 flex-1">
-					<span className="block truncate">{playlist.name}</span>
-					<span className="block truncate text-muted-foreground text-xs">
-						{describeRules(playlist.rules)}
-					</span>
-				</span>
-				<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-					{count === undefined ? "…" : plural(count, "track")}
-				</span>
-			</label>
-			<Button
-				size="icon-sm"
-				variant="ghost"
-				onClick={onOpen}
-				aria-label={`Open ${playlist.name}`}
-				data-hint="Open to edit its rules"
-			>
-				<ArrowUpRight />
-			</Button>
-		</div>
-	);
-}
-
-/**
- * The Smart tab of an export: the library's smart playlists, ticked to go to this destination.
- * Their songs are worked out from the rules at export time. Editing happens on their own page.
- */
-export function SmartPicker({
-	chosen,
-	onChosen,
-	onLeave,
-}: {
-	chosen: readonly number[];
-	onChosen: (next: number[]) => void;
-	/** Closes the drawer before going to a smart playlist's page. */
-	onLeave: () => void;
-}) {
-	const navigate = useNavigate();
-	const list = useSmartPlaylists();
-	const create = useCreateSmartPlaylist();
-	const all = list.data ?? [];
-	const on = new Set(chosen);
-	const count = all.filter((p) => on.has(p.id)).length;
-	return (
-		<div className="space-y-2">
-			<div className="flex items-center justify-between gap-3 text-xs">
-				<p className="text-muted-foreground">Songs are picked by the rules when you export</p>
-				{all.length > 0 && (
-					<div className="flex shrink-0 gap-3">
-						<LinkButton
-							disabled={count === all.length}
-							onClick={() => onChosen(all.map((p) => p.id))}
-						>
-							Select all
-						</LinkButton>
-						<LinkButton disabled={count === 0} onClick={() => onChosen([])}>
-							Clear
-						</LinkButton>
-					</div>
-				)}
-			</div>
-			{list.isError && <ErrorLine>{String(list.error)}</ErrorLine>}
-			{all.length > 0 && (
-				<div className={`${INSET_BOX} max-h-72 space-y-0.5 overflow-y-auto p-1`}>
-					{all.map((p) => (
-						<PickRow
-							key={p.id}
-							playlist={p}
-							on={on.has(p.id)}
-							onToggle={(include) =>
-								onChosen(
-									include
-										? [...chosen.filter((id) => id !== p.id), p.id]
-										: chosen.filter((id) => id !== p.id),
-								)
-							}
-							onOpen={() => {
-								onLeave();
-								void navigate({ to: "/smart/$id", params: { id: String(p.id) } });
-							}}
-						/>
-					))}
-				</div>
-			)}
-			{list.isSuccess && all.length === 0 && (
-				<p className="py-4 text-center text-muted-foreground text-sm">
-					No smart playlists yet.{" "}
-					<MoreInfo hint="No smart playlists yet. Make one from rules like “instrumental and house”." />
-				</p>
-			)}
-			<Button
-				variant="outline"
-				size="sm"
-				onClick={() => {
-					onLeave();
-					create.mutate();
-				}}
-				disabled={create.isPending}
-			>
-				<Plus /> New smart playlist
-			</Button>
-			{create.isError && <ErrorLine>{String(create.error)}</ErrorLine>}
-		</div>
-	);
-}
 
 // ---- the builder --------------------------------------------------------------
 
@@ -298,6 +142,10 @@ const ROLES: Record<
 	},
 };
 
+/** A chip's own button, as big as a finger needs on a phone. */
+const CHIP_BUTTON =
+	"max-sm:grid max-sm:size-11 max-sm:place-items-center max-sm:rounded-full max-sm:p-0 max-sm:[&_svg]:size-4";
+
 /**
  * A chosen tag in a group's input. A tag with subtags has a button to leave their songs out.
  */
@@ -318,17 +166,22 @@ function RoleChip({
 	return (
 		<span
 			className={cn(
-				"inline-flex max-w-full items-center gap-0.5 rounded-md py-0.5 pr-0.5 pl-2 text-sm",
+				"inline-flex max-w-full items-center gap-0.5 rounded-md py-0.5 pr-0.5 pl-2 text-sm max-sm:min-h-11 max-sm:rounded-full max-sm:py-0 max-sm:pl-3.5",
 				ROLES[role].chip,
 			)}
 		>
 			<TagPath name={tag} />
-			{onReach && <SubtagsButton tag={tag} reach={reach} onChange={onReach} />}
+			{onReach && (
+				<SubtagsButton tag={tag} reach={reach} onChange={onReach} className={CHIP_BUTTON} />
+			)}
 			<button
 				type="button"
 				onClick={onRemove}
 				aria-label={`Remove ${tag}`}
-				className="rounded p-0.5 opacity-60 hover:bg-foreground/10 hover:opacity-100"
+				className={cn(
+					"rounded p-0.5 opacity-60 hover:bg-foreground/10 hover:opacity-100",
+					CHIP_BUTTON,
+				)}
 			>
 				<X className="size-3" />
 			</button>
@@ -363,10 +216,10 @@ function RuleTags({
 	const [open, setOpen] = useState(false);
 	const [active, setActive] = useState(0);
 	const value = rules[ROLE_FIELD[group]];
-	const needle = text.trim().toLowerCase();
+	const needle = foldText(text.trim());
 	const matches = (tags.data ?? [])
 		.filter((t) => t.trackCount > 0 && roleOf(rules, t.name) !== group)
-		.filter((t) => needle === "" || t.name.toLowerCase().includes(needle))
+		.filter((t) => needle === "" || foldText(t.name).includes(needle))
 		.slice(0, MAX_MATCHES);
 	const add = (name: string) => {
 		onPick(name);
@@ -396,7 +249,7 @@ function RuleTags({
 		<div className="relative">
 			<div
 				{...LIST_GROUP}
-				className="flex min-h-8 flex-wrap items-center gap-1 rounded-lg border border-input px-1.5 py-1 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30"
+				className="flex min-h-8 flex-wrap items-center gap-1 rounded-lg border border-input px-1.5 py-1 max-sm:min-h-11 max-sm:bg-well focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30"
 			>
 				{value.map((name, i) => (
 					// No wrapper: each word and chip is its own box, to slide on its own.
@@ -433,7 +286,7 @@ function RuleTags({
 					onFocus={() => setOpen(true)}
 					onBlur={() => setOpen(false)}
 					onKeyDown={onKeyDown}
-					className="h-6 min-w-24 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground"
+					className="h-6 min-w-24 flex-1 bg-transparent max-sm:h-9 px-1 text-sm outline-none placeholder:text-muted-foreground"
 				/>
 			</div>
 			{open && (
@@ -457,7 +310,7 @@ function RuleTags({
 								}}
 								onMouseEnter={() => setActive(i)}
 								className={cn(
-									"flex cursor-pointer items-center gap-3 rounded-md px-2 py-1 text-sm",
+									"flex cursor-pointer items-center gap-3 rounded-md px-2 py-1 text-sm max-sm:min-h-11",
 									i === active && "bg-muted",
 								)}
 							>
@@ -545,26 +398,36 @@ function FilterRow({
 	const { icon: Icon, text, label } = FILTER_LOOK[kind];
 	return (
 		<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-			<span className={cn("flex w-20 shrink-0 items-center gap-1.5 font-medium text-sm", text)}>
+			<span
+				className={cn(
+					"flex w-20 shrink-0 items-center gap-1.5 font-medium text-sm max-sm:w-full",
+					text,
+				)}
+			>
 				<Icon className="size-3.5" aria-hidden="true" />
 				{label}
 			</span>
 			<div {...LIST_GROUP} className="flex flex-wrap items-center gap-2">
 				{children}
 				{DEVICE_ONLY_FILTERS[kind] && (
-					<span
-						className="rounded border px-1.5 py-px text-muted-foreground text-xs"
-						data-hint={DEVICE_ONLY_NOTE}
-					>
-						This device only
-					</span>
+					<>
+						<span
+							className="rounded border px-1.5 py-px text-muted-foreground text-xs max-sm:hidden"
+							data-hint={DEVICE_ONLY_NOTE}
+						>
+							This device only
+						</span>
+						<p className="order-last basis-full text-muted-foreground text-xs sm:hidden">
+							{DEVICE_ONLY_NOTE}
+						</p>
+					</>
 				)}
 				{onClear && (
 					<Button
 						size="xs"
 						variant="ghost"
 						onClick={onClear}
-						className="text-muted-foreground"
+						className="text-muted-foreground max-sm:h-11 max-sm:text-sm"
 						aria-label={`Clear the ${label.toLowerCase()} filter`}
 					>
 						<X /> Clear
@@ -613,7 +476,7 @@ function NumberBox({
 			min={min}
 			aria-label={label}
 			placeholder={placeholder}
-			className="w-16 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+			className="w-16 text-center tabular-nums max-sm:h-11 max-sm:w-20 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
 			value={text}
 			onChange={(e) => {
 				setText(e.target.value);
@@ -701,7 +564,7 @@ function Suggestions({ onPick }: { onPick: (name: string) => void }) {
 					type="button"
 					onClick={() => onPick(t.name)}
 					{...tourTarget("smart-suggestion")}
-					className="rounded-md border px-2 py-0.5 text-xs transition-colors hover:border-primary/50 hover:bg-primary/5"
+					className="rounded-md border px-2 py-0.5 text-xs max-sm:min-h-11 max-sm:rounded-full max-sm:px-3.5 max-sm:text-sm transition-colors hover:border-primary/50 hover:bg-primary/5"
 				>
 					{tagLeaf(t.name)}
 				</button>
@@ -770,6 +633,16 @@ function SentencePart({ part }: { part: Part }) {
 	return <span>{part.text}</span>;
 }
 
+function matchLine(preview: SmartPreview | undefined): string {
+	if (preview === undefined) {
+		return "Counting songs…";
+	}
+	const count = preview.trackIds.length;
+	return count === 0
+		? "No songs match"
+		: `${plural(count, "song")}, ${duration(preview.durationMs / 1000)}, ${formatBytes(preview.bytes)}`;
+}
+
 /** The rules in words and what they add up to: the first thing to read, kept in step with edits. */
 export function Readout({
 	rules,
@@ -787,9 +660,7 @@ export function Readout({
 				))}
 			</p>
 			<p className="text-muted-foreground text-xs tabular-nums" aria-live="polite">
-				{preview === undefined
-					? "Counting songs…"
-					: `${plural(preview.trackIds.length, "song")}, ${duration(preview.durationMs / 1000)}, ${formatBytes(preview.bytes)}`}
+				{matchLine(preview)}
 			</p>
 		</div>
 	);
@@ -806,24 +677,12 @@ function TagSection({ rules, setRules }: SectionProps) {
 	return (
 		<section {...LIST_GROUP} className="space-y-2">
 			<h3 className={typeScale.sectionTitle}>Tags</h3>
-			<TagGroup
-				group="all"
-				rules={rules}
-				setRules={setRules}
-				placeholder="Search your tags, e.g. instrumental"
-			/>
+			<TagGroup group="all" rules={rules} setRules={setRules} placeholder="Search your tags" />
 			{noTags && <Suggestions onPick={(tag) => setRules(placeTag(rules, tag, "all"))} />}
 			<AndRule />
 			<TagGroup group="any" rules={rules} setRules={setRules} placeholder="e.g. house, techno" />
 			<AndRule />
 			<TagGroup group="none" rules={rules} setRules={setRules} placeholder="e.g. vocal" />
-			<Facts
-				className="pt-1"
-				label="A tag includes its subtags unless you turn that off. Empty groups are ignored."
-			>
-				<Fact>Empty groups ignored</Fact>
-				<Fact>Genre covers Genre › House</Fact>
-			</Facts>
 		</section>
 	);
 }

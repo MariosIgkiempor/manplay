@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { type QueryClient, useQuery } from "@tanstack/react-query";
 import {
 	type UsbDrive,
 	type UsbLibraryFormat,
@@ -22,11 +22,24 @@ export function useUsbLibrary(mount: string | null, format?: UsbLibraryFormat) {
 	});
 }
 
-/** The query key of what the next export would change on a drive (`useUsbNextExport`). */
-export const usbNextExportKey = (mount: string) => ["usb-next-export", mount] as const;
+/** The query keys of what an export would change on a drive, for any choice and the last one. */
+const PREVIEW_KEYS = ["usb-export-preview", "usb-next-export"] as const;
 
-/** The export to a drive while it runs, for the status bar; its `meta.drive` names the drive. */
-export const USB_EXPORT_KEY = ["usb-export"] as const;
+/** What any choice would change on any drive. */
+export const USB_PREVIEWS = ["usb-export-preview"] as const;
+
+export const usbPreviewKey = (mount: string) => [...USB_PREVIEWS, mount] as const;
+const usbNextExportKey = (mount: string) => ["usb-next-export", mount] as const;
+
+/** Every read of what is on the drives, which a change to one of them outdates. */
+const DRIVE_KEYS = ["usb-library", "usb-formats", "usb-drives", "usb-backups", ...PREVIEW_KEYS];
+
+/** Reads the drives again after one was written to. */
+export async function refreshDrives(queryClient: QueryClient) {
+	for (const key of DRIVE_KEYS) {
+		await queryClient.invalidateQueries({ queryKey: [key] });
+	}
+}
 
 /**
  * What exporting the drive's last choice again would change on it, worked out without writing.

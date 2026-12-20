@@ -65,7 +65,7 @@ function useChooseCues() {
 				keep,
 			);
 			record({
-				label: `Choice of cues on ${songsText(songs.length)}`,
+				label: `choice of cues on ${songsText(songs.length)}`,
 				run: async () => {
 					await unchooseCues(songs);
 					await refresh();
@@ -75,6 +75,7 @@ function useChooseCues() {
 				keep === "own"
 					? `Using this device's cues on ${songsText(songs.length)}`
 					: `Kept the shared cues on ${songsText(songs.length)}`,
+				{ undoable: true },
 			);
 		} catch (e) {
 			setError(e);
@@ -135,7 +136,7 @@ function CueSetLine({
 				type="button"
 				size="xs"
 				variant={primary ? "secondary" : "outline"}
-				className="shrink-0"
+				className="shrink-0 max-sm:h-11 max-sm:text-sm"
 				data-hint={hint}
 				onClick={onUse}
 			>
@@ -156,14 +157,11 @@ export function DifferingCuesPanel() {
 			<PanelBarTitle>Different cues</PanelBarTitle>
 			{failure != null && <ErrorLine>{String(failure)}</ErrorLine>}
 			{songs.length === 0 ? (
-				<ProblemsCleared title="Nothing to pick">
-					Every song has the same cues here and in the shared library.
-				</ProblemsCleared>
+				<ProblemsCleared title="Nothing to pick" />
 			) : (
 				<div className="space-y-4">
 					<PanelIntro>
-						These songs have other cues here than in the shared library. The shared ones play until
-						you pick. Your pick goes to every device.
+						The shared cues play until you pick. Your pick goes to every device.
 					</PanelIntro>
 					{songs.length > 1 && (
 						<PanelActions>

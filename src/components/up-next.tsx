@@ -1,10 +1,13 @@
-import { X } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
+import { GripVertical, Trash2, X } from "lucide-react";
+import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { AddToPlaylistMenu } from "#/components/add-to-playlist-menu.tsx";
 import { AlbumArt } from "#/components/album-art.tsx";
+import { SwipeActions } from "#/components/phone/swipe-actions.tsx";
+import { PlaceNumber } from "#/components/place-number.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
-import { SideNumber } from "#/components/vinyl/side-number.tsx";
 import { usePlayer } from "#/context/player-context.ts";
+import { useUndo } from "#/context/undo-context.ts";
 import type { Track } from "#/lib/api.ts";
 import {
 	type DragPayload,
@@ -13,12 +16,17 @@ import {
 	useDragPayload,
 	useDropAim,
 	useDropZone,
+	type ZoneAim,
 } from "#/lib/drag-drop.ts";
+import { feel } from "#/lib/haptics.ts";
 import { songs } from "#/lib/library-changes.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { formatBpm } from "#/lib/musical-key.ts";
+import { listNames } from "#/lib/names.ts";
 import { ROW_HOVER } from "#/lib/page-layout.ts";
-import { movesToward, placeKey, previewOrder } from "#/lib/sidebar-order.ts";
+import { previewOrder } from "#/lib/sidebar-order.ts";
 import { typeScale } from "#/lib/type-scale.ts";
+import { undoClearUpNext } from "#/lib/undo-entries.ts";
 import { useTouch } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -56,9 +64,30 @@ const queueKeyOf = (payload: DragPayload | null) =>
 const QUIET_MOVE = { accepts: true, verb: "" } as const;
 
 /**
+ * Which side of the row in `seat` a song dragged from `from` goes: past it, the way it came. A
+ * finger moves it as soon as it reaches the row, a mouse past the row's middle; null until then.
+ */
+function sideTowards(from: number, seat: number, down: number, touch: boolean) {
+	const side = seat > from ? "after" : "before";
+	const past = touch || (side === "after" ? down >= 0.5 : down < 0.5);
+	return past ? side : null;
+}
+
+/** Each row the dragged song passes is felt. */
+function useRowsFelt(moving: string | null, aim: ZoneAim | null) {
+	const passed = aim?.place && `${aim.place.target} ${aim.place.side}`;
+	useEffect(() => {
+		if (moving !== null && passed !== undefined) {
+			feel("tick");
+		}
+	}, [moving, passed]);
+}
+
+/**
  * The playing song and the songs waiting after it, in the order they play: each plays when
- * pressed, can be taken out, and moves by dragging it or with Alt and an arrow key. Under repeat
- * all the queue then starts over, which the list says rather than drawing the songs again.
+ * pressed, can be taken out, and moves by dragging it or with Alt and an arrow key. A finger drags
+ * it by its handle and takes it out with a swipe. Under repeat all the queue then starts over,
+ * which the list says rather than drawing the songs again.
  */
 export function UpNext({
 	nowPlaying = true,
@@ -70,6 +99,14 @@ export function UpNext({
 }) {
 	const p = usePlayer();
 	const touch = useTouch();
+	const { record } = useUndo();
+	const clear = () => {
+		const undo = undoClearUpNext(p.queue.slice(p.index + 1), p.playNext);
+		p.clearUpcoming();
+		if (undo) {
+			record(undo);
+		}
+	};
 	const waiting = p.queue.length - p.index - 1;
 	const rows = waitingRows(p.queue, p.index);
 	const moving = queueKeyOf(useDragPayload());
@@ -77,15 +114,48 @@ export function UpNext({
 	const aim = useDropAim();
 	const shown = previewOrder(rows, keyOf, LIST, moving, aim?.place);
 	const shownKeys = shown.map(keyOf);
+	const moveRows = useListMotion();
+	useRowsFelt(moving, aim);
 
-	/** Puts the dragged song `movedKey` on `side` of `target`. */
-	const place = (movedKey: string, target: string, side: "before" | "after") => {
-		const from = rows.find((row) => row.key === movedKey);
-		if (from !== undefined) {
-			const order = placeKey(rows.map(keyOf), movedKey, target, side);
-			p.moveInQueue(from.at, p.index + 1 + order.indexOf(movedKey));
-		}
-	};
+	// The list itself takes the drop, not its rows: those slide aside as the song passes them, so the
+	// row drawn under the pointer is not the one whose place it is in.
+	const zoneRef = useDropZone({
+		aim: (payload, down) => {
+			const movedKey = queueKeyOf(payload);
+			if (movedKey === null) {
+				return null;
+			}
+			const seats = down * shownKeys.length;
+			const seat = Math.min(Math.floor(seats), shownKeys.length - 1);
+			const target = shownKeys[seat];
+			if (target === undefined || target === movedKey) {
+				return "hold";
+			}
+			const side = sideTowards(shownKeys.indexOf(movedKey), seat, seats - seat, touch);
+			return side === null
+				? "hold"
+				: { side, mark: "none", verdict: QUIET_MOVE, place: { list: LIST, target, side } };
+		},
+		drop: (payload) => {
+			const movedKey = queueKeyOf(payload);
+			const from = rows.find((row) => row.key === movedKey);
+			if (from !== undefined) {
+				p.moveInQueue(from.at, p.index + 1 + shownKeys.indexOf(from.key));
+			}
+			return "origin";
+		},
+	});
+	const holdList = useCallback(
+		(list: HTMLOListElement | null) => {
+			zoneRef(list);
+			const stopMoving = touch ? moveRows(list) : undefined;
+			return () => {
+				stopMoving?.();
+				zoneRef(null);
+			};
+		},
+		[zoneRef, moveRows, touch],
+	);
 
 	/** Moves a waiting song one place, staying among the waiting songs. */
 	const nudge = (row: Row, step: -1 | 1) => {
@@ -116,7 +186,7 @@ export function UpNext({
 							variant="ghost"
 							size="xs"
 							data-hint="Take every waiting song out of the queue"
-							onClick={p.clearUpcoming}
+							onClick={clear}
 						>
 							Clear
 						</Button>
@@ -125,40 +195,55 @@ export function UpNext({
 				{waiting === 0 ? (
 					<p className="px-2 py-3 text-muted-foreground text-sm">
 						{p.repeat === "all" && p.queue.length > 0
-							? "Nothing else is waiting: the queue starts over after this song."
-							: "Nothing is waiting. Play next and Add to the queue put songs here."}
+							? "The queue starts over after this song"
+							: "Nothing is waiting"}
 					</p>
 				) : (
-					<ol className="space-y-px">
+					<ol
+						ref={holdList}
+						className={
+							touch
+								? "divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-well"
+								: "space-y-px"
+						}
+					>
 						{shown.map((row, seat) => (
 							<WaitingRow
 								key={row.key}
 								row={row}
 								seat={seat}
-								order={shownKeys}
 								carried={carried === row.key}
-								draggable={!touch}
-								onPlace={place}
+								touch={touch}
 								onNudge={(step) => nudge(row, step)}
 							/>
 						))}
 					</ol>
 				)}
-				{waiting > DRAWN_AT_MOST && (
-					<p className="px-2 pt-1 text-muted-foreground text-xs">
-						And {songs(waiting - DRAWN_AT_MOST)} more.
-					</p>
-				)}
-				{waiting > 0 && p.repeat === "all" && (
-					<p className="px-2 pt-1 text-muted-foreground text-xs">Then the queue starts over.</p>
-				)}
-				{p.repeat === "one" && p.current && (
-					<p className="px-2 pt-1 text-muted-foreground text-xs">
-						This song plays again until Next is pressed.
-					</p>
-				)}
+				<QueueNotes waiting={waiting} />
 			</section>
 		</div>
+	);
+}
+
+/** What the rows do not say: how many more wait, and what repeat does after them. */
+function QueueNotes({ waiting }: { waiting: number }) {
+	const p = usePlayer();
+	return (
+		<>
+			{waiting > DRAWN_AT_MOST && (
+				<p className="px-2 pt-1 text-muted-foreground text-xs">
+					And {songs(waiting - DRAWN_AT_MOST)} more.
+				</p>
+			)}
+			{waiting > 0 && p.repeat === "all" && (
+				<p className="px-2 pt-1 text-muted-foreground text-xs">Then the queue starts over.</p>
+			)}
+			{p.repeat === "one" && p.current && (
+				<p className="px-2 pt-1 text-muted-foreground text-xs">
+					This song plays again until Next is pressed.
+				</p>
+			)}
+		</>
 	);
 }
 
@@ -166,7 +251,9 @@ function SongNames({ track, strong = false }: { track: Track; strong?: boolean }
 	return (
 		<span className="min-w-0 flex-1">
 			<span className={cn("block truncate text-sm", strong && "font-medium")}>{track.title}</span>
-			<span className="block truncate text-muted-foreground text-xs">{track.artist}</span>
+			<span className="block truncate text-muted-foreground text-xs">
+				{listNames(track.artist)}
+			</span>
 		</span>
 	);
 }
@@ -191,22 +278,17 @@ function SongFigures({ track }: { track: Track }) {
 function WaitingRow({
 	row,
 	seat,
-	order,
 	carried,
-	draggable,
-	onPlace,
+	touch,
 	onNudge,
 }: {
 	row: Row;
-	/** Its place among the waiting songs as drawn, shown as a side number. */
+	/** Its place among the waiting songs as drawn, shown as a number. */
 	seat: number;
-	/** The waiting songs as drawn now, a dragged one already in its new place. */
-	order: readonly string[];
 	/** Picked up and being moved: it stays dim where it would land. */
 	carried: boolean;
-	/** Moved with a mouse; a finger scrolls the list instead. */
-	draggable: boolean;
-	onPlace: (moved: string, target: string, side: "before" | "after") => void;
+	/** Used with a finger: moved by its handle, as a finger on the row scrolls the list. */
+	touch: boolean;
 	onNudge: (step: -1 | 1) => void;
 }) {
 	const p = usePlayer();
@@ -220,65 +302,95 @@ function WaitingRow({
 			button.current?.focus();
 		}
 	}, [at]);
-	const zoneRef = useDropZone({
-		aim: (payload, down) => {
-			const movedKey = queueKeyOf(payload);
-			if (movedKey === null) {
-				return null;
-			}
-			if (movedKey === key) {
-				return "hold";
-			}
-			const side = down < 0.5 ? "before" : "after";
-			if (!movesToward(order, movedKey, key, side)) {
-				return "hold";
-			}
-			return { side, mark: "none", verdict: QUIET_MOVE, place: { list: LIST, target: key, side } };
-		},
-		drop: (payload, side) => {
-			const movedKey = queueKeyOf(payload);
-			if (movedKey !== null && side !== "into") {
-				onPlace(movedKey, key, side);
-			}
-			return "origin";
-		},
-	});
+	const item = useRef<HTMLLIElement>(null);
+	const lift = (e: PointerEvent<HTMLElement>) => {
+		const face = item.current;
+		if (face !== null) {
+			startDrag(e, { origin: face, face, byTouch: touch, payload: () => ({ type: "queue", key }) });
+		}
+	};
+	const song = (
+		<button
+			ref={button}
+			type="button"
+			aria-label={`Play ${track.title} now`}
+			data-hint={touch ? undefined : "Play now. Drag, or press Alt and ↑ or ↓, to move it"}
+			onClick={() => p.jumpTo(at)}
+			onKeyDown={(e) => {
+				if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+					e.preventDefault();
+					keepFocus.current = true;
+					onNudge(e.key === "ArrowUp" ? -1 : 1);
+				}
+			}}
+			className={cn(
+				"flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+				touch && "min-h-14 w-full pl-3",
+			)}
+		>
+			<PlaceNumber index={seat} />
+			<AlbumArt
+				trackId={track.id}
+				className={cn("shrink-0", touch ? "size-10 rounded-md" : "size-8 rounded")}
+			/>
+			<SongNames track={track} />
+			<SongFigures track={track} />
+		</button>
+	);
+	if (touch) {
+		return (
+			<li ref={item} data-carried={carried} className="transition-opacity">
+				<SwipeActions
+					actions={[
+						{
+							label: `Take ${track.title} out of the queue`,
+							short: "Remove",
+							icon: <Trash2 />,
+							tone: "destructive",
+							onSelect: () => p.removeFromQueue(at),
+						},
+					]}
+				>
+					<div className="flex items-center">
+						{/* Holding the song opens its menu; the handle beside it only moves it. */}
+						<div className="min-w-0 flex-1">
+							<AddToPlaylistMenu
+								tracks={[track]}
+								label={track.title}
+								onPlay={() => p.jumpTo(at)}
+								extra={[
+									{
+										label: "Remove from queue",
+										icon: <Trash2 />,
+										destructive: true,
+										onSelect: () => p.removeFromQueue(at),
+									},
+								]}
+							>
+								{song}
+							</AddToPlaylistMenu>
+						</div>
+						<button
+							type="button"
+							aria-label={`Move ${track.title}`}
+							onPointerDown={lift}
+							className="grid h-14 w-11 shrink-0 touch-none place-items-center text-muted-foreground/70 outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
+						>
+							<GripVertical className="size-5" />
+						</button>
+					</div>
+				</SwipeActions>
+			</li>
+		);
+	}
 	return (
 		<li
-			ref={zoneRef}
+			ref={item}
 			data-carried={carried}
 			className={cn("flex items-center gap-1 rounded-lg pr-1 transition-opacity", ROW_HOVER)}
-			onPointerDown={
-				draggable
-					? (e) =>
-							startDrag(e, {
-								origin: e.currentTarget,
-								face: e.currentTarget,
-								payload: () => ({ type: "queue", key }),
-							})
-					: undefined
-			}
+			onPointerDown={lift}
 		>
-			<button
-				ref={button}
-				type="button"
-				aria-label={`Play ${track.title} now`}
-				data-hint={draggable ? "Play now. Drag, or press Alt and ↑ or ↓, to move it" : undefined}
-				onClick={() => p.jumpTo(at)}
-				onKeyDown={(e) => {
-					if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
-						e.preventDefault();
-						keepFocus.current = true;
-						onNudge(e.key === "ArrowUp" ? -1 : 1);
-					}
-				}}
-				className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-			>
-				<SideNumber index={seat} className="w-6 shrink-0" />
-				<AlbumArt trackId={track.id} className="size-8 shrink-0 rounded" />
-				<SongNames track={track} />
-				<SongFigures track={track} />
-			</button>
+			{song}
 			<Button
 				variant="ghost"
 				size="icon-sm"

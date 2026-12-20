@@ -1,13 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { RekordboxFormats, UsbExportReport, UsbOutputs } from "#/lib/api.ts";
+import type { UsbExportReport, UsbOutputs } from "#/lib/api.ts";
 import {
-	chosenOutputs,
 	exportSteps,
 	outputProblems,
 	outputResults,
 	parseVirtualDjComputer,
-	rekordboxFormatsName,
-	reviewNotes,
 } from "#/lib/usb-outputs.ts";
 
 const none: UsbOutputs = {
@@ -96,47 +93,7 @@ describe("exportSteps", () => {
 	});
 });
 
-describe("reviewNotes", () => {
-	it("says what each format on will do, and what switching rekordbox off does", () => {
-		expect(reviewNotes(rekordbox, "add")).toHaveLength(1);
-		const withoutRekordbox = reviewNotes({ ...none, serato: true }, "replacePlaylists");
-		expect(withoutRekordbox).toHaveLength(2);
-		expect(withoutRekordbox[0]).toContain("No rekordbox library is written");
-		expect(withoutRekordbox[1]).toContain("removed playlists' crates go too");
-		expect(reviewNotes({ ...rekordbox, virtualDj: true }, "add")[1]).toBe(
-			"Each exported playlist is written as a VirtualDJ list.",
-		);
-		expect(reviewNotes({ ...rekordbox, virtualDj: true }, "replaceAll")[1]).toContain(
-			"removed playlists' lists go too",
-		);
-	});
-});
-
 describe("rekordbox's libraries", () => {
-	it.each<[string, RekordboxFormats, string, string]>([
-		[
-			"both",
-			{ deviceLibrary: true, oneLibrary: true },
-			"Device Library and OneLibrary",
-			"The drive's songs and playlists are written as a rekordbox library.",
-		],
-		[
-			"Device Library only",
-			{ deviceLibrary: true, oneLibrary: false },
-			"Device Library",
-			"The drive's songs and playlists are written as rekordbox's Device Library, for the CDJ-3000 and older players. A OneLibrary already on the drive is removed, with a copy kept in PIONEER/manplay-backup.",
-		],
-		[
-			"OneLibrary only",
-			{ deviceLibrary: false, oneLibrary: true },
-			"OneLibrary",
-			"The drive's songs and playlists are written as rekordbox's OneLibrary, for the CDJ-3000X, Opus Quad, XDJ-AZ and Omnis Duo. A Device Library already on the drive is removed, with a copy kept in PIONEER/manplay-backup.",
-		],
-	])("%s are named and reviewed", (_, rekordboxFormats, name, note) => {
-		expect(rekordboxFormatsName(rekordboxFormats)).toBe(name);
-		expect(reviewNotes({ ...rekordbox, rekordboxFormats }, "add")).toEqual([note]);
-	});
-
 	it.each<[string, Partial<UsbExportReport>, string]>([
 		["both", { deviceLibrary: true, oneLibrary: true }, "Every Pioneer and AlphaTheta player"],
 		["Device Library", { deviceLibrary: true }, "CDJ-3000 and older players only"],
@@ -145,16 +102,6 @@ describe("rekordbox's libraries", () => {
 	])("the summary says which players read %s", (_, written, text) => {
 		expect(outputResults({ ...report, rekordbox: true, ...written })).toEqual([
 			{ label: "rekordbox", text },
-		]);
-	});
-});
-
-describe("chosenOutputs", () => {
-	it("names what is switched on", () => {
-		expect(chosenOutputs(none)).toEqual([]);
-		expect(chosenOutputs({ ...none, gemini: true, playlistFolders: true })).toEqual([
-			"Gemini",
-			"Playlist folders",
 		]);
 	});
 });

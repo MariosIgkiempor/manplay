@@ -31,7 +31,6 @@ export function PlaceGone({
 	read,
 	icon,
 	title,
-	children,
 }: {
 	section: PlaceSection;
 	/** What the list holds, in a few words: "your Backups". */
@@ -40,7 +39,6 @@ export function PlaceGone({
 	read: Pick<UseQueryResult<unknown>, "isPending" | "isError" | "error" | "data" | "refetch">;
 	icon: ReactNode;
 	title: string;
-	children: ReactNode;
 }) {
 	const back = BACK[section];
 	return (
@@ -56,9 +54,7 @@ export function PlaceGone({
 								<ArrowLeft /> {back.label}
 							</Button>
 						}
-					>
-						{children}
-					</EmptyState>
+					/>
 				)}
 			</Loaded>
 		</Screen>
@@ -122,20 +118,17 @@ export function PlacePage({
 
 /**
  * One source's settings among every one's, on the Import page: a group named after it, with its
- * mark, where it is, its switch and a way to its own page, and its settings as the rows.
+ * mark, its switch and a way to its own page, and its settings as the rows.
  */
 export function PlaceSettingsGroup({
 	brand,
 	title,
-	detail,
 	toggle,
 	onOpen,
 	children,
 }: {
 	brand: Brand;
 	title: string;
-	/** Where it is, under the name. */
-	detail?: string | undefined;
 	/** Its on/off switch, for a source that has one. */
 	toggle?: ReactNode;
 	onOpen: () => void;
@@ -145,7 +138,6 @@ export function PlaceSettingsGroup({
 		<Group
 			title={title}
 			icon={<BrandIcon brand={brand} className="size-5 shrink-0 rounded" />}
-			description={detail && <span className="block truncate">{detail}</span>}
 			action={
 				<>
 					{toggle}

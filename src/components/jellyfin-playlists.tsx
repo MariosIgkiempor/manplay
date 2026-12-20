@@ -1,40 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
-import { Send } from "lucide-react";
 import { useState } from "react";
-import { type ChooserTab, ExportChooser } from "#/components/export-chooser.tsx";
+import { ExportChecklist } from "#/components/export-checklist.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
 import { EmptyLine, ErrorLine } from "#/components/page.tsx";
 import { MutationErrors } from "#/components/path-setting.tsx";
 import { FieldRow } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import { GrowPopup } from "#/components/ui/popup.tsx";
-import {
-	type ExportSelection,
-	jellyfinServerPlaylists,
-	listPlaylists,
-	listTags,
-	setJellyfinSelection,
-	type Tag,
-} from "#/lib/api.ts";
+import { GrowPopover } from "#/components/ui/grow-popover.tsx";
+import { type ExportSelection, jellyfinServerPlaylists, setJellyfinSelection } from "#/lib/api.ts";
+import { chosenCount } from "#/lib/export-rows.ts";
 import { EMPTY_SELECTION, plural } from "#/lib/export-selection.ts";
 import { ROWS } from "#/lib/page-layout.ts";
 import { useJellyfinDestinations } from "#/lib/queries.ts";
-import { useSmartPlaylists } from "#/lib/use-smart.ts";
+import { typeScale } from "#/lib/type-scale.ts";
+import { useExportSources } from "#/lib/use-usb-export.ts";
 
-/** How many chosen items still exist (a deleted playlist can linger in a saved choice). */
 function useChosenCount(selection: ExportSelection): number {
-	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
-	const smart = useSmartPlaylists();
-	const ids = new Set((playlists.data ?? []).map((p) => p.id));
-	const smartIds = new Set((smart.data ?? []).map((p) => p.id));
-	const tagNames = new Set((tags.data ?? []).map((t: Tag) => t.name));
-	return (
-		selection.playlists.filter((id) => ids.has(id)).length +
-		selection.tags.filter((name) => tagNames.has(name)).length +
-		selection.smart.filter((id) => smartIds.has(id)).length
-	);
+	const { sources } = useExportSources(selection.tagOnly);
+	return chosenCount(sources?.lists ?? [], selection);
 }
 
 /** The playlists the Jellyfin user has on the server now. */
@@ -54,7 +37,7 @@ function OnServer({ targetId }: { targetId: number }) {
 		return <EmptyLine className="px-0">No playlists in Jellyfin yet</EmptyLine>;
 	}
 	return (
-		<ul className={`${ROWS} px-4`}>
+		<ul className={ROWS}>
 			{playlists.data.map((p) => (
 				<li key={p.name} className="flex justify-between gap-3 py-2 text-sm">
 					<span className="truncate">{p.name}</span>
@@ -78,7 +61,6 @@ function Chooser({
 }) {
 	const queryClient = useQueryClient();
 	const [draft, setDraft] = useState<ExportSelection | null>(null);
-	const [tab, setTab] = useState<ChooserTab>("playlists");
 	const selection = draft ?? saved;
 	const count = useChosenCount(selection);
 	const save = useMutation({
@@ -90,19 +72,11 @@ function Chooser({
 	});
 	return (
 		<div className="flex min-h-full flex-col gap-5">
-			<ExportChooser
-				selection={selection}
-				onChange={setDraft}
-				tab={tab}
-				onTab={setTab}
-				replaces={new Set()}
-				onLeave={onClose}
-				destination={{
-					label: "In Jellyfin",
-					icon: <Send />,
-					content: <OnServer targetId={targetId} />,
-				}}
-			/>
+			<ExportChecklist selection={selection} starting={saved} onChange={setDraft} />
+			<section className="space-y-1">
+				<h3 className={typeScale.label}>In Jellyfin now</h3>
+				<OnServer targetId={targetId} />
+			</section>
 			<MutationErrors mutations={[save]} />
 			<FormFooter
 				status={`${plural(count, "playlist")}${draft === null ? " chosen" : ", not saved yet"}`}
@@ -131,26 +105,17 @@ export function JellyfinPlaylistsRow({ targetId }: { targetId: number }) {
 	return (
 		<FieldRow
 			label="Playlists"
-			description={
-				count === 0
-					? "None chosen: pick here or from a playlist's ⋯"
-					: `${plural(count, "playlist")} chosen: change here or from a playlist's ⋯`
-			}
+			description={`${count === 0 ? "None" : count.toLocaleString()} chosen`}
 			align="center"
 		>
-			{/* The step grows out of its button and floats over the settings; nothing moves. */}
-			<Popover open={open} onOpenChange={setOpen}>
-				<PopoverTrigger
-					render={<Button type="button" size="sm" variant={open ? "secondary" : "outline"} />}
-				>
-					Choose…
-				</PopoverTrigger>
-				<GrowPopup align="end" title="Playlists for Jellyfin" className="w-[40rem] overflow-hidden">
-					<div className="max-h-[min(36rem,var(--available-height,70vh))] overflow-y-auto p-4">
-						{open && <Chooser targetId={targetId} saved={saved} onClose={() => setOpen(false)} />}
-					</div>
-				</GrowPopup>
-			</Popover>
+			<GrowPopover
+				label="Choose…"
+				title="Playlists for Jellyfin"
+				open={open}
+				onOpenChange={setOpen}
+			>
+				<Chooser targetId={targetId} saved={saved} onClose={() => setOpen(false)} />
+			</GrowPopover>
 		</FieldRow>
 	);
 }

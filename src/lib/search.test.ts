@@ -151,6 +151,20 @@ describe("suggest", () => {
 	});
 });
 
+describe("typed text without its accents", () => {
+	const accented = [
+		track(1, "Mira Solène", "Glasshouse", []),
+		track(2, "Nuit", "Après Minuit", []),
+	];
+	it.each([
+		{ text: "solene", expected: [1] },
+		{ text: "apres", expected: [2] },
+		{ text: "Après", expected: [2] },
+	])("finds $expected by $text", ({ text, expected }) => {
+		expect(ids(filterTracks(accented, [], text, new Map(), null))).toEqual(expected);
+	});
+});
+
 describe("a tag pill without its subtags", () => {
 	const nested = [
 		track(1, "A", "One", ["Genre/House"]),

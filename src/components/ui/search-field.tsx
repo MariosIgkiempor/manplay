@@ -11,6 +11,7 @@ import {
 import { KeyCap } from "#/components/search-field.tsx";
 import { LEAVE_MOTION, type Motion, morphMotion, reducedMotion } from "#/lib/motion.ts";
 import { focusListRow } from "#/lib/use-list-entry-keys.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useShortcutLabel } from "#/lib/use-shortcuts.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -308,11 +309,12 @@ function FoldedButton({
 	shown: boolean;
 	onOpen: () => void;
 }) {
+	const phone = usePhoneLayout();
 	return (
 		<button
 			ref={parts.folded}
 			type="button"
-			aria-label={shortcut ? `${name} (${shortcut})` : name}
+			aria-label={shortcut && !phone ? `${name} (${shortcut})` : name}
 			aria-hidden={shown || undefined}
 			tabIndex={shown ? -1 : 0}
 			className={cn(
@@ -456,6 +458,7 @@ export function SearchField({
 								tabIndex={shown ? 0 : -1}
 								onChange={(e) => onChange(e.target.value)}
 								onKeyDown={searchKeys(value, onChange, onGoToResults, onEscapeEmpty)}
+								enterKeyHint="search"
 								placeholder={placeholder}
 								aria-label={name}
 								spellCheck={false}

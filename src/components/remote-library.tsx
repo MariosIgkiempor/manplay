@@ -14,11 +14,12 @@ import {
 import { useState } from "react";
 import { HeaderMenu } from "#/components/header-menu.tsx";
 import { LeaveLibraryDialog } from "#/components/join-library.tsx";
-import { Loaded } from "#/components/loaded.tsx";
+import { EventsPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
+import { PHONE_TITLE, PhoneRemote } from "#/components/phone/phone-remote.tsx";
 import { SyncedFigure } from "#/components/place-settings.tsx";
-import { RemoteHistory } from "#/components/remote-library-history.tsx";
+import { PhoneHistory, RemoteHistory } from "#/components/remote-library-history.tsx";
 import { RemoteMembers } from "#/components/remote-library-members.tsx";
 import { RemoteSettings, UnavailableSongs } from "#/components/remote-library-settings.tsx";
 import { RemoteSync } from "#/components/remote-library-sync.tsx";
@@ -40,6 +41,7 @@ import {
 } from "#/lib/queries.ts";
 import type { SyncDirection } from "#/lib/sync-choices.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { type JoinedLibrary, joinedLibrary, useRemoteState } from "#/lib/use-remote-library.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -68,7 +70,7 @@ function RejoinRow() {
 }
 
 /** Not in a Remote Library: what one is, and the two ways into one. */
-function NotSetUp() {
+export function NotSetUp() {
 	const navigate = useNavigate();
 	const { songs } = useDevice();
 	const add = (intent: "start" | "join") =>
@@ -97,8 +99,7 @@ function NotSetUp() {
 					</div>
 				}
 			>
-				Songs, playlists, tags and cues are kept in a folder you own, and every device reads and
-				changes them. Changes travel on their own.
+				Songs, playlists, tags and cues live in a folder you own.
 			</EmptyState>
 			<UnavailableSongs />
 		</Screen>
@@ -196,6 +197,26 @@ function Joined({
 	const [leaving, setLeaving] = useState(false);
 	const syncNow = useSyncLibraryNow();
 	const needsYou = useRemoteState().kind === "needsYou";
+	const phone = usePhoneLayout();
+	const leaveDialog = leaving && (
+		<LeaveLibraryDialog
+			label={library.name}
+			onDone={() => setLeaving(false)}
+			onCancel={() => setLeaving(false)}
+		/>
+	);
+	if (phone) {
+		return (
+			<>
+				{tab === "history" ? (
+					<PhoneHistory />
+				) : (
+					<PhoneRemote library={library} tab={tab} onLeave={() => setLeaving(true)} />
+				)}
+				{leaveDialog}
+			</>
+		);
+	}
 	return (
 		<Screen
 			// The review fills the well, and its buttons sit on the frame under it.
@@ -239,13 +260,7 @@ function Joined({
 			{tab === "members" && <RemoteMembers place={library.place} />}
 			{tab === "history" && <RemoteHistory place={library.place} />}
 			{tab === "settings" && <RemoteSettings library={library} onLeave={() => setLeaving(true)} />}
-			{leaving && (
-				<LeaveLibraryDialog
-					label={library.name}
-					onDone={() => setLeaving(false)}
-					onCancel={() => setLeaving(false)}
-				/>
-			)}
+			{leaveDialog}
 		</Screen>
 	);
 }
@@ -262,10 +277,15 @@ export function RemoteLibraryPage({
 	const navigate = useNavigate();
 	const home = useLibraryHome();
 	const targets = useSyncTargets();
+	const phone = usePhoneLayout();
 	if (home.data === undefined || targets.data === undefined) {
 		return (
-			<Screen header={<PageHeader title="Remote Library" />}>
-				<Loaded queries={[home, targets]} what="the Remote Library">
+			<Screen header={<PageHeader title={phone ? PHONE_TITLE[tab] : "Remote Library"} />}>
+				<Loaded
+					queries={[home, targets]}
+					what="the Remote Library"
+					phonePlaceholder={<EventsPlaceholder />}
+				>
 					{() => null}
 				</Loaded>
 			</Screen>

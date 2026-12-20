@@ -157,6 +157,9 @@
 	--color-hairline: var(--hairline);
 	--color-frame: var(--frame);
 	--color-vinyl: var(--vinyl);
+	/* A round button in the phone's nav bar: a faint disc on the canvas, but solid, since the
+	 * record in the corner lies behind it. */
+	--color-nav-tool: color-mix(in oklab, var(--foreground) 6%, var(--canvas));
 	--radius-lg: var(--radius);
 	--radius-md: calc(var(--radius) - 2px);
 	--radius-sm: calc(var(--radius) - 4px);
@@ -171,6 +174,20 @@
 	}
 	::selection {
 		@apply bg-primary/30;
+	}
+	/* A phone's interface does not select under a held finger: only fields do, and messages and
+	 * paths a person would copy. */
+	@media (pointer: coarse) and (max-width: 639px) {
+		body {
+			@apply select-none;
+			-webkit-touch-callout: none;
+		}
+		input,
+		textarea,
+		[data-copyable],
+		[role="alert"]:not(button *) {
+			@apply select-text;
+		}
 	}
 	input[type="checkbox"],
 	input[type="range"] {
@@ -190,9 +207,18 @@
  * scrollbar is drawn under sticky bars (a page's search row), so it vanished behind them. The
  * thumb stays slim and quiet, and the lane has no background.
  */
-::-webkit-scrollbar {
-	width: 10px;
-	height: 10px;
+@media (pointer: fine) {
+	::-webkit-scrollbar {
+		width: 10px;
+		height: 10px;
+	}
+}
+/* A phone draws its own over the page as it scrolls; a browser standing in for one has none. */
+@media (pointer: coarse) {
+	::-webkit-scrollbar {
+		width: 0;
+		height: 0;
+	}
 }
 ::-webkit-scrollbar-track,
 ::-webkit-scrollbar-corner {
@@ -213,6 +239,21 @@
 }
 [data-sidebar-scroll]:hover::-webkit-scrollbar-thumb {
 	background-color: color-mix(in oklab, var(--muted-foreground) 30%, transparent);
+}
+/* A small button a finger can still hit: 44 points each way round its middle, whatever it looks like. */
+@utility touch-target {
+	position: relative;
+	@media (pointer: coarse) {
+		&::after {
+			content: "";
+			position: absolute;
+			top: 50%;
+			left: 50%;
+			width: max(100%, 2.75rem);
+			height: max(100%, 2.75rem);
+			translate: -50% -50%;
+		}
+	}
 }
 /* Rows that scroll sideways without a bar, e.g. the search field's chips. */
 .no-scrollbar {
@@ -743,6 +784,16 @@ html[data-dragging] [data-drop-verdict="refuse"] * {
 	}
 }
 
+/* A still copy of a phone's screen, on its way out or under another (`screen-picture.ts`). */
+[data-screen-picture],
+[data-screen-picture] *,
+[data-screen-picture] *::before,
+[data-screen-picture] *::after {
+	animation: none !important;
+	transition: none !important;
+	pointer-events: none;
+}
+
 /*
  * The undo pill as an action lands in it (a delete, a move): it pops in from below with a short
  * glow in the cue colour, then settles to its quiet look.
@@ -777,7 +828,9 @@ html[data-dragging] [data-drop-verdict="refuse"] * {
 	visibility: hidden;
 }
 
-/* Content that appears in place (a fold opening, a new view in a card): it fades and rises. */
+/* Content that appears in place (a fold opening, a new view in a card): it fades and rises. Its end
+ * is never held: that would keep it a layer of its own, and what follows it would be drawn over a
+ * list opened in it. */
 @keyframes fold-in {
 	from {
 		opacity: 0;
@@ -786,7 +839,7 @@ html[data-dragging] [data-drop-verdict="refuse"] * {
 }
 .fold-in,
 details[open] > :not(summary) {
-	animation: fold-in var(--spring-pop-ms) var(--spring-pop) both;
+	animation: fold-in var(--spring-pop-ms) var(--spring-pop) backwards;
 }
 @media (prefers-reduced-motion: reduce) {
 	.fold-in,
@@ -843,24 +896,6 @@ details[open] > :not(summary) {
 		color: oklch(0.9 0.09 var(--key-hue));
 		background-color: oklch(0.36 0.075 var(--key-hue));
 	}
-}
-
-/* Groups are numbered like the sides of a record: A1 to A4, then B1 to B4, and on. */
-@counter-style side-number {
-	system: fixed;
-	symbols: "A1" "A2" "A3" "A4" "B1" "B2" "B3" "B4" "C1" "C2" "C3" "C4" "D1" "D2" "D3" "D4" "E1" "E2"
-		"E3" "E4" "F1" "F2" "F3" "F4" "G1" "G2" "G3" "G4" "H1" "H2" "H3" "H4";
-	fallback: decimal;
-}
-[data-side-numbers] {
-	counter-reset: side;
-}
-/* Counted outside any container: a container's style containment would keep the count inside. */
-[data-side-number] {
-	counter-increment: side;
-}
-[data-side-label]::before {
-	content: counter(side, side-number);
 }
 
 /* Spinning up: the tonearm swings onto the record, the platter gets to speed, the light comes on. */

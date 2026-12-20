@@ -22,16 +22,14 @@ import type { DestinationService } from "#/lib/places.ts";
 import { type LibraryPlace, useDevice, useLibraryHome, useLibraryRoot } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
 
-const WORDS: Record<ShareIntent, { title: string; where: string; about: string }> = {
+const WORDS: Record<ShareIntent, { title: string; where: string }> = {
 	start: {
 		title: "Start a library",
-		where: "Where should the library be kept?",
-		about: "Pick somewhere all your devices can reach.",
+		where: "Where can all your devices reach it?",
 	},
 	join: {
 		title: "Join a library",
-		where: "Where is the library kept?",
-		about: "Pick the folder or bucket your other device uses.",
+		where: "Where does your other device keep it?",
 	},
 };
 
@@ -67,10 +65,10 @@ function Pick({ intent, onFolder }: { intent: ShareIntent; onFolder: () => void 
 	const navigate = useNavigate();
 	const { songs } = useDevice();
 	const root = useLibraryRoot().data ?? null;
-	const { where, about } = WORDS[intent];
+	const { where } = WORDS[intent];
 	return (
 		<Screen header={<Heading intent={intent} />}>
-			<Group title={where} description={about}>
+			<Group title={where}>
 				<PickService
 					onPick={(service) => void navigate({ to: "/remote/add", search: { intent, service } })}
 				/>
@@ -83,7 +81,7 @@ function Pick({ intent, onFolder }: { intent: ShareIntent; onFolder: () => void 
 								</span>
 							}
 							title="Your library folder"
-							what="When other computers open this same folder, like a network share"
+							what="If other computers open this same folder, like a network share"
 							onPick={onFolder}
 						/>
 					</ul>

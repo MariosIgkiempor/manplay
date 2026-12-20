@@ -1,12 +1,13 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { EyeOff, Lock, TriangleAlert, Users } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { RowMenu } from "#/components/menu.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { CHILD_PAD, rowBase } from "#/components/sidebar-row.ts";
 import { StatusIcon } from "#/components/status-icon.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
+import { SegmentedPill } from "#/components/view-toggle.tsx";
 import {
 	type ItemKind,
 	type LocalTagUse,
@@ -19,6 +20,7 @@ import {
 } from "#/lib/api.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { useDefaultScope, useSharingOn } from "#/lib/queries.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** What an item's menu needs to know about it. */
@@ -51,7 +53,7 @@ export function ScopeMark({ scope, held }: { scope: Scope; held: boolean }) {
 				focusable={false}
 				icon={<TriangleAlert className="text-warning" />}
 				label="Name clash"
-				detail="Another item has the same name. Settle it in Clashes."
+				detail="Settle it in Clashes."
 			/>
 		);
 	}
@@ -59,19 +61,9 @@ export function ScopeMark({ scope, held }: { scope: Scope; held: boolean }) {
 		return null;
 	}
 	return scope === "local" ? (
-		<StatusIcon
-			focusable={false}
-			icon={<Lock />}
-			label="Only on this device"
-			detail="Not shared with the other devices in the library."
-		/>
+		<StatusIcon focusable={false} icon={<Lock />} label="Only on this device" />
 	) : (
-		<StatusIcon
-			focusable={false}
-			icon={<Users />}
-			label="Shared"
-			detail="Everyone in the library has it."
-		/>
+		<StatusIcon focusable={false} icon={<Users />} label="Shared" />
 	);
 }
 
@@ -96,6 +88,10 @@ export function ScopeSwitch({
 	compact?: boolean;
 	disabled?: boolean;
 }) {
+	const phone = usePhoneLayout();
+	if (phone && !compact) {
+		return <ScopePill value={value} onChange={onChange} disabled={disabled} />;
+	}
 	return (
 		<fieldset
 			aria-label="Who has it"
@@ -133,6 +129,44 @@ export function ScopeSwitch({
 				);
 			})}
 		</fieldset>
+	);
+}
+
+/** `ScopeSwitch` on a phone. A name being typed beside it keeps its field, and so its keyboard. */
+function ScopePill({
+	value,
+	onChange,
+	disabled,
+}: {
+	value: Scope;
+	onChange: (scope: Scope) => void;
+	disabled: boolean;
+}) {
+	const typedIn = useRef<HTMLInputElement | null>(null);
+	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions: holds the name field's focus, presses nothing
+		<div
+			inert={disabled}
+			onMouseDown={(e) => e.preventDefault()}
+			onPointerDown={() => {
+				const focused = document.activeElement;
+				typedIn.current = focused instanceof HTMLInputElement ? focused : null;
+			}}
+			// The tab takes the focus once chosen, even where the press did not.
+			onFocusCapture={() => {
+				const field = typedIn.current;
+				typedIn.current = null;
+				field?.focus();
+			}}
+			className={cn("min-w-0 max-w-full", disabled && "opacity-50")}
+		>
+			<SegmentedPill
+				label="Who has it"
+				value={value}
+				onChange={onChange}
+				items={SCOPE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+			/>
+		</div>
 	);
 }
 

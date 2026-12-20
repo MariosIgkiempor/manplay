@@ -1,26 +1,29 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronRight, Music } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
-import { AddR2, AddTailscale } from "#/components/add-destination.tsx";
+import { ChevronRight, Music } from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
+import { AddR2, AddTailscale, usePlaceDrafts } from "#/components/add-destination.tsx";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
-import { EmptyState, ErrorLine, ErrorState, LoadingLine } from "#/components/page.tsx";
+import { BrandMark } from "#/components/brand-mark.tsx";
+import { FormFooter } from "#/components/form-frame.tsx";
+import { EmptyState, ErrorLine, ErrorState } from "#/components/page.tsx";
+import { PageHeader } from "#/components/page-header.tsx";
+import { CommitWatch } from "#/components/phone/commit-watch.tsx";
+import { Launching } from "#/components/phone/launch-mark.tsx";
+import { PhoneScreen } from "#/components/phone/phone-screen.tsx";
+import { Group, Screen } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { libsyncInspect, openInApp, type SyncTarget, targetName } from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
-import { ROWS, WELL } from "#/lib/page-layout.ts";
+import { PULL_BACK, PushStage } from "#/lib/push-stage.ts";
 import { LIBRARY_INSPECT_KEY, useJoinLibrary, useSyncTargets } from "#/lib/queries.ts";
-import { cn } from "#/lib/utils.ts";
+import { type Picture, pictureOf } from "#/lib/screen-picture.ts";
+import { useTouchSwipe } from "#/lib/use-touch-swipe.ts";
 
 type Service = "tailscale" | "r2";
 
-const SERVICES: readonly { id: Service; brand: Brand; title: string; what: string }[] = [
-	{
-		id: "tailscale",
-		brand: "tailscale",
-		title: "Tailscale folder",
-		what: "A folder shared from one of your machines",
-	},
-	{ id: "r2", brand: "cloudflare", title: "Cloudflare R2", what: "A bucket, or a folder in one" },
+const SERVICES: readonly { id: Service; brand: Brand; title: string }[] = [
+	{ id: "tailscale", brand: "tailscale", title: "Tailscale folder" },
+	{ id: "r2", brand: "cloudflare", title: "Cloudflare R2" },
 ];
 
 const TAILSCALE_APP = "tailscale://";
@@ -35,40 +38,81 @@ function OpenTailscale() {
 		},
 	});
 	return (
-		<div className={cn(WELL, "space-y-2 p-3 text-sm")}>
-			<p>Tailscale has to be connected on this phone.</p>
-			<Button size="sm" variant="outline" onClick={() => open.mutate()}>
-				Open Tailscale
-			</Button>
-			{open.isError && <ErrorLine>{String(open.error)}</ErrorLine>}
-		</div>
+		<Group title="On this phone" titleHidden rowsClassName="p-4 text-sm">
+			<div className="space-y-3">
+				<p>Tailscale has to be connected on this phone.</p>
+				<Button variant="outline" className="h-11" onClick={() => open.mutate()}>
+					Open Tailscale
+				</Button>
+				{open.isError && <ErrorLine>{String(open.error)}</ErrorLine>}
+			</div>
+		</Group>
 	);
 }
 
-function Step({
-	title,
-	onBack,
-	children,
-}: {
-	title: string;
-	onBack?: () => void;
-	children: ReactNode;
-}) {
+function Welcome({ onStart }: { onStart: () => void }) {
 	return (
-		<main className="space-y-5 px-5 pt-6 pb-10">
-			{onBack && (
-				<Button variant="ghost" className="-ml-2.5 h-9 text-primary" onClick={onBack}>
-					<ArrowLeft /> Back
-				</Button>
-			)}
-			<h1 className="font-semibold text-2xl tracking-tight">{title}</h1>
-			{children}
+		<main className="flex flex-1 flex-col justify-end px-4 pb-[max(env(safe-area-inset-bottom),1.5rem)]">
+			{/* Where the launch screen had it, so it stays still as the words come in under it. */}
+			<div className="absolute inset-0 grid place-items-center" aria-hidden="true">
+				<BrandMark className="h-24" />
+			</div>
+			<h1 className="absolute inset-x-8 top-[calc(50%+4.5rem)] text-balance text-center font-semibold text-xl leading-snug">
+				Your whole library on your phone, streamed from where you keep it.
+			</h1>
+			<Button className="relative h-12 w-full text-base" onClick={onStart}>
+				Get started
+			</Button>
 		</main>
 	);
 }
 
+function PickService({ onPick }: { onPick: (service: Service) => void }) {
+	return (
+		<Screen header={<PageHeader title="Find your library" />}>
+			<Group title="Where is it?" titleHidden>
+				{SERVICES.map((service) => (
+					<button
+						key={service.id}
+						type="button"
+						onClick={() => onPick(service.id)}
+						className="flex w-full items-center gap-3 px-4 py-3.5 text-left outline-none focus-visible:bg-muted/40 active:bg-muted"
+					>
+						<BrandIcon brand={service.brand} className="size-9" />
+						<span className="min-w-0 flex-1 font-medium">{service.title}</span>
+						<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+					</button>
+				))}
+			</Group>
+		</Screen>
+	);
+}
+
+function AddPlace({
+	service,
+	drafts,
+	onAdded,
+}: {
+	service: Service;
+	drafts: ReturnType<typeof usePlaceDrafts>;
+	onAdded: (id: number) => void;
+}) {
+	return (
+		<Screen header={<PageHeader title={ADD_TITLES[service]} />}>
+			{service === "tailscale" ? (
+				<>
+					<OpenTailscale />
+					<AddTailscale draft={drafts.tailscale} onAdded={onAdded} />
+				</>
+			) : (
+				<AddR2 draft={drafts.r2} onAdded={onAdded} />
+			)}
+		</Screen>
+	);
+}
+
 /** Who is in the library at the chosen place, and the button that joins it. */
-function Join({ target, onBack }: { target: SyncTarget; onBack: () => void }) {
+function Join({ target }: { target: SyncTarget }) {
 	const join = useJoinLibrary();
 	const found = useQuery({
 		queryKey: [...LIBRARY_INSPECT_KEY, target.id],
@@ -77,83 +121,175 @@ function Join({ target, onBack }: { target: SyncTarget; onBack: () => void }) {
 	});
 	if (found.isPending) {
 		return (
-			<Step title={targetName(target)} onBack={onBack}>
-				<LoadingLine>Looking for your library…</LoadingLine>
-			</Step>
+			<Screen header={<PageHeader title={targetName(target)} />}>
+				<EmptyState kind="loading" title="Looking for your library…" />
+			</Screen>
 		);
 	}
 	if (found.isError) {
 		return (
-			<Step title={targetName(target)} onBack={onBack}>
-				<ErrorState error={String(found.error)} onRetry={() => void found.refetch()} />
-			</Step>
+			<Screen header={<PageHeader title={targetName(target)} record="bad" />}>
+				<ErrorState
+					what="this place"
+					error={String(found.error)}
+					onRetry={() => void found.refetch()}
+				/>
+			</Screen>
 		);
 	}
 	if (found.data === null) {
 		return (
-			<Step title="No library here" onBack={onBack}>
+			<Screen header={<PageHeader title="No library here" record="blank" />}>
 				<EmptyState
 					icon={<Music />}
 					title="Share your library from a computer first"
-					action={<Button onClick={() => void found.refetch()}>Look again</Button>}
+					action={
+						<Button
+							className="h-11"
+							disabled={found.isFetching}
+							onClick={() => void found.refetch()}
+						>
+							{found.isFetching ? "Looking…" : "Look again"}
+						</Button>
+					}
 				>
-					In dubpl8 on the computer, open Remote Library and press Start a library. Choose this same
-					folder.
+					On the computer, open Remote Library, press Start a library and choose this same folder.
 				</EmptyState>
-			</Step>
+			</Screen>
 		);
 	}
 	const library = found.data;
 	return (
-		<Step title={library.name} onBack={onBack}>
-			<ul className={ROWS} aria-label="Who is in this library">
+		<Screen header={<PageHeader title={library.name} />}>
+			<Group title="Who is in it">
 				{library.members.map((member) => (
-					<li
+					<div
 						key={`${member.name}-${member.lastSeen}`}
-						className="flex justify-between gap-3 px-4 py-3 text-sm"
+						className="flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 text-sm"
 					>
 						<span className="truncate">{member.name}</span>
 						<span className="shrink-0 text-muted-foreground">{timeAgo(member.lastSeen)}</span>
-					</li>
+					</div>
 				))}
-			</ul>
-			<Button
-				className="h-11 w-full text-base"
-				disabled={join.isPending}
-				onClick={() => join.mutate({ place: { kind: "target", target }, choice: "merge" })}
-			>
-				{join.isPending ? "Joining…" : "Join this library"}
-			</Button>
-			{join.isError && <ErrorLine>{String(join.error)}</ErrorLine>}
-			<p className="text-muted-foreground text-sm">
-				Songs stream from there. What you change here reaches your other devices on its own.
-			</p>
-		</Step>
+			</Group>
+			<FormFooter status={join.isError ? String(join.error) : undefined} warn>
+				<Button
+					className="h-11 text-base"
+					disabled={join.isPending}
+					onClick={() => join.mutate({ place: { kind: "target", target }, choice: "merge" })}
+				>
+					{join.isPending ? "Joining…" : "Join this library"}
+				</Button>
+			</FormFooter>
+		</Screen>
 	);
 }
 
-function Pick({ onPick }: { onPick: (service: Service) => void }) {
+type Step =
+	| { kind: "welcome" }
+	| { kind: "pick" }
+	| { kind: "add"; service: Service }
+	| { kind: "join"; targetId: number };
+/** The steps taken, the one in view last. */
+type Steps = readonly [Step, ...Step[]];
+
+const ADD_TITLES: Record<Service, string> = { tailscale: "Pick the folder", r2: "Your R2 bucket" };
+
+/** What the way back to `step` is called. */
+function backLabel(step: Step | undefined): string {
+	switch (step?.kind) {
+		case "welcome":
+			return "Welcome";
+		case "pick":
+			return "Find your library";
+		case "add":
+			return ADD_TITLES[step.service];
+		default:
+			return "Back";
+	}
+}
+
+/** Draws the last of `steps`, pushed in over the one before it and pulled back off it. */
+function StepScreen({
+	steps,
+	onBack,
+	children,
+}: {
+	steps: Steps;
+	onBack: () => void;
+	children: ReactNode;
+}) {
+	const stage = useRef<HTMLDivElement>(null);
+	const screen = useRef<HTMLElement>(null);
+	const [pushes] = useState(() => new PushStage(() => stage.current));
+	const pulling = useRef(false);
+	/** How each step before the one in view looked. */
+	const behind = useRef<Picture[]>([]);
+	const drawn = useRef<{ depth: number; left: Picture | null; pulled: boolean }>({
+		depth: steps.length,
+		left: null,
+		pulled: false,
+	});
+	const canGoBack = steps.length > 1;
+	useTouchSwipe(stage, {
+		ways: ["right"],
+		distance: PULL_BACK,
+		edge: "only",
+		enabled: canGoBack,
+		onMove: (_axis, offset) => {
+			if (screen.current && !pulling.current) {
+				pulling.current = true;
+				pushes.grab(screen.current, behind.current[steps.length - 2] ?? null);
+			}
+			pushes.pullTo(offset);
+		},
+		onRelease: (verdict) => {
+			pulling.current = false;
+			if (verdict.result === "commit") {
+				pushes.takeAway(onBack);
+			} else {
+				pushes.putBack();
+			}
+		},
+	});
 	return (
-		<Step title="Where is your library?">
-			<ul className={ROWS}>
-				{SERVICES.map((service) => (
-					<li key={service.id}>
-						<button
-							type="button"
-							onClick={() => onPick(service.id)}
-							className="flex w-full items-center gap-3 px-4 py-4 text-left outline-none focus-visible:bg-muted/40"
-						>
-							<BrandIcon brand={service.brand} className="size-9" />
-							<span className="min-w-0 flex-1">
-								<span className="block font-medium">{service.title}</span>
-								<span className="block text-muted-foreground text-sm">{service.what}</span>
-							</span>
-							<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-						</button>
-					</li>
-				))}
-			</ul>
-		</Step>
+		<CommitWatch
+			on={[steps]}
+			before={() => {
+				const pulled = pushes.settle();
+				const left = screen.current && pictureOf(screen.current);
+				drawn.current = { ...drawn.current, left, pulled };
+			}}
+			after={() => {
+				const { depth, left, pulled } = drawn.current;
+				drawn.current.depth = steps.length;
+				const deeper = steps.length > depth;
+				behind.current = behind.current.slice(0, deeper ? depth - 1 : steps.length - 1);
+				if (!(left && screen.current)) {
+					return;
+				}
+				if (deeper) {
+					behind.current[depth - 1] = left;
+					pushes.push(screen.current, left);
+				} else if (!pulled) {
+					pushes.pop(left, screen.current);
+				}
+			}}
+		>
+			<div ref={stage} className="relative min-h-0 flex-1 overflow-hidden">
+				<PhoneScreen
+					key={steps.length}
+					ref={screen}
+					showing={steps.length}
+					back={canGoBack ? { label: backLabel(steps.at(-2)), go: onBack } : null}
+					onTools={() => undefined}
+					// No tabs under it here, so a form's foot clears the home indicator itself.
+					className="[&_main>div:last-child]:pb-[max(0px,calc(env(safe-area-inset-bottom)-var(--keyboard,0px)))]"
+				>
+					{children}
+				</PhoneScreen>
+			</div>
+		</CommitWatch>
 	);
 }
 
@@ -162,49 +298,54 @@ function Pick({ onPick }: { onPick: (service: Service) => void }) {
  * it, then Join. Such a device never starts a library.
  */
 export function PhoneSetup() {
+	const targets = useSyncTargets();
+	if (targets.isPending) {
+		return <Launching />;
+	}
+	if (targets.isError) {
+		return (
+			<main className="grid min-h-0 flex-1 place-items-center bg-canvas">
+				<ErrorState
+					what="what is set up here"
+					error={String(targets.error)}
+					onRetry={() => void targets.refetch()}
+				/>
+			</main>
+		);
+	}
+	return <SetupSteps targets={targets.data} />;
+}
+
+function SetupSteps({ targets }: { targets: readonly SyncTarget[] }) {
 	const queryClient = useQueryClient();
-	const targets = useSyncTargets().data;
-	const [service, setService] = useState<Service | null>(null);
-	const [chosen, setChosen] = useState<number | null>(null);
-	// Set up before but never joined (the app was closed in between): go on from there.
-	const [resumed, setResumed] = useState(false);
-	useEffect(() => {
-		const last = targets?.at(-1);
-		if (!resumed && targets !== undefined) {
-			setResumed(true);
-			if (last) {
-				setChosen(last.id);
-			}
-		}
-	}, [targets, resumed]);
-	const target = targets?.find((t) => t.id === chosen);
-	if (targets === undefined) {
-		return null;
-	}
-	if (target) {
-		return <Join target={target} onBack={() => setChosen(null)} />;
-	}
-	if (service === null) {
-		return <Pick onPick={setService} />;
-	}
-	const added = async (id: number) => {
+	const [steps, setSteps] = useState<Steps>(() => {
+		// Set up before but never joined (the app was closed in between): goes on from there.
+		const last = targets.at(-1);
+		return last
+			? [{ kind: "welcome" }, { kind: "pick" }, { kind: "join", targetId: last.id }]
+			: [{ kind: "welcome" }];
+	});
+	// Kept here, over the steps, for coming back to one.
+	const drafts = usePlaceDrafts();
+	const go = (next: Step) => setSteps((taken) => [...taken, next]);
+	const back = () =>
+		setSteps(([first, ...taken]) => [first, ...taken.slice(0, Math.max(0, taken.length - 1))]);
+	const added = async (targetId: number) => {
 		await queryClient.invalidateQueries({ queryKey: ["sync-targets"] });
-		setChosen(id);
+		go({ kind: "join", targetId });
 	};
+	const step = steps.at(-1) ?? steps[0];
+	const target = step.kind === "join" ? targets.find((t) => t.id === step.targetId) : undefined;
 	return (
-		<Step
-			title={service === "tailscale" ? "Pick the folder" : "Your R2 bucket"}
-			onBack={() => setService(null)}
-		>
-			{service === "tailscale" && <OpenTailscale />}
-			{/* The form's groups run to the screen's edges, past the step's sides. */}
-			<div className="-mx-5">
-				{service === "tailscale" ? (
-					<AddTailscale onAdded={(id) => void added(id)} />
-				) : (
-					<AddR2 onAdded={(id) => void added(id)} />
+		<div className="flex min-h-0 flex-1 flex-col bg-canvas pb-[var(--keyboard,0px)]">
+			<StepScreen steps={steps} onBack={back}>
+				{step.kind === "welcome" && <Welcome onStart={() => go({ kind: "pick" })} />}
+				{step.kind === "pick" && <PickService onPick={(service) => go({ kind: "add", service })} />}
+				{step.kind === "add" && (
+					<AddPlace service={step.service} drafts={drafts} onAdded={(id) => void added(id)} />
 				)}
-			</div>
-		</Step>
+				{target && <Join target={target} />}
+			</StepScreen>
+		</div>
 	);
 }

@@ -23,7 +23,7 @@ On a destination page, a **Jellyfin** section:
 | API key (Dashboard → API Keys) | OS keychain, `manplay-jellyfin` / `target-<id>` |
 | Jellyfin user the playlists belong to | `jellyfin_servers.user_id` (picked from `GET /Users`) |
 | Jellyfin library that scans this destination | `jellyfin_servers.library_id` (from `GET /Library/VirtualFolders`) |
-| Which playlists | `export_selections`, key `jellyfin:<target id>`, chosen with `ExportChooser` |
+| Which playlists | `export_selections`, key `jellyfin:<target id>`, chosen with `ExportChecklist` |
 
 **Connect** reads `GET /System/Info`, `GET /Users` and `GET /Library/VirtualFolders` and shows
 the server name and version; **Save** reads them again and checks the user and library exist.
@@ -35,7 +35,7 @@ Nothing here is shared through the op log: every person can point at their own s
 What goes where is one list per Jellyfin destination (`export_selections`, key
 `jellyfin:<target id>`). Two places edit it:
 
-- **Destination page → Playlists:** `ExportChooser`, as rekordbox and USB drives use, with the
+- **Destination page → Playlists:** `ExportChecklist`, as rekordbox and USB drives use, with the
   library's playlists, smart playlists and tags.
 - **Playlist → Send to Jellyfin:** a picker on each playlist (and smart playlist) listing the
   Jellyfin destinations, ticked where it is in that destination's list.
@@ -175,7 +175,7 @@ row with **Check songs**.
 
 Choosing playlists: commands `jellyfin_destinations`, `jellyfin_set_selection`,
 `jellyfin_server_playlists` (the **In Jellyfin** tab); `src/components/jellyfin-playlists.tsx`
-(**Playlists → Choose…** drawer with `ExportChooser`); `src/components/jellyfin-menu.tsx`
+(**Playlists → Choose…** drawer with `ExportChecklist`); `src/components/jellyfin-menu.tsx`
 (**Send to Jellyfin: <destination>** rows in the ⋯ menu of playlist, smart playlist and tag pages,
 through `CollectionHeader.menuExtra`); `toggleSelection` in `src/lib/export-selection.ts`.
 Removing a destination deletes its `jellyfin:<id>` selection; Disconnect keeps it.

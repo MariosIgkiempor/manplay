@@ -114,11 +114,5 @@ export function PlaceRow({
 
 /** Beside a source's name while it is switched off. */
 export function OffBadge() {
-	return (
-		<StatusIcon
-			icon={<PowerOff />}
-			label="Off"
-			detail="Switched off, so it finds no new music. Turn it on from its menu or page."
-		/>
-	);
+	return <StatusIcon icon={<PowerOff />} label="Off" />;
 }

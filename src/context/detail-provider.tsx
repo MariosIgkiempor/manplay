@@ -6,11 +6,9 @@ import {
 	type DetailView,
 } from "#/context/detail-context.ts";
 import { currentActionOrigin } from "#/lib/action-anchor.ts";
+import { detailViewKey } from "#/lib/detail-views.ts";
 import { useUnsavedGuard } from "#/lib/unsaved.tsx";
-
-function same(a: DetailView | undefined, b: DetailView): boolean {
-	return a !== undefined && JSON.stringify(a) === JSON.stringify(b);
-}
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 
 const NO_ORIGIN: DetailOrigin = { element: null, box: null };
 
@@ -61,13 +59,24 @@ function usePane<V extends DetailView>() {
 	const push = useCallback(
 		(view: V) =>
 			void guard(() =>
-				setShown((s) => (same(s.stack.at(-1), view) ? s : { ...s, stack: [...s.stack, view] })),
+				setShown((s) => {
+					const top = s.stack.at(-1);
+					// The same thing again, say a song from another list: one way back, not two.
+					const under =
+						top && detailViewKey(top) === detailViewKey(view) ? s.stack.slice(0, -1) : s.stack;
+					return { ...s, stack: [...under, view] };
+				}),
 			),
 		[guard],
 	);
 	const replace = useCallback(
 		(view: V) =>
 			void guard(() => setShown((s) => ({ ...s, stack: [...s.stack.slice(0, -1), view] }))),
+		[guard],
+	);
+	const restore = useCallback(
+		(views: readonly V[]) =>
+			void guard(() => setShown((s) => ({ ...s, stack: views, pinned: false }))),
 		[guard],
 	);
 	const back = useCallback(
@@ -78,12 +87,14 @@ function usePane<V extends DetailView>() {
 		() => void guard(() => setShown((s) => ({ ...s, stack: [], pinned: false }))),
 		[guard],
 	);
-	return { shown, open, openPinned, pin, push, replace, back, close, dialog, Provider };
+	return { shown, open, openPinned, pin, push, replace, restore, back, close, dialog, Provider };
 }
 
 export function DetailProvider({ children }: { children: ReactNode }) {
 	const pane = usePane<DetailView>();
 	const { shown } = pane;
+	// A phone's details are screens: whatever opens one leaves a way back to the one it covers.
+	const open = usePhoneLayout() ? pane.push : pane.open;
 	const [last, setLast] = useState<DetailView | null>(null);
 	const top = shown.stack.at(-1);
 	useEffect(() => {
@@ -94,6 +105,7 @@ export function DetailProvider({ children }: { children: ReactNode }) {
 	const value = useMemo<DetailApi>(
 		() => ({
 			view: top ?? null,
+			views: shown.stack,
 			pinned: shown.pinned,
 			origin: shown.origin,
 			opened: shown.opened,
@@ -104,11 +116,12 @@ export function DetailProvider({ children }: { children: ReactNode }) {
 			back: pane.back,
 			close: pane.close,
 			UnsavedScope: pane.Provider,
-			open: pane.open,
+			open,
 			push: pane.push,
 			replace: pane.replace,
+			restore: pane.restore,
 		}),
-		[pane, shown, top, last],
+		[pane, open, shown, top, last],
 	);
 	return (
 		<DetailContext.Provider value={value}>

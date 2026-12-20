@@ -691,9 +691,7 @@ function IssuesBody() {
 		return audit.isPending ? (
 			<LoadingLine>Checking the library…</LoadingLine>
 		) : (
-			<ProblemsCleared title="No file issues">
-				Every file follows the library's conventions.
-			</ProblemsCleared>
+			<ProblemsCleared title="No file issues" />
 		);
 	}
 	return flow.reviewing ? (

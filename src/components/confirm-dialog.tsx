@@ -41,6 +41,7 @@ import { reducedMotion } from "#/lib/motion.ts";
 import { DIALOG_BACKDROP, DIALOG_FRAME, WELL } from "#/lib/page-layout.ts";
 import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 import { useGrowFromAction } from "#/lib/use-grow-from-action.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Stands in for the card where it does not grow from the middle of the window. */
@@ -139,9 +140,55 @@ interface DialogProps {
 }
 
 export function Dialog({ morph = true, ...props }: DialogProps) {
-	// Taken once, as the question opens: the button it grows out of, or the card it follows on.
-	const [origin] = useState(() => (morph ? morphOrigin(props.anchor) : null));
-	return origin ? <MorphDialog {...props} origin={origin} /> : <PlacedDialog {...props} />;
+	const phone = usePhoneLayout();
+	// Taken once, as the question opens: the button it grows out of, or the card it follows on. A
+	// phone asks every question at its foot, whatever was pressed.
+	const [origin] = useState(() => (morph && !phone ? morphOrigin(props.anchor) : null));
+	if (origin) {
+		return <MorphDialog {...props} origin={origin} />;
+	}
+	return phone ? <FootDialog {...props} /> : <PlacedDialog {...props} />;
+}
+
+/** The card sinks back below the screen it rose from. */
+const SINK: Keyframe[] = [{ translate: "0 0" }, { translate: "0 110%" }];
+
+/** A question on a phone: a card that rises at the foot of the screen, its answers under the thumb. */
+function FootDialog({ title, children, footer, onCancel }: Omit<DialogProps, "morph">) {
+	const overlay = useExitGhost(SINK);
+	useEscape(onCancel);
+	return createPortal(
+		<div ref={overlay} className="fixed inset-0 z-[70]">
+			<div
+				aria-hidden="true"
+				onClick={onCancel}
+				className="absolute inset-0 animate-in bg-black/35 fade-in-0 duration-200 motion-reduce:animate-none"
+			/>
+			<div
+				role="dialog"
+				aria-modal="true"
+				aria-label={title}
+				data-exit
+				className="absolute inset-x-2 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] flex max-h-[80dvh] animate-in flex-col rounded-3xl border border-foreground/10 bg-background p-1.5 shadow-2xl slide-in-from-bottom motion-pop transition-none motion-reduce:animate-none"
+			>
+				<div className={`${WELL} min-h-0 space-y-1.5 overflow-y-auto rounded-[1.125rem] p-4`}>
+					<div className="break-words font-semibold text-[1.0625rem] leading-snug">{title}</div>
+					{children && <div className="text-pretty text-muted-foreground text-sm">{children}</div>}
+				</div>
+				<div className="px-1 pt-2 pb-1">{footer}</div>
+			</div>
+		</div>,
+		document.body,
+	);
+}
+
+/** Escape answers no. */
+function useEscape(onCancel: () => void) {
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [onCancel]);
 }
 
 function PlacedDialog({
@@ -158,11 +205,7 @@ function PlacedDialog({
 	const [anchor] = useState(() => (given === undefined ? currentActionAnchor() : given));
 	const [placed, setPlaced] = useState<Placed | null>(null);
 	useGrowFromAction(anchor === null ? card : NO_CARD);
-	useEffect(() => {
-		const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [onCancel]);
+	useEscape(onCancel);
 	useLayoutEffect(() => {
 		if (anchor && card.current) {
 			setPlaced(placeCard(anchor, card.current));
@@ -320,11 +363,7 @@ function MorphDialog({
 		(element: HTMLElement | null) => (element ? () => morphAway(element, origin) : undefined),
 		[origin],
 	);
-	useEffect(() => {
-		const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [onCancel]);
+	useEscape(onCancel);
 	useLayoutEffect(() => {
 		if (card.current) {
 			// Kept from the first run: StrictMode re-runs this after the card's own ref cleanup has
@@ -357,7 +396,7 @@ function MorphDialog({
 	}, [placed, origin]);
 
 	return createPortal(
-		<div ref={overlay} className="fixed inset-0 z-50">
+		<div ref={overlay} className="fixed inset-0 z-50 max-sm:z-[70]">
 			<div aria-hidden="true" onMouseDown={onCancel} className="absolute inset-0" />
 			<div
 				ref={card}
@@ -445,7 +484,8 @@ export function ConfirmDialog({
 			destructive={destructive}
 			morph={morph}
 			footer={
-				<div className="flex justify-end gap-2">
+				// One above the other on a phone, the answer over Cancel, each as wide as a thumb needs.
+				<div className="flex justify-end gap-2 max-sm:flex-col-reverse max-sm:[&>button]:h-12 max-sm:[&>button]:rounded-xl max-sm:[&>button]:text-md">
 					<Button variant="ghost" onClick={onCancel}>
 						Cancel
 					</Button>

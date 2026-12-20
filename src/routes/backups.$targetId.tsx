@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { BackupPage } from "#/components/backup-page.tsx";
+import { ComputerOnly } from "#/components/computer-only.tsx";
 import { targetParamsSchema } from "#/lib/place-routes.ts";
 
 export const Route = createFileRoute("/backups/$targetId")({
@@ -14,6 +15,12 @@ function BackupRoute() {
 	const { targetId } = Route.useParams();
 	const navigate = useNavigate();
 	return (
-		<BackupPage key={targetId} id={targetId} onRemoved={() => void navigate({ to: "/backups" })} />
+		<ComputerOnly work="backups">
+			<BackupPage
+				key={targetId}
+				id={targetId}
+				onRemoved={() => void navigate({ to: "/backups" })}
+			/>
+		</ComputerOnly>
 	);
 }

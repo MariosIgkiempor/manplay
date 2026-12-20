@@ -393,6 +393,59 @@ fn remove_emptied_folders(mount: &Path, file: &Path) {
     }
 }
 
+/// What the further copies of songs in several playlists do to a drive's space.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CopiesCost {
+    /// Bytes of the copies to make.
+    pub added: u64,
+    /// Bytes of the ones no longer wanted, which are removed first.
+    pub freed: u64,
+}
+
+/// What [`move_homes`] and [`Arrangement::fill`] would copy and remove for `lib`, without
+/// touching the drive. `lib` may name songs that are still to be copied there.
+pub fn copies_cost(mount: &Path, lib: &Library, template: Option<&FileNameTemplate>) -> CopiesCost {
+    let listed = listed(mount);
+    if template.is_none() && listed.is_empty() {
+        return CopiesCost::default();
+    }
+    let plan = layout(lib, template, &original_names(mount, lib));
+    let owned: HashMap<String, TrackId> = listed
+        .iter()
+        .map(|c| (c.path.to_lowercase(), c.track))
+        .collect();
+    let sizes: HashMap<TrackId, u64> = lib
+        .tracks
+        .iter()
+        .map(|t| (t.id, u64::from(t.file_size)))
+        .collect();
+    let added = plan
+        .copies
+        .iter()
+        .filter(|copy| {
+            let there = on_drive(mount, &copy.path);
+            match owned.get(&copy.path.to_lowercase()) {
+                Some(track) => *track != copy.track || size(&there) != sizes.get(track).copied(),
+                // Someone else's file is left where it is, and nothing is copied over it.
+                None => !there.exists(),
+            }
+        })
+        .filter_map(|copy| sizes.get(&copy.track))
+        .sum();
+    let mut wanted: HashSet<String> = plan.copies.iter().map(|c| c.path.to_lowercase()).collect();
+    wanted.extend(
+        lib.tracks
+            .iter()
+            .map(|t| plan.homes.get(&t.id).unwrap_or(&t.path).to_lowercase()),
+    );
+    let freed = listed
+        .iter()
+        .filter(|c| !wanted.contains(&c.path.to_lowercase()))
+        .filter_map(|c| size(&on_drive(mount, &c.path)))
+        .sum();
+    CopiesCost { added, freed }
+}
+
 /// Who has a path on the drive.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Holder {

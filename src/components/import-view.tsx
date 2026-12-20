@@ -109,7 +109,7 @@ function ToolbarText({ s, total, groups, progress }: ToolbarProps) {
 	}
 	return (
 		<span>
-			{total.toLocaleString()} new {total === 1 ? "track" : "tracks"}
+			{total.toLocaleString()} new {total === 1 ? "song" : "songs"}
 			<span className="ml-2 font-normal text-muted-foreground tabular-nums">
 				in {groups.toLocaleString()} {groups === 1 ? "release" : "releases"}
 			</span>
@@ -197,7 +197,7 @@ function Summary({ scan, report }: { scan: ImportScan; report: ImportReport | nu
 		<div className={cn(PAGE_SIDES, "space-y-1 border-hairline border-b py-2 text-sm")}>
 			{report && (
 				<p className="font-medium text-primary">
-					Imported {report.imported} track{report.imported === 1 ? "" : "s"}
+					Imported {report.imported} song{report.imported === 1 ? "" : "s"}
 					{report.images > 0 && ` and ${report.images} image${report.images === 1 ? "" : "s"}`}.
 				</p>
 			)}
@@ -242,11 +242,7 @@ function EmptyList({ s }: { s: ReturnType<typeof useImport> }) {
 	if (s.find.isPending) {
 		return <EmptyState kind="loading" title="Checking for anything new…" />;
 	}
-	return (
-		<EmptyState kind="done" title="All caught up">
-			Everything in this folder is already in your library.
-		</EmptyState>
-	);
+	return <EmptyState kind="done" title="All caught up" />;
 }
 
 export function ImportView({ s }: { s: ReturnType<typeof useImport> }) {
@@ -281,9 +277,7 @@ export function ImportView({ s }: { s: ReturnType<typeof useImport> }) {
 						Go to Library
 					</Button>
 				}
-			>
-				Imported songs are filed into it.
-			</EmptyState>
+			/>
 		);
 	}
 	return (
@@ -357,7 +351,7 @@ export function ImportView({ s }: { s: ReturnType<typeof useImport> }) {
 
 			<StatusBar leading={<ScanPill progress={progress} />}>
 				<Stat label="Releases" value={groups.length} />
-				<Stat label="New tracks" value={total} />
+				<Stat label="New songs" value={total} />
 				{s.selected.size > 0 && <Stat label="Picked" value={s.selected.size} />}
 				<Stat label="In library" value={s.scan?.alreadyInLibrary ?? 0} />
 			</StatusBar>

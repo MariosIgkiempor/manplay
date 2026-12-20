@@ -8,7 +8,9 @@ import { Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { type Clash, clashCombinePreview, type ItemKind, resolveClash } from "#/lib/api.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
+import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useClashes, useRefreshItems } from "#/lib/queries.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 
 const KIND: Record<ItemKind, { label: string; icon: ReactNode }> = {
 	tag: { label: "Tag", icon: <Tag /> },
@@ -19,6 +21,7 @@ const KIND: Record<ItemKind, { label: string; icon: ReactNode }> = {
 const songs = (n: number) => `${n} ${n === 1 ? "song" : "songs"}`;
 
 type Side = Clash["keeps"];
+type Which = "keeps" | "held";
 
 /** "Yours" for an item that is only here, "Shared" for one everyone has. */
 function describe(side: Side, kind: ItemKind): string {
@@ -86,12 +89,32 @@ function SideLine({
 }: {
 	clash: Clash;
 	side: Side;
-	which: "keeps" | "held";
+	which: Which;
 	renaming: boolean;
 	onRename: () => void;
 	onSubmit: (name: string) => void;
 	onCancel: () => void;
 }) {
+	const phone = usePhoneLayout();
+	if (phone) {
+		// Its name first and whole: where both are shared, it is all that tells them apart.
+		return (
+			<div className="flex items-center gap-3 pt-2 text-sm">
+				<div className="min-w-0 flex-1">
+					<p className="break-words">{side.name}</p>
+					<p className="text-muted-foreground text-xs">{describe(side, clash.kind)}</p>
+				</div>
+				<Button
+					variant="outline"
+					className="h-11 px-4"
+					aria-label={`Rename ${side.name}`}
+					onClick={onRename}
+				>
+					Rename
+				</Button>
+			</div>
+		);
+	}
 	return (
 		<div className="flex min-h-7 items-center gap-2 text-sm">
 			{renaming ? (
@@ -119,19 +142,31 @@ function SideLine({
 
 function ClashRow({ clash, onDone }: { clash: Clash; onDone: () => Promise<void> }) {
 	const [combining, setCombining] = useState(false);
-	const [renaming, setRenaming] = useState<"keeps" | "held" | null>(null);
+	const phone = usePhoneLayout();
+	const [renaming, setRenaming] = useState<Which | null>(null);
 	const rename = useMutation({
-		mutationFn: ({ side, name }: { side: "keeps" | "held"; name: string }) =>
+		mutationFn: ({ side, name }: { side: Which; name: string }) =>
 			resolveClash(clash.id, side === "keeps" ? "renameKeeps" : "renameHeld", name),
 		onSuccess: onDone,
 	});
 	const kind = KIND[clash.kind];
+	const askNewName = (which: Which) =>
+		askName({
+			title: `Rename “${clash[which].name}”`,
+			initial: clash[which].name,
+			parse: nonBlankName,
+			onName: (name) => name !== clash.name && rename.mutateAsync({ side: which, name }),
+		});
 	return (
 		<li className="space-y-1 border-b px-[var(--diff-inset)] py-3">
 			<div className="flex items-center gap-2">
 				<span className="text-muted-foreground [&_svg]:size-4">{kind.icon}</span>
 				<span className="min-w-0 flex-1 truncate font-medium text-sm">{clash.name}</span>
-				<Button size="xs" onClick={() => setCombining(true)}>
+				<Button
+					size="xs"
+					className="max-sm:h-11 max-sm:px-4 max-sm:text-sm"
+					onClick={() => setCombining(true)}
+				>
 					Combine
 				</Button>
 			</div>
@@ -142,7 +177,7 @@ function ClashRow({ clash, onDone }: { clash: Clash; onDone: () => Promise<void>
 					side={clash[which]}
 					which={which}
 					renaming={renaming === which}
-					onRename={() => setRenaming(which)}
+					onRename={() => (phone ? askNewName(which) : setRenaming(which))}
 					onCancel={() => setRenaming(null)}
 					onSubmit={(name) => {
 						setRenaming(null);
@@ -187,11 +222,7 @@ export function ClashPanel() {
 		return null;
 	}
 	return (
-		<Group
-			title="Clashes"
-			count={count}
-			description="Two items have the same name. Combine them, or rename one."
-		>
+		<Group title="Clashes" count={count}>
 			<div className="[--diff-inset:1.25rem] [&_li:last-child]:border-b-0 [&_section]:border-b-0">
 				<ClashList />
 			</div>

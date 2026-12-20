@@ -158,7 +158,7 @@ function useShownTrack(current: Track | null): Track | null {
  * Back to the song's main cue (rekordbox's orange one) and stopped there, as the CUE button on a
  * CDJ does while it plays. Shown only for songs that have one.
  */
-export function CueButton({ cue }: { cue: Cue }) {
+export function CueButton({ cue, className }: { cue: Cue; className?: string }) {
 	const p = usePlayer();
 	return (
 		<button
@@ -166,7 +166,10 @@ export function CueButton({ cue }: { cue: Cue }) {
 			aria-label="Back to the cue"
 			data-hint="Back to the cue and pause"
 			// Round and orange like the CUE button on the deck above and on a CDJ.
-			className="mx-0.5 grid size-8 shrink-0 place-items-center rounded-full border-2 font-semibold text-3xs tracking-wide outline-none transition-colors hover:bg-[color-mix(in_oklch,var(--cue)_15%,transparent)] focus-visible:ring-2 focus-visible:ring-ring/60"
+			className={cn(
+				"mx-0.5 grid size-8 shrink-0 place-items-center rounded-full border-2 font-semibold text-3xs tracking-wide outline-none transition-colors hover:bg-[color-mix(in_oklch,var(--cue)_15%,transparent)] focus-visible:ring-2 focus-visible:ring-ring/60",
+				className,
+			)}
 			style={
 				{ borderColor: START_COLOR, color: START_COLOR, "--cue": START_COLOR } as CSSProperties
 			}
@@ -425,11 +428,15 @@ function QueueButton({ open }: { open: boolean }) {
 export function SeekBar({
 	analysis,
 	cues,
+	className,
 }: {
 	analysis: TrackAnalysis | null;
 	cues: readonly Cue[];
+	/** For the waveform. */
+	className?: string;
 }) {
 	const p = usePlayer();
+	// Draws the bar again on every report, so a seek moves the playhead while the song is paused too.
 	const time = usePlayerTime();
 	const duration = Number.isFinite(p.duration) && p.duration > 0 ? p.duration : 0;
 	if (analysis) {
@@ -443,7 +450,7 @@ export function SeekBar({
 				onSeek={p.seek}
 				cues={cues}
 				quiet
-				className="h-9 min-w-0"
+				className={cn("h-9 min-w-0", className)}
 			/>
 		);
 	}

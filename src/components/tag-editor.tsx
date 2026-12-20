@@ -28,6 +28,7 @@ import { useTagsRead, useTagsWrite, useTagValues } from "#/lib/queries.ts";
 import { TAG_GROUPS, type TagField, type TagGroup } from "#/lib/tag-fields.ts";
 import { fillFromPath } from "#/lib/tag-fill.ts";
 import { type SaveStatus, useAutosave } from "#/lib/unsaved.tsx";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { isShortcut } from "#/lib/use-shortcuts.ts";
 import { type TagSuggestions, useTagSuggestions } from "#/lib/use-tag-suggestions.ts";
 import { cn } from "#/lib/utils.ts";
@@ -356,7 +357,7 @@ function Group({
 			open={OPEN_BY_DEFAULT.has(group.title) || filled > 0 || changed > 0 || suggested > 0}
 			className="group"
 		>
-			<summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-1.5 text-sm hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
+			<summary className="flex pointer-coarse:min-h-11 cursor-pointer list-none items-center gap-1.5 px-3 pointer-coarse:px-4 py-1.5 text-sm hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
 				<ChevronRight className="size-3.5 text-muted-foreground transition-transform group-open:rotate-90" />
 				<span className="font-medium">{group.title}</span>
 				<span className="ml-auto text-muted-foreground text-xs">
@@ -368,7 +369,7 @@ function Group({
 					)}
 				</span>
 			</summary>
-			<div className="space-y-px px-3 pt-0.5 pb-3">
+			<div className="space-y-px px-3 pointer-coarse:px-4 pt-0.5 pb-3">
 				{shown.map((f) => {
 					const suggestion = found.inline.get(f.id);
 					return (
@@ -419,30 +420,36 @@ function FieldInput(props: FieldProps) {
 	const id = useId();
 	const moveFound = useListMotion();
 	const touched = draft !== undefined;
+	const phone = usePhoneLayout();
 	const canFill =
 		fill !== null &&
 		!(touched ? draft === fill.value : shared?.value === fill.value && !shared?.mixed);
+	// A phone offers it in words, which have room only where there is nothing to read yet.
+	const offersFill = canFill && phone && !shared?.mixed && (draft ?? shared?.value ?? "") === "";
 	return (
 		<PropertyRow
+			// Beside the field's first line, whatever opens under it.
+			className="pointer-coarse:items-start"
 			label={
 				<>
 					<label
 						htmlFor={id}
 						data-hint={field.hint ?? field.label}
 						className={cn(
-							"truncate text-xs",
+							// A finger gets the whole of the row's start, not only the word.
+							"truncate pointer-coarse:flex-1 pointer-coarse:py-3.5 text-xs",
 							touched ? "font-medium text-primary" : "text-muted-foreground",
 						)}
 					>
 						{field.label}
 					</label>
-					{canFill && (
+					{canFill && !phone && (
 						<button
 							type="button"
 							onClick={() => onChange(fill.value)}
 							aria-label={`Copy ${field.label} from ${fill.from}`}
 							data-hint={`Copy from ${fill.from}: ${fill.value}`}
-							className="shrink-0 rounded-md p-0.5 text-muted-foreground opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/field:opacity-100"
+							className="shrink-0 rounded-md p-0.5 text-muted-foreground opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/field:opacity-100 pointer-coarse:opacity-100"
 						>
 							<TextCursorInput className="size-3" />
 						</button>
@@ -457,7 +464,7 @@ function FieldInput(props: FieldProps) {
 						aria-label={`Undo change to ${field.label}`}
 						data-hint="Undo change"
 						// It pops in as the field is first changed.
-						className="press-squash flex size-6 animate-in items-center justify-center rounded-md text-muted-foreground motion-pop fade-in-0 zoom-in-50 hover:bg-muted hover:text-foreground motion-reduce:animate-none"
+						className="press-squash touch-target pointer-coarse:mt-2.5 flex size-6 animate-in items-center justify-center rounded-md text-muted-foreground motion-pop fade-in-0 zoom-in-50 hover:bg-muted hover:text-foreground motion-reduce:animate-none"
 					>
 						<Undo2 className="size-3.5" />
 					</button>
@@ -469,6 +476,17 @@ function FieldInput(props: FieldProps) {
 			) : (
 				<TextWithSplits id={id} {...props} />
 			)}
+			{offersFill && (
+				<button
+					type="button"
+					onClick={() => onChange(fill.value)}
+					className="flex min-h-11 w-full items-center px-2.5 text-left text-primary text-sm outline-none active:opacity-50 focus-visible:ring-2 focus-visible:ring-ring/60"
+				>
+					<span className="line-clamp-2 break-words">
+						Use {fill.from} “{fill.value}”
+					</span>
+				</button>
+			)}
 			{/* A found value used leaves from under the field. */}
 			<div ref={moveFound}>{found && <div className="mt-0.5 mb-1.5 px-2.5">{found}</div>}</div>
 		</PropertyRow>
@@ -477,7 +495,7 @@ function FieldInput(props: FieldProps) {
 
 /** Field chrome that only shows on hover and focus, so a column of values reads as a list. */
 const QUIET =
-	"min-h-7 h-auto border-transparent bg-transparent dark:bg-transparent hover:border-input focus-visible:border-ring focus-within:border-ring";
+	"min-h-7 pointer-coarse:min-h-11 h-auto border-transparent bg-transparent dark:bg-transparent hover:border-input focus-visible:border-ring focus-within:border-ring";
 
 function FlagSelect({ id, shared, draft, onChange, onRevert }: FieldProps & { id: string }) {
 	const mixed = shared?.mixed ?? false;
@@ -500,18 +518,20 @@ function FlagSelect({ id, shared, draft, onChange, onRevert }: FieldProps & { id
 			options={options}
 			onChange={(next) => (next === "mixed" ? onRevert() : onChange(next))}
 			className={cn(
-				"h-7 w-full px-1.5",
+				"h-7 pointer-coarse:h-11 w-full px-1.5",
 				touched ? "border-primary/60 bg-primary/5 dark:bg-primary/10" : QUIET,
 			)}
 		/>
 	);
 }
 
-function placeholderFor(shared: Shared | undefined, touched: boolean): string {
+/** What an empty field says. A phone, where no field shows its edge, says the same in each. */
+function usePlaceholder(shared: Shared | undefined, touched: boolean, empty: string): string {
+	const phone = usePhoneLayout();
 	if (touched) {
 		return "Will be cleared";
 	}
-	return shared?.mixed ? "Differs between songs" : "";
+	return shared?.mixed ? "Differs between songs" : phone ? "Add…" : empty;
 }
 
 /** The text control, with split suggestions under fields that hold credited names. */
@@ -536,17 +556,17 @@ function TextControl(props: FieldProps & { id: string }) {
 function PickControl({ id, field, shared, draft, onChange }: FieldProps & { id: string }) {
 	const touched = draft !== undefined;
 	const known = useTagValues(field.id, true);
-	const placeholder = placeholderFor(shared, touched);
+	const placeholder = usePlaceholder(shared, touched, field.multi ? "Add…" : "Search or type…");
 	return (
 		<TagCombobox
 			id={id}
 			value={touched ? draft : (shared?.value ?? "")}
 			options={pickOptions(known.data, field)}
 			multi={Boolean(field.multi)}
-			placeholder={placeholder || (field.multi ? "Add…" : "Search or type…")}
+			placeholder={placeholder}
 			touched={touched}
 			onChange={onChange}
-			className={touched ? "min-h-7 py-0.5" : `${QUIET} py-0.5`}
+			className={touched ? "min-h-7 pointer-coarse:min-h-11 py-0.5" : `${QUIET} py-0.5`}
 		/>
 	);
 }
@@ -554,20 +574,21 @@ function PickControl({ id, field, shared, draft, onChange }: FieldProps & { id: 
 function PlainControl({ id, field, shared, draft, onChange }: FieldProps & { id: string }) {
 	const touched = draft !== undefined;
 	const hasValue = Boolean(shared?.mixed || shared?.value);
+	const placeholder = usePlaceholder(shared, touched, "");
 	return (
 		<div className="relative">
 			<SuggestInput
 				id={id}
 				value={touched ? draft : (shared?.value ?? "")}
-				placeholder={placeholderFor(shared, touched)}
+				placeholder={placeholder}
 				suggestions={field.suggestions ?? []}
-				inputMode={field.kind === "number" ? "numeric" : undefined}
+				inputMode={field.id === "bpm" ? "decimal" : field.kind === "number" ? "numeric" : undefined}
 				onValueChange={onChange}
 				className={cn(
 					inputClassName,
-					"h-7 px-1.5",
+					"h-7 pointer-coarse:h-11 text-ellipsis px-1.5",
 					touched ? "border-primary/60 bg-primary/5 dark:bg-primary/10" : QUIET,
-					hasValue && !touched && "pr-8",
+					hasValue && !touched && "pr-8 pointer-coarse:pr-11",
 				)}
 			/>
 			{hasValue && !touched && (
@@ -575,7 +596,7 @@ function PlainControl({ id, field, shared, draft, onChange }: FieldProps & { id:
 					type="button"
 					aria-label={`Clear ${field.label}`}
 					onClick={() => onChange("")}
-					className="absolute inset-y-0 right-1 my-auto flex size-5 items-center justify-center rounded-md text-muted-foreground/70 opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/field:opacity-100"
+					className="absolute inset-y-0 right-1 my-auto flex size-5 pointer-coarse:size-11 pointer-coarse:right-0 items-center justify-center rounded-md text-muted-foreground/70 opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/field:opacity-100 pointer-coarse:opacity-100"
 				>
 					<Eraser className="size-3.5" />
 				</button>

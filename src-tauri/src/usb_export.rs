@@ -9,8 +9,8 @@
 //! `exportExt.pdb` tags still line up) and its playlists stay, except ones with the same name as
 //! an exported playlist, which are replaced. `Mode` can also take every other playlist and
 //! folder away, and then every song no remaining playlist holds. [`preview`] works out the same
-//! changes without writing anything, for the review before an export. Songs already on the drive, matched by path or by
-//! exact file size, are not copied again.
+//! changes without writing anything, for the list shown before an export. Songs already on the
+//! drive, matched by path or by exact file size, are not copied again.
 
 #![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 
@@ -57,8 +57,30 @@ pub struct Source {
     pub name: Option<String>,
 }
 
+/// What a playlist on the drive is in the library, or where only the drive has it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum Origin {
+    Playlist {
+        id: i64,
+    },
+    /// A tag, written as a playlist; its full path as the library has it.
+    Tag {
+        name: String,
+    },
+    Smart {
+        id: i64,
+    },
+    /// Only on the drive, inside these folders, outermost first.
+    Drive {
+        id: u32,
+        folders: Vec<String>,
+    },
+}
+
 #[derive(Debug, Clone)]
 pub struct SourcePlaylist {
+    pub origin: Origin,
     pub name: String,
     pub track_ids: Vec<i64>,
 }
@@ -241,6 +263,8 @@ const UNKNOWN_ARTIST: &str = "UnknownArtist";
 const UNKNOWN_ALBUM: &str = "UnknownAlbum";
 /// Longest file or folder name written; rekordbox stays well inside FAT32's 255.
 const MAX_NAME: usize = 120;
+/// Room an export leaves free for the databases and analysis files.
+const HEADROOM: u64 = 16 * 1024 * 1024;
 /// rekordbox's newer database and its SQLite side files. The side files go before a new database
 /// goes in: SQLite would replay an old `-wal` into it.
 const ONE_LIBRARY: [&str; 3] = [
@@ -367,6 +391,18 @@ pub(crate) fn copy_file(from: &Path, to: &Path) -> io::Result<u64> {
             Err(e)
         }
     }
+}
+
+/// Every song the playlists hold, once, in the order they are first met.
+fn chosen_songs<'a>(sources: &'a [Source], playlists: &[SourcePlaylist]) -> Vec<&'a Source> {
+    let by_id: HashMap<i64, &Source> = sources.iter().map(|s| (s.id, s)).collect();
+    let mut seen = HashSet::new();
+    playlists
+        .iter()
+        .flat_map(|p| &p.track_ids)
+        .filter(|id| seen.insert(**id))
+        .filter_map(|id| by_id.get(id).copied())
+        .collect()
 }
 
 struct Planned<'a> {
@@ -895,26 +931,13 @@ pub fn export(
 ) -> Result<Report, String> {
     let (mut lib, sequence) = read_libraries(mount)?;
 
-    let by_id: HashMap<i64, &Source> = sources.iter().map(|s| (s.id, s)).collect();
-    let mut wanted = Vec::new();
-    let mut seen = HashSet::new();
-    for p in playlists {
-        for id in &p.track_ids {
-            if let Some(s) = by_id.get(id)
-                && seen.insert(*id)
-            {
-                wanted.push(*s);
-            }
-        }
-    }
-    let planned = plan(&lib, mount, &wanted);
+    let planned = plan(&lib, mount, &chosen_songs(sources, playlists));
     let to_copy: Vec<&Planned> = planned
         .iter()
         .filter(|p| p.existing.is_none() && !on_drive(mount, &p.dest).exists())
         .collect();
     let needed: u64 = to_copy.iter().map(|p| p.source.size).sum();
-    // Leave room for the database and analysis files.
-    if needed + 16 * 1024 * 1024 > opts.free_bytes {
+    if needed + HEADROOM > opts.free_bytes {
         return Err(format!(
             "Not enough space on the drive: the songs need {} MB and {} MB is free.",
             needed / 1_000_000,
@@ -1008,40 +1031,8 @@ pub fn export(
         Vec::new()
     };
     report.playlists_removed = removed.len();
-    let mut next_playlist = lib.playlists.iter().map(|p| p.id).max().unwrap_or(0) + 1;
-    let mut next_sort = lib
-        .playlists
-        .iter()
-        .filter(|p| p.parent_id == 0)
-        .map(|p| p.sort_order + 1)
-        .max()
-        .unwrap_or(0);
-    for p in playlists {
-        let track_ids: Vec<u32> = p
-            .track_ids
-            .iter()
-            .filter_map(|id| placed.get(id).copied())
-            .collect();
-        if let Some(existing) = lib
-            .playlists
-            .iter_mut()
-            .find(|e| e.parent_id == 0 && !e.is_folder && e.name == p.name)
-        {
-            existing.track_ids = track_ids;
-        } else {
-            lib.playlists.push(pdb::Playlist {
-                id: next_playlist,
-                parent_id: 0,
-                name: p.name.clone(),
-                is_folder: false,
-                sort_order: next_sort,
-                track_ids,
-            });
-            next_playlist += 1;
-            next_sort += 1;
-        }
-        report.playlists += 1;
-    }
+    put_playlists(&mut lib, playlists, &placed);
+    report.playlists = playlists.len();
 
     let unheld = if opts.mode == Mode::ReplaceAll {
         take_unheld_tracks(&mut lib)
@@ -1150,6 +1141,45 @@ pub fn export(
     Ok(report)
 }
 
+/// Writes the exported playlists into the library's list: one at the top level with the same name
+/// gets the new songs, and the rest are added after the ones there. `placed` is each library
+/// song's id on the drive.
+fn put_playlists(lib: &mut Library, playlists: &[SourcePlaylist], placed: &HashMap<i64, u32>) {
+    let mut next_playlist = lib.playlists.iter().map(|p| p.id).max().unwrap_or(0) + 1;
+    let mut next_sort = lib
+        .playlists
+        .iter()
+        .filter(|p| p.parent_id == 0)
+        .map(|p| p.sort_order + 1)
+        .max()
+        .unwrap_or(0);
+    for p in playlists {
+        let track_ids: Vec<u32> = p
+            .track_ids
+            .iter()
+            .filter_map(|id| placed.get(id).copied())
+            .collect();
+        if let Some(existing) = lib
+            .playlists
+            .iter_mut()
+            .find(|e| e.parent_id == 0 && !e.is_folder && e.name == p.name)
+        {
+            existing.track_ids = track_ids;
+        } else {
+            lib.playlists.push(pdb::Playlist {
+                id: next_playlist,
+                parent_id: 0,
+                name: p.name.clone(),
+                is_folder: false,
+                sort_order: next_sort,
+                track_ids,
+            });
+            next_playlist += 1;
+            next_sort += 1;
+        }
+    }
+}
+
 /// Takes out of the library every track no playlist holds, returning them.
 fn take_unheld_tracks(lib: &mut Library) -> Vec<pdb::Track> {
     let held: HashSet<u32> = lib
@@ -1192,7 +1222,7 @@ fn delete_track_files(mount: &Path, lib: &Library, gone: &[pdb::Track], report: 
     }
 }
 
-/// A song as the review lists it.
+/// A song as the list of an export's changes shows it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SongRef {
@@ -1209,7 +1239,7 @@ pub struct SongRef {
 }
 
 impl SongRef {
-    fn of_source(s: &Source) -> Self {
+    pub fn of_source(s: &Source) -> Self {
         Self {
             title: s.title.clone(),
             artist: s.artist.clone(),
@@ -1236,187 +1266,408 @@ impl SongRef {
     }
 }
 
+/// What an export does to one playlist.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Change {
+    /// New on the drive.
     Added,
+    /// The drive's playlist of the same name gets or loses songs.
     Updated,
     Unchanged,
+    /// A later chosen playlist has the same name, so the drive gets that one's songs instead.
+    Overwritten,
+    /// Only on the drive, and stays.
+    Kept,
+    /// Only on the drive, and goes.
     Removed,
 }
 
-/// What an export does to one playlist on the drive.
+/// What an export does with one song of a playlist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SongFate {
+    /// Its file is copied onto the drive.
+    Copied,
+    /// The drive has it already, but not in this playlist.
+    Added,
+    /// The drive's playlist has it already.
+    Kept,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistSong {
+    #[serde(flatten)]
+    pub song: SongRef,
+    pub fate: SongFate,
+}
+
+/// One playlist the drive has or gets, and what an export does to it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaylistChange {
+    pub origin: Origin,
+    /// As the drive names it.
     pub name: String,
     pub change: Change,
-    /// Songs in it afterwards (before, for a removed one).
-    pub songs: usize,
-    pub added: Vec<SongRef>,
-    pub removed: Vec<SongRef>,
     /// Every song in it afterwards, in order (before, for a removed one).
-    pub tracks: Vec<SongRef>,
+    pub songs: Vec<PlaylistSong>,
+    /// Songs the drive's playlist has now and loses.
+    pub taken_out: Vec<SongRef>,
+    /// Size of its songs.
+    pub bytes: u64,
+    /// Size of those copied onto the drive.
+    pub copy_bytes: u64,
+}
+
+/// What the formats that are switched off take from this drive.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(clippy::struct_excessive_bools)] // each is on the drive or not by itself
+pub struct FormatRemovals {
+    pub device_library: bool,
+    pub one_library: bool,
+    /// The folders of `Playlists/`: their songs move back to `Contents`, further copies go.
+    pub playlist_folders: bool,
 }
 
 /// Everything an export would change on the drive, worked out without writing.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Diff {
+    /// The chosen playlists in the order they are written, then those only the drive has.
     pub playlists: Vec<PlaylistChange>,
-    /// Songs new to the drive.
-    pub copy: Vec<SongRef>,
+    /// Folders of the drive's library that go with the playlists in them.
+    pub folders_removed: usize,
+    /// Songs copied onto the drive.
+    pub copy_songs: usize,
     pub copy_bytes: u64,
+    /// Size of the further copies playlist folders need, for songs in several playlists.
+    pub folder_copy_bytes: u64,
     /// Songs deleted from the drive (`Mode::ReplaceAll`).
     pub delete: Vec<SongRef>,
     pub delete_bytes: u64,
+    /// How much has to be free on the drive for the export to start and finish.
+    pub needed_bytes: u64,
+    pub format_removals: FormatRemovals,
+    /// Whether a copy of the drive's rekordbox library is kept before it is written.
+    pub backs_up: bool,
+    /// Chosen songs Gemini's players cannot load; 0 when that format is off.
+    pub gemini_unplayable: usize,
 }
 
-/// A song in an exported playlist: one the drive has, or one the export copies.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Key {
-    Drive(u32),
-    New(i64),
+/// The parts of [`Options`] that change what an export does to the drive's songs and playlists.
+pub struct PreviewOptions<'a> {
+    pub mode: Mode,
+    pub outputs: Outputs,
+    pub folder_file_names: &'a playlist_folders::FileNameTemplate,
 }
 
-/// How one exported playlist differs from the drive's playlist of the same name.
-fn playlist_change(
-    lib: &Library,
-    p: &SourcePlaylist,
-    key_of: &HashMap<i64, Key>,
-    song: &impl Fn(Key) -> Option<SongRef>,
-) -> PlaylistChange {
-    let keys: Vec<Key> = p
-        .track_ids
-        .iter()
-        .filter_map(|id| key_of.get(id).copied())
-        .collect();
-    let existing = lib
-        .playlists
-        .iter()
-        .find(|e| e.parent_id == 0 && !e.is_folder && e.name == p.name);
-    let old: Vec<Key> = existing
-        .map(|e| e.track_ids.iter().map(|&id| Key::Drive(id)).collect())
-        .unwrap_or_default();
-    let old_set: HashSet<Key> = old.iter().copied().collect();
-    let new_set: HashSet<Key> = keys.iter().copied().collect();
-    let added: Vec<SongRef> = keys
-        .iter()
-        .filter(|k| !old_set.contains(k))
-        .filter_map(|&k| song(k))
-        .collect();
-    let removed: Vec<SongRef> = old
-        .iter()
-        .filter(|k| !new_set.contains(k))
-        .filter_map(|&k| song(k))
-        .collect();
-    let change = match existing {
-        None => Change::Added,
-        Some(_) if added.is_empty() && removed.is_empty() => Change::Unchanged,
-        Some(_) => Change::Updated,
+/// Where an export's songs are on the drive.
+struct Placed<'a> {
+    /// Each chosen song's id on the drive.
+    ids: HashMap<i64, u32>,
+    /// The chosen song each drive track is, where it is one.
+    sources: HashMap<u32, &'a Source>,
+    /// Tracks whose file has to be copied.
+    copied: HashSet<u32>,
+}
+
+/// The drive's library with the export's songs added, and where they went.
+fn place<'a>(before: &Library, mount: &Path, songs: &[&'a Source]) -> (Library, Placed<'a>) {
+    let mut after = before.clone();
+    let mut out = Placed {
+        ids: HashMap::new(),
+        sources: HashMap::new(),
+        copied: HashSet::new(),
     };
-    PlaylistChange {
-        name: p.name.clone(),
-        change,
-        songs: keys.len(),
-        added,
-        removed,
-        tracks: keys.iter().filter_map(|&k| song(k)).collect(),
+    let mut next_id = before.tracks.iter().map(|t| t.id).max().unwrap_or(0) + 1;
+    for p in plan(before, mount, songs) {
+        let id = p.existing.unwrap_or_else(|| {
+            let id = next_id;
+            next_id += 1;
+            if !on_drive(mount, &p.dest).exists() {
+                out.copied.insert(id);
+            }
+            after.tracks.push(new_track(p.source, id, &p.dest, ""));
+            id
+        });
+        out.ids.insert(p.source.id, id);
+        out.sources.insert(id, p.source);
     }
+    (after, out)
 }
 
-/// What [`export`] would do with these playlists, without touching the drive.
-pub fn preview(
-    mount: &Path,
-    sources: &[Source],
-    playlists: &[SourcePlaylist],
-    mode: Mode,
-) -> Result<Diff, String> {
-    let (lib, _) = read_libraries(mount)?;
-    let by_id: HashMap<i64, &Source> = sources.iter().map(|s| (s.id, s)).collect();
-    let mut wanted = Vec::new();
-    let mut seen = HashSet::new();
-    for p in playlists {
-        for id in &p.track_ids {
-            if let Some(s) = by_id.get(id)
-                && seen.insert(*id)
-            {
-                wanted.push(*s);
-            }
-        }
-    }
-    let planned = plan(&lib, mount, &wanted);
-    let key_of: HashMap<i64, Key> = planned
-        .iter()
-        .map(|p| {
-            let key = p.existing.map_or(Key::New(p.source.id), Key::Drive);
-            (p.source.id, key)
-        })
-        .collect();
-    // A drive song that is also in the library is described from the library, which knows more.
-    let source_of: HashMap<u32, &Source> = planned
-        .iter()
-        .filter_map(|p| Some((p.existing?, p.source)))
-        .collect();
-    let drive_tracks: HashMap<u32, &pdb::Track> = lib.tracks.iter().map(|t| (t.id, t)).collect();
-    let drive_song = |id: u32| {
-        source_of.get(&id).map_or_else(
-            || drive_tracks.get(&id).map(|t| SongRef::of_drive(mount, t)),
+/// Describes the drive's songs for a [`Diff`].
+struct Songs<'a> {
+    mount: &'a Path,
+    placed: &'a Placed<'a>,
+    tracks: HashMap<u32, &'a pdb::Track>,
+}
+
+impl Songs<'_> {
+    /// A drive song that is also in the library is described from the library, which knows more.
+    fn describe(&self, id: u32) -> Option<SongRef> {
+        self.placed.sources.get(&id).map_or_else(
+            || {
+                self.tracks
+                    .get(&id)
+                    .map(|t| SongRef::of_drive(self.mount, t))
+            },
             |s| Some(SongRef::of_source(s)),
         )
-    };
-    let song = |key: Key| match key {
-        Key::Drive(id) => drive_song(id),
-        Key::New(id) => by_id.get(&id).map(|s| SongRef::of_source(s)),
-    };
+    }
 
-    let mut diff = Diff {
-        playlists: playlists
+    /// Size of these songs, each counted once.
+    fn size(&self, ids: &[u32]) -> u64 {
+        ids.iter()
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .map(|id| match self.placed.sources.get(id) {
+                Some(s) => s.size,
+                None => self.tracks.get(id).map_or(0, |t| u64::from(t.file_size)),
+            })
+            .sum()
+    }
+
+    /// What an export does to one chosen playlist; `before` is the drive's of the same name.
+    fn chosen(
+        &self,
+        p: &SourcePlaylist,
+        before: Option<&pdb::Playlist>,
+        overwritten: bool,
+    ) -> PlaylistChange {
+        let placed = &self.placed;
+        let ids: Vec<u32> = p
+            .track_ids
             .iter()
-            .map(|p| playlist_change(&lib, p, &key_of, &song))
-            .collect(),
-        ..Diff::default()
-    };
-    if mode.removes_playlists() {
-        let names: HashSet<&str> = playlists.iter().map(|p| p.name.as_str()).collect();
-        for e in &lib.playlists {
-            if e.is_folder || (e.parent_id == 0 && names.contains(e.name.as_str())) {
-                continue;
-            }
-            diff.playlists.push(PlaylistChange {
-                name: e.name.clone(),
-                change: Change::Removed,
-                songs: e.track_ids.len(),
-                added: Vec::new(),
-                removed: Vec::new(),
-                tracks: e
-                    .track_ids
-                    .iter()
-                    .filter_map(|&id| drive_song(id))
-                    .collect(),
-            });
-        }
-    }
-    for p in &planned {
-        if p.existing.is_none() && !on_drive(mount, &p.dest).exists() {
-            diff.copy_bytes += p.source.size;
-            diff.copy.push(SongRef::of_source(p.source));
-        }
-    }
-    if mode == Mode::ReplaceAll {
-        let kept: HashSet<u32> = key_of
-            .values()
-            .filter_map(|k| match k {
-                Key::Drive(id) => Some(*id),
-                Key::New(_) => None,
+            .filter_map(|id| placed.ids.get(id).copied())
+            .collect();
+        let held: HashSet<u32> =
+            before.map_or_else(HashSet::new, |b| b.track_ids.iter().copied().collect());
+        let kept: HashSet<u32> = ids.iter().copied().collect();
+        let songs: Vec<PlaylistSong> = ids
+            .iter()
+            .filter_map(|&id| {
+                let fate = if placed.copied.contains(&id) {
+                    SongFate::Copied
+                } else if held.contains(&id) {
+                    SongFate::Kept
+                } else {
+                    SongFate::Added
+                };
+                Some(PlaylistSong {
+                    song: self.describe(id)?,
+                    fate,
+                })
             })
             .collect();
-        for t in lib.tracks.iter().filter(|t| !kept.contains(&t.id)) {
-            diff.delete_bytes += u64::from(t.file_size);
-            diff.delete.push(SongRef::of_drive(mount, t));
+        let taken_out: Vec<SongRef> = before
+            .filter(|_| !overwritten)
+            .map(|b| &b.track_ids)
+            .into_iter()
+            .flatten()
+            .filter(|id| !kept.contains(id))
+            .filter_map(|&id| self.describe(id))
+            .collect();
+        let change = if overwritten {
+            Change::Overwritten
+        } else if before.is_none() {
+            Change::Added
+        } else if taken_out.is_empty() && songs.iter().all(|s| s.fate == SongFate::Kept) {
+            Change::Unchanged
+        } else {
+            Change::Updated
+        };
+        let copied: Vec<u32> = ids
+            .iter()
+            .copied()
+            .filter(|id| placed.copied.contains(id))
+            .collect();
+        PlaylistChange {
+            origin: p.origin.clone(),
+            name: p.name.clone(),
+            change,
+            bytes: self.size(&ids),
+            copy_bytes: self.size(&copied),
+            songs,
+            taken_out,
         }
     }
-    Ok(diff)
+
+    /// A playlist no chosen one takes the place of.
+    fn only_on_drive(
+        &self,
+        p: &pdb::Playlist,
+        folders: Vec<String>,
+        change: Change,
+    ) -> PlaylistChange {
+        PlaylistChange {
+            origin: Origin::Drive { id: p.id, folders },
+            name: p.name.clone(),
+            change,
+            songs: p
+                .track_ids
+                .iter()
+                .filter_map(|&id| {
+                    Some(PlaylistSong {
+                        song: self.describe(id)?,
+                        fate: SongFate::Kept,
+                    })
+                })
+                .collect(),
+            taken_out: Vec::new(),
+            bytes: self.size(&p.track_ids),
+            copy_bytes: 0,
+        }
+    }
+}
+
+/// The names of the folders `playlist` is in, outermost first.
+fn folders_of(lib: &Library, playlist: &pdb::Playlist) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut parent = playlist.parent_id;
+    // A damaged library can put a folder inside itself.
+    while names.len() < 32
+        && let Some(folder) = lib.playlists.iter().find(|p| p.id == parent)
+    {
+        names.push(folder.name.clone());
+        parent = folder.parent_id;
+    }
+    names.reverse();
+    names
+}
+
+/// What [`export`] would do with these playlists to the drive at `mount`, whose library is
+/// `before` (from [`read_libraries`]). Nothing is written. The library afterwards is worked out
+/// with the same steps as the export, so the two cannot disagree.
+pub fn preview(
+    mount: &Path,
+    before: &Library,
+    sources: &[Source],
+    playlists: &[SourcePlaylist],
+    opts: &PreviewOptions,
+) -> Diff {
+    let chosen = chosen_songs(sources, playlists);
+    let (mut after, placed) = place(before, mount, &chosen);
+    let songs = Songs {
+        mount,
+        placed: &placed,
+        tracks: before.tracks.iter().map(|t| (t.id, t)).collect(),
+    };
+    // The last of several with one name is the one the drive ends up with.
+    let written: HashMap<&str, usize> = playlists
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (p.name.as_str(), i))
+        .collect();
+    let top_level: HashMap<&str, &pdb::Playlist> = before
+        .playlists
+        .iter()
+        .rev()
+        .filter(|p| p.parent_id == 0 && !p.is_folder)
+        .map(|p| (p.name.as_str(), p))
+        .collect();
+    let mut rows: Vec<PlaylistChange> = playlists
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let name = p.name.as_str();
+            songs.chosen(
+                p,
+                top_level.get(name).copied(),
+                written.get(name) != Some(&i),
+            )
+        })
+        .collect();
+
+    let (stay_or_go, folders_removed) = if opts.mode.removes_playlists() {
+        let gone = remove_other_playlists(&mut after, playlists);
+        (Change::Removed, gone.iter().filter(|p| p.is_folder).count())
+    } else {
+        (Change::Kept, 0)
+    };
+    let mut others: Vec<(Vec<String>, &pdb::Playlist)> = before
+        .playlists
+        .iter()
+        .filter(|p| !p.is_folder && (p.parent_id != 0 || !written.contains_key(p.name.as_str())))
+        .map(|p| (folders_of(before, p), p))
+        .collect();
+    others.sort_by(|(a, p), (b, q)| (a, p.sort_order).cmp(&(b, q.sort_order)));
+    rows.extend(
+        others
+            .into_iter()
+            .map(|(folders, p)| songs.only_on_drive(p, folders, stay_or_go)),
+    );
+
+    put_playlists(&mut after, playlists, &placed.ids);
+    let deleted: Vec<pdb::Track> = if opts.mode == Mode::ReplaceAll {
+        take_unheld_tracks(&mut after)
+            .into_iter()
+            .filter(|t| !placed.copied.contains(&t.id))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let copy: Vec<&Source> = chosen
+        .iter()
+        .copied()
+        .filter(|s| {
+            placed
+                .ids
+                .get(&s.id)
+                .is_some_and(|id| placed.copied.contains(id))
+        })
+        .collect();
+    let copy_bytes: u64 = copy.iter().map(|s| s.size).sum();
+    let folders = playlist_folders::copies_cost(
+        mount,
+        &after,
+        opts.outputs
+            .playlist_folders
+            .then_some(opts.folder_file_names),
+    );
+    let on_the_drive = RekordboxFormats::on_drive(mount);
+    Diff {
+        playlists: rows,
+        folders_removed,
+        copy_songs: copy.len(),
+        copy_bytes,
+        folder_copy_bytes: folders.added,
+        delete: deleted
+            .iter()
+            .filter_map(|t| songs.describe(t.id))
+            .collect(),
+        delete_bytes: deleted.iter().map(|t| u64::from(t.file_size)).sum(),
+        needed_bytes: copy_bytes + HEADROOM + folders.added.saturating_sub(folders.freed),
+        format_removals: FormatRemovals::of(mount, opts.outputs, on_the_drive),
+        backs_up: on_the_drive.is_some(),
+        gemini_unplayable: if opts.outputs.gemini {
+            chosen
+                .iter()
+                .filter(|s| !gemini::is_playable(&content_path(s)))
+                .count()
+        } else {
+            0
+        },
+    }
+}
+
+impl FormatRemovals {
+    fn of(mount: &Path, outputs: Outputs, on_the_drive: Option<RekordboxFormats>) -> Self {
+        let neither = RekordboxFormats {
+            device_library: false,
+            one_library: false,
+        };
+        let has = on_the_drive.unwrap_or(neither);
+        let writes = outputs.rekordbox_libraries().unwrap_or(neither);
+        Self {
+            device_library: has.device_library && !writes.device_library,
+            one_library: has.one_library && !writes.one_library,
+            playlist_folders: playlist_folders::is_on(mount) && !outputs.playlist_folders,
+        }
+    }
 }
 
 /// Keeps only the top-level playlists this export rewrites (so they keep their ids and place)
@@ -1716,6 +1967,15 @@ mod tests {
         }
     }
 
+    /// What a preview is asked, with the formats an export writes by default.
+    fn looking(mode: Mode) -> PreviewOptions<'static> {
+        PreviewOptions {
+            mode,
+            outputs: Outputs::default(),
+            folder_file_names: &FILE_NAMES,
+        }
+    }
+
     #[test]
     fn names_are_safe_for_fat_drives() {
         assert_eq!(safe_name("AC/DC: Live?", "x"), "AC_DC_ Live_");
@@ -1747,10 +2007,12 @@ mod tests {
         ];
         let playlists = vec![
             SourcePlaylist {
+                origin: Origin::Playlist { id: 1 },
                 name: "Warm up".into(),
                 track_ids: vec![3, 1],
             },
             SourcePlaylist {
+                origin: Origin::Playlist { id: 1 },
                 name: "Odd".into(),
                 track_ids: vec![2, 99],
             },
@@ -1799,6 +2061,7 @@ mod tests {
 
         // Again, with one playlist changed: nothing is copied and the playlist is replaced.
         let again = vec![SourcePlaylist {
+            origin: Origin::Playlist { id: 1 },
             name: "Warm up".into(),
             track_ids: vec![1],
         }];
@@ -1844,15 +2107,18 @@ mod tests {
         more.push(source(&lib_dir2, 4, "Kode9", "Memories", "new.mp3", 4000));
         let last = vec![
             SourcePlaylist {
+                origin: Origin::Playlist { id: 1 },
                 name: "Warm up".into(),
                 track_ids: vec![1, 4],
             },
             SourcePlaylist {
+                origin: Origin::Playlist { id: 1 },
                 name: "Fresh".into(),
                 track_ids: vec![4],
             },
         ];
-        let diff = preview(&usb, &more, &last, Mode::ReplaceAll).expect("preview");
+        let before = read_libraries(&usb).expect("library").0;
+        let diff = preview(&usb, &before, &more, &last, &looking(Mode::ReplaceAll));
         let changes: Vec<_> = diff
             .playlists
             .iter()
@@ -1860,9 +2126,12 @@ mod tests {
                 (
                     p.name.as_str(),
                     p.change,
-                    p.songs,
-                    p.added.len(),
-                    p.removed.len(),
+                    p.songs.len(),
+                    p.songs
+                        .iter()
+                        .filter(|s| s.fate == SongFate::Copied)
+                        .count(),
+                    p.taken_out.len(),
                 )
             })
             .collect();
@@ -1873,7 +2142,7 @@ mod tests {
                 ("Fresh", Change::Added, 1, 1, 0)
             ]
         );
-        assert_eq!((diff.copy.len(), diff.copy_bytes), (1, 4000));
+        assert_eq!((diff.copy_songs, diff.copy_bytes), (1, 4000));
         assert_eq!((diff.delete.len(), diff.delete_bytes), (2, 5000));
         let untouched = crate::usb::library(&usb).expect("reads back");
         assert_eq!(untouched, after, "a preview writes nothing");
@@ -1935,6 +2204,7 @@ mod tests {
             1234,
         )];
         let playlists = vec![SourcePlaylist {
+            origin: Origin::Playlist { id: 1 },
             name: "Mine".into(),
             track_ids: vec![1],
         }];
@@ -1991,6 +2261,7 @@ mod tests {
 
         let sources = vec![source(&lib_dir, 1, "Sully", "Swandiving", "new.mp3", 5555)];
         let playlists = vec![SourcePlaylist {
+            origin: Origin::Playlist { id: 1 },
             name: "UKG".into(),
             track_ids: vec![1],
         }];
@@ -2037,6 +2308,7 @@ mod tests {
         };
         anlz::save(&store.lock().expect("db"), "ab12", &kept).expect("saves");
         let playlists = [SourcePlaylist {
+            origin: Origin::Playlist { id: 1 },
             name: "P".into(),
             track_ids: vec![1],
         }];
@@ -2066,6 +2338,7 @@ mod tests {
         };
         anlz::save(&store.lock().expect("db"), "cd34", &kept).expect("saves");
         let playlists = [SourcePlaylist {
+            origin: Origin::Playlist { id: 1 },
             name: "P".into(),
             track_ids: vec![1],
         }];
@@ -2098,10 +2371,12 @@ mod tests {
             source(&lib_dir, 2, "Burial", "Untrue", "02 Near Dark.mp3", 2000),
         ];
         let warm = SourcePlaylist {
+            origin: Origin::Playlist { id: 1 },
             name: "Warm up".into(),
             track_ids: vec![2, 1],
         };
         let peak = SourcePlaylist {
+            origin: Origin::Playlist { id: 1 },
             name: "Peak".into(),
             track_ids: vec![1],
         };
@@ -2176,10 +2451,12 @@ mod tests {
             source(&lib_dir, 2, "Burial", "Untrue", "02 Near Dark.mp3", 2000),
         ];
         let warm = SourcePlaylist {
+            origin: Origin::Playlist { id: 1 },
             name: "Warm up".into(),
             track_ids: vec![2, 1],
         };
         let peak = SourcePlaylist {
+            origin: Origin::Playlist { id: 1 },
             name: "Peak".into(),
             track_ids: vec![1],
         };
@@ -2226,6 +2503,7 @@ mod tests {
             ..with_virtual_dj
         };
         let only_first = SourcePlaylist {
+            origin: Origin::Playlist { id: 1 },
             name: "Peak".into(),
             track_ids: vec![1],
         };
@@ -2269,6 +2547,7 @@ mod tests {
         }]);
         let sources = vec![cued, source(&lib_dir, 2, "", "", "loose.flac", 2000)];
         let playlists = vec![SourcePlaylist {
+            origin: Origin::Playlist { id: 1 },
             name: "Warm up".into(),
             track_ids: vec![2, 1],
         }];
@@ -2335,10 +2614,12 @@ mod tests {
         ];
         let playlists = vec![
             SourcePlaylist {
+                origin: Origin::Playlist { id: 1 },
                 name: "Warm up".into(),
                 track_ids: vec![2, 1],
             },
             SourcePlaylist {
+                origin: Origin::Playlist { id: 1 },
                 name: "Peak".into(),
                 track_ids: vec![1],
             },
@@ -2430,6 +2711,321 @@ mod tests {
         assert!(!usb.join("Playlists").exists());
     }
 
+    /// A drive with three songs: "Set" of the first two, "Old" of the second and third, and
+    /// "Deep" in a folder, holding the third. Returns the library folder, the drive, the songs
+    /// (a fourth and a fifth are not on the drive) and what was exported.
+    fn drive_with_a_set(name: &str, outputs: Outputs) -> (PathBuf, Vec<Source>) {
+        let lib_dir = dir(&format!("{name}-lib"));
+        let usb = dir(&format!("{name}-usb"));
+        let sources = vec![
+            source(&lib_dir, 1, "Burial", "Untrue", "one.mp3", 1000),
+            source(&lib_dir, 2, "Burial", "Untrue", "two.mp3", 2000),
+            source(&lib_dir, 3, "Burial", "Untrue", "three.mp3", 3000),
+            source(&lib_dir, 4, "Kode9", "Memories", "four.flac", 4000),
+            source(&lib_dir, 5, "Kode9", "Memories", "five.mp3", 5000),
+        ];
+        let first = Options {
+            stamp: "first",
+            outputs,
+            ..opts(1 << 40)
+        };
+        let held = [list("Set", 1, &[1, 2]), list("Old", 2, &[2, 3])];
+        export(&usb, &sources, &held, &first, |_| {}).expect("first export");
+        let (mut lib, sequence) = read_libraries(&usb).expect("library");
+        for (id, parent_id, name, is_folder) in [(10, 0, "Sets", true), (11, 10, "Deep", false)] {
+            lib.playlists.push(pdb::Playlist {
+                id,
+                parent_id,
+                name: name.into(),
+                is_folder,
+                sort_order: id,
+                track_ids: if is_folder { vec![] } else { vec![3] },
+            });
+        }
+        let rekordbox = outputs.rekordbox_libraries();
+        write_libraries(&usb, &lib, sequence, "first", "2026-11-15", rekordbox)
+            .expect("writes")
+            .1
+            .expect("OneLibrary");
+        (usb, sources)
+    }
+
+    fn list(name: &str, id: i64, track_ids: &[i64]) -> SourcePlaylist {
+        SourcePlaylist {
+            origin: Origin::Playlist { id },
+            name: name.into(),
+            track_ids: track_ids.to_vec(),
+        }
+    }
+
+    /// The list, the footer and the question all show the preview, so what it says is what the
+    /// export then does, in every mode and whichever formats are switched off.
+    #[test]
+    fn a_preview_says_what_the_export_then_does() {
+        let both = Outputs::default();
+        let one_only = Outputs {
+            rekordbox_formats: RekordboxFormats {
+                device_library: false,
+                one_library: true,
+            },
+            ..both
+        };
+        let folders = Outputs {
+            playlist_folders: true,
+            ..both
+        };
+        let none = Outputs {
+            rekordbox: false,
+            serato: true,
+            ..both
+        };
+        let mut case = 0;
+        for mode in [Mode::Add, Mode::ReplacePlaylists, Mode::ReplaceAll] {
+            for (was, now) in [
+                (both, both),
+                (both, one_only),
+                (both, none),
+                (none, both),
+                (both, folders),
+                (folders, folders),
+                (folders, both),
+            ] {
+                case += 1;
+                let what = format!("case {case}: {mode:?}, {was:?} to {now:?}");
+                let (usb, sources) = drive_with_a_set(&format!("agree-{case}"), was);
+                // Song 2 leaves "Set", 4 and 5 are new, and 4 is in both playlists.
+                let chosen = [list("Set", 1, &[1, 4]), list("Fresh", 3, &[4, 5])];
+                let before = read_libraries(&usb).expect("library").0;
+                let looked = PreviewOptions {
+                    mode,
+                    outputs: now,
+                    folder_file_names: &FILE_NAMES,
+                };
+                let diff = preview(&usb, &before, &sources, &chosen, &looked);
+                assert_eq!(
+                    read_libraries(&usb).expect("library").0,
+                    before,
+                    "nothing is written, {what}"
+                );
+                let run = Options {
+                    stamp: "second",
+                    mode,
+                    outputs: now,
+                    ..opts(diff.needed_bytes)
+                };
+                let report = export(&usb, &sources, &chosen, &run, |_| {}).expect("exports");
+                assert_eq!(report.copied, diff.copy_songs, "{what}");
+                assert_eq!(report.bytes_copied, diff.copy_bytes, "{what}");
+                assert_eq!(
+                    (report.songs_deleted, report.bytes_freed),
+                    (diff.delete.len(), diff.delete_bytes),
+                    "{what}"
+                );
+                let gone = diff
+                    .playlists
+                    .iter()
+                    .filter(|p| p.change == Change::Removed)
+                    .count();
+                assert_eq!(
+                    report.playlists_removed,
+                    gone + diff.folders_removed,
+                    "{what}"
+                );
+                assert_eq!(
+                    report.playlist_folders.map_or(0, |f| f.bytes_copied),
+                    diff.folder_copy_bytes,
+                    "{what}"
+                );
+                assert_eq!(report.backup.is_some(), diff.backs_up, "{what}");
+                assert_eq!(
+                    diff.format_removals,
+                    FormatRemovals {
+                        device_library: was.rekordbox && !usb.join(PDB_PATH).exists(),
+                        one_library: was.rekordbox && !usb.join(ONE_LIBRARY_PATH).exists(),
+                        playlist_folders: was.playlist_folders && !playlist_folders::is_on(&usb),
+                    },
+                    "{what}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_preview_names_each_playlist_and_what_becomes_of_it() {
+        use SongFate::{Added, Copied, Kept};
+        let (usb, sources) = drive_with_a_set("rows", Outputs::default());
+        let before = read_libraries(&usb).expect("library").0;
+        let tag = SourcePlaylist {
+            origin: Origin::Tag {
+                name: "Mood/Set".into(),
+            },
+            ..list("Set", 0, &[4, 5])
+        };
+        let drive = |name: &str, folders: &[&str]| Origin::Drive {
+            id: before
+                .playlists
+                .iter()
+                .find(|p| p.name == name)
+                .expect("on the drive")
+                .id,
+            folders: folders.iter().map(|f| (*f).to_owned()).collect(),
+        };
+        let cases = [
+            (
+                "a changed, a new and an unchanged one, beside what stays",
+                Mode::Add,
+                vec![
+                    list("Set", 1, &[1, 3, 5]),
+                    list("Fresh", 3, &[4]),
+                    list("Old", 2, &[2, 3]),
+                ],
+                vec![
+                    (
+                        Origin::Playlist { id: 1 },
+                        Change::Updated,
+                        vec![Kept, Added, Copied],
+                        1,
+                        9000,
+                        5000,
+                    ),
+                    (
+                        Origin::Playlist { id: 3 },
+                        Change::Added,
+                        vec![Copied],
+                        0,
+                        4000,
+                        4000,
+                    ),
+                    (
+                        Origin::Playlist { id: 2 },
+                        Change::Unchanged,
+                        vec![Kept, Kept],
+                        0,
+                        5000,
+                        0,
+                    ),
+                    (
+                        drive("Deep", &["Sets"]),
+                        Change::Kept,
+                        vec![Kept],
+                        0,
+                        3000,
+                        0,
+                    ),
+                ],
+            ),
+            (
+                "two with one name: the later is written",
+                Mode::ReplacePlaylists,
+                vec![list("Set", 1, &[1, 2]), tag.clone()],
+                vec![
+                    (
+                        Origin::Playlist { id: 1 },
+                        Change::Overwritten,
+                        vec![Kept, Kept],
+                        0,
+                        3000,
+                        0,
+                    ),
+                    (
+                        tag.origin.clone(),
+                        Change::Updated,
+                        vec![Copied, Copied],
+                        2,
+                        9000,
+                        9000,
+                    ),
+                    (
+                        drive("Old", &[]),
+                        Change::Removed,
+                        vec![Kept, Kept],
+                        0,
+                        5000,
+                        0,
+                    ),
+                    (
+                        drive("Deep", &["Sets"]),
+                        Change::Removed,
+                        vec![Kept],
+                        0,
+                        3000,
+                        0,
+                    ),
+                ],
+            ),
+            (
+                "nothing chosen yet: only what the drive has",
+                Mode::Add,
+                vec![],
+                vec![
+                    (
+                        drive("Set", &[]),
+                        Change::Kept,
+                        vec![Kept, Kept],
+                        0,
+                        3000,
+                        0,
+                    ),
+                    (
+                        drive("Old", &[]),
+                        Change::Kept,
+                        vec![Kept, Kept],
+                        0,
+                        5000,
+                        0,
+                    ),
+                    (
+                        drive("Deep", &["Sets"]),
+                        Change::Kept,
+                        vec![Kept],
+                        0,
+                        3000,
+                        0,
+                    ),
+                ],
+            ),
+        ];
+        for (what, mode, chosen, want) in cases {
+            let diff = preview(&usb, &before, &sources, &chosen, &looking(mode));
+            let got: Vec<_> = diff
+                .playlists
+                .into_iter()
+                .map(|p| {
+                    (
+                        p.origin,
+                        p.change,
+                        p.songs.iter().map(|s| s.fate).collect::<Vec<_>>(),
+                        p.taken_out.len(),
+                        p.bytes,
+                        p.copy_bytes,
+                    )
+                })
+                .collect();
+            assert_eq!(got, want, "{what}");
+        }
+    }
+
+    #[test]
+    fn a_preview_counts_the_chosen_songs_gemini_cannot_load() {
+        let (usb, sources) = drive_with_a_set("gemini-limit", Outputs::default());
+        let before = read_libraries(&usb).expect("library").0;
+        for (gemini, chosen, count) in [
+            (true, vec![list("A", 1, &[1, 4]), list("B", 2, &[4])], 1),
+            (true, vec![list("A", 1, &[1, 2])], 0),
+            (false, vec![list("A", 1, &[4])], 0),
+        ] {
+            let looked = PreviewOptions {
+                outputs: Outputs {
+                    gemini,
+                    ..Outputs::default()
+                },
+                ..looking(Mode::Add)
+            };
+            let diff = preview(&usb, &before, &sources, &chosen, &looked);
+            assert_eq!(diff.gemini_unplayable, count, "{gemini}, {chosen:?}");
+        }
+    }
+
     #[test]
     fn rekordbox_writes_only_the_libraries_chosen() {
         let lib_dir = dir("rb-formats-lib");
@@ -2443,6 +3039,7 @@ mod tests {
             1000,
         )];
         let playlists = vec![SourcePlaylist {
+            origin: Origin::Playlist { id: 1 },
             name: "Warm up".into(),
             track_ids: vec![1],
         }];
@@ -2514,6 +3111,7 @@ mod tests {
             source(&lib_dir, 2, "Burial", "Untrue", "02 Near Dark.mp3", 2000),
         ];
         let playlists = vec![SourcePlaylist {
+            origin: Origin::Playlist { id: 1 },
             name: "Warm up".into(),
             track_ids: vec![2, 1],
         }];
@@ -2600,6 +3198,7 @@ mod tests {
         let usb = dir("usb3");
         let sources = vec![source(&lib_dir, 1, "A", "B", "a.mp3", 10)];
         let playlists = vec![SourcePlaylist {
+            origin: Origin::Playlist { id: 1 },
             name: "P".into(),
             track_ids: vec![1],
         }];
@@ -2645,6 +3244,7 @@ mod tests {
             name: None,
         };
         let playlists = [SourcePlaylist {
+            origin: Origin::Playlist { id: 1 },
             name: "dubpl8 dry run".into(),
             track_ids: vec![1],
         }];

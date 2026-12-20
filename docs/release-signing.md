@@ -89,8 +89,9 @@ changes).
 ### 5. The app in App Store Connect
 
 [appstoreconnect.apple.com](https://appstoreconnect.apple.com) → Apps → **+** → New App: iOS, name
-`dubpl8`, bundle ID `app.dubpl8`, any SKU. TestFlight → Internal Testing → add a group and
-yourself.
+`dubpl8`, bundle ID `app.dubpl8`, any SKU. TestFlight → Internal Testing → add a group with
+**Enable automatic distribution** on, and yourself. Without it, each build has to be added to the
+group by hand.
 
 ### 6. App Store Connect API key
 
@@ -128,14 +129,16 @@ the updater artifacts, which is a separate job from Apple's signing.
 Once the secrets are set, store the signing folder somewhere safe, such as a password manager or
 an encrypted disk image, and delete it from the Mac.
 
-## After the first iPhone upload
+## Export compliance
 
-- **Export compliance:** App Store Connect asks once per build whether the app uses encryption.
-  dubpl8 does, with standard algorithms it brings itself rather than Apple's: rustls for HTTPS, and
-  SQLCipher (AES) for the rekordbox database it writes to USB drives. Answer in App Store
-  Connect, and then `ITSAppUsesNonExemptEncryption` can go in `src-tauri/Info.ios.plist` so later
-  builds skip the question. That answer is a legal declaration, so it was not decided here.
-- Builds wait in TestFlight with "Missing Compliance" until the question is answered.
+`ITSAppUsesNonExemptEncryption` is `false` in `src-tauri/Info.ios.plist`, so App Store Connect does
+not ask about encryption for each build. dubpl8 encrypts with standard algorithms it brings itself
+rather than Apple's: rustls for HTTPS, and SQLCipher (AES) for the rekordbox database it writes to
+USB drives. Apple asks for no document for that, except a French encryption declaration when the
+app is on the App Store in France.
+
+The key is a legal declaration. Look at it again before releasing on the App Store in France, or
+before adding encryption that is not a published standard.
 
 ## Signing a Mac build locally
 

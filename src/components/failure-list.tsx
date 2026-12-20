@@ -47,6 +47,7 @@ function FailureRow({ path, raw }: { path: string; raw: string }) {
 	const hasExt = dot > slash;
 	return (
 		<li
+			data-copyable
 			data-hint={path || raw}
 			className="break-all px-[var(--diff-inset,0px)] py-1.5 font-mono text-xs leading-snug"
 		>

@@ -18,6 +18,8 @@ import {
 	GROW_OPENER_ATTRIBUTE,
 } from "#/lib/grow-card.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
+import { listNames } from "#/lib/names.ts";
+import { useTouch } from "#/lib/use-phone-layout.ts";
 import { GRID_PAGE_SIZE, useProgressive } from "#/lib/use-progressive.ts";
 import { GRID_ITEM_ATTRIBUTE, useTileGridKeys } from "#/lib/use-tile-grid-keys.ts";
 import { FIGURE } from "#/lib/vinyl.ts";
@@ -62,6 +64,7 @@ function AlbumTile({
 	carried: boolean;
 }) {
 	const player = usePlayer();
+	const touch = useTouch();
 	const { bpm, key } = useMemo(() => tempoAndKey(album.tracks), [album.tracks]);
 	return (
 		<AddToPlaylistMenu
@@ -102,7 +105,7 @@ function AlbumTile({
 					<button
 						type="button"
 						aria-label={`Play ${album.album}`}
-						className="absolute right-2 bottom-2 flex size-10 translate-y-1.5 scale-90 items-center justify-center rounded-full bg-primary text-primary-foreground opacity-0 shadow-lg transition duration-200 ease-out hover:scale-105 focus-visible:translate-y-0 focus-visible:scale-100 focus-visible:opacity-100 active:scale-95 group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none"
+						className="absolute right-2 bottom-2 flex size-10 translate-y-1.5 scale-90 items-center justify-center rounded-full bg-primary text-primary-foreground opacity-0 shadow-lg pointer-coarse:hidden transition duration-200 ease-out hover:scale-105 focus-visible:translate-y-0 focus-visible:scale-100 focus-visible:opacity-100 active:scale-95 group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none"
 						onClick={() => player.play(album.tracks, 0)}
 					>
 						<Play className="size-5" />
@@ -124,7 +127,19 @@ function AlbumTile({
 				</div>
 				<div className="flex items-center justify-between gap-1.5 text-muted-foreground text-xs">
 					<div className="min-w-0 truncate">
-						<ArtistLinks artist={album.artist} />
+						{touch ? (
+							// A tile opens its album wherever it is tapped; the album's page opens the artist.
+							<button
+								type="button"
+								tabIndex={-1}
+								className="block max-w-full truncate text-left"
+								onClick={onOpen}
+							>
+								{listNames(album.artist)}
+							</button>
+						) : (
+							<ArtistLinks artist={album.artist} />
+						)}
 					</div>
 					{(bpm !== null || key !== null) && (
 						<div className="flex shrink-0 items-center gap-1.5">
@@ -154,11 +169,7 @@ export function AlbumGrid({ albums, targetCount, onOpen }: Props) {
 		[gridRef, moveTiles],
 	);
 	if (albums.length === 0) {
-		return (
-			<EmptyState kind="search" title="No albums">
-				Clear the search to see everything.
-			</EmptyState>
-		);
+		return <EmptyState kind="search" title="No albums" />;
 	}
 	return (
 		<>

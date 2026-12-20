@@ -1,5 +1,6 @@
 import { albumKey } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
+import { foldText } from "#/lib/compare-text.ts";
 import { splitNames } from "#/lib/names.ts";
 
 export interface Artist {
@@ -34,4 +35,11 @@ export function groupArtists(tracks: readonly Track[]): Artist[] {
 			coverTrackId: list[0]?.id ?? 0,
 		}))
 		.sort((a, b) => Number(a.name === "") - Number(b.name === "") || a.name.localeCompare(b.name));
+}
+
+/** Artists found by what they are called before those found only by one of their songs or albums. */
+export function ownNamesFirst(artists: readonly Artist[], query: string): readonly Artist[] {
+	const wanted = foldText(query.trim());
+	const named = (a: Artist) => foldText(a.name).includes(wanted);
+	return wanted === "" ? artists : [...artists.filter(named), ...artists.filter((a) => !named(a))];
 }

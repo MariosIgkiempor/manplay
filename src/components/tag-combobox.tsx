@@ -10,6 +10,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { foldText } from "#/lib/compare-text.ts";
 import {
 	DROP_HOLD,
 	type DragPayload,
@@ -23,6 +24,7 @@ import { laidOutRect, useListMotion } from "#/lib/list-motion.ts";
 import { popMotion, reducedMotion } from "#/lib/motion.ts";
 import { joinNames, splitNames } from "#/lib/names.ts";
 import { movesToward, placeKey, previewOrder, type Side } from "#/lib/sidebar-order.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 export interface ComboOption {
@@ -56,6 +58,7 @@ export function TagCombobox({
 	className?: string;
 }) {
 	const listId = useId();
+	const phone = usePhoneLayout();
 	const [text, setText] = useState("");
 	const [open, setOpen] = useState(false);
 	// Single-value fields start with nothing highlighted, so Enter keeps what was typed.
@@ -67,16 +70,25 @@ export function TagCombobox({
 
 	const matches = useMemo(() => {
 		const chosen = new Set(chips.map((c) => c.toLowerCase()));
-		const typed = text.trim().toLowerCase();
+		const typed = foldText(text.trim());
 		return options
 			.filter((o) => !chosen.has(o.value.toLowerCase()))
-			.filter((o) => typed === "" || o.value.toLowerCase().includes(typed))
+			.filter((o) => typed === "" || foldText(o.value).includes(typed))
 			.slice(0, MAX_SHOWN);
 	}, [options, chips, text]);
 	const typedNew = text.trim();
 	const canAdd =
 		typedNew !== "" && !options.some((o) => o.value.toLowerCase() === typedNew.toLowerCase());
 	const rows: ComboOption[] = canAdd ? [...matches, { value: typedNew }] : matches;
+
+	/**
+	 * The name that text never picked stands for as the field is left. On a phone, where ✓ leaves
+	 * it, part of a known name was a search for it; only a name like no other is a new one.
+	 */
+	const nameLeft = () => {
+		const known = options.find((o) => foldText(o.value) === foldText(typedNew));
+		return phone && matches.length > 0 ? (known?.value ?? "") : typedNew;
+	};
 
 	const commit = (picked: string) => {
 		const name = picked.trim();
@@ -267,9 +279,8 @@ export function TagCombobox({
 					}}
 					onFocus={() => setOpen(true)}
 					onBlur={() => {
-						// Typed text that was never picked still counts, as a name.
-						if (multi && typedNew !== "") {
-							commit(typedNew);
+						if (multi) {
+							commit(nameLeft());
 						}
 						setText("");
 						setAllSelected(false);
@@ -279,14 +290,19 @@ export function TagCombobox({
 					onCopy={(e) => onCopy(e, false)}
 					onCut={(e) => onCopy(e, true)}
 					onPaste={onPaste}
-					className="h-6 min-w-6 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground"
+					className={cn(
+						"h-6 pointer-coarse:h-9 min-w-6 pointer-coarse:min-w-4 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground",
+						// In line with the fields that hold no chips.
+						chips.length === 0 && "pointer-coarse:px-0",
+					)}
 				/>
 			</div>
 			{open && rows.length > 0 && (
 				<div
 					id={listId}
 					role="listbox"
-					className="card-surface absolute z-20 mt-1 max-h-56 w-full overflow-y-auto p-1"
+					// A finger's pushes the fields under it down: an iPhone's keyboard skips covered ones.
+					className="card-surface absolute pointer-coarse:static z-20 mt-1 max-h-56 w-full overflow-y-auto p-1"
 				>
 					{rows.map((o, i) => (
 						<div
@@ -301,7 +317,7 @@ export function TagCombobox({
 							}}
 							onMouseEnter={() => setActive(i)}
 							className={cn(
-								"flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-sm",
+								"flex pointer-coarse:min-h-11 cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-sm",
 								i === active && "bg-muted",
 							)}
 						>
@@ -410,7 +426,7 @@ function Chip({
 				}
 			}}
 			className={cn(
-				"flex max-w-full cursor-grab items-center gap-0.5 rounded-md bg-secondary py-0.5 pr-0.5 pl-0.5 text-secondary-foreground text-xs outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring",
+				"flex pointer-coarse:h-9 max-w-full cursor-grab items-center gap-0.5 rounded-md bg-secondary py-0.5 pr-0.5 pl-0.5 text-secondary-foreground pointer-coarse:text-sm text-xs outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring",
 				selected && "bg-primary text-primary-foreground",
 			)}
 		>
@@ -420,7 +436,7 @@ function Chip({
 				type="button"
 				aria-label={`Remove ${name}`}
 				onClick={onRemove}
-				className="rounded-md p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
+				className="touch-target rounded-md p-0.5 pointer-coarse:p-2 text-muted-foreground hover:bg-background hover:text-foreground"
 			>
 				<X className="size-3" />
 			</button>

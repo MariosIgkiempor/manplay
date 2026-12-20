@@ -28,10 +28,10 @@ import type {
 	TargetService,
 	Track,
 	UsbDrive,
-	UsbFormats,
-	UsbLibrary,
+	UsbEdit,
+	UsbPlaylist,
 } from "#/lib/api.ts";
-import { fieldOf } from "#/lib/track-fields.ts";
+import { within } from "#/lib/usb-library.ts";
 import { DAY, LIBRARY_ROOT, NOW } from "./fake-library.ts";
 
 /** Sources and destinations the harness pretends are set up: two sync destinations (one with
@@ -394,73 +394,33 @@ export const USB_DRIVES: UsbDrive[] = [
 	},
 ];
 
-export const USB_FORMATS: UsbFormats = {
-	deviceLibrary: { tracks: 42, playlists: 4 },
-	oneLibrary: { tracks: 42, playlists: 4 },
-	serato: { tracks: 42, playlists: 3 },
-	virtualDj: null,
-	gemini: null,
-	playlistFolders: null,
-	deviceLibraryError: null,
-	oneLibraryError: null,
-	seratoError: null,
-	virtualDjError: null,
-	geminiError: null,
-};
-
-export function buildUsbLibrary(tracks: readonly Track[]): UsbLibrary {
-	const onDrive = tracks.slice(0, 42);
-	return {
-		tracks: onDrive.map((track) => ({
-			id: track.id,
-			title: track.title,
-			artist: track.artist,
-			album: track.album,
-			genre: fieldOf(track, "genre"),
-			key: track.key ?? "",
-			comment: "",
-			path: `/Contents/${track.path.slice(LIBRARY_ROOT.length + 1)}`,
-			analyzePath: `/PIONEER/USBANLZ/P${String(track.id).padStart(3, "0")}/ANLZ0000.DAT`,
-			dateAdded: "2026-10-30",
-			durationSecs: Math.round((track.durationMs ?? 0) / 1000),
-			tempo: Math.round((track.bpm ?? 0) * 100),
-			bitrate: track.bitrate ?? 320,
-			sampleRate: track.sampleRate ?? 44_100,
-			fileSize: track.size,
-			year: Number(fieldOf(track, "year")),
-			trackNumber: 1,
-			fileType: 1,
-			artworkId: 0,
-		})),
-		playlists: [
-			{ id: 1, parentId: 0, name: "Residency", isFolder: true, sortOrder: 0, trackIds: [] },
-			{
-				id: 2,
-				parentId: 1,
-				name: "Friday Warm-up",
-				isFolder: false,
-				sortOrder: 0,
-				trackIds: onDrive.slice(0, 16).map((track) => track.id),
-			},
-			{
-				id: 3,
-				parentId: 1,
-				name: "Peak Time",
-				isFolder: false,
-				sortOrder: 1,
-				trackIds: onDrive.slice(14, 36).map((track) => track.id),
-			},
-			{
-				id: 4,
-				parentId: 0,
-				name: "Sets/Friday",
-				isFolder: false,
-				sortOrder: 1,
-				trackIds: onDrive.slice(30, 42).map((track) => track.id),
-			},
-		],
-		artwork: [],
-	};
+/** The drive's playlists after an edit, and the new one's id for a `create`. */
+export function editUsbPlaylists(playlists: readonly UsbPlaylist[], edit: UsbEdit) {
+	const change = (id: number, with_: (p: UsbPlaylist) => Partial<UsbPlaylist>) =>
+		playlists.map((p) => (p.id === id ? { ...p, ...with_(p) } : p));
+	switch (edit.kind) {
+		case "rename":
+			return { playlists: change(edit.id, () => ({ name: edit.name })), created: null };
+		case "move":
+			return { playlists: change(edit.id, () => ({ parentId: edit.parentId })), created: null };
+		case "removeTracks":
+			return {
+				playlists: change(edit.playlistId, (p) => ({
+					trackIds: p.trackIds.filter((_, at) => !edit.positions.includes(at)),
+				})),
+				created: null,
+			};
+		case "delete": {
+			const gone = within(playlists, edit.id);
+			return { playlists: playlists.filter((p) => !gone.has(p.id)), created: null };
+		}
+		case "create": {
+			const { parentId, name, folder: isFolder } = edit;
+			const id = Math.max(0, ...playlists.map((p) => p.id)) + 1;
+			const made = { id, parentId, name, isFolder, sortOrder: id, trackIds: [] };
+			return { playlists: [...playlists, made], created: id };
+		}
+	}
 }
 
 function importTrack(

@@ -17,8 +17,8 @@ export interface BackupStanding {
 	tone: "busy" | "ok" | "waiting" | "warning";
 	/** A few words, for a row. */
 	title: string;
-	/** What it means, or what went wrong. */
-	detail: string;
+	/** What it means or what went wrong, where the title does not say. */
+	detail?: string;
 	need: BackupNeed;
 }
 
@@ -31,21 +31,18 @@ export function backupStanding(status: BackupStatus): BackupStanding {
 			return {
 				tone: "waiting",
 				title: "Not backed up yet",
-				detail: "The first copy starts on its own.",
 				need: "none",
 			};
 		case "running":
 			return {
 				tone: "busy",
 				title: "Backing up…",
-				detail: "Comparing the folder with your library and copying what changed.",
 				need: "none",
 			};
 		case "upToDate":
 			return {
 				tone: "ok",
 				title: "Up to date",
-				detail: "Runs on its own after each change, and every 10 minutes.",
 				need: "none",
 			};
 		case "incomplete":
@@ -66,7 +63,6 @@ export function backupStanding(status: BackupStatus): BackupStanding {
 			return {
 				tone: "warning",
 				title: "Needs its access key",
-				detail: "The key is not on this computer. A Backup never holds keys.",
 				need: "credentials",
 			};
 		case "failed":
@@ -77,14 +73,14 @@ export function backupStanding(status: BackupStatus): BackupStanding {
 			return {
 				tone: "warning",
 				title: `${status.deviceName} backs up here`,
-				detail: "A folder is the Backup of one device. Nothing is written here.",
+				detail: "Nothing is written here: a folder holds one device's Backup.",
 				need: "anotherFolder",
 			};
 		case "holdsSharedLibrary":
 			return {
 				tone: "warning",
 				title: "Holds a shared library",
-				detail: "A Backup needs a folder of its own. Nothing is written here.",
+				detail: "Nothing is written here: a Backup needs a folder of its own.",
 				need: "anotherFolder",
 			};
 	}
@@ -98,20 +94,19 @@ function heldStanding({
 	if (differing === 0) {
 		return {
 			title: `${count(removals, "removal waits", "removals wait")} for you`,
-			detail: "Many songs left your library at once. Their files stay here until you say so.",
+			detail: "Many songs left your library at once. Their files stay here until you choose.",
 		};
 	}
 	if (removals === 0) {
 		return {
 			title: `${count(differing, "file differs", "files differ")} from your songs`,
-			detail:
-				"This Backup did not put them here, so they stay as they are until you say so. Those songs are not backed up meanwhile.",
+			detail: "Not put here by this Backup. Those songs are not backed up until you choose.",
 		};
 	}
 	return {
 		title: `${count(removals, "removal", "removals")} and ${count(differing, "file", "files")} wait for you`,
 		detail:
-			"Many songs left your library at once, and some files here differ from your songs. All of them stay as they are until you say so.",
+			"Many songs left your library at once, and some files here differ from your songs. Both stay until you choose.",
 	};
 }
 

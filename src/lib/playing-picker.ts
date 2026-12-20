@@ -1,3 +1,5 @@
+import { foldText } from "#/lib/compare-text.ts";
+
 /** Where a picked name goes: a playlist the song joins, or a tag the song gets. */
 export type PickKind = "playlist" | "tag";
 
@@ -22,9 +24,9 @@ export interface PickSource {
 export const PICK_LIMIT = 8;
 
 /**
- * The picker's rows for `query`: playlists then tags whose names hold it (any case), each list
- * cut to `PICK_LIMIT`, then a row to create a playlist and one to create a tag of that name, for
- * whichever kind has no exact match.
+ * The picker's rows for `query`: playlists then tags whose names hold it (any case, with or without
+ * accents), each list cut to `PICK_LIMIT`, then a row to create a playlist and one to create a tag
+ * of that name, for whichever kind has no exact match.
  */
 export function pickRows(
 	query: string,
@@ -35,7 +37,7 @@ export function pickRows(
 	const lower = q.toLowerCase();
 	const rowsOf = (kind: PickKind, sources: readonly PickSource[]): PickRow[] =>
 		sources
-			.filter((s) => s.name.toLowerCase().includes(lower))
+			.filter((s) => foldText(s.name).includes(foldText(q)))
 			.slice(0, PICK_LIMIT)
 			.map((s) => ({ kind, name: s.name, count: s.count, isNew: false, checked: s.checked }));
 	const exact = (sources: readonly PickSource[]) =>

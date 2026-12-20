@@ -193,9 +193,7 @@ export function JobsPanel() {
 			<PanelBarTitle>Background jobs</PanelBarTitle>
 			<div className="space-y-4">
 				{running.length === 0 && jobs.finished.length === 0 && (
-					<EmptyState kind="done" title="Nothing running">
-						Syncs, analysis and downloads show here while they run, and once they end.
-					</EmptyState>
+					<EmptyState kind="done" title="Nothing running" />
 				)}
 				{running.map((job) => (
 					<RunningJob key={job.id} job={job} now={now} />

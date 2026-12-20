@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { Lock } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import {
 	PrivateDialog,
 	ScopeSwitch,
@@ -6,6 +7,7 @@ import {
 	ShareDialog,
 } from "#/components/item-sharing.tsx";
 import { useRefreshItems, useSharingOn } from "#/lib/queries.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 
 /**
  * Shared / Private for one tag, playlist or smart playlist, in its page header. Switching asks
@@ -33,4 +35,31 @@ export function SharingControl({ item }: { item: Shareable | null }) {
 			)}
 		</>
 	);
+}
+
+/**
+ * Who has the item a page is about, for its header. On a desktop the switch; on a phone, where
+ * the header stays calm, a mark while it is private; its `⋯` has the choice.
+ */
+export function usePageSharing(item: Shareable | null): {
+	control: ReactNode;
+	mark: ReactNode;
+} {
+	const phone = usePhoneLayout();
+	const sharing = useSharingOn();
+	if (!phone) {
+		return { control: <SharingControl item={item} />, mark: null };
+	}
+	if (!(sharing && item)) {
+		return { control: null, mark: null };
+	}
+	return {
+		control: null,
+		mark: item.scope === "local" && (
+			<span className="inline-flex items-center gap-1 [&_svg]:size-3">
+				<Lock aria-hidden="true" className="inline" />
+				Private
+			</span>
+		),
+	};
 }

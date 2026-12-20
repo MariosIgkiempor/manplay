@@ -117,6 +117,7 @@ function FolderPicker({
 				value={filter}
 				onChange={(e) => setFilter(e.target.value)}
 				onKeyDown={onKeyDown}
+				enterKeyHint="search"
 				placeholder="Filter folders"
 				aria-label="Filter folders"
 				spellCheck={false}

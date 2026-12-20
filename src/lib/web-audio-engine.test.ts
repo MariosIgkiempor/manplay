@@ -82,6 +82,22 @@ describe("WebAudioEngine", () => {
 		expect(audio).toMatchObject({ src: "url:/1.mp3", currentTime: 30 });
 	});
 
+	it("shows a seek at once while paused, also in a song put back that has not been read yet", async () => {
+		const engine = new WebAudioEngine(1);
+		await engine.restore(QUEUE, 2, 75);
+		engine.seek(120);
+		expect(engine.getReportedTime()).toBe(120);
+		expect(engine.getTime()).toBe(120);
+		await settle();
+		audio.dispatchEvent(new Event("loadedmetadata"));
+		expect(audio.currentTime).toBe(120);
+		engine.seek(40);
+		expect(engine.getReportedTime()).toBe(40);
+		engine.previous();
+		expect(engine.getReportedTime()).toBe(0);
+		expect(engine.getState()).toMatchObject({ index: 2, playing: false });
+	});
+
 	it("puts nothing back over a song already loaded", async () => {
 		const engine = new WebAudioEngine(1);
 		engine.play(QUEUE, 0);
@@ -128,6 +144,25 @@ describe("WebAudioEngine", () => {
 		audio.currentTime = position;
 		engine.previous();
 		expect(engine.getState().index).toBe(index);
+	});
+
+	it.each([
+		{ position: 32, index: 0, at: 30, why: "just after its start point goes to the song before" },
+		{ position: 40, index: 1, at: 30, why: "further in goes back to the start point" },
+	])("previous $why", async ({ position, index, at }) => {
+		const engine = new WebAudioEngine(1);
+		engine.setStartPoint(() => 30);
+		engine.play(QUEUE, 1);
+		await settle();
+		audio.dispatchEvent(new Event("loadedmetadata"));
+		await settle();
+		audio.currentTime = position;
+		engine.previous();
+		await settle();
+		audio.dispatchEvent(new Event("loadedmetadata"));
+		await settle();
+		expect(engine.getState().index).toBe(index);
+		expect(audio.currentTime).toBe(at);
 	});
 
 	it("goes on at the end of a song, and lets go after the last one", async () => {

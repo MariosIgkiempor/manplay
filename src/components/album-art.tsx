@@ -9,8 +9,13 @@ interface Props {
 	className?: string;
 }
 
+/** Covers drawn before: drawn again with their page, rather than in a frame after it. */
+const drawn = new Set<string>();
+
 function ArtImage({ trackId, className, version }: Props & { version: number }) {
 	const [failed, setFailed] = useState(false);
+	const url = `${artUrl(trackId)}?v=${version}`;
+	const again = drawn.has(url);
 	return (
 		<div className={cn("relative aspect-square overflow-hidden bg-muted", className)}>
 			{failed ? (
@@ -19,10 +24,11 @@ function ArtImage({ trackId, className, version }: Props & { version: number }) 
 				</div>
 			) : (
 				<img
-					src={`${artUrl(trackId)}?v=${version}`}
+					src={url}
 					alt=""
-					loading="lazy"
-					decoding="async"
+					loading={again ? "eager" : "lazy"}
+					decoding={again ? "sync" : "async"}
+					onLoad={() => drawn.add(url)}
 					draggable={false}
 					className="size-full object-cover"
 					onError={() => setFailed(true)}

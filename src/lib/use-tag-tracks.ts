@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SearchItem } from "#/components/search-submenu.tsx";
-import { type UndoEntry, useUndo } from "#/context/undo-context.ts";
+import { type UndoEntry, useSayFailed, useUndo } from "#/context/undo-context.ts";
 import { listTags, type TakenOff, type Track, tagTracks, untagTrack } from "#/lib/api.ts";
 import { orderTagLevel, useStoredOrders } from "#/lib/sidebar-order.ts";
 import { flattenTagTree, tagWithin } from "#/lib/tag-tree.ts";
@@ -74,12 +74,15 @@ export function useTagTracks(tracks: readonly Track[]) {
 			await queryClient.invalidateQueries({ queryKey: [key] });
 		}
 	};
+	const sayFailed = useSayFailed();
 	const tag = useMutation({
 		mutationFn: (name: string) => tagTracksUndoable(name, tracks, record),
+		onError: sayFailed("Could not tag"),
 		onSuccess: refresh,
 	});
 	const untag = useMutation({
 		mutationFn: (name: string) => untagTracksUndoable(name, tracks, record, { withSubtags: false }),
+		onError: sayFailed("Could not take the tag off"),
 		onSuccess: refresh,
 	});
 	const hasAll = (name: string) =>

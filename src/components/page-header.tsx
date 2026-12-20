@@ -1,17 +1,11 @@
-import { Check, ChevronRight, FileOutput, Pencil, Play, Trash2, X } from "lucide-react";
-import {
-	type FormEvent,
-	type ReactNode,
-	type RefObject,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { Check, ChevronRight, Ellipsis, FileOutput, Pencil, Play, Trash2, X } from "lucide-react";
+import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ExportNameField } from "#/components/export-name-field.tsx";
 import { HeaderMenu, type HeaderMenuEntry } from "#/components/header-menu.tsx";
+import { RoundButton } from "#/components/phone/phone-buttons.tsx";
+import { PlaySongs } from "#/components/phone/play-songs.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ButtonGroup } from "#/components/ui/button-group.tsx";
 import { Input } from "#/components/ui/input.tsx";
@@ -20,8 +14,11 @@ import { usePhoneNav } from "#/context/phone-nav.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
-import { type ExportNameProp, exportNameMenuLabel } from "#/lib/export-name.ts";
+import { askExportName, type ExportNameProp, exportNameMenuLabel } from "#/lib/export-name.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
+import { openPhoneMenu, type SheetEntry } from "#/lib/phone-menu.ts";
+import { askName, nonBlankName } from "#/lib/phone-name.ts";
+import { parseTagLeaf } from "#/lib/tag-tree.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
@@ -223,6 +220,7 @@ export function PageHeader({
 	subtitle,
 	meta,
 	actions,
+	play,
 	children,
 	tabs,
 	search,
@@ -250,6 +248,8 @@ export function PageHeader({
 	/** Figures beside the title: counts, sizes, how far along. */
 	meta?: ReactNode;
 	actions?: ReactNode;
+	/** Plays what the page holds, at the end of its figures (a phone's page headers only). */
+	play?: ReactNode;
 	/** Extra content under the title line, such as subtags. */
 	children?: ReactNode;
 	/** Tabs along the bottom edge. */
@@ -275,6 +275,7 @@ export function PageHeader({
 				titleIcon={titleIcon}
 				meta={meta}
 				actions={actions}
+				play={play}
 				tabs={tabs}
 				search={search}
 				below={below}
@@ -381,6 +382,7 @@ function SleeveHeader({
 	titleIcon: ReactNode;
 	meta: ReactNode;
 	actions: ReactNode;
+	play: ReactNode;
 	tabs: ReactNode;
 	search: ReactNode;
 	below: ReactNode;
@@ -392,7 +394,9 @@ function SleeveHeader({
 	return (
 		<header
 			className={cn(
-				"relative shrink-0 overflow-hidden pt-3.5 pr-2 pl-4 max-sm:px-4 max-sm:pt-4 sm:-mx-bezel sm:pl-5",
+				"relative shrink-0 pt-3.5 pr-2 pl-4 max-sm:px-4 max-sm:pt-4 sm:-mx-bezel sm:pl-5",
+				// What a search suggests hangs over the well.
+				"has-[[data-search-open]]:z-20",
 				!row && !shows(below) && "pb-3.5",
 			)}
 		>
@@ -418,10 +422,12 @@ function SleeveHeader({
 				</div>
 			)}
 			{shows(below) && <div className="pt-1 pb-2">{below}</div>}
-			<Disc
-				label={record}
-				className="absolute -top-[3.125rem] -right-[1.875rem] w-[7.375rem] max-sm:-top-[3.5rem] max-sm:w-24"
-			/>
+			<div className="pointer-events-none absolute inset-0 overflow-hidden">
+				<Disc
+					label={record}
+					className="absolute -top-[3.125rem] -right-[1.875rem] w-[7.375rem] max-sm:-top-[3.5rem] max-sm:w-24"
+				/>
+			</div>
 		</header>
 	);
 }
@@ -431,80 +437,20 @@ function SleeveHeader({
  * chosen one on a raised pill that slides between them. Restyles the app's one tab row
  * (`Segmented`) from outside, so its keys and counts stay as they are.
  */
-const PHONE_SEGMENTS = cn(
+export const PHONE_SEGMENTS = cn(
 	"[&_[data-slot=tabs-list]]:m-0 [&_[data-slot=tabs-list]]:gap-0 [&_[data-slot=tabs-list]]:rounded-[0.5625rem] [&_[data-slot=tabs-list]]:bg-foreground/[0.06] [&_[data-slot=tabs-list]]:p-0.5 [&_[data-slot=tabs-list]]:shadow-none",
 	// Each tab takes an equal share, and the row scrolls sideways once there are more than fit.
 	"[&_[data-slot=tabs-tab]]:relative [&_[data-slot=tabs-tab]]:z-10 [&_[data-slot=tabs-tab]]:flex-[1_0_auto] [&_[data-slot=tabs-tab]]:justify-center [&_[data-slot=tabs-tab]]:px-3 [&_[data-slot=tabs-tab]]:py-1.5 [&_[data-slot=tabs-tab]]:text-[0.8125rem] [&_[data-slot=tabs-tab][data-selected]]:font-semibold",
 	// The words always: the icons that stand in for them on a narrow desktop page say less.
 	"[&_[data-slot=tabs-tab]>span]:not-sr-only [&_[data-slot=tabs-tab]>span]:whitespace-nowrap [&_[data-slot=tabs-tab]>span:has(>svg)]:hidden",
-	"[&_[data-slot=tabs-indicator]]:top-0.5 [&_[data-slot=tabs-indicator]]:bottom-0.5 [&_[data-slot=tabs-indicator]]:h-auto [&_[data-slot=tabs-indicator]]:rounded-[0.4375rem] [&_[data-slot=tabs-indicator]]:bg-well [&_[data-slot=tabs-indicator]]:shadow-[0_1px_3px_oklch(0_0_0/12%),0_0_0_0.5px_oklch(0_0_0/8%)]",
+	"[&_[data-slot=tabs-indicator]]:top-0.5 [&_[data-slot=tabs-indicator]]:bottom-0.5 [&_[data-slot=tabs-indicator]]:h-auto [&_[data-slot=tabs-indicator]]:rounded-[0.4375rem] [&_[data-slot=tabs-indicator]]:bg-well dark:[&_[data-slot=tabs-indicator]]:bg-foreground/25 [&_[data-slot=tabs-indicator]]:shadow-[0_1px_3px_oklch(0_0_0/12%),0_0_0_0.5px_oklch(0_0_0/8%)]",
 );
-
-/**
- * Whether `el` has scrolled up out of the page under the phone's nav bar, so the nav bar shows the
- * title in its place.
- */
-function useScrolledAway(el: RefObject<HTMLElement | null>): boolean {
-	const [away, setAway] = useState(false);
-	useEffect(() => {
-		const target = el.current;
-		const root = target?.closest("[data-phone-scroller]") ?? null;
-		if (!target) {
-			return;
-		}
-		const watch = new IntersectionObserver(([entry]) => setAway(!(entry?.isIntersecting ?? true)), {
-			root,
-		});
-		watch.observe(target);
-		return () => watch.disconnect();
-	}, [el]);
-	return away;
-}
-
-/**
- * What a phone's header gives the nav bar above it: its round buttons, and a small copy of its
- * title that shows once `heading` has scrolled away. Outside the phone's frame the buttons stay
- * where they are.
- */
-function NavParts({
-	tools,
-	heading,
-}: {
-	tools: ReactNode;
-	heading: RefObject<HTMLElement | null>;
-}) {
-	const nav = usePhoneNav();
-	const away = useScrolledAway(heading);
-	const [shortTitle, setShortTitle] = useState("");
-	// biome-ignore lint/correctness/useExhaustiveDependencies: read again whenever it hides
-	useEffect(() => {
-		setShortTitle(heading.current?.querySelector("h1")?.textContent ?? "");
-	}, [away]);
-	return (
-		<>
-			{nav?.tools && tools ? createPortal(tools, nav.tools) : tools}
-			{nav?.title &&
-				createPortal(
-					<span
-						aria-hidden="true"
-						className={cn(
-							"block truncate transition-opacity motion-leave",
-							away ? "opacity-100" : "opacity-0",
-						)}
-					>
-						{shortTitle}
-					</span>,
-					nav.title,
-				)}
-		</>
-	);
-}
 
 /**
  * A screen's header on a phone, in an iPhone's shape: the large title in the wordmark's type on the
  * background, its figures under it in the mono face, the tabs as a segmented control, and the
- * record in the corner. The search and buttons go to the nav bar above, as round buttons, and the
- * nav bar takes the title once this one scrolls away.
+ * record coming out of the screen's corner behind the nav bar. The search and buttons go to that
+ * bar, as round buttons, and it takes the title once this one scrolls away.
  */
 function PhoneHeader({
 	art,
@@ -514,39 +460,44 @@ function PhoneHeader({
 	titleIcon,
 	meta,
 	actions,
+	play,
 	tabs,
 	search,
 	below,
 	record,
 	children,
 }: Parameters<typeof SleeveHeader>[0]) {
-	const heading = useRef<HTMLDivElement>(null);
+	const nav = usePhoneNav();
+	const tools = (
+		<>
+			{search}
+			{actions}
+		</>
+	);
 	return (
-		<header className="relative shrink-0 overflow-hidden px-4 pt-0.5 pb-3">
-			<NavParts
-				heading={heading}
-				tools={
-					(shows(search) || shows(actions)) && (
-						<>
-							{search}
-							{actions}
-						</>
-					)
-				}
-			/>
+		<header className="relative shrink-0 px-4 pt-0.5 pb-3">
+			{nav?.tools ? createPortal(tools, nav.tools) : tools}
 			{shows(kind) && (
 				<div className="flex min-w-0 items-center gap-1.5 pr-24 pb-1 text-muted-foreground text-xs [&_svg]:size-3.5">
 					{kind}
 				</div>
 			)}
-			<div ref={heading} className="flex min-w-0 items-center gap-2.5 pr-20">
+			<div className="flex min-w-0 items-center gap-2.5 pr-20">
 				{shows(art) && <span className="flex shrink-0">{art}</span>}
 				{shows(titleIcon) && <span className="flex shrink-0">{titleIcon}</span>}
 				<div className="min-w-0 [&_h1]:line-clamp-2 [&_h1]:py-0.5 [&_h1]:text-balance [&_h1]:break-words [&_h1]:whitespace-normal [&_h1]:text-3xl [&_h1]:leading-[1.1]">
 					{title}
 				</div>
 			</div>
-			{shows(meta) && <div className={cn(META, "mt-1.5 pr-20")}>{meta}</div>}
+			{shows(play) ? (
+				<div className="mt-1.5 flex gap-3">
+					<div className={cn(META, "flex-1 self-start")}>{meta}</div>
+					{/* Clear of the record in the corner. */}
+					<div className="pt-2.5">{play}</div>
+				</div>
+			) : (
+				shows(meta) && <div className={cn(META, "mt-1.5 pr-20")}>{meta}</div>
+			)}
 			{shows(children) && <div className="pt-2.5">{children}</div>}
 			{shows(badge) && <div className="mt-3 flex">{badge}</div>}
 			{shows(tabs) && <div className={cn("mt-3", PHONE_SEGMENTS)}>{tabs}</div>}
@@ -559,6 +510,8 @@ function PhoneHeader({
 interface CollectionProps {
 	/** Where this is, e.g. a tag's parents; none for a playlist. */
 	kind?: ReactNode;
+	/** What it is, as a question about it names it. */
+	what: "playlist" | "smart playlist" | "tag";
 	title: string;
 	/** Text the rename field starts with; defaults to the title. */
 	renameFrom?: string;
@@ -570,6 +523,10 @@ interface CollectionProps {
 	sharing?: ReactNode;
 	/** More ⋯ rows, between Rename and Delete. */
 	menuExtra?: readonly HeaderMenuEntry[];
+	/** All the ⋯ rows on a phone: those holding it in a list gives, and the page's own. */
+	phoneMenu?: readonly SheetEntry[] | undefined;
+	/** Starts choosing its songs, as a button in a phone's bar (`useChooseSongsEntry`). */
+	choose?: HeaderMenuEntry;
 	/** Extra content under the buttons, such as subtags. */
 	children?: ReactNode;
 	/** How the songs are sorted (a `SortMenu` as a segment), before Play. */
@@ -582,6 +539,7 @@ interface CollectionProps {
 
 /** Header of a playlist or tag page: covers, name, figures, Play, and Rename / Delete under ⋯. */
 export function CollectionHeader({
+	what,
 	kind,
 	title,
 	renameFrom,
@@ -591,15 +549,20 @@ export function CollectionHeader({
 	onDelete,
 	sharing,
 	menuExtra = [],
+	phoneMenu,
+	choose,
 	children,
 	sort,
 	titleIcon,
 	exportName,
 }: CollectionProps) {
 	const player = usePlayer();
+	const phone = usePhoneLayout();
 	const [editing, setEditing] = useState(false);
 	const [editingExport, setEditingExport] = useState(false);
-	usePageEdit(exportName?.item ?? null, "export-name", () => setEditingExport(true));
+	const editExportName = () =>
+		phone && exportName ? askExportName(exportName) : setEditingExport(true);
+	usePageEdit(exportName?.item ?? null, "export-name", editExportName);
 	// The record in the corner wears the first album's cover as its label.
 	const cover = useMemo(() => groupAlbums(tracks)[0]?.coverTrackId, [tracks]);
 	return (
@@ -620,6 +583,7 @@ export function CollectionHeader({
 			}
 			titleIcon={titleIcon}
 			badge={sharing}
+			play={phone && tracks.length > 0 && <PlaySongs tracks={tracks} />}
 			meta={
 				exportName === undefined ? (
 					meta
@@ -630,7 +594,7 @@ export function CollectionHeader({
 							value={exportName.value}
 							ownName={exportName.ownName}
 							editing={editingExport}
-							onEdit={() => setEditingExport(true)}
+							onEdit={editExportName}
 							onDone={() => setEditingExport(false)}
 							onSave={exportName.onSave}
 						/>
@@ -640,29 +604,52 @@ export function CollectionHeader({
 			actions={
 				<>
 					{sort}
-					<Button disabled={tracks.length === 0} onClick={() => player.play(tracks, 0)}>
-						<Play /> Play
-					</Button>
-					<HeaderMenu
-						entries={[
-							{
-								label: "Rename",
-								icon: <Pencil />,
-								onSelect: () => setEditing(true),
-								disabled: editing,
-							},
-							exportName !== undefined && {
-								label: exportNameMenuLabel(exportName.value),
-								icon: <FileOutput />,
-								onSelect: () => setEditingExport(true),
-								disabled: editingExport,
-							},
-							"separator",
-							...menuExtra,
-							"separator",
-							{ label: "Delete…", icon: <Trash2 />, onSelect: onDelete, destructive: true },
-						]}
-					/>
+					{phone ? (
+						<HeaderMenu entries={[choose]} />
+					) : (
+						<Button disabled={tracks.length === 0} onClick={() => player.play(tracks, 0)}>
+							<Play /> Play
+						</Button>
+					)}
+					{phone && phoneMenu ? (
+						<RoundButton
+							label="More actions"
+							onPress={() =>
+								openPhoneMenu({ kind: "entries", name: "More actions", entries: phoneMenu })
+							}
+						>
+							<Ellipsis />
+						</RoundButton>
+					) : (
+						<HeaderMenu
+							entries={[
+								{
+									label: "Rename",
+									icon: <Pencil />,
+									onSelect: () =>
+										phone
+											? askName({
+													title: `Rename ${what}`,
+													initial: renameFrom ?? title,
+													parse: what === "tag" ? parseTagLeaf : nonBlankName,
+													onName: onRename,
+												})
+											: setEditing(true),
+									disabled: editing,
+								},
+								exportName !== undefined && {
+									label: exportNameMenuLabel(exportName.value),
+									icon: <FileOutput />,
+									onSelect: editExportName,
+									disabled: editingExport,
+								},
+								"separator",
+								...menuExtra,
+								"separator",
+								{ label: "Delete…", icon: <Trash2 />, onSelect: onDelete, destructive: true },
+							]}
+						/>
+					)}
 				</>
 			}
 		>

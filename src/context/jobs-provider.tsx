@@ -13,7 +13,6 @@ import {
 	type RestoreView,
 	targetName,
 	type UsbExportProgress,
-	type UsbExportReport,
 	type WaveformProgress,
 } from "#/lib/api.ts";
 import {
@@ -41,7 +40,7 @@ import {
 	useSyncTargets,
 } from "#/lib/queries.ts";
 import { useAnalysisProgress } from "#/lib/use-analysis-progress.ts";
-import { USB_EXPORT_KEY } from "#/lib/use-usb.ts";
+import { USB_EXPORT_PROGRESS_KEY, useUsbExportRuns } from "#/lib/use-usb-export.ts";
 
 /** Show new analysis results in the lists every this many files. */
 const ANALYSIS_REFRESH_EVERY = 10;
@@ -277,16 +276,11 @@ export function JobsProvider({ children }: { children: ReactNode }) {
 		}
 	}, [scan]);
 
-	const usbExport = useMutationState({
-		filters: { mutationKey: USB_EXPORT_KEY },
-		select: (m) => ({
-			run: m.state as MutationState<UsbExportReport, Error, void>,
-			drive: (m.options.meta as { drive?: string } | undefined)?.drive ?? "the drive",
-		}),
-	}).at(-1);
+	const usbExport = useUsbExportRuns().at(-1);
 	const exportDrive = useRef("the drive");
-	exportDrive.current = usbExport?.drive ?? "the drive";
+	exportDrive.current = usbExport?.meta.drive ?? "the drive";
 	useEvent(onUsbExportProgress, (p) => {
+		queryClient.setQueryData(USB_EXPORT_PROGRESS_KEY, p);
 		const id = jobId("usbExport");
 		const step = EXPORT_STEP[p.phase];
 		setJobs((state) =>
@@ -306,10 +300,11 @@ export function JobsProvider({ children }: { children: ReactNode }) {
 		);
 	});
 	useEffect(() => {
-		if (usbExport === undefined || usbExport.run.status === "idle") {
+		if (usbExport === undefined || usbExport.state.status === "idle") {
 			return;
 		}
-		const { run, drive } = usbExport;
+		const { state: run, meta } = usbExport;
+		const { drive } = meta;
 		const id = jobId("usbExport");
 		const now = Date.now();
 		if (run.status === "pending") {

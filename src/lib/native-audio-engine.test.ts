@@ -72,11 +72,26 @@ describe("NativeAudioEngine", () => {
 		await settle();
 		tell(heard({ position: 10 }));
 		await settle();
-		await vi.advanceTimersByTimeAsync(2000);
-		expect(engine.getTime()).toBeCloseTo(12, 1);
-		expect(engine.getReportedTime()).toBeCloseTo(12, 1);
-		await vi.advanceTimersByTimeAsync(500_000);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(engine.getTime()).toBeCloseTo(11, 1);
+		expect(engine.getReportedTime()).toBeCloseTo(11, 1);
+		tell(heard({ position: 199.5 }));
+		await settle();
+		await vi.advanceTimersByTimeAsync(1000);
 		expect(engine.getTime()).toBe(200);
+		engine.dispose();
+	});
+
+	it("stands still once the player stops saying where it is, as a song waiting for more", async () => {
+		const engine = new NativeAudioEngine();
+		engine.play(QUEUE, 0);
+		await settle();
+		tell(heard({ position: 10 }));
+		await settle();
+		await vi.advanceTimersByTimeAsync(2000);
+		const stopped = engine.getReportedTime();
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(engine.getReportedTime()).toBe(stopped);
 		engine.dispose();
 	});
 
@@ -149,6 +164,37 @@ describe("NativeAudioEngine", () => {
 		tell(heard({ queue: [], index: 0, key: null, playing: false, repeat: "all" }));
 		await settle();
 		expect(engine.getState()).toMatchObject({ queue: [], repeat: "all" });
+		engine.dispose();
+	});
+
+	it.each([
+		{ position: 32, why: "just after its start point goes to the song before" },
+		{ position: 40, why: "further in goes back to the start point" },
+	])("previous $why", async ({ position }) => {
+		const engine = new NativeAudioEngine();
+		engine.setStartPoint(() => 30);
+		engine.play(QUEUE, 1);
+		await settle();
+		tell(heard({ index: 1, key: 2, position }));
+		await settle();
+		player.play.mockClear();
+		engine.previous();
+		await settle();
+		if (position === 32) {
+			expect(player.play).toHaveBeenCalledWith(QUEUE, 0, 30, true);
+		} else {
+			expect(player.seek).toHaveBeenCalledWith(30);
+		}
+		expect(player.previous).not.toHaveBeenCalled();
+		engine.dispose();
+	});
+
+	it("leaves Previous to the system's player for a song that started at its beginning", async () => {
+		const engine = new NativeAudioEngine();
+		engine.play(QUEUE, 1);
+		await settle();
+		engine.previous();
+		expect(player.previous).toHaveBeenCalled();
 		engine.dispose();
 	});
 

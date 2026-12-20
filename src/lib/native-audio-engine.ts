@@ -4,12 +4,19 @@ import {
 	type AudioEngine,
 	describeError,
 	EngineStore,
+	RESTART_THRESHOLD_SECONDS,
 	type Repeat,
 	type Seconds,
 } from "#/lib/audio-engine.ts";
 
 /** How often the position is told to the page while a song plays. */
 const REPORT_EVERY_MS = 250;
+
+/**
+ * How long after the player last said where it is the position is still worked out: it says so
+ * twice a second while it is heard, so a longer silence is a song waiting for more of itself.
+ */
+const LONGEST_SILENCE: Seconds = 1.2;
 
 const sameSongs = (ids: readonly number[], queue: readonly Track[]) =>
 	ids.length === queue.length && ids.every((id, at) => queue[at]?.id === id);
@@ -22,6 +29,8 @@ const sameSongs = (ids: readonly number[], queue: readonly Track[]) =>
 export class NativeAudioEngine implements AudioEngine {
 	private readonly store = new EngineStore();
 	private startPoint: StartPoint | null = null;
+	/** Where the start point put the song that plays; the system's player only knows of 0. */
+	private startedAt: Seconds = 0;
 	/** The position last heard, and when, so the position between reports can be worked out. */
 	private heard = { position: 0, at: 0 };
 	private key: number | null = null;
@@ -99,7 +108,14 @@ export class NativeAudioEngine implements AudioEngine {
 	}
 
 	previous(): void {
-		this.ask(systemPlayer.previous());
+		const { queue, index } = this.store.getState();
+		if (this.startedAt === 0) {
+			this.ask(systemPlayer.previous());
+		} else if (this.getTime() > this.startedAt + RESTART_THRESHOLD_SECONDS || index === 0) {
+			this.seek(this.startedAt);
+		} else {
+			this.play(queue, index - 1);
+		}
 	}
 
 	seek(to: Seconds): void {
@@ -123,7 +139,9 @@ export class NativeAudioEngine implements AudioEngine {
 
 	getTime = (): Seconds => {
 		const { playing, duration } = this.store.getState();
-		const since = playing ? (performance.now() - this.heard.at) / 1000 : 0;
+		const since = playing
+			? Math.min((performance.now() - this.heard.at) / 1000, LONGEST_SILENCE)
+			: 0;
 		const time = this.heard.position + since;
 		return duration > 0 ? Math.min(time, duration) : time;
 	};
@@ -149,12 +167,14 @@ export class NativeAudioEngine implements AudioEngine {
 		const request = this.requests;
 		this.asked = { id: track.id, request };
 		const duration = (track.durationMs ?? 0) / 1000;
+		this.startedAt = 0;
 		this.place(from ?? 0);
 		this.store.change({ queue, index, playing: false, duration, error: null });
 		const at = from ?? (await this.startOf(track, duration));
 		if (request !== this.requests) {
 			return;
 		}
+		this.startedAt = from === undefined ? at : 0;
 		try {
 			await systemPlayer.play(queue, index, at, play);
 		} catch (e) {
@@ -200,11 +220,15 @@ export class NativeAudioEngine implements AudioEngine {
 		this.place(state.position);
 		const { index, playing, duration, error, repeat } = state;
 		this.store.change({ queue, index, playing, duration, error, repeat });
+		if (movedOn) {
+			this.startedAt = 0;
+		}
 		const track = queue[index];
 		// The player went on to another song by itself: it starts where the page wants it to.
 		if (movedOn && track !== undefined && this.startPoint !== null) {
 			const at = await this.startOf(track, duration);
 			if (at > 0 && this.key === state.key) {
+				this.startedAt = at;
 				this.seek(at);
 			}
 		}

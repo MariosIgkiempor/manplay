@@ -1,9 +1,12 @@
+import { useState } from "react";
 import { ErrorLine } from "#/components/page.tsx";
+import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { useActionState } from "#/lib/action-state.ts";
 import { applyFileRemovals, type FileRemoval } from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
+import { listNames } from "#/lib/names.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import { useKeepFileRemovals, useRefreshFileRemovals } from "#/lib/queries.ts";
@@ -24,6 +27,9 @@ import { cn } from "#/lib/utils.ts";
 
 /** How many removed songs are listed before the rest becomes a count. */
 const REMOVALS_SHOWN = 8;
+
+/** As tall as a finger needs on a phone, where one answer sits right over the next song's. */
+const FINGER = "max-sm:h-11 max-sm:px-3 max-sm:text-sm";
 
 function capitalised(text: string): string {
 	return text.charAt(0).toUpperCase() + text.slice(1);
@@ -52,6 +58,7 @@ function Answers({
 		<>
 			<ConfirmButton
 				size={size}
+				className={FINGER}
 				variant="outline"
 				disabled={busy}
 				confirmLabel={`Keep ${what} for everyone`}
@@ -62,6 +69,7 @@ function Answers({
 			</ConfirmButton>
 			<ConfirmButton
 				size={size}
+				className={FINGER}
 				variant="outline"
 				destructive
 				disabled={busy}
@@ -90,7 +98,8 @@ function Group({ group }: { group: RemovalGroup }) {
 		onKeep: (audioFps: string[]) => keep.mutate(audioFps),
 		onRemove: (audioFps: string[]) => void remove.start(audioFps),
 	};
-	const shown = removals.slice(0, REMOVALS_SHOWN);
+	const [all, setAll] = useState(false);
+	const shown = all ? removals : removals.slice(0, REMOVALS_SHOWN);
 	const more = removals.length - shown.length;
 	const several = removedBy(removals).kind === "several";
 	// One device at about one time says so once, above the songs; otherwise each song does.
@@ -112,7 +121,7 @@ function Group({ group }: { group: RemovalGroup }) {
 							<div className="truncate">
 								{songTitle(removal)}
 								{removal.artist && (
-									<span className="text-muted-foreground"> · {removal.artist}</span>
+									<span className="text-muted-foreground"> · {listNames(removal.artist)}</span>
 								)}
 							</div>
 							<div className="truncate text-muted-foreground text-xs">
@@ -130,7 +139,16 @@ function Group({ group }: { group: RemovalGroup }) {
 					</li>
 				))}
 				{more > 0 && (
-					<li className="text-muted-foreground text-xs">and {more.toLocaleString()} more</li>
+					<li>
+						<Button
+							variant="ghost"
+							size="xs"
+							className={cn(FINGER, "-ml-2 text-primary max-sm:-ml-3")}
+							onClick={() => setAll(true)}
+						>
+							Show {more.toLocaleString()} more
+						</Button>
+					</li>
 				)}
 			</ul>
 			{removals.length > 1 && (

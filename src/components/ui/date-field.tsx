@@ -1,6 +1,7 @@
 import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
+import { FormSheet } from "#/components/phone/bottom-sheet.tsx";
 import { PopoverPopup } from "#/components/ui/popup.tsx";
 import {
 	type CalendarDate,
@@ -11,6 +12,7 @@ import {
 	toLocalDate,
 } from "#/lib/calendar.ts";
 import { pickerTrigger } from "#/lib/menu-styles.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 const WEEK_STARTS_ON = 1;
@@ -52,43 +54,62 @@ export function DateField({
 	const text = chosen
 		? toLocalDate(chosen).toLocaleDateString(undefined, { dateStyle: "medium" })
 		: "Pick a date";
+	const calendar = (
+		<MonthCalendar
+			chosen={chosen}
+			onPick={(date) => {
+				onChange(formatIsoDate(date));
+				setOpen(false);
+			}}
+			onClear={
+				clearable
+					? () => {
+							onChange("");
+							setOpen(false);
+						}
+					: undefined
+			}
+		/>
+	);
+	const trigger = {
+		"aria-label": `${label}: ${text}`,
+		className: cn(pickerTrigger, !chosen && "text-muted-foreground", className),
+	};
+	const shown = (
+		<>
+			<CalendarDays className="size-3.5 shrink-0 text-muted-foreground" />
+			<span className="truncate tabular-nums">{text}</span>
+		</>
+	);
+	if (usePhoneLayout()) {
+		return (
+			<>
+				<button type="button" {...trigger} onClick={() => setOpen(true)}>
+					{shown}
+				</button>
+				<FormSheet open={open} title={label} onClose={() => setOpen(false)}>
+					{calendar}
+				</FormSheet>
+			</>
+		);
+	}
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
-			<PopoverTrigger
-				aria-label={`${label}: ${text}`}
-				className={cn(pickerTrigger, !chosen && "text-muted-foreground", className)}
-			>
-				<CalendarDays className="size-3.5 shrink-0 text-muted-foreground" />
-				<span className="truncate tabular-nums">{text}</span>
-			</PopoverTrigger>
+			<PopoverTrigger {...trigger}>{shown}</PopoverTrigger>
 			<PopoverPopup
 				sideOffset={4}
 				align="start"
 				aria-label={label}
 				className="card-surface w-64 p-2 text-sm outline-none"
 			>
-				<MonthCalendar
-					chosen={chosen}
-					onPick={(date) => {
-						onChange(formatIsoDate(date));
-						setOpen(false);
-					}}
-					onClear={
-						clearable
-							? () => {
-									onChange("");
-									setOpen(false);
-								}
-							: undefined
-					}
-				/>
+				{calendar}
 			</PopoverPopup>
 		</Popover>
 	);
 }
 
 const NAV_BUTTON =
-	"grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
+	"touch-target grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
 
 function MonthCalendar({
 	chosen,
@@ -151,7 +172,7 @@ function MonthCalendar({
 						aria-label={toLocalDate(day).toLocaleDateString(undefined, { dateStyle: "full" })}
 						onClick={() => onPick(day)}
 						className={cn(
-							"grid h-8 place-items-center rounded-md text-sm tabular-nums outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+							"grid h-8 pointer-coarse:h-11 place-items-center rounded-md text-sm tabular-nums outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
 							!day.inMonth && "text-muted-foreground/50",
 							day.iso === todayIso && "font-semibold text-primary",
 							day.iso === chosenIso && "bg-primary text-primary-foreground hover:bg-primary",
@@ -166,7 +187,7 @@ function MonthCalendar({
 					<button
 						type="button"
 						onClick={onClear}
-						className="rounded-md px-2 py-1 text-muted-foreground text-xs outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+						className="rounded-md px-2 pointer-coarse:px-4 py-1 pointer-coarse:py-3 text-muted-foreground text-xs outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
 					>
 						Clear
 					</button>

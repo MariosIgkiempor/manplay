@@ -4,7 +4,7 @@ import { Dialog } from "#/components/confirm-dialog.tsx";
 import { ErrorLine, LoadingLine } from "#/components/page.tsx";
 import { StreamedLeaveChoice } from "#/components/streamed-leave-choice.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import { Fact, Facts, MoreInfo } from "#/components/ui/facts.tsx";
+import { Fact, Facts } from "#/components/ui/facts.tsx";
 import {
 	type FoundLibrary,
 	type JoinChoice,
@@ -72,7 +72,8 @@ function Choice({
 	tour,
 }: {
 	label: string;
-	hint: string;
+	/** What its name does not tell of what it does. */
+	hint?: string | undefined;
 	onClick: () => void;
 	disabled?: boolean;
 	tone?: "main" | "plain" | "danger";
@@ -91,7 +92,7 @@ function Choice({
 			)}
 		>
 			<span className="block font-medium text-foreground text-sm">{label}</span>
-			<span className="block text-muted-foreground text-xs">{hint}</span>
+			{hint && <span className="block text-muted-foreground text-xs">{hint}</span>}
 		</button>
 	);
 }
@@ -114,7 +115,6 @@ export function LeaveLibraryDialog({
 	const [streamed, setStreamed] = useState<StreamedOnLeaving>("download");
 	const streaming = useStreamedSongs().data;
 	const streamedCount = streaming?.playable ? streaming.count : 0;
-	const home = useLibraryHome().data;
 	const go = (choice: LeaveChoice, sync: boolean) => {
 		setLast(choice);
 		leave.mutate(
@@ -131,13 +131,13 @@ export function LeaveLibraryDialog({
 					<Choice
 						tone="main"
 						label="Keep a copy"
-						hint="Syncs once more, then shared tags and playlists stay here as local ones."
+						hint="Shared tags and playlists stay here as local ones."
 						disabled={leave.isPending}
 						onClick={() => go("keepCopy", true)}
 					/>
 					<Choice
 						label="Keep only my local items"
-						hint="Syncs once more, then shared tags and playlists are removed from this device."
+						hint="Shared tags and playlists are removed from this device."
 						disabled={leave.isPending}
 						onClick={() => go("keepLocal", true)}
 					/>
@@ -164,10 +164,7 @@ export function LeaveLibraryDialog({
 				</div>
 			}
 		>
-			Other members keep the library and everything you sent.{" "}
-			{home?.kind === "target"
-				? "This device stops syncing with the Remote Library and forgets where it is. The files there stay."
-				: "This device stops reading and writing .manplay in your library folder."}
+			Other members keep the library and everything you sent.
 			{streamedCount > 0 && (
 				<StreamedLeaveChoice
 					count={streamedCount}
@@ -194,11 +191,6 @@ function Members({ found }: { found: FoundLibrary }) {
 					</li>
 				))}
 			</ul>
-			<p className="text-xs">
-				{found.lastChange === null
-					? "No device has synced yet"
-					: `Last change ${timeAgo(found.lastChange)}`}
-			</p>
 		</div>
 	);
 }
@@ -292,26 +284,19 @@ const WORDING = {
 		startTitle: (where: string) => `Start a library on ${where}?`,
 		startLabel: "Start a library",
 		startSummary: "Your other devices join it from the same folder.",
-		startBody: "Other devices join when they pick this folder. Songs stay plain files.",
 		starting: "Starting the library…",
 		notNow: "Not now",
-		notNowHint: "Nothing is written there.",
 		foundTitle: (name: string) => `Library found: ${name}`,
 		dontJoin: "Don't join",
-		dontJoinHint: "Nothing there is read or changed.",
 	},
 	folder: {
 		startTitle: () => "Share your library folder?",
 		startLabel: "Share this library",
 		startSummary: "Computers that open this folder can join.",
-		startBody:
-			"For a folder other computers open too, like a network share. They are offered to join.",
 		starting: "Sharing the library…",
 		notNow: "Not now",
-		notNowHint: "Keep it to this computer. dubpl8 writes nothing more in the folder.",
 		foundTitle: (name: string) => `This folder holds a shared library: ${name}`,
 		dontJoin: "Don't join",
-		dontJoinHint: "Use the songs only. dubpl8 never reads or writes .manplay in the folder.",
 	},
 } as const;
 
@@ -464,25 +449,17 @@ function StartDialog({
 					<Choice
 						tone="main"
 						label={words.startLabel}
-						hint="Tags and playlists are shared. Make any private from its page."
 						tour="library-start"
 						disabled={join.isPending}
 						onClick={() => onChoose("start")}
 					/>
-					<Choice
-						label={words.notNow}
-						hint={words.notNowHint}
-						disabled={join.isPending}
-						onClick={onClose}
-					/>
+					<Choice label={words.notNow} disabled={join.isPending} onClick={onClose} />
 					{join.isError && <ErrorLine>{String(join.error)}</ErrorLine>}
 					{join.isPending && <LoadingLine>{words.starting}</LoadingLine>}
 				</div>
 			}
 		>
-			<p>
-				{words.startSummary} <MoreInfo hint={words.startBody} />
-			</p>
+			<p>{words.startSummary}</p>
 			<SongsToUpload place={place} after="you start it" />
 			<Facts
 				label="Shared: tags, playlists, smart playlists, BPM, key, beat grids, waveforms and cues. Stays here: this device's own settings."
@@ -523,22 +500,16 @@ function FoundDialog({
 					<Choice
 						tone="main"
 						label="Join and merge"
-						hint="Your tags and playlists become shared. Same names wait for your choice."
+						hint="Your tags and playlists become shared."
 						disabled={join.isPending}
 						onClick={() => onChoose("merge")}
 					/>
 					<Choice
 						label="Join, keep mine local"
-						hint="You receive everything shared. Yours stay on this device."
 						disabled={join.isPending}
 						onClick={() => onChoose("keepLocal")}
 					/>
-					<Choice
-						label={words.dontJoin}
-						hint={words.dontJoinHint}
-						disabled={join.isPending}
-						onClick={onClose}
-					/>
+					<Choice label={words.dontJoin} disabled={join.isPending} onClick={onClose} />
 					{join.isError && <ErrorLine>{String(join.error)}</ErrorLine>}
 					{join.isPending && <LoadingLine>Joining and syncing…</LoadingLine>}
 				</div>

@@ -9,6 +9,8 @@ import {
 	type TagIcon,
 	tagIconSchema,
 } from "#/lib/item-labels.ts";
+import { listNames } from "#/lib/names.ts";
+import type { ThemeChoice } from "#/lib/theme.ts";
 
 const int = z.number().int();
 
@@ -40,6 +42,24 @@ export async function unsentChanges(): Promise<number> {
 /** Opens an address in the app it belongs to; false when no app takes it. Phones only. */
 export async function openInApp(url: string): Promise<boolean> {
 	return z.boolean().parse(await invoke("phone_open_url", { url }));
+}
+
+/** The page has something to show, so the phone's launch screen goes. Nothing on a computer. */
+export async function phonePageShown(): Promise<void> {
+	await invoke("phone_page_shown");
+}
+
+/** What a tap under the finger means (`phone_feel::Feel`). */
+export type Feel = "press" | "tick" | "done" | "failed";
+
+/** A tap the finger feels. Nothing on a computer. */
+export async function phoneHaptic(feel: Feel): Promise<void> {
+	await invoke("phone_haptic", { feel });
+}
+
+/** Puts the phone's status bar and keyboard on the app's theme. Nothing on a computer. */
+export async function phoneSetTheme(theme: ThemeChoice): Promise<void> {
+	await invoke("phone_set_theme", { theme });
 }
 
 // ---- the system's player ---------------------------------------------------
@@ -95,7 +115,8 @@ function queuedSongs(queue: readonly Track[]) {
 		id,
 		path,
 		title,
-		artist,
+		// Only shown, on the lock screen.
+		artist: listNames(artist),
 		album,
 		durationMs,
 		fileState,
@@ -3367,13 +3388,16 @@ export async function pickPhonePicture(): Promise<Blob | null> {
 }
 
 /** A library on a drive that can be browsed, besides its main list. */
-export type UsbLibraryFormat =
-	| "deviceLibrary"
-	| "oneLibrary"
-	| "serato"
-	| "virtualDj"
-	| "gemini"
-	| "playlistFolders";
+export const USB_LIBRARY_FORMATS = [
+	"deviceLibrary",
+	"oneLibrary",
+	"serato",
+	"virtualDj",
+	"gemini",
+	"playlistFolders",
+] as const;
+
+export type UsbLibraryFormat = (typeof USB_LIBRARY_FORMATS)[number];
 
 /**
  * A library on a drive: its main list (rekordbox's, or dubpl8's own) without `format`, else the
@@ -3595,25 +3619,67 @@ const songRefSchema = z.object({
 
 export type SongRef = z.infer<typeof songRefSchema>;
 
-const usbDiffSchema = z.object({
-	playlists: z.array(
-		z.object({
-			name: z.string(),
-			change: z.enum(["added", "updated", "unchanged", "removed"]),
-			/** Songs in it afterwards (before, for a removed one). */
-			songs: int,
-			added: z.array(songRefSchema),
-			removed: z.array(songRefSchema),
-			/** Every song in it afterwards, in order (before, for a removed one). */
-			tracks: z.array(songRefSchema),
-		}),
-	),
-	/** Songs new to the drive. */
-	copy: z.array(songRefSchema),
+/** Where an exported playlist comes from, or a playlist only the drive has. */
+const exportOriginSchema = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("playlist"), id: int }),
+	z.object({ kind: z.literal("tag"), name: z.string() }),
+	z.object({ kind: z.literal("smart"), id: int }),
+	/** `folders` hold it on the drive, the outermost first. */
+	z.object({ kind: z.literal("drive"), id: int, folders: z.array(z.string()) }),
+]);
+
+export type ExportOrigin = z.infer<typeof exportOriginSchema>;
+/** What an export can take: everything but a playlist only the drive has. */
+export type LibraryOrigin = Exclude<ExportOrigin, { kind: "drive" }>;
+
+/** A song of a playlist on the drive: copied onto it, there but new to the playlist, or kept. */
+const playlistSongSchema = songRefSchema.extend({ fate: z.enum(["copied", "added", "kept"]) });
+
+export type PlaylistSong = z.infer<typeof playlistSongSchema>;
+
+const playlistChangeSchema = z.object({
+	origin: exportOriginSchema,
+	/** The name it has on the drive. */
+	name: z.string(),
+	/**
+	 * `overwritten`: chosen, and another chosen one with its name is written in its place. `kept`
+	 * and `removed` are the drive's own.
+	 */
+	change: z.enum(["added", "updated", "unchanged", "overwritten", "kept", "removed"]),
+	/** Every song in it afterwards, in order (before, for a removed one). */
+	songs: z.array(playlistSongSchema),
+	takenOut: z.array(songRefSchema),
+	bytes: int,
+	/** The part of `bytes` that is copied. */
 	copyBytes: int,
+});
+
+export type PlaylistChange = z.infer<typeof playlistChangeSchema>;
+
+const usbDiffSchema = z.object({
+	/** The chosen ones, then the drive's own. */
+	playlists: z.array(playlistChangeSchema),
+	/** Playlist folders that go with the playlists in them. */
+	foldersRemoved: int,
+	copySongs: int,
+	copyBytes: int,
+	/** What the second copies of songs in several playlist folders take. */
+	folderCopyBytes: int,
 	/** Songs deleted from the drive. */
 	delete: z.array(songRefSchema),
 	deleteBytes: int,
+	/** The free space the export asks for before it starts. */
+	neededBytes: int,
+	/** What is on the drive and goes because its format is switched off. */
+	formatRemovals: z.object({
+		deviceLibrary: z.boolean(),
+		oneLibrary: z.boolean(),
+		playlistFolders: z.boolean(),
+	}),
+	/** The drive has a library, and a copy of it is kept. */
+	backsUp: z.boolean(),
+	/** Chosen songs Gemini's players cannot load, while that format is on. */
+	geminiUnplayable: int,
 });
 
 /** What an export would change on a drive, worked out without writing. */
@@ -3624,6 +3690,32 @@ export async function usbExportPreview(
 	selection: ExportSelection,
 ): Promise<UsbDiff> {
 	return usbDiffSchema.parse(await invoke("usb_export_preview", { mount, selection }));
+}
+
+const exportListSchema = z.object({
+	origin: exportOriginSchema,
+	/** The name it is exported under. */
+	name: z.string(),
+	songs: int,
+	bytes: int,
+});
+
+export type ExportList = z.infer<typeof exportListSchema>;
+
+/**
+ * Every playlist, tag and smart playlist with songs, as an export would take it; the tags of
+ * `tagOnly` without their subtags' songs.
+ */
+export async function exportLists(tagOnly: readonly string[]): Promise<ExportList[]> {
+	return z.array(exportListSchema).parse(await invoke("export_lists", { tagOnly }));
+}
+
+/** The songs of one of them, in order. */
+export async function exportListSongs(
+	origin: LibraryOrigin,
+	tagOnly: readonly string[],
+): Promise<SongRef[]> {
+	return z.array(songRefSchema).parse(await invoke("export_list_songs", { origin, tagOnly }));
 }
 
 export function onUsbExportProgress(handler: (p: UsbExportProgress) => void): Promise<() => void> {

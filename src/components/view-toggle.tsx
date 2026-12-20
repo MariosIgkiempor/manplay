@@ -1,7 +1,9 @@
 import { Tabs, TabsIndicator, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 import { Disc3, ListMusic, Mic2 } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
+import { PHONE_SEGMENTS } from "#/components/page-header.tsx";
 import type { LibraryView } from "#/lib/api.ts";
+import type { TourTarget } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
 
 export type View = LibraryView;
@@ -24,7 +26,14 @@ export function Segmented<T extends string>({
 	value: T;
 	onChange: (v: T) => void;
 	label: string;
-	items: readonly { value: T; label: string; icon?: ReactNode; count?: number | undefined }[];
+	items: readonly {
+		value: T;
+		label: string;
+		icon?: ReactNode;
+		count?: number | undefined;
+		/** The tutorial's name for the tab, when it lights it. */
+		tour?: TourTarget;
+	}[];
 	/** Swap the words for the icons when the page is narrow (on by default). */
 	compact?: boolean;
 	/** Draw a rule under the tabs; off where they sit on a header's bottom edge, which is the rule. */
@@ -32,6 +41,12 @@ export function Segmented<T extends string>({
 	className?: string;
 }) {
 	const listRef = useRef<HTMLDivElement>(null);
+	// Slides from one tab to another, not from the row's start as the page opens.
+	const opened = useRef<T | null>(value);
+	if (opened.current !== null && opened.current !== value) {
+		opened.current = null;
+	}
+	const slides = opened.current === null;
 	useEffect(() => {
 		const list = listRef.current;
 		if (!list) {
@@ -77,6 +92,7 @@ export function Segmented<T extends string>({
 						key={item.value}
 						value={item.value}
 						data-hint={item.label}
+						data-tour={item.tour}
 						className={cn(
 							"flex shrink-0 items-baseline gap-1.5 whitespace-nowrap pt-1 pb-2.5 font-medium text-[0.84375rem] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring/60 data-selected:text-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:self-center",
 						)}
@@ -95,9 +111,35 @@ export function Segmented<T extends string>({
 						)}
 					</TabsTab>
 				))}
-				<TabsIndicator className="absolute bottom-0 left-0 h-[3px] w-(--active-tab-width) translate-x-(--active-tab-left) rounded-t-xs bg-primary transition-[translate,width] motion-pop motion-reduce:transition-none" />
+				<TabsIndicator
+					className={cn(
+						"absolute bottom-0 left-0 h-[3px] w-(--active-tab-width) translate-x-(--active-tab-left) rounded-t-xs bg-primary",
+						slides && "transition-[translate,width] motion-pop motion-reduce:transition-none",
+					)}
+				/>
 			</TabsList>
 		</Tabs>
+	);
+}
+
+/**
+ * `Segmented` as an iPhone's segmented control, as a phone's header shows a page's tabs: for a
+ * setting of two or three choices on a phone.
+ */
+export function SegmentedPill<T extends string>(
+	props: Omit<ComponentProps<typeof Segmented<T>>, "compact" | "ruled" | "className">,
+) {
+	return (
+		<div
+			className={cn(
+				PHONE_SEGMENTS,
+				"w-full min-w-0 [&_[data-slot=tabs-tab]]:min-h-10 [&_[data-slot=tabs-tab]]:items-center",
+				// With the track's edge, 44 points to touch.
+				"[&_[data-slot=tabs-tab]]:after:absolute [&_[data-slot=tabs-tab]]:after:inset-x-0 [&_[data-slot=tabs-tab]]:after:-inset-y-0.5",
+			)}
+		>
+			<Segmented {...props} compact={false} ruled={false} />
+		</div>
 	);
 }
 

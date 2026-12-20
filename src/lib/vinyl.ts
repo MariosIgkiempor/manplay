@@ -32,12 +32,6 @@ export const TONE_COLOR: Record<RecordTone, string> = {
  */
 export const FIGURE = "font-mono tabular-nums text-[0.92em]";
 
-/** Songs in an order and groups on a page are numbered like a record's sides: A1 to A4, B1... */
-export function sideNumber(index: number): string {
-	const side = String.fromCharCode(65 + (Math.floor(index / 4) % 26));
-	return `${side}${(index % 4) + 1}`;
-}
-
 /**
  * Where a key sits on the Camelot wheel, as a hue: 30° per number, and the B (major) keys 12°
  * further round than the A keys, so 8A and 8B are neighbours but not the same colour. Null for a

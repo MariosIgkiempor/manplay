@@ -46,7 +46,9 @@ export function SyncIgnoredList({
 						) : (
 							<File aria-label="File" className="size-3.5 shrink-0 text-muted-foreground" />
 						)}
-						<span className="min-w-0 flex-1 break-all font-mono">{i.rel.join("/")}</span>
+						<span data-copyable className="min-w-0 flex-1 break-all font-mono">
+							{i.rel.join("/")}
+						</span>
 						<span className="shrink-0 text-muted-foreground tabular-nums">{hiding(i.files)}</span>
 						<Button
 							variant="ghost"

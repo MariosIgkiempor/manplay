@@ -2,6 +2,7 @@ import { Database, FileAudio, ListMusic, Pencil, Settings2, Sparkles, Tag } from
 import { type ReactNode, useState } from "react";
 import { TONE } from "#/components/diff-view.tsx";
 import { LoadMore } from "#/components/load-more.tsx";
+import { EventsPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorState, LoadingLine } from "#/components/page.tsx";
 import { Group } from "#/components/screen.tsx";
 import { MoveLine } from "#/components/sync-review-item.tsx";
@@ -27,6 +28,7 @@ import {
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { PAGE_SIDES, ROWS } from "#/lib/page-layout.ts";
 import { useEditHistory } from "#/lib/queries.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Songs or tags a moment shows before "Show N more". */
@@ -308,6 +310,25 @@ function Groups({ groups, layout }: { groups: readonly EditGroup[]; layout: Hist
 	);
 }
 
+function HistoryReading({
+	history,
+	layout,
+}: {
+	history: ReturnType<typeof useEditHistory>;
+	layout: HistoryLayout;
+}) {
+	const phone = usePhoneLayout();
+	return phone && layout === "page" ? (
+		<Loaded queries={[history]} what="the history" phonePlaceholder={<EventsPlaceholder />}>
+			{() => null}
+		</Loaded>
+	) : (
+		<LoadingLine className={cn(layout === "page" && PAGE_SIDES, "py-3")}>
+			Reading the history…
+		</LoadingLine>
+	);
+}
+
 /**
  * The edits `filter` picks, newest first, gathered into the moments they were made in; more load
  * as the list scrolls. `layout` says where it is shown.
@@ -338,22 +359,12 @@ export function LibraryHistoryList({
 		);
 	}
 	if (!history.data) {
-		return (
-			<LoadingLine className={cn(layout === "page" && PAGE_SIDES, "py-3")}>
-				Reading the history…
-			</LoadingLine>
-		);
+		return <HistoryReading history={history} layout={layout} />;
 	}
 	const entries = history.data.pages.flat();
 	const groups = groupEdits(entries);
 	if (groups.length === 0) {
-		return (
-			<EmptyState kind={filtered ? "search" : "empty"} icon={<Pencil />} title={empty}>
-				{filtered
-					? "Choose All devices and Every change to see every edit."
-					: "Edits to tags, playlists, BPM, key and song tags show here for 90 days, with the device that made them."}
-			</EmptyState>
-		);
+		return <EmptyState kind={filtered ? "search" : "empty"} icon={<Pencil />} title={empty} />;
 	}
 	const more = (
 		<LoadMore

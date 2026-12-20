@@ -1,7 +1,9 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { EmptyState, ErrorState } from "#/components/page.tsx";
+import { Group } from "#/components/screen.tsx";
 import { PAGE_SIDES, ROWS } from "#/lib/page-layout.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** How long a read may take before its placeholder shows, so a quick one never flashes. */
@@ -21,6 +23,7 @@ export function Loaded<const Q extends readonly Read[]>({
 	queries,
 	what,
 	placeholder,
+	phonePlaceholder,
 	children,
 }: {
 	queries: Q;
@@ -28,8 +31,12 @@ export function Loaded<const Q extends readonly Read[]>({
 	what: string;
 	/** Stands in while reading, in the shape of what comes. A turntable spinning up without one. */
 	placeholder?: ReactNode;
+	/** The same on a phone only, for a page a computer reads behind a turntable. */
+	phonePlaceholder?: ReactNode;
 	children: (...data: DataOf<Q>) => ReactNode;
 }) {
+	const phone = usePhoneLayout();
+	const shape = placeholder ?? (phone ? phonePlaceholder : undefined);
 	const failed = queries.find((q) => q.isError);
 	if (failed) {
 		return (
@@ -49,7 +56,7 @@ export function Loaded<const Q extends readonly Read[]>({
 	if (queries.some((q) => q.isPending)) {
 		return (
 			<Reading what={what}>
-				{placeholder ?? <EmptyState kind="loading" title={`Reading ${what}…`} />}
+				{shape ?? <EmptyState kind="loading" title={`Reading ${what}…`} />}
 			</Reading>
 		);
 	}
@@ -89,6 +96,30 @@ export function ListPlaceholder({ rows = 3 }: { rows?: number }) {
 				</div>
 			))}
 		</div>
+	);
+}
+
+/** Grey text in the shape of a list of events: who and when, then a few lines of what. */
+export function EventsPlaceholder({ events = 3 }: { events?: number }) {
+	return (
+		<Group>
+			{Array.from({ length: events }, (_, event) => (
+				<div
+					// biome-ignore lint/suspicious/noArrayIndexKey: identical rows; their place is their identity
+					key={event}
+					aria-hidden
+					className={cn(PAGE_SIDES, "animate-pulse space-y-3 py-4 motion-reduce:animate-none")}
+				>
+					<div className="h-3.5 w-1/2 rounded bg-muted" />
+					{["w-3/5", "w-2/5", "w-1/2"].map((width) => (
+						<div key={width} className="flex items-center gap-2">
+							<div className="size-3.5 rounded bg-muted/70" />
+							<div className={cn("h-3 rounded bg-muted/70", width)} />
+						</div>
+					))}
+				</div>
+			))}
+		</Group>
 	);
 }
 

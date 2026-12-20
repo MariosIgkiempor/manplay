@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { FsEntry } from "#/lib/api.ts";
+import { foldText } from "#/lib/compare-text.ts";
 import { joinPath } from "#/lib/fs-path.ts";
 
 /**
@@ -136,11 +137,11 @@ export function visibleEntries(
 	request: PickRequest,
 	filter: string,
 ): FsEntry[] {
-	const needle = filter.trim().toLowerCase();
+	const needle = foldText(filter.trim());
 	return entries.filter(
 		(entry) =>
 			(request.kind !== "file" || isUsable(entry, request)) &&
-			(needle === "" || entry.name.toLowerCase().includes(needle)),
+			(needle === "" || foldText(entry.name).includes(needle)),
 	);
 }
 

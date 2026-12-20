@@ -10,8 +10,10 @@ import {
 } from "@ui-sdk/react/select";
 import { Check, ChevronsUpDown } from "lucide-react";
 import type { ComponentProps } from "react";
+import { SheetPicker } from "#/components/phone/sheet-picker.tsx";
 import { keepListKeys, popupContainer } from "#/components/ui/popup.tsx";
 import { pickerItem, pickerPopup, pickerTrigger } from "#/lib/menu-styles.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 export interface SelectOption {
@@ -44,6 +46,22 @@ export function Select({
 	segment?: boolean;
 	className?: string;
 }) {
+	const phone = usePhoneLayout();
+	if (phone && !segment) {
+		return (
+			<SheetPicker
+				id={id}
+				label={label}
+				value={value}
+				options={options}
+				onChange={onChange}
+				className={cn(pickerTrigger, "h-11 min-w-0", className)}
+			>
+				<span className="truncate">{options.find((o) => o.value === value)?.label}</span>
+				<ChevronsUpDown className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
+			</SheetPicker>
+		);
+	}
 	return (
 		<SelectPrimitive
 			value={value}

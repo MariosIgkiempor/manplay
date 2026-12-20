@@ -7,16 +7,20 @@ import {
 } from "@ui-sdk/react/menu";
 import { ChevronRight } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
+import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { ContextMenuPopup, MenuRoot, SubmenuPopup } from "#/components/ui/popup.tsx";
 import { menuItem, popup, submenuTrigger } from "#/lib/menu-styles.ts";
+import { openHeldMenu } from "#/lib/phone-menu.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import type { TourTarget } from "#/lib/tutorial-script.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 export interface MenuAction {
 	label: string;
 	icon?: ReactNode;
-	onSelect: () => void;
+	/** One that asks first says whether it went ahead. */
+	onSelect: (() => void) | (() => Promise<boolean>);
 	/** Shown faintly on the right, e.g. "F2". */
 	shortcut?: string;
 	destructive?: boolean;
@@ -88,7 +92,7 @@ export function MenuItems({ items }: { items: readonly MenuEntry[] }) {
 				onSelect={() => {
 					// An action that returns a promise (one that asks first) would hold the menu open
 					// over its own question until answered; the menu closes as soon as it is picked.
-					item.onSelect();
+					void item.onSelect();
 				}}
 			>
 				{item.icon}
@@ -103,23 +107,46 @@ export function MenuItems({ items }: { items: readonly MenuEntry[] }) {
 	});
 }
 
-/** Right-click `children` for `items`. */
+/** Right-click `children` for `items`; on a phone, hold them, and the items rise in a sheet. */
 export function RowMenu({
 	label,
 	items,
 	children,
 	className,
 	render,
+	sheetHead,
 }: {
-	label?: ReactNode;
+	label?: string;
 	items: readonly MenuEntry[];
 	children: ReactNode;
 	className?: string;
 	/** The element the trigger renders as instead of a `div`, e.g. a `<tr />` in a table. */
 	render?: ReactElement;
+	/** Heads the phone's sheet in place of `label`: what the items act on, with its picture. */
+	sheetHead?: ReactNode;
 }) {
+	const phone = usePhoneLayout();
 	return (
-		<MenuRoot>
+		<MenuRoot
+			{...(phone
+				? {
+						open: false,
+						onOpenChange: (next, details) => {
+							if (next && items.some(Boolean)) {
+								openHeldMenu(
+									{
+										kind: "entries",
+										name: label ?? "Actions",
+										head: sheetHead ?? (label && <SheetHead title={label} />),
+										entries: items,
+									},
+									details,
+								);
+							}
+						},
+					}
+				: {})}
+		>
 			<MenuContextTrigger
 				{...(className === undefined ? {} : { className })}
 				{...(render === undefined ? {} : { render })}

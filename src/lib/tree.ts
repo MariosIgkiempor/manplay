@@ -1,4 +1,5 @@
 import type { FsEntry } from "#/lib/api.ts";
+import { foldText } from "#/lib/compare-text.ts";
 import { joinPath } from "#/lib/fs-path.ts";
 
 export interface TreeRow {
@@ -66,8 +67,7 @@ export function sortEntries(entries: readonly FsEntry[], sort: FileSort): FsEntr
 
 /** The name contains `query`, ignoring case and accents. */
 export function nameMatches(name: string, query: string): boolean {
-	const fold = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-	return query.trim() === "" || fold(name).includes(fold(query.trim()));
+	return foldText(name).includes(foldText(query.trim()));
 }
 
 /**
