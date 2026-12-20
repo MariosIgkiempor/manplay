@@ -19,7 +19,8 @@ import { cn } from "#/lib/utils.ts";
 export interface MenuAction {
 	label: string;
 	icon?: ReactNode;
-	onSelect: () => void;
+	/** One that asks first says whether it went ahead. */
+	onSelect: (() => void) | (() => Promise<boolean>);
 	/** Shown faintly on the right, e.g. "F2". */
 	shortcut?: string;
 	destructive?: boolean;
@@ -91,7 +92,7 @@ export function MenuItems({ items }: { items: readonly MenuEntry[] }) {
 				onSelect={() => {
 					// An action that returns a promise (one that asks first) would hold the menu open
 					// over its own question until answered; the menu closes as soon as it is picked.
-					item.onSelect();
+					void item.onSelect();
 				}}
 			>
 				{item.icon}

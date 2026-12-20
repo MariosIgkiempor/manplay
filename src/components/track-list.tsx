@@ -41,11 +41,12 @@ import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { SideNumber } from "#/components/vinyl/side-number.tsx";
 import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { PanelScopeContext, useDetail, useDetailNav } from "#/context/detail-context.ts";
+import { usePhoneNav } from "#/context/phone-nav.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
 import { albumKey, syncState } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
-import { stopChoosing, useChoosingSongs } from "#/lib/choosing-songs.ts";
+import { type PlaylistName, stopChoosing, useChoosingSongs } from "#/lib/choosing-songs.ts";
 import { carriedSongIds, songsDrag, startDrag, useCarried } from "#/lib/drag-drop.ts";
 import { clock } from "#/lib/format.ts";
 import {
@@ -64,6 +65,7 @@ import { setPhonePlayer } from "#/lib/phone-player-open.ts";
 import { useDevice, useTracks } from "#/lib/queries.ts";
 import { parseBpm } from "#/lib/track-fields.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
+import { useAddToPlaylist } from "#/lib/use-add-to-playlist.ts";
 import { useListKeys } from "#/lib/use-list-keys.ts";
 import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
 import { useProgressive } from "#/lib/use-progressive.ts";
@@ -1039,45 +1041,74 @@ function swipeActions(
 	return actions;
 }
 
+/** Puts the chosen songs in the playlist they were chosen for. */
+function AddChosen({
+	songs,
+	into,
+	onAdded,
+}: {
+	songs: readonly Track[];
+	into: PlaylistName;
+	onAdded: () => void;
+}) {
+	const { add } = useAddToPlaylist(songs);
+	return (
+		<Button
+			className="h-11"
+			aria-label={`Add to ${into}`}
+			onClick={() => {
+				add(into, false);
+				onAdded();
+			}}
+		>
+			Add
+		</Button>
+	);
+}
+
 /** What can be done to the songs chosen with a finger, at the foot of the list while there are any. */
 function SelectionBar({
 	songs,
 	selection,
 	menuExtra,
 	inPanel,
+	into,
 }: {
 	inPanel: boolean;
+	/** The playlist the songs are for, when one asked for them. */
+	into: PlaylistName | null;
 	songs: readonly Track[];
 	selection: TrackSelection;
 	menuExtra: Props["menuExtra"];
 }) {
 	const phone = usePhoneLayout();
+	const nav = usePhoneNav();
 	const label = `${songs.length} ${songs.length === 1 ? "song" : "songs"}`;
 	const finish = () => {
 		selection.clear();
 		stopChoosing();
+		if (into) {
+			// Back to the playlist that asked.
+			nav?.openTab("playlists");
+		}
 	};
 	const parts = (
 		<>
 			<span className="min-w-0 flex-1 truncate font-medium tabular-nums">
-				{songs.length === 0 ? "Tap the songs you want" : label}
+				{songs.length > 0 ? label : into ? `Tap songs for “${into}”` : "Tap the songs you want"}
 			</span>
 			<Button variant="ghost" className="h-11" onClick={selection.selectAll}>
 				All
 			</Button>
-			{songs.length > 0 && (
-				<AddToPlaylistMenu
-					tracks={songs}
-					label={label}
-					extra={menuExtra?.(songs)}
-					onAddedToPlaylist={finish}
-				>
+			{songs.length > 0 && !into && (
+				<AddToPlaylistMenu tracks={songs} label={label} extra={menuExtra?.(songs)} onDone={finish}>
 					<MoreButton label={`More for ${label}`} />
 				</AddToPlaylistMenu>
 			)}
 			<Button variant="ghost" className="h-11 text-primary" onClick={finish}>
-				Done
+				{into ? "Cancel" : "Done"}
 			</Button>
+			{songs.length > 0 && into && <AddChosen songs={songs} into={into} onAdded={finish} />}
 		</>
 	);
 	return phone ? (
@@ -1096,9 +1127,11 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 	const touch = useTouch();
 	const phone = usePhoneLayout() && touch;
 	const carried = carriedSongIds(useCarried());
-	const pageChoosing = useChoosingSongs() && !inPanel;
+	const pageChoosing = useChoosingSongs();
 	const choosing =
-		touch && selection !== undefined && (pageChoosing || selection.selected.size > 0);
+		touch &&
+		selection !== undefined &&
+		((pageChoosing !== null && !inPanel) || selection.selected.size > 0);
 	// Choosing is over once its page is left.
 	useEffect(() => (inPanel ? undefined : stopChoosing), [inPanel]);
 	// Rows are added a page at a time as the list scrolls; play and select still use every track.
@@ -1187,6 +1220,7 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 				{choosing && (
 					<SelectionBar
 						inPanel={inPanel}
+						into={inPanel ? null : (pageChoosing?.into ?? null)}
 						songs={tracks.filter((t) => selection.selected.has(t.id))}
 						selection={selection}
 						menuExtra={menuExtra}

@@ -59,11 +59,16 @@ export function HeaderSongSort({
 /** The row of a page's `⋯` that starts choosing its songs on a phone; none without songs. */
 export function useChooseSongsEntry(songs: number): HeaderMenuEntry {
 	const phone = usePhoneLayout();
-	const choosing = useChoosingSongs();
+	const choosing = useChoosingSongs() !== null;
 	return (
 		phone &&
 		songs > 0 &&
-		!choosing && { label: "Select songs", icon: <ListChecks />, onSelect: startChoosing }
+		!choosing && {
+			label: "Select songs",
+			alone: "Select",
+			icon: <ListChecks />,
+			onSelect: () => startChoosing(),
+		}
 	);
 }
 

@@ -21,10 +21,11 @@ import { Button } from "#/components/ui/button.tsx";
 import { useLeavePage } from "#/context/phone-nav.ts";
 import { useSayFailed, useUndo } from "#/context/undo-context.ts";
 import { deletePlaylist, listPlaylists, playlistTracks, renamePlaylist } from "#/lib/api.ts";
+import { startChoosing } from "#/lib/choosing-songs.ts";
 import { exportNameOf } from "#/lib/export-name.ts";
 import { duration } from "#/lib/format.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
-import { useSetExportName } from "#/lib/queries.ts";
+import { useLibraryView, useSetExportName } from "#/lib/queries.ts";
 import { removeTracksFromPlaylist } from "#/lib/use-add-to-playlist.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { shareablePlaylist } from "#/lib/use-playlist-menu.tsx";
@@ -86,6 +87,13 @@ function PlaylistPage() {
 	const sharing = usePageSharing(playlist ? shareablePlaylist(playlist) : null);
 	const phoneMenu = usePhonePlaylistMenu();
 	const chooseSongs = useChooseSongsEntry(list.length);
+	const { setView } = useLibraryView();
+	const pickSongs = () => {
+		if (playlist) {
+			setView("songs");
+			void navigate({ to: "/" }).then(() => startChoosing(playlist.name));
+		}
+	};
 	const seconds = list.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
 	const sort = useSongSort(list, "Playlist order");
 	// Each song keeps its side number from the playlist's order, however the list is sorted.
@@ -134,9 +142,13 @@ function PlaylistPage() {
 				<Loaded queries={[tracks]} what="this playlist" placeholder={<SongsPlaceholder />}>
 					{() =>
 						list.length === 0 ? (
-							<EmptyState icon={<ListMusic />} title="This playlist is empty">
+							<EmptyState
+								icon={<ListMusic />}
+								title="This playlist is empty"
+								action={phone && <Button onClick={pickSongs}>Add songs</Button>}
+							>
 								{phone
-									? "Hold a song in the Library, then tap Add to playlist."
+									? "Pick songs from your Library."
 									: "Right-click songs in the library to add them."}
 							</EmptyState>
 						) : (

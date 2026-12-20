@@ -24,6 +24,8 @@ export interface HeaderMenuItem {
 	checked?: boolean;
 	/** Hover text, e.g. why it is disabled. */
 	hint?: string;
+	/** Its word as a button in a phone's bar, in place of a menu of nothing else. */
+	alone?: string;
 }
 
 /** A row, a line between groups, or nothing (so callers can write `cond && {...}`). */
@@ -67,6 +69,14 @@ export function HeaderMenu({
 	}
 	const button = { variant: "outline", size: size === "sm" ? "icon-sm" : "icon" } as const;
 	if (phone) {
+		const [only, ...others] = rows;
+		if (only && only !== "separator" && only.alone && others.length === 0) {
+			return (
+				<Button variant="outline" aria-label={only.label} onClick={only.onSelect}>
+					{only.alone}
+				</Button>
+			);
+		}
 		return (
 			<Button
 				{...button}

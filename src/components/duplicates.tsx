@@ -272,9 +272,11 @@ function GroupCard({
 								onSelect: async () => {
 									// Another copy of the same audio stays, so the song stays everywhere.
 									const lastCopies = group.kind === "sameAudio" ? 0 : 1;
-									if (await confirmDelete([t.path], lastCopies)) {
+									const sure = await confirmDelete([t.path], lastCopies);
+									if (sure) {
 										trash.mutate([t.path]);
 									}
+									return sure;
 								},
 							},
 						]}

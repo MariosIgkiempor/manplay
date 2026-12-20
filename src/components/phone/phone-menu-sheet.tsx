@@ -1,5 +1,5 @@
 import { Check, ChevronRight, ListMusic, ListPlus, Music, Plus } from "lucide-react";
-import { type FormEvent, useMemo, useRef, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { MenuSubmenu } from "#/components/menu.tsx";
 import { Cover } from "#/components/page-header.tsx";
 import {
@@ -58,8 +58,17 @@ const CHIPS_SHOWN = 8;
  * The library's tags as chips: lit on the songs that have them, pressed to put on or take off.
  * The songs' own come first; New makes a tag and puts it on.
  */
-function TagChips({ tracks }: { tracks: readonly Track[] }) {
-	const { tags, tag, untag } = useTagTracks(tracks);
+function TagChips({ tracks, onChange }: { tracks: readonly Track[]; onChange: () => void }) {
+	const tagging = useTagTracks(tracks);
+	const { tags } = tagging;
+	const tag = (tagName: string) => {
+		tagging.tag(tagName);
+		onChange();
+	};
+	const untag = (tagName: string) => {
+		tagging.untag(tagName);
+		onChange();
+	};
 	const [all, setAll] = useState(false);
 	const [naming, setNaming] = useState(false);
 	const [name, setName] = useState("");
@@ -139,14 +148,8 @@ function TagChips({ tracks }: { tracks: readonly Track[] }) {
 }
 
 /** The playlists, ticked where they hold the songs: a press puts them in or takes them out. */
-function PlaylistRows({
-	tracks,
-	onAdded,
-}: {
-	tracks: readonly Track[];
-	onAdded: (() => void) | undefined;
-}) {
-	const { playlists, holding, add, remove } = useAddToPlaylist(tracks, onAdded);
+function PlaylistRows({ tracks, onChange }: { tracks: readonly Track[]; onChange: () => void }) {
+	const { playlists, holding, add, remove } = useAddToPlaylist(tracks);
 	const [name, setName] = useState("");
 	const field = useRef<HTMLInputElement>(null);
 	const rows = useListMotion();
@@ -165,6 +168,7 @@ function PlaylistRows({
 					e.preventDefault();
 					if (name.trim() !== "") {
 						add(name.trim(), true);
+						onChange();
 						setMade(name.trim().toLowerCase());
 						setName("");
 						field.current?.blur();
@@ -203,7 +207,14 @@ function PlaylistRows({
 									</span>
 								)
 							}
-							onPress={() => (holds ? remove(p.name) : add(p.name, false))}
+							onPress={() => {
+								if (holds) {
+									remove(p.name);
+								} else {
+									add(p.name, false);
+								}
+								onChange();
+							}}
 						/>
 					);
 				})}
@@ -233,11 +244,18 @@ function SongPages({ menu }: { menu: TrackMenu }) {
 	const [page] = useState(overPages ? null : top);
 	const { play, edits } = useTrackMenuEntries({ ...menu, tracks, page });
 	const [pushed, setPushed] = useState<"playlists" | MenuSubmenu | null>(null);
+	// Tags and playlists leave the sheet open for another one: the songs are done with as it goes.
+	const changed = useRef(false);
+	const onChange = () => {
+		changed.current = true;
+	};
+	const { onDone } = menu;
+	useEffect(() => () => (changed.current ? onDone?.() : undefined), [onDone]);
 	if (pushed === "playlists") {
 		return (
 			<>
 				<PushedHead title="Add to playlist" onBack={() => setPushed(null)} />
-				<PlaylistRows tracks={tracks} onAdded={menu.onAddedToPlaylist} />
+				<PlaylistRows tracks={tracks} onChange={onChange} />
 			</>
 		);
 	}
@@ -252,7 +270,7 @@ function SongPages({ menu }: { menu: TrackMenu }) {
 	return (
 		<>
 			<Who tracks={tracks} label={menu.label} />
-			<TagChips tracks={tracks} />
+			<TagChips tracks={tracks} onChange={onChange} />
 			<EntryRows entries={play} onPicked={closePhoneMenu} onSubmenu={setPushed} />
 			<div className={SHEET_BLOCK}>
 				<SheetRow

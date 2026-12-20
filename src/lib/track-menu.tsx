@@ -20,6 +20,7 @@ import {
 import type { MenuAction, MenuEntry } from "#/components/menu.tsx";
 import { type DetailView, useDetailNav } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
+import { useUndo } from "#/context/undo-context.ts";
 import { albumKey } from "#/lib/albums.ts";
 import { fsReveal, type Track } from "#/lib/api.ts";
 import { confirmDiscardEdits, confirmStreamOnly } from "#/lib/confirm.ts";
@@ -58,8 +59,8 @@ export interface TrackMenu {
 	noGoTo?: boolean;
 	/** The details the menu is opened on, which it does not offer to open again. */
 	page?: DetailView | null;
-	/** The songs are in a playlist they were added to from here. */
-	onAddedToPlaylist?: (() => void) | undefined;
+	/** Something was done with the songs, so they need not stay chosen. */
+	onDone?: (() => void) | undefined;
 	/** The list the songs were picked from, for Open song and Tag while listening. */
 	order: readonly number[] | null;
 }
@@ -102,9 +103,12 @@ function useOpens(page: DetailView | null) {
 		};
 }
 
+/** Says what a menu's row did, where nothing on screen shows it. */
+type Say = (text: string) => void;
+
 /** For one song: find its file (a streamed song has none here), and copy its name to paste
  * elsewhere (a set list, a search). */
-function fileEntries(song: Track): MenuEntry[] {
+function fileEntries(song: Track, say: Say): MenuEntry[] {
 	return [
 		song.fileState === "here" && {
 			label: `Show in ${FILE_MANAGER}`,
@@ -115,16 +119,16 @@ function fileEntries(song: Track): MenuEntry[] {
 			label: "Copy artist and title",
 			icon: <Copy />,
 			onSelect: () =>
-				void navigator.clipboard.writeText(
-					song.artist === "" ? song.title : `${song.artist} - ${song.title}`,
-				),
+				void navigator.clipboard
+					.writeText(song.artist === "" ? song.title : `${song.artist} - ${song.title}`)
+					.then(() => say("Copied artist and title")),
 		},
 	];
 }
 
 /** Keep streamed songs on this device, or stream kept ones only, while the shared library is on
  * a destination. */
-function useKeepEntries(tracks: readonly Track[]): MenuEntry[] {
+function useKeepEntries(tracks: readonly Track[], say: Say): MenuEntry[] {
 	const { songs } = useDevice();
 	const home = useLibraryHome().data;
 	const keep = useKeepSongs();
@@ -139,13 +143,25 @@ function useKeepEntries(tracks: readonly Track[]): MenuEntry[] {
 		streamed.length > 0 && {
 			label: `Keep${some(streamed.length)} on this device`,
 			icon: <CloudDownload />,
-			onSelect: () => keep.mutate(streamed),
+			onSelect: () => {
+				keep.mutate(streamed);
+				say(
+					streamed.length === 1
+						? "Keeping it on this phone"
+						: `Keeping ${streamed.length.toLocaleString()} songs on this phone`,
+				);
+			},
 		},
 		kept.length > 0 && {
 			label: `Stream${some(kept.length)} only`,
 			icon: <CloudUpload />,
 			onSelect: () =>
-				void confirmStreamOnly(kept.length, songs).then((yes) => yes && streamOnly.mutate(kept)),
+				confirmStreamOnly(kept.length, songs).then((yes) => {
+					if (yes) {
+						streamOnly.mutate(kept);
+					}
+					return yes;
+				}),
 		},
 	];
 }
@@ -184,6 +200,27 @@ function tagWhileListening(
 	);
 }
 
+/** `entries` with `onDone` told after each that goes ahead. */
+function thenDone(entries: readonly MenuEntry[], onDone: (() => void) | undefined): MenuEntry[] {
+	if (!onDone) {
+		return [...entries];
+	}
+	return entries.map((entry) => {
+		if (!entry || entry === "separator") {
+			return entry;
+		}
+		if ("items" in entry) {
+			return { ...entry, items: thenDone(entry.items, onDone) };
+		}
+		return {
+			...entry,
+			onSelect: () => {
+				void Promise.resolve(entry.onSelect()).then((done) => done !== false && onDone());
+			},
+		};
+	});
+}
+
 /**
  * The song menu's rows: what plays them (`play`) and the rest (`edits`), around the playlist and
  * tag rows that each place draws its own way.
@@ -196,11 +233,15 @@ export function useTrackMenuEntries({
 	noGoTo = false,
 	page = null,
 	order,
+	onDone,
 }: TrackMenu): { play: MenuEntry[]; edits: MenuEntry[] } {
 	const opens = useOpens(page);
 	const phone = usePhoneLayout();
 	const player = usePlayer();
 	const queueing = useQueueing();
+	const { note } = useUndo();
+	// A computer's status bar shows the job, and its menus close over what they changed.
+	const say: Say = (text) => phone && note(text);
 	const queryClient = useQueryClient();
 	const keyOf = (shortcut: string | null) => (shortcut === null ? {} : { shortcut });
 	const playNextKey = keyOf(useShortcutLabel("listPlayNext"));
@@ -212,7 +253,7 @@ export function useTrackMenuEntries({
 	const analyzing = useIsMutating({ mutationKey: ANALYSIS_KEY }) > 0;
 	const details = detailsOf(tracks, order);
 	const song = tracks.length === 1 ? tracks[0] : undefined;
-	const keepEntries = useKeepEntries(tracks);
+	const keepEntries = useKeepEntries(tracks, say);
 	const tagEntry = tagWhileListening(
 		tracks,
 		order,
@@ -269,7 +310,10 @@ export function useTrackMenuEntries({
 			label: "Analyze BPM & key",
 			icon: <AudioWaveform />,
 			disabled: analyzing,
-			onSelect: () => analyze.mutate(tracks.map((t) => t.id)),
+			onSelect: () => {
+				analyze.mutate(tracks.map((t) => t.id));
+				say(song ? "Analyzing this song" : `Analyzing ${tracks.length.toLocaleString()} songs`);
+			},
 		},
 		edited.length > 0 && {
 			label: "Discard my BPM, key & grid edits…",
@@ -277,9 +321,12 @@ export function useTrackMenuEntries({
 			destructive: true,
 			disabled: analyzing,
 			onSelect: () =>
-				void confirmDiscardEdits(edited.length).then(
-					(yes) => yes && redetect.mutate(edited.map((t) => t.id)),
-				),
+				confirmDiscardEdits(edited.length).then((yes) => {
+					if (yes) {
+						redetect.mutate(edited.map((t) => t.id));
+					}
+					return yes;
+				}),
 		},
 		"separator",
 		!noGoTo && opens(details.album, { label: "Go to album", icon: <Disc3 /> }),
@@ -287,9 +334,9 @@ export function useTrackMenuEntries({
 		"separator",
 		...keepEntries,
 		"separator",
-		...(song ? fileEntries(song) : []),
+		...(song ? fileEntries(song, say) : []),
 		"separator",
 		...(extra ?? []),
 	];
-	return { play, edits };
+	return { play: thenDone(play, onDone), edits: thenDone(edits, onDone) };
 }
