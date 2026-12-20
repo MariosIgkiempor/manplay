@@ -7,6 +7,7 @@ import { PlaceNumber } from "#/components/place-number.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { usePlayer } from "#/context/player-context.ts";
+import { useUndo } from "#/context/undo-context.ts";
 import type { Track } from "#/lib/api.ts";
 import {
 	type DragPayload,
@@ -25,6 +26,7 @@ import { listNames } from "#/lib/names.ts";
 import { ROW_HOVER } from "#/lib/page-layout.ts";
 import { previewOrder } from "#/lib/sidebar-order.ts";
 import { typeScale } from "#/lib/type-scale.ts";
+import { undoClearUpNext } from "#/lib/undo-entries.ts";
 import { useTouch } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -97,6 +99,14 @@ export function UpNext({
 }) {
 	const p = usePlayer();
 	const touch = useTouch();
+	const { record } = useUndo();
+	const clear = () => {
+		const undo = undoClearUpNext(p.queue.slice(p.index + 1), p.playNext);
+		p.clearUpcoming();
+		if (undo) {
+			record(undo);
+		}
+	};
 	const waiting = p.queue.length - p.index - 1;
 	const rows = waitingRows(p.queue, p.index);
 	const moving = queueKeyOf(useDragPayload());
@@ -176,7 +186,7 @@ export function UpNext({
 							variant="ghost"
 							size="xs"
 							data-hint="Take every waiting song out of the queue"
-							onClick={p.clearUpcoming}
+							onClick={clear}
 						>
 							Clear
 						</Button>

@@ -11,10 +11,19 @@ import {
 	TriangleAlert,
 } from "lucide-react";
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { DeckEditor } from "#/components/grid-editor.tsx";
 import { Marquee } from "#/components/marquee.tsx";
 import { RoundButton } from "#/components/phone/phone-buttons.tsx";
-import { PhoneSheet, useSheetPresence } from "#/components/phone/phone-sheet.tsx";
+import {
+	letGoOfBar,
+	lowerSheet,
+	PhoneSheet,
+	PULL_SHEET,
+	raiseSheet,
+	useSheetPresence,
+} from "#/components/phone/phone-sheet.tsx";
+import { PhoneUndo } from "#/components/phone/phone-undo.tsx";
 import { CueButton, SeekBar, useCurrentTrack } from "#/components/player-bar.tsx";
 import { RepeatButton, ShuffleButton } from "#/components/player-modes.tsx";
 import { TaggingStrip } from "#/components/tagging-strip.tsx";
@@ -43,7 +52,7 @@ import { useTrackCues } from "#/lib/queries.ts";
 import type { Way } from "#/lib/touch-swipe.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { PUSH_SONG, useSwipeAway } from "#/lib/use-swipe-away.ts";
-import { follow, snapBack, useTouchSwipe } from "#/lib/use-touch-swipe.ts";
+import { useTouchSwipe } from "#/lib/use-touch-swipe.ts";
 import { useTrackAnalysis } from "#/lib/use-track-analysis.ts";
 import { useWaitingForSound } from "#/lib/use-waiting-for-sound.ts";
 import { cn } from "#/lib/utils.ts";
@@ -59,13 +68,8 @@ const SONG_WAIT_MS = 5000;
  * Next and previous by pushing the song aside on `area`: left for the next one, right for the one
  * before, each when there is one. Unlike the Previous button, right never starts the song again.
  * `song` follows the finger, slides out, and the song it changed to comes in from the other side.
- * `onUp`, when given, is what pushing it up does.
  */
-function useSongSwipe(
-	area: RefObject<HTMLElement | null>,
-	song: RefObject<HTMLElement | null>,
-	onUp?: () => void,
-) {
+function useSongSwipe(area: RefObject<HTMLElement | null>, song: RefObject<HTMLElement | null>) {
 	const player = usePlayer();
 	const ways: Way[] = [];
 	if (player.index > 0) {
@@ -81,18 +85,6 @@ function useSongSwipe(
 		showing: `${player.index} ${player.current?.id}`,
 		enter: true,
 		waitMs: SONG_WAIT_MS,
-	});
-	useTouchSwipe(area, {
-		ways: ["up"],
-		distance: PUSH_SONG,
-		enabled: onUp !== undefined,
-		onMove: (axis, offset) => follow(song.current, axis, offset),
-		onRelease: (verdict) => {
-			snapBack(song.current);
-			if (verdict.result === "commit") {
-				onUp?.();
-			}
-		},
 	});
 }
 
@@ -200,13 +192,12 @@ function PlayButton({ size }: { size: "small" | "large" }) {
 
 /**
  * The small player, floating over the foot of the page above the tabs: the song's record turning,
- * its name, BPM and key, and play. Pressing the song opens Now playing, and so does pushing it up;
- * pushed aside it changes song.
+ * its name, BPM and key, and play. Pressing the song opens Now playing; pushed aside it changes
+ * song, and pulled up (`area`) it becomes Now playing.
  */
-function SmallPlayer({ track }: { track: Track }) {
-	const area = useRef<HTMLElement>(null);
+function SmallPlayer({ track, area }: { track: Track; area: RefObject<HTMLElement | null> }) {
 	const song = useRef<HTMLButtonElement>(null);
-	useSongSwipe(area, song, () => setPhonePlayer({ open: true }));
+	useSongSwipe(area, song);
 	return (
 		<section
 			ref={area}
@@ -542,6 +533,17 @@ function SongTitle({ track, order }: { track: Track; order: readonly number[] })
 	);
 }
 
+/** What was just done in the player, over the foot of what is above it: the queue, the song's name. */
+function PlayerUndo() {
+	return (
+		<div className="relative z-10 h-0 shrink-0">
+			<div className="absolute inset-x-3 bottom-2">
+				<PhoneUndo />
+			</div>
+		</div>
+	);
+}
+
 /**
  * Now playing: a whole turntable. The record turns with the cover as its label, under it the
  * song's name, its BPM, key and last cue, the waveform with its lettered cues, the eight cue pads
@@ -592,6 +594,7 @@ function FullPlayer({ track }: { track: Track }) {
 							<UpNext nowPlaying={false} />
 						</div>
 					)}
+					{!cover && <PlayerUndo />}
 					{/* The song, pushed aside for the next or the previous one: its record, and its name. */}
 					<div ref={song} className={cn("flex flex-col", cover ? "min-h-0 flex-1" : "shrink-0")}>
 						{cover && (
@@ -601,6 +604,7 @@ function FullPlayer({ track }: { track: Track }) {
 						)}
 						<SongTitle track={track} order={order} />
 					</div>
+					{cover && <PlayerUndo />}
 					<div className="shrink-0 space-y-3 px-4 pt-3 pb-[max(env(safe-area-inset-bottom),1rem)]">
 						{cover && (
 							<div {...part}>
@@ -628,29 +632,85 @@ function FullPlayer({ track }: { track: Track }) {
 	);
 }
 
+/**
+ * Pulls Now playing up out of the small player on `bar` with a finger, the way it is pulled back
+ * down. Let go far enough, or flung, it goes on to the top; otherwise it sinks back into the bar.
+ */
+function usePlayerRaise(bar: RefObject<HTMLElement | null>, onLowered: () => void) {
+	const sheet = useRef<HTMLElement>(null);
+	const [raising, setRaising] = useState(false);
+	/** Where the bar was as the finger took it: it moves along. */
+	const barTop = useRef(0);
+	useTouchSwipe(bar, {
+		ways: ["up"],
+		distance: PULL_SHEET,
+		onMove: (_axis, offset) => {
+			if (!bar.current) {
+				return;
+			}
+			if (!raising) {
+				barTop.current = bar.current.getBoundingClientRect().top;
+				// There in the frame the finger first moves it.
+				flushSync(() => setRaising(true));
+			}
+			if (sheet.current) {
+				raiseSheet(sheet.current, bar.current, barTop.current, -offset);
+			}
+		},
+		onRelease: (verdict) => {
+			const opens = verdict.result === "commit";
+			if (bar.current) {
+				letGoOfBar(bar.current, barTop.current, opens);
+			}
+			if (opens) {
+				setPhonePlayer({ open: true });
+				setRaising(false);
+			} else if (sheet.current) {
+				lowerSheet(sheet.current, barTop.current)
+					.then(() => {
+						setRaising(false);
+						onLowered();
+					})
+					// A finger or a press took it up again first.
+					.catch(() => undefined);
+			}
+		},
+	});
+	return { sheet, raising };
+}
+
 /** The player on a phone: a small one floating above the tabs, and Now playing, which rises over the app. */
 export function PhonePlayer() {
 	const track = useCurrentTrack();
 	const open = usePhonePlayer().open && track !== null;
-	const { drawn, gone } = useSheetPresence(open);
 	if (track === null) {
 		return null;
 	}
+	return <PlayerOf track={track} open={open} />;
+}
+
+function PlayerOf({ track, open }: { track: Track; open: boolean }) {
+	const { drawn, gone } = useSheetPresence(open);
+	const bar = useRef<HTMLElement>(null);
+	const { sheet, raising } = usePlayerRaise(bar, gone);
 	return (
 		<>
 			{/* Goes as the big one covers it, and is there again as that one sinks back. */}
 			<div
 				className={cn(
-					"transition-opacity motion-leave motion-reduce:transition-none",
+					// Over the sheet while it is pulled up, and until it has gone into it.
+					"relative z-50 transition-opacity motion-leave motion-reduce:transition-none",
 					open && "opacity-0",
 				)}
 				inert={open}
 			>
-				<SmallPlayer track={track} />
+				<SmallPlayer track={track} area={bar} />
 			</div>
-			{drawn && (
+			{(drawn || raising) && (
 				<PhoneSheet
 					open={open}
+					raising={raising && !open}
+					sheetRef={sheet}
 					label="Player"
 					onDismiss={() => setPhonePlayer({ open: false })}
 					onClosed={gone}
