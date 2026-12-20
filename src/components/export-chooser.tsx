@@ -28,6 +28,7 @@ import {
 	withExportTagReach,
 	withExportTags,
 } from "#/lib/export-selection.ts";
+import { listNames } from "#/lib/names.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
@@ -212,7 +213,7 @@ export function HeldPlaylists({
 									{p.tracks.map((t, j) => (
 										// biome-ignore lint/suspicious/noArrayIndexKey: a song can repeat in a playlist
 										<li key={j} className="truncate">
-											{t.artist ? `${t.artist} – ${t.title}` : t.title}
+											{t.artist ? `${listNames(t.artist)} – ${t.title}` : t.title}
 										</li>
 									))}
 								</ol>

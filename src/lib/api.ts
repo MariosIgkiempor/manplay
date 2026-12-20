@@ -9,6 +9,7 @@ import {
 	type TagIcon,
 	tagIconSchema,
 } from "#/lib/item-labels.ts";
+import { listNames } from "#/lib/names.ts";
 import type { ThemeChoice } from "#/lib/theme.ts";
 
 const int = z.number().int();
@@ -114,7 +115,8 @@ function queuedSongs(queue: readonly Track[]) {
 		id,
 		path,
 		title,
-		artist,
+		// Only shown, on the lock screen.
+		artist: listNames(artist),
 		album,
 		durationMs,
 		fileState,

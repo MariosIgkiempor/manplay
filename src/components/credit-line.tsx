@@ -1,4 +1,5 @@
 import { Disc3, Mic2 } from "lucide-react";
+import { listNames } from "#/lib/names.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -15,7 +16,7 @@ export function CreditLine({
 	album?: string | undefined;
 	className?: string;
 }) {
-	const by = artist?.trim() ?? "";
+	const by = listNames(artist ?? "");
 	const on = album?.trim() ?? "";
 	if (by === "" && on === "") {
 		return null;

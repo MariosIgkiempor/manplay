@@ -28,6 +28,7 @@ import {
 import { compareText } from "#/lib/compare-text.ts";
 import { plural } from "#/lib/export-selection.ts";
 import { clock, formatBytes } from "#/lib/format.ts";
+import { listNames } from "#/lib/names.ts";
 import { ROWS } from "#/lib/page-layout.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { reviewNotes } from "#/lib/usb-outputs.ts";
@@ -89,7 +90,7 @@ const COLS =
 	"grid grid-cols-[2.25rem_2.5rem_2.5rem] items-center gap-x-2 text-right font-mono tabular-nums";
 
 function SongRow({ song }: { song: SongRef }) {
-	const sub = [song.artist, song.album].filter((s) => s !== "").join(" · ");
+	const sub = [listNames(song.artist), song.album].filter((s) => s !== "").join(" · ");
 	return (
 		<li className="flex min-w-0 items-center gap-2.5 rounded-md py-1 pr-1 pl-1.5 hover:bg-muted/60">
 			<SongArt song={song} />

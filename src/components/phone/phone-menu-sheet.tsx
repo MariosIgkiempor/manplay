@@ -18,6 +18,7 @@ import { Input } from "#/components/ui/input.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import type { Track } from "#/lib/api.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
+import { splitNames } from "#/lib/names.ts";
 import { ROWS } from "#/lib/page-layout.ts";
 import { closePhoneMenu, type PhoneMenu, usePhoneMenu } from "#/lib/phone-menu.ts";
 import { usePhonePlayer } from "#/lib/phone-player-open.ts";
@@ -32,7 +33,7 @@ import { FIGURE } from "#/lib/vinyl.ts";
 
 /** The artists of several songs, each once. */
 const artistsOf = (tracks: readonly Track[]) =>
-	[...new Set(tracks.map((t) => t.artist).filter((artist) => artist !== ""))].join(", ");
+	[...new Set(tracks.flatMap((t) => splitNames(t.artist)))].join(", ");
 
 /** What the sheet is about: the song's cover, title, artist, BPM and key, or which songs. */
 function Who({ tracks, label }: { tracks: readonly Track[]; label: string }) {

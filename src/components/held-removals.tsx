@@ -6,6 +6,7 @@ import { useActionState } from "#/lib/action-state.ts";
 import { applyFileRemovals, type FileRemoval } from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
+import { listNames } from "#/lib/names.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import { useKeepFileRemovals, useRefreshFileRemovals } from "#/lib/queries.ts";
@@ -120,7 +121,7 @@ function Group({ group }: { group: RemovalGroup }) {
 							<div className="truncate">
 								{songTitle(removal)}
 								{removal.artist && (
-									<span className="text-muted-foreground"> · {removal.artist}</span>
+									<span className="text-muted-foreground"> · {listNames(removal.artist)}</span>
 								)}
 							</div>
 							<div className="truncate text-muted-foreground text-xs">

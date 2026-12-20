@@ -9,6 +9,9 @@ export function splitNames(value: string): string[] {
 		.filter((n) => n !== "");
 }
 
+/** The names of a list tag as people read them (`A, B`). A field to edit keeps the tag's own form. */
+export const listNames = (value: string): string => splitNames(value).join(", ");
+
 export function joinNames(names: readonly string[]): string {
 	return names.join(NAME_SEPARATOR);
 }

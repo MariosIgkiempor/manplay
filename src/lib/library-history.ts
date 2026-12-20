@@ -2,9 +2,11 @@
  * The edit history in words: what one stored edit did ("Tagged with Deep", "Title: A → B"), and
  * the edits gathered into the moments they were made in, one device at a time.
  */
+
 import type { EditHistoryEntry, HistoryDevice } from "#/lib/api.ts";
 import { PAD_LETTERS, stamp } from "#/lib/cues.ts";
 import { dayLabel } from "#/lib/format.ts";
+import { listNames } from "#/lib/names.ts";
 import { type FieldDiff, fieldDiff } from "#/lib/tag-change.ts";
 import { TAG_GROUPS } from "#/lib/tag-fields.ts";
 
@@ -303,7 +305,7 @@ export function describeEdit(entry: EditHistoryEntry): EditDescription {
 export function subjectOf(entry: EditHistoryEntry): string {
 	if (entry.song !== null) {
 		const title = entry.song.title ?? "A song no longer in the library";
-		return entry.song.artist ? `${title} — ${entry.song.artist}` : title;
+		return entry.song.artist ? `${title} — ${listNames(entry.song.artist)}` : title;
 	}
 	if (entry.itemName !== null && entry.itemName !== "") {
 		return entry.itemName;

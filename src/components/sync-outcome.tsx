@@ -11,6 +11,7 @@ import type { SyncAction } from "#/lib/api.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { reducedMotion } from "#/lib/motion.ts";
+import { listNames } from "#/lib/names.ts";
 import { TRASH } from "#/lib/platform.ts";
 import { useTracks } from "#/lib/queries.ts";
 import {
@@ -270,7 +271,9 @@ type ItemName = (item: ReviewItem) => { title: string; artist: string };
 function useItemNames(): ItemName {
 	const tracks = useTracks().data;
 	return useMemo(() => {
-		const byId = new Map((tracks ?? []).map((t) => [t.id, { title: t.title, artist: t.artist }]));
+		const byId = new Map(
+			(tracks ?? []).map((t) => [t.id, { title: t.title, artist: listNames(t.artist) }]),
+		);
 		return (item: ReviewItem) => {
 			const id = trackIdOf(item);
 			const known = id === null ? undefined : byId.get(id);

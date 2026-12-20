@@ -18,7 +18,7 @@ import {
 	GROW_OPENER_ATTRIBUTE,
 } from "#/lib/grow-card.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { splitNames } from "#/lib/names.ts";
+import { listNames } from "#/lib/names.ts";
 import { useTouch } from "#/lib/use-phone-layout.ts";
 import { GRID_PAGE_SIZE, useProgressive } from "#/lib/use-progressive.ts";
 import { GRID_ITEM_ATTRIBUTE, useTileGridKeys } from "#/lib/use-tile-grid-keys.ts";
@@ -135,7 +135,7 @@ function AlbumTile({
 								className="block max-w-full truncate text-left"
 								onClick={onOpen}
 							>
-								{splitNames(album.artist).join(", ")}
+								{listNames(album.artist)}
 							</button>
 						) : (
 							<ArtistLinks artist={album.artist} />

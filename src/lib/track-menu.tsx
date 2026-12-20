@@ -26,6 +26,7 @@ import { fsReveal, type Track } from "#/lib/api.ts";
 import { confirmDiscardEdits, confirmStreamOnly } from "#/lib/confirm.ts";
 import { detailViewKey } from "#/lib/detail-views.ts";
 import { loadForEditing } from "#/lib/load-for-editing.ts";
+import { listNames } from "#/lib/names.ts";
 import { isOnDevice } from "#/lib/on-device.ts";
 import { FILE_MANAGER } from "#/lib/platform.ts";
 import {
@@ -120,7 +121,7 @@ function fileEntries(song: Track, say: Say): MenuEntry[] {
 			icon: <Copy />,
 			onSelect: () =>
 				void navigator.clipboard
-					.writeText(song.artist === "" ? song.title : `${song.artist} - ${song.title}`)
+					.writeText(song.artist === "" ? song.title : `${listNames(song.artist)} - ${song.title}`)
 					.then(() => say("Copied artist and title")),
 		},
 	];

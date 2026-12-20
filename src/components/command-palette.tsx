@@ -42,6 +42,7 @@ import { groupArtists } from "#/lib/artists.ts";
 import { type PaletteItem, rankMatches } from "#/lib/command-palette.ts";
 import { useExitGhost } from "#/lib/exit-ghost.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
+import { listNames } from "#/lib/names.ts";
 import { onOpenPalette } from "#/lib/open-palette.ts";
 import { DIALOG_BACKDROP, DIALOG_FRAME } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
@@ -216,13 +217,13 @@ function usePaletteGroups(query: string): Group[] {
 		const albums = groupAlbums(songs).map((a) => ({
 			id: `album:${a.key}`,
 			label: a.album || "Unknown album",
-			detail: a.artist,
+			detail: listNames(a.artist),
 			value: { kind: "album", key: a.key, coverTrackId: a.coverTrackId } satisfies Target,
 		}));
 		const songItems = songs.map((t) => ({
 			id: `song:${t.id}`,
 			label: t.title,
-			detail: [t.artist, t.album].filter((s) => s !== "").join(", "),
+			detail: [listNames(t.artist), t.album].filter((s) => s !== "").join(", "),
 			value: { kind: "song", track: t } satisfies Target,
 		}));
 		return { pages, actions, places, artists, albums, songs: songItems };

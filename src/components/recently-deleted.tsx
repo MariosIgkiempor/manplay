@@ -16,6 +16,7 @@ import { timeAgo } from "#/lib/format.ts";
 import { songs } from "#/lib/library-changes.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
+import { listNames } from "#/lib/names.ts";
 import { PAGE_SIDES, ROWS } from "#/lib/page-layout.ts";
 import {
 	refreshAfterFsChange,
@@ -150,7 +151,7 @@ function deletionDetail({ songs: [first] }: Deletion, alone: boolean): string {
 		return "";
 	}
 	const who = `${first.here ? "This device" : first.by}, ${timeAgo(first.at)}`;
-	return [alone && first.artist, who, left(first)].filter(Boolean).join(" · ");
+	return [alone && listNames(first.artist ?? ""), who, left(first)].filter(Boolean).join(" · ");
 }
 
 /** Songs removed together, restored together or, opened, one at a time. */
@@ -195,7 +196,9 @@ function DeletionEntry({ deletion }: { deletion: Deletion }) {
 						<li key={song.audioFp} className="flex items-center gap-2 text-sm">
 							<div className="min-w-0 flex-1 truncate">
 								{songTitle(song)}
-								{song.artist && <span className="text-muted-foreground"> · {song.artist}</span>}
+								{song.artist && (
+									<span className="text-muted-foreground"> · {listNames(song.artist)}</span>
+								)}
 							</div>
 							{song.keptUntil === null ? (
 								<span className="text-muted-foreground text-xs">The file is gone</span>

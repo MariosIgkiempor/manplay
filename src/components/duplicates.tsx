@@ -19,7 +19,6 @@ import {
 } from "#/components/problem-panel.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
-
 import { PanelBarTitle } from "#/context/panel-bar.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import {
@@ -46,6 +45,7 @@ import {
 import { formatBytes } from "#/lib/format.ts";
 import { baseName, relSegments } from "#/lib/fs-path.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
+import { listNames } from "#/lib/names.ts";
 import { FILE_MANAGER, TRASH } from "#/lib/platform.ts";
 import {
 	useAudit,
@@ -212,10 +212,10 @@ function GroupCard({
 					</span>
 				) : group.kind === "sameSource" ? (
 					<span data-hint={SAME_SOURCE_HINT}>
-						{[first?.artist, "Imported twice"].filter(Boolean).join(" · ")}
+						{[listNames(first?.artist ?? ""), "Imported twice"].filter(Boolean).join(" · ")}
 					</span>
 				) : (
-					first?.artist
+					listNames(first?.artist ?? "")
 				)
 			}
 			action={
@@ -427,7 +427,7 @@ function TrashReview({
 			{plan.groups.map(({ group, keep, trash }) => (
 				<DiffGroup
 					key={group.key}
-					title={[keep.title || "Untitled", keep.artist].filter(Boolean).join(", ")}
+					title={[keep.title || "Untitled", listNames(keep.artist)].filter(Boolean).join(", ")}
 				>
 					{[keep, ...trash].map((t) => {
 						const side: DiffSide = t.path === keep.path ? "keep" : "remove";
@@ -562,7 +562,7 @@ function CarryList({ items }: { items: readonly CarryCandidate[] }) {
 					<li key={c.oldFp} className={cn(PROBLEM_ROW, "flex-col items-stretch gap-2")}>
 						<ProblemText
 							name={c.title}
-							where={c.artist || baseName(c.path)}
+							where={listNames(c.artist) || baseName(c.path)}
 							hint={c.oldPath ? `${c.oldPath} → ${c.path}` : c.path}
 							notes={[
 								{
