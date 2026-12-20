@@ -26,7 +26,7 @@ function padMenu(cue: Cue, slot: number, a: PadActions, rename: () => void): Men
 		{ label: "Move to playhead", icon: <Crosshair />, onSelect: () => a.onSet(slot) },
 		{ label: "Rename", icon: <PencilLine />, onSelect: rename },
 		{
-			label: "Colour",
+			label: "Color",
 			icon: <Palette />,
 			items: CUE_COLORS.map((c) => ({
 				label: c.name,

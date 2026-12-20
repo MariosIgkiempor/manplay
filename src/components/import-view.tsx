@@ -197,7 +197,7 @@ function Summary({ scan, report }: { scan: ImportScan; report: ImportReport | nu
 		<div className={cn(PAGE_SIDES, "space-y-1 border-hairline border-b py-2 text-sm")}>
 			{report && (
 				<p className="font-medium text-primary">
-					Imported {report.imported} track{report.imported === 1 ? "" : "s"}
+					Imported {report.imported} song{report.imported === 1 ? "" : "s"}
 					{report.images > 0 && ` and ${report.images} image${report.images === 1 ? "" : "s"}`}.
 				</p>
 			)}

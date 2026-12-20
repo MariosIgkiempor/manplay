@@ -51,7 +51,7 @@ import {
 	usbReset,
 	usbReveal,
 } from "#/lib/api.ts";
-import { formatBytes } from "#/lib/format.ts";
+import { formatBytes, stampedDay } from "#/lib/format.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { DRIVES_HAVE_TRASH, FILE_MANAGER } from "#/lib/platform.ts";
@@ -834,7 +834,7 @@ function BackupsRow({ drive }: { drive: UsbDrive }) {
 					None yet <MoreInfo hint="Each export keeps a copy of the library it replaces." />
 				</>
 			) : (
-				`${plural(b.count, "copy", "copies")}, ${formatBytes(b.bytes)}, newest ${b.latest?.slice(0, 10)}`
+				`${plural(b.count, "copy", "copies")}, ${formatBytes(b.bytes)}, newest ${b.latest === null ? "unknown" : stampedDay(b.latest)}`
 			);
 	}
 	const older = (b?.count ?? 0) - 1;

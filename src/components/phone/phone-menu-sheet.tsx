@@ -115,7 +115,7 @@ function TagChips({ tracks }: { tracks: readonly Track[] }) {
 							onChange={(e) => setName(e.target.value)}
 							onBlur={() => name.trim() === "" && setNaming(false)}
 							aria-label="New tag"
-							placeholder="Name (a/b nests)"
+							placeholder="Name"
 							className="h-9 rounded-full"
 						/>
 						<Button type="submit" size="sm" className="h-9 rounded-full">

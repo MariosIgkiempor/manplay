@@ -54,7 +54,7 @@ export const CHAPTERS: readonly Chapter[] = [
 	},
 	{
 		id: "analyse",
-		title: "Analyse",
+		title: "Analyze",
 		purpose: "BPM, key, beat grid and waveform, on this computer.",
 	},
 	{ id: "grid", title: "Fix the grid", purpose: "Beat 1 on the kick, cues on the drop." },

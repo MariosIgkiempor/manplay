@@ -358,7 +358,7 @@ function TrackRow({
 	const keys = picked && p.selected.size > 1 ? [...p.selected] : [key];
 	return (
 		<RowMenu
-			label={keys.length > 1 ? `${keys.length} tracks` : track.title}
+			label={keys.length > 1 ? `${keys.length} songs` : track.title}
 			items={[
 				{ label: "Play", icon: <Play />, onSelect: () => p.playback.onToggle(track) },
 				isNew && {
@@ -462,7 +462,7 @@ function ImportReleaseButton({ keys, p }: { keys: readonly string[]; p: ReleaseP
 				e.stopPropagation();
 				p.onImport(keys);
 			}}
-			data-hint={`Import the ${keys.length} new ${keys.length === 1 ? "track" : "tracks"} of this release`}
+			data-hint={`Import the ${keys.length} new ${keys.length === 1 ? "song" : "songs"} of this release`}
 			className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-primary text-xs opacity-0 outline-none transition-opacity hover:bg-primary/10 focus-visible:opacity-100 disabled:hidden group-hover/row:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-3.5"
 		>
 			<Plus /> Import
@@ -497,7 +497,7 @@ function Expand({ open, onToggle }: { open: boolean; onToggle: () => void }) {
 	return (
 		<button
 			type="button"
-			aria-label={open ? "Hide tracks" : "Show tracks"}
+			aria-label={open ? "Hide songs" : "Show songs"}
 			aria-expanded={open}
 			onClick={(e) => {
 				e.stopPropagation();
@@ -518,7 +518,7 @@ function releaseMenu(
 ): MenuEntry[] {
 	return [
 		fresh.length > 0 && {
-			label: `Import ${fresh.length} new ${fresh.length === 1 ? "track" : "tracks"}`,
+			label: `Import ${fresh.length} new ${fresh.length === 1 ? "song" : "songs"}`,
 			icon: <Plus />,
 			disabled: p.busy,
 			onSelect: () => p.onImport(fresh),
@@ -568,7 +568,7 @@ export function ReleaseRows(p: ReleaseProps) {
 					<Check
 						checked={all}
 						some={picked > 0}
-						label={`Pick every track of ${edit.album || "this release"}`}
+						label={`Pick every song of ${edit.album || "this release"}`}
 						onChange={pickAll}
 					/>
 					{single ? (

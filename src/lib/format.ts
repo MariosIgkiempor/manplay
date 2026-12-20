@@ -69,6 +69,13 @@ export function timeInDay(unixSeconds: number, nowMs: number = Date.now()): stri
 	});
 }
 
+/** The day of a folder named for when it was made ("2026-11-15-221530"), as a date to read. */
+export function stampedDay(stamp: string): string {
+	return new Date(`${stamp.slice(0, 10)}T00:00`).toLocaleDateString(undefined, {
+		dateStyle: "medium",
+	});
+}
+
 /** m:ss for a duration in seconds. */
 export function clock(seconds: number): string {
 	if (!Number.isFinite(seconds) || seconds < 0) {

@@ -129,7 +129,7 @@ function PickRow({
 					</span>
 				</span>
 				<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-					{count === undefined ? "…" : plural(count, "track")}
+					{count === undefined ? "…" : plural(count, "song")}
 				</span>
 			</label>
 			<Button

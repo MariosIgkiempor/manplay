@@ -108,7 +108,7 @@ function PlaylistPicker({
 					<CheckRow
 						key={p.id}
 						label={p.name}
-						detail={plural(p.trackCount, "track")}
+						detail={plural(p.trackCount, "song")}
 						note={noteFor(p.name)}
 						icon={<ListMusic className="size-4" />}
 						state={on.has(p.id) ? "on" : "off"}
@@ -204,7 +204,7 @@ export function HeldPlaylists({
 										<span className="shrink-0 text-destructive text-xs">Removed on export</span>
 									)}
 									<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-										{plural(p.tracks.length, "track")}
+										{plural(p.tracks.length, "song")}
 									</span>
 								</summary>
 								<ol className="max-h-64 space-y-0.5 overflow-y-auto pr-3 pb-3 pl-9 text-muted-foreground text-xs">

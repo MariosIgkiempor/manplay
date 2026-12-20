@@ -49,15 +49,15 @@ const ANALYSIS_LABELS: Readonly<Record<string, string>> = {
 	grid_bpm: "Beat grid BPM",
 	first_beat: "First beat",
 	bar_offset: "Bar start",
-	duration: "Length analysed",
+	duration: "Length analyzed",
 	version: "Analysis version",
 };
 
 /** The yes-or-no analysis fields, as what turning each on or off means. */
 const ANALYSIS_FLAGS: Readonly<Record<string, readonly [on: string, off: string]>> = {
-	bpm_hand: ["Set the BPM by hand", "BPM back to the analysed one"],
-	key_hand: ["Set the key by hand", "Key back to the analysed one"],
-	grid_hand: ["Set the beat grid by hand", "Beat grid back to the analysed one"],
+	bpm_hand: ["Set the BPM by hand", "BPM back to the analyzed one"],
+	key_hand: ["Set the key by hand", "Key back to the analyzed one"],
+	grid_hand: ["Set the beat grid by hand", "Beat grid back to the analyzed one"],
 	bpm_edited: ["Edited the BPM", "BPM no longer edited"],
 	key_edited: ["Edited the key", "Key no longer edited"],
 	grid_edited: ["Edited the beat grid", "Beat grid no longer edited"],
@@ -100,7 +100,7 @@ function describeCues(entry: EditHistoryEntry): EditDescription {
 	}
 	const words = (cues: CueValue[]) => cues.map(cueWords).join(", ");
 	if (words(now) === words(before)) {
-		return said(`Changed the colour of ${which}`, "change");
+		return said(`Changed the color of ${which}`, "change");
 	}
 	return {
 		label: letter ? `Hot cue ${letter}` : startOnly ? "Start cue" : "Memory cues",
