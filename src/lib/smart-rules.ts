@@ -1,37 +1,39 @@
-import type { AddedRule, SmartRules } from "#/lib/api.ts";
+import type { AddedRule, RuleRow, SmartRules } from "#/lib/api.ts";
+import {
+	asks,
+	type EmptyField,
+	FIELDS,
+	type FieldId,
+	type NamesField,
+	placeOf,
+	type TagMatch,
+	type TagsRow,
+} from "#/lib/filter-rules.ts";
 import { type TagReach, tagLeaf } from "#/lib/tag-tree.ts";
 
-export const EMPTY_RULES: SmartRules = {
-	allTags: [],
-	anyTags: [],
-	noneTags: [],
-	tagOnly: [],
-	added: null,
-	bpmMin: null,
-	bpmMax: null,
-};
+export const EMPTY_RULES: SmartRules = { match: "all", rows: [] };
 
+/** Whether any row asks something of a song. */
 export function hasRules(r: SmartRules): boolean {
-	return (
-		r.allTags.length + r.anyTags.length + r.noneTags.length > 0 ||
-		r.added !== null ||
-		r.bpmMin !== null ||
-		r.bpmMax !== null
+	return r.rows.some(asks);
+}
+
+/** The value with its objects' keys in order and a tag row's `tagOnly` as a set. */
+function canonical(value: unknown): unknown {
+	if (Array.isArray(value)) {
+		return value.map(canonical);
+	}
+	if (value === null || typeof value !== "object") {
+		return value;
+	}
+	const entries = Object.entries(value).map(([k, v]): [string, unknown] =>
+		k === "tagOnly" && Array.isArray(v) ? [k, [...v].sort()] : [k, canonical(v)],
 	);
+	return Object.fromEntries(entries.sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 export function sameRules(a: SmartRules, b: SmartRules): boolean {
-	const key = (r: SmartRules) =>
-		JSON.stringify([
-			r.allTags,
-			r.anyTags,
-			r.noneTags,
-			r.tagOnly.map((t) => t.toLowerCase()).sort(),
-			r.added && Object.entries(r.added).sort(),
-			r.bpmMin,
-			r.bpmMax,
-		]);
-	return key(a) === key(b);
+	return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 }
 
 /**
@@ -47,58 +49,47 @@ export function ruleTagLabel(name: string): string {
 	return isUnknownTag(name) ? "Unknown tag" : tagLeaf(name);
 }
 
-/** How far a rule's tag entry reaches: the tag alone, or the tags below it too. */
-export function tagReachIn(r: SmartRules, tag: string): TagReach {
-	const t = tag.toLowerCase();
-	return r.tagOnly.some((x) => x.toLowerCase() === t) ? "tagOnly" : "withSubtags";
+/** How far a row's tag entry reaches: the tag alone, or the tags below it too. */
+export function tagReachIn(row: TagsRow, tag: string): TagReach {
+	return row.tagOnly.includes(tag) ? "tagOnly" : "withSubtags";
 }
 
-/** The rules with `tag` reaching only itself, or the tags below it too. */
-export function setTagReach(r: SmartRules, tag: string, reach: TagReach): SmartRules {
-	const t = tag.toLowerCase();
-	const rest = r.tagOnly.filter((x) => x.toLowerCase() !== t);
-	return { ...r, tagOnly: reach === "tagOnly" ? [...rest, tag] : rest };
+/** The row with its tag entry `tag` reaching only itself, or the tags below it too. */
+export function setTagReach(row: TagsRow, tag: string, reach: TagReach): TagsRow {
+	const rest = row.tagOnly.filter((x) => x !== tag);
+	return { ...row, tagOnly: reach === "tagOnly" ? [...rest, tag] : rest };
 }
 
 /** A rule tag's label, saying when it leaves out the tags below it. */
-function ruleTagWords(r: SmartRules, tag: string): string {
+function tagWords(tag: string, reach: TagReach): string {
 	const label = ruleTagLabel(tag);
-	return tagReachIn(r, tag) === "tagOnly" ? `${label} (no subtags)` : label;
+	return reach === "tagOnly" ? `${label} (no subtags)` : label;
 }
 
-/** A name from the rules: the ALL tags' last levels joined with "+", then the ANY ones. */
+/**
+ * A name from the rules' tag rows, in their order: each tag of an "all of" row, then one "a or
+ * b" for an "any of" row, joined with "+". Rows of tags a song must not have name nothing.
+ */
 export function autoName(r: SmartRules): string {
-	const all = r.allTags.map((t) => ruleTagWords(r, t));
-	const any = r.anyTags.map((t) => ruleTagWords(r, t));
-	const parts = [...all, ...(any.length > 0 ? [any.join(" or ")] : [])];
+	const parts = r.rows.flatMap((row) => {
+		if (row.kind !== "tags" || row.match === "none" || row.tags.length === 0) {
+			return [];
+		}
+		const words = row.tags.map((t) => tagWords(t, tagReachIn(row, t)));
+		return row.match === "all" ? words : [words.join(" or ")];
+	});
 	return parts.length > 0 ? parts.join(" + ") : "New smart playlist";
 }
 
-export type AddedKind = "any" | AddedRule["kind"];
-
-export function addedKind(rule: AddedRule | null): AddedKind {
-	return rule?.kind ?? "any";
-}
-
-/** Unix seconds of the start of today, in local time. */
-function today(now: Date): number {
-	return Math.floor(new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000);
-}
-
-/** Switches the date rule's kind, keeping a date when going between "after" and "before". */
-export function withAddedKind(
-	rule: AddedRule | null,
-	kind: AddedKind,
-	now: Date = new Date(),
-): AddedRule | null {
-	if (kind === "any") {
-		return null;
-	}
-	if (kind === "within") {
-		return rule?.kind === "within" ? rule : { kind, amount: 30, unit: "days" };
-	}
-	const date = rule && rule.kind !== "within" ? rule.date : today(now) - 30 * 86_400;
-	return { kind, date };
+/** Takes `tag` out of every tag row. */
+export function removeTag(r: SmartRules, tag: string): SmartRules {
+	const drop = (names: readonly string[]) => names.filter((x) => x !== tag);
+	return {
+		...r,
+		rows: r.rows.map((row) =>
+			row.kind === "tags" ? { ...row, tags: drop(row.tags), tagOnly: drop(row.tagOnly) } : row,
+		),
+	};
 }
 
 /** `YYYY-MM-DD` for a date input, in local time. */
@@ -125,29 +116,10 @@ export function listWords(words: readonly string[], conj: "and" | "or"): string 
 	return `${words.slice(0, -1).join(", ")} ${conj} ${words[words.length - 1]}`;
 }
 
-function bpmWords(min: number | null, max: number | null): string | null {
-	if (min !== null && max !== null) {
-		return min === max ? `at ${min} BPM` : `at ${min}–${max} BPM`;
-	}
-	if (min !== null) {
-		return `at ${min} BPM or faster`;
-	}
-	return max === null ? null : `at ${max} BPM or slower`;
-}
-
-function addedWords(rule: AddedRule | null, formatDate: (unix: number) => string): string | null {
-	if (rule === null) {
-		return null;
-	}
-	if (rule.kind === "within") {
-		const unit = rule.amount === 1 ? rule.unit.slice(0, -1) : rule.unit;
-		return rule.amount === 1
-			? `added in the last ${unit}`
-			: `added in the last ${rule.amount} ${unit}`;
-	}
-	return rule.kind === "after"
-		? `added on or after ${formatDate(rule.date)}`
-		: `added before ${formatDate(rule.date)}`;
+/** How dates and keys read in the sentence: the user's own notation for keys. */
+export interface Wording {
+	date: (unix: number) => string;
+	key: (key: string) => string;
 }
 
 const shortDate = (unix: number) =>
@@ -157,107 +129,124 @@ const shortDate = (unix: number) =>
 		year: "numeric",
 	});
 
-/** Which group a tag is in: songs must have all, at least one, or none of the group's tags. */
-export type TagRole = "all" | "any" | "none";
+export const PLAIN_WORDING: Wording = { date: shortDate, key: (key) => key };
 
-export const ROLE_FIELD = { all: "allTags", any: "anyTags", none: "noneTags" } as const;
-
-/** The group a tag is in, ignoring case; null when it is in none. */
-export function roleOf(r: SmartRules, tag: string): TagRole | null {
-	const t = tag.toLowerCase();
-	const roles: TagRole[] = ["all", "any", "none"];
-	return roles.find((role) => r[ROLE_FIELD[role]].some((x) => x.toLowerCase() === t)) ?? null;
+function rangeWords(
+	min: number | null,
+	max: number | null,
+	words: { at: string; unit: string; up: string; down: string },
+): string {
+	const { at, unit, up, down } = words;
+	if (min !== null && max !== null) {
+		return min === max ? `${at} ${min}${unit}` : `${at} ${min}–${max}${unit}`;
+	}
+	return min !== null ? `${at} ${min}${unit} ${up}` : `${at} ${max}${unit} ${down}`;
 }
 
-/** Puts a tag in one group, taking it out of the others (a tag cannot be both in and out). */
-export function placeTag(r: SmartRules, tag: string, role: TagRole): SmartRules {
-	const t = tag.toLowerCase();
-	const drop = (names: readonly string[]) => names.filter((x) => x.toLowerCase() !== t);
-	const next = {
-		...r,
-		allTags: drop(r.allTags),
-		anyTags: drop(r.anyTags),
-		noneTags: drop(r.noneTags),
-	};
-	next[ROLE_FIELD[role]] = [...next[ROLE_FIELD[role]], tag];
-	return next;
+const RANGE_WORDS = {
+	bpm: { at: "at", unit: " BPM", up: "or faster", down: "or slower" },
+	year: { at: "from", unit: "", up: "or later", down: "or earlier" },
+} as const;
+
+function addedWords(rule: AddedRule, wording: Wording): string {
+	if (rule.kind === "within") {
+		const unit = rule.amount === 1 ? rule.unit.slice(0, -1) : rule.unit;
+		return rule.amount === 1
+			? `added in the last ${unit}`
+			: `added in the last ${rule.amount} ${unit}`;
+	}
+	return rule.kind === "after"
+		? `added on or after ${wording.date(rule.date)}`
+		: `added before ${wording.date(rule.date)}`;
 }
 
-export function removeTag(r: SmartRules, tag: string): SmartRules {
-	const drop = (names: readonly string[]) => names.filter((x) => x !== tag);
-	return {
-		...r,
-		allTags: drop(r.allTags),
-		anyTags: drop(r.anyTags),
-		noneTags: drop(r.noneTags),
-		tagOnly: drop(r.tagOnly),
-	};
-}
+/** What a names row says before its names: has them, or has none of them. */
+const NAMES_WORDS: Record<NamesField, { has: string; not: string }> = {
+	artist: { has: "by", not: "not by" },
+	album: { has: "from the album", not: "not from the album" },
+	genre: { has: "in the genre", not: "not in the genre" },
+	key: { has: "in the key", not: "not in the key" },
+};
 
-/** A filter on something other than tags. */
-export type FilterKind = "added" | "bpm";
+/** What an empty row says: the field missing, or set. */
+const EMPTY_WORDS: Record<EmptyField, { empty: string; set: string }> = {
+	tags: { empty: "with no tags", set: "with tags" },
+	genre: { empty: "with no genre", set: "with a genre" },
+	key: { empty: "with no key", set: "with a key" },
+	bpm: { empty: "with no BPM", set: "with a BPM" },
+	year: { empty: "with no year", set: "with a year" },
+	analysis: { empty: "not analyzed", set: "analyzed" },
+};
 
-/**
- * Filters on data that only this device has. The rules are shared, but each device counts them
- * over its own data, so the same playlist can list different songs elsewhere. "Added" is when
- * the song reached this device; tags and tempo are shared.
- */
-export const DEVICE_ONLY_FILTERS: Record<FilterKind, boolean> = { added: true, bpm: false };
-
-/** A piece of the rule sentence: plain words, a tag in its group's colours, or a filter. */
+/** A piece of the rule sentence: plain words, a tag in its row's colours, or a row's words. */
 export type Part =
 	| { text: string }
-	| { tag: string; role: TagRole; reach: TagReach }
-	| { filter: FilterKind; text: string };
+	| { tag: string; match: TagMatch; reach: TagReach }
+	| { field: FieldId; text: string; deviceOnly: boolean };
 
-function tagParts(r: SmartRules, role: TagRole, conj: "and" | "or"): Part[] {
-	const names = r[ROLE_FIELD[role]];
-	return names.flatMap((tag, i) => {
-		const sep = i === 0 ? [] : [{ text: i === names.length - 1 ? ` ${conj} ` : ", " }];
-		return [...sep, { tag, role, reach: tagReachIn(r, tag) }];
+function tagParts(row: TagsRow): Part[] {
+	const conj = row.match === "all" ? " and " : " or ";
+	return row.tags.flatMap((tag, i) => {
+		const sep = i === 0 ? [] : [{ text: i === row.tags.length - 1 ? conj : ", " }];
+		return [...sep, { tag, match: row.match, reach: tagReachIn(row, tag) }];
 	});
 }
 
-/** The rules read back as one sentence, in pieces so tags can be drawn as chips. */
-export function describeParts(
-	r: SmartRules,
-	formatDate: (unix: number) => string = shortDate,
-): Part[] {
-	const segments: Part[][] = [];
-	if (r.allTags.length > 0 || r.anyTags.length > 0) {
-		const seg: Part[] = [{ text: "tagged " }, ...tagParts(r, "all", "and")];
-		if (r.anyTags.length > 0) {
-			seg.push({ text: r.allTags.length > 0 ? " and at least one of " : "" });
-			seg.push(...tagParts(r, "any", "or"));
+function rowText(row: Exclude<RuleRow, TagsRow>, wording: Wording): string {
+	switch (row.kind) {
+		case "names": {
+			const names = row.field === "key" ? row.names.map(wording.key) : row.names;
+			const lead = NAMES_WORDS[row.field];
+			return `${row.not ? lead.not : lead.has} ${listWords(names, "or")}`;
 		}
-		segments.push(seg);
+		case "range":
+			return rangeWords(row.min, row.max, RANGE_WORDS[row.field]);
+		case "added":
+			return addedWords(row.when, wording);
+		case "empty":
+			return EMPTY_WORDS[row.field][row.empty ? "empty" : "set"];
 	}
-	if (r.noneTags.length > 0) {
-		segments.push([{ text: "not tagged " }, ...tagParts(r, "none", "or")]);
+}
+
+/** One row in words, as the sentence and a search chip read it; nothing for a row that asks nothing. */
+export function rowParts(row: RuleRow, wording: Wording = PLAIN_WORDING): Part[] {
+	if (!asks(row)) {
+		return [];
 	}
-	const added = addedWords(r.added, formatDate);
-	if (added) {
-		segments.push([{ filter: "added", text: added }]);
+	if (row.kind === "tags") {
+		return [{ text: row.match === "none" ? "not tagged " : "tagged " }, ...tagParts(row)];
 	}
-	const bpm = bpmWords(r.bpmMin, r.bpmMax);
-	if (bpm) {
-		segments.push([{ filter: "bpm", text: bpm }]);
-	}
-	if (segments.length === 0) {
+	const field = placeOf(row).field;
+	return [{ field, text: rowText(row, wording), deviceOnly: FIELDS[field].deviceOnly }];
+}
+
+/** Segments of a sentence joined as `match` joins its rows, after "Songs". */
+export function sentenceParts(match: SmartRules["match"], segments: readonly Part[][]): Part[] {
+	const asking = segments.filter((seg) => seg.length > 0);
+	if (asking.length === 0) {
 		return [{ text: "Every song in the library" }];
 	}
+	const joiner = match === "all" ? ", " : ", or ";
 	return [
 		{ text: "Songs " },
-		...segments.flatMap((seg, i) => (i === 0 ? seg : [{ text: ", " }, ...seg])),
-	].filter((p) => !("text" in p) || "filter" in p || p.text !== "");
+		...asking.flatMap((seg, i) => (i === 0 ? seg : [{ text: joiner }, ...seg])),
+	];
+}
+
+/** The rules read back as one sentence, in pieces so tags can be drawn as chips. */
+export function describeParts(r: SmartRules, wording: Wording = PLAIN_WORDING): Part[] {
+	return sentenceParts(
+		r.match,
+		r.rows.map((row) => rowParts(row, wording)),
+	);
+}
+
+/** The words of parts, tags by their last level. */
+export function partsText(parts: readonly Part[]): string {
+	return parts.map((p) => ("tag" in p ? tagWords(p.tag, p.reach) : p.text)).join("");
 }
 
 /** The rules as one plain sentence, for the list of smart playlists. */
-export function describeRules(
-	r: SmartRules,
-	formatDate: (unix: number) => string = shortDate,
-): string {
-	return describeParts(r, formatDate)
-		.map((p) => ("tag" in p ? ruleTagWords(r, p.tag) : p.text))
-		.join("");
+export function describeRules(r: SmartRules, wording: Wording = PLAIN_WORDING): string {
+	return partsText(describeParts(r, wording));
 }

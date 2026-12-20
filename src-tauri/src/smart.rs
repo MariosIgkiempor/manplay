@@ -1,8 +1,11 @@
-//! Smart playlists: rules over tags, when a song was added and its tempo, worked out into songs
-//! at export time. They never become library playlists. Stored (and shared) rules name tags by
-//! uid; everything else in the app, the editor included, sees tag names (see `db.rs`).
+//! Smart playlists: rules over a song's tags, names, tempo, year and when it was added, worked
+//! out into songs at export time. They never become library playlists. Stored (and shared) rules
+//! name tags by uid; everything else in the app, the editor included, sees tag names (see
+//! `db.rs`). Search builds the same rules in the frontend (`src/lib/filter-rules.ts`); both
+//! matchers run `src/lib/filter-cases.json`.
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::db::Track;
 
@@ -47,28 +50,296 @@ impl Added {
     }
 }
 
-/// What a song needs to be in the playlist. Every part that is set must hold; empty parts are
-/// ignored. A tag includes the tags below it, as tag playlists do, unless it is in `tag_only`.
+/// How the rows of a rule set combine: a song needs every row, or one.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Join {
+    #[default]
+    All,
+    Any,
+}
+
+/// How many of a tag row's tags a song needs.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Of {
+    All,
+    Any,
+    None,
+}
+
+/// A field a song holds names in.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum NameField {
+    Artist,
+    Album,
+    Genre,
+    /// In rekordbox spelling (`Am`, `F#m`), as stored.
+    Key,
+}
+
+/// A field with a number, for ranges.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum NumField {
+    Bpm,
+    /// The first four digits of the `year` tag field.
+    Year,
+}
+
+/// A field a song can lack.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum EmptyField {
+    Tags,
+    Genre,
+    Key,
+    Bpm,
+    Year,
+    /// Empty when the song has not been analyzed.
+    Analysis,
+}
+
+/// One test on a song.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum Row {
+    /// The song has all, any or none of `tags`. A tag reaches the tags below it, as tag
+    /// playlists do, unless it is also in `tag_only`.
+    Tags {
+        #[serde(rename = "match")]
+        of: Of,
+        tags: Vec<String>,
+        #[serde(rename = "tagOnly", default)]
+        tag_only: Vec<String>,
+    },
+    /// The song holds one of `names` in `field`, ignoring case; with `not`, holds none of them
+    /// (a song with no value passes).
+    Names {
+        field: NameField,
+        names: Vec<String>,
+        #[serde(default)]
+        not: bool,
+    },
+    /// The song's value is within `min..=max`; a song without one never passes.
+    Range {
+        field: NumField,
+        min: Option<f64>,
+        max: Option<f64>,
+    },
+    Added {
+        when: Added,
+    },
+    /// The song lacks the field (`empty`), or has it.
+    Empty {
+        field: EmptyField,
+        empty: bool,
+    },
+}
+
+/// What a song needs to be in the playlist: its rows, in the user's order, joined by `join`.
+/// A row with nothing filled in asks nothing and is left out; rules with no row that asks
+/// anything pick every song.
+///
+/// Read from JSON in either form: with `rows`, or the fixed groups stored before rows
+/// (`allTags`, `anyTags`, `noneTags`, `tagOnly`, `added`, `bpmMin`, `bpmMax`), which read as rows
+/// in that order joined by all. Always written with `rows`.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(try_from = "Value")]
 pub struct Rules {
-    /// Has every one of these.
-    pub all_tags: Vec<String>,
-    /// Has at least one of these.
-    pub any_tags: Vec<String>,
-    /// Has none of these.
-    pub none_tags: Vec<String>,
-    /// Entries of the groups above that stand for the tag alone, leaving out the tags below it.
-    /// Builds that predate it ignore it and reach the tags below.
-    pub tag_only: Vec<String>,
-    pub added: Option<Added>,
-    pub bpm_min: Option<f64>,
-    pub bpm_max: Option<f64>,
+    #[serde(rename = "match")]
+    pub join: Join,
+    pub rows: Vec<Row>,
+}
+
+/// Rules with rows, as written.
+#[derive(Deserialize)]
+struct WithRows {
+    #[serde(rename = "match", default)]
+    join: Join,
+    rows: Vec<Row>,
+}
+
+/// Rules as stored before rows.
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct FixedGroups {
+    all_tags: Vec<String>,
+    any_tags: Vec<String>,
+    none_tags: Vec<String>,
+    /// Entries of the groups above that stand for the tag alone.
+    tag_only: Vec<String>,
+    added: Option<Added>,
+    bpm_min: Option<f64>,
+    bpm_max: Option<f64>,
+}
+
+impl From<FixedGroups> for Rules {
+    fn from(old: FixedGroups) -> Self {
+        let mut rows = Vec::new();
+        for (of, tags) in [
+            (Of::All, old.all_tags),
+            (Of::Any, old.any_tags),
+            (Of::None, old.none_tags),
+        ] {
+            if tags.is_empty() {
+                continue;
+            }
+            let tag_only = old
+                .tag_only
+                .iter()
+                .filter(|t| tags.contains(t))
+                .cloned()
+                .collect();
+            rows.push(Row::Tags { of, tags, tag_only });
+        }
+        if let Some(when) = old.added {
+            rows.push(Row::Added { when });
+        }
+        if old.bpm_min.is_some() || old.bpm_max.is_some() {
+            rows.push(Row::Range {
+                field: NumField::Bpm,
+                min: old.bpm_min,
+                max: old.bpm_max,
+            });
+        }
+        Self {
+            join: Join::All,
+            rows,
+        }
+    }
+}
+
+impl TryFrom<Value> for Rules {
+    type Error = serde_json::Error;
+
+    fn try_from(value: Value) -> Result<Self, Self::Error> {
+        if value.get("rows").is_some() {
+            let WithRows { join, rows } = serde_json::from_value(value)?;
+            Ok(Self { join, rows })
+        } else {
+            serde_json::from_value::<FixedGroups>(value).map(Self::from)
+        }
+    }
+}
+
+impl Row {
+    /// Whether the row asks anything of a song.
+    fn asks(&self) -> bool {
+        match self {
+            Self::Tags { tags, .. } => !tags.is_empty(),
+            Self::Names { names, .. } => !names.is_empty(),
+            Self::Range { min, max, .. } => min.is_some() || max.is_some(),
+            Self::Added { .. } | Self::Empty { .. } => true,
+        }
+    }
+
+    fn passes(&self, track: &Track, now: i64) -> bool {
+        match self {
+            Self::Tags { of, tags, tag_only } => {
+                let has = |wanted: &String| {
+                    let reach = if tag_only.contains(wanted) {
+                        Reach::TagOnly
+                    } else {
+                        Reach::WithSubtags
+                    };
+                    track.tags.iter().any(|t| within(t, wanted, reach))
+                };
+                match of {
+                    Of::All => tags.iter().all(has),
+                    Of::Any => tags.iter().any(has),
+                    Of::None => !tags.iter().any(has),
+                }
+            }
+            Self::Names { field, names, not } => {
+                let held = names_of(track, *field);
+                let hit = names.iter().any(|n| {
+                    let n = n.trim().to_lowercase();
+                    held.iter().any(|h| h.to_lowercase() == n)
+                });
+                hit != *not
+            }
+            Self::Range { field, min, max } => number_of(track, *field)
+                .is_some_and(|v| min.is_none_or(|m| v >= m) && max.is_none_or(|m| v <= m)),
+            Self::Added { when } => {
+                let (from, until) = when.window(now);
+                (from..until).contains(&track.added_at)
+            }
+            Self::Empty { field, empty } => lacks(track, *field) == *empty,
+        }
+    }
+}
+
+/// A tag field's value, trimmed; `None` when unset or empty.
+fn tag_field<'a>(track: &'a Track, id: &str) -> Option<&'a str> {
+    track
+        .fields
+        .get(id)
+        .map(|v| v.trim())
+        .filter(|v| !v.is_empty())
+}
+
+/// The names a song holds in a field: split for list fields (`A; B`), none when unset.
+fn names_of(track: &Track, field: NameField) -> Vec<String> {
+    let one = |v: &str| -> Vec<String> {
+        let v = v.trim();
+        if v.is_empty() {
+            Vec::new()
+        } else {
+            vec![v.to_owned()]
+        }
+    };
+    match field {
+        NameField::Artist => crate::tags::split_names(&track.artist),
+        NameField::Genre => {
+            tag_field(track, "genre").map_or_else(Vec::new, crate::tags::split_names)
+        }
+        NameField::Album => one(&track.album),
+        NameField::Key => track.key.as_deref().map_or_else(Vec::new, one),
+    }
+}
+
+/// A song's number in a field, if it has one.
+fn number_of(track: &Track, field: NumField) -> Option<f64> {
+    match field {
+        NumField::Bpm => track.bpm,
+        NumField::Year => year_of(track).map(f64::from),
+    }
+}
+
+/// The year a song's `year` field starts with (`2019` of `2019-05-01`).
+fn year_of(track: &Track) -> Option<u16> {
+    let digits = tag_field(track, "year")?.get(..4)?;
+    if digits.bytes().all(|b| b.is_ascii_digit()) {
+        digits.parse().ok()
+    } else {
+        None
+    }
+}
+
+fn lacks(track: &Track, field: EmptyField) -> bool {
+    match field {
+        EmptyField::Tags => track.tags.is_empty(),
+        EmptyField::Genre => tag_field(track, "genre").is_none(),
+        EmptyField::Key => names_of(track, NameField::Key).is_empty(),
+        EmptyField::Bpm => track.bpm.is_none(),
+        EmptyField::Year => tag_field(track, "year").is_none(),
+        EmptyField::Analysis => !track.analyzed,
+    }
 }
 
 impl Rules {
+    /// Every tag entry of the tag rows, in order.
+    pub fn tags(&self) -> impl Iterator<Item = &String> {
+        self.rows.iter().flat_map(|row| match row {
+            Row::Tags { tags, .. } => tags.as_slice(),
+            _ => &[],
+        })
+    }
+
     /// The same rules with every tag entry replaced by `f(entry)`; entries that end up equal
-    /// within a group are kept once.
+    /// within a row are kept once.
     pub fn map_tags(&self, mut f: impl FnMut(&str) -> String) -> Self {
         let mut map = |names: &[String]| {
             let mut out: Vec<String> = Vec::new();
@@ -80,47 +351,57 @@ impl Rules {
             }
             out
         };
-        let all_tags = map(&self.all_tags);
-        let any_tags = map(&self.any_tags);
-        let none_tags = map(&self.none_tags);
-        let tag_only = map(&self.tag_only);
-        Self {
-            all_tags,
-            any_tags,
-            none_tags,
-            tag_only,
-            ..self.clone()
-        }
+        self.with_tag_rows(|tags, tag_only| (map(tags), map(tag_only)))
     }
-}
 
-impl Rules {
-    /// The same rules without any entry equal to `tag`.
+    /// The same rules without any tag entry equal to `tag`. A row left with no tags stays, and
+    /// asks nothing.
     pub fn without_tag(&self, tag: &str) -> Self {
         let keep = |names: &[String]| names.iter().filter(|n| *n != tag).cloned().collect();
-        Self {
-            all_tags: keep(&self.all_tags),
-            any_tags: keep(&self.any_tags),
-            none_tags: keep(&self.none_tags),
-            tag_only: keep(&self.tag_only),
-            ..self.clone()
-        }
+        self.with_tag_rows(|tags, tag_only| (keep(tags), keep(tag_only)))
     }
 
-    /// How far a group's entry reaches.
-    fn reach_of(&self, entry: &str) -> Reach {
-        if self.tag_only.iter().any(|t| t == entry) {
-            Reach::TagOnly
-        } else {
-            Reach::WithSubtags
+    /// The same rules with each tag row's `tags` and `tag_only` replaced by `f` of them.
+    fn with_tag_rows(
+        &self,
+        mut f: impl FnMut(&[String], &[String]) -> (Vec<String>, Vec<String>),
+    ) -> Self {
+        let rows = self
+            .rows
+            .iter()
+            .map(|row| match row {
+                Row::Tags { of, tags, tag_only } => {
+                    let (tags, tag_only) = f(tags, tag_only);
+                    Row::Tags {
+                        of: *of,
+                        tags,
+                        tag_only,
+                    }
+                }
+                other => other.clone(),
+            })
+            .collect();
+        Self {
+            join: self.join,
+            rows,
         }
     }
 
     /// Whether any tag entry equals `tag`.
     pub fn uses_tag(&self, tag: &str) -> bool {
-        [&self.all_tags, &self.any_tags, &self.none_tags]
-            .iter()
-            .any(|names| names.iter().any(|n| n == tag))
+        self.tags().any(|t| t == tag)
+    }
+
+    /// Whether a song is picked at `now`.
+    fn picks(&self, track: &Track, now: i64) -> bool {
+        let mut asked = self.rows.iter().filter(|row| row.asks()).peekable();
+        if asked.peek().is_none() {
+            return true;
+        }
+        match self.join {
+            Join::All => asked.all(|row| row.passes(track, now)),
+            Join::Any => asked.any(|row| row.passes(track, now)),
+        }
     }
 }
 
@@ -159,47 +440,11 @@ pub fn within(tag: &str, wanted: &str, reach: Reach) -> bool {
     })
 }
 
-fn has(track: &Track, wanted: &str, reach: Reach) -> bool {
-    track.tags.iter().any(|t| within(t, wanted, reach))
-}
-
-/// Why a song is left out.
-#[derive(Debug, PartialEq, Eq)]
-enum Miss {
-    /// Fails a rule.
-    Rule,
-}
-
-fn check(rules: &Rules, track: &Track, now: i64) -> Result<(), Miss> {
-    let has = |wanted: &String| has(track, wanted, rules.reach_of(wanted));
-    let tags_ok = rules.all_tags.iter().all(has)
-        && (rules.any_tags.is_empty() || rules.any_tags.iter().any(has))
-        && !rules.none_tags.iter().any(has);
-    if !tags_ok {
-        return Err(Miss::Rule);
-    }
-    if rules.bpm_min.is_some() || rules.bpm_max.is_some() {
-        let Some(bpm) = track.bpm else {
-            return Err(Miss::Rule);
-        };
-        if rules.bpm_min.is_some_and(|m| bpm < m) || rules.bpm_max.is_some_and(|m| bpm > m) {
-            return Err(Miss::Rule);
-        }
-    }
-    if let Some(added) = &rules.added {
-        let (from, until) = added.window(now);
-        if track.added_at < from || track.added_at >= until {
-            return Err(Miss::Rule);
-        }
-    }
-    Ok(())
-}
-
 /// The songs a rule set picks from `tracks`, in their order.
 pub fn resolve(rules: &Rules, tracks: &[Track], now: i64) -> Vec<i64> {
     tracks
         .iter()
-        .filter(|t| check(rules, t, now).is_ok())
+        .filter(|t| rules.picks(t, now))
         .map(|t| t.id)
         .collect()
 }
@@ -215,17 +460,27 @@ pub struct Preview {
 
 pub fn preview(rules: &Rules, tracks: &[Track], now: i64) -> Preview {
     let mut out = Preview::default();
-    for t in tracks {
-        match check(rules, t, now) {
-            Ok(()) => {
-                out.track_ids.push(t.id);
-                out.duration_ms += t.duration_ms.unwrap_or(0);
-                out.bytes += t.size;
-            }
-            Err(Miss::Rule) => {}
-        }
+    for t in tracks.iter().filter(|t| rules.picks(t, now)) {
+        out.track_ids.push(t.id);
+        out.duration_ms += t.duration_ms.unwrap_or(0);
+        out.bytes += t.size;
     }
     out
+}
+
+#[cfg(test)]
+impl Rules {
+    /// Rules of one tag row, for tests.
+    pub fn tagged(of: Of, tags: &[&str]) -> Self {
+        Self {
+            join: Join::All,
+            rows: vec![Row::Tags {
+                of,
+                tags: tags.iter().map(|&t| t.to_owned()).collect(),
+                tag_only: Vec::new(),
+            }],
+        }
+    }
 }
 
 #[cfg(test)]
@@ -233,169 +488,190 @@ pub fn preview(rules: &Rules, tracks: &[Track], now: i64) -> Preview {
 mod tests {
     use super::*;
     use crate::db::Edited;
+    use serde_json::json;
 
-    fn song(id: i64, tags: &[&str], added_at: i64, bpm: Option<f64>) -> Track {
+    const CASES: &str = include_str!("../../src/lib/filter-cases.json");
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Song {
+        id: i64,
+        tags: Vec<String>,
+        artist: String,
+        album: String,
+        genre: String,
+        key: Option<String>,
+        bpm: Option<f64>,
+        year: String,
+        analyzed: bool,
+        added_at: i64,
+    }
+
+    #[derive(Deserialize)]
+    struct Case {
+        name: String,
+        #[serde(default)]
+        now: i64,
+        rules: Rules,
+        expect: Vec<i64>,
+    }
+
+    #[derive(Deserialize)]
+    struct Fixture {
+        songs: Vec<Song>,
+        cases: Vec<Case>,
+        legacy: Vec<Case>,
+    }
+
+    fn track(song: Song) -> Track {
         Track {
-            id,
-            path: format!("/{id}.mp3"),
-            artist: String::new(),
-            album: String::new(),
+            id: song.id,
+            path: format!("/{}.mp3", song.id),
+            artist: song.artist,
+            album: song.album,
             title: String::new(),
             size: 10,
-            tags: tags.iter().map(|&t| t.to_owned()).collect(),
+            tags: song.tags,
             synced_count: 0,
             duration_ms: Some(1000),
             bitrate: None,
             sample_rate: None,
-            bpm,
-            key: None,
-            analyzed: false,
-            fields: std::collections::BTreeMap::new(),
+            bpm: song.bpm,
+            key: song.key,
+            analyzed: song.analyzed,
+            fields: [
+                ("genre".to_owned(), song.genre),
+                ("year".to_owned(), song.year),
+            ]
+            .into(),
             edited: Edited::default(),
-            added_at,
+            added_at: song.added_at,
             file_state: crate::db::FileState::Here,
             kept: true,
         }
     }
 
-    fn library() -> Vec<Track> {
-        vec![
-            song(1, &["instrumental", "Genre/House"], 100 * DAY, Some(124.0)),
-            song(
-                2,
-                &["instrumental", "Genre/House/Deep"],
-                10 * DAY,
-                Some(120.0),
-            ),
-            song(3, &["Genre/House", "vocal"], 100 * DAY, Some(126.0)),
-            song(4, &["instrumental", "Genre/Techno"], 10 * DAY, Some(130.0)),
-            song(5, &["Instrumental", "genre/house"], 10 * DAY, None),
-        ]
+    fn fixture() -> (Vec<Track>, Vec<Case>, Vec<Case>) {
+        let f: Fixture = serde_json::from_str(CASES).expect("filter-cases.json");
+        (f.songs.into_iter().map(track).collect(), f.cases, f.legacy)
     }
 
     #[test]
-    fn all_of_needs_every_tag_and_reaches_tags_below() {
-        let rules = Rules {
-            all_tags: vec!["instrumental".into(), "Genre/House".into()],
-            ..Rules::default()
-        };
-        assert_eq!(resolve(&rules, &library(), 0), [1, 2, 5]);
+    fn every_shared_case_picks_its_songs() {
+        let (songs, cases, legacy) = fixture();
+        assert!(!cases.is_empty() && !legacy.is_empty());
+        for case in cases.iter().chain(&legacy) {
+            assert_eq!(
+                resolve(&case.rules, &songs, case.now),
+                case.expect,
+                "{}",
+                case.name
+            );
+        }
     }
 
     #[test]
-    fn any_of_and_none_of() {
-        let rules = Rules {
-            any_tags: vec!["Genre/Techno".into(), "vocal".into()],
-            none_tags: vec!["Genre/House".into()],
-            ..Rules::default()
-        };
-        assert_eq!(resolve(&rules, &library(), 0), [4]);
+    fn preview_counts_what_the_rules_pick() {
+        let (songs, cases, _) = fixture();
+        for case in &cases {
+            let p = preview(&case.rules, &songs, case.now);
+            assert_eq!(p.track_ids, case.expect, "{}", case.name);
+            assert_eq!(p.bytes, 10 * i64::try_from(case.expect.len()).expect("len"));
+        }
     }
 
     #[test]
-    fn a_tag_only_entry_leaves_out_the_tags_below_it_in_every_group() {
-        let all = Rules {
-            all_tags: vec!["Genre/House".into()],
-            tag_only: vec!["Genre/House".into()],
-            ..Rules::default()
-        };
-        assert_eq!(resolve(&all, &library(), 0), [1, 3, 5]);
-        let any = Rules {
-            any_tags: vec!["Genre/House".into()],
-            tag_only: vec!["Genre/House".into()],
-            ..Rules::default()
-        };
-        assert_eq!(resolve(&any, &library(), 0), [1, 3, 5]);
-        let none = Rules {
-            all_tags: vec!["instrumental".into()],
-            none_tags: vec!["Genre/House".into()],
-            tag_only: vec!["Genre/House".into()],
-            ..Rules::default()
-        };
-        assert_eq!(resolve(&none, &library(), 0), [2, 4]);
+    fn old_rules_are_written_back_as_rows() {
+        let old = json!({
+            "allTags": ["a"], "anyTags": ["b", "c"], "noneTags": ["d"], "tagOnly": ["c", "d"],
+            "added": { "kind": "within", "amount": 30, "unit": "days" },
+            "bpmMin": 120.0, "bpmMax": null,
+        });
+        let rules: Rules = serde_json::from_value(old).expect("old rules");
+        assert_eq!(
+            serde_json::to_value(&rules).expect("json"),
+            json!({
+                "match": "all",
+                "rows": [
+                    { "kind": "tags", "match": "all", "tags": ["a"], "tagOnly": [] },
+                    { "kind": "tags", "match": "any", "tags": ["b", "c"], "tagOnly": ["c"] },
+                    { "kind": "tags", "match": "none", "tags": ["d"], "tagOnly": ["d"] },
+                    { "kind": "added", "when": { "kind": "within", "amount": 30, "unit": "days" } },
+                    { "kind": "range", "field": "bpm", "min": 120.0, "max": null },
+                ],
+            })
+        );
+        let again: Rules =
+            serde_json::from_value(serde_json::to_value(&rules).expect("json")).expect("rows");
+        assert_eq!(again, rules);
     }
 
     #[test]
-    fn tag_only_follows_renames_and_removals() {
-        let rules = Rules {
-            all_tags: vec!["a".into()],
-            tag_only: vec!["a".into()],
-            ..Rules::default()
-        };
-        let renamed = rules.map_tags(|_| "b".to_owned());
-        assert_eq!(renamed.tag_only, ["b"]);
-        assert_eq!(renamed.without_tag("b").tag_only, Vec::<String>::new());
+    fn rules_that_cannot_be_read_are_refused() {
+        for broken in [
+            json!(null),
+            json!({ "rows": [{ "kind": "someday" }] }),
+            json!({ "rows": [{ "kind": "names", "field": "mood", "names": [] }] }),
+            json!({ "allTags": "House" }),
+        ] {
+            assert!(
+                serde_json::from_value::<Rules>(broken.clone()).is_err(),
+                "{broken}"
+            );
+        }
     }
 
     #[test]
-    fn rules_from_older_builds_reach_the_tags_below() {
-        let rules: Rules = serde_json::from_str(r#"{"allTags":["Genre/House"]}"#).expect("json");
-        assert_eq!(rules.tag_only, Vec::<String>::new());
-        assert_eq!(resolve(&rules, &library(), 0), [1, 2, 3, 5]);
-    }
-
-    #[test]
-    fn date_rules_follow_the_added_date() {
-        let now = 101 * DAY;
-        let recent = Rules {
-            all_tags: vec!["instrumental".into()],
-            added: Some(Added::Within {
-                amount: 2,
-                unit: Unit::Weeks,
-            }),
-            ..Rules::default()
-        };
-        assert_eq!(resolve(&recent, &library(), now), [1]);
-        let p = preview(&recent, &library(), now);
-        assert_eq!((p.track_ids.len(), p.bytes), (1, 10));
-
-        let after = Rules {
-            added: Some(Added::After { date: 50 * DAY }),
-            ..Rules::default()
-        };
-        assert_eq!(resolve(&after, &library(), now), [1, 3]);
-        let before = Rules {
-            added: Some(Added::Before { date: 50 * DAY }),
-            ..Rules::default()
-        };
-        assert_eq!(resolve(&before, &library(), now), [2, 4, 5]);
-    }
-
-    #[test]
-    fn bpm_range_is_inclusive_and_skips_unknown_tempo() {
-        let rules = Rules {
-            bpm_min: Some(120.0),
-            bpm_max: Some(126.0),
-            ..Rules::default()
-        };
-        assert_eq!(resolve(&rules, &library(), 0), [1, 2, 3]);
-    }
-
-    #[test]
-    fn map_tags_keeps_each_entry_once() {
-        let rules = Rules {
-            all_tags: vec!["a".into(), "A".into(), "b".into()],
-            ..Rules::default()
-        };
+    fn map_tags_follows_renames_and_keeps_each_entry_once() {
+        let rules: Rules = serde_json::from_value(json!({
+            "match": "any",
+            "rows": [
+                { "kind": "tags", "match": "all", "tags": ["a", "A", "b"], "tagOnly": ["A"] },
+                { "kind": "range", "field": "year", "min": 1990, "max": null },
+                { "kind": "tags", "match": "none", "tags": ["c"], "tagOnly": [] },
+            ],
+        }))
+        .expect("rules");
         let lower = rules.map_tags(str::to_lowercase);
-        assert_eq!(lower.all_tags, ["a", "b"]);
+        assert_eq!(
+            serde_json::to_value(&lower).expect("json"),
+            json!({
+                "match": "any",
+                "rows": [
+                    { "kind": "tags", "match": "all", "tags": ["a", "b"], "tagOnly": ["a"] },
+                    { "kind": "range", "field": "year", "min": 1990.0, "max": null },
+                    { "kind": "tags", "match": "none", "tags": ["c"], "tagOnly": [] },
+                ],
+            })
+        );
+        assert_eq!(lower.tags().collect::<Vec<_>>(), ["a", "b", "c"]);
+        assert!(lower.uses_tag("c") && !lower.uses_tag("A"));
         assert!(is_uid("0190a0e5-7c1e-7d3a-8b1b-2f6a1c3d4e5f"));
         assert!(!is_uid("Genre/House"));
     }
 
     #[test]
-    fn rules_read_from_json_with_parts_left_out() {
-        let rules: Rules = serde_json::from_str(
-            r#"{"allTags":["house"],"added":{"kind":"within","amount":30,"unit":"days"}}"#,
-        )
-        .expect("json");
+    fn without_tag_leaves_a_row_that_asks_nothing() {
+        let (songs, _, _) = fixture();
+        let rules: Rules = serde_json::from_value(json!({
+            "match": "all",
+            "rows": [
+                { "kind": "tags", "match": "all", "tags": ["vocal"], "tagOnly": ["vocal"] },
+                { "kind": "range", "field": "bpm", "min": 125, "max": null },
+            ],
+        }))
+        .expect("rules");
+        assert_eq!(resolve(&rules, &songs, 0), [3]);
+        let kept = rules.without_tag("vocal");
+        assert!(!kept.uses_tag("vocal"));
         assert_eq!(
-            rules.added,
-            Some(Added::Within {
-                amount: 30,
-                unit: Unit::Days
-            })
+            kept.rows[0],
+            Row::Tags {
+                of: Of::All,
+                tags: Vec::new(),
+                tag_only: Vec::new()
+            }
         );
-        assert_eq!(rules.none_tags, Vec::<String>::new());
+        assert_eq!(resolve(&kept, &songs, 0), [3, 4]);
     }
 }

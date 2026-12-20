@@ -2415,18 +2415,52 @@ const addedRuleSchema = z.discriminatedUnion("kind", [
 
 export type AddedRule = z.infer<typeof addedRuleSchema>;
 
+/**
+ * One test on one field of a song (`docs/plans/filter-builder.md`). A row with nothing filled in
+ * (no tags, no names, a range with neither end) asks nothing and is left out.
+ */
+const ruleRowSchema = z.discriminatedUnion("kind", [
+	/** Tags by name (`?<uid>` for one this device does not have); they reach the tags below them. */
+	z.object({
+		kind: z.literal("tags"),
+		match: z.enum(["all", "any", "none"]),
+		tags: z.array(z.string()),
+		/** Entries of `tags` that leave out the tags below them. */
+		tagOnly: z.array(z.string()),
+	}),
+	/** Any one of the names, ignoring case; `not` keeps the songs that have none of them. */
+	z.object({
+		kind: z.literal("names"),
+		field: z.enum(["artist", "album", "genre", "key"]),
+		names: z.array(z.string()),
+		not: z.boolean(),
+	}),
+	/** Between `min` and `max`, both included; an open end is null. */
+	z.object({
+		kind: z.literal("range"),
+		field: z.enum(["bpm", "year"]),
+		min: z.number().nullable(),
+		max: z.number().nullable(),
+	}),
+	z.object({ kind: z.literal("added"), when: addedRuleSchema }),
+	/** The field has no value (`empty`), or has one. */
+	z.object({
+		kind: z.literal("empty"),
+		field: z.enum(["tags", "genre", "key", "bpm", "year", "analysis"]),
+		empty: z.boolean(),
+	}),
+]);
+
+export type RuleRow = z.infer<typeof ruleRowSchema>;
+
 const smartRulesSchema = z.object({
-	allTags: z.array(z.string()),
-	anyTags: z.array(z.string()),
-	noneTags: z.array(z.string()),
-	/** Entries of the groups above that leave out the tags below them. */
-	tagOnly: z.array(z.string()),
-	added: addedRuleSchema.nullable(),
-	bpmMin: z.number().nullable(),
-	bpmMax: z.number().nullable(),
+	/** Whether a song needs every row, or one. */
+	match: z.enum(["all", "any"]),
+	/** In the user's order, which names the playlist. */
+	rows: z.array(ruleRowSchema),
 });
 
-/** What a song needs to be in a smart playlist; parts left empty are ignored. */
+/** What a song needs to be in a smart playlist. Rules with no row that asks anything pick every song. */
 export type SmartRules = z.infer<typeof smartRulesSchema>;
 
 const smartPlaylistFields = { id: int, name: z.string(), rules: smartRulesSchema };

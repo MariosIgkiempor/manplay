@@ -1,62 +1,71 @@
 import { describe, expect, it } from "vitest";
+import type { RuleRow, SmartRules } from "#/lib/api.ts";
+import type { TagMatch, TagsRow } from "#/lib/filter-rules.ts";
 import {
 	autoName,
-	DEVICE_ONLY_FILTERS,
 	dateInput,
 	describeRules,
 	EMPTY_RULES,
 	fromDateInput,
 	hasRules,
 	isUnknownTag,
-	placeTag,
 	removeTag,
-	roleOf,
 	ruleTagLabel,
 	sameRules,
 	setTagReach,
 	tagReachIn,
-	withAddedKind,
 } from "#/lib/smart-rules.ts";
 
+const tags = (match: TagMatch, ...names: string[]): TagsRow => ({
+	kind: "tags",
+	match,
+	tags: names,
+	tagOnly: [],
+});
+const rules = (...rows: RuleRow[]): SmartRules => ({ match: "all", rows });
+
 describe("autoName", () => {
-	it("joins the tags' last levels", () => {
-		expect(autoName({ ...EMPTY_RULES, allTags: ["instrumental", "Genre/House"] })).toBe(
+	it("names the playlist after its tag rows, in their order", () => {
+		expect(autoName(rules(tags("all", "instrumental", "Genre/House")))).toBe(
 			"instrumental + House",
 		);
-		expect(autoName({ ...EMPTY_RULES, allTags: ["a"], anyTags: ["b", "c"] })).toBe("a + b or c");
+		expect(autoName(rules(tags("all", "a"), tags("any", "b", "c")))).toBe("a + b or c");
+		expect(autoName(rules(tags("any", "b", "c"), tags("all", "a")))).toBe("b or c + a");
+		expect(autoName(rules(tags("none", "vocal"), tags("any", "x")))).toBe("x");
 		expect(autoName(EMPTY_RULES)).toBe("New smart playlist");
 	});
 });
 
-describe("date rules", () => {
+describe("date inputs", () => {
 	it("round-trips a date input", () => {
 		const unix = fromDateInput("2026-09-01");
 		expect(unix).not.toBeNull();
 		expect(dateInput(unix ?? 0)).toBe("2026-09-01");
 		expect(fromDateInput("2026-09")).toBeNull();
 	});
-
-	it("keeps the date when switching between after and before", () => {
-		const after = withAddedKind(null, "after", new Date(2026, 10, 16));
-		expect(after?.kind).toBe("after");
-		const before = withAddedKind(after, "before");
-		expect(before).toEqual({ ...after, kind: "before" });
-		expect(withAddedKind(before, "within")).toEqual({ kind: "within", amount: 30, unit: "days" });
-		expect(withAddedKind(before, "any")).toBeNull();
-	});
 });
 
 describe("hasRules and sameRules", () => {
-	it("tells empty rules and equal rules apart", () => {
+	it("tells rules that ask nothing and equal rules apart", () => {
 		expect(hasRules(EMPTY_RULES)).toBe(false);
-		expect(hasRules({ ...EMPTY_RULES, bpmMin: 120 })).toBe(true);
+		expect(hasRules(rules(tags("any")))).toBe(false);
+		expect(hasRules(rules({ kind: "range", field: "bpm", min: 120, max: null }))).toBe(true);
 		expect(
 			sameRules(
-				{ ...EMPTY_RULES, added: { kind: "within", amount: 2, unit: "weeks" } },
-				{ ...EMPTY_RULES, added: { unit: "weeks", amount: 2, kind: "within" } },
+				rules({ kind: "added", when: { kind: "within", amount: 2, unit: "weeks" } }),
+				rules({ when: { unit: "weeks", amount: 2, kind: "within" }, kind: "added" }),
 			),
 		).toBe(true);
-		expect(sameRules(EMPTY_RULES, { ...EMPTY_RULES, allTags: ["x"] })).toBe(false);
+		expect(sameRules(EMPTY_RULES, rules(tags("all", "x")))).toBe(false);
+		expect(sameRules(rules(tags("all", "x")), { ...rules(tags("all", "x")), match: "any" })).toBe(
+			false,
+		);
+	});
+
+	it("counts the order of rows", () => {
+		const a = tags("any", "a");
+		const b = tags("any", "b");
+		expect(sameRules(rules(a, b), rules(b, a))).toBe(false);
 	});
 });
 
@@ -64,81 +73,108 @@ describe("describeRules", () => {
 	it("reads the rules back as a sentence", () => {
 		expect(describeRules(EMPTY_RULES)).toBe("Every song in the library");
 		expect(
-			describeRules({
-				...EMPTY_RULES,
-				allTags: ["instrumental", "Genre/House"],
-				noneTags: ["vocal"],
-				added: { kind: "within", amount: 30, unit: "days" },
-				bpmMin: 120,
-				bpmMax: 128,
-			}),
+			describeRules(
+				rules(
+					tags("all", "instrumental", "Genre/House"),
+					tags("none", "vocal"),
+					{ kind: "added", when: { kind: "within", amount: 30, unit: "days" } },
+					{ kind: "range", field: "bpm", min: 120, max: 128 },
+				),
+			),
 		).toBe(
 			"Songs tagged instrumental and House, not tagged vocal, added in the last 30 days, at 120–128 BPM",
 		);
 		expect(
-			describeRules({
-				...EMPTY_RULES,
-				anyTags: ["a", "b", "c"],
-				added: { kind: "within", amount: 1, unit: "weeks" },
-				bpmMax: 100,
-			}),
-		).toBe("Songs tagged a, b or c, added in the last week, at 100 BPM or slower");
-		expect(
 			describeRules(
-				{ ...EMPTY_RULES, allTags: ["x"], anyTags: ["y", "z"], added: { kind: "after", date: 0 } },
-				() => "1 Sep",
+				rules(
+					tags("any", "a", "b", "c"),
+					{ kind: "added", when: { kind: "within", amount: 1, unit: "weeks" } },
+					{ kind: "range", field: "bpm", min: null, max: 100 },
+				),
 			),
-		).toBe("Songs tagged x and at least one of y or z, added on or after 1 Sep");
+		).toBe("Songs tagged a, b or c, added in the last week, at 100 BPM or slower");
 	});
-});
 
-describe("placeTag", () => {
-	it("keeps a tag in one group only", () => {
-		const r = placeTag({ ...EMPTY_RULES, allTags: ["House"] }, "house", "none");
-		expect(r.allTags).toEqual([]);
-		expect(r.noneTags).toEqual(["house"]);
-		expect(roleOf(r, "HOUSE")).toBe("none");
-		expect(roleOf(r, "techno")).toBeNull();
+	it("reads each kind of row", () => {
+		const say = (row: RuleRow) => describeRules(rules(row));
+		expect(say({ kind: "names", field: "artist", names: ["Bicep", "Four Tet"], not: false })).toBe(
+			"Songs by Bicep or Four Tet",
+		);
+		expect(say({ kind: "names", field: "genre", names: ["House"], not: true })).toBe(
+			"Songs not in the genre House",
+		);
+		expect(say({ kind: "range", field: "year", min: 2019, max: null })).toBe(
+			"Songs from 2019 or later",
+		);
+		expect(say({ kind: "empty", field: "genre", empty: true })).toBe("Songs with no genre");
+		expect(say({ kind: "empty", field: "analysis", empty: true })).toBe("Songs not analyzed");
+		expect(say({ kind: "added", when: { kind: "after", date: 0 } })).toMatch(
+			/^Songs added on or after /,
+		);
+	});
+
+	it("leaves out rows that ask nothing and joins any with or", () => {
+		const r: SmartRules = {
+			match: "any",
+			rows: [
+				tags("any", "House"),
+				tags("all"),
+				{ kind: "names", field: "artist", names: ["Bicep"], not: false },
+			],
+		};
+		expect(describeRules(r)).toBe("Songs tagged House, or by Bicep");
+	});
+
+	it("shows keys in the notation it is given", () => {
+		const key: RuleRow = { kind: "names", field: "key", names: ["Am"], not: false };
+		expect(describeRules(rules(key), { date: String, key: () => "8A" })).toBe(
+			"Songs in the key 8A",
+		);
 	});
 });
 
 describe("tags this device does not have", () => {
-	it("shows a stand-in for an unknown tag and keeps it out of names", () => {
+	it("shows a stand-in for an unknown tag", () => {
 		expect(isUnknownTag("?0190a0e5-7c1e-7d3a-8b1b-2f6a1c3d4e5f")).toBe(true);
 		expect(isUnknownTag("Genre/House")).toBe(false);
 		expect(ruleTagLabel("?0190a0e5")).toBe("Unknown tag");
 		expect(ruleTagLabel("Genre/House")).toBe("House");
-		expect(describeRules({ ...EMPTY_RULES, allTags: ["?x", "Genre/House"] })).toBe(
+		expect(describeRules(rules(tags("all", "?x", "Genre/House")))).toBe(
 			"Songs tagged Unknown tag and House",
 		);
 	});
 });
 
-describe("filters on data only this device has", () => {
-	it("marks the added date and not the tempo", () => {
-		expect(DEVICE_ONLY_FILTERS.added).toBe(true);
-		expect(DEVICE_ONLY_FILTERS.bpm).toBe(false);
+describe("removeTag", () => {
+	it("takes the tag out of every tag row and keeps the rows", () => {
+		const r = rules({ ...tags("any", "a", "b"), tagOnly: ["a"] }, tags("none", "a"), {
+			kind: "empty",
+			field: "genre",
+			empty: true,
+		});
+		expect(removeTag(r, "a").rows).toEqual([
+			tags("any", "b"),
+			tags("none"),
+			{ kind: "empty", field: "genre", empty: true },
+		]);
 	});
 });
 
 describe("a tag without its subtags", () => {
-	const house = { ...EMPTY_RULES, allTags: ["Genre/House"] };
+	const house = tags("all", "Genre/House");
 	const alone = setTagReach(house, "Genre/House", "tagOnly");
 
 	it.each([
 		["a tag nobody changed", house, "withSubtags"],
 		["a tag set alone", alone, "tagOnly"],
-		["a tag set alone, any case", setTagReach(house, "genre/house", "tagOnly"), "tagOnly"],
 		["a tag set back", setTagReach(alone, "Genre/House", "withSubtags"), "withSubtags"],
-		["a removed tag", removeTag(alone, "Genre/House"), "withSubtags"],
-		["a tag moved to another group", placeTag(alone, "Genre/House", "none"), "tagOnly"],
-	])("%s", (_, rules, reach) => {
-		expect(tagReachIn(rules, "Genre/House")).toBe(reach);
+	])("%s", (_, row, reach) => {
+		expect(tagReachIn(row, "Genre/House")).toBe(reach);
 	});
 
 	it("is told apart by sameRules and named in the sentence", () => {
-		expect(sameRules(house, alone)).toBe(false);
-		expect(describeRules(alone)).toBe("Songs tagged House (no subtags)");
-		expect(autoName(alone)).toBe("House (no subtags)");
+		expect(sameRules(rules(house), rules(alone))).toBe(false);
+		expect(describeRules(rules(alone))).toBe("Songs tagged House (no subtags)");
+		expect(autoName(rules(alone))).toBe("House (no subtags)");
 	});
 });

@@ -6260,41 +6260,21 @@ mod tests {
 
     #[test]
     fn rules_naming_a_tag_that_is_not_here_are_refused() {
-        use crate::smart::Rules;
+        use crate::smart::{Of, Rules};
         let mut conn = open(Path::new(":memory:")).expect("db");
         create_tag(&mut conn, "House", None).expect("tag");
         let missing = "The tag “Gone” no longer exists; choose the tags again.";
         let cases = [
-            (
-                "all of",
-                Rules {
-                    all_tags: vec!["Gone".into()],
-                    ..Rules::default()
-                },
-                Some(missing),
-            ),
+            ("all of", Rules::tagged(Of::All, &["Gone"]), Some(missing)),
             (
                 "any of",
-                Rules {
-                    any_tags: vec!["House".into(), "Gone".into()],
-                    ..Rules::default()
-                },
+                Rules::tagged(Of::Any, &["House", "Gone"]),
                 Some(missing),
             ),
-            (
-                "none of",
-                Rules {
-                    none_tags: vec!["Gone".into()],
-                    ..Rules::default()
-                },
-                Some(missing),
-            ),
+            ("none of", Rules::tagged(Of::None, &["Gone"]), Some(missing)),
             (
                 "a tag that exists",
-                Rules {
-                    all_tags: vec!["House".into()],
-                    ..Rules::default()
-                },
+                Rules::tagged(Of::All, &["House"]),
                 None,
             ),
         ];
@@ -6305,10 +6285,7 @@ mod tests {
                 assert!(error.contains(message), "{what}: {error}");
             } else {
                 let stored = result.expect(what);
-                assert!(
-                    stored.all_tags.iter().all(|t| crate::smart::is_uid(t)),
-                    "{what}"
-                );
+                assert!(stored.tags().all(|t| crate::smart::is_uid(t)), "{what}");
             }
         }
     }

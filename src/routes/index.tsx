@@ -34,15 +34,18 @@ import {
 import { useScreenState } from "#/lib/screen-memory.ts";
 import {
 	filterTracks,
-	ON_DEVICE_PILL,
+	NO_SEARCH,
+	ON_DEVICE_SEARCH,
 	type OnDeviceIds,
-	type Pill,
 	type PlaylistMembers,
+	type SearchRules,
+	searchRowParts,
 } from "#/lib/search.ts";
+import { partsText } from "#/lib/smart-rules.ts";
 import { sortAlbums } from "#/lib/sorting.ts";
 import { cn } from "#/lib/utils.ts";
 
-/** `?songs=onDevice` opens the songs kept on this device: the Songs tab, with that pill picked. */
+/** `?songs=onDevice` opens the songs kept on this device: the Songs tab, with that filter on. */
 const librarySearchSchema = z.object({
 	songs: z.literal("onDevice").optional().catch(undefined),
 });
@@ -53,9 +56,11 @@ export const Route = createFileRoute("/")({
 	component: Library,
 });
 
-/** Track ids of each playlist that is picked as a pill, for filtering. */
-function usePlaylistMembers(pills: readonly Pill[]): PlaylistMembers {
-	const ids = pills.filter((p) => p.kind === "playlist").map((p) => Number(p.id));
+/** Track ids of each playlist the search names, for filtering. */
+function usePlaylistMembers(search: SearchRules): PlaylistMembers {
+	const ids = search.rows.flatMap((row) =>
+		row.kind === "playlists" ? row.playlists.map((p) => p.id) : [],
+	);
 	return useQueries({
 		queries: ids.map((id) => ({
 			queryKey: ["playlist-tracks", id],
@@ -134,17 +139,17 @@ function Library() {
 	const showOnDevice = Route.useSearch().songs === "onDevice";
 	const { view, setView, openSongs } = useShownView();
 	const [search, setSearch] = useScreenState("search", "");
-	const [pills, setPills] = useScreenState<Pill[]>("pills", []);
+	const [filters, setFilters] = useScreenState<SearchRules>("filters", NO_SEARCH);
 	const navigate = useNavigate();
-	// Read once, over what the tab remembers: dropped from the address so a removed pill stays removed.
+	// Read once, over what the tab remembers: dropped from the address so a removed filter stays removed.
 	useLayoutEffect(() => {
 		if (showOnDevice) {
 			openSongs();
 			setSearch("");
-			setPills([ON_DEVICE_PILL]);
+			setFilters(ON_DEVICE_SEARCH);
 			void navigate({ to: "/", search: {}, replace: true, viewTransition: false });
 		}
-	}, [showOnDevice, navigate, openSongs, setSearch, setPills]);
+	}, [showOnDevice, navigate, openSongs, setSearch, setFilters]);
 
 	const tracks = useTracks();
 	const onDeviceIds = useOnDeviceIds(tracks.data);
@@ -156,10 +161,16 @@ function Library() {
 	// Also true while the automatic launch-time rescan is running.
 	const scanning = useIsMutating({ mutationKey: SCAN_KEY }) > 0;
 
-	const members = usePlaylistMembers(pills);
+	const members = usePlaylistMembers(filters);
+	// What the rules pick, then narrowed by the typed text: a smart playlist made of the rules
+	// holds the first.
+	const picked = useMemo(
+		() => filterTracks(tracks.data ?? [], filters, "", members, onDeviceIds),
+		[tracks.data, filters, members, onDeviceIds],
+	);
 	const visible = useMemo(
-		() => filterTracks(tracks.data ?? [], pills, search, members, onDeviceIds),
-		[tracks.data, pills, search, members, onDeviceIds],
+		() => filterTracks(picked, NO_SEARCH, search, members, null),
+		[picked, search, members],
 	);
 	const sorts = useLibrarySorts();
 	const artistCount = useMemo(() => groupArtists(visible).length, [visible]);
@@ -197,10 +208,11 @@ function Library() {
 					search={
 						libraryEmpty ? undefined : (
 							<SearchPalette
-								pills={pills}
-								onPills={setPills}
+								search={filters}
+								onSearch={setFilters}
 								text={search}
 								onText={setSearch}
+								found={picked.length}
 								onDevice={onDeviceIds}
 								trailing={<LibrarySortMenu view={view} sorts={sorts} segment />}
 							/>
@@ -243,7 +255,9 @@ function Library() {
 							view={view}
 							albums={albums}
 							tracks={visible}
-							query={[...pills.map((p) => p.label), search.trim()].filter(Boolean).join(" ")}
+							query={[...filters.rows.map((row) => partsText(searchRowParts(row))), search.trim()]
+								.filter(Boolean)
+								.join(" ")}
 							text={search}
 							targetCount={targetCount}
 							sorts={sorts}

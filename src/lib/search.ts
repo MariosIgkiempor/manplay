@@ -1,100 +1,254 @@
-import type { Playlist, Tag, Track } from "#/lib/api.ts";
+import type { Playlist, RuleRow, SmartRules, Tag, Track } from "#/lib/api.ts";
 import { foldText } from "#/lib/compare-text.ts";
+import { asks, type Match, matchJoined, matchRow } from "#/lib/filter-rules.ts";
 import { splitNames } from "#/lib/names.ts";
-import { type TagReach, trackHasTag } from "#/lib/tag-tree.ts";
-
-export type PillKind = "artist" | "song" | "playlist" | "tag" | "untagged" | "onDevice";
+import { listWords, type Part, PLAIN_WORDING, rowParts, type Wording } from "#/lib/smart-rules.ts";
 
 /**
- * A picked filter shown in the search bar. `id` is the artist name, track id, playlist id or tag
- * name; `untagged` and `onDevice` have the one id of their constant pill.
+ * Rows only a search has: they name things of this library or this device that a smart playlist
+ * cannot store. Each picks any of its entries.
  */
-export interface Pill {
-	kind: PillKind;
-	label: string;
-	id: string | number;
-	/** A tag pill: whether it also finds the songs of the tags below it (the default). */
-	reach?: TagReach;
+export type SearchOnlyRow =
+	| { kind: "songs"; songs: readonly { id: number; title: string }[] }
+	| { kind: "playlists"; playlists: readonly { id: number; name: string }[] }
+	/** Songs of the Remote Library that play from a file on this device (`on-device.ts`). */
+	| { kind: "onDevice" };
+
+export type SearchRow = RuleRow | SearchOnlyRow;
+
+/** A search's filters: the rules a smart playlist has, and rows only a search has. */
+export interface SearchRules {
+	match: Match;
+	rows: readonly SearchRow[];
 }
 
-export const pillKey = (p: Pill): string => `${p.kind}:${p.id}`;
+export const NO_SEARCH: SearchRules = { match: "all", rows: [] };
 
-/** Songs carrying no library tag at all. */
-export const UNTAGGED_PILL: Pill = { kind: "untagged", label: "No tags", id: "none" };
+/** The songs kept on this device. */
+export const ON_DEVICE_SEARCH: SearchRules = { match: "all", rows: [{ kind: "onDevice" }] };
 
-/** Words that find the untagged pill when typed. */
-const UNTAGGED_WORDS = ["no tags", "untagged", "without tags"];
+export function isRuleRow(row: SearchRow): row is RuleRow {
+	return row.kind !== "songs" && row.kind !== "playlists" && row.kind !== "onDevice";
+}
 
-/** Songs of the Remote Library that play from a file on this device (`on-device.ts`). */
-export const ON_DEVICE_PILL: Pill = { kind: "onDevice", label: "On this device", id: "here" };
-
-/** Words that find the on-device pill when typed. */
-const ON_DEVICE_WORDS = ["on this device", "downloaded", "offline", "kept"];
+/** The search as a smart playlist's rules; null while it has a row only a search has. */
+export function storableRules(search: SearchRules): SmartRules | null {
+	const rows = search.rows.filter(isRuleRow);
+	return rows.length === search.rows.length ? { match: search.match, rows } : null;
+}
 
 /**
  * The songs on this device, while the library is a Remote Library kept on a remote place; null
- * otherwise, and then the on-device pill is never offered and finds nothing.
+ * otherwise, and then "On this device" is never offered and finds nothing.
  */
 export type OnDeviceIds = ReadonlySet<number> | null;
 
-/**
- * Pills that answer the same question count as alternatives: "No tags" sits with the tags, so
- * "No tags" and "House" together show untagged songs and House songs. "On this device" is a
- * question of its own, so it narrows the others: with "House", the House songs kept here.
- */
-type PillGroup = Exclude<PillKind, "untagged">;
-const pillGroup = (kind: PillKind): PillGroup => (kind === "untagged" ? "tag" : kind);
-
-const isUntagged = (t: Track): boolean => t.tags.length === 0;
-
 export type PlaylistMembers = ReadonlyMap<number, ReadonlySet<number>>;
 
-function matchesPill(t: Track, p: Pill, members: PlaylistMembers, onDevice: OnDeviceIds): boolean {
-	switch (p.kind) {
-		case "artist":
-			return splitNames(t.artist).includes(String(p.id));
-		case "song":
-			return t.id === p.id;
-		case "playlist":
-			return members.get(Number(p.id))?.has(t.id) ?? false;
-		case "tag":
-			return trackHasTag(t, String(p.id), p.reach ?? "withSubtags");
-		case "untagged":
-			return isUntagged(t);
+/** Whether a row asks anything: one emptied of its entries is left out. */
+export function searchRowAsks(row: SearchRow): boolean {
+	switch (row.kind) {
+		case "songs":
+			return row.songs.length > 0;
+		case "playlists":
+			return row.playlists.length > 0;
 		case "onDevice":
-			return onDevice?.has(t.id) ?? false;
+			return true;
+		default:
+			return asks(row);
 	}
 }
 
-/**
- * Tracks matching the typed text and every kind of pill: pills of one kind are alternatives
- * (two artists show both), different kinds must all hold (an artist and a tag narrow down).
- */
+function matchSearchRow(
+	row: SearchRow,
+	t: Track,
+	members: PlaylistMembers,
+	onDevice: OnDeviceIds,
+	now: number,
+): boolean {
+	switch (row.kind) {
+		case "songs":
+			return row.songs.some((s) => s.id === t.id);
+		case "playlists":
+			return row.playlists.some((p) => members.get(p.id)?.has(t.id) ?? false);
+		case "onDevice":
+			return onDevice?.has(t.id) ?? false;
+		default:
+			return matchRow(row, t, now);
+	}
+}
+
+/** Tracks matching the typed text (title, artist or album) and the rows, joined by `match`. */
 export function filterTracks(
 	tracks: readonly Track[],
-	pills: readonly Pill[],
+	search: SearchRules,
 	text: string,
 	members: PlaylistMembers,
 	onDevice: OnDeviceIds,
+	now: number = Math.floor(Date.now() / 1000),
 ): Track[] {
 	const q = foldText(text.trim());
-	const byKind = new Map<PillGroup, Pill[]>();
-	for (const p of pills) {
-		const group = pillGroup(p.kind);
-		byKind.set(group, [...(byKind.get(group) ?? []), p]);
+	return tracks.filter(
+		(t) =>
+			(q === "" || foldText(`${t.title} ${t.artist} ${t.album}`).includes(q)) &&
+			matchJoined(search.match, search.rows, searchRowAsks, (row) =>
+				matchSearchRow(row, t, members, onDevice, now),
+			),
+	);
+}
+
+/** A search row in words, for its chip. */
+export function searchRowParts(row: SearchRow, wording: Wording = PLAIN_WORDING): Part[] {
+	switch (row.kind) {
+		case "songs":
+			return row.songs.length > 0
+				? [
+						{
+							text: listWords(
+								row.songs.map((s) => s.title),
+								"or",
+							),
+						},
+					]
+				: [];
+		case "playlists":
+			return row.playlists.length > 0
+				? [
+						{
+							text: `in ${listWords(
+								row.playlists.map((p) => p.name),
+								"or",
+							)}`,
+						},
+					]
+				: [];
+		case "onDevice":
+			return [{ text: "on this device" }];
+		default:
+			return rowParts(row, wording);
 	}
-	return tracks.filter((t) => {
-		if (q !== "" && !foldText(`${t.title} ${t.artist} ${t.album}`).includes(q)) {
-			return false;
+}
+
+// ---- the palette ------------------------------------------------------------------
+
+/** What a palette entry adds to the search. */
+export type Pick =
+	| { kind: "artist"; name: string }
+	| { kind: "song"; id: number; title: string }
+	| { kind: "playlist"; id: number; name: string }
+	| { kind: "tag"; name: string }
+	/** Songs carrying no library tag at all. */
+	| { kind: "untagged" }
+	| { kind: "onDevice" };
+
+export function pickKey(p: Pick): string {
+	switch (p.kind) {
+		case "artist":
+		case "tag":
+			return `${p.kind}:${p.name}`;
+		case "song":
+		case "playlist":
+			return `${p.kind}:${p.id}`;
+		default:
+			return p.kind;
+	}
+}
+
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/**
+ * The search with `start` added, or with the first row `grow` takes grown: picks of one kind are
+ * alternatives, so a second artist joins the first one's row. `grow` gives null when the row has
+ * the pick already, and the search comes back unchanged.
+ */
+function addToRow(
+	search: SearchRules,
+	grow: (row: SearchRow) => SearchRow | null | undefined,
+	start: SearchRow,
+): SearchRules {
+	for (const [at, row] of search.rows.entries()) {
+		const grown = grow(row);
+		if (grown === null) {
+			return search;
 		}
-		return [...byKind.values()].every((group) =>
-			group.some((p) => matchesPill(t, p, members, onDevice)),
-		);
-	});
+		if (grown !== undefined) {
+			return { ...search, rows: search.rows.map((r, i) => (i === at ? grown : r)) };
+		}
+	}
+	return { ...search, rows: [...search.rows, start] };
+}
+
+/**
+ * The search with a palette entry added: a tag or an artist joins the first row that has any of
+ * its kind, songs and playlists theirs, "No tags" and "On this device" are rows of their own. The
+ * same object when the search has it already.
+ */
+export function addPick(search: SearchRules, pick: Pick): SearchRules {
+	switch (pick.kind) {
+		case "tag":
+			return addToRow(
+				search,
+				(row) =>
+					row.kind === "tags" && row.match === "any"
+						? row.tags.some((t) => sameName(t, pick.name))
+							? null
+							: { ...row, tags: [...row.tags, pick.name] }
+						: undefined,
+				{ kind: "tags", match: "any", tags: [pick.name], tagOnly: [] },
+			);
+		case "artist":
+			return addToRow(
+				search,
+				(row) =>
+					row.kind === "names" && row.field === "artist" && !row.not
+						? row.names.some((n) => sameName(n, pick.name))
+							? null
+							: { ...row, names: [...row.names, pick.name] }
+						: undefined,
+				{ kind: "names", field: "artist", names: [pick.name], not: false },
+			);
+		case "song": {
+			const song = { id: pick.id, title: pick.title };
+			return addToRow(
+				search,
+				(row) =>
+					row.kind === "songs"
+						? row.songs.some((s) => s.id === pick.id)
+							? null
+							: { ...row, songs: [...row.songs, song] }
+						: undefined,
+				{ kind: "songs", songs: [song] },
+			);
+		}
+		case "playlist": {
+			const playlist = { id: pick.id, name: pick.name };
+			return addToRow(
+				search,
+				(row) =>
+					row.kind === "playlists"
+						? row.playlists.some((p) => p.id === pick.id)
+							? null
+							: { ...row, playlists: [...row.playlists, playlist] }
+						: undefined,
+				{ kind: "playlists", playlists: [playlist] },
+			);
+		}
+		case "untagged":
+			return addToRow(
+				search,
+				(row) => (row.kind === "empty" && row.field === "tags" && row.empty ? null : undefined),
+				{ kind: "empty", field: "tags", empty: true },
+			);
+		case "onDevice":
+			return addToRow(search, (row) => (row.kind === "onDevice" ? null : undefined), {
+				kind: "onDevice",
+			});
+	}
 }
 
 export interface Suggestion {
-	pill: Pill;
+	pick: Pick;
+	label: string;
 	/** Secondary text, e.g. the artist of a song or a track count. */
 	hint: string;
 }
@@ -104,26 +258,31 @@ export interface SuggestionGroup {
 	items: Suggestion[];
 }
 
+/** Words that find "No tags" when typed. */
+const UNTAGGED_WORDS = ["no tags", "untagged", "without tags"];
+
+/** Words that find "On this device" when typed. */
+const ON_DEVICE_WORDS = ["on this device", "downloaded", "offline", "kept"];
+
 const LIMIT = 5;
 
 const songCount = (n: number): string => `${n} song${n === 1 ? "" : "s"}`;
 
 /**
  * Palette entries for `query`, grouped. With nothing typed only playlists and tags are offered
- * (there are too many artists and songs to list). Already-picked pills are left out.
+ * (there are too many artists and songs to list). Entries the search has already are left out.
  */
 export function suggest(
 	query: string,
 	tracks: readonly Track[],
 	playlists: readonly Playlist[],
 	tags: readonly Tag[],
-	picked: readonly Pill[],
+	search: SearchRules,
 	onDevice: OnDeviceIds,
 ): SuggestionGroup[] {
 	const q = foldText(query.trim());
-	const taken = new Set(picked.map(pillKey));
 	const has = (s: string) => q === "" || foldText(s).includes(q);
-	const fresh = (s: Suggestion) => !taken.has(pillKey(s.pill));
+	const fresh = (s: Suggestion) => addPick(search, s.pick) !== search;
 
 	const artists = new Map<string, number>();
 	for (const t of tracks) {
@@ -137,10 +296,13 @@ export function suggest(
 			title: "Artists",
 			items: [...artists]
 				.filter(([name]) => name !== "" && has(name))
-				.map(([name, n]) => ({
-					pill: { kind: "artist", label: name, id: name } as Pill,
-					hint: songCount(n),
-				}))
+				.map(
+					([name, n]): Suggestion => ({
+						pick: { kind: "artist", name },
+						label: name,
+						hint: songCount(n),
+					}),
+				)
 				.filter(fresh)
 				.slice(0, LIMIT),
 		});
@@ -148,10 +310,13 @@ export function suggest(
 			title: "Songs",
 			items: tracks
 				.filter((t) => has(t.title))
-				.map((t) => ({
-					pill: { kind: "song", label: t.title, id: t.id } as Pill,
-					hint: t.artist,
-				}))
+				.map(
+					(t): Suggestion => ({
+						pick: { kind: "song", id: t.id, title: t.title },
+						label: t.title,
+						hint: t.artist,
+					}),
+				)
 				.filter(fresh)
 				.slice(0, LIMIT),
 		});
@@ -160,17 +325,20 @@ export function suggest(
 		title: "Playlists",
 		items: playlists
 			.filter((p) => has(p.name))
-			.map((p) => ({
-				pill: { kind: "playlist", label: p.name, id: p.id } as Pill,
-				hint: songCount(p.trackCount),
-			}))
+			.map(
+				(p): Suggestion => ({
+					pick: { kind: "playlist", id: p.id, name: p.name },
+					label: p.name,
+					hint: songCount(p.trackCount),
+				}),
+			)
 			.filter(fresh)
 			.slice(0, LIMIT),
 	});
-	const untaggedCount = tracks.filter(isUntagged).length;
+	const untaggedCount = tracks.filter((t) => t.tags.length === 0).length;
 	const untagged: Suggestion[] =
 		untaggedCount > 0 && (q === "" || UNTAGGED_WORDS.some((w) => w.includes(q)))
-			? [{ pill: UNTAGGED_PILL, hint: songCount(untaggedCount) }]
+			? [{ pick: { kind: "untagged" }, label: "No tags", hint: songCount(untaggedCount) }]
 			: [];
 	groups.push({
 		title: "Tags",
@@ -178,10 +346,13 @@ export function suggest(
 			...untagged,
 			...tags
 				.filter((g) => has(g.name))
-				.map((g) => ({
-					pill: { kind: "tag", label: g.name, id: g.name } as Pill,
-					hint: songCount(g.trackCount),
-				})),
+				.map(
+					(g): Suggestion => ({
+						pick: { kind: "tag", name: g.name },
+						label: g.name,
+						hint: songCount(g.trackCount),
+					}),
+				),
 		]
 			.filter(fresh)
 			.slice(0, LIMIT),
@@ -190,7 +361,13 @@ export function suggest(
 	if (onDeviceCount > 0 && (q === "" || ON_DEVICE_WORDS.some((w) => w.includes(q)))) {
 		groups.push({
 			title: "Where it plays from",
-			items: [{ pill: ON_DEVICE_PILL, hint: songCount(onDeviceCount) }].filter(fresh),
+			items: [
+				{
+					pick: { kind: "onDevice" } as Pick,
+					label: "On this device",
+					hint: songCount(onDeviceCount),
+				},
+			].filter(fresh),
 		});
 	}
 	return groups.filter((g) => g.items.length > 0);

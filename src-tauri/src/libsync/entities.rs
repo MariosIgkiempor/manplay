@@ -48,10 +48,11 @@ pub fn materialize_smart_rules(conn: &Connection, uid: &str) -> Result<(), Error
     // A tag that was deleted (not merged) can never match again: the rule stops asking for it,
     // the same on every device because it follows the tombstone.
     let mut moved = moved;
-    let mut entries: Vec<String> = Vec::new();
-    for list in [&moved.all_tags, &moved.any_tags, &moved.none_tags] {
-        entries.extend(list.iter().filter(|t| crate::smart::is_uid(t)).cloned());
-    }
+    let entries: Vec<String> = moved
+        .tags()
+        .filter(|t| crate::smart::is_uid(t))
+        .cloned()
+        .collect();
     for entry in entries {
         if state::is_dead(conn, "tag", &entry)? {
             moved = moved.without_tag(&entry);

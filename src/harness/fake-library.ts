@@ -401,20 +401,14 @@ export function buildPlaylists(tracks: readonly Track[]): FakePlaylist[] {
 }
 
 export function buildSmartPlaylists(): SmartListing[] {
-	const none = {
-		allTags: [],
-		anyTags: [],
-		noneTags: [],
-		tagOnly: [],
-		added: null,
-		bpmMin: null,
-		bpmMax: null,
-	};
 	return [
 		{
 			id: 1,
 			name: "New This Month",
-			rules: { ...none, added: { kind: "within", amount: 30, unit: "days" } },
+			rules: {
+				match: "all",
+				rows: [{ kind: "added", when: { kind: "within", amount: 30, unit: "days" } }],
+			},
 			scope: "shared",
 			hidden: false,
 			held: false,
@@ -423,7 +417,13 @@ export function buildSmartPlaylists(): SmartListing[] {
 		{
 			id: 2,
 			name: "House 120–126",
-			rules: { ...none, anyTags: ["Genre/House"], bpmMin: 120, bpmMax: 126 },
+			rules: {
+				match: "all",
+				rows: [
+					{ kind: "tags", match: "any", tags: ["Genre/House"], tagOnly: [] },
+					{ kind: "range", field: "bpm", min: 120, max: 126 },
+				],
+			},
 			scope: "shared",
 			hidden: false,
 			held: false,
@@ -432,7 +432,13 @@ export function buildSmartPlaylists(): SmartListing[] {
 		{
 			id: 3,
 			name: "Peak, no vocals",
-			rules: { ...none, allTags: ["Energy/Peak"], noneTags: ["Vocal"] },
+			rules: {
+				match: "all",
+				rows: [
+					{ kind: "tags", match: "all", tags: ["Energy/Peak"], tagOnly: [] },
+					{ kind: "tags", match: "none", tags: ["Vocal"], tagOnly: [] },
+				],
+			},
 			scope: "local",
 			hidden: false,
 			held: false,

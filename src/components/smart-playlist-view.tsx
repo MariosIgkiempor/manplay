@@ -123,7 +123,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 					<Loaded queries={[tracks, preview]} what="its songs" placeholder={<SongsPlaceholder />}>
 						{() =>
 							songs.length === 0 ? (
-								<EmptyState kind="search" title="No song matches every rule" />
+								<EmptyState kind="search" title="No song matches the rules" />
 							) : (
 								<SelectableTrackList
 									tracks={songs}
