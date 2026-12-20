@@ -3,7 +3,7 @@ import { FrameFooterSlot } from "#/components/form-frame.tsx";
 import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { GROW_LAYER_ATTRIBUTE } from "#/lib/grow-card.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
-import { SCREEN_WELL } from "#/lib/page-layout.ts";
+import { PHONE_CONTROLS, SCREEN_WELL } from "#/lib/page-layout.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -134,7 +134,11 @@ export function Group({
 									{description}
 								</div>
 							)}
-							{action && <div className="mt-3 flex flex-wrap items-center gap-2">{action}</div>}
+							{action && (
+								<div className={cn("mt-3 flex flex-wrap items-center gap-2", PHONE_CONTROLS)}>
+									{action}
+								</div>
+							)}
 						</div>
 					)}
 					<div
@@ -181,7 +185,9 @@ export function FieldRow({
 			className={cn(
 				"grid gap-x-6 gap-y-3 px-5 py-3.5 @xl/rows:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] max-sm:gap-x-4 max-sm:px-4 max-sm:py-3",
 				// On a phone a lone switch or button sits at the row's end, as in an iPhone's settings.
-				align === "center" && "items-center max-sm:grid-cols-[minmax(0,1fr)_auto]",
+				align === "center" &&
+					"items-center max-sm:min-h-14 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:py-1.5",
+				PHONE_CONTROLS,
 			)}
 		>
 			<div className="min-w-0">

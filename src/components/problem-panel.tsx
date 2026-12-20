@@ -4,7 +4,7 @@ import { EmptyState } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-layout.ts";
+import { PHONE_CONTROLS, ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -20,7 +20,16 @@ export function PanelIntro({ children }: { children: ReactNode }) {
 
 /** Buttons that act on everything the panel lists, under the intro. */
 export function PanelActions({ children }: { children: ReactNode }) {
-	return <div className="flex flex-wrap items-center gap-2">{children}</div>;
+	return (
+		<div
+			className={cn(
+				"flex flex-wrap items-center gap-2 max-sm:[&>*]:flex-[1_1_100%]",
+				PHONE_CONTROLS,
+			)}
+		>
+			{children}
+		</div>
+	);
 }
 
 /**

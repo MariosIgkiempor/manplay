@@ -71,3 +71,7 @@ export const SIDEBAR_TOGGLE_SLOT = "sidebar-toggle-slot";
  */
 export const FLOATING_FRAME =
 	"rounded-2xl border border-hairline bg-[color-mix(in_oklab,var(--foreground)_2%,var(--background))] p-1 text-foreground shadow-2xl outline-none";
+
+/** Buttons and fields among settings on a phone: as tall as a finger needs, in the text's size. */
+export const PHONE_CONTROLS =
+	"max-sm:[&_[data-slot=button]]:min-h-11 max-sm:[&_[data-slot=button]]:min-w-11 max-sm:[&_[data-slot=button]]:text-sm max-sm:[&_[data-slot=input]]:h-11";
