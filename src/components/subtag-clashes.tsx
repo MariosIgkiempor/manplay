@@ -81,7 +81,11 @@ function useKeepBranch() {
 			);
 			return takenOff;
 		})
-			.then((takenOff) => note(`Kept ${branch.label} on “${track.title}”${takenOffText(takenOff)}`))
+			.then((takenOff) =>
+				note(`Kept ${branch.label} on “${track.title}”${takenOffText(takenOff)}`, {
+					undoable: true,
+				}),
+			)
 			.catch(setError);
 	};
 	return { keep, error };

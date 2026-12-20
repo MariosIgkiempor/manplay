@@ -1,7 +1,6 @@
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { Disc3, Ellipsis, ListMusic, RefreshCw, Tags } from "lucide-react";
 import {
-	type CSSProperties,
 	type ReactNode,
 	useEffect,
 	useLayoutEffect,
@@ -78,20 +77,30 @@ function TabBar({ active, onPress }: { active: PhoneTab; onPress: (tab: PhoneTab
 	);
 }
 
-/** How tall what floats over the foot of the page is (the player, the undo bar), as `--phone-float`. */
+/** How far what floats over the foot of the page (the player, the undo bar) reaches over the tabs. */
+const FLOAT_PROPERTY = "--phone-float";
+
+/** Keeps `--phone-float` on the root element, for the pages and the notes over them to clear it. */
 function useFloatHeight() {
-	const [height, setHeight] = useState(0);
 	// The element itself, not a ref read once: the stack is only drawn once the library is there.
 	const [stack, ref] = useState<HTMLDivElement | null>(null);
 	useEffect(() => {
 		if (!stack) {
 			return;
 		}
-		const watch = new ResizeObserver(() => setHeight(stack.offsetHeight));
+		const root = document.documentElement.style;
+		const watch = new ResizeObserver(() => {
+			const height = stack.offsetHeight;
+			// The floating stack sits 0.5rem above the tabs.
+			root.setProperty(FLOAT_PROPERTY, `${height > 0 ? height + 8 : 0}px`);
+		});
 		watch.observe(stack);
-		return () => watch.disconnect();
+		return () => {
+			watch.disconnect();
+			root.removeProperty(FLOAT_PROPERTY);
+		};
 	}, [stack]);
-	return { ref, height };
+	return ref;
 }
 
 /** The screens between the display's top and the tabs: the page, and the details over it. */
@@ -205,20 +214,14 @@ export function PhoneShell({ children }: { children: ReactNode }) {
 	return (
 		<SplitSlotContext.Provider value={splitSlot}>
 			<DrawnRowsContext.Provider value={drawnRows}>
-				<div
-					className="flex min-h-0 flex-1 flex-col bg-canvas pb-[var(--keyboard,0px)]"
-					// The floating stack sits 0.5rem above the tabs.
-					style={
-						{ "--phone-float": `${float.height > 0 ? float.height + 8 : 0}px` } as CSSProperties
-					}
-				>
+				<div className="flex min-h-0 flex-1 flex-col bg-canvas pb-[var(--keyboard,0px)]">
 					<div className="relative min-h-0 flex-1">
 						<Screens navigator={navigator} covered={playerOpen}>
 							{children}
 						</Screens>
 						<div ref={setSplitSlot} className="contents" />
 						<div
-							ref={float.ref}
+							ref={float}
 							className={cn(
 								"pointer-events-none absolute inset-x-2 bottom-2 z-[41] flex flex-col gap-2 empty:hidden [&>*]:pointer-events-auto",
 								typing && !playerOpen && "hidden",

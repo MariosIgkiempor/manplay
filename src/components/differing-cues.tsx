@@ -75,6 +75,7 @@ function useChooseCues() {
 				keep === "own"
 					? `Using this device's cues on ${songsText(songs.length)}`
 					: `Kept the shared cues on ${songsText(songs.length)}`,
+				{ undoable: true },
 			);
 		} catch (e) {
 			setError(e);

@@ -14,8 +14,11 @@ export interface UndoApi {
 	label: string | null;
 	/** Counts operations recorded, so a new one can be shown arriving even under the same name. */
 	recorded: number;
-	/** Shows a short note above the status bar, where an undo says what it did. */
-	note: (text: string) => void;
+	/**
+	 * Shows a short note above the status bar, where an undo says what it did. `undoable`: it is
+	 * about what was just recorded, which a phone's Undo card already says.
+	 */
+	note: (text: string, about?: { undoable: boolean }) => void;
 }
 
 export const UndoContext = createContext<UndoApi | null>(null);
