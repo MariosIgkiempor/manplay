@@ -25,6 +25,9 @@ import { cn } from "#/lib/utils.ts";
 /** How many removed songs are listed before the rest becomes a count. */
 const REMOVALS_SHOWN = 8;
 
+/** As tall as a finger needs on a phone, where one answer sits right over the next song's. */
+const FINGER = "max-sm:h-11 max-sm:px-3 max-sm:text-sm";
+
 function capitalised(text: string): string {
 	return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -52,6 +55,7 @@ function Answers({
 		<>
 			<ConfirmButton
 				size={size}
+				className={FINGER}
 				variant="outline"
 				disabled={busy}
 				confirmLabel={`Keep ${what} for everyone`}
@@ -62,6 +66,7 @@ function Answers({
 			</ConfirmButton>
 			<ConfirmButton
 				size={size}
+				className={FINGER}
 				variant="outline"
 				destructive
 				disabled={busy}

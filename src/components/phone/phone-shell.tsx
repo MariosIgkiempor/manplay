@@ -29,6 +29,7 @@ import { PULL_BACK } from "#/lib/push-stage.ts";
 import { useDevice, useLibraryHome, useUnsentChanges } from "#/lib/queries.ts";
 import { useKeyboard } from "#/lib/use-keyboard-inset.ts";
 import { DrawnRowsContext } from "#/lib/use-progressive.ts";
+import { useWaitingCount } from "#/lib/use-remote-library.ts";
 import { useTouchSwipe } from "#/lib/use-touch-swipe.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -42,6 +43,7 @@ const TAB_ICONS: readonly { tab: PhoneTab; icon: ReactNode }[] = [
 
 function TabBar({ active, onPress }: { active: PhoneTab; onPress: (tab: PhoneTab) => void }) {
 	const unsent = useUnsentChanges().data ?? 0;
+	const waiting = useWaitingCount() ?? 0;
 	return (
 		<nav
 			aria-label="Pages"
@@ -64,11 +66,14 @@ function TabBar({ active, onPress }: { active: PhoneTab; onPress: (tab: PhoneTab
 				>
 					{icon}
 					{PHONE_TABS[tab].label}
-					{tab === "sync" && unsent > 0 && (
+					{tab === "sync" && waiting + unsent > 0 && (
 						<span
 							role="img"
-							aria-label="Changes waiting to be sent"
-							className="absolute top-1.5 left-[calc(50%+0.5rem)] size-2 rounded-full bg-primary ring-2 ring-well"
+							aria-label={waiting > 0 ? "Something waits for you" : "Changes waiting to be sent"}
+							className={cn(
+								"absolute top-1.5 left-[calc(50%+0.5rem)] size-2 rounded-full ring-2 ring-well",
+								waiting > 0 ? "bg-warning" : "bg-primary",
+							)}
 						/>
 					)}
 				</Link>

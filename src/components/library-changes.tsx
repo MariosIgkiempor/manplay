@@ -159,6 +159,7 @@ function HeldDeletions({ hold }: { hold: DeleteHold }) {
 				<ConfirmButton
 					variant="outline"
 					size="sm"
+					className="max-sm:h-11 max-sm:text-sm"
 					disabled={decide.isPending}
 					confirmLabel="Keep them for everyone"
 					consequence="The deletions are taken back: every device gets these tags and playlists again, with their songs."
@@ -169,6 +170,7 @@ function HeldDeletions({ hold }: { hold: DeleteHold }) {
 				<ConfirmButton
 					variant="outline"
 					size="sm"
+					className="max-sm:h-11 max-sm:text-sm"
 					destructive
 					disabled={decide.isPending}
 					confirmLabel="Delete them here too"

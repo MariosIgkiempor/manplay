@@ -114,6 +114,7 @@ function ClashRow({
 						key={branch.keep}
 						type="button"
 						size="xs"
+						className="max-sm:h-11 max-sm:text-sm"
 						variant="outline"
 						data-hint={`Keep ${branch.label}; the other subtags of ${clash.group} come off`}
 						onClick={() => onKeep(track, branch)}

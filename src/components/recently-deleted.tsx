@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { History, ListMusic, Music, Sparkles, Tag } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { useActionState } from "#/lib/action-state.ts";
 import {
 	type DeletedItem,
@@ -76,6 +77,32 @@ function Entry({
 	);
 }
 
+/** Brings something back for everyone; on a phone it asks first, as Keep does. */
+function RestoreButton({
+	what,
+	them,
+	onRestore,
+	...button
+}: Omit<ComponentProps<typeof Button>, "onClick"> & {
+	/** What comes back, as the question names it. */
+	what: string;
+	/** "It" or "They", as the answer's consequence names it. */
+	them: "It" | "They";
+	onRestore: () => void;
+}) {
+	const phone = usePhoneLayout();
+	return phone ? (
+		<ConfirmButton
+			{...button}
+			confirmLabel={`Restore ${what} for everyone`}
+			consequence={`${them} ${them === "It" ? "comes" : "come"} back on every device.`}
+			onConfirm={onRestore}
+		/>
+	) : (
+		<Button {...button} onClick={onRestore} />
+	);
+}
+
 function ItemEntry({ item }: { item: DeletedItem }) {
 	const restore = useRestoreDeleted();
 	return (
@@ -84,14 +111,16 @@ function ItemEntry({ item }: { item: DeletedItem }) {
 			title={item.name}
 			detail={itemDetail(item)}
 			action={
-				<Button
+				<RestoreButton
 					size="xs"
 					variant="outline"
 					disabled={restore.isPending}
-					onClick={() => restore.mutate({ kind: item.kind, uid: item.uid })}
+					what={`“${item.name}”`}
+					them="It"
+					onRestore={() => restore.mutate({ kind: item.kind, uid: item.uid })}
 				>
 					Restore
-				</Button>
+				</RestoreButton>
 			}
 		>
 			{restore.isError && <ErrorLine>{String(restore.error)}</ErrorLine>}
@@ -145,15 +174,17 @@ function DeletionEntry({ deletion }: { deletion: Deletion }) {
 						</Button>
 					)}
 					{back.length > 0 && (
-						<Button
+						<RestoreButton
 							size="xs"
 							variant="outline"
 							disabled={restore.pending}
-							onClick={() => restoreThese(back)}
+							what={back.length === 1 ? "this song" : songs(back.length)}
+							them={back.length === 1 ? "It" : "They"}
+							onRestore={() => restoreThese(back)}
 							{...tourTarget("restore-everyone")}
 						>
 							Restore for everyone
-						</Button>
+						</RestoreButton>
 					)}
 				</>
 			}
@@ -169,15 +200,17 @@ function DeletionEntry({ deletion }: { deletion: Deletion }) {
 							{song.keptUntil === null ? (
 								<span className="text-muted-foreground text-xs">The file is gone</span>
 							) : (
-								<Button
+								<RestoreButton
 									size="xs"
 									variant="ghost"
 									disabled={restore.pending}
 									aria-label={`Restore “${songTitle(song)}” for everyone`}
-									onClick={() => restoreThese([song])}
+									what={`“${songTitle(song)}”`}
+									them="It"
+									onRestore={() => restoreThese([song])}
 								>
 									Restore
-								</Button>
+								</RestoreButton>
 							)}
 						</li>
 					))}

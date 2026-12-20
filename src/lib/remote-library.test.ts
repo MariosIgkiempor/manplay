@@ -112,27 +112,32 @@ describe("sendingState", () => {
 	}>([
 		{
 			what: "nothing to send",
-			facts: { syncing: false, unsent: 0, last: SYNCED.last },
+			facts: { syncing: false, unsent: 0, waiting: 0, last: SYNCED.last },
 			state: { kind: "sent" },
 		},
 		{
 			what: "no sync yet and nothing to send",
-			facts: { syncing: false, unsent: 0, last: null },
+			facts: { syncing: false, unsent: 0, waiting: 0, last: null },
 			state: { kind: "sent" },
 		},
 		{
+			what: "nothing to send, but an answer is due",
+			facts: { syncing: false, unsent: 0, waiting: 2, last: SYNCED.last },
+			state: { kind: "waiting" },
+		},
+		{
 			what: "edits that wait",
-			facts: { syncing: false, unsent: 3, last: SYNCED.last },
+			facts: { syncing: false, unsent: 3, waiting: 0, last: SYNCED.last },
 			state: { kind: "unsent", changes: 3 },
 		},
 		{
 			what: "a failed sync, before the edits that wait because of it",
-			facts: { syncing: false, unsent: 3, last: FAILED.last },
+			facts: { syncing: false, unsent: 3, waiting: 0, last: FAILED.last },
 			state: { kind: "failed", message: "offline" },
 		},
 		{
 			what: "a sync that runs after a failed one",
-			facts: { syncing: true, unsent: 3, last: FAILED.last },
+			facts: { syncing: true, unsent: 3, waiting: 0, last: FAILED.last },
 			state: { kind: "syncing" },
 		},
 	])("$what", ({ facts, state }) => {

@@ -136,7 +136,7 @@ function CueSetLine({
 				type="button"
 				size="xs"
 				variant={primary ? "secondary" : "outline"}
-				className="shrink-0"
+				className="shrink-0 max-sm:h-11 max-sm:text-sm"
 				data-hint={hint}
 				onClick={onUse}
 			>
