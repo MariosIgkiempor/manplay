@@ -204,12 +204,14 @@ finish a sync when the app is left.
 | Computer | Phone |
 |---|---|
 | Sidebar | Tab bar: Library, Playlists, Tags, Sync, More |
-| Detail card and side panel | Full-screen sheet with the same `DetailBody` |
+| Detail card and side panel | A page pushed in from the right with the same `DetailBody`; Back or a swipe from the left edge leaves it, and each tab keeps its own pages |
 | Player bar with the deck above it | Small player above the tabs; tap for the full one with the waveform and cue pads |
 | Right-click menu | Long press, and a "…" button on each row; opens as a bottom sheet |
 | Dragging songs onto a playlist or tag | "Add to…" in that sheet |
 | Tag keys | The tagging strip's chips |
-| Hover buttons and hints | Always shown, or in the "…" sheet |
+| Hover buttons and hints | Always shown, written out, or in the "…" sheet |
+| Renaming in place, a button that turns into its question | A sheet at the foot of the screen |
+| Files, Import, Backups, rekordbox XML | A page that says they are done on a computer |
 | Status bar | Jobs and notices under Sync |
 
 `Shell` chooses the frame; routes and pages are shared. Pages get fixes for narrow widths where the
