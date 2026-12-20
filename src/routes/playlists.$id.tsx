@@ -95,7 +95,7 @@ function PlaylistPage() {
 	};
 	const seconds = list.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
 	const sort = useSongSort(list, "Playlist order");
-	// Each song keeps its side number from the playlist's order, however the list is sorted.
+	// Each song keeps its number from the playlist's order, however the list is sorted.
 	const places = useMemo(() => new Map(list.map((t, i) => [t.id, i])), [list]);
 
 	return (

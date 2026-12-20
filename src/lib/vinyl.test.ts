@@ -1,19 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keyHue, sideNumber } from "#/lib/vinyl.ts";
-
-describe("sideNumber", () => {
-	it("numbers four to a side", () => {
-		expect([0, 1, 2, 3, 4, 7, 8].map(sideNumber)).toEqual([
-			"A1",
-			"A2",
-			"A3",
-			"A4",
-			"B1",
-			"B4",
-			"C1",
-		]);
-	});
-});
+import { keyHue } from "#/lib/vinyl.ts";
 
 describe("keyHue", () => {
 	it("gives each wheel number its own hue, the B keys a little further round", () => {

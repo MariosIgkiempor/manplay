@@ -33,11 +33,11 @@ import { type MenuAction, type MenuEntry, RowMenu } from "#/components/menu.tsx"
 import { MoreButton } from "#/components/more-button.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { type SwipeAction, SwipeActions } from "#/components/phone/swipe-actions.tsx";
+import { PlaceNumber } from "#/components/place-number.tsx";
 import { SyncBadge } from "#/components/sync-badge.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
-import { SideNumber } from "#/components/vinyl/side-number.tsx";
 import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { PanelScopeContext, useDetail, useDetailNav } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
@@ -100,8 +100,8 @@ interface Props {
 	/** Shown when there are no tracks. */
 	empty?: ReactNode;
 	/**
-	 * A song's place in the order the list is of, such as a playlist's, shown before it as a side
-	 * number (A1, A2, ...) whichever way the list is sorted.
+	 * A song's place in the order the list is of, such as a playlist's, shown before it as a
+	 * number whichever way the list is sorted.
 	 */
 	placeOf?: ((track: Track) => number | undefined) | undefined;
 }
@@ -361,13 +361,13 @@ function SongCell({
 	phone: boolean;
 	/** Laid over the artwork. */
 	overArt: ReactNode;
-	/** Its place in the list's own order, as a side number before it. */
+	/** Its place in the list's own order, as a number before it. */
 	place: number | undefined;
 }) {
 	const title = songTitle({ track, open, renaming, onRename, onRenameEnd, touch });
 	return (
 		<div className="flex min-w-0 items-center gap-3">
-			{place !== undefined && <SideNumber index={place} className="w-6 shrink-0" />}
+			{place !== undefined && <PlaceNumber index={place} />}
 			{!hideArt && (
 				<div className="relative size-12 shrink-0">
 					<span className="block" {...{ [GROW_FROM_ATTRIBUTE]: "" }}>

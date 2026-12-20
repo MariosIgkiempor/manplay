@@ -3,9 +3,9 @@ import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useRef } fr
 import { AddToPlaylistMenu } from "#/components/add-to-playlist-menu.tsx";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { SwipeActions } from "#/components/phone/swipe-actions.tsx";
+import { PlaceNumber } from "#/components/place-number.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
-import { SideNumber } from "#/components/vinyl/side-number.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import type { Track } from "#/lib/api.ts";
 import {
@@ -273,7 +273,7 @@ function WaitingRow({
 	onNudge,
 }: {
 	row: Row;
-	/** Its place among the waiting songs as drawn, shown as a side number. */
+	/** Its place among the waiting songs as drawn, shown as a number. */
 	seat: number;
 	/** Picked up and being moved: it stays dim where it would land. */
 	carried: boolean;
@@ -318,7 +318,7 @@ function WaitingRow({
 				touch && "min-h-14 w-full pl-3",
 			)}
 		>
-			<SideNumber index={seat} className="w-6 shrink-0" />
+			<PlaceNumber index={seat} />
 			<AlbumArt
 				trackId={track.id}
 				className={cn("shrink-0", touch ? "size-10 rounded-md" : "size-8 rounded")}

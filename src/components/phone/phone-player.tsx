@@ -47,7 +47,7 @@ import { follow, snapBack, useTouchSwipe } from "#/lib/use-touch-swipe.ts";
 import { useTrackAnalysis } from "#/lib/use-track-analysis.ts";
 import { useWaitingForSound } from "#/lib/use-waiting-for-sound.ts";
 import { cn } from "#/lib/utils.ts";
-import { FIGURE, sideNumber } from "#/lib/vinyl.ts";
+import { FIGURE } from "#/lib/vinyl.ts";
 
 /**
  * How long a song pushed aside waits for the player to change song: changing never asks first, so
@@ -441,7 +441,7 @@ function useTurning(view: PhonePlayerView) {
 	return { player, turn };
 }
 
-/** The player's top line: close, where the song is in the queue, and what it shows instead. */
+/** The player's top line: close, and what it shows instead. */
 function TopLine({
 	track,
 	order,
@@ -451,17 +451,13 @@ function TopLine({
 	order: readonly number[];
 	onTurn: (view: PhonePlayerView) => void;
 }) {
-	const player = usePlayer();
 	const { view } = usePhonePlayer();
 	return (
-		<header className="grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-4">
+		<header className="flex h-12 shrink-0 items-center justify-between px-4">
 			<RoundButton label="Close the player" onPress={() => setPhonePlayer({ open: false })}>
 				<ChevronDown />
 			</RoundButton>
-			<span className={cn(typeScale.eyebrow, "text-2xs text-primary")}>
-				{sideNumber(Math.max(0, player.index))} · 33⅓
-			</span>
-			<span className="flex items-center justify-self-end gap-2">
+			<span className="flex items-center gap-2">
 				<RoundButton
 					label="Grid & cues"
 					pressed={view === "deck"}

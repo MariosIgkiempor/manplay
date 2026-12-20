@@ -49,7 +49,6 @@ export function Screen({
 					"max-sm:flex-1 max-sm:overflow-clip max-sm:rounded-t-[1.375rem] max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[var(--phone-float,0px)] max-sm:shadow-none max-sm:has-[[data-group]]:bg-background",
 					className,
 				)}
-				data-side-numbers=""
 				{...{ [GROW_LAYER_ATTRIBUTE]: "" }}
 			>
 				<FrameFooterContext.Provider value={footer}>{children}</FrameFooterContext.Provider>
@@ -64,15 +63,14 @@ export function Screen({
 
 /**
  * A group of rows inside a well, full-width: a spec sheet. On a wide well the label is a column
- * on the left (its side number, its name in the wide face, a line on what it is for, its action)
- * and the rows sit beside it; on a narrow one the label sits above the rows. Groups are numbered
- * A1 to A4, then B1..., in the order they are on the screen. Without a title the rows take the
- * whole width.
+ * on the left (its name in the wide face, its action) and the rows sit beside it; on a narrow one
+ * the label sits above the rows. Without a title the rows take the whole width, which is right
+ * wherever they name themselves.
  *
  * A `FormFooter` inside a group ends its rows.
  *
- * On a phone a group is an inset list, as in an iPhone's settings: its side number and name in
- * small capitals over a rounded box that holds its rows.
+ * On a phone a group is an inset list, as in an iPhone's settings: its name in small capitals
+ * over a rounded box that holds its rows.
  */
 export function Group({
 	title,
@@ -104,40 +102,26 @@ export function Group({
 	return (
 		<section
 			aria-label={title}
-			data-side-number={named ? "" : undefined}
 			data-group=""
 			className={cn(
-				"relative border-hairline border-b last:border-b-0 max-sm:border-b-0 max-sm:last:pb-6",
+				"border-hairline border-b last:border-b-0 max-sm:border-b-0 max-sm:last:pb-6",
 				className,
 			)}
 		>
-			{/* Outside the container below, whose style containment would keep the count from it. */}
-			{named && (
-				<span
-					aria-hidden="true"
-					data-side-label=""
-					className="absolute top-4 left-5 font-mono text-2xs text-primary leading-4 tracking-figure max-sm:top-4.5 max-sm:left-8 max-sm:text-[0.65625rem]"
-				/>
-			)}
 			<div className="@container/group">
 				<div className="grid @3xl/group:grid-cols-[13.75rem_minmax(0,1fr)]">
 					{labelled && (
-						<div
-							className={cn(
-								"min-w-0 px-5 pb-3 @3xl/group:pb-4 max-sm:px-8 max-sm:pb-2",
-								named ? "pt-9 max-sm:pt-4.5" : "pt-4",
-							)}
-						>
+						<div className="min-w-0 px-5 pt-3.5 pb-3 @3xl/group:pb-4 max-sm:px-8 max-sm:pt-4.5 max-sm:pb-2">
 							{named && (
 								<h2
 									className={cn(
 										typeScale.groupTitle,
 										"flex min-w-0 items-center gap-2",
-										"max-sm:pl-6 max-sm:font-mono max-sm:font-normal max-sm:text-[0.65625rem] max-sm:text-muted-foreground max-sm:uppercase max-sm:leading-4 max-sm:tracking-caps max-sm:font-stretch-normal max-sm:[&_svg]:size-3.5",
+										"max-sm:font-mono max-sm:font-normal max-sm:text-[0.65625rem] max-sm:text-muted-foreground max-sm:uppercase max-sm:leading-4 max-sm:tracking-caps max-sm:font-stretch-normal max-sm:[&_svg]:size-3.5",
 									)}
 								>
 									{icon}
-									<span className="min-w-0 truncate">{title}</span>
+									<span className="min-w-0 break-words max-sm:truncate">{title}</span>
 									{count !== undefined && (
 										<span className="font-mono font-normal text-muted-foreground text-xs tabular-nums font-stretch-normal">
 											{count.toLocaleString()}
