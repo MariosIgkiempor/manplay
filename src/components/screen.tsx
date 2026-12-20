@@ -46,7 +46,7 @@ export function Screen({
 				className={cn(
 					SCREEN_WELL,
 					"@container/main relative z-10 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-contain sm:[scrollbar-gutter:stable]",
-					"max-sm:flex-1 max-sm:rounded-t-[1.375rem] max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[var(--phone-float,0px)] max-sm:shadow-none max-sm:has-[[data-group]]:bg-background",
+					"max-sm:flex-1 max-sm:overflow-clip max-sm:rounded-t-[1.375rem] max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[var(--phone-float,0px)] max-sm:shadow-none max-sm:has-[[data-group]]:bg-background",
 					className,
 				)}
 				data-side-numbers=""

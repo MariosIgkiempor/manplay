@@ -1,22 +1,9 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import {
-	ChevronRight,
-	CircleDot,
-	FileOutput,
-	ListChecks,
-	Paintbrush,
-	PencilLine,
-	Play,
-	SmilePlus,
-	Tag,
-	Trash2,
-} from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ChevronRight, Tag } from "lucide-react";
 import { useMemo, useState } from "react";
-import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
 import { HiddenItems, ScopeMark } from "#/components/item-sharing.tsx";
-import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
+import { RowMenu } from "#/components/menu.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { AddButton, NewRow } from "#/components/sidebar-create.tsx";
 import { DropRow } from "#/components/sidebar-drop-row.tsx";
@@ -34,22 +21,9 @@ import {
 	useRowMatch,
 } from "#/components/sidebar-row.ts";
 import { TagIconGlyph, useTagIcons } from "#/components/tag-icon.tsx";
-import { usePlayer } from "#/context/player-context.ts";
-import { useActionState } from "#/lib/action-state.ts";
-import {
-	createTag as createLibraryTag,
-	listTags,
-	migrateLibraryTags,
-	setTagOneOf,
-	type TagIcon as TagIconValue,
-	type Tag as TagItem,
-} from "#/lib/api.ts";
+import type { TagIcon as TagIconValue } from "#/lib/api.ts";
 import { DROP_HOLD } from "#/lib/drag-drop.ts";
-import { exportNameMenuLabel } from "#/lib/export-name.ts";
 import { LIST_GROUP, LIST_WHOLE, LIST_WHOLE_ATTRIBUTE } from "#/lib/list-motion.ts";
-import { askPageEdit, type PageEdit } from "#/lib/page-edit.ts";
-import { startPainting } from "#/lib/paint-mode.ts";
-import { refreshAfterTagMove, useTagMove, useTracks } from "#/lib/queries.ts";
 import {
 	type GroupRows,
 	groupRows,
@@ -57,65 +31,13 @@ import {
 	rowsShown,
 	subtagRows,
 } from "#/lib/sidebar-hold.ts";
-import { buildTagTree, TAG_SEP, type TagNode, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
-import { useItemSharing, useNewItemScope } from "#/lib/use-item-sharing.tsx";
+import { buildTagTree, type TagNode } from "#/lib/tag-tree.ts";
+import { useNewItemScope } from "#/lib/use-item-sharing.tsx";
 import { unfoldOnRest } from "#/lib/use-ordered-list.ts";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
 import { tagKey, useTagDrops } from "#/lib/use-tag-drops.ts";
+import { parseTagLeaf, useTagMenu } from "#/lib/use-tag-menu.tsx";
 import { cn } from "#/lib/utils.ts";
-
-/** A rename or delete waiting for a yes: `to` is the new full name, `null` deletes. */
-type Ask = { from: string; to: string | null; count: number };
-
-/** Merging a local tag into a shared one shows its songs to everyone. */
-function sharesPrivate(tags: readonly TagItem[], from: string, to: string): boolean {
-	const find = (name: string) => tags.find((t) => t.name.toLowerCase() === name.toLowerCase());
-	return find(from)?.scope === "local" && (find(to)?.scope ?? "shared") === "shared";
-}
-
-/** What a rename or delete in the sidebar tells the user before it runs. */
-function askBody(ask: Ask, tags: readonly TagItem[]): string {
-	if (ask.to === null) {
-		return `${ask.count} ${ask.count === 1 ? "song loses" : "songs lose"} it, subtags too. The songs stay in your library.`;
-	}
-	const note = sharesPrivate(tags, ask.from, ask.to)
-		? ` “${ask.from}” is only on this device: its ${ask.count} ${ask.count === 1 ? "song becomes" : "songs become"} visible to everyone in the library.`
-		: "";
-	return `“${ask.to}” already exists, so its songs and these become one tag.${note}`;
-}
-
-const nonBlank = (v: string) => {
-	const t = v.trim();
-	return t === "" || t.includes(TAG_SEP) ? null : t;
-};
-
-/** Rename, merge and delete library tags from the sidebar, following the open tag page along. */
-function useFollowingTagMove() {
-	const navigate = useNavigate();
-	const matchRoute = useRowMatch();
-	const move = useTagMove();
-	/** Moves the open tag's page with it, before the lists are read again (`useTagMove`). */
-	const follow = (from: string, to: string | null) => () => {
-		const open = matchRoute({ to: "/tags/$", fuzzy: true });
-		const current = open ? (open._splat ?? "") : null;
-		if (current === null || !tagWithin(current, from)) {
-			return Promise.resolve();
-		}
-		return to === null
-			? navigate({ to: "/" })
-			: navigate({
-					to: "/tags/$",
-					params: { _splat: to + current.slice(from.length) },
-					replace: true,
-				});
-	};
-	return {
-		...move,
-		follow,
-		mutate: ({ from, to }: { from: string; to: string | null }) =>
-			move.mutate({ from, to, follow: follow(from, to) }),
-	};
-}
 
 const OPEN_KEY = "manplay.sidebar.openTags";
 
@@ -136,8 +58,6 @@ function saveOpen(open: ReadonlySet<string>) {
 	}
 }
 
-/** Library tags as a collapsible tree; clicking one opens its page. */
-/** Opens or closes a tag's subtags; an empty slot for tags without any, so rows line up. */
 /** The chevron in a tag row's left gutter, when the tag has subtags. */
 function ExpandButton({
 	node,
@@ -194,114 +114,21 @@ function DropError({ errors, shown }: { errors: readonly unknown[]; shown: boole
 	) : null;
 }
 
-/** "Icon…" and "Export as…" for a tag with a row of its own; each opens its page to edit it. */
-function labelEntries(
-	tag: Pick<TagItem, "icon" | "exportName"> | undefined,
-	edit: (what: PageEdit) => void,
-): MenuEntry[] {
-	if (tag === undefined) {
-		return [];
-	}
-	return [
-		{
-			label: tag.icon === null ? "Icon…" : "Change icon…",
-			icon: <SmilePlus />,
-			onSelect: () => edit("icon"),
-		},
-		{
-			label: exportNameMenuLabel(tag.exportName),
-			icon: <FileOutput />,
-			onSelect: () => edit("export-name"),
-		},
-	];
-}
-
-/**
- * "One subtag per song" for a tag with subtags: a song then takes one of them at a time, so adding
- * one takes the others off. Pressed again, songs may have several. A level that is only there for
- * its subtags becomes a tag of its own first.
- */
-function oneOfEntry(
-	tag: Pick<TagItem, "oneOf"> | undefined,
-	node: TagNode,
-	toggle: (which: TagNode, on: boolean) => void,
-): MenuEntry {
-	if (node.children.length === 0) {
-		return null;
-	}
-	const on = tag?.oneOf === true;
-	return {
-		label: on ? "Allow several subtags per song" : "One subtag per song",
-		icon: on ? <ListChecks /> : <CircleDot />,
-		onSelect: () => toggle(node, !on),
-	};
-}
-
-/** Makes a tag's subtags one-of or ordinary, giving a level without a row of its own one first. */
-async function setOneOf(node: TagNode, on: boolean): Promise<void> {
-	let id = node.id;
-	if (id === null) {
-		await createLibraryTag(node.name);
-		const made = (await listTags()).find((t) => t.name.toLowerCase() === node.name.toLowerCase());
-		id = made?.id ?? null;
-	}
-	if (id === null) {
-		throw new Error(`Could not make “${node.name}” a tag of its own`);
-	}
-	await setTagOneOf(id, on);
-}
-
-/** Turns "One subtag per song" on or off for a tag; why it could not, until the next try. */
-function useOneOfToggle() {
-	const queryClient = useQueryClient();
-	const [error, setError] = useState<unknown>(null);
-	const toggle = (node: TagNode, on: boolean) => {
-		setError(null);
-		void setOneOf(node, on)
-			.catch(setError)
-			.finally(() => queryClient.invalidateQueries({ queryKey: ["tags"] }));
-	};
-	return { toggle, error };
-}
-
 /** A tag is picked up with its subtags. */
 const withSubtags = (row: HTMLElement) =>
 	row.closest<HTMLElement>(`[${LIST_WHOLE_ATTRIBUTE}]`) ?? row;
 
+/** Library tags as a collapsible tree; clicking one opens its page. */
 export function SidebarTagTree() {
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
+	const [renaming, setRenaming] = useState<string | null>(null);
+	const menu = useTagMenu({ onRename: (n) => setRenaming(n.name.toLowerCase()), paints: true });
+	const { tags } = menu;
 	const icons = useTagIcons();
-	const sharing = useItemSharing();
 	const hiddenTags = useMemo(() => (tags.data ?? []).filter((t) => t.hidden), [tags.data]);
 	const tree = useMemo(() => buildTagTree((tags.data ?? []).filter((t) => !t.hidden)), [tags.data]);
 	const [open, setOpen] = useState(loadOpen);
 	const matchRoute = useRowMatch();
-	const player = usePlayer();
-	const tracks = useTracks();
-	const move = useFollowingTagMove();
-	const queryClient = useQueryClient();
-	const remove = useActionState((name: string) => migrateLibraryTags([name], null), {
-		removes: true,
-		onDone: async (_, name) => {
-			await move.follow(name, null)();
-			await refreshAfterTagMove(queryClient);
-		},
-	});
-	/** A node's own tag row, when it has one. */
-	const rowOf = (n: TagNode) => (tags.data ?? []).find((t) => t.id === n.id);
-	const oneOf = useOneOfToggle();
-	const toggleOneOf = oneOf.toggle;
-	const [renaming, setRenaming] = useState<string | null>(null);
-	const [ask, setAsk] = useState<Ask | null>(null);
-	const navigate = useNavigate();
-	/** Creates an empty tag (inside `parent` when given), opens it, and shows it in the tree. */
 	const newScope = useNewItemScope();
-	const createTag = async (leaf: string, parent?: TagNode) => {
-		const name = parent ? `${parent.name}${TAG_SEP}${leaf}` : leaf;
-		await createLibraryTag(name, newScope.value);
-		await queryClient.invalidateQueries({ queryKey: ["tags"] });
-		await navigate({ to: "/tags/$", params: { _splat: name } });
-	};
 	/** Where a new tag is being named: "" at the top level, else its parent's key. */
 	const [adding, setAdding] = useState<string | null>(null);
 	const [closed, setClosed] = useStoredFlag("manplay.sidebar.tagsClosed");
@@ -311,8 +138,8 @@ export function SidebarTagTree() {
 		tree,
 		isOpen: (key) => open.has(key),
 		openTag: (key) => toggle(key),
-		rename: (from, to) => move.mutateAsync({ from, to, follow: move.follow(from, to) }),
-		askMerge: (from, to, count) => setAsk({ from, to, count }),
+		rename: menu.moveTo,
+		askMerge: menu.askMerge,
 	});
 	const openTagMatch = matchRoute({ to: "/tags/$", fuzzy: true });
 	const openTag = openTagMatch ? (openTagMatch._splat ?? null) : null;
@@ -329,32 +156,16 @@ export function SidebarTagTree() {
 			icon={<Tag />}
 			indent={CHILD_PAD + depth * 14}
 			placeholder={parent ? `New tag in ${parent.label}` : "Tag name"}
-			parse={nonBlank}
+			parse={parseTagLeaf}
 			onCancel={() => {
 				setAdding(null);
 				newScope.reset();
 			}}
-			onCreate={(leaf) => createTag(leaf, parent)}
+			onCreate={(leaf) => menu.create(leaf, newScope.value, parent?.name)}
 			scope={newScope.prop}
 			tour="tag-name"
 		/>
 	);
-	const songsWith = (name: string) => (tracks.data ?? []).filter((t) => trackHasTag(t, name));
-	const rename = (n: TagNode, leaf: string) => {
-		setRenaming(null);
-		const cut = n.name.lastIndexOf(TAG_SEP);
-		const to = cut < 0 ? leaf : `${n.name.slice(0, cut + 1)}${leaf}`;
-		const taken = (tags.data ?? []).some(
-			(t) =>
-				t.name.toLowerCase() === to.toLowerCase() && t.name.toLowerCase() !== n.name.toLowerCase(),
-		);
-		if (taken) {
-			setAsk({ from: n.name, to, count: n.trackCount });
-		} else if (to !== n.name) {
-			move.mutate({ from: n.name, to });
-		}
-	};
-
 	const toggle = (key: string) =>
 		setOpen((s) => {
 			const next = new Set(s);
@@ -384,43 +195,7 @@ export function SidebarTagTree() {
 					data-carried={drops.carriedTag === key}
 					className="transition-opacity"
 				>
-					<RowMenu
-						label={n.name}
-						items={[
-							{
-								label: "Play",
-								icon: <Play />,
-								disabled: n.trackCount === 0,
-								onSelect: () => player.play(songsWith(n.name), 0),
-							},
-							{
-								label: "Paint songs with this tag",
-								icon: <Paintbrush />,
-								tour: "paint-item",
-								onSelect: () => startPainting(n.name),
-							},
-							"separator",
-							{ label: "Rename", icon: <PencilLine />, onSelect: () => setRenaming(key) },
-							oneOfEntry(rowOf(n), n, toggleOneOf),
-							...labelEntries(rowOf(n), (what) => {
-								if (n.id !== null) {
-									askPageEdit({ kind: "tag", id: n.id }, what);
-								}
-								void navigate({ to: "/tags/$", params: { _splat: n.name } });
-							}),
-							"separator",
-							...(n.id === null
-								? []
-								: sharing.entries({ kind: "tag", id: n.id, name: n.name, scope: n.scope })),
-							"separator",
-							{
-								label: "Delete…",
-								icon: <Trash2 />,
-								destructive: true,
-								onSelect: () => setAsk({ from: n.name, to: null, count: n.trackCount }),
-							},
-						]}
-					>
+					<RowMenu label={n.name} items={menu.entries(n)}>
 						<DropRow
 							className={cn("group/row relative", rowClass(active))}
 							songs={{ kind: "tag", name: n.name }}
@@ -441,9 +216,12 @@ export function SidebarTagTree() {
 									<InlineInput
 										initial={n.label}
 										label={`Rename ${n.name}`}
-										parse={nonBlank}
+										parse={parseTagLeaf}
 										onCancel={() => setRenaming(null)}
-										onCommit={(leaf) => rename(n, leaf)}
+										onCommit={(leaf) => {
+											setRenaming(null);
+											menu.rename(n, leaf);
+										}}
 									/>
 								</div>
 							) : (
@@ -507,41 +285,12 @@ export function SidebarTagTree() {
 						name: t.name,
 						item: { kind: "tag", id: t.id, name: t.name, scope: t.scope ?? "shared" },
 					}))}
-					onUnhide={sharing.unhide}
+					onUnhide={menu.unhide}
 				/>
 			)}
-			{sharing.dialogs}
-			{move.isError && <ErrorLine className="px-2">{String(move.error)}</ErrorLine>}
-			<DropError errors={[oneOf.error]} shown />
-
-			<DropError errors={[songsError, drops.error]} shown={!move.isError} />
-			{remove.state.phase === "failed" && (
-				<ErrorLine className="px-2">{String(remove.state.error)}</ErrorLine>
-			)}
-			{ask && (
-				<ConfirmDialog
-					title={
-						ask.to === null ? `Delete tag “${ask.from}”?` : `Merge “${ask.from}” into “${ask.to}”?`
-					}
-					confirmLabel={ask.to === null ? "Delete tag" : "Merge"}
-					destructive={ask.to === null}
-					busy={move.isPending || remove.pending}
-					// Asked from a row's menu or as a rename commits, never by a button of its own: a
-					// right-click that landed on the row's + or chevron must not turn that into the question.
-					morph={false}
-					onCancel={() => setAsk(null)}
-					onConfirm={() => {
-						if (ask.to === null) {
-							void remove.start(ask.from);
-						} else {
-							move.mutate({ from: ask.from, to: ask.to });
-						}
-						setAsk(null);
-					}}
-				>
-					{askBody(ask, tags.data ?? [])}
-				</ConfirmDialog>
-			)}
+			{menu.dialogs}
+			{menu.error != null && <ErrorLine className="px-2">{String(menu.error)}</ErrorLine>}
+			<DropError errors={[songsError, drops.error]} shown={menu.error == null} />
 		</div>
 	);
 }

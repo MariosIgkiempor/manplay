@@ -1,0 +1,173 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { CloudDownload, Copy, FileOutput, PencilLine, Play, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
+import type { Shareable } from "#/components/item-sharing.tsx";
+import type { MenuEntry } from "#/components/menu.tsx";
+import { useRowMatch } from "#/components/sidebar-row.ts";
+import { usePlayer } from "#/context/player-context.ts";
+import { useActionState } from "#/lib/action-state.ts";
+import {
+	addToPlaylist,
+	createPlaylist,
+	deletePlaylist,
+	listPlaylists,
+	type Playlist,
+	playlistTracks,
+	renamePlaylist,
+	type Scope,
+} from "#/lib/api.ts";
+import { exportNameMenuLabel } from "#/lib/export-name.ts";
+import { askPageEdit } from "#/lib/page-edit.ts";
+import { useLibraryHome, useSetPlaylistKept } from "#/lib/queries.ts";
+import { useDeletedHome } from "#/lib/use-deleted-home.ts";
+import { useItemSharing } from "#/lib/use-item-sharing.tsx";
+
+/** The first free "<name> copy", "<name> copy 2", … */
+function copyName(name: string, taken: readonly Playlist[]): string {
+	const names = new Set(taken.map((p) => p.name.toLowerCase()));
+	let candidate = `${name} copy`;
+	for (let n = 2; names.has(candidate.toLowerCase()); n++) {
+		candidate = `${name} copy ${n}`;
+	}
+	return candidate;
+}
+
+export const shareablePlaylist = (p: Playlist): Shareable => ({
+	kind: "playlist",
+	id: p.id,
+	name: p.name,
+	scope: p.scope ?? "shared",
+});
+
+/**
+ * The library's playlists and what can be done to each, for every list of them: the sidebar and
+ * the phone's Playlists tab. The list names a playlist its own way, so Rename only asks for it.
+ * Render `dialogs` once.
+ */
+export function usePlaylistMenu({ onRename }: { onRename: (p: Playlist) => void }) {
+	const queryClient = useQueryClient();
+	const navigate = useNavigate();
+	const player = usePlayer();
+	const matchRoute = useRowMatch();
+	const home = useDeletedHome("playlists");
+	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
+	const sharing = useItemSharing();
+	const streaming = useLibraryHome().data?.kind === "target";
+	const setKept = useSetPlaylistKept();
+	const [deleting, setDeleting] = useState<Playlist | null>(null);
+	const open = matchRoute({ to: "/playlists/$id" });
+	const openId = open ? Number(open.id) : null;
+
+	const refresh = () => queryClient.invalidateQueries({ queryKey: ["playlists"] });
+	const songsOf = (id: number) =>
+		queryClient.fetchQuery({
+			queryKey: ["playlist-tracks", id],
+			queryFn: () => playlistTracks(id),
+		});
+	const goTo = (id: number) => navigate({ to: "/playlists/$id", params: { id: String(id) } });
+	const rename = useMutation({
+		mutationFn: ({ id, name }: { id: number; name: string }) => renamePlaylist(id, name),
+		onSettled: refresh,
+	});
+	const duplicate = useMutation({
+		mutationFn: async (p: Playlist) => {
+			const songs = await songsOf(p.id);
+			const id = await createPlaylist(copyName(p.name, playlists.data ?? []));
+			await addToPlaylist(
+				id,
+				songs.map((t) => t.id),
+			);
+			return id;
+		},
+		onSuccess: async (id) => {
+			await refresh();
+			await goTo(id);
+		},
+	});
+	const remove = useActionState(({ id }: { id: number; open: boolean }) => deletePlaylist(id), {
+		removes: true,
+		// Its open page leaves first, so what scrolls away is the playlist, not a nameless one.
+		onDone: async (_, { id, open: wasOpen }) => {
+			if (wasOpen) {
+				await navigate({ to: home });
+			}
+			queryClient.removeQueries({ queryKey: ["playlist-tracks", id] });
+			await refresh();
+		},
+	});
+
+	const entries = (p: Playlist): MenuEntry[] => [
+		{
+			label: "Play",
+			icon: <Play />,
+			disabled: p.trackCount === 0,
+			onSelect: () => void songsOf(p.id).then((songs) => player.play(songs, 0)),
+		},
+		"separator",
+		{ label: "Rename", icon: <PencilLine />, onSelect: () => onRename(p) },
+		{
+			label: "Duplicate",
+			icon: <Copy />,
+			disabled: duplicate.isPending,
+			onSelect: () => duplicate.mutate(p),
+		},
+		{
+			label: exportNameMenuLabel(p.exportName),
+			icon: <FileOutput />,
+			onSelect: () => {
+				askPageEdit({ kind: "playlist", id: p.id }, "export-name");
+				void goTo(p.id);
+			},
+		},
+		"separator",
+		streaming && {
+			label: p.kept ? "Stop keeping songs on this device" : "Keep songs on this device",
+			icon: <CloudDownload />,
+			onSelect: () => setKept.mutate({ id: p.id, kept: !p.kept }),
+		},
+		...sharing.entries(shareablePlaylist(p)),
+		"separator",
+		{
+			label: "Delete…",
+			icon: <Trash2 />,
+			destructive: true,
+			onSelect: () => setDeleting(p),
+		},
+	];
+
+	return {
+		playlists,
+		openId,
+		entries,
+		rename: (p: Playlist, name: string) => rename.mutate({ id: p.id, name }),
+		create: async (name: string, scope: Scope | undefined) => {
+			const id = await createPlaylist(name, scope);
+			await refresh();
+			await goTo(id);
+		},
+		unhide: sharing.unhide,
+		error: rename.error ?? duplicate.error ?? remove.error ?? sharing.error,
+		dialogs: (
+			<>
+				{sharing.dialogs}
+				{deleting && (
+					<ConfirmDialog
+						title={`Delete playlist “${deleting.name}”?`}
+						confirmLabel="Delete playlist"
+						destructive
+						onCancel={() => setDeleting(null)}
+						onConfirm={() => {
+							const { id } = deleting;
+							setDeleting(null);
+							void remove.start({ id, open: openId === id });
+						}}
+					>
+						The songs stay in your library.
+					</ConfirmDialog>
+				)}
+			</>
+		),
+	};
+}

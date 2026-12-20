@@ -1,4 +1,6 @@
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import type { MenuAction, MenuEntry } from "#/components/menu.tsx";
+import { feel } from "#/lib/haptics.ts";
 import { reducedMotion, TRAVEL_MOTION } from "#/lib/motion.ts";
 import { draggedTo, follow, useTouchSwipe } from "#/lib/use-touch-swipe.ts";
 import { cn } from "#/lib/utils.ts";
@@ -11,6 +13,19 @@ export interface SwipeAction {
 	icon?: ReactNode;
 	tone: "primary" | "ok" | "destructive";
 	onSelect: () => void;
+}
+
+/** The main things to do from a row's menu: the first of its rows, and the one that removes. */
+export function swipesOf(entries: readonly MenuEntry[]): SwipeAction[] {
+	const actions = entries.filter(
+		(e): e is MenuAction => typeof e === "object" && e !== null && !("items" in e),
+	);
+	const [main] = actions;
+	const remove = actions.find((e) => e.destructive);
+	return [
+		main && !main.disabled && { ...main, tone: "primary" as const },
+		remove && !remove.disabled && { ...remove, short: remove.label.split(/[ …]/)[0], tone: "destructive" as const },
+	].filter((a) => typeof a === "object");
 }
 
 const TONE: Record<SwipeAction["tone"], string> = {
@@ -66,13 +81,22 @@ function Swipeable({
 	const row = useRef<HTMLDivElement>(null);
 	const [open, setOpen] = useState(false);
 	const width = actions.length * ACTION_PX;
+	/** Whether letting go now would open or close it, so passing that point is felt once. */
+	const past = useRef(false);
 	useTouchSwipe(area, {
 		ways: open ? ["right"] : ["left"],
 		distance: width / 2,
 		edge: "never",
-		onMove: (axis, offset) =>
-			follow(row.current, axis, Math.max(-width * 1.2, Math.min(0, (open ? -width : 0) + offset))),
+		onMove: (axis, offset) => {
+			const commits = Math.abs(offset) >= width / 2 && offset > 0 === open;
+			if (commits && !past.current) {
+				feel("tick");
+			}
+			past.current = commits;
+			follow(row.current, axis, Math.max(-width * 1.2, Math.min(0, (open ? -width : 0) + offset)));
+		},
 		onRelease: (verdict) => {
+			past.current = false;
 			const next = verdict.result === "commit" ? verdict.way === "left" : open;
 			if (next === open && row.current) {
 				settle(row.current, open ? -width : 0);
