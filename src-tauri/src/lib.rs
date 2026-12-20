@@ -4006,14 +4006,21 @@ async fn usb_edit_playlists(
         .map_err(Error::Msg)
 }
 
+/// An error while songs are being exported: a drive let go of mid-export is left half-written.
+fn check_no_usb_export(usb_exporting: &AtomicBool) -> Result<(), Error> {
+    if usb_exporting.load(Ordering::SeqCst) {
+        return Err(Error::Msg(
+            "Songs are being exported to a USB drive. Keep it connected until that finishes."
+                .into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Unmounts a drive so it can be unplugged.
 #[tauri::command]
 async fn usb_eject(state: State<'_, AppState>, mount: PathBuf) -> Result<(), Error> {
-    if state.usb_exporting.load(Ordering::SeqCst) {
-        return Err(Error::Msg(
-            "Songs are being exported to a USB drive. Eject it when that finishes.".into(),
-        ));
-    }
+    check_no_usb_export(&state.usb_exporting)?;
     tauri::async_runtime::spawn_blocking(move || {
         usb::check_mount(&mount)?;
         usb::eject(&mount)
@@ -8400,7 +8407,8 @@ async fn phone_pick_drive() -> Result<Option<usb::Drive>, Error> {
 
 /// Stops listing a picked drive. Nothing on it changes.
 #[tauri::command]
-async fn phone_forget_drive(mount: PathBuf) -> Result<(), Error> {
+async fn phone_forget_drive(state: State<'_, AppState>, mount: PathBuf) -> Result<(), Error> {
+    check_no_usb_export(&state.usb_exporting)?;
     #[cfg(target_os = "ios")]
     return Ok(manplay_phone::forget_drive(&mount).await?);
     #[cfg(not(target_os = "ios"))]
@@ -10031,6 +10039,21 @@ mod tests {
 
         db::clear_stale(&f.conn, target, &stale).expect("clear");
         assert_eq!(db::stale_for(&f.conn, target).expect("stale"), vec![]);
+    }
+
+    #[test]
+    fn a_drive_is_let_go_of_only_when_no_export_is_writing() {
+        let exporting = AtomicBool::new(false);
+        check_no_usb_export(&exporting).expect("nothing is being exported");
+
+        let running = {
+            exporting.store(true, Ordering::SeqCst);
+            SyncGuard(&exporting)
+        };
+        check_no_usb_export(&exporting).expect_err("an export is writing");
+
+        drop(running);
+        check_no_usb_export(&exporting).expect("the export ended");
     }
 
     #[test]
