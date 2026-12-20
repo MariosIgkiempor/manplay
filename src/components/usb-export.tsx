@@ -45,6 +45,7 @@ import {
 	useExportDraft,
 	useExportListSongs,
 	useUsbExport,
+	useUsbExportRun,
 } from "#/lib/use-usb-export.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -161,7 +162,7 @@ function Chooser({
 			<div
 				className={cn(
 					PAGE_SIDES,
-					"flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 py-2.5 sm:border-hairline sm:border-b max-sm:pt-4",
+					"flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 py-2.5 max-sm:gap-1.5 sm:border-hairline sm:border-b max-sm:pt-4",
 				)}
 			>
 				<UsbFormatChips selection={selection} onChoose={x.choose} />
@@ -171,7 +172,8 @@ function Chooser({
 					</p>
 				)}
 				{phone && rowCount(sources, diff) > SEARCH_FROM && (
-					<div className="flex basis-full">
+					// Beside the last chips while folded, a row of its own once open.
+					<div className="flex flex-1 has-data-search-open:basis-full">
 						<ExportSearch drive={x.drive} />
 					</div>
 				)}
@@ -221,7 +223,7 @@ function Problems({ x, failed }: { x: UsbExportTab; failed: string | null }) {
 	}
 	return (
 		<div className={cn(PAGE_SIDES, "shrink-0 space-y-2 border-hairline border-b py-3")}>
-			{failed !== null && <ErrorLine>{failed}</ErrorLine>}
+			{failed !== null && <ErrorLine>Export failed: {failed}</ErrorLine>}
 			{unread !== null && (
 				<div className="flex items-start justify-between gap-4">
 					<ErrorLine>{unread}</ErrorLine>
@@ -234,9 +236,13 @@ function Problems({ x, failed }: { x: UsbExportTab; failed: string | null }) {
 	);
 }
 
-/** Filters every group of the list; in the page's tab row, or over a phone's list. */
+/** Filters every group of the list, while it shows; in the page's tab row, or over a phone's list. */
 export function ExportSearch({ drive, className }: { drive: UsbDrive; className?: string }) {
 	const { draft, change } = useExportDraft(drive);
+	const status = useUsbExportRun(drive).latest?.status;
+	if (status === "pending" || status === "success" || !drive.writable) {
+		return null;
+	}
 	return (
 		<SearchField
 			{...(className !== undefined && { className })}
@@ -378,14 +384,15 @@ function ExportFooter({
 }) {
 	const { drive, preview, run } = x;
 	const { diff, settled } = preview;
-	const late = useLate(!settled && preview.error === null);
+	const working = !settled && preview.error === null;
+	const late = useLate(working);
 	const nothing = chosenCount(sources.lists, selection) === 0;
 	const fits = diff === null || exportSpace(diff, drive.freeBytes).fits;
 	const question = settled && diff ? exportQuestion(diff, selection.usbOutputs) : null;
 	const button = {
 		disabled: !settled || nothing || !fits,
 		// Off at once, so nothing is written that the list does not show, but not dimmed by every tick.
-		className: cn("press-squash", !(settled || late || nothing) && fits && "disabled:opacity-100"),
+		className: cn("press-squash", working && !(late || nothing) && fits && "disabled:opacity-100"),
 		...tourTarget("usb-run"),
 	};
 	const start = () => run.start(selection);

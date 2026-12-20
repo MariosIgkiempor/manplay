@@ -298,7 +298,7 @@ function driveRows(diff: UsbDiff | null, matches: (name: string) => boolean): Dr
 	if (diff.delete.length > 0) {
 		rows.push({
 			key: DELETED_KEY,
-			label: "Songs in no playlist",
+			label: "Other songs",
 			folders: [],
 			effect: { kind: "deleted" },
 			songs: diff.delete.length,

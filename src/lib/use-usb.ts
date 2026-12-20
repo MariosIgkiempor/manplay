@@ -25,7 +25,10 @@ export function useUsbLibrary(mount: string | null, format?: UsbLibraryFormat) {
 /** The query keys of what an export would change on a drive, for any choice and the last one. */
 const PREVIEW_KEYS = ["usb-export-preview", "usb-next-export"] as const;
 
-export const usbPreviewKey = (mount: string) => ["usb-export-preview", mount] as const;
+/** What any choice would change on any drive. */
+export const USB_PREVIEWS = ["usb-export-preview"] as const;
+
+export const usbPreviewKey = (mount: string) => [...USB_PREVIEWS, mount] as const;
 const usbNextExportKey = (mount: string) => ["usb-next-export", mount] as const;
 
 /** Every read of what is on the drives, which a change to one of them outdates. */

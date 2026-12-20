@@ -99,7 +99,10 @@ export function UsbFormatChips({
 		},
 	};
 	return (
-		<fieldset aria-label="Formats" className="flex min-w-0 flex-wrap items-center gap-1.5">
+		<fieldset
+			aria-label="Formats"
+			className="flex min-w-0 flex-wrap items-center gap-1.5 max-sm:contents"
+		>
 			{USB_OUTPUTS.map((option) => (
 				<FormatChip
 					key={option.key}

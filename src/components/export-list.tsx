@@ -183,11 +183,15 @@ function RowName({ row, className }: { row: LibraryRow | DriveRow; className?: s
 	const quiet = isLibraryRow(row) ? !row.chosen : row.effect.kind !== "stays";
 	return (
 		<span className={cn("min-w-0", className)}>
-			<span className={cn("block truncate", quiet && "text-muted-foreground")}>
+			<span className={cn("flex min-w-0", quiet && "text-muted-foreground")}>
 				{!isLibraryRow(row) && row.folders.length > 0 && (
-					<span className="text-muted-foreground">{row.folders.join(" › ")} › </span>
+					// Where there is no room for both, the name goes first.
+					<span className="flex min-w-0 shrink-[100] text-muted-foreground">
+						<span className="truncate">{row.folders.join(" › ")}</span>
+						<span className="whitespace-pre"> › </span>
+					</span>
 				)}
-				{row.label}
+				<span className="truncate">{row.label}</span>
 			</span>
 			{clash && <span className="block truncate text-warning text-xs">{clash}</span>}
 		</span>
@@ -292,8 +296,11 @@ const ROW_ITEM = "[role=treeitem]";
 /** A tag's checkbox steps in under its parent's name. */
 const INDENT_REM = 1.25;
 
-const indentOf = (row: LibraryRow | DriveRow) =>
-	isLibraryRow(row) ? { paddingLeft: `${row.depth * INDENT_REM}rem` } : undefined;
+/** On a phone the chevron is after the checkbox, so a child clears that too. */
+const PHONE_INDENT_REM = 2;
+
+const indentOf = (row: LibraryRow | DriveRow, rem: number) =>
+	isLibraryRow(row) ? { paddingLeft: `${row.depth * rem}rem` } : undefined;
 
 function TreeRows({ rows, actions, songs }: RowsProps) {
 	return rows.map((row) => <TreeRow key={row.key} row={row} actions={actions} songs={songs} />);
@@ -327,7 +334,7 @@ function TreeRow({
 			{...(library?.origin.kind === "playlist" ? tourTarget("usb-playlist") : {})}
 		>
 			{library && act ? <TreeRowBox row={library} act={act} /> : <span />}
-			<span className="flex min-w-0 items-center gap-1" style={indentOf(row)}>
+			<span className="flex min-w-0 items-center gap-1" style={indentOf(row, INDENT_REM)}>
 				<RowName row={row} />
 				{act?.subtags}
 			</span>
@@ -352,10 +359,11 @@ const treeItemState = (row: LibraryRow | null) =>
 /** A tag's chevron and checkbox. */
 function TreeRowBox({ row, act }: { row: LibraryRow; act: ReturnType<typeof rowActions> }) {
 	return (
-		// A press on the box only ticks: the row's own press would undo it.
+		// A press on the box only ticks: the row's own press would undo it. Hidden, as the row itself
+		// says whether it is ticked and open, and takes the keys for both.
 		// biome-ignore lint/a11y/noStaticElementInteractions: holds the box
 		// biome-ignore lint/a11y/useKeyWithClickEvents: the row takes the keys
-		<span className="contents" onClick={(e) => e.stopPropagation()}>
+		<span aria-hidden="true" className="contents" onClick={(e) => e.stopPropagation()}>
 			<span className="relative grid" style={{ left: `${row.depth * INDENT_REM}rem` }}>
 				{row.open !== null && (
 					<span className="absolute inset-y-0 -left-4.5 grid">
@@ -457,7 +465,7 @@ function PhoneRow({
 	);
 	const body = "flex min-h-12 min-w-0 flex-1 items-center gap-2.5 py-1.5 pr-3 text-left text-md";
 	return (
-		<div className="flex items-stretch" style={indentOf(row)}>
+		<div className="flex items-stretch" style={indentOf(row, PHONE_INDENT_REM)}>
 			{library && act ? (
 				// The whole start of the row ticks it, as wide as a finger.
 				// biome-ignore lint/a11y/noLabelWithoutControl: RowCheckbox is the control

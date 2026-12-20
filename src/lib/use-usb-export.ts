@@ -8,7 +8,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
 	type ExportList,
 	type ExportSelection,
@@ -31,7 +31,7 @@ import { EMPTY_SELECTION } from "#/lib/export-selection.ts";
 import { feel } from "#/lib/haptics.ts";
 import { useDebounced } from "#/lib/use-debounced.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
-import { refreshDrives, usbPreviewKey, useUsbLibrary } from "#/lib/use-usb.ts";
+import { refreshDrives, USB_PREVIEWS, usbPreviewKey, useUsbLibrary } from "#/lib/use-usb.ts";
 
 /** How long a choice has to rest before what it would change is worked out again. */
 const PREVIEW_DELAY_MS = 200;
@@ -50,6 +50,7 @@ export function useExportSources(tagOnly: readonly string[] = NO_TAGS) {
 		queryFn: () => exportLists(tagOnly),
 		placeholderData: keepPreviousData,
 	});
+	useFollowLibrary(Math.max(playlists.dataUpdatedAt, tags.dataUpdatedAt, smart.dataUpdatedAt));
 	const sources = useMemo(
 		(): ExportSources | null =>
 			playlists.data && tags.data && smart.data && lists.data
@@ -58,6 +59,27 @@ export function useExportSources(tagOnly: readonly string[] = NO_TAGS) {
 		[playlists.data, tags.data, smart.data, lists.data],
 	);
 	return { queries: [playlists, tags, smart, lists] as const, sources };
+}
+
+/** Everything worked out from the songs of the playlists and tags. */
+const FROM_LIBRARY = [["export-lists"], ["export-list-songs"], USB_PREVIEWS] as const;
+
+/**
+ * Works out sizes, songs and the preview again when the library's lists were read again: an edit,
+ * or another device's, may have changed what would be exported while the page is open.
+ */
+function useFollowLibrary(readAt: number) {
+	const queryClient = useQueryClient();
+	const followed = useRef(readAt);
+	useEffect(() => {
+		// The first read is the one everything else is already worked out from.
+		if (followed.current !== 0 && followed.current !== readAt) {
+			for (const queryKey of FROM_LIBRARY) {
+				void queryClient.invalidateQueries({ queryKey });
+			}
+		}
+		followed.current = readAt;
+	}, [queryClient, readAt]);
 }
 
 /** The songs of a playlist, smart playlist or tag, read only while something shows them. */
