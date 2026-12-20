@@ -3,7 +3,7 @@ import { type FocusEvent, type ReactNode, type Ref, type RefObject, useRef, useS
 import { escapeSearch, SEARCH_FIELD, searchInputClass } from "#/lib/search-field.ts";
 import type { TourTarget } from "#/lib/tutorial-script.ts";
 import { focusListRow } from "#/lib/use-list-entry-keys.ts";
-import { useTouch } from "#/lib/use-phone-layout.ts";
+import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
 import { useShortcutLabel } from "#/lib/use-shortcuts.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -34,6 +34,7 @@ export function SearchShell({
 	active,
 	inputRef,
 	label,
+	onCancel,
 	trailing,
 	className,
 	fieldClassName,
@@ -45,6 +46,8 @@ export function SearchShell({
 	inputRef: RefObject<HTMLInputElement | null>;
 	/** What is searched, for the folded button's name. */
 	label: string;
+	/** Empties the search, for the phone's Cancel. */
+	onCancel: () => void;
 	/** Controls after the field, e.g. a sort menu. */
 	trailing?: ReactNode;
 	className?: string;
@@ -62,6 +65,7 @@ export function SearchShell({
 	const pageSearch = useShortcutLabel("pageSearch");
 	const shortcut = useTouch() ? null : pageSearch;
 	const open = focused || active;
+	const phone = usePhoneLayout();
 	const onBlur = (e: FocusEvent) => {
 		if (!e.currentTarget.contains(e.relatedTarget)) {
 			setFocused(false);
@@ -108,9 +112,30 @@ export function SearchShell({
 				)}
 				{children(open)}
 			</search>
-			{trailing}
+			{phone && open ? (
+				<button
+					type="button"
+					className="h-11! shrink-0 bg-transparent! px-1! text-[1.0625rem] text-primary active:opacity-50"
+					// The field keeps its focus until the press lands, or it would fold from under it.
+					onMouseDown={(e) => e.preventDefault()}
+					onClick={() => {
+						onCancel();
+						inputRef.current?.blur();
+						setFocused(false);
+					}}
+				>
+					Cancel
+				</button>
+			) : (
+				trailing
+			)}
 		</div>
 	);
+}
+
+/** Back to the top of a phone's page, where what a search found starts. */
+export function showFromTop() {
+	document.querySelector("[data-phone-scroller]")?.scrollTo({ top: 0 });
 }
 
 /** A plain page search: a folded magnifier that grows into the field, with a clear button. */
@@ -135,12 +160,14 @@ export function SearchField({
 }) {
 	const own = useRef<HTMLInputElement>(null);
 	const active = value !== "";
+	const phone = usePhoneLayout();
 	const name = label ?? placeholder;
 	return (
 		<SearchShell
 			active={active}
 			inputRef={own}
 			label={name}
+			onCancel={() => onChange("")}
 			trailing={trailing}
 			{...(className === undefined ? {} : { className })}
 		>
@@ -158,9 +185,17 @@ export function SearchField({
 						data-page-search
 						value={value}
 						tabIndex={open ? 0 : -1}
-						onChange={(e) => onChange(e.target.value)}
+						onChange={(e) => {
+							onChange(e.target.value);
+							showFromTop();
+						}}
 						onKeyDown={(e) => {
 							escapeSearch(e, value, () => onChange(""));
+							// What is typed has already filtered the page, so Return only puts the keyboard away.
+							if (phone && e.key === "Enter") {
+								e.currentTarget.blur();
+								return;
+							}
 							// Enter or ↓ goes on to the songs found, to move through with J and K.
 							if ((e.key === "Enter" || e.key === "ArrowDown") && focusListRow()) {
 								e.preventDefault();
@@ -169,13 +204,14 @@ export function SearchField({
 						placeholder={placeholder}
 						aria-label={name}
 						spellCheck={false}
+						enterKeyHint="search"
 						className={searchInputClass(open)}
 					/>
 					{active && (
 						<button
 							type="button"
 							aria-label="Clear search"
-							className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+							className="touch-target grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
 							onClick={() => {
 								onChange("");
 								own.current?.focus();

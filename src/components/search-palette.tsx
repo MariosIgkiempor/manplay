@@ -9,7 +9,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { SearchShell } from "#/components/search-field.tsx";
+import { SearchShell, showFromTop } from "#/components/search-field.tsx";
 import { SubtagsButton } from "#/components/subtags-toggle.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { listPlaylists, listTags } from "#/lib/api.ts";
@@ -28,6 +28,7 @@ import { searchInputClass } from "#/lib/search-field.ts";
 import { hasSubtags, type TagReach } from "#/lib/tag-tree.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { focusListRow } from "#/lib/use-list-entry-keys.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 const ICONS: Record<PillKind, ComponentType<{ className?: string | undefined }>> = {
@@ -115,10 +116,15 @@ export function SearchPalette({ pills, onPills, text, onText, trailing, onDevice
 	const input = useRef<HTMLInputElement>(null);
 	const [open, setOpen] = useState(false);
 	const [active, setActive] = useState(0);
+	const phone = usePhoneLayout();
 
 	const groups = useMemo(
-		() => suggest(text, tracks.data ?? [], playlists.data ?? [], tags.data ?? [], pills, onDevice),
-		[text, tracks.data, playlists.data, tags.data, pills, onDevice],
+		() =>
+			// On a phone typing filters the page itself, with nothing over it to pick from.
+			phone
+				? []
+				: suggest(text, tracks.data ?? [], playlists.data ?? [], tags.data ?? [], pills, onDevice),
+		[phone, text, tracks.data, playlists.data, tags.data, pills, onDevice],
 	);
 	const flat: Suggestion[] = groups.flatMap((g) => g.items);
 
@@ -151,6 +157,8 @@ export function SearchPalette({ pills, onPills, text, onText, trailing, onDevice
 		const s = open ? flat[active] : undefined;
 		if (s) {
 			pick(s);
+		} else if (phone) {
+			input.current?.blur();
 		} else {
 			focusListRow();
 		}
@@ -193,6 +201,7 @@ export function SearchPalette({ pills, onPills, text, onText, trailing, onDevice
 			active={hasAny}
 			inputRef={input}
 			label="Search this page"
+			onCancel={clear}
 			tour="page-search"
 			fieldClassName="relative"
 			trailing={trailing && <div className="flex h-full shrink-0 items-stretch">{trailing}</div>}
@@ -227,14 +236,22 @@ export function SearchPalette({ pills, onPills, text, onText, trailing, onDevice
 								onText(e.target.value);
 								setActive(0);
 								setOpen(true);
+								showFromTop();
 							}}
 							onFocus={() => setOpen(true)}
 							onBlur={() => setOpen(false)}
 							onKeyDown={onKeyDown}
-							placeholder={pills.length === 0 ? "Search songs, artists, playlists, tags…" : ""}
+							placeholder={
+								pills.length > 0
+									? ""
+									: phone
+										? "Search your library"
+										: "Search songs, artists, playlists, tags…"
+							}
+							enterKeyHint="search"
 							aria-label="Search"
 							role="combobox"
-							aria-expanded={open}
+							aria-expanded={open && groups.length > 0}
 							aria-controls={listId}
 							className={cn(searchInputClass(shown), pills.length > 0 && "min-w-24")}
 						/>
@@ -243,7 +260,7 @@ export function SearchPalette({ pills, onPills, text, onText, trailing, onDevice
 						<button
 							type="button"
 							aria-label="Clear search"
-							className="rounded-md p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+							className="touch-target rounded-md p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
 							onMouseDown={(e) => e.preventDefault()}
 							onClick={clear}
 						>
