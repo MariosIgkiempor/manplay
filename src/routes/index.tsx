@@ -1,15 +1,16 @@
 import { useIsMutating, useQueries } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { z } from "zod";
-import { HeaderMenu } from "#/components/header-menu.tsx";
+import { HeaderMenu, type HeaderMenuEntry } from "#/components/header-menu.tsx";
 import { LibraryEmpty, LibraryList, LibrarySortMenu } from "#/components/library-parts.tsx";
 import { Loaded, SongsPlaceholder, TilesPlaceholder } from "#/components/loaded.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
 import { RestoreOnLibrary } from "#/components/restore.tsx";
 import { Screen } from "#/components/screen.tsx";
 import { SearchPalette } from "#/components/search-palette.tsx";
+import { useChooseSongsEntry } from "#/components/selectable-track-list.tsx";
 import { ViewToggle } from "#/components/view-toggle.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
@@ -67,6 +68,37 @@ function usePlaylistMembers(pills: readonly Pill[]): PlaylistMembers {
 				}),
 			),
 	});
+}
+
+/** The header's `⋯`: Rescan where songs have a folder, and on a phone choosing songs. */
+function libraryMenu({
+	hasRoot,
+	scanning,
+	onRescan,
+	chooseSongs,
+}: {
+	hasRoot: boolean;
+	scanning: boolean;
+	onRescan: () => void;
+	chooseSongs: HeaderMenuEntry;
+}): ReactNode {
+	if (!(hasRoot || chooseSongs)) {
+		return null;
+	}
+	return (
+		<HeaderMenu
+			entries={[
+				chooseSongs,
+				hasRoot && {
+					label: scanning ? "Scanning…" : "Rescan",
+					icon: <RefreshCw />,
+					hint: "Look for added, changed and removed files",
+					onSelect: onRescan,
+					disabled: scanning,
+				},
+			]}
+		/>
+	);
 }
 
 /**
@@ -132,6 +164,7 @@ function Library() {
 	);
 
 	const hasRoot = typeof root.data === "string";
+	const chooseSongs = useChooseSongsEntry(view === "songs" ? visible.length : 0);
 	// Nothing to search or sort yet: say how to get songs in, instead of an empty list.
 	const libraryEmpty = root.isSuccess && tracks.isSuccess && tracks.data.length === 0;
 
@@ -141,21 +174,12 @@ function Library() {
 				<PageHeader
 					title="Library"
 					titleHint={root.data ?? undefined}
-					actions={
-						hasRoot ? (
-							<HeaderMenu
-								entries={[
-									{
-										label: scanning ? "Scanning…" : "Rescan",
-										icon: <RefreshCw />,
-										hint: "Look for added, changed and removed files",
-										onSelect: () => scan.mutate("saved"),
-										disabled: scanning,
-									},
-								]}
-							/>
-						) : null
-					}
+					actions={libraryMenu({
+						hasRoot,
+						scanning,
+						onRescan: () => scan.mutate("saved"),
+						chooseSongs,
+					})}
 					tabs={
 						libraryEmpty ? undefined : (
 							<ViewToggle

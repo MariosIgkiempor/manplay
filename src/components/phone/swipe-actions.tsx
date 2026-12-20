@@ -24,7 +24,12 @@ export function swipesOf(entries: readonly MenuEntry[]): SwipeAction[] {
 	const remove = actions.find((e) => e.destructive);
 	return [
 		main && !main.disabled && { ...main, tone: "primary" as const },
-		remove && !remove.disabled && { ...remove, short: remove.label.split(/[ …]/)[0], tone: "destructive" as const },
+		remove &&
+			!remove.disabled && {
+				...remove,
+				short: remove.label.split(/[ …]/)[0],
+				tone: "destructive" as const,
+			},
 	].filter((a) => typeof a === "object");
 }
 
@@ -58,22 +63,31 @@ function settle(el: HTMLElement, to: number) {
  */
 export function SwipeActions({
 	actions,
+	locked = false,
 	children,
 }: {
 	actions: readonly SwipeAction[];
+	/** Swiping does nothing for now, such as while songs are chosen. */
+	locked?: boolean;
 	children: ReactNode;
 }) {
 	if (actions.length === 0) {
 		return children;
 	}
-	return <Swipeable actions={actions}>{children}</Swipeable>;
+	return (
+		<Swipeable actions={actions} locked={locked}>
+			{children}
+		</Swipeable>
+	);
 }
 
 function Swipeable({
 	actions,
+	locked,
 	children,
 }: {
 	actions: readonly SwipeAction[];
+	locked: boolean;
 	children: ReactNode;
 }) {
 	const id = useId();
@@ -84,6 +98,7 @@ function Swipeable({
 	/** Whether letting go now would open or close it, so passing that point is felt once. */
 	const past = useRef(false);
 	useTouchSwipe(area, {
+		enabled: !locked,
 		ways: open ? ["right"] : ["left"],
 		distance: width / 2,
 		edge: "never",

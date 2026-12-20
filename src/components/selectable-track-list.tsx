@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ListChecks } from "lucide-react";
 import { type ComponentProps, useMemo, useState } from "react";
+import type { HeaderMenuEntry } from "#/components/header-menu.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { SortMenu } from "#/components/sort-menu.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
@@ -7,11 +9,13 @@ import { TrackList } from "#/components/track-list.tsx";
 import { PanelBarActions, useHasPanelBar } from "#/context/panel-bar.tsx";
 import { useUndo } from "#/context/undo-context.ts";
 import { type Track, untagTrack } from "#/lib/api.ts";
+import { startChoosing, useChoosingSongs } from "#/lib/choosing-songs.ts";
 import { holdingSongs } from "#/lib/destination-role.ts";
 import { duration } from "#/lib/format.ts";
 import { useSyncTargets } from "#/lib/queries.ts";
 import { type ListSort, type SongSort, songSortOptions, sortSongs } from "#/lib/sorting.ts";
 import { undoUntag } from "#/lib/undo-entries.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useTrackEdit } from "#/lib/use-track-edit.ts";
 import { useTrackSelection } from "#/lib/use-track-selection.ts";
 
@@ -50,6 +54,17 @@ export function HeaderSongSort({
 		return null;
 	}
 	return <SortMenu options={sort.options} value={sort.sort} onChange={sort.setSort} segment />;
+}
+
+/** The row of a page's `⋯` that starts choosing its songs on a phone; none without songs. */
+export function useChooseSongsEntry(songs: number): HeaderMenuEntry {
+	const phone = usePhoneLayout();
+	const choosing = useChoosingSongs();
+	return (
+		phone &&
+		songs > 0 &&
+		!choosing && { label: "Select songs", icon: <ListChecks />, onSelect: startChoosing }
+	);
 }
 
 /**

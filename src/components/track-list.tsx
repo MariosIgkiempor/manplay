@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import {
 	Activity,
 	ArrowRight,
+	Check,
 	CircleArrowDown,
 	Clock,
 	Cloud,
@@ -20,6 +21,7 @@ import {
 	type PointerEvent as ReactPointerEvent,
 	useCallback,
 	useContext,
+	useEffect,
 	useState,
 } from "react";
 import { AddToPlaylistMenu } from "#/components/add-to-playlist-menu.tsx";
@@ -30,17 +32,20 @@ import { LoadMore } from "#/components/load-more.tsx";
 import { type MenuAction, type MenuEntry, RowMenu } from "#/components/menu.tsx";
 import { MoreButton } from "#/components/more-button.tsx";
 import { EmptyState } from "#/components/page.tsx";
+import { FloatingBar } from "#/components/phone/selection-bar.tsx";
 import { type SwipeAction, SwipeActions } from "#/components/phone/swipe-actions.tsx";
 import { SyncBadge } from "#/components/sync-badge.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { SideNumber } from "#/components/vinyl/side-number.tsx";
+import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { PanelScopeContext, useDetail, useDetailNav } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
 import { albumKey, syncState } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
+import { stopChoosing, useChoosingSongs } from "#/lib/choosing-songs.ts";
 import { carriedSongIds, songsDrag, startDrag, useCarried } from "#/lib/drag-drop.ts";
 import { clock } from "#/lib/format.ts";
 import {
@@ -211,7 +216,7 @@ function TagChips({
 								aria-label={`Remove tag ${tag}`}
 								// Out of sight until the chip is pointed at or reached by keyboard: a list
 								// of songs is not a list of delete buttons.
-								className="opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/tag:opacity-100"
+								className="opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/tag:opacity-100 pointer-coarse:opacity-100"
 								onClick={(e) => {
 									e.stopPropagation();
 									onRemoveTag(track, tag);
@@ -333,7 +338,7 @@ function SongCell({
 	onEdit,
 	touch,
 	phone,
-	playButton,
+	overArt,
 	place,
 }: {
 	track: Track;
@@ -353,7 +358,7 @@ function SongCell({
 	/** BPM and key go to the row's end instead (`PhoneFigures`). */
 	phone: boolean;
 	/** Laid over the artwork. */
-	playButton: ReactNode;
+	overArt: ReactNode;
 	/** Its place in the list's own order, as a side number before it. */
 	place: number | undefined;
 }) {
@@ -366,7 +371,7 @@ function SongCell({
 					<span className="block" {...{ [GROW_FROM_ATTRIBUTE]: "" }}>
 						<AlbumArt trackId={track.id} className="size-12 rounded-md" />
 					</span>
-					{!touch && playButton}
+					{overArt}
 				</div>
 			)}
 			<div className="min-w-0 flex-1 leading-tight">
@@ -396,6 +401,36 @@ function SongCell({
 				</div>
 			</div>
 		</div>
+	);
+}
+
+/** Over a song's cover, for a finger: a tick on a chosen song, moving bars on the playing one. */
+function ArtMark({
+	chosen,
+	current,
+	playing,
+}: {
+	chosen: boolean;
+	current: boolean;
+	playing: boolean;
+}) {
+	if (!(chosen || current)) {
+		return null;
+	}
+	return (
+		<span
+			aria-hidden="true"
+			className={cn(
+				"absolute inset-0 grid place-items-center rounded-md text-white",
+				chosen ? "fade-in-0 animate-in bg-primary/75 motion-pop" : "bg-black/50",
+			)}
+		>
+			{chosen ? (
+				<Check className="size-5" strokeWidth={3} />
+			) : (
+				<BeatLoader className={cn("h-4", !playing && "[&>i]:[animation-play-state:paused]")} />
+			)}
+		</span>
 	);
 }
 
@@ -502,6 +537,8 @@ interface RowProps extends Omit<Props, "tracks" | "selection" | "empty"> {
 	onPlay: () => void;
 	/** Dimmed: dragged away to a playlist or tag, and not dropped yet. */
 	carried: boolean;
+	/** Songs are being chosen with a finger, so a tap chooses this one instead of playing it. */
+	choosing: boolean;
 	/** What a left swipe shows at the row's end, on a phone. */
 	swipe: readonly SwipeAction[];
 }
@@ -759,17 +796,14 @@ function RowEnd({
 		const more = empty ? null : (
 			<MoreButton
 				label={`More for ${track.title}`}
-				className={cn(
-					"-mr-2 size-11 text-muted-foreground",
-					// A long press opens the menu; the button stays for screen readers and keys.
-					phone && "sr-only focus-visible:not-sr-only",
-				)}
+				className="-mr-2 size-11 text-muted-foreground"
 			/>
 		);
 		return phone ? (
 			<div className="flex items-center">
 				<PhoneFigures track={track} />
-				{more}
+				{/* A long press opens the menu; the button stays for screen readers and keys. */}
+				<span className="sr-only">{more}</span>
 			</div>
 		) : (
 			more
@@ -789,16 +823,41 @@ function RowEnd({
  */
 function useRowTap(
 	track: Track,
-	{ touch, selection, onPlay }: { touch: boolean } & Pick<RowProps, "selection" | "onPlay">,
+	{
+		touch,
+		choosing,
+		selection,
+		onPlay,
+	}: { touch: boolean } & Pick<RowProps, "choosing" | "selection" | "onPlay">,
 ): (() => void) | undefined {
 	const { current } = usePlayer();
 	if (!touch) {
 		return undefined;
 	}
-	if (selection !== undefined && selection.selected.size > 0) {
+	if (selection !== undefined && choosing) {
 		return () => selection.toggle(track.id);
 	}
 	return current?.id === track.id ? () => setPhonePlayer({ open: true }) : onPlay;
+}
+
+/**
+ * Like a highlighted line in a code listing: chosen rows take a cue tint, and the playing song a
+ * cue rule down its left edge. A finger has no hover, so on a phone the row darkens under it.
+ */
+function rowLook({
+	isSelected,
+	isCurrent,
+	phone,
+}: {
+	isSelected: boolean;
+	isCurrent: boolean;
+	phone: boolean;
+}): string {
+	return cn(
+		isSelected ? ROW_CHOSEN : ROW_HOVER,
+		phone && !isSelected && "active:bg-muted/50",
+		(isCurrent || isSelected) && ROW_RULE,
+	);
 }
 
 function TrackRow({
@@ -819,6 +878,7 @@ function TrackRow({
 	onPlay,
 	carried,
 	placeOf,
+	choosing,
 	swipe,
 }: RowProps) {
 	const player = usePlayer();
@@ -831,7 +891,7 @@ function TrackRow({
 	const canRename = onEdit !== undefined;
 	const rename = useRename(canRename);
 	const { touch, phone } = layout;
-	const onTap = useRowTap(track, { touch, selection, onPlay });
+	const onTap = useRowTap(track, { touch, choosing, selection, onPlay });
 	const openSong = () => go({ kind: "song", trackId: track.id, list: order ?? undefined });
 	const pointer = useRowPointer(track, {
 		rowMenu,
@@ -852,7 +912,7 @@ function TrackRow({
 			onRename={canRename && menuTracks.length === 1 ? rename.start : undefined}
 			noGoTo={hideArt ?? false}
 		>
-			<SwipeActions actions={swipe}>
+			<SwipeActions actions={swipe} locked={choosing}>
 				<div
 					role="option"
 					aria-selected={isSelected}
@@ -869,10 +929,7 @@ function TrackRow({
 						// row coming into view keeps its height: two lines on a phone, three elsewhere.
 						"[content-visibility:auto]",
 						phone ? "[contain-intrinsic-size:auto_3.25rem]" : "[contain-intrinsic-size:auto_4rem]",
-						// Like a highlighted line in a code listing: chosen rows take a cue tint, and the
-						// playing song a cue rule down its left edge.
-						isSelected ? ROW_CHOSEN : ROW_HOVER,
-						(isCurrent || isSelected) && ROW_RULE,
+						rowLook({ isSelected, isCurrent, phone }),
 						pointer.className,
 					)}
 					onClick={pointer.onClick}
@@ -895,7 +952,13 @@ function TrackRow({
 						onEdit={onEdit}
 						touch={touch}
 						phone={phone}
-						playButton={<PlayButton track={track} isCurrent={isCurrent} onPlay={onPlay} onArt />}
+						overArt={
+							touch ? (
+								<ArtMark chosen={isSelected} current={isCurrent} playing={player.playing} />
+							) : (
+								<PlayButton track={track} isCurrent={isCurrent} onPlay={onPlay} onArt />
+							)
+						}
 						place={placeOf?.(track)}
 					/>
 					{layout.tags && (
@@ -970,32 +1033,45 @@ function SelectionBar({
 	songs,
 	selection,
 	menuExtra,
+	inPanel,
 }: {
+	inPanel: boolean;
 	songs: readonly Track[];
 	selection: TrackSelection;
 	menuExtra: Props["menuExtra"];
 }) {
-	const label = `${songs.length} ${songs.length === 1 ? "song" : "songs"}`;
 	const phone = usePhoneLayout();
-	return (
-		<div
-			className={
-				phone
-					? // On a phone, a bar pinned to the foot of the sheet, above the floating player.
-						"sticky bottom-[var(--phone-float,0px)] z-20 flex items-center gap-1 border-hairline border-t bg-well/95 py-1.5 pr-2 pl-4 text-sm backdrop-blur-md"
-					: "card-surface sticky bottom-2 z-20 mt-2 flex items-center gap-1 p-1 pl-4 text-sm"
-			}
-		>
-			<span className="flex-1 font-medium tabular-nums">{label}</span>
+	const label = `${songs.length} ${songs.length === 1 ? "song" : "songs"}`;
+	const parts = (
+		<>
+			<span className="min-w-0 flex-1 truncate font-medium tabular-nums">
+				{songs.length === 0 ? "Tap the songs you want" : label}
+			</span>
 			<Button variant="ghost" className="h-11" onClick={selection.selectAll}>
 				All
 			</Button>
-			<AddToPlaylistMenu tracks={songs} label={label} extra={menuExtra?.(songs)}>
-				<MoreButton label={`More for ${label}`} />
-			</AddToPlaylistMenu>
-			<Button variant="ghost" className="h-11 text-primary" onClick={selection.clear}>
+			{songs.length > 0 && (
+				<AddToPlaylistMenu tracks={songs} label={label} extra={menuExtra?.(songs)}>
+					<MoreButton label={`More for ${label}`} />
+				</AddToPlaylistMenu>
+			)}
+			<Button
+				variant="ghost"
+				className="h-11 text-primary"
+				onClick={() => {
+					selection.clear();
+					stopChoosing();
+				}}
+			>
 				Done
 			</Button>
+		</>
+	);
+	return phone ? (
+		<FloatingBar inPanel={inPanel}>{parts}</FloatingBar>
+	) : (
+		<div className="card-surface sticky bottom-2 z-20 mt-2 flex items-center gap-1 p-1 pl-4 text-sm">
+			{parts}
 		</div>
 	);
 }
@@ -1006,6 +1082,11 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 	const touch = useTouch();
 	const phone = usePhoneLayout() && touch;
 	const carried = carriedSongIds(useCarried());
+	const pageChoosing = useChoosingSongs() && !inPanel;
+	const choosing =
+		touch && selection !== undefined && (pageChoosing || selection.selected.size > 0);
+	// Choosing is over once its page is left.
+	useEffect(() => (inPanel ? undefined : stopChoosing), [inPanel]);
 	// Rows are added a page at a time as the list scrolls; play and select still use every track.
 	const page = useProgressive(tracks, (t) => t.id);
 	const keys = useListKeys({
@@ -1043,7 +1124,7 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 		"separator",
 		touch &&
 			selection !== undefined &&
-			selection.selected.size === 0 && {
+			!choosing && {
 				label: "Select songs",
 				icon: <ListChecks />,
 				onSelect: () => songs[0] && selection.toggle(songs[0].id),
@@ -1075,6 +1156,7 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 							menuTracks={menuTracksFor(track)}
 							onPlay={() => player.play(tracks, i)}
 							carried={carried.has(track.id)}
+							choosing={choosing}
 							swipe={
 								phone
 									? swipeActions(track, i, {
@@ -1088,8 +1170,9 @@ export function TrackList({ tracks, selection, empty, rowKey, ...rest }: Props) 
 					))}
 				</div>
 				<LoadMore more={page.more} onMore={page.loadMore} />
-				{touch && selection !== undefined && selection.selected.size > 0 && (
+				{choosing && (
 					<SelectionBar
+						inPanel={inPanel}
 						songs={tracks.filter((t) => selection.selected.has(t.id))}
 						selection={selection}
 						menuExtra={menuExtra}
