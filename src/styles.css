@@ -190,9 +190,18 @@
  * scrollbar is drawn under sticky bars (a page's search row), so it vanished behind them. The
  * thumb stays slim and quiet, and the lane has no background.
  */
-::-webkit-scrollbar {
-	width: 10px;
-	height: 10px;
+@media (pointer: fine) {
+	::-webkit-scrollbar {
+		width: 10px;
+		height: 10px;
+	}
+}
+/* A phone draws its own over the page as it scrolls; a browser standing in for one has none. */
+@media (pointer: coarse) {
+	::-webkit-scrollbar {
+		width: 0;
+		height: 0;
+	}
 }
 ::-webkit-scrollbar-track,
 ::-webkit-scrollbar-corner {
@@ -213,6 +222,21 @@
 }
 [data-sidebar-scroll]:hover::-webkit-scrollbar-thumb {
 	background-color: color-mix(in oklab, var(--muted-foreground) 30%, transparent);
+}
+/* A small button a finger can still hit: 44 points each way round its middle, whatever it looks like. */
+@utility touch-target {
+	position: relative;
+	@media (pointer: coarse) {
+		&::after {
+			content: "";
+			position: absolute;
+			top: 50%;
+			left: 50%;
+			width: max(100%, 2.75rem);
+			height: max(100%, 2.75rem);
+			translate: -50% -50%;
+		}
+	}
 }
 /* Rows that scroll sideways without a bar, e.g. the search field's chips. */
 .no-scrollbar {

@@ -1,6 +1,8 @@
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
-import { ChevronLeft, Disc3, Ellipsis, ListMusic, RefreshCw, Tags } from "lucide-react";
+import { Disc3, Ellipsis, ListMusic, RefreshCw, Tags } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Launching } from "#/components/phone/launch-mark.tsx";
+import { BackButton } from "#/components/phone/phone-buttons.tsx";
 import { PhoneDetail } from "#/components/phone/phone-detail.tsx";
 import { PhonePlayer } from "#/components/phone/phone-player.tsx";
 import { PhoneSetup } from "#/components/phone/phone-setup.tsx";
@@ -106,14 +108,11 @@ function NavBar({
 	return (
 		<div className="group/nav flex h-11 shrink-0 items-center gap-2 px-3">
 			{!root && (
-				<button
-					type="button"
-					onClick={() => goBack(router, path)}
-					className="-ml-1.5 flex h-9 shrink-0 items-center rounded-md pr-2 text-[1.0625rem] text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring/60 group-has-[[data-search-open]]/nav:hidden [&_svg]:size-6"
-				>
-					<ChevronLeft aria-hidden="true" strokeWidth={2.25} />
-					{tabOf(path)?.label ?? "Back"}
-				</button>
+				<BackButton
+					label={tabOf(path)?.label ?? "Back"}
+					onPress={() => goBack(router, path)}
+					className="group-has-[[data-search-open]]/nav:hidden"
+				/>
 			)}
 			<div
 				ref={onTitle}
@@ -127,16 +126,16 @@ function NavBar({
 /** How tall what floats over the foot of the page is (the player, the undo bar), as `--phone-float`. */
 function useFloatHeight() {
 	const [height, setHeight] = useState(0);
-	const ref = useRef<HTMLDivElement>(null);
+	// The element itself, not a ref read once: the stack is only drawn once the library is there.
+	const [stack, ref] = useState<HTMLDivElement | null>(null);
 	useEffect(() => {
-		const el = ref.current;
-		if (!el) {
+		if (!stack) {
 			return;
 		}
-		const watch = new ResizeObserver(() => setHeight(el.offsetHeight));
-		watch.observe(el);
+		const watch = new ResizeObserver(() => setHeight(stack.offsetHeight));
+		watch.observe(stack);
 		return () => watch.disconnect();
-	}, []);
+	}, [stack]);
 	return { ref, height };
 }
 
@@ -181,7 +180,7 @@ export function PhoneShell({ children }: { children: ReactNode }) {
 		showing: href,
 	});
 	if (waiting) {
-		return null;
+		return <Launching />;
 	}
 	return (
 		<SplitSlotContext.Provider value={splitSlot}>

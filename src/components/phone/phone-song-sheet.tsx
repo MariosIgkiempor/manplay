@@ -1,7 +1,8 @@
-import { Check, ChevronLeft, ChevronRight, ListMusic, ListPlus, Plus } from "lucide-react";
+import { Check, ChevronRight, ListMusic, ListPlus, Plus } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
 import type { MenuEntry, MenuSubmenu } from "#/components/menu.tsx";
+import { BackButton } from "#/components/phone/phone-buttons.tsx";
 import { PhoneSheet, useSheetPresence } from "#/components/phone/phone-sheet.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
@@ -284,14 +285,7 @@ function PlaylistRows({ tracks }: { tracks: readonly Track[] }) {
 function PushedHead({ title, onBack }: { title: string; onBack: () => void }) {
 	return (
 		<div className="flex items-center gap-2 px-3 pb-2">
-			<button
-				type="button"
-				onClick={onBack}
-				className="flex h-9 items-center rounded-md pr-2 text-[1.0625rem] text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-6"
-			>
-				<ChevronLeft aria-hidden="true" strokeWidth={2.25} />
-				Back
-			</button>
+			<BackButton onPress={onBack} />
 			<h3 className="min-w-0 flex-1 truncate pr-16 text-center font-semibold text-md">{title}</h3>
 		</div>
 	);

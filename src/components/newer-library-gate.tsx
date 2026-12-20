@@ -1,6 +1,7 @@
 import { Download, RefreshCw, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
+import { Launching } from "#/components/phone/launch-mark.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { useNewerLibrary } from "#/lib/queries.ts";
@@ -13,7 +14,7 @@ import { useInstallUpdate, useUpdateCheck } from "#/lib/updater.ts";
 export function NewerLibraryGate({ children }: { children: ReactNode }) {
 	const newer = useNewerLibrary();
 	if (newer.isPending) {
-		return null;
+		return <Launching />;
 	}
 	// A failed check must not keep the app shut; the backend refuses the library on its own.
 	if (!newer.data) {

@@ -9,6 +9,7 @@ import {
 	type TagIcon,
 	tagIconSchema,
 } from "#/lib/item-labels.ts";
+import type { ThemeChoice } from "#/lib/theme.ts";
 
 const int = z.number().int();
 
@@ -40,6 +41,24 @@ export async function unsentChanges(): Promise<number> {
 /** Opens an address in the app it belongs to; false when no app takes it. Phones only. */
 export async function openInApp(url: string): Promise<boolean> {
 	return z.boolean().parse(await invoke("phone_open_url", { url }));
+}
+
+/** The page has something to show, so the phone's launch screen goes. Nothing on a computer. */
+export async function phonePageShown(): Promise<void> {
+	await invoke("phone_page_shown");
+}
+
+/** What a tap under the finger means (`phone_feel::Feel`). */
+export type Feel = "press" | "tick" | "done" | "failed";
+
+/** A tap the finger feels. Nothing on a computer. */
+export async function phoneHaptic(feel: Feel): Promise<void> {
+	await invoke("phone_haptic", { feel });
+}
+
+/** Puts the phone's status bar and keyboard on the app's theme. Nothing on a computer. */
+export async function phoneSetTheme(theme: ThemeChoice): Promise<void> {
+	await invoke("phone_set_theme", { theme });
 }
 
 // ---- the system's player ---------------------------------------------------

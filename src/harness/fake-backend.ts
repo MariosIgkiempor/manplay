@@ -2327,6 +2327,9 @@ function exportCommands(state: State): Record<string, Command> {
 		},
 		phone_pick_picture: onePixelPicture,
 		phone_open_url: () => true,
+		phone_page_shown: () => null,
+		phone_haptic: () => null,
+		phone_set_theme: () => null,
 		usb_library: () =>
 			state.tutorial ? tutorialDriveLibrary(state) : buildUsbLibrary(state.tracks),
 		usb_formats: () => (state.tutorial ? tutorialDriveFormats(state) : USB_FORMATS),

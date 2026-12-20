@@ -29,6 +29,7 @@ mod local_audio;
 mod lookup;
 mod onelib;
 mod pdb;
+mod phone_feel;
 mod playback;
 mod player;
 mod playlist_folders;
@@ -8770,6 +8771,9 @@ pub fn run() {
             phone_forget_drive,
             phone_pick_picture,
             phone_open_url,
+            phone_feel::phone_page_shown,
+            phone_feel::phone_haptic,
+            phone_feel::phone_set_theme,
             unsent_changes,
             tags_write,
             tags_write_many,
