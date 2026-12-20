@@ -586,7 +586,7 @@ function PlainControl({ id, field, shared, draft, onChange }: FieldProps & { id:
 				onValueChange={onChange}
 				className={cn(
 					inputClassName,
-					"h-7 pointer-coarse:h-11 px-1.5",
+					"h-7 pointer-coarse:h-11 text-ellipsis px-1.5",
 					touched ? "border-primary/60 bg-primary/5 dark:bg-primary/10" : QUIET,
 					hasValue && !touched && "pr-8 pointer-coarse:pr-11",
 				)}
