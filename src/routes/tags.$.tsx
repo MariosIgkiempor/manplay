@@ -223,7 +223,8 @@ function TagPage() {
 			</>
 		),
 		titleIcon: onPhone.icon,
-		phoneMenu: [chooseSongs, ...jellyfinMenu, ...onPhone.entries],
+		choose: chooseSongs,
+		phoneMenu: [...jellyfinMenu, ...onPhone.entries],
 		children: onPhone.subtags,
 	};
 	return (

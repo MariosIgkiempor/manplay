@@ -93,7 +93,8 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 					onRename={(name) => name.trim() && rename.mutate(name.trim())}
 					onDelete={() => setConfirming(true)}
 					menuExtra={jellyfinMenu}
-					phoneMenu={[chooseSongs, ...jellyfinMenu, "separator", ...phoneMenu.entries(playlist)]}
+					choose={chooseSongs}
+					phoneMenu={[...jellyfinMenu, "separator", ...phoneMenu.entries(playlist)]}
 					exportName={exportNameOf("smart_playlist", playlist, playlist.name, exportName.mutate)}
 					sharing={sharing.control}
 				/>

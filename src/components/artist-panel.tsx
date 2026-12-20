@@ -1,5 +1,6 @@
 import { Mic2 } from "lucide-react";
 import { useMemo } from "react";
+import { AlbumArt } from "#/components/album-art.tsx";
 import { AlbumGrid } from "#/components/album-grid.tsx";
 import { EmptyState, NotThere, Section } from "#/components/page.tsx";
 import { Cover } from "#/components/page-header.tsx";
@@ -7,10 +8,13 @@ import { PANEL_ART, PanelHeader } from "#/components/panel-header.tsx";
 import { SelectableTrackList } from "#/components/selectable-track-list.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
+import { groupArtists } from "#/lib/artists.ts";
 import { holdingSongs } from "#/lib/destination-role.ts";
 import { splitNames } from "#/lib/names.ts";
 import { albumFact, songFacts } from "#/lib/panel-facts.tsx";
 import { useSyncTargets, useTracks } from "#/lib/queries.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
+import { cn } from "#/lib/utils.ts";
 
 export function ArtistPanel({ name }: { name: string }) {
 	const { push } = useDetail();
@@ -19,6 +23,11 @@ export function ArtistPanel({ name }: { name: string }) {
 	const artistTracks = useMemo(
 		() => (tracks.data ?? []).filter((t) => splitNames(t.artist).includes(name)),
 		[tracks.data, name],
+	);
+	const phone = usePhoneLayout();
+	const asListed = useMemo(
+		() => groupArtists(artistTracks).find((artist) => artist.name === name),
+		[artistTracks, name],
 	);
 	const albums = useMemo(() => groupAlbums(artistTracks), [artistTracks]);
 
@@ -40,11 +49,19 @@ export function ArtistPanel({ name }: { name: string }) {
 				title={name === "" ? "Unknown artist" : name}
 				facts={[albumFact(albums.length), ...songFacts(artistTracks)]}
 				art={
-					<Cover
-						tracks={artistTracks}
-						fallback={<Mic2 className="size-8" />}
-						className={PANEL_ART}
-					/>
+					phone && asListed ? (
+						// As its tile in the Library, which it was opened from.
+						<AlbumArt
+							trackId={asListed.coverTrackId}
+							className={cn(PANEL_ART, "rounded-full border shadow-none ring-0")}
+						/>
+					) : (
+						<Cover
+							tracks={artistTracks}
+							fallback={<Mic2 className="size-8" />}
+							className={PANEL_ART}
+						/>
+					)
 				}
 				tracks={artistTracks}
 			/>

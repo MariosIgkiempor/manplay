@@ -5,6 +5,7 @@ import { AlbumArt } from "#/components/album-art.tsx";
 import { ExportNameField } from "#/components/export-name-field.tsx";
 import { HeaderMenu, type HeaderMenuEntry } from "#/components/header-menu.tsx";
 import { RoundButton } from "#/components/phone/phone-buttons.tsx";
+import { PlaySongs } from "#/components/phone/play-songs.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ButtonGroup } from "#/components/ui/button-group.tsx";
 import { Input } from "#/components/ui/input.tsx";
@@ -219,6 +220,7 @@ export function PageHeader({
 	subtitle,
 	meta,
 	actions,
+	play,
 	children,
 	tabs,
 	search,
@@ -246,6 +248,8 @@ export function PageHeader({
 	/** Figures beside the title: counts, sizes, how far along. */
 	meta?: ReactNode;
 	actions?: ReactNode;
+	/** Plays what the page holds, at the end of its figures (a phone's page headers only). */
+	play?: ReactNode;
 	/** Extra content under the title line, such as subtags. */
 	children?: ReactNode;
 	/** Tabs along the bottom edge. */
@@ -271,6 +275,7 @@ export function PageHeader({
 				titleIcon={titleIcon}
 				meta={meta}
 				actions={actions}
+				play={play}
 				tabs={tabs}
 				search={search}
 				below={below}
@@ -377,6 +382,7 @@ function SleeveHeader({
 	titleIcon: ReactNode;
 	meta: ReactNode;
 	actions: ReactNode;
+	play: ReactNode;
 	tabs: ReactNode;
 	search: ReactNode;
 	below: ReactNode;
@@ -454,6 +460,7 @@ function PhoneHeader({
 	titleIcon,
 	meta,
 	actions,
+	play,
 	tabs,
 	search,
 	below,
@@ -482,7 +489,15 @@ function PhoneHeader({
 					{title}
 				</div>
 			</div>
-			{shows(meta) && <div className={cn(META, "mt-1.5 pr-20")}>{meta}</div>}
+			{shows(play) ? (
+				<div className="mt-1.5 flex gap-3">
+					<div className={cn(META, "flex-1 self-start")}>{meta}</div>
+					{/* Clear of the record in the corner. */}
+					<div className="pt-2.5">{play}</div>
+				</div>
+			) : (
+				shows(meta) && <div className={cn(META, "mt-1.5 pr-20")}>{meta}</div>
+			)}
 			{shows(children) && <div className="pt-2.5">{children}</div>}
 			{shows(badge) && <div className="mt-3 flex">{badge}</div>}
 			{shows(tabs) && <div className={cn("mt-3", PHONE_SEGMENTS)}>{tabs}</div>}
@@ -510,6 +525,8 @@ interface CollectionProps {
 	menuExtra?: readonly HeaderMenuEntry[];
 	/** All the ⋯ rows on a phone: those holding it in a list gives, and the page's own. */
 	phoneMenu?: readonly SheetEntry[] | undefined;
+	/** Starts choosing its songs, as a button in a phone's bar (`useChooseSongsEntry`). */
+	choose?: HeaderMenuEntry;
 	/** Extra content under the buttons, such as subtags. */
 	children?: ReactNode;
 	/** How the songs are sorted (a `SortMenu` as a segment), before Play. */
@@ -533,6 +550,7 @@ export function CollectionHeader({
 	sharing,
 	menuExtra = [],
 	phoneMenu,
+	choose,
 	children,
 	sort,
 	titleIcon,
@@ -565,6 +583,7 @@ export function CollectionHeader({
 			}
 			titleIcon={titleIcon}
 			badge={sharing}
+			play={phone && tracks.length > 0 && <PlaySongs tracks={tracks} />}
 			meta={
 				exportName === undefined ? (
 					meta
@@ -585,7 +604,9 @@ export function CollectionHeader({
 			actions={
 				<>
 					{sort}
-					{!(phone && tracks.length === 0) && (
+					{phone ? (
+						<HeaderMenu entries={[choose]} />
+					) : (
 						<Button disabled={tracks.length === 0} onClick={() => player.play(tracks, 0)}>
 							<Play /> Play
 						</Button>

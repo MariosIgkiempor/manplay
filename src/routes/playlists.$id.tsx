@@ -120,10 +120,10 @@ function PlaylistPage() {
 					onRename={(name) => rename.mutate(name)}
 					onDelete={() => setConfirming(true)}
 					menuExtra={jellyfinMenu}
+					choose={chooseSongs}
 					phoneMenu={
 						playlist && [
 							{ label: "Add songs", icon: <ListPlus />, onSelect: pickSongs },
-							chooseSongs,
 							...jellyfinMenu,
 							"separator",
 							...phoneMenu.entries(playlist),

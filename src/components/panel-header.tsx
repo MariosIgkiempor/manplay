@@ -3,6 +3,7 @@ import { type ReactNode, useContext } from "react";
 import { createPortal } from "react-dom";
 import { PageHeader, PHONE_SEGMENTS } from "#/components/page-header.tsx";
 import { RoundButton } from "#/components/phone/phone-buttons.tsx";
+import { PlaySongs } from "#/components/phone/play-songs.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { PanelBarActions, PanelBarTitle, useHasPanelBar } from "#/context/panel-bar.tsx";
 import { usePhoneNav } from "#/context/phone-nav.ts";
@@ -170,7 +171,6 @@ function PhonePanelHeader({
 	facts = [],
 	tabs,
 }: Props) {
-	const player = usePlayer();
 	const order = useContext(TrackOrderContext);
 	const label = tracks.length === 1 ? title : `${title} · ${songs(tracks.length)}`;
 	return (
@@ -205,16 +205,9 @@ function PhonePanelHeader({
 					</div>
 					{actions}
 				</div>
-				{tracks.length > 0 && (
-					<button
-						type="button"
-						aria-label="Play"
-						onClick={() => player.play(tracks, 0)}
-						className="press-squash grid size-11 shrink-0 place-items-center self-end rounded-full bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-5"
-					>
-						<Play aria-hidden="true" fill="currentColor" strokeWidth={0} />
-					</button>
-				)}
+				<div className="self-end empty:hidden">
+					<PlaySongs tracks={tracks} />
+				</div>
 			</div>
 			{tabs && <div className={cn("mt-3", PHONE_SEGMENTS)}>{tabs}</div>}
 		</header>
