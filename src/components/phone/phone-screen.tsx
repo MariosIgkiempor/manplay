@@ -135,7 +135,7 @@ function NavBar({
 				)}
 			/>
 			{/* The title keeps to the middle of the screen while there is room beside the buttons. */}
-			<div className="group/nav relative grid h-11 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 px-3">
+			<div className="group/nav relative grid h-11 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] has-[[data-search-open]]:grid-cols-1 items-center gap-2 px-3">
 				{back && (
 					<BackButton
 						label={back.label}

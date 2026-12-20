@@ -66,7 +66,7 @@ function PillChip({
 	onReach: ((reach: TagReach) => void) | undefined;
 }) {
 	return (
-		<span className="flex max-w-48 shrink-0 items-center gap-1 rounded-md bg-primary/15 py-0.5 pr-0.5 pl-1.5 text-primary text-xs">
+		<span className="flex max-w-48 shrink-0 items-center gap-1 rounded-md bg-primary/15 py-0.5 pr-0.5 pl-1.5 text-primary text-xs max-sm:h-7 max-sm:rounded-full max-sm:py-0 max-sm:pr-0 max-sm:pl-2.5">
 			{pill.kind === "tag" ? (
 				<TagName name={pill.label} label={<TaggedLabel text={pill.label} />} />
 			) : (
@@ -196,6 +196,8 @@ export function SearchPalette({ pills, onPills, text, onText, trailing, onDevice
 	};
 
 	const hasAny = text !== "" || pills.length > 0;
+	// A phone has Cancel for the pills, each with its own cross.
+	const clearable = phone ? text !== "" : hasAny;
 	return (
 		<SearchShell
 			active={hasAny}
@@ -256,7 +258,7 @@ export function SearchPalette({ pills, onPills, text, onText, trailing, onDevice
 							className={cn(searchInputClass(shown), pills.length > 0 && "min-w-24")}
 						/>
 					</div>
-					{hasAny && (
+					{clearable && (
 						<button
 							type="button"
 							aria-label="Clear search"
@@ -303,7 +305,7 @@ function SuggestionList({
 			ref={moveSuggestions}
 			id={id}
 			role="listbox"
-			className="card-surface absolute top-full right-0 left-0 z-30 mt-1 max-h-80 origin-top animate-in overflow-y-auto p-1 fade-in-0 zoom-in-[0.98] duration-150 motion-reduce:animate-none text-sm"
+			className="card-surface absolute top-full right-0 z-30 mt-1 max-h-80 w-80 min-w-full origin-top animate-in overflow-y-auto p-1 fade-in-0 zoom-in-[0.98] duration-150 motion-reduce:animate-none text-sm"
 		>
 			{groups.map((g) => (
 				<div key={g.title} {...LIST_GROUP}>
