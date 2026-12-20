@@ -26,13 +26,17 @@ export function useSmartPlaylists() {
 	return useQuery({ queryKey: SMART_KEY, queryFn: smartPlaylists });
 }
 
-/** Makes an empty smart playlist and opens its page, where its rules are what is left to set. */
+/**
+ * Makes an empty smart playlist, named for its rules until it has a name of its own, and opens its
+ * page, where its rules are what is left to set.
+ */
 export function useCreateSmartPlaylist() {
 	const queryClient = useQueryClient();
 	const navigate = useNavigate();
 	const sayFailed = useSayFailed();
 	return useMutation({
-		mutationFn: () => saveSmartPlaylist({ id: 0, name: autoName(EMPTY_RULES), rules: EMPTY_RULES }),
+		mutationFn: (name?: string) =>
+			saveSmartPlaylist({ id: 0, name: name ?? autoName(EMPTY_RULES), rules: EMPTY_RULES }),
 		onError: sayFailed("Could not make the smart playlist"),
 		onSuccess: async (made) => {
 			await queryClient.invalidateQueries({ queryKey: SMART_KEY });

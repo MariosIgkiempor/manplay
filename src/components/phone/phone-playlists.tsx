@@ -117,6 +117,12 @@ export function PhonePlaylists() {
 			parse: nonBlankName,
 			onName: playlists.create,
 		});
+	const nameNewSmart = () =>
+		askName({
+			title: "New smart playlist",
+			parse: nonBlankName,
+			onName: (name) => createSmart.mutateAsync(name),
+		});
 	const list = useListMotion();
 	return (
 		<Page
@@ -131,11 +137,7 @@ export function PhonePlaylists() {
 							head: <SheetHead title="New" />,
 							entries: [
 								{ label: "Playlist", icon: <ListMusic />, onSelect: nameNew },
-								{
-									label: "Smart playlist",
-									icon: <Sparkles />,
-									onSelect: () => createSmart.mutate(),
-								},
+								{ label: "Smart playlist", icon: <Sparkles />, onSelect: nameNewSmart },
 							],
 						})
 					}
