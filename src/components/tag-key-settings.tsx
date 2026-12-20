@@ -7,7 +7,7 @@ import { Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
 import { listTags, type Tag } from "#/lib/api.ts";
-import { compareText } from "#/lib/compare-text.ts";
+import { compareText, foldText } from "#/lib/compare-text.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { pickerKey } from "#/lib/playing-picker.ts";
@@ -99,9 +99,9 @@ function TagFinder({ onPick, onClose }: { onPick: (tag: Tag) => void; onClose: (
 	const [query, setQuery] = useState("");
 	const [active, setActive] = useState(0);
 	const listId = useId();
-	const lower = query.trim().toLowerCase();
+	const needle = foldText(query.trim());
 	const rows = tags
-		.filter((t) => t.name.toLowerCase().includes(lower))
+		.filter((t) => foldText(t.name).includes(needle))
 		.sort((a, b) => compareText(a.name, b.name));
 	const at = Math.max(0, Math.min(active, rows.length - 1));
 

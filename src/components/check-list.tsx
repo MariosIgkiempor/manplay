@@ -5,6 +5,7 @@ import { SearchField } from "#/components/search-field.tsx";
 import { SubtagsButton } from "#/components/subtags-toggle.tsx";
 import { TagIconGlyph, useTagIcons } from "#/components/tag-icon.tsx";
 import type { Tag } from "#/lib/api.ts";
+import { foldText } from "#/lib/compare-text.ts";
 import { INSET_BOX } from "#/lib/page-layout.ts";
 import { setTagTree, type TagCheck, tagCheck } from "#/lib/rekordbox-selection.ts";
 import { buildTagTree, type TagNode, type TagReach } from "#/lib/tag-tree.ts";
@@ -234,7 +235,7 @@ export function TagTree({
 	const [filter, setFilter] = useState("");
 	const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
 	const tree = useMemo(() => buildTagTree(tags), [tags]);
-	const needle = filter.trim().toLowerCase();
+	const needle = foldText(filter.trim());
 	// While filtering, matching tags show as a flat list so a deep match is never hidden.
 	const matches = useMemo(
 		() =>
@@ -243,7 +244,7 @@ export function TagTree({
 						.flatMap(function walk(n): TagNode[] {
 							return [n, ...n.children.flatMap(walk)];
 						})
-						.filter((n) => n.name.toLowerCase().includes(needle))
+						.filter((n) => foldText(n.name).includes(needle))
 				: [],
 		[tree, needle],
 	);

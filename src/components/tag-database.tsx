@@ -41,6 +41,7 @@ import { usePlayer } from "#/context/player-context.ts";
 import { useActionState } from "#/lib/action-state.ts";
 import { albumKey } from "#/lib/albums.ts";
 import { type FixReport, listTags, type Track, tagValues } from "#/lib/api.ts";
+import { foldText } from "#/lib/compare-text.ts";
 import { flyInto, liftCopies, popLanded, riseFrom } from "#/lib/drop-motion.ts";
 import { duration } from "#/lib/format.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
@@ -170,9 +171,9 @@ function useAllItems(): Lists {
 	}, [files, tags]);
 }
 
-/** The values whose name holds `query` (already trimmed and lower-cased); all of them for none. */
+/** The values whose name holds `query` (already trimmed and folded); all of them for none. */
 function matching(items: Item[], query: string): Item[] {
-	return query === "" ? items : items.filter((i) => i.value.toLowerCase().includes(query));
+	return query === "" ? items : items.filter((i) => foldText(i.value).includes(query));
 }
 
 /**
@@ -248,7 +249,7 @@ export function TagDatabase() {
 	}, [source]);
 
 	// The search covers every field: jump to one with matches when the open one has none.
-	const query = search.trim().toLowerCase();
+	const query = foldText(search.trim());
 	useEffect(() => {
 		setSource((open) => fieldWithMatches(all, open, query));
 	}, [all, query]);

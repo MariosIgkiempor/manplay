@@ -23,6 +23,7 @@ import {
 	remoteVerify,
 	type Verified,
 } from "#/lib/api.ts";
+import { foldText } from "#/lib/compare-text.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useTargetScan } from "#/lib/queries.ts";
@@ -162,7 +163,7 @@ export function PullReview({ targetId, onDone }: { targetId: number; onDone: () 
 }
 
 const filterFiles = (files: RemoteFile[], needle: string) =>
-	needle === "" ? files : files.filter((f) => key(f).toLowerCase().includes(needle));
+	needle === "" ? files : files.filter((f) => foldText(key(f)).includes(needle));
 
 function FilterBar({
 	query,
@@ -278,7 +279,7 @@ function Picker({
 			}
 			return next;
 		});
-	const needle = query.trim().toLowerCase();
+	const needle = foldText(query.trim());
 	const matching = filterFiles(missing, needle);
 	const hunks = groupByDir(matching, dirOf, nameOf);
 	const duplicates = missing.filter((f) => verdicts.get(key(f))?.duplicateOf).length;

@@ -42,6 +42,7 @@ import {
 	shareItem,
 	smartLocalTags,
 } from "#/lib/api.ts";
+import { foldText } from "#/lib/compare-text.ts";
 import { plural } from "#/lib/export-selection.ts";
 import { duration, formatBytes } from "#/lib/format.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
@@ -372,10 +373,10 @@ function RuleTags({
 	const [open, setOpen] = useState(false);
 	const [active, setActive] = useState(0);
 	const value = rules[ROLE_FIELD[group]];
-	const needle = text.trim().toLowerCase();
+	const needle = foldText(text.trim());
 	const matches = (tags.data ?? [])
 		.filter((t) => t.trackCount > 0 && roleOf(rules, t.name) !== group)
-		.filter((t) => needle === "" || t.name.toLowerCase().includes(needle))
+		.filter((t) => needle === "" || foldText(t.name).includes(needle))
 		.slice(0, MAX_MATCHES);
 	const add = (name: string) => {
 		onPick(name);

@@ -38,6 +38,7 @@ import {
 	type UsbTrack,
 	usbEditPlaylists,
 } from "#/lib/api.ts";
+import { foldText } from "#/lib/compare-text.ts";
 
 import { duration } from "#/lib/format.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
@@ -485,7 +486,7 @@ function DeleteConfirm({
 }
 
 function matches(t: Track, q: string): boolean {
-	return [t.title, t.artist, t.album].some((f) => f.toLowerCase().includes(q));
+	return [t.title, t.artist, t.album].some((f) => foldText(f).includes(q));
 }
 
 /** The drive's songs as the app's song list takes them, and how long they play. */
@@ -570,7 +571,7 @@ function DriveSongs({
 	const touch = useTouch();
 	// Rows keep their place in the playlist, which removal goes by, even while filtered.
 	const rows = useMemo(() => all.map((track, slot) => ({ track, slot })), [all]);
-	const q = query.trim().toLowerCase();
+	const q = foldText(query.trim());
 	const shown = q === "" ? rows : rows.filter((r) => matches(r.track, q));
 	const slotOf = (i: number) => shown[i]?.slot ?? -1;
 	return (

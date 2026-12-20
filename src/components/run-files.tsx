@@ -12,6 +12,7 @@ import { useState } from "react";
 import { LoadingLine } from "#/components/page.tsx";
 import { SearchField } from "#/components/ui/search-field.tsx";
 import type { RunFile } from "#/lib/api.ts";
+import { foldText } from "#/lib/compare-text.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { useSyncRunFiles } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
@@ -86,9 +87,9 @@ export function RunFiles({ runId }: { runId: number }) {
 	if (files.data.length === 0) {
 		return null;
 	}
-	const needle = query.trim().toLowerCase();
+	const needle = foldText(query.trim());
 	const shown = files.data
-		.filter((f) => needle === "" || `${f.from ?? ""} ${f.path}`.toLowerCase().includes(needle))
+		.filter((f) => needle === "" || foldText(`${f.from ?? ""} ${f.path}`).includes(needle))
 		.sort((a, b) => Number(b.error !== null) - Number(a.error !== null));
 	return (
 		<div className="space-y-2">

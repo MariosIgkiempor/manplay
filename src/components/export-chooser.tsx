@@ -20,6 +20,7 @@ import {
 	type Playlist,
 	type Tag,
 } from "#/lib/api.ts";
+import { foldText } from "#/lib/compare-text.ts";
 import {
 	exportTagReach,
 	plural,
@@ -88,8 +89,8 @@ function PlaylistPicker({
 	}
 	const on = new Set(chosen);
 	const count = list.filter((p) => on.has(p.id)).length;
-	const needle = filter.trim().toLowerCase();
-	const shown = list.filter((p) => p.name.toLowerCase().includes(needle));
+	const needle = foldText(filter.trim());
+	const shown = list.filter((p) => foldText(p.name).includes(needle));
 	const toggle = (id: number, include: boolean) =>
 		onChange(include ? [...chosen.filter((x) => x !== id), id] : chosen.filter((x) => x !== id));
 	return (

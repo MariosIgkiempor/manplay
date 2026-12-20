@@ -3,6 +3,8 @@
  * songs match what was typed, best first, a few of each.
  */
 
+import { foldText } from "#/lib/compare-text.ts";
+
 /** One thing the palette can find. `detail` is the quieter second line, also searched. */
 export interface PaletteItem<T> {
 	id: string;
@@ -11,7 +13,7 @@ export interface PaletteItem<T> {
 	value: T;
 }
 
-/** How well `query` (trimmed, lower-cased) matches an item; 0 is no match. */
+/** How well `query` (trimmed, as `foldText` gives it) matches an item; 0 is no match. */
 export function matchScore(
 	item: Pick<PaletteItem<unknown>, "label" | "detail">,
 	query: string,
@@ -19,7 +21,7 @@ export function matchScore(
 	if (query === "") {
 		return 1;
 	}
-	const label = item.label.toLowerCase();
+	const label = foldText(item.label);
 	if (label === query) {
 		return 5;
 	}
@@ -32,7 +34,7 @@ export function matchScore(
 	if (label.includes(query)) {
 		return 2;
 	}
-	return item.detail.toLowerCase().includes(query) ? 1 : 0;
+	return foldText(item.detail).includes(query) ? 1 : 0;
 }
 
 /** The items matching `query`, best first (then by name), at most `limit` of them. */
@@ -41,7 +43,7 @@ export function rankMatches<T>(
 	query: string,
 	limit: number,
 ): PaletteItem<T>[] {
-	const q = query.trim().toLowerCase();
+	const q = foldText(query.trim());
 	return items
 		.map((item) => ({ item, score: matchScore(item, q) }))
 		.filter((m) => m.score > 0)

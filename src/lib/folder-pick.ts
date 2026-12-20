@@ -1,4 +1,4 @@
-import { compareText } from "#/lib/compare-text.ts";
+import { compareText, foldText } from "#/lib/compare-text.ts";
 import { joinPath } from "#/lib/fs-path.ts";
 
 /** One folder in the picker's tree. */
@@ -22,13 +22,13 @@ export function pickRows(
 	expanded: ReadonlySet<string>,
 	filter: string,
 ): PickRow[] {
-	const needle = filter.trim().toLowerCase();
+	const needle = foldText(filter.trim());
 	const out: PickRow[] = [];
 	const walk = (at: string, depth: number) => {
 		for (const name of [...(listed.get(at) ?? [])].sort(byName)) {
 			const path = joinPath(at, name);
 			const open = expanded.has(path);
-			if (needle === "" || name.toLowerCase().includes(needle)) {
+			if (needle === "" || foldText(name).includes(needle)) {
 				out.push({ path, name, depth, open });
 			}
 			if (open) {

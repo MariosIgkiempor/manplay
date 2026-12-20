@@ -10,6 +10,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { foldText } from "#/lib/compare-text.ts";
 import {
 	DROP_HOLD,
 	type DragPayload,
@@ -67,10 +68,10 @@ export function TagCombobox({
 
 	const matches = useMemo(() => {
 		const chosen = new Set(chips.map((c) => c.toLowerCase()));
-		const typed = text.trim().toLowerCase();
+		const typed = foldText(text.trim());
 		return options
 			.filter((o) => !chosen.has(o.value.toLowerCase()))
-			.filter((o) => typed === "" || o.value.toLowerCase().includes(typed))
+			.filter((o) => typed === "" || foldText(o.value).includes(typed))
 			.slice(0, MAX_SHOWN);
 	}, [options, chips, text]);
 	const typedNew = text.trim();
