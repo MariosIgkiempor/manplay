@@ -29,6 +29,7 @@ pub struct EqualiserSnapshot {
     pub high: Position,
 }
 
+#[allow(clippy::struct_excessive_bools)] // one per light on the deck, each on or off by itself
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeckSnapshot {

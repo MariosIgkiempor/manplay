@@ -27,15 +27,47 @@ fn decibels(knob: Position) -> Decibels {
 /// One second-order filter for both sides, in the form that takes a turned knob without a bang
 /// (transposed direct form II).
 #[derive(Clone, Copy)]
-struct Filter {
+pub(super) struct Biquad {
     b: [f32; 3],
     a: [f32; 2],
     state: [[f32; 2]; 2],
 }
 
-impl Filter {
+/// A biquad's feed-forward and feedback coefficients as the Audio EQ Cookbook gives them, before
+/// they are divided by `a0`.
+pub(super) struct Coefficients {
+    pub(super) b: [f64; 3],
+    pub(super) a: [f64; 3],
+}
+
+impl Coefficients {
+    #[allow(clippy::cast_possible_truncation)] // coefficients are small numbers
+    fn normalised(&self) -> ([f32; 3], [f32; 2]) {
+        let narrow = |value: f64| (value / self.a[0]) as f32;
+        (
+            [narrow(self.b[0]), narrow(self.b[1]), narrow(self.b[2])],
+            [narrow(self.a[1]), narrow(self.a[2])],
+        )
+    }
+}
+
+impl Biquad {
+    pub(super) fn new(coefficients: &Coefficients) -> Self {
+        let (b, a) = coefficients.normalised();
+        Self {
+            b,
+            a,
+            state: [[0.0; 2]; 2],
+        }
+    }
+
+    /// New coefficients, keeping what the filter holds so the sound goes on.
+    pub(super) fn set(&mut self, coefficients: &Coefficients) {
+        (self.b, self.a) = coefficients.normalised();
+    }
+
     /// The filter of a band at a gain, after the Audio EQ Cookbook (Bristow-Johnson).
-    fn coefficients(band: Band, gain: Decibels, rate: SampleRate) -> ([f32; 3], [f32; 2]) {
+    fn band(band: Band, gain: Decibels, rate: SampleRate) -> Coefficients {
         let amplitude = 10.0_f64.powf(gain / 40.0);
         let center = match band {
             Band::Low => LOW_SHELF,
@@ -77,28 +109,10 @@ impl Filter {
                 ],
             ),
         };
-        #[allow(clippy::cast_possible_truncation)] // coefficients are small numbers
-        let narrow = |value: f64| (value / a[0]) as f32;
-        (
-            [narrow(b[0]), narrow(b[1]), narrow(b[2])],
-            [narrow(a[1]), narrow(a[2])],
-        )
+        Coefficients { b, a }
     }
 
-    fn new(band: Band, knob: Position, rate: SampleRate) -> Self {
-        let (b, a) = Self::coefficients(band, decibels(knob), rate);
-        Self {
-            b,
-            a,
-            state: [[0.0; 2]; 2],
-        }
-    }
-
-    fn turn(&mut self, band: Band, knob: Position, rate: SampleRate) {
-        (self.b, self.a) = Self::coefficients(band, decibels(knob), rate);
-    }
-
-    fn process(&mut self, frame: Frame) -> Frame {
+    pub(super) fn process(&mut self, frame: Frame) -> Frame {
         let mut out = frame;
         for (side, state) in self.state.iter_mut().enumerate() {
             let input = frame[side];
@@ -113,14 +127,14 @@ impl Filter {
 
 pub(super) struct Equaliser {
     rate: SampleRate,
-    low: Filter,
-    mid: Filter,
-    high: Filter,
+    low: Biquad,
+    mid: Biquad,
+    high: Biquad,
 }
 
 impl Equaliser {
     pub(super) fn new(rate: SampleRate) -> Self {
-        let centered = |band| Filter::new(band, Position::CENTER, rate);
+        let centered = |band| Biquad::new(&Biquad::band(band, decibels(Position::CENTER), rate));
         Self {
             rate,
             low: centered(Band::Low),
@@ -135,7 +149,7 @@ impl Equaliser {
             Band::Mid => &mut self.mid,
             Band::High => &mut self.high,
         };
-        filter.turn(band, knob, self.rate);
+        filter.set(&Biquad::band(band, decibels(knob), self.rate));
     }
 
     pub(super) fn process(&mut self, frame: Frame) -> Frame {

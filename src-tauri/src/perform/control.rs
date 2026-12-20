@@ -356,4 +356,23 @@ mod tests {
             assert!(serde_json::from_str::<Control>(json).is_err(), "{json}");
         }
     }
+
+    /// One of every control and browse message, read by the page's schema tests too
+    /// (`src/lib/perform-api.test.ts`), so the two sides cannot drift apart unseen.
+    #[test]
+    fn every_message_in_the_shared_file_is_read() {
+        #[derive(Deserialize)]
+        struct Wire {
+            controls: Vec<Control>,
+            browse: Vec<serde_json::Value>,
+        }
+        let wire: Wire = serde_json::from_str(include_str!("wire.json")).expect("reads");
+        let mut kinds: Vec<_> = wire.controls.iter().map(std::mem::discriminant).collect();
+        kinds.dedup();
+        assert_eq!(kinds.len(), 27, "one of each kind of control");
+        for sent in wire.browse {
+            let browse: Browse = serde_json::from_value(sent.clone()).expect("reads");
+            assert_eq!(serde_json::to_value(browse).ok(), Some(sent));
+        }
+    }
 }
