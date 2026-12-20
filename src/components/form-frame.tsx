@@ -61,7 +61,8 @@ export function FormFooter({
 				<div
 					className={cn(
 						"min-w-40 flex-1 truncate pl-1 text-sm tabular-nums",
-						warn ? "text-destructive" : "text-muted-foreground",
+						// A phone has no hover to read the rest of a problem by.
+						warn ? "text-destructive max-sm:whitespace-normal" : "text-muted-foreground",
 					)}
 				>
 					{status}
