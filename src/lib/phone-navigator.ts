@@ -33,7 +33,7 @@ type Pixels = number;
 /** On the part of a screen that scrolls, under its nav bar. */
 export const SCREEN_SCROLLER_ATTRIBUTE = "data-phone-scroller";
 
-/** Longest a list that is still being read is waited for, to scroll it to where it was. */
+/** How long a screen may take to fill, and is kept where it was meanwhile. */
 const FILL_MS = 3000;
 
 const scrollerOf = (screen: HTMLElement) =>
@@ -49,15 +49,15 @@ function leftAt(screen: HTMLElement): Left {
 }
 
 /**
- * Puts `scroller` at `top`. While its page is too short for that, still being read, it goes there
- * as the page fills, until a finger lands on it.
+ * Puts `scroller` at `top`, and again as its page fills (details bring their header a moment after
+ * the rest, a list is still being read), until a finger lands on it.
  */
 function scrollBackTo(scroller: HTMLElement, top: Pixels): () => void {
 	const put = () => {
 		scroller.scrollTop = top;
-		return scroller.scrollTop >= top - 1;
 	};
-	if (put()) {
+	put();
+	if (top === 0) {
 		return () => undefined;
 	}
 	const stop = () => {
@@ -65,7 +65,7 @@ function scrollBackTo(scroller: HTMLElement, top: Pixels): () => void {
 		clearTimeout(timer);
 		scroller.removeEventListener("touchstart", stop);
 	};
-	const filling = new ResizeObserver(() => put() && stop());
+	const filling = new ResizeObserver(put);
 	for (const part of scroller.children) {
 		filling.observe(part);
 	}
@@ -211,10 +211,11 @@ export class PhoneNavigator {
 		this.#views = views;
 		this.#stacks = leaving.change.stacks;
 		const page = topPage(this.#stacks);
-		this.#scrollAsLeft();
-		this.#publish();
 		const wanted = page.details.map((screen) => screen.view);
-		if (!sameDetails(views, wanted)) {
+		const complete = sameDetails(views, wanted);
+		this.#scrollAsLeft(complete);
+		this.#publish();
+		if (!complete) {
 			this.#waiting = leaving;
 			// They come before the next paint, unless unsaved changes hold them up: too late to move.
 			setTimeout(() => {
@@ -230,10 +231,13 @@ export class PhoneNavigator {
 		}
 	}
 
-	/** Puts a screen that has just been drawn where it was left; a new one starts at its top. */
-	#scrollAsLeft() {
+	/**
+	 * Puts a screen that has just been drawn where it was left; a new one starts at its top. The
+	 * page's details are only drawn once `withDetails`: a tab's come in a commit after its page.
+	 */
+	#scrollAsLeft(withDetails: boolean) {
 		const page = topPage(this.#stacks);
-		const detail = page.details.at(-1) ?? null;
+		const detail = withDetails ? (page.details.at(-1) ?? null) : null;
 		const put = (which: "page" | "details", top: Pixels) => {
 			const scroller = this[which] && scrollerOf(this[which]);
 			this.#stopFilling[which]?.();
