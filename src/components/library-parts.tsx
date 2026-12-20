@@ -10,11 +10,12 @@ import { Button } from "#/components/ui/button.tsx";
 import type { View } from "#/components/view-toggle.tsx";
 import type { groupAlbums } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
-import { groupArtists } from "#/lib/artists.ts";
+import { groupArtists, ownNamesFirst } from "#/lib/artists.ts";
 import type { LibrarySorts } from "#/lib/library-sorts.ts";
 import { PAGE_BODY } from "#/lib/page-layout.ts";
 import { ALBUM_SORTS, ARTIST_SORTS, SONG_SORTS, sortArtists } from "#/lib/sorting.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 
 /** The sort menu for whichever view the library shows. */
 export function LibrarySortMenu({
@@ -63,6 +64,7 @@ export function LibraryList({
 	albums,
 	tracks,
 	query,
+	text,
 	targetCount,
 	sorts,
 	onOpen,
@@ -74,15 +76,18 @@ export function LibraryList({
 	tracks: Track[];
 	/** What the search holds, said by the needle when nothing matches. */
 	query: string;
+	/** Its typed words, without the filters picked. */
+	text: string;
 	targetCount: number;
 	sorts: LibrarySorts;
 	onOpen: (albumKey: string) => void;
 	onOpenArtist: (name: string) => void;
 }) {
-	const artists = useMemo(
-		() => sortArtists(groupArtists(tracks), sorts.artists),
-		[tracks, sorts.artists],
-	);
+	const phone = usePhoneLayout();
+	const artists = useMemo(() => {
+		const sorted = sortArtists(groupArtists(tracks), sorts.artists);
+		return phone ? ownNamesFirst(sorted, text) : sorted;
+	}, [tracks, sorts.artists, phone, text]);
 	if (tracks.length === 0) {
 		return (
 			<EmptyState kind="search" query={query} title="No songs match">

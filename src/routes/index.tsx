@@ -239,6 +239,7 @@ function Library() {
 							albums={albums}
 							tracks={visible}
 							query={[...pills.map((p) => p.label), search.trim()].filter(Boolean).join(" ")}
+							text={search}
 							targetCount={targetCount}
 							sorts={sorts}
 							onOpen={(key) => detail.open({ kind: "album", key })}
