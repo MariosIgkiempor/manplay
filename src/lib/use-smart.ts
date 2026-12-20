@@ -6,6 +6,7 @@ import {
 	smartPlaylistPreview,
 	smartPlaylists,
 } from "#/lib/api.ts";
+import { askPageEdit } from "#/lib/page-edit.ts";
 import { autoName, EMPTY_RULES } from "#/lib/smart-rules.ts";
 
 /** The songs a rule set picks now; shared by the list's counts and the builder's preview. */
@@ -24,7 +25,7 @@ export function useSmartPlaylists() {
 	return useQuery({ queryKey: SMART_KEY, queryFn: smartPlaylists });
 }
 
-/** Makes an empty smart playlist and opens its page. */
+/** Makes an empty smart playlist and opens its page, where its rules are what is left to set. */
 export function useCreateSmartPlaylist() {
 	const queryClient = useQueryClient();
 	const navigate = useNavigate();
@@ -32,6 +33,7 @@ export function useCreateSmartPlaylist() {
 		mutationFn: () => saveSmartPlaylist({ id: 0, name: autoName(EMPTY_RULES), rules: EMPTY_RULES }),
 		onSuccess: async (made) => {
 			await queryClient.invalidateQueries({ queryKey: SMART_KEY });
+			askPageEdit({ kind: "smart_playlist", id: made.id }, "rules");
 			await navigate({ to: "/smart/$id", params: { id: String(made.id) } });
 		},
 	});

@@ -5,16 +5,18 @@ import { PhoneSheet, useSheetPresence } from "#/components/phone/phone-sheet.tsx
 import { SmartRulesEditor } from "#/components/smart-playlists.tsx";
 import { popupContainer } from "#/components/ui/popup.tsx";
 import type { SmartListing } from "#/lib/api.ts";
+import { usePageEdit } from "#/lib/page-edit.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
-import { describeRules, hasRules } from "#/lib/smart-rules.ts";
+import { describeRules } from "#/lib/smart-rules.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
  * A smart playlist's rules on a phone: what they say in a line over the songs, and a sheet of its
- * own to change them in. One without rules yet opens it at once, as that is what is left to do.
+ * own to change them in, up at once for one just made.
  */
 export function PhoneRules({ playlist }: { playlist: SmartListing }) {
-	const [open, setOpen] = useState(() => !hasRules(playlist.rules));
+	const [open, setOpen] = useState(false);
+	usePageEdit({ kind: "smart_playlist", id: playlist.id }, "rules", () => setOpen(true));
 	const { drawn, gone } = useSheetPresence(open);
 	const body = popupContainer();
 	const close = () => setOpen(false);
