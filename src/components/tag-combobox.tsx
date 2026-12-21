@@ -10,6 +10,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { paneOf } from "#/lib/active-pane.ts";
 import { foldText } from "#/lib/compare-text.ts";
 import {
 	DROP_HOLD,
@@ -67,6 +68,9 @@ export function TagCombobox({
 	// Cmd+A on an empty name list "selects" every name, so copy, cut and paste act on all of them.
 	const [allSelected, setAllSelected] = useState(false);
 	const chips = useMemo(() => (multi ? splitNames(value) : []), [multi, value]);
+	// What Escape puts back, and whether leaving after it drops the text typed.
+	const valueAtFocus = useRef(value);
+	const dropTyped = useRef(false);
 
 	const matches = useMemo(() => {
 		const chosen = new Set(chips.map((c) => c.toLowerCase()));
@@ -208,15 +212,29 @@ export function TagCombobox({
 		}
 		return false;
 	};
+	/**
+	 * Escape: the field goes back to what it held as it was entered, and what was typed is dropped.
+	 * The key goes on, and leaving the field is the key router's. Outside the side panel (a filter's
+	 * popover, a page) a first Escape only closes the list of names.
+	 */
+	const revert = () => {
+		dropTyped.current = true;
+		setText("");
+		if (value !== valueAtFocus.current) {
+			onChange(valueAtFocus.current);
+		}
+	};
 	const edgeKey = (ev: KeyboardEvent) => {
 		if (listKey(ev)) {
 			return;
 		}
 		if (ev.key === "Backspace" && multi && text === "" && chips.length > 0) {
 			removeChip(chips[chips.length - 1] ?? "");
-		} else if (ev.key === "Escape" && open) {
+		} else if (ev.key === "Escape" && open && rows.length > 0 && paneOf(ev.target) !== "panel") {
 			ev.stopPropagation();
 			setOpen(false);
+		} else if (ev.key === "Escape") {
+			revert();
 		}
 	};
 	const onKeyDown = (ev: KeyboardEvent<HTMLInputElement>) => {
@@ -277,9 +295,13 @@ export function TagCombobox({
 							onChange(e.target.value);
 						}
 					}}
-					onFocus={() => setOpen(true)}
+					onFocus={() => {
+						valueAtFocus.current = value;
+						dropTyped.current = false;
+						setOpen(true);
+					}}
 					onBlur={() => {
-						if (multi) {
+						if (multi && !dropTyped.current) {
 							commit(nameLeft());
 						}
 						setText("");

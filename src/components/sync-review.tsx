@@ -1,16 +1,4 @@
 import { ShieldAlert } from "lucide-react";
-import type { Tone } from "#/components/diff-view.tsx";
-import type { PushAction } from "#/lib/sync-choices.ts";
-
-type Kind = PushAction["kind"];
-
-export const LABEL: Record<Kind, { tone: Tone; label: string }> = {
-	upload: { tone: "add", label: "Send" },
-	replace: { tone: "change", label: "Replace" },
-	move: { tone: "move", label: "Move" },
-	delete: { tone: "remove", label: "Delete" },
-};
-export const KINDS: Kind[] = ["upload", "replace", "move", "delete"];
 
 /** The confirmation a push needs before it deletes files from a destination. */
 export function DeleteGuard({

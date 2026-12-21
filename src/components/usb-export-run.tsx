@@ -1,39 +1,26 @@
 import { Check } from "lucide-react";
+import { FailureList } from "#/components/failure-list.tsx";
+import { FileMark, FilePath } from "#/components/file-ops.tsx";
 import { ErrorLine } from "#/components/page.tsx";
+import { Progress } from "#/components/progress.tsx";
 import type { UsbDrive, UsbExportProgress, UsbExportReport, UsbOutputs } from "#/lib/api.ts";
 import { plural } from "#/lib/export-selection.ts";
 import { formatBytes } from "#/lib/format.ts";
-import { baseName } from "#/lib/fs-path.ts";
 import { useLibraryHome } from "#/lib/queries.ts";
 import { exportSteps, outputProblems, outputResults } from "#/lib/usb-outputs.ts";
 import { useUsbExportProgress } from "#/lib/use-usb-export.ts";
 import { cn } from "#/lib/utils.ts";
 
-/** The bar under the step that is running: how far it is, or just that it is working. */
+/** The line and bar under the step that is running: how far it is, or just that it is working. */
 function StepProgress({ progress }: { progress: UsbExportProgress | null }) {
-	const counted = progress !== null && progress.total > 0;
-	const pct = counted ? Math.round((progress.done / progress.total) * 100) : 0;
-	const doing = progress === null ? "Reading the drive…" : progress.current || "Working…";
 	return (
-		<>
-			<div className="flex justify-between gap-3 text-muted-foreground text-xs">
-				<span className="min-w-0 truncate">{doing}</span>
-				{counted && (
-					<span className="shrink-0 tabular-nums">
-						{Math.min(progress.done + 1, progress.total)} of {progress.total}
-					</span>
-				)}
-			</div>
-			<div className="h-1 overflow-hidden rounded-full bg-muted">
-				<div
-					className={cn(
-						"h-full w-full origin-left bg-primary transition-[scale] motion-reduce:transition-none",
-						!counted && "animate-pulse motion-reduce:animate-none",
-					)}
-					style={counted ? { scale: `${pct / 100} 1` } : undefined}
-				/>
-			</div>
-		</>
+		<Progress of={progress}>
+			<Progress.Line>
+				<Progress.Current>{progress === null ? "Reading the drive…" : "Working…"}</Progress.Current>
+				<Progress.Counts counting="current" />
+			</Progress.Line>
+			<Progress.Bar />
+		</Progress>
 	);
 }
 
@@ -146,13 +133,14 @@ export function ExportSummary({ report, drive }: { report: UsbExportReport; driv
 					<p className="font-medium text-destructive text-sm">
 						{plural(report.failed.length, "song")} not exported
 					</p>
-					<ul className="space-y-1 text-xs">
-						{report.failed.map((f) => (
-							<li key={f.path} className="truncate" data-hint={`${f.path}: ${f.error}`}>
-								{baseName(f.path)}: {f.error}
-							</li>
-						))}
-					</ul>
+					<FailureList
+						messages={report.failed.map((f) => ({ path: f.path, reason: f.error }))}
+						total={report.failed.length}
+						heading={false}
+					>
+						<FileMark />
+						<FilePath nameOnly />
+					</FailureList>
 				</div>
 			)}
 		</div>

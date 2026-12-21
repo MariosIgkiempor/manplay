@@ -1,11 +1,9 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Download, FolderOpen, Power } from "lucide-react";
-import { DestinationHeader } from "#/components/destination-header.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { ImportView } from "#/components/import-view.tsx";
 import { Loaded } from "#/components/loaded.tsx";
-import { ErrorLine } from "#/components/page.tsx";
-import { MutationErrors } from "#/components/path-setting.tsx";
+import { PageErrors } from "#/components/mutation-errors.tsx";
 import { PlaceGone, PlacePage } from "#/components/place-page.tsx";
 import { OffBadge, PlaceRow } from "#/components/place-row.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
@@ -17,7 +15,6 @@ import { type ImportFolder, type ImportFolderId, importActivitySource } from "#/
 import { activityEntries } from "#/lib/history.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
 import { countNew } from "#/lib/import-state.ts";
-import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useActivity } from "#/lib/queries.ts";
 import {
 	useImport,
@@ -26,7 +23,7 @@ import {
 	useRemoveImportFolder,
 	useUpdateImportFolder,
 } from "#/lib/use-import.ts";
-import { cn } from "#/lib/utils.ts";
+import { usePlaceTab } from "#/lib/use-place-tab.ts";
 
 /** How a folder's songs come in, in a few words. */
 function howLine(f: ImportFolder): string {
@@ -88,6 +85,7 @@ export function ImportFolderPage({ id }: { id: ImportFolderId }) {
 	const update = useUpdateImportFolder();
 	const s = useImport(folder);
 	const history = useActivity(importActivitySource(id));
+	const [tab, setTab] = usePlaceTab(["import", "history", "settings"]);
 	if (!folder) {
 		return (
 			<PlaceGone
@@ -100,54 +98,48 @@ export function ImportFolderPage({ id }: { id: ImportFolderId }) {
 		);
 	}
 	return (
-		<PlacePage
-			key={id}
-			enabled={folder.enabled}
-			main={{ label: "Import", icon: <Download />, content: <ImportView s={s} /> }}
-			header={(tabs) => (
-				<DestinationHeader
-					section="import"
-					place={`import:${id}`}
-					record="cut"
-					tabs={tabs}
-					brand={folderBrand(folder.path)}
-					title={folderName(folder.path)}
-					titleHint={folder.path}
-					meta={<span>{folder.enabled ? newFigure(s) : "Off"}</span>}
-					toggle={
-						// The switch says what it switches: a bare one in a header reads as nothing.
-						<span
-							className="flex items-center gap-2 text-muted-foreground text-xs"
-							data-hint="Off: dubpl8 stops looking in this folder. Nothing is removed."
-						>
-							{folder.enabled ? "Watching" : "Not watching"}
-							<Switch
-								checked={folder.enabled}
-								onChange={(enabled) => update.mutate({ ...folder, enabled })}
-								label={`Import from ${folderName(folder.path)}`}
-							/>
-						</span>
-					}
-				/>
-			)}
-			notices={<MutationErrors mutations={[update]} />}
-			history={
+		<PlacePage label="Page view" tab={tab} onTab={setTab} enabled={folder.enabled}>
+			<PlacePage.Header
+				place={{ section: "import", key: `import:${id}`, brand: folderBrand(folder.path) }}
+				record="cut"
+				title={folderName(folder.path)}
+				titleHint={folder.path}
+				meta={<span>{folder.enabled ? newFigure(s) : "Off"}</span>}
+				toggle={
+					// The switch says what it switches: a bare one in a header reads as nothing.
+					<span
+						className="flex items-center gap-2 text-muted-foreground text-xs"
+						data-hint="Off: dubpl8 stops looking in this folder. Nothing is removed."
+					>
+						{folder.enabled ? "Watching" : "Not watching"}
+						<Switch
+							checked={folder.enabled}
+							onChange={(enabled) => update.mutate({ ...folder, enabled })}
+							label={`Import from ${folderName(folder.path)}`}
+						/>
+					</span>
+				}
+			/>
+			<PageErrors of={[update]} />
+			<PlacePage.Tab name="import" label="Import" icon={<Download />}>
+				<ImportView s={s} />
+			</PlacePage.Tab>
+			<PlacePage.History>
 				<Loaded queries={[history]} what="this folder's history">
 					{(runs) => (
-						<HistoryList
-							entries={activityEntries(runs, "import")}
-							empty="Nothing imported yet"
-							titled
-						/>
+						<HistoryList entries={activityEntries(runs, "import")} empty="Nothing imported yet">
+							<HistoryList.Figures />
+							<HistoryList.Title />
+						</HistoryList>
 					)}
 				</Loaded>
-			}
-			settings={
+			</PlacePage.History>
+			<PlacePage.Settings>
 				<Group title="Folder" titleHidden>
 					<ImportFolderSettings folder={folder} />
 				</Group>
-			}
-		/>
+			</PlacePage.Settings>
+		</PlacePage>
 	);
 }
 
@@ -201,12 +193,7 @@ export function ImportFolderSettings({ folder }: { folder: ImportFolder }) {
 					Remove
 				</ConfirmButton>
 			</FieldRow>
-			{update.isError && (
-				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(update.error)}</ErrorLine>
-			)}
-			{remove.isError && (
-				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(remove.error)}</ErrorLine>
-			)}
+			<PageErrors of={[update, remove]} />
 		</>
 	);
 }

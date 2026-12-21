@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useRef } from "react";
+import { useKeyScope } from "#/lib/keys.ts";
 
 const FIELDS = "input:not([type=file]), select";
 
@@ -6,8 +7,8 @@ const FIELDS = "input:not([type=file]), select";
 function panelKeys(
 	panel: HTMLElement | null,
 	last: { current: HTMLElement | null },
-	focusFiles: () => void,
-): Record<string, () => void> {
+	focusFiles: () => unknown,
+): Record<string, () => unknown> {
 	const list = [...(panel?.querySelectorAll<HTMLElement>(FIELDS) ?? [])].filter(
 		(el) => el.offsetParent !== null,
 	);
@@ -30,39 +31,18 @@ function panelKeys(
 	};
 }
 
-function isField(el: EventTarget | null): el is HTMLElement {
-	return el instanceof HTMLInputElement || el instanceof HTMLSelectElement;
-}
-
-/** Escape in a field hands focus to the panel itself, remembering the field. */
+/** Escape in one of the panel's fields: focus goes to the panel, which remembers the field. */
 function leaveField(
-	ev: globalThis.KeyboardEvent,
-	field: HTMLElement,
+	ev: KeyboardEvent,
 	panel: HTMLElement,
 	last: { current: HTMLElement | null },
-) {
-	if (ev.key === "Escape" && !ev.defaultPrevented) {
-		last.current = field;
-		panel.focus();
+): boolean {
+	if (ev.key !== "Escape" || !(ev.target instanceof HTMLElement)) {
+		return false;
 	}
-}
-
-/** A key pressed with the panel itself focused (no field), when it is one of the panel's keys. */
-function runPanelKey(
-	ev: globalThis.KeyboardEvent,
-	panel: HTMLElement,
-	last: { current: HTMLElement | null },
-	focusFiles: () => void,
-) {
-	if (ev.metaKey || ev.ctrlKey || ev.altKey) {
-		return;
-	}
-	const run = panelKeys(panel, last, focusFiles)[ev.key];
-	if (run) {
-		ev.preventDefault();
-		ev.stopPropagation();
-		run();
-	}
+	last.current = ev.target;
+	panel.focus();
+	return true;
 }
 
 /** The app's side panel, where the tag editor shows. */
@@ -97,28 +77,45 @@ export function useTagPanelNav({
 		}
 	}, [hasTarget, open]);
 
-	useEffect(() => {
-		if (!enabled) {
-			return;
-		}
-		const focusFiles = () =>
-			root.current?.querySelectorAll<HTMLElement>("[data-file-pane]")[activePane]?.focus();
-		// Capture phase, so Escape here does not also close the panel.
-		const onKeyDown = (ev: globalThis.KeyboardEvent) => {
-			const panel = getPanel();
-			const t = ev.target;
-			if (!panel || !(t instanceof Node) || !panel.contains(t)) {
-				return;
-			}
-			if (isField(t)) {
-				leaveField(ev, t, panel, last);
-			} else if (t === panel) {
-				runPanelKey(ev, panel, last, focusFiles);
-			}
-		};
-		window.addEventListener("keydown", onKeyDown, true);
-		return () => window.removeEventListener("keydown", onKeyDown, true);
-	}, [enabled, root, activePane]);
+	const focusFiles = () => {
+		const pane = root.current?.querySelectorAll<HTMLElement>("[data-file-pane]")[activePane];
+		pane?.focus();
+		return pane !== undefined;
+	};
+
+	// The file list takes its own keys while focused; this is where focus goes back to after a
+	// card, a menu or a field in the side panel closes or is left.
+	useKeyScope({
+		name: "file list",
+		layer: "list",
+		pane: "main",
+		onKey: () => false,
+		cursorTo: focusFiles,
+	});
+
+	// j/k/i/h and Escape while the side panel is active; Escape in a field hands focus to the
+	// panel itself, remembering the field.
+	useKeyScope(
+		enabled
+			? {
+					name: "tag panel (files)",
+					layer: "pane",
+					pane: "panel",
+					onKey: (ev, reach) => {
+						const panel = getPanel();
+						if (!panel || ev.metaKey || ev.ctrlKey || ev.altKey) {
+							return false;
+						}
+						if (reach === "field") {
+							return leaveField(ev, panel, last);
+						}
+						const run = reach === "all" ? panelKeys(panel, last, focusFiles)[ev.key] : undefined;
+						run?.();
+						return run !== undefined;
+					},
+				}
+			: null,
+	);
 
 	return { focusTags };
 }

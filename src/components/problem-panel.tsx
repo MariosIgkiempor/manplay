@@ -1,10 +1,12 @@
-import { ArrowLeft, Check, CircleDashed, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
+import { OpMark } from "#/components/change.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { PHONE_CONTROLS, ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-layout.ts";
+import { OPS, type Op } from "#/lib/ops.ts";
+import { PHONE_CONTROLS, ROW_HOVER, ROWS } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -102,24 +104,32 @@ export function ProblemsCleared({ title }: { title: string }) {
 /** A file row's layout in a problem list; the row's own content goes inside. */
 export const PROBLEM_ROW = `flex items-start gap-3 px-3 py-2.5 transition-colors ${ROW_HOVER}`;
 
-/** A file row's text: its name, where it is, and what is wrong with it as chips. */
+/**
+ * A row's text: what it is, where it is, and what is wrong with it as chips. A song says what it
+ * is as `children` (`<Song song={track}><Song.Names /></Song>`), a file by its `name`.
+ */
 export function ProblemText({
 	name,
 	where,
 	hint,
 	notes,
+	children,
 }: {
-	name: ReactNode;
+	name?: ReactNode;
 	where?: ReactNode;
 	/** The full path, on hover. */
 	hint?: string;
 	notes?: readonly { text: ReactNode; tone: "warning" | "muted" | "destructive" }[];
+	children?: ReactNode;
 }) {
 	return (
-		<div className="min-w-0 flex-1 space-y-0.5">
-			<div className="truncate font-medium text-sm" data-hint={hint}>
-				{name}
-			</div>
+		<div className="min-w-0 flex-1 space-y-0.5 [&_[data-song-title]]:font-medium">
+			{children}
+			{name !== undefined && (
+				<div className="truncate font-medium text-sm" data-hint={hint}>
+					{name}
+				</div>
+			)}
 			{where !== undefined && (
 				<div className="truncate text-muted-foreground text-xs" data-hint={hint}>
 					{where}
@@ -165,74 +175,37 @@ export function NoteChip({
 }
 
 /**
- * What a bulk action does to one file, as a line of a diff:
- * - `keep`: stays where it is.
- * - `remove`: goes to the Trash.
- * - `change`: is rewritten or moved.
- * - `open`: waits for the user to decide.
- */
-export type DiffSide = "keep" | "remove" | "change" | "open";
-
-const DIFF_SIDE: Record<DiffSide, { icon: ReactNode; row: string; mark: string }> = {
-	keep: {
-		icon: <Check aria-hidden />,
-		row: "bg-success/5 shadow-[inset_2px_0_0_0_var(--success)]",
-		mark: "text-success",
-	},
-	remove: {
-		icon: <Trash2 aria-hidden />,
-		row: "bg-destructive/5 shadow-[inset_2px_0_0_0_var(--destructive)]",
-		mark: "text-destructive",
-	},
-	change: {
-		icon: <RefreshCw aria-hidden />,
-		row: `bg-primary/5 ${ROW_RULE}`,
-		mark: "text-primary",
-	},
-	open: {
-		icon: <CircleDashed aria-hidden />,
-		row: "shadow-[inset_2px_0_0_0_var(--hairline)]",
-		mark: "text-muted-foreground",
-	},
-};
-
-/**
- * One file in a diff: a coloured rail and mark on the left say what happens to it, the file's
- * words in the middle, `aside` (a size, a button) on the right.
+ * One file in a diff: the tint and sign of its op on the left say what happens to it (`keep`,
+ * `remove`, `change`, or `wait` for the user to decide), the file's words in the middle, `aside`
+ * (a size, a button) on the right.
  */
 export function DiffLine({
-	side,
+	op,
 	label,
 	aside,
 	hint,
 	children,
 	className,
 }: {
-	side: DiffSide;
-	/** The side in words, for screen readers: "Keep", "Move to the Trash". */
+	op: Op;
+	/** The op in words, for screen readers: "Keep", "Move to the Trash". */
 	label: string;
-	/** Why this side, on hovering its mark. */
+	/** Why this op, on hovering its sign. */
 	hint?: string | undefined;
 	aside?: ReactNode;
 	children: ReactNode;
 	className?: string;
 }) {
-	const look = DIFF_SIDE[side];
 	return (
 		<div
 			className={cn(
 				"flex items-start gap-2.5 py-2 pr-3 pl-3 transition-colors motion-reduce:transition-none",
-				look.row,
+				OPS[op].row,
 				className,
 			)}
 		>
-			<span
-				className={cn("mt-0.5 shrink-0 [&_svg]:size-3.5", look.mark)}
-				role="img"
-				aria-label={label}
-				data-hint={hint}
-			>
-				{look.icon}
+			<span className="flex shrink-0 text-sm" role="img" aria-label={label} data-hint={hint}>
+				<OpMark op={op} />
 			</span>
 			<div className="min-w-0 flex-1">{children}</div>
 			{aside !== undefined && <div className="flex shrink-0 items-center gap-1">{aside}</div>}

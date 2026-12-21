@@ -5,16 +5,12 @@ import { useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import type { Shareable } from "#/components/item-sharing.tsx";
 import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
+import { HeaderSongSort, useChooseSongsEntry, useSongSort } from "#/components/library-songs.tsx";
 import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { CollectionHeader } from "#/components/page-header.tsx";
 import { usePhoneTagHeader } from "#/components/phone/phone-tag-header.tsx";
 import { Screen } from "#/components/screen.tsx";
-import {
-	HeaderSongSort,
-	useChooseSongsEntry,
-	useSongSort,
-} from "#/components/selectable-track-list.tsx";
 import { usePageSharing } from "#/components/sharing-control.tsx";
 import { SubtagsSwitch } from "#/components/subtags-toggle.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
@@ -253,7 +249,7 @@ function TagPage() {
 						tagged.length === 0 ? (
 							<NoTagSongs leftOutSubtags={reach === "tagOnly" && subtags.length > 0} />
 						) : (
-							<TagSongList name={name} reach={reach} songs={tagged} sort={sort} />
+							<TagSongList name={name} reach={reach} songs={sort.sorted} />
 						)
 					}
 				</Loaded>

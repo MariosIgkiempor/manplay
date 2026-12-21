@@ -1,11 +1,11 @@
 import { Check, ChevronRight } from "lucide-react";
-import { type ReactNode, type Ref, useEffect, useState } from "react";
+import { type ReactNode, type Ref, useState } from "react";
 import { createPortal } from "react-dom";
 import { FrameFooterSlot } from "#/components/form-frame.tsx";
 import type { MenuSubmenu } from "#/components/menu.tsx";
 import { BackButton } from "#/components/phone/phone-buttons.tsx";
 import { PhoneSheet, useSheetPresence } from "#/components/phone/phone-sheet.tsx";
-import { popupContainer } from "#/components/ui/popup.tsx";
+import { ModalKeys, popupContainer } from "#/components/ui/popup.tsx";
 import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { MENU_SHEET_ATTRIBUTE } from "#/lib/action-anchor.ts";
 import { ROWS } from "#/lib/page-layout.ts";
@@ -32,20 +32,24 @@ export function BottomSheet({
 	children: ReactNode;
 }) {
 	const { drawn, gone } = useSheetPresence(open);
-	useEffect(() => {
-		if (!open) {
-			return;
-		}
-		const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-		document.addEventListener("keydown", onKey);
-		return () => document.removeEventListener("keydown", onKey);
-	}, [open, onClose]);
 	const body = popupContainer();
 	if (!(drawn && body)) {
 		return null;
 	}
 	return createPortal(
 		<div className="contents" {...{ [MENU_SHEET_ATTRIBUTE]: "" }}>
+			{open && (
+				<ModalKeys
+					name={label}
+					onKey={(e) => {
+						if (e.key !== "Escape") {
+							return false;
+						}
+						onClose();
+						return true;
+					}}
+				/>
+			)}
 			<button
 				type="button"
 				aria-label="Close"

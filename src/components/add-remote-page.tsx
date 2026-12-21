@@ -1,26 +1,22 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, FolderOpen } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import { useState } from "react";
 import {
 	type AddedPlace,
 	AddPlaceForm,
 	PickService,
-	PlaceOptionRow,
-	SERVICES,
 	useForgetAdded,
 } from "#/components/add-place.tsx";
-import { BrandIcon } from "#/components/brand-icon.tsx";
+import { AddPlaceHeading } from "#/components/add-place-heading.tsx";
 import { JoinLibraryDialog } from "#/components/join-library.tsx";
-import { ErrorLine } from "#/components/page.tsx";
-import { PageHeader } from "#/components/page-header.tsx";
+import { PageErrors } from "#/components/mutation-errors.tsx";
+import { OptionRow } from "#/components/option-row.tsx";
 import { Group, Screen } from "#/components/screen.tsx";
 import { listSyncTargets } from "#/lib/api.ts";
-import { PAGE_ART, PAGE_SIDES } from "#/lib/page-layout.ts";
 import type { ShareIntent } from "#/lib/place-routes.ts";
 import type { DestinationService } from "#/lib/places.ts";
 import { type LibraryPlace, useDevice, useLibraryHome, useLibraryRoot } from "#/lib/queries.ts";
-import { cn } from "#/lib/utils.ts";
 
 const WORDS: Record<ShareIntent, { title: string; where: string }> = {
 	start: {
@@ -35,27 +31,13 @@ const WORDS: Record<ShareIntent, { title: string; where: string }> = {
 
 function Heading({ intent, service }: { intent: ShareIntent; service?: DestinationService }) {
 	return (
-		<PageHeader
-			art={service && <BrandIcon brand={SERVICES[service].brand} className={PAGE_ART} />}
-			kind={
-				<>
-					<Link to="/remote" className="hover:text-foreground hover:underline">
-						Remote Library
-					</Link>
-					{service && (
-						<>
-							<ChevronRight className="size-3.5 shrink-0" />
-							<Link
-								to="/remote/add"
-								search={{ intent }}
-								className="hover:text-foreground hover:underline"
-							>
-								Other places
-							</Link>
-						</>
-					)}
-				</>
+		<AddPlaceHeading
+			crumb={
+				<Link to="/remote" className="hover:text-foreground hover:underline">
+					Remote Library
+				</Link>
 			}
+			service={service}
 			title={WORDS[intent].title}
 		/>
 	);
@@ -74,16 +56,17 @@ function Pick({ intent, onFolder }: { intent: ShareIntent; onFolder: () => void 
 				/>
 				{songs === "folder" && root !== null && (
 					<ul>
-						<PlaceOptionRow
-							mark={
-								<span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary [&_svg]:size-4">
+						<li>
+							<OptionRow onClick={onFolder}>
+								<OptionRow.Mark>
 									<FolderOpen />
-								</span>
-							}
-							title="Your library folder"
-							what="If other computers open this same folder, like a network share"
-							onPick={onFolder}
-						/>
+								</OptionRow.Mark>
+								<OptionRow.Text title="Your library folder">
+									If other computers open this same folder, like a network share
+								</OptionRow.Text>
+								<OptionRow.Chevron />
+							</OptionRow>
+						</li>
 					</ul>
 				)}
 			</Group>
@@ -142,7 +125,7 @@ export function AddRemotePage({
 				/>
 			) : (
 				<Screen header={<Heading intent={intent} service={service} />}>
-					{problem !== null && <ErrorLine className={cn(PAGE_SIDES, "py-3")}>{problem}</ErrorLine>}
+					<PageErrors of={[problem]} />
 					<AddPlaceForm service={service} onAdded={(added) => void onAdded(added)} />
 				</Screen>
 			)}

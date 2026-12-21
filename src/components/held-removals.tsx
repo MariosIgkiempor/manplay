@@ -1,13 +1,13 @@
-import { useState } from "react";
+import { Answer } from "#/components/answer.tsx";
 import { ErrorLine } from "#/components/page.tsx";
-import { Button } from "#/components/ui/button.tsx";
+import { Song } from "#/components/song.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
+import { Fold, useFold } from "#/components/ui/fold.tsx";
 import { useActionState } from "#/lib/action-state.ts";
 import { applyFileRemovals, type FileRemoval } from "#/lib/api.ts";
-import { timeAgo } from "#/lib/format.ts";
+import { countOf, timeAgo } from "#/lib/format.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
-import { listNames } from "#/lib/names.ts";
-import { PAGE_SIDES } from "#/lib/page-layout.ts";
+import { PAGE_SIDES, PHONE_CONTROLS } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import { useKeepFileRemovals, useRefreshFileRemovals } from "#/lib/queries.ts";
 import {
@@ -28,59 +28,27 @@ import { cn } from "#/lib/utils.ts";
 /** How many removed songs are listed before the rest becomes a count. */
 const REMOVALS_SHOWN = 8;
 
-/** As tall as a finger needs on a phone, where one answer sits right over the next song's. */
-const FINGER = "max-sm:h-11 max-sm:px-3 max-sm:text-sm";
-
 function capitalised(text: string): string {
 	return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** The two answers to a removal: for one song of a group, or for all of them. */
-function Answers({
-	removals,
-	busy,
-	onKeep,
-	onRemove,
-}: {
-	removals: FileRemoval[];
-	busy: boolean;
-	onKeep: (audioFps: string[]) => void;
-	onRemove: (audioFps: string[]) => void;
-}) {
-	const all = removals.length > 1;
-	const size = all ? "sm" : "xs";
-	const audioFps = removals.map((removal) => removal.audioFp);
+/**
+ * What keeping and removing ask before they act, for one song of a group or for all of them. The
+ * removal is not undone from here: the Remote Library has its copy only after the next sync, or
+ * none at all, so it asks first.
+ */
+function questions(removals: readonly FileRemoval[]) {
 	const [first] = removals;
 	const what =
-		all || !first ? `${removals.length.toLocaleString()} songs` : `“${songTitle(first)}”`;
+		removals.length > 1 || !first ? countOf(removals.length, "song") : `“${songTitle(first)}”`;
 	const trashes = removals.some((removal) => removal.onThisDevice === "file");
-	return (
-		<>
-			<ConfirmButton
-				size={size}
-				className={FINGER}
-				variant="outline"
-				disabled={busy}
-				confirmLabel={`Keep ${what} for everyone`}
-				consequence={keepConsequence(removals)}
-				onConfirm={() => onKeep(audioFps)}
-			>
-				{all ? "Keep the songs" : "Keep"}
-			</ConfirmButton>
-			<ConfirmButton
-				size={size}
-				className={FINGER}
-				variant="outline"
-				destructive
-				disabled={busy}
-				confirmLabel={trashes ? `Move ${what} to the ${TRASH}` : `Remove ${what} for everyone`}
-				consequence={removeConsequence(removals)}
-				onConfirm={() => onRemove(audioFps)}
-			>
-				{all ? "Remove them" : "Remove"}
-			</ConfirmButton>
-		</>
-	);
+	return {
+		keep: { label: `Keep ${what} for everyone`, consequence: keepConsequence(removals) },
+		remove: {
+			label: trashes ? `Move ${what} to the ${TRASH}` : `Remove ${what} for everyone`,
+			consequence: removeConsequence(removals),
+		},
+	};
 }
 
 /** Removals that wait for one reason: the songs, and the two answers for each and for all. */
@@ -93,20 +61,18 @@ function Group({ group }: { group: RemovalGroup }) {
 		onDone: refreshRemovals,
 		onFailed: () => void refreshRemovals(),
 	});
-	const answers = {
-		busy: keep.isPending || remove.pending,
-		onKeep: (audioFps: string[]) => keep.mutate(audioFps),
-		onRemove: (audioFps: string[]) => void remove.start(audioFps),
-	};
-	const [all, setAll] = useState(false);
-	const shown = all ? removals : removals.slice(0, REMOVALS_SHOWN);
-	const more = removals.length - shown.length;
+	const busy = keep.isPending || remove.pending;
+	const keepSongs = (some: readonly FileRemoval[]) => keep.mutate(some.map((r) => r.audioFp));
+	const removeSongs = (some: readonly FileRemoval[]) =>
+		void remove.start(some.map((r) => r.audioFp));
+	const fold = useFold(removals, { first: REMOVALS_SHOWN });
+	const all = questions(removals);
 	const several = removedBy(removals).kind === "several";
 	// One device at about one time says so once, above the songs; otherwise each song does.
 	const latest = Math.max(...removals.map((removal) => removal.at));
 	const gone = keep.data?.gone ?? [];
 	return (
-		<div className={cn(PAGE_SIDES, "space-y-3 py-4")}>
+		<div className={cn(PAGE_SIDES, PHONE_CONTROLS, "space-y-3 py-4")}>
 			<div>
 				<p className="font-medium text-sm">{removalsTitle(removals)}</p>
 				<p className="text-muted-foreground text-xs">
@@ -115,45 +81,73 @@ function Group({ group }: { group: RemovalGroup }) {
 				</p>
 			</div>
 			<ul {...LIST_GROUP} className="space-y-1.5">
-				{shown.map((removal) => (
-					<li key={removal.audioFp} className="flex items-center gap-2 text-sm">
-						<div className="min-w-0 flex-1">
-							<div className="truncate">
-								{songTitle(removal)}
-								{removal.artist && (
-									<span className="text-muted-foreground"> · {listNames(removal.artist)}</span>
-								)}
+				{fold.items.map((removal) => {
+					const one = questions([removal]);
+					return (
+						<li key={removal.audioFp} className="flex items-center gap-2 text-sm">
+							<div className="min-w-0 flex-1">
+								<Song song={removal}>
+									<Song.Inline />
+								</Song>
+								<div className="truncate text-muted-foreground text-xs">
+									{[
+										onThisDevice(removal),
+										removal.path,
+										several && `${removalBy(removal)}, ${timeAgo(removal.at)}`,
+										removalDetail(removal, timeAgo),
+									]
+										.filter(Boolean)
+										.join(" · ")}
+								</div>
 							</div>
-							<div className="truncate text-muted-foreground text-xs">
-								{[
-									onThisDevice(removal),
-									removal.path,
-									several && `${removalBy(removal)}, ${timeAgo(removal.at)}`,
-									removalDetail(removal, timeAgo),
-								]
-									.filter(Boolean)
-									.join(" · ")}
-							</div>
-						</div>
-						<Answers removals={[removal]} {...answers} />
-					</li>
-				))}
-				{more > 0 && (
+							<Answer label={`Keep or remove “${songTitle(removal)}”`}>
+								<Answer.Keep
+									hint="Keep"
+									label={one.keep.label}
+									ask={one.keep}
+									disabled={busy}
+									onPress={() => keepSongs([removal])}
+								/>
+								<Answer.Go
+									hint="Remove"
+									label={one.remove.label}
+									ask={one.remove}
+									disabled={busy}
+									onPress={() => removeSongs([removal])}
+								/>
+							</Answer>
+						</li>
+					);
+				})}
+				{fold.hidden > 0 && (
 					<li>
-						<Button
-							variant="ghost"
-							size="xs"
-							className={cn(FINGER, "-ml-2 text-primary max-sm:-ml-3")}
-							onClick={() => setAll(true)}
-						>
-							Show {more.toLocaleString()} more
-						</Button>
+						<Fold.More fold={fold} />
 					</li>
 				)}
 			</ul>
 			{removals.length > 1 && (
 				<div className="flex flex-wrap gap-2">
-					<Answers removals={removals} {...answers} />
+					<ConfirmButton
+						size="sm"
+						variant="outline"
+						disabled={busy}
+						confirmLabel={all.keep.label}
+						consequence={all.keep.consequence}
+						onConfirm={() => keepSongs(removals)}
+					>
+						Keep the songs
+					</ConfirmButton>
+					<ConfirmButton
+						size="sm"
+						variant="outline"
+						destructive
+						disabled={busy}
+						confirmLabel={all.remove.label}
+						consequence={all.remove.consequence}
+						onConfirm={() => removeSongs(removals)}
+					>
+						Remove them
+					</ConfirmButton>
 				</div>
 			)}
 			{keep.isError && <ErrorLine>{String(keep.error)}</ErrorLine>}

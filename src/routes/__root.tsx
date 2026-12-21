@@ -6,7 +6,7 @@ import { AutoRefresh } from "#/components/auto-refresh.tsx";
 import { DeviceGate } from "#/components/device-gate.tsx";
 import { FolderLibraryWatch } from "#/components/join-library.tsx";
 import { NewerLibraryGate } from "#/components/newer-library-gate.tsx";
-import { StatusBarHost, StatusScopeProvider } from "#/components/status-bar.tsx";
+import { StatusBarHost } from "#/components/status-bar.tsx";
 import { StatusNotices } from "#/components/status-notices.tsx";
 import { SyncScanEvents } from "#/components/sync-scan-events.tsx";
 import { TutorialCrossing } from "#/components/tutorial-crossing.tsx";
@@ -64,26 +64,24 @@ function RootDocument({ children }: { children: ReactNode }) {
 									<JobsProvider>
 										<UndoProvider>
 											<DetailProvider>
-												<StatusScopeProvider>
-													<StatusSlotContext.Provider value={statusSlot}>
-														<SaveSlotContext.Provider value={saveSlot}>
-															<AutoRefresh />
-															<SyncScanEvents />
-															<FolderLibraryWatch />
-															<TutorialLaunch />
-															<TutorialSandboxLayer />
-															<TutorialCrossing />
-															<Shell>{children}</Shell>
-															{!phone && (
-																<StatusBarHost
-																	setSlot={setStatusSlot}
-																	setSaveSlot={setSaveSlot}
-																	notices={<StatusNotices />}
-																/>
-															)}
-														</SaveSlotContext.Provider>
-													</StatusSlotContext.Provider>
-												</StatusScopeProvider>
+												<StatusSlotContext.Provider value={statusSlot}>
+													<SaveSlotContext.Provider value={saveSlot}>
+														<AutoRefresh />
+														<SyncScanEvents />
+														<FolderLibraryWatch />
+														<TutorialLaunch />
+														<TutorialSandboxLayer />
+														<TutorialCrossing />
+														<Shell>{children}</Shell>
+														{!phone && (
+															<StatusBarHost
+																setSlot={setStatusSlot}
+																setSaveSlot={setSaveSlot}
+																notices={<StatusNotices />}
+															/>
+														)}
+													</SaveSlotContext.Provider>
+												</StatusSlotContext.Provider>
 											</DetailProvider>
 										</UndoProvider>
 									</JobsProvider>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryChange } from "#/lib/api.ts";
-import { changedBy, changeFacts, changeTitle } from "#/lib/library-changes.ts";
+import { changedBy, changeFacts, changeOp, changeTitle } from "#/lib/library-changes.ts";
+import type { Op } from "#/lib/ops.ts";
 
 const PLAIN: LibraryChange = {
 	kind: "playlist",
@@ -44,6 +45,20 @@ describe("changeFacts", () => {
 		["nothing worth a fact", {}, []],
 	])("%s", (_name, change, facts) => {
 		expect(changeFacts({ ...PLAIN, ...change })).toEqual(facts);
+	});
+});
+
+describe("changeOp", () => {
+	it.each<[string, Partial<LibraryChange>, Op]>([
+		["a new list", { standing: "created", songsAdded: 3 }, "add"],
+		["a restore", { standing: "restored" }, "add"],
+		["a delete", { standing: "deleted" }, "remove"],
+		["songs added", { kind: "songs_added", name: "" }, "add"],
+		["songs moved", { kind: "songs_moved", name: "" }, "move"],
+		["a rename", { renamedFrom: "Opening" }, "change"],
+		["analysis", { kind: "analysis", name: "", count: 3 }, "change"],
+	])("%s", (_name, change, op) => {
+		expect(changeOp({ ...PLAIN, ...change })).toBe(op);
 	});
 });
 

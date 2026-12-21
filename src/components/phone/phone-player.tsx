@@ -24,8 +24,10 @@ import {
 	useSheetPresence,
 } from "#/components/phone/phone-sheet.tsx";
 import { PhoneUndo } from "#/components/phone/phone-undo.tsx";
+import { SongLine } from "#/components/phone/song-line.tsx";
 import { CueButton, SeekBar, useCurrentTrack } from "#/components/player-bar.tsx";
 import { RepeatButton, ShuffleButton } from "#/components/player-modes.tsx";
+import { Song } from "#/components/song.tsx";
 import { TaggingStrip } from "#/components/tagging-strip.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { UpNext } from "#/components/up-next.tsx";
@@ -44,7 +46,7 @@ import { describeError } from "#/lib/errors.ts";
 import { clock } from "#/lib/format.ts";
 import { reducedMotion, TRAVEL_MOTION } from "#/lib/motion.ts";
 import { formatBpm } from "#/lib/musical-key.ts";
-import { listNames, splitNames } from "#/lib/names.ts";
+import { splitNames } from "#/lib/names.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
 import { type PhonePlayerView, setPhonePlayer, usePhonePlayer } from "#/lib/phone-player-open.ts";
@@ -137,24 +139,6 @@ function usePlayerTrouble(message: "truncate" | "line-clamp-2"): ReactNode {
 	) : null;
 }
 
-/** Who made the song and its BPM and key, on one line under its title. */
-function SongFacts({ track }: { track: Track }) {
-	const trouble = usePlayerTrouble("truncate");
-	return (
-		<span className="flex h-4 min-w-0 items-center gap-1.5 text-muted-foreground text-xs">
-			{trouble ?? (
-				<>
-					<span className="min-w-0 truncate">{listNames(track.artist)}</span>
-					{track.bpm !== null && (
-						<span className={cn(FIGURE, "shrink-0")}>· {formatBpm(track.bpm)}</span>
-					)}
-					{track.key !== null && <KeyChip musicalKey={track.key} className="shrink-0" />}
-				</>
-			)}
-		</span>
-	);
-}
-
 /** What the round button does now: a song that failed is tried again rather than resumed. */
 function usePlayButton(): { label: string; icon: ReactNode; press: () => void } {
 	const player = usePlayer();
@@ -198,6 +182,7 @@ function PlayButton({ size }: { size: "small" | "large" }) {
 function SmallPlayer({ track, area }: { track: Track; area: RefObject<HTMLElement | null> }) {
 	const song = useRef<HTMLButtonElement>(null);
 	useSongSwipe(area, song);
+	const trouble = usePlayerTrouble("truncate");
 	return (
 		<section
 			ref={area}
@@ -216,10 +201,12 @@ function SmallPlayer({ track, area }: { track: Track; area: RefObject<HTMLElemen
 						className="flex w-full min-w-0 items-center gap-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
 					>
 						<SongDisc track={track} className="w-[2.625rem]" />
-						<span className="min-w-0">
-							<span className="block truncate font-semibold text-sm">{track.title}</span>
-							<SongFacts track={track} />
-						</span>
+						<Song song={track}>
+							<Song.Names>
+								<Song.Title className="font-semibold" />
+								<SongLine className="h-4">{trouble}</SongLine>
+							</Song.Names>
+						</Song>
 					</button>
 				</div>
 				<Elapsed className="text-xs" />

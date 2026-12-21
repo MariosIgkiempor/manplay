@@ -9,23 +9,27 @@ import { cn } from "#/lib/utils.ts";
 export function ButtonGroup({
 	children,
 	size = "default",
+	label,
 	className,
 }: {
 	children: ReactNode;
-	/** "sm" for panels, matching their smaller type. */
-	size?: "default" | "sm";
+	/** "sm" for panels, matching their smaller type; "xs" for icons in a row. */
+	size?: "default" | "sm" | "xs";
+	/** What the buttons answer, for a screen reader. */
+	label?: string;
 	className?: string;
 }) {
 	return (
-		<div
+		<fieldset
 			data-slot="button-group"
 			data-size={size}
 			className={cn(
-				"inline-flex shrink-0 items-stretch overflow-clip rounded-lg border border-input bg-background dark:bg-input/30",
+				"inline-flex min-w-0 shrink-0 items-stretch overflow-clip rounded-lg border border-input bg-background dark:bg-input/30",
 				className,
 			)}
 		>
+			{label !== undefined && <legend className="sr-only">{label}</legend>}
 			{children}
-		</div>
+		</fieldset>
 	);
 }

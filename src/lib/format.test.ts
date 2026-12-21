@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, shortAgo, timeInDay } from "#/lib/format.ts";
+import { countOf, dayLabel, shortAgo, timeInDay } from "#/lib/format.ts";
 
 const NOW = new Date(2026, 11, 6, 15, 0).getTime();
 const at = (year: number, month: number, day: number, hour = 12, minute = 0) =>
@@ -57,5 +57,17 @@ describe("shortAgo", () => {
 		["a clock a little behind", NOW / 1000 + 30, "<1m"],
 	])("says %s", (_name, unixSeconds, label) => {
 		expect(shortAgo(unixSeconds, NOW)).toBe(label);
+	});
+});
+
+describe("countOf", () => {
+	it.each([
+		[0, "song", undefined, "0 songs"],
+		[1, "song", undefined, "1 song"],
+		[1200, "song", undefined, "1,200 songs"],
+		[2, "copy", "copies", "2 copies"],
+		[1, "copy", "copies", "1 copy"],
+	])("%d %s", (n, word, plural, said) => {
+		expect(countOf(n, word, plural)).toBe(said);
 	});
 });

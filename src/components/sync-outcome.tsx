@@ -1,24 +1,29 @@
 import { Eraser, Laptop, Music, Server, Tag, TriangleAlert } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
-import { AlbumArt } from "#/components/album-art.tsx";
-import { ConflictChoice, MergeTable } from "#/components/sync-incoming.tsx";
-import { ItemRow, MoveLine, type ReviewControls } from "#/components/sync-review-item.tsx";
+import { createContext, type ReactNode, useContext, useMemo } from "react";
+import { Change } from "#/components/change.tsx";
+import { Song } from "#/components/song.tsx";
+import { ItemRow, Settle } from "#/components/sync-review-item.tsx";
 import { FieldDiffs, TagDiff } from "#/components/tag-diff.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { Fold, useFold } from "#/components/ui/fold.tsx";
+import { ReviewContext, type ReviewControls, useReview } from "#/context/review-context.ts";
 import type { SyncAction } from "#/lib/api.ts";
-import { formatBytes } from "#/lib/format.ts";
+import { countOf, formatBytes } from "#/lib/format.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { reducedMotion } from "#/lib/motion.ts";
-import { listNames } from "#/lib/names.ts";
+import { OPS } from "#/lib/ops.ts";
 import { TRASH } from "#/lib/platform.ts";
 import { useTracks } from "#/lib/queries.ts";
+import type { SongLike } from "#/lib/song-facts.ts";
 import {
 	filesIn,
+	lineRuns,
 	linesFor,
 	type Outcome,
 	type OutcomeLine,
 	type OutcomeSection,
 	type Phrase,
+	PLACE_LOOK,
 	type Place,
 	phrasesFor,
 	type Question,
@@ -46,20 +51,6 @@ export interface OutcomeDestination {
 	foot?: ReactNode;
 }
 
-/** The colours of the two places, the same everywhere: green lands here, blue lands there. */
-const PLACE_TONE: Record<Place, { text: string; soft: string; band: string }> = {
-	here: {
-		text: "text-success",
-		soft: "bg-success/15 text-success",
-		band: "bg-[color-mix(in_oklab,var(--success)_12%,var(--well))]",
-	},
-	there: {
-		text: "text-primary",
-		soft: "bg-primary/15 text-primary",
-		band: "bg-[color-mix(in_oklab,var(--primary)_12%,var(--well))]",
-	},
-};
-
 const SECTION: Record<OutcomeSection, { title: string; icon: ReactNode }> = {
 	songs: { title: "Songs", icon: <Music /> },
 	tags: { title: "Tags in files", icon: <Tag /> },
@@ -71,8 +62,6 @@ const FLAT = "border-hairline border-b last:border-b-0";
 /** The heading of a part, kept in view at the top of the well while its lines scroll under it. */
 const BAND =
 	"sticky top-0 z-10 flex items-center gap-2.5 px-[var(--diff-inset)] py-2.5 [&>svg]:size-4";
-
-const WARN_BAND = "bg-[color-mix(in_oklab,var(--warning)_12%,var(--well))]";
 
 /** Where on the page a place, or one section of it, starts. */
 const anchorOf = (place: Place, targetId: number | null, section?: OutcomeSection) =>
@@ -91,29 +80,11 @@ function jumpTo(anchor: string) {
 	el.focus({ preventScroll: true });
 }
 
-const count = (n: number) => n.toLocaleString();
-const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
-
-type TokenTone = Place | "warn" | "remove" | "plain";
-
-const TOKEN_TONE: Record<TokenTone, string> = {
-	here: PLACE_TONE.here.soft,
-	there: PLACE_TONE.there.soft,
-	warn: "bg-warning/15 text-warning",
-	remove: "bg-destructive/15 text-destructive",
-	plain: "bg-muted text-muted-foreground",
-};
-
-/** A count in the summary that takes the reader to the changes it counts. */
-function Token({
-	tone,
-	anchor,
-	children,
-}: {
-	tone: TokenTone;
-	anchor: string;
-	children: ReactNode;
-}) {
+/**
+ * A count in the summary that takes the reader to the changes it counts, in `look`: its place's
+ * colour, or an op's.
+ */
+function Token({ look, anchor, children }: { look: string; anchor: string; children: ReactNode }) {
 	return (
 		<a
 			href={`#${anchor}`}
@@ -123,7 +94,7 @@ function Token({
 			}}
 			className={cn(
 				"whitespace-nowrap rounded-md px-1.5 py-0.5 font-medium outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring/60",
-				TOKEN_TONE[tone],
+				look,
 			)}
 		>
 			{children}
@@ -149,7 +120,7 @@ function PlaceSummary({
 	return (
 		<div>
 			<p className="font-semibold">
-				<span className={PLACE_TONE[place].text}>{name}</span>
+				<span className={PLACE_LOOK[place].text}>{name}</span>
 				{note && <span className="font-normal text-muted-foreground"> {note}</span>}
 			</p>
 			{phrases.length > 0 ? (
@@ -157,7 +128,7 @@ function PlaceSummary({
 					{phrases.map((p: Phrase) => (
 						<Token
 							key={`${p.section}-${p.text}`}
-							tone={p.removes ? "remove" : place}
+							look={p.removes ? OPS.remove.soft : PLACE_LOOK[place].soft}
 							anchor={anchorOf(place, targetId, p.section)}
 						>
 							{p.text}
@@ -207,8 +178,8 @@ export function OutcomeSummary({
 			))}
 			{questions > 0 && (
 				<div>
-					<Token tone="warn" anchor={QUESTIONS_ANCHOR}>
-						{plural(questions, "song")} edited on both sides
+					<Token look={OPS.wait.soft} anchor={QUESTIONS_ANCHOR}>
+						{countOf(questions, "song")} edited on both sides
 					</Token>
 					<p className="mt-1.5 text-muted-foreground">Choose which copy stays.</p>
 				</div>
@@ -217,16 +188,16 @@ export function OutcomeSummary({
 				<div className="space-y-1.5 text-muted-foreground">
 					{left > 0 && (
 						<p>
-							<Token tone="plain" anchor={LEFT_ANCHOR}>
-								{plural(left, "file")}
+							<Token look={OPS.skip.soft} anchor={LEFT_ANCHOR}>
+								{countOf(left, "file")}
 							</Token>{" "}
 							only on {from} {left === 1 ? "stays" : "stay"} there.
 						</p>
 					)}
 					{skipped > 0 && (
 						<p>
-							<Token tone="plain" anchor={SKIPPED_ANCHOR}>
-								{plural(skipped, "change")}
+							<Token look={OPS.skip.soft} anchor={SKIPPED_ANCHOR}>
+								{countOf(skipped, "change")}
 							</Token>{" "}
 							skipped this time.
 						</p>
@@ -237,50 +208,91 @@ export function OutcomeSummary({
 	);
 }
 
-/** Names the song a change is about. */
-type SongName = (line: OutcomeLine) => { title: string; artist: string };
+/** What the breakdown's rows read, given once by the breakdown. */
+interface OutcomeView {
+	destinationOf: (targetId: number) => OutcomeDestination | undefined;
+	/** The song a file is: the library's, or one named from its file and folder. */
+	songOf: (item: ReviewItem) => SongLike;
+	/** The review holds several destinations, so a row not under one says which it is from. */
+	multi: boolean;
+}
 
-type ItemName = (item: ReviewItem) => { title: string; artist: string };
+const OutcomeContext = createContext<OutcomeView | null>(null);
 
-/** A file's song title and artist from the library, or its file name and folder when the library lacks it. */
-function useItemNames(): ItemName {
+function useOutcome(): OutcomeView {
+	const view = useContext(OutcomeContext);
+	if (view === null) {
+		throw new Error("The outcome's parts go inside <OutcomeBreakdown>");
+	}
+	return view;
+}
+
+const DestinationContext = createContext<OutcomeDestination | null>(null);
+
+function useDestination(): OutcomeDestination {
+	const d = useContext(DestinationContext);
+	if (d === null) {
+		throw new Error("An outcome row goes inside <OfDestination>");
+	}
+	return d;
+}
+
+/** The destination a row is about, with its controls, for the row inside; nothing if it is gone. */
+function OfDestination({ targetId, children }: { targetId: number; children: ReactNode }) {
+	const d = useOutcome().destinationOf(targetId);
+	if (d === undefined) {
+		return null;
+	}
+	return (
+		<DestinationContext value={d}>
+			<ReviewContext value={d.controls}>{children}</ReviewContext>
+		</DestinationContext>
+	);
+}
+
+/** The place a block lists, and the destination it is when it is one destination's. */
+const PlaceContext = createContext<{ place: Place; targetId: number | null } | null>(null);
+
+function usePlace() {
+	const place = useContext(PlaceContext);
+	if (place === null) {
+		throw new Error("A section goes inside <PlaceBlock>");
+	}
+	return place;
+}
+
+/** Whether a row says which destination it comes from: not under one destination's own block. */
+function useShowsFrom(): boolean {
+	const { multi } = useOutcome();
+	const place = useContext(PlaceContext);
+	return multi && (place?.targetId ?? null) === null;
+}
+
+/** A file's song from the library, or one named by its file and folder when the library lacks it. */
+function useSongOf(): (item: ReviewItem) => SongLike {
 	const tracks = useTracks().data;
 	return useMemo(() => {
-		const byId = new Map(
-			(tracks ?? []).map((t) => [t.id, { title: t.title, artist: listNames(t.artist) }]),
-		);
-		return (item: ReviewItem) => {
-			const id = trackIdOf(item);
-			const known = id === null ? undefined : byId.get(id);
+		const byId = new Map((tracks ?? []).map((t) => [t.id, t]));
+		return (item: ReviewItem): SongLike => {
+			const trackId = trackIdOf(item);
+			const known = trackId === null ? undefined : byId.get(trackId);
 			if (known?.title) {
 				return known;
 			}
 			return {
 				title: nameOf(item).replace(/\.[^.]+$/, ""),
 				artist: albumFromPath(relOf(item)).artist,
+				trackId,
 			};
 		};
 	}, [tracks]);
 }
 
-/** A song's title and artist from the library, or its file name and folder when the library lacks it. */
-function useSongNames(): SongName {
-	const itemName = useItemNames();
-	return useMemo(
-		() =>
-			(line: OutcomeLine): { title: string; artist: string } =>
-				line.source.type === "sidecars"
-					? { title: plural(filesIn(line), "macOS ._ file"), artist: "" }
-					: itemName(line.source.item),
-		[itemName],
-	);
-}
-
 /** What a change to a file does, in words, when no pills or path say it better. */
-function actionText(a: SyncAction, place: Place): string | null {
+function actionText(a: SyncAction, lands: OutcomeLine["lands"]): string | null {
 	switch (a.kind) {
 		case "conflict":
-			return place === "there"
+			return lands === "there"
 				? "Your copy replaces theirs, which is backed up first."
 				: `Their copy replaces yours, which goes to the ${TRASH}.`;
 		case "replace":
@@ -297,17 +309,9 @@ function actionText(a: SyncAction, place: Place): string | null {
 const DETAIL = "block text-muted-foreground text-xs";
 
 /** What a change does, under its name, told from the place it lands in. */
-function LineDetail({
-	line,
-	place,
-	controls,
-	destination,
-}: {
-	line: OutcomeLine;
-	place: Place;
-	controls: ReviewControls;
-	destination: string;
-}) {
+function LineDetail({ line }: { line: OutcomeLine }) {
+	const { choiceOf } = useReview();
+	const destination = useDestination().name;
 	if (line.source.type === "sidecars") {
 		return <span className={DETAIL}>Left behind by macOS. Backed up first.</span>;
 	}
@@ -320,30 +324,23 @@ function LineDetail({
 	if (a.kind === "move" && a.from) {
 		return (
 			<span className={DETAIL}>
-				<MoveLine from={a.from} to={a.rel} />
+				<Change.Path was={a.from} now={a.rel} />
 			</span>
 		);
 	}
 	if (a.kind === "merge") {
-		return <FieldDiffs diffs={mergeDiffs(a.merge ?? [], controls.choiceOf(a))} />;
+		return <FieldDiffs diffs={mergeDiffs(a.merge ?? [], choiceOf(a))} />;
 	}
 	if (a.kind !== "conflict" && a.tags && a.tags.length > 0) {
 		return <TagDiff changes={a.tags} />;
 	}
-	const text = actionText(a, place);
+	const text = actionText(a, line.lands);
 	return text ? <span className={DETAIL}>{text}</span> : null;
 }
 
 /** The button that takes a change out (or back in), in words that fit what it is. */
-function LineAction({
-	line,
-	controls,
-	skipped,
-}: {
-	line: OutcomeLine;
-	controls: ReviewControls;
-	skipped: boolean;
-}) {
+function LineAction({ line, skipped }: { line: OutcomeLine; skipped: boolean }) {
+	const controls = useReview();
 	const button = (label: string, onClick: () => void) => (
 		<Button variant="ghost" size="xs" className="shrink-0 text-muted-foreground" onClick={onClick}>
 			{label}
@@ -384,106 +381,72 @@ function bytesMoved(line: OutcomeLine): number {
 	return item.side === "there" ? item.file.size : item.action.size;
 }
 
-/** A song's cover, or an icon for a file the library has no cover for. */
-function SongCover({ trackId, icon = <Music /> }: { trackId: number | null; icon?: ReactNode }) {
-	if (trackId !== null) {
-		return <AlbumArt trackId={trackId} className="mt-0.5 size-7 shrink-0 rounded" />;
-	}
-	return (
-		<span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded bg-muted text-muted-foreground [&_svg]:size-3.5">
-			{icon}
-		</span>
-	);
+/** Which destination a row comes from, when the list it is in holds several. */
+function From() {
+	const { name } = useDestination();
+	return useShowsFrom() ? (
+		<span className="mt-1 shrink-0 text-muted-foreground text-xs">from {name}</span>
+	) : null;
 }
 
-/** The song's cover, or an icon for files the library has no cover for. */
-function LineLead({ line }: { line: OutcomeLine }) {
-	const id = line.source.type === "item" ? trackIdOf(line.source.item) : null;
-	return <SongCover trackId={id} icon={line.kind === "tidied" ? <Eraser /> : <Music />} />;
-}
-
-/** One change: the song, what happens to it there, and the button that takes it out. */
-function OutcomeRow({
-	line,
-	place,
-	destination,
-	songName,
-	showFrom,
-	skipped = false,
-}: {
-	line: OutcomeLine;
-	place: Place;
-	destination: OutcomeDestination;
-	songName: SongName;
-	/** Say which destination it comes from: the review holds several. */
-	showFrom: boolean;
-	skipped?: boolean;
-}) {
-	const names = songName(line);
+/**
+ * One change: the song (or a place's `._` files), what happens to it there, and the button that
+ * takes it out. A change unticked is drawn struck, with the button that puts it back.
+ */
+function OutcomeRow({ line }: { line: OutcomeLine }) {
+	const { picked } = useReview();
+	const { songOf } = useOutcome();
+	const skipped = !lineRuns(line, picked);
 	const size = bytesMoved(line);
+	const song: SongLike =
+		line.source.type === "sidecars"
+			? { title: countOf(filesIn(line), "macOS ._ file") }
+			: songOf(line.source.item);
 	return (
-		<div className={cn("flex min-w-0 items-start gap-2.5 py-1.5", skipped && "opacity-50")}>
-			<LineLead line={line} />
-			<div className="min-w-0 flex-1 text-sm">
-				<div className="flex min-w-0 items-baseline gap-1.5">
-					<span
+		<Song song={song}>
+			<div className={cn("flex min-w-0 items-start gap-2.5 py-1.5", skipped && "opacity-50")}>
+				{line.source.type === "sidecars" ? (
+					<span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded bg-muted text-muted-foreground [&_svg]:size-3.5">
+						<Eraser />
+					</span>
+				) : (
+					<Song.Cover size="sm" className="mt-0.5" />
+				)}
+				<div className="min-w-0 flex-1 text-sm">
+					<Song.Inline
 						className={cn(
-							"min-w-0 truncate font-medium",
+							"font-medium",
 							line.kind === "deleted" && "text-destructive",
 							skipped && "line-through",
 						)}
-					>
-						{names.title}
-					</span>
-					{names.artist && (
-						<span className="min-w-0 truncate text-muted-foreground text-xs">{names.artist}</span>
-					)}
-				</div>
-				{!skipped && (
-					<LineDetail
-						line={line}
-						place={place}
-						controls={destination.controls}
-						destination={destination.name}
 					/>
+					{!skipped && <LineDetail line={line} />}
+				</div>
+				<From />
+				{size > 0 && (
+					<span className="mt-1 shrink-0 text-muted-foreground text-xs tabular-nums">
+						{formatBytes(size)}
+					</span>
 				)}
+				<LineAction line={line} skipped={skipped} />
 			</div>
-			{showFrom && (
-				<span className="mt-1 shrink-0 text-muted-foreground text-xs">from {destination.name}</span>
-			)}
-			{size > 0 && (
-				<span className="mt-1 shrink-0 text-muted-foreground text-xs tabular-nums">
-					{formatBytes(size)}
-				</span>
-			)}
-			<LineAction line={line} controls={destination.controls} skipped={skipped} />
-		</div>
+		</Song>
 	);
 }
 
 /** How many changes of a long section show before "Show all". */
 const FIRST_SHOWN = 40;
 
-/** One kind of change landing in a place: its title, its count and its lines. */
+/** One kind of change landing in the block's place: its title, its count and its lines. */
 function SectionBlock({
-	place,
 	section,
 	lines,
-	targetId,
-	destinationOf,
-	songName,
-	showFrom,
 }: {
-	place: Place;
 	section: OutcomeSection;
 	lines: readonly OutcomeLine[];
-	targetId: number | null;
-	destinationOf: (targetId: number) => OutcomeDestination | undefined;
-	songName: SongName;
-	showFrom: boolean;
 }) {
-	const [all, setAll] = useState(false);
-	const shown = all ? lines : lines.slice(0, FIRST_SHOWN);
+	const { place, targetId } = usePlace();
+	const fold = useFold(lines, { first: FIRST_SHOWN });
 	return (
 		<section
 			id={anchorOf(place, targetId, section)}
@@ -495,131 +458,90 @@ function SectionBlock({
 				{SECTION[section].icon}
 				{SECTION[section].title}
 				<span
-					className={cn("ml-auto rounded-full px-2 text-xs tabular-nums", PLACE_TONE[place].soft)}
+					className={cn("ml-auto rounded-full px-2 text-xs tabular-nums", PLACE_LOOK[place].soft)}
 				>
-					{count(lines.reduce((n, l) => n + filesIn(l), 0))}
+					{lines.reduce((n, l) => n + filesIn(l), 0).toLocaleString()}
 				</span>
 			</h4>
 			<div {...LIST_GROUP} className="divide-y divide-hairline">
-				{shown.map((line) => {
-					const d = destinationOf(line.targetId);
-					return d ? (
-						<OutcomeRow
-							key={line.key}
-							line={line}
-							place={place}
-							destination={d}
-							songName={songName}
-							showFrom={showFrom}
-						/>
-					) : null;
-				})}
+				{fold.items.map((line) => (
+					<OfDestination key={line.key} targetId={line.targetId}>
+						<OutcomeRow line={line} />
+					</OfDestination>
+				))}
 			</div>
-			{lines.length > shown.length && (
-				<Button
-					variant="ghost"
-					size="xs"
-					className="text-muted-foreground"
-					onClick={() => setAll(true)}
-				>
-					Show all {count(lines.length)}
-				</Button>
-			)}
+			<Fold.More fold={fold} word="all" />
 		</section>
 	);
 }
 
-/** Everything that lands in one place, section by section, under a band in that place's colour. */
+/** The changes landing in the block's place, section by section. */
+function PlaceLines({ lines }: { lines: readonly OutcomeLine[] }) {
+	const { place } = usePlace();
+	return (
+		<div {...LIST_GROUP}>
+			{SECTIONS.map((section) => {
+				const mine = lines.filter((l) => linesFor([l], place, { section }).length > 0);
+				return mine.length > 0 ? (
+					<SectionBlock key={section} section={section} lines={mine} />
+				) : null;
+			})}
+			{lines.length === 0 && (
+				<p className="px-[var(--diff-inset)] py-3 text-muted-foreground text-sm">Stays as it is.</p>
+			)}
+		</div>
+	);
+}
+
+/**
+ * Everything that lands in one place, under a band in that place's colour: the library, or with
+ * `targetId` one destination. `children` are its lines (`PlaceLines`) and anything around them.
+ */
 function PlaceBlock({
 	place,
+	targetId,
 	title,
 	from,
-	lines,
-	targetId,
-	destinationOf,
-	songName,
-	showFrom,
-	notice,
-	foot,
+	children,
 }: {
 	place: Place;
+	targetId: number | null;
 	title: string;
 	from: string;
-	lines: readonly OutcomeLine[];
-	targetId: number | null;
-	destinationOf: (targetId: number) => OutcomeDestination | undefined;
-	songName: SongName;
-	showFrom: boolean;
-	notice?: ReactNode;
-	foot?: ReactNode;
+	children: ReactNode;
 }) {
+	const look = PLACE_LOOK[place];
 	return (
-		<section id={anchorOf(place, targetId)} className={FLAT}>
-			<header className={cn(BAND, PLACE_TONE[place].band)}>
-				{place === "here" ? (
-					<Laptop className={PLACE_TONE.here.text} />
-				) : (
-					<Server className={PLACE_TONE.there.text} />
-				)}
-				<h3 className="min-w-0 flex-1 truncate font-semibold">{title}</h3>
-				<span className="text-muted-foreground text-xs">{from}</span>
-			</header>
-			{notice}
-			<div {...LIST_GROUP}>
-				{SECTIONS.map((section) => {
-					const mine = lines.filter((l) => linesFor([l], place, { section }).length > 0);
-					return mine.length > 0 ? (
-						<SectionBlock
-							key={section}
-							place={place}
-							section={section}
-							lines={mine}
-							targetId={targetId}
-							destinationOf={destinationOf}
-							songName={songName}
-							showFrom={showFrom}
-						/>
-					) : null;
-				})}
-				{lines.length === 0 && (
-					<p className="px-[var(--diff-inset)] py-3 text-muted-foreground text-sm">
-						Stays as it is.
-					</p>
-				)}
-			</div>
-			{foot}
-		</section>
+		<PlaceContext value={{ place, targetId }}>
+			<section id={anchorOf(place, targetId)} className={FLAT}>
+				<header className={cn(BAND, look.band)}>
+					{place === "here" ? <Laptop className={look.text} /> : <Server className={look.text} />}
+					<h3 className="min-w-0 flex-1 truncate font-semibold">{title}</h3>
+					<span className="text-muted-foreground text-xs">{from}</span>
+				</header>
+				{children}
+			</section>
+		</PlaceContext>
 	);
 }
 
-/** A block of files set apart from the places: questions, files left alone, skipped changes. */
+/** A block of files set apart from the places: files left alone, skipped changes. */
 function Aside({
 	anchor,
 	title,
-	tone,
 	children,
 }: {
 	anchor: string;
 	title: ReactNode;
-	tone: "warn" | "plain";
 	children: ReactNode;
 }) {
 	return (
 		<section
 			id={anchor}
 			tabIndex={-1}
-			className={cn(
-				FLAT,
-				"px-[var(--diff-inset)] py-2 outline-none",
-				tone === "warn" ? "bg-warning/5" : "bg-muted/40",
-			)}
+			className={cn(FLAT, "bg-muted/40 px-[var(--diff-inset)] py-2 outline-none")}
 		>
-			<h3
-				className={cn(
-					"flex items-center gap-2 py-1 font-semibold text-sm [&_svg]:size-4",
-					tone === "warn" ? "text-warning" : "text-muted-foreground",
-				)}
-			>
+			<h3 className="flex items-center gap-2 py-1 font-semibold text-muted-foreground text-sm [&_svg]:size-4">
 				{title}
 			</h3>
 			<div {...LIST_GROUP} className="divide-y divide-hairline [&>*]:py-2">
@@ -630,69 +552,32 @@ function Aside({
 }
 
 /** A song both sides edited: what each side did, and the choice that settles it. */
-function QuestionRow({
-	question,
-	destination,
-	itemName,
-	showFrom,
-}: {
-	question: Question;
-	destination: OutcomeDestination;
-	itemName: ItemName;
-	showFrom: boolean;
-}) {
+function QuestionRow({ question }: { question: Question }) {
 	const a = question.action;
-	const { controls } = destination;
-	const item: ReviewItem = { side: "bring", action: a };
-	const names = itemName(item);
-	const choice = controls.choiceOf(a);
-	const fields = a.merge ?? [];
-	const settled = mergeDiffs(fields, choice);
-	const open = fields.filter((f) => f.side === null);
+	const { name } = useDestination();
 	return (
-		<div className="flex min-w-0 items-start gap-2.5 px-[var(--diff-inset)] py-3">
-			<SongCover trackId={trackIdOf(item)} />
-			<div className="min-w-0 flex-1 space-y-2.5 text-sm">
-				<div>
-					<div className="flex min-w-0 items-baseline gap-1.5">
-						<span className="min-w-0 truncate font-medium">{names.title}</span>
-						{names.artist && (
-							<span className="min-w-0 truncate text-muted-foreground text-xs">{names.artist}</span>
-						)}
-						<span className="flex-1" />
-						{showFrom && (
-							<span className="shrink-0 text-muted-foreground text-xs">
-								from {destination.name}
+		<Song song={useOutcome().songOf({ side: "bring", action: a })}>
+			<div className="flex min-w-0 items-start gap-2.5 px-[var(--diff-inset)] py-3">
+				<Song.Cover size="sm" className="mt-0.5" />
+				<div className="min-w-0 flex-1 space-y-2.5 text-sm">
+					<div>
+						<div className="flex min-w-0 items-baseline gap-1.5">
+							<Song.Inline className="flex-1 font-medium" />
+							<From />
+							<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
+								{formatBytes(a.size)}
 							</span>
-						)}
-						<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-							{formatBytes(a.size)}
-						</span>
+						</div>
+						<p className="text-muted-foreground text-xs">
+							{a.kind === "merge"
+								? "Both sides changed these tags. Pick a value for each."
+								: `${a.note ?? "Both copies of the file changed since the last sync"}.`}
+						</p>
 					</div>
-					<p className="text-muted-foreground text-xs">
-						{a.kind === "merge"
-							? "Both sides changed these tags. Pick a value for each."
-							: `${a.note ?? "Both copies of the file changed since the last sync"}.`}
-					</p>
+					<Settle action={a} theirs={name} />
 				</div>
-				{settled.length > 0 && <FieldDiffs diffs={settled} />}
-				{a.kind === "merge" ? (
-					<MergeTable
-						fields={open}
-						choice={choice}
-						theirs={destination.name}
-						onChoose={(next) => controls.resolve(a, next)}
-					/>
-				) : (
-					<ConflictChoice
-						action={a}
-						choice={choice}
-						theirs={destination.name}
-						onChoose={(next) => controls.resolve(a, next)}
-					/>
-				)}
 			</div>
-		</div>
+		</Song>
 	);
 }
 
@@ -700,38 +585,22 @@ function QuestionRow({
  * Songs both sides edited, set apart above the places like one of them: nothing happens to them
  * until each is settled, which moves it into the place it lands in.
  */
-function QuestionsBlock({
-	questions,
-	destinationOf,
-	showFrom,
-}: {
-	questions: readonly Question[];
-	destinationOf: (targetId: number) => OutcomeDestination | undefined;
-	showFrom: boolean;
-}) {
-	const itemName = useItemNames();
+function QuestionsBlock({ questions }: { questions: readonly Question[] }) {
 	return (
 		<section id={QUESTIONS_ANCHOR} tabIndex={-1} className={cn(FLAT, "outline-none")}>
-			<header className={cn(BAND, WARN_BAND)}>
-				<TriangleAlert className="text-warning" />
+			<header className={cn(BAND, OPS.wait.band)}>
+				<TriangleAlert className={OPS.wait.text} />
 				<h3 className="min-w-0 flex-1 truncate font-semibold">Edited on both sides</h3>
 				<span className="text-muted-foreground text-xs">
-					{questions.length === 1 ? "1 song to settle" : `${questions.length} songs to settle`}
+					{countOf(questions.length, "song")} to settle
 				</span>
 			</header>
 			<div {...LIST_GROUP} className="divide-y divide-hairline">
-				{questions.map((q) => {
-					const d = destinationOf(q.targetId);
-					return d ? (
-						<QuestionRow
-							key={q.key}
-							question={q}
-							destination={d}
-							itemName={itemName}
-							showFrom={showFrom}
-						/>
-					) : null;
-				})}
+				{questions.map((q) => (
+					<OfDestination key={q.key} targetId={q.targetId}>
+						<QuestionRow question={q} />
+					</OfDestination>
+				))}
 			</div>
 		</section>
 	);
@@ -749,78 +618,59 @@ export function OutcomeBreakdown({
 	destinations: readonly OutcomeDestination[];
 }) {
 	const moveLines = useListMotion();
-	const songName = useSongNames();
+	const songOf = useSongOf();
 	const byId = new Map(destinations.map((d) => [d.targetId, d]));
-	const destinationOf = (id: number) => byId.get(id);
 	const multi = destinations.length > 1;
 	const names = destinations.map((d) => d.name);
+	const view: OutcomeView = { destinationOf: (id) => byId.get(id), songOf, multi };
 	return (
-		<div ref={moveLines}>
-			{outcome.questions.length > 0 && (
-				<QuestionsBlock
-					questions={outcome.questions}
-					destinationOf={destinationOf}
-					showFrom={multi}
-				/>
-			)}
-			<PlaceBlock
-				place="here"
-				title="Your library"
-				from={`from ${multi ? "your Remote Library" : (names[0] ?? "")}`}
-				lines={linesFor(outcome.lines, "here")}
-				targetId={null}
-				destinationOf={destinationOf}
-				songName={songName}
-				showFrom={multi}
-			/>
-			{destinations.map((d) => (
+		<OutcomeContext value={view}>
+			<div ref={moveLines}>
+				{outcome.questions.length > 0 && <QuestionsBlock questions={outcome.questions} />}
 				<PlaceBlock
-					key={d.targetId}
-					place="there"
-					title={d.name}
-					from="from you"
-					lines={linesFor(outcome.lines, "there", { targetId: d.targetId })}
-					targetId={d.targetId}
-					destinationOf={destinationOf}
-					songName={songName}
-					showFrom={false}
-					notice={d.notice}
-					foot={d.foot}
-				/>
-			))}
-			{outcome.leftAlone.length > 0 && (
-				<Aside
-					anchor={LEFT_ANCHOR}
-					tone="plain"
-					title={`Only on ${multi ? "your Remote Library" : names[0]}, left there`}
+					place="here"
+					targetId={null}
+					title="Your library"
+					from={`from ${multi ? "your Remote Library" : (names[0] ?? "")}`}
 				>
-					{outcome.leftAlone.map((f) => {
-						const d = byId.get(f.targetId);
-						return d ? (
-							<ItemRow key={f.key} item={{ side: "there", file: f.file }} controls={d.controls} />
-						) : null;
-					})}
-				</Aside>
-			)}
-			{outcome.skipped.length > 0 && (
-				<Aside anchor={SKIPPED_ANCHOR} tone="plain" title="Skipped this time">
-					{outcome.skipped.map((line) => {
-						const d = byId.get(line.targetId);
-						return d ? (
-							<OutcomeRow
-								key={line.key}
-								line={line}
-								place={line.lands === "here" ? "here" : "there"}
-								destination={d}
-								songName={songName}
-								showFrom={multi}
-								skipped
-							/>
-						) : null;
-					})}
-				</Aside>
-			)}
-		</div>
+					<PlaceLines lines={linesFor(outcome.lines, "here")} />
+				</PlaceBlock>
+				{destinations.map((d) => (
+					<PlaceBlock
+						key={d.targetId}
+						place="there"
+						targetId={d.targetId}
+						title={d.name}
+						from="from you"
+					>
+						{d.notice}
+						<PlaceLines lines={linesFor(outcome.lines, "there", { targetId: d.targetId })} />
+						{d.foot}
+					</PlaceBlock>
+				))}
+				{outcome.leftAlone.length > 0 && (
+					<Aside
+						anchor={LEFT_ANCHOR}
+						title={`Only on ${multi ? "your Remote Library" : names[0]}, left there`}
+					>
+						{outcome.leftAlone.map((f) => (
+							<OfDestination key={f.key} targetId={f.targetId}>
+								<ItemRow item={{ side: "there", file: f.file }} />
+							</OfDestination>
+						))}
+					</Aside>
+				)}
+				{outcome.skipped.length > 0 && (
+					<Aside anchor={SKIPPED_ANCHOR} title="Skipped this time">
+						{outcome.skipped.map((line) => (
+							<OfDestination key={line.key} targetId={line.targetId}>
+								<OutcomeRow line={line} />
+							</OfDestination>
+						))}
+					</Aside>
+				)}
+			</div>
+		</OutcomeContext>
 	);
 }
 

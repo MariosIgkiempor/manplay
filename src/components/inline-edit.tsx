@@ -7,9 +7,13 @@ import {
 	useState,
 } from "react";
 import { SuggestInput } from "#/components/ui/suggest-input.tsx";
+import { handFocusBack } from "#/lib/keys.ts";
 import { cn } from "#/lib/utils.ts";
 
 const stop = (e: SyntheticEvent) => e.stopPropagation();
+
+/** What a field edited in place hands focus back to: the row or item it sits in. */
+const ROW = "[role=option], [role=row], [role=treeitem], [role=menuitem], a[href], [tabindex]";
 
 /**
  * A text field that replaces a value in place. Enter or leaving the field saves, Escape cancels.
@@ -62,15 +66,24 @@ export function InlineInput({
 			onCommit(value);
 		}
 	};
+	/** After Enter or Escape, focus goes back to the row the field is in, or to the list's cursor. */
+	const handBack = () => {
+		const row = input.current?.parentElement?.closest<HTMLElement>(ROW);
+		handFocusBack(row ?? null, { force: row != null });
+	};
 	const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
 		e.stopPropagation();
 		if (e.key === "Enter") {
 			e.preventDefault();
 			commit();
+			if (done.current) {
+				handBack();
+			}
 		} else if (e.key === "Escape") {
 			e.preventDefault();
 			done.current = true;
 			onCancel();
+			handBack();
 		}
 	};
 	return (

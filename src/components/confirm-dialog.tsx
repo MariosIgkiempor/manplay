@@ -2,7 +2,6 @@ import {
 	type CSSProperties,
 	type ReactNode,
 	useCallback,
-	useEffect,
 	useLayoutEffect,
 	useRef,
 	useState,
@@ -25,6 +24,7 @@ import {
 	type ScreenBox,
 } from "#/lib/grow-card.ts";
 import { boxOf } from "#/lib/grow-motion.ts";
+import { useModalKeys } from "#/lib/keys.ts";
 import {
 	type Handoff,
 	hideOrigin,
@@ -182,13 +182,15 @@ function FootDialog({ title, children, footer, onCancel }: Omit<DialogProps, "mo
 	);
 }
 
-/** Escape answers no. */
+/** Escape answers no; the page's keys wait while the question is open. */
 function useEscape(onCancel: () => void) {
-	useEffect(() => {
-		const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [onCancel]);
+	useModalKeys("question", (e) => {
+		if (e.key !== "Escape") {
+			return false;
+		}
+		onCancel();
+		return true;
+	});
 }
 
 function PlacedDialog({

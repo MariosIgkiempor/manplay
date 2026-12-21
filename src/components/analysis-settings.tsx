@@ -3,6 +3,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { LibraryWideLabel } from "#/components/library-wide.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
+import { Progress } from "#/components/progress.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
@@ -18,6 +19,7 @@ import {
 	type TagWriteReport,
 	type Track,
 } from "#/lib/api.ts";
+import { countOf } from "#/lib/format.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { PAGE_SIDES, PHONE_CONTROLS } from "#/lib/page-layout.ts";
 import {
@@ -35,9 +37,6 @@ import { useAnalysisProgress } from "#/lib/use-analysis-progress.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 import { FIGURE } from "#/lib/vinyl.ts";
-
-const plural = (n: number, one: string, many: string) =>
-	`${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 interface Counts {
 	total: number;
@@ -76,7 +75,7 @@ type Outcome =
 
 function tagSummary(r: TagWriteReport): string {
 	return [
-		`Wrote ${plural(r.written, "file", "files")}`,
+		`Wrote ${countOf(r.written, "file")}`,
 		r.unchanged > 0 && `${r.unchanged.toLocaleString()} already matched`,
 		r.failed.length > 0 && `${r.failed.length.toLocaleString()} failed`,
 	]
@@ -90,7 +89,7 @@ function summary(outcome: Exclude<Outcome, { kind: "error" }>): string {
 	}
 	const r = outcome.report;
 	const parts = [
-		`Analyzed ${plural(r.analyzed, "song", "songs")}`,
+		`Analyzed ${countOf(r.analyzed, "song")}`,
 		r.failed > 0 && `${r.failed.toLocaleString()} failed`,
 		r.cancelled > 0 && `${r.cancelled.toLocaleString()} left after stopping`,
 	].filter(Boolean);
@@ -107,7 +106,7 @@ function OutcomeLine({ outcome }: { outcome: Outcome }) {
 /** What re-analysing every song does to detected values and to values set by hand. */
 function ReanalyzeConsequence({ edited, replaceEdits }: { edited: number; replaceEdits: boolean }) {
 	const everything = edited === 0 || replaceEdits;
-	const songs = plural(edited, "song", "songs");
+	const songs = countOf(edited, "song");
 	let editsPart = ".";
 	if (edited > 0) {
 		editsPart = replaceEdits
@@ -119,55 +118,48 @@ function ReanalyzeConsequence({ edited, replaceEdits }: { edited: number; replac
 		<Facts label={sentence}>
 			<Fact tone="changed">{everything ? "Every BPM, key, grid" : "Detected BPM, key, grid"}</Fact>
 			{edited > 0 && (
-				<Fact tone={replaceEdits ? "lost" : "kept"}>
-					{plural(edited, "hand edit", "hand edits")}
-				</Fact>
+				<Fact tone={replaceEdits ? "lost" : "kept"}>{countOf(edited, "hand edit")}</Fact>
 			)}
 		</Facts>
 	);
 }
 
+/**
+ * Where the analysis is: none running, running, asked to stop, or writing tags into files, which
+ * goes on to its end once started.
+ */
+type Run = "idle" | "running" | "stopping" | "saving";
+
 /** How much of the library has been analyzed, or how far the running analysis has got. */
 function Meter({
 	counts,
-	running,
+	run,
 	progress,
 }: {
 	counts: Counts;
-	running: boolean;
+	run: Run;
 	progress: AnalysisProgress | null;
 }) {
+	const running = run !== "idle";
 	const live = running && progress !== null && progress.total > 0;
 	const done = live ? progress.done : counts.analyzed;
 	const total = live ? progress.total : counts.total;
-	const percent = total === 0 ? 0 : Math.min(100, (done / total) * 100);
-	let label = `${done.toLocaleString()} of ${plural(total, "song", "songs")} analyzed`;
+	let label = `${done.toLocaleString()} of ${countOf(total, "song")} analyzed`;
 	if (running) {
 		label = progress?.phase === "saving" ? "Writing tags" : "Analyzing";
 		if (live) {
 			label += ` ${done.toLocaleString()} of ${total.toLocaleString()}`;
 		}
 	}
+	// Running before its first count, the bar pulses; an empty library's stays empty.
 	return (
-		<div className="space-y-2">
+		<Progress
+			of={running && !live ? null : { done, total: Math.max(total, 1) }}
+			className="space-y-2"
+		>
 			<p className="font-medium text-sm tabular-nums">{label}</p>
-			<div
-				role="progressbar"
-				aria-label={label}
-				aria-valuemin={0}
-				aria-valuemax={100}
-				aria-valuenow={Math.round(percent)}
-				className="h-1.5 overflow-hidden rounded-full bg-muted"
-			>
-				<div
-					className={cn(
-						"h-full rounded-full bg-primary transition-[width] duration-300",
-						running && !live && "w-full animate-pulse",
-					)}
-					style={running && !live ? undefined : { width: `${percent}%` }}
-				/>
-			</div>
-		</div>
+			<Progress.Bar label={label} className="h-1.5" />
+		</Progress>
 	);
 }
 
@@ -200,27 +192,22 @@ function Figures({ counts, failed }: { counts: Counts; failed: number }) {
 
 function RunControls({
 	counts,
-	running,
-	stopping,
-	saving,
+	run,
 	onRun,
 	onStop,
-	replaceEdits,
 }: {
 	counts: Counts;
-	/** Whether re-analysis replaces values set by hand (the setting). */
-	replaceEdits: boolean;
-	running: boolean;
-	stopping: boolean;
-	saving: boolean;
+	run: Run;
 	onRun: (all: boolean) => void;
 	onStop: () => void;
 }) {
-	if (running) {
+	// Whether re-analysis replaces values set by hand (the setting).
+	const replaceEdits = useAnalysisSettings().data?.replaceEdits ?? false;
+	if (run !== "idle") {
 		return (
-			<Button variant="outline" disabled={stopping || saving} onClick={onStop}>
+			<Button variant="outline" disabled={run !== "running"} onClick={onStop}>
 				<Square />
-				{stopping ? "Stopping…" : "Stop"}
+				{run === "stopping" ? "Stopping…" : "Stop"}
 			</Button>
 		);
 	}
@@ -239,7 +226,7 @@ function RunControls({
 				variant="ghost"
 				size="sm"
 				disabled={counts.analyzed === 0}
-				confirmLabel={`Re-analyze ${plural(counts.total, "song", "songs")}`}
+				confirmLabel={`Re-analyze ${countOf(counts.total, "song")}`}
 				consequence={<ReanalyzeConsequence edited={counts.edited} replaceEdits={replaceEdits} />}
 				onConfirm={() => onRun(true)}
 			>
@@ -251,7 +238,7 @@ function RunControls({
 }
 
 /** The notation keys are written in, as a pair of buttons. */
-export function KeyFormatPicker({
+function KeyFormatPicker({
 	settings,
 	onChange,
 }: {
@@ -309,10 +296,8 @@ function FileTags({
 	running: boolean;
 	onOutcome: (o: Outcome) => void;
 }) {
-	const settings = useAnalysisSettings();
-	const setSettings = useSetAnalysisSettings();
+	const current = useAnalysisSettings().data;
 	const save = useSaveAnalysisToFiles();
-	const current = settings.data;
 	if (!current) {
 		return null;
 	}
@@ -325,7 +310,7 @@ function FileTags({
 					variant="ghost"
 					size="sm"
 					disabled={running || withResults === 0}
-					confirmLabel={`Write tags into ${plural(withResults, "song", "songs")}`}
+					confirmLabel={`Write tags into ${countOf(withResults, "song")}`}
 					consequence={
 						<Facts
 							label={`Their BPM and key tags are replaced, with keys in ${notation} notation. Files that already match are left alone.`}
@@ -347,46 +332,54 @@ function FileTags({
 				</ConfirmButton>
 			}
 		>
-			<FieldRow label={<LibraryWideLabel>Key notation in files</LibraryWideLabel>} align="center">
-				<KeyFormatPicker settings={current} onChange={(s) => setSettings.mutate(s)} />
-			</FieldRow>
+			<KeyNotationRow />
 		</Group>
 	);
 }
 
-export function ReplaceEditsSwitch({
-	settings,
-	onChange,
-}: {
-	settings: AnalysisSettingsValue;
-	onChange: (s: AnalysisSettingsValue) => void;
-}) {
+/**
+ * The notation keys are written into files in. The library's, marked so, where this device is in
+ * a shared one: the same row is under BPM & key and on the Remote Library's settings.
+ */
+export function KeyNotationRow() {
+	const settings = useAnalysisSettings().data;
+	const setSettings = useSetAnalysisSettings();
 	return (
-		<Switch
-			label="Re-analysis replaces BPM, keys and beat grids set by hand"
-			checked={settings.replaceEdits}
-			onChange={(on) => onChange({ ...settings, replaceEdits: on })}
-		/>
+		<FieldRow label={<LibraryWideLabel>Key notation in files</LibraryWideLabel>} align="center">
+			{settings && <KeyFormatPicker settings={settings} onChange={(s) => setSettings.mutate(s)} />}
+		</FieldRow>
 	);
 }
 
 /** Whether re-analysis may replace BPM, keys and grids set by hand. Off unless chosen. */
+export function HandEditsRow() {
+	const settings = useAnalysisSettings().data;
+	const setSettings = useSetAnalysisSettings();
+	return (
+		<FieldRow
+			label={<LibraryWideLabel>Re-analysis replaces hand edits</LibraryWideLabel>}
+			align="center"
+		>
+			{settings && (
+				<Switch
+					label="Re-analysis replaces BPM, keys and beat grids set by hand"
+					checked={settings.replaceEdits}
+					onChange={(on) => setSettings.mutate({ ...settings, replaceEdits: on })}
+				/>
+			)}
+		</FieldRow>
+	);
+}
+
+/** Hand edits, counted, and whether re-analysis replaces them. */
 function HandEdits({ edited }: { edited: number }) {
 	const phone = usePhoneLayout();
-	const settings = useAnalysisSettings();
-	const setSettings = useSetAnalysisSettings();
-	const current = settings.data;
-	if (!current) {
+	if (useAnalysisSettings().data === undefined) {
 		return null;
 	}
 	return (
 		<Group title="Your edits" titleHidden={phone} count={edited}>
-			<FieldRow
-				label={<LibraryWideLabel>Re-analysis replaces hand edits</LibraryWideLabel>}
-				align="center"
-			>
-				<ReplaceEditsSwitch settings={current} onChange={(s) => setSettings.mutate(s)} />
-			</FieldRow>
+			<HandEditsRow />
 		</Group>
 	);
 }
@@ -473,12 +466,15 @@ function AnalysisBody({
 	const counts = useMemo(() => count(tracks), [tracks]);
 	const idByPath = useMemo(() => new Map(tracks.map((t) => [t.path, t.id])), [tracks]);
 	const analyze = useAnalyze();
-	const replaceEdits = useAnalysisSettings().data?.replaceEdits ?? false;
 	const { running, progress } = useAnalysisProgress();
 	const [stopping, setStopping] = useState(false);
 	const [outcome, setOutcome] = useState<Outcome | null>(null);
+	let run: Run = "idle";
+	if (running) {
+		run = stopping ? "stopping" : progress?.phase === "saving" ? "saving" : "running";
+	}
 
-	const run = (ids?: number[]) => {
+	const analyse = (ids?: number[]) => {
 		setOutcome(null);
 		analyze.mutate(ids, {
 			onSuccess: (report) => setOutcome({ kind: "analysis", report }),
@@ -491,15 +487,12 @@ function AnalysisBody({
 		<div {...LIST_GROUP}>
 			<AnalysisGroup rowsClassName={cn(PAGE_SIDES, "py-4", PHONE_CONTROLS)}>
 				<div {...LIST_GROUP} className="space-y-3">
-					<Meter counts={counts} running={running} progress={progress} />
+					<Meter counts={counts} run={run} progress={progress} />
 					<Figures counts={counts} failed={failures.length} />
 					<RunControls
 						counts={counts}
-						replaceEdits={replaceEdits}
-						running={running}
-						stopping={stopping}
-						saving={progress?.phase === "saving"}
-						onRun={(all) => run(all ? tracks.map((t) => t.id) : undefined)}
+						run={run}
+						onRun={(all) => analyse(all ? tracks.map((t) => t.id) : undefined)}
 						onStop={() => {
 							setStopping(true);
 							void cancelAnalysis();
@@ -518,7 +511,7 @@ function AnalysisBody({
 				root={root}
 				idOf={(path) => idByPath.get(path)}
 				running={running}
-				onRetry={(ids) => run(ids)}
+				onRetry={(ids) => analyse(ids)}
 			/>
 		</div>
 	);

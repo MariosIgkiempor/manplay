@@ -1,4 +1,6 @@
 import { TriangleAlert } from "lucide-react";
+import type { ReactNode } from "react";
+import { FileMark, FileOps, FilePath } from "#/components/file-ops.tsx";
 
 /** Reasons the sync reports, in words that say what happened to the file. */
 const FRIENDLY: [RegExp, { title: string; detail: string }][] = [
@@ -30,8 +32,14 @@ function friendly(reason: string): { title: string; detail: string | null } {
 	return hit ?? { title: reason, detail: null };
 }
 
+/** A file that failed, and why. */
+export interface Failure {
+	path: string;
+	reason: string;
+}
+
 /** Splits `folder/song.mp3: reason` into its path and its reason. */
-function split(message: string): { path: string; reason: string } {
+function split(message: string): Failure {
 	const at = message.search(/\.[A-Za-z0-9]{2,5}: /);
 	if (at < 0) {
 		return { path: "", reason: message };
@@ -40,56 +48,38 @@ function split(message: string): { path: string; reason: string } {
 	return { path: message.slice(0, cut), reason: message.slice(cut + 2) };
 }
 
-/** A failed file's full path on one line: folders and extension dimmed, the name in full strength. */
-function FailureRow({ path, raw }: { path: string; raw: string }) {
-	const slash = path.lastIndexOf("/") + 1;
-	const dot = path.lastIndexOf(".");
-	const hasExt = dot > slash;
-	return (
-		<li
-			data-copyable
-			data-hint={path || raw}
-			className="break-all px-[var(--diff-inset,0px)] py-1.5 font-mono text-xs leading-snug"
-		>
-			{path ? (
-				<>
-					<span className="text-muted-foreground">{path.slice(0, slash)}</span>
-					{path.slice(slash, hasExt ? dot : undefined)}
-					{hasExt && <span className="text-muted-foreground">{path.slice(dot)}</span>}
-				</>
-			) : (
-				raw
-			)}
-		</li>
-	);
-}
-
 /**
- * What failed and why: grouped by reason, each file as its name over its folder. `total` can be
- * more than the messages, which the sync caps.
+ * What failed and why: grouped by reason, each file on a line of its own. `messages` are the
+ * sync's `path: reason` lines or failures already split; `total` can be more than them, as the
+ * sync caps its list. `children` are each file's parts, its mark and whole path by default; a list
+ * of songs gives `<FilePath nameOnly />`.
  */
 export function FailureList({
 	messages,
 	total,
 	outcome,
 	heading = true,
+	children = (
+		<>
+			<FileMark />
+			<FilePath />
+		</>
+	),
 }: {
-	messages: readonly string[];
+	messages: readonly (string | Failure)[];
 	total: number;
 	/** What happened to the files that failed, such as "left unchanged". */
 	outcome?: string | undefined;
 	/** Show the "N failed" line; a caller that already says so can leave it out. */
 	heading?: boolean;
+	children?: ReactNode;
 }) {
-	const groups = new Map<
-		string,
-		{ detail: string | null; files: { path: string; raw: string }[] }
-	>();
+	const groups = new Map<string, { detail: string | null; files: Failure[] }>();
 	for (const m of messages) {
-		const { path, reason } = split(m);
+		const { path, reason } = typeof m === "string" ? split(m) : m;
 		const { title, detail } = friendly(reason);
 		const group = groups.get(title) ?? { detail, files: [] };
-		group.files.push({ path, raw: reason });
+		group.files.push({ path, reason });
 		groups.set(title, group);
 	}
 	return (
@@ -110,8 +100,20 @@ export function FailureList({
 					</div>
 					{/* Runs to the edges of the container, whatever padding the caller gave it. */}
 					<ul className="-mx-[var(--diff-inset,0px)] divide-y divide-border/60 border-t">
-						{files.map((f) => (
-							<FailureRow key={f.path || f.raw} path={f.path} raw={f.raw} />
+						{files.map(({ path, reason }) => (
+							<li
+								key={path || reason}
+								data-copyable
+								data-hint={path || reason}
+								className="flex gap-2 break-all px-[var(--diff-inset,0px)] py-1.5 font-mono text-xs leading-snug"
+							>
+								{/* A line with no path to split off says only what went wrong. */}
+								{path === "" ? (
+									reason
+								) : (
+									<FileOps.Row file={{ key: path, op: "fail", path }}>{children}</FileOps.Row>
+								)}
+							</li>
 						))}
 					</ul>
 				</div>

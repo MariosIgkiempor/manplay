@@ -1,22 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Archive, ArchiveRestore, FolderSync, Plus, Trash2 } from "lucide-react";
-import { BackupMark, BackupNowButton } from "#/components/backup-view.tsx";
+import { BackupNowButton } from "#/components/backup-view.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { PlaceFill, PlaceRow, type PlaceRowProps } from "#/components/place-row.tsx";
 import { useRemoveDestination } from "#/components/remove-destination.tsx";
 import { Group } from "#/components/screen.tsx";
+import { Standing } from "#/components/standing.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { type SyncTarget, tailscaleStatus, targetShortName } from "#/lib/api.ts";
 import { backupRecord, backupStanding } from "#/lib/backup-status.ts";
+import { countOf } from "#/lib/format.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useBackup, useBackups, useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
-
-const plural = (n: number, one: string, many: string) =>
-	`${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 function useOnline(target: SyncTarget): boolean | undefined {
 	const machines = useQuery({
@@ -67,6 +66,7 @@ function useTargetRow({ target, onRemove }: Pick<TargetRowProps, "target" | "onR
 function BackupRow({ target, librarySize, onRemove }: TargetRowProps) {
 	const row = useTargetRow({ target, onRemove });
 	const view = useBackup(target.id).data;
+	const standing = view && backupStanding(view.status);
 	const held = view?.songsHeld ?? target.syncedTracks;
 	return (
 		<PlaceRow
@@ -75,14 +75,14 @@ function BackupRow({ target, librarySize, onRemove }: TargetRowProps) {
 				<PlaceFill
 					value={held}
 					total={librarySize}
-					label={`${held.toLocaleString()} of ${plural(librarySize, "song", "songs")}`}
+					label={`${held.toLocaleString()} of ${countOf(librarySize, "song")}`}
 				/>
 			}
 			status={
-				view && (
+				standing && (
 					<span className="flex items-center gap-1.5">
-						<BackupMark status={view.status} />
-						<span className="truncate">{backupStanding(view.status).title}</span>
+						<Standing.Mark of={standing} />
+						<span className="truncate">{standing.title}</span>
 					</span>
 				)
 			}

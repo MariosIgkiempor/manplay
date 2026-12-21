@@ -86,6 +86,22 @@ export function clock(seconds: number): string {
 	return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+/** "1 song", "1,200 songs": a count and its word, plural unless it is one. */
+export function countOf(n: number, word: string, plural = `${word}s`): string {
+	return `${n.toLocaleString()} ${n === 1 ? word : plural}`;
+}
+
+/** A device as the shared library names it, and whether it is this one. */
+export interface DeviceName {
+	name: string;
+	here: boolean;
+}
+
+/** A device's name where the text cannot hold markup, such as a menu option (`Device` otherwise). */
+export function deviceLabel({ name, here }: DeviceName): string {
+	return here ? `${name} (this device)` : name;
+}
+
 /** "4.2 MB" style file size. */
 export function formatBytes(bytes: number): string {
 	if (bytes < 1024 * 1024) {

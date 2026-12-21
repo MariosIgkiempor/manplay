@@ -1,5 +1,4 @@
 import { FileX, Trash2 } from "lucide-react";
-import { CreditLine } from "#/components/credit-line.tsx";
 import { fileMenuEntries } from "#/components/file-menu.tsx";
 import { RowMenu } from "#/components/menu.tsx";
 import { ErrorLine, LoadingLine } from "#/components/page.tsx";
@@ -11,10 +10,12 @@ import {
 	ProblemsCleared,
 	ProblemText,
 } from "#/components/problem-panel.tsx";
+import { Song } from "#/components/song.tsx";
+import { StatusNotice } from "#/components/status-notice.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { PanelBarTitle } from "#/context/panel-bar.tsx";
-import { timeAgo } from "#/lib/format.ts";
+import { countOf, timeAgo } from "#/lib/format.ts";
 import { baseName } from "#/lib/fs-path.ts";
 import { useLibraryStatus, useMissingTracks, useRemoveMissing } from "#/lib/queries.ts";
 
@@ -25,16 +26,14 @@ export function MissingIndicator({ onClick }: { onClick: () => void }) {
 		return null;
 	}
 	return (
-		<button
-			type="button"
+		<StatusNotice
+			icon={<FileX />}
 			onClick={onClick}
-			data-hint={`${missing} ${missing === 1 ? "file" : "files"} missing from disk. Show them.`}
-			aria-label={`${missing} missing ${missing === 1 ? "file" : "files"}`}
-			className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-warning hover:bg-warning/15"
+			data-hint={`${countOf(missing, "file")} missing from disk. Show them.`}
+			aria-label={`${missing.toLocaleString()} missing ${missing === 1 ? "file" : "files"}`}
 		>
-			<FileX className="size-3.5" />
-			{missing} missing
-		</button>
+			{missing.toLocaleString()} missing
+		</StatusNotice>
 	);
 }
 
@@ -48,7 +47,7 @@ function MissingList({ count }: { count: number }) {
 	}
 	const now = Date.now() / 1000;
 	return (
-		<ProblemList title={`${count} missing ${count === 1 ? "file" : "files"}`}>
+		<ProblemList title={`${count.toLocaleString()} missing ${count === 1 ? "file" : "files"}`}>
 			{missing.data.map((t) => (
 				<RowMenu
 					key={t.id}
@@ -58,14 +57,7 @@ function MissingList({ count }: { count: number }) {
 					items={fileMenuEntries(t.path, { onDisk: false })}
 				>
 					<ProblemText
-						name={t.title}
-						where={
-							t.artist === "" && t.album === "" ? (
-								baseName(t.path)
-							) : (
-								<CreditLine artist={t.artist} album={t.album} />
-							)
-						}
+						where={t.artist === "" && t.album === "" ? baseName(t.path) : undefined}
 						hint={t.path}
 						notes={[
 							{
@@ -76,7 +68,14 @@ function MissingList({ count }: { count: number }) {
 								tone: "warning",
 							},
 						]}
-					/>
+					>
+						<Song song={t}>
+							<Song.Names>
+								<Song.Title hint={t.path} />
+								<Song.Credit className="mt-0.5" />
+							</Song.Names>
+						</Song>
+					</ProblemText>
 				</RowMenu>
 			))}
 		</ProblemList>
@@ -101,7 +100,7 @@ function MissingBody({ onEmpty }: { onEmpty: () => void }) {
 					size="sm"
 					disabled={remove.isPending}
 					destructive
-					confirmLabel={`Remove ${status.missing} missing ${status.missing === 1 ? "song" : "songs"}`}
+					confirmLabel={`Remove ${countOf(status.missing, "missing song")}`}
 					consequence="Removed from the library and, with the next sync, from your Remote Library."
 					onConfirm={() => remove.mutate(undefined, { onSuccess: onEmpty })}
 				>

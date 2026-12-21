@@ -1,9 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, RefreshCw } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { RunProgress } from "#/components/diff-view.tsx";
 import { NeedsYouBar, type ReviewScope } from "#/components/needs-you.tsx";
 import { EmptyState, ErrorLine, ErrorState } from "#/components/page.tsx";
+import { Progress } from "#/components/progress.tsx";
 import { SyncIgnoredList } from "#/components/sync-ignored.tsx";
 import {
 	OutcomeBreakdown,
@@ -13,14 +13,15 @@ import {
 } from "#/components/sync-outcome.tsx";
 import { SyncResult } from "#/components/sync-result.tsx";
 import { DeleteGuard } from "#/components/sync-review.tsx";
-import type { ReviewControls } from "#/components/sync-review-item.tsx";
 import { FolderTree } from "#/components/sync-review-tree.tsx";
 import { ReviewViewMenu } from "#/components/sync-review-view-menu.tsx";
 import { SyncShell, type SyncShellVariant } from "#/components/sync-shell.tsx";
 import { SyncSidecars } from "#/components/sync-sidecars.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
+import { Fold, useFold } from "#/components/ui/fold.tsx";
 import { BeatLoader } from "#/components/vinyl/states.tsx";
+import { ReviewContext, type ReviewControls, useReview } from "#/context/review-context.ts";
 import { useSyncProgress } from "#/context/sync-progress-context.ts";
 import {
 	type ApplySummary,
@@ -308,6 +309,7 @@ function TargetFoot({ t, ignore }: { t: Row; ignore: ReturnType<typeof useSyncIg
 	const home = useLibraryHome().data;
 	const library = useLibraryWide();
 	const sharedList = home?.kind === "target" && home.targetId === id ? library : null;
+	const held = useFold(t.plan.held, { first: 50 });
 	const notes = t.plan.unchecked > 0 || t.plan.held.length > 0 || ignore.isError;
 	if (!notes && t.ignored.length === 0) {
 		return null;
@@ -325,12 +327,16 @@ function TargetFoot({ t, ignore }: { t: Row; ignore: ReturnType<typeof useSyncIg
 								{count(t.plan.held.length)} kept for 7 days after leaving the library
 							</summary>
 							<ul className="mt-2 space-y-0.5 font-mono">
-								{t.plan.held.slice(0, 50).map((h) => (
+								{held.items.map((h) => (
 									<li key={h.rel.join("/")} className="break-all">
 										{h.rel.join("/")}
 									</li>
 								))}
-								{t.plan.held.length > 50 && <li>…and {count(t.plan.held.length - 50)} more</li>}
+								{held.hidden > 0 && (
+									<li>
+										<Fold.More fold={held} className="font-sans" />
+									</li>
+								)}
 							</ul>
 						</details>
 					)}
@@ -353,16 +359,15 @@ function FoldersBlock({
 	destination,
 	multi,
 	showUnchanged,
-	controls,
 	ignore,
 }: {
 	t: Row;
 	destination: string;
 	multi: boolean;
 	showUnchanged: boolean;
-	controls: ReviewControls;
 	ignore: ReturnType<typeof useSyncIgnore>;
 }) {
+	const controls = useReview();
 	const items = reviewItems(t.send, t.incoming, t.there);
 	return (
 		<section className="border-hairline border-b last:border-b-0">
@@ -378,12 +383,7 @@ function FoldersBlock({
 				</p>
 			)}
 			{items.length > 0 && (
-				<FolderTree
-					items={items}
-					folders={t.plan.folders}
-					controls={controls}
-					showUnchanged={showUnchanged}
-				/>
+				<FolderTree items={items} folders={t.plan.folders} showUnchanged={showUnchanged} />
 			)}
 			<SyncSidecars
 				sidecars={t.sidecars}
@@ -538,7 +538,13 @@ function notReady({
 				/>
 				{!waiting && progress && progress.total > 0 && (
 					<div className="mx-auto max-w-sm px-[var(--diff-inset)]">
-						<RunProgress done={progress.done} total={progress.total} current={progress.current} />
+						<Progress of={progress}>
+							<Progress.Bar />
+							<Progress.Line>
+								<Progress.Current />
+								<Progress.Counts />
+							</Progress.Line>
+						</Progress>
 					</div>
 				)}
 			</div>
@@ -893,15 +899,15 @@ function Gather({
 				) : (
 					<div>
 						{targets.map((t) => (
-							<FoldersBlock
-								key={t.plan.targetId}
-								t={t}
-								destination={shortName(t.plan)}
-								multi={ids.length > 1}
-								showUnchanged={showUnchanged}
-								controls={controlsFor(t.plan.targetId)}
-								ignore={ignore}
-							/>
+							<ReviewContext key={t.plan.targetId} value={controlsFor(t.plan.targetId)}>
+								<FoldersBlock
+									t={t}
+									destination={shortName(t.plan)}
+									multi={ids.length > 1}
+									showUnchanged={showUnchanged}
+									ignore={ignore}
+								/>
+							</ReviewContext>
 						))}
 					</div>
 				)}
@@ -1074,5 +1080,13 @@ function RunStatus({ phase, pulling }: { phase: Phase; pulling: PullProgress | n
 	if (total === 0) {
 		return null;
 	}
-	return <RunProgress done={done} total={total} current={current} />;
+	return (
+		<Progress of={{ done, total, current }}>
+			<Progress.Bar />
+			<Progress.Line>
+				<Progress.Current />
+				<Progress.Counts />
+			</Progress.Line>
+		</Progress>
+	);
 }

@@ -1,12 +1,12 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Download, FolderPlus, PowerOff, Rows3, Settings2 } from "lucide-react";
-import { useState } from "react";
 import { ComputerOnly } from "#/components/computer-only.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { ImportFolderRow, ImportFolderSettings } from "#/components/import-folder.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
-import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
-import { type OverviewTab, OverviewTabs, PlaceSettingsGroup } from "#/components/place-page.tsx";
+import { PageErrors } from "#/components/mutation-errors.tsx";
+import { EmptyState } from "#/components/page.tsx";
+import { PlacePage, PlaceSettingsGroup } from "#/components/place-page.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
 import { StatusIcon } from "#/components/status-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -15,11 +15,10 @@ import { type ImportFolder, importActivitySource } from "#/lib/api.ts";
 import { activityEntries, mergedHistory } from "#/lib/history.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useActivities, useServices } from "#/lib/queries.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useAddImportFolder, useImportFolders, useUpdateImportFolder } from "#/lib/use-import.ts";
-import { cn } from "#/lib/utils.ts";
+import { usePlaceTab } from "#/lib/use-place-tab.ts";
 
 export const Route = createFileRoute("/import/")({ component: ImportRoute });
 
@@ -36,7 +35,7 @@ function ImportRoute() {
  * them imported and all their settings in the other tabs; each folder's page has its import.
  */
 function ImportPage() {
-	const [tab, setTab] = useState<OverviewTab>("list");
+	const [tab, setTab] = usePlaceTab(["list", "history", "settings"]);
 	const read = useImportFolders();
 	const on = read.data?.filter((f) => f.enabled).length;
 	const add = useAddImportFolder();
@@ -61,68 +60,67 @@ function ImportPage() {
 		</Button>
 	);
 	return (
-		<Page
-			title="Import"
-			record="cut"
-			meta={
-				// Nothing until the folders are read.
-				read.data &&
-				on !== undefined &&
-				on < read.data.length && (
-					<StatusIcon
-						icon={<PowerOff />}
-						value={read.data.length - on}
-						label={`${read.data.length - on} of ${read.data.length} folders off`}
-					/>
-				)
-			}
-			actions={tab === "list" && Boolean(read.data?.length) && addButton("outline")}
-			tabs={
-				<OverviewTabs
-					tab={tab}
-					onChange={setTab}
-					list={{ label: "Folders", icon: <Rows3 />, count: read.data?.length }}
-				/>
-			}
-		>
-			{add.isError && <ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(add.error)}</ErrorLine>}
-			<Loaded
-				queries={[read]}
-				what="import folders"
-				placeholder={
-					tab === "list" ? (
+		<PlacePage label="Page view" tab={tab} onTab={setTab}>
+			<PlacePage.Header
+				title="Import"
+				record="cut"
+				meta={
+					// Nothing until the folders are read.
+					read.data &&
+					on !== undefined &&
+					on < read.data.length && (
+						<StatusIcon
+							icon={<PowerOff />}
+							value={read.data.length - on}
+							label={`${read.data.length - on} of ${read.data.length} folders off`}
+						/>
+					)
+				}
+				actions={tab === "list" && Boolean(read.data?.length) && addButton("outline")}
+			/>
+			<PageErrors of={[add]} />
+			<PlacePage.Tab name="list" label="Folders" icon={<Rows3 />} count={read.data?.length}>
+				<Loaded
+					queries={[read]}
+					what="import folders"
+					placeholder={
 						<Group title="Folders" titleHidden>
 							<ListPlaceholder />
 						</Group>
-					) : undefined
-				}
-			>
-				{(folders) => (
-					<>
-						{tab === "list" &&
-							(folders.length === 0 ? (
-								<EmptyState
-									icon={<Download />}
-									title="No import folders yet"
-									action={addButton("default")}
-								>
-									Such as Downloads or iTunes Media.
-								</EmptyState>
-							) : (
-								<div ref={moveFolders}>
-									<Group title="Folders" titleHidden>
-										{folders.map((f) => (
-											<ImportFolderRow key={f.id} folder={f} />
-										))}
-									</Group>
-								</div>
-							))}
-						{tab === "history" && <ImportHistory folders={folders} />}
-						{tab === "settings" && <ImportSettings folders={folders} />}
-					</>
-				)}
-			</Loaded>
-		</Page>
+					}
+				>
+					{(folders) =>
+						folders.length === 0 ? (
+							<EmptyState
+								icon={<Download />}
+								title="No import folders yet"
+								action={addButton("default")}
+							>
+								Such as Downloads or iTunes Media.
+							</EmptyState>
+						) : (
+							<div ref={moveFolders}>
+								<Group title="Folders" titleHidden>
+									{folders.map((f) => (
+										<ImportFolderRow key={f.id} folder={f} />
+									))}
+								</Group>
+							</div>
+						)
+					}
+				</Loaded>
+			</PlacePage.Tab>
+			<PlacePage.History>
+				<Loaded queries={[read]} what="import folders">
+					{(folders) => <ImportHistory folders={folders} />}
+				</Loaded>
+			</PlacePage.History>
+			<PlacePage.Settings>
+				<Loaded queries={[read]} what="import folders">
+					{(folders) => <ImportSettings folders={folders} />}
+				</Loaded>
+			</PlacePage.Settings>
+		</PlacePage>
 	);
 }
 
@@ -133,7 +131,6 @@ function ImportHistory({ folders }: { folders: readonly ImportFolder[] }) {
 		<Loaded queries={runs} what="the import history">
 			{(...each) => (
 				<HistoryList
-					marked
 					entries={mergedHistory(
 						...folders.map((f, i) =>
 							activityEntries(each[i] ?? [], "import").map((e) => ({
@@ -143,7 +140,11 @@ function ImportHistory({ folders }: { folders: readonly ImportFolder[] }) {
 						),
 					)}
 					empty="Nothing imported yet"
-				/>
+				>
+					<HistoryList.Mark />
+					<HistoryList.Figures />
+					<HistoryList.Title />
+				</HistoryList>
 			)}
 		</Loaded>
 	);

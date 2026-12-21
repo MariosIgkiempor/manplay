@@ -1,25 +1,16 @@
-import {
-	CircleCheck,
-	Clock,
-	Pause,
-	Play,
-	RefreshCw,
-	TriangleAlert,
-	UserRoundPen,
-} from "lucide-react";
+import { Pause, Play, RefreshCw, UserRoundPen } from "lucide-react";
 import type { ReactNode } from "react";
 import { ClashPanel } from "#/components/clashes.tsx";
 import { WaitingForChoice } from "#/components/library-changes.tsx";
 import { EmptyState } from "#/components/page.tsx";
-import { ProgressBar } from "#/components/progress-pill.tsx";
+import { Progress } from "#/components/progress.tsx";
 import { Meter, Readout, ReadoutFigure } from "#/components/readout.tsx";
+import { STANDING_ICON } from "#/components/standing.tsx";
 import { SyncPanel } from "#/components/sync-summary.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { SpinningRecord } from "#/components/vinyl/states.tsx";
 import { useJobs } from "#/context/jobs-context.ts";
-import { describeError } from "#/lib/errors.ts";
 import { shortAgo } from "#/lib/format.ts";
-import { baseName } from "#/lib/fs-path.ts";
 import { syncJobId } from "#/lib/jobs.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
@@ -36,47 +27,35 @@ import {
 	lastSyncText,
 	needsYouCount,
 	type RemoteState,
+	remoteStateDetail,
 	remoteStateText,
 } from "#/lib/remote-library.ts";
 import type { SyncDirection } from "#/lib/sync-choices.ts";
 import { useRemoteFacts, useRemoteState } from "#/lib/use-remote-library.ts";
 import { cn } from "#/lib/utils.ts";
 
-const STATE_ICON: Record<RemoteState["kind"], { icon: ReactNode; className: string }> = {
-	syncing: { icon: <SpinningRecord />, className: "text-primary" },
-	needsYou: { icon: <UserRoundPen />, className: "text-warning" },
-	paused: { icon: <Pause />, className: "text-muted-foreground" },
-	error: { icon: <TriangleAlert />, className: "text-destructive" },
-	reading: { icon: <Clock />, className: "text-muted-foreground" },
-	onTheirOwn: { icon: <RefreshCw />, className: "text-muted-foreground" },
-	inSync: { icon: <CircleCheck />, className: "text-success" },
-};
-
-/** What keeps it from syncing in plain words; how the last sync went otherwise. */
-function stateDetail(state: RemoteState, lastSync: string): string {
-	if (state.kind === "error") {
-		const { title, detail } = describeError(state.message);
-		return detail === null ? title : `${title}. ${detail}`;
-	}
-	return state.kind === "paused"
-		? `${lastSync}. Nothing goes out or comes in until you resume or press Sync now.`
-		: lastSync;
-}
-
 /** The song a running sync is on, under how far it is. */
 function Moving({ targetId }: { targetId: number }) {
 	const job = useJobs().jobs.running.get(syncJobId(targetId));
 	return (
 		job && (
-			<div className="mt-2 space-y-1.5">
-				<ProgressBar done={job.done} total={job.total} className="w-full" />
-				<p className="truncate text-muted-foreground text-xs">
-					{job.current ? baseName(job.current) : "Starting…"}
-				</p>
-			</div>
+			<Progress of={job} className="mt-2">
+				<Progress.Bar />
+				<Progress.Current>Starting…</Progress.Current>
+			</Progress>
 		)
 	);
 }
+
+const STATE_ICON: Record<RemoteState["kind"], { icon: ReactNode; className: string }> = {
+	syncing: { icon: <SpinningRecord />, className: "text-primary" },
+	needsYou: { icon: <UserRoundPen />, className: "text-warning" },
+	paused: { icon: <Pause />, className: "text-muted-foreground" },
+	error: STANDING_ICON.bad,
+	reading: STANDING_ICON.waiting,
+	onTheirOwn: { icon: <RefreshCw />, className: "text-muted-foreground" },
+	inSync: STANDING_ICON.ok,
+};
 
 /** The first line of the page: how the library stands now. */
 function StateLine({ targetId }: { targetId: number | null }) {
@@ -85,11 +64,11 @@ function StateLine({ targetId }: { targetId: number | null }) {
 	const setAuto = useSetLibraryAuto();
 	const { icon, className } = STATE_ICON[state.kind];
 	return (
-		<div className="flex items-start gap-3">
+		<div className={cn(PAGE_SIDES, "flex items-start gap-3 border-hairline border-b py-4")}>
 			<span className={cn("mt-0.5 [&_svg]:size-4", className)}>{icon}</span>
 			<div className="min-w-0 flex-1" aria-live="polite">
 				<p className="font-medium text-sm">{remoteStateText(state)}</p>
-				<p className="text-muted-foreground text-xs">{stateDetail(state, lastSyncText(last))}</p>
+				<p className="text-muted-foreground text-xs">{remoteStateDetail(state, last)}</p>
 				{state.kind === "syncing" && targetId !== null && <Moving targetId={targetId} />}
 			</div>
 			{state.kind === "paused" && (
@@ -194,11 +173,7 @@ export function RemoteSync({
 	return (
 		<>
 			<RemoteReadout place={place} />
-			{!SAID_BY_READOUT.has(state.kind) && (
-				<div className={cn(PAGE_SIDES, "border-hairline border-b py-4")}>
-					<StateLine targetId={targetId} />
-				</div>
-			)}
+			{!SAID_BY_READOUT.has(state.kind) && <StateLine targetId={targetId} />}
 			<div ref={moveCards}>
 				<WaitingForChoice hold={hold} removals={removals} />
 				<ClashPanel />

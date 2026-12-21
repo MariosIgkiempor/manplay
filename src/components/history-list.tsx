@@ -1,7 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-	ArrowDown,
-	ArrowUp,
 	Check,
 	ChevronRight,
 	CircleAlert,
@@ -9,25 +7,26 @@ import {
 	CircleX,
 	Clock,
 	History,
-	type LucideIcon,
-	Trash2,
-	TriangleAlert,
 	X,
 } from "lucide-react";
-import { useState } from "react";
+import { createContext, type ReactNode, useContext, useState } from "react";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
+import { Change } from "#/components/change.tsx";
 import { CreditLine } from "#/components/credit-line.tsx";
 import { FailureList } from "#/components/failure-list.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { RunFiles } from "#/components/run-files.tsx";
+import { Timeline } from "#/components/timeline.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
+import { Fold, useFold } from "#/components/ui/fold.tsx";
+import { When } from "#/components/when.tsx";
 import { dismissActivity, dismissSyncRuns } from "#/lib/api.ts";
-import { dayLabel, duration, timeInDay } from "#/lib/format.ts";
+import { duration } from "#/lib/format.ts";
 import type { HistoryEntry, HistorySource, Part, Stat, Status } from "#/lib/history.ts";
-import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
-import { PAGE_SIDES, ROW_HOVER, ROWS } from "#/lib/page-layout.ts";
+import { PAGE_SIDES, ROW_HOVER } from "#/lib/page-layout.ts";
 import { PLATFORM } from "#/lib/platform.ts";
+import { groupByDay, statOp } from "#/lib/timeline.ts";
 import { cn } from "#/lib/utils.ts";
 
 const COLLAPSED_ROWS = 10;
@@ -97,66 +96,31 @@ function hint(error: string): Tip | null {
 	return null;
 }
 
-/** The colour of a figure by what it counts: things done, things left alone, things lost. */
-function toneOf(stat: Stat): string {
-	if (stat.bad) {
-		return "text-destructive";
-	}
-	if (/removed|deleted/.test(stat.label)) {
-		return "text-destructive";
-	}
-	if (/up to date|skipped|already/.test(stat.label)) {
-		return "text-muted-foreground";
-	}
-	return "text-success";
-}
-
-const isQuiet = (s: Stat) => toneOf(s) === "text-muted-foreground";
-
-/** An icon for what a count counts, so a row reads at a glance; the words are in the tooltip. */
-function iconOf(stat: Stat, source?: HistorySource): LucideIcon | null {
-	if (stat.bad) {
-		return TriangleAlert;
-	}
-	if (/removed|deleted/.test(stat.label)) {
-		return Trash2;
-	}
-	if (/up to date|skipped|already/.test(stat.label)) {
-		return Check;
-	}
-	// Imports come into the library, as the sidebar's ↓ says; everything else goes out.
-	return source === "import" ? ArrowDown : ArrowUp;
-}
-
 /**
- * The counts of a run on one line, zero ones left out. In a row only what changed shows, as an
- * icon and a number; the details list everything with the words, quiet counts included.
+ * The counts of a run on one line, zero ones left out, each signed by its op. In a row only what
+ * changed shows; the details list everything, the counts of what was left alone included.
  */
 function Figures({
 	stats,
-	all = false,
 	source,
+	all = false,
 }: {
 	stats: readonly Stat[];
+	source: HistorySource;
 	all?: boolean;
-	source?: HistorySource;
 }) {
-	const shown = stats.filter((s) => s.n > 0 && (all ? true : !isQuiet(s)));
+	const left = (s: Stat) => !all && statOp(s, source) === "skip";
+	const shown = stats.filter((s) => s.n > 0 && !left(s));
 	if (shown.length === 0) {
 		return <span className="text-muted-foreground">Nothing changed</span>;
 	}
 	return (
 		<span className="inline-flex items-center gap-x-3 whitespace-nowrap tabular-nums">
-			{shown.map((s) => {
-				const Icon = iconOf(s, source);
-				return (
-					<span key={s.label} className="inline-flex items-center gap-1">
-						{!all && Icon && <Icon aria-hidden="true" className={cn("size-3.5", toneOf(s))} />}
-						<span className={cn("font-medium", toneOf(s))}>{s.n.toLocaleString()}</span>
-						<span className={all ? "text-muted-foreground" : undefined}>{s.label}</span>
-					</span>
-				);
-			})}
+			{shown.map((s) => (
+				<Change.Count key={s.label} op={statOp(s, source)} n={s.n}>
+					{s.label}
+				</Change.Count>
+			))}
 		</span>
 	);
 }
@@ -179,7 +143,15 @@ function ItemName({ item }: { item: string }) {
 	);
 }
 
-function PartDetail({ part, titled }: { part: Part; titled: boolean }) {
+function PartDetail({
+	part,
+	source,
+	titled,
+}: {
+	part: Part;
+	source: HistorySource;
+	titled: boolean;
+}) {
 	const tip = part.errors.map(hint).find((h) => h !== null);
 	return (
 		<div className="space-y-2 px-[var(--diff-inset)]">
@@ -192,7 +164,7 @@ function PartDetail({ part, titled }: { part: Part; titled: boolean }) {
 				</div>
 			)}
 			<span className="block text-xs">
-				<Figures stats={part.stats} all />
+				<Figures stats={part.stats} source={source} all />
 			</span>
 			{/* What went wrong comes first: it is what a run is usually opened for. */}
 			{tip && (
@@ -221,7 +193,7 @@ function PartDetail({ part, titled }: { part: Part; titled: boolean }) {
 
 const took = (e: HistoryEntry) => {
 	const s = e.finishedAt - e.startedAt;
-	return s > 0 ? ` · took ${duration(s)}` : "";
+	return s > 0 ? `took ${duration(s)}` : undefined;
 };
 
 /** The mark each source's runs carry in a history of several. */
@@ -232,19 +204,44 @@ const SOURCE_BRAND: Record<HistorySource, Brand> = {
 	r2: "cloudflare",
 };
 
+const EntryContext = createContext<HistoryEntry | null>(null);
+
+function useEntry(): HistoryEntry {
+	const entry = useContext(EntryContext);
+	if (entry === null) {
+		throw new Error("A run's parts go inside <HistoryList>");
+	}
+	return entry;
+}
+
+/** Which source the run is of, by its mark, for a history of several. */
+function EntryMark() {
+	const { source } = useEntry();
+	return (
+		<BrandIcon brand={SOURCE_BRAND[source]} className="size-5 shrink-0 self-center rounded-[5px]" />
+	);
+}
+
+/** What the run did, in counts signed by their op. */
+function EntryFigures() {
+	const { stats, source } = useEntry();
+	return <Figures stats={stats} source={source} />;
+}
+
+/** The run's own name, quieter, for a history whose runs are not all of the page's own place. */
+function EntryTitle() {
+	return <span className="min-w-0 truncate text-muted-foreground text-xs">{useEntry().title}</span>;
+}
+
 function Row({
 	entry,
-	titled,
-	marked,
+	children,
 	open,
 	onToggle,
 	onDismiss,
 }: {
 	entry: HistoryEntry;
-	/** Show the run's own title; without it the time is the heading. */
-	titled: boolean;
-	/** Show which source the run is of, in a history of several. */
-	marked: boolean;
+	children: ReactNode;
 	open: boolean;
 	onToggle: () => void;
 	onDismiss: () => void;
@@ -266,25 +263,10 @@ function Row({
 						)}
 					/>
 					<Icon role="img" aria-label={label} className={cn("size-4 shrink-0", tone)} />
-					{marked && (
-						<BrandIcon
-							brand={SOURCE_BRAND[entry.source]}
-							className="size-5 shrink-0 rounded-[5px]"
-						/>
-					)}
-					{/* What the run did leads; where and when follow, quieter. */}
 					<span className="flex min-w-0 flex-1 items-baseline gap-3 text-sm leading-5">
-						<Figures stats={entry.stats} source={entry.source} />
-						{titled && (
-							<span className="min-w-0 truncate text-muted-foreground text-xs">{entry.title}</span>
-						)}
+						<EntryContext.Provider value={entry}>{children}</EntryContext.Provider>
 					</span>
-					<span
-						className="shrink-0 text-muted-foreground text-xs tabular-nums"
-						data-hint={`${new Date(entry.finishedAt * 1000).toLocaleString()}${took(entry)}`}
-					>
-						{timeInDay(entry.finishedAt)}
-					</span>
+					<When at={entry.finishedAt} more={took(entry)} className="shrink-0" />
 				</button>
 				<Button
 					variant="ghost"
@@ -299,7 +281,7 @@ function Row({
 			{open && (
 				<div className="fold-in space-y-4 border-hairline border-t bg-muted/50 py-3 pl-9 [--diff-inset:1rem]">
 					{entry.parts.map((p) => (
-						<PartDetail key={p.id} part={p} titled={entry.parts.length > 1} />
+						<PartDetail key={p.id} part={p} source={entry.source} titled={entry.parts.length > 1} />
 					))}
 				</div>
 			)}
@@ -307,22 +289,23 @@ function Row({
 	);
 }
 
-/** Past runs under their day, newest first. Pressing one opens its details right under it. */
+/**
+ * Past runs under their day, newest first. Pressing one opens its details right under it. The
+ * children are what each run's row says before its time, in the order given: what it did leads
+ * (`HistoryList.Figures`), where it was follows, quieter (`HistoryList.Title`), and in a history of
+ * several sources a mark first says which it is of (`HistoryList.Mark`).
+ */
 export function HistoryList({
 	entries,
 	empty,
-	titled = true,
-	marked = false,
+	children,
 }: {
 	entries: readonly HistoryEntry[];
 	empty: string;
-	/** Name each run. Turn off where every run is of the page's own destination. */
-	titled?: boolean;
-	/** Mark each run with its source's icon, where runs of several sources are listed together. */
-	marked?: boolean;
+	children: ReactNode;
 }) {
 	const queryClient = useQueryClient();
-	const [expanded, setExpanded] = useState(false);
+	const runs = useFold(entries, { first: COLLAPSED_ROWS });
 	const [openKey, setOpenKey] = useState<string | null>(null);
 	const dismiss = useMutation({
 		mutationFn: (e: HistoryEntry) =>
@@ -332,60 +315,41 @@ export function HistoryList({
 			await queryClient.invalidateQueries({ queryKey: ["activity"] });
 		},
 	});
-	const visible = expanded ? entries : entries.slice(0, COLLAPSED_ROWS);
-	const hidden = entries.length - COLLAPSED_ROWS;
 	if (entries.length === 0) {
 		return <EmptyState icon={<History />} title={empty} />;
-	}
-	const days: [string, HistoryEntry[]][] = [];
-	for (const e of visible) {
-		const label = dayLabel(e.finishedAt);
-		const last = days.at(-1);
-		if (last?.[0] === label) {
-			last[1].push(e);
-		} else {
-			days.push([label, [e]]);
-		}
 	}
 	return (
 		<>
 			{/* One list, the day named once above its runs, instead of a card for every day. */}
-			<div {...LIST_EDGE} className={ROWS}>
-				{days.map(([label, list]) => (
-					<section key={label} aria-label={label}>
-						<h2
-							className={cn(
-								PAGE_SIDES,
-								"bg-muted/30 py-1.5 font-medium text-muted-foreground text-xs",
-							)}
-						>
-							{label}
-						</h2>
+			<Timeline>
+				{groupByDay(runs.items, (e) => e.finishedAt).map((day) => (
+					<Timeline.InlineDay key={day.key} label={day.label}>
 						<ul className="divide-y divide-hairline border-hairline border-t">
-							{list.map((e) => (
+							{day.items.map((e) => (
 								<Row
 									key={e.key}
 									entry={e}
-									titled={titled}
-									marked={marked}
 									open={openKey === e.key}
 									onToggle={() => setOpenKey(openKey === e.key ? null : e.key)}
 									onDismiss={() => dismiss.mutate(e)}
-								/>
+								>
+									{children}
+								</Row>
 							))}
 						</ul>
-					</section>
+					</Timeline.InlineDay>
 				))}
-			</div>
-			{hidden > 0 && (
-				<button
-					type="button"
-					onClick={() => setExpanded(!expanded)}
-					className="w-full py-2 text-center text-muted-foreground text-xs hover:text-foreground"
-				>
-					{expanded ? "Show less" : `Show ${hidden} older`}
-				</button>
+			</Timeline>
+			{(runs.hidden > 0 || runs.opened) && (
+				<div className={cn(PAGE_SIDES, "py-1")}>
+					<Fold.More fold={runs} word="older" />
+					<Fold.Less fold={runs} />
+				</div>
 			)}
 		</>
 	);
 }
+
+HistoryList.Mark = EntryMark;
+HistoryList.Figures = EntryFigures;
+HistoryList.Title = EntryTitle;

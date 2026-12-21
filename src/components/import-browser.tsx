@@ -24,6 +24,7 @@ import {
 	useState,
 } from "react";
 import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
+import { Song } from "#/components/song.tsx";
 import { Badge } from "#/components/ui/badge.tsx";
 import { inputClassName } from "#/components/ui/input.tsx";
 import { SuggestInput } from "#/components/ui/suggest-input.tsx";
@@ -400,10 +401,12 @@ function TrackRow({
 				<Check checked={picked} label={`Pick ${track.title}`} onChange={() => p.onToggle(key)} />
 				<PlayCell track={track} playback={p.playback} number={number} />
 				<span className="flex min-w-0 items-center gap-2 pl-10" data-hint={track.file}>
-					<span className="truncate">{track.title}</span>
-					{track.artist !== "" && track.artist !== edit.artist && (
-						<span className="truncate text-muted-foreground text-xs">{track.artist}</span>
-					)}
+					{/* The artist only where it is not the release's. */}
+					<Song
+						song={{ title: track.title, artist: track.artist === edit.artist ? "" : track.artist }}
+					>
+						<Song.Inline />
+					</Song>
 					<StatusBadge track={track} />
 				</span>
 				<Figures track={track} />

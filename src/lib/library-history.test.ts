@@ -7,7 +7,6 @@ import {
 	describeInBlock,
 	formatValue,
 	GROUP_GAP_SECONDS,
-	groupByDay,
 	groupEdits,
 	subjectOf,
 } from "#/lib/library-history.ts";
@@ -402,23 +401,6 @@ describe("analysis flags", () => {
 	])("words %s turned %s", (field, value, label) => {
 		const said = describeEdit(entry({ kind: "analysis", field, value }));
 		expect(said).toEqual({ label, from: null, to: null, tone: "change" });
-	});
-});
-
-describe("groupByDay", () => {
-	it("puts each moment under the local day it was made on", () => {
-		const now = new Date(2026, 11, 6, 15, 0).getTime();
-		const today = new Date(2026, 11, 6, 9).getTime() / 1000;
-		const yesterday = new Date(2026, 11, 5, 9).getTime() / 1000;
-		const groups = groupEdits([
-			entry({ n: 3, at: today }),
-			entry({ n: 2, at: yesterday + 100, device: LAPTOP }),
-			entry({ n: 1, at: yesterday }),
-		]);
-		expect(groupByDay(groups, now).map((d) => [d.label, d.groups.length])).toEqual([
-			["Today", 1],
-			["Yesterday", 2],
-		]);
 	});
 });
 

@@ -2,8 +2,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { UndoContext, type UndoEntry } from "#/context/undo-context.ts";
 import { useExitGhost } from "#/lib/exit-ghost.ts";
+import { useKeyScope } from "#/lib/keys.ts";
 import { inPhoneLayout } from "#/lib/use-phone-layout.ts";
-import { isShortcut } from "#/lib/use-shortcuts.ts";
+import { shortcutRuns } from "#/lib/use-shortcuts.ts";
 import { cn } from "#/lib/utils.ts";
 
 const MAX_ENTRIES = 50;
@@ -96,22 +97,18 @@ export function UndoProvider({ children }: { children: ReactNode }) {
 	}, [queryClient, showToast]);
 
 	// ⌘Z (or the key chosen in Settings), except while typing (fields keep their own undo) or
-	// with a dialog open.
-	useEffect(() => {
-		const onKey = (ev: KeyboardEvent) => {
-			if (!isShortcut(ev, "undo")) {
-				return;
+	// with a question open (`key-routing.ts`).
+	useKeyScope({
+		name: "undo",
+		layer: "app",
+		onKey: (ev, reach) => {
+			if (!shortcutRuns(ev, "undo", reach)) {
+				return false;
 			}
-			const el = ev.target instanceof HTMLElement ? ev.target : null;
-			if (el?.closest("input, textarea, select, [contenteditable=true], [role=dialog]")) {
-				return;
-			}
-			ev.preventDefault();
 			void undo();
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [undo]);
+			return true;
+		},
+	});
 
 	const note = useCallback(
 		(text: string, about?: { undoable?: boolean; failed?: boolean }) => {

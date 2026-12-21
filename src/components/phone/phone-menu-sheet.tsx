@@ -13,6 +13,7 @@ import {
 } from "#/components/phone/bottom-sheet.tsx";
 import { SongLine } from "#/components/phone/song-line.tsx";
 import { CHIP, CHIP_OFF, TagChip } from "#/components/phone/tag-chip.tsx";
+import { Song } from "#/components/song.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { useDetail } from "#/context/detail-context.ts";
@@ -44,7 +45,9 @@ function Who({ tracks, label }: { tracks: readonly Track[]; label: string }) {
 			title={one ? one.title : label}
 		>
 			{one ? (
-				<SongLine track={one} className="text-sm" />
+				<Song song={one}>
+					<SongLine className="text-sm" />
+				</Song>
 			) : (
 				<span className="truncate">{artistsOf(tracks)}</span>
 			)}

@@ -5,9 +5,11 @@ import {
 	type Decisions,
 	type DestinationFiles,
 	type Landing,
+	lineRuns,
 	linesFor,
 	type OutcomeKind,
 	outcomeOf,
+	PLACE_LOOK,
 	phrasesFor,
 } from "#/lib/sync-outcome.ts";
 import type { SendAction } from "#/lib/sync-review-model.ts";
@@ -160,6 +162,18 @@ describe("outcomeOf", () => {
 		expect(out.skipped.map((l) => l.lands)).toEqual(["there"]);
 	});
 
+	it("macOS ._ files run only when every one of them is ticked", () => {
+		const sidecars = [
+			action("sidecar", { place: "library" }),
+			action("sidecar", { place: "library" }),
+		] as SidecarAction[];
+		const [first] = sidecars;
+		const { lines } = outcomeOf([destination({ sidecars })], decisions());
+		const [line] = lines;
+		expect(line && lineRuns(line, (a) => a.id === first?.id)).toBe(false);
+		expect(line && lineRuns(line, () => true)).toBe(true);
+	});
+
 	it("macOS ._ files are one line per place", () => {
 		const sidecars = [
 			action("sidecar", { place: "destination" }),
@@ -210,5 +224,15 @@ describe("phrasesFor", () => {
 			"retagged",
 			"merged",
 		]);
+	});
+});
+
+describe("PLACE_LOOK", () => {
+	it("draws the library and the destination in colours of their own", () => {
+		for (const part of ["text", "soft", "band"] as const) {
+			expect(PLACE_LOOK.here[part]).not.toBe(PLACE_LOOK.there[part]);
+		}
+		expect(PLACE_LOOK.here.text).toBe("text-success");
+		expect(PLACE_LOOK.there.text).toBe("text-primary");
 	});
 });

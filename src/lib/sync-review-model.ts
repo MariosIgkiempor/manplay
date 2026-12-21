@@ -1,5 +1,7 @@
+import type { FileOp } from "#/components/file-ops.tsx";
 import type { Resolution, SyncAction, TargetPlan } from "#/lib/api.ts";
 import { compareText } from "#/lib/compare-text.ts";
+import type { Op } from "#/lib/ops.ts";
 import {
 	type IncomingAction,
 	isSettled,
@@ -51,35 +53,38 @@ export function reviewItems(
 	];
 }
 
-/**
- * The sign before a file: ↑ changes the destination, ↓ changes the library, ⇄ needs a choice.
- * Coloured like the tallies.
- */
-export function signOf(
-	item: ReviewItem,
-	there: ThereLookup,
-): { sign: string; tone: ChangeTone | null } {
+/** What happens to a file, by what it is set to: a file only there goes by its choice. */
+export function opOf(item: ReviewItem, there: ThereLookup): Op {
 	if (item.side === "there") {
-		const c = there(item.file);
-		if (c === "pull") {
-			return { sign: "↓", tone: "add" };
-		}
-		return c === "delete" ? { sign: "↑", tone: "remove" } : { sign: "·", tone: null };
+		return THERE_OP[there(item.file)];
 	}
-	return ACTION_SIGN[item.action.kind];
+	return ACTION_OP[item.action.kind];
 }
 
-const ACTION_SIGN: Record<
-	(SendAction | IncomingAction)["kind"],
-	{ sign: string; tone: ChangeTone }
-> = {
-	upload: { sign: "↑", tone: "add" },
-	replace: { sign: "↑", tone: "change" },
-	move: { sign: "↑", tone: "move" },
-	update: { sign: "↓", tone: "change" },
-	merge: { sign: "⇄", tone: "change" },
-	conflict: { sign: "⇄", tone: "remove" },
+const THERE_OP: Record<ThereChoice, Op> = { pull: "download", delete: "remove", leave: "skip" };
+
+const ACTION_OP: Record<(SendAction | IncomingAction)["kind"], Op> = {
+	upload: "upload",
+	replace: "replace",
+	move: "move",
+	update: "download",
+	merge: "change",
+	conflict: "wait",
 };
+
+/** A file of the review as its rows show it: the item, and what happens to it. */
+export type ReviewFile = FileOp & { item: ReviewItem };
+
+export function reviewFile(item: ReviewItem, there: ThereLookup): ReviewFile {
+	return {
+		key: itemKey(item),
+		op: opOf(item, there),
+		path: relOf(item),
+		from: item.side === "send" ? item.action.from : null,
+		size: item.side === "there" ? item.file.size : item.action.size,
+		item,
+	};
+}
 
 /**
  * Changes a select-all box covers: sends, and edits there that are settled. A conflict is only
@@ -122,19 +127,6 @@ const compare = compareText;
 
 // ---- Folders --------------------------------------------------------------
 
-/** Signed counts of what a sync does under a folder. */
-export interface FolderTally {
-	add: number;
-	change: number;
-	move: number;
-	remove: number;
-}
-
-/** Which way a change goes, coloured the same everywhere: add, change, move or remove. */
-export type ChangeTone = keyof FolderTally;
-
-export const TALLY_TONES: readonly ChangeTone[] = ["add", "change", "move", "remove"];
-
 /** A file in the after-sync tree. A ghost is a moved file at the path it leaves. */
 export type TreeEntry =
 	| { item: ReviewItem; ghost: false }
@@ -146,31 +138,10 @@ export interface TreeFolder {
 	path: string;
 	folders: TreeFolder[];
 	entries: TreeEntry[];
-	/** Rolled up from everything below. */
-	tally: FolderTally;
 	/** Files directly in it that the sync leaves as they are. */
 	unchanged: number;
 	/** Something below it is in the review. */
 	busy: boolean;
-}
-
-/** Which way the tally counts one file. Files left alone count nowhere. */
-export function toneOf(item: ReviewItem, there: ThereLookup): ChangeTone | null {
-	if (item.side === "there") {
-		const c = there(item.file);
-		if (c === "leave") {
-			return null;
-		}
-		return c === "pull" ? "add" : "remove";
-	}
-	switch (item.action.kind) {
-		case "upload":
-			return "add";
-		case "move":
-			return "move";
-		default:
-			return "change";
-	}
 }
 
 /** Where the file is on the destination now, if it is there yet. */
@@ -191,26 +162,6 @@ const dirKey = (rel: readonly string[]) => rel.slice(0, -1).join("/");
 const entryName = (e: TreeEntry): string =>
 	e.ghost ? (e.item.action.from?.at(-1) ?? "") : nameOf(e.item);
 
-function tallyOf(
-	kids: readonly TreeFolder[],
-	entries: readonly TreeEntry[],
-	there: ThereLookup,
-): FolderTally {
-	const tally: FolderTally = { add: 0, change: 0, move: 0, remove: 0 };
-	for (const k of kids) {
-		for (const tone of TALLY_TONES) {
-			tally[tone] += k.tally[tone];
-		}
-	}
-	for (const e of entries) {
-		const tone = e.ghost ? null : toneOf(e.item, there);
-		if (tone) {
-			tally[tone] += 1;
-		}
-	}
-	return tally;
-}
-
 interface Draft {
 	name: string;
 	path: string;
@@ -226,7 +177,6 @@ interface Draft {
 export function buildTree(
 	items: readonly ReviewItem[],
 	folders: TargetPlan["folders"],
-	there: ThereLookup,
 	showUnchanged: boolean,
 ): TreeFolder {
 	const root: Draft = { name: "", path: "", kids: new Map(), entries: [] };
@@ -275,7 +225,6 @@ export function buildTree(
 			path: d.path,
 			folders: kids,
 			entries: d.entries.toSorted((a, b) => compare(entryName(a), entryName(b))),
-			tally: tallyOf(kids, d.entries, there),
 			unchanged: Math.max(0, (files.get(d.path) ?? 0) - (touched.get(d.path) ?? 0)),
 			busy: d.entries.length > 0 || kids.some((k) => k.busy),
 		};

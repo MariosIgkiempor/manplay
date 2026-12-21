@@ -1,10 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { AddR2, AddTailscale, usePlaceDrafts } from "#/components/add-destination.tsx";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
+import { OptionRow } from "#/components/option-row.tsx";
 import { removeSyncTarget } from "#/lib/api.ts";
-import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import type { DestinationService } from "#/lib/places.ts";
 import { useSyncTargets } from "#/lib/queries.ts";
 import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
@@ -20,49 +19,18 @@ const SERVICE_TOUR: Partial<Record<DestinationService, TourTarget>> = {
 	tailscale: "service-tailscale",
 };
 
-/** One place to pick, as a row of its list. */
-export function PlaceOptionRow({
-	mark,
-	title,
-	what,
-	tour,
-	onPick,
-}: {
-	mark: ReactNode;
-	title: string;
-	/** What its name does not say, e.g. when it is the one to pick. */
-	what?: string;
-	tour?: TourTarget | undefined;
-	onPick: () => void;
-}) {
-	return (
-		<li>
-			<button
-				type="button"
-				onClick={onPick}
-				{...(tour === undefined ? {} : tourTarget(tour))}
-				className={cn(
-					PAGE_SIDES,
-					"flex w-full items-center gap-3 py-3 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/50",
-				)}
-			>
-				{mark}
-				<span className="min-w-0 flex-1">
-					<span className="block truncate font-medium text-sm">{title}</span>
-					{what && <span className="block truncate text-muted-foreground text-xs">{what}</span>}
-				</span>
-				<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-			</button>
-		</li>
-	);
-}
-
-/** Where to keep it: each service, after places of the caller's own (`children`). */
+/**
+ * Where to keep it: each service, after places of the caller's own (`children`, each an
+ * `OptionRow` in an `li`).
+ */
 export function PickService({
 	onPick,
+	large = false,
 	children,
 }: {
 	onPick: (service: DestinationService) => void;
+	/** Taller rows with bigger names, for the phone's first run. */
+	large?: boolean;
 	children?: ReactNode;
 }) {
 	return (
@@ -70,14 +38,19 @@ export function PickService({
 			{children}
 			{(Object.keys(SERVICES) as DestinationService[]).map((service) => {
 				const { brand, title } = SERVICES[service];
+				const tour = SERVICE_TOUR[service];
 				return (
-					<PlaceOptionRow
-						key={service}
-						mark={<BrandIcon brand={brand} className="size-9" />}
-						title={title}
-						tour={SERVICE_TOUR[service]}
-						onPick={() => onPick(service)}
-					/>
+					<li key={service}>
+						<OptionRow
+							className={cn(large && "py-3.5")}
+							onClick={() => onPick(service)}
+							{...(tour === undefined ? {} : tourTarget(tour))}
+						>
+							<BrandIcon brand={brand} className="size-9" />
+							<OptionRow.Text title={title} className={cn(large && "text-base")} />
+							<OptionRow.Chevron />
+						</OptionRow>
+					</li>
 				);
 			})}
 		</ul>

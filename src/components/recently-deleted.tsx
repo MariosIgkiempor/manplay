@@ -1,18 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { History, ListMusic, Music, Sparkles, Tag } from "lucide-react";
+import { ArchiveRestore, History, Music } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
+import { Answer } from "#/components/answer.tsx";
+import { ITEM_ICON } from "#/components/item-icon.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
+import { Song } from "#/components/song.tsx";
+import { Timeline } from "#/components/timeline.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
+import { Device, When } from "#/components/when.tsx";
 import { useActionState } from "#/lib/action-state.ts";
-import {
-	type DeletedItem,
-	type ItemKind,
-	type RemovedSong,
-	restoreRemovedSongs,
-} from "#/lib/api.ts";
-import { timeAgo } from "#/lib/format.ts";
+import { type DeletedItem, type RemovedSong, restoreRemovedSongs } from "#/lib/api.ts";
 import { songs } from "#/lib/library-changes.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
@@ -37,15 +36,13 @@ import { tourTarget } from "#/lib/tutorial-script.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
-const ICON: Record<ItemKind, ReactNode> = {
-	tag: <Tag />,
-	playlist: <ListMusic />,
-	smart_playlist: <Sparkles />,
-};
-
-function itemDetail(item: DeletedItem): string {
-	const when = `${item.by}, ${timeAgo(item.at)}`;
-	return item.kind === "smart_playlist" ? when : `${when} · ${songs(item.songs)}`;
+function ItemDetail({ item }: { item: DeletedItem }) {
+	return (
+		<>
+			<Device name={item.by} here={false} />, <When at={item.at} />
+			{item.kind !== "smart_playlist" && ` · ${songs(item.songs)}`}
+		</>
+	);
 }
 
 /** One entry: what was deleted, by whom, and the button that brings it back. */
@@ -58,7 +55,7 @@ function Entry({
 }: {
 	icon: ReactNode;
 	title: string;
-	detail: string;
+	detail: ReactNode;
 	action: ReactNode;
 	children?: ReactNode;
 }) {
@@ -78,6 +75,14 @@ function Entry({
 	);
 }
 
+/** The question Restore asks on a phone: what comes back ("It" or "They") on every device. */
+function restoreQuestion(what: string, them: "It" | "They") {
+	return {
+		label: `Restore ${what} for everyone`,
+		consequence: `${them} ${them === "It" ? "comes" : "come"} back on every device.`,
+	};
+}
+
 /** Brings something back for everyone; on a phone it asks first, as Keep does. */
 function RestoreButton({
 	what,
@@ -92,11 +97,12 @@ function RestoreButton({
 	onRestore: () => void;
 }) {
 	const phone = usePhoneLayout();
+	const question = restoreQuestion(what, them);
 	return phone ? (
 		<ConfirmButton
 			{...button}
-			confirmLabel={`Restore ${what} for everyone`}
-			consequence={`${them} ${them === "It" ? "comes" : "come"} back on every device.`}
+			confirmLabel={question.label}
+			consequence={question.consequence}
 			onConfirm={onRestore}
 		/>
 	) : (
@@ -108,9 +114,9 @@ function ItemEntry({ item }: { item: DeletedItem }) {
 	const restore = useRestoreDeleted();
 	return (
 		<Entry
-			icon={ICON[item.kind]}
+			icon={ITEM_ICON[item.kind]}
 			title={item.name}
-			detail={itemDetail(item)}
+			detail={<ItemDetail item={item} />}
 			action={
 				<RestoreButton
 					size="xs"
@@ -146,82 +152,89 @@ function left(song: RemovedSong): string {
 	return song.keptUntil === null ? "the file is gone" : timeLeft(song.keptUntil);
 }
 
-function deletionDetail({ songs: [first] }: Deletion, alone: boolean): string {
+function DeletionDetail({
+	deletion: {
+		songs: [first],
+	},
+	alone,
+}: {
+	deletion: Deletion;
+	alone: boolean;
+}) {
 	if (!first) {
-		return "";
+		return null;
 	}
-	const who = `${first.here ? "This device" : first.by}, ${timeAgo(first.at)}`;
-	return [alone && listNames(first.artist ?? ""), who, left(first)].filter(Boolean).join(" · ");
+	return (
+		<>
+			{alone && first.artist !== "" && `${listNames(first.artist)} · `}
+			<Device name={first.by} here={first.here} />, <When at={first.at} /> · {left(first)}
+		</>
+	);
 }
 
 /** Songs removed together, restored together or, opened, one at a time. */
 function DeletionEntry({ deletion }: { deletion: Deletion }) {
 	const { restore, gone } = useRestoreSongs();
-	const [open, setOpen] = useState(false);
+	const phone = usePhoneLayout();
 	const alone = deletion.songs.length === 1;
 	const back = restorable(deletion);
 	const restoreThese = (these: readonly RemovedSong[]) =>
 		void restore.start(these.map((song) => song.audioFp));
 	return (
-		<Entry
-			icon={<Music />}
-			title={deletionTitle(deletion)}
-			detail={deletionDetail(deletion, alone)}
-			action={
-				<>
-					{!alone && (
-						<Button size="xs" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
-							{open ? "Hide the songs" : "Show the songs"}
-						</Button>
-					)}
-					{back.length > 0 && (
-						<RestoreButton
-							size="xs"
-							variant="outline"
-							disabled={restore.pending}
-							what={back.length === 1 ? "this song" : songs(back.length)}
-							them={back.length === 1 ? "It" : "They"}
-							onRestore={() => restoreThese(back)}
-							{...tourTarget("restore-everyone")}
-						>
-							Restore for everyone
-						</RestoreButton>
-					)}
-				</>
-			}
-		>
-			{open && !alone && (
-				<ul {...LIST_GROUP} className="fold-in space-y-1 pl-6">
-					{deletion.songs.map((song) => (
-						<li key={song.audioFp} className="flex items-center gap-2 text-sm">
-							<div className="min-w-0 flex-1 truncate">
-								{songTitle(song)}
-								{song.artist && (
-									<span className="text-muted-foreground"> · {listNames(song.artist)}</span>
-								)}
-							</div>
-							{song.keptUntil === null ? (
-								<span className="text-muted-foreground text-xs">The file is gone</span>
-							) : (
-								<RestoreButton
-									size="xs"
-									variant="ghost"
-									disabled={restore.pending}
-									aria-label={`Restore “${songTitle(song)}” for everyone`}
-									what={`“${songTitle(song)}”`}
-									them="It"
-									onRestore={() => restoreThese([song])}
-								>
-									Restore
-								</RestoreButton>
-							)}
-						</li>
-					))}
-				</ul>
-			)}
-			{restore.state.phase === "failed" && <ErrorLine>{String(restore.error)}</ErrorLine>}
-			{gone.length > 0 && <ErrorLine>{goneText(gone)}</ErrorLine>}
-		</Entry>
+		<Timeline.Expand>
+			<Entry
+				icon={<Music />}
+				title={deletionTitle(deletion)}
+				detail={<DeletionDetail deletion={deletion} alone={alone} />}
+				action={
+					<>
+						{!alone && <Timeline.Toggle show="Show the songs" hide="Hide the songs" />}
+						{back.length > 0 && (
+							<RestoreButton
+								size="xs"
+								variant="outline"
+								disabled={restore.pending}
+								what={back.length === 1 ? "this song" : songs(back.length)}
+								them={back.length === 1 ? "It" : "They"}
+								onRestore={() => restoreThese(back)}
+								{...tourTarget("restore-everyone")}
+							>
+								Restore for everyone
+							</RestoreButton>
+						)}
+					</>
+				}
+			>
+				{!alone && (
+					<Timeline.Opened>
+						<ul {...LIST_GROUP} className="fold-in space-y-1 pl-6">
+							{deletion.songs.map((song) => (
+								<li key={song.audioFp} className="flex items-center gap-2 text-sm">
+									<Song song={song}>
+										<Song.Inline className="flex-1" />
+									</Song>
+									{song.keptUntil === null ? (
+										<span className="text-muted-foreground text-xs">The file is gone</span>
+									) : (
+										<Answer.Button
+											hint="Restore"
+											label={`Restore “${songTitle(song)}” for everyone`}
+											disabled={restore.pending}
+											ask={phone ? restoreQuestion(`“${songTitle(song)}”`, "It") : undefined}
+											onPress={() => restoreThese([song])}
+										>
+											<ArchiveRestore />
+										</Answer.Button>
+									)}
+								</li>
+							))}
+						</ul>
+					</Timeline.Opened>
+				)}
+				{restore.state.phase === "failed" && <ErrorLine>{String(restore.error)}</ErrorLine>}
+				{gone.length > 0 && <ErrorLine>{goneText(gone)}</ErrorLine>}
+			</Entry>
+		</Timeline.Expand>
 	);
 }
 

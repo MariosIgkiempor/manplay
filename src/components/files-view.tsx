@@ -311,6 +311,7 @@ export function FilesView({
 			sort={sort}
 			onSort={setSort}
 			onShowShortcuts={() => setShortcuts((on) => !on)}
+			shortcutsShown={shortcuts}
 			toolbarEnd={i === 0 ? tools : undefined}
 		/>
 	);

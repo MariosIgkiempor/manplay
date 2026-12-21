@@ -7,7 +7,7 @@ import {
 	Undo2,
 	X,
 } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
 import { CoverPicker } from "#/components/cover-picker.tsx";
 import { NameSplitPills } from "#/components/name-split-pill.tsx";
 import { ErrorLine } from "#/components/page.tsx";
@@ -23,13 +23,14 @@ import { SuggestInput } from "#/components/ui/suggest-input.tsx";
 import { PanelBarTitle, useHasPanelBar } from "#/context/panel-bar.tsx";
 import { pathArtUrl, type TagValue, type TagView } from "#/lib/api.ts";
 import { useArtVersion } from "#/lib/art-version.ts";
+import { useKeyScope } from "#/lib/keys.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { useTagsRead, useTagsWrite, useTagValues } from "#/lib/queries.ts";
 import { TAG_GROUPS, type TagField, type TagGroup } from "#/lib/tag-fields.ts";
 import { fillFromPath } from "#/lib/tag-fill.ts";
 import { type SaveStatus, useAutosave } from "#/lib/unsaved.tsx";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
-import { isShortcut } from "#/lib/use-shortcuts.ts";
+import { shortcutRuns } from "#/lib/use-shortcuts.ts";
 import { type TagSuggestions, useTagSuggestions } from "#/lib/use-tag-suggestions.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -140,21 +141,19 @@ export function TagEditor({
 			void autosave.flush();
 		}
 	};
-	const flushRef = useRef(autosave.flush);
-	flushRef.current = autosave.flush;
-	useEffect(() => {
-		const onKey = (ev: globalThis.KeyboardEvent) => {
-			if (!isShortcut(ev, "save")) {
-				return;
+	useKeyScope({
+		name: "save the tag editor",
+		layer: "app",
+		onKey: (ev, reach) => {
+			if (!shortcutRuns(ev, "save", reach)) {
+				return false;
 			}
+			// Every editor with edits saves on it, so the key goes on to the others.
 			ev.preventDefault();
-			if (!document.querySelector("[role=dialog]")) {
-				void flushRef.current();
-			}
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, []);
+			void autosave.flush();
+			return false;
+		},
+	});
 
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: Cmd+Enter applies from any field
@@ -584,6 +583,7 @@ function PlainControl({ id, field, shared, draft, onChange }: FieldProps & { id:
 				suggestions={field.suggestions ?? []}
 				inputMode={field.id === "bpm" ? "decimal" : field.kind === "number" ? "numeric" : undefined}
 				onValueChange={onChange}
+				escapeReverts
 				className={cn(
 					inputClassName,
 					"h-7 pointer-coarse:h-11 text-ellipsis px-1.5",

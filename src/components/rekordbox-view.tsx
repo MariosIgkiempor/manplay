@@ -3,7 +3,7 @@ import { FileDown, FolderOpen } from "lucide-react";
 import { useState } from "react";
 import { ExportChecklist } from "#/components/export-checklist.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
-import { MutationErrors } from "#/components/path-setting.tsx";
+import { MutationErrors } from "#/components/mutation-errors.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { PanelBarTitle } from "#/context/panel-bar.tsx";

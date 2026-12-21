@@ -10,6 +10,7 @@ import { RemoteSettings } from "#/components/remote-library-settings.tsx";
 import { Group } from "#/components/screen.tsx";
 import { useSubtagClashCount } from "#/components/subtag-clashes.tsx";
 import { useDetail } from "#/context/detail-context.ts";
+import { countOf } from "#/lib/format.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import type { RemoteTab } from "#/lib/place-routes.ts";
 import {
@@ -27,8 +28,6 @@ export const PHONE_TITLE: Record<RemoteTab, string> = {
 	settings: "Remote Library",
 };
 
-const songs = (count: number) => `${count.toLocaleString()} ${count === 1 ? "song" : "songs"}`;
-
 /** Songs whose own cues or tags need a choice, each kind answered in its details. */
 function SongsToSettle({ differingCues }: { differingCues: number }) {
 	const detail = useDetail();
@@ -40,7 +39,7 @@ function SongsToSettle({ differingCues }: { differingCues: number }) {
 					<PhoneButton
 						icon={<Drum />}
 						label="Different cues"
-						trailing={songs(differingCues)}
+						trailing={countOf(differingCues, "song")}
 						tone="warn"
 						onClick={() => detail.open({ kind: "differingCues" })}
 					/>
@@ -49,7 +48,7 @@ function SongsToSettle({ differingCues }: { differingCues: number }) {
 					<PhoneButton
 						icon={<CircleDot />}
 						label="Subtag clashes"
-						trailing={songs(subtagClashes)}
+						trailing={countOf(subtagClashes, "song")}
 						tone="warn"
 						onClick={() => detail.open({ kind: "subtagClashes" })}
 					/>

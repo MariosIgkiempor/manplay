@@ -1,25 +1,17 @@
 import { useNavigate } from "@tanstack/react-router";
 import { CircleAlert, CircleCheck, Settings2, Square, Trash2 } from "lucide-react";
 import { EmptyState } from "#/components/page.tsx";
-import { ProgressBar } from "#/components/progress-pill.tsx";
+import { Progress } from "#/components/progress.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { SpinningRecord } from "#/components/vinyl/states.tsx";
 import { useJobs } from "#/context/jobs-context.ts";
 import { PanelBarTitle } from "#/context/panel-bar.tsx";
 import { duration, timeAgo } from "#/lib/format.ts";
-import { baseName } from "#/lib/fs-path.ts";
-import {
-	type EpochMs,
-	elapsed,
-	type Job,
-	type JobKind,
-	percentDone,
-	remainingItems,
-	timeLeft,
-} from "#/lib/jobs.ts";
+import { type EpochMs, elapsed, type Job, percentDone, remainingItems } from "#/lib/jobs.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { ROWS, WELL } from "#/lib/page-layout.ts";
+import { itemName, jobItems } from "#/lib/progress.ts";
 import { useNow } from "#/lib/use-now.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -29,20 +21,6 @@ const RECENT_SHOWN = 6;
 function seconds(ms: number): number {
 	return ms / 1000;
 }
-
-/** What one of a job's items is. */
-const ITEM: Record<JobKind, string> = {
-	sync: "file",
-	backup: "file",
-	restore: "song",
-	analysis: "song",
-	analysisSave: "song",
-	songFetch: "song",
-	waveformUpload: "waveform",
-	waveformDownload: "waveform",
-	scan: "file",
-	usbExport: "song",
-};
 
 /** What a job is doing while it has no count: before its first, or in a step that counts nothing. */
 function uncounted(job: Job): string {
@@ -56,28 +34,14 @@ function uncounted(job: Job): string {
 	}
 }
 
-/** "1 song", "12 files": what a job's items are, counted. */
-function items(job: Pick<Job, "kind">, n: number): string {
-	return `${n} ${ITEM[job.kind]}${n === 1 ? "" : "s"}`;
-}
-
 /** What the line under the bar says the job is on: analysis runs several songs at once. */
 function currentLabel(job: Job): string {
 	return job.kind === "analysis" ? "Just finished" : "Now";
 }
 
-/** A path or a "Backing up a/b.mp3" line, without its folders. */
-function shortName(name: string): string {
-	const backingUp = "Backing up ";
-	return name.startsWith(backingUp)
-		? `${backingUp}${baseName(name.slice(backingUp.length))}`
-		: baseName(name);
-}
-
 function RunningJob({ job, now }: { job: Job; now: EpochMs }) {
 	const navigate = useNavigate();
 	const { stopAnalysis, analysisStopping } = useJobs();
-	const left = timeLeft(job, now);
 	const shown = job.recent.slice(0, RECENT_SHOWN);
 	const earlier = job.done - job.doneAtStart - shown.length;
 	const analysing = job.kind === "analysis";
@@ -103,35 +67,22 @@ function RunningJob({ job, now }: { job: Job; now: EpochMs }) {
 					</>
 				)}
 			</header>
-			<div className={cn(WELL, "space-y-2 px-3 py-2.5")}>
+			<Progress of={job} className={cn(WELL, "space-y-2 px-3 py-2.5")}>
 				<div className="flex items-baseline justify-between gap-3 text-sm tabular-nums">
-					<span>{job.total > 0 ? `${job.done} of ${items(job, job.total)}` : uncounted(job)}</span>
+					<Progress.Counts>{uncounted(job)}</Progress.Counts>
 					{job.total > 0 && (
 						<span className="text-muted-foreground text-xs">{percentDone(job)}%</span>
 					)}
 				</div>
-				<ProgressBar done={job.done} total={job.total} className="w-full" />
+				<Progress.Bar />
 				<p className="flex flex-wrap gap-x-3 text-muted-foreground text-xs tabular-nums">
-					{job.total > 0 && (
-						<>
-							<span>{items(job, remainingItems(job))} left</span>
-							<span>
-								{left === null
-									? "Working out the time left…"
-									: `About ${duration(seconds(left))} to go`}
-							</span>
-						</>
-					)}
+					{job.total > 0 && <span>{jobItems(job.kind, remainingItems(job))} left</span>}
+					<Progress.TimeLeft />
 					<span>Running {duration(seconds(elapsed(job, now)))}</span>
 					{job.failed > 0 && <span className="text-warning">{job.failed} failed so far</span>}
 				</p>
-				{job.current !== null && (
-					<p className="truncate text-xs" data-hint={job.current}>
-						<span className="text-muted-foreground">{currentLabel(job)}: </span>
-						{shortName(job.current)}
-					</p>
-				)}
-			</div>
+				<Progress.Current label={`${currentLabel(job)}: `} className="text-foreground" />
+			</Progress>
 			{shown.length > 0 && (
 				<ul aria-label="Done" className="space-y-0.5 px-3 py-2 text-muted-foreground text-xs">
 					{shown.map((item) => (
@@ -141,7 +92,7 @@ function RunningJob({ job, now }: { job: Job; now: EpochMs }) {
 							data-hint={item.name}
 						>
 							<CircleCheck className="size-3 shrink-0 text-success/70" />
-							<span className="truncate">{shortName(item.name)}</span>
+							<span className="truncate">{itemName(item.name)}</span>
 						</li>
 					))}
 					{earlier > 0 && <li className="pl-5">and {earlier} more before</li>}
@@ -167,7 +118,7 @@ function FinishedJob({ job, now }: { job: Job; now: EpochMs }) {
 						<span className={cn(failed && "text-warning")}>{job.outcome.detail}</span>
 					) : (
 						<>
-							<span>{items(job, job.total - job.failed)} done</span>
+							<span>{jobItems(job.kind, job.total - job.failed)} done</span>
 							{failed && <span className="text-warning">{job.failed} failed</span>}
 						</>
 					)}

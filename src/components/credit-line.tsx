@@ -5,7 +5,7 @@ import { cn } from "#/lib/utils.ts";
 /**
  * Who a song or album is by and what it is on, written the one way it is under every title in
  * the app: small and quiet, a microphone before the artist and a disc before the album. Plain
- * text; a song row's own line (`track-list.tsx`) is the same with each name a link.
+ * text; a song row's own line (`song.tsx`) is the same with each name a link.
  */
 export function CreditLine({
 	artist,
@@ -14,7 +14,7 @@ export function CreditLine({
 }: {
 	artist?: string | undefined;
 	album?: string | undefined;
-	className?: string;
+	className?: string | undefined;
 }) {
 	const by = listNames(artist ?? "");
 	const on = album?.trim() ?? "";

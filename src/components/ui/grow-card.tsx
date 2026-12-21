@@ -7,6 +7,7 @@ import {
 	useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { PANE_ATTRIBUTE } from "#/lib/active-pane.ts";
 import {
 	type CardPlace,
 	GROW_CELL_ATTRIBUTE,
@@ -31,6 +32,8 @@ import {
 	type Running,
 	stopMotion,
 } from "#/lib/grow-motion.ts";
+import type { Pane } from "#/lib/key-routing.ts";
+import { handFocusBack, useKeyScope } from "#/lib/keys.ts";
 import { reducedMotion } from "#/lib/motion.ts";
 import { FLOATING_FRAME, WELL } from "#/lib/page-layout.ts";
 import { TOUR_KEEP_CLEAR } from "#/lib/tutorial-script.ts";
@@ -51,24 +54,33 @@ function swallowClick() {
 	document.addEventListener("pointerup", release, { capture: true, once: true });
 }
 
-/** A press on the page outside the card closes it; a press in a menu or the player does not. */
+/**
+ * Escape closes the card, once whatever floats above it (a menu, a picker, a question) has closed
+ * and unless typing in it. A press on the page outside the card closes it; a press in a menu or
+ * the player does not.
+ */
 function useDismiss(card: RefObject<HTMLElement | null>, open: boolean, onClose: () => void) {
 	const close = useRef(onClose);
 	close.current = onClose;
+	useKeyScope(
+		open
+			? {
+					name: "detail card",
+					layer: "overlay",
+					onKey: (e) => {
+						if (e.key !== "Escape") {
+							return false;
+						}
+						close.current();
+						return true;
+					},
+				}
+			: null,
+	);
 	useEffect(() => {
 		if (!open) {
 			return;
 		}
-		const key = (e: KeyboardEvent) => {
-			const typing =
-				e.target instanceof HTMLElement &&
-				(["INPUT", "TEXTAREA"].includes(e.target.tagName) || e.target.isContentEditable);
-			// Escape first closes whatever floats above the card: a menu, a picker, a question.
-			const popupOpen = document.querySelector("[role=menu], [role=dialog], [data-side]");
-			if (e.key === "Escape" && !e.defaultPrevented && !typing && !popupOpen) {
-				close.current();
-			}
-		};
 		const press = (e: PointerEvent) => {
 			const target = e.target;
 			if (!(target instanceof Element) || card.current?.contains(target)) {
@@ -80,12 +92,8 @@ function useDismiss(card: RefObject<HTMLElement | null>, open: boolean, onClose:
 				close.current();
 			}
 		};
-		document.addEventListener("keydown", key);
 		document.addEventListener("pointerdown", press);
-		return () => {
-			document.removeEventListener("keydown", key);
-			document.removeEventListener("pointerdown", press);
-		};
+		return () => document.removeEventListener("pointerdown", press);
 	}, [card, open]);
 }
 
@@ -169,12 +177,15 @@ function bringIn(card: HTMLElement, inLayer: boolean, still: boolean) {
 	}
 }
 
-/** Shut, the origin shows its picture again and takes back the focus the card had. */
+/**
+ * Shut, the origin shows its picture again and takes back the focus the card had (or, gone from
+ * the page, the list's cursor does).
+ */
 function handBack(card: HTMLElement, source: Source) {
 	const hadFocus = card.contains(document.activeElement);
 	source.cell?.removeAttribute(GROW_LIFTED_ATTRIBUTE);
-	if (hadFocus && source.origin.element instanceof HTMLElement) {
-		source.origin.element.focus({ preventScroll: true });
+	if (hadFocus) {
+		handFocusBack(source.origin.element, { force: true });
 	}
 	land(source.origin.picture);
 }
@@ -194,6 +205,7 @@ export function GrowCard({
 	onClose,
 	onClosed,
 	label,
+	pane,
 	width = 640,
 	bar,
 	footer,
@@ -209,6 +221,8 @@ export function GrowCard({
 	onClosed: () => void;
 	/** What the card holds, for a screen reader. */
 	label: string;
+	/** The pane it counts as while open (`active-pane.ts`); the page's when not given. */
+	pane?: Pane;
 	/** Its width in pixels where there is the room. */
 	width?: number;
 	/** A line of controls above the content, which stays while the content scrolls. */
@@ -286,8 +300,15 @@ export function GrowCard({
 		running.current = change(parts, source, open, running.current, finish);
 	}, [open, isPlaced, source]);
 
-	// Leaving the page mid-way lets go of what was moving.
-	useEffect(() => () => stopMotion(running.current, null), []);
+	// Leaving the page mid-way lets go of what was moving. Gone without shrinking back (pinned into
+	// the side panel), it hands the focus it had back as well.
+	useEffect(
+		() => () => {
+			stopMotion(running.current, null);
+			handFocusBack(source.origin.element);
+		},
+		[source],
+	);
 
 	return createPortal(
 		<section
@@ -295,6 +316,7 @@ export function GrowCard({
 			aria-label={label}
 			tabIndex={-1}
 			data-grow-card
+			{...(pane ? { [PANE_ATTRIBUTE]: pane } : {})}
 			{...TOUR_KEEP_CLEAR}
 			className={cn(
 				// Above a page's sticky header (z-30), which a card grown from the first row reaches into.

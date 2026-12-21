@@ -24,7 +24,7 @@ Ways to tag a big pile of songs faster. 1, 2, 6 and 9 are built; the rest wait t
    says whether it puts the tag on or takes it off; the rows light up as the stroke goes and the
    change lands as one undo when the button is let go. A bar says what is being painted; Esc or
    Stop ends it. Library song lists only. `src/lib/paint-mode.ts`, `src/components/paint-bar.tsx`,
-   `useRowPointer` in `src/components/track-list.tsx`.
+   `useRowPointer` in `src/components/song-list.tsx`.
 9. **One-of tag groups.** "One subtag per song" in a tag's sidebar menu (a level that exists
    only for its subtags becomes a tag first). Adding a subtag then takes the song's other
    subtags of that tag off, with their own subtags (`Energy/Low` takes off `Energy/Mid` and

@@ -67,8 +67,8 @@ After: tokens in `styles.css`, and nothing else names a curve or a duration.
 |---|---|
 | Album tile → `album` panel (`album-grid.tsx:40`, `routes/index.tsx:141`) | `GrowCard` out of the tile, across the grid: cover, facts, Play, Songs / Metadata tabs |
 | Artist tile → `artist` panel (`artist-grid.tsx:26`) | `GrowCard` out of the tile: albums, songs. An album inside grows out of its own tile in the card |
-| Artist name anywhere (`artist-links.tsx:32`), album link in a song row (`track-list.tsx:260`) | `GrowPopup` out of the name, same card content |
-| Song title → `song` panel (`track-list.tsx:227`) | `GrowCard` out of the row: the tag editor, previous / next (`[` `]`) step the card down the list |
+| Artist name anywhere (`artist-links.tsx:32`), album link in a song row (`song.tsx`) | `GrowPopup` out of the name, same card content |
+| Song title → `song` panel (`song.tsx`) | `GrowCard` out of the row: the tag editor, previous / next (`[` `]`) step the card down the list |
 | Edit metadata… / ⌘E on several songs → `edit` panel (`add-to-playlist-menu.tsx:147`) | `GrowCard` out of the selection (first selected row), the other selected rows stay lit |
 | Metadata page value → `value` panel (`tag-database.tsx:739`) | `GrowCard` out of the row: Songs / Metadata tabs |
 | Now-playing title / artist → panel (`player-bar.tsx:70`) | `GrowPopup` upward out of the player bar |

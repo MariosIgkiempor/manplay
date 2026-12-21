@@ -50,6 +50,7 @@ import type { IssueIndex } from "#/lib/audit.ts";
 import { findText } from "#/lib/compare-text.ts";
 import { LIBRARY } from "#/lib/drag-session.ts";
 import { isAudioName, joinPath, parentPath, relSegments } from "#/lib/fs-path.ts";
+import { isTyping } from "#/lib/keyboard.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { SCREEN_WELL } from "#/lib/page-layout.ts";
 import { FILE_MANAGER, keyLabel, TRASH } from "#/lib/platform.ts";
@@ -113,7 +114,7 @@ function focusUnlessTyping(ev: MouseEvent<HTMLElement>) {
 	const target = ev.target as HTMLElement;
 	const inside = ev.currentTarget.contains(target);
 	// The location bar focuses its own filter field on a click; taking focus back would undo it.
-	if (inside && !(target instanceof HTMLInputElement) && !target.closest("[data-location-bar]")) {
+	if (inside && !isTyping(target) && !target.closest("[data-location-bar]")) {
 		ev.currentTarget.focus();
 	}
 }
@@ -172,8 +173,10 @@ interface PaneProps {
 	/** How both panes order their rows. */
 	sort: FileSort;
 	onSort: (sort: FileSort) => void;
-	/** Opens the keyboard shortcut sheet (`?`). */
+	/** Opens or closes the keyboard shortcut sheet (`?`). */
 	onShowShortcuts: () => void;
+	/** The shortcut sheet is open: Escape closes it first. */
+	shortcutsShown: boolean;
 }
 
 export function FilePane({
@@ -201,6 +204,7 @@ export function FilePane({
 	sort,
 	onSort,
 	onShowShortcuts,
+	shortcutsShown,
 }: PaneProps) {
 	const {
 		listing,
@@ -370,8 +374,16 @@ export function FilePane({
 			open: () => onlySelected && enter(onlySelected),
 			up: () => !atRoot && onNavigate(parentPath(path)),
 			all: () => setSel({ selected: new Set(visible), anchor: null }),
-			// Escape drops the selection first, then the filter.
-			clear: () => (selected.size > 0 ? setSel(EMPTY_SELECTION) : setQuery("")),
+			// Escape closes the shortcut sheet first, then drops the selection, then the filter.
+			clear: () => {
+				if (shortcutsShown) {
+					onShowShortcuts();
+				} else if (selected.size > 0) {
+					setSel(EMPTY_SELECTION);
+				} else {
+					setQuery("");
+				}
+			},
 			play: () => onlySelected && play(onlySelected),
 			help: onShowShortcuts,
 			newFolder: () => actions.newFolder(keyboardDest),
@@ -1084,8 +1096,7 @@ const FILE_ACTIONS: Record<FileShortcutId, Exclude<KeyAction, null>> = {
 };
 
 function keyAction(ev: KeyboardEvent, editing: boolean): KeyAction {
-	const t = ev.target;
-	if (editing || t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) {
+	if (editing || isTyping(ev.target)) {
 		return null;
 	}
 	const found = shortcutFor(ev.nativeEvent, "files");

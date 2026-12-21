@@ -26,7 +26,7 @@ import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { PhoneLink } from "#/components/phone/phone-rows.tsx";
 import { Group, Screen } from "#/components/screen.tsx";
 import { SearchField } from "#/components/search-field.tsx";
-import { TrackList } from "#/components/track-list.tsx";
+import { SongList } from "#/components/song-list.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
 import { usePlayer } from "#/context/player-context.ts";
@@ -41,7 +41,6 @@ import {
 	usbEditPlaylists,
 } from "#/lib/api.ts";
 import { foldText } from "#/lib/compare-text.ts";
-import { askConfirm } from "#/lib/confirm.ts";
 import { duration } from "#/lib/format.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
@@ -49,7 +48,7 @@ import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { freeName, moveTargets, playlistTree, usbAsTracks, within } from "#/lib/usb-library.ts";
-import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { refreshDrives } from "#/lib/use-usb.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -595,62 +594,55 @@ function DriveSongs({
 	query: string;
 	onRemove?: RemoveSongs | undefined;
 }) {
-	const touch = useTouch();
 	// Rows keep their place in the playlist, which removal goes by, even while filtered.
 	const rows = useMemo(() => all.map((track, slot) => ({ track, slot })), [all]);
 	const q = foldText(query.trim());
 	const shown = q === "" ? rows : rows.filter((r) => matches(r.track, q));
 	const slotOf = (i: number) => shown[i]?.slot ?? -1;
+	// A drive's songs are not the library's: nothing chooses, drags, paints, opens or edits them,
+	// and their menu holds only what the drive's playlist offers.
 	return (
-		<TrackList
-			tracks={shown.map((r) => r.track)}
-			targetCount={0}
-			rowKey={(_, i) => slotOf(i)}
-			rowMenu={(song, i) =>
-				onRemove
-					? [
-							{
-								label: "Remove from playlist…",
-								icon: <ListX />,
-								destructive: true,
-								onSelect: () =>
-									void askConfirm({
-										title: `Remove “${song.title}” from this playlist?`,
-										lines: ["The song stays on the drive."],
-										confirmLabel: "Remove from playlist",
-										destructive: true,
-									}).then((yes) => yes && onRemove([slotOf(i)])),
-							},
-						]
-					: []
-			}
-			renderAction={
-				// A finger holds the song for its menu instead.
-				touch || !onRemove
-					? undefined
-					: (t, i) => (
-							<Button
-								size="icon-xs"
-								variant="ghost"
-								aria-label={`Remove ${t.title} from the playlist`}
-								data-hint="Remove from playlist"
-								className="opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
-								onClick={(e) => {
-									e.stopPropagation();
-									onRemove([slotOf(i)]);
-								}}
-							>
-								<X />
-							</Button>
-						)
-			}
+		<SongList
+			songs={shown.map((r) => r.track)}
+			keyOf={(_, i) => String(slotOf(i))}
 			empty={
 				<EmptyState
 					kind={all.length === 0 ? "empty" : "search"}
 					title={all.length === 0 ? "No songs" : "No songs match"}
 				/>
 			}
-		/>
+		>
+			{onRemove && (
+				<SongList.Remove
+					from="playlist"
+					icon={<ListX />}
+					onRemove={(_, at) => onRemove(at.map(slotOf))}
+					ask={([song]) => ({
+						title: `Remove “${song?.title ?? ""}” from this playlist?`,
+						lines: ["The song stays on the drive."],
+						confirmLabel: "Remove from playlist",
+						destructive: true,
+					})}
+					button={(song, i) => (
+						<Button
+							size="icon-xs"
+							variant="ghost"
+							aria-label={`Remove ${song.title} from the playlist`}
+							data-hint="Remove from playlist"
+							className="opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+							onClick={(e) => {
+								e.stopPropagation();
+								onRemove([slotOf(i)]);
+							}}
+						>
+							<X />
+						</Button>
+					)}
+				/>
+			)}
+			<SongList.Pages />
+			<SongList.Rows />
+		</SongList>
 	);
 }
 

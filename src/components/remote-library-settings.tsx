@@ -1,7 +1,8 @@
-import { KeyFormatPicker, ReplaceEditsSwitch } from "#/components/analysis-settings.tsx";
+import { HandEditsRow, KeyNotationRow } from "#/components/analysis-settings.tsx";
 import { DeviceNameRow, LibraryNameRow } from "#/components/device-settings.tsx";
 import { ScopeSwitch } from "#/components/item-sharing.tsx";
 import { JellyfinSection } from "#/components/jellyfin-section.tsx";
+import { LibraryWideGroup } from "#/components/library-wide.tsx";
 import { OnDeviceSettings } from "#/components/on-device-settings.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { FolderSettings } from "#/components/place-settings.tsx";
@@ -12,13 +13,12 @@ import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
 import type { SyncTarget } from "#/lib/api.ts";
+import { countOf } from "#/lib/format.ts";
 import {
-	useAnalysisSettings,
 	useDefaultScope,
 	useDevice,
 	useLibrarySyncStatus,
 	useRemoveUnavailableStreamedSongs,
-	useSetAnalysisSettings,
 	useSetLibraryAuto,
 	useStreamedSongs,
 	useSyncIgnore,
@@ -39,33 +39,6 @@ function DefaultScope() {
 				onChange={(next) => save.mutate(next)}
 			/>
 		</FieldRow>
-	);
-}
-
-/**
- * Key notation and hand edits: the same settings as under BPM & key, where they are the library's
- * too. A phone has room for each in one place only, and hand edits are asked about where songs are
- * analysed.
- */
-function AnalysisRows() {
-	const phone = usePhoneLayout();
-	const settings = useAnalysisSettings().data;
-	const setSettings = useSetAnalysisSettings();
-	return (
-		<>
-			<FieldRow label="Key notation in files" align="center">
-				{settings && (
-					<KeyFormatPicker settings={settings} onChange={(next) => setSettings.mutate(next)} />
-				)}
-			</FieldRow>
-			{!phone && (
-				<FieldRow label="Re-analysis replaces hand edits" align="center">
-					{settings && (
-						<ReplaceEditsSwitch settings={settings} onChange={(next) => setSettings.mutate(next)} />
-					)}
-				</FieldRow>
-			)}
-		</>
 	);
 }
 
@@ -143,13 +116,15 @@ export function RemoteSettings({
 	const { songs } = useDevice();
 	return (
 		<>
-			<Group title={`For everyone in ${name}`}>
+			<LibraryWideGroup library={name}>
 				<LibraryNameRow />
 				<DefaultScope />
-				<AnalysisRows />
+				{/* As under BPM & key; a phone asks about hand edits only where songs are analysed. */}
+				<KeyNotationRow />
+				{!phone && <HandEditsRow />}
 				{/* Ignored in the review of song files, which a device without any never has. */}
 				{target && songs === "folder" && <IgnoredFiles targetId={target.id} />}
-			</Group>
+			</LibraryWideGroup>
 			{/* On a phone these are under Settings, This device. */}
 			{!phone && (
 				<Group title="This device">
@@ -188,7 +163,7 @@ export function UnavailableSongs() {
 		<Group>
 			<FieldRow
 				label="Songs that cannot play"
-				description={`${count === 1 ? "1 song" : `${count.toLocaleString()} songs`} from a Remote Library this device left. Join it again to play them.`}
+				description={`${countOf(count, "song")} from a Remote Library this device left. Join it again to play them.`}
 				align="center"
 			>
 				<div className="space-y-1">
