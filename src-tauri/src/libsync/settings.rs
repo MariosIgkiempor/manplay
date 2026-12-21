@@ -1,7 +1,8 @@
 //! Settings that belong to the library rather than to the device: the key notation written into
 //! file tags, whether re-analysis replaces hand edits, the scope new tags and playlists start
-//! with, and the files ignored on the Remote Library. (The library's name is the fifth; it lives
-//! in `library.json`, see `membership::rename`.)
+//! with, the files ignored on the Remote Library, the templates smart playlists can be named
+//! after, and whether exported names put tags' emoji in place of their words. (The library's
+//! name is one more; it lives in `library.json`, see `membership::rename`.)
 //!
 //! Inside a shared library each one is a register of the `library_setting` entity in the op log,
 //! so every member reads the same value and the newest edit wins. Outside one, each device keeps
@@ -22,6 +23,7 @@ use super::state;
 use super::write::{self, Field};
 use crate::db;
 use crate::error::Error;
+use crate::smart_name::NameTemplate;
 use crate::sync_ignore::{IgnoreList, IgnoreRule, IgnoreScope, Ignores, RemotePath};
 
 /// The entity of a library setting in the op log. Its id is the setting's name.
@@ -36,6 +38,10 @@ const IGNORED_PREFIX: &str = "ignored/";
 const SETTING_ANALYSIS: &str = "analysis";
 /// Where this device keeps its own default scope (`shared` or `local`).
 const SETTING_DEFAULT_SCOPE: &str = "default_scope";
+/// Where this device keeps its own name templates, as JSON (tags by uid).
+const SETTING_NAME_TEMPLATES: &str = "name_templates";
+/// Where this device keeps its own choice of emoji in exported names (`1` or `0`).
+const SETTING_EXPORT_EMOJI: &str = "export_emoji";
 
 /// Key notation in file tags: `musical` (`Am`) or `camelot` (`8A`).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -106,10 +112,18 @@ pub enum Scalar {
     KeyFormat,
     ReplaceEdits,
     DefaultScope,
+    NameTemplates,
+    ExportEmoji,
 }
 
 impl Scalar {
-    pub const ALL: [Self; 3] = [Self::KeyFormat, Self::ReplaceEdits, Self::DefaultScope];
+    pub const ALL: [Self; 5] = [
+        Self::KeyFormat,
+        Self::ReplaceEdits,
+        Self::DefaultScope,
+        Self::NameTemplates,
+        Self::ExportEmoji,
+    ];
 
     /// Its id in the op log.
     fn id(self) -> &'static str {
@@ -117,6 +131,8 @@ impl Scalar {
             Self::KeyFormat => "key_format",
             Self::ReplaceEdits => "replace_edits",
             Self::DefaultScope => "default_scope",
+            Self::NameTemplates => "name_templates",
+            Self::ExportEmoji => "export_emoji",
         }
     }
 
@@ -130,6 +146,8 @@ impl Scalar {
             Self::KeyFormat => "Key notation",
             Self::ReplaceEdits => "Re-analysis replaces hand edits",
             Self::DefaultScope => "New tags and playlists",
+            Self::NameTemplates => "Name templates",
+            Self::ExportEmoji => "Emoji icons in exported names",
         }
     }
 }
@@ -140,6 +158,10 @@ pub enum LibrarySetting {
     KeyFormat(KeyFormat),
     ReplaceEdits(bool),
     DefaultScope(ItemScope),
+    /// The templates smart playlists can be named after, their slots' tags by uid.
+    NameTemplates(Vec<NameTemplate>),
+    /// Exported names put a tag's emoji in place of its words.
+    ExportEmoji(bool),
     /// A path on the Remote Library left out of its review (`true`), or no longer (`false`).
     Ignored(IgnoreRule, bool),
 }
@@ -186,6 +208,8 @@ impl LibrarySetting {
             Self::KeyFormat(_) => (Scalar::KeyFormat.id().to_owned(), F_VALUE),
             Self::ReplaceEdits(_) => (Scalar::ReplaceEdits.id().to_owned(), F_VALUE),
             Self::DefaultScope(_) => (Scalar::DefaultScope.id().to_owned(), F_VALUE),
+            Self::NameTemplates(_) => (Scalar::NameTemplates.id().to_owned(), F_VALUE),
+            Self::ExportEmoji(_) => (Scalar::ExportEmoji.id().to_owned(), F_VALUE),
             Self::Ignored(rule, _) => (ignored_id(rule), F_PRESENT),
         }
     }
@@ -193,8 +217,9 @@ impl LibrarySetting {
     fn json(&self) -> Value {
         match self {
             Self::KeyFormat(f) => json!(f),
-            Self::ReplaceEdits(on) | Self::Ignored(_, on) => json!(on),
+            Self::ReplaceEdits(on) | Self::ExportEmoji(on) | Self::Ignored(_, on) => json!(on),
             Self::DefaultScope(s) => json!(s.as_str()),
+            Self::NameTemplates(list) => json!(list),
         }
     }
 
@@ -228,6 +253,10 @@ impl LibrarySetting {
                 .as_str()
                 .and_then(ItemScope::parse)
                 .map(Self::DefaultScope),
+            (Some(Scalar::NameTemplates), F_VALUE) => serde_json::from_value(value.clone())
+                .ok()
+                .map(Self::NameTemplates),
+            (Some(Scalar::ExportEmoji), F_VALUE) => value.as_bool().map(Self::ExportEmoji),
             (None, F_PRESENT) => rule_of_id(id)
                 .zip(value.as_bool())
                 .map(|(rule, on)| Self::Ignored(rule, on)),
@@ -240,8 +269,15 @@ impl LibrarySetting {
     fn value_words(&self) -> String {
         match self {
             Self::KeyFormat(f) => f.words().to_owned(),
-            Self::ReplaceEdits(on) => if *on { "On" } else { "Off" }.to_owned(),
+            Self::ReplaceEdits(on) | Self::ExportEmoji(on) => {
+                if *on { "On" } else { "Off" }.to_owned()
+            }
             Self::DefaultScope(s) => s.words().to_owned(),
+            Self::NameTemplates(list) => match list.as_slice() {
+                [] => "None".to_owned(),
+                [one] => String::from(one.name.clone()),
+                many => format!("{} templates", many.len()),
+            },
             Self::Ignored(..) => String::new(),
         }
     }
@@ -335,6 +371,14 @@ fn own_value(conn: &Connection, scalar: Scalar) -> Result<LibrarySetting, Error>
                 .and_then(ItemScope::parse)
                 .unwrap_or_default(),
         ),
+        Scalar::NameTemplates => LibrarySetting::NameTemplates(
+            db::get_setting(conn, SETTING_NAME_TEMPLATES)?
+                .and_then(|raw| serde_json::from_str(&raw).ok())
+                .unwrap_or_default(),
+        ),
+        Scalar::ExportEmoji => LibrarySetting::ExportEmoji(
+            db::get_setting(conn, SETTING_EXPORT_EMOJI)?.as_deref() == Some("1"),
+        ),
     })
 }
 
@@ -365,6 +409,22 @@ pub fn default_scope(conn: &Connection) -> Result<ItemScope, Error> {
     match current(conn, Scalar::DefaultScope)? {
         LibrarySetting::DefaultScope(s) => Ok(s),
         _ => Ok(ItemScope::default()),
+    }
+}
+
+/// The templates smart playlists can be named after, their slots' tags by uid.
+pub fn name_templates(conn: &Connection) -> Result<Vec<NameTemplate>, Error> {
+    match current(conn, Scalar::NameTemplates)? {
+        LibrarySetting::NameTemplates(list) => Ok(list),
+        _ => Ok(Vec::new()),
+    }
+}
+
+/// Whether exported names put a tag's emoji in place of its words.
+pub fn export_emoji(conn: &Connection) -> Result<bool, Error> {
+    match current(conn, Scalar::ExportEmoji)? {
+        LibrarySetting::ExportEmoji(on) => Ok(on),
+        _ => Ok(false),
     }
 }
 
@@ -439,6 +499,13 @@ fn set_own(conn: &Connection, setting: &LibrarySetting) -> Result<(), Error> {
         LibrarySetting::DefaultScope(s) => {
             db::set_setting(conn, SETTING_DEFAULT_SCOPE, Some(s.as_str()))
         }
+        LibrarySetting::NameTemplates(list) => {
+            let raw = serde_json::to_string(list).map_err(|e| Error::Msg(e.to_string()))?;
+            db::set_setting(conn, SETTING_NAME_TEMPLATES, Some(&raw))
+        }
+        LibrarySetting::ExportEmoji(on) => {
+            db::set_setting(conn, SETTING_EXPORT_EMOJI, Some(if *on { "1" } else { "0" }))
+        }
         // Ignored paths are per destination: see `ignore`.
         LibrarySetting::Ignored(..) => Ok(()),
     }
@@ -451,6 +518,8 @@ pub fn set(conn: &Connection, setting: &LibrarySetting) -> Result<(), Error> {
         LibrarySetting::KeyFormat(_) => Scalar::KeyFormat,
         LibrarySetting::ReplaceEdits(_) => Scalar::ReplaceEdits,
         LibrarySetting::DefaultScope(_) => Scalar::DefaultScope,
+        LibrarySetting::NameTemplates(_) => Scalar::NameTemplates,
+        LibrarySetting::ExportEmoji(_) => Scalar::ExportEmoji,
         LibrarySetting::Ignored(..) => {
             return Err(Error::Msg("Ignored paths are set per folder.".into()));
         }

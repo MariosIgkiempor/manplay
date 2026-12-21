@@ -315,7 +315,7 @@ pub(crate) fn rules_to_stored(
 /// Stored rules turned into tag names for the editor and for working out songs. A uid this
 /// device has no tag for (a tag that is local to another device, or was deleted) comes back as
 /// `?<uid>`, which matches no song and is saved back as the same uid.
-fn rules_from_stored(
+pub(crate) fn rules_from_stored(
     conn: &Connection,
     rules: &crate::smart::Rules,
 ) -> Result<crate::smart::Rules, Error> {
@@ -343,27 +343,57 @@ pub(crate) fn rules_json(rules: &crate::smart::Rules) -> Result<serde_json::Valu
     serde_json::to_value(rules).map_err(|e| Error::Msg(e.to_string()))
 }
 
-/// Every smart playlist, by name.
+/// Every smart playlist, by its stored name, with its name as its naming makes it now. A held
+/// playlist (its name clashes with a shared one) goes by its held name until that is settled.
 pub fn smart_playlists(conn: &Connection) -> Result<Vec<crate::smart::SmartPlaylist>, Error> {
-    let mut stmt =
-        conn.prepare("SELECT id, name, rules FROM smart_playlists ORDER BY name COLLATE NOCASE")?;
+    use crate::smart_name::{self, NamePart, Naming};
+    let mut stmt = conn.prepare(
+        "SELECT id, uid, scope, name, rules, naming,
+             EXISTS (SELECT 1 FROM clashes c WHERE c.kind = 'smart_playlist' AND c.held = uid)
+         FROM smart_playlists ORDER BY name COLLATE NOCASE",
+    )?;
     let rows = stmt
         .query_map([], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
-                r.get::<_, String>(1)?,
+                r.get::<_, Option<String>>(1)?.unwrap_or_default(),
                 r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, Option<String>>(5)?,
+                r.get::<_, bool>(6)?,
             ))
         })?
         .collect::<Result<Vec<_>, _>>()?;
     drop(stmt);
+    let templates = smart_name::templates(conn)?;
     let mut out = Vec::new();
-    for (id, name, rules) in rows {
+    for (id, uid, scope, name, rules, naming, held) in rows {
         let stored: crate::smart::Rules = serde_json::from_str(&rules).unwrap_or_default();
+        let rules = rules_from_stored(conn, &stored)?;
+        let renamed_since = scope == "shared" && smart_name::renamed_since(conn, &uid)?;
+        let naming = smart_name::effective(
+            Naming::from_column(naming.as_deref()),
+            renamed_since,
+            &name,
+            &rules,
+            &templates,
+        );
+        let made = if held {
+            None
+        } else {
+            smart_name::name_parts(&rules, &naming, &templates)
+        };
+        let (name, name_parts) = match made {
+            Some(parts) => (smart_name::text_of(&parts), parts),
+            None => (name.clone(), vec![NamePart::Text { text: name }]),
+        };
         out.push(crate::smart::SmartPlaylist {
             id,
             name,
-            rules: rules_from_stored(conn, &stored)?,
+            rules,
+            naming,
+            name_parts,
         });
     }
     Ok(out)
@@ -421,16 +451,21 @@ pub fn smart_export_name(
     Ok(crate::labels::ExportName::from_column(stored.flatten()))
 }
 
-/// Adds a smart playlist (`id` 0) or changes one; returns it as stored. Shared ones also write
-/// their ops.
+/// Adds a smart playlist (`id` 0) or changes one; returns it as the app lists it. Its name is
+/// the one its naming makes, unless the naming is by hand. Shared ones also write their ops.
 pub fn save_smart_playlist(
     conn: &Connection,
-    playlist: &crate::smart::SmartPlaylist,
+    playlist: &crate::smart::SmartSave,
 ) -> Result<crate::smart::SmartPlaylist, Error> {
+    use crate::smart_name;
     let tx = conn.unchecked_transaction()?;
     let stored = rules_to_stored(&tx, &playlist.rules)?;
     let value = rules_json(&stored)?;
     let rules = value.to_string();
+    let templates = smart_name::templates(&tx)?;
+    let name = smart_name::name_parts(&playlist.rules, &playlist.naming, &templates)
+        .map_or_else(|| playlist.name.clone(), |parts| smart_name::text_of(&parts));
+    let naming = playlist.naming.to_column()?;
     let mut ops = crate::libsync::Batch::new(&tx)?;
     let id = if playlist.id == 0 {
         let uid = crate::libsync::new_uid();
@@ -439,40 +474,53 @@ pub fn save_smart_playlist(
             crate::libsync::share::refuse_local_tags(&tx, &stored)?;
         }
         tx.execute(
-            "INSERT INTO smart_playlists (name, rules, uid, scope) VALUES (?1, ?2, ?3, ?4)",
-            params![playlist.name, rules, uid, scope],
+            "INSERT INTO smart_playlists (name, rules, uid, scope, naming)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![name, rules, uid, scope, naming],
         )?;
         if scope == "shared" {
-            ops.smart_playlist(&uid, &playlist.name, &value);
+            ops.smart_playlist_rules(&uid, &value);
+            smart_name::stamp_name(&mut ops, &uid, &name, &playlist.naming)?;
         }
         tx.last_insert_rowid()
     } else {
-        let old: Option<(String, String, String, String)> = tx
+        let old: Option<(String, String, String, String, Option<String>)> = tx
             .query_row(
-                "SELECT uid, scope, name, rules FROM smart_playlists WHERE id = ?1",
+                "SELECT uid, scope, name, rules, naming FROM smart_playlists WHERE id = ?1",
                 params![playlist.id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             )
             .optional()?;
-        let Some((uid, scope, old_name, old_rules)) = old else {
+        let Some((uid, scope, old_name, old_rules, old_naming)) = old else {
             return Err(Error::Msg("That smart playlist no longer exists.".into()));
         };
         if scope == "shared" {
             crate::libsync::share::refuse_local_tags(&tx, &stored)?;
         }
         tx.execute(
-            "UPDATE smart_playlists SET name = ?2, rules = ?3 WHERE id = ?1",
-            params![playlist.id, playlist.name, rules],
+            "UPDATE smart_playlists SET name = ?2, rules = ?3, naming = ?4 WHERE id = ?1",
+            params![playlist.id, name, rules, naming],
         )?;
         if scope == "shared" {
-            if old_name != playlist.name {
-                ops.smart_playlist(&uid, &playlist.name, &value);
-            } else if serde_json::from_str::<serde_json::Value>(&old_rules)
+            if serde_json::from_str::<serde_json::Value>(&old_rules)
                 .ok()
                 .as_ref()
                 != Some(&value)
             {
                 ops.smart_playlist_rules(&uid, &value);
+            }
+            if old_name != name {
+                smart_name::stamp_name(&mut ops, &uid, &name, &playlist.naming)?;
+            } else if smart_name::Naming::from_column(old_naming.as_deref())
+                .as_ref()
+                != Some(&playlist.naming)
+            {
+                ops.label(
+                    crate::libsync::apply::SMARTS.entity,
+                    &uid,
+                    crate::libsync::ops::F_NAMING,
+                    playlist.naming.to_value()?,
+                );
             }
         }
         playlist.id
@@ -480,10 +528,10 @@ pub fn save_smart_playlist(
     ops.commit(&tx)?;
     crate::libsync::clashes::refresh(&tx)?;
     tx.commit()?;
-    Ok(crate::smart::SmartPlaylist {
-        id,
-        ..playlist.clone()
-    })
+    smart_playlists(conn)?
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or_else(|| Error::Msg("That smart playlist no longer exists.".into()))
 }
 
 pub fn delete_smart_playlist(conn: &Connection, id: i64) -> Result<(), Error> {
@@ -600,7 +648,8 @@ impl std::fmt::Display for SchemaVersion {
 /// 8: every destination has a role (`sync_targets.role`) in place of `libsync`.
 /// 9: a destination can be without a role until one is chosen, and Backups keep their files
 /// (`backup_files`) and how they stand (`backup_state`).
-pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(9);
+/// 10: a smart playlist says how it is named (`smart_playlists.naming`, `smart_name.rs`).
+pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(10);
 
 /// Where a song's audio is for this device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, serde::Deserialize)]
@@ -713,7 +762,30 @@ const MIGRATIONS: &[Migration] = &[
         to: SchemaVersion(9),
         run: add_backups,
     },
+    Migration {
+        to: SchemaVersion(10),
+        run: add_smart_naming,
+    },
 ];
+
+/// Says how each smart playlist is named: generated when its name is the one its rules generate,
+/// else by hand (`smart_name::infer`), as the name was chosen before.
+fn add_smart_naming(conn: &Connection) -> Result<(), Error> {
+    conn.execute_batch("ALTER TABLE smart_playlists ADD COLUMN naming TEXT;")?;
+    let rows: Vec<(i64, String, String)> = conn
+        .prepare("SELECT id, name, rules FROM smart_playlists")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<Result<_, _>>()?;
+    for (id, name, rules) in rows {
+        let stored: crate::smart::Rules = serde_json::from_str(&rules).unwrap_or_default();
+        let naming = crate::smart_name::infer(&name, &rules_from_stored(conn, &stored)?);
+        conn.execute(
+            "UPDATE smart_playlists SET naming = ?2 WHERE id = ?1",
+            params![id, naming.to_column()?],
+        )?;
+    }
+    Ok(())
+}
 
 /// Lets a destination be without a role (`role` NULL) until the user chooses one, and adds the
 /// tables a Backup keeps (`backup.rs`). Every destination keeps its role: the ones that were
@@ -2254,6 +2326,7 @@ pub fn migrate_tags(conn: &mut Connection, from: &[String], to: Option<&str>) ->
         }
     }
     restore_tag_parents(&tx, &mut ops)?;
+    crate::smart_name::refresh_stored_names(&tx, &mut ops)?;
     ops.commit(&tx)?;
     crate::libsync::clashes::refresh(&tx)?;
     tx.commit()?;
@@ -3884,9 +3957,10 @@ pub struct ExportTrack {
 pub struct ExportPlaylist {
     /// The playlist's or smart playlist's id; `None` for playlists made from a tag.
     pub id: Option<i64>,
+    /// Its own name: a tag's path, which names it for the exports.
     pub name: String,
-    /// The name it is exported as, when not its own.
-    pub export_name: Option<crate::labels::ExportName>,
+    /// The name it goes by where it is exported (`labels::ExportNames`).
+    pub exported_as: String,
     pub track_ids: Vec<i64>,
 }
 
@@ -3946,8 +4020,11 @@ pub fn export_data(conn: &Connection) -> Result<(Vec<ExportTrack>, Vec<ExportPla
             .collect::<Result<Vec<_>, _>>()?;
         playlists.push(ExportPlaylist {
             id: Some(id),
+            exported_as: crate::labels::ExportNames::playlist(
+                crate::labels::ExportName::from_column(export_name).as_ref(),
+                &name,
+            ),
             name,
-            export_name: crate::labels::ExportName::from_column(export_name),
             track_ids,
         });
     }
@@ -3974,6 +4051,7 @@ pub fn export_tag_playlists(
          JOIN tracks t ON t.id = tt.track_id AND t.missing_since IS NULL
          WHERE tt.tag_id = ?1 ORDER BY t.artist, t.album, t.path",
     )?;
+    let names = crate::labels::ExportNames::load(conn)?;
     let mut out = Vec::new();
     for wanted in &selection.tags {
         let found = head
@@ -4002,8 +4080,11 @@ pub fn export_tag_playlists(
             .collect::<Result<Vec<_>, _>>()?;
         out.push(ExportPlaylist {
             id: None,
+            exported_as: names.tag(
+                crate::labels::ExportName::from_column(export_name).as_ref(),
+                &name,
+            ),
             name,
-            export_name: crate::labels::ExportName::from_column(export_name),
             track_ids,
         });
     }
@@ -4814,6 +4895,51 @@ mod tests {
             at = step.to;
         }
         assert_eq!(at, SCHEMA_VERSION, "the last step reaches SCHEMA_VERSION");
+    }
+
+    /// Layout 10 says how each smart playlist from before is named: generated when its name is
+    /// the one its rules generate, else by hand.
+    #[test]
+    fn smart_playlists_from_before_naming_keep_the_name_they_had() {
+        let mut conn = open(Path::new(":memory:")).expect("db");
+        create_tag(&mut conn, "Genre/House", None).expect("tag");
+        let house = rules_to_stored(
+            &conn,
+            &crate::smart::Rules::tagged(crate::smart::Of::All, &["Genre/House"]),
+        )
+        .and_then(|r| rules_json(&r))
+        .expect("rules")
+        .to_string();
+        conn.execute_batch("ALTER TABLE smart_playlists DROP COLUMN naming;")
+            .expect("layout 9");
+        conn.pragma_update(None, "user_version", 9)
+            .expect("version");
+        let generated = r#"{"kind":"generated","icons":false}"#;
+        let by_hand = r#"{"kind":"byHand"}"#;
+        let cases = [
+            ("House", house.as_str(), generated),
+            ("Deep cuts", house.as_str(), by_hand),
+            ("New smart playlist", "{}", generated),
+            ("Everything", "{}", by_hand),
+        ];
+        for (name, rules, _) in cases {
+            conn.execute(
+                "INSERT INTO smart_playlists (name, rules, uid) VALUES (?1, ?2, ?1)",
+                params![name, rules],
+            )
+            .expect("row");
+        }
+        migrate(&mut conn, MIGRATIONS, None).expect("migrate");
+        for (name, _, want) in cases {
+            let naming: String = conn
+                .query_row(
+                    "SELECT naming FROM smart_playlists WHERE name = ?1",
+                    params![name],
+                    |r| r.get(0),
+                )
+                .expect("naming");
+            assert_eq!(naming, want, "{name}");
+        }
     }
 
     #[test]

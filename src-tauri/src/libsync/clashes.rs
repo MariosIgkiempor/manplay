@@ -345,11 +345,23 @@ fn rename(conn: &Connection, c: &Loaded, row: &Row, new_name: Option<&str>) -> R
         {
             return Err(Error::Msg(format!("“{target}” already exists here.")));
         }
+        // A smart playlist renamed here is named by hand from now on.
+        if c.kind.table == "smart_playlists" {
+            conn.execute(
+                "UPDATE smart_playlists SET naming = ?2 WHERE id = ?1",
+                params![id, crate::smart_name::Naming::ByHand.to_column()?],
+            )?;
+        }
         if shared {
             match c.kind.table {
                 "tags" => ops.tag(uid, &target),
                 "playlists" => ops.playlist(uid, &target),
-                _ => ops.smart_playlist_name(uid, &target),
+                _ => crate::smart_name::stamp_name(
+                    &mut ops,
+                    uid,
+                    &target,
+                    &crate::smart_name::Naming::ByHand,
+                )?,
             }
             shared_uids.push(uid.clone());
         } else {

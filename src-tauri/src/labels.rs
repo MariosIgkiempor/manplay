@@ -1,10 +1,14 @@
 //! What a tag, playlist or smart playlist carries besides its name: a tag's icon, shown in place
 //! of its name around the app; whether a tag's subtags are one-of (a song takes one of them at a
-//! time); and the name an item is exported as onto drives and servers.
+//! time); the name an item is exported as onto drives and servers; and how a smart playlist is
+//! named (`smart_name.rs`).
 //!
-//! All are shared like the name (`icon`, `one_of` and `export_name` fields of the item's ops) and
-//! kept in the item's row (columns of the same names). Older builds store the fields and ignore
-//! them: they show no icon and let a song take several one-of subtags.
+//! All are shared like the name (`icon`, `one_of`, `export_name` and `naming` fields of the item's
+//! ops) and kept in the item's row (columns of the same names). Older builds store the fields and
+//! ignore them: they show no icon, let a song take several one-of subtags and go by a smart
+//! playlist's stored name.
+//!
+//! The name a list goes by where it is exported is worked out here too ([`ExportNames`]).
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -12,9 +16,10 @@ use serde_json::Value;
 
 use crate::error::Error;
 use crate::libsync::Batch;
-use crate::libsync::apply::{Kind, TAGS};
-use crate::libsync::ops::{F_EXPORT_NAME, F_ICON, F_ONE_OF};
+use crate::libsync::apply::{Kind, SMARTS, TAGS};
+use crate::libsync::ops::{F_EXPORT_NAME, F_ICON, F_NAMING, F_ONE_OF};
 use crate::libsync::state;
+use crate::smart_name::{NamePart, Naming};
 
 const SYMBOL_MAX_LEN: usize = 40;
 const EMOJI_MAX_CHARS: usize = 16;
@@ -239,8 +244,16 @@ pub fn set_export_name(
     Ok(())
 }
 
-/// An item's icon and one-of switch (tags only), and export name.
-type Labels = (Option<TagIcon>, bool, Option<ExportName>);
+/// What an item carries besides its name, as its row has it.
+struct Labels {
+    /// Tags only.
+    icon: Option<TagIcon>,
+    /// Tags only.
+    one_of: bool,
+    export_name: Option<ExportName>,
+    /// Smart playlists only.
+    naming: Option<Naming>,
+}
 
 /// An item's labels as its row has them; `None` when this device has no row for it.
 fn row_labels(conn: &Connection, kind: Kind, uid: &str) -> Result<Option<Labels>, Error> {
@@ -249,10 +262,15 @@ fn row_labels(conn: &Connection, kind: Kind, uid: &str) -> Result<Option<Labels>
     } else {
         "NULL, 0"
     };
+    let naming_column = if kind.table == SMARTS.table {
+        "naming"
+    } else {
+        "NULL"
+    };
     Ok(conn
         .query_row(
             &format!(
-                "SELECT {tag_columns}, export_name FROM {} WHERE uid = ?1",
+                "SELECT {tag_columns}, export_name, {naming_column} FROM {} WHERE uid = ?1",
                 kind.table
             ),
             params![uid],
@@ -261,21 +279,22 @@ fn row_labels(conn: &Connection, kind: Kind, uid: &str) -> Result<Option<Labels>
                     r.get::<_, Option<String>>(0)?,
                     r.get::<_, bool>(1)?,
                     r.get::<_, Option<String>>(2)?,
+                    r.get::<_, Option<String>>(3)?,
                 ))
             },
         )
         .optional()?
-        .map(|(icon, one_of, export_name)| {
-            (
-                TagIcon::from_column(icon.as_deref()),
-                one_of,
-                ExportName::from_column(export_name),
-            )
+        .map(|(icon, one_of, export_name, naming)| Labels {
+            icon: TagIcon::from_column(icon.as_deref()),
+            one_of,
+            export_name: ExportName::from_column(export_name),
+            naming: Naming::from_column(naming.as_deref()),
         }))
 }
 
-/// Ops for the icon, one-of switch and export name a local item has, as it becomes shared. With `only_new`,
-/// fields the registers already hold with the same value are left out (seeding a library).
+/// Ops for the icon, one-of switch, export name and naming a local item has, as it becomes
+/// shared. With `only_new`, fields the registers already hold with the same value are left out
+/// (seeding a library). Run it after the item's name op: a smart playlist's naming goes after it.
 pub fn publish(
     conn: &Connection,
     kind: Kind,
@@ -283,16 +302,25 @@ pub fn publish(
     only_new: bool,
     ops: &mut Batch,
 ) -> Result<(), Error> {
-    let Some((icon, one_of, export_name)) = row_labels(conn, kind, uid)? else {
+    let Some(labels) = row_labels(conn, kind, uid)? else {
         return Ok(());
     };
     let mut wanted = vec![(
         F_EXPORT_NAME,
-        export_name.map(|n| export_name_value(Some(&n))),
+        labels.export_name.map(|n| export_name_value(Some(&n))),
     )];
     if kind.table == TAGS.table {
-        wanted.push((F_ICON, icon.as_ref().map(TagIcon::to_value).transpose()?));
-        wanted.push((F_ONE_OF, one_of.then(|| one_of_value(true))));
+        wanted.push((
+            F_ICON,
+            labels.icon.as_ref().map(TagIcon::to_value).transpose()?,
+        ));
+        wanted.push((F_ONE_OF, labels.one_of.then(|| one_of_value(true))));
+    }
+    if kind.table == SMARTS.table {
+        wanted.push((
+            F_NAMING,
+            labels.naming.as_ref().map(Naming::to_value).transpose()?,
+        ));
     }
     for (field, value) in wanted {
         let Some(value) = value else { continue };
@@ -304,8 +332,8 @@ pub fn publish(
     Ok(())
 }
 
-/// Brings a shared item's icon, one-of switch and export name in line with its registers. A local item, and
-/// one this device has no row for, is left alone.
+/// Brings a shared item's icon, one-of switch, export name and naming in line with its
+/// registers. A local item, and one this device has no row for, is left alone.
 pub fn materialize(conn: &Connection, kind: Kind, uid: &str) -> Result<(), Error> {
     let export_name = state::get_str(conn, kind.entity, uid, F_EXPORT_NAME)?
         .and_then(|n| ExportName::try_from(n).ok());
@@ -335,15 +363,102 @@ pub fn materialize(conn: &Connection, kind: Kind, uid: &str) -> Result<(), Error
             params![uid, one_of],
         )?;
     }
+    if kind.table == SMARTS.table {
+        // No naming register (the playlist came from a build without naming): the column is
+        // empty, and the naming is inferred from the name when read.
+        let naming = state::get(conn, kind.entity, uid, F_NAMING)?
+            .and_then(|v| serde_json::from_value::<Naming>(v).ok())
+            .map(|n| n.to_column())
+            .transpose()?;
+        conn.execute(
+            "UPDATE smart_playlists SET naming = ?2 WHERE uid = ?1 AND scope = 'shared'",
+            params![uid, naming],
+        )?;
+    }
     Ok(())
 }
 
-/// The name an exported list goes by: its export name when it has one, else `own`.
-pub fn exported_as(export_name: Option<&ExportName>, own: impl FnOnce() -> String) -> String {
-    export_name.map_or_else(own, |n| n.as_str().to_owned())
+/// How exported lists are named, for every writer (USB formats, rekordbox, Jellyfin): an item's
+/// export name when it has one, else its own name in words. With the library's "Emoji icons in
+/// exported names" on, a tag that has an emoji icon goes by the emoji in place of its words; a
+/// drawn symbol cannot be written to a drive, so it always stays words.
+pub struct ExportNames {
+    /// Each tag's emoji by its path lowercased; empty while emoji are off.
+    emoji: std::collections::HashMap<String, String>,
+}
+
+impl ExportNames {
+    pub fn load(conn: &Connection) -> Result<Self, Error> {
+        let mut emoji = std::collections::HashMap::new();
+        if crate::libsync::settings::export_emoji(conn)? {
+            let rows: Vec<(String, Option<String>)> = conn
+                .prepare("SELECT name, icon FROM tags WHERE icon IS NOT NULL")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<Result<_, _>>()?;
+            for (path, icon) in rows {
+                if let Some(TagIcon::Emoji { emoji: e }) = TagIcon::from_column(icon.as_deref()) {
+                    emoji.insert(path.to_lowercase(), String::from(e));
+                }
+            }
+        }
+        Ok(Self { emoji })
+    }
+
+    /// The words, or with emoji on the emoji, of the tag at `path`.
+    fn tag_words<'a>(&'a self, path: &str, words: &'a str) -> &'a str {
+        self.emoji
+            .get(&path.to_lowercase())
+            .map_or(words, String::as_str)
+    }
+
+    /// A library playlist: it has no tags in its name, so emoji never apply.
+    pub fn playlist(export_name: Option<&ExportName>, own: &str) -> String {
+        export_name.map_or_else(|| own.to_owned(), |n| n.as_str().to_owned())
+    }
+
+    /// A tag's playlist: its path with every level in words, `Genre › House`.
+    pub fn tag(&self, export_name: Option<&ExportName>, path: &str) -> String {
+        if let Some(n) = export_name {
+            return n.as_str().to_owned();
+        }
+        let mut levels = Vec::new();
+        let mut at = String::new();
+        for level in path.split('/') {
+            if !at.is_empty() {
+                at.push('/');
+            }
+            at.push_str(level);
+            levels.push(self.tag_words(&at, level).to_owned());
+        }
+        levels.join(" › ")
+    }
+
+    /// A smart playlist: its name as text, with the emoji of its tags in place of their words when
+    /// its name shows icons.
+    pub fn smart(
+        &self,
+        export_name: Option<&ExportName>,
+        playlist: &crate::smart::SmartPlaylist,
+    ) -> String {
+        if let Some(n) = export_name {
+            return n.as_str().to_owned();
+        }
+        if !playlist.naming.icons() {
+            return playlist.name.clone();
+        }
+        playlist
+            .name_parts
+            .iter()
+            .map(|p| match p {
+                NamePart::Tag { tag, label } => self.tag_words(tag, label),
+                NamePart::Text { text } => text.as_str(),
+            })
+            .collect()
+    }
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)] // tests: panicking is the failure mode
 mod tests {
     use super::*;
 
@@ -432,5 +547,68 @@ mod tests {
             assert_eq!(TagIcon::from_column(Some(text)).is_some(), ok, "{text}");
         }
         assert_eq!(TagIcon::from_column(None), None);
+    }
+
+    #[test]
+    fn exported_names_are_words_unless_emoji_are_switched_on() {
+        let mut conn = crate::db::open(std::path::Path::new(":memory:")).expect("open");
+        let mut icon = |path: &str, icon: TagIcon| {
+            crate::db::create_tag(&mut conn, path, None).expect("tag");
+            let id: i64 = conn
+                .query_row("SELECT id FROM tags WHERE name = ?1", params![path], |r| {
+                    r.get(0)
+                })
+                .expect("id");
+            set_tag_icon(&conn, id, Some(&icon)).expect("icon");
+        };
+        icon(
+            "Genre/House",
+            TagIcon::Emoji {
+                emoji: Emoji::try_from("🏠".to_owned()).expect("emoji"),
+            },
+        );
+        icon(
+            "Energy/Peak",
+            TagIcon::Symbol {
+                symbol: SymbolName::try_from("flame".to_owned()).expect("symbol"),
+            },
+        );
+        let smart = |icons: bool| crate::smart::SmartPlaylist {
+            id: 1,
+            name: "House + Peak".to_owned(),
+            rules: crate::smart::Rules::default(),
+            naming: Naming::Generated { icons },
+            name_parts: vec![
+                NamePart::Tag {
+                    tag: "Genre/House".to_owned(),
+                    label: "House".to_owned(),
+                },
+                NamePart::Text {
+                    text: " + ".to_owned(),
+                },
+                NamePart::Tag {
+                    tag: "Energy/Peak".to_owned(),
+                    label: "Peak".to_owned(),
+                },
+            ],
+        };
+        let own = ExportName::try_from("Peak time".to_owned()).ok();
+        // Emoji on, the name's icons on, an export name: the smart and tag playlists' names.
+        let cases = [
+            (false, true, None, "House + Peak", "Genre › House"),
+            (true, false, None, "House + Peak", "Genre › 🏠"),
+            (true, true, None, "🏠 + Peak", "Genre › 🏠"),
+            (true, true, own.as_ref(), "Peak time", "Peak time"),
+        ];
+        for (emoji, icons, export_name, smart_name, tag_name) in cases {
+            crate::libsync::settings::set(
+                &conn,
+                &crate::libsync::settings::LibrarySetting::ExportEmoji(emoji),
+            )
+            .expect("setting");
+            let names = ExportNames::load(&conn).expect("names");
+            assert_eq!(names.smart(export_name, &smart(icons)), smart_name);
+            assert_eq!(names.tag(export_name, "Genre/House"), tag_name);
+        }
     }
 }

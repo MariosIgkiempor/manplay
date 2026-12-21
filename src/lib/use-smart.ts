@@ -9,7 +9,7 @@ import {
 } from "#/lib/api.ts";
 import { NEW_ROW } from "#/lib/filter-rules.ts";
 import { askPageEdit } from "#/lib/page-edit.ts";
-import { autoName } from "#/lib/smart-rules.ts";
+import { GENERATED } from "#/lib/smart-name.ts";
 
 /** The songs a rule set picks now; shared by the list's counts and the builder's preview. */
 export function useSmartPreview(rules: SmartRules, enabled = true) {
@@ -28,8 +28,8 @@ export function useSmartPlaylists() {
 }
 
 /**
- * Makes a smart playlist with one empty tag rule, named for its rules until it has a name of its
- * own, and opens its page, where its rules are what is left to set.
+ * Makes a smart playlist with one empty tag rule, named after its rules unless it is given a name,
+ * and opens its page, where its rules are what is left to set.
  */
 export function useCreateSmartPlaylist() {
 	const queryClient = useQueryClient();
@@ -38,7 +38,12 @@ export function useCreateSmartPlaylist() {
 	return useMutation({
 		mutationFn: (name?: string) => {
 			const rules: SmartRules = { match: "all", rows: [{ ...NEW_ROW }] };
-			return saveSmartPlaylist({ id: 0, name: name ?? autoName(rules), rules });
+			return saveSmartPlaylist({
+				id: 0,
+				name: name ?? "",
+				rules,
+				naming: name === undefined ? GENERATED : { kind: "byHand" },
+			});
 		},
 		onError: sayFailed("Could not make the smart playlist"),
 		onSuccess: async (made) => {
@@ -55,7 +60,8 @@ export function useSaveAsSmartPlaylist() {
 	const navigate = useNavigate();
 	const sayFailed = useSayFailed();
 	return useMutation({
-		mutationFn: (rules: SmartRules) => saveSmartPlaylist({ id: 0, name: autoName(rules), rules }),
+		mutationFn: (rules: SmartRules) =>
+			saveSmartPlaylist({ id: 0, name: "", rules, naming: GENERATED }),
 		onError: sayFailed("Could not save the smart playlist"),
 		onSuccess: async (made) => {
 			await queryClient.invalidateQueries({ queryKey: SMART_KEY });

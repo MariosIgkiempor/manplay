@@ -3,7 +3,7 @@
  * the edits gathered into the moments they were made in, one device at a time.
  */
 
-import type { EditHistoryEntry, HistoryDevice } from "#/lib/api.ts";
+import { type EditHistoryEntry, type HistoryDevice, namingSchema } from "#/lib/api.ts";
 import { PAD_LETTERS, stamp } from "#/lib/cues.ts";
 import { listNames } from "#/lib/names.ts";
 import { type FieldDiff, fieldDiff } from "#/lib/tag-change.ts";
@@ -189,17 +189,27 @@ function describeItem(entry: EditHistoryEntry, named: boolean): EditDescription 
 			return said(`Merged the ${noun}${which} into another`, "change");
 		case "rules":
 			return said(`Changed the rules${named ? ` of${which}` : ""}`, "change");
+		default:
+			return describeLabel(entry, noun, which);
+	}
+}
+
+/** What an item carries besides its name: an icon, one-of, export name, naming. */
+function describeLabel(entry: EditHistoryEntry, noun: string, which: string): EditDescription {
+	switch (entry.field) {
 		case "icon":
-			return labelChange(named ? `Icon of${which}` : "Icon", entry, iconWords, "the name");
+			return labelChange(which ? `Icon of${which}` : "Icon", entry, iconWords, "the name");
 		case "one_of":
 			return oneOfChange(entry, which);
 		case "export_name":
 			return labelChange(
-				named ? `Export name of${which}` : "Export name",
+				which ? `Export name of${which}` : "Export name",
 				entry,
 				formatValue,
 				"its own name",
 			);
+		case "naming":
+			return labelChange(which ? `Naming of${which}` : "Naming", entry, namingWords, "by hand");
 		default:
 			return changed(`${noun} ${entry.field}`, entry);
 	}
@@ -220,6 +230,23 @@ function iconWords(value: unknown): string {
 		return icon.emoji;
 	}
 	return typeof icon.symbol === "string" ? icon.symbol.replaceAll("-", " ") : formatValue(value);
+}
+
+/** How a smart playlist is named (`smart_name::Naming` as JSON), in words. */
+function namingWords(value: unknown): string {
+	const naming = namingSchema.safeParse(value);
+	if (!naming.success) {
+		return formatValue(value);
+	}
+	const icons = naming.data.kind !== "byHand" && naming.data.icons ? ", with icons" : "";
+	switch (naming.data.kind) {
+		case "byHand":
+			return "By hand";
+		case "generated":
+			return `After its tags${icons}`;
+		case "template":
+			return `After a template${icons}`;
+	}
 }
 
 /** An icon or export name set or taken away; taken away, the item goes by `instead` again. */

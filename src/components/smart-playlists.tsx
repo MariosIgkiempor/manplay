@@ -27,7 +27,6 @@ import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { useRefreshItems } from "#/lib/queries.ts";
 import { isRuleRow } from "#/lib/search.ts";
 import {
-	autoName,
 	describeParts,
 	hasRules,
 	type Part,
@@ -226,13 +225,8 @@ export function SmartRulesEditor({ playlist }: { playlist: SmartListing }) {
 		saved: playlist.rules,
 		equal: sameRules,
 		save: async (next) => {
-			const now = latest.current;
-			const named = now.name !== autoName(now.rules);
-			const stored = await saveSmartPlaylist({
-				...now,
-				rules: next,
-				name: named ? now.name : autoName(next),
-			});
+			// The naming stays; the backend names it again after the new rules unless it is by hand.
+			const stored = await saveSmartPlaylist({ ...latest.current, rules: next });
 			queryClient.setQueryData<SmartListing[]>(SMART_KEY, (old) =>
 				(old ?? []).map((p) => (p.id === stored.id ? { ...p, ...stored } : p)),
 			);

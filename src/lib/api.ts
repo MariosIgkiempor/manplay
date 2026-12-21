@@ -1068,6 +1068,8 @@ const libraryChangeSchema = z.object({
 	iconChanged: z.boolean(),
 	oneOfChanged: z.boolean(),
 	exportNameChanged: z.boolean(),
+	/** How a smart playlist is named changed: generated, a template, by hand, icons. */
+	namingChanged: z.boolean(),
 	songsAdded: int,
 	songsRemoved: int,
 	songsMoved: int,
@@ -2463,7 +2465,62 @@ const smartRulesSchema = z.object({
 /** What a song needs to be in a smart playlist. Rules with no row that asks anything pick every song. */
 export type SmartRules = z.infer<typeof smartRulesSchema>;
 
-const smartPlaylistFields = { id: int, name: z.string(), rules: smartRulesSchema };
+/** Names a name template; stays the same when the template is renamed or edited. */
+export const templateIdSchema = z
+	.string()
+	.regex(/^[A-Za-z0-9_-]{1,64}$/)
+	.brand<"TemplateId">();
+
+export type TemplateId = z.infer<typeof templateIdSchema>;
+
+/** How a smart playlist is named (`smart_name.rs`). */
+export const namingSchema = z.discriminatedUnion("kind", [
+	/** After the tags its rules ask for, in rule order; with `icons`, tags show their icon. */
+	z.object({ kind: z.literal("generated"), icons: z.boolean() }),
+	/** After a name template, filled with the tags its rules ask for. */
+	z.object({ kind: z.literal("template"), template: templateIdSchema, icons: z.boolean() }),
+	/** The name is the user's own. */
+	z.object({ kind: z.literal("byHand") }),
+]);
+
+export type Naming = z.infer<typeof namingSchema>;
+
+/** A piece of a name: a tag of the rules (by path) with its words, or words. */
+export const namePartSchema = z.union([
+	z.object({ tag: z.string(), label: z.string() }),
+	z.object({ text: z.string() }),
+]);
+
+export type NamePart = z.infer<typeof namePartSchema>;
+
+/** A piece of a name template: a slot filled with the rule tags at or below `tag` (a path), or words. */
+export const namePieceSchema = z.union([
+	z.object({ tag: z.string() }),
+	z.object({ text: z.string() }),
+]);
+
+export type NamePiece = z.infer<typeof namePieceSchema>;
+
+/** A reusable way to name smart playlists, such as `[Vocals] [Energy] [Genre]`. */
+export const nameTemplateSchema = z.object({
+	id: templateIdSchema,
+	name: z.string().trim().min(1).max(80),
+	pieces: z.array(namePieceSchema).refine((pieces) => pieces.some((p) => "tag" in p), {
+		message: "A template needs at least one [tag] to fill in.",
+	}),
+});
+
+export type NameTemplate = z.infer<typeof nameTemplateSchema>;
+
+const smartPlaylistFields = {
+	id: int,
+	/** As text: the name its naming makes now, or the user's own. */
+	name: z.string(),
+	rules: smartRulesSchema,
+	naming: namingSchema,
+	/** The name in parts, so its tags can be drawn with their icons. */
+	nameParts: z.array(namePartSchema),
+};
 
 const smartPlaylistSchema = z.object(smartPlaylistFields);
 
@@ -2475,13 +2532,49 @@ export type SmartPlaylist = z.infer<typeof smartPlaylistSchema>;
 /** A smart playlist as the sidebar lists it, with its sharing. */
 export type SmartListing = z.infer<typeof smartListingSchema>;
 
+/** A smart playlist as the editor saves it: `name` counts only when the naming is by hand. */
+export interface SmartSave {
+	id: number;
+	name: string;
+	rules: SmartRules;
+	naming: Naming;
+}
+
 export async function smartPlaylists(): Promise<SmartListing[]> {
 	return z.array(smartListingSchema).parse(await invoke("smart_playlists"));
 }
 
-/** Adds (id 0) or changes a smart playlist. Only its rules are kept; its songs stay live. */
-export async function saveSmartPlaylist(playlist: SmartPlaylist): Promise<SmartPlaylist> {
-	return smartPlaylistSchema.parse(await invoke("smart_playlist_save", { playlist }));
+/**
+ * Adds (id 0) or changes a smart playlist. Only its rules and naming are kept; its songs stay
+ * live. Returns it with the name its naming makes.
+ */
+export async function saveSmartPlaylist(playlist: SmartSave): Promise<SmartPlaylist> {
+	const sent: SmartSave = {
+		id: playlist.id,
+		name: playlist.name,
+		rules: playlist.rules,
+		naming: playlist.naming,
+	};
+	return smartPlaylistSchema.parse(await invoke("smart_playlist_save", { playlist: sent }));
+}
+
+/** The library's name templates, their slots' tags by path. */
+export async function nameTemplates(): Promise<NameTemplate[]> {
+	return z.array(nameTemplateSchema).parse(await invoke("name_templates"));
+}
+
+/** Keeps the name templates (for everyone inside a shared library); playlists named after them follow. */
+export async function setNameTemplates(templates: readonly NameTemplate[]): Promise<void> {
+	await invoke("set_name_templates", { templates });
+}
+
+/** Whether exported names put a tag's emoji in place of its words. */
+export async function exportEmoji(): Promise<boolean> {
+	return z.boolean().parse(await invoke("export_emoji"));
+}
+
+export async function setExportEmoji(on: boolean): Promise<void> {
+	await invoke("set_export_emoji", { on });
 }
 
 export async function deleteSmartPlaylist(id: number): Promise<void> {

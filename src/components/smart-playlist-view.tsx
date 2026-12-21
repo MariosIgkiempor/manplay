@@ -51,7 +51,8 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 
 	const sayFailed = useSayFailed();
 	const rename = useMutation({
-		mutationFn: (name: string) => saveSmartPlaylist({ ...playlist, name }),
+		mutationFn: (name: string) =>
+			saveSmartPlaylist({ ...playlist, name, naming: { kind: "byHand" } }),
 		onError: sayFailed("Could not rename the smart playlist"),
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: SMART_KEY }),
 	});

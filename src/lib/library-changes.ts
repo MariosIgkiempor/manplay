@@ -79,6 +79,7 @@ export function changeFacts(change: LibraryChange): string[] {
 		[change.iconChanged, "Icon changed"],
 		[change.oneOfChanged, "One subtag per song changed"],
 		[change.exportNameChanged, "Export name changed"],
+		[change.namingChanged, "Naming changed"],
 		[change.songsAdded > 0, `${songs(change.songsAdded)} added`],
 		[change.songsRemoved > 0, `${songs(change.songsRemoved)} removed`],
 		[change.songsMoved > 0, `${songs(change.songsMoved)} moved`],

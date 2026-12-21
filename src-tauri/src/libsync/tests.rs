@@ -1110,10 +1110,11 @@ fn smart(db: &Mutex<Connection>, name: &str, tags: &[&str]) -> i64 {
     let rules = crate::smart::Rules::tagged(crate::smart::Of::All, tags);
     db::save_smart_playlist(
         &db.lock().expect("lock"),
-        &crate::smart::SmartPlaylist {
+        &crate::smart::SmartSave {
             id: 0,
             name: name.to_owned(),
             rules,
+            naming: crate::smart_name::Naming::ByHand,
         },
     )
     .expect("save")
@@ -1236,11 +1237,16 @@ async fn a_smart_playlist_rule_survives_renaming_its_tag_and_reaches_other_devic
     );
 
     // Renaming and deleting the playlist travel too.
-    let mut p = db::smart_playlists(&a.lock().expect("lock"))
+    let p = db::smart_playlists(&a.lock().expect("lock"))
         .expect("list")
         .remove(0);
-    p.name = "Deep".to_owned();
-    db::save_smart_playlist(&a.lock().expect("lock"), &p).expect("save");
+    let renamed = crate::smart::SmartSave {
+        id: p.id,
+        name: "Deep".to_owned(),
+        rules: p.rules,
+        naming: crate::smart_name::Naming::ByHand,
+    };
+    db::save_smart_playlist(&a.lock().expect("lock"), &renamed).expect("save");
     assert!(run(&a, &store).await.error.is_none());
     assert!(run(&b, &store).await.error.is_none());
     assert!(smart_shown(&b).starts_with("Deep "), "{}", smart_shown(&b));
@@ -1248,6 +1254,68 @@ async fn a_smart_playlist_rule_survives_renaming_its_tag_and_reaches_other_devic
     assert!(run(&a, &store).await.error.is_none());
     assert!(run(&b, &store).await.error.is_none());
     assert_eq!(smart_shown(&b), "");
+}
+
+/// A smart playlist's name and naming as the app lists it.
+fn naming_of(db: &Mutex<Connection>) -> (String, crate::smart_name::Naming) {
+    let p = db::smart_playlists(&db.lock().expect("lock"))
+        .expect("list")
+        .remove(0);
+    (p.name, p.naming)
+}
+
+#[tokio::test]
+async fn a_naming_travels_and_a_rename_by_an_older_build_reads_as_by_hand() {
+    use crate::smart_name::Naming;
+    const OLD_BUILD: &str = "cccccccc";
+    let store = Memory::default();
+    let a = device(2);
+    let b = device(2);
+    tag(&a, "Genre/House", &[1]);
+    tag(&a, "Genre/Techno", &[2]);
+    let icons = Naming::Generated { icons: true };
+    db::save_smart_playlist(
+        &a.lock().expect("lock"),
+        &crate::smart::SmartSave {
+            id: 0,
+            name: String::new(),
+            rules: crate::smart::Rules::tagged(crate::smart::Of::All, &["Genre/House"]),
+            naming: icons.clone(),
+        },
+    )
+    .expect("save");
+    assert!(run(&a, &store).await.error.is_none());
+    assert!(run(&b, &store).await.error.is_none());
+    assert_eq!(naming_of(&b), ("House".to_owned(), icons.clone()));
+
+    let conn = b.lock().expect("lock");
+    let (uid, techno): (String, String) = conn
+        .query_row(
+            "SELECT s.uid, t.uid FROM smart_playlists s, tags t WHERE t.name = 'Genre/Techno'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .expect("uids");
+    // A build without naming changes the rules and writes the name they generate: still made.
+    let later = clock::now_ms() + 1000;
+    let rules = json!({"join": "all", "rows": [{"kind": "tags", "match": "all", "tags": [techno], "tagOnly": []}]});
+    apply_ops(
+        &conn,
+        &[
+            op(later, OLD_BUILD, "smart_playlist", &uid, "rules", rules),
+            op(later + 1, OLD_BUILD, "smart_playlist", &uid, "name", json!("Techno")),
+        ],
+    )
+    .expect("apply");
+    drop(conn);
+    assert_eq!(naming_of(&b), ("Techno".to_owned(), icons));
+    // It renames it: the name is by hand from then on.
+    apply_ops(
+        &b.lock().expect("lock"),
+        &[op(later + 2, OLD_BUILD, "smart_playlist", &uid, "name", json!("Warm up"))],
+    )
+    .expect("apply");
+    assert_eq!(naming_of(&b), ("Warm up".to_owned(), Naming::ByHand));
 }
 
 #[tokio::test]
@@ -1275,10 +1343,11 @@ async fn a_local_smart_playlist_and_a_tag_this_device_lacks_stay_safe() {
         .expect("scope");
     let refused = db::save_smart_playlist(
         &a.lock().expect("lock"),
-        &crate::smart::SmartPlaylist {
+        &crate::smart::SmartSave {
             id: 0,
             name: "Shared".into(),
             rules: crate::smart::Rules::tagged(crate::smart::Of::All, &["Mine"]),
+            naming: crate::smart_name::Naming::ByHand,
         },
     );
     assert!(
