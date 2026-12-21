@@ -1,3 +1,4 @@
+import { useRouterState } from "@tanstack/react-router";
 import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import {
 	AudioWaveform,
@@ -303,12 +304,14 @@ function usePlayerPresence(open: boolean, bar: RefObject<HTMLElement | null>): b
 
 /**
  * What opens over the player while a song is loaded: the tagging strip and the grid editor. They
- * sit under the pages, beside the sidebar, which keeps its whole height.
+ * sit under the pages, beside the sidebar, which keeps its whole height. They wait with the bar
+ * on the performance page.
  */
 export function PlayerDeck() {
 	const current = useCurrentTrack();
 	const waveform = useWaveformShown();
-	if (!current) {
+	const shown = useBarShown(current);
+	if (!(current && shown)) {
 		return null;
 	}
 	return (
@@ -335,7 +338,7 @@ export function PlayerBar() {
 	useShortcut("play", p.toggle);
 	const current = useCurrentTrack();
 	const shown = useShownTrack(current);
-	const open = current !== null;
+	const open = useBarShown(current);
 	const analysis = useTrackAnalysis(shown?.id ?? null).data ?? null;
 	const cues = useTrackCues(shown?.id ?? null).data ?? NO_CUES;
 	const mainCue = cues?.find((c) => c.main) ?? null;
@@ -379,6 +382,15 @@ export function PlayerBar() {
 			</footer>
 		</div>
 	);
+}
+
+/**
+ * Whether the bar is up: with a song, except on the performance page, whose decks have the room;
+ * the player waits there, paused, with its song.
+ */
+function useBarShown(current: Track | null): boolean {
+	const performing = useRouterState({ select: (r) => r.location.pathname === "/perform" });
+	return current !== null && !performing;
 }
 
 /** The volume and what plays next, at the deck's right end. */

@@ -24,6 +24,10 @@ import { FIGURE } from "#/lib/vinyl.ts";
 
 const SongContext = createContext<SongFacts | null>(null);
 
+/** A tag's name moving aside for its × while the chip is pointed at, by half the ×'s room. */
+const TAG_MAKES_ROOM =
+	"transition-[translate] motion-pop group-focus-within/tag:-translate-x-1.5 group-hover/tag:-translate-x-1.5 pointer-coarse:-translate-x-1.5 motion-reduce:transition-none";
+
 function useSong(): SongFacts {
 	const song = useContext(SongContext);
 	if (song === null) {
@@ -318,11 +322,14 @@ function SongTagLinks({ onRemove }: { onRemove?: ((tag: string) => void) | undef
 						label={tag}
 						items={menuFor(tag)}
 						render={<span />}
-						className="group/tag inline-flex max-w-full items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-muted-foreground text-xs"
+						className="group/tag relative inline-flex max-w-full items-center rounded-md bg-muted px-2 py-0.5 text-muted-foreground text-xs"
 					>
 						<button
 							type="button"
-							className="truncate hover:text-foreground hover:underline"
+							className={cn(
+								"truncate hover:text-foreground hover:underline",
+								onRemove && TAG_MAKES_ROOM,
+							)}
 							onClick={(e) => {
 								e.stopPropagation();
 								openTag(tag);
@@ -335,8 +342,9 @@ function SongTagLinks({ onRemove }: { onRemove?: ((tag: string) => void) | undef
 								type="button"
 								aria-label={`Remove tag ${tag}`}
 								// Out of sight until the chip is pointed at or reached by keyboard: a list
-								// of songs is not a list of delete buttons.
-								className="opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/tag:opacity-100 pointer-coarse:opacity-100"
+								// of songs is not a list of delete buttons. It takes no room, so the name
+								// sits in the middle of its chip until then.
+								className="absolute inset-y-0 right-1 translate-x-1.5 pointer-coarse:translate-x-0 opacity-0 pointer-coarse:opacity-100 transition-[translate,opacity] motion-pop hover:text-foreground focus-visible:translate-x-0 focus-visible:opacity-100 group-hover/tag:translate-x-0 group-hover/tag:opacity-100 motion-reduce:transition-none"
 								onClick={(e) => {
 									e.stopPropagation();
 									onRemove(tag);

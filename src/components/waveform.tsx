@@ -1,5 +1,5 @@
 import { type PointerEvent, type RefObject, useCallback, useEffect, useRef } from "react";
-import type { TrackAnalysis } from "#/lib/api.ts";
+import type { LoopRegion, TrackAnalysis } from "#/lib/api.ts";
 import { CUE_COLORS, type Cue, PAD_LETTERS } from "#/lib/cues.ts";
 import { seekSeconds } from "#/lib/seek-position.ts";
 import { createSmoothClock, type SmoothClock, tick } from "#/lib/smooth-clock.ts";
@@ -12,6 +12,8 @@ import {
 	drawTimeline,
 	renderOverview,
 	renderTimeline,
+	type WaveformTheme,
+	waveformTheme,
 } from "#/lib/waveform-draw.ts";
 import { clampZoom, wheelZoom } from "#/lib/waveform-zoom.ts";
 
@@ -104,38 +106,46 @@ function useFrames(frame: () => void, running: boolean) {
 }
 
 /**
- * The whole track as a CDJ overview: played part bright, the rest dimmed. Click or drag to seek.
- * While `running` the playhead follows `position` every frame.
+ * The theme's waveform colours for the canvas in `ref`, read from the page again only when the
+ * look changes (light, dark), never per frame.
  */
-/** A seek bar's bars, drawn once per song and size: the deck's colours, or quiet dim and lit. */
+function useWaveformTheme(ref: RefObject<HTMLCanvasElement | null>): () => WaveformTheme | null {
+	const appearance = useResolvedTheme();
+	const kept = useRef<{ appearance: ResolvedTheme; theme: WaveformTheme } | null>(null);
+	return () => {
+		const canvas = ref.current;
+		if (canvas && kept.current?.appearance !== appearance) {
+			kept.current = { appearance, theme: waveformTheme(canvas) };
+		}
+		return kept.current?.theme ?? null;
+	};
+}
+
+/** A seek bar's bars, drawn once per song, size and theme: dim (to play) and lit (played). */
 interface SeekBars {
 	detail: readonly number[];
-	theme: ResolvedTheme;
-	canvas: HTMLCanvasElement;
-	lit: HTMLCanvasElement | null;
+	theme: WaveformTheme;
+	dim: HTMLCanvasElement;
+	lit: HTMLCanvasElement;
 }
 
 function renderBars(
 	analysis: TrackAnalysis,
 	size: { w: number; h: number; scale: number },
 	quiet: boolean,
-	theme: ResolvedTheme,
+	theme: WaveformTheme,
 ): SeekBars {
-	const detail = analysis.detail;
-	if (!quiet) {
-		return { detail, theme, canvas: renderOverview(analysis, size.w, size.h), lit: null };
-	}
+	const { w, h, scale } = size;
 	return {
-		detail,
+		detail: analysis.detail,
 		theme,
-		canvas: renderTimeline(analysis, size.w, size.h, size.scale, cssColour("--foreground", "#fff")),
-		lit: renderTimeline(analysis, size.w, size.h, size.scale, cssColour("--primary", "#FF5A1F")),
+		dim: quiet
+			? renderTimeline(analysis, w, h, scale, theme.inkSolid)
+			: renderOverview(analysis, w, h, theme.ink),
+		lit: quiet
+			? renderTimeline(analysis, w, h, scale, theme.accent)
+			: renderOverview(analysis, w, h, theme.played),
 	};
-}
-
-/** One of the theme's colours as the canvas can use it. */
-function cssColour(variable: string, fallback: string): string {
-	return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || fallback;
 }
 
 /**
@@ -169,6 +179,10 @@ function CueMarks({ cues, length }: { cues: readonly Cue[]; length: number }) {
 	});
 }
 
+/**
+ * The whole track: the played part in the accent, the rest in the ink, dimmed. Click or drag to
+ * seek. While `running` the playhead follows `position` every frame.
+ */
 export function WaveformSeek({
 	analysis,
 	position,
@@ -177,6 +191,7 @@ export function WaveformSeek({
 	disabled,
 	onSeek,
 	cues,
+	loop = null,
 	quiet = false,
 	className,
 }: {
@@ -188,6 +203,8 @@ export function WaveformSeek({
 	disabled: boolean;
 	onSeek: (seconds: number) => void;
 	cues?: readonly Cue[];
+	/** A loop to mark on the deck's colours (not the quiet look). */
+	loop?: LoopRegion | null;
 	/**
 	 * The player bar's look: slim mirrored bars in one colour instead of the deck's colours, with
 	 * the hot cues as lettered flags.
@@ -197,27 +214,31 @@ export function WaveformSeek({
 }) {
 	const length = duration > 0 ? duration : analysis.duration;
 	const { ref, paint } = useCanvas();
-	const theme = useResolvedTheme();
+	const colours = useWaveformTheme(ref);
 	const clock = useRef<SmoothClock>(createSmoothClock(position(), performance.now()));
 	// The bars only change with the song, the size or the theme, so they are drawn once and copied.
 	const bars = useRef<SeekBars | null>(null);
 	useFrames(() => {
 		const now = tick(clock.current, position(), performance.now(), running);
+		const theme = colours();
+		if (!theme) {
+			return;
+		}
 		paint((ctx, size) => {
 			const kept = bars.current;
 			const fresh =
 				kept?.detail === analysis.detail &&
 				kept.theme === theme &&
-				kept.canvas.width === size.w &&
-				kept.canvas.height === size.h
+				kept.dim.width === size.w &&
+				kept.dim.height === size.h
 					? kept
 					: renderBars(analysis, size, quiet, theme);
 			bars.current = fresh;
 			const played = length > 0 ? now / length : 0;
-			if (fresh.lit) {
-				drawTimeline(ctx, size, fresh.canvas, fresh.lit, played, cssColour("--foreground", "#fff"));
+			if (quiet) {
+				drawTimeline(ctx, size, fresh.dim, fresh.lit, played, theme.inkSolid);
 			} else {
-				drawOverview(ctx, size, fresh.canvas, played, length, cues);
+				drawOverview(ctx, size, theme, fresh.dim, fresh.lit, played, length, cues, loop);
 			}
 		});
 	}, running);
@@ -254,11 +275,6 @@ export function WaveformSeek({
 	);
 }
 
-/**
- * The few seconds around a position with the beat grid, CDJ style. While `running` it redraws
- * every frame from `position`, smoothed so it glides; otherwise whenever its inputs change.
- * With `onScrub`, dragging moves the position (left drags later, like moving a record).
- */
 /** WebKit's trackpad gesture event (pinch), which carries a cumulative `scale`. */
 interface GestureEvent extends UIEvent {
 	scale: number;
@@ -312,6 +328,11 @@ function usePinch(
 	}, [ref, enabled]);
 }
 
+/**
+ * The few seconds around a position with the beat grid, on a transparent ground. While `running`
+ * it redraws every frame from `position`, smoothed so it glides; otherwise whenever its inputs
+ * change. With `onScrub`, dragging moves the position (left drags later, like moving a record).
+ */
 export function WaveformDetail({
 	analysis,
 	position,
@@ -319,6 +340,7 @@ export function WaveformDetail({
 	window = WINDOW,
 	onScrub,
 	cues,
+	loop = null,
 	onZoom,
 	className,
 }: {
@@ -330,6 +352,8 @@ export function WaveformDetail({
 	window?: number;
 	onScrub?: (seconds: number) => void;
 	cues?: readonly Cue[];
+	/** A loop to draw under the waveform. */
+	loop?: LoopRegion | null;
 	/**
 	 * Pinching on a trackpad (or ⌃-scrolling): the new `window` from the old one. Without it the
 	 * gesture is left to the page.
@@ -338,12 +362,16 @@ export function WaveformDetail({
 	className?: string;
 }) {
 	const { ref, paint } = useCanvas();
+	const colours = useWaveformTheme(ref);
 	usePinch(ref, onZoom);
 	const clock = useRef<SmoothClock>(createSmoothClock(position(), performance.now()));
 	const drag = useRef<{ x: number; from: number } | null>(null);
 	useFrames(() => {
 		const now = tick(clock.current, position(), performance.now(), running);
-		paint((ctx, size) => drawDetail(ctx, size, analysis, now, window, cues));
+		const theme = colours();
+		if (theme) {
+			paint((ctx, size) => drawDetail(ctx, size, theme, analysis, now, window, cues, loop));
+		}
 	}, running);
 
 	const onPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
@@ -367,11 +395,7 @@ export function WaveformDetail({
 			ref={ref}
 			role="img"
 			aria-label="Waveform and beat grid"
-			className={cn(
-				"h-14 w-full bg-neutral-950",
-				onScrub && "cursor-grab active:cursor-grabbing",
-				className,
-			)}
+			className={cn("h-14 w-full", onScrub && "cursor-grab active:cursor-grabbing", className)}
 			onPointerDown={onPointerDown}
 			onPointerMove={onPointerMove}
 			onPointerUp={() => {

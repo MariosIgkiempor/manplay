@@ -1,6 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
 	Archive,
+	AudioLines,
 	Compass,
 	Database,
 	Download,
@@ -45,6 +46,7 @@ import { type OrderList, SIDEBAR_GROUPS, type SidebarGroup } from "#/lib/sidebar
 import { useUpdateCheck } from "#/lib/updater.ts";
 import { useOrderedList } from "#/lib/use-ordered-list.ts";
 import { usePaneWidth, useStoredFlag } from "#/lib/use-pane-width.ts";
+import { useBrowsingLists } from "#/lib/use-perform-browse.ts";
 import { usePressNavigation } from "#/lib/use-press-navigation.ts";
 import { useRemoteLibrary, useRemoteState } from "#/lib/use-remote-library.ts";
 import { useShortcut, useShortcutHint } from "#/lib/use-shortcuts.ts";
@@ -123,6 +125,7 @@ type NavPage =
 	| "/import"
 	| "/usb"
 	| "/metadata"
+	| "/perform"
 	| "/settings"
 	| "/getting-started";
 
@@ -233,6 +236,7 @@ function Rail() {
 		<>
 			<nav className="flex flex-col items-center space-y-0.5">
 				<IconLink to="/" label="Library" icon={<Library />} className={RAIL_LINK} />
+				<IconLink to="/perform" label="Perform" icon={<AudioLines />} className={RAIL_LINK} />
 				<IconLink to="/files" label="Files" icon={<FolderTree />} className={RAIL_LINK} />
 				<IconLink to="/metadata" label="Metadata" icon={<Database />} className={RAIL_LINK} />
 				<IconLink
@@ -257,16 +261,20 @@ function Rail() {
 }
 
 /**
- * Open, the sidebar is the Library, always in reach, over one list in three sections that fold:
- * what looks after the library, what songs come in from and go out to, and how they are sorted.
+ * Open, the sidebar is the Library and Perform, always in reach, over one list in three sections
+ * that fold: what looks after the library, what songs come in from and go out to, and how they are
+ * sorted.
  */
 function Sections() {
 	const songCount = useTracks().data?.length;
 	const moveRows = useListMotion();
+	// Perform's highlight walks the lists in Organise, so they show while it is there.
+	const browsing = useBrowsingLists();
 	return (
 		<>
-			<nav>
+			<nav className="space-y-0.5">
 				<NavLink to="/" label="Library" icon={<Library />} count={songCount} />
+				<NavLink to="/perform" label="Perform" icon={<AudioLines />} />
 			</nav>
 			<div
 				ref={moveRows}
@@ -284,7 +292,7 @@ function Sections() {
 					<ImportGroup />
 					<SidebarGear />
 				</Section>
-				<Section label="Organise" name="organise" {...LIST_GROUP} {...DROP_HOLD}>
+				<Section label="Organise" name="organise" held={browsing} {...LIST_GROUP} {...DROP_HOLD}>
 					<OrganiseGroups />
 					<SidebarActivity />
 				</Section>
@@ -293,15 +301,22 @@ function Sections() {
 	);
 }
 
-/** The current row, scrolled into view whenever the page changes. */
+/**
+ * The current row, scrolled into view whenever the page changes, and when Perform's highlight
+ * comes into the lists, where the row holds it.
+ */
 function useCurrentRowInView(aside: React.RefObject<HTMLElement | null>) {
 	const href = useRouterState({ select: (s) => s.location.href });
+	const browsing = useBrowsingLists();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs again each time the page changes
 	useEffect(() => {
 		const row = aside.current ? currentRow(aside.current) : null;
-		const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		// Perform's highlight walks the lists a row a step, as fast as the knob turns: each step's
+		// row is in view at once, as in the songs, or a smooth scroll still under way for the last
+		// step would be cut short by the next and leave the row out of view.
+		const still = browsing || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		row?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
-	}, [aside, href]);
+	}, [aside, href, browsing]);
 }
 
 /**

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { InlineInput } from "#/components/inline-edit.tsx";
 import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
 import { CUE_COLORS, type Cue, PAD_LETTERS, stamp } from "#/lib/cues.ts";
+import { PAD, PAD_EMPTY, padTint } from "#/lib/deck-look.ts";
 import { askName } from "#/lib/phone-name.ts";
 import type { ShortcutId } from "#/lib/shortcuts.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
@@ -48,73 +49,40 @@ function padMenu(cue: Cue, slot: number, a: PadActions, rename: () => void): Men
 }
 
 /**
- * One pad, as on a CDJ: lit in its colour when set (press to jump there), dark and outlined
- * when free (press to set it at the playhead). Right-click a set pad for the rest.
+ * One pad, as on a CDJ: lit in its colour when set (press to jump there), dashed when free
+ * (press to set it at the playhead). Right-click a set pad for the rest.
  */
-function Pad({
-	slot,
-	cue,
-	actions,
-	strip = false,
-}: {
-	slot: number;
-	cue: Cue | undefined;
-	actions: PadActions;
-	/** One line, for the row under the deck's waveform. */
-	strip?: boolean;
-}) {
+function Pad({ slot, cue, actions }: { slot: number; cue: Cue | undefined; actions: PadActions }) {
 	const letter = PAD_LETTERS[slot] ?? "";
 	const padKey = keyHint(useShortcutLabel(padShortcut(slot)));
 	const tour = slot === 0 ? tourTarget("deck-pad-a") : {};
-	if (strip) {
-		return cue ? (
-			<SetPad slot={slot} cue={cue} actions={actions} strip />
-		) : (
-			<button
-				type="button"
-				{...tour}
-				onClick={() => actions.onSet(slot)}
-				data-hint={`Set hot cue ${letter} at the playhead${padKey}`}
-				className="group flex h-8 pointer-coarse:h-12 min-w-0 items-center gap-2 rounded-md border border-foreground/15 border-dashed px-2 text-left outline-none transition-colors hover:border-foreground/40 hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/60"
-			>
-				<span className="font-semibold text-muted-foreground text-xs">{letter}</span>
-				<span className="truncate text-muted-foreground/0 pointer-coarse:text-muted-foreground text-xs transition-colors group-hover:text-muted-foreground group-data-tour-lit:text-muted-foreground">
-					Set here
-				</span>
-			</button>
-		);
-	}
-	if (!cue) {
-		return (
-			<button
-				type="button"
-				{...tour}
-				onClick={() => actions.onSet(slot)}
-				data-hint={`Set hot cue ${letter} at the playhead${padKey}`}
-				className="group flex h-16 flex-col justify-between rounded-md border border-foreground/15 border-dashed p-2 text-left outline-none transition-colors hover:border-foreground/40 hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/60"
-			>
-				<span className="font-semibold text-muted-foreground text-sm">{letter}</span>
-				<span className="text-muted-foreground/0 text-xs transition-colors group-hover:text-muted-foreground group-data-tour-lit:text-muted-foreground">
-					Set here
-				</span>
-			</button>
-		);
-	}
-	return <SetPad slot={slot} cue={cue} actions={actions} />;
+	return cue ? (
+		<SetPad slot={slot} cue={cue} actions={actions} />
+	) : (
+		<button
+			type="button"
+			{...tour}
+			onClick={() => actions.onSet(slot)}
+			data-hint={`Set hot cue ${letter} at the playhead${padKey}`}
+			className={cn(
+				PAD,
+				PAD_EMPTY,
+				"group @container relative justify-center outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+			)}
+		>
+			{/* The letter sits in the middle and moves to the pad's left for "Set here". */}
+			<span className="pointer-coarse:-translate-x-[calc(50cqw-0.875rem)] font-semibold text-xs transition-[translate] motion-pop group-hover:-translate-x-[calc(50cqw-0.875rem)] group-data-tour-lit:-translate-x-[calc(50cqw-0.875rem)] motion-reduce:transition-none">
+				{letter}
+			</span>
+			<span className="absolute inset-y-0 right-1.5 left-6 flex items-center truncate text-muted-foreground text-xs opacity-0 pointer-coarse:opacity-100 transition-opacity motion-pop group-hover:opacity-100 group-data-tour-lit:opacity-100 motion-reduce:transition-none">
+				Set here
+			</span>
+		</button>
+	);
 }
 
 /** A pad with a cue on it: press to jump there; right-click to move, rename, colour or delete. */
-function SetPad({
-	slot,
-	cue,
-	actions,
-	strip = false,
-}: {
-	slot: number;
-	cue: Cue;
-	actions: PadActions;
-	strip?: boolean;
-}) {
+function SetPad({ slot, cue, actions }: { slot: number; cue: Cue; actions: PadActions }) {
 	const [renaming, setRenaming] = useState(false);
 	const phone = usePhoneLayout();
 	const letter = PAD_LETTERS[slot] ?? "";
@@ -136,23 +104,12 @@ function SetPad({
 			items={padMenu(cue, slot, actions, startRenaming)}
 			render={
 				<div
-					className={cn(
-						"relative flex overflow-hidden rounded-md text-left",
-						strip
-							? "h-8 min-w-0 items-center gap-2 px-2 pointer-coarse:h-12"
-							: "h-16 flex-col justify-between p-2",
-					)}
-					style={{
-						background: `color-mix(in oklch, ${color} 22%, var(--card))`,
-						boxShadow: `inset 0 0 0 1px color-mix(in oklch, ${color} 60%, transparent)`,
-					}}
+					data-lit=""
+					className={cn(PAD, "lights-up relative gap-2 overflow-hidden px-2 text-left")}
+					style={padTint(color)}
 				/>
 			}
 		>
-			<span
-				className={cn("absolute inset-x-0 top-0", strip ? "h-0.5" : "h-1")}
-				style={{ background: color }}
-			/>
 			<button
 				type="button"
 				onClick={() => actions.onJump(cue.start)}
@@ -160,14 +117,7 @@ function SetPad({
 				className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
 				aria-label={`Jump to hot cue ${letter}`}
 			/>
-			<span className="pointer-events-none relative flex items-baseline justify-between gap-2">
-				<span className={cn("font-semibold", strip ? "text-xs" : "text-sm")} style={{ color }}>
-					{letter}
-				</span>
-				{!strip && (
-					<span className="text-2xs text-muted-foreground tabular-nums">{stamp(cue.start)}</span>
-				)}
-			</span>
+			<span className="pointer-events-none relative font-semibold text-xs">{letter}</span>
 			{renaming ? (
 				<span className="relative min-w-0 flex-1">
 					<InlineInput
@@ -184,11 +134,7 @@ function SetPad({
 				</span>
 			) : (
 				<span className="pointer-events-none relative truncate text-xs">
-					{cue.name || (
-						<span className="text-muted-foreground">
-							{strip ? stamp(cue.start) : `Hot cue ${letter}`}
-						</span>
-					)}
+					{cue.name || <span className="text-muted-foreground">{stamp(cue.start)}</span>}
 				</span>
 			)}
 		</RowMenu>
@@ -206,7 +152,6 @@ export function PadStrip({ cues, actions }: { cues: readonly Cue[]; actions: Pad
 					slot={slot}
 					cue={cues.find((c) => c.slot === slot)}
 					actions={actions}
-					strip
 				/>
 			))}
 		</fieldset>

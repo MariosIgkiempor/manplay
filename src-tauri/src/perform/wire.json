@@ -1,0 +1,162 @@
+{
+	"controls": [
+		{
+			"kind": "play",
+			"deck": "one"
+		},
+		{
+			"kind": "cue",
+			"deck": "one",
+			"button": "pressed"
+		},
+		{
+			"kind": "tempo",
+			"deck": "one",
+			"position": 0.25
+		},
+		{
+			"kind": "trim",
+			"deck": "one",
+			"position": 0.5
+		},
+		{
+			"kind": "equaliser",
+			"deck": "two",
+			"band": "high",
+			"position": 1
+		},
+		{
+			"kind": "channelFader",
+			"deck": "one",
+			"position": 0
+		},
+		{
+			"kind": "crossfader",
+			"position": 0.5
+		},
+		{
+			"kind": "filter",
+			"deck": "one",
+			"position": 0.75
+		},
+		{
+			"kind": "headphoneCue",
+			"deck": "one"
+		},
+		{
+			"kind": "jogTouch",
+			"deck": "one",
+			"button": "released"
+		},
+		{
+			"kind": "jogTurn",
+			"deck": "one",
+			"surface": "side",
+			"ticks": -3
+		},
+		{
+			"kind": "seek",
+			"deck": "one",
+			"position": 12.5
+		},
+		{
+			"kind": "hotCue",
+			"deck": "one",
+			"pad": 7,
+			"button": "pressed"
+		},
+		{
+			"kind": "clearHotCue",
+			"deck": "one",
+			"pad": 0
+		},
+		{
+			"kind": "loopIn",
+			"deck": "one"
+		},
+		{
+			"kind": "loopOut",
+			"deck": "one"
+		},
+		{
+			"kind": "loopToggle",
+			"deck": "one"
+		},
+		{
+			"kind": "beatLoop",
+			"deck": "one",
+			"beats": 0.25
+		},
+		{
+			"kind": "loopHalve",
+			"deck": "one"
+		},
+		{
+			"kind": "loopDouble",
+			"deck": "one"
+		},
+		{
+			"kind": "beatJump",
+			"deck": "one",
+			"beats": -4
+		},
+		{
+			"kind": "sync",
+			"deck": "one"
+		},
+		{
+			"kind": "keyLock",
+			"deck": "one"
+		},
+		{
+			"kind": "effectToggle"
+		},
+		{
+			"kind": "effectDepth",
+			"position": 0.5
+		},
+		{
+			"kind": "effectBeats",
+			"steps": 1
+		},
+		{
+			"kind": "effectChannel",
+			"channel": "master"
+		}
+	],
+	"browse": [
+		{
+			"kind": "turn",
+			"steps": -2,
+			"fast": true
+		},
+		{
+			"kind": "press"
+		},
+		{
+			"kind": "load",
+			"deck": "two"
+		}
+	],
+	"outputs": [
+		{
+			"kind": "automatic"
+		},
+		{
+			"kind": "named",
+			"name": "MacBook Pro Speakers"
+		}
+	],
+	"devices": [
+		{
+			"name": "DDJ-400",
+			"systemDefault": false,
+			"headphones": true
+		},
+		{
+			"name": "MacBook Pro Speakers",
+			"systemDefault": true,
+			"headphones": false
+		}
+	]
+}

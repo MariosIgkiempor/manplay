@@ -64,6 +64,7 @@ const TOUR = [
 	["rekordbox", "/rekordbox"],
 	["deleted", "/deleted"],
 	["changes", "/changes"],
+	["perform", "/perform"],
 	["settings", "/settings"],
 ];
 
@@ -89,8 +90,10 @@ const USAGE = `manplay harness: the app in a headless browser, on a fake backend
   bun run harness eval <javascript>           runs in the page, prints the result as JSON
   bun run harness errors                      console errors and commands the fake backend lacks
   bun run harness resize <width> <height>
-  bun run harness scenario <full|empty|large|restored|usb-first|usb-changes|usb-tight|usb-gemini> restart the app from another set of data
+  bun run harness scenario <full|empty|large|restored|usb-first|usb-changes|usb-tight|usb-gemini|perform-set> restart the app from another set of data
   bun run harness emit <event> <json>         send a backend event, e.g. sync-progress
+  bun run harness ddj <json>                  the made-up DDJ-400: a control, e.g. {"kind":"play","deck":"one"},
+                                              or its browse knob and LOAD, e.g. {"kind":"turn","steps":3,"fast":false}
 
 Selectors are Playwright's: text=Settings, role=button[name="Sync"], or CSS.
 `;
@@ -336,6 +339,10 @@ function actions(page, baseUrl, platform) {
 			await page.evaluate((next) => globalThis.__harness.setScenario(next), name);
 			await page.waitForLoadState("load");
 			return `scenario ${name}`;
+		},
+		ddj: async ([json]) => {
+			await page.evaluate((action) => globalThis.__harness.ddj(action), JSON.parse(json));
+			return `ddj ${json}`;
 		},
 		emit: async ([event, json = "null"]) => {
 			await page.evaluate(

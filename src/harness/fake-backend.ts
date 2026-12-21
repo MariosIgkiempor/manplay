@@ -41,6 +41,7 @@ import type {
 	UsbExportReport,
 	WordTag,
 } from "#/lib/api.ts";
+import { controlSchema, deckIdSchema, outputChoiceSchema } from "#/lib/api.ts";
 import type { Cue, CueEdit } from "#/lib/cues.ts";
 import { filterByRules, matchRules } from "#/lib/filter-rules.ts";
 import { tagIconSchema } from "#/lib/item-labels.ts";
@@ -67,6 +68,15 @@ import {
 	LIBRARY_ROOT,
 	NOW,
 } from "./fake-library.ts";
+import {
+	createPerformSimulator,
+	DDJ_400,
+	NOTHING_PLUGGED_IN,
+	type PerformSimulator,
+	playingSet,
+	type SimHotCueChange,
+	type SimSong,
+} from "./fake-perform.ts";
 import {
 	buildActivity,
 	buildAuditIssues,
@@ -138,6 +148,7 @@ import {
  * `usb-…`: `full` with another USB drive plugged in: `usb-first` an empty one, `usb-changes` one
  * whose last export removed what was not chosen, `usb-tight` a nearly full one, and `usb-gemini`
  * one for Gemini players, with some songs they cannot load.
+ * `perform-set`: `full` with a DDJ-400 plugged in and both decks of performance mode playing.
  */
 export type Scenario =
 	| "full"
@@ -146,6 +157,7 @@ export type Scenario =
 	| "restored"
 	| "newer-library"
 	| "tutorial"
+	| "perform-set"
 	| UsbScenario;
 type UsbScenario = "usb-first" | "usb-changes" | "usb-tight" | "usb-gemini" | "usb-emoji";
 
@@ -164,6 +176,7 @@ export const SCENARIOS: readonly Scenario[] = [
 	"usb-changes",
 	"usb-tight",
 	"usb-gemini",
+	"perform-set",
 	"usb-emoji",
 ];
 
@@ -172,6 +185,7 @@ const SET_UP: ReadonlySet<Scenario> = new Set([
 	"full",
 	"large",
 	"restored",
+	"perform-set",
 	"usb-first",
 	"usb-changes",
 	"usb-tight",
@@ -2714,6 +2728,8 @@ function pluginCommands(): Record<string, Command> {
 }
 
 export interface FakeBackend {
+	/** The made-up performance engine and DDJ-400 behind `perform_…`. */
+	perform: PerformSimulator;
 	/** Answers one command; `handled` is false when nothing in the harness knows it. */
 	run: (command: string, args: Record<string, unknown>) => { handled: boolean; result: unknown };
 	/** Whether the harness has an answer for a command, without running it. */
@@ -2771,6 +2787,73 @@ const ACCEPTED = new Set([
 	"plugin:process|restart",
 ]);
 
+/**
+ * What the made-up engine has of a song to put on a deck, or the sentence the real engine fails
+ * with: a song streamed from the Remote Library has no file here to play.
+ */
+function performSong(state: State, trackId: number): SimSong {
+	const track = state.tracks.find((candidate) => candidate.id === trackId);
+	if (track === undefined) {
+		throw new Error("This song is no longer in the library");
+	}
+	if (track.fileState === "streamed") {
+		throw new Error("This song is not on this device. Keep it here to play it");
+	}
+	const analysis = buildAnalysis(track);
+	const cues = cuesOf(state, track.id);
+	return {
+		trackId: track.id,
+		length: (track.durationMs ?? 0) / 1000,
+		bpm: analysis?.gridBpm ?? null,
+		firstBeat: analysis?.firstBeat ?? 0,
+		hotCues: [0, 1, 2, 3, 4, 5, 6, 7].map(
+			(pad) => cues.find((cue) => cue.slot === pad)?.start ?? null,
+		),
+		cuePoint: cues.find((cue) => cue.main)?.start ?? 0,
+	};
+}
+
+/** The decks and mixer of performance mode, on the made-up engine. */
+function performCommands(state: State, perform: PerformSimulator): Record<string, Command> {
+	return {
+		perform_start: (args) => perform.start(outputChoiceSchema.parse(args.get("output"))),
+		perform_outputs: () => perform.outputs(),
+		perform_set_output: (args) => perform.setOutput(outputChoiceSchema.parse(args.get("output"))),
+		perform_stop: () => perform.stop(),
+		perform_control: (args) => perform.apply(controlSchema.parse(args.get("control"))),
+		perform_load: (args) => {
+			const deck = deckIdSchema.parse(args.get("deck"));
+			perform.load(deck, performSong(state, count(args.get("trackId"))));
+		},
+	};
+}
+
+/** The engine for a scenario: `perform-set` has a DDJ-400 and two songs playing mid-set. */
+function performFor(scenario: Scenario, state: State): PerformSimulator {
+	// As the Rust session keeps them: a moved hot cue keeps its name and colour, a new one has none.
+	const keepHotCues = (trackId: number, changes: readonly SimHotCueChange[]) => {
+		const had = cuesOf(state, trackId);
+		const edits = changes.map(({ pad, start }): CueEdit => {
+			const known = had.find((cue) => cue.slot === pad);
+			const moved = { start, name: known?.name ?? "", color: known?.color ?? "" };
+			return { kind: "pad", pad, cue: start === null ? null : { ...moved, start } };
+		});
+		state.cues.set(trackId, edits.reduce(withCueEdit, had));
+	};
+	if (scenario !== "perform-set") {
+		return createPerformSimulator(NOTHING_PLUGGED_IN, keepHotCues);
+	}
+	const perform = createPerformSimulator(DDJ_400, keepHotCues);
+	// Analysed songs with hot cues, on this device: the made-up cues are on odd ids.
+	const [first, second] = state.tracks.filter(
+		(track) => track.analyzed && track.fileState === "here" && track.id % 2 === 1,
+	);
+	if (first && second) {
+		playingSet(perform, performSong(state, first.id), performSong(state, second.id));
+	}
+	return perform;
+}
+
 /** The fake backend for `scenario`; the tutorial's starts at `tutorialStart`'s chapter. */
 export function createFakeBackend(
 	scenario: Scenario,
@@ -2778,6 +2861,7 @@ export function createFakeBackend(
 	on: FakeDevice = "computer",
 ): FakeBackend {
 	const state = createState(scenario, tutorialStart, on);
+	const perform = performFor(scenario, state);
 	const commands: Record<string, Command> = {
 		...libraryCommands(state),
 		...analysisCommands(state),
@@ -2791,8 +2875,10 @@ export function createFakeBackend(
 		...importCommands(state),
 		...pickerCommands(state),
 		...pluginCommands(),
+		...performCommands(state, perform),
 	};
 	return {
+		perform,
 		run: (command, args) => {
 			const handler = commands[command];
 			if (handler) {

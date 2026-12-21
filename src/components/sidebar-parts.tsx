@@ -130,16 +130,19 @@ export function RowCount({ n, className }: { n: number; className?: string }) {
 export function Section({
 	label,
 	name,
+	held = false,
 	children,
 	...rest
 }: {
 	label: string;
 	/** Names the fold in what this device remembers. */
 	name: string;
+	/** Shows its rows, folded or not, while something walks them (Perform's highlight). */
+	held?: boolean;
 	children: ReactNode;
 } & Omit<ComponentProps<"section">, "className">) {
 	const [closed, setClosed] = useStoredFlag(`manplay.sidebar.${name}SectionClosed`);
-	const shown = !closed || inTutorialSandbox();
+	const shown = !closed || held || inTutorialSandbox();
 	const zoneRef = useDropZone(unfoldOnRest(closed, () => setClosed(false)));
 	return (
 		<section {...rest} className="mt-3 space-y-0.5 first:mt-0">

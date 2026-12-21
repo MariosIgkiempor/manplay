@@ -1,11 +1,13 @@
 import { isTauri, invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { EventCallback } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import type {
-	BackupStatus,
-	LibrarySyncStatus,
-	RestoreState,
-	UsbExportProgress,
+import {
+	type BackupStatus,
+	browseSchema,
+	controlSchema,
+	type LibrarySyncStatus,
+	type RestoreState,
+	type UsbExportProgress,
 } from "#/lib/api.ts";
 import { type Backend, replaceBackend } from "#/lib/backend.ts";
 import type { ChapterId } from "#/lib/tutorial.ts";
@@ -20,6 +22,7 @@ import {
 } from "./fake-backend.ts";
 import type { BackupWork } from "./fake-backups.ts";
 import { hashText, LIBRARY_ROOT } from "./fake-library.ts";
+import type { SimHardware } from "./fake-perform.ts";
 
 /**
  * Puts the fake backend where Tauri's would be: for `vite --mode harness`, the app in a plain
@@ -51,6 +54,13 @@ export interface HarnessHandle {
 	backup: (targetId: number, status: BackupStatus) => void;
 	/** Shows the whole restore that goes on in another state; start one first. */
 	restore: (state: RestoreState) => void;
+	/**
+	 * The made-up DDJ-400 used by hand: a `Control` (`{ kind: "play", deck: "one" }`) as its
+	 * buttons, knobs and faders send it, or a turn, press or LOAD of its browse section.
+	 */
+	ddj: (action: unknown) => Promise<void>;
+	/** Plugs in or pulls out the controller and the sound card the made-up engine has. */
+	perform: (hardware: Partial<SimHardware>) => void;
 }
 
 /** How a command misbehaves, for `HarnessHandle.fault`. */
@@ -366,6 +376,52 @@ function createUsbExportDriver(events: ReturnType<typeof createEventBus>) {
 	};
 }
 
+/** How often the made-up engine reports, as the real one does: about thirty times a second. */
+const PERFORM_REPORT_MS = 33;
+/** How long a song takes to go on a deck: the real engine decodes it first. */
+const PERFORM_LOAD_MS = 700;
+
+/**
+ * Runs the made-up performance engine in time: while the page has it started, it moves on and
+ * sends `perform-state`; a song takes a moment to load; and the made-up DDJ-400 can be used by
+ * hand (`HarnessHandle.ddj`).
+ */
+function createPerformDriver(backend: FakeBackend, events: ReturnType<typeof createEventBus>) {
+	const { perform } = backend;
+	let last = performance.now();
+	const report = () => events.emit("perform-state", perform.state());
+	setInterval(() => {
+		const now = performance.now();
+		if (perform.running()) {
+			perform.advance((now - last) / 1000);
+			void report();
+		}
+		last = now;
+	}, PERFORM_REPORT_MS);
+	return {
+		/** Answers `perform_load` once the song would be decoded; `null` for any other command. */
+		answer: (command: string, args: Record<string, unknown>) =>
+			command === "perform_load"
+				? new Promise((resolve) => setTimeout(resolve, PERFORM_LOAD_MS)).then(
+						() => backend.run(command, args).result,
+					)
+				: null,
+		ddj: async (action: unknown) => {
+			const browse = browseSchema.safeParse(action);
+			if (browse.success) {
+				await events.emit("perform-browse", browse.data);
+				return;
+			}
+			perform.apply(controlSchema.parse(action));
+			await report();
+		},
+		plug: (hardware: Partial<SimHardware>) => {
+			perform.setHardware(hardware);
+			void report();
+		},
+	};
+}
+
 /**
  * The device the made-up library runs on. An iPhone's browser is one; so is a page opened with
  * `?device=iphone`, which the website uses to show the phone app in a frame on a computer.
@@ -402,6 +458,8 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 		setScenario,
 		restore: restoreDriver.hold,
 		fault: () => undefined,
+		ddj: () => Promise.resolve(),
+		perform: () => undefined,
 		backup: (targetId, status) => {
 			backend.setBackupStatus(targetId, status);
 			void events.emit("backup-status", {
@@ -424,6 +482,9 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 	const analysisDriver = createAnalysisDriver(backend, events);
 	const backupDriver = createBackupDriver(backend, events);
 	const usbExportDriver = createUsbExportDriver(events);
+	const performDriver = createPerformDriver(backend, events);
+	handle.ddj = performDriver.ddj;
+	handle.perform = performDriver.plug;
 	/** What the real backend goes on to do once it has answered. */
 	const afterAnswer = (command: string, payload: object) => {
 		backupDriver.after(command, payload);
@@ -446,7 +507,8 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 		const payload = typeof args === "object" && args && !ArrayBuffer.isView(args) ? args : {};
 		const timed =
 			analysisDriver.answer(command, payload as Record<string, unknown>) ??
-			usbExportDriver.answer(backend, command, payload as Record<string, unknown>);
+			usbExportDriver.answer(backend, command, payload as Record<string, unknown>) ??
+			performDriver.answer(command, payload as Record<string, unknown>);
 		if (timed !== null) {
 			return timed;
 		}

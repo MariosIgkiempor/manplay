@@ -122,8 +122,27 @@ export function beatsBetween(a: TrackAnalysis, from: number, to: number): Beat[]
 	return beats;
 }
 
-/** rekordbox-style blue, whiter where the sound is brighter; `alpha` dims unplayed parts. */
-export function colour(white: number, alpha = 1): string {
-	const mix = (a: number, b: number) => Math.round(a + (b - a) * white);
-	return `rgba(${mix(32, 235)}, ${mix(110, 245)}, ${mix(235, 255)}, ${alpha})`;
+/** A colour as the canvas takes it: red, green and blue, each 0 to 255. */
+export interface Rgb {
+	r: number;
+	g: number;
+	b: number;
+}
+
+/** `colour` at `alpha` (0 to 1), as a canvas fill. */
+export function rgba({ r, g, b }: Rgb, alpha: number): string {
+	return `rgba(${r}, ${g}, ${b}, ${Math.round(alpha * 1000) / 1000})`;
+}
+
+/** How much fainter the brightest columns are than the dullest. */
+const BRIGHT_FADE = 0.55;
+
+/**
+ * One fill per whiteness level, all in one ink: a column with more high frequencies is drawn
+ * fainter, so the bass reads solid and the hats and cymbals light. `alpha` scales them all.
+ */
+export function levelFills(ink: Rgb, alpha = 1): string[] {
+	return Array.from({ length: WHITE_LEVELS }, (_, level) =>
+		rgba(ink, alpha * (1 - (BRIGHT_FADE * level) / (WHITE_LEVELS - 1))),
+	);
 }

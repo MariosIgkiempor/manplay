@@ -98,6 +98,7 @@ bun run harness scenario usb-first    # an empty USB drive nothing was exported 
 bun run harness scenario usb-changes  # an export that removes playlists and deletes songs from the drive
 bun run harness scenario usb-tight    # a nearly full drive: one more playlist does not fit
 bun run harness scenario usb-gemini   # Gemini is on and some chosen songs are FLAC, which its players cannot load
+bun run harness scenario perform-set  # a DDJ-400 plugged in and both decks of /perform playing mid-set
 bun run harness scenario usb-emoji    # emoji are on in exported names and one chosen tag has none, on the drive, the rekordbox file and Jellyfin
 ```
 
@@ -164,6 +165,35 @@ bun run harness eval 'window.__harness.restore({ kind: "failed", at: "songs", er
 ```
 
 The states are `restoreStateSchema` in `src/lib/api.ts`.
+
+### Performance mode and a made-up DDJ-400
+
+`/perform` runs on a made-up engine (`src/harness/fake-perform.ts`): two decks and a mixer that
+take the same `Control`s as the Rust engine, move on in time while the page has them started, and
+send `perform-state` about thirty times a second. A song takes 0.7 s to load, as the real engine
+decodes it first. Every scenario starts with nothing plugged in; `perform-set` opens with a DDJ-400
+and two songs playing: deck one in a four-beat loop with its bass cut, deck two synced to it with
+its filter, headphone cue and the echo on.
+
+Be the controller with `ddj`: a `Control` (`controlSchema` in `src/lib/api.ts`) is a button, knob
+or fader; a `Browse` (`browseSchema`) is the browse knob and the LOAD buttons.
+
+```bash
+bun run harness scenario perform-set && bun run harness goto /perform
+bun run harness ddj '{"kind":"turn","steps":3,"fast":false}'   # browse knob: three rows down
+bun run harness ddj '{"kind":"press"}'                         # browse knob pressed: the sidebar's lists ⇄ songs
+bun run harness ddj '{"kind":"load","deck":"one"}'             # LOAD on deck 1
+bun run harness ddj '{"kind":"play","deck":"one"}'
+bun run harness ddj '{"kind":"hotCue","deck":"two","pad":0,"button":"pressed"}'
+bun run harness ddj '{"kind":"equaliser","deck":"one","band":"low","position":0.2}'
+bun run harness ddj '{"kind":"crossfader","position":0.8}'
+bun run harness eval 'window.__harness.perform({ controller: null })'   # pull out the controller
+bun run harness eval 'window.__harness.perform({ output: { name: "MacBook Pro Speakers", headphones: false } })'
+bun run harness eval 'window.__harness.fault("perform_load", { error: "This file could not be read" })'
+```
+
+In the `full` library, every sixth song (ids 5, 11, …) is streamed, so loading one fails with the
+engine's sentence.
 
 ## Keeping it honest
 

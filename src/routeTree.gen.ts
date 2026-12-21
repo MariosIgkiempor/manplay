@@ -17,6 +17,7 @@ import { Route as GettingStartedRouteImport } from './routes/getting-started'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as MetadataRouteImport } from './routes/metadata'
 import { Route as MoreRouteImport } from './routes/more'
+import { Route as PerformRouteImport } from './routes/perform'
 import { Route as RekordboxRouteImport } from './routes/rekordbox'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SyncRouteImport } from './routes/sync'
@@ -73,6 +74,11 @@ const MetadataRoute = MetadataRouteImport.update({
 const MoreRoute = MoreRouteImport.update({
   id: '/more',
   path: '/more',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PerformRoute = PerformRouteImport.update({
+  id: '/perform',
+  path: '/perform',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RekordboxRoute = RekordboxRouteImport.update({
@@ -170,6 +176,7 @@ export interface FileRoutesByFullPath {
   '/history': typeof HistoryRoute
   '/metadata': typeof MetadataRoute
   '/more': typeof MoreRoute
+  '/perform': typeof PerformRoute
   '/rekordbox': typeof RekordboxRoute
   '/settings': typeof SettingsRoute
   '/sync': typeof SyncRoute
@@ -197,6 +204,7 @@ export interface FileRoutesByTo {
   '/history': typeof HistoryRoute
   '/metadata': typeof MetadataRoute
   '/more': typeof MoreRoute
+  '/perform': typeof PerformRoute
   '/rekordbox': typeof RekordboxRoute
   '/settings': typeof SettingsRoute
   '/sync': typeof SyncRoute
@@ -225,6 +233,7 @@ export interface FileRoutesById {
   '/history': typeof HistoryRoute
   '/metadata': typeof MetadataRoute
   '/more': typeof MoreRoute
+  '/perform': typeof PerformRoute
   '/rekordbox': typeof RekordboxRoute
   '/settings': typeof SettingsRoute
   '/sync': typeof SyncRoute
@@ -254,6 +263,7 @@ export interface FileRouteTypes {
     | '/history'
     | '/metadata'
     | '/more'
+    | '/perform'
     | '/rekordbox'
     | '/settings'
     | '/sync'
@@ -281,6 +291,7 @@ export interface FileRouteTypes {
     | '/history'
     | '/metadata'
     | '/more'
+    | '/perform'
     | '/rekordbox'
     | '/settings'
     | '/sync'
@@ -308,6 +319,7 @@ export interface FileRouteTypes {
     | '/history'
     | '/metadata'
     | '/more'
+    | '/perform'
     | '/rekordbox'
     | '/settings'
     | '/sync'
@@ -336,6 +348,7 @@ export interface RootRouteChildren {
   HistoryRoute: typeof HistoryRoute
   MetadataRoute: typeof MetadataRoute
   MoreRoute: typeof MoreRoute
+  PerformRoute: typeof PerformRoute
   RekordboxRoute: typeof RekordboxRoute
   SettingsRoute: typeof SettingsRoute
   SyncRoute: typeof SyncRoute
@@ -411,6 +424,13 @@ declare module '@tanstack/react-router' {
       path: '/more'
       fullPath: '/more'
       preLoaderRoute: typeof MoreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/perform': {
+      id: '/perform'
+      path: '/perform'
+      fullPath: '/perform'
+      preLoaderRoute: typeof PerformRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/rekordbox': {
@@ -544,6 +564,7 @@ const rootRouteChildren: RootRouteChildren = {
   HistoryRoute: HistoryRoute,
   MetadataRoute: MetadataRoute,
   MoreRoute: MoreRoute,
+  PerformRoute: PerformRoute,
   RekordboxRoute: RekordboxRoute,
   SettingsRoute: SettingsRoute,
   SyncRoute: SyncRoute,

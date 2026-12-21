@@ -254,7 +254,7 @@ impl Song {
 }
 
 /// A canonical WAV header for 32-bit float samples.
-fn wav_header(rate: u32, channels: u64, data_len: u64) -> Vec<u8> {
+pub(crate) fn wav_header(rate: u32, channels: u64, data_len: u64) -> Vec<u8> {
     let channels16 = u16::try_from(channels).unwrap_or(u16::MAX);
     let block = channels16.saturating_mul(4);
     let data32 = u32::try_from(data_len).unwrap_or(u32::MAX);

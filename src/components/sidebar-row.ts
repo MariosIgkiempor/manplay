@@ -1,5 +1,12 @@
 import { useMatchRoute, useRouterState } from "@tanstack/react-router";
 import { useCallback } from "react";
+import {
+	type ListKey,
+	type OpenListKey,
+	type PerformSearch,
+	performSearch,
+	performSearchSchema,
+} from "#/lib/perform-browse.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -65,6 +72,34 @@ export const UNDER_HOVER_END = "group-focus-within/row:invisible group-hover/row
 
 /** Classes that show a heading's + only while the heading is hovered or focused; always, to a finger. */
 export const HOVER_ACTION = `${HOVER_END} pointer-coarse:opacity-100 pointer-coarse:size-10`;
+
+/**
+ * The list Perform shows while Perform is the page being opened, else null. On Perform a
+ * playlist's, smart playlist's or tag's row opens its songs there instead of its own page, and
+ * the row of the list shown is the current row.
+ */
+export function usePerformedList(): ListKey | null {
+	const onPerform = !!useRowMatch()({ to: "/perform" });
+	const list = useRouterState({
+		select: (s) => performSearchSchema.safeParse(s.location.search).data?.list ?? "library",
+	});
+	return onPerform ? list : null;
+}
+
+/**
+ * Where a list's row leads: to `page`, its own page, or on Perform (`performed` is the list
+ * Perform shows, from `usePerformedList`) to Perform showing it. `current` marks the row.
+ */
+export function listRow<Page>(
+	performed: ListKey | null,
+	key: OpenListKey,
+	page: Page,
+	onPage: boolean,
+): { link: Page | { to: "/perform"; search: PerformSearch }; current: boolean } {
+	return performed === null
+		? { link: page, current: onPage }
+		: { link: { to: "/perform", search: performSearch(key) }, current: performed === key };
+}
 
 /**
  * `useMatchRoute` for marking the current row, matched against the page being opened. The

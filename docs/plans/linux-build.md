@@ -151,7 +151,8 @@ Still to look at on a real Linux desktop, since they are webview behaviour:
 ## 5. CI, packaging, release
 
 - `ci.yml`: add `ubuntu-22.04` to the matrix, with an apt step for `libwebkit2gtk-4.1-dev`,
-  `librsvg2-dev`, `libxdo-dev`, `patchelf` and build tools. 22.04, not latest, so the binary
+  `librsvg2-dev`, `libxdo-dev`, `libasound2-dev` (performance mode's MIDI and sound card),
+  `patchelf` and build tools. 22.04, not latest, so the binary
   runs on older systems.
 - `release.yml`: add `x86_64-unknown-linux-gnu` on `ubuntu-22.04` with the same apt step.
   `tauri-action` uploads the bundles and adds Linux to `latest.json`.

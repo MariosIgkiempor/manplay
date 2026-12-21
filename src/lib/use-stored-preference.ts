@@ -1,4 +1,5 @@
 import { type SetStateAction, useCallback, useState } from "react";
+import type { z } from "zod";
 
 function loadFlag(key: string, fallback: boolean): boolean {
 	try {
@@ -62,6 +63,44 @@ export function useStoredNumber(
 				}
 				return next;
 			});
+		},
+		[key],
+	);
+	return [value, set];
+}
+
+/**
+ * A value remembered in this browser as JSON, read back through `schema`: a value it refuses, one
+ * that is not JSON, or none at all is `fallback`.
+ */
+export function loadStoredValue<T>(key: string, schema: z.ZodType<T>, fallback: T): T {
+	try {
+		const stored = localStorage.getItem(key);
+		if (stored === null) {
+			return fallback;
+		}
+		const parsed = schema.safeParse(JSON.parse(stored));
+		return parsed.success ? parsed.data : fallback;
+	} catch {
+		return fallback;
+	}
+}
+
+/** A value remembered in this browser between launches, checked by `schema` when read back. */
+export function useStoredValue<T>(
+	key: string,
+	schema: z.ZodType<T>,
+	initial: T,
+): [T, (next: T) => void] {
+	const [value, setValue] = useState(() => loadStoredValue(key, schema, initial));
+	const set = useCallback(
+		(next: T) => {
+			setValue(next);
+			try {
+				localStorage.setItem(key, JSON.stringify(next));
+			} catch {
+				// Not remembered; the value still applies now.
+			}
 		},
 		[key],
 	);

@@ -1,0 +1,93 @@
+{
+	"controller": "DDJ-400",
+	"crossfader": 0.5,
+	"decks": [
+		{
+			"bpm": null,
+			"cuePoint": 0.0,
+			"equaliser": {
+				"high": 0.5,
+				"low": 0.5,
+				"mid": 0.5
+			},
+			"fader": 1.0,
+			"filter": 0.5,
+			"headphoneCue": false,
+			"hotCues": [
+				null,
+				null,
+				null,
+				null,
+				null,
+				null,
+				null,
+				null
+			],
+			"keyLock": false,
+			"length": 0.0,
+			"level": 0.0,
+			"loaded": false,
+			"loopRegion": null,
+			"playing": false,
+			"position": 0.0,
+			"speed": 1.0,
+			"sync": false,
+			"tempo": 0.5,
+			"trim": 0.5
+		},
+		{
+			"bpm": null,
+			"cuePoint": 0.0,
+			"equaliser": {
+				"high": 0.5,
+				"low": 0.5,
+				"mid": 0.5
+			},
+			"fader": 1.0,
+			"filter": 0.5,
+			"headphoneCue": false,
+			"hotCues": [
+				null,
+				null,
+				null,
+				null,
+				null,
+				null,
+				null,
+				null
+			],
+			"keyLock": false,
+			"length": 0.0,
+			"level": 0.0,
+			"loaded": false,
+			"loopRegion": null,
+			"playing": false,
+			"position": 0.0,
+			"speed": 1.0,
+			"sync": false,
+			"tempo": 0.5,
+			"trim": 0.5
+		}
+	],
+	"effect": {
+		"beats": 1.0,
+		"channel": "master",
+		"depth": 0.5,
+		"on": false
+	},
+	"hotCuesKept": 0,
+	"hotCuesNotKept": null,
+	"masterLevel": [
+		0.0,
+		0.0
+	],
+	"output": {
+		"headphones": false,
+		"name": "MacBook Pro Speakers",
+		"unplugged": "Studio Monitors"
+	},
+	"tracks": [
+		42,
+		null
+	]
+}

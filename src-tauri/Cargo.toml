@@ -74,9 +74,16 @@ tauri-plugin-opener = "2"
 tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
 trash = "5.3.0"
+# Performance mode: the DJ controller's MIDI and the sound card.
+midir = "0.11.2"
+cpal = "0.18.2"
 
 [target.'cfg(target_os = "ios")'.dependencies]
 manplay-phone = { path = "plugins/phone" }
+
+# Performance mode: runs the loop CoreMIDI tells a process about MIDI ports plugged in with.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFRunLoop", "CFDate", "CFString"] }
 
 [target."cfg(windows)".dependencies]
 sysinfo = { version = "0.40", default-features = false, features = ["disk"] }

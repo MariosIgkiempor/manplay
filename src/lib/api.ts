@@ -3954,3 +3954,241 @@ export async function unchooseCues(songs: readonly DifferingCues[]): Promise<voi
 export async function trackAnalysis(trackId: number): Promise<TrackAnalysis | null> {
 	return trackAnalysisSchema.nullable().parse(await invoke("track_analysis", { trackId }));
 }
+
+// ---- performance mode ------------------------------------------------------------
+
+/** One of the two players (`perform::control::Deck`). */
+export const DECKS = ["one", "two"] as const;
+export const deckIdSchema = z.enum(DECKS);
+export type DeckId = z.infer<typeof deckIdSchema>;
+
+/**
+ * Where a knob, fader or slider stands (`perform::control::Position`): 0 at its left or bottom
+ * end, 1 at its right or top. Made with `toControlPosition` or read from the engine.
+ */
+export const controlPositionSchema = z.number().min(0).max(1).brand<"ControlPosition">();
+export type ControlPosition = z.infer<typeof controlPositionSchema>;
+
+/** Seconds into a song. */
+export type SongSeconds = number;
+/** A length or a distance counted in beats of the song's grid; a part of a beat for short loops. */
+export type Beats = number;
+
+/** A value outside 0 to 1 becomes the nearer end; one that is no number becomes 0, as in Rust. */
+export function toControlPosition(value: number): ControlPosition {
+	return (Number.isNaN(value) ? 0 : Math.min(1, Math.max(0, value))) as ControlPosition;
+}
+
+/** Where a centred control rests (an equaliser band, the filter, the tempo slider). */
+export const CENTRE = toControlPosition(0.5);
+/** A fader all the way up. */
+export const TOP = toControlPosition(1);
+
+/** One of a deck's eight performance pads, counted from 0. */
+export const PADS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
+export const padSchema = z.literal(PADS);
+export type Pad = z.infer<typeof padSchema>;
+
+const bandSchema = z.enum(["low", "mid", "high"]);
+export type Band = z.infer<typeof bandSchema>;
+/** The two halves of pressing a button. */
+const buttonHalfSchema = z.enum(["pressed", "released"]);
+export type ButtonHalf = z.infer<typeof buttonHalfSchema>;
+/** The top of a jog wheel moves the song like a record, the side nudges it. */
+const jogSurfaceSchema = z.enum(["top", "side"]);
+export const EFFECT_CHANNELS = ["one", "two", "master"] as const;
+const effectChannelSchema = z.enum(EFFECT_CHANNELS);
+export type EffectChannel = z.infer<typeof effectChannelSchema>;
+
+const onDeck = { deck: deckIdSchema };
+const deckAt = { deck: deckIdSchema, position: controlPositionSchema };
+
+/**
+ * One thing done to the decks or the mixer (`perform::control::Control`), the same from the page
+ * and from a controller. Checked here for what the harness's made-up controller sends.
+ */
+export const controlSchema = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("play"), ...onDeck }),
+	z.object({ kind: z.literal("cue"), ...onDeck, button: buttonHalfSchema }),
+	z.object({ kind: z.literal("tempo"), ...deckAt }),
+	z.object({ kind: z.literal("trim"), ...deckAt }),
+	z.object({ kind: z.literal("equaliser"), ...deckAt, band: bandSchema }),
+	z.object({ kind: z.literal("channelFader"), ...deckAt }),
+	z.object({ kind: z.literal("crossfader"), position: controlPositionSchema }),
+	z.object({ kind: z.literal("filter"), ...deckAt }),
+	z.object({ kind: z.literal("headphoneCue"), ...onDeck }),
+	z.object({ kind: z.literal("jogTouch"), ...onDeck, button: buttonHalfSchema }),
+	z.object({ kind: z.literal("jogTurn"), ...onDeck, surface: jogSurfaceSchema, ticks: int }),
+	z.object({ kind: z.literal("seek"), ...onDeck, position: z.number().nonnegative() }),
+	z.object({ kind: z.literal("hotCue"), ...onDeck, pad: padSchema, button: buttonHalfSchema }),
+	z.object({ kind: z.literal("clearHotCue"), ...onDeck, pad: padSchema }),
+	z.object({ kind: z.literal("loopIn"), ...onDeck }),
+	z.object({ kind: z.literal("loopOut"), ...onDeck }),
+	z.object({ kind: z.literal("loopToggle"), ...onDeck }),
+	z.object({ kind: z.literal("beatLoop"), ...onDeck, beats: z.number().positive() }),
+	z.object({ kind: z.literal("loopHalve"), ...onDeck }),
+	z.object({ kind: z.literal("loopDouble"), ...onDeck }),
+	z.object({ kind: z.literal("beatJump"), ...onDeck, beats: z.number() }),
+	z.object({ kind: z.literal("sync"), ...onDeck }),
+	z.object({ kind: z.literal("keyLock"), ...onDeck }),
+	z.object({ kind: z.literal("effectToggle") }),
+	z.object({ kind: z.literal("effectDepth"), position: controlPositionSchema }),
+	z.object({ kind: z.literal("effectBeats"), steps: int }),
+	z.object({ kind: z.literal("effectChannel"), channel: effectChannelSchema }),
+]);
+export type Control = z.infer<typeof controlSchema>;
+
+/** What the browse knob and the LOAD buttons did (`perform::control::Browse`). */
+export const browseSchema = z.discriminatedUnion("kind", [
+	/** Down the list when positive; `fast` with SHIFT held, a screenful a step. */
+	z.object({ kind: z.literal("turn"), steps: int, fast: z.boolean() }),
+	/** Between the lists and the songs of the open one. */
+	z.object({ kind: z.literal("press") }),
+	z.object({ kind: z.literal("load"), ...onDeck }),
+]);
+export type Browse = z.infer<typeof browseSchema>;
+
+/** The loudest sample of the last moment: 1 is as loud as a file can be, more is clipping. */
+const levelSchema = z.number().nonnegative();
+
+const loopRegionSchema = z.object({
+	start: z.number().nonnegative(),
+	end: z.number().nonnegative(),
+	/** The song goes round it now; a loop that was left is kept to go back into. */
+	active: z.boolean(),
+});
+export type LoopRegion = z.infer<typeof loopRegionSchema>;
+
+/** How a deck and its channel stand (`perform::state::DeckSnapshot`). */
+export const deckSnapshotSchema = z.object({
+	loaded: z.boolean(),
+	playing: z.boolean(),
+	position: z.number().nonnegative(),
+	length: z.number().nonnegative(),
+	cuePoint: z.number().nonnegative(),
+	/** The speed the tempo slider and SYNC ask for, 1 the song's own. */
+	speed: z.number().nonnegative(),
+	tempo: controlPositionSchema,
+	/** The song's tempo at that speed; null for a song without a beat grid. */
+	bpm: z.number().positive().nullable(),
+	hotCues: z.array(z.number().nonnegative().nullable()).length(PADS.length),
+	loopRegion: loopRegionSchema.nullable(),
+	sync: z.boolean(),
+	keyLock: z.boolean(),
+	headphoneCue: z.boolean(),
+	/** The channel's level before its fader. */
+	level: levelSchema,
+	trim: controlPositionSchema,
+	fader: controlPositionSchema,
+	filter: controlPositionSchema,
+	equaliser: z.object({
+		low: controlPositionSchema,
+		mid: controlPositionSchema,
+		high: controlPositionSchema,
+	}),
+});
+export type DeckSnapshot = z.infer<typeof deckSnapshotSchema>;
+
+/** How the decks, the mixer and the hardware stand, about thirty times a second. */
+export const performStateSchema = z.object({
+	decks: z.tuple([deckSnapshotSchema, deckSnapshotSchema]),
+	/** 0 is deck one alone, 1 deck two alone. */
+	crossfader: controlPositionSchema,
+	/** The master's left and right level. */
+	masterLevel: z.tuple([levelSchema, levelSchema]),
+	effect: z.object({
+		on: z.boolean(),
+		depth: controlPositionSchema,
+		/** The echo's length: ⅛, ¼, ½, 1, 2 or 4 beats. */
+		beats: z.number().positive(),
+		channel: effectChannelSchema,
+	}),
+	/** The song on each deck, by track id. */
+	tracks: z.tuple([int.nullable(), int.nullable()]),
+	/** The controller's name, or null when none is plugged in. */
+	controller: z.string().nullable(),
+	/** The sound card the decks play on; null when there is none. */
+	output: z
+		.object({
+			name: z.string(),
+			headphones: z.boolean(),
+			/** The output the DJ chose when it is not plugged in, so the decks play on this one. */
+			unplugged: z.string().nullable(),
+		})
+		.nullable(),
+	/** How many times the library took hot cues set on a deck; the decks read their cues again. */
+	hotCuesKept: int.nonnegative(),
+	/** Why the library last refused hot cues set on a deck, until it takes some. */
+	hotCuesNotKept: z.string().nullable(),
+});
+export type PerformState = z.infer<typeof performStateSchema>;
+
+/**
+ * Where the DJ asked the decks to play (`perform::session::OutputChoice`): the controller's sound
+ * card when it is plugged in, else the computer's; or one output by name.
+ */
+export const outputChoiceSchema = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("automatic") }),
+	z.object({ kind: z.literal("named"), name: z.string().min(1) }),
+]);
+export type OutputChoice = z.infer<typeof outputChoiceSchema>;
+export const AUTOMATIC_OUTPUT: OutputChoice = { kind: "automatic" };
+
+/** A sound output plugged in now (`perform::session::OutputDevice`). */
+export const outputDeviceSchema = z.object({
+	name: z.string(),
+	/** The one the computer plays its own sound on. */
+	systemDefault: z.boolean(),
+	/** Whether it has outputs 3 and 4 for the headphones. */
+	headphones: z.boolean(),
+});
+export type OutputDevice = z.infer<typeof outputDeviceSchema>;
+
+/** Starts the decks on the output `output` comes to (moves them there, if they run), and says how they stand. */
+export async function performStart(output: OutputChoice): Promise<PerformState> {
+	return performStateSchema.parse(await invoke("perform_start", { output }));
+}
+
+/** The sound outputs plugged in now. */
+export async function performOutputs(): Promise<OutputDevice[]> {
+	return z.array(outputDeviceSchema).parse(await invoke("perform_outputs"));
+}
+
+/**
+ * Moves the decks, as they stand, to the output `output` comes to; fails with the reason when it
+ * would not open, the computer's own playing then.
+ */
+export async function performSetOutput(output: OutputChoice): Promise<PerformState> {
+	return performStateSchema.parse(await invoke("perform_set_output", { output }));
+}
+
+export async function performStop(): Promise<void> {
+	await invoke("perform_stop");
+}
+
+export async function performControl(control: Control): Promise<void> {
+	await invoke("perform_control", { control });
+}
+
+/** Puts a song on a deck, once it is decoded; fails with a sentence a person can act on. */
+export async function performLoad(deck: DeckId, trackId: number): Promise<void> {
+	await invoke("perform_load", { deck, trackId });
+}
+
+export function onPerformState(handler: (state: PerformState) => void): Promise<() => void> {
+	return listen("perform-state", (e) => {
+		const parsed = performStateSchema.safeParse(e.payload);
+		if (parsed.success) {
+			handler(parsed.data);
+		}
+	});
+}
+
+export function onPerformBrowse(handler: (browse: Browse) => void): Promise<() => void> {
+	return listen("perform-browse", (e) => {
+		const parsed = browseSchema.safeParse(e.payload);
+		if (parsed.success) {
+			handler(parsed.data);
+		}
+	});
+}

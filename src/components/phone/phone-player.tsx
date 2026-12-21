@@ -376,7 +376,7 @@ function Deck({ track, saveSlot }: { track: Track; saveSlot: ReactNode }) {
 	return (
 		<div
 			{...{ [SCREEN_SCROLLER_ATTRIBUTE]: "" }}
-			className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-neutral-950 flex flex-col"
+			className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
 		>
 			{saveSlot && <div className="flex h-11 shrink-0 items-center px-3">{saveSlot}</div>}
 			<DeckEditor track={track} />

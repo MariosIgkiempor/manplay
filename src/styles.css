@@ -856,6 +856,24 @@ details[open] > :not(summary) {
 	}
 }
 
+/* A key or pad that lights up (`aria-pressed`, or `data-lit` on a pad that is set) gives a little
+ * and springs back, as under a press. */
+@keyframes light-up {
+	from {
+		scale: 0.9;
+	}
+}
+.lights-up[aria-pressed="true"],
+.lights-up[data-lit] {
+	animation: light-up var(--spring-pop-ms) var(--spring-pop);
+}
+@media (prefers-reduced-motion: reduce) {
+	.lights-up[aria-pressed="true"],
+	.lights-up[data-lit] {
+		animation: none;
+	}
+}
+
 /*
  * Records (`src/components/vinyl/`). A record is black lacquer with grooves, a label in the middle
  * and a hole in that; `--disc-label` colours the label. It turns at 33⅓ rpm, once every 1.8 s, and

@@ -14,16 +14,19 @@ import {
 	chevronLeft,
 	HOVER_ACTION,
 	HOVER_END,
+	listRow,
 	pageRow,
 	rowBase,
 	rowClass,
 	UNDER_HOVER_END,
+	usePerformedList,
 	useRowMatch,
 } from "#/components/sidebar-row.ts";
 import { TagIconGlyph, useTagIcons } from "#/components/tag-icon.tsx";
 import type { TagIcon as TagIconValue } from "#/lib/api.ts";
 import { DROP_HOLD } from "#/lib/drag-drop.ts";
 import { LIST_GROUP, LIST_WHOLE, LIST_WHOLE_ATTRIBUTE } from "#/lib/list-motion.ts";
+import { tagOfKey } from "#/lib/perform-browse.ts";
 import {
 	type GroupRows,
 	groupRows,
@@ -129,6 +132,7 @@ export function SidebarTagTree() {
 	const tree = useMemo(() => buildTagTree((tags.data ?? []).filter((t) => !t.hidden)), [tags.data]);
 	const [open, setOpen] = useState(loadOpen);
 	const matchRoute = useRowMatch();
+	const performed = usePerformedList();
 	const newScope = useNewItemScope();
 	/** Where a new tag is being named: "" at the top level, else its parent's key. */
 	const [adding, setAdding] = useState<string | null>(null);
@@ -143,7 +147,8 @@ export function SidebarTagTree() {
 		askMerge: menu.askMerge,
 	});
 	const openTagMatch = matchRoute({ to: "/tags/$", fuzzy: true });
-	const openTag = openTagMatch ? (openTagMatch._splat ?? null) : null;
+	const pageTag = openTagMatch ? (openTagMatch._splat ?? null) : null;
+	const openTag = performed === null ? pageTag : tagOfKey(performed);
 	const groupMode = groupRows(!closed, openTag !== null);
 	const startTag = (parent: TagNode) => {
 		const key = parent.name.toLowerCase();
@@ -185,7 +190,12 @@ export function SidebarTagTree() {
 			const key = n.name.toLowerCase();
 			const isOpen = open.has(key);
 			const childRows = subtagRows(which, n.name, isOpen, openTag);
-			const active = !!matchRoute({ to: "/tags/$", params: { _splat: n.name } });
+			const tagRow = listRow(
+				performed,
+				`tag:${n.name}`,
+				{ to: "/tags/$", params: { _splat: n.name } } as const,
+				!!matchRoute({ to: "/tags/$", params: { _splat: n.name } }),
+			);
 			const pad = CHILD_PAD + depth * 14;
 			const opensBelow = isOpen && n.children.length > 0;
 			return (
@@ -198,7 +208,7 @@ export function SidebarTagTree() {
 				>
 					<RowMenu label={n.name} items={menu.entries(n)}>
 						<DropRow
-							className={cn("group/row relative", rowClass(active))}
+							className={cn("group/row relative", rowClass(tagRow.current))}
 							songs={{ kind: "tag", name: n.name }}
 							item={renaming === key ? undefined : { type: "tag", name: n.name, label: n.label }}
 							pickUp={withSubtags}
@@ -227,8 +237,7 @@ export function SidebarTagTree() {
 								</div>
 							) : (
 								<Link
-									to="/tags/$"
-									params={{ _splat: n.name }}
+									{...tagRow.link}
 									data-hint={tagHierarchy(n.name)}
 									className={rowBase}
 									{...pageRow(n.label)}

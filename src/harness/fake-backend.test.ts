@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ExportSelection, ImportFolderId, SmartRules, UsbDiff, UsbDrive } from "#/lib/api.ts";
+import type {
+	Control,
+	ExportSelection,
+	ImportFolderId,
+	SmartRules,
+	UsbDiff,
+	UsbDrive,
+} from "#/lib/api.ts";
 import type { ChapterId } from "#/lib/tutorial.ts";
 import { createFakeBackend, type FakeBackend, SCENARIOS, type Scenario } from "./fake-backend.ts";
 import { DOWNLOADS_FOLDER, NAS_TARGET_ID, R2_TARGET_ID, USB_MOUNT } from "./fake-places.ts";
@@ -8,13 +15,17 @@ import { DOWNLOADS_FOLDER, NAS_TARGET_ID, R2_TARGET_ID, USB_MOUNT } from "./fake
 /** The fake backend only helps while the app accepts what it answers: every answer below goes
  * through the same zod schemas in `api.ts` that check the real backend's. */
 
+// Made before the imports: the fake backend checks the made-up controller's controls with
+// `api.ts`'s schemas, so importing it loads `api.ts`, and with it the mocked `invoke`.
+const invoke = vi.hoisted(() =>
+	vi.fn((command: string, args?: Record<string, unknown>) => {
+		const answer = backend.run(command, args ?? {});
+		return answer.handled
+			? Promise.resolve(answer.result)
+			: Promise.reject(new Error(`no fake for ${command}`));
+	}),
+);
 let backend: FakeBackend = createFakeBackend("full");
-const invoke = vi.fn((command: string, args?: Record<string, unknown>) => {
-	const answer = backend.run(command, args ?? {});
-	return answer.handled
-		? Promise.resolve(answer.result)
-		: Promise.reject(new Error(`no fake for ${command}`));
-});
 vi.mock("@tauri-apps/api/core", () => ({ invoke, convertFileSrc: (path: string) => path }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
@@ -117,6 +128,8 @@ const READS: [name: string, read: () => Promise<unknown>][] = [
 	["trackCues", () => api.trackCues(1)],
 	["editTrackCues", () => api.editTrackCues(1, [{ kind: "pad", pad: 0, cue: null }])],
 	["listDifferingCues", () => api.listDifferingCues()],
+	["performStart", () => api.performStart(api.AUTOMATIC_OUTPUT)],
+	["performOutputs", () => api.performOutputs()],
 ];
 
 const DEFAULT_SELECTION = await api.rekordboxSelection();
@@ -758,5 +771,68 @@ describe("the USB scenarios", () => {
 
 	it("usb-gemini: some chosen songs do not play on Gemini's players", () => {
 		expect(previewOf("usb-gemini").diff.geminiUnplayable).toBeGreaterThan(0);
+	});
+});
+
+describe("performance mode", () => {
+	beforeEach(() => {
+		backend = createFakeBackend("full");
+	});
+
+	const songWhere = async (fileState: "here" | "streamed") =>
+		(await api.listTracks()).find((track) => track.fileState === fileState);
+
+	it("puts a song kept here on a deck, stopped at its cue point", async () => {
+		const song = await songWhere("here");
+		await api.performLoad("two", song?.id ?? 0);
+		const state = await api.performStart(api.AUTOMATIC_OUTPUT);
+		expect(state.tracks).toEqual([null, song?.id]);
+		expect(state.decks[1]).toMatchObject({ loaded: true, playing: false });
+	});
+
+	it.each<[name: string, trackId: () => Promise<number>, sentence: string]>([
+		[
+			"a streamed song",
+			async () => (await songWhere("streamed"))?.id ?? 0,
+			"This song is not on this device. Keep it here to play it",
+		],
+		["a song gone from the library", async () => 999_999, "This song is no longer in the library"],
+	])("refuses %s with a sentence", async (_name, trackId, sentence) => {
+		await expect(api.performLoad("one", await trackId())).rejects.toThrow(sentence);
+	});
+
+	it("takes the page's controls and refuses one of another shape", async () => {
+		await api.performControl({ kind: "effectToggle" });
+		expect((await api.performStart(api.AUTOMATIC_OUTPUT)).effect.on).toBe(true);
+		await expect(
+			api.performControl({ kind: "play", deck: "three" } as unknown as Control),
+		).rejects.toThrow();
+	});
+
+	it("lists the outputs and moves the decks to the one chosen", async () => {
+		backend = createFakeBackend("perform-set");
+		const speakers = { kind: "named", name: "MacBook Pro Speakers" } as const;
+		expect((await api.performStart(api.AUTOMATIC_OUTPUT)).output?.name).toBe("DDJ-400");
+		expect((await api.performOutputs()).map((output) => output.name)).toEqual([
+			"DDJ-400",
+			"MacBook Pro Speakers",
+		]);
+		const moved = await api.performSetOutput(speakers);
+		expect(moved.output).toEqual({
+			name: "MacBook Pro Speakers",
+			headphones: false,
+			unplugged: null,
+		});
+		expect(moved.decks.map((deck) => deck.playing)).toEqual([true, true]);
+	});
+
+	it.each<[scenario: Scenario, controller: string | null, playing: boolean]>([
+		["full", null, false],
+		["perform-set", "DDJ-400", true],
+	])("%s opens with controller %s and decks playing: %s", async (scenario, controller, playing) => {
+		backend = createFakeBackend(scenario);
+		const state = await api.performStart(api.AUTOMATIC_OUTPUT);
+		expect(state.controller).toBe(controller);
+		expect(state.decks.map((deck) => deck.playing)).toEqual([playing, playing]);
 	});
 });
