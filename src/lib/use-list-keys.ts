@@ -131,9 +131,10 @@ function runAction(id: ShortcutId, at: number, state: ListState, player: PlayerA
 /**
  * A song list's keys (`list` shortcuts, Vim's at first): J and K or the arrows move the cursor,
  * with Shift to select as it goes; gg and G go to the ends; Enter or O plays; L or → opens the
- * song in the side panel; Space or X selects; Escape clears; P plays next, ⇧P queues, ⌘E edits
- * metadata, and a tag's own key turns the tag on or off for the songs at the cursor. Every other
- * key is left to the app, so its keys (E, A, /) work here too.
+ * song in the side panel; X selects; Escape clears; P plays next, ⇧P queues, ⌘E edits metadata,
+ * and a tag's own key turns the tag on or off for the songs at the cursor. The player's keys
+ * (Space, E, A) come before the list wherever the focus is, and every other key is left to the
+ * app, so its keys (/, ]) work here too.
  *
  * The cursor is the list's own: the key of a row, kept while menus, cards and the side panel
  * take the focus, and set by a press or focus on a row. The focus follows it while the list's
