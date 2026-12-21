@@ -3,7 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Eject, FolderOpen, Trash2, Usb } from "lucide-react";
 import { BrandGlyph } from "#/components/brand-icon.tsx";
 import { RowMenu } from "#/components/menu.tsx";
-import { GroupHeading, SectionLabel } from "#/components/sidebar-parts.tsx";
+import { GroupHeading } from "#/components/sidebar-parts.tsx";
 import {
 	HOVER_END,
 	ICON_BUTTON,
@@ -16,7 +16,6 @@ import { ChildRow } from "#/components/sidebar-sync.tsx";
 import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { type UsbDrive, usbEject, usbReveal } from "#/lib/api.ts";
 import { formatBytes } from "#/lib/format.ts";
-import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { FILE_MANAGER } from "#/lib/platform.ts";
 import { type GroupRows, groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
@@ -196,8 +195,7 @@ export function SidebarGear() {
 	);
 	const usbRows = groupRows(!usbClosed, onDrivePage);
 	return (
-		<section {...LIST_GROUP} className="mt-4 space-y-0.5">
-			<SectionLabel>DJ gear</SectionLabel>
+		<>
 			<GroupHeading
 				to="/usb"
 				active={Boolean(matchRoute({ to: "/usb" })) && !onDrivePage}
@@ -209,6 +207,6 @@ export function SidebarGear() {
 			/>
 			<DriveItems drives={drives} rows={usbRows} />
 			<RekordboxRow />
-		</section>
+		</>
 	);
 }

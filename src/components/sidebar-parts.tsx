@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import {
 	CHEVRON,
 	GROUP_HEADING_ATTRIBUTE,
@@ -11,7 +11,10 @@ import {
 } from "#/components/sidebar-row.ts";
 import { type DropZone, useDropZone } from "#/lib/drag-drop.ts";
 import { compactCount } from "#/lib/format.ts";
+import { inTutorialSandbox } from "#/lib/tutorial-sandbox.ts";
 import { typeScale } from "#/lib/type-scale.ts";
+import { unfoldOnRest } from "#/lib/use-ordered-list.ts";
+import { useStoredFlag } from "#/lib/use-pane-width.ts";
 import { cn } from "#/lib/utils.ts";
 
 const NO_ZONE: DropZone = {};
@@ -28,6 +31,7 @@ export function GroupHeading({
 	shown = open,
 	onToggle,
 	action,
+	trailing,
 	to,
 	active: activeGiven,
 	zone,
@@ -40,6 +44,8 @@ export function GroupHeading({
 	shown?: boolean;
 	onToggle: () => void;
 	action?: ReactNode;
+	/** What its folded rows add up to (a count that waits), at the end like a row's count. */
+	trailing?: ReactNode;
 	to?: "/backups" | "/import" | "/usb";
 	/**
 	 * Whether `to` is the page open now, when matching its path is not enough: `/usb` names a
@@ -56,6 +62,7 @@ export function GroupHeading({
 		<>
 			<span className="[&_svg]:size-4">{icon}</span>
 			<span className="truncate">{label}</span>
+			{trailing}
 		</>
 	);
 	return (
@@ -117,14 +124,42 @@ export function RowCount({ n, className }: { n: number; className?: string }) {
 }
 
 /**
- * A sidebar section's heading in mono small capitals, with an optional action (e.g. +) lined up
- * with the row ends.
+ * A section of the sidebar under a heading in mono small capitals. Pressing the heading folds the
+ * section away, remembered on this device. The tutorial keeps it open: its steps point at rows.
  */
-export function SectionLabel({ children, action }: { children: string; action?: ReactNode }) {
+export function Section({
+	label,
+	name,
+	children,
+	...rest
+}: {
+	label: string;
+	/** Names the fold in what this device remembers. */
+	name: string;
+	children: ReactNode;
+} & Omit<ComponentProps<"section">, "className">) {
+	const [closed, setClosed] = useStoredFlag(`manplay.sidebar.${name}SectionClosed`);
+	const shown = !closed || inTutorialSandbox();
+	const zoneRef = useDropZone(unfoldOnRest(closed, () => setClosed(false)));
 	return (
-		<div className="flex items-center justify-between pt-1 pr-1 pb-1 pl-5">
-			<span className={typeScale.eyebrow}>{children}</span>
-			{action}
-		</div>
+		<section {...rest} className="mt-3 space-y-0.5 first:mt-0">
+			<button
+				ref={zoneRef}
+				type="button"
+				aria-expanded={shown}
+				onClick={() => setClosed(!closed)}
+				className="group/section flex w-full items-center justify-between rounded-md py-1 pr-2 pl-5 outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+			>
+				<span className={typeScale.eyebrow}>{label}</span>
+				<ChevronRight
+					aria-hidden="true"
+					className={cn(
+						"size-3 text-muted-foreground transition-[opacity,transform] group-hover/section:opacity-100",
+						closed ? "opacity-100" : "rotate-90 opacity-60",
+					)}
+				/>
+			</button>
+			{shown && children}
+		</section>
 	);
 }

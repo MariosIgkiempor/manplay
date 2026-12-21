@@ -19,7 +19,7 @@ import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
 import { RowMenu } from "#/components/menu.tsx";
 import { useRemoveDestination } from "#/components/remove-destination.tsx";
 import { AddButton } from "#/components/sidebar-create.tsx";
-import { GroupHeading, RowTrailing, SectionLabel } from "#/components/sidebar-parts.tsx";
+import { GroupHeading, RowTrailing } from "#/components/sidebar-parts.tsx";
 import {
 	CHILD_PAD,
 	HOVER_ACTION,
@@ -43,7 +43,6 @@ import {
 import { backupStanding } from "#/lib/backup-status.ts";
 import { compactCount as compact } from "#/lib/format.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
-import { LIST_GROUP } from "#/lib/list-motion.ts";
 import {
 	useBackup,
 	useBackupNow,
@@ -207,7 +206,7 @@ function RemoteMarkIcon({ state }: { state: RemoteState }) {
 }
 
 /** The Remote Library's row; outside one, the way to share or join a library. */
-function RemoteRow() {
+export function RemoteRow() {
 	const active = Boolean(useRowMatch()({ to: "/remote", fuzzy: true }));
 	const library = useRemoteLibrary();
 	const label = library === null ? "Share a library…" : "Remote Library";
@@ -361,7 +360,7 @@ function BackupItems({ rows, openId }: { rows: GroupRows; openId: number | null 
 }
 
 /** Backups with each one folded under them. A device that streams its songs makes none. */
-function BackupsGroup() {
+export function BackupsGroup() {
 	const navigate = useNavigate();
 	const [closed, setClosed] = useStoredFlag("manplay.sidebar.backupsClosed");
 	const onPage = useRowMatch()({ to: "/backups/$targetId" });
@@ -394,7 +393,8 @@ function BackupsGroup() {
 	);
 }
 
-function ImportGroup() {
+/** Import with each folder songs are imported from folded under it. */
+export function ImportGroup() {
 	const navigate = useNavigate();
 	const addFolder = useAddImportFolder();
 	const [closed, setClosed] = useStoredFlag("manplay.sidebar.importClosed");
@@ -423,20 +423,5 @@ function ImportGroup() {
 			/>
 			<ImportItems rows={rows} />
 		</>
-	);
-}
-
-/**
- * Everything that moves songs between this device and somewhere else: the Remote Library, the
- * Backups and the folders songs are imported from. Each row says how it stands and opens its page.
- */
-export function SidebarSync() {
-	return (
-		<section {...LIST_GROUP} className="space-y-0.5">
-			<SectionLabel>Sync</SectionLabel>
-			<RemoteRow />
-			<BackupsGroup />
-			<ImportGroup />
-		</section>
 	);
 }
