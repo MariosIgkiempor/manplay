@@ -33,7 +33,12 @@ import {
 } from "react";
 import { Picker, type PickerOption } from "#/components/picker.tsx";
 import { SubtagsButton } from "#/components/subtags-toggle.tsx";
-import { type ComboOption, TagCombobox } from "#/components/tag-combobox.tsx";
+import {
+	type ComboOption,
+	TagCombobox,
+	useChipDrag,
+	useReorderableChip,
+} from "#/components/tag-combobox.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { DateField } from "#/components/ui/date-field.tsx";
@@ -203,6 +208,27 @@ export function TagPath({ name }: { name: string }) {
 	);
 }
 
+/** A tag of a tag row, put in order among the row's tags by dragging it or with Alt+←/→. */
+function RuleTagChip({
+	children,
+	className,
+	...reorder
+}: Parameters<typeof useReorderableChip>[0] & { children: ReactNode; className: string }) {
+	const reorderable = useReorderableChip(reorder);
+	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions: draggable chip; Alt+arrows reorder from the keyboard
+		<span
+			{...reorderable}
+			className={cn(
+				"inline-flex max-w-full cursor-grab items-center gap-0.5 rounded-md py-0.5 pr-0.5 pl-2 text-sm outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11 max-sm:rounded-full max-sm:py-0 max-sm:pl-3.5",
+				className,
+			)}
+		>
+			{children}
+		</span>
+	);
+}
+
 /** A chip's own button, as big as a finger needs on a phone. */
 const CHIP_BUTTON =
 	"max-sm:grid max-sm:size-11 max-sm:place-items-center max-sm:rounded-full max-sm:p-0 max-sm:[&_svg]:size-4";
@@ -263,17 +289,36 @@ function TagPicker({
 		}
 	};
 	const join = row.match === "all" ? "and" : "or";
+	// The tags' order names a smart playlist, so it is the user's to set.
+	const chipField = useId();
+	const { shown, carriedName } = useChipDrag(chipField, row.tags);
+	const place = (moved: string, target: string, side: Side) =>
+		onChange({ ...row, tags: placeKey(row.tags, moved, target, side) });
+	const nudge = (name: string, step: number) => {
+		const at = row.tags.indexOf(name);
+		const target = row.tags[at + step];
+		if (target !== undefined) {
+			place(name, target, step < 0 ? "before" : "after");
+		}
+	};
+	const moveChips = useListMotion();
 	return (
 		<div className="relative">
-			<div className="flex min-h-8 flex-wrap items-center gap-1 rounded-lg border border-input px-1.5 py-1 max-sm:min-h-11 max-sm:bg-well focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
-				{row.tags.map((name, i) => (
+			<div
+				ref={moveChips}
+				className="flex min-h-8 flex-wrap items-center gap-1 rounded-lg border border-input px-1.5 py-1 max-sm:min-h-11 max-sm:bg-well focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30"
+			>
+				{shown.map((name, i) => (
 					<React.Fragment key={name}>
 						{i > 0 && <span className="px-0.5 text-muted-foreground text-xs">{join}</span>}
-						<span
-							className={cn(
-								"inline-flex max-w-full items-center gap-0.5 rounded-md py-0.5 pr-0.5 pl-2 text-sm max-sm:min-h-11 max-sm:rounded-full max-sm:py-0 max-sm:pl-3.5",
-								look.chip,
-							)}
+						<RuleTagChip
+							name={name}
+							field={chipField}
+							order={shown}
+							carried={carriedName === name}
+							className={look.chip}
+							onPlace={place}
+							onNudge={(step) => nudge(name, step)}
 						>
 							<TagPath name={name} />
 							{hasSubtags(tags.data ?? [], name) && (
@@ -295,7 +340,7 @@ function TagPicker({
 							>
 								<X className="size-3" />
 							</button>
-						</span>
+						</RuleTagChip>
 					</React.Fragment>
 				))}
 				<input
