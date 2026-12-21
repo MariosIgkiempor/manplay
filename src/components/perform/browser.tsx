@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpLeft, ArrowUpRight } from "lucide-react";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EmptyState } from "#/components/page.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
@@ -30,9 +30,10 @@ export interface Landed {
 	song: number;
 }
 
-const DECKS: readonly { deck: DeckId; number: 1 | 2 }[] = [
-	{ deck: "one", number: 1 },
-	{ deck: "two", number: 2 },
+/** The decks, each with the arrow its load key points up to it with: deck 1 is up and left. */
+const DECKS: readonly { deck: DeckId; number: 1 | 2; toward: typeof ArrowUpLeft }[] = [
+	{ deck: "one", number: 1, toward: ArrowUpLeft },
+	{ deck: "two", number: 2, toward: ArrowUpRight },
 ];
 
 const COLUMNS: readonly { key: SortKey; label: string; figure: boolean }[] = [
@@ -43,7 +44,7 @@ const COLUMNS: readonly { key: SortKey; label: string; figure: boolean }[] = [
 	{ key: "duration", label: "Time", figure: true },
 ];
 const SONG_GRID =
-	"grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_3.5rem_3.5rem_3.5rem_3.75rem] gap-3";
+	"grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_3.5rem_3.5rem_3.5rem_4.5rem] gap-3";
 
 /** The next sort after pressing a column: on it, then the other way, then back to the list's order. */
 function nextSort(sort: Sort | null, key: SortKey): Sort | null {
@@ -412,7 +413,7 @@ function SongRow({
 					chosen && "opacity-100",
 				)}
 			>
-				{DECKS.map(({ deck, number }) => (
+				{DECKS.map(({ deck, number, toward: Toward }) => (
 					<button
 						key={deck}
 						type="button"
@@ -420,8 +421,12 @@ function SongRow({
 						aria-label={`Load to deck ${number}`}
 						data-hint={`Load to deck ${number} (${number})`}
 						onClick={() => onLoad(deck, track)}
-						className="press-squash grid size-6 place-items-center rounded-md bg-foreground/[0.06] font-semibold text-muted-foreground text-xs outline-none hover:bg-primary hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+						className={cn(
+							"press-squash flex h-6 items-center gap-0.5 rounded-md bg-foreground/[0.06] px-1.5 font-mono font-semibold text-muted-foreground text-xs tabular-nums outline-none hover:bg-primary hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3",
+							deck === "two" && "flex-row-reverse",
+						)}
 					>
+						<Toward aria-hidden="true" />
 						{number}
 					</button>
 				))}
