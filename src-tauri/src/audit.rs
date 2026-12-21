@@ -413,9 +413,8 @@ pub fn fix_file(root: &Path, path: &Path, ffmpeg: Option<&Path>) -> Result<PathB
     let root = root.canonicalize()?;
     let mut cur = fsops::inside(&root, path)?;
     if !is_mp3(&cur) {
-        let ffmpeg = ffmpeg.ok_or_else(|| {
-            err("ffmpeg is missing from this copy of dubpl8. Reinstall the app.")
-        })?;
+        let ffmpeg = ffmpeg
+            .ok_or_else(|| err("ffmpeg is missing from this copy of dubpl8. Reinstall the app."))?;
         cur = convert(&cur, ffmpeg)?;
     }
     if id3v2_major(&cur) == Some(4) {

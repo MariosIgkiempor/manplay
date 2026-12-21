@@ -503,9 +503,11 @@ fn set_own(conn: &Connection, setting: &LibrarySetting) -> Result<(), Error> {
             let raw = serde_json::to_string(list).map_err(|e| Error::Msg(e.to_string()))?;
             db::set_setting(conn, SETTING_NAME_TEMPLATES, Some(&raw))
         }
-        LibrarySetting::ExportEmoji(on) => {
-            db::set_setting(conn, SETTING_EXPORT_EMOJI, Some(if *on { "1" } else { "0" }))
-        }
+        LibrarySetting::ExportEmoji(on) => db::set_setting(
+            conn,
+            SETTING_EXPORT_EMOJI,
+            Some(if *on { "1" } else { "0" }),
+        ),
         // Ignored paths are per destination: see `ignore`.
         LibrarySetting::Ignored(..) => Ok(()),
     }

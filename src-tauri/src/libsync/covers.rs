@@ -245,10 +245,7 @@ pub async fn transfer<S: ChunkStore>(
             continue;
         };
         if bytes.len() > MAX_BYTES || !name.names(&bytes) || !crate::tags::is_cover(&bytes) {
-            log::warn!(
-                "the cover {} there is not usable",
-                name.as_str()
-            );
+            log::warn!("the cover {} there is not usable", name.as_str());
             continue;
         }
         tokio::fs::create_dir_all(cache).await?;

@@ -24,11 +24,11 @@ mod library;
 mod midi;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 mod output;
-#[cfg(test)]
-mod set_tests;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 mod runtime;
 mod session;
+#[cfg(test)]
+mod set_tests;
 mod song;
 mod state;
 mod stretch;

@@ -463,8 +463,10 @@ pub fn save_smart_playlist(
     let value = rules_json(&stored)?;
     let rules = value.to_string();
     let templates = smart_name::templates(&tx)?;
-    let name = smart_name::name_parts(&playlist.rules, &playlist.naming, &templates)
-        .map_or_else(|| playlist.name.clone(), |parts| smart_name::text_of(&parts));
+    let name = smart_name::name_parts(&playlist.rules, &playlist.naming, &templates).map_or_else(
+        || playlist.name.clone(),
+        |parts| smart_name::text_of(&parts),
+    );
     let naming = playlist.naming.to_column()?;
     let mut ops = crate::libsync::Batch::new(&tx)?;
     let id = if playlist.id == 0 {
@@ -511,8 +513,7 @@ pub fn save_smart_playlist(
             }
             if old_name != name {
                 smart_name::stamp_name(&mut ops, &uid, &name, &playlist.naming)?;
-            } else if smart_name::Naming::from_column(old_naming.as_deref())
-                .as_ref()
+            } else if smart_name::Naming::from_column(old_naming.as_deref()).as_ref()
                 != Some(&playlist.naming)
             {
                 ops.label(
@@ -4570,9 +4571,8 @@ pub fn audio_fp_of(conn: &Connection, track_id: i64) -> Result<Option<String>, E
 
 /// The audio print of every song that has one, by row id.
 pub fn audio_prints(conn: &Connection) -> Result<HashMap<i64, String>, Error> {
-    let mut stmt = conn.prepare(
-        "SELECT id, audio_fp FROM tracks WHERE audio_fp IS NOT NULL AND audio_fp <> ''",
-    )?;
+    let mut stmt = conn
+        .prepare("SELECT id, audio_fp FROM tracks WHERE audio_fp IS NOT NULL AND audio_fp <> ''")?;
     Ok(stmt
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<Result<_, _>>()?)
@@ -4588,7 +4588,9 @@ pub fn duration_of(conn: &Connection, audio_fp: &str) -> Result<Option<u64>, Err
         )
         .optional()?
         .flatten();
-    Ok(duration.and_then(|ms| u64::try_from(ms).ok()).filter(|ms| *ms > 0))
+    Ok(duration
+        .and_then(|ms| u64::try_from(ms).ok())
+        .filter(|ms| *ms > 0))
 }
 
 /// A present kept track with a detected BPM and/or key.
@@ -5739,14 +5741,20 @@ mod tests {
         };
         let conn = open(path).expect("open");
         let after = row_counts(&conn);
-        println!("layout {from} -> {}", schema_version(&conn).expect("version"));
+        println!(
+            "layout {from} -> {}",
+            schema_version(&conn).expect("version")
+        );
         for (table, count) in &after {
             let was = before.iter().find(|(t, _)| t == table).map(|(_, n)| *n);
             println!("{table:<28} {was:>8?} -> {count}");
         }
         println!("destinations before (id, libsync): {marked:?}");
         println!("destinations after (id, role): {:?}", roles(&conn));
-        println!("synced files per destination: {synced_before:?} -> {:?}", per_destination(&conn));
+        println!(
+            "synced files per destination: {synced_before:?} -> {:?}",
+            per_destination(&conn)
+        );
         assert_eq!(per_destination(&conn), synced_before);
         for (table, was) in &before {
             let now = after.iter().find(|(t, _)| t == table).map(|(_, n)| *n);

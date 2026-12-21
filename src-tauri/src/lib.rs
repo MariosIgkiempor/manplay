@@ -1926,7 +1926,10 @@ async fn stream_only(
     let (target, candidates) = {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
         let target = library_destination(&conn)?.ok_or_else(|| {
-            Error::Msg("songs stream only from a Remote Library on another machine or in a bucket".to_owned())
+            Error::Msg(
+                "songs stream only from a Remote Library on another machine or in a bucket"
+                    .to_owned(),
+            )
         })?;
         let mut candidates = Vec::new();
         for id in &track_ids {
@@ -5546,10 +5549,7 @@ async fn libsync_leave(
     streamed_choice_needed(count, streamed)?;
     if count > 0 && streamed == Some(libsync::streamed::OnLeaving::Download) {
         let target = with_db!(state, |c| library_destination(c))?.ok_or_else(|| {
-            Error::Msg(
-                "The songs can only be downloaded from the Remote Library."
-                    .to_owned(),
-            )
+            Error::Msg("The songs can only be downloaded from the Remote Library.".to_owned())
         })?;
         download_every_streamed_song(&app, &target).await?;
     }
@@ -6443,8 +6443,8 @@ fn source_of(conn: &Connection, track_id: i64) -> Result<Source, Error> {
                 .to_owned(),
         ));
     };
-    let root = root_setting(conn)?
-        .ok_or_else(|| Error::Msg("library folder unknown".to_owned()))?;
+    let root =
+        root_setting(conn)?.ok_or_else(|| Error::Msg("library folder unknown".to_owned()))?;
     let rel = libsync::files::RelPath::below(Path::new(&root), Path::new(&place.path))
         .ok_or_else(|| Error::Msg("this song is outside the library folder".to_owned()))?;
     let audio_fp = place
@@ -7366,8 +7366,7 @@ fn must_save_before_replacing(fetched: sync::Fetch) -> Result<bool, Error> {
         sync::Fetch::Downloaded => Ok(true),
         sync::Fetch::NotOnDestination => Ok(false),
         sync::Fetch::DestinationTaken => Err(Error::Msg(
-            "the cover there could not be saved first, so it was left as it is"
-                .to_owned(),
+            "the cover there could not be saved first, so it was left as it is".to_owned(),
         )),
     }
 }
@@ -7561,7 +7560,10 @@ async fn cover_search(
 ) -> Result<lookup::CoverSearch, Error> {
     lookup_allowed(&state)?;
     let root = library_root(&state)?;
-    let first = songs_to_look_up(&state, root, paths).await?.into_iter().next();
+    let first = songs_to_look_up(&state, root, paths)
+        .await?
+        .into_iter()
+        .next();
     let terms = match first {
         Some((_, Some(song))) => Some(song),
         Some((path, None)) => {
@@ -8692,7 +8694,8 @@ pub fn run() {
             app.manage(LibraryGate(newer));
             app.manage(LocalAudio(Mutex::new(start_local_audio(app.handle()))));
             app.manage(player::Player::default());
-            if let Some(root) = root_setting(&conn)?.filter(|_| !device::this().streams_everything())
+            if let Some(root) =
+                root_setting(&conn)?.filter(|_| !device::this().streams_everything())
             {
                 allow_assets(app.handle(), Path::new(&root));
             }

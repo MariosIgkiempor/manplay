@@ -762,8 +762,11 @@ fn cache() -> &'static std::sync::Mutex<std::collections::HashMap<i64, String>> 
 }
 
 fn entry(target_id: i64) -> Result<keyring::Entry, Error> {
-    keyring::Entry::new(&crate::device::keychain_service(KEYCHAIN_SERVICE), &format!("target-{target_id}"))
-        .map_err(|e| Error::Msg(format!("keychain: {e}")))
+    keyring::Entry::new(
+        &crate::device::keychain_service(KEYCHAIN_SERVICE),
+        &format!("target-{target_id}"),
+    )
+    .map_err(|e| Error::Msg(format!("keychain: {e}")))
 }
 
 pub fn save_key(target_id: i64, key: &ApiKey) -> Result<(), Error> {

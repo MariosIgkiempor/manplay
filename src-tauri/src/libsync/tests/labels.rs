@@ -190,7 +190,11 @@ async fn a_one_of_tag_reaches_another_device_and_its_songs_swap_subtags_there() 
 
     tag(&b, "Energy/Low", &[1]);
     assert_eq!(tags_of_song(&b, 1), ["Energy/Low"]);
-    assert_eq!(tags_of_song(&b, 2), ["Energy/Mid"], "only the songs tagged change");
+    assert_eq!(
+        tags_of_song(&b, 2),
+        ["Energy/Mid"],
+        "only the songs tagged change"
+    );
     sync(&b, &store).await;
     sync(&a, &store).await;
     assert_eq!(tags_of_song(&a, 1), ["Energy/Low"]);
@@ -218,7 +222,9 @@ fn a_song_keeps_only_the_subtag_on_the_new_tags_branch() {
         crate::db::tag_tracks(&mut conn, name, &[song]).expect("tag");
     }
     let energy: i64 = conn
-        .query_row("SELECT id FROM tags WHERE name = 'Energy'", [], |r| r.get(0))
+        .query_row("SELECT id FROM tags WHERE name = 'Energy'", [], |r| {
+            r.get(0)
+        })
         .expect("id");
     labels::set_tag_one_of(&conn, energy, true).expect("one of");
 

@@ -110,8 +110,7 @@ pub fn decode(bytes: &[u8]) -> Result<Loaded, Error> {
         .map_err(|e| Error::Msg(format!("snapshot header: {e}")))?;
     if header.v > SNAPSHOT_FORMAT {
         return Err(Error::Msg(
-            "A snapshot there was written by a newer dubpl8. Update to read it."
-                .into(),
+            "A snapshot there was written by a newer dubpl8. Update to read it.".into(),
         ));
     }
     let ops = lines

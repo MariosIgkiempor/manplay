@@ -391,7 +391,9 @@ mod native {
             if following(&player).map(|e| e.key) != Some(entry.key) {
                 return;
             }
-            let readied = async { Ok::<_, Error>(phone::set_next(Some(&song_of(&app, &entry).await?)).await?) };
+            let readied = async {
+                Ok::<_, Error>(phone::set_next(Some(&song_of(&app, &entry).await?)).await?)
+            };
             if let Err(e) = readied.await {
                 log::info!("the next song is not ready: {e}");
             }
@@ -410,7 +412,8 @@ mod native {
             };
             if let Some(file) = shown() {
                 let file: &Path = &file;
-                let _ = tauri::async_runtime::block_on(phone::set_artwork(phone::SongKey(key), file));
+                let _ =
+                    tauri::async_runtime::block_on(phone::set_artwork(phone::SongKey(key), file));
             }
         });
     }
@@ -462,9 +465,9 @@ mod native {
                 }
             }),
             Kind::Advanced => {
-                let moved = event
-                    .key
-                    .is_some_and(|key| player.with_queue(|q| q.advanced_to(key.0)).unwrap_or(false));
+                let moved = event.key.is_some_and(|key| {
+                    player.with_queue(|q| q.advanced_to(key.0)).unwrap_or(false)
+                });
                 if moved {
                     player.change(app, |state| {
                         state.playing = event.playing;

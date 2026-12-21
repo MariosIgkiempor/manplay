@@ -3237,9 +3237,7 @@ async fn run_action(
                         base: base_after(local, a.size, before).await,
                     }))
                 } else {
-                    Err(Error::Msg(
-                        "appeared there since review".to_owned(),
-                    ))
+                    Err(Error::Msg("appeared there since review".to_owned()))
                 };
             }
             if job.kind == Kind::Replace {
@@ -3267,9 +3265,7 @@ async fn run_action(
                 backend.delete(&dest).await?;
                 Ok(Some(plain(a.size)))
             }
-            Some(_) => Err(Error::Msg(
-                "changed there since review".to_owned(),
-            )),
+            Some(_) => Err(Error::Msg("changed there since review".to_owned())),
         },
         Kind::Sidecar => remove_sidecar(backend, &dest, a, review.root)
             .await
@@ -3283,9 +3279,7 @@ async fn run_action(
                     copy: a.rel.iter().fold(backups.join("library"), |p, s| p.join(s)),
                 },
             };
-            update_library(backend, &dest, a, old_file)
-                .await
-                .map(Some)
+            update_library(backend, &dest, a, old_file).await.map(Some)
         }
         Kind::Merge => merge_library(there, &dest, job, &backups.join("library"))
             .await
@@ -3359,9 +3353,7 @@ async fn ensure_remote_unchanged(
 ) -> Result<u64, Error> {
     let size = a.remote_size.unwrap_or(a.size);
     if backend.remote_size(dest).await? != Some(size) {
-        return Err(Error::Msg(
-            "changed there since review".to_owned(),
-        ));
+        return Err(Error::Msg("changed there since review".to_owned()));
     }
     ensure_unchanged(backend, dest, size, a.seen.as_deref()).await?;
     Ok(size)
@@ -3655,9 +3647,7 @@ async fn remove_sidecar(
         return match backend.remote_size(dest).await? {
             None => Ok(()),
             Some(size) if size == a.size => backend.delete(dest).await,
-            Some(_) => Err(Error::Msg(
-                "changed there since review".to_owned(),
-            )),
+            Some(_) => Err(Error::Msg("changed there since review".to_owned())),
         };
     }
     let path = library_sidecar(root, a)?;

@@ -200,8 +200,10 @@ mod tests {
         let two = dir.join("a1_02.png");
         fs::write(&one, crate::tags::tests::picture(10)).expect("one");
         fs::write(&two, crate::tags::tests::picture(200)).expect("two");
-        let first = fetched_thumbnail(Path::new("/music/A/One"), &cache, || held(&one)).expect("first");
-        let second = fetched_thumbnail(Path::new("/music/B/Two"), &cache, || held(&two)).expect("second");
+        let first =
+            fetched_thumbnail(Path::new("/music/A/One"), &cache, || held(&one)).expect("first");
+        let second =
+            fetched_thumbnail(Path::new("/music/B/Two"), &cache, || held(&two)).expect("second");
         assert_ne!(first, second, "each album has its own cover");
         let _ = fs::remove_dir_all(&dir);
     }

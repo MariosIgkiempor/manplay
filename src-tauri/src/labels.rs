@@ -227,10 +227,7 @@ fn one_of_value(on: bool) -> Value {
 pub fn set_tag_one_of(conn: &Connection, id: i64, on: bool) -> Result<(), Error> {
     let tx = conn.unchecked_transaction()?;
     let (uid, scope) = ident(&tx, TAGS, id)?;
-    tx.execute(
-        "UPDATE tags SET one_of = ?2 WHERE id = ?1",
-        params![id, on],
-    )?;
+    tx.execute("UPDATE tags SET one_of = ?2 WHERE id = ?1", params![id, on])?;
     let mut ops = Batch::new(&tx)?;
     if scope == "shared" {
         ops.label(TAGS.entity, &uid, F_ONE_OF, one_of_value(on));

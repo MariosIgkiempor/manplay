@@ -144,10 +144,13 @@ impl StreamCache {
         if self.kept_file(audio_fp, ext).is_some() {
             return Ok(());
         }
-        let name =
-            file_name(audio_fp, ext).ok_or_else(|| Error::Msg("this song cannot be kept".into()))?;
+        let name = file_name(audio_fp, ext)
+            .ok_or_else(|| Error::Msg("this song cannot be kept".into()))?;
         std::fs::create_dir_all(&self.kept)?;
-        Ok(std::fs::rename(self.dir.join(&name), self.kept.join(&name))?)
+        Ok(std::fs::rename(
+            self.dir.join(&name),
+            self.kept.join(&name),
+        )?)
     }
 
     /// Moves a kept song back to the cache, where it counts as just played.
@@ -407,7 +410,9 @@ mod tests {
         assert_eq!(cache.cached("a1:01", "mp3"), Some(kept));
         assert_eq!(cache.peek("a1:02", "mp3"), None);
 
-        cache.release_all_but(&HashSet::from(["a1_01.mp3".to_owned()])).expect("wanted");
+        cache
+            .release_all_but(&HashSet::from(["a1_01.mp3".to_owned()]))
+            .expect("wanted");
         assert_eq!(cache.kept_names().len(), 1);
         cache.release("a1:01", "mp3").expect("release");
         assert!(cache.kept_names().is_empty());

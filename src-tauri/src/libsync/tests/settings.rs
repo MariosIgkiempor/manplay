@@ -228,7 +228,10 @@ async fn name_templates_and_emoji_in_exports_reach_the_other_device() {
     set(&a, &LibrarySetting::ExportEmoji(true));
     assert!(run_both(&a, &b, &store).await);
     let conn = b.lock().expect("lock");
-    assert_eq!(settings::name_templates(&conn).expect("templates"), vec![club]);
+    assert_eq!(
+        settings::name_templates(&conn).expect("templates"),
+        vec![club]
+    );
     assert!(settings::export_emoji(&conn).expect("emoji"));
 
     // Templates that do not read (one has no tag to fill in) are never applied.
@@ -241,7 +244,10 @@ async fn name_templates_and_emoji_in_exports_reach_the_other_device() {
         json!([{"id": "x", "name": "X", "pieces": [{"text": "no tag"}]}]),
     );
     apply_ops(&conn, &[unread]).expect("apply");
-    assert_eq!(settings::name_templates(&conn).expect("templates"), Vec::new());
+    assert_eq!(
+        settings::name_templates(&conn).expect("templates"),
+        Vec::new()
+    );
 }
 
 #[tokio::test]
@@ -489,7 +495,10 @@ async fn a_stop_between_seeding_and_raising_the_format_heals_at_the_next_sync() 
     let a = old_member(KeyFormat::Camelot, "lib");
 
     // Stopped after the seed, before the format went up.
-    assert_eq!(settings::seed(&a.lock().expect("lock")).expect("seed"), Scalar::ALL.len());
+    assert_eq!(
+        settings::seed(&a.lock().expect("lock")).expect("seed"),
+        Scalar::ALL.len()
+    );
     assert_eq!(library_json(&old)["format"], json!(2));
     assert!(membership::run_joined(&a, &old, "x").await.error.is_none());
     assert_eq!(library_json(&old)["format"], json!(3));

@@ -86,7 +86,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         if: steps.changed.outputs.rust == 'true'
         with:
-          components: clippy
+          components: clippy, rustfmt
       - uses: swatinem/rust-cache@v2
         if: steps.changed.outputs.rust == 'true'
         with:
@@ -97,6 +97,8 @@ jobs:
         if: steps.changed.outputs.frontend == 'true'
       # The Tauri build embeds the built frontend, so the Rust checks need it too.
       - run: bun run build
+      - run: cargo fmt --check --all --manifest-path src-tauri/Cargo.toml
+        if: steps.changed.outputs.rust == 'true'
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml
         if: steps.changed.outputs.rust == 'true'
       # Only that the iPhone app's Rust and Swift compile; nothing runs on a phone here.

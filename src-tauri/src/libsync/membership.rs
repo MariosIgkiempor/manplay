@@ -93,11 +93,8 @@ async fn read_library<S: ChunkStore>(store: &S) -> Result<Option<LibraryFile>, E
         return Ok(None);
     };
     serde_json::from_slice(&bytes).map(Some).map_err(|e| {
-        newer_library(&bytes).unwrap_or_else(|| {
-            Error::Msg(format!(
-                "{LIBRARY_FILE} there cannot be read: {e}"
-            ))
-        })
+        newer_library(&bytes)
+            .unwrap_or_else(|| Error::Msg(format!("{LIBRARY_FILE} there cannot be read: {e}")))
     })
 }
 

@@ -246,8 +246,9 @@ impl<'a> Shelf<'a> {
         };
         let path = match &song.path {
             Some(path) => path.clone(),
-            None => RelPath::of_parts(&rel)
-                .ok_or_else(|| Error::Msg("unsafe path there".to_owned()))?,
+            None => {
+                RelPath::of_parts(&rel).ok_or_else(|| Error::Msg("unsafe path there".to_owned()))?
+            }
         };
         // The last look: the destination was asked things since the list was made.
         let verdict = removals::verdict_now(&*conn(self.state)?, root, &song.audio_fp)?;

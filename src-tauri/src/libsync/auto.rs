@@ -41,8 +41,9 @@ pub fn set_enabled(conn: &Connection, on: bool) -> Result<(), Error> {
 
 /// How many of this device's edits have not been sent.
 pub fn unsent(conn: &Connection) -> Result<usize, Error> {
-    let count: i64 =
-        conn.query_row("SELECT COUNT(*) FROM oplog WHERE uploaded = 0", [], |r| r.get(0))?;
+    let count: i64 = conn.query_row("SELECT COUNT(*) FROM oplog WHERE uploaded = 0", [], |r| {
+        r.get(0)
+    })?;
     Ok(usize::try_from(count).unwrap_or(0))
 }
 

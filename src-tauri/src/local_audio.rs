@@ -30,7 +30,8 @@ const MAX_HEADERS: usize = 100;
 /// nothing of the app's schemes), and anywhere when
 /// `MANPLAY_HTTP_AUDIO=1` is set (to try it on a Mac).
 pub fn wanted() -> bool {
-    cfg!(any(target_os = "linux", mobile)) || std::env::var_os("MANPLAY_HTTP_AUDIO").is_some_and(|v| v == "1")
+    cfg!(any(target_os = "linux", mobile))
+        || std::env::var_os("MANPLAY_HTTP_AUDIO").is_some_and(|v| v == "1")
 }
 
 /// Starts the server and returns what its URLs start with: `http://127.0.0.1:<port>/<token>`.

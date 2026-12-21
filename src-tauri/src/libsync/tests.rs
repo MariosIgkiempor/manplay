@@ -1303,7 +1303,14 @@ async fn a_naming_travels_and_a_rename_by_an_older_build_reads_as_by_hand() {
         &conn,
         &[
             op(later, OLD_BUILD, "smart_playlist", &uid, "rules", rules),
-            op(later + 1, OLD_BUILD, "smart_playlist", &uid, "name", json!("Techno")),
+            op(
+                later + 1,
+                OLD_BUILD,
+                "smart_playlist",
+                &uid,
+                "name",
+                json!("Techno"),
+            ),
         ],
     )
     .expect("apply");
@@ -1312,7 +1319,14 @@ async fn a_naming_travels_and_a_rename_by_an_older_build_reads_as_by_hand() {
     // It renames it: the name is by hand from then on.
     apply_ops(
         &b.lock().expect("lock"),
-        &[op(later + 2, OLD_BUILD, "smart_playlist", &uid, "name", json!("Warm up"))],
+        &[op(
+            later + 2,
+            OLD_BUILD,
+            "smart_playlist",
+            &uid,
+            "name",
+            json!("Warm up"),
+        )],
     )
     .expect("apply");
     assert_eq!(naming_of(&b), ("Warm up".to_owned(), Naming::ByHand));

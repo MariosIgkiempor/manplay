@@ -81,6 +81,7 @@ bun run tauri dev        # run the app
 bun run verify           # typecheck + biome + vitest
 bun run setup-worktree   # in a new git worktree: clone the main checkout's Rust build, then install
 bun run ios:sim          # build dubpl8 for the iOS Simulator, install it and open it
+cargo fmt --check --all --manifest-path src-tauri/Cargo.toml
 cargo clippy --manifest-path src-tauri/Cargo.toml
 cargo test   --manifest-path src-tauri/Cargo.toml
 ```
