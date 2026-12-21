@@ -35,7 +35,8 @@ impl Song {
     }
 
     /// Reads the whole file. A song with one channel plays on both sides; of more than two,
-    /// the first two are kept.
+    /// the first two are kept. A file that cannot be read to its end, or has no sound, is
+    /// refused.
     pub fn decode(path: &Path) -> Result<Self, Error> {
         let unreadable = |e: SymError| Error::Msg(format!("cannot read the song: {e}"));
         let stream = MediaSourceStream::new(
@@ -75,7 +76,7 @@ impl Song {
             let packet = match format.next_packet() {
                 Ok(packet) => packet,
                 // How symphonia says the file has ended.
-                Err(SymError::IoError(_)) => break,
+                Err(SymError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
                 Err(e) => return Err(unreadable(e)),
             };
             if packet.track_id() != track_id {
@@ -98,6 +99,11 @@ impl Song {
                     .chunks_exact(channels)
                     .map(|c| [c[0], c[usize::from(channels > 1)]]),
             );
+        }
+        if frames.is_empty() {
+            return Err(Error::Msg(
+                "cannot read the song: it has no sound".to_owned(),
+            ));
         }
         Ok(Self::new(sample_rate, frames))
     }
@@ -131,6 +137,7 @@ impl Song {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)] // test fixtures: panicking is the failure mode
 mod tests {
     use super::*;
 
@@ -164,6 +171,19 @@ mod tests {
 
         assert_eq!(song.sample_rate(), 48_000);
         assert_eq!(song.frames, samples.map(|s| [s, s]));
+    }
+
+    #[test]
+    fn refuses_a_song_with_no_sound() {
+        let dir = std::env::temp_dir().join(format!("manplay-perform-0-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let path = dir.join("silent.wav");
+        std::fs::write(&path, crate::playback::wav_header(48_000, 2, 0)).expect("write");
+
+        let refused = Song::decode(&path);
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert!(refused.is_err());
     }
 
     #[test]

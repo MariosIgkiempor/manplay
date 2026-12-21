@@ -18,7 +18,9 @@ use super::equaliser::Equaliser;
 use super::filter::ChannelFilter;
 use super::levels::{Limiter, PeakMeter};
 use super::song::{Frame, SampleRate, Song};
-use super::state::{BeatsPerMinute, DeckSnapshot, EqualiserSnapshot, Snapshot, Speed};
+use super::state::{
+    BeatsPerMinute, DeckSnapshot, EqualiserSnapshot, LoopSnapshot, Snapshot, Speed,
+};
 use super::transport::{TEMPO_WITHOUT_GRID, Transport};
 
 /// How much louder or quieter a sound is made, 1 leaving it as it is.
@@ -89,10 +91,23 @@ impl BeatGrid {
 /// A song as it goes on a deck, with what the library knows about it.
 pub struct LoadedSong {
     pub song: Arc<Song>,
-    /// Where the deck stands after loading, which is also its cue point.
+    /// Where the deck stands after loading, which is also its cue point unless `resumed` says
+    /// otherwise.
     pub start: Seconds,
     pub hot_cues: [Option<Seconds>; Pad::COUNT],
     pub grid: Option<BeatGrid>,
+    /// How the deck stood on the engine it moves from, when the decks move to another sound
+    /// card; none for a song put on a deck.
+    pub resumed: Option<Resumed>,
+}
+
+/// What a deck kept of its song on the engine it moves from, besides where it was.
+#[derive(Debug, Clone, Copy)]
+pub struct Resumed {
+    pub cue_point: Seconds,
+    pub loop_region: Option<LoopSnapshot>,
+    /// Which can differ from the slider's after SYNC went off.
+    pub speed: Speed,
 }
 
 impl LoadedSong {
@@ -103,6 +118,7 @@ impl LoadedSong {
             start: 0.0,
             hot_cues: [None; Pad::COUNT],
             grid: None,
+            resumed: None,
         }
     }
 }

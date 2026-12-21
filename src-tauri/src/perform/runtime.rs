@@ -3,9 +3,10 @@
 //! about thirty times a second, keeps hot cues set on a deck in the library, and plays through
 //! the output the DJ chose, moving the decks to another card when that one comes or goes.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, RwLock};
-use std::thread::JoinHandle;
+use std::thread::{JoinHandle, ThreadId};
 use std::time::{Duration, Instant};
 
 use tokio::sync::oneshot;
@@ -27,8 +28,9 @@ pub trait Surroundings: Send + Sync + 'static {
     fn show(&self, state: &PerformState);
     /// Passes the browse knob and LOAD on to the page (`perform-browse`).
     fn browse(&self, browse: Browse);
-    /// Keeps hot cues set on a deck in the library.
-    fn keep_hot_cues(&self, changes: &HotCueChanges);
+    /// Keeps hot cues set on a deck in the library. Called on a thread of its own, one change
+    /// after another in the order they were set, so it may wait for the database.
+    fn keep_hot_cues(&self, changes: &HotCueChanges) -> Result<(), Error>;
 }
 
 /// How often the session's thread wakes when nothing is sent to it.
@@ -85,26 +87,63 @@ struct LoadRequest {
 
 struct Running {
     to_session: mpsc::Sender<ToSession>,
-    inbox: EngineInbox,
     thread: JoinHandle<()>,
+    /// Told to stop after it did not start in time; the next start waits for it to end.
+    stopping: bool,
 }
 
 impl Running {
-    fn choose_output(&self, choice: OutputChoice) -> Result<PerformState, Error> {
-        let (reply, answer) = mpsc::channel();
-        self.to_session
-            .send(ToSession::Output(choice, reply))
-            .map_err(|_| not_started())?;
-        answer
-            .recv_timeout(START_WAIT)
-            .map_err(|_| Error::Msg("The sound output did not open in time.".to_owned()))?
+    /// Tells the session's thread to stop and waits for it to end.
+    fn end(self) {
+        let _ = self.to_session.send(ToSession::Stop);
+        if self.thread.join().is_err() {
+            log::warn!("the performance's thread ended in a panic");
+        }
     }
 }
 
-/// The performance, when one is running; one per app.
-#[derive(Default)]
+/// The session's own end of its lines, as its thread is started with.
+struct SessionLines {
+    inbox: EngineInbox,
+    choice: OutputChoice,
+    commands: Receiver<ToSession>,
+    ready: mpsc::Sender<Result<PerformState, Error>>,
+}
+
+fn not_in_time() -> Error {
+    Error::Msg("The sound output did not open in time.".to_owned())
+}
+
+/// The performance, when one is running; one per app. Starting, stopping and moving the decks
+/// to another output wait for the sound card without holding anything a control or a load
+/// needs.
 pub struct Performance {
     running: Mutex<Option<Running>>,
+    /// Where the page's controls go while a performance is on.
+    controls: RwLock<Option<EngineInbox>>,
+    /// How long starting, or choosing another output, waits for the sound card to open.
+    wait: Duration,
+    /// The last load asked for on each deck, by `ask_to_load`.
+    loads_asked: [AtomicU64; 2],
+}
+
+impl Default for Performance {
+    fn default() -> Self {
+        Self {
+            running: Mutex::default(),
+            controls: RwLock::default(),
+            wait: START_WAIT,
+            loads_asked: [AtomicU64::new(0), AtomicU64::new(0)],
+        }
+    }
+}
+
+/// A load asked for on a deck, before its song is read: only the latest asked for each deck, in
+/// the performance it was asked in, goes on the deck.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LoadAsked {
+    deck: Deck,
+    number: u64,
 }
 
 impl Performance {
@@ -115,71 +154,176 @@ impl Performance {
         surroundings: Arc<dyn Surroundings>,
         choice: OutputChoice,
     ) -> Result<PerformState, Error> {
+        self.start_with(choice, move |lines| {
+            match SessionThread::new(surroundings, lines.inbox, lines.choice) {
+                Ok(thread) => thread.run(&lines.commands, &lines.ready),
+                Err(e) => {
+                    let _ = lines.ready.send(Err(e));
+                }
+            }
+        })
+    }
+
+    /// Starts `session` on a thread of its own, unless one runs: never more than one at a time.
+    fn start_with(
+        &self,
+        choice: OutputChoice,
+        session: impl FnOnce(SessionLines) + Send + 'static,
+    ) -> Result<PerformState, Error> {
         let mut running = self.running.lock().map_err(|_| Error::Lock)?;
-        if let Some(running) = running.as_ref()
-            && !running.thread.is_finished()
+        if let Some(on) = running.as_ref()
+            && !on.stopping
+            && !on.thread.is_finished()
         {
-            return running.choose_output(choice);
+            let to_session = on.to_session.clone();
+            drop(running);
+            return self.choose_output(&to_session, choice);
+        }
+        // One that ended, or that was told to stop and may still be opening a sound card.
+        if let Some(old) = running.take() {
+            old.end();
         }
         let (to_session, commands) = mpsc::channel();
         let (ready, started) = mpsc::channel();
         let inbox = EngineInbox::default();
-        let thread = SessionThread::new(surroundings, inbox.clone(), choice);
+        let lines = SessionLines {
+            inbox: inbox.clone(),
+            choice,
+            commands,
+            ready,
+        };
+        self.forget_loads_asked();
         let thread = std::thread::Builder::new()
             .name("perform".to_owned())
-            .spawn(move || thread.run(&commands, &ready))?;
-        let state = started
-            .recv_timeout(START_WAIT)
-            .map_err(|_| Error::Msg("The sound output did not open in time.".to_owned()))?;
+            .spawn(move || session(lines))?;
+        let this_one = thread.thread().id();
         *running = Some(Running {
             to_session,
-            inbox,
             thread,
+            stopping: false,
         });
-        Ok(state)
+        self.set_controls(Some(inbox));
+        drop(running);
+        let started = started
+            .recv_timeout(self.wait)
+            .map_err(|_| not_in_time())
+            .flatten();
+        if started.is_err() {
+            self.give_up_on(this_one);
+        }
+        started
+    }
+
+    /// Tells a session that did not start, or not in time, to stop, keeping it for the next
+    /// start or stop to wait for.
+    fn give_up_on(&self, thread: ThreadId) {
+        let Ok(mut running) = self.running.lock() else {
+            return;
+        };
+        if let Some(on) = running.as_mut()
+            && on.thread.thread().id() == thread
+        {
+            on.stopping = true;
+            let _ = on.to_session.send(ToSession::Stop);
+            self.set_controls(None);
+        }
+    }
+
+    fn set_controls(&self, inbox: Option<EngineInbox>) {
+        if let Ok(mut controls) = self.controls.write() {
+            *controls = inbox;
+        }
+    }
+
+    /// The running session's line, taken without waiting for anything else.
+    fn to_session(&self) -> Result<mpsc::Sender<ToSession>, Error> {
+        let running = self.running.lock().map_err(|_| Error::Lock)?;
+        running
+            .as_ref()
+            .filter(|on| !on.stopping)
+            .map(|on| on.to_session.clone())
+            .ok_or_else(not_started)
+    }
+
+    fn choose_output(
+        &self,
+        to_session: &mpsc::Sender<ToSession>,
+        choice: OutputChoice,
+    ) -> Result<PerformState, Error> {
+        let (reply, answer) = mpsc::channel();
+        to_session
+            .send(ToSession::Output(choice, reply))
+            .map_err(|_| not_started())?;
+        match answer.recv_timeout(self.wait) {
+            Ok(opened) => opened,
+            Err(RecvTimeoutError::Timeout) => Err(not_in_time()),
+            Err(RecvTimeoutError::Disconnected) => Err(not_started()),
+        }
     }
 
     /// Moves the decks to the output `choice` comes to, as they stand, playing or not. Fails
     /// with the reason when that output would not open; the computer's own plays then.
     pub fn set_output(&self, choice: OutputChoice) -> Result<PerformState, Error> {
-        let running = self.running.lock().map_err(|_| Error::Lock)?;
-        running
-            .as_ref()
-            .ok_or_else(not_started)?
-            .choose_output(choice)
+        let to_session = self.to_session()?;
+        self.choose_output(&to_session, choice)
     }
 
-    /// Closes the sound card and lets go of the controller, its lights out.
+    /// Closes the sound card and lets go of the controller, its lights out. A start asked
+    /// meanwhile waits for this to end.
     pub fn stop(&self) -> Result<(), Error> {
-        let running = self.running.lock().map_err(|_| Error::Lock)?.take();
-        if let Some(running) = running {
-            let _ = running.to_session.send(ToSession::Stop);
-            if running.thread.join().is_err() {
-                log::warn!("the performance's thread ended in a panic");
-            }
+        let mut running = self.running.lock().map_err(|_| Error::Lock)?;
+        self.set_controls(None);
+        self.forget_loads_asked();
+        if let Some(old) = running.take() {
+            old.end();
         }
         Ok(())
     }
 
+    /// Loads asked for before now go nowhere.
+    fn forget_loads_asked(&self) {
+        for asked in &self.loads_asked {
+            asked.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    /// Asks for a load on `deck`, before its song is read; loads asked for on the deck before
+    /// this one no longer go on it.
+    pub fn ask_to_load(&self, deck: Deck) -> LoadAsked {
+        let number = self.loads_asked[deck.index()].fetch_add(1, Ordering::SeqCst) + 1;
+        LoadAsked { deck, number }
+    }
+
     pub fn control(&self, control: Control) -> Result<(), Error> {
-        let running = self.running.lock().map_err(|_| Error::Lock)?;
-        let running = running.as_ref().ok_or_else(not_started)?;
-        running.inbox.send(control);
+        let controls = self.controls.read().map_err(|_| Error::Lock)?;
+        controls.as_ref().ok_or_else(not_started)?.send(control);
         Ok(())
     }
 
-    /// Sends a decoded song to a deck; the answer comes when the deck has it.
+    /// Sends a decoded song to the deck it was asked for on; the answer comes when the deck has
+    /// it. Refused when another load was asked for on the deck since, or the performance it was
+    /// asked in has stopped.
     pub fn load(
         &self,
-        deck: Deck,
+        asked: LoadAsked,
         song: Arc<Song>,
         facts: DeckSongFacts,
     ) -> Result<oneshot::Receiver<Result<(), Error>>, Error> {
+        let LoadAsked { deck, number } = asked;
+        // Held while sending, so a later load asked for is sent after this one.
         let running = self.running.lock().map_err(|_| Error::Lock)?;
-        let running = running.as_ref().ok_or_else(not_started)?;
+        if self.loads_asked[deck.index()].load(Ordering::SeqCst) != number {
+            return Err(Error::Msg(
+                "Another song was asked for on this deck since.".to_owned(),
+            ));
+        }
+        let to_session = running
+            .as_ref()
+            .filter(|on| !on.stopping)
+            .map(|on| &on.to_session)
+            .ok_or_else(not_started)?;
         let (reply, answer) = oneshot::channel();
-        running
-            .to_session
+        to_session
             .send(ToSession::Load(Box::new(LoadRequest {
                 deck,
                 song,
@@ -195,9 +339,64 @@ fn not_started() -> Error {
     Error::Msg("Performance mode is not on.".to_owned())
 }
 
+/// Keeps hot cues set on a deck in the library on a thread of its own, in the order they were
+/// set, so a slow database never holds up the decks or the lights. Dropped, it finishes the
+/// writes asked for before it ends.
+struct CueWriter {
+    to_writer: Option<mpsc::Sender<HotCueChanges>>,
+    answers: Receiver<(HotCueChanges, Result<(), Error>)>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl CueWriter {
+    fn start(surroundings: Arc<dyn Surroundings>) -> Result<Self, Error> {
+        let (to_writer, writes) = mpsc::channel::<HotCueChanges>();
+        let (answer, answers) = mpsc::channel();
+        let thread = std::thread::Builder::new()
+            .name("perform-cues".to_owned())
+            .spawn(move || {
+                for write in writes {
+                    let kept = surroundings.keep_hot_cues(&write);
+                    let _ = answer.send((write, kept));
+                }
+            })?;
+        Ok(Self {
+            to_writer: Some(to_writer),
+            answers,
+            thread: Some(thread),
+        })
+    }
+
+    /// Asks for `write` without waiting for it; its answer comes from `answered`.
+    fn ask(&self, write: HotCueChanges) -> Result<(), (HotCueChanges, Error)> {
+        let gone = || Error::Msg("the hot cue writer stopped".to_owned());
+        match &self.to_writer {
+            Some(to_writer) => to_writer.send(write).map_err(|unsent| (unsent.0, gone())),
+            None => Err((write, gone())),
+        }
+    }
+
+    fn answered(&self) -> impl Iterator<Item = (HotCueChanges, Result<(), Error>)> + '_ {
+        self.answers.try_iter()
+    }
+}
+
+impl Drop for CueWriter {
+    fn drop(&mut self) {
+        // Closing its line lets the writer finish what it was asked, then end.
+        self.to_writer.take();
+        if let Some(thread) = self.thread.take()
+            && thread.join().is_err()
+        {
+            log::warn!("the hot cue writer ended in a panic");
+        }
+    }
+}
+
 struct SessionThread {
     session: Session,
     surroundings: Arc<dyn Surroundings>,
+    cues: CueWriter,
     inbox: EngineInbox,
     choice: OutputChoice,
     output: Option<(Output, Lines)>,
@@ -211,7 +410,11 @@ struct SessionThread {
 }
 
 impl SessionThread {
-    fn new(surroundings: Arc<dyn Surroundings>, inbox: EngineInbox, choice: OutputChoice) -> Self {
+    fn new(
+        surroundings: Arc<dyn Surroundings>,
+        inbox: EngineInbox,
+        choice: OutputChoice,
+    ) -> Result<Self, Error> {
         let sink_inbox = inbox.clone();
         let sink_surroundings = Arc::clone(&surroundings);
         let sinks = Box::new(move || -> ActionSink {
@@ -223,8 +426,9 @@ impl SessionThread {
             })
         });
         let now = Instant::now();
-        Self {
+        Ok(Self {
             session: Session::default(),
+            cues: CueWriter::start(Arc::clone(&surroundings))?,
             surroundings,
             inbox,
             choice,
@@ -235,13 +439,17 @@ impl SessionThread {
             waiting: Vec::new(),
             snapshot: Engine::new(RATE_WITHOUT_OUTPUT).snapshot(),
             shown_at: now,
-        }
+        })
     }
 
-    fn run(mut self, commands: &Receiver<ToSession>, ready: &mpsc::Sender<PerformState>) {
+    fn run(
+        mut self,
+        commands: &Receiver<ToSession>,
+        ready: &mpsc::Sender<Result<PerformState, Error>>,
+    ) {
         self.controller.poll(Instant::now());
         let _ = self.follow_choice();
-        let _ = ready.send(self.state());
+        let _ = ready.send(Ok(self.state()));
         loop {
             match commands.recv_timeout(TICK) {
                 Ok(ToSession::Load(request)) => self.load(*request),
@@ -309,16 +517,19 @@ impl SessionThread {
             )));
             return;
         };
-        let (command, number) = self.session.load(deck, song, facts);
-        match lines.to_engine.try_send(command) {
-            Ok(()) => self.waiting.push((number, reply)),
-            Err(_) => {
-                let _ = reply.send(Err(Error::Msg("The decks are busy; try again.".to_owned())));
+        match self.session.load(deck, song, facts, &lines.to_engine) {
+            Ok(number) => self.waiting.push((number, reply)),
+            Err(refused) => {
+                let _ = reply.send(Err(refused));
             }
         }
     }
 
     fn take_from_engine(&mut self) {
+        let now = Instant::now();
+        for (write, answer) in self.cues.answered() {
+            self.session.kept(&write, answer, now);
+        }
         let Some((_, lines)) = self.output.as_ref() else {
             return;
         };
@@ -337,8 +548,10 @@ impl SessionThread {
         }
         if let Some(published) = published {
             self.snapshot = published.snapshot;
-            for changes in self.session.published(&published) {
-                self.surroundings.keep_hot_cues(&changes);
+            for write in self.session.published(&published, now) {
+                if let Err((write, gone)) = self.cues.ask(write) {
+                    self.session.kept(&write, Err(gone), now);
+                }
             }
         }
     }
@@ -409,6 +622,272 @@ impl SessionThread {
     }
 }
 
+/// Starting, stopping and choosing an output, with a stand-in for the session's thread that
+/// opens no sound card.
+#[cfg(test)]
+#[allow(clippy::expect_used)] // test fixtures: panicking is the failure mode
+mod lifecycle_tests {
+    use std::sync::atomic::AtomicUsize;
+
+    use super::super::library::TrackId;
+    use super::*;
+
+    fn state() -> PerformState {
+        Session::default().state(&Engine::new(RATE_WITHOUT_OUTPUT).snapshot(), None, None)
+    }
+
+    /// How many stand-in sessions run at once, and the most there ever were.
+    #[derive(Default)]
+    struct Count {
+        now: AtomicUsize,
+        most: AtomicUsize,
+    }
+
+    /// A session whose sound card takes `opening` to open at the start and `moving` to open
+    /// when another output is chosen, and which answers nothing meanwhile.
+    fn stand_in(
+        count: &Arc<Count>,
+        opening: Duration,
+        moving: Duration,
+    ) -> impl FnOnce(SessionLines) + Send + 'static {
+        let count = Arc::clone(count);
+        move |lines| {
+            let now = count.now.fetch_add(1, Ordering::SeqCst) + 1;
+            count.most.fetch_max(now, Ordering::SeqCst);
+            std::thread::sleep(opening);
+            let _ = lines.ready.send(Ok(state()));
+            loop {
+                match lines.commands.recv() {
+                    Ok(ToSession::Output(_, reply)) => {
+                        std::thread::sleep(moving);
+                        let _ = reply.send(Ok(state()));
+                    }
+                    Ok(ToSession::Load(request)) => {
+                        let _ = request.reply.send(Ok(()));
+                    }
+                    Ok(ToSession::Stop) | Err(_) => break,
+                }
+            }
+            count.now.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+
+    fn waiting(wait: Duration) -> Arc<Performance> {
+        Arc::new(Performance {
+            wait,
+            ..Performance::default()
+        })
+    }
+
+    const PLAY: Control = Control::Play { deck: Deck::One };
+
+    #[test]
+    fn a_control_is_sent_at_once_while_another_output_opens() {
+        let count = Arc::new(Count::default());
+        let performance = waiting(Duration::from_secs(5));
+        performance
+            .start_with(
+                OutputChoice::Automatic,
+                stand_in(&count, Duration::ZERO, Duration::from_secs(1)),
+            )
+            .expect("started");
+        let moving = std::thread::spawn({
+            let performance = Arc::clone(&performance);
+            move || performance.set_output(OutputChoice::Automatic)
+        });
+        std::thread::sleep(Duration::from_millis(100));
+        let sent_at = Instant::now();
+        performance.control(PLAY).expect("sent");
+        assert!(
+            sent_at.elapsed() < Duration::from_millis(200),
+            "the control waited {:?}",
+            sent_at.elapsed()
+        );
+        moving.join().expect("joined").expect("moved");
+        performance.stop().expect("stopped");
+    }
+
+    #[test]
+    fn a_start_that_timed_out_is_stopped_before_the_next_one_starts() {
+        let count = Arc::new(Count::default());
+        let performance = waiting(Duration::from_millis(100));
+        let slow = stand_in(&count, Duration::from_millis(500), Duration::ZERO);
+        assert!(
+            performance
+                .start_with(OutputChoice::Automatic, slow)
+                .is_err()
+        );
+        assert!(
+            performance.control(PLAY).is_err(),
+            "not on after it timed out"
+        );
+        let quick = stand_in(&count, Duration::ZERO, Duration::ZERO);
+        performance
+            .start_with(OutputChoice::Automatic, quick)
+            .expect("started again");
+        assert_eq!(count.most.load(Ordering::SeqCst), 1, "never two at once");
+        assert_eq!(count.now.load(Ordering::SeqCst), 1);
+        performance.stop().expect("stopped");
+        assert_eq!(count.now.load(Ordering::SeqCst), 0, "stop waits for it");
+    }
+
+    /// A stand-in session that keeps the track of every load it was sent.
+    fn keeping_loads(
+        loaded: &Arc<Mutex<Vec<TrackId>>>,
+    ) -> impl FnOnce(SessionLines) + Send + 'static {
+        let loaded = Arc::clone(loaded);
+        move |lines| {
+            let _ = lines.ready.send(Ok(state()));
+            while let Ok(command) = lines.commands.recv() {
+                match command {
+                    ToSession::Load(request) => {
+                        loaded.lock().expect("lock").push(request.facts.track_id);
+                        let _ = request.reply.send(Ok(()));
+                    }
+                    ToSession::Output(_, reply) => {
+                        let _ = reply.send(Ok(state()));
+                    }
+                    ToSession::Stop => break,
+                }
+            }
+        }
+    }
+
+    fn facts_of(track_id: TrackId) -> DeckSongFacts {
+        DeckSongFacts {
+            track_id,
+            audio_print: None,
+            start: 0.0,
+            hot_cues: Default::default(),
+            grid: None,
+        }
+    }
+
+    fn song() -> Arc<Song> {
+        Arc::new(Song::new(1000, vec![[0.0; 2]; 10]))
+    }
+
+    #[test]
+    fn only_the_latest_load_asked_for_a_deck_goes_on_it() {
+        let loaded = Arc::new(Mutex::new(Vec::new()));
+        let performance = waiting(Duration::from_secs(5));
+        performance
+            .start_with(OutputChoice::Automatic, keeping_loads(&loaded))
+            .expect("started");
+        let first = performance.ask_to_load(Deck::One);
+        let second = performance.ask_to_load(Deck::One);
+        let other_deck = performance.ask_to_load(Deck::Two);
+        // The second song was read first.
+        performance
+            .load(second, song(), facts_of(2))
+            .expect("sent")
+            .blocking_recv()
+            .expect("answered")
+            .expect("loaded");
+        assert!(performance.load(first, song(), facts_of(1)).is_err());
+        performance
+            .load(other_deck, song(), facts_of(3))
+            .expect("sent")
+            .blocking_recv()
+            .expect("answered")
+            .expect("loaded");
+
+        let before_a_stop = performance.ask_to_load(Deck::One);
+        performance.stop().expect("stopped");
+        performance
+            .start_with(OutputChoice::Automatic, keeping_loads(&loaded))
+            .expect("started again");
+        assert!(
+            performance
+                .load(before_a_stop, song(), facts_of(4))
+                .is_err(),
+            "asked in a performance that stopped"
+        );
+        performance.stop().expect("stopped");
+        assert_eq!(*loaded.lock().expect("lock"), [2, 3]);
+    }
+
+    /// A library that takes a while for each write and refuses the song "refused".
+    #[derive(Default)]
+    struct SlowLibrary {
+        kept: Mutex<Vec<String>>,
+    }
+
+    impl Surroundings for SlowLibrary {
+        fn show(&self, _: &PerformState) {}
+        fn browse(&self, _: Browse) {}
+        fn keep_hot_cues(&self, changes: &HotCueChanges) -> Result<(), Error> {
+            std::thread::sleep(Duration::from_millis(100));
+            let print = changes.audio_print.as_str().to_owned();
+            if print == "refused" {
+                return Err(Error::Msg("refused".to_owned()));
+            }
+            self.kept.lock().expect("lock").push(print);
+            Ok(())
+        }
+    }
+
+    fn changes_to(print: &str) -> HotCueChanges {
+        HotCueChanges {
+            deck: Deck::One,
+            audio_print: super::super::library::AudioPrint::from(print.to_owned()),
+            changes: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn hot_cues_are_kept_in_order_without_holding_up_the_session() {
+        let library = Arc::new(SlowLibrary::default());
+        let writer = CueWriter::start(library.clone()).expect("started");
+        let asked_at = Instant::now();
+        for print in ["a", "refused", "b"] {
+            writer.ask(changes_to(print)).expect("asked");
+        }
+        assert!(asked_at.elapsed() < Duration::from_millis(50));
+        let mut answers = Vec::new();
+        while answers.len() < 3 && asked_at.elapsed() < Duration::from_secs(5) {
+            answers.extend(
+                writer
+                    .answered()
+                    .map(|(write, kept)| (write.audio_print.as_str().to_owned(), kept.is_ok())),
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(
+            answers,
+            [
+                ("a".into(), true),
+                ("refused".into(), false),
+                ("b".into(), true)
+            ]
+        );
+    }
+
+    #[test]
+    fn writes_asked_for_are_finished_before_the_writer_ends() {
+        let library = Arc::new(SlowLibrary::default());
+        let writer = CueWriter::start(library.clone()).expect("started");
+        writer.ask(changes_to("a")).expect("asked");
+        writer.ask(changes_to("b")).expect("asked");
+        drop(writer);
+        assert_eq!(*library.kept.lock().expect("lock"), ["a", "b"]);
+    }
+
+    #[test]
+    fn a_start_that_timed_out_is_waited_for_by_stop() {
+        let count = Arc::new(Count::default());
+        let performance = waiting(Duration::from_millis(100));
+        let slow = stand_in(&count, Duration::from_millis(300), Duration::ZERO);
+        assert!(
+            performance
+                .start_with(OutputChoice::Automatic, slow)
+                .is_err()
+        );
+        performance.stop().expect("stopped");
+        assert_eq!(count.now.load(Ordering::SeqCst), 0);
+    }
+}
+
 #[cfg(all(test, unix))]
 #[allow(clippy::expect_used)] // test fixtures: panicking is the failure mode
 mod tests {
@@ -436,8 +915,9 @@ mod tests {
         fn browse(&self, browse: Browse) {
             self.browsed.lock().expect("lock").push(browse);
         }
-        fn keep_hot_cues(&self, changes: &HotCueChanges) {
+        fn keep_hot_cues(&self, changes: &HotCueChanges) -> Result<(), Error> {
             self.kept.lock().expect("lock").push(changes.clone());
+            Ok(())
         }
     }
 
@@ -558,7 +1038,7 @@ mod tests {
             grid: None,
         };
         performance
-            .load(Deck::One, quiet_tone(5), facts)
+            .load(performance.ask_to_load(Deck::One), quiet_tone(5), facts)
             .expect("sent")
             .blocking_recv()
             .expect("answered")
@@ -660,7 +1140,7 @@ mod tests {
             grid: None,
         };
         performance
-            .load(Deck::One, quiet_tone(5), facts)
+            .load(performance.ask_to_load(Deck::One), quiet_tone(5), facts)
             .expect("sent")
             .blocking_recv()
             .expect("answered")
@@ -780,7 +1260,11 @@ mod tests {
                     }),
                 };
                 let answer = performance
-                    .load(deck, tone_that_fades_out(120), facts)
+                    .load(
+                        performance.ask_to_load(deck),
+                        tone_that_fades_out(120),
+                        facts,
+                    )
                     .expect("sent");
                 answer.blocking_recv().expect("answered").expect("loaded");
             }

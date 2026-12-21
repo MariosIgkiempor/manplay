@@ -1,11 +1,14 @@
 use std::path::Path;
+use std::sync::mpsc::sync_channel;
+use std::time::Instant;
 
 use rusqlite::Connection;
 
 use super::super::callback::{self, AudioThread, Lines};
-use super::super::control::{Button, Position};
+use super::super::control::{Button, EffectChannel, Position};
 use super::super::engine::Engine;
 use super::super::library::{self, deck_song_facts};
+use super::super::state::{DeckSnapshot, EffectSnapshot, LoopSnapshot};
 use super::*;
 use crate::db;
 
@@ -52,7 +55,10 @@ fn loaded_with_pad_one_at_ten(print: Option<&str>) -> (Session, LoadNumber) {
     let mut session = Session::default();
     let mut hot_cues: [Option<PadCue>; Pad::COUNT] = Default::default();
     hot_cues[0] = Some(cue(10.0, "Drop"));
-    let (_, number) = session.load(Deck::One, song(60), facts(hot_cues, print));
+    let (to_engine, _engine) = sync_channel(1);
+    let number = session
+        .load(Deck::One, song(60), facts(hot_cues, print), &to_engine)
+        .expect("room on the line");
     (session, number)
 }
 
@@ -66,6 +72,78 @@ fn at(pads: &[(usize, Seconds)]) -> [Option<Seconds>; Pad::COUNT] {
 
 type HotCues = [Option<Seconds>; Pad::COUNT];
 type Changes = Vec<(Pad, Option<PadCue>)>;
+
+/// What the session gives the library for `published`, each answered as taken.
+fn written(session: &mut Session, published: &Published) -> Vec<HotCueChanges> {
+    let now = Instant::now();
+    let writes = session.published(published, now);
+    for write in &writes {
+        session.kept(write, Ok(()), now);
+    }
+    writes
+}
+
+fn changes_in(writes: Vec<HotCueChanges>) -> Changes {
+    writes.into_iter().flat_map(|write| write.changes).collect()
+}
+
+#[test]
+fn changes_wait_for_the_library_to_answer_the_ones_before() {
+    let (mut session, number) = loaded_with_pad_one_at_ten(Some("fp"));
+    let now = Instant::now();
+    session.published(&published(number, at(&[(0, 10.0)])), now);
+    let first = session.published(&published(number, at(&[(0, 12.0)])), now);
+    assert_eq!(first.len(), 1);
+    let both = at(&[(0, 12.0), (1, 3.0)]);
+    assert_eq!(
+        session.published(&published(number, both), now),
+        vec![],
+        "the first is not answered yet"
+    );
+    session.kept(&first[0], Ok(()), now);
+    assert_eq!(
+        changes_in(session.published(&published(number, both), now)),
+        vec![(pad(1), Some(cue(3.0, "")))],
+        "only what the library does not have"
+    );
+}
+
+#[test]
+fn hot_cues_the_library_refused_are_offered_again_and_the_page_is_told() {
+    let (mut session, number) = loaded_with_pad_one_at_ten(Some("fp"));
+    let start = Instant::now();
+    let moved = at(&[(0, 12.0)]);
+    session.published(&published(number, at(&[(0, 10.0)])), start);
+    let refused = session.published(&published(number, moved), start);
+    assert_eq!(refused.len(), 1);
+    session.kept(
+        &refused[0],
+        Err(Error::Msg("the database is busy".to_owned())),
+        start,
+    );
+    let told = |session: &Session| session.state(&Engine::new(RATE).snapshot(), None, None);
+    let why = told(&session).hot_cues_not_kept.expect("told why");
+    assert!(why.contains("the database is busy"), "{why}");
+    assert_eq!(told(&session).hot_cues_kept, 0);
+
+    let soon = start + RETRY_WRITE / 2;
+    assert_eq!(
+        session.published(&published(number, moved), soon),
+        vec![],
+        "not again at once"
+    );
+    let later = start + RETRY_WRITE;
+    let again = session.published(&published(number, moved), later);
+    assert_eq!(again, refused, "the same changes again");
+    session.kept(&again[0], Ok(()), later);
+    assert_eq!(told(&session).hot_cues_not_kept, None);
+    assert_eq!(told(&session).hot_cues_kept, 1);
+    assert_eq!(
+        session.published(&published(number, moved), later),
+        vec![],
+        "kept now"
+    );
+}
 
 #[test]
 fn hot_cues_changed_on_a_deck_are_written_once() {
@@ -89,27 +167,48 @@ fn hot_cues_changed_on_a_deck_are_written_once() {
         ("one cleared", at(&[(3, 5.0)]), vec![(pad(0), None)]),
     ];
     for (what, hot_cues, wanted) in steps {
-        let writes = session.published(&published(number, hot_cues));
-        let changes: Changes = writes.into_iter().flat_map(|write| write.changes).collect();
-        assert_eq!(changes, wanted, "{what}");
+        let writes = written(&mut session, &published(number, hot_cues));
+        assert_eq!(changes_in(writes), wanted, "{what}");
     }
+}
+
+#[test]
+fn a_load_the_engine_has_no_room_for_leaves_the_deck_as_it_was() {
+    let (mut session, number) = loaded_with_pad_one_at_ten(Some("fp"));
+    let (no_room, _engine) = sync_channel(0);
+    let other = DeckSongFacts {
+        track_id: 9,
+        ..facts(Default::default(), Some("other"))
+    };
+    assert!(session.load(Deck::One, song(30), other, &no_room).is_err());
+    assert_eq!(session.tracks(), [Some(42), None]);
+    written(&mut session, &published(number, at(&[(0, 10.0)])));
+    assert_eq!(
+        written(&mut session, &published(number, at(&[(0, 12.0)]))),
+        vec![HotCueChanges {
+            deck: Deck::One,
+            audio_print: AudioPrint::from("fp".to_owned()),
+            changes: vec![(pad(0), Some(cue(12.0, "Drop")))],
+        }],
+        "the song still on the deck keeps its hot cues"
+    );
 }
 
 #[test]
 fn nothing_is_written_until_the_engine_shows_the_hot_cues_it_was_loaded_with() {
     let (mut session, number) = loaded_with_pad_one_at_ten(Some("fp"));
     for _ in 0..3 {
-        assert_eq!(session.published(&published(number, at(&[]))), vec![]);
+        assert_eq!(written(&mut session, &published(number, at(&[]))), vec![]);
     }
 }
 
 #[test]
 fn a_snapshot_of_an_earlier_load_says_nothing_about_this_one() {
     let (mut session, number) = loaded_with_pad_one_at_ten(Some("fp"));
-    session.published(&published(number, at(&[(0, 10.0)])));
+    written(&mut session, &published(number, at(&[(0, 10.0)])));
     let earlier = LoadNumber(number.0 - 1);
     assert_eq!(
-        session.published(&published(earlier, at(&[(5, 1.0)]))),
+        written(&mut session, &published(earlier, at(&[(5, 1.0)]))),
         vec![]
     );
 }
@@ -117,9 +216,9 @@ fn a_snapshot_of_an_earlier_load_says_nothing_about_this_one() {
 #[test]
 fn a_song_without_an_audio_print_keeps_its_hot_cues_on_the_deck_only() {
     let (mut session, number) = loaded_with_pad_one_at_ten(None);
-    session.published(&published(number, at(&[(0, 10.0)])));
+    written(&mut session, &published(number, at(&[(0, 10.0)])));
     assert_eq!(
-        session.published(&published(number, at(&[(1, 3.0)]))),
+        written(&mut session, &published(number, at(&[(1, 3.0)]))),
         vec![]
     );
 }
@@ -151,10 +250,12 @@ fn the_page_is_told_the_snapshot_with_its_songs_controller_and_output() {
         "tracks",
         "controller",
         "output",
+        "hotCuesKept",
+        "hotCuesNotKept",
     ] {
         assert!(keys.contains(&key), "{key} in {keys:?}");
     }
-    assert_eq!(keys.len(), 7, "{keys:?}");
+    assert_eq!(keys.len(), 9, "{keys:?}");
     assert_eq!(json["tracks"], serde_json::json!([42, null]));
     assert_eq!(json["controller"], "DDJ-400");
     assert_eq!(
@@ -207,34 +308,212 @@ fn run(
     last.expect("a snapshot")
 }
 
+fn near(a: Seconds, b: Seconds, within: Seconds) -> bool {
+    (a - b).abs() < within
+}
+
+fn near_all(a: &[Option<Seconds>], b: &[Option<Seconds>]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|pair| match pair {
+            (Some(a), Some(b)) => near(*a, *b, 1e-6),
+            (None, None) => true,
+            _ => false,
+        })
+}
+
+fn same_loop(a: Option<LoopSnapshot>, b: Option<LoopSnapshot>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => {
+            near(a.start, b.start, 1e-6) && near(a.end, b.end, 1e-6) && a.active == b.active
+        }
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+/// Every field of a deck by name, and whether `a` and `b` stand the same there. The fields are
+/// named one by one, so a field added to `DeckSnapshot` stops this compiling until it is here.
+/// The playhead may have moved on a little on a playing deck.
+fn deck_fields(a: DeckSnapshot, b: DeckSnapshot) -> Vec<(&'static str, bool)> {
+    let DeckSnapshot {
+        loaded,
+        playing,
+        position,
+        length,
+        cue_point,
+        speed,
+        tempo,
+        bpm,
+        hot_cues,
+        loop_region,
+        sync,
+        key_lock,
+        headphone_cue,
+        // Measured from the sound each moment, not a thing the deck keeps.
+        level: _,
+        trim,
+        fader,
+        filter,
+        equaliser,
+    } = a;
+    vec![
+        ("loaded", loaded == b.loaded),
+        ("playing", playing == b.playing),
+        ("position", near(position, b.position, 0.2)),
+        ("length", near(length, b.length, 1e-6)),
+        ("cue_point", near(cue_point, b.cue_point, 1e-6)),
+        ("speed", near(speed, b.speed, 1e-9)),
+        ("tempo", tempo == b.tempo),
+        ("bpm", near_all(&[bpm], &[b.bpm])),
+        ("hot_cues", near_all(&hot_cues, &b.hot_cues)),
+        ("loop_region", same_loop(loop_region, b.loop_region)),
+        ("sync", sync == b.sync),
+        ("key_lock", key_lock == b.key_lock),
+        ("headphone_cue", headphone_cue == b.headphone_cue),
+        ("trim", trim == b.trim),
+        ("fader", fader == b.fader),
+        ("filter", filter == b.filter),
+        ("equaliser", equaliser == b.equaliser),
+    ]
+}
+
+/// The mixer's fields by name, as `deck_fields` does the decks'.
+fn mixer_fields(a: &Snapshot, b: &Snapshot) -> Vec<(&'static str, bool)> {
+    let Snapshot {
+        decks: _,
+        crossfader,
+        // Measured, as a deck's level.
+        master_level: _,
+        effect:
+            EffectSnapshot {
+                on,
+                depth,
+                beats,
+                channel,
+            },
+    } = *a;
+    vec![
+        ("crossfader", crossfader == b.crossfader),
+        ("effect on", on == b.effect.on),
+        ("effect depth", depth == b.effect.depth),
+        ("effect beats", near(beats, b.effect.beats, 1e-9)),
+        ("effect channel", channel == b.effect.channel),
+    ]
+}
+
+fn differing(fields: Vec<(&'static str, bool)>) -> Vec<&'static str> {
+    fields
+        .into_iter()
+        .filter(|(_, same)| !same)
+        .map(|(name, _)| name)
+        .collect()
+}
+
+fn with_grid(bpm: f64) -> DeckSongFacts {
+    DeckSongFacts {
+        grid: Some(BeatGrid {
+            bpm,
+            first_beat: 0.0,
+        }),
+        ..facts(Default::default(), Some("fp"))
+    }
+}
+
+/// Controls that move every field of the decks and the mixer away from where a new engine has
+/// them, on one deck or the other, with songs of 120 and 128 BPM on decks one and two.
+fn every_field_moved() -> [Control; 25] {
+    let (one, two) = (Deck::One, Deck::Two);
+    [
+        Control::Crossfader {
+            position: Position::MAX,
+        },
+        Control::EffectDepth {
+            position: Position::new(0.9),
+        },
+        Control::EffectBeats { steps: 2 },
+        Control::EffectChannel {
+            channel: EffectChannel::Two,
+        },
+        Control::EffectToggle,
+        Control::Trim {
+            deck: one,
+            position: Position::new(0.3),
+        },
+        Control::ChannelFader {
+            deck: one,
+            position: Position::new(0.4),
+        },
+        Control::Filter {
+            deck: one,
+            position: Position::new(0.2),
+        },
+        Control::Equaliser {
+            deck: one,
+            band: Band::Low,
+            position: Position::MIN,
+        },
+        Control::KeyLock { deck: one },
+        Control::HeadphoneCue { deck: two },
+        // Deck one's slider asks for 1.04, then SYNC on and off leaves it at deck two's tempo.
+        Control::Tempo {
+            deck: one,
+            position: Position::new(0.75),
+        },
+        Control::Sync { deck: one },
+        Control::Sync { deck: one },
+        Control::Sync { deck: two },
+        // A cue point away from the start, and a loop that was left.
+        Control::Seek {
+            deck: one,
+            position: 5.0,
+        },
+        Control::Cue {
+            deck: one,
+            button: Button::Pressed,
+        },
+        Control::Cue {
+            deck: one,
+            button: Button::Released,
+        },
+        Control::BeatLoop {
+            deck: one,
+            beats: 4.0,
+        },
+        Control::LoopToggle { deck: one },
+        // Deck two stopped in a loop it goes round.
+        Control::Seek {
+            deck: two,
+            position: 10.0,
+        },
+        Control::Cue {
+            deck: two,
+            button: Button::Pressed,
+        },
+        Control::Cue {
+            deck: two,
+            button: Button::Released,
+        },
+        Control::BeatLoop {
+            deck: two,
+            beats: 2.0,
+        },
+        Control::Play { deck: one },
+    ]
+}
+
+/// Every field a deck and the mixer show, moved away from where a new engine has it on one deck
+/// or the other, then the decks moved to a new engine: each field stands there as it stood.
 #[test]
 fn a_new_engine_is_put_back_as_the_old_one_stood() {
     let mut session = Session::default();
     let (mut old, old_lines) = callback::wire(Engine::new(RATE), RATE);
-    let (load, _) = session.load(Deck::One, song(60), facts(Default::default(), Some("fp")));
-    let controls = [
-        Control::Crossfader {
-            position: Position::MAX,
-        },
-        Control::ChannelFader {
-            deck: Deck::One,
-            position: Position::new(0.3),
-        },
-        Control::Equaliser {
-            deck: Deck::One,
-            band: Band::Low,
-            position: Position::MIN,
-        },
-        Control::Tempo {
-            deck: Deck::One,
-            position: Position::new(0.75),
-        },
-        Control::HeadphoneCue { deck: Deck::Two },
-        Control::Play { deck: Deck::One },
-    ];
-    let mut commands = vec![load];
-    commands.extend(controls.map(ToEngine::Control));
-    run(&mut old, &old_lines, commands, 2.0);
+    for (deck, bpm) in [(Deck::One, 120.0), (Deck::Two, 128.0)] {
+        session
+            .load(deck, song(60), with_grid(bpm), &old_lines.to_engine)
+            .expect("room on the line");
+    }
+    let moved = every_field_moved().map(ToEngine::Control).into();
+    run(&mut old, &old_lines, moved, 1.0);
     let then = run(
         &mut old,
         &old_lines,
@@ -245,32 +524,51 @@ fn a_new_engine_is_put_back_as_the_old_one_stood() {
         })],
         0.1,
     );
-    session.published(&then);
+    written(&mut session, &then);
     drop(old);
+    let then = then.snapshot;
 
     let fresh_engine = Engine::new(RATE);
     let fresh = fresh_engine.snapshot();
+    let moved_on_some_deck = |name: &str| {
+        Deck::BOTH.into_iter().any(|deck| {
+            differing(deck_fields(
+                then.decks[deck.index()],
+                fresh.decks[deck.index()],
+            ))
+            .contains(&name)
+        })
+    };
+    let all_fields = deck_fields(fresh.decks[0], fresh.decks[0]);
+    let never_moved: Vec<&str> = all_fields
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|name| !moved_on_some_deck(name))
+        .collect();
+    assert_eq!(
+        never_moved,
+        Vec::<&str>::new(),
+        "the test moves every field"
+    );
+    assert_eq!(
+        differing(mixer_fields(&then, &fresh)).len(),
+        mixer_fields(&then, &fresh).len(),
+        "the test moves every mixer field"
+    );
+
     let (mut new, new_lines) = callback::wire(fresh_engine, RATE);
     let now = run(&mut new, &new_lines, session.restore(&fresh), 0.05).snapshot;
-    let (then, now_one) = (then.snapshot.decks[0], now.decks[0]);
-
-    assert!(now_one.loaded && now_one.playing);
-    assert!(
-        (now_one.position - then.position).abs() < 0.2,
-        "{} then {}",
-        now_one.position,
-        then.position
-    );
-    assert_eq!(now.crossfader, Position::MAX);
-    assert_eq!(now_one.fader, then.fader);
-    assert_eq!(now_one.equaliser, then.equaliser);
-    assert_eq!(now_one.tempo, then.tempo);
-    assert!(now.decks[1].headphone_cue, "a switch is pressed again");
-    assert_eq!(now_one.hot_cues, then.hot_cues);
-    assert!(
-        now_one.hot_cues[2].is_some(),
-        "the hot cue set on the old engine"
-    );
+    for deck in Deck::BOTH {
+        let i = deck.index();
+        assert_eq!(
+            differing(deck_fields(then.decks[i], now.decks[i])),
+            Vec::<&str>::new(),
+            "deck {deck:?}: then {:#?}\nnow {:#?}",
+            then.decks[i],
+            now.decks[i],
+        );
+    }
+    assert_eq!(differing(mixer_fields(&then, &now)), Vec::<&str>::new());
 }
 
 #[test]
@@ -293,8 +591,10 @@ fn a_song_loaded_from_the_library_brings_its_cues_and_writes_new_ones_back() {
     let mut session = Session::default();
     let (mut thread, lines) = callback::wire(Engine::new(RATE), RATE);
     let facts = deck_song_facts(&conn, 7).expect("facts");
-    let (load, number) = session.load(Deck::Two, song(60), facts);
-    let first = run(&mut thread, &lines, vec![load], 0.1);
+    let number = session
+        .load(Deck::Two, song(60), facts, &lines.to_engine)
+        .expect("room on the line");
+    let first = run(&mut thread, &lines, vec![], 0.1);
     let arrived: Vec<LoadNumber> = lines
         .released
         .try_iter()
@@ -310,7 +610,7 @@ fn a_song_loaded_from_the_library_brings_its_cues_and_writes_new_ones_back() {
     assert_eq!(deck.hot_cues[0], Some(4.0));
     assert_eq!(deck.bpm, Some(120.0));
     assert_eq!(session.tracks(), [None, Some(7)]);
-    assert_eq!(session.published(&first), vec![], "as loaded");
+    assert_eq!(written(&mut session, &first), vec![], "as loaded");
 
     let after = run(
         &mut thread,
@@ -328,7 +628,7 @@ fn a_song_loaded_from_the_library_brings_its_cues_and_writes_new_ones_back() {
         ],
         0.1,
     );
-    let writes = session.published(&after);
+    let writes = written(&mut session, &after);
     assert_eq!(writes.len(), 1, "{writes:?}");
     for write in &writes {
         library::write_hot_cues(&mut conn, &write.audio_print, &write.changes).expect("write");

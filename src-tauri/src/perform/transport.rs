@@ -109,7 +109,8 @@ impl Transport {
     }
 
     /// Puts a song on the deck, stopped at its start, which is also its cue point, with its hot
-    /// cues and beat grid. The tempo slider and key lock stay as they are. Gives back the song
+    /// cues and beat grid; a song moved from another engine keeps its cue point, loop and speed
+    /// there. The tempo slider and key lock stay as they are. Gives back the song
     /// that was there, for the caller to let go of away from the sound card's thread.
     pub(super) fn load(&mut self, loaded: LoadedSong) -> Option<Arc<Song>> {
         let song = loaded.song;
@@ -134,6 +135,21 @@ impl Transport {
         self.held = None;
         self.looping = None;
         self.loop_in = None;
+        if let Some(resumed) = loaded.resumed {
+            if resumed.cue_point.is_finite() {
+                self.cue_point = place(resumed.cue_point);
+            }
+            self.looping = resumed
+                .loop_region
+                .filter(|region| region.start.is_finite() && region.end.is_finite())
+                .map(|region| Loop {
+                    start: place(region.start),
+                    end: place(region.end),
+                    active: region.active,
+                })
+                .filter(|looping| looping.length() >= 1.0);
+            self.set_speed(resumed.speed);
+        }
         self.motion = Motion::Rolling { bend: 0.0 };
         self.stretch.stop();
         self.song.replace(song)

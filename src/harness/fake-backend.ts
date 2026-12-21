@@ -68,8 +68,10 @@ import {
 import {
 	createPerformSimulator,
 	DDJ_400,
+	NOTHING_PLUGGED_IN,
 	type PerformSimulator,
 	playingSet,
+	type SimHotCueChange,
 	type SimSong,
 } from "./fake-perform.ts";
 import {
@@ -2748,10 +2750,20 @@ function performCommands(state: State, perform: PerformSimulator): Record<string
 
 /** The engine for a scenario: `perform-set` has a DDJ-400 and two songs playing mid-set. */
 function performFor(scenario: Scenario, state: State): PerformSimulator {
+	// As the Rust session keeps them: a moved hot cue keeps its name and colour, a new one has none.
+	const keepHotCues = (trackId: number, changes: readonly SimHotCueChange[]) => {
+		const had = cuesOf(state, trackId);
+		const edits = changes.map(({ pad, start }): CueEdit => {
+			const known = had.find((cue) => cue.slot === pad);
+			const moved = { start, name: known?.name ?? "", color: known?.color ?? "" };
+			return { kind: "pad", pad, cue: start === null ? null : { ...moved, start } };
+		});
+		state.cues.set(trackId, edits.reduce(withCueEdit, had));
+	};
 	if (scenario !== "perform-set") {
-		return createPerformSimulator();
+		return createPerformSimulator(NOTHING_PLUGGED_IN, keepHotCues);
 	}
-	const perform = createPerformSimulator(DDJ_400);
+	const perform = createPerformSimulator(DDJ_400, keepHotCues);
 	// Analysed songs with hot cues, on this device: the made-up cues are on odd ids.
 	const [first, second] = state.tracks.filter(
 		(track) => track.analyzed && track.fileState === "here" && track.id % 2 === 1,

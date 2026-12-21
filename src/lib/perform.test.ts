@@ -63,6 +63,8 @@ function mix({ one = {}, two = {}, crossfader = 0.5 }: Mix = {}): PerformState {
 		tracks: [1, 2],
 		controller: "DDJ-400",
 		output: { name: "DDJ-400", headphones: true, unplugged: null },
+		hotCuesKept: 0,
+		hotCuesNotKept: null,
 	};
 }
 

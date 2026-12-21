@@ -10,6 +10,7 @@ import {
 	type OutputChoice,
 	type OutputDevice,
 	PADS,
+	type Pad,
 	type PerformState,
 	type SongSeconds,
 	TOP,
@@ -383,8 +384,19 @@ export interface PerformSimulator {
 	setHardware: (hardware: Partial<SimHardware>) => void;
 }
 
+/** A hot cue changed on a deck, for the library: its place, or null when cleared. */
+export interface SimHotCueChange {
+	pad: Pad;
+	start: SongSeconds | null;
+}
+
+/**
+ * The made-up engine. Hot cues set on a deck go to `keepHotCues` as the Rust session sends them
+ * to the library, each time counted in `hotCuesKept`.
+ */
 export function createPerformSimulator(
 	hardware: SimHardware = NOTHING_PLUGGED_IN,
+	keepHotCues: (trackId: number, changes: readonly SimHotCueChange[]) => void = () => undefined,
 ): PerformSimulator {
 	const decks: [SimDeck, SimDeck] = [emptyDeck(), emptyDeck()];
 	const mixer = {
@@ -402,6 +414,18 @@ export function createPerformSimulator(
 	let running = false;
 	/** Seconds the engine has run, for the levels' made-up movement. */
 	let clock = 0;
+	let hotCuesKept = 0;
+
+	const keepChanged = (sim: SimDeck, before: readonly (SongSeconds | null)[]) => {
+		const changes = PADS.flatMap((pad): SimHotCueChange[] => {
+			const start = sim.snapshot.hotCues[pad] ?? null;
+			return start === (before[pad] ?? null) ? [] : [{ pad, start }];
+		});
+		if (sim.song !== null && changes.length > 0) {
+			keepHotCues(sim.song.trackId, changes);
+			hotCuesKept += 1;
+		}
+	};
 
 	const apply = (control: Control) => {
 		switch (control.kind) {
@@ -425,7 +449,10 @@ export function createPerformSimulator(
 				return;
 			default: {
 				const index = deckIndex(control.deck);
-				applyToDeck(control, decks[index], decks[1 - index] ?? decks[index]);
+				const sim = decks[index];
+				const before = sim.snapshot.hotCues;
+				applyToDeck(control, sim, decks[1 - index] ?? sim);
+				keepChanged(sim, before);
 			}
 		}
 	};
@@ -480,6 +507,8 @@ export function createPerformSimulator(
 		tracks: [decks[0].song?.trackId ?? null, decks[1].song?.trackId ?? null],
 		controller: plugged.controller,
 		output: outputFor(choice, plugged.outputs),
+		hotCuesKept,
+		hotCuesNotKept: null,
 	});
 
 	return {

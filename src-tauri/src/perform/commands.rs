@@ -44,18 +44,10 @@ impl Surroundings for App {
         }
     }
 
-    fn keep_hot_cues(&self, changes: &HotCueChanges) {
+    fn keep_hot_cues(&self, changes: &HotCueChanges) -> Result<(), Error> {
         let state = self.0.state::<crate::AppState>();
-        let kept = state
-            .db
-            .lock()
-            .map_err(|_| Error::Lock)
-            .and_then(|mut conn| {
-                library::write_hot_cues(&mut conn, &changes.audio_print, &changes.changes)
-            });
-        if let Err(e) = kept {
-            log::warn!("hot cues set on a deck were not kept: {e}");
-        }
+        let mut conn = state.db.lock().map_err(|_| Error::Lock)?;
+        library::write_hot_cues(&mut conn, &changes.audio_print, &changes.changes)
     }
 }
 
@@ -108,6 +100,7 @@ pub fn perform_control(app: AppHandle, control: Control) -> Result<(), Error> {
 
 #[tauri::command]
 pub async fn perform_load(app: AppHandle, deck: Deck, track_id: TrackId) -> Result<(), Error> {
+    let asked = performance(&app).ask_to_load(deck);
     let path = song_file(&app, track_id).await?;
     let facts = {
         let state = app.state::<crate::AppState>();
@@ -117,7 +110,7 @@ pub async fn perform_load(app: AppHandle, deck: Deck, track_id: TrackId) -> Resu
     let song = tauri::async_runtime::spawn_blocking(move || Song::decode(&path))
         .await
         .map_err(|e| Error::Msg(format!("the song was not read: {e}")))??;
-    let answer = performance(&app).load(deck, Arc::new(song), facts)?;
+    let answer = performance(&app).load(asked, Arc::new(song), facts)?;
     answer
         .await
         .map_err(|_| Error::Msg("Performance mode was turned off.".to_owned()))?

@@ -17,6 +17,8 @@ use super::state::Snapshot;
 pub struct LoadNumber(pub u64);
 
 /// What the session sends the engine.
+// Boxing the song would have the sound card's thread free the box.
+#[allow(clippy::large_enum_variant)]
 pub enum ToEngine {
     Control(Control),
     Load {

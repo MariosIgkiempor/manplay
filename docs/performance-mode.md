@@ -24,14 +24,19 @@ iPhone's commands answer "Performance mode needs a computer".
   and everything is sent once on connect.
 - **Session** (`perform/session.rs`, `perform/runtime.rs`, `perform/library.rs`): knows which
   library song is on each deck. When a snapshot shows a hot cue set, moved or cleared, it writes it
-  through `libsync::cues::edit`, the same call the grid editor's save makes. It writes nothing
-  until a snapshot of that load shows the hot cues the deck was loaded with, so an engine that
-  dropped them cannot clear the library's. The session plays through what the choice comes to:
+  through `libsync::cues::edit`, the same call the grid editor's save makes, on a thread of its
+  own in the order they were set, so a busy database never holds up the decks or the lights. It
+  writes nothing until a snapshot of that load shows the hot cues the deck was loaded with, so an
+  engine that dropped them cannot clear the library's. A deck's changes count as kept only once
+  the library took them; a refused write is offered again 2 s later and the page shows why
+  (`hotCuesNotKept`), and each write taken is counted (`hotCuesKept`) so the decks read their
+  pads' names and colours again. The session plays through what the choice comes to:
   when the DJ chooses another output, when the card goes away, and every 2 s while a better card
   could come (the chosen one is unplugged, or Automatic is on the computer's), it lists the
   outputs (about 3 ms on a Mac) and opens the card the choice comes to if that is not the one
-  playing. Each new card has a new engine, put back as the old one stood: songs, positions, hot
-  cues, every knob and switch, and the decks that were playing go on playing. Moving from the
+  playing. Each new card has a new engine, put back as the old one stood: songs, positions, cue
+  points, loops, speeds, hot cues, every knob and switch, and the decks that were playing go on
+  playing. Moving from the
   DDJ-400 to a MacBook's speakers took about 25 ms, heard as a short gap. A named output that will
   not open leaves the computer's own playing and is not tried again until the choice changes.
 - **Commands** (`perform/commands.rs`): `perform_start { output }`, `perform_stop`,
@@ -40,7 +45,10 @@ iPhone's commands answer "Performance mode needs a computer".
   `perform_set_output { output }`, and the events `perform-state` and `perform-browse`. The
   choice comes with `perform_start` so the first card opened is the chosen one. Sent again while
   running, `perform_start` only moves the decks to what the choice comes to, so it stays
-  idempotent.
+  idempotent. Starting, stopping and moving to another output wait for the card without holding
+  up controls, which go straight to the engine's line; there is never more than one session, and
+  one whose card did not open in time is stopped and waited for before the next starts. Of two
+  loads asked on one deck, only the later goes on it, and a load asked before a stop goes nowhere.
 
 ## The page
 

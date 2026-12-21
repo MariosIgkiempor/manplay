@@ -303,17 +303,19 @@ function loadError(action: Action<LoadRequest>): string | null {
 
 /**
  * The hardware: the sound card the decks play on, to choose another, and what needs something
- * done: no controller, or no headphone output to cue on.
+ * done: a control or hot cues that did not go through, no controller, or no headphone output.
  */
 function HardwareStatus({ failure }: { failure: string | null }) {
+	const cuesNotKept = usePerformValue((s) => s.hotCuesNotKept, null);
+	const alert = failure ?? cuesNotKept;
 	const controller = usePerformValue((s) => s.controller, null);
 	const output = usePerformValue((s) => s.output?.name ?? null, null);
 	const headphones = usePerformValue((s) => s.output?.headphones ?? false, false);
 	return (
 		<>
-			{failure !== null && (
+			{alert !== null && (
 				<span role="alert" className="truncate text-destructive">
-					{failure}
+					{alert}
 				</span>
 			)}
 			{controller === null && (

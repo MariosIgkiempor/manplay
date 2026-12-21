@@ -75,6 +75,8 @@
 		"depth": 0.5,
 		"on": false
 	},
+	"hotCuesKept": 0,
+	"hotCuesNotKept": null,
 	"masterLevel": [
 		0.0,
 		0.0

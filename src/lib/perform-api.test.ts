@@ -57,6 +57,8 @@ const STATE = {
 	tracks: [7, null],
 	controller: "DDJ-400",
 	output: { name: "DDJ-400", headphones: true, unplugged: null },
+	hotCuesKept: 3,
+	hotCuesNotKept: null,
 };
 
 describe("controlPositionSchema and toControlPosition", () => {
@@ -175,6 +177,7 @@ describe("performStateSchema", () => {
 			"a chosen output unplugged",
 			{ output: { name: "MacBook Pro Speakers", headphones: false, unplugged: "DDJ-400" } },
 		],
+		["hot cues the library refused", { hotCuesNotKept: "the database is busy" }],
 	])("takes %s", (_name, change) => {
 		expect(performStateSchema.safeParse({ ...STATE, ...change }).success).toBe(true);
 	});
@@ -190,6 +193,9 @@ describe("performStateSchema", () => {
 			"an output without whether one is unplugged",
 			{ output: { name: "DDJ-400", headphones: true } },
 		],
+		["no count of hot cues kept", { hotCuesKept: undefined }],
+		["a count of hot cues kept below none", { hotCuesKept: -1 }],
+		["no word on hot cues not kept", { hotCuesNotKept: undefined }],
 	])("refuses %s", (_name, change) => {
 		expect(performStateSchema.safeParse({ ...STATE, ...change }).success).toBe(false);
 	});

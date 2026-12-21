@@ -17,6 +17,7 @@ import {
 	type PerformSimulator,
 	playingSet,
 	type SimHardware,
+	type SimHotCueChange,
 	type SimSong,
 } from "./fake-perform.ts";
 
@@ -49,6 +50,25 @@ const PLAY: Control = { kind: "play", deck: "one" };
 beforeEach(() => {
 	sim = createPerformSimulator(DDJ_400);
 	sim.load("one", SONG);
+});
+
+describe("hot cues set on a deck", () => {
+	it("go to the library as the Rust session sends them, each time counted", () => {
+		const kept: [number, SimHotCueChange[]][] = [];
+		sim = createPerformSimulator(DDJ_400, (trackId, changes) => kept.push([trackId, [...changes]]));
+		sim.load("one", SONG);
+		send(
+			seek(30),
+			{ kind: "hotCue", deck: "one", pad: 2, button: "pressed" },
+			{ kind: "hotCue", deck: "one", pad: 2, button: "released" },
+			{ kind: "clearHotCue", deck: "one", pad: 0 },
+		);
+		expect(kept).toEqual([
+			[7, [{ pad: 2, start: 30 }]],
+			[7, [{ pad: 0, start: null }]],
+		]);
+		expect(sim.state().hotCuesKept).toBe(2);
+	});
 });
 
 describe("its reports", () => {

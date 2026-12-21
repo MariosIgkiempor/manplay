@@ -4007,6 +4007,10 @@ export const performStateSchema = z.object({
 			unplugged: z.string().nullable(),
 		})
 		.nullable(),
+	/** How many times the library took hot cues set on a deck; the decks read their cues again. */
+	hotCuesKept: int.nonnegative(),
+	/** Why the library last refused hot cues set on a deck, until it takes some. */
+	hotCuesNotKept: z.string().nullable(),
 });
 export type PerformState = z.infer<typeof performStateSchema>;
 

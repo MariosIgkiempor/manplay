@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
 	ChevronLeft,
 	ChevronRight,
@@ -37,7 +38,7 @@ import {
 	tempoPercent,
 } from "#/lib/perform.ts";
 import { sameItems, useDeckSample, usePerformValue } from "#/lib/perform-feed.ts";
-import { useTrackCues, useTracks } from "#/lib/queries.ts";
+import { cuesKey, useTrackCues, useTracks } from "#/lib/queries.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { useTrackAnalysis } from "#/lib/use-track-analysis.ts";
 import { cn } from "#/lib/utils.ts";
@@ -82,6 +83,26 @@ function useDeckState(deck: DeckId) {
 }
 
 type DeckState = ReturnType<typeof useDeckState>;
+
+/**
+ * The song's cues as the library has them, read again each time the library takes hot cues set
+ * on a deck, so a pad shows the name and colour it has now.
+ */
+function useLibraryCues(trackId: number | null): readonly Cue[] {
+	const kept = usePerformValue((s) => s.hotCuesKept, 0);
+	const queryClient = useQueryClient();
+	const keptBefore = useRef(kept);
+	useEffect(() => {
+		if (kept === keptBefore.current) {
+			return;
+		}
+		keptBefore.current = kept;
+		if (trackId !== null) {
+			void queryClient.invalidateQueries({ queryKey: cuesKey(trackId) });
+		}
+	}, [kept, trackId, queryClient]);
+	return useTrackCues(trackId).data ?? NO_CUES;
+}
 
 /** What every part of a deck is drawn from: its state, which deck it is, and how it sends. */
 interface DeckParts {
@@ -135,7 +156,7 @@ export function Deck({
 	sectionRef: RefObject<HTMLElement | null>;
 }) {
 	const state = useDeckState(deck);
-	const libraryCues = useTrackCues(state.trackId).data ?? NO_CUES;
+	const libraryCues = useLibraryCues(state.trackId);
 	const sample = useDeckSample(deckIndex(deck));
 	const playhead = () => {
 		const now = sample();
