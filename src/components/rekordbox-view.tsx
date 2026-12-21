@@ -5,6 +5,7 @@ import { ExportChecklist } from "#/components/export-checklist.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
 import { MutationErrors } from "#/components/mutation-errors.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { WordTagsFor } from "#/components/word-tags.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { PanelBarTitle } from "#/context/panel-bar.tsx";
 import {
@@ -98,7 +99,14 @@ export function RekordboxExport({ onClose }: { onClose: () => void }) {
 			{status.isSuccess && path === null ? (
 				<NoFile onChoose={() => choose.mutate()} pending={choose.isPending} />
 			) : (
-				<ExportChecklist selection={selection} starting={saved.data ?? null} onChange={setDraft} />
+				<>
+					<WordTagsFor selection={selection} />
+					<ExportChecklist
+						selection={selection}
+						starting={saved.data ?? null}
+						onChange={setDraft}
+					/>
+				</>
 			)}
 			<MutationErrors mutations={[exportNow, choose]} />
 			{path !== null && (

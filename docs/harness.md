@@ -99,6 +99,7 @@ bun run harness scenario usb-changes  # an export that removes playlists and del
 bun run harness scenario usb-tight    # a nearly full drive: one more playlist does not fit
 bun run harness scenario usb-gemini   # Gemini is on and some chosen songs are FLAC, which its players cannot load
 bun run harness scenario perform-set  # a DDJ-400 plugged in and both decks of /perform playing mid-set
+bun run harness scenario usb-emoji    # emoji are on in exported names and one chosen tag has none, on the drive, the rekordbox file and Jellyfin
 ```
 
 ### Backend events

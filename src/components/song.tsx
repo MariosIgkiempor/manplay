@@ -281,25 +281,6 @@ function SongLength({ className }: { className?: string }) {
 }
 
 /** The song's tags as chips. */
-function SongTags({ className }: { className?: string }) {
-	const { tags } = useSong();
-	if (tags.length === 0) {
-		return null;
-	}
-	return (
-		<span className={cn("flex min-w-0 flex-wrap gap-1", className)}>
-			{tags.map((tag) => (
-				<span
-					key={tag}
-					className="inline-flex max-w-full items-center rounded-md bg-muted px-1.5 py-0.5 text-muted-foreground text-xs"
-				>
-					<TagName name={tag} label={tag} />
-				</span>
-			))}
-		</span>
-	);
-}
-
 /**
  * The song's tags as chips that lead somewhere: a click opens the tag's page, a right-click its
  * menu. With `onRemove`, each has a × that takes it off the song.
@@ -354,7 +335,7 @@ function SongTagLinks({ onRemove }: { onRemove?: ((tag: string) => void) | undef
 								openTag(tag);
 							}}
 						>
-							<TagName name={tag} label={tag} />
+							<TagName name={tag} section="songs" />
 						</button>
 						{onRemove && (
 							<button
@@ -433,7 +414,6 @@ Song.Bpm = SongBpm;
 Song.Key = SongKey;
 Song.Figures = SongFigures;
 Song.Length = SongLength;
-Song.Tags = SongTags;
 Song.TagLinks = SongTagLinks;
 Song.Kept = SongKept;
 /** The song's place in a list's own order, counted from `index` 0. */

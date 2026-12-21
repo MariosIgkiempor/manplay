@@ -50,7 +50,7 @@ export function useSmartPlaylistMenu({ onRename }: { onRename?: (p: SmartListing
 	const sayFailed = useSayFailed();
 	const rename = useMutation({
 		mutationFn: ({ p, name }: { p: SmartListing; name: string }) =>
-			saveSmartPlaylist({ ...p, name }),
+			saveSmartPlaylist({ ...p, name, naming: { kind: "byHand" } }),
 		onError: sayFailed("Could not rename the smart playlist"),
 		onSettled: refresh,
 	});

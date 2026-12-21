@@ -42,6 +42,7 @@ mod remote_art;
 mod scan;
 mod serato;
 mod smart;
+mod smart_name;
 mod stream;
 mod stream_cache;
 mod sync;
@@ -2900,7 +2901,7 @@ fn jellyfin_wanted(
             let uid = db::uid_of(conn, "playlists", *id)?.unwrap_or_else(|| id.to_string());
             out.push(Wanted {
                 key: PlaylistKey(format!("playlist:{uid}")),
-                name: labels::exported_as(p.export_name.as_ref(), || p.name.clone()),
+                name: p.exported_as.clone(),
                 track_ids: p.track_ids.clone(),
             });
         }
@@ -2908,13 +2909,14 @@ fn jellyfin_wanted(
     for p in db::export_tag_playlists(conn, selection)? {
         out.push(Wanted {
             key: PlaylistKey(format!("tag:{}", p.name.to_lowercase())),
-            name: labels::exported_as(p.export_name.as_ref(), || tag_export_name(&p.name)),
+            name: p.exported_as,
             track_ids: p.track_ids,
         });
     }
     if !selection.smart.is_empty() {
         let tracks = db::list(conn)?;
         let now = unix_now();
+        let names = labels::ExportNames::load(conn)?;
         for p in db::smart_playlists(conn)?
             .into_iter()
             .filter(|p| selection.smart.contains(&p.id))
@@ -2924,7 +2926,7 @@ fn jellyfin_wanted(
             out.push(Wanted {
                 key: PlaylistKey(format!("smart:{uid}")),
                 track_ids: smart::resolve(&p.rules, &tracks, now),
-                name: labels::exported_as(db::smart_export_name(conn, p.id)?.as_ref(), || p.name),
+                name: names.smart(db::smart_export_name(conn, p.id)?.as_ref(), &p),
             });
         }
     }
@@ -3410,7 +3412,7 @@ fn usb_playlists(
         .filter_map(|p| {
             Some(usb_export::SourcePlaylist {
                 origin: usb_export::Origin::Playlist { id: p.id? },
-                name: labels::exported_as(p.export_name.as_ref(), || p.name.clone()),
+                name: p.exported_as.clone(),
                 track_ids: p.track_ids.clone(),
             })
         });
@@ -3418,7 +3420,7 @@ fn usb_playlists(
         .into_iter()
         .filter(|p| !p.track_ids.is_empty())
         .map(|p| usb_export::SourcePlaylist {
-            name: labels::exported_as(p.export_name.as_ref(), || tag_export_name(&p.name)),
+            name: p.exported_as,
             origin: usb_export::Origin::Tag { name: p.name },
             track_ids: p.track_ids,
         });
@@ -3427,16 +3429,11 @@ fn usb_playlists(
         .filter_map(|p| {
             Some(usb_export::SourcePlaylist {
                 origin: usb_export::Origin::Smart { id: p.id? },
-                name: labels::exported_as(p.export_name.as_ref(), || p.name),
+                name: p.exported_as,
                 track_ids: p.track_ids,
             })
         });
     Ok(library.chain(tags).chain(smart).collect())
-}
-
-/// A tag's path as an exported playlist's name when it has no export name: "Genre › House".
-fn tag_export_name(path: &str) -> String {
-    path.replace('/', " › ")
 }
 
 /// The chosen smart playlists with the songs their rules pick now. Empty ones are left out, as
@@ -3447,6 +3444,7 @@ fn chosen_smart(conn: &Connection, ids: &[i64]) -> Result<Vec<db::ExportPlaylist
     }
     let tracks = db::list(conn)?;
     let now = unix_now();
+    let names = labels::ExportNames::load(conn)?;
     let mut out = Vec::new();
     for p in db::smart_playlists(conn)?
         .into_iter()
@@ -3458,7 +3456,7 @@ fn chosen_smart(conn: &Connection, ids: &[i64]) -> Result<Vec<db::ExportPlaylist
         }
         out.push(db::ExportPlaylist {
             id: Some(p.id),
-            export_name: db::smart_export_name(conn, p.id)?,
+            exported_as: names.smart(db::smart_export_name(conn, p.id)?.as_ref(), &p),
             track_ids,
             name: p.name,
         });
@@ -3472,22 +3470,52 @@ fn smart_playlists(state: State<'_, AppState>) -> Result<Vec<db::SmartListing>, 
     with_db!(state, |c| db::smart_listing(c))
 }
 
-/// Adds (`id` 0) or changes a smart playlist. Only its rules are kept; its songs are worked out
-/// whenever it is shown or exported.
+/// Adds (`id` 0) or changes a smart playlist. Only its rules and how it is named are kept; its
+/// songs are worked out whenever it is shown or exported.
 #[tauri::command]
 fn smart_playlist_save(
     state: State<'_, AppState>,
-    playlist: smart::SmartPlaylist,
+    playlist: smart::SmartSave,
 ) -> Result<smart::SmartPlaylist, Error> {
     let name = playlist.name.trim();
-    if name.is_empty() {
+    if name.is_empty() && playlist.naming == smart_name::Naming::ByHand {
         return Err(Error::Msg("Give the smart playlist a name.".into()));
     }
-    let playlist = smart::SmartPlaylist {
+    let playlist = smart::SmartSave {
         name: name.to_owned(),
         ..playlist
     };
     with_db!(state, |c| db::save_smart_playlist(c, &playlist))
+}
+
+/// The templates smart playlists can be named after, their slots' tags by name.
+#[tauri::command]
+fn name_templates(state: State<'_, AppState>) -> Result<Vec<smart_name::NameTemplate>, Error> {
+    with_db!(state, |c| smart_name::templates(c))
+}
+
+/// Keeps the name templates (for everyone inside a shared library) and names again the smart
+/// playlists named after them.
+#[tauri::command]
+fn set_name_templates(
+    state: State<'_, AppState>,
+    templates: Vec<smart_name::NameTemplate>,
+) -> Result<(), Error> {
+    with_db!(state, |c| smart_name::set_templates(c, &templates))
+}
+
+/// Whether exported names put a tag's emoji in place of its words.
+#[tauri::command]
+fn export_emoji(state: State<'_, AppState>) -> Result<bool, Error> {
+    with_db!(state, |c| libsync::settings::export_emoji(c))
+}
+
+#[tauri::command]
+fn set_export_emoji(state: State<'_, AppState>, on: bool) -> Result<(), Error> {
+    with_db!(state, |c| libsync::settings::set(
+        c,
+        &libsync::settings::LibrarySetting::ExportEmoji(on)
+    ))
 }
 
 #[tauri::command]
@@ -3684,6 +3712,38 @@ async fn usb_export_preview(
     })
     .await
     .map_err(|e| Error::Msg(e.to_string()))?
+}
+
+/// The tags the chosen lists' exported names show in words though the library's "Emoji icons in
+/// exported names" is on, because they have no icon; none while it is off. Asked beside an
+/// export's preview, so the person can give them one first.
+#[tauri::command]
+async fn export_word_tags(
+    app: AppHandle,
+    selection: db::ExportSelection,
+) -> Result<Vec<labels::WordTag>, Error> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let conn = state.db.lock().map_err(|_| Error::Lock)?;
+        word_tags_of(&conn, &selection)
+    })
+    .await
+    .map_err(|e| Error::Msg(e.to_string()))?
+}
+
+fn word_tags_of(
+    conn: &Connection,
+    selection: &db::ExportSelection,
+) -> Result<Vec<labels::WordTag>, Error> {
+    if !libsync::settings::export_emoji(conn)? {
+        return Ok(Vec::new());
+    }
+    // The lists the export writes, so an empty one, left out, names no tags.
+    let lists: Vec<usb_export::Origin> = usb_playlists(conn, &[], selection)?
+        .into_iter()
+        .map(|p| p.origin)
+        .collect();
+    labels::word_tags(conn, &lists)
 }
 
 /// A playlist, tag or smart playlist an export can take, and how much is in it.
@@ -8739,6 +8799,10 @@ pub fn run() {
             create_tag,
             default_scope,
             set_default_scope,
+            name_templates,
+            set_name_templates,
+            export_emoji,
+            set_export_emoji,
             libsync_rename,
             rename_playlist,
             delete_playlist,
@@ -8850,6 +8914,7 @@ pub fn run() {
             smart_playlist_delete,
             smart_playlist_preview,
             usb_export_preview,
+            export_word_tags,
             export_lists,
             export_list_songs,
             rekordbox_set_selection,
@@ -9656,6 +9721,31 @@ mod tests {
         assert_eq!(back[0].tags, vec!["keep".to_owned()]);
     }
 
+    #[test]
+    fn tags_in_words_are_listed_only_with_emoji_on_and_only_for_lists_that_are_exported() {
+        let mut f = Fixture::new("wordtags");
+        f.apply(&f.scan_of(&["1"], 0));
+        let id = db::list(&f.conn).expect("list")[0].id;
+        db::tag_tracks(&mut f.conn, "Genre/House", &[id]).expect("tag");
+        db::create_tag(&mut f.conn, "Mood/Dark", None).expect("empty tag");
+        let selection = db::ExportSelection {
+            tags: vec!["Genre/House".to_owned(), "Mood/Dark".to_owned()],
+            ..db::ExportSelection::default()
+        };
+        let listed = |conn: &Connection, on: bool| -> Vec<String> {
+            libsync::settings::set(conn, &libsync::settings::LibrarySetting::ExportEmoji(on))
+                .expect("setting");
+            word_tags_of(conn, &selection)
+                .expect("word tags")
+                .into_iter()
+                .map(|w| w.path)
+                .collect()
+        };
+        assert_eq!(listed(&f.conn, false), Vec::<String>::new());
+        // Mood/Dark has no songs, so it is not exported and names nothing.
+        assert_eq!(listed(&f.conn, true), ["Genre", "Genre/House"]);
+    }
+
     fn tag_counts(conn: &rusqlite::Connection) -> Vec<(String, i64)> {
         db::list_tags(conn)
             .expect("tags")
@@ -10162,19 +10252,21 @@ mod tests {
         db::create_tag(&mut f.conn, "Unused", None).expect("empty tag");
         let deep = db::save_smart_playlist(
             &f.conn,
-            &smart::SmartPlaylist {
+            &smart::SmartSave {
                 id: 0,
                 name: "Deep cuts".to_owned(),
                 rules: smart::Rules::tagged(smart::Of::All, &["Genre/House/Deep"]),
+                naming: smart_name::Naming::ByHand,
             },
         )
         .expect("smart");
         let nothing = db::save_smart_playlist(
             &f.conn,
-            &smart::SmartPlaylist {
+            &smart::SmartSave {
                 id: 0,
                 name: "Matches nothing".to_owned(),
                 rules: smart::Rules::tagged(smart::Of::All, &["Unused"]),
+                naming: smart_name::Naming::ByHand,
             },
         )
         .expect("smart");

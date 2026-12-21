@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { RuleRow, SmartRules } from "#/lib/api.ts";
 import type { TagMatch, TagsRow } from "#/lib/filter-rules.ts";
 import {
-	autoName,
 	dateInput,
 	describeRules,
 	EMPTY_RULES,
@@ -23,18 +22,6 @@ const tags = (match: TagMatch, ...names: string[]): TagsRow => ({
 	tagOnly: [],
 });
 const rules = (...rows: RuleRow[]): SmartRules => ({ match: "all", rows });
-
-describe("autoName", () => {
-	it("names the playlist after its tag rows, in their order", () => {
-		expect(autoName(rules(tags("all", "instrumental", "Genre/House")))).toBe(
-			"instrumental + House",
-		);
-		expect(autoName(rules(tags("all", "a"), tags("any", "b", "c")))).toBe("a + b or c");
-		expect(autoName(rules(tags("any", "b", "c"), tags("all", "a")))).toBe("b or c + a");
-		expect(autoName(rules(tags("none", "vocal"), tags("any", "x")))).toBe("x");
-		expect(autoName(EMPTY_RULES)).toBe("New smart playlist");
-	});
-});
 
 describe("date inputs", () => {
 	it("round-trips a date input", () => {
@@ -175,6 +162,5 @@ describe("a tag without its subtags", () => {
 	it("is told apart by sameRules and named in the sentence", () => {
 		expect(sameRules(rules(house), rules(alone))).toBe(false);
 		expect(describeRules(rules(alone))).toBe("Songs tagged House (no subtags)");
-		expect(autoName(rules(alone))).toBe("House (no subtags)");
 	});
 });

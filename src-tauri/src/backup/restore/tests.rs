@@ -982,9 +982,10 @@ async fn a_copy_of_an_older_layout_is_brought_up_to_date() {
     let target = b.add_destination(&a.target);
     let name = newest_copy(&b, &target).await;
     rewrite_copy(&a, &name, |conn| {
-        // Layout 8 had no tables for Backups.
+        // Layout 8 had no tables for Backups, and smart playlists said nothing of their naming.
         conn.execute_batch(
-            "DROP TABLE backup_files; DROP TABLE backup_state; PRAGMA user_version = 8;",
+            "DROP TABLE backup_files; DROP TABLE backup_state;
+             ALTER TABLE smart_playlists DROP COLUMN naming; PRAGMA user_version = 8;",
         )
         .expect("older");
     });

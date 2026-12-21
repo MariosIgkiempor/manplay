@@ -6,6 +6,7 @@ import { AppUpdate, AppVersion } from "#/components/app-update.tsx";
 import { AppearanceSettings } from "#/components/appearance-settings.tsx";
 import { LibrarySettings } from "#/components/library-settings.tsx";
 import { LookupSettings } from "#/components/lookup-settings.tsx";
+import { NameSettings } from "#/components/name-settings.tsx";
 import { Page } from "#/components/page.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
 import { PhoneLink } from "#/components/phone/phone-rows.tsx";
@@ -13,6 +14,7 @@ import { RemoteLibraryLink } from "#/components/remote-library-link.tsx";
 import { Group, Screen } from "#/components/screen.tsx";
 import { ShortcutSettings } from "#/components/shortcut-settings.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
+import { TagDisplaySettings } from "#/components/tag-display-settings.tsx";
 import { TutorialSetting } from "#/components/tutorial-entries.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { useListMotion } from "#/lib/list-motion.ts";
@@ -58,6 +60,7 @@ function SectionBody({ section }: { section: SettingsSection }) {
 			return (
 				<>
 					{songs === "folder" && <LibrarySettings />}
+					<NameSettings />
 					<RemoteLibraryLink />
 				</>
 			);
@@ -66,7 +69,12 @@ function SectionBody({ section }: { section: SettingsSection }) {
 		case "lookup":
 			return <LookupSettings />;
 		case "appearance":
-			return <AppearanceSettings />;
+			return (
+				<>
+					<AppearanceSettings />
+					<TagDisplaySettings />
+				</>
+			);
 		case "shortcuts":
 			return <ShortcutSettings />;
 		case "about":

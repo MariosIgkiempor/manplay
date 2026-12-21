@@ -18,10 +18,13 @@ pub const F_REMOVED: &str = "removed";
 pub const F_TRASHED: &str = "trashed";
 /// A smart playlist's rules (tags by uid).
 pub const F_RULES: &str = "rules";
-/// A tag's icon, shown in place of its name (`labels::TagIcon`), or `null` for none.
+/// A tag's icon, an emoji shown in place of its name (`labels::TagIcon`), or `null` for none.
 pub const F_ICON: &str = "icon";
 /// The name an item is exported as (`labels::ExportName`), or `null` for its own name.
 pub const F_EXPORT_NAME: &str = "export_name";
+/// How a smart playlist is named (`smart_name::Naming`). Written right after every name this
+/// build gives it, so a newer name op says a build without naming renamed it.
+pub const F_NAMING: &str = "naming";
 /// A tag whose subtags are one-of: a song takes one of them, so adding one takes the others off
 /// (`true`), or `null` for an ordinary tag.
 pub const F_ONE_OF: &str = "one_of";

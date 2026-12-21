@@ -120,6 +120,7 @@ const READS: [name: string, read: () => Promise<unknown>][] = [
 	["usbBackups", () => api.usbBackups(USB_MOUNT)],
 	["usbExportSelection", () => api.usbExportSelection("usb-7C2A-11F0")],
 	["usbExportPreview", () => api.usbExportPreview(USB_MOUNT, DEFAULT_SELECTION)],
+	["exportWordTags", () => api.exportWordTags(DEFAULT_SELECTION)],
 	["exportLists", () => api.exportLists(["Genre"])],
 	["exportListSongs", () => api.exportListSongs({ kind: "tag", name: "Genre" }, [])],
 	["exportToUsb", () => api.exportToUsb(USB_MOUNT, DEFAULT_SELECTION)],

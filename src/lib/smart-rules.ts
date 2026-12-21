@@ -66,21 +66,6 @@ function tagWords(tag: string, reach: TagReach): string {
 	return reach === "tagOnly" ? `${label} (no subtags)` : label;
 }
 
-/**
- * A name from the rules' tag rows, in their order: each tag of an "all of" row, then one "a or
- * b" for an "any of" row, joined with "+". Rows of tags a song must not have name nothing.
- */
-export function autoName(r: SmartRules): string {
-	const parts = r.rows.flatMap((row) => {
-		if (row.kind !== "tags" || row.match === "none" || row.tags.length === 0) {
-			return [];
-		}
-		const words = row.tags.map((t) => tagWords(t, tagReachIn(row, t)));
-		return row.match === "all" ? words : [words.join(" or ")];
-	});
-	return parts.length > 0 ? parts.join(" + ") : "New smart playlist";
-}
-
 /** Takes `tag` out of every tag row. */
 export function removeTag(r: SmartRules, tag: string): SmartRules {
 	const drop = (names: readonly string[]) => names.filter((x) => x !== tag);

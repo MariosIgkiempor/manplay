@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { exportNameSchema, tagIconSchema } from "#/lib/item-labels.ts";
+import { exportNameSchema, SYMBOL_EMOJI, tagIconSchema } from "#/lib/item-labels.ts";
+import SYMBOL_CASES from "#/lib/symbol-emoji-cases.json" with { type: "json" };
 
 describe("exportNameSchema", () => {
 	it.each([
@@ -18,16 +19,30 @@ describe("exportNameSchema", () => {
 });
 
 describe("tagIconSchema", () => {
-	it.each<[unknown, boolean]>([
-		[{ kind: "symbol", symbol: "flame" }, true],
-		[{ kind: "symbol", symbol: "music-2" }, true],
-		[{ kind: "emoji", emoji: "🔥" }, true],
-		[{ kind: "symbol", symbol: "Flame" }, false],
-		[{ kind: "symbol", symbol: "" }, false],
-		[{ kind: "emoji", emoji: "" }, false],
-		[{ kind: "picture", url: "x" }, false],
-		["🔥", false],
-	])("%j valid: %s", (value, ok) => {
-		expect(tagIconSchema.safeParse(value).success).toBe(ok);
+	it.each<[unknown, string | null]>([
+		[{ kind: "emoji", emoji: "🔥" }, "🔥"],
+		[{ kind: "emoji", emoji: " 🎧 " }, "🎧"],
+		[{ kind: "emoji", emoji: "" }, null],
+		[{ kind: "picture", url: "x" }, null],
+		["🔥", null],
+	])("%j → %j", (value, want) => {
+		const parsed = tagIconSchema.safeParse(value);
+		expect(parsed.success ? parsed.data : null).toEqual(
+			want === null ? null : { kind: "emoji", emoji: want },
+		);
+	});
+
+	// The same cases as `labels.rs`, so both sides read a symbol alike.
+	it.each(SYMBOL_CASES)("the symbol $symbol reads as $emoji", ({ symbol, emoji }) => {
+		const parsed = tagIconSchema.safeParse({ kind: "symbol", symbol });
+		expect(parsed.success ? parsed.data : null).toEqual(
+			emoji === null ? null : { kind: "emoji", emoji },
+		);
+	});
+
+	it("has a case for every symbol the app drew", () => {
+		expect([...SYMBOL_EMOJI.keys()].every((s) => SYMBOL_CASES.some((c) => c.symbol === s))).toBe(
+			true,
+		);
 	});
 });

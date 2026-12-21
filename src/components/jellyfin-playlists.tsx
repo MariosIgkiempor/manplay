@@ -7,6 +7,7 @@ import { EmptyLine, ErrorLine } from "#/components/page.tsx";
 import { FieldRow } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopover } from "#/components/ui/grow-popover.tsx";
+import { WordTagsFor } from "#/components/word-tags.tsx";
 import { type ExportSelection, jellyfinServerPlaylists, setJellyfinSelection } from "#/lib/api.ts";
 import { chosenCount } from "#/lib/export-rows.ts";
 import { EMPTY_SELECTION, plural } from "#/lib/export-selection.ts";
@@ -72,6 +73,7 @@ function Chooser({
 	});
 	return (
 		<div className="flex min-h-full flex-col gap-5">
+			<WordTagsFor selection={selection} />
 			<ExportChecklist selection={selection} starting={saved} onChange={setDraft} />
 			<section className="space-y-1">
 				<h3 className={typeScale.label}>In Jellyfin now</h3>

@@ -33,7 +33,12 @@ import {
 } from "react";
 import { Picker, type PickerOption } from "#/components/picker.tsx";
 import { SubtagsButton } from "#/components/subtags-toggle.tsx";
-import { type ComboOption, TagCombobox } from "#/components/tag-combobox.tsx";
+import {
+	type ComboOption,
+	TagCombobox,
+	useChipDrag,
+	useReorderableChip,
+} from "#/components/tag-combobox.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { DateField } from "#/components/ui/date-field.tsx";
@@ -81,7 +86,7 @@ import {
 	tagReachIn,
 	type Wording,
 } from "#/lib/smart-rules.ts";
-import { hasSubtags, TAG_SEP, tagLeaf } from "#/lib/tag-tree.ts";
+import { hasSubtags, tagLeaf } from "#/lib/tag-tree.ts";
 import { useTouch } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -154,7 +159,7 @@ export function RowWords({ row, wording }: { row: FilterRow; wording: Wording })
 		// biome-ignore lint/suspicious/noArrayIndexKey: the words are rebuilt whole
 		<React.Fragment key={i}>
 			{"tag" in p ? (
-				<TagName name={p.tag} label={ruleTagText(p)} className="min-w-0" />
+				<TagName name={p.tag} section="rules" label={ruleTagText(p)} className="min-w-0" />
 			) : i === 0 ? (
 				upperFirst(p.text)
 			) : (
@@ -171,35 +176,24 @@ function ruleTagText(p: Extract<Part, { tag: string }>): string {
 
 // ---- value controls ----------------------------------------------------------------
 
-/** A tag path with its parents quiet: Genre › **House**. */
-export function TagPath({ name }: { name: string }) {
-	if (isUnknownTag(name)) {
-		return (
-			<span
-				className="min-w-0 truncate text-muted-foreground italic"
-				data-hint="Not a tag on this device"
-			>
-				Unknown tag
-			</span>
-		);
-	}
-	const parts = name.split(TAG_SEP);
-	const leaf = parts.pop();
+/** A tag of a tag row, put in order among the row's tags by dragging it or with Alt+←/→. */
+function RuleTagChip({
+	children,
+	className,
+	...reorder
+}: Parameters<typeof useReorderableChip>[0] & { children: ReactNode; className: string }) {
+	const reorderable = useReorderableChip(reorder);
 	return (
-		<TagName
-			name={name}
-			className="min-w-0"
-			label={
-				<>
-					{parts.map((p) => (
-						<span key={p} className="text-muted-foreground">
-							{p} ›{" "}
-						</span>
-					))}
-					{leaf}
-				</>
-			}
-		/>
+		// biome-ignore lint/a11y/noStaticElementInteractions: draggable chip; Alt+arrows reorder from the keyboard
+		<span
+			{...reorderable}
+			className={cn(
+				"inline-flex max-w-full cursor-grab items-center gap-0.5 rounded-md py-0.5 pr-0.5 pl-2 text-sm outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11 max-sm:rounded-full max-sm:py-0 max-sm:pl-3.5",
+				className,
+			)}
+		>
+			{children}
+		</span>
 	);
 }
 
@@ -263,19 +257,38 @@ function TagPicker({
 		}
 	};
 	const join = row.match === "all" ? "and" : "or";
+	// The tags' order names a smart playlist, so it is the user's to set.
+	const chipField = useId();
+	const { shown, carriedName } = useChipDrag(chipField, row.tags);
+	const place = (moved: string, target: string, side: Side) =>
+		onChange({ ...row, tags: placeKey(row.tags, moved, target, side) });
+	const nudge = (name: string, step: number) => {
+		const at = row.tags.indexOf(name);
+		const target = row.tags[at + step];
+		if (target !== undefined) {
+			place(name, target, step < 0 ? "before" : "after");
+		}
+	};
+	const moveChips = useListMotion();
 	return (
 		<div className="relative">
-			<div className="flex min-h-8 flex-wrap items-center gap-1 rounded-lg border border-input px-1.5 py-1 max-sm:min-h-11 max-sm:bg-well focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
-				{row.tags.map((name, i) => (
+			<div
+				ref={moveChips}
+				className="flex min-h-8 flex-wrap items-center gap-1 rounded-lg border border-input px-1.5 py-1 max-sm:min-h-11 max-sm:bg-well focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30"
+			>
+				{shown.map((name, i) => (
 					<React.Fragment key={name}>
 						{i > 0 && <span className="px-0.5 text-muted-foreground text-xs">{join}</span>}
-						<span
-							className={cn(
-								"inline-flex max-w-full items-center gap-0.5 rounded-md py-0.5 pr-0.5 pl-2 text-sm max-sm:min-h-11 max-sm:rounded-full max-sm:py-0 max-sm:pl-3.5",
-								look.chip,
-							)}
+						<RuleTagChip
+							name={name}
+							field={chipField}
+							order={shown}
+							carried={carriedName === name}
+							className={look.chip}
+							onPlace={place}
+							onNudge={(step) => nudge(name, step)}
 						>
-							<TagPath name={name} />
+							<TagName name={name} section="rules" className="min-w-0" />
 							{hasSubtags(tags.data ?? [], name) && (
 								<SubtagsButton
 									tag={name}
@@ -295,7 +308,7 @@ function TagPicker({
 							>
 								<X className="size-3" />
 							</button>
-						</span>
+						</RuleTagChip>
 					</React.Fragment>
 				))}
 				<input
@@ -342,7 +355,7 @@ function TagPicker({
 								i === active && "bg-muted",
 							)}
 						>
-							<TagPath name={t.name} />
+							<TagName name={t.name} section="pickers" className="min-w-0" />
 							<span className="ml-auto shrink-0 text-muted-foreground text-xs tabular-nums">
 								{t.trackCount.toLocaleString()}
 							</span>

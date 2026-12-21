@@ -1,0 +1,397 @@
+{
+	"templates": [
+		{
+			"id": "club",
+			"name": "Club",
+			"pieces": [
+				{ "tag": "Vocals" },
+				{ "text": " " },
+				{ "tag": "Energy" },
+				{ "text": " " },
+				{ "tag": "Genre" }
+			]
+		},
+		{
+			"id": "dashes",
+			"name": "Dashes",
+			"pieces": [
+				{ "tag": "Genre" },
+				{ "text": " - " },
+				{ "tag": "Energy" },
+				{ "text": " - " },
+				{ "tag": "Vocals" }
+			]
+		},
+		{
+			"id": "words",
+			"name": "Words",
+			"pieces": [
+				{ "text": "Peak: " },
+				{ "tag": "Genre" },
+				{ "text": " (" },
+				{ "tag": "Energy" },
+				{ "text": ")" }
+			]
+		},
+		{
+			"id": "unknown",
+			"name": "A tag this device lacks",
+			"pieces": [
+				{ "tag": "?0190a0e5-7c1e-7d3a-8b1b-2f6a1c3d4e5f" },
+				{ "text": " / " },
+				{ "tag": "Genre" }
+			]
+		}
+	],
+	"cases": [
+		{
+			"name": "generated: each tag of an all-of row, in rule order",
+			"naming": { "kind": "generated", "icons": false },
+			"rules": {
+				"match": "all",
+				"rows": [
+					{
+						"kind": "tags",
+						"match": "all",
+						"tags": ["Vocals/Instrumental", "Genre/House"],
+						"tagOnly": []
+					}
+				]
+			},
+			"expect": [
+				{ "tag": "Vocals/Instrumental", "label": "Instrumental" },
+				{ "text": " + " },
+				{ "tag": "Genre/House", "label": "House" }
+			],
+			"text": "Instrumental + House"
+		},
+		{
+			"name": "generated: the tags moved within their row rename it",
+			"naming": { "kind": "generated", "icons": true },
+			"rules": {
+				"match": "all",
+				"rows": [
+					{
+						"kind": "tags",
+						"match": "all",
+						"tags": ["Genre/House", "Vocals/Instrumental"],
+						"tagOnly": []
+					}
+				]
+			},
+			"expect": [
+				{ "tag": "Genre/House", "label": "House" },
+				{ "text": " + " },
+				{ "tag": "Vocals/Instrumental", "label": "Instrumental" }
+			],
+			"text": "House + Instrumental"
+		},
+		{
+			"name": "generated: an any-of row is one group of a or b",
+			"naming": { "kind": "generated", "icons": false },
+			"rules": {
+				"match": "all",
+				"rows": [
+					{ "kind": "tags", "match": "all", "tags": ["a"], "tagOnly": [] },
+					{ "kind": "tags", "match": "any", "tags": ["b", "c"], "tagOnly": [] }
+				]
+			},
+			"expect": [
+				{ "tag": "a", "label": "a" },
+				{ "text": " + " },
+				{ "tag": "b", "label": "b" },
+				{ "text": " or " },
+				{ "tag": "c", "label": "c" }
+			],
+			"text": "a + b or c"
+		},
+		{
+			"name": "generated: rows of tags a song must not have, and other rows, name nothing",
+			"naming": { "kind": "generated", "icons": false },
+			"rules": {
+				"match": "all",
+				"rows": [
+					{ "kind": "tags", "match": "none", "tags": ["vocal"], "tagOnly": [] },
+					{ "kind": "range", "field": "bpm", "min": 120, "max": null },
+					{ "kind": "tags", "match": "any", "tags": ["x"], "tagOnly": [] }
+				]
+			},
+			"expect": [{ "tag": "x", "label": "x" }],
+			"text": "x"
+		},
+		{
+			"name": "generated: no tags",
+			"naming": { "kind": "generated", "icons": false },
+			"rules": {
+				"match": "all",
+				"rows": [{ "kind": "tags", "match": "any", "tags": [], "tagOnly": [] }]
+			},
+			"expect": [{ "text": "New smart playlist" }],
+			"text": "New smart playlist"
+		},
+		{
+			"name": "generated: a tag without its subtags says so",
+			"naming": { "kind": "generated", "icons": false },
+			"rules": {
+				"match": "all",
+				"rows": [
+					{
+						"kind": "tags",
+						"match": "any",
+						"tags": ["Genre/House", "Genre/Techno"],
+						"tagOnly": ["Genre/House"]
+					}
+				]
+			},
+			"expect": [
+				{ "tag": "Genre/House", "label": "House" },
+				{ "text": " (no subtags) or " },
+				{ "tag": "Genre/Techno", "label": "Techno" }
+			],
+			"text": "House (no subtags) or Techno"
+		},
+		{
+			"name": "generated: a tag this device lacks",
+			"naming": { "kind": "generated", "icons": false },
+			"rules": {
+				"match": "all",
+				"rows": [
+					{
+						"kind": "tags",
+						"match": "all",
+						"tags": ["?0190a0e5-7c1e-7d3a-8b1b-2f6a1c3d4e5f"],
+						"tagOnly": []
+					}
+				]
+			},
+			"expect": [{ "tag": "?0190a0e5-7c1e-7d3a-8b1b-2f6a1c3d4e5f", "label": "Unknown tag" }],
+			"text": "Unknown tag"
+		},
+		{
+			"name": "by hand: no name is made",
+			"naming": { "kind": "byHand" },
+			"rules": {
+				"match": "all",
+				"rows": [{ "kind": "tags", "match": "all", "tags": ["Genre/House"], "tagOnly": [] }]
+			},
+			"expect": null,
+			"text": null
+		},
+		{
+			"name": "template: each slot in the template's order, not the rules'",
+			"naming": { "kind": "template", "template": "club", "icons": false },
+			"rules": {
+				"match": "all",
+				"rows": [
+					{
+						"kind": "tags",
+						"match": "all",
+						"tags": ["Genre/House", "Energy/Peak", "Vocals/Vocal"],
+						"tagOnly": []
+					}
+				]
+			},
+			"expect": [
+				{ "tag": "Vocals/Vocal", "label": "Vocal" },
+				{ "text": " " },
+				{ "tag": "Energy/Peak", "label": "Peak" },
+				{ "text": " " },
+				{ "tag": "Genre/House", "label": "House" }
+			],
+			"text": "Vocal Peak House"
+		},
+		{
+			"name": "template: an empty slot drops out with one of the spaces around it",
+			"naming": { "kind": "template", "template": "club", "icons": true },
+			"rules": {
+				"match": "all",
+				"rows": [
+					{ "kind": "tags", "match": "all", "tags": ["Vocals/Vocal", "Genre/House"], "tagOnly": [] }
+				]
+			},
+			"expect": [
+				{ "tag": "Vocals/Vocal", "label": "Vocal" },
+				{ "text": " " },
+				{ "tag": "Genre/House", "label": "House" }
+			],
+			"text": "Vocal House"
+		},
+		{
+			"name": "template: an empty first slot takes its separator along",
+			"naming": { "kind": "template", "template": "club", "icons": false },
+			"rules": {
+				"match": "all",
+				"rows": [
+					{
+						"kind": "tags",
+						"match": "any",
+						"tags": ["Genre/House", "Genre/Techno"],
+						"tagOnly": []
+					},
+					{ "kind": "tags", "match": "all", "tags": ["Energy/Peak"], "tagOnly": [] }
+				]
+			},
+			"expect": [
+				{ "tag": "Energy/Peak", "label": "Peak" },
+				{ "text": " " },
+				{ "tag": "Genre/House", "label": "House" },
+				{ "text": " or " },
+				{ "tag": "Genre/Techno", "label": "Techno" }
+			],
+			"text": "Peak House or Techno"
+		},
+		{
+			"name": "template: separators left side by side become one",
+			"naming": { "kind": "template", "template": "dashes", "icons": false },
+			"rules": {
+				"match": "all",
+				"rows": [
+					{ "kind": "tags", "match": "all", "tags": ["Vocals/Vocal", "Genre/House"], "tagOnly": [] }
+				]
+			},
+			"expect": [
+				{ "tag": "Genre/House", "label": "House" },
+				{ "text": " - " },
+				{ "tag": "Vocals/Vocal", "label": "Vocal" }
+			],
+			"text": "House - Vocal"
+		},
+		{
+			"name": "template: an empty last slot leaves no separator at the end",
+			"naming": { "kind": "template", "template": "dashes", "icons": false },
+			"rules": {
+				"match": "all",
+				"rows": [
+					{
+						"kind": "tags",
+						"match": "all",
+						"tags": ["Genre/House/Deep", "Energy/Warm"],
+						"tagOnly": []
+					}
+				]
+			},
+			"expect": [
+				{ "tag": "Genre/House/Deep", "label": "Deep" },
+				{ "text": " - " },
+				{ "tag": "Energy/Warm", "label": "Warm" }
+			],
+			"text": "Deep - Warm"
+		},
+		{
+			"name": "template: two tags of one all-of row in a slot",
+			"naming": { "kind": "template", "template": "dashes", "icons": false },
+			"rules": {
+				"match": "all",
+				"rows": [
+					{ "kind": "tags", "match": "all", "tags": ["Genre/House", "Genre/Techno"], "tagOnly": [] }
+				]
+			},
+			"expect": [
+				{ "tag": "Genre/House", "label": "House" },
+				{ "text": " + " },
+				{ "tag": "Genre/Techno", "label": "Techno" }
+			],
+			"text": "House + Techno"
+		},
+		{
+			"name": "template: words and brackets",
+			"naming": { "kind": "template", "template": "words", "icons": false },
+			"rules": {
+				"match": "all",
+				"rows": [
+					{ "kind": "tags", "match": "all", "tags": ["Energy/Warm", "Genre/House"], "tagOnly": [] }
+				]
+			},
+			"expect": [
+				{ "text": "Peak: " },
+				{ "tag": "Genre/House", "label": "House" },
+				{ "text": " (" },
+				{ "tag": "Energy/Warm", "label": "Warm" },
+				{ "text": ")" }
+			],
+			"text": "Peak: House (Warm)"
+		},
+		{
+			"name": "template: an empty slot takes the brackets around it",
+			"naming": { "kind": "template", "template": "words", "icons": false },
+			"rules": {
+				"match": "all",
+				"rows": [{ "kind": "tags", "match": "all", "tags": ["Genre/House"], "tagOnly": [] }]
+			},
+			"expect": [{ "text": "Peak: " }, { "tag": "Genre/House", "label": "House" }],
+			"text": "Peak: House"
+		},
+		{
+			"name": "template: of two separators left side by side the longer stays",
+			"naming": { "kind": "template", "template": "words", "icons": false },
+			"rules": {
+				"match": "all",
+				"rows": [{ "kind": "tags", "match": "all", "tags": ["Energy/Warm"], "tagOnly": [] }]
+			},
+			"expect": [{ "text": "Peak: (" }, { "tag": "Energy/Warm", "label": "Warm" }, { "text": ")" }],
+			"text": "Peak: (Warm)"
+		},
+		{
+			"name": "template: a slot for a tag this device lacks stays empty",
+			"naming": { "kind": "template", "template": "unknown", "icons": false },
+			"rules": {
+				"match": "all",
+				"rows": [{ "kind": "tags", "match": "all", "tags": ["Genre/House"], "tagOnly": [] }]
+			},
+			"expect": [{ "tag": "Genre/House", "label": "House" }],
+			"text": "House"
+		},
+		{
+			"name": "template: one that fills nothing gives the generated name",
+			"naming": { "kind": "template", "template": "club", "icons": false },
+			"rules": {
+				"match": "all",
+				"rows": [{ "kind": "tags", "match": "all", "tags": ["Mood/Dark", "late"], "tagOnly": [] }]
+			},
+			"expect": [
+				{ "tag": "Mood/Dark", "label": "Dark" },
+				{ "text": " + " },
+				{ "tag": "late", "label": "late" }
+			],
+			"text": "Dark + late"
+		},
+		{
+			"name": "template: one that is gone gives the generated name",
+			"naming": { "kind": "template", "template": "gone", "icons": false },
+			"rules": {
+				"match": "all",
+				"rows": [
+					{ "kind": "tags", "match": "all", "tags": ["Genre/House", "Energy/Peak"], "tagOnly": [] }
+				]
+			},
+			"expect": [
+				{ "tag": "Genre/House", "label": "House" },
+				{ "text": " + " },
+				{ "tag": "Energy/Peak", "label": "Peak" }
+			],
+			"text": "House + Peak"
+		},
+		{
+			"name": "template: a tag without its subtags in a slot says so",
+			"naming": { "kind": "template", "template": "club", "icons": false },
+			"rules": {
+				"match": "all",
+				"rows": [
+					{
+						"kind": "tags",
+						"match": "all",
+						"tags": ["Genre/House", "Energy/Peak"],
+						"tagOnly": ["Genre/House"]
+					}
+				]
+			},
+			"expect": [
+				{ "tag": "Energy/Peak", "label": "Peak" },
+				{ "text": " " },
+				{ "tag": "Genre/House", "label": "House" },
+				{ "text": " (no subtags)" }
+			],
+			"text": "Peak House (no subtags)"
+		}
+	]
+}

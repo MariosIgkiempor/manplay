@@ -3,6 +3,7 @@ import { DeviceNameRow, LibraryNameRow } from "#/components/device-settings.tsx"
 import { ScopeSwitch } from "#/components/item-sharing.tsx";
 import { JellyfinSection } from "#/components/jellyfin-section.tsx";
 import { LibraryWideGroup } from "#/components/library-wide.tsx";
+import { ExportEmojiRow, NameTemplatesRow } from "#/components/name-settings.tsx";
 import { OnDeviceSettings } from "#/components/on-device-settings.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { FolderSettings } from "#/components/place-settings.tsx";
@@ -122,6 +123,8 @@ export function RemoteSettings({
 				{/* As under BPM & key; a phone asks about hand edits only where songs are analysed. */}
 				<KeyNotationRow />
 				{!phone && <HandEditsRow />}
+				<NameTemplatesRow />
+				<ExportEmojiRow />
 				{/* Ignored in the review of song files, which a device without any never has. */}
 				{target && songs === "folder" && <IgnoredFiles targetId={target.id} />}
 			</LibraryWideGroup>
