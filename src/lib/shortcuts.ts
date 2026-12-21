@@ -19,7 +19,7 @@ export interface KeyPress {
 }
 
 const MODIFIERS = ["mod", "alt", "shift"] as const;
-type Modifier = (typeof MODIFIERS)[number];
+export type Modifier = (typeof MODIFIERS)[number];
 
 /** Keys pressed on their own say nothing: they are only held for another key. */
 const MODIFIER_CODES = new Set([
@@ -44,8 +44,11 @@ function makeChord(modifiers: ReadonlySet<Modifier>, code: string): Chord {
 	return [...MODIFIERS.filter((m) => modifiers.has(m)), code].join("+") as Chord;
 }
 
-/** The chord a key press makes, or null for a modifier on its own or a key that cannot be bound. */
-export function chordOf(e: KeyPress, { ignoreAlt = false } = {}): Chord | null {
+/**
+ * The chord a key press makes, or null for a modifier on its own or a key that cannot be bound.
+ * `ignore` leaves a held modifier out.
+ */
+export function chordOf(e: KeyPress, { ignore }: { ignore?: Modifier } = {}): Chord | null {
 	if (MODIFIER_CODES.has(e.code) || !CODE.test(e.code)) {
 		return null;
 	}
@@ -53,11 +56,14 @@ export function chordOf(e: KeyPress, { ignoreAlt = false } = {}): Chord | null {
 	if (e.metaKey || e.ctrlKey) {
 		held.add("mod");
 	}
-	if (e.altKey && !ignoreAlt) {
+	if (e.altKey) {
 		held.add("alt");
 	}
 	if (e.shiftKey) {
 		held.add("shift");
+	}
+	if (ignore) {
+		held.delete(ignore);
 	}
 	return makeChord(held, e.code);
 }
@@ -148,9 +154,11 @@ export function chordLabel(chord: Chord, mac: boolean): string {
 /**
  * Where a shortcut works: `app` on every page; `deck` while the waveform above the player is
  * shown; `files` in the file browser; `list` in a song list with a cursor. App and deck keys
- * listen at once, so they share one set of keys. The file browser or a song list comes first for
- * its own keys (`key-routing.ts`) and leaves the rest to the app; ⌘ keys of `anywhere` app
- * actions are meant to work there too, so those must not clash with it.
+ * listen at once, so they share one set of keys. The player's keys (`isPlayerKey`) come first
+ * wherever the focus is, so no file browser or song list key may share one. Otherwise the file
+ * browser or a song list comes first for its own keys (`key-routing.ts`) and leaves the rest to
+ * the app; ⌘ keys of `anywhere` app actions are meant to work there too, so those must not clash
+ * with it.
  */
 export type ShortcutScope = "app" | "deck" | "files" | "list";
 
@@ -258,7 +266,6 @@ export type FileShortcutId =
 	| "fileFilter"
 	| "fileMatchNext"
 	| "fileMatchPrev"
-	| "filePlay"
 	| "fileNewFolder"
 	| "fileRename"
 	| "fileCut"
@@ -280,8 +287,8 @@ export interface ShortcutDef {
 	group: string;
 	scope: ShortcutScope;
 	defaults: readonly Chord[];
-	/** Held with ⌥ the action takes a finer step, so ⌥ is not part of its keys. */
-	fineWithAlt?: true;
+	/** Held with this modifier the action takes a finer step, so it is not part of its keys. */
+	fineWith?: "shift";
 	/**
 	 * Its ⌘ keys work even while typing in a field or in a list, like ⌘K. Keys without ⌘ never do
 	 * from a field: they would take a letter from it.
@@ -336,10 +343,10 @@ const define = (
 	scope: ShortcutScope,
 	label: string,
 	defaults: readonly string[],
-	extra: Pick<ShortcutDef, "fineWithAlt" | "anywhere"> = {},
+	extra: Pick<ShortcutDef, "fineWith" | "anywhere"> = {},
 ): ShortcutDef => ({ id, group, scope, label, defaults: defaults.map(c), ...extra });
 
-const FINE = { fineWithAlt: true } as const;
+const FINE = { fineWith: "shift" } as const;
 const ANYWHERE = { anywhere: true } as const;
 
 /** Every bindable shortcut with its keys out of the box, in the order Settings lists them. */
@@ -400,7 +407,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
 		"ArrowLeft",
 		"KeyH",
 	]),
-	define("listSelect", "Song lists", "list", "Select or unselect", ["Space", "KeyX"]),
+	define("listSelect", "Song lists", "list", "Select or unselect", ["KeyX"]),
 	define("listSelectAll", "Song lists", "list", "Select all", ["mod+KeyA"]),
 	define("listClear", "Song lists", "list", "Clear the selection", ["Escape"]),
 	define("listRename", "Song lists", "list", "Rename", ["F2"]),
@@ -418,15 +425,22 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
 	define("zoom", "Move", "deck", "Cycle the zoom presets", ["KeyZ"]),
 
 	define("downbeat", "Beat grid", "deck", "Make the playhead beat 1", ["KeyD"]),
-	define("nudgeEarlier", "Beat grid", "deck", "Move the grid 10 ms earlier", ["ArrowLeft"], FINE),
-	define("nudgeLater", "Beat grid", "deck", "Move the grid 10 ms later", ["ArrowRight"], FINE),
+	define(
+		"nudgeEarlier",
+		"Beat grid",
+		"deck",
+		"Move the grid 10 ms earlier",
+		["alt+ArrowLeft"],
+		FINE,
+	),
+	define("nudgeLater", "Beat grid", "deck", "Move the grid 10 ms later", ["alt+ArrowRight"], FINE),
 	define("barEarlier", "Beat grid", "deck", "Beat 1 a beat earlier", ["shift+ArrowLeft"]),
 	define("barLater", "Beat grid", "deck", "Beat 1 a beat later", ["shift+ArrowRight"]),
-	define("bpmUp", "Beat grid", "deck", "Tempo up 0.1 BPM", ["ArrowUp"], FINE),
-	define("bpmDown", "Beat grid", "deck", "Tempo down 0.1 BPM", ["ArrowDown"], FINE),
+	define("bpmUp", "Beat grid", "deck", "Tempo up 0.1 BPM", ["alt+ArrowUp"], FINE),
+	define("bpmDown", "Beat grid", "deck", "Tempo down 0.1 BPM", ["alt+ArrowDown"], FINE),
 	define("tap", "Beat grid", "deck", "Tap the tempo", ["KeyT"]),
 	define("roundBpm", "Beat grid", "deck", "Round the tempo to a whole BPM", ["KeyR"]),
-	define("metronome", "Beat grid", "deck", "Metronome on the beats", ["KeyK"]),
+	define("metronome", "Beat grid", "deck", "Metronome on the beats", ["shift+KeyM"]),
 
 	define("start", "Cues", "deck", "Start the song at the playhead", ["KeyC"]),
 	define("snap", "Cues", "deck", "Snap new cues to the beat", ["KeyS"]),
@@ -452,33 +466,28 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
 	]),
 	define("fileGoInto", "Move around", "files", "Open folder, or go into it", ["KeyL"]),
 	define("fileOpen", "Move around", "files", "Go into folder, or play song", ["Enter", "KeyO"]),
-	define("fileUp", "Move around", "files", "Up one folder", ["Backspace", "Minus"]),
+	define("fileUp", "Move around", "files", "Up one folder", ["Backspace"]),
 	define("fileFirst", "Move around", "files", "First item (press twice)", ["KeyG"]),
 	define("fileLast", "Move around", "files", "Last item", ["shift+KeyG"]),
 	define("fileFilter", "Move around", "files", "Filter this folder", ["Slash"]),
 	define("fileMatchNext", "Move around", "files", "Next match", ["KeyN"]),
 	define("fileMatchPrev", "Move around", "files", "Previous match", ["shift+KeyN"]),
 	define("fileClear", "Move around", "files", "Clear the selection, then the filter", ["Escape"]),
-	define("filePlay", "Move around", "files", "Play or pause the selected song", ["Space"]),
 
-	define("fileNewFolder", "Organize", "files", "New folder", ["mod+KeyN", "KeyA"]),
-	define("fileRename", "Organize", "files", "Rename", ["F2", "KeyR"]),
+	define("fileNewFolder", "Organize", "files", "New folder", ["mod+KeyN"]),
+	define("fileRename", "Organize", "files", "Rename", ["F2"]),
 	define("fileCut", "Organize", "files", "Cut", ["mod+KeyX", "KeyX"]),
 	define("fileCopy", "Organize", "files", "Copy", ["mod+KeyC", "KeyY"]),
 	define("filePaste", "Organize", "files", "Paste", ["mod+KeyV", "KeyP"]),
-	define("fileDelete", "Organize", "files", `Move to ${TRASH}`, [
-		"mod+Backspace",
-		"Delete",
-		"KeyD",
-	]),
+	define("fileDelete", "Organize", "files", `Move to ${TRASH}`, ["mod+Backspace", "Delete"]),
 	define("fileSelectAll", "Organize", "files", "Select all", ["mod+KeyA"]),
 
 	define("fileNextIssue", "Fix and tag", "files", "Next issue", ["BracketRight"]),
 	define("filePrevIssue", "Fix and tag", "files", "Previous issue", ["BracketLeft"]),
 	define("fileIssue", "Fix and tag", "files", "Show the issue", ["KeyI"]),
-	define("fileFix", "Fix and tag", "files", "Fix the issue", ["KeyF"]),
+	define("fileFix", "Fix and tag", "files", "Fix the issue", ["shift+KeyF"]),
 	define("fileTags", "Fix and tag", "files", "Jump to the metadata panel", ["shift+KeyL"]),
-	define("fileHelp", "Fix and tag", "files", "Show the file browser's shortcuts", ["shift+Slash"]),
+	define("fileHelp", "Fix and tag", "files", "Show the file browser's shortcuts", ["F1"]),
 ];
 
 const BY_ID = new Map(SHORTCUTS.map((s) => [s.id, s]));
@@ -536,27 +545,34 @@ export function parseOverrides(json: string | null): Overrides {
 	return out;
 }
 
-/** Which action a key press means here, and whether ⌥ was held for a finer step. */
+/**
+ * Which action a key press means here, and whether its fine modifier was held for a finer step.
+ * A key bound as it was pressed wins over a finer step of another action's key: ⇧← is "Beat 1 a
+ * beat earlier", not "Move the grid" with ⇧.
+ */
 export function actionFor(
 	bindings: Bindings,
 	press: KeyPress,
 	scope: ShortcutScope,
-): { id: ShortcutId; alt: boolean } | null {
+): { id: ShortcutId; fine: boolean } | null {
+	const here = SHORTCUTS.filter((def) => def.scope === scope);
+	const has = (def: ShortcutDef, chord: Chord | null) =>
+		chord !== null && (bindings.get(def.id) ?? []).includes(chord);
 	const exact = chordOf(press);
-	const withoutAlt = press.altKey ? chordOf(press, { ignoreAlt: true }) : null;
-	for (const def of SHORTCUTS) {
-		if (def.scope !== scope) {
-			continue;
-		}
-		const keys = bindings.get(def.id) ?? [];
-		if (exact !== null && keys.includes(exact)) {
-			return { id: def.id, alt: press.altKey };
-		}
-		if (def.fineWithAlt && withoutAlt !== null && keys.includes(withoutAlt)) {
-			return { id: def.id, alt: true };
-		}
+	const bound = here.find((def) => has(def, exact));
+	if (bound) {
+		return { id: bound.id, fine: false };
 	}
-	return null;
+	const fine = here.find(
+		(def) => def.fineWith !== undefined && has(def, finerStep(press, def.fineWith)),
+	);
+	return fine ? { id: fine.id, fine: true } : null;
+}
+
+/** The chord a press is a finer step of, when it holds `modifier`; else null. */
+function finerStep(press: KeyPress, modifier: Modifier): Chord | null {
+	const held = { mod: press.metaKey || press.ctrlKey, alt: press.altKey, shift: press.shiftKey };
+	return held[modifier] ? chordOf(press, { ignore: modifier }) : null;
 }
 
 /** Whether a chord holds ⌘ (Ctrl on Windows). */
@@ -565,12 +581,13 @@ export function hasMod(chord: Chord): boolean {
 }
 
 /**
- * Whether two actions can hear the same chord: app and deck keys listen together everywhere; a
- * focused file browser or song list comes first for its keys, where only the app's `anywhere` ⌘
- * keys also fire. Only one of them can have focus at a time.
+ * Whether two actions can hear the same chord: a player key is heard everywhere, before a file
+ * browser or song list; app and deck keys listen together everywhere; a focused file browser or
+ * song list comes first for its other keys, where only the app's `anywhere` ⌘ keys also fire. Only
+ * one of them can have focus at a time.
  */
 function overlap(a: ShortcutDef, b: ShortcutDef, chord: Chord): boolean {
-	if (a.scope === b.scope) {
+	if (a.scope === b.scope || isPlayerKey(a) || isPlayerKey(b)) {
 		return true;
 	}
 	const aFocused = FOCUSED_SCOPES.has(a.scope);

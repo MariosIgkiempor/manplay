@@ -384,7 +384,6 @@ export function FilePane({
 					setQuery("");
 				}
 			},
-			play: () => onlySelected && play(onlySelected),
 			help: onShowShortcuts,
 			newFolder: () => actions.newFolder(keyboardDest),
 			cut: () => actions.cut(pathsOf()),
@@ -1060,7 +1059,6 @@ type KeyAction =
 	| "prevIssue"
 	| "issues"
 	| "fix"
-	| "play"
 	| "help"
 	| null;
 
@@ -1079,7 +1077,6 @@ const FILE_ACTIONS: Record<FileShortcutId, Exclude<KeyAction, null>> = {
 	fileMatchNext: "searchNext",
 	fileMatchPrev: "searchPrev",
 	fileClear: "clear",
-	filePlay: "play",
 	fileNewFolder: "newFolder",
 	fileRename: "rename",
 	fileCut: "cut",
@@ -1198,7 +1195,7 @@ function buildMenu(
 		items.push({
 			label: "Play",
 			icon: Play,
-			...withKey(keyOf("filePlay")),
+			...withKey(keyOf("fileOpen")),
 			run: () => a.play(entry),
 		});
 	}

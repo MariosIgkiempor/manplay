@@ -81,7 +81,7 @@ export function useBindings(): Bindings {
 export function shortcutFor(
 	e: KeyboardEvent,
 	scope: ShortcutScope,
-): { id: ShortcutId; alt: boolean } | null {
+): { id: ShortcutId; fine: boolean } | null {
 	return recording ? null : actionFor(bindings, e, scope);
 }
 

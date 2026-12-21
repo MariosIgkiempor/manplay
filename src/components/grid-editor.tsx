@@ -99,7 +99,7 @@ import {
 	zoomLabel,
 } from "#/lib/waveform-zoom.ts";
 
-/** Nudge steps: arrows move 10 ms, with ⌥ 1 ms. */
+/** Nudge steps: ⌥ and the arrows move 10 ms, with ⇧ too 1 ms. */
 const COARSE = 0.01;
 const FINE = 0.001;
 
@@ -371,12 +371,12 @@ function Editor({
 		zoomReset: () => setZoom(ZOOM_DEFAULT),
 		help: () => setHelp((h) => !h),
 		save: () => void autosave.flush(),
-		nudgeEarlier: (alt) => setGrid((g) => nudge(g, alt ? -FINE : -COARSE), "nudge"),
-		nudgeLater: (alt) => setGrid((g) => nudge(g, alt ? FINE : COARSE), "nudge"),
+		nudgeEarlier: (fine) => setGrid((g) => nudge(g, fine ? -FINE : -COARSE), "nudge"),
+		nudgeLater: (fine) => setGrid((g) => nudge(g, fine ? FINE : COARSE), "nudge"),
 		barEarlier: () => setGrid((g) => shiftBar(g, -1)),
 		barLater: () => setGrid((g) => shiftBar(g, 1)),
-		bpmUp: (alt) => tempo(alt ? 0.01 : 0.1),
-		bpmDown: (alt) => tempo(alt ? -0.01 : -0.1),
+		bpmUp: (fine) => tempo(fine ? 0.01 : 0.1),
+		bpmDown: (fine) => tempo(fine ? -0.01 : -0.1),
 		beatBack: () => step(-1),
 		beatOn: () => step(1),
 		barBack: () => step(-4),
@@ -529,8 +529,8 @@ function DeckButton({
 	);
 }
 
-/** What each deck key does; ⌥ held asks for a finer step. Save is ⌘S, fixed. */
-type DeckActions = Record<DeckShortcutId, (alt: boolean) => void> & { save: () => void };
+/** What each deck key does; `fine` asks for a finer step (⇧ held). Save is ⌘S, fixed. */
+type DeckActions = Record<DeckShortcutId, (fine: boolean) => void> & { save: () => void };
 
 /** Undo and redo of the editor's own edits. */
 interface Undoing {
@@ -572,9 +572,9 @@ function padKeys(
 function deckShortcut(
 	e: KeyboardEvent,
 	actions: DeckActions,
-): { run: (alt: boolean) => void; alt: boolean } | null {
+): { run: (fine: boolean) => void; fine: boolean } | null {
 	const found = shortcutFor(e, "deck");
-	return found ? { run: actions[found.id as DeckShortcutId], alt: found.alt } : null;
+	return found ? { run: actions[found.id as DeckShortcutId], fine: found.fine } : null;
 }
 
 /**
@@ -626,7 +626,7 @@ function useGridKeys(actions: DeckActions, undoing: Undoing) {
 				return false;
 			}
 			const found = deckShortcut(e, actions);
-			found?.run(found.alt);
+			found?.run(found.fine);
 			return found !== null;
 		},
 	});
@@ -688,7 +688,7 @@ function ShortcutHelp({
 					))}
 				</div>
 				<div className="mt-4 flex items-center justify-between border-t pt-3 text-muted-foreground text-xs">
-					<span>{keyLabel("⌥ with the arrows takes finer steps.")}</span>
+					<span>{keyLabel("⇧ with ⌥ and the arrows takes finer steps.")}</span>
 					<Button
 						size="xs"
 						variant="outline"
@@ -856,8 +856,8 @@ function DeckControls({
 }
 
 /**
- * Moves the whole grid earlier or later: 10 ms a press, 1 ms with ⌥, as ← and → do. A finger has
- * no ⌥, so it gets buttons for the 1 ms step.
+ * Moves the whole grid earlier or later: 10 ms a press, 1 ms with ⇧, as ⌥← and ⌥→ do. A finger
+ * has no ⇧, so it gets buttons for the 1 ms step.
  */
 function NudgeButtons({ onNudge }: { onNudge: (seconds: number) => void }) {
 	const touch = useTouch();
@@ -868,8 +868,8 @@ function NudgeButtons({ onNudge }: { onNudge: (seconds: number) => void }) {
 			<button
 				type="button"
 				aria-label="Move the grid earlier"
-				data-hint={keyLabel("Move the grid 10 ms earlier (←; ⌥ for 1 ms)")}
-				onClick={(e) => onNudge(e.altKey ? -FINE : -COARSE)}
+				data-hint={keyLabel("Move the grid 10 ms earlier (⌥←; ⇧ for 1 ms)")}
+				onClick={(e) => onNudge(e.shiftKey ? -FINE : -COARSE)}
 				className={cn(half, "rounded-l-md")}
 			>
 				<ArrowLeft />
@@ -889,8 +889,8 @@ function NudgeButtons({ onNudge }: { onNudge: (seconds: number) => void }) {
 			<button
 				type="button"
 				aria-label="Move the grid later"
-				data-hint={keyLabel("Move the grid 10 ms later (→; ⌥ for 1 ms)")}
-				onClick={(e) => onNudge(e.altKey ? FINE : COARSE)}
+				data-hint={keyLabel("Move the grid 10 ms later (⌥→; ⇧ for 1 ms)")}
+				onClick={(e) => onNudge(e.shiftKey ? FINE : COARSE)}
 				className={cn(half, "rounded-r-md border-white/10 border-l")}
 			>
 				<ArrowRight />
