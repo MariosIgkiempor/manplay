@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { TrackAnalysis } from "#/lib/api.ts";
-import { barsBetween, beatsBetween, column, columnsOf, overview } from "#/lib/waveform.ts";
+import {
+	barsBetween,
+	beatsBetween,
+	column,
+	columnsOf,
+	levelFills,
+	overview,
+	WHITE_LEVELS,
+} from "#/lib/waveform.ts";
 
 const analysis = (over: Partial<TrackAnalysis> = {}): TrackAnalysis => ({
 	gridBpm: 120,
@@ -65,5 +73,24 @@ describe("waveform bars", () => {
 	it("numbers the bars of the grid", () => {
 		const beats = beatsBetween(analysis(), 0, 3);
 		expect(beats.map((beat) => beat.bar)).toEqual([1, 2, 2, 2, 2, 3]);
+	});
+});
+
+describe("waveform colours", () => {
+	const ink = { r: 10, g: 20, b: 30 };
+
+	it.each([
+		{ alpha: 1, dullest: "rgba(10, 20, 30, 1)", brightest: "rgba(10, 20, 30, 0.45)" },
+		{ alpha: 0.5, dullest: "rgba(10, 20, 30, 0.5)", brightest: "rgba(10, 20, 30, 0.225)" },
+	])("draws each level in one ink, fainter as it brightens (alpha $alpha)", ({
+		alpha,
+		dullest,
+		brightest,
+	}) => {
+		const fills = levelFills(ink, alpha);
+		expect(fills).toHaveLength(WHITE_LEVELS);
+		expect(fills[0]).toBe(dullest);
+		expect(fills.at(-1)).toBe(brightest);
+		expect(fills.every((fill) => fill.startsWith("rgba(10, 20, 30, "))).toBe(true);
 	});
 });
