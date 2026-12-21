@@ -18,6 +18,7 @@ import type {
 	LibraryChangeBatch,
 	LibraryHome,
 	LibraryOrigin,
+	NameTemplate,
 	ReleaseId,
 	RemovedSong,
 	Restore,
@@ -27,8 +28,8 @@ import type {
 	RunFile,
 	Scope,
 	SmartListing,
-	SmartPlaylist,
 	SmartRules,
+	SmartSave,
 	SyncAction,
 	SyncRun,
 	SyncTarget,
@@ -38,10 +39,12 @@ import type {
 	TrackAnalysis,
 	UsbEdit,
 	UsbExportReport,
+	WordTag,
 } from "#/lib/api.ts";
 import type { Cue, CueEdit } from "#/lib/cues.ts";
 import { filterByRules, matchRules } from "#/lib/filter-rules.ts";
 import { tagIconSchema } from "#/lib/item-labels.ts";
+import { nameParts, nameText, namingIcons } from "#/lib/smart-name.ts";
 import { TAG_SEP, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { CHAPTER_IDS, type ChapterId } from "#/lib/tutorial.ts";
 import {
@@ -144,7 +147,7 @@ export type Scenario =
 	| "newer-library"
 	| "tutorial"
 	| UsbScenario;
-type UsbScenario = "usb-first" | "usb-changes" | "usb-tight" | "usb-gemini";
+type UsbScenario = "usb-first" | "usb-changes" | "usb-tight" | "usb-gemini" | "usb-emoji";
 
 /**
  * `tutorial`: a first launch with the made-up library's songs waiting in Downloads. Importing,
@@ -161,6 +164,7 @@ export const SCENARIOS: readonly Scenario[] = [
 	"usb-changes",
 	"usb-tight",
 	"usb-gemini",
+	"usb-emoji",
 ];
 
 /** The scenarios with a library, sources and destinations from the start. */
@@ -172,6 +176,7 @@ const SET_UP: ReadonlySet<Scenario> = new Set([
 	"usb-changes",
 	"usb-tight",
 	"usb-gemini",
+	"usb-emoji",
 ]);
 
 /** How many times `large` repeats the library. */
@@ -226,6 +231,10 @@ interface State {
 	tags: Tag[];
 	playlists: FakePlaylist[];
 	smart: SmartListing[];
+	/** The library's name templates, their slots' tags by path. */
+	nameTemplates: NameTemplate[];
+	/** Exported names put a tag's emoji in place of its words. */
+	exportEmoji: boolean;
 	settings: Map<string, string | null>;
 	services: Map<string, string>;
 	/** A Discogs token is saved, so lookups ask Discogs too. */
@@ -480,6 +489,8 @@ function createState(scenario: Scenario, tutorialStart: ChapterId, on: FakeDevic
 		root: setUp && !phone ? LIBRARY_ROOT : null,
 		...library,
 		...pluggedIn(scenario, library),
+		nameTemplates: [],
+		exportEmoji: scenario === "usb-emoji",
 		settings: new Map(),
 		services: new Map(),
 		discogsToken: false,
@@ -1308,22 +1319,30 @@ function playlistCommands(state: State): Record<string, Command> {
 		},
 		smart_playlists: () => state.smart,
 		smart_playlist_save: (args) => {
-			const saved = args.get("playlist") as SmartPlaylist;
+			const saved = args.get("playlist") as SmartSave;
 			const id = saved.id === 0 ? Math.max(0, ...state.smart.map((s) => s.id)) + 1 : saved.id;
 			const sharing = state.smart.find((smart) => smart.id === id);
-			state.smart = [
-				...state.smart.filter((smart) => smart.id !== id),
-				{
-					scope: state.defaultScope,
-					hidden: false,
-					held: false,
-					exportName: null,
-					...sharing,
-					...saved,
-					id,
-				},
-			];
-			return { ...saved, id };
+			const listing = withMadeName(state, {
+				scope: state.defaultScope,
+				hidden: false,
+				held: false,
+				exportName: null,
+				...sharing,
+				...saved,
+				nameParts: [],
+				id,
+			});
+			state.smart = [...state.smart.filter((smart) => smart.id !== id), listing];
+			return listing;
+		},
+		name_templates: () => state.nameTemplates,
+		set_name_templates: (args) => {
+			state.nameTemplates = args.get("templates") as NameTemplate[];
+			state.smart = state.smart.map((smart) => withMadeName(state, smart));
+		},
+		export_emoji: () => state.exportEmoji,
+		set_export_emoji: (args) => {
+			state.exportEmoji = args.get("on") === true;
 		},
 		smart_playlist_delete: (args) => {
 			state.smart = state.smart.filter((smart) => smart.id !== args.get("id"));
@@ -2386,6 +2405,7 @@ function exportCommands(state: State): Record<string, Command> {
 			const chosen = selectionArg(args);
 			return usbDiffOf(state.stick, chosenForUsb(state, chosen), chosen, state.tracks);
 		},
+		export_word_tags: (args) => wordTagsOf(state, selectionArg(args)),
 		usb_eject: (args) => {
 			state.ejectedDrives.add(text(args.get("mount")));
 			return null;
@@ -2432,6 +2452,14 @@ function exportListsOf(
 	];
 }
 
+/** A smart playlist with the name its naming makes, as `smart_name.rs` names it. */
+function withMadeName(state: State, smart: SmartListing): SmartListing {
+	const parts = nameParts(smart.rules, smart.naming, state.nameTemplates);
+	return parts
+		? { ...smart, name: nameText(parts), nameParts: parts }
+		: { ...smart, nameParts: [{ text: smart.name }] };
+}
+
 /** The tags with the parent levels they name, which the real library always has. */
 function tagsWithParents(tags: readonly Tag[]): Pick<Tag, "name" | "exportName">[] {
 	const all = new Map<string, Pick<Tag, "name" | "exportName">>();
@@ -2460,6 +2488,51 @@ function chosenForUsb(state: State, selection: ExportSelection): FakeExportList[
 	);
 }
 
+/**
+ * The tags the chosen lists' names show in words though emoji are on, as `labels::word_tags`
+ * finds them; parent levels the made-up library has no tag for are left out.
+ */
+function wordTagsOf(state: State, selection: ExportSelection): WordTag[] {
+	if (!state.exportEmoji) {
+		return [];
+	}
+	const byPath = new Map(state.tags.map((tag) => [tag.name.toLowerCase(), tag]));
+	const out = new Map<number, WordTag>();
+	for (const { origin } of chosenForUsb(state, selection)) {
+		for (const path of namedTags(state, origin)) {
+			const tag = byPath.get(path.toLowerCase());
+			if (tag === undefined || tag.icon !== null) {
+				continue;
+			}
+			const word = out.get(tag.id) ?? { id: tag.id, path: tag.name, usedBy: [] };
+			if (!word.usedBy.some((used) => JSON.stringify(used) === JSON.stringify(origin))) {
+				word.usedBy.push(origin);
+			}
+			out.set(tag.id, word);
+		}
+	}
+	return [...out.values()];
+}
+
+/** The tags a list's exported name is made of: each level of a tag's path, a smart name's tags. */
+function namedTags(state: State, origin: LibraryOrigin): string[] {
+	if (origin.kind === "tag") {
+		const tag = state.tags.find((candidate) => candidate.name === origin.name);
+		if (tag?.exportName) {
+			return [];
+		}
+		const levels = origin.name.split(TAG_SEP);
+		return levels.map((_, depth) => levels.slice(0, depth + 1).join(TAG_SEP));
+	}
+	const smart = state.smart.find(
+		(candidate) => origin.kind === "smart" && candidate.id === origin.id,
+	);
+	if (smart === undefined || smart.exportName !== null || !namingIcons(smart.naming)) {
+		return [];
+	}
+	return withMadeName(state, smart).nameParts.flatMap((part) => ("tag" in part ? [part.tag] : []));
+}
+
 /** The drive each scenario plugs in, and what was last exported to it. */
 function pluggedIn(
 	scenario: Scenario,
@@ -2475,10 +2548,17 @@ function pluggedIn(
 		...(scenario === "usb-gemini" && {
 			usbOutputs: { ...DEFAULT_SELECTION.usbOutputs, gemini: true },
 		}),
+		// Vocal has an emoji, Genre › House none.
+		...(scenario === "usb-emoji" && { tags: ["Genre/House", "Vocal"] }),
 	};
+	// The rekordbox file and the Jellyfin server take the same choice, so each warns alike.
+	const alike = scenario === "usb-emoji" ? ["rekordbox", `jellyfin:${NAS_TARGET_ID}`] : [];
 	return {
 		stick: scenario === "usb-tight" ? { ...used, freeBytes: 48_000_000 } : used,
-		selections: new Map([["usb", saved]]),
+		selections: new Map([
+			["usb", saved],
+			...alike.map((key): [string, ExportSelection] => [key, saved]),
+		]),
 	};
 }
 

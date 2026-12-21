@@ -33,7 +33,7 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { BrandGlyph } from "#/components/brand-icon.tsx";
 import { Song } from "#/components/song.tsx";
-import { TagIconGlyph } from "#/components/tag-icon.tsx";
+import { TagName } from "#/components/tag-icon.tsx";
 import { useOpenTutorial } from "#/components/tutorial-entries.tsx";
 import { ModalKeys } from "#/components/ui/popup.tsx";
 import { useDetail } from "#/context/detail-context.ts";
@@ -49,7 +49,6 @@ import { onOpenPalette } from "#/lib/open-palette.ts";
 import { DIALOG_BACKDROP, DIALOG_FRAME } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { useScan, useSyncTargets, useTracks } from "#/lib/queries.ts";
-import { canDraw } from "#/lib/tag-icons.ts";
 import { targetPage } from "#/lib/target-page.ts";
 import { isShortcut, useShortcut } from "#/lib/use-shortcuts.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
@@ -57,7 +56,8 @@ import { cn } from "#/lib/utils.ts";
 
 /** What choosing a result does. */
 type Target =
-	| { kind: "go"; run: () => void; icon: ReactNode }
+	/** `tag`: the full path of a tag the result opens, named as tags are named. */
+	| { kind: "go"; run: () => void; icon: ReactNode; tag?: string }
 	| { kind: "song"; track: Track }
 	| { kind: "album"; key: string; coverTrackId: number }
 	| { kind: "artist"; name: string };
@@ -206,10 +206,10 @@ function usePaletteGroups(query: string): Group[] {
 				id: `tag:${t.name}`,
 				label: t.name,
 				detail: `Tag, ${t.trackCount} ${t.trackCount === 1 ? "song" : "songs"}`,
-				value: go(
-					() => void navigate({ to: "/tags/$", params: { _splat: t.name } }),
-					canDraw(t.icon) ? <TagIconGlyph icon={t.icon} /> : <Tag />,
-				),
+				value: {
+					...go(() => void navigate({ to: "/tags/$", params: { _splat: t.name } }), <Tag />),
+					tag: t.name,
+				},
 			})),
 			...(targets ?? []).map((t) => ({
 				id: `target:${t.id}`,
@@ -408,7 +408,11 @@ export function CommandPalette() {
 												<>
 													<ResultIcon target={item.value} />
 													<span className="min-w-0 flex-1">
-														<span className="block truncate">{item.label}</span>
+														{item.value.kind === "go" && item.value.tag !== undefined ? (
+															<TagName name={item.value.tag} section="search" className="flex" />
+														) : (
+															<span className="block truncate">{item.label}</span>
+														)}
 														{item.detail !== "" && (
 															<span className="block truncate text-muted-foreground text-xs">
 																{item.detail}

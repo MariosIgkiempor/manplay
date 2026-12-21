@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::apply::{self, PLAYLISTS, SMARTS, TAGS};
 use super::clock;
 use super::entities;
-use super::ops::{F_DELETE, F_MERGE, F_NAME, F_POS, F_PRESENT, F_RULES};
+use super::ops::{F_DELETE, F_MERGE, F_NAME, F_NAMING, F_POS, F_PRESENT, F_RULES};
 use super::snapshot::TOMBSTONE_MS;
 use super::state;
 use super::write::{Batch, device_id};
@@ -153,6 +153,11 @@ pub fn restore_in(tx: &Connection, kind: &str, uid: &str, now_ms: i64) -> Result
         _ => {
             let rules = state::get(tx, kind, uid, F_RULES)?.unwrap_or(Value::Null);
             batch.smart_playlist(uid, &name, &rules);
+            // Its naming goes again after the name, or the name would read as one given by a
+            // build without naming (`smart_name::renamed_since`).
+            if let Some(naming) = state::get(tx, kind, uid, F_NAMING)? {
+                batch.label(SMARTS.entity, uid, F_NAMING, naming);
+            }
         }
     }
     let members = member_entity(kind);
@@ -188,6 +193,7 @@ pub fn restore_in(tx: &Connection, kind: &str, uid: &str, now_ms: i64) -> Result
     }
     if kind == "smart_playlist" {
         entities::materialize_smart_rules(tx, uid)?;
+        crate::labels::materialize(tx, SMARTS, uid)?;
     }
     apply::settle(tx, &mut touched)?;
     for id in touched {

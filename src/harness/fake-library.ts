@@ -1,4 +1,13 @@
-import type { Playlist, SmartListing, Tag, TagIcon, Track, TrackAnalysis } from "#/lib/api.ts";
+import type {
+	Naming,
+	Playlist,
+	SmartListing,
+	Tag,
+	TagIcon,
+	Track,
+	TrackAnalysis,
+} from "#/lib/api.ts";
+import { nameText, nameParts as smartNameParts } from "#/lib/smart-name.ts";
 
 /** The made-up library the harness serves: the same songs on every run, so screenshots compare. */
 export const LIBRARY_ROOT = "/Users/dj/Music/Library";
@@ -357,10 +366,10 @@ export function buildTags(tracks: readonly Track[]): Tag[] {
 	}));
 }
 
-/** A few tags show an icon in place of their name, so the screens show both kinds. */
+/** A few tags show an icon in place of their name. */
 const FAKE_TAG_ICONS: ReadonlyMap<string, TagIcon> = new Map([
 	["Energy/Peak", { kind: "emoji", emoji: "🔥" }],
-	["Vocal", { kind: "symbol", symbol: "mic" }],
+	["Vocal", { kind: "emoji", emoji: "🎤" }],
 ]);
 
 export interface FakePlaylist {
@@ -400,9 +409,26 @@ export function buildPlaylists(tracks: readonly Track[]): FakePlaylist[] {
 	}));
 }
 
+/** A smart playlist of the made-up library, named as `naming` makes it from its rules. */
+function fakeSmart(
+	spec: Pick<SmartListing, "id" | "name" | "rules" | "scope"> & { naming?: Naming },
+): SmartListing {
+	const naming = spec.naming ?? { kind: "byHand" };
+	const nameParts = smartNameParts(spec.rules, naming, []) ?? [{ text: spec.name }];
+	return {
+		...spec,
+		name: nameText(nameParts),
+		naming,
+		nameParts,
+		hidden: false,
+		held: false,
+		exportName: null,
+	};
+}
+
 export function buildSmartPlaylists(): SmartListing[] {
 	return [
-		{
+		fakeSmart({
 			id: 1,
 			name: "New This Month",
 			rules: {
@@ -410,11 +436,8 @@ export function buildSmartPlaylists(): SmartListing[] {
 				rows: [{ kind: "added", when: { kind: "within", amount: 30, unit: "days" } }],
 			},
 			scope: "shared",
-			hidden: false,
-			held: false,
-			exportName: null,
-		},
-		{
+		}),
+		fakeSmart({
 			id: 2,
 			name: "House 120–126",
 			rules: {
@@ -425,11 +448,8 @@ export function buildSmartPlaylists(): SmartListing[] {
 				],
 			},
 			scope: "shared",
-			hidden: false,
-			held: false,
-			exportName: null,
-		},
-		{
+		}),
+		fakeSmart({
 			id: 3,
 			name: "Peak, no vocals",
 			rules: {
@@ -440,10 +460,24 @@ export function buildSmartPlaylists(): SmartListing[] {
 				],
 			},
 			scope: "local",
-			hidden: false,
-			held: false,
-			exportName: null,
-		},
+		}),
+		fakeSmart({
+			id: 4,
+			name: "",
+			rules: {
+				match: "all",
+				rows: [
+					{
+						kind: "tags",
+						match: "all",
+						tags: ["Genre/House", "Energy/Peak", "Vocal"],
+						tagOnly: [],
+					},
+				],
+			},
+			scope: "shared",
+			naming: { kind: "generated", icons: false },
+		}),
 	];
 }
 

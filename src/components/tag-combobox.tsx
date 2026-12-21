@@ -2,6 +2,7 @@ import { GripVertical, X } from "lucide-react";
 import {
 	type ClipboardEvent,
 	type KeyboardEvent,
+	type PointerEvent,
 	type RefObject,
 	useCallback,
 	useId,
@@ -365,7 +366,7 @@ const chipOf = (payload: DragPayload | null, field: string) =>
  * The names of `field` as they show while one is dragged: the others make room for it where it
  * would go. `carriedName` is the dragged one, dimmed in its new place.
  */
-function useChipDrag(field: string, chips: readonly string[]) {
+export function useChipDrag(field: string, chips: readonly string[]) {
 	const moving = chipOf(useDragPayload(), field);
 	const carriedName = chipOf(useCarried(), field);
 	const aim = useDropAim();
@@ -375,30 +376,30 @@ function useChipDrag(field: string, chips: readonly string[]) {
 /** Names say nothing as they are dragged over each other: the field shows them in their new order. */
 const QUIET_MOVE = { accepts: true, verb: "" } as const;
 
-function Chip({
+/**
+ * What makes a chip one of a row of names put in order by hand: dragged among its field's names,
+ * or moved one place with Alt+←/→. Spread on the chip's element.
+ */
+export function useReorderableChip({
 	name,
 	field,
 	order,
-	selected,
 	carried,
 	onPlace,
 	onNudge,
-	onRemove,
 }: {
 	name: string;
 	/** The field the chip is in; it moves only among that field's names. */
 	field: string;
 	/** The field's names as drawn now, a dragged one already in its new place. */
 	order: readonly string[];
-	selected: boolean;
 	/** Picked up and being moved: it stays dim where it would land. */
 	carried: boolean;
 	/** Puts the dragged name `moved` on `side` of this one. */
 	onPlace: (moved: string, target: string, side: Side) => void;
 	onNudge: (step: number) => void;
-	onRemove: () => void;
 }) {
-	const zoneRef = useDropZone({
+	const ref = useDropZone({
 		aim: (payload, _down, across) => {
 			if (payload.type !== "chip" || payload.field !== field) {
 				return null;
@@ -424,29 +425,52 @@ function Chip({
 			return "origin";
 		},
 	});
+	return {
+		ref,
+		"data-chip": name,
+		"data-carried": carried,
+		// Focusable so Alt+←/→ can reorder without a mouse.
+		tabIndex: 0,
+		"data-hint": "Drag, or press Alt and an arrow key, to reorder",
+		onPointerDown: (e: PointerEvent<HTMLElement>) =>
+			startDrag(e, {
+				origin: e.currentTarget,
+				face: e.currentTarget,
+				payload: () => ({ type: "chip", field, name }),
+			}),
+		onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+			if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+				e.preventDefault();
+				onNudge(e.key === "ArrowLeft" ? -1 : 1);
+			}
+		},
+	};
+}
+
+function Chip({
+	name,
+	field,
+	order,
+	selected,
+	carried,
+	onPlace,
+	onNudge,
+	onRemove,
+}: {
+	name: string;
+	field: string;
+	order: readonly string[];
+	selected: boolean;
+	carried: boolean;
+	onPlace: (moved: string, target: string, side: Side) => void;
+	onNudge: (step: number) => void;
+	onRemove: () => void;
+}) {
+	const reorderable = useReorderableChip({ name, field, order, carried, onPlace, onNudge });
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: draggable chip; Alt+arrows reorder from the keyboard
 		<span
-			ref={zoneRef}
-			data-chip={name}
-			data-carried={carried}
-			// Focusable so Alt+←/→ can reorder without a mouse.
-			// biome-ignore lint/a11y/noNoninteractiveTabindex: reorderable chip
-			tabIndex={0}
-			data-hint="Drag, or press Alt and an arrow key, to reorder"
-			onPointerDown={(e) =>
-				startDrag(e, {
-					origin: e.currentTarget,
-					face: e.currentTarget,
-					payload: () => ({ type: "chip", field, name }),
-				})
-			}
-			onKeyDown={(e) => {
-				if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-					e.preventDefault();
-					onNudge(e.key === "ArrowLeft" ? -1 : 1);
-				}
-			}}
+			{...reorderable}
 			className={cn(
 				"flex pointer-coarse:h-9 max-w-full cursor-grab items-center gap-0.5 rounded-md bg-secondary py-0.5 pr-0.5 pl-0.5 text-secondary-foreground pointer-coarse:text-sm text-xs outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring",
 				selected && "bg-primary text-primary-foreground",

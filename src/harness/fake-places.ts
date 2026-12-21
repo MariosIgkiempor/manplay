@@ -738,6 +738,7 @@ const NO_CHANGE = {
 	iconChanged: false,
 	oneOfChanged: false,
 	exportNameChanged: false,
+	namingChanged: false,
 	songsAdded: 0,
 	songsRemoved: 0,
 	songsMoved: 0,

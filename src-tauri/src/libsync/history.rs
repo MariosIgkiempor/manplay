@@ -60,6 +60,15 @@ fn keeps_count_of_a_removal(op: &Op) -> bool {
     op.entity() == Entity::File && matches!(op.f.as_str(), F_REMOVED | F_TRASHED)
 }
 
+/// Whether `op` writes a smart playlist's naming again with the value it had: that only goes with
+/// a new name (`smart_name::stamp_name`), and changes nothing.
+fn repeats_naming(op: &Op, prev: Option<&str>) -> bool {
+    op.f == super::ops::F_NAMING
+        && prev
+            .and_then(|p| serde_json::from_str::<Value>(p).ok())
+            .is_some_and(|p| p == op.val)
+}
+
 /// Writes down that `op` changed a field which held `prev` (JSON) before; `batch` is the sync
 /// that brought it in, `None` for this device's own edit.
 pub fn note(
@@ -68,7 +77,7 @@ pub fn note(
     prev: Option<&str>,
     batch: Option<BatchId>,
 ) -> Result<(), Error> {
-    if write::is_early(&op.clock) || keeps_count_of_a_removal(op) {
+    if write::is_early(&op.clock) || keeps_count_of_a_removal(op) || repeats_naming(op, prev) {
         return Ok(());
     }
     let at = clock::parse(&op.clock).map_or_else(crate::unix_now, |(ms, _)| ms / 1000);

@@ -15,8 +15,8 @@ use serde_json::Value;
 use super::apply;
 use super::cues::E_CUES;
 use super::ops::{
-    Entity, F_DELETE, F_EXPORT_NAME, F_ICON, F_MERGE, F_NAME, F_ONE_OF, F_PATH, F_POS, F_PRESENT,
-    F_RULES, FORMAT, Op,
+    Entity, F_DELETE, F_EXPORT_NAME, F_ICON, F_MERGE, F_NAME, F_NAMING, F_ONE_OF, F_PATH, F_POS,
+    F_PRESENT, F_RULES, FORMAT, Op,
 };
 use super::recent;
 use super::settings::{self, E_LIBRARY_SETTING};
@@ -186,6 +186,8 @@ pub struct Change {
     pub export_name_changed: bool,
     /// A tag's subtags were made one-of, or ordinary again.
     pub one_of_changed: bool,
+    /// How a smart playlist is named changed (generated, a template, by hand, icons).
+    pub naming_changed: bool,
     pub songs_added: usize,
     pub songs_removed: usize,
     pub songs_moved: usize,
@@ -258,13 +260,15 @@ fn name_of(conn: &Connection, kind: &str, uid: &str) -> Result<String, Error> {
     Ok(state::get_str(conn, kind, uid, F_NAME)?.unwrap_or_default())
 }
 
-/// A change to an item's rules, icon, one-of switch or export name.
-fn note_detail(change: &mut Change, field: &str) {
-    match field {
+/// A change to an item's rules, icon, one-of switch, export name or naming.
+fn note_detail(change: &mut Change, line: &Line) {
+    match line.f.as_str() {
         F_RULES => change.rules_changed = true,
         F_ICON => change.icon_changed = true,
         F_ONE_OF => change.one_of_changed = true,
         F_EXPORT_NAME => change.export_name_changed = true,
+        // A naming written again with its own value only goes with a new name.
+        F_NAMING if line.prev.as_ref() != Some(&line.val) => change.naming_changed = true,
         _ => {}
     }
 }
@@ -341,7 +345,7 @@ fn changes_of(conn: &Connection, batch: &[&Line]) -> Result<Vec<Change>, Error> 
                             .map(|target| name_of(conn, kind, target))
                             .transpose()?;
                     }
-                    f => note_detail(change, f),
+                    _ => note_detail(change, line),
                 }
             }
             _ => {
@@ -467,7 +471,7 @@ fn reversal(line: &Line) -> Reversal {
         (F_NAME, None) if is_item(&line.e) => write(F_DELETE, Value::Null),
         // The line gave the item its first icon, one-of switch or export name: taking it back
         // clears it.
-        (f @ (F_ICON | F_ONE_OF | F_EXPORT_NAME), None) if is_item(&line.e) => {
+        (f @ (F_ICON | F_ONE_OF | F_EXPORT_NAME | F_NAMING), None) if is_item(&line.e) => {
             write(f, Value::Null)
         }
         _ => Reversal::None,

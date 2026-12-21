@@ -15,6 +15,7 @@ import {
 	exportListSongs,
 	exportLists,
 	exportToUsb,
+	exportWordTags,
 	type LibraryOrigin,
 	listPlaylists,
 	listTags,
@@ -25,6 +26,7 @@ import {
 	type UsbLibrary,
 	usbExportPreview,
 	usbExportSelection,
+	type WordTag,
 } from "#/lib/api.ts";
 import { type ExportSources, parentsOfChosen, type RowKey, rowKeyOf } from "#/lib/export-rows.ts";
 import { EMPTY_SELECTION } from "#/lib/export-selection.ts";
@@ -61,8 +63,16 @@ export function useExportSources(tagOnly: readonly string[] = NO_TAGS) {
 	return { queries: [playlists, tags, smart, lists] as const, sources };
 }
 
-/** Everything worked out from the songs of the playlists and tags. */
-const FROM_LIBRARY = [["export-lists"], ["export-list-songs"], USB_PREVIEWS] as const;
+/** The tags a choice's exported names show in words though emoji are on, by the choice. */
+const WORD_TAGS_KEY = ["export-word-tags"] as const;
+
+/** Everything worked out from the songs of the playlists and tags, and from their names. */
+const FROM_LIBRARY = [
+	["export-lists"],
+	["export-list-songs"],
+	USB_PREVIEWS,
+	WORD_TAGS_KEY,
+] as const;
 
 /**
  * Works out sizes, songs and the preview again when the library's lists were read again: an edit,
@@ -205,6 +215,22 @@ function useExportPreview(drive: UsbDrive, chosen: ExportSelection | null, runni
 	};
 }
 
+const NO_WORD_TAGS: readonly WordTag[] = [];
+
+/**
+ * The tags the choice's exported names would show in words, though the library has emoji on in
+ * exported names, because they have no icon. Each leaves as it is given one.
+ */
+export function useWordTags(chosen: ExportSelection | null): readonly WordTag[] {
+	const asked = useDebounced(chosen, PREVIEW_DELAY_MS) ?? chosen;
+	const wordTags = useQuery({
+		queryKey: [...WORD_TAGS_KEY, asked],
+		queryFn: asked === null ? skipToken : () => exportWordTags(asked),
+		placeholderData: keepPreviousData,
+	});
+	return wordTags.data ?? NO_WORD_TAGS;
+}
+
 // ---- the export ----------------------------------------------------------------
 
 /** The export to a drive; `meta` says which, for the status bar and the drive's page. */
@@ -298,6 +324,7 @@ export function useUsbExport(drive: UsbDrive) {
 	const starting = useStartingSelection(drive, saved, sources?.lists);
 	const selection = draft.selection ?? starting;
 	const preview = useExportPreview(drive, selection, run.latest?.status === "pending");
+	const wordTags = useWordTags(selection);
 	const openAtFirst = useOpenAtFirst(sources?.tags, starting);
 	return {
 		drive,
@@ -306,6 +333,7 @@ export function useUsbExport(drive: UsbDrive) {
 		selection,
 		choose: (next: ExportSelection) => change({ selection: next }),
 		preview,
+		wordTags,
 		run,
 		openTags: draft.openTags ?? openAtFirst,
 		setOpenTags: (openTags: ReadonlySet<string>) => change({ openTags }),

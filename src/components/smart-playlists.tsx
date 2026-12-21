@@ -11,6 +11,7 @@ import {
 import { LocalTagsDialog } from "#/components/item-sharing.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { SaveState } from "#/components/save-state.tsx";
+import { TagName } from "#/components/tag-icon.tsx";
 import {
 	type LocalTagUse,
 	listTags,
@@ -26,16 +27,7 @@ import { duration, formatBytes } from "#/lib/format.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { useRefreshItems } from "#/lib/queries.ts";
 import { isRuleRow } from "#/lib/search.ts";
-import {
-	autoName,
-	describeParts,
-	hasRules,
-	type Part,
-	removeTag,
-	ruleTagLabel,
-	sameRules,
-} from "#/lib/smart-rules.ts";
-import { tagLeaf } from "#/lib/tag-tree.ts";
+import { describeParts, hasRules, type Part, removeTag, sameRules } from "#/lib/smart-rules.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useAutosave } from "#/lib/unsaved.tsx";
 import { useDebounced } from "#/lib/use-debounced.ts";
@@ -65,7 +57,7 @@ function Suggestions({ onPick }: { onPick: (name: string) => void }) {
 					{...tourTarget("smart-suggestion")}
 					className="rounded-md border px-2 py-0.5 text-xs max-sm:min-h-11 max-sm:rounded-full max-sm:px-3.5 max-sm:text-sm transition-colors hover:border-primary/50 hover:bg-primary/5"
 				>
-					{tagLeaf(t.name)}
+					<TagName name={t.name} section="pickers" />
 				</button>
 			))}
 		</div>
@@ -113,8 +105,8 @@ function SentencePart({ part }: { part: Part }) {
 	if ("tag" in part) {
 		const look = TAG_LOOK[part.match];
 		return (
-			<RuleWord icon={look.icon} className={look.text} title={part.tag}>
-				{ruleTagLabel(part.tag)}
+			<RuleWord icon={look.icon} className={look.text}>
+				<TagName name={part.tag} section="rules" />
 				{part.reach === "tagOnly" && <span className="font-normal"> (no subtags)</span>}
 			</RuleWord>
 		);
@@ -178,9 +170,20 @@ function tagsAdded(before: SmartRules, after: SmartRules): boolean {
  * A smart playlist's rules, saved as they change. Until the playlist is renamed by hand its name
  * follows its tag rows, so "instrumental" + "House" names itself.
  */
-export function SmartRulesEditor({ playlist }: { playlist: SmartListing }) {
+export function SmartRulesEditor({
+	playlist,
+	onRulesChange,
+}: {
+	playlist: SmartListing;
+	/** The rules as they are being edited, before they are saved: the page's name follows them. */
+	onRulesChange?: (rules: SmartRules) => void;
+}) {
 	const queryClient = useQueryClient();
-	const [rules, setRules] = useState(playlist.rules);
+	const [rules, setEdited] = useState(playlist.rules);
+	const setRules = (next: SmartRules) => {
+		setEdited(next);
+		onRulesChange?.(next);
+	};
 	const refresh = useRefreshItems();
 	/** Rules that would put a local tag in a shared playlist, waiting for the user's choice. */
 	const [asking, setAsking] = useState<{ next: SmartRules; tags: LocalTagUse[] } | null>(null);
@@ -226,13 +229,8 @@ export function SmartRulesEditor({ playlist }: { playlist: SmartListing }) {
 		saved: playlist.rules,
 		equal: sameRules,
 		save: async (next) => {
-			const now = latest.current;
-			const named = now.name !== autoName(now.rules);
-			const stored = await saveSmartPlaylist({
-				...now,
-				rules: next,
-				name: named ? now.name : autoName(next),
-			});
+			// The naming stays; the backend names it again after the new rules unless it is by hand.
+			const stored = await saveSmartPlaylist({ ...latest.current, rules: next });
 			queryClient.setQueryData<SmartListing[]>(SMART_KEY, (old) =>
 				(old ?? []).map((p) => (p.id === stored.id ? { ...p, ...stored } : p)),
 			);

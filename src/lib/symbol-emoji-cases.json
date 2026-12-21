@@ -1,0 +1,17 @@
+[
+	{ "symbol": "music", "emoji": "🎵" },
+	{ "symbol": "headphones", "emoji": "🎧" },
+	{ "symbol": "mic", "emoji": "🎤" },
+	{ "symbol": "disc-3", "emoji": "💿" },
+	{ "symbol": "audio-lines", "emoji": "🎶" },
+	{ "symbol": "speaker", "emoji": "🔊" },
+	{ "symbol": "radio", "emoji": "📻" },
+	{ "symbol": "piano", "emoji": "🎹" },
+	{ "symbol": "guitar", "emoji": "🎸" },
+	{ "symbol": "drum", "emoji": "🥁" },
+	{ "symbol": "flame", "emoji": "🔥" },
+	{ "symbol": "moon", "emoji": "🌙" },
+	{ "symbol": "sparkles", "emoji": null },
+	{ "symbol": "Flame", "emoji": null },
+	{ "symbol": "", "emoji": null }
+]

@@ -5,6 +5,7 @@ import { ITEM_ICON } from "#/components/item-icon.tsx";
 import { LoadMore } from "#/components/load-more.tsx";
 import { EmptyState, ErrorState, LoadingLine } from "#/components/page.tsx";
 import { FieldDiffs } from "#/components/tag-diff.tsx";
+import { TagName } from "#/components/tag-icon.tsx";
 import { Timeline } from "#/components/timeline.tsx";
 import { Fold, useFold } from "#/components/ui/fold.tsx";
 import { Device, When } from "#/components/when.tsx";
@@ -68,7 +69,15 @@ function EditChanges({
 				<ul className="space-y-0.5">
 					{said.map(({ entry, said: words }) => (
 						<li key={entry.n}>
-							<Change.Line op={words.tone}>{words.label}</Change.Line>
+							<Change.Line op={words.tone}>
+								{words.label}
+								{words.tag !== undefined && (
+									<>
+										{" "}
+										<TagName name={words.tag} section="history" />
+									</>
+								)}
+							</Change.Line>
 						</li>
 					))}
 					{children}
@@ -156,6 +165,8 @@ function Block({ block }: { block: EditBlock }) {
 			name={
 				block.kind === "song" ? (
 					<SongName name={block.title} trackId={block.trackId} className="min-w-0 truncate" />
+				) : block.tag !== null ? (
+					<TagName name={block.tag} section="history" />
 				) : (
 					<span className="min-w-0 truncate">{block.title}</span>
 				)

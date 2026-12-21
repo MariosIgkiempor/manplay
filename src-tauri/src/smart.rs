@@ -415,13 +415,29 @@ pub fn is_uid(entry: &str) -> bool {
 /// local to another device, or deleted). Sent back unchanged, it keeps the uid.
 pub const UNKNOWN_PREFIX: char = '?';
 
-/// A smart playlist as stored for a destination.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+/// A smart playlist as the app shows and exports it, its rules' tags by name.
+#[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SmartPlaylist {
     pub id: i64,
+    /// Its name as text: the one its naming makes now, or its own.
     pub name: String,
     pub rules: Rules,
+    pub naming: crate::smart_name::Naming,
+    /// The name in parts, so its tags can be drawn with their icons; one text part for a name
+    /// given by hand.
+    pub name_parts: Vec<crate::smart_name::NamePart>,
+}
+
+/// A smart playlist as the editor saves it: new (`id` 0) or changed. `name` counts only when
+/// the naming is by hand; otherwise the naming makes it.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SmartSave {
+    pub id: i64,
+    pub name: String,
+    pub rules: Rules,
+    pub naming: crate::smart_name::Naming,
 }
 
 /// Whether a tag stands for its own songs only, or for the songs of the tags below it too.

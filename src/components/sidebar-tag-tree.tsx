@@ -31,6 +31,7 @@ import {
 	rowsShown,
 	subtagRows,
 } from "#/lib/sidebar-hold.ts";
+import { tagHierarchy } from "#/lib/tag-display.ts";
 import { buildTagTree, parseTagLeaf, type TagNode } from "#/lib/tag-tree.ts";
 import { useNewItemScope } from "#/lib/use-item-sharing.tsx";
 import { unfoldOnRest } from "#/lib/use-ordered-list.ts";
@@ -228,7 +229,7 @@ export function SidebarTagTree() {
 								<Link
 									to="/tags/$"
 									params={{ _splat: n.name }}
-									data-hint={n.name}
+									data-hint={tagHierarchy(n.name)}
 									className={rowBase}
 									{...pageRow(n.label)}
 									style={{ paddingLeft: `${pad}px` }}

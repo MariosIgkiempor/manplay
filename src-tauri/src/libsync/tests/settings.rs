@@ -14,7 +14,7 @@ use crate::libsync::history::{self, Query};
 use crate::libsync::journal;
 use crate::libsync::membership::{self, Home, JoinChoice, LIBRARY_FORMAT, LeaveChoice};
 use crate::libsync::settings::{
-    self, E_LIBRARY_SETTING, F_VALUE, ItemScope, KeyFormat, LibrarySetting,
+    self, E_LIBRARY_SETTING, F_VALUE, ItemScope, KeyFormat, LibrarySetting, Scalar,
 };
 use crate::libsync::{clock, state, write};
 use crate::sync_ignore::{IgnoreRule, IgnoreScope, RemotePath};
@@ -72,7 +72,7 @@ fn ignored_on(db: &Mutex<Connection>, target: i64) -> Vec<IgnoreRule> {
     rules
 }
 
-fn early_registers(db: &Mutex<Connection>) -> i64 {
+fn early_registers(db: &Mutex<Connection>) -> usize {
     let conn = db.lock().expect("lock");
     let clocks: Vec<String> = conn
         .prepare("SELECT clock FROM op_state WHERE e = 'library_setting'")
@@ -81,7 +81,7 @@ fn early_registers(db: &Mutex<Connection>) -> i64 {
         .expect("rows")
         .map(|r| r.expect("row"))
         .collect();
-    i64::try_from(clocks.iter().filter(|c| write::is_early(c)).count()).expect("count")
+    clocks.iter().filter(|c| write::is_early(c)).count()
 }
 
 /// Two devices in one library on target `a_target` / `b_target`: `a` ("Studio") started it, `b`
@@ -120,7 +120,7 @@ async fn a_new_library_is_format_3_and_holds_the_settings_of_the_device_that_sta
     assert_eq!(library_json(&store)["format"], json!(LIBRARY_FORMAT));
     assert_eq!(LIBRARY_FORMAT, 3);
     // The seed is what the library simply has: early clocks, and not an edit in the history.
-    assert_eq!(early_registers(&a), 3);
+    assert_eq!(early_registers(&a), Scalar::ALL.len());
     let edits = history::list(
         &a.lock().expect("lock"),
         &Query {
@@ -161,7 +161,7 @@ async fn joining_adopts_the_librarys_values_and_keeps_the_devices_own_for_later(
         .expect("own");
     assert!(own.contains("musical") && own.contains("true"), "{own}");
     // B did not seed anything over the library's.
-    assert_eq!(early_registers(&b), 3);
+    assert_eq!(early_registers(&b), Scalar::ALL.len());
 }
 
 #[tokio::test]
@@ -214,6 +214,34 @@ async fn changing_a_setting_reaches_the_other_device_and_reads_in_the_history() 
     assert!(run_both(&a, &b, &store).await);
     assert_eq!(key_format(&a), KeyFormat::Musical);
     assert_eq!(key_format(&b), KeyFormat::Musical);
+}
+
+#[tokio::test]
+async fn name_templates_and_emoji_in_exports_reach_the_other_device() {
+    let store = Memory::default();
+    let (a, _, b, _) = pair(&store, KeyFormat::Musical).await;
+    let club: crate::smart_name::NameTemplate = serde_json::from_value(json!({
+        "id": "club", "name": "Club", "pieces": [{"tag": "uid-genre"}, {"text": " set"}]
+    }))
+    .expect("template");
+    set(&a, &LibrarySetting::NameTemplates(vec![club.clone()]));
+    set(&a, &LibrarySetting::ExportEmoji(true));
+    assert!(run_both(&a, &b, &store).await);
+    let conn = b.lock().expect("lock");
+    assert_eq!(settings::name_templates(&conn).expect("templates"), vec![club]);
+    assert!(settings::export_emoji(&conn).expect("emoji"));
+
+    // Templates that do not read (one has no tag to fill in) are never applied.
+    let unread = op(
+        clock::now_ms() + 1000,
+        DEV_B,
+        E_LIBRARY_SETTING,
+        "name_templates",
+        F_VALUE,
+        json!([{"id": "x", "name": "X", "pieces": [{"text": "no tag"}]}]),
+    );
+    apply_ops(&conn, &[unread]).expect("apply");
+    assert_eq!(settings::name_templates(&conn).expect("templates"), Vec::new());
 }
 
 #[tokio::test]
@@ -461,12 +489,12 @@ async fn a_stop_between_seeding_and_raising_the_format_heals_at_the_next_sync() 
     let a = old_member(KeyFormat::Camelot, "lib");
 
     // Stopped after the seed, before the format went up.
-    assert_eq!(settings::seed(&a.lock().expect("lock")).expect("seed"), 3);
+    assert_eq!(settings::seed(&a.lock().expect("lock")).expect("seed"), Scalar::ALL.len());
     assert_eq!(library_json(&old)["format"], json!(2));
     assert!(membership::run_joined(&a, &old, "x").await.error.is_none());
     assert_eq!(library_json(&old)["format"], json!(3));
     // Nothing was seeded twice.
-    assert_eq!(early_registers(&a), 3);
+    assert_eq!(early_registers(&a), Scalar::ALL.len());
     assert_eq!(
         settings::seed(&a.lock().expect("lock")).expect("seed again"),
         0
@@ -487,14 +515,14 @@ async fn a_stop_between_seeding_and_raising_the_format_heals_at_the_next_sync() 
             .error
             .is_none()
     );
-    assert_eq!(early_registers(&b), 3);
+    assert_eq!(early_registers(&b), Scalar::ALL.len());
     // The seed went out in that same sync: the next device to join adopts it.
     let (c, c_target) = unjoined(3);
     membership::join(&c, Home::Target(c_target), &raised, JoinChoice::Merge, "")
         .await
         .expect("join");
     assert_eq!(key_format(&c), KeyFormat::Camelot);
-    assert_eq!(early_registers(&c), 3);
+    assert_eq!(early_registers(&c), Scalar::ALL.len());
 }
 
 #[tokio::test]

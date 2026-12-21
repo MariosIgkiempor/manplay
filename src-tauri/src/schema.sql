@@ -406,7 +406,8 @@ CREATE TABLE IF NOT EXISTS smart_playlists (
     uid TEXT,
     scope TEXT NOT NULL DEFAULT 'shared',
     hidden INTEGER NOT NULL DEFAULT 0,
-    export_name TEXT
+    export_name TEXT,
+    naming TEXT
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS smart_playlists_uid ON smart_playlists(uid);
