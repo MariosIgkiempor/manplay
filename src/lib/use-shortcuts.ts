@@ -6,6 +6,7 @@ import {
 	actionFor,
 	type Bindings,
 	chordLabel,
+	isPlayerKey,
 	type Overrides,
 	parseOverrides,
 	resolveBindings,
@@ -130,13 +131,14 @@ export function shortcutRuns(e: KeyboardEvent, id: ShortcutId, reach: Reach): bo
 
 /**
  * Runs `run` on `id`'s key, from anywhere the key reaches the app: not while typing (but for the
- * ⌘ keys of an `anywhere` action, like ⌘K), not under an open question, and not when the active
- * pane or a song list uses the key first (`key-routing.ts`).
+ * ⌘ keys of an `anywhere` action, like ⌘K) and not under an open question. A player key comes
+ * before the panes and lists; any other waits until the active pane or a song list left the key
+ * (`key-routing.ts`).
  */
 export function useShortcut(id: ShortcutId, run: () => void) {
 	useKeyScope({
 		name: id,
-		layer: "app",
+		layer: isPlayerKey(shortcutDef(id)) ? "player" : "app",
 		onKey: (e, reach) => {
 			if (!shortcutRuns(e, id, reach)) {
 				return false;

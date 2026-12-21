@@ -1,8 +1,9 @@
 /**
  * Who gets a key press: the one rule every key in the app goes through (`keys.ts` runs it). In
  * order: an open question, menu or picker; a text field being typed in, which keeps every key but
- * the ⌘ keys that work anywhere; the active pane; the page's song list, for its moves; the app.
- * A focused control keeps only the keys it uses itself, like Space on a button.
+ * the ⌘ keys that work anywhere; the player's keys, the same wherever the focus is; the active
+ * pane; the page's song list, for its moves; the app. A focused control keeps only the keys it
+ * uses itself, like Enter on a button.
  */
 
 /**
@@ -18,15 +19,16 @@ export type Pane = "main" | "panel" | "player";
  *   nothing under it hears any.
  * - `overlay`: something over the page that answers a key or two (Escape closes a detail card),
  *   letting the rest go on. Not while typing.
+ * - `player`: the player's keys and the grid editor's (`isPlayerKey`): before every pane and list,
+ *   whichever is active, so a key means the same everywhere. Not while typing.
  * - `pane`: hears keys while its pane is active.
  * - `list`: a song list or grid with a cursor. Every list key while its pane is active; a list on
  *   the page also hears its moves (J, K) while another pane is active.
- * - `app`: keys that work everywhere. One that belongs to a pane (the grid editor, to the player)
- *   comes first while that pane is active, and before the others always.
+ * - `app`: keys that work everywhere, once no pane or list took them.
  * - `entry`: a list with no cursor yet. A move (J, K, G) puts the cursor in it, once nothing else
  *   wanted the key.
  */
-export type Layer = "modal" | "overlay" | "pane" | "list" | "app" | "entry";
+export type Layer = "modal" | "overlay" | "player" | "pane" | "list" | "app" | "entry";
 
 /**
  * What a scope may do with a key press it is offered: anything (`all`), only move a list's cursor
@@ -86,19 +88,18 @@ function leavesField(facts: PressFacts): boolean {
 type Step = [(s: ScopeSlot) => boolean, Reach];
 
 /**
- * The order when nothing is typed in and no focused control uses the key: the active pane's
- * scopes, its lists and its app keys; the page's list for its moves; the app keys of a pane, then
- * the others; last, a list with no cursor for the moves that put one in it.
+ * The order when nothing is typed in and no focused control uses the key: the player's keys; the
+ * active pane's scopes and its lists; the page's list for its moves; the app; last, a list with no
+ * cursor for the moves that put one in it.
  */
 function ordinaryOrder(active: Pane): Step[] {
 	const here = (s: ScopeSlot) => s.pane === active;
 	return [
+		[(s) => s.layer === "player", "all"],
 		[(s) => s.layer === "pane" && here(s), "all"],
 		[(s) => s.layer === "list" && here(s), "all"],
-		[(s) => s.layer === "app" && here(s), "all"],
 		[(s) => active !== "main" && s.layer === "list" && s.pane === "main", "moves"],
-		[(s) => s.layer === "app" && s.pane !== null, "all"],
-		[(s) => s.layer === "app" && s.pane === null, "all"],
+		[(s) => s.layer === "app", "all"],
 		[(s) => s.layer === "entry" && (here(s) || s.pane === "main"), "moves"],
 	];
 }

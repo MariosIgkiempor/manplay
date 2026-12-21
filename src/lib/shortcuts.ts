@@ -289,6 +289,31 @@ export interface ShortcutDef {
 	anywhere?: true;
 }
 
+/** The app's actions that work the player, besides the grid editor's (`deck`). */
+const PLAYER_ACTIONS: ReadonlySet<ShortcutId> = new Set<AppShortcutId>([
+	"play",
+	"playerPrev",
+	"playerNext",
+	"seekBack",
+	"seekForward",
+	"mute",
+	"shuffle",
+	"repeat",
+	"queue",
+	"waveform",
+	"addPlaying",
+	"revealPlaying",
+]);
+
+/**
+ * Whether an action is one of the player's keys: the player's and the grid editor's. They mean the
+ * same wherever the focus is, so they come before every pane and list (`key-routing.ts`), a list
+ * or the file browser lets them pass, and they clash with list and file keys too.
+ */
+export function isPlayerKey(def: ShortcutDef): boolean {
+	return def.scope === "deck" || PLAYER_ACTIONS.has(def.id);
+}
+
 /** A text field has its own undo and redo, so those stay with it while typing. */
 const FIELDS_OWN: ReadonlySet<ShortcutId> = new Set<ShortcutId>(["undo", "redo"]);
 

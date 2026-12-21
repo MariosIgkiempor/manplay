@@ -595,29 +595,34 @@ function undoKey(e: KeyboardEvent, reach: Reach, undoing: Undoing): boolean | nu
 }
 
 /**
- * The editor's keyboard shortcuts, from anywhere in the app while the deck is shown: first while
- * the player is the active pane, else after the active pane and the page's song list
- * (`key-routing.ts`). ⌘S saves even from a field; ⌘Z and its redo go to the grid's own edits while
- * it has any, else on to the app's undo.
+ * The editor's keyboard shortcuts while the deck is shown: player keys, before the active pane and
+ * the page's song list wherever the focus is (`key-routing.ts`). ⌘Z and its redo go to the grid's
+ * own edits while it has any, else on to the app's undo. ⌘S is an app key, so it saves even from
+ * a field.
  */
 function useGridKeys(actions: DeckActions, undoing: Undoing) {
 	useKeyScope({
-		name: "grid editor",
+		name: "save the grid",
 		layer: "app",
-		pane: "player",
 		onKey: (e, reach) => {
 			if (shortcutRuns(e, "save", reach)) {
 				// Every editor with edits saves on it, so the key goes on to the others.
 				e.preventDefault();
 				actions.save();
-				return false;
 			}
+			return false;
+		},
+	});
+	useKeyScope({
+		name: "grid editor",
+		layer: "player",
+		onKey: (e, reach) => {
 			const undone = undoKey(e, reach, undoing);
 			if (undone !== null) {
 				return undone;
 			}
 			// While tagging while listening, a tag's key is the tag's, even on a pad's key.
-			if (reach !== "all" || (isTagging() && tagKeyOf(e) !== null)) {
+			if (isTagging() && tagKeyOf(e) !== null) {
 				return false;
 			}
 			const found = deckShortcut(e, actions);
