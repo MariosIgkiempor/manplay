@@ -715,13 +715,22 @@ function HotCuePad({
 				}}
 				className={cn(
 					PAD,
-					"lights-up w-full px-2 font-semibold text-xs [@media(max-height:700px)]:h-7",
+					"lights-up w-full justify-center px-2 font-semibold text-xs [@media(max-height:700px)]:h-7",
 					"outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40",
 					!set && PAD_EMPTY,
 				)}
 				style={set ? padTint(color ?? CUE_COLORS[0].hex) : undefined}
 			>
-				{letter}
+				{/* The letter sits in the middle, and the × pushes it aside as it slides in. */}
+				<span
+					className={cn(
+						set &&
+							!disabled &&
+							"transition-[translate] motion-pop group-focus-within:-translate-x-2 group-hover:-translate-x-2 motion-reduce:transition-none",
+					)}
+				>
+					{letter}
+				</span>
 			</button>
 			{set && !disabled && (
 				<button
@@ -729,7 +738,7 @@ function HotCuePad({
 					aria-label={`Clear hot cue ${letter}, deck ${deckNumber(deck)}`}
 					data-hint={`Clear hot cue ${letter} (⇧ and press)`}
 					onClick={clear}
-					className="absolute top-1/2 right-1 grid size-5 -translate-y-1/2 place-items-center rounded-md text-foreground/60 opacity-0 outline-none transition-opacity hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [&_svg]:size-3"
+					className="absolute top-1/2 right-1 grid size-5 translate-x-2 -translate-y-1/2 place-items-center rounded-md text-foreground/60 opacity-0 outline-none transition-[translate,opacity] motion-pop hover:bg-foreground/10 hover:text-foreground focus-visible:translate-x-0 focus-visible:opacity-100 group-hover:translate-x-0 group-hover:opacity-100 motion-reduce:transition-none [&_svg]:size-3"
 				>
 					<X />
 				</button>
