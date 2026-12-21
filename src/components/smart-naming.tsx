@@ -25,7 +25,12 @@ export function SmartName({ parts, icons }: { parts: readonly NamePart[]; icons:
 		<React.Fragment key={i}>
 			{"tag" in part ? (
 				icons ? (
-					<TagName name={part.tag} label={part.label} className="inline-flex align-[-0.1em]" />
+					<TagName
+						name={part.tag}
+						section="smartNames"
+						label={part.label}
+						className="inline-flex align-[-0.1em]"
+					/>
 				) : (
 					part.label
 				)

@@ -11,6 +11,7 @@ import {
 import { LocalTagsDialog } from "#/components/item-sharing.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { SaveState } from "#/components/save-state.tsx";
+import { TagName } from "#/components/tag-icon.tsx";
 import {
 	type LocalTagUse,
 	listTags,
@@ -26,15 +27,7 @@ import { duration, formatBytes } from "#/lib/format.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { useRefreshItems } from "#/lib/queries.ts";
 import { isRuleRow } from "#/lib/search.ts";
-import {
-	describeParts,
-	hasRules,
-	type Part,
-	removeTag,
-	ruleTagLabel,
-	sameRules,
-} from "#/lib/smart-rules.ts";
-import { tagLeaf } from "#/lib/tag-tree.ts";
+import { describeParts, hasRules, type Part, removeTag, sameRules } from "#/lib/smart-rules.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useAutosave } from "#/lib/unsaved.tsx";
 import { useDebounced } from "#/lib/use-debounced.ts";
@@ -64,7 +57,7 @@ function Suggestions({ onPick }: { onPick: (name: string) => void }) {
 					{...tourTarget("smart-suggestion")}
 					className="rounded-md border px-2 py-0.5 text-xs max-sm:min-h-11 max-sm:rounded-full max-sm:px-3.5 max-sm:text-sm transition-colors hover:border-primary/50 hover:bg-primary/5"
 				>
-					{tagLeaf(t.name)}
+					<TagName name={t.name} section="pickers" />
 				</button>
 			))}
 		</div>
@@ -112,8 +105,8 @@ function SentencePart({ part }: { part: Part }) {
 	if ("tag" in part) {
 		const look = TAG_LOOK[part.match];
 		return (
-			<RuleWord icon={look.icon} className={look.text} title={part.tag}>
-				{ruleTagLabel(part.tag)}
+			<RuleWord icon={look.icon} className={look.text}>
+				<TagName name={part.tag} section="rules" />
 				{part.reach === "tagOnly" && <span className="font-normal"> (no subtags)</span>}
 			</RuleWord>
 		);

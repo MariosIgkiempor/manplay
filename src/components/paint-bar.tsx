@@ -2,6 +2,7 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { Paintbrush } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Caps } from "#/components/key-recorder.tsx";
+import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { type UndoEntry, useUndo } from "#/context/undo-context.ts";
 import type { Track } from "#/lib/api.ts";
@@ -122,7 +123,7 @@ export function PaintBar() {
 		<output className="motion-pop fixed bottom-32 left-1/2 z-40 flex -translate-x-1/2 animate-in items-center gap-3 rounded-full border bg-popover py-1.5 pr-1.5 pl-4 text-sm shadow-md fade-in-0 zoom-in-95 motion-reduce:animate-none">
 			<Paintbrush className="size-4 text-primary" />
 			<span>
-				Painting with <span className="font-medium">{tagLeaf(brush.name)}</span>
+				Painting with <TagName name={brush.name} section="tagging" className="font-medium" />
 			</span>
 			<span className="text-muted-foreground text-xs">Press or drag across songs</span>
 			<Button

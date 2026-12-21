@@ -86,7 +86,7 @@ import {
 	tagReachIn,
 	type Wording,
 } from "#/lib/smart-rules.ts";
-import { hasSubtags, TAG_SEP, tagLeaf } from "#/lib/tag-tree.ts";
+import { hasSubtags, tagLeaf } from "#/lib/tag-tree.ts";
 import { useTouch } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -159,7 +159,7 @@ export function RowWords({ row, wording }: { row: FilterRow; wording: Wording })
 		// biome-ignore lint/suspicious/noArrayIndexKey: the words are rebuilt whole
 		<React.Fragment key={i}>
 			{"tag" in p ? (
-				<TagName name={p.tag} label={ruleTagText(p)} className="min-w-0" />
+				<TagName name={p.tag} section="rules" label={ruleTagText(p)} className="min-w-0" />
 			) : i === 0 ? (
 				upperFirst(p.text)
 			) : (
@@ -175,38 +175,6 @@ function ruleTagText(p: Extract<Part, { tag: string }>): string {
 }
 
 // ---- value controls ----------------------------------------------------------------
-
-/** A tag path with its parents quiet: Genre › **House**. */
-export function TagPath({ name }: { name: string }) {
-	if (isUnknownTag(name)) {
-		return (
-			<span
-				className="min-w-0 truncate text-muted-foreground italic"
-				data-hint="Not a tag on this device"
-			>
-				Unknown tag
-			</span>
-		);
-	}
-	const parts = name.split(TAG_SEP);
-	const leaf = parts.pop();
-	return (
-		<TagName
-			name={name}
-			className="min-w-0"
-			label={
-				<>
-					{parts.map((p) => (
-						<span key={p} className="text-muted-foreground">
-							{p} ›{" "}
-						</span>
-					))}
-					{leaf}
-				</>
-			}
-		/>
-	);
-}
 
 /** A tag of a tag row, put in order among the row's tags by dragging it or with Alt+←/→. */
 function RuleTagChip({
@@ -320,7 +288,7 @@ function TagPicker({
 							onPlace={place}
 							onNudge={(step) => nudge(name, step)}
 						>
-							<TagPath name={name} />
+							<TagName name={name} section="rules" className="min-w-0" />
 							{hasSubtags(tags.data ?? [], name) && (
 								<SubtagsButton
 									tag={name}
@@ -387,7 +355,7 @@ function TagPicker({
 								i === active && "bg-muted",
 							)}
 						>
-							<TagPath name={t.name} />
+							<TagName name={t.name} section="pickers" className="min-w-0" />
 							<span className="ml-auto shrink-0 text-muted-foreground text-xs tabular-nums">
 								{t.trackCount.toLocaleString()}
 							</span>

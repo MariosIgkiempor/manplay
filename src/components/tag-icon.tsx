@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { listTags, type Tag, type TagIcon } from "#/lib/api.ts";
+import { isUnknownTag } from "#/lib/smart-rules.ts";
+import { type TagSection, tagHierarchy, useTagDisplays } from "#/lib/tag-display.ts";
 import { iconsByTag, symbolOf } from "#/lib/tag-icons.ts";
-import { tagLeaf } from "#/lib/tag-tree.ts";
+import { TAG_SEP, tagLeaf } from "#/lib/tag-tree.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -29,41 +31,68 @@ export function useTagIcons(): ReadonlyMap<string, TagIcon> {
 const NONE: ReadonlyMap<string, TagIcon> = new Map();
 
 /**
- * A tag where it is named: its icon when it has one, with the name as the hint and for screen
- * readers, else `label` (its last level unless given). A tag's own page shows both instead, and
- * so does a phone, where nothing hovers to read the hint.
+ * A tag where it is named, shown as `section` is set to show tags (`tag-display.ts`): its last
+ * level or its whole path, after its icon when it has one, or the icon alone. The whole path is
+ * the hint, and what a screen reader says. A phone never shows the icon alone, as nothing hovers
+ * there to read the hint. `label` stands for the last level's words when they say more, such as
+ * "House (no subtags)".
  */
 export function TagName({
 	name,
-	label = tagLeaf(name),
+	section,
+	label,
 	className,
 }: {
 	/** The tag's full path. */
 	name: string;
+	section: TagSection;
 	label?: ReactNode;
 	className?: string;
 }) {
 	const icon = useTagIcons().get(name.toLowerCase());
 	const phone = usePhoneLayout();
-	if (icon === undefined) {
-		return <span className={cn("truncate", className)}>{label}</span>;
-	}
-	if (phone) {
+	const chosen = useTagDisplays()[section];
+	if (isUnknownTag(name)) {
 		return (
-			<span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>
-				<TagIconGlyph icon={icon} />
-				<span className="truncate">{label}</span>
+			<span
+				className={cn("min-w-0 truncate text-muted-foreground italic", className)}
+				data-hint="Not a tag on this device"
+			>
+				{label ?? "Unknown tag"}
 			</span>
 		);
 	}
+	const hierarchy = tagHierarchy(name);
+	const display = phone && chosen === "icon" ? "leaf" : chosen;
+	if (icon !== undefined && display === "icon") {
+		return (
+			<span
+				role="img"
+				aria-label={hierarchy}
+				data-hint={hierarchy}
+				className={cn("inline-flex shrink-0 items-center", className)}
+			>
+				<TagIconGlyph icon={icon} />
+			</span>
+		);
+	}
+	const parents = name.split(TAG_SEP).slice(0, -1);
 	return (
 		<span
-			role="img"
-			aria-label={name}
-			data-hint={name}
-			className={cn("inline-flex shrink-0 items-center", className)}
+			data-hint={hierarchy}
+			className={cn("inline-flex min-w-0 items-center gap-1.5", className)}
 		>
-			<TagIconGlyph icon={icon} />
+			{icon !== undefined && <TagIconGlyph icon={icon} />}
+			<span className="truncate">
+				{display === "path" &&
+					parents.map((level, i) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: levels of one path, in order
+						<span key={i} className="text-muted-foreground">
+							{level} ›{" "}
+						</span>
+					))}
+				{label ?? tagLeaf(name)}
+			</span>
 		</span>
 	);
 }

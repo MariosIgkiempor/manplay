@@ -76,7 +76,8 @@ function SubtagRow({
 					params={{ _splat: c.name }}
 					className="rounded-full bg-muted px-2.5 py-1 text-xs hover:bg-muted/70"
 				>
-					{tagLeaf(c.name)} <span className="text-muted-foreground">{c.trackCount}</span>
+					<TagName name={c.name} section="tagPages" />{" "}
+					<span className="text-muted-foreground">{c.trackCount}</span>
 				</Link>
 			))}
 			<span className="ml-auto pl-2">
@@ -92,7 +93,7 @@ function Parents({ names }: { names: readonly string[] }) {
 		<span key={p} className="inline-flex items-center gap-1.5">
 			{i > 0 && <ChevronRight className="size-3.5" />}
 			<Link to="/tags/$" params={{ _splat: p }} className="hover:text-foreground hover:underline">
-				<TagName name={p} />
+				<TagName name={p} section="tagPages" />
 			</Link>
 		</span>
 	));

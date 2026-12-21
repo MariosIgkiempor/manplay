@@ -14,6 +14,7 @@ import { RemoteLibraryLink } from "#/components/remote-library-link.tsx";
 import { Group, Screen } from "#/components/screen.tsx";
 import { ShortcutSettings } from "#/components/shortcut-settings.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
+import { TagDisplaySettings } from "#/components/tag-display-settings.tsx";
 import { TutorialSetting } from "#/components/tutorial-entries.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { useListMotion } from "#/lib/list-motion.ts";
@@ -68,7 +69,12 @@ function SectionBody({ section }: { section: SettingsSection }) {
 		case "lookup":
 			return <LookupSettings />;
 		case "appearance":
-			return <AppearanceSettings />;
+			return (
+				<>
+					<AppearanceSettings />
+					<TagDisplaySettings />
+				</>
+			);
 		case "shortcuts":
 			return <ShortcutSettings />;
 		case "about":

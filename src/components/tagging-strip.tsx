@@ -3,6 +3,7 @@ import { PopoverTrigger } from "@ui-sdk/react/popover";
 import { Check, ChevronLeft, ChevronRight, Headphones, Keyboard, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Caps } from "#/components/key-recorder.tsx";
+import { TagName } from "#/components/tag-icon.tsx";
 import { TagKeyCard, useTagList } from "#/components/tag-key-settings.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { usePlayer } from "#/context/player-context.ts";
@@ -10,7 +11,6 @@ import { type Tag, type Track, trackCues } from "#/lib/api.ts";
 import { nextIndex } from "#/lib/audio-engine.ts";
 import { cuesKey, useTracks } from "#/lib/queries.ts";
 import { chordLabel, chordParts } from "#/lib/shortcuts.ts";
-import { tagLeaf } from "#/lib/tag-tree.ts";
 import {
 	previewPoint,
 	sessionProgress,
@@ -117,7 +117,7 @@ function TagChip({
 					{chord}
 				</kbd>
 			)}
-			{tagLeaf(tag.name)}
+			<TagName name={tag.name} section="tagging" />
 			{on && chord === null && !still && <X className="size-3" />}
 			{on && chord !== null && <Check className="size-3 text-primary" />}
 		</button>
