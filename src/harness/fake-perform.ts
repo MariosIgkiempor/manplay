@@ -1,4 +1,5 @@
 import {
+	AUTOMATIC_OUTPUT,
 	type Beats,
 	CENTRE,
 	type Control,
@@ -6,6 +7,8 @@ import {
 	type DeckId,
 	type DeckSnapshot,
 	type EffectChannel,
+	type OutputChoice,
+	type OutputDevice,
 	PADS,
 	type PerformState,
 	type SongSeconds,
@@ -31,23 +34,52 @@ export interface SimSong {
 	cuePoint: SongSeconds;
 }
 
-/** The hardware the made-up engine says it has. */
+/** The hardware the made-up engine says it has: a controller, and the sound outputs plugged in. */
 export interface SimHardware {
 	controller: string | null;
-	output: PerformState["output"];
+	outputs: readonly OutputDevice[];
 }
 
-/** A controller and its own 4-channel sound card: the headphones are on channels 3 and 4. */
-export const DDJ_400: SimHardware = {
-	controller: "DDJ-400",
-	output: { name: "DDJ-400", headphones: true },
+/** The DDJ-400's own 4-channel sound card: the headphones are on channels 3 and 4. */
+const DDJ_400_CARD: OutputDevice = { name: "DDJ-400", systemDefault: false, headphones: true };
+const SPEAKERS: OutputDevice = {
+	name: "MacBook Pro Speakers",
+	systemDefault: true,
+	headphones: false,
 };
 
+/** A controller and its own sound card, beside the computer's speakers. */
+export const DDJ_400: SimHardware = { controller: "DDJ-400", outputs: [DDJ_400_CARD, SPEAKERS] };
+
 /** A computer with nothing plugged in: its speakers only. */
-export const NOTHING_PLUGGED_IN: SimHardware = {
-	controller: null,
-	output: { name: "MacBook Pro Speakers", headphones: false },
-};
+export const NOTHING_PLUGGED_IN: SimHardware = { controller: null, outputs: [SPEAKERS] };
+
+/** A controller's sound card carries its name, as its MIDI ports do. */
+const CONTROLLERS_CARD = /DDJ-(400|FLX4)/i;
+
+/**
+ * The output a choice plays on among `outputs`, as `OutputChoice::target` in Rust: the chosen one
+ * when it is plugged in, else a controller's card, else the computer's own.
+ */
+export function outputFor(
+	choice: OutputChoice,
+	outputs: readonly OutputDevice[],
+): PerformState["output"] {
+	const chosen =
+		choice.kind === "named" ? outputs.find((output) => output.name === choice.name) : undefined;
+	const playing =
+		chosen ??
+		outputs.find((output) => CONTROLLERS_CARD.test(output.name)) ??
+		outputs.find((output) => output.systemDefault);
+	if (playing === undefined) {
+		return null;
+	}
+	return {
+		name: playing.name,
+		headphones: playing.headphones,
+		unplugged: choice.kind === "named" && chosen === undefined ? choice.name : null,
+	};
+}
 
 /** The tempo slider's range either side of the centre, as the DDJ-400's default ±8%. */
 const TEMPO_RANGE = 0.08;
@@ -338,8 +370,12 @@ export interface PerformSimulator {
 	state: () => PerformState;
 	/** Whether the page has the decks running (`perform_start` until `perform_stop`). */
 	running: () => boolean;
-	start: () => PerformState;
+	start: (output?: OutputChoice) => PerformState;
 	stop: () => void;
+	/** The sound outputs plugged in (`perform_outputs`). */
+	outputs: () => readonly OutputDevice[];
+	/** Plays on what `output` comes to (`perform_set_output`). */
+	setOutput: (output: OutputChoice) => PerformState;
 	apply: (control: Control) => void;
 	load: (deck: DeckId, song: SimSong) => void;
 	/** Moves time on by `seconds`. */
@@ -362,6 +398,7 @@ export function createPerformSimulator(
 		},
 	};
 	let plugged = { ...hardware };
+	let choice: OutputChoice = AUTOMATIC_OUTPUT;
 	let running = false;
 	/** Seconds the engine has run, for the levels' made-up movement. */
 	let clock = 0;
@@ -442,14 +479,23 @@ export function createPerformSimulator(
 		effect: { ...mixer.effect },
 		tracks: [decks[0].song?.trackId ?? null, decks[1].song?.trackId ?? null],
 		controller: plugged.controller,
-		output: plugged.output,
+		output: outputFor(choice, plugged.outputs),
 	});
 
 	return {
 		state,
 		running: () => running,
-		start: () => {
+		start: (output = AUTOMATIC_OUTPUT) => {
 			running = true;
+			choice = output;
+			return state();
+		},
+		outputs: () => plugged.outputs,
+		setOutput: (output) => {
+			if (!running) {
+				throw new Error("Performance mode is not on.");
+			}
+			choice = output;
 			return state();
 		},
 		// Stopped, time stands still; the decks keep their songs and places for the next start.

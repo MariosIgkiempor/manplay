@@ -128,7 +128,8 @@ const READS: [name: string, read: () => Promise<unknown>][] = [
 	["trackCues", () => api.trackCues(1)],
 	["editTrackCues", () => api.editTrackCues(1, [{ kind: "pad", pad: 0, cue: null }])],
 	["listDifferingCues", () => api.listDifferingCues()],
-	["performStart", () => api.performStart()],
+	["performStart", () => api.performStart(api.AUTOMATIC_OUTPUT)],
+	["performOutputs", () => api.performOutputs()],
 ];
 
 const DEFAULT_SELECTION = await api.rekordboxSelection();
@@ -784,7 +785,7 @@ describe("performance mode", () => {
 	it("puts a song kept here on a deck, stopped at its cue point", async () => {
 		const song = await songWhere("here");
 		await api.performLoad("two", song?.id ?? 0);
-		const state = await api.performStart();
+		const state = await api.performStart(api.AUTOMATIC_OUTPUT);
 		expect(state.tracks).toEqual([null, song?.id]);
 		expect(state.decks[1]).toMatchObject({ loaded: true, playing: false });
 	});
@@ -802,10 +803,27 @@ describe("performance mode", () => {
 
 	it("takes the page's controls and refuses one of another shape", async () => {
 		await api.performControl({ kind: "effectToggle" });
-		expect((await api.performStart()).effect.on).toBe(true);
+		expect((await api.performStart(api.AUTOMATIC_OUTPUT)).effect.on).toBe(true);
 		await expect(
 			api.performControl({ kind: "play", deck: "three" } as unknown as Control),
 		).rejects.toThrow();
+	});
+
+	it("lists the outputs and moves the decks to the one chosen", async () => {
+		backend = createFakeBackend("perform-set");
+		const speakers = { kind: "named", name: "MacBook Pro Speakers" } as const;
+		expect((await api.performStart(api.AUTOMATIC_OUTPUT)).output?.name).toBe("DDJ-400");
+		expect((await api.performOutputs()).map((output) => output.name)).toEqual([
+			"DDJ-400",
+			"MacBook Pro Speakers",
+		]);
+		const moved = await api.performSetOutput(speakers);
+		expect(moved.output).toEqual({
+			name: "MacBook Pro Speakers",
+			headphones: false,
+			unplugged: null,
+		});
+		expect(moved.decks.map((deck) => deck.playing)).toEqual([true, true]);
 	});
 
 	it.each<[scenario: Scenario, controller: string | null, playing: boolean]>([
@@ -813,7 +831,7 @@ describe("performance mode", () => {
 		["perform-set", "DDJ-400", true],
 	])("%s opens with controller %s and decks playing: %s", async (scenario, controller, playing) => {
 		backend = createFakeBackend(scenario);
-		const state = await api.performStart();
+		const state = await api.performStart(api.AUTOMATIC_OUTPUT);
 		expect(state.controller).toBe(controller);
 		expect(state.decks.map((deck) => deck.playing)).toEqual([playing, playing]);
 	});

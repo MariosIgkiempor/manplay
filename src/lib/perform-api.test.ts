@@ -16,7 +16,11 @@ const {
 	deckSnapshotSchema,
 	onPerformBrowse,
 	onPerformState,
+	outputChoiceSchema,
+	outputDeviceSchema,
 	padSchema,
+	performOutputs,
+	performSetOutput,
 	performStart,
 	performStateSchema,
 	toControlPosition,
@@ -52,7 +56,7 @@ const STATE = {
 	effect: { on: true, depth: 0.42, beats: 0.5, channel: "two" },
 	tracks: [7, null],
 	controller: "DDJ-400",
-	output: { name: "DDJ-400", headphones: true },
+	output: { name: "DDJ-400", headphones: true, unplugged: null },
 };
 
 describe("controlPositionSchema and toControlPosition", () => {
@@ -167,6 +171,10 @@ describe("performStateSchema", () => {
 	it.each<[name: string, change: Record<string, unknown>]>([
 		["no controller and no output", { controller: null, output: null }],
 		["no songs on the decks", { tracks: [null, null] }],
+		[
+			"a chosen output unplugged",
+			{ output: { name: "MacBook Pro Speakers", headphones: false, unplugged: "DDJ-400" } },
+		],
 	])("takes %s", (_name, change) => {
 		expect(performStateSchema.safeParse({ ...STATE, ...change }).success).toBe(true);
 	});
@@ -177,7 +185,11 @@ describe("performStateSchema", () => {
 		["one song for two decks", { tracks: [7] }],
 		["a mono master", { masterLevel: [0.5] }],
 		["an echo of no length", { effect: { ...STATE.effect, beats: 0 } }],
-		["an output without headphones said", { output: { name: "DDJ-400" } }],
+		["an output without headphones said", { output: { name: "DDJ-400", unplugged: null } }],
+		[
+			"an output without whether one is unplugged",
+			{ output: { name: "DDJ-400", headphones: true } },
+		],
 	])("refuses %s", (_name, change) => {
 		expect(performStateSchema.safeParse({ ...STATE, ...change }).success).toBe(false);
 	});
@@ -189,15 +201,31 @@ describe("the engine's answers and events", () => {
 		listened.mockReset();
 	});
 
-	it("reads how the decks stand when they start", async () => {
+	it("starts on the output chosen and reads how the decks stand", async () => {
 		invoked.mockResolvedValue(STATE);
-		await expect(performStart()).resolves.toEqual(STATE);
-		expect(invoked).toHaveBeenCalledWith("perform_start");
+		await expect(performStart({ kind: "automatic" })).resolves.toEqual(STATE);
+		expect(invoked).toHaveBeenCalledWith("perform_start", { output: { kind: "automatic" } });
 	});
 
 	it("refuses a start answer of another shape", async () => {
 		invoked.mockResolvedValue({ decks: [] });
-		await expect(performStart()).rejects.toThrow();
+		await expect(performStart({ kind: "automatic" })).rejects.toThrow();
+	});
+
+	it("moves to another output and reads how the decks stand", async () => {
+		invoked.mockResolvedValue(STATE);
+		const output = { kind: "named", name: "MacBook Pro Speakers" } as const;
+		await expect(performSetOutput(output)).resolves.toEqual(STATE);
+		expect(invoked).toHaveBeenCalledWith("perform_set_output", { output });
+	});
+
+	it("lists the outputs and refuses a list of another shape", async () => {
+		const devices = [{ name: "DDJ-400", systemDefault: false, headphones: true }];
+		invoked.mockResolvedValue(devices);
+		await expect(performOutputs()).resolves.toEqual(devices);
+		expect(invoked).toHaveBeenCalledWith("perform_outputs");
+		invoked.mockResolvedValue([{ name: "DDJ-400" }]);
+		await expect(performOutputs()).rejects.toThrow();
 	});
 
 	/** Sends `payloads` through the listener `subscribe` registers, returning what reached the handler. */
@@ -232,6 +260,35 @@ describe("the engine's answers and events", () => {
 	});
 });
 
+describe("outputChoiceSchema", () => {
+	it.each([
+		{ kind: "automatic" },
+		{ kind: "named", name: "MacBook Pro Speakers" },
+	])("takes $kind", (choice) => {
+		expect(outputChoiceSchema.parse(choice)).toEqual(choice);
+	});
+
+	it.each<[name: string, choice: unknown]>([
+		["a name without its kind", { name: "DDJ-400" }],
+		["a named output without a name", { kind: "named" }],
+		["an empty name", { kind: "named", name: "" }],
+		["an unknown kind", { kind: "speakers" }],
+		["a bare word", "automatic"],
+	])("refuses %s", (_name, choice) => {
+		expect(outputChoiceSchema.safeParse(choice).success).toBe(false);
+	});
+});
+
+describe("outputDeviceSchema", () => {
+	it.each<[name: string, device: unknown]>([
+		["no default said", { name: "DDJ-400", headphones: true }],
+		["no headphones said", { name: "DDJ-400", systemDefault: false }],
+		["a name of another type", { name: 4, systemDefault: false, headphones: true }],
+	])("refuses %s", (_name, device) => {
+		expect(outputDeviceSchema.safeParse(device).success).toBe(false);
+	});
+});
+
 describe("the files the Rust tests read too", () => {
 	const shared = (name: string): unknown =>
 		JSON.parse(
@@ -240,6 +297,18 @@ describe("the files the Rust tests read too", () => {
 
 	it("takes the state the engine sends", () => {
 		expect(performStateSchema.safeParse(shared("session/perform-state.json")).success).toBe(true);
+	});
+
+	it("sends output choices and takes output lists the engine reads and sends", () => {
+		const wire = shared("wire.json") as { outputs: unknown[]; devices: unknown[] };
+		expect(wire.outputs).toHaveLength(2);
+		for (const output of wire.outputs) {
+			expect(outputChoiceSchema.safeParse(output).error).toBeUndefined();
+		}
+		expect(wire.devices).toHaveLength(2);
+		for (const device of wire.devices) {
+			expect(outputDeviceSchema.safeParse(device).error).toBeUndefined();
+		}
 	});
 
 	it("sends controls and takes browse messages the engine reads", () => {

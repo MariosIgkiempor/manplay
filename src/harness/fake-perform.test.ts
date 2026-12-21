@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+	AUTOMATIC_OUTPUT,
 	type Control,
 	type DeckSnapshot,
+	type OutputChoice,
 	type PerformState,
 	performStateSchema,
 	toControlPosition,
@@ -11,8 +13,10 @@ import {
 	createPerformSimulator,
 	DDJ_400,
 	NOTHING_PLUGGED_IN,
+	outputFor,
 	type PerformSimulator,
 	playingSet,
+	type SimHardware,
 	type SimSong,
 } from "./fake-perform.ts";
 
@@ -62,12 +66,69 @@ describe("its reports", () => {
 		expect(one().position).toBe(SONG.cuePoint);
 	});
 
-	it.each<[name: string, hardware: Partial<PerformState>]>([
-		["a DDJ-400 on its own sound card", DDJ_400],
-		["nothing plugged in", NOTHING_PLUGGED_IN],
-	])("say the hardware: %s", (_name, hardware) => {
-		sim.setHardware(hardware as typeof DDJ_400);
-		expect(sim.state()).toMatchObject(hardware);
+	it.each<[name: string, hardware: SimHardware, said: Partial<PerformState>]>([
+		[
+			"a DDJ-400 on its own sound card",
+			DDJ_400,
+			{
+				controller: "DDJ-400",
+				output: { name: "DDJ-400", headphones: true, unplugged: null },
+			},
+		],
+		[
+			"nothing plugged in",
+			NOTHING_PLUGGED_IN,
+			{
+				controller: null,
+				output: { name: "MacBook Pro Speakers", headphones: false, unplugged: null },
+			},
+		],
+	])("say the hardware: %s", (_name, hardware, said) => {
+		sim.setHardware(hardware);
+		expect(sim.state()).toMatchObject(said);
+	});
+});
+
+describe("the output the decks play on", () => {
+	it.each<
+		[name: string, choice: OutputChoice, hardware: SimHardware, output: PerformState["output"]]
+	>([
+		[
+			"automatic, on the controller's card",
+			AUTOMATIC_OUTPUT,
+			DDJ_400,
+			{ name: "DDJ-400", headphones: true, unplugged: null },
+		],
+		[
+			"automatic, on the computer's without a controller",
+			AUTOMATIC_OUTPUT,
+			NOTHING_PLUGGED_IN,
+			{ name: "MacBook Pro Speakers", headphones: false, unplugged: null },
+		],
+		[
+			"the computer's chosen beside the controller",
+			{ kind: "named", name: "MacBook Pro Speakers" },
+			DDJ_400,
+			{ name: "MacBook Pro Speakers", headphones: false, unplugged: null },
+		],
+		[
+			"a chosen output unplugged, as automatic would",
+			{ kind: "named", name: "DDJ-400" },
+			NOTHING_PLUGGED_IN,
+			{ name: "MacBook Pro Speakers", headphones: false, unplugged: "DDJ-400" },
+		],
+		["nothing at all", AUTOMATIC_OUTPUT, { controller: null, outputs: [] }, null],
+	])("%s", (_name, choice, hardware, output) => {
+		expect(outputFor(choice, hardware.outputs)).toEqual(output);
+	});
+
+	it("moves to the output chosen while running, and refuses before", () => {
+		expect(() => sim.setOutput({ kind: "named", name: "MacBook Pro Speakers" })).toThrow();
+		sim.start();
+		const moved = sim.setOutput({ kind: "named", name: "MacBook Pro Speakers" });
+		expect(moved.output?.name).toBe("MacBook Pro Speakers");
+		expect(moved.decks[0].loaded).toBe(true);
+		expect(sim.start(AUTOMATIC_OUTPUT).output?.name).toBe("DDJ-400");
 	});
 });
 

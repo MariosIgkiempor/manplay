@@ -7,9 +7,12 @@ iPhone's commands answer "Performance mode needs a computer".
 
 - **Engine** (`perform/engine.rs` and the DSP files): takes `Control`s, plays two decks into a
   master and a headphone buffer, and says how it stands in a `Snapshot`.
-- **Sound card** (`perform/output.rs`, `perform/callback.rs`): the controller's own card when it is
-  plugged in, else the computer's. Four channels when the card has them (master on 1-2,
-  headphones on 3-4), else two (master only). The card's thread owns the engine. It takes
+- **Sound card** (`perform/output.rs`, `perform/callback.rs`): where the DJ chose
+  (`OutputChoice`). Automatic is the controller's own card when it is plugged in (an output named
+  "DDJ-400" or "DDJ-FLX4"), else the computer's default. A named output plays when it is plugged
+  in; when it is not, Automatic's pick plays and the page says the chosen one is unplugged
+  (`OutputInfo.unplugged`). Four channels when the card has them (master on 1-2, headphones on
+  3-4), else two (master only, and the page says there is no headphone output). The card's thread owns the engine. It takes
   controls and songs from a bounded line, hands a snapshot over about 30 times a second, and sends
   replaced songs back so they are freed elsewhere. It never allocates, locks or waits.
 - **Controller** (`perform/midi.rs`, `perform/midi/pioneer.rs`, `perform/midi/ports.rs`): the ports
@@ -23,11 +26,21 @@ iPhone's commands answer "Performance mode needs a computer".
   library song is on each deck. When a snapshot shows a hot cue set, moved or cleared, it writes it
   through `libsync::cues::edit`, the same call the grid editor's save makes. It writes nothing
   until a snapshot of that load shows the hot cues the deck was loaded with, so an engine that
-  dropped them cannot clear the library's. When the sound card goes away, the session opens the
-  computer's own card. A new engine is then put back as the old one stood: songs, positions, hot
-  cues, every knob and switch.
-- **Commands** (`perform/commands.rs`): `perform_start`, `perform_stop`, `perform_control`,
-  `perform_load { deck, trackId }`, and the events `perform-state` and `perform-browse`.
+  dropped them cannot clear the library's. The session plays through what the choice comes to:
+  when the DJ chooses another output, when the card goes away, and every 2 s while a better card
+  could come (the chosen one is unplugged, or Automatic is on the computer's), it lists the
+  outputs (about 3 ms on a Mac) and opens the card the choice comes to if that is not the one
+  playing. Each new card has a new engine, put back as the old one stood: songs, positions, hot
+  cues, every knob and switch, and the decks that were playing go on playing. Moving from the
+  DDJ-400 to a MacBook's speakers took about 25 ms, heard as a short gap. A named output that will
+  not open leaves the computer's own playing and is not tried again until the choice changes.
+- **Commands** (`perform/commands.rs`): `perform_start { output }`, `perform_stop`,
+  `perform_control`, `perform_load { deck, trackId }`, `perform_outputs` (the outputs plugged in:
+  name, whether it is the computer's default, whether it has a headphone pair) and
+  `perform_set_output { output }`, and the events `perform-state` and `perform-browse`. The
+  choice comes with `perform_start` so the first card opened is the chosen one. Sent again while
+  running, `perform_start` only moves the decks to what the choice comes to, so it stays
+  idempotent.
 
 ## The page
 
@@ -36,6 +49,12 @@ list. The list is in the address: `/perform` is the whole library, `/perform?lis
 (or `smart:<id>`, `tag:<full name>`) a playlist, smart playlist or tag. While Perform is open, the
 sidebar's playlists, smart playlists and tags open their songs there instead of their own pages
 (`usePerformedList` and `listRow` in `sidebar-row.ts`).
+
+The header names the output the decks play on. Pressing it lists Automatic and the outputs
+plugged in, the computer's default with a laptop and those with a headphone pair with headphones.
+The choice is remembered on this computer in `localStorage` under `manplay.perform.output`
+(`{"kind":"automatic"}` or `{"kind":"named","name":"…"}`; anything else reads as Automatic) and
+sent with every start.
 
 One highlight moves through the lists or the songs (`src/lib/perform-browse.ts`). The browse knob
 and the arrow keys walk the lists in the sidebar's order, the user's dragged order included, and
@@ -82,10 +101,17 @@ It still goes through the cue log, so it shows in that song's History.
     lights (`set_tests.rs`);
   - the sound card's thread;
   - hot cues kept in the library;
-  - the state the page gets.
+  - which output a choice comes to, as a table;
+  - the state the page gets and the output choices and lists, in `session/perform-state.json` and
+    `wire.json`, which `src/lib/perform-api.test.ts` reads too.
 - `cargo test --manifest-path src-tauri/Cargo.toml perform::runtime -- --ignored --test-threads 1`
   uses real virtual MIDI ports and the sound card. Build the example first with
   `cargo build --example fake_ddj400`. These tests:
   - play a quiet tone for about a second;
   - unplug the fake and plug it back in;
-  - run the example's whole script against a session.
+  - run the example's whole script against a session;
+  - move a playing deck to the computer's own output chosen by name, then to one that is not
+    plugged in.
+
+  The three that use the fake controller fail while a real DDJ-400 is plugged in: the session
+  finds the real one's ports first.

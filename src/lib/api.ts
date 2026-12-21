@@ -3965,13 +3965,54 @@ export const performStateSchema = z.object({
 	/** The controller's name, or null when none is plugged in. */
 	controller: z.string().nullable(),
 	/** The sound card the decks play on; null when there is none. */
-	output: z.object({ name: z.string(), headphones: z.boolean() }).nullable(),
+	output: z
+		.object({
+			name: z.string(),
+			headphones: z.boolean(),
+			/** The output the DJ chose when it is not plugged in, so the decks play on this one. */
+			unplugged: z.string().nullable(),
+		})
+		.nullable(),
 });
 export type PerformState = z.infer<typeof performStateSchema>;
 
-/** Starts the decks (again, if they run), and says how they stand. */
-export async function performStart(): Promise<PerformState> {
-	return performStateSchema.parse(await invoke("perform_start"));
+/**
+ * Where the DJ asked the decks to play (`perform::session::OutputChoice`): the controller's sound
+ * card when it is plugged in, else the computer's; or one output by name.
+ */
+export const outputChoiceSchema = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("automatic") }),
+	z.object({ kind: z.literal("named"), name: z.string().min(1) }),
+]);
+export type OutputChoice = z.infer<typeof outputChoiceSchema>;
+export const AUTOMATIC_OUTPUT: OutputChoice = { kind: "automatic" };
+
+/** A sound output plugged in now (`perform::session::OutputDevice`). */
+export const outputDeviceSchema = z.object({
+	name: z.string(),
+	/** The one the computer plays its own sound on. */
+	systemDefault: z.boolean(),
+	/** Whether it has outputs 3 and 4 for the headphones. */
+	headphones: z.boolean(),
+});
+export type OutputDevice = z.infer<typeof outputDeviceSchema>;
+
+/** Starts the decks on the output `output` comes to (moves them there, if they run), and says how they stand. */
+export async function performStart(output: OutputChoice): Promise<PerformState> {
+	return performStateSchema.parse(await invoke("perform_start", { output }));
+}
+
+/** The sound outputs plugged in now. */
+export async function performOutputs(): Promise<OutputDevice[]> {
+	return z.array(outputDeviceSchema).parse(await invoke("perform_outputs"));
+}
+
+/**
+ * Moves the decks, as they stand, to the output `output` comes to; fails with the reason when it
+ * would not open, the computer's own playing then.
+ */
+export async function performSetOutput(output: OutputChoice): Promise<PerformState> {
+	return performStateSchema.parse(await invoke("perform_set_output", { output }));
 }
 
 export async function performStop(): Promise<void> {

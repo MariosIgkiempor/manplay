@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type DeckSnapshot,
 	type LoopRegion,
@@ -14,6 +14,8 @@ import {
 	deckCues,
 	deckForLoad,
 	deckTimeAt,
+	OUTPUT_KEY,
+	storedOutput,
 	tempoPercent,
 } from "#/lib/perform.ts";
 
@@ -57,7 +59,7 @@ function mix({ one = {}, two = {}, crossfader = 0.5 }: Mix = {}): PerformState {
 		effect: { on: false, depth: at(0.5), beats: 1, channel: "master" },
 		tracks: [1, 2],
 		controller: "DDJ-400",
-		output: { name: "DDJ-400", headphones: true },
+		output: { name: "DDJ-400", headphones: true, unplugged: null },
 	};
 }
 
@@ -211,5 +213,45 @@ describe("deckCues", () => {
 		expect(first).toMatchObject({ name: "Drop", color: "#ff0000" });
 		expect(second?.color).not.toBe("");
 		expect(last?.name).toBe("");
+	});
+});
+
+describe("storedOutput", () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	/** This device's storage, holding `stored` under the output's key when it is a string. */
+	function keep(stored: string | null) {
+		vi.stubGlobal("localStorage", {
+			getItem: (key: string) => (key === OUTPUT_KEY ? stored : null),
+		});
+	}
+
+	it.each<[name: string, stored: string | null, choice: unknown]>([
+		["nothing kept", null, { kind: "automatic" }],
+		["automatic", '{"kind":"automatic"}', { kind: "automatic" }],
+		[
+			"an output by name",
+			'{"kind":"named","name":"MacBook Pro Speakers"}',
+			{ kind: "named", name: "MacBook Pro Speakers" },
+		],
+		["a named output without its name", '{"kind":"named"}', { kind: "automatic" }],
+		["an empty name", '{"kind":"named","name":""}', { kind: "automatic" }],
+		["an unknown kind", '{"kind":"speakers"}', { kind: "automatic" }],
+		["a bare name", '"MacBook Pro Speakers"', { kind: "automatic" }],
+		["no JSON at all", "MacBook Pro Speakers", { kind: "automatic" }],
+	])("reads %s", (_name, stored, choice) => {
+		keep(stored);
+		expect(storedOutput()).toEqual(choice);
+	});
+
+	it("is Automatic where storage cannot be read", () => {
+		vi.stubGlobal("localStorage", {
+			getItem: () => {
+				throw new Error("denied");
+			},
+		});
+		expect(storedOutput()).toEqual({ kind: "automatic" });
 	});
 });

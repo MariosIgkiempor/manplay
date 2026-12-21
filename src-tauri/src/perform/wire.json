@@ -137,5 +137,26 @@
 			"kind": "load",
 			"deck": "two"
 		}
+	],
+	"outputs": [
+		{
+			"kind": "automatic"
+		},
+		{
+			"kind": "named",
+			"name": "MacBook Pro Speakers"
+		}
+	],
+	"devices": [
+		{
+			"name": "DDJ-400",
+			"systemDefault": false,
+			"headphones": true
+		},
+		{
+			"name": "MacBook Pro Speakers",
+			"systemDefault": true,
+			"headphones": false
+		}
 	]
 }

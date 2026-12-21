@@ -1,5 +1,6 @@
-//! The sound card the decks play through. The controller's own card when it is plugged in (the
-//! DDJ-400 has four outputs: the master on 1-2, the headphones on 3-4), else the computer's.
+//! The sound card the decks play through: the one the DJ chose, or by default the controller's
+//! own card when it is plugged in (the DDJ-400 has four outputs: the master on 1-2, the
+//! headphones on 3-4), else the computer's.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,7 +10,8 @@ use cpal::{BufferSize, Device, ErrorKind, SampleFormat, StreamConfig, SupportedS
 
 use super::callback::{self, Lines};
 use super::engine::Engine;
-use super::session::OutputInfo;
+use super::midi::Model;
+use super::session::{OutputChoice, OutputDevice, OutputInfo};
 use super::state::Snapshot;
 use crate::error::Error;
 
@@ -20,10 +22,61 @@ const WANTED_FRAMES: u32 = 256;
 const WITH_HEADPHONES: u16 = 4;
 const MASTER_ONLY: u16 = 2;
 
+/// The output a choice comes to with what is plugged in now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    /// The output listed with this name.
+    Named(String),
+    /// The computer's own default output.
+    ComputerDefault,
+}
+
+/// A controller's sound card carries its name, as its MIDI ports do.
+fn is_a_controllers(name: &str) -> bool {
+    Model::of_port(name).is_some()
+}
+
+impl OutputChoice {
+    /// The chosen output when it is plugged in; otherwise, as Automatic, the first controller's
+    /// card, else the computer's own.
+    pub fn target(&self, plugged_in: &[String]) -> Target {
+        if let OutputChoice::Named { name } = self
+            && plugged_in.contains(name)
+        {
+            return Target::Named(name.clone());
+        }
+        plugged_in
+            .iter()
+            .find(|name| is_a_controllers(name))
+            .map_or(Target::ComputerDefault, |name| Target::Named(name.clone()))
+    }
+
+    /// The chosen output's name when it is not plugged in.
+    pub fn unplugged(&self, plugged_in: &[String]) -> Option<String> {
+        match self {
+            OutputChoice::Named { name } if !plugged_in.contains(name) => Some(name.clone()),
+            _ => None,
+        }
+    }
+
+    /// Whether nothing plugged in could do better than `target`: the chosen output itself, or
+    /// for Automatic a controller's card.
+    pub fn settled_on(&self, target: &Target) -> bool {
+        match (self, target) {
+            (OutputChoice::Named { name }, Target::Named(open)) => name == open,
+            (OutputChoice::Automatic, Target::Named(open)) => is_a_controllers(open),
+            (_, Target::ComputerDefault) => false,
+        }
+    }
+}
+
 /// A sound card playing an engine of its own.
 pub struct Output {
     _stream: cpal::Stream,
     pub info: OutputInfo,
+    /// What it was opened for. When that output would not open, the computer's own plays
+    /// instead, and this still says what was asked, so it is not tried again and again.
+    pub target: Target,
     /// Set by the card's error callback when the card went away.
     gone: Arc<AtomicBool>,
 }
@@ -40,30 +93,54 @@ fn name_of(device: &Device) -> String {
         .map_or_else(|_| "Sound output".to_owned(), |d| d.name().to_string())
 }
 
-fn named_like(device: &Device, wanted: &str) -> bool {
-    name_of(device)
-        .to_ascii_uppercase()
-        .contains(&wanted.to_ascii_uppercase())
-}
-
-/// Whether a sound output with this in its name is plugged in.
-pub fn has_device_named(wanted: &str) -> bool {
+fn listed() -> Vec<(String, Device)> {
     cpal::default_host()
         .output_devices()
-        .is_ok_and(|mut devices| devices.any(|device| named_like(&device, wanted)))
+        .map(|devices| devices.map(|device| (name_of(&device), device)).collect())
+        .unwrap_or_default()
 }
 
-/// The output named like `preferred` when there is one, else the computer's own.
-fn pick_device(preferred: Option<&str>) -> Result<Device, Error> {
-    let host = cpal::default_host();
-    if let Some(wanted) = preferred
-        && let Ok(mut devices) = host.output_devices()
-        && let Some(device) = devices.find(|device| named_like(device, wanted))
-    {
-        return Ok(device);
+/// The names of the sound outputs plugged in now.
+pub fn plugged_in() -> Vec<String> {
+    listed().into_iter().map(|(name, _)| name).collect()
+}
+
+/// The sound outputs plugged in now, once each by name, for the page to choose from.
+pub fn devices() -> Vec<OutputDevice> {
+    let system_default = cpal::default_host()
+        .default_output_device()
+        .map(|device| name_of(&device));
+    let mut devices: Vec<OutputDevice> = Vec::new();
+    for (name, device) in listed() {
+        if devices.iter().any(|listed| listed.name == name) {
+            continue;
+        }
+        let headphones =
+            pick_config(&device).is_ok_and(|config| config.channels() >= WITH_HEADPHONES);
+        devices.push(OutputDevice {
+            system_default: system_default.as_ref() == Some(&name),
+            name,
+            headphones,
+        });
     }
-    host.default_output_device()
+    devices
+}
+
+fn computer_default() -> Result<Device, Error> {
+    cpal::default_host()
+        .default_output_device()
         .ok_or_else(|| Error::Msg("This computer has no sound output.".to_owned()))
+}
+
+fn device_for(target: &Target) -> Result<Device, Error> {
+    match target {
+        Target::Named(wanted) => listed()
+            .into_iter()
+            .find(|(name, _)| name == wanted)
+            .map(|(_, device)| device)
+            .ok_or_else(|| Error::Msg(format!("{wanted} is not plugged in."))),
+        Target::ComputerDefault => computer_default(),
+    }
 }
 
 /// Four channels of 32-bit float at the card's own rate when it has them, else two, else what
@@ -94,10 +171,10 @@ fn pick_config(device: &Device) -> Result<SupportedStreamConfig, Error> {
     ))
 }
 
-/// Opens an output (`preferred` by name when it is there) with a new engine of its own. Gives
-/// the session's lines to the engine and how the engine stands before it hears anything.
-pub fn open(preferred: Option<&str>) -> Result<(Output, Lines, Snapshot), Error> {
-    let device = pick_device(preferred)?;
+/// Opens the output `target` names with a new engine of its own. Gives the session's lines to
+/// the engine and how the engine stands before it hears anything.
+pub fn open(target: &Target) -> Result<(Output, Lines, Snapshot), Error> {
+    let device = device_for(target)?;
     let config = pick_config(&device)?;
     let rate = config.sample_rate();
     let channels = config.channels();
@@ -152,8 +229,111 @@ pub fn open(preferred: Option<&str>) -> Result<(Output, Lines, Snapshot), Error>
         info: OutputInfo {
             name: name_of(&device),
             headphones: channels >= WITH_HEADPHONES,
+            unplugged: None,
         },
+        target: target.clone(),
         gone,
     };
     Ok((output, lines, fresh))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn named(name: &str) -> OutputChoice {
+        OutputChoice::Named { name: name.into() }
+    }
+
+    fn plugged(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_choice_comes_to_the_output_plugged_in_now() {
+        let speakers = "MacBook Pro Speakers";
+        let cases = [
+            (
+                "automatic with the controller's card",
+                OutputChoice::Automatic,
+                plugged(&[speakers, "DDJ-400"]),
+                Target::Named("DDJ-400".into()),
+                None,
+            ),
+            (
+                "automatic with a card a system names longer",
+                OutputChoice::Automatic,
+                plugged(&[speakers, "Pioneer DDJ-FLX4 Audio"]),
+                Target::Named("Pioneer DDJ-FLX4 Audio".into()),
+                None,
+            ),
+            (
+                "automatic without a controller",
+                OutputChoice::Automatic,
+                plugged(&[speakers, "Studio Monitors"]),
+                Target::ComputerDefault,
+                None,
+            ),
+            (
+                "the computer chosen with the controller plugged in",
+                named(speakers),
+                plugged(&[speakers, "DDJ-400"]),
+                Target::Named(speakers.into()),
+                None,
+            ),
+            (
+                "a chosen output unplugged, with the controller's card",
+                named("Studio Monitors"),
+                plugged(&[speakers, "DDJ-400"]),
+                Target::Named("DDJ-400".into()),
+                Some("Studio Monitors".to_owned()),
+            ),
+            (
+                "a chosen output unplugged, without a controller",
+                named("Studio Monitors"),
+                plugged(&[speakers]),
+                Target::ComputerDefault,
+                Some("Studio Monitors".to_owned()),
+            ),
+            (
+                "a chosen name only part of a listed one",
+                named("DDJ"),
+                plugged(&[speakers]),
+                Target::ComputerDefault,
+                Some("DDJ".to_owned()),
+            ),
+            (
+                "nothing listed",
+                OutputChoice::Automatic,
+                plugged(&[]),
+                Target::ComputerDefault,
+                None,
+            ),
+        ];
+        for (case, choice, plugged_in, target, unplugged) in cases {
+            assert_eq!(choice.target(&plugged_in), target, "{case}");
+            assert_eq!(choice.unplugged(&plugged_in), unplugged, "{case}");
+        }
+    }
+
+    #[test]
+    fn only_a_choice_waiting_for_a_better_output_is_looked_at_again() {
+        let ddj = Target::Named("DDJ-400".into());
+        let speakers = Target::Named("MacBook Pro Speakers".into());
+        let cases = [
+            (OutputChoice::Automatic, ddj.clone(), true),
+            (OutputChoice::Automatic, speakers.clone(), false),
+            (OutputChoice::Automatic, Target::ComputerDefault, false),
+            (named("MacBook Pro Speakers"), speakers.clone(), true),
+            (named("MacBook Pro Speakers"), ddj, false),
+            (named("Studio Monitors"), Target::ComputerDefault, false),
+        ];
+        for (choice, target, settled) in cases {
+            assert_eq!(
+                choice.settled_on(&target),
+                settled,
+                "{choice:?} on {target:?}"
+            );
+        }
+    }
 }

@@ -8936,6 +8936,8 @@ pub fn run() {
             import_preview,
             import_run,
             perform::commands::perform_start,
+            perform::commands::perform_outputs,
+            perform::commands::perform_set_output,
             perform::commands::perform_stop,
             perform::commands::perform_control,
             perform::commands::perform_load

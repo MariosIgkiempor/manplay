@@ -1,13 +1,18 @@
 import {
+	AUTOMATIC_OUTPUT,
 	type Beats,
 	DECKS,
 	type DeckId,
 	type DeckSnapshot,
+	type OutputChoice,
+	outputChoiceSchema,
 	PADS,
 	type PerformState,
+	performStart,
 	type SongSeconds,
 } from "#/lib/api.ts";
 import { type Cue, defaultColor, START_COLOR } from "#/lib/cues.ts";
+import { loadStoredValue } from "#/lib/use-stored-preference.ts";
 
 /**
  * The performance page's rules that need no screen: which deck may take a song, where a deck's
@@ -21,6 +26,19 @@ export const deckNumber = (deck: DeckId): 1 | 2 => (deck === "one" ? 1 : 2);
 
 /** Where Load lock is remembered on this device. */
 export const LOAD_LOCK_KEY = "manplay.perform.loadLock";
+
+/** Where the output the decks play on is remembered on this device. */
+export const OUTPUT_KEY = "manplay.perform.output";
+
+/** The output chosen on this device; Automatic when none was, or what is kept is not a choice. */
+export function storedOutput(): OutputChoice {
+	return loadStoredValue(OUTPUT_KEY, outputChoiceSchema, AUTOMATIC_OUTPUT);
+}
+
+/** Starts the decks on the output chosen on this device. */
+export function startPerforming(): Promise<PerformState> {
+	return performStart(storedOutput());
+}
 
 /**
  * How near an end a fader counts as at that end: a controller's fader reads 0 or 1 only when it

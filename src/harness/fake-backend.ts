@@ -39,7 +39,7 @@ import type {
 	UsbEdit,
 	UsbExportReport,
 } from "#/lib/api.ts";
-import { controlSchema, deckIdSchema } from "#/lib/api.ts";
+import { controlSchema, deckIdSchema, outputChoiceSchema } from "#/lib/api.ts";
 import type { Cue, CueEdit } from "#/lib/cues.ts";
 import { tagIconSchema } from "#/lib/item-labels.ts";
 import { TAG_SEP, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
@@ -2773,7 +2773,9 @@ function performSong(state: State, trackId: number): SimSong {
 /** The decks and mixer of performance mode, on the made-up engine. */
 function performCommands(state: State, perform: PerformSimulator): Record<string, Command> {
 	return {
-		perform_start: () => perform.start(),
+		perform_start: (args) => perform.start(outputChoiceSchema.parse(args.get("output"))),
+		perform_outputs: () => perform.outputs(),
+		perform_set_output: (args) => perform.setOutput(outputChoiceSchema.parse(args.get("output"))),
 		perform_stop: () => perform.stop(),
 		perform_control: (args) => perform.apply(controlSchema.parse(args.get("control"))),
 		perform_load: (args) => {

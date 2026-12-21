@@ -80,8 +80,9 @@
 		0.0
 	],
 	"output": {
-		"headphones": true,
-		"name": "DDJ-400"
+		"headphones": false,
+		"name": "MacBook Pro Speakers",
+		"unplugged": "Studio Monitors"
 	},
 	"tracks": [
 		42,

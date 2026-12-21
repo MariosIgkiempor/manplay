@@ -1,11 +1,12 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Cable, Headphones, Speaker } from "lucide-react";
+import { Cable, Headphones } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ErrorState, Page } from "#/components/page.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
 import { type Landed, PerformBrowser } from "#/components/perform/browser.tsx";
 import { Deck } from "#/components/perform/deck.tsx";
 import { Mixer } from "#/components/perform/mixer.tsx";
+import { OutputPicker } from "#/components/perform/output-picker.tsx";
 import { Screen } from "#/components/screen.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
 import { usePlayer } from "#/context/player-context.ts";
@@ -18,12 +19,11 @@ import {
 	onPerformState,
 	performControl,
 	performLoad,
-	performStart,
 	performStop,
 	type Track,
 } from "#/lib/api.ts";
 import { describeError } from "#/lib/errors.ts";
-import { canLoad, deckForLoad, deckNumber, LOAD_LOCK_KEY } from "#/lib/perform.ts";
+import { canLoad, deckForLoad, deckNumber, LOAD_LOCK_KEY, startPerforming } from "#/lib/perform.ts";
 import {
 	type BrowseCursor,
 	browse,
@@ -96,7 +96,7 @@ function useEngine(feed: PerformFeed): { ready: boolean; error: unknown } {
 		const release = holdShortcuts(PLAYER_KEYS);
 		let stopped = false;
 		const listening = onPerformState((state) => feed.push(state, performance.now()));
-		inTurn(performStart).then(
+		inTurn(startPerforming).then(
 			(state) => {
 				if (!stopped) {
 					feed.push(state, performance.now());
@@ -325,8 +325,8 @@ function loadError(action: Action<LoadRequest>): string | null {
 }
 
 /**
- * The hardware, only when it needs something done: no controller, or no headphone output to cue
- * on. With both in place it names the sound card the decks play on.
+ * The hardware: the sound card the decks play on, to choose another, and what needs something
+ * done: no controller, or no headphone output to cue on.
  */
 function HardwareStatus({ failure }: { failure: string | null }) {
 	const controller = usePerformValue((s) => s.controller, null);
@@ -344,11 +344,7 @@ function HardwareStatus({ failure }: { failure: string | null }) {
 					<Cable /> Plug in a DDJ-400
 				</span>
 			)}
-			{output !== null && (
-				<span className="flex min-w-0 items-center gap-1.5 [&_svg]:size-3.5">
-					<Speaker /> <span className="truncate">{output}</span>
-				</span>
-			)}
+			<OutputPicker />
 			{output !== null && !headphones && (
 				<span className="flex items-center gap-1.5 text-warning [&_svg]:size-3.5">
 					<Headphones /> No headphone output

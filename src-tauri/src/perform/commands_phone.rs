@@ -13,6 +13,16 @@ pub fn perform_start() -> Result<(), Error> {
 }
 
 #[tauri::command]
+pub fn perform_outputs() -> Result<(), Error> {
+    Err(not_on_this_device())
+}
+
+#[tauri::command]
+pub fn perform_set_output() -> Result<(), Error> {
+    Err(not_on_this_device())
+}
+
+#[tauri::command]
 pub fn perform_stop() -> Result<(), Error> {
     Ok(())
 }

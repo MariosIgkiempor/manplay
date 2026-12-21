@@ -1,7 +1,7 @@
 //! A performance running. One thread of its own owns the sound card and the controller's ports:
 //! it passes songs to the engine, tells the page and the controller's lights how the decks stand
-//! about thirty times a second, keeps hot cues set on a deck in the library, and when the sound
-//! card goes away carries on with the computer's own.
+//! about thirty times a second, keeps hot cues set on a deck in the library, and plays through
+//! the output the DJ chose, moving the decks to another card when that one comes or goes.
 
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, RwLock};
@@ -15,8 +15,8 @@ use super::control::{Action, Browse, Control, Deck};
 use super::engine::Engine;
 use super::library::DeckSongFacts;
 use super::midi::ports::{ActionSink, Change, ControllerLink};
-use super::output::{self, Output};
-use super::session::{HotCueChanges, PerformState, Session};
+use super::output::{self, Output, Target};
+use super::session::{HotCueChanges, OutputChoice, OutputInfo, PerformState, Session};
 use super::song::Song;
 use super::state::Snapshot;
 use crate::error::Error;
@@ -35,14 +35,15 @@ pub trait Surroundings: Send + Sync + 'static {
 const TICK: Duration = Duration::from_millis(5);
 /// How often the page and the lights are told how the decks stand.
 const SHOW_EVERY: Duration = Duration::from_millis(33);
-/// How often a missing sound card is looked for again.
+/// How often a missing sound card, or a better one than the card playing, is looked for again.
 const RETRY_OUTPUT_EVERY: Duration = Duration::from_secs(2);
-/// How long starting waits for the sound card to open.
+/// How long starting, or choosing another output, waits for the sound card to open.
 const START_WAIT: Duration = Duration::from_secs(10);
 /// The rate of the engine the page sees before a sound card is open.
 const RATE_WITHOUT_OUTPUT: u32 = 48_000;
 
 type LoadReply = oneshot::Sender<Result<(), Error>>;
+type OutputReply = mpsc::Sender<Result<PerformState, Error>>;
 
 /// Where controls go: the engine of the sound card playing now, swapped when the card changes.
 #[derive(Clone, Default)]
@@ -70,6 +71,8 @@ impl EngineInbox {
 
 enum ToSession {
     Load(Box<LoadRequest>),
+    /// Plays through what the choice comes to; answers how the decks stand then.
+    Output(OutputChoice, OutputReply),
     Stop,
 }
 
@@ -83,8 +86,19 @@ struct LoadRequest {
 struct Running {
     to_session: mpsc::Sender<ToSession>,
     inbox: EngineInbox,
-    latest: Arc<Mutex<Option<PerformState>>>,
     thread: JoinHandle<()>,
+}
+
+impl Running {
+    fn choose_output(&self, choice: OutputChoice) -> Result<PerformState, Error> {
+        let (reply, answer) = mpsc::channel();
+        self.to_session
+            .send(ToSession::Output(choice, reply))
+            .map_err(|_| not_started())?;
+        answer
+            .recv_timeout(START_WAIT)
+            .map_err(|_| Error::Msg("The sound output did not open in time.".to_owned()))?
+    }
 }
 
 /// The performance, when one is running; one per app.
@@ -94,21 +108,23 @@ pub struct Performance {
 }
 
 impl Performance {
-    /// Opens the sound card and looks for a controller; again while running, says how it
-    /// stands.
-    pub fn start(&self, surroundings: Arc<dyn Surroundings>) -> Result<PerformState, Error> {
+    /// Opens the output `choice` comes to and looks for a controller. Again while running, plays
+    /// through what `choice` comes to and says how the decks stand.
+    pub fn start(
+        &self,
+        surroundings: Arc<dyn Surroundings>,
+        choice: OutputChoice,
+    ) -> Result<PerformState, Error> {
         let mut running = self.running.lock().map_err(|_| Error::Lock)?;
         if let Some(running) = running.as_ref()
             && !running.thread.is_finished()
-            && let Some(state) = running.latest.lock().map_err(|_| Error::Lock)?.clone()
         {
-            return Ok(state);
+            return running.choose_output(choice);
         }
         let (to_session, commands) = mpsc::channel();
         let (ready, started) = mpsc::channel();
         let inbox = EngineInbox::default();
-        let latest = Arc::new(Mutex::new(None));
-        let thread = SessionThread::new(surroundings, inbox.clone(), Arc::clone(&latest));
+        let thread = SessionThread::new(surroundings, inbox.clone(), choice);
         let thread = std::thread::Builder::new()
             .name("perform".to_owned())
             .spawn(move || thread.run(&commands, &ready))?;
@@ -118,10 +134,19 @@ impl Performance {
         *running = Some(Running {
             to_session,
             inbox,
-            latest,
             thread,
         });
         Ok(state)
+    }
+
+    /// Moves the decks to the output `choice` comes to, as they stand, playing or not. Fails
+    /// with the reason when that output would not open; the computer's own plays then.
+    pub fn set_output(&self, choice: OutputChoice) -> Result<PerformState, Error> {
+        let running = self.running.lock().map_err(|_| Error::Lock)?;
+        running
+            .as_ref()
+            .ok_or_else(not_started)?
+            .choose_output(choice)
     }
 
     /// Closes the sound card and lets go of the controller, its lights out.
@@ -174,8 +199,10 @@ struct SessionThread {
     session: Session,
     surroundings: Arc<dyn Surroundings>,
     inbox: EngineInbox,
-    latest: Arc<Mutex<Option<PerformState>>>,
+    choice: OutputChoice,
     output: Option<(Output, Lines)>,
+    /// The chosen output when it was not plugged in, the last time the outputs were listed.
+    unplugged: Option<String>,
     output_tried_at: Instant,
     controller: ControllerLink,
     waiting: Vec<(LoadNumber, LoadReply)>,
@@ -184,11 +211,7 @@ struct SessionThread {
 }
 
 impl SessionThread {
-    fn new(
-        surroundings: Arc<dyn Surroundings>,
-        inbox: EngineInbox,
-        latest: Arc<Mutex<Option<PerformState>>>,
-    ) -> Self {
+    fn new(surroundings: Arc<dyn Surroundings>, inbox: EngineInbox, choice: OutputChoice) -> Self {
         let sink_inbox = inbox.clone();
         let sink_surroundings = Arc::clone(&surroundings);
         let sinks = Box::new(move || -> ActionSink {
@@ -204,8 +227,9 @@ impl SessionThread {
             session: Session::default(),
             surroundings,
             inbox,
-            latest,
+            choice,
             output: None,
+            unplugged: None,
             output_tried_at: now,
             controller: ControllerLink::new(sinks),
             waiting: Vec::new(),
@@ -216,28 +240,32 @@ impl SessionThread {
 
     fn run(mut self, commands: &Receiver<ToSession>, ready: &mpsc::Sender<PerformState>) {
         self.controller.poll(Instant::now());
-        let preferred = self.controller.model().map(super::midi::Model::name);
-        self.open_output(preferred);
+        let _ = self.follow_choice();
         let _ = ready.send(self.state());
         loop {
             match commands.recv_timeout(TICK) {
                 Ok(ToSession::Load(request)) => self.load(*request),
+                Ok(ToSession::Output(choice, reply)) => {
+                    self.choice = choice;
+                    let opened = self.follow_choice();
+                    self.show();
+                    let _ = reply.send(opened.map(|()| self.state()));
+                }
                 Ok(ToSession::Stop) | Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => {}
             }
             let now = Instant::now();
             self.take_from_engine();
-            if let Some(change) = self.controller.poll(now) {
-                self.controller_changed(change);
-            }
-            let output_gone = self
-                .output
-                .as_ref()
-                .is_none_or(|(output, _)| output.is_gone());
-            if output_gone && now.duration_since(self.output_tried_at) >= RETRY_OUTPUT_EVERY {
-                // The controller's card when it is still there, else the computer's own.
-                let preferred = self.controller.model().map(super::midi::Model::name);
-                self.open_output(preferred);
+            // A controller's card usually comes with its MIDI ports: look for it at once.
+            let controller_came = matches!(self.controller.poll(now), Some(Change::Connected(_)));
+            let unsettled = self.output.as_ref().is_none_or(|(output, _)| {
+                output.is_gone() || !self.choice.settled_on(&output.target)
+            });
+            if unsettled
+                && (controller_came
+                    || now.duration_since(self.output_tried_at) >= RETRY_OUTPUT_EVERY)
+            {
+                let _ = self.follow_choice();
             }
             if now.duration_since(self.shown_at) >= SHOW_EVERY {
                 self.shown_at = now;
@@ -256,16 +284,15 @@ impl SessionThread {
         self.session.state(
             &self.snapshot,
             self.controller.model().map(|model| model.name().to_owned()),
-            self.output.as_ref().map(|(output, _)| output.info.clone()),
+            self.output.as_ref().map(|(output, _)| OutputInfo {
+                unplugged: self.unplugged.clone(),
+                ..output.info.clone()
+            }),
         )
     }
 
     fn show(&mut self) {
-        let state = self.state();
-        self.surroundings.show(&state);
-        if let Ok(mut latest) = self.latest.lock() {
-            *latest = Some(state);
-        }
+        self.surroundings.show(&self.state());
         self.controller.show(&self.snapshot);
     }
 
@@ -327,40 +354,58 @@ impl SessionThread {
         }
     }
 
-    fn controller_changed(&mut self, change: Change) {
-        let Change::Connected(model) = change else {
-            return;
-        };
-        let on_its_card = self.output.as_ref().is_some_and(|(output, _)| {
-            output.info.name.to_ascii_uppercase().contains(model.name())
-        });
-        if !on_its_card && output::has_device_named(model.name()) {
-            self.open_output(Some(model.name()));
+    /// Lists the outputs plugged in and plays through what the choice comes to, when that is not
+    /// the card playing or the card went away. Fails when that output would not open.
+    fn follow_choice(&mut self) -> Result<(), Error> {
+        self.output_tried_at = Instant::now();
+        let plugged_in = output::plugged_in();
+        self.unplugged = self.choice.unplugged(&plugged_in);
+        let target = self.choice.target(&plugged_in);
+        let playing = self
+            .output
+            .as_ref()
+            .is_some_and(|(output, _)| !output.is_gone() && output.target == target);
+        if playing {
+            return Ok(());
         }
+        self.open_output(&target)
     }
 
-    /// Plays through a new card, the decks and mixer put back as they stood.
-    fn open_output(&mut self, preferred: Option<&str>) {
-        self.output_tried_at = Instant::now();
+    /// Plays through a new card, the decks and mixer put back as they stood. When a named
+    /// output would not open, the computer's own plays and the reason is given back.
+    fn open_output(&mut self, target: &Target) -> Result<(), Error> {
+        // The latest snapshot, so the songs go back where they are now.
+        self.take_from_engine();
         self.inbox.set(None);
         self.output = None;
-        match output::open(preferred) {
-            Ok((output, lines, fresh)) => {
-                for command in self.session.restore(&fresh) {
-                    if lines.to_engine.try_send(command).is_err() {
-                        log::warn!("a control was lost putting the decks back");
-                    }
-                }
-                // Loads on the old card come back as part of the decks put back.
-                for (_, reply) in self.waiting.drain(..) {
-                    let _ = reply.send(Ok(()));
-                }
-                log::info!("playing through {}", output.info.name);
-                self.inbox.set(Some(lines.to_engine.clone()));
-                self.output = Some((output, lines));
+        let (opened, refused) = match output::open(target) {
+            Ok(opened) => (opened, None),
+            Err(refused) if *target != Target::ComputerDefault => {
+                log::warn!("{target:?} would not open: {refused}");
+                let (mut output, lines, fresh) = output::open(&Target::ComputerDefault)
+                    .inspect_err(|e| log::warn!("no sound output: {e}"))?;
+                output.target = target.clone();
+                ((output, lines, fresh), Some(refused))
             }
-            Err(e) => log::warn!("no sound output: {e}"),
+            Err(refused) => {
+                log::warn!("no sound output: {refused}");
+                return Err(refused);
+            }
+        };
+        let (output, lines, fresh) = opened;
+        for command in self.session.restore(&fresh) {
+            if lines.to_engine.try_send(command).is_err() {
+                log::warn!("a control was lost putting the decks back");
+            }
         }
+        // Loads on the old card come back as part of the decks put back.
+        for (_, reply) in self.waiting.drain(..) {
+            let _ = reply.send(Ok(()));
+        }
+        log::info!("playing through {}", output.info.name);
+        self.inbox.set(Some(lines.to_engine.clone()));
+        self.output = Some((output, lines));
+        refused.map_or(Ok(()), Err)
     }
 }
 
@@ -488,7 +533,9 @@ mod tests {
         let mut fake = PluggedIn::new();
         let recorded = Arc::new(Recorded::default());
         let performance = Performance::default();
-        let started = performance.start(recorded.clone()).expect("started");
+        let started = performance
+            .start(recorded.clone(), OutputChoice::Automatic)
+            .expect("started");
         assert_eq!(started.controller.as_deref(), Some("DDJ-400"));
         let output = started.output.expect("a sound output");
         println!(
@@ -562,7 +609,9 @@ mod tests {
     fn a_controller_unplugged_and_plugged_back_in_is_found_again() {
         let recorded = Arc::new(Recorded::default());
         let performance = Performance::default();
-        let started = performance.start(recorded.clone()).expect("started");
+        let started = performance
+            .start(recorded.clone(), OutputChoice::Automatic)
+            .expect("started");
         assert_eq!(started.controller, None, "nothing plugged in yet");
 
         let mut fake = PluggedIn::new();
@@ -584,6 +633,81 @@ mod tests {
         assert!(fake.listen(Duration::from_secs(3)), "greeted again");
         assert!(fake.hands.was_told(0x90, 0x0B), "every light set again");
         assert_eq!(recorded.last_state().controller.as_deref(), Some("DDJ-400"));
+        performance.stop().expect("stopped");
+    }
+
+    /// Plays a quiet tone, moves it to the computer's own output chosen by name and on to one
+    /// that is not plugged in, and checks the deck plays on through each move. Run as the tests
+    /// above.
+    #[test]
+    #[ignore = "opens the sound card"]
+    fn a_playing_deck_moves_to_the_output_chosen() {
+        let computers = output::devices()
+            .into_iter()
+            .find(|device| device.system_default)
+            .expect("the computer's own output")
+            .name;
+        let recorded = Arc::new(Recorded::default());
+        let performance = Performance::default();
+        performance
+            .start(recorded.clone(), OutputChoice::Automatic)
+            .expect("started");
+        let facts = DeckSongFacts {
+            track_id: 1,
+            audio_print: None,
+            start: 0.0,
+            hot_cues: Default::default(),
+            grid: None,
+        };
+        performance
+            .load(Deck::One, quiet_tone(5), facts)
+            .expect("sent")
+            .blocking_recv()
+            .expect("answered")
+            .expect("loaded");
+        performance
+            .control(Control::Play { deck: Deck::One })
+            .expect("played");
+        std::thread::sleep(Duration::from_millis(500));
+        let before = recorded.last_state().snapshot.decks[0].position;
+
+        let listing = Instant::now();
+        let plugged_in = output::plugged_in();
+        println!("listed {plugged_in:?} in {:?}", listing.elapsed());
+        let moving = Instant::now();
+        let moved = performance
+            .set_output(OutputChoice::Named {
+                name: computers.clone(),
+            })
+            .expect("moved");
+        let output = moved.output.expect("an output");
+        println!(
+            "moved to {} (headphones: {}) in {:?}",
+            output.name,
+            output.headphones,
+            moving.elapsed()
+        );
+        assert_eq!(output.name, computers);
+        assert_eq!(output.unplugged, None);
+        std::thread::sleep(Duration::from_millis(500));
+        let after = recorded.last_state().snapshot.decks[0];
+        assert!(after.playing, "still playing after the move");
+        assert!(
+            after.position > before + 0.3,
+            "{before} then {}",
+            after.position
+        );
+        assert_eq!(recorded.last_state().tracks, [Some(1), None]);
+
+        let fell_back = performance
+            .set_output(OutputChoice::Named {
+                name: "Not plugged in".into(),
+            })
+            .expect("fell back");
+        let output = fell_back.output.expect("an output");
+        assert_eq!(output.unplugged.as_deref(), Some("Not plugged in"));
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(recorded.last_state().snapshot.decks[0].playing);
         performance.stop().expect("stopped");
     }
 
@@ -622,7 +746,9 @@ mod tests {
 
         let recorded = Arc::new(Recorded::default());
         let performance = Performance::default();
-        performance.start(recorded.clone()).expect("started");
+        performance
+            .start(recorded.clone(), OutputChoice::Automatic)
+            .expect("started");
         let mut fake = std::process::Command::new(&example)
             .spawn()
             .expect("the example runs");

@@ -133,6 +133,7 @@ fn the_page_is_told_the_snapshot_with_its_songs_controller_and_output() {
         Some(OutputInfo {
             name: "DDJ-400".into(),
             headphones: true,
+            unplugged: None,
         }),
     );
     let json = serde_json::to_value(&state).expect("json");
@@ -158,7 +159,7 @@ fn the_page_is_told_the_snapshot_with_its_songs_controller_and_output() {
     assert_eq!(json["controller"], "DDJ-400");
     assert_eq!(
         json["output"],
-        serde_json::json!({"name": "DDJ-400", "headphones": true})
+        serde_json::json!({"name": "DDJ-400", "headphones": true, "unplugged": null})
     );
     let deck = json["decks"][0].as_object().expect("a deck");
     for key in [
@@ -347,12 +348,71 @@ fn the_state_sent_to_the_page_is_the_one_its_schema_is_tested_on() {
         &Engine::new(RATE).snapshot(),
         Some("DDJ-400".into()),
         Some(OutputInfo {
-            name: "DDJ-400".into(),
-            headphones: true,
+            name: "MacBook Pro Speakers".into(),
+            headphones: false,
+            unplugged: Some("Studio Monitors".into()),
         }),
     );
     let sent = serde_json::to_value(&state).expect("json");
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("perform-state.json")).expect("the fixture is json");
     assert_eq!(sent, fixture, "now sent:\n{sent:#}");
+}
+
+/// The output choices the page sends and the outputs it lists, in the file the page's schema
+/// tests read too (`src/lib/perform-api.test.ts`).
+#[test]
+fn the_output_choices_and_devices_are_the_ones_the_page_is_tested_on() {
+    #[derive(serde::Deserialize)]
+    struct Wire {
+        outputs: Vec<serde_json::Value>,
+        devices: serde_json::Value,
+    }
+    let wire: Wire = serde_json::from_str(include_str!("../wire.json")).expect("reads");
+    let read: Vec<OutputChoice> = wire
+        .outputs
+        .iter()
+        .map(|sent| serde_json::from_value(sent.clone()).expect("an output choice"))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            OutputChoice::Automatic,
+            OutputChoice::Named {
+                name: "MacBook Pro Speakers".into()
+            },
+        ]
+    );
+    for (choice, sent) in read.iter().zip(&wire.outputs) {
+        assert_eq!(serde_json::to_value(choice).ok().as_ref(), Some(sent));
+    }
+    let devices = [
+        OutputDevice {
+            name: "DDJ-400".into(),
+            system_default: false,
+            headphones: true,
+        },
+        OutputDevice {
+            name: "MacBook Pro Speakers".into(),
+            system_default: true,
+            headphones: false,
+        },
+    ];
+    assert_eq!(serde_json::to_value(devices).ok(), Some(wire.devices));
+}
+
+#[test]
+fn an_output_choice_of_another_shape_is_refused() {
+    let refused = [
+        r#"{"kind":"named"}"#,
+        r#"{"kind":"named","name":3}"#,
+        r#"{"kind":"speakers"}"#,
+        r#""automatic""#,
+    ];
+    for json in refused {
+        assert!(
+            serde_json::from_str::<OutputChoice>(json).is_err(),
+            "{json}"
+        );
+    }
 }

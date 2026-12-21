@@ -1,6 +1,8 @@
 //! The performance page's commands and events.
 //!
-//! - `perform_start` opens the sound card and looks for a controller; `perform_stop` closes them.
+//! - `perform_start { output }` opens the sound card the choice comes to and looks for a
+//!   controller; `perform_stop` closes them. `perform_outputs` lists the sound outputs plugged
+//!   in, and `perform_set_output { output }` moves the decks to another while they play.
 //! - `perform_control` is the page's own knobs and buttons; `perform_load` puts a library song
 //!   on a deck and answers when the deck has it.
 //! - `perform-state` tells the page how the decks stand about thirty times a second, and
@@ -14,8 +16,9 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::control::{Browse, Control, Deck};
 use super::library::{self, TrackId};
+use super::output;
 use super::runtime::{Performance, Surroundings};
-use super::session::{HotCueChanges, PerformState};
+use super::session::{HotCueChanges, OutputChoice, OutputDevice, PerformState};
 use super::song::Song;
 use crate::error::Error;
 
@@ -63,13 +66,32 @@ fn performance(app: &AppHandle) -> tauri::State<'_, Performance> {
     app.state::<Performance>()
 }
 
+/// Starts the decks on the output `output` comes to. The choice comes with the start so the
+/// first card opened is the chosen one; again while running, it only moves the decks there.
 #[tauri::command]
-pub async fn perform_start(app: AppHandle) -> Result<PerformState, Error> {
+pub async fn perform_start(app: AppHandle, output: OutputChoice) -> Result<PerformState, Error> {
     tauri::async_runtime::spawn_blocking(move || {
-        performance(&app).start(Arc::new(App(app.clone())))
+        performance(&app).start(Arc::new(App(app.clone())), output)
     })
     .await
     .map_err(|e| Error::Msg(format!("performance mode did not start: {e}")))?
+}
+
+#[tauri::command]
+pub async fn perform_outputs() -> Result<Vec<OutputDevice>, Error> {
+    tauri::async_runtime::spawn_blocking(output::devices)
+        .await
+        .map_err(|e| Error::Msg(format!("the sound outputs were not listed: {e}")))
+}
+
+#[tauri::command]
+pub async fn perform_set_output(
+    app: AppHandle,
+    output: OutputChoice,
+) -> Result<PerformState, Error> {
+    tauri::async_runtime::spawn_blocking(move || performance(&app).set_output(output))
+        .await
+        .map_err(|e| Error::Msg(format!("the sound output did not change: {e}")))?
 }
 
 #[tauri::command]

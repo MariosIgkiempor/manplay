@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::callback::{LoadNumber, Published, ToEngine};
 use super::control::{Band, Control, Deck, Pad, Seconds};
@@ -19,6 +19,31 @@ use crate::libsync::cues::PadCue;
 #[serde(rename_all = "camelCase")]
 pub struct OutputInfo {
     pub name: String,
+    /// Whether it has outputs 3 and 4 for the headphones.
+    pub headphones: bool,
+    /// The output the DJ chose when it is not plugged in, so the decks play on this one instead.
+    pub unplugged: Option<String>,
+}
+
+/// Where the DJ asked the decks to play. The page remembers it on this computer and sends it with
+/// `perform_start` and `perform_set_output`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum OutputChoice {
+    /// The controller's sound card when it is plugged in, else the computer's.
+    #[default]
+    Automatic,
+    /// The sound output with this name.
+    Named { name: String },
+}
+
+/// A sound output plugged in now, as the page lists it to choose from (`perform_outputs`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutputDevice {
+    pub name: String,
+    /// The one the computer plays its own sound on.
+    pub system_default: bool,
     /// Whether it has outputs 3 and 4 for the headphones.
     pub headphones: bool,
 }
