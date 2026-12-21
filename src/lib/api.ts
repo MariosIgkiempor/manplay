@@ -3819,6 +3819,22 @@ export async function usbExportPreview(
 	return usbDiffSchema.parse(await invoke("usb_export_preview", { mount, selection }));
 }
 
+const wordTagSchema = z.object({
+	id: z.number().int(),
+	/** Its full path. */
+	path: z.string(),
+	/** The exported lists whose names show it, in the order they are exported. */
+	usedBy: z.array(exportOriginSchema),
+});
+
+/** A tag exported in words though emoji are on in exported names: it has no icon. */
+export type WordTag = z.infer<typeof wordTagSchema>;
+
+/** The tags the choice's exported names show in words though emoji are on; none while they are off. */
+export async function exportWordTags(selection: ExportSelection): Promise<WordTag[]> {
+	return z.array(wordTagSchema).parse(await invoke("export_word_tags", { selection }));
+}
+
 const exportListSchema = z.object({
 	origin: exportOriginSchema,
 	/** The name it is exported under. */

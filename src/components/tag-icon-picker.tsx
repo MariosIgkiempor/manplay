@@ -34,15 +34,31 @@ export function TagIconPicker({ tag }: { tag: IconTag | null }) {
 	if (tag === null) {
 		return null;
 	}
+	return <TagIconButton tag={tag} open={open} onOpenChange={setOpen} />;
+}
+
+/** A tag's icon, or a mark to add one: pressing it grows the card of emoji to choose from. */
+export function TagIconButton({
+	tag,
+	open,
+	onOpenChange,
+	className,
+}: {
+	tag: IconTag;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	className?: string;
+}) {
 	const current = tag.icon;
 	return (
-		<Popover open={open} onOpenChange={setOpen}>
+		<Popover open={open} onOpenChange={onOpenChange}>
 			<PopoverTrigger
 				aria-label={current ? `Change the icon of ${tag.name}` : `Give ${tag.name} an icon`}
 				data-hint={current ? "Change icon" : "Add an icon, shown in place of the name"}
 				className={cn(
 					"flex size-7 shrink-0 items-center justify-center rounded-md text-lg outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 aria-expanded:bg-muted [&_svg]:size-[18px]",
 					current === null && "text-muted-foreground/45 hover:text-foreground",
+					className,
 				)}
 			>
 				{current ? <TagIconGlyph icon={current} /> : <SmilePlus />}
@@ -53,7 +69,7 @@ export function TagIconPicker({ tag }: { tag: IconTag | null }) {
 				className="w-max space-y-3 p-3"
 				onKeyDown={(e) => e.stopPropagation()}
 			>
-				<TagIconChoices tag={tag} onSaved={() => setOpen(false)} />
+				<TagIconChoices tag={tag} onSaved={() => onOpenChange(false)} />
 			</GrowPopup>
 		</Popover>
 	);

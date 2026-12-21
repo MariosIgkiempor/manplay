@@ -39,11 +39,12 @@ import type {
 	TrackAnalysis,
 	UsbEdit,
 	UsbExportReport,
+	WordTag,
 } from "#/lib/api.ts";
 import type { Cue, CueEdit } from "#/lib/cues.ts";
 import { filterByRules, matchRules } from "#/lib/filter-rules.ts";
 import { tagIconSchema } from "#/lib/item-labels.ts";
-import { nameParts, nameText } from "#/lib/smart-name.ts";
+import { nameParts, nameText, namingIcons } from "#/lib/smart-name.ts";
 import { TAG_SEP, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { CHAPTER_IDS, type ChapterId } from "#/lib/tutorial.ts";
 import {
@@ -146,7 +147,7 @@ export type Scenario =
 	| "newer-library"
 	| "tutorial"
 	| UsbScenario;
-type UsbScenario = "usb-first" | "usb-changes" | "usb-tight" | "usb-gemini";
+type UsbScenario = "usb-first" | "usb-changes" | "usb-tight" | "usb-gemini" | "usb-emoji";
 
 /**
  * `tutorial`: a first launch with the made-up library's songs waiting in Downloads. Importing,
@@ -163,6 +164,7 @@ export const SCENARIOS: readonly Scenario[] = [
 	"usb-changes",
 	"usb-tight",
 	"usb-gemini",
+	"usb-emoji",
 ];
 
 /** The scenarios with a library, sources and destinations from the start. */
@@ -174,6 +176,7 @@ const SET_UP: ReadonlySet<Scenario> = new Set([
 	"usb-changes",
 	"usb-tight",
 	"usb-gemini",
+	"usb-emoji",
 ]);
 
 /** How many times `large` repeats the library. */
@@ -487,7 +490,7 @@ function createState(scenario: Scenario, tutorialStart: ChapterId, on: FakeDevic
 		...library,
 		...pluggedIn(scenario, library),
 		nameTemplates: [],
-		exportEmoji: false,
+		exportEmoji: scenario === "usb-emoji",
 		settings: new Map(),
 		services: new Map(),
 		discogsToken: false,
@@ -2402,6 +2405,7 @@ function exportCommands(state: State): Record<string, Command> {
 			const chosen = selectionArg(args);
 			return usbDiffOf(state.stick, chosenForUsb(state, chosen), chosen, state.tracks);
 		},
+		export_word_tags: (args) => wordTagsOf(state, selectionArg(args)),
 		usb_eject: (args) => {
 			state.ejectedDrives.add(text(args.get("mount")));
 			return null;
@@ -2484,6 +2488,51 @@ function chosenForUsb(state: State, selection: ExportSelection): FakeExportList[
 	);
 }
 
+/**
+ * The tags the chosen lists' names show in words though emoji are on, as `labels::word_tags`
+ * finds them; parent levels the made-up library has no tag for are left out.
+ */
+function wordTagsOf(state: State, selection: ExportSelection): WordTag[] {
+	if (!state.exportEmoji) {
+		return [];
+	}
+	const byPath = new Map(state.tags.map((tag) => [tag.name.toLowerCase(), tag]));
+	const out = new Map<number, WordTag>();
+	for (const { origin } of chosenForUsb(state, selection)) {
+		for (const path of namedTags(state, origin)) {
+			const tag = byPath.get(path.toLowerCase());
+			if (tag === undefined || tag.icon !== null) {
+				continue;
+			}
+			const word = out.get(tag.id) ?? { id: tag.id, path: tag.name, usedBy: [] };
+			if (!word.usedBy.some((used) => JSON.stringify(used) === JSON.stringify(origin))) {
+				word.usedBy.push(origin);
+			}
+			out.set(tag.id, word);
+		}
+	}
+	return [...out.values()];
+}
+
+/** The tags a list's exported name is made of: each level of a tag's path, a smart name's tags. */
+function namedTags(state: State, origin: LibraryOrigin): string[] {
+	if (origin.kind === "tag") {
+		const tag = state.tags.find((candidate) => candidate.name === origin.name);
+		if (tag?.exportName) {
+			return [];
+		}
+		const levels = origin.name.split(TAG_SEP);
+		return levels.map((_, depth) => levels.slice(0, depth + 1).join(TAG_SEP));
+	}
+	const smart = state.smart.find(
+		(candidate) => origin.kind === "smart" && candidate.id === origin.id,
+	);
+	if (smart === undefined || smart.exportName !== null || !namingIcons(smart.naming)) {
+		return [];
+	}
+	return withMadeName(state, smart).nameParts.flatMap((part) => ("tag" in part ? [part.tag] : []));
+}
+
 /** The drive each scenario plugs in, and what was last exported to it. */
 function pluggedIn(
 	scenario: Scenario,
@@ -2499,6 +2548,8 @@ function pluggedIn(
 		...(scenario === "usb-gemini" && {
 			usbOutputs: { ...DEFAULT_SELECTION.usbOutputs, gemini: true },
 		}),
+		// Vocal has an emoji, Genre › House none.
+		...(scenario === "usb-emoji" && { tags: ["Genre/House", "Vocal"] }),
 	};
 	return {
 		stick: scenario === "usb-tight" ? { ...used, freeBytes: 48_000_000 } : used,

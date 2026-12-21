@@ -20,6 +20,7 @@ use crate::libsync::apply::{Kind, SMARTS, TAGS};
 use crate::libsync::ops::{F_EXPORT_NAME, F_ICON, F_NAMING, F_ONE_OF};
 use crate::libsync::state;
 use crate::smart_name::{NamePart, Naming};
+use crate::usb_export::Origin;
 
 const EMOJI_MAX_CHARS: usize = 16;
 const EXPORT_NAME_MAX_CHARS: usize = 200;
@@ -435,19 +436,10 @@ impl ExportNames {
 
     /// A tag's playlist: its path with every level in words, `Genre › House`.
     pub fn tag(&self, export_name: Option<&ExportName>, path: &str) -> String {
-        if let Some(n) = export_name {
-            return n.as_str().to_owned();
-        }
-        let mut levels = Vec::new();
-        let mut at = String::new();
-        for level in path.split('/') {
-            if !at.is_empty() {
-                at.push('/');
-            }
-            at.push_str(level);
-            levels.push(self.tag_words(&at, level).to_owned());
-        }
-        levels.join(" › ")
+        export_name.map_or_else(
+            || self.written(&tag_pieces(path)),
+            |n| n.as_str().to_owned(),
+        )
     }
 
     /// A smart playlist: its name as text, with the emoji of its tags in place of their words when
@@ -457,21 +449,136 @@ impl ExportNames {
         export_name: Option<&ExportName>,
         playlist: &crate::smart::SmartPlaylist,
     ) -> String {
-        if let Some(n) = export_name {
-            return n.as_str().to_owned();
-        }
-        if !playlist.naming.icons() {
-            return playlist.name.clone();
-        }
-        playlist
-            .name_parts
+        export_name.map_or_else(
+            || self.written(&smart_pieces(playlist)),
+            |n| n.as_str().to_owned(),
+        )
+    }
+
+    fn written(&self, pieces: &[NamePiece<'_>]) -> String {
+        pieces
             .iter()
-            .map(|p| match p {
-                NamePart::Tag { tag, label } => self.tag_words(tag, label),
-                NamePart::Text { text } => text.as_str(),
+            .map(|piece| match piece {
+                NamePiece::Tag { path, words } => self.tag_words(path, words),
+                NamePiece::Text(text) => *text,
             })
             .collect()
     }
+}
+
+/// A piece of an exported name made from tags: a tag, by path, in `words` or as its emoji; or
+/// text between them.
+enum NamePiece<'a> {
+    Tag { path: String, words: &'a str },
+    Text(&'a str),
+}
+
+/// A tag playlist's name: every level of its path, each a tag of its own, `Genre › House`.
+fn tag_pieces(path: &str) -> Vec<NamePiece<'_>> {
+    let mut pieces = Vec::new();
+    let mut at = String::new();
+    for level in path.split('/') {
+        if !at.is_empty() {
+            at.push('/');
+            pieces.push(NamePiece::Text(" › "));
+        }
+        at.push_str(level);
+        pieces.push(NamePiece::Tag {
+            path: at.clone(),
+            words: level,
+        });
+    }
+    pieces
+}
+
+/// A smart playlist's name: its tags are pieces only while its name shows their icons.
+fn smart_pieces(playlist: &crate::smart::SmartPlaylist) -> Vec<NamePiece<'_>> {
+    if !playlist.naming.icons() {
+        return vec![NamePiece::Text(&playlist.name)];
+    }
+    playlist
+        .name_parts
+        .iter()
+        .map(|part| match part {
+            NamePart::Tag { tag, label } => NamePiece::Tag {
+                path: tag.clone(),
+                words: label,
+            },
+            NamePart::Text { text } => NamePiece::Text(text),
+        })
+        .collect()
+}
+
+/// A tag that goes into exported names in words, though emoji are on in exported names, because
+/// it has no icon; and the lists whose names show it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WordTag {
+    pub id: i64,
+    /// Its full path.
+    pub path: String,
+    /// In the order they are exported.
+    pub used_by: Vec<Origin>,
+}
+
+/// The tags without an icon in the exported names of these lists, as [`ExportNames`] names them
+/// with emoji on: a list with an export name of its own names no tags, and neither does a smart
+/// playlist whose name does not show icons.
+pub fn word_tags(conn: &Connection, lists: &[Origin]) -> Result<Vec<WordTag>, Error> {
+    struct TagRow {
+        id: i64,
+        path: String,
+        icon: Option<TagIcon>,
+        export_name: Option<ExportName>,
+    }
+    let tags: std::collections::HashMap<String, TagRow> = conn
+        .prepare("SELECT id, name, icon, export_name FROM tags")?
+        .query_map([], |r| {
+            let path: String = r.get(1)?;
+            Ok((
+                path.to_lowercase(),
+                TagRow {
+                    id: r.get(0)?,
+                    icon: TagIcon::from_column(r.get::<_, Option<String>>(2)?.as_deref()),
+                    export_name: ExportName::from_column(r.get(3)?),
+                    path,
+                },
+            ))
+        })?
+        .collect::<Result<_, _>>()?;
+    let smart = crate::db::smart_playlists(conn)?;
+    let mut out: Vec<WordTag> = Vec::new();
+    for list in lists {
+        let pieces = match list {
+            Origin::Tag { name } => match tags.get(&name.to_lowercase()) {
+                Some(tag) if tag.export_name.is_none() => tag_pieces(name),
+                _ => continue,
+            },
+            Origin::Smart { id } => match smart.iter().find(|p| p.id == *id) {
+                Some(p) if crate::db::smart_export_name(conn, *id)?.is_none() => smart_pieces(p),
+                _ => continue,
+            },
+            Origin::Playlist { .. } | Origin::Drive { .. } => continue,
+        };
+        for piece in pieces {
+            let NamePiece::Tag { path, .. } = piece else {
+                continue;
+            };
+            let Some(tag) = tags.get(&path.to_lowercase()).filter(|t| t.icon.is_none()) else {
+                continue;
+            };
+            match out.iter_mut().find(|w| w.id == tag.id) {
+                Some(word) if word.used_by.contains(list) => {}
+                Some(word) => word.used_by.push(list.clone()),
+                None => out.push(WordTag {
+                    id: tag.id,
+                    path: tag.path.clone(),
+                    used_by: vec![list.clone()],
+                }),
+            }
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -560,10 +667,7 @@ mod tests {
             serde_json::from_str(include_str!("../../src/lib/symbol-emoji-cases.json"))
                 .expect("symbol-emoji-cases.json");
         for (name, _) in SYMBOL_EMOJI {
-            assert!(
-                cases.iter().any(|c| c.symbol == name),
-                "{name} has no case"
-            );
+            assert!(cases.iter().any(|c| c.symbol == name), "{name} has no case");
         }
         for case in cases {
             let kept = serde_json::json!({ "kind": "symbol", "symbol": case.symbol });
@@ -637,6 +741,135 @@ mod tests {
             let names = ExportNames::load(&conn).expect("names");
             assert_eq!(names.smart(export_name, &smart(icons)), smart_name);
             assert_eq!(names.tag(export_name, "Genre/House"), tag_name);
+        }
+    }
+
+    #[test]
+    fn the_tags_listed_for_an_emoji_are_those_names_show_in_words() {
+        let mut conn = crate::db::open(std::path::Path::new(":memory:")).expect("open");
+        for tag in [
+            "Genre/House",
+            "Energy/Peak",
+            "Vocal",
+            "Mood/Dark",
+            "Sets/Friday",
+        ] {
+            crate::db::create_tag(&mut conn, tag, None).expect("tag");
+        }
+        let id = |path: &str| -> i64 {
+            conn.query_row("SELECT id FROM tags WHERE name = ?1", params![path], |r| {
+                r.get(0)
+            })
+            .expect("id")
+        };
+        let house = TagIcon(Emoji::try_from("🏠".to_owned()).expect("emoji"));
+        set_tag_icon(&conn, id("Genre/House"), Some(&house)).expect("icon");
+        // Kept by an older build: a symbol it drew, and one this build never had.
+        conn.execute(
+            r#"UPDATE tags SET icon = '{"kind":"symbol","symbol":"mic"}' WHERE name = 'Vocal'"#,
+            [],
+        )
+        .expect("mic");
+        conn.execute(
+            r#"UPDATE tags SET icon = '{"kind":"symbol","symbol":"sparkles"}' WHERE name = 'Mood/Dark'"#,
+            [],
+        )
+        .expect("sparkles");
+        let friday = ExportName::try_from("FRI".to_owned()).expect("name");
+        set_export_name(&conn, "tag", id("Sets/Friday"), Some(&friday)).expect("export name");
+        let smart = |tags: &[&str], icons: bool| -> i64 {
+            crate::db::save_smart_playlist(
+                &conn,
+                &crate::smart::SmartSave {
+                    id: 0,
+                    name: String::new(),
+                    rules: crate::smart::Rules::tagged(crate::smart::Of::All, tags),
+                    naming: Naming::Generated { icons },
+                },
+            )
+            .expect("save")
+            .id
+        };
+        let with_icons = smart(&["Genre/House", "Energy/Peak", "Vocal"], true);
+        let without_icons = smart(&["Energy/Peak"], false);
+        let named = smart(&["Mood/Dark"], true);
+        let dark = ExportName::try_from("Dark set".to_owned()).expect("name");
+        set_export_name(&conn, "smart_playlist", named, Some(&dark)).expect("export name");
+
+        let tag = |name: &str| Origin::Tag {
+            name: name.to_owned(),
+        };
+        let smart = |id: i64| Origin::Smart { id };
+        let cases = [
+            (
+                "a tag with an icon under one without",
+                vec![tag("Genre/House")],
+                vec![("Genre", vec![tag("Genre/House")])],
+            ),
+            (
+                "every level of a tag in words",
+                vec![tag("Energy/Peak")],
+                vec![
+                    ("Energy", vec![tag("Energy/Peak")]),
+                    ("Energy/Peak", vec![tag("Energy/Peak")]),
+                ],
+            ),
+            (
+                "a symbol this build never had",
+                vec![tag("Mood/Dark")],
+                vec![
+                    ("Mood", vec![tag("Mood/Dark")]),
+                    ("Mood/Dark", vec![tag("Mood/Dark")]),
+                ],
+            ),
+            (
+                "a tag exported by a name of its own",
+                vec![tag("Sets/Friday")],
+                vec![],
+            ),
+            (
+                "the tags of a name that shows icons",
+                vec![smart(with_icons)],
+                vec![("Energy/Peak", vec![smart(with_icons)])],
+            ),
+            (
+                "a name that shows no icons",
+                vec![smart(without_icons)],
+                vec![],
+            ),
+            (
+                "a smart playlist with an export name",
+                vec![smart(named)],
+                vec![],
+            ),
+            (
+                "a library playlist",
+                vec![Origin::Playlist { id: 1 }],
+                vec![],
+            ),
+            (
+                "each tag once, with every list that shows it",
+                vec![tag("Energy/Peak"), smart(with_icons), smart(without_icons)],
+                vec![
+                    ("Energy", vec![tag("Energy/Peak")]),
+                    ("Energy/Peak", vec![tag("Energy/Peak"), smart(with_icons)]),
+                ],
+            ),
+        ];
+        for (what, lists, want) in cases {
+            let got: Vec<(String, Vec<Origin>)> = word_tags(&conn, &lists)
+                .expect("word tags")
+                .into_iter()
+                .map(|w| {
+                    assert_eq!(w.id, id(&w.path), "{what}");
+                    (w.path, w.used_by)
+                })
+                .collect();
+            let want: Vec<(String, Vec<Origin>)> = want
+                .into_iter()
+                .map(|(path, used_by)| (path.to_owned(), used_by))
+                .collect();
+            assert_eq!(got, want, "{what}");
         }
     }
 }

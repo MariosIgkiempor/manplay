@@ -16,6 +16,7 @@ import { EffectList } from "#/components/ui/explainer.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
 import { ExportSteps, ExportSummary } from "#/components/usb-export-run.tsx";
 import { UsbFormatChips } from "#/components/usb-format-chips.tsx";
+import { WordTags } from "#/components/word-tags.tsx";
 import type { ExportSelection, SongRef, UsbDiff, UsbDrive, UsbMode } from "#/lib/api.ts";
 import { copyLine, exportQuestion, exportSpace } from "#/lib/export-question.ts";
 import {
@@ -179,6 +180,7 @@ function Chooser({
 				)}
 			</div>
 			<Problems x={x} failed={failed} />
+			<WordTags tags={x.wordTags} lists={sources.lists} />
 			{phone ? (
 				list
 			) : (

@@ -3713,6 +3713,38 @@ async fn usb_export_preview(
     .map_err(|e| Error::Msg(e.to_string()))?
 }
 
+/// The tags the chosen lists' exported names show in words though the library's "Emoji icons in
+/// exported names" is on, because they have no icon; none while it is off. Asked beside an
+/// export's preview, so the person can give them one first.
+#[tauri::command]
+async fn export_word_tags(
+    app: AppHandle,
+    selection: db::ExportSelection,
+) -> Result<Vec<labels::WordTag>, Error> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let conn = state.db.lock().map_err(|_| Error::Lock)?;
+        word_tags_of(&conn, &selection)
+    })
+    .await
+    .map_err(|e| Error::Msg(e.to_string()))?
+}
+
+fn word_tags_of(
+    conn: &Connection,
+    selection: &db::ExportSelection,
+) -> Result<Vec<labels::WordTag>, Error> {
+    if !libsync::settings::export_emoji(conn)? {
+        return Ok(Vec::new());
+    }
+    // The lists the export writes, so an empty one, left out, names no tags.
+    let lists: Vec<usb_export::Origin> = usb_playlists(conn, &[], selection)?
+        .into_iter()
+        .map(|p| p.origin)
+        .collect();
+    labels::word_tags(conn, &lists)
+}
+
 /// A playlist, tag or smart playlist an export can take, and how much is in it.
 #[derive(serde::Serialize, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -8881,6 +8913,7 @@ pub fn run() {
             smart_playlist_delete,
             smart_playlist_preview,
             usb_export_preview,
+            export_word_tags,
             export_lists,
             export_list_songs,
             rekordbox_set_selection,
@@ -9679,6 +9712,31 @@ mod tests {
         let back = db::playlist_tracks(&f.conn, pl).expect("pl");
         assert_eq!(back.len(), 1);
         assert_eq!(back[0].tags, vec!["keep".to_owned()]);
+    }
+
+    #[test]
+    fn tags_in_words_are_listed_only_with_emoji_on_and_only_for_lists_that_are_exported() {
+        let mut f = Fixture::new("wordtags");
+        f.apply(&f.scan_of(&["1"], 0));
+        let id = db::list(&f.conn).expect("list")[0].id;
+        db::tag_tracks(&mut f.conn, "Genre/House", &[id]).expect("tag");
+        db::create_tag(&mut f.conn, "Mood/Dark", None).expect("empty tag");
+        let selection = db::ExportSelection {
+            tags: vec!["Genre/House".to_owned(), "Mood/Dark".to_owned()],
+            ..db::ExportSelection::default()
+        };
+        let listed = |conn: &Connection, on: bool| -> Vec<String> {
+            libsync::settings::set(conn, &libsync::settings::LibrarySetting::ExportEmoji(on))
+                .expect("setting");
+            word_tags_of(conn, &selection)
+                .expect("word tags")
+                .into_iter()
+                .map(|w| w.path)
+                .collect()
+        };
+        assert_eq!(listed(&f.conn, false), Vec::<String>::new());
+        // Mood/Dark has no songs, so it is not exported and names nothing.
+        assert_eq!(listed(&f.conn, true), ["Genre", "Genre/House"]);
     }
 
     fn tag_counts(conn: &rusqlite::Connection) -> Vec<(String, i64)> {

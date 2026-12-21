@@ -25,6 +25,7 @@ const GEAR_SOURCES: ReadonlySet<string> = new Set([
 	"components/smart-playlist-view.tsx",
 	// Names as they are written to drives and rekordbox.
 	"components/name-settings.tsx",
+	"components/word-tags.tsx",
 	"lib/use-export-emoji.ts",
 	// The player's own history, card and tutorial name the drive or rekordbox beside the word.
 	"lib/detail-views.ts",
