@@ -14,6 +14,8 @@ const GEAR_SOURCES: ReadonlySet<string> = new Set([
 	"components/rekordbox-source.tsx",
 	"components/rekordbox-view.tsx",
 	"components/sidebar-gear.tsx",
+	// The sidebar's section that holds DJ gear, beside Import.
+	"components/sidebar.tsx",
 	"components/usb-drives.tsx",
 	"components/usb-export.tsx",
 	"components/usb-export-run.tsx",

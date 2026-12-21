@@ -42,7 +42,7 @@ import {
 	GROW_OPENER_ATTRIBUTE,
 } from "#/lib/grow-card.ts";
 import { LEAVE_MOTION, popMotion, reducedMotion } from "#/lib/motion.ts";
-import { DECK_COLUMNS, SCREEN_FRAME } from "#/lib/page-layout.ts";
+import { DECK_COLUMNS, FRAME_CORNERS, SCREEN_FRAME } from "#/lib/page-layout.ts";
 import { NOW_PLAYING_ATTRIBUTE } from "#/lib/playing-picker.ts";
 import { useTrackCues, useTracks } from "#/lib/queries.ts";
 import { typeScale } from "#/lib/type-scale.ts";
@@ -302,6 +302,28 @@ function usePlayerPresence(open: boolean, bar: RefObject<HTMLElement | null>): b
 }
 
 /**
+ * What opens over the player while a song is loaded: the tagging strip and the grid editor. They
+ * sit under the pages, beside the sidebar, which keeps its whole height.
+ */
+export function PlayerDeck() {
+	const current = useCurrentTrack();
+	const waveform = useWaveformShown();
+	if (!current) {
+		return null;
+	}
+	return (
+		<div {...{ [PANE_ATTRIBUTE]: "player" }} className="shrink-0 pr-2 pb-2 empty:hidden">
+			<TaggingStrip />
+			{waveform && (
+				<div className={cn(FRAME_CORNERS, "overflow-hidden")}>
+					<DeckEditor track={current} />
+				</div>
+			)}
+		</div>
+	);
+}
+
+/**
  * The player, below the pages. It slides up when a song starts and away when the queue runs out;
  * pausing keeps it. The song column lines up with the sidebar. The deck beside it is a frame under
  * the page's: the buttons on the left, the song's waveform with its hot cues, then BPM, key, time
@@ -336,8 +358,6 @@ export function PlayerBar() {
 					!(open || leaving) && "hidden",
 				)}
 			>
-				<TaggingStrip />
-				{shown && waveform && <DeckEditor track={shown} />}
 				{/* Under the big waveform the bar is a strip: the deck above already takes the room. */}
 				<div className={cn(DECK_COLUMNS, "items-center", waveform ? "h-12" : "h-16")}>
 					<div className="min-w-0 pr-4 pl-3">
@@ -347,12 +367,7 @@ export function PlayerBar() {
 					{/* The transport, the song's timeline (its waveform once analysed) and the readouts, */}
 					{/* on a frame that lines up with the page's frame above it. */}
 					<div className="h-full min-w-0 pr-2 pb-2">
-						<div
-							className={cn(
-								SCREEN_FRAME,
-								"flex h-full min-w-0 items-center gap-3.5 rounded-xl px-3",
-							)}
-						>
+						<div className={cn(SCREEN_FRAME, "flex h-full min-w-0 items-center gap-3.5 px-3")}>
 							<Transport mainCue={mainCue} waveform={waveform} onWaveform={setWaveformShown} />
 							<SeekBar analysis={analysis} cues={cues} />
 							{shown && <TempoKey track={shown} />}

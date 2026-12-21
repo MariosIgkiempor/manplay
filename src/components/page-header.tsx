@@ -16,6 +16,7 @@ import { groupAlbums } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
 import { askExportName, type ExportNameProp, exportNameMenuLabel } from "#/lib/export-name.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
+import { HEADER_START } from "#/lib/page-layout.ts";
 import { openPhoneMenu, type SheetEntry } from "#/lib/phone-menu.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { parseTagLeaf } from "#/lib/tag-tree.ts";
@@ -397,7 +398,8 @@ function SleeveHeader({
 	return (
 		<header
 			className={cn(
-				"relative shrink-0 pt-3.5 pr-2 pl-4 max-sm:px-4 max-sm:pt-4 sm:-mx-bezel sm:pl-5",
+				"relative shrink-0 pt-3.5 pr-2 pl-4 max-sm:px-4 max-sm:pt-4 sm:-mx-bezel",
+				HEADER_START,
 				// What a search suggests hangs over the well.
 				"has-[[data-search-open]]:z-20",
 				!row && !shows(below) && "pb-3.5",

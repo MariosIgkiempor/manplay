@@ -126,7 +126,7 @@ function TimelineExpand({ children }: { children: ReactNode }) {
 function TimelineToggle({ show, hide }: { show: string; hide: string }) {
 	const { open, toggle } = useExpand();
 	return (
-		<Button variant="ghost" size="xs" aria-expanded={open} onClick={toggle}>
+		<Button variant="ghost" size="xs" className="-ml-2" aria-expanded={open} onClick={toggle}>
 			{open ? hide : show}
 		</Button>
 	);

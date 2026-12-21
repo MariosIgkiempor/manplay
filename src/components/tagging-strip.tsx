@@ -207,7 +207,7 @@ function TaggingBar({
 	const prevHint = useShortcutHint("taggingPrev", "Back a song");
 	return (
 		<div
-			className="fold-in flex min-h-11 items-center gap-x-3 border-b border-hairline px-3 max-sm:flex-wrap max-sm:justify-between"
+			className="fold-in flex min-h-11 items-center gap-x-3 px-3 max-sm:border-b max-sm:border-hairline max-sm:flex-wrap max-sm:justify-between"
 			{...tourTarget("tagging-strip")}
 		>
 			<span className="flex shrink-0 items-center gap-2 text-sm">
