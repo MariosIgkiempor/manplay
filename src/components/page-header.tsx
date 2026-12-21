@@ -61,12 +61,15 @@ export function Cover({
 /** The title, swapping for a text field while it is being renamed. */
 function Title({
 	title,
+	display = title,
 	editing,
 	initial,
 	onSubmit,
 	onCancel,
 }: {
 	title: string;
+	/** What the heading shows, when more than its words. */
+	display?: ReactNode;
 	editing: boolean;
 	initial: string;
 	onSubmit: (value: string) => void;
@@ -81,7 +84,7 @@ function Title({
 	if (!editing) {
 		return (
 			<h1 className={cn("truncate", typeScale.screenTitle)} data-hint={title}>
-				{title}
+				{display}
 			</h1>
 		);
 	}
@@ -513,6 +516,11 @@ interface CollectionProps {
 	/** What it is, as a question about it names it. */
 	what: "playlist" | "smart playlist" | "tag";
 	title: string;
+	/**
+	 * What the heading shows, when more than its words: a smart playlist's name with its tags'
+	 * icons, pressed to choose how it is named.
+	 */
+	display?: ReactNode;
 	/** Text the rename field starts with; defaults to the title. */
 	renameFrom?: string;
 	meta: ReactNode;
@@ -542,6 +550,7 @@ export function CollectionHeader({
 	what,
 	kind,
 	title,
+	display,
 	renameFrom,
 	meta,
 	tracks,
@@ -563,6 +572,16 @@ export function CollectionHeader({
 	const editExportName = () =>
 		phone && exportName ? askExportName(exportName) : setEditingExport(true);
 	usePageEdit(exportName?.item ?? null, "export-name", editExportName);
+	const startRename = () =>
+		phone
+			? askName({
+					title: `Rename ${what}`,
+					initial: renameFrom ?? title,
+					parse: what === "tag" ? parseTagLeaf : nonBlankName,
+					onName: onRename,
+				})
+			: setEditing(true);
+	usePageEdit(exportName?.item ?? null, "rename", startRename);
 	// The record in the corner wears the first album's cover as its label.
 	const cover = useMemo(() => groupAlbums(tracks)[0]?.coverTrackId, [tracks]);
 	return (
@@ -572,6 +591,7 @@ export function CollectionHeader({
 			title={
 				<Title
 					title={title}
+					display={display}
 					editing={editing}
 					initial={renameFrom ?? title}
 					onSubmit={(name) => {
@@ -626,15 +646,7 @@ export function CollectionHeader({
 								{
 									label: "Rename",
 									icon: <Pencil />,
-									onSelect: () =>
-										phone
-											? askName({
-													title: `Rename ${what}`,
-													initial: renameFrom ?? title,
-													parse: what === "tag" ? parseTagLeaf : nonBlankName,
-													onName: onRename,
-												})
-											: setEditing(true),
+									onSelect: startRename,
 									disabled: editing,
 								},
 								exportName !== undefined && {

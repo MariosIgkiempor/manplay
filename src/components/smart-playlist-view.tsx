@@ -16,6 +16,7 @@ import { usePhoneSmartMenu } from "#/components/phone/phone-playlists.tsx";
 import { PhoneRules } from "#/components/phone/phone-rules.tsx";
 import { Group, Screen } from "#/components/screen.tsx";
 import { usePageSharing } from "#/components/sharing-control.tsx";
+import { SmartName, SmartNaming, useLiveName } from "#/components/smart-naming.tsx";
 import { SmartRulesEditor } from "#/components/smart-playlists.tsx";
 import { SongList } from "#/components/song-list.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
@@ -27,8 +28,9 @@ import { duration } from "#/lib/format.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useSetExportName, useTracks } from "#/lib/queries.ts";
+import { namingIcons } from "#/lib/smart-name.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
-import { SMART_KEY, useSmartPreview } from "#/lib/use-smart.ts";
+import { SMART_KEY, useNameTemplates, useSmartPreview } from "#/lib/use-smart.ts";
 import { shareableSmart } from "#/lib/use-smart-playlist-menu.tsx";
 import { cn } from "#/lib/utils.ts";
 
@@ -48,6 +50,10 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 	const [confirming, setConfirming] = useState(false);
 	const jellyfinMenu = useJellyfinMenu({ kind: "smart", id: playlist.id });
 	const exportName = useSetExportName("smart_playlist", playlist.id);
+	// The rules being edited, which the name follows before they are saved.
+	const [editedRules, setEditedRules] = useState(playlist.rules);
+	const templates = useNameTemplates().data ?? [];
+	const liveName = useLiveName(playlist, editedRules, templates);
 
 	const sayFailed = useSayFailed();
 	const rename = useMutation({
@@ -78,7 +84,13 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 				<CollectionHeader
 					what="smart playlist"
 					sort={<HeaderSongSort songs={songs.length} sort={sort} />}
-					title={playlist.name}
+					title={liveName.text}
+					display={
+						<SmartNaming playlist={playlist} rules={editedRules}>
+							<SmartName parts={liveName.parts} icons={namingIcons(playlist.naming)} />
+						</SmartNaming>
+					}
+					renameFrom={playlist.name}
 					meta={
 						tracks.data &&
 						preview.data && (
@@ -117,7 +129,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 				) : (
 					<Group title="Rules">
 						<div className={cn(PAGE_SIDES, "py-4")}>
-							<SmartRulesEditor playlist={playlist} />
+							<SmartRulesEditor playlist={playlist} onRulesChange={setEditedRules} />
 						</div>
 					</Group>
 				)}

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { ItemKind } from "#/lib/api.ts";
 
 /** What can be asked of an item's page: to start editing this part of it. */
-export type PageEdit = "icon" | "export-name" | "rules";
+export type PageEdit = "icon" | "export-name" | "rules" | "rename";
 
 /** The item a page shows. */
 export interface PageItem {

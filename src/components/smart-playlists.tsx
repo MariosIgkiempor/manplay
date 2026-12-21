@@ -177,9 +177,20 @@ function tagsAdded(before: SmartRules, after: SmartRules): boolean {
  * A smart playlist's rules, saved as they change. Until the playlist is renamed by hand its name
  * follows its tag rows, so "instrumental" + "House" names itself.
  */
-export function SmartRulesEditor({ playlist }: { playlist: SmartListing }) {
+export function SmartRulesEditor({
+	playlist,
+	onRulesChange,
+}: {
+	playlist: SmartListing;
+	/** The rules as they are being edited, before they are saved: the page's name follows them. */
+	onRulesChange?: (rules: SmartRules) => void;
+}) {
 	const queryClient = useQueryClient();
-	const [rules, setRules] = useState(playlist.rules);
+	const [rules, setEdited] = useState(playlist.rules);
+	const setRules = (next: SmartRules) => {
+		setEdited(next);
+		onRulesChange?.(next);
+	};
 	const refresh = useRefreshItems();
 	/** Rules that would put a local tag in a shared playlist, waiting for the user's choice. */
 	const [asking, setAsking] = useState<{ next: SmartRules; tags: LocalTagUse[] } | null>(null);

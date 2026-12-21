@@ -2,6 +2,9 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useNavigate } from "@tanstack/react-router";
 import { useSayFailed } from "#/context/undo-context.ts";
 import {
+	type Naming,
+	nameTemplates,
+	type SmartListing,
 	type SmartRules,
 	saveSmartPlaylist,
 	smartPlaylistPreview,
@@ -25,6 +28,27 @@ export const SMART_KEY = ["smart-playlists"];
 
 export function useSmartPlaylists() {
 	return useQuery({ queryKey: SMART_KEY, queryFn: smartPlaylists });
+}
+
+export const NAME_TEMPLATES_KEY = ["name-templates"];
+
+/** The library's name templates, their slots' tags by path. */
+export function useNameTemplates() {
+	return useQuery({ queryKey: NAME_TEMPLATES_KEY, queryFn: nameTemplates });
+}
+
+/** Changes how a smart playlist is named; its name follows at once. */
+export function useSetNaming(playlist: SmartListing) {
+	const queryClient = useQueryClient();
+	const sayFailed = useSayFailed();
+	return useMutation({
+		mutationFn: (naming: Naming) => saveSmartPlaylist({ ...playlist, naming }),
+		onError: sayFailed("Could not change how the smart playlist is named"),
+		onSuccess: (stored) =>
+			queryClient.setQueryData<SmartListing[]>(SMART_KEY, (old) =>
+				(old ?? []).map((p) => (p.id === stored.id ? { ...p, ...stored } : p)),
+			),
+	});
 }
 
 /**
