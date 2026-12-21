@@ -15,6 +15,9 @@ on:
 permissions:
   contents: write
 
+# No Rust cache: a tag reads only caches saved on itself or on main, so a cache one release saves
+# is never read by the next.
+
 jobs:
   release:
     strategy:
@@ -47,10 +50,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          key: ${{ matrix.target }}
       - name: Set app version from tag
         shell: bash
         run: |
@@ -159,10 +158,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          key: aarch64-apple-ios
       # The Xcode project is committed (src-tauri/gen/apple). XcodeGen stays for the case where
       # the build regenerates it from project.yml.
       - run: brew install xcodegen
