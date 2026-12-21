@@ -62,7 +62,7 @@ jobs:
             while IFS= read -r file; do
               case "$file" in
                 "") ;;
-                .github/workflows/ci.yml) rust=true; frontend=true ;;
+                .github/workflows/ci.yml | justfile) rust=true; frontend=true ;;
                 src-tauri/* | scripts/fetch-ffmpeg.mjs) rust=true ;;
                 docs/* | *.md) ;;
                 *) frontend=true ;;
@@ -91,26 +91,33 @@ jobs:
         if: steps.changed.outputs.rust == 'true'
         with:
           workspaces: src-tauri
+      # Every check below is a recipe in the justfile, the same one `just check` runs on a
+      # developer's machine before a push.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
       # Also fetches the bundled ffmpeg (postinstall), which the Tauri build expects.
       - run: bun install --frozen-lockfile
-      - run: bun run verify
+      - run: just frontend
         if: steps.changed.outputs.frontend == 'true'
       # The Tauri build embeds the built frontend, so the Rust checks need it too.
-      - run: bun run build
-      - run: cargo fmt --check --all --manifest-path src-tauri/Cargo.toml
+      - run: just build
+      - run: just fmt
         if: steps.changed.outputs.rust == 'true'
-      - run: cargo clippy --manifest-path src-tauri/Cargo.toml
+      - run: just clippy
         if: steps.changed.outputs.rust == 'true'
-      # Only that the iPhone app's Rust and Swift compile; nothing runs on a phone here.
-      - name: Check the iOS build
+      # On one system only, to keep the other two short. The dependency checks read Cargo.lock
+      # for every platform without building anything; the doc comments of code only macOS or
+      # Windows builds go unchecked.
+      - run: just doc
+        if: runner.os == 'Linux' && steps.changed.outputs.rust == 'true'
+      - uses: taiki-e/install-action@v2
+        if: runner.os == 'Linux' && steps.changed.outputs.rust == 'true'
+        with:
+          tool: cargo-deny,cargo-machete
+      - run: just deps
+        if: runner.os == 'Linux' && steps.changed.outputs.rust == 'true'
+      - run: just ios
         if: runner.os == 'macOS' && steps.changed.outputs.rust == 'true'
-        # The oldest iOS the app runs on (tauri.ios.conf.json). Without it the Swift code is built
-        # for iOS 13, which lacks the pickers it uses.
-        env:
-          IPHONEOS_DEPLOYMENT_TARGET: "16.0"
-        run: |
-          rustup target add aarch64-apple-ios-sim
-          cargo check --lib --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios-sim
-      # Every test is in the library; the binary and the doc tests hold none.
-      - run: cargo test --lib --manifest-path src-tauri/Cargo.toml
+      - run: just test
         if: steps.changed.outputs.rust == 'true'

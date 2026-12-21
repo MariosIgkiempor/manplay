@@ -81,12 +81,13 @@ bun run tauri dev        # run the app
 bun run verify           # typecheck + biome + vitest
 bun run setup-worktree   # in a new git worktree: clone the main checkout's Rust build, then install
 bun run ios:sim          # build dubpl8 for the iOS Simulator, install it and open it
-cargo fmt --check --all --manifest-path src-tauri/Cargo.toml
-cargo clippy --manifest-path src-tauri/Cargo.toml
-cargo test   --manifest-path src-tauri/Cargo.toml
+just check               # every check CI runs; `just --list` names each one (fmt, clippy, test, ...)
 ```
 
-CI runs all of these on macOS, Windows and Linux. Run them before calling work done.
+CI runs the recipes in the `justfile` on macOS, Windows and Linux, so `just check` here is what
+CI will say. Run it before pushing or opening a pull request, and before calling work done; after
+a failure, rerun only the recipe that failed (`just clippy`). It needs `just` (`brew install just`)
+and, for `just deps`, `just tools` once.
 
 ## Seeing the UI
 
@@ -116,8 +117,10 @@ events, adding a command to the fake backend. The backend is fake, so anything i
 - **Ask about back-compat.** Before changing stored data or a format another build reads (the
   database, settings, files on destinations or drives), ask the user whether data and builds from
   older versions should keep working, and do what they choose. Never assume either way.
-- **Rust:** `unwrap` is denied and clippy pedantic warns. Return `Result<_, Error>`
-  (`error.rs`). Don't add new clippy warnings. No `unsafe`.
+- **Rust:** `unwrap` is denied, and a clippy warning (pedantic included) fails CI. Return `Result<_, Error>`
+  (`error.rs`). No `unsafe`. A lint that is wrong for one place gets
+  `#[expect(clippy::…, reason = "…")]` on the smallest item, never a crate-wide allow. A new
+  dependency's licence has to be in `src-tauri/deny.toml`.
 - **TypeScript:** Biome formats (tabs, double quotes, width 100). Import with `#/…` paths.
   Parse backend data with zod in `api.ts`; don't call `invoke` from components.
 - **No native UI.** The app draws everything itself: no system file pickers or message boxes, no
