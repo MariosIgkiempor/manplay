@@ -3,6 +3,8 @@ import { Check } from "lucide-react";
 import * as React from "react";
 import { type ReactNode, useState } from "react";
 import { FormFooter } from "#/components/form-frame.tsx";
+import { NameTemplates } from "#/components/name-templates.tsx";
+import { FormSheet } from "#/components/phone/bottom-sheet.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
@@ -99,6 +101,8 @@ export function SmartNaming({
 	children: ReactNode;
 }) {
 	const [open, setOpen] = useState(false);
+	/** The popover shows the library's name templates to edit in place of the choices. */
+	const [editing, setEditing] = useState(false);
 	const phone = usePhoneLayout();
 	const templates = useNameTemplates().data ?? [];
 	const setNaming = useSetNaming(playlist);
@@ -121,63 +125,89 @@ export function SmartNaming({
 	};
 	if (phone) {
 		return (
-			<button
-				type="button"
-				{...trigger}
-				onClick={() =>
-					openPhoneMenu({
-						kind: "entries",
-						name: "Naming",
-						entries: [
-							...choices.map((c) => ({
-								label: c.label,
-								checked: sameChoice(c.naming, naming),
-								onSelect: () => choose(c.naming),
-							})),
-							"separator",
-							{
-								label: "Tag icons",
-								checked: namingIcons(naming),
-								disabled: byHand,
-								onSelect: () => setIcons(!namingIcons(naming)),
-							},
-						],
-					})
-				}
-			>
-				{children}
-			</button>
+			<>
+				<button
+					type="button"
+					{...trigger}
+					onClick={() =>
+						openPhoneMenu({
+							kind: "entries",
+							name: "Naming",
+							entries: [
+								...choices.map((c) => ({
+									label: c.label,
+									checked: sameChoice(c.naming, naming),
+									onSelect: () => choose(c.naming),
+								})),
+								"separator",
+								{
+									label: "Tag icons",
+									checked: namingIcons(naming),
+									disabled: byHand,
+									onSelect: () => setIcons(!namingIcons(naming)),
+								},
+								{ label: "Name templates…", onSelect: () => setEditing(true) },
+							],
+						})
+					}
+				>
+					{children}
+				</button>
+				<FormSheet open={editing} title="Name templates" onClose={() => setEditing(false)}>
+					{editing && <NameTemplates onDone={() => setEditing(false)} />}
+				</FormSheet>
+			</>
 		);
 	}
 	return (
-		<Popover open={open} onOpenChange={setOpen}>
+		<Popover
+			open={open}
+			onOpenChange={(next) => {
+				setOpen(next);
+				setEditing(false);
+			}}
+		>
 			<PopoverTrigger render={<button type="button" {...trigger} />}>{children}</PopoverTrigger>
-			<GrowPopup overlap={40} align="start" title="Naming" className="w-96 p-1.5">
-				<div role="radiogroup" aria-label="Naming" className="space-y-0.5">
-					{choices.map((c) => (
-						<NamingChoice
-							key={c.naming.kind === "template" ? c.naming.template : c.naming.kind}
-							choice={c}
-							checked={sameChoice(c.naming, naming)}
-							onPick={() => choose(c.naming)}
-						/>
-					))}
-				</div>
-				<div className="mt-1.5 flex items-center justify-between gap-3 border-border/60 border-t px-2.5 pt-2.5 pb-1 text-sm">
-					<span>Tag icons</span>
-					<Switch
-						label="Tag icons"
-						checked={namingIcons(naming)}
-						disabled={byHand}
-						onChange={setIcons}
-					/>
-				</div>
-				{byHand && (
-					<FormFooter>
-						<Button size="sm" variant="outline" onClick={() => choose(GENERATED)}>
-							Reset to generated
-						</Button>
-					</FormFooter>
+			<GrowPopup
+				overlap={40}
+				align="start"
+				title={editing ? "Name templates" : "Naming"}
+				className={cn("p-1.5", editing ? "w-[34rem] p-3" : "w-96")}
+			>
+				{editing ? (
+					<NameTemplates onDone={() => setEditing(false)} />
+				) : (
+					<>
+						<div role="radiogroup" aria-label="Naming" className="space-y-0.5">
+							{choices.map((c) => (
+								<NamingChoice
+									key={c.naming.kind === "template" ? c.naming.template : c.naming.kind}
+									choice={c}
+									checked={sameChoice(c.naming, naming)}
+									onPick={() => choose(c.naming)}
+								/>
+							))}
+						</div>
+						<div className="mt-1.5 flex items-center justify-between gap-3 border-border/60 border-t px-2.5 pt-2.5 pb-1 text-sm">
+							<span>Tag icons</span>
+							<Switch
+								label="Tag icons"
+								checked={namingIcons(naming)}
+								disabled={byHand}
+								onChange={setIcons}
+							/>
+						</div>
+						<FormFooter>
+							<Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+								Name templates…
+							</Button>
+							{byHand && (
+								<Button size="sm" variant="outline" onClick={() => choose(GENERATED)}>
+									Reset to generated
+								</Button>
+							)}
+						</FormFooter>
+					</>
 				)}
 			</GrowPopup>
 		</Popover>

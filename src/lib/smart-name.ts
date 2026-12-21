@@ -4,7 +4,7 @@
  * that is kept; both run every case in `smart-name-cases.json`. The page uses it to show the name
  * while the rules are being edited, before they are saved.
  */
-import type { NamePart, NameTemplate, Naming, SmartRules } from "#/lib/api.ts";
+import type { NamePart, NamePiece, NameTemplate, Naming, SmartRules } from "#/lib/api.ts";
 import { isUnknownTag, ruleTagLabel, tagReachIn } from "#/lib/smart-rules.ts";
 import { tagWithin } from "#/lib/tag-tree.ts";
 
@@ -229,4 +229,48 @@ export function nameOf(
 /** Whether tags show their icons in a name made this way. */
 export function namingIcons(naming: Naming): boolean {
 	return naming.kind !== "byHand" && naming.icons;
+}
+
+/** A template's pieces as its editor shows them: words, and each slot's tag in brackets. */
+export function templatePattern(pieces: readonly NamePiece[]): string {
+	return pieces.map((p) => ("tag" in p ? `[${p.tag}]` : p.text)).join("");
+}
+
+/** A pattern read into a template's pieces, or why it cannot be. */
+export type ReadPattern = { pieces: NamePiece[] } | { error: string };
+
+/**
+ * Reads what was typed for a template (`[Vocals] [Energy] – [Genre]`): each `[tag]` a slot for
+ * one of `tags` (paths, any case), the rest words. A tag this device does not have (`?<uid>`)
+ * stays as it is.
+ */
+export function readPattern(pattern: string, tags: readonly string[]): ReadPattern {
+	const byLower = new Map(tags.map((t) => [t.toLowerCase(), t]));
+	const pieces: NamePiece[] = [];
+	let rest = pattern;
+	while (rest !== "") {
+		const open = rest.indexOf("[");
+		if (open < 0) {
+			pieces.push({ text: rest });
+			break;
+		}
+		if (open > 0) {
+			pieces.push({ text: rest.slice(0, open) });
+		}
+		const close = rest.indexOf("]", open);
+		if (close < 0) {
+			return { error: "A “[” is not closed." };
+		}
+		const wanted = rest.slice(open + 1, close).trim();
+		const tag = isUnknownTag(wanted) ? wanted : byLower.get(wanted.toLowerCase());
+		if (tag === undefined) {
+			return { error: `There is no tag “${wanted}”.` };
+		}
+		pieces.push({ tag });
+		rest = rest.slice(close + 1);
+	}
+	if (!pieces.some((p) => "tag" in p)) {
+		return { error: "Put at least one [tag] in it." };
+	}
+	return { pieces };
 }

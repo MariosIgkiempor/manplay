@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { namePartSchema, nameTemplateSchema, namingSchema, type SmartRules } from "#/lib/api.ts";
-import { nameParts, nameText } from "#/lib/smart-name.ts";
+import { nameParts, nameText, readPattern, templatePattern } from "#/lib/smart-name.ts";
 import shared from "#/lib/smart-name-cases.json" with { type: "json" };
 
 /** The cases Rust runs too (`smart_name.rs`), read through the same schemas as the backend's data. */
@@ -37,5 +37,31 @@ describe("name templates", () => {
 		["an empty id", { id: "", name: "A", pieces: [{ tag: "x" }] }, false],
 	])("%s", (_, value, ok) => {
 		expect(nameTemplateSchema.safeParse(value).success).toBe(ok);
+	});
+});
+
+describe("template patterns", () => {
+	const tags = ["Genre", "Genre/House", "Energy", "Vocals"];
+	it.each([
+		[
+			"slots and words",
+			"[vocals] – [Genre]",
+			{ pieces: [{ tag: "Vocals" }, { text: " – " }, { tag: "Genre" }] },
+		],
+		[
+			"a subtag as a slot",
+			"Peak [genre/house]",
+			{ pieces: [{ text: "Peak " }, { tag: "Genre/House" }] },
+		],
+		["a tag this device lacks", "[?abc] x", { pieces: [{ tag: "?abc" }, { text: " x" }] }],
+		["no slot", "Peak time", { error: "Put at least one [tag] in it." }],
+		["an unclosed bracket", "[Genre", { error: "A “[” is not closed." }],
+		["a tag the library lacks", "[Mood]", { error: "There is no tag “Mood”." }],
+	])("%s", (_, pattern, want) => {
+		const read = readPattern(pattern, tags);
+		expect(read).toEqual(want);
+		if ("pieces" in read) {
+			expect(readPattern(templatePattern(read.pieces), tags)).toEqual(read);
+		}
 	});
 });
