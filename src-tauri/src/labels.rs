@@ -1,5 +1,5 @@
-//! What a tag, playlist or smart playlist carries besides its name: a tag's icon, shown in place
-//! of its name around the app; whether a tag's subtags are one-of (a song takes one of them at a
+//! What a tag, playlist or smart playlist carries besides its name: a tag's icon, one emoji shown
+//! in place of its name around the app; whether a tag's subtags are one-of (a song takes one of them at a
 //! time); the name an item is exported as onto drives and servers; and how a smart playlist is
 //! named (`smart_name.rs`).
 //!
@@ -21,38 +21,8 @@ use crate::libsync::ops::{F_EXPORT_NAME, F_ICON, F_NAMING, F_ONE_OF};
 use crate::libsync::state;
 use crate::smart_name::{NamePart, Naming};
 
-const SYMBOL_MAX_LEN: usize = 40;
 const EMOJI_MAX_CHARS: usize = 16;
 const EXPORT_NAME_MAX_CHARS: usize = 200;
-
-/// One of the app's built-in symbols, by name (`flame`, `music`, ...). The app draws it; a name
-/// it does not know (from a newer build) shows the tag's name instead.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct SymbolName(String);
-
-impl TryFrom<String> for SymbolName {
-    type Error = String;
-
-    fn try_from(name: String) -> Result<Self, Self::Error> {
-        let well_formed = !name.is_empty()
-            && name.len() <= SYMBOL_MAX_LEN
-            && name
-                .chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
-        if well_formed {
-            Ok(Self(name))
-        } else {
-            Err(format!("“{name}” is not an icon this app has."))
-        }
-    }
-}
-
-impl From<SymbolName> for String {
-    fn from(name: SymbolName) -> Self {
-        name.0
-    }
-}
 
 /// One emoji as picked or typed: a single picture, which may be made of several code points
 /// (skin tones, flags, families).
@@ -86,12 +56,60 @@ impl From<Emoji> for String {
     }
 }
 
-/// What a tag shows in place of its name.
+/// What a tag shows in place of its name: one emoji. Written as `{"kind":"emoji","emoji":…}`.
+///
+/// Builds from before icons were emoji only also wrote `{"kind":"symbol","symbol":…}`, a picture
+/// the app drew, and may still. One of those reads as the emoji of the same picture
+/// ([`SYMBOL_EMOJI`]); a symbol the table does not name reads as no icon. Nothing kept is
+/// rewritten: the next time the tag's icon is set, it is written as an emoji.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "KeptIcon", into = "KeptIcon")]
+pub struct TagIcon(Emoji);
+
+/// Every symbol the app ever drew, and the emoji it reads as now.
+pub const SYMBOL_EMOJI: [(&str, &str); 12] = [
+    ("music", "🎵"),
+    ("headphones", "🎧"),
+    ("mic", "🎤"),
+    ("disc-3", "💿"),
+    ("audio-lines", "🎶"),
+    ("speaker", "🔊"),
+    ("radio", "📻"),
+    ("piano", "🎹"),
+    ("guitar", "🎸"),
+    ("drum", "🥁"),
+    ("flame", "🔥"),
+    ("moon", "🌙"),
+];
+
+/// A tag icon as kept in a row or an op, by any build.
+#[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-pub enum TagIcon {
-    Symbol { symbol: SymbolName },
+enum KeptIcon {
     Emoji { emoji: Emoji },
+    Symbol { symbol: String },
+}
+
+impl TryFrom<KeptIcon> for TagIcon {
+    type Error = String;
+
+    fn try_from(kept: KeptIcon) -> Result<Self, Self::Error> {
+        match kept {
+            KeptIcon::Emoji { emoji } => Ok(Self(emoji)),
+            KeptIcon::Symbol { symbol } => SYMBOL_EMOJI
+                .iter()
+                .find(|(name, _)| *name == symbol)
+                .and_then(|(_, emoji)| Emoji::try_from((*emoji).to_owned()).ok())
+                .map(Self)
+                .ok_or_else(|| format!("“{symbol}” is not an icon this app has.")),
+        }
+    }
+}
+
+impl From<TagIcon> for KeptIcon {
+    fn from(icon: TagIcon) -> Self {
+        Self::Emoji { emoji: icon.0 }
+    }
 }
 
 impl TagIcon {
@@ -380,8 +398,7 @@ pub fn materialize(conn: &Connection, kind: Kind, uid: &str) -> Result<(), Error
 
 /// How exported lists are named, for every writer (USB formats, rekordbox, Jellyfin): an item's
 /// export name when it has one, else its own name in words. With the library's "Emoji icons in
-/// exported names" on, a tag that has an emoji icon goes by the emoji in place of its words; a
-/// drawn symbol cannot be written to a drive, so it always stays words.
+/// exported names" on, a tag that has an icon goes by its emoji in place of its words.
 pub struct ExportNames {
     /// Each tag's emoji by its path lowercased; empty while emoji are off.
     emoji: std::collections::HashMap<String, String>,
@@ -396,8 +413,8 @@ impl ExportNames {
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
                 .collect::<Result<_, _>>()?;
             for (path, icon) in rows {
-                if let Some(TagIcon::Emoji { emoji: e }) = TagIcon::from_column(icon.as_deref()) {
-                    emoji.insert(path.to_lowercase(), String::from(e));
+                if let Some(icon) = TagIcon::from_column(icon.as_deref()) {
+                    emoji.insert(path.to_lowercase(), String::from(icon.0));
                 }
             }
         }
@@ -463,26 +480,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn symbol_names_are_lower_case_words_with_dashes() {
-        let cases = [
-            ("flame", true),
-            ("music-2", true),
-            ("", false),
-            ("Flame", false),
-            ("flame icon", false),
-            ("../etc", false),
-            (&"a".repeat(SYMBOL_MAX_LEN + 1), false),
-        ];
-        for (name, ok) in cases {
-            assert_eq!(
-                SymbolName::try_from(name.to_owned()).is_ok(),
-                ok,
-                "{name:?}"
-            );
-        }
-    }
-
-    #[test]
     fn an_emoji_is_one_short_picture_without_letters() {
         let cases = [
             ("🔥", Some("🔥")),
@@ -533,20 +530,58 @@ mod tests {
     }
 
     #[test]
-    fn icons_read_from_json_by_kind() {
+    fn icons_read_as_emoji_and_symbols_as_the_emoji_of_the_same_picture() {
         let cases = [
-            (r#"{"kind":"symbol","symbol":"flame"}"#, true),
-            (r#"{"kind":"emoji","emoji":"🔥"}"#, true),
-            (r#"{"kind":"emoji","emoji":"abc"}"#, false),
-            (r#"{"kind":"symbol","symbol":"Bad Name"}"#, false),
-            (r#"{"kind":"picture","url":"x"}"#, false),
-            (r#""🔥""#, false),
-            ("not json", false),
+            (r#"{"kind":"emoji","emoji":"🔥"}"#, Some("🔥")),
+            (r#"{"kind":"emoji","emoji":"abc"}"#, None),
+            (r#"{"kind":"picture","url":"x"}"#, None),
+            (r#""🔥""#, None),
+            ("not json", None),
         ];
-        for (text, ok) in cases {
-            assert_eq!(TagIcon::from_column(Some(text)).is_some(), ok, "{text}");
+        for (text, want) in cases {
+            assert_eq!(
+                TagIcon::from_column(Some(text)).map(|icon| String::from(icon.0)),
+                want.map(str::to_owned),
+                "{text}"
+            );
         }
         assert_eq!(TagIcon::from_column(None), None);
+    }
+
+    /// The same cases as the frontend's table (`item-labels.ts`), so both read a symbol alike.
+    #[test]
+    fn every_symbol_the_app_drew_reads_as_its_emoji_and_an_unknown_one_as_none() {
+        #[derive(serde::Deserialize)]
+        struct Case {
+            symbol: String,
+            emoji: Option<String>,
+        }
+        let cases: Vec<Case> =
+            serde_json::from_str(include_str!("../../src/lib/symbol-emoji-cases.json"))
+                .expect("symbol-emoji-cases.json");
+        for (name, _) in SYMBOL_EMOJI {
+            assert!(
+                cases.iter().any(|c| c.symbol == name),
+                "{name} has no case"
+            );
+        }
+        for case in cases {
+            let kept = serde_json::json!({ "kind": "symbol", "symbol": case.symbol });
+            let icon = TagIcon::from_value(&kept);
+            assert_eq!(
+                icon.clone().map(|icon| String::from(icon.0)),
+                case.emoji,
+                "{}",
+                case.symbol
+            );
+            // Written back, it is an emoji.
+            if let Some(icon) = icon {
+                assert_eq!(
+                    icon.to_value().expect("value"),
+                    serde_json::json!({ "kind": "emoji", "emoji": case.emoji })
+                );
+            }
+        }
     }
 
     #[test]
@@ -563,16 +598,9 @@ mod tests {
         };
         icon(
             "Genre/House",
-            TagIcon::Emoji {
-                emoji: Emoji::try_from("🏠".to_owned()).expect("emoji"),
-            },
+            TagIcon(Emoji::try_from("🏠".to_owned()).expect("emoji")),
         );
-        icon(
-            "Energy/Peak",
-            TagIcon::Symbol {
-                symbol: SymbolName::try_from("flame".to_owned()).expect("symbol"),
-            },
-        );
+        crate::db::create_tag(&mut conn, "Energy/Peak", None).expect("tag");
         let smart = |icons: bool| crate::smart::SmartPlaylist {
             id: 1,
             name: "House + Peak".to_owned(),

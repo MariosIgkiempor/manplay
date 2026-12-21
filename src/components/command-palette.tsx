@@ -49,7 +49,6 @@ import { onOpenPalette } from "#/lib/open-palette.ts";
 import { DIALOG_BACKDROP, DIALOG_FRAME } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { useScan, useSyncTargets, useTracks } from "#/lib/queries.ts";
-import { canDraw } from "#/lib/tag-icons.ts";
 import { targetPage } from "#/lib/target-page.ts";
 import { isShortcut, useShortcut } from "#/lib/use-shortcuts.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
@@ -208,7 +207,7 @@ function usePaletteGroups(query: string): Group[] {
 				detail: `Tag, ${t.trackCount} ${t.trackCount === 1 ? "song" : "songs"}`,
 				value: go(
 					() => void navigate({ to: "/tags/$", params: { _splat: t.name } }),
-					canDraw(t.icon) ? <TagIconGlyph icon={t.icon} /> : <Tag />,
+					t.icon !== null ? <TagIconGlyph icon={t.icon} /> : <Tag />,
 				),
 			})),
 			...(targets ?? []).map((t) => ({

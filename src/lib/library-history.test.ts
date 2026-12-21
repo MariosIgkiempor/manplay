@@ -62,7 +62,7 @@ describe("describeEdit", () => {
 			{ label: "Icon of “Peak”", from: null, to: "🔥", tone: "change" },
 		],
 		[
-			"a tag's symbol taken away",
+			"a tag's symbol, from an older build, taken away",
 			entry({
 				kind: "tag",
 				item: "t1",
@@ -72,7 +72,7 @@ describe("describeEdit", () => {
 				previous: { kind: "symbol", symbol: "audio-lines" },
 				value: null,
 			}),
-			{ label: "Icon of “Peak”", from: "audio lines", to: "the name", tone: "change" },
+			{ label: "Icon of “Peak”", from: "🎶", to: "the name", tone: "change" },
 		],
 		[
 			"a playlist's export name",

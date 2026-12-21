@@ -4,8 +4,8 @@ import { TAG_SEP } from "#/lib/tag-tree.ts";
 
 /**
  * How a tag is shown where it is named: its last level (`House`), its whole path
- * (`Genre › House`), or its icon alone when it has one. Every way shows its icon when it has one,
- * and the whole path on hover.
+ * (`Genre › House`), or its icon (an emoji) alone when it has one, else its last level. Every way
+ * shows its icon when it has one, and the whole path on hover.
  */
 export const TAG_DISPLAYS = ["leaf", "path", "icon"] as const;
 

@@ -18,7 +18,7 @@ pub const F_REMOVED: &str = "removed";
 pub const F_TRASHED: &str = "trashed";
 /// A smart playlist's rules (tags by uid).
 pub const F_RULES: &str = "rules";
-/// A tag's icon, shown in place of its name (`labels::TagIcon`), or `null` for none.
+/// A tag's icon, an emoji shown in place of its name (`labels::TagIcon`), or `null` for none.
 pub const F_ICON: &str = "icon";
 /// The name an item is exported as (`labels::ExportName`), or `null` for its own name.
 pub const F_EXPORT_NAME: &str = "export_name";

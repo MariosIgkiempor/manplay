@@ -3,20 +3,16 @@ import type { ReactNode } from "react";
 import { listTags, type Tag, type TagIcon } from "#/lib/api.ts";
 import { isUnknownTag } from "#/lib/smart-rules.ts";
 import { type TagSection, tagHierarchy, useTagDisplays } from "#/lib/tag-display.ts";
-import { iconsByTag, symbolOf } from "#/lib/tag-icons.ts";
+import { iconsByTag } from "#/lib/tag-icons.ts";
 import { TAG_SEP, tagLeaf } from "#/lib/tag-tree.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
-/** A tag's icon on its own: the symbol, or the emoji at the size of the text around it. */
+/** A tag's icon on its own: its emoji, at the size of the text around it. */
 export function TagIconGlyph({ icon, className }: { icon: TagIcon; className?: string }) {
-	const Drawn = symbolOf(icon);
-	if (Drawn !== null) {
-		return <Drawn aria-hidden className={cn("size-[1.15em] shrink-0", className)} />;
-	}
 	return (
 		<span aria-hidden className={cn("shrink-0 leading-none", className)}>
-			{icon.kind === "emoji" ? icon.emoji : null}
+			{icon.emoji}
 		</span>
 	);
 }

@@ -16,17 +16,43 @@ export const exportNameSchema = z
 
 export type ExportName = z.infer<typeof exportNameSchema>;
 
-/** One of the app's own symbols by name, or an emoji; shown in place of a tag's name. */
-export const tagIconSchema = z.discriminatedUnion("kind", [
-	z.object({
-		kind: z.literal("symbol"),
-		symbol: z
-			.string()
-			.min(1)
-			.max(40)
-			.regex(/^[a-z0-9-]+$/),
-	}),
-	z.object({ kind: z.literal("emoji"), emoji: z.string().trim().min(1).max(32) }),
+/** Every symbol the app ever drew, and the emoji it reads as now (`labels::SYMBOL_EMOJI`). */
+export const SYMBOL_EMOJI: ReadonlyMap<string, string> = new Map([
+	["music", "🎵"],
+	["headphones", "🎧"],
+	["mic", "🎤"],
+	["disc-3", "💿"],
+	["audio-lines", "🎶"],
+	["speaker", "🔊"],
+	["radio", "📻"],
+	["piano", "🎹"],
+	["guitar", "🎸"],
+	["drum", "🥁"],
+	["flame", "🔥"],
+	["moon", "🌙"],
 ]);
 
-export type TagIcon = z.infer<typeof tagIconSchema>;
+const emojiIconSchema = z.object({
+	kind: z.literal("emoji"),
+	emoji: z.string().trim().min(1).max(32),
+});
+
+/** A symbol, the picture builds from before icons were emoji only drew, as the same emoji. */
+const symbolIconSchema = z
+	.object({ kind: z.literal("symbol"), symbol: z.string() })
+	.transform((kept, ctx): z.output<typeof emojiIconSchema> => {
+		const emoji = SYMBOL_EMOJI.get(kept.symbol);
+		if (emoji === undefined) {
+			ctx.issues.push({ code: "custom", message: "Not an icon this app has", input: kept });
+			return z.NEVER;
+		}
+		return { kind: "emoji", emoji };
+	});
+
+/**
+ * A tag's icon: one emoji, shown in place of its name. Older builds may also have kept a symbol;
+ * it reads as its emoji, and one `SYMBOL_EMOJI` does not name does not parse (no icon).
+ */
+export const tagIconSchema = z.union([emojiIconSchema, symbolIconSchema]);
+
+export type TagIcon = z.output<typeof tagIconSchema>;

@@ -10,16 +10,11 @@ import { GrowPopup } from "#/components/ui/popup.tsx";
 import { setTagIcon, type TagIcon } from "#/lib/api.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
 import { useRefreshItems } from "#/lib/queries.ts";
-import { canDraw, EMOJI_CHOICES, parseEmoji, TAG_SYMBOLS } from "#/lib/tag-icons.ts";
+import { EMOJI_CHOICES, parseEmoji } from "#/lib/tag-icons.ts";
 import { cn } from "#/lib/utils.ts";
 
-const sameIcon = (a: TagIcon | null, b: TagIcon) =>
-	a !== null &&
-	a.kind === b.kind &&
-	(a.kind === "symbol" ? a.symbol === (b as typeof a).symbol : a.emoji === (b as typeof a).emoji);
-
 const CELL =
-	"flex size-9 max-sm:h-11 max-sm:w-full items-center justify-center rounded-md text-xl outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 aria-pressed:bg-primary/15 aria-pressed:text-primary aria-pressed:ring-1 aria-pressed:ring-primary/40 [&_svg]:size-[18px]";
+	"flex size-9 max-sm:h-11 max-sm:w-full items-center justify-center rounded-md text-xl outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 aria-pressed:bg-primary/15 aria-pressed:text-primary aria-pressed:ring-1 aria-pressed:ring-primary/40";
 
 const GRID = "m-0 grid min-w-0 grid-cols-6 gap-1 border-0 p-0";
 
@@ -31,7 +26,7 @@ interface IconTag {
 
 /**
  * The icon a tag shows in place of its name, on the tag's own page: pressing it grows a card of
- * the app's symbols and emoji to choose from, with a field for any other emoji.
+ * emoji to choose from, with a field for any other emoji.
  */
 export function TagIconPicker({ tag }: { tag: IconTag | null }) {
 	const [open, setOpen] = useState(false);
@@ -39,7 +34,7 @@ export function TagIconPicker({ tag }: { tag: IconTag | null }) {
 	if (tag === null) {
 		return null;
 	}
-	const current = canDraw(tag.icon) ? tag.icon : null;
+	const current = tag.icon;
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
 			<PopoverTrigger
@@ -64,7 +59,7 @@ export function TagIconPicker({ tag }: { tag: IconTag | null }) {
 	);
 }
 
-/** Every icon a tag can have, each saved as it is pressed. */
+/** The emoji a tag can have, each saved as it is pressed, and a field for any other. */
 export function TagIconChoices({ tag, onSaved }: { tag: IconTag; onSaved: () => void }) {
 	const [typed, setTyped] = useState("");
 	const refresh = useRefreshItems();
@@ -75,44 +70,24 @@ export function TagIconChoices({ tag, onSaved }: { tag: IconTag; onSaved: () => 
 			await refresh();
 		},
 	});
-	const current = canDraw(tag.icon) ? tag.icon : null;
+	const current = tag.icon;
 	const typedEmoji = parseEmoji(typed);
 	const choose = (icon: TagIcon) => save.mutate(icon);
 	return (
 		<>
-			<fieldset aria-label="Symbols" className={GRID}>
-				{[...TAG_SYMBOLS].map(([symbol, Drawn]) => {
-					const icon: TagIcon = { kind: "symbol", symbol };
-					return (
-						<button
-							key={symbol}
-							type="button"
-							aria-label={symbol.replaceAll("-", " ")}
-							aria-pressed={sameIcon(current, icon)}
-							className={CELL}
-							onClick={() => choose(icon)}
-						>
-							<Drawn />
-						</button>
-					);
-				})}
-			</fieldset>
 			<fieldset aria-label="Emoji" className={GRID}>
-				{EMOJI_CHOICES.map((emoji) => {
-					const icon: TagIcon = { kind: "emoji", emoji };
-					return (
-						<button
-							key={emoji}
-							type="button"
-							aria-label={emoji}
-							aria-pressed={sameIcon(current, icon)}
-							className={CELL}
-							onClick={() => choose(icon)}
-						>
-							{emoji}
-						</button>
-					);
-				})}
+				{EMOJI_CHOICES.map((emoji) => (
+					<button
+						key={emoji}
+						type="button"
+						aria-label={emoji}
+						aria-pressed={current?.emoji === emoji}
+						className={CELL}
+						onClick={() => choose({ kind: "emoji", emoji })}
+					>
+						{emoji}
+					</button>
+				))}
 			</fieldset>
 			<form
 				className="flex items-center gap-2 border-hairline border-t pt-3"

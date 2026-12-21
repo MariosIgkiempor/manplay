@@ -366,10 +366,10 @@ export function buildTags(tracks: readonly Track[]): Tag[] {
 	}));
 }
 
-/** A few tags show an icon in place of their name, so the screens show both kinds. */
+/** A few tags show an icon in place of their name. */
 const FAKE_TAG_ICONS: ReadonlyMap<string, TagIcon> = new Map([
 	["Energy/Peak", { kind: "emoji", emoji: "🔥" }],
-	["Vocal", { kind: "symbol", symbol: "mic" }],
+	["Vocal", { kind: "emoji", emoji: "🎤" }],
 ]);
 
 export interface FakePlaylist {

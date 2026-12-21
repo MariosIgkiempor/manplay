@@ -11,7 +11,6 @@ import type { Tag } from "#/lib/api.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
 import type { SheetEntry } from "#/lib/phone-menu.ts";
-import { canDraw } from "#/lib/tag-icons.ts";
 import { buildTagTree, type TagNode, type TagReach, tagLeaf } from "#/lib/tag-tree.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -58,7 +57,7 @@ export function usePhoneTagHeader({
 		() => findNode(buildTagTree((all ?? []).filter((t) => !t.hidden)), name),
 		[all, name],
 	);
-	const icon = tag !== null && canDraw(tag.icon) ? tag.icon : null;
+	const icon = tag?.icon ?? null;
 	const entries: SheetEntry[] = [
 		hasSubtags && {
 			label: "Include subtags",

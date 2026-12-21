@@ -3,7 +3,12 @@
  * the edits gathered into the moments they were made in, one device at a time.
  */
 
-import { type EditHistoryEntry, type HistoryDevice, namingSchema } from "#/lib/api.ts";
+import {
+	type EditHistoryEntry,
+	type HistoryDevice,
+	namingSchema,
+	tagIconSchema,
+} from "#/lib/api.ts";
 import { PAD_LETTERS, stamp } from "#/lib/cues.ts";
 import { listNames } from "#/lib/names.ts";
 import { type FieldDiff, fieldDiff } from "#/lib/tag-change.ts";
@@ -223,13 +228,10 @@ function oneOfChange(entry: EditHistoryEntry, which: string): EditDescription {
 		: said(`Let songs have several of ${subtags} again`, "change");
 }
 
-/** A tag's icon (`labels::TagIcon` as JSON) in words: the emoji itself, or the symbol's name. */
+/** A tag's icon (`labels::TagIcon` as JSON) as its emoji, a symbol from an older build too. */
 function iconWords(value: unknown): string {
-	const icon = (value ?? {}) as { emoji?: unknown; symbol?: unknown };
-	if (typeof icon.emoji === "string") {
-		return icon.emoji;
-	}
-	return typeof icon.symbol === "string" ? icon.symbol.replaceAll("-", " ") : formatValue(value);
+	const icon = tagIconSchema.safeParse(value);
+	return icon.success ? icon.data.emoji : formatValue(value);
 }
 
 /** How a smart playlist is named (`smart_name::Naming` as JSON), in words. */
