@@ -6712,6 +6712,13 @@ fn newer_library(gate: State<'_, LibraryGate>) -> Option<db::NewerLibrary> {
 /// Opens the macOS Full Disk Access pane, for when the system blocks the library folder.
 /// Windows and Linux have no such permission, so there it does nothing.
 #[tauri::command]
+#[cfg_attr(
+    not(target_os = "macos"),
+    expect(
+        clippy::unnecessary_wraps,
+        reason = "one command for every system: only the macOS one can fail"
+    )
+)]
 fn open_privacy_settings() -> Result<(), Error> {
     #[cfg(target_os = "macos")]
     process::command("open")

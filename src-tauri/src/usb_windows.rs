@@ -44,8 +44,9 @@ pub fn on_drive(path: &Path) -> bool {
 /// Whether a fixed disk is attached over USB or a card reader. Asking PowerShell takes a moment,
 /// so answers are kept per drive letter and volume serial for as long as the app runs.
 fn on_external_bus(mount: &Path, serial: Option<u64>) -> bool {
-    static SEEN: LazyLock<Mutex<HashMap<(u8, Option<u64>), bool>>> =
-        LazyLock::new(|| Mutex::new(HashMap::new()));
+    /// Whether each drive, by letter and volume serial, is on an external bus.
+    type ExternalByDrive = HashMap<(u8, Option<u64>), bool>;
+    static SEEN: LazyLock<Mutex<ExternalByDrive>> = LazyLock::new(|| Mutex::new(HashMap::new()));
     let Some(l) = letter(mount) else {
         return false;
     };
