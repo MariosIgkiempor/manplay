@@ -1,9 +1,12 @@
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Cable, Headphones, Speaker } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ErrorState, Page } from "#/components/page.tsx";
-import { PerformBrowser } from "#/components/perform/browser.tsx";
+import { PageHeader } from "#/components/page-header.tsx";
+import { type Landed, PerformBrowser } from "#/components/perform/browser.tsx";
 import { Deck } from "#/components/perform/deck.tsx";
 import { Mixer } from "#/components/perform/mixer.tsx";
+import { Screen } from "#/components/screen.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import { type Action, useActionState } from "#/lib/action-state.ts";
@@ -21,7 +24,16 @@ import {
 } from "#/lib/api.ts";
 import { describeError } from "#/lib/errors.ts";
 import { canLoad, deckForLoad, deckNumber, LOAD_LOCK_KEY } from "#/lib/perform.ts";
-import { type BrowseCursor, browse, highlightedSong, START_CURSOR } from "#/lib/perform-browse.ts";
+import {
+	type BrowseCursor,
+	browse,
+	cursorFor,
+	highlightedSong,
+	holdOf,
+	type ListKey,
+	performSearch,
+	START_HOLD,
+} from "#/lib/perform-browse.ts";
 import {
 	createPerformFeed,
 	type PerformFeed,
@@ -30,7 +42,7 @@ import {
 } from "#/lib/perform-feed.ts";
 import type { ShortcutId } from "#/lib/shortcuts.ts";
 import { type Sort, sortTracks } from "#/lib/track-fields.ts";
-import { useBrowseLists, useBrowseSongs } from "#/lib/use-perform-browse.ts";
+import { setBrowsingLists, useBrowseLists, useBrowseSongs } from "#/lib/use-perform-browse.ts";
 import { holdShortcuts } from "#/lib/use-shortcuts.ts";
 import { useStoredFlag } from "#/lib/use-stored-preference.ts";
 
@@ -123,8 +135,11 @@ function errorText(failure: unknown): string {
 	return describeError(failure instanceof Error ? failure.message : String(failure)).title;
 }
 
-/** The performance page: two decks and the mixer over the browser. Desktop only. */
-export function PerformPage() {
+/**
+ * The performance page: two decks and the mixer over the songs of `open`, the list the address
+ * names, which the sidebar picks. Desktop only.
+ */
+export function PerformPage({ open }: { open: ListKey }) {
 	const feed = useMemo(createPerformFeed, []);
 	const { ready, error } = useEngine(feed);
 	if (error !== null) {
@@ -139,7 +154,7 @@ export function PerformPage() {
 	}
 	return (
 		<PerformFeedContext.Provider value={feed}>
-			<Performing feed={feed} ready={ready} />
+			<Performing feed={feed} ready={ready} open={open} />
 		</PerformFeedContext.Provider>
 	);
 }
@@ -149,7 +164,7 @@ interface LoadRequest {
 	track: Track;
 }
 
-function Performing({ feed, ready }: { feed: PerformFeed; ready: boolean }) {
+function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; open: ListKey }) {
 	const { send, failure } = useSend();
 	const [lock, setLock] = useStoredFlag(LOAD_LOCK_KEY, true);
 	const deckOne = useRef<HTMLElement>(null);
@@ -162,9 +177,14 @@ function Performing({ feed, ready }: { feed: PerformFeed; ready: boolean }) {
 		}
 		await performLoad(deck, track.id);
 	};
+	// The last song loaded, so its row can show it landed.
+	const [landed, setLanded] = useState<Landed | null>(null);
+	const loaded = {
+		onDone: (_: unknown, { deck, track }: LoadRequest) => setLanded({ deck, song: track.id }),
+	};
 	const loads: Record<DeckId, Action<LoadRequest>> = {
-		one: useActionState(run),
-		two: useActionState(run),
+		one: useActionState(run, loaded),
+		two: useActionState(run, loaded),
 	};
 	const load = (deck: DeckId, track: Track) => {
 		const section = sections[deck].current;
@@ -176,12 +196,22 @@ function Performing({ feed, ready }: { feed: PerformFeed; ready: boolean }) {
 	};
 
 	const lists = useBrowseLists();
-	const [cursor, setCursor] = useState<BrowseCursor>(START_CURSOR);
+	const [hold, setHold] = useState(START_HOLD);
+	const cursor = cursorFor(hold, lists, open);
+	const shown = lists[cursor.list];
+	const navigate = useNavigate();
+	const moveTo = (next: BrowseCursor) => {
+		const list = lists[next.list];
+		if (list && list !== shown) {
+			void navigate({ to: "/perform", search: performSearch(list.key), replace: true });
+		}
+		setHold(holdOf(next, lists));
+	};
 	const [sort, setSort] = useState<Sort | null>(null);
-	const listed = useBrowseSongs(lists[cursor.list]);
+	const listed = useBrowseSongs(shown);
 	const songs = useMemo(() => sortTracks(listed, sort), [listed, sort]);
 	const [page, setPage] = useState(10);
-	const paneRefs = { lists: useRef<HTMLDivElement>(null), songs: useRef<HTMLDivElement>(null) };
+	const listRef = useRef<HTMLDivElement>(null);
 	const onDeck = usePerformValue(
 		(s) => s.tracks,
 		[null, null] as const,
@@ -189,8 +219,8 @@ function Performing({ feed, ready }: { feed: PerformFeed; ready: boolean }) {
 	);
 
 	// The controller's browse knob and LOAD buttons, read with what the page shows now.
-	const latest = useRef({ cursor, songs, lists, page, load });
-	latest.current = { cursor, songs, lists, page, load };
+	const latest = useRef({ cursor, songs, lists, page, load, moveTo });
+	latest.current = { cursor, songs, lists, page, load, moveTo };
 	useEffect(() => {
 		const listening = onPerformBrowse((action: Browse) => {
 			const now = latest.current;
@@ -201,7 +231,7 @@ function Performing({ feed, ready }: { feed: PerformFeed; ready: boolean }) {
 				}
 				return;
 			}
-			setCursor(
+			now.moveTo(
 				browse(now.cursor, action, {
 					lists: now.lists.length,
 					songs: now.songs.length,
@@ -211,39 +241,40 @@ function Performing({ feed, ready }: { feed: PerformFeed; ready: boolean }) {
 		});
 		return () => void listening.then((unlisten) => unlisten());
 	}, []);
-	// The keys go to the browser from the start, and its focus follows the highlight's pane.
+	// The sidebar's current row holds the highlight while it is in the lists.
+	useEffect(() => setBrowsingLists(cursor.pane === "lists"), [cursor.pane]);
+	useEffect(() => () => setBrowsingLists(false), []);
+	// The keys go to the song list from the start, which takes them in both panes.
 	useEffect(() => {
-		const browser = paneRefs[cursor.pane].current;
-		const focus = document.activeElement;
-		const inBrowser =
-			focus === document.body ||
-			focus === paneRefs.lists.current ||
-			focus === paneRefs.songs.current;
-		if (browser && inBrowser) {
-			browser.focus({ preventScroll: true });
+		if (document.activeElement === document.body) {
+			listRef.current?.focus({ preventScroll: true });
 		}
 	});
 
 	return (
-		<Page
-			title="Perform"
-			meta={<HardwareStatus failure={failure} />}
-			actions={
-				<span className="flex items-center gap-2 text-sm">
-					<span aria-hidden="true">Load lock</span>
-					<Switch checked={lock} onChange={setLock} label="Load lock" />
-				</span>
+		<Screen
+			header={
+				<PageHeader
+					kind={
+						shown &&
+						shown.kind !== "library" && (
+							<Link to="/perform" className="transition-colors hover:text-foreground">
+								Perform
+							</Link>
+						)
+					}
+					title={shown && shown.kind !== "library" ? shown.name : "Perform"}
+					meta={<HardwareStatus failure={failure} />}
+					badge={<LoadLock on={lock} onChange={setLock} />}
+				/>
 			}
 			className="flex flex-col overflow-hidden"
 		>
-			<div
-				aria-busy={!ready || undefined}
-				className="dark flex shrink-0 bg-neutral-900 text-neutral-200"
-			>
+			<div aria-busy={!ready || undefined} className="flex shrink-0">
 				<div className="min-w-0 flex-1">
 					<Deck deck="one" error={loadError(loads.one)} send={send} sectionRef={deckOne} />
 				</div>
-				<div className="border-white/5 border-x bg-neutral-950/60">
+				<div className="border-hairline border-x">
 					<Mixer send={send} />
 				</div>
 				<div className="min-w-0 flex-1">
@@ -251,23 +282,37 @@ function Performing({ feed, ready }: { feed: PerformFeed; ready: boolean }) {
 				</div>
 			</div>
 			<PerformBrowser
-				lists={lists}
 				songs={songs}
 				cursor={cursor}
-				onCursor={setCursor}
+				lists={lists.length}
+				onCursor={moveTo}
 				onPage={setPage}
 				onLoad={load}
 				onLoadHere={loadHere}
 				onDeck={onDeck}
+				landed={landed}
 				sort={sort}
 				onSort={(next) => {
 					setSort(next);
-					setCursor((was) => ({ ...was, song: 0 }));
+					setHold((was) => ({ ...was, song: 0 }));
 				}}
-				paneRefs={paneRefs}
-				className="min-h-0 flex-1"
+				listRef={listRef}
+				className="flex-1"
 			/>
-		</Page>
+		</Screen>
+	);
+}
+
+/** Load lock, labelled as the app's other header switches are. */
+function LoadLock({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+	const id = useId();
+	return (
+		<span className="flex items-center gap-2 text-muted-foreground text-xs">
+			<label htmlFor={id} className="cursor-pointer">
+				Load lock
+			</label>
+			<Switch id={id} checked={on} onChange={onChange} label="Load lock" />
+		</span>
 	);
 }
 

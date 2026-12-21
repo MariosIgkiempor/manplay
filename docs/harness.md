@@ -180,7 +180,7 @@ or fader; a `Browse` (`browseSchema`) is the browse knob and the LOAD buttons.
 ```bash
 bun run harness scenario perform-set && bun run harness goto /perform
 bun run harness ddj '{"kind":"turn","steps":3,"fast":false}'   # browse knob: three rows down
-bun run harness ddj '{"kind":"press"}'                         # browse knob pressed: lists ⇄ songs
+bun run harness ddj '{"kind":"press"}'                         # browse knob pressed: the sidebar's lists ⇄ songs
 bun run harness ddj '{"kind":"load","deck":"one"}'             # LOAD on deck 1
 bun run harness ddj '{"kind":"play","deck":"one"}'
 bun run harness ddj '{"kind":"hotCue","deck":"two","pad":0,"button":"pressed"}'

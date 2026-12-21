@@ -6,7 +6,15 @@ import { ErrorLine } from "#/components/page.tsx";
 import { AddButton } from "#/components/sidebar-create.tsx";
 import { DropRow } from "#/components/sidebar-drop-row.tsx";
 import { GroupHeading } from "#/components/sidebar-parts.tsx";
-import { CHILD_PAD, HOVER_ACTION, pageRow, rowBase, rowClass } from "#/components/sidebar-row.ts";
+import {
+	CHILD_PAD,
+	HOVER_ACTION,
+	listRow,
+	pageRow,
+	rowBase,
+	rowClass,
+	usePerformedList,
+} from "#/components/sidebar-row.ts";
 import type { SmartListing } from "#/lib/api.ts";
 import type { DragPayload } from "#/lib/drag-drop.ts";
 import { DROP_HOLD } from "#/lib/drag-drop.ts";
@@ -25,14 +33,23 @@ const movedSmart = (payload: DragPayload) => (payload.type === "smart" ? payload
 /** Smart playlists in the sidebar: rules kept in the library, songs worked out live. */
 export function SidebarSmartPlaylists() {
 	const menu = useSmartPlaylistMenu();
-	const { list, openId: active } = menu;
+	const { list, openId } = menu;
+	const performed = usePerformedList();
+	const rowOf = (p: SmartListing) =>
+		listRow(
+			performed,
+			`smart:${p.id}`,
+			{ to: "/smart/$id", params: { id: String(p.id) } } as const,
+			p.id === openId,
+		);
+	const isOpen = (p: SmartListing) => rowOf(p).current;
 	const create = useCreateSmartPlaylist();
 	const [closed, setClosed] = useStoredFlag("manplay.sidebar.smartClosed");
-	const rows = groupRows(!closed, active !== null);
-	const shownAll = rows === "all";
-	const error = create.error ?? menu.error;
 	const everything = list.data ?? [];
 	const visible = everything.filter((p) => !p.hidden);
+	const rows = groupRows(!closed, visible.some(isOpen));
+	const shownAll = rows === "all";
+	const error = create.error ?? menu.error;
 	const order = useOrderedList(SMART, visible, smartKey, movedSmart);
 
 	return (
@@ -56,10 +73,10 @@ export function SidebarSmartPlaylists() {
 					/>
 				}
 			/>
-			{rowsShown(rows, order.shown, (p) => p.id === active).map((p) => (
+			{rowsShown(rows, order.shown, isOpen).map((p) => (
 				<RowMenu key={p.id} label={p.name} items={menu.entries(p)}>
 					<DropRow
-						className={rowClass(active === p.id)}
+						className={rowClass(isOpen(p))}
 						carried={order.isCarried(smartKey(p))}
 						songs={{ kind: "smart", name: p.name }}
 						item={{ type: "smart", key: smartKey(p), label: p.name }}
@@ -67,8 +84,7 @@ export function SidebarSmartPlaylists() {
 						dropItem={order.dropAt(smartKey(p))}
 					>
 						<Link
-							to="/smart/$id"
-							params={{ id: String(p.id) }}
+							{...rowOf(p).link}
 							className={rowBase}
 							{...pageRow(p.name)}
 							style={{ paddingLeft: CHILD_PAD }}

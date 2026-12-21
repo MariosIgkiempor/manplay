@@ -3,6 +3,9 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 import { currentRow } from "#/components/sidebar-row.ts";
 import { LIST_MOTION_EVENT, laidOutRect } from "#/lib/list-motion.ts";
 import { morphMotion, reducedMotion, tripMotion } from "#/lib/motion.ts";
+import { ROW_CHOSEN, ROW_RULE } from "#/lib/page-layout.ts";
+import { useBrowsingLists } from "#/lib/use-perform-browse.ts";
+import { cn } from "#/lib/utils.ts";
 
 /** Where the highlight sits in the sidebar, in pixels from its top left corner. */
 interface Box {
@@ -72,10 +75,11 @@ function glide(chip: HTMLElement, from: Box, to: Box) {
  * The open page's highlight: one chip behind the sidebar's rows that glides to the new row when
  * the page changes, instead of each row lighting up on its own, and with its row when the row
  * slides to a new place in its list. It follows scrolling and the sidebar being resized without a
- * glide.
+ * glide. While Perform's browse highlight is in the lists, it is that highlight, lit as the songs'.
  */
 export function SidebarHighlight({ aside }: { aside: RefObject<HTMLElement | null> }) {
 	const href = useRouterState({ select: (s) => s.location.href });
+	const browsing = useBrowsingLists();
 	const [box, setBox] = useState<Box | null>(null);
 	const [glideUntil, setGlideUntil] = useState(0);
 	const chip = useRef<HTMLDivElement>(null);
@@ -141,7 +145,12 @@ export function SidebarHighlight({ aside }: { aside: RefObject<HTMLElement | nul
 		<div
 			ref={chip}
 			aria-hidden="true"
-			className="-z-10 pointer-events-none absolute top-0 left-0 origin-top-left rounded-md bg-foreground/[0.07] shadow-[inset_0_0_0_1px_oklch(1_0_0/5%)]"
+			className={cn(
+				"-z-10 pointer-events-none absolute top-0 left-0 origin-top-left rounded-md",
+				browsing
+					? cn(ROW_CHOSEN, ROW_RULE)
+					: "bg-foreground/[0.07] shadow-[inset_0_0_0_1px_oklch(1_0_0/5%)]",
+			)}
 			style={{
 				width: box.width,
 				height: box.height,

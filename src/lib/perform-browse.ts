@@ -1,11 +1,20 @@
+import { z } from "zod";
 import type { Browse, DeckId, Playlist, SmartListing, SmartRules, Tag } from "#/lib/api.ts";
-import { compareText } from "#/lib/compare-text.ts";
-import { TAG_SEP } from "#/lib/tag-tree.ts";
+import {
+	type OrderList,
+	orderItems,
+	orderListId,
+	orderTagLevel,
+	SIDEBAR_GROUPS,
+	type SidebarGroup,
+	type StoredOrders,
+} from "#/lib/sidebar-order.ts";
+import { flattenTagTree } from "#/lib/tag-tree.ts";
 
 /**
  * The performance page's browser: one highlight, in the lists (the library, playlists, smart
- * playlists, tags) or in the songs of the open list, moved the same by the controller's browse
- * knob, the arrow keys and the pointer.
+ * playlists and tags, shown by the sidebar) or in the songs of the open list, moved the same by
+ * the controller's browse knob, the arrow keys and the pointer.
  */
 
 export type BrowsePane = "lists" | "songs";
@@ -25,8 +34,6 @@ export interface BrowseSizes {
 	songs: number;
 	page: number;
 }
-
-export const START_CURSOR: BrowseCursor = { pane: "lists", list: 0, song: 0 };
 
 const within = (index: number, count: number) => Math.max(0, Math.min(count - 1, index));
 
@@ -54,12 +61,9 @@ export function switchPane(cursor: BrowseCursor): BrowseCursor {
 	return { ...cursor, pane: cursor.pane === "lists" ? "songs" : "lists" };
 }
 
-/** A press on a row: the highlight goes there, and a list pressed opens at its top. */
-export function pressRow(cursor: BrowseCursor, pane: BrowsePane, index: number): BrowseCursor {
-	if (pane === "lists") {
-		return { pane, list: index, song: index === cursor.list ? cursor.song : 0 };
-	}
-	return { ...cursor, pane, song: index };
+/** A press on a song: the highlight goes there. */
+export function pressSong(cursor: BrowseCursor, song: number): BrowseCursor {
+	return { ...cursor, pane: "songs", song };
 }
 
 /** The cursor after the controller's knob was turned or pressed; LOAD leaves it where it is. */
@@ -74,80 +78,130 @@ export function browse(cursor: BrowseCursor, action: Browse, sizes: BrowseSizes)
 	}
 }
 
-/** A list the browser offers: the whole library, a playlist, a smart playlist or a tag. */
+/** A list Perform shows besides the whole library, as its address names it: `/perform?list=…`. */
+export type OpenListKey = `playlist:${number}` | `smart:${number}` | `tag:${string}`;
+/** Any list Perform shows; the whole library has no `list` in the address. */
+export type ListKey = "library" | OpenListKey;
+
+const openListKeySchema = z.union([
+	z.templateLiteral(["playlist:", z.int()]),
+	z.templateLiteral(["smart:", z.int()]),
+	z.templateLiteral(["tag:", z.string().min(1)]),
+]);
+
+/** Perform's address. A `list` that names no list is dropped, which shows the whole library. */
+export const performSearchSchema = z.object({
+	list: openListKeySchema.optional().catch(undefined),
+});
+export type PerformSearch = z.infer<typeof performSearchSchema>;
+
+/** The address of Perform showing `key`. */
+export const performSearch = (key: ListKey): PerformSearch =>
+	key === "library" ? {} : { list: key };
+
+/** The full name of the tag `key` names, or null for a list that is not a tag. */
+export function tagOfKey(key: ListKey): string | null {
+	return key.startsWith("tag:") ? key.slice("tag:".length) : null;
+}
+
+/** A list Perform shows: the whole library, a playlist, a smart playlist or a tag. */
 export type BrowseList =
-	| { kind: "library"; key: string; name: string }
-	| { kind: "playlist"; key: string; name: string; id: number }
-	| { kind: "smart"; key: string; name: string; rules: SmartRules }
-	| { kind: "tag"; key: string; name: string; path: string; depth: number };
+	| { kind: "library"; key: "library"; name: string }
+	| { kind: "playlist"; key: `playlist:${number}`; name: string; id: number }
+	| { kind: "smart"; key: `smart:${number}`; name: string; rules: SmartRules }
+	| { kind: "tag"; key: `tag:${string}`; name: string; path: string };
 
 export type BrowseListKind = BrowseList["kind"];
 
-/** Tags in their tree's order: each right under the one above it, siblings by name. */
-function compareTagPaths(a: string, b: string): number {
-	const left = a.split(TAG_SEP);
-	const right = b.split(TAG_SEP);
-	for (let at = 0; at < Math.min(left.length, right.length); at += 1) {
-		const order = compareText(left[at] ?? "", right[at] ?? "");
-		if (order !== 0) {
-			return order;
-		}
-	}
-	return left.length - right.length;
-}
-
 /**
- * The browser's lists in the sidebar's groups: the library, then the playlists, smart playlists
- * and tags; hidden ones left out, tags in their tree's order, each under the one above it.
+ * The lists in the order the sidebar shows them, which the browse knob walks: the library, then
+ * the playlists, smart playlists and tags in the order the user dragged the groups and their rows
+ * into (`orders`), tags as a tree with each under its parent. Hidden ones are left out.
  */
 export function browseLists(
 	playlists: readonly Pick<Playlist, "id" | "name" | "hidden">[],
 	smart: readonly Pick<SmartListing, "id" | "name" | "rules" | "hidden">[],
-	tags: readonly Pick<Tag, "name" | "hidden">[],
+	tags: readonly Tag[],
+	orders: StoredOrders,
 ): BrowseList[] {
-	// A tag's parents are rows too, though only the tags below them were made.
-	const tagPaths = [
-		...new Set(
-			tags
-				.filter((tag) => !tag.hidden)
-				.flatMap((tag) =>
-					tag.name.split(TAG_SEP).map((_, depth, parts) => parts.slice(0, depth + 1).join(TAG_SEP)),
-				),
-		),
-	].sort(compareTagPaths);
+	const stored = (list: OrderList) => orders[orderListId(list)];
+	const byId = (item: { id: number }) => String(item.id);
+	const groups: Record<SidebarGroup, () => BrowseList[]> = {
+		playlists: () =>
+			orderItems(
+				playlists.filter((playlist) => !playlist.hidden),
+				byId,
+				stored({ kind: "playlists" }),
+			).map((playlist) => ({
+				kind: "playlist",
+				key: `playlist:${playlist.id}`,
+				name: playlist.name,
+				id: playlist.id,
+			})),
+		smart: () =>
+			orderItems(
+				smart.filter((list) => !list.hidden),
+				byId,
+				stored({ kind: "smart" }),
+			).map((list) => ({
+				kind: "smart",
+				key: `smart:${list.id}`,
+				name: list.name,
+				rules: list.rules,
+			})),
+		tags: () =>
+			flattenTagTree(
+				tags.filter((tag) => !tag.hidden),
+				(nodes, parent) => orderTagLevel(orders, nodes, parent),
+			).map(({ node }) => ({
+				kind: "tag",
+				key: `tag:${node.name}`,
+				name: node.label,
+				path: node.name,
+			})),
+	};
 	return [
 		{ kind: "library", key: "library", name: "Library" },
-		...playlists
-			.filter((playlist) => !playlist.hidden)
-			.map(
-				(playlist): BrowseList => ({
-					kind: "playlist",
-					key: `playlist:${playlist.id}`,
-					name: playlist.name,
-					id: playlist.id,
-				}),
-			),
-		...smart
-			.filter((list) => !list.hidden)
-			.map(
-				(list): BrowseList => ({
-					kind: "smart",
-					key: `smart:${list.id}`,
-					name: list.name,
-					rules: list.rules,
-				}),
-			),
-		...tagPaths.map((path): BrowseList => {
-			const parts = path.split(TAG_SEP);
-			return {
-				kind: "tag",
-				key: `tag:${path}`,
-				name: parts.at(-1) ?? path,
-				path,
-				depth: parts.length - 1,
-			};
-		}),
+		...orderItems(SIDEBAR_GROUPS, (group) => group, stored({ kind: "groups" })).flatMap((group) =>
+			groups[group](),
+		),
 	];
+}
+
+/**
+ * What the page keeps of the cursor. Which list is open is Perform's address, so a list picked
+ * in the sidebar opens the same as one the knob walked to.
+ */
+export interface BrowseHold {
+	pane: BrowsePane;
+	song: number;
+	/** The list `song` was highlighted in. */
+	list: ListKey;
+}
+
+/** The highlight starts on the lists, so LOAD takes nothing until a song is highlighted. */
+export const START_HOLD: BrowseHold = { pane: "lists", song: 0, list: "library" };
+
+/**
+ * The cursor with `open` the list the address names, or the library when it names none of
+ * `lists` (one since deleted). A list opened since `hold` was kept starts at its top.
+ */
+export function cursorFor(
+	hold: BrowseHold,
+	lists: readonly BrowseList[],
+	open: ListKey,
+): BrowseCursor {
+	const list = Math.max(
+		0,
+		lists.findIndex((shown) => shown.key === open),
+	);
+	const same = (lists[list]?.key ?? "library") === hold.list;
+	return { pane: hold.pane, list, song: same ? hold.song : 0 };
+}
+
+/** What the page keeps of `cursor`. */
+export function holdOf(cursor: BrowseCursor, lists: readonly BrowseList[]): BrowseHold {
+	return { pane: cursor.pane, song: cursor.song, list: lists[cursor.list]?.key ?? "library" };
 }
 
 /** What a key does in the browser. */

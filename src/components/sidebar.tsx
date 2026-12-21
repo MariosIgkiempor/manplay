@@ -58,6 +58,7 @@ import { type OrderList, SIDEBAR_GROUPS, type SidebarGroup } from "#/lib/sidebar
 import { useUpdateCheck } from "#/lib/updater.ts";
 import { useOrderedList } from "#/lib/use-ordered-list.ts";
 import { usePaneWidth, useStoredFlag } from "#/lib/use-pane-width.ts";
+import { useBrowsingLists } from "#/lib/use-perform-browse.ts";
 import { usePressNavigation } from "#/lib/use-press-navigation.ts";
 import { useRemoteLibrary, useRemoteState } from "#/lib/use-remote-library.ts";
 import { useShortcut, useShortcutHint } from "#/lib/use-shortcuts.ts";
@@ -225,15 +226,19 @@ function RailPlaceLinks() {
 	);
 }
 
-/** The current row, scrolled into view whenever the page changes. */
+/**
+ * The current row, scrolled into view whenever the page changes, and when Perform's highlight
+ * comes into the lists, where the row holds it.
+ */
 function useCurrentRowInView(aside: React.RefObject<HTMLElement | null>) {
 	const href = useRouterState({ select: (s) => s.location.href });
+	const browsing = useBrowsingLists();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs again each time the page changes
 	useEffect(() => {
 		const row = aside.current ? currentRow(aside.current) : null;
 		const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		row?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
-	}, [aside, href]);
+	}, [aside, href, browsing]);
 }
 
 /**

@@ -29,6 +29,20 @@ iPhone's commands answer "Performance mode needs a computer".
 - **Commands** (`perform/commands.rs`): `perform_start`, `perform_stop`, `perform_control`,
   `perform_load { deck, trackId }`, and the events `perform-state` and `perform-browse`.
 
+## The page
+
+`/perform` (`src/components/perform/`) shows the two decks and the mixer over the songs of one
+list. The list is in the address: `/perform` is the whole library, `/perform?list=playlist:3`
+(or `smart:<id>`, `tag:<full name>`) a playlist, smart playlist or tag. While Perform is open, the
+sidebar's playlists, smart playlists and tags open their songs there instead of their own pages
+(`usePerformedList` and `listRow` in `sidebar-row.ts`).
+
+One highlight moves through the lists or the songs (`src/lib/perform-browse.ts`). The browse knob
+and the arrow keys walk the lists in the sidebar's order, the user's dragged order included, and
+the sidebar's current row holds the highlight while it is there. Pressing the knob, or Left and
+Right, moves it between the lists and the songs. LOAD, the keys 1 and 2 and a double-click load
+the highlighted song.
+
 ## The MIDI numbers
 
 From Mixxx's mappings (`res/controllers/Pioneer-DDJ-400.midi.xml`,

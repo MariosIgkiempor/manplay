@@ -8,7 +8,16 @@ import { ErrorLine } from "#/components/page.tsx";
 import { AddButton, NewRow } from "#/components/sidebar-create.tsx";
 import { DropRow } from "#/components/sidebar-drop-row.tsx";
 import { GroupHeading, RowCount } from "#/components/sidebar-parts.tsx";
-import { CHILD_PAD, HOVER_ACTION, pageRow, rowBase, rowClass } from "#/components/sidebar-row.ts";
+import {
+	CHILD_PAD,
+	HOVER_ACTION,
+	listRow,
+	pageRow,
+	rowBase,
+	rowClass,
+	usePerformedList,
+} from "#/components/sidebar-row.ts";
+import type { Playlist } from "#/lib/api.ts";
 import type { DragPayload } from "#/lib/drag-drop.ts";
 import { DROP_HOLD } from "#/lib/drag-drop.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
@@ -29,7 +38,15 @@ const movedPlaylist = (payload: DragPayload) => (payload.type === "playlist" ? p
 export function SidebarPlaylists() {
 	const [renaming, setRenaming] = useState<number | null>(null);
 	const menu = usePlaylistMenu({ onRename: (p) => setRenaming(p.id) });
-	const { playlists, openId: active } = menu;
+	const { playlists, openId } = menu;
+	const performed = usePerformedList();
+	const rowOf = (p: Playlist) =>
+		listRow(
+			performed,
+			`playlist:${p.id}`,
+			{ to: "/playlists/$id", params: { id: String(p.id) } } as const,
+			p.id === openId,
+		);
 	const [adding, setAdding] = useState(false);
 	const [closed, setClosed] = useStoredFlag("manplay.sidebar.playlistsClosed");
 	const newScope = useNewItemScope();
@@ -38,7 +55,8 @@ export function SidebarPlaylists() {
 	const hidden = everything.filter((p) => p.hidden);
 	const order = useOrderedList(PLAYLISTS, all, playlistKey, movedPlaylist);
 	const [dropError, setDropError] = useState<unknown>(null);
-	const rows = groupRows(!closed, active !== null);
+	const isOpen = (p: Playlist) => rowOf(p).current;
+	const rows = groupRows(!closed, all.some(isOpen));
 	const shown = rows !== "none";
 	const shownAll = rows === "all";
 	const error = menu.error ?? dropError;
@@ -79,10 +97,10 @@ export function SidebarPlaylists() {
 					onCreate={(name) => menu.create(name, newScope.value)}
 				/>
 			)}
-			{rowsShown(rows, order.shown, (p) => p.id === active).map((p) => (
+			{rowsShown(rows, order.shown, isOpen).map((p) => (
 				<RowMenu key={p.id} label={p.name} items={menu.entries(p)}>
 					<DropRow
-						className={rowClass(active === p.id)}
+						className={rowClass(isOpen(p))}
 						carried={order.isCarried(playlistKey(p))}
 						songs={{ kind: "playlist", id: p.id, name: p.name }}
 						item={
@@ -114,8 +132,7 @@ export function SidebarPlaylists() {
 							</div>
 						) : (
 							<Link
-								to="/playlists/$id"
-								params={{ id: String(p.id) }}
+								{...rowOf(p).link}
 								className={rowBase}
 								{...pageRow(p.name)}
 								style={{ paddingLeft: CHILD_PAD }}
