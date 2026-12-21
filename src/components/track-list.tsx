@@ -225,7 +225,7 @@ function TagChips({
 								// Out of sight until the chip is pointed at or reached by keyboard: a list
 								// of songs is not a list of delete buttons. It takes no room, so the name
 								// sits in the middle of its chip until then.
-								className="absolute inset-y-0 right-1 scale-50 pointer-coarse:scale-100 opacity-0 pointer-coarse:opacity-100 transition-[scale,opacity] motion-pop hover:text-foreground focus-visible:scale-100 focus-visible:opacity-100 group-hover/tag:scale-100 group-hover/tag:opacity-100 motion-reduce:transition-none"
+								className="absolute inset-y-0 right-1 translate-x-1.5 pointer-coarse:translate-x-0 opacity-0 pointer-coarse:opacity-100 transition-[translate,opacity] motion-pop hover:text-foreground focus-visible:translate-x-0 focus-visible:opacity-100 group-hover/tag:translate-x-0 group-hover/tag:opacity-100 motion-reduce:transition-none"
 								onClick={(e) => {
 									e.stopPropagation();
 									onRemoveTag(track, tag);
