@@ -14,6 +14,7 @@ import {
 	type ShortcutScope,
 	shortcutDef,
 } from "#/lib/shortcuts.ts";
+import { isWaveformShown } from "#/lib/use-waveform-shown.ts";
 
 /** Kept on this computer only: keys suit the keyboard in front of you, not the library. */
 const KEY = "manplay.shortcuts";
@@ -77,12 +78,33 @@ export function useBindings(): Bindings {
 	);
 }
 
-/** Which action of `scope` a key press means, with the current keys, or null. */
+/**
+ * Whether a key press is a player key heard now (`isPlayerKey`): the player's always, the grid
+ * editor's while the waveform shows.
+ */
+export function isPlayerPress(e: KeyboardEvent): boolean {
+	if (recording) {
+		return false;
+	}
+	const app = actionFor(bindings, e, "app");
+	if (app !== null && isPlayerKey(shortcutDef(app.id))) {
+		return true;
+	}
+	return isWaveformShown() && actionFor(bindings, e, "deck") !== null;
+}
+
+/**
+ * Which action of `scope` a key press means, with the current keys, or null. A song list and the
+ * file browser never get a player key, even one chosen for them too: the player has it first.
+ */
 export function shortcutFor(
 	e: KeyboardEvent,
 	scope: ShortcutScope,
 ): { id: ShortcutId; fine: boolean } | null {
-	return recording ? null : actionFor(bindings, e, scope);
+	if (recording || ((scope === "list" || scope === "files") && isPlayerPress(e))) {
+		return null;
+	}
+	return actionFor(bindings, e, scope);
 }
 
 /** Whether a key press is `id`'s shortcut. */

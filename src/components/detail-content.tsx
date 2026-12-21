@@ -18,12 +18,12 @@ import { PanelBarContext, type PanelBarSlots } from "#/context/panel-bar.tsx";
 import { detailViewKey } from "#/lib/detail-views.ts";
 import { useKeyScope } from "#/lib/keys.ts";
 import { isTagging } from "#/lib/tagging-session.ts";
-import { tagKeyOf, useToggleTag } from "#/lib/use-tag-keys.ts";
+import { tagKeyFor, useToggleTag } from "#/lib/use-tag-keys.ts";
 
 /**
  * A tag key while the side panel or a card shows a song and has the keys: the key turns its tag
- * on or off for that song. While tagging while listening it is left to the app, for the playing
- * song.
+ * on or off for that song, unless a shortcut keeps it (`tagKeyFor`). While tagging while listening
+ * it is left to the app, for the playing song.
  */
 function SongTagKeys({ trackId }: { trackId: number }) {
 	const toggleTag = useToggleTag();
@@ -32,7 +32,7 @@ function SongTagKeys({ trackId }: { trackId: number }) {
 		layer: "pane",
 		pane: "panel",
 		onKey: (e, reach) => {
-			const tagId = reach === "all" && !isTagging() ? tagKeyOf(e) : null;
+			const tagId = reach === "all" && !isTagging() ? tagKeyFor(e) : null;
 			if (tagId === null) {
 				return false;
 			}

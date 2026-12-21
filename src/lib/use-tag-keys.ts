@@ -12,9 +12,11 @@ import {
 	tagOnKey,
 } from "#/lib/tag-keys.ts";
 import { tagLeaf } from "#/lib/tag-tree.ts";
+import { isTagging } from "#/lib/tagging-session.ts";
 import { inTutorialSandbox } from "#/lib/tutorial-sandbox.ts";
-import { isRecording } from "#/lib/use-shortcuts.ts";
+import { isRecording, shortcutFor } from "#/lib/use-shortcuts.ts";
 import { TAG_REFRESH, tagTracksUndoable, untagTracksUndoable } from "#/lib/use-tag-tracks.ts";
+import { isWaveformShown } from "#/lib/use-waveform-shown.ts";
 
 /** Kept on this computer only, beside the other shortcuts. */
 const KEY = "manplay.tag-keys";
@@ -86,6 +88,20 @@ export function useTagKeys(): TagKeys {
 export function tagKeyOf(e: KeyboardEvent): number | null {
 	const chord = isRecording() ? null : chordOf(e);
 	return chord === null ? null : tagOnKey(keys, chord);
+}
+
+/**
+ * The tag a key press turns on or off, or null when the key is not one or something else keeps
+ * it: an app shortcut, or the grid editor's while it shows, unless songs are being tagged while
+ * listening. The one rule for a tag key, wherever it is heard.
+ */
+export function tagKeyFor(e: KeyboardEvent): number | null {
+	const tagId = tagKeyOf(e);
+	if (tagId === null) {
+		return null;
+	}
+	const deckKey = isWaveformShown() && !isTagging() && shortcutFor(e, "deck") !== null;
+	return shortcutFor(e, "app") !== null || deckKey ? null : tagId;
 }
 
 /** Songs as the library has them now, so a second press sees what the first one did. */

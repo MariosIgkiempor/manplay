@@ -23,6 +23,7 @@ import type { TagCheck } from "#/lib/rekordbox-selection.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
+import { shortcutFor } from "#/lib/use-shortcuts.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** What a list does with its rows, the same on a computer and a phone. */
@@ -375,13 +376,13 @@ function RowSize({ row }: { row: LibraryRow | DriveRow }) {
 	);
 }
 
-/** Space ticks a row; Left and Right fold a tag. */
+/** The lists' select key (X) ticks a row; Left and Right fold a tag. */
 function actWithKeys(
 	e: KeyboardEvent,
 	row: LibraryRow,
 	act: Pick<ReturnType<typeof rowActions>, "toggle" | "fold">,
 ) {
-	if (e.key === " ") {
+	if (shortcutFor(e.nativeEvent, "list")?.id === "listSelect") {
 		e.preventDefault();
 		act.toggle();
 	} else if (

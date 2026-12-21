@@ -11,7 +11,7 @@ import { type ShortcutId, shortcutDef } from "#/lib/shortcuts.ts";
 import { tagTargetFor } from "#/lib/tag-target.ts";
 import { isTagging } from "#/lib/tagging-session.ts";
 import { shortcutFor } from "#/lib/use-shortcuts.ts";
-import { tagKeyOf, useToggleTag } from "#/lib/use-tag-keys.ts";
+import { tagKeyFor, useToggleTag } from "#/lib/use-tag-keys.ts";
 import type { TrackSelection } from "#/lib/use-track-selection.ts";
 
 /** Holds each song row's key (`ListState.keyOf`), which is what the cursor remembers. */
@@ -235,11 +235,11 @@ export function useListKeys(state: ListState) {
 	};
 
 	/**
-	 * A tag key, on the songs at the cursor; false when it is not one or the list has no cursor.
-	 * While tagging while listening it is left to the app, for the playing song.
+	 * A tag key, on the songs at the cursor; false when it is not one (`tagKeyFor`) or the list has
+	 * no cursor. While tagging while listening it is left to the app, for the playing song.
 	 */
 	const runTagKey = (e: KeyboardEvent): boolean => {
-		const tagId = isTagging() ? null : tagKeyOf(e);
+		const tagId = isTagging() ? null : tagKeyFor(e);
 		const track = latest.current.tracks[cursorAt()];
 		if (tagId === null || track === undefined) {
 			return false;
