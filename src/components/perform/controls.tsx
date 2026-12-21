@@ -1,4 +1,11 @@
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useRef, useState } from "react";
+import {
+	type KeyboardEvent,
+	type PointerEvent,
+	type ReactNode,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import type { ControlPosition, PerformState } from "#/lib/api.ts";
 import { KEY, KEY_GROUP, LIT } from "#/lib/deck-look.ts";
 import {
@@ -15,14 +22,43 @@ import { cn } from "#/lib/utils.ts";
  * The decks' and the mixer's controls, in the app's own look: keys in framed groups like the
  * app's segmented buttons, and one knob and one fader drawn like its sliders (a quiet track, the
  * value in the accent colour, a cap in the text colour). Each shows the engine's value, so a turn
- * on the controller turns it on the screen too, gliding there; while a pointer drags one, it
- * follows the pointer at once and the engine's reports do not pull it back mid-drag.
+ * on the controller turns it on the screen too, put there with each report (the reports are its
+ * motion); while a pointer drags one, it follows the pointer at once and the engine's reports do
+ * not pull it back mid-drag.
  */
 
-/** What a knob or fader shows: the pointer's value while dragged, else the engine's. */
+/** How close the engine's report must come to a value the page sent to have caught up with it. */
+const CAUGHT_UP = 0.001;
+
+/** A value the page set a knob or fader to, and whether the pointer still drags it. */
+interface Held {
+	value: number;
+	dragging: boolean;
+}
+
+/**
+ * What a knob or fader shows: the value the page set it to, from the pointer or a key, until the
+ * engine's reports catch up with it (a drag holds it until released), then the engine's again. So
+ * it neither falls back to an older report when let go nor stops following the controller.
+ */
 function useHeld(value: number) {
-	const [held, setHeld] = useState<number | null>(null);
-	return { shown: held ?? value, held, setHeld };
+	const [held, setHeld] = useState<Held | null>(null);
+	const caughtUp = held !== null && !held.dragging && Math.abs(value - held.value) < CAUGHT_UP;
+	useEffect(() => {
+		if (caughtUp) {
+			setHeld(null);
+		}
+	}, [caughtUp]);
+	const holding = held !== null && !caughtUp;
+	return {
+		shown: holding ? held.value : value,
+		/** Set to `next` by the page; `dragging` while the pointer holds it. */
+		hold: (next: number, dragging: boolean) => setHeld({ value: next, dragging }),
+		/** The pointer let go: shown as set until the engine reports it. */
+		letGo: () => setHeld((was) => (was === null ? null : { ...was, dragging: false })),
+		/** Back to the engine's value, as when the control loses focus. */
+		drop: () => setHeld(null),
+	};
 }
 
 /** Sends `next` unless it is what was sent last, so a drag that does not move sends nothing. */
@@ -50,12 +86,6 @@ function keyHandler(value: number, centre: number, send: (next: ControlPosition)
 
 const SLIDER_FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring/60";
 
-/** A cap moved by the engine glides to its place; one under the pointer is put there at once. */
-const glide = (held: boolean) =>
-	held
-		? "transition-none"
-		: "transition-transform duration-100 motion-travel motion-reduce:transition-none";
-
 /** The diameter of every knob, in pixels. */
 const DIAL = 30;
 const RING = DIAL / 2 - 2;
@@ -81,12 +111,12 @@ export function Knob({
 	centred?: boolean;
 	disabled?: boolean;
 }) {
-	const { shown, held, setHeld } = useHeld(value);
+	const { shown, hold, letGo, drop } = useHeld(value);
 	const send = useSend(onChange);
 	const drag = useRef<{ y: number; from: number } | null>(null);
 	const rest = centred ? 0.5 : 0;
 	const update = (next: ControlPosition) => {
-		setHeld(next);
+		hold(next, drag.current !== null);
 		send(next);
 	};
 	const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -96,7 +126,7 @@ export function Knob({
 		e.currentTarget.setPointerCapture(e.pointerId);
 		e.currentTarget.focus();
 		drag.current = { y: e.clientY, from: shown };
-		setHeld(shown);
+		hold(shown, true);
 	};
 	const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
 		const from = drag.current;
@@ -106,7 +136,7 @@ export function Knob({
 	};
 	const onPointerEnd = () => {
 		drag.current = null;
-		setHeld(null);
+		letGo();
 	};
 	const arc = arcPath(DIAL / 2, RING, rest, shown);
 	return (
@@ -128,6 +158,7 @@ export function Knob({
 				onPointerCancel={onPointerEnd}
 				onDoubleClick={() => !disabled && update(rest as ControlPosition)}
 				onKeyDown={disabled ? undefined : keyHandler(shown, rest, update)}
+				onBlur={drop}
 				className={cn(
 					"relative grid size-[30px] touch-none cursor-ns-resize place-items-center rounded-full",
 					SLIDER_FOCUS,
@@ -154,10 +185,7 @@ export function Knob({
 				</svg>
 				<span
 					aria-hidden="true"
-					className={cn(
-						"absolute inset-[6px] rounded-full border border-foreground/15 bg-card shadow-sm",
-						glide(held !== null),
-					)}
+					className="absolute inset-[6px] rounded-full border border-foreground/15 bg-card shadow-sm"
 					style={{ transform: `rotate(${knobAngle(shown)}deg)` }}
 				>
 					<span className="absolute top-0.5 left-1/2 h-[42%] w-0.5 -translate-x-1/2 rounded-full bg-foreground" />
@@ -270,19 +298,18 @@ export function Fader({
 	className?: string;
 	disabled?: boolean;
 }) {
-	const { shown, held, setHeld } = useHeld(value);
+	const { shown, hold, letGo, drop } = useHeld(value);
 	const send = useSend(onChange);
 	const shape = FADER_SHAPES[orientation];
 	const centred = rest === 0.5;
-	const update = (next: ControlPosition) => {
-		setHeld(next);
+	const update = (next: ControlPosition, dragging = false) => {
+		hold(next, dragging);
 		send(next);
 	};
 	const at = (e: PointerEvent<HTMLDivElement>) => {
 		const { start, length, at: pointer } = shape.along(e.currentTarget.getBoundingClientRect(), e);
 		return faderPosition({ start, length }, pointer, orientation === "vertical");
 	};
-	const moving = glide(held !== null);
 	return (
 		<div
 			role="slider"
@@ -301,17 +328,18 @@ export function Fader({
 				}
 				e.currentTarget.setPointerCapture(e.pointerId);
 				e.currentTarget.focus();
-				update(at(e));
+				update(at(e), true);
 			}}
 			onPointerMove={(e) => {
 				if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-					update(at(e));
+					update(at(e), true);
 				}
 			}}
-			onPointerUp={() => setHeld(null)}
-			onPointerCancel={() => setHeld(null)}
+			onPointerUp={letGo}
+			onPointerCancel={letGo}
 			onDoubleClick={() => !disabled && update(rest as ControlPosition)}
 			onKeyDown={disabled ? undefined : keyHandler(shown, rest, update)}
+			onBlur={drop}
 			className={cn(
 				"relative shrink-0 touch-none rounded-md",
 				shape.cursor,
@@ -326,7 +354,7 @@ export function Fader({
 			>
 				{centred && (
 					<span
-						className={cn("absolute bg-primary", shape.fill, moving)}
+						className={cn("absolute bg-primary", shape.fill)}
 						style={{ transform: shape.reach((shown - 0.5) * 2) }}
 					/>
 				)}
@@ -337,7 +365,7 @@ export function Fader({
 			{/* A layer the length of the cap's travel, moved along it; the cap sits at its start. */}
 			<span
 				aria-hidden="true"
-				className={cn("pointer-events-none absolute", shape.travel, moving)}
+				className={cn("pointer-events-none absolute", shape.travel)}
 				style={{ transform: shape.place(shown) }}
 			>
 				<span
