@@ -6,6 +6,7 @@ import { AppUpdate, AppVersion } from "#/components/app-update.tsx";
 import { AppearanceSettings } from "#/components/appearance-settings.tsx";
 import { LibrarySettings } from "#/components/library-settings.tsx";
 import { LookupSettings } from "#/components/lookup-settings.tsx";
+import { NameSettings } from "#/components/name-settings.tsx";
 import { Page } from "#/components/page.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
 import { PhoneLink } from "#/components/phone/phone-rows.tsx";
@@ -58,6 +59,7 @@ function SectionBody({ section }: { section: SettingsSection }) {
 			return (
 				<>
 					{songs === "folder" && <LibrarySettings />}
+					<NameSettings />
 					<RemoteLibraryLink />
 				</>
 			);
