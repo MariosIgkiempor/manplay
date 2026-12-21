@@ -185,6 +185,10 @@ function onKeyDown(e: KeyboardEvent) {
 		log(e, "taken by the focused element");
 		return;
 	}
+	// A key that picks or commits a candidate while composing text (IME) is the field's.
+	if (e.isComposing || e.keyCode === 229) {
+		return;
+	}
 	const target = e.target instanceof Element ? e.target : null;
 	const chord = e.metaKey || e.ctrlKey || e.altKey;
 	const typing = isTyping(target);
@@ -210,7 +214,9 @@ function onKeyDown(e: KeyboardEvent) {
 			return;
 		}
 	}
-	if (route.leave && target) {
+	// Escape with a field's suggestions open closes them; the next one leaves the field.
+	const suggesting = target?.getAttribute("aria-expanded") === "true";
+	if (route.leave && target && !suggesting) {
 		e.preventDefault();
 		leave(target, route.leave);
 		log(e, `leaves the ${route.leave}`);

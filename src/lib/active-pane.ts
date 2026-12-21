@@ -25,7 +25,11 @@ const subscribe = (listener: () => void) => {
 	return () => listeners.delete(listener);
 };
 
+/** The active pane; the page when the one last used is no longer shown (no player bar on a phone). */
 export function getActivePane(): Pane {
+	if (active !== "main" && document.querySelector(`[${PANE_ATTRIBUTE}="${active}"]`) === null) {
+		return "main";
+	}
 	return active;
 }
 
