@@ -1,5 +1,5 @@
 import { Play } from "lucide-react";
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 import { AddToPlaylistMenu } from "#/components/add-to-playlist-menu.tsx";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ArtistLinks } from "#/components/artist-links.tsx";
@@ -7,11 +7,10 @@ import { LoadMore } from "#/components/load-more.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { SyncBadge } from "#/components/sync-badge.tsx";
 import { Disc } from "#/components/vinyl/disc.tsx";
-import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import { type Album, syncState } from "#/lib/albums.ts";
-import type { Track } from "#/lib/api.ts";
 import { songsDrag, startDrag, useCarried } from "#/lib/drag-drop.ts";
+import { duration } from "#/lib/format.ts";
 import {
 	GROW_CELL_ATTRIBUTE,
 	GROW_FROM_ATTRIBUTE,
@@ -22,28 +21,8 @@ import { listNames } from "#/lib/names.ts";
 import { useTouch } from "#/lib/use-phone-layout.ts";
 import { GRID_PAGE_SIZE, useProgressive } from "#/lib/use-progressive.ts";
 import { GRID_ITEM_ATTRIBUTE, useTileGridKeys } from "#/lib/use-tile-grid-keys.ts";
+import { cn } from "#/lib/utils.ts";
 import { FIGURE } from "#/lib/vinyl.ts";
-
-/**
- * The tempo an album sits at (the middle of its songs' BPMs, rounded) and the key most of its
- * songs share, from what its songs already hold. Each is null when no song has one.
- */
-function tempoAndKey(tracks: readonly Track[]): { bpm: number | null; key: string | null } {
-	const bpms = tracks.flatMap((t) => (t.bpm === null ? [] : [t.bpm])).sort((a, b) => a - b);
-	const middle = bpms[Math.floor(bpms.length / 2)];
-	const counts = new Map<string, number>();
-	let key: string | null = null;
-	for (const t of tracks) {
-		if (t.key !== null) {
-			const n = (counts.get(t.key) ?? 0) + 1;
-			counts.set(t.key, n);
-			if (key === null || n > (counts.get(key) ?? 0)) {
-				key = t.key;
-			}
-		}
-	}
-	return { bpm: middle === undefined ? null : Math.round(middle), key };
-}
 
 interface Props {
 	albums: readonly Album[];
@@ -65,7 +44,7 @@ function AlbumTile({
 }) {
 	const player = usePlayer();
 	const touch = useTouch();
-	const { bpm, key } = useMemo(() => tempoAndKey(album.tracks), [album.tracks]);
+	const seconds = album.tracks.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
 	return (
 		<AddToPlaylistMenu
 			tracks={album.tracks}
@@ -141,12 +120,7 @@ function AlbumTile({
 							<ArtistLinks artist={album.artist} />
 						)}
 					</div>
-					{(bpm !== null || key !== null) && (
-						<div className="flex shrink-0 items-center gap-1.5">
-							{bpm !== null && <span className={FIGURE}>{bpm}</span>}
-							{key !== null && <KeyChip musicalKey={key} />}
-						</div>
-					)}
+					{seconds >= 1 && <span className={cn(FIGURE, "shrink-0")}>{duration(seconds)}</span>}
 				</div>
 			</div>
 		</AddToPlaylistMenu>

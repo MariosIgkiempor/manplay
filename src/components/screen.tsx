@@ -55,7 +55,7 @@ export function Screen({
 			</div>
 			<FrameFooterSlot
 				onSlot={setFooter}
-				className="max-sm:sticky max-sm:bottom-[var(--phone-float,0px)] max-sm:z-20 max-sm:border-hairline max-sm:border-t max-sm:bg-well/95 max-sm:backdrop-blur-md sm:-mb-bezel sm:px-1 sm:pb-1"
+				className="max-sm:sticky max-sm:bottom-[var(--phone-float,0px)] max-sm:z-20 max-sm:border-hairline max-sm:border-t max-sm:bg-well/95 max-sm:backdrop-blur-md sm:-mb-bezel sm:pb-1"
 			/>
 		</main>
 	);
@@ -145,6 +145,8 @@ export function Group({
 						{...LIST_EDGE}
 						className={cn(
 							"@container/rows min-w-0 divide-y divide-hairline",
+							// A footer ending the rows keeps their sides, as `FieldRow` does.
+							"*:data-[slot=form-footer]:px-5 max-sm:*:data-[slot=form-footer]:px-4",
 							labelled
 								? "border-hairline border-t @3xl/group:border-t-0 @3xl/group:border-l"
 								: "@3xl/group:col-span-2 max-sm:mt-4",

@@ -3,6 +3,11 @@
  * up with the header's title and the rows of its groups: 1.25rem, or 1rem on a phone.
  */
 export const PAGE_SIDES = "px-4 sm:px-5";
+/**
+ * A header's start on its frame: where the well's content starts, past the bezel and the well's
+ * edge, so a page's title stands over its rows.
+ */
+export const HEADER_START = "sm:pl-[calc(1.25rem+var(--spacing-bezel)+1px)]";
 /** Padding round content in a well that is not rows: a grid of covers, a form, a notice. */
 export const PAGE_BODY = `${PAGE_SIDES} pt-5 pb-8`;
 /** A small mark before a header's title (a service's logo), the size of the sidebar's marks. */
@@ -13,6 +18,8 @@ export const PAGE_ART = "size-6 shrink-0 rounded-md";
  * top holds the header; one well (`SCREEN_WELL`) is inset into it on the sides and the bottom.
  */
 export const SCREEN_FRAME = "rounded-[14px] border border-foreground/10 bg-frame";
+/** A frame's corners, for what stands on the canvas without the frame's ground (the grid editor). */
+export const FRAME_CORNERS = "rounded-[14px]";
 /**
  * A screen's one well: a step lighter than the frame, a hairline edge and a faint shadow under it
  * so it reads as set in. Content runs to its edges.
@@ -54,12 +61,16 @@ export const DIALOG_FRAME =
 	"relative animate-in rounded-2xl border border-foreground/10 bg-background shadow-2xl fade-in-0 zoom-in-[0.9] motion-pop transition-none motion-reduce:animate-none";
 
 /**
- * The bottom deck's columns: the sidebar's width on the left (the song, the grid editor's
- * controls), the rest for the transport and waveforms, lined up with the page above. One above
- * the other in a window as narrow as a phone.
+ * The player bar's columns: the sidebar's width on the left for the song, the rest for the
+ * transport, lined up with the page above. One above the other in a window as narrow as a phone.
  */
 export const DECK_COLUMNS =
 	"grid sm:grid-cols-[max(var(--sidebar-width,15rem),13rem)_minmax(0,1fr)]";
+/**
+ * The grid editor's columns: its controls, then the waveform. It sits beside the sidebar, so the
+ * controls keep a width of their own.
+ */
+export const DECK_EDITOR_COLUMNS = "grid sm:grid-cols-[13rem_minmax(0,1fr)]";
 
 /** The id of the place in the status bar where the sidebar puts its fold button. */
 export const SIDEBAR_TOGGLE_SLOT = "sidebar-toggle-slot";
