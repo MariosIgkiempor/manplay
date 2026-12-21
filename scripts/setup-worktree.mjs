@@ -1,6 +1,6 @@
 // Gets a new git worktree ready to build without starting from cold:
-//   1. clones the main checkout's Rust build output (src-tauri/target/debug), so only the
-//      manplay crate itself recompiles instead of every dependency;
+//   1. clones the main checkout's Rust build output (src-tauri/target: the desktop build and
+//      the iPhone one), so only the manplay crate itself recompiles instead of every dependency;
 //   2. copies the bundled ffmpeg, so `bun install` doesn't download it again;
 //   3. runs `bun install`.
 //
@@ -27,9 +27,13 @@ if (worktreeRoot === mainCheckoutRoot) {
 
 const log = (message) => process.stdout.write(`setup-worktree: ${message}\n`);
 
-function cloneRustTarget() {
-	const source = join(mainCheckoutRoot, "src-tauri", "target", "debug");
-	const destination = join(worktreeRoot, "src-tauri", "target", "debug");
+// The folders of src-tauri/target worth cloning: the desktop build, and the iPhone build that
+// `just ios` checks, which takes about 8 minutes from cold.
+const RUST_BUILD_FOLDERS = ["debug", "aarch64-apple-ios-sim"];
+
+function cloneRustBuild(folder) {
+	const source = join(mainCheckoutRoot, "src-tauri", "target", folder);
+	const destination = join(worktreeRoot, "src-tauri", "target", folder);
 	if (!existsSync(source)) {
 		log(`no build output at ${source} yet; the first build here starts cold`);
 		return;
@@ -62,7 +66,7 @@ function copyBundledFfmpeg() {
 	}
 }
 
-cloneRustTarget();
+for (const folder of RUST_BUILD_FOLDERS) cloneRustBuild(folder);
 copyBundledFfmpeg();
 execFileSync("bun", ["install", "--frozen-lockfile"], {
 	cwd: worktreeRoot,
