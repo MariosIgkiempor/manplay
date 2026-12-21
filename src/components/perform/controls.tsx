@@ -348,7 +348,8 @@ export function Fader({
 			onKeyDown={disabled ? undefined : keyHandler(shown, rest, update)}
 			onBlur={drop}
 			className={cn(
-				"relative shrink-0 touch-none rounded-md",
+				// Clipped so the cap's travel layer, moved its own length, never makes the page scroll.
+				"relative shrink-0 touch-none overflow-clip rounded-md",
 				shape.cursor,
 				SLIDER_FOCUS,
 				disabled && "cursor-default opacity-40",
