@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { Cable, Headphones } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ErrorState, Page } from "#/components/page.tsx";
@@ -24,16 +24,7 @@ import {
 } from "#/lib/api.ts";
 import { describeError } from "#/lib/errors.ts";
 import { canLoad, deckForLoad, deckNumber, LOAD_LOCK_KEY, startPerforming } from "#/lib/perform.ts";
-import {
-	type BrowseCursor,
-	browse,
-	cursorFor,
-	highlightedSong,
-	holdOf,
-	type ListKey,
-	performSearch,
-	START_HOLD,
-} from "#/lib/perform-browse.ts";
+import { browse, highlightedSong, type ListKey } from "#/lib/perform-browse.ts";
 import {
 	createPerformFeed,
 	type PerformFeed,
@@ -42,7 +33,12 @@ import {
 } from "#/lib/perform-feed.ts";
 import type { ShortcutId } from "#/lib/shortcuts.ts";
 import { type Sort, sortTracks } from "#/lib/track-fields.ts";
-import { setBrowsingLists, useBrowseLists, useBrowseSongs } from "#/lib/use-perform-browse.ts";
+import {
+	setBrowsingLists,
+	useBrowseHold,
+	useBrowseLists,
+	useBrowseSongs,
+} from "#/lib/use-perform-browse.ts";
 import { holdShortcuts } from "#/lib/use-shortcuts.ts";
 import { useStoredFlag } from "#/lib/use-stored-preference.ts";
 
@@ -196,17 +192,8 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 	};
 
 	const lists = useBrowseLists();
-	const [hold, setHold] = useState(START_HOLD);
-	const cursor = cursorFor(hold, lists, open);
+	const { cursor, latest: latestCursor, move } = useBrowseHold(open, lists);
 	const shown = lists[cursor.list];
-	const navigate = useNavigate();
-	const moveTo = (next: BrowseCursor) => {
-		const list = lists[next.list];
-		if (list && list !== shown) {
-			void navigate({ to: "/perform", search: performSearch(list.key), replace: true });
-		}
-		setHold(holdOf(next, lists));
-	};
 	const [sort, setSort] = useState<Sort | null>(null);
 	const listed = useBrowseSongs(shown);
 	const songs = useMemo(() => sortTracks(listed, sort), [listed, sort]);
@@ -218,26 +205,22 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 		(a, b) => a[0] === b[0] && a[1] === b[1],
 	);
 
-	// The controller's browse knob and LOAD buttons, read with what the page shows now.
-	const latest = useRef({ cursor, songs, lists, page, load, moveTo });
-	latest.current = { cursor, songs, lists, page, load, moveTo };
+	// The controller's browse knob and LOAD buttons. A turn steps from the last turn's place even
+	// before the page is drawn again; the sizes it moves within do not change with it.
+	const latest = useRef({ songs, lists, page, load, move, latestCursor });
+	latest.current = { songs, lists, page, load, move, latestCursor };
 	useEffect(() => {
 		const listening = onPerformBrowse((action: Browse) => {
 			const now = latest.current;
 			if (action.kind === "load") {
-				const song = highlightedSong(now.cursor, now.songs);
+				const song = highlightedSong(now.latestCursor(), now.songs);
 				if (song) {
 					now.load(action.deck, song);
 				}
 				return;
 			}
-			now.moveTo(
-				browse(now.cursor, action, {
-					lists: now.lists.length,
-					songs: now.songs.length,
-					page: now.page,
-				}),
-			);
+			const sizes = { lists: now.lists.length, songs: now.songs.length, page: now.page };
+			now.move((was) => browse(was, action, sizes));
 		});
 		return () => void listening.then((unlisten) => unlisten());
 	}, []);
@@ -288,16 +271,17 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 				songs={songs}
 				cursor={cursor}
 				lists={lists.length}
-				onCursor={moveTo}
+				onMove={move}
 				onPage={setPage}
 				onLoad={load}
 				onLoadHere={loadHere}
 				onDeck={onDeck}
 				landed={landed}
+				onLandedShown={() => setLanded(null)}
 				sort={sort}
 				onSort={(next) => {
 					setSort(next);
-					setHold((was) => ({ ...was, song: 0 }));
+					move((was) => (was.song === 0 ? was : { ...was, song: 0 }));
 				}}
 				listRef={listRef}
 				className="flex-1"

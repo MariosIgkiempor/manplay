@@ -236,7 +236,10 @@ function useCurrentRowInView(aside: React.RefObject<HTMLElement | null>) {
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs again each time the page changes
 	useEffect(() => {
 		const row = aside.current ? currentRow(aside.current) : null;
-		const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		// Perform's highlight walks the lists a row a step, as fast as the knob turns: each step's
+		// row is in view at once, as in the songs, or a smooth scroll still under way for the last
+		// step would be cut short by the next and leave the row out of view.
+		const still = browsing || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		row?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
 	}, [aside, href, browsing]);
 }

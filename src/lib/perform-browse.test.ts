@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Browse, SmartRules, Tag } from "#/lib/api.ts";
 import {
+	type AddressFollow,
 	type BrowseCursor,
 	type BrowseHold,
 	type BrowseKey,
@@ -10,6 +11,7 @@ import {
 	browseKey,
 	browseLists,
 	cursorFor,
+	followAddress,
 	highlightedSong,
 	holdOf,
 	keyedCursor,
@@ -19,6 +21,7 @@ import {
 	performSearchSchema,
 	pressSong,
 	START_HOLD,
+	stepHold,
 	switchPane,
 	tagOfKey,
 } from "#/lib/perform-browse.ts";
@@ -148,7 +151,7 @@ describe("highlightedSong", () => {
 	});
 
 	it("starts on the lists, so LOAD takes nothing until a song is highlighted", () => {
-		expect(highlightedSong(cursorFor(START_HOLD, LISTS, "library"), songs)).toBeUndefined();
+		expect(highlightedSong(cursorFor(START_HOLD, LISTS), songs)).toBeUndefined();
 	});
 });
 
@@ -175,6 +178,12 @@ const SMART = [
 ];
 const TAGS = [tag("Genre/House/Deep"), tag("Energy"), tag("Genre/Disco"), tag("Secret", true)];
 const LISTS = browseLists(PLAYLISTS, SMART, TAGS, {});
+const at = (key: ListKey) => LISTS.findIndex((list: BrowseList) => list.key === key);
+const hold = (pane: "lists" | "songs", song: number, list: ListKey): BrowseHold => ({
+	pane,
+	song,
+	list,
+});
 
 describe("browseLists", () => {
 	it.each<[name: string, orders: StoredOrders, keys: readonly ListKey[]]>([
@@ -264,39 +273,107 @@ describe("Perform's address", () => {
 });
 
 describe("cursorFor and holdOf", () => {
-	const at = (key: ListKey) => LISTS.findIndex((list: BrowseList) => list.key === key);
-	const hold = (pane: "lists" | "songs", song: number, list: ListKey): BrowseHold => ({
-		pane,
-		song,
-		list,
-	});
-
-	it.each<[name: string, kept: BrowseHold, open: ListKey, cursor: BrowseCursor]>([
+	it.each<[name: string, kept: BrowseHold, cursor: BrowseCursor]>([
 		[
 			"the open list keeps its song",
 			hold("songs", 7, "playlist:5"),
-			"playlist:5",
 			{ pane: "songs", list: at("playlist:5"), song: 7 },
 		],
 		[
-			"a list opened from the sidebar starts at its top",
-			hold("songs", 7, "playlist:5"),
-			"smart:3",
-			{ pane: "songs", list: at("smart:3"), song: 0 },
+			"a list since deleted shows the library from its top",
+			hold("lists", 4, "playlist:99"),
+			{ pane: "lists", list: 0, song: 0 },
 		],
-		[
-			"a list since deleted shows the library",
-			hold("lists", 4, "library"),
-			"playlist:99",
-			{ pane: "lists", list: 0, song: 4 },
-		],
-	])("%s", (_name, kept, open, cursor) => {
-		expect(cursorFor(kept, LISTS, open)).toEqual(cursor);
+	])("%s", (_name, kept, cursor) => {
+		expect(cursorFor(kept, LISTS)).toEqual(cursor);
 	});
 
 	it("keeps the cursor's pane, song and list, which cursorFor gives back", () => {
 		const cursor: BrowseCursor = { pane: "songs", list: at("tag:Energy"), song: 3 };
 		expect(holdOf(cursor, LISTS)).toEqual(hold("songs", 3, "tag:Energy"));
-		expect(cursorFor(holdOf(cursor, LISTS), LISTS, "tag:Energy")).toEqual(cursor);
+		expect(cursorFor(holdOf(cursor, LISTS), LISTS)).toEqual(cursor);
+	});
+});
+
+describe("stepHold", () => {
+	const sizes: BrowseSizes = { lists: LISTS.length, songs: 40, page: 10 };
+	const turn = (steps: number, fast = false): Browse => ({ kind: "turn", steps, fast });
+	const turns = (count: number, steps: number) => Array.from({ length: count }, () => turn(steps));
+	const run = (from: BrowseHold, actions: readonly Browse[]) =>
+		actions.reduce(
+			(was, action) => stepHold(was, LISTS, (cursor) => browse(cursor, action, sizes)),
+			from,
+		);
+
+	it.each<[name: string, from: BrowseHold, burst: readonly Browse[], summed: Browse]>([
+		["five turns down the songs", hold("songs", 3, "library"), turns(5, 1), turn(5)],
+		["three turns up the songs", hold("songs", 9, "library"), turns(3, -1), turn(-3)],
+		["turns of several rows", hold("songs", 0, "library"), [turn(3), turn(2), turn(4)], turn(9)],
+		["fast turns", hold("songs", 0, "library"), [turn(1, true), turn(1, true)], turn(2, true)],
+		["past the last song", hold("songs", 36, "library"), turns(9, 1), turn(9)],
+		["past the first song", hold("songs", 2, "library"), turns(6, -1), turn(-6)],
+		["back and forth", hold("songs", 10, "library"), [turn(2), turn(-1), turn(2)], turn(3)],
+		["four lists down", hold("lists", 0, "library"), turns(4, 1), turn(4)],
+		["past the last list", hold("lists", 0, "playlist:5"), turns(20, 1), turn(20)],
+		["up the lists", hold("lists", 0, "tag:Genre"), turns(3, -1), turn(-3)],
+	])("a burst of %s lands where one turn of them all does", (_name, from, burst, summed) => {
+		expect(run(from, burst)).toEqual(run(from, [summed]));
+	});
+
+	it.each<[name: string, from: BrowseHold, burst: readonly Browse[], to: BrowseHold]>([
+		["five rows down", hold("songs", 3, "library"), turns(5, 1), hold("songs", 8, "library")],
+		["to the last song", hold("songs", 36, "library"), turns(9, 1), hold("songs", 39, "library")],
+		[
+			"two lists down, opening the second at its top",
+			hold("lists", 6, "library"),
+			[turn(1), turn(1)],
+			hold("lists", 0, "playlist:5"),
+		],
+		[
+			"into the songs and down",
+			hold("lists", 0, "smart:3"),
+			[{ kind: "press" }, turn(1), turn(1)],
+			hold("songs", 2, "smart:3"),
+		],
+	])("a burst of turns moves exactly as far: %s", (_name, from, burst, to) => {
+		expect(run(from, burst)).toEqual(to);
+	});
+
+	it("keeps the very same hold when the step does not move it", () => {
+		const from = hold("songs", 0, "library");
+		expect(stepHold(from, LISTS, (cursor) => browse(cursor, turn(-1), sizes))).toBe(from);
+	});
+});
+
+describe("followAddress", () => {
+	const here = hold("songs", 7, "playlist:5");
+	it.each<[name: string, asked: readonly ListKey[], open: ListKey, after: AddressFollow]>([
+		[
+			"the list the page asked for last: nothing changes",
+			["playlist:5"],
+			"playlist:5",
+			{ hold: here, asked: [] },
+		],
+		[
+			"one the page asked for on the way: the highlight stays where it moved since",
+			["playlist:1", "smart:3", "playlist:5"],
+			"smart:3",
+			{ hold: here, asked: ["playlist:5"] },
+		],
+		[
+			"a list picked in the sidebar: it opens at its top",
+			[],
+			"tag:Energy",
+			{ hold: hold("songs", 0, "tag:Energy"), asked: [] },
+		],
+		[
+			"a list picked in the sidebar while the page's own are on the way: it wins",
+			["playlist:1", "smart:3"],
+			"tag:Energy",
+			{ hold: hold("songs", 0, "tag:Energy"), asked: [] },
+		],
+		["the list already open: nothing changes", [], "playlist:5", { hold: here, asked: [] }],
+	])("%s", (_name, asked, open, after) => {
+		expect(followAddress({ hold: here, asked }, open)).toEqual(after);
 	});
 });

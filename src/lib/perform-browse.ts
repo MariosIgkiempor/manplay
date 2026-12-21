@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Browse, DeckId, Playlist, SmartListing, SmartRules, Tag } from "#/lib/api.ts";
+import { type Motion, TRAVEL_MOTION } from "#/lib/motion.ts";
 import {
 	type OrderList,
 	orderItems,
@@ -18,6 +19,13 @@ import { flattenTagTree } from "#/lib/tag-tree.ts";
  */
 
 export type BrowsePane = "lists" | "songs";
+
+/**
+ * How the highlight glides to the row it moved to, in the songs and in the sidebar: as the app's
+ * rows travel, quicker. Only a move on its own glides; in a run of moves quicker than this, the
+ * highlight is on each row at once, so it never trails the row it names.
+ */
+export const BROWSE_GLIDE: Motion = { ...TRAVEL_MOTION, duration: 150 };
 
 export interface BrowseCursor {
 	/** Where the highlight is. */
@@ -169,39 +177,66 @@ export function browseLists(
 }
 
 /**
- * What the page keeps of the cursor. Which list is open is Perform's address, so a list picked
- * in the sidebar opens the same as one the knob walked to.
+ * What the page keeps of the cursor, by the open list's key rather than its place among the
+ * lists, so a list added or removed elsewhere does not move it.
  */
 export interface BrowseHold {
 	pane: BrowsePane;
 	song: number;
-	/** The list `song` was highlighted in. */
+	/**
+	 * The open list. Perform's address follows it; a list picked in the sidebar comes back from
+	 * the address (`followAddress`).
+	 */
 	list: ListKey;
 }
 
 /** The highlight starts on the lists, so LOAD takes nothing until a song is highlighted. */
 export const START_HOLD: BrowseHold = { pane: "lists", song: 0, list: "library" };
 
-/**
- * The cursor with `open` the list the address names, or the library when it names none of
- * `lists` (one since deleted). A list opened since `hold` was kept starts at its top.
- */
-export function cursorFor(
-	hold: BrowseHold,
-	lists: readonly BrowseList[],
-	open: ListKey,
-): BrowseCursor {
-	const list = Math.max(
-		0,
-		lists.findIndex((shown) => shown.key === open),
-	);
-	const same = (lists[list]?.key ?? "library") === hold.list;
-	return { pane: hold.pane, list, song: same ? hold.song : 0 };
+/** The cursor `hold` names among `lists`; the library, at its top, when its list is gone. */
+export function cursorFor(hold: BrowseHold, lists: readonly BrowseList[]): BrowseCursor {
+	const list = lists.findIndex((shown) => shown.key === hold.list);
+	return list === -1
+		? { pane: hold.pane, list: 0, song: 0 }
+		: { pane: hold.pane, list, song: hold.song };
 }
 
 /** What the page keeps of `cursor`. */
 export function holdOf(cursor: BrowseCursor, lists: readonly BrowseList[]): BrowseHold {
 	return { pane: cursor.pane, song: cursor.song, list: lists[cursor.list]?.key ?? "library" };
+}
+
+/**
+ * `hold` after `step` moves its cursor, or the very same hold when it does not move. Each turn of
+ * the knob steps from the last one's result, however many arrive before the page is drawn again.
+ */
+export function stepHold(
+	hold: BrowseHold,
+	lists: readonly BrowseList[],
+	step: (cursor: BrowseCursor) => BrowseCursor,
+): BrowseHold {
+	const cursor = cursorFor(hold, lists);
+	const next = step(cursor);
+	return next === cursor ? hold : holdOf(next, lists);
+}
+
+/** The page's hold, and the lists it asked the address for that the address has not shown yet. */
+export interface AddressFollow {
+	hold: BrowseHold;
+	asked: readonly ListKey[];
+}
+
+/**
+ * The page once the address names `open`. The address arrives after the page asked for it, and
+ * may skip some asked on the way: one the page asked for changes nothing, as the hold has moved
+ * on since. Any other came from outside (a sidebar row, Back): its list opens at the top.
+ */
+export function followAddress({ hold, asked }: AddressFollow, open: ListKey): AddressFollow {
+	const mine = asked.indexOf(open);
+	if (mine !== -1) {
+		return { hold, asked: asked.slice(mine + 1) };
+	}
+	return { hold: open === hold.list ? hold : { ...hold, list: open, song: 0 }, asked: [] };
 }
 
 /** What a key does in the browser. */

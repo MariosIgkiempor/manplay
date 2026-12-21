@@ -4,6 +4,7 @@ import { currentRow } from "#/components/sidebar-row.ts";
 import { LIST_MOTION_EVENT, laidOutRect } from "#/lib/list-motion.ts";
 import { morphMotion, reducedMotion, tripMotion } from "#/lib/motion.ts";
 import { ROW_CHOSEN, ROW_RULE } from "#/lib/page-layout.ts";
+import { BROWSE_GLIDE } from "#/lib/perform-browse.ts";
 import { useBrowsingLists } from "#/lib/use-perform-browse.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -71,6 +72,53 @@ function glide(chip: HTMLElement, from: Box, to: Box) {
 	);
 }
 
+/** Glides `chip` from `from` to `to` without a bounce, as Perform's browse highlight moves. */
+function travel(chip: HTMLElement, from: Box, to: Box) {
+	for (const running of chip.getAnimations()) {
+		running.cancel();
+	}
+	chip.animate(
+		[
+			{
+				translate: `${from.left}px ${from.top}px`,
+				scale: `${from.width / to.width} ${from.height / to.height}`,
+			},
+			{ translate: `${to.left}px ${to.top}px`, scale: "1 1" },
+		],
+		BROWSE_GLIDE,
+	);
+}
+
+/** How the chip moves to a new box: gliding while `gliding`, else as `place` says. */
+function placing(gliding: boolean, browsing: boolean): typeof glide | "snap" | "follow" {
+	if (gliding && !reducedMotion()) {
+		return browsing ? travel : glide;
+	}
+	return browsing ? "snap" : "follow";
+}
+
+/**
+ * Moves `chip`, laid out at `to` in `aside`, from `was`: gliding there with `how`, mid-glide from
+ * where it is drawn now; on its row at once (`snap`), as the next step of Perform's browse knob
+ * puts it; or letting a glide under way finish (`follow`), as while the sidebar scrolls.
+ */
+function place(
+	chip: HTMLElement,
+	aside: HTMLElement,
+	was: Box,
+	to: Box,
+	how: typeof glide | "snap" | "follow",
+) {
+	const moving = chip.getAnimations().some((a) => a.playState === "running");
+	if (how === "snap") {
+		for (const running of chip.getAnimations()) {
+			running.cancel();
+		}
+	} else if (how !== "follow") {
+		how(chip, moving ? drawnBox(chip, aside) : was, to);
+	}
+}
+
 /**
  * The open page's highlight: one chip behind the sidebar's rows that glides to the new row when
  * the page changes, instead of each row lighting up on its own, and with its row when the row
@@ -85,9 +133,18 @@ export function SidebarHighlight({ aside }: { aside: RefObject<HTMLElement | nul
 	const chip = useRef<HTMLDivElement>(null);
 	const laidOut = useRef<Box | null>(null);
 
+	const lastPage = useRef(0);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: glides again each time the page changes
 	useEffect(() => {
-		setGlideUntil(performance.now() + GLIDE_MS);
+		const now = performance.now();
+		const after = now - lastPage.current;
+		lastPage.current = now;
+		// Perform's highlight walking the lists glides as its songs' does: only a step on its own.
+		if (!browsing) {
+			setGlideUntil(now + GLIDE_MS);
+		} else {
+			setGlideUntil(after > BROWSE_GLIDE.duration ? now + BROWSE_GLIDE.duration : 0);
+		}
 	}, [href]);
 
 	useEffect(() => {
@@ -128,15 +185,10 @@ export function SidebarHighlight({ aside }: { aside: RefObject<HTMLElement | nul
 		const frame = aside.current;
 		const was = laidOut.current;
 		laidOut.current = box;
-		if (!(el && frame && box && was) || sameBox(was, box)) {
-			return;
+		if (el && frame && box && was && !sameBox(was, box)) {
+			place(el, frame, was, box, placing(performance.now() < glideUntil, browsing));
 		}
-		if (performance.now() < glideUntil && !reducedMotion()) {
-			// Mid-glide it starts from where it is now; otherwise from the row it was laid out on.
-			const moving = el.getAnimations().some((a) => a.playState === "running");
-			glide(el, moving ? drawnBox(el, frame) : was, box);
-		}
-	}, [box, glideUntil, aside]);
+	}, [box, glideUntil, aside, browsing]);
 
 	if (!box) {
 		return null;

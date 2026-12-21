@@ -4,8 +4,10 @@ import { EmptyState } from "#/components/page.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import type { DeckId, Track } from "#/lib/api.ts";
 import { clock } from "#/lib/format.ts";
+import { reducedMotion } from "#/lib/motion.ts";
 import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER, ROW_RULE } from "#/lib/page-layout.ts";
 import {
+	BROWSE_GLIDE,
 	type BrowseCursor,
 	type BrowseKey,
 	browseKey,
@@ -61,12 +63,13 @@ export function PerformBrowser({
 	songs,
 	cursor,
 	lists,
-	onCursor,
+	onMove,
 	onPage,
 	onLoad,
 	onLoadHere,
 	onDeck,
 	landed,
+	onLandedShown,
 	sort,
 	onSort,
 	className,
@@ -77,7 +80,8 @@ export function PerformBrowser({
 	cursor: BrowseCursor;
 	/** How many lists the highlight moves through while in the lists. */
 	lists: number;
-	onCursor: (cursor: BrowseCursor) => void;
+	/** Moves the highlight by `step`; false when it does not move. */
+	onMove: (step: (cursor: BrowseCursor) => BrowseCursor) => boolean;
 	/** How many song rows a screenful is, for a fast turn of the browse knob. */
 	onPage: (rows: number) => void;
 	onLoad: (deck: DeckId, track: Track) => void;
@@ -87,6 +91,8 @@ export function PerformBrowser({
 	onDeck: readonly [number | null, number | null];
 	/** The last song loaded and its deck, whose mark pops in on its row. */
 	landed: Landed | null;
+	/** The landed song's mark has popped in, so it does not pop again as its row scrolls back. */
+	onLandedShown: () => void;
 	/** How the songs are ordered; null for the list's own order. */
 	sort: Sort | null;
 	onSort: (sort: Sort | null) => void;
@@ -98,9 +104,7 @@ export function PerformBrowser({
 	/** Does what `key` asks; false when it asks nothing here, to leave the key to the app. */
 	const act = (key: BrowseKey): boolean => {
 		const sizes = { lists, songs: songs.length, page: pageRows(listRef) };
-		const next = keyedCursor(cursor, key, sizes);
-		if (next !== cursor) {
-			onCursor(next);
+		if (onMove((was) => keyedCursor(was, key, sizes))) {
 			return true;
 		}
 		if (song && key.kind === "load") {
@@ -124,12 +128,13 @@ export function PerformBrowser({
 			<SongList
 				songs={songs}
 				cursor={cursor}
-				onCursor={onCursor}
+				onMove={onMove}
 				onPage={onPage}
 				onLoad={onLoad}
 				onLoadHere={onLoadHere}
 				onDeck={onDeck}
 				landed={landed}
+				onLandedShown={onLandedShown}
 				onKeyDown={onKeyDown}
 				listRef={listRef}
 			/>
@@ -142,26 +147,54 @@ function pageRows(list: React.RefObject<HTMLDivElement | null>): number {
 	return Math.max(1, Math.floor((list.current?.clientHeight ?? ROW * 10) / ROW) - 1);
 }
 
+/** Scrolls `list` just enough to show row `song` in a view `height` tall; true when it scrolled. */
+function scrollToRow(list: HTMLElement, song: number, height: number): boolean {
+	const top = song * ROW;
+	const from = list.scrollTop;
+	if (top < from) {
+		list.scrollTop = top;
+	} else if (top + ROW > from + height) {
+		list.scrollTop = top + ROW - height;
+	}
+	return list.scrollTop !== from;
+}
+
+/**
+ * The highlight, laid out on its new row, `rows` from where it was. It glides from there only for
+ * a move on its own (`glide`): while the list scrolls under it, or when the next move comes before
+ * a glide is over, it is on its row at once, so it never trails the row it names.
+ */
+function glideHighlight(highlight: HTMLElement, rows: number, glide: boolean) {
+	for (const running of highlight.getAnimations()) {
+		running.cancel();
+	}
+	if (glide && !reducedMotion()) {
+		highlight.animate([{ translate: `0 ${rows * ROW}px` }, { translate: "0 0" }], BROWSE_GLIDE);
+	}
+}
+
 function SongList({
 	songs,
 	cursor,
-	onCursor,
+	onMove,
 	onPage,
 	onLoad,
 	onLoadHere,
 	onDeck,
 	landed,
+	onLandedShown,
 	onKeyDown,
 	listRef,
 }: {
 	songs: readonly Track[];
 	cursor: BrowseCursor;
-	onCursor: (cursor: BrowseCursor) => void;
+	onMove: (step: (cursor: BrowseCursor) => BrowseCursor) => boolean;
 	onPage: (rows: number) => void;
 	onLoad: (deck: DeckId, track: Track) => void;
 	onLoadHere: (track: Track) => void;
 	onDeck: readonly [number | null, number | null];
 	landed: Landed | null;
+	onLandedShown: () => void;
 	onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => void;
 	listRef: React.RefObject<HTMLDivElement | null>;
 }) {
@@ -183,20 +216,29 @@ function SongList({
 		observer.observe(list);
 		return () => observer.disconnect();
 	}, [listRef]);
+	const bar = useRef<HTMLDivElement>(null);
+	const lastMove = useRef({ song: cursor.song, songs, at: 0 });
 	// The highlighted row is kept in view as it moves or the list changes size, by scrolling just
-	// enough. A list not yet laid out (shorter than a row) is left alone.
+	// enough, and the rows now in view are drawn before the page is. A list not yet laid out
+	// (shorter than a row) is left alone.
 	useLayoutEffect(() => {
 		const list = listRef.current;
 		if (!list || view.height < ROW) {
 			return;
 		}
-		const top = cursor.song * ROW;
-		if (top < list.scrollTop) {
-			list.scrollTop = top;
-		} else if (top + ROW > list.scrollTop + view.height) {
-			list.scrollTop = top + ROW - view.height;
+		const scrolled = scrollToRow(list, cursor.song, view.height);
+		if (scrolled) {
+			setView({ top: list.scrollTop, height: list.clientHeight });
 		}
-	}, [cursor.song, view.height, listRef]);
+		const was = lastMove.current;
+		const now = performance.now();
+		lastMove.current = { song: cursor.song, songs, at: now };
+		const highlight = bar.current;
+		if (highlight && was.song !== cursor.song) {
+			const alone = now - was.at > BROWSE_GLIDE.duration;
+			glideHighlight(highlight, was.song - cursor.song, alone && !scrolled && was.songs === songs);
+		}
+	}, [cursor.song, songs, view.height, listRef]);
 	const first = Math.max(0, Math.floor(view.top / ROW) - OVERSCAN);
 	const last = Math.min(songs.length, Math.ceil((view.top + view.height) / ROW) + OVERSCAN);
 	const highlighted = songs[cursor.song];
@@ -218,9 +260,10 @@ function SongList({
 			) : (
 				<div className="relative" style={{ height: songs.length * ROW }}>
 					<div
+						ref={bar}
 						aria-hidden="true"
 						className={cn(
-							"pointer-events-none absolute inset-x-0 top-0 transition-transform duration-150 motion-travel motion-reduce:transition-none",
+							"pointer-events-none absolute inset-x-0 top-0",
 							active ? cn(ROW_CHOSEN, ROW_RULE) : "bg-muted",
 						)}
 						style={{ height: ROW, transform: `translateY(${cursor.song * ROW}px)` }}
@@ -237,7 +280,8 @@ function SongList({
 									? (DECKS.find((d) => d.deck === landed.deck)?.number ?? null)
 									: null
 							}
-							onPress={() => onCursor(pressSong(cursor, first + offset))}
+							onLandedShown={onLandedShown}
+							onPress={() => onMove((was) => pressSong(was, first + offset))}
 							onLoad={onLoad}
 							onLoadHere={onLoadHere}
 						/>
@@ -295,6 +339,7 @@ function SongRow({
 	chosen,
 	decks,
 	landedOn,
+	onLandedShown,
 	onPress,
 	onLoad,
 	onLoadHere,
@@ -306,6 +351,7 @@ function SongRow({
 	decks: readonly (1 | 2)[];
 	/** The deck this song was the last loaded on. */
 	landedOn: 1 | 2 | null;
+	onLandedShown: () => void;
 	onPress: () => void;
 	onLoad: (deck: DeckId, track: Track) => void;
 	onLoadHere: (track: Track) => void;
@@ -334,6 +380,7 @@ function SongRow({
 						key={deck}
 						role="img"
 						aria-label={`On deck ${deck}`}
+						onAnimationEnd={deck === landedOn ? onLandedShown : undefined}
 						className={cn(
 							"grid size-4 shrink-0 place-items-center rounded-sm bg-primary/20 font-semibold text-[0.625rem] text-primary",
 							deck === landedOn &&
@@ -361,7 +408,7 @@ function SongRow({
 			</span>
 			<span
 				className={cn(
-					"flex justify-end gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100",
+					"flex justify-end gap-1 opacity-0 focus-within:opacity-100 group-hover:opacity-100",
 					chosen && "opacity-100",
 				)}
 			>
