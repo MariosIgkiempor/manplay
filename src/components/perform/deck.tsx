@@ -1,7 +1,23 @@
-import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
-import { type Ref, useEffect, useRef } from "react";
+import {
+	ChevronLeft,
+	ChevronRight,
+	CircleAlert,
+	Headphones,
+	Lock,
+	Pause,
+	Play,
+	X,
+} from "lucide-react";
+import {
+	type ReactNode,
+	type RefObject,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
-import { DeckKey, Fader, KeyGroup } from "#/components/perform/controls.tsx";
+import { DeckKey, Fader, KeyGroup, Zone } from "#/components/perform/controls.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { WaveformDetail, WaveformSeek } from "#/components/waveform.tsx";
 import { CENTRE, type Control, type DeckId, type LoopRegion, PADS, type Pad } from "#/lib/api.ts";
@@ -10,6 +26,7 @@ import { PAD, PAD_EMPTY, padTint } from "#/lib/deck-look.ts";
 import { clock } from "#/lib/format.ts";
 import {
 	activeLoopBeats,
+	audibleOnMaster,
 	BEAT_JUMP,
 	BEAT_LOOPS,
 	beatsLabel,
@@ -21,6 +38,7 @@ import {
 } from "#/lib/perform.ts";
 import { sameItems, useDeckSample, usePerformValue } from "#/lib/perform-feed.ts";
 import { useTrackCues, useTracks } from "#/lib/queries.ts";
+import { typeScale } from "#/lib/type-scale.ts";
 import { useTrackAnalysis } from "#/lib/use-track-analysis.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -73,9 +91,36 @@ interface DeckParts {
 }
 
 /**
- * One deck: the song on it, its tempo and key, the scrolling waveform round the playhead and the
- * whole song under it, the transport, loops and the eight hot cue pads, and the tempo slider on
- * its outer edge.
+ * How wide a deck must be to lay its keys out in two rows, the beat jump beside Cue and Play, and
+ * to show the song's cover and its figures' names. A narrower one takes the beat jump down beside
+ * the beat loops and draws its keys closer.
+ */
+const WIDE_DECK: Pixels = 396;
+
+type Pixels = number;
+
+/** Whether `ref`'s element is at least `wide` across, measured again as it is resized. */
+function useWide(ref: RefObject<HTMLElement | null>, wide: Pixels): boolean {
+	const [isWide, setWide] = useState(true);
+	useLayoutEffect(() => {
+		const element = ref.current;
+		if (!element) {
+			return;
+		}
+		const measure = () => setWide(element.clientWidth >= wide);
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, [ref, wide]);
+	return isWide;
+}
+
+/**
+ * One deck: the song on it, its key and tempo, the scrolling waveform round the playhead and the
+ * whole song under it, then the transport, loops and the eight hot cue pads, and the tempo slider
+ * on its outer edge. The song and its waveform are read first, so they are the largest; the
+ * controls are grouped and named in small captions under them.
  */
 export function Deck({
 	deck,
@@ -87,7 +132,7 @@ export function Deck({
 	/** Why the last song did not load, until the next one is asked for. */
 	error: string | null;
 	send: (control: Control) => void;
-	sectionRef: Ref<HTMLElement>;
+	sectionRef: RefObject<HTMLElement | null>;
 }) {
 	const state = useDeckState(deck);
 	const libraryCues = useTrackCues(state.trackId).data ?? NO_CUES;
@@ -98,116 +143,182 @@ export function Deck({
 	};
 	const cues = deckCues(state, libraryCues);
 	const parts = { deck, state, send };
-	const number = deckNumber(deck);
+	const wide = useWide(sectionRef, WIDE_DECK);
 	return (
 		<section
 			ref={sectionRef}
-			aria-label={`Deck ${number}`}
-			className={cn("flex h-full min-w-0 gap-3 p-3", deck === "two" && "flex-row-reverse")}
+			aria-label={`Deck ${deckNumber(deck)}`}
+			className={cn(
+				"flex h-full min-w-0 py-3 [@media(max-height:700px)]:py-2",
+				wide ? "gap-2.5 px-3" : "gap-2 px-2",
+				deck === "two" && "flex-row-reverse",
+			)}
 		>
-			<Fader
-				label={`Tempo, deck ${number}`}
-				value={state.tempo}
-				rest={0.5}
-				orientation="vertical"
-				disabled={!state.loaded}
-				onChange={(position) => send({ kind: "tempo", deck, position })}
-				className="w-6 self-stretch"
-			/>
-			<div className="flex min-w-0 flex-1 flex-col gap-2.5">
-				<DeckHeader deck={deck} state={state} error={error} />
-				<DeckWaveforms {...parts} playhead={playhead} cues={cues} />
+			<TempoSlider {...parts} wide={wide} />
+			<div className="flex min-w-0 flex-1 flex-col gap-2.5 [@media(max-height:700px)]:gap-1.5">
+				<DeckHeader deck={deck} state={state} wide={wide} />
+				<DeckWaveforms {...parts} playhead={playhead} cues={cues} error={error} />
 				<DeckClock position={playhead} length={state.length} running={state.playing} />
-				<TransportRow {...parts} />
-				<LoopRow {...parts} />
-				<HotCuePads
-					deck={deck}
-					hotCues={state.hotCues}
-					cues={cues}
-					disabled={!state.loaded}
-					send={send}
-				/>
+				<DeckControls {...parts} wide={wide} />
+				<Zone label="Hot cues">
+					<HotCuePads
+						deck={deck}
+						hotCues={state.hotCues}
+						cues={cues}
+						disabled={!state.loaded}
+						send={send}
+					/>
+				</Zone>
 			</div>
 		</section>
 	);
 }
 
-/** The deck's number, the song's cover, title and artist (or why it did not load), key and tempo. */
-function DeckHeader({
-	deck,
-	state,
-	error,
-}: {
-	deck: DeckId;
-	state: DeckState;
-	error: string | null;
-}) {
-	const track = useTracks().data?.find((candidate) => candidate.id === state.trackId) ?? null;
+/** How far the tempo slider reaches each way, as the engine's (`perform/transport.rs`). */
+const TEMPO_RANGE = "±8%";
+
+/** The tempo slider on the deck's outer edge, named, with the change of speed it makes under it. */
+function TempoSlider({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
+	const number = deckNumber(deck);
 	return (
-		<header className="flex min-w-0 items-center gap-2.5">
-			<span
-				aria-hidden="true"
-				className="grid size-6 shrink-0 place-items-center rounded-md bg-muted font-mono font-semibold text-muted-foreground text-xs tabular-nums"
-			>
-				{deckNumber(deck)}
+		<div className={cn("flex shrink-0 flex-col items-center gap-1.5", wide ? "w-9" : "w-8")}>
+			<span aria-hidden="true" className={cn(typeScale.figureCaption, "leading-none")}>
+				Tempo
 			</span>
+			<Fader
+				label={`Tempo, deck ${number}`}
+				hint={`Tempo, deck ${number}: ${TEMPO_RANGE} (TEMPO)`}
+				value={state.tempo}
+				rest={0.5}
+				orientation="vertical"
+				disabled={!state.loaded}
+				onChange={(position) => send({ kind: "tempo", deck, position })}
+				className="w-6 flex-1"
+			/>
+			<span
+				className={cn(
+					"font-mono text-2xs tabular-nums leading-none",
+					state.sync ? "text-primary" : "text-muted-foreground",
+				)}
+			>
+				{state.speed}
+			</span>
+		</div>
+	);
+}
+
+/**
+ * The deck's number, the song's cover, title and artist, and its key and tempo as figures. The
+ * number is lit while the room hears the deck, tinted while it plays unheard, and carries
+ * headphones while it is cued in them.
+ */
+function DeckHeader({ deck, state, wide }: { deck: DeckId; state: DeckState; wide: boolean }) {
+	const track = useTracks().data?.find((candidate) => candidate.id === state.trackId) ?? null;
+	const key = track?.key ? (
+		<KeyChip musicalKey={track.key} />
+	) : (
+		<span className="font-mono text-muted-foreground text-sm leading-none">–</span>
+	);
+	const bpm = (
+		<span className="font-mono font-semibold text-lg tabular-nums leading-none">
+			{state.bpm === null ? "–" : state.bpm.toFixed(1)}
+		</span>
+	);
+	return (
+		<header className={cn("flex min-w-0 items-center", wide ? "gap-2.5" : "gap-2")}>
+			<DeckBadge deck={deck} playing={state.playing} />
 			{/* A song landing on the deck rises into place. */}
 			<div
 				key={state.trackId ?? "none"}
 				className="fold-in flex min-w-0 flex-1 items-center gap-2.5"
 			>
-				{track ? (
-					<AlbumArt trackId={track.id} className="size-10 shrink-0 rounded-md" />
-				) : (
-					<span className="size-10 shrink-0 rounded-md bg-muted" />
-				)}
-				<div className="min-w-0 flex-1 leading-tight">
-					<div className="truncate font-medium text-sm">{track?.title ?? ""}</div>
-					{error === null ? (
-						<div className="truncate text-muted-foreground text-xs">{track?.artist ?? ""}</div>
+				{wide &&
+					(track ? (
+						<AlbumArt trackId={track.id} className="size-10 shrink-0 rounded-md" />
 					) : (
-						<div
-							role="alert"
-							className="fold-in line-clamp-2 text-2xs text-destructive leading-tight"
-						>
-							{error}
-						</div>
-					)}
+						<span className="size-10 shrink-0 rounded-md bg-muted" />
+					))}
+				<div className="min-w-0 flex-1 leading-tight">
+					<div className="truncate font-semibold text-sm">{track?.title ?? ""}</div>
+					<div className="truncate text-muted-foreground text-xs">{track?.artist ?? ""}</div>
 				</div>
-				{track?.key && <KeyChip musicalKey={track.key} />}
 			</div>
-			<div className="flex shrink-0 flex-col items-end gap-1 leading-none tabular-nums">
-				<span className="font-mono font-semibold text-lg">
-					{state.bpm === null ? "–" : state.bpm.toFixed(1)}
-				</span>
-				<span
-					className={cn(
-						"font-mono text-2xs",
-						state.sync ? "text-primary" : "text-muted-foreground",
-					)}
-				>
-					{state.speed}
-				</span>
-			</div>
+			{wide ? (
+				<>
+					<Figure caption="Key">{key}</Figure>
+					<Figure caption="BPM">{bpm}</Figure>
+				</>
+			) : (
+				// A narrow deck stacks them, uncaptioned: the key's chip and the tempo read as they are.
+				<div className="flex shrink-0 flex-col items-end gap-1">
+					{key}
+					{bpm}
+				</div>
+			)}
 		</header>
 	);
 }
 
-/** The scrolling waveform round the playhead, and the whole song under it, pressed to seek. */
+/** A deck's figure (its key, its tempo) with its name in small capitals under it. */
+function Figure({ caption, children }: { caption: string; children: ReactNode }) {
+	return (
+		<div className="flex shrink-0 flex-col items-end gap-1">
+			{children}
+			<span aria-hidden="true" className={cn(typeScale.figureCaption, "leading-none")}>
+				{caption}
+			</span>
+		</div>
+	);
+}
+
+/** Which deck this is, and how it stands: heard by the room, playing unheard, or stopped. */
+function DeckBadge({ deck, playing }: { deck: DeckId; playing: boolean }) {
+	const index = deckIndex(deck);
+	const live = usePerformValue((s) => audibleOnMaster(s, deck), false);
+	const cued = usePerformValue((s) => s.decks[index].headphoneCue, false);
+	const number = deckNumber(deck);
+	const standing = live ? "on the master" : playing ? "playing, not on the master" : "stopped";
+	return (
+		<span
+			role="img"
+			aria-label={`Deck ${number}, ${standing}${cued ? ", in the headphones" : ""}`}
+			data-hint={`Deck ${number}: ${standing}${cued ? ", in the headphones" : ""}`}
+			className={cn(
+				"relative grid size-8 shrink-0 place-items-center rounded-lg font-bold font-mono text-base tabular-nums transition-colors",
+				live && "bg-primary text-primary-foreground",
+				!live && playing && "bg-primary/15 text-primary",
+				!(live || playing) && "bg-foreground/[0.07] text-foreground",
+			)}
+		>
+			{number}
+			{cued && (
+				<span className="lights-up -right-1.5 -bottom-1.5 absolute grid size-4 place-items-center rounded-full bg-card text-primary shadow-sm ring-1 ring-hairline [&_svg]:size-2.5">
+					<Headphones />
+				</span>
+			)}
+		</span>
+	);
+}
+
+/**
+ * The scrolling waveform round the playhead, and the whole song under it, pressed to seek. Why
+ * the last song did not load is laid over its top, so the deck does not move when it appears.
+ */
 function DeckWaveforms({
 	deck,
 	state,
 	send,
 	playhead,
 	cues,
-}: DeckParts & { playhead: () => number; cues: readonly Cue[] }) {
+	error,
+}: DeckParts & { playhead: () => number; cues: readonly Cue[]; error: string | null }) {
 	const analysis = useTrackAnalysis(state.trackId).data ?? null;
 	const shown = analysis !== null && state.loaded;
 	return (
 		// The scrolling view takes the height the mixer beside it leaves, so the decks' rows line up
 		// with its foot.
-		<div className="flex min-h-0 flex-1 flex-col divide-y divide-hairline overflow-hidden rounded-lg border border-hairline bg-background/60">
-			<div className="relative min-h-24 flex-1">
+		<div className="relative flex min-h-0 flex-1 flex-col divide-y divide-hairline overflow-hidden rounded-lg border border-hairline bg-background/60">
+			<div className="relative min-h-16 flex-1 [@media(max-height:700px)]:min-h-10">
 				{shown && (
 					<WaveformDetail
 						analysis={analysis}
@@ -219,7 +330,7 @@ function DeckWaveforms({
 					/>
 				)}
 			</div>
-			<div className="h-7 shrink-0">
+			<div className="h-7 shrink-0 [@media(max-height:700px)]:h-5">
 				{shown && (
 					<WaveformSeek
 						analysis={analysis}
@@ -230,143 +341,233 @@ function DeckWaveforms({
 						cues={cues}
 						loop={state.loop}
 						onSeek={(seconds) => send({ kind: "seek", deck, position: seconds })}
-						className="h-7"
+						className="h-7 [@media(max-height:700px)]:h-5"
 					/>
 				)}
 			</div>
+			{error !== null && (
+				<div
+					role="alert"
+					className="fold-in absolute inset-x-0 top-0 flex items-start gap-1.5 bg-card/95 px-2 py-1.5 text-destructive text-xs leading-snug shadow-sm [&_svg]:mt-px [&_svg]:size-3.5 [&_svg]:shrink-0"
+				>
+					<CircleAlert />
+					<span className="line-clamp-2">{error}</span>
+				</div>
+			)}
 		</div>
 	);
 }
 
-/** Cue and play, sync and key lock, and the beat jump. */
-function TransportRow({ deck, state, send }: DeckParts) {
+/**
+ * The deck's keys in named groups: Cue and Play, Sync and Key lock, the beat jump, the loop and
+ * the beat loops. A narrow deck takes the beat jump down beside the beat loops.
+ */
+function DeckControls({ wide, ...parts }: DeckParts & { wide: boolean }) {
+	const jump = (
+		<Zone label={`Jump ±${BEAT_JUMP}`} className="items-end">
+			<BeatJumpKeys {...parts} />
+		</Zone>
+	);
+	return (
+		<div className="flex flex-col gap-2.5 [@media(max-height:700px)]:gap-1.5">
+			<div className="flex items-end justify-between gap-1.5">
+				<div className="flex gap-1.5">
+					<TransportKeys {...parts} />
+					<SyncKeys {...parts} wide={wide} />
+				</div>
+				{wide && jump}
+			</div>
+			<div className="flex items-end justify-between gap-1.5">
+				<Zone label="Loop">
+					<LoopKeys {...parts} wide={wide} />
+				</Zone>
+				{wide && <BeatLoops {...parts} wide={wide} />}
+			</div>
+			{!wide && (
+				<div className="flex items-end justify-between gap-1.5">
+					<BeatLoops {...parts} wide={wide} />
+					{jump}
+				</div>
+			)}
+		</div>
+	);
+}
+
+/** Cue and play. */
+function TransportKeys({ deck, state, send }: DeckParts) {
 	const number = deckNumber(deck);
 	const off = !state.loaded;
 	const onCue = !state.playing && state.loaded && state.stoppedAt === state.cuePoint;
 	return (
-		<div className="flex flex-wrap items-center gap-1.5">
-			<KeyGroup>
-				<DeckKey
-					label={`Cue, deck ${number}`}
-					disabled={off}
-					on={onCue}
-					onPress={() => send({ kind: "cue", deck, button: "pressed" })}
-					onRelease={() => send({ kind: "cue", deck, button: "released" })}
-					className="w-12"
-				>
-					Cue
-				</DeckKey>
-				<DeckKey
-					label={state.playing ? `Pause deck ${number}` : `Play deck ${number}`}
-					on={state.playing}
-					disabled={off}
-					onPress={() => send({ kind: "play", deck })}
-					className="w-12"
-				>
-					{state.playing ? <Pause /> : <Play />}
-				</DeckKey>
-			</KeyGroup>
-			<KeyGroup>
-				<DeckKey
-					label={`Sync, deck ${number}`}
-					on={state.sync}
-					disabled={off}
-					onPress={() => send({ kind: "sync", deck })}
-				>
-					Sync
-				</DeckKey>
-				<DeckKey
-					label={`Key lock, deck ${number}`}
-					on={state.keyLock}
-					disabled={off}
-					onPress={() => send({ kind: "keyLock", deck })}
-				>
-					Key
-				</DeckKey>
-			</KeyGroup>
-			<KeyGroup className="ml-auto">
-				<DeckKey
-					label={`Back ${BEAT_JUMP} beats, deck ${number}`}
-					disabled={off}
-					onPress={() => send({ kind: "beatJump", deck, beats: -BEAT_JUMP })}
-				>
-					<ChevronLeft />
-				</DeckKey>
-				<DeckKey
-					label={`On ${BEAT_JUMP} beats, deck ${number}`}
-					disabled={off}
-					onPress={() => send({ kind: "beatJump", deck, beats: BEAT_JUMP })}
-				>
-					<ChevronRight />
-				</DeckKey>
-			</KeyGroup>
-		</div>
+		<KeyGroup>
+			<DeckKey
+				label={`Cue, deck ${number}`}
+				hint={`Cue, deck ${number} (CUE)`}
+				disabled={off}
+				on={onCue}
+				onPress={() => send({ kind: "cue", deck, button: "pressed" })}
+				onRelease={() => send({ kind: "cue", deck, button: "released" })}
+				className="w-11"
+			>
+				Cue
+			</DeckKey>
+			<DeckKey
+				label={state.playing ? `Pause deck ${number}` : `Play deck ${number}`}
+				hint={`${state.playing ? "Pause" : "Play"} deck ${number} (PLAY/PAUSE)`}
+				on={state.playing}
+				disabled={off}
+				onPress={() => send({ kind: "play", deck })}
+				className="w-11"
+			>
+				{state.playing ? <Pause /> : <Play />}
+			</DeckKey>
+		</KeyGroup>
 	);
 }
 
-/** Loop in and out, reloop or exit, halve and double, and the beat loops. */
-function LoopRow({ deck, state, send }: DeckParts) {
+/** Sync and key lock; a narrow deck shows key lock by its lock alone. */
+function SyncKeys({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
+	const number = deckNumber(deck);
+	const off = !state.loaded;
+	return (
+		<KeyGroup>
+			<DeckKey
+				label={`Sync, deck ${number}`}
+				hint={`Sync, deck ${number} (BEAT SYNC)`}
+				on={state.sync}
+				disabled={off}
+				onPress={() => send({ kind: "sync", deck })}
+			>
+				Sync
+			</DeckKey>
+			<DeckKey
+				label={`Key lock, deck ${number}`}
+				hint={`Key lock, deck ${number}: the key stays as the tempo changes (SHIFT + BEAT SYNC)`}
+				on={state.keyLock}
+				disabled={off}
+				onPress={() => send({ kind: "keyLock", deck })}
+			>
+				<Lock />
+				{wide && "Key"}
+			</DeckKey>
+		</KeyGroup>
+	);
+}
+
+/** Back and on by the beat jump's beats, which its caption says. */
+function BeatJumpKeys({ deck, state, send }: DeckParts) {
+	const number = deckNumber(deck);
+	const off = !state.loaded;
+	return (
+		<KeyGroup>
+			<DeckKey
+				label={`Back ${BEAT_JUMP} beats, deck ${number}`}
+				hint={`Back ${BEAT_JUMP} beats (SHIFT + ◀ CUE/LOOP CALL)`}
+				disabled={off}
+				onPress={() => send({ kind: "beatJump", deck, beats: -BEAT_JUMP })}
+			>
+				<ChevronLeft />
+			</DeckKey>
+			<DeckKey
+				label={`On ${BEAT_JUMP} beats, deck ${number}`}
+				hint={`On ${BEAT_JUMP} beats (SHIFT + CUE/LOOP CALL ▶)`}
+				disabled={off}
+				onPress={() => send({ kind: "beatJump", deck, beats: BEAT_JUMP })}
+			>
+				<ChevronRight />
+			</DeckKey>
+		</KeyGroup>
+	);
+}
+
+/** Loop in and out, reloop or exit, halve and double. */
+function LoopKeys({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 	const number = deckNumber(deck);
 	const off = !state.loaded;
 	const looping = state.loop?.active ?? false;
 	const noLoop = off || state.loop === null;
+	// A narrow deck draws its loop keys closer, so all five fit across it.
+	const fit = wide ? "" : "px-1";
 	return (
-		<div className="flex flex-wrap items-center gap-1.5">
-			<KeyGroup>
-				<DeckKey
-					label={`Loop in, deck ${number}`}
-					disabled={off}
-					onPress={() => send({ kind: "loopIn", deck })}
-				>
-					In
-				</DeckKey>
-				<DeckKey
-					label={`Loop out, deck ${number}`}
-					disabled={off}
-					onPress={() => send({ kind: "loopOut", deck })}
-				>
-					Out
-				</DeckKey>
-				<DeckKey
-					label={looping ? `Exit the loop, deck ${number}` : `Reloop, deck ${number}`}
-					on={looping}
-					disabled={noLoop}
-					onPress={() => send({ kind: "loopToggle", deck })}
-				>
-					<span key={String(looping)} className="fold-in">
+		<KeyGroup>
+			<DeckKey
+				label={`Loop in, deck ${number}`}
+				hint={`Loop in, deck ${number} (LOOP IN)`}
+				disabled={off}
+				onPress={() => send({ kind: "loopIn", deck })}
+				className={fit}
+			>
+				In
+			</DeckKey>
+			<DeckKey
+				label={`Loop out, deck ${number}`}
+				hint={`Loop out, deck ${number} (LOOP OUT)`}
+				disabled={off}
+				onPress={() => send({ kind: "loopOut", deck })}
+				className={fit}
+			>
+				Out
+			</DeckKey>
+			<DeckKey
+				label={looping ? `Exit the loop, deck ${number}` : `Reloop, deck ${number}`}
+				hint={`${looping ? "Exit the loop" : "Reloop"}, deck ${number} (RELOOP/EXIT)`}
+				on={looping}
+				disabled={noLoop}
+				onPress={() => send({ kind: "loopToggle", deck })}
+				className={fit}
+			>
+				{/* Both words take the same room, so the keys beside it stay put as it changes. */}
+				<span className="grid">
+					<span key={String(looping)} className="fold-in col-start-1 row-start-1">
 						{looping ? "Exit" : "Reloop"}
 					</span>
-				</DeckKey>
-				<DeckKey
-					label={`Halve the loop, deck ${number}`}
-					disabled={noLoop}
-					onPress={() => send({ kind: "loopHalve", deck })}
-				>
-					½
-				</DeckKey>
-				<DeckKey
-					label={`Double the loop, deck ${number}`}
-					disabled={noLoop}
-					onPress={() => send({ kind: "loopDouble", deck })}
-				>
-					×2
-				</DeckKey>
-			</KeyGroup>
-			<KeyGroup className="ml-auto">
+					<span aria-hidden="true" className="invisible col-start-1 row-start-1">
+						{looping ? "Reloop" : "Exit"}
+					</span>
+				</span>
+			</DeckKey>
+			<DeckKey
+				label={`Halve the loop, deck ${number}`}
+				hint={`Halve the loop, deck ${number} (◀ CUE/LOOP CALL)`}
+				disabled={noLoop}
+				onPress={() => send({ kind: "loopHalve", deck })}
+				className={fit}
+			>
+				½
+			</DeckKey>
+			<DeckKey
+				label={`Double the loop, deck ${number}`}
+				hint={`Double the loop, deck ${number} (CUE/LOOP CALL ▶)`}
+				disabled={noLoop}
+				onPress={() => send({ kind: "loopDouble", deck })}
+				className={fit}
+			>
+				×2
+			</DeckKey>
+		</KeyGroup>
+	);
+}
+
+/** The beat loops, as the pads in BEAT LOOP mode: the one playing is lit. */
+function BeatLoops({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
+	const number = deckNumber(deck);
+	return (
+		<Zone label="Beat loop" className="items-end">
+			<KeyGroup>
 				{BEAT_LOOPS.map((beats) => (
 					<DeckKey
 						key={beats}
 						label={`Loop ${beatsLabel(beats)} beats, deck ${number}`}
 						on={state.loopBeats === beats}
-						disabled={off || state.bpm === null}
+						disabled={!state.loaded || state.bpm === null}
 						onPress={() => send({ kind: "beatLoop", deck, beats })}
-						className="min-w-5.5 px-0.5 font-mono"
+						className={cn("px-0.5 font-mono", wide ? "min-w-5.5" : "min-w-5")}
 					>
 						{beatsLabel(beats)}
 					</DeckKey>
 				))}
 			</KeyGroup>
-		</div>
+		</Zone>
 	);
 }
 
@@ -514,7 +715,7 @@ function HotCuePad({
 				}}
 				className={cn(
 					PAD,
-					"lights-up w-full px-2 font-semibold text-xs",
+					"lights-up w-full px-2 font-semibold text-xs [@media(max-height:700px)]:h-7",
 					"outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40",
 					!set && PAD_EMPTY,
 				)}

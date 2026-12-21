@@ -11,6 +11,7 @@ import {
 } from "#/lib/api.ts";
 import { beatsLabel, deckIndex, deckNumber } from "#/lib/perform.ts";
 import { usePerformValue } from "#/lib/perform-feed.ts";
+import { typeScale } from "#/lib/type-scale.ts";
 import { cn } from "#/lib/utils.ts";
 
 const BANDS: readonly { band: Band; label: string }[] = [
@@ -19,47 +20,81 @@ const BANDS: readonly { band: Band; label: string }[] = [
 	{ band: "low", label: "Low" },
 ];
 
-const CHANNEL_NAMES: Record<EffectChannel, string> = { one: "1", two: "2", master: "M" };
+/** What each position of the echo's channel switch is called on its key. */
+const CHANNEL_NAMES: Record<EffectChannel, string> = { one: "Ch 1", two: "Ch 2", master: "Master" };
 
 /**
  * The mixer between the decks: per channel the trim, equaliser, filter, headphone cue, level and
- * fader; the master's level; the crossfader; and the echo.
+ * fader, each strip numbered under its fader; the master's level, named over it; the crossfader
+ * with its decks at its ends; and the echo.
  */
 export function Mixer({ send }: { send: (control: Control) => void }) {
 	const crossfader = usePerformValue((s) => s.crossfader, CENTRE);
 	return (
-		<section aria-label="Mixer" className="flex w-52 shrink-0 flex-col gap-2 p-3">
+		<section
+			aria-label="Mixer"
+			className="flex w-52 shrink-0 flex-col gap-2 p-3 [@media(max-height:700px)]:gap-1.5 [@media(max-height:700px)]:py-2"
+		>
 			<div className="flex flex-1 justify-between">
 				<Channel deck="one" send={send} />
-				{/* Level with the channels' meters, which start under their headphone keys. */}
-				<div className="flex gap-0.5 pt-10.5 pb-1.5">
-					<LevelMeter
-						label="Master level, left"
-						read={(s) => s.masterLevel[0]}
-						className="h-full"
-					/>
-					<LevelMeter
-						label="Master level, right"
-						read={(s) => s.masterLevel[1]}
-						className="h-full"
-					/>
+				{/*
+				 * Level with the channels' meters, which start under their headphone keys, and named
+				 * on the line that numbers the channels under their faders.
+				 */}
+				<div className="flex flex-col items-center gap-1.5 pt-8.5 [@media(max-height:700px)]:pt-7.5">
+					<div className="flex flex-1 gap-0.5">
+						<LevelMeter
+							label="Master level, left"
+							read={(s) => s.masterLevel[0]}
+							className="h-full"
+						/>
+						<LevelMeter
+							label="Master level, right"
+							read={(s) => s.masterLevel[1]}
+							className="h-full"
+						/>
+					</div>
+					<span aria-hidden="true" className={cn(typeScale.figureCaption, "flex h-5 items-center")}>
+						Master
+					</span>
 				</div>
 				<Channel deck="two" send={send} />
 			</div>
-			<Fader
-				label="Crossfader"
-				value={crossfader}
-				rest={0.5}
-				orientation="horizontal"
-				onChange={(position) => send({ kind: "crossfader", position })}
-				className="h-7 w-full"
-			/>
+			<div className="flex items-center gap-1.5">
+				<CrossfaderEnd deck="one" />
+				<Fader
+					label="Crossfader"
+					value={crossfader}
+					rest={0.5}
+					orientation="horizontal"
+					onChange={(position) => send({ kind: "crossfader", position })}
+					className="h-7 min-w-0 flex-1 [@media(max-height:700px)]:h-6"
+				/>
+				<CrossfaderEnd deck="two" />
+			</div>
 			<Echo send={send} />
 		</section>
 	);
 }
 
-/** One channel's strip: its knobs beside its headphone cue, level and fader. */
+/** A deck's number, as its strip and the crossfader's end for it are named. */
+function ChannelNumber({ deck }: { deck: DeckId }) {
+	return (
+		<span
+			aria-hidden="true"
+			className="grid size-5 shrink-0 place-items-center rounded-md bg-foreground/[0.07] font-mono font-semibold text-2xs tabular-nums"
+		>
+			{deckNumber(deck)}
+		</span>
+	);
+}
+
+/** The deck the crossfader turns to at this end. */
+function CrossfaderEnd({ deck }: { deck: DeckId }) {
+	return <ChannelNumber deck={deck} />;
+}
+
+/** One channel's strip: its knobs beside its headphone cue, level and fader, numbered under it. */
 function Channel({ deck, send }: { deck: DeckId; send: (control: Control) => void }) {
 	const index = deckIndex(deck);
 	const number = deckNumber(deck);
@@ -76,9 +111,10 @@ function Channel({ deck, send }: { deck: DeckId; send: (control: Control) => voi
 			aria-label={`Channel ${number}`}
 			className={cn("flex gap-1.5", deck === "two" && "flex-row-reverse")}
 		>
-			<div className="flex flex-col items-center gap-1">
+			<div className="flex flex-col items-center gap-1 [@media(max-height:700px)]:gap-0">
 				<Knob
 					label={`Trim, channel ${number}`}
+					hint={`Trim, channel ${number} (TRIM)`}
 					caption="Trim"
 					value={trim}
 					onChange={(position) => send({ kind: "trim", deck, position })}
@@ -87,6 +123,7 @@ function Channel({ deck, send }: { deck: DeckId; send: (control: Control) => voi
 					<Knob
 						key={band}
 						label={`${label}, channel ${number}`}
+						hint={`${label}, channel ${number} (EQ ${label.toUpperCase()})`}
 						caption={label}
 						value={bands[band]}
 						onChange={(position) => send({ kind: "equaliser", deck, band, position })}
@@ -94,6 +131,7 @@ function Channel({ deck, send }: { deck: DeckId; send: (control: Control) => voi
 				))}
 				<Knob
 					label={`Filter, channel ${number}`}
+					hint={`Filter, channel ${number} (CFX)`}
 					caption="Filter"
 					value={filter}
 					onChange={(position) => send({ kind: "filter", deck, position })}
@@ -103,6 +141,7 @@ function Channel({ deck, send }: { deck: DeckId; send: (control: Control) => voi
 				<KeyGroup>
 					<DeckKey
 						label={`Headphone cue, channel ${number}`}
+						hint={`Headphone cue, channel ${number} (CUE)`}
 						on={headphones}
 						onPress={() => send({ kind: "headphoneCue", deck })}
 					>
@@ -117,6 +156,7 @@ function Channel({ deck, send }: { deck: DeckId; send: (control: Control) => voi
 					/>
 					<Fader
 						label={`Channel fader ${number}`}
+						hint={`Channel fader ${number} (CHANNEL FADER)`}
 						value={fader}
 						rest={1}
 						orientation="vertical"
@@ -124,12 +164,16 @@ function Channel({ deck, send }: { deck: DeckId; send: (control: Control) => voi
 						className="h-full w-6"
 					/>
 				</div>
+				<ChannelNumber deck={deck} />
 			</div>
 		</fieldset>
 	);
 }
 
-/** The echo: on or off, how much of it, how long its repeats are, and which channel has it. */
+/**
+ * The echo: on or off, how much of it, how long its repeats are in beats, and which channel, or
+ * the master, it is on.
+ */
 function Echo({ send }: { send: (control: Control) => void }) {
 	const on = usePerformValue((s) => s.effect.on, false);
 	const depth = usePerformValue((s) => s.effect.depth, CENTRE);
@@ -138,57 +182,71 @@ function Echo({ send }: { send: (control: Control) => void }) {
 	return (
 		<fieldset
 			aria-label="Echo"
-			className="flex items-center justify-between gap-1.5 border-hairline border-t pt-2"
+			className="flex flex-col gap-1.5 border-hairline border-t pt-2 [@media(max-height:700px)]:gap-1 [@media(max-height:700px)]:pt-1.5"
 		>
-			<KeyGroup>
-				<DeckKey label="Echo" on={on} onPress={() => send({ kind: "effectToggle" })}>
-					Echo
-				</DeckKey>
-			</KeyGroup>
-			<Knob
-				label="Echo depth"
-				caption="Depth"
-				centred={false}
-				value={depth}
-				onChange={(position) => send({ kind: "effectDepth", position })}
-			/>
-			<div className="flex flex-col items-center gap-1.5">
+			<div className="flex items-start justify-between gap-1.5">
 				<KeyGroup>
 					<DeckKey
-						label="Shorter echo"
-						onPress={() => send({ kind: "effectBeats", steps: -1 })}
-						className="min-w-5 px-0"
+						label="Echo"
+						hint="Echo on or off (BEAT FX ON/OFF)"
+						on={on}
+						onPress={() => send({ kind: "effectToggle" })}
 					>
-						<ChevronLeft />
-					</DeckKey>
-					<output
-						aria-label="Echo beats"
-						className="w-7 text-center font-mono text-xs tabular-nums"
-					>
-						{beatsLabel(beats)}
-					</output>
-					<DeckKey
-						label="Longer echo"
-						onPress={() => send({ kind: "effectBeats", steps: 1 })}
-						className="min-w-5 px-0"
-					>
-						<ChevronRight />
+						Echo
 					</DeckKey>
 				</KeyGroup>
-				<KeyGroup label="Echo on">
-					{EFFECT_CHANNELS.map((option) => (
+				<Knob
+					label="Echo depth"
+					hint="Echo depth (LEVEL/DEPTH)"
+					caption="Depth"
+					centred={false}
+					value={depth}
+					onChange={(position) => send({ kind: "effectDepth", position })}
+				/>
+				<div className="flex flex-col items-center gap-0.5">
+					<KeyGroup>
 						<DeckKey
-							key={option}
-							on={channel === option}
-							label={option === "master" ? "Master" : `Channel ${CHANNEL_NAMES[option]}`}
-							onPress={() => send({ kind: "effectChannel", channel: option })}
-							className="min-w-6 px-0 font-mono"
+							label="Shorter echo"
+							hint="Shorter echo (BEAT ◀)"
+							onPress={() => send({ kind: "effectBeats", steps: -1 })}
+							className="min-w-5 px-0"
 						>
-							{CHANNEL_NAMES[option]}
+							<ChevronLeft />
 						</DeckKey>
-					))}
-				</KeyGroup>
+						<output
+							aria-label="Echo beats"
+							className="w-7 text-center font-mono text-xs tabular-nums"
+						>
+							{beatsLabel(beats)}
+						</output>
+						<DeckKey
+							label="Longer echo"
+							hint="Longer echo (BEAT ▶)"
+							onPress={() => send({ kind: "effectBeats", steps: 1 })}
+							className="min-w-5 px-0"
+						>
+							<ChevronRight />
+						</DeckKey>
+					</KeyGroup>
+					<span aria-hidden="true" className="text-2xs text-muted-foreground leading-none">
+						Beats
+					</span>
+				</div>
 			</div>
+			<KeyGroup label="Echo on" className="justify-between">
+				{EFFECT_CHANNELS.map((option) => (
+					<DeckKey
+						key={option}
+						on={channel === option}
+						label={option === "master" ? "Master" : `Channel ${deckNumber(option)}`}
+						hint={`Echo on ${option === "master" ? "the master" : `channel ${deckNumber(option)}`} (CH SELECT)`}
+						onPress={() => send({ kind: "effectChannel", channel: option })}
+						className="flex-1"
+					>
+						{CHANNEL_NAMES[option]}
+					</DeckKey>
+				))}
+			</KeyGroup>
 		</fieldset>
 	);
 }
