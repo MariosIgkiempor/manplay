@@ -1,0 +1,50 @@
+# What `cargo deny check` holds the Rust dependencies to. CI runs it.
+
+[graph]
+# The platforms dubpl8 is released for: a crate only Android or the web would build is not ours to
+# judge.
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-apple-ios",
+]
+
+[advisories]
+# Known problems not fixed yet, because the fix is a newer version of the crate and that can change
+# what the app does. Update the crate, then delete its line: a line that matches nothing warns.
+ignore = [
+    { id = "RUSTSEC-2026-0650", reason = "serde_json: hostile JSON can crash the app, which reads JSON from the network and from shared folders. Fixed in 1.0.157" },
+    { id = "RUSTSEC-2026-0502", reason = "sqlcipher-src: a crafted database and -wal on a USB drive can make SQLite return stale memory. Fixed in 420.0.0, which needs rusqlite 0.42" },
+    { id = "RUSTSEC-2026-0592", reason = "url: Url::origin() overflows the stack on nested blob: URLs. Nothing here calls it. Fixed in 2.5.9" },
+    { id = "RUSTSEC-2026-0594", reason = "cookie: private cookies in a process that forks. Private cookies are not compiled in. Fixed in 0.18.3" },
+    { id = "RUSTSEC-2026-0649", reason = "serde_json: RawValue read out of a Map is not checked. Nothing here does that. Fixed in 1.0.157" },
+    { id = "RUSTSEC-2026-0659", reason = "serde_json: maps with bool keys. There are none here. Fixed in 1.0.156" },
+]
+
+[licenses]
+# Only what the crates in use need. A new licence fails the check, so that someone reads it first.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "MIT",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "WTFPL",
+    "Zlib",
+    "blessing",
+]
+# dubpl8's own crates carry no licence. They are the ones with `publish = false`.
+private = { ignore = true }
+
+[bans]
+# Two versions of one crate make the app bigger, not wrong, and only other crates can settle it.
+multiple-versions = "warn"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
