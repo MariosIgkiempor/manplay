@@ -56,10 +56,11 @@ import {
 	startOf,
 } from "#/lib/cues.ts";
 import { type Draft, markSaved, openDeck, sameDraft, takeIn } from "#/lib/deck-draft.ts";
+import { KEY, KEY_GROUP, LIT } from "#/lib/deck-look.ts";
 import { canRedo, canUndo, type EditHistory, record, redo, undo } from "#/lib/edit-history.ts";
 import { keyTakenElsewhere, typingKey } from "#/lib/keyboard.ts";
 import { formatBpm } from "#/lib/musical-key.ts";
-import { DECK_COLUMNS } from "#/lib/page-layout.ts";
+import { DECK_COLUMNS, SCREEN_FRAME } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { cuesKey, useAnalyze, useTrackCues } from "#/lib/queries.ts";
 import { chordLabel, type DeckShortcutId, SHORTCUTS, type ShortcutId } from "#/lib/shortcuts.ts";
@@ -152,17 +153,17 @@ function NotAnalyzed({ trackId }: { trackId: number }) {
 						{label}
 					</Button>
 				}
-				className="dark my-auto py-5 text-neutral-200"
+				className="my-auto py-5"
 			>
 				{why}
 			</EmptyState>
 		);
 	}
 	return (
-		<div className={cn(DECK_COLUMNS, "dark h-14 items-center bg-neutral-950 text-neutral-300")}>
+		<div className={cn(DECK_COLUMNS, "h-14 items-center")}>
 			<div />
 			<div className="flex min-w-0 items-center gap-3 pr-4 text-sm">
-				<AudioWaveform className="size-4 shrink-0 text-neutral-500" />
+				<AudioWaveform className="size-4 shrink-0 text-muted-foreground" />
 				<span className="truncate">{why}</span>
 				<Button
 					size="sm"
@@ -428,7 +429,7 @@ function Editor({
 				aria-label="Beat grid and cues"
 				data-deck
 				{...TOUR_KEEP_CLEAR}
-				className={cn(DECK_COLUMNS, "dark relative bg-neutral-950 text-neutral-200")}
+				className={cn(DECK_COLUMNS, "relative")}
 			>
 				<DeckControls
 					clock={
@@ -471,44 +472,48 @@ function Editor({
 					onCue={() => setCues((cs) => (startOf(cs) ? clearStart(cs) : setStart(cs, here())))}
 					onStep={step}
 				/>
-				<div className="min-w-0 space-y-2 pt-0 pr-4 pb-2.5 max-sm:order-first max-sm:px-3">
-					<div className="relative space-y-2">
-						<WaveformDetail
-							analysis={draft}
-							position={pos.position}
-							running={pos.playing}
-							window={zoom}
-							onZoom={setZoom}
-							cues={cues}
-							onScrub={pos.moveTo}
-							className="h-32 bg-transparent"
-						/>
-						<WaveformTools
-							zoom={zoom}
-							onZoom={setZoom}
-							snapOn={snapOn}
-							onSnap={setSnapOn}
-							metronomeOn={metronomeOn}
-							onMetronome={setMetronomeOn}
-						/>
+				{/* The waveform in a well, on a frame that lines up with the player's frame under it. */}
+				<div className="min-w-0 pt-2 pr-2 max-sm:order-first max-sm:px-3">
+					<div className={cn(SCREEN_FRAME, "space-y-1 rounded-xl p-1")}>
+						<div className="relative space-y-1">
+							<div className="overflow-hidden rounded-lg border border-hairline bg-well">
+								<WaveformDetail
+									analysis={draft}
+									position={pos.position}
+									running={pos.playing}
+									window={zoom}
+									onZoom={setZoom}
+									cues={cues}
+									onScrub={pos.moveTo}
+									className="h-32"
+								/>
+							</div>
+							<WaveformTools
+								zoom={zoom}
+								onZoom={setZoom}
+								snapOn={snapOn}
+								onSnap={setSnapOn}
+								metronomeOn={metronomeOn}
+								onMetronome={setMetronomeOn}
+							/>
+						</div>
+						<PadStrip cues={cues} actions={padActions} />
 					</div>
-					<PadStrip cues={cues} actions={padActions} />
 				</div>
 			</section>
 		</>
 	);
 }
 
+/** A key in the deck's step group: one bar or one beat back or on. */
 function DeckButton({
 	label,
 	onClick,
 	children,
-	primary = false,
 }: {
 	label: string;
 	onClick: () => void;
 	children: ReactNode;
-	primary?: boolean;
 }) {
 	return (
 		<button
@@ -516,12 +521,7 @@ function DeckButton({
 			aria-label={label}
 			data-hint={label}
 			onClick={onClick}
-			className={cn(
-				"grid size-8 pointer-coarse:size-11 place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-4",
-				primary
-					? "bg-primary text-primary-foreground hover:bg-primary/90"
-					: "text-neutral-400 hover:bg-white/10 hover:text-neutral-100",
-			)}
+			className={cn(KEY, "size-7 pointer-coarse:size-11 [&_svg]:size-4")}
 		>
 			{children}
 		</button>
@@ -660,7 +660,10 @@ function ShortcutHelp({
 			<PopoverTrigger
 				aria-label="Keyboard shortcuts"
 				data-hint={title}
-				className="grid size-7 place-items-center rounded-md text-neutral-400 outline-none transition-colors hover:bg-white/10 hover:text-neutral-100 focus-visible:ring-2 focus-visible:ring-ring/60 data-[open]:bg-white/10 data-[open]:text-neutral-50 [&_svg]:size-4"
+				className={cn(
+					KEY,
+					"size-7 data-[open]:bg-muted data-[open]:text-foreground [&_svg]:size-4",
+				)}
 			>
 				<Keyboard />
 			</PopoverTrigger>
@@ -723,8 +726,7 @@ function HelpRow({ what, keys }: { what: string; keys: string }) {
 /** Makes the playhead beat 1 of a bar; its other half opens the rest of the beat grid settings. */
 function DownbeatButton({ onDownbeat, children }: { onDownbeat: () => void; children: ReactNode }) {
 	const title = useShortcutHint("downbeat", "Make the playhead beat 1 of a bar");
-	const half =
-		"flex h-7 pointer-coarse:h-11 items-center gap-1.5 whitespace-nowrap text-neutral-300 text-xs outline-none transition-colors hover:bg-white/10 hover:text-neutral-50 focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5";
+	const half = cn(KEY, "h-6 pointer-coarse:h-11 text-xs [&_svg]:size-3.5");
 	const phone = usePhoneLayout();
 	const [open, setOpen] = useState(false);
 	const settings = {
@@ -732,17 +734,17 @@ function DownbeatButton({ onDownbeat, children }: { onDownbeat: () => void; chil
 		"data-hint": "Beat grid settings",
 		className: cn(
 			half,
-			"rounded-r-md border-white/10 border-l px-1.5 pointer-coarse:px-4 data-[open]:bg-white/10 data-[open]:text-neutral-50 [&_svg]:size-3",
+			"w-5 pointer-coarse:px-4 data-[open]:bg-muted data-[open]:text-foreground [&_svg]:size-3",
 		),
 	};
 	return (
-		<div className="flex items-center rounded-md bg-white/5">
+		<div className={KEY_GROUP}>
 			<button
 				type="button"
 				data-hint={title}
 				{...tourTarget("deck-set-one")}
 				onClick={onDownbeat}
-				className={cn(half, "rounded-l-md px-2")}
+				className={cn(half, "px-2")}
 			>
 				<Crosshair /> Set 1
 			</button>
@@ -769,14 +771,8 @@ function DownbeatButton({ onDownbeat, children }: { onDownbeat: () => void; chil
 	);
 }
 
-/** A round button on the deck, lit when `on`. */
-const DECK_TOGGLE =
-	"grid size-7 pointer-coarse:size-9 place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5";
-const deckToggle = (on: boolean) =>
-	cn(
-		DECK_TOGGLE,
-		on ? "bg-primary/20 text-primary" : "text-neutral-400 hover:bg-white/10 hover:text-neutral-100",
-	);
+/** A toggle on the deck (snap, the metronome), lit when on. */
+const DECK_TOGGLE = cn(KEY, LIT, "size-6 pointer-coarse:size-9 [&_svg]:size-3.5");
 
 /**
  * The grid editor's controls, in the column under the sidebar: setting the start and stepping
@@ -812,7 +808,7 @@ function DeckControls({
 	const cueKey = keyHint(useShortcutLabel("start"));
 	return (
 		<div className="flex min-w-0 flex-col gap-2 py-2.5 pr-3 pl-3">
-			<div className="flex items-center gap-0.5">
+			<div className="flex items-center gap-2">
 				{/* The CDJ's CUE button: where the song starts. Lit while set; pressing it then clears it. */}
 				<button
 					type="button"
@@ -824,7 +820,7 @@ function DeckControls({
 							: `The song starts at ${stamp(startAt)}. Click to start it at its first beat again.`
 					}
 					aria-label={startAt === null ? "Set the start at the playhead" : "Clear the start"}
-					className="mr-1.5 grid size-8 pointer-coarse:size-11 shrink-0 place-items-center rounded-full border-2 font-semibold text-3xs tracking-wide outline-none transition-colors hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring/60"
+					className="lights-up grid size-8 pointer-coarse:size-11 shrink-0 place-items-center rounded-full border-2 font-semibold text-3xs tracking-wide outline-none press-squash hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring/60"
 					style={
 						startAt === null
 							? { borderColor: START_COLOR, color: START_COLOR }
@@ -833,18 +829,20 @@ function DeckControls({
 				>
 					CUE
 				</button>
-				<DeckButton label="Back one bar" onClick={() => onStep(-4)}>
-					<ChevronsLeft />
-				</DeckButton>
-				<DeckButton label="Back one beat" onClick={() => onStep(-1)}>
-					<ChevronLeft />
-				</DeckButton>
-				<DeckButton label="On one beat" onClick={() => onStep(1)}>
-					<ChevronRight />
-				</DeckButton>
-				<DeckButton label="On one bar" onClick={() => onStep(4)}>
-					<ChevronsRight />
-				</DeckButton>
+				<div className={KEY_GROUP}>
+					<DeckButton label="Back one bar" onClick={() => onStep(-4)}>
+						<ChevronsLeft />
+					</DeckButton>
+					<DeckButton label="Back one beat" onClick={() => onStep(-1)}>
+						<ChevronLeft />
+					</DeckButton>
+					<DeckButton label="On one beat" onClick={() => onStep(1)}>
+						<ChevronRight />
+					</DeckButton>
+					<DeckButton label="On one bar" onClick={() => onStep(4)}>
+						<ChevronsRight />
+					</DeckButton>
+				</div>
 			</div>
 			{clock}
 			<div className="flex min-w-0 items-center gap-1.5">{tempo}</div>
@@ -863,16 +861,15 @@ function DeckControls({
  */
 function NudgeButtons({ onNudge }: { onNudge: (seconds: number) => void }) {
 	const touch = useTouch();
-	const half =
-		"grid h-7 w-7 pointer-coarse:size-11 place-items-center text-neutral-300 outline-none transition-colors hover:bg-white/10 hover:text-neutral-50 focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5";
+	const half = cn(KEY, "size-6 pointer-coarse:size-11 [&_svg]:size-3.5");
 	return (
-		<fieldset className="flex items-center rounded-md bg-white/5" aria-label="Move the grid">
+		<fieldset className={KEY_GROUP} aria-label="Move the grid">
 			<button
 				type="button"
 				aria-label="Move the grid earlier"
 				data-hint={keyLabel("Move the grid 10 ms earlier (←; ⌥ for 1 ms)")}
 				onClick={(e) => onNudge(e.altKey ? -FINE : -COARSE)}
-				className={cn(half, "rounded-l-md")}
+				className={half}
 			>
 				<ArrowLeft />
 			</button>
@@ -883,7 +880,7 @@ function NudgeButtons({ onNudge }: { onNudge: (seconds: number) => void }) {
 						type="button"
 						aria-label={step < 0 ? "Move the grid 1 ms earlier" : "Move the grid 1 ms later"}
 						onClick={() => onNudge(step)}
-						className={cn(half, "border-white/10 border-l text-xs tabular-nums")}
+						className={cn(half, "text-xs tabular-nums")}
 					>
 						{step < 0 ? "−1" : "+1"}
 					</button>
@@ -893,7 +890,7 @@ function NudgeButtons({ onNudge }: { onNudge: (seconds: number) => void }) {
 				aria-label="Move the grid later"
 				data-hint={keyLabel("Move the grid 10 ms later (→; ⌥ for 1 ms)")}
 				onClick={(e) => onNudge(e.altKey ? FINE : COARSE)}
-				className={cn(half, "rounded-r-md border-white/10 border-l")}
+				className={half}
 			>
 				<ArrowRight />
 			</button>
@@ -923,19 +920,13 @@ function WaveformTools({
 	const snapKey = keyHint(useShortcutLabel("snap"));
 	const metronomeKey = keyHint(useShortcutLabel("metronome"));
 	const phone = usePhoneLayout();
-	const toggle = (on: boolean) =>
-		phone
-			? cn(
-					"flex h-11 items-center gap-1.5 rounded-md px-2.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-4",
-					on ? "bg-primary/20 text-primary" : "bg-white/5 text-neutral-300",
-				)
-			: deckToggle(on);
+	const toggle = phone ? cn(KEY, LIT, "h-11 gap-1.5 px-2.5 text-xs [&_svg]:size-4") : DECK_TOGGLE;
 	return (
 		<div
 			className={
 				phone
 					? "flex items-center gap-1.5"
-					: "absolute top-1.5 right-1.5 flex items-center gap-1 rounded-md bg-neutral-950/80 p-0.5 backdrop-blur-sm"
+					: cn(KEY_GROUP, "absolute top-1.5 right-1.5 bg-well/85 backdrop-blur-sm")
 			}
 		>
 			<button
@@ -944,7 +935,7 @@ function WaveformTools({
 				aria-label="Snap to beat"
 				data-hint={`Snap to beat: ${snapOn ? "on" : "off"}${snapKey}`}
 				onClick={() => onSnap(!snapOn)}
-				className={toggle(snapOn)}
+				className={toggle}
 			>
 				<Magnet /> {phone && "Snap"}
 			</button>
@@ -959,7 +950,7 @@ function WaveformTools({
 						: `Metronome: off. Click to hear the grid's beats while the song plays${metronomeKey}.`
 				}
 				onClick={() => onMetronome(!metronomeOn)}
-				className={toggle(metronomeOn)}
+				className={toggle}
 			>
 				<Drum /> {phone && "Clicks"}
 			</button>
@@ -967,7 +958,7 @@ function WaveformTools({
 				<ZoomPill zoom={zoom} onZoom={onZoom} />
 			) : (
 				<>
-					<span aria-hidden="true" className="h-4 w-px bg-white/10" />
+					<span aria-hidden="true" className="mx-0.5 h-4 w-px bg-hairline" />
 					<ZoomPresets zoom={zoom} onZoom={onZoom} />
 				</>
 			)}
@@ -978,8 +969,7 @@ function WaveformTools({
 /** The zoom presets on a phone; none is chosen while the waveform is pinched between them. */
 function ZoomPill({ zoom, onZoom }: { zoom: number; onZoom: (z: number) => void }) {
 	return (
-		// On the deck's black the chosen one is lit rather than raised.
-		<div className="ml-auto [&_[data-slot=tabs-indicator]]:bg-white/15">
+		<div className="ml-auto">
 			<SegmentedPill
 				label="Zoom"
 				value={String(zoom)}
@@ -994,12 +984,12 @@ function ZoomPill({ zoom, onZoom }: { zoom: number; onZoom: (z: number) => void 
 function ZoomPresets({ zoom, onZoom }: { zoom: number; onZoom: (z: number) => void }) {
 	return (
 		<fieldset
-			className="flex"
+			className="flex gap-0.5"
 			aria-label="Zoom"
 			data-hint={`Showing ${zoomLabel(zoom)}. Pinch the waveform or press + and − to zoom, 0 to reset.`}
 		>
 			{!ZOOM_PRESETS.some((z) => Math.abs(z - zoom) < 1e-6) && (
-				<span className="rounded bg-white/15 px-1.5 py-0.5 text-2xs text-neutral-50 tabular-nums">
+				<span className="grid h-6 place-items-center rounded-md bg-primary/15 px-1.5 text-2xs text-primary tabular-nums">
 					{zoomLabel(zoom)}
 				</span>
 			)}
@@ -1010,12 +1000,7 @@ function ZoomPresets({ zoom, onZoom }: { zoom: number; onZoom: (z: number) => vo
 					aria-pressed={Math.abs(z - zoom) < 1e-6}
 					data-hint={`Show ${z * 2} seconds`}
 					onClick={() => onZoom(z)}
-					className={cn(
-						"rounded px-1.5 py-0.5 text-2xs tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-						Math.abs(z - zoom) < 1e-6
-							? "bg-white/15 text-neutral-50"
-							: "text-neutral-400 hover:text-neutral-100",
-					)}
+					className={cn(KEY, LIT, "h-6 px-1.5 text-2xs tabular-nums")}
 				>
 					{z * 2}s
 				</button>
@@ -1056,8 +1041,8 @@ function Clock({
 	const at = barBeat(grid, time);
 	return (
 		<div className="flex min-w-0 items-baseline gap-3 tabular-nums">
-			<span className="font-medium text-lg text-neutral-50 tracking-tight">{stamp(time)}</span>
-			<span className="truncate text-neutral-400 text-xs" data-hint="Bar and beat by the grid">
+			<span className="font-mono font-semibold text-lg">{stamp(time)}</span>
+			<span className="truncate text-muted-foreground text-xs" data-hint="Bar and beat by the grid">
 				{at ? `Bar ${at.bar}, beat ${at.beat}` : "Before the grid"}
 			</span>
 		</div>
@@ -1077,14 +1062,14 @@ function BpmField({ grid, onBpm }: { grid: Grid; onBpm: (bpm: number) => void })
 		}
 	};
 	return (
-		<label className="flex h-7 pointer-coarse:h-11 items-baseline gap-1 rounded-md bg-white/5 px-2 focus-within:ring-2 focus-within:ring-ring/60">
+		<label className="flex h-7 pointer-coarse:h-11 items-baseline gap-1 rounded-lg border border-input px-2 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
 			<input
 				value={text}
 				inputMode="decimal"
 				aria-label="BPM"
 				placeholder="–"
 				data-hint="Tempo of the grid. Type a new one and press Enter."
-				className="h-7 pointer-coarse:h-11 w-14 bg-transparent text-right font-medium text-neutral-50 text-sm tabular-nums outline-none placeholder:text-neutral-500"
+				className="h-6.5 pointer-coarse:h-11 w-14 bg-transparent text-right font-mono font-semibold text-sm tabular-nums outline-none placeholder:text-muted-foreground"
 				onChange={(e) => setText(e.target.value)}
 				onBlur={commit}
 				onKeyDown={(e) => {
@@ -1094,7 +1079,7 @@ function BpmField({ grid, onBpm }: { grid: Grid; onBpm: (bpm: number) => void })
 					}
 				}}
 			/>
-			<span className="text-neutral-400 text-xs">BPM</span>
+			<span className="text-muted-foreground text-xs">BPM</span>
 		</label>
 	);
 }
@@ -1125,10 +1110,9 @@ function TapButton({
 			aria-pressed={tapping}
 			data-hint={`Tap along to the beat${tapKey}. The grid follows from the fourth tap${whole ? ", rounded to a whole BPM" : ""}; stop for two seconds to start over.`}
 			className={cn(
-				"flex h-7 pointer-coarse:h-11 pointer-coarse:px-4 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60",
-				tapping
-					? "bg-primary/20 text-primary"
-					: "bg-white/5 text-neutral-300 hover:bg-white/10 hover:text-neutral-50",
+				KEY,
+				LIT,
+				"h-7 pointer-coarse:h-11 shrink-0 gap-1.5 rounded-lg border border-input px-2 pointer-coarse:px-4 text-xs tabular-nums aria-pressed:border-primary/40 dark:bg-input/30",
 			)}
 		>
 			<span className="font-medium">Tap</span>
