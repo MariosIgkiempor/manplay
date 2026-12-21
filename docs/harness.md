@@ -98,7 +98,7 @@ bun run harness scenario usb-first    # an empty USB drive nothing was exported 
 bun run harness scenario usb-changes  # an export that removes playlists and deletes songs from the drive
 bun run harness scenario usb-tight    # a nearly full drive: one more playlist does not fit
 bun run harness scenario usb-gemini   # Gemini is on and some chosen songs are FLAC, which its players cannot load
-bun run harness scenario usb-emoji    # emoji are on in exported names and one chosen tag has none
+bun run harness scenario usb-emoji    # emoji are on in exported names and one chosen tag has none, on the drive, the rekordbox file and Jellyfin
 ```
 
 ### Backend events

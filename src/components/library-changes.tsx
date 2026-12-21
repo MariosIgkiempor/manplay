@@ -17,6 +17,7 @@ import { EditBlocks, EditLog } from "#/components/library-history-list.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { Group } from "#/components/screen.tsx";
+import { TagName } from "#/components/tag-icon.tsx";
 import { Timeline } from "#/components/timeline.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
@@ -62,7 +63,11 @@ function ChangeLine({ change }: { change: LibraryChange }) {
 					<span className="translate-y-0.5 text-muted-foreground [&_svg]:size-3.5">
 						{ICON[change.kind]}
 					</span>
-					<span className="min-w-0 truncate">{changeTitle(change)}</span>
+					{change.kind === "tag" && change.name !== "" ? (
+						<TagName name={change.name} section="history" />
+					) : (
+						<span className="min-w-0 truncate">{changeTitle(change)}</span>
+					)}
 					{facts.length > 0 && (
 						<span className="shrink-0 text-muted-foreground text-xs">{facts.join(" · ")}</span>
 					)}

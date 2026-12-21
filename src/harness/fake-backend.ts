@@ -2551,9 +2551,14 @@ function pluggedIn(
 		// Vocal has an emoji, Genre › House none.
 		...(scenario === "usb-emoji" && { tags: ["Genre/House", "Vocal"] }),
 	};
+	// The rekordbox file and the Jellyfin server take the same choice, so each warns alike.
+	const alike = scenario === "usb-emoji" ? ["rekordbox", `jellyfin:${NAS_TARGET_ID}`] : [];
 	return {
 		stick: scenario === "usb-tight" ? { ...used, freeBytes: 48_000_000 } : used,
-		selections: new Map([["usb", saved]]),
+		selections: new Map([
+			["usb", saved],
+			...alike.map((key): [string, ExportSelection] => [key, saved]),
+		]),
 	};
 }
 

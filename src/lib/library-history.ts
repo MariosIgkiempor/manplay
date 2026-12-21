@@ -19,8 +19,10 @@ export type EditTone = "add" | "remove" | "change";
 
 /** One edit, in words. */
 export interface EditDescription {
-	/** What happened, e.g. "Tagged with Deep" or "Title". */
+	/** What happened, e.g. "Tagged with" or "Title". */
 	label: string;
+	/** The tag the words end with, by its full path, for a song put in or taken out of one. */
+	tag?: string;
 	/** For a changed value: what it was and what it became, as shown. */
 	from: string | null;
 	to: string | null;
@@ -269,18 +271,29 @@ function labelChange(
 
 /** A song put into or taken out of a tag or playlist, or moved within a playlist. */
 function describeMembership(entry: EditHistoryEntry): EditDescription {
-	const inTag = entry.kind === "track_tag";
 	const where = quoted(entry.itemName);
 	if (entry.field === "present") {
-		if (entry.value === true) {
-			return said(inTag ? `Tagged with ${where}` : `Added to the playlist ${where}`, "add");
+		const on = entry.value === true;
+		if (entry.kind === "track_tag") {
+			return taggedWith(entry.itemName, on);
 		}
-		return said(inTag ? `Untagged from ${where}` : `Taken out of the playlist ${where}`, "remove");
+		return on
+			? said(`Added to the playlist ${where}`, "add")
+			: said(`Taken out of the playlist ${where}`, "remove");
 	}
 	if (entry.field === "pos") {
 		return said(`Moved within the playlist ${where}`, "change");
 	}
 	return changed(entry.field, entry);
+}
+
+/** A song put in or taken out of a tag, the tag named apart from the words while it has a name. */
+function taggedWith(tag: string | null, on: boolean): EditDescription {
+	const verb = on ? "Tagged with" : "Untagged from";
+	const tone = on ? "add" : "remove";
+	return tag === null || tag === ""
+		? said(`${verb} ${quoted(tag)}`, tone)
+		: { ...said(verb, tone), tag };
 }
 
 function describeFile(entry: EditHistoryEntry): EditDescription {
@@ -409,6 +422,8 @@ export interface ItemBlock {
 	key: string;
 	itemKind: "tag" | "playlist" | "smart_playlist" | "tag_custom";
 	title: string;
+	/** A tag's full path while it has a name, for its heading to name it as tags are named. */
+	tag: string | null;
 	edits: EditHistoryEntry[];
 	songs: SongsRun[];
 }
@@ -439,35 +454,44 @@ function runWords(
 	return [on ? "Added" : "Took out", ""];
 }
 
-function itemTitle(entry: EditHistoryEntry, noun: string): string {
+/** The name of the tag or playlist an edit belongs under, null once it has none. */
+function itemName(entry: EditHistoryEntry): string | null {
 	if (entry.itemName !== null && entry.itemName !== "") {
 		return entry.itemName;
 	}
 	if (entry.field === "name" && typeof entry.value === "string" && entry.value !== "") {
 		return entry.value;
 	}
-	return `A deleted ${noun}`;
+	return null;
+}
+
+interface ItemOf {
+	key: string;
+	kind: ItemKind;
+	title: string;
+	tag: string | null;
+}
+
+function itemFor(key: string, kind: ItemKind, noun: string, entry: EditHistoryEntry): ItemOf {
+	const name = itemName(entry);
+	return { key, kind, title: name ?? `A deleted ${noun}`, tag: kind === "tag" ? name : null };
 }
 
 type ItemKind = ItemBlock["itemKind"];
 
 /** The tag or playlist an edit belongs under, with its key and name; `null` for a song's own edit. */
-function itemOf(entry: EditHistoryEntry): { key: string; kind: ItemKind; title: string } | null {
+function itemOf(entry: EditHistoryEntry): ItemOf | null {
 	const parentKind = MEMBERSHIP_OF[entry.kind];
 	if (parentKind !== undefined) {
 		const parent = entry.item.split("/")[0] ?? entry.item;
-		return {
-			key: `${parentKind}/${parent}`,
-			kind: parentKind,
-			title: itemTitle(entry, parentKind),
-		};
+		return itemFor(`${parentKind}/${parent}`, parentKind, parentKind, entry);
 	}
 	if (entry.kind === "tag" || entry.kind === "playlist" || entry.kind === "smart_playlist") {
 		const noun = ITEM_NOUN[entry.kind] ?? entry.kind;
-		return { key: `${entry.kind}/${entry.item}`, kind: entry.kind, title: itemTitle(entry, noun) };
+		return itemFor(`${entry.kind}/${entry.item}`, entry.kind, noun, entry);
 	}
 	if (entry.kind === "tag_custom") {
-		return { key: "tag_custom", kind: "tag_custom", title: "Tag Database" };
+		return { key: "tag_custom", kind: "tag_custom", title: "Tag Database", tag: null };
 	}
 	return null;
 }
@@ -536,6 +560,7 @@ function addToItem(
 					key: item.key,
 					itemKind: item.kind,
 					title: item.title,
+					tag: item.tag,
 					edits: [],
 					songs: [],
 				};

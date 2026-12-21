@@ -180,7 +180,11 @@ function Chooser({
 				)}
 			</div>
 			<Problems x={x} failed={failed} />
-			<WordTags tags={x.wordTags} lists={sources.lists} />
+			<WordTags
+				tags={x.wordTags}
+				lists={sources.lists}
+				className={cn(PAGE_SIDES, "border-hairline border-b py-2.5")}
+			/>
 			{phone ? (
 				list
 			) : (

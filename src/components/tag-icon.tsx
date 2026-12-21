@@ -2,7 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { listTags, type Tag, type TagIcon } from "#/lib/api.ts";
 import { isUnknownTag } from "#/lib/smart-rules.ts";
-import { type TagSection, tagHierarchy, useTagDisplays } from "#/lib/tag-display.ts";
+import {
+	type TagDisplay,
+	type TagSection,
+	tagHierarchy,
+	useTagDisplays,
+} from "#/lib/tag-display.ts";
 import { iconsByTag } from "#/lib/tag-icons.ts";
 import { TAG_SEP, tagLeaf } from "#/lib/tag-tree.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
@@ -33,21 +38,34 @@ const NONE: ReadonlyMap<string, TagIcon> = new Map();
  * there to read the hint. `label` stands for the last level's words when they say more, such as
  * "House (no subtags)".
  */
-export function TagName({
-	name,
-	section,
-	label,
-	className,
-}: {
+export function TagName({ section, ...shown }: TagNameProps & { section: TagSection }) {
+	return <TagLabel {...shown} display={useTagDisplays()[section]} />;
+}
+
+/**
+ * A tag in a tree, under the rows of the levels above it: as `section` is set to show tags, but
+ * by its last level where that is set to the whole path, as the tree already shows the rest.
+ */
+export function TagTreeName({ section, ...shown }: TagNameProps & { section: TagSection }) {
+	const chosen = useTagDisplays()[section];
+	return <TagLabel {...shown} display={chosen === "path" ? "leaf" : chosen} />;
+}
+
+interface TagNameProps {
 	/** The tag's full path. */
 	name: string;
-	section: TagSection;
 	label?: ReactNode;
 	className?: string;
-}) {
+}
+
+function TagLabel({
+	name,
+	display: chosen,
+	label,
+	className,
+}: TagNameProps & { display: TagDisplay }) {
 	const icon = useTagIcons().get(name.toLowerCase());
 	const phone = usePhoneLayout();
-	const chosen = useTagDisplays()[section];
 	if (isUnknownTag(name)) {
 		return (
 			<span
@@ -82,8 +100,9 @@ export function TagName({
 			<span className="truncate">
 				{display === "path" &&
 					parents.map((level, i) => (
+						// Quieter than the last level in whatever colour the name is in, a lit chip too.
 						// biome-ignore lint/suspicious/noArrayIndexKey: levels of one path, in order
-						<span key={i} className="text-muted-foreground">
+						<span key={i} className="opacity-60">
 							{level} ›{" "}
 						</span>
 					))}

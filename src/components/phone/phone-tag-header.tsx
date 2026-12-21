@@ -5,13 +5,13 @@ import { RowMenu } from "#/components/menu.tsx";
 import { BottomSheet, SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { TagTile, usePhoneTagMenu } from "#/components/phone/phone-tags.tsx";
 import { CHIP, CHIP_OFF } from "#/components/phone/tag-chip.tsx";
-import { TagIconGlyph } from "#/components/tag-icon.tsx";
+import { TagIconGlyph, TagName } from "#/components/tag-icon.tsx";
 import { TagIconChoices } from "#/components/tag-icon-picker.tsx";
 import type { Tag } from "#/lib/api.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
 import type { SheetEntry } from "#/lib/phone-menu.ts";
-import { buildTagTree, type TagNode, type TagReach, tagLeaf } from "#/lib/tag-tree.ts";
+import { buildTagTree, type TagNode, type TagReach } from "#/lib/tag-tree.ts";
 import { cn } from "#/lib/utils.ts";
 
 function findNode(nodes: readonly TagNode[], name: string): TagNode | undefined {
@@ -89,7 +89,7 @@ export function usePhoneTagHeader({
 						draggable={false}
 						className={cn(CHIP, CHIP_OFF, "select-none")}
 					>
-						{n.label}
+						<TagName name={n.name} section="tagPages" />
 						<span className="text-muted-foreground tabular-nums">
 							{menu.counted(n).trackCount.toLocaleString()}
 						</span>
@@ -108,7 +108,7 @@ export function usePhoneTagHeader({
 				params={{ _splat: parent }}
 				className="touch-target text-primary outline-none active:opacity-50 focus-visible:underline"
 			>
-				{tagLeaf(parent)}
+				<TagName name={parent} section="tagPages" />
 			</Link>
 		),
 		sheets: (

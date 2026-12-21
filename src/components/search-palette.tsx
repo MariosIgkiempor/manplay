@@ -13,6 +13,7 @@ import { FormFooter } from "#/components/form-frame.tsx";
 import { FormSheet } from "#/components/phone/bottom-sheet.tsx";
 import { SearchShell, showFromTop } from "#/components/search-field.tsx";
 import { SubtagsButton } from "#/components/subtags-toggle.tsx";
+import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
 import { listPlaylists, listTags, type Tag } from "#/lib/api.ts";
@@ -486,7 +487,11 @@ function SuggestionList({
 								{...(s.pick.kind === "untagged" ? tourTarget("search-untagged") : {})}
 							>
 								<Icon className="size-4 shrink-0 text-muted-foreground" />
-								<span className="flex-1 truncate">{s.label}</span>
+								{s.pick.kind === "tag" ? (
+									<TagName name={s.pick.name} section="search" className="flex-1" />
+								) : (
+									<span className="flex-1 truncate">{s.label}</span>
+								)}
 								<span className="truncate text-muted-foreground text-xs">{s.hint}</span>
 							</div>
 						);

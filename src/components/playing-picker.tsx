@@ -1,6 +1,7 @@
 import { Popover } from "@ui-sdk/react/popover";
 import { Check, ListPlus, Plus, Tag as TagIcon } from "lucide-react";
 import { type KeyboardEvent, useId, useState } from "react";
+import { TagName } from "#/components/tag-icon.tsx";
 import { PopoverPopup } from "#/components/ui/popup.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import type { Track } from "#/lib/api.ts";
@@ -41,8 +42,15 @@ function rowIcon(row: PickRow) {
 	);
 }
 
-function rowText(row: PickRow): string {
-	return row.isNew ? `New ${row.kind} “${row.name}”` : row.name;
+function RowName({ row }: { row: PickRow }) {
+	if (row.isNew) {
+		return <span className="min-w-0 flex-1 truncate">{`New ${row.kind} “${row.name}”`}</span>;
+	}
+	return row.kind === "tag" ? (
+		<TagName name={row.name} section="pickers" className="flex-1" />
+	) : (
+		<span className="min-w-0 flex-1 truncate">{row.name}</span>
+	);
 }
 
 /** One playlist or tag in the list; the field keeps focus, so a press picks without moving it. */
@@ -76,7 +84,7 @@ function PickerRow({
 			)}
 		>
 			{rowIcon(row)}
-			<span className="min-w-0 flex-1 truncate">{rowText(row)}</span>
+			<RowName row={row} />
 			{row.checked && <Check className="text-primary" />}
 			{row.count !== null && (
 				<span className="text-muted-foreground text-xs tabular-nums">{row.count}</span>

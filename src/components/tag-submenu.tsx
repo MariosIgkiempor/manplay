@@ -1,5 +1,6 @@
 import { Tag as TagIcon } from "lucide-react";
-import { SearchSubmenu } from "#/components/search-submenu.tsx";
+import { type SearchItem, SearchSubmenu } from "#/components/search-submenu.tsx";
+import { TagName, TagTreeName } from "#/components/tag-icon.tsx";
 import type { Track } from "#/lib/api.ts";
 import { useTagTracks } from "#/lib/use-tag-tracks.ts";
 
@@ -18,6 +19,16 @@ export function TagSubmenu({ tracks }: { tracks: readonly Track[] }) {
 			items={tags}
 			onPick={tag}
 			onUnpick={untag}
+			itemName={TagItemName}
 		/>
+	);
+}
+
+/** A tag in the menu: under its parent while nothing is typed, else on its own. */
+function TagItemName({ item, nested }: { item: SearchItem; nested: boolean }) {
+	return nested ? (
+		<TagTreeName name={item.name} section="pickers" />
+	) : (
+		<TagName name={item.name} section="pickers" />
 	);
 }

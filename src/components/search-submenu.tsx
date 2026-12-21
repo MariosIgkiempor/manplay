@@ -26,6 +26,12 @@ interface Props {
 	onPick: (name: string, isNew: boolean) => void;
 	/** Called with a ticked item's name to take it off again; without it, picking only adds. */
 	onUnpick?: (name: string) => void;
+	/** Draws an item's name: `nested` while nothing is typed, under its parent. Plain words without. */
+	itemName?: ComponentType<{ item: SearchItem; nested: boolean }>;
+}
+
+function PlainName({ item, nested }: { item: SearchItem; nested: boolean }) {
+	return <span data-hint={item.name}>{nested ? (item.label ?? item.name) : item.name}</span>;
 }
 
 /**
@@ -41,6 +47,7 @@ export function SearchSubmenu({
 	emptyHint,
 	onPick,
 	onUnpick,
+	itemName: ItemName = PlainName,
 }: Props) {
 	const [query, setQuery] = useState("");
 	// Names toggled during this menu session show their tick (or lose it) straight away, before
@@ -135,11 +142,10 @@ export function SearchSubmenu({
 								{isChecked(t) && <Check className="size-4 text-primary" />}
 							</span>
 							<span
-								className="flex-1 truncate"
-								data-hint={t.name}
+								className="flex min-w-0 flex-1 truncate"
 								style={q === "" && t.depth ? { paddingLeft: `${t.depth * 12}px` } : undefined}
 							>
-								{q === "" ? (t.label ?? t.name) : t.name}
+								<ItemName item={t} nested={q === ""} />
 							</span>
 							<span className="text-muted-foreground text-xs">{t.count}</span>
 						</MenuItem>

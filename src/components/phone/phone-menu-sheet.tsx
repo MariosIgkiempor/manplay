@@ -14,6 +14,7 @@ import {
 import { SongLine } from "#/components/phone/song-line.tsx";
 import { CHIP, CHIP_OFF, TagChip } from "#/components/phone/tag-chip.tsx";
 import { Song } from "#/components/song.tsx";
+import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { useDetail } from "#/context/detail-context.ts";
@@ -24,7 +25,6 @@ import { ROWS } from "#/lib/page-layout.ts";
 import { closePhoneMenu, type PhoneMenu, usePhoneMenu } from "#/lib/phone-menu.ts";
 import { usePhonePlayer } from "#/lib/phone-player-open.ts";
 import { useTracks } from "#/lib/queries.ts";
-import { tagLeaf } from "#/lib/tag-tree.ts";
 import { type TrackMenu, useTrackMenuEntries } from "#/lib/track-menu.tsx";
 import { typeScale } from "#/lib/type-scale.ts";
 import { useAddToPlaylist } from "#/lib/use-add-to-playlist.ts";
@@ -110,7 +110,7 @@ function TagChips({ tracks, onChange }: { tracks: readonly Track[]; onChange: ()
 						on={t.checked}
 						onClick={() => (t.checked ? untag(t.name) : tag(t.name))}
 					>
-						{tagLeaf(t.name)}
+						<TagName name={t.name} section="pickers" />
 					</TagChip>
 				))}
 				{hidden > 0 && (

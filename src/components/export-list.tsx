@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
 import { Change } from "#/components/change.tsx";
 import { SubtagsButton } from "#/components/subtags-toggle.tsx";
+import { TagName, TagTreeName } from "#/components/tag-icon.tsx";
 import type { ExportSelection } from "#/lib/api.ts";
 import {
 	type DriveRow,
@@ -176,10 +177,25 @@ function RowName({ row, className }: { row: LibraryRow | DriveRow; className?: s
 						<span className="whitespace-pre"> › </span>
 					</span>
 				)}
-				<span className="truncate">{row.label}</span>
+				<RowLabel row={row} />
 			</span>
 			{clash && <span className="block truncate text-warning text-xs">{clash}</span>}
 		</span>
+	);
+}
+
+/**
+ * A row's own name: a tag as tags are named, by its last level under its parent's row; anything
+ * else in words.
+ */
+function RowLabel({ row }: { row: LibraryRow | DriveRow }) {
+	if (!isLibraryRow(row) || row.origin.kind !== "tag") {
+		return <span className="truncate">{row.label}</span>;
+	}
+	return row.depth > 0 ? (
+		<TagTreeName name={row.origin.name} section="pickers" />
+	) : (
+		<TagName name={row.origin.name} section="pickers" />
 	);
 }
 

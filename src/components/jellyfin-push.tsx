@@ -5,8 +5,14 @@ import { ErrorLine } from "#/components/page.tsx";
 import { FieldRow } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopover } from "#/components/ui/grow-popover.tsx";
-import { type JellyfinPlanRow, jellyfinPlan, pushJellyfin } from "#/lib/api.ts";
-import { plural } from "#/lib/export-selection.ts";
+import { WordTagsFor } from "#/components/word-tags.tsx";
+import {
+	type ExportSelection,
+	type JellyfinPlanRow,
+	jellyfinPlan,
+	pushJellyfin,
+} from "#/lib/api.ts";
+import { EMPTY_SELECTION, plural } from "#/lib/export-selection.ts";
 import { timeAgo } from "#/lib/format.ts";
 import { pushSummaryText } from "#/lib/jellyfin-text.ts";
 import { ROWS } from "#/lib/page-layout.ts";
@@ -81,7 +87,16 @@ function PlanList({ rows }: { rows: JellyfinPlanRow[] }) {
 	);
 }
 
-function Review({ targetId, onClose }: { targetId: number; onClose: () => void }) {
+function Review({
+	targetId,
+	selection,
+	onClose,
+}: {
+	targetId: number;
+	/** The playlists chosen for this server, whose names are sent. */
+	selection: ExportSelection;
+	onClose: () => void;
+}) {
 	const queryClient = useQueryClient();
 	const plan = useQuery({
 		queryKey: ["jellyfin-plan", targetId],
@@ -105,6 +120,7 @@ function Review({ targetId, onClose }: { targetId: number; onClose: () => void }
 		<div className="flex min-h-full flex-col gap-4">
 			{plan.isPending && <p className="text-muted-foreground text-sm">Reading Jellyfin…</p>}
 			{plan.isError && <ErrorLine>{String(plan.error)}</ErrorLine>}
+			{plan.isSuccess && <WordTagsFor selection={selection} />}
 			{plan.isSuccess && <PlanList rows={rows} />}
 			{send.isError && <ErrorLine>{String(send.error)}</ErrorLine>}
 			<FormFooter
@@ -129,7 +145,8 @@ function Review({ targetId, onClose }: { targetId: number; onClose: () => void }
 export function JellyfinPushRow({ targetId }: { targetId: number }) {
 	const destinations = useJellyfinDestinations();
 	const [open, setOpen] = useState(false);
-	const last = destinations.data?.find((d) => d.targetId === targetId)?.lastPush ?? null;
+	const destination = destinations.data?.find((d) => d.targetId === targetId);
+	const last = destination?.lastPush ?? null;
 	return (
 		<FieldRow
 			label="Send playlists"
@@ -146,7 +163,11 @@ export function JellyfinPushRow({ targetId }: { targetId: number }) {
 				open={open}
 				onOpenChange={setOpen}
 			>
-				<Review targetId={targetId} onClose={() => setOpen(false)} />
+				<Review
+					targetId={targetId}
+					selection={destination?.selection ?? EMPTY_SELECTION}
+					onClose={() => setOpen(false)}
+				/>
 			</GrowPopover>
 		</FieldRow>
 	);

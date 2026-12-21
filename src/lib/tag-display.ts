@@ -22,10 +22,12 @@ export const TAG_SECTIONS = {
 	songs: { label: "Song rows", default: "icon" },
 	rules: { label: "Rules and filters", default: "leaf" },
 	pickers: { label: "Tag pickers", default: "path" },
+	search: { label: "Search", default: "leaf" },
 	smartNames: { label: "Smart playlist names", default: "icon" },
 	tagging: { label: "Tagging strip and paint", default: "leaf" },
 	tagKeys: { label: "Tag keys", default: "leaf" },
 	tagPages: { label: "Tag pages", default: "leaf" },
+	history: { label: "History and changes", default: "path" },
 } as const satisfies Record<string, { label: string; default: TagDisplay }>;
 
 export type TagSection = keyof typeof TAG_SECTIONS;

@@ -2,11 +2,11 @@ import { useState } from "react";
 import { TagName } from "#/components/tag-icon.tsx";
 import { TagIconButton } from "#/components/tag-icon-picker.tsx";
 import { Fold, useFold } from "#/components/ui/fold.tsx";
-import type { ExportList, WordTag } from "#/lib/api.ts";
+import type { ExportList, ExportSelection, WordTag } from "#/lib/api.ts";
 import { rowKeyOf } from "#/lib/export-rows.ts";
 import { countOf } from "#/lib/format.ts";
-import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { tagHierarchy } from "#/lib/tag-display.ts";
+import { useExportSources, useWordTags } from "#/lib/use-usb-export.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Tags listed before "Show more". */
@@ -20,10 +20,12 @@ const FIRST = 4;
 export function WordTags({
 	tags,
 	lists,
+	className,
 }: {
 	tags: readonly WordTag[];
 	/** Every list there is to export, for the names of those that show a tag. */
 	lists: readonly ExportList[];
+	className?: string;
 }) {
 	const fold = useFold(tags, { first: FIRST });
 	if (tags.length === 0) {
@@ -31,10 +33,7 @@ export function WordTags({
 	}
 	const names = new Map(lists.map((list) => [rowKeyOf(list.origin), list.name]));
 	return (
-		<section
-			aria-label="Tags exported in words"
-			className={cn(PAGE_SIDES, "shrink-0 space-y-1 border-hairline border-b py-2.5")}
-		>
+		<section aria-label="Tags exported in words" className={cn("shrink-0 space-y-1", className)}>
 			<p className="text-pretty text-warning text-xs">
 				{countOf(tags.length, "tag")} without an emoji, exported in words
 			</p>
@@ -50,6 +49,13 @@ export function WordTags({
 			<Fold.More fold={fold} />
 		</section>
 	);
+}
+
+/** The notice for an export's choice, where the export has no preview of its own to carry it. */
+export function WordTagsFor({ selection }: { selection: ExportSelection }) {
+	const tags = useWordTags(selection);
+	const { sources } = useExportSources(selection.tagOnly);
+	return <WordTags tags={tags} lists={sources?.lists ?? []} />;
 }
 
 function WordTagRow({ tag, usedBy }: { tag: WordTag; usedBy: readonly string[] }) {

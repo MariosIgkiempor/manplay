@@ -107,7 +107,19 @@ describe("describeEdit", () => {
 				value: true,
 				previous: null,
 			}),
-			{ label: "Tagged with “Deep”", from: null, to: null, tone: "add" },
+			{ label: "Tagged with", tag: "Deep", from: null, to: null, tone: "add" },
+		],
+		[
+			"a song tagged with a tag since deleted",
+			entry({
+				kind: "track_tag",
+				item: "t/fp1",
+				itemName: null,
+				field: "present",
+				value: true,
+				previous: null,
+			}),
+			{ label: "Tagged with a deleted one", from: null, to: null, tone: "add" },
 		],
 		[
 			"a song untagged",
@@ -119,7 +131,7 @@ describe("describeEdit", () => {
 				value: false,
 				previous: true,
 			}),
-			{ label: "Untagged from “Deep”", from: null, to: null, tone: "remove" },
+			{ label: "Untagged from", tag: "Deep", from: null, to: null, tone: "remove" },
 		],
 		[
 			"a song added to a playlist",
@@ -366,6 +378,15 @@ describe("blockEdits", () => {
 	it("names a deleted playlist that is no longer named", () => {
 		const [block] = blockEdits([member(1, "a", { itemName: null })]);
 		expect(block?.title).toBe("A deleted playlist");
+	});
+
+	it.each([
+		["a tag's", { kind: "track_tag", itemName: "Genre/House" }, "Genre/House"],
+		["a deleted tag's", { kind: "track_tag", itemName: null }, null],
+		["a playlist's", {}, null],
+	])("gives %s heading the tag to name", (_name, over, tag) => {
+		const [block] = blockEdits([member(1, "a", over)]);
+		expect(block?.kind === "item" && block.tag).toBe(tag);
 	});
 });
 
