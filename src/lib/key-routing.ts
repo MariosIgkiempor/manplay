@@ -54,7 +54,7 @@ export interface PressFacts {
 	/** Typing in a field (`isTyping`); `field` says which pane it is in, and whether it is one line. */
 	typing: boolean;
 	field?: { pane: Pane | null; multiline: boolean } | undefined;
-	/** The focused control uses this key itself: Space or Enter on a button, an arrow in a slider. */
+	/** The focused control uses this key itself: Enter on a button, an arrow in a slider. */
 	native: boolean;
 }
 
@@ -158,24 +158,32 @@ export function routeKey(scopes: readonly ScopeSlot[], facts: PressFacts): KeyRo
 /** What `usesKeyItself` needs to know of the focused element: its role, written or implied. */
 export type ControlRole = string | null;
 
-const PRESS = [" ", "Enter"];
 const ARROWS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
 
-/** The keys a focused control acts on by itself, by its role. */
+/**
+ * The keys a focused control acts on by itself, by its role. Space is none of them: it is
+ * play/pause wherever the focus is, and Enter presses the control instead.
+ */
 const OWN_KEYS: Readonly<Record<string, ReadonlySet<string>>> = {
-	button: new Set(PRESS),
-	link: new Set(PRESS),
-	checkbox: new Set([" "]),
-	switch: new Set(PRESS),
-	radio: new Set([" ", ...ARROWS]),
-	tab: new Set([...PRESS, ...ARROWS, "Home", "End"]),
+	button: new Set(["Enter"]),
+	link: new Set(["Enter"]),
+	radio: new Set(ARROWS),
+	tab: new Set(["Enter", ...ARROWS, "Home", "End"]),
 	slider: new Set([...ARROWS, "Home", "End", "PageUp", "PageDown"]),
 };
 
 /**
- * Whether the focused control acts on this key by itself: a button on Space and Enter, a slider
- * on the arrows. Only bare keys: ⌘, Ctrl and ⌥ keys are the app's.
+ * Whether the focused control acts on this key by itself: a button on Enter, a slider on the
+ * arrows. Only bare keys: ⌘, Ctrl and ⌥ keys are the app's.
  */
 export function usesKeyItself(role: ControlRole, key: string, chord: boolean): boolean {
 	return !chord && role !== null && (OWN_KEYS[role]?.has(key) ?? false);
+}
+
+/** Controls that Enter does not press by itself, as it does a button. */
+const PRESSED_ON_ENTER: ReadonlySet<string> = new Set(["checkbox", "switch"]);
+
+/** Whether this key presses the focused control for it: Enter on a checkbox or a switch. */
+export function pressesForIt(role: ControlRole, key: string, chord: boolean): boolean {
+	return !chord && key === "Enter" && role !== null && PRESSED_ON_ENTER.has(role);
 }

@@ -3,6 +3,7 @@ import {
 	type Layer,
 	type Pane,
 	type PressFacts,
+	pressesForIt,
 	type Reach,
 	routeKey,
 	usesKeyItself,
@@ -283,11 +284,24 @@ describe("who gets a key", () => {
 			"song in the side panel",
 		);
 	});
+
+	it.each([
+		"button",
+		"link",
+		"checkbox",
+		"switch",
+		"radio",
+		"tab",
+	])("Space with a %s focused is play/pause", (role) => {
+		const native = usesKeyItself(role, " ", false);
+		expect(native).toBe(false);
+		expect(whoTakes(library, "Space", { native })).toBe("player");
+	});
 });
 
 describe("usesKeyItself", () => {
 	it.each<[string | null, string, boolean, boolean]>([
-		["button", " ", false, true],
+		["button", " ", false, false],
 		["button", "Enter", false, true],
 		["button", "u", false, false],
 		["button", "Enter", true, false],
@@ -296,10 +310,26 @@ describe("usesKeyItself", () => {
 		["slider", " ", false, false],
 		["separator", "ArrowUp", false, false],
 		["tab", "ArrowRight", false, true],
-		["checkbox", " ", false, true],
+		["tab", " ", false, false],
+		["radio", "ArrowDown", false, true],
+		["radio", " ", false, false],
+		["checkbox", " ", false, false],
 		["option", " ", false, false],
 		[null, " ", false, false],
 	])("a %s with %j (chord %s): %s", (role, key, chord, expected) => {
 		expect(usesKeyItself(role, key, chord)).toBe(expected);
+	});
+});
+
+describe("pressesForIt", () => {
+	it.each<[string | null, string, boolean, boolean]>([
+		["checkbox", "Enter", false, true],
+		["switch", "Enter", false, true],
+		["switch", "Enter", true, false],
+		["checkbox", " ", false, false],
+		["button", "Enter", false, false],
+		[null, "Enter", false, false],
+	])("Enter on a %s with %j (chord %s): %s", (role, key, chord, expected) => {
+		expect(pressesForIt(role, key, chord)).toBe(expected);
 	});
 });
