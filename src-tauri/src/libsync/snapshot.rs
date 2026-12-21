@@ -174,29 +174,29 @@ const ITEM_ENTITIES: [(&str, &str); 3] = [
 ];
 
 /// Smart playlist rules with every tag that was merged into another replaced by what it became,
-/// so the rules stay right when the `_merge` tombstone is dropped.
-fn follow_merges(conn: &Connection, mut rules: Value) -> Result<Value, Error> {
-    if let Some(object) = rules.as_object_mut() {
-        for key in ["allTags", "anyTags", "noneTags", "tagOnly"] {
-            let Some(list) = object.get_mut(key).and_then(Value::as_array_mut) else {
-                continue;
-            };
-            let mut moved: Vec<Value> = Vec::new();
-            for entry in list.iter() {
-                let next = match entry.as_str() {
-                    Some(uid) if crate::smart::is_uid(uid) => {
-                        Value::String(state::merge_target(conn, "tag", uid)?)
-                    }
-                    _ => entry.clone(),
-                };
-                if !moved.contains(&next) {
-                    moved.push(next);
-                }
-            }
-            *list = moved;
+/// so the rules stay right when the `_merge` tombstone is dropped. Rules this build cannot read
+/// are carried over untouched.
+fn follow_merges(conn: &Connection, rules: Value) -> Result<Value, Error> {
+    let Ok(read) = serde_json::from_value::<crate::smart::Rules>(rules.clone()) else {
+        return Ok(rules);
+    };
+    let mut failure = None;
+    let moved = read.map_tags(|entry| {
+        if !crate::smart::is_uid(entry) {
+            return entry.to_owned();
         }
+        state::merge_target(conn, "tag", entry).unwrap_or_else(|e| {
+            failure.get_or_insert(e);
+            entry.to_owned()
+        })
+    });
+    if let Some(e) = failure {
+        return Err(e);
     }
-    Ok(rules)
+    if moved == read {
+        return Ok(rules);
+    }
+    db::rules_json(&moved)
 }
 
 /// The ops of a snapshot: every register this device holds, except what has aged out. Tombstones

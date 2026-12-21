@@ -1,4 +1,5 @@
 import type { LibrarySyncStatus } from "#/lib/api.ts";
+import { describeError } from "#/lib/errors.ts";
 import { timeAgo } from "#/lib/format.ts";
 import type { DestinationStatus } from "#/lib/sync-status.ts";
 
@@ -140,4 +141,16 @@ export function lastSyncText(last: LibrarySyncStatus["last"]): string {
 		last.received > 0 ? `${last.received.toLocaleString()} received` : null,
 	].filter((part) => part !== null);
 	return [`${last.error === null ? "Synced" : "Tried"} ${timeAgo(last.at)}`, ...moved].join(" · ");
+}
+
+/** What keeps it from syncing in plain words; how the last sync went otherwise. */
+export function remoteStateDetail(state: RemoteState, last: LibrarySyncStatus["last"]): string {
+	if (state.kind === "error") {
+		const { title, detail } = describeError(state.message);
+		return detail === null ? title : `${title}. ${detail}`;
+	}
+	const lastSync = lastSyncText(last);
+	return state.kind === "paused"
+		? `${lastSync}. Nothing goes out or comes in until you resume or press Sync now.`
+		: lastSync;
 }

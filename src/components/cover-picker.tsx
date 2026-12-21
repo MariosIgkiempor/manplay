@@ -9,6 +9,7 @@ import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { bumpArt } from "#/lib/art-version.ts";
 import { COVER_TYPES } from "#/lib/cover-choice.ts";
 import { isPickOpen } from "#/lib/file-picker.ts";
+import { isTyping } from "#/lib/keyboard.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { useTagsSetCover } from "#/lib/queries.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
@@ -83,8 +84,7 @@ export function CoverPicker({
 	applyRef.current = apply;
 	useEffect(() => {
 		const onPaste = (ev: ClipboardEvent) => {
-			const el = ev.target;
-			if (el instanceof HTMLElement && (el.isContentEditable || el.matches("input, textarea"))) {
+			if (isTyping(ev.target)) {
 				return;
 			}
 			// The open card takes the paste itself.

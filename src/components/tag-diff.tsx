@@ -185,24 +185,6 @@ export function TagDiff({
 	);
 }
 
-/** The pills, always open, for use inside a row whose label ticks a checkbox. */
-export function TagDiffInline({
-	changes,
-	keep,
-}: {
-	changes: readonly TagChange[];
-	keep?: boolean | undefined;
-}) {
-	return (
-		// Diff rows are labels for their checkbox: clicks in here must not tick it.
-		// biome-ignore lint/a11y/noStaticElementInteractions: only stops the click reaching the label
-		// biome-ignore lint/a11y/useKeyWithClickEvents: keyboard never reaches the label through here
-		<span className="mt-1 block cursor-default" onClick={(e) => e.preventDefault()}>
-			<TagDiff changes={changes} keep={keep} />
-		</span>
-	);
-}
-
 /** The changed tags' names, which open into pills when pressed. */
 export function TagChanges({
 	changes,

@@ -7,7 +7,6 @@ import { PanelBar } from "#/components/panel-header.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowCard } from "#/components/ui/grow-card.tsx";
 import { type DetailOrigin, type DetailView, useDetail } from "#/context/detail-context.ts";
-import { useStatusScopeHandlers } from "#/context/status-context.ts";
 import { detailCardWidth, detailLabel } from "#/lib/detail-views.ts";
 import { pinIntoPane } from "#/lib/use-pane-presence.ts";
 
@@ -26,7 +25,6 @@ interface Card {
 export function DetailCard(): ReactNode {
 	const detail = useDetail();
 	const { close } = detail;
-	const scopeHandlers = useStatusScopeHandlers("panel");
 	const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
 	const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
 	const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
@@ -69,42 +67,39 @@ export function DetailCard(): ReactNode {
 			onClose={close}
 			onClosed={() => setCard(null)}
 			label={detailLabel(card.view)}
+			pane="panel"
 			width={detailCardWidth(card.view)}
 			className="@container/split px-5 pt-5"
 			footer={<FrameFooterSlot onSlot={setFooterSlot} />}
 			bar={
-				<div {...scopeHandlers}>
-					<PanelBar
-						canGoBack={detail.canGoBack}
-						onBack={detail.back}
-						onClose={close}
-						closeLabel="Close"
-						onTitleSlot={setTitleSlot}
-						onActionsSlot={setActionsSlot}
-						extra={
-							<Button
-								variant="ghost"
-								size="icon-sm"
-								aria-label="Pin beside the page"
-								data-hint="Keep this open beside the page, in the side panel"
-								onClick={(e) => {
-									const frame = e.currentTarget.closest("[data-grow-card]")?.firstElementChild;
-									if (frame) {
-										pinIntoPane(frame);
-									}
-									detail.pin();
-								}}
-							>
-								<Pin />
-							</Button>
-						}
-					/>
-				</div>
+				<PanelBar
+					canGoBack={detail.canGoBack}
+					onBack={detail.back}
+					onClose={close}
+					closeLabel="Close"
+					onTitleSlot={setTitleSlot}
+					onActionsSlot={setActionsSlot}
+					extra={
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-label="Pin beside the page"
+							data-hint="Keep this open beside the page, in the side panel"
+							onClick={(e) => {
+								const frame = e.currentTarget.closest("[data-grow-card]")?.firstElementChild;
+								if (frame) {
+									pinIntoPane(frame);
+								}
+								detail.pin();
+							}}
+						>
+							<Pin />
+						</Button>
+					}
+				/>
 			}
 		>
-			<div {...scopeHandlers}>
-				<DetailBody view={card.view} slots={slots} />
-			</div>
+			<DetailBody view={card.view} slots={slots} />
 		</GrowCard>
 	);
 }

@@ -83,7 +83,7 @@ export function MergeTable({
 	fields: readonly FieldMerge[];
 	choice: Resolution | undefined;
 	/** Whose the other copy is: the destination's name. */
-	theirs?: string;
+	theirs?: string | undefined;
 	onChoose: (next: Resolution) => void;
 }) {
 	const pick = (field: string, side: Side) =>
@@ -98,7 +98,7 @@ export function MergeTable({
 						<legend className="flex w-full items-baseline gap-2 text-xs">
 							<span className="font-medium">{name}</span>
 							<span className="min-w-0 truncate text-muted-foreground">
-								was {f.base ?? "empty"} at the last sync
+								was {f.base ?? <Empty />} at the last sync
 							</span>
 						</legend>
 						<div className="grid grid-cols-2 gap-2">
@@ -138,7 +138,7 @@ export function ConflictChoice({
 	action: IncomingAction;
 	choice: Resolution | undefined;
 	/** Whose the other copy is: the destination's name. */
-	theirs?: string;
+	theirs?: string | undefined;
 	onChoose: (next: Resolution) => void;
 }) {
 	const options: { side: Side; who: string; size: number | null; result: string }[] = [

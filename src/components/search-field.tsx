@@ -1,8 +1,8 @@
 import { Search, X } from "lucide-react";
 import { type FocusEvent, type ReactNode, type Ref, type RefObject, useRef, useState } from "react";
+import { focusListRow } from "#/lib/keys.ts";
 import { escapeSearch, SEARCH_FIELD, searchInputClass } from "#/lib/search-field.ts";
 import type { TourTarget } from "#/lib/tutorial-script.ts";
-import { focusListRow } from "#/lib/use-list-entry-keys.ts";
 import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
 import { useShortcutLabel } from "#/lib/use-shortcuts.ts";
 import { cn } from "#/lib/utils.ts";

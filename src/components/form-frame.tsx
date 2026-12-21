@@ -53,6 +53,7 @@ export function FormFooter({
 	const slot = useContext(FrameFooterContext);
 	const row = (
 		<div
+			data-slot="form-footer"
 			className={cn(
 				"flex flex-wrap items-center justify-end gap-x-3 gap-y-2 px-2 pt-2 pb-1",
 				className,

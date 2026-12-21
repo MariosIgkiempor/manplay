@@ -9,7 +9,7 @@ export const Route = createFileRoute("/usb")({
 });
 
 function UsbRoute() {
-	const { mount, playlist, format, tab = "contents", list } = Route.useSearch();
+	const { mount, playlist, format, list } = Route.useSearch();
 	const phone = usePhoneLayout();
 	if (mount === undefined) {
 		return <UsbDrivesPage />;
@@ -20,6 +20,6 @@ function UsbRoute() {
 	return phone && playlist !== undefined ? (
 		<UsbDrivePage key={playlist} mount={mount} page={{ kind: "songs", playlist, format }} />
 	) : (
-		<UsbDrivePage key={mount} mount={mount} page={{ kind: "drive", tab }} />
+		<UsbDrivePage key={mount} mount={mount} page={{ kind: "drive" }} />
 	);
 }

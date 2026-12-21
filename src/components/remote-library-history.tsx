@@ -42,8 +42,9 @@ function FileRuns({ targetId }: { targetId: number }) {
 				<HistoryList
 					entries={syncEntries(all.filter((run) => run.targetId === targetId))}
 					empty="No song files synced yet"
-					titled={false}
-				/>
+				>
+					<HistoryList.Figures />
+				</HistoryList>
 			)}
 		</Loaded>
 	);

@@ -1,16 +1,16 @@
-import { Database, FileAudio, ListMusic, Pencil, Settings2, Sparkles, Tag } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import { TONE } from "#/components/diff-view.tsx";
+import { Database, FileAudio, Pencil, Settings2 } from "lucide-react";
+import type { ReactNode } from "react";
+import { Change } from "#/components/change.tsx";
+import { ITEM_ICON } from "#/components/item-icon.tsx";
 import { LoadMore } from "#/components/load-more.tsx";
-import { EventsPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorState, LoadingLine } from "#/components/page.tsx";
-import { Group } from "#/components/screen.tsx";
-import { MoveLine } from "#/components/sync-review-item.tsx";
 import { FieldDiffs } from "#/components/tag-diff.tsx";
-import { Button } from "#/components/ui/button.tsx";
+import { Timeline } from "#/components/timeline.tsx";
+import { Fold, useFold } from "#/components/ui/fold.tsx";
+import { Device, When } from "#/components/when.tsx";
 import { useDetailNav } from "#/context/detail-context.ts";
-import type { EditHistoryEntry, EditHistoryQuery } from "#/lib/api.ts";
-import { timeAgo, timeInDay } from "#/lib/format.ts";
+import type { EditHistoryEntry } from "#/lib/api.ts";
+import { countOf } from "#/lib/format.ts";
 import {
 	blockEdits,
 	changesOf,
@@ -19,78 +19,30 @@ import {
 	type EditBlock,
 	type EditDescription,
 	type EditGroup,
-	type EditTone,
-	groupByDay,
-	groupEdits,
 	type ItemBlock,
 	type SongsRun,
 } from "#/lib/library-history.ts";
-import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
-import { PAGE_SIDES, ROWS } from "#/lib/page-layout.ts";
-import { useEditHistory } from "#/lib/queries.ts";
-import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
+import type { useEditHistory } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Songs or tags a moment shows before "Show N more". */
 const BLOCKS_SHOWN = 6;
 /** Edits a moment on a song's card shows before "Show N more". */
 const LINES_SHOWN = 8;
-/** Song names a "Added 6 songs" line shows before "and N more". */
+/** Song names a "Added 6 songs" line shows before "Show N more". */
 const SONGS_SHOWN = 5;
 
-const ITEM_ICON: Record<ItemBlock["itemKind"], ReactNode> = {
-	tag: <Tag />,
-	playlist: <ListMusic />,
-	smart_playlist: <Sparkles />,
+const BLOCK_ICON: Record<ItemBlock["itemKind"], ReactNode> = {
+	...ITEM_ICON,
 	tag_custom: <Database />,
 };
-
-/**
- * Where the list is shown: the History page (by day, each moment by song and tag), a song's card
- * (every edit is about that song) or under one sync (one moment, its device already said).
- */
-export type HistoryLayout = "page" | "song" | "sync";
-
-/** When a moment was: under a day's heading, how long ago today or the time of day. */
-function When({ at, layout }: { at: number; layout: HistoryLayout }) {
-	return (
-		<span
-			className="text-muted-foreground text-xs tabular-nums"
-			data-hint={new Date(at * 1000).toLocaleString()}
-		>
-			{layout === "page" ? timeInDay(at) : timeAgo(at)}
-		</span>
-	);
-}
-
-/** The edit's sign, as a sync's review marks its changes: + put in, − taken out, ~ changed. */
-function ToneIcon({ tone }: { tone: EditTone }) {
-	return (
-		<span
-			aria-hidden="true"
-			className={cn("w-3 shrink-0 text-center font-semibold", TONE[tone].text)}
-		>
-			{TONE[tone].sign}
-		</span>
-	);
-}
-
-/** An edit said in words, with its sign. */
-function EditLine({ said }: { said: EditDescription }) {
-	return (
-		<li className="flex items-baseline gap-2 text-sm">
-			<ToneIcon tone={said.tone} />
-			<span className="min-w-0">{said.label}</span>
-		</li>
-	);
-}
 
 /**
  * Edits to one song or tag as a sync's review shows changes: the values that changed as the review's
  * tag pills, file moves as its move lines, then what was done in words. `children` are more
  * lines in words (the songs put in a tag or playlist).
  */
-function Changes({
+function EditChanges({
 	entries,
 	describe,
 	children,
@@ -108,15 +60,16 @@ function Changes({
 				</div>
 			)}
 			{moves.map((move) => (
-				<div key={move.key} className="flex items-baseline gap-2 pl-5 text-xs">
-					<span className="shrink-0 text-muted-foreground">File</span>
-					<MoveLine from={move.from} to={move.to} />
+				<div key={move.key} className="pl-5">
+					<Change.Path field="File" was={move.from} now={move.to} />
 				</div>
 			))}
 			{(said.length > 0 || children) && (
 				<ul className="space-y-0.5">
 					{said.map(({ entry, said: words }) => (
-						<EditLine key={entry.n} said={words} />
+						<li key={entry.n}>
+							<Change.Line op={words.tone}>{words.label}</Change.Line>
+						</li>
 					))}
 					{children}
 				</ul>
@@ -156,28 +109,24 @@ function songName(entry: EditHistoryEntry): string {
 
 /** "Added 6 songs", then which: the first few by name, the rest on request; one song by name. */
 function SongsLine({ run }: { run: SongsRun }) {
-	const [all, setAll] = useState(false);
+	const fold = useFold(run.songs, { first: SONGS_SHOWN });
 	const [only] = run.songs;
 	if (only !== undefined && run.songs.length === 1) {
 		return (
-			<li className="flex items-baseline gap-2 text-sm">
-				<ToneIcon tone={run.tone} />
-				<span className="min-w-0">
+			<li>
+				<Change.Line op={run.tone}>
 					{run.verb} <SongName name={songName(only)} trackId={only.song?.trackId ?? null} />
 					{run.after !== "" && ` ${run.after}`}
-				</span>
+				</Change.Line>
 			</li>
 		);
 	}
-	const shown = all ? run.songs : run.songs.slice(0, SONGS_SHOWN);
-	const more = run.songs.length - shown.length;
 	return (
-		<li className="flex items-baseline gap-2 text-sm">
-			<ToneIcon tone={run.tone} />
-			<div className="min-w-0">
-				<span>{run.label}</span>
-				<p className="text-muted-foreground">
-					{shown.map((entry, i) => (
+		<li>
+			<Change.Line op={run.tone}>
+				{run.label}
+				<span className="block text-muted-foreground">
+					{fold.items.map((entry, i) => (
 						<span key={entry.n}>
 							{i > 0 && ", "}
 							<SongName
@@ -187,20 +136,9 @@ function SongsLine({ run }: { run: SongsRun }) {
 							/>
 						</span>
 					))}
-					{more > 0 && (
-						<>
-							{" and "}
-							<button
-								type="button"
-								className="text-primary hover:underline"
-								onClick={() => setAll(true)}
-							>
-								{more.toLocaleString()} more
-							</button>
-						</>
-					)}
-				</p>
-			</div>
+				</span>
+				<Fold.More fold={fold} />
+			</Change.Line>
 		</li>
 	);
 }
@@ -212,143 +150,82 @@ function songBlockIcon(block: Exclude<EditBlock, ItemBlock>): ReactNode {
 
 /** One song or tag's edits in a moment, under its name. */
 function Block({ block }: { block: EditBlock }) {
-	const icon = block.kind === "item" ? ITEM_ICON[block.itemKind] : songBlockIcon(block);
 	return (
-		<div className="space-y-1">
-			<div className="flex min-w-0 items-center gap-2 text-sm">
-				<span aria-hidden="true" className="shrink-0 text-muted-foreground [&_svg]:size-3.5">
-					{icon}
-				</span>
-				{block.kind === "song" ? (
+		<Timeline.Subject
+			icon={block.kind === "item" ? BLOCK_ICON[block.itemKind] : songBlockIcon(block)}
+			name={
+				block.kind === "song" ? (
 					<SongName name={block.title} trackId={block.trackId} className="min-w-0 truncate" />
 				) : (
 					<span className="min-w-0 truncate">{block.title}</span>
-				)}
-			</div>
-			<div className="pl-5.5">
-				<Changes entries={block.edits} describe={describeInBlock}>
-					{block.kind === "item" && block.songs.map((run) => <SongsLine key={run.key} run={run} />)}
-				</Changes>
-			</div>
-		</div>
+				)
+			}
+		>
+			<EditChanges entries={block.edits} describe={describeInBlock}>
+				{block.kind === "item" && block.songs.map((run) => <SongsLine key={run.key} run={run} />)}
+			</EditChanges>
+		</Timeline.Subject>
 	);
 }
 
-/** Who made a moment's edits and when. */
-function GroupHeading({ group, layout }: { group: EditGroup; layout: HistoryLayout }) {
-	const count = group.entries.length;
+/** A moment's edits by song and tag, for where several songs and tags come up. */
+export function EditBlocks({ entries }: { entries: readonly EditHistoryEntry[] }) {
 	return (
-		<div className="flex items-center gap-2 text-sm">
-			<div className="min-w-0 flex-1 truncate">
-				<span className="font-medium">{group.device.name}</span>{" "}
-				{group.device.here && <span className="text-muted-foreground text-xs">(this device) </span>}
-				<When at={group.at} layout={layout} />
-			</div>
-			<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-				{count === 1 ? "1 edit" : `${count.toLocaleString()} edits`}
-			</span>
-		</div>
+		<Fold items={blockEdits(entries)} first={BLOCKS_SHOWN}>
+			{(block) => <Block key={block.key} block={block} />}
+		</Fold>
 	);
 }
 
-/** "Show N more" under a moment cut short. */
-function ShowMore({ more, onShow }: { more: number; onShow: () => void }) {
-	return (
-		<Button variant="ghost" size="xs" className="-ml-2" onClick={onShow}>
-			Show {more.toLocaleString()} more
-		</Button>
-	);
-}
-
-/** A moment's edits by song and tag. */
-function Blocks({ entries }: { entries: readonly EditHistoryEntry[] }) {
-	const [all, setAll] = useState(false);
-	const blocks = blockEdits(entries);
-	const shown = all ? blocks : blocks.slice(0, BLOCKS_SHOWN);
+/** A moment's edits each on its own line, for a song's card, where every edit is about that song. */
+export function EditLines({ entries }: { entries: readonly EditHistoryEntry[] }) {
+	const fold = useFold(entries, { first: LINES_SHOWN });
 	return (
 		<>
-			{shown.map((block) => (
-				<Block key={block.key} block={block} />
-			))}
-			{blocks.length > shown.length && (
-				<ShowMore more={blocks.length - shown.length} onShow={() => setAll(true)} />
-			)}
+			<EditChanges entries={fold.items} describe={describeEdit} />
+			<Fold.More fold={fold} />
 		</>
 	);
 }
 
-/** A moment on a song's card: each edit on its own line, all about that song. */
-function Lines({ entries }: { entries: readonly EditHistoryEntry[] }) {
-	const [all, setAll] = useState(false);
-	const shown = all ? entries : entries.slice(0, LINES_SHOWN);
-	return (
-		<>
-			<Changes entries={shown} describe={describeEdit} />
-			{entries.length > shown.length && (
-				<ShowMore more={entries.length - shown.length} onShow={() => setAll(true)} />
-			)}
-		</>
-	);
-}
-
-function GroupRow({ group, layout }: { group: EditGroup; layout: HistoryLayout }) {
-	return (
-		<div className={cn("space-y-2 py-3", layout === "page" ? PAGE_SIDES : "px-4")}>
-			<GroupHeading group={group} layout={layout} />
-			{layout === "song" ? <Lines entries={group.entries} /> : <Blocks entries={group.entries} />}
-		</div>
-	);
-}
-
-function Groups({ groups, layout }: { groups: readonly EditGroup[]; layout: HistoryLayout }) {
-	return (
-		<div {...LIST_EDGE} className={ROWS}>
-			{groups.map((group) => (
-				<GroupRow key={group.key} group={group} layout={layout} />
-			))}
-		</div>
-	);
-}
-
-function HistoryReading({
-	history,
-	layout,
+/** Edits a device made in one go: who and when over them, and how many. `children` show them. */
+export function EditMoment({
+	group,
+	className,
+	children,
 }: {
-	history: ReturnType<typeof useEditHistory>;
-	layout: HistoryLayout;
+	group: EditGroup;
+	className?: string;
+	children: ReactNode;
 }) {
-	const phone = usePhoneLayout();
-	return phone && layout === "page" ? (
-		<Loaded queries={[history]} what="the history" phonePlaceholder={<EventsPlaceholder />}>
-			{() => null}
-		</Loaded>
-	) : (
-		<LoadingLine className={cn(layout === "page" && PAGE_SIDES, "py-3")}>
-			Reading the history…
-		</LoadingLine>
+	return (
+		<div className={cn("space-y-2 py-3", className)}>
+			<Timeline.Moment count={countOf(group.entries.length, "edit")}>
+				<Device name={group.device.name} here={group.device.here} /> <When at={group.at} />
+			</Timeline.Moment>
+			{children}
+		</div>
 	);
 }
 
 /**
- * The edits `filter` picks, newest first, gathered into the moments they were made in; more load
- * as the list scrolls. `layout` says where it is shown.
+ * The edits `history` read, newest first, for `children` to show; more load as the list scrolls.
+ * While it reads, `reading` stands in.
  */
-export function LibraryHistoryList({
-	filter,
-	layout,
+export function EditLog({
+	history,
 	empty,
 	filtered = false,
-	limit,
+	reading = <LoadingLine className="py-3">Reading the history…</LoadingLine>,
+	children,
 }: {
-	filter: Omit<EditHistoryQuery, "before" | "limit">;
-	layout: HistoryLayout;
+	history: ReturnType<typeof useEditHistory>;
 	empty: string;
 	/** The person narrowed the list, so an empty one is a search that found nothing. */
 	filtered?: boolean;
-	/** Edits per page; the whole history pages on as it scrolls. */
-	limit?: number;
+	reading?: ReactNode;
+	children: (entries: readonly EditHistoryEntry[]) => ReactNode;
 }) {
-	const history = useEditHistory(filter, limit);
 	if (history.isError) {
 		return (
 			<ErrorState
@@ -359,46 +236,19 @@ export function LibraryHistoryList({
 		);
 	}
 	if (!history.data) {
-		return <HistoryReading history={history} layout={layout} />;
+		return reading;
 	}
 	const entries = history.data.pages.flat();
-	const groups = groupEdits(entries);
-	if (groups.length === 0) {
+	if (entries.length === 0) {
 		return <EmptyState kind={filtered ? "search" : "empty"} icon={<Pencil />} title={empty} />;
-	}
-	const more = (
-		<LoadMore
-			more={history.hasNextPage && !history.isFetchingNextPage}
-			onMore={() => void history.fetchNextPage()}
-		/>
-	);
-	if (layout === "sync") {
-		// One sync is one moment from one device, which the sync's own row already names.
-		return (
-			<div className="space-y-2">
-				<Blocks entries={entries} />
-				{more}
-			</div>
-		);
-	}
-	if (layout === "song") {
-		return (
-			<>
-				<Groups groups={groups} layout={layout} />
-				{more}
-			</>
-		);
 	}
 	return (
 		<>
-			{groupByDay(groups).map((day) => (
-				<Group key={day.key} title={day.label}>
-					{day.groups.map((group) => (
-						<GroupRow key={group.key} group={group} layout={layout} />
-					))}
-				</Group>
-			))}
-			{more}
+			{children(entries)}
+			<LoadMore
+				more={history.hasNextPage && !history.isFetchingNextPage}
+				onMore={() => void history.fetchNextPage()}
+			/>
 		</>
 	);
 }

@@ -2,11 +2,11 @@ import { Eye, File, Folder } from "lucide-react";
 import { ForEveryone } from "#/components/library-wide.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import type { Ignored, IgnoreRule } from "#/lib/api.ts";
+import { countOf } from "#/lib/format.ts";
 
 const ruleKey = (r: IgnoreRule) => `${r.scope}:${r.rel.join("/")}`;
 
-const hiding = (files: number) =>
-	files === 0 ? "nothing there now" : `${files.toLocaleString()} ${files === 1 ? "file" : "files"}`;
+const hiding = (files: number) => (files === 0 ? "nothing there now" : countOf(files, "file"));
 
 /**
  * A destination's ignored songs and album folders, folded: each can be shown in the review again.

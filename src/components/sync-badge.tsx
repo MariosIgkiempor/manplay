@@ -11,7 +11,7 @@ const META = {
 
 interface Props {
 	state: SyncState;
-	className?: string;
+	className?: string | undefined;
 }
 
 export function SyncBadge({ state, className }: Props) {

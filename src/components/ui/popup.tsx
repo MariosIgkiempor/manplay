@@ -10,6 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { FrameFooterSlot, FrameHeading } from "#/components/form-frame.tsx";
 import { FrameFooterContext } from "#/context/frame-footer.ts";
+import { useModalKeys } from "#/lib/keys.ts";
 import { FLOATING_FRAME, WELL } from "#/lib/page-layout.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
@@ -117,8 +118,45 @@ export function keepListKeys(event: KeyboardEvent) {
 	}
 }
 
+/**
+ * Mounted inside an open popup (or any question or picker): the page's keys wait while it is open,
+ * and focus goes back to what had it once it closes (`useModalKeys`).
+ */
+export function ModalKeys({
+	name,
+	onKey,
+}: {
+	name: string;
+	onKey?: (e: globalThis.KeyboardEvent) => boolean;
+}) {
+	useModalKeys(name, onKey);
+	return null;
+}
+
+/** A popup's content (or its function of the popup's state) with `ModalKeys` mounted beside it. */
+function withModalKeys<State>(
+	children: ReactNode | ((state: State) => ReactNode),
+	name: string,
+): ReactNode | ((state: State) => ReactNode) {
+	const keys = <ModalKeys name={name} />;
+	if (typeof children === "function") {
+		return (state: State) => (
+			<>
+				{children(state)}
+				{keys}
+			</>
+		);
+	}
+	return (
+		<>
+			{children}
+			{keys}
+		</>
+	);
+}
+
 /** A menu's list of items, drawn on the body. */
-export function MenuPopup({ onKeyDown, ...props }: ComponentProps<typeof MenuContent>) {
+export function MenuPopup({ onKeyDown, children, ...props }: ComponentProps<typeof MenuContent>) {
 	return (
 		<MenuContent
 			container={popupContainer()}
@@ -127,7 +165,9 @@ export function MenuPopup({ onKeyDown, ...props }: ComponentProps<typeof MenuCon
 				keepListKeys(event);
 			}}
 			{...props}
-		/>
+		>
+			{withModalKeys(children, "menu")}
+		</MenuContent>
 	);
 }
 
@@ -151,7 +191,11 @@ export function SubmenuPopup(props: ComponentProps<typeof MenuSubContent>) {
 }
 
 /** A popover's panel, drawn on the body. Escape closes it and goes no further. */
-export function PopoverPopup({ onKeyDown, ...props }: ComponentProps<typeof PopoverContent>) {
+export function PopoverPopup({
+	onKeyDown,
+	children,
+	...props
+}: ComponentProps<typeof PopoverContent>) {
 	return (
 		<PopoverContent
 			container={popupContainer()}
@@ -162,7 +206,9 @@ export function PopoverPopup({ onKeyDown, ...props }: ComponentProps<typeof Popo
 				}
 			}}
 			{...props}
-		/>
+		>
+			{withModalKeys(children, "popover")}
+		</PopoverContent>
 	);
 }
 

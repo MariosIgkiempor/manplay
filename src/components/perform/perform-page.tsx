@@ -23,7 +23,15 @@ import {
 	type Track,
 } from "#/lib/api.ts";
 import { describeError } from "#/lib/errors.ts";
-import { canLoad, deckForLoad, deckNumber, LOAD_LOCK_KEY, startPerforming } from "#/lib/perform.ts";
+import { useKeyScope } from "#/lib/keys.ts";
+import {
+	canLoad,
+	deckForLoad,
+	deckNumber,
+	LOAD_LOCK_KEY,
+	startPerforming,
+	startsThePlayer,
+} from "#/lib/perform.ts";
 import { browse, highlightedSong, type ListKey } from "#/lib/perform-browse.ts";
 import {
 	createPerformFeed,
@@ -31,7 +39,6 @@ import {
 	PerformFeedContext,
 	usePerformValue,
 } from "#/lib/perform-feed.ts";
-import type { ShortcutId } from "#/lib/shortcuts.ts";
 import { type Sort, sortTracks } from "#/lib/track-fields.ts";
 import {
 	setBrowsingLists,
@@ -39,26 +46,7 @@ import {
 	useBrowseLists,
 	useBrowseSongs,
 } from "#/lib/use-perform-browse.ts";
-import { holdShortcuts } from "#/lib/use-shortcuts.ts";
 import { useStoredFlag } from "#/lib/use-stored-preference.ts";
-
-/** The player's keys, which would start the normal player under the decks. */
-const PLAYER_KEYS: readonly ShortcutId[] = [
-	"play",
-	"playerPrev",
-	"playerNext",
-	"shuffle",
-	"repeat",
-	"mute",
-	"queue",
-	"waveform",
-	"seekBack",
-	"seekForward",
-	"revealPlaying",
-	"addPlaying",
-	"taggingNext",
-	"taggingPrev",
-];
 
 /** Why a refused load was refused, said so the DJ knows what to change. */
 const PLAYING_OUT = (deck: DeckId) =>
@@ -85,11 +73,17 @@ function useEngine(feed: PerformFeed): { ready: boolean; error: unknown } {
 	pause.current = player;
 	const [ready, setReady] = useState(false);
 	const [error, setError] = useState<unknown>(null);
+	// Offered a key before the player's own (`key-routing.ts`), it takes the player's keys and does
+	// nothing with them; a key the song list or a deck's control takes never gets here.
+	useKeyScope({
+		name: "Perform: the player stays quiet",
+		layer: "overlay",
+		onKey: startsThePlayer,
+	});
 	useEffect(() => {
 		if (pause.current.playing) {
 			pause.current.toggle();
 		}
-		const release = holdShortcuts(PLAYER_KEYS);
 		let stopped = false;
 		const listening = onPerformState((state) => feed.push(state, performance.now()));
 		inTurn(startPerforming).then(
@@ -103,7 +97,6 @@ function useEngine(feed: PerformFeed): { ready: boolean; error: unknown } {
 		);
 		return () => {
 			stopped = true;
-			release();
 			void listening.then((unlisten) => unlisten());
 			void inTurn(performStop).catch(() => undefined);
 		};

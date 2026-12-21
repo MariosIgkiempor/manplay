@@ -16,7 +16,7 @@ import { cn } from "#/lib/utils.ts";
  */
 export const GUTTER = 20;
 export const rowBase =
-	"flex min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pl-5 text-sm text-muted-foreground pointer-coarse:py-3 pointer-coarse:text-foreground";
+	"flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 pl-5 text-sm text-muted-foreground pointer-coarse:py-3 pointer-coarse:text-foreground";
 export const rowIdle = "transition-colors hover:bg-foreground/[0.04] hover:text-foreground";
 /**
  * The open page. Its raised chip is drawn once for the whole sidebar (`SidebarHighlight`), so it

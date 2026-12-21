@@ -4,17 +4,14 @@ import { FrameFooterSlot } from "#/components/form-frame.tsx";
 import { PanelBar } from "#/components/panel-header.tsx";
 import { ResizeHandle } from "#/components/resize-handle.tsx";
 import { useDetail } from "#/context/detail-context.ts";
-import { useStatusScopeHandlers } from "#/context/status-context.ts";
+import { PANE_ATTRIBUTE } from "#/lib/active-pane.ts";
 import { detailViewKey } from "#/lib/detail-views.ts";
+import { handFocusBack, useKeyScope } from "#/lib/keys.ts";
 import { usePanePresence } from "#/lib/use-pane-presence.ts";
 import { usePaneWidth } from "#/lib/use-pane-width.ts";
 
 /** Songs, albums and artists are browsed beside the page, so Escape leaves them open. */
 const BROWSED = new Set<string>(["song", "album", "artist"]);
-
-function isTyping(target: EventTarget | null): boolean {
-	return target instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
-}
 
 /** Leaves the page at least this much room. */
 const PAGE_ROOM = 480;
@@ -27,7 +24,6 @@ const PAGE_ROOM = 480;
 export function SplitPane(): ReactNode {
 	const detail = useDetail();
 	const { close } = detail;
-	const scopeHandlers = useStatusScopeHandlers("panel");
 	const [width, setWidth] = usePaneWidth({
 		key: "manplay.split-width",
 		initial: 420,
@@ -55,23 +51,23 @@ export function SplitPane(): ReactNode {
 		scroller?.scrollTo({ top: 0 });
 	}, [scroller, key]);
 
-	useEffect(() => {
-		if (!closesOnEscape) {
-			return;
-		}
-		const onKey = (e: KeyboardEvent) => {
-			if (
-				e.key === "Escape" &&
-				!e.defaultPrevented &&
-				!isTyping(e.target) &&
-				!document.querySelector("[role=dialog]")
-			) {
-				close();
-			}
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [closesOnEscape, close]);
+	// Escape closes what is not browsed, from anywhere the app hears it.
+	useKeyScope(
+		closesOnEscape
+			? {
+					name: "close the side panel",
+					layer: "app",
+					onKey: (e, reach) => {
+						if (reach !== "all" || e.key !== "Escape") {
+							return false;
+						}
+						close();
+						handFocusBack(null);
+						return true;
+					},
+				}
+			: null,
+	);
 
 	if (!view) {
 		return null;
@@ -82,7 +78,7 @@ export function SplitPane(): ReactNode {
 			aria-label="Details"
 			data-detail-panel
 			tabIndex={-1}
-			{...scopeHandlers}
+			{...{ [PANE_ATTRIBUTE]: "panel" }}
 			style={{ width }}
 			className="relative flex max-w-[70%] shrink-0 flex-col outline-none"
 		>

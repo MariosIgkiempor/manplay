@@ -1,91 +1,89 @@
 import { useQuery } from "@tanstack/react-query";
-import { CircleArrowDown, ListMusic, Music, Tag, TagX, User, X } from "lucide-react";
+import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
+import { ListFilter, X } from "lucide-react";
+import { type KeyboardEvent, type ReactNode, useId, useMemo, useRef, useState } from "react";
 import {
-	type ComponentType,
-	type KeyboardEvent,
-	type ReactNode,
-	useId,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+	FilterBuilder,
+	RowWords,
+	rowIcon,
+	rowKey,
+	useWording,
+} from "#/components/filter-builder.tsx";
+import { FormFooter } from "#/components/form-frame.tsx";
+import { FormSheet } from "#/components/phone/bottom-sheet.tsx";
 import { SearchShell, showFromTop } from "#/components/search-field.tsx";
 import { SubtagsButton } from "#/components/subtags-toggle.tsx";
-import { TagName } from "#/components/tag-icon.tsx";
-import { listPlaylists, listTags } from "#/lib/api.ts";
+import { Button } from "#/components/ui/button.tsx";
+import { GrowPopup } from "#/components/ui/popup.tsx";
+import { listPlaylists, listTags, type Tag } from "#/lib/api.ts";
+import { plural } from "#/lib/export-selection.ts";
+import { NEW_ROW } from "#/lib/filter-rules.ts";
+import { focusListRow } from "#/lib/keys.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { useTracks } from "#/lib/queries.ts";
 import {
+	addPick,
+	NO_SEARCH,
 	type OnDeviceIds,
-	type Pill,
-	type PillKind,
-	pillKey,
+	pickKey,
+	type SearchRow,
+	type SearchRules,
 	type Suggestion,
 	type SuggestionGroup,
+	searchRowAsks,
+	storableRules,
 	suggest,
 } from "#/lib/search.ts";
 import { searchInputClass } from "#/lib/search-field.ts";
-import { hasSubtags, type TagReach } from "#/lib/tag-tree.ts";
+import { hasRules, setTagReach, tagReachIn, type Wording } from "#/lib/smart-rules.ts";
+import { hasSubtags } from "#/lib/tag-tree.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
-import { focusListRow } from "#/lib/use-list-entry-keys.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
+import { useSaveAsSmartPlaylist } from "#/lib/use-smart.ts";
 import { cn } from "#/lib/utils.ts";
 
-const ICONS: Record<PillKind, ComponentType<{ className?: string | undefined }>> = {
-	artist: User,
-	song: Music,
-	playlist: ListMusic,
-	tag: Tag,
-	untagged: TagX,
-	onDevice: CircleArrowDown,
-};
-
-function KindIcon({ kind, className }: { kind: PillKind; className?: string | undefined }) {
-	const Icon = ICONS[kind];
-	return <Icon className={className} />;
-}
-
-/** A tag pill without an icon of its own: the tag glyph and its path. */
-function TaggedLabel({ text }: { text: string }) {
-	return (
-		<span className="flex min-w-0 items-center gap-1">
-			<KindIcon kind="tag" className="size-3 shrink-0" />
-			<span className="truncate">{text}</span>
-		</span>
-	);
-}
-
-/** A picked pill. A tag with subtags has a button to leave their songs out. */
-function PillChip({
-	pill,
+/**
+ * A row of the search in the bar, in words. A tag row of one tag that has subtags has a button to
+ * leave their songs out.
+ */
+function RowChip({
+	row,
+	wording,
+	tags,
+	onChange,
 	onRemove,
-	onReach,
 }: {
-	pill: Pill;
+	row: SearchRow;
+	wording: Wording;
+	tags: readonly Tag[];
+	onChange: (row: SearchRow) => void;
 	onRemove: () => void;
-	onReach: ((reach: TagReach) => void) | undefined;
 }) {
+	const Icon = rowIcon(row);
+	const tagsRow = row.kind === "tags" ? row : null;
+	const lone = tagsRow?.tags.length === 1 ? tagsRow.tags[0] : undefined;
 	return (
-		<span className="flex max-w-48 shrink-0 items-center gap-1 rounded-md bg-primary/15 py-0.5 pr-0.5 pl-1.5 text-primary text-xs max-sm:h-7 max-sm:rounded-full max-sm:py-0 max-sm:pr-0 max-sm:pl-2.5">
-			{pill.kind === "tag" ? (
-				<TagName name={pill.label} label={<TaggedLabel text={pill.label} />} />
-			) : (
-				<>
-					<KindIcon kind={pill.kind} className="size-3 shrink-0" />
-					<span className="truncate">{pill.label}</span>
-				</>
+		<span
+			className={cn(
+				"flex max-w-60 shrink-0 items-center gap-1 rounded-md bg-primary/15 py-0.5 pr-0.5 pl-1.5 text-primary text-xs max-sm:h-7 max-sm:rounded-full max-sm:py-0 max-sm:pr-0 max-sm:pl-2.5",
+				tagsRow?.match === "none" && "bg-destructive/15 text-destructive",
 			)}
-			{onReach && (
+		>
+			<Icon className="size-3 shrink-0" aria-hidden="true" />
+			<span className="min-w-0 truncate">
+				<RowWords row={row} wording={wording} />
+			</span>
+			{tagsRow && lone !== undefined && hasSubtags(tags, lone) && (
 				<SubtagsButton
-					tag={pill.label}
-					reach={pill.reach ?? "withSubtags"}
-					onChange={onReach}
+					tag={lone}
+					reach={tagReachIn(tagsRow, lone)}
+					onChange={(reach) => onChange(setTagReach(tagsRow, lone, reach))}
 					className="hover:bg-primary/20"
 				/>
 			)}
 			<button
 				type="button"
-				aria-label={`Remove ${pill.label}`}
+				aria-label="Remove this filter"
 				className="rounded-md p-0.5 hover:bg-primary/20"
 				onMouseDown={(e) => e.preventDefault()}
 				onClick={onRemove}
@@ -96,45 +94,168 @@ function PillChip({
 	);
 }
 
+/** Why the search cannot be saved as a smart playlist yet; null when it can. */
+function unsavable(search: SearchRules): string | null {
+	const rules = storableRules(search);
+	if (rules === null) {
+		return "A song, a playlist or On this device cannot go in a smart playlist";
+	}
+	return hasRules(rules) ? null : "Add a rule first";
+}
+
+/** The search's rules to change, and a smart playlist to make of them. */
+function FilterCard({
+	search,
+	onSearch,
+	found,
+}: {
+	search: SearchRules;
+	onSearch: (next: SearchRules) => void;
+	found: number;
+}) {
+	const save = useSaveAsSmartPlaylist();
+	const rules = storableRules(search);
+	const why = unsavable(search);
+	return (
+		<>
+			<FilterBuilder rules={search} onChange={onSearch} />
+			<FormFooter status={plural(found, "song")}>
+				<span data-hint={why ?? undefined}>
+					<Button
+						disabled={why !== null || save.isPending}
+						onClick={() => rules && save.mutate(rules)}
+					>
+						Save as smart playlist
+					</Button>
+				</span>
+			</FormFooter>
+		</>
+	);
+}
+
+const FILTER_BUTTON =
+	"flex h-full items-center gap-1.5 rounded-md px-2.5 text-muted-foreground text-sm outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 data-[popup-open]:bg-muted data-[popup-open]:text-foreground [&_svg]:size-3.5";
+
+/**
+ * Whether the Filter card is open. Opened on no rules, it has one to fill in; closed, the rules
+ * left empty go.
+ */
+function useFilterOpen(search: SearchRules, onSearch: (next: SearchRules) => void) {
+	const [open, setOpen] = useState(false);
+	const toggle = (next: boolean) => {
+		setOpen(next);
+		const rows = next
+			? search.rows.length === 0
+				? [{ ...NEW_ROW }]
+				: search.rows
+			: search.rows.filter(searchRowAsks);
+		if (rows.length !== search.rows.length) {
+			onSearch({ ...search, rows });
+		}
+	};
+	return [open, toggle] as const;
+}
+
+/** "Filter": the rules of the search, in a card grown out of the button. */
+function FilterButton({
+	open,
+	onOpen,
+	lit,
+	children,
+}: {
+	open: boolean;
+	onOpen: (open: boolean) => void;
+	lit: boolean;
+	children: ReactNode;
+}) {
+	return (
+		<Popover open={open} onOpenChange={onOpen}>
+			<PopoverTrigger
+				render={<button type="button" className={cn(FILTER_BUTTON, lit && "text-primary")} />}
+			>
+				<ListFilter />
+				Filter
+			</PopoverTrigger>
+			<GrowPopup align="end" className="w-[38rem] p-3">
+				{open && children}
+			</GrowPopup>
+		</Popover>
+	);
+}
+
+/** A phone's Filter: a tool of its bar, drawn like the others, its icon alone. */
+function PhoneFilterButton({ lit, onOpen }: { lit: boolean; onOpen: () => void }) {
+	return (
+		<button
+			type="button"
+			aria-label="Filter"
+			className={cn(FILTER_BUTTON, "shrink-0", lit && "text-primary")}
+			// The field keeps its focus, or it would fold from under the press.
+			onMouseDown={(e) => e.preventDefault()}
+			onClick={onOpen}
+		>
+			<ListFilter />
+		</button>
+	);
+}
+
 interface Props {
-	pills: Pill[];
-	onPills: (pills: Pill[]) => void;
+	search: SearchRules;
+	onSearch: (search: SearchRules) => void;
 	text: string;
 	onText: (text: string) => void;
+	/** How many songs the rows pick, before the typed text. */
+	found: number;
 	/** A segment at the bar's right end, e.g. how the results are sorted. */
 	trailing?: ReactNode;
-	/** The songs the on-device pill finds; null leaves the pill out. */
+	/** The songs "On this device" finds; null leaves it out. */
 	onDevice: OnDeviceIds;
 }
 
-/** Command-palette search: type to filter, or pick artists, songs, playlists and tags as pills. */
-export function SearchPalette({ pills, onPills, text, onText, trailing, onDevice }: Props) {
+/**
+ * Command-palette search: type to filter, or pick artists, songs, playlists and tags, each joining
+ * a row of the search's rules. The rules are chips in the bar, and Filter opens them to change.
+ */
+export function SearchPalette({
+	search,
+	onSearch,
+	text,
+	onText,
+	found,
+	trailing,
+	onDevice,
+}: Props) {
 	const tracks = useTracks();
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
 	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
+	const wording = useWording();
 	const listId = useId();
 	const input = useRef<HTMLInputElement>(null);
 	const [open, setOpen] = useState(false);
 	const [active, setActive] = useState(0);
 	const phone = usePhoneLayout();
+	const moveChips = useListMotion();
+	const [filterOpen, toggleFilter] = useFilterOpen(search, onSearch);
 
 	const groups = useMemo(
 		() =>
 			// On a phone typing filters the page itself, with nothing over it to pick from.
 			phone
 				? []
-				: suggest(text, tracks.data ?? [], playlists.data ?? [], tags.data ?? [], pills, onDevice),
-		[phone, text, tracks.data, playlists.data, tags.data, pills, onDevice],
+				: suggest(text, tracks.data ?? [], playlists.data ?? [], tags.data ?? [], search, onDevice),
+		[phone, text, tracks.data, playlists.data, tags.data, search, onDevice],
 	);
 	const flat: Suggestion[] = groups.flatMap((g) => g.items);
+	const rows = search.rows;
+	const setRows = (next: readonly SearchRow[]) => onSearch({ ...search, rows: next });
 
 	const pick = (s: Suggestion) => {
-		onPills([...pills, s.pill]);
+		onSearch(addPick(search, s.pick));
 		onText("");
 		setActive(0);
 	};
 	const clear = () => {
-		onPills([]);
+		onSearch(NO_SEARCH);
 		onText("");
 	};
 
@@ -176,8 +297,9 @@ export function SearchPalette({ pills, onPills, text, onText, trailing, onDevice
 		return true;
 	};
 	const backspace = () => {
-		if (text === "" && pills.length > 0) {
-			onPills(pills.slice(0, -1));
+		const last = rows.findLast(searchRowAsks);
+		if (text === "" && last !== undefined) {
+			setRows(rows.filter((r) => r !== last));
 		}
 		return false;
 	};
@@ -195,10 +317,18 @@ export function SearchPalette({ pills, onPills, text, onText, trailing, onDevice
 		}
 	};
 
-	const hasAny = text !== "" || pills.length > 0;
-	// A phone has Cancel for the pills, each with its own cross.
+	const chips = rows.filter(searchRowAsks);
+	const hasAny = text !== "" || chips.length > 0;
+	// A phone has Cancel for the chips, each with its own cross.
 	const clearable = phone ? text !== "" : hasAny;
-	return (
+	const lit = chips.length > 0;
+	const placeholder = lit
+		? ""
+		: phone
+			? "Search your library"
+			: "Search songs, artists, playlists, tags…";
+	const card = <FilterCard search={search} onSearch={onSearch} found={found} />;
+	const shell = (
 		<SearchShell
 			active={hasAny}
 			inputRef={input}
@@ -206,27 +336,36 @@ export function SearchPalette({ pills, onPills, text, onText, trailing, onDevice
 			onCancel={clear}
 			tour="page-search"
 			fieldClassName="relative"
-			trailing={trailing && <div className="flex h-full shrink-0 items-stretch">{trailing}</div>}
+			trailing={
+				<div className="flex h-full shrink-0 items-stretch">
+					{phone ? (
+						<PhoneFilterButton lit={lit} onOpen={() => toggleFilter(true)} />
+					) : (
+						<FilterButton open={filterOpen} onOpen={toggleFilter} lit={lit}>
+							{card}
+						</FilterButton>
+					)}
+					{trailing}
+				</div>
+			}
 		>
 			{(shown) => (
 				<>
 					<div
+						ref={moveChips}
 						className={cn(
 							"flex h-full min-w-0 items-center gap-1 overflow-x-auto no-scrollbar",
 							shown && "flex-1",
 						)}
 					>
-						{pills.map((p) => (
-							<PillChip
-								key={pillKey(p)}
-								pill={p}
-								onRemove={() => onPills(pills.filter((x) => pillKey(x) !== pillKey(p)))}
-								onReach={
-									p.kind === "tag" && hasSubtags(tags.data ?? [], String(p.id))
-										? (reach) =>
-												onPills(pills.map((x) => (pillKey(x) === pillKey(p) ? { ...x, reach } : x)))
-										: undefined
-								}
+						{chips.map((row) => (
+							<RowChip
+								key={rowKey(row)}
+								row={row}
+								wording={wording}
+								tags={tags.data ?? []}
+								onChange={(next) => setRows(rows.map((r) => (r === row ? next : r)))}
+								onRemove={() => setRows(rows.filter((r) => r !== row))}
 							/>
 						))}
 						<input
@@ -243,19 +382,13 @@ export function SearchPalette({ pills, onPills, text, onText, trailing, onDevice
 							onFocus={() => setOpen(true)}
 							onBlur={() => setOpen(false)}
 							onKeyDown={onKeyDown}
-							placeholder={
-								pills.length > 0
-									? ""
-									: phone
-										? "Search your library"
-										: "Search songs, artists, playlists, tags…"
-							}
+							placeholder={placeholder}
 							enterKeyHint="search"
 							aria-label="Search"
 							role="combobox"
 							aria-expanded={open && groups.length > 0}
 							aria-controls={listId}
-							className={cn(searchInputClass(shown), pills.length > 0 && "min-w-24")}
+							className={cn(searchInputClass(shown), chips.length > 0 && "min-w-24")}
 						/>
 					</div>
 					{clearable && (
@@ -269,6 +402,8 @@ export function SearchPalette({ pills, onPills, text, onText, trailing, onDevice
 							<X className="size-4" />
 						</button>
 					)}
+					{/* An open field trades the phone bar's tools for Cancel; Filter stays, in the field. */}
+					{phone && shown && <PhoneFilterButton lit={lit} onOpen={() => toggleFilter(true)} />}
 					{open && groups.length > 0 && (
 						<SuggestionList
 							id={listId}
@@ -282,6 +417,24 @@ export function SearchPalette({ pills, onPills, text, onText, trailing, onDevice
 			)}
 		</SearchShell>
 	);
+	if (!phone) {
+		return shell;
+	}
+	// Apart from the bar, which swaps its tools while the search is on.
+	return (
+		<>
+			{shell}
+			<FormSheet open={filterOpen} title="Filter" onClose={() => toggleFilter(false)}>
+				{card}
+			</FormSheet>
+		</>
+	);
+}
+
+/** The icon a palette entry shows: the one of the chip it adds to. */
+function pickIcon(s: Suggestion) {
+	const added = addPick(NO_SEARCH, s.pick).rows[0];
+	return added === undefined ? ListFilter : rowIcon(added);
 }
 
 function SuggestionList({
@@ -315,10 +468,11 @@ function SuggestionList({
 					{g.items.map((s) => {
 						index += 1;
 						const i = index;
+						const Icon = pickIcon(s);
 						return (
 							// biome-ignore lint/a11y/useKeyWithClickEvents: keyboard handled by the input
 							<div
-								key={pillKey(s.pill)}
+								key={pickKey(s.pick)}
 								role="option"
 								tabIndex={-1}
 								aria-selected={i === active}
@@ -329,10 +483,10 @@ function SuggestionList({
 								onMouseEnter={() => onActive(i)}
 								onMouseDown={(e) => e.preventDefault()}
 								onClick={() => onPick(s)}
-								{...(s.pill.kind === "untagged" ? tourTarget("search-untagged") : {})}
+								{...(s.pick.kind === "untagged" ? tourTarget("search-untagged") : {})}
 							>
-								<KindIcon kind={s.pill.kind} className="size-4 shrink-0 text-muted-foreground" />
-								<span className="flex-1 truncate">{s.pill.label}</span>
+								<Icon className="size-4 shrink-0 text-muted-foreground" />
+								<span className="flex-1 truncate">{s.label}</span>
 								<span className="truncate text-muted-foreground text-xs">{s.hint}</span>
 							</div>
 						);

@@ -2,8 +2,9 @@ import { ArchiveRestore, FolderOpen, Music, RefreshCw } from "lucide-react";
 import { useMemo } from "react";
 import { AlbumGrid } from "#/components/album-grid.tsx";
 import { ArtistGrid } from "#/components/artist-grid.tsx";
+import { LibrarySongs } from "#/components/library-songs.tsx";
 import { EmptyState } from "#/components/page.tsx";
-import { SelectableTrackList } from "#/components/selectable-track-list.tsx";
+import { SongList } from "#/components/song-list.tsx";
 import { SortMenu } from "#/components/sort-menu.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -13,7 +14,7 @@ import type { Track } from "#/lib/api.ts";
 import { groupArtists, ownNamesFirst } from "#/lib/artists.ts";
 import type { LibrarySorts } from "#/lib/library-sorts.ts";
 import { PAGE_BODY } from "#/lib/page-layout.ts";
-import { ALBUM_SORTS, ARTIST_SORTS, SONG_SORTS, sortArtists } from "#/lib/sorting.ts";
+import { ALBUM_SORTS, ARTIST_SORTS, SONG_SORTS, sortArtists, sortSongs } from "#/lib/sorting.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 
@@ -88,6 +89,11 @@ export function LibraryList({
 		const sorted = sortArtists(groupArtists(tracks), sorts.artists);
 		return phone ? ownNamesFirst(sorted, text) : sorted;
 	}, [tracks, sorts.artists, phone, text]);
+	// Sorted only while the songs are shown.
+	const songs = useMemo(
+		() => (view === "songs" ? sortSongs(tracks, sorts.songs) : tracks),
+		[view, tracks, sorts.songs],
+	);
 	if (tracks.length === 0) {
 		return <EmptyState kind="search" query={query} title="No songs match" />;
 	}
@@ -115,12 +121,9 @@ export function LibraryList({
 			</StatusBar>
 		</>
 	) : (
-		<SelectableTrackList
-			tracks={tracks}
-			sort={sorts.songs}
-			onSortChange={sorts.setSongs}
-			hideSortMenu
-		/>
+		<LibrarySongs songs={songs}>
+			<SongList.Rows />
+		</LibrarySongs>
 	);
 }
 

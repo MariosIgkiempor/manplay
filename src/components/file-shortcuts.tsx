@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "#/components/ui/button.tsx";
 import { currentActionOrigin } from "#/lib/action-anchor.ts";
 import { useExitGhost } from "#/lib/exit-ghost.ts";
+import { useKeyScope } from "#/lib/keys.ts";
 import { FLOATING_FRAME, WELL } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { chordLabel, SHORTCUTS } from "#/lib/shortcuts.ts";
@@ -38,18 +39,20 @@ export function FileShortcuts({ onClose }: { onClose: () => void }) {
 	const mac = useMacLabels();
 	const files = SHORTCUTS.filter((d) => d.scope === "files");
 	const groups = [...new Set(files.map((d) => d.group))];
+	useKeyScope({
+		name: "file shortcuts",
+		layer: "overlay",
+		onKey: (e) => {
+			if (e.key !== "Escape" && shortcutFor(e, "files")?.id !== "fileHelp") {
+				return false;
+			}
+			onClose();
+			return true;
+		},
+	});
 	useEffect(() => {
-		// The key press that opened the sheet reaches this listener too; only later ones close it.
+		// The press that opened the sheet reaches this listener too; only later ones close it.
 		const openedAt = performance.now();
-		const onKey = (e: KeyboardEvent) => {
-			if (e.timeStamp < openedAt) {
-				return;
-			}
-			if (e.key === "Escape" || shortcutFor(e, "files")?.id === "fileHelp") {
-				e.preventDefault();
-				onClose();
-			}
-		};
 		const onPress = (e: MouseEvent) => {
 			if (
 				e.timeStamp >= openedAt &&
@@ -60,12 +63,8 @@ export function FileShortcuts({ onClose }: { onClose: () => void }) {
 				onClose();
 			}
 		};
-		window.addEventListener("keydown", onKey);
 		window.addEventListener("mousedown", onPress);
-		return () => {
-			window.removeEventListener("keydown", onKey);
-			window.removeEventListener("mousedown", onPress);
-		};
+		return () => window.removeEventListener("mousedown", onPress);
 	}, [onClose, opener]);
 	return (
 		<div

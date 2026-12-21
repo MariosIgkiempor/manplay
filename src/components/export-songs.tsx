@@ -1,22 +1,22 @@
-import { Music } from "lucide-react";
-import { useState } from "react";
-import { AlbumArt } from "#/components/album-art.tsx";
-import { KeyChip } from "#/components/vinyl/key-chip.tsx";
-import { pathArtUrl, type SongRef } from "#/lib/api.ts";
+import { OpMark } from "#/components/change.tsx";
+import { Song } from "#/components/song.tsx";
+import { Fold, useFold } from "#/components/ui/fold.tsx";
+import type { SongRef } from "#/lib/api.ts";
 import type { SongGroup, SongGroupKind } from "#/lib/export-rows.ts";
-import { listNames } from "#/lib/names.ts";
+import { OPS, type Op } from "#/lib/ops.ts";
 import { ROW_HOVER } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** How many songs of a group show before all of them are asked for. */
 const SHOWN = 200;
 
-const HEADINGS: Record<SongGroupKind, { title: string; tone: string } | null> = {
-	copy: { title: "To copy", tone: "text-success" },
-	add: { title: "Added", tone: "text-success" },
-	takeOut: { title: "Taken out", tone: "text-destructive" },
-	delete: { title: "Deleted from the drive", tone: "text-destructive" },
-	there: { title: "Already there", tone: "text-muted-foreground" },
+/** Each group's name, beside the sign and colour of what the export does to its songs. */
+const HEADINGS: Record<SongGroupKind, { title: string; op: Op } | null> = {
+	copy: { title: "To copy", op: "upload" },
+	add: { title: "Added", op: "add" },
+	takeOut: { title: "Taken out", op: "remove" },
+	delete: { title: "Deleted from the drive", op: "remove" },
+	there: { title: "Already there", op: "skip" },
 	all: null,
 };
 
@@ -26,33 +26,32 @@ export function ExportSongs({ groups }: { groups: readonly SongGroup[] }) {
 }
 
 function Songs({ group }: { group: SongGroup }) {
-	const [all, setAll] = useState(false);
+	const fold = useFold(group.songs, { first: SHOWN });
 	const heading = HEADINGS[group.kind];
-	const count = group.songs.length;
-	const shown = all ? group.songs : group.songs.slice(0, SHOWN);
 	return (
 		<section aria-label={heading?.title ?? "Songs"} className="pb-2">
 			{heading && (
-				<h4 className={cn("px-5 pt-2 pb-1 font-medium text-xs max-sm:px-4", heading.tone)}>
-					{heading.title} <span className="tabular-nums">· {count.toLocaleString()}</span>
+				<h4
+					className={cn(
+						"flex items-center gap-1 px-5 pt-2 pb-1 font-medium text-xs max-sm:px-4",
+						OPS[heading.op].text,
+					)}
+				>
+					<OpMark op={heading.op} />
+					<span>
+						{heading.title}{" "}
+						<span className="tabular-nums">· {group.songs.length.toLocaleString()}</span>
+					</span>
 				</h4>
 			)}
 			<ul>
-				{shown.map((song, place) => (
+				{fold.items.map((song, place) => (
 					// The same song can be listed twice, so its place makes the key unique.
 					// biome-ignore lint/suspicious/noArrayIndexKey: see above
 					<SongRow key={`${place}:${song.trackId ?? song.file}`} song={song} />
 				))}
 			</ul>
-			{shown.length < count && (
-				<button
-					type="button"
-					onClick={() => setAll(true)}
-					className="touch-target px-5 py-1.5 text-muted-foreground text-xs hover:text-foreground max-sm:px-4"
-				>
-					Show all {count.toLocaleString()}
-				</button>
-			)}
+			<Fold.More fold={fold} word="all" className="ml-3 max-sm:ml-2" />
 		</section>
 	);
 }
@@ -65,45 +64,17 @@ function SongRow({ song }: { song: SongRef }) {
 				ROW_HOVER,
 			)}
 		>
-			<SongArt song={song} />
-			<span className="min-w-0">
-				<span className="block truncate text-sm max-sm:text-md">{song.title || "Untitled"}</span>
-				{song.artist && (
-					<span className="block truncate text-muted-foreground text-xs">
-						{listNames(song.artist)}
-					</span>
-				)}
-			</span>
-			<span className="text-right font-mono text-muted-foreground text-xs tabular-nums">
-				{song.bpm ? Math.round(song.bpm) : "–"}
-			</span>
-			<span className="text-right font-mono text-muted-foreground text-xs">
-				{song.key ? <KeyChip musicalKey={song.key} /> : "–"}
-			</span>
+			<Song song={song}>
+				<Song.Cover size="sm" box="size-8 max-sm:size-10" />
+				<Song.Names>
+					<Song.Title className="max-sm:text-md" />
+					<Song.Artist />
+				</Song.Names>
+				<Song.Bpm className="text-right text-muted-foreground text-xs" />
+				<span className="text-right font-mono text-muted-foreground text-xs">
+					<Song.Key>–</Song.Key>
+				</span>
+			</Song>
 		</li>
-	);
-}
-
-function SongArt({ song }: { song: SongRef }) {
-	const [failed, setFailed] = useState(false);
-	const box = "size-8 overflow-hidden rounded max-sm:size-10";
-	if (song.trackId !== null) {
-		return <AlbumArt trackId={song.trackId} className={box} />;
-	}
-	if (song.file && !failed) {
-		return (
-			<img
-				src={pathArtUrl(song.file)}
-				alt=""
-				loading="lazy"
-				className={cn(box, "bg-muted object-cover")}
-				onError={() => setFailed(true)}
-			/>
-		);
-	}
-	return (
-		<span className={cn(box, "grid place-items-center bg-muted text-muted-foreground")}>
-			<Music className="size-3.5" />
-		</span>
 	);
 }

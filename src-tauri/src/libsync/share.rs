@@ -186,12 +186,7 @@ fn local_tags_in(
 ) -> Result<Vec<(i64, String, String)>, Error> {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
-    for uid in rules
-        .all_tags
-        .iter()
-        .chain(&rules.any_tags)
-        .chain(&rules.none_tags)
-    {
+    for uid in rules.tags() {
         if !crate::smart::is_uid(uid) || !seen.insert(uid.clone()) {
             continue;
         }

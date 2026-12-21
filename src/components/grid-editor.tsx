@@ -19,7 +19,7 @@ import {
 	RotateCcw,
 	Undo2,
 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { PadStrip } from "#/components/cue-pads.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { FormSheet } from "#/components/phone/bottom-sheet.tsx";
@@ -58,9 +58,10 @@ import {
 import { type Draft, markSaved, openDeck, sameDraft, takeIn } from "#/lib/deck-draft.ts";
 import { KEY, KEY_GROUP, LIT } from "#/lib/deck-look.ts";
 import { canRedo, canUndo, type EditHistory, record, redo, undo } from "#/lib/edit-history.ts";
-import { keyTakenElsewhere, typingKey } from "#/lib/keyboard.ts";
+import type { Reach } from "#/lib/key-routing.ts";
+import { useKeyScope } from "#/lib/keys.ts";
 import { formatBpm } from "#/lib/musical-key.ts";
-import { DECK_COLUMNS, SCREEN_FRAME } from "#/lib/page-layout.ts";
+import { DECK_EDITOR_COLUMNS, SCREEN_FRAME } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { cuesKey, useAnalyze, useTrackCues } from "#/lib/queries.ts";
 import { chordLabel, type DeckShortcutId, SHORTCUTS, type ShortcutId } from "#/lib/shortcuts.ts";
@@ -79,9 +80,9 @@ import { useAnalysisProgress } from "#/lib/use-analysis-progress.ts";
 import { useMetronome } from "#/lib/use-metronome.ts";
 import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
 import {
-	isShortcut,
 	keyHint,
 	shortcutFor,
+	shortcutRuns,
 	useBindings,
 	useMacLabels,
 	useShortcutHint,
@@ -99,7 +100,7 @@ import {
 	zoomLabel,
 } from "#/lib/waveform-zoom.ts";
 
-/** Nudge steps: arrows move 10 ms, with ⌥ 1 ms. */
+/** Nudge steps: ⌥ and the arrows move 10 ms, with ⇧ too 1 ms. */
 const COARSE = 0.01;
 const FINE = 0.001;
 
@@ -160,7 +161,7 @@ function NotAnalyzed({ trackId }: { trackId: number }) {
 		);
 	}
 	return (
-		<div className={cn(DECK_COLUMNS, "h-14 items-center")}>
+		<div className={cn(DECK_EDITOR_COLUMNS, "h-14 items-center")}>
 			<div />
 			<div className="flex min-w-0 items-center gap-3 pr-4 text-sm">
 				<AudioWaveform className="size-4 shrink-0 text-muted-foreground" />
@@ -371,12 +372,12 @@ function Editor({
 		zoomReset: () => setZoom(ZOOM_DEFAULT),
 		help: () => setHelp((h) => !h),
 		save: () => void autosave.flush(),
-		nudgeEarlier: (alt) => setGrid((g) => nudge(g, alt ? -FINE : -COARSE), "nudge"),
-		nudgeLater: (alt) => setGrid((g) => nudge(g, alt ? FINE : COARSE), "nudge"),
+		nudgeEarlier: (fine) => setGrid((g) => nudge(g, fine ? -FINE : -COARSE), "nudge"),
+		nudgeLater: (fine) => setGrid((g) => nudge(g, fine ? FINE : COARSE), "nudge"),
 		barEarlier: () => setGrid((g) => shiftBar(g, -1)),
 		barLater: () => setGrid((g) => shiftBar(g, 1)),
-		bpmUp: (alt) => tempo(alt ? 0.01 : 0.1),
-		bpmDown: (alt) => tempo(alt ? -0.01 : -0.1),
+		bpmUp: (fine) => tempo(fine ? 0.01 : 0.1),
+		bpmDown: (fine) => tempo(fine ? -0.01 : -0.1),
 		beatBack: () => step(-1),
 		beatOn: () => step(1),
 		barBack: () => step(-4),
@@ -429,7 +430,7 @@ function Editor({
 				aria-label="Beat grid and cues"
 				data-deck
 				{...TOUR_KEEP_CLEAR}
-				className={cn(DECK_COLUMNS, "relative")}
+				className={cn(DECK_EDITOR_COLUMNS, "relative")}
 			>
 				<DeckControls
 					clock={
@@ -528,8 +529,8 @@ function DeckButton({
 	);
 }
 
-/** What each deck key does; ⌥ held asks for a finer step. Save is ⌘S, fixed. */
-type DeckActions = Record<DeckShortcutId, (alt: boolean) => void> & { save: () => void };
+/** What each deck key does; `fine` asks for a finer step (⇧ held). Save is ⌘S, fixed. */
+type DeckActions = Record<DeckShortcutId, (fine: boolean) => void> & { save: () => void };
 
 /** Undo and redo of the editor's own edits. */
 interface Undoing {
@@ -567,71 +568,68 @@ function padKeys(
 	};
 }
 
-/** Whether a key press is the undo or the redo shortcut. */
-function undoOrRedo(e: KeyboardEvent): "undo" | "redo" | null {
-	if (isShortcut(e, "undo")) {
-		return "undo";
-	}
-	return isShortcut(e, "redo") ? "redo" : null;
-}
-
 /** The deck action a key press asks for, ready to run, or null. */
 function deckShortcut(
 	e: KeyboardEvent,
 	actions: DeckActions,
-): { run: (alt: boolean) => void; alt: boolean } | null {
+): { run: (fine: boolean) => void; fine: boolean } | null {
 	const found = shortcutFor(e, "deck");
-	return found ? { run: actions[found.id as DeckShortcutId], alt: found.alt } : null;
+	return found ? { run: actions[found.id as DeckShortcutId], fine: found.fine } : null;
 }
 
 /**
- * Runs the editor's keyboard shortcuts from anywhere in the app while the deck is shown, except
- * where the key is taken (typing, a dialog, a focused list). Undo and redo go to the grid's own
- * edits while it has any, else to the app's undo.
+ * ⌘Z and its redo, on the grid's own edits while it has any. Null when the key is neither, false
+ * when there is nothing to undo or redo here, so the key goes on to the app's undo.
+ */
+function undoKey(e: KeyboardEvent, reach: Reach, undoing: Undoing): boolean | null {
+	for (const name of ["undo", "redo"] as const) {
+		if (shortcutRuns(e, name, reach)) {
+			if (!(name === "undo" ? undoing.canUndo : undoing.canRedo)) {
+				return false;
+			}
+			undoing[name]();
+			return true;
+		}
+	}
+	return null;
+}
+
+/**
+ * The editor's keyboard shortcuts while the deck is shown: player keys, before the active pane and
+ * the page's song list wherever the focus is (`key-routing.ts`). ⌘Z and its redo go to the grid's
+ * own edits while it has any, else on to the app's undo. ⌘S is an app key, so it saves even from
+ * a field.
  */
 function useGridKeys(actions: DeckActions, undoing: Undoing) {
-	const latest = useRef(actions);
-	latest.current = actions;
-	const latestUndoing = useRef(undoing);
-	latestUndoing.current = undoing;
-	useEffect(() => {
-		const onKey = (e: globalThis.KeyboardEvent) => {
-			// ⌘S saves even from a field; everything else is the whole app's, unless typing or the
-			// focused list uses the key itself.
-			if (isShortcut(e, "save")) {
+	useKeyScope({
+		name: "save the grid",
+		layer: "app",
+		onKey: (e, reach) => {
+			if (shortcutRuns(e, "save", reach)) {
+				// Every editor with edits saves on it, so the key goes on to the others.
 				e.preventDefault();
-				latest.current.save();
-				return;
+				actions.save();
+			}
+			return false;
+		},
+	});
+	useKeyScope({
+		name: "grid editor",
+		layer: "player",
+		onKey: (e, reach) => {
+			const undone = undoKey(e, reach, undoing);
+			if (undone !== null) {
+				return undone;
 			}
 			// While tagging while listening, a tag's key is the tag's, even on a pad's key.
-			const tagging = isTagging() && tagKeyOf(e) !== null;
-			const found = keyTakenElsewhere(e) || tagging ? null : deckShortcut(e, latest.current);
-			if (found) {
-				e.preventDefault();
-				found.run(found.alt);
+			if (isTagging() && tagKeyOf(e) !== null) {
+				return false;
 			}
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, []);
-	// ⌘Z undoes the editor's edits before the app-wide undo (of file changes) sees it; with no
-	// edit to undo here it is left to that.
-	useEffect(() => {
-		const onKey = (e: globalThis.KeyboardEvent) => {
-			const name = undoOrRedo(e);
-			if (typingKey(e) || (name !== "undo" && name !== "redo")) {
-				return;
-			}
-			const edits = latestUndoing.current;
-			if (name === "undo" ? edits.canUndo : edits.canRedo) {
-				e.preventDefault();
-				e.stopImmediatePropagation();
-				edits[name]();
-			}
-		};
-		window.addEventListener("keydown", onKey, true);
-		return () => window.removeEventListener("keydown", onKey, true);
-	}, []);
+			const found = deckShortcut(e, actions);
+			found?.run(found.fine);
+			return found !== null;
+		},
+	});
 }
 
 /** The keyboard button, and the cheat sheet it opens (also on its key, ? at first). */
@@ -693,7 +691,7 @@ function ShortcutHelp({
 					))}
 				</div>
 				<div className="mt-4 flex items-center justify-between border-t pt-3 text-muted-foreground text-xs">
-					<span>{keyLabel("⌥ with the arrows takes finer steps.")}</span>
+					<span>{keyLabel("⇧ with ⌥ and the arrows takes finer steps.")}</span>
 					<Button
 						size="xs"
 						variant="outline"
@@ -856,8 +854,8 @@ function DeckControls({
 }
 
 /**
- * Moves the whole grid earlier or later: 10 ms a press, 1 ms with ⌥, as ← and → do. A finger has
- * no ⌥, so it gets buttons for the 1 ms step.
+ * Moves the whole grid earlier or later: 10 ms a press, 1 ms with ⇧, as ⌥← and ⌥→ do. A finger
+ * has no ⇧, so it gets buttons for the 1 ms step.
  */
 function NudgeButtons({ onNudge }: { onNudge: (seconds: number) => void }) {
 	const touch = useTouch();
@@ -867,8 +865,8 @@ function NudgeButtons({ onNudge }: { onNudge: (seconds: number) => void }) {
 			<button
 				type="button"
 				aria-label="Move the grid earlier"
-				data-hint={keyLabel("Move the grid 10 ms earlier (←; ⌥ for 1 ms)")}
-				onClick={(e) => onNudge(e.altKey ? -FINE : -COARSE)}
+				data-hint={keyLabel("Move the grid 10 ms earlier (⌥←; ⇧ for 1 ms)")}
+				onClick={(e) => onNudge(e.shiftKey ? -FINE : -COARSE)}
 				className={half}
 			>
 				<ArrowLeft />
@@ -888,8 +886,8 @@ function NudgeButtons({ onNudge }: { onNudge: (seconds: number) => void }) {
 			<button
 				type="button"
 				aria-label="Move the grid later"
-				data-hint={keyLabel("Move the grid 10 ms later (→; ⌥ for 1 ms)")}
-				onClick={(e) => onNudge(e.altKey ? FINE : COARSE)}
+				data-hint={keyLabel("Move the grid 10 ms later (⌥→; ⇧ for 1 ms)")}
+				onClick={(e) => onNudge(e.shiftKey ? FINE : COARSE)}
 				className={half}
 			>
 				<ArrowRight />

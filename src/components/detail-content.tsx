@@ -13,14 +13,45 @@ import { SubtagClashesPanel } from "#/components/subtag-clashes.tsx";
 import { ValuePanel } from "#/components/value-panel.tsx";
 import { type DetailView, PanelScopeContext, useDetail } from "#/context/detail-context.ts";
 import { FrameFooterContext } from "#/context/frame-footer.ts";
+import { PaneContext } from "#/context/pane-context.ts";
 import { PanelBarContext, type PanelBarSlots } from "#/context/panel-bar.tsx";
-import { StatusScopeContext } from "#/context/status-context.ts";
 import { detailViewKey } from "#/lib/detail-views.ts";
+import { useKeyScope } from "#/lib/keys.ts";
+import { isTagging } from "#/lib/tagging-session.ts";
+import { tagKeyFor, useToggleTag } from "#/lib/use-tag-keys.ts";
+
+/**
+ * A tag key while the side panel or a card shows a song and has the keys: the key turns its tag
+ * on or off for that song, unless a shortcut keeps it (`tagKeyFor`). While tagging while listening
+ * it is left to the app, for the playing song.
+ */
+function SongTagKeys({ trackId }: { trackId: number }) {
+	const toggleTag = useToggleTag();
+	useKeyScope({
+		name: "tag key, on the song in the side panel",
+		layer: "pane",
+		pane: "panel",
+		onKey: (e, reach) => {
+			const tagId = reach === "all" && !isTagging() ? tagKeyFor(e) : null;
+			if (tagId === null) {
+				return false;
+			}
+			toggleTag(tagId, [trackId]);
+			return true;
+		},
+	});
+	return null;
+}
 
 function Content({ view }: { view: DetailView }) {
 	switch (view.kind) {
 		case "song":
-			return <SongPanel trackId={view.trackId} list={view.list} />;
+			return (
+				<>
+					<SongTagKeys trackId={view.trackId} />
+					<SongPanel trackId={view.trackId} list={view.list} />
+				</>
+			);
 		case "album":
 			return <AlbumPanel albumKey={view.key} />;
 		case "artist":
@@ -56,14 +87,14 @@ export function DetailBody({ view, slots }: { view: DetailView; slots: PanelBarS
 		<PanelBarContext.Provider value={slots}>
 			<FrameFooterContext.Provider value={slots.footer}>
 				<PanelScopeContext.Provider value>
-					<StatusScopeContext.Provider value="panel">
+					<PaneContext.Provider value="panel">
 						<UnsavedScope>
 							{/* Each new thing eases in; switching a song's tab does not. */}
 							<div key={detailViewKey(view)} className="fold-in">
 								<Content view={view} />
 							</div>
 						</UnsavedScope>
-					</StatusScopeContext.Provider>
+					</PaneContext.Provider>
 				</PanelScopeContext.Provider>
 			</FrameFooterContext.Provider>
 		</PanelBarContext.Provider>

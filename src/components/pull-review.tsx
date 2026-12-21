@@ -1,19 +1,23 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Download, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
-import {
-	DiffHunk,
-	DiffRow,
-	groupByDir,
-	RunProgress,
-	Tally,
-	type Tone,
-} from "#/components/diff-view.tsx";
+import { Change } from "#/components/change.tsx";
+import { groupByDir } from "#/components/diff-view.tsx";
 import { FailureList } from "#/components/failure-list.tsx";
+import {
+	FileMark,
+	type FileOp,
+	FileOps,
+	FilePath,
+	type FilePick,
+	FileSize,
+} from "#/components/file-ops.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
 import { EmptyState, ErrorState } from "#/components/page.tsx";
+import { Progress } from "#/components/progress.tsx";
 import { SearchField } from "#/components/search-field.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { Fold, useFold } from "#/components/ui/fold.tsx";
 import {
 	onPullProgress,
 	type PullOutcome,
@@ -32,7 +36,16 @@ import { cn } from "#/lib/utils.ts";
 const key = (f: RemoteFile) => f.rel.join("/");
 const dirOf = (f: RemoteFile) => f.rel.slice(0, -1).join("/") || "(top level)";
 const nameOf = (f: RemoteFile) => f.rel.at(-1) ?? "";
-const HUNKS_PER_PAGE = 40;
+
+/** Folders listed at once, and the more each press shows. */
+const FOLDER_FOLD = { first: 40, page: 40 };
+
+/**
+ * Every row and folder heading shares these columns, so ticks, signs, names and sizes line up down
+ * the whole list: tick | sign | name | size.
+ */
+const GRID =
+	"grid grid-cols-[1rem_0.75rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 px-[var(--diff-inset,0.75rem)]";
 
 function Notice({ text, onDone }: { text: string; onDone: () => void }) {
 	return (
@@ -45,48 +58,42 @@ function Notice({ text, onDone }: { text: string; onDone: () => void }) {
 	);
 }
 
-/** How one destination file looks in the diff, and why. */
-function describe(
-	file: RemoteFile,
-	verdict: Verified | undefined,
-): { tone: Tone; note: string | null } {
-	if (verdict?.duplicateOf) {
-		return { tone: "change", note: `Duplicate of ${verdict.duplicateOf}` };
-	}
-	if (verdict && !verdict.checked) {
-		return { tone: "add", note: "Not compared" };
-	}
-	if (!verdict && file.otherFormat) {
-		return { tone: "move", note: `In library as .${file.otherFormat}` };
-	}
-	return { tone: "add", note: null };
+/** A destination file a pull could copy in, and why it looks the way it does. */
+interface PullFile extends FileOp {
+	file: RemoteFile;
+	note: string | null;
 }
 
-function FileRow({
-	file,
-	picked,
-	verdict,
-	disabled,
-	onToggle,
-}: {
-	file: RemoteFile;
-	picked: boolean;
-	verdict: Verified | undefined;
-	disabled: boolean;
-	onToggle: () => void;
-}) {
-	const { tone, note } = describe(file, verdict);
+/** How one destination file looks in the list, and why. */
+function describe(file: RemoteFile, verdict: Verified | undefined): PullFile {
+	const row = { key: key(file), path: file.rel, size: file.size, file };
+	if (verdict?.duplicateOf) {
+		return { ...row, op: "change", note: `Duplicate of ${verdict.duplicateOf}` };
+	}
+	if (verdict && !verdict.checked) {
+		return { ...row, op: "add", note: "Not compared" };
+	}
+	if (!verdict && file.otherFormat) {
+		return { ...row, op: "move", note: `In library as .${file.otherFormat}` };
+	}
+	return { ...row, op: "add", note: null };
+}
+
+/** A folder path as a breadcrumb: parent folders muted, the folder itself in full strength. */
+function FolderPath({ dir }: { dir: string }) {
+	const parts = dir.split("/");
+	const last = parts.pop();
 	return (
-		<DiffRow
-			tone={tone}
-			name={nameOf(file)}
-			detail={note}
-			picked={picked}
-			onToggle={onToggle}
-			disabled={disabled}
-			label={key(file)}
-			aside={formatBytes(file.size)}
-		/>
+		<span className="min-w-0 break-words">
+			{parts.map((p, i) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: path segments can repeat
+				<span key={i} className="text-muted-foreground">
+					{p}
+					<span className="px-1 opacity-50">/</span>
+				</span>
+			))}
+			<span className="font-medium">{last}</span>
+		</span>
 	);
 }
 
@@ -102,13 +109,18 @@ function PullResult({ outcome: r, onDone }: { outcome: PullOutcome; onDone: () =
 						{r.failedTotal > 0 ? `Pulled with ${r.failedTotal} errors` : "Pull complete"}
 					</h3>
 				</div>
-				<Tally
-					items={[
-						{ tone: "add", label: "pulled", count: r.pulled },
-						{ tone: "change", label: "already existed", count: r.skipped },
-					]}
-					empty="Nothing was pulled"
-				/>
+				{r.pulled + r.skipped === 0 ? (
+					<span className="text-muted-foreground text-sm">Nothing was pulled</span>
+				) : (
+					<span className="inline-flex flex-wrap gap-x-4 gap-y-1 text-sm">
+						<Change.Count op="add" n={r.pulled}>
+							pulled
+						</Change.Count>
+						<Change.Count op="skip" n={r.skipped}>
+							already existed
+						</Change.Count>
+					</span>
+				)}
 			</div>
 			{r.failedTotal > 0 && (
 				<div className={cn(PAGE_SIDES, "border-hairline border-y py-4 [--diff-inset:1.25rem]")}>
@@ -250,8 +262,17 @@ function Picker({
 		};
 	}, []);
 
-	const [shown, setShown] = useState(HUNKS_PER_PAGE);
 	const [query, setQuery] = useState("");
+	const needle = foldText(query.trim());
+	const matching = filterFiles(missing, needle);
+	const folders = useFold(
+		groupByDir(
+			matching.map((f) => describe(f, verdicts.get(key(f)))),
+			(p) => dirOf(p.file),
+			(p) => nameOf(p.file),
+		),
+		FOLDER_FOLD,
+	);
 
 	if (pull.isSuccess) {
 		return <PullResult outcome={pull.data} onDone={onDone} />;
@@ -259,29 +280,30 @@ function Picker({
 	const chosen = missing.filter((f) => !skipped.has(key(f)));
 	const all = chosen.length === missing.length;
 	const busy = pull.isPending || verify.isPending;
-	const toggle = (f: RemoteFile) =>
-		setSkipped((prev) => {
-			const next = new Set(prev);
-			if (!next.delete(key(f))) {
-				next.add(key(f));
-			}
-			return next;
-		});
-	const toggleGroup = (files: RemoteFile[], on: boolean) =>
-		setSkipped((prev) => {
-			const next = new Set(prev);
-			for (const f of files) {
-				if (on) {
-					next.delete(key(f));
-				} else {
-					next.add(key(f));
+	const pick: FilePick<PullFile> = {
+		picked: (p) => !skipped.has(p.key),
+		toggle: (p) =>
+			setSkipped((prev) => {
+				const next = new Set(prev);
+				if (!next.delete(p.key)) {
+					next.add(p.key);
 				}
-			}
-			return next;
-		});
-	const needle = foldText(query.trim());
-	const matching = filterFiles(missing, needle);
-	const hunks = groupByDir(matching, dirOf, nameOf);
+				return next;
+			}),
+		toggleAll: (files, on) =>
+			setSkipped((prev) => {
+				const next = new Set(prev);
+				for (const p of files) {
+					if (on) {
+						next.delete(p.key);
+					} else {
+						next.add(p.key);
+					}
+				}
+				return next;
+			}),
+		locked: () => busy,
+	};
 	const duplicates = missing.filter((f) => verdicts.get(key(f))?.duplicateOf).length;
 	const otherFormat = missing.filter((f) => !verdicts.has(key(f)) && f.otherFormat).length;
 	return (
@@ -291,13 +313,17 @@ function Picker({
 					{missing.length.toLocaleString()} {missing.length === 1 ? "song" : "songs"} not in your
 					library
 				</h2>
-				<Tally
-					items={[
-						{ tone: "add", label: "new", count: missing.length - duplicates - otherFormat },
-						{ tone: "change", label: "duplicate", count: duplicates },
-						{ tone: "move", label: "other format", count: otherFormat },
-					]}
-				/>
+				<span className="inline-flex flex-wrap gap-x-4 gap-y-1 text-sm">
+					<Change.Count op="add" n={missing.length - duplicates - otherFormat}>
+						new
+					</Change.Count>
+					<Change.Count op="change" n={duplicates}>
+						duplicate
+					</Change.Count>
+					<Change.Count op="move" n={otherFormat}>
+						other format
+					</Change.Count>
+				</span>
 			</div>
 
 			<FilterBar
@@ -310,41 +336,49 @@ function Picker({
 			/>
 
 			<div>
-				{hunks.slice(0, shown).map(([dir, files]) => (
-					<DiffHunk
-						key={dir}
-						dir={dir}
-						total={files.length}
-						picked={files.filter((f) => !skipped.has(key(f))).length}
-						onToggleAll={(on) => toggleGroup(files, on)}
-						disabled={busy}
-						tallies={(["add", "change", "move"] as const).map((tone) => ({
-							tone,
-							count: files.filter((f) => describe(f, verdicts.get(key(f))).tone === tone).length,
-						}))}
-					>
-						{files.map((f) => (
-							<FileRow
-								key={key(f)}
-								file={f}
-								picked={!skipped.has(key(f))}
-								verdict={verdicts.get(key(f))}
-								disabled={busy}
-								onToggle={() => toggle(f)}
-							/>
-						))}
-					</DiffHunk>
+				{folders.items.map(([dir, files]) => (
+					<section key={dir} className="border-hairline border-b last:border-b-0">
+						<FileOps files={files} pick={pick}>
+							{/* The whole heading ticks the folder; it stays at the top while its rows scroll. */}
+							{/* biome-ignore lint/a11y/noLabelWithoutControl: the group's tick-all box is inside */}
+							<label className="sticky top-0 z-10 block cursor-pointer border-hairline border-b bg-well px-[var(--diff-inset,0.75rem)] py-2 text-sm has-disabled:cursor-default">
+								<FileOps.Group
+									label={`Select all in ${dir}`}
+									className="gap-2.5 [&>input]:order-first"
+								>
+									<FolderPath dir={dir} />
+								</FileOps.Group>
+							</label>
+							<div className="divide-y divide-hairline">
+								<FileOps.Rows>
+									{(p: PullFile) => (
+										// biome-ignore lint/a11y/noLabelWithoutControl: FileOps.Tick is the control
+										<label
+											className={cn(
+												GRID,
+												"cursor-pointer py-1.5 text-sm transition-opacity hover:bg-muted/50 has-disabled:cursor-default",
+												!pick.picked(p) && "opacity-45",
+											)}
+										>
+											<FileOps.Tick className="translate-y-0.5 self-start" />
+											<FileMark />
+											<span className="min-w-0">
+												<FilePath nameOnly className="block" />
+												{p.note && (
+													<span className="mt-0.5 block break-words text-muted-foreground text-xs">
+														{p.note}
+													</span>
+												)}
+											</span>
+											<FileSize className="text-right" />
+										</label>
+									)}
+								</FileOps.Rows>
+							</div>
+						</FileOps>
+					</section>
 				))}
-				{hunks.length > shown && (
-					<Button
-						variant="ghost"
-						size="sm"
-						className="mx-[var(--diff-inset)] my-2"
-						onClick={() => setShown(shown + HUNKS_PER_PAGE)}
-					>
-						Show more folders ({hunks.length - shown} hidden)
-					</Button>
-				)}
+				<Fold.More fold={folders} className="mx-[var(--diff-inset)] my-2" />
 			</div>
 
 			<FormFooter
@@ -392,7 +426,15 @@ function pickerStatus(error: Error | null, progress: PullProgress | null, chosen
 		return String(error);
 	}
 	if (progress !== null && progress.total > 0) {
-		return <RunProgress done={progress.done} total={progress.total} current={progress.current} />;
+		return (
+			<Progress of={progress}>
+				<Progress.Bar />
+				<Progress.Line>
+					<Progress.Current />
+					<Progress.Counts />
+				</Progress.Line>
+			</Progress>
+		);
 	}
 	if (chosen.length === 0) {
 		return "Nothing selected";

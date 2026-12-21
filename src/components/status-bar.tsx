@@ -1,16 +1,13 @@
 import { useMutationState } from "@tanstack/react-query";
 import { CircleAlert, PanelRight, Undo2 } from "lucide-react";
-import { type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useContext } from "react";
 import { createPortal } from "react-dom";
 import { JobPills } from "#/components/job-pills.tsx";
 import { type DetailView, StatusSlotContext, useDetail } from "#/context/detail-context.ts";
+import { PaneContext } from "#/context/pane-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
-import {
-	ActiveStatusContext,
-	type StatusScope,
-	StatusScopeContext,
-} from "#/context/status-context.ts";
 import { useUndo } from "#/context/undo-context.ts";
+import { useStatusArea } from "#/lib/active-pane.ts";
 import { SIDEBAR_TOGGLE_SLOT } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { SCAN_KEY, SYNC_KEY } from "#/lib/queries.ts";
@@ -45,9 +42,9 @@ export function Stat({ label, value }: { label: string; value: number | string }
  */
 export function StatusBar({ children, leading }: { children: ReactNode; leading?: ReactNode }) {
 	const slot = useContext(StatusSlotContext);
-	const scope = useContext(StatusScopeContext);
-	const { active } = useContext(ActiveStatusContext);
-	if (!slot || scope !== active) {
+	const pane = useContext(PaneContext);
+	const area = useStatusArea();
+	if (!slot || pane !== area) {
 		return null;
 	}
 	return createPortal(
@@ -174,22 +171,4 @@ export function StatusBarHost({
 			</div>
 		</footer>
 	);
-}
-
-/**
- * Tracks which area (page or side panel) is in use, for the status bar. Opening the panel makes it
- * the one in use; closing it hands back to the page.
- */
-export function StatusScopeProvider({ children }: { children: ReactNode }) {
-	const detail = useDetail();
-	const [chosen, setActive] = useState<StatusScope>("main");
-	const panelKey = detail.view ? JSON.stringify(detail.view) : null;
-	useEffect(() => {
-		if (panelKey !== null) {
-			setActive("panel");
-		}
-	}, [panelKey]);
-	const active = chosen === "panel" && panelKey === null ? "main" : chosen;
-	const value = useMemo(() => ({ active, setActive }), [active]);
-	return <ActiveStatusContext.Provider value={value}>{children}</ActiveStatusContext.Provider>;
 }

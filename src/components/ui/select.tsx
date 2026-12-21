@@ -11,7 +11,7 @@ import {
 import { Check, ChevronsUpDown } from "lucide-react";
 import type { ComponentProps } from "react";
 import { SheetPicker } from "#/components/phone/sheet-picker.tsx";
-import { keepListKeys, popupContainer } from "#/components/ui/popup.tsx";
+import { keepListKeys, ModalKeys, popupContainer } from "#/components/ui/popup.tsx";
 import { pickerItem, pickerPopup, pickerTrigger } from "#/lib/menu-styles.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
@@ -119,6 +119,7 @@ export function Select({
 						</SelectItem>
 					))}
 				</SelectList>
+				<ModalKeys name="choices" />
 			</SelectContent>
 		</SelectPrimitive>
 	);

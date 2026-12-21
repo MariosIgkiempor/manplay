@@ -5,7 +5,6 @@
 
 import type { EditHistoryEntry, HistoryDevice } from "#/lib/api.ts";
 import { PAD_LETTERS, stamp } from "#/lib/cues.ts";
-import { dayLabel } from "#/lib/format.ts";
 import { listNames } from "#/lib/names.ts";
 import { type FieldDiff, fieldDiff } from "#/lib/tag-change.ts";
 import { TAG_GROUPS } from "#/lib/tag-fields.ts";
@@ -541,28 +540,6 @@ export function describeInBlock(entry: EditHistoryEntry): EditDescription {
 			: said(`Put in “${entry.item}”`, "add");
 	}
 	return describeEdit(entry);
-}
-
-/** A day's moments, under the day's name. */
-export interface EditDay {
-	key: string;
-	label: string;
-	groups: EditGroup[];
-}
-
-/** Moments (newest first) under the local day each was made on. */
-export function groupByDay(groups: readonly EditGroup[], nowMs: number = Date.now()): EditDay[] {
-	const days: EditDay[] = [];
-	for (const group of groups) {
-		const key = new Date(group.at * 1000).toDateString();
-		const last = days.at(-1);
-		if (last?.key === key) {
-			last.groups.push(group);
-		} else {
-			days.push({ key, label: dayLabel(group.at, nowMs), groups: [group] });
-		}
-	}
-	return days;
 }
 
 /** A file moved or renamed, as path pieces before and after. */

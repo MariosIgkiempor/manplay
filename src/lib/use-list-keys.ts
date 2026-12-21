@@ -1,20 +1,30 @@
-import { type KeyboardEvent, useEffect, useRef } from "react";
-import { useDetailNav } from "#/context/detail-context.ts";
+import { type FocusEvent, useContext, useEffect, useLayoutEffect, useRef } from "react";
+import { useDetail, useDetailNav } from "#/context/detail-context.ts";
+import { PaneContext } from "#/context/pane-context.ts";
 import { type PlayerApi, usePlayer } from "#/context/player-context.ts";
+import { getActivePane } from "#/lib/active-pane.ts";
 import type { Track } from "#/lib/api.ts";
-import { typingKey } from "#/lib/keyboard.ts";
+import { type CursorPlace, reachAllows, useKeyScope } from "#/lib/keys.ts";
 import { DOUBLE_PRESS_MS, isListMove, type ListMove, moveIndex } from "#/lib/list-keys.ts";
 import { onRevealTrack } from "#/lib/reveal-playing.ts";
-import type { ShortcutId } from "#/lib/shortcuts.ts";
+import { type ShortcutId, shortcutDef } from "#/lib/shortcuts.ts";
 import { tagTargetFor } from "#/lib/tag-target.ts";
 import { isTagging } from "#/lib/tagging-session.ts";
 import { shortcutFor } from "#/lib/use-shortcuts.ts";
-import { tagKeyOf, useToggleTag } from "#/lib/use-tag-keys.ts";
+import { tagKeyFor, useToggleTag } from "#/lib/use-tag-keys.ts";
 import type { TrackSelection } from "#/lib/use-track-selection.ts";
+
+/** Holds each song row's key (`ListState.keyOf`), which is what the cursor remembers. */
+export const ROW_KEY_ATTRIBUTE = "data-row-key";
+
+/** Marks the row with the cursor, so it shows while the focus is elsewhere. */
+export const CURSOR_ATTRIBUTE = "data-cursor";
 
 /** What a song list knows when a key is pressed in it. */
 interface ListState {
 	tracks: readonly Track[];
+	/** The key of the row showing `tracks[index]`, unique in the list. */
+	keyOf: (track: Track, index: number) => string;
 	selection: TrackSelection | undefined;
 	/** Rows drawn so far; they come a page at a time as the list scrolls. */
 	shownCount: number;
@@ -45,6 +55,22 @@ function songsAt(state: ListState, track: Track): readonly Track[] {
 	return selection?.selected.has(track.id) && selection.selected.size > 1
 		? tracks.filter((t) => selection.selected.has(t.id))
 		: [track];
+}
+
+/** A song list's rows, in order. */
+const rowsOf = (list: HTMLElement | null) => [
+	...(list?.querySelectorAll<HTMLElement>("[role=option]") ?? []),
+];
+
+/** Marks the row whose key is `key`, and only it. */
+function markRow(list: HTMLElement | null, key: string | null) {
+	const row = rowsOf(list).find((r) => key !== null && r.getAttribute(ROW_KEY_ATTRIBUTE) === key);
+	for (const marked of list?.querySelectorAll(`[${CURSOR_ATTRIBUTE}]`) ?? []) {
+		if (marked !== row) {
+			marked.removeAttribute(CURSOR_ATTRIBUTE);
+		}
+	}
+	row?.setAttribute(CURSOR_ATTRIBUTE, "");
 }
 
 type Go = ReturnType<typeof useDetailNav>;
@@ -103,28 +129,57 @@ function runAction(id: ShortcutId, at: number, state: ListState, player: PlayerA
 }
 
 /**
- * A focused song list's keys (`list` shortcuts, Vim's at first): J and K or the arrows move the
- * cursor, with Shift to select as it goes; gg and G go to the ends; Enter or O plays; L or →
- * opens the song in the side panel; Space or X selects; Escape clears; P plays next, ⇧P
- * queues, ⌘E edits metadata, and a tag's own key turns the tag on or off for the songs at the
- * cursor. Every other key is left to the app, so its keys (E, A, /) work here too. Put `listRef`
- * and `onKeyDown` on the listbox.
+ * A song list's keys (`list` shortcuts, Vim's at first): J and K or the arrows move the cursor,
+ * with Shift to select as it goes; gg and G go to the ends; Enter or O plays; L or → opens the
+ * song in the side panel; X selects; Escape clears; P plays next, ⇧P queues, ⌘E edits metadata,
+ * and a tag's own key turns the tag on or off for the songs at the cursor. The player's keys
+ * (Space, E, A) come before the list wherever the focus is, and every other key is left to the
+ * app, so its keys (/, ]) work here too.
+ *
+ * The cursor is the list's own: the key of a row, kept while menus, cards and the side panel
+ * take the focus, and set by a press or focus on a row. The focus follows it while the list's
+ * pane is active (`key-routing.ts`); otherwise the row is only marked (`CURSOR_ATTRIBUTE`). Put
+ * `listRef` and `onFocus` on the listbox and `ROW_KEY_ATTRIBUTE` on each row.
  */
 export function useListKeys(state: ListState) {
 	const player = usePlayer();
 	const go = useDetailNav();
 	const toggleTag = useToggleTag();
+	const pane = useContext(PaneContext);
 	const listRef = useRef<HTMLDivElement>(null);
+	const cursor = useRef<string | null>(null);
 	const lastG = useRef(0);
 	const latest = useRef(state);
 	latest.current = state;
 
-	const rows = () => [...(listRef.current?.querySelectorAll<HTMLElement>("[role=option]") ?? [])];
-	const focusRow = (i: number) => {
+	const rows = () => rowsOf(listRef.current);
+	const cursorAt = () =>
+		cursor.current === null
+			? -1
+			: rows().findIndex((row) => row.getAttribute(ROW_KEY_ATTRIBUTE) === cursor.current);
+	const mark = () => markRow(listRef.current, cursor.current);
+	// Rows drawn again (sorted, filtered, a page more) keep the mark on the cursor's row.
+	useLayoutEffect(mark);
+
+	/** Puts the cursor on row `i`, and the focus too while the list's pane is active. */
+	const place = (
+		i: number,
+		{ focus = getActivePane() === pane, block = "nearest" as ScrollLogicalPosition } = {},
+	): boolean => {
 		const row = rows()[i];
-		row?.focus();
-		row?.scrollIntoView({ block: "nearest" });
+		if (!row) {
+			return false;
+		}
+		cursor.current = row.getAttribute(ROW_KEY_ATTRIBUTE);
+		mark();
+		if (focus) {
+			row.focus({ preventScroll: true });
+		}
+		row.scrollIntoView({ block });
+		return true;
 	};
+	const placeLatest = useRef(place);
+	placeLatest.current = place;
 
 	/** g alone waits for a second g, as in Vim; true once the pair is complete. */
 	const secondG = () => {
@@ -134,12 +189,20 @@ export function useListKeys(state: ListState) {
 		return double;
 	};
 
+	/** Puts the cursor on the last song, drawing the rest of the list first when it is longer. */
+	const toLast = (focus?: boolean) => {
+		if (!latest.current.more) {
+			return place(rows().length - 1, focus === undefined ? {} : { focus });
+		}
+		latest.current.loadMore();
+		requestAnimationFrame(() => place(rows().length - 1, focus === undefined ? {} : { focus }));
+		return true;
+	};
+
 	const move = (id: ListMove, at: number) => {
 		const { tracks, selection, shownCount, more, loadMore } = latest.current;
-		if (id === "listLast" && more) {
-			// The last song is further on than the rows drawn: draw more, then go to the end.
-			loadMore();
-			requestAnimationFrame(() => focusRow(rows().length - 1));
+		if (id === "listLast") {
+			toLast();
 			return;
 		}
 		const to = moveIndex(id, at, shownCount) ?? -1;
@@ -153,15 +216,15 @@ export function useListKeys(state: ListState) {
 		if (extendsSelection(id) && selection) {
 			extendSelection(selection, tracks[at], target);
 		}
-		focusRow(to);
+		place(to);
 	};
 
 	/** Runs the key's action; false when it is not one of the list's here. */
 	const run = (id: ShortcutId, e: KeyboardEvent): boolean => {
-		const at = rows().findIndex((row) => row.contains(document.activeElement));
+		const at = cursorAt();
 		if (id === "listFirst" && e.code === "KeyG") {
 			if (secondG()) {
-				focusRow(0);
+				place(0);
 			}
 			return true;
 		}
@@ -172,33 +235,13 @@ export function useListKeys(state: ListState) {
 		return runAction(id, at, latest.current, player, go);
 	};
 
-	// The app's "find the playing song" key: draw rows down to the song, then put the cursor on it.
-	useEffect(
-		() =>
-			onRevealTrack({
-				has: (trackId) => latest.current.tracks.some((t) => t.id === trackId),
-				inPage: () => listRef.current?.closest("main") != null,
-				reveal: (trackId) => {
-					const index = latest.current.tracks.findIndex((t) => t.id === trackId);
-					latest.current.showUpTo(index);
-					requestAnimationFrame(() => {
-						const row = listRef.current?.querySelectorAll<HTMLElement>("[role=option]")[index];
-						row?.focus();
-						row?.scrollIntoView({ block: "center" });
-					});
-				},
-			}),
-		[],
-	);
-
 	/**
-	 * A tag key, on the songs at the cursor; false when it is not one or no row has the cursor.
-	 * While tagging while listening it is left to the app, for the playing song.
+	 * A tag key, on the songs at the cursor; false when it is not one (`tagKeyFor`) or the list has
+	 * no cursor. While tagging while listening it is left to the app, for the playing song.
 	 */
 	const runTagKey = (e: KeyboardEvent): boolean => {
-		const tagId = isTagging() ? null : tagKeyOf(e.nativeEvent);
-		const at = rows().findIndex((row) => row.contains(document.activeElement));
-		const track = latest.current.tracks[at];
+		const tagId = isTagging() ? null : tagKeyFor(e);
+		const track = latest.current.tracks[cursorAt()];
 		if (tagId === null || track === undefined) {
 			return false;
 		}
@@ -209,15 +252,66 @@ export function useListKeys(state: ListState) {
 		return true;
 	};
 
-	const onKeyDown = (e: KeyboardEvent) => {
-		if (typingKey(e.nativeEvent) || e.defaultPrevented) {
-			return;
+	useKeyScope({
+		name: `song list (${pane})`,
+		// With no cursor yet it only takes the moves that put one in it, after everything else.
+		get layer() {
+			return cursorAt() < 0 ? "entry" : "list";
+		},
+		pane,
+		onKey: (e, reach) => {
+			const id = shortcutFor(e, "list")?.id;
+			const mod = e.metaKey || e.ctrlKey;
+			if (id !== undefined && reachAllows(reach, shortcutDef(id), mod) && run(id, e)) {
+				return true;
+			}
+			return reach === "all" && runTagKey(e);
+		},
+		cursorTo: (where: CursorPlace) => {
+			if (where === "cursor") {
+				const at = cursorAt();
+				return at >= 0 && place(at, { focus: true });
+			}
+			return where === "first" ? place(0, { focus: true }) : toLast(true);
+		},
+	});
+
+	// The app's "find the playing song" key: draw rows down to the song, then put the cursor on it.
+	useEffect(
+		() =>
+			onRevealTrack({
+				has: (trackId) => latest.current.tracks.some((t) => t.id === trackId),
+				inPage: () => listRef.current?.closest("main") != null,
+				reveal: (trackId) => {
+					const index = latest.current.tracks.findIndex((t) => t.id === trackId);
+					latest.current.showUpTo(index);
+					requestAnimationFrame(() => placeLatest.current(index, { focus: true, block: "center" }));
+				},
+			}),
+		[],
+	);
+
+	// The song opened in a card or the side panel takes the cursor, so keys after it act there.
+	const view = useDetail().view;
+	const openId = view?.kind === "song" ? view.trackId : null;
+	useEffect(() => {
+		const { tracks, keyOf } = latest.current;
+		const index = tracks.findIndex((t) => t.id === openId);
+		const track = tracks[index];
+		if (track) {
+			cursor.current = keyOf(track, index);
+			markRow(listRef.current, cursor.current);
 		}
-		const id = shortcutFor(e.nativeEvent, "list")?.id;
-		if ((id !== undefined && run(id, e)) || runTagKey(e)) {
-			e.preventDefault();
+	}, [openId]);
+
+	/** A row pressed or focused takes the cursor. */
+	const onFocus = (e: FocusEvent) => {
+		const row = e.target.closest("[role=option]");
+		if (row && listRef.current?.contains(row)) {
+			cursor.current = row.getAttribute(ROW_KEY_ATTRIBUTE);
+			mark();
 		}
 	};
 
-	return { listRef, onKeyDown };
+	return { listRef, onFocus };
 }

@@ -23,16 +23,17 @@ import { ArtistLinks } from "#/components/artist-links.tsx";
 import { DeckEditor } from "#/components/grid-editor.tsx";
 import { Marquee } from "#/components/marquee.tsx";
 import { RepeatButton, ShuffleButton } from "#/components/player-modes.tsx";
+import { Song } from "#/components/song.tsx";
 import { TaggingStrip } from "#/components/tagging-strip.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
 import { UpNext } from "#/components/up-next.tsx";
 import { Disc } from "#/components/vinyl/disc.tsx";
-import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { WaveformSeek } from "#/components/waveform.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { usePlayer, usePlayerTime } from "#/context/player-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
+import { PANE_ATTRIBUTE } from "#/lib/active-pane.ts";
 import type { Track, TrackAnalysis } from "#/lib/api.ts";
 import { type Cue, START_COLOR } from "#/lib/cues.ts";
 import { clock } from "#/lib/format.ts";
@@ -42,8 +43,7 @@ import {
 	GROW_OPENER_ATTRIBUTE,
 } from "#/lib/grow-card.ts";
 import { LEAVE_MOTION, popMotion, reducedMotion } from "#/lib/motion.ts";
-import { formatBpm } from "#/lib/musical-key.ts";
-import { DECK_COLUMNS, SCREEN_FRAME } from "#/lib/page-layout.ts";
+import { DECK_COLUMNS, FRAME_CORNERS, SCREEN_FRAME } from "#/lib/page-layout.ts";
 import { NOW_PLAYING_ATTRIBUTE } from "#/lib/playing-picker.ts";
 import { useTrackCues, useTracks } from "#/lib/queries.ts";
 import { typeScale } from "#/lib/type-scale.ts";
@@ -73,14 +73,18 @@ function Readout({
 /** BPM and key of the playing song, the two figures a DJ checks before mixing it. */
 function TempoKey({ track }: { track: Track }) {
 	return (
-		<>
-			{track.bpm !== null && <Readout caption="BPM">{formatBpm(track.bpm)}</Readout>}
-			{track.key !== null && (
-				<Readout caption="Key">
-					<KeyChip musicalKey={track.key} className="align-top" />
+		<Song song={track}>
+			{track.bpm !== null && (
+				<Readout caption="BPM">
+					<Song.Bpm className="text-lg leading-none" />
 				</Readout>
 			)}
-		</>
+			{track.key !== null && (
+				<Readout caption="Key">
+					<Song.Key className="align-top" />
+				</Readout>
+			)}
+		</Song>
 	);
 }
 
@@ -299,6 +303,30 @@ function usePlayerPresence(open: boolean, bar: RefObject<HTMLElement | null>): b
 }
 
 /**
+ * What opens over the player while a song is loaded: the tagging strip and the grid editor. They
+ * sit under the pages, beside the sidebar, which keeps its whole height. They wait with the bar
+ * on the performance page.
+ */
+export function PlayerDeck() {
+	const current = useCurrentTrack();
+	const waveform = useWaveformShown();
+	const shown = useBarShown(current);
+	if (!(current && shown)) {
+		return null;
+	}
+	return (
+		<div {...{ [PANE_ATTRIBUTE]: "player" }} className="shrink-0 pr-2 pb-2 empty:hidden">
+			<TaggingStrip />
+			{waveform && (
+				<div className={cn(FRAME_CORNERS, "overflow-hidden")}>
+					<DeckEditor track={current} />
+				</div>
+			)}
+		</div>
+	);
+}
+
+/**
  * The player, below the pages. It slides up when a song starts and away when the queue runs out;
  * pausing keeps it. The song column lines up with the sidebar. The deck beside it is a frame under
  * the page's: the buttons on the left, the song's waveform with its hot cues, then BPM, key, time
@@ -306,7 +334,7 @@ function usePlayerPresence(open: boolean, bar: RefObject<HTMLElement | null>): b
  */
 export function PlayerBar() {
 	const p = usePlayer();
-	// Space by default, from anywhere unless typing or a focused list uses the key.
+	// Space by default, wherever the focus is, unless typing.
 	useShortcut("play", p.toggle);
 	const current = useCurrentTrack();
 	const shown = useShownTrack(current);
@@ -326,14 +354,13 @@ export function PlayerBar() {
 		>
 			<footer
 				ref={footer}
+				{...{ [PANE_ATTRIBUTE]: "player" }}
 				className={cn(
 					"bg-canvas",
 					leaving && "absolute inset-x-0 bottom-0",
 					!(open || leaving) && "hidden",
 				)}
 			>
-				<TaggingStrip />
-				{shown && waveform && <DeckEditor track={shown} />}
 				{/* Under the big waveform the bar is a strip: the deck above already takes the room. */}
 				<div className={cn(DECK_COLUMNS, "items-center", waveform ? "h-12" : "h-16")}>
 					<div className="min-w-0 pr-4 pl-3">
@@ -343,12 +370,7 @@ export function PlayerBar() {
 					{/* The transport, the song's timeline (its waveform once analysed) and the readouts, */}
 					{/* on a frame that lines up with the page's frame above it. */}
 					<div className="h-full min-w-0 pr-2 pb-2">
-						<div
-							className={cn(
-								SCREEN_FRAME,
-								"flex h-full min-w-0 items-center gap-3.5 rounded-xl px-3",
-							)}
-						>
+						<div className={cn(SCREEN_FRAME, "flex h-full min-w-0 items-center gap-3.5 px-3")}>
 							<Transport mainCue={mainCue} waveform={waveform} onWaveform={setWaveformShown} />
 							<SeekBar analysis={analysis} cues={cues} />
 							{shown && <TempoKey track={shown} />}

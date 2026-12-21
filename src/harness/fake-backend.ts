@@ -41,6 +41,7 @@ import type {
 } from "#/lib/api.ts";
 import { controlSchema, deckIdSchema, outputChoiceSchema } from "#/lib/api.ts";
 import type { Cue, CueEdit } from "#/lib/cues.ts";
+import { filterByRules, matchRules } from "#/lib/filter-rules.ts";
 import { tagIconSchema } from "#/lib/item-labels.ts";
 import { TAG_SEP, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { CHAPTER_IDS, type ChapterId } from "#/lib/tutorial.ts";
@@ -554,7 +555,10 @@ function organisedLibrary(song: Track | undefined): Pick<State, "tags" | "playli
 						{
 							...smart,
 							name: TUTORIAL_TAG_NAME,
-							rules: { ...smart.rules, added: null, allTags: [TUTORIAL_TAG_NAME] },
+							rules: {
+								match: "all",
+								rows: [{ kind: "tags", match: "all", tags: [TUTORIAL_TAG_NAME], tagOnly: [] }],
+							},
 						},
 					],
 	};
@@ -750,51 +754,8 @@ function libraryFolder(path: unknown): string[] {
 		.filter((part) => part !== "");
 }
 
-/** Whether the song has a rule's tag entry, as far as the rules let it reach. */
-function ruleTagMatches(track: Track, rules: SmartRules, name: string): boolean {
-	const alone = rules.tagOnly.some((t) => t.toLowerCase() === name.toLowerCase());
-	return trackHasTag(track, name, alone ? "tagOnly" : "withSubtags");
-}
-
-function addedMatches(track: Track, rules: SmartRules): boolean {
-	const added = rules.added;
-	if (added === null) {
-		return true;
-	}
-	if (added.kind === "after") {
-		return track.addedAt >= added.date;
-	}
-	if (added.kind === "before") {
-		return track.addedAt < added.date;
-	}
-	const days = { days: 1, weeks: 7, months: 30 }[added.unit];
-	return track.addedAt >= NOW - added.amount * days * DAY;
-}
-
-function bpmMatches(track: Track, rules: SmartRules): boolean {
-	if (rules.bpmMin === null && rules.bpmMax === null) {
-		return true;
-	}
-	return (
-		track.bpm !== null &&
-		track.bpm >= (rules.bpmMin ?? 0) &&
-		track.bpm <= (rules.bpmMax ?? Number.POSITIVE_INFINITY)
-	);
-}
-
-function smartMatches(track: Track, rules: SmartRules): boolean {
-	return (
-		rules.allTags.every((tag) => ruleTagMatches(track, rules, tag)) &&
-		(rules.anyTags.length === 0 ||
-			rules.anyTags.some((tag) => ruleTagMatches(track, rules, tag))) &&
-		!rules.noneTags.some((tag) => ruleTagMatches(track, rules, tag)) &&
-		addedMatches(track, rules) &&
-		bpmMatches(track, rules)
-	);
-}
-
 function smartPreview(state: State, rules: SmartRules) {
-	const matches = state.tracks.filter((track) => smartMatches(track, rules));
+	const matches = filterByRules(state.tracks, rules, NOW);
 	return {
 		trackIds: matches.map((track) => track.id),
 		durationMs: matches.reduce((sum, track) => sum + (track.durationMs ?? 0), 0),
@@ -2478,7 +2439,7 @@ function exportListsOf(
 		...state.smart.map(({ id, name, rules }) => ({
 			origin: { kind: "smart", id } as const,
 			name,
-			trackIds: idsOf((track) => smartMatches(track, rules)),
+			trackIds: idsOf((track) => matchRules(rules, track, NOW)),
 		})),
 	];
 }

@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Control, ExportSelection, ImportFolderId, UsbDiff, UsbDrive } from "#/lib/api.ts";
+import type {
+	Control,
+	ExportSelection,
+	ImportFolderId,
+	SmartRules,
+	UsbDiff,
+	UsbDrive,
+} from "#/lib/api.ts";
 import type { ChapterId } from "#/lib/tutorial.ts";
 import { createFakeBackend, type FakeBackend, SCENARIOS, type Scenario } from "./fake-backend.ts";
 import { DOWNLOADS_FOLDER, NAS_TARGET_ID, R2_TARGET_ID, USB_MOUNT } from "./fake-places.ts";
@@ -27,15 +34,7 @@ const api = await import("#/lib/api.ts");
 const FOLDER_ID = 1 as ImportFolderId;
 const ADD_OPTIONS = { convertAac: false, autoImport: false };
 
-const NO_RULES = {
-	allTags: [],
-	anyTags: [],
-	noneTags: [],
-	tagOnly: [],
-	added: null,
-	bpmMin: null,
-	bpmMax: null,
-};
+const NO_RULES: SmartRules = { match: "all", rows: [] };
 
 const READS: [name: string, read: () => Promise<unknown>][] = [
 	["listTracks", () => api.listTracks()],

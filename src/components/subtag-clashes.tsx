@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleDot } from "lucide-react";
 import { useMemo, useState } from "react";
-import { CreditLine } from "#/components/credit-line.tsx";
+import { Pick } from "#/components/answer.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import {
 	PanelIntro,
@@ -10,21 +10,23 @@ import {
 	ProblemsCleared,
 	ProblemText,
 } from "#/components/problem-panel.tsx";
-import { Button } from "#/components/ui/button.tsx";
+import { Song } from "#/components/song.tsx";
+import { StatusNotice } from "#/components/status-notice.tsx";
 import { PanelBarTitle } from "#/context/panel-bar.tsx";
 import { useUndo } from "#/context/undo-context.ts";
 import { listTags, type Track } from "#/lib/api.ts";
+import { countOf } from "#/lib/format.ts";
 import {
 	type ClashBranch,
 	clashingSongs,
 	type OneOfClash,
 	oneOfClashes,
 } from "#/lib/one-of-clashes.ts";
+import { PHONE_CONTROLS } from "#/lib/page-layout.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { queueTagChange, takenOffText } from "#/lib/use-tag-keys.ts";
 import { TAG_REFRESH, tagTracksUndoable } from "#/lib/use-tag-tracks.ts";
-
-const songsText = (n: number) => (n === 1 ? "1 song" : `${n} songs`);
+import { cn } from "#/lib/utils.ts";
 
 /** The library's clashes with one-of tags, and its songs by id; empty while either loads. */
 function useClashes(): { clashes: OneOfClash[]; byId: ReadonlyMap<number, Track> } {
@@ -54,16 +56,14 @@ export function SubtagClashesIndicator({ onClick }: { onClick: () => void }) {
 		return null;
 	}
 	return (
-		<button
-			type="button"
+		<StatusNotice
+			icon={<CircleDot />}
 			onClick={onClick}
-			data-hint={`${songsText(songs)} with more than one subtag of a tag that takes one. Show them.`}
-			aria-label={`${songsText(songs)} with clashing subtags`}
-			className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-warning hover:bg-warning/15"
+			data-hint={`${countOf(songs, "song")} with more than one subtag of a tag that takes one. Show them.`}
+			aria-label={`${countOf(songs, "song")} with clashing subtags`}
 		>
-			<CircleDot className="size-3.5" />
-			{songs} subtag {songs === 1 ? "clash" : "clashes"}
-		</button>
+			{countOf(songs, "subtag clash", "subtag clashes")}
+		</StatusNotice>
 	);
 }
 
@@ -91,7 +91,7 @@ function useKeepBranch() {
 	return { keep, error };
 }
 
-/** One song and the branches it holds, each a button that keeps it. */
+/** One song and the branches it holds, one pressed to keep it. */
 function ClashRow({
 	clash,
 	track,
@@ -103,26 +103,30 @@ function ClashRow({
 }) {
 	return (
 		<li className={PROBLEM_ROW}>
-			<ProblemText
-				name={track.title}
-				where={<CreditLine artist={track.artist} album={track.album} />}
-				notes={clash.branches.map((b) => ({ text: b.label, tone: "warning" as const }))}
-			/>
-			<div className="flex shrink-0 flex-wrap justify-end gap-1">
+			<ProblemText>
+				<Song song={track}>
+					<Song.Names />
+				</Song>
+			</ProblemText>
+			<Pick
+				label={`Keep one ${clash.group} subtag on “${track.title}”`}
+				onPick={(keep) => {
+					const branch = clash.branches.find((b) => b.keep === keep);
+					if (branch) {
+						onKeep(track, branch);
+					}
+				}}
+			>
 				{clash.branches.map((branch) => (
-					<Button
+					<Pick.Side
 						key={branch.keep}
-						type="button"
-						size="xs"
-						className="max-sm:h-11 max-sm:text-sm"
-						variant="outline"
-						data-hint={`Keep ${branch.label}; the other subtags of ${clash.group} come off`}
-						onClick={() => onKeep(track, branch)}
+						value={branch.keep}
+						hint={`Keep ${branch.label}; the other subtags of ${clash.group} come off`}
 					>
-						Keep {branch.label}
-					</Button>
+						{branch.label}
+					</Pick.Side>
 				))}
-			</div>
+			</Pick>
 		</li>
 	);
 }
@@ -149,13 +153,13 @@ export function SubtagClashesPanel() {
 			{clashes.length === 0 ? (
 				<ProblemsCleared title="No clashes" />
 			) : (
-				<div className="space-y-4">
+				<div className={cn("space-y-4", PHONE_CONTROLS)}>
 					<PanelIntro>
 						These songs have several subtags of a one-per-song tag. Keep one; the others come off.
 					</PanelIntro>
 					{error != null && <ErrorLine>{String(error)}</ErrorLine>}
 					{byGroup(clashes).map(([group, rows]) => (
-						<ProblemList key={group} title={group} description={songsText(rows.length)}>
+						<ProblemList key={group} title={group} description={countOf(rows.length, "song")}>
 							{rows.flatMap((clash) => {
 								const track = byId.get(clash.trackId);
 								return track

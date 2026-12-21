@@ -17,6 +17,25 @@ import type { ReviewItem, SendAction } from "#/lib/sync-review-model.ts";
 /** A place a sync changes: the library on this computer, or the destination. */
 export type Place = "here" | "there";
 
+/**
+ * Each place's own colour, so the two sides read apart at a glance: green for this computer's
+ * library, the primary colour for the destination. A place is not an op: what happens inside it
+ * keeps its op's colour from `OPS` (a removal is red in both). `text` for its name, `soft` for its
+ * counts, `band` behind its heading.
+ */
+export const PLACE_LOOK: Record<Place, { text: string; soft: string; band: string }> = {
+	here: {
+		text: "text-success",
+		soft: "bg-success/15 text-success",
+		band: "bg-[color-mix(in_oklab,var(--success)_12%,var(--well))]",
+	},
+	there: {
+		text: "text-primary",
+		soft: "bg-primary/15 text-primary",
+		band: "bg-[color-mix(in_oklab,var(--primary)_12%,var(--well))]",
+	},
+};
+
 /** Where a change lands. A merge writes the merged file to both places. */
 export type Landing = Place | "both";
 
@@ -154,8 +173,20 @@ function sidecarLines(d: DestinationFiles): OutcomeLine[] {
 /** Files a line or set aside: what runs, what is skipped, what needs the user. */
 const emptyOutcome = (): Outcome => ({ lines: [], skipped: [], questions: [], leftAlone: [] });
 
-const file = (out: Outcome, line: OutcomeLine, runs: boolean) =>
-	(runs ? out.lines : out.skipped).push(line);
+/**
+ * Whether a line runs: its change is ticked (every one of its `._` files), or it is a file only
+ * there, which runs by its choice.
+ */
+export function lineRuns(line: OutcomeLine, picked: (a: SyncAction) => boolean): boolean {
+	if (line.source.type === "sidecars") {
+		return line.source.actions.every(picked);
+	}
+	const { item } = line.source;
+	return item.side === "there" || picked(item.action);
+}
+
+const file = (out: Outcome, line: OutcomeLine, picked: (a: SyncAction) => boolean) =>
+	(lineRuns(line, picked) ? out.lines : out.skipped).push(line);
 
 function sortSends(out: Outcome, d: DestinationFiles, decide: Decisions) {
 	for (const a of d.send) {
@@ -166,7 +197,7 @@ function sortSends(out: Outcome, d: DestinationFiles, decide: Decisions) {
 			kind: sendKind(a),
 			source: { type: "item", item: { side: "send", action: a } },
 		};
-		file(out, line, decide.picked(a));
+		file(out, line, decide.picked);
 	}
 }
 
@@ -183,7 +214,7 @@ function sortIncoming(out: Outcome, d: DestinationFiles, decide: Decisions) {
 			...incomingLanding(a, choice),
 			source: { type: "item", item: { side: "bring", action: a } },
 		};
-		file(out, line, decide.picked(a));
+		file(out, line, decide.picked);
 	}
 }
 
@@ -212,8 +243,7 @@ function destinationOutcome(d: DestinationFiles, decide: Decisions): Outcome {
 	sortIncoming(out, d, decide);
 	sortThere(out, d, decide);
 	for (const line of sidecarLines(d)) {
-		const actions = line.source.type === "sidecars" ? line.source.actions : [];
-		file(out, line, actions.every(decide.picked));
+		file(out, line, decide.picked);
 	}
 	return out;
 }

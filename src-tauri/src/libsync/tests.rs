@@ -1107,10 +1107,7 @@ async fn a_gap_in_a_devices_chunks_stops_the_reader_there() {
 // ---- smart playlists, Tag Database values, analysis, waveforms ----------------
 
 fn smart(db: &Mutex<Connection>, name: &str, tags: &[&str]) -> i64 {
-    let rules = crate::smart::Rules {
-        all_tags: tags.iter().map(|&t| t.to_owned()).collect(),
-        ..crate::smart::Rules::default()
-    };
+    let rules = crate::smart::Rules::tagged(crate::smart::Of::All, tags);
     db::save_smart_playlist(
         &db.lock().expect("lock"),
         &crate::smart::SmartPlaylist {
@@ -1134,7 +1131,11 @@ fn smart_shown(db: &Mutex<Connection>) -> String {
             .map(|id| db::audio_fp_of(&conn, id).expect("fp").unwrap_or_default())
             .collect();
         picked.sort();
-        out.push(format!("{} {:?} -> {picked:?}", p.name, p.rules.all_tags));
+        out.push(format!(
+            "{} {:?} -> {picked:?}",
+            p.name,
+            p.rules.tags().collect::<Vec<_>>()
+        ));
     }
     out.join("\n")
 }
@@ -1277,10 +1278,7 @@ async fn a_local_smart_playlist_and_a_tag_this_device_lacks_stay_safe() {
         &crate::smart::SmartPlaylist {
             id: 0,
             name: "Shared".into(),
-            rules: crate::smart::Rules {
-                all_tags: vec!["Mine".into()],
-                ..crate::smart::Rules::default()
-            },
+            rules: crate::smart::Rules::tagged(crate::smart::Of::All, &["Mine"]),
         },
     );
     assert!(
@@ -1305,7 +1303,7 @@ async fn a_local_smart_playlist_and_a_tag_this_device_lacks_stay_safe() {
         .expect("list")
         .remove(0);
     assert!(
-        seen.rules.all_tags.is_empty(),
+        seen.rules.tags().next().is_none(),
         "the deleted tag leaves the rule: {:?}",
         seen.rules
     );

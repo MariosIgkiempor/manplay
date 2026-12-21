@@ -15,9 +15,12 @@ import {
 	deckForLoad,
 	deckTimeAt,
 	OUTPUT_KEY,
+	startsThePlayer,
 	storedOutput,
 	tempoPercent,
 } from "#/lib/perform.ts";
+import { isMac } from "#/lib/platform.ts";
+import { setWaveformShown } from "#/lib/use-waveform-shown.ts";
 
 const at = toControlPosition;
 
@@ -253,5 +256,37 @@ describe("storedOutput", () => {
 			},
 		});
 		expect(storedOutput()).toEqual({ kind: "automatic" });
+	});
+});
+
+describe("startsThePlayer", () => {
+	// ⌘ on a Mac, Ctrl elsewhere: the platform the tests run on.
+	const mod = isMac ? { metaKey: true } : { ctrlKey: true };
+	const press = (code: string, key: string, mods: Partial<KeyboardEvent> = {}) =>
+		({
+			code,
+			key,
+			shiftKey: false,
+			altKey: false,
+			metaKey: false,
+			ctrlKey: false,
+			...mods,
+		}) as KeyboardEvent;
+
+	// Each with the grid editor hidden, then shown: its keys are the player's while it shows.
+	it.each([
+		["Space plays and pauses", press("Space", " "), true, true],
+		["M mutes", press("KeyM", "m"), true, true],
+		["⌘→ plays the next song", press("ArrowRight", "ArrowRight", mod), true, true],
+		["N is tagging while listening's next song", press("KeyN", "n"), true, true],
+		["1 sets or jumps to the grid editor's hot cue A", press("Digit1", "1"), false, true],
+		["↓ moves the song list", press("ArrowDown", "ArrowDown"), false, false],
+		["Enter loads the song", press("Enter", "Enter"), false, false],
+		["⌘K searches", press("KeyK", "k", mod), false, false],
+	])("%s", (_, e, hidden, shown) => {
+		setWaveformShown(false);
+		expect(startsThePlayer(e)).toBe(hidden);
+		setWaveformShown(true);
+		expect(startsThePlayer(e)).toBe(shown);
 	});
 });

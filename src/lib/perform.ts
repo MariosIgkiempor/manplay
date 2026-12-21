@@ -12,6 +12,7 @@ import {
 	type SongSeconds,
 } from "#/lib/api.ts";
 import { type Cue, defaultColor, START_COLOR } from "#/lib/cues.ts";
+import { isPlayerPress, isShortcut } from "#/lib/use-shortcuts.ts";
 import { loadStoredValue } from "#/lib/use-stored-preference.ts";
 
 /**
@@ -164,4 +165,12 @@ export function deckCues(
 		];
 	});
 	return [...hot, { slot: null, start: deck.cuePoint, name: "", color: START_COLOR, main: true }];
+}
+
+/**
+ * Whether a key press is one of the normal player's keys (`isPlayerPress`) or tagging while
+ * listening's, which would start the player under the decks while Perform is open.
+ */
+export function startsThePlayer(e: KeyboardEvent): boolean {
+	return isPlayerPress(e) || isShortcut(e, "taggingNext") || isShortcut(e, "taggingPrev");
 }

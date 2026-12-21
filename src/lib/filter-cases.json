@@ -1,0 +1,279 @@
+{
+	"songs": [
+		{
+			"id": 1,
+			"tags": ["instrumental", "Genre/House"],
+			"artist": "Bicep",
+			"album": "Isles",
+			"genre": "House",
+			"key": "Am",
+			"bpm": 124,
+			"year": "2021",
+			"analyzed": true,
+			"addedAt": 8640000
+		},
+		{
+			"id": 2,
+			"tags": ["instrumental", "Genre/House/Deep"],
+			"artist": "Floating Points; Four Tet",
+			"album": "",
+			"genre": "",
+			"key": "F#m",
+			"bpm": 120,
+			"year": "2019-05-01",
+			"analyzed": true,
+			"addedAt": 864000
+		},
+		{
+			"id": 3,
+			"tags": ["Genre/House", "vocal"],
+			"artist": "Peggy Gou",
+			"album": "I Hear You",
+			"genre": "house",
+			"key": null,
+			"bpm": 126,
+			"year": "",
+			"analyzed": true,
+			"addedAt": 8640000
+		},
+		{
+			"id": 4,
+			"tags": ["instrumental", "Genre/Techno"],
+			"artist": "Overmono",
+			"album": "Good Lies",
+			"genre": "Techno",
+			"key": "Am",
+			"bpm": 130,
+			"year": "2023",
+			"analyzed": true,
+			"addedAt": 864000
+		},
+		{
+			"id": 5,
+			"tags": [],
+			"artist": "",
+			"album": "",
+			"genre": "Breaks",
+			"key": null,
+			"bpm": null,
+			"year": "2012",
+			"analyzed": false,
+			"addedAt": 864000
+		}
+	],
+	"cases": [
+		{
+			"name": "no rows picks every song",
+			"rules": { "match": "all", "rows": [] },
+			"expect": [1, 2, 3, 4, 5]
+		},
+		{
+			"name": "a row with nothing filled in asks nothing",
+			"rules": {
+				"match": "any",
+				"rows": [
+					{ "kind": "tags", "match": "any", "tags": [], "tagOnly": [] },
+					{ "kind": "range", "field": "bpm", "min": null, "max": null },
+					{ "kind": "names", "field": "artist", "names": [], "not": false }
+				]
+			},
+			"expect": [1, 2, 3, 4, 5]
+		},
+		{
+			"name": "tags: all of, reaching the tags below, ignoring case",
+			"rules": {
+				"match": "all",
+				"rows": [
+					{ "kind": "tags", "match": "all", "tags": ["Instrumental", "genre/house"], "tagOnly": [] }
+				]
+			},
+			"expect": [1, 2]
+		},
+		{
+			"name": "tags: tag only leaves out the tags below",
+			"rules": {
+				"match": "all",
+				"rows": [
+					{ "kind": "tags", "match": "any", "tags": ["Genre/House"], "tagOnly": ["Genre/House"] }
+				]
+			},
+			"expect": [1, 3]
+		},
+		{
+			"name": "tags: none of keeps untagged songs",
+			"rules": {
+				"match": "all",
+				"rows": [{ "kind": "tags", "match": "none", "tags": ["Genre/House"], "tagOnly": [] }]
+			},
+			"expect": [4, 5]
+		},
+		{
+			"name": "today's three groups in one rule set",
+			"rules": {
+				"match": "all",
+				"rows": [
+					{ "kind": "tags", "match": "all", "tags": ["instrumental"], "tagOnly": [] },
+					{
+						"kind": "tags",
+						"match": "any",
+						"tags": ["Genre/House", "Genre/Techno"],
+						"tagOnly": []
+					},
+					{ "kind": "tags", "match": "none", "tags": ["Genre/House/Deep"], "tagOnly": [] }
+				]
+			},
+			"expect": [1, 4]
+		},
+		{
+			"name": "names: artist matches one name of a list, ignoring case",
+			"rules": {
+				"match": "all",
+				"rows": [{ "kind": "names", "field": "artist", "names": ["four tet"], "not": false }]
+			},
+			"expect": [2]
+		},
+		{
+			"name": "names: not keeps songs with no value",
+			"rules": {
+				"match": "all",
+				"rows": [{ "kind": "names", "field": "genre", "names": ["House"], "not": true }]
+			},
+			"expect": [2, 4, 5]
+		},
+		{
+			"name": "names: key compares the stored spelling",
+			"rules": {
+				"match": "all",
+				"rows": [{ "kind": "names", "field": "key", "names": ["am"], "not": false }]
+			},
+			"expect": [1, 4]
+		},
+		{
+			"name": "names: album",
+			"rules": {
+				"match": "all",
+				"rows": [
+					{ "kind": "names", "field": "album", "names": ["Isles", "Good Lies"], "not": false }
+				]
+			},
+			"expect": [1, 4]
+		},
+		{
+			"name": "range: bpm is inclusive and skips unknown tempo",
+			"rules": {
+				"match": "all",
+				"rows": [{ "kind": "range", "field": "bpm", "min": 120, "max": 126 }]
+			},
+			"expect": [1, 2, 3]
+		},
+		{
+			"name": "range: open-ended bpm",
+			"rules": {
+				"match": "all",
+				"rows": [{ "kind": "range", "field": "bpm", "min": 125, "max": null }]
+			},
+			"expect": [3, 4]
+		},
+		{
+			"name": "range: year reads the first four digits",
+			"rules": {
+				"match": "all",
+				"rows": [{ "kind": "range", "field": "year", "min": 2019, "max": 2021 }]
+			},
+			"expect": [1, 2]
+		},
+		{
+			"name": "added: within counts back from now",
+			"now": 8726400,
+			"rules": {
+				"match": "all",
+				"rows": [{ "kind": "added", "when": { "kind": "within", "amount": 2, "unit": "weeks" } }]
+			},
+			"expect": [1, 3]
+		},
+		{
+			"name": "added: before",
+			"rules": {
+				"match": "all",
+				"rows": [{ "kind": "added", "when": { "kind": "before", "date": 4320000 } }]
+			},
+			"expect": [2, 4, 5]
+		},
+		{
+			"name": "empty: no tags",
+			"rules": { "match": "all", "rows": [{ "kind": "empty", "field": "tags", "empty": true }] },
+			"expect": [5]
+		},
+		{
+			"name": "empty: genre, an empty string counts as missing",
+			"rules": { "match": "all", "rows": [{ "kind": "empty", "field": "genre", "empty": true }] },
+			"expect": [2]
+		},
+		{
+			"name": "empty: has key",
+			"rules": { "match": "all", "rows": [{ "kind": "empty", "field": "key", "empty": false }] },
+			"expect": [1, 2, 4]
+		},
+		{
+			"name": "empty: bpm, year, not analyzed",
+			"rules": {
+				"match": "any",
+				"rows": [
+					{ "kind": "empty", "field": "bpm", "empty": true },
+					{ "kind": "empty", "field": "year", "empty": true },
+					{ "kind": "empty", "field": "analysis", "empty": true }
+				]
+			},
+			"expect": [3, 5]
+		},
+		{
+			"name": "match any: a song needs one row",
+			"rules": {
+				"match": "any",
+				"rows": [
+					{ "kind": "names", "field": "artist", "names": ["Bicep"], "not": false },
+					{ "kind": "range", "field": "bpm", "min": 130, "max": null }
+				]
+			},
+			"expect": [1, 4]
+		},
+		{
+			"name": "match all: a song needs every row",
+			"rules": {
+				"match": "all",
+				"rows": [
+					{ "kind": "tags", "match": "any", "tags": ["Genre/House"], "tagOnly": [] },
+					{ "kind": "empty", "field": "genre", "empty": false },
+					{ "kind": "names", "field": "artist", "names": ["Peggy Gou"], "not": true }
+				]
+			},
+			"expect": [1]
+		}
+	],
+	"legacy": [
+		{
+			"name": "the old fixed groups read as rows",
+			"rules": {
+				"allTags": ["instrumental"],
+				"anyTags": ["Genre/House", "Genre/Techno"],
+				"noneTags": ["Genre/House/Deep"],
+				"tagOnly": [],
+				"added": null,
+				"bpmMin": 121,
+				"bpmMax": null
+			},
+			"expect": [1, 4]
+		},
+		{
+			"name": "old rules with parts left out",
+			"rules": { "allTags": ["Genre/House"] },
+			"expect": [1, 2, 3]
+		},
+		{
+			"name": "old tag only stays with its group",
+			"rules": { "anyTags": ["Genre/House"], "tagOnly": ["Genre/House"] },
+			"expect": [1, 3]
+		},
+		{ "name": "old empty rules pick every song", "rules": {}, "expect": [1, 2, 3, 4, 5] }
+	]
+}

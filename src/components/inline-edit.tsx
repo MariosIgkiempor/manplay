@@ -7,9 +7,13 @@ import {
 	useState,
 } from "react";
 import { SuggestInput } from "#/components/ui/suggest-input.tsx";
+import { handFocusBack } from "#/lib/keys.ts";
 import { cn } from "#/lib/utils.ts";
 
 const stop = (e: SyntheticEvent) => e.stopPropagation();
+
+/** What a field edited in place hands focus back to: the row or item it sits in. */
+const ROW = "[role=option], [role=row], [role=treeitem], [role=menuitem], a[href], [tabindex]";
 
 /**
  * A text field that replaces a value in place. Enter or leaving the field saves, Escape cancels.
@@ -62,15 +66,24 @@ export function InlineInput({
 			onCommit(value);
 		}
 	};
+	/** After Enter or Escape, focus goes back to the row the field is in, or to the list's cursor. */
+	const handBack = () => {
+		const row = input.current?.parentElement?.closest<HTMLElement>(ROW);
+		handFocusBack(row ?? null, { force: row != null });
+	};
 	const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
 		e.stopPropagation();
 		if (e.key === "Enter") {
 			e.preventDefault();
 			commit();
+			if (done.current) {
+				handBack();
+			}
 		} else if (e.key === "Escape") {
 			e.preventDefault();
 			done.current = true;
 			onCancel();
+			handBack();
 		}
 	};
 	return (
@@ -159,8 +172,8 @@ export function InlineEdit({
 				setEditing(true);
 			}}
 			onDoubleClick={stop}
-			// Enter and Space edit this value; they must not also play or select the row.
-			onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && e.stopPropagation()}
+			// Enter edits this value; it must not also play the row.
+			onKeyDown={(e) => e.key === "Enter" && e.stopPropagation()}
 			className={cn(
 				"-mx-1.5 h-7 w-[calc(100%+0.75rem)] truncate rounded-md px-1.5 text-left tabular-nums outline-none",
 				"hover:bg-foreground/5 hover:ring-1 hover:ring-border focus-visible:ring-2 focus-visible:ring-ring/60",

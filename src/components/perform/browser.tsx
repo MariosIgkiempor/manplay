@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, ArrowUpLeft, ArrowUpRight } from "lucide-react";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EmptyState } from "#/components/page.tsx";
-import { KeyChip } from "#/components/vinyl/key-chip.tsx";
+import { Song } from "#/components/song.tsx";
 import type { DeckId, Track } from "#/lib/api.ts";
 import { clock } from "#/lib/format.ts";
 import { reducedMotion } from "#/lib/motion.ts";
@@ -369,77 +369,75 @@ function SongRow({
 	const outsideButtons = (target: EventTarget) =>
 		!(target instanceof Element && target.closest("button"));
 	return (
-		<div
-			id={`perform-song-${track.id}`}
-			role="option"
-			aria-selected={chosen}
-			tabIndex={-1}
-			onPointerDown={(e) => outsideButtons(e.target) && onPress()}
-			onDoubleClick={(e) => outsideButtons(e.target) && onLoadHere(track)}
-			className={cn(
-				SONG_GRID,
-				PAGE_SIDES,
-				"group absolute inset-x-0 top-0 cursor-default items-center border-hairline border-b text-sm transition-colors",
-				!chosen && ROW_HOVER,
-			)}
-			style={{ height: ROW, transform: `translateY(${index * ROW}px)` }}
-		>
-			<span className="flex min-w-0 items-center gap-1.5">
-				{decks.map((deck) => (
-					<span
-						key={deck}
-						role="img"
-						aria-label={`On deck ${deck}`}
-						onAnimationEnd={deck === landedOn ? onLandedShown : undefined}
-						className={cn(
-							"grid size-4 shrink-0 place-items-center rounded-sm bg-primary/20 font-semibold text-[0.625rem] text-primary",
-							deck === landedOn &&
-								"fade-in-0 zoom-in-50 animate-in motion-pop motion-reduce:animate-none",
-						)}
-					>
-						{deck}
-					</span>
-				))}
-				<span className="truncate">{track.title}</span>
-			</span>
-			<span className="truncate text-muted-foreground">{track.artist}</span>
-			<span className={cn(FIGURE, "text-right text-muted-foreground")}>
-				{track.bpm === null ? "–" : track.bpm.toFixed(track.bpm % 1 === 0 ? 0 : 1)}
-			</span>
-			<span className="text-right">
-				{track.key ? (
-					<KeyChip musicalKey={track.key} />
-				) : (
-					<span className="text-muted-foreground">–</span>
-				)}
-			</span>
-			<span className={cn(FIGURE, "text-right text-muted-foreground")}>
-				{track.durationMs === null ? "–" : clock(track.durationMs / 1000)}
-			</span>
-			<span
+		<Song song={track}>
+			<div
+				id={`perform-song-${track.id}`}
+				role="option"
+				aria-selected={chosen}
+				tabIndex={-1}
+				onPointerDown={(e) => outsideButtons(e.target) && onPress()}
+				onDoubleClick={(e) => outsideButtons(e.target) && onLoadHere(track)}
 				className={cn(
-					"flex justify-end gap-1 opacity-0 focus-within:opacity-100 group-hover:opacity-100",
-					chosen && "opacity-100",
+					SONG_GRID,
+					PAGE_SIDES,
+					"group absolute inset-x-0 top-0 cursor-default items-center border-hairline border-b text-sm transition-colors",
+					!chosen && ROW_HOVER,
 				)}
+				style={{ height: ROW, transform: `translateY(${index * ROW}px)` }}
 			>
-				{DECKS.map(({ deck, number, toward: Toward }) => (
-					<button
-						key={deck}
-						type="button"
-						tabIndex={-1}
-						aria-label={`Load to deck ${number}`}
-						data-hint={`Load to deck ${number} (${number})`}
-						onClick={() => onLoad(deck, track)}
-						className={cn(
-							"press-squash flex h-6 items-center gap-0.5 rounded-md bg-foreground/[0.06] px-1.5 font-mono font-semibold text-muted-foreground text-xs tabular-nums outline-none hover:bg-primary hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3",
-							deck === "two" && "flex-row-reverse",
-						)}
-					>
-						<Toward aria-hidden="true" />
-						{number}
-					</button>
-				))}
-			</span>
-		</div>
+				<span className="flex min-w-0 items-center gap-1.5">
+					{decks.map((deck) => (
+						<span
+							key={deck}
+							role="img"
+							aria-label={`On deck ${deck}`}
+							onAnimationEnd={deck === landedOn ? onLandedShown : undefined}
+							className={cn(
+								"grid size-4 shrink-0 place-items-center rounded-sm bg-primary/20 font-semibold text-[0.625rem] text-primary",
+								deck === landedOn &&
+									"fade-in-0 zoom-in-50 animate-in motion-pop motion-reduce:animate-none",
+							)}
+						>
+							{deck}
+						</span>
+					))}
+					<Song.Title />
+				</span>
+				<Song.Artist className="text-sm" />
+				<Song.Bpm className="text-right text-muted-foreground" />
+				<span className="text-right">
+					<Song.Key>
+						<span className="text-muted-foreground">–</span>
+					</Song.Key>
+				</span>
+				<span className={cn(FIGURE, "text-right text-muted-foreground")}>
+					{track.durationMs === null ? "–" : clock(track.durationMs / 1000)}
+				</span>
+				<span
+					className={cn(
+						"flex justify-end gap-1 opacity-0 focus-within:opacity-100 group-hover:opacity-100",
+						chosen && "opacity-100",
+					)}
+				>
+					{DECKS.map(({ deck, number, toward: Toward }) => (
+						<button
+							key={deck}
+							type="button"
+							tabIndex={-1}
+							aria-label={`Load to deck ${number}`}
+							data-hint={`Load to deck ${number} (${number})`}
+							onClick={() => onLoad(deck, track)}
+							className={cn(
+								"press-squash flex h-6 items-center gap-0.5 rounded-md bg-foreground/[0.06] px-1.5 font-mono font-semibold text-muted-foreground text-xs tabular-nums outline-none hover:bg-primary hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3",
+								deck === "two" && "flex-row-reverse",
+							)}
+						>
+							<Toward aria-hidden="true" />
+							{number}
+						</button>
+					))}
+				</span>
+			</div>
+		</Song>
 	);
 }

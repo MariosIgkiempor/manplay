@@ -12,26 +12,14 @@ import {
 	Usb,
 	Users,
 } from "lucide-react";
-import {
-	createContext,
-	type ReactNode,
-	useContext,
-	useEffect,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BrandMark, Wordmark } from "#/components/brand-mark.tsx";
 import { ResizeHandle } from "#/components/resize-handle.tsx";
-import {
-	SidebarEditHistory,
-	SidebarLibraryChanges,
-	SidebarRecentlyDeleted,
-} from "#/components/sidebar-deleted.tsx";
+import { SidebarActivity } from "#/components/sidebar-deleted.tsx";
 import { SidebarGear } from "#/components/sidebar-gear.tsx";
 import { SidebarHighlight } from "#/components/sidebar-highlight.tsx";
-import { RowCount, SectionLabel } from "#/components/sidebar-parts.tsx";
+import { RowCount, Section } from "#/components/sidebar-parts.tsx";
 import { SidebarPlaylists } from "#/components/sidebar-playlists.tsx";
 import {
 	currentRow,
@@ -40,7 +28,7 @@ import {
 	rowActive,
 } from "#/components/sidebar-row.ts";
 import { SidebarSmartPlaylists } from "#/components/sidebar-smart-playlists.tsx";
-import { SidebarSync } from "#/components/sidebar-sync.tsx";
+import { BackupsGroup, ImportGroup, RemoteRow } from "#/components/sidebar-sync.tsx";
 import { SidebarTagTree } from "#/components/sidebar-tag-tree.tsx";
 import { useTutorialShown } from "#/components/tutorial-entries.tsx";
 import {
@@ -129,99 +117,186 @@ function OrganiseGroups() {
 	return order.shown.map((group) => <GroupSlot key={group} group={group} order={order} />);
 }
 
-/** True while the sidebar shows icons only. */
-const CollapsedContext = createContext(false);
+type NavPage =
+	| "/"
+	| "/files"
+	| "/remote"
+	| "/backups"
+	| "/import"
+	| "/usb"
+	| "/metadata"
+	| "/perform"
+	| "/settings"
+	| "/getting-started";
 
-// The right padding matches a list row's trailing slot, so badges line up with the counts.
+// The right padding matches a list row's trailing slot, so counts line up.
 const linkClass =
-	"relative flex items-center gap-2 truncate rounded-md py-1.5 pr-2 pl-5 text-sm text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground";
-const railLinkClass =
-	"relative grid size-9 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground";
+	"relative flex items-center gap-2 truncate rounded-md py-1 pr-2 pl-5 text-sm text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground";
+const iconLinkClass =
+	"relative grid shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground [&_svg]:size-4";
 const activeProps = { className: rowActive } as const;
+const ACTIVE_OPTIONS = { exact: true, includeSearch: false } as const;
 
+/** A page as a row: its icon, its name and how many it holds. */
 function NavLink({
+	to,
 	label,
 	icon,
-	badge,
 	count,
-	...props
 }: {
-	to:
-		| "/"
-		| "/files"
-		| "/remote"
-		| "/backups"
-		| "/import"
-		| "/usb"
-		| "/metadata"
-		| "/perform"
-		| "/settings"
-		| "/getting-started";
+	to: NavPage;
 	label: string;
 	icon: ReactNode;
-	/** A dot or pill at the end of the row (on the icon when collapsed). */
-	badge?: ReactNode;
-	/** How many it holds, at the end of the row like every sidebar count; hidden when collapsed. */
+	/** How many it holds, at the end of the row like every sidebar count. */
 	count?: number | undefined;
 }) {
-	const collapsed = useContext(CollapsedContext);
 	return (
 		<Link
-			{...props}
+			to={to}
 			{...pageRow(label)}
-			data-hint={collapsed ? label : undefined}
-			aria-label={collapsed ? label : undefined}
-			className={collapsed ? railLinkClass : linkClass}
-			activeOptions={{ exact: true, includeSearch: false }}
+			className={linkClass}
+			activeOptions={ACTIVE_OPTIONS}
 			activeProps={activeProps}
 		>
 			<span className="[&_svg]:size-4">{icon}</span>
-			{collapsed ? (
-				badge && (
-					<span
-						className="absolute top-1 right-1 size-2 rounded-full bg-primary"
-						aria-hidden="true"
-					/>
-				)
-			) : (
-				<>
-					{label}
-					{badge}
-					{count !== undefined && count > 0 && <RowCount n={count} />}
-				</>
+			{label}
+			{count !== undefined && count > 0 && <RowCount n={count} />}
+		</Link>
+	);
+}
+
+/** A page as its icon alone: on the folded rail, and beside the logo. */
+function IconLink({
+	to,
+	label,
+	icon,
+	dot = false,
+	className,
+}: {
+	to: NavPage;
+	label: string;
+	icon: ReactNode;
+	/** Something there waits for the user. */
+	dot?: boolean;
+	className: string;
+}) {
+	return (
+		<Link
+			to={to}
+			{...pageRow(label)}
+			data-hint={label}
+			aria-label={label}
+			className={cn(iconLinkClass, className)}
+			activeOptions={ACTIVE_OPTIONS}
+			activeProps={activeProps}
+		>
+			{icon}
+			{dot && (
+				<span
+					className="absolute top-1 right-1 size-2 rounded-full bg-primary"
+					aria-hidden="true"
+				/>
 			)}
 		</Link>
 	);
 }
 
-/** Getting started, until the tutorial is hidden. */
-function TutorialRow() {
+/** Getting started (until the tutorial is hidden) and Settings, as icons. */
+function AppLinks({ className }: { className: string }) {
+	const updateAvailable = useUpdateCheck().data != null;
 	return (
-		useTutorialShown() && (
-			<NavLink to="/getting-started" label="Getting started" icon={<Compass />} />
-		)
+		<>
+			{useTutorialShown() && (
+				<IconLink
+					to="/getting-started"
+					label="Getting started"
+					icon={<Compass />}
+					className={className}
+				/>
+			)}
+			<IconLink
+				to="/settings"
+				label={updateAvailable ? "Settings: an update is ready" : "Settings"}
+				icon={<Settings />}
+				dot={updateAvailable}
+				className={className}
+			/>
+		</>
 	);
 }
 
-/**
- * Folded away, the Remote Library, Backups, Import and USB drives are plain icons; otherwise they
- * live in the Sync and DJ gear sections.
- */
-function RailPlaceLinks() {
+const RAIL_LINK = "size-9";
+
+/** Folded away, the sidebar is a rail of icons: the pages, then the places songs go to and come from. */
+function Rail() {
 	const library = useRemoteLibrary();
 	const state = useRemoteState();
 	const { songs } = useDevice();
 	return (
 		<>
-			<NavLink
-				to="/remote"
-				label={library === null ? "Share a library…" : "Remote Library"}
-				icon={<Users />}
-				badge={library && (state.kind === "syncing" || state.kind === "needsYou")}
-			/>
-			{songs === "folder" && <NavLink to="/backups" label="Backups" icon={<Archive />} />}
-			<NavLink to="/import" label="Import" icon={<Download />} />
-			<NavLink to="/usb" label="USB drives" icon={<Usb />} />
+			<nav className="flex flex-col items-center space-y-0.5">
+				<IconLink to="/" label="Library" icon={<Library />} className={RAIL_LINK} />
+				<IconLink to="/perform" label="Perform" icon={<AudioLines />} className={RAIL_LINK} />
+				<IconLink to="/files" label="Files" icon={<FolderTree />} className={RAIL_LINK} />
+				<IconLink to="/metadata" label="Metadata" icon={<Database />} className={RAIL_LINK} />
+				<IconLink
+					to="/remote"
+					label={library === null ? "Share a library…" : "Remote Library"}
+					icon={<Users />}
+					dot={library !== null && (state.kind === "syncing" || state.kind === "needsYou")}
+					className={RAIL_LINK}
+				/>
+				{songs === "folder" && (
+					<IconLink to="/backups" label="Backups" icon={<Archive />} className={RAIL_LINK} />
+				)}
+				<IconLink to="/import" label="Import" icon={<Download />} className={RAIL_LINK} />
+				<IconLink to="/usb" label="USB drives" icon={<Usb />} className={RAIL_LINK} />
+			</nav>
+			<div className="flex-1" />
+			<nav className="flex w-full flex-col items-center space-y-0.5 border-hairline border-t pt-2">
+				<AppLinks className={RAIL_LINK} />
+			</nav>
+		</>
+	);
+}
+
+/**
+ * Open, the sidebar is the Library and Perform, always in reach, over one list in three sections
+ * that fold: what looks after the library, what songs come in from and go out to, and how they are
+ * sorted.
+ */
+function Sections() {
+	const songCount = useTracks().data?.length;
+	const moveRows = useListMotion();
+	// Perform's highlight walks the lists in Organise, so they show while it is there.
+	const browsing = useBrowsingLists();
+	return (
+		<>
+			<nav className="space-y-0.5">
+				<NavLink to="/" label="Library" icon={<Library />} count={songCount} />
+				<NavLink to="/perform" label="Perform" icon={<AudioLines />} />
+			</nav>
+			<div
+				ref={moveRows}
+				data-sidebar-scroll
+				{...DRAG_SCROLL}
+				className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1"
+			>
+				<Section label="Manage" name="manage" {...LIST_GROUP}>
+					<NavLink to="/files" label="Files" icon={<FolderTree />} />
+					<NavLink to="/metadata" label="Metadata" icon={<Database />} />
+					<RemoteRow />
+					<BackupsGroup />
+				</Section>
+				<Section label="Import & export" name="transfer" {...LIST_GROUP}>
+					<ImportGroup />
+					<SidebarGear />
+				</Section>
+				<Section label="Organise" name="organise" held={browsing} {...LIST_GROUP} {...DROP_HOLD}>
+					<OrganiseGroups />
+					<SidebarActivity />
+				</Section>
+			</div>
 		</>
 	);
 }
@@ -338,8 +413,6 @@ function SidebarToggle({
  * an icon rail with the button in the status bar, by dragging it narrow, or with ⌘\.
  */
 export function Sidebar() {
-	const songCount = useTracks().data?.length;
-	const updateAvailable = useUpdateCheck().data != null;
 	const [width, setWidth] = usePaneWidth({
 		key: "manplay.sidebar-width",
 		initial: INITIAL,
@@ -348,7 +421,6 @@ export function Sidebar() {
 	});
 	const [collapsed, setStoredCollapsed] = useStoredFlag("manplay.sidebar-collapsed");
 	const asideRef = useRef<HTMLElement>(null);
-	const moveRows = useListMotion();
 	const armGlide = useFoldGlide(asideRef);
 	const setCollapsed = (next: boolean) => {
 		armGlide();
@@ -362,89 +434,52 @@ export function Sidebar() {
 	usePressNavigation(asideRef);
 
 	return (
-		<CollapsedContext.Provider value={collapsed}>
-			<aside
-				ref={asideRef}
-				style={collapsed ? undefined : { width }}
-				className={cn(
-					"relative isolate flex shrink-0 flex-col gap-4 bg-canvas py-3",
-					collapsed ? "w-14 items-center px-2" : "px-3",
-				)}
-			>
-				<SidebarHighlight aside={asideRef} />
-				<SidebarToggle collapsed={collapsed} hint={toggleTitle} onToggle={toggle} />
-				<div
-					className={cn("flex items-center pt-1", !collapsed && "pl-2")}
-					data-hint={collapsed ? "dubpl8" : undefined}
-				>
-					{collapsed ? <BrandMark className="h-6" /> : <Wordmark className="text-xl" />}
-				</div>
-				<nav className={cn("space-y-0.5", collapsed && "flex flex-col items-center")}>
-					<NavLink to="/" label="Library" icon={<Library />} count={songCount} />
-					<NavLink to="/files" label="Files" icon={<FolderTree />} />
-					<NavLink to="/metadata" label="Metadata" icon={<Database />} />
-					<NavLink to="/perform" label="Perform" icon={<AudioLines />} />
-					{collapsed && <RailPlaceLinks />}
-				</nav>
-				{collapsed ? (
-					<div className="flex-1" />
-				) : (
-					<div
-						ref={moveRows}
-						data-sidebar-scroll
-						{...DRAG_SCROLL}
-						className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1"
-					>
-						<SidebarSync />
-						<SidebarGear />
-						<section {...LIST_GROUP} {...DROP_HOLD} className="mt-4 space-y-0.5">
-							<SectionLabel>Organise</SectionLabel>
-							<OrganiseGroups />
-							<SidebarLibraryChanges />
-							<SidebarEditHistory />
-							<SidebarRecentlyDeleted />
-						</section>
+		<aside
+			ref={asideRef}
+			style={collapsed ? undefined : { width }}
+			className={cn(
+				"relative isolate flex shrink-0 flex-col gap-3 bg-canvas py-3",
+				collapsed ? "w-14 items-center px-2" : "px-3",
+			)}
+		>
+			<SidebarHighlight aside={asideRef} />
+			<SidebarToggle collapsed={collapsed} hint={toggleTitle} onToggle={toggle} />
+			{collapsed ? (
+				<>
+					<div className="flex items-center pt-1" data-hint="dubpl8">
+						<BrandMark className="h-6" />
 					</div>
-				)}
-				<nav
-					className={cn(
-						"space-y-0.5 border-hairline border-t pt-2",
-						collapsed && "flex w-full flex-col items-center",
-					)}
-				>
-					<TutorialRow />
-					<NavLink
-						to="/settings"
-						label="Settings"
-						icon={<Settings />}
-						badge={
-							updateAvailable && (
-								<span className="ml-auto rounded-full bg-primary px-1.5 text-primary-foreground text-xs">
-									Update
-								</span>
-							)
+					<Rail />
+				</>
+			) : (
+				<>
+					<div className="flex items-center justify-between pt-1 pl-2">
+						<Wordmark className="text-xl" />
+						<nav className="flex items-center gap-0.5">
+							<AppLinks className="size-7" />
+						</nav>
+					</div>
+					<Sections />
+				</>
+			)}
+			{!collapsed && (
+				<ResizeHandle
+					edge="right"
+					width={width}
+					min={MIN}
+					initial={INITIAL}
+					label="Resize sidebar"
+					onWidth={(w) => {
+						if (w < FOLD_AT) {
+							// The handle goes away with the drag still held: put the cursor back.
+							document.body.style.cursor = "";
+							setCollapsed(true);
+						} else {
+							setWidth(w);
 						}
-					/>
-				</nav>
-				{!collapsed && (
-					<ResizeHandle
-						edge="right"
-						width={width}
-						min={MIN}
-						initial={INITIAL}
-						label="Resize sidebar"
-						onWidth={(w) => {
-							if (w < FOLD_AT) {
-								// The handle goes away with the drag still held: put the cursor back.
-								document.body.style.cursor = "";
-								setCollapsed(true);
-							} else {
-								setWidth(w);
-							}
-						}}
-					/>
-				)}
-			</aside>
-		</CollapsedContext.Provider>
+					}}
+				/>
+			)}
+		</aside>
 	);
 }

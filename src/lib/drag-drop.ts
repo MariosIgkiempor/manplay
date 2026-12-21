@@ -97,7 +97,15 @@ export interface QueueDrag {
 	key: string;
 }
 
-export type DragPayload = SongsDrag | SidebarItemDrag | ChipDrag | QueueDrag;
+/** A row of a filter builder, moved to another place among its rows. */
+export interface RuleRowDrag {
+	type: "ruleRow";
+	/** Which builder's rows: a row moves only among its own. */
+	list: string;
+	key: string;
+}
+
+export type DragPayload = SongsDrag | SidebarItemDrag | ChipDrag | QueueDrag | RuleRowDrag;
 
 /** True for what a folded group or tag opens up for when it rests on it: songs, or a tag. */
 export const opensFolds = (payload: DragPayload) =>
@@ -105,7 +113,10 @@ export const opensFolds = (payload: DragPayload) =>
 
 /** True for a sidebar item being moved. */
 export const isSidebarItem = (payload: DragPayload): payload is SidebarItemDrag =>
-	payload.type !== "songs" && payload.type !== "chip" && payload.type !== "queue";
+	payload.type !== "songs" &&
+	payload.type !== "chip" &&
+	payload.type !== "queue" &&
+	payload.type !== "ruleRow";
 
 /** Where on a target a drop would go: beside it in its list, or inside it. */
 export type DropSide = Side | "into";

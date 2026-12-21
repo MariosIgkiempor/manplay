@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Hash, ListMusic, Tag, TextCursorInput } from "lucide-react";
 import { useMemo, useState } from "react";
+import { LibrarySongs, useSongSort } from "#/components/library-songs.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { Cover } from "#/components/page-header.tsx";
 import { PANEL_ART, PanelHeader } from "#/components/panel-header.tsx";
-import { SelectableTrackList } from "#/components/selectable-track-list.tsx";
+import { SongList } from "#/components/song-list.tsx";
 import { SubtagsSwitch } from "#/components/subtags-toggle.tsx";
 import { TagEditor } from "#/components/tag-editor.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
@@ -74,6 +75,7 @@ function PinnedValuePanel({
 		return t?.paths ? { ...t, name: value, kind } : t;
 	}, [matching, value, kind]);
 	const editable = !isTag && target !== null;
+	const sort = useSongSort(matching);
 
 	return (
 		<div className="space-y-3 pb-8">
@@ -111,10 +113,10 @@ function PinnedValuePanel({
 			{tab === "metadata" && editable ? (
 				<TagEditor key={[...pinnedPaths].join("\n")} target={target} embedded />
 			) : (
-				<SelectableTrackList
-					tracks={matching}
-					empty={<EmptyState title="No songs use this yet" />}
-				/>
+				<LibrarySongs songs={sort.sorted} empty={<EmptyState title="No songs use this yet" />}>
+					<SongList.Sort by={sort} />
+					<SongList.Rows />
+				</LibrarySongs>
 			)}
 		</div>
 	);

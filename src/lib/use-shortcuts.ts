@@ -1,10 +1,12 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
-import { keyTakenElsewhere } from "#/lib/keyboard.ts";
+import { useSyncExternalStore } from "react";
+import type { Reach } from "#/lib/key-routing.ts";
+import { reachAllows, useKeyScope } from "#/lib/keys.ts";
 import { isMac } from "#/lib/platform.ts";
 import {
 	actionFor,
 	type Bindings,
 	chordLabel,
+	isPlayerKey,
 	type Overrides,
 	parseOverrides,
 	resolveBindings,
@@ -12,6 +14,7 @@ import {
 	type ShortcutScope,
 	shortcutDef,
 } from "#/lib/shortcuts.ts";
+import { isWaveformShown } from "#/lib/use-waveform-shown.ts";
 
 /** Kept on this computer only: keys suit the keyboard in front of you, not the library. */
 const KEY = "manplay.shortcuts";
@@ -75,36 +78,33 @@ export function useBindings(): Bindings {
 	);
 }
 
-/** Actions whose keys do nothing for now, with how many holders each has. */
-const held = new Map<ShortcutId, number>();
-
 /**
- * Makes the keys of `ids` do nothing until the returned function is called: the player's, while
- * the performance page plays the decks and the player must stay quiet.
+ * Whether a key press is a player key heard now (`isPlayerKey`): the player's always, the grid
+ * editor's while the waveform shows.
  */
-export function holdShortcuts(ids: readonly ShortcutId[]): () => void {
-	for (const id of ids) {
-		held.set(id, (held.get(id) ?? 0) + 1);
+export function isPlayerPress(e: KeyboardEvent): boolean {
+	if (recording) {
+		return false;
 	}
-	return () => {
-		for (const id of ids) {
-			const holders = (held.get(id) ?? 1) - 1;
-			if (holders > 0) {
-				held.set(id, holders);
-			} else {
-				held.delete(id);
-			}
-		}
-	};
+	const app = actionFor(bindings, e, "app");
+	if (app !== null && isPlayerKey(shortcutDef(app.id))) {
+		return true;
+	}
+	return isWaveformShown() && actionFor(bindings, e, "deck") !== null;
 }
 
-/** Which action of `scope` a key press means, with the current keys, or null. */
+/**
+ * Which action of `scope` a key press means, with the current keys, or null. A song list and the
+ * file browser never get a player key, even one chosen for them too: the player has it first.
+ */
 export function shortcutFor(
 	e: KeyboardEvent,
 	scope: ShortcutScope,
-): { id: ShortcutId; alt: boolean } | null {
-	const action = recording ? null : actionFor(bindings, e, scope);
-	return action !== null && held.has(action.id) ? null : action;
+): { id: ShortcutId; fine: boolean } | null {
+	if (recording || ((scope === "list" || scope === "files") && isPlayerPress(e))) {
+		return null;
+	}
+	return actionFor(bindings, e, scope);
 }
 
 /** Whether a key press is `id`'s shortcut. */
@@ -145,38 +145,28 @@ export function useShortcutHint(id: ShortcutId, text: string): string {
 	return `${text}${keyHint(useShortcutLabel(id))}`;
 }
 
-/**
- * Whether an app shortcut's key press should run here. A key taken elsewhere (typing, a dialog, a
- * focused list) is left alone, except the ⌘ keys of an `anywhere` action, which work from a field
- * too, like ⌘K. A bare key of an `anywhere` action (/ for page search) still gives way to a field.
- */
-export function appKeyRunsHere(e: KeyboardEvent, id: ShortcutId): boolean {
-	if (e.defaultPrevented) {
-		return false;
-	}
-	const withMod = e.metaKey || e.ctrlKey;
-	if (withMod && shortcutDef(id).anywhere) {
-		return true;
-	}
-	return !keyTakenElsewhere(e);
+/** Whether a key press is `id`'s shortcut and `reach` lets it run (`key-routing.ts`). */
+export function shortcutRuns(e: KeyboardEvent, id: ShortcutId, reach: Reach): boolean {
+	const def = shortcutDef(id);
+	return isShortcut(e, id, def.scope) && reachAllows(reach, def, e.metaKey || e.ctrlKey);
 }
 
 /**
- * Runs `run` when `id`'s key is pressed anywhere, unless the key is taken there (typing, a dialog,
- * a focused list); see `appKeyRunsHere`.
+ * Runs `run` on `id`'s key, from anywhere the key reaches the app: not while typing (but for the
+ * ⌘ keys of an `anywhere` action, like ⌘K) and not under an open question. A player key comes
+ * before the panes and lists; any other waits until the active pane or a song list left the key
+ * (`key-routing.ts`).
  */
 export function useShortcut(id: ShortcutId, run: () => void) {
-	const latest = useRef(run);
-	latest.current = run;
-	useEffect(() => {
-		const onKey = (e: KeyboardEvent) => {
-			if (!isShortcut(e, id) || !appKeyRunsHere(e, id)) {
-				return;
+	useKeyScope({
+		name: id,
+		layer: isPlayerKey(shortcutDef(id)) ? "player" : "app",
+		onKey: (e, reach) => {
+			if (!shortcutRuns(e, id, reach)) {
+				return false;
 			}
-			e.preventDefault();
-			latest.current();
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [id]);
+			run();
+			return true;
+		},
+	});
 }

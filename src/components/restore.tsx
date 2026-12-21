@@ -1,19 +1,21 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { ArchiveRestore, Check, CircleCheck, RotateCcw, TriangleAlert, Undo2 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { ArchiveRestore, Check, RotateCcw, Undo2 } from "lucide-react";
+import { useId, useState } from "react";
 import { FailureList } from "#/components/failure-list.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
-import { ProgressBar } from "#/components/progress-pill.tsx";
+import { Progress } from "#/components/progress.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
+import { Standing } from "#/components/standing.tsx";
+import { StatusNotice } from "#/components/status-notice.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
+import { Fold, useFold } from "#/components/ui/fold.tsx";
 import { SearchField } from "#/components/ui/search-field.tsx";
 import { Select } from "#/components/ui/select.tsx";
-import { SpinningRecord } from "#/components/vinyl/states.tsx";
 import { useActionState } from "#/lib/action-state.ts";
 import {
 	type Aside,
@@ -29,7 +31,8 @@ import {
 	startRestore,
 	targetShortName,
 } from "#/lib/api.ts";
-import { formatBytes } from "#/lib/format.ts";
+import { dayLabel, formatBytes } from "#/lib/format.ts";
+import { baseName } from "#/lib/fs-path.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import {
@@ -52,17 +55,10 @@ import {
 	countsParts,
 	findAside,
 	type RestorePlacing,
-	type RestoreStanding,
 	restoreStanding,
 } from "#/lib/restore-status.ts";
 import { useScreenState } from "#/lib/screen-memory.ts";
 import { cn } from "#/lib/utils.ts";
-
-const TONE_ICON: Record<RestoreStanding["tone"], { icon: ReactNode; className: string }> = {
-	busy: { icon: <SpinningRecord />, className: "text-muted-foreground" },
-	ok: { icon: <CircleCheck />, className: "text-success" },
-	warning: { icon: <TriangleAlert />, className: "text-warning" },
-};
 
 // ---- a restore that goes on --------------------------------------------------------------------
 
@@ -128,30 +124,21 @@ export function RestoreProgress({ view }: { view: RestoreView }) {
 	if (standing === null) {
 		return null;
 	}
-	const { icon, className } = TONE_ICON[standing.tone];
 	const { state } = view;
 	return (
 		<>
 			<Group title="Restoring your library" titleHidden>
-				<FieldRow
-					label={
-						<span aria-live="polite" className="flex items-center gap-2 [&_svg]:size-4">
-							<span className={cn("flex shrink-0", className)}>{icon}</span>
-							{standing.title}
-						</span>
-					}
-					description={standing.detail}
-					align="center"
-				>
+				<Standing of={standing}>
 					<RestoreButtons state={state} />
-				</FieldRow>
+				</Standing>
 				{state.kind === "downloading" && (
-					<div className={cn(PAGE_SIDES, "space-y-1.5 py-3")}>
-						<ProgressBar done={state.done} total={state.total} className="w-full" />
-						<p className="truncate text-muted-foreground text-xs">
-							{state.current.split("/").at(-1) || "Comparing what is here already"}
-						</p>
-					</div>
+					<Progress
+						of={{ done: state.done, total: state.total, current: baseName(state.current) }}
+						className={cn(PAGE_SIDES, "py-3")}
+					>
+						<Progress.Bar />
+						<Progress.Current>Comparing what is here already</Progress.Current>
+					</Progress>
 				)}
 				{state.kind === "waitingForRestart" && (
 					<SongsRow counts={state.counts} placing="atRestart" />
@@ -334,8 +321,8 @@ function RestoreChoice({
 
 // ---- one song ----------------------------------------------------------------------------------
 
-/** Songs listed at once; the search finds the rest. */
-const ASIDE_SHOWN = 100;
+/** Songs listed at once, and the more each press shows. */
+const ASIDE_FOLD = { first: 100, page: 100 };
 
 const asideKey = (song: Aside) => `${song.folder}/${song.path.join("/")}`;
 
@@ -364,9 +351,7 @@ function AsideRow({ target, song }: { target: SyncTarget; song: Aside }) {
 					<span className="block text-destructive text-xs">{String(restore.error)}</span>
 				)}
 			</span>
-			<span className="shrink-0 text-muted-foreground text-xs">
-				{copyLabel(song.at).split(",")[0]}
-			</span>
+			<span className="shrink-0 text-muted-foreground text-xs">{dayLabel(song.at)}</span>
 			{result === null ? (
 				<Button
 					size="sm"
@@ -388,6 +373,24 @@ function AsideRow({ target, song }: { target: SyncTarget; song: Aside }) {
 				</span>
 			)}
 		</li>
+	);
+}
+
+function AsideList({ target, songs }: { target: SyncTarget; songs: readonly Aside[] }) {
+	const fold = useFold(songs, ASIDE_FOLD);
+	return (
+		<>
+			<ul className="divide-y divide-hairline">
+				{fold.items.map((song) => (
+					<AsideRow key={asideKey(song)} target={target} song={song} />
+				))}
+			</ul>
+			{fold.hidden > 0 && (
+				<div className={cn(PAGE_SIDES, "py-1.5")}>
+					<Fold.More fold={fold} />
+				</div>
+			)}
+		</>
 	);
 }
 
@@ -417,16 +420,7 @@ function AsideSongs({ target }: { target: SyncTarget }) {
 							/>
 						}
 					>
-						<ul className="divide-y divide-hairline">
-							{found.slice(0, ASIDE_SHOWN).map((song) => (
-								<AsideRow key={asideKey(song)} target={target} song={song} />
-							))}
-						</ul>
-						{found.length > ASIDE_SHOWN && (
-							<p className={cn(PAGE_SIDES, "py-2.5 text-muted-foreground text-xs")}>
-								{(found.length - ASIDE_SHOWN).toLocaleString()} more. Search to find them.
-							</p>
-						)}
+						<AsideList target={target} songs={found} />
 					</Group>
 				);
 			}}
@@ -590,19 +584,14 @@ export function RestoreIndicator({ onClick }: { onClick: (targetId: number) => v
 	if (state.kind !== "waitingForRestart" && state.kind !== "failed") {
 		return null;
 	}
+	const failed = state.kind === "failed";
 	return (
-		<button
-			type="button"
+		<StatusNotice
+			tone={failed ? "warning" : "primary"}
+			icon={<ArchiveRestore />}
 			onClick={() => onClick(restore.targetId)}
-			className={cn(
-				"flex items-center gap-1.5 rounded-md px-1.5 py-0.5",
-				state.kind === "failed"
-					? "text-warning hover:bg-warning/15"
-					: "text-primary hover:bg-primary/15",
-			)}
 		>
-			<ArchiveRestore className="size-3.5" />
-			{state.kind === "failed" ? "Restoring stopped" : "Restart to finish restoring"}
-		</button>
+			{failed ? "Restoring stopped" : "Restart to finish restoring"}
+		</StatusNotice>
 	);
 }

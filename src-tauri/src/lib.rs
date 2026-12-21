@@ -10165,10 +10165,7 @@ mod tests {
             &smart::SmartPlaylist {
                 id: 0,
                 name: "Deep cuts".to_owned(),
-                rules: smart::Rules {
-                    all_tags: vec!["Genre/House/Deep".to_owned()],
-                    ..smart::Rules::default()
-                },
+                rules: smart::Rules::tagged(smart::Of::All, &["Genre/House/Deep"]),
             },
         )
         .expect("smart");
@@ -10177,10 +10174,7 @@ mod tests {
             &smart::SmartPlaylist {
                 id: 0,
                 name: "Matches nothing".to_owned(),
-                rules: smart::Rules {
-                    all_tags: vec!["Unused".to_owned()],
-                    ..smart::Rules::default()
-                },
+                rules: smart::Rules::tagged(smart::Of::All, &["Unused"]),
             },
         )
         .expect("smart");

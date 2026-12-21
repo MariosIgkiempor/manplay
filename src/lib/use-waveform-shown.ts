@@ -26,6 +26,11 @@ export function setWaveformShown(next: boolean) {
 	}
 }
 
+/** Whether the big waveform above the player bar is shown now, for a key press. */
+export function isWaveformShown(): boolean {
+	return shown;
+}
+
 /**
  * Whether the big waveform above the player bar is shown; remembered on this computer. Shared, so
  * "Edit grid & cues…" can open it from a menu.

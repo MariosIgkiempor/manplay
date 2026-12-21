@@ -357,6 +357,14 @@ input[type="range"].slider {
 	font-size: var(--text-xs);
 }
 :is(
+		[data-slot="button-group"][data-size="xs"] > [data-slot="button"],
+		[data-slot="button-group"][data-size="xs"] > :not(aside) > [data-slot="button"]
+	) {
+	height: 1.5rem;
+	padding-inline: 0.4375rem;
+	font-size: var(--text-xs);
+}
+:is(
 		[data-slot="button-group"] > [data-slot="button"],
 		[data-slot="button-group"] > :not(aside) > [data-slot="button"]
 	):not([data-variant="default"]) {

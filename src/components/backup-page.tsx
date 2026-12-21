@@ -1,29 +1,24 @@
 import { Navigate, useNavigate } from "@tanstack/react-router";
-import { Archive, ArchiveRestore, FolderOpen, FolderX, Settings2, Trash2 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Archive, ArchiveRestore, FolderOpen, FolderX, Trash2 } from "lucide-react";
+import { useState } from "react";
 import { BackupPanel } from "#/components/backup-view.tsx";
 import { ChooseRole } from "#/components/choose-role.tsx";
-import { DestinationHeader } from "#/components/destination-header.tsx";
 import { HeaderMenu } from "#/components/header-menu.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { JellyfinSection } from "#/components/jellyfin-section.tsx";
 import { JoinLibraryDialog } from "#/components/join-library.tsx";
 import { Loaded } from "#/components/loaded.tsx";
-import { ErrorLine } from "#/components/page.tsx";
-import { PlaceGone } from "#/components/place-page.tsx";
+import { PageErrors } from "#/components/mutation-errors.tsx";
+import { PlaceGone, PlacePage } from "#/components/place-page.tsx";
 import { FolderSettings, RemoveRow, SyncedFigure } from "#/components/place-settings.tsx";
 import { useRemoveDestination } from "#/components/remove-destination.tsx";
 import { RestoreFromBackup } from "#/components/restore.tsx";
-import { Group, Screen } from "#/components/screen.tsx";
-import { Segmented } from "#/components/view-toggle.tsx";
+import { Group } from "#/components/screen.tsx";
 import { type SyncTarget, targetShortName } from "#/lib/api.ts";
 import { backupRecord } from "#/lib/backup-status.ts";
 import { syncEntries } from "#/lib/history.ts";
-import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useBackup, useRestore, useSyncHistory, useSyncTargets, useTracks } from "#/lib/queries.ts";
-import { cn } from "#/lib/utils.ts";
-
-type Tab = "backup" | "restore" | "settings";
+import { usePlaceTab } from "#/lib/use-place-tab.ts";
 
 /** The runs that went to one Backup, under how it stands. */
 function RunHistory({ target }: { target: SyncTarget }) {
@@ -35,8 +30,9 @@ function RunHistory({ target }: { target: SyncTarget }) {
 					<HistoryList
 						entries={syncEntries(runs.filter((r) => r.targetId === target.id))}
 						empty="Nothing backed up yet"
-						titled={false}
-					/>
+					>
+						<HistoryList.Figures />
+					</HistoryList>
 				)}
 			</Loaded>
 		</Group>
@@ -63,97 +59,34 @@ function HeldFigure({ target }: { target: SyncTarget }) {
 	return librarySize !== undefined && <SyncedFigure synced={held} total={librarySize} />;
 }
 
-const TABS = [
-	{ value: "backup", label: "Backup", icon: <Archive /> },
-	{ value: "restore", label: "Restore", icon: <ArchiveRestore /> },
-	{ value: "settings", label: "Settings", icon: <Settings2 /> },
-] as const satisfies readonly { value: Tab; label: string; icon: ReactNode }[];
-
-function BackupHeader({
+/** Its menu: the files there, and removing it from dubpl8. */
+function BackupMenu({
 	target,
-	tab,
-	onTab,
 	removal,
 }: {
 	target: SyncTarget;
-	tab: Tab;
-	onTab: (tab: Tab) => void;
 	removal: ReturnType<typeof useRemoveDestination>;
 }) {
 	const navigate = useNavigate();
-	const isBackup = target.role === "backup";
-	const status = useBackup(target.id).data?.status;
 	return (
-		<DestinationHeader
-			section="backups"
-			place={`target:${target.id}`}
-			record={isBackup && status ? backupRecord([status]) : "cut"}
-			brand={target.service.kind === "r2" ? "cloudflare" : "tailscale"}
-			title={targetShortName(target)}
-			titleHint={`${target.machine}: ${target.path.join(" / ") || "Bucket root"}`}
-			actions={
-				<HeaderMenu
-					size="sm"
-					entries={[
-						{
-							label: "Browse files",
-							icon: <FolderOpen />,
-							onSelect: () => void navigate({ to: "/files", search: { target: target.id } }),
-						},
-						"separator",
-						{
-							label: isBackup ? "Remove Backup…" : "Remove…",
-							icon: <Trash2 />,
-							destructive: true,
-							disabled: removal.busy,
-							onSelect: () => removal.ask(target),
-						},
-					]}
-				/>
-			}
-			meta={isBackup && <HeldFigure target={target} />}
-			tabs={
-				isBackup && (
-					<Segmented ruled={false} value={tab} onChange={onTab} label="Backup view" items={TABS} />
-				)
-			}
+		<HeaderMenu
+			size="sm"
+			entries={[
+				{
+					label: "Browse files",
+					icon: <FolderOpen />,
+					onSelect: () => void navigate({ to: "/files", search: { target: target.id } }),
+				},
+				"separator",
+				{
+					label: target.role === "backup" ? "Remove Backup…" : "Remove…",
+					icon: <Trash2 />,
+					destructive: true,
+					disabled: removal.busy,
+					onSelect: () => removal.ask(target),
+				},
+			]}
 		/>
-	);
-}
-
-/** What the open tab of a Backup shows. */
-function BackupTab({
-	target,
-	tab,
-	onTab,
-	removal,
-}: {
-	target: SyncTarget;
-	tab: Tab;
-	onTab: (tab: Tab) => void;
-	removal: ReturnType<typeof useRemoveDestination>;
-}) {
-	if (tab === "backup") {
-		return (
-			<BackupPanel target={target} onSettings={() => onTab("settings")}>
-				<RunHistory target={target} />
-			</BackupPanel>
-		);
-	}
-	if (tab === "restore") {
-		return <RestoreFromBackup target={target} />;
-	}
-	return (
-		<>
-			<FolderSettings target={target}>
-				<RemoveRow
-					target={target}
-					onRemove={() => removal.remove(target)}
-					busy={removal.busy || removal.removing}
-				/>
-			</FolderSettings>
-			<JellyfinSection targetId={target.id} />
-		</>
 	);
 }
 
@@ -163,10 +96,11 @@ function BackupTab({
  */
 export function BackupPage({ id, onRemoved }: { id: number; onRemoved: () => void }) {
 	const targets = useSyncTargets();
-	const [tab, setTab] = useState<Tab>("backup");
+	const [tab, setTab] = usePlaceTab(["backup", "restore", "settings"]);
 	const [sharing, setSharing] = useState<SyncTarget | null>(null);
 	const removal = useRemoveDestination(onRemoved);
 	const target = targets.data?.find((t) => t.id === id);
+	const status = useBackup(id).data?.status;
 	if (!target) {
 		return (
 			<PlaceGone
@@ -182,14 +116,44 @@ export function BackupPage({ id, onRemoved }: { id: number; onRemoved: () => voi
 	if (target.role === "remoteLibrary" && sharing === null) {
 		return <Navigate to="/remote" replace />;
 	}
+	const isBackup = target.role === "backup";
 	return (
-		<Screen header={<BackupHeader target={target} tab={tab} onTab={setTab} removal={removal} />}>
+		<PlacePage label="Backup view" tab={tab} onTab={setTab}>
+			<PlacePage.Header
+				place={{
+					section: "backups",
+					key: `target:${target.id}`,
+					brand: target.service.kind === "r2" ? "cloudflare" : "tailscale",
+				}}
+				record={isBackup && status ? backupRecord([status]) : "cut"}
+				title={targetShortName(target)}
+				titleHint={`${target.machine}: ${target.path.join(" / ") || "Bucket root"}`}
+				actions={<BackupMenu target={target} removal={removal} />}
+				meta={isBackup && <HeldFigure target={target} />}
+			/>
 			{/* A failed action is said at the top of the page, above what it was done to. */}
-			{removal.error && (
-				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(removal.error)}</ErrorLine>
-			)}
-			{target.role === "backup" ? (
-				<BackupTab target={target} tab={tab} onTab={setTab} removal={removal} />
+			<PageErrors of={[removal.error]} />
+			{isBackup ? (
+				<>
+					<PlacePage.Tab name="backup" label="Backup" icon={<Archive />}>
+						<BackupPanel target={target} onSettings={() => setTab("settings")}>
+							<RunHistory target={target} />
+						</BackupPanel>
+					</PlacePage.Tab>
+					<PlacePage.Tab name="restore" label="Restore" icon={<ArchiveRestore />}>
+						<RestoreFromBackup target={target} />
+					</PlacePage.Tab>
+					<PlacePage.Settings>
+						<FolderSettings target={target}>
+							<RemoveRow
+								target={target}
+								onRemove={() => removal.remove(target)}
+								busy={removal.busy || removal.removing}
+							/>
+						</FolderSettings>
+						<JellyfinSection targetId={target.id} />
+					</PlacePage.Settings>
+				</>
 			) : (
 				<Undecided target={target} onShare={() => setSharing(target)} />
 			)}
@@ -200,6 +164,6 @@ export function BackupPage({ id, onRemoved }: { id: number; onRemoved: () => voi
 				/>
 			)}
 			{removal.dialog}
-		</Screen>
+		</PlacePage>
 	);
 }

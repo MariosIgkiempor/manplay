@@ -3,20 +3,21 @@ import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
+import {
+	HeaderSongSort,
+	LibrarySongs,
+	useChooseSongsEntry,
+	useSongSort,
+} from "#/components/library-songs.tsx";
 import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { CollectionHeader } from "#/components/page-header.tsx";
 import { usePhoneSmartMenu } from "#/components/phone/phone-playlists.tsx";
 import { PhoneRules } from "#/components/phone/phone-rules.tsx";
 import { Group, Screen } from "#/components/screen.tsx";
-import {
-	HeaderSongSort,
-	SelectableTrackList,
-	useChooseSongsEntry,
-	useSongSort,
-} from "#/components/selectable-track-list.tsx";
 import { usePageSharing } from "#/components/sharing-control.tsx";
 import { SmartRulesEditor } from "#/components/smart-playlists.tsx";
+import { SongList } from "#/components/song-list.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { useLeavePage } from "#/context/phone-nav.ts";
 import { useSayFailed } from "#/context/undo-context.ts";
@@ -123,14 +124,11 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 					<Loaded queries={[tracks, preview]} what="its songs" placeholder={<SongsPlaceholder />}>
 						{() =>
 							songs.length === 0 ? (
-								<EmptyState kind="search" title="No song matches every rule" />
+								<EmptyState kind="search" title="No song matches the rules" />
 							) : (
-								<SelectableTrackList
-									tracks={songs}
-									sort={sort.sort}
-									onSortChange={sort.setSort}
-									hideSortMenu
-								/>
+								<LibrarySongs songs={sort.sorted}>
+									<SongList.Rows />
+								</LibrarySongs>
 							)
 						}
 					</Loaded>

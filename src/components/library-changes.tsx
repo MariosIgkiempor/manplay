@@ -7,27 +7,28 @@ import {
 	FileAudio,
 	FolderInput,
 	Image,
-	ListMusic,
 	Settings2,
-	Sparkles,
-	Tag,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
+import { Change } from "#/components/change.tsx";
 import { HeldRemovals } from "#/components/held-removals.tsx";
-import { LibraryHistoryList } from "#/components/library-history-list.tsx";
+import { ITEM_ICON } from "#/components/item-icon.tsx";
+import { EditBlocks, EditLog } from "#/components/library-history-list.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { Group } from "#/components/screen.tsx";
-import { Button } from "#/components/ui/button.tsx";
+import { Timeline } from "#/components/timeline.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
+import { Fold, useFold } from "#/components/ui/fold.tsx";
+import { Device, When } from "#/components/when.tsx";
 import type { DeleteHold, FileRemoval, LibraryChange, LibraryChangeBatch } from "#/lib/api.ts";
-import { timeAgo } from "#/lib/format.ts";
-import { changedBy, changeFacts, changeTitle } from "#/lib/library-changes.ts";
+import { changedBy, changeFacts, changeOp, changeTitle } from "#/lib/library-changes.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import {
 	useDecideDeletes,
+	useEditHistory,
 	useFileRemovals,
 	useLibraryChanges,
 	useLibrarySyncStatus,
@@ -37,9 +38,7 @@ import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 const ICON: Record<LibraryChange["kind"], ReactNode> = {
-	tag: <Tag />,
-	playlist: <ListMusic />,
-	smart_playlist: <Sparkles />,
+	...ITEM_ICON,
 	analysis: <AudioWaveform />,
 	cues: <Drum />,
 	tag_custom: <Database />,
@@ -51,85 +50,92 @@ const ICON: Record<LibraryChange["kind"], ReactNode> = {
 	ignored_paths: <EyeOff />,
 };
 
-/** How many changes of a sync are listed before the rest becomes a count. */
+/** How many changes of a sync are listed before "Show N more". */
 const CHANGES_SHOWN = 5;
 
 function ChangeLine({ change }: { change: LibraryChange }) {
 	const facts = changeFacts(change);
 	return (
-		<li className="flex items-baseline gap-2 text-sm">
-			<span className="translate-y-0.5 text-muted-foreground [&_svg]:size-3.5">
-				{ICON[change.kind]}
-			</span>
-			<span className="min-w-0 truncate">{changeTitle(change)}</span>
-			{facts.length > 0 && (
-				<span className="shrink-0 text-muted-foreground text-xs">{facts.join(" · ")}</span>
-			)}
+		<li>
+			<Change.Line op={changeOp(change)}>
+				<span className="flex min-w-0 items-baseline gap-2">
+					<span className="translate-y-0.5 text-muted-foreground [&_svg]:size-3.5">
+						{ICON[change.kind]}
+					</span>
+					<span className="min-w-0 truncate">{changeTitle(change)}</span>
+					{facts.length > 0 && (
+						<span className="shrink-0 text-muted-foreground text-xs">{facts.join(" · ")}</span>
+					)}
+				</span>
+			</Change.Line>
 		</li>
+	);
+}
+
+/** Every edit one sync brought, by song and tag, as the History page shows them. */
+function SyncEdits({ batch }: { batch: number }) {
+	const history = useEditHistory({ batch });
+	// One sync is one moment from one device, which the sync's own row already names.
+	return (
+		<div className="fold-in space-y-2">
+			<EditLog history={history} empty="These edits are no longer kept">
+				{(entries) => <EditBlocks entries={entries} />}
+			</EditLog>
+		</div>
 	);
 }
 
 /** One sync's changes: who made them and when, what they did, and a way to take them back. */
 function BatchRow({ batch }: { batch: LibraryChangeBatch }) {
 	const undo = useUndoLibraryChanges();
-	const [detailed, setDetailed] = useState(false);
-	const shown = batch.changes.slice(0, CHANGES_SHOWN);
-	const more = batch.changes.length - shown.length;
+	const changes = useFold(batch.changes, { first: CHANGES_SHOWN });
 	const left = undo.data?.skipped ?? 0;
 	return (
-		<div className={cn(PAGE_SIDES, "space-y-2 py-3")}>
-			<div className="flex items-center gap-2">
-				<div className="min-w-0 flex-1 truncate text-sm">
-					<span className="font-medium">{changedBy(batch.by)}</span>{" "}
-					<span className="text-muted-foreground text-xs">{timeAgo(batch.at)}</span>
-				</div>
-				{batch.undone ? (
-					<span className="text-muted-foreground text-xs">Undone</span>
-				) : (
-					<ConfirmButton
-						size="xs"
-						variant="outline"
-						disabled={undo.isPending}
-						confirmLabel="Undo for everyone"
-						consequence="Puts back what these changes replaced, on every device. Later edits, renames and merges stay."
-						onConfirm={() => undo.mutate(batch.id)}
-					>
-						Undo
-					</ConfirmButton>
+		<Timeline.Expand>
+			<div className={cn(PAGE_SIDES, "space-y-2 py-3")}>
+				<Timeline.Moment
+					action={
+						batch.undone ? (
+							<span className="text-muted-foreground text-xs">Undone</span>
+						) : (
+							<ConfirmButton
+								size="xs"
+								variant="outline"
+								disabled={undo.isPending}
+								confirmLabel="Undo for everyone"
+								consequence="Puts back what these changes replaced, on every device. Later edits, renames and merges stay."
+								onConfirm={() => undo.mutate(batch.id)}
+							>
+								Undo
+							</ConfirmButton>
+						)
+					}
+				>
+					<Device name={changedBy(batch.by)} here={false} /> <When at={batch.at} />
+				</Timeline.Moment>
+				<ul className={cn("space-y-1", batch.undone && "opacity-50")}>
+					{changes.items.map((change) => (
+						<ChangeLine key={`${change.kind}/${change.name}`} change={change} />
+					))}
+					{changes.hidden > 0 && (
+						<li>
+							<Fold.More fold={changes} />
+						</li>
+					)}
+				</ul>
+				<Timeline.Toggle show="Show every edit" hide="Hide the edits" />
+				<Timeline.Opened>
+					<SyncEdits batch={batch.id} />
+				</Timeline.Opened>
+				{left > 0 && (
+					<p className="text-muted-foreground text-xs">
+						{left === 1 ? "1 change was" : `${left.toLocaleString()} changes were`} left as they
+						are.
+					</p>
 				)}
+				{undo.isError && <ErrorLine>{String(undo.error)}</ErrorLine>}
 			</div>
-			<ul className={cn("space-y-1", batch.undone && "opacity-50")}>
-				{shown.map((change) => (
-					<ChangeLine key={`${change.kind}/${change.name}`} change={change} />
-				))}
-				{more > 0 && (
-					<li className="text-muted-foreground text-xs">and {more.toLocaleString()} more</li>
-				)}
-			</ul>
-			<Button
-				variant="ghost"
-				size="xs"
-				aria-expanded={detailed}
-				onClick={() => setDetailed(!detailed)}
-			>
-				{detailed ? "Hide the edits" : "Show every edit"}
-			</Button>
-			{detailed && (
-				<div className="fold-in">
-					<LibraryHistoryList
-						filter={{ batch: batch.id }}
-						layout="sync"
-						empty="These edits are no longer kept"
-					/>
-				</div>
-			)}
-			{left > 0 && (
-				<p className="text-muted-foreground text-xs">
-					{left === 1 ? "1 change was" : `${left.toLocaleString()} changes were`} left as they are.
-				</p>
-			)}
-			{undo.isError && <ErrorLine>{String(undo.error)}</ErrorLine>}
-		</div>
+		</Timeline.Expand>
 	);
 }
 
@@ -144,7 +150,7 @@ function HeldDeletions({ hold }: { hold: DeleteHold }) {
 					{changedBy(hold.by)} deleted {hold.count.toLocaleString()} tags and playlists
 				</p>
 				<p className="text-muted-foreground text-xs">
-					Held {timeAgo(hold.at)}. Nothing else arrives until you choose.
+					Held <When at={hold.at} />. Nothing else arrives until you choose.
 				</p>
 			</div>
 			<Facts label={`Would be deleted here: ${hold.names.join(", ")}`}>

@@ -50,6 +50,7 @@ import type { IssueIndex } from "#/lib/audit.ts";
 import { findText } from "#/lib/compare-text.ts";
 import { LIBRARY } from "#/lib/drag-session.ts";
 import { isAudioName, joinPath, parentPath, relSegments } from "#/lib/fs-path.ts";
+import { isTyping } from "#/lib/keyboard.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { SCREEN_WELL } from "#/lib/page-layout.ts";
 import { FILE_MANAGER, keyLabel, TRASH } from "#/lib/platform.ts";
@@ -93,6 +94,8 @@ function useReportTarget(row: TreeRow | undefined, report: PaneProps["onSelectTa
 
 /** Pixels of indent per tree level. */
 export const INDENT = 16;
+/** A row's start inside its 4px margin: 16px from the well's edge, the Files page's sides. */
+const ROW_START = 12;
 
 export function size(n: number): string {
 	if (n < 1024) {
@@ -113,7 +116,7 @@ function focusUnlessTyping(ev: MouseEvent<HTMLElement>) {
 	const target = ev.target as HTMLElement;
 	const inside = ev.currentTarget.contains(target);
 	// The location bar focuses its own filter field on a click; taking focus back would undo it.
-	if (inside && !(target instanceof HTMLInputElement) && !target.closest("[data-location-bar]")) {
+	if (inside && !isTyping(target) && !target.closest("[data-location-bar]")) {
 		ev.currentTarget.focus();
 	}
 }
@@ -172,8 +175,10 @@ interface PaneProps {
 	/** How both panes order their rows. */
 	sort: FileSort;
 	onSort: (sort: FileSort) => void;
-	/** Opens the keyboard shortcut sheet (`?`). */
+	/** Opens or closes the keyboard shortcut sheet (`?`). */
 	onShowShortcuts: () => void;
+	/** The shortcut sheet is open: Escape closes it first. */
+	shortcutsShown: boolean;
 }
 
 export function FilePane({
@@ -201,6 +206,7 @@ export function FilePane({
 	sort,
 	onSort,
 	onShowShortcuts,
+	shortcutsShown,
 }: PaneProps) {
 	const {
 		listing,
@@ -370,9 +376,16 @@ export function FilePane({
 			open: () => onlySelected && enter(onlySelected),
 			up: () => !atRoot && onNavigate(parentPath(path)),
 			all: () => setSel({ selected: new Set(visible), anchor: null }),
-			// Escape drops the selection first, then the filter.
-			clear: () => (selected.size > 0 ? setSel(EMPTY_SELECTION) : setQuery("")),
-			play: () => onlySelected && play(onlySelected),
+			// Escape closes the shortcut sheet first, then drops the selection, then the filter.
+			clear: () => {
+				if (shortcutsShown) {
+					onShowShortcuts();
+				} else if (selected.size > 0) {
+					setSel(EMPTY_SELECTION);
+				} else {
+					setQuery("");
+				}
+			},
 			help: onShowShortcuts,
 			newFolder: () => actions.newFolder(keyboardDest),
 			cut: () => actions.cut(pathsOf()),
@@ -501,7 +514,7 @@ export function FilePane({
 				focusUnlessTyping(ev);
 			}}
 		>
-			<div className="flex items-center gap-1 px-3 py-2 @3xl/pane:px-4">
+			<div className="flex items-center gap-1 px-4 py-2">
 				<Button
 					variant="ghost"
 					size="icon-sm"
@@ -679,7 +692,7 @@ export function PaneFooter({
 	const picked =
 		selected > 0 ? ` · ${selected} selected${bytes > 0 ? ` (${size(bytes)})` : ""}` : "";
 	return (
-		<div className="flex items-center gap-2 border-t px-3 py-1 text-muted-foreground text-xs tabular-nums">
+		<div className="flex items-center gap-2 border-t px-4 py-1 text-muted-foreground text-xs tabular-nums">
 			<span className="min-w-0 flex-1 truncate">
 				{items}
 				{picked}
@@ -814,7 +827,7 @@ const SORT_COLUMNS: { key: FileSortKey; label: string; className: string; desc: 
 /** Column names that sort when clicked; clicking the sorted one flips it. */
 export function ColumnHeader({ sort, onSort }: { sort: FileSort; onSort: (s: FileSort) => void }) {
 	return (
-		<div className="flex h-7 items-center gap-2 border-b pr-3 pl-18 text-muted-foreground text-xs">
+		<div className="flex h-7 items-center gap-2 border-b pr-4 pl-18 text-muted-foreground text-xs">
 			{SORT_COLUMNS.map((c) => {
 				const on = sort.key === c.key;
 				const Arrow = sort.desc ? ArrowDown : ArrowUp;
@@ -894,8 +907,8 @@ function PaneEmpty({
 export function Banners({ error, listError }: { error: string | null; listError: string | null }) {
 	return (
 		<>
-			{error && <ErrorLine className="border-b bg-destructive/10 px-3 py-1.5">{error}</ErrorLine>}
-			{listError && <ErrorLine className="px-3 py-2">{listError}</ErrorLine>}
+			{error && <ErrorLine className="border-b bg-destructive/10 px-4 py-1.5">{error}</ErrorLine>}
+			{listError && <ErrorLine className="px-4 py-2">{listError}</ErrorLine>}
 		</>
 	);
 }
@@ -1048,7 +1061,6 @@ type KeyAction =
 	| "prevIssue"
 	| "issues"
 	| "fix"
-	| "play"
 	| "help"
 	| null;
 
@@ -1067,7 +1079,6 @@ const FILE_ACTIONS: Record<FileShortcutId, Exclude<KeyAction, null>> = {
 	fileMatchNext: "searchNext",
 	fileMatchPrev: "searchPrev",
 	fileClear: "clear",
-	filePlay: "play",
 	fileNewFolder: "newFolder",
 	fileRename: "rename",
 	fileCut: "cut",
@@ -1084,8 +1095,7 @@ const FILE_ACTIONS: Record<FileShortcutId, Exclude<KeyAction, null>> = {
 };
 
 function keyAction(ev: KeyboardEvent, editing: boolean): KeyAction {
-	const t = ev.target;
-	if (editing || t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) {
+	if (editing || isTyping(ev.target)) {
 		return null;
 	}
 	const found = shortcutFor(ev.nativeEvent, "files");
@@ -1187,7 +1197,7 @@ function buildMenu(
 		items.push({
 			label: "Play",
 			icon: Play,
-			...withKey(keyOf("filePlay")),
+			...withKey(keyOf("fileOpen")),
 			run: () => a.play(entry),
 		});
 	}
@@ -1522,9 +1532,9 @@ function EntryRow({
 				onDragOver={entry.isDir ? onDragOver : undefined}
 				onDragLeave={onDragLeave}
 				onDrop={entry.isDir ? onDrop : undefined}
-				style={{ paddingLeft: `${12 + depth * INDENT}px` }}
+				style={{ paddingLeft: `${ROW_START + depth * INDENT}px` }}
 				className={cn(
-					"group/row mx-1 flex cursor-default select-none items-center gap-2 rounded-md py-1 pr-2 text-sm",
+					"group/row mx-1 flex cursor-default select-none items-center gap-2 rounded-md py-1 pr-3 text-sm",
 					rowTone({ selected, active, dropping, faded: dimmed === true || carried }),
 				)}
 			>
@@ -1647,7 +1657,7 @@ function NameRow({
 
 	return (
 		<form
-			style={{ paddingLeft: `${8 + depth * INDENT}px` }}
+			style={{ paddingLeft: `${ROW_START - 4 + depth * INDENT}px` }}
 			className="flex items-center gap-2 py-0.5 pr-2"
 			onSubmit={(ev) => {
 				ev.preventDefault();
