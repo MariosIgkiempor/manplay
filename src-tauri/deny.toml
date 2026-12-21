@@ -12,16 +12,9 @@ targets = [
 ]
 
 [advisories]
-# Known problems not fixed yet, because the fix is a newer version of the crate and that can change
-# what the app does. Update the crate, then delete its line: a line that matches nothing warns.
-ignore = [
-    { id = "RUSTSEC-2026-0650", reason = "serde_json: hostile JSON can crash the app, which reads JSON from the network and from shared folders. Fixed in 1.0.157" },
-    { id = "RUSTSEC-2026-0502", reason = "sqlcipher-src: a crafted database and -wal on a USB drive can make SQLite return stale memory. Fixed in 420.0.0, which needs rusqlite 0.42" },
-    { id = "RUSTSEC-2026-0592", reason = "url: Url::origin() overflows the stack on nested blob: URLs. Nothing here calls it. Fixed in 2.5.9" },
-    { id = "RUSTSEC-2026-0594", reason = "cookie: private cookies in a process that forks. Private cookies are not compiled in. Fixed in 0.18.3" },
-    { id = "RUSTSEC-2026-0649", reason = "serde_json: RawValue read out of a Map is not checked. Nothing here does that. Fixed in 1.0.157" },
-    { id = "RUSTSEC-2026-0659", reason = "serde_json: maps with bool keys. There are none here. Fixed in 1.0.156" },
-]
+# None are let through. If one cannot be fixed yet, name it here with the reason and the version
+# that fixes it: `ignore = [{ id = "RUSTSEC-…", reason = "…" }]`.
+ignore = []
 
 [licenses]
 # Only what the crates in use need. A new licence fails the check, so that someone reads it first.
