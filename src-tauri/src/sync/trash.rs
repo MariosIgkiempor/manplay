@@ -4,7 +4,7 @@
 //! `.manplay/trash/<day>/<removal>/<the path it had>` there ([`TrashPlace`]), never deleted, and
 //! the shared library's log says where it went, so any device can put it back. Every other device
 //! then moves its own copy to its system Trash. A file leaves the Remote Library's trash after
-//! 30 days ([`prune`]), which is the one thing here that cannot be undone.
+//! 30 days ([`prune()`]), which is the one thing here that cannot be undone.
 //!
 //! A stop of the app at any point leaves nothing lost and nothing half done for good. A file that
 //! was moved without the log hearing of it is found again by the name of its removal; songs on

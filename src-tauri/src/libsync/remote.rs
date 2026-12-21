@@ -189,7 +189,7 @@ pub async fn run<S: ChunkStore>(db: &Mutex<Connection>, store: &S) -> RunSummary
     run_at(db, store, clock::now_ms()).await
 }
 
-/// [`run`] at a given time (UTC ms), which decides whether this device was away so long that it
+/// `run` at a given time (UTC ms), which decides whether this device was away so long that it
 /// must start over from the snapshot.
 pub async fn run_at<S: ChunkStore>(db: &Mutex<Connection>, store: &S, now_ms: i64) -> RunSummary {
     let mut summary = RunSummary::default();

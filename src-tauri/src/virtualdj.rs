@@ -632,7 +632,7 @@ pub fn held(mount: &Path) -> Option<Result<(usize, usize), String>> {
     Some(database_songs(&text).map(|songs| (songs.len(), lists)))
 }
 
-/// What [`write`] did.
+/// What [`write()`] did.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Written {
     pub lists: usize,

@@ -92,7 +92,7 @@ struct Described {
 /// Makes the library's streamed songs what the shared library says, in `root`, the library
 /// folder. Outside a shared library kept on a destination it does nothing: the rows stay, and
 /// whether they are downloaded, kept as unplayable entries or removed is for whoever leaves the
-/// library to choose ([`count`], [`remove_all`]).
+/// library to choose ([`count`], [`remove`]).
 ///
 /// It never removes a song another device removed: that is for `removals::decide`. The one row it
 /// removes is a streamed row of a song this library

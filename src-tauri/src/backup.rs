@@ -161,7 +161,7 @@ pub struct BackupView {
     /// When the database copy was last made or found unchanged.
     pub database_checked_at: Option<UnixSeconds>,
     /// The Backup is another device's, and this device's library was restored from that device:
-    /// it may go on in its place once the user says so ([`restore::take_over`]).
+    /// it may go on in its place once the user says so ([`restore::take_over_backup`]).
     pub can_take_over: bool,
 }
 
