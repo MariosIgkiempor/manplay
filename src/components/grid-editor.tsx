@@ -60,7 +60,7 @@ import { canRedo, canUndo, type EditHistory, record, redo, undo } from "#/lib/ed
 import type { Reach } from "#/lib/key-routing.ts";
 import { useKeyScope } from "#/lib/keys.ts";
 import { formatBpm } from "#/lib/musical-key.ts";
-import { DECK_COLUMNS } from "#/lib/page-layout.ts";
+import { DECK_EDITOR_COLUMNS } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { cuesKey, useAnalyze, useTrackCues } from "#/lib/queries.ts";
 import { chordLabel, type DeckShortcutId, SHORTCUTS, type ShortcutId } from "#/lib/shortcuts.ts";
@@ -160,7 +160,9 @@ function NotAnalyzed({ trackId }: { trackId: number }) {
 		);
 	}
 	return (
-		<div className={cn(DECK_COLUMNS, "dark h-14 items-center bg-neutral-950 text-neutral-300")}>
+		<div
+			className={cn(DECK_EDITOR_COLUMNS, "dark h-14 items-center bg-neutral-950 text-neutral-300")}
+		>
 			<div />
 			<div className="flex min-w-0 items-center gap-3 pr-4 text-sm">
 				<AudioWaveform className="size-4 shrink-0 text-neutral-500" />
@@ -429,7 +431,7 @@ function Editor({
 				aria-label="Beat grid and cues"
 				data-deck
 				{...TOUR_KEEP_CLEAR}
-				className={cn(DECK_COLUMNS, "dark relative bg-neutral-950 text-neutral-200")}
+				className={cn(DECK_EDITOR_COLUMNS, "dark relative bg-neutral-950 text-neutral-200")}
 			>
 				<DeckControls
 					clock={

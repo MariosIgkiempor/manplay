@@ -94,6 +94,8 @@ function useReportTarget(row: TreeRow | undefined, report: PaneProps["onSelectTa
 
 /** Pixels of indent per tree level. */
 export const INDENT = 16;
+/** A row's start inside its 4px margin: 16px from the well's edge, the Files page's sides. */
+const ROW_START = 12;
 
 export function size(n: number): string {
 	if (n < 1024) {
@@ -512,7 +514,7 @@ export function FilePane({
 				focusUnlessTyping(ev);
 			}}
 		>
-			<div className="flex items-center gap-1 px-3 py-2 @3xl/pane:px-4">
+			<div className="flex items-center gap-1 px-4 py-2">
 				<Button
 					variant="ghost"
 					size="icon-sm"
@@ -690,7 +692,7 @@ export function PaneFooter({
 	const picked =
 		selected > 0 ? ` · ${selected} selected${bytes > 0 ? ` (${size(bytes)})` : ""}` : "";
 	return (
-		<div className="flex items-center gap-2 border-t px-3 py-1 text-muted-foreground text-xs tabular-nums">
+		<div className="flex items-center gap-2 border-t px-4 py-1 text-muted-foreground text-xs tabular-nums">
 			<span className="min-w-0 flex-1 truncate">
 				{items}
 				{picked}
@@ -825,7 +827,7 @@ const SORT_COLUMNS: { key: FileSortKey; label: string; className: string; desc: 
 /** Column names that sort when clicked; clicking the sorted one flips it. */
 export function ColumnHeader({ sort, onSort }: { sort: FileSort; onSort: (s: FileSort) => void }) {
 	return (
-		<div className="flex h-7 items-center gap-2 border-b pr-3 pl-18 text-muted-foreground text-xs">
+		<div className="flex h-7 items-center gap-2 border-b pr-4 pl-18 text-muted-foreground text-xs">
 			{SORT_COLUMNS.map((c) => {
 				const on = sort.key === c.key;
 				const Arrow = sort.desc ? ArrowDown : ArrowUp;
@@ -905,8 +907,8 @@ function PaneEmpty({
 export function Banners({ error, listError }: { error: string | null; listError: string | null }) {
 	return (
 		<>
-			{error && <ErrorLine className="border-b bg-destructive/10 px-3 py-1.5">{error}</ErrorLine>}
-			{listError && <ErrorLine className="px-3 py-2">{listError}</ErrorLine>}
+			{error && <ErrorLine className="border-b bg-destructive/10 px-4 py-1.5">{error}</ErrorLine>}
+			{listError && <ErrorLine className="px-4 py-2">{listError}</ErrorLine>}
 		</>
 	);
 }
@@ -1530,9 +1532,9 @@ function EntryRow({
 				onDragOver={entry.isDir ? onDragOver : undefined}
 				onDragLeave={onDragLeave}
 				onDrop={entry.isDir ? onDrop : undefined}
-				style={{ paddingLeft: `${12 + depth * INDENT}px` }}
+				style={{ paddingLeft: `${ROW_START + depth * INDENT}px` }}
 				className={cn(
-					"group/row mx-1 flex cursor-default select-none items-center gap-2 rounded-md py-1 pr-2 text-sm",
+					"group/row mx-1 flex cursor-default select-none items-center gap-2 rounded-md py-1 pr-3 text-sm",
 					rowTone({ selected, active, dropping, faded: dimmed === true || carried }),
 				)}
 			>
@@ -1655,7 +1657,7 @@ function NameRow({
 
 	return (
 		<form
-			style={{ paddingLeft: `${8 + depth * INDENT}px` }}
+			style={{ paddingLeft: `${ROW_START - 4 + depth * INDENT}px` }}
 			className="flex items-center gap-2 py-0.5 pr-2"
 			onSubmit={(ev) => {
 				ev.preventDefault();

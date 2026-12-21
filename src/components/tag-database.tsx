@@ -683,7 +683,11 @@ function NewValueRow({
 }) {
 	return (
 		<div className={`${ROW} bg-primary/5`}>
-			<Plus className="size-3.5 @max-md/main:justify-self-center text-primary" aria-hidden="true" />
+			{/* Over the tick and cover columns, so the name sits where every row's name does. */}
+			<Plus
+				className="col-span-2 size-3.5 @max-md/main:col-span-1 @max-md/main:justify-self-center text-primary"
+				aria-hidden="true"
+			/>
 			<InlineInput
 				className={NAME_FIELD}
 				initial=""

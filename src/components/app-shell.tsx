@@ -9,7 +9,7 @@ import { HintLayer } from "#/components/hint-layer.tsx";
 import { HistorySwipe } from "#/components/history-swipe.tsx";
 import { PaintBar } from "#/components/paint-bar.tsx";
 import { PhoneShell } from "#/components/phone/phone-shell.tsx";
-import { PlayerBar } from "#/components/player-bar.tsx";
+import { PlayerBar, PlayerDeck } from "#/components/player-bar.tsx";
 import { PlayingPicker } from "#/components/playing-picker.tsx";
 import { Sidebar } from "#/components/sidebar.tsx";
 import { SplitPane } from "#/components/split-pane.tsx";
@@ -71,29 +71,32 @@ function DesktopShell({ children }: { children: ReactNode }) {
 			<div className="flex min-h-0 flex-1 flex-col">
 				<div className="flex min-h-0 flex-1">
 					<Sidebar />
-					{/* The page, a page's own second pane and the side panel: each a frame on the canvas. */}
-					{/* Clips the frames as they slide in, so they rise from the canvas's edge. */}
-					<div className="relative flex min-w-0 flex-1 gap-2 overflow-hidden py-2 pr-2">
-						{/* The whole frame moves as the page changes, outline and all. */}
-						<div
-							className={cn(
-								SCREEN_FRAME,
-								"relative min-w-0 flex-1 overflow-hidden [view-transition-name:page]",
-							)}
-							{...{ [PAGE_MOTION_ATTRIBUTE]: "page", [PANE_ATTRIBUTE]: "main" }}
-						>
-							{/* A page scrolls its own well (`Screen`); one with a layout of its own fills this. */}
-							{/* A card grown out of something on the page is laid out in the well, or here. */}
+					<div className="flex min-w-0 flex-1 flex-col">
+						{/* The page, a page's own second pane and the side panel: each a frame on the canvas. */}
+						{/* Clips the frames as they slide in, so they rise from the canvas's edge. */}
+						<div className="relative flex min-h-0 min-w-0 flex-1 gap-2 overflow-hidden py-2 pr-2">
+							{/* The whole frame moves as the page changes, outline and all. */}
 							<div
-								className="@container/main relative flex h-full flex-col"
-								{...{ [GROW_LAYER_ATTRIBUTE]: "" }}
+								className={cn(
+									SCREEN_FRAME,
+									"relative min-w-0 flex-1 overflow-hidden [view-transition-name:page]",
+								)}
+								{...{ [PAGE_MOTION_ATTRIBUTE]: "page", [PANE_ATTRIBUTE]: "main" }}
 							>
-								{children}
+								{/* A page scrolls its own well (`Screen`); one with a layout of its own fills this. */}
+								{/* A card grown out of something on the page is laid out in the well, or here. */}
+								<div
+									className="@container/main relative flex h-full flex-col"
+									{...{ [GROW_LAYER_ATTRIBUTE]: "" }}
+								>
+									{children}
+								</div>
 							</div>
+							<div ref={setSplitSlot} className="contents" />
+							<SplitPane />
+							<DetailCard />
 						</div>
-						<div ref={setSplitSlot} className="contents" />
-						<SplitPane />
-						<DetailCard />
+						<PlayerDeck />
 					</div>
 				</div>
 				<PlayerBar />
