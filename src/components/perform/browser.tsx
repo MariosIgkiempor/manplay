@@ -148,6 +148,12 @@ function pageRows(list: React.RefObject<HTMLDivElement | null>): number {
 	return Math.max(1, Math.floor((list.current?.clientHeight ?? ROW * 10) / ROW) - 1);
 }
 
+/** Whether row `song` is wholly in `list`'s view, `height` tall. */
+function rowInView(list: HTMLElement, song: number, height: number): boolean {
+	const top = song * ROW;
+	return top >= list.scrollTop && top + ROW <= list.scrollTop + height;
+}
+
 /** Scrolls `list` just enough to show row `song` in a view `height` tall; true when it scrolled. */
 function scrollToRow(list: HTMLElement, song: number, height: number): boolean {
 	const top = song * ROW;
@@ -162,8 +168,9 @@ function scrollToRow(list: HTMLElement, song: number, height: number): boolean {
 
 /**
  * The highlight, laid out on its new row, `rows` from where it was. It glides from there only for
- * a move on its own (`glide`): while the list scrolls under it, or when the next move comes before
- * a glide is over, it is on its row at once, so it never trails the row it names.
+ * a move on its own within the view (`glide`): while the list scrolls under it, from a row out of
+ * view, or when the next move comes before a glide is over, it is on its row at once, so it never
+ * trails the row it names.
  */
 function glideHighlight(highlight: HTMLElement, rows: number, glide: boolean) {
 	for (const running of highlight.getAnimations()) {
@@ -227,17 +234,19 @@ function SongList({
 		if (!list || view.height < ROW) {
 			return;
 		}
+		const was = lastMove.current;
+		const fromInView = rowInView(list, was.song, view.height);
 		const scrolled = scrollToRow(list, cursor.song, view.height);
 		if (scrolled) {
 			setView({ top: list.scrollTop, height: list.clientHeight });
 		}
-		const was = lastMove.current;
 		const now = performance.now();
 		lastMove.current = { song: cursor.song, songs, at: now };
 		const highlight = bar.current;
 		if (highlight && was.song !== cursor.song) {
 			const alone = now - was.at > BROWSE_GLIDE.duration;
-			glideHighlight(highlight, was.song - cursor.song, alone && !scrolled && was.songs === songs);
+			const glide = alone && fromInView && !scrolled && was.songs === songs;
+			glideHighlight(highlight, was.song - cursor.song, glide);
 		}
 	}, [cursor.song, songs, view.height, listRef]);
 	const first = Math.max(0, Math.floor(view.top / ROW) - OVERSCAN);
