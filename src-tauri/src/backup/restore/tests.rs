@@ -530,7 +530,7 @@ async fn an_older_copy_brings_back_the_library_of_its_day() {
     assert_eq!(b.trashed(), [] as [Vec<u8>; 0], "the library folder waits");
 
     assert_eq!(b.restart(), RestoreState::None);
-    assert_eq!(b.trashed(), [now_there.clone()]);
+    assert_eq!(b.trashed(), std::slice::from_ref(&now_there));
     let here = b.library_files();
     for song in ["Artist/Album/01 One.wav", "Artist/Album/02 Two.wav"] {
         assert_eq!(here.get(song), files.get(song), "{song}");
@@ -1810,6 +1810,10 @@ async fn perf_a_whole_restore_of_1000_songs_against_a_plain_download() {
 /// run was cut off after the database copy and before the song. The restored device was never at
 /// that sync, so the two files differ and nobody knows which is newer.
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one story of two devices, told in order"
+)]
 async fn an_older_song_from_a_backup_waits_instead_of_replacing_a_newer_one() {
     /// The same song with another last chunk, of the same length.
     fn song(edit: u8) -> Vec<u8> {

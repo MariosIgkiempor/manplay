@@ -256,7 +256,10 @@ impl R2 {
         ];
         headers.extend_from_slice(extra);
         headers.sort_by(|a, b| a.0.cmp(b.0));
-        let canonical_headers: String = headers.iter().map(|(k, v)| format!("{k}:{v}\n")).collect();
+        let canonical_headers: String = headers.iter().fold(String::new(), |mut lines, (k, v)| {
+            let _ = writeln!(lines, "{k}:{v}");
+            lines
+        });
         let signed_headers = headers
             .iter()
             .map(|(k, _)| *k)
@@ -609,15 +612,14 @@ impl R2 {
     pub fn load(account: &str, bucket: &str, target_id: i64) -> Result<Self, Error> {
         // Read the keychain once per launch; macOS prompts on every read otherwise.
         let cached = cache().lock().ok().and_then(|c| c.get(&target_id).cloned());
-        let stored = match cached {
-            Some(s) => s,
-            None => {
-                let s = entry(target_id)?.get_password().map_err(unreadable)?;
-                if let Ok(mut c) = cache().lock() {
-                    c.insert(target_id, s.clone());
-                }
-                s
+        let stored = if let Some(s) = cached {
+            s
+        } else {
+            let s = entry(target_id)?.get_password().map_err(unreadable)?;
+            if let Ok(mut c) = cache().lock() {
+                c.insert(target_id, s.clone());
             }
+            s
         };
         let (key_id, secret) = stored
             .split_once('\n')

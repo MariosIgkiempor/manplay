@@ -91,6 +91,7 @@ fn move_folder(from: &Path, to: &Path) -> Result<Outcome, Error> {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)] // tests: panicking is the failure mode
 mod tests {
     use super::*;
 

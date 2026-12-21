@@ -555,6 +555,7 @@ pub fn missing_files(remote: &[Remote], root: &Path, known: &KnownLibrary) -> Ve
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)] // tests: panicking is the failure mode
 mod tests {
     use super::*;
     use crate::sync::Action;

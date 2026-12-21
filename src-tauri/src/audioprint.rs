@@ -336,7 +336,7 @@ mod tests {
         let frames: Vec<u8> = [0xff, 0xfb]
             .iter()
             .copied()
-            .chain((0..200_000).map(|i| (i % 251) as u8))
+            .chain((0..200_000_u32).map(|i| (i % 251) as u8))
             .collect();
         let mut a = id3(b"short tag");
         a.extend(&frames);

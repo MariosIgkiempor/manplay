@@ -2851,6 +2851,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a table: one drive, and every row of each preview of it"
+    )]
     fn a_preview_names_each_playlist_and_what_becomes_of_it() {
         use SongFate::{Added, Copied, Kept};
         let (usb, sources) = drive_with_a_set("rows", Outputs::default());

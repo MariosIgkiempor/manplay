@@ -1196,10 +1196,12 @@ async fn a_file_put_at_a_songs_place_while_it_is_copied_waits_for_the_user() {
     assert_eq!((run.uploaded, run.failed), (2, 0), "{run:?}");
     let on_backup = b.songs_on_backup();
     assert_eq!(on_backup.get(song), Some(&theirs), "left as it is");
-    assert!(
-        !on_backup.keys().any(|rel| rel.ends_with(".part")),
-        "nothing half copied is left: {on_backup:?}"
-    );
+    #[expect(
+        clippy::case_sensitive_file_extension_comparisons,
+        reason = "the app writes this ending itself, always in lower case"
+    )]
+    let half_copied = on_backup.keys().any(|rel| rel.ends_with(".part"));
+    assert!(!half_copied, "nothing half copied is left: {on_backup:?}");
 
     dav.clear_faults();
     let next = b.run_at(NOW + 60).await.expect("ran");

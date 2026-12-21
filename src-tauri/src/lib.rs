@@ -6268,7 +6268,7 @@ async fn fs_make_dir(
     name: String,
 ) -> Result<PathBuf, Error> {
     let root = library_root(&state)?;
-    Ok(fsops::make_dir(&root, &parent, &name)?)
+    fsops::make_dir(&root, &parent, &name)
 }
 
 #[tauri::command]
@@ -8608,6 +8608,10 @@ fn start_workers(app: &AppHandle) {
 /// Panics if the Tauri application fails to start.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 #[allow(clippy::expect_used)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one builder chain: plugins, setup and the list of commands"
+)]
 pub fn run() {
     launch_mark("the app started");
     let builder = tauri::Builder::default();
@@ -9802,7 +9806,7 @@ mod tests {
             ]
         );
         db::migrate_tags(&mut f.conn, &["Style".into()], None).expect("delete");
-        assert!(tag_counts(&f.conn).is_empty());
+        assert_eq!(tag_counts(&f.conn), [] as [(String, i64); 0]);
     }
 
     #[test]

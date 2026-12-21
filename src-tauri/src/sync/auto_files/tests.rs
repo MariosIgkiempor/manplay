@@ -38,6 +38,7 @@ fn field(side: Option<Side>) -> FieldMerge {
 // ---- what is decided without asking ------------------------------------------------------------
 
 #[test]
+#[expect(clippy::too_many_lines, reason = "a table: one row per kind of action")]
 fn every_kind_of_action_is_automatic_or_needs_someone() {
     use Handling::{Automatic, LeftAlone, NeedsYou as Needs};
     use LogWord::{Elsewhere, Here, Leaving, Removed, Silent};
@@ -857,6 +858,7 @@ pub fn assert_identical(dav: &TestDav, devices: &[&Device]) {
 /// Lets both devices take turns until a whole round writes no song to the server and nothing is
 /// left to carry out, and returns how many rounds that took. What was tried has rested by the
 /// next round.
+#[expect(clippy::panic, reason = "tests: panicking is the failure mode")]
 pub async fn settle(dav: &TestDav, a: &mut Device, b: &mut Device) -> usize {
     for round in 0..8 {
         dav.reset_log();
@@ -1051,7 +1053,12 @@ async fn a_run_cut_off_anywhere_is_finished_by_the_next_one() {
         dav.clear_faults();
         // What is there is whole: a song that was being sent is only a part file.
         for (name, bytes) in files_below(&dav.disk(&SHARE)) {
-            if !name.ends_with(".part") {
+            #[expect(
+                clippy::case_sensitive_file_extension_comparisons,
+                reason = "the app writes this ending itself, always in lower case"
+            )]
+            let part_file = name.ends_with(".part");
+            if !part_file {
                 assert!(
                     std::fs::read(a.at(&name)).expect("read") == bytes,
                     "cut off after {stop_after}: {name}"

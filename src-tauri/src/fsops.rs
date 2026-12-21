@@ -585,8 +585,8 @@ mod tests {
         std::fs::create_dir_all(&root).expect("mkdir");
         let outside = root.parent().expect("parent").join("x");
         touch(&outside);
-        assert!(trash(&root, &[root.clone()]).is_err());
-        assert!(trash(&root, &[outside.clone()]).is_err());
+        assert!(trash(&root, std::slice::from_ref(&root)).is_err());
+        assert!(trash(&root, std::slice::from_ref(&outside)).is_err());
         assert!(outside.exists());
     }
 
@@ -596,7 +596,7 @@ mod tests {
         std::fs::create_dir_all(root.join("a/b")).expect("mkdir");
         assert!(move_into(&root, &[root.join("a")], &root.join("a")).is_err());
         assert!(move_into(&root, &[root.join("a")], &root.join("a/b")).is_err());
-        assert!(move_into(&root, &[root.clone()], &root.join("a")).is_err());
+        assert!(move_into(&root, std::slice::from_ref(&root), &root.join("a")).is_err());
     }
 
     #[test]

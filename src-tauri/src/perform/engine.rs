@@ -456,6 +456,7 @@ impl Engine {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)] // tests: panicking is the failure mode
 mod tests {
     use std::f64::consts::TAU;
 

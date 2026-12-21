@@ -742,6 +742,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one set of tags, then a table of what each list shows"
+    )]
     fn the_tags_listed_for_an_emoji_are_those_names_show_in_words() {
         let mut conn = crate::db::open(std::path::Path::new(":memory:")).expect("open");
         for tag in [
