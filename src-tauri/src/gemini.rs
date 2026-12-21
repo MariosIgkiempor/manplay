@@ -473,6 +473,8 @@ fn database(rows: &[Row]) -> Result<Vec<u8>, String> {
     let path = dir.join(DATABASE);
     let built = (|| -> Result<Vec<u8>, String> {
         let conn = Connection::open(&path).map_err(|e| e.to_string())?;
+        #[cfg(test)]
+        crate::db::commit_without_waiting_for_the_disk(&conn).map_err(|e| e.to_string())?;
         fill(&conn, rows).map_err(|e| e.to_string())?;
         conn.close().map_err(|(_, e)| e.to_string())?;
         fs::read(&path).map_err(|e| e.to_string())

@@ -968,10 +968,19 @@ FROM op_journal j ORDER BY j.clock;",
     Ok(())
 }
 
+/// Lets a test's commits return without waiting for the disk. A test never checks what a power
+/// cut leaves, and on Windows that wait is three quarters of the time the tests take.
+#[cfg(test)]
+pub(crate) fn commit_without_waiting_for_the_disk(conn: &Connection) -> rusqlite::Result<()> {
+    conn.pragma_update(None, "synchronous", "OFF")
+}
+
 /// Opens the library database: makes a new one from `schema.sql`, brings an older one up to date
 /// one migration at a time, and refuses one a newer dubpl8 set up ([`Error::NewerLibrary`]).
 pub fn open(path: &Path) -> Result<Connection, Error> {
     let mut conn = Connection::open(path)?;
+    #[cfg(test)]
+    commit_without_waiting_for_the_disk(&conn)?;
     check_schema_version(&conn)?;
     conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;")?;
     let empty: bool = conn.query_row(

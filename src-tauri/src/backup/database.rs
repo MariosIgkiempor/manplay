@@ -126,6 +126,8 @@ fn copy_plain(source: &Path, plain: &Path) -> Result<String, Error> {
     library.busy_timeout(BUSY)?;
     library.execute("VACUUM INTO ?1", params![plain.to_string_lossy()])?;
     let copy = Connection::open(plain)?;
+    #[cfg(test)]
+    crate::db::commit_without_waiting_for_the_disk(&copy)?;
     copy.execute(
         "UPDATE analysis SET waveform = NULL WHERE waveform IS NOT NULL",
         [],

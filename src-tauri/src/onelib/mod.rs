@@ -35,6 +35,8 @@ pub(crate) fn open(path: &Path) -> Result<Connection, String> {
     let conn = Connection::open(path).map_err(|e| e.to_string())?;
     conn.pragma_update(None, "key", key())
         .map_err(|e| e.to_string())?;
+    #[cfg(test)]
+    crate::db::commit_without_waiting_for_the_disk(&conn).map_err(|e| e.to_string())?;
     // A wrong key or a file that is not a database only fails on the first read.
     conn.query_row("select count(*) from sqlite_master", [], |_| Ok(()))
         .map_err(|e| format!("not a OneLibrary database: {e}"))?;
