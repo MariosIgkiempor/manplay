@@ -1,11 +1,12 @@
 import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
 import { type Ref, useEffect, useRef } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
-import { DeckKey, Fader } from "#/components/perform/controls.tsx";
+import { DeckKey, Fader, KeyGroup } from "#/components/perform/controls.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { WaveformDetail, WaveformSeek } from "#/components/waveform.tsx";
 import { CENTRE, type Control, type DeckId, type LoopRegion, PADS, type Pad } from "#/lib/api.ts";
-import { type Cue, PAD_LETTERS } from "#/lib/cues.ts";
+import { CUE_COLORS, type Cue, PAD_LETTERS } from "#/lib/cues.ts";
+import { PAD, PAD_EMPTY, padTint } from "#/lib/deck-look.ts";
 import { clock } from "#/lib/format.ts";
 import {
 	activeLoopBeats,
@@ -102,7 +103,7 @@ export function Deck({
 		<section
 			ref={sectionRef}
 			aria-label={`Deck ${number}`}
-			className={cn("flex min-w-0 gap-2.5 p-2.5", deck === "two" && "flex-row-reverse")}
+			className={cn("flex h-full min-w-0 gap-3 p-3", deck === "two" && "flex-row-reverse")}
 		>
 			<Fader
 				label={`Tempo, deck ${number}`}
@@ -112,12 +113,11 @@ export function Deck({
 				disabled={!state.loaded}
 				onChange={(position) => send({ kind: "tempo", deck, position })}
 				className="w-6 self-stretch"
-				marks={<span className="absolute inset-x-0 top-1/2 h-px bg-white/25" aria-hidden="true" />}
 			/>
-			<div className="flex min-w-0 flex-1 flex-col gap-2">
+			<div className="flex min-w-0 flex-1 flex-col gap-2.5">
 				<DeckHeader deck={deck} state={state} error={error} />
-				<DeckClock position={playhead} length={state.length} running={state.playing} />
 				<DeckWaveforms {...parts} playhead={playhead} cues={cues} />
+				<DeckClock position={playhead} length={state.length} running={state.playing} />
 				<TransportRow {...parts} />
 				<LoopRow {...parts} />
 				<HotCuePads
@@ -147,32 +147,44 @@ function DeckHeader({
 		<header className="flex min-w-0 items-center gap-2.5">
 			<span
 				aria-hidden="true"
-				className="grid size-6 shrink-0 place-items-center rounded-md bg-white/10 font-semibold text-neutral-200 text-xs tabular-nums"
+				className="grid size-6 shrink-0 place-items-center rounded-md bg-muted font-mono font-semibold text-muted-foreground text-xs tabular-nums"
 			>
 				{deckNumber(deck)}
 			</span>
-			{track ? (
-				<AlbumArt trackId={track.id} className="size-10 shrink-0 rounded-md" />
-			) : (
-				<span className="size-10 shrink-0 rounded-md bg-white/5" />
-			)}
-			<div className="min-w-0 flex-1 leading-tight">
-				<div className="truncate font-medium text-neutral-50 text-sm">{track?.title ?? ""}</div>
-				{error === null ? (
-					<div className="truncate text-neutral-400 text-xs">{track?.artist ?? ""}</div>
+			{/* A song landing on the deck rises into place. */}
+			<div
+				key={state.trackId ?? "none"}
+				className="fold-in flex min-w-0 flex-1 items-center gap-2.5"
+			>
+				{track ? (
+					<AlbumArt trackId={track.id} className="size-10 shrink-0 rounded-md" />
 				) : (
-					<div role="alert" className="line-clamp-2 text-2xs text-red-400 leading-tight">
-						{error}
-					</div>
+					<span className="size-10 shrink-0 rounded-md bg-muted" />
 				)}
+				<div className="min-w-0 flex-1 leading-tight">
+					<div className="truncate font-medium text-sm">{track?.title ?? ""}</div>
+					{error === null ? (
+						<div className="truncate text-muted-foreground text-xs">{track?.artist ?? ""}</div>
+					) : (
+						<div
+							role="alert"
+							className="fold-in line-clamp-2 text-2xs text-destructive leading-tight"
+						>
+							{error}
+						</div>
+					)}
+				</div>
+				{track?.key && <KeyChip musicalKey={track.key} />}
 			</div>
-			{track?.key && <KeyChip musicalKey={track.key} />}
-			<div className="flex shrink-0 flex-col items-end leading-none tabular-nums">
-				<span className="font-mono font-semibold text-lg text-neutral-50">
+			<div className="flex shrink-0 flex-col items-end gap-1 leading-none tabular-nums">
+				<span className="font-mono font-semibold text-lg">
 					{state.bpm === null ? "–" : state.bpm.toFixed(1)}
 				</span>
 				<span
-					className={cn("font-mono text-2xs", state.sync ? "text-sky-300" : "text-neutral-400")}
+					className={cn(
+						"font-mono text-2xs",
+						state.sync ? "text-primary" : "text-muted-foreground",
+					)}
 				>
 					{state.speed}
 				</span>
@@ -192,8 +204,10 @@ function DeckWaveforms({
 	const analysis = useTrackAnalysis(state.trackId).data ?? null;
 	const shown = analysis !== null && state.loaded;
 	return (
-		<>
-			<div className="h-20 overflow-hidden rounded-md bg-neutral-950 ring-1 ring-white/5">
+		// The scrolling view takes the height the mixer beside it leaves, so the decks' rows line up
+		// with its foot.
+		<div className="flex min-h-0 flex-1 flex-col divide-y divide-hairline overflow-hidden rounded-lg border border-hairline bg-background/60">
+			<div className="relative min-h-24 flex-1">
 				{shown && (
 					<WaveformDetail
 						analysis={analysis}
@@ -201,11 +215,11 @@ function DeckWaveforms({
 						running={state.playing}
 						cues={cues}
 						loop={state.loop}
-						className="h-20 bg-transparent"
+						className="absolute inset-0 h-full"
 					/>
 				)}
 			</div>
-			<div className="h-7 overflow-hidden rounded-md bg-neutral-950 ring-1 ring-white/5">
+			<div className="h-7 shrink-0">
 				{shown && (
 					<WaveformSeek
 						analysis={analysis}
@@ -220,70 +234,72 @@ function DeckWaveforms({
 					/>
 				)}
 			</div>
-		</>
+		</div>
 	);
 }
 
-/** CUE and PLAY, SYNC and key lock, and the beat jump. */
+/** Cue and play, sync and key lock, and the beat jump. */
 function TransportRow({ deck, state, send }: DeckParts) {
 	const number = deckNumber(deck);
 	const off = !state.loaded;
 	const onCue = !state.playing && state.loaded && state.stoppedAt === state.cuePoint;
 	return (
-		<div className="flex flex-wrap items-center gap-1">
-			<DeckKey
-				label={`Cue, deck ${number}`}
-				tone="cue"
-				disabled={off}
-				on={onCue}
-				onPress={() => send({ kind: "cue", deck, button: "pressed" })}
-				onRelease={() => send({ kind: "cue", deck, button: "released" })}
-				className="h-8 w-12 rounded-full"
-			>
-				CUE
-			</DeckKey>
-			<DeckKey
-				label={state.playing ? `Pause deck ${number}` : `Play deck ${number}`}
-				on={state.playing}
-				disabled={off}
-				onPress={() => send({ kind: "play", deck })}
-				className="h-8 w-12 rounded-full"
-			>
-				{state.playing ? <Pause /> : <Play />}
-			</DeckKey>
-			<span className="w-1" />
-			<DeckKey
-				label={`Sync, deck ${number}`}
-				tone="sync"
-				on={state.sync}
-				disabled={off}
-				onPress={() => send({ kind: "sync", deck })}
-			>
-				SYNC
-			</DeckKey>
-			<DeckKey
-				label={`Key lock, deck ${number}`}
-				on={state.keyLock}
-				disabled={off}
-				onPress={() => send({ kind: "keyLock", deck })}
-			>
-				KEY
-			</DeckKey>
-			<span className="ml-auto" />
-			<DeckKey
-				label={`Back ${BEAT_JUMP} beats, deck ${number}`}
-				disabled={off}
-				onPress={() => send({ kind: "beatJump", deck, beats: -BEAT_JUMP })}
-			>
-				<ChevronLeft />
-			</DeckKey>
-			<DeckKey
-				label={`On ${BEAT_JUMP} beats, deck ${number}`}
-				disabled={off}
-				onPress={() => send({ kind: "beatJump", deck, beats: BEAT_JUMP })}
-			>
-				<ChevronRight />
-			</DeckKey>
+		<div className="flex flex-wrap items-center gap-1.5">
+			<KeyGroup>
+				<DeckKey
+					label={`Cue, deck ${number}`}
+					disabled={off}
+					on={onCue}
+					onPress={() => send({ kind: "cue", deck, button: "pressed" })}
+					onRelease={() => send({ kind: "cue", deck, button: "released" })}
+					className="w-12"
+				>
+					Cue
+				</DeckKey>
+				<DeckKey
+					label={state.playing ? `Pause deck ${number}` : `Play deck ${number}`}
+					on={state.playing}
+					disabled={off}
+					onPress={() => send({ kind: "play", deck })}
+					className="w-12"
+				>
+					{state.playing ? <Pause /> : <Play />}
+				</DeckKey>
+			</KeyGroup>
+			<KeyGroup>
+				<DeckKey
+					label={`Sync, deck ${number}`}
+					on={state.sync}
+					disabled={off}
+					onPress={() => send({ kind: "sync", deck })}
+				>
+					Sync
+				</DeckKey>
+				<DeckKey
+					label={`Key lock, deck ${number}`}
+					on={state.keyLock}
+					disabled={off}
+					onPress={() => send({ kind: "keyLock", deck })}
+				>
+					Key
+				</DeckKey>
+			</KeyGroup>
+			<KeyGroup className="ml-auto">
+				<DeckKey
+					label={`Back ${BEAT_JUMP} beats, deck ${number}`}
+					disabled={off}
+					onPress={() => send({ kind: "beatJump", deck, beats: -BEAT_JUMP })}
+				>
+					<ChevronLeft />
+				</DeckKey>
+				<DeckKey
+					label={`On ${BEAT_JUMP} beats, deck ${number}`}
+					disabled={off}
+					onPress={() => send({ kind: "beatJump", deck, beats: BEAT_JUMP })}
+				>
+					<ChevronRight />
+				</DeckKey>
+			</KeyGroup>
 		</div>
 	);
 }
@@ -295,60 +311,61 @@ function LoopRow({ deck, state, send }: DeckParts) {
 	const looping = state.loop?.active ?? false;
 	const noLoop = off || state.loop === null;
 	return (
-		<div className="flex flex-wrap items-center gap-1">
-			<DeckKey
-				label={`Loop in, deck ${number}`}
-				tone="loop"
-				disabled={off}
-				onPress={() => send({ kind: "loopIn", deck })}
-			>
-				IN
-			</DeckKey>
-			<DeckKey
-				label={`Loop out, deck ${number}`}
-				tone="loop"
-				disabled={off}
-				onPress={() => send({ kind: "loopOut", deck })}
-			>
-				OUT
-			</DeckKey>
-			<DeckKey
-				label={looping ? `Exit the loop, deck ${number}` : `Reloop, deck ${number}`}
-				tone="loop"
-				on={looping}
-				disabled={noLoop}
-				onPress={() => send({ kind: "loopToggle", deck })}
-			>
-				{looping ? "EXIT" : "RELOOP"}
-			</DeckKey>
-			<DeckKey
-				label={`Halve the loop, deck ${number}`}
-				disabled={noLoop}
-				onPress={() => send({ kind: "loopHalve", deck })}
-			>
-				½
-			</DeckKey>
-			<DeckKey
-				label={`Double the loop, deck ${number}`}
-				disabled={noLoop}
-				onPress={() => send({ kind: "loopDouble", deck })}
-			>
-				×2
-			</DeckKey>
-			<span className="ml-auto" />
-			{BEAT_LOOPS.map((beats) => (
+		<div className="flex flex-wrap items-center gap-1.5">
+			<KeyGroup>
 				<DeckKey
-					key={beats}
-					label={`Loop ${beatsLabel(beats)} beats, deck ${number}`}
-					tone="loop"
-					on={state.loopBeats === beats}
-					disabled={off || state.bpm === null}
-					onPress={() => send({ kind: "beatLoop", deck, beats })}
-					className="min-w-6 px-1 font-mono"
+					label={`Loop in, deck ${number}`}
+					disabled={off}
+					onPress={() => send({ kind: "loopIn", deck })}
 				>
-					{beatsLabel(beats)}
+					In
 				</DeckKey>
-			))}
+				<DeckKey
+					label={`Loop out, deck ${number}`}
+					disabled={off}
+					onPress={() => send({ kind: "loopOut", deck })}
+				>
+					Out
+				</DeckKey>
+				<DeckKey
+					label={looping ? `Exit the loop, deck ${number}` : `Reloop, deck ${number}`}
+					on={looping}
+					disabled={noLoop}
+					onPress={() => send({ kind: "loopToggle", deck })}
+				>
+					<span key={String(looping)} className="fold-in">
+						{looping ? "Exit" : "Reloop"}
+					</span>
+				</DeckKey>
+				<DeckKey
+					label={`Halve the loop, deck ${number}`}
+					disabled={noLoop}
+					onPress={() => send({ kind: "loopHalve", deck })}
+				>
+					½
+				</DeckKey>
+				<DeckKey
+					label={`Double the loop, deck ${number}`}
+					disabled={noLoop}
+					onPress={() => send({ kind: "loopDouble", deck })}
+				>
+					×2
+				</DeckKey>
+			</KeyGroup>
+			<KeyGroup className="ml-auto">
+				{BEAT_LOOPS.map((beats) => (
+					<DeckKey
+						key={beats}
+						label={`Loop ${beatsLabel(beats)} beats, deck ${number}`}
+						on={state.loopBeats === beats}
+						disabled={off || state.bpm === null}
+						onPress={() => send({ kind: "beatLoop", deck, beats })}
+						className="min-w-5.5 px-0.5 font-mono"
+					>
+						{beatsLabel(beats)}
+					</DeckKey>
+				))}
+			</KeyGroup>
 		</div>
 	);
 }
@@ -389,9 +406,9 @@ function DeckClock({
 		return () => cancelAnimationFrame(frame);
 	});
 	return (
-		<div className="flex items-baseline justify-between font-mono text-neutral-300 text-xs tabular-nums">
+		<div className="flex items-baseline justify-between font-mono text-xs tabular-nums">
 			<span ref={gone} role="timer" aria-label="Time gone" />
-			<span ref={left} role="timer" aria-label="Time left" className="text-neutral-400" />
+			<span ref={left} role="timer" aria-label="Time left" className="text-muted-foreground" />
 		</div>
 	);
 }
@@ -420,7 +437,7 @@ function HotCuePads({
 	send: (control: Control) => void;
 }) {
 	return (
-		<div className="grid grid-cols-8 gap-1">
+		<div className="grid grid-cols-8 gap-1.5">
 			{PADS.map((pad) => (
 				<HotCuePad
 					key={pad}
@@ -466,6 +483,7 @@ function HotCuePad({
 			<button
 				type="button"
 				disabled={disabled}
+				data-lit={set ? "" : undefined}
 				aria-label={`${set ? "Hot cue" : "Set hot cue"} ${letter}, deck ${deckNumber(deck)}`}
 				data-hint={set ? `Hot cue ${letter} at ${clock(at)}` : `Set hot cue ${letter}`}
 				onPointerDown={(e) => {
@@ -495,13 +513,12 @@ function HotCuePad({
 					}
 				}}
 				className={cn(
-					"flex h-8 w-full select-none items-start rounded-md px-1.5 pt-1 font-semibold text-xs press-squash",
-					"outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-35",
-					set
-						? "text-neutral-950"
-						: "border border-white/15 border-dashed text-neutral-500 hover:border-white/35 hover:text-neutral-300",
+					PAD,
+					"lights-up w-full px-2 font-semibold text-xs",
+					"outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40",
+					!set && PAD_EMPTY,
 				)}
-				style={set ? { background: color ?? undefined } : undefined}
+				style={set ? padTint(color ?? CUE_COLORS[0].hex) : undefined}
 			>
 				{letter}
 			</button>
@@ -511,7 +528,7 @@ function HotCuePad({
 					aria-label={`Clear hot cue ${letter}, deck ${deckNumber(deck)}`}
 					data-hint={`Clear hot cue ${letter} (⇧ and press)`}
 					onClick={clear}
-					className="absolute top-0.5 right-0.5 grid size-4 place-items-center rounded-sm text-neutral-950/70 opacity-0 outline-none transition-opacity hover:bg-black/15 hover:text-neutral-950 focus-visible:opacity-100 group-hover:opacity-100 [&_svg]:size-3"
+					className="absolute top-1/2 right-1 grid size-5 -translate-y-1/2 place-items-center rounded-md text-foreground/60 opacity-0 outline-none transition-opacity hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [&_svg]:size-3"
 				>
 					<X />
 				</button>

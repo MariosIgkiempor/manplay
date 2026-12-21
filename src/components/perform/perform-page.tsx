@@ -270,7 +270,10 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 			}
 			className="flex flex-col overflow-hidden"
 		>
-			<div aria-busy={!ready || undefined} className="flex shrink-0">
+			<div
+				aria-busy={!ready || undefined}
+				className="flex shrink-0 border-hairline border-b bg-well"
+			>
 				<div className="min-w-0 flex-1">
 					<Deck deck="one" error={loadError(loads.one)} send={send} sectionRef={deckOne} />
 				</div>

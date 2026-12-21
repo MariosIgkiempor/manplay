@@ -1,5 +1,6 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useRef, useState } from "react";
 import type { ControlPosition, PerformState } from "#/lib/api.ts";
+import { KEY, KEY_GROUP, LIT } from "#/lib/deck-look.ts";
 import {
 	faderPosition,
 	keyedPosition,
@@ -11,9 +12,11 @@ import { usePerformReports } from "#/lib/perform-feed.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
- * The mixer's and the decks' knobs, faders and meters. Each shows the engine's value, so a turn on
- * the controller turns it on the screen too; while a pointer drags one, it shows where the pointer
- * put it, so the engine's reports do not pull it back mid-drag.
+ * The decks' and the mixer's controls, in the app's own look: keys in framed groups like the
+ * app's segmented buttons, and one knob and one fader drawn like its sliders (a quiet track, the
+ * value in the accent colour, a cap in the text colour). Each shows the engine's value, so a turn
+ * on the controller turns it on the screen too, gliding there; while a pointer drags one, it
+ * follows the pointer at once and the engine's reports do not pull it back mid-drag.
  */
 
 /** What a knob or fader shows: the pointer's value while dragged, else the engine's. */
@@ -47,30 +50,35 @@ function keyHandler(value: number, centre: number, send: (next: ControlPosition)
 
 const SLIDER_FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring/60";
 
+/** A cap moved by the engine glides to its place; one under the pointer is put there at once. */
+const glide = (held: boolean) =>
+	held
+		? "transition-none"
+		: "transition-transform duration-100 motion-travel motion-reduce:transition-none";
+
+/** The diameter of every knob, in pixels. */
+const DIAL = 30;
+const RING = DIAL / 2 - 2;
+
 /**
- * A knob: drag up or down to turn it (⇧ for finer), double-click to put it back in the centre,
+ * A knob: drag up or down to turn it (⇧ for finer), double-click to put it back where it rests,
  * arrow keys to step.
  */
 export function Knob({
 	label,
-	short,
+	caption,
 	value,
 	onChange,
 	centred = true,
-	size = "md",
-	tint,
 	disabled = false,
 }: {
 	label: string;
-	/** What is printed under it, as on the hardware. */
-	short: string;
+	/** The word under it. */
+	caption: string;
 	value: number;
 	onChange: (position: ControlPosition) => void;
 	/** The centre is its resting place (an equaliser band, the filter); else it rests at 0. */
 	centred?: boolean;
-	size?: "sm" | "md";
-	/** The colour of the arc from its resting place, for the filter. */
-	tint?: string;
 	disabled?: boolean;
 }) {
 	const { shown, held, setHeld } = useHeld(value);
@@ -100,9 +108,7 @@ export function Knob({
 		drag.current = null;
 		setHeld(null);
 	};
-	const dial = size === "sm" ? 26 : 32;
-	const radius = dial / 2 - 2;
-	const arc = arcPath(dial / 2, radius, rest, shown);
+	const arc = arcPath(DIAL / 2, RING, rest, shown);
 	return (
 		<div className="flex flex-col items-center gap-0.5">
 			<div
@@ -123,47 +129,48 @@ export function Knob({
 				onDoubleClick={() => !disabled && update(rest as ControlPosition)}
 				onKeyDown={disabled ? undefined : keyHandler(shown, rest, update)}
 				className={cn(
-					"relative grid touch-none cursor-ns-resize place-items-center rounded-full",
+					"relative grid size-[30px] touch-none cursor-ns-resize place-items-center rounded-full",
 					SLIDER_FOCUS,
 					disabled && "cursor-default opacity-40",
 				)}
-				style={{ width: dial, height: dial }}
 			>
-				<svg aria-hidden="true" viewBox={`0 0 ${dial} ${dial}`} className="absolute inset-0">
-					<circle
-						cx={dial / 2}
-						cy={dial / 2}
-						r={radius}
-						className="fill-neutral-800 stroke-white/10"
-						strokeWidth={2}
+				<svg aria-hidden="true" viewBox={`0 0 ${DIAL} ${DIAL}`} className="absolute inset-0">
+					<path
+						d={arcPath(DIAL / 2, RING, 0, 1) ?? ""}
+						fill="none"
+						strokeWidth={2.5}
+						strokeLinecap="round"
+						className="stroke-foreground/12"
 					/>
 					{arc && (
 						<path
 							d={arc}
 							fill="none"
-							strokeWidth={2}
+							strokeWidth={2.5}
 							strokeLinecap="round"
-							className={held === null ? "stroke-primary/80" : "stroke-primary"}
-							style={tint ? { stroke: tint } : undefined}
+							className="stroke-primary"
 						/>
 					)}
 				</svg>
 				<span
 					aria-hidden="true"
-					className="absolute inset-[5px] rounded-full bg-neutral-700 shadow-[inset_0_1px_0_0_oklch(1_0_0/12%)]"
+					className={cn(
+						"absolute inset-[6px] rounded-full border border-foreground/15 bg-card shadow-sm",
+						glide(held !== null),
+					)}
 					style={{ transform: `rotate(${knobAngle(shown)}deg)` }}
 				>
-					<span className="absolute top-0.5 left-1/2 h-[38%] w-0.5 -translate-x-1/2 rounded-full bg-neutral-100" />
+					<span className="absolute top-0.5 left-1/2 h-[42%] w-0.5 -translate-x-1/2 rounded-full bg-foreground" />
 				</span>
 			</div>
-			<span aria-hidden="true" className="font-medium text-[0.625rem] text-neutral-400 uppercase">
-				{short}
+			<span aria-hidden="true" className="text-2xs text-muted-foreground leading-none">
+				{caption}
 			</span>
 		</div>
 	);
 }
 
-/** The arc from the knob's resting place to its value, along the ring; null when they meet. */
+/** The arc from `from` to `to` along a knob's ring; null when they meet. */
 function arcPath(c: number, r: number, from: number, to: number): string | null {
 	if (Math.abs(to - from) < 0.005) {
 		return null;
@@ -180,9 +187,69 @@ function arcPath(c: number, r: number, from: number, to: number): string | null 
 /** How far in from each end of a fader its cap stops, in pixels: Tailwind's 1.5. */
 const CAP_INSET = 6;
 
+type Orientation = "vertical" | "horizontal";
+
+/** A fader's parts laid along each way it can run. */
+interface FaderShape {
+	cursor: string;
+	track: string;
+	/** The fill from the centre. */
+	fill: string;
+	centre: string;
+	/** The cap's travel. */
+	travel: string;
+	cap: string;
+	notch: string;
+	/** The fill at `share` of its reach from the centre; negative turns it over to the other side. */
+	reach: (share: number) => string;
+	/** The cap at `value`. */
+	place: (value: number) => string;
+	/** Where along the track a pointer is, in pixels, and the track's span. */
+	along: (
+		box: DOMRect,
+		e: PointerEvent<HTMLElement>,
+	) => { start: number; length: number; at: number };
+}
+
+const FADER_SHAPES: Record<Orientation, FaderShape> = {
+	vertical: {
+		cursor: "cursor-ns-resize",
+		track: "inset-y-1.5 left-1/2 w-1 -translate-x-1/2",
+		fill: "inset-x-0 top-0 bottom-1/2 origin-bottom",
+		centre: "inset-x-1 top-1/2 h-px -translate-y-1/2",
+		travel: "inset-x-0 inset-y-1.5",
+		cap: "top-0 left-1/2 h-2.5 w-[calc(100%-4px)] max-w-6 -translate-x-1/2 -translate-y-1/2",
+		notch: "h-px w-2.5",
+		reach: (share) => `scaleY(${share})`,
+		place: (value) => `translateY(${(1 - value) * 100}%)`,
+		along: (box, e) => ({
+			start: box.top + CAP_INSET,
+			length: box.height - 2 * CAP_INSET,
+			at: e.clientY,
+		}),
+	},
+	horizontal: {
+		cursor: "cursor-ew-resize",
+		track: "inset-x-1.5 top-1/2 h-1 -translate-y-1/2",
+		fill: "inset-y-0 right-0 left-1/2 origin-left",
+		centre: "inset-y-1 left-1/2 w-px -translate-x-1/2",
+		travel: "inset-x-1.5 inset-y-0",
+		cap: "top-1/2 left-0 h-[calc(100%-4px)] max-h-6 w-2.5 -translate-x-1/2 -translate-y-1/2",
+		notch: "h-2.5 w-px",
+		reach: (share) => `scaleX(${share})`,
+		place: (value) => `translateX(${value * 100}%)`,
+		along: (box, e) => ({
+			start: box.left + CAP_INSET,
+			length: box.width - 2 * CAP_INSET,
+			at: e.clientX,
+		}),
+	},
+};
+
 /**
- * A fader: press or drag along it, double-click for its resting place, arrow keys to step. The
- * cap moves by `transform` only.
+ * A fader: press or drag along it, double-click for its resting place, arrow keys to step. One
+ * that rests in its centre (tempo, crossfader) fills in the accent colour from there, as a knob's
+ * arc does. The cap and the fill move by `transform` only.
  */
 export function Fader({
 	label,
@@ -191,38 +258,31 @@ export function Fader({
 	orientation,
 	rest,
 	className,
-	marks,
 	disabled = false,
 }: {
 	label: string;
 	value: number;
 	onChange: (position: ControlPosition) => void;
-	orientation: "vertical" | "horizontal";
+	orientation: Orientation;
 	/** Where a double-click puts it. */
 	rest: number;
 	/** The track's size. */
 	className?: string;
-	/** Something drawn along the track, behind the cap (the tempo slider's centre line). */
-	marks?: ReactNode;
 	disabled?: boolean;
 }) {
 	const { shown, held, setHeld } = useHeld(value);
 	const send = useSend(onChange);
-	const vertical = orientation === "vertical";
+	const shape = FADER_SHAPES[orientation];
+	const centred = rest === 0.5;
 	const update = (next: ControlPosition) => {
 		setHeld(next);
 		send(next);
 	};
 	const at = (e: PointerEvent<HTMLDivElement>) => {
-		const box = e.currentTarget.getBoundingClientRect();
-		return faderPosition(
-			vertical
-				? { start: box.top + CAP_INSET, length: box.height - 2 * CAP_INSET }
-				: { start: box.left + CAP_INSET, length: box.width - 2 * CAP_INSET },
-			vertical ? e.clientY : e.clientX,
-			vertical,
-		);
+		const { start, length, at: pointer } = shape.along(e.currentTarget.getBoundingClientRect(), e);
+		return faderPosition({ start, length }, pointer, orientation === "vertical");
 	};
+	const moving = glide(held !== null);
 	return (
 		<div
 			role="slider"
@@ -233,7 +293,7 @@ export function Fader({
 			aria-valuemin={0}
 			aria-valuemax={100}
 			aria-valuenow={Math.round(shown * 100)}
-			aria-valuetext={spokenPosition(shown, rest === 0.5)}
+			aria-valuetext={spokenPosition(shown, centred)}
 			data-hint={label}
 			onPointerDown={(e) => {
 				if (disabled || e.button !== 0) {
@@ -253,8 +313,8 @@ export function Fader({
 			onDoubleClick={() => !disabled && update(rest as ControlPosition)}
 			onKeyDown={disabled ? undefined : keyHandler(shown, rest, update)}
 			className={cn(
-				"relative shrink-0 touch-none rounded-sm",
-				vertical ? "cursor-ns-resize" : "cursor-ew-resize",
+				"relative shrink-0 touch-none rounded-md",
+				shape.cursor,
 				SLIDER_FOCUS,
 				disabled && "cursor-default opacity-40",
 				className,
@@ -262,42 +322,31 @@ export function Fader({
 		>
 			<span
 				aria-hidden="true"
-				className={cn(
-					"absolute rounded-full bg-black/70 shadow-[inset_0_1px_2px_0_oklch(0_0_0/60%)]",
-					vertical
-						? "inset-y-1.5 left-1/2 w-1 -translate-x-1/2"
-						: "inset-x-1.5 top-1/2 h-1 -translate-y-1/2",
+				className={cn("absolute overflow-hidden rounded-full bg-foreground/12", shape.track)}
+			>
+				{centred && (
+					<span
+						className={cn("absolute bg-primary", shape.fill, moving)}
+						style={{ transform: shape.reach((shown - 0.5) * 2) }}
+					/>
 				)}
-			/>
-			{marks}
+			</span>
+			{centred && (
+				<span aria-hidden="true" className={cn("absolute bg-foreground/25", shape.centre)} />
+			)}
 			{/* A layer the length of the cap's travel, moved along it; the cap sits at its start. */}
 			<span
 				aria-hidden="true"
-				className={cn(
-					"pointer-events-none absolute",
-					vertical ? "inset-x-0 inset-y-1.5" : "inset-x-1.5 inset-y-0",
-				)}
-				style={{
-					transform: vertical ? `translateY(${(1 - shown) * 100}%)` : `translateX(${shown * 100}%)`,
-				}}
+				className={cn("pointer-events-none absolute", shape.travel, moving)}
+				style={{ transform: shape.place(shown) }}
 			>
 				<span
 					className={cn(
-						"absolute rounded-[3px] border border-white/15 bg-neutral-300 shadow-md",
-						vertical
-							? "top-0 left-1/2 h-3 w-[calc(100%-2px)] max-w-8 -translate-x-1/2 -translate-y-1/2"
-							: "top-1/2 left-0 h-[calc(100%-2px)] max-h-7 w-3 -translate-x-1/2 -translate-y-1/2",
-						held !== null && "bg-white",
+						"absolute grid place-items-center rounded-full bg-foreground shadow-sm",
+						shape.cap,
 					)}
 				>
-					<span
-						className={cn(
-							"absolute bg-neutral-900",
-							vertical
-								? "inset-x-1 top-1/2 h-px -translate-y-1/2"
-								: "inset-y-1 left-1/2 w-px -translate-x-1/2",
-						)}
-					/>
+					<span className={cn("bg-background/70", shape.notch)} />
 				</span>
 			</span>
 		</div>
@@ -310,8 +359,9 @@ function lit(level: number): number {
 }
 
 /**
- * A level meter: green, then amber, then red at the top for clipping. It follows each report
- * without drawing the page again, by scaling a cover off the unlit part.
+ * A level meter: the success colour, then the warning colour, then the destructive one at the
+ * top for clipping. It follows each report without drawing the page again, by scaling a cover in
+ * the track's colour off the unlit part.
  */
 export function LevelMeter({
 	read,
@@ -334,25 +384,53 @@ export function LevelMeter({
 			role="img"
 			aria-label={label}
 			className={cn(
-				"relative block w-1.5 overflow-hidden rounded-[2px] bg-[linear-gradient(to_top,#22c55e_0%,#22c55e_62%,#f59e0b_80%,#ef4444_94%)]",
+				"relative block w-1 overflow-hidden rounded-full bg-[linear-gradient(to_top,var(--success)_0%,var(--success)_62%,var(--warning)_80%,var(--destructive)_94%)]",
 				className,
 			)}
 		>
 			<span
 				ref={cover}
-				className="absolute inset-0 origin-top bg-neutral-900"
+				className="absolute inset-0 origin-top bg-muted"
 				style={{ transform: "scaleY(1)" }}
 			/>
 		</span>
 	);
 }
 
-/** A square button on the decks and the mixer, lit while its state is on. */
+/**
+ * Keys that belong together (play and cue, the loop's, the beat loops), framed as one, like the
+ * app's segmented buttons. A lone key is a group of one.
+ */
+export function KeyGroup({
+	label,
+	className,
+	children,
+}: {
+	/** What the keys are, when they choose one thing between them. */
+	label?: string;
+	className?: string;
+	children: ReactNode;
+}) {
+	return (
+		// Only a group that chooses one thing is named to a screen reader; the rest is just a frame.
+		label === undefined ? (
+			<div className={cn(KEY_GROUP, className)}>{children}</div>
+		) : (
+			<fieldset aria-label={label} className={cn(KEY_GROUP, className)}>
+				{children}
+			</fieldset>
+		)
+	);
+}
+
+/**
+ * A key on the decks and the mixer, in a `KeyGroup`. One that stays on lights in the accent colour
+ * and pops as it lights.
+ */
 export function DeckKey({
 	label,
 	hint,
 	on,
-	tone = "primary",
 	disabled = false,
 	onPress,
 	onRelease,
@@ -362,14 +440,12 @@ export function DeckKey({
 	label: string;
 	/** Hover text when the label alone would not say it. */
 	hint?: string;
-	/** Lit or not, for a button that stays on; none for one that only acts. */
+	/** Lit or not, for a key that stays on; none for one that only acts. */
 	on?: boolean | undefined;
-	/** The colour it lights in. */
-	tone?: "primary" | "cue" | "loop" | "sync";
 	disabled?: boolean;
 	/** Pointer down (or Enter and Space): a press, as a controller's button sends. */
 	onPress: () => void;
-	/** Pointer up, for buttons whose release does something (CUE, hot cues). */
+	/** Pointer up, for keys whose release does something (Cue, hot cues). */
 	onRelease?: () => void;
 	className?: string;
 	children: ReactNode;
@@ -387,7 +463,6 @@ export function DeckKey({
 			aria-label={label}
 			aria-pressed={on}
 			data-hint={hint ?? label}
-			data-tone={tone}
 			disabled={disabled}
 			onPointerDown={(e) => {
 				if (e.button !== 0) {
@@ -411,15 +486,7 @@ export function DeckKey({
 					release();
 				}
 			}}
-			className={cn(
-				"grid h-7 min-w-7 select-none place-items-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 font-semibold text-[0.6875rem] text-neutral-300 tracking-wide press-squash",
-				"outline-none hover:bg-white/10 hover:text-neutral-50 focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-35 [&_svg]:size-3.5",
-				"data-[tone=primary]:aria-pressed:border-primary/70 data-[tone=primary]:aria-pressed:bg-primary/25 data-[tone=primary]:aria-pressed:text-primary",
-				"data-[tone=cue]:aria-pressed:border-[#f5a623]/70 data-[tone=cue]:aria-pressed:bg-[#f5a623]/20 data-[tone=cue]:aria-pressed:text-[#f5a623]",
-				"data-[tone=loop]:aria-pressed:border-[#22c55e]/70 data-[tone=loop]:aria-pressed:bg-[#22c55e]/20 data-[tone=loop]:aria-pressed:text-[#4ade80]",
-				"data-[tone=sync]:aria-pressed:border-sky-400/70 data-[tone=sync]:aria-pressed:bg-sky-400/20 data-[tone=sync]:aria-pressed:text-sky-300",
-				className,
-			)}
+			className={cn(KEY, LIT, "h-7 min-w-7 px-1.5 font-medium text-xs [&_svg]:size-3.5", className)}
 		>
 			{children}
 		</button>
