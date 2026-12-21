@@ -3,6 +3,7 @@ import {
 	type Layer,
 	type Pane,
 	type PressFacts,
+	pressesForIt,
 	type Reach,
 	routeKey,
 	usesKeyItself,
@@ -10,6 +11,7 @@ import {
 import { reachAllows } from "#/lib/keys.ts";
 import {
 	actionFor,
+	isPlayerKey,
 	type KeyPress,
 	resolveBindings,
 	type ShortcutScope,
@@ -42,6 +44,7 @@ const KEYS: Record<string, Press> = {
 	"⌘K": { code: "KeyK", key: "k", mod: true },
 	"⌘Z": { code: "KeyZ", key: "z", mod: true },
 	"⌘S": { code: "KeyS", key: "s", mod: true },
+	"⌘←": { code: "ArrowLeft", key: "ArrowLeft", mod: true },
 };
 
 const keyPress = (p: Press): KeyPress => ({
@@ -83,14 +86,31 @@ const songPanel: Taker = {
 	pane: "panel",
 	takes: (p, reach) => reach === "all" && isTagKey(p),
 };
-const app: Taker = { name: "app", layer: "app", pane: null, takes: shortcuts("app") };
+const app: Taker = {
+	name: "app",
+	layer: "app",
+	pane: null,
+	takes: (p, reach) => {
+		const found = actionFor(bindings, keyPress(p), "app");
+		return found !== null && !isPlayerKey(shortcutDef(found.id)) && shortcuts("app")(p, reach);
+	},
+};
+const player: Taker = {
+	name: "player",
+	layer: "player",
+	pane: null,
+	takes: (p, reach) => {
+		const found = actionFor(bindings, keyPress(p), "app");
+		return found !== null && isPlayerKey(shortcutDef(found.id)) && shortcuts("app")(p, reach);
+	},
+};
 const playingSong: Taker = {
 	name: "playing song",
 	layer: "app",
 	pane: null,
 	takes: (p, reach) => reach === "all" && isTagKey(p),
 };
-const deck: Taker = { name: "grid editor", layer: "app", pane: "player", takes: shortcuts("deck") };
+const deck: Taker = { name: "grid editor", layer: "player", pane: null, takes: shortcuts("deck") };
 const question: Taker = {
 	name: "question",
 	layer: "modal",
@@ -129,7 +149,7 @@ function whoTakes(takers: readonly Taker[], name: string, facts: Partial<PressFa
 }
 
 /** The app as it stands with a song list on the page and the side panel showing a song. */
-const library: Taker[] = [app, playingSong, songList("main"), songPanel];
+const library: Taker[] = [app, player, playingSong, songList("main"), songPanel];
 
 describe("who gets a key", () => {
 	describe("with the side panel active (a click or focus there)", () => {
@@ -139,8 +159,8 @@ describe("who gets a key", () => {
 			["J", "main song list"],
 			["K", "main song list"],
 			["ArrowUp", "main song list"],
-			["Space", "app"],
-			["E", "app"],
+			["Space", "player"],
+			["E", "player"],
 			["N", "app"],
 			["]", "app"],
 			["X", "nobody"],
@@ -157,33 +177,60 @@ describe("who gets a key", () => {
 		it.each([
 			["U", "main song list"],
 			["J", "main song list"],
-			["Space", "main song list"],
+			["Space", "player"],
 			["X", "main song list"],
 			["Enter", "main song list"],
-			["E", "app"],
+			["E", "player"],
 			["]", "app"],
 		])("%s goes to the %s", (key, taker) => {
 			expect(whoTakes(library, key)).toBe(taker);
 		});
 		it("a list with no cursor yet leaves the app its keys and takes the moves after", () => {
-			const fresh = [app, playingSong, songList("main", false)];
-			expect(whoTakes(fresh, "Space")).toBe("app");
+			const fresh = [app, player, playingSong, songList("main", false)];
+			expect(whoTakes(fresh, "Space")).toBe("player");
 			expect(whoTakes(fresh, "U")).toBe("playing song");
 			expect(whoTakes(fresh, "J")).toBe("main song list");
 		});
 	});
 
-	describe("with the grid editor shown", () => {
-		const takers = [...library, deck];
-		it("its keys come before the app's, and the page's list before both", () => {
-			expect(whoTakes(takers, "K")).toBe("main song list");
-			expect(whoTakes([app, deck, songList("main", false)], "K")).toBe("grid editor");
-			expect(whoTakes([app, deck, songList("main", false)], "J")).toBe("main song list");
+	describe("the player's keys", () => {
+		/** Takes U, which every pane and list here would take too. */
+		const greedy: Taker = { name: "player", layer: "player", pane: null, takes: isTagKey };
+		const everyone = [app, playingSong, songList("main"), songList("panel"), songPanel, greedy];
+		it.each<Pane>([
+			"main",
+			"panel",
+			"player",
+		])("come before the panes and lists with the %s pane active", (active) => {
+			expect(whoTakes(everyone, "U", { active })).toBe("player");
 		});
-		it("with the player active its keys come first, then the page list's moves", () => {
-			expect(whoTakes(takers, "K", { active: "player" })).toBe("grid editor");
+		it("come after an open question, menu or picker, and after overlays", () => {
+			expect(whoTakes([...everyone, question], "U")).toBe("nobody");
+			const onEscape: Taker = { ...greedy, takes: (p) => p.key === "Escape" };
+			expect(whoTakes([onEscape, card], "Escape")).toBe("detail card");
+		});
+		it("are not heard while typing, even with ⌘", () => {
+			const typing = { typing: true, field: { pane: "main" as const, multiline: false } };
+			expect(whoTakes(everyone, "U", typing)).toBe("nobody");
+			expect(whoTakes(library, "Space", typing)).toBe("nobody");
+			expect(whoTakes(library, "⌘←", typing)).toBe("nobody");
+			expect(whoTakes(library, "⌘←")).toBe("player");
+		});
+	});
+
+	describe("with the grid editor shown", () => {
+		it("its keys come before the page's list and the active pane's, whichever is active", () => {
+			const editor: Taker = { ...deck, takes: (p, reach) => isTagKey(p) && reach === "all" };
+			const takers = [...library, songList("panel"), editor];
+			for (const active of ["main", "panel", "player"] as const) {
+				expect(whoTakes(takers, "U", { active })).toBe("grid editor");
+			}
+		});
+		it("the keys it does not take go on as before", () => {
+			const takers = [...library, deck];
+			expect(whoTakes(takers, "J")).toBe("main song list");
 			expect(whoTakes(takers, "J", { active: "player" })).toBe("main song list");
-			expect(whoTakes(takers, "Space", { active: "player" })).toBe("app");
+			expect(whoTakes(takers, "Space", { active: "player" })).toBe("player");
 		});
 	});
 
@@ -222,6 +269,7 @@ describe("who gets a key", () => {
 		it("it hears every key, and nothing under it hears one", () => {
 			expect(whoTakes(takers, "Escape")).toBe("question");
 			expect(whoTakes(takers, "U")).toBe("nobody");
+			expect(whoTakes(takers, "Space")).toBe("nobody");
 			expect(whoTakes(takers, "⌘K")).toBe("nobody");
 			expect(whoTakes(takers, "Escape", { typing: true })).toBe("question");
 		});
@@ -231,16 +279,29 @@ describe("who gets a key", () => {
 	});
 
 	it("a focused control keeps the keys it uses, and leaves the rest", () => {
-		expect(whoTakes(library, "Space", { native: true })).toBe("nobody");
+		expect(whoTakes(library, "Enter", { native: true })).toBe("nobody");
 		expect(whoTakes(library, "U", { active: "panel", native: false })).toBe(
 			"song in the side panel",
 		);
+	});
+
+	it.each([
+		"button",
+		"link",
+		"checkbox",
+		"switch",
+		"radio",
+		"tab",
+	])("Space with a %s focused is play/pause", (role) => {
+		const native = usesKeyItself(role, " ", false);
+		expect(native).toBe(false);
+		expect(whoTakes(library, "Space", { native })).toBe("player");
 	});
 });
 
 describe("usesKeyItself", () => {
 	it.each<[string | null, string, boolean, boolean]>([
-		["button", " ", false, true],
+		["button", " ", false, false],
 		["button", "Enter", false, true],
 		["button", "u", false, false],
 		["button", "Enter", true, false],
@@ -249,10 +310,26 @@ describe("usesKeyItself", () => {
 		["slider", " ", false, false],
 		["separator", "ArrowUp", false, false],
 		["tab", "ArrowRight", false, true],
-		["checkbox", " ", false, true],
+		["tab", " ", false, false],
+		["radio", "ArrowDown", false, true],
+		["radio", " ", false, false],
+		["checkbox", " ", false, false],
 		["option", " ", false, false],
 		[null, " ", false, false],
 	])("a %s with %j (chord %s): %s", (role, key, chord, expected) => {
 		expect(usesKeyItself(role, key, chord)).toBe(expected);
+	});
+});
+
+describe("pressesForIt", () => {
+	it.each<[string | null, string, boolean, boolean]>([
+		["checkbox", "Enter", false, true],
+		["switch", "Enter", false, true],
+		["switch", "Enter", true, false],
+		["checkbox", " ", false, false],
+		["button", "Enter", false, false],
+		[null, "Enter", false, false],
+	])("Enter on a %s with %j (chord %s): %s", (role, key, chord, expected) => {
+		expect(pressesForIt(role, key, chord)).toBe(expected);
 	});
 });

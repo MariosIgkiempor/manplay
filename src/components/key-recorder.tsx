@@ -8,6 +8,7 @@ import {
 	chordOf,
 	chordParts,
 	type Held,
+	type Modifier,
 	modifierCaps,
 } from "#/lib/shortcuts.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
@@ -69,7 +70,7 @@ const heldOf = (e: KeyboardEvent): Held => ({
  */
 function useRecorder(
 	listening: boolean,
-	ignoreAlt: boolean,
+	ignore: Modifier | undefined,
 	onHeld: (held: Held) => void,
 	onChord: (chord: Chord) => void,
 	onCancel: () => void,
@@ -87,7 +88,7 @@ function useRecorder(
 				return;
 			}
 			onHeld(heldOf(e));
-			const chord = chordOf(e, { ignoreAlt });
+			const chord = chordOf(e, ignore === undefined ? {} : { ignore });
 			if (chord) {
 				onChord(chord);
 			}
@@ -100,7 +101,7 @@ function useRecorder(
 			window.removeEventListener("keyup", onUp, true);
 			setRecording(false);
 		};
-	}, [listening, ignoreAlt, onHeld, onChord, onCancel]);
+	}, [listening, ignore, onHeld, onChord, onCancel]);
 }
 
 /**
@@ -109,7 +110,7 @@ function useRecorder(
  */
 export function KeyRecorder({
 	replacing,
-	ignoreAlt = false,
+	ignore,
 	clash,
 	save,
 	actions,
@@ -117,8 +118,8 @@ export function KeyRecorder({
 }: {
 	/** The key being changed, or null for a new one. */
 	replacing: Chord | null;
-	/** Held ⌥ is not part of the key (the action takes a finer step with it). */
-	ignoreAlt?: boolean;
+	/** A held modifier that is not part of the key (the action takes a finer step with it). */
+	ignore?: Modifier | undefined;
 	/** What already uses `chord` and what will happen to it, or null when it is free. */
 	clash: (chord: Chord) => string | null;
 	save: (chord: Chord) => void;
@@ -146,7 +147,7 @@ export function KeyRecorder({
 			setStage({ kind: "clash", chord, text });
 		}
 	};
-	useRecorder(stage.kind === "listening", ignoreAlt, setHeld, onChord, onClose);
+	useRecorder(stage.kind === "listening", ignore, setHeld, onChord, onClose);
 
 	useEffect(() => {
 		if (stage.kind !== "saved") {

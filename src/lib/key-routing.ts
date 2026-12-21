@@ -1,8 +1,9 @@
 /**
  * Who gets a key press: the one rule every key in the app goes through (`keys.ts` runs it). In
  * order: an open question, menu or picker; a text field being typed in, which keeps every key but
- * the ⌘ keys that work anywhere; the active pane; the page's song list, for its moves; the app.
- * A focused control keeps only the keys it uses itself, like Space on a button.
+ * the ⌘ keys that work anywhere; the player's keys, the same wherever the focus is; the active
+ * pane; the page's song list, for its moves; the app. A focused control keeps only the keys it
+ * uses itself, like Enter on a button.
  */
 
 /**
@@ -18,15 +19,16 @@ export type Pane = "main" | "panel" | "player";
  *   nothing under it hears any.
  * - `overlay`: something over the page that answers a key or two (Escape closes a detail card),
  *   letting the rest go on. Not while typing.
+ * - `player`: the player's keys and the grid editor's (`isPlayerKey`): before every pane and list,
+ *   whichever is active, so a key means the same everywhere. Not while typing.
  * - `pane`: hears keys while its pane is active.
  * - `list`: a song list or grid with a cursor. Every list key while its pane is active; a list on
  *   the page also hears its moves (J, K) while another pane is active.
- * - `app`: keys that work everywhere. One that belongs to a pane (the grid editor, to the player)
- *   comes first while that pane is active, and before the others always.
+ * - `app`: keys that work everywhere, once no pane or list took them.
  * - `entry`: a list with no cursor yet. A move (J, K, G) puts the cursor in it, once nothing else
  *   wanted the key.
  */
-export type Layer = "modal" | "overlay" | "pane" | "list" | "app" | "entry";
+export type Layer = "modal" | "overlay" | "player" | "pane" | "list" | "app" | "entry";
 
 /**
  * What a scope may do with a key press it is offered: anything (`all`), only move a list's cursor
@@ -52,7 +54,7 @@ export interface PressFacts {
 	/** Typing in a field (`isTyping`); `field` says which pane it is in, and whether it is one line. */
 	typing: boolean;
 	field?: { pane: Pane | null; multiline: boolean } | undefined;
-	/** The focused control uses this key itself: Space or Enter on a button, an arrow in a slider. */
+	/** The focused control uses this key itself: Enter on a button, an arrow in a slider. */
 	native: boolean;
 }
 
@@ -86,19 +88,18 @@ function leavesField(facts: PressFacts): boolean {
 type Step = [(s: ScopeSlot) => boolean, Reach];
 
 /**
- * The order when nothing is typed in and no focused control uses the key: the active pane's
- * scopes, its lists and its app keys; the page's list for its moves; the app keys of a pane, then
- * the others; last, a list with no cursor for the moves that put one in it.
+ * The order when nothing is typed in and no focused control uses the key: the player's keys; the
+ * active pane's scopes and its lists; the page's list for its moves; the app; last, a list with no
+ * cursor for the moves that put one in it.
  */
 function ordinaryOrder(active: Pane): Step[] {
 	const here = (s: ScopeSlot) => s.pane === active;
 	return [
+		[(s) => s.layer === "player", "all"],
 		[(s) => s.layer === "pane" && here(s), "all"],
 		[(s) => s.layer === "list" && here(s), "all"],
-		[(s) => s.layer === "app" && here(s), "all"],
 		[(s) => active !== "main" && s.layer === "list" && s.pane === "main", "moves"],
-		[(s) => s.layer === "app" && s.pane !== null, "all"],
-		[(s) => s.layer === "app" && s.pane === null, "all"],
+		[(s) => s.layer === "app", "all"],
 		[(s) => s.layer === "entry" && (here(s) || s.pane === "main"), "moves"],
 	];
 }
@@ -157,24 +158,32 @@ export function routeKey(scopes: readonly ScopeSlot[], facts: PressFacts): KeyRo
 /** What `usesKeyItself` needs to know of the focused element: its role, written or implied. */
 export type ControlRole = string | null;
 
-const PRESS = [" ", "Enter"];
 const ARROWS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
 
-/** The keys a focused control acts on by itself, by its role. */
+/**
+ * The keys a focused control acts on by itself, by its role. Space is none of them: it is
+ * play/pause wherever the focus is, and Enter presses the control instead.
+ */
 const OWN_KEYS: Readonly<Record<string, ReadonlySet<string>>> = {
-	button: new Set(PRESS),
-	link: new Set(PRESS),
-	checkbox: new Set([" "]),
-	switch: new Set(PRESS),
-	radio: new Set([" ", ...ARROWS]),
-	tab: new Set([...PRESS, ...ARROWS, "Home", "End"]),
+	button: new Set(["Enter"]),
+	link: new Set(["Enter"]),
+	radio: new Set(ARROWS),
+	tab: new Set(["Enter", ...ARROWS, "Home", "End"]),
 	slider: new Set([...ARROWS, "Home", "End", "PageUp", "PageDown"]),
 };
 
 /**
- * Whether the focused control acts on this key by itself: a button on Space and Enter, a slider
- * on the arrows. Only bare keys: ⌘, Ctrl and ⌥ keys are the app's.
+ * Whether the focused control acts on this key by itself: a button on Enter, a slider on the
+ * arrows. Only bare keys: ⌘, Ctrl and ⌥ keys are the app's.
  */
 export function usesKeyItself(role: ControlRole, key: string, chord: boolean): boolean {
 	return !chord && role !== null && (OWN_KEYS[role]?.has(key) ?? false);
+}
+
+/** Controls that Enter does not press by itself, as it does a button. */
+const PRESSED_ON_ENTER: ReadonlySet<string> = new Set(["checkbox", "switch"]);
+
+/** Whether this key presses the focused control for it: Enter on a checkbox or a switch. */
+export function pressesForIt(role: ControlRole, key: string, chord: boolean): boolean {
+	return !chord && key === "Enter" && role !== null && PRESSED_ON_ENTER.has(role);
 }

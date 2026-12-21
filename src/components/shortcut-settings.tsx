@@ -168,8 +168,8 @@ function ShortcutRow({
 			<div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2">
 				<span className="flex min-w-0 flex-1 items-baseline gap-2 text-sm">
 					{def.label}
-					{def.fineWithAlt && (
-						<span className="text-muted-foreground text-xs">{keyLabel("⌥ for finer steps")}</span>
+					{def.fineWith === "shift" && (
+						<span className="text-muted-foreground text-xs">{keyLabel("⇧ for finer steps")}</span>
 					)}
 				</span>
 				<div {...LIST_GROUP} className="flex flex-wrap items-center justify-end gap-1">
@@ -290,7 +290,7 @@ function Recorder({
 	return (
 		<KeyRecorder
 			replacing={replacing}
-			ignoreAlt={def.fineWithAlt === true}
+			ignore={def.fineWith}
 			clash={clash}
 			save={save}
 			onClose={onClose}

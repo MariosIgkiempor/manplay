@@ -17,8 +17,8 @@ function columnsOf(items: readonly HTMLElement[]): number {
 
 /**
  * Keys for a grid of tiles, with the song lists' keys read across and down: J and K (or ↓ ↑) a
- * row down or up, L and H (or → ←) the next or previous tile, gg and G the ends. Enter and Space
- * press the focused tile, as on any button. Like a song list's, the cursor is the grid's own
+ * row down or up, L and H (or → ←) the next or previous tile, gg and G the ends. Enter presses
+ * the focused tile, as on any button. Like a song list's, the cursor is the grid's own
  * (the tile last pressed, focused or moved to), and the focus follows it while the grid's pane is
  * active. Spread `props` on the grid; mark each tile's main button with `GRID_ITEM_ATTRIBUTE`.
  */

@@ -309,7 +309,7 @@ function usePlayerPresence(open: boolean, bar: RefObject<HTMLElement | null>): b
  */
 export function PlayerBar() {
 	const p = usePlayer();
-	// Space by default, from anywhere unless typing or a song list uses the key.
+	// Space by default, wherever the focus is, unless typing.
 	useShortcut("play", p.toggle);
 	const current = useCurrentTrack();
 	const shown = useShownTrack(current);

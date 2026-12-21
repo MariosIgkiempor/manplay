@@ -7,6 +7,7 @@ import {
 	chordOf,
 	conflictsWith,
 	isCustom,
+	isPlayerKey,
 	type KeyPress,
 	parseChord,
 	parseOverrides,
@@ -61,8 +62,9 @@ describe("chordOf", () => {
 		expect(chordOf(press(code))).toBeNull();
 	});
 
-	it("leaves ⌥ out when asked", () => {
-		expect(chordOf(press("ArrowLeft", { altKey: true }), { ignoreAlt: true })).toBe("ArrowLeft");
+	it("leaves a modifier out when asked", () => {
+		const fine = press("ArrowLeft", { altKey: true, shiftKey: true });
+		expect(chordOf(fine, { ignore: "shift" })).toBe("alt+ArrowLeft");
 	});
 });
 
@@ -116,6 +118,14 @@ describe("defaults", () => {
 		expect(clashes).toEqual([]);
 	});
 
+	it("never share a key between a player key and a list or file key", () => {
+		const player = new Set(SHORTCUTS.filter(isPlayerKey).flatMap((s) => s.defaults));
+		const shared = SHORTCUTS.filter((s) => s.scope === "list" || s.scope === "files").flatMap((s) =>
+			s.defaults.filter((k) => player.has(k)).map((k) => `${s.id}: ${k}`),
+		);
+		expect(shared).toEqual([]);
+	});
+
 	it("do not use keys the system keeps", () => {
 		const taken = SHORTCUTS.flatMap((s) => s.defaults.filter((k) => reservedFor(k, s.id) !== null));
 		expect(taken).toEqual([]);
@@ -124,70 +134,90 @@ describe("defaults", () => {
 
 describe("actionFor", () => {
 	it.each([
-		{ code: "Space", more: {}, scope: "app", id: "play", alt: false },
-		{ code: "KeyK", more: { metaKey: true }, scope: "app", id: "palette", alt: false },
-		{ code: "KeyK", more: {}, scope: "deck", id: "metronome", alt: false },
-		{ code: "Comma", more: { shiftKey: true }, scope: "deck", id: "barBack", alt: false },
-		{ code: "Equal", more: { shiftKey: true }, scope: "deck", id: "zoomIn", alt: false },
-		{ code: "Digit3", more: {}, scope: "deck", id: "pad3", alt: false },
-		{ code: "Digit3", more: { shiftKey: true }, scope: "deck", id: "clearPad3", alt: false },
-		{ code: "ArrowLeft", more: {}, scope: "deck", id: "nudgeEarlier", alt: false },
-		{ code: "ArrowLeft", more: { altKey: true }, scope: "deck", id: "nudgeEarlier", alt: true },
-		{ code: "ArrowUp", more: { altKey: true }, scope: "deck", id: "bpmUp", alt: true },
-		{ code: "ArrowLeft", more: { shiftKey: true }, scope: "deck", id: "barEarlier", alt: false },
-		{ code: "KeyZ", more: { metaKey: true }, scope: "app", id: "undo", alt: false },
-		{ code: "KeyZ", more: { ctrlKey: true }, scope: "app", id: "undo", alt: false },
-		{ code: "KeyZ", more: { metaKey: true, shiftKey: true }, scope: "app", id: "redo", alt: false },
-		{ code: "KeyY", more: { ctrlKey: true }, scope: "app", id: "redo", alt: false },
-		{ code: "KeyS", more: { metaKey: true }, scope: "app", id: "save", alt: false },
-		{ code: "KeyJ", more: {}, scope: "files", id: "fileNext", alt: false },
-		{ code: "KeyL", more: { shiftKey: true }, scope: "files", id: "fileTags", alt: false },
-		{ code: "Backspace", more: { metaKey: true }, scope: "files", id: "fileDelete", alt: false },
-		{ code: "Escape", more: {}, scope: "files", id: "fileClear", alt: false },
-		{ code: "Slash", more: {}, scope: "app", id: "pageSearch", alt: false },
-		{ code: "KeyF", more: { metaKey: true }, scope: "app", id: "pageSearch", alt: false },
-		{ code: "Comma", more: { metaKey: true }, scope: "app", id: "settings", alt: false },
-		{ code: "Comma", more: { ctrlKey: true }, scope: "app", id: "settings", alt: false },
-		{ code: "KeyE", more: {}, scope: "app", id: "waveform", alt: false },
-		{ code: "KeyA", more: {}, scope: "app", id: "addPlaying", alt: false },
-		{ code: "ArrowRight", more: { metaKey: true }, scope: "app", id: "playerNext", alt: false },
-		{ code: "ArrowLeft", more: { ctrlKey: true }, scope: "app", id: "playerPrev", alt: false },
-		{ code: "BracketLeft", more: { metaKey: true }, scope: "app", id: "back", alt: false },
-		{ code: "KeyJ", more: {}, scope: "list", id: "listNext", alt: false },
-		{ code: "ArrowUp", more: {}, scope: "list", id: "listPrev", alt: false },
-		{ code: "KeyJ", more: { shiftKey: true }, scope: "list", id: "listExtendNext", alt: false },
-		{ code: "KeyG", more: { shiftKey: true }, scope: "list", id: "listLast", alt: false },
-		{ code: "KeyL", more: {}, scope: "list", id: "listOpen", alt: false },
-		{ code: "KeyX", more: {}, scope: "list", id: "listSelect", alt: false },
-		{ code: "KeyA", more: { metaKey: true }, scope: "list", id: "listSelectAll", alt: false },
-		{ code: "KeyB", more: { metaKey: true }, scope: "app", id: "sidebar", alt: false },
-		{ code: "KeyB", more: { metaKey: true, altKey: true }, scope: "app", id: "panel", alt: true },
-		{ code: "KeyP", more: {}, scope: "list", id: "listPlayNext", alt: false },
-		{ code: "KeyP", more: { shiftKey: true }, scope: "list", id: "listQueue", alt: false },
-		{ code: "KeyE", more: { metaKey: true }, scope: "list", id: "listEdit", alt: false },
-		{ code: "KeyF", more: {}, scope: "app", id: "revealPlaying", alt: false },
-		{ code: "Digit1", more: { metaKey: true }, scope: "app", id: "goLibrary", alt: false },
-		{ code: "Digit5", more: { ctrlKey: true }, scope: "app", id: "goExport", alt: false },
+		{ code: "Space", more: {}, scope: "app", id: "play", fine: false },
+		{ code: "KeyK", more: { metaKey: true }, scope: "app", id: "palette", fine: false },
+		{ code: "KeyM", more: { shiftKey: true }, scope: "deck", id: "metronome", fine: false },
+		{ code: "Comma", more: { shiftKey: true }, scope: "deck", id: "barBack", fine: false },
+		{ code: "Equal", more: { shiftKey: true }, scope: "deck", id: "zoomIn", fine: false },
+		{ code: "Digit3", more: {}, scope: "deck", id: "pad3", fine: false },
+		{ code: "Digit3", more: { shiftKey: true }, scope: "deck", id: "clearPad3", fine: false },
+		{ code: "ArrowLeft", more: { altKey: true }, scope: "deck", id: "nudgeEarlier", fine: false },
+		{
+			code: "ArrowLeft",
+			more: { altKey: true, shiftKey: true },
+			scope: "deck",
+			id: "nudgeEarlier",
+			fine: true,
+		},
+		{ code: "ArrowUp", more: { altKey: true }, scope: "deck", id: "bpmUp", fine: false },
+		{
+			code: "ArrowUp",
+			more: { altKey: true, shiftKey: true },
+			scope: "deck",
+			id: "bpmUp",
+			fine: true,
+		},
+		{ code: "ArrowLeft", more: { shiftKey: true }, scope: "deck", id: "barEarlier", fine: false },
+		{ code: "KeyZ", more: { metaKey: true }, scope: "app", id: "undo", fine: false },
+		{ code: "KeyZ", more: { ctrlKey: true }, scope: "app", id: "undo", fine: false },
+		{
+			code: "KeyZ",
+			more: { metaKey: true, shiftKey: true },
+			scope: "app",
+			id: "redo",
+			fine: false,
+		},
+		{ code: "KeyY", more: { ctrlKey: true }, scope: "app", id: "redo", fine: false },
+		{ code: "KeyS", more: { metaKey: true }, scope: "app", id: "save", fine: false },
+		{ code: "KeyJ", more: {}, scope: "files", id: "fileNext", fine: false },
+		{ code: "KeyL", more: { shiftKey: true }, scope: "files", id: "fileTags", fine: false },
+		{ code: "Backspace", more: { metaKey: true }, scope: "files", id: "fileDelete", fine: false },
+		{ code: "Escape", more: {}, scope: "files", id: "fileClear", fine: false },
+		{ code: "Slash", more: {}, scope: "app", id: "pageSearch", fine: false },
+		{ code: "KeyF", more: { metaKey: true }, scope: "app", id: "pageSearch", fine: false },
+		{ code: "Comma", more: { metaKey: true }, scope: "app", id: "settings", fine: false },
+		{ code: "Comma", more: { ctrlKey: true }, scope: "app", id: "settings", fine: false },
+		{ code: "KeyE", more: {}, scope: "app", id: "waveform", fine: false },
+		{ code: "KeyA", more: {}, scope: "app", id: "addPlaying", fine: false },
+		{ code: "ArrowRight", more: { metaKey: true }, scope: "app", id: "playerNext", fine: false },
+		{ code: "ArrowLeft", more: { ctrlKey: true }, scope: "app", id: "playerPrev", fine: false },
+		{ code: "BracketLeft", more: { metaKey: true }, scope: "app", id: "back", fine: false },
+		{ code: "KeyJ", more: {}, scope: "list", id: "listNext", fine: false },
+		{ code: "ArrowUp", more: {}, scope: "list", id: "listPrev", fine: false },
+		{ code: "KeyJ", more: { shiftKey: true }, scope: "list", id: "listExtendNext", fine: false },
+		{ code: "KeyG", more: { shiftKey: true }, scope: "list", id: "listLast", fine: false },
+		{ code: "KeyL", more: {}, scope: "list", id: "listOpen", fine: false },
+		{ code: "KeyX", more: {}, scope: "list", id: "listSelect", fine: false },
+		{ code: "KeyA", more: { metaKey: true }, scope: "list", id: "listSelectAll", fine: false },
+		{ code: "KeyB", more: { metaKey: true }, scope: "app", id: "sidebar", fine: false },
+		{ code: "KeyB", more: { metaKey: true, altKey: true }, scope: "app", id: "panel", fine: false },
+		{ code: "KeyP", more: {}, scope: "list", id: "listPlayNext", fine: false },
+		{ code: "KeyP", more: { shiftKey: true }, scope: "list", id: "listQueue", fine: false },
+		{ code: "KeyE", more: { metaKey: true }, scope: "list", id: "listEdit", fine: false },
+		{ code: "KeyF", more: {}, scope: "app", id: "revealPlaying", fine: false },
+		{ code: "Digit1", more: { metaKey: true }, scope: "app", id: "goLibrary", fine: false },
+		{ code: "Digit5", more: { ctrlKey: true }, scope: "app", id: "goExport", fine: false },
 		{
 			code: "ArrowLeft",
 			more: { metaKey: true, shiftKey: true },
 			scope: "app",
 			id: "seekBack",
-			alt: false,
+			fine: false,
 		},
 		{
 			code: "ArrowRight",
 			more: { ctrlKey: true, shiftKey: true },
 			scope: "app",
 			id: "seekForward",
-			alt: false,
+			fine: false,
 		},
-	] as const)("reads $code $more in $scope as $id", ({ code, more, scope, id, alt }) => {
-		expect(actionFor(defaults, press(code, more), scope)).toEqual({ id, alt });
+	] as const)("reads $code $more in $scope as $id", ({ code, more, scope, id, fine }) => {
+		expect(actionFor(defaults, press(code, more), scope)).toEqual({ id, fine });
 	});
 
 	it.each([
-		{ why: "a deck key in the app scope", code: "KeyK", more: {}, scope: "app" },
+		{ why: "a deck key in the app scope", code: "KeyT", more: {}, scope: "app" },
+		{ why: "a bare arrow, the lists'", code: "ArrowUp", more: {}, scope: "deck" },
 		{ why: "⌘ with a deck letter", code: "KeyK", more: { metaKey: true }, scope: "deck" },
 		{ why: "⌥ where it is not a finer step", code: "KeyD", more: { altKey: true }, scope: "deck" },
 		{ why: "a pad past H", code: "Digit9", more: {}, scope: "deck" },
@@ -196,21 +226,29 @@ describe("actionFor", () => {
 	});
 
 	it("follows a key chosen in place of the default", () => {
-		const moved = resolveBindings({ metronome: [chord("KeyM")] });
-		expect(actionFor(moved, press("KeyM"), "deck")?.id).toBe("metronome");
-		expect(actionFor(moved, press("KeyK"), "deck")).toBeNull();
+		const moved = resolveBindings({ metronome: [chord("KeyK")] });
+		expect(actionFor(moved, press("KeyK"), "deck")?.id).toBe("metronome");
+		expect(actionFor(moved, press("KeyM", { shiftKey: true }), "deck")).toBeNull();
+	});
+
+	it("prefers a key bound as pressed over another action's finer step", () => {
+		const bare = resolveBindings({ nudgeEarlier: [chord("ArrowLeft")] });
+		const shifted = press("ArrowLeft", { shiftKey: true });
+		expect(actionFor(bare, shifted, "deck")).toEqual({ id: "barEarlier", fine: false });
+		const freed = resolveBindings({ nudgeEarlier: [chord("ArrowLeft")], barEarlier: [] });
+		expect(actionFor(freed, shifted, "deck")).toEqual({ id: "nudgeEarlier", fine: true });
 	});
 });
 
 describe("editing keys", () => {
 	it("names the action a key is taken by", () => {
-		expect(conflictsWith(defaults, "tap", chord("KeyK"))).toEqual(["metronome"]);
-		expect(conflictsWith(defaults, "metronome", chord("KeyK"))).toEqual([]);
+		expect(conflictsWith(defaults, "tap", chord("shift+KeyM"))).toEqual(["metronome"]);
+		expect(conflictsWith(defaults, "metronome", chord("shift+KeyM"))).toEqual([]);
 	});
 
 	it("takes the key from the action that had it", () => {
-		const next = resolveBindings(assign({}, "tap", chord("KeyK"), chord("KeyT")));
-		expect(next.get("tap")).toEqual(["KeyK"]);
+		const next = resolveBindings(assign({}, "tap", chord("shift+KeyM"), chord("KeyT")));
+		expect(next.get("tap")).toEqual(["shift+KeyM"]);
 		expect(next.get("metronome")).toEqual([]);
 	});
 
@@ -242,15 +280,22 @@ describe("editing keys", () => {
 	});
 
 	it.each([
-		{ why: "file and grid keys, never heard together", id: "metronome", key: "KeyJ", others: [] },
-		{ why: "file keys and Space for play", id: "filePlay", key: "Space", others: [] },
+		{
+			why: "a grid key and list and file keys: the player's are heard everywhere",
+			id: "metronome",
+			key: "KeyJ",
+			others: ["listNext", "fileNext"],
+		},
+		{ why: "a list key and Space for play", id: "listSelect", key: "Space", others: ["play"] },
+		{ why: "a file key and Space for play", id: "fileOpen", key: "Space", others: ["play"] },
+		{ why: "a list key and a player key", id: "listOpen", key: "KeyE", others: ["waveform"] },
 		{
 			why: "file keys and keys that work anywhere",
 			id: "fileNext",
 			key: "mod+KeyK",
 			others: ["palette"],
 		},
-		{ why: "app and grid keys", id: "play", key: "KeyK", others: ["metronome"] },
+		{ why: "app and grid keys", id: "play", key: "shift+KeyM", others: ["metronome"] },
 		{ why: "two file keys", id: "fileCut", key: "KeyY", others: ["fileCopy"] },
 		{ why: "a bare anywhere key and a file key", id: "fileFilter", key: "Slash", others: [] },
 		{ why: "a bare anywhere key and a list key", id: "listNext", key: "Slash", others: [] },
@@ -260,7 +305,13 @@ describe("editing keys", () => {
 			key: "mod+KeyF",
 			others: ["pageSearch"],
 		},
-		{ why: "list and grid keys, never heard together", id: "listPrev", key: "KeyK", others: [] },
+		{ why: "list and grid keys", id: "listPrev", key: "KeyT", others: ["tap"] },
+		{
+			why: "list keys and other app keys, never heard together",
+			id: "listNext",
+			key: "BracketRight",
+			others: [],
+		},
 		{ why: "list and file keys, never focused together", id: "listNext", key: "KeyN", others: [] },
 		{ why: "two list keys", id: "listPlay", key: "KeyX", others: ["listSelect"] },
 		{ why: "app keys and grid keys", id: "waveform", key: "KeyT", others: ["tap"] },

@@ -36,6 +36,7 @@ import { allKeys, type Edit, newKeys, type Placement, trackKey } from "#/lib/imp
 import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import type { Modifiers } from "#/lib/selection.ts";
+import { shortcutFor } from "#/lib/use-shortcuts.ts";
 import { cn } from "#/lib/utils.ts";
 
 export interface Playback {
@@ -58,12 +59,12 @@ const stateOf = (playback: Playback, track: ImportTrack) => {
 
 const mods = (e: MouseEvent): Modifiers => ({ shift: e.shiftKey, toggle: e.metaKey || e.ctrlKey });
 
-/** Space picks the row, Enter plays it. */
+/** The lists' select key (X) picks the row, Enter plays it. */
 function rowKeys(e: KeyboardEvent, pick: () => void, play: () => void) {
 	if (e.target !== e.currentTarget) {
 		return;
 	}
-	if (e.key === " ") {
+	if (shortcutFor(e.nativeEvent, "list")?.id === "listSelect") {
 		e.preventDefault();
 		pick();
 	} else if (e.key === "Enter") {

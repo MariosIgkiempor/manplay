@@ -106,7 +106,7 @@ interface Parts {
 	remove: RemoveProps | null;
 }
 
-/** Rows can be chosen: a click with Shift or ⌘, Space, X and ⌘A; with a finger, a tick. */
+/** Rows can be chosen: a click with Shift or ⌘, X and ⌘A; with a finger, a tick. */
 function Select(): null {
 	return null;
 }

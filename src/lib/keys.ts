@@ -9,6 +9,7 @@ import {
 import {
 	type Layer,
 	type Pane,
+	pressesForIt,
 	type Reach,
 	routeKey,
 	type ScopeSlot,
@@ -179,18 +180,34 @@ function log(e: KeyboardEvent, what: string) {
 	}
 }
 
-/** Offers a key press to the scopes in order (`routeKey`); the first that acts on it ends its way. */
-function onKeyDown(e: KeyboardEvent) {
+/**
+ * Whether the focused element has the key before any scope: Enter presses a focused checkbox or
+ * switch (`pressesForIt`), ahead of the control's own handling, which may refuse it (a switch
+ * keeps Enter for its form); a key the element took itself; a key composing text (IME).
+ */
+function focusedTakes(e: KeyboardEvent, target: Element | null, chord: boolean): boolean {
+	if (target instanceof HTMLElement && pressesForIt(roleOf(target), e.key, chord)) {
+		e.preventDefault();
+		if (!e.repeat) {
+			target.click();
+		}
+		log(e, "presses the focused control");
+		return true;
+	}
 	if (e.defaultPrevented) {
 		log(e, "taken by the focused element");
-		return;
+		return true;
 	}
-	// A key that picks or commits a candidate while composing text (IME) is the field's.
-	if (e.isComposing || e.keyCode === 229) {
-		return;
-	}
+	return e.isComposing || e.keyCode === 229;
+}
+
+/** Offers a key press to the scopes in order (`routeKey`); the first that acts on it ends its way. */
+function onKeyDown(e: KeyboardEvent) {
 	const target = e.target instanceof Element ? e.target : null;
 	const chord = e.metaKey || e.ctrlKey || e.altKey;
+	if (focusedTakes(e, target, chord)) {
+		return;
+	}
 	const typing = isTyping(target);
 	const live = liveScopes();
 	const byId = new Map(live);

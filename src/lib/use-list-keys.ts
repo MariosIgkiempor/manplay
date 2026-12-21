@@ -11,7 +11,7 @@ import { type ShortcutId, shortcutDef } from "#/lib/shortcuts.ts";
 import { tagTargetFor } from "#/lib/tag-target.ts";
 import { isTagging } from "#/lib/tagging-session.ts";
 import { shortcutFor } from "#/lib/use-shortcuts.ts";
-import { tagKeyOf, useToggleTag } from "#/lib/use-tag-keys.ts";
+import { tagKeyFor, useToggleTag } from "#/lib/use-tag-keys.ts";
 import type { TrackSelection } from "#/lib/use-track-selection.ts";
 
 /** Holds each song row's key (`ListState.keyOf`), which is what the cursor remembers. */
@@ -131,9 +131,10 @@ function runAction(id: ShortcutId, at: number, state: ListState, player: PlayerA
 /**
  * A song list's keys (`list` shortcuts, Vim's at first): J and K or the arrows move the cursor,
  * with Shift to select as it goes; gg and G go to the ends; Enter or O plays; L or → opens the
- * song in the side panel; Space or X selects; Escape clears; P plays next, ⇧P queues, ⌘E edits
- * metadata, and a tag's own key turns the tag on or off for the songs at the cursor. Every other
- * key is left to the app, so its keys (E, A, /) work here too.
+ * song in the side panel; X selects; Escape clears; P plays next, ⇧P queues, ⌘E edits metadata,
+ * and a tag's own key turns the tag on or off for the songs at the cursor. The player's keys
+ * (Space, E, A) come before the list wherever the focus is, and every other key is left to the
+ * app, so its keys (/, ]) work here too.
  *
  * The cursor is the list's own: the key of a row, kept while menus, cards and the side panel
  * take the focus, and set by a press or focus on a row. The focus follows it while the list's
@@ -235,11 +236,11 @@ export function useListKeys(state: ListState) {
 	};
 
 	/**
-	 * A tag key, on the songs at the cursor; false when it is not one or the list has no cursor.
-	 * While tagging while listening it is left to the app, for the playing song.
+	 * A tag key, on the songs at the cursor; false when it is not one (`tagKeyFor`) or the list has
+	 * no cursor. While tagging while listening it is left to the app, for the playing song.
 	 */
 	const runTagKey = (e: KeyboardEvent): boolean => {
-		const tagId = isTagging() ? null : tagKeyOf(e);
+		const tagId = isTagging() ? null : tagKeyFor(e);
 		const track = latest.current.tracks[cursorAt()];
 		if (tagId === null || track === undefined) {
 			return false;
