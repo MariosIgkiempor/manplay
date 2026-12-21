@@ -1,5 +1,6 @@
 import { FolderInput, RefreshCw, Square, SquareCheck, TriangleAlert, Wrench } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Change } from "#/components/change.tsx";
 import { fileMenuEntries } from "#/components/file-menu.tsx";
 import type { FixNotice } from "#/components/library-health.tsx";
 import { RowMenu } from "#/components/menu.tsx";
@@ -14,6 +15,7 @@ import {
 	ProblemText,
 	ReviewSheet,
 } from "#/components/problem-panel.tsx";
+import { StatusNotice } from "#/components/status-notice.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Input } from "#/components/ui/input.tsx";
@@ -29,6 +31,7 @@ import {
 	nameAfterFix,
 	type PlaceDefaults,
 } from "#/lib/audit.ts";
+import { countOf } from "#/lib/format.ts";
 import { baseName, relSegments } from "#/lib/fs-path.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { useAudit, useAuditFix, useAuditPlaceMany, useLibraryRoot } from "#/lib/queries.ts";
@@ -79,8 +82,6 @@ function groupByFolder(root: string, files: readonly FileIssues[]): FolderFiles[
 	return [...map].map(([label, list]) => ({ label, files: list }));
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 /** Status bar notice: files break the library conventions. Hidden when there are none. */
 export function IssuesIndicator({ onClick }: { onClick: () => void }) {
 	const issues = useAudit().data ?? [];
@@ -88,18 +89,16 @@ export function IssuesIndicator({ onClick }: { onClick: () => void }) {
 		return null;
 	}
 	const files = new Set(issues.map((i) => i.path)).size;
-	const full = `${plural(issues.length, "file issue", "file issues")} in ${plural(files, "file", "files")}`;
+	const full = `${countOf(issues.length, "file issue")} in ${countOf(files, "file")}`;
 	return (
-		<button
-			type="button"
+		<StatusNotice
+			icon={<TriangleAlert />}
 			onClick={onClick}
 			data-hint={`${full}. Review and fix them.`}
 			aria-label={full}
-			className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-warning hover:bg-warning/15"
 		>
-			<TriangleAlert className="size-3.5" />
-			{plural(issues.length, "issue", "issues")}
-		</button>
+			{countOf(issues.length, "issue")}
+		</StatusNotice>
 	);
 }
 
@@ -529,14 +528,14 @@ function FixReview({
 	const count = files.length;
 	return (
 		<ReviewSheet
-			title={`Fix ${plural(count, "file", "files")}`}
+			title={`Fix ${countOf(count, "file")}`}
 			summary="A file that fails is left as it was; the rest carry on."
 			onBack={onBack}
 			confirm={
 				<ConfirmButton
 					size="sm"
 					disabled={pending || count === 0}
-					confirmLabel={`Fix ${plural(count, "file", "files")}`}
+					confirmLabel={`Fix ${countOf(count, "file")}`}
 					onConfirm={onConfirm}
 				>
 					<Wrench />
@@ -550,19 +549,9 @@ function FixReview({
 						const before = baseName(f.path);
 						const after = nameAfterFix(before, f.issues);
 						return (
-							<DiffLine key={f.path} side="change" label="Fixed">
+							<DiffLine key={f.path} op="change" label="Fixed">
 								<div className="truncate text-sm" data-hint={f.path}>
-									{after === before ? (
-										before
-									) : (
-										<>
-											<span className="text-muted-foreground line-through decoration-1">
-												{before}
-											</span>
-											{" → "}
-											{after}
-										</>
-									)}
+									{after === before ? before : <Change.Path was={before} now={after} />}
 								</div>
 								{fixSteps(f.issues).map((step) => (
 									<div key={step} className="truncate text-muted-foreground text-xs">
@@ -631,9 +620,7 @@ function IssueLists({
 	return (
 		<div ref={moveCards} className="space-y-3 pb-5">
 			<ActionBar
-				summary={
-					tickedCount === 0 ? "Tick files to fix" : `${plural(tickedCount, "file", "files")} ticked`
-				}
+				summary={tickedCount === 0 ? "Tick files to fix" : `${countOf(tickedCount, "file")} ticked`}
 				detail={
 					fixable.length > 0 ? (
 						<KindPicker issues={issues} ticks={ticks} disabled={fixing} />
@@ -727,7 +714,7 @@ function ResultLine({ notice }: { notice: FixNotice }): ReactNode {
 			className={cn("space-y-0.5 text-sm", failed.length > 0 ? "text-destructive" : "text-success")}
 		>
 			<p>
-				{notice.verb ?? "Fixed"} {plural(notice.report.fixed, "file", "files")}
+				{notice.verb ?? "Fixed"} {countOf(notice.report.fixed, "file")}
 				{failed.length > 0 && `, ${failed.length} failed and left as they were:`}
 			</p>
 			{failed.slice(0, 3).map((f) => (

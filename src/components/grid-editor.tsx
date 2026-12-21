@@ -19,7 +19,7 @@ import {
 	RotateCcw,
 	Undo2,
 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { PadStrip } from "#/components/cue-pads.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { FormSheet } from "#/components/phone/bottom-sheet.tsx";
@@ -57,7 +57,8 @@ import {
 } from "#/lib/cues.ts";
 import { type Draft, markSaved, openDeck, sameDraft, takeIn } from "#/lib/deck-draft.ts";
 import { canRedo, canUndo, type EditHistory, record, redo, undo } from "#/lib/edit-history.ts";
-import { keyTakenElsewhere, typingKey } from "#/lib/keyboard.ts";
+import type { Reach } from "#/lib/key-routing.ts";
+import { useKeyScope } from "#/lib/keys.ts";
 import { formatBpm } from "#/lib/musical-key.ts";
 import { DECK_COLUMNS } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
@@ -78,9 +79,9 @@ import { useAnalysisProgress } from "#/lib/use-analysis-progress.ts";
 import { useMetronome } from "#/lib/use-metronome.ts";
 import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
 import {
-	isShortcut,
 	keyHint,
 	shortcutFor,
+	shortcutRuns,
 	useBindings,
 	useMacLabels,
 	useShortcutHint,
@@ -567,14 +568,6 @@ function padKeys(
 	};
 }
 
-/** Whether a key press is the undo or the redo shortcut. */
-function undoOrRedo(e: KeyboardEvent): "undo" | "redo" | null {
-	if (isShortcut(e, "undo")) {
-		return "undo";
-	}
-	return isShortcut(e, "redo") ? "redo" : null;
-}
-
 /** The deck action a key press asks for, ready to run, or null. */
 function deckShortcut(
 	e: KeyboardEvent,
@@ -585,53 +578,53 @@ function deckShortcut(
 }
 
 /**
- * Runs the editor's keyboard shortcuts from anywhere in the app while the deck is shown, except
- * where the key is taken (typing, a dialog, a focused list). Undo and redo go to the grid's own
- * edits while it has any, else to the app's undo.
+ * ⌘Z and its redo, on the grid's own edits while it has any. Null when the key is neither, false
+ * when there is nothing to undo or redo here, so the key goes on to the app's undo.
+ */
+function undoKey(e: KeyboardEvent, reach: Reach, undoing: Undoing): boolean | null {
+	for (const name of ["undo", "redo"] as const) {
+		if (shortcutRuns(e, name, reach)) {
+			if (!(name === "undo" ? undoing.canUndo : undoing.canRedo)) {
+				return false;
+			}
+			undoing[name]();
+			return true;
+		}
+	}
+	return null;
+}
+
+/**
+ * The editor's keyboard shortcuts, from anywhere in the app while the deck is shown: first while
+ * the player is the active pane, else after the active pane and the page's song list
+ * (`key-routing.ts`). ⌘S saves even from a field; ⌘Z and its redo go to the grid's own edits while
+ * it has any, else on to the app's undo.
  */
 function useGridKeys(actions: DeckActions, undoing: Undoing) {
-	const latest = useRef(actions);
-	latest.current = actions;
-	const latestUndoing = useRef(undoing);
-	latestUndoing.current = undoing;
-	useEffect(() => {
-		const onKey = (e: globalThis.KeyboardEvent) => {
-			// ⌘S saves even from a field; everything else is the whole app's, unless typing or the
-			// focused list uses the key itself.
-			if (isShortcut(e, "save")) {
+	useKeyScope({
+		name: "grid editor",
+		layer: "app",
+		pane: "player",
+		onKey: (e, reach) => {
+			if (shortcutRuns(e, "save", reach)) {
+				// Every editor with edits saves on it, so the key goes on to the others.
 				e.preventDefault();
-				latest.current.save();
-				return;
+				actions.save();
+				return false;
+			}
+			const undone = undoKey(e, reach, undoing);
+			if (undone !== null) {
+				return undone;
 			}
 			// While tagging while listening, a tag's key is the tag's, even on a pad's key.
-			const tagging = isTagging() && tagKeyOf(e) !== null;
-			const found = keyTakenElsewhere(e) || tagging ? null : deckShortcut(e, latest.current);
-			if (found) {
-				e.preventDefault();
-				found.run(found.alt);
+			if (reach !== "all" || (isTagging() && tagKeyOf(e) !== null)) {
+				return false;
 			}
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, []);
-	// ⌘Z undoes the editor's edits before the app-wide undo (of file changes) sees it; with no
-	// edit to undo here it is left to that.
-	useEffect(() => {
-		const onKey = (e: globalThis.KeyboardEvent) => {
-			const name = undoOrRedo(e);
-			if (typingKey(e) || (name !== "undo" && name !== "redo")) {
-				return;
-			}
-			const edits = latestUndoing.current;
-			if (name === "undo" ? edits.canUndo : edits.canRedo) {
-				e.preventDefault();
-				e.stopImmediatePropagation();
-				edits[name]();
-			}
-		};
-		window.addEventListener("keydown", onKey, true);
-		return () => window.removeEventListener("keydown", onKey, true);
-	}, []);
+			const found = deckShortcut(e, actions);
+			found?.run(found.alt);
+			return found !== null;
+		},
+	});
 }
 
 /** The keyboard button, and the cheat sheet it opens (also on its key, ? at first). */

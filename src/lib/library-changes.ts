@@ -1,8 +1,10 @@
 import type { LibraryChange } from "#/lib/api.ts";
+import { countOf } from "#/lib/format.ts";
+import type { Op } from "#/lib/ops.ts";
 
 /** "1 song", "1,200 songs". */
 export function songs(n: number): string {
-	return n === 1 ? "1 song" : `${n.toLocaleString()} songs`;
+	return countOf(n, "song");
 }
 
 /** What a change is about: the item's name, or what the songs' data is called. */
@@ -27,6 +29,20 @@ export function changeTitle(change: LibraryChange): string {
 		default:
 			return change.name || "Unnamed";
 	}
+}
+
+/** What a sync did to one item, as an op: made or brought back, deleted, moved, or changed. */
+export function changeOp(change: LibraryChange): Op {
+	if (change.standing === "deleted") {
+		return "remove";
+	}
+	if (change.standing === "created" || change.standing === "restored") {
+		return "add";
+	}
+	if (change.kind === "songs_added") {
+		return "add";
+	}
+	return change.kind === "songs_moved" ? "move" : "change";
 }
 
 /** The changes that are about the songs as a whole and say how many. */

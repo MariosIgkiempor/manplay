@@ -1,6 +1,7 @@
 import { CircleAlert, CircleCheck, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ProgressPill } from "#/components/progress-pill.tsx";
+import { StatusNotice } from "#/components/status-notice.tsx";
 import { SpinningRecord } from "#/components/vinyl/states.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { useJobs } from "#/context/jobs-context.ts";
@@ -59,14 +60,14 @@ export function JobPills() {
 	const analysing = entry.key === "analysis";
 	return (
 		<div className="flex items-center gap-1.5">
-			<button
-				type="button"
+			<StatusNotice
+				tone="primary"
 				{...(analysing ? tourTarget("analysis-pill") : {})}
 				data-hint="Show what's running"
 				aria-label={`${entry.label}${more > 0 ? ` and ${more} more` : ""}: show what's running`}
 				aria-pressed={showing}
 				onClick={toggle}
-				className="flex items-center rounded-md px-1.5 py-0.5 outline-none transition-colors hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring/60"
+				className="outline-none transition-colors hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring/60"
 			>
 				{entry.finished ? (
 					<FinishedPill entry={entry} />
@@ -82,11 +83,11 @@ export function JobPills() {
 					</span>
 				)}
 				{more > 0 && (
-					<span className="ml-2 rounded-full bg-primary/15 px-1.5 text-primary tabular-nums">
+					<span className="ml-0.5 rounded-full bg-primary/15 px-1.5 text-primary tabular-nums">
 						+{more}
 					</span>
 				)}
-			</button>
+			</StatusNotice>
 			{analysing && !entry.finished && (
 				<button
 					type="button"

@@ -8,7 +8,6 @@ import {
 	ActionBar,
 	DiffGroup,
 	DiffLine,
-	type DiffSide,
 	MarkedName,
 	NoteChip,
 	PROBLEM_ROW,
@@ -17,6 +16,8 @@ import {
 	ProblemText,
 	ReviewSheet,
 } from "#/components/problem-panel.tsx";
+import { Song } from "#/components/song.tsx";
+import { StatusNotice } from "#/components/status-notice.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { PanelBarTitle } from "#/context/panel-bar.tsx";
@@ -42,10 +43,11 @@ import {
 	trashPlan,
 	type UndecidedReason,
 } from "#/lib/duplicates.ts";
-import { formatBytes } from "#/lib/format.ts";
+import { countOf, formatBytes } from "#/lib/format.ts";
 import { baseName, relSegments } from "#/lib/fs-path.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { listNames } from "#/lib/names.ts";
+import type { Op } from "#/lib/ops.ts";
 import { FILE_MANAGER, TRASH } from "#/lib/platform.ts";
 import {
 	useAudit,
@@ -69,32 +71,30 @@ export function DuplicatesIndicator({ onClick }: { onClick: () => void }) {
 		return null;
 	}
 	if (groups.length === 0) {
+		const songs = countOf(carry.length, "re-encoded song");
 		return (
-			<button
-				type="button"
+			<StatusNotice
+				icon={<Copy />}
 				onClick={onClick}
-				data-hint={`${carry.length} re-encoded ${carry.length === 1 ? "song" : "songs"}: they can take their tags and playlists along`}
-				aria-label={`${carry.length} re-encoded ${carry.length === 1 ? "song" : "songs"}`}
-				className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-warning hover:bg-warning/15"
+				data-hint={`${songs}: they can take their tags and playlists along`}
+				aria-label={songs}
 			>
-				<Copy className="size-3.5" />
-				{carry.length} re-encoded
-			</button>
+				{carry.length.toLocaleString()} re-encoded
+			</StatusNotice>
 		);
 	}
 	const copies = extraCopies(groups);
+	const files = countOf(copies, "duplicate file");
 	return (
-		<button
-			type="button"
+		<StatusNotice
+			icon={<Copy />}
 			onClick={onClick}
-			data-hint={`${copies} duplicate ${copies === 1 ? "file" : "files"}: songs stored more than once. Show them.`}
-			aria-label={`${copies} duplicate ${copies === 1 ? "file" : "files"}`}
-			className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-warning hover:bg-warning/15"
+			data-hint={`${files}: songs stored more than once. Show them.`}
+			aria-label={files}
 			{...tourTarget("duplicates-notice")}
 		>
-			<Copy className="size-3.5" />
-			{copies} {copies === 1 ? "duplicate" : "duplicates"}
-		</button>
+			{countOf(copies, "duplicate")}
+		</StatusNotice>
 	);
 }
 
@@ -112,16 +112,16 @@ function cueNames(apps: readonly CueApp[]): string {
 	return apps.map((a) => CUE_APP_NAME[a]).join(" and ");
 }
 
+/** What becomes of a copy: it stays, goes to the Trash, or waits for the user to pick. */
+type CopyOp = Extract<Op, "keep" | "remove" | "wait">;
+
 /** Chips under a copy's name: cue points held in its own tags, a warning when it would go. */
-function copyNotes(
-	copy: DuplicateCopy,
-	side: DiffSide,
-): { text: string; tone: "warning" | "muted" }[] {
+function copyNotes(copy: DuplicateCopy, op: CopyOp): { text: string; tone: "warning" | "muted" }[] {
 	return copy.embeddedCues.length > 0
 		? [
 				{
 					text: `${cueNames(copy.embeddedCues)} cues`,
-					tone: side === "remove" ? "warning" : "muted",
+					tone: op === "remove" ? "warning" : "muted",
 				},
 			]
 		: [];
@@ -134,14 +134,12 @@ const KEEP_REASON: Record<KeepReason, string> = {
 	picked: "Kept: your pick",
 };
 
-function sideHint(decision: GroupDecision, side: DiffSide): string | undefined {
-	if (decision.kind === "keep" && side === "keep") {
+function opHint(decision: GroupDecision, op: CopyOp): string | undefined {
+	if (decision.kind === "keep" && op === "keep") {
 		return KEEP_REASON[decision.reason];
 	}
-	return side === "remove" ? `Goes to the ${TRASH}` : undefined;
+	return op === "remove" ? `Goes to the ${TRASH}` : undefined;
 }
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** The folder a copy is in, below the library folder. */
 function folderOf(root: string, path: string): string {
@@ -155,22 +153,21 @@ function CopyName({ copy, group }: { copy: DuplicateCopy; group: DuplicateGroup 
 	return <MarkedName name={name} marker={copyMarker(name, siblings)} />;
 }
 
-function sideOf(decision: GroupDecision, copy: DuplicateCopy): DiffSide {
+function opOf(decision: GroupDecision, copy: DuplicateCopy): CopyOp {
 	switch (decision.kind) {
 		case "keep":
 			return decision.path === copy.path ? "keep" : "remove";
 		case "keepAll":
 			return "keep";
 		case "undecided":
-			return "open";
+			return "wait";
 	}
 }
 
-const SIDE_LABEL: Record<DiffSide, string> = {
+const OP_LABEL: Record<CopyOp, string> = {
 	keep: "Kept",
 	remove: `Goes to the ${TRASH}`,
-	change: "Changed",
-	open: "Not decided",
+	wait: "Not decided",
 };
 
 /** Row buttons show only while the pointer or focus is on the row, in place of the size. */
@@ -236,7 +233,7 @@ function GroupCard({
 			}
 		>
 			{group.tracks.map((t) => {
-				const side = sideOf(decision, t);
+				const op = opOf(decision, t);
 				const isKeeper = decision.kind === "keep" && decision.path === t.path;
 				return (
 					<RowMenu
@@ -282,10 +279,10 @@ function GroupCard({
 						]}
 					>
 						<DiffLine
-							side={side}
-							label={SIDE_LABEL[side]}
-							hint={sideHint(decision, side)}
-							className={cn(side === "remove" && "[&_.copy-name]:text-muted-foreground")}
+							op={op}
+							label={OP_LABEL[op]}
+							hint={opHint(decision, op)}
+							className={cn(op === "remove" && "[&_.copy-name]:text-muted-foreground")}
 							aside={
 								<>
 									<span
@@ -328,7 +325,7 @@ function GroupCard({
 								}
 								where={folderOf(root, t.path)}
 								hint={t.path}
-								notes={copyNotes(t, side)}
+								notes={copyNotes(t, op)}
 							/>
 						</DiffLine>
 					</RowMenu>
@@ -345,14 +342,14 @@ function PlanBar({ plan, onReview }: { plan: TrashPlan; onReview: () => void }) 
 		<ActionBar
 			summary={
 				count > 0
-					? `${plural(count, "copy", "copies")} to the ${TRASH} · ${formatBytes(plan.bytes)}`
+					? `${countOf(count, "copy", "copies")} to the ${TRASH} · ${formatBytes(plan.bytes)}`
 					: "Nothing to remove yet"
 			}
 			detail={
 				plan.undecided > 0 ? (
-					<span className="text-warning">{plural(plan.undecided, "song", "songs")} to pick</span>
+					<span className="text-warning">{countOf(plan.undecided, "song")} to pick</span>
 				) : plan.keptAll > 0 ? (
-					`${plural(plan.keptAll, "song", "songs")} kept whole`
+					`${countOf(plan.keptAll, "song")} kept whole`
 				) : (
 					"Copies share tags, grid and playlists"
 				)
@@ -376,7 +373,7 @@ function TrashResult({ report }: { report: TrashDuplicatesReport }) {
 	return (
 		<div className="space-y-0.5 text-sm">
 			<p className={skipped.length > 0 ? "text-warning" : "text-success"}>
-				{plural(trashed.length, "file", "files")} moved to the {TRASH}
+				{countOf(trashed.length, "file")} moved to the {TRASH}
 				{skipped.length > 0 && ` · ${skipped.length} skipped`}
 			</p>
 			{skipped.map((s) => (
@@ -405,7 +402,7 @@ function TrashReview({
 	const count = plan.paths.length;
 	return (
 		<ReviewSheet
-			title={`Move ${plural(count, "file", "files")} to the ${TRASH}`}
+			title={`Move ${countOf(count, "file")} to the ${TRASH}`}
 			summary={`Frees ${formatBytes(plan.bytes)}. Songs keep their tags, grid and playlists, except where marked. Files with different audio are skipped.`}
 			onBack={onBack}
 			confirm={
@@ -414,7 +411,7 @@ function TrashReview({
 					variant="destructive"
 					destructive
 					disabled={pending || count === 0}
-					confirmLabel={`Move ${plural(count, "file", "files")} to the ${TRASH}`}
+					confirmLabel={`Move ${countOf(count, "file")} to the ${TRASH}`}
 					onConfirm={onConfirm}
 					confirmTour="duplicate-trash-confirm"
 					{...tourTarget("duplicate-trash")}
@@ -427,18 +424,22 @@ function TrashReview({
 			{plan.groups.map(({ group, keep, trash }) => (
 				<DiffGroup
 					key={group.key}
-					title={[keep.title || "Untitled", listNames(keep.artist)].filter(Boolean).join(", ")}
+					title={
+						<Song song={keep}>
+							<Song.Inline />
+						</Song>
+					}
 				>
 					{[keep, ...trash].map((t) => {
-						const side: DiffSide = t.path === keep.path ? "keep" : "remove";
-						const lost = side === "remove" ? cuesLostWith([keep, t], keep) : [];
+						const op: CopyOp = t.path === keep.path ? "keep" : "remove";
+						const lost = op === "remove" ? cuesLostWith([keep, t], keep) : [];
 						return (
 							<DiffLine
 								key={t.path}
-								side={side}
-								label={SIDE_LABEL[side]}
+								op={op}
+								label={OP_LABEL[op]}
 								aside={
-									side === "remove" ? (
+									op === "remove" ? (
 										<span className="text-muted-foreground text-xs tabular-nums">
 											{formatBytes(t.size)}
 										</span>
@@ -453,7 +454,7 @@ function TrashReview({
 								</div>
 								<RemovedNotes
 									lostCues={lost}
-									ownTags={side === "remove" && group.kind === "sameSource"}
+									ownTags={op === "remove" && group.kind === "sameSource"}
 								/>
 							</DiffLine>
 						);
@@ -556,7 +557,7 @@ function CarryList({ items }: { items: readonly CarryCandidate[] }) {
 			{decide.isError && <ErrorLine>{String(decide.error)}</ErrorLine>}
 			<ProblemList
 				title="Re-encoded"
-				description={`${plural(items.length, "song", "songs")}: old tags and playlists left behind`}
+				description={`${countOf(items.length, "song")}: old tags and playlists left behind`}
 			>
 				{items.map((c) => (
 					<li key={c.oldFp} className={cn(PROBLEM_ROW, "flex-col items-stretch gap-2")}>
@@ -567,9 +568,8 @@ function CarryList({ items }: { items: readonly CarryCandidate[] }) {
 							notes={[
 								{
 									text: `Has ${[
-										c.tags > 0 && `${c.tags} ${c.tags === 1 ? "tag" : "tags"}`,
-										c.playlists > 0 &&
-											`${c.playlists} ${c.playlists === 1 ? "playlist" : "playlists"}`,
+										c.tags > 0 && countOf(c.tags, "tag"),
+										c.playlists > 0 && countOf(c.playlists, "playlist"),
 										c.edits && "BPM, key, grid or cues set by hand",
 									]
 										.filter(Boolean)

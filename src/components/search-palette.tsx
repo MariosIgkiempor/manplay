@@ -18,6 +18,7 @@ import { GrowPopup } from "#/components/ui/popup.tsx";
 import { listPlaylists, listTags, type Tag } from "#/lib/api.ts";
 import { plural } from "#/lib/export-selection.ts";
 import { NEW_ROW } from "#/lib/filter-rules.ts";
+import { focusListRow } from "#/lib/keys.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { useTracks } from "#/lib/queries.ts";
 import {
@@ -37,7 +38,6 @@ import { searchInputClass } from "#/lib/search-field.ts";
 import { hasRules, setTagReach, tagReachIn, type Wording } from "#/lib/smart-rules.ts";
 import { hasSubtags } from "#/lib/tag-tree.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
-import { focusListRow } from "#/lib/use-list-entry-keys.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useSaveAsSmartPlaylist } from "#/lib/use-smart.ts";
 import { cn } from "#/lib/utils.ts";

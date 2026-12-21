@@ -147,14 +147,14 @@ export function chordLabel(chord: Chord, mac: boolean): string {
 
 /**
  * Where a shortcut works: `app` on every page; `deck` while the waveform above the player is
- * shown; `files` while the file browser has focus; `list` while a song list has focus. App and
- * deck keys listen at once, so they share one set of keys. A focused file browser or song list
- * comes first for its own keys; ⌘ keys of `anywhere` app actions still reach it, so those must
- * not clash with it.
+ * shown; `files` in the file browser; `list` in a song list with a cursor. App and deck keys
+ * listen at once, so they share one set of keys. The file browser or a song list comes first for
+ * its own keys (`key-routing.ts`) and leaves the rest to the app; ⌘ keys of `anywhere` app
+ * actions are meant to work there too, so those must not clash with it.
  */
 export type ShortcutScope = "app" | "deck" | "files" | "list";
 
-/** Scopes that only hear keys while they have focus, ahead of the app and the deck. */
+/** Scopes heard ahead of the app and the deck while they are in use. */
 const FOCUSED_SCOPES: ReadonlySet<ShortcutScope> = new Set(["files", "list"]);
 
 const PADS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
@@ -283,10 +283,18 @@ export interface ShortcutDef {
 	/** Held with ⌥ the action takes a finer step, so ⌥ is not part of its keys. */
 	fineWithAlt?: true;
 	/**
-	 * Its ⌘ keys work even while typing in a field or with a list focused, like ⌘K. Keys without
-	 * ⌘ never do: they would take a letter from the field.
+	 * Its ⌘ keys work even while typing in a field or in a list, like ⌘K. Keys without ⌘ never do
+	 * from a field: they would take a letter from it.
 	 */
 	anywhere?: true;
+}
+
+/** A text field has its own undo and redo, so those stay with it while typing. */
+const FIELDS_OWN: ReadonlySet<ShortcutId> = new Set<ShortcutId>(["undo", "redo"]);
+
+/** Whether an action's ⌘ keys run while typing in a field (`anywhere`, but not the field's own). */
+export function worksWhileTyping(def: ShortcutDef): boolean {
+	return def.anywhere === true && !FIELDS_OWN.has(def.id);
 }
 
 const c = (text: string): Chord => {

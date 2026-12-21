@@ -9,8 +9,8 @@ import {
 	useState,
 } from "react";
 import { KeyCap } from "#/components/search-field.tsx";
+import { focusListRow } from "#/lib/keys.ts";
 import { LEAVE_MOTION, type Motion, morphMotion, reducedMotion } from "#/lib/motion.ts";
-import { focusListRow } from "#/lib/use-list-entry-keys.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useShortcutLabel } from "#/lib/use-shortcuts.ts";
 import { cn } from "#/lib/utils.ts";

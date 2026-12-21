@@ -1,6 +1,7 @@
-import { Archive, ArchiveRestore, ChevronRight, Users } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Archive, ArchiveRestore, Users } from "lucide-react";
+import { useState } from "react";
 import { NOT_ENCRYPTED } from "#/components/backup-view.tsx";
+import { OptionRow } from "#/components/option-row.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { RestoreLibrary } from "#/components/restore.tsx";
 import { Group } from "#/components/screen.tsx";
@@ -8,42 +9,6 @@ import { type SyncTarget, targetShortName } from "#/lib/api.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useChooseBackup, useDevice, useLibraryHome, useRestore } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
-
-function Use({
-	icon,
-	title,
-	what,
-	disabled,
-	onClick,
-}: {
-	icon: ReactNode;
-	title: string;
-	/** What its name does not say, above all who else can read or change what is there. */
-	what?: string | undefined;
-	disabled: boolean;
-	onClick: () => void;
-}) {
-	return (
-		<button
-			type="button"
-			disabled={disabled}
-			onClick={onClick}
-			className={cn(
-				PAGE_SIDES,
-				"flex w-full items-center gap-3 py-3.5 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 disabled:opacity-50",
-			)}
-		>
-			<span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary [&_svg]:size-4">
-				{icon}
-			</span>
-			<span className="min-w-0 flex-1 space-y-1">
-				<span className="block font-medium text-sm">{title}</span>
-				{what && <span className="block text-muted-foreground text-xs">{what}</span>}
-			</span>
-			<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-		</button>
-	);
-}
 
 /** What sharing does for the user as they are: in the library `current`, or out of it. */
 const shareText = (current: string | null): string =>
@@ -81,28 +46,48 @@ export function ChooseRole({
 	return (
 		<Group title={`What is ${targetShortName(target)} for?`}>
 			{hasSongFiles && (
-				<Use
-					icon={<Archive />}
-					title="Back up this device"
-					what={NOT_ENCRYPTED}
+				<OptionRow
+					className="py-3.5"
 					disabled={backUp.isPending}
 					onClick={() => backUp.mutate(target.id)}
-				/>
+				>
+					<OptionRow.Mark>
+						<Archive />
+					</OptionRow.Mark>
+					<OptionRow.Text wrap title="Back up this device">
+						{NOT_ENCRYPTED}
+					</OptionRow.Text>
+					<OptionRow.Chevron />
+				</OptionRow>
 			)}
-			<Use
-				icon={<Users />}
-				title={rejoin ? `Rejoin ${rejoin.name ?? "your shared library"}` : "Share a library"}
-				what={shareText(inLibrary ? (home.name ?? "a shared library") : null)}
+			<OptionRow
+				className="py-3.5"
 				disabled={backUp.isPending || home === undefined || inLibrary}
 				onClick={onShare}
-			/>
+			>
+				<OptionRow.Mark>
+					<Users />
+				</OptionRow.Mark>
+				<OptionRow.Text
+					wrap
+					title={rejoin ? `Rejoin ${rejoin.name ?? "your shared library"}` : "Share a library"}
+				>
+					{shareText(inLibrary ? (home.name ?? "a shared library") : null)}
+				</OptionRow.Text>
+				<OptionRow.Chevron />
+			</OptionRow>
 			{hasSongFiles && (
-				<Use
-					icon={<ArchiveRestore />}
-					title="Restore from a Backup"
+				<OptionRow
+					className="py-3.5"
 					disabled={backUp.isPending}
 					onClick={() => setRestoring(true)}
-				/>
+				>
+					<OptionRow.Mark>
+						<ArchiveRestore />
+					</OptionRow.Mark>
+					<OptionRow.Text wrap title="Restore from a Backup" />
+					<OptionRow.Chevron />
+				</OptionRow>
 			)}
 			{backUp.isError && (
 				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(backUp.error)}</ErrorLine>

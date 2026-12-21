@@ -1,5 +1,6 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
-import { keyTakenElsewhere } from "#/lib/keyboard.ts";
+import { useSyncExternalStore } from "react";
+import type { Reach } from "#/lib/key-routing.ts";
+import { reachAllows, useKeyScope } from "#/lib/keys.ts";
 import { isMac } from "#/lib/platform.ts";
 import {
 	actionFor,
@@ -121,38 +122,27 @@ export function useShortcutHint(id: ShortcutId, text: string): string {
 	return `${text}${keyHint(useShortcutLabel(id))}`;
 }
 
-/**
- * Whether an app shortcut's key press should run here. A key taken elsewhere (typing, a dialog, a
- * focused list) is left alone, except the ⌘ keys of an `anywhere` action, which work from a field
- * too, like ⌘K. A bare key of an `anywhere` action (/ for page search) still gives way to a field.
- */
-export function appKeyRunsHere(e: KeyboardEvent, id: ShortcutId): boolean {
-	if (e.defaultPrevented) {
-		return false;
-	}
-	const withMod = e.metaKey || e.ctrlKey;
-	if (withMod && shortcutDef(id).anywhere) {
-		return true;
-	}
-	return !keyTakenElsewhere(e);
+/** Whether a key press is `id`'s shortcut and `reach` lets it run (`key-routing.ts`). */
+export function shortcutRuns(e: KeyboardEvent, id: ShortcutId, reach: Reach): boolean {
+	const def = shortcutDef(id);
+	return isShortcut(e, id, def.scope) && reachAllows(reach, def, e.metaKey || e.ctrlKey);
 }
 
 /**
- * Runs `run` when `id`'s key is pressed anywhere, unless the key is taken there (typing, a dialog,
- * a focused list); see `appKeyRunsHere`.
+ * Runs `run` on `id`'s key, from anywhere the key reaches the app: not while typing (but for the
+ * ⌘ keys of an `anywhere` action, like ⌘K), not under an open question, and not when the active
+ * pane or a song list uses the key first (`key-routing.ts`).
  */
 export function useShortcut(id: ShortcutId, run: () => void) {
-	const latest = useRef(run);
-	latest.current = run;
-	useEffect(() => {
-		const onKey = (e: KeyboardEvent) => {
-			if (!isShortcut(e, id) || !appKeyRunsHere(e, id)) {
-				return;
+	useKeyScope({
+		name: id,
+		layer: "app",
+		onKey: (e, reach) => {
+			if (!shortcutRuns(e, id, reach)) {
+				return false;
 			}
-			e.preventDefault();
-			latest.current();
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [id]);
+			run();
+			return true;
+		},
+	});
 }

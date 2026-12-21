@@ -1,6 +1,7 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
+import { Change } from "#/components/change.tsx";
 import { SubtagsButton } from "#/components/subtags-toggle.tsx";
 import type { ExportSelection } from "#/lib/api.ts";
 import {
@@ -13,9 +14,10 @@ import {
 	withRow,
 	withRows,
 } from "#/lib/export-rows.ts";
-import { plural, withExportTagReach } from "#/lib/export-selection.ts";
+import { withExportTagReach } from "#/lib/export-selection.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
+import { OPS, type Op } from "#/lib/ops.ts";
 import { ROW_CHOSEN, ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-layout.ts";
 import type { TagCheck } from "#/lib/rekordbox-selection.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
@@ -122,49 +124,31 @@ function GroupChoice({
 
 // ---- what a row says -------------------------------------------------------------
 
-const EFFECT_LOOK: Record<RowEffect["kind"], { text: string; tone: string; hint?: string }> = {
-	new: { text: "New", tone: "text-success" },
-	changed: { text: "New order", tone: "text-foreground" },
-	upToDate: { text: "Up to date", tone: "text-muted-foreground" },
-	notWritten: {
-		text: "Left out",
-		tone: "text-warning",
-		hint: "The other one with this name is written",
-	},
-	stays: { text: "Stays", tone: "text-muted-foreground" },
-	removed: { text: "Removed", tone: "text-destructive" },
-	deleted: { text: "Deleted", tone: "text-destructive" },
+/** What an export does to a row: the op it is, in the export's own words. */
+const EFFECT: Record<RowEffect["kind"], { op: Op; text: string; hint?: string }> = {
+	new: { op: "add", text: "New" },
+	changed: { op: "change", text: "New order" },
+	upToDate: { op: "skip", text: "Up to date" },
+	notWritten: { op: "wait", text: "Left out", hint: "The other one with this name is written" },
+	stays: { op: "skip", text: "Stays" },
+	removed: { op: "remove", text: "Removed" },
+	deleted: { op: "remove", text: "Deleted" },
 };
 
 /** What an export does to a row: in a word, or the songs that come and go. */
 export function EffectText({ effect }: { effect: RowEffect }) {
-	const look = EFFECT_LOOK[effect.kind];
 	if (effect.kind === "changed" && effect.added + effect.takenOut > 0) {
-		const said = [
-			effect.added > 0 && `${plural(effect.added, "song")} added`,
-			effect.takenOut > 0 && `${plural(effect.takenOut, "song")} taken out`,
-		]
-			.filter(Boolean)
-			.join(", ");
 		return (
-			<span className="inline-flex gap-1.5 tabular-nums">
-				<span className="sr-only">{said}</span>
-				{effect.added > 0 && (
-					<span aria-hidden className="text-success">
-						+{effect.added.toLocaleString()}
-					</span>
-				)}
-				{effect.takenOut > 0 && (
-					<span aria-hidden className="text-destructive">
-						−{effect.takenOut.toLocaleString()}
-					</span>
-				)}
+			<span className="inline-flex gap-1.5">
+				<Change.Count op="add" n={effect.added} />
+				<Change.Count op="remove" n={effect.takenOut} />
 			</span>
 		);
 	}
+	const { op, text, hint } = EFFECT[effect.kind];
 	return (
-		<span className={look.tone} data-hint={look.hint}>
-			{look.text}
+		<span className={OPS[op].text} data-hint={hint}>
+			{text}
 		</span>
 	);
 }

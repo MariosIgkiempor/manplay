@@ -32,8 +32,10 @@ import {
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { BrandGlyph } from "#/components/brand-icon.tsx";
+import { Song } from "#/components/song.tsx";
 import { TagIconGlyph } from "#/components/tag-icon.tsx";
 import { useOpenTutorial } from "#/components/tutorial-entries.tsx";
+import { ModalKeys } from "#/components/ui/popup.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
@@ -49,7 +51,7 @@ import { keyLabel } from "#/lib/platform.ts";
 import { useScan, useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { canDraw } from "#/lib/tag-icons.ts";
 import { targetPage } from "#/lib/target-page.ts";
-import { useShortcut } from "#/lib/use-shortcuts.ts";
+import { isShortcut, useShortcut } from "#/lib/use-shortcuts.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -264,19 +266,19 @@ function usePaletteGroups(query: string): Group[] {
 	}, [all, query]);
 }
 
-function ResultIcon({ target }: { target: Target }) {
+function ResultIcon({ target }: { target: Exclude<Target, { kind: "song" }> }) {
 	switch (target.kind) {
 		case "go":
 			return (
-				<span className="grid size-7 place-items-center text-muted-foreground">{target.icon}</span>
+				<span className="grid size-7 place-items-center text-muted-foreground [&_svg]:size-4">
+					{target.icon}
+				</span>
 			);
-		case "song":
-			return <AlbumArt trackId={target.track.id} className="size-7 rounded" />;
 		case "album":
 			return <AlbumArt trackId={target.coverTrackId} className="size-7 rounded" />;
 		case "artist":
 			return (
-				<span className="grid size-7 place-items-center rounded-full bg-foreground/[0.06] text-muted-foreground">
+				<span className="grid size-7 place-items-center rounded-full bg-foreground/[0.06] text-muted-foreground [&_svg]:size-4">
 					<Mic2 />
 				</span>
 			);
@@ -338,6 +340,17 @@ export function CommandPalette() {
 	return (
 		<div ref={overlay} className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh]">
 			<div aria-hidden="true" className={DIALOG_BACKDROP} onMouseDown={() => setOpen(false)} />
+			{/* Open, it hears every key first; ⌘K closes it again. */}
+			<ModalKeys
+				name="Search everything"
+				onKey={(e) => {
+					const close = isShortcut(e, "palette");
+					if (close) {
+						setOpen(false);
+					}
+					return close;
+				}}
+			/>
 			<div
 				role="dialog"
 				data-exit
@@ -384,17 +397,26 @@ export function CommandPalette() {
 											key={item.id}
 											value={item.id}
 											label={item.label}
-											className="group flex cursor-default items-center gap-3 rounded-lg px-2 py-1.5 text-sm outline-none transition-colors data-highlighted:bg-foreground/[0.06] [&_svg]:size-4"
+											className="group flex cursor-default items-center gap-3 rounded-lg px-2 py-1.5 text-sm outline-none transition-colors data-highlighted:bg-foreground/[0.06]"
 										>
-											<ResultIcon target={item.value} />
-											<span className="min-w-0 flex-1">
-												<span className="block truncate">{item.label}</span>
-												{item.detail !== "" && (
-													<span className="block truncate text-muted-foreground text-xs">
-														{item.detail}
+											{item.value.kind === "song" ? (
+												<Song song={item.value.track}>
+													<Song.Cover size="sm" />
+													<Song.Names />
+												</Song>
+											) : (
+												<>
+													<ResultIcon target={item.value} />
+													<span className="min-w-0 flex-1">
+														<span className="block truncate">{item.label}</span>
+														{item.detail !== "" && (
+															<span className="block truncate text-muted-foreground text-xs">
+																{item.detail}
+															</span>
+														)}
 													</span>
-												)}
-											</span>
+												</>
+											)}
 											<span className="shrink-0 text-muted-foreground text-xs opacity-0 group-data-highlighted:opacity-100">
 												{VERB[item.value.kind]} ↵
 											</span>

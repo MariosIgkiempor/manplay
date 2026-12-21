@@ -1,22 +1,21 @@
-import { Copy, FolderOpen, History, Settings2 } from "lucide-react";
+import { Copy, FolderOpen } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { DestinationHeader } from "#/components/destination-header.tsx";
 import { HeaderMenu } from "#/components/header-menu.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { Loaded } from "#/components/loaded.tsx";
-import { ErrorLine } from "#/components/page.tsx";
-import { MutationErrors } from "#/components/path-setting.tsx";
+import { PageErrors } from "#/components/mutation-errors.tsx";
+import { PlacePage } from "#/components/place-page.tsx";
 import { Readout, ReadoutFigure } from "#/components/readout.tsx";
 import { RekordboxExportButton } from "#/components/rekordbox-view.tsx";
-import { FieldRow, Group, Screen } from "#/components/screen.tsx";
+import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { UiPath } from "#/components/ui/facts.tsx";
-import { Segmented } from "#/components/view-toggle.tsx";
 import type { RekordboxStatus } from "#/lib/api.ts";
 import { shortAgo, timeAgo } from "#/lib/format.ts";
 import { activityEntries } from "#/lib/history.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useActivity } from "#/lib/queries.ts";
+import { usePlaceTab } from "#/lib/use-place-tab.ts";
 import { useRekordbox } from "#/lib/use-rekordbox.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -70,8 +69,6 @@ function Setup() {
 	);
 }
 
-type Tab = "history" | "settings";
-
 function RekordboxSettings({
 	path,
 	chooseButton,
@@ -91,13 +88,7 @@ function RekordboxSettings({
 				</FieldRow>
 				{path !== null && (
 					<FieldRow label="Stop exporting" description="The file stays where it is." align="center">
-						<Button
-							size="sm"
-							variant="outline"
-							className="border-destructive/40 text-destructive hover:bg-destructive/10"
-							onClick={onStop}
-							disabled={stopping}
-						>
+						<Button size="sm" variant="destructive-outline" onClick={onStop} disabled={stopping}>
 							Remove
 						</Button>
 					</FieldRow>
@@ -105,25 +96,6 @@ function RekordboxSettings({
 			</Group>
 			<Setup />
 		</>
-	);
-}
-
-/** What went wrong with the file or the last choice, at the top of the well. */
-function TopErrors({
-	error,
-	mutations,
-}: {
-	error: string | null | undefined;
-	mutations: readonly { isError: boolean; error: unknown; submittedAt: number }[];
-}) {
-	if (!(error || mutations.some((m) => m.isError))) {
-		return null;
-	}
-	return (
-		<div className={cn(PAGE_SIDES, "space-y-2 py-3")}>
-			{error && <ErrorLine>{error}</ErrorLine>}
-			<MutationErrors mutations={mutations} />
-		</div>
 	);
 }
 
@@ -154,22 +126,50 @@ function RekordboxHistory() {
 	return (
 		<Loaded queries={[history]} what="the rekordbox history">
 			{(runs) => (
-				<HistoryList entries={activityEntries(runs, "rekordbox")} empty="Not exported yet" />
+				<HistoryList entries={activityEntries(runs, "rekordbox")} empty="Not exported yet">
+					<HistoryList.Figures />
+					<HistoryList.Title />
+				</HistoryList>
 			)}
 		</Loaded>
 	);
 }
 
 /**
- * The page's tab. It opens on Settings while no file is chosen, where it is set up, and stays
- * there once one is, so the setup steps are still in view.
+ * The tab the page opens on: Settings while no file is chosen, where it is set up, and still
+ * Settings once one is, so the setup steps stay in view.
  */
-function usePageTab(status: RekordboxStatus | undefined): [Tab, (tab: Tab) => void] {
-	const [settled, setTab] = useState<Tab | null>(null);
+function useFirstTab(status: RekordboxStatus | undefined): "history" | "settings" {
+	const [settled, setSettled] = useState<"history" | "settings" | null>(null);
 	if (settled === null && status !== undefined) {
-		setTab(status.path === null ? "settings" : "history");
+		setSettled(status.path === null ? "settings" : "history");
 	}
-	return [settled ?? "history", setTab];
+	return settled ?? "history";
+}
+
+/** The header's buttons once a file is chosen: export to it, and copy where it is. */
+function FileActions({ path }: { path: string }) {
+	const [copied, setCopied] = useState(false);
+	const copy = async () => {
+		try {
+			await navigator.clipboard.writeText(path);
+			setCopied(true);
+			setTimeout(() => setCopied(false), 1500);
+		} catch {
+			// Clipboard access can be denied; the path is also visible on screen.
+		}
+	};
+	return (
+		<>
+			<RekordboxExportButton size="sm" label="Export…" />
+			<HeaderMenu
+				size="sm"
+				entries={[
+					{ label: copied ? "Copied" : "Copy path", icon: <Copy />, onSelect: () => void copy() },
+				]}
+			/>
+		</>
+	);
 }
 
 /**
@@ -178,20 +178,9 @@ function usePageTab(status: RekordboxStatus | undefined): [Tab, (tab: Tab) => vo
  */
 export function RekordboxPage() {
 	const { status, choose, stop } = useRekordbox();
-	const [tab, setTab] = usePageTab(status.data);
-	const [copied, setCopied] = useState(false);
 	const data = status.data;
 	const path = data?.path ?? null;
-
-	const copy = async (text: string) => {
-		try {
-			await navigator.clipboard.writeText(text);
-			setCopied(true);
-			setTimeout(() => setCopied(false), 1500);
-		} catch {
-			// Clipboard access can be denied; the path is also visible on screen.
-		}
-	};
+	const [tab, setTab] = usePlaceTab(["history", "settings"], useFirstTab(data));
 
 	const chooseButton = (
 		<Button
@@ -205,56 +194,23 @@ export function RekordboxPage() {
 	);
 
 	return (
-		<Screen
-			header={
-				<DestinationHeader
-					section="gear"
-					place="rekordbox"
-					record="gear"
-					brand="rekordbox"
-					title={path === null ? "rekordbox" : fileName(path)}
-					titleHint={path ?? undefined}
-					actions={
-						// No Choose location before it is known that no file is chosen.
-						data &&
-						(path === null ? (
-							chooseButton
-						) : (
-							<>
-								<RekordboxExportButton size="sm" label="Export…" />
-								<HeaderMenu
-									size="sm"
-									entries={[
-										{
-											label: copied ? "Copied" : "Copy path",
-											icon: <Copy />,
-											onSelect: () => void copy(path),
-										},
-									]}
-								/>
-							</>
-						))
-					}
-					tabs={
-						<Segmented
-							ruled={false}
-							value={tab}
-							onChange={setTab}
-							label="rekordbox view"
-							items={[
-								{ value: "history", label: "History", icon: <History /> },
-								{ value: "settings", label: "Settings", icon: <Settings2 /> },
-							]}
-						/>
-					}
-				/>
-			}
-		>
-			<TopErrors error={data?.error} mutations={[choose, stop]} />
-			{tab === "history" && data?.path && <FileReadout status={data} />}
-			{tab === "history" ? (
+		<PlacePage label="rekordbox view" tab={tab} onTab={setTab}>
+			<PlacePage.Header
+				place={{ section: "gear", key: "rekordbox", brand: "rekordbox" }}
+				record="gear"
+				title={path === null ? "rekordbox" : fileName(path)}
+				titleHint={path ?? undefined}
+				actions={
+					// No Choose location before it is known that no file is chosen.
+					data && (path === null ? chooseButton : <FileActions path={path} />)
+				}
+			/>
+			<PageErrors of={[data?.error, choose, stop]} />
+			<PlacePage.History>
+				{data?.path && <FileReadout status={data} />}
 				<RekordboxHistory />
-			) : (
+			</PlacePage.History>
+			<PlacePage.Settings>
 				<Loaded queries={[status]} what="the rekordbox file">
 					{() => (
 						<RekordboxSettings
@@ -265,7 +221,7 @@ export function RekordboxPage() {
 						/>
 					)}
 				</Loaded>
-			)}
-		</Screen>
+			</PlacePage.Settings>
+		</PlacePage>
 	);
 }

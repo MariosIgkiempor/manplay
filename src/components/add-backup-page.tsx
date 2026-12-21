@@ -1,27 +1,23 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import {
 	type AddedPlace,
 	AddPlaceForm,
 	PickService,
-	PlaceOptionRow,
-	SERVICES,
 	useForgetAdded,
 } from "#/components/add-place.tsx";
+import { AddPlaceHeading } from "#/components/add-place-heading.tsx";
 import { NOT_ENCRYPTED } from "#/components/backup-view.tsx";
 import { BrandIcon } from "#/components/brand-icon.tsx";
-import { ErrorLine } from "#/components/page.tsx";
-import { PageHeader } from "#/components/page-header.tsx";
+import { PageErrors } from "#/components/mutation-errors.tsx";
+import { OptionRow } from "#/components/option-row.tsx";
 import { PlaceCrumb } from "#/components/place-crumb.tsx";
 import { RestoreLibrary } from "#/components/restore.tsx";
 import { Group, Screen } from "#/components/screen.tsx";
 import { listSyncTargets, targetShortName } from "#/lib/api.ts";
-import { PAGE_ART, PAGE_SIDES } from "#/lib/page-layout.ts";
 import type { DestinationService } from "#/lib/places.ts";
 import { useChooseBackup, useSyncTargets } from "#/lib/queries.ts";
-import { cn } from "#/lib/utils.ts";
 
 function Heading({
 	service,
@@ -31,25 +27,9 @@ function Heading({
 	restore: boolean;
 }) {
 	return (
-		<PageHeader
-			art={service && <BrandIcon brand={SERVICES[service].brand} className={PAGE_ART} />}
-			kind={
-				<>
-					<PlaceCrumb section="backups" current="add" />
-					{service && (
-						<>
-							<ChevronRight className="size-3.5 shrink-0" />
-							<Link
-								to="/backups/add"
-								search={restore ? { restore } : {}}
-								className="hover:text-foreground hover:underline"
-							>
-								Other places
-							</Link>
-						</>
-					)}
-				</>
-			}
+		<AddPlaceHeading
+			crumb={<PlaceCrumb section="backups" current="add" />}
+			service={service}
 			title={restore ? "Restore from a Backup" : "Back up this device"}
 		/>
 	);
@@ -60,18 +40,18 @@ function KnownPlaces() {
 	const navigate = useNavigate();
 	const known = useSyncTargets().data?.filter((t) => t.role !== "remoteLibrary") ?? [];
 	return known.map((target) => (
-		<PlaceOptionRow
-			key={target.id}
-			mark={
+		<li key={target.id}>
+			<OptionRow
+				onClick={() => void navigate({ to: "/backups/$targetId", params: { targetId: target.id } })}
+			>
 				<BrandIcon
 					brand={target.service.kind === "r2" ? "cloudflare" : "tailscale"}
 					className="size-9"
 				/>
-			}
-			title={targetShortName(target)}
-			what="Added already"
-			onPick={() => void navigate({ to: "/backups/$targetId", params: { targetId: target.id } })}
-		/>
+				<OptionRow.Text title={targetShortName(target)}>Added already</OptionRow.Text>
+				<OptionRow.Chevron />
+			</OptionRow>
+		</li>
 	));
 }
 
@@ -156,7 +136,7 @@ function Place({ service, restore }: { service: DestinationService; restore: boo
 	}
 	return (
 		<Screen header={<Heading service={service} restore={restore} />}>
-			{problem !== null && <ErrorLine className={cn(PAGE_SIDES, "py-3")}>{problem}</ErrorLine>}
+			<PageErrors of={[problem]} />
 			{step}
 		</Screen>
 	);

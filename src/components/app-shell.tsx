@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { AppShortcuts } from "#/components/app-shortcuts.tsx";
 import { CommandPalette } from "#/components/command-palette.tsx";
 import { ConfirmHost } from "#/components/confirm-host.tsx";
@@ -15,13 +15,14 @@ import { Sidebar } from "#/components/sidebar.tsx";
 import { SplitPane } from "#/components/split-pane.tsx";
 import { TagKeysListener } from "#/components/tag-keys-listener.tsx";
 import { TextFieldMenu } from "#/components/text-field-menu.tsx";
+import { useDetail } from "#/context/detail-context.ts";
 import { SplitSlotContext } from "#/context/split-slot.ts";
-import { useStatusScopeHandlers } from "#/context/status-context.ts";
+import { leavePanel, PANE_ATTRIBUTE } from "#/lib/active-pane.ts";
 import { GROW_LAYER_ATTRIBUTE } from "#/lib/grow-card.ts";
+import { useKeyRouter } from "#/lib/keys.ts";
 import { SCREEN_FRAME } from "#/lib/page-layout.ts";
 import { PAGE_MOTION_ATTRIBUTE, usePageDirection } from "#/lib/page-transition.ts";
 import { useAnalysisResults } from "#/lib/queries.ts";
-import { useListEntryKeys } from "#/lib/use-list-entry-keys.ts";
 import { usePageSearchKey } from "#/lib/use-page-search-key.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
@@ -32,9 +33,16 @@ import { cn } from "#/lib/utils.ts";
  */
 export function Shell({ children }: { children: ReactNode }) {
 	useAnalysisResults();
+	useKeyRouter();
 	usePageSearchKey();
-	useListEntryKeys();
 	usePageDirection();
+	// Closed, the side panel hands the keys and the status bar back to the page.
+	const panelOpen = useDetail().view !== null;
+	useEffect(() => {
+		if (!panelOpen) {
+			leavePanel();
+		}
+	}, [panelOpen]);
 	const phone = usePhoneLayout();
 	const Frame = phone ? PhoneShell : DesktopShell;
 	return (
@@ -57,7 +65,6 @@ export function Shell({ children }: { children: ReactNode }) {
 
 /** Sidebar, the page's frame and the frames beside it, and the player; the status bar sits below. */
 function DesktopShell({ children }: { children: ReactNode }) {
-	const mainScope = useStatusScopeHandlers("main");
 	const [splitSlot, setSplitSlot] = useState<HTMLElement | null>(null);
 	return (
 		<SplitSlotContext.Provider value={splitSlot}>
@@ -73,8 +80,7 @@ function DesktopShell({ children }: { children: ReactNode }) {
 								SCREEN_FRAME,
 								"relative min-w-0 flex-1 overflow-hidden [view-transition-name:page]",
 							)}
-							{...{ [PAGE_MOTION_ATTRIBUTE]: "page" }}
-							{...mainScope}
+							{...{ [PAGE_MOTION_ATTRIBUTE]: "page", [PANE_ATTRIBUTE]: "main" }}
 						>
 							{/* A page scrolls its own well (`Screen`); one with a layout of its own fills this. */}
 							{/* A card grown out of something on the page is laid out in the well, or here. */}

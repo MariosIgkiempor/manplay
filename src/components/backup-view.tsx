@@ -1,22 +1,21 @@
-import { CircleCheck, Clock, FolderSync, TriangleAlert } from "lucide-react";
+import { FolderSync } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { FailureList } from "#/components/failure-list.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
-import { ProgressBar } from "#/components/progress-pill.tsx";
+import { Progress } from "#/components/progress.tsx";
 import { PullReview } from "#/components/pull-review.tsx";
 import { DayBars, Readout, ReadoutFigure } from "#/components/readout.tsx";
 import { RestoreProgress, TakeOverButton } from "#/components/restore.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
-import { StatusIcon } from "#/components/status-icon.tsx";
+import { Standing } from "#/components/standing.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
-import { SpinningRecord } from "#/components/vinyl/states.tsx";
 import { useJobs } from "#/context/jobs-context.ts";
 import type { BackupRun, BackupStatus, BackupView, SyncTarget } from "#/lib/api.ts";
-import { type BackupStanding, backupDays, backupStanding, runParts } from "#/lib/backup-status.ts";
-import { formatBytes, shortAgo, timeAgo } from "#/lib/format.ts";
+import { backupDays, backupStanding, runParts } from "#/lib/backup-status.ts";
+import { countOf, formatBytes, shortAgo, timeAgo } from "#/lib/format.ts";
 import { backupJobId } from "#/lib/jobs.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import {
@@ -31,32 +30,7 @@ import {
 	useSyncRescan,
 	useTracks,
 } from "#/lib/queries.ts";
-import { tourTarget } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
-
-const songs = (n: number) => `${n.toLocaleString()} ${n === 1 ? "song" : "songs"}`;
-
-const TONE_ICON: Record<BackupStanding["tone"], { icon: ReactNode; className: string }> = {
-	busy: { icon: <SpinningRecord />, className: "text-muted-foreground" },
-	ok: { icon: <CircleCheck />, className: "text-success" },
-	waiting: { icon: <Clock />, className: "text-muted-foreground" },
-	warning: { icon: <TriangleAlert />, className: "text-warning" },
-};
-
-/** How a Backup stands, as one small icon with the words on hover. */
-export function BackupMark({ status }: { status: BackupStatus }) {
-	const { tone, title, detail } = backupStanding(status);
-	const { icon, className } = TONE_ICON[tone];
-	return (
-		<StatusIcon
-			focusable={false}
-			icon={icon}
-			label={title}
-			detail={detail}
-			className={cn("[&_svg]:size-3.5", className)}
-		/>
-	);
-}
 
 export function BackupNowButton({
 	targetId,
@@ -87,7 +61,7 @@ export function BackupNowButton({
 /** Lets the songs that left the library leave the Backup too, after saying where they go. */
 function AllowRemovalsButton({ targetId, count }: { targetId: number; count: number }) {
 	const allow = useAllowBackupRemovals();
-	const files = `${count.toLocaleString()} ${count === 1 ? "file" : "files"}`;
+	const files = countOf(count, "file");
 	return (
 		<ConfirmButton
 			size="sm"
@@ -109,7 +83,7 @@ function AllowRemovalsButton({ targetId, count }: { targetId: number; count: num
 /** Lets the Backup replace files someone else put at your songs' paths, after saying where they go. */
 function AllowReplacingButton({ targetId, count }: { targetId: number; count: number }) {
 	const allow = useAllowBackupReplacing();
-	const files = `${count.toLocaleString()} ${count === 1 ? "file" : "files"}`;
+	const files = countOf(count, "file");
 	return (
 		<ConfirmButton
 			size="sm"
@@ -167,22 +141,7 @@ function Answer({
 	);
 }
 
-/** What the run going now is on, once it copies something; the state's own words until then. */
-function useRunDetail(targetId: number, status: BackupStatus): ReactNode {
-	const job = useJobs().jobs.running.get(backupJobId(targetId));
-	if (status.kind === "running" && job) {
-		return (
-			<>
-				<span className="tabular-nums">
-					{job.done.toLocaleString()} of {job.total.toLocaleString()} done
-				</span>
-				<ProgressBar done={job.done} total={job.total} className="mt-1.5 w-full max-w-xs" />
-			</>
-		);
-	}
-	return backupStanding(status).detail;
-}
-
+/** How the Backup stands, with the run going now in place of the words once it copies something. */
 function StateRow({
 	targetId,
 	status,
@@ -194,31 +153,26 @@ function StateRow({
 	canTakeOver: boolean;
 	onSettings: () => void;
 }) {
-	const { tone, title } = backupStanding(status);
-	const { icon, className } = TONE_ICON[tone];
-	const detail = useRunDetail(targetId, status);
+	const standing = backupStanding(status);
+	const job = useJobs().jobs.running.get(backupJobId(targetId));
+	const detail =
+		status.kind === "running" && job ? (
+			<Progress of={job}>
+				<Progress.Counts>{standing.detail}</Progress.Counts>
+				<Progress.Bar className="max-w-xs" />
+			</Progress>
+		) : (
+			standing.detail
+		);
 	return (
-		<FieldRow
-			label={
-				<span
-					aria-live="polite"
-					className="flex items-center gap-2 [&_svg]:size-4"
-					{...tourTarget("backup-state")}
-				>
-					<span className={cn("flex shrink-0", className)}>{icon}</span>
-					{title}
-				</span>
-			}
-			description={detail}
-			align="center"
-		>
+		<Standing of={{ ...standing, detail }} tour="backup-state">
 			<Answer
 				targetId={targetId}
 				status={status}
 				canTakeOver={canTakeOver}
 				onSettings={onSettings}
 			/>
-		</FieldRow>
+		</Standing>
 	);
 }
 
@@ -258,11 +212,7 @@ function StreamedRow({ count }: { count: number }) {
 	if (count === 0) {
 		return null;
 	}
-	return (
-		<FieldRow
-			label={`${count.toLocaleString()} streamed ${count === 1 ? "song" : "songs"} not included`}
-		/>
-	);
+	return <FieldRow label={`${countOf(count, "streamed song")} not included`} />;
 }
 
 /** Files in the folder that are not this device's, and the way to bring the songs among them in. */
@@ -270,12 +220,12 @@ function ForeignRow({ run, onBringIn }: { run: BackupRun | null; onBringIn: () =
 	if (run === null || run.foreign === 0) {
 		return null;
 	}
-	const files = `${run.foreign.toLocaleString()} other ${run.foreign === 1 ? "file" : "files"} in the folder`;
+	const files = `${countOf(run.foreign, "other file")} in the folder`;
 	return (
 		<FieldRow label={files} align="center">
 			{run.foreignSongs > 0 && (
 				<Button size="sm" variant="outline" onClick={onBringIn}>
-					Bring {songs(run.foreignSongs)} into your library…
+					Bring {countOf(run.foreignSongs, "song")} into your library…
 				</Button>
 			)}
 		</FieldRow>
@@ -359,7 +309,7 @@ function BackupDayBars({ targetId }: { targetId: number }) {
 				tone: d.failed ? "warn" : "ok",
 				known: d.known,
 				hint: d.known
-					? `${dayName(d.start)}: ${d.files.toLocaleString()} ${d.files === 1 ? "file" : "files"}${d.failed ? ", some not copied" : ""}`
+					? `${dayName(d.start)}: ${countOf(d.files, "file")}${d.failed ? ", some not copied" : ""}`
 					: `${dayName(d.start)}: no longer in the history`,
 			}))}
 		/>

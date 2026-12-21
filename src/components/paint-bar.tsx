@@ -5,7 +5,7 @@ import { Caps } from "#/components/key-recorder.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { type UndoEntry, useUndo } from "#/context/undo-context.ts";
 import type { Track } from "#/lib/api.ts";
-import { typingKey } from "#/lib/keyboard.ts";
+import { useKeyScope } from "#/lib/keys.ts";
 import {
 	endStroke,
 	getBrush,
@@ -57,7 +57,7 @@ async function landStroke(
 		: `Took ${what} off ${songsText(tracks.length)}`;
 }
 
-/** Lands each stroke as it ends (the button let go anywhere), and says so; Escape stops painting. */
+/** Lands each stroke as it ends (the button let go anywhere), and says so. */
 function useStrokes() {
 	const queryClient = useQueryClient();
 	const { record, note } = useUndo();
@@ -83,20 +83,11 @@ function useStrokes() {
 			}
 		};
 		const onUp = () => void land();
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key === "Escape" && getBrush() !== null && !typingKey(e)) {
-				e.preventDefault();
-				e.stopPropagation();
-				stopPainting();
-			}
-		};
 		window.addEventListener("pointerup", onUp);
 		window.addEventListener("pointercancel", onUp);
-		window.addEventListener("keydown", onKey, true);
 		return () => {
 			window.removeEventListener("pointerup", onUp);
 			window.removeEventListener("pointercancel", onUp);
-			window.removeEventListener("keydown", onKey, true);
 		};
 	}, [queryClient]);
 }
@@ -108,6 +99,22 @@ function useStrokes() {
 export function PaintBar() {
 	useStrokes();
 	const brush = useBrush();
+	// Escape stops painting, before a list or a card hears it.
+	useKeyScope(
+		brush === null
+			? null
+			: {
+					name: "paint brush",
+					layer: "overlay",
+					onKey: (e) => {
+						if (e.key !== "Escape") {
+							return false;
+						}
+						stopPainting();
+						return true;
+					},
+				},
+	);
 	if (brush === null) {
 		return null;
 	}

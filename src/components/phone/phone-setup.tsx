@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Music } from "lucide-react";
+import { Music } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { AddR2, AddTailscale, usePlaceDrafts } from "#/components/add-destination.tsx";
-import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
+import { PickService } from "#/components/add-place.tsx";
 import { BrandMark } from "#/components/brand-mark.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
 import { EmptyState, ErrorLine, ErrorState } from "#/components/page.tsx";
@@ -14,17 +14,11 @@ import { Group, Screen } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { libsyncInspect, openInApp, type SyncTarget, targetName } from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
+import type { DestinationService } from "#/lib/places.ts";
 import { PULL_BACK, PushStage } from "#/lib/push-stage.ts";
 import { LIBRARY_INSPECT_KEY, useJoinLibrary, useSyncTargets } from "#/lib/queries.ts";
 import { type Picture, pictureOf } from "#/lib/screen-picture.ts";
 import { useTouchSwipe } from "#/lib/use-touch-swipe.ts";
-
-type Service = "tailscale" | "r2";
-
-const SERVICES: readonly { id: Service; brand: Brand; title: string }[] = [
-	{ id: "tailscale", brand: "tailscale", title: "Tailscale folder" },
-	{ id: "r2", brand: "cloudflare", title: "Cloudflare R2" },
-];
 
 const TAILSCALE_APP = "tailscale://";
 const TAILSCALE_STORE = "https://apps.apple.com/app/tailscale/id1470499037";
@@ -67,22 +61,11 @@ function Welcome({ onStart }: { onStart: () => void }) {
 	);
 }
 
-function PickService({ onPick }: { onPick: (service: Service) => void }) {
+function FindLibrary({ onPick }: { onPick: (service: DestinationService) => void }) {
 	return (
 		<Screen header={<PageHeader title="Find your library" />}>
 			<Group title="Where is it?" titleHidden>
-				{SERVICES.map((service) => (
-					<button
-						key={service.id}
-						type="button"
-						onClick={() => onPick(service.id)}
-						className="flex w-full items-center gap-3 px-4 py-3.5 text-left outline-none focus-visible:bg-muted/40 active:bg-muted"
-					>
-						<BrandIcon brand={service.brand} className="size-9" />
-						<span className="min-w-0 flex-1 font-medium">{service.title}</span>
-						<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-					</button>
-				))}
+				<PickService onPick={onPick} large />
 			</Group>
 		</Screen>
 	);
@@ -93,7 +76,7 @@ function AddPlace({
 	drafts,
 	onAdded,
 }: {
-	service: Service;
+	service: DestinationService;
 	drafts: ReturnType<typeof usePlaceDrafts>;
 	onAdded: (id: number) => void;
 }) {
@@ -188,12 +171,15 @@ function Join({ target }: { target: SyncTarget }) {
 type Step =
 	| { kind: "welcome" }
 	| { kind: "pick" }
-	| { kind: "add"; service: Service }
+	| { kind: "add"; service: DestinationService }
 	| { kind: "join"; targetId: number };
 /** The steps taken, the one in view last. */
 type Steps = readonly [Step, ...Step[]];
 
-const ADD_TITLES: Record<Service, string> = { tailscale: "Pick the folder", r2: "Your R2 bucket" };
+const ADD_TITLES: Record<DestinationService, string> = {
+	tailscale: "Pick the folder",
+	r2: "Your R2 bucket",
+};
 
 /** What the way back to `step` is called. */
 function backLabel(step: Step | undefined): string {
@@ -340,7 +326,7 @@ function SetupSteps({ targets }: { targets: readonly SyncTarget[] }) {
 		<div className="flex min-h-0 flex-1 flex-col bg-canvas pb-[var(--keyboard,0px)]">
 			<StepScreen steps={steps} onBack={back}>
 				{step.kind === "welcome" && <Welcome onStart={() => go({ kind: "pick" })} />}
-				{step.kind === "pick" && <PickService onPick={(service) => go({ kind: "add", service })} />}
+				{step.kind === "pick" && <FindLibrary onPick={(service) => go({ kind: "add", service })} />}
 				{step.kind === "add" && (
 					<AddPlace service={step.service} drafts={drafts} onAdded={(id) => void added(id)} />
 				)}

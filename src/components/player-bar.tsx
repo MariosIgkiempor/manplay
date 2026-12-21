@@ -22,16 +22,17 @@ import { ArtistLinks } from "#/components/artist-links.tsx";
 import { DeckEditor } from "#/components/grid-editor.tsx";
 import { Marquee } from "#/components/marquee.tsx";
 import { RepeatButton, ShuffleButton } from "#/components/player-modes.tsx";
+import { Song } from "#/components/song.tsx";
 import { TaggingStrip } from "#/components/tagging-strip.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
 import { UpNext } from "#/components/up-next.tsx";
 import { Disc } from "#/components/vinyl/disc.tsx";
-import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { WaveformSeek } from "#/components/waveform.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { usePlayer, usePlayerTime } from "#/context/player-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
+import { PANE_ATTRIBUTE } from "#/lib/active-pane.ts";
 import type { Track, TrackAnalysis } from "#/lib/api.ts";
 import { type Cue, START_COLOR } from "#/lib/cues.ts";
 import { clock } from "#/lib/format.ts";
@@ -41,7 +42,6 @@ import {
 	GROW_OPENER_ATTRIBUTE,
 } from "#/lib/grow-card.ts";
 import { LEAVE_MOTION, popMotion, reducedMotion } from "#/lib/motion.ts";
-import { formatBpm } from "#/lib/musical-key.ts";
 import { DECK_COLUMNS, SCREEN_FRAME } from "#/lib/page-layout.ts";
 import { NOW_PLAYING_ATTRIBUTE } from "#/lib/playing-picker.ts";
 import { useTrackCues, useTracks } from "#/lib/queries.ts";
@@ -72,14 +72,18 @@ function Readout({
 /** BPM and key of the playing song, the two figures a DJ checks before mixing it. */
 function TempoKey({ track }: { track: Track }) {
 	return (
-		<>
-			{track.bpm !== null && <Readout caption="BPM">{formatBpm(track.bpm)}</Readout>}
-			{track.key !== null && (
-				<Readout caption="Key">
-					<KeyChip musicalKey={track.key} className="align-top" />
+		<Song song={track}>
+			{track.bpm !== null && (
+				<Readout caption="BPM">
+					<Song.Bpm className="text-lg leading-none" />
 				</Readout>
 			)}
-		</>
+			{track.key !== null && (
+				<Readout caption="Key">
+					<Song.Key className="align-top" />
+				</Readout>
+			)}
+		</Song>
 	);
 }
 
@@ -305,7 +309,7 @@ function usePlayerPresence(open: boolean, bar: RefObject<HTMLElement | null>): b
  */
 export function PlayerBar() {
 	const p = usePlayer();
-	// Space by default, from anywhere unless typing or a focused list uses the key.
+	// Space by default, from anywhere unless typing or a song list uses the key.
 	useShortcut("play", p.toggle);
 	const current = useCurrentTrack();
 	const shown = useShownTrack(current);
@@ -325,6 +329,7 @@ export function PlayerBar() {
 		>
 			<footer
 				ref={footer}
+				{...{ [PANE_ATTRIBUTE]: "player" }}
 				className={cn(
 					"bg-canvas",
 					leaving && "absolute inset-x-0 bottom-0",

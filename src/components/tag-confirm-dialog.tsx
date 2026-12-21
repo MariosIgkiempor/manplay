@@ -8,6 +8,8 @@ import { Button } from "#/components/ui/button.tsx";
 import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { tagsPreview } from "#/lib/api.ts";
 import { useExitGhost } from "#/lib/exit-ghost.ts";
+import { countOf } from "#/lib/format.ts";
+import { useModalKeys } from "#/lib/keys.ts";
 import { DIALOG_BACKDROP, DIALOG_FRAME, ROWS, WELL } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { type FieldSummary, type FileChanges, summarize } from "#/lib/tag-preview.ts";
@@ -46,17 +48,17 @@ export function TagConfirmDialog({
 	const ready = !loading && !failed && files.length > 0;
 	const applyRef = useRef<HTMLButtonElement>(null);
 
-	useEffect(() => {
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key === "Escape") {
-				onDone(false);
-			} else if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && ready) {
-				onDone(true);
-			}
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [onDone, ready]);
+	useModalKeys("tag changes", (e) => {
+		if (e.key === "Escape") {
+			onDone(false);
+			return true;
+		}
+		if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && ready) {
+			onDone(true);
+			return true;
+		}
+		return false;
+	});
 	// Land on Apply once there is something to apply, so Enter confirms.
 	useEffect(() => {
 		if (ready) {
@@ -180,7 +182,7 @@ function PerFile({ files }: { files: FileChanges[] }) {
 				))}
 				{files.length > MAX_FILES && (
 					<li className="px-3 py-2 text-muted-foreground text-xs">
-						and {files.length - MAX_FILES} more songs
+						and {countOf(files.length - MAX_FILES, "more song")}
 					</li>
 				)}
 			</ul>

@@ -1,23 +1,14 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import {
-	Cloud,
-	FolderOpen,
-	History,
-	ListChecks,
-	LogOut,
-	Pause,
-	Play,
-	RefreshCw,
-	Settings2,
-	Users,
-} from "lucide-react";
+import { Cloud, FolderOpen, ListChecks, LogOut, Pause, Play, RefreshCw, Users } from "lucide-react";
 import { useState } from "react";
 import { HeaderMenu } from "#/components/header-menu.tsx";
 import { LeaveLibraryDialog } from "#/components/join-library.tsx";
 import { EventsPlaceholder, Loaded } from "#/components/loaded.tsx";
-import { EmptyState, ErrorLine } from "#/components/page.tsx";
+import { PageErrors } from "#/components/mutation-errors.tsx";
+import { EmptyState } from "#/components/page.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
 import { PHONE_TITLE, PhoneRemote } from "#/components/phone/phone-remote.tsx";
+import { PlacePage } from "#/components/place-page.tsx";
 import { SyncedFigure } from "#/components/place-settings.tsx";
 import { PhoneHistory, RemoteHistory } from "#/components/remote-library-history.tsx";
 import { RemoteMembers } from "#/components/remote-library-members.tsx";
@@ -25,9 +16,7 @@ import { RemoteSettings, UnavailableSongs } from "#/components/remote-library-se
 import { RemoteSync } from "#/components/remote-library-sync.tsx";
 import { FieldRow, Group, Screen } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import { Segmented } from "#/components/view-toggle.tsx";
 import { placeName } from "#/lib/library-place.ts";
-import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import type { RemoteTab } from "#/lib/place-routes.ts";
 import {
 	useDevice,
@@ -43,7 +32,6 @@ import type { SyncDirection } from "#/lib/sync-choices.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { type JoinedLibrary, joinedLibrary, useRemoteState } from "#/lib/use-remote-library.ts";
-import { cn } from "#/lib/utils.ts";
 
 /** A library left behind by a restore, waiting to be joined again. */
 function RejoinRow() {
@@ -218,50 +206,41 @@ function Joined({
 		);
 	}
 	return (
-		<Screen
+		<PlacePage
+			label="Remote Library view"
+			tab={tab}
+			onTab={(next) => onGo(next)}
 			// The review fills the well, and its buttons sit on the frame under it.
 			className={tab === "sync" ? "flex flex-col" : undefined}
-			header={
-				<PageHeader
-					title="Remote Library"
-					record={needsYou ? "warn" : "cut"}
-					meta={<LibraryMeta library={library} />}
-					actions={
-						<Actions
-							library={library}
-							syncNow={syncNow}
-							onReview={() => onGo("sync", "both")}
-							onLeave={() => setLeaving(true)}
-						/>
-					}
-					tabs={
-						<Segmented
-							ruled={false}
-							value={tab}
-							onChange={(next) => onGo(next)}
-							label="Remote Library view"
-							items={[
-								{ value: "sync", label: "Sync", icon: <RefreshCw /> },
-								{ value: "members", label: "Members", icon: <Users /> },
-								{ value: "history", label: "History", icon: <History /> },
-								{ value: "settings", label: "Settings", icon: <Settings2 /> },
-							]}
-						/>
-					}
-				/>
-			}
 		>
-			{syncNow.isError && (
-				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(syncNow.error)}</ErrorLine>
-			)}
-			{tab === "sync" && (
+			<PlacePage.Header
+				title="Remote Library"
+				record={needsYou ? "warn" : "cut"}
+				meta={<LibraryMeta library={library} />}
+				actions={
+					<Actions
+						library={library}
+						syncNow={syncNow}
+						onReview={() => onGo("sync", "both")}
+						onLeave={() => setLeaving(true)}
+					/>
+				}
+			/>
+			<PageErrors of={[syncNow]} />
+			<PlacePage.Tab name="sync" label="Sync" icon={<RefreshCw />}>
 				<RemoteSync place={library.place} review={review} onReviewDone={() => onGo("sync")} />
-			)}
-			{tab === "members" && <RemoteMembers place={library.place} />}
-			{tab === "history" && <RemoteHistory place={library.place} />}
-			{tab === "settings" && <RemoteSettings library={library} onLeave={() => setLeaving(true)} />}
+			</PlacePage.Tab>
+			<PlacePage.Tab name="members" label="Members" icon={<Users />}>
+				<RemoteMembers place={library.place} />
+			</PlacePage.Tab>
+			<PlacePage.History>
+				<RemoteHistory place={library.place} />
+			</PlacePage.History>
+			<PlacePage.Settings>
+				<RemoteSettings library={library} onLeave={() => setLeaving(true)} />
+			</PlacePage.Settings>
 			{leaveDialog}
-		</Screen>
+		</PlacePage>
 	);
 }
 

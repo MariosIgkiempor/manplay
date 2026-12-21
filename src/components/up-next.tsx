@@ -1,11 +1,17 @@
 import { GripVertical, Trash2, X } from "lucide-react";
-import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import {
+	type PointerEvent,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+} from "react";
 import { AddToPlaylistMenu } from "#/components/add-to-playlist-menu.tsx";
-import { AlbumArt } from "#/components/album-art.tsx";
 import { SwipeActions } from "#/components/phone/swipe-actions.tsx";
-import { PlaceNumber } from "#/components/place-number.tsx";
+import { Song } from "#/components/song.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import { KeyChip } from "#/components/vinyl/key-chip.tsx";
+import { Fold, useFold } from "#/components/ui/fold.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import { useUndo } from "#/context/undo-context.ts";
 import type { Track } from "#/lib/api.ts";
@@ -21,8 +27,6 @@ import {
 import { feel } from "#/lib/haptics.ts";
 import { songs } from "#/lib/library-changes.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { formatBpm } from "#/lib/musical-key.ts";
-import { listNames } from "#/lib/names.ts";
 import { ROW_HOVER } from "#/lib/page-layout.ts";
 import { previewOrder } from "#/lib/sidebar-order.ts";
 import { typeScale } from "#/lib/type-scale.ts";
@@ -30,8 +34,8 @@ import { undoClearUpNext } from "#/lib/undo-entries.ts";
 import { useTouch } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
-/** How many waiting songs the list draws; the rest are only counted, so a long queue stays cheap. */
-const DRAWN_AT_MOST = 200;
+/** How many waiting songs the list draws at first and at each "Show more", so a long queue stays cheap. */
+const DRAWN_AT_ONCE = 200;
 
 /** The list's name among the places a dragged item can move in. */
 const LIST = "queue";
@@ -46,13 +50,13 @@ interface Row {
 	track: Track;
 }
 
-/** The waiting songs of `queue` after `index`, the first `DRAWN_AT_MOST` of them. */
-function waitingRows(queue: readonly Track[], index: number): Row[] {
+/** Waiting songs as rows, the first of them at `from` in the queue. */
+function waitingRows(tracks: readonly Track[], from: number): Row[] {
 	const seen = new Map<number, number>();
-	return queue.slice(index + 1, index + 1 + DRAWN_AT_MOST).map((track, offset) => {
+	return tracks.map((track, offset) => {
 		const times = seen.get(track.id) ?? 0;
 		seen.set(track.id, times + 1);
-		return { key: `${track.id}#${times}`, at: index + 1 + offset, track };
+		return { key: `${track.id}#${times}`, at: from + offset, track };
 	});
 }
 
@@ -99,6 +103,8 @@ export function UpNext({
 }) {
 	const p = usePlayer();
 	const touch = useTouch();
+	/** A finger moves a song by its handle and swipes it out; a mouse drags the row and has an X. */
+	const Waiting = touch ? FingerRow : PointerRow;
 	const { record } = useUndo();
 	const clear = () => {
 		const undo = undoClearUpNext(p.queue.slice(p.index + 1), p.playNext);
@@ -108,7 +114,8 @@ export function UpNext({
 		}
 	};
 	const waiting = p.queue.length - p.index - 1;
-	const rows = waitingRows(p.queue, p.index);
+	const fold = useFold(p.queue.slice(p.index + 1), { first: DRAWN_AT_ONCE, page: DRAWN_AT_ONCE });
+	const rows = waitingRows(fold.items, p.index + 1);
 	const moving = queueKeyOf(useDragPayload());
 	const carried = queueKeyOf(useCarried());
 	const aim = useDropAim();
@@ -171,8 +178,13 @@ export function UpNext({
 				<section aria-label="Now playing" className="space-y-1">
 					<h3 className={cn(typeScale.eyebrow, "px-2")}>Now playing</h3>
 					<div className="flex items-center gap-2.5 px-2">
-						<AlbumArt trackId={p.current.id} className="size-9 shrink-0 rounded-md" />
-						<SongNames track={p.current} strong />
+						<Song song={p.current}>
+							<Song.Cover size="md" />
+							<Song.Names>
+								<Song.Title className="font-medium" />
+								<Song.Artist />
+							</Song.Names>
+						</Song>
 					</div>
 				</section>
 			)}
@@ -208,33 +220,24 @@ export function UpNext({
 						}
 					>
 						{shown.map((row, seat) => (
-							<WaitingRow
-								key={row.key}
-								row={row}
-								seat={seat}
-								carried={carried === row.key}
-								touch={touch}
-								onNudge={(step) => nudge(row, step)}
-							/>
+							<Waiting key={row.key} row={row} carried={carried === row.key}>
+								<PlayNow row={row} seat={seat} onNudge={(step) => nudge(row, step)} />
+							</Waiting>
 						))}
 					</ol>
 				)}
+				<Fold.More fold={fold} className="ml-0" />
 				<QueueNotes waiting={waiting} />
 			</section>
 		</div>
 	);
 }
 
-/** What the rows do not say: how many more wait, and what repeat does after them. */
+/** What the rows do not say: what repeat does after them. */
 function QueueNotes({ waiting }: { waiting: number }) {
 	const p = usePlayer();
 	return (
 		<>
-			{waiting > DRAWN_AT_MOST && (
-				<p className="px-2 pt-1 text-muted-foreground text-xs">
-					And {songs(waiting - DRAWN_AT_MOST)} more.
-				</p>
-			)}
 			{waiting > 0 && p.repeat === "all" && (
 				<p className="px-2 pt-1 text-muted-foreground text-xs">Then the queue starts over.</p>
 			)}
@@ -247,52 +250,25 @@ function QueueNotes({ waiting }: { waiting: number }) {
 	);
 }
 
-function SongNames({ track, strong = false }: { track: Track; strong?: boolean }) {
-	return (
-		<span className="min-w-0 flex-1">
-			<span className={cn("block truncate text-sm", strong && "font-medium")}>{track.title}</span>
-			<span className="block truncate text-muted-foreground text-xs">
-				{listNames(track.artist)}
-			</span>
-		</span>
-	);
-}
+/** What pointing at a waiting song says, its title included. */
+const PLAY_HINT = "Play now. Drag, or press Alt and ↑ or ↓, to move it";
 
-/** The BPM over the key, the two figures a DJ checks before choosing what plays next. */
-function SongFigures({ track }: { track: Track }) {
-	if (track.bpm === null && track.key === null) {
-		return null;
-	}
-	return (
-		<span className="flex shrink-0 flex-col items-end gap-0.5">
-			{track.bpm !== null && (
-				<span className="font-mono text-2xs text-muted-foreground tabular-nums">
-					{formatBpm(track.bpm)}
-				</span>
-			)}
-			{track.key !== null && <KeyChip musicalKey={track.key} />}
-		</span>
-	);
-}
-
-function WaitingRow({
+/**
+ * A waiting song: pressed it plays now, and Alt with an arrow key moves it. Its number, cover,
+ * names, then its BPM over its key, the two figures a DJ checks before choosing what plays next.
+ */
+function PlayNow({
 	row,
 	seat,
-	carried,
-	touch,
 	onNudge,
 }: {
 	row: Row;
 	/** Its place among the waiting songs as drawn, shown as a number. */
 	seat: number;
-	/** Picked up and being moved: it stays dim where it would land. */
-	carried: boolean;
-	/** Used with a finger: moved by its handle, as a finger on the row scrolls the list. */
-	touch: boolean;
 	onNudge: (step: -1 | 1) => void;
 }) {
 	const p = usePlayer();
-	const { key, at, track } = row;
+	const { at, track } = row;
 	const button = useRef<HTMLButtonElement>(null);
 	/** Set as the song is moved from the keyboard: the row may be put back in the page, losing focus. */
 	const keepFocus = useRef(false);
@@ -302,19 +278,12 @@ function WaitingRow({
 			button.current?.focus();
 		}
 	}, [at]);
-	const item = useRef<HTMLLIElement>(null);
-	const lift = (e: PointerEvent<HTMLElement>) => {
-		const face = item.current;
-		if (face !== null) {
-			startDrag(e, { origin: face, face, byTouch: touch, payload: () => ({ type: "queue", key }) });
-		}
-	};
-	const song = (
+	return (
 		<button
 			ref={button}
 			type="button"
 			aria-label={`Play ${track.title} now`}
-			data-hint={touch ? undefined : "Play now. Drag, or press Alt and ↑ or ↓, to move it"}
+			data-hint={PLAY_HINT}
 			onClick={() => p.jumpTo(at)}
 			onKeyDown={(e) => {
 				if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
@@ -323,66 +292,48 @@ function WaitingRow({
 					onNudge(e.key === "ArrowUp" ? -1 : 1);
 				}
 			}}
-			className={cn(
-				"flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-				touch && "min-h-14 w-full pl-3",
-			)}
+			className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:min-h-14 pointer-coarse:w-full pointer-coarse:pl-3"
 		>
-			<PlaceNumber index={seat} />
-			<AlbumArt
-				trackId={track.id}
-				className={cn("shrink-0", touch ? "size-10 rounded-md" : "size-8 rounded")}
-			/>
-			<SongNames track={track} />
-			<SongFigures track={track} />
+			<Song song={track}>
+				<Song.Number index={seat} />
+				<Song.Cover size="sm" box="size-8 pointer-coarse:size-10 pointer-coarse:rounded-md" />
+				<Song.Names>
+					<Song.Title hint={PLAY_HINT} />
+					<Song.Artist />
+				</Song.Names>
+				<Song.Figures className="flex-col items-end gap-0.5 text-muted-foreground">
+					<Song.Bpm className="text-2xs" />
+					<Song.Key />
+				</Song.Figures>
+			</Song>
 		</button>
 	);
-	if (touch) {
-		return (
-			<li ref={item} data-carried={carried} className="transition-opacity">
-				<SwipeActions
-					actions={[
-						{
-							label: `Take ${track.title} out of the queue`,
-							short: "Remove",
-							icon: <Trash2 />,
-							tone: "destructive",
-							onSelect: () => p.removeFromQueue(at),
-						},
-					]}
-				>
-					<div className="flex items-center">
-						{/* Holding the song opens its menu; the handle beside it only moves it. */}
-						<div className="min-w-0 flex-1">
-							<AddToPlaylistMenu
-								tracks={[track]}
-								label={track.title}
-								onPlay={() => p.jumpTo(at)}
-								extra={[
-									{
-										label: "Remove from queue",
-										icon: <Trash2 />,
-										destructive: true,
-										onSelect: () => p.removeFromQueue(at),
-									},
-								]}
-							>
-								{song}
-							</AddToPlaylistMenu>
-						</div>
-						<button
-							type="button"
-							aria-label={`Move ${track.title}`}
-							onPointerDown={lift}
-							className="grid h-14 w-11 shrink-0 touch-none place-items-center text-muted-foreground/70 outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
-						>
-							<GripVertical className="size-5" />
-						</button>
-					</div>
-				</SwipeActions>
-			</li>
-		);
-	}
+}
+
+/** Picks the waiting song up to move it, from a press on the row (`item`) or on its handle. */
+function useLift(key: string, byTouch: boolean) {
+	const item = useRef<HTMLLIElement>(null);
+	const lift = (e: PointerEvent<HTMLElement>) => {
+		const face = item.current;
+		if (face !== null) {
+			startDrag(e, { origin: face, face, byTouch, payload: () => ({ type: "queue", key }) });
+		}
+	};
+	return { item, lift };
+}
+
+interface WaitingProps {
+	row: Row;
+	/** Picked up and being moved: it stays dim where it would land. */
+	carried: boolean;
+	/** The song itself: `PlayNow`. */
+	children: ReactNode;
+}
+
+/** A waiting song for a mouse: dragged by the row itself, taken out with its X. */
+function PointerRow({ row, carried, children }: WaitingProps) {
+	const p = usePlayer();
+	const { item, lift } = useLift(row.key, false);
 	return (
 		<li
 			ref={item}
@@ -390,17 +341,71 @@ function WaitingRow({
 			className={cn("flex items-center gap-1 rounded-lg pr-1 transition-opacity", ROW_HOVER)}
 			onPointerDown={lift}
 		>
-			{song}
+			{children}
 			<Button
 				variant="ghost"
 				size="icon-sm"
-				aria-label={`Take ${track.title} out of the queue`}
+				aria-label={`Take ${row.track.title} out of the queue`}
 				data-hint="Take out of the queue"
-				onClick={() => p.removeFromQueue(at)}
+				onClick={() => p.removeFromQueue(row.at)}
 				className="text-muted-foreground"
 			>
 				<X />
 			</Button>
+		</li>
+	);
+}
+
+/**
+ * A waiting song for a finger, which scrolls the list when on the row: moved by its handle, taken
+ * out with a swipe, and holding it opens its menu.
+ */
+function FingerRow({ row, carried, children }: WaitingProps) {
+	const p = usePlayer();
+	const { item, lift } = useLift(row.key, true);
+	const { at, track } = row;
+	return (
+		<li ref={item} data-carried={carried} className="transition-opacity">
+			<SwipeActions
+				actions={[
+					{
+						label: `Take ${track.title} out of the queue`,
+						short: "Remove",
+						icon: <Trash2 />,
+						tone: "destructive",
+						onSelect: () => p.removeFromQueue(at),
+					},
+				]}
+			>
+				<div className="flex items-center">
+					{/* Holding the song opens its menu; the handle beside it only moves it. */}
+					<div className="min-w-0 flex-1">
+						<AddToPlaylistMenu
+							tracks={[track]}
+							label={track.title}
+							onPlay={() => p.jumpTo(at)}
+							extra={[
+								{
+									label: "Remove from queue",
+									icon: <Trash2 />,
+									destructive: true,
+									onSelect: () => p.removeFromQueue(at),
+								},
+							]}
+						>
+							{children}
+						</AddToPlaylistMenu>
+					</div>
+					<button
+						type="button"
+						aria-label={`Move ${track.title}`}
+						onPointerDown={lift}
+						className="grid h-14 w-11 shrink-0 touch-none place-items-center text-muted-foreground/70 outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
+					>
+						<GripVertical className="size-5" />
+					</button>
+				</div>
+			</SwipeActions>
 		</li>
 	);
 }

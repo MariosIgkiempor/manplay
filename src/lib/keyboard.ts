@@ -1,3 +1,5 @@
+import type { ControlRole } from "#/lib/key-routing.ts";
+
 /** Inputs that are pressed or dragged, not typed in: a focused one leaves the app its keys. */
 const UNTYPED_INPUTS: ReadonlySet<string> = new Set([
 	"range",
@@ -30,70 +32,51 @@ export function entersText(element: FocusedElement): boolean {
 	return element.tagName === "INPUT" && !UNTYPED_INPUTS.has(element.type ?? "text");
 }
 
-/** An open dialog keeps the keys; the tutorial's card does not, since it only points the way. */
-const DIALOG_WITH_KEYS = "[role=dialog]:not([data-tutorial-overlay] [role=dialog])";
-
-/** A key press while typing (fields keep their own keys) or with a dialog open. */
-export function typingKey(e: KeyboardEvent): boolean {
-	const typing =
-		e.target instanceof HTMLElement &&
+/**
+ * Whether a key press here is typing: the target takes text, so it keeps its keys. The one test
+ * for it in the app.
+ */
+export function isTyping(target: EventTarget | null): boolean {
+	return (
+		target instanceof HTMLElement &&
 		entersText({
-			tagName: e.target.tagName,
-			type: e.target instanceof HTMLInputElement ? e.target.type : undefined,
-			isContentEditable: e.target.isContentEditable,
-		});
-	return typing || document.querySelector(DIALOG_WITH_KEYS) !== null;
+			tagName: target.tagName,
+			type: target instanceof HTMLInputElement ? target.type : undefined,
+			isContentEditable: target.isContentEditable,
+		})
+	);
 }
 
-/** A key press meant for something else: typing, a shortcut with ⌘ or Ctrl, or an open dialog. */
-export function busyKey(e: KeyboardEvent): boolean {
-	return typingKey(e) || e.metaKey || e.ctrlKey;
-}
+/** Roles that elements have without saying so, for the controls whose keys matter here. */
+const IMPLIED_ROLES: Readonly<Record<string, string>> = {
+	BUTTON: "button",
+	SUMMARY: "button",
+	A: "link",
+};
 
-/**
- * Focused things that move with the keys themselves: the file browser, song lists, the tag panel,
- * menus, pickers and resize handles. While one has focus the app-wide keys leave it its keys.
- */
-const OWNS_KEYS = [
-	"[data-file-pane]",
-	"[data-detail-panel]",
-	"[role=listbox]",
-	"[role=option]",
-	"[role=tree]",
-	"[role=treeitem]",
-	"[role=grid]",
-	"[role=menu]",
-	"[role=menuitem]",
-	"[role=combobox]",
-	"[role=separator]",
-	"[role=slider]",
-].join(", ");
+const INPUT_ROLES: Readonly<Record<string, string>> = {
+	range: "slider",
+	checkbox: "checkbox",
+	radio: "radio",
+	button: "button",
+	submit: "button",
+	reset: "button",
+};
 
-/**
- * A song list that runs its own keys (`list` shortcuts) and leaves every other key to the app, so
- * app keys like E or A still work while moving through it with J and K.
- */
-export const KEY_LIST_ATTRIBUTE = "data-key-list";
-const KEY_LIST = `[${KEY_LIST_ATTRIBUTE}]`;
-
-/**
- * Whether an app-wide shortcut should leave this key press alone: typing, a dialog, something
- * already handled it, or the focused element moves with the keys. Space and Enter also stay with
- * a focused button or link, which they press. (Which modifiers make a shortcut is the binding's
- * business, see `shortcuts.ts`.)
- */
-export function keyTakenElsewhere(e: KeyboardEvent): boolean {
-	if (e.defaultPrevented || typingKey(e)) {
-		return true;
+/** The focused element's role, as written or as its tag implies; for `usesKeyItself`. */
+export function roleOf(target: EventTarget | null): ControlRole {
+	if (!(target instanceof Element)) {
+		return null;
 	}
-	const target = e.target instanceof Element ? e.target : null;
-	if (!target) {
-		return false;
+	const written = target.getAttribute("role");
+	if (written) {
+		return written;
 	}
-	if ((e.key === " " || e.key === "Enter") && target.closest("button, a[href]") !== null) {
-		return true;
+	if (target instanceof HTMLInputElement) {
+		return INPUT_ROLES[target.type] ?? null;
 	}
-	const owner = target.closest(OWNS_KEYS);
-	// A key list has run its own keys already (and marked them handled); the rest are the app's.
-	return owner !== null && owner.closest(KEY_LIST) === null;
+	if (target.tagName === "A" && !target.hasAttribute("href")) {
+		return null;
+	}
+	return IMPLIED_ROLES[target.tagName] ?? null;
 }

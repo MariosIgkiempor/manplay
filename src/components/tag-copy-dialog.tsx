@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { FormFooter, FrameHeading } from "#/components/form-frame.tsx";
 import type { TagTarget } from "#/components/tag-editor.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { useExitGhost } from "#/lib/exit-ghost.ts";
+import { useModalKeys } from "#/lib/keys.ts";
 import { DIALOG_BACKDROP, DIALOG_FRAME, WELL } from "#/lib/page-layout.ts";
 import { useTagsRead } from "#/lib/queries.ts";
 import type { TagClipboard } from "#/lib/tag-clipboard.ts";
@@ -24,11 +25,13 @@ export function TagCopyDialog({
 	const overlay = useExitGhost();
 	const view = useTagsRead(target.paths ?? target.path);
 	const [picked, setPicked] = useState<Set<string> | null>(null);
-	useEffect(() => {
-		const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [onClose]);
+	useModalKeys("copy tags", (e) => {
+		if (e.key !== "Escape") {
+			return false;
+		}
+		onClose();
+		return true;
+	});
 
 	const fields = view.data?.fields ?? {};
 	const rows = TAG_GROUPS.flatMap((g) => g.fields).filter(

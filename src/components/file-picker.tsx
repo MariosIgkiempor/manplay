@@ -41,6 +41,7 @@ import {
 } from "#/lib/file-picker.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { baseName, isAudioName, isInside, joinPath } from "#/lib/fs-path.ts";
+import { useModalKeys } from "#/lib/keys.ts";
 import { DIALOG_BACKDROP, DIALOG_FRAME, ROW_CHOSEN, WELL } from "#/lib/page-layout.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useGrowFromAction } from "#/lib/use-grow-from-action.ts";
@@ -117,21 +118,18 @@ function usePickerFolder(purpose: PickPurpose) {
 	return { places, folder, listing, walkTo: setWalkedTo };
 }
 
-/** Runs `onEscape` on the Escape key, before anything under the picker can act on it. */
+/**
+ * While the picker is open it is the newest question: it hears every key first, nothing under it
+ * hears any, and Escape runs `onEscape`.
+ */
 function useEscapeKey(onEscape: () => void) {
-	const latest = useRef(onEscape);
-	latest.current = onEscape;
-	useEffect(() => {
-		const onKey = (e: globalThis.KeyboardEvent) => {
-			if (e.key === "Escape") {
-				e.preventDefault();
-				e.stopPropagation();
-				latest.current();
-			}
-		};
-		window.addEventListener("keydown", onKey, true);
-		return () => window.removeEventListener("keydown", onKey, true);
-	}, []);
+	useModalKeys("file picker", (e) => {
+		if (e.key !== "Escape") {
+			return false;
+		}
+		onEscape();
+		return true;
+	});
 }
 
 /** What the user has chosen so far in the open folder, and what each control does with it. */

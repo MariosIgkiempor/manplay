@@ -5,7 +5,6 @@ import {
 	History,
 	RefreshCw,
 	ScrollText,
-	TriangleAlert,
 	UserRoundPen,
 	Users,
 } from "lucide-react";
@@ -16,6 +15,7 @@ import { ErrorLine, Page } from "#/components/page.tsx";
 import { PhoneLink } from "#/components/phone/phone-rows.tsx";
 import { NotSetUp } from "#/components/remote-library.tsx";
 import { Group } from "#/components/screen.tsx";
+import { STANDING_ICON } from "#/components/standing.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { SpinningRecord } from "#/components/vinyl/states.tsx";
 import { useJobs } from "#/context/jobs-context.ts";
@@ -39,9 +39,9 @@ const DONE_SHOWN_MS = 2000;
 
 const STATE_ICON: Record<SendingState["kind"], { icon: ReactNode; className: string }> = {
 	syncing: { icon: <SpinningRecord className="size-5" />, className: "text-primary" },
-	failed: { icon: <TriangleAlert />, className: "text-destructive" },
+	failed: STANDING_ICON.bad,
 	unsent: { icon: <CloudUpload />, className: "text-primary" },
-	sent: { icon: <CircleCheck />, className: "text-success" },
+	sent: STANDING_ICON.ok,
 };
 
 function stateTitle(state: SendingState): string {

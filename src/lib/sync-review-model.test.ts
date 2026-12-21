@@ -5,6 +5,8 @@ import {
 	type AlbumInfo,
 	albumFromPath,
 	buildTree,
+	itemsUnder,
+	opOf,
 	type ReviewItem,
 	type SendAction,
 	type TreeFolder,
@@ -68,7 +70,6 @@ const there = (
 	};
 	return { side: "there", file };
 };
-const suggested = (f: ThereFile): ThereChoice => f.suggested;
 
 describe("albumFromPath", () => {
 	it.each<{ rel: string; expected: AlbumInfo }>([
@@ -81,12 +82,11 @@ describe("albumFromPath", () => {
 	});
 });
 
-/** The tree as `path [+add ~change →move −remove] unchanged: entries`, one line per folder. */
+/** The tree as `path [files under it] unchanged: entries`, one line per folder. */
 function outline(f: TreeFolder): string[] {
-	const t = f.tally;
 	const entries = f.entries.map((e) => `${e.ghost ? "ghost:" : ""}${e.item.side}`).join(",");
 	return [
-		`${f.path || "/"} [+${t.add} ~${t.change} →${t.move} −${t.remove}] ${f.unchanged}: ${entries}`,
+		`${f.path || "/"} [${itemsUnder(f).length}] ${f.unchanged}: ${entries}`,
 		...f.folders.flatMap(outline),
 	];
 }
@@ -106,39 +106,77 @@ describe("buildTree", () => {
 	];
 	it.each<{ name: string; showUnchanged: boolean; expected: string[] }>([
 		{
-			name: "only folders with changes show, with rolled-up counts and a ghost where a file moved from",
+			name: "only folders with changes show, with what is under them and a ghost where a file moved from",
 			showUnchanged: false,
 			expected: [
-				"/ [+2 ~1 →1 −0] 0: ",
-				"A [+2 ~1 →1 −0] 0: ",
-				"A/One [+2 ~1 →1 −0] 2: there,send,send,send",
-				"Unsorted [+0 ~0 →0 −0] 0: ghost:send",
+				"/ [4] 0: ",
+				"A [4] 0: ",
+				"A/One [4] 2: there,send,send,send",
+				"Unsorted [0] 0: ghost:send",
 			],
 		},
 		{
 			name: "show unchanged adds the folders the sync leaves alone",
 			showUnchanged: true,
 			expected: [
-				"/ [+2 ~1 →1 −0] 0: ",
-				"A [+2 ~1 →1 −0] 0: ",
-				"A/One [+2 ~1 →1 −0] 2: there,send,send,send",
-				"Quiet [+0 ~0 →0 −0] 7: ",
-				"Unsorted [+0 ~0 →0 −0] 0: ghost:send",
+				"/ [4] 0: ",
+				"A [4] 0: ",
+				"A/One [4] 2: there,send,send,send",
+				"Quiet [0] 7: ",
+				"Unsorted [0] 0: ghost:send",
 			],
 		},
 	])("$name", ({ showUnchanged, expected }) => {
-		expect(outline(buildTree(items, folders, () => "pull", showUnchanged))).toEqual(expected);
+		expect(outline(buildTree(items, folders, showUnchanged))).toEqual(expected);
 	});
+});
 
-	it("counts a file only there by its choice, and a left one nowhere", () => {
-		const one = [there("X/a.mp3", { remove: true })];
-		expect(buildTree(one, [], () => "delete", false).tally.remove).toBe(1);
-		expect(buildTree(one, [], () => "leave", false).tally).toEqual({
-			add: 0,
-			change: 0,
-			move: 0,
-			remove: 0,
-		});
+describe("opOf", () => {
+	it.each<{ name: string; item: ReviewItem; choice: ThereChoice; expected: string }>([
+		{
+			name: "a new file goes up",
+			item: send("upload", "a.flac"),
+			choice: "leave",
+			expected: "upload",
+		},
+		{
+			name: "a newer file replaces",
+			item: send("replace", "a.flac"),
+			choice: "leave",
+			expected: "replace",
+		},
+		{
+			name: "an edit there comes down",
+			item: bring("update", "a.flac"),
+			choice: "leave",
+			expected: "download",
+		},
+		{
+			name: "a conflict waits",
+			item: bring("conflict", "a.flac"),
+			choice: "leave",
+			expected: "wait",
+		},
+		{
+			name: "a file only there copied here",
+			item: there("a.flac", { pull: true }),
+			choice: "pull",
+			expected: "download",
+		},
+		{
+			name: "a file only there deleted",
+			item: there("a.flac", { remove: true }),
+			choice: "delete",
+			expected: "remove",
+		},
+		{
+			name: "a file only there left alone",
+			item: there("a.flac"),
+			choice: "leave",
+			expected: "skip",
+		},
+	])("$name", ({ item, choice, expected }) => {
+		expect(opOf(item, () => choice)).toBe(expected);
 	});
 });
 
@@ -182,7 +220,7 @@ describe("treeRows", () => {
 			expected: ["0 dir A", "1 dir A/One", "1 file A/top.flac", "1 unchanged 3", "0 dir B"],
 		},
 	])("$name", ({ closed, showUnchanged, expected }) => {
-		const root = buildTree(items, folders, suggested, showUnchanged);
+		const root = buildTree(items, folders, showUnchanged);
 		expect(treeRows(root, new Set(closed), showUnchanged).map(describeRow)).toEqual(expected);
 	});
 });

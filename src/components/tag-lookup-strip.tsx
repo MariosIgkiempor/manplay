@@ -1,8 +1,11 @@
 import { MenuItemIndicator, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Check, ChevronsUpDown, Globe, Music, RefreshCw, X } from "lucide-react";
 import { useState } from "react";
+import { FailureList } from "#/components/failure-list.tsx";
+import { FileMark, FilePath } from "#/components/file-ops.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { SheetPicker } from "#/components/phone/sheet-picker.tsx";
+import { Progress } from "#/components/progress.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
@@ -128,11 +131,9 @@ function Running({ found }: { found: TagSuggestions }) {
 					Stop
 				</Button>
 			</div>
-			<progress
-				className="h-1 w-full accent-primary"
-				value={progress?.done ?? 0}
-				max={progress?.total || 1}
-			/>
+			<Progress of={progress}>
+				<Progress.Bar />
+			</Progress>
 		</div>
 	);
 }
@@ -269,16 +270,12 @@ function Unmatched({ found }: { found: TagSuggestions }) {
 			<summary className="cursor-pointer text-muted-foreground hover:text-foreground">
 				{count(unmatched.length, "song", "songs")} without a match
 			</summary>
-			<ul className="mt-1.5 space-y-1">
-				{unmatched.map(({ path, reason }) => (
-					<li key={path} className="flex items-baseline gap-2">
-						<span className="min-w-0 flex-1 truncate" data-hint={path}>
-							{fileName(path)}
-						</span>
-						<span className="shrink-0 text-muted-foreground">{reason}</span>
-					</li>
-				))}
-			</ul>
+			<div className="mt-1.5">
+				<FailureList messages={unmatched} total={unmatched.length} heading={false}>
+					<FileMark />
+					<FilePath nameOnly />
+				</FailureList>
+			</div>
 		</details>
 	);
 }

@@ -28,7 +28,10 @@ export function groupAlbums(tracks: readonly Track[]): Album[] {
 export type SyncState = "none" | "synced" | "partial" | "pending";
 
 /** Sync state of a set of tracks against `targetCount` destinations. */
-export function syncState(tracks: readonly Track[], targetCount: number): SyncState {
+export function syncState(
+	tracks: readonly Pick<Track, "syncedCount">[],
+	targetCount: number,
+): SyncState {
 	if (targetCount === 0 || tracks.length === 0) {
 		return "none";
 	}

@@ -15,7 +15,6 @@ import {
 	Users,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { BackupMark } from "#/components/backup-view.tsx";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
 import { RowMenu } from "#/components/menu.tsx";
 import { useRemoveDestination } from "#/components/remove-destination.tsx";
@@ -32,8 +31,16 @@ import {
 	UNDER_HOVER_END,
 	useRowMatch,
 } from "#/components/sidebar-row.ts";
+import { Standing } from "#/components/standing.tsx";
+import { Hint } from "#/components/ui/hint.tsx";
 import { SpinningRecord } from "#/components/vinyl/states.tsx";
-import { type ImportFolder, type SyncTarget, targetShortName } from "#/lib/api.ts";
+import {
+	type ImportFolder,
+	type LibrarySyncStatus,
+	type SyncTarget,
+	targetShortName,
+} from "#/lib/api.ts";
+import { backupStanding } from "#/lib/backup-status.ts";
 import { compactCount as compact } from "#/lib/format.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
@@ -46,7 +53,7 @@ import {
 	useSyncLibraryNow,
 	useSyncTargets,
 } from "#/lib/queries.ts";
-import { type RemoteState, remoteStateText } from "#/lib/remote-library.ts";
+import { type RemoteState, remoteStateDetail, remoteStateText } from "#/lib/remote-library.ts";
 import { type GroupRows, groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
 import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 import { useAddImportFolder, useImportFolders, useImportNewCount } from "#/lib/use-import.ts";
@@ -170,48 +177,32 @@ function ImportFolderItem({ folder }: { folder: ImportFolder }) {
 }
 
 /** How the Remote Library stands, at the end of its row. */
-function RemoteMark({ state }: { state: RemoteState }) {
+function RemoteMark({ state, last }: { state: RemoteState; last: LibrarySyncStatus["last"] }) {
 	const text = remoteStateText(state);
+	return (
+		<Hint label={text} detail={remoteStateDetail(state, last)}>
+			<span role="img" aria-label={text}>
+				<RemoteMarkIcon state={state} />
+			</span>
+		</Hint>
+	);
+}
+
+function RemoteMarkIcon({ state }: { state: RemoteState }) {
 	switch (state.kind) {
 		case "syncing":
-			return (
-				<span role="img" aria-label={text} data-hint={text}>
-					<SpinningRecord className="size-3.5" />
-				</span>
-			);
-		case "needsYou":
-			return (
-				<span data-hint={text} className="text-warning">
-					<span aria-hidden="true">{compact(state.count)}</span>
-					<span className="sr-only">{text}</span>
-				</span>
-			);
 		case "reading":
-			return (
-				<span role="img" aria-label={text} data-hint={text}>
-					<SpinningRecord className="size-3.5" />
-				</span>
-			);
+			return <SpinningRecord className="size-3.5" />;
+		case "needsYou":
+			return <span className="text-warning">{compact(state.count)}</span>;
 		case "paused":
-			return <span data-hint={text}>Paused</span>;
+			return "Paused";
 		case "error":
-			return (
-				<span role="img" aria-label={`${text}: ${state.message}`} data-hint={state.message}>
-					<TriangleAlert className="size-3.5 text-destructive" />
-				</span>
-			);
+			return <TriangleAlert className="size-3.5 text-destructive" />;
 		case "onTheirOwn":
-			return (
-				<span role="img" aria-label={text} data-hint={text}>
-					<RefreshCw className="size-3.5 text-muted-foreground" />
-				</span>
-			);
+			return <RefreshCw className="size-3.5 text-muted-foreground" />;
 		case "inSync":
-			return (
-				<span role="img" aria-label={text} data-hint={text}>
-					<Check className="size-3.5 text-success" />
-				</span>
-			);
+			return <Check className="size-3.5 text-success" />;
 	}
 }
 
@@ -246,7 +237,8 @@ function JoinedRemoteRow({
 	const state = useRemoteState();
 	const syncNow = useSyncLibraryNow();
 	const setAuto = useSetLibraryAuto();
-	const paused = useLibrarySyncStatus().data?.auto === false;
+	const status = useLibrarySyncStatus().data;
+	const paused = status?.auto === false;
 	const hasFiles = useDevice().songs === "folder";
 	const target = library.place?.kind === "target" ? library.place.target : null;
 	return (
@@ -292,7 +284,7 @@ function JoinedRemoteRow({
 		>
 			{row(
 				target && <BrowseButton target={target.id} label="the Remote Library" />,
-				<RemoteMark state={state} />,
+				<RemoteMark state={state} last={status?.last ?? null} />,
 			)}
 		</RowMenu>
 	);
@@ -304,7 +296,7 @@ function BackupState({ target }: { target: SyncTarget }) {
 	if (target.role === null) {
 		return "Set up";
 	}
-	return backup ? <BackupMark status={backup.status} /> : null;
+	return backup ? <Standing.Mark of={backupStanding(backup.status)} /> : null;
 }
 
 function BackupItems({ rows, openId }: { rows: GroupRows; openId: number | null }) {

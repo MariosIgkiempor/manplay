@@ -5,7 +5,6 @@ import {
 	CircleArrowDown,
 	Clock,
 	Cloud,
-	Disc3,
 	HardDrive,
 	Music,
 } from "lucide-react";
@@ -13,22 +12,31 @@ import { type ReactNode, useMemo, useRef } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ArtistLinks } from "#/components/artist-links.tsx";
 import { CoverPicker } from "#/components/cover-picker.tsx";
-import { LibraryHistoryList } from "#/components/library-history-list.tsx";
+import { EditLines, EditLog, EditMoment } from "#/components/library-history-list.tsx";
 import { NotThere, Section } from "#/components/page.tsx";
 import { type Fact, PANEL_ART, PanelHeader } from "#/components/panel-header.tsx";
+import { Song } from "#/components/song.tsx";
 import { SyncBadge } from "#/components/sync-badge.tsx";
 import { TagEditor } from "#/components/tag-editor.tsx";
+import { Timeline } from "#/components/timeline.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
-import { useDetail, useDetailNav } from "#/context/detail-context.ts";
+import { useDetail } from "#/context/detail-context.ts";
 import { PanelBarActions, useHasPanelBar } from "#/context/panel-bar.tsx";
-import { albumKey, albumOfSong, syncState } from "#/lib/albums.ts";
+import { albumOfSong, syncState } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
 import { holdingSongs } from "#/lib/destination-role.ts";
 import { clock, formatBytes } from "#/lib/format.ts";
+import { groupEdits } from "#/lib/library-history.ts";
 import { formatBpm, keyName } from "#/lib/musical-key.ts";
 import { isOnDevice } from "#/lib/on-device.ts";
-import { useDevice, useLibraryHome, useSyncTargets, useTracks } from "#/lib/queries.ts";
+import {
+	useDevice,
+	useEditHistory,
+	useLibraryHome,
+	useSyncTargets,
+	useTracks,
+} from "#/lib/queries.ts";
 import { tagTargetFor } from "#/lib/tag-target.ts";
 import { useShortcut, useShortcutLabel } from "#/lib/use-shortcuts.ts";
 import { useSongSteps } from "#/lib/use-song-steps.ts";
@@ -59,7 +67,6 @@ export function SongPanel({
 }) {
 	const tracks = useTracks();
 	const targets = useSyncTargets();
-	const go = useDetailNav();
 	const { songs } = useDevice();
 	const remote = useLibraryHome().data?.kind === "target";
 	const track = tracks.data?.find((t) => t.id === trackId);
@@ -83,37 +90,25 @@ export function SongPanel({
 	].filter((f) => f !== false) as Fact[];
 	return (
 		<div className="pb-8">
-			<PanelHeader
-				kind={
-					<>
-						<Music /> Song
-					</>
-				}
-				title={track.title}
-				subtitle={<ArtistLinks artist={track.artist} icon />}
-				meta={
-					<>
-						{track.album !== "" && (
-							<button
-								type="button"
-								className="flex min-w-0 max-w-full items-center gap-1 hover:text-foreground hover:underline"
-								data-hint={track.album}
-								onClick={() => go({ kind: "album", key: albumKey(track.artist, track.album) })}
-							>
-								<Disc3 aria-hidden="true" className="size-3 shrink-0 opacity-60" />
-								<span className="truncate">{track.album}</span>
-							</button>
-						)}
-					</>
-				}
-				art={
-					<CoverPicker paths={track.path} name={track.title} album={coverAlbum}>
-						<AlbumArt trackId={track.id} className={PANEL_ART} />
-					</CoverPicker>
-				}
-				tracks={[track]}
-				facts={facts}
-			/>
+			<Song song={track}>
+				<PanelHeader
+					kind={
+						<>
+							<Music /> Song
+						</>
+					}
+					title={track.title}
+					subtitle={<ArtistLinks artist={track.artist} icon />}
+					meta={<Song.Album />}
+					art={
+						<CoverPicker paths={track.path} name={track.title} album={coverAlbum}>
+							<AlbumArt trackId={track.id} className={PANEL_ART} />
+						</CoverPicker>
+					}
+					tracks={[track]}
+					facts={facts}
+				/>
+			</Song>
 			<SongBarActions
 				badge={<SyncBadge state={syncState([track], holdingSongs(targets.data ?? []).length)} />}
 				nav={<TrackNav trackId={trackId} list={list} />}
@@ -144,14 +139,20 @@ function SongBarActions({ badge, nav }: { badge: ReactNode; nav: ReactNode }) {
 
 /** Edits to this song lately, newest first: its tags, playlists, BPM, key and file, and who made them. */
 function SongHistory({ trackId }: { trackId: number }) {
+	const history = useEditHistory({ trackId }, 50);
 	return (
 		<Section title="History" className="pt-6 sm:px-3">
-			<LibraryHistoryList
-				filter={{ trackId }}
-				layout="song"
-				empty="No edits to this song"
-				limit={50}
-			/>
+			<EditLog history={history} empty="No edits to this song">
+				{(entries) => (
+					<Timeline>
+						{groupEdits(entries).map((group) => (
+							<EditMoment key={group.key} group={group} className="px-4">
+								<EditLines entries={group.entries} />
+							</EditMoment>
+						))}
+					</Timeline>
+				)}
+			</EditLog>
 		</Section>
 	);
 }

@@ -1,24 +1,24 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ListMusic, Sparkles, Tag } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
+import { ITEM_ICON } from "#/components/item-icon.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { type Clash, clashCombinePreview, type ItemKind, resolveClash } from "#/lib/api.ts";
+import { countOf } from "#/lib/format.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useClashes, useRefreshItems } from "#/lib/queries.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 
-const KIND: Record<ItemKind, { label: string; icon: ReactNode }> = {
-	tag: { label: "Tag", icon: <Tag /> },
-	playlist: { label: "Playlist", icon: <ListMusic /> },
-	smart_playlist: { label: "Smart playlist", icon: <Sparkles /> },
+/** The kind of item, in a sentence: "the two playlists". */
+const KIND_WORD: Record<ItemKind, string> = {
+	tag: "tag",
+	playlist: "playlist",
+	smart_playlist: "smart playlist",
 };
-
-const songs = (n: number) => `${n} ${n === 1 ? "song" : "songs"}`;
 
 type Side = Clash["keeps"];
 type Which = "keeps" | "held";
@@ -26,7 +26,7 @@ type Which = "keeps" | "held";
 /** "Yours" for an item that is only here, "Shared" for one everyone has. */
 function describe(side: Side, kind: ItemKind): string {
 	const owner = side.scope === "local" ? "Yours, only on this device" : "Shared";
-	return kind === "smart_playlist" ? owner : `${owner}, ${songs(side.songs)}`;
+	return kind === "smart_playlist" ? owner : `${owner}, ${countOf(side.songs, "song")}`;
 }
 
 function renameLabel(side: Side): string {
@@ -59,7 +59,7 @@ function CombineDialog({
 	if (!data) {
 		return null;
 	}
-	const word = KIND[clash.kind].label.toLowerCase();
+	const word = KIND_WORD[clash.kind];
 	return (
 		<ConfirmDialog
 			title={`Combine the two “${clash.name}”?`}
@@ -71,71 +71,52 @@ function CombineDialog({
 			{data.sharesLocal
 				? clash.kind === "smart_playlist"
 					? "Your local smart playlist is replaced by the shared one and its rules."
-					: `${songs(data.songs)} from your local ${word} become visible to everyone in the library. The shared ${word} keeps the name and your local one goes away.`
+					: `${countOf(data.songs, "song")} from your local ${word} become visible to everyone in the library. The shared ${word} keeps the name and your local one goes away.`
 				: `The two ${word}s become one for everyone in the library, with the songs of both.`}
 			{combine.isError && <ErrorLine className="mt-2">{String(combine.error)}</ErrorLine>}
 		</ConfirmDialog>
 	);
 }
 
+const SIDE_LINE = "flex min-h-7 items-center gap-2 text-sm max-sm:gap-3 max-sm:pt-2";
+
+/**
+ * One side of a clash: whose it is and how many songs, and the press that renames it. On a phone
+ * its name comes first and whole: where both are shared, it is all that tells them apart.
+ */
 function SideLine({
-	clash,
+	kind,
 	side,
 	which,
-	renaming,
 	onRename,
-	onSubmit,
-	onCancel,
 }: {
-	clash: Clash;
+	kind: ItemKind;
 	side: Side;
 	which: Which;
-	renaming: boolean;
 	onRename: () => void;
-	onSubmit: (name: string) => void;
-	onCancel: () => void;
 }) {
-	const phone = usePhoneLayout();
-	if (phone) {
-		// Its name first and whole: where both are shared, it is all that tells them apart.
-		return (
-			<div className="flex items-center gap-3 pt-2 text-sm">
-				<div className="min-w-0 flex-1">
-					<p className="break-words">{side.name}</p>
-					<p className="text-muted-foreground text-xs">{describe(side, clash.kind)}</p>
-				</div>
-				<Button
-					variant="outline"
-					className="h-11 px-4"
-					aria-label={`Rename ${side.name}`}
-					onClick={onRename}
-				>
-					Rename
-				</Button>
-			</div>
-		);
-	}
 	return (
-		<div className="flex min-h-7 items-center gap-2 text-sm">
-			{renaming ? (
-				<InlineInput
-					initial={clash.name}
-					label={`New name for ${side.name}`}
-					parse={(v) => v.trim() || null}
-					onCommit={onSubmit}
-					onCancel={onCancel}
-				/>
-			) : (
-				<>
-					<span className="min-w-0 flex-1 truncate text-muted-foreground">
-						{describe(side, clash.kind)}
-						{which === "held" && <span className="text-warning"> · shown as “{side.name}”</span>}
-					</span>
-					<Button size="xs" variant="outline" onClick={onRename}>
-						{renameLabel(side)}
-					</Button>
-				</>
-			)}
+		<div className={SIDE_LINE}>
+			<p className="min-w-0 flex-1 sm:truncate">
+				<span className="block break-words sm:hidden">{side.name}</span>
+				<span className="text-muted-foreground max-sm:block max-sm:text-xs">
+					{describe(side, kind)}
+				</span>
+				{which === "held" && (
+					<span className="text-warning max-sm:hidden"> · shown as “{side.name}”</span>
+				)}
+			</p>
+			<Button
+				size="xs"
+				variant="outline"
+				className="max-sm:h-11 max-sm:px-4 max-sm:text-sm"
+				onClick={onRename}
+			>
+				<span className="max-sm:hidden">{renameLabel(side)}</span>
+				<span className="sm:hidden">
+					Rename<span className="sr-only"> {side.name}</span>
+				</span>
+			</Button>
 		</div>
 	);
 }
@@ -149,7 +130,6 @@ function ClashRow({ clash, onDone }: { clash: Clash; onDone: () => Promise<void>
 			resolveClash(clash.id, side === "keeps" ? "renameKeeps" : "renameHeld", name),
 		onSuccess: onDone,
 	});
-	const kind = KIND[clash.kind];
 	const askNewName = (which: Which) =>
 		askName({
 			title: `Rename “${clash[which].name}”`,
@@ -160,7 +140,7 @@ function ClashRow({ clash, onDone }: { clash: Clash; onDone: () => Promise<void>
 	return (
 		<li className="space-y-1 border-b px-[var(--diff-inset)] py-3">
 			<div className="flex items-center gap-2">
-				<span className="text-muted-foreground [&_svg]:size-4">{kind.icon}</span>
+				<span className="text-muted-foreground [&_svg]:size-4">{ITEM_ICON[clash.kind]}</span>
 				<span className="min-w-0 flex-1 truncate font-medium text-sm">{clash.name}</span>
 				<Button
 					size="xs"
@@ -170,21 +150,30 @@ function ClashRow({ clash, onDone }: { clash: Clash; onDone: () => Promise<void>
 					Combine
 				</Button>
 			</div>
-			{(["keeps", "held"] as const).map((which) => (
-				<SideLine
-					key={which}
-					clash={clash}
-					side={clash[which]}
-					which={which}
-					renaming={renaming === which}
-					onRename={() => (phone ? askNewName(which) : setRenaming(which))}
-					onCancel={() => setRenaming(null)}
-					onSubmit={(name) => {
-						setRenaming(null);
-						rename.mutate({ side: which, name });
-					}}
-				/>
-			))}
+			{(["keeps", "held"] as const).map((which) =>
+				renaming === which ? (
+					<div key={which} className={SIDE_LINE}>
+						<InlineInput
+							initial={clash.name}
+							label={`New name for ${clash[which].name}`}
+							parse={(v) => v.trim() || null}
+							onCommit={(name) => {
+								setRenaming(null);
+								rename.mutate({ side: which, name });
+							}}
+							onCancel={() => setRenaming(null)}
+						/>
+					</div>
+				) : (
+					<SideLine
+						key={which}
+						kind={clash.kind}
+						side={clash[which]}
+						which={which}
+						onRename={() => (phone ? askNewName(which) : setRenaming(which))}
+					/>
+				),
+			)}
 			{rename.isError && <ErrorLine>{String(rename.error)}</ErrorLine>}
 			{combining && (
 				<CombineDialog clash={clash} onClose={() => setCombining(false)} onDone={onDone} />

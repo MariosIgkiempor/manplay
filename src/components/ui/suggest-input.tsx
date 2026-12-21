@@ -6,7 +6,7 @@ import {
 	AutocompleteItem,
 	AutocompleteList,
 } from "@ui-sdk/react/autocomplete";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, useRef, useState } from "react";
 import { popupContainer } from "#/components/ui/popup.tsx";
 import { cn } from "#/lib/utils.ts";
 
@@ -28,19 +28,32 @@ export function SuggestInput({
 	suggestions,
 	className,
 	onKeyDown,
+	onFocus,
+	escapeReverts = false,
 	...inputProps
 }: NativeInputProps & {
 	value: string;
 	onValueChange: (value: string) => void;
 	suggestions: readonly string[];
+	/**
+	 * Escape with the suggestions closed puts back what the field held when it was entered (a
+	 * field that saves as it is typed in), rather than emptying it.
+	 */
+	escapeReverts?: boolean;
 }) {
 	const [open, setOpen] = useState(false);
+	const atFocus = useRef(value);
 	return (
 		<Autocomplete
 			value={value}
 			modal={false}
 			container={popupContainer()}
 			onOpenChange={(next, details) => {
+				// With nothing to suggest no list opens, so a first Escape is not spent closing one.
+				if (next && suggestions.length === 0) {
+					details.cancel();
+					return;
+				}
 				if (!details.canceled) {
 					setOpen(next);
 				}
@@ -50,15 +63,21 @@ export function SuggestInput({
 			<AutocompleteInput
 				{...(className === undefined ? {} : { className })}
 				{...inputProps}
+				onFocus={(event) => {
+					atFocus.current = value;
+					onFocus?.(event);
+				}}
 				onKeyDown={(event) => {
 					onKeyDown?.(event);
 					// While suggestions show, the keys that move through them stay with the field.
 					if (open && SUGGESTION_KEYS.has(event.key)) {
 						event.stopPropagation();
 					}
-					// Escape closes the suggestions; pressed again with them closed, it empties the field.
-					if (event.key === "Escape" && !open && !event.defaultPrevented && value !== "") {
-						onValueChange("");
+					// Escape closes the suggestions; pressed again with them closed, it empties the field
+					// (or puts it back). The key goes on: in the side panel it also leaves the field.
+					const back = escapeReverts ? atFocus.current : "";
+					if (event.key === "Escape" && !open && !event.defaultPrevented && value !== back) {
+						onValueChange(back);
 					}
 				}}
 			/>

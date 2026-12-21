@@ -5,16 +5,20 @@ import { cn } from "#/lib/utils.ts";
 export function ProgressBar({
 	done,
 	total,
+	label,
 	className,
 }: {
 	done: number;
 	total: number;
+	/** What it measures, for screen readers, where no text beside it says so. */
+	label?: string | undefined;
 	className?: string;
 }) {
 	const percent = total === 0 ? 100 : percentDone({ done, total });
 	return (
 		<div
 			role="progressbar"
+			aria-label={label}
 			aria-valuemin={0}
 			aria-valuemax={100}
 			aria-valuenow={percent}

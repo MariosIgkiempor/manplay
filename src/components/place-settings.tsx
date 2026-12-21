@@ -1,13 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Folder, KeyRound, LockKeyhole } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
-import { UsageRing } from "#/components/destination-header.tsx";
 import { removalConsequence } from "#/components/remove-destination.tsx";
 import { SaveState } from "#/components/save-state.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { Input } from "#/components/ui/input.tsx";
+import { UsageRing } from "#/components/usage-ring.tsx";
 import { type SyncTarget, targetShortName, updateSyncTarget } from "#/lib/api.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useAutosave } from "#/lib/unsaved.tsx";
@@ -203,8 +203,7 @@ export function RemoveRow({
 			<ConfirmButton
 				type="button"
 				size="sm"
-				variant="outline"
-				className="border-destructive/40 text-destructive hover:bg-destructive/10"
+				variant="destructive-outline"
 				disabled={busy}
 				destructive
 				confirmLabel={`Remove ${targetShortName(target)}`}
