@@ -67,11 +67,14 @@ function Pad({ slot, cue, actions }: { slot: number; cue: Cue | undefined; actio
 			className={cn(
 				PAD,
 				PAD_EMPTY,
-				"group gap-2 px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+				"group @container relative justify-center outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
 			)}
 		>
-			<span className="font-semibold text-xs">{letter}</span>
-			<span className="truncate text-muted-foreground/0 pointer-coarse:text-muted-foreground text-xs transition-colors group-hover:text-muted-foreground group-data-tour-lit:text-muted-foreground">
+			{/* The letter sits in the middle and moves to the pad's left for "Set here". */}
+			<span className="pointer-coarse:-translate-x-[calc(50cqw-0.875rem)] font-semibold text-xs transition-[translate] motion-pop group-hover:-translate-x-[calc(50cqw-0.875rem)] group-data-tour-lit:-translate-x-[calc(50cqw-0.875rem)] motion-reduce:transition-none">
+				{letter}
+			</span>
+			<span className="absolute inset-y-0 right-1.5 left-6 flex items-center truncate text-muted-foreground text-xs opacity-0 pointer-coarse:opacity-100 transition-opacity motion-pop group-hover:opacity-100 group-data-tour-lit:opacity-100 motion-reduce:transition-none">
 				Set here
 			</span>
 		</button>
