@@ -200,7 +200,7 @@ export function SidebarHighlight({ aside }: { aside: RefObject<HTMLElement | nul
 			className={cn(
 				"-z-10 pointer-events-none absolute top-0 left-0 origin-top-left rounded-md",
 				"bg-foreground/[0.07]",
-				// The open list looks the same in both modes; the rule alone says the keys and the browse knob move here.
+				// Only the rule says that the keys and the browse knob move here.
 				browsing ? ROW_RULE : "shadow-[inset_0_0_0_1px_oklch(1_0_0/5%)]",
 			)}
 			style={{

@@ -7,7 +7,7 @@ import {
 	templateIdSchema,
 } from "#/lib/api.ts";
 import { GENERATED, nameParts, nameText } from "#/lib/smart-name.ts";
-import { tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
+import { tagMatches, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { buildTracks, fakeSmart } from "./fake-library.ts";
 import { createSmartFolder, type FakeSmartFolders } from "./fake-smart-tree.ts";
 
@@ -55,8 +55,6 @@ const TEMPLATE: NameTemplate = {
 
 const nextId = (items: readonly { id: number }[]) => Math.max(0, ...items.map(({ id }) => id)) + 1;
 
-const sameTag = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-
 /** `library` as the Tidy the sidebar chapter finds it: what is already in it stays, the rest is added. */
 export function sorted(library: SortedLibrary): SortedLibrary {
 	if (library.given !== NOTHING_GIVEN) {
@@ -74,7 +72,7 @@ export function sorted(library: SortedLibrary): SortedLibrary {
 	});
 	const firstTag = nextId(library.tags);
 	const brought = [GENRE, ENERGY, ...ON_SONGS].filter(
-		(name) => !library.tags.some((tag) => sameTag(tag.name, name)),
+		(name) => !library.tags.some((tag) => tagMatches(tag.name, name, "tagOnly")),
 	);
 	const tags = brought.map(
 		(name, index): Tag => ({

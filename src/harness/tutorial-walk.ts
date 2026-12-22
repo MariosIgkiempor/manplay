@@ -53,7 +53,12 @@ async function middleOf(control: Locator) {
 	if (box === null) {
 		throw new Error("the control went away before it could be used");
 	}
-	return { x: box.x + box.width / 2, y: box.y + box.height / 2, height: box.height };
+	return {
+		x: box.x + box.width / 2,
+		y: box.y + box.height / 2,
+		right: box.x + box.width,
+		height: box.height,
+	};
 }
 
 /** Carries the lit song to the control lit once the drag has started. */
@@ -82,12 +87,10 @@ const paintDown: StepAction = async (page, control) => {
 
 /** Drags the fader in the lit row from where it stands past its right end. */
 const slideAcross: StepAction = async (page, control) => {
-	const fader = control.getByRole("slider");
-	const box = await fader.boundingBox();
-	const from = await middleOf(fader);
+	const from = await middleOf(control.getByRole("slider"));
 	await page.mouse.move(from.x, from.y);
 	await page.mouse.down();
-	await page.mouse.move((box?.x ?? from.x) + (box?.width ?? 0) + 10, from.y, { steps: 12 });
+	await page.mouse.move(from.right + 10, from.y, { steps: 12 });
 	await page.mouse.up();
 };
 
@@ -330,12 +333,11 @@ async function movedOn(page: Page, step: TourStep) {
 }
 
 /** Called as each step is shown, before it is done; `walk` names the walk it is on. */
-export type OnStep = (step: TourStep, walk: string) => Promise<void>;
+type OnStep = (step: TourStep, walk: string) => Promise<void>;
 
 /** Where a walk runs, and who hears of its steps. */
 interface Walk {
 	page: Page;
-	baseUrl: string;
 	/** "in-a-row" for the whole tutorial, or the chapter walked on its own. */
 	name: string;
 	onStep: OnStep;
@@ -380,10 +382,8 @@ async function walkSteps({ page, name: walk, onStep }: Walk, id: ChapterId): Pro
  * Opens the index with no chapter done, on a device with much put away, and starts `id` from its
  * row, as a person does.
  */
-async function start(
-	{ page, baseUrl, ...rest }: Omit<Walk, "device">,
-	id: ChapterId,
-): Promise<Walk> {
+async function start(walk: Omit<Walk, "device">, baseUrl: string, id: ChapterId): Promise<Walk> {
+	const { page } = walk;
 	const row = page.locator("div:has(> button)", { hasText: chapterOf(id).purpose });
 	const begin = row.getByRole("button");
 	await page.evaluate(() => sessionStorage.clear());
@@ -404,7 +404,7 @@ async function start(
 	await page.waitForLoadState("networkidle");
 	const device = await remembered(page);
 	await begin.click();
-	return { page, baseUrl, device, ...rest };
+	return { ...walk, device };
 }
 
 /**
@@ -434,7 +434,7 @@ async function walkInARow(page: Page, baseUrl: string, onStep: OnStep): Promise<
 	if (first === undefined) {
 		throw new Error("no chapter has any steps");
 	}
-	const walk = await start({ page, baseUrl, name: "in-a-row", onStep }, first);
+	const walk = await start({ page, name: "in-a-row", onStep }, baseUrl, first);
 	const walked = [await walkSteps(walk, first)];
 	for (const id of later) {
 		const next = { name: `Next: ${chapterOf(id).title}` };
@@ -452,7 +452,7 @@ export async function walkAlone(
 	id: ChapterId,
 	onStep: OnStep,
 ): Promise<string> {
-	const walk = await start({ page, baseUrl, name: id, onStep }, id);
+	const walk = await start({ page, name: id, onStep }, baseUrl, id);
 	const walked = await walkSteps(walk, id);
 	await finish(walk, 1);
 	return `alone, steps: ${walked}`;

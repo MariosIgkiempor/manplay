@@ -238,7 +238,7 @@ export function TagTree<Item extends TagOption>({
 	isOn?: (name: string) => boolean;
 	trailing?: (tag: TagLevel) => ReactNode;
 	/** The tutorial's name for a tag's row, on the tags it can point at. */
-	tour?: (tag: TagNode) => TourTarget | undefined;
+	tour?: ((tag: TagNode) => TourTarget | undefined) | undefined;
 	className?: string;
 	children: ReactNode;
 }) {

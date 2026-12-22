@@ -111,13 +111,15 @@ export function usePhoneSmartMenu({ onDelete }: { onDelete?: () => Promise<void>
 	const remove = useDeleteSmartFolder();
 	const [grouping, setGrouping] = useState<Grouping>({ open: false, folder: null });
 	const doneGrouping = () => setGrouping((was) => ({ ...was, open: false }));
-	const moveOf = (key: SmartRowKey) => moveEntry(smartMovesFor(rows, key), move);
+	/** `all` with Move added; deleting stays last, in a block of its own. */
+	const withMove = (all: readonly MenuEntry[], key: SmartRowKey): MenuEntry[] => [
+		...all.slice(0, -1),
+		moveEntry(smartMovesFor(rows, key), move),
+		"separator",
+		...all.slice(-1),
+	];
 
-	const entries = (p: SmartListing): MenuEntry[] => {
-		const all = menu.entries(p);
-		// Deleting stays last, in a block of its own.
-		return [...all.slice(0, -1), moveOf(`smart:${p.id}`), "separator", ...all.slice(-1)];
-	};
+	const entries = (p: SmartListing) => withMove(menu.entries(p), `smart:${p.id}`);
 	/** What can be done to a folder; nothing to a group in one, which tags make. */
 	const foldEntries = (node: SmartFoldNode): MenuEntry[] => {
 		if (node.type === "group") {
@@ -138,7 +140,7 @@ export function usePhoneSmartMenu({ onDelete }: { onDelete?: () => Promise<void>
 				remove.mutate(node.id);
 			},
 		});
-		return [...all.slice(0, -1), moveOf(smartFoldKey(node)), "separator", ...all.slice(-1)];
+		return withMove(all, smartFoldKey(node));
 	};
 	const newFolders: MenuEntry[] = [
 		{

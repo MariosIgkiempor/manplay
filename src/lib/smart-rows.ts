@@ -227,7 +227,7 @@ export function smartDropFor(
 }
 
 /** A folder something can be moved into; the top level is `null`. */
-export interface SmartMoveInto {
+interface SmartMoveInto {
 	/** The folder by its whole path, outermost first. */
 	path: readonly string[] | null;
 	move: SmartMove;
@@ -241,15 +241,13 @@ export interface SmartMoves {
 	into: readonly SmartMoveInto[];
 }
 
-const sameLevel = (a: SmartRow, b: SmartRow) => a.within.at(-1) === b.within.at(-1);
-
 /** The moves a drag of the row keyed `key` could make (`smartDropFor`), a neighbor or a folder each. */
 export function smartMovesFor(rows: readonly SmartRow[], key: SmartRowKey): SmartMoves {
 	const moved = rows.find((row) => row.key === key);
 	if (moved === undefined) {
 		return { up: null, down: null, into: [] };
 	}
-	const level = rows.filter((row) => sameLevel(row, moved));
+	const level = rows.filter((row) => row.within.at(-1) === moved.within.at(-1));
 	const beside = (step: -1 | 1): SmartMove | null => {
 		const neighbor = level[level.indexOf(moved) + step];
 		return neighbor === undefined

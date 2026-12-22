@@ -135,11 +135,9 @@ async function consoleText(message) {
 	const [format, ...rest] = values;
 	// Only a printf-style message needs putting together; the browser's own text does for the rest.
 	if (typeof format !== "string" || !format.includes("%")) {
-		const { url } = message.location();
+		const text = message.text();
 		// "Failed to load resource" never says which.
-		return message.text().startsWith("Failed to load")
-			? `${message.text()}: ${url}`
-			: message.text();
+		return text.startsWith("Failed to load") ? `${text}: ${message.location().url}` : text;
 	}
 	const shown = rest.map((value) => (typeof value === "string" ? value : JSON.stringify(value)));
 	const filled = format.replaceAll(/%[sdoO]/g, () => shown.shift() ?? "");
@@ -302,7 +300,14 @@ function actions(page, baseUrl, platform) {
 	const open = (path) => page.goto(new URL(path, baseUrl).href, { waitUntil: "load" });
 	const swipe = async (from, dx, dy, { steps = 8, ms = 240 } = {}) => {
 		const { x, y } = await startPoint(find, from);
-		const claimed = await page.evaluate(fingerDrag, { x, y, dx, dy, steps, ms });
+		const claimed = await page.evaluate(fingerDrag, {
+			x,
+			y,
+			dx,
+			dy,
+			steps: Number(steps),
+			ms: Number(ms),
+		});
 		return `swiped from ${Math.round(x)},${Math.round(y)} by ${dx},${dy}${claimed ? " (the page took it)" : ""}`;
 	};
 	const setScenario = async (name) => {
@@ -420,10 +425,7 @@ function actions(page, baseUrl, platform) {
 			await find(selector).evaluate(scrollNearest, Number(pixels));
 			return `scrolled ${selector}`;
 		},
-		swipe: async ([from = "", dx = "0", dy = "0"], flags) => {
-			const { steps = 8, ms = 240 } = flags;
-			return await swipe(from, Number(dx), Number(dy), { steps: Number(steps), ms: Number(ms) });
-		},
+		swipe: ([from = "", dx = "0", dy = "0"], flags) => swipe(from, Number(dx), Number(dy), flags),
 		tour: async ([folder = "tour"]) => {
 			const lines = [];
 			let wrong = 0;

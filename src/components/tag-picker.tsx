@@ -164,12 +164,7 @@ export function TagPicker({
 				/>
 			</div>
 			{open && (
-				<TagTree
-					cursor={cursor}
-					isOn={isChosen}
-					className={UNDER_FIELD}
-					{...(tour === undefined ? {} : { tour })}
-				>
+				<TagTree cursor={cursor} isOn={isChosen} className={UNDER_FIELD} tour={tour}>
 					{noTagsText(text)}
 				</TagTree>
 			)}

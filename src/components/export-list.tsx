@@ -112,8 +112,8 @@ function GroupChoice({
 			tabIndex={-1}
 			aria-label={`${label} ${group.title.toLowerCase()}`}
 			onClick={() => choose(on)}
-			className=// On a phone as tall as the line they are on, which ends where the first row starts.
-			"rounded text-muted-foreground text-xs hover:text-foreground focus-visible:outline-2 max-sm:-mt-5 max-sm:-mb-2 max-sm:min-w-11 max-sm:pt-5 max-sm:pb-2 max-sm:text-right"
+			// On a phone as tall as the line it is on, which ends where the first row starts.
+			className="rounded text-muted-foreground text-xs hover:text-foreground focus-visible:outline-2 max-sm:-mt-5 max-sm:-mb-2 max-sm:min-w-11 max-sm:pt-5 max-sm:pb-2 max-sm:text-right"
 		>
 			{label}
 		</button>

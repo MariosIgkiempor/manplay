@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { type DeckSnapshot, onPerformState, type PerformState } from "#/lib/api.ts";
 
 /** One of performance mode's decks, as far as the tutorial needs to know. */
-export interface DeckFacts {
+interface DeckFacts {
 	loaded: boolean;
 	playing: boolean;
 	synced: boolean;

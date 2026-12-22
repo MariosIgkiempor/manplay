@@ -38,7 +38,7 @@ a sync finishes), so the demo walks the same path a real user does.
 ## Decisions
 
 - **Form:** a "Getting started" page (`/getting-started`, a sidebar row while unfinished) listing
-  the chapters (8 at first, 12 since Tidy the sidebar). Each chapter ticks itself from real state. "Show me" goes to the page and grows a
+  the chapters. Each chapter ticks itself from real state. "Show me" goes to the page and grows a
   short explainer card out of the control to press (`GrowCard` / `useGrowFromAction`); the card
   closes when the step's state changes.
 - **When:** opens on first launch while the library is empty; can be dismissed; reopened from
@@ -109,8 +109,8 @@ fills values over a few seconds, the drive shows its files).
 
 ## Index, progress and chapter ends (2026-12-10)
 
-- **Index:** Getting started lists the chapters (twelve since Tidy the sidebar), with a progress bar and
-  "N of 12 chapters done". Each built chapter has Start (or Again once done); the rest say Soon.
+- **Index:** Getting started lists the chapters, with a progress bar and "N of 12 chapters
+  done". Each built chapter has Start (or Again once done); the rest say Soon.
   The header button continues at the first chapter not done yet.
 - **Progress:** `done` and `seen` chapters in `manplay.tutorial` (localStorage, this device).
   Chapters finished since the index was last open tick in one after another as it opens.
@@ -132,19 +132,21 @@ fills values over a few seconds, the drive shows its files).
 `bun run harness walk-tutorial` does every step with a pointer and keys, all chapters in a row and
 then each on its own (`src/harness/tutorial-walk.ts`, `docs/harness.md`). At each step the lit
 control, its ring and its card must be in place and at rest, the card clear of the control and
-inside the window. What it found, and the rules that came of it:
+inside the window. The rules it holds the tutorial to:
 
-- **What the device remembers stays out of the sandbox.** The made-up queue took the place of the
-  person's own, and a sidebar, a section or Perform's controls they had put away left a step with
-  nothing to light. In the sandbox `localStorage` starts empty and is forgotten; only the
+- **What the device remembers stays out of the sandbox.** Otherwise the made-up queue takes the place
+  of the person's own, and a sidebar, a section or Perform's controls they have put away leave a
+  step with nothing to light. In the sandbox `localStorage` starts empty and is forgotten; only the
   tutorial's progress, the theme and the shortcuts are the device's (`src/lib/tutorial-storage.ts`).
 - **A control behind an open popup is not lit.** The popup has the keys, and a press outside only
-  closes it. The key recorder stays up a moment after saving a key, and swallowed the press the
-  next card asked for (`behindPopup` in `tutorial-layer.tsx`).
-- **The layer is raised before its card is measured.** Until then the card has no size, and it was
-  put partly below the window (`AboveTopLayer`).
+  closes it. The key recorder stays up a moment after saving a key, and would swallow the press
+  the next card asks for (`behindPopup` in `tutorial-layer.tsx`).
+- **The layer is raised before its card is measured.** Until then the card has no size, and is put
+  partly below the window (`AboveTopLayer`).
 - **The made-up backend keeps no history before a library is shared**, as the real one does not.
-  The History step ended Back it up, where the app has no History row yet; it now ends Share it.
+  So the History step ends Share it: during Back it up the app has no History row yet.
+- **A lit control can be seen.** The buttons on the Smart playlists heading, otherwise see-through
+  until pointed at, show while lit.
 
 ## Chapters 3–8: sketch
 
@@ -207,9 +209,9 @@ first song (`organisedLibrary`).
 ### 4b. Tidy the sidebar (built, added 2026-12-22)
 
 Emoji tag icons, "Group by" folders (`docs/plans/smart-playlist-folders.md`) and smart playlist name
-templates (`docs/plans/filter-builder.md`), as the chapter after Organise (id `group`), so the index
-reads twelve chapters. All need nested tags, more than anyone would make step by step, so the chapter
-starts on a library sorted by genre meanwhile, and its first card says so.
+templates (`docs/plans/filter-builder.md`), as the chapter after Organise (id `group`). All need
+nested tags, more than anyone would make step by step, so the chapter starts on a library sorted by
+genre meanwhile, and its first card says so.
 
 What is brought (`src/harness/tutorial-sorted.ts`): the tags Genre/House, Genre/House/Deep,
 Genre/Techno, Energy/Peak and Vocal, on the songs that have them in every other scenario; one smart
@@ -243,12 +245,10 @@ What this needed besides the marks:
 - **A chapter can bring something.** Going on to a chapter tells the made-up library
   (`tutorial_start_chapter`), which does what no step does, before the first card shows. Started on
   its own, the chapter finds the same (`tidiedLibrary`).
-- **"Your tag" is the tag made first** (`yourTagId`). `tag-row` and `tag-key-option` marked every tag
-  and the first was lit, right only while there was one: Tag fast would have lit Energy.
+- **"Your tag" is the tag made first** (`yourTagId`). `tag-row` and `tag-key-option` mark only
+  that one: Energy is listed before it.
 - **The icon goes on House, not on Genre**: songs carry House.
 - **History leaves out what was brought** (`State.given`): its lines are what the person did.
-- The buttons on the Smart playlists heading stayed see-through while lit, + in Organise. The walk
-  now fails on a lit control that cannot be seen.
 
 Later chapters start with House's 🔥, the folder By Genre and "Peak House" (`tidied`). Left out:
 writing a template (five steps; **Name templates…** is under the choices).
@@ -256,7 +256,7 @@ writing a template (five steps; **Name templates…** is under the choices).
 ### 4c. Tag fast (built, added 2026-12-13)
 
 The quick-tagging features (`docs/plans/quick-tagging.md`) and the "No tags" search pill, as a
-chapter after Organise, so the index read nine chapters. Starts on the Songs list with Organise's
+chapter after Tidy the sidebar. Starts on the Songs list with Organise's
 tag "Warm-up" on one song.
 
 | Step | Light up | Card | Moves on |
@@ -335,9 +335,9 @@ start with the first song's grid edited and a cue on pad A (`gridFixedLibrary`).
 
 ### 6b. Mix it (built, added 2026-12-22)
 
-Performance mode (`docs/performance-mode.md`), as the chapter after Fix the grid (`perform`), so
-the index read eleven chapters. Computers only, as the whole tutorial is. Starts on the Library
-with every song analysed, so both decks have a tempo and a grid.
+Performance mode (`docs/performance-mode.md`), as the chapter after Fix the grid (`perform`).
+Computers only, as the whole tutorial is. Starts on the Library with every song analysed, so both
+decks have a tempo and a grid.
 
 | Step | Light up | Card | Moves on |
 |---|---|---|---|
@@ -385,7 +385,7 @@ Backup, one finished run and every song sent (`backedUpLibrary`).
 
 ### 7b. Share it (built)
 
-A chapter of its own after Back it up (`share`), so the index reads ten chapters. Starts on the
+A chapter of its own after Back it up (`share`). Starts on the
 Remote Library's page outside a library: the sandbox is in none until this chapter, as on a first
 launch, and the chapters before it never needed one. The made-up server lists two folders and
 leaves out the ones in use, the empty one first (`drive_list`), so the Backup takes "Backups" and
@@ -449,8 +449,8 @@ to the middle once per step (`scrollIntoReach`).
 
 ### Left out
 
-- **One-of tags** (4c): the library has nested tags since Tidy the sidebar, but each song has one genre
-  already, so making Genre one-of would change nothing to see.
+- **One-of tags** (4c): each song in the made-up library has one genre already, so making
+  Genre one-of would change nothing to see.
 
 ### Shared work before these
 
