@@ -1,4 +1,4 @@
-import { DEFAULT_FOLDER_FILE_NAMES, type ExportSelection } from "#/lib/api.ts";
+import { type ComputedKey, DEFAULT_FOLDER_FILE_NAMES, type ExportSelection } from "#/lib/api.ts";
 import { TAG_SEP, type TagReach } from "#/lib/tag-tree.ts";
 
 export const plural = (n: number, one: string, many = `${one}s`) =>
@@ -12,6 +12,7 @@ export const EMPTY_SELECTION: ExportSelection = {
 	tags: [],
 	tagOnly: [],
 	smart: [],
+	computed: [],
 	usbMode: "add",
 	usbOutputs: {
 		rekordbox: true,
@@ -64,6 +65,8 @@ export function withExportTags(selection: ExportSelection, tags: string[]): Expo
 export type SelectionItem =
 	| { kind: "playlist"; id: number }
 	| { kind: "smart"; id: number }
+	/** One a "Group by" folder works out. */
+	| { kind: "computed"; key: ComputedKey }
 	| { kind: "tag"; name: string };
 
 export function selectionIncludes(selection: ExportSelection, item: SelectionItem): boolean {
@@ -72,6 +75,8 @@ export function selectionIncludes(selection: ExportSelection, item: SelectionIte
 			return selection.playlists.includes(item.id);
 		case "smart":
 			return selection.smart.includes(item.id);
+		case "computed":
+			return selection.computed.includes(item.key);
 		case "tag":
 			return selection.tags.includes(item.name);
 	}
@@ -87,6 +92,8 @@ export function toggleSelection(selection: ExportSelection, item: SelectionItem)
 			return { ...selection, playlists: flip(selection.playlists, item.id) };
 		case "smart":
 			return { ...selection, smart: flip(selection.smart, item.id) };
+		case "computed":
+			return { ...selection, computed: flip(selection.computed, item.key) };
 		case "tag":
 			return withExportTags(selection, flip(selection.tags, item.name));
 	}

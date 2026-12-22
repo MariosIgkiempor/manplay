@@ -57,27 +57,9 @@ function tagGroups(rules: SmartRules, keep: (tag: string) => boolean): NamePart[
 	return groups;
 }
 
-/**
- * Rule tags a name leaves out, because what stands around it says them already (the folders a smart
- * playlist is listed in).
- */
-export type SaidTags = ReadonlySet<string>;
-
-const NOTHING_SAID: SaidTags = new Set();
-
-/** The name the rules' tag rows give; `null` when they ask for no tag that is not `said`. */
-function generated(rules: SmartRules, said: SaidTags): NamePart[] | null {
-	const groups = tagGroups(rules, (t) => !said.has(t));
-	return groups.length === 0 ? null : joined(groups, AND);
-}
-
-/**
- * What fills a slot of `branch`: the rule tags that are the branch or below it and not `said`; empty
- * when there are none.
- */
-export function slotParts(rules: SmartRules, branch: string, said: SaidTags): NamePart[] {
-	const groups = tagGroups(rules, (t) => !isUnknownTag(t) && tagWithin(t, branch) && !said.has(t));
-	return tidy(joined(groups, AND));
+function generated(rules: SmartRules): NamePart[] {
+	const groups = tagGroups(rules, () => true);
+	return groups.length === 0 ? [words(UNTITLED)] : joined(groups, AND);
 }
 
 /**
@@ -159,12 +141,15 @@ function collapsed(tokens: readonly Token[]): Token[] {
  * empty slot drops out with the brackets right around it and the separators it leaves collapse
  * (`collapsed`). `null` when no slot is filled.
  */
-function templated(template: NameTemplate, rules: SmartRules, said: SaidTags): NamePart[] | null {
+function templated(template: NameTemplate, rules: SmartRules): NamePart[] | null {
 	const tokens: Token[] = template.pieces.flatMap((piece): Token[] => {
 		if ("text" in piece) {
 			return tokensOf(piece.text);
 		}
-		const fill = slotParts(rules, piece.tag, said);
+		const fill = joined(
+			tagGroups(rules, (t) => !isUnknownTag(t) && tagWithin(t, piece.tag)),
+			AND,
+		);
 		return [fill.length === 0 ? { kind: "empty" } : { kind: "filled", parts: fill }];
 	});
 	if (!tokens.some((t) => t.kind === "filled")) {
@@ -213,35 +198,29 @@ export function nameParts(
 	naming: Naming,
 	templates: readonly NameTemplate[],
 ): NamePart[] | null {
-	if (naming.kind === "byHand") {
-		return null;
+	switch (naming.kind) {
+		case "byHand":
+			return null;
+		case "generated":
+			return tidy(generated(rules));
+		case "template": {
+			const template = templates.find((t) => t.id === naming.template);
+			return tidy((template && templated(template, rules)) ?? generated(rules));
+		}
 	}
-	return namePartsBeside(rules, naming, templates, NOTHING_SAID) ?? [words(UNTITLED)];
-}
-
-/**
- * `nameParts` without the tags `said` around the name; `null` for a name given by hand, and when
- * nothing is left to say.
- */
-export function namePartsBeside(
-	rules: SmartRules,
-	naming: Naming,
-	templates: readonly NameTemplate[],
-	said: SaidTags,
-): NamePart[] | null {
-	const template =
-		naming.kind === "template" ? templates.find((t) => t.id === naming.template) : undefined;
-	const parts =
-		naming.kind === "byHand"
-			? null
-			: ((template && templated(template, rules, said)) ?? generated(rules, said));
-	return parts && tidy(parts);
 }
 
 /** The parts as plain text: each tag by its words. */
 export function nameText(parts: readonly NamePart[]): string {
 	return parts.map((p) => ("tag" in p ? p.label : p.text)).join("");
 }
+
+/**
+ * What a playlist a "Group by" folder works out is called where no folder around it says part of
+ * it: after all its tags, as a smart playlist of its rules would be.
+ */
+export const computedNameParts = (rules: SmartRules): NamePart[] =>
+	nameParts(rules, GENERATED, []) ?? [];
 
 /** The name `naming` gives as text, or `own` when the name is by hand. */
 export function nameOf(

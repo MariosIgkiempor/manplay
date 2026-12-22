@@ -396,7 +396,8 @@ CREATE TABLE IF NOT EXISTS export_selections (
     usb_rekordbox_device_library INTEGER NOT NULL DEFAULT 1,
     usb_rekordbox_one_library INTEGER NOT NULL DEFAULT 1,
     usb_folder_file_names TEXT NOT NULL DEFAULT '',
-    tag_only TEXT NOT NULL DEFAULT '[]'
+    tag_only TEXT NOT NULL DEFAULT '[]',
+    computed TEXT NOT NULL DEFAULT '[]'
 );
 
 CREATE TABLE IF NOT EXISTS smart_playlists (

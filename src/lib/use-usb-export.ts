@@ -156,6 +156,7 @@ export function selectionFromDrive(
 		...EMPTY_SELECTION,
 		playlists: there.flatMap((o) => (o.kind === "playlist" ? [o.id] : [])),
 		smart: there.flatMap((o) => (o.kind === "smart" ? [o.id] : [])),
+		computed: there.flatMap((o) => (o.kind === "computed" ? [o.key] : [])),
 		tags: there.flatMap((o) => (o.kind === "tag" ? [o.name] : [])),
 	};
 }

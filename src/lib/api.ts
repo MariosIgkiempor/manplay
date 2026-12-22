@@ -2283,6 +2283,18 @@ export type FolderFileNames = z.infer<typeof folderFileNamesSchema>;
 /** The song's own file name: what a new selection starts with. */
 export const DEFAULT_FOLDER_FILE_NAMES: FolderFileNames = [{ tag: "fileName" }];
 
+/**
+ * Names a playlist a "Group by" folder works out (`smart_tree::ComputedKey`): the folder, then each
+ * tag picked, by their uids. A `~` after a tag leaves out the tags below it. It goes into an
+ * address as it is.
+ */
+export const computedKeySchema = z
+	.string()
+	.regex(/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+~?)+$/, "Not a playlist of a “Group by” folder")
+	.brand<"ComputedKey">();
+
+export type ComputedKey = z.infer<typeof computedKeySchema>;
+
 const exportSelectionSchema = z.object({
 	/** Library playlists, by id. */
 	playlists: z.array(int),
@@ -2292,6 +2304,8 @@ const exportSelectionSchema = z.object({
 	tagOnly: z.array(z.string()),
 	/** Smart playlists, by id. */
 	smart: z.array(int),
+	/** Playlists the "Group by" folders work out. */
+	computed: z.array(computedKeySchema),
 	/** USB drives: what happens to the playlists and songs already there. */
 	usbMode: z.enum(["add", "replacePlaylists", "replaceAll"]),
 	/** USB drives: the formats written onto the drive. */
@@ -2612,8 +2626,8 @@ export const smartFolderKindSchema = z.discriminatedUnion("kind", [
 	/** It holds what is put in it. */
 	z.object({ kind: z.literal("hand") }),
 	/**
-	 * "Group by": it holds the playlists that ask for a tag at or below the first of these tags (by
-	 * path), in one level of groups per tag. Nothing can be put in it by hand.
+	 * "Group by": it holds a playlist for each tag below these tags (by path), one level of groups
+	 * per tag but the last. Nothing can be put in it by hand.
 	 */
 	z.object({ kind: z.literal("grouped"), by: z.array(z.string()) }),
 ]);
@@ -2629,26 +2643,35 @@ export interface SmartFolderNode {
 	children: SmartNode[];
 }
 
-/** A group inside a "Group by" folder, worked out from the playlists' tags; it cannot be edited. */
+/** A tag inside a "Group by" folder that holds more than one playlist; it cannot be edited. */
 export interface SmartGroupNode {
 	type: "group";
-	/** Tells it apart in the whole tree, for as long as its tags keep their names. */
+	/** Tells it apart in the whole tree. */
 	key: string;
 	name: string;
 	nameParts: NamePart[];
 	children: SmartNode[];
 }
 
-/** A smart playlist, by its id in `smartPlaylists`. */
+/** One of the user's own smart playlists, by its id in `smartPlaylists`. */
 export interface SmartListNode {
 	type: "list";
 	id: number;
-	/** Its name without what the groups above it say; its whole name everywhere else. */
 	label: string;
 	labelParts: NamePart[];
 }
 
-export type SmartNode = SmartFolderNode | SmartGroupNode | SmartListNode;
+/** A playlist a "Group by" folder works out from the library's tags; it cannot be edited. */
+export interface SmartComputedNode {
+	type: "computed";
+	key: ComputedKey;
+	/** The last tag picked for it; the folders above it say the rest. */
+	name: string;
+	nameParts: NamePart[];
+	rules: SmartRules;
+}
+
+export type SmartNode = SmartFolderNode | SmartGroupNode | SmartListNode | SmartComputedNode;
 
 export const smartTreeSchema: z.ZodType<SmartNode[]> = z.lazy(() =>
 	z.array(
@@ -2672,6 +2695,13 @@ export const smartTreeSchema: z.ZodType<SmartNode[]> = z.lazy(() =>
 				id: int,
 				label: z.string(),
 				labelParts: z.array(namePartSchema),
+			}),
+			z.object({
+				type: z.literal("computed"),
+				key: computedKeySchema,
+				name: z.string(),
+				nameParts: z.array(namePartSchema),
+				rules: smartRulesSchema,
 			}),
 		]),
 	),
@@ -2714,15 +2744,14 @@ export async function setSmartFolderGroupBy(
 	await invoke("smart_folder_set_group_by", { id, by });
 }
 
-/** Deletes a folder; what is in it moves to where the folder was. */
+/** Deletes a folder; what was put in it moves to where the folder was. */
 export async function deleteSmartFolder(id: SmartFolderId): Promise<void> {
 	await invoke("smart_folder_delete", { id });
 }
 
 /**
  * Puts a smart playlist or a folder in `parent` (`null` for the top), at `place` among what is
- * there. Refused: into a "Group by" folder, a folder into itself, and a playlist a "Group by"
- * folder claims to the top.
+ * there. Refused: into a "Group by" folder, and a folder into itself.
  */
 export async function moveSmartItem(
 	item: SmartItem,
@@ -3902,6 +3931,7 @@ const exportOriginSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("playlist"), id: int }),
 	z.object({ kind: z.literal("tag"), name: z.string() }),
 	z.object({ kind: z.literal("smart"), id: int }),
+	z.object({ kind: z.literal("computed"), key: computedKeySchema }),
 	/** `folders` hold it on the drive, the outermost first. */
 	z.object({ kind: z.literal("drive"), id: int, folders: z.array(z.string()) }),
 ]);

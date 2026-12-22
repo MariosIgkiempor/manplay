@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { FileOutput, PencilLine, Play, Trash2 } from "lucide-react";
+import { FileOutput, PencilLine, Play, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import type { Shareable } from "#/components/item-sharing.tsx";
@@ -14,14 +14,16 @@ import { useActionState } from "#/lib/action-state.ts";
 import {
 	deleteSmartPlaylist,
 	type SmartListing,
+	type SmartRules,
 	saveSmartPlaylist,
 	smartPlaylistPreview,
 	type Track,
 } from "#/lib/api.ts";
 import { exportNameMenuLabel } from "#/lib/export-name.ts";
 import { askPageEdit } from "#/lib/page-edit.ts";
+import type { SmartListKey } from "#/lib/smart-rows.ts";
 import { useItemSharing } from "#/lib/use-item-sharing.tsx";
-import { SMART_KEY, useSmartPlaylists } from "#/lib/use-smart.ts";
+import { refreshSmart, useSaveAsSmartPlaylist, useSmartPlaylists } from "#/lib/use-smart.ts";
 
 export const shareableSmart = (p: SmartListing): Shareable => ({
 	kind: "smart_playlist",
@@ -29,6 +31,23 @@ export const shareableSmart = (p: SmartListing): Shareable => ({
 	name: p.name,
 	scope: p.scope ?? "shared",
 });
+
+/** Makes a smart playlist of one's own of the rules a "Group by" folder worked out. */
+export function useSaveAsEntry() {
+	const saveAs = useSaveAsSmartPlaylist();
+	return (rules: SmartRules) => ({
+		label: "Save as smart playlist",
+		icon: <Sparkles />,
+		onSelect: () => saveAs.mutate(rules),
+	});
+}
+
+function openRowKey(openId: number | null, computed: false | { key: string }): SmartListKey | null {
+	if (openId !== null) {
+		return `smart:${openId}`;
+	}
+	return computed ? `computed:${computed.key}` : null;
+}
 
 /**
  * The smart playlists and what can be done to each, for every list of them: the sidebar and the
@@ -46,7 +65,9 @@ export function useSmartPlaylistMenu({ onRename }: { onRename?: (p: SmartListing
 	const [deleting, setDeleting] = useState<SmartListing | null>(null);
 	const open = matchRoute({ to: "/smart/$id" });
 	const openId = open ? Number(open.id) : null;
-	const refresh = () => queryClient.invalidateQueries({ queryKey: SMART_KEY });
+	const openComputed = matchRoute({ to: "/smart/computed/$key" });
+	const saveAsEntry = useSaveAsEntry();
+	const refresh = () => refreshSmart(queryClient);
 	const sayFailed = useSayFailed();
 	const rename = useMutation({
 		mutationFn: ({ p, name }: { p: SmartListing; name: string }) =>
@@ -65,10 +86,10 @@ export function useSmartPlaylistMenu({ onRename }: { onRename?: (p: SmartListing
 			await refresh();
 		},
 	});
-	const play = async (p: SmartListing) => {
+	const play = async (rules: SmartRules) => {
 		const { trackIds } = await queryClient.fetchQuery({
-			queryKey: ["smart-preview", p.rules],
-			queryFn: () => smartPlaylistPreview(p.rules),
+			queryKey: ["smart-preview", rules],
+			queryFn: () => smartPlaylistPreview(rules),
 		});
 		const library = queryClient.getQueryData<readonly Track[]>(["tracks"]) ?? [];
 		const byId = new Map(library.map((t) => [t.id, t]));
@@ -78,8 +99,10 @@ export function useSmartPlaylistMenu({ onRename }: { onRename?: (p: SmartListing
 		);
 	};
 
+	const playEntry = (rules: SmartRules): MenuEntry =>
+		onRename && { label: "Play", icon: <Play />, onSelect: () => void play(rules) };
 	const entries = (p: SmartListing): MenuEntry[] => [
-		onRename && { label: "Play", icon: <Play />, onSelect: () => void play(p) },
+		playEntry(p.rules),
 		"separator",
 		onRename && { label: "Rename", icon: <PencilLine />, onSelect: () => onRename(p) },
 		{
@@ -101,10 +124,18 @@ export function useSmartPlaylistMenu({ onRename }: { onRename?: (p: SmartListing
 		},
 	];
 
+	/** What can be done to a playlist a "Group by" folder works out. */
+	const computedEntries = (rules: SmartRules): MenuEntry[] => [
+		playEntry(rules),
+		saveAsEntry(rules),
+	];
+
 	return {
 		list,
-		openId,
+		/** The row of the open page. */
+		openKey: openRowKey(openId, openComputed),
 		entries,
+		computedEntries,
 		rename: (p: SmartListing, name: string) => rename.mutate({ p, name }),
 		unhide: sharing.unhide,
 		error: rename.error ?? remove.error ?? sharing.error,

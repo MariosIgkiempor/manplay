@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	type Browse,
+	computedKeySchema,
 	type SmartNode,
 	type SmartRules,
 	smartFolderIdSchema,
@@ -238,6 +239,22 @@ const SMART = [
 	{ id: 4, name: "Hidden smart", rules },
 	{ id: 6, name: "House + Deep", rules: deepRules },
 ];
+const pickedRow = (name: string, tagOnly: string[] = []): SmartRules["rows"][number] => ({
+	kind: "tags",
+	match: "all",
+	tags: [name],
+	tagOnly,
+});
+const computed = (key: string, name: string, row: SmartRules["rows"][number]): SmartNode => ({
+	type: "computed",
+	key: computedKeySchema.parse(key),
+	name,
+	nameParts: [{ text: name }],
+	rules: { match: "all", rows: [row] },
+});
+const HOUSE = pickedRow("Genre/House");
+const HOUSE_ALONE = pickedRow("Genre/House", ["Genre/House"]);
+const DEEP = pickedRow("Genre/House/Deep");
 const leaf = (id: number, label: string): SmartNode => ({
 	type: "list",
 	id,
@@ -253,12 +270,23 @@ const SMART_TREE: SmartNode[] = [
 		children: [
 			{
 				type: "group",
-				key: "genres/House",
+				key: "genres.house_",
 				name: "House",
 				nameParts: [{ text: "House" }],
-				children: [leaf(6, "Deep")],
+				children: [
+					computed("genres.house", "House", HOUSE),
+					computed("genres.house~", "No subtags", HOUSE_ALONE),
+					computed("genres.deep", "Deep", DEEP),
+				],
 			},
 		],
+	},
+	{
+		type: "folder",
+		id: smartFolderIdSchema.parse("weekend"),
+		name: "Weekend",
+		kind: { kind: "hand" },
+		children: [leaf(6, "House + Deep")],
 	},
 	leaf(3, "Peak"),
 ];
@@ -287,7 +315,11 @@ describe("browseLists", () => {
 				"playlist:1",
 				"playlist:5",
 				"folder:genres",
-				"group:genres/House",
+				"group:genres.house_",
+				"computed:genres.house",
+				"computed:genres.house~",
+				"computed:genres.deep",
+				"folder:weekend",
 				"smart:6",
 				"smart:3",
 				"tag:Energy",
@@ -315,7 +347,11 @@ describe("browseLists", () => {
 				"playlist:5",
 				"playlist:1",
 				"folder:genres",
-				"group:genres/House",
+				"group:genres.house_",
+				"computed:genres.house",
+				"computed:genres.house~",
+				"computed:genres.deep",
+				"folder:weekend",
 				"smart:6",
 				"smart:3",
 			],
@@ -336,17 +372,21 @@ describe("browseLists", () => {
 		expect(LISTS.find((list) => list.key === "smart:3")).toMatchObject({ rules });
 	});
 
-	it.each<ListKey>([
-		"folder:genres",
-		"group:genres/House",
-	])("keeps the rules of every smart playlist in %s, however deep", (key) => {
-		expect(LISTS.find((list) => list.key === key)).toMatchObject({ rules: [deepRules] });
+	it("names a computed playlist by all its tags, where no folder says the rest", () => {
+		expect(LISTS.find((list) => list.key === "computed:genres.house~")).toMatchObject({
+			kind: "smart",
+			name: "House (no subtags)",
+			rules: { match: "all", rows: [HOUSE_ALONE] },
+			within: ["folder:genres", "group:genres.house_"],
+		});
 	});
 
-	it("names the folders a smart playlist shows in, outermost first", () => {
-		expect(LISTS.find((list) => list.key === "smart:6")).toMatchObject({
-			within: ["folder:genres", "group:genres/House"],
-		});
+	it.each<[key: ListKey, rules: SmartRules[]]>([
+		["folder:weekend", [deepRules]],
+		["folder:genres", [{ match: "any", rows: [HOUSE, HOUSE_ALONE, DEEP] }]],
+		["group:genres.house_", [{ match: "any", rows: [HOUSE, HOUSE_ALONE, DEEP] }]],
+	])("keeps the rules of every playlist in %s, however deep", (key, inside) => {
+		expect(LISTS.find((list) => list.key === key)).toMatchObject({ rules: inside });
 	});
 });
 
@@ -356,7 +396,8 @@ describe("Perform's address", () => {
 		["a playlist", { list: "playlist:3" }, "playlist:3"],
 		["a smart playlist", { list: "smart:12" }, "smart:12"],
 		["a folder of smart playlists", { list: "folder:abc-1" }, "folder:abc-1"],
-		["a group in one", { list: "group:abc-1/Genre/House" }, "group:abc-1/Genre/House"],
+		["a group in one", { list: "group:abc-1.house_" }, "group:abc-1.house_"],
+		["a computed playlist", { list: "computed:abc-1.house~" }, "computed:abc-1.house~"],
 		["a folder without an id", { list: "folder:" }, "library"],
 		["a tag with parents", { list: "tag:Genre/House" }, "tag:Genre/House"],
 		["a tag with a colon in its name", { list: "tag:Time: late" }, "tag:Time: late"],
@@ -374,7 +415,8 @@ describe("Perform's address", () => {
 		"playlist:3",
 		"smart:1",
 		"folder:abc-1",
-		"group:abc-1/Genre/House",
+		"group:abc-1.house_",
+		"computed:abc-1.house~.peak",
 		"tag:Genre/House",
 	])("reads back the address of %s", (key) => {
 		expect(performSearchSchema.parse(performSearch(key)).list ?? "library").toBe(key);
@@ -473,17 +515,17 @@ describe("walking the rows the sidebar shows", () => {
 	it.each<[name: string, open: readonly SmartFoldKey[], from: ListKey, steps: number, to: ListKey]>(
 		[
 			["onto a closed folder", [], "playlist:5", 1, "folder:genres"],
-			["past what a closed folder holds", [], "folder:genres", 1, "smart:3"],
-			["into an open folder", ["folder:genres"], "folder:genres", 1, "group:genres/House"],
-			["past a closed group", ["folder:genres"], "group:genres/House", 1, "smart:3"],
+			["past what a closed folder holds", [], "folder:genres", 1, "folder:weekend"],
+			["into an open folder", ["folder:genres"], "folder:genres", 1, "group:genres.house_"],
+			["past a closed group", ["folder:genres"], "group:genres.house_", 1, "folder:weekend"],
 			[
 				"into an open group",
-				["folder:genres", "group:genres/House"],
-				"group:genres/House",
+				["folder:genres", "group:genres.house_"],
+				"group:genres.house_",
 				1,
-				"smart:6",
+				"computed:genres.house",
 			],
-			["a list in a folder closed since", [], "smart:6", -1, "group:genres/House"],
+			["one in a folder closed since", [], "computed:genres.deep", -1, "group:genres.house_"],
 		],
 	)("%s", (_name, open, from, steps, to) => {
 		expect(walk(open, from, steps)).toBe(to);

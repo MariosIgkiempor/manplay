@@ -1,18 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
-	nameTemplateSchema,
-	namingSchema,
+	computedKeySchema,
+	namePartSchema,
 	type SmartItem,
 	type SmartNode,
 	type SmartPlace,
-	type SmartRules,
 	smartFolderIdSchema,
 	smartFolderKindSchema,
 	smartFolderNameSchema,
 	smartTreeSchema,
 } from "#/lib/api.ts";
-import { nameParts } from "#/lib/smart-name.ts";
+import { isSmartFold, smartRows } from "#/lib/smart-rows.ts";
 import shared from "#/lib/smart-tree-cases.json" with { type: "json" };
 import { createFakeBackend, type FakeBackend } from "./fake-backend.ts";
 import { resolveSmartTree } from "./fake-smart-tree.ts";
@@ -31,38 +30,35 @@ const storedSchema = z.object({
 		z.object({
 			id: z.number(),
 			name: z.string(),
-			naming: namingSchema,
-			rules: z.custom<SmartRules>(),
+			nameParts: z.array(namePartSchema),
 			folder: smartFolderIdSchema.nullable(),
 			pos: z.string().nullable(),
 		}),
 	),
+	tags: z.array(z.object({ uid: z.string(), path: z.string(), hidden: z.boolean() })),
 });
 
 /** The cases Rust runs too (`smart_tree.rs`), read through the same schemas as its answers. */
 const fixture = z
 	.object({
-		templates: z.array(nameTemplateSchema),
 		cases: z.array(storedSchema.extend({ name: z.string(), tree: z.array(z.string()) })),
 		wire: storedSchema.extend({ nodes: smartTreeSchema }),
+		computedKeys: z.array(z.object({ key: z.string(), picks: z.array(z.unknown()).nullable() })),
 		folderNames: z.array(z.object({ typed: z.string(), kept: z.string().nullable() })),
 	})
 	.parse(shared);
 
-function resolved({ folders, lists }: z.infer<typeof storedSchema>): SmartNode[] {
-	const named = lists.map((list) => ({
-		...list,
-		nameParts: nameParts(list.rules, list.naming, fixture.templates) ?? [{ text: list.name }],
-	}));
-	return resolveSmartTree(folders, named, fixture.templates);
-}
+const resolved = ({ folders, lists, tags }: z.infer<typeof storedSchema>): SmartNode[] =>
+	resolveSmartTree(folders, lists, tags);
 
-/** As the cases write a tree: `[folder]`, `[folder: Branch, Branch]`, `<group>`, `list`. */
+/** As the cases write a tree: `[folder]`, `[folder: Branch, Branch]`, `<group>`, `list`, `(computed)`. */
 function outline(nodes: readonly SmartNode[], depth = 0): string[] {
 	const line = (node: SmartNode): string => {
 		switch (node.type) {
 			case "list":
 				return node.label;
+			case "computed":
+				return `(${node.name})`;
 			case "group":
 				return `<${node.name}>`;
 			case "folder":
@@ -73,7 +69,7 @@ function outline(nodes: readonly SmartNode[], depth = 0): string[] {
 	};
 	return nodes.flatMap((node) => [
 		"  ".repeat(depth) + line(node),
-		...(node.type === "list" ? [] : outline(node.children, depth + 1)),
+		...(isSmartFold(node) ? outline(node.children, depth + 1) : []),
 	]);
 }
 
@@ -84,6 +80,12 @@ describe("where smart playlists are", () => {
 
 	it("is answered as Rust answers it", () => {
 		expect(resolved(fixture.wire)).toEqual(fixture.wire.nodes);
+	});
+});
+
+describe("a computed playlist's key", () => {
+	it.each(fixture.computedKeys)("$key", ({ key, picks }) => {
+		expect(computedKeySchema.safeParse(key).success).toBe(picks !== null);
 	});
 });
 
@@ -104,28 +106,62 @@ describe("the made-up library's folders", () => {
 	const HOUSE_WARM_UP: SmartItem = { kind: "list", id: 5 };
 	const folder = (id: string): SmartItem => ({ kind: "folder", id: smartFolderIdSchema.parse(id) });
 
-	it("have two levels of groups, and a folder in a folder", () => {
-		expect(tree(createFakeBackend("full"))).toEqual([
-			"New This Month",
-			"[By genre: Genre, Energy]",
+	/** The user's own smart playlists with the hand-made folders they are in. */
+	const own = (backend: FakeBackend) =>
+		smartRows(smartTreeSchema.parse(backend.run("smart_tree", {}).result)).flatMap((row) =>
+			row.node.type === "list" ? [`${row.within.join(" ")} ${row.key}`] : [],
+		);
+
+	it("hold the user's playlists where they were put, whatever is grouped", () => {
+		const backend = createFakeBackend("full");
+		const before = own(backend);
+		const id = backend.run("smart_folder_create", {
+			name: "Genres",
+			parent: null,
+			kind: { kind: "grouped", by: ["Genre"] },
+		}).result;
+		expect(tree(backend).slice(tree(backend).indexOf("[Genres: Genre]"))).toEqual([
+			"[Genres: Genre]",
+			"  (Balearic)",
+			"  (Breaks)",
+			"  <Disco>",
+			"    (Disco)",
+			"    (No subtags)",
+			"    (Nu)",
+			"  (Downtempo)",
+			"  (Drum & Bass)",
+			"  (Electronica)",
 			"  <House>",
-			"    <Peak>",
-			"      House + Peak",
-			"      Vocal",
-			"    <Warm-up>",
-			"      House + Warm-up",
-			"    House 120–126",
+			"    (House)",
+			"    (No subtags)",
+			"    (Deep)",
+			"    (Progressive)",
+			"    (Tech)",
 			"  <Techno>",
-			"    <Build>",
-			"      Techno + Build",
-			"    <Peak>",
-			"      Techno + Peak",
-			"    Techno",
-			"[Weekend]",
-			"  [Rooftop]",
-			"    Disco + Vocal",
-			"  Peak, no vocals",
+			"    (Techno)",
+			"    (No subtags)",
+			"    (Hypnotic)",
+			"    (Melodic)",
 		]);
+		expect(own(backend)).toEqual(before);
+		backend.run("smart_folder_set_group_by", { id, by: ["Energy", "Genre"] });
+		expect(own(backend)).toEqual(before);
+		backend.run("smart_folder_delete", { id });
+		expect(own(backend)).toEqual(before);
+	});
+
+	it("follow the tags", () => {
+		const backend = createFakeBackend("full");
+		const id = backend.run("smart_folder_create", {
+			name: "Sets",
+			parent: null,
+			kind: { kind: "grouped", by: ["Sets"] },
+		}).result;
+		const inside = () => tree(backend).slice(tree(backend).indexOf("[Sets: Sets]") + 1);
+		expect([id, inside()]).toEqual(["folder-4", ["  (Friday)", "  (Rooftop)"]]);
+		backend.run("create_tag", { name: "Sets/Boat" });
+		backend.run("migrate_library_tags", { from: ["Sets/Friday"], to: "Sets/Saturday" });
+		expect(inside()).toEqual(["  (Boat)", "  (Rooftop)", "  (Saturday)"]);
 	});
 
 	it("can be made, renamed, filled and deleted", () => {
@@ -139,7 +175,7 @@ describe("the made-up library's folders", () => {
 		backend.run("smart_item_move", { item: HOUSE_WARM_UP, parent: id, place: { at: "last" } });
 		const place: SmartPlace = { at: "before", item: folder(ROOFTOP) };
 		backend.run("smart_item_move", { item: folder(id), parent: WEEKEND, place });
-		expect(tree(backend).slice(-6)).toEqual([
+		expect(tree(backend).slice(tree(backend).indexOf("[Weekend]")).slice(0, 6)).toEqual([
 			"[Weekend]",
 			"  [Saturday]",
 			"    House + Warm-up",
@@ -156,7 +192,6 @@ describe("the made-up library's folders", () => {
 
 	it.each<[string, SmartItem, string | null, SmartPlace, string]>([
 		["into a Group by folder", NEW_THIS_MONTH, BY_GENRE, { at: "last" }, "filled by its tags"],
-		["a claimed list to the top", HOUSE_WARM_UP, null, { at: "first" }, "By genre"],
 		["a folder into one below it", folder(WEEKEND), ROOFTOP, { at: "last" }, "inside itself"],
 		[
 			"beside something that is elsewhere",

@@ -492,7 +492,7 @@ export function buildSmartPlaylists(): SmartListing[] {
 	];
 }
 
-/** Enough playlists made from two branches of tags that a "Group by" folder has two levels. */
+/** The tags of the smart playlists named after them. */
 const NAMED_AFTER_TAGS: string[][] = [
 	["Genre/House", "Energy/Warm-up"],
 	["Genre/House", "Energy/Peak"],

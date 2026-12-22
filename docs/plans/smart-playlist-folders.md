@@ -1,91 +1,124 @@
 # Smart playlist folders
 
-With a name template and a few tag branches, a library soon holds dozens of smart playlists
-("Instro + Mellow + Dubstep", ...). They are grouped into folders: ones made by hand, and
-"Group by" folders whose insides are worked out from the playlists' tags.
+Smart playlists are in folders of two kinds. A folder made by hand holds the user's own smart
+playlists, and other folders. A "Group by" folder holds a playlist for each tag below the tags it
+groups by, worked out from the library's tags every time the tree is read. It never holds, moves or
+renames a smart playlist the user made.
 
-Decided with the user: the tree is part of the shared library (it syncs through the log), and
-older builds need not keep working with it (they may show the lists flat and lose placement).
-The order of the smart playlists section was per device (`sidebar-order.ts`, kind `smart`); it is
-now the tree's order, shared, and the per-device order of that section goes away.
+Decided with the user:
+
+- The tree is part of the shared library (it syncs through the log).
+- What a "Group by" folder holds is worked out, not stored: it follows the tags as they are added,
+  renamed, moved and deleted.
+- Every tag gets its playlist, whether or not a song has it.
+- The groups mirror the tag tree, and several tags to group by nest.
+- Each tag with tags below it has a "No subtags" playlist.
+- Older builds need not keep working. v0.46.0 cannot open a database of layout 12, and in a shared
+  library it shows the user's playlists inside "Group by" folders until it is updated.
 
 ## What is stored
 
 - A `smart_folder` entity in the log, a row in `smart_folders`: `name`, `parent` (a hand-made
   folder's uid, or null for the top), `pos` (a fractional index, `libsync/frac.rs`), `group_by`
-  (null for a folder made by hand; for a "Group by" folder the tag branches it groups by, in
-  order, as tag uids), and the usual `_delete`.
-- A smart playlist gains two fields: `folder` (a hand-made folder's uid, or null) and `pos`.
+  (null for a folder made by hand; for a "Group by" folder the tags it groups by, in order, as tag
+  uids), and the usual `_delete`.
+- A smart playlist has two fields for its place: `folder` (a hand-made folder's uid, or null) and
+  `pos`.
 - Like other items a folder is shared or only on this device (`scope`, the default for new items).
   One only here becomes shared, with the folders it is in, once something shared is put in it.
+- Per device, the worked-out playlists chosen for a drive or an export, by their keys
+  (`export_selections.computed`).
 
-Nothing else is stored. The folders inside a "Group by" folder are never stored.
+## The one function that decides what is where
 
-## The one function that decides where a list is
-
-`smart_tree::resolve(folders, lists, templates) -> Vec<SmartNode>` in Rust, pure, is the only place
-that decides. The sidebar, Perform and every export read its result.
+`smart_tree::resolve(folders, lists, tags) -> Vec<SmartNode>` in Rust, pure, is the only place that
+decides. The sidebar, Perform and every export read its result. The harness's fake has the same
+function in TypeScript; both are held to `src/lib/smart-tree-cases.json`.
 
 ```
-SmartNode = Folder  { id, name, kind: Hand | Grouped { by }, children }
-          | Group   { key, name, nameParts, children }   // derived, inside a Grouped folder
-          | List    { id, label, labelParts }            // its name without what the groups above say
+SmartNode = Folder   { id, name, kind: Hand | Grouped { by }, children }
+          | Group    { key, name, nameParts, children }   // inside a Grouped folder
+          | List     { id, label, labelParts }            // the user's own, by its whole name
+          | Computed { key, name, nameParts, rules }      // inside a Grouped folder
 ```
 
-The parts hold the tags, so they can be drawn with their icons. A playlist that asks for several
-tags of a branch is in one group named as a template's slot is filled (`House or Techno`). A name
-given by hand is its label whole, and so is a name of which nothing would be left. The templates
-make the labels; the tag tree's order needs only the tags' paths.
+The user's own:
 
-Rules:
+1. A playlist with a `folder` is in that hand-made folder, at its `pos`. Any other is at the top, at
+   its `pos`. Each is in the tree once. Hidden ones, and the ones that belong to an export
+   destination, are not in it.
+2. A hand-made folder can hold playlists, hand-made folders and "Group by" folders. Nothing can be
+   put in a "Group by" folder.
+3. Deleting a folder moves what was put in it to its parent; it never deletes a smart playlist.
 
-1. A list with a `folder` sits in that hand-made folder, at its `pos`.
-2. A list without one is claimed by the first "Group by" folder (in tree order) whose first
-   branch its rules fill (a rule tag at or below the branch, as name template slots are filled,
-   `smart_name.rs`). Inside, one `Group` level per branch the list fills, in the folder's order;
-   a list that fills fewer branches is a leaf beside the deeper groups. A group with one list is
-   still a group (the tree does not change shape as lists come and go).
-3. A list nobody claims sits at the top, at its `pos`.
-4. Each list is in the tree once. Groups and leaves inside a "Group by" folder are in the tag
-   tree's order, the groups first.
-5. A hand-made folder can hold lists, hand-made folders and "Group by" folders. A "Group by"
-   folder holds only what it claims: dropping a list on it, or dragging a claimed list out to the
-   top, is refused (put it in a hand-made folder to keep it out). A list in a hand-made folder can
-   go to the top, which gives it back to the "Group by" folder that claims it.
-6. Deleting a folder moves what it holds to its parent; it never deletes a smart playlist.
+Inside a "Group by" folder:
 
-Only the library's own smart playlists are in the tree (not the ones that belong to an export
-destination, nor hidden ones).
+4. Each tag directly below the tag grouped by is a value. The tag grouped by is not one itself.
+5. A tag with no tags below it is one value. A tag with tags below it is a group named after it,
+   which holds the tag itself (its songs and those of the tags below), "No subtags" (only the songs
+   that have the tag itself), and then the tags below it, by this same rule.
+6. With several tags to group by, each value of one is a group that holds the values of the next. A
+   value of the last is a playlist. One before a tag with nothing below it is an empty group.
+7. A playlist's rules are one row, all of the tags picked on the way to it, the "No subtags" ones in
+   `tagOnly`.
+8. The order is by the tags' names level by level, ignoring case.
+9. A tag hidden on this device has no playlist. With tags below it that are not hidden it is a group
+   of only those.
+
+A song that has both `Genre/House` and `Genre/House/Deep` is in House's "No subtags", as `tagOnly`
+means everywhere: it asks for the tag itself, not for the absence of the ones below.
+
+## Keys
+
+A worked-out playlist is named by `ComputedKey`: the folder's uid and the uid of each tag picked,
+with `~` after a "No subtags" one (`<folder>.<tag>.<tag>~`). It is its address
+(`/smart/computed/<key>`), its row in the sidebar and Perform (`computed:<key>`) and its tick in an
+export. A group's key is the same up to where it is, with `<tag>_` last for the group of a tag that
+has tags below it.
+
+Renaming or merging a tag makes it another tag with a uid of its own. The tags the folders group by
+and the keys chosen for an export follow it (`store::repoint_tag`). Open folds and an open page do
+not: a group under the renamed tag is closed, and the page of a playlist that is gone says so.
 
 ## Sidebar
 
 The Smart playlists section draws the tree: folders open in place, "New folder" and "New group
-by" beside "New smart playlist", rename and delete from a folder's menu, the branches of a
-"Group by" folder chosen and reordered in its menu/card. Lists are dragged into hand-made
-folders and into order; folders too. Which folders are open is per device.
+by" beside "New smart playlist", rename and delete from a folder's menu, the tags of a "Group by"
+folder chosen and reordered in its card. The user's playlists are dragged into hand-made folders
+and into order; folders too. Which folders are open is per device.
+
+A worked-out playlist opens a page of its songs, and can be played, queued and exported. It cannot
+be renamed, edited, deleted, hidden, dragged or given an export name. "Save as smart playlist", in
+its menu and on its page, makes one of the user's own from its rules. Where no folder says the rest,
+its name is all of its tags ("House (no subtags) + Peak").
+
+The tree's query is under the `["tags"]` key, so whatever reads the tags again reads it again.
 
 ## Perform
 
-"Open in place": the browse knob and the arrow keys walk the rows the sidebar shows, folders
-included. A press on a folder (knob press, Right/Left as today's pane switch does for a list)
-opens or closes it; on a list it goes to its songs. While a folder holds the highlight, the song
-pane lists every song of the lists in it, each song once. No back button.
+The browse knob and the arrow keys walk the rows the sidebar shows, folders included. A press on a
+folder (knob press, Right/Left as the pane switch does for a list) opens or closes it; on a playlist
+it goes to its songs. While a folder holds the highlight, the song pane lists every song of the
+playlists in it, each song once. No back button.
 
 ## Exports
 
 - Formats with folders get the tree as folders: rekordbox XML (below its `Smart` folder) and the
-  rekordbox USB library. Only folders that hold an exported list are written.
-- Flat formats (Serato as written today, VirtualDJ, Gemini, playlists as folders, Jellyfin) get
-  one name per list: the folder names and the label joined with ` › `. `labels::flat_name` is the
-  only place that joins them; `usb_files::flattened` uses it for the drive's own folders too.
-  Names follow `labels::ExportNames`, so "Emoji icons in exported names" shortens them.
-- Two lists that say the same in one folder are written by their whole names.
+  rekordbox USB library. Only folders that hold an exported playlist are written.
+- Flat formats (Serato, VirtualDJ, Gemini, playlists as folders, Jellyfin) get one name per
+  playlist: the folder names and its own joined with ` › `. `labels::flat_name` is the only place
+  that joins them; `usb_files::flattened` uses it for the drive's own folders too. Names follow
+  `labels::ExportNames`, so "Emoji icons in exported names" shortens them.
+- A chosen worked-out playlist is worked out again at each export. One whose folder or tags are gone
+  is left out.
 - On a drive a playlist is known by its place: its folders and its name. A drive written before
-  folders has the smart playlist at the top, under its whole name. The next export moves that one
-  into the folders (`usb_export::already_there`), unless the list is already in its folders there
-  or another exported list goes at that place. The Serato crate and VirtualDJ list of the old name
-  go, after a copy to `PIONEER/manplay-backup`.
-- A list moved to another folder later leaves its copy at the old place on the drive, as a renamed
-  playlist does, unless the export replaces what is there.
-- The Export tab still lists and ticks single smart playlists, in the order of the tree. A row says
-  its folders before the name it is exported under, and "Moved" when only its place changes.
+  folders has the user's smart playlists at the top. The next export moves each into its folders
+  (`usb_export::already_there`), unless it is already there or another exported playlist goes at that
+  place. The Serato crate and VirtualDJ list of the old name go, after a copy to
+  `PIONEER/manplay-backup`. A worked-out playlist never takes over one at the top.
+- A drive v0.46.0 wrote has the user's playlists inside the "Group by" folders. The next export adds
+  each at its own place. The copy in the folder stays, unless the export replaces what is there, as
+  does the old copy of any playlist that was moved or renamed.
+- The Export tab lists and ticks single playlists, in the order of the tree, the worked-out ones
+  that have songs among them. A row says its folders before the name it is exported under, and
+  "Moved" when only its place changes.

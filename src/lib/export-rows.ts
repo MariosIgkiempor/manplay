@@ -13,9 +13,11 @@ import {
 	exportTagReach,
 	selectionIncludes,
 	tagPlaylistName,
+	toggleSelection,
 	withExportTags,
 } from "#/lib/export-selection.ts";
 import { setTagTree, type TagCheck, tagCheck } from "#/lib/rekordbox-selection.ts";
+import { computedRowKey } from "#/lib/smart-rows.ts";
 import { buildTagTree, flattenTagTree, type TagNode, type TagReach } from "#/lib/tag-tree.ts";
 
 /** Tells one row of an export's list from another, also in the page's address. */
@@ -27,7 +29,16 @@ type TagKey = string;
 export const DELETED_KEY: RowKey = "deleted";
 
 export function rowKeyOf(origin: ExportOrigin): RowKey {
-	return origin.kind === "tag" ? `tag:${origin.name.toLowerCase()}` : `${origin.kind}:${origin.id}`;
+	switch (origin.kind) {
+		case "tag":
+			return `tag:${origin.name.toLowerCase()}`;
+		case "computed":
+			return computedRowKey(origin.key);
+		case "playlist":
+		case "smart":
+		case "drive":
+			return `${origin.kind}:${origin.id}`;
+	}
 }
 
 /** What an export does to one row's playlist on the drive. */
@@ -256,14 +267,20 @@ export function exportGroups({
 		};
 	};
 	const smartNames = new Map(sources.smart.map(({ id, name }) => [id, name]));
-	/** Where each is exported and under which name, found by the name it has here too. */
+	/** Where each is exported and under which name; the user's own are found by the name here too. */
 	const smartRows = sources.lists.flatMap(({ origin, folders, name }) => {
-		const own = origin.kind === "smart" ? smartNames.get(origin.id) : undefined;
-		return origin.kind === "smart" &&
-			own !== undefined &&
-			(matches(rowPath({ folders, label: name })) || matches(own))
-			? [row(origin, name)]
-			: [];
+		if (origin.kind !== "smart" && origin.kind !== "computed") {
+			return [];
+		}
+		const names = [rowPath({ folders, label: name })];
+		if (origin.kind === "smart") {
+			const own = smartNames.get(origin.id);
+			if (own === undefined) {
+				return [];
+			}
+			names.push(own);
+		}
+		return names.some(matches) ? [row(origin, name)] : [];
 	});
 
 	const tags = sources.tags.filter((tag) => tag.trackCount > 0);
@@ -342,13 +359,9 @@ export function withRow(selection: ExportSelection, row: LibraryRow, on: boolean
 			? selection
 			: withExportTags(selection, setTagTree(selection.tags, row.node, on));
 	}
-	const set = (ids: readonly number[]) => {
-		const rest = ids.filter((id) => id !== origin.id);
-		return on ? [...rest, origin.id] : rest;
-	};
-	return origin.kind === "playlist"
-		? { ...selection, playlists: set(selection.playlists) }
-		: { ...selection, smart: set(selection.smart) };
+	return selectionIncludes(selection, origin) === on
+		? selection
+		: toggleSelection(selection, origin);
 }
 
 export function withRows(

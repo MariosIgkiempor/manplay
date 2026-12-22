@@ -128,7 +128,7 @@ export function PhonePlaylists() {
 							)}
 							{tree.length > 0 && (
 								<PhoneListSection label="Smart playlists">
-									<PhoneSmartRows nodes={tree} playlists={allSmart} entries={smart.entries} />
+									<PhoneSmartRows nodes={tree} playlists={allSmart} menu={smart} />
 								</PhoneListSection>
 							)}
 							<HiddenRow

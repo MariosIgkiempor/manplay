@@ -13,13 +13,14 @@ const nameFor = (by: readonly string[]) =>
 /** What a "Group by" folder is set to. */
 export interface GroupBy {
 	name: string;
-	/** Tags by path, one level of groups each, in this order. */
+	/** Tags by path, in the order they nest. */
 	by: readonly string[];
 }
 
 /**
- * What a "Group by" folder groups by: the tags whose subtags its groups are, one level of groups per
- * tag in the order of the chips. `folder` is the one being changed; a new one is named here too.
+ * What a "Group by" folder groups by: the tags whose subtags each get a playlist in it, one level of
+ * groups per tag but the last, in the order of the chips. `folder` is the one being changed; a new
+ * one is named here too.
  */
 export function GroupByForm({
 	folder,

@@ -28,13 +28,14 @@ import {
 } from "#/components/sidebar-smart-folder.tsx";
 import { SmartName } from "#/components/smart-naming.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
-import type { SmartFolderKind, SmartListing, SmartListNode, SmartNode } from "#/lib/api.ts";
+import type { SmartComputedNode, SmartFolderKind, SmartListNode, SmartNode } from "#/lib/api.ts";
 import { DROP_HOLD } from "#/lib/drag-drop.ts";
 import { LIST_GROUP, LIST_WHOLE, LIST_WHOLE_ATTRIBUTE } from "#/lib/list-motion.ts";
 import { setSmartFoldOpen, useOpenSmartFolds } from "#/lib/open-smart-folds.ts";
 import { groupRows } from "#/lib/sidebar-hold.ts";
-import { namingIcons } from "#/lib/smart-name.ts";
+import { computedNameParts, nameText, namingIcons } from "#/lib/smart-name.ts";
 import {
+	computedRowKey,
 	type SmartFoldKey,
 	shownRows,
 	smartFoldKey,
@@ -54,9 +55,8 @@ const NO_NODES: readonly SmartNode[] = [];
 const withContents = (row: HTMLElement) =>
 	row.closest<HTMLElement>(`[${LIST_WHOLE_ATTRIBUTE}]`) ?? row;
 
-/** Whether `name` as drawn leaves something to say on hover: a part left to its folders, an icon. */
-const saysLess = (node: SmartListNode, playlist: SmartListing) =>
-	node.label !== playlist.name || namingIcons(playlist.naming);
+/** A row whose name as drawn says less than the whole of it: only some of its tags, or their icons. */
+const saidInFull = (name: string) => ({ "aria-label": name, "data-hint": name });
 
 /** What starts something new in the section, in reach while the heading is pointed at. */
 function NewButtons({
@@ -122,7 +122,7 @@ function NewButtons({
  */
 export function SidebarSmartPlaylists() {
 	const menu = useSmartPlaylistMenu();
-	const { list, openId } = menu;
+	const { list, openKey } = menu;
 	const performed = usePerformedList();
 	const create = useCreateSmartPlaylist();
 	const createFolder = useCreateSmartFolder();
@@ -135,7 +135,7 @@ export function SidebarSmartPlaylists() {
 	const drops = useSmartDrops(tree);
 	const openFolds = useOpenSmartFolds();
 	const allRows = useMemo(() => smartRows(tree), [tree]);
-	const current = performed ?? (openId === null ? null : `smart:${openId}`);
+	const current = performed ?? openKey;
 	const which = groupRows(
 		!closed,
 		allRows.some((row) => row.key === current),
@@ -156,7 +156,7 @@ export function SidebarSmartPlaylists() {
 			performed,
 			`smart:${p.id}`,
 			{ to: "/smart/$id", params: { id: String(p.id) } } as const,
-			p.id === openId,
+			openKey === `smart:${p.id}`,
 		);
 		return (
 			<RowMenu label={p.name} items={menu.entries(p)}>
@@ -172,7 +172,7 @@ export function SidebarSmartPlaylists() {
 						{...row.link}
 						className={rowBase}
 						{...pageRow(p.name)}
-						{...(saysLess(node, p) ? { "aria-label": p.name, "data-hint": p.name } : {})}
+						{...(namingIcons(p.naming) ? saidInFull(p.name) : {})}
 						style={{ paddingLeft: childPad(depth) }}
 						draggable={false}
 					>
@@ -183,6 +183,46 @@ export function SidebarSmartPlaylists() {
 							<SmartName parts={node.labelParts} icons={namingIcons(p.naming)} />
 						</span>
 						<ScopeMark scope={p.scope ?? "shared"} held={p.held ?? false} />
+					</Link>
+				</DropRow>
+			</RowMenu>
+		);
+	};
+
+	/** The row of a playlist a "Group by" folder works out: opened and saved as one's own, no more. */
+	const computedRowOf = (
+		{ key, nameParts, rules }: SmartComputedNode,
+		depth: number,
+		drag: Omit<FoldRowDrag, "pickUp">,
+	) => {
+		const name = nameText(computedNameParts(rules));
+		const rowKey = computedRowKey(key);
+		const row = listRow(
+			performed,
+			rowKey,
+			{ to: "/smart/computed/$key", params: { key } } as const,
+			openKey === rowKey,
+		);
+		return (
+			<RowMenu label={name} items={menu.computedEntries(rules)}>
+				<DropRow
+					className={rowClass(row.current)}
+					songs={{ kind: "smart", name }}
+					aimItem={drag.aim}
+					dropItem={drag.drop}
+				>
+					<Link
+						{...row.link}
+						className={rowBase}
+						{...pageRow(name)}
+						{...saidInFull(name)}
+						style={{ paddingLeft: childPad(depth) }}
+						draggable={false}
+					>
+						<Sparkles className="size-4 shrink-0 opacity-70" />
+						<span className="pointer-events-none h-5 min-w-0 truncate">
+							<SmartName parts={nameParts} icons />
+						</span>
 					</Link>
 				</DropRow>
 			</RowMenu>
@@ -207,6 +247,9 @@ export function SidebarSmartPlaylists() {
 			};
 			if (node.type === "list") {
 				return <div key={key}>{listRowOf(node, depth, drag)}</div>;
+			}
+			if (node.type === "computed") {
+				return <div key={key}>{computedRowOf(node, depth, drag)}</div>;
 			}
 			const fold = { depth, drag: { ...drag, pickUp: withContents } };
 			return (

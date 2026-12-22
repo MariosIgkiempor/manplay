@@ -5,6 +5,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 use crate::error::Error;
+use crate::smart_tree::ComputedKey;
 use crate::sync::{RemoteSignature, SignatureCache};
 
 #[derive(Debug, Serialize)]
@@ -79,6 +80,8 @@ pub struct ExportSelection {
     pub tag_only: Vec<String>,
     /// Smart playlists (see `smart_playlists`), by id.
     pub smart: Vec<i64>,
+    /// Playlists the "Group by" folders work out. One that names nothing now is not exported.
+    pub computed: Vec<ComputedKey>,
     /// USB drives: what happens to the playlists and songs already there.
     pub usb_mode: crate::usb_export::Mode,
     /// USB drives: the formats written onto the drive.
@@ -123,12 +126,14 @@ pub fn export_selection(
         crate::usb_export::Outputs,
         String,
         String,
+        String,
     );
     let row: Option<Row> = conn
         .query_row(
             "SELECT playlists, tags, smart, usb_mode, usb_serato, usb_gemini,
                     usb_playlist_folders, usb_rekordbox, usb_virtualdj, usb_folder_file_names,
-                    usb_rekordbox_device_library, usb_rekordbox_one_library, tag_only
+                    usb_rekordbox_device_library, usb_rekordbox_one_library, tag_only,
+                    computed
              FROM export_selections WHERE destination = ?1",
             params![destination],
             |r| {
@@ -151,11 +156,13 @@ pub fn export_selection(
                     extras,
                     r.get(9)?,
                     r.get(12)?,
+                    r.get(13)?,
                 ))
             },
         )
         .optional()?;
-    let Some((playlists, tags, smart, usb_mode, usb_outputs, file_names, tag_only)) = row else {
+    let Some((playlists, tags, smart, usb_mode, usb_outputs, file_names, tag_only, computed)) = row
+    else {
         return Ok(None);
     };
     Ok(Some(ExportSelection {
@@ -163,6 +170,7 @@ pub fn export_selection(
         tags: serde_json::from_str(&tags).unwrap_or_default(),
         tag_only: serde_json::from_str(&tag_only).unwrap_or_default(),
         smart: ids_from_stored(conn, "smart_playlists", &smart)?,
+        computed: serde_json::from_str(&computed).unwrap_or_default(),
         usb_mode: mode_from(&usb_mode),
         usb_outputs,
         // A template that no longer reads (or none yet) falls back to the file names.
@@ -231,14 +239,16 @@ pub fn set_export_selection(
         serde_json::to_string(&selection.tag_only).map_err(|e| Error::Msg(e.to_string()))?;
     let smart = serde_json::to_string(&uids_for(conn, "smart_playlists", &selection.smart)?)
         .map_err(|e| Error::Msg(e.to_string()))?;
+    let computed =
+        serde_json::to_string(&selection.computed).map_err(|e| Error::Msg(e.to_string()))?;
     let file_names = serde_json::to_string(&selection.usb_folder_file_names)
         .map_err(|e| Error::Msg(e.to_string()))?;
     conn.execute(
         "INSERT INTO export_selections
              (destination, playlists, tags, smart, usb_mode, usb_serato, usb_gemini,
               usb_playlist_folders, usb_rekordbox, usb_virtualdj, usb_folder_file_names,
-              usb_rekordbox_device_library, usb_rekordbox_one_library, tag_only)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+              usb_rekordbox_device_library, usb_rekordbox_one_library, tag_only, computed)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
          ON CONFLICT(destination) DO UPDATE SET
              playlists = excluded.playlists, tags = excluded.tags, smart = excluded.smart,
              usb_mode = excluded.usb_mode, usb_serato = excluded.usb_serato,
@@ -249,7 +259,7 @@ pub fn set_export_selection(
              usb_folder_file_names = excluded.usb_folder_file_names,
              usb_rekordbox_device_library = excluded.usb_rekordbox_device_library,
              usb_rekordbox_one_library = excluded.usb_rekordbox_one_library,
-             tag_only = excluded.tag_only",
+             tag_only = excluded.tag_only, computed = excluded.computed",
         params![
             destination,
             playlists,
@@ -264,7 +274,8 @@ pub fn set_export_selection(
             file_names,
             selection.usb_outputs.rekordbox_formats.device_library,
             selection.usb_outputs.rekordbox_formats.one_library,
-            tag_only
+            tag_only,
+            computed
         ],
     )?;
     Ok(())
@@ -576,7 +587,7 @@ pub(crate) fn repoint_smart_rules(
     if from.is_empty() || to.is_empty() || from == to {
         return Ok(());
     }
-    crate::smart_tree::store::repoint_branches(conn, from, to, Some(ops))?;
+    crate::smart_tree::store::repoint_tag(conn, from, to, Some(ops))?;
     let rows: Vec<(i64, String, String, String)> = conn
         .prepare(
             "SELECT id, uid, scope, rules FROM smart_playlists
@@ -661,7 +672,8 @@ impl std::fmt::Display for SchemaVersion {
 /// 10: a smart playlist says how it is named (`smart_playlists.naming`, `smart_name.rs`).
 /// 11: smart playlists are in folders (`smart_folders`, `smart_playlists.folder` and `pos`,
 /// `smart_tree.rs`).
-pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(11);
+/// 12: an export can take playlists the "Group by" folders work out (`export_selections.computed`).
+pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(12);
 
 /// Where a song's audio is for this device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, serde::Deserialize)]
@@ -782,7 +794,18 @@ const MIGRATIONS: &[Migration] = &[
         to: SchemaVersion(11),
         run: add_smart_folders,
     },
+    Migration {
+        to: SchemaVersion(12),
+        run: add_export_computed,
+    },
 ];
+
+fn add_export_computed(conn: &Connection) -> Result<(), Error> {
+    conn.execute_batch(
+        "ALTER TABLE export_selections ADD COLUMN computed TEXT NOT NULL DEFAULT '[]';",
+    )?;
+    Ok(())
+}
 
 /// Smart playlists can be in folders. Each gets a place at the top in the order they were listed
 /// in, so nothing moves.
@@ -3998,7 +4021,7 @@ pub struct ExportTrack {
 }
 
 pub struct ExportPlaylist {
-    /// The playlist's or smart playlist's id; `None` for playlists made from a tag.
+    /// The playlist's or smart playlist's id; `None` for playlists worked out from tags.
     pub id: Option<i64>,
     /// Its own name: a tag's path, which names it for the exports.
     pub name: String,
@@ -4962,7 +4985,8 @@ mod tests {
             "ALTER TABLE smart_playlists DROP COLUMN naming;
              ALTER TABLE smart_playlists DROP COLUMN folder;
              ALTER TABLE smart_playlists DROP COLUMN pos;
-             DROP TABLE smart_folders;",
+             DROP TABLE smart_folders;
+             ALTER TABLE export_selections DROP COLUMN computed;",
         )
         .expect("layout 9");
         conn.pragma_update(None, "user_version", 9)
@@ -5004,6 +5028,7 @@ mod tests {
             "ALTER TABLE smart_playlists DROP COLUMN folder;
              ALTER TABLE smart_playlists DROP COLUMN pos;
              DROP TABLE smart_folders;
+             ALTER TABLE export_selections DROP COLUMN computed;
              INSERT INTO smart_playlists (name, uid, naming) VALUES
                  ('techno', 'a', '{\"kind\":\"byHand\"}'),
                  ('House', 'b', '{\"kind\":\"byHand\"}'),

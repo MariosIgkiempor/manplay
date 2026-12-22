@@ -113,7 +113,7 @@ pub fn repoint_rules(conn: &Connection, from: &str, to: &str) -> Result<(), Erro
     if from.is_empty() || to.is_empty() || from == to {
         return Ok(());
     }
-    crate::smart_tree::store::repoint_branches(conn, from, to, None)?;
+    crate::smart_tree::store::repoint_tag(conn, from, to, None)?;
     let rows: Vec<(i64, String)> = conn
         .prepare("SELECT id, rules FROM smart_playlists WHERE instr(rules, ?1) > 0")?
         .query_map(params![from], |r| Ok((r.get(0)?, r.get(1)?)))?

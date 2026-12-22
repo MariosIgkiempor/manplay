@@ -1,26 +1,48 @@
-import type { SmartFolderId, SmartItem, SmartNode, SmartPlace } from "#/lib/api.ts";
+import type {
+	ComputedKey,
+	SmartFolderId,
+	SmartItem,
+	SmartNode,
+	SmartPlace,
+	SmartRules,
+} from "#/lib/api.ts";
 import type { DropSide, DropVerdict } from "#/lib/drag-drop.ts";
 import type { GroupRows } from "#/lib/sidebar-hold.ts";
 import type { SmartMove } from "#/lib/use-smart.ts";
 
 /**
  * The smart playlists' tree as rows: the sidebar draws them, Perform's highlight walks them and a
- * phone lists them a level at a time. Where each list is was decided by the backend (`SmartNode`);
+ * phone lists them a level at a time. Where each playlist is was decided by the backend (`SmartNode`);
  * this says which rows show and where a dragged one may go.
  */
 
 /** Names a folder's row, one someone made or a group worked out from tags, as Perform's address does. */
 export type SmartFoldKey = `folder:${string}` | `group:${string}`;
-export type SmartRowKey = `smart:${number}` | SmartFoldKey;
+/** Names a playlist's row: one of the user's own, or one a "Group by" folder works out. */
+export type SmartListKey = `smart:${number}` | `computed:${string}`;
+export type SmartRowKey = SmartListKey | SmartFoldKey;
 
-export type SmartFoldNode = Exclude<SmartNode, { type: "list" }>;
+export type SmartFoldNode = Extract<SmartNode, { children: SmartNode[] }>;
+
+/** Whether `node` is a folder or a group, not a playlist. */
+export const isSmartFold = (node: SmartNode): node is SmartFoldNode => "children" in node;
+
+export const computedRowKey = (key: ComputedKey): SmartListKey => `computed:${key}`;
 
 export function smartFoldKey(node: SmartFoldNode): SmartFoldKey {
 	return node.type === "folder" ? `folder:${node.id}` : `group:${node.key}`;
 }
 
 export function smartRowKey(node: SmartNode): SmartRowKey {
-	return node.type === "list" ? `smart:${node.id}` : smartFoldKey(node);
+	switch (node.type) {
+		case "list":
+			return `smart:${node.id}`;
+		case "computed":
+			return computedRowKey(node.key);
+		case "folder":
+		case "group":
+			return smartFoldKey(node);
+	}
 }
 
 /** What directly holds a row. */
@@ -28,8 +50,8 @@ export type SmartHome =
 	| { kind: "top" }
 	/** A hand-made folder. */
 	| { kind: "folder"; id: SmartFolderId; name: string }
-	/** A "Group by" folder, at any depth: its tags put the row there, and nothing can be put beside it. */
-	| { kind: "claimed" };
+	/** A "Group by" folder, at any depth: it holds what it works out, and nothing can be put there. */
+	| { kind: "grouped" };
 
 export interface SmartRow {
 	key: SmartRowKey;
@@ -42,7 +64,7 @@ export interface SmartRow {
 function homeIn(node: SmartFoldNode): SmartHome {
 	return node.type === "folder" && node.kind.kind === "hand"
 		? { kind: "folder", id: node.id, name: node.name }
-		: { kind: "claimed" };
+		: { kind: "grouped" };
 }
 
 /** Every row of the tree in the order it is drawn, each folder before what it holds. */
@@ -53,15 +75,47 @@ export function smartRows(
 ): SmartRow[] {
 	return nodes.flatMap((node): SmartRow[] => {
 		const row: SmartRow = { key: smartRowKey(node), node, within, home };
-		return node.type === "list"
-			? [row]
-			: [row, ...smartRows(node.children, homeIn(node), [...within, smartFoldKey(node)])];
+		return isSmartFold(node)
+			? [row, ...smartRows(node.children, homeIn(node), [...within, smartFoldKey(node)])]
+			: [row];
 	});
 }
 
-/** The smart playlists at or below `node`, by id, in the order they are listed. */
-export function listsWithin(node: SmartNode): number[] {
-	return node.type === "list" ? [node.id] : node.children.flatMap(listsWithin);
+/** The rows of the rules of every playlist a "Group by" folder works out at or below `nodes`. */
+const computedRows = (nodes: readonly SmartNode[]): SmartRules["rows"] =>
+	nodes.flatMap((node) => {
+		if (node.type === "computed") {
+			return node.rules.rows;
+		}
+		return isSmartFold(node) ? computedRows(node.children) : [];
+	});
+
+/**
+ * What picks the songs of the playlists at or below `node`, in the order they are listed;
+ * `ownRules` has the rules of the user's own, by id. What a "Group by" folder works out is one set
+ * of rules, as each of its playlists is a single row: one can hold hundreds of them, too many to
+ * ask for one by one.
+ */
+export function rulesWithin(
+	node: SmartNode,
+	ownRules: (id: number) => SmartRules | undefined,
+): SmartRules[] {
+	switch (node.type) {
+		case "list": {
+			const rules = ownRules(node.id);
+			return rules === undefined ? [] : [rules];
+		}
+		case "computed":
+			return [node.rules];
+		case "folder":
+		case "group": {
+			if (homeIn(node).kind === "folder") {
+				return node.children.flatMap((child) => rulesWithin(child, ownRules));
+			}
+			const rows = computedRows(node.children);
+			return rows.length === 0 ? [] : [{ match: "any", rows }];
+		}
+	}
 }
 
 /**
@@ -83,7 +137,7 @@ export function shownRows<Row extends { key: string; within: readonly string[] }
 	);
 }
 
-/** What `node` is moved as; `null` for a group, which its lists' tags make. */
+/** What `node` is moved as; `null` for what a "Group by" folder works out. */
 function itemOf(node: SmartNode): SmartItem | null {
 	switch (node.type) {
 		case "list":
@@ -91,6 +145,7 @@ function itemOf(node: SmartNode): SmartItem | null {
 		case "folder":
 			return { kind: "folder", id: node.id };
 		case "group":
+		case "computed":
 			return null;
 	}
 }
@@ -109,7 +164,7 @@ function homeOfDrop(target: SmartRow | null, side: DropSide): SmartHome | null {
 	if (side !== "into") {
 		return target.home;
 	}
-	return target.node.type === "list" ? null : homeIn(target.node);
+	return isSmartFold(target.node) ? homeIn(target.node) : null;
 }
 
 /** What a drop does, and whether it only changes the order where the item is already. */
@@ -121,7 +176,7 @@ export interface SmartDrop {
 
 /** Whether `moved` can go into `home`, a drop on `side` of `target`. */
 function canGo(moved: SmartRow, target: SmartRow | null, side: DropSide, home: SmartHome): boolean {
-	if (home.kind === "claimed" || (moved.home.kind === "claimed" && home.kind === "top")) {
+	if (home.kind === "grouped") {
 		return false;
 	}
 	if (target === null) {
@@ -133,8 +188,8 @@ function canGo(moved: SmartRow, target: SmartRow | null, side: DropSide, home: S
 
 /**
  * What dropping `moved` on `side` of `target` (`null`: the section's heading) does, or `null` where
- * it cannot go: into or among what a "Group by" folder holds, a folder into itself, out to the top
- * for a list its tags put in a "Group by" folder, and back where it already is.
+ * it cannot go: into or among what a "Group by" folder holds, a folder into itself, and back where
+ * it already is. What a "Group by" folder works out goes nowhere.
  */
 export function smartDropFor(
 	moved: SmartRow,
@@ -184,18 +239,13 @@ const isItem = (node: SmartNode, item: SmartItem) => {
 	return own?.kind === item.kind && own.id === item.id;
 };
 
-/** The tree without `item`, and without the groups it leaves empty. */
+/** The tree without `item`. */
 function without(nodes: readonly SmartNode[], item: SmartItem): SmartNode[] {
-	return nodes.flatMap((node): SmartNode[] => {
-		if (isItem(node, item)) {
-			return [];
-		}
-		if (node.type === "list") {
-			return [node];
-		}
-		const children = without(node.children, item);
-		return node.type === "group" && children.length === 0 ? [] : [{ ...node, children }];
-	});
+	return nodes
+		.filter((node) => !isItem(node, item))
+		.map((node) =>
+			node.type === "folder" ? { ...node, children: without(node.children, item) } : node,
+		);
 }
 
 function placed(nodes: readonly SmartNode[], moved: SmartNode, place: SmartPlace): SmartNode[] {
@@ -207,10 +257,7 @@ function placed(nodes: readonly SmartNode[], moved: SmartNode, place: SmartPlace
 	return nodes.toSpliced(at, 0, moved);
 }
 
-/**
- * The tree with `move` done, drawn at once while the backend carries it out. The backend's answer
- * takes its place: it may name a list anew or give one put at the top to a "Group by" folder.
- */
+/** The tree with `move` done, drawn at once while the backend carries it out. */
 export function movedInTree(nodes: readonly SmartNode[], move: SmartMove): SmartNode[] {
 	const moved = smartRows(nodes).find((row) => isItem(row.node, move.item))?.node;
 	if (moved === undefined) {

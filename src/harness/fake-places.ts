@@ -349,7 +349,8 @@ export const DEFAULT_SELECTION: ExportSelection = {
 	playlists: [1, 2],
 	tags: ["Sets/Friday"],
 	tagOnly: [],
-	smart: [1, 6],
+	smart: [1, 10],
+	computed: [],
 	usbMode: "add",
 	usbOutputs: {
 		rekordbox: true,

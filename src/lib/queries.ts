@@ -298,6 +298,8 @@ export async function refreshAfterTagMove(queryClient: ReturnType<typeof useQuer
 	await queryClient.invalidateQueries({ queryKey: ["tags"] });
 	await queryClient.invalidateQueries({ queryKey: ["tracks"] });
 	await queryClient.invalidateQueries({ queryKey: ["playlist-tracks"] });
+	// Their rules name the tag, and one named after its tags is named anew.
+	await queryClient.invalidateQueries({ queryKey: ["smart-playlists"] });
 }
 
 export function useTagMove() {

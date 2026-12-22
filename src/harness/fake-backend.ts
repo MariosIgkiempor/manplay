@@ -30,7 +30,6 @@ import type {
 	Scope,
 	SmartItem,
 	SmartListing,
-	SmartNode,
 	SmartPlace,
 	SmartRules,
 	SmartSave,
@@ -136,6 +135,7 @@ import {
 	deleteSmartFolder,
 	type FakeSmartFolders,
 	moveSmartItem,
+	placedPlaylists,
 	placeLast,
 	renameSmartFolder,
 	setSmartFolderGroupBy,
@@ -2515,41 +2515,47 @@ function exportListsOf(state: Exportable, tagOnly: readonly string[]): FakeExpor
 				trackHasTag(track, name, alone.has(name.toLowerCase()) ? "tagOnly" : "withSubtags"),
 			),
 		})),
-		...smartPlacesOf(state).map(({ smart, folders, label }) => ({
-			origin: { kind: "smart", id: smart.id } as const,
+		...smartPlacesOf(state).map(({ origin, folders, label, exportName, rules }) => ({
+			origin,
 			folders: folders.map(nameText),
-			name: smart.exportName ?? nameText(label),
-			wholeName: smart.exportName ?? smart.name,
-			trackIds: idsOf((track) => matchRules(smart.rules, track, NOW)),
+			name: exportName ?? nameText(label),
+			trackIds: idsOf((track) => matchRules(rules, track, NOW)),
 		})),
 	];
 }
 
-const atTop = (name: string) => ({ folders: [], name, wholeName: name });
+const atTop = (name: string) => ({ folders: [], name });
 
 interface FakeSmartExport {
-	smart: SmartListing;
+	origin: Extract<LibraryOrigin, { kind: "smart" | "computed" }>;
 	folders: NamePart[][];
-	/** Its name without what the folders say. */
 	label: NamePart[];
+	/** Whether tags in the label can go by their emoji. */
+	icons: boolean;
+	exportName: SmartListing["exportName"];
+	rules: SmartRules;
 }
 
-/** Every smart playlist with where it is exported, in the order of the tree, hidden ones last. */
+/** Every playlist of the tree with where it is exported, in its order, hidden ones last. */
 function smartPlacesOf(state: Exportable): FakeSmartExport[] {
-	const inTree = (nodes: readonly SmartNode[], folders: NamePart[][]): FakeSmartExport[] =>
-		nodes.flatMap((node) => {
-			if (node.type !== "list") {
-				const name = node.type === "group" ? node.nameParts : [{ text: node.name }];
-				return inTree(node.children, [...folders, name]);
-			}
-			const smart = state.smart.find(({ id }) => id === node.id);
-			return smart ? [{ smart, folders, label: node.labelParts }] : [];
-		});
-	const hidden = state.smart.filter((smart) => smart.hidden);
-	return [
-		...inTree(smartTreeOf(state), []),
-		...hidden.map((smart) => ({ smart, folders: [], label: smart.nameParts })),
-	];
+	const own = (smart: SmartListing, folders: NamePart[][]): FakeSmartExport => ({
+		origin: { kind: "smart", id: smart.id },
+		folders,
+		label: smart.nameParts,
+		icons: namingIcons(smart.naming),
+		exportName: smart.exportName,
+		rules: smart.rules,
+	});
+	const placed = placedPlaylists(smartTreeOf(state)).flatMap(({ node, folders }) => {
+		if (node.type === "computed") {
+			const { key, nameParts: label, rules } = node;
+			const origin = { kind: "computed", key } as const;
+			return [{ origin, folders, label, icons: true, exportName: null, rules }];
+		}
+		const smart = state.smart.find(({ id }) => id === node.id);
+		return smart ? [own(smart, folders)] : [];
+	});
+	return [...placed, ...state.smart.filter((smart) => smart.hidden).map((smart) => own(smart, []))];
 }
 
 /** A smart playlist with the name its naming makes, as `smart_name.rs` names it. */
@@ -2579,10 +2585,18 @@ function tagsWithParents(tags: readonly Tag[]): Pick<Tag, "name" | "exportName">
 /** The playlists, tags and smart playlists `selection` chooses that hold songs. */
 function chosenForUsb(state: State, selection: ExportSelection): FakeExportList[] {
 	const tags = new Set(selection.tags.map((tag) => tag.toLowerCase()));
-	const isChosen = (origin: LibraryOrigin) =>
-		origin.kind === "tag"
-			? tags.has(origin.name.toLowerCase())
-			: selection[origin.kind === "playlist" ? "playlists" : "smart"].includes(origin.id);
+	const isChosen = (origin: LibraryOrigin) => {
+		switch (origin.kind) {
+			case "tag":
+				return tags.has(origin.name.toLowerCase());
+			case "playlist":
+				return selection.playlists.includes(origin.id);
+			case "smart":
+				return selection.smart.includes(origin.id);
+			case "computed":
+				return selection.computed.includes(origin.key);
+		}
+	};
 	return exportListsOf(state, selection.tagOnly).filter(
 		({ origin, trackIds }) => trackIds.length > 0 && isChosen(origin),
 	);
@@ -2628,14 +2642,14 @@ function namedTags(state: State, origin: LibraryOrigin): string[] {
 		return levels.map((_, depth) => levels.slice(0, depth + 1).join(TAG_SEP));
 	}
 	const placed = smartPlacesOf(state).find(
-		(place) => origin.kind === "smart" && place.smart.id === origin.id,
+		(place) => JSON.stringify(place.origin) === JSON.stringify(origin),
 	);
 	if (placed === undefined) {
 		return [];
 	}
-	const { smart, folders, label } = placed;
-	const named = smart.exportName === null && namingIcons(smart.naming) ? label : [];
-	return [...folders.flat(), ...named].flatMap((part) => ("tag" in part ? [part.tag] : []));
+	const { exportName, icons, folders, label } = placed;
+	const own = exportName === null && icons ? label : [];
+	return [...folders.flat(), ...own].flatMap((part) => ("tag" in part ? [part.tag] : []));
 }
 
 /** The drive each scenario plugs in, and what was last exported to it. */

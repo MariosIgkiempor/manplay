@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { type SmartFolderId, type SmartNode, smartFolderIdSchema } from "#/lib/api.ts";
+import {
+	computedKeySchema,
+	type SmartFolderId,
+	type SmartNode,
+	type SmartRules,
+	smartFolderIdSchema,
+} from "#/lib/api.ts";
 import type { DropSide } from "#/lib/drag-drop.ts";
 import type { GroupRows } from "#/lib/sidebar-hold.ts";
 import {
-	listsWithin,
 	movedInTree,
+	rulesWithin,
 	type SmartFoldKey,
 	type SmartRowKey,
 	shownRows,
 	smartDropFor,
 	smartDropSide,
-	smartRowKey,
 	smartRows,
 } from "#/lib/smart-rows.ts";
 import type { SmartMove } from "#/lib/use-smart.ts";
@@ -44,16 +49,31 @@ const group = (key: string, children: SmartNode[]): SmartNode => ({
 	children,
 });
 
+const rowFor = (tag: string): SmartRules["rows"][number] => ({
+	kind: "tags",
+	match: "all",
+	tags: [tag],
+	tagOnly: [],
+});
+const rulesFor = (tag: string): SmartRules => ({ match: "all", rows: [rowFor(tag)] });
+const computed = (tag: string): SmartNode => ({
+	type: "computed",
+	key: computedKeySchema.parse(`genres.${tag}`),
+	name: tag,
+	nameParts: [{ text: tag }],
+	rules: rulesFor(tag),
+});
+
 /**
  * 1
- * genres (by Genre) > House > 2, 3
+ * genres (by Genre) > house > house, deep
  * weekend > rooftop > 4
  *         > 5
  * empty
  */
 const TREE: SmartNode[] = [
 	list(1),
-	grouped("genres", [group("genres/House", [list(2), list(3)])]),
+	grouped("genres", [group("genres.house_", [computed("house"), computed("deep")])]),
 	hand("weekend", [hand("rooftop", [list(4)]), list(5)]),
 	hand("empty", []),
 ];
@@ -88,12 +108,12 @@ describe("shownRows", () => {
 			"all",
 			["folder:genres"],
 			null,
-			["smart:1", "folder:genres", "group:genres/House", "folder:weekend", "folder:empty"],
+			["smart:1", "folder:genres", "group:genres.house_", "folder:weekend", "folder:empty"],
 		],
 		[
 			"nothing of an open folder in a closed one",
 			"all",
-			["folder:rooftop", "group:genres/House"],
+			["folder:rooftop", "group:genres.house_"],
 			null,
 			TOP_KEYS,
 		],
@@ -108,24 +128,42 @@ describe("shownRows", () => {
 			"only the open page's row, and the folders it is in, of a folded section",
 			"openPageOnly",
 			["folder:genres", "folder:weekend"],
-			"smart:3",
-			["folder:genres", "group:genres/House", "smart:3"],
+			"computed:genres.deep",
+			["folder:genres", "group:genres.house_", "computed:genres.deep"],
 		],
-		["nothing of a folded section left since", "none", ["folder:genres"], "smart:3", []],
+		[
+			"nothing of a folded section left since",
+			"none",
+			["folder:genres"],
+			"computed:genres.deep",
+			[],
+		],
 	])("%s", (_name, which, open, current, shown) => {
 		expect(shownRows(ROWS, which, new Set(open), current).map((row) => row.key)).toEqual(shown);
 	});
 });
 
-describe("listsWithin", () => {
-	it.each<[key: SmartRowKey, ids: readonly number[]]>([
-		["folder:genres", [2, 3]],
-		["group:genres/House", [2, 3]],
-		["folder:weekend", [4, 5]],
+describe("rulesWithin", () => {
+	const inGenres: SmartRules = { match: "any", rows: [rowFor("house"), rowFor("deep")] };
+
+	it.each<[key: SmartRowKey, rules: readonly SmartRules[]]>([
+		["smart:1", [rulesFor("1")]],
+		["folder:weekend", [rulesFor("4"), rulesFor("5")]],
 		["folder:empty", []],
-		["smart:1", [1]],
-	])("%s", (key, ids) => {
-		expect(listsWithin(rowOf(key).node)).toEqual(ids);
+		["computed:genres.deep", [rulesFor("deep")]],
+		["group:genres.house_", [inGenres]],
+		["folder:genres", [inGenres]],
+	])("%s", (key, rules) => {
+		expect(rulesWithin(rowOf(key).node, (id) => rulesFor(String(id)))).toEqual(rules);
+	});
+
+	it("asks for what a Group by folder in a hand-made one holds at once", () => {
+		const tree = hand("all", [list(1), rowOf("folder:genres").node, grouped("none", [])]);
+		expect(rulesWithin(tree, (id) => rulesFor(String(id)))).toEqual([rulesFor("1"), inGenres]);
+	});
+
+	it("leaves out a playlist gone since", () => {
+		expect(rulesWithin(rowOf("folder:weekend").node, () => undefined)).toEqual([]);
 	});
 });
 
@@ -149,20 +187,12 @@ describe("smartDropFor", () => {
 			false,
 		],
 		[
-			"a list out of a group into a hand-made folder",
-			"smart:2",
-			"folder:empty",
-			"into",
-			{ item: { kind: "list", id: 2 }, parent: folderId("empty"), place: { at: "last" } },
-			false,
-		],
-		[
-			"a list out of a group beside a list in a hand-made folder",
-			"smart:2",
+			"a list beside one in a hand-made folder",
+			"smart:1",
 			"smart:5",
 			"before",
 			{
-				item: { kind: "list", id: 2 },
+				item: { kind: "list", id: 1 },
 				parent: folderId("weekend"),
 				place: { at: "before", item: { kind: "list", id: 5 } },
 			},
@@ -207,16 +237,21 @@ describe("smartDropFor", () => {
 
 	it.each<[name: string, moved: SmartRowKey, target: SmartRowKey | null, side: DropSide]>([
 		["a list into a Group by folder", "smart:1", "folder:genres", "into"],
-		["a list into a group", "smart:1", "group:genres/House", "into"],
-		["a list among those of a group", "smart:1", "smart:2", "after"],
-		["a list into another order in its group", "smart:3", "smart:2", "before"],
-		["a list out of a group onto the heading", "smart:2", null, "into"],
-		["a list out of a group beside one at the top", "smart:2", "smart:1", "after"],
+		["a list into a group", "smart:1", "group:genres.house_", "into"],
+		["a list among those of a group", "smart:1", "computed:genres.house", "after"],
+		[
+			"a computed one into another order",
+			"computed:genres.deep",
+			"computed:genres.house",
+			"before",
+		],
+		["a computed one onto the heading", "computed:genres.house", null, "into"],
+		["a computed one into a hand-made folder", "computed:genres.house", "folder:empty", "into"],
 		["a list into a list", "smart:1", "smart:5", "into"],
 		["a folder into itself", "folder:weekend", "folder:weekend", "into"],
 		["a folder into one it holds", "folder:weekend", "folder:rooftop", "into"],
 		["a folder beside a list in one it holds", "folder:weekend", "smart:4", "after"],
-		["a group anywhere", "group:genres/House", "folder:weekend", "into"],
+		["a group anywhere", "group:genres.house_", "folder:weekend", "into"],
 		["what is at the top already onto the heading", "smart:1", null, "into"],
 		["what a folder holds already into it", "smart:5", "folder:weekend", "into"],
 	])("refuses %s", (_name, moved, target, side) => {
@@ -247,9 +282,9 @@ describe("movedInTree", () => {
 			{ item: { kind: "list", id: 1 }, parent: folderId("rooftop"), place: { at: "last" } },
 			[
 				"folder:genres",
-				"group:genres/House",
-				"smart:2",
-				"smart:3",
+				"group:genres.house_",
+				"computed:genres.house",
+				"computed:genres.deep",
 				"folder:weekend",
 				"folder:rooftop",
 				"smart:4",
@@ -272,25 +307,14 @@ describe("movedInTree", () => {
 				"smart:4",
 				"smart:5",
 				"folder:genres",
-				"group:genres/House",
-				"smart:2",
-				"smart:3",
+				"group:genres.house_",
+				"computed:genres.house",
+				"computed:genres.deep",
 				"folder:empty",
 			],
 		],
 	])("%s", (_name, move, keys) => {
 		expect(keysOf(movedInTree(TREE, move))).toEqual(keys);
-	});
-
-	it("takes away a group left without lists", () => {
-		const tree = [grouped("genres", [group("genres/House", [list(2)])]), hand("weekend", [])];
-		const move: SmartMove = {
-			item: { kind: "list", id: 2 },
-			parent: folderId("weekend"),
-			place: { at: "last" },
-		};
-		expect(movedInTree(tree, move).map(smartRowKey)).toEqual(["folder:genres", "folder:weekend"]);
-		expect(keysOf(movedInTree(tree, move))).not.toContain("group:genres/House");
 	});
 
 	it("leaves the tree as it is for one it does not hold", () => {
