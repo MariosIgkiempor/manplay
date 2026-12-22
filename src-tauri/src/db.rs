@@ -576,8 +576,9 @@ pub fn delete_smart_playlist(conn: &Connection, id: i64) -> Result<(), Error> {
     Ok(())
 }
 
-/// A tag moved to another tag (rename or merge): smart playlists that used its uid use the new
-/// one, so the rules keep working. "Group by" folders follow the same way.
+/// A tag has another uid now (it was merged into another tag, or made private): smart playlists
+/// that used its uid use the new one, so the rules keep working. "Group by" folders follow the
+/// same way.
 pub(crate) fn repoint_smart_rules(
     conn: &Connection,
     from: &str,
@@ -2283,43 +2284,90 @@ fn tag_members(tx: &Connection, tag_id: i64, uid: &str) -> Result<Vec<String>, E
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-/// Moves one tag's songs onto `to` (created with its parents) and drops it. `None` just drops it.
-fn move_tag(
-    tx: &Connection,
+/// A tag that moves or goes.
+struct TagRow {
     id: i64,
-    to: Option<&str>,
+    uid: String,
+    name: String,
+    scope: String,
+}
+
+/// A tag on its way to another name.
+struct TagMove {
+    tag: TagRow,
+    to: String,
+}
+
+/// Whether a level above `name` is private and stays where it is while `moving` move. A tag
+/// moved below it is private too: other devices would get it without the level above it.
+fn goes_under_private(
+    tx: &Connection,
+    name: &str,
+    moving: &std::collections::HashSet<i64>,
+) -> Result<bool, Error> {
+    let mut levels = tag_ancestry(name);
+    levels.pop();
+    for level in levels {
+        if let Some((id, _, scope)) = tag_by_name(tx, &level)?
+            && scope == "local"
+            && !moving.contains(&id)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Gives a tag a name no tag has. It stays the same tag, so its songs and what names it by its
+/// uid stay with it, unless it leaves the shared library by it: then it is a private tag with a
+/// uid of its own from here on, as in `share::make_private`.
+fn rename_tag(
+    tx: &Connection,
+    TagMove { tag, to }: &TagMove,
+    leaves_library: bool,
     ops: &mut crate::libsync::Batch,
 ) -> Result<(), Error> {
-    let (current, uid, scope): (String, String, String) = tx.query_row(
-        "SELECT name, uid, scope FROM tags WHERE id = ?1",
-        params![id],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    tx.execute(
+        "UPDATE tags SET name = ?1 WHERE id = ?2",
+        params![to, tag.id],
     )?;
-    let shared = scope == "shared";
-    let Some(to) = to else {
-        tx.execute("DELETE FROM tags WHERE id = ?1", params![id])?;
-        if shared {
-            ops.tag_deleted(&uid);
-        }
-        drop_smart_rule_tag(tx, &uid)?;
-        return Ok(());
-    };
-    if current.eq_ignore_ascii_case(to) {
-        // Same tag (names compare NOCASE): only the capitalisation can differ.
-        tx.execute("UPDATE tags SET name = ?1 WHERE id = ?2", params![to, id])?;
-        if shared {
-            ops.tag(&uid, to);
-        }
+    if tag.scope != "shared" {
         return Ok(());
     }
-    let target = ensure_tag(tx, to, ops)?;
-    let (target_uid, target_scope): (String, String) = tx.query_row(
-        "SELECT uid, scope FROM tags WHERE id = ?1",
-        params![target],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
+    if leaves_library {
+        let uid = crate::libsync::new_uid();
+        tx.execute(
+            "UPDATE tags SET uid = ?1, scope = 'local' WHERE id = ?2",
+            params![uid, tag.id],
+        )?;
+        ops.tag_deleted(&tag.uid);
+        repoint_smart_rules(tx, &tag.uid, &uid, ops)?;
+    } else if tag.name != *to {
+        ops.tag(&tag.uid, to);
+    }
+    Ok(())
+}
+
+/// Renames a tag, or merges it into the one that has the name: its songs go there and it is
+/// dropped. Levels above the new name that are missing are made, seen by who sees the tag.
+fn move_tag(
+    tx: &Connection,
+    renamed: &TagMove,
+    moving: &std::collections::HashSet<i64>,
+    ops: &mut crate::libsync::Batch,
+) -> Result<(), Error> {
+    let TagMove { tag, to } = renamed;
+    let TagRow { id, uid, .. } = tag;
+    let shared = tag.scope == "shared";
+    if let Some((parent, _)) = to.rsplit_once('/') {
+        ensure_tag_as(tx, parent, Some(&tag.scope), ops)?;
+    }
+    let Some((target, target_uid, target_scope)) = tag_by_name(tx, to)? else {
+        let leaves_library = shared && goes_under_private(tx, to, moving)?;
+        return rename_tag(tx, renamed, leaves_library, ops);
+    };
     let members = if ops.is_on() && target_scope == "shared" {
-        tag_members(tx, id, &uid)?
+        tag_members(tx, *id, uid)?
     } else {
         Vec::new()
     };
@@ -2332,30 +2380,55 @@ fn move_tag(
     for fp in members {
         ops.track_tag(&target_uid, &fp, true);
     }
-    repoint_smart_rules(tx, &uid, &target_uid, ops)?;
+    repoint_smart_rules(tx, uid, &target_uid, ops)?;
     if shared {
         // Merged, not deleted, so devices that still have rules or songs under the old uid
         // follow it to the new one.
         if target_scope == "shared" {
-            ops.tag_merged(&uid, &target_uid);
+            ops.tag_merged(uid, &target_uid);
         } else {
-            ops.tag_deleted(&uid);
+            ops.tag_deleted(uid);
         }
     }
     Ok(())
 }
 
-/// Renames, merges or removes library tags by name: every track of each tag in `from` moves to
-/// `to` (created if needed), then the old tag goes. Levels below a moved tag move along with it
-/// (`Genre/House` follows `Genre` → `Style` to `Style/House`). With `to` as `None` the tags and
-/// everything below them are deleted.
+/// Gives every tag in `moves` its new name, as if all at once: what one of them is called now
+/// does not stand in another's way.
+fn move_tags(
+    tx: &Connection,
+    mut moves: Vec<TagMove>,
+    ops: &mut crate::libsync::Batch,
+) -> Result<(), Error> {
+    // Parents first, so a tag finds the level above it at its new name. Of several tags that get
+    // one name the first keeps it, a shared one before a private one: merged into a private one it
+    // would be gone for everyone else.
+    moves.sort_by_key(|TagMove { tag, to }| (to.matches('/').count(), tag.scope != "shared"));
+    for TagMove { tag, .. } in &moves {
+        // No tag's name starts with a separator (`normalize_tag`).
+        tx.execute(
+            "UPDATE tags SET name = '/' || id WHERE id = ?1",
+            params![tag.id],
+        )?;
+    }
+    let moving = moves.iter().map(|renamed| renamed.tag.id).collect();
+    for renamed in &moves {
+        move_tag(tx, renamed, &moving, ops)?;
+    }
+    Ok(())
+}
+
+/// Renames, merges or removes library tags by name: each tag in `from` is called `to` from now
+/// on, or is merged into the tag that has that name already. Levels below a moved tag move along
+/// with it (`Genre/House` follows `Genre` → `Style` to `Style/House`). With `to` as `None` the
+/// tags and everything below them are deleted.
 pub fn migrate_tags(conn: &mut Connection, from: &[String], to: Option<&str>) -> Result<(), Error> {
     let to = to.map(normalize_tag).filter(|t| !t.is_empty());
     let tx = conn.transaction()?;
     let mut ops = crate::libsync::Batch::new(&tx)?;
-    // (id, new name) for every tag in each `from` subtree, deepest first so children move
-    // before the parent they hang under disappears.
-    let mut moves: Vec<(i64, usize, Option<String>)> = Vec::new();
+    // Each tag of each `from` subtree, with its path below that `from`: "" for the tag itself,
+    // "/x/y" for descendants.
+    let mut found: Vec<(TagRow, String)> = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for name in from {
         let name = normalize_tag(name);
@@ -2363,32 +2436,38 @@ pub fn migrate_tags(conn: &mut Connection, from: &[String], to: Option<&str>) ->
             continue;
         }
         let mut stmt = tx.prepare(
-            "SELECT id, name FROM tags
+            "SELECT id, name, uid, scope FROM tags
              WHERE lower(name) = lower(?1) OR lower(substr(name, 1, length(?1) + 1)) = lower(?1 || '/')",
         )?;
         let rows = stmt.query_map(params![name], |r| {
-            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+            Ok(TagRow {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                uid: r.get(2)?,
+                scope: r.get(3)?,
+            })
         })?;
         for row in rows {
-            let (id, tag) = row?;
-            if !seen.insert(id) {
-                continue;
+            let tag = row?;
+            if seen.insert(tag.id) {
+                let below = tag.name.chars().skip(name.chars().count()).collect();
+                found.push((tag, below));
             }
-            // "" for the tag itself, "/x/y" for descendants.
-            let rest: String = tag.chars().skip(name.chars().count()).collect();
-            let depth = tag.matches('/').count();
-            moves.push((id, depth, to.as_ref().map(|t| format!("{t}{rest}"))));
         }
     }
-    moves.sort_by_key(|m| std::cmp::Reverse(m.1));
-    for (id, _, target) in moves {
-        let exists: Option<i64> = tx
-            .query_row("SELECT id FROM tags WHERE id = ?1", params![id], |r| {
-                r.get(0)
-            })
-            .optional()?;
-        if exists.is_some() {
-            move_tag(&tx, id, target.as_deref(), &mut ops)?;
+    if let Some(to) = to {
+        let moves = found.into_iter().map(|(tag, below)| TagMove {
+            tag,
+            to: format!("{to}{below}"),
+        });
+        move_tags(&tx, moves.collect(), &mut ops)?;
+    } else {
+        for (tag, _) in found {
+            tx.execute("DELETE FROM tags WHERE id = ?1", params![tag.id])?;
+            if tag.scope == "shared" {
+                ops.tag_deleted(&tag.uid);
+            }
+            drop_smart_rule_tag(&tx, &tag.uid)?;
         }
     }
     restore_tag_parents(&tx, &mut ops)?;

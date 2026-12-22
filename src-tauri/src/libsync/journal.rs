@@ -511,8 +511,8 @@ pub fn undo(conn: &mut Connection, batch: BatchId, now_ms: i64) -> Result<Undone
     if batch_lines.is_empty() || batch_lines.iter().all(|l| l.undone) {
         return Err(Error::Msg("Those changes can no longer be undone.".into()));
     }
-    // A rename or merge of a tag cannot be taken back, so what it moved onto the item it became
-    // stays there too: taking that back would leave the songs on neither.
+    // A merge cannot be taken back, so what it moved onto the item it became stays there too:
+    // taking that back would leave the songs on neither.
     let merged_into: BTreeSet<(&str, &str)> = batch_lines
         .iter()
         .filter(|l| l.f == F_MERGE)

@@ -76,9 +76,11 @@ with `~` after a "No subtags" one (`<folder>.<tag>.<tag>~`). It is its address
 export. A group's key is the same up to where it is, with `<tag>_` last for the group of a tag that
 has tags below it.
 
-Renaming or merging a tag makes it another tag with a uid of its own. The tags the folders group by
-and the keys chosen for an export follow it (`store::repoint_tag`). Open folds and an open page do
-not: a group under the renamed tag is closed, and the page of a playlist that is gone says so.
+A renamed tag keeps its uid, so the keys, open folds and an open page hold. A tag merged into
+another (renamed onto a name that is taken) or made private has another uid from then on. The tags
+the folders group by and the keys chosen for an export follow it (`store::repoint_tag`). Open folds
+and an open page do not: a group under that tag is closed, and the page of a playlist that is gone
+says so.
 
 ## Sidebar
 

@@ -127,15 +127,31 @@ async fn taking_a_sync_back_leaves_what_was_changed_since() {
 }
 
 #[tokio::test]
-async fn a_renamed_tag_stays_renamed_when_its_sync_is_taken_back() {
+async fn a_renamed_tag_gets_its_name_back_when_its_sync_is_taken_back() {
     let store = Memory::default();
     let (a, b) = pair(&store).await;
-    db::migrate_tags(
-        &mut b.lock().expect("lock"),
-        &["Peak".to_owned()],
-        Some("Peak time"),
-    )
-    .expect("rename");
+    let before = shown(&a);
+    rename_tag(&b, "Peak", "Sets/Peak time");
+    assert!(run_both(&a, &b, &store).await);
+    assert!(
+        shown(&a).contains("tagged Sets/Peak time fp2"),
+        "{}",
+        shown(&a)
+    );
+    let batch = batches(&a)[0].id;
+
+    let undone = undo(&a, batch).expect("undo");
+    assert_eq!(undone.skipped, 0, "{undone:?}");
+    assert!(run_both(&a, &b, &store).await);
+    assert_eq!(shown(&a), before);
+    assert_eq!(shown(&a), shown(&b));
+}
+
+#[tokio::test]
+async fn a_merged_tag_stays_merged_when_its_sync_is_taken_back() {
+    let store = Memory::default();
+    let (a, b) = pair(&store).await;
+    rename_tag(&b, "Peak", "House");
     assert!(run_both(&a, &b, &store).await);
     let batch = batches(&a)[0].id;
 
@@ -143,8 +159,12 @@ async fn a_renamed_tag_stays_renamed_when_its_sync_is_taken_back() {
     assert_eq!(undone.reverted, 0, "{undone:?}");
     assert!(undone.skipped > 0);
     assert!(run_both(&a, &b, &store).await);
-    assert!(shown(&a).contains("tagged Peak time fp2"), "{}", shown(&a));
+    assert!(shown(&a).contains("tagged House fp2"), "{}", shown(&a));
     assert_eq!(shown(&a), shown(&b));
+}
+
+fn rename_tag(db: &Mutex<Connection>, from: &str, to: &str) {
+    db::migrate_tags(&mut db.lock().expect("lock"), &[from.to_owned()], Some(to)).expect("rename");
 }
 
 fn tag_names(count: usize) -> Vec<String> {

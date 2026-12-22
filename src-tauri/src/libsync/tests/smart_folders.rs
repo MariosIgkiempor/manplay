@@ -528,7 +528,7 @@ fn computed_playlists_follow_the_tags() {
     db::set_export_selection(
         &db.lock().expect("lock"),
         "usb:drive",
-        &chosen(vec![deep, dub.clone()]),
+        &chosen(vec![deep.clone(), dub.clone()]),
     )
     .expect("save");
     migrate("Genre/House/Deep", Some("Genre/House/Deep House"));
@@ -537,6 +537,7 @@ fn computed_playlists_follow_the_tags() {
         .find(|(name, ..)| name == "House/Deep House")
         .expect("renamed");
     assert_eq!(rules, Rules::tagged(Of::All, &["Genre/House/Deep House"]));
+    assert_eq!(renamed, deep, "a renamed tag is the same tag");
     assert_eq!(
         db::export_selection(&db.lock().expect("lock"), "usb:drive").expect("read"),
         Some(chosen(vec![renamed.clone(), dub]))

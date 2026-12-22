@@ -686,7 +686,7 @@ fn rewrite_branches(
     Ok(())
 }
 
-/// The tag `from` became `to` (renamed, merged, taken over): folders grouped by it follow, and so
+/// The tag `from` became `to` (merged, made private, taken over): folders grouped by it follow, and so
 /// do the computed playlists chosen for an export.
 pub fn repoint_tag(
     conn: &Connection,

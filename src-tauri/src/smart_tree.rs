@@ -71,8 +71,8 @@ fn is_key_part(text: &str) -> bool {
 }
 
 /// Names a playlist a "Group by" folder works out, by the uids of the folder and of the tags picked
-/// for it: `<folder>.<tag>.<tag>~`. A renamed tag is a new one, which the kept keys follow
-/// (`store::repoint_tag`).
+/// for it: `<folder>.<tag>.<tag>~`. A renamed tag keeps its uid, so the key holds; a tag merged
+/// into another has that one's, which the kept keys follow (`store::repoint_tag`).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(try_from = "String", into = "String")]
 pub struct ComputedKey {

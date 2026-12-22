@@ -35,7 +35,9 @@ import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useSetExportName, useTracks } from "#/lib/queries.ts";
 import { computedNameParts, nameText, namingIcons } from "#/lib/smart-name.ts";
+import { sameRules } from "#/lib/smart-rules.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
+import { useSavedDraft } from "#/lib/use-saved-draft.ts";
 import { refreshSmart, useNameTemplates, useSmartPreview } from "#/lib/use-smart.ts";
 import { shareableSmart, useSaveAsEntry } from "#/lib/use-smart-playlist-menu.tsx";
 import { cn } from "#/lib/utils.ts";
@@ -132,7 +134,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 	const jellyfinMenu = useJellyfinMenu({ kind: "smart", id: playlist.id });
 	const exportName = useSetExportName("smart_playlist", playlist.id);
 	// The rules being edited, which the name follows before they are saved.
-	const [editedRules, setEditedRules] = useState(playlist.rules);
+	const [editedRules, setEditedRules] = useSavedDraft(playlist.rules, sameRules);
 	const templates = useNameTemplates().data ?? [];
 	const liveName = useLiveName(playlist, editedRules, templates);
 

@@ -297,7 +297,7 @@ fn holder_of(conn: &Connection, kind: Kind, name: &str, uid: &str) -> Result<Opt
         .optional()?)
 }
 
-/// Whether an incoming shared tag simply takes over `holder`: a local tag with no songs of its
+/// Whether an incoming or renamed shared tag simply takes over `holder`: a local tag with no songs of its
 /// own and no local tags below it, such as a parent level recreated on this device before the
 /// shared one arrived. Nothing private is in it, so there is nothing to ask about.
 fn adopts(conn: &Connection, kind: Kind, holder: &Row) -> Result<bool, Error> {
@@ -394,25 +394,28 @@ pub fn materialize_item(
         }
         return Ok(());
     };
-    let holder = holder_of(conn, kind, &name, uid)?;
-    if existing.is_none()
-        && let Some(h) = holder.as_ref()
+    let mut holder = holder_of(conn, kind, &name, uid)?;
+    if let Some(h) = holder.as_ref()
         && adopts(conn, kind, h)?
     {
-        conn.execute(
-            &format!(
-                "UPDATE {} SET uid = ?1, scope = 'shared' WHERE id = ?2",
-                kind.table
-            ),
-            params![uid, h.id],
-        )?;
         super::entities::repoint_rules(conn, &h.uid, uid)?;
         conn.execute(
             "DELETE FROM clashes WHERE kind = ?1 AND (held = ?2 OR keeps = ?2)",
             params![kind.label(), h.uid],
         )?;
-        rematerialize_members(conn, kind, uid, touched)?;
-        return Ok(());
+        if existing.is_none() {
+            conn.execute(
+                &format!(
+                    "UPDATE {} SET uid = ?1, scope = 'shared' WHERE id = ?2",
+                    kind.table
+                ),
+                params![uid, h.id],
+            )?;
+            rematerialize_members(conn, kind, uid, touched)?;
+            return Ok(());
+        }
+        remove_row(conn, kind, h)?;
+        holder = None;
     }
     // Between two shared items the lower uid keeps the name, so every device lists the same one
     // as held.

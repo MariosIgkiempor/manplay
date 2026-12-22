@@ -75,9 +75,9 @@ Differences from the plan above:
 - **`_merge`** works like a tombstone for the source and redirects: replay follows merge chains
   for memberships (a late edit of the merged uid lands on the target; the newest register of the
   target and its sources wins) and for the `tag` uids inside smart playlist rules (`entities::
-  materialize_smart_rules`, `repoint_rules`), on every device. Renaming or merging a tag
-  (`migrate_tags`) now writes `_merge` old to new instead of `_delete`, which closes step 3's gap
-  (`?<uid>` in the rules of a device that had not heard of a rename). A plain delete still leaves
+  materialize_smart_rules`, `repoint_rules`), on every device. Merging a tag by renaming it
+  onto another's name (`migrate_tags`) writes `_merge` old to new instead of `_delete`, which closes step 3's gap
+  (`?<uid>` in the rules of a device that had not heard of it). A plain delete still leaves
   `?<uid>` in other devices' rules. `op_state` got a small partial index for `_merge`.
 - **Rename** is by uid and for one side of the clash: a local item is renamed here; a shared one
   gets a `name` op (everyone gets it). Tags carry the levels below them *of the same side*

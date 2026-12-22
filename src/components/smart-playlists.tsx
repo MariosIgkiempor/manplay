@@ -31,6 +31,7 @@ import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useAutosave } from "#/lib/unsaved.tsx";
 import { useDebounced } from "#/lib/use-debounced.ts";
 import { useLibraryTags } from "#/lib/use-library-tags.ts";
+import { useSavedDraft } from "#/lib/use-saved-draft.ts";
 import { showSavedSmart, useSmartPreview } from "#/lib/use-smart.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -180,7 +181,7 @@ export function SmartRulesEditor({
 	onRulesChange?: (rules: SmartRules) => void;
 }) {
 	const queryClient = useQueryClient();
-	const [rules, setEdited] = useState(playlist.rules);
+	const [rules, setEdited] = useSavedDraft(playlist.rules, sameRules);
 	const setRules = (next: SmartRules) => {
 		setEdited(next);
 		onRulesChange?.(next);

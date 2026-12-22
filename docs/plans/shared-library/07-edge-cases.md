@@ -26,7 +26,7 @@ Estimate: 1 day. Some of these land earlier, inside the step they touch; the res
 | Case | Handling |
 |---|---|
 | Delete vs edit at the same time | Delete wins; Recently deleted can restore (step 6). |
-| Rename a parent tag while someone adds a child | Tags are paths (`Genre/House`). The child keeps the old parent path; `restore_tag_parents` recreates the parent. Shows as a separate tag to tidy up, not lost. |
+| Rename a parent tag while someone adds a child | Tags are paths (`Genre/House`). The child keeps the old parent path; the levels above it are only names until the next rename, merge or delete here makes them private tags (`restore_tag_parents`). Shows as a separate tag to tidy up, not lost. |
 | Smart playlist rules by name | Store tag uids (step 3). |
 | `export_selections` stores integer ids | Switch to uids, or USB/rekordbox selections break when ids differ across devices. |
 | Same file's tags edited on two devices | File-level three-way merge (step 0). |
@@ -59,7 +59,7 @@ race), tests in `libsync/tests/edge.rs`.
 | Two shared libraries | One per device (step 5) | `a_device_in_one_library_cannot_join_another` |
 | Two devices writing `library.json` | After writing it (start, carry-over) the device reads it again and goes by what is there (last write stands) | `two_devices_starting_a_library_at_once_...` |
 | Delete vs edit | `_delete` wins; Restore (step 6) | `delete_beats_concurrent_and_later_edits` |
-| Rename parent while a child is added | The child is a tag of its own; the parent comes back at the next start (`restore_tag_parents`) | `a_child_added_under_a_renamed_parent_...` |
+| Rename parent while a child is added | The child is a tag of its own, with the old path, beside the renamed parent; the old levels above it come back here as private tags at the next rename, merge or delete (`restore_tag_parents`) | `a_child_added_under_a_renamed_parent_...`, `a_tag_added_below_the_old_name_meanwhile_...` |
 | Smart rules by tag uid | step 3; a tag deleted elsewhere is now dropped from the rules on every device (`entities::drop_dead_tag`, `materialize_smart_rules`; locally `db::drop_smart_rule_tag`) | `a_tag_deleted_elsewhere_leaves_no_unknown_tag_...` |
 | `export_selections` | Playlists and smart playlists stored as uids; the API still gives row ids (`db::ids_from_stored`). Old integer ids are converted at open (`migrate_selection_uids`) | `export_selections_keep_playlists_by_uid_...` |
 | Same file edited on two devices | Three-way merge (step 0) | step 0 tests |

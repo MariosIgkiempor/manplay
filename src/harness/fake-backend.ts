@@ -948,8 +948,9 @@ function untagTrack(state: State, name: string, trackId: number): void {
 }
 
 /**
- * Renames each tag in `from`, with its subtags, to `to` (merging into a tag already there), or
- * deletes them when `to` is null, on the songs and in the tag list.
+ * Renames each tag in `from`, with its subtags, to `to`, or deletes them when `to` is null, on the
+ * songs, in the tag list and in what smart playlists and folders ask for. A renamed tag stays the
+ * same tag, with its id and icon; a name another tag has merges it into that one.
  */
 function migrateTags(state: State, from: readonly string[], to: string | null): void {
 	const moved = (tag: string): string | null => {
@@ -959,18 +960,39 @@ function migrateTags(state: State, from: readonly string[], to: string | null): 
 		}
 		return to === null ? null : to + tag.slice(old.length);
 	};
+	const allMoved = (tags: readonly string[]) => [
+		...new Set(tags.map(moved).filter((tag) => tag !== null)),
+	];
 	for (const track of state.tracks) {
-		const renamed = track.tags.map(moved).filter((tag) => tag !== null);
-		track.tags = [...new Set(renamed)];
+		track.tags = allMoved(track.tags);
 	}
-	const kept = new Map<string, Tag>();
-	for (const tag of state.tags) {
+	const staying = new Set(
+		state.tags.filter((tag) => moved(tag.name) === tag.name).map((tag) => tag.name.toLowerCase()),
+	);
+	state.tags = state.tags.flatMap((tag) => {
 		const name = moved(tag.name);
-		if (name !== null && !kept.has(name.toLowerCase())) {
-			kept.set(name.toLowerCase(), { ...tag, name });
+		if (name === tag.name) {
+			return [tag];
 		}
-	}
-	state.tags = [...kept.values()];
+		if (name === null || staying.has(name.toLowerCase())) {
+			return [];
+		}
+		staying.add(name.toLowerCase());
+		return [{ ...tag, name }];
+	});
+	state.smart = state.smart.map((smart) => {
+		const rows = smart.rules.rows.map((row) =>
+			row.kind === "tags"
+				? { ...row, tags: allMoved(row.tags), tagOnly: allMoved(row.tagOnly) }
+				: row,
+		);
+		return withMadeName(state, { ...smart, rules: { ...smart.rules, rows } });
+	});
+	state.smartFolders.folders = state.smartFolders.folders.map((folder) =>
+		folder.kind.kind === "grouped"
+			? { ...folder, kind: { ...folder.kind, by: allMoved(folder.kind.by) } }
+			: folder,
+	);
 	recountTags(state);
 }
 

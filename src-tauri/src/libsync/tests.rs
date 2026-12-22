@@ -1631,6 +1631,13 @@ fn local_device(songs: usize) -> Mutex<Connection> {
     d
 }
 
+/// Syncs two devices of [`device`] until each has the other's edits.
+async fn run_both_shared(a: &Mutex<Connection>, b: &Mutex<Connection>, store: &Memory) {
+    for db in [a, b, a, b] {
+        assert!(run(db, store).await.error.is_none());
+    }
+}
+
 fn row_id(db: &Mutex<Connection>, table: &str, name: &str) -> i64 {
     db.lock()
         .expect("lock")
@@ -3187,6 +3194,7 @@ mod settings;
 mod smart_folders;
 mod song_tags;
 mod streamed;
+mod tag_renames;
 
 #[test]
 fn real_audio_prints_name_waveform_files() {
