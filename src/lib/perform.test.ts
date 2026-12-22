@@ -14,6 +14,7 @@ import {
 	deckCues,
 	deckForLoad,
 	deckTimeAt,
+	heardSong,
 	OUTPUT_KEY,
 	startsThePlayer,
 	storedOutput,
@@ -93,6 +94,23 @@ describe("audibleOnMaster and canLoad", () => {
 		[1, true],
 	])("deck two with the crossfader at %s", (crossfader, heard) => {
 		expect(audibleOnMaster(mix({ two: PLAYING, crossfader }), "two")).toBe(heard);
+	});
+});
+
+describe("heardSong", () => {
+	it.each<[name: string, state: PerformState, song: number | null]>([
+		["nothing playing", mix(), null],
+		["deck one on the master", mix({ one: PLAYING }), 1],
+		["deck two on the master", mix({ two: PLAYING }), 2],
+		["both on the master: the first", mix({ one: PLAYING, two: PLAYING }), 1],
+		[
+			"deck one faded out, deck two on the master",
+			mix({ one: { ...PLAYING, fader: at(0) }, two: PLAYING }),
+			2,
+		],
+		["only a deck playing unheard", mix({ two: { ...PLAYING, fader: at(0) } }), 2],
+	])("%s", (_name, state, song) => {
+		expect(heardSong(state)).toBe(song);
 	});
 });
 

@@ -29,7 +29,7 @@ const present = (value: string | null): string[] =>
 	value === null || value.trim() === "" ? [] : [value];
 
 /** The first four digits of the year tag (`2019-05-01` is 2019); null without them. */
-function yearOf(track: Track): number | null {
+export function yearOf(track: Track): number | null {
 	const digits = /^\d{4}/.exec(fieldOf(track, "year").trim());
 	return digits ? Number(digits[0]) : null;
 }

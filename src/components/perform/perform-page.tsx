@@ -4,9 +4,10 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { ErrorState, Page } from "#/components/page.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
 import { type Landed, PerformBrowser } from "#/components/perform/browser.tsx";
-import { Deck } from "#/components/perform/deck.tsx";
-import { Mixer } from "#/components/perform/mixer.tsx";
+import { Deck, StackedWave } from "#/components/perform/deck.tsx";
+import { Mixer, SlimMixer } from "#/components/perform/mixer.tsx";
 import { OutputPicker } from "#/components/perform/output-picker.tsx";
+import { ViewSettings } from "#/components/perform/view-settings.tsx";
 import { Screen } from "#/components/screen.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
 import { usePlayer } from "#/context/player-context.ts";
@@ -28,6 +29,7 @@ import {
 	canLoad,
 	deckForLoad,
 	deckNumber,
+	heardSong,
 	LOAD_LOCK_KEY,
 	startPerforming,
 	startsThePlayer,
@@ -39,6 +41,8 @@ import {
 	PerformFeedContext,
 	usePerformValue,
 } from "#/lib/perform-feed.ts";
+import { usePerformView } from "#/lib/perform-view.ts";
+import { useTracks } from "#/lib/queries.ts";
 import { type Sort, sortTracks } from "#/lib/track-fields.ts";
 import {
 	setBrowsingLists,
@@ -156,6 +160,7 @@ interface LoadRequest {
 function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; open: ListKey }) {
 	const { send, failure } = useSend();
 	const [lock, setLock] = useStoredFlag(LOAD_LOCK_KEY, true);
+	const [view, setView] = usePerformView();
 	const deckOne = useRef<HTMLElement>(null);
 	const deckTwo = useRef<HTMLElement>(null);
 	const sections = { one: deckOne, two: deckTwo };
@@ -200,6 +205,13 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 		(s) => s.tracks,
 		[null, null] as const,
 		(a, b) => a[0] === b[0] && a[1] === b[1],
+	);
+	const liveSong = usePerformValue(heardSong, null);
+	// The song the list's matching goes by.
+	const library = useTracks().data;
+	const playing = useMemo(
+		() => library?.find((track) => track.id === liveSong) ?? null,
+		[library, liveSong],
 	);
 
 	// The controller's browse knob and LOAD buttons. A turn steps from the last turn's place even
@@ -252,23 +264,57 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 					}
 					title={shown && shown.kind !== "library" ? shown.name : "Perform"}
 					meta={<HardwareStatus failure={failure} />}
-					badge={<LoadLock on={lock} onChange={setLock} />}
+					badge={
+						<span className="flex items-center gap-3">
+							<ViewSettings view={view} onChange={setView} />
+							<LoadLock on={lock} onChange={setLock} />
+						</span>
+					}
 				/>
 			}
 			className="flex flex-col overflow-hidden"
 		>
-			<div
-				aria-busy={!ready || undefined}
-				className="flex shrink-0 border-hairline border-b bg-well"
-			>
-				<div className="min-w-0 flex-1">
-					<Deck deck="one" error={loadError(loads.one)} send={send} sectionRef={deckOne} />
-				</div>
-				<div className="border-hairline border-x">
-					<Mixer send={send} />
-				</div>
-				<div className="min-w-0 flex-1">
-					<Deck deck="two" error={loadError(loads.two)} send={send} sectionRef={deckTwo} />
+			{/* On a short window the decks scroll under the header, so the song list keeps its rows. */}
+			<div className="flex min-h-0 shrink flex-col overflow-y-auto">
+				{view.layout === "stacked" && (
+					<div className="flex h-40 shrink-0 flex-col [@media(max-height:700px)]:h-24 divide-y divide-hairline border-hairline border-b bg-background/60">
+						<StackedWave deck="one" view={view} />
+						<StackedWave deck="two" view={view} />
+					</div>
+				)}
+				<div
+					aria-busy={!ready || undefined}
+					className="flex shrink-0 border-hairline border-b bg-well"
+				>
+					<div className="min-w-0 flex-1">
+						<Deck
+							deck="one"
+							error={loadError(loads.one)}
+							send={send}
+							sectionRef={deckOne}
+							view={view}
+						/>
+					</div>
+					{view.controls === "full" && (
+						<div className="border-hairline border-x">
+							<Mixer send={send} />
+						</div>
+					)}
+					{view.controls === "slim" && (
+						<div className="border-hairline border-x">
+							<SlimMixer send={send} />
+						</div>
+					)}
+					{view.controls === "none" && <div className="border-hairline border-l" />}
+					<div className="min-w-0 flex-1">
+						<Deck
+							deck="two"
+							error={loadError(loads.two)}
+							send={send}
+							sectionRef={deckTwo}
+							view={view}
+						/>
+					</div>
 				</div>
 			</div>
 			<PerformBrowser
@@ -289,7 +335,9 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 					move((was) => (was.song === 0 ? was : { ...was, song: 0 }));
 				}}
 				listRef={listRef}
-				className="flex-1"
+				view={view}
+				playing={playing}
+				className="min-h-32 flex-1"
 			/>
 		</Screen>
 	);
