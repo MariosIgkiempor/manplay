@@ -156,7 +156,8 @@ function AlbumLink({ artist, album }: { artist: string; album: string }) {
 
 /**
  * Who the song is by and what it is on, small and quiet under its title. With `links` each name
- * opens its artist or album, for a pointer; a finger's tap goes to the row instead.
+ * opens its artist or album, for a pointer; a finger's tap goes to the row instead, and so does any
+ * press on the row the tutorial says to press.
  */
 function SongCredit({ links = false, className }: { links?: boolean; className?: string }) {
 	const { artist, album, trackId } = useSong();
@@ -169,7 +170,7 @@ function SongCredit({ links = false, className }: { links?: boolean; className?:
 	return (
 		<span
 			className={cn(
-				"flex min-w-0 items-center gap-2 text-muted-foreground text-xs pointer-coarse:[&_button]:pointer-events-none",
+				"flex min-w-0 items-center gap-2 text-muted-foreground text-xs pointer-coarse:[&_button]:pointer-events-none in-data-tour-lit:[&_button]:pointer-events-none",
 				className,
 			)}
 		>

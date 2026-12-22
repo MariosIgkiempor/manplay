@@ -1,6 +1,7 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
 import type { CSSProperties, ReactNode } from "react";
 import { OptionRow } from "#/components/option-row.tsx";
+import type { TourTarget } from "#/lib/tutorial-script.ts";
 import { type RecordTone, TONE_COLOR } from "#/lib/vinyl.ts";
 
 interface PhoneRowProps {
@@ -40,10 +41,15 @@ export function PhoneLink({
 	label,
 	trailing,
 	tone,
+	tour,
 	...link
-}: PhoneRowProps & Pick<LinkProps, "to" | "search">) {
+}: PhoneRowProps &
+	Pick<LinkProps, "to" | "search"> & {
+		/** The tutorial's name for this row, to light it up. */
+		tour?: TourTarget;
+	}) {
 	return (
-		<OptionRow render={<Link {...link} />} className="py-2">
+		<OptionRow render={<Link {...link} />} data-tour={tour} className="py-2">
 			<RowContent icon={icon} label={label} trailing={trailing} tone={tone} />
 		</OptionRow>
 	);

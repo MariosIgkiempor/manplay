@@ -69,9 +69,14 @@ bun run harness walk-tutorial perform     # one chapter, on the library the earl
 bun run harness walk-tutorial --shots     # and a screenshot of each step, in shots/tutorial/
 ```
 
+It walks the tutorial of the device the harness runs as: a computer's with a pointer and keys, and
+with `start --platform iphone` the phone's by touch, where every lit control and every button on the
+card must also take a finger (44 px). Run both after a change to the steps, the card or the ring.
+Screenshots go to `shots/tutorial/computer/` and `shots/tutorial/phone/`.
+
 It does each step's gesture and fails at the first that stalls, saying what is lit and where the
 card is. Run it after moving or renaming a control the tutorial lights (`tourTarget`). A step that
-ends on a state needs a line in `STEP_ACTIONS` (`src/harness/tutorial-walk.ts`); a test says when
+ends on a state needs a line in `COMPUTER_ACTIONS` or `PHONE_ACTIONS` (`src/harness/tutorial-walk.ts`); a test says when
 one is missing.
 
 ### Platforms and sizes
@@ -229,8 +234,8 @@ answers `connected`, `none`, `refused` or `unsupported`. Its messages are read b
 to `src/harness/ddj-cases.json`, which the TypeScript test writes
 (`UPDATE_DDJ_CASES=1 bun x vitest run src/harness/ddj-midi.test.ts`, then
 `bun x biome format --write src/harness/ddj-cases.json`) and the Rust tests read. The website's
-Perform demo calls `controller()` from its "Connect a controller" button, and
-`window.__harness.playSet()` to open with two songs playing.
+page calls `controller()` on the demo's computer from its "Connect a controller" button, which it
+shows while the tutorial's Mix it chapter runs.
 
 
 In the `full` library, every sixth song (ids 5, 11, …) is streamed, so loading one fails with the
@@ -257,6 +262,33 @@ bun run build:demo                 # into ../manplay-web/public/demo
 bun run build:demo path/to/out     # anywhere else
 ```
 
-It is served under `/demo/`, so the build uses that base. The website's page drives it from
-outside by pushing a history entry and sending `popstate`, as the app's own links do. Rebuild it
-after a UI change worth showing, and commit the result in manplay-web.
+It is served under `/demo/`, so the build uses that base. Rebuild it after a UI change worth
+showing, and commit the result in manplay-web.
+
+The website's page shows it twice, side by side: a computer and an iPhone, told apart by the names
+of their frames (`demo-frames.ts`: `dubpl8-computer`, `dubpl8-iphone`). In a window of its own,
+`/demo/` is the computer and `/demo/?device=iphone` the phone, each with a library of its own. A
+narrow page lays out the phone's frame alone: the computer's never loads, and the phone, which looks
+for it with `standsBeside`, makes its own library. The page loads the phone again when it is widened
+or narrowed past that.
+
+- **Messages** (`demo-protocol.ts`, `demo-bridge.ts`): a frame and the page talk with
+  `postMessage`, read by zod on the app's side. A frame reports that it is ready, where the visitor
+  goes, the tutorial chapter it is in, the computer's title, and the colours at the phone's top and
+  foot. The page asks a frame to follow the other one or to start a chapter as **Start** on Getting
+  started does, and tells it the chapter the other one is in. The app itself does not carry the bridge: only the `demo` build loads it.
+- **Following** (`demo-following.ts`): a link pressed on one device opens the same page on the
+  other. `pageOn` says which page that is, or none: the phone has no Files page, the computer none
+  for the phone's Playlists tab, and the other device then stays where it is. A page opened by
+  following is not reported, so the two never chase each other.
+- **Chapters** (`follow` in the same file): a chapter started on one device starts on the other when
+  it has it, and leaving it leaves both; one the other does not have leaves it alone. While a
+  chapter runs on either, no page is followed, since each tutorial moves its own device. Which
+  chapters are done is shared.
+- **The phone under a mouse** (`demo-finger.ts`): the app is told it is on a touch screen, and the
+  mouse's button is a finger, so a click plays a song and holding it opens its menu.
+- **One library** (`shared-library.ts`): the computer's frame owns the fake backend and the phone's
+  asks it. A command about the phone itself is answered in its own frame and listed in
+  `ANSWERED_BY_THE_PHONE`; add a new one there. When a chapter starts or is left, the computer
+  loads again with another library: the phone's questions wait for it, then the phone starts again
+  on its first page. There is one made-up drive: what either exports is on it.

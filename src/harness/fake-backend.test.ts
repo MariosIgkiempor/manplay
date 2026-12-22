@@ -18,7 +18,14 @@ import { parseChord } from "#/lib/shortcuts.ts";
 import { smartRows } from "#/lib/smart-rows.ts";
 import { keepTagKeys, NO_TAG_KEYS, setTagKey, tagOnKey } from "#/lib/tag-keys.ts";
 import type { ChapterId } from "#/lib/tutorial.ts";
-import { createFakeBackend, type FakeBackend, SCENARIOS, type Scenario } from "./fake-backend.ts";
+import {
+	createFakeBackend,
+	DRIVE_ON_THE_PHONE,
+	type FakeBackend,
+	PHONE_STARTS_CHAPTER,
+	SCENARIOS,
+	type Scenario,
+} from "./fake-backend.ts";
 import { DOWNLOADS_FOLDER, NAS_TARGET_ID, R2_TARGET_ID, USB_MOUNT } from "./fake-places.ts";
 
 /** The fake backend only helps while the app accepts what it answers: every answer below goes
@@ -328,6 +335,62 @@ describe("the tutorial's library, by the chapter it starts at", () => {
 		expect(tutorial.run("get_library_root", {}).result !== null).toBe(chosen);
 		expect(tracks.length > 0).toBe(imported);
 		expect(tracks.length > 0 && tracks.every((track) => track.analyzed)).toBe(analysed);
+	});
+});
+
+describe("the tutorial's library on an iPhone", () => {
+	const phoneAt = (start: ChapterId) => createFakeBackend("tutorial", start, "iphone");
+	const songsOf = (phone: FakeBackend) =>
+		phone.run("list_tracks", {}).result as { fileState: string; analyzed: boolean }[];
+	const removedOf = (from: FakeBackend) =>
+		from.run("list_removed_songs", {}).result as { here: boolean }[];
+
+	it.each<ChapterId>([
+		"listen",
+		"organise",
+		"quickTag",
+		"share",
+		"export",
+	])("streams a finished library at %s, with no folder", (start) => {
+		const phone = phoneAt(start);
+		expect(phone.run("get_library_root", {}).result).toBeNull();
+		expect(songsOf(phone).length).toBeGreaterThan(5);
+		expect(songsOf(phone).every((song) => song.fileState === "streamed" && song.analyzed)).toBe(
+			true,
+		);
+	});
+
+	it.each<[ChapterId, number]>([
+		["listen", 0],
+		["organise", 0],
+		["share", 1],
+	])("at %s, songs the computer deleted: %i", (start, deleted) => {
+		const removed = removedOf(phoneAt(start));
+		expect(removed.map((song) => song.here)).toEqual(new Array(deleted).fill(false));
+	});
+
+	it("brings the song to restore to the computer beside it, as one deleted there", () => {
+		const computer = createFakeBackend("tutorial", "share", "computer");
+		expect(removedOf(computer)).toEqual([]);
+		computer.run(PHONE_STARTS_CHAPTER, { chapter: "share" });
+		expect(removedOf(computer).map((song) => song.here)).toEqual([true]);
+	});
+
+	it("shows the phone what is on the drive it shares with the computer", () => {
+		const computer = createFakeBackend("tutorial", "export", "computer");
+		const hasLibrary = () =>
+			(computer.run(DRIVE_ON_THE_PHONE, {}).result as { hasLibrary: boolean }).hasLibrary;
+		computer.run("usb_eject", { mount: USB_MOUNT });
+		expect(hasLibrary()).toBe(false);
+		computer.run("export_to_usb", { mount: USB_MOUNT, selection: DEFAULT_SELECTION });
+		expect(hasLibrary()).toBe(true);
+	});
+
+	it("changes no library but the tutorial's", () => {
+		const computer = createFakeBackend("full");
+		const before = computer.fingerprint();
+		computer.run(PHONE_STARTS_CHAPTER, { chapter: "quickTag" });
+		expect(computer.fingerprint()).toBe(before);
 	});
 });
 

@@ -1,19 +1,20 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Check, Play, RotateCcw } from "lucide-react";
+import { Check, EyeOff, Play, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ComputerOnly } from "#/components/computer-only.tsx";
+import { NotOnThisDevice } from "#/components/computer-only.tsx";
+import { HeaderMenu } from "#/components/header-menu.tsx";
 import { Page } from "#/components/page.tsx";
 import { RestoreOffer } from "#/components/restore.tsx";
 import { Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { landTick } from "#/lib/celebrate-motion.ts";
+import { askConfirm } from "#/lib/confirm.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import {
-	CHAPTER_IDS,
-	CHAPTERS,
 	type Chapter,
 	type ChapterId,
+	countDone,
 	markDoneChaptersSeen,
 	newlyDone,
 	readTutorialProgress,
@@ -22,17 +23,20 @@ import {
 	useTutorialProgress,
 } from "#/lib/tutorial.ts";
 import { enterTutorialSandbox } from "#/lib/tutorial-sandbox.ts";
-import { chapterIsBuilt } from "#/lib/tutorial-script.ts";
 import { crossingReady, whenUncovered } from "#/lib/tutorial-transition.ts";
+import { chapterIsBuilt, type Tutorial } from "#/lib/tutorials.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
+import { useTutorial } from "#/lib/use-tutorial.ts";
 import { cn } from "#/lib/utils.ts";
 
 export const Route = createFileRoute("/getting-started")({ component: GettingStartedRoute });
 
 function GettingStartedRoute() {
-	return (
-		<ComputerOnly work="tutorial">
-			<GettingStartedPage />
-		</ComputerOnly>
+	const tutorial = useTutorial();
+	return tutorial === null ? (
+		<NotOnThisDevice work="tutorial" />
+	) : (
+		<GettingStartedPage tutorial={tutorial} />
 	);
 }
 
@@ -40,9 +44,9 @@ function GettingStartedRoute() {
  * The chapters finished since the index was last open, still shown unfinished until the cover
  * over the window has lifted; then each turns complete in turn, the next as the last one lands.
  */
-function useLandingChapters() {
+function useLandingChapters(chapters: readonly Chapter[]) {
 	const [queue, setQueue] = useState<{ waiting: ChapterId[]; landing: ChapterId | null }>(() => ({
-		waiting: newlyDone(readTutorialProgress()),
+		waiting: newlyDone(readTutorialProgress(), chapters),
 		landing: null,
 	}));
 	const [uncovered, setUncovered] = useState(false);
@@ -70,52 +74,39 @@ function useLandingChapters() {
  * finished since the index was last open tick in as it opens. Each chapter runs on a made-up
  * library, so starting one leaves the user's own untouched.
  */
-function GettingStartedPage() {
+function GettingStartedPage({ tutorial }: { tutorial: Tutorial }) {
+	const { device, chapters, steps } = tutorial;
 	const navigate = useNavigate();
 	const progress = useTutorialProgress();
-	const { waiting, landing, landed } = useLandingChapters();
-	const resume = CHAPTER_IDS.find((id) => chapterIsBuilt(id) && !progress.done.includes(id));
-	const resumeTitle = CHAPTERS.find((c) => c.id === resume)?.title;
+	const { waiting, landing, landed } = useLandingChapters(chapters);
+	const resume = chapters.find(
+		({ id }) => chapterIsBuilt(id, steps) && !progress.done.includes(id),
+	);
+	const doneCount = countDone(progress, chapters);
 	return (
 		<Page
 			title="Getting started"
-			meta={<span>{`${progress.done.length} of ${CHAPTER_IDS.length} chapters done`}</span>}
+			meta={<span>{`${doneCount} of ${chapters.length} chapters done`}</span>}
 			actions={
 				<>
-					{progress.done.length > 0 && (
-						<ConfirmButton
-							variant="ghost"
-							confirmLabel="Reset progress"
-							consequence={`All ${CHAPTER_IDS.length} chapters start unfinished again.`}
-							onConfirm={resetTutorialProgress}
-						>
-							<RotateCcw />
-							Reset progress
-						</ConfirmButton>
-					)}
-					<Button
-						variant="ghost"
-						onClick={() => {
-							setTutorialDismissed(true);
-							void navigate({ to: "/" });
-						}}
-					>
-						Hide
-					</Button>
+					<IndexActions chapterCount={chapters.length} anyDone={doneCount > 0} />
 					{resume !== undefined && (
-						<Button onClick={() => enterTutorialSandbox(resume)}>
+						<Button onClick={() => enterTutorialSandbox(resume.id)}>
 							<Play />
-							{progress.done.length === 0 ? "Start" : `Continue: ${resumeTitle}`}
+							{doneCount === 0 ? "Start" : "Continue"}
+							{doneCount > 0 && <span className="-ml-1 max-sm:hidden">: {resume.title}</span>}
 						</Button>
 					)}
 				</>
 			}
 		>
-			<RestoreOffer
-				onRestore={() => void navigate({ to: "/backups/add", search: { restore: true } })}
-			/>
+			{device === "computer" && (
+				<RestoreOffer
+					onRestore={() => void navigate({ to: "/backups/add", search: { restore: true } })}
+				/>
+			)}
 			<Group title="Chapters" titleHidden>
-				{CHAPTERS.map((chapter, index) => (
+				{chapters.map((chapter, index) => (
 					<ChapterRow
 						key={chapter.id}
 						chapter={chapter}
@@ -123,10 +114,60 @@ function GettingStartedPage() {
 						done={progress.done.includes(chapter.id) && !waiting.includes(chapter.id)}
 						landing={landing === chapter.id}
 						landed={landed}
+						built={chapterIsBuilt(chapter.id, steps)}
 					/>
 				))}
 			</Group>
 		</Page>
+	);
+}
+
+/** Forgetting what is done, and hiding the tutorial: in a phone's bar, behind its `⋯`. */
+function IndexActions({ chapterCount, anyDone }: { chapterCount: number; anyDone: boolean }) {
+	const navigate = useNavigate();
+	const phone = usePhoneLayout();
+	const consequence = `All ${chapterCount} chapters start unfinished again.`;
+	const hide = () => {
+		setTutorialDismissed(true);
+		void navigate({ to: "/", state: { phoneOwnTab: true } });
+	};
+	if (phone) {
+		const reset = async () => {
+			const question = { title: "Reset progress?", lines: [consequence], confirmLabel: "Reset" };
+			if (await askConfirm(question)) {
+				resetTutorialProgress();
+			}
+		};
+		return (
+			<HeaderMenu
+				entries={[
+					anyDone && {
+						label: "Reset progress",
+						icon: <RotateCcw />,
+						onSelect: () => void reset(),
+					},
+					{ label: "Hide Getting started", icon: <EyeOff />, onSelect: hide, alone: "Hide" },
+				]}
+			/>
+		);
+	}
+	return (
+		<>
+			{anyDone && (
+				<ConfirmButton
+					variant="ghost"
+					confirmLabel="Reset progress"
+					consequence={consequence}
+					onConfirm={resetTutorialProgress}
+				>
+					<RotateCcw />
+					Reset progress
+				</ConfirmButton>
+			)}
+			<Button variant="ghost" onClick={hide}>
+				Hide
+			</Button>
+		</>
 	);
 }
 
@@ -136,6 +177,7 @@ function ChapterRow({
 	done,
 	landing,
 	landed,
+	built,
 }: {
 	chapter: Chapter;
 	number: number;
@@ -143,6 +185,8 @@ function ChapterRow({
 	/** Just turned complete: its tick lands, then `landed` lets the next one go. */
 	landing: boolean;
 	landed: () => void;
+	/** Whether it has steps yet. */
+	built: boolean;
 }) {
 	const tick = useRef<HTMLSpanElement>(null);
 	const row = useRef<HTMLDivElement>(null);
@@ -152,7 +196,6 @@ function ChapterRow({
 			void landTick(tick.current, row.current).finally(landed);
 		}
 	}, [landing]);
-	const built = chapterIsBuilt(chapter.id);
 	return (
 		<div ref={row} className={cn(PAGE_SIDES, "flex min-h-14 items-center gap-3 py-2")}>
 			<span

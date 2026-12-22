@@ -87,6 +87,7 @@ function NameForm({ ask, open, onDone }: { ask: NameAsk; open: boolean; onDone: 
 					aria-invalid={error !== null || undefined}
 					placeholder={ask.placeholder ?? "Name"}
 					enterKeyHint="done"
+					data-tour={ask.tour}
 					autoCapitalize="sentences"
 					onChange={(e) => {
 						setName(e.target.value);

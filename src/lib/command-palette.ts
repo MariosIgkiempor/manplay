@@ -25,7 +25,6 @@ const FILE_PAGES: ReadonlySet<string> = new Set([
 	"page:/import",
 	"page:/backups",
 	"page:/rekordbox",
-	"page:/getting-started",
 	"action:rescan",
 	"action:add-backup",
 ]);

@@ -34,6 +34,7 @@ const GEAR_SOURCES: ReadonlySet<string> = new Set([
 	"lib/history.ts",
 	"lib/library-changes.ts",
 	"lib/library-history.ts",
+	"lib/tutorial-phone-script.ts",
 	"lib/tutorial-script.ts",
 	// The status bar and the jobs card follow an export to a drive, which they name.
 	"context/jobs-provider.tsx",

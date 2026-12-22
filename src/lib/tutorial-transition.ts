@@ -64,7 +64,7 @@ function takeCarried(): Crossing | null {
 let current: CrossingPhase | null = null;
 const listeners = new Set<() => void>();
 
-function read(): CrossingPhase {
+export function crossingNow(): CrossingPhase {
 	if (current === null) {
 		const carried = typeof window === "undefined" ? null : takeCarried();
 		current = carried === null ? { phase: "clear" } : { phase: "waiting", crossing: carried };
@@ -79,13 +79,13 @@ function set(next: CrossingPhase) {
 	}
 }
 
-function subscribe(listener: () => void) {
+export function onCrossingChange(listener: () => void): () => void {
 	listeners.add(listener);
-	return () => listeners.delete(listener);
+	return () => void listeners.delete(listener);
 }
 
 export function useCrossing(): CrossingPhase {
-	return useSyncExternalStore(subscribe, read, read);
+	return useSyncExternalStore(onCrossingChange, crossingNow, crossingNow);
 }
 
 /** Whether no cover is up: what lands on a page waits for this, so it is seen landing. */
@@ -111,7 +111,7 @@ export function crossWith(crossing: Crossing, reload: () => void) {
 
 /** The page the window opened on is ready to be seen: the cover lifts. */
 export function crossingReady() {
-	const now = read();
+	const now = crossingNow();
 	if (now.phase === "waiting") {
 		set({ phase: "lifting", crossing: now.crossing });
 	}
@@ -124,12 +124,12 @@ export function crossingLifted() {
 
 /** Runs `then` once no cover is up, now or when it has lifted. Returns a way to stop waiting. */
 export function whenUncovered(then: () => void): () => void {
-	if (read().phase === "clear") {
+	if (crossingNow().phase === "clear") {
 		then();
 		return () => undefined;
 	}
 	const listener = () => {
-		if (read().phase === "clear") {
+		if (crossingNow().phase === "clear") {
 			listeners.delete(listener);
 			then();
 		}

@@ -221,7 +221,9 @@ harness shows they need them.
 
 One flow: Tailscale or R2 → the folder → who is in the library there → Join. A phone never starts a
 library. If the folder has none, it says to share one from a computer first. Without Tailscale
-connected, it says so and links to the app.
+connected, it says so and links to the app. **Try it first** on its first page starts the phone's own
+tutorial, on a made-up library, before any library is joined (`docs/plans/app-tutorial.md`, "On an
+iPhone"); it is under More from then on.
 
 ### 6. Every edit reaches the shared library on its own
 

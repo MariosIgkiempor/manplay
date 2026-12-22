@@ -40,6 +40,7 @@ import {
 	withNext,
 	withoutUpcoming,
 } from "#/lib/queue.ts";
+import { crossingNow, onCrossingChange } from "#/lib/tutorial-transition.ts";
 import { useMediaSession } from "#/lib/use-media-session.ts";
 import { WebAudioEngine } from "#/lib/web-audio-engine.ts";
 
@@ -281,8 +282,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 		const stop = new AbortController();
 		const restoring = restoreQueue(engine, session, queryClient, stop.signal).catch(() => null);
 		setMade({ engine, session, settings, restoring });
+		// A phone's system player outlives the page, and the tutorial's app could not stop it.
+		const stopWatching = onCrossingChange(() => {
+			if (crossingNow().phase === "covering") {
+				engine.pause();
+			}
+		});
 		return () => {
 			stop.abort();
+			stopWatching();
 			engine.dispose();
 		};
 	}, [player, queryClient]);

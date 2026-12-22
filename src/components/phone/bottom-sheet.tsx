@@ -12,6 +12,7 @@ import { DRAG_SCROLL } from "#/lib/drag-drop.ts";
 import { PHONE_CONTROLS, ROWS } from "#/lib/page-layout.ts";
 import type { SheetEntry } from "#/lib/phone-menu.ts";
 import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
+import { TOUR_KEEP_CLEAR, type TourTarget } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -74,6 +75,7 @@ export function BottomSheet({
 				<div
 					{...{ [SCREEN_SCROLLER_ATTRIBUTE]: "" }}
 					{...DRAG_SCROLL}
+					{...TOUR_KEEP_CLEAR}
 					className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2.5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"
 				>
 					{children}
@@ -128,6 +130,7 @@ export function SheetRow({
 	checked,
 	destructive = false,
 	disabled = false,
+	tour,
 	onPress,
 	ref,
 }: {
@@ -140,12 +143,15 @@ export function SheetRow({
 	checked?: boolean | undefined;
 	destructive?: boolean | undefined;
 	disabled?: boolean | undefined;
+	/** The tutorial's name for this row, to light it up. */
+	tour?: TourTarget | undefined;
 	onPress: () => void;
 }) {
 	return (
 		<button
 			ref={ref}
 			type="button"
+			data-tour={tour}
 			aria-pressed={checked}
 			disabled={disabled}
 			onClick={onPress}
@@ -220,6 +226,7 @@ export function EntryRows({
 						checked={"checked" in entry ? entry.checked : undefined}
 						destructive={entry.destructive}
 						disabled={entry.disabled}
+						tour={"tour" in entry ? entry.tour : undefined}
 						onPress={() => {
 							onPicked();
 							entry.onSelect();

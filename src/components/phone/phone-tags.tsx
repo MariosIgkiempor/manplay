@@ -40,6 +40,7 @@ export function usePhoneTagMenu() {
 	const nameNew = (parent?: TagNode) =>
 		askName({
 			title: parent ? `New tag in ${parent.label}` : "New tag",
+			tour: "tag-name",
 			scoped: true,
 			parse: parseTagLeaf,
 			onName: (leaf, scope) => menu.create(leaf, scope, parent?.name),
@@ -74,7 +75,7 @@ export function PhoneTags() {
 		<Page
 			title="Tags"
 			actions={
-				<RoundButton label="New tag" onPress={() => menu.nameNew()}>
+				<RoundButton label="New tag" tour="tag-add" onPress={() => menu.nameNew()}>
 					<Plus />
 				</RoundButton>
 			}

@@ -22,6 +22,8 @@ const LOG_FILE = join(WORK_DIR, "daemon.log");
 const SHOTS_DIR = join(WORK_DIR, "shots");
 const SETTLE_MS = 2000;
 const ACTION_TIMEOUT_MS = 8000;
+/** Longer than a finger has to rest on something for its menu. */
+const HOLD_MS = 700;
 /** The first page is built from cold, which in a fresh checkout takes longer than any later step. */
 const FIRST_LOAD_TIMEOUT_MS = 60_000;
 const WINDOWS_USER_AGENT =
@@ -254,6 +256,31 @@ async function fingerDrag({ x, y, dx, dy, steps, ms }) {
 	return claimed;
 }
 
+/**
+ * One finger resting at x,y for `ms`, and lifting: what an iPhone tells the page of a hold. Runs in
+ * the page.
+ */
+async function fingerHold({ x, y, ms }) {
+	const target = document.elementFromPoint(x, y);
+	if (!target) {
+		throw new Error(`nothing at ${x},${y}`);
+	}
+	const finger = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y };
+	const dispatch = (type, buttons) =>
+		target.dispatchEvent(
+			new PointerEvent(type, {
+				...finger,
+				pointerId: 2,
+				pointerType: "touch",
+				isPrimary: true,
+				buttons,
+			}),
+		);
+	dispatch("pointerdown", 1);
+	await new Promise((done) => setTimeout(done, ms));
+	dispatch("pointerup", 0);
+}
+
 /** Where a swipe starts: the point `x,y`, or the middle of what the selector finds. */
 async function startPoint(find, from) {
 	const point = /^(-?[\d.]+),(-?[\d.]+)$/.exec(from);
@@ -276,26 +303,36 @@ async function loadWalk() {
 		logLevel: "error",
 		resolve: { tsconfigPaths: true },
 	});
-	const gaps = module.walkGaps();
+	const gaps = ["computer", "phone"].flatMap((device) => module.walkGaps(device));
 	if (gaps.length > 0) {
 		throw new Error(gaps.join("\n"));
 	}
 	return module;
 }
 
-/** Walks `chapter` on its own; without one, every chapter in a row and then each on its own. */
-async function walkTutorial(page, baseUrl, chapter, shots) {
+/**
+ * Walks `chapter` of the platform's tutorial on its own; without one, every chapter in a row and
+ * then each on its own.
+ */
+async function walkTutorial(page, baseUrl, platform, chapter, shots) {
 	const walk = await loadWalk();
+	const device = platform === "iphone" ? "phone" : "computer";
 	const onStep = async (step, part) => {
 		if (shots) {
-			const path = join(SHOTS_DIR, "tutorial", part, `${step.id}.png`);
+			const path = join(SHOTS_DIR, "tutorial", device, part, `${step.id}.png`);
 			mkdirSync(dirname(path), { recursive: true });
 			await page.screenshot({ path, animations: "disabled" });
 		}
 	};
+	const hold = async (control) => {
+		const { x, y, width, height } = await control.boundingBox();
+		const middle = { x: x + width / 2, y: y + height / 2 };
+		await page.evaluate(fingerHold, { ...middle, ms: HOLD_MS });
+	};
+	const driver = { page, baseUrl, hold, onStep };
 	return chapter === undefined
-		? await walk.walkEverything(page, baseUrl, onStep)
-		: await walk.walkAlone(page, baseUrl, chapter, onStep);
+		? await walk.walkEverything(device, driver)
+		: await walk.walkAlone(device, chapter, driver);
 }
 
 function actions(page, baseUrl, platform) {
@@ -467,7 +504,7 @@ function actions(page, baseUrl, platform) {
 			return `everything to press is ${FINGER} px or more`;
 		},
 		"walk-tutorial": ([chapter], flags) =>
-			walkTutorial(page, baseUrl, chapter, flags.shots === true),
+			walkTutorial(page, baseUrl, platform, chapter, flags.shots === true),
 		wait: async ([target]) => {
 			await (/^\d+$/.test(target) ? sleep(Number(target)) : find(target).waitFor());
 			return `waited for ${target}`;

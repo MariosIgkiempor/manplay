@@ -562,10 +562,19 @@ function createState(scenario: Scenario, tutorialStart: ChapterId, on: FakeDevic
 		ejectedDrives: new Set(),
 		readOnRequest: new Set(),
 		restoring: NOT_RESTORING,
-		...(tutorial ? tutorialState(tutorialStart) : { ...outsideTutorial(tracks), ...destinations }),
+		...(tutorial
+			? tutorialState(tutorialStart, on)
+			: { ...outsideTutorial(tracks), ...destinations }),
 		...afterRestore(scenario, on, destinations),
 	};
 }
+
+/** What a phone asks of the computer beside it as it starts a chapter of the tutorial. */
+export const PHONE_STARTS_CHAPTER = "tutorial_phone_starts_chapter";
+
+/** What the demo's phone asks the computer beside it for the drive it picked: there is one made-up
+ * drive, and what either of them exports is on it. */
+export const DRIVE_ON_THE_PHONE = "usb_drive_on_the_phone";
 
 const TUTORIAL_TAG_NAME = "Warm-up";
 
@@ -669,12 +678,44 @@ function sharedLibrary(done: boolean): { home: LibraryHome; library: SyncTarget[
 }
 
 /**
- * The tutorial's library as the chapters before `start` leave it: at the first, the songs wait
- * in Downloads and nothing else is going on; later, the folder is chosen, the songs imported, and
- * so on, so any chapter can be started on its own.
+ * What was done on a computer before a phone's first chapter: the library it streams has its songs
+ * tidied and analysed, and is shared.
  */
-function tutorialState(
+const DONE_BEFORE_THE_PHONE: ReadonlySet<ChapterId> = new Set([
+	"home",
+	"import",
+	"cleanUp",
+	"analyse",
+	"grid",
+	"backUp",
+	"share",
+]);
+
+/**
+ * The tutorial's library as the chapters before `start` leave it: at a computer's first, the songs
+ * wait in Downloads and nothing else is going on; later, the folder is chosen, the songs imported,
+ * and so on, so any chapter can be started on its own. A phone streams what a computer shared.
+ */
+function tutorialState(start: ChapterId, on: FakeDevice): Pick<State, TutorialPart> {
+	const state = computerTutorialState(start, on);
+	if (on === "computer") {
+		return state;
+	}
+	return {
+		...state,
+		root: null,
+		tracks: state.tracks.map((track) => ({ ...track, fileState: "streamed", kept: false })),
+		destinations: state.destinations.filter((target) => target.role !== "backup"),
+		backups: new Map(),
+		...(start === "share" ? withSongDeletedOnTheComputer(state, false) : {}),
+	};
+}
+
+type TutorialPart = keyof ReturnType<typeof computerTutorialState>;
+
+function computerTutorialState(
 	start: ChapterId,
+	on: FakeDevice,
 ): Pick<
 	State,
 	| "tutorial"
@@ -686,6 +727,7 @@ function tutorialState(
 	| "libraryChanges"
 	| "fileRemovals"
 	| "removedSongs"
+	| "removedTracks"
 	| "differingCues"
 	| "cleanTags"
 	| "covers"
@@ -705,7 +747,8 @@ function tutorialState(
 	| "syncRuns"
 > {
 	const finished = (chapter: ChapterId) =>
-		CHAPTER_IDS.indexOf(chapter) < CHAPTER_IDS.indexOf(start);
+		CHAPTER_IDS.indexOf(chapter) < CHAPTER_IDS.indexOf(start) ||
+		(on === "iphone" && DONE_BEFORE_THE_PHONE.has(chapter));
 	const arrived = buildTracks(1);
 	const untidy = firstSongListed(arrived);
 	const cleanTags = new Map(
@@ -767,7 +810,53 @@ function tutorialState(
 		libraryChanges: [],
 		fileRemovals: [],
 		removedSongs: [],
+		removedTracks: new Map(),
 		differingCues: [],
+	};
+}
+
+const DELETED_ON_THE_COMPUTER = "deleted-on-the-computer";
+
+/**
+ * `library` with a song its computer deleted yesterday waiting in Recently deleted, for the phone
+ * to bring back; as it is when that is there already. `here`: `library` is that computer's own.
+ */
+function withSongDeletedOnTheComputer(
+	{ tracks, removedSongs, removedTracks }: Pick<State, "tracks" | "removedSongs" | "removedTracks">,
+	here: boolean,
+): Pick<State, "removedSongs" | "removedTracks"> {
+	const [like] = tracks;
+	const brought = [...removedTracks.keys()].includes(DELETED_ON_THE_COMPUTER);
+	if (like === undefined || brought) {
+		return { removedSongs, removedTracks };
+	}
+	const day = 24 * 60 * 60;
+	const song = { title: "Second Wind", artist: "Overmono" };
+	const path = `${song.artist}/Singles/${song.title}.mp3`;
+	const track: Track = {
+		...like,
+		...song,
+		id: Math.max(...tracks.map(({ id }) => id)) + 1,
+		album: "",
+		path: `${LIBRARY_ROOT}/${path}`,
+		tags: [],
+	};
+	return {
+		removedTracks: new Map([...removedTracks, [DELETED_ON_THE_COMPUTER, track]]),
+		removedSongs: [
+			...removedSongs,
+			{
+				...song,
+				audioFp: DELETED_ON_THE_COMPUTER,
+				path,
+				by: "booth-macbook",
+				here,
+				onThisDevice: "nothing",
+				at: NOW - day,
+				deletion: DELETED_ON_THE_COMPUTER,
+				keptUntil: NOW + 29 * day,
+			},
+		],
 	};
 }
 
@@ -2496,6 +2585,7 @@ function exportCommands(state: State): Record<string, Command> {
 			}
 			return configured() && !state.ejectedDrives.has(USB_MOUNT) ? [driveWith(state.stick)] : [];
 		},
+		[DRIVE_ON_THE_PHONE]: () => driveWith(state.stick),
 		phone_pick_drive: () => {
 			state.drivePicked = true;
 			return driveWith(state.stick);
@@ -2898,12 +2988,12 @@ function pluginCommands(): Record<string, Command> {
 export interface FakeBackend {
 	/** The made-up performance engine and DDJ-400 behind `perform_…`. */
 	perform: PerformSimulator;
-	/** Puts two of the library's songs on the decks, playing mid-set; false when it has no two to play. */
-	playSet: () => boolean;
 	/** Answers one command; `handled` is false when nothing in the harness knows it. */
 	run: (command: string, args: Record<string, unknown>) => { handled: boolean; result: unknown };
 	/** Whether the harness has an answer for a command, without running it. */
 	knows: (command: string) => boolean;
+	/** Tells one state of the library from another; how a device views it is no part of that. */
+	fingerprint: () => string;
 	trackByPath: (path: string) => Track | undefined;
 	trackById: (id: number) => Track | undefined;
 	/**
@@ -3018,28 +3108,52 @@ function performFor(scenario: Scenario, state: State): PerformSimulator {
 	return perform;
 }
 
-/** Two of the library's songs on the decks, playing mid-set; false when it has no two to play. */
-function playSet(perform: PerformSimulator, state: State): boolean {
+/** Puts two of the library's songs on the decks, playing mid-set. */
+function playSet(perform: PerformSimulator, state: State): void {
 	// Analysed songs with hot cues, on this device: the made-up cues are on odd ids.
 	const [first, second] = state.tracks.filter(
 		(track) => track.analyzed && track.fileState === "here" && track.id % 2 === 1,
 	);
-	if (first === undefined || second === undefined) {
-		return false;
+	if (first !== undefined && second !== undefined) {
+		playingSet(perform, performSong(state, first.id), performSong(state, second.id));
 	}
-	playingSet(perform, performSong(state, first.id), performSong(state, second.id));
-	return true;
 }
 
-/** Brings the tutorial's library to where a chapter starts, when no step takes it there. */
-const tutorialCommands = (state: State): Record<string, Command> => ({
-	tutorial_start_chapter: (args) => {
-		if (state.tutorial && args.get("chapter") === "group") {
-			Object.assign(state, sorted(state));
-			recountTags(state);
-		}
+/** Sorts the library by genre, as its person would have it by then. */
+function sortLibrary(state: State): void {
+	Object.assign(state, sorted(state));
+	recountTags(state);
+}
+
+/** What a chapter starts with that none of `device`'s steps makes, by the device it starts on. */
+const BROUGHT: Record<FakeDevice, Partial<Record<ChapterId, (state: State) => void>>> = {
+	computer: { group: sortLibrary },
+	iphone: {
+		quickTag: sortLibrary,
+		share: (state) =>
+			Object.assign(state, withSongDeletedOnTheComputer(state, state.device.songs === "folder")),
 	},
-});
+};
+
+/** Brings the tutorial's library to where a chapter starts, when no step takes it there. */
+const tutorialCommands = (state: State, on: FakeDevice): Record<string, Command> => {
+	const start = (device: FakeDevice, chapter: unknown) => {
+		if (state.tutorial) {
+			BROUGHT[device][chapter as ChapterId]?.(state);
+		}
+	};
+	return {
+		tutorial_start_chapter: (args) => start(on, args.get("chapter")),
+		/** The phone beside this computer starts one, on the library they share. */
+		[PHONE_STARTS_CHAPTER]: (args) => start("iphone", args.get("chapter")),
+	};
+};
+
+/** `state` as text, without the settings of the pages: a sort order is no change to the library. */
+const fingerprintOf = ({ settings: _views, ...library }: State): string =>
+	JSON.stringify(library, (_key, value: unknown) =>
+		value instanceof Map || value instanceof Set ? [...value] : value,
+	);
 
 /** The fake backend for `scenario`; the tutorial's starts at `tutorialStart`'s chapter. */
 export function createFakeBackend(
@@ -3063,11 +3177,10 @@ export function createFakeBackend(
 		...pickerCommands(state),
 		...pluginCommands(),
 		...performCommands(state, perform),
-		...tutorialCommands(state),
+		...tutorialCommands(state, on),
 	};
 	return {
 		perform,
-		playSet: () => playSet(perform, state),
 		run: (command, args) => {
 			const handler = commands[command];
 			if (handler) {
@@ -3076,6 +3189,7 @@ export function createFakeBackend(
 			return { handled: ACCEPTED.has(command), result: null };
 		},
 		knows: (command) => command in commands || ACCEPTED.has(command),
+		fingerprint: () => fingerprintOf(state),
 		trackByPath: (path) => state.tracks.find((track) => track.path === path),
 		trackById: (id) => state.tracks.find((track) => track.id === id),
 		coverOf: (source) => {

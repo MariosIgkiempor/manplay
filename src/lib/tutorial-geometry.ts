@@ -62,14 +62,20 @@ function overlapArea(a: Box, b: Box): Pixels {
 	return across > 0 && down > 0 ? across * down : 0;
 }
 
+/** `left`, or the nearest place to it where a card is inside `room`. */
+const clampX = (left: Pixels, card: Size, room: Box) =>
+	Math.min(Math.max(left, room.x + EDGE), room.x + room.width - card.width - EDGE);
+
 /**
  * The four places for a card around `anchor`, in the order they are liked: below, above, right,
  * left. Along the edge it sits on, it is centred on `along` and kept inside the window.
  */
-function placesAround(anchor: Box, along: Box, card: Size, viewport: Size): CardPlace[] {
-	const clamp = (value: Pixels, room: Pixels) => Math.min(Math.max(value, EDGE), room - EDGE);
-	const x = clamp(along.x + along.width / 2 - card.width / 2, viewport.width - card.width);
-	const y = clamp(along.y + along.height / 2 - card.height / 2, viewport.height - card.height);
+function placesAround(anchor: Box, along: Box, card: Size, room: Box): CardPlace[] {
+	const x = clampX(along.x + along.width / 2 - card.width / 2, card, room);
+	const y = Math.min(
+		Math.max(along.y + along.height / 2 - card.height / 2, room.y + EDGE),
+		room.y + room.height - card.height - EDGE,
+	);
 	return [
 		{ x, y: anchor.y + anchor.height + CARD_GAP, side: "below" },
 		{ x, y: anchor.y - CARD_GAP - card.height, side: "above" },
@@ -80,47 +86,45 @@ function placesAround(anchor: Box, along: Box, card: Size, viewport: Size): Card
 
 /**
  * The card's top-left corner. Beside the hole when it fits, below it first, then above, right,
- * left, centred on it and kept inside the window. With `keepClear` (the dialog, menu or deck the
+ * left, centred on it and kept inside `room`, the part of the window it may use. With `keepClear` (the dialog, menu or deck the
  * lit control is in, which has more the user must read or press), places around that area come
  * after, and the card goes where it covers the least of it, the likeliest place on a tie. With no
- * hole, in the middle of the window's lower part.
+ * hole, in the middle of the room's lower part.
  */
 export function placeCard(
 	hole: Box | null,
 	card: Size,
-	viewport: Size,
+	room: Box,
 	keepClear: Box | null = null,
 ): CardPlace {
-	const clampX = (left: Pixels) =>
-		Math.min(Math.max(left, EDGE), viewport.width - card.width - EDGE);
 	if (hole === null) {
 		return {
-			x: clampX((viewport.width - card.width) / 2),
-			y: viewport.height * 0.66 - card.height / 2,
+			x: clampX(room.x + (room.width - card.width) / 2, card, room),
+			y: room.y + room.height * 0.66 - card.height / 2,
 			side: "middle",
 		};
 	}
 	const places = [
-		...placesAround(hole, hole, card, viewport),
-		...(keepClear === null ? [] : placesAround(keepClear, hole, card, viewport)),
+		...placesAround(hole, hole, card, room),
+		...(keepClear === null ? [] : placesAround(keepClear, hole, card, room)),
 	];
-	const insideWindow = (place: CardPlace) =>
-		place.x >= EDGE &&
-		place.y >= EDGE &&
-		place.x + card.width <= viewport.width - EDGE &&
-		place.y + card.height <= viewport.height - EDGE;
+	const insideRoom = (place: CardPlace) =>
+		place.x >= room.x + EDGE &&
+		place.y >= room.y + EDGE &&
+		place.x + card.width <= room.x + room.width - EDGE &&
+		place.y + card.height <= room.y + room.height - EDGE;
 	const covered = (place: CardPlace) =>
 		keepClear === null ? 0 : overlapArea({ ...place, ...card }, keepClear);
 	let best: CardPlace | null = null;
-	for (const place of places.filter(insideWindow)) {
+	for (const place of places.filter(insideRoom)) {
 		if (best === null || covered(place) < covered(best)) {
 			best = place;
 		}
 	}
 	return (
 		best ?? {
-			x: clampX(hole.x + hole.width / 2 - card.width / 2),
-			y: Math.max(EDGE, viewport.height - card.height - EDGE),
+			x: clampX(hole.x + hole.width / 2 - card.width / 2, card, room),
+			y: Math.max(room.y + EDGE, room.y + room.height - card.height - EDGE),
 			side: "below",
 		}
 	);

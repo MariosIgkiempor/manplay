@@ -59,6 +59,11 @@ export interface Arrival {
 	screen: ScreenId | null;
 	/** It takes the last page's place rather than following it (a renamed tag). */
 	replaces: boolean;
+	/**
+	 * It opens in the tab it is listed under, over that tab's own page, rather than over the page
+	 * in view: no press on that page asked for it, but the tutorial or the page around the demo.
+	 */
+	inOwnTab?: boolean;
 }
 
 /** What a screen's header said and how far down it was, as it is left. */
@@ -167,8 +172,29 @@ function findPage(stacks: PhoneStacks, id: ScreenId): { tab: PhoneTab; index: nu
 	return null;
 }
 
+/** Opens `href` in the tab it is listed under, in place of what was over that tab's own page. */
+function openInOwnTab(stacks: PhoneStacks, href: Href): Change {
+	const tab = phoneTabOf(pathOf(href));
+	const there = goTo(stacks, tab, 0);
+	const opened = arrive(there.stacks, { href, screen: null, replaces: false });
+	if (tab !== stacks.tab) {
+		return { stacks: opened.stacks, move: "none" };
+	}
+	// One page in place of another does not move; the way in from the tab's page and back out does.
+	if (opened.move === "push") {
+		return { stacks: opened.stacks, move: there.move === "pop" ? "none" : "push" };
+	}
+	return { stacks: opened.stacks, move: there.move };
+}
+
 /** The router committed a page: where that leaves the stacks, and how the screen moves. */
-export function arrive(stacks: PhoneStacks, { href, screen, replaces }: Arrival): Change {
+export function arrive(
+	stacks: PhoneStacks,
+	{ href, screen, replaces, inOwnTab = false }: Arrival,
+): Change {
+	if (inOwnTab) {
+		return openInOwnTab(stacks, href);
+	}
 	const known = screen === null ? null : findPage(stacks, screen);
 	if (known) {
 		return goTo(stacks, known.tab, known.index);

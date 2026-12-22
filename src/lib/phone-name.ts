@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { Scope } from "#/lib/api.ts";
+import type { TourTarget } from "#/lib/tutorial-script.ts";
 
 /** A name a phone asks for: for a new playlist or tag, or another one for an old. */
 export interface NameAsk {
@@ -18,6 +19,8 @@ export interface NameAsk {
 	parse: (raw: string) => string | null;
 	/** Why `parse` refuses a name; by default, the slash that parts tags. */
 	refusal?: string;
+	/** The tutorial's name for the field, to light it up. */
+	tour?: TourTarget;
 	/** `scope` is who gets something new, when the person chose. */
 	onName: (name: string, scope: Scope | undefined) => unknown;
 }

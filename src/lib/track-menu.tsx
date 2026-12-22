@@ -144,6 +144,7 @@ function useKeepEntries(tracks: readonly Track[], say: Say): MenuEntry[] {
 		streamed.length > 0 && {
 			label: `Keep${some(streamed.length)} on this device`,
 			icon: <CloudDownload />,
+			tour: "song-keep",
 			onSelect: () => {
 				keep.mutate(streamed);
 				say(

@@ -1,47 +1,34 @@
 import { describe, expect, it } from "vitest";
 import {
+	type Chapter,
+	COMPUTER_CHAPTERS,
+	countDone,
 	type LaunchBuild,
 	type LibraryFacts,
 	NO_PROGRESS,
 	newlyDone,
 	opensOnLaunch,
+	PHONE_CHAPTERS,
 	parseTutorialProgress,
 	type TutorialProgress,
 } from "#/lib/tutorial.ts";
-
-const EMPTY: LibraryFacts = {
-	libraryFolderChosen: false,
-	songs: 0,
-	analysedSongs: 0,
-	songsWithEditedGrid: 0,
-	songsWithCues: 0,
-	songsWithoutAlbum: 0,
-	songTags: 0,
-	duplicateCopies: 0,
-	tags: 0,
-	tagsWithSongs: 0,
-	tagsWithIcon: 0,
-	playlists: 0,
-	playlistsWithSongs: 0,
-	smartPlaylists: 0,
-	smartPlaylistsWithRules: 0,
-	smartPlaylistsFromTemplate: 0,
-	groupByFolders: 0,
-	finishedSyncRuns: 0,
-	inRemoteLibrary: false,
-	usbDrives: 0,
-	usbDrivesExported: 0,
-};
+import { EMPTY_LIBRARY_FACTS } from "#/lib/tutorial-facts-fixture.ts";
 
 describe("opensOnLaunch", () => {
 	it.each<[string, LibraryFacts, TutorialProgress, LaunchBuild, boolean]>([
-		["empty library", EMPTY, NO_PROGRESS, "app", true],
-		["songs already there", { ...EMPTY, songs: 10 }, NO_PROGRESS, "app", false],
-		["hidden", EMPTY, { ...NO_PROGRESS, dismissed: true }, "app", false],
-		["the demo, songs already there", { ...EMPTY, songs: 10 }, NO_PROGRESS, "demo", true],
+		["empty library", EMPTY_LIBRARY_FACTS, NO_PROGRESS, "app", true],
+		["songs already there", { ...EMPTY_LIBRARY_FACTS, songs: 10 }, NO_PROGRESS, "app", false],
+		["hidden", EMPTY_LIBRARY_FACTS, { ...NO_PROGRESS, dismissed: true }, "app", false],
+		[
+			"the demo, songs already there",
+			{ ...EMPTY_LIBRARY_FACTS, songs: 10 },
+			NO_PROGRESS,
+			"demo",
+			true,
+		],
 		[
 			"the demo, hidden",
-			{ ...EMPTY, songs: 10 },
+			{ ...EMPTY_LIBRARY_FACTS, songs: 10 },
 			{ ...NO_PROGRESS, dismissed: true },
 			"demo",
 			false,
@@ -75,17 +62,28 @@ describe("parseTutorialProgress", () => {
 	});
 });
 
-describe("newlyDone", () => {
-	it.each<[string, Partial<TutorialProgress>, string[]]>([
-		["nothing done", {}, []],
-		["all seen", { done: ["home"], seen: ["home"] }, []],
-		["one new", { done: ["home", "import"], seen: ["home"] }, ["import"]],
+describe("the chapters done, of a device's own", () => {
+	it.each<[string, Partial<TutorialProgress>, readonly Chapter[], string[], number]>([
+		["nothing done", {}, COMPUTER_CHAPTERS, [], 0],
+		["all seen", { done: ["home"], seen: ["home"] }, COMPUTER_CHAPTERS, [], 1],
+		["one new", { done: ["home", "import"], seen: ["home"] }, COMPUTER_CHAPTERS, ["import"], 2],
 		[
 			"in chapter order, not finishing order",
 			{ done: ["import", "home"], seen: [] },
+			COMPUTER_CHAPTERS,
 			["home", "import"],
+			2,
 		],
-	])("%s", (_, progress, expected) => {
-		expect(newlyDone({ ...NO_PROGRESS, ...progress })).toEqual(expected);
+		[
+			"without another device's",
+			{ done: ["home", "share", "listen"], seen: [] },
+			PHONE_CHAPTERS,
+			["listen", "share"],
+			2,
+		],
+	])("%s", (_, change, chapters, newly, count) => {
+		const progress = { ...NO_PROGRESS, ...change };
+		expect(newlyDone(progress, chapters)).toEqual(newly);
+		expect(countDone(progress, chapters)).toBe(count);
 	});
 });

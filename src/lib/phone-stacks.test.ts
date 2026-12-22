@@ -83,6 +83,55 @@ describe("arrive", () => {
 		expect(pagesOf(stacks)).toEqual(["/sync", "/remote"]);
 	});
 
+	it.each<{ name: string; from: string[]; href: string; tab: string; pages: string[]; move: Move }>(
+		[
+			{
+				name: "a tab's own page",
+				from: ["/playlists"],
+				href: "/playlists/2",
+				tab: "playlists",
+				pages: ["/playlists", "/playlists/2"],
+				move: "push",
+			},
+			{
+				name: "another page of the tab",
+				from: ["/playlists", "/playlists/1", "/tags/House"],
+				href: "/playlists/2",
+				tab: "playlists",
+				pages: ["/playlists", "/playlists/2"],
+				move: "none",
+			},
+			{
+				name: "a page of another tab",
+				from: ["/sync", "/remote"],
+				href: "/metadata",
+				tab: "more",
+				pages: ["/more", "/metadata"],
+				move: "none",
+			},
+			{
+				name: "a page over the library, to the library",
+				from: ["/", "/playlists/1"],
+				href: "/",
+				tab: "library",
+				pages: ["/"],
+				move: "pop",
+			},
+		],
+	)("opens a page asked for from outside in its own tab, from $name", (example) => {
+		const [first = "/", ...rest] = example.from;
+		const before = openPages(startStacks(first), ...rest);
+		const { stacks, move } = arrive(before, {
+			href: example.href,
+			screen: null,
+			replaces: false,
+			inOwnTab: true,
+		});
+		expect(stacks.tab).toBe(example.tab);
+		expect(pagesOf(stacks)).toEqual(example.pages);
+		expect(move).toBe(example.move);
+	});
+
 	it("puts a page that replaces the last one in its place", () => {
 		const before = openPages(startStacks("/tags"), "/tags/House");
 		const { stacks, move } = arrive(before, {

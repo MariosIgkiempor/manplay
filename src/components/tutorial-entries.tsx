@@ -3,7 +3,6 @@ import { Compass } from "lucide-react";
 import { useEffect } from "react";
 import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import { useDevice } from "#/lib/queries.ts";
 import {
 	type LaunchBuild,
 	opensOnLaunch,
@@ -12,6 +11,7 @@ import {
 } from "#/lib/tutorial.ts";
 import { inTutorialSandbox } from "#/lib/tutorial-sandbox.ts";
 import { useLibraryFacts } from "#/lib/use-library-facts.ts";
+import { useTutorial } from "#/lib/use-tutorial.ts";
 
 const LAUNCH_BUILD: LaunchBuild = import.meta.env.MODE === "demo" ? "demo" : "app";
 
@@ -20,24 +20,25 @@ let launchSeen = false;
 
 /**
  * Opens Getting started on a first launch, while the library has no songs and the tutorial was
- * not hidden. Only from the Library page, so a deep link (the website demo's stops) is kept.
+ * not hidden. Only from the Library page, so a deep link is kept.
  */
 export function TutorialLaunch() {
 	const facts = useLibraryFacts();
 	const progress = useTutorialProgress();
 	const navigate = useNavigate();
 	const path = useRouterState({ select: (state) => state.location.pathname });
-	// The tutorial is about a music folder, which a device that streams its songs does not have.
-	const { songs } = useDevice();
+	const tutorial = useTutorial();
+	// A phone's own first launch asks for the library, and offers the tutorial there (`PhoneSetup`).
+	const opens = tutorial?.device === "computer" || (tutorial !== null && LAUNCH_BUILD === "demo");
 	useEffect(() => {
-		if (songs === "streamed" || launchSeen || facts === null || inTutorialSandbox()) {
+		if (!opens || launchSeen || facts === null || inTutorialSandbox()) {
 			return;
 		}
 		launchSeen = true;
 		if (path === "/" && opensOnLaunch(facts, progress, LAUNCH_BUILD)) {
-			void navigate({ to: "/getting-started", replace: true });
+			void navigate({ to: "/getting-started", replace: true, state: { phoneOwnTab: true } });
 		}
-	}, [facts, progress, path, navigate, songs]);
+	}, [facts, progress, path, navigate, opens]);
 	return null;
 }
 
@@ -50,14 +51,21 @@ export function useOpenTutorial(): () => void {
 	};
 }
 
-/** Whether the sidebar shows Getting started: until it is hidden, and never inside the tutorial. */
+/**
+ * Whether the sidebar (More on a phone) shows Getting started: until it is hidden, never inside the
+ * tutorial, and only on a device that has one.
+ */
 export function useTutorialShown(): boolean {
-	return !useTutorialProgress().dismissed && !inTutorialSandbox();
+	const { dismissed } = useTutorialProgress();
+	return useTutorial() !== null && !dismissed && !inTutorialSandbox();
 }
 
 /** The tutorial's place in Settings → About, to open it again after hiding it. */
 export function TutorialSetting() {
 	const open = useOpenTutorial();
+	if (useTutorial() === null) {
+		return null;
+	}
 	return (
 		<Group title="Getting started" titleHidden>
 			<FieldRow label="Getting started" align="center">

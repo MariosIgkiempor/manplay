@@ -2,16 +2,22 @@ import { useSyncExternalStore } from "react";
 import { z } from "zod";
 
 /**
- * The Getting started tutorial: the path from music scattered across a computer to a library
- * ready for the booth, as chapters in order. It runs on a made-up library (`tutorial-sandbox.ts`,
- * steps in `tutorial-script.ts`). Which chapters are done, and whether it was hidden, is kept on
- * this device only (localStorage), like the sidebar's order.
+ * The Getting started tutorial: on a computer, the path from music scattered across it to a
+ * library ready for the booth; on an iPhone, what a phone does with that library. Each has its own
+ * chapters (`tutorials.ts` puts them together with their steps), and they run on a made-up library
+ * (`tutorial-sandbox.ts`). Which chapters are done, and whether it was hidden, is kept on this
+ * device only (localStorage), like the sidebar's order.
  */
 
+/**
+ * Every chapter there is, in the order they are done on whichever device has them. One id is one
+ * subject: a chapter both devices have is the same work, done the way each does it.
+ */
 export const CHAPTER_IDS = [
 	"home",
 	"import",
 	"cleanUp",
+	"listen",
 	"organise",
 	"group",
 	"quickTag",
@@ -32,7 +38,7 @@ export interface Chapter {
 	purpose: string;
 }
 
-export const CHAPTERS: readonly Chapter[] = [
+export const COMPUTER_CHAPTERS: readonly Chapter[] = [
 	{ id: "home", title: "Pick a home", purpose: "One folder dubpl8 owns and keeps tidy." },
 	{
 		id: "import",
@@ -83,6 +89,26 @@ export const CHAPTERS: readonly Chapter[] = [
 	},
 ];
 
+export const PHONE_CHAPTERS: readonly Chapter[] = [
+	{
+		id: "listen",
+		title: "Play it anywhere",
+		purpose: "Your whole library, streamed. Keep songs here for when there is no signal.",
+	},
+	{ id: "organise", title: "Organise", purpose: "A tag and a playlist, from any song's menu." },
+	{ id: "quickTag", title: "Tag fast", purpose: "Songs played one after another, tagged by ear." },
+	{
+		id: "share",
+		title: "Share it",
+		purpose: "One library on every device. A song deleted by mistake comes back.",
+	},
+	{
+		id: "export",
+		title: "Take it to the gig",
+		purpose: "Playlists on a USB drive, with no computer.",
+	},
+];
+
 type SongCount = number;
 type ItemCount = number;
 type RunCount = number;
@@ -96,6 +122,8 @@ export interface LibraryFacts {
 	/** Songs with a hot cue, among those whose cues the app has read (the deck reads them). */
 	songsWithCues: SongCount;
 	songsWithoutAlbum: SongCount;
+	/** Songs kept on this device to play without a connection, where songs are streamed. */
+	keptSongs: SongCount;
 	/** Tags on songs, counted once per song: goes up or down with every tag put on or taken off. */
 	songTags: ItemCount;
 	/** Files stored beyond the first of each group of the same song. */
@@ -200,6 +228,16 @@ function read(): TutorialProgress {
 	return cache;
 }
 
+/** Another window of this app (the demo's other frame) finished a chapter or hid the tutorial. */
+function heardFromAnotherWindow({ key }: StorageEvent) {
+	if (key === null || key === TUTORIAL_PROGRESS_KEY) {
+		cache = null;
+		for (const listener of listeners) {
+			listener();
+		}
+	}
+}
+
 function save(progress: TutorialProgress) {
 	cache = progress;
 	try {
@@ -213,8 +251,16 @@ function save(progress: TutorialProgress) {
 }
 
 function subscribe(listener: () => void) {
+	if (listeners.size === 0) {
+		window.addEventListener("storage", heardFromAnotherWindow);
+	}
 	listeners.add(listener);
-	return () => listeners.delete(listener);
+	return () => {
+		listeners.delete(listener);
+		if (listeners.size === 0) {
+			window.removeEventListener("storage", heardFromAnotherWindow);
+		}
+	};
 }
 
 /** The progress kept now, outside React. */
@@ -245,10 +291,16 @@ export function markDoneChaptersSeen() {
 	}
 }
 
-/** Finished chapters the index has not shown ticked yet, in chapter order. */
-export function newlyDone(progress: TutorialProgress): ChapterId[] {
-	return CHAPTER_IDS.filter((id) => progress.done.includes(id) && !progress.seen.includes(id));
+/** Which of `chapters` are finished but not shown ticked by the index yet, in their order. */
+export function newlyDone(progress: TutorialProgress, chapters: readonly Chapter[]): ChapterId[] {
+	return chapters
+		.map(({ id }) => id)
+		.filter((id) => progress.done.includes(id) && !progress.seen.includes(id));
 }
+
+/** How many of `chapters` are finished: another device's chapters may be in the progress too. */
+export const countDone = (progress: TutorialProgress, chapters: readonly Chapter[]): number =>
+	chapters.filter(({ id }) => progress.done.includes(id)).length;
 
 /** Forgets which chapters are done, so every chapter starts unfinished again. */
 export function resetTutorialProgress() {

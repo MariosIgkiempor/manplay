@@ -8,7 +8,19 @@ grid-edited library on a USB stick". Each step says what a feature is for, then 
 The website demo (`manplay-web` `/demo`) is this app built on the fake backend
 (`src/harness/`). So the tutorial is written once, in the app, and the demo gets it for free. The
 fake backend has to make each step actually happen (an import adds songs, analysis fills in BPM,
-a sync finishes), so the demo walks the same path a real user does.
+a sync finishes), so the demo walks the same path a real user does. The website shows the app on a
+computer and an iPhone beside it, each with its own tutorial on one library: a chapter both have runs
+on both, and what is done on either moves both on (`docs/harness.md`, "The website's demo").
+
+## One tutorial per device
+
+A chapter is a subject, and its id is the same on every device that has it. What differs is the
+path through it: `src/lib/tutorials.ts` holds a `Tutorial` (its chapters and its steps) for a
+computer and one for a phone, and `useTutorial` gives the one for this device. An iPad streams like a
+phone in a computer's layout, where neither's steps can be done, so it has none and Getting started
+says so. The rest of this document is about the computer's; the phone's is under "On an iPhone".
+
+Progress (`manplay.tutorial`) is by chapter id, so it reads the same on both.
 
 ## The path
 
@@ -45,7 +57,10 @@ a sync finishes), so the demo walks the same path a real user does.
   Settings and the command palette.
 - **Demo:** starts on the `empty` scenario with fake scattered files (Downloads with loose MP3s, a
   zip, a duplicate, badly tagged files). The visitor does each step; the fake backend makes it
-  happen. The website gets a "Start the tutorial" entry pointing at `/demo/getting-started`.
+  happen. The website's demo opens on `/getting-started`, and the page around it starts chapters
+  too: each feature card its own, and the Perform section Mix it. While Mix it runs, a visitor with a
+  DDJ-400 or DDJ-FLX4 connects it from the computer's title bar. On a narrow page the phone stands
+  alone, and a card whose chapter only a computer has says so.
 - **Scope:** all 8 chapters in the first version.
 
 ## Build order
@@ -57,7 +72,7 @@ a sync finishes), so the demo walks the same path a real user does.
    (`src/components/tutorial-entries.tsx`).
 3. Explainer cards grown from the target control, one per chapter.
 4. Fake backend: a `tutorial` starting state and the simulated import, analysis, sync, export.
-5. Website: tutorial entry in `home.blade.php`, rebuild `public/demo`.
+5. Website: the tutorial as the demo in `home.blade.php`, rebuild `public/demo`.
 
 - **Progress and dismissal:** per device, in `localStorage`. Chapters that read real state tick
   themselves regardless.
@@ -336,7 +351,7 @@ start with the first song's grid edited and a cue on pad A (`gridFixedLibrary`).
 ### 6b. Mix it (built, added 2026-12-22)
 
 Performance mode (`docs/performance-mode.md`), as the chapter after Fix the grid (`perform`).
-Computers only, as the whole tutorial is. Starts on the Library with every song analysed, so both
+Computers only. Starts on the Library with every song analysed, so both
 decks have a tempo and a grid.
 
 | Step | Light up | Card | Moves on |
@@ -447,8 +462,61 @@ the export the stick holds the chosen playlists (`usb_library`, `usb_formats`). 
 scroll rule: when the lit control sits past the edge of a scrolling parent, the layer scrolls it
 to the middle once per step (`scrollIntoReach`).
 
+## On an iPhone
+
+A phone streams a library a computer made, so its tutorial leaves out what only a computer does
+(folder, import, clean-up, analysis, grid, Perform, Backups). Five chapters, each started on its own
+or from the one before; the made-up library is tidied, analysed and shared by then
+(`tutorialState` with `iphone`). The steps are in `src/lib/tutorial-phone-script.ts`.
+
+| Chapter | Step | Light up | Card | Moves on |
+|---|---|---|---|---|
+| Play it anywhere (`listen`, phones only) | play | The first song (`song-row`) | "Your songs stream from the Remote Library. Tap one." | a song plays |
+| | open | The small player (`player-open`) | "Tap the song to see it large." | the full player is open |
+| | close | Its chevron (`player-close`) | "Pads, cues and what is up next. Put it away." | it is closed |
+| | hold | The first song | "Hold a song for all you can do with it." | a song's menu opens |
+| | keep | Keep on this device (`song-keep`) | "Keep it here, and it plays with no signal." | one more song kept |
+| Organise (`organise`) | tag | New tag (`tag-add`) | "Tags are how you find songs later. Start one." | press |
+| | tagName | The name field (`tag-name`) | "Name it, then tap Create." | `tags > 0` |
+| | hold | The first song | "Now hold a song." | a song's menu opens |
+| | tagSong | The tag in the menu (`song-tag`) | "Tap your tag to put it on the song." | `tagsWithSongs > 0` |
+| | holdAgain | The first song | "Playlists hold a set in order. Hold the song again." | a song's menu opens |
+| | playlist | Add to playlist (`song-playlist`) | "Put it in a playlist." | press |
+| | playlistName | The new playlist's field (`song-playlist-name`) | "Name a new one, then tap Add." | `playlistsWithSongs > 0` |
+| Tag fast (`quickTag`) | hold | The first song | "Not sure what a song is? Hold it." | a song's menu opens |
+| | listen | Tag while listening (`tag-listen-item`) | "Each song plays from its first cue, or a third in." | press |
+| | tag | The tagging strip (`tagging-strip`) | "Tap the tag that fits while it plays." | a tag put on or taken off |
+| | done | Done (`tagging-done`) | "The next song is one tap away. Press Done when you have heard enough." | tagging has ended |
+| Share it (`share`) | sync | Sync now (`sync-now`) | "Changes reach your other devices on their own. This sends them now." | press |
+| | deleted | Recently deleted (`deleted-link`) | "A song was deleted on the computer. Open Recently deleted." | the page opens |
+| | restore | Restore for everyone (`restore-everyone`) | "It is kept for 30 days. Bring it back." | press |
+| | sure | Its answer (`restore-confirm`) | "Back on every device. Say yes." | one more song |
+| Take it to the gig (`export`) | pick | Pick the drive (`usb-pick`) | "Plug a drive into the phone, then pick it." | `usbDrives > 0` |
+| | open | The Export tab (`usb-export`) | "Put playlists on it for the booth's players." | press |
+| | playlist | The first playlist's tick (`usb-playlist`) | "Tick what goes on the drive." | press |
+| | run | Export (`usb-run`) | "The list says what changes on the drive. Looks right? Export." | `usbDrivesExported > 0` |
+
+What is particular to a phone:
+
+- **A step that something made elsewhere can end leaves a sheet or the player over the page.** So the
+  step after one has a `route`, and starting it shuts the menu, the name sheet and the full player.
+  Once a chapter's next `made` state is there, the presses that lead to it are passed over
+  (`stepAfterMade`): a tag made on the computer is not asked for again.
+- **A hold ends as the menu opens** (`onSongMenuOpened`), not as the finger lifts.
+- **The card stays between the bars**: clear of the lit control, the tab bar, the safe areas and
+  the keyboard, and of the sheet it is about (`roomForCard`, `TOUR_KEEP_CLEAR`). Its buttons, like
+  every control it lights, take a finger 44 px wide.
+- **Ways in:** "Try it first" on Welcome, "Getting started" under More, and Settings → About.
+- **A phone cannot delete a song**, so Share it starts with one the computer deleted.
+- **What reaches the phone from the sandbox:** the page shown, the haptics and the theme
+  (`ASKED_OF_THE_PHONE` in `install.ts`), and the app's version. The fake backend answers the rest.
+  Its player is the page's, so the system player, which outlives the page, is paused as the cover
+  comes in.
+
 ### Left out
 
+- **Smart playlist folders on the phone**: they are made on a computer, and opening one teaches
+  nothing.
 - **One-of tags** (4c): each song in the made-up library has one genre already, so making
   Genre one-of would change nothing to see.
 

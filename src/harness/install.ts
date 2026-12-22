@@ -1,21 +1,29 @@
 import { isTauri, invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { EventCallback } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import { z } from "zod";
 import {
 	type BackupStatus,
 	browseSchema,
 	controlSchema,
 	type LibrarySyncStatus,
 	type RestoreState,
+	type UsbDrive,
 	type UsbExportProgress,
 } from "#/lib/api.ts";
 import { type Backend, replaceBackend } from "#/lib/backend.ts";
-import type { ChapterId } from "#/lib/tutorial.ts";
+import { CHAPTER_IDS, type ChapterId } from "#/lib/tutorial.ts";
+import { enterTutorialSandbox } from "#/lib/tutorial-sandbox.ts";
+import { crossingNow } from "#/lib/tutorial-transition.ts";
 import { exportSteps } from "#/lib/usb-outputs.ts";
+import { madeUpDevice, standsBeside, windowBeside } from "./demo-frames.ts";
 import {
 	type AnalysisRun,
 	createFakeBackend,
+	DRIVE_ON_THE_PHONE,
 	type FakeBackend,
+	type FakeDevice,
+	PHONE_STARTS_CHAPTER,
 	SCENARIOS,
 	type Scenario,
 	type TimedUsbExport,
@@ -23,6 +31,15 @@ import {
 import type { BackupWork } from "./fake-backups.ts";
 import { hashText, LIBRARY_ROOT } from "./fake-library.ts";
 import { NOTHING_PLUGGED_IN, pluggedIn, type SimHardware } from "./fake-perform.ts";
+import {
+	ANSWERED_BY_THE_PHONE,
+	createNewsDesk,
+	linkLibrary,
+	type SharedLibrary,
+	type SongLookup,
+	seenFromThePhone,
+	tellApp,
+} from "./shared-library.ts";
 import { type ControllerAnswer, createWebController } from "./web-controller.ts";
 
 /**
@@ -67,8 +84,10 @@ export interface HarnessHandle {
 	 * the made-up engine with; the browser asks the visitor first. The website's demo calls it.
 	 */
 	controller: () => Promise<ControllerAnswer>;
-	/** Puts two songs on the decks, playing mid-set; false when the library has no two to play. */
-	playSet: () => boolean;
+	/** The library this frame of the website's demo lends the phone's now; null on any other. */
+	library: () => SharedLibrary | null;
+	/** The tutorial's chapter going on; null outside the tutorial. */
+	chapter: () => ChapterId | null;
 }
 
 /** How a command misbehaves, for `HarnessHandle.fault`. */
@@ -78,7 +97,7 @@ export interface CommandFault {
 	error?: string;
 }
 
-interface HarnessWindow {
+export interface HarnessWindow {
 	__harness?: HarnessHandle;
 }
 
@@ -127,10 +146,8 @@ function coverUrl(name: string): string {
 }
 
 /** The album folder a cover belongs to: of a song by id, or of a file or folder by path. */
-function albumOf(backend: FakeBackend, source: string): string | null {
-	const track = /^\d+$/.test(source)
-		? backend.trackById(Number(source))
-		: backend.trackByPath(source);
+function albumOf(songs: SongLookup, source: string): string | null {
+	const track = /^\d+$/.test(source) ? songs.trackById(Number(source)) : songs.trackByPath(source);
 	if (track) {
 		return `${track.artist}/${track.album}`;
 	}
@@ -171,28 +188,34 @@ function silentAudioUrl(seconds: number): string {
 	return url;
 }
 
-function fileUrl(backend: FakeBackend, path: string, protocol: string): string {
+function fileUrl(songs: SongLookup, path: string, protocol: string): string {
 	if (protocol === "lookup-cover") {
 		// A looked-up release's cover, drawn from its id.
 		return coverUrl(path);
 	}
 	if (protocol === "art") {
-		const own = backend.coverOf(path);
+		const own = songs.coverOf(path);
 		if (own !== undefined) {
 			return own === null ? "harness-no-art:" : coverUrl(own);
 		}
-		const album = albumOf(backend, path);
+		const album = albumOf(songs, path);
 		// One album in nine has no cover, so the placeholder is on screen too.
 		return album === null || hashText(album) % 9 === 0 ? "harness-no-art:" : coverUrl(album);
 	}
-	const track = backend.trackByPath(path);
+	const track = songs.trackByPath(path);
 	return silentAudioUrl(Math.round((track?.durationMs ?? 200_000) / 1000));
 }
 
 /** Events the fake backend's driver sends, delivered to the app's listeners by name. */
-function createEventBus() {
+function createEventBus(sent: (event: string, payload: unknown) => void = () => undefined) {
 	const listeners = new Map<string, Set<EventCallback<unknown>>>();
+	const hear = (event: string, payload: unknown) => {
+		for (const handler of listeners.get(event) ?? []) {
+			handler({ event, id: 0, payload });
+		}
+	};
 	return {
+		hears: (event: string) => (listeners.get(event)?.size ?? 0) > 0,
 		listen(event: string, handler: EventCallback<unknown>) {
 			const named = listeners.get(event) ?? new Set();
 			named.add(handler);
@@ -202,9 +225,13 @@ function createEventBus() {
 			});
 		},
 		emit(event: string, payload: unknown) {
-			for (const handler of listeners.get(event) ?? []) {
-				handler({ event, id: 0, payload });
-			}
+			hear(event, payload);
+			sent(event, payload);
+			return Promise.resolve();
+		},
+		/** Sends an event about what this device alone is doing. */
+		emitHere(event: string, payload: unknown) {
+			hear(event, payload);
 			return Promise.resolve();
 		},
 	};
@@ -353,7 +380,7 @@ const USB_EXPORT_TOTAL_MS = 4000;
  * Works through an export step by step, sending the `usb-export-progress` events the real
  * backend sends, and answers `export_to_usb` when the stick holds the playlists.
  */
-function createUsbExportDriver(events: ReturnType<typeof createEventBus>) {
+function createUsbExportDriver(emit: ReturnType<typeof createEventBus>["emit"]) {
 	const work = async (run: TimedUsbExport) => {
 		const steps = exportSteps(run.outputs);
 		const stepMs = USB_EXPORT_TOTAL_MS / steps.length;
@@ -362,7 +389,7 @@ function createUsbExportDriver(events: ReturnType<typeof createEventBus>) {
 			done: number,
 			total: number,
 			current: string,
-		) => events.emit("usb-export-progress", { phase, done, total, current });
+		) => emit("usb-export-progress", { phase, done, total, current });
 		for (const [phase, label] of steps) {
 			if (phase === "copying") {
 				const total = run.songs.length;
@@ -439,22 +466,32 @@ function createPerformDriver(backend: FakeBackend, events: ReturnType<typeof cre
 		ddj,
 		plug,
 		controller: controller.ask,
-		playSet: () => {
-			const playing = backend.playSet();
-			void report();
-			return playing;
-		},
 	};
 }
 
-/**
- * The device the made-up library runs on. An iPhone's browser is one; so is a page opened with
- * `?device=iphone`, which the website uses to show the phone app in a frame on a computer.
- */
-function madeUpDevice(): "iphone" | "computer" {
-	const asked = new URLSearchParams(window.location.search).get("device");
-	return /iPhone/.test(navigator.userAgent) || asked === "iphone" ? "iphone" : "computer";
-}
+/** A command's arguments by name; none for one called with bytes. */
+const payloadOf = (args: unknown): Record<string, unknown> =>
+	typeof args === "object" && args && !ArrayBuffer.isView(args)
+		? (args as Record<string, unknown>)
+		: {};
+
+/** The phone's way to the library of the computer in the frame beside it. */
+const linkToComputer = (events: ReturnType<typeof createEventBus>) =>
+	linkLibrary(
+		() => (windowBeside("computer") as HarnessWindow | null)?.__harness?.library() ?? null,
+		{
+			event: (name, payload) => {
+				if (events.hears(name)) {
+					void events.emit(name, structuredClone(payload));
+				}
+			},
+			changed: () => tellApp("changed"),
+			restarted: () => tellApp("restarted"),
+		},
+	);
+
+/** What `tutorial_start_chapter` is called with, as one chapter leads on to the next. */
+const startedChapterSchema = z.object({ chapter: z.enum(CHAPTER_IDS) });
 
 /** What the phone itself does for how the app looks and feels, whatever library is in it. */
 const ASKED_OF_THE_PHONE = new Set(["phone_page_shown", "phone_haptic", "phone_set_theme"]);
@@ -466,7 +503,9 @@ const ASKED_OF_THE_PHONE = new Set(["phone_page_shown", "phone_haptic", "phone_s
 export function installFakeBackend(tutorialStart?: ChapterId): void {
 	const scenario = tutorialStart === undefined ? readScenario() : "tutorial";
 	const backend = createFakeBackend(scenario, tutorialStart, madeUpDevice());
-	const events = createEventBus();
+	const newsDesk = createNewsDesk(backend);
+	const events = createEventBus(newsDesk.sent);
+	let chapter: ChapterId | null = tutorialStart ?? null;
 	const setScenario = (next: Scenario) => {
 		window.sessionStorage.setItem(SCENARIO_KEY, next);
 		window.location.reload();
@@ -486,7 +525,8 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 		ddj: () => Promise.resolve(),
 		perform: () => undefined,
 		controller: () => Promise.resolve("unsupported"),
-		playSet: () => false,
+		library: () => null,
+		chapter: () => chapter,
 		backup: (targetId, status) => {
 			backend.setBackupStatus(targetId, status);
 			void events.emit("backup-status", {
@@ -508,12 +548,18 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 	};
 	const analysisDriver = createAnalysisDriver(backend, events);
 	const backupDriver = createBackupDriver(backend, events);
-	const usbExportDriver = createUsbExportDriver(events);
+	/** The progress of an export goes to the device that asked for it: only that one hears its end. */
+	const usbExportDrivers: Record<FakeDevice, ReturnType<typeof createUsbExportDriver>> = {
+		computer: createUsbExportDriver(events.emitHere),
+		iphone: createUsbExportDriver((event, payload) => {
+			newsDesk.sent(event, payload);
+			return Promise.resolve();
+		}),
+	};
 	const performDriver = createPerformDriver(backend, events);
 	handle.ddj = performDriver.ddj;
 	handle.perform = performDriver.plug;
 	handle.controller = performDriver.controller;
-	handle.playSet = performDriver.playSet;
 	/** What the real backend goes on to do once it has answered. */
 	const afterAnswer = (command: string, payload: object) => {
 		backupDriver.after(command, payload);
@@ -525,23 +571,26 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 		if (command === "sync_rescan") {
 			void events.emit("sync-scan", null);
 		}
+		if (command === "tutorial_start_chapter") {
+			chapter = startedChapterSchema.parse(payload).chapter;
+		}
 		// Started again, the app has the restored library.
 		if (command === "plugin:process|restart" && backend.restoreStates() !== null) {
 			setScenario("restored");
 		}
 	};
-	const answer = async (command: string, args: unknown) => {
+	const answer = async (command: string, args: unknown, askedBy: FakeDevice = "computer") => {
 		handle.calls.push(command);
 		await misbehave(faults.get(command) ?? faults.get("*"));
-		const payload = typeof args === "object" && args && !ArrayBuffer.isView(args) ? args : {};
+		const payload = payloadOf(args);
 		const timed =
-			analysisDriver.answer(command, payload as Record<string, unknown>) ??
-			usbExportDriver.answer(backend, command, payload as Record<string, unknown>) ??
-			performDriver.answer(command, payload as Record<string, unknown>);
+			analysisDriver.answer(command, payload) ??
+			usbExportDrivers[askedBy].answer(backend, command, payload) ??
+			performDriver.answer(command, payload);
 		if (timed !== null) {
 			return timed;
 		}
-		const answered = backend.run(command, payload as Record<string, unknown>);
+		const answered = backend.run(command, payload);
 		if (!answered.handled) {
 			handle.unhandled.push(command);
 			throw new Error(`harness: the fake backend has no answer for "${command}"`);
@@ -549,20 +598,53 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 		afterAnswer(command, payload);
 		return answered.result;
 	};
+	const link = standsBeside("computer") ? linkToComputer(events) : null;
+	if (link !== null && tutorialStart !== undefined) {
+		void link.answer(PHONE_STARTS_CHAPTER, { chapter: tutorialStart });
+	}
+	const ask = async (command: string, args: unknown) => {
+		if (link !== null && command === "tutorial_start_chapter") {
+			// The computer beside it starts its library again for the chapter, so the phone starts too.
+			enterTutorialSandbox(startedChapterSchema.parse(args).chapter);
+			return new Promise(() => undefined);
+		}
+		if (link === null || ANSWERED_BY_THE_PHONE.has(command)) {
+			const answered = await answer(command, args);
+			newsDesk.changedBy("computer");
+			const drivePicked = command === "usb_drives" && (answered as UsbDrive[]).length > 0;
+			return link !== null && drivePicked ? [await link.answer(DRIVE_ON_THE_PHONE, {})] : answered;
+		}
+		handle.calls.push(command);
+		return seenFromThePhone(command, await link.answer(command, payloadOf(args)), backend);
+	};
+	if (standsBeside("iphone")) {
+		const lent: SharedLibrary = {
+			answer: async (command, args) => {
+				const answered = await answer(command, structuredClone(args), "iphone");
+				newsDesk.changedBy("iphone");
+				return answered;
+			},
+			tell: newsDesk.tell,
+			songs: backend,
+		};
+		// Going into or out of the tutorial, this frame is about to bring another library: the phone,
+		// which goes with it, waits for that one.
+		handle.library = () => (crossingNow().phase === "covering" ? null : lent);
+	}
 	const fakeBackend: Backend = {
 		// On the iOS Simulator (`bun run ios:sim --made-up`) the phone under the page is a real one.
 		invoke: (command, args) =>
 			isTauri() && ASKED_OF_THE_PHONE.has(command)
 				? tauriInvoke(command, args)
-				: answer(command, args),
+				: ask(command, args),
 		listen: events.listen,
-		convertFileSrc: (path, protocol = "asset") => fileUrl(backend, path, protocol),
+		convertFileSrc: (path, protocol = "asset") => fileUrl(link?.songs() ?? backend, path, protocol),
 	};
 	replaceBackend(fakeBackend);
 	if (!isTauri()) {
 		// In a plain browser, Tauri's own modules (the window, the updater) need an IPC to call.
 		mockWindows("main");
-		mockIPC(answer, { shouldMockEvents: true });
+		mockIPC(ask, { shouldMockEvents: true });
 	}
 	(window as HarnessWindow).__harness = handle;
 }

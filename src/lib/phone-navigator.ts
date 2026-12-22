@@ -197,6 +197,7 @@ export class PhoneNavigator {
 		return {
 			href: to.href,
 			screen: to.state.phoneScreen ?? null,
+			inOwnTab: to.state.phoneOwnTab ?? false,
 			// A replaced entry keeps its place in the history.
 			replaces: to.state.__TSR_index === from.state.__TSR_index,
 		};

@@ -58,6 +58,7 @@ import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { USB_TABS } from "#/lib/place-routes.ts";
 import { DRIVES_HAVE_TRASH, FILE_MANAGER } from "#/lib/platform.ts";
 import { useDevice } from "#/lib/queries.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { usePlaceTab } from "#/lib/use-place-tab.ts";
 import { refreshDrives, useUsbDrives, useUsbLibrary, useUsbNextExport } from "#/lib/use-usb.ts";
@@ -85,7 +86,12 @@ function PickDrive() {
 				icon={<Usb />}
 				title="Plug in a drive, then pick it"
 				action={
-					<Button className="h-11" disabled={pick.isPending} onClick={() => pick.mutate()}>
+					<Button
+						className="h-11"
+						disabled={pick.isPending}
+						onClick={() => pick.mutate()}
+						{...tourTarget("usb-pick")}
+					>
 						<Usb /> Pick the drive
 					</Button>
 				}

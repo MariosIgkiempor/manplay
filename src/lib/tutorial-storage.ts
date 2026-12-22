@@ -43,11 +43,14 @@ export function sandboxStorage(device: KeptIn): Storage {
 	};
 }
 
-/** Puts it in place of this window's `localStorage`, before the app reads its settings. */
-export function installSandboxStorage() {
+/** Puts another storage in place of one of this window's, before the app reads its settings. */
+export function replaceStorage(
+	name: "localStorage" | "sessionStorage",
+	made: (device: Storage) => Storage,
+) {
 	try {
-		const storage = sandboxStorage(window.localStorage);
-		Object.defineProperty(window, "localStorage", { configurable: true, get: () => storage });
+		const storage = made(window[name]);
+		Object.defineProperty(window, name, { configurable: true, get: () => storage });
 	} catch {
 		// No storage to keep apart: the app already runs without one.
 	}

@@ -68,6 +68,17 @@ export function openHeldMenu(menu: PhoneMenu, by: { source: string }) {
 
 export const closePhoneMenu = () => set(null);
 
+/** Runs `then` each time a song's menu opens, until the returned function is called. */
+export function onSongMenuOpened(then: () => void): () => void {
+	const heard = () => {
+		if (shown?.kind === "songs") {
+			then();
+		}
+	};
+	listeners.add(heard);
+	return () => listeners.delete(heard);
+}
+
 export function usePhoneMenu(): PhoneMenu | null {
 	return useSyncExternalStore(
 		(listener) => {

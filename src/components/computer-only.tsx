@@ -27,20 +27,22 @@ const WORK = {
 	},
 	tutorial: {
 		title: "Getting started",
-		where: "The tutorial runs on a computer",
+		where: "The tutorial runs on a computer or an iPhone",
 	},
 } as const;
 
-/** A page that needs the songs' files: shown as it is on a computer, and only named elsewhere. */
-export function ComputerOnly({ work, children }: { work: keyof typeof WORK; children: ReactNode }) {
-	const { songs } = useDevice();
-	if (songs !== "streamed") {
-		return children;
-	}
+/** What stands in for a page only a computer has. */
+export function NotOnThisDevice({ work }: { work: keyof typeof WORK }) {
 	const { title, where } = WORK[work];
 	return (
 		<Page title={title}>
 			<EmptyState icon={<Radio />} title={where} />
 		</Page>
 	);
+}
+
+/** A page that needs the songs' files: shown as it is on a computer, and only named elsewhere. */
+export function ComputerOnly({ work, children }: { work: keyof typeof WORK; children: ReactNode }) {
+	const { songs } = useDevice();
+	return songs === "streamed" ? <NotOnThisDevice work={work} /> : children;
 }

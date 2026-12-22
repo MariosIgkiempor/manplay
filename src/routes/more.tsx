@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Archive, Database, Settings, Usb } from "lucide-react";
+import { Archive, Compass, Database, Settings, Usb } from "lucide-react";
 import { BrandGlyph } from "#/components/brand-icon.tsx";
 import { Page } from "#/components/page.tsx";
 import { PhoneLink } from "#/components/phone/phone-rows.tsx";
 import { Group } from "#/components/screen.tsx";
+import { useTutorialShown } from "#/components/tutorial-entries.tsx";
 import { useDevice } from "#/lib/queries.ts";
 
 export const Route = createFileRoute("/more")({ component: MorePage });
@@ -12,6 +13,7 @@ export const Route = createFileRoute("/more")({ component: MorePage });
 function MorePage() {
 	const { songs } = useDevice();
 	const files = songs !== "streamed";
+	const tutorialShown = useTutorialShown();
 	return (
 		<Page title="More" record="plain">
 			<Group title="Library" titleHidden>
@@ -35,6 +37,9 @@ function MorePage() {
 				)}
 			</Group>
 			<Group title="App" titleHidden>
+				{tutorialShown && (
+					<PhoneLink to="/getting-started" icon={<Compass />} label="Getting started" tone="cut" />
+				)}
 				<PhoneLink to="/settings" icon={<Settings />} label="Settings" tone="plain" />
 			</Group>
 		</Page>

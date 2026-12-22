@@ -52,6 +52,7 @@ import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
 import { type PhonePlayerView, setPhonePlayer, usePhonePlayer } from "#/lib/phone-player-open.ts";
 import { useTrackCues } from "#/lib/queries.ts";
 import type { Way } from "#/lib/touch-swipe.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { PUSH_SONG, useSwipeAway } from "#/lib/use-swipe-away.ts";
 import { useTouchSwipe } from "#/lib/use-touch-swipe.ts";
@@ -198,6 +199,7 @@ function SmallPlayer({ track, area }: { track: Track; area: RefObject<HTMLElemen
 						type="button"
 						aria-label={`Open the player: ${track.title}`}
 						onClick={() => setPhonePlayer({ open: true })}
+						{...tourTarget("player-open")}
 						className="flex h-full w-full min-w-0 items-center gap-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
 					>
 						<SongDisc track={track} className="w-[2.625rem]" />
@@ -432,7 +434,11 @@ function TopLine({
 	const { view } = usePhonePlayer();
 	return (
 		<header className="flex h-12 shrink-0 items-center justify-between px-4">
-			<RoundButton label="Close the player" onPress={() => setPhonePlayer({ open: false })}>
+			<RoundButton
+				label="Close the player"
+				tour="player-close"
+				onPress={() => setPhonePlayer({ open: false })}
+			>
 				<ChevronDown />
 			</RoundButton>
 			<span className="flex items-center gap-2">

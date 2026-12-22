@@ -30,6 +30,7 @@ export const PHONE_TOUR = [
 	["tab-tags", "/tags"],
 	["tab-sync", "/sync"],
 	["tab-more", "/more"],
+	["getting-started", "/getting-started"],
 	["settings-library", "/settings?section=library"],
 	["settings-analysis", "/settings?section=analysis"],
 	["settings-lookup", "/settings?section=lookup"],

@@ -32,7 +32,7 @@ import {
 	songTitle,
 	timeLeft,
 } from "#/lib/removals.ts";
-import { tourTarget } from "#/lib/tutorial-script.ts";
+import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -88,6 +88,7 @@ function RestoreButton({
 	what,
 	them,
 	onRestore,
+	confirmTour,
 	...button
 }: Omit<ComponentProps<typeof Button>, "onClick"> & {
 	/** What comes back, as the question names it. */
@@ -95,6 +96,8 @@ function RestoreButton({
 	/** "It" or "They", as the answer's consequence names it. */
 	them: "It" | "They";
 	onRestore: () => void;
+	/** The tutorial's name for the answer that brings it back, once it is asked. */
+	confirmTour?: TourTarget;
 }) {
 	const phone = usePhoneLayout();
 	const question = restoreQuestion(what, them);
@@ -103,6 +106,7 @@ function RestoreButton({
 			{...button}
 			confirmLabel={question.label}
 			consequence={question.consequence}
+			confirmTour={confirmTour}
 			onConfirm={onRestore}
 		/>
 	) : (
@@ -197,6 +201,7 @@ function DeletionEntry({ deletion }: { deletion: Deletion }) {
 								what={back.length === 1 ? "this song" : songs(back.length)}
 								them={back.length === 1 ? "It" : "They"}
 								onRestore={() => restoreThese(back)}
+								confirmTour="restore-confirm"
 								{...tourTarget("restore-everyone")}
 							>
 								Restore for everyone

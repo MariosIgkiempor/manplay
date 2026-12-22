@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from "react";
 import { BurstingTick, useCelebrationParts } from "#/components/bursting-tick.tsx";
 import { type CelebrationParts, celebrate } from "#/lib/celebrate-motion.ts";
 import { HOLD_MS, LEAVE_MOTION, reducedMotion, TRAVEL_MOTION } from "#/lib/motion.ts";
-import { CHAPTERS } from "#/lib/tutorial.ts";
+import type { Chapter } from "#/lib/tutorial.ts";
 import { TUTORIAL_OVERLAY } from "#/lib/tutorial-script.ts";
 import {
 	type Crossing,
@@ -11,11 +11,15 @@ import {
 	crossingLifted,
 	useCrossing,
 } from "#/lib/tutorial-transition.ts";
+import { useTutorial } from "#/lib/use-tutorial.ts";
 
 /** What the cover says on the way: the chapter starting, or the library being gone back to. */
-function caption(crossing: Crossing): { title: string; detail: string } {
-	const chapterIndex = CHAPTERS.findIndex((candidate) => candidate.id === crossing.chapter);
-	const chapter = CHAPTERS[chapterIndex];
+function caption(
+	crossing: Crossing,
+	chapters: readonly Chapter[],
+): { title: string; detail: string } {
+	const chapterIndex = chapters.findIndex((candidate) => candidate.id === crossing.chapter);
+	const chapter = chapters[chapterIndex];
 	if (crossing.kind === "enter" && chapter !== undefined) {
 		return { title: chapter.title, detail: `Chapter ${chapterIndex + 1} · a made-up library` };
 	}
@@ -89,10 +93,11 @@ function useCrossingMotion(state: CrossingPhase) {
 export function TutorialCrossing() {
 	const state = useCrossing();
 	const { panel, badge } = useCrossingMotion(state);
+	const tutorial = useTutorial();
 	if (state.phase === "clear") {
 		return null;
 	}
-	const { title, detail } = caption(state.crossing);
+	const { title, detail } = caption(state.crossing, tutorial?.chapters ?? []);
 	const Icon = state.crossing.kind === "enter" ? Compass : Library;
 	return (
 		<div

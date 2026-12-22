@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Music } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AddR2, AddTailscale, usePlaceDrafts } from "#/components/add-destination.tsx";
 import { PickService } from "#/components/add-place.tsx";
 import { BrandMark } from "#/components/brand-mark.tsx";
@@ -18,7 +18,11 @@ import type { DestinationService } from "#/lib/places.ts";
 import { PULL_BACK, PushStage } from "#/lib/push-stage.ts";
 import { LIBRARY_INSPECT_KEY, useJoinLibrary, useSyncTargets } from "#/lib/queries.ts";
 import { type Picture, pictureOf } from "#/lib/screen-picture.ts";
+import { useTutorialProgress } from "#/lib/tutorial.ts";
+import { enterTutorialSandbox } from "#/lib/tutorial-sandbox.ts";
+import { crossingReady } from "#/lib/tutorial-transition.ts";
 import { useTouchSwipe } from "#/lib/use-touch-swipe.ts";
+import { useTutorial } from "#/lib/use-tutorial.ts";
 
 const TAILSCALE_APP = "tailscale://";
 const TAILSCALE_STORE = "https://apps.apple.com/app/tailscale/id1470499037";
@@ -44,7 +48,19 @@ function OpenTailscale() {
 	);
 }
 
+/** The first chapter not done yet, or the first of them all: where a new phone is shown the app. */
+function useTryTutorial(): (() => void) | null {
+	const tutorial = useTutorial();
+	const { done } = useTutorialProgress();
+	const chapters = tutorial?.chapters ?? [];
+	const chapter = chapters.find(({ id }) => !done.includes(id)) ?? chapters[0];
+	return chapter === undefined ? null : () => enterTutorialSandbox(chapter.id);
+}
+
 function Welcome({ onStart }: { onStart: () => void }) {
+	const tryTutorial = useTryTutorial();
+	// Where leaving the tutorial leads while this phone is in no library.
+	useEffect(crossingReady, []);
 	return (
 		<main className="flex flex-1 flex-col justify-end px-4 pb-[max(env(safe-area-inset-bottom),1.5rem)]">
 			{/* Where the launch screen had it, so it stays still as the words come in under it. */}
@@ -57,6 +73,15 @@ function Welcome({ onStart }: { onStart: () => void }) {
 			<Button className="relative h-12 w-full text-base" onClick={onStart}>
 				Get started
 			</Button>
+			{tryTutorial !== null && (
+				<Button
+					variant="ghost"
+					className="relative mt-2 h-12 w-full text-base"
+					onClick={tryTutorial}
+				>
+					Try it first
+				</Button>
+			)}
 		</main>
 	);
 }

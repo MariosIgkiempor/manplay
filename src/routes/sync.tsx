@@ -28,6 +28,7 @@ import {
 	useUnsentChanges,
 } from "#/lib/queries.ts";
 import { lastSyncText, type SendingState, sendingState } from "#/lib/remote-library.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useRemoteLibrary, useWaitingCount } from "#/lib/use-remote-library.ts";
 import { useSyncNow } from "#/lib/use-sync-now.ts";
 import { cn } from "#/lib/utils.ts";
@@ -106,6 +107,7 @@ function SendingGroup() {
 							<Button
 								variant="outline"
 								className="h-11 w-full"
+								{...tourTarget("sync-now")}
 								disabled={pending}
 								onClick={() => void start(last)}
 							>
@@ -164,6 +166,7 @@ function PlacesGroup({ libraryName }: { libraryName: string | undefined }) {
 					to="/deleted"
 					icon={<History />}
 					label="Recently deleted"
+					tour="deleted-link"
 					trailing={deleted || undefined}
 					tone="gear"
 				/>

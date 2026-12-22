@@ -1,10 +1,11 @@
 import type { NavigateOptions } from "@tanstack/react-router";
 import type { MixFacts } from "#/lib/mix-facts.ts";
-import { CHAPTER_IDS, type ChapterId, type LibraryFacts } from "#/lib/tutorial.ts";
+import type { ChapterId, LibraryFacts } from "#/lib/tutorial.ts";
 
 /**
- * What the tutorial has you do, step by step: the control it lights up, the line it shows beside
- * it, and what moves it on. Controls are found by their `data-tour` attribute (`tourTarget`).
+ * What the tutorial has you do on a computer, step by step, and what a step is on any device: the
+ * control it lights up, the line it shows beside it, and what moves it on. An iPhone's steps are in
+ * `tutorial-phone-script.ts`. Controls are found by their `data-tour` attribute (`tourTarget`).
  *
  * Adding a step: name its control in `TourTarget`, spread `tourTarget(name)` onto that element,
  * and add the step below. Nothing is timed: the spotlight goes to the control when it shows, and
@@ -33,6 +34,13 @@ export type TourTarget =
 	| "duplicate-trash"
 	| "duplicate-trash-confirm"
 	| "song-row"
+	| "song-tag"
+	| "song-playlist"
+	| "song-playlist-name"
+	| "song-keep"
+	| "player-open"
+	| "player-close"
+	| "sync-now"
 	| "tag-add"
 	| "tag-name"
 	| "tag-row"
@@ -87,6 +95,8 @@ export type TourTarget =
 	| "remove-confirm"
 	| "deleted-link"
 	| "restore-everyone"
+	| "restore-confirm"
+	| "usb-pick"
 	| "usb-drive"
 	| "usb-export"
 	| "usb-playlist"
@@ -126,32 +136,41 @@ export function areaToKeepClear(control: Element): Element | null {
  */
 export const TUTORIAL_OVERLAY = { "data-tutorial-overlay": "" } as const;
 
-const OVERLAY_SELECTOR = "[data-tutorial-overlay]";
+export const TUTORIAL_OVERLAY_SELECTOR = "[data-tutorial-overlay]";
 
 /** Whether `element` is part of something the tutorial draws over the app. */
-export const inTutorialOverlay = (element: Element) => element.closest(OVERLAY_SELECTOR) !== null;
+export const inTutorialOverlay = (element: Element) =>
+	element.closest(TUTORIAL_OVERLAY_SELECTOR) !== null;
 
-/**
- * What a step can wait for, besides a press: the made-up library, the page that is open, how the
- * decks stand, and what this device keeps outside the library (the brush, the tag keys).
- */
-export interface TourWorld {
-	facts: LibraryFacts;
-	/** The library as it was when the step started, for a step that waits for it to grow. */
-	atStart: LibraryFacts;
-	path: string;
+/** What a step can wait for on this device alone: nothing here is in the shared library. */
+export interface DeviceState {
 	/** Whether a tag is in hand as a brush (paint mode). */
 	painting: boolean;
 	/** How many tags have a key of their own. */
 	tagKeys: number;
+	/** Whether songs are being tagged while listening. */
+	tagging: boolean;
 	/** Performance mode's decks and crossfader. */
 	mix: MixFacts;
+	playing: boolean;
+	/** Whether the phone's full player covers the app. */
+	playerOpen: boolean;
 }
 
-/** What moves a step on: pressing its control, or the app reaching a state. */
+/**
+ * What moves a step on. `made` is what the presses before it were for: once the library stands
+ * that way, however it came to (another way in the app, or the same chapter on another device),
+ * the presses leading to it are over too (`stepsOver`).
+ */
 export type StepAdvance =
-	| { kind: "press"; gesture: "click" | "contextmenu" }
-	| { kind: "reached"; reached: (world: TourWorld) => boolean };
+	/** Its control is pressed. `hold`: a finger rests on a song until its menu opens. */
+	| { kind: "press"; gesture: "click" | "contextmenu" | "hold" }
+	/** A page opens. */
+	| { kind: "page"; opened: (path: string) => boolean }
+	/** The library comes to stand some way; `atStart` is how the step found it. */
+	| { kind: "made"; made: (facts: LibraryFacts, atStart: LibraryFacts) => boolean }
+	/** This device does. */
+	| { kind: "device"; reached: (state: DeviceState) => boolean };
 
 export interface TourStep {
 	id: string;
@@ -173,24 +192,39 @@ export interface TourStep {
 const isOwnSmartPlaylist = (path: string) => /^\/smart\/\d+$/.test(path);
 
 /** The step ends once its control is pressed. */
-const PRESS: StepAdvance = { kind: "press", gesture: "click" };
+export const PRESS: StepAdvance = { kind: "press", gesture: "click" };
 
 /** The step ends once its control is right-clicked (or control-clicked): a song's menu opens. */
 const RIGHT_PRESS: StepAdvance = { kind: "press", gesture: "contextmenu" };
 
-/** The step ends once the app reaches a state: the library changed, a page opened. */
-const when = (reached: (world: TourWorld) => boolean): StepAdvance => ({
-	kind: "reached",
+/** The step ends once a finger has held its song and the song's menu is open. */
+export const HOLD: StepAdvance = { kind: "press", gesture: "hold" };
+
+/** The step ends once a page is open. */
+export const onPage = (opened: (path: string) => boolean): StepAdvance => ({
+	kind: "page",
+	opened,
+});
+
+/** The step ends once the library stands some way. */
+export const made = (is: (facts: LibraryFacts, atStart: LibraryFacts) => boolean): StepAdvance => ({
+	kind: "made",
+	made: is,
+});
+
+/** The step ends once this device does. */
+export const device = (reached: (state: DeviceState) => boolean): StepAdvance => ({
+	kind: "device",
 	reached,
 });
 
 /** What the card says once every chapter is done. */
 export const TOUR_END = "Your library is ready for the booth. Nothing here touched your own music.";
 
-/** What it says when the chapter just done is the last one built so far. */
-export const TOUR_MORE_SOON = "The next chapter is on its way.";
+/** What it says when the last chapter is done before some of the others. */
+export const TOUR_OTHERS_LEFT = "The chapters you have not done are in the index.";
 
-export const TOUR_STEPS: readonly TourStep[] = [
+export const COMPUTER_STEPS: readonly TourStep[] = [
 	{
 		id: "home.choose",
 		chapter: "home",
@@ -204,7 +238,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "home",
 		target: "picker-confirm",
 		text: "Any folder will do. This library is made up.",
-		advance: when(({ facts }) => facts.libraryFolderChosen),
+		advance: made((facts) => facts.libraryFolderChosen),
 	},
 	{
 		id: "import.add",
@@ -240,7 +274,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "import",
 		target: "import-run",
 		text: "Bring them in.",
-		advance: when(({ facts }) => facts.songs > 0),
+		advance: made((facts) => facts.songs > 0),
 	},
 	{
 		id: "cleanUp.open",
@@ -269,7 +303,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "cleanUp",
 		target: "lookup-use-all",
 		text: "Found. Keep it.",
-		advance: when(({ facts }) => facts.songsWithoutAlbum === 0),
+		advance: made((facts) => facts.songsWithoutAlbum === 0),
 	},
 	{
 		id: "cleanUp.cover",
@@ -325,7 +359,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "cleanUp",
 		target: "duplicate-trash-confirm",
 		text: "Say yes.",
-		advance: when(({ facts }) => facts.duplicateCopies === 0),
+		advance: made((facts) => facts.duplicateCopies === 0),
 	},
 	{
 		id: "organise.tag",
@@ -340,7 +374,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "organise",
 		target: "tag-name",
 		text: "Name it, then press Enter.",
-		advance: when(({ facts }) => facts.tags > 0),
+		advance: made((facts) => facts.tags > 0),
 	},
 	{
 		id: "organise.tagDrag",
@@ -349,7 +383,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		whileDragging: "tag-row",
 		text: "Drag a song onto the tag.",
 		route: { to: "/" },
-		advance: when(({ facts }) => facts.tagsWithSongs > 0),
+		advance: made((facts) => facts.tagsWithSongs > 0),
 	},
 	{
 		id: "organise.playlist",
@@ -363,7 +397,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "organise",
 		target: "playlist-name",
 		text: "Name it, then press Enter.",
-		advance: when(({ facts }) => facts.playlists > 0),
+		advance: made((facts) => facts.playlists > 0),
 	},
 	{
 		id: "organise.playlistDrag",
@@ -372,7 +406,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		whileDragging: "playlist-row",
 		text: "Drag the song in.",
 		route: { to: "/" },
-		advance: when(({ facts }) => facts.playlistsWithSongs > 0),
+		advance: made((facts) => facts.playlistsWithSongs > 0),
 	},
 	{
 		id: "organise.smart",
@@ -386,7 +420,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "organise",
 		target: "smart-suggestion",
 		text: "Pick your tag. Songs with it join by themselves.",
-		advance: when(({ facts }) => facts.smartPlaylistsWithRules > 0),
+		advance: made((facts) => facts.smartPlaylistsWithRules > 0),
 	},
 	{
 		id: "group.icon",
@@ -401,7 +435,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "group",
 		target: "tag-emoji",
 		text: "Pick one. It stands for the tag in the sidebar and on every song.",
-		advance: when(({ facts }) => facts.tagsWithIcon > 0),
+		advance: made((facts) => facts.tagsWithIcon > 0),
 	},
 	{
 		id: "group.by",
@@ -422,7 +456,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "group",
 		target: "group-by-create",
 		text: "Create it. Tags you add later get theirs too.",
-		advance: when(({ facts }) => facts.groupByFolders > 0),
+		advance: made((facts) => facts.groupByFolders > 0),
 	},
 	{
 		id: "group.byOpen",
@@ -436,7 +470,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "group",
 		target: "smart-row",
 		text: "Your own playlists stay where they were. This one asks for two tags: open it.",
-		advance: when(({ path }) => isOwnSmartPlaylist(path)),
+		advance: onPage(isOwnSmartPlaylist),
 	},
 	{
 		id: "group.name",
@@ -450,7 +484,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "group",
 		target: "name-template",
 		text: "A template puts the words in your order. Pick this one.",
-		advance: when(({ facts }) => facts.smartPlaylistsFromTemplate > 0),
+		advance: made((facts) => facts.smartPlaylistsFromTemplate > 0),
 	},
 	{
 		id: "quickTag.search",
@@ -486,14 +520,14 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "quickTag",
 		target: "song-row",
 		text: "Press and drag down a few songs. One undo takes the stroke back.",
-		advance: when(({ facts, atStart }) => Math.abs(facts.songTags - atStart.songTags) >= 2),
+		advance: made((facts, atStart) => Math.abs(facts.songTags - atStart.songTags) >= 2),
 	},
 	{
 		id: "quickTag.stopPaint",
 		chapter: "quickTag",
 		target: "paint-stop",
 		text: "Put the brush down: Stop, or esc.",
-		advance: when(({ painting }) => !painting),
+		advance: device(({ painting }) => !painting),
 	},
 	{
 		id: "quickTag.listenMenu",
@@ -528,14 +562,14 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "quickTag",
 		target: "key-recorder",
 		text: "Press 1.",
-		advance: when(({ tagKeys }) => tagKeys > 0),
+		advance: device(({ tagKeys }) => tagKeys > 0),
 	},
 	{
 		id: "quickTag.press",
 		chapter: "quickTag",
 		target: "tagging-strip",
 		text: "Press it while the song plays. N goes to the next one.",
-		advance: when(({ facts, atStart }) => facts.songTags !== atStart.songTags),
+		advance: made((facts, atStart) => facts.songTags !== atStart.songTags),
 	},
 	{
 		id: "quickTag.done",
@@ -557,7 +591,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "analyse",
 		target: "analysis-pill",
 		text: "It runs in the background. Keep working meanwhile.",
-		advance: when(({ facts }) => facts.songs > 0 && facts.analysedSongs === facts.songs),
+		advance: made((facts) => facts.songs > 0 && facts.analysedSongs === facts.songs),
 	},
 	{
 		id: "grid.menu",
@@ -586,14 +620,14 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "grid",
 		target: "deck-set-one",
 		text: "Late? Play, and press Set 1 on a kick: that is beat 1.",
-		advance: when(({ facts }) => facts.songsWithEditedGrid > 0),
+		advance: made((facts) => facts.songsWithEditedGrid > 0),
 	},
 	{
 		id: "grid.cue",
 		chapter: "grid",
 		target: "deck-pad-a",
 		text: "Mark the drop. Pad A jumps back to it.",
-		advance: when(({ facts }) => facts.songsWithCues > 0),
+		advance: made((facts) => facts.songsWithCues > 0),
 	},
 	{
 		id: "perform.mode",
@@ -601,7 +635,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		target: "mode-perform",
 		text: "Two decks and a mixer, no controller needed. Switch to Perform.",
 		route: { to: "/" },
-		advance: when(({ path }) => path === "/perform"),
+		advance: onPage((path) => path === "/perform"),
 	},
 	{
 		id: "perform.loadOne",
@@ -609,42 +643,42 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		target: "load-deck-one",
 		text: "Put this one on deck 1.",
 		route: { to: "/perform" },
-		advance: when(({ mix }) => mix.one.loaded),
+		advance: device(({ mix }) => mix.one.loaded),
 	},
 	{
 		id: "perform.playOne",
 		chapter: "perform",
 		target: "deck-one-play",
 		text: "Play it.",
-		advance: when(({ mix }) => mix.one.playing),
+		advance: device(({ mix }) => mix.one.playing),
 	},
 	{
 		id: "perform.loadTwo",
 		chapter: "perform",
 		target: "load-deck-two",
 		text: "Line up the next one on deck 2.",
-		advance: when(({ mix }) => mix.two.loaded),
+		advance: device(({ mix }) => mix.two.loaded),
 	},
 	{
 		id: "perform.playTwo",
 		chapter: "perform",
 		target: "deck-two-play",
 		text: "Play it too.",
-		advance: when(({ mix }) => mix.two.playing),
+		advance: device(({ mix }) => mix.two.playing),
 	},
 	{
 		id: "perform.sync",
 		chapter: "perform",
 		target: "deck-two-sync",
 		text: "Out of step? Sync takes the tempo and the beat from deck 1.",
-		advance: when(({ mix }) => mix.two.synced),
+		advance: device(({ mix }) => mix.two.synced),
 	},
 	{
 		id: "perform.crossfade",
 		chapter: "perform",
 		target: "crossfader",
 		text: "Slide all the way to 2. That is a mix.",
-		advance: when(({ mix }) => mix.acrossToTwo),
+		advance: device(({ mix }) => mix.acrossToTwo),
 	},
 	{
 		id: "backUp.add",
@@ -687,7 +721,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "backUp",
 		target: "backup-state",
 		text: "It copies on its own from now on. Keep working meanwhile.",
-		advance: when(({ facts }) => facts.finishedSyncRuns > 0),
+		advance: made((facts) => facts.finishedSyncRuns > 0),
 	},
 	{
 		id: "share.start",
@@ -730,7 +764,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "share",
 		target: "library-start",
 		text: "Empty, so a library starts here. Your songs upload on their own.",
-		advance: when(({ facts }) => facts.inRemoteLibrary),
+		advance: made((facts) => facts.inRemoteLibrary),
 	},
 	{
 		id: "share.pick",
@@ -752,28 +786,28 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "share",
 		target: "remove-confirm",
 		text: "It leaves every device, so it asks first. Say yes.",
-		advance: when(({ facts, atStart }) => facts.songs < atStart.songs),
+		advance: made((facts, atStart) => facts.songs < atStart.songs),
 	},
 	{
 		id: "share.deleted",
 		chapter: "share",
 		target: "deleted-link",
 		text: "Kept for 30 days. Open Recently deleted.",
-		advance: when(({ path }) => path === "/deleted"),
+		advance: onPage((path) => path === "/deleted"),
 	},
 	{
 		id: "share.restore",
 		chapter: "share",
 		target: "restore-everyone",
 		text: "Back in the library, on every device.",
-		advance: when(({ facts, atStart }) => facts.songs > atStart.songs),
+		advance: made((facts, atStart) => facts.songs > atStart.songs),
 	},
 	{
 		id: "share.history",
 		chapter: "share",
 		target: "history-link",
 		text: "A shared library keeps every edit, with the old value. Open History.",
-		advance: when(({ path }) => path === "/history"),
+		advance: onPage((path) => path === "/history"),
 	},
 	{
 		id: "export.drive",
@@ -808,44 +842,13 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		chapter: "export",
 		target: "usb-run",
 		text: "The list says what changes on the stick. Looks right? Export.",
-		advance: when(({ facts }) => facts.usbDrivesExported > 0),
+		advance: made((facts) => facts.usbDrivesExported > 0),
 	},
 	{
 		id: "export.eject",
 		chapter: "export",
 		target: "usb-eject",
 		text: "Eject before you pull it out.",
-		advance: when(({ facts }) => facts.usbDrives === 0),
+		advance: made((facts) => facts.usbDrives === 0),
 	},
 ];
-
-/** Whether `chapter` has steps yet: the index offers only those. */
-export function chapterIsBuilt(
-	chapter: ChapterId,
-	steps: readonly TourStep[] = TOUR_STEPS,
-): boolean {
-	return steps.some((step) => step.chapter === chapter);
-}
-
-/** Where `chapter` starts in `steps`; the first step when it has none. */
-export function firstStepOf(chapter: ChapterId, steps: readonly TourStep[] = TOUR_STEPS): number {
-	return Math.max(
-		0,
-		steps.findIndex((step) => step.chapter === chapter),
-	);
-}
-
-/** Whether the step at `index` is its chapter's last. */
-export function endsChapter(index: number, steps: readonly TourStep[] = TOUR_STEPS): boolean {
-	const step = steps[index];
-	return step !== undefined && steps[index + 1]?.chapter !== step.chapter;
-}
-
-/** The first chapter after `chapter` that has steps, or null when none does yet. */
-export function nextBuiltChapter(
-	chapter: ChapterId,
-	steps: readonly TourStep[] = TOUR_STEPS,
-): ChapterId | null {
-	const later = CHAPTER_IDS.slice(CHAPTER_IDS.indexOf(chapter) + 1);
-	return later.find((id) => chapterIsBuilt(id, steps)) ?? null;
-}

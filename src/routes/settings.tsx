@@ -81,7 +81,7 @@ function SectionBody({ section }: { section: SettingsSection }) {
 			return (
 				<>
 					{updatesItself ? <AppUpdate /> : <AppVersion />}
-					{songs === "folder" && <TutorialSetting />}
+					<TutorialSetting />
 				</>
 			);
 	}

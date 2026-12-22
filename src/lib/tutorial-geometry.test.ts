@@ -10,7 +10,9 @@ import {
 	placeCard,
 } from "#/lib/tutorial-geometry.ts";
 
-const VIEWPORT = { width: 1000, height: 800 };
+const VIEWPORT: Box = { x: 0, y: 0, width: 1000, height: 800 };
+/** The same window with a clock at its top and tabs at its foot. */
+const BETWEEN_BARS: Box = { x: 0, y: 60, width: 1000, height: 660 };
 const CARD = { width: 320, height: 120 };
 const box = (x: number, y: number, width = 100, height = 30): Box => ({ x, y, width, height });
 
@@ -34,6 +36,14 @@ describe("placeCard", () => {
 		],
 	])("%s", (_, hole, expected) => {
 		expect(placeCard(hole, CARD, VIEWPORT)).toEqual(expected);
+	});
+
+	it.each<[string, Box, CardPlace]>([
+		["under a control by the bar at the top", box(450, 70), { x: 340, y: 112, side: "below" }],
+		["over a control it has no room under", box(450, 600), { x: 340, y: 468, side: "above" }],
+		["against the foot's bar", box(0, 70, 1000, 640), { x: 340, y: 584, side: "below" }],
+	])("between bars, %s", (_, hole, expected) => {
+		expect(placeCard(hole, CARD, BETWEEN_BARS)).toEqual(expected);
 	});
 });
 

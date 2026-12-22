@@ -1,8 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChapterDone } from "#/components/tutorial-chapter-done.tsx";
+import {
+	type RefObject,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { ChapterDone, FINGER_SIZED } from "#/components/tutorial-chapter-done.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { usePlayer } from "#/context/player-context.ts";
 import { startTutorialChapter } from "#/lib/api.ts";
 import { jump } from "#/lib/celebrate-motion.ts";
 import { useDragPayload } from "#/lib/drag-drop.ts";
@@ -10,7 +19,11 @@ import { popLanded } from "#/lib/drop-motion.ts";
 import { useMixFacts } from "#/lib/mix-facts.ts";
 import { LEAVE_MOTION, popMotion, reducedMotion, tripMotion } from "#/lib/motion.ts";
 import { useBrush } from "#/lib/paint-mode.ts";
-import { CHAPTERS, type ChapterId, type LibraryFacts, markChapterDone } from "#/lib/tutorial.ts";
+import { closePhoneMenu, onSongMenuOpened } from "#/lib/phone-menu.ts";
+import { closeNameSheet } from "#/lib/phone-name.ts";
+import { setPhonePlayer, usePhonePlayer } from "#/lib/phone-player-open.ts";
+import { useTaggingSession } from "#/lib/tagging-session.ts";
+import { type ChapterId, type LibraryFacts, markChapterDone } from "#/lib/tutorial.ts";
 import {
 	type Box,
 	type CardPlace,
@@ -25,18 +38,25 @@ import {
 import { leaveTutorialSandbox, tutorialSandboxStart } from "#/lib/tutorial-sandbox.ts";
 import {
 	areaToKeepClear,
-	endsChapter,
-	firstStepOf,
+	type DeviceState,
 	inTutorialOverlay,
-	TOUR_STEPS,
 	type TourStep,
 	type TourTarget,
 	TUTORIAL_OVERLAY,
+	TUTORIAL_OVERLAY_SELECTOR,
 	tourSelector,
 } from "#/lib/tutorial-script.ts";
 import { crossingReady, useUncovered } from "#/lib/tutorial-transition.ts";
+import {
+	chapterIn,
+	endsChapter,
+	firstStepOf,
+	stepAfterMade,
+	type Tutorial,
+} from "#/lib/tutorials.ts";
 import { useLibraryFacts } from "#/lib/use-library-facts.ts";
 import { useTagKeys } from "#/lib/use-tag-keys.ts";
+import { useTutorial } from "#/lib/use-tutorial.ts";
 
 /** Where the lit control is, and which control that is. */
 interface Spot {
@@ -289,87 +309,136 @@ interface TourAt {
 	finished: ChapterId | null;
 }
 
-/** The tour after the step at `from` is done; a step done twice (press and state) counts once. */
-function afterStep(at: TourAt, from: number): TourAt {
+type Steps = Tutorial["steps"];
+
+/**
+ * The tour gone from the step at `from` on to the one at `to`, stopping where a chapter ends. A
+ * step done twice (press and state) counts once.
+ */
+function goOn(at: TourAt, from: number, to: number, steps: Steps): TourAt {
 	if (at.index !== from || at.finished !== null) {
 		return at;
 	}
-	const step = TOUR_STEPS[from];
-	if (step !== undefined && endsChapter(from)) {
-		return { index: from + 1, finished: step.chapter };
-	}
-	return { index: from + 1, finished: null };
+	return {
+		index: to,
+		finished: endsChapter(to - 1, steps) ? (steps[to - 1]?.chapter ?? null) : null,
+	};
+}
+
+/** What a step can wait for on this device, as it is now. */
+function useDeviceState(): DeviceState {
+	const painting = useBrush() !== null;
+	const tagKeys = useTagKeys().size;
+	const tagging = useTaggingSession() !== null;
+	const mix = useMixFacts();
+	const { playing, current } = usePlayer();
+	const playerOpen = usePhonePlayer().open && current !== null;
+	return useMemo(
+		() => ({ painting, tagKeys, tagging, mix, playing, playerOpen }),
+		[painting, tagKeys, tagging, mix, playing, playerOpen],
+	);
+}
+
+/** Shuts what covers the page on a phone, for the page a step opens to be seen. */
+function uncoverPage() {
+	closePhoneMenu();
+	closeNameSheet();
+	setPhonePlayer({ open: false });
 }
 
 /**
- * Steps through `TOUR_STEPS` from the chapter the sandbox started at: opens each step's page and
- * moves on when it is done, stopping at the end of each chapter to celebrate it.
+ * Opens a step's page once, when the step starts: the page may move on (a folder opening) within
+ * the step.
  */
-function useTourStep(start: ChapterId) {
-	const [at, setAt] = useState<TourAt>(() => ({ index: firstStepOf(start), finished: null }));
-	const step = at.finished === null ? (TOUR_STEPS[at.index] ?? null) : null;
-	const finishStep = (index: number) => setAt((now) => afterStep(now, index));
-	const facts = useLibraryFacts();
+function useStepPage(step: TourStep | null, path: string) {
 	const router = useRouter();
-	const queryClient = useQueryClient();
-	const path = useRouterState({ select: (state) => state.location.pathname });
-
-	useEffect(() => {
-		if (at.finished !== null) {
-			markChapterDone(at.finished);
-		}
-	}, [at.finished]);
-
-	// Each step's page is opened once, when it starts: the page may move on (a folder opening)
-	// within the step.
 	const opened = useRef<TourStep | null>(null);
 	useEffect(() => {
-		if (step === null || opened.current === step) {
+		if (opened.current === step) {
 			return;
 		}
 		opened.current = step;
-		if (step.route !== undefined && router.buildLocation(step.route).pathname !== path) {
-			void router.navigate(step.route);
-		}
-	}, [step, path, router]);
-
-	const painting = useBrush() !== null;
-	const tagKeys = useTagKeys().size;
-	const mix = useMixFacts();
-	// The library as each step found it, for a step that waits for it to grow.
-	const started = useRef<{ index: number; facts: LibraryFacts } | null>(null);
-	useEffect(() => {
-		if (facts === null) {
+		if (step?.route === undefined) {
 			return;
 		}
-		if (started.current?.index !== at.index) {
-			started.current = { index: at.index, facts };
+		uncoverPage();
+		if (router.buildLocation(step.route).pathname !== path) {
+			// On a phone the page opens on the tab it belongs to, not on top of the last step's.
+			void router.navigate({ ...step.route, state: { phoneOwnTab: true } });
 		}
-		const atStart = started.current.facts;
-		const advance = step?.advance;
-		if (
-			advance?.kind === "reached" &&
-			advance.reached({ facts, atStart, path, painting, tagKeys, mix })
-		) {
-			setAt((now) => afterStep(now, at.index));
-		}
-	}, [step, facts, path, painting, tagKeys, mix, at.index]);
+	}, [step, path, router]);
+}
 
+/** Ends the step at `index`, when it waits for a press, once its control has had it. */
+function useStepPress(step: TourStep | null, index: number, finish: (from: number) => void) {
 	useEffect(() => {
 		if (step?.advance.kind !== "press") {
 			return;
 		}
 		const { gesture } = step.advance;
+		// An iPhone says nothing of a finger that rests on a song but that its menu opened.
+		if (gesture === "hold") {
+			return onSongMenuOpened(() => finish(index));
+		}
 		// Seen on the way down, so a control that stops the click still counts; the step moves on
 		// once the press has acted, so the next step's page cannot pull the control away first.
 		const pressed = (event: MouseEvent) => {
 			if (event.target instanceof Element && event.target.closest(tourSelector(step.target))) {
-				afterDispatch(() => setAt((now) => afterStep(now, at.index)));
+				afterDispatch(() => finish(index));
 			}
 		};
 		document.addEventListener(gesture, pressed, true);
 		return () => document.removeEventListener(gesture, pressed, true);
-	}, [step, at.index]);
+	}, [step, index, finish]);
+}
+
+/**
+ * Steps through `steps` from the chapter the sandbox started at: opens each step's page and
+ * moves on when it is done, stopping at the end of each chapter to celebrate it.
+ */
+function useTourStep(start: ChapterId, steps: Steps) {
+	const [at, setAt] = useState<TourAt>(() => ({
+		index: firstStepOf(start, steps),
+		finished: null,
+	}));
+	const step = at.finished === null ? (steps[at.index] ?? null) : null;
+	const finishStep = useCallback(
+		(index: number) => setAt((now) => goOn(now, index, index + 1, steps)),
+		[steps],
+	);
+	const facts = useLibraryFacts();
+	const queryClient = useQueryClient();
+	const path = useRouterState({ select: (state) => state.location.pathname });
+	const deviceState = useDeviceState();
+
+	useEffect(() => {
+		if (at.finished !== null) {
+			markChapterDone(at.finished);
+			uncoverPage();
+		}
+	}, [at.finished]);
+
+	useStepPage(step, path);
+	useStepPress(step, at.index, finishStep);
+
+	// The library as each step found it, for a step that waits for it to grow.
+	const started = useRef<{ index: number; facts: LibraryFacts } | null>(null);
+	useEffect(() => {
+		if (facts === null || step === null) {
+			return;
+		}
+		if (started.current?.index !== at.index) {
+			started.current = { index: at.index, facts };
+		}
+		const { advance } = step;
+		const over =
+			(advance.kind === "page" && advance.opened(path)) ||
+			(advance.kind === "device" && advance.reached(deviceState));
+		const to = over ? at.index + 1 : stepAfterMade(at.index, steps, facts, started.current.facts);
+		if (to !== at.index) {
+			setAt((now) => goOn(now, at.index, to, steps));
+		}
+	}, [step, steps, facts, path, deviceState, at.index]);
 
 	return {
 		step,
@@ -377,7 +446,7 @@ function useTourStep(start: ChapterId) {
 		finished: at.finished,
 		skip: () => finishStep(at.index),
 		carryOn: async () => {
-			const next = TOUR_STEPS[at.index];
+			const next = steps[at.index];
 			if (next !== undefined) {
 				await startTutorialChapter(next.chapter);
 				await queryClient.invalidateQueries();
@@ -532,14 +601,24 @@ function moveCard(
 	}
 }
 
+/**
+ * The window without what the card keeps off at its top and foot, which the layer has as padding:
+ * on a phone, the clock, the keyboard and the tabs.
+ */
+function roomForCard(card: HTMLElement): Box {
+	const layer = card.closest(TUTORIAL_OVERLAY_SELECTOR);
+	const { paddingTop, paddingBottom } = getComputedStyle(layer ?? card);
+	const [top, foot] = [Number.parseFloat(paddingTop), Number.parseFloat(paddingBottom)];
+	return { x: 0, y: top, width: window.innerWidth, height: window.innerHeight - top - foot };
+}
+
 /** Where the card goes beside `spot` (in the middle with none), at its size now. */
 function cardAnchor(inner: HTMLElement, spot: Spot | null): CardAnchor {
 	const size = { width: inner.offsetWidth, height: inner.offsetHeight };
-	const viewport = { width: window.innerWidth, height: window.innerHeight };
 	const place = placeCard(
 		spot === null ? null : holeAround(spot.box),
 		size,
-		viewport,
+		roomForCard(inner),
 		spot?.keepClear ?? null,
 	);
 	return { place, target: spot?.target ?? null };
@@ -603,7 +682,7 @@ function TourCard({
 				ref={card}
 				role="dialog"
 				aria-label="Tutorial"
-				className="card-surface pointer-events-auto w-80 rounded-2xl p-4 shadow-2xl"
+				className="card-surface pointer-events-auto w-[min(20rem,calc(100vw-2rem))] rounded-2xl p-4 shadow-2xl"
 				style={{ visibility: "hidden" }}
 			>
 				{children}
@@ -668,12 +747,12 @@ function useCoverLiftsWhenReady(lit: boolean) {
 }
 
 /** Where the step at `index` is within its chapter: "2 of 5". */
-function stepInChapter(index: number): { number: number; of: number } {
-	const chapter = TOUR_STEPS[index]?.chapter;
-	const first = TOUR_STEPS.findIndex((step) => step.chapter === chapter);
+function stepInChapter(index: number, steps: Steps): { number: number; of: number } {
+	const chapter = steps[index]?.chapter;
+	const first = steps.findIndex((step) => step.chapter === chapter);
 	return {
 		number: index - first + 1,
-		of: TOUR_STEPS.filter((step) => step.chapter === chapter).length,
+		of: steps.filter((step) => step.chapter === chapter).length,
 	};
 }
 
@@ -713,11 +792,11 @@ function litTarget(step: TourStep | null, dragging: boolean): TourTarget | null 
 	return (dragging ? step?.whileDragging : undefined) ?? step?.target ?? null;
 }
 
-function TutorialLayer({ start }: { start: ChapterId }) {
-	const { step, index, finished, skip, carryOn } = useTourStep(start);
+function TutorialLayer({ tutorial, start }: { tutorial: Tutorial; start: ChapterId }) {
+	const { step, index, finished, skip, carryOn } = useTourStep(start, tutorial.steps);
 	const spot = useTargetSpot(litTarget(step, useDragPayload() !== null));
-	const chapter = CHAPTERS.find((c) => c.id === step?.chapter);
-	const place = stepInChapter(index);
+	const chapter = chapterIn(tutorial, step?.chapter ?? null);
+	const place = stepInChapter(index, tutorial.steps);
 	const uncovered = useUncovered();
 	const cardKey = finished === null ? (step?.id ?? "end") : `finished:${finished}`;
 	useCoverLiftsWhenReady(spot !== null || finished !== null);
@@ -727,7 +806,7 @@ function TutorialLayer({ start }: { start: ChapterId }) {
 	return (
 		<div
 			ref={layer}
-			className="pointer-events-none fixed inset-0 z-[300] m-0 size-full overflow-visible border-0 bg-transparent p-0"
+			className="pointer-events-none fixed inset-0 z-[300] m-0 size-full overflow-visible border-0 bg-transparent p-0 max-sm:pt-[env(safe-area-inset-top)] max-sm:pb-[max(var(--keyboard,0px),calc(env(safe-area-inset-bottom)+3.25rem))]"
 			popover={above ? "manual" : undefined}
 			{...TUTORIAL_OVERLAY}
 		>
@@ -737,18 +816,28 @@ function TutorialLayer({ start }: { start: ChapterId }) {
 			{uncovered && (
 				<TourCard spot={spot} parked={spot === null && finished === null} stepKey={cardKey}>
 					{step === null ? (
-						<ChapterDone chapter={finished ?? start} carryOn={carryOn} key={cardKey} />
+						<ChapterDone
+							tutorial={tutorial}
+							chapter={finished ?? start}
+							carryOn={carryOn}
+							key={cardKey}
+						/>
 					) : (
 						<>
 							<p className="text-muted-foreground text-xs">
 								{chapter?.title} · {place.number} of {place.of}
 							</p>
 							<p className="mt-1 font-medium">{step.text}</p>
-							<div className="mt-3 flex justify-end gap-1">
-								<Button variant="ghost" size="sm" onClick={leaveTutorialSandbox}>
+							<div className="mt-3 flex justify-end gap-1 pointer-coarse:-mr-2 pointer-coarse:-mb-2">
+								<Button
+									variant="ghost"
+									size="sm"
+									className={FINGER_SIZED}
+									onClick={leaveTutorialSandbox}
+								>
 									Leave
 								</Button>
-								<Button variant="ghost" size="sm" onClick={skip}>
+								<Button variant="ghost" size="sm" className={FINGER_SIZED} onClick={skip}>
 									Skip
 								</Button>
 							</div>
@@ -763,5 +852,8 @@ function TutorialLayer({ start }: { start: ChapterId }) {
 /** The tutorial over the app, while the window runs in its sandbox. */
 export function TutorialSandboxLayer() {
 	const start = tutorialSandboxStart();
-	return start === null ? null : <TutorialLayer start={start} />;
+	const tutorial = useTutorial();
+	return start === null || tutorial === null ? null : (
+		<TutorialLayer tutorial={tutorial} start={start} />
+	);
 }

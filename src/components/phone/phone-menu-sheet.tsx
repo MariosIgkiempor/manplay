@@ -26,6 +26,7 @@ import { closePhoneMenu, type PhoneMenu, usePhoneMenu } from "#/lib/phone-menu.t
 import { usePhonePlayer } from "#/lib/phone-player-open.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { type TrackMenu, useTrackMenuEntries } from "#/lib/track-menu.tsx";
+import { tourTarget, yourTagId } from "#/lib/tutorial-script.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { useAddToPlaylist } from "#/lib/use-add-to-playlist.ts";
 import { useTagTracks } from "#/lib/use-tag-tracks.ts";
@@ -65,6 +66,7 @@ const CHIPS_SHOWN = 8;
 function TagChips({ tracks, onChange }: { tracks: readonly Track[]; onChange: () => void }) {
 	const tagging = useTagTracks(tracks);
 	const { tags } = tagging;
+	const yours = yourTagId(tags);
 	const tag = (tagName: string) => {
 		tagging.tag(tagName);
 		onChange();
@@ -109,6 +111,7 @@ function TagChips({ tracks, onChange }: { tracks: readonly Track[]; onChange: ()
 						key={t.name}
 						on={tagging.isOn(t.name)}
 						onClick={() => (tagging.isOn(t.name) ? untag(t.name) : tag(t.name))}
+						{...(t.id === yours ? tourTarget("song-tag") : {})}
 					>
 						<TagName name={t.name} section="pickers" />
 					</TagChip>
@@ -188,6 +191,7 @@ function PlaylistRows({ tracks, onChange }: { tracks: readonly Track[]; onChange
 					aria-label="New playlist"
 					placeholder="New playlist"
 					className="h-11"
+					{...tourTarget("song-playlist-name")}
 				/>
 				<Button type="submit" className="h-11 px-5" disabled={name.trim() === ""}>
 					Add
@@ -281,6 +285,7 @@ function SongPages({ menu }: { menu: TrackMenu }) {
 					icon={<ListPlus />}
 					label="Add to playlist"
 					trailing={<ChevronRight className="text-muted-foreground/60" />}
+					tour="song-playlist"
 					onPress={() => setPushed("playlists")}
 				/>
 			</div>

@@ -3,6 +3,7 @@ import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { Shell } from "#/components/app-shell.tsx";
 import { AutoRefresh } from "#/components/auto-refresh.tsx";
+import { DemoBridge } from "#/components/demo-bridge.tsx";
 import { DeviceGate } from "#/components/device-gate.tsx";
 import { FolderLibraryWatch } from "#/components/join-library.tsx";
 import { NewerLibraryGate } from "#/components/newer-library-gate.tsx";
@@ -72,6 +73,7 @@ function RootDocument({ children }: { children: ReactNode }) {
 														<TutorialLaunch />
 														<TutorialSandboxLayer />
 														<TutorialCrossing />
+														{import.meta.env.MODE === "demo" && <DemoBridge />}
 														<Shell>{children}</Shell>
 														{!phone && (
 															<StatusBarHost

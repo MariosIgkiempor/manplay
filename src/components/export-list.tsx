@@ -203,6 +203,10 @@ function RowLabel({ row }: { row: LibraryRow | DriveRow }) {
 	);
 }
 
+/** What the tutorial lights to have a playlist ticked: the box, or on a phone all that ticks it. */
+const tourOfTick = (row: LibraryRow) =>
+	row.origin.kind === "playlist" ? tourTarget("usb-playlist") : {};
+
 function RowCheckbox({
 	row,
 	onTick,
@@ -228,7 +232,7 @@ function RowCheckbox({
 			checked={row.check === "on"}
 			onChange={(e) => onTick(e.target.checked)}
 			className="size-4 accent-primary max-sm:size-5"
-			{...(row.origin.kind === "playlist" ? tourTarget("usb-playlist") : {})}
+			{...(inTree ? tourOfTick(row) : {})}
 		/>
 	);
 }
@@ -474,7 +478,7 @@ function PhoneRow({
 			{library && act ? (
 				// The whole start of the row ticks it, as wide as a finger.
 				// biome-ignore lint/a11y/noLabelWithoutControl: RowCheckbox is the control
-				<label className="grid w-11 shrink-0 place-items-center">
+				<label className="grid w-11 shrink-0 place-items-center" {...tourOfTick(library)}>
 					<RowCheckbox row={library} onTick={act.tick} inTree={false} />
 				</label>
 			) : (

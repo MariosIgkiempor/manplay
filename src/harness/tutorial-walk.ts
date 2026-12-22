@@ -1,23 +1,39 @@
 // biome-ignore lint/correctness/noUnresolvedImports: playwright exports both; Biome cannot see them.
 import type { Locator, Page } from "playwright";
-import { CHAPTERS, type Chapter, type ChapterId, TUTORIAL_PROGRESS_KEY } from "#/lib/tutorial.ts";
+import { type Chapter, type ChapterId, TUTORIAL_PROGRESS_KEY } from "#/lib/tutorial.ts";
 import { HOLE_PADDING } from "#/lib/tutorial-geometry.ts";
+import { type TourStep, tourSelector } from "#/lib/tutorial-script.ts";
 import {
+	chapterIn,
 	chapterIsBuilt,
 	endsChapter,
-	TOUR_STEPS,
-	type TourStep,
-	tourSelector,
-} from "#/lib/tutorial-script.ts";
+	TUTORIALS,
+	type Tutorial,
+	type TutorialDevice,
+} from "#/lib/tutorials.ts";
 
 /**
- * Walks the tutorial as a person would, with a real pointer and keys: at each step it waits for
- * the card beside its lit control, does what the step asks, and sees the card move on. The harness
- * runs it (`bun run harness walk-tutorial`), so a step nobody can finish is found without a hand.
+ * Walks a device's tutorial as a person would, with a real pointer and keys on a computer and a
+ * finger on an iPhone: at each step it waits for the card beside its lit control, does what the
+ * step asks, and sees the card move on. The harness runs it (`bun run harness walk-tutorial`), so a
+ * step nobody can finish is found without a hand.
  */
 
 /** Does what a step asks, at its lit control. */
-type StepAction = (page: Page, control: Locator, step: TourStep) => Promise<void>;
+type StepAction = (page: Page, control: Locator, step: TourStep, driver: Driver) => Promise<void>;
+
+/** Where a walk runs: the page, and what of the harness the walk uses on it. */
+export interface Driver {
+	page: Page;
+	baseUrl: string;
+	/** Rests a finger on a control until its menu has opened, and lifts it. */
+	hold: (control: Locator) => Promise<void>;
+	/** Called as each step is shown, before it is done; `walk` names the walk it is on. */
+	onStep: (step: TourStep, walk: string) => Promise<void>;
+}
+
+/** By the step's id. */
+type StepActions = Readonly<Record<string, StepAction>>;
 
 const LIT = "[data-tour-lit]";
 const CARD = "[data-tutorial-overlay] [role=dialog]";
@@ -29,6 +45,9 @@ const POLL_MS = 50;
 const STEP_TIMEOUT_MS = 15_000;
 /** How far below the first song row a stroke of the brush goes, in rows. */
 const PAINTED_ROWS = 3;
+
+/** The least a finger hits reliably, in CSS pixels (Apple's guidelines). */
+const FINGER = 44;
 
 const click: StepAction = (_page, control) => control.click();
 const rightClick: StepAction = (_page, control) => control.click({ button: "right" });
@@ -47,6 +66,23 @@ const press =
 	(key: string): StepAction =>
 	(page) =>
 		page.keyboard.press(key);
+
+const tap: StepAction = (_page, control) => control.tap();
+
+const holdDown: StepAction = (_page, control, _step, { hold }) => hold(control);
+
+/** Types into the lit field, and taps the button beside it that takes the name. */
+const nameThenTap =
+	(typed: string, button: string): StepAction =>
+	async (page, control) => {
+		await control.tap();
+		await page.keyboard.type(typed);
+		await page.getByRole("button", { name: button, exact: true }).tap();
+	};
+
+/** Taps a tag in the lit strip that the song does not have. */
+const tapTag: StepAction = (_page, control) =>
+	control.locator("button[aria-pressed=false]").first().tap();
 
 async function middleOf(control: Locator) {
 	const box = await control.boundingBox();
@@ -98,7 +134,7 @@ const slideAcross: StepAction = async (page, control) => {
  * What each step asks for. A step that ends on a press of its control needs no line: the press is
  * walked by its gesture. Every step that ends on a state does.
  */
-const STEP_ACTIONS: Readonly<Record<string, StepAction>> = {
+const COMPUTER_ACTIONS: StepActions = {
 	"home.confirm": click,
 	"import.run": click,
 	"cleanUp.accept": click,
@@ -136,37 +172,81 @@ const STEP_ACTIONS: Readonly<Record<string, StepAction>> = {
 	"export.eject": click,
 };
 
-function actionFor(step: TourStep): StepAction | null {
-	const named = STEP_ACTIONS[step.id];
-	if (named !== undefined) {
-		return named;
-	}
-	if (step.advance.kind !== "press") {
-		return null;
-	}
-	return step.advance.gesture === "contextmenu" ? rightClick : click;
+const PHONE_ACTIONS: StepActions = {
+	"listen.play": tap,
+	"listen.open": tap,
+	"listen.close": tap,
+	"listen.keep": tap,
+	"organise.tagName": nameThenTap("Warm-up", "Create"),
+	"organise.tagSong": tap,
+	"organise.playlistName": nameThenTap("First set", "Add"),
+	"quickTag.tag": tapTag,
+	"quickTag.done": tap,
+	"share.deleted": tap,
+	"share.sure": tap,
+	"export.pick": tap,
+	"export.run": tap,
+};
+
+type Gesture = Extract<TourStep["advance"], { kind: "press" }>["gesture"];
+
+/** A tutorial and how a person does its steps on the device it is for. */
+interface Walked {
+	tutorial: Tutorial;
+	actions: StepActions;
+	gestures: Readonly<Record<Gesture, StepAction>>;
+	/** A plain press, on the index and on the card. */
+	press: (control: Locator) => Promise<void>;
 }
 
-/** What keeps the walk from covering `steps`: a step with no way to be walked, a line for a step that is gone. */
-export function walkGaps(steps: readonly TourStep[] = TOUR_STEPS): string[] {
+const WALKED: Readonly<Record<TutorialDevice, Walked>> = {
+	computer: {
+		tutorial: TUTORIALS.computer,
+		actions: COMPUTER_ACTIONS,
+		gestures: { click, contextmenu: rightClick, hold: holdDown },
+		press: (control) => control.click(),
+	},
+	phone: {
+		tutorial: TUTORIALS.phone,
+		actions: PHONE_ACTIONS,
+		gestures: { click: tap, contextmenu: rightClick, hold: holdDown },
+		press: (control) => control.tap(),
+	},
+};
+
+const actionFor = ({ actions, gestures }: Walked, step: TourStep): StepAction | null =>
+	actions[step.id] ?? (step.advance.kind === "press" ? gestures[step.advance.gesture] : null);
+
+/**
+ * What keeps the walk of `device`'s tutorial from covering `steps`: a step with no way to be
+ * walked, a line for a step that is gone.
+ */
+export function walkGaps(
+	device: TutorialDevice,
+	steps: readonly TourStep[] = TUTORIALS[device].steps,
+): string[] {
+	const walked = WALKED[device];
 	const ids = new Set(steps.map((step) => step.id));
 	return [
 		...steps
-			.filter((step) => actionFor(step) === null)
-			.map((step) => `${step.id} ends on a state: say how it is reached in STEP_ACTIONS`),
-		...Object.keys(STEP_ACTIONS)
+			.filter((step) => actionFor(walked, step) === null)
+			.map(
+				(step) => `${step.id} ends on a state: say how it is reached in the ${device}'s actions`,
+			),
+		...Object.keys(walked.actions)
 			.filter((id) => !ids.has(id))
-			.map((id) => `${id} is in STEP_ACTIONS but is no step`),
+			.map((id) => `${id} is in the ${device}'s actions but is no step`),
 	];
 }
 
-const chapterOf = (id: ChapterId): Chapter => {
-	const chapter = CHAPTERS.find((candidate) => candidate.id === id);
+function chapterOf({ tutorial }: Walked, id: ChapterId): Chapter {
+	const chapter = chapterIn(tutorial, id);
 	if (chapter === undefined) {
-		throw new Error(`no chapter "${id}": ${CHAPTERS.map((c) => c.id).join(", ")}`);
+		const names = tutorial.chapters.map((c) => c.id).join(", ");
+		throw new Error(`no chapter "${id}" on this device: ${names}`);
 	}
 	return chapter;
-};
+}
 
 /** A box on screen: left, top, right and bottom, in whole pixels. */
 type Edges = readonly [number, number, number, number];
@@ -182,15 +262,31 @@ interface Shown {
 	ring: Edges | null;
 	cardBox: Edges | null;
 	window: Edges;
+	/** What is lit or on the card that a finger could miss, where one is used. */
+	tooSmall: readonly string[];
 }
 
 /** What the tutorial shows now. Runs in the page. */
-function look([lit, card, ring]: readonly [string, string, string]): Shown {
+function look([lit, card, ring, finger]: readonly [string, string, string, number]): Shown {
 	const edgesOf = (element: Element | null): Edges | null => {
 		const box = element?.getBoundingClientRect();
 		return box === undefined
 			? null
 			: [Math.round(box.left), Math.round(box.top), Math.round(box.right), Math.round(box.bottom)];
+	};
+	/** Whether a press as far from the middle of `target` as a finger may land still works it. */
+	const takesFinger = (target: Element): boolean => {
+		const box = target.getBoundingClientRect();
+		const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+		const off = finger / 2 - 1;
+		return [
+			[x - off, y],
+			[x + off, y],
+			[x, y - off],
+			[x, y + off],
+		].every(([across = 0, down = 0]) =>
+			document.elementsFromPoint(across, down).some((element) => target.contains(element)),
+		);
 	};
 	const control = document.querySelector(lit);
 	const beside = document.querySelector<HTMLElement>(card);
@@ -204,6 +300,11 @@ function look([lit, card, ring]: readonly [string, string, string]): Shown {
 		ring: edgesOf(document.querySelector(ring)),
 		cardBox: seen ? edgesOf(beside) : null,
 		window: [0, 0, innerWidth, innerHeight],
+		tooSmall: matchMedia("(pointer: coarse)").matches
+			? [control, ...(beside?.querySelectorAll("button") ?? [])]
+					.filter((target) => target !== null && !takesFinger(target))
+					.map((target) => target?.textContent?.trim() || (target?.getAttribute("data-tour") ?? ""))
+			: [],
 	};
 }
 
@@ -215,12 +316,13 @@ const NOTHING_SHOWN: Shown = {
 	ring: null,
 	cardBox: null,
 	window: [0, 0, 0, 0],
+	tooSmall: [],
 };
 
 /** Nothing while the window reloads, as it does going into the sandbox and out. */
 async function lookAt(page: Page): Promise<Shown> {
 	try {
-		return await page.evaluate(look, [LIT, CARD, RING] as const);
+		return await page.evaluate(look, [LIT, CARD, RING, FINGER] as const);
 	} catch (failure) {
 		if (String(failure).includes("Execution context was destroyed")) {
 			return NOTHING_SHOWN;
@@ -250,7 +352,7 @@ const within = (inner: Edges, outer: Edges) =>
 	inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3];
 
 /** What is wrong with where the ring and the card are: nothing, once a person could follow them. */
-function misplaced({ control, drawn, ring, cardBox, window }: Shown): string[] {
+function misplaced({ control, drawn, ring, cardBox, window, tooSmall }: Shown): string[] {
 	if (control === null || ring === null || cardBox === null) {
 		return ["the control, its ring or its card is not there"];
 	}
@@ -261,6 +363,7 @@ function misplaced({ control, drawn, ring, cardBox, window }: Shown): string[] {
 		...(off > RING_SLACK ? [`the ring is ${off} px off the lit control`] : []),
 		...(overlap(control, cardBox) ? ["the card covers the lit control"] : []),
 		...(within(cardBox, window) ? [] : ["the card is partly outside the window"]),
+		...tooSmall.map((missed) => `a finger could miss "${missed}"`),
 	];
 }
 
@@ -282,9 +385,9 @@ async function stall(page: Page, step: TourStep, waitedFor: string): Promise<nev
  * Waits for `step` to be shown as the script has it: its card, in sight and clear of its control,
  * with the ring on the control, and all of it at rest (the same at two looks in a row).
  */
-async function arriveAt(page: Page, step: TourStep) {
-	const chapter = chapterOf(step.chapter);
-	const inChapter = TOUR_STEPS.filter((other) => other.chapter === step.chapter);
+async function arriveAt({ page, walked }: Walk, step: TourStep) {
+	const chapter = chapterOf(walked, step.chapter);
+	const inChapter = walked.tutorial.steps.filter((other) => other.chapter === step.chapter);
 	const place = `${chapter.title} · ${inChapter.indexOf(step) + 1} of ${inChapter.length}`;
 	let before = "";
 	const shown = await shownWhen(page, (now) => {
@@ -306,24 +409,26 @@ async function arriveAt(page: Page, step: TourStep) {
 const describeFailure = (failure: unknown) =>
 	failure instanceof Error ? (failure.message.split("\n")[0] ?? "") : String(failure);
 
-async function act(page: Page, step: TourStep) {
-	const action = actionFor(step);
+async function act(walk: Walk, step: TourStep) {
+	const { page } = walk;
+	const action = actionFor(walk.walked, step);
 	if (action === null) {
-		throw new Error(walkGaps([step]).join("\n"));
+		throw new Error(`${step.id} has no way to be walked`);
 	}
 	try {
-		await action(page, page.locator(`${LIT}${tourSelector(step.target)}`), step);
+		await action(page, page.locator(`${LIT}${tourSelector(step.target)}`), step, walk);
 	} catch (failure) {
 		await stall(page, step, describeFailure(failure));
 	}
 }
 
 /** Sees that `step` is over: the next step's card, or the end of the chapter's. */
-async function movedOn(page: Page, step: TourStep) {
-	const index = TOUR_STEPS.indexOf(step);
-	const next = endsChapter(index)
-		? `${chapterOf(step.chapter).title}: done`
-		: TOUR_STEPS[index + 1]?.text;
+async function movedOn({ page, walked }: Walk, step: TourStep) {
+	const { steps } = walked.tutorial;
+	const index = steps.indexOf(step);
+	const next = endsChapter(index, steps)
+		? `${chapterOf(walked, step.chapter).title}: done`
+		: steps[index + 1]?.text;
 	if (next === undefined) {
 		throw new Error(`${step.id} is not in the script`);
 	}
@@ -332,15 +437,11 @@ async function movedOn(page: Page, step: TourStep) {
 	}
 }
 
-/** Called as each step is shown, before it is done; `walk` names the walk it is on. */
-type OnStep = (step: TourStep, walk: string) => Promise<void>;
-
 /** Where a walk runs, and who hears of its steps. */
-interface Walk {
-	page: Page;
+interface Walk extends Driver {
+	walked: Walked;
 	/** "in-a-row" for the whole tutorial, or the chapter walked on its own. */
 	name: string;
-	onStep: OnStep;
 	/** What the device remembers, as the walk found it: what the walk must leave alone. */
 	device: Remembered;
 }
@@ -367,13 +468,13 @@ const remembered = async (page: Page): Promise<Remembered> => {
 	return Object.fromEntries(Object.entries(all).filter(([key]) => key !== TUTORIAL_PROGRESS_KEY));
 };
 
-async function walkSteps({ page, name: walk, onStep }: Walk, id: ChapterId): Promise<string> {
-	const steps = TOUR_STEPS.filter((step) => step.chapter === id);
+async function walkSteps(walk: Walk, id: ChapterId): Promise<string> {
+	const steps = walk.walked.tutorial.steps.filter((step) => step.chapter === id);
 	for (const step of steps) {
-		await arriveAt(page, step);
-		await onStep(step, walk);
-		await act(page, step);
-		await movedOn(page, step);
+		await arriveAt(walk, step);
+		await walk.onStep(step, walk.name);
+		await act(walk, step);
+		await movedOn(walk, step);
 	}
 	return `${id} ${steps.length}`;
 }
@@ -382,9 +483,9 @@ async function walkSteps({ page, name: walk, onStep }: Walk, id: ChapterId): Pro
  * Opens the index with no chapter done, on a device with much put away, and starts `id` from its
  * row, as a person does.
  */
-async function start(walk: Omit<Walk, "device">, baseUrl: string, id: ChapterId): Promise<Walk> {
-	const { page } = walk;
-	const row = page.locator("div:has(> button)", { hasText: chapterOf(id).purpose });
+async function start(walk: Omit<Walk, "device">, id: ChapterId): Promise<Walk> {
+	const { page, walked, baseUrl } = walk;
+	const row = page.locator("div:has(> button)", { hasText: chapterOf(walked, id).purpose });
 	const begin = row.getByRole("button");
 	await page.evaluate(() => sessionStorage.clear());
 	await page.goto(new URL("/getting-started", baseUrl).href, { waitUntil: "networkidle" });
@@ -403,7 +504,7 @@ async function start(walk: Omit<Walk, "device">, baseUrl: string, id: ChapterId)
 	// Leaving a page still loading its modules is an error in the console, and no fault of the app's.
 	await page.waitForLoadState("networkidle");
 	const device = await remembered(page);
-	await begin.click();
+	await walked.press(begin);
 	return { ...walk, device };
 }
 
@@ -411,9 +512,9 @@ async function start(walk: Omit<Walk, "device">, baseUrl: string, id: ChapterId)
  * Goes back to the index from the last chapter's end, sees `done` chapters ticked there, and that
  * the device remembers what it did before the walk.
  */
-async function finish({ page, device }: Walk, done: number) {
-	await page.locator(CARD).getByRole("button", { name: "Back to the index" }).click();
-	await page.getByText(`${done} of ${CHAPTERS.length} chapters done`).waitFor();
+async function finish({ page, walked, device }: Walk, done: number) {
+	await walked.press(page.locator(CARD).getByRole("button", { name: "Back to the index" }));
+	await page.getByText(`${done} of ${walked.tutorial.chapters.length} chapters done`).waitFor();
 	const now = await remembered(page);
 	const changed = [...new Set([...Object.keys(device), ...Object.keys(now)])].filter(
 		(key) => device[key] !== now[key],
@@ -428,41 +529,43 @@ async function finish({ page, device }: Walk, done: number) {
 	}, Object.keys(PUT_AWAY));
 }
 
+const builtChapters = ({ tutorial: { chapters, steps } }: Walked): ChapterId[] =>
+	chapters.map(({ id }) => id).filter((id) => chapterIsBuilt(id, steps));
+
 /** Walks every chapter on one library, going from each to the next. */
-async function walkInARow(page: Page, baseUrl: string, onStep: OnStep): Promise<string> {
-	const [first, ...later] = CHAPTERS.map(({ id }) => id).filter((id) => chapterIsBuilt(id));
+async function walkInARow(walked: Walked, driver: Driver): Promise<string> {
+	const [first, ...later] = builtChapters(walked);
 	if (first === undefined) {
 		throw new Error("no chapter has any steps");
 	}
-	const walk = await start({ page, name: "in-a-row", onStep }, baseUrl, first);
-	const walked = [await walkSteps(walk, first)];
+	const walk = await start({ ...driver, walked, name: "in-a-row" }, first);
+	const done = [await walkSteps(walk, first)];
 	for (const id of later) {
-		const next = { name: `Next: ${chapterOf(id).title}` };
-		await page.locator(CARD).getByRole("button", next).click();
-		walked.push(await walkSteps(walk, id));
+		const next = { name: `Next: ${chapterOf(walked, id).title}` };
+		await walked.press(walk.page.locator(CARD).getByRole("button", next));
+		done.push(await walkSteps(walk, id));
 	}
-	await finish(walk, walked.length);
-	return `in a row, steps: ${walked.join(", ")}`;
+	await finish(walk, done.length);
+	return `in a row, steps: ${done.join(", ")}`;
 }
 
 /** Walks `id` on its own, on the library its earlier chapters would have left. */
 export async function walkAlone(
-	page: Page,
-	baseUrl: string,
+	device: TutorialDevice,
 	id: ChapterId,
-	onStep: OnStep,
+	driver: Driver,
 ): Promise<string> {
-	const walk = await start({ page, name: id, onStep }, baseUrl, id);
-	const walked = await walkSteps(walk, id);
+	const walk = await start({ ...driver, walked: WALKED[device], name: id }, id);
+	const steps = await walkSteps(walk, id);
 	await finish(walk, 1);
-	return `alone, steps: ${walked}`;
+	return `alone, steps: ${steps}`;
 }
 
 /** Every chapter in a row, then each that can be started from the index on its own. */
-export async function walkEverything(page: Page, baseUrl: string, onStep: OnStep): Promise<string> {
-	const lines = [await walkInARow(page, baseUrl, onStep)];
-	for (const { id } of CHAPTERS.filter((chapter) => chapterIsBuilt(chapter.id))) {
-		lines.push(await walkAlone(page, baseUrl, id, onStep));
+export async function walkEverything(device: TutorialDevice, driver: Driver): Promise<string> {
+	const lines = [await walkInARow(WALKED[device], driver)];
+	for (const id of builtChapters(WALKED[device])) {
+		lines.push(await walkAlone(device, id, driver));
 	}
 	return lines.join("\n");
 }

@@ -1,5 +1,6 @@
 import { ChevronLeft } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
+import type { TourTarget } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** The way back on a phone, in a nav bar or a sheet: a chevron and where it goes. */
@@ -55,6 +56,7 @@ export function BarButton({
 export function RoundButton({
 	label,
 	pressed,
+	tour,
 	onPress,
 	children,
 	className,
@@ -62,6 +64,8 @@ export function RoundButton({
 	label: string;
 	/** For a button that stays on. */
 	pressed?: boolean;
+	/** The tutorial's name for this button, to light it up. */
+	tour?: TourTarget;
 	onPress: () => void;
 	children: ReactNode;
 	className?: string;
@@ -71,6 +75,7 @@ export function RoundButton({
 			type="button"
 			aria-label={label}
 			aria-pressed={pressed}
+			data-tour={tour}
 			onClick={onPress}
 			className={cn(
 				"press-squash touch-target grid size-9 shrink-0 place-items-center rounded-full bg-foreground/[0.06] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60 aria-pressed:bg-primary/15 aria-pressed:text-primary [&_svg]:size-5",
