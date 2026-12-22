@@ -1,0 +1,4978 @@
+{
+	"sweep": {
+		"statuses": [
+			128, 129, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 176, 177, 180, 182
+		],
+		"values": [0, 127]
+	},
+	"reads": [
+		{
+			"model": "ddj400",
+			"message": [128, 12, 0],
+			"action": {
+				"control": {
+					"kind": "cue",
+					"deck": "one",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [128, 12, 127],
+			"action": {
+				"control": {
+					"kind": "cue",
+					"deck": "one",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [128, 54, 0],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "one",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [128, 54, 127],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "one",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [128, 103, 0],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "one",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [128, 103, 127],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "one",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [129, 12, 0],
+			"action": {
+				"control": {
+					"kind": "cue",
+					"deck": "two",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [129, 12, 127],
+			"action": {
+				"control": {
+					"kind": "cue",
+					"deck": "two",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [129, 54, 0],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "two",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [129, 54, 127],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "two",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [129, 103, 0],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "two",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [129, 103, 127],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "two",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 11, 127],
+			"action": {
+				"control": {
+					"kind": "play",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 12, 0],
+			"action": {
+				"control": {
+					"kind": "cue",
+					"deck": "one",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 12, 127],
+			"action": {
+				"control": {
+					"kind": "cue",
+					"deck": "one",
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 16, 127],
+			"action": {
+				"control": {
+					"kind": "loopIn",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 17, 127],
+			"action": {
+				"control": {
+					"kind": "loopOut",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 54, 0],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "one",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 54, 127],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "one",
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 61, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": 32
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 62, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": -32
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 72, 127],
+			"action": {
+				"control": {
+					"kind": "seek",
+					"deck": "one",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 76, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "one",
+					"beats": 4
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 77, 127],
+			"action": {
+				"control": {
+					"kind": "loopToggle",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 81, 127],
+			"action": {
+				"control": {
+					"kind": "loopHalve",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 83, 127],
+			"action": {
+				"control": {
+					"kind": "loopDouble",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 84, 127],
+			"action": {
+				"control": {
+					"kind": "headphoneCue",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 88, 127],
+			"action": {
+				"control": {
+					"kind": "sync",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 96, 127],
+			"action": {
+				"control": {
+					"kind": "keyLock",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 103, 0],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "one",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [144, 103, 127],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "one",
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 11, 127],
+			"action": {
+				"control": {
+					"kind": "play",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 12, 0],
+			"action": {
+				"control": {
+					"kind": "cue",
+					"deck": "two",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 12, 127],
+			"action": {
+				"control": {
+					"kind": "cue",
+					"deck": "two",
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 16, 127],
+			"action": {
+				"control": {
+					"kind": "loopIn",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 17, 127],
+			"action": {
+				"control": {
+					"kind": "loopOut",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 54, 0],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "two",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 54, 127],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "two",
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 61, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": 32
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 62, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": -32
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 72, 127],
+			"action": {
+				"control": {
+					"kind": "seek",
+					"deck": "two",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 76, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "two",
+					"beats": 4
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 77, 127],
+			"action": {
+				"control": {
+					"kind": "loopToggle",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 81, 127],
+			"action": {
+				"control": {
+					"kind": "loopHalve",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 83, 127],
+			"action": {
+				"control": {
+					"kind": "loopDouble",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 84, 127],
+			"action": {
+				"control": {
+					"kind": "headphoneCue",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 88, 127],
+			"action": {
+				"control": {
+					"kind": "sync",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 96, 127],
+			"action": {
+				"control": {
+					"kind": "keyLock",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 103, 0],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "two",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [145, 103, 127],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "two",
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [148, 16, 127],
+			"action": {
+				"control": {
+					"kind": "effectChannel",
+					"channel": "one"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [148, 17, 127],
+			"action": {
+				"control": {
+					"kind": "effectChannel",
+					"channel": "two"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [148, 20, 127],
+			"action": {
+				"control": {
+					"kind": "effectChannel",
+					"channel": "master"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [148, 71, 127],
+			"action": {
+				"control": {
+					"kind": "effectToggle"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [148, 74, 127],
+			"action": {
+				"control": {
+					"kind": "effectBeats",
+					"steps": -1
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [148, 75, 127],
+			"action": {
+				"control": {
+					"kind": "effectBeats",
+					"steps": 1
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [149, 71, 127],
+			"action": {
+				"control": {
+					"kind": "effectToggle"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [150, 65, 127],
+			"action": {
+				"browse": {
+					"kind": "press"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [150, 66, 127],
+			"action": {
+				"browse": {
+					"kind": "press"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [150, 70, 127],
+			"action": {
+				"browse": {
+					"kind": "load",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [150, 71, 127],
+			"action": {
+				"browse": {
+					"kind": "load",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 0, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 0,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 0, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 0,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 1, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 1,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 1, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 1,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 2, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 2,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 2, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 2,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 3, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 3,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 3, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 3,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 4, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 4,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 4, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 4,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 5, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 5,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 5, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 5,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 6, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 6,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 6, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 6,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 7, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 7,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 7, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 7,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 32, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": -1
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 33, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": 1
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 34, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": -2
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 35, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": 2
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 36, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": -4
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 37, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": 4
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 38, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": -8
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 39, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": 8
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 96, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "one",
+					"beats": 0.25
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 97, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "one",
+					"beats": 0.5
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 98, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "one",
+					"beats": 1
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 99, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "one",
+					"beats": 2
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 100, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "one",
+					"beats": 4
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 101, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "one",
+					"beats": 8
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 102, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "one",
+					"beats": 16
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [151, 103, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "one",
+					"beats": 32
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [152, 0, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "one",
+					"pad": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [152, 1, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "one",
+					"pad": 1
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [152, 2, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "one",
+					"pad": 2
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [152, 3, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "one",
+					"pad": 3
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [152, 4, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "one",
+					"pad": 4
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [152, 5, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "one",
+					"pad": 5
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [152, 6, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "one",
+					"pad": 6
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [152, 7, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "one",
+					"pad": 7
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 0, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 0,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 0, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 0,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 1, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 1,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 1, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 1,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 2, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 2,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 2, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 2,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 3, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 3,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 3, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 3,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 4, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 4,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 4, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 4,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 5, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 5,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 5, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 5,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 6, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 6,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 6, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 6,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 7, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 7,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 7, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 7,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 32, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": -1
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 33, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": 1
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 34, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": -2
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 35, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": 2
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 36, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": -4
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 37, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": 4
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 38, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": -8
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 39, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": 8
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 96, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "two",
+					"beats": 0.25
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 97, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "two",
+					"beats": 0.5
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 98, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "two",
+					"beats": 1
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 99, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "two",
+					"beats": 2
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 100, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "two",
+					"beats": 4
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 101, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "two",
+					"beats": 8
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 102, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "two",
+					"beats": 16
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [153, 103, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "two",
+					"beats": 32
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [154, 0, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "two",
+					"pad": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [154, 1, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "two",
+					"pad": 1
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [154, 2, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "two",
+					"pad": 2
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [154, 3, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "two",
+					"pad": 3
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [154, 4, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "two",
+					"pad": 4
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [154, 5, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "two",
+					"pad": 5
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [154, 6, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "two",
+					"pad": 6
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [154, 7, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "two",
+					"pad": 7
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [176, 32, 0],
+			"action": {
+				"control": {
+					"kind": "tempo",
+					"deck": "one",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [176, 32, 127],
+			"action": {
+				"control": {
+					"kind": "tempo",
+					"deck": "one",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [176, 33, 0],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "one",
+					"surface": "side",
+					"ticks": -64
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [176, 33, 127],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "one",
+					"surface": "side",
+					"ticks": 63
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [176, 34, 0],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "one",
+					"surface": "top",
+					"ticks": -64
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [176, 34, 127],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "one",
+					"surface": "top",
+					"ticks": 63
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [176, 35, 0],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "one",
+					"surface": "side",
+					"ticks": -64
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [176, 35, 127],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "one",
+					"surface": "side",
+					"ticks": 63
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [176, 36, 0],
+			"action": {
+				"control": {
+					"kind": "trim",
+					"deck": "one",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [176, 36, 127],
+			"action": {
+				"control": {
+					"kind": "trim",
+					"deck": "one",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [176, 39, 0],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "one",
+					"band": "high",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [176, 39, 127],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "one",
+					"band": "high",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [176, 43, 0],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "one",
+					"band": "mid",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [176, 43, 127],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "one",
+					"band": "mid",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [176, 47, 0],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "one",
+					"band": "low",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [176, 47, 127],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "one",
+					"band": "low",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [176, 51, 0],
+			"action": {
+				"control": {
+					"kind": "channelFader",
+					"deck": "one",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [176, 51, 127],
+			"action": {
+				"control": {
+					"kind": "channelFader",
+					"deck": "one",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [177, 32, 0],
+			"action": {
+				"control": {
+					"kind": "tempo",
+					"deck": "two",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [177, 32, 127],
+			"action": {
+				"control": {
+					"kind": "tempo",
+					"deck": "two",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [177, 33, 0],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "two",
+					"surface": "side",
+					"ticks": -64
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [177, 33, 127],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "two",
+					"surface": "side",
+					"ticks": 63
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [177, 34, 0],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "two",
+					"surface": "top",
+					"ticks": -64
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [177, 34, 127],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "two",
+					"surface": "top",
+					"ticks": 63
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [177, 35, 0],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "two",
+					"surface": "side",
+					"ticks": -64
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [177, 35, 127],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "two",
+					"surface": "side",
+					"ticks": 63
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [177, 36, 0],
+			"action": {
+				"control": {
+					"kind": "trim",
+					"deck": "two",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [177, 36, 127],
+			"action": {
+				"control": {
+					"kind": "trim",
+					"deck": "two",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [177, 39, 0],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "two",
+					"band": "high",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [177, 39, 127],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "two",
+					"band": "high",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [177, 43, 0],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "two",
+					"band": "mid",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [177, 43, 127],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "two",
+					"band": "mid",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [177, 47, 0],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "two",
+					"band": "low",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [177, 47, 127],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "two",
+					"band": "low",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [177, 51, 0],
+			"action": {
+				"control": {
+					"kind": "channelFader",
+					"deck": "two",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [177, 51, 127],
+			"action": {
+				"control": {
+					"kind": "channelFader",
+					"deck": "two",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [180, 2, 0],
+			"action": {
+				"control": {
+					"kind": "effectDepth",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [180, 2, 127],
+			"action": {
+				"control": {
+					"kind": "effectDepth",
+					"position": 1
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [182, 55, 0],
+			"action": {
+				"control": {
+					"kind": "filter",
+					"deck": "one",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [182, 55, 127],
+			"action": {
+				"control": {
+					"kind": "filter",
+					"deck": "one",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [182, 56, 0],
+			"action": {
+				"control": {
+					"kind": "filter",
+					"deck": "two",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [182, 56, 127],
+			"action": {
+				"control": {
+					"kind": "filter",
+					"deck": "two",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [182, 63, 0],
+			"action": {
+				"control": {
+					"kind": "crossfader",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [182, 63, 127],
+			"action": {
+				"control": {
+					"kind": "crossfader",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [182, 64, 127],
+			"action": {
+				"browse": {
+					"kind": "turn",
+					"steps": -1,
+					"fast": false
+				}
+			}
+		},
+		{
+			"model": "ddj400",
+			"message": [182, 100, 127],
+			"action": {
+				"browse": {
+					"kind": "turn",
+					"steps": -1,
+					"fast": true
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [128, 12, 0],
+			"action": {
+				"control": {
+					"kind": "cue",
+					"deck": "one",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [128, 12, 127],
+			"action": {
+				"control": {
+					"kind": "cue",
+					"deck": "one",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [128, 54, 0],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "one",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [128, 54, 127],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "one",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [128, 103, 0],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "one",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [128, 103, 127],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "one",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [129, 12, 0],
+			"action": {
+				"control": {
+					"kind": "cue",
+					"deck": "two",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [129, 12, 127],
+			"action": {
+				"control": {
+					"kind": "cue",
+					"deck": "two",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [129, 54, 0],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "two",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [129, 54, 127],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "two",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [129, 103, 0],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "two",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [129, 103, 127],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "two",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 11, 127],
+			"action": {
+				"control": {
+					"kind": "play",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 12, 0],
+			"action": {
+				"control": {
+					"kind": "cue",
+					"deck": "one",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 12, 127],
+			"action": {
+				"control": {
+					"kind": "cue",
+					"deck": "one",
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 16, 127],
+			"action": {
+				"control": {
+					"kind": "loopIn",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 17, 127],
+			"action": {
+				"control": {
+					"kind": "loopOut",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 54, 0],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "one",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 54, 127],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "one",
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 61, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": 32
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 62, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": -32
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 72, 127],
+			"action": {
+				"control": {
+					"kind": "seek",
+					"deck": "one",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 76, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "one",
+					"beats": 4
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 77, 127],
+			"action": {
+				"control": {
+					"kind": "loopToggle",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 81, 127],
+			"action": {
+				"control": {
+					"kind": "loopHalve",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 83, 127],
+			"action": {
+				"control": {
+					"kind": "loopDouble",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 84, 127],
+			"action": {
+				"control": {
+					"kind": "headphoneCue",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 88, 127],
+			"action": {
+				"control": {
+					"kind": "sync",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 96, 127],
+			"action": {
+				"control": {
+					"kind": "keyLock",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 103, 0],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "one",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [144, 103, 127],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "one",
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 11, 127],
+			"action": {
+				"control": {
+					"kind": "play",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 12, 0],
+			"action": {
+				"control": {
+					"kind": "cue",
+					"deck": "two",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 12, 127],
+			"action": {
+				"control": {
+					"kind": "cue",
+					"deck": "two",
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 16, 127],
+			"action": {
+				"control": {
+					"kind": "loopIn",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 17, 127],
+			"action": {
+				"control": {
+					"kind": "loopOut",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 54, 0],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "two",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 54, 127],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "two",
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 61, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": 32
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 62, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": -32
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 72, 127],
+			"action": {
+				"control": {
+					"kind": "seek",
+					"deck": "two",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 76, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "two",
+					"beats": 4
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 77, 127],
+			"action": {
+				"control": {
+					"kind": "loopToggle",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 81, 127],
+			"action": {
+				"control": {
+					"kind": "loopHalve",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 83, 127],
+			"action": {
+				"control": {
+					"kind": "loopDouble",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 84, 127],
+			"action": {
+				"control": {
+					"kind": "headphoneCue",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 88, 127],
+			"action": {
+				"control": {
+					"kind": "sync",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 96, 127],
+			"action": {
+				"control": {
+					"kind": "keyLock",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 103, 0],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "two",
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [145, 103, 127],
+			"action": {
+				"control": {
+					"kind": "jogTouch",
+					"deck": "two",
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [148, 16, 127],
+			"action": {
+				"control": {
+					"kind": "effectChannel",
+					"channel": "one"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [148, 20, 127],
+			"action": {
+				"control": {
+					"kind": "effectChannel",
+					"channel": "master"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [148, 71, 127],
+			"action": {
+				"control": {
+					"kind": "effectToggle"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [148, 74, 127],
+			"action": {
+				"control": {
+					"kind": "effectBeats",
+					"steps": -1
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [148, 75, 127],
+			"action": {
+				"control": {
+					"kind": "effectBeats",
+					"steps": 1
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [149, 17, 127],
+			"action": {
+				"control": {
+					"kind": "effectChannel",
+					"channel": "two"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [149, 71, 127],
+			"action": {
+				"control": {
+					"kind": "effectToggle"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [150, 65, 127],
+			"action": {
+				"browse": {
+					"kind": "press"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [150, 66, 127],
+			"action": {
+				"browse": {
+					"kind": "press"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [150, 70, 127],
+			"action": {
+				"browse": {
+					"kind": "load",
+					"deck": "one"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [150, 71, 127],
+			"action": {
+				"browse": {
+					"kind": "load",
+					"deck": "two"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 0, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 0,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 0, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 0,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 1, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 1,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 1, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 1,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 2, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 2,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 2, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 2,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 3, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 3,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 3, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 3,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 4, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 4,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 4, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 4,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 5, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 5,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 5, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 5,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 6, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 6,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 6, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 6,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 7, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 7,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 7, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "one",
+					"pad": 7,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 32, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": -1
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 33, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": 1
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 34, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": -2
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 35, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": 2
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 36, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": -4
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 37, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": 4
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 38, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": -8
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 39, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "one",
+					"beats": 8
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 96, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "one",
+					"beats": 0.25
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 97, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "one",
+					"beats": 0.5
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 98, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "one",
+					"beats": 1
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 99, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "one",
+					"beats": 2
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 100, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "one",
+					"beats": 4
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 101, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "one",
+					"beats": 8
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 102, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "one",
+					"beats": 16
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [151, 103, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "one",
+					"beats": 32
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [152, 0, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "one",
+					"pad": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [152, 1, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "one",
+					"pad": 1
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [152, 2, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "one",
+					"pad": 2
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [152, 3, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "one",
+					"pad": 3
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [152, 4, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "one",
+					"pad": 4
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [152, 5, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "one",
+					"pad": 5
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [152, 6, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "one",
+					"pad": 6
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [152, 7, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "one",
+					"pad": 7
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 0, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 0,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 0, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 0,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 1, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 1,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 1, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 1,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 2, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 2,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 2, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 2,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 3, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 3,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 3, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 3,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 4, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 4,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 4, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 4,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 5, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 5,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 5, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 5,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 6, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 6,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 6, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 6,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 7, 0],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 7,
+					"button": "released"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 7, 127],
+			"action": {
+				"control": {
+					"kind": "hotCue",
+					"deck": "two",
+					"pad": 7,
+					"button": "pressed"
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 32, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": -1
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 33, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": 1
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 34, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": -2
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 35, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": 2
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 36, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": -4
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 37, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": 4
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 38, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": -8
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 39, 127],
+			"action": {
+				"control": {
+					"kind": "beatJump",
+					"deck": "two",
+					"beats": 8
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 96, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "two",
+					"beats": 0.25
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 97, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "two",
+					"beats": 0.5
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 98, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "two",
+					"beats": 1
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 99, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "two",
+					"beats": 2
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 100, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "two",
+					"beats": 4
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 101, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "two",
+					"beats": 8
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 102, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "two",
+					"beats": 16
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [153, 103, 127],
+			"action": {
+				"control": {
+					"kind": "beatLoop",
+					"deck": "two",
+					"beats": 32
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [154, 0, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "two",
+					"pad": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [154, 1, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "two",
+					"pad": 1
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [154, 2, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "two",
+					"pad": 2
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [154, 3, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "two",
+					"pad": 3
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [154, 4, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "two",
+					"pad": 4
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [154, 5, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "two",
+					"pad": 5
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [154, 6, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "two",
+					"pad": 6
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [154, 7, 127],
+			"action": {
+				"control": {
+					"kind": "clearHotCue",
+					"deck": "two",
+					"pad": 7
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [176, 32, 0],
+			"action": {
+				"control": {
+					"kind": "tempo",
+					"deck": "one",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [176, 32, 127],
+			"action": {
+				"control": {
+					"kind": "tempo",
+					"deck": "one",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [176, 33, 0],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "one",
+					"surface": "side",
+					"ticks": -64
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [176, 33, 127],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "one",
+					"surface": "side",
+					"ticks": 63
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [176, 34, 0],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "one",
+					"surface": "top",
+					"ticks": -64
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [176, 34, 127],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "one",
+					"surface": "top",
+					"ticks": 63
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [176, 35, 0],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "one",
+					"surface": "side",
+					"ticks": -64
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [176, 35, 127],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "one",
+					"surface": "side",
+					"ticks": 63
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [176, 36, 0],
+			"action": {
+				"control": {
+					"kind": "trim",
+					"deck": "one",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [176, 36, 127],
+			"action": {
+				"control": {
+					"kind": "trim",
+					"deck": "one",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [176, 39, 0],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "one",
+					"band": "high",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [176, 39, 127],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "one",
+					"band": "high",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [176, 43, 0],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "one",
+					"band": "mid",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [176, 43, 127],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "one",
+					"band": "mid",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [176, 47, 0],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "one",
+					"band": "low",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [176, 47, 127],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "one",
+					"band": "low",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [176, 51, 0],
+			"action": {
+				"control": {
+					"kind": "channelFader",
+					"deck": "one",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [176, 51, 127],
+			"action": {
+				"control": {
+					"kind": "channelFader",
+					"deck": "one",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [177, 32, 0],
+			"action": {
+				"control": {
+					"kind": "tempo",
+					"deck": "two",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [177, 32, 127],
+			"action": {
+				"control": {
+					"kind": "tempo",
+					"deck": "two",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [177, 33, 0],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "two",
+					"surface": "side",
+					"ticks": -64
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [177, 33, 127],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "two",
+					"surface": "side",
+					"ticks": 63
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [177, 34, 0],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "two",
+					"surface": "top",
+					"ticks": -64
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [177, 34, 127],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "two",
+					"surface": "top",
+					"ticks": 63
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [177, 35, 0],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "two",
+					"surface": "side",
+					"ticks": -64
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [177, 35, 127],
+			"action": {
+				"control": {
+					"kind": "jogTurn",
+					"deck": "two",
+					"surface": "side",
+					"ticks": 63
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [177, 36, 0],
+			"action": {
+				"control": {
+					"kind": "trim",
+					"deck": "two",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [177, 36, 127],
+			"action": {
+				"control": {
+					"kind": "trim",
+					"deck": "two",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [177, 39, 0],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "two",
+					"band": "high",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [177, 39, 127],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "two",
+					"band": "high",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [177, 43, 0],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "two",
+					"band": "mid",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [177, 43, 127],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "two",
+					"band": "mid",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [177, 47, 0],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "two",
+					"band": "low",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [177, 47, 127],
+			"action": {
+				"control": {
+					"kind": "equaliser",
+					"deck": "two",
+					"band": "low",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [177, 51, 0],
+			"action": {
+				"control": {
+					"kind": "channelFader",
+					"deck": "two",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [177, 51, 127],
+			"action": {
+				"control": {
+					"kind": "channelFader",
+					"deck": "two",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [180, 2, 0],
+			"action": {
+				"control": {
+					"kind": "effectDepth",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [180, 2, 127],
+			"action": {
+				"control": {
+					"kind": "effectDepth",
+					"position": 1
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [182, 55, 0],
+			"action": {
+				"control": {
+					"kind": "filter",
+					"deck": "one",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [182, 55, 127],
+			"action": {
+				"control": {
+					"kind": "filter",
+					"deck": "one",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [182, 56, 0],
+			"action": {
+				"control": {
+					"kind": "filter",
+					"deck": "two",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [182, 56, 127],
+			"action": {
+				"control": {
+					"kind": "filter",
+					"deck": "two",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [182, 63, 0],
+			"action": {
+				"control": {
+					"kind": "crossfader",
+					"position": 0
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [182, 63, 127],
+			"action": {
+				"control": {
+					"kind": "crossfader",
+					"position": 0.00775146484375
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [182, 64, 127],
+			"action": {
+				"browse": {
+					"kind": "turn",
+					"steps": -1,
+					"fast": false
+				}
+			}
+		},
+		{
+			"model": "ddjFlx4",
+			"message": [182, 100, 127],
+			"action": {
+				"browse": {
+					"kind": "turn",
+					"steps": -1,
+					"fast": true
+				}
+			}
+		}
+	],
+	"sequences": [
+		{
+			"name": "a 14-bit knob waits for its second half: the tempo slider at its centre",
+			"model": "ddj400",
+			"messages": [[176, 0, 64], [176, 32, 0]],
+			"actions": [
+				null,
+				{
+					"control": {
+						"kind": "tempo",
+						"deck": "one",
+						"position": 0.5
+					}
+				}
+			]
+		},
+		{
+			"name": "the crossfader all the way over, then all the way back",
+			"model": "ddj400",
+			"messages": [[182, 31, 127], [182, 63, 127], [182, 31, 0], [182, 63, 0]],
+			"actions": [
+				null,
+				{
+					"control": {
+						"kind": "crossfader",
+						"position": 1
+					}
+				},
+				null,
+				{
+					"control": {
+						"kind": "crossfader",
+						"position": 0
+					}
+				}
+			]
+		},
+		{
+			"name": "each deck keeps its own halves: deck two's low band, then deck one's",
+			"model": "ddj400",
+			"messages": [[177, 15, 127], [176, 15, 64], [177, 47, 127], [176, 47, 0]],
+			"actions": [
+				null,
+				null,
+				{
+					"control": {
+						"kind": "equaliser",
+						"deck": "two",
+						"band": "low",
+						"position": 1
+					}
+				},
+				{
+					"control": {
+						"kind": "equaliser",
+						"deck": "one",
+						"band": "low",
+						"position": 0.5
+					}
+				}
+			]
+		},
+		{
+			"name": "the filters, the trim and the channel fader",
+			"model": "ddjFlx4",
+			"messages": [
+				[182, 23, 64],
+				[182, 55, 0],
+				[182, 24, 0],
+				[182, 56, 0],
+				[177, 4, 127],
+				[177, 36, 127],
+				[176, 19, 64],
+				[176, 51, 0]
+			],
+			"actions": [
+				null,
+				{
+					"control": {
+						"kind": "filter",
+						"deck": "one",
+						"position": 0.5
+					}
+				},
+				null,
+				{
+					"control": {
+						"kind": "filter",
+						"deck": "two",
+						"position": 0
+					}
+				},
+				null,
+				{
+					"control": {
+						"kind": "trim",
+						"deck": "two",
+						"position": 1
+					}
+				},
+				null,
+				{
+					"control": {
+						"kind": "channelFader",
+						"deck": "one",
+						"position": 0.5
+					}
+				}
+			]
+		},
+		{
+			"name": "the DDJ-400's effect switch names its channel at each stop",
+			"model": "ddj400",
+			"messages": [[148, 16, 127], [148, 20, 127], [148, 17, 127], [148, 17, 0]],
+			"actions": [
+				{
+					"control": {
+						"kind": "effectChannel",
+						"channel": "one"
+					}
+				},
+				{
+					"control": {
+						"kind": "effectChannel",
+						"channel": "master"
+					}
+				},
+				{
+					"control": {
+						"kind": "effectChannel",
+						"channel": "two"
+					}
+				},
+				null
+			]
+		},
+		{
+			"name": "the DDJ-FLX4's effect switch says on or off for each deck",
+			"model": "ddjFlx4",
+			"messages": [[148, 16, 127], [149, 17, 127], [148, 16, 0], [149, 17, 0], [148, 17, 127]],
+			"actions": [
+				{
+					"control": {
+						"kind": "effectChannel",
+						"channel": "one"
+					}
+				},
+				{
+					"control": {
+						"kind": "effectChannel",
+						"channel": "master"
+					}
+				},
+				{
+					"control": {
+						"kind": "effectChannel",
+						"channel": "two"
+					}
+				},
+				null,
+				null
+			]
+		},
+		{
+			"name": "messages that are no button or knob",
+			"model": "ddj400",
+			"messages": [[248, 0, 0], [144, 11, 128], [224, 0, 64]],
+			"actions": [null, null, null]
+		}
+	],
+	"lights": [
+		{
+			"name": "nothing loaded",
+			"state": {
+				"decks": [
+					{
+						"loaded": false,
+						"playing": false,
+						"position": 0,
+						"length": 0,
+						"cuePoint": 0,
+						"speed": 1,
+						"tempo": 0.5,
+						"bpm": null,
+						"hotCues": [null, null, null, null, null, null, null, null],
+						"loopRegion": null,
+						"sync": false,
+						"keyLock": false,
+						"headphoneCue": false,
+						"level": 0,
+						"trim": 0.5,
+						"fader": 1,
+						"filter": 0.5,
+						"equaliser": {
+							"low": 0.5,
+							"mid": 0.5,
+							"high": 0.5
+						}
+					},
+					{
+						"loaded": false,
+						"playing": false,
+						"position": 0,
+						"length": 0,
+						"cuePoint": 0,
+						"speed": 1,
+						"tempo": 0.5,
+						"bpm": null,
+						"hotCues": [null, null, null, null, null, null, null, null],
+						"loopRegion": null,
+						"sync": false,
+						"keyLock": false,
+						"headphoneCue": false,
+						"level": 0,
+						"trim": 0.5,
+						"fader": 1,
+						"filter": 0.5,
+						"equaliser": {
+							"low": 0.5,
+							"mid": 0.5,
+							"high": 0.5
+						}
+					}
+				],
+				"crossfader": 0.5,
+				"masterLevel": [0, 0],
+				"effect": {
+					"on": false,
+					"depth": 0.5,
+					"beats": 1,
+					"channel": "master"
+				}
+			},
+			"lights": [
+				[144, 11, 0],
+				[144, 71, 0],
+				[144, 12, 0],
+				[144, 72, 0],
+				[144, 88, 0],
+				[144, 84, 0],
+				[144, 16, 0],
+				[144, 76, 0],
+				[144, 17, 0],
+				[144, 78, 0],
+				[144, 77, 0],
+				[144, 80, 0],
+				[151, 0, 0],
+				[151, 1, 0],
+				[151, 2, 0],
+				[151, 3, 0],
+				[151, 4, 0],
+				[151, 5, 0],
+				[151, 6, 0],
+				[151, 7, 0],
+				[151, 96, 0],
+				[151, 97, 0],
+				[151, 98, 0],
+				[151, 99, 0],
+				[151, 100, 0],
+				[151, 101, 0],
+				[151, 102, 0],
+				[151, 103, 0],
+				[152, 0, 0],
+				[152, 1, 0],
+				[152, 2, 0],
+				[152, 3, 0],
+				[152, 4, 0],
+				[152, 5, 0],
+				[152, 6, 0],
+				[152, 7, 0],
+				[152, 96, 0],
+				[152, 97, 0],
+				[152, 98, 0],
+				[152, 99, 0],
+				[152, 100, 0],
+				[152, 101, 0],
+				[152, 102, 0],
+				[152, 103, 0],
+				[176, 2, 0],
+				[159, 0, 0],
+				[145, 11, 0],
+				[145, 71, 0],
+				[145, 12, 0],
+				[145, 72, 0],
+				[145, 88, 0],
+				[145, 84, 0],
+				[145, 16, 0],
+				[145, 76, 0],
+				[145, 17, 0],
+				[145, 78, 0],
+				[145, 77, 0],
+				[145, 80, 0],
+				[153, 0, 0],
+				[153, 1, 0],
+				[153, 2, 0],
+				[153, 3, 0],
+				[153, 4, 0],
+				[153, 5, 0],
+				[153, 6, 0],
+				[153, 7, 0],
+				[153, 96, 0],
+				[153, 97, 0],
+				[153, 98, 0],
+				[153, 99, 0],
+				[153, 100, 0],
+				[153, 101, 0],
+				[153, 102, 0],
+				[153, 103, 0],
+				[154, 0, 0],
+				[154, 1, 0],
+				[154, 2, 0],
+				[154, 3, 0],
+				[154, 4, 0],
+				[154, 5, 0],
+				[154, 6, 0],
+				[154, 7, 0],
+				[154, 96, 0],
+				[154, 97, 0],
+				[154, 98, 0],
+				[154, 99, 0],
+				[154, 100, 0],
+				[154, 101, 0],
+				[154, 102, 0],
+				[154, 103, 0],
+				[177, 2, 0],
+				[159, 1, 0],
+				[148, 71, 0],
+				[148, 67, 0]
+			]
+		},
+		{
+			"name": "a song waiting on its cue point",
+			"state": {
+				"decks": [
+					{
+						"loaded": true,
+						"playing": false,
+						"position": 4,
+						"length": 300,
+						"cuePoint": 4,
+						"speed": 1,
+						"tempo": 0.5,
+						"bpm": 120,
+						"hotCues": [20, null, 64, null, null, null, null, null],
+						"loopRegion": null,
+						"sync": false,
+						"keyLock": false,
+						"headphoneCue": false,
+						"level": 0,
+						"trim": 0.5,
+						"fader": 1,
+						"filter": 0.5,
+						"equaliser": {
+							"low": 0.5,
+							"mid": 0.5,
+							"high": 0.5
+						}
+					},
+					{
+						"loaded": false,
+						"playing": false,
+						"position": 0,
+						"length": 0,
+						"cuePoint": 0,
+						"speed": 1,
+						"tempo": 0.5,
+						"bpm": null,
+						"hotCues": [null, null, null, null, null, null, null, null],
+						"loopRegion": null,
+						"sync": false,
+						"keyLock": false,
+						"headphoneCue": false,
+						"level": 0,
+						"trim": 0.5,
+						"fader": 1,
+						"filter": 0.5,
+						"equaliser": {
+							"low": 0.5,
+							"mid": 0.5,
+							"high": 0.5
+						}
+					}
+				],
+				"crossfader": 0.5,
+				"masterLevel": [0, 0],
+				"effect": {
+					"on": false,
+					"depth": 0.5,
+					"beats": 1,
+					"channel": "master"
+				}
+			},
+			"lights": [
+				[144, 11, 0],
+				[144, 71, 0],
+				[144, 12, 127],
+				[144, 72, 127],
+				[144, 88, 0],
+				[144, 84, 0],
+				[144, 16, 0],
+				[144, 76, 0],
+				[144, 17, 0],
+				[144, 78, 0],
+				[144, 77, 0],
+				[144, 80, 0],
+				[151, 0, 127],
+				[151, 1, 0],
+				[151, 2, 127],
+				[151, 3, 0],
+				[151, 4, 0],
+				[151, 5, 0],
+				[151, 6, 0],
+				[151, 7, 0],
+				[151, 96, 0],
+				[151, 97, 0],
+				[151, 98, 0],
+				[151, 99, 0],
+				[151, 100, 0],
+				[151, 101, 0],
+				[151, 102, 0],
+				[151, 103, 0],
+				[152, 0, 127],
+				[152, 1, 0],
+				[152, 2, 127],
+				[152, 3, 0],
+				[152, 4, 0],
+				[152, 5, 0],
+				[152, 6, 0],
+				[152, 7, 0],
+				[152, 96, 0],
+				[152, 97, 0],
+				[152, 98, 0],
+				[152, 99, 0],
+				[152, 100, 0],
+				[152, 101, 0],
+				[152, 102, 0],
+				[152, 103, 0],
+				[176, 2, 0],
+				[159, 0, 127],
+				[145, 11, 0],
+				[145, 71, 0],
+				[145, 12, 0],
+				[145, 72, 0],
+				[145, 88, 0],
+				[145, 84, 0],
+				[145, 16, 0],
+				[145, 76, 0],
+				[145, 17, 0],
+				[145, 78, 0],
+				[145, 77, 0],
+				[145, 80, 0],
+				[153, 0, 0],
+				[153, 1, 0],
+				[153, 2, 0],
+				[153, 3, 0],
+				[153, 4, 0],
+				[153, 5, 0],
+				[153, 6, 0],
+				[153, 7, 0],
+				[153, 96, 0],
+				[153, 97, 0],
+				[153, 98, 0],
+				[153, 99, 0],
+				[153, 100, 0],
+				[153, 101, 0],
+				[153, 102, 0],
+				[153, 103, 0],
+				[154, 0, 0],
+				[154, 1, 0],
+				[154, 2, 0],
+				[154, 3, 0],
+				[154, 4, 0],
+				[154, 5, 0],
+				[154, 6, 0],
+				[154, 7, 0],
+				[154, 96, 0],
+				[154, 97, 0],
+				[154, 98, 0],
+				[154, 99, 0],
+				[154, 100, 0],
+				[154, 101, 0],
+				[154, 102, 0],
+				[154, 103, 0],
+				[177, 2, 0],
+				[159, 1, 0],
+				[148, 71, 0],
+				[148, 67, 0]
+			]
+		},
+		{
+			"name": "two songs playing mid-set",
+			"state": {
+				"decks": [
+					{
+						"loaded": true,
+						"playing": true,
+						"position": 70.5,
+						"length": 300,
+						"cuePoint": 4,
+						"speed": 1,
+						"tempo": 0.5,
+						"bpm": 120,
+						"hotCues": [20, null, 64, null, 70, null, null, null],
+						"loopRegion": {
+							"start": 70,
+							"end": 72,
+							"active": true
+						},
+						"sync": false,
+						"keyLock": false,
+						"headphoneCue": false,
+						"level": 0.72,
+						"trim": 0.55,
+						"fader": 1,
+						"filter": 0.5,
+						"equaliser": {
+							"low": 0.32,
+							"mid": 0.5,
+							"high": 0.58
+						}
+					},
+					{
+						"loaded": true,
+						"playing": true,
+						"position": 110.3225806451613,
+						"length": 300,
+						"cuePoint": 4,
+						"speed": 0.967741935483871,
+						"tempo": 0.2983870967741937,
+						"bpm": 120,
+						"hotCues": [20, null, 64, null, null, 110, null, null],
+						"loopRegion": null,
+						"sync": true,
+						"keyLock": false,
+						"headphoneCue": true,
+						"level": 0.64,
+						"trim": 0.5,
+						"fader": 0.82,
+						"filter": 0.62,
+						"equaliser": {
+							"low": 0.5,
+							"mid": 0.44,
+							"high": 0.5
+						}
+					}
+				],
+				"crossfader": 0.38,
+				"masterLevel": [1.12, 1.1],
+				"effect": {
+					"on": true,
+					"depth": 0.42,
+					"beats": 0.5,
+					"channel": "two"
+				}
+			},
+			"lights": [
+				[144, 11, 127],
+				[144, 71, 127],
+				[144, 12, 0],
+				[144, 72, 0],
+				[144, 88, 0],
+				[144, 84, 0],
+				[144, 16, 127],
+				[144, 76, 127],
+				[144, 17, 127],
+				[144, 78, 127],
+				[144, 77, 127],
+				[144, 80, 127],
+				[151, 0, 127],
+				[151, 1, 0],
+				[151, 2, 127],
+				[151, 3, 0],
+				[151, 4, 127],
+				[151, 5, 0],
+				[151, 6, 0],
+				[151, 7, 0],
+				[151, 96, 0],
+				[151, 97, 0],
+				[151, 98, 0],
+				[151, 99, 0],
+				[151, 100, 127],
+				[151, 101, 0],
+				[151, 102, 0],
+				[151, 103, 0],
+				[152, 0, 127],
+				[152, 1, 0],
+				[152, 2, 127],
+				[152, 3, 0],
+				[152, 4, 127],
+				[152, 5, 0],
+				[152, 6, 0],
+				[152, 7, 0],
+				[152, 96, 0],
+				[152, 97, 0],
+				[152, 98, 0],
+				[152, 99, 0],
+				[152, 100, 127],
+				[152, 101, 0],
+				[152, 102, 0],
+				[152, 103, 0],
+				[176, 2, 108],
+				[159, 0, 127],
+				[145, 11, 127],
+				[145, 71, 127],
+				[145, 12, 0],
+				[145, 72, 0],
+				[145, 88, 127],
+				[145, 84, 127],
+				[145, 16, 0],
+				[145, 76, 0],
+				[145, 17, 0],
+				[145, 78, 0],
+				[145, 77, 0],
+				[145, 80, 0],
+				[153, 0, 127],
+				[153, 1, 0],
+				[153, 2, 127],
+				[153, 3, 0],
+				[153, 4, 0],
+				[153, 5, 127],
+				[153, 6, 0],
+				[153, 7, 0],
+				[153, 96, 0],
+				[153, 97, 0],
+				[153, 98, 0],
+				[153, 99, 0],
+				[153, 100, 0],
+				[153, 101, 0],
+				[153, 102, 0],
+				[153, 103, 0],
+				[154, 0, 127],
+				[154, 1, 0],
+				[154, 2, 127],
+				[154, 3, 0],
+				[154, 4, 0],
+				[154, 5, 127],
+				[154, 6, 0],
+				[154, 7, 0],
+				[154, 96, 0],
+				[154, 97, 0],
+				[154, 98, 0],
+				[154, 99, 0],
+				[154, 100, 0],
+				[154, 101, 0],
+				[154, 102, 0],
+				[154, 103, 0],
+				[177, 2, 96],
+				[159, 1, 127],
+				[148, 71, 127],
+				[148, 67, 127]
+			]
+		},
+		{
+			"name": "a loop that was left",
+			"state": {
+				"decks": [
+					{
+						"loaded": false,
+						"playing": false,
+						"position": 0,
+						"length": 0,
+						"cuePoint": 0,
+						"speed": 1,
+						"tempo": 0.5,
+						"bpm": null,
+						"hotCues": [null, null, null, null, null, null, null, null],
+						"loopRegion": null,
+						"sync": false,
+						"keyLock": false,
+						"headphoneCue": false,
+						"level": 0,
+						"trim": 0.5,
+						"fader": 1,
+						"filter": 0.5,
+						"equaliser": {
+							"low": 0.5,
+							"mid": 0.5,
+							"high": 0.5
+						}
+					},
+					{
+						"loaded": true,
+						"playing": false,
+						"position": 30,
+						"length": 300,
+						"cuePoint": 4,
+						"speed": 1,
+						"tempo": 0.5,
+						"bpm": 120,
+						"hotCues": [20, null, 64, null, null, null, null, null],
+						"loopRegion": {
+							"start": 4,
+							"end": 8,
+							"active": false
+						},
+						"sync": false,
+						"keyLock": false,
+						"headphoneCue": false,
+						"level": 0,
+						"trim": 0.5,
+						"fader": 1,
+						"filter": 0.5,
+						"equaliser": {
+							"low": 0.5,
+							"mid": 0.5,
+							"high": 0.5
+						}
+					}
+				],
+				"crossfader": 0.5,
+				"masterLevel": [0, 0],
+				"effect": {
+					"on": false,
+					"depth": 0.5,
+					"beats": 1,
+					"channel": "master"
+				}
+			},
+			"lights": [
+				[144, 11, 0],
+				[144, 71, 0],
+				[144, 12, 0],
+				[144, 72, 0],
+				[144, 88, 0],
+				[144, 84, 0],
+				[144, 16, 0],
+				[144, 76, 0],
+				[144, 17, 0],
+				[144, 78, 0],
+				[144, 77, 0],
+				[144, 80, 0],
+				[151, 0, 0],
+				[151, 1, 0],
+				[151, 2, 0],
+				[151, 3, 0],
+				[151, 4, 0],
+				[151, 5, 0],
+				[151, 6, 0],
+				[151, 7, 0],
+				[151, 96, 0],
+				[151, 97, 0],
+				[151, 98, 0],
+				[151, 99, 0],
+				[151, 100, 0],
+				[151, 101, 0],
+				[151, 102, 0],
+				[151, 103, 0],
+				[152, 0, 0],
+				[152, 1, 0],
+				[152, 2, 0],
+				[152, 3, 0],
+				[152, 4, 0],
+				[152, 5, 0],
+				[152, 6, 0],
+				[152, 7, 0],
+				[152, 96, 0],
+				[152, 97, 0],
+				[152, 98, 0],
+				[152, 99, 0],
+				[152, 100, 0],
+				[152, 101, 0],
+				[152, 102, 0],
+				[152, 103, 0],
+				[176, 2, 0],
+				[159, 0, 0],
+				[145, 11, 0],
+				[145, 71, 0],
+				[145, 12, 0],
+				[145, 72, 0],
+				[145, 88, 0],
+				[145, 84, 0],
+				[145, 16, 127],
+				[145, 76, 127],
+				[145, 17, 127],
+				[145, 78, 127],
+				[145, 77, 0],
+				[145, 80, 0],
+				[153, 0, 127],
+				[153, 1, 0],
+				[153, 2, 127],
+				[153, 3, 0],
+				[153, 4, 0],
+				[153, 5, 0],
+				[153, 6, 0],
+				[153, 7, 0],
+				[153, 96, 0],
+				[153, 97, 0],
+				[153, 98, 0],
+				[153, 99, 0],
+				[153, 100, 0],
+				[153, 101, 0],
+				[153, 102, 0],
+				[153, 103, 0],
+				[154, 0, 127],
+				[154, 1, 0],
+				[154, 2, 127],
+				[154, 3, 0],
+				[154, 4, 0],
+				[154, 5, 0],
+				[154, 6, 0],
+				[154, 7, 0],
+				[154, 96, 0],
+				[154, 97, 0],
+				[154, 98, 0],
+				[154, 99, 0],
+				[154, 100, 0],
+				[154, 101, 0],
+				[154, 102, 0],
+				[154, 103, 0],
+				[177, 2, 0],
+				[159, 1, 127],
+				[148, 71, 0],
+				[148, 67, 0]
+			]
+		}
+	]
+}

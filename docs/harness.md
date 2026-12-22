@@ -192,6 +192,17 @@ bun run harness eval 'window.__harness.perform({ output: { name: "MacBook Pro Sp
 bun run harness eval 'window.__harness.fault("perform_load", { error: "This file could not be read" })'
 ```
 
+A real DDJ-400 or DDJ-FLX4 plays the made-up engine too, through the browser's MIDI
+(`src/harness/web-controller.ts`): `window.__harness.controller()` asks the browser for it and
+answers `connected`, `none`, `refused` or `unsupported`. Its messages are read by
+`src/harness/ddj-midi.ts`, a copy of the Rust mapping (`perform/midi/pioneer.rs`); both are held
+to `src/harness/ddj-cases.json`, which the TypeScript test writes
+(`UPDATE_DDJ_CASES=1 bun x vitest run src/harness/ddj-midi.test.ts`, then
+`bun x biome format --write src/harness/ddj-cases.json`) and the Rust tests read. The website's
+Perform demo calls `controller()` from its "Connect a controller" button, and
+`window.__harness.playSet()` to open with two songs playing.
+
+
 In the `full` library, every sixth song (ids 5, 11, …) is streamed, so loading one fails with the
 engine's sentence.
 

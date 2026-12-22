@@ -722,3 +722,143 @@ fn every_light_is_sent_once_when_there_was_nothing_before() {
     assert_eq!(all.len(), 2 * (12 + 32 + 2) + 2);
     assert!(all.iter().all(|light| light.data2 == 0x00), "{all:02X?}");
 }
+
+/// What the website's demo reads and lights in the browser (`src/harness/ddj-midi.ts`), written
+/// by its test. This mapping has to say the same of every message and every moment in it.
+mod browser_cases {
+    use serde::Deserialize;
+
+    use super::*;
+
+    const CASES: &str = include_str!("../../../../../src/harness/ddj-cases.json");
+
+    #[derive(Deserialize)]
+    struct Cases {
+        sweep: Sweep,
+        reads: Vec<Read>,
+        sequences: Vec<Sequence>,
+        lights: Vec<Moment>,
+    }
+
+    #[derive(Deserialize)]
+    struct Sweep {
+        statuses: Vec<u8>,
+        values: Vec<u8>,
+    }
+
+    #[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+    #[serde(rename_all = "camelCase")]
+    enum CaseModel {
+        Ddj400,
+        DdjFlx4,
+    }
+
+    impl CaseModel {
+        const ALL: [CaseModel; 2] = [CaseModel::Ddj400, CaseModel::DdjFlx4];
+
+        fn model(self) -> Model {
+            match self {
+                CaseModel::Ddj400 => Model::Ddj400,
+                CaseModel::DdjFlx4 => Model::DdjFlx4,
+            }
+        }
+    }
+
+    #[derive(Deserialize, Clone, Copy)]
+    #[serde(rename_all = "camelCase")]
+    enum Asked {
+        Control(Control),
+        Browse(Browse),
+    }
+
+    impl Asked {
+        fn action(self) -> Action {
+            match self {
+                Asked::Control(control) => Action::Control(control),
+                Asked::Browse(browse) => Action::Browse(browse),
+            }
+        }
+    }
+
+    #[derive(Deserialize)]
+    struct Read {
+        model: CaseModel,
+        message: [u8; 3],
+        action: Asked,
+    }
+
+    #[derive(Deserialize)]
+    struct Sequence {
+        name: String,
+        model: CaseModel,
+        messages: Vec<[u8; 3]>,
+        actions: Vec<Option<Asked>>,
+    }
+
+    #[derive(Deserialize)]
+    struct Moment {
+        name: String,
+        state: Snapshot,
+        lights: Vec<[u8; 3]>,
+    }
+
+    fn cases() -> Cases {
+        serde_json::from_str(CASES).expect("reads the cases")
+    }
+
+    #[test]
+    fn every_message_of_the_sweep_reads_as_the_browser_reads_it() {
+        let cases = cases();
+        let mut listed = 0;
+        for model in CaseModel::ALL {
+            for &status in &cases.sweep.statuses {
+                for data1 in 0..0x80 {
+                    for &data2 in &cases.sweep.values {
+                        let message = [status, data1, data2];
+                        let expected = cases
+                            .reads
+                            .iter()
+                            .find(|read| read.model == model && read.message == message);
+                        listed += usize::from(expected.is_some());
+                        let expected = expected.map(|read| read.action.action());
+                        assert_eq!(
+                            Mapping::new(model.model()).read(&message),
+                            expected,
+                            "{message:02X?}"
+                        );
+                    }
+                }
+            }
+        }
+        assert_eq!(listed, cases.reads.len(), "a read outside the sweep");
+    }
+
+    #[test]
+    fn messages_in_a_row_read_as_the_browser_reads_them() {
+        for sequence in cases().sequences {
+            let mut mapping = Mapping::new(sequence.model.model());
+            let read: Vec<Option<Action>> = sequence
+                .messages
+                .iter()
+                .map(|message| mapping.read(message))
+                .collect();
+            let expected: Vec<Option<Action>> = sequence
+                .actions
+                .into_iter()
+                .map(|asked| asked.map(Asked::action))
+                .collect();
+            assert_eq!(read, expected, "{}", sequence.name);
+        }
+    }
+
+    #[test]
+    fn every_light_is_lit_as_the_browser_lights_it() {
+        for case in cases().lights {
+            let lit: Vec<[u8; 3]> = lights(&case.state)
+                .into_iter()
+                .map(ShortMessage::bytes)
+                .collect();
+            assert_eq!(lit, case.lights, "{}", case.name);
+        }
+    }
+}

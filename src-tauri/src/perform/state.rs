@@ -13,6 +13,7 @@ pub type Level = f32;
 pub type BeatsPerMinute = f64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[cfg_attr(test, derive(serde::Deserialize))]
 #[serde(rename_all = "camelCase")]
 pub struct LoopSnapshot {
     pub start: Seconds,
@@ -22,6 +23,7 @@ pub struct LoopSnapshot {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[cfg_attr(test, derive(serde::Deserialize))]
 #[serde(rename_all = "camelCase")]
 pub struct EqualiserSnapshot {
     pub low: Position,
@@ -31,6 +33,7 @@ pub struct EqualiserSnapshot {
 
 #[allow(clippy::struct_excessive_bools)] // one per light on the deck, each on or off by itself
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[cfg_attr(test, derive(serde::Deserialize))]
 #[serde(rename_all = "camelCase")]
 pub struct DeckSnapshot {
     pub loaded: bool,
@@ -57,6 +60,7 @@ pub struct DeckSnapshot {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[cfg_attr(test, derive(serde::Deserialize))]
 #[serde(rename_all = "camelCase")]
 pub struct EffectSnapshot {
     pub on: bool,
@@ -66,6 +70,7 @@ pub struct EffectSnapshot {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[cfg_attr(test, derive(serde::Deserialize))]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub decks: [DeckSnapshot; 2],
