@@ -25,13 +25,15 @@ import {
 	type ZoneAim,
 } from "#/lib/drag-drop.ts";
 import { feel } from "#/lib/haptics.ts";
+import { useKeyScope } from "#/lib/keys.ts";
 import { songs } from "#/lib/library-changes.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { ROW_HOVER } from "#/lib/page-layout.ts";
 import { previewOrder } from "#/lib/sidebar-order.ts";
 import { typeScale } from "#/lib/type-scale.ts";
-import { undoClearUpNext } from "#/lib/undo-entries.ts";
+import { undoClearUpNext, undoMoveInQueue } from "#/lib/undo-entries.ts";
 import { useTouch } from "#/lib/use-phone-layout.ts";
+import { shortcutRuns } from "#/lib/use-shortcuts.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** How many waiting songs the list draws at first and at each "Show more", so a long queue stays cheap. */
@@ -105,12 +107,41 @@ export function UpNext({
 	const touch = useTouch();
 	/** A finger moves a song by its handle and swipes it out; a mouse drags the row and has an X. */
 	const Waiting = touch ? FingerRow : PointerRow;
-	const { record } = useUndo();
+	const { record, undo } = useUndo();
+	// The card the list opens in has the keys while it is open (`key-routing.ts`); Undo is the one
+	// key of the app's it lets through, as its moves and Clear are undone from here.
+	useKeyScope({
+		name: "undo in Up next",
+		layer: "overlay",
+		onKey: (e, reach) => {
+			if (!shortcutRuns(e, "undo", reach)) {
+				return false;
+			}
+			void undo();
+			return true;
+		},
+	});
+	const latest = useRef(p);
+	latest.current = p;
+	/** Moves a waiting song to `to` in the queue, which Undo puts back. */
+	const move = (row: Row, to: number) => {
+		if (to !== row.at) {
+			p.moveInQueue(row.at, to);
+			record(
+				undoMoveInQueue(
+					row.track,
+					row.at,
+					() => latest.current,
+					(from, back) => latest.current.moveInQueue(from, back),
+				),
+			);
+		}
+	};
 	const clear = () => {
-		const undo = undoClearUpNext(p.queue.slice(p.index + 1), p.playNext);
+		const putBack = undoClearUpNext(p.queue.slice(p.index + 1), p.playNext);
 		p.clearUpcoming();
-		if (undo) {
-			record(undo);
+		if (putBack) {
+			record(putBack);
 		}
 	};
 	const waiting = p.queue.length - p.index - 1;
@@ -147,7 +178,7 @@ export function UpNext({
 			const movedKey = queueKeyOf(payload);
 			const from = rows.find((row) => row.key === movedKey);
 			if (from !== undefined) {
-				p.moveInQueue(from.at, p.index + 1 + shownKeys.indexOf(from.key));
+				move(from, p.index + 1 + shownKeys.indexOf(from.key));
 			}
 			return "origin";
 		},
@@ -168,7 +199,7 @@ export function UpNext({
 	const nudge = (row: Row, step: -1 | 1) => {
 		const to = row.at + step;
 		if (to > p.index && to < p.queue.length) {
-			p.moveInQueue(row.at, to);
+			move(row, to);
 		}
 	};
 

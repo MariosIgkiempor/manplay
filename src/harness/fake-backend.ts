@@ -55,6 +55,7 @@ import {
 import type { Cue, CueEdit } from "#/lib/cues.ts";
 import { filterByRules, matchRules } from "#/lib/filter-rules.ts";
 import { tagIconSchema } from "#/lib/item-labels.ts";
+import { movedAfter } from "#/lib/list-reorder.ts";
 import { GENERATED, nameParts, nameText, namingIcons } from "#/lib/smart-name.ts";
 import { TAG_SEP, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { CHAPTER_IDS, type ChapterId } from "#/lib/tutorial.ts";
@@ -1400,6 +1401,17 @@ function playlistCommands(state: State): Record<string, Command> {
 			return state.playlists
 				.filter((entry) => songs.length > 0 && songs.every((id) => entry.trackIds.includes(id)))
 				.map((entry) => entry.playlist.id);
+		},
+		move_in_playlist: (args) => {
+			const entry = find(args.get("playlistId"));
+			if (entry) {
+				const after = args.get("after");
+				entry.trackIds = movedAfter(
+					entry.trackIds,
+					numbers(args.get("trackIds")),
+					typeof after === "number" ? after : null,
+				);
+			}
 		},
 		remove_from_playlist: (args) => {
 			const entry = find(args.get("playlistId"));

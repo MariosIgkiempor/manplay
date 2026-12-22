@@ -1,26 +1,22 @@
-import { Ban } from "lucide-react";
+import { Ban, File as FileIcon, Folder } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { CURRENT_ROW } from "#/components/sidebar-row.ts";
 import { Disc } from "#/components/vinyl/disc.tsx";
 import {
-	type DragPayload,
 	type DragSnapshot,
 	type DropVerdict,
+	type FilesDrag,
 	finishDrag,
 	onDragPointer,
 	type Point,
+	type SongsDrag,
+	takesIn,
 	useDragSnapshot,
 } from "#/lib/drag-drop.ts";
+import { ghostEnd, ghostFlight, PICK_UP_FRAMES } from "#/lib/drag-motion.ts";
 import { popMotion, reducedMotion, TRAVEL_MOTION } from "#/lib/motion.ts";
 import { cn } from "#/lib/utils.ts";
-
-/** How small a card of songs gets as it drops into its target. */
-const LANDED_SCALE = 0.3;
-/** How small a card of songs gets as it goes back where it came from. */
-const RETURNED_SCALE = 0.8;
-/** How much a picked-up row grows as it lifts off the sidebar. */
-const LIFTED_SCALE = 1.03;
 
 /** What a copied row must not keep: being a drop zone, carried, aimed at. */
 const LIVE_ATTRIBUTES = [
@@ -46,11 +42,8 @@ function copyOf(face: HTMLElement): Node {
 	return copy;
 }
 
-/**
- * A sidebar row lifted out of its list, as wide as it was: a copy of the row itself, so nothing
- * on it moves as it is picked up.
- */
-function RowCard({ face, width }: { face: HTMLElement; width: number }) {
+/** A ghost's face for a row lifted out of its list: a copy of the row itself, as wide as it was. */
+function RowFace({ face, width }: { face: HTMLElement; width: number }) {
 	const card = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
 		card.current?.replaceChildren(copyOf(face));
@@ -66,17 +59,10 @@ function RowCard({ face, width }: { face: HTMLElement; width: number }) {
 }
 
 /**
- * Songs on a small card: the record held (its label the cover) and the names of what is carried,
- * a pile when there are several. Over a place that takes them, the slipmat turns under the record.
+ * A card of what is carried, as a pile with how many when there are several: the one look of
+ * everything dragged that is not a copy of its own row.
  */
-function SongsCard({
-	payload,
-	onMat,
-}: {
-	payload: Extract<DragPayload, { type: "songs" }>;
-	onMat: boolean;
-}) {
-	const count = payload.tracks.length;
+function Pile({ count, children }: { count: number; children: ReactNode }) {
 	return (
 		<div className="relative w-60">
 			{count > 2 && (
@@ -85,29 +71,61 @@ function SongsCard({
 			{count > 1 && (
 				<div className="card-surface absolute inset-0 translate-x-0.5 translate-y-1 -rotate-[2deg]" />
 			)}
-			<div className="card-surface relative flex items-center gap-2.5 p-2">
-				<div className="relative size-9 shrink-0">
-					{onMat && (
-						<span className="vinyl-slipmat absolute -inset-1.5 rounded-full border border-primary/60 border-dashed" />
-					)}
-					<Disc
-						label={payload.coverTrackId === null ? "cut" : { cover: payload.coverTrackId }}
-						className="size-9"
-					/>
-				</div>
-				<div className="min-w-0 flex-1">
-					<div className="truncate font-medium text-sm">{payload.title}</div>
-					{payload.subtitle !== "" && (
-						<div className="truncate text-muted-foreground text-xs">{payload.subtitle}</div>
-					)}
-				</div>
-			</div>
+			<div className="card-surface relative flex items-center gap-2.5 p-2">{children}</div>
 			{count > 1 && (
 				<span className="-top-2 -right-2 absolute min-w-5 rounded-full bg-primary px-1.5 text-center font-semibold text-2xs text-primary-foreground tabular-nums leading-5 shadow-sm">
 					{count.toLocaleString()}
 				</span>
 			)}
 		</div>
+	);
+}
+
+/** The two lines of a pile's card: what is carried, and whose it is. */
+function PileLines({ title, subtitle }: { title: string; subtitle: string }) {
+	return (
+		<div className="min-w-0 flex-1">
+			<div className="truncate font-medium text-sm">{title}</div>
+			{subtitle !== "" && <div className="truncate text-muted-foreground text-xs">{subtitle}</div>}
+		</div>
+	);
+}
+
+/**
+ * A ghost's face for songs: the record held (its label the cover) and the names of what is
+ * carried. Over a place that takes them, the slipmat turns under the record.
+ */
+function SongsFace({ payload, onMat }: { payload: SongsDrag; onMat: boolean }) {
+	return (
+		<Pile count={payload.tracks.length}>
+			<div className="relative size-9 shrink-0">
+				{onMat && (
+					<span className="vinyl-slipmat absolute -inset-1.5 rounded-full border border-primary/60 border-dashed" />
+				)}
+				<Disc
+					label={payload.coverTrackId === null ? "cut" : { cover: payload.coverTrackId }}
+					className="size-9"
+				/>
+			</div>
+			<PileLines title={payload.title} subtitle={payload.subtitle} />
+		</Pile>
+	);
+}
+
+/** A ghost's face for rows of a file pane: the first one's icon and name. */
+function FilesFace({ payload }: { payload: FilesDrag }) {
+	const first = payload.items[0];
+	const Icon = first?.isDir ? Folder : FileIcon;
+	return (
+		<Pile count={payload.items.length}>
+			<Icon
+				className={cn(
+					"mx-1 size-5 shrink-0",
+					first?.isDir ? "text-primary" : "text-muted-foreground",
+				)}
+			/>
+			<PileLines title={first?.name ?? ""} subtitle="" />
+		</Pile>
 	);
 }
 
@@ -147,51 +165,31 @@ function VerdictPill({ verdict }: { verdict: DropVerdict | null }) {
 
 const at = (point: Point) => `${point.x}px ${point.y}px`;
 
-/** A dropped card's flight: where it goes, and how it changes on the way. */
-interface Flight {
-	end: Point;
-	card: Keyframe[];
+/** What `drag` shows on its ghost. */
+function faceOf(drag: DragSnapshot): ReactNode {
+	if (drag.payload.type === "songs") {
+		const onMat = drag.phase.kind === "dragging" && takesIn(drag.aim);
+		return <SongsFace payload={drag.payload} onMat={onMat} />;
+	}
+	if (drag.payload.type === "files") {
+		return <FilesFace payload={drag.payload} />;
+	}
+	return drag.face === null ? null : (
+		<RowFace face={drag.face} width={drag.face.getBoundingClientRect().width} />
+	);
 }
 
 /**
- * Where the card of `drag` flies once dropped, from a card of `size`: a picked-up row back into
- * its row (in its new place, or its old one), growing back to size and fading as it settles in;
- * a card of songs into the middle of its target, shrinking away, or back where it came from.
+ * What follows the pointer during a drag, whatever is on it (`children`, its face): picked up,
+ * held and let go the one way of `drag-motion.ts`, with what a drop would do said under it.
  */
-function flightOf(drag: DragSnapshot, size: DOMRect): Flight {
-	const phase = drag.phase;
-	const into = phase.kind === "landing" ? phase.into : drag.origin;
-	if (drag.look === "row" && (phase.kind !== "landing" || phase.landing === "origin")) {
-		return {
-			end: { x: into.left, y: into.top },
-			card: [
-				{ scale: String(LIFTED_SCALE), opacity: 1 },
-				{ scale: "1", opacity: 1, offset: 0.7 },
-				{ scale: "1", opacity: 0 },
-			],
-		};
-	}
-	const shrink = phase.kind === "landing" ? LANDED_SCALE : RETURNED_SCALE;
-	return {
-		end: {
-			x: into.left + into.width / 2 - size.width / 2,
-			y: into.top + into.height / 2 - size.height / 2,
-		},
-		card: [
-			{ scale: "1", opacity: 1 },
-			{ scale: String(shrink), opacity: 0 },
-		],
-	};
-}
-
-function Card({ drag }: { drag: DragSnapshot }) {
+function Ghost({ drag, children }: { drag: DragSnapshot; children: ReactNode }) {
 	const outer = useRef<HTMLDivElement>(null);
-	const inner = useRef<HTMLDivElement>(null);
+	const face = useRef<HTMLDivElement>(null);
 	const place = useRef<Point>({ x: drag.origin.left, y: drag.origin.top });
 	const phase = drag.phase;
-	const row = drag.look === "row";
 
-	// Follows the pointer while dragging; once dropped, it flies on its own.
+	// Follows the pointer while dragging; once let go, it flies on its own.
 	useLayoutEffect(() => {
 		if (phase.kind !== "dragging") {
 			return;
@@ -204,54 +202,38 @@ function Card({ drag }: { drag: DragSnapshot }) {
 		});
 	}, [phase.kind, drag.grab]);
 
-	// Picked up: a row lifts off its list, a card of songs pops out under the pointer.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: once, as the drag starts
 	useLayoutEffect(() => {
-		if (reducedMotion()) {
-			return;
+		if (!reducedMotion()) {
+			face.current?.animate(PICK_UP_FRAMES, { ...popMotion(), fill: "forwards" });
 		}
-		inner.current?.animate(
-			row
-				? [{ scale: "1" }, { scale: String(LIFTED_SCALE) }]
-				: [
-						{ scale: "0.6", opacity: 0 },
-						{ scale: "1", opacity: 1 },
-					],
-			{ ...popMotion(), fill: "forwards" },
-		);
 	}, []);
 
-	// Dropped: into the target, or back to where it came from.
+	// Let go: into the target, or home.
 	useLayoutEffect(() => {
-		const card = inner.current;
+		const held = face.current;
 		const box = outer.current;
-		if (phase.kind === "dragging" || card === null || box === null) {
+		if (phase.kind === "dragging" || held === null || box === null) {
 			return;
 		}
 		if (reducedMotion()) {
 			finishDrag();
 			return;
 		}
-		const { end, card: frames } = flightOf(drag, card.getBoundingClientRect());
-		const flight = box.animate([{ translate: at(place.current) }, { translate: at(end) }], {
+		const { to, frames } = ghostFlight(ghostEnd(phase, drag.origin), {
+			width: held.offsetWidth,
+			height: held.offsetHeight,
+		});
+		const flight = box.animate([{ translate: at(place.current) }, { translate: at(to) }], {
 			...TRAVEL_MOTION,
 			fill: "forwards",
 		});
-		card.animate(frames, { ...TRAVEL_MOTION, fill: "forwards" });
+		held.animate(frames, { ...TRAVEL_MOTION, fill: "forwards" });
 		flight.onfinish = finishDrag;
 		return () => {
 			flight.onfinish = null;
 		};
-	}, [phase, drag]);
+	}, [phase, drag.origin]);
 
-	let content: ReactNode = null;
-	if (drag.payload.type === "songs") {
-		const aim = drag.aim;
-		const onMat = phase.kind === "dragging" && aim?.mark === "row" && aim.verdict.accepts;
-		content = <SongsCard payload={drag.payload} onMat={onMat} />;
-	} else if (drag.face !== null) {
-		content = <RowCard face={drag.face} width={drag.face.getBoundingClientRect().width} />;
-	}
 	return (
 		<div
 			ref={outer}
@@ -259,10 +241,10 @@ function Card({ drag }: { drag: DragSnapshot }) {
 			style={{ translate: at(place.current) }}
 			aria-hidden="true"
 		>
-			<div ref={inner} className={row ? "origin-top-left" : "origin-[14px_12px]"}>
-				{content}
-				{phase.kind === "dragging" && <VerdictPill verdict={drag.aim?.verdict ?? null} />}
+			<div ref={face} className="w-max">
+				{children}
 			</div>
+			{phase.kind === "dragging" && <VerdictPill verdict={drag.aim?.verdict ?? null} />}
 		</div>
 	);
 }
@@ -276,5 +258,5 @@ export function DragLayer() {
 	if (drag === null) {
 		return null;
 	}
-	return createPortal(<Card drag={drag} />, document.body);
+	return createPortal(<Ghost drag={drag}>{faceOf(drag)}</Ghost>, document.body);
 }

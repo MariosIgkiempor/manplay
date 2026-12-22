@@ -22,21 +22,7 @@ import {
 	Wrench,
 	X,
 } from "lucide-react";
-import {
-	type DragEvent,
-	type KeyboardEvent,
-	type MouseEvent,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
-import {
-	CARRIED_ROW,
-	DROP_PANE,
-	DROP_ROW,
-	DropChip,
-	DropHintBar,
-} from "#/components/drop-feedback.tsx";
+import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
 import { IssuePopover } from "#/components/issue-popover.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { PathCrumbs } from "#/components/path-crumbs.tsx";
@@ -48,6 +34,7 @@ import type { UndoEntry } from "#/context/undo-context.ts";
 import { type FsEntry, fsReveal, pathArtUrl } from "#/lib/api.ts";
 import type { IssueIndex } from "#/lib/audit.ts";
 import { findText } from "#/lib/compare-text.ts";
+import { DRAG_SCROLL } from "#/lib/drag-drop.ts";
 import { LIBRARY } from "#/lib/drag-session.ts";
 import { isAudioName, joinPath, parentPath, relSegments } from "#/lib/fs-path.ts";
 import { isTyping } from "#/lib/keyboard.ts";
@@ -67,7 +54,7 @@ import {
 	type TreeRow,
 } from "#/lib/tree.ts";
 import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
-import { useFileDrag } from "#/lib/use-file-drag.tsx";
+import { type FileDrag, useFileDrag, useFolderDrop } from "#/lib/use-file-drag.tsx";
 import { useFilePlay } from "#/lib/use-file-play.ts";
 import type { FsClipboard } from "#/lib/use-fs-ops.ts";
 import { useFsOps } from "#/lib/use-fs-ops.ts";
@@ -268,12 +255,15 @@ export function FilePane({
 		},
 		selected,
 		selectOnly: (p) => setSel({ selected: new Set([p]), anchor: p }),
+		nameOf: (p) => (p === root ? "Library" : (p.split(/[\\/]/).pop() ?? p)),
 		onLibraryMove: runMove,
 		spring: {
 			isClosedFolder: (p) => rowByPath.get(p)?.entry.isDir === true && !expanded.has(p),
 			open: (p) => setOpen(p, true),
 		},
 	});
+
+	const paneZone = useFolderDrop(drag, path, "area");
 
 	const isSong = (r: TreeRow) => !r.entry.isDir && isAudioName(r.entry.name);
 	const play = (r: TreeRow) => isSong(r) && player.toggle(shown, r.path);
@@ -563,16 +553,11 @@ export function FilePane({
 				<ColumnHeader sort={sort} onSort={onSort} />
 
 				<MenuShell items={paneMenu}>
-					{/* biome-ignore lint/a11y/noStaticElementInteractions: drop zone for the current folder */}
 					<div
+						ref={paneZone}
 						data-pane-list
-						className={cn(
-							"min-h-0 flex-1 overflow-y-auto py-0.5",
-							drag.dropTarget === path && DROP_PANE,
-						)}
-						onDragOver={(ev) => drag.allowDrop(ev, path)}
-						onDragLeave={drag.clearDrop}
-						onDrop={(ev) => drag.dropInto(ev, path)}
+						{...DRAG_SCROLL}
+						className="min-h-0 flex-1 overflow-y-auto py-0.5"
 					>
 						{/* A folder opened is a new list: its rows are drawn as they are, not moved in. */}
 						<div key={path} ref={moveRows}>
@@ -603,19 +588,12 @@ export function FilePane({
 											issueOpen={issueNav.issueOpen === r.path}
 											onIssueOpen={(open) => issueNav.toggleIssue(r.path, open)}
 											clipboard={clipboard}
-											dropTarget={drag.dropTarget}
-											dropOp={drag.dropOp}
-											carried={drag.carried.has(r.path)}
+											drag={drag}
 											playState={playStateOf(r.path)}
 											onPlay={isSong(r) ? () => play(r) : undefined}
 											onToggle={() => setOpen(r.path, !expanded.has(r.path))}
-											onDragStart={(ev) => drag.dragStart(ev, r.path)}
-											onDragEnd={drag.dragEnd}
 											onClick={(ev) => onRowClick(r, ev)}
 											onOpen={() => enter(r)}
-											onDragOver={(ev) => drag.allowDrop(ev, r.path)}
-											onDragLeave={drag.clearDrop}
-											onDrop={(ev) => drag.dropInto(ev, r.path)}
 											menu={menuFor(r)}
 											onContextMenu={() => selectForMenu(r)}
 										/>
@@ -640,9 +618,6 @@ export function FilePane({
 					selected={selected.size}
 					bytes={selectedBytes}
 					onShowShortcuts={onShowShortcuts}
-				/>
-				<DropHintBar
-					hint={drag.hintFor((p) => (p === root ? "Library" : (p.split(/[\\/]/).pop() ?? p)))}
 				/>
 			</PaneWell>
 		</section>
@@ -1432,19 +1407,10 @@ export function EntryColumns({ entry }: { entry: FsEntry }) {
 	);
 }
 
-/** Row background: selected, being carried, cut, or the drop target. */
-export function rowTone(o: {
-	selected: boolean;
-	active: boolean;
-	dropping: boolean;
-	faded: boolean;
-}) {
+/** Row background: selected, or cut and waiting to be pasted. */
+export function rowTone(o: { selected: boolean; active: boolean; cut: boolean }) {
 	const highlight = o.active ? "bg-primary/25" : "bg-muted";
-	return cn(
-		o.selected ? highlight : "hover:bg-muted/60",
-		o.dropping && DROP_ROW,
-		o.faded && CARRIED_ROW,
-	);
+	return cn(o.selected ? highlight : "hover:bg-muted/60", o.cut && "opacity-40");
 }
 
 function EntryRow({
@@ -1462,17 +1428,10 @@ function EntryRow({
 	issueOpen,
 	onIssueOpen,
 	clipboard,
-	dropTarget,
-	dropOp,
-	carried,
+	drag,
 	onToggle,
-	onDragStart,
-	onDragEnd,
 	onClick,
 	onOpen,
-	onDragOver,
-	onDragLeave,
-	onDrop,
 	menu,
 	onContextMenu,
 }: {
@@ -1491,27 +1450,18 @@ function EntryRow({
 	issueOpen: boolean;
 	onIssueOpen: (open: boolean) => void;
 	clipboard: FsClipboard | null;
-	dropTarget: string | null;
-	/** What a drop on the target would do. */
-	dropOp: "move" | "copy" | null;
-	/** This row is part of the drag in progress. */
-	carried: boolean;
+	drag: FileDrag;
 	onToggle: () => void;
-	onDragStart: (ev: DragEvent) => void;
-	onDragEnd: () => void;
 	onClick: (ev: MouseEvent) => void;
 	onOpen: () => void;
-	onDragOver: (ev: DragEvent) => void;
-	onDragLeave: () => void;
-	onDrop: (ev: DragEvent) => void;
 	menu: MenuItem[];
 	onContextMenu: () => void;
 }) {
 	const { entry, path, depth } = row;
 	const open = expanded.has(path);
 	const loading = open && isLoading(path);
-	const dropping = dropTarget === path;
-	const dimmed = clipboard?.mode === "cut" && clipboard.paths.includes(path);
+	const cut = clipboard?.mode === "cut" && clipboard.paths.includes(path);
+	const zoneRef = useFolderDrop(drag, entry.isDir ? path : null);
 	return (
 		<MenuShell items={menu}>
 			{/* biome-ignore lint/a11y/useKeyWithClickEvents: keyboard handled at pane level */}
@@ -1520,22 +1470,19 @@ function EntryRow({
 				data-row-path={path}
 				data-selected={selected ? "true" : undefined}
 				{...tourTarget("file-row")}
-				draggable
-				onDragStart={onDragStart}
-				onDragEnd={onDragEnd}
+				ref={zoneRef}
+				data-carried={drag.carried.has(path)}
+				onPointerDown={(e) => drag.pickUp(e, path)}
 				onClick={onClick}
 				onDoubleClick={onOpen}
 				onContextMenu={(ev) => {
 					ev.stopPropagation();
 					onContextMenu();
 				}}
-				onDragOver={entry.isDir ? onDragOver : undefined}
-				onDragLeave={onDragLeave}
-				onDrop={entry.isDir ? onDrop : undefined}
 				style={{ paddingLeft: `${ROW_START + depth * INDENT}px` }}
 				className={cn(
 					"group/row mx-1 flex cursor-default select-none items-center gap-2 rounded-md py-1 pr-3 text-sm",
-					rowTone({ selected, active, dropping, faded: dimmed === true || carried }),
+					rowTone({ selected, active, cut: cut === true }),
 				)}
 			>
 				<Chevron entry={entry} open={open} loading={loading} onToggle={onToggle} />
@@ -1561,7 +1508,6 @@ function EntryRow({
 					open={issueOpen}
 					onOpenChange={onIssueOpen}
 				/>
-				{dropping && dropOp && <DropChip op={dropOp} />}
 				<EntryColumns entry={entry} />
 			</div>
 		</MenuShell>

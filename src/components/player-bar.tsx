@@ -47,6 +47,7 @@ import { DECK_COLUMNS, FRAME_CORNERS, SCREEN_FRAME } from "#/lib/page-layout.ts"
 import { NOW_PLAYING_ATTRIBUTE } from "#/lib/playing-picker.ts";
 import { useTrackCues, useTracks } from "#/lib/queries.ts";
 import { typeScale } from "#/lib/type-scale.ts";
+import { useQueueDrop } from "#/lib/use-queue-drop.ts";
 import { useShortcut, useShortcutHint } from "#/lib/use-shortcuts.ts";
 import { useTrackAnalysis } from "#/lib/use-track-analysis.ts";
 import { setWaveformShown, useWaveformShown } from "#/lib/use-waveform-shown.ts";
@@ -345,6 +346,7 @@ export function PlayerBar() {
 	const waveform = useWaveformShown();
 	const footer = useRef<HTMLElement>(null);
 	const leaving = usePlayerPresence(open, footer);
+	const playNextZone = useQueueDrop("next", "area");
 
 	return (
 		<div
@@ -362,7 +364,10 @@ export function PlayerBar() {
 				)}
 			>
 				{/* Under the big waveform the bar is a strip: the deck above already takes the room. */}
-				<div className={cn(DECK_COLUMNS, "items-center", waveform ? "h-12" : "h-16")}>
+				<div
+					ref={playNextZone}
+					className={cn(DECK_COLUMNS, "items-center", waveform ? "h-12" : "h-16")}
+				>
 					<div className="min-w-0 pr-4 pl-3">
 						{shown && <NowPlaying track={shown} error={p.error} />}
 					</div>
@@ -436,9 +441,11 @@ function QueueButton({ open }: { open: boolean }) {
 	}
 	useShortcut("queue", () => setShown((was) => open && !was));
 	const hint = useShortcutHint("queue", "Up next");
+	const queueZone = useQueueDrop("end", "row");
 	return (
 		<Popover open={shown} onOpenChange={setShown}>
 			<PopoverTrigger
+				ref={queueZone}
 				render={<Button variant="ghost" size="icon" />}
 				aria-label="Up next"
 				data-hint={hint}

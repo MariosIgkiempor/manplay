@@ -163,6 +163,18 @@ impl Batch {
         }
     }
 
+    /// A song already in a playlist moved to `pos`.
+    pub fn playlist_move(&mut self, playlist_uid: &str, audio_fp: &str, pos: &str) {
+        if !audio_fp.is_empty() {
+            self.push(
+                "playlist_track",
+                &member_id(playlist_uid, audio_fp),
+                F_POS,
+                json!(pos),
+            );
+        }
+    }
+
     pub fn playlist_remove(&mut self, playlist_uid: &str, audio_fp: &str) {
         if !audio_fp.is_empty() {
             self.push(

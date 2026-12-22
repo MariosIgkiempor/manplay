@@ -102,6 +102,15 @@ bun run harness swipe 8,400 220 0                             # from the left ed
 bun run harness swipe 'role=button[name^="Open the player"]' -120 0 --steps 4 --ms 80
 ```
 
+`drag` presses the mouse on one selector or point and lets go on another; `--hold` keeps it pressed
+there, to look at what is dragged and what a drop would do, until `drop`:
+
+```bash
+bun run harness drag '#perform-song-3' 'role=region[name="Deck 2"]' --hold
+bun run harness shot held
+bun run harness drop
+```
+
 The harness asks for reduced motion, so screenshots are steady and animations skip to their end.
 `start --motion` plays them, to measure one frame by frame with `eval`.
 

@@ -12,6 +12,7 @@ import { EmptyState } from "#/components/page.tsx";
 import { Song } from "#/components/song.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import type { DeckId, Track } from "#/lib/api.ts";
+import { carriedSongIds, songsDrag, startDrag, useCarried } from "#/lib/drag-drop.ts";
 import { yearOf } from "#/lib/filter-rules.ts";
 import { clock } from "#/lib/format.ts";
 import { reducedMotion } from "#/lib/motion.ts";
@@ -388,6 +389,7 @@ function SongList({
 }) {
 	const active = cursor.pane === "songs";
 	const [view, setView] = useState({ top: 0, height: 0 });
+	const carried = carriedSongIds(useCarried());
 	const latestPage = useRef(onPage);
 	latestPage.current = onPage;
 	useEffect(() => {
@@ -477,6 +479,7 @@ function SongList({
 							row={row}
 							columns={columns}
 							dimmed={match === "dim" && unsuited(matchOf(track, playing))}
+							carried={carried.has(track.id)}
 							onPress={() => onMove((was) => pressSong(was, first + offset))}
 							onLoadHere={onLoadHere}
 						/>
@@ -675,6 +678,7 @@ function SongRow({
 	row,
 	columns,
 	dimmed,
+	carried,
 	onPress,
 	onLoadHere,
 }: {
@@ -684,6 +688,8 @@ function SongRow({
 	columns: readonly Column[];
 	/** Drawn faint: it does not suit the live song, and the view dims those. */
 	dimmed: boolean;
+	/** Picked up and on its way to a deck. */
+	carried: boolean;
 	onPress: () => void;
 	onLoadHere: (track: Track) => void;
 }) {
@@ -697,7 +703,13 @@ function SongRow({
 				role="option"
 				aria-selected={chosen}
 				tabIndex={-1}
-				onPointerDown={(e) => outsideButtons(e.target) && onPress()}
+				data-carried={carried}
+				onPointerDown={(e) => {
+					if (outsideButtons(e.target)) {
+						onPress();
+						startDrag(e, { origin: e.currentTarget, payload: () => songsDrag([track]) });
+					}
+				}}
 				onDoubleClick={(e) => outsideButtons(e.target) && onLoadHere(track)}
 				className={cn(
 					SONG_GRID,

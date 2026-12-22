@@ -38,7 +38,15 @@ import type { Track } from "#/lib/api.ts";
 import { useOfferSongs } from "#/lib/choosing-songs.ts";
 import { askConfirm, type ConfirmQuestion } from "#/lib/confirm.ts";
 import { holdingSongs } from "#/lib/destination-role.ts";
-import { carriedSongIds, songsDrag, startDrag, useCarried } from "#/lib/drag-drop.ts";
+import {
+	carriedSongIds,
+	type DragPayload,
+	type DropZone,
+	songsDrag,
+	startDrag,
+	useCarried,
+	useDropZone,
+} from "#/lib/drag-drop.ts";
 import { duration } from "#/lib/format.ts";
 import { isFragment } from "#/lib/fragment.ts";
 import {
@@ -48,6 +56,7 @@ import {
 } from "#/lib/grow-card.ts";
 import { isTyping } from "#/lib/keyboard.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
+import { placeAfter } from "#/lib/list-reorder.ts";
 import { camelot, formatBpm, keyName, normalizeKey } from "#/lib/musical-key.ts";
 import { listNames } from "#/lib/names.ts";
 import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER, ROW_RULE, ROWS } from "#/lib/page-layout.ts";
@@ -83,6 +92,11 @@ interface RemoveProps {
 	button?: (track: Track, index: number) => ReactNode;
 }
 
+interface ReorderProps {
+	/** Puts `songs`, in the order given, right after `after`; first in the list when it is `null`. */
+	onMove: (songs: readonly Track[], after: Track | null) => void;
+}
+
 /** The songs' title, BPM and key are edited in place, and their tags taken off. */
 interface EditProps {
 	save: (track: Track, field: InlineField, value: string) => void;
@@ -104,6 +118,7 @@ interface Parts {
 	menu: MenuProps | null;
 	edit: EditProps | null;
 	remove: RemoveProps | null;
+	reorder: ReorderProps | null;
 }
 
 /** Rows can be chosen: a click with Shift or ⌘, X and ⌘A; with a finger, a tick. */
@@ -152,13 +167,21 @@ function Remove(_props: RemoveProps): null {
 	return null;
 }
 
+/**
+ * The list is in an order of the person's own: its songs are dragged to another place in it. A
+ * page adds it only while the list shows that order, and with `DragOut`.
+ */
+function Reorder(_props: ReorderProps): null {
+	return null;
+}
+
 type Flag = "select" | "dragOut" | "paint" | "opens" | "sync" | "pages";
 
 /**
  * What a child of the list is, as `readParts` reads it: marked on the part rather than told by its
  * function, which a hot reload of this file replaces while the pages keep the ones they had.
  */
-type Mark = Flag | "menu" | "edit" | "remove" | "cover";
+type Mark = Flag | "menu" | "edit" | "remove" | "reorder" | "cover";
 
 const markOf = (type: unknown): Mark | undefined => (type as { mark?: Mark }).mark;
 
@@ -171,6 +194,7 @@ Pages.mark = "pages";
 Menu.mark = "menu";
 Edit.mark = "edit";
 Remove.mark = "remove";
+Reorder.mark = "reorder";
 
 /** Calls `visit` on each element in `children`, inside fragments too. */
 function eachElement(children: ReactNode, visit: (element: ReactElement) => void) {
@@ -201,6 +225,7 @@ function readParts(children: ReactNode): Parts {
 		menu: null,
 		edit: null,
 		remove: null,
+		reorder: null,
 	};
 	eachElement(children, ({ type, props }) => {
 		const mark = markOf(type);
@@ -210,6 +235,8 @@ function readParts(children: ReactNode): Parts {
 			parts.edit = props as EditProps;
 		} else if (mark === "remove") {
 			parts.remove = props as RemoveProps;
+		} else if (mark === "reorder") {
+			parts.reorder = props as ReorderProps;
 		} else if (mark !== undefined && mark !== "cover") {
 			parts[mark] = true;
 		}
@@ -748,6 +775,50 @@ interface RowProps {
 	children: ReactNode;
 }
 
+/** Said by nothing: the line between the rows shows where the songs go. */
+const QUIET_MOVE = { accepts: true, verb: "" } as const;
+
+/**
+ * A row as a place to drop the list's own songs beside, when the list is reordered by hand: a
+ * line on the side they would go. Songs from elsewhere, and an album, are not its to take.
+ */
+function reorderZone(track: Track, list: ListState): DropZone {
+	const reorder = list.parts.reorder;
+	if (reorder === null) {
+		return {};
+	}
+	const own = (payload: DragPayload) =>
+		payload.type === "songs" &&
+		payload.albumKey === null &&
+		payload.tracks.every((t) => list.ids.includes(t.id))
+			? payload.tracks
+			: null;
+	return {
+		aim: (payload, down) => {
+			const moved = own(payload);
+			if (moved === null) {
+				return null;
+			}
+			return moved.some((t) => t.id === track.id)
+				? "hold"
+				: { side: down < 0.5 ? "before" : "after", mark: "line", verdict: QUIET_MOVE };
+		},
+		drop: (payload, side) => {
+			const moved = own(payload);
+			if (moved !== null && side !== "into") {
+				const going = new Set(moved.map((t) => t.id));
+				const after = placeAfter(list.ids, going, track.id, side);
+				reorder.onMove(
+					// As the list has them, whatever order they were chosen in.
+					list.songs.filter((t) => going.has(t.id)),
+					list.songs.find((t) => t.id === after) ?? null,
+				);
+			}
+			return "origin";
+		},
+	};
+}
+
 /**
  * One song's row. It is told what changes as songs are chosen and played, so choosing a song draws
  * the rows it changes and not the whole list.
@@ -770,6 +841,7 @@ function SongRow({
 	const play = () => list.play(index);
 	const onTap = rowTap(track, list, { choosing, isCurrent, onPlay: play });
 	const pointer = useRowPointer(track, list, { isSelected, onTap, onPlay: play });
+	const zoneRef = useDropZone(reorderZone(track, list));
 	const row: Row = {
 		track,
 		index,
@@ -791,6 +863,7 @@ function SongRow({
 		>
 			<SwipeActions actions={list.phone ? swipeActions(track, index, list) : []} locked={choosing}>
 				<div
+					ref={zoneRef}
 					role="option"
 					aria-selected={isSelected}
 					tabIndex={0}
@@ -1288,6 +1361,7 @@ SongList.Pages = Pages;
 SongList.Menu = Menu;
 SongList.Edit = Edit;
 SongList.Remove = Remove;
+SongList.Reorder = Reorder;
 SongList.Sort = Sort;
 SongList.Status = Status;
 SongList.Rows = Rows;

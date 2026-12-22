@@ -668,6 +668,15 @@ export async function removeFromPlaylist(playlistId: number, trackId: number): P
 }
 
 /** The ids of the playlists that hold every one of the songs (another copy of the audio counts). */
+/** Puts the songs, in the order given, right after `after` in the playlist; first when it is `null`. */
+export async function moveInPlaylist(
+	playlistId: number,
+	trackIds: readonly number[],
+	after: number | null,
+): Promise<void> {
+	await invoke("move_in_playlist", { playlistId, trackIds, after });
+}
+
 export async function playlistsHolding(trackIds: readonly number[]): Promise<number[]> {
 	return z.array(int).parse(await invoke("playlists_holding", { trackIds }));
 }

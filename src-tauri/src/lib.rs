@@ -2148,6 +2148,23 @@ fn add_to_playlist(
     Ok(())
 }
 
+/// Moves songs of a playlist to right after the song `after`, or to its start.
+#[tauri::command]
+fn move_in_playlist(
+    state: State<'_, AppState>,
+    playlist_id: i64,
+    track_ids: Vec<i64>,
+    after: Option<i64>,
+) -> Result<(), Error> {
+    with_db!(state, |c| db::move_in_playlist(
+        c,
+        playlist_id,
+        &track_ids,
+        after
+    ))?;
+    Ok(())
+}
+
 #[tauri::command]
 fn remove_from_playlist(
     state: State<'_, AppState>,
@@ -8931,6 +8948,7 @@ pub fn run() {
             rename_playlist,
             delete_playlist,
             add_to_playlist,
+            move_in_playlist,
             remove_from_playlist,
             playlist_tracks,
             playlists_holding,

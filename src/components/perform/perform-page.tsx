@@ -23,6 +23,7 @@ import {
 	performStop,
 	type Track,
 } from "#/lib/api.ts";
+import { type DropVerdict, type DropZone, useDropZone } from "#/lib/drag-drop.ts";
 import { describeError } from "#/lib/errors.ts";
 import { useKeyScope } from "#/lib/keys.ts";
 import {
@@ -185,6 +186,30 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 		const section = sections[deck].current;
 		void loads[deck].start({ deck, track }, section ? [section] : []);
 	};
+	/** A deck takes one song dragged onto it, unless Load lock holds it. */
+	const deckZone = (deck: DeckId): DropZone => ({
+		aim: (payload) => {
+			if (payload.type !== "songs") {
+				return null;
+			}
+			const report = feed.latest();
+			let verdict: DropVerdict = { accepts: true, verb: `Load on deck ${deckNumber(deck)}` };
+			if (payload.tracks.length !== 1) {
+				verdict = { accepts: false, reason: "A deck takes one song" };
+			} else if (report && !canLoad(report.state, deck, lock)) {
+				verdict = { accepts: false, reason: PLAYING_OUT(deck) };
+			}
+			return { side: "into", mark: "area", verdict };
+		},
+		drop: (payload) => {
+			const track = payload.type === "songs" ? payload.tracks[0] : undefined;
+			if (track !== undefined) {
+				load(deck, track);
+			}
+			return "zone";
+		},
+	});
+	const zones = { one: useDropZone(deckZone("one")), two: useDropZone(deckZone("two")) };
 	const loadHere = (track: Track) => {
 		const report = feed.latest();
 		load(report ? deckForLoad(report.state, lock) : "one", track);
@@ -288,7 +313,7 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 					{...TOUR_KEEP_CLEAR}
 					className="flex shrink-0 border-hairline border-b bg-well"
 				>
-					<div className="min-w-0 flex-1">
+					<div ref={zones.one} className="min-w-0 flex-1">
 						<Deck
 							deck="one"
 							error={loadError(loads.one)}
@@ -308,7 +333,7 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 						</div>
 					)}
 					{view.controls === "none" && <div className="border-hairline border-l" />}
-					<div className="min-w-0 flex-1">
+					<div ref={zones.two} className="min-w-0 flex-1">
 						<Deck
 							deck="two"
 							error={loadError(loads.two)}

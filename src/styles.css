@@ -617,11 +617,17 @@ html[data-dragging] * {
 	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 70%, transparent);
 	color: var(--foreground);
 }
+/* A whole pane or deck is lit more faintly than a row: there is far more of it. */
+[data-drop-mark="area"][data-drop-verdict="accept"] {
+	background-color: color-mix(in oklab, var(--primary) 8%, transparent);
+	box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--primary) 45%, transparent);
+}
 html[data-dragging] [data-drop-verdict="refuse"],
 html[data-dragging] [data-drop-verdict="refuse"] * {
 	cursor: not-allowed;
 }
-[data-drop-mark="row"][data-drop-verdict="refuse"] {
+[data-drop-mark="row"][data-drop-verdict="refuse"],
+[data-drop-mark="area"][data-drop-verdict="refuse"] {
 	background-color: color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 [data-drop-mark="line"][data-drop-verdict="accept"][data-drop-side="before"] {

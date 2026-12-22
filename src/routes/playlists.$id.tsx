@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ListMusic, ListPlus, ListX } from "lucide-react";
 import { useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
 import {
@@ -20,18 +21,34 @@ import { SongList } from "#/components/song-list.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useLeavePage } from "#/context/phone-nav.ts";
 import { useSayFailed, useUndo } from "#/context/undo-context.ts";
-import { deletePlaylist, listPlaylists, playlistTracks, renamePlaylist } from "#/lib/api.ts";
+import {
+	deletePlaylist,
+	listPlaylists,
+	moveInPlaylist,
+	playlistTracks,
+	renamePlaylist,
+	type Track,
+} from "#/lib/api.ts";
 import { startChoosing } from "#/lib/choosing-songs.ts";
 import { exportNameOf } from "#/lib/export-name.ts";
 import { duration } from "#/lib/format.ts";
+import { movedAfter } from "#/lib/list-reorder.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useLibraryView, useSetExportName } from "#/lib/queries.ts";
+import { undoMoveInPlaylist } from "#/lib/undo-entries.ts";
 import { removeTracksFromPlaylist } from "#/lib/use-add-to-playlist.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { shareablePlaylist } from "#/lib/use-playlist-menu.tsx";
 import { cn } from "#/lib/utils.ts";
 
 export const Route = createFileRoute("/playlists/$id")({ component: PlaylistPage });
+
+/** Songs of the playlist going right after `after` (`null`: first), and its order before. */
+interface SongsMove {
+	moved: readonly number[];
+	after: number | null;
+	before: readonly number[];
+}
 
 function PlaylistPage() {
 	const { id } = Route.useParams();
@@ -66,6 +83,37 @@ function PlaylistPage() {
 		onError: sayFailed("Could not remove from the playlist"),
 		onSuccess: refresh,
 	});
+	const move = useMutation({
+		mutationFn: async ({ moved, after, before }: SongsMove) => {
+			await moveInPlaylist(playlistId, moved, after);
+			const undo = undoMoveInPlaylist(playlistId, title, before, moved);
+			if (undo) {
+				record(undo);
+			}
+		},
+		onError: sayFailed("Could not move the songs"),
+		onSettled: refresh,
+	});
+	/** The songs are in their new place at once, for the dragged card to land on; the save follows. */
+	const moveSongs = (songs: readonly Track[], after: Track | null) => {
+		const moved = songs.map((t) => t.id);
+		const before = list.map((t) => t.id);
+		if (movedAfter(before, moved, after?.id ?? null).every((song, at) => song === before[at])) {
+			return;
+		}
+		flushSync(() =>
+			queryClient.setQueryData<Track[]>(["playlist-tracks", playlistId], (was) => {
+				const byId = new Map(was?.map((t) => [t.id, t]));
+				return (
+					was &&
+					movedAfter([...byId.keys()], moved, after?.id ?? null).flatMap(
+						(song) => byId.get(song) ?? [],
+					)
+				);
+			}),
+		);
+		move.mutate({ moved, after: after?.id ?? null, before });
+	};
 	const rename = useMutation({
 		mutationFn: (name: string) => renamePlaylist(playlistId, name),
 		onError: sayFailed("Could not rename the playlist"),
@@ -136,7 +184,7 @@ function PlaylistPage() {
 			}
 		>
 			<div>
-				{[remove, rename, destroy, exportName].map(
+				{[remove, move, rename, destroy, exportName].map(
 					(m) =>
 						m.isError &&
 						!phone && (
@@ -162,6 +210,7 @@ function PlaylistPage() {
 									icon={<ListX />}
 									onRemove={(some) => remove.mutate(some.map((t) => t.id))}
 								/>
+								{sort.sort.key === "list" && <SongList.Reorder onMove={moveSongs} />}
 								<SongList.Rows>
 									<SongList.Number of={(t) => places.get(t.id)} />
 									<SongList.Cover />

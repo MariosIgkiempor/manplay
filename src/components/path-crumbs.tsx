@@ -1,33 +1,16 @@
 import { useQueries } from "@tanstack/react-query";
 import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import { ChevronRight, Folder, FolderOpen } from "lucide-react";
-import {
-	type DragEvent,
-	type KeyboardEvent,
-	type ReactNode,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { EmptyLine, ErrorLine } from "#/components/page.tsx";
 import { PopoverPopup } from "#/components/ui/popup.tsx";
 import { pickRows } from "#/lib/folder-pick.ts";
 import { joinPath } from "#/lib/fs-path.ts";
-import type { useFileDrag } from "#/lib/use-file-drag.tsx";
+import { type FileDrag, useFolderDrop } from "#/lib/use-file-drag.tsx";
 import type { TreeSource } from "#/lib/use-tree.ts";
 import { cn } from "#/lib/utils.ts";
 
-type Drag = Pick<
-	ReturnType<typeof useFileDrag>,
-	"dropTarget" | "allowDrop" | "clearDrop" | "dropInto"
->;
-
-/** Drop handlers that make an element a place to drop files into `to`. */
-const dropProps = (drag: Drag, to: string) => ({
-	onDragOver: (ev: DragEvent<HTMLElement>) => drag.allowDrop(ev, to),
-	onDragLeave: drag.clearDrop,
-	onDrop: (ev: DragEvent<HTMLElement>) => drag.dropInto(ev, to),
-});
+type Drag = Pick<FileDrag, "folder">;
 
 /**
  * What a crumb opens, like VS Code's breadcrumbs: the folders beside it, the current one marked,
@@ -195,16 +178,15 @@ function Crumb({
 	onNavigate: (path: string) => void;
 }) {
 	const [open, setOpen] = useState(false);
-	const to = joinPath(dir, name);
+	const zoneRef = useFolderDrop(drag, joinPath(dir, name));
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
 			<PopoverTrigger
+				ref={zoneRef}
 				className={cn(
 					"min-w-0 truncate rounded-md px-1 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 data-[open]:bg-muted",
 					strong && "font-medium",
-					drag.dropTarget === to && "bg-primary/20",
 				)}
-				{...dropProps(drag, to)}
 			>
 				{name}
 			</PopoverTrigger>
@@ -246,12 +228,10 @@ export function PathCrumbs({
 	drag: Drag;
 	onNavigate: (path: string) => void;
 }) {
+	const rootZone = useFolderDrop(drag, root);
 	return (
 		<nav className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden whitespace-nowrap text-sm">
-			<span
-				className={cn("shrink-0 rounded-md", drag.dropTarget === root && "bg-primary/20")}
-				{...dropProps(drag, root)}
-			>
+			<span ref={rootZone} className="shrink-0 rounded-md">
 				{first}
 			</span>
 			{crumbs.map((name, i) => {

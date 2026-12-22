@@ -6,6 +6,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import type { Track } from "#/lib/api.ts";
+import type { DragSession } from "#/lib/drag-session.ts";
 import { laidOutRect } from "#/lib/list-motion.ts";
 import { LEAVE_MOTION, popMotion, reducedMotion } from "#/lib/motion.ts";
 import type { OrderKey, Placement, Side, SidebarGroup } from "#/lib/sidebar-order.ts";
@@ -107,7 +108,18 @@ export interface RuleRowDrag {
 	key: string;
 }
 
-export type DragPayload = SongsDrag | SidebarItemDrag | ChipDrag | QueueDrag | RuleRowDrag;
+/** Rows of a file pane (files and folders of the library or of one place), carried to a folder. */
+export interface FilesDrag extends DragSession {
+	type: "files";
+}
+
+export type DragPayload =
+	| SongsDrag
+	| SidebarItemDrag
+	| ChipDrag
+	| QueueDrag
+	| RuleRowDrag
+	| FilesDrag;
 
 /** True for what a folded group or tag opens up for when it rests on it: songs, or a tag. */
 export const opensFolds = (payload: DragPayload) =>
@@ -115,10 +127,10 @@ export const opensFolds = (payload: DragPayload) =>
 
 /** True for a sidebar item being moved. */
 export const isSidebarItem = (payload: DragPayload): payload is SidebarItemDrag =>
-	payload.type !== "songs" &&
-	payload.type !== "chip" &&
-	payload.type !== "queue" &&
-	payload.type !== "ruleRow";
+	payload.type === "group" ||
+	payload.type === "playlist" ||
+	payload.type === "smart" ||
+	payload.type === "tag";
 
 /** Where on a target a drop would go: beside it in its list, or inside it. */
 export type DropSide = Side | "into";
@@ -127,10 +139,15 @@ export type DropSide = Side | "into";
 export type DropVerdict = { accepts: true; verb: string } | { accepts: false; reason: string };
 
 /**
- * How the target shows it is aimed at: the whole row lit, a line on the side the drop goes, or
- * nothing (the list already shows the item in its new place).
+ * How the target shows it is aimed at: the whole row lit and lifted, an area too large to lift
+ * lit, a line on the side the drop goes, or nothing (the list already shows the item in its new
+ * place).
  */
-export type DropMark = "row" | "line" | "none";
+export type DropMark = "row" | "area" | "line" | "none";
+
+/** True for an aim at something that takes what is carried into itself, not beside it. */
+export const takesIn = (aim: Aim | null): boolean =>
+	aim !== null && aim.verdict.accepts && (aim.mark === "row" || aim.mark === "area");
 
 export interface Aim {
 	side: DropSide;
@@ -176,9 +193,7 @@ export interface DragSnapshot {
 	origin: DOMRect;
 	/** Where the pointer holds the card, from the card's top left. */
 	grab: Point;
-	/** Whether the card is the picked-up row itself (sidebar items) or a small card of songs. */
-	look: "row" | "card";
-	/** For a row: what the card shows a copy of, where it was picked up. */
+	/** What the card shows a copy of, where it was picked up; `null` for a card drawn from the payload. */
 	face: HTMLElement | null;
 	aim: ZoneAim | null;
 	phase: Phase;
@@ -537,14 +552,13 @@ export function startDrag(event: ReactPointerEvent, start: DragStart) {
 		dragging = true;
 		const origin = start.origin.getBoundingClientRect();
 		const face = start.face ?? null;
-		const asRow = face !== null;
 		window.getSelection()?.removeAllRanges();
 		document.documentElement.setAttribute("data-dragging", "");
 		publish({
 			payload,
 			origin,
-			grab: asRow ? { x: pressedAt.x - origin.left, y: pressedAt.y - origin.top } : CARD_GRAB,
-			look: asRow ? "row" : "card",
+			grab:
+				face === null ? CARD_GRAB : { x: pressedAt.x - origin.left, y: pressedAt.y - origin.top },
 			face,
 			aim: null,
 			phase: { kind: "dragging" },

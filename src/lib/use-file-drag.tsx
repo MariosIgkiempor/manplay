@@ -1,14 +1,19 @@
 import {
 	createContext,
-	type DragEvent,
+	type PointerEvent,
 	type ReactNode,
 	useContext,
-	useEffect,
 	useMemo,
 	useRef,
-	useState,
 } from "react";
-import { setDragImage } from "#/lib/drag-image.ts";
+import {
+	type Aim,
+	type DropMark,
+	type DropZone,
+	startDrag,
+	useCarried,
+	useDropZone,
+} from "#/lib/drag-drop.ts";
 import {
 	type DragItem,
 	type DragSession,
@@ -18,196 +23,154 @@ import {
 	type PaneSource,
 	sameSource,
 } from "#/lib/drag-session.ts";
+import { countOf } from "#/lib/format.ts";
 
-/** Marks drags that start in a file pane, so other drags (files from Finder) are left alone. */
-const DRAG_TYPE = "application/x-manplay-rows";
+type Transfer = (session: DragSession, dest: DropDest, op: DropOp) => void;
 
-/** How long a dragged item rests on a closed folder before it opens. */
-const SPRING_MS = 650;
+const TransferContext = createContext<Transfer | null>(null);
 
-interface DragState {
-	session: DragSession | null;
-	over: DropDest | null;
-	begin: (session: DragSession) => void;
-	end: () => void;
-	setOver: (dest: DropDest | null) => void;
-	/** Carries out a drop that is not a plain move inside the library. */
-	transfer: (session: DragSession, dest: DropDest, op: DropOp) => void;
-}
-
-const DragContext = createContext<DragState | null>(null);
-
-/** Shares the drag in progress between every file pane, so a drop can land in another pane. */
+/** Gives every file pane inside it the way to carry out a drop that lands in another pane. */
 export function DragProvider({
 	onTransfer,
 	children,
 }: {
-	onTransfer: (session: DragSession, dest: DropDest, op: DropOp) => void;
+	onTransfer: Transfer;
 	children: ReactNode;
 }) {
-	const [session, setSession] = useState<DragSession | null>(null);
-	const [over, setOver] = useState<DropDest | null>(null);
-	const transferRef = useRef(onTransfer);
-	transferRef.current = onTransfer;
-	const value = useMemo<DragState>(
-		() => ({
-			session,
-			over,
-			begin: setSession,
-			end: () => {
-				setSession(null);
-				setOver(null);
-			},
-			setOver,
-			transfer: (s, d, op) => transferRef.current(s, d, op),
-		}),
-		[session, over],
-	);
-	return <DragContext.Provider value={value}>{children}</DragContext.Provider>;
+	const latest = useRef(onTransfer);
+	latest.current = onTransfer;
+	const transfer = useMemo<Transfer>(() => (s, d, op) => latest.current(s, d, op), []);
+	return <TransferContext.Provider value={transfer}>{children}</TransferContext.Provider>;
 }
 
 interface Options {
 	pane: 0 | 1;
 	source: PaneSource;
-	/** The row at `path`, for the drag picture and the transfer. */
+	/** The row at `path`, for the dragged card and the transfer. */
 	describe: (path: string) => DragItem | undefined;
 	selected: ReadonlySet<string>;
 	/** Called when an unselected row starts dragging, so the drag acts on just that row. */
 	selectOnly: (path: string) => void;
+	/** What the folder at `path` is called on the dragged card: its name, or the pane's for its top folder. */
+	nameOf: (path: string) => string;
 	/** A plain move between two library folders, which the pane runs itself (with undo). */
 	onLibraryMove?: (paths: string[], dest: string) => void;
-	/** Opens a folder the drag has rested on; `null` when `path` is not a closed folder. */
+	/** Opens a folder the drag has rested on. */
 	spring?: { isClosedFolder: (path: string) => boolean; open: (path: string) => void };
 }
 
-/** What dropping would do, for the hint shown over the pane. */
-export interface DropHint {
-	op: DropOp;
-	count: number;
-	/** The folder's name, or the pane's own name for its top folder. */
-	into: string;
-}
+/**
+ * A folder that cannot take what is carried (itself, where the files already are, another
+ * place's folder) says nothing, and keeps the folder around it from taking the drop instead.
+ */
+const REFUSED: Aim = { side: "into", mark: "none", verdict: { accepts: false, reason: "" } };
+
+/** What a drop of `count` files into the folder called `into` would do, said on the dragged card. */
+export const dropVerb = (op: DropOp, count: number, into: string) =>
+	`${op === "move" ? "Move" : "Copy"} ${countOf(count, "item")} to “${into}”`;
 
 /**
- * Drag and drop of rows onto folders, across panes: what is dragged, which folder is the drop
- * target, what a drop there would do, and which rows to show as being carried.
+ * Dragging rows of a file pane onto folders, across panes, with the app's own drag
+ * (`drag-drop.ts`): picking rows up, the folders that take them and what a drop there does, and
+ * which rows to show as being carried.
  */
-export function useFileDrag({
-	pane,
-	source,
-	describe,
-	selected,
-	selectOnly,
-	onLibraryMove,
-	spring,
-}: Options) {
-	const ctx = useContext(DragContext);
-	if (ctx === null) {
+export function useFileDrag(options: Options) {
+	const transfer = useContext(TransferContext);
+	if (transfer === null) {
 		throw new Error("useFileDrag must be used inside <DragProvider>");
 	}
-	const { session, over, begin, end, setOver, transfer } = ctx;
-	const here = over !== null && over.pane === pane ? over : null;
-
-	const springRef = useRef(spring);
-	springRef.current = spring;
-	const hoverPath = here?.path ?? null;
-	useEffect(() => {
-		const s = springRef.current;
-		if (hoverPath === null || !s?.isClosedFolder(hoverPath)) {
-			return;
-		}
-		const t = setTimeout(() => s.open(hoverPath), SPRING_MS);
-		return () => clearTimeout(t);
-	}, [hoverPath]);
-
-	const destOf = (path: string): DropDest => ({ pane, source, path });
+	// Read when a drag needs them, which is later than the render that made the handlers.
+	const latest = useRef(options);
+	latest.current = options;
+	const carried = useCarried();
+	const { source } = options;
 
 	return {
-		/** The row or folder a drop would land in, in this pane. */
-		dropTarget: here?.path ?? null,
-		/** What a drop on `dropTarget` would do. */
-		dropOp: session !== null && here !== null ? dropOp(session, here) : null,
 		/** Paths of the rows from this pane that are being carried. */
 		carried: useMemo<ReadonlySet<string>>(
 			() =>
-				session !== null && sameSource(session.source, source)
-					? new Set(session.items.map((i) => i.path))
+				carried?.type === "files" && sameSource(carried.source, source)
+					? new Set(carried.items.map((i) => i.path))
 					: new Set(),
-			[session, source],
+			[carried, source],
 		),
-		/** What to tell the user a drop here would do; `into` names the folder it lands in. */
-		hintFor: (into: (path: string) => string): DropHint | null => {
-			const op = session !== null && here !== null ? dropOp(session, here) : null;
-			return session !== null && here !== null && op !== null
-				? { op, count: session.items.length, into: into(here.path) }
-				: null;
-		},
-		session,
-		/** Clears the target when the pointer leaves for somewhere outside `ev`'s element. */
-		clearDrop: (ev?: DragEvent) => {
-			if (ev?.relatedTarget instanceof Node && ev.currentTarget.contains(ev.relatedTarget)) {
-				return;
-			}
-			setOver(null);
-		},
-		dragStart: (ev: DragEvent, path: string) => {
-			if (!selected.has(path)) {
-				selectOnly(path);
-			}
-			const paths = selected.has(path) ? [...selected] : [path];
-			const items = paths.flatMap((p) => describe(p) ?? []);
-			if (items.length === 0) {
-				ev.preventDefault();
-				return;
-			}
-			ev.dataTransfer.setData(DRAG_TYPE, "1");
-			ev.dataTransfer.effectAllowed = "copyMove";
-			setDragImage(ev.dataTransfer, items);
-			begin({ source, items });
-		},
-		dragEnd: end,
-		allowDrop: (ev: DragEvent, path: string) => {
-			if (session === null || !ev.dataTransfer.types.includes(DRAG_TYPE)) {
-				return;
-			}
-			const op = dropOp(session, destOf(path));
-			if (op === null) {
-				ev.dataTransfer.dropEffect = "none";
-				// Keeps an outer folder from taking a drop its inner one refused.
-				ev.stopPropagation();
-				if (over !== null) {
-					setOver(null);
-				}
-				return;
-			}
-			ev.preventDefault();
-			ev.stopPropagation();
-			ev.dataTransfer.dropEffect = op;
-			if (over?.pane !== pane || over.path !== path) {
-				setOver(destOf(path));
-			}
-		},
-		dropInto: (ev: DragEvent, path: string) => {
-			ev.preventDefault();
-			ev.stopPropagation();
-			const current = session;
-			end();
-			if (current === null) {
-				return;
-			}
-			const dest = destOf(path);
-			const op = dropOp(current, dest);
-			if (op === null) {
-				return;
-			}
-			if (op === "move" && current.source.kind === "library" && onLibraryMove) {
-				onLibraryMove(
-					current.items.map((i) => i.path),
-					path,
-				);
-				return;
-			}
-			transfer(current, dest, op);
+		/** Call from a row's `onPointerDown`: the selection goes when the row is in it, else the row alone. */
+		pickUp: (event: PointerEvent<HTMLElement>, path: string) =>
+			startDrag(event, {
+				origin: event.currentTarget,
+				payload: () => {
+					const now = latest.current;
+					const inSelection = now.selected.has(path);
+					if (!inSelection) {
+						now.selectOnly(path);
+					}
+					const items = (inSelection ? [...now.selected] : [path]).flatMap(
+						(p) => now.describe(p) ?? [],
+					);
+					return items.length === 0 ? null : { type: "files", source: now.source, items };
+				},
+			}),
+		/** The drop zone of the folder at `path`, lit as `mark` says when it would take the drop. */
+		folder: (path: string, mark: DropMark = "row"): DropZone => {
+			const destOf = (): DropDest => ({
+				pane: latest.current.pane,
+				source: latest.current.source,
+				path,
+			});
+			return {
+				aim: (payload) => {
+					if (payload.type !== "files") {
+						return null;
+					}
+					const op = dropOp(payload, destOf());
+					return op === null
+						? REFUSED
+						: {
+								side: "into",
+								mark,
+								verdict: {
+									accepts: true,
+									verb: dropVerb(op, payload.items.length, latest.current.nameOf(path)),
+								},
+							};
+				},
+				drop: (payload) => {
+					const dest = destOf();
+					const op = payload.type === "files" ? dropOp(payload, dest) : null;
+					if (payload.type !== "files" || op === null) {
+						return "zone";
+					}
+					const { onLibraryMove } = latest.current;
+					if (op === "move" && payload.source.kind === "library" && onLibraryMove) {
+						onLibraryMove(
+							payload.items.map((i) => i.path),
+							path,
+						);
+					} else {
+						transfer(payload, dest, op);
+					}
+					return "zone";
+				},
+				rest: (payload) => {
+					const spring = latest.current.spring;
+					if (payload.type === "files" && spring?.isClosedFolder(path)) {
+						spring.open(path);
+					}
+				},
+			};
 		},
 	};
+}
+
+export type FileDrag = ReturnType<typeof useFileDrag>;
+
+const NO_ZONE: DropZone = {};
+
+/** A ref making its element the drop zone of the folder at `path`; of nothing when `path` is `null`. */
+export function useFolderDrop(
+	drag: Pick<FileDrag, "folder">,
+	path: string | null,
+	mark?: DropMark,
+) {
+	return useDropZone(path === null ? NO_ZONE : drag.folder(path, mark));
 }

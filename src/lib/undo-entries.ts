@@ -2,6 +2,7 @@ import type { UndoEntry } from "#/context/undo-context.ts";
 import {
 	addToPlaylist,
 	deletePlaylist,
+	moveInPlaylist,
 	type PreviousCover,
 	removeFromPlaylist,
 	type TagPreview,
@@ -88,6 +89,56 @@ export function undoRemoveFromPlaylist(
 	return {
 		label: `removing ${count(trackIds.length, "song", "songs")} from “${name}”`,
 		run: () => addToPlaylist(playlistId, [...trackIds]),
+	};
+}
+
+/**
+ * Puts the songs moved within a playlist back where they were in `before`, its order then: each
+ * behind the song it followed, so only the moved ones are written again. `null` when none moved.
+ */
+export function undoMoveInPlaylist(
+	playlistId: number,
+	name: string,
+	before: readonly number[],
+	moved: readonly number[],
+): UndoEntry | null {
+	const back = before.flatMap((id, at) =>
+		moved.includes(id) ? [{ id, after: before[at - 1] ?? null }] : [],
+	);
+	if (back.length === 0) {
+		return null;
+	}
+	return {
+		label: `moving ${count(back.length, "song", "songs")} in “${name}”`,
+		run: async () => {
+			// In the old order, so the song each goes behind is already back in its place.
+			for (const { id, after } of back) {
+				await moveInPlaylist(playlistId, [id], after);
+			}
+		},
+	};
+}
+
+/**
+ * Puts a song moved within Up next back at `from`, its place in the queue before, or as near as
+ * the queue now allows: still among the waiting songs. Nothing happens once it has played or left.
+ */
+export function undoMoveInQueue(
+	song: Track,
+	from: number,
+	now: () => { queue: readonly Track[]; index: number },
+	move: (at: number, to: number) => void,
+): UndoEntry {
+	return {
+		label: `moving “${song.title}” in Up next`,
+		run: () => {
+			const { queue, index } = now();
+			const at = queue.findIndex((waiting, place) => place > index && waiting.id === song.id);
+			if (at !== -1) {
+				move(at, Math.min(Math.max(from, index + 1), queue.length - 1));
+			}
+			return Promise.resolve();
+		},
 	};
 }
 

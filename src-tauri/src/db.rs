@@ -1895,6 +1895,147 @@ pub fn add_to_playlist(
     Ok(())
 }
 
+/// One audio in a playlist: every copy of it there, sharing one place.
+struct PlaylistEntry {
+    /// Empty for a song whose audio has not been read, which is an entry of its own.
+    audio_fp: String,
+    tracks: Vec<i64>,
+    /// `None` when a copy has no key or the copies have different ones, so all get a new one.
+    pos: Option<String>,
+}
+
+/// What a playlist holds, in the order it is shown.
+fn playlist_entries(conn: &Connection, playlist_id: i64) -> Result<Vec<PlaylistEntry>, Error> {
+    let mut stmt = conn.prepare(
+        "SELECT pt.track_id, COALESCE(t.audio_fp, ''), pt.pos FROM playlist_tracks pt
+         JOIN tracks t ON t.id = pt.track_id WHERE pt.playlist_id = ?1
+         ORDER BY pt.position, pt.track_id",
+    )?;
+    let rows = stmt.query_map(params![playlist_id], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+    })?;
+    let mut entries: Vec<PlaylistEntry> = Vec::new();
+    let mut entry_of: HashMap<String, usize> = HashMap::new();
+    for row in rows {
+        let (track, audio_fp, pos): (i64, String, Option<String>) = row?;
+        if let Some(&known) = entry_of.get(&audio_fp) {
+            let entry = &mut entries[known];
+            entry.tracks.push(track);
+            if entry.pos != pos {
+                entry.pos = None;
+            }
+            continue;
+        }
+        if !audio_fp.is_empty() {
+            entry_of.insert(audio_fp.clone(), entries.len());
+        }
+        entries.push(PlaylistEntry {
+            audio_fp,
+            tracks: vec![track],
+            pos,
+        });
+    }
+    Ok(entries)
+}
+
+/// Moves songs of a playlist, in the order given, to right after the song `after`, or to the
+/// start when it is `None`. Every copy of the same audio moves along; songs that are not in the
+/// playlist are skipped.
+pub fn move_in_playlist(
+    conn: &mut Connection,
+    playlist_id: i64,
+    track_ids: &[i64],
+    after: Option<i64>,
+) -> Result<(), Error> {
+    let tx = conn.transaction()?;
+    let (uid, scope) = playlist_ident(&tx, playlist_id)?;
+    let entries = playlist_entries(&tx, playlist_id)?;
+    let entry_of: HashMap<i64, usize> = entries
+        .iter()
+        .enumerate()
+        .flat_map(|(entry, e)| e.tracks.iter().map(move |&track| (track, entry)))
+        .collect();
+    let mut moved: Vec<usize> = Vec::new();
+    for entry in track_ids.iter().filter_map(|id| entry_of.get(id)) {
+        if !moved.contains(entry) {
+            moved.push(*entry);
+        }
+    }
+    if moved.is_empty() {
+        return Ok(());
+    }
+    let mut order: Vec<usize> = (0..entries.len()).filter(|e| !moved.contains(e)).collect();
+    let start = match after {
+        None => 0,
+        Some(after) => {
+            let place = entry_of
+                .get(&after)
+                .and_then(|after| order.iter().position(|e| e == after));
+            place.ok_or_else(|| {
+                Error::Msg("The song to move after is not in the playlist, or moves too.".into())
+            })? + 1
+        }
+    };
+    order.splice(start..start, moved.iter().copied());
+    if order.iter().copied().eq(0..entries.len()) {
+        return Ok(());
+    }
+
+    let mut ops = crate::libsync::Batch::new(&tx)?;
+    for (entry, pos) in changed_keys(&entries, &order, &moved) {
+        let entry = &entries[entry];
+        for track in &entry.tracks {
+            tx.execute(
+                "UPDATE playlist_tracks SET pos = ?3 WHERE playlist_id = ?1 AND track_id = ?2",
+                params![playlist_id, track, pos],
+            )?;
+        }
+        if scope == "shared" {
+            ops.playlist_move(&uid, &entry.audio_fp, &pos);
+        }
+    }
+    crate::libsync::apply::renumber(&tx, playlist_id)?;
+    ops.commit(&tx)?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// The new `(entry, key)` pairs that put `entries` in `order`. A song that did not move keeps its
+/// key, unless it has none (added before keys existed) or its key would no longer sort it after
+/// the songs before it: two devices that added at once gave both songs the same key, and nothing
+/// fits between those.
+fn changed_keys(
+    entries: &[PlaylistEntry],
+    order: &[usize],
+    moved: &[usize],
+) -> Vec<(usize, String)> {
+    let mut changed: Vec<(usize, String)> = Vec::new();
+    let mut waiting: Vec<usize> = Vec::new();
+    let mut last: Option<&str> = None;
+    for &entry in order {
+        let kept = entries[entry].pos.as_deref().filter(|pos| {
+            !moved.contains(&entry)
+                && last.is_none_or(|last| {
+                    if waiting.is_empty() {
+                        last <= *pos
+                    } else {
+                        last < *pos
+                    }
+                })
+        });
+        let Some(kept) = kept else {
+            waiting.push(entry);
+            continue;
+        };
+        let keys = crate::libsync::frac::spread(last, Some(kept), waiting.len());
+        changed.extend(waiting.drain(..).zip(keys));
+        last = Some(kept);
+    }
+    let keys = crate::libsync::frac::spread(last, None, waiting.len());
+    changed.extend(waiting.into_iter().zip(keys));
+    changed
+}
+
 /// Takes a song out of a playlist, with every other copy of the same audio (a playlist holds
 /// each audio once).
 pub fn remove_from_playlist(
@@ -6305,6 +6446,124 @@ mod tests {
             .collect();
         assert_eq!(names, ["/a copy.mp3", "/b.mp3"]);
         assert_eq!(list_playlists(&conn).expect("lists")[0].track_count, 2);
+    }
+
+    /// A playlist of songs 1 to 5 in that order, each with its own audio, and song 6, another
+    /// copy of song 2's.
+    fn five_song_playlist() -> (Connection, i64) {
+        let mut conn = open(Path::new(":memory:")).expect("db");
+        upsert(
+            &mut conn,
+            &[
+                track("/1.mp3", "a", None),
+                track("/2.mp3", "b", None),
+                track("/3.mp3", "c", None),
+                track("/4.mp3", "d", None),
+                track("/5.mp3", "e", None),
+                track_with("/2 copy.mp3", "other", "b", None),
+                track("/not in it.mp3", "g", None),
+            ],
+        )
+        .expect("upsert");
+        let list = create_playlist(&conn, "P", None).expect("playlist");
+        add_to_playlist(&mut conn, list, &[1, 2, 3, 4, 5, 6]).expect("add");
+        (conn, list)
+    }
+
+    fn songs_in(conn: &Connection, list: i64) -> Vec<i64> {
+        playlist_tracks(conn, list)
+            .expect("tracks")
+            .into_iter()
+            .map(|t| t.id)
+            .collect()
+    }
+
+    #[test]
+    fn songs_move_within_a_playlist() {
+        struct Case {
+            name: &'static str,
+            songs: &'static [i64],
+            after: Option<i64>,
+            /// `None` when the move is refused.
+            order: Option<[i64; 5]>,
+        }
+        let case = |name, songs, after, order| Case {
+            name,
+            songs,
+            after,
+            order,
+        };
+        let cases = [
+            case("up", &[4], Some(1), Some([1, 4, 2, 3, 5])),
+            case("down", &[1], Some(3), Some([2, 3, 1, 4, 5])),
+            case("to the start", &[3], None, Some([3, 1, 2, 4, 5])),
+            case("to the end", &[3], Some(5), Some([1, 2, 4, 5, 3])),
+            case("several", &[5, 1, 3], Some(2), Some([2, 5, 1, 3, 4])),
+            case("where it is", &[3], Some(2), Some([1, 2, 3, 4, 5])),
+            case("nothing", &[], Some(2), Some([1, 2, 3, 4, 5])),
+            case("both copies", &[2, 6], Some(4), Some([1, 3, 4, 2, 5])),
+            case("after a copy", &[5], Some(6), Some([1, 2, 5, 3, 4])),
+            case("one not in it", &[7, 4], None, Some([4, 1, 2, 3, 5])),
+            case("only one not in it", &[7], None, Some([1, 2, 3, 4, 5])),
+            case("after itself", &[2, 3], Some(3), None),
+            case("after its own copy", &[2], Some(6), None),
+            case("after one not in it", &[2], Some(7), None),
+        ];
+        for case in cases {
+            let (mut conn, list) = five_song_playlist();
+            let moved = move_in_playlist(&mut conn, list, case.songs, case.after);
+            assert_eq!(moved.is_ok(), case.order.is_some(), "{}", case.name);
+            assert_eq!(
+                songs_in(&conn, list),
+                case.order.unwrap_or([1, 2, 3, 4, 5]),
+                "{}",
+                case.name
+            );
+        }
+    }
+
+    #[test]
+    fn either_copy_of_a_song_moves_the_other_along() {
+        for copy in [2, 6] {
+            let (mut conn, list) = five_song_playlist();
+            move_in_playlist(&mut conn, list, &[copy], Some(4)).expect("move");
+            // With its file gone, each copy in turn is the one shown in the song's place.
+            for (gone, shown) in [("/2.mp3", 6), ("/2 copy.mp3", 2)] {
+                conn.execute(
+                    "UPDATE tracks SET missing_since = CASE WHEN path = ?1 THEN 1 END",
+                    params![gone],
+                )
+                .expect("missing");
+                assert_eq!(songs_in(&conn, list), [1, 3, 4, shown, 5], "moved {copy}");
+            }
+        }
+    }
+
+    #[test]
+    fn songs_move_when_places_have_no_key_or_share_one() {
+        for (name, before) in [
+            ("no keys", "UPDATE playlist_tracks SET pos = NULL"),
+            ("one key for all", "UPDATE playlist_tracks SET pos = 'V'"),
+            (
+                "some without a key",
+                "UPDATE playlist_tracks SET pos = NULL WHERE track_id IN (1, 2, 3, 6)",
+            ),
+            (
+                "a copy without a key",
+                "UPDATE playlist_tracks SET pos = NULL WHERE track_id = 6",
+            ),
+            (
+                "audio not read yet",
+                "UPDATE tracks SET audio_fp = '' WHERE id IN (1, 3, 4)",
+            ),
+        ] {
+            let (mut conn, list) = five_song_playlist();
+            conn.execute(before, []).expect(name);
+            move_in_playlist(&mut conn, list, &[4], Some(1)).expect(name);
+            assert_eq!(songs_in(&conn, list), [1, 4, 2, 3, 5], "{name}");
+            move_in_playlist(&mut conn, list, &[1], Some(5)).expect(name);
+            assert_eq!(songs_in(&conn, list), [4, 2, 3, 5, 1], "{name}");
+        }
     }
 
     #[test]

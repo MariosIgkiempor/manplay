@@ -81,6 +81,10 @@ const USAGE = `manplay harness: the app in a headless browser, on a fake backend
   bun run harness scroll <selector> <pixels>  scrolls it, or the scrolling area it is in
   bun run harness swipe <selector | x,y> <dx> <dy> [--steps 8] [--ms 240]
                                               a finger dragged from the middle of it, or a point
+  bun run harness drag <selector | x,y> <selector | x,y> [--hold]
+                                              the mouse pressed on one and let go on the other; --hold
+                                              keeps it pressed there (see the dragged thing), drop lets go
+  bun run harness drop
   bun run harness tour [folder]               a screenshot of every kind of page; on the phone also with its
                                               sheets open, failing when something is too small for a finger
   bun run harness targets                     what on the page as it stands is too small for a finger
@@ -426,6 +430,21 @@ function actions(page, baseUrl, platform) {
 			return `scrolled ${selector}`;
 		},
 		swipe: ([from = "", dx = "0", dy = "0"], flags) => swipe(from, Number(dx), Number(dy), flags),
+		drag: async ([from = "", to = ""], flags) => {
+			const pressed = await startPoint(find, from);
+			const letGo = await startPoint(find, to);
+			await page.mouse.move(pressed.x, pressed.y);
+			await page.mouse.down();
+			await page.mouse.move(letGo.x, letGo.y, { steps: 8 });
+			if (flags.hold !== true) {
+				await page.mouse.up();
+			}
+			return `dragged ${from} to ${to}${flags.hold === true ? ", still held" : ""}`;
+		},
+		drop: async () => {
+			await page.mouse.up();
+			return "dropped";
+		},
 		tour: async ([folder = "tour"]) => {
 			const lines = [];
 			let wrong = 0;
@@ -669,6 +688,7 @@ function main() {
 			scale: { type: "string" },
 			selector: { type: "string" },
 			full: { type: "boolean" },
+			hold: { type: "boolean" },
 			motion: { type: "boolean" },
 			right: { type: "boolean" },
 			double: { type: "boolean" },

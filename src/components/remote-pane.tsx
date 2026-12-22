@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, Download, FolderOpen, Pause, Play } from "lucide-react";
 import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { DROP_PANE, DropChip, DropHintBar } from "#/components/drop-feedback.tsx";
 import {
 	Banners,
 	Chevron,
@@ -30,6 +29,7 @@ import {
 	remotePull,
 	remoteTrackPath,
 } from "#/lib/api.ts";
+import { DRAG_SCROLL } from "#/lib/drag-drop.ts";
 import type { PaneSource } from "#/lib/drag-session.ts";
 import { isAudioName, parentPath, relSegments } from "#/lib/fs-path.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
@@ -41,7 +41,7 @@ import {
 	nameMatches,
 	type TreeRow,
 } from "#/lib/tree.ts";
-import { useFileDrag } from "#/lib/use-file-drag.tsx";
+import { type FileDrag, useFileDrag, useFolderDrop } from "#/lib/use-file-drag.tsx";
 import { useFilePlay } from "#/lib/use-file-play.ts";
 import { useTree } from "#/lib/use-tree.ts";
 import { cn } from "#/lib/utils.ts";
@@ -81,8 +81,6 @@ function rowMenu({
 	return items;
 }
 
-type Drag = ReturnType<typeof useFileDrag>;
-
 /** One file or folder: select, open, play, drag, and take a drop when it is a folder. */
 function RemoteRow({
 	row,
@@ -106,7 +104,7 @@ function RemoteRow({
 	loading: boolean;
 	playState: PlayState;
 	menu: MenuItem[];
-	drag: Drag;
+	drag: FileDrag;
 	onClick: (ev: MouseEvent) => void;
 	onContextMenu: () => void;
 	onOpen: () => void;
@@ -114,19 +112,16 @@ function RemoteRow({
 	onPlay: () => void;
 }) {
 	const { entry, path, depth } = row;
-	const dropping = drag.dropTarget === path;
+	const zoneRef = useFolderDrop(drag, entry.isDir ? path : null);
 	const song = !entry.isDir && isAudioName(entry.name);
 	return (
 		<MenuShell items={menu}>
 			{/* biome-ignore lint/a11y/useKeyWithClickEvents: read-only list, folders open on double-click */}
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: selectable, draggable row */}
 			<div
-				draggable
-				onDragStart={(ev) => drag.dragStart(ev, path)}
-				onDragEnd={drag.dragEnd}
-				onDragOver={entry.isDir ? (ev) => drag.allowDrop(ev, path) : undefined}
-				onDragLeave={drag.clearDrop}
-				onDrop={entry.isDir ? (ev) => drag.dropInto(ev, path) : undefined}
+				ref={zoneRef}
+				data-carried={drag.carried.has(path)}
+				onPointerDown={(e) => drag.pickUp(e, path)}
 				onContextMenu={(ev) => {
 					ev.stopPropagation();
 					onContextMenu();
@@ -136,12 +131,7 @@ function RemoteRow({
 				style={{ paddingLeft: `${12 + depth * INDENT}px` }}
 				className={cn(
 					"group/row mx-1 flex cursor-default select-none items-center gap-2 rounded-md py-1 pr-2 text-sm",
-					rowTone({
-						selected,
-						active: true,
-						dropping,
-						faded: drag.carried.has(path),
-					}),
+					rowTone({ selected, active: true, cut: false }),
 				)}
 			>
 				<Chevron entry={entry} open={expanded} loading={loading} onToggle={onToggle} />
@@ -158,7 +148,6 @@ function RemoteRow({
 				>
 					<Name name={entry.name} query={query} />
 				</span>
-				{dropping && drag.dropOp && <DropChip op={drag.dropOp} />}
 				<EntryColumns entry={entry} />
 			</div>
 		</MenuShell>
@@ -232,11 +221,13 @@ export function RemotePane({
 		},
 		selected: sel.selected,
 		selectOnly: (p) => setSel({ selected: new Set([p]), anchor: p }),
+		nameOf: (p) => (p === ROOT ? label : (relSegments(ROOT, p).pop() ?? label)),
 		spring: {
 			isClosedFolder: (p) => shown.some((r) => r.path === p && r.entry.isDir) && !expanded.has(p),
 			open: (p) => setOpen(p, true),
 		},
 	});
+	const paneZone = useFolderDrop(drag, path, "area");
 	const filtering = query.trim() !== "";
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reset when the folder or remote changes
@@ -336,16 +327,11 @@ export function RemotePane({
 				<NoticeBar notice={notice} />
 				<Banners error={null} listError={listing?.isError ? String(listing.error) : null} />
 				<ColumnHeader sort={sort} onSort={setSort} />
-				{/* biome-ignore lint/a11y/noStaticElementInteractions: drop zone for the current folder */}
 				<div
+					ref={paneZone}
 					data-pane-list
-					className={cn(
-						"min-h-0 flex-1 overflow-y-auto py-0.5",
-						drag.dropTarget === path && DROP_PANE,
-					)}
-					onDragOver={(ev) => drag.allowDrop(ev, path)}
-					onDragLeave={drag.clearDrop}
-					onDrop={(ev) => drag.dropInto(ev, path)}
+					{...DRAG_SCROLL}
+					className="min-h-0 flex-1 overflow-y-auto py-0.5"
 				>
 					{listing?.isPending && (
 						<LoadingLine className="px-3 py-2">Reading the folder…</LoadingLine>
@@ -393,9 +379,6 @@ export function RemotePane({
 					matches={filtering ? shown.length : null}
 					selected={picked.length}
 					bytes={pickedFiles.reduce((n, r) => n + r.entry.size, 0)}
-				/>
-				<DropHintBar
-					hint={drag.hintFor((p) => (p === ROOT ? label : (relSegments(ROOT, p).pop() ?? label)))}
 				/>
 			</PaneWell>
 		</section>

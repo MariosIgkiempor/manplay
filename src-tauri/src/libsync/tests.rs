@@ -817,6 +817,41 @@ async fn tagging_and_playlists_reach_another_device_in_order() {
 }
 
 #[tokio::test]
+async fn a_song_moved_in_a_playlist_moves_on_another_device() {
+    let store = Memory::default();
+    let a = device(5);
+    let b = device(5);
+    let list = playlist(&a, "Warmup", &[1, 2, 3]);
+    assert!(run(&a, &store).await.error.is_none());
+    assert!(run(&b, &store).await.error.is_none());
+    // Both add a song before hearing from each other: the two get the same key.
+    let on_b = b
+        .lock()
+        .expect("lock")
+        .query_row("SELECT id FROM playlists", [], |r| r.get::<_, i64>(0))
+        .expect("id");
+    add(&a, list, &[4]);
+    add(&b, on_b, &[5]);
+    for device in [&a, &b, &a] {
+        assert!(run(device, &store).await.error.is_none());
+    }
+    assert!(shown(&a).contains("Warmup [fp1,fp2,fp3,fp4,fp5]"));
+
+    for (song, after, order) in [
+        (3, None, "[fp3,fp1,fp2,fp4,fp5]"),
+        (1, Some(4), "[fp3,fp2,fp4,fp1,fp5]"),
+    ] {
+        let song = track(&a, song);
+        let after = after.map(|n| track(&a, n));
+        db::move_in_playlist(&mut a.lock().expect("lock"), list, &[song], after).expect("move");
+        assert!(run(&a, &store).await.error.is_none());
+        assert!(run(&b, &store).await.error.is_none());
+        assert!(shown(&a).contains(order), "{}", shown(&a));
+        assert_eq!(shown(&a), shown(&b));
+    }
+}
+
+#[tokio::test]
 async fn devices_that_edit_at_once_converge() {
     let store = Memory::default();
     let a = device(6);
