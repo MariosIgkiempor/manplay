@@ -55,6 +55,11 @@ export const DDJ_400: SimHardware = { controller: "DDJ-400", outputs: [DDJ_400_C
 /** A computer with nothing plugged in: its speakers only. */
 export const NOTHING_PLUGGED_IN: SimHardware = { controller: null, outputs: [SPEAKERS] };
 
+/** What is plugged in with a controller called `controller`: it, and its own sound card. */
+export function pluggedIn(controller: string): SimHardware {
+	return { controller, outputs: [{ ...DDJ_400_CARD, name: controller }, SPEAKERS] };
+}
+
 /** A controller's sound card carries its name, as its MIDI ports do. */
 const CONTROLLERS_CARD = /DDJ-(400|FLX4)/i;
 

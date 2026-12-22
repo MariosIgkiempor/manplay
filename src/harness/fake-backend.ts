@@ -2854,6 +2854,8 @@ function pluginCommands(): Record<string, Command> {
 export interface FakeBackend {
 	/** The made-up performance engine and DDJ-400 behind `perform_…`. */
 	perform: PerformSimulator;
+	/** Puts two of the library's songs on the decks, playing mid-set; false when it has no two to play. */
+	playSet: () => boolean;
 	/** Answers one command; `handled` is false when nothing in the harness knows it. */
 	run: (command: string, args: Record<string, unknown>) => { handled: boolean; result: unknown };
 	/** Whether the harness has an answer for a command, without running it. */
@@ -2968,14 +2970,21 @@ function performFor(scenario: Scenario, state: State): PerformSimulator {
 		return createPerformSimulator(NOTHING_PLUGGED_IN, keepHotCues);
 	}
 	const perform = createPerformSimulator(DDJ_400, keepHotCues);
+	playSet(perform, state);
+	return perform;
+}
+
+/** Two of the library's songs on the decks, playing mid-set; false when it has no two to play. */
+function playSet(perform: PerformSimulator, state: State): boolean {
 	// Analysed songs with hot cues, on this device: the made-up cues are on odd ids.
 	const [first, second] = state.tracks.filter(
 		(track) => track.analyzed && track.fileState === "here" && track.id % 2 === 1,
 	);
-	if (first && second) {
-		playingSet(perform, performSong(state, first.id), performSong(state, second.id));
+	if (first === undefined || second === undefined) {
+		return false;
 	}
-	return perform;
+	playingSet(perform, performSong(state, first.id), performSong(state, second.id));
+	return true;
 }
 
 /** The fake backend for `scenario`; the tutorial's starts at `tutorialStart`'s chapter. */
@@ -3003,6 +3012,7 @@ export function createFakeBackend(
 	};
 	return {
 		perform,
+		playSet: () => playSet(perform, state),
 		run: (command, args) => {
 			const handler = commands[command];
 			if (handler) {

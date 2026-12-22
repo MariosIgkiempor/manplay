@@ -22,7 +22,8 @@ import {
 } from "./fake-backend.ts";
 import type { BackupWork } from "./fake-backups.ts";
 import { hashText, LIBRARY_ROOT } from "./fake-library.ts";
-import type { SimHardware } from "./fake-perform.ts";
+import { NOTHING_PLUGGED_IN, pluggedIn, type SimHardware } from "./fake-perform.ts";
+import { type ControllerAnswer, createWebController } from "./web-controller.ts";
 
 /**
  * Puts the fake backend where Tauri's would be: for `vite --mode harness`, the app in a plain
@@ -61,6 +62,13 @@ export interface HarnessHandle {
 	ddj: (action: unknown) => Promise<void>;
 	/** Plugs in or pulls out the controller and the sound card the made-up engine has. */
 	perform: (hardware: Partial<SimHardware>) => void;
+	/**
+	 * Looks for a real DDJ-400 or DDJ-FLX4 on this computer, through the browser's MIDI, to play
+	 * the made-up engine with; the browser asks the visitor first. The website's demo calls it.
+	 */
+	controller: () => Promise<ControllerAnswer>;
+	/** Puts two songs on the decks, playing mid-set; false when the library has no two to play. */
+	playSet: () => boolean;
 }
 
 /** How a command misbehaves, for `HarnessHandle.fault`. */
@@ -389,7 +397,29 @@ const PERFORM_LOAD_MS = 700;
 function createPerformDriver(backend: FakeBackend, events: ReturnType<typeof createEventBus>) {
 	const { perform } = backend;
 	let last = performance.now();
-	const report = () => events.emit("perform-state", perform.state());
+	const report = () => {
+		const state = perform.state();
+		controller.show(state);
+		return events.emit("perform-state", state);
+	};
+	const ddj = async (action: unknown) => {
+		const browse = browseSchema.safeParse(action);
+		if (browse.success) {
+			await events.emit("perform-browse", browse.data);
+			return;
+		}
+		perform.apply(controlSchema.parse(action));
+		await report();
+	};
+	const plug = (hardware: Partial<SimHardware>) => {
+		perform.setHardware(hardware);
+		void report();
+	};
+	const controller = createWebController({
+		action: (action) => void ddj("control" in action ? action.control : action.browse),
+		plugged: (name) => plug(name === null ? NOTHING_PLUGGED_IN : pluggedIn(name)),
+	});
+	void controller.askIfAllowed();
 	setInterval(() => {
 		const now = performance.now();
 		if (perform.running()) {
@@ -406,18 +436,13 @@ function createPerformDriver(backend: FakeBackend, events: ReturnType<typeof cre
 						() => backend.run(command, args).result,
 					)
 				: null,
-		ddj: async (action: unknown) => {
-			const browse = browseSchema.safeParse(action);
-			if (browse.success) {
-				await events.emit("perform-browse", browse.data);
-				return;
-			}
-			perform.apply(controlSchema.parse(action));
-			await report();
-		},
-		plug: (hardware: Partial<SimHardware>) => {
-			perform.setHardware(hardware);
+		ddj,
+		plug,
+		controller: controller.ask,
+		playSet: () => {
+			const playing = backend.playSet();
 			void report();
+			return playing;
 		},
 	};
 }
@@ -460,6 +485,8 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 		fault: () => undefined,
 		ddj: () => Promise.resolve(),
 		perform: () => undefined,
+		controller: () => Promise.resolve("unsupported"),
+		playSet: () => false,
 		backup: (targetId, status) => {
 			backend.setBackupStatus(targetId, status);
 			void events.emit("backup-status", {
@@ -485,6 +512,8 @@ export function installFakeBackend(tutorialStart?: ChapterId): void {
 	const performDriver = createPerformDriver(backend, events);
 	handle.ddj = performDriver.ddj;
 	handle.perform = performDriver.plug;
+	handle.controller = performDriver.controller;
+	handle.playSet = performDriver.playSet;
 	/** What the real backend goes on to do once it has answered. */
 	const afterAnswer = (command: string, payload: object) => {
 		backupDriver.after(command, payload);
