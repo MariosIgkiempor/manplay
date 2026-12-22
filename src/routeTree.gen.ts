@@ -35,6 +35,7 @@ import { Route as RemoteAddRouteImport } from './routes/remote.add'
 import { Route as SmartIdRouteImport } from './routes/smart.$id'
 import { Route as TagsIndexRouteImport } from './routes/tags.index'
 import { Route as TagsSplatRouteImport } from './routes/tags.$'
+import { Route as SmartComputedKeyRouteImport } from './routes/smart.computed.$key'
 import { Route as SmartFolderSplatRouteImport } from './routes/smart.folder.$'
 
 const IndexRoute = IndexRouteImport.update({
@@ -167,6 +168,11 @@ const TagsSplatRoute = TagsSplatRouteImport.update({
   path: '/tags/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SmartComputedKeyRoute = SmartComputedKeyRouteImport.update({
+  id: '/smart/computed/$key',
+  path: '/smart/computed/$key',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SmartFolderSplatRoute = SmartFolderSplatRouteImport.update({
   id: '/smart/folder/$',
   path: '/smart/folder/$',
@@ -200,6 +206,7 @@ export interface FileRoutesByFullPath {
   '/playlists/': typeof PlaylistsIndexRoute
   '/remote/': typeof RemoteIndexRoute
   '/tags/': typeof TagsIndexRoute
+  '/smart/computed/$key': typeof SmartComputedKeyRoute
   '/smart/folder/$': typeof SmartFolderSplatRoute
 }
 export interface FileRoutesByTo {
@@ -229,6 +236,7 @@ export interface FileRoutesByTo {
   '/playlists': typeof PlaylistsIndexRoute
   '/remote': typeof RemoteIndexRoute
   '/tags': typeof TagsIndexRoute
+  '/smart/computed/$key': typeof SmartComputedKeyRoute
   '/smart/folder/$': typeof SmartFolderSplatRoute
 }
 export interface FileRoutesById {
@@ -259,6 +267,7 @@ export interface FileRoutesById {
   '/playlists/': typeof PlaylistsIndexRoute
   '/remote/': typeof RemoteIndexRoute
   '/tags/': typeof TagsIndexRoute
+  '/smart/computed/$key': typeof SmartComputedKeyRoute
   '/smart/folder/$': typeof SmartFolderSplatRoute
 }
 export interface FileRouteTypes {
@@ -290,6 +299,7 @@ export interface FileRouteTypes {
     | '/playlists/'
     | '/remote/'
     | '/tags/'
+    | '/smart/computed/$key'
     | '/smart/folder/$'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -319,6 +329,7 @@ export interface FileRouteTypes {
     | '/playlists'
     | '/remote'
     | '/tags'
+    | '/smart/computed/$key'
     | '/smart/folder/$'
   id:
     | '__root__'
@@ -348,6 +359,7 @@ export interface FileRouteTypes {
     | '/playlists/'
     | '/remote/'
     | '/tags/'
+    | '/smart/computed/$key'
     | '/smart/folder/$'
   fileRoutesById: FileRoutesById
 }
@@ -378,6 +390,7 @@ export interface RootRouteChildren {
   PlaylistsIndexRoute: typeof PlaylistsIndexRoute
   RemoteIndexRoute: typeof RemoteIndexRoute
   TagsIndexRoute: typeof TagsIndexRoute
+  SmartComputedKeyRoute: typeof SmartComputedKeyRoute
   SmartFolderSplatRoute: typeof SmartFolderSplatRoute
 }
 
@@ -565,6 +578,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TagsSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/smart/computed/$key': {
+      id: '/smart/computed/$key'
+      path: '/smart/computed/$key'
+      fullPath: '/smart/computed/$key'
+      preLoaderRoute: typeof SmartComputedKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/smart/folder/$': {
       id: '/smart/folder/$'
       path: '/smart/folder/$'
@@ -602,6 +622,7 @@ const rootRouteChildren: RootRouteChildren = {
   PlaylistsIndexRoute: PlaylistsIndexRoute,
   RemoteIndexRoute: RemoteIndexRoute,
   TagsIndexRoute: TagsIndexRoute,
+  SmartComputedKeyRoute: SmartComputedKeyRoute,
   SmartFolderSplatRoute: SmartFolderSplatRoute,
 }
 export const routeTree = rootRouteImport

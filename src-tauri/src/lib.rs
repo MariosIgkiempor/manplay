@@ -2898,6 +2898,8 @@ fn jellyfin_wanted(
     selection: &db::ExportSelection,
 ) -> Result<Vec<jellyfin::push::Wanted>, Error> {
     use jellyfin::push::{PlaylistKey, Wanted};
+    use smart_tree::ListId;
+    use smart_tree::store::PlaylistId;
     let mut out = Vec::new();
     let (_, lists) = db::export_data(conn)?;
     for id in &selection.playlists {
@@ -2917,11 +2919,17 @@ fn jellyfin_wanted(
             track_ids: p.track_ids,
         });
     }
-    for SmartExport { place, track_ids } in chosen_smart(conn, &selection.smart)? {
-        let id = place.id.0;
-        let uid = db::uid_of(conn, "smart_playlists", id)?.unwrap_or_else(|| id.to_string());
+    for SmartExport { place, track_ids } in chosen_smart(conn, selection)? {
+        let key = match &place.id {
+            PlaylistId::Own(ListId(id)) => {
+                let uid =
+                    db::uid_of(conn, "smart_playlists", *id)?.unwrap_or_else(|| id.to_string());
+                format!("smart:{uid}")
+            }
+            PlaylistId::Computed(key) => format!("computed:{key}"),
+        };
         out.push(Wanted {
-            key: PlaylistKey(format!("smart:{uid}")),
+            key: PlaylistKey(key),
             name: place.flat_name(),
             track_ids,
         });
@@ -3402,6 +3410,8 @@ fn usb_playlists(
     lists: &[db::ExportPlaylist],
     selection: &db::ExportSelection,
 ) -> Result<Vec<usb_export::SourcePlaylist>, Error> {
+    use smart_tree::ListId;
+    use smart_tree::store::PlaylistId;
     let library = selection
         .playlists
         .iter()
@@ -3423,15 +3433,17 @@ fn usb_playlists(
                 p.track_ids,
             )
         });
-    let smart = chosen_smart(conn, &selection.smart)?
+    let smart = chosen_smart(conn, selection)?
         .into_iter()
         .filter(|p| !p.track_ids.is_empty())
         .map(
             |SmartExport { place, track_ids }| usb_export::SourcePlaylist {
-                origin: usb_export::Origin::Smart { id: place.id.0 },
+                origin: match place.id {
+                    PlaylistId::Own(ListId(id)) => usb_export::Origin::Smart { id },
+                    PlaylistId::Computed(key) => usb_export::Origin::Computed { key },
+                },
                 folders: place.folders,
                 name: place.name,
-                whole_name: place.whole_name,
                 track_ids,
             },
         );
@@ -3447,8 +3459,11 @@ struct SmartExport {
 impl From<SmartExport> for db::ExportPlaylist {
     fn from(SmartExport { place, track_ids }: SmartExport) -> Self {
         Self {
-            id: Some(place.id.0),
-            name: place.whole_name,
+            id: match place.id {
+                smart_tree::store::PlaylistId::Own(id) => Some(id.0),
+                smart_tree::store::PlaylistId::Computed(_) => None,
+            },
+            name: place.name.clone(),
             folders: place.folders,
             exported_as: place.name,
             track_ids,
@@ -3456,24 +3471,30 @@ impl From<SmartExport> for db::ExportPlaylist {
     }
 }
 
-/// The chosen smart playlists, in the order of their tree.
-fn chosen_smart(conn: &Connection, ids: &[i64]) -> Result<Vec<SmartExport>, Error> {
-    if ids.is_empty() {
+/// The chosen smart playlists, in the order of their tree. A choice that names none now, because
+/// the playlist, the folder or a tag of it is gone, is left out.
+fn chosen_smart(
+    conn: &Connection,
+    selection: &db::ExportSelection,
+) -> Result<Vec<SmartExport>, Error> {
+    use smart_tree::store::PlaylistId;
+    if selection.smart.is_empty() && selection.computed.is_empty() {
         return Ok(Vec::new());
     }
+    let own: HashSet<i64> = selection.smart.iter().copied().collect();
+    let computed: HashSet<&smart_tree::ComputedKey> = selection.computed.iter().collect();
     let tracks = db::list(conn)?;
     let now = unix_now();
-    let rules: HashMap<i64, smart::Rules> = db::smart_playlists(conn)?
-        .into_iter()
-        .map(|p| (p.id, p.rules))
-        .collect();
     let names = labels::ExportNames::load(conn)?;
     Ok(smart_tree::store::export_places(conn, &names)?
         .into_iter()
-        .filter(|place| ids.contains(&place.id.0))
-        .filter_map(|place| {
-            let track_ids = smart::resolve(rules.get(&place.id.0)?, &tracks, now);
-            Some(SmartExport { place, track_ids })
+        .filter(|place| match &place.id {
+            PlaylistId::Own(id) => own.contains(&id.0),
+            PlaylistId::Computed(key) => computed.contains(key),
+        })
+        .map(|place| SmartExport {
+            track_ids: smart::resolve(&place.rules, &tracks, now),
+            place,
         })
         .collect())
 }
@@ -3549,7 +3570,7 @@ fn smart_folder_create(
     state: State<'_, AppState>,
     name: smart_tree::FolderName,
     parent: Option<smart_tree::FolderId>,
-    kind: smart_tree::FolderKind,
+    kind: smart_tree::FolderKind<smart_tree::TagPath>,
 ) -> Result<smart_tree::FolderId, Error> {
     with_db!(state, |c| smart_tree::store::create_folder(
         c,
@@ -3866,6 +3887,13 @@ fn everything_to_export(
         tags: db::list_tags(conn)?.into_iter().map(|t| t.name).collect(),
         tag_only,
         smart: db::smart_playlists(conn)?.iter().map(|p| p.id).collect(),
+        computed: smart_tree::placed_lists(&smart_tree::store::tree(conn)?)
+            .into_iter()
+            .filter_map(|placed| match placed.playlist {
+                smart_tree::PlacedPlaylist::Computed { key, .. } => Some(key),
+                smart_tree::PlacedPlaylist::Own(_) => None,
+            })
+            .collect(),
         ..db::ExportSelection::default()
     })
 }
@@ -3909,6 +3937,7 @@ async fn export_list_songs(
             usb_export::Origin::Playlist { id } => selection.playlists.push(id),
             usb_export::Origin::Tag { name } => selection.tags.push(name),
             usb_export::Origin::Smart { id } => selection.smart.push(id),
+            usb_export::Origin::Computed { key } => selection.computed.push(key),
             usb_export::Origin::Drive { .. } => {
                 return Err(Error::Msg("That playlist is only on the drive.".into()));
             }
@@ -8219,7 +8248,7 @@ fn export_inner(state: &AppState, record_ok: bool) -> Result<bool, Error> {
         }
         playlists.retain(|p| p.id.is_none_or(|id| selection.playlists.contains(&id)));
         let tag_playlists = db::export_tag_playlists(&conn, &selection)?;
-        let smart_playlists: Vec<db::ExportPlaylist> = chosen_smart(&conn, &selection.smart)?
+        let smart_playlists: Vec<db::ExportPlaylist> = chosen_smart(&conn, &selection)?
             .into_iter()
             .filter(|p| !p.track_ids.is_empty())
             .map(db::ExportPlaylist::from)

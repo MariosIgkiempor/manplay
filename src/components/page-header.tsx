@@ -527,8 +527,9 @@ interface CollectionProps {
 	renameFrom?: string;
 	meta: ReactNode;
 	tracks: readonly Track[];
-	onRename: (name: string) => void;
-	onDelete: () => void;
+	/** None for a playlist a "Group by" folder works out, which cannot be renamed or deleted. */
+	onRename?: ((name: string) => void) | undefined;
+	onDelete?: (() => void) | undefined;
 	/** Shared / Private switch at the top right (shown while in a shared library). */
 	sharing?: ReactNode;
 	/** More ⋯ rows, between Rename and Delete. */
@@ -575,7 +576,7 @@ export function CollectionHeader({
 		phone && exportName ? askExportName(exportName) : setEditingExport(true);
 	usePageEdit(exportName?.item ?? null, "export-name", editExportName);
 	const startRename = () =>
-		phone
+		phone && onRename
 			? askName({
 					title: `Rename ${what}`,
 					initial: renameFrom ?? title,
@@ -598,7 +599,7 @@ export function CollectionHeader({
 					initial={renameFrom ?? title}
 					onSubmit={(name) => {
 						setEditing(false);
-						onRename(name);
+						onRename?.(name);
 					}}
 					onCancel={() => setEditing(false)}
 				/>
@@ -645,7 +646,7 @@ export function CollectionHeader({
 					) : (
 						<HeaderMenu
 							entries={[
-								{
+								onRename && {
 									label: "Rename",
 									icon: <Pencil />,
 									onSelect: startRename,
@@ -660,7 +661,12 @@ export function CollectionHeader({
 								"separator",
 								...menuExtra,
 								"separator",
-								{ label: "Delete…", icon: <Trash2 />, onSelect: onDelete, destructive: true },
+								onDelete && {
+									label: "Delete…",
+									icon: <Trash2 />,
+									onSelect: onDelete,
+									destructive: true,
+								},
 							]}
 						/>
 					)}

@@ -4,25 +4,20 @@
  * in `smart-tree-cases.json`, which Rust runs too.
  */
 import {
+	computedKeySchema,
 	type NamePart,
-	type NameTemplate,
 	type SmartFolderId,
 	type SmartFolderKind,
 	type SmartItem,
 	type SmartListing,
 	type SmartNode,
 	type SmartPlace,
+	type SmartRules,
 	smartFolderIdSchema,
 } from "#/lib/api.ts";
-import {
-	GENERATED,
-	namePartsBeside,
-	nameText,
-	type SaidTags,
-	slotParts,
-} from "#/lib/smart-name.ts";
-import { isUnknownTag } from "#/lib/smart-rules.ts";
-import { TAG_SEP } from "#/lib/tag-tree.ts";
+import { nameText } from "#/lib/smart-name.ts";
+import { isSmartFold } from "#/lib/smart-rows.ts";
+import { TAG_SEP, type TagReach, tagLeaf } from "#/lib/tag-tree.ts";
 
 export interface FakeSmartFolder {
 	id: SmartFolderId;
@@ -33,7 +28,14 @@ export interface FakeSmartFolder {
 	kind: SmartFolderKind;
 }
 
-type PlacedPlaylist = Pick<SmartListing, "id" | "name" | "nameParts" | "naming" | "rules"> & {
+/** A tag as a "Group by" folder reads it. */
+export interface FakeLibraryTag {
+	uid: string;
+	path: string;
+	hidden: boolean;
+}
+
+type PlacedPlaylist = Pick<SmartListing, "id" | "name" | "nameParts"> & {
 	folder: SmartFolderId | null;
 	pos: string | null;
 };
@@ -109,90 +111,101 @@ function parentsOf(folders: readonly FakeSmartFolder[]): Parents {
 	return parents;
 }
 
-function tagsIn(parts: readonly NamePart[]): string[] {
-	return parts.flatMap((part) => ("tag" in part ? [part.tag] : []));
-}
-
-/** Where tags are in the tag tree, unknown ones last. */
-function tagPlaces(parts: readonly NamePart[]): Order {
-	return tagsIn(parts).map((tag) => [
-		isUnknownTag(tag),
-		tag.split(TAG_SEP).map((level) => level.toLowerCase()),
-	]);
-}
-
-interface Claimed {
-	steps: { branch: number; parts: NamePart[] }[];
-	order: Order;
-	node: SmartNode;
-}
-
-function claimed(
-	list: PlacedPlaylist,
-	by: readonly string[],
-	templates: readonly NameTemplate[],
-): Claimed {
-	const said = new Set<string>();
-	const steps = by.flatMap((tag, branch) => {
-		const parts = slotParts(list.rules, tag, said);
-		for (const filled of tagsIn(parts)) {
-			said.add(filled);
-		}
-		return parts.length > 0 ? [{ branch, parts }] : [];
-	});
-	const left = namePartsBeside(list.rules, GENERATED, [], said) ?? [];
-	const labelParts = namePartsBeside(list.rules, list.naming, templates, said) ?? list.nameParts;
-	return {
-		steps,
-		order: [tagPlaces(left), list.name.toLowerCase(), String(list.id)],
-		node: { type: "list", id: list.id, label: nameText(labelParts), labelParts },
+/**
+ * What is directly below each tag (by uid), in order, as `smart_tree::TagTree` nests them: a hidden
+ * tag is there only for the tags below it that are not.
+ */
+function tagsBelow(tags: readonly FakeLibraryTag[]): Map<string, FakeLibraryTag[]> {
+	const byPath = new Map(tags.map((tag) => [tag.path.toLowerCase(), tag]));
+	/** The nearest tag above: a level in between can be no tag. */
+	const parentOf = (path: string): FakeLibraryTag | undefined => {
+		const cut = path.lastIndexOf(TAG_SEP);
+		const level = path.slice(0, cut).toLowerCase();
+		return cut < 0 ? undefined : (byPath.get(level) ?? parentOf(level));
 	};
+	const listed = new Set<FakeLibraryTag>();
+	for (const tag of tags.filter(({ hidden }) => !hidden)) {
+		for (let at: FakeLibraryTag | undefined = tag; at && !listed.has(at); at = parentOf(at.path)) {
+			listed.add(at);
+		}
+	}
+	const orderOf = ({ path, uid }: FakeLibraryTag): Order => [
+		path.split(TAG_SEP).map((level) => level.toLowerCase()),
+		uid,
+	];
+	const below = new Map<string, FakeLibraryTag[]>();
+	for (const tag of [...listed].sort((a, b) => compareOrder(orderOf(a), orderOf(b)))) {
+		const parent = parentOf(tag.path);
+		if (parent !== undefined) {
+			below.set(parent.uid, [...(below.get(parent.uid) ?? []), tag]);
+		}
+	}
+	return below;
 }
 
-function grouped(within: string, lists: readonly Claimed[]): SmartNode[] {
-	const groups = new Map<string, { order: Order; parts: NamePart[]; lists: Claimed[] }>();
-	const leaves: Claimed[] = [];
-	for (const list of lists) {
-		const [step, ...steps] = list.steps;
-		if (step === undefined) {
-			leaves.push(list);
-			continue;
-		}
-		const spelled = step.parts.map((part) => ("tag" in part ? part.tag : part.text)).join("");
-		const key = `${within}/${spelled}`;
-		const group = groups.get(key) ?? {
-			order: [step.branch, tagPlaces(step.parts), key],
-			parts: step.parts,
-			lists: [],
-		};
-		group.lists.push({ ...list, steps });
-		groups.set(key, group);
-	}
-	return [
-		...[...groups]
-			.sort(([, a], [, b]) => compareOrder(a.order, b.order))
-			.map(
-				([key, { parts, lists: inside }]): SmartNode => ({
-					type: "group",
-					key,
-					name: nameText(parts),
-					nameParts: parts,
-					children: grouped(key, inside),
-				}),
-			),
-		...leaves.sort((a, b) => compareOrder(a.order, b.order)).map((leaf) => leaf.node),
-	];
+interface PickedTag {
+	tag: FakeLibraryTag;
+	reach: TagReach;
 }
+
+const pickedKey = (folder: SmartFolderId, picked: readonly PickedTag[]) =>
+	[folder, ...picked.map(({ tag, reach }) => tag.uid + (reach === "tagOnly" ? "~" : ""))].join(".");
+
+/** One row that asks for every picked tag, each once. */
+function rulesOf(picked: readonly PickedTag[]): SmartRules {
+	const paths = (picks: readonly PickedTag[]) => [...new Set(picks.map(({ tag }) => tag.path))];
+	const tagOnly = paths(picked.filter(({ reach }) => reach === "tagOnly"));
+	return { match: "all", rows: [{ kind: "tags", match: "all", tags: paths(picked), tagOnly }] };
+}
+
+/** What a "Group by" folder holds (`smart_tree::Grouping`); `by` are its branches' uids. */
+function grouped(
+	folder: SmartFolderId,
+	by: readonly string[],
+	tags: ReadonlyMap<string, readonly FakeLibraryTag[]>,
+): SmartNode[] {
+	const branch = (picked: readonly PickedTag[]): SmartNode[] => {
+		const uid = by[picked.length];
+		return uid === undefined ? [] : below(picked, uid);
+	};
+	const below = (picked: readonly PickedTag[], parent: string): SmartNode[] =>
+		(tags.get(parent) ?? []).map((tag): SmartNode => {
+			const inside = below(picked, tag.uid);
+			if (inside.length === 0) {
+				return value(picked, tag, "withSubtags");
+			}
+			const own: TagReach[] = tag.hidden ? [] : ["withSubtags", "tagOnly"];
+			return {
+				type: "group",
+				key: `${pickedKey(folder, picked)}.${tag.uid}_`,
+				...named([{ tag: tag.path, label: tagLeaf(tag.path) }]),
+				children: [...own.map((reach) => value(picked, tag, reach)), ...inside],
+			};
+		});
+	const value = (before: readonly PickedTag[], tag: FakeLibraryTag, reach: TagReach): SmartNode => {
+		const picked = [...before, { tag, reach }];
+		const key = pickedKey(folder, picked);
+		const name = named(
+			reach === "tagOnly"
+				? [{ text: "No subtags" }]
+				: [{ tag: tag.path, label: tagLeaf(tag.path) }],
+		);
+		return picked.length < by.length
+			? { type: "group", key, ...name, children: branch(picked) }
+			: { type: "computed", key: computedKeySchema.parse(key), ...name, rules: rulesOf(picked) };
+	};
+	return branch([]);
+}
+
+const named = (nameParts: NamePart[]) => ({ name: nameText(nameParts), nameParts });
 
 type Child = { order: Order } & ({ folder: FakeSmartFolder } | { list: PlacedPlaylist });
 
-const NOTHING_SAID: SaidTags = new Set();
-
-/** Every folder and playlist where it belongs, each once (`smart_tree::resolve`). */
+/** The folders and playlists where they belong (`smart_tree::resolve`). */
 export function resolveSmartTree(
 	folders: readonly FakeSmartFolder[],
 	lists: readonly PlacedPlaylist[],
-	templates: readonly NameTemplate[],
+	tags: readonly FakeLibraryTag[],
 ): SmartNode[] {
 	const parents = parentsOf(folders);
 	const children = new Map<SmartFolderId | null, Child[]>();
@@ -207,26 +220,12 @@ export function resolveSmartTree(
 		const order = neighborOrder(folder.pos, folder.name, folder.id);
 		put(parents.get(folder.id) ?? null, { order, folder });
 	}
-	const groupedFolders = (at: SmartFolderId | null): { id: SmartFolderId; first?: string }[] =>
-		(children.get(at) ?? []).flatMap((child) => {
-			if (!("folder" in child)) {
-				return [];
-			}
-			const { id, kind } = child.folder;
-			return kind.kind === "hand"
-				? groupedFolders(id)
-				: [{ id, ...(kind.by[0] !== undefined && { first: kind.by[0] }) }];
-		});
-	const claiming = groupedFolders(null);
 	for (const list of lists) {
-		const home =
-			handMade(folders, list.folder) ??
-			claiming.find(
-				({ first }) => first !== undefined && slotParts(list.rules, first, NOTHING_SAID).length > 0,
-			)?.id ??
-			null;
-		put(home, { order: neighborOrder(list.pos, list.name, String(list.id)), list });
+		const order = neighborOrder(list.pos, list.name, String(list.id));
+		put(handMade(folders, list.folder), { order, list });
 	}
+	const below = tagsBelow(tags);
+	const uidOf = (path: string) => tags.find((tag) => tag.path === path)?.uid ?? [];
 	const nodes = (at: SmartFolderId | null): SmartNode[] =>
 		(children.get(at) ?? []).map((child): SmartNode => {
 			if ("list" in child) {
@@ -234,15 +233,7 @@ export function resolveSmartTree(
 				return { type: "list", id: list.id, label: list.name, labelParts: list.nameParts };
 			}
 			const { id, name, kind } = child.folder;
-			const inside =
-				kind.kind === "hand"
-					? nodes(id)
-					: grouped(
-							id,
-							(children.get(id) ?? []).flatMap((c) =>
-								"list" in c ? [claimed(c.list, kind.by, templates)] : [],
-							),
-						);
+			const inside = kind.kind === "hand" ? nodes(id) : grouped(id, kind.by.flatMap(uidOf), below);
 			return { type: "folder", id, name, kind, children: inside };
 		});
 	return nodes(null);
@@ -254,24 +245,63 @@ export function resolveSmartTree(
 export interface FakeSmartLibrary {
 	smartFolders: FakeSmartFolders;
 	smart: readonly SmartListing[];
-	nameTemplates: readonly NameTemplate[];
-	tags: readonly { name: string }[];
+	tags: readonly { id: number; name: string; hidden: boolean }[];
 }
 
-export function smartTreeOf({ smartFolders, smart, nameTemplates }: FakeSmartLibrary): SmartNode[] {
+/**
+ * The library's tags with the levels above them, which the real library always has as tags; a
+ * level that is none here is named by its path.
+ */
+function libraryTags(tags: FakeSmartLibrary["tags"]): FakeLibraryTag[] {
+	const out = new Map<string, FakeLibraryTag>();
+	for (const { id, name, hidden } of tags) {
+		out.set(name.toLowerCase(), { uid: `tag-${id}`, path: name, hidden });
+	}
+	for (const { name } of tags) {
+		const levels = name.split(TAG_SEP);
+		for (let depth = levels.length - 1; depth > 0; depth -= 1) {
+			const path = levels.slice(0, depth).join(TAG_SEP);
+			if (!out.has(path.toLowerCase())) {
+				const uid = `level-${path.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+				out.set(path.toLowerCase(), { uid, path, hidden: false });
+			}
+		}
+	}
+	return [...out.values()];
+}
+
+export function smartTreeOf({ smartFolders, smart, tags }: FakeSmartLibrary): SmartNode[] {
 	const lists = smart
 		.filter((list) => !list.hidden)
 		.map((list) => ({
 			...list,
 			...(smartFolders.places.get(list.id) ?? { folder: null, pos: null }),
-			...(list.held && { naming: { kind: "byHand" } as const }),
 		}));
-	return resolveSmartTree(smartFolders.folders, lists, nameTemplates);
+	return resolveSmartTree(smartFolders.folders, lists, libraryTags(tags));
+}
+
+/** Every playlist of the tree with the folders and groups it is in, outermost first. */
+export interface FakePlacedPlaylist {
+	node: Extract<SmartNode, { type: "list" | "computed" }>;
+	folders: NamePart[][];
+}
+
+export function placedPlaylists(
+	nodes: readonly SmartNode[],
+	folders: NamePart[][] = [],
+): FakePlacedPlaylist[] {
+	return nodes.flatMap((node) => {
+		if (!isSmartFold(node)) {
+			return [{ node, folders }];
+		}
+		const name = node.type === "group" ? node.nameParts : [{ text: node.name }];
+		return placedPlaylists(node.children, [...folders, name]);
+	});
 }
 
 const isSame = (a: SmartItem, b: SmartItem) => a.kind === b.kind && a.id === b.id;
 
-/** What is directly in `parent`, in order: at the top the playlists a "Group by" folder claims too. */
+/** What is directly in `parent`, in order, hidden playlists too. */
 function levelOf(library: FakeSmartLibrary, parent: SmartFolderId | null): SmartItem[] {
 	const { folders, places } = library.smartFolders;
 	const parents = parentsOf(folders);
@@ -340,24 +370,6 @@ function checkBranches(library: FakeSmartLibrary, by: readonly string[]): void {
 			throw new Error(`“${path}” is chosen twice.`);
 		}
 	});
-}
-
-/** The "Group by" folder a playlist is in, by name. */
-function claimedBy(nodes: readonly SmartNode[], list: number, by?: string): string | undefined {
-	for (const node of nodes) {
-		if (node.type === "list") {
-			if (node.id === list) {
-				return by;
-			}
-			continue;
-		}
-		const inside = node.type === "folder" && node.kind.kind === "grouped" ? node.name : by;
-		const found = claimedBy(node.children, list, inside);
-		if (found !== undefined) {
-			return found;
-		}
-	}
-	return undefined;
 }
 
 export function createSmartFolder(
@@ -433,13 +445,6 @@ export function moveSmartItem(
 		folderOf(library, item.id);
 		if (parent !== null && [parent, ...above(parentsOf(folders), parent)].includes(item.id)) {
 			throw new Error("A folder cannot be put inside itself.");
-		}
-	} else if (parent === null) {
-		const folder = claimedBy(smartTreeOf(library), item.id);
-		if (folder !== undefined) {
-			throw new Error(
-				`“${folder}” holds this smart playlist by its tags. Put it in another folder to keep it out.`,
-			);
 		}
 	}
 	const level = levelOf(library, parent).filter((other) => !isSame(other, item));

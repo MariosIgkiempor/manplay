@@ -66,9 +66,9 @@ Differences from the plan above:
 - **Existing saved rules** (names) are converted at open (`convert_smart_rules`): a name that is a
   tag here (ignoring case) becomes its uid, a name that is no tag stays as a name (it matched
   nothing before and still does not). Nothing is dropped. Safe to repeat.
-- **Renaming or merging a tag** gives the target a new uid (step 2), so `migrate_tags` repoints
-  every smart playlist that used the old uid to the new one and writes a `rules` op for shared
-  ones. A tag deleted on one device while another device's rules still use it leaves `?<uid>`
+- **Renaming a tag** keeps its uid, so the rules that use it stay as they are. **Merging** it into
+  another repoints every smart playlist that used the old uid to the other tag's and writes a
+  `rules` op for shared ones. A tag deleted on one device while another device's rules still use it leaves `?<uid>`
   there until step 4/7 add `_merge`.
 - **"This device only"** is shown on the *Added* filter (it counts when a song reached this
   device). The rule is still shared; other devices count their own dates. Tags and tempo are

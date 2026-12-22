@@ -47,6 +47,7 @@ const TOUR = [
 	["metadata", "/metadata"],
 	["playlist", "/playlists/1"],
 	["smart-playlist", "/smart/2"],
+	["computed-playlist", "/smart/computed/folder-1.tag-4~.tag-5"],
 	["tag", "/tags/Genre/House"],
 	["import", "/import"],
 	["import-downloads", "/import/1"],

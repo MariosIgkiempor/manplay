@@ -19,7 +19,7 @@ import { useListMotion } from "#/lib/list-motion.ts";
 import { readPattern, templatePattern } from "#/lib/smart-name.ts";
 import { tagPaths } from "#/lib/tag-tree.ts";
 import { useLibraryTags } from "#/lib/use-library-tags.ts";
-import { NAME_TEMPLATES_KEY, SMART_KEY, useNameTemplates } from "#/lib/use-smart.ts";
+import { NAME_TEMPLATES_KEY, refreshSmart, useNameTemplates } from "#/lib/use-smart.ts";
 
 /** A template as its editor holds it: the pattern as typed. */
 interface Draft {
@@ -84,7 +84,7 @@ export function NameTemplates({ onDone }: { onDone: () => void }) {
 			await setNameTemplates(templates);
 			await Promise.all([
 				queryClient.invalidateQueries({ queryKey: NAME_TEMPLATES_KEY }),
-				queryClient.invalidateQueries({ queryKey: SMART_KEY }),
+				refreshSmart(queryClient),
 			]);
 			onDone();
 		} catch (e) {

@@ -54,8 +54,9 @@ iPhone's commands answer "Performance mode needs a computer".
 
 `/perform` (`src/components/perform/`) shows the two decks and the mixer over the songs of one
 list. The list is in the address: `/perform` is the whole library, `/perform?list=playlist:3`
-(or `smart:<id>`, `folder:<id>`, `group:<key>`, `tag:<full name>`) a playlist, smart playlist, folder
-of smart playlists, group in a "Group by" folder, or tag. While Perform is open, the
+(or `smart:<id>`, `computed:<key>`, `folder:<id>`, `group:<key>`, `tag:<full name>`) a playlist,
+smart playlist, playlist worked out by a "Group by" folder, folder of smart playlists, group in a
+"Group by" folder, or tag. While Perform is open, the
 sidebar's playlists, smart playlists and tags open their songs there instead of their own pages
 (`usePerformedList` and `listRow` in `sidebar-row.ts`).
 

@@ -9,6 +9,8 @@ import type {
 	UsbDrive,
 	UsbLibrary,
 } from "#/lib/api.ts";
+import { parseChord } from "#/lib/shortcuts.ts";
+import { keepTagKeys, NO_TAG_KEYS, setTagKey, tagOnKey } from "#/lib/tag-keys.ts";
 import type { ChapterId } from "#/lib/tutorial.ts";
 import { createFakeBackend, type FakeBackend, SCENARIOS, type Scenario } from "./fake-backend.ts";
 import { DOWNLOADS_FOLDER, NAS_TARGET_ID, R2_TARGET_ID, USB_MOUNT } from "./fake-places.ts";
@@ -199,6 +201,48 @@ describe("edits", () => {
 				expect(names).toContain(now);
 			}
 		}
+	});
+
+	it("keeps a renamed tag's id, icon and smart playlists, and its quick-tag key by its id", async () => {
+		const tagNamed = async (name: string) =>
+			(await api.listTags()).find((tag) => tag.name === name);
+		const before = await tagNamed("Genre/House");
+		if (before === undefined) {
+			throw new Error("the made-up library has Genre/House");
+		}
+		const chord = parseChord("Digit1");
+		if (chord === null) {
+			throw new Error("Digit1 is a key");
+		}
+		const keys = setTagKey(NO_TAG_KEYS, before.id, chord);
+		await api.setTagIcon(before.id, { kind: "emoji", emoji: "🏠" });
+		const asking = async (name: string) =>
+			(await api.smartPlaylists())
+				.filter((smart) =>
+					smart.rules.rows.some((row) => row.kind === "tags" && row.tags.includes(name)),
+				)
+				.map((smart) => smart.id);
+		const askedBefore = await asking("Genre/House");
+		expect(askedBefore.length).toBeGreaterThan(0);
+
+		await api.migrateLibraryTags(["Genre"], "Style");
+
+		const after = await tagNamed("Style/House");
+		expect(after).toEqual({
+			...before,
+			name: "Style/House",
+			icon: { kind: "emoji", emoji: "🏠" },
+		});
+		expect(await asking("Style/House")).toEqual(askedBefore);
+		const ids = new Set((await api.listTags()).map((tag) => tag.id));
+		expect(tagOnKey(keepTagKeys(keys, ids), chord)).toBe(after?.id);
+	});
+
+	it("keeps the tag that has the name when another is merged into it", async () => {
+		const target = (await api.listTags()).find((tag) => tag.name === "Genre/Techno");
+		await api.migrateLibraryTags(["Genre/House"], "Genre/Techno");
+		const merged = (await api.listTags()).filter((tag) => tag.name === "Genre/Techno");
+		expect(merged.map((tag) => tag.id)).toEqual([target?.id]);
 	});
 
 	it("looks tags up only once the lookup service is switched on", async () => {
@@ -762,17 +806,17 @@ describe("the USB scenarios", () => {
 		const drive = { mount: USB_MOUNT, selection: DEFAULT_SELECTION };
 		const changeOf = () =>
 			(app.run("usb_export_preview", drive).result as UsbDiff).playlists.find(
-				({ origin }) => origin.kind === "smart" && origin.id === 6,
+				({ origin }) => origin.kind === "smart" && origin.id === 10,
 			)?.change;
 		const onDrive = () => app.run("usb_library", { mount: USB_MOUNT }).result as UsbLibrary;
 		const placesOf = ({ playlists }: UsbLibrary) =>
 			playlists
-				.filter((p) => p.name === "House + Peak")
+				.filter((p) => p.name === "Disco + Vocal")
 				.map((p) => ({ id: p.id, in: playlists.find((f) => f.id === p.parentId)?.name }));
 		const [had] = placesOf(onDrive());
 		expect(changeOf()).toBe("moved");
 		app.run("export_to_usb", drive);
-		expect(placesOf(onDrive())).toEqual([{ id: had?.id, in: "Peak" }]);
+		expect(placesOf(onDrive())).toEqual([{ id: had?.id, in: "Rooftop" }]);
 		expect(changeOf()).toBe("unchanged");
 	});
 

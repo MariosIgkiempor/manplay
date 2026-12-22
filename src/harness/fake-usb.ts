@@ -37,8 +37,6 @@ export interface FakeExportList {
 	/** The folders it goes in, outermost first. */
 	folders: readonly string[];
 	name: string;
-	/** What it was exported as before there were folders. */
-	wholeName: string;
 	trackIds: readonly number[];
 }
 
@@ -71,7 +69,7 @@ export function usedStick(
 	outputs: UsbOutputs,
 ): FakeStick {
 	const songsOf = (name: string) => [
-		...(lists.find((wanted) => wanted.wholeName === name)?.trackIds ?? []),
+		...(lists.find((wanted) => wanted.name === name)?.trackIds ?? []),
 	];
 	const ids = tracks.map((track) => track.id);
 	const warmUp = songsOf("Friday Warm-up");
@@ -90,7 +88,7 @@ export function usedStick(
 		list(4, 0, "02 Peak Time", songsOf("02 Peak Time")),
 		list(5, 0, "Sets › Friday", songsOf("Sets › Friday")),
 		list(6, 0, "Boat Party", ids.slice(26, 35)),
-		list(7, 0, "House + Peak", songsOf("House + Peak")),
+		list(7, 0, "Disco + Vocal", songsOf("Disco + Vocal")),
 	];
 	return {
 		playlists,
@@ -238,10 +236,11 @@ function alreadyThere(
 	const places = new Set(chosen.map(placeKey));
 	return new Map(
 		chosen.flatMap((list) => {
-			const atTop = { folders: [], name: list.wholeName };
+			const atTop = { folders: [], name: list.name };
+			// Only the user's own were exported before there were folders.
+			const wasAtTop = list.origin.kind !== "computed" && !places.has(placeKey(atTop));
 			const there =
-				playlistAt(playlists, list) ??
-				(places.has(placeKey(atTop)) ? undefined : playlistAt(playlists, atTop));
+				playlistAt(playlists, list) ?? (wasAtTop ? playlistAt(playlists, atTop) : undefined);
 			return there === undefined ? [] : [[list, there] as const];
 		}),
 	);

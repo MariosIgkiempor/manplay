@@ -42,7 +42,7 @@ export function smartFoldIcon(node: SmartFoldNode): ReactNode {
 
 type SmartDrops = ReturnType<typeof useSmartDrops>;
 
-/** What a folder's row answers a drag with; none on a group, which its lists' tags make. */
+/** What a folder's row answers a drag with; none on a group, which nothing can be put in. */
 export interface FoldRowDrag {
 	carried: boolean;
 	aim: ReturnType<SmartDrops["aimAt"]>;
@@ -157,7 +157,11 @@ export function SmartFolderRow({
 			onSelect: async () => {
 				const sure = await askConfirm({
 					title: `Delete folder “${node.name}”?`,
-					lines: ["Its smart playlists stay."],
+					lines: [
+						kind.kind === "grouped"
+							? "The playlists it shows go with it. Songs and tags stay."
+							: "Its smart playlists stay.",
+					],
 					confirmLabel: "Delete folder",
 					destructive: true,
 				});

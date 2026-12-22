@@ -47,8 +47,18 @@ export function useSmartPlaylists() {
 	return useQuery({ queryKey: SMART_KEY, queryFn: smartPlaylists });
 }
 
-/** Below `SMART_KEY`, so whatever refreshes the smart playlists refreshes where they are. */
-export const SMART_TREE_KEY = [...SMART_KEY, "tree"];
+/**
+ * Below the library's tags, which "Group by" folders are worked out from: whatever refreshes the
+ * tags refreshes the tree.
+ */
+export const SMART_TREE_KEY = ["tags", "smart-tree"];
+
+/** Reads the smart playlists again, and where they are. */
+export function refreshSmart(queryClient: QueryClient): Promise<unknown> {
+	return Promise.all(
+		[SMART_KEY, SMART_TREE_KEY].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+	);
+}
 
 /** The smart playlists in their folders, as the sidebar and Perform show them. */
 export function useSmartTree() {
@@ -103,7 +113,7 @@ export function useSetSmartFolderGroupBy() {
 	);
 }
 
-/** Deletes a folder; what is in it moves to where the folder was. */
+/** Deletes a folder; what was put in it moves to where the folder was. */
 export function useDeleteSmartFolder() {
 	return useSmartTreeEdit(deleteSmartFolder, "Could not delete the folder");
 }
@@ -160,7 +170,7 @@ export function useCreateSmartPlaylist() {
 		},
 		onError: sayFailed("Could not make the smart playlist"),
 		onSuccess: async (made) => {
-			await queryClient.invalidateQueries({ queryKey: SMART_KEY });
+			await refreshSmart(queryClient);
 			askPageEdit({ kind: "smart_playlist", id: made.id }, "rules");
 			await navigate({ to: "/smart/$id", params: { id: String(made.id) } });
 		},
@@ -177,7 +187,7 @@ export function useSaveAsSmartPlaylist() {
 			saveSmartPlaylist({ id: 0, name: "", rules, naming: GENERATED }),
 		onError: sayFailed("Could not save the smart playlist"),
 		onSuccess: async (made) => {
-			await queryClient.invalidateQueries({ queryKey: SMART_KEY });
+			await refreshSmart(queryClient);
 			await navigate({ to: "/smart/$id", params: { id: String(made.id) } });
 		},
 	});

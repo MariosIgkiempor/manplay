@@ -20,7 +20,7 @@ use crate::libsync::apply::{Kind, SMARTS, TAGS};
 use crate::libsync::ops::{F_EXPORT_NAME, F_ICON, F_NAMING, F_ONE_OF};
 use crate::libsync::state;
 use crate::smart_name::{NamePart, Naming};
-use crate::smart_tree::{PlacedList, placed_lists};
+use crate::smart_tree::{ComputedKey, PlacedList, PlacedPlaylist, placed_lists};
 use crate::usb_export::Origin;
 
 const EMOJI_MAX_CHARS: usize = 16;
@@ -465,21 +465,10 @@ impl ExportNames {
         export_name: Option<&ExportName>,
         playlist: &crate::smart::SmartPlaylist,
     ) -> String {
-        self.smart_label(export_name, &playlist.naming, &playlist.name_parts)
-    }
-
-    /// [`Self::smart`] for a playlist in folders, where its name is only `label` (what the
-    /// folders above it do not say).
-    pub fn smart_label(
-        &self,
-        export_name: Option<&ExportName>,
-        naming: &Naming,
-        label: &[NamePart],
-    ) -> String {
         match export_name {
             Some(name) => name.as_str().to_owned(),
-            None if naming.icons() => self.parts(label),
-            None => crate::smart_name::text_of(label),
+            None if playlist.naming.icons() => self.parts(&playlist.name_parts),
+            None => playlist.name.clone(),
         }
     }
 
@@ -551,7 +540,8 @@ pub struct WordTag {
 
 /// The tags without an icon in the exported names of these lists, as [`ExportNames`] names them
 /// with emoji on: a list with an export name of its own names no tags, and neither does a smart
-/// playlist whose name does not show icons, but for those that name the folders it is in.
+/// playlist whose name does not show icons. One a "Group by" folder works out names the tags of the
+/// groups it is in and its own.
 pub fn word_tags(conn: &Connection, lists: &[Origin]) -> Result<Vec<WordTag>, Error> {
     struct TagRow {
         id: i64,
@@ -575,10 +565,20 @@ pub fn word_tags(conn: &Connection, lists: &[Origin]) -> Result<Vec<WordTag>, Er
         })?
         .collect::<Result<_, _>>()?;
     let smart = crate::db::smart_playlists(conn)?;
-    let placed: std::collections::HashMap<i64, PlacedList> =
+    let computed: std::collections::HashMap<ComputedKey, Vec<NamePart>> =
         placed_lists(&crate::smart_tree::store::tree(conn)?)
             .into_iter()
-            .map(|p| (p.id.0, p))
+            .filter_map(|placed| match placed {
+                PlacedList {
+                    playlist: PlacedPlaylist::Computed { key, .. },
+                    folders,
+                    label,
+                } => Some((key, folders.into_iter().flatten().chain(label).collect())),
+                PlacedList {
+                    playlist: PlacedPlaylist::Own(_),
+                    ..
+                } => None,
+            })
             .collect();
     let mut out: Vec<WordTag> = Vec::new();
     for list in lists {
@@ -587,19 +587,18 @@ pub fn word_tags(conn: &Connection, lists: &[Origin]) -> Result<Vec<WordTag>, Er
                 Some(tag) if tag.export_name.is_none() => tag_pieces(name),
                 _ => continue,
             },
-            Origin::Smart { id } => {
-                let Some(playlist) = smart.iter().find(|p| p.id == *id) else {
-                    continue;
-                };
-                let placed = placed.get(id);
-                let folders = placed.map_or(&[][..], |p| &p.folders);
-                let mut pieces: Vec<NamePiece> =
-                    folders.iter().flat_map(|f| pieces_of(f)).collect();
-                if playlist.naming.icons() && crate::db::smart_export_name(conn, *id)?.is_none() {
-                    pieces.extend(pieces_of(placed.map_or(&playlist.name_parts, |p| &p.label)));
+            Origin::Smart { id } => match smart.iter().find(|p| p.id == *id) {
+                Some(p)
+                    if p.naming.icons() && crate::db::smart_export_name(conn, *id)?.is_none() =>
+                {
+                    pieces_of(&p.name_parts)
                 }
-                pieces
-            }
+                _ => continue,
+            },
+            Origin::Computed { key } => match computed.get(key) {
+                Some(parts) => pieces_of(parts),
+                None => continue,
+            },
             Origin::Playlist { .. } | Origin::Drive { .. } => continue,
         };
         for piece in pieces {

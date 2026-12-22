@@ -293,11 +293,17 @@ export interface TagMoveRequest {
  * songs it showed (`useTagSongs`), and only then are the lists read again, so neither the old
  * page nor the new one ever shows the tag with no songs.
  */
-/** Reads again what a library tag's rename, merge or delete changed. */
+/**
+ * Reads again what a library tag's rename, merge or delete changed. Smart playlists and name
+ * templates come with their tags by path, so they too are read again for the new one.
+ */
 export async function refreshAfterTagMove(queryClient: ReturnType<typeof useQueryClient>) {
 	await queryClient.invalidateQueries({ queryKey: ["tags"] });
 	await queryClient.invalidateQueries({ queryKey: ["tracks"] });
 	await queryClient.invalidateQueries({ queryKey: ["playlist-tracks"] });
+	// Their rules name the tag, and one named after its tags is named anew.
+	await queryClient.invalidateQueries({ queryKey: ["smart-playlists"] });
+	await queryClient.invalidateQueries({ queryKey: ["name-templates"] });
 }
 
 export function useTagMove() {
@@ -1605,6 +1611,9 @@ export function useTagDatabaseOps(field: string | "library") {
 	const done = async () => {
 		await refreshAfterFsChange(queryClient);
 		await queryClient.invalidateQueries({ queryKey: ["file-tags"] });
+		if (field === "library") {
+			await refreshAfterTagMove(queryClient);
+		}
 	};
 	const create = useMutation({
 		mutationFn: async (name: string) => {

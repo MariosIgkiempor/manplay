@@ -15,10 +15,13 @@ use crate::labels::{self, ExportNames};
 use crate::libsync::journal::{self, Standing};
 use crate::libsync::membership::{self, JoinChoice, LeaveChoice};
 use crate::libsync::{clock, share, snapshot};
-use crate::smart::{Of, Rules, SmartSave};
-use crate::smart_name::Naming;
+use crate::smart::{Of, Row, Rules, SmartSave};
+use crate::smart_name::{Naming, text_of};
 use crate::smart_tree::store::{self, Place, SmartItem};
-use crate::smart_tree::{FolderId, FolderKind, FolderName, ListId, TagPath, outline};
+use crate::smart_tree::{
+    ComputedKey, FolderId, FolderKind, FolderName, ListId, PlacedPlaylist, TagPath, outline,
+    placed_lists,
+};
 use crate::usb_export::Origin;
 
 const TAGS: [&str; 6] = [
@@ -38,7 +41,7 @@ fn name(text: &str) -> FolderName {
     FolderName::try_from(text.to_owned()).expect("a folder name")
 }
 
-fn grouped(by: &[&str]) -> FolderKind {
+fn grouped(by: &[&str]) -> FolderKind<TagPath> {
     FolderKind::Grouped { by: paths(by) }
 }
 
@@ -50,7 +53,7 @@ fn folder_in(
     db: &Mutex<Connection>,
     title: &str,
     parent: Option<&FolderId>,
-    kind: &FolderKind,
+    kind: &FolderKind<TagPath>,
 ) -> Result<FolderId, Error> {
     store::create_folder(&db.lock().expect("lock"), &name(title), parent, kind)
 }
@@ -98,6 +101,49 @@ fn put(
 
 fn as_item(id: &FolderId) -> SmartItem {
     SmartItem::Folder { id: id.clone() }
+}
+
+/// The user's own smart playlists in the order of the tree: the folders each is in, its name and
+/// its row.
+fn own(db: &Mutex<Connection>) -> Vec<(String, String, ListId)> {
+    placed_lists(&store::tree(&db.lock().expect("lock")).expect("tree"))
+        .into_iter()
+        .filter_map(|placed| match placed.playlist {
+            PlacedPlaylist::Own(id) => Some((
+                placed
+                    .folders
+                    .iter()
+                    .map(|parts| text_of(parts))
+                    .collect::<Vec<_>>()
+                    .join("/"),
+                text_of(&placed.label),
+                id,
+            )),
+            PlacedPlaylist::Computed { .. } => None,
+        })
+        .collect()
+}
+
+/// The playlists the "Group by" folders work out, each by its groups and name, with its key and
+/// rules.
+fn computed(db: &Mutex<Connection>) -> Vec<(String, ComputedKey, Rules)> {
+    placed_lists(&store::tree(&db.lock().expect("lock")).expect("tree"))
+        .into_iter()
+        .filter_map(|placed| match placed.playlist {
+            PlacedPlaylist::Computed { key, rules } => {
+                let mut names: Vec<String> =
+                    placed.folders.iter().map(|parts| text_of(parts)).collect();
+                names.push(text_of(&placed.label));
+                Some((names[1..].join("/"), key, rules))
+            }
+            PlacedPlaylist::Own(_) => None,
+        })
+        .collect()
+}
+
+fn key_of(db: &Mutex<Connection>, name: &str) -> ComputedKey {
+    let found = computed(db).into_iter().find(|(shown, ..)| shown == name);
+    found.expect("a computed playlist").1
 }
 
 fn tagged_device() -> Mutex<Connection> {
@@ -243,14 +289,6 @@ fn deleting_a_folder_leaves_what_it_held_where_it_was() {
         tree(&db),
         ["House", "[Inner]", "  Mellow", "Peak", "Instrumental"]
     );
-    // A "Group by" folder gives what it claimed back to the places it had.
-    let by_genre = group_by(&db, "By genre", &["Genre"]);
-    assert_eq!(tree(&db)[0], "[Inner]");
-    store::delete_folder(&db.lock().expect("lock"), &by_genre).expect("delete");
-    assert_eq!(
-        tree(&db),
-        ["House", "[Inner]", "  Mellow", "Peak", "Instrumental"]
-    );
     for item in [first, last] {
         put(&db, &item, Some(&inner), &Place::Last).expect("still there");
     }
@@ -263,7 +301,6 @@ type Edit<'a> = Box<dyn Fn(&Connection) -> Result<(), Error> + 'a>;
 #[allow(clippy::too_many_lines)] // one line a refusal
 fn edits_that_cannot_be_are_refused_and_change_nothing() {
     let db = tagged_device();
-    let house = made(&db, &["Genre/House"]);
     let peak = made(&db, &["Energy/Peak"]);
     let friday = folder(&db, "Friday");
     let inner = folder_in(&db, "Inner", Some(&friday), &FolderKind::Hand).expect("folder");
@@ -277,7 +314,7 @@ fn edits_that_cannot_be_are_refused_and_change_nothing() {
         let (item, parent, place) = (item.clone(), parent.cloned(), place.clone());
         Box::new(move |c| store::move_item(c, &item, parent.as_ref(), &place))
     };
-    let creates = |parent: Option<&FolderId>, kind: FolderKind| -> Edit<'_> {
+    let creates = |parent: Option<&FolderId>, kind: FolderKind<TagPath>| -> Edit<'_> {
         let parent = parent.cloned();
         Box::new(move |c| store::create_folder(c, &name("New"), parent.as_ref(), &kind).map(|_| ()))
     };
@@ -291,11 +328,6 @@ fn edits_that_cannot_be_are_refused_and_change_nothing() {
             "a folder into a Group by",
             moves(&as_item(&friday), Some(&by_genre), &last),
             "filled by its tags",
-        ),
-        (
-            "a claimed list to the top",
-            moves(&house, None, &last),
-            "By genre",
         ),
         (
             "a folder into itself",
@@ -392,27 +424,148 @@ fn edits_that_cannot_be_are_refused_and_change_nothing() {
     }
 }
 
+/// A "Group by" folder never places, renames or hides a playlist the user made, whatever its rules
+/// ask for.
 #[test]
-fn a_list_taken_out_of_a_folder_goes_back_to_the_group_by_that_claims_it() {
+fn a_group_by_folder_leaves_the_users_playlists_as_they_are() {
     let db = tagged_device();
-    let house = made(&db, &["Genre/House"]);
-    group_by(&db, "By genre", &["Genre"]);
+    made(&db, &["Genre/House", "Energy/Peak"]);
+    let techno = made(&db, &["Genre/Techno"]);
+    made(&db, &["Energy/Peak"]);
     let friday = folder(&db, "Friday");
-    put(&db, &house, Some(&friday), &Place::Last).expect("keep it out");
-    assert_eq!(tree(&db), ["[By genre: Genre]", "[Friday]", "  House"]);
-    put(&db, &house, None, &Place::Last).expect("give it back");
+    put(&db, &techno, Some(&friday), &Place::Last).expect("move");
+    let house = made(&db, &["Genre/House"]);
+    put(&db, &house, Some(&friday), &Place::First).expect("move");
+    let before = own(&db);
+    let places: Vec<(&str, &str)> = before.iter().map(|l| (&*l.0, &*l.1)).collect();
+    assert_eq!(
+        places,
+        [
+            ("", "House + Peak"),
+            ("", "Peak"),
+            ("Friday", "House"),
+            ("Friday", "Techno"),
+        ]
+    );
+
+    let by_genre = group_by(&db, "By genre", &["Genre"]);
+    assert_eq!(own(&db), before, "made");
+    put(&db, &as_item(&by_genre), None, &Place::First).expect("move");
+    assert_eq!(own(&db), before, "put first");
+    let set = |by: &[&str]| {
+        store::set_group_by(&db.lock().expect("lock"), &by_genre, &paths(by)).expect("branches");
+    };
+    for by in [&["Energy", "Genre"][..], &["Vocals"], &["Genre/Techno"]] {
+        set(by);
+        assert!(!computed(&db).is_empty(), "{by:?}");
+        assert_eq!(own(&db), before, "{by:?}");
+    }
+    store::delete_folder(&db.lock().expect("lock"), &by_genre).expect("delete");
+    assert_eq!(own(&db), before, "deleted");
+}
+
+/// v0.46.0 moved the playlists that ask for a folder's first branch into it, without writing that
+/// down: they had no folder, and still have their places at the top.
+#[test]
+fn playlists_v0_46_0_showed_in_a_group_by_folder_are_back_at_the_top() {
+    let db = tagged_device();
+    made(&db, &["Genre/House", "Energy/Peak"]);
+    made(&db, &["Genre/Techno"]);
+    made(&db, &["Genre/House"]);
+    {
+        let conn = db.lock().expect("lock");
+        conn.execute_batch(
+            "UPDATE smart_playlists SET folder = NULL, pos = 'c' WHERE name = 'House + Peak';
+             UPDATE smart_playlists SET folder = NULL, pos = 'a' WHERE name = 'Techno';
+             UPDATE smart_playlists SET folder = NULL, pos = 'd' WHERE name = 'House';
+             INSERT INTO smart_folders (uid, name, pos, group_by)
+             SELECT 'by-genre', 'By genre', 'b', json_array(uid) FROM tags WHERE name = 'Genre';",
+        )
+        .expect("as v0.46.0 left it");
+    }
     assert_eq!(
         tree(&db),
-        ["[By genre: Genre]", "  <House>", "    House", "[Friday]"]
+        [
+            "Techno",
+            "[By genre: Genre]",
+            "  (House)",
+            "  <Techno>",
+            "    (Techno)",
+            "    (No subtags)",
+            "    (Dub)",
+            "House + Peak",
+            "House",
+        ]
     );
+}
+
+#[test]
+fn computed_playlists_follow_the_tags() {
+    let db = tagged_device();
+    group_by(&db, "By genre", &["Genre"]);
+    let names = || -> Vec<String> { computed(&db).into_iter().map(|(name, ..)| name).collect() };
+    let migrate = |from: &str, to: Option<&str>| {
+        db::migrate_tags(&mut db.lock().expect("lock"), &[from.to_owned()], to).expect("tags");
+    };
+    assert_eq!(
+        names(),
+        ["House", "Techno/Techno", "Techno/No subtags", "Techno/Dub"]
+    );
+
+    // A new tag, with no song yet.
+    db::create_tag(&mut db.lock().expect("lock"), "Genre/House/Deep", None).expect("tag");
+    assert_eq!(
+        names()[..3],
+        ["House/House", "House/No subtags", "House/Deep"]
+    );
+
+    // Renamed: named and asking for the tag as it is now, and still chosen for an export.
+    let chosen = |computed: Vec<ComputedKey>| db::ExportSelection {
+        computed,
+        ..db::ExportSelection::default()
+    };
+    let (deep, dub) = (key_of(&db, "House/Deep"), key_of(&db, "Techno/Dub"));
+    db::set_export_selection(
+        &db.lock().expect("lock"),
+        "usb:drive",
+        &chosen(vec![deep.clone(), dub.clone()]),
+    )
+    .expect("save");
+    migrate("Genre/House/Deep", Some("Genre/House/Deep House"));
+    let (_, renamed, rules) = computed(&db)
+        .into_iter()
+        .find(|(name, ..)| name == "House/Deep House")
+        .expect("renamed");
+    assert_eq!(rules, Rules::tagged(Of::All, &["Genre/House/Deep House"]));
+    assert_eq!(renamed, deep, "a renamed tag is the same tag");
+    assert_eq!(
+        db::export_selection(&db.lock().expect("lock"), "usb:drive").expect("read"),
+        Some(chosen(vec![renamed.clone(), dub]))
+    );
+
+    // Moved out of the branch.
+    migrate("Genre/House/Deep House", Some("Mood/Deep House"));
+    assert_eq!(names()[0], "House");
+    assert!(computed(&db).iter().all(|(_, key, _)| *key != renamed));
+
+    // Deleted, with the tag below it.
+    migrate("Genre/Techno", None);
+    assert_eq!(names(), ["House"]);
+
+    // Hidden on this device, as in the sidebar.
+    let house = row_id(&db, "tags", "Genre/House");
+    share::set_hidden(&db.lock().expect("lock"), "tag", house, true).expect("hide");
+    assert_eq!(names(), Vec::<String>::new());
 }
 
 #[test]
 fn hidden_playlists_are_not_in_the_tree_and_exports_have_them_last() {
     let db = tagged_device();
-    made(&db, &["Genre/House", "Energy/Peak"]);
+    let peak = made(&db, &["Genre/House", "Energy/Peak"]);
     made(&db, &["Genre/Techno"]);
-    group_by(&db, "By genre", &["Genre"]);
+    let friday = folder(&db, "Friday");
+    put(&db, &peak, Some(&friday), &Place::Last).expect("move");
+    group_by(&db, "By energy", &["Energy"]);
     let id = row_id(&db, "smart_playlists", "House + Peak");
     let conn = db.lock().expect("lock");
     let flat = |conn: &Connection| -> Vec<String> {
@@ -422,29 +575,44 @@ fn hidden_playlists_are_not_in_the_tree_and_exports_have_them_last() {
             .map(store::ExportPlace::flat_name)
             .collect()
     };
+    let by_energy = ["By energy › Mellow", "By energy › Peak"];
     assert_eq!(
         flat(&conn),
-        ["By genre › House › Peak", "By genre › Techno › Techno"]
+        [
+            "Techno",
+            "Friday › House + Peak",
+            by_energy[0],
+            by_energy[1]
+        ]
     );
     let export_name = labels::ExportName::try_from("Banger".to_owned()).expect("name");
     labels::set_export_name(&conn, "smart_playlist", id, Some(&export_name)).expect("name");
-    assert_eq!(flat(&conn)[0], "By genre › House › Banger");
+    assert_eq!(flat(&conn)[1], "Friday › Banger");
     share::set_hidden(&conn, "smart_playlist", id, true).expect("hide");
-    assert_eq!(flat(&conn), ["By genre › Techno › Techno", "Banger"]);
     assert_eq!(
-        outline(&store::tree(&conn).expect("tree")),
-        ["[By genre: Genre]", "  <Techno>", "    Techno"]
+        flat(&conn),
+        ["Techno", by_energy[0], by_energy[1], "Banger"]
     );
 }
 
+/// What an export takes: the chosen ones in the order of the tree, each in its folders with the
+/// songs it has now, and nothing for a chosen one that is gone.
 #[test]
 fn every_export_takes_the_chosen_ones_in_the_order_of_the_tree() {
-    let db = tagged_device();
-    let ids: Vec<i64> = [
+    let db = device(4);
+    for (path, songs) in [
+        ("Genre/House", &[1, 2][..]),
+        ("Genre/House/Deep", &[3]),
+        ("Genre/Techno", &[4]),
+        ("Energy/Peak", &[1, 3, 4]),
+        ("Energy/Mellow", &[2]),
+    ] {
+        tag(&db, path, songs);
+    }
+    let own: Vec<i64> = [
         &["Genre/Techno"][..],
         &["Genre/House", "Energy/Peak"],
         &["Energy/Mellow"],
-        &["Genre/House", "Vocals/Instrumental"],
     ]
     .iter()
     .map(|tags| match made(&db, tags) {
@@ -452,88 +620,131 @@ fn every_export_takes_the_chosen_ones_in_the_order_of_the_tree() {
         SmartItem::Folder { .. } => 0,
     })
     .collect();
-    group_by(&db, "By genre", &["Genre"]);
+    group_by(&db, "By genre", &["Genre", "Energy"]);
     let friday = folder(&db, "Friday");
     put(&db, &list(&db, "Mellow"), Some(&friday), &Place::Last).expect("move");
-    let conn = db.lock().expect("lock");
+    let gone = {
+        let key = key_of(&db, "Techno/Peak").to_string();
+        let (folder, _) = key.split_once('.').expect("a folder");
+        ComputedKey::try_from(format!("{folder}.gone.gone")).expect("a key")
+    };
     let selection = db::ExportSelection {
-        smart: vec![ids[0], ids[2], ids[1]],
+        smart: vec![own[2], own[0]],
+        computed: vec![
+            key_of(&db, "House/No subtags/Peak"),
+            gone,
+            key_of(&db, "House/House/Peak"),
+            key_of(&db, "Techno/Peak"),
+            key_of(&db, "Techno/Mellow"),
+        ],
         ..db::ExportSelection::default()
     };
-    let on_a_drive: Vec<(Vec<String>, String, String)> =
-        crate::usb_playlists(&conn, &[], &selection)
-            .expect("playlists")
-            .into_iter()
-            .map(|p| (p.folders, p.name, p.whole_name))
+    let fps = |ids: &[i64]| -> Vec<String> {
+        let conn = db.lock().expect("lock");
+        let mut fps: Vec<String> = ids
+            .iter()
+            .map(|id| db::audio_fp_of(&conn, *id).expect("fp").unwrap_or_default())
             .collect();
-    let row = |folders: &[&str], name: &str, whole: &str| {
-        let folders = folders.iter().map(|f| (*f).to_owned()).collect();
-        (folders, name.to_owned(), whole.to_owned())
+        fps.sort();
+        fps
     };
+    let on_a_drive = crate::usb_playlists(&db.lock().expect("lock"), &[], &selection);
+    let on_a_drive: Vec<(String, String)> = on_a_drive
+        .expect("playlists")
+        .into_iter()
+        .map(|p| {
+            let place = [p.folders, vec![p.name]].concat().join("/");
+            (place, fps(&p.track_ids).join(" "))
+        })
+        .collect();
+    let row = |place: &str, songs: &str| (place.to_owned(), songs.to_owned());
     assert_eq!(
         on_a_drive,
         [
-            row(&["By genre", "House"], "Peak", "House + Peak"),
-            row(&["By genre", "Techno"], "Techno", "Techno"),
-            row(&["Friday"], "Mellow", "Mellow"),
-        ]
+            row("Techno", "fp4"),
+            row("By genre/House/House/Peak", "fp1 fp3"),
+            row("By genre/House/No subtags/Peak", "fp1"),
+            row("By genre/Techno/Peak", "fp4"),
+            row("Friday/Mellow", "fp2"),
+        ],
+        "one with no songs is left out"
     );
-    let on_jellyfin: Vec<String> = crate::jellyfin_wanted(&conn, &selection)
-        .expect("playlists")
-        .into_iter()
-        .map(|p| p.name)
-        .collect();
+    let on_jellyfin: Vec<(String, String)> =
+        crate::jellyfin_wanted(&db.lock().expect("lock"), &selection)
+            .expect("playlists")
+            .into_iter()
+            .map(|p| (p.key.0, p.name))
+            .collect();
+    let key = |name: &str| format!("computed:{}", key_of(&db, name));
     assert_eq!(
-        on_jellyfin,
+        on_jellyfin[1..4],
         [
-            "By genre › House › Peak",
-            "By genre › Techno › Techno",
-            "Friday › Mellow"
+            row(&key("House/House/Peak"), "By genre › House › House › Peak"),
+            row(
+                &key("House/No subtags/Peak"),
+                "By genre › House › No subtags › Peak"
+            ),
+            row(&key("Techno/Mellow"), "By genre › Techno › Mellow"),
         ]
     );
 }
 
 #[test]
-fn two_that_say_the_same_in_a_folder_are_exported_by_their_whole_names() {
+fn a_computed_playlist_picks_what_its_tags_say() {
     let db = tagged_device();
-    made(&db, &["Genre/House", "Energy/Peak"]);
-    let by_hand = SmartSave {
-        id: 0,
-        name: "Peak".to_owned(),
-        rules: Rules::tagged(Of::All, &["Genre/House", "Vocals/Instrumental"]),
-        naming: Naming::ByHand,
+    group_by(&db, "By genre", &["Genre", "Energy"]);
+    let rules = |name: &str| {
+        let found = computed(&db).into_iter().find(|(shown, ..)| shown == name);
+        found.expect("a computed playlist").2
     };
-    db::save_smart_playlist(&db.lock().expect("lock"), &by_hand).expect("save");
-    group_by(&db, "By genre", &["Genre"]);
-    let conn = db.lock().expect("lock");
-    let mut names: Vec<String> =
-        store::export_places(&conn, &ExportNames::load(&conn).expect("names"))
-            .expect("places")
-            .iter()
-            .map(store::ExportPlace::flat_name)
-            .collect();
-    names.sort();
+    let row = |tags: &[&str], tag_only: &[&str]| Rules {
+        rows: vec![Row::Tags {
+            of: Of::All,
+            tags: tags.iter().map(|&t| t.to_owned()).collect(),
+            tag_only: tag_only.iter().map(|&t| t.to_owned()).collect(),
+        }],
+        ..Rules::default()
+    };
     assert_eq!(
-        names,
-        ["By genre › House › House + Peak", "By genre › House › Peak"]
+        rules("Techno/Techno/Peak"),
+        row(&["Genre/Techno", "Energy/Peak"], &[])
+    );
+    assert_eq!(
+        rules("Techno/No subtags/Peak"),
+        row(&["Genre/Techno", "Energy/Peak"], &["Genre/Techno"])
+    );
+}
+
+#[test]
+fn a_chosen_computed_playlist_is_kept_with_the_choice() {
+    let db = tagged_device();
+    group_by(&db, "By genre", &["Genre"]);
+    let selection = db::ExportSelection {
+        computed: vec![key_of(&db, "Techno/No subtags"), key_of(&db, "House")],
+        ..db::ExportSelection::default()
+    };
+    let conn = db.lock().expect("lock");
+    db::set_export_selection(&conn, "usb:drive", &selection).expect("save");
+    assert_eq!(
+        db::export_selection(&conn, "usb:drive").expect("read"),
+        Some(selection)
     );
 }
 
 #[test]
 fn exports_put_a_groups_emoji_in_place_of_its_words() {
     let db = tagged_device();
-    made(&db, &["Genre/House", "Energy/Peak"]);
-    group_by(&db, "By genre", &["Genre"]);
+    group_by(&db, "By genre", &["Genre", "Energy"]);
+    let key = key_of(&db, "House/Peak");
     let conn = db.lock().expect("lock");
     let words = |conn: &Connection| -> Vec<String> {
-        let id = crate::db::smart_playlists(conn).expect("smart")[0].id;
-        labels::word_tags(conn, &[Origin::Smart { id }])
+        labels::word_tags(conn, &[Origin::Computed { key: key.clone() }])
             .expect("word tags")
             .into_iter()
             .map(|w| w.path)
             .collect()
     };
-    assert_eq!(words(&conn), ["Genre/House"], "named by its folder");
+    assert_eq!(words(&conn), ["Genre/House", "Energy/Peak"]);
     let house = conn
         .query_row("SELECT id FROM tags WHERE name = 'Genre/House'", [], |r| {
             r.get(0)
@@ -547,11 +758,14 @@ fn exports_put_a_groups_emoji_in_place_of_its_words() {
         &crate::libsync::settings::LibrarySetting::ExportEmoji(true),
     )
     .expect("setting");
-    assert_eq!(words(&conn), [""; 0]);
+    assert_eq!(words(&conn), ["Energy/Peak"]);
     let places =
         store::export_places(&conn, &ExportNames::load(&conn).expect("names")).expect("places");
-    // The group is made from the tag, so it goes by its emoji; the label's naming has icons off.
-    assert_eq!(places[0].flat_name(), "By genre › 🏠 › Peak");
+    let shown: Vec<String> = places.iter().map(store::ExportPlace::flat_name).collect();
+    assert_eq!(
+        shown[..2],
+        ["By genre › 🏠 › Mellow", "By genre › 🏠 › Peak"]
+    );
 }
 
 // ---- between devices ----------------------------------------------------------------------------
@@ -572,30 +786,32 @@ async fn every_edit_reaches_another_device() {
     put(&a, &as_item(&friday), None, &Place::First).expect("move");
     same(&["[Friday]", "  Techno", "House", "House + Peak"]).await;
 
-    let by_genre = group_by(&b, "By genre", &["Genre"]);
+    let by_genre = group_by(&b, "By genre", &["Genre/Techno"]);
     same(&[
         "[Friday]",
         "  Techno",
-        "[By genre: Genre]",
-        "  <House>",
-        "    House",
-        "    Peak",
+        "House",
+        "House + Peak",
+        "[By genre: Genre/Techno]",
+        "  (Dub)",
     ])
     .await;
 
     {
         let conn = b.lock().expect("lock");
         store::rename_folder(&conn, &friday, &name("Saturday")).expect("rename");
-        store::set_group_by(&conn, &by_genre, &paths(&["Energy", "Genre"])).expect("branches");
+        store::set_group_by(&conn, &by_genre, &paths(&["Energy", "Vocals"])).expect("branches");
     }
     same(&[
         "[Saturday]",
         "  Techno",
         "House",
-        "[By genre: Energy, Genre]",
+        "House + Peak",
+        "[By genre: Energy, Vocals]",
+        "  <Mellow>",
+        "    (Instrumental)",
         "  <Peak>",
-        "    <House>",
-        "      House + Peak",
+        "    (Instrumental)",
     ])
     .await;
 
@@ -613,7 +829,21 @@ async fn a_new_device_gets_the_tree() {
     put(&a, &list(&a, "Techno"), Some(&friday), &Place::First).expect("move");
     assert!(run_both(&a, &b, &store).await);
     let want = tree(&a);
-    assert_eq!(want.len(), 6, "{want:?}");
+    assert_eq!(
+        want,
+        [
+            "House",
+            "House + Peak",
+            "[Friday]",
+            "  Techno",
+            "  [Inner: Genre]",
+            "    (House)",
+            "    <Techno>",
+            "      (Techno)",
+            "      (No subtags)",
+            "      (Dub)",
+        ]
+    );
 
     // From the log, and from a snapshot that aged the tombstones out: `Inner` is gone from it.
     let c = joined(&store, JoinChoice::Merge).await;

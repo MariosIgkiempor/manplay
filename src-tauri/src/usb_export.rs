@@ -22,6 +22,7 @@ use crate::onelib;
 use crate::pdb::{self, Library};
 use crate::playlist_folders;
 use crate::serato;
+use crate::smart_tree::ComputedKey;
 use crate::usb::{BACKUP_DIR, ONE_LIBRARY_PATH, OWN_LIBRARY_PATH, PDB_PATH};
 use crate::usb_files::{flattened, next_sort, on_drive, remove_if_there};
 use crate::virtualdj;
@@ -71,6 +72,10 @@ pub enum Origin {
     Smart {
         id: i64,
     },
+    /// A smart playlist a "Group by" folder works out.
+    Computed {
+        key: ComputedKey,
+    },
     /// Only on the drive, inside these folders, outermost first.
     Drive {
         id: u32,
@@ -85,9 +90,6 @@ pub struct SourcePlaylist {
     pub folders: Vec<String>,
     /// Its name in the innermost folder.
     pub name: String,
-    /// The name it goes by outside any folder. Exports wrote it at the top level under this one
-    /// before smart playlists had folders.
-    pub whole_name: String,
     pub track_ids: Vec<i64>,
 }
 
@@ -97,12 +99,10 @@ type PlaylistPlace<'a> = (&'a [String], &'a str);
 impl SourcePlaylist {
     /// One outside any folder.
     pub fn at_top(origin: Origin, name: impl Into<String>, track_ids: Vec<i64>) -> Self {
-        let name = name.into();
         Self {
             origin,
             folders: Vec::new(),
-            whole_name: name.clone(),
-            name,
+            name: name.into(),
             track_ids,
         }
     }
@@ -1220,7 +1220,8 @@ fn written_at(exported: &[SourcePlaylist]) -> HashMap<PlaylistPlace<'_>, usize> 
 
 /// The id of the drive's playlist each exported one takes the place of; `None` for one the drive
 /// gets anew. That is the one at its place, or else, for one in folders, the one at the top level
-/// under its whole name: an export from before folders put it there, and it moves into them.
+/// under its name: an export from before folders put it there, and it moves into them. Playlists
+/// that are worked out came with folders, so a namesake of one at the top level is something else.
 fn already_there(lib: &Library, exported: &[SourcePlaylist]) -> Vec<Option<u32>> {
     let written = written_at(exported);
     let mut moving = HashSet::new();
@@ -1231,8 +1232,11 @@ fn already_there(lib: &Library, exported: &[SourcePlaylist]) -> Vec<Option<u32>>
             if let Some(there) = playlist_at(lib, p.place()) {
                 return Some(there.id);
             }
-            let at_top: PlaylistPlace = (&[], &p.whole_name);
-            if written.get(&p.place()) != Some(&i) || written.contains_key(&at_top) {
+            let at_top: PlaylistPlace = (&[], &p.name);
+            if matches!(p.origin, Origin::Computed { .. })
+                || written.get(&p.place()) != Some(&i)
+                || written.contains_key(&at_top)
+            {
                 return None;
             }
             playlist_at(lib, at_top)
@@ -2927,12 +2931,11 @@ mod tests {
     };
 
     /// A smart playlist in folders.
-    fn smart(id: i64, folders: &[&str], name: &str, whole: &str, songs: &[i64]) -> SourcePlaylist {
+    fn smart(id: i64, folders: &[&str], name: &str, songs: &[i64]) -> SourcePlaylist {
         SourcePlaylist {
             origin: Origin::Smart { id },
             folders: folders.iter().map(|f| (*f).to_owned()).collect(),
             name: name.into(),
-            whole_name: whole.into(),
             track_ids: songs.to_vec(),
         }
     }
@@ -2990,16 +2993,10 @@ mod tests {
         let (usb, sources) = four_songs("nested");
         let chosen = [
             list("Warm up", 1, &[1]),
-            smart(1, &["By genre", "House"], "Peak", "House + Peak", &[2, 1]),
-            smart(
-                2,
-                &["By genre", "House"],
-                "Mellow?",
-                "House + Mellow?",
-                &[3],
-            ),
-            smart(3, &["By genre"], "House", "House", &[4]),
-            smart(4, &[], "Peak", "Peak", &[4, 1]),
+            smart(1, &["By genre", "House"], "Peak", &[2, 1]),
+            smart(2, &["By genre", "House"], "Mellow?", &[3]),
+            smart(3, &["By genre"], "House", &[4]),
+            smart(4, &[], "Peak", &[4, 1]),
             // Beside the first once there are no folders: numbered where a file is named after it.
             list("By genre › House › Peak", 2, &[4]),
         ];
@@ -3046,9 +3043,9 @@ mod tests {
         }
     }
 
-    /// A drive exported before smart playlists had folders: they are at the top level under their
-    /// whole names. The next export puts each into its folders, once, and touches nothing of the
-    /// user's own that the way it is exported does not say goes.
+    /// A drive exported before smart playlists had folders: they are at the top level. The next
+    /// export puts each into its folders, once, and touches nothing of the user's own that the way
+    /// it is exported does not say goes.
     #[test]
     #[expect(
         clippy::too_many_lines,
@@ -3063,9 +3060,9 @@ mod tests {
         };
         let chosen = [
             list("Warm up", 1, &[1]),
-            smart(1, &["By genre", "House"], "Peak", "House + Peak", &[1, 2]),
-            smart(2, &["By genre", "Techno"], "Techno", "Techno", &[3, 1]),
-            smart(3, &["By genre"], "Loose", "Loose", &[2]),
+            smart(1, &["By genre", "House"], "Peak", &[1, 2]),
+            smart(2, &["By genre", "Techno"], "Techno", &[3, 1]),
+            smart(3, &["By genre"], "Loose", &[2]),
         ];
         let written = ["By genre › House › Peak: 1 2", "By genre › Loose: 2"];
         let written: Vec<&str> = written
@@ -3106,8 +3103,8 @@ mod tests {
             let (usb, sources) = four_songs(&format!("old-{mode:?}"));
             let old = [
                 list("Warm up", 1, &[1]),
-                smart(1, &[], "House + Peak", "House + Peak", &[1, 2]),
-                smart(2, &[], "Techno", "Techno", &[3, 2]),
+                smart(1, &[], "Peak", &[1, 2]),
+                smart(2, &[], "Techno", &[3, 2]),
             ];
             // Song 4 is there for the user's own playlists.
             let four = [list("Gone", 9, &[4])];
@@ -3183,13 +3180,13 @@ mod tests {
             let peak = ["By genre".to_owned(), "House".to_owned()];
             assert_eq!(
                 id_of(&after, (&peak, "Peak")),
-                id_of(&before, (&[], "House + Peak")),
+                id_of(&before, (&[], "Peak")),
                 "it is the same playlist, moved"
             );
             assert!(
                 usb.join("PIONEER/manplay-backup/new")
                     .join(serato::SUBCRATES_DIR)
-                    .join("House + Peak.crate")
+                    .join("Peak.crate")
                     .is_file(),
                 "the crate that went is kept"
             );
@@ -3203,16 +3200,16 @@ mod tests {
     }
 
     /// Only an export from before folders is moved: a playlist the user makes later under a
-    /// smart playlist's whole name is theirs, and so is a folder of the same name.
+    /// smart playlist's name is theirs, and so is a folder of the same name.
     #[test]
     fn the_users_own_playlists_and_folders_stay_beside_the_exported_ones() {
         let (usb, sources) = four_songs("beside");
-        let chosen = [smart(1, &["By genre"], "Peak", "House + Peak", &[1, 2])];
+        let chosen = [smart(1, &["By genre"], "Peak", &[1, 2])];
         export(&usb, &sources, &chosen, &opts(1 << 40), |_| {}).expect("exports");
         let (mut lib, sequence) = read_libraries(&usb).expect("library");
         let folder = folders_there(&lib, &chosen[0].folders)[0];
         let song = lib.tracks[0].id;
-        for (id, parent_id, name) in [(30, 0, "House + Peak"), (31, folder, "Mine")] {
+        for (id, parent_id, name) in [(30, 0, "Peak"), (31, folder, "Mine")] {
             lib.playlists.push(pdb::Playlist {
                 id,
                 parent_id,
@@ -3230,8 +3227,84 @@ mod tests {
         export(&usb, &sources, &chosen, &opts(1 << 40), |_| {}).expect("exports");
         assert_eq!(
             shown(&usb, crate::usb_browse::Format::DeviceLibrary),
-            ["By genre/Peak: 1 2", "By genre/Mine: 1", "House + Peak: 1"]
+            ["By genre/Peak: 1 2", "By genre/Mine: 1", "Peak: 1"]
         );
+    }
+
+    /// A drive v0.46.0 wrote has the user's own smart playlists inside the "Group by" folder that
+    /// showed them, by the names they had there. The next export writes each at its own place, and
+    /// the copy in the folder stays or goes as the way it is exported says. A worked-out playlist
+    /// takes the one at its own place, and never one of the same name at the top level.
+    #[test]
+    fn a_drive_from_v0_46_0_gets_the_users_playlists_back_at_their_own_place() {
+        let was = [
+            smart(1, &["By genre", "House"], "Peak", &[1, 2]),
+            smart(2, &["By genre", "Techno"], "Dub", &[3]),
+            list("House", 1, &[4]),
+        ];
+        let key = ComputedKey::try_from("g.house".to_owned()).expect("a key");
+        let worked_out = |name: &str, songs: &[i64]| SourcePlaylist {
+            origin: Origin::Computed { key: key.clone() },
+            ..smart(0, &["By genre"], name, songs)
+        };
+        let next = [
+            smart(1, &[], "House + Peak", &[1, 2]),
+            smart(2, &["Friday"], "Dub", &[3]),
+            worked_out("House", &[1, 2]),
+        ];
+        let put_back = ["House + Peak: 1 2", "Friday/Dub: 3", "By genre/House: 1 2"];
+        for (mode, others, want) in [
+            (
+                Mode::Add,
+                Change::Kept,
+                vec![
+                    "By genre/House/Peak: 1 2",
+                    "By genre/Techno/Dub: 3",
+                    "By genre/House: 1 2",
+                    "House: 4",
+                    "House + Peak: 1 2",
+                    "Friday/Dub: 3",
+                ],
+            ),
+            (
+                Mode::ReplacePlaylists,
+                Change::Removed,
+                vec![put_back[2], put_back[0], put_back[1]],
+            ),
+        ] {
+            let (usb, sources) = four_songs(&format!("v046-{mode:?}"));
+            export(&usb, &sources, &was, &opts(1 << 40), |_| {}).expect("as v0.46.0 did");
+            let before = read_libraries(&usb).expect("library").0;
+            let diff = preview(&usb, &before, &sources, &next, &looking(mode));
+            let rows: Vec<(&str, Change)> = diff
+                .playlists
+                .iter()
+                .map(|p| (p.name.as_str(), p.change))
+                .collect();
+            assert_eq!(
+                rows,
+                [
+                    ("House + Peak", Change::Added),
+                    ("Dub", Change::Added),
+                    ("House", Change::Added),
+                    ("House", others),
+                    ("Peak", others),
+                    ("Dub", others),
+                ],
+                "{mode:?}"
+            );
+            let run = Options {
+                mode,
+                stamp: "next",
+                ..opts(1 << 40)
+            };
+            export(&usb, &sources, &next, &run, |_| {}).expect("exports");
+            assert_eq!(
+                shown(&usb, crate::usb_browse::Format::DeviceLibrary),
+                want,
+                "{mode:?}"
+            );
+        }
     }
 
     #[test]

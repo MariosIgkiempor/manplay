@@ -5,6 +5,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 use crate::error::Error;
+use crate::smart_tree::ComputedKey;
 use crate::sync::{RemoteSignature, SignatureCache};
 
 #[derive(Debug, Serialize)]
@@ -79,6 +80,8 @@ pub struct ExportSelection {
     pub tag_only: Vec<String>,
     /// Smart playlists (see `smart_playlists`), by id.
     pub smart: Vec<i64>,
+    /// Playlists the "Group by" folders work out. One that names nothing now is not exported.
+    pub computed: Vec<ComputedKey>,
     /// USB drives: what happens to the playlists and songs already there.
     pub usb_mode: crate::usb_export::Mode,
     /// USB drives: the formats written onto the drive.
@@ -123,12 +126,14 @@ pub fn export_selection(
         crate::usb_export::Outputs,
         String,
         String,
+        String,
     );
     let row: Option<Row> = conn
         .query_row(
             "SELECT playlists, tags, smart, usb_mode, usb_serato, usb_gemini,
                     usb_playlist_folders, usb_rekordbox, usb_virtualdj, usb_folder_file_names,
-                    usb_rekordbox_device_library, usb_rekordbox_one_library, tag_only
+                    usb_rekordbox_device_library, usb_rekordbox_one_library, tag_only,
+                    computed
              FROM export_selections WHERE destination = ?1",
             params![destination],
             |r| {
@@ -151,11 +156,13 @@ pub fn export_selection(
                     extras,
                     r.get(9)?,
                     r.get(12)?,
+                    r.get(13)?,
                 ))
             },
         )
         .optional()?;
-    let Some((playlists, tags, smart, usb_mode, usb_outputs, file_names, tag_only)) = row else {
+    let Some((playlists, tags, smart, usb_mode, usb_outputs, file_names, tag_only, computed)) = row
+    else {
         return Ok(None);
     };
     Ok(Some(ExportSelection {
@@ -163,6 +170,7 @@ pub fn export_selection(
         tags: serde_json::from_str(&tags).unwrap_or_default(),
         tag_only: serde_json::from_str(&tag_only).unwrap_or_default(),
         smart: ids_from_stored(conn, "smart_playlists", &smart)?,
+        computed: serde_json::from_str(&computed).unwrap_or_default(),
         usb_mode: mode_from(&usb_mode),
         usb_outputs,
         // A template that no longer reads (or none yet) falls back to the file names.
@@ -231,14 +239,16 @@ pub fn set_export_selection(
         serde_json::to_string(&selection.tag_only).map_err(|e| Error::Msg(e.to_string()))?;
     let smart = serde_json::to_string(&uids_for(conn, "smart_playlists", &selection.smart)?)
         .map_err(|e| Error::Msg(e.to_string()))?;
+    let computed =
+        serde_json::to_string(&selection.computed).map_err(|e| Error::Msg(e.to_string()))?;
     let file_names = serde_json::to_string(&selection.usb_folder_file_names)
         .map_err(|e| Error::Msg(e.to_string()))?;
     conn.execute(
         "INSERT INTO export_selections
              (destination, playlists, tags, smart, usb_mode, usb_serato, usb_gemini,
               usb_playlist_folders, usb_rekordbox, usb_virtualdj, usb_folder_file_names,
-              usb_rekordbox_device_library, usb_rekordbox_one_library, tag_only)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+              usb_rekordbox_device_library, usb_rekordbox_one_library, tag_only, computed)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
          ON CONFLICT(destination) DO UPDATE SET
              playlists = excluded.playlists, tags = excluded.tags, smart = excluded.smart,
              usb_mode = excluded.usb_mode, usb_serato = excluded.usb_serato,
@@ -249,7 +259,7 @@ pub fn set_export_selection(
              usb_folder_file_names = excluded.usb_folder_file_names,
              usb_rekordbox_device_library = excluded.usb_rekordbox_device_library,
              usb_rekordbox_one_library = excluded.usb_rekordbox_one_library,
-             tag_only = excluded.tag_only",
+             tag_only = excluded.tag_only, computed = excluded.computed",
         params![
             destination,
             playlists,
@@ -264,7 +274,8 @@ pub fn set_export_selection(
             file_names,
             selection.usb_outputs.rekordbox_formats.device_library,
             selection.usb_outputs.rekordbox_formats.one_library,
-            tag_only
+            tag_only,
+            computed
         ],
     )?;
     Ok(())
@@ -565,8 +576,9 @@ pub fn delete_smart_playlist(conn: &Connection, id: i64) -> Result<(), Error> {
     Ok(())
 }
 
-/// A tag moved to another tag (rename or merge): smart playlists that used its uid use the new
-/// one, so the rules keep working. "Group by" folders follow the same way.
+/// A tag has another uid now (it was merged into another tag, or made private): smart playlists
+/// that used its uid use the new one, so the rules keep working. "Group by" folders follow the
+/// same way.
 pub(crate) fn repoint_smart_rules(
     conn: &Connection,
     from: &str,
@@ -576,7 +588,7 @@ pub(crate) fn repoint_smart_rules(
     if from.is_empty() || to.is_empty() || from == to {
         return Ok(());
     }
-    crate::smart_tree::store::repoint_branches(conn, from, to, Some(ops))?;
+    crate::smart_tree::store::repoint_tag(conn, from, to, Some(ops))?;
     let rows: Vec<(i64, String, String, String)> = conn
         .prepare(
             "SELECT id, uid, scope, rules FROM smart_playlists
@@ -661,7 +673,8 @@ impl std::fmt::Display for SchemaVersion {
 /// 10: a smart playlist says how it is named (`smart_playlists.naming`, `smart_name.rs`).
 /// 11: smart playlists are in folders (`smart_folders`, `smart_playlists.folder` and `pos`,
 /// `smart_tree.rs`).
-pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(11);
+/// 12: an export can take playlists the "Group by" folders work out (`export_selections.computed`).
+pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(12);
 
 /// Where a song's audio is for this device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, serde::Deserialize)]
@@ -782,7 +795,18 @@ const MIGRATIONS: &[Migration] = &[
         to: SchemaVersion(11),
         run: add_smart_folders,
     },
+    Migration {
+        to: SchemaVersion(12),
+        run: add_export_computed,
+    },
 ];
+
+fn add_export_computed(conn: &Connection) -> Result<(), Error> {
+    conn.execute_batch(
+        "ALTER TABLE export_selections ADD COLUMN computed TEXT NOT NULL DEFAULT '[]';",
+    )?;
+    Ok(())
+}
 
 /// Smart playlists can be in folders. Each gets a place at the top in the order they were listed
 /// in, so nothing moves.
@@ -2260,43 +2284,90 @@ fn tag_members(tx: &Connection, tag_id: i64, uid: &str) -> Result<Vec<String>, E
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-/// Moves one tag's songs onto `to` (created with its parents) and drops it. `None` just drops it.
-fn move_tag(
-    tx: &Connection,
+/// A tag that moves or goes.
+struct TagRow {
     id: i64,
-    to: Option<&str>,
+    uid: String,
+    name: String,
+    scope: String,
+}
+
+/// A tag on its way to another name.
+struct TagMove {
+    tag: TagRow,
+    to: String,
+}
+
+/// Whether a level above `name` is private and stays where it is while `moving` move. A tag
+/// moved below it is private too: other devices would get it without the level above it.
+fn goes_under_private(
+    tx: &Connection,
+    name: &str,
+    moving: &std::collections::HashSet<i64>,
+) -> Result<bool, Error> {
+    let mut levels = tag_ancestry(name);
+    levels.pop();
+    for level in levels {
+        if let Some((id, _, scope)) = tag_by_name(tx, &level)?
+            && scope == "local"
+            && !moving.contains(&id)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Gives a tag a name no tag has. It stays the same tag, so its songs and what names it by its
+/// uid stay with it, unless it leaves the shared library by it: then it is a private tag with a
+/// uid of its own from here on, as in `share::make_private`.
+fn rename_tag(
+    tx: &Connection,
+    TagMove { tag, to }: &TagMove,
+    leaves_library: bool,
     ops: &mut crate::libsync::Batch,
 ) -> Result<(), Error> {
-    let (current, uid, scope): (String, String, String) = tx.query_row(
-        "SELECT name, uid, scope FROM tags WHERE id = ?1",
-        params![id],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    tx.execute(
+        "UPDATE tags SET name = ?1 WHERE id = ?2",
+        params![to, tag.id],
     )?;
-    let shared = scope == "shared";
-    let Some(to) = to else {
-        tx.execute("DELETE FROM tags WHERE id = ?1", params![id])?;
-        if shared {
-            ops.tag_deleted(&uid);
-        }
-        drop_smart_rule_tag(tx, &uid)?;
-        return Ok(());
-    };
-    if current.eq_ignore_ascii_case(to) {
-        // Same tag (names compare NOCASE): only the capitalisation can differ.
-        tx.execute("UPDATE tags SET name = ?1 WHERE id = ?2", params![to, id])?;
-        if shared {
-            ops.tag(&uid, to);
-        }
+    if tag.scope != "shared" {
         return Ok(());
     }
-    let target = ensure_tag(tx, to, ops)?;
-    let (target_uid, target_scope): (String, String) = tx.query_row(
-        "SELECT uid, scope FROM tags WHERE id = ?1",
-        params![target],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
+    if leaves_library {
+        let uid = crate::libsync::new_uid();
+        tx.execute(
+            "UPDATE tags SET uid = ?1, scope = 'local' WHERE id = ?2",
+            params![uid, tag.id],
+        )?;
+        ops.tag_deleted(&tag.uid);
+        repoint_smart_rules(tx, &tag.uid, &uid, ops)?;
+    } else if tag.name != *to {
+        ops.tag(&tag.uid, to);
+    }
+    Ok(())
+}
+
+/// Renames a tag, or merges it into the one that has the name: its songs go there and it is
+/// dropped. Levels above the new name that are missing are made, seen by who sees the tag.
+fn move_tag(
+    tx: &Connection,
+    renamed: &TagMove,
+    moving: &std::collections::HashSet<i64>,
+    ops: &mut crate::libsync::Batch,
+) -> Result<(), Error> {
+    let TagMove { tag, to } = renamed;
+    let TagRow { id, uid, .. } = tag;
+    let shared = tag.scope == "shared";
+    if let Some((parent, _)) = to.rsplit_once('/') {
+        ensure_tag_as(tx, parent, Some(&tag.scope), ops)?;
+    }
+    let Some((target, target_uid, target_scope)) = tag_by_name(tx, to)? else {
+        let leaves_library = shared && goes_under_private(tx, to, moving)?;
+        return rename_tag(tx, renamed, leaves_library, ops);
+    };
     let members = if ops.is_on() && target_scope == "shared" {
-        tag_members(tx, id, &uid)?
+        tag_members(tx, *id, uid)?
     } else {
         Vec::new()
     };
@@ -2309,30 +2380,55 @@ fn move_tag(
     for fp in members {
         ops.track_tag(&target_uid, &fp, true);
     }
-    repoint_smart_rules(tx, &uid, &target_uid, ops)?;
+    repoint_smart_rules(tx, uid, &target_uid, ops)?;
     if shared {
         // Merged, not deleted, so devices that still have rules or songs under the old uid
         // follow it to the new one.
         if target_scope == "shared" {
-            ops.tag_merged(&uid, &target_uid);
+            ops.tag_merged(uid, &target_uid);
         } else {
-            ops.tag_deleted(&uid);
+            ops.tag_deleted(uid);
         }
     }
     Ok(())
 }
 
-/// Renames, merges or removes library tags by name: every track of each tag in `from` moves to
-/// `to` (created if needed), then the old tag goes. Levels below a moved tag move along with it
-/// (`Genre/House` follows `Genre` → `Style` to `Style/House`). With `to` as `None` the tags and
-/// everything below them are deleted.
+/// Gives every tag in `moves` its new name, as if all at once: what one of them is called now
+/// does not stand in another's way.
+fn move_tags(
+    tx: &Connection,
+    mut moves: Vec<TagMove>,
+    ops: &mut crate::libsync::Batch,
+) -> Result<(), Error> {
+    // Parents first, so a tag finds the level above it at its new name. Of several tags that get
+    // one name the first keeps it, a shared one before a private one: merged into a private one it
+    // would be gone for everyone else.
+    moves.sort_by_key(|TagMove { tag, to }| (to.matches('/').count(), tag.scope != "shared"));
+    for TagMove { tag, .. } in &moves {
+        // No tag's name starts with a separator (`normalize_tag`).
+        tx.execute(
+            "UPDATE tags SET name = '/' || id WHERE id = ?1",
+            params![tag.id],
+        )?;
+    }
+    let moving = moves.iter().map(|renamed| renamed.tag.id).collect();
+    for renamed in &moves {
+        move_tag(tx, renamed, &moving, ops)?;
+    }
+    Ok(())
+}
+
+/// Renames, merges or removes library tags by name: each tag in `from` is called `to` from now
+/// on, or is merged into the tag that has that name already. Levels below a moved tag move along
+/// with it (`Genre/House` follows `Genre` → `Style` to `Style/House`). With `to` as `None` the
+/// tags and everything below them are deleted.
 pub fn migrate_tags(conn: &mut Connection, from: &[String], to: Option<&str>) -> Result<(), Error> {
     let to = to.map(normalize_tag).filter(|t| !t.is_empty());
     let tx = conn.transaction()?;
     let mut ops = crate::libsync::Batch::new(&tx)?;
-    // (id, new name) for every tag in each `from` subtree, deepest first so children move
-    // before the parent they hang under disappears.
-    let mut moves: Vec<(i64, usize, Option<String>)> = Vec::new();
+    // Each tag of each `from` subtree, with its path below that `from`: "" for the tag itself,
+    // "/x/y" for descendants.
+    let mut found: Vec<(TagRow, String)> = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for name in from {
         let name = normalize_tag(name);
@@ -2340,32 +2436,38 @@ pub fn migrate_tags(conn: &mut Connection, from: &[String], to: Option<&str>) ->
             continue;
         }
         let mut stmt = tx.prepare(
-            "SELECT id, name FROM tags
+            "SELECT id, name, uid, scope FROM tags
              WHERE lower(name) = lower(?1) OR lower(substr(name, 1, length(?1) + 1)) = lower(?1 || '/')",
         )?;
         let rows = stmt.query_map(params![name], |r| {
-            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+            Ok(TagRow {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                uid: r.get(2)?,
+                scope: r.get(3)?,
+            })
         })?;
         for row in rows {
-            let (id, tag) = row?;
-            if !seen.insert(id) {
-                continue;
+            let tag = row?;
+            if seen.insert(tag.id) {
+                let below = tag.name.chars().skip(name.chars().count()).collect();
+                found.push((tag, below));
             }
-            // "" for the tag itself, "/x/y" for descendants.
-            let rest: String = tag.chars().skip(name.chars().count()).collect();
-            let depth = tag.matches('/').count();
-            moves.push((id, depth, to.as_ref().map(|t| format!("{t}{rest}"))));
         }
     }
-    moves.sort_by_key(|m| std::cmp::Reverse(m.1));
-    for (id, _, target) in moves {
-        let exists: Option<i64> = tx
-            .query_row("SELECT id FROM tags WHERE id = ?1", params![id], |r| {
-                r.get(0)
-            })
-            .optional()?;
-        if exists.is_some() {
-            move_tag(&tx, id, target.as_deref(), &mut ops)?;
+    if let Some(to) = to {
+        let moves = found.into_iter().map(|(tag, below)| TagMove {
+            tag,
+            to: format!("{to}{below}"),
+        });
+        move_tags(&tx, moves.collect(), &mut ops)?;
+    } else {
+        for (tag, _) in found {
+            tx.execute("DELETE FROM tags WHERE id = ?1", params![tag.id])?;
+            if tag.scope == "shared" {
+                ops.tag_deleted(&tag.uid);
+            }
+            drop_smart_rule_tag(&tx, &tag.uid)?;
         }
     }
     restore_tag_parents(&tx, &mut ops)?;
@@ -3998,7 +4100,7 @@ pub struct ExportTrack {
 }
 
 pub struct ExportPlaylist {
-    /// The playlist's or smart playlist's id; `None` for playlists made from a tag.
+    /// The playlist's or smart playlist's id; `None` for playlists worked out from tags.
     pub id: Option<i64>,
     /// Its own name: a tag's path, which names it for the exports.
     pub name: String,
@@ -4962,7 +5064,8 @@ mod tests {
             "ALTER TABLE smart_playlists DROP COLUMN naming;
              ALTER TABLE smart_playlists DROP COLUMN folder;
              ALTER TABLE smart_playlists DROP COLUMN pos;
-             DROP TABLE smart_folders;",
+             DROP TABLE smart_folders;
+             ALTER TABLE export_selections DROP COLUMN computed;",
         )
         .expect("layout 9");
         conn.pragma_update(None, "user_version", 9)
@@ -5004,6 +5107,7 @@ mod tests {
             "ALTER TABLE smart_playlists DROP COLUMN folder;
              ALTER TABLE smart_playlists DROP COLUMN pos;
              DROP TABLE smart_folders;
+             ALTER TABLE export_selections DROP COLUMN computed;
              INSERT INTO smart_playlists (name, uid, naming) VALUES
                  ('techno', 'a', '{\"kind\":\"byHand\"}'),
                  ('House', 'b', '{\"kind\":\"byHand\"}'),

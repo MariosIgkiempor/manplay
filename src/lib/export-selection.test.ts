@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ExportSelection } from "#/lib/api.ts";
+import { computedKeySchema, type ExportSelection } from "#/lib/api.ts";
 import {
 	chosenTags,
 	EMPTY_SELECTION,
@@ -11,10 +11,14 @@ import {
 	withExportTags,
 } from "#/lib/export-selection.ts";
 
+const HOUSE = computedKeySchema.parse("genres.house");
+const DEEP = computedKeySchema.parse("genres.house.deep~");
+
 const chosen: ExportSelection = {
 	...EMPTY_SELECTION,
 	playlists: [1, 2],
 	smart: [7],
+	computed: [HOUSE],
 	tags: ["Genre › House"],
 };
 
@@ -24,6 +28,8 @@ describe("toggleSelection", () => {
 		["takes a playlist out", { kind: "playlist", id: 1 }, { playlists: [2] }],
 		["adds a smart playlist", { kind: "smart", id: 8 }, { smart: [7, 8] }],
 		["takes a smart playlist out", { kind: "smart", id: 7 }, { smart: [] }],
+		["adds a computed playlist", { kind: "computed", key: DEEP }, { computed: [HOUSE, DEEP] }],
+		["takes a computed playlist out", { kind: "computed", key: HOUSE }, { computed: [] }],
 		["adds a tag", { kind: "tag", name: "Mood" }, { tags: ["Genre › House", "Mood"] }],
 		["takes a tag out", { kind: "tag", name: "Genre › House" }, { tags: [] }],
 	])("%s and leaves the rest", (_, item, changed) => {

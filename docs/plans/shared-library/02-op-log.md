@@ -124,10 +124,21 @@ store (`LogStore`) and `run_library_data`.
   the same transaction as the row change (`write::record` is the only place an op gets a clock).
   A batch does nothing when sharing is off or the item's `scope` is `local`.
 - **Tags.** Each level (`Genre`, `Genre/House`) is its own tag with its own uid, as in the
-  tables. Rename/merge (`migrate_tags`) is written as: name op for a new target, `present` ops for
-  the moved songs on the target (taken from the local rows and from waiting ops), `_delete` on the
-  old tag. `_merge` is in the format but not written yet. Deleting a tag is a tombstone for that
-  tag only, as before.
+  tables. A uid is the tag, whatever it is called: a **rename** (`db::migrate_tags`) writes one
+  `name` op for the tag and one for each tag below it. Songs, smart playlist
+  rules and "Group by" folders name the tag by its uid, so they need no op, and an edit another
+  device made under the old name lands on the renamed tag. Two devices renaming one tag end with
+  the later name. Levels of the new name that are missing are created with the scope of the tag
+  that moves.
+  - **A name another tag has** makes it a **merge**: `present` ops for the moved songs on the
+    target (taken from the local rows and from waiting ops), and `_merge` from the old uid to the
+    target's.
+  - **Moved below a private tag**, a shared tag becomes private with the subtags that move with
+    it: `_delete` on the old uid, and the row here gets a new one, as with Make private. A rename
+    never makes a private tag shared.
+  - A tag another device adds below the old name meanwhile keeps the path it was made with, so it
+    is beside the renamed tag and not below it.
+  - Deleting a tag is a tombstone for that tag only, and wins over a rename of it.
 - **Same name, two uids** (two devices created `House`): same item. The row keeps the lowest uid;
   the other uid is an alias whose memberships land on that row. Different case counts as the same
   name for tags. This is a stopgap for step 4's clashes list. A same-named item that is `local`

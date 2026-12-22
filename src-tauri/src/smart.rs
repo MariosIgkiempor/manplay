@@ -441,7 +441,7 @@ pub struct SmartSave {
 }
 
 /// Whether a tag stands for its own songs only, or for the songs of the tags below it too.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Reach {
     WithSubtags,
     TagOnly,

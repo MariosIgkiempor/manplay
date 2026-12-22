@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type {
-	ExportList,
-	ExportSelection,
-	LibraryOrigin,
-	PlaylistChange,
-	PlaylistSong,
-	SongRef,
-	Tag,
-	UsbDiff,
+import {
+	computedKeySchema,
+	type ExportList,
+	type ExportSelection,
+	type LibraryOrigin,
+	type PlaylistChange,
+	type PlaylistSong,
+	type SongRef,
+	type Tag,
+	type UsbDiff,
 } from "./api.ts";
 import {
 	DELETED_KEY,
@@ -197,6 +198,8 @@ describe("exportGroups", () => {
 	});
 
 	describe("smart playlists in folders", () => {
+		const HOUSE_ALONE = computedKeySchema.parse("genres.house~");
+		const PEAK_AT_TOP = computedKeySchema.parse("energies.peak");
 		const sources: ExportSources = {
 			...SOURCES,
 			smart: [
@@ -207,8 +210,10 @@ describe("exportGroups", () => {
 			],
 			lists: [
 				list({ kind: "playlist", id: 2 }, "Peak"),
-				list({ kind: "smart", id: 3 }, "Peak", ["By genre", "Techno"]),
-				list({ kind: "smart", id: 2 }, "Banger", ["By genre", "House"]),
+				list({ kind: "computed", key: HOUSE_ALONE }, "No subtags", ["By genre", "House"]),
+				list({ kind: "computed", key: PEAK_AT_TOP }, "Peak", ["By energy"]),
+				list({ kind: "smart", id: 3 }, "Peak", ["Friday", "Techno"]),
+				list({ kind: "smart", id: 2 }, "Banger", ["Friday", "House"]),
 				list({ kind: "smart", id: 1 }, "Peak"),
 			],
 		};
@@ -219,18 +224,29 @@ describe("exportGroups", () => {
 
 		it("are in the order of the export, each named with its folders", () => {
 			expect(smartRows()).toEqual([
-				"By genre › Techno › Peak",
-				"By genre › House › Banger",
+				"By genre › House › No subtags",
+				"By energy › Peak",
+				"Friday › Techno › Peak",
+				"Friday › House › Banger",
 				"Peak",
 			]);
 		});
 
 		it.each([
-			{ query: "techno", found: ["By genre › Techno › Peak"] },
-			{ query: "banger", found: ["By genre › House › Banger"] },
-			{ query: "mellow", found: ["By genre › House › Banger"] },
+			{ query: "genre", found: ["By genre › House › No subtags"] },
+			{ query: "techno", found: ["Friday › Techno › Peak"] },
+			{ query: "banger", found: ["Friday › House › Banger"] },
+			{ query: "mellow", found: ["Friday › House › Banger"] },
 		])("are found by folder, exported name and own name: $query", ({ query, found }) => {
 			expect(smartRows(query)).toEqual(found);
+		});
+
+		it("are ticked one by one, a computed one by its key", () => {
+			const alone = libraryRow(groupsFor({ sources }), `computed:${HOUSE_ALONE}`);
+			const ticked = withRow(EMPTY_SELECTION, alone, true);
+			expect(ticked).toEqual({ ...EMPTY_SELECTION, computed: [HOUSE_ALONE] });
+			expect(libraryRow(groupsFor({ sources, selection: ticked }), alone.key).check).toBe("on");
+			expect(withRow(ticked, alone, false)).toEqual(EMPTY_SELECTION);
 		});
 
 		it("clash only with one in the same folder", () => {

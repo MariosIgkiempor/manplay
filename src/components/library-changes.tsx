@@ -110,7 +110,7 @@ function BatchRow({ batch }: { batch: LibraryChangeBatch }) {
 								variant="outline"
 								disabled={undo.isPending}
 								confirmLabel="Undo for everyone"
-								consequence="Puts back what these changes replaced, on every device. Later edits, renames and merges stay."
+								consequence="Puts back what these changes replaced, on every device. Later edits and merges stay."
 								onConfirm={() => undo.mutate(batch.id)}
 							>
 								Undo

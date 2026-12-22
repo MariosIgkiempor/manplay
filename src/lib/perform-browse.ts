@@ -17,7 +17,16 @@ import {
 	type SidebarGroup,
 	type StoredOrders,
 } from "#/lib/sidebar-order.ts";
-import { listsWithin, type SmartFoldKey, smartFoldKey, smartRows } from "#/lib/smart-rows.ts";
+import { computedNameParts, nameText } from "#/lib/smart-name.ts";
+import {
+	computedRowKey,
+	rulesWithin,
+	type SmartFoldKey,
+	type SmartListKey,
+	type SmartRow,
+	smartFoldKey,
+	smartRows,
+} from "#/lib/smart-rows.ts";
 import { flattenTagTree } from "#/lib/tag-tree.ts";
 
 /**
@@ -97,8 +106,8 @@ export function browse(cursor: BrowseCursor, action: Browse, sizes: BrowseSizes)
 /** A list Perform shows besides the whole library, as its address names it: `/perform?list=…`. */
 export type OpenListKey =
 	| `playlist:${number}`
-	| `smart:${number}`
-	/** A folder of smart playlists, or a group in one: the songs of every list in it. */
+	| SmartListKey
+	/** A folder of smart playlists, or a group in one: the songs of every playlist in it. */
 	| SmartFoldKey
 	| `tag:${string}`;
 /** Any list Perform shows; the whole library has no `list` in the address. */
@@ -107,6 +116,7 @@ export type ListKey = "library" | OpenListKey;
 const openListKeySchema = z.union([
 	z.templateLiteral(["playlist:", z.int()]),
 	z.templateLiteral(["smart:", z.int()]),
+	z.templateLiteral(["computed:", z.string().min(1)]),
 	z.templateLiteral(["folder:", z.string().min(1)]),
 	z.templateLiteral(["group:", z.string().min(1)]),
 	z.templateLiteral(["tag:", z.string().min(1)]),
@@ -134,8 +144,9 @@ export function tagOfKey(key: ListKey): string | null {
 export type BrowseList = { name: string; within: readonly SmartFoldKey[] } & (
 	| { kind: "library"; key: "library" }
 	| { kind: "playlist"; key: `playlist:${number}`; id: number }
-	| { kind: "smart"; key: `smart:${number}`; rules: SmartRules }
-	/** `rules` are those of each smart playlist in it, as they are listed. */
+	/** One of the user's own, or one a "Group by" folder works out. */
+	| { kind: "smart"; key: SmartListKey; rules: SmartRules }
+	/** `rules` pick the songs of the playlists in it, as they are listed (`rulesWithin`). */
 	| { kind: "folder"; key: SmartFoldKey; rules: readonly SmartRules[] }
 	| { kind: "tag"; key: `tag:${string}`; path: string }
 );
@@ -148,27 +159,34 @@ function smartLists(
 	tree: readonly SmartNode[],
 ): BrowseList[] {
 	const byId = new Map(smart.map((list) => [list.id, list]));
-	return smartRows(tree).flatMap((row): BrowseList[] => {
-		const { node } = row;
-		if (node.type !== "list") {
-			const rules = listsWithin(node).flatMap((id) => byId.get(id)?.rules ?? []);
-			return [
-				{ kind: "folder", key: smartFoldKey(node), name: node.name, rules, within: row.within },
-			];
-		}
-		const list = byId.get(node.id);
-		return list === undefined
-			? []
-			: [
-					{
+	const listOf = ({ node, within: folders }: SmartRow): BrowseList | undefined => {
+		switch (node.type) {
+			case "folder":
+			case "group": {
+				const rules = rulesWithin(node, (id) => byId.get(id)?.rules);
+				const key = smartFoldKey(node);
+				return { kind: "folder", key, name: node.name, rules, within: folders };
+			}
+			case "computed": {
+				const { rules } = node;
+				const name = nameText(computedNameParts(rules));
+				return { kind: "smart", key: computedRowKey(node.key), name, rules, within: folders };
+			}
+			case "list": {
+				const list = byId.get(node.id);
+				return (
+					list && {
 						kind: "smart",
 						key: `smart:${list.id}`,
 						name: list.name,
 						rules: list.rules,
-						within: row.within,
-					},
-				];
-	});
+						within: folders,
+					}
+				);
+			}
+		}
+	};
+	return smartRows(tree).flatMap((row) => listOf(row) ?? []);
 }
 
 /** What the lists are read from. */

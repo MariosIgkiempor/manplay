@@ -13,15 +13,16 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{
-    Folder, FolderId, FolderKind, FolderName, List, ListId, Order, Pos, SmartNode, TagPath, above,
-    hand_made, parents, placed_lists, resolve,
+    Branch, ComputedKey, Folder, FolderId, FolderKind, FolderName, LibraryTag, List, ListId, Order,
+    PlacedPlaylist, Pos, SmartNode, TagPath, TagUid, above, hand_made, parents, placed_lists,
+    resolve,
 };
 use crate::error::Error;
 use crate::labels::{ExportNames, flat_name};
 use crate::libsync::ops::{E_SMART_FOLDER, F_FOLDER, F_GROUP_BY, F_NAME, F_PARENT, F_POS};
 use crate::libsync::write::{self, Batch, Field};
 use crate::libsync::{default_scope, frac, new_uid, state};
-use crate::smart_name::{Naming, tag_paths, templates};
+use crate::smart::Rules;
 
 const E_SMART_PLAYLIST: &str = "smart_playlist";
 
@@ -83,7 +84,20 @@ fn folder_at(conn: &Connection, stored: Option<String>) -> Result<Option<FolderI
     Ok(follow_deleted(conn, &uid)?.map(FolderId))
 }
 
-fn folder_rows(conn: &Connection) -> Result<Vec<FolderRow>, Error> {
+fn library_tags(conn: &Connection) -> Result<Vec<LibraryTag>, Error> {
+    Ok(conn
+        .prepare("SELECT uid, name, hidden FROM tags WHERE uid IS NOT NULL")?
+        .query_map([], |r| {
+            Ok(LibraryTag {
+                uid: TagUid(r.get(0)?),
+                path: TagPath(r.get(1)?),
+                hidden: r.get(2)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?)
+}
+
+fn folder_rows(conn: &Connection, tags: &[LibraryTag]) -> Result<Vec<FolderRow>, Error> {
     type Row = (
         String,
         String,
@@ -92,7 +106,7 @@ fn folder_rows(conn: &Connection) -> Result<Vec<FolderRow>, Error> {
         Option<String>,
         String,
     );
-    let paths = tag_paths(conn)?;
+    let paths: HashMap<&str, &TagPath> = tags.iter().map(|t| (t.uid.0.as_str(), &t.path)).collect();
     let rows: Vec<Row> = conn
         .prepare("SELECT uid, name, parent, pos, group_by, scope FROM smart_folders")?
         .query_map([], |r| {
@@ -113,8 +127,14 @@ fn folder_rows(conn: &Connection) -> Result<Vec<FolderRow>, Error> {
             let kind = branches_of(group_by.as_ref()).map_or(FolderKind::Hand, |uids| {
                 FolderKind::Grouped {
                     by: uids
-                        .iter()
-                        .filter_map(|uid| paths.get(uid).cloned().map(TagPath))
+                        .into_iter()
+                        .filter_map(|uid| {
+                            let path = (*paths.get(uid.as_str())?).clone();
+                            Some(Branch {
+                                uid: TagUid(uid),
+                                path,
+                            })
+                        })
                         .collect(),
                 }
             });
@@ -132,8 +152,11 @@ fn folder_rows(conn: &Connection) -> Result<Vec<FolderRow>, Error> {
         .collect()
 }
 
-fn folders(conn: &Connection) -> Result<Vec<Folder>, Error> {
-    Ok(folder_rows(conn)?.into_iter().map(|r| r.folder).collect())
+fn folders(conn: &Connection, tags: &[LibraryTag]) -> Result<Vec<Folder>, Error> {
+    Ok(folder_rows(conn, tags)?
+        .into_iter()
+        .map(|r| r.folder)
+        .collect())
 }
 
 struct ListRow {
@@ -165,7 +188,8 @@ fn list_rows(conn: &Connection) -> Result<Vec<ListRow>, Error> {
         .collect()
 }
 
-/// The library's smart playlists in their folders, the hidden ones left out.
+/// The library's smart playlists in their folders, the hidden ones left out, and what the
+/// "Group by" folders work out from the tags as they are now.
 pub fn tree(conn: &Connection) -> Result<Vec<SmartNode>, Error> {
     let mut placed: HashMap<ListId, ListRow> =
         list_rows(conn)?.into_iter().map(|r| (r.id, r)).collect();
@@ -174,44 +198,59 @@ pub fn tree(conn: &Connection) -> Result<Vec<SmartNode>, Error> {
         .filter(|listing| !listing.hidden)
         .filter_map(|listing| {
             let row = placed.remove(&ListId(listing.playlist.id))?;
-            let mut playlist = listing.playlist;
-            if listing.held {
-                // It goes by its held name, whole, until the clash is settled.
-                playlist.naming = Naming::ByHand;
-            }
             Some(List {
                 id: row.id,
                 uid: row.uid,
+                name: listing.playlist.name,
+                name_parts: listing.playlist.name_parts,
                 folder: row.folder,
                 pos: row.pos,
-                playlist,
             })
         })
         .collect();
-    Ok(resolve(&folders(conn)?, &lists, &templates(conn)?))
+    let tags = library_tags(conn)?;
+    Ok(resolve(&folders(conn, &tags)?, &lists, &tags))
 }
 
-/// A smart playlist as an export names it.
+/// Names a smart playlist an export can take: one of the user's own, or one a "Group by" folder
+/// works out.
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlaylistId {
+    Own(ListId),
+    Computed(ComputedKey),
+}
+
+/// A smart playlist as an export takes it.
+#[derive(Clone, Debug, PartialEq)]
 pub struct ExportPlace {
-    pub id: ListId,
+    pub id: PlaylistId,
     /// The folders and groups it is in, outermost first; none for one at the top or hidden.
     pub folders: Vec<String>,
-    /// Its export name when it has one, else its name without what the groups above it say.
+    /// Its export name when it has one, else its name.
     pub name: String,
-    /// The name it goes by outside any folder, which exports gave it before there were folders.
-    pub whole_name: String,
+    pub rules: Rules,
 }
 
 impl ExportPlace {
-    /// One name for where there are no folders: `By genre › House › Peak`.
+    /// One name for where there are no folders: `By genre › House › Deep House`.
     pub fn flat_name(&self) -> String {
         flat_name(&self.folders, &self.name)
     }
+
+    /// One of the user's own, named as it is outside any folder.
+    fn own(listing: crate::db::SmartListing, folders: Vec<String>, names: &ExportNames) -> Self {
+        Self {
+            id: PlaylistId::Own(ListId(listing.playlist.id)),
+            folders,
+            name: names.smart(listing.export_name.as_ref(), &listing.playlist),
+            rules: listing.playlist.rules,
+        }
+    }
 }
 
-/// Every smart playlist with where it is, in the order of the tree, and after them the hidden
-/// ones, which are in no folder but can be exported all the same.
+/// Every smart playlist with where it is, in the order of the tree, and after them the user's
+/// hidden ones, which are in no folder but can be exported all the same. A computed playlist is
+/// among them only while its folder and tags are there.
 pub fn export_places(conn: &Connection, names: &ExportNames) -> Result<Vec<ExportPlace>, Error> {
     let mut listings: HashMap<ListId, crate::db::SmartListing> = HashMap::new();
     let mut order = Vec::new();
@@ -222,52 +261,31 @@ pub fn export_places(conn: &Connection, names: &ExportNames) -> Result<Vec<Expor
     }
     let mut out = Vec::new();
     for placed in placed_lists(&tree(conn)?) {
-        let Some(listing) = listings.remove(&placed.id) else {
-            continue;
-        };
-        out.push(ExportPlace {
-            id: placed.id,
-            folders: placed
-                .folders
-                .iter()
-                .map(|parts| names.parts(parts))
-                .collect(),
-            name: names.smart_label(
-                listing.export_name.as_ref(),
-                &listing.playlist.naming,
-                &placed.label,
-            ),
-            whole_name: names.smart(listing.export_name.as_ref(), &listing.playlist),
-        });
+        let folders = placed
+            .folders
+            .iter()
+            .map(|parts| names.parts(parts))
+            .collect();
+        match placed.playlist {
+            PlacedPlaylist::Own(id) => {
+                if let Some(listing) = listings.remove(&id) {
+                    out.push(ExportPlace::own(listing, folders, names));
+                }
+            }
+            PlacedPlaylist::Computed { key, rules } => out.push(ExportPlace {
+                id: PlaylistId::Computed(key),
+                folders,
+                name: names.parts(&placed.label),
+                rules,
+            }),
+        }
     }
     for id in order {
         if let Some(listing) = listings.remove(&id) {
-            let whole_name = names.smart(listing.export_name.as_ref(), &listing.playlist);
-            out.push(ExportPlace {
-                id,
-                folders: Vec::new(),
-                name: whole_name.clone(),
-                whole_name,
-            });
+            out.push(ExportPlace::own(listing, Vec::new(), names));
         }
     }
-    tell_apart(&mut out);
     Ok(out)
-}
-
-/// Playlists of one folder whose names are the same without what the groups above say go by their
-/// whole names, as an export writes only one of each name in a folder.
-fn tell_apart(places: &mut [ExportPlace]) {
-    let named = |place: &ExportPlace| place.flat_name().to_lowercase();
-    let mut times: HashMap<String, usize> = HashMap::new();
-    for place in places.iter() {
-        *times.entry(named(place)).or_default() += 1;
-    }
-    for place in places {
-        if times.get(&named(place)).is_some_and(|n| *n > 1) {
-            place.name.clone_from(&place.whole_name);
-        }
-    }
 }
 
 // ---- places among neighbours --------------------------------------------------------------------
@@ -279,8 +297,7 @@ struct Placed {
     pos: Option<Pos>,
 }
 
-/// What is directly in `parent` (the top for `None`), in order: hidden playlists too, and at the
-/// top the ones a "Group by" folder claims, which are there again once it is gone.
+/// What is directly in `parent` (the top for `None`), in order, hidden playlists too.
 fn level(
     conn: &Connection,
     folders: &[Folder],
@@ -417,7 +434,7 @@ fn put(
 
 /// The place after everything at the top, for a new smart playlist.
 pub fn last_place(conn: &Connection) -> Result<String, Error> {
-    let last = level(conn, &folders(conn)?, None)?
+    let last = level(conn, &folders(conn, &library_tags(conn)?)?, None)?
         .into_iter()
         .filter_map(|p| p.pos)
         .next_back();
@@ -481,10 +498,10 @@ pub fn create_folder(
     conn: &Connection,
     name: &FolderName,
     parent: Option<&FolderId>,
-    kind: &FolderKind,
+    kind: &FolderKind<TagPath>,
 ) -> Result<FolderId, Error> {
     let tx = conn.unchecked_transaction()?;
-    let folders = folders(&tx)?;
+    let folders = folders(&tx, &library_tags(&tx)?)?;
     check_holds(&folders, parent)?;
     let scope = default_scope(&tx)?;
     let shared = scope == "shared";
@@ -549,7 +566,7 @@ pub fn rename_folder(conn: &Connection, id: &FolderId, name: &FolderName) -> Res
 /// Sets the branches a "Group by" folder groups by, in order. A folder made by hand is refused.
 pub fn set_group_by(conn: &Connection, id: &FolderId, by: &[TagPath]) -> Result<(), Error> {
     let tx = conn.unchecked_transaction()?;
-    let rows = folder_rows(&tx)?;
+    let rows = folder_rows(&tx, &library_tags(&tx)?)?;
     let row = rows
         .iter()
         .find(|r| r.folder.id == *id)
@@ -570,7 +587,7 @@ pub fn set_group_by(conn: &Connection, id: &FolderId, by: &[TagPath]) -> Result<
 /// deleted.
 pub fn delete_folder(conn: &Connection, id: &FolderId) -> Result<(), Error> {
     let tx = conn.unchecked_transaction()?;
-    let folders = folders(&tx)?;
+    let folders = folders(&tx, &library_tags(&tx)?)?;
     find(&folders, id)?;
     let parent = parents(&folders).get(id).copied().flatten().cloned();
     let me = SmartItem::Folder { id: id.clone() };
@@ -594,27 +611,8 @@ pub fn delete_folder(conn: &Connection, id: &FolderId) -> Result<(), Error> {
     Ok(())
 }
 
-/// The "Group by" folder a playlist is in, by name.
-fn claimed_by(nodes: &[SmartNode], list: ListId) -> Option<&str> {
-    nodes.iter().find_map(|node| match node {
-        SmartNode::Folder {
-            name,
-            kind: FolderKind::Grouped { .. },
-            children,
-            ..
-        } => placed_lists(children)
-            .iter()
-            .any(|placed| placed.id == list)
-            .then_some(name.as_str()),
-        SmartNode::Folder { children, .. } => claimed_by(children, list),
-        SmartNode::Group { .. } | SmartNode::List { .. } => None,
-    })
-}
-
 /// Moves a playlist or a folder into `parent` (the top for `None`), at `place` there. Refused: a
-/// "Group by" folder as the parent, a folder into itself, and a playlist a "Group by" folder
-/// claims to the top, where it would be claimed again. One in a hand-made folder can go to the
-/// top, which gives it back to the "Group by" folder that claims it, if any.
+/// "Group by" folder as the parent, and a folder into itself.
 pub fn move_item(
     conn: &Connection,
     item: &SmartItem,
@@ -622,23 +620,13 @@ pub fn move_item(
     place: &Place,
 ) -> Result<(), Error> {
     let tx = conn.unchecked_transaction()?;
-    let folders = folders(&tx)?;
+    let folders = folders(&tx, &library_tags(&tx)?)?;
     item_row(&tx, item)?;
     check_holds(&folders, parent)?;
-    match (item, parent) {
-        (SmartItem::Folder { id }, Some(parent)) => {
-            if id == parent || above(&parents(&folders), parent).contains(&id) {
-                return Err(Error::Msg("A folder cannot be put inside itself.".into()));
-            }
-        }
-        (SmartItem::List { id }, None) => {
-            if let Some(folder) = claimed_by(&tree(&tx)?, *id) {
-                return Err(Error::Msg(format!(
-                    "“{folder}” holds this smart playlist by its tags. Put it in another folder to keep it out."
-                )));
-            }
-        }
-        (SmartItem::Folder { .. }, None) | (SmartItem::List { .. }, Some(_)) => {}
+    if let (SmartItem::Folder { id }, Some(parent)) = (item, parent)
+        && (id == parent || above(&parents(&folders), parent).contains(&id))
+    {
+        return Err(Error::Msg("A folder cannot be put inside itself.".into()));
     }
     let mut level = level(&tx, &folders, parent)?;
     level.retain(|p| p.item != *item);
@@ -698,8 +686,9 @@ fn rewrite_branches(
     Ok(())
 }
 
-/// The tag `from` became `to` (renamed, merged, taken over): folders grouped by it follow.
-pub fn repoint_branches(
+/// The tag `from` became `to` (merged, made private, taken over): folders grouped by it follow, and so
+/// do the computed playlists chosen for an export.
+pub fn repoint_tag(
     conn: &Connection,
     from: &str,
     to: &str,
@@ -707,7 +696,25 @@ pub fn repoint_branches(
 ) -> Result<(), Error> {
     rewrite_branches(conn, from, ops, |old| {
         moved(old, |uid| if uid == from { to.to_owned() } else { uid })
-    })
+    })?;
+    let chosen: Vec<(String, String)> = conn
+        .prepare(
+            "SELECT destination, computed FROM export_selections WHERE instr(computed, ?1) > 0",
+        )?
+        .query_map(params![from], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    for (destination, computed) in chosen {
+        let keys: Vec<ComputedKey> = serde_json::from_str(&computed).unwrap_or_default();
+        let keys: Vec<ComputedKey> = keys
+            .into_iter()
+            .map(|key| key.repointed(from, to))
+            .collect();
+        conn.execute(
+            "UPDATE export_selections SET computed = ?2 WHERE destination = ?1",
+            params![destination, json!(keys).to_string()],
+        )?;
+    }
+    Ok(())
 }
 
 /// The tag is made private: shared folders stop grouping by it, here as everywhere else.

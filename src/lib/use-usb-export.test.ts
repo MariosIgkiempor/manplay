@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ExportList, UsbLibrary } from "./api.ts";
+import { computedKeySchema, type ExportList, type UsbLibrary } from "./api.ts";
 import { EMPTY_SELECTION } from "./export-selection.ts";
 import { isPreviewOfChoice, selectionFromDrive } from "./use-usb-export.ts";
 
@@ -40,12 +40,15 @@ describe("selectionFromDrive", () => {
 		songs: 1,
 		bytes: 1,
 	});
+	const PEAK = computedKeySchema.parse("genres.house.peak");
+	const MELLOW = computedKeySchema.parse("genres.house.mellow");
 	const lists = [
 		listOf({ kind: "playlist", id: 1 }, "Warm-up"),
 		listOf({ kind: "playlist", id: 2 }, "Peak"),
 		listOf({ kind: "smart", id: 3 }, "New"),
-		listOf({ kind: "smart", id: 4 }, "Peak", ["By genre", "House"]),
-		listOf({ kind: "smart", id: 5 }, "Mellow", ["By genre", "House"]),
+		listOf({ kind: "smart", id: 4 }, "Banger", ["By genre", "House"]),
+		listOf({ kind: "computed", key: PEAK }, "Peak", ["By genre", "House"]),
+		listOf({ kind: "computed", key: MELLOW }, "Mellow", ["By genre", "House"]),
 		listOf({ kind: "tag", name: "Sets/Friday" }, "Sets › Friday"),
 	];
 	const onDrive = (name: string, parentId = 0, isFolder = false, id = 1) => ({
@@ -73,6 +76,7 @@ describe("selectionFromDrive", () => {
 				onDrive("Peak", 0, true),
 				onDrive("By genre", 0, true, 20),
 				onDrive("House", 20, true, 21),
+				onDrive("Banger", 21),
 				onDrive("Peak", 21),
 				onDrive("Mellow", 20),
 			],
@@ -81,6 +85,7 @@ describe("selectionFromDrive", () => {
 			...EMPTY_SELECTION,
 			playlists: [1],
 			smart: [3, 4],
+			computed: [PEAK],
 			tags: ["Sets/Friday"],
 		});
 	});

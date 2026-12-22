@@ -16,6 +16,7 @@ import {
 import { isSmartFoldOpen, setSmartFoldOpen } from "#/lib/open-smart-folds.ts";
 import { movesToward, type OrderKey, previewOrder } from "#/lib/sidebar-order.ts";
 import {
+	isSmartFold,
 	movedInTree,
 	type SmartDrop,
 	type SmartRowKey,
@@ -32,7 +33,7 @@ const draggedRow = (payload: DragPayload | null) =>
 
 /** Whether what `node` holds is drawn right under its row. */
 const opensBelow = (node: SmartNode) =>
-	node.type !== "list" && node.children.length > 0 && isSmartFoldOpen(smartFoldKey(node));
+	isSmartFold(node) && node.children.length > 0 && isSmartFoldOpen(smartFoldKey(node));
 
 /** Names the rows directly in the folder keyed `parent` (`null`: the top) as one list being put in order. */
 const levelId = (parent: SmartRowKey | null) => `smart:${parent ?? ""}`;
@@ -88,7 +89,7 @@ export function useSmartDrops(tree: readonly SmartNode[]) {
 			(old) => old && movedInTree(old, done.move),
 		);
 		move.mutate(done.move);
-		if (target !== null && target.type !== "list" && side === "into") {
+		if (target !== null && isSmartFold(target) && side === "into") {
 			setSmartFoldOpen(smartFoldKey(target), true);
 		}
 		return done.reorders ? "origin" : "zone";

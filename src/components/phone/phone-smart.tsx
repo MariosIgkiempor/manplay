@@ -1,17 +1,22 @@
 import { Sparkles } from "lucide-react";
-import { useMemo } from "react";
+import { type ComponentProps, useMemo } from "react";
 import { ScopeMark } from "#/components/item-sharing.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
-import type { MenuEntry } from "#/components/menu.tsx";
 import { EmptyState, Page } from "#/components/page.tsx";
 import { Cover } from "#/components/page-header.tsx";
 import { PhoneListRow, PhoneListSection } from "#/components/phone/phone-list.tsx";
 import { smartFoldIcon } from "#/components/sidebar-smart-folder.tsx";
-import type { SmartListing, SmartNode } from "#/lib/api.ts";
+import type { SmartListing, SmartNode, SmartRules } from "#/lib/api.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useTracks } from "#/lib/queries.ts";
-import { type SmartFoldNode, smartFoldKey, smartRowKey, smartRows } from "#/lib/smart-rows.ts";
+import {
+	isSmartFold,
+	type SmartFoldNode,
+	smartFoldKey,
+	smartRowKey,
+	smartRows,
+} from "#/lib/smart-rows.ts";
 import { describeRules } from "#/lib/smart-rules.ts";
 import { useSmartPreview, useSmartTree } from "#/lib/use-smart.ts";
 import { useSmartPlaylistMenu } from "#/lib/use-smart-playlist-menu.tsx";
@@ -33,29 +38,29 @@ export function usePhoneSmartMenu() {
 	return menu;
 }
 
+/** A playlist by the songs its rules pick: one of the user's own, or one worked out. */
 function SmartRow({
-	playlist,
-	label,
+	link,
+	name,
+	mark,
+	rules,
 	entries,
-}: {
-	playlist: SmartListing;
-	/** Its name without what the folders it is in say. */
-	label: string;
-	entries: readonly MenuEntry[];
+}: Pick<ComponentProps<typeof PhoneListRow>, "link" | "name" | "mark" | "entries"> & {
+	rules: SmartRules;
 }) {
 	const library = useTracks().data;
-	const picked = useSmartPreview(playlist.rules).data;
+	const picked = useSmartPreview(rules).data;
 	const songs = useMemo(() => {
 		const ids = new Set(picked?.trackIds);
 		return (library ?? []).filter((t) => ids.has(t.id));
 	}, [library, picked]);
 	return (
 		<PhoneListRow
-			link={{ to: "/smart/$id", params: { id: String(playlist.id) } }}
+			link={link}
 			art={<Cover tracks={songs} fallback={<Sparkles />} className={LIST_ART} />}
-			name={label}
-			mark={<ScopeMark scope={playlist.scope ?? "shared"} held={playlist.held ?? false} />}
-			facts={describeRules(playlist.rules)}
+			name={name}
+			mark={mark}
+			facts={describeRules(rules)}
 			count={picked?.trackIds.length}
 			entries={entries}
 		/>
@@ -85,24 +90,37 @@ function SmartFoldRow({ node }: { node: SmartFoldNode }) {
 export function PhoneSmartRows({
 	nodes,
 	playlists,
-	entries,
+	menu,
 }: {
 	nodes: readonly SmartNode[];
 	playlists: readonly SmartListing[];
-	entries: (playlist: SmartListing) => readonly MenuEntry[];
+	menu: Pick<ReturnType<typeof usePhoneSmartMenu>, "entries" | "computedEntries">;
 }) {
 	return nodes.map((node) => {
-		if (node.type !== "list") {
+		if (isSmartFold(node)) {
 			return <SmartFoldRow key={smartRowKey(node)} node={node} />;
+		}
+		if (node.type === "computed") {
+			return (
+				<SmartRow
+					key={smartRowKey(node)}
+					link={{ to: "/smart/computed/$key", params: { key: node.key } }}
+					name={node.name}
+					rules={node.rules}
+					entries={menu.computedEntries(node.rules)}
+				/>
+			);
 		}
 		const playlist = playlists.find((p) => p.id === node.id);
 		return (
 			playlist && (
 				<SmartRow
 					key={smartRowKey(node)}
-					playlist={playlist}
-					label={node.label}
-					entries={entries(playlist)}
+					link={{ to: "/smart/$id", params: { id: String(playlist.id) } }}
+					name={node.label}
+					mark={<ScopeMark scope={playlist.scope ?? "shared"} held={playlist.held ?? false} />}
+					rules={playlist.rules}
+					entries={menu.entries(playlist)}
 				/>
 			)
 		);
@@ -123,19 +141,15 @@ export function PhoneSmartFolder({ foldKey }: { foldKey: string }) {
 				placeholder={<ListPlaceholder rows={6} />}
 			>
 				{(_, playlists) => {
-					if (folder === undefined || folder.type === "list") {
+					if (folder === undefined || !isSmartFold(folder)) {
 						return <EmptyState kind="gone" title="This folder is gone" />;
 					}
 					return folder.children.length === 0 ? (
-						<EmptyState icon={<Sparkles />} title="No smart playlists in this folder" />
+						<EmptyState icon={<Sparkles />} title="No playlists in this folder" />
 					) : (
 						<div ref={list}>
 							<PhoneListSection label={folder.name} titled={false}>
-								<PhoneSmartRows
-									nodes={folder.children}
-									playlists={playlists}
-									entries={menu.entries}
-								/>
+								<PhoneSmartRows nodes={folder.children} playlists={playlists} menu={menu} />
 							</PhoneListSection>
 						</div>
 					);

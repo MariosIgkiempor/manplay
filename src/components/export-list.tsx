@@ -160,6 +160,7 @@ export function EffectText({ effect }: { effect: RowEffect }) {
 const CLASH: Record<NonNullable<LibraryRow["clashes"]>, string> = {
 	playlist: "Same name as a chosen playlist",
 	smart: "Same name as a chosen smart playlist",
+	computed: "Same name as a chosen smart playlist",
 	tag: "Same name as a chosen tag",
 };
 
