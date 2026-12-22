@@ -9,6 +9,7 @@ import {
 	type TrackAnalysis,
 } from "#/lib/api.ts";
 import { nameText, nameParts as smartNameParts } from "#/lib/smart-name.ts";
+import { trackHasTag } from "#/lib/tag-tree.ts";
 import type { FakeSmartFolders } from "./fake-smart-tree.ts";
 
 /** The made-up library the harness serves: the same songs on every run, so screenshots compare. */
@@ -349,16 +350,11 @@ const LOCAL_TAGS = new Set(["Sets/Friday"]);
 
 /** Every tag a song carries, plus one nobody uses yet. */
 export function buildTags(tracks: readonly Track[]): Tag[] {
-	const counts = new Map<string, number>([["Energy/Cool-down", 0]]);
-	for (const track of tracks) {
-		for (const tag of track.tags) {
-			counts.set(tag, (counts.get(tag) ?? 0) + 1);
-		}
-	}
-	return [...counts].map(([name, trackCount], index) => ({
+	const names = new Set(["Energy/Cool-down", ...tracks.flatMap((track) => track.tags)]);
+	return [...names].map((name, index) => ({
 		id: index + 1,
 		name,
-		trackCount,
+		trackCount: tracks.filter((track) => trackHasTag(track, name)).length,
 		scope: LOCAL_TAGS.has(name) ? "local" : "shared",
 		hidden: false,
 		held: false,
@@ -412,7 +408,7 @@ export function buildPlaylists(tracks: readonly Track[]): FakePlaylist[] {
 }
 
 /** A smart playlist of the made-up library, named as `naming` makes it from its rules. */
-function fakeSmart(
+export function fakeSmart(
 	spec: Pick<SmartListing, "id" | "name" | "rules" | "scope"> & { naming?: Naming },
 ): SmartListing {
 	const naming = spec.naming ?? { kind: "byHand" };

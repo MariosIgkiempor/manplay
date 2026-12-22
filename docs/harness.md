@@ -61,6 +61,19 @@ bun run harness tour after
 The routes are the `TOUR` list in `scripts/harness.mjs`. Add a route there when a new kind of
 page appears.
 
+### Walking the tutorial
+
+```bash
+bun run harness walk-tutorial             # every chapter in a row, then each on its own
+bun run harness walk-tutorial perform     # one chapter, on the library the earlier ones leave
+bun run harness walk-tutorial --shots     # and a screenshot of each step, in shots/tutorial/
+```
+
+It does each step's gesture and fails at the first that stalls, saying what is lit and where the
+card is. Run it after moving or renaming a control the tutorial lights (`tourTarget`). A step that
+ends on a state needs a line in `STEP_ACTIONS` (`src/harness/tutorial-walk.ts`); a test says when
+one is missing.
+
 ### Platforms and sizes
 
 `start` takes `--platform mac` (default: WebKit, as in the macOS app), `--platform windows`

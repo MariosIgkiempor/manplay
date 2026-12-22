@@ -44,6 +44,7 @@ import {
 import { usePerformView } from "#/lib/perform-view.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { type Sort, sortTracks } from "#/lib/track-fields.ts";
+import { TOUR_KEEP_CLEAR } from "#/lib/tutorial-script.ts";
 import {
 	setBrowsingLists,
 	useBrowseHold,
@@ -284,6 +285,7 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 				)}
 				<div
 					aria-busy={!ready || undefined}
+					{...TOUR_KEEP_CLEAR}
 					className="flex shrink-0 border-hairline border-b bg-well"
 				>
 					<div className="min-w-0 flex-1">

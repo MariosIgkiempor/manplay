@@ -12,6 +12,7 @@ import { setTagIcon, type TagIcon } from "#/lib/api.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
 import { useRefreshItems } from "#/lib/queries.ts";
 import { EMOJI_CHOICES, parseEmoji } from "#/lib/tag-icons.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -99,6 +100,7 @@ export function TagIconButton({
 	return (
 		<Popover open={open} onOpenChange={onOpenChange}>
 			<PopoverTrigger
+				{...tourTarget("tag-icon")}
 				data-hint={current ? "Change icon" : "Add an icon, shown in place of the name"}
 				{...trigger}
 			>
@@ -141,6 +143,7 @@ function TagIconChoices({ tag, onSaved }: { tag: IconTag; onSaved: () => void })
 						aria-pressed={current?.emoji === emoji}
 						className={CELL}
 						onClick={() => choose({ kind: "emoji", emoji })}
+						{...tourTarget("tag-emoji")}
 					>
 						{emoji}
 					</button>

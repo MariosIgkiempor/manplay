@@ -13,9 +13,11 @@ export const CHAPTER_IDS = [
 	"import",
 	"cleanUp",
 	"organise",
+	"group",
 	"quickTag",
 	"analyse",
 	"grid",
+	"perform",
 	"backUp",
 	"share",
 	"export",
@@ -48,6 +50,11 @@ export const CHAPTERS: readonly Chapter[] = [
 		purpose: "Tags, playlists, and rules that fill themselves.",
 	},
 	{
+		id: "group",
+		title: "Tidy the sidebar",
+		purpose: "Tags and smart playlists you can find at a glance.",
+	},
+	{
 		id: "quickTag",
 		title: "Tag fast",
 		purpose: "Songs without tags found, painted with a tag, and tagged by ear with one key.",
@@ -58,6 +65,11 @@ export const CHAPTERS: readonly Chapter[] = [
 		purpose: "BPM, key, beat grid and waveform, on this computer.",
 	},
 	{ id: "grid", title: "Fix the grid", purpose: "Beat 1 on the kick, cues on the drop." },
+	{
+		id: "perform",
+		title: "Mix it",
+		purpose: "Two decks and a mixer on screen, with or without a DDJ-400.",
+	},
 	{ id: "backUp", title: "Back it up", purpose: "Your own server or R2. It copies on its own." },
 	{
 		id: "share",
@@ -90,11 +102,15 @@ export interface LibraryFacts {
 	duplicateCopies: ItemCount;
 	tags: ItemCount;
 	tagsWithSongs: ItemCount;
+	/** Tags with an emoji of their own. */
+	tagsWithIcon: ItemCount;
 	playlists: ItemCount;
 	playlistsWithSongs: ItemCount;
 	smartPlaylists: ItemCount;
 	/** Smart playlists with at least one rule: a new one starts empty. */
 	smartPlaylistsWithRules: ItemCount;
+	/** Smart playlists named after one of the library's name templates. */
+	smartPlaylistsFromTemplate: ItemCount;
 	finishedSyncRuns: RunCount;
 	/** Whether this device is in a Remote Library kept on a server or in a bucket. */
 	inRemoteLibrary: boolean;
@@ -150,7 +166,7 @@ const storedProgressSchema = z.object({
 	seen: chapterListSchema,
 });
 
-const STORAGE_KEY = "manplay.tutorial";
+export const TUTORIAL_PROGRESS_KEY = "manplay.tutorial";
 
 /** `raw` as stored progress; anything unreadable counts as nothing stored. */
 export function parseTutorialProgress(raw: string | null): TutorialProgress {
@@ -174,7 +190,7 @@ const listeners = new Set<() => void>();
 function read(): TutorialProgress {
 	if (cache === null) {
 		try {
-			cache = parseTutorialProgress(localStorage.getItem(STORAGE_KEY));
+			cache = parseTutorialProgress(localStorage.getItem(TUTORIAL_PROGRESS_KEY));
 		} catch {
 			cache = NO_PROGRESS;
 		}
@@ -185,7 +201,7 @@ function read(): TutorialProgress {
 function save(progress: TutorialProgress) {
 	cache = progress;
 	try {
-		localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+		localStorage.setItem(TUTORIAL_PROGRESS_KEY, JSON.stringify(progress));
 	} catch {
 		// Progress is a convenience: it still holds until the app is next opened.
 	}

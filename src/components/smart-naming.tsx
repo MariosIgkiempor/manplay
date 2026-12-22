@@ -14,6 +14,7 @@ import { askPageEdit } from "#/lib/page-edit.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { GENERATED, nameParts, nameText, namingIcons } from "#/lib/smart-name.ts";
 import { sameRules } from "#/lib/smart-rules.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useNameTemplates, useSetNaming } from "#/lib/use-smart.ts";
 import { cn } from "#/lib/utils.ts";
@@ -174,7 +175,9 @@ export function SmartNaming({
 				setEditing(false);
 			}}
 		>
-			<PopoverTrigger render={<button type="button" {...trigger} />}>{children}</PopoverTrigger>
+			<PopoverTrigger render={<button type="button" {...trigger} {...tourTarget("smart-name")} />}>
+				{children}
+			</PopoverTrigger>
 			<GrowPopup
 				overlap={40}
 				align="start"
@@ -237,6 +240,7 @@ function NamingChoice({
 			role="radio"
 			aria-checked={checked}
 			onClick={onPick}
+			{...(choice.naming.kind === "template" ? tourTarget("name-template") : {})}
 			className={cn(
 				"flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left outline-none transition-colors hover:bg-muted focus-visible:bg-muted",
 				checked && "bg-primary/10",

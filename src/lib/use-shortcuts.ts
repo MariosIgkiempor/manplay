@@ -17,11 +17,11 @@ import {
 import { isWaveformShown } from "#/lib/use-waveform-shown.ts";
 
 /** Kept on this computer only: keys suit the keyboard in front of you, not the library. */
-const KEY = "manplay.shortcuts";
+export const SHORTCUTS_KEY = "manplay.shortcuts";
 
 function load(): Overrides {
 	try {
-		return parseOverrides(localStorage.getItem(KEY));
+		return parseOverrides(localStorage.getItem(SHORTCUTS_KEY));
 	} catch {
 		return {};
 	}
@@ -51,9 +51,9 @@ export function setOverrides(next: Overrides) {
 	bindings = resolveBindings(next);
 	try {
 		if (Object.keys(next).length === 0) {
-			localStorage.removeItem(KEY);
+			localStorage.removeItem(SHORTCUTS_KEY);
 		} else {
-			localStorage.setItem(KEY, JSON.stringify(next));
+			localStorage.setItem(SHORTCUTS_KEY, JSON.stringify(next));
 		}
 	} catch {
 		// Not remembered; the keys still apply until the app closes.

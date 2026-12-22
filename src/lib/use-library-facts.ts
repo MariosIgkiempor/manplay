@@ -1,4 +1,4 @@
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { notifyManager, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { listPlaylists, usbExportSelection } from "#/lib/api.ts";
 import { extraCopies } from "#/lib/duplicates.ts";
@@ -23,7 +23,11 @@ function useSongsWithCues(): number {
 	const count = () =>
 		cache.findAll({ queryKey: CUES_KEY_PREFIX }).filter((query) => cuesHaveHotCue(query.state.data))
 			.length;
-	return useSyncExternalStore((notify) => cache.subscribe(notify), count);
+	return useSyncExternalStore(
+		// Batched, as the cache also tells of a query added while another component is rendering.
+		(notify) => cache.subscribe(notifyManager.batchCalls(notify)),
+		count,
+	);
 }
 
 /** How many plugged-in drives something was exported to; `undefined` until that is known. */
@@ -81,10 +85,13 @@ export function useLibraryFacts(): LibraryFacts | null {
 		duplicateCopies: extraCopies(duplicates.data),
 		tags: tags.data.length,
 		tagsWithSongs: tags.data.filter((tag) => tag.trackCount > 0).length,
+		tagsWithIcon: tags.data.filter((tag) => tag.icon !== null).length,
 		playlists: playlists.data.length,
 		playlistsWithSongs: playlists.data.filter((playlist) => playlist.trackCount > 0).length,
 		smartPlaylists: smart.data.length,
 		smartPlaylistsWithRules: smart.data.filter((playlist) => hasRules(playlist.rules)).length,
+		smartPlaylistsFromTemplate: smart.data.filter(({ naming }) => naming.kind === "template")
+			.length,
 		finishedSyncRuns: syncRuns.data.filter((run) => run.failed === 0).length,
 		inRemoteLibrary: home.data.kind === "target",
 		usbDrives: drives.length,

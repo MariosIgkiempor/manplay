@@ -578,6 +578,7 @@ function TransportKeys({ deck, state, send }: DeckParts) {
 				on={state.playing}
 				disabled={off}
 				onPress={() => send({ kind: "play", deck })}
+				tour={`deck-${deck}-play`}
 				className="w-11"
 			>
 				{state.playing ? <Pause /> : <Play />}
@@ -598,6 +599,7 @@ function SyncKeys({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 				on={state.sync}
 				disabled={off}
 				onPress={() => send({ kind: "sync", deck })}
+				tour={deck === "two" ? "deck-two-sync" : undefined}
 			>
 				Sync
 			</DeckKey>

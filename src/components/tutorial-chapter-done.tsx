@@ -13,7 +13,13 @@ import { cn } from "#/lib/utils.ts";
  * words rising in under it, the row of chapters with this one's dot filling, and the way on to
  * the next chapter or back to the index.
  */
-export function ChapterDone({ chapter, carryOn }: { chapter: ChapterId; carryOn: () => void }) {
+export function ChapterDone({
+	chapter,
+	carryOn,
+}: {
+	chapter: ChapterId;
+	carryOn: () => Promise<void>;
+}) {
 	const progress = useTutorialProgress();
 	const refs = useCelebrationParts();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: plays once, as the card opens
@@ -62,7 +68,7 @@ export function ChapterDone({ chapter, carryOn }: { chapter: ChapterId; carryOn:
 					Back to the index
 				</Button>
 				{next !== undefined && (
-					<Button size="sm" onClick={carryOn}>
+					<Button size="sm" onClick={() => void carryOn()}>
 						Next: {next.title}
 					</Button>
 				)}

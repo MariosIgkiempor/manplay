@@ -7,8 +7,9 @@
 
 import { spawn } from "node:child_process";
 import { mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer as createHttpServer } from "node:http";
+import { createServer as createHttpServer, request as httpRequest } from "node:http";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { json as readJson } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -87,6 +88,11 @@ const USAGE = `manplay harness: the app in a headless browser, on a fake backend
   bun run harness swipe <selector | x,y> <dx> <dy> [--steps 8] [--ms 240]
                                               a finger dragged from the middle of it, or a point
   bun run harness tour [folder]               a screenshot of every kind of page
+  bun run harness walk-tutorial [chapter] [--shots]
+                                              does the tutorial's steps with a pointer and keys: every
+                                              chapter in a row and then each on its own, or one on its
+                                              own; fails at the first step that stalls. --shots saves
+                                              each step in shots/tutorial/
   bun run harness wait <selector | milliseconds>
   bun run harness eval <javascript>           runs in the page, prints the result as JSON
   bun run harness errors                      console errors and commands the fake backend lacks
@@ -133,7 +139,11 @@ async function consoleText(message) {
 	const [format, ...rest] = values;
 	// Only a printf-style message needs putting together; the browser's own text does for the rest.
 	if (typeof format !== "string" || !format.includes("%")) {
-		return message.text();
+		const { url } = message.location();
+		// "Failed to load resource" never says which.
+		return message.text().startsWith("Failed to load")
+			? `${message.text()}: ${url}`
+			: message.text();
 	}
 	const shown = rest.map((value) => (typeof value === "string" ? value : JSON.stringify(value)));
 	const filled = format.replaceAll(/%[sdoO]/g, () => shown.shift() ?? "");
@@ -144,7 +154,9 @@ async function consoleText(message) {
 function collectProblems(page) {
 	const problems = [];
 	page.on("console", (message) => {
-		if (message.type() === "error") {
+		// The fake backend's own way of saying a song has no cover (`install.ts`).
+		const noCover = message.location().url.startsWith("harness-no-art:");
+		if (message.type() === "error" && !noCover) {
 			void consoleText(message).then((text) => problems.push(`console: ${text}`));
 		}
 	});
@@ -253,6 +265,37 @@ async function startPoint(find, from) {
 	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+/** The tutorial's walk and the script it walks, read afresh so both are as they are on disk now. */
+async function loadWalk() {
+	const { runnerImport } = await import("vite");
+	const { module } = await runnerImport("/src/harness/tutorial-walk.ts", {
+		root: ROOT,
+		configFile: false,
+		logLevel: "error",
+		resolve: { tsconfigPaths: true },
+	});
+	const gaps = module.walkGaps();
+	if (gaps.length > 0) {
+		throw new Error(gaps.join("\n"));
+	}
+	return module;
+}
+
+/** Walks `chapter` on its own; without one, every chapter in a row and then each on its own. */
+async function walkTutorial(page, baseUrl, chapter, shots) {
+	const walk = await loadWalk();
+	const onStep = async (step, part) => {
+		if (shots) {
+			const path = join(SHOTS_DIR, "tutorial", part, `${step.id}.png`);
+			mkdirSync(dirname(path), { recursive: true });
+			await page.screenshot({ path, animations: "disabled" });
+		}
+	};
+	return chapter === undefined
+		? await walk.walkEverything(page, baseUrl, onStep)
+		: await walk.walkAlone(page, baseUrl, chapter, onStep);
+}
+
 function actions(page, baseUrl, platform) {
 	const phone = platform === "iphone";
 	const find = (selector) => page.locator(selector).first();
@@ -326,6 +369,8 @@ function actions(page, baseUrl, platform) {
 			}
 			return lines.join("\n");
 		},
+		"walk-tutorial": ([chapter], flags) =>
+			walkTutorial(page, baseUrl, chapter, flags.shots === true),
 		wait: async ([target]) => {
 			await (/^\d+$/.test(target) ? sleep(Number(target)) : find(target).waitFor());
 			return `waited for ${target}`;
@@ -491,6 +536,20 @@ async function start(flags) {
 	process.exitCode = 1;
 }
 
+/**
+ * The daemon's answer, however long it takes: `fetch` gives up after five minutes, and walking the
+ * whole tutorial with `--motion` takes longer.
+ */
+function post(url, body) {
+	return new Promise((resolveAnswer, reject) => {
+		httpRequest(url, { method: "POST" }, (response) => {
+			readJson(response).then(resolveAnswer, reject);
+		})
+			.on("error", reject)
+			.end(JSON.stringify(body));
+	});
+}
+
 async function send(command, args, flags) {
 	const state = runningState();
 	if (!state) {
@@ -498,14 +557,10 @@ async function send(command, args, flags) {
 		process.exitCode = 1;
 		return;
 	}
-	const response = await fetch(
+	const { ok, output, problems } = await post(
 		`http://127.0.0.1:${state.controlPort}/${command === "stop" ? "stop" : ""}`,
-		{
-			method: "POST",
-			body: JSON.stringify({ command, args, flags }),
-		},
+		{ command, args, flags },
 	);
-	const { ok, output, problems } = await response.json();
 	if (output) {
 		print(output);
 	}
@@ -540,6 +595,7 @@ function main() {
 			double: { type: "boolean" },
 			steps: { type: "string" },
 			ms: { type: "string" },
+			shots: { type: "boolean" },
 		},
 	});
 	const [command, ...args] = positionals.map((arg) => arg.trimStart());

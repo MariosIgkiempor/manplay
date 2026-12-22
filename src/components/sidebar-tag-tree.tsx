@@ -34,6 +34,7 @@ import {
 } from "#/lib/sidebar-hold.ts";
 import { tagHierarchy } from "#/lib/tag-display.ts";
 import { buildTagTree, parseTagLeaf, type TagNode } from "#/lib/tag-tree.ts";
+import { yourTagId } from "#/lib/tutorial-script.ts";
 import { useNewItemScope } from "#/lib/use-item-sharing.tsx";
 import { useTagIcons } from "#/lib/use-library-tags.ts";
 import { unfoldOnRest } from "#/lib/use-ordered-list.ts";
@@ -99,6 +100,7 @@ export function SidebarTagTree() {
 	const icons = useTagIcons();
 	const hiddenTags = useMemo(() => (tags.data ?? []).filter((t) => t.hidden), [tags.data]);
 	const tree = useMemo(() => buildTagTree((tags.data ?? []).filter((t) => !t.hidden)), [tags.data]);
+	const yours = yourTagId(tags.data ?? []);
 	const [open, setOpen] = useState(loadOpen);
 	const matchRoute = useRowMatch();
 	const performed = usePerformedList();
@@ -185,7 +187,7 @@ export function SidebarTagTree() {
 							dropItem={(payload, side, row) => drops.dropTag(payload, n, siblingKeys, side, row)}
 							rest={drops.restOn(n)}
 							onSongsError={setSongsError}
-							tour="tag-row"
+							tour={n.id === yours ? "tag-row" : undefined}
 						>
 							{renaming === key ? (
 								<div

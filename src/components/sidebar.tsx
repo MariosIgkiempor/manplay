@@ -46,6 +46,7 @@ import { reducedMotion, tripMotion } from "#/lib/motion.ts";
 import { SIDEBAR_TOGGLE_SLOT } from "#/lib/page-layout.ts";
 import { useDevice } from "#/lib/queries.ts";
 import { type OrderList, SIDEBAR_GROUPS, type SidebarGroup } from "#/lib/sidebar-order.ts";
+import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 import { useUpdateCheck } from "#/lib/updater.ts";
 import { useOrderedList } from "#/lib/use-ordered-list.ts";
 import { usePaneWidth, useStoredFlag } from "#/lib/use-pane-width.ts";
@@ -176,6 +177,7 @@ function ModeSwitch() {
 				icon={<AudioLines />}
 				lit={performing}
 				page={performing}
+				tour="mode-perform"
 			/>
 		</nav>
 	);
@@ -188,18 +190,21 @@ function ModeSide({
 	icon,
 	lit,
 	page,
+	tour,
 }: {
 	to: "/" | "/perform";
 	label: string;
 	icon: ReactNode;
 	lit: boolean;
 	page: boolean;
+	tour?: TourTarget;
 }) {
 	return (
 		<Link
 			to={to}
 			{...pageRow(label)}
 			aria-current={lit ? "true" : undefined}
+			{...(tour === undefined ? {} : tourTarget(tour))}
 			className={cn(pillSide(lit), "flex-1 justify-center", page && CURRENT_ROW)}
 		>
 			{icon}

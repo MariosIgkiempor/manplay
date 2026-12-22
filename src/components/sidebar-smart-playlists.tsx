@@ -27,7 +27,13 @@ import {
 } from "#/components/sidebar-smart-folder.tsx";
 import { SmartName } from "#/components/smart-naming.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
-import type { SmartComputedNode, SmartFolderKind, SmartListNode, SmartNode } from "#/lib/api.ts";
+import type {
+	SmartComputedNode,
+	SmartFolderKind,
+	SmartListing,
+	SmartListNode,
+	SmartNode,
+} from "#/lib/api.ts";
 import { DROP_HOLD } from "#/lib/drag-drop.ts";
 import { LIST_GROUP, LIST_WHOLE, LIST_WHOLE_ATTRIBUTE } from "#/lib/list-motion.ts";
 import { setSmartFoldOpen, useOpenSmartFolds } from "#/lib/open-smart-folds.ts";
@@ -58,6 +64,10 @@ const withContents = (row: HTMLElement) =>
 /** A row whose name as drawn says less than the whole of it: only some of its tags, or their icons. */
 const saidInFull = (name: string) => ({ "aria-label": name, "data-hint": name });
 
+/** Whether the name is made of several tags, so that a template can put them in another order. */
+const namedAfterSeveralTags = ({ nameParts }: SmartListing) =>
+	nameParts.filter((part) => "tag" in part).length > 1;
+
 /** What starts something new in the section, in reach while the heading is pointed at. */
 function NewButtons({
 	onFolder,
@@ -73,7 +83,7 @@ function NewButtons({
 		<span
 			className={cn(
 				HOVER_END,
-				"flex items-center focus-within:opacity-100 pointer-coarse:opacity-100",
+				"flex items-center focus-within:opacity-100 has-data-tour-lit:opacity-100 pointer-coarse:opacity-100",
 				grouping && "opacity-100",
 			)}
 		>
@@ -165,6 +175,7 @@ export function SidebarSmartPlaylists() {
 					carried={drag.carried}
 					songs={{ kind: "smart", name: p.name }}
 					item={{ type: "smart", key: `smart:${p.id}`, label: p.name }}
+					tour={namedAfterSeveralTags(p) ? "smart-row" : undefined}
 					aimItem={drag.aim}
 					dropItem={drag.drop}
 				>

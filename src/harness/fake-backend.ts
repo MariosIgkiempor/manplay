@@ -55,7 +55,7 @@ import {
 import type { Cue, CueEdit } from "#/lib/cues.ts";
 import { filterByRules, matchRules } from "#/lib/filter-rules.ts";
 import { tagIconSchema } from "#/lib/item-labels.ts";
-import { nameParts, nameText, namingIcons } from "#/lib/smart-name.ts";
+import { GENERATED, nameParts, nameText, namingIcons } from "#/lib/smart-name.ts";
 import { TAG_SEP, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { CHAPTER_IDS, type ChapterId } from "#/lib/tutorial.ts";
 import {
@@ -76,6 +76,7 @@ import {
 	buildTracks,
 	DAY,
 	type FakePlaylist,
+	fakeSmart,
 	LIBRARY_ROOT,
 	NOW,
 } from "./fake-library.ts";
@@ -156,6 +157,13 @@ import {
 	usbExportOf,
 	usedStick,
 } from "./fake-usb.ts";
+import {
+	type Given,
+	NOTHING_GIVEN,
+	type SortedLibrary,
+	sorted,
+	tidied,
+} from "./tutorial-sorted.ts";
 
 /**
  * The backend the harness runs the app against: every Tauri command answered from memory.
@@ -301,6 +309,8 @@ interface State {
 	trashed: Set<string>;
 	/** The tutorial's library: imports and analysis change it, instead of being made up. */
 	tutorial: boolean;
+	/** What the tutorial's library holds that no step made. */
+	given: Given;
 	/** Songs waiting in Downloads to be imported, in the tutorial. */
 	pending: Track[];
 	/** What analysis finds for each song, by id, in the tutorial. */
@@ -489,6 +499,7 @@ function afterRestore(
 const outsideTutorial = (tracks: readonly Track[]) =>
 	({
 		tutorial: false,
+		given: NOTHING_GIVEN,
 		pending: [],
 		found: new Map(),
 		cleanTags: new Map(),
@@ -570,7 +581,6 @@ function organisedLibrary(song: Track | undefined): Pick<State, "tags" | "playli
 	const tag = buildTags([{ ...song, tags: [TUTORIAL_TAG_NAME] }]).find(
 		(candidate) => candidate.name === TUTORIAL_TAG_NAME,
 	);
-	const [smart] = buildSmartPlaylists();
 	return {
 		tags: tag === undefined ? [] : [{ ...tag, id: 1, icon: null, scope: "shared" }],
 		playlists: [
@@ -588,20 +598,25 @@ function organisedLibrary(song: Track | undefined): Pick<State, "tags" | "playli
 				trackIds: [song.id],
 			},
 		],
-		smart:
-			smart === undefined
-				? []
-				: [
-						{
-							...smart,
-							name: TUTORIAL_TAG_NAME,
-							rules: {
-								match: "all",
-								rows: [{ kind: "tags", match: "all", tags: [TUTORIAL_TAG_NAME], tagOnly: [] }],
-							},
-						},
-					],
+		smart: [
+			fakeSmart({
+				id: 1,
+				name: "",
+				rules: {
+					match: "all",
+					rows: [{ kind: "tags", match: "all", tags: [TUTORIAL_TAG_NAME], tagOnly: [] }],
+				},
+				scope: "shared",
+				naming: GENERATED,
+			}),
+		],
 	};
+}
+
+/** `library` with what the Tidy the sidebar chapter starts with, and once it is done, with what it leaves. */
+function tidiedLibrary(start: ChapterId, library: SortedLibrary): SortedLibrary {
+	const past = CHAPTER_IDS.indexOf(start) - CHAPTER_IDS.indexOf("group");
+	return past < 0 ? library : past === 0 ? sorted(library) : tidied(library);
 }
 
 /** What the Fix the grid chapter leaves: `song`'s beat 1 on the downbeat and a cue on pad A. */
@@ -678,6 +693,9 @@ function tutorialState(
 	| "tags"
 	| "playlists"
 	| "smart"
+	| "smartFolders"
+	| "nameTemplates"
+	| "given"
 	| "grids"
 	| "cues"
 	| "destinations"
@@ -711,6 +729,7 @@ function tutorialState(
 		finished("backUp") ? { ...track, syncedCount: finished("share") ? 2 : 1 } : track;
 	const backUp = backedUpLibrary(finished("backUp"), arrived);
 	const shared = sharedLibrary(finished("share"));
+	const made = organisedLibrary(finished("organise") ? untidy : undefined);
 	const organised = (track: Track): Track =>
 		finished("organise") && track.id === untidy?.id
 			? { ...track, tags: [TUTORIAL_TAG_NAME] }
@@ -718,10 +737,17 @@ function tutorialState(
 	return {
 		tutorial: true,
 		root: finished("home") ? LIBRARY_ROOT : null,
-		tracks: finished("import")
-			? downloads.map(analysed).map(gridFixed).map(organised).map(backedUp)
-			: [],
-		...organisedLibrary(finished("organise") ? untidy : undefined),
+		playlists: made.playlists,
+		...tidiedLibrary(start, {
+			tracks: finished("import")
+				? downloads.map(analysed).map(gridFixed).map(organised).map(backedUp)
+				: [],
+			tags: made.tags,
+			smart: made.smart,
+			nameTemplates: [],
+			given: NOTHING_GIVEN,
+		}),
+		smartFolders: NO_FOLDERS(),
 		pending: finished("import") ? [] : downloads.map(unsorted),
 		found: new Map(downloads.map((track) => [track.id, { bpm: track.bpm, key: track.key }])),
 		cleanTags,
@@ -878,7 +904,7 @@ function migrateValues(state: State, field: string, from: readonly string[], to:
 
 function recountTags(state: State): void {
 	for (const tag of state.tags) {
-		tag.trackCount = state.tracks.filter((track) => track.tags.includes(tag.name)).length;
+		tag.trackCount = state.tracks.filter((track) => trackHasTag(track, tag.name)).length;
 	}
 }
 
@@ -1147,8 +1173,10 @@ function libraryCommands(state: State): Record<string, Command> {
 		},
 		list_carry_candidates: () => [],
 		carry_over: () => ({ tags: 0, playlists: 0, edits: 0 }),
-		scan_library: (args) => {
-			state.root = text(args.get("root")) || LIBRARY_ROOT;
+		scan_library: () => {
+			// Whichever folder is picked, the made-up songs' paths are in this one, so Files, deleting
+			// and syncing find them there.
+			state.root = LIBRARY_ROOT;
 			return state.tracks.length;
 		},
 		rescan_library: () => (state.root === null ? null : state.tracks.length),
@@ -1967,6 +1995,10 @@ function editsOf(state: State): EditHistoryEntry[] {
 	if (!state.tutorial) {
 		return buildEditHistory(state.tracks);
 	}
+	// Edits are kept only in a shared library, as `libsync::write::active` has it.
+	if (state.home.kind === "none") {
+		return [];
+	}
 	const tagsBeforeFix = new Map<number, Pick<Track, "title" | "artist" | "album">>();
 	for (const id of state.cleanTags.keys()) {
 		const track = state.tracks.find((candidate) => candidate.id === id);
@@ -1977,9 +2009,9 @@ function editsOf(state: State): EditHistoryEntry[] {
 	}
 	return buildTutorialEditHistory({
 		tracks: state.tracks,
-		tags: state.tags,
+		tags: state.tags.filter(({ id }) => !state.given.tags.has(id)),
 		playlists: state.playlists,
-		smart: state.smart,
+		smart: state.smart.filter(({ id }) => id !== state.given.smart),
 		tagsBeforeFix,
 		firstBeats: new Map([...state.grids].map(([id, grid]) => [id, grid.firstBeat])),
 	});
@@ -2987,6 +3019,16 @@ function playSet(perform: PerformSimulator, state: State): boolean {
 	return true;
 }
 
+/** Brings the tutorial's library to where a chapter starts, when no step takes it there. */
+const tutorialCommands = (state: State): Record<string, Command> => ({
+	tutorial_start_chapter: (args) => {
+		if (state.tutorial && args.get("chapter") === "group") {
+			Object.assign(state, sorted(state));
+			recountTags(state);
+		}
+	},
+});
+
 /** The fake backend for `scenario`; the tutorial's starts at `tutorialStart`'s chapter. */
 export function createFakeBackend(
 	scenario: Scenario,
@@ -3009,6 +3051,7 @@ export function createFakeBackend(
 		...pickerCommands(state),
 		...pluginCommands(),
 		...performCommands(state, perform),
+		...tutorialCommands(state),
 	};
 	return {
 		perform,

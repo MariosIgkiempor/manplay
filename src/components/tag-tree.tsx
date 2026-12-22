@@ -6,6 +6,7 @@ import { popMotion } from "#/lib/motion.ts";
 import type { Option, OptionCursor } from "#/lib/option-cursor.ts";
 import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
 import type { TagLevel, TagOption } from "#/lib/tag-options.ts";
+import type { TagNode } from "#/lib/tag-tree.ts";
 import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 import { useTagIcons } from "#/lib/use-library-tags.ts";
 import { cn } from "#/lib/utils.ts";
@@ -236,7 +237,8 @@ export function TagTree<Item extends TagOption>({
 	/** Whether a tag is ticked, by its name. */
 	isOn?: (name: string) => boolean;
 	trailing?: (tag: TagLevel) => ReactNode;
-	tour?: TourTarget;
+	/** The tutorial's name for a tag's row, on the tags it can point at. */
+	tour?: (tag: TagNode) => TourTarget | undefined;
 	className?: string;
 	children: ReactNode;
 }) {
@@ -250,7 +252,7 @@ export function TagTree<Item extends TagOption>({
 					option={option}
 					on={option.kind === "level" && isOn?.(option.node.name)}
 					trailing={trailing}
-					tour={tour}
+					tour={option.kind === "level" ? tour?.(option.node) : undefined}
 				/>
 			))}
 			{cursor.options.length === 0 && (

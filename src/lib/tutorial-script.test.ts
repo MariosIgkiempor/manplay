@@ -7,6 +7,7 @@ import {
 	nextBuiltChapter,
 	TOUR_STEPS,
 	type TourStep,
+	yourTagId,
 } from "#/lib/tutorial-script.ts";
 
 const madeUpStep = (id: string, chapter: TourStep["chapter"]): TourStep => ({
@@ -66,5 +67,14 @@ describe("chapter helpers", () => {
 		["export", null],
 	])("after %s comes %s", (chapter, next) => {
 		expect(nextBuiltChapter(chapter, SCRIPT)).toBe(next);
+	});
+});
+
+describe("yourTagId", () => {
+	it.each<[string, number[], number | null]>([
+		["the tag made first, wherever it is listed", [3, 1, 2], 1],
+		["none without tags", [], null],
+	])("%s", (_, ids, expected) => {
+		expect(yourTagId(ids.map((id) => ({ id })))).toBe(expected);
 	});
 });

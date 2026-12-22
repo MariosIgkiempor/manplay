@@ -11,6 +11,7 @@ import {
 } from "#/lib/item-labels.ts";
 import { listNames } from "#/lib/names.ts";
 import type { ThemeChoice } from "#/lib/theme.ts";
+import type { ChapterId } from "#/lib/tutorial.ts";
 
 const int = z.number().int();
 
@@ -4375,4 +4376,12 @@ export function onPerformBrowse(handler: (browse: Browse) => void): Promise<() =
 			handler(parsed.data);
 		}
 	});
+}
+
+/**
+ * Tells the tutorial's made-up library that `chapter` starts, which may bring it further than the
+ * steps do. Only the sandbox's backend has this command.
+ */
+export async function startTutorialChapter(chapter: ChapterId): Promise<void> {
+	await invoke("tutorial_start_chapter", { chapter });
 }

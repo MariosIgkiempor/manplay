@@ -27,6 +27,7 @@ import {
 	tagOnKey,
 } from "#/lib/tag-keys.ts";
 import { bestMatch, type TagLevel, tagRows } from "#/lib/tag-options.ts";
+import { yourTagId } from "#/lib/tutorial-script.ts";
 import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { getOverrides, setOverrides, useBindings, useMacLabels } from "#/lib/use-shortcuts.ts";
 import { getTagKeys, setTagKeys, useTagKeys } from "#/lib/use-tag-keys.ts";
@@ -97,6 +98,7 @@ function TagFinder({ onPick, onClose }: { onPick: (tag: Tag) => void; onClose: (
 	const tags = useTagList();
 	const keys = useTagKeys();
 	const mac = useMacLabels();
+	const yours = yourTagId(tags);
 	const [query, setQuery] = useState("");
 	const options = tagRows(tags, query, (node) => node.id !== null);
 	const cursor = useOptionCursor({
@@ -143,7 +145,11 @@ function TagFinder({ onPick, onClose }: { onPick: (tag: Tag) => void; onClose: (
 				aria-label="Find a tag to give a key"
 				className="mb-1 h-8 w-full rounded-md border bg-background px-2 text-sm outline-none focus-visible:border-ring"
 			/>
-			<TagTree cursor={cursor} trailing={chordOf} tour="tag-key-option">
+			<TagTree
+				cursor={cursor}
+				trailing={chordOf}
+				tour={({ id }) => (id === yours ? "tag-key-option" : undefined)}
+			>
 				{noTagsText(query)}
 			</TagTree>
 		</div>
