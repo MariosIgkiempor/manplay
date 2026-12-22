@@ -11,7 +11,6 @@ import {
 import {
 	type Browse,
 	listPlaylists,
-	listTags,
 	playlistTracks,
 	smartPlaylistPreview,
 	type Track,
@@ -44,6 +43,7 @@ import { useStoredOrders } from "#/lib/sidebar-order.ts";
 import { shownRows } from "#/lib/smart-rows.ts";
 import { EMPTY_RULES } from "#/lib/smart-rules.ts";
 import { trackHasTag } from "#/lib/tag-tree.ts";
+import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { useSmartPlaylists, useSmartPreview, useSmartTree } from "#/lib/use-smart.ts";
 
 const NO_TRACKS: readonly Track[] = [];
@@ -53,7 +53,7 @@ export function useBrowseLists(): readonly BrowseList[] {
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
 	const smart = useSmartPlaylists();
 	const smartTree = useSmartTree();
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
+	const tags = useLibraryTags();
 	const orders = useStoredOrders();
 	return useMemo(
 		() =>

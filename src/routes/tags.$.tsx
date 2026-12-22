@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Tag } from "lucide-react";
 import { useState } from "react";
@@ -17,12 +16,13 @@ import { TagName } from "#/components/tag-icon.tsx";
 import { TagIconPicker } from "#/components/tag-icon-picker.tsx";
 import { TagSongList } from "#/components/tag-song-list.tsx";
 import { useLeavePage } from "#/context/phone-nav.ts";
-import { listTags, type Tag as TagItem } from "#/lib/api.ts";
+import type { Tag as TagItem } from "#/lib/api.ts";
 import { exportNameOf } from "#/lib/export-name.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useSetExportName, useTagMove, useTagSongs } from "#/lib/queries.ts";
 import { useTagPageReach } from "#/lib/tag-page-reach.ts";
 import { TAG_SEP, type TagReach, tagLeaf, tagWithin } from "#/lib/tag-tree.ts";
+import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -125,7 +125,7 @@ function TagPage() {
 	const tracks = useTagSongs(name, reach);
 	// A delete or merge takes the subtags along, whatever the list shows.
 	const withSubtags = useTagSongs(name);
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
+	const tags = useLibraryTags();
 	const [ask, setAsk] = useState<Ask | null>(null);
 
 	const tagged = tracks.data;

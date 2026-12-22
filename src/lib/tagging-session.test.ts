@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Track } from "#/lib/api.ts";
 import type { Cue } from "#/lib/cues.ts";
-import { PREVIEW_SHARE, previewPoint, sessionProgress } from "#/lib/tagging-session.ts";
+import { PREVIEW_SHARE, previewPoint, sessionProgress, stripChips } from "#/lib/tagging-session.ts";
 
 const cue = (slot: number | null, start: number): Cue => ({
 	slot,
@@ -47,5 +47,22 @@ describe("sessionProgress", () => {
 	it("is null while a song outside the session plays", () => {
 		expect(sessionProgress(session, queue, 2)).toBeNull();
 		expect(sessionProgress(session, [], 0)).toBeNull();
+	});
+});
+
+describe("stripChips", () => {
+	const tags = ["Mood", "Energy", "Genre", "Vocal"].map((name) => ({ name }));
+	const keyed = new Set(["Mood", "Genre"]);
+	it.each<[string, readonly string[], readonly string[]]>([
+		["nothing on: the offered ones", [], ["Mood", "Genre"]],
+		["one on comes first", ["genre"], ["Genre*", "Mood"]],
+		[
+			"the song's keep the library's order",
+			["Vocal", "Energy"],
+			["Energy*", "Vocal*", "Mood", "Genre"],
+		],
+	])("%s", (_, own, expected) => {
+		const chips = stripChips(tags, own, (tag) => keyed.has(tag.name));
+		expect(chips.map(({ tag, on }) => `${tag.name}${on ? "*" : ""}`)).toEqual(expected);
 	});
 });

@@ -1,12 +1,13 @@
 import { Popover } from "@ui-sdk/react/popover";
-import { Check, ListPlus, Plus, Tag as TagIcon } from "lucide-react";
-import { type KeyboardEvent, useId, useState } from "react";
-import { TagName } from "#/components/tag-icon.tsx";
+import { ListPlus, Plus } from "lucide-react";
+import { type KeyboardEvent, useState } from "react";
+import { ListOption, OptionCount, OptionList, TagOptionRow } from "#/components/tag-tree.tsx";
 import { PopoverPopup } from "#/components/ui/popup.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import type { Track } from "#/lib/api.ts";
+import { type OptionKey, useOptionCursor } from "#/lib/option-cursor.ts";
 import { FLOATING_FRAME, WELL } from "#/lib/page-layout.ts";
-import { NOW_PLAYING_ATTRIBUTE, type PickRow, pickerKey, pickRows } from "#/lib/playing-picker.ts";
+import { NOW_PLAYING_ATTRIBUTE, pickRows } from "#/lib/playing-picker.ts";
 import { type Point, pointerInWindow } from "#/lib/pointer.ts";
 import { useAddToPlaylist } from "#/lib/use-add-to-playlist.ts";
 import { useShortcut } from "#/lib/use-shortcuts.ts";
@@ -28,129 +29,46 @@ function anchorFor(place: Place) {
 	};
 }
 
-const doneKey = (kind: PickRow["kind"], name: string) => `${kind}:${name.toLowerCase()}`;
-const rowKey = (row: PickRow) => `${doneKey(row.kind, row.name)}${row.isNew ? "+" : ""}`;
-
-function rowIcon(row: PickRow) {
-	if (row.isNew) {
-		return <Plus className="text-primary" />;
-	}
-	return row.kind === "playlist" ? (
-		<ListPlus className="text-muted-foreground" />
-	) : (
-		<TagIcon className="text-muted-foreground" />
-	);
-}
-
-function RowName({ row }: { row: PickRow }) {
-	if (row.isNew) {
-		return <span className="min-w-0 flex-1 truncate">{`New ${row.kind} “${row.name}”`}</span>;
-	}
-	return row.kind === "tag" ? (
-		<TagName name={row.name} section="pickers" className="flex-1" />
-	) : (
-		<span className="min-w-0 flex-1 truncate">{row.name}</span>
-	);
-}
-
-/** One playlist or tag in the list; the field keeps focus, so a press picks without moving it. */
-function PickerRow({
-	row,
-	id,
-	active,
-	onPick,
-	onHover,
-}: {
-	row: PickRow;
-	id: string;
-	active: boolean;
-	onPick: () => void;
-	onHover: () => void;
-}) {
-	return (
-		<div
-			id={id}
-			role="option"
-			aria-selected={active}
-			tabIndex={-1}
-			onMouseDown={(e) => {
-				e.preventDefault();
-				onPick();
-			}}
-			onMouseEnter={onHover}
-			className={cn(
-				"flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm [&_svg]:size-4 [&_svg]:shrink-0",
-				active && "bg-muted",
-			)}
-		>
-			{rowIcon(row)}
-			<RowName row={row} />
-			{row.checked && <Check className="text-primary" />}
-			{row.count !== null && (
-				<span className="text-muted-foreground text-xs tabular-nums">{row.count}</span>
-			)}
-		</div>
-	);
-}
-
 /** The search field and the playlists and tags it finds, for one song. */
 function PickerBody({ track, onClose }: { track: Track; onClose: () => void }) {
 	const tracks = [track];
 	const { playlists, add } = useAddToPlaylist(tracks);
-	const { tags, tag } = useTagTracks(tracks);
+	const { tags, isOn, tag } = useTagTracks(tracks);
 	const [query, setQuery] = useState("");
-	const [active, setActive] = useState(0);
 	// Picked while the picker is open, ticked at once; the picker stays open for more.
-	const [done, setDone] = useState<ReadonlySet<string>>(new Set());
-	const listId = useId();
-
-	const rows = pickRows(
-		query,
-		playlists.map((p) => ({
-			name: p.name,
-			count: p.trackCount,
-			checked: done.has(doneKey("playlist", p.name)),
-		})),
-		tags.map((t) => ({
-			name: t.name,
-			count: t.count,
-			checked: t.checked || done.has(doneKey("tag", t.name)),
-		})),
-	);
-	const at = Math.max(0, Math.min(active, rows.length - 1));
-
-	const pick = (row: PickRow | undefined) => {
-		if (!row) {
-			return;
-		}
-		if (row.kind === "playlist") {
-			add(row.name, row.isNew);
-		} else {
-			tag(row.name);
-		}
-		setDone((prev) => new Set(prev).add(doneKey(row.kind, row.name)));
-		setQuery("");
-		setActive(0);
-	};
+	const [done, setDone] = useState<ReadonlySet<OptionKey>>(new Set());
+	const { rows, start } = pickRows(query, playlists, tags);
+	const cursor = useOptionCursor({
+		options: rows,
+		start,
+		onPick: (row) => {
+			switch (row.kind) {
+				case "playlist":
+				case "newPlaylist":
+					add(row.name, row.kind === "newPlaylist");
+					break;
+				case "level":
+					tag(row.node.name);
+					break;
+				case "new":
+					tag(row.name);
+			}
+			setDone((prev) => new Set(prev).add(row.key));
+			setQuery("");
+		},
+	});
 
 	const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-		const key = pickerKey(e);
-		if (key === null) {
+		if (cursor.takeKey(e) || e.key !== "Escape") {
 			return;
 		}
+		// Escape empties the field first, then closes, as every search field does.
 		e.preventDefault();
-		if (key.kind === "step") {
-			setActive((at + key.by + rows.length) % Math.max(rows.length, 1));
-		} else if (key.kind === "pick") {
-			pick(rows[at]);
+		e.stopPropagation();
+		if (query === "") {
+			onClose();
 		} else {
-			// Escape empties the field first, then closes, as every search field does.
-			e.stopPropagation();
-			if (query === "") {
-				onClose();
-			} else {
-				setQuery("");
-			}
+			setQuery("");
 		}
 	};
 
@@ -160,41 +78,54 @@ function PickerBody({ track, onClose }: { track: Track; onClose: () => void }) {
 				Add “{track.title}” to
 			</div>
 			<input
+				{...cursor.fieldProps(true)}
 				// biome-ignore lint/a11y/noAutofocus: the picker opens from a key, to type into at once
 				autoFocus
 				value={query}
 				onChange={(e) => {
 					setQuery(e.target.value);
-					setActive(0);
+					cursor.restart();
 				}}
 				onKeyDown={onKeyDown}
 				placeholder="Search or create a playlist or tag…"
 				aria-label="Search or create a playlist or tag"
-				role="combobox"
-				aria-expanded
-				aria-controls={listId}
-				aria-activedescendant={rows[at] ? `${listId}-${at}` : undefined}
-				spellCheck={false}
-				autoComplete="off"
 				className="mb-1 h-8 w-full rounded-md border bg-background px-2 text-sm outline-none focus-visible:border-ring"
 			/>
-			<div id={listId} role="listbox" className="max-h-72 overflow-y-auto">
-				{rows.map((row, i) => (
-					<PickerRow
-						key={rowKey(row)}
-						row={row}
-						id={`${listId}-${i}`}
-						active={i === at}
-						onPick={() => pick(row)}
-						onHover={() => setActive(i)}
-					/>
-				))}
+			<OptionList cursor={cursor}>
+				{rows.map((row, index) => {
+					const at = { cursor, index, on: done.has(row.key) };
+					switch (row.kind) {
+						case "playlist":
+							return (
+								<ListOption key={row.key} {...at} end={<OptionCount count={row.count} />}>
+									<ListPlus className="text-muted-foreground" />
+									<span className="min-w-0 flex-1 truncate">{row.name}</span>
+								</ListOption>
+							);
+						case "newPlaylist":
+							return (
+								<ListOption key={row.key} {...at}>
+									<Plus className="text-primary" />
+									<span className="min-w-0 flex-1 truncate">New playlist “{row.name}”</span>
+								</ListOption>
+							);
+						default:
+							return (
+								<TagOptionRow
+									key={row.key}
+									{...at}
+									option={row}
+									on={at.on || (row.kind === "level" && isOn(row.node.name))}
+								/>
+							);
+					}
+				})}
 				{rows.length === 0 && (
 					<div className="px-2 py-1.5 text-muted-foreground text-sm">
 						Type a name to make a playlist or tag.
 					</div>
 				)}
-			</div>
+			</OptionList>
 		</div>
 	);
 }

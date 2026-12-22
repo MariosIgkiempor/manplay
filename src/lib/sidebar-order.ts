@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
-import type { Playlist } from "#/lib/api.ts";
-import type { TagNode } from "#/lib/tag-tree.ts";
+import type { Playlist, Tag } from "#/lib/api.ts";
+import { compareText } from "#/lib/compare-text.ts";
+import { buildTagTree, type TagNode } from "#/lib/tag-tree.ts";
 
 /**
  * The order the user dragged the sidebar's items into: its groups, playlists, and each tag's
@@ -88,12 +89,43 @@ export function orderPlaylists(orders: StoredOrders, playlists: readonly Playlis
 }
 
 /** `nodes`, the subtags of the tag keyed `parent` (`""`: the top level), as the sidebar shows them. */
-export function orderTagLevel(
+function orderTagLevel(
 	orders: StoredOrders,
 	nodes: readonly TagNode[],
 	parent: TagParentKey,
 ): TagNode[] {
-	return orderItems(nodes, tagOrderKey, orders[orderListId({ kind: "tags", parent })]);
+	const byName = [...nodes].sort((a, b) => compareText(a.label, b.label));
+	return orderItems(byName, tagOrderKey, orders[orderListId({ kind: "tags", parent })]);
+}
+
+/** Where each tag comes in the sidebar, by its full name lowercased. */
+export type TagPlaces = ReadonlyMap<OrderKey, number>;
+
+/**
+ * The place of every tag and of the levels above them, as the sidebar's tree shows them unfolded:
+ * a parent before what is under it.
+ */
+export function tagPlaces(tags: readonly Tag[], orders: StoredOrders): TagPlaces {
+	const places = new Map<OrderKey, number>();
+	const walk = (nodes: readonly TagNode[], parent: TagParentKey) => {
+		for (const node of orderTagLevel(orders, nodes, parent)) {
+			const key = tagOrderKey(node);
+			places.set(key, places.size);
+			walk(node.children, key);
+		}
+	};
+	walk(buildTagTree(tags), "");
+	return places;
+}
+
+/** `items` in the order of the tags they name; those naming none of the library's go last, as they came. */
+export function inTagOrder<Item>(
+	items: readonly Item[],
+	nameOf: (item: Item) => string,
+	places: TagPlaces,
+): Item[] {
+	const placeOf = (item: Item) => places.get(nameOf(item).toLowerCase()) ?? places.size;
+	return [...items].sort((a, b) => placeOf(a) - placeOf(b));
 }
 
 /**

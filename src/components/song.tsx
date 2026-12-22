@@ -19,6 +19,7 @@ import { formatBpm } from "#/lib/musical-key.ts";
 import { listNames } from "#/lib/names.ts";
 import { useDevice, useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { type SongFacts, type SongLike, songFacts } from "#/lib/song-facts.ts";
+import { useInTagOrder } from "#/lib/use-library-tags.ts";
 import { cn } from "#/lib/utils.ts";
 import { FIGURE } from "#/lib/vinyl.ts";
 
@@ -280,13 +281,13 @@ function SongLength({ className }: { className?: string }) {
 	);
 }
 
-/** The song's tags as chips. */
 /**
  * The song's tags as chips that lead somewhere: a click opens the tag's page, a right-click its
  * menu. With `onRemove`, each has a × that takes it off the song.
  */
 function SongTagLinks({ onRemove }: { onRemove?: ((tag: string) => void) | undefined }) {
-	const { tags } = useSong();
+	const inTagOrder = useInTagOrder();
+	const tags = inTagOrder(useSong().tags, (tag) => tag);
 	const navigate = useNavigate();
 	const { close } = useDetail();
 	const player = usePlayer();

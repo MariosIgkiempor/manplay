@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import {
 	AudioWaveform,
 	Ban,
@@ -39,7 +38,7 @@ import { Button } from "#/components/ui/button.tsx";
 import { DateField } from "#/components/ui/date-field.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { Select } from "#/components/ui/select.tsx";
-import { type AddedRule, listTags, type RuleRow } from "#/lib/api.ts";
+import type { AddedRule, RuleRow } from "#/lib/api.ts";
 import {
 	type DragPayload,
 	startDrag,
@@ -81,6 +80,7 @@ import {
 	type Wording,
 } from "#/lib/smart-rules.ts";
 import { hasSubtags, tagLeaf } from "#/lib/tag-tree.ts";
+import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { useTouch } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -183,7 +183,7 @@ function RowTags({
 	onChange: (row: TagsRow) => void;
 	autoFocus: boolean;
 }) {
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags }).data ?? [];
+	const tags = useLibraryTags().data ?? [];
 	return (
 		<TagPicker
 			chosen={row.tags}
@@ -195,7 +195,7 @@ function RowTags({
 					tagOnly: row.tagOnly.filter((t) => chosen.includes(t)),
 				})
 			}
-			offered={tags.filter((t) => t.trackCount > 0)}
+			offers={(tag) => tag.trackCount > 0}
 			join={row.match === "all" ? "and" : "or"}
 			chipClass={TAG_LOOK[row.match].chip}
 			listAfterPick="open"

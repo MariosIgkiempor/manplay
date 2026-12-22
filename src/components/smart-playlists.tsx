@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import {
@@ -14,7 +14,6 @@ import { SaveState } from "#/components/save-state.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import {
 	type LocalTagUse,
-	listTags,
 	type SmartListing,
 	type SmartPreview,
 	type SmartRules,
@@ -31,6 +30,7 @@ import { describeParts, hasRules, type Part, removeTag, sameRules } from "#/lib/
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useAutosave } from "#/lib/unsaved.tsx";
 import { useDebounced } from "#/lib/use-debounced.ts";
+import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { showSavedSmart, useSmartPreview } from "#/lib/use-smart.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -38,11 +38,12 @@ const SUGGESTIONS = 8;
 
 /** The library's biggest tags, one click each, while a playlist asks nothing yet. */
 function Suggestions({ onPick }: { onPick: (name: string) => void }) {
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
-	const top = [...(tags.data ?? [])]
-		.filter((t) => t.trackCount > 0)
-		.sort((a, b) => b.trackCount - a.trackCount)
-		.slice(0, SUGGESTIONS);
+	const tags = useLibraryTags();
+	const used = (tags.data ?? []).filter((t) => t.trackCount > 0);
+	const biggest = new Set(
+		[...used].sort((a, b) => b.trackCount - a.trackCount).slice(0, SUGGESTIONS),
+	);
+	const top = used.filter((t) => biggest.has(t));
 	if (top.length === 0) {
 		return null;
 	}

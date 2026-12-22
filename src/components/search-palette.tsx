@@ -16,7 +16,7 @@ import { SubtagsButton } from "#/components/subtags-toggle.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
-import { listPlaylists, listTags, type Tag } from "#/lib/api.ts";
+import { listPlaylists, type Tag } from "#/lib/api.ts";
 import { plural } from "#/lib/export-selection.ts";
 import { NEW_ROW } from "#/lib/filter-rules.ts";
 import { focusListRow } from "#/lib/keys.ts";
@@ -39,6 +39,7 @@ import { searchInputClass } from "#/lib/search-field.ts";
 import { hasRules, setTagReach, tagReachIn, type Wording } from "#/lib/smart-rules.ts";
 import { hasSubtags } from "#/lib/tag-tree.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
+import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useSaveAsSmartPlaylist } from "#/lib/use-smart.ts";
 import { cn } from "#/lib/utils.ts";
@@ -228,7 +229,7 @@ export function SearchPalette({
 }: Props) {
 	const tracks = useTracks();
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
+	const tags = useLibraryTags();
 	const wording = useWording();
 	const listId = useId();
 	const input = useRef<HTMLInputElement>(null);

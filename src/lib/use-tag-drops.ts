@@ -21,14 +21,12 @@ import {
 	movesToward,
 	type OrderKey,
 	type OrderList,
-	orderItems,
 	orderListId,
 	placeKey,
 	placeLast,
 	previewOrder,
 	saveOrder,
 	tagOrderKey,
-	useStoredOrders,
 } from "#/lib/sidebar-order.ts";
 import type { TagNode } from "#/lib/tag-tree.ts";
 
@@ -81,7 +79,7 @@ function tagAim(plan: TagMove, target: TagNode, side: DropSide): Aim {
 
 interface Options {
 	tags: readonly Tag[];
-	/** The top-level tags. */
+	/** The top-level tags, each level in the order kept for it. */
 	tree: readonly TagNode[];
 	isOpen: (key: OrderKey) => boolean;
 	/** Opens a tag's subtags, so a tag moved in among them shows. */
@@ -98,7 +96,6 @@ interface Options {
  * songs; onto the Tags heading it goes to the top level.
  */
 export function useTagDrops({ tags, tree, isOpen, openTag, rename, askMerge }: Options) {
-	const orders = useStoredOrders();
 	const draggedTag = draggedTagName(useDragPayload());
 	const carriedTag = draggedTagName(useCarried());
 	const aim = useDropAim();
@@ -107,11 +104,9 @@ export function useTagDrops({ tags, tree, isOpen, openTag, rename, askMerge }: O
 	const countOf = (name: string) =>
 		tags.find((t) => t.name.toLowerCase() === name.toLowerCase())?.trackCount ?? 0;
 
-	/** `nodes`, the subtags of `parent`, in the user's order, a dragged sibling already in its new place. */
-	const ordered = (nodes: readonly TagNode[], parent: OrderKey) => {
-		const id = orderListId(tagList(parent));
-		return previewOrder(orderItems(nodes, tagKey, orders[id]), tagKey, id, draggedTag, aim?.place);
-	};
+	/** `nodes`, the subtags of `parent`, a dragged sibling already in its new place. */
+	const ordered = (nodes: readonly TagNode[], parent: OrderKey) =>
+		previewOrder(nodes, tagKey, orderListId(tagList(parent)), draggedTag, aim?.place);
 
 	const moving = useActionState(({ from, to }: TagDrop) => rename(from, to), {
 		onDone: (_, { row }) => {

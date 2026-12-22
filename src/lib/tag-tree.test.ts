@@ -19,7 +19,7 @@ describe("tagWithin", () => {
 });
 
 describe("buildTagTree", () => {
-	it("nests by path, fills missing parents and sorts levels", () => {
+	it("nests by path, fills missing parents and keeps the order given", () => {
 		const tree = buildTagTree([
 			{
 				id: 1,
@@ -66,9 +66,9 @@ describe("buildTagTree", () => {
 				oneOf: false,
 			},
 		]);
-		expect(tree.map((n) => n.name)).toEqual(["Genre", "Mood"]);
-		expect(tree[0]?.children.map((n) => n.label)).toEqual(["Ambient", "House"]);
-		expect(tree[1]).toMatchObject({ trackCount: 0, children: [{ name: "Mood/Calm" }] });
+		expect(tree.map((n) => n.name)).toEqual(["Mood", "Genre"]);
+		expect(tree[1]?.children.map((n) => n.label)).toEqual(["House", "Ambient"]);
+		expect(tree[0]).toMatchObject({ trackCount: 0, children: [{ name: "Mood/Calm" }] });
 		expect(tagLeaf("a/b/c")).toBe("c");
 	});
 });
@@ -121,7 +121,7 @@ describe("flattenTagTree", () => {
 				oneOf: false,
 			},
 		]);
-		expect(rows.map((r) => `${r.depth}:${r.node.name}`)).toEqual(["0:a", "1:a/x", "1:a/y", "0:b"]);
+		expect(rows.map((r) => `${r.depth}:${r.node.name}`)).toEqual(["0:b", "0:a", "1:a/y", "1:a/x"]);
 	});
 });
 

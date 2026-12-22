@@ -1,11 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { FormFooter } from "#/components/form-frame.tsx";
 import { TagPicker } from "#/components/tag-picker.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
-import { listTags, smartFolderNameSchema } from "#/lib/api.ts";
-import { hasSubtags, tagLeaf, tagPaths } from "#/lib/tag-tree.ts";
+import { smartFolderNameSchema } from "#/lib/api.ts";
+import { tagLeaf } from "#/lib/tag-tree.ts";
 
 /** What a "Group by" folder is called until it is given a name. */
 const nameFor = (by: readonly string[]) =>
@@ -32,7 +31,6 @@ export function GroupByForm({
 	onSave: (next: GroupBy) => Promise<unknown>;
 	onDone: () => void;
 }) {
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags }).data ?? [];
 	const formId = useId();
 	const nameId = useId();
 	const [by, setBy] = useState(folder?.by ?? []);
@@ -40,7 +38,6 @@ export function GroupByForm({
 	const [saving, setSaving] = useState(false);
 	const [failed, setFailed] = useState<string | null>(null);
 	const name = smartFolderNameSchema.safeParse(typed.trim() === "" ? nameFor(by) : typed);
-	const paths = tagPaths(tags);
 	const problem = by.length > 0 && !name.success ? name.error.issues[0]?.message : failed;
 	const save = async () => {
 		if (!name.success) {
@@ -67,11 +64,7 @@ export function GroupByForm({
 			<TagPicker
 				chosen={by}
 				onChange={setBy}
-				// A tag with others under it first: each of those is a group.
-				offered={[
-					...paths.filter((path) => hasSubtags(tags, path)),
-					...paths.filter((path) => !hasSubtags(tags, path)),
-				].map((path) => ({ name: path }))}
+				offers={() => true}
 				join="then"
 				chipClass="bg-primary/15"
 				listAfterPick="closed"

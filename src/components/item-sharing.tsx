@@ -21,6 +21,7 @@ import {
 } from "#/lib/api.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { useDefaultScope, useSharingOn } from "#/lib/queries.ts";
+import { useInTagOrder } from "#/lib/use-library-tags.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -187,7 +188,7 @@ function TagChoices({
  */
 export function LocalTagsDialog({
 	title,
-	tags,
+	tags: unordered,
 	confirmLabel,
 	busy,
 	onCancel,
@@ -201,6 +202,8 @@ export function LocalTagsDialog({
 	onConfirm: (choices: Record<string, TagChoice>) => void;
 }) {
 	const [choices, setChoices] = useState<Record<string, TagChoice>>({});
+	const inTagOrder = useInTagOrder();
+	const tags = inTagOrder(unordered, (t) => t.tag);
 	const complete = tags.every((t) => choices[t.tag]);
 	const shared = tags.filter((t) => choices[t.tag] === "share");
 	return (

@@ -107,8 +107,8 @@ function TagChips({ tracks, onChange }: { tracks: readonly Track[]; onChange: ()
 				{[...on, ...shownOff].map((t) => (
 					<TagChip
 						key={t.name}
-						on={t.checked}
-						onClick={() => (t.checked ? untag(t.name) : tag(t.name))}
+						on={tagging.isOn(t.name)}
+						onClick={() => (tagging.isOn(t.name) ? untag(t.name) : tag(t.name))}
 					>
 						<TagName name={t.name} section="pickers" />
 					</TagChip>

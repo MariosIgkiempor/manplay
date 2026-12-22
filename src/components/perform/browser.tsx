@@ -35,6 +35,7 @@ import {
 	type SongColumn,
 } from "#/lib/perform-view.ts";
 import { fieldOf, type Sort, type SortKey } from "#/lib/track-fields.ts";
+import { useInTagOrder } from "#/lib/use-library-tags.ts";
 import { cn } from "#/lib/utils.ts";
 import { FIGURE } from "#/lib/vinyl.ts";
 
@@ -620,9 +621,10 @@ function TitleCell({ decks, landedOn, onLandedShown }: RowFacts) {
 
 /** The song's tags on one line, as the app's song lists name tags; what does not fit is cut. */
 function TagsCell({ track }: RowFacts) {
+	const inTagOrder = useInTagOrder();
 	return (
 		<span className="flex min-w-0 gap-1 overflow-hidden">
-			{track.tags.map((tag) => (
+			{inTagOrder(track.tags, (tag) => tag).map((tag) => (
 				<span
 					key={tag}
 					className="shrink-0 rounded-sm bg-foreground/[0.06] px-1 text-2xs text-muted-foreground leading-4"

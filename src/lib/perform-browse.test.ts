@@ -34,7 +34,7 @@ import {
 	switchPane,
 	tagOfKey,
 } from "#/lib/perform-browse.ts";
-import type { StoredOrders } from "#/lib/sidebar-order.ts";
+import { inTagOrder, type StoredOrders, tagPlaces } from "#/lib/sidebar-order.ts";
 import { type SmartFoldKey, shownRows } from "#/lib/smart-rows.ts";
 
 const SIZES: BrowseSizes = { lists: 6, songs: 40, page: 10 };
@@ -321,7 +321,8 @@ describe("browseLists", () => {
 			],
 		],
 	])("%s", (_name, orders, keys) => {
-		expect(browseLists(SOURCES, orders).map((list) => list.key)).toEqual(keys);
+		const tags = inTagOrder(TAGS, (each) => each.name, tagPlaces(TAGS, orders));
+		expect(browseLists({ ...SOURCES, tags }, orders).map((list) => list.key)).toEqual(keys);
 	});
 
 	it("names each tag by its last part and keeps its full name to read its songs with", () => {

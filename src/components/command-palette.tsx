@@ -39,7 +39,7 @@ import { ModalKeys } from "#/components/ui/popup.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
-import { listPlaylists, listTags, type Track, targetName } from "#/lib/api.ts";
+import { listPlaylists, type Track, targetName } from "#/lib/api.ts";
 import { groupArtists } from "#/lib/artists.ts";
 import { type PaletteItem, rankMatches } from "#/lib/command-palette.ts";
 import { useExitGhost } from "#/lib/exit-ghost.ts";
@@ -50,6 +50,7 @@ import { DIALOG_BACKDROP, DIALOG_FRAME } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { useScan, useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { targetPage } from "#/lib/target-page.ts";
+import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { isShortcut, useShortcut } from "#/lib/use-shortcuts.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
 import { cn } from "#/lib/utils.ts";
@@ -79,7 +80,7 @@ function usePaletteGroups(query: string): Group[] {
 	const tracks = useTracks().data;
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists }).data;
 	const smart = useSmartPlaylists().data;
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags }).data;
+	const tags = useLibraryTags().data;
 	const targets = useSyncTargets().data;
 	const scan = useScan();
 
