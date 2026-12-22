@@ -6,11 +6,12 @@ import type { MenuEntry } from "#/components/menu.tsx";
 import { EmptyState, Page } from "#/components/page.tsx";
 import { RoundButton } from "#/components/phone/phone-buttons.tsx";
 import { HiddenRow, PhoneListRow, PhoneListSection } from "#/components/phone/phone-list.tsx";
-import { TagIconGlyph, useTagIcons } from "#/components/tag-icon.tsx";
+import { TagIconGlyph } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { askName } from "#/lib/phone-name.ts";
 import { buildTagTree, parseTagLeaf, type TagNode } from "#/lib/tag-tree.ts";
+import { useTagIcons } from "#/lib/use-library-tags.ts";
 import { useTagMenu } from "#/lib/use-tag-menu.tsx";
 
 /** A tag's icon on a tile, or the mark every tag shares. */

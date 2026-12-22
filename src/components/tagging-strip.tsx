@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { PopoverTrigger } from "@ui-sdk/react/popover";
 import { Check, ChevronLeft, ChevronRight, Headphones, Keyboard, X } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Caps } from "#/components/key-recorder.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { TagKeyCard, useTagList } from "#/components/tag-key-settings.tsx";
@@ -9,12 +9,14 @@ import { Button } from "#/components/ui/button.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import { type Tag, type Track, trackCues } from "#/lib/api.ts";
 import { nextIndex } from "#/lib/audio-engine.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { cuesKey, useTracks } from "#/lib/queries.ts";
 import { chordLabel, chordParts } from "#/lib/shortcuts.ts";
 import {
 	previewPoint,
 	sessionProgress,
 	stopTagging,
+	stripChips,
 	type TaggingSession,
 	useTaggingSession,
 } from "#/lib/tagging-session.ts";
@@ -64,33 +66,16 @@ function useSessionStart(session: TaggingSession, next: Track | undefined) {
 	}, [nextId, queryClient]);
 }
 
-/**
- * `tags` with the most used first, each in the place it had when the session first showed it: its
- * count changes as it is tapped, and a chip that moved would put the next tap on another tag.
- */
-function useSettledOrder(tags: readonly Tag[]): Tag[] {
-	const seats = useRef(new Map<Tag["id"], number>());
-	const unseated = tags.filter((tag) => !seats.current.has(tag.id));
-	for (const tag of unseated.sort((a, b) => b.trackCount - a.trackCount)) {
-		seats.current.set(tag.id, seats.current.size);
-	}
-	const seatOf = (tag: Tag) => seats.current.get(tag.id) ?? 0;
-	return [...tags].sort((a, b) => seatOf(a) - seatOf(b));
-}
-
 /** A tag as a chip: lit while the song has it, pressed to turn it on or off; its key beside it. */
 function TagChip({
 	tag,
 	on,
 	chord,
-	still,
 	onToggle,
 }: {
 	tag: Tag;
 	on: boolean;
 	chord: string | null;
-	/** Stays as wide when lit, as the chips after it would move from under the finger. */
-	still: boolean;
 	onToggle: () => void;
 }) {
 	return (
@@ -118,13 +103,17 @@ function TagChip({
 				</kbd>
 			)}
 			<TagName name={tag.name} section="tagging" />
-			{on && chord === null && !still && <X className="size-3" />}
+			{on && chord === null && <X className="size-3" />}
 			{on && chord !== null && <Check className="size-3 text-primary" />}
 		</button>
 	);
 }
 
-/** The strip's chips: the tags with keys, then the song's other tags, then giving a tag a key. */
+/**
+ * The strip's chips: the song's tags, then the others to put on it (the tags with keys; with a
+ * finger, which has no keys, every tag), then giving a tag a key. A chip slides to the front as its
+ * tag goes on the song, and the strip scrolls back there to show it.
+ */
 function Chips({ track }: { track: Track }) {
 	const tags = useTagList();
 	const keys = useTagKeys();
@@ -132,40 +121,42 @@ function Chips({ track }: { track: Track }) {
 	const toggle = useToggleTag();
 	const [adding, setAdding] = useState(false);
 	const touch = useTouch();
-	const keyed = tags
-		.flatMap((tag) => {
-			const chord = keys.get(tag.id);
-			return chord ? [{ tag, chord }] : [];
-		})
-		.sort((a, b) => a.chord.localeCompare(b.chord));
-	const keyedIds = new Set(keyed.map((k) => k.tag.id));
-	// With a finger there are no keys: every tag is a chip.
-	const settled = useSettledOrder(tags);
-	const others = touch
-		? settled.filter((tag) => !keyedIds.has(tag.id))
-		: tags.filter((tag) => !keyedIds.has(tag.id) && hasTag(track, tag.name));
+	const chips = stripChips(tags, track.tags, (tag) => touch || keys.has(tag.id));
+	const strip = useRef<HTMLDivElement | null>(null);
+	const moveChips = useListMotion();
+	const stripRef = useCallback(
+		(element: HTMLDivElement | null) => {
+			strip.current = element;
+			return moveChips(element);
+		},
+		[moveChips],
+	);
+	const shown = useRef(track);
+	useLayoutEffect(() => {
+		const before = shown.current;
+		shown.current = track;
+		if (before.id !== track.id || track.tags.some((name) => !hasTag(before, name))) {
+			// At once: the chips slide from where they were on screen, which carries the scroll.
+			strip.current?.scrollTo({ left: 0, behavior: "instant" });
+		}
+	}, [track]);
 	return (
-		<div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1 [scrollbar-width:none] max-sm:order-last max-sm:basis-full">
-			{keyed.map(({ tag, chord }) => (
-				<TagChip
-					key={tag.id}
-					tag={tag}
-					on={hasTag(track, tag.name)}
-					chord={chordLabel(chord, mac)}
-					still={touch}
-					onToggle={() => toggle(tag.id, [track.id])}
-				/>
-			))}
-			{others.map((tag) => (
-				<TagChip
-					key={tag.id}
-					tag={tag}
-					on={hasTag(track, tag.name)}
-					chord={null}
-					still={touch}
-					onToggle={() => toggle(tag.id, [track.id])}
-				/>
-			))}
+		<div
+			ref={stripRef}
+			className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1 [scrollbar-width:none] max-sm:order-last max-sm:basis-full"
+		>
+			{chips.map(({ tag, on }) => {
+				const chord = keys.get(tag.id);
+				return (
+					<TagChip
+						key={tag.id}
+						tag={tag}
+						on={on}
+						chord={chord === undefined ? null : chordLabel(chord, mac)}
+						onToggle={() => toggle(tag.id, [track.id])}
+					/>
+				);
+			})}
 			{!touch && (
 				<TagKeyCard
 					open={adding}
@@ -178,7 +169,7 @@ function Chips({ track }: { track: Track }) {
 							data-hint="Give a tag a key, to tag with one press"
 							{...tourTarget("tagging-key")}
 						>
-							<Keyboard /> {keyed.length === 0 ? "Give a tag a key" : "Key"}
+							<Keyboard /> {keys.size === 0 ? "Give a tag a key" : "Key"}
 						</PopoverTrigger>
 					}
 				/>
@@ -257,7 +248,7 @@ function TaggingBar({
 
 /**
  * The strip above the player while tagging while listening: the playing song's tags as chips
- * (the tags with keys first, each lit while the song has it), how far through the songs it is,
+ * (the ones it has first, lit), how far through the songs it is,
  * and Next and Back. It goes when the session ends or something else is played.
  */
 export function TaggingStrip() {

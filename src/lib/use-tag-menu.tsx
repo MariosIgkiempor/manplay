@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
 	CircleDot,
@@ -32,6 +32,7 @@ import { startPainting } from "#/lib/paint-mode.ts";
 import { refreshAfterTagMove, useTagMove, useTracks } from "#/lib/queries.ts";
 import { TAG_SEP, type TagNode, tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { useItemSharing } from "#/lib/use-item-sharing.tsx";
+import { useLibraryTags } from "#/lib/use-library-tags.ts";
 
 /** A rename or delete waiting for a yes: `to` is the new full name, `null` deletes. */
 type Ask = { from: string; to: string | null; count: number };
@@ -172,7 +173,7 @@ export function useTagMenu({
 	const queryClient = useQueryClient();
 	const navigate = useNavigate();
 	const player = usePlayer();
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
+	const tags = useLibraryTags();
 	const tracks = useTracks();
 	const sharing = useItemSharing();
 	const move = useFollowingTagMove();

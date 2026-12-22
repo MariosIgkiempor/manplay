@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import {
 	Compass,
@@ -23,7 +22,6 @@ import { TagKeySettings } from "#/components/tag-key-settings.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
-import { listTags } from "#/lib/api.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
@@ -46,6 +44,7 @@ import {
 	unbind,
 } from "#/lib/shortcuts.ts";
 import { clearTagKey, tagOnKey } from "#/lib/tag-keys.ts";
+import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { getOverrides, setOverrides, useBindings, useMacLabels } from "#/lib/use-shortcuts.ts";
 import { getTagKeys, setTagKeys, useTagKeys } from "#/lib/use-tag-keys.ts";
 import { cn } from "#/lib/utils.ts";
@@ -265,7 +264,7 @@ function Recorder({
 	bindings: Bindings;
 	onClose: () => void;
 }) {
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
+	const tags = useLibraryTags();
 	const tagKeys = useTagKeys();
 	const sharesWithTags = def.scope === "app" || def.scope === "list";
 	const taggedOn = (chord: Chord) => {

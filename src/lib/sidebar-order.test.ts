@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Playlist, Tag } from "#/lib/api.ts";
 import {
+	inTagOrder,
 	movesToward,
 	type OrderKey,
 	type OrderList,
 	orderItems,
 	orderListId,
 	orderPlaylists,
-	orderTagLevel,
 	type Placement,
 	parseStoredOrders,
 	placeKey,
@@ -15,8 +15,8 @@ import {
 	previewOrder,
 	type Side,
 	type StoredOrders,
+	tagPlaces,
 } from "#/lib/sidebar-order.ts";
-import { flattenTagTree } from "#/lib/tag-tree.ts";
 
 describe("orderItems", () => {
 	const items = ["a", "b", "c", "d"];
@@ -133,7 +133,7 @@ describe("orderPlaylists (the right-click menu follows the sidebar)", () => {
 	});
 });
 
-describe("orderTagLevel (the right-click menu follows the sidebar)", () => {
+describe("inTagOrder (every list of tags follows the sidebar)", () => {
 	const tag = (id: number, name: string): Tag => ({
 		id,
 		name,
@@ -145,16 +145,33 @@ describe("orderTagLevel (the right-click menu follows the sidebar)", () => {
 		icon: null,
 		oneOf: false,
 	});
-	const tags = [tag(1, "Genre"), tag(2, "Genre/House"), tag(3, "Genre/Techno"), tag(4, "Mood")];
+	const tags = [tag(4, "Mood"), tag(3, "Genre/Techno"), tag(1, "Genre"), tag(2, "Genre/House")];
 	it.each<[string, StoredOrders, readonly string[]]>([
-		["nothing stored keeps names in order", {}, ["Genre", "Genre/House", "Genre/Techno", "Mood"]],
+		["nothing stored goes by name", {}, ["Genre", "Genre/House", "Genre/Techno", "Mood"]],
 		[
 			"the top level and each tag's subtags follow their own order",
 			{ "tags:": ["mood"], "tags:genre": ["genre/techno"] },
 			["Mood", "Genre", "Genre/Techno", "Genre/House"],
 		],
 	])("%s", (_, orders, expected) => {
-		const rows = flattenTagTree(tags, (nodes, parent) => orderTagLevel(orders, nodes, parent));
-		expect(rows.map((r) => r.node.name)).toEqual(expected);
+		const places = tagPlaces(tags, orders);
+		expect(inTagOrder(tags, (t) => t.name, places).map((t) => t.name)).toEqual(expected);
+	});
+
+	it.each<[string, readonly string[], readonly string[]]>([
+		["any case", ["mood", "GENRE/HOUSE"], ["GENRE/HOUSE", "mood"]],
+		["unknown tags last, as they came", ["Zed", "Alpha", "Mood"], ["Mood", "Zed", "Alpha"]],
+	])("orders a song's tags: %s", (_, names, expected) => {
+		expect(inTagOrder(names, (name) => name, tagPlaces(tags, {}))).toEqual(expected);
+	});
+
+	it("keeps subtags of a level that is no tag together", () => {
+		const loose = [tag(1, "Set/B"), tag(2, "Mood"), tag(3, "Set/A")];
+		const places = tagPlaces(loose, { "tags:": ["set"] });
+		expect(inTagOrder(loose, (t) => t.name, places).map((t) => t.name)).toEqual([
+			"Set/A",
+			"Set/B",
+			"Mood",
+		]);
 	});
 });

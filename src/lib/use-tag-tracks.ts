@@ -1,10 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { SearchItem } from "#/components/search-submenu.tsx";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { type UndoEntry, useSayFailed, useUndo } from "#/context/undo-context.ts";
-import { listTags, type TakenOff, type Track, tagTracks, untagTrack } from "#/lib/api.ts";
-import { orderTagLevel, useStoredOrders } from "#/lib/sidebar-order.ts";
-import { flattenTagTree, tagWithin } from "#/lib/tag-tree.ts";
+import { type Tag, type TakenOff, type Track, tagTracks, untagTrack } from "#/lib/api.ts";
+import { tagWithin } from "#/lib/tag-tree.ts";
 import { type RemovedTag, undoTagTracks, undoUntagTracks } from "#/lib/undo-entries.ts";
+import { useLibraryTags } from "#/lib/use-library-tags.ts";
+
+const NO_TAGS: readonly Tag[] = [];
 
 /** What tagging songs changes on screen. */
 export const TAG_REFRESH = ["tracks", "playlist-tracks", "tags", "playlists"] as const;
@@ -59,16 +61,20 @@ export async function untagTracksUndoable(
 	}
 }
 
+/** The tags every one of `tracks` has, by full name lowercased. */
+function tagsOnAll(tracks: readonly Track[]): ReadonlySet<string> {
+	const [first, ...rest] = tracks.map((t) => new Set(t.tags.map((name) => name.toLowerCase())));
+	return new Set([...(first ?? [])].filter((name) => rest.every((own) => own.has(name))));
+}
+
 /**
- * The library's tags in the sidebar's order, nested ones after their parent, each marked when every one of `tracks`
- * has it; tagging `tracks` by name, making the tag when it is new, and taking a tag off them.
- * Each change can be undone.
+ * The library's tags, and which of them every one of `tracks` has; tagging `tracks` by name,
+ * making the tag when it is new, and taking a tag off them. Each change can be undone.
  */
 export function useTagTracks(tracks: readonly Track[]) {
 	const queryClient = useQueryClient();
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
+	const tags = useLibraryTags();
 	const { record } = useUndo();
-	const orders = useStoredOrders();
 	const refresh = async () => {
 		for (const key of TAG_REFRESH) {
 			await queryClient.invalidateQueries({ queryKey: [key] });
@@ -85,21 +91,11 @@ export function useTagTracks(tracks: readonly Track[]) {
 		onError: sayFailed("Could not take the tag off"),
 		onSuccess: refresh,
 	});
-	const hasAll = (name: string) =>
-		tracks.length > 0 &&
-		tracks.every((t) => t.tags.some((x) => x.toLowerCase() === name.toLowerCase()));
-
-	const items: SearchItem[] = flattenTagTree(tags.data ?? [], (nodes, parent) =>
-		orderTagLevel(orders, nodes, parent),
-	).map(({ node, depth }) => ({
-		name: node.name,
-		label: node.label,
-		depth,
-		count: node.trackCount,
-		checked: hasAll(node.name),
-	}));
+	const onAll = useMemo(() => tagsOnAll(tracks), [tracks]);
 	return {
-		tags: items,
+		tags: tags.data ?? NO_TAGS,
+		/** Whether every one of the songs has the tag. */
+		isOn: (name: string) => onAll.has(name.toLowerCase()),
 		tag: (name: string) => tag.mutate(name),
 		untag: (name: string) => untag.mutate(name),
 	};

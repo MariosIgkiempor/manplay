@@ -13,7 +13,6 @@ import {
 	type OrderList,
 	orderItems,
 	orderListId,
-	orderTagLevel,
 	SIDEBAR_GROUPS,
 	type SidebarGroup,
 	type StoredOrders,
@@ -178,6 +177,7 @@ export interface BrowseSources {
 	smart: readonly Pick<SmartListing, "id" | "name" | "rules">[];
 	/** Where the smart playlists are; the hidden ones are not in it. */
 	smartTree: readonly SmartNode[];
+	/** In the sidebar's order (`useLibraryTags`). */
 	tags: readonly Tag[];
 }
 
@@ -207,10 +207,7 @@ export function browseLists(
 			})),
 		smart: () => smartLists(smart, smartTree),
 		tags: () =>
-			flattenTagTree(
-				tags.filter((tag) => !tag.hidden),
-				(nodes, parent) => orderTagLevel(orders, nodes, parent),
-			).map(({ node }) => ({
+			flattenTagTree(tags.filter((tag) => !tag.hidden)).map(({ node }) => ({
 				kind: "tag",
 				key: `tag:${node.name}`,
 				name: node.label,

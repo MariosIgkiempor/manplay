@@ -1,5 +1,4 @@
 import type { Scope, Tag, Track } from "#/lib/api.ts";
-import { compareText } from "#/lib/compare-text.ts";
 
 /** Library tags are paths: `Genre/Electronic/House` sits under `Genre/Electronic` and `Genre`. */
 export const TAG_SEP = "/";
@@ -32,7 +31,10 @@ export function hasSubtags(tags: readonly { name: string }[], name: string): boo
 	return tags.some((t) => t.name.toLowerCase().startsWith(prefix));
 }
 
-/** Every tag's path and the paths above it: `Genre` of `Genre/House`, itself a tag or not. */
+/**
+ * Every tag's path and the paths above it, in the order of `tags`, each level before what is under
+ * it: `Genre` of `Genre/House`, itself a tag or not.
+ */
 export function tagPaths(tags: readonly { name: string }[]): string[] {
 	const paths = new Set<string>();
 	for (const { name } of tags) {
@@ -41,7 +43,7 @@ export function tagPaths(tags: readonly { name: string }[]): string[] {
 			paths.add(levels.slice(0, depth).join(TAG_SEP));
 		}
 	}
-	return [...paths].sort((a, b) => a.localeCompare(b));
+	return [...paths];
 }
 
 /** The last level of a tag path: `Genre/House` → `House`. */
@@ -64,7 +66,10 @@ export interface TagNode {
 	children: TagNode[];
 }
 
-/** Nests a flat tag list by path. A parent missing from the list still gets a node. */
+/**
+ * Nests a flat tag list by path, each level in the order the list gives it. A parent missing from
+ * the list still gets a node, where its first subtag is.
+ */
 export function buildTagTree(tags: readonly Tag[]): TagNode[] {
 	const byKey = new Map<string, TagNode>();
 	const roots: TagNode[] = [];
@@ -96,30 +101,19 @@ export function buildTagTree(tags: readonly Tag[]): TagNode[] {
 		node.scope = t.scope ?? "shared";
 		node.held = t.held ?? false;
 	}
-	const sort = (nodes: TagNode[]) => {
-		nodes.sort((a, b) => compareText(a.label, b.label));
-		for (const n of nodes) {
-			sort(n.children);
-		}
-	};
-	sort(roots);
 	return roots;
 }
 
 /** The tree in display order (parents before their children), every level expanded. */
-export function flattenTagTree(
-	tags: readonly Tag[],
-	/** Puts the subtags of `parent` (its full name lowercased, `""` at the top) in their order. */
-	orderLevel: (nodes: readonly TagNode[], parent: string) => readonly TagNode[] = (nodes) => nodes,
-): { node: TagNode; depth: number }[] {
+export function flattenTagTree(tags: readonly Tag[]): { node: TagNode; depth: number }[] {
 	const out: { node: TagNode; depth: number }[] = [];
-	const walk = (nodes: readonly TagNode[], parent: string, depth: number) => {
-		for (const node of orderLevel(nodes, parent)) {
+	const walk = (nodes: readonly TagNode[], depth: number) => {
+		for (const node of nodes) {
 			out.push({ node, depth });
-			walk(node.children, node.name.toLowerCase(), depth + 1);
+			walk(node.children, depth + 1);
 		}
 	};
-	walk(buildTagTree(tags), "", 0);
+	walk(buildTagTree(tags), 0);
 	return out;
 }
 

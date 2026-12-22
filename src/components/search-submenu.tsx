@@ -1,19 +1,79 @@
 import { MenuItem, MenuSub, MenuSubTrigger } from "@ui-sdk/react/menu";
 import { Check, ChevronRight, Plus } from "lucide-react";
-import { type ComponentType, useCallback, useRef, useState } from "react";
+import {
+	type ComponentProps,
+	type ComponentType,
+	type ReactNode,
+	useCallback,
+	useRef,
+	useState,
+} from "react";
 import { SubmenuPopup } from "#/components/ui/popup.tsx";
 import { foldText } from "#/lib/compare-text.ts";
 import { menuItem, popup, submenuTrigger } from "#/lib/menu-styles.ts";
+import { cn } from "#/lib/utils.ts";
 
 export interface SearchItem {
 	name: string;
 	count: number;
 	/** Already applied to everything the menu acts on. */
 	checked: boolean;
-	/** Nesting level; shown indented with `label` while nothing is typed. */
-	depth?: number;
-	/** Short name for the nested view (defaults to `name`). */
-	label?: string;
+}
+
+/** A context menu's submenu that holds a field and what it finds, in place of plain items. */
+export function FieldSubmenu({
+	label,
+	icon: Icon,
+	className,
+	onClose,
+	children,
+}: {
+	label: string;
+	icon: ComponentType<{ className?: string }>;
+	className: string;
+	onClose?: () => void;
+	children: ReactNode;
+}) {
+	return (
+		<MenuSub onOpenChange={(open) => !open && onClose?.()}>
+			<MenuSubTrigger className={`${submenuTrigger} w-full justify-between`}>
+				<span className="flex items-center gap-2">
+					<Icon className="size-4" /> {label}
+				</span>
+				<ChevronRight className="size-4" />
+			</MenuSubTrigger>
+			<SubmenuPopup className={cn(popup, className)}>{children}</SubmenuPopup>
+		</MenuSub>
+	);
+}
+
+/**
+ * Focus for a submenu's field: `ref` takes it a frame after the content mounts, and is stable, so
+ * drawing the field again does not pull focus back from an item the arrow keys moved to.
+ */
+function useFieldFocus() {
+	const field = useRef<HTMLInputElement>(null);
+	const ref = useCallback((element: HTMLInputElement | null) => {
+		field.current = element;
+		if (element) {
+			requestAnimationFrame(() => element.focus());
+		}
+	}, []);
+	return { ref, focus: () => field.current?.focus() };
+}
+
+/** The field of a `FieldSubmenu`. */
+export function SubmenuField({ placeholder, ...props }: ComponentProps<"input">) {
+	const { ref } = useFieldFocus();
+	return (
+		<input
+			ref={ref}
+			placeholder={placeholder}
+			aria-label={placeholder}
+			className="mb-1 h-8 w-full rounded-md border bg-background px-2 text-sm outline-none focus-visible:border-ring"
+			{...props}
+		/>
+	);
 }
 
 interface Props {
@@ -26,12 +86,6 @@ interface Props {
 	onPick: (name: string, isNew: boolean) => void;
 	/** Called with a ticked item's name to take it off again; without it, picking only adds. */
 	onUnpick?: (name: string) => void;
-	/** Draws an item's name: `nested` while nothing is typed, under its parent. Plain words without. */
-	itemName?: ComponentType<{ item: SearchItem; nested: boolean }>;
-}
-
-function PlainName({ item, nested }: { item: SearchItem; nested: boolean }) {
-	return <span data-hint={item.name}>{nested ? (item.label ?? item.name) : item.name}</span>;
 }
 
 /**
@@ -41,28 +95,19 @@ function PlainName({ item, nested }: { item: SearchItem; nested: boolean }) {
  */
 export function SearchSubmenu({
 	label,
-	icon: Icon,
+	icon,
 	items,
 	placeholder,
 	emptyHint,
 	onPick,
 	onUnpick,
-	itemName: ItemName = PlainName,
 }: Props) {
 	const [query, setQuery] = useState("");
 	// Names toggled during this menu session show their tick (or lose it) straight away, before
 	// the lists are read again.
 	const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
 	const isChecked = (item: SearchItem) => toggled.get(item.name.toLowerCase()) ?? item.checked;
-	const input = useRef<HTMLInputElement>(null);
-	// The submenu's content mounts as it opens; the field takes focus a frame later. Stable, so a
-	// re-render does not pull focus back from an item the arrow keys moved to.
-	const focusOnMount = useCallback((element: HTMLInputElement | null) => {
-		input.current = element;
-		if (element) {
-			requestAnimationFrame(() => element.focus());
-		}
-	}, []);
+	const field = useFieldFocus();
 
 	const q = query.trim();
 	const lower = q.toLowerCase();
@@ -72,7 +117,7 @@ export function SearchSubmenu({
 	const settle = (name: string, checked: boolean) => {
 		setToggled((prev) => new Map(prev).set(name.toLowerCase(), checked));
 		setQuery("");
-		input.current?.focus();
+		field.focus();
 	};
 	const create = (name: string) => {
 		onPick(name, true);
@@ -97,70 +142,58 @@ export function SearchSubmenu({
 	};
 
 	return (
-		<MenuSub
-			onOpenChange={(open) => {
-				if (!open) {
-					setQuery("");
-					setToggled(new Map());
-				}
+		<FieldSubmenu
+			label={label}
+			icon={icon}
+			className="w-56"
+			onClose={() => {
+				setQuery("");
+				setToggled(new Map());
 			}}
 		>
-			<MenuSubTrigger className={`${submenuTrigger} w-full justify-between`}>
-				<span className="flex items-center gap-2">
-					<Icon className="size-4" /> {label}
-				</span>
-				<ChevronRight className="size-4" />
-			</MenuSubTrigger>
-			<SubmenuPopup className={`${popup} w-56`}>
-				<input
-					ref={focusOnMount}
-					value={query}
-					onChange={(e) => setQuery(e.target.value)}
-					onKeyDown={(e) => {
-						// Typing must not trigger the menu's own typeahead / navigation.
-						if (e.key !== "Escape" && e.key !== "ArrowDown" && e.key !== "ArrowUp") {
-							e.stopPropagation();
-						}
-						if (e.key === "Enter") {
-							e.preventDefault();
-							onEnter();
-						}
-					}}
-					placeholder={placeholder}
-					aria-label={placeholder}
-					className="mb-1 h-8 w-full rounded-md border bg-background px-2 text-sm outline-none focus-visible:border-ring"
-				/>
-				<div className="max-h-64 overflow-y-auto">
-					{matches.map((t) => (
-						<MenuItem
-							key={t.name}
-							className={menuItem}
-							closeOnSelect={false}
-							onSelect={() => toggle(t)}
-						>
-							<span className="flex size-4 items-center justify-center">
-								{isChecked(t) && <Check className="size-4 text-primary" />}
-							</span>
-							<span
-								className="flex min-w-0 flex-1 truncate"
-								style={q === "" && t.depth ? { paddingLeft: `${t.depth * 12}px` } : undefined}
-							>
-								<ItemName item={t} nested={q === ""} />
-							</span>
-							<span className="text-muted-foreground text-xs">{t.count}</span>
-						</MenuItem>
-					))}
-					{q !== "" && !exact && (
-						<MenuItem className={menuItem} closeOnSelect={false} onSelect={() => create(q)}>
-							<Plus className="size-4 text-primary" />
-							<span className="truncate">Create “{q}”</span>
-						</MenuItem>
-					)}
-					{items.length === 0 && q === "" && (
-						<div className="px-2 py-1.5 text-muted-foreground">{emptyHint}</div>
-					)}
-				</div>
-			</SubmenuPopup>
-		</MenuSub>
+			<SubmenuField
+				ref={field.ref}
+				value={query}
+				onChange={(e) => setQuery(e.target.value)}
+				onKeyDown={(e) => {
+					// Typing must not trigger the menu's own typeahead / navigation.
+					if (e.key !== "Escape" && e.key !== "ArrowDown" && e.key !== "ArrowUp") {
+						e.stopPropagation();
+					}
+					if (e.key === "Enter") {
+						e.preventDefault();
+						onEnter();
+					}
+				}}
+				placeholder={placeholder}
+			/>
+			<div className="max-h-64 overflow-y-auto">
+				{matches.map((t) => (
+					<MenuItem
+						key={t.name}
+						className={menuItem}
+						closeOnSelect={false}
+						onSelect={() => toggle(t)}
+					>
+						<span className="flex size-4 items-center justify-center">
+							{isChecked(t) && <Check className="size-4 text-primary" />}
+						</span>
+						<span className="flex min-w-0 flex-1 truncate">
+							<span data-hint={t.name}>{t.name}</span>
+						</span>
+						<span className="text-muted-foreground text-xs">{t.count}</span>
+					</MenuItem>
+				))}
+				{q !== "" && !exact && (
+					<MenuItem className={menuItem} closeOnSelect={false} onSelect={() => create(q)}>
+						<Plus className="size-4 text-primary" />
+						<span className="truncate">Create “{q}”</span>
+					</MenuItem>
+				)}
+				{items.length === 0 && q === "" && (
+					<div className="px-2 py-1.5 text-muted-foreground">{emptyHint}</div>
+				)}
+			</div>
+		</FieldSubmenu>
 	);
 }

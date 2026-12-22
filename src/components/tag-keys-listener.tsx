@@ -1,9 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { usePlayer } from "#/context/player-context.ts";
-import { listTags } from "#/lib/api.ts";
 import { useKeyScope } from "#/lib/keys.ts";
 import { keepTagKeys } from "#/lib/tag-keys.ts";
+import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { getTagKeys, setTagKeys, tagKeyFor, useToggleTag } from "#/lib/use-tag-keys.ts";
 
 /**
@@ -28,7 +27,7 @@ export function TagKeysListener() {
 		},
 	});
 
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
+	const tags = useLibraryTags();
 	useEffect(() => {
 		if (tags.data) {
 			setTagKeys(keepTagKeys(getTagKeys(), new Set(tags.data.map((t) => t.id))));

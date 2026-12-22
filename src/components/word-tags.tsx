@@ -6,6 +6,7 @@ import type { ExportList, ExportSelection, WordTag } from "#/lib/api.ts";
 import { rowKeyOf, rowPath } from "#/lib/export-rows.ts";
 import { countOf } from "#/lib/format.ts";
 import { tagHierarchy } from "#/lib/tag-display.ts";
+import { useInTagOrder } from "#/lib/use-library-tags.ts";
 import { useExportSources, useWordTags } from "#/lib/use-usb-export.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -27,7 +28,11 @@ export function WordTags({
 	lists: readonly ExportList[];
 	className?: string;
 }) {
-	const fold = useFold(tags, { first: FIRST });
+	const inTagOrder = useInTagOrder();
+	const fold = useFold(
+		inTagOrder(tags, (tag) => tag.path),
+		{ first: FIRST },
+	);
 	if (tags.length === 0) {
 		return null;
 	}

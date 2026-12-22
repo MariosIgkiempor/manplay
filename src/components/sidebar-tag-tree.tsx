@@ -20,7 +20,7 @@ import {
 	usePerformedList,
 	useRowMatch,
 } from "#/components/sidebar-row.ts";
-import { TagIconGlyph, useTagIcons } from "#/components/tag-icon.tsx";
+import { TagIconGlyph } from "#/components/tag-icon.tsx";
 import type { TagIcon as TagIconValue } from "#/lib/api.ts";
 import { DROP_HOLD } from "#/lib/drag-drop.ts";
 import { LIST_GROUP, LIST_WHOLE, LIST_WHOLE_ATTRIBUTE } from "#/lib/list-motion.ts";
@@ -35,6 +35,7 @@ import {
 import { tagHierarchy } from "#/lib/tag-display.ts";
 import { buildTagTree, parseTagLeaf, type TagNode } from "#/lib/tag-tree.ts";
 import { useNewItemScope } from "#/lib/use-item-sharing.tsx";
+import { useTagIcons } from "#/lib/use-library-tags.ts";
 import { unfoldOnRest } from "#/lib/use-ordered-list.ts";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
 import { tagKey, useTagDrops } from "#/lib/use-tag-drops.ts";

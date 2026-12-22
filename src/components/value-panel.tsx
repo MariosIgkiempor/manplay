@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { Hash, ListMusic, Tag, TextCursorInput } from "lucide-react";
 import { useMemo, useState } from "react";
 import { LibrarySongs, useSongSort } from "#/components/library-songs.tsx";
@@ -9,13 +8,14 @@ import { SongList } from "#/components/song-list.tsx";
 import { SubtagsSwitch } from "#/components/subtags-toggle.tsx";
 import { TagEditor } from "#/components/tag-editor.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
-import { listTags, type Track } from "#/lib/api.ts";
+import type { Track } from "#/lib/api.ts";
 import { songFacts } from "#/lib/panel-facts.tsx";
 import { useTracks } from "#/lib/queries.ts";
 import { useTagPageReach } from "#/lib/tag-page-reach.ts";
 import { tagTargetFor } from "#/lib/tag-target.ts";
 import { hasSubtags, type TagReach, trackHasTag } from "#/lib/tag-tree.ts";
 import { trackHasValue, valueField } from "#/lib/track-fields.ts";
+import { useLibraryTags } from "#/lib/use-library-tags.ts";
 
 type ValueTab = "songs" | "metadata";
 
@@ -49,7 +49,7 @@ function PinnedValuePanel({
 	all: readonly Track[];
 }) {
 	// Library tags live in the database, so a fresh tag list keeps counts honest after edits.
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags, enabled: field === "library" });
+	const tags = useLibraryTags();
 	const [pinnedPaths] = useState(
 		() => new Set(all.filter((t) => trackHasValue(t, field, value)).map((t) => t.path)),
 	);

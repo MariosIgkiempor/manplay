@@ -14,8 +14,9 @@ Ways to tag a big pile of songs faster. 1, 2, 6 and 9 are built; the rest wait t
    `src/lib/tag-keys.ts`, `src/lib/use-tag-keys.ts`, `src/components/tag-keys-listener.tsx`,
    `src/components/tag-key-settings.tsx`.
 2. **Tag while listening.** "Tag while listening" in a song's right-click menu plays the songs
-   (the selection, or the list from that song on) with a strip above the player: the tags with
-   keys as chips lit for the playing song, the song's other tags, how many are left, Next (N) and
+   (the selection, or the list from that song on) with a strip above the player: the playing
+   song's tags as lit chips, then the other tags with keys (with a finger, every other tag), both
+   in the sidebar's order, a chip sliding to the front as its tag goes on; how many are left, Next (N) and
    Back (⇧N). Each song starts at its first hot cue, else a third of the way in, so it is heard
    where it says the most. `src/lib/tagging-session.ts`, `src/components/tagging-strip.tsx`.
 

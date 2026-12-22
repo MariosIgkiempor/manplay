@@ -1,6 +1,6 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
-import { listPlaylists, listTags, usbExportSelection } from "#/lib/api.ts";
+import { listPlaylists, usbExportSelection } from "#/lib/api.ts";
 import { extraCopies } from "#/lib/duplicates.ts";
 import {
 	CUES_KEY_PREFIX,
@@ -13,6 +13,7 @@ import {
 } from "#/lib/queries.ts";
 import { hasRules } from "#/lib/smart-rules.ts";
 import type { LibraryFacts } from "#/lib/tutorial.ts";
+import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { useSmartPlaylists } from "#/lib/use-smart.ts";
 import { useUsbDrives } from "#/lib/use-usb.ts";
 
@@ -43,7 +44,7 @@ function useDrivesExported(drives: readonly { id: string }[] | undefined): numbe
 export function useLibraryFacts(): LibraryFacts | null {
 	const root = useLibraryRoot();
 	const tracks = useTracks();
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
+	const tags = useLibraryTags();
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
 	const smart = useSmartPlaylists();
 	const syncRuns = useSyncHistory();

@@ -18,7 +18,6 @@ import {
 	exportWordTags,
 	type LibraryOrigin,
 	listPlaylists,
-	listTags,
 	type Tag,
 	type UsbDrive,
 	type UsbExportProgress,
@@ -32,6 +31,7 @@ import { type ExportSources, parentsOfChosen, type RowKey, rowKeyOf } from "#/li
 import { EMPTY_SELECTION } from "#/lib/export-selection.ts";
 import { feel } from "#/lib/haptics.ts";
 import { useDebounced } from "#/lib/use-debounced.ts";
+import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { useSmartPlaylists, useSmartTree } from "#/lib/use-smart.ts";
 import { refreshDrives, USB_PREVIEWS, usbPreviewKey, useUsbLibrary } from "#/lib/use-usb.ts";
 
@@ -45,7 +45,7 @@ const NO_TAGS: readonly string[] = [];
 /** What the library has to export, shared by every list that chooses from it. */
 export function useExportSources(tagOnly: readonly string[] = NO_TAGS) {
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
+	const tags = useLibraryTags();
 	const smart = useSmartPlaylists();
 	const smartFolders = useSmartTree();
 	const lists = useQuery({

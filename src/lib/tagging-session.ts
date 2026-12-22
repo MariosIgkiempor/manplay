@@ -90,3 +90,26 @@ export function sessionProgress(
 	const left = queue.slice(index + 1).filter((t) => ids.has(t.id)).length;
 	return { at: before + 1, total: before + 1 + left, left };
 }
+
+/** A tag on the strip, and whether the playing song has it. */
+export interface StripChip<Item> {
+	tag: Item;
+	on: boolean;
+}
+
+/**
+ * The strip's chips from the library's `tags`, whose order each part keeps: the song's `own` first,
+ * so they are always in view, then the others `offered` for it.
+ */
+export function stripChips<Item extends { name: string }>(
+	tags: readonly Item[],
+	own: readonly string[],
+	offered: (tag: Item) => boolean,
+): StripChip<Item>[] {
+	const names = new Set(own.map((name) => name.toLowerCase()));
+	const has = (tag: Item) => names.has(tag.name.toLowerCase());
+	return [
+		...tags.filter(has).map((tag) => ({ tag, on: true })),
+		...tags.filter((tag) => !has(tag) && offered(tag)).map((tag) => ({ tag, on: false })),
+	];
+}

@@ -1,14 +1,13 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { FormFooter } from "#/components/form-frame.tsx";
 import { ForEveryone } from "#/components/library-wide.tsx";
 import { ErrorLine } from "#/components/page.tsx";
+import { TagField } from "#/components/tag-field.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
-import { SuggestInput } from "#/components/ui/suggest-input.tsx";
 import {
-	listTags,
 	type NameTemplate,
 	nameTemplateSchema,
 	setNameTemplates,
@@ -19,6 +18,7 @@ import { useLibraryWide } from "#/lib/library-wide.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { readPattern, templatePattern } from "#/lib/smart-name.ts";
 import { tagPaths } from "#/lib/tag-tree.ts";
+import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { NAME_TEMPLATES_KEY, SMART_KEY, useNameTemplates } from "#/lib/use-smart.ts";
 
 /** A template as its editor holds it: the pattern as typed. */
@@ -44,21 +44,10 @@ function readDraft(draft: Draft, tags: readonly string[]): NameTemplate | string
 	return parsed.success ? parsed.data : "Give the template a name.";
 }
 
-/**
- * Completions of a pattern while a `[tag` is being typed at its end: the pattern with that slot
- * closed on each tag that matches.
- */
-function slotSuggestions(pattern: string, tags: readonly string[]): string[] {
+/** Where the `[tag` still being typed at the end of a pattern starts, or -1 when none is. */
+function openSlot(pattern: string): number {
 	const open = pattern.lastIndexOf("[");
-	if (open < 0 || pattern.indexOf("]", open) >= 0) {
-		return [];
-	}
-	const typed = pattern.slice(open + 1).toLowerCase();
-	const before = pattern.slice(0, open);
-	return tags
-		.filter((t) => t.toLowerCase().includes(typed))
-		.slice(0, 8)
-		.map((t) => `${before}[${t}]`);
+	return open >= 0 && pattern.indexOf("]", open) < 0 ? open : -1;
 }
 
 /**
@@ -69,7 +58,7 @@ function slotSuggestions(pattern: string, tags: readonly string[]): string[] {
 export function NameTemplates({ onDone }: { onDone: () => void }) {
 	const saved = useNameTemplates().data;
 	const library = useLibraryWide();
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags }).data ?? [];
+	const tags = useLibraryTags().data ?? [];
 	const paths = tagPaths(tags);
 	const queryClient = useQueryClient();
 	const [drafts, setDrafts] = useState<Draft[] | null>(null);
@@ -120,13 +109,19 @@ export function NameTemplates({ onDone }: { onDone: () => void }) {
 									aria-label="Template name"
 									className="h-8 w-32 shrink-0"
 								/>
-								<SuggestInput
+								<TagField
 									value={draft.pattern}
 									onValueChange={(pattern) => change(draft.id, { pattern })}
-									suggestions={slotSuggestions(draft.pattern, paths)}
+									queryOf={(pattern) => {
+										const slot = openSlot(pattern);
+										return slot < 0 ? null : pattern.slice(slot + 1);
+									}}
+									withTag={(name) => `${draft.pattern.slice(0, openSlot(draft.pattern))}[${name}]`}
+									offers={() => true}
+									makesNew={false}
 									placeholder="[Genre] [Energy]"
 									aria-label={`Pattern of ${draft.name || "the template"}`}
-									className="h-8 min-w-0 flex-1"
+									className="min-w-0 flex-1"
 								/>
 								<Button
 									size="icon"

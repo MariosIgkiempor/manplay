@@ -1,4 +1,4 @@
-import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
+import { type UseQueryResult, useQueries } from "@tanstack/react-query";
 import {
 	AudioLines,
 	Building2,
@@ -32,6 +32,7 @@ import { Screen } from "#/components/screen.tsx";
 import { SortMenu } from "#/components/sort-menu.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { TagCombobox } from "#/components/tag-combobox.tsx";
+import { TagField } from "#/components/tag-field.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { SearchField } from "#/components/ui/search-field.tsx";
@@ -40,7 +41,7 @@ import { useDetail } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { useActionState } from "#/lib/action-state.ts";
 import { albumKey } from "#/lib/albums.ts";
-import { type FixReport, listTags, type Track, tagValues } from "#/lib/api.ts";
+import { type FixReport, type Track, tagValues } from "#/lib/api.ts";
 import { foldText } from "#/lib/compare-text.ts";
 import { flyInto, liftCopies, popLanded, riseFrom } from "#/lib/drop-motion.ts";
 import { duration } from "#/lib/format.ts";
@@ -58,6 +59,7 @@ import {
 	type ValueField,
 	valueField,
 } from "#/lib/track-fields.ts";
+import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
 import { useProgressive } from "#/lib/use-progressive.ts";
 import { cn } from "#/lib/utils.ts";
@@ -168,7 +170,7 @@ function useAllItems(): Lists {
 				return read ? [{ id: f.id, items: [...(read.data ?? [])].sort(byName), read }] : [];
 			}),
 	});
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
+	const tags = useLibraryTags();
 	return useMemo(() => {
 		const out = {} as Lists;
 		out.library = {
@@ -366,6 +368,7 @@ export function TagDatabase() {
 							<MigrateBar
 								selected={[...selected]}
 								items={items}
+								isLibrary={isLibrary}
 								busy={busy}
 								onClear={() => setSelected(new Set())}
 								onMigrate={(to) => run({ from: [...selected], to })}
@@ -705,6 +708,7 @@ function NewValueRow({
 function MigrateBar({
 	selected,
 	items,
+	isLibrary,
 	busy,
 	onClear,
 	onMigrate,
@@ -712,6 +716,8 @@ function MigrateBar({
 }: {
 	selected: string[];
 	items: Item[];
+	/** The library's own tags, a tree, rather than names in the files. */
+	isLibrary: boolean;
 	busy: boolean;
 	onClear: () => void;
 	onMigrate: (to: string | null) => void;
@@ -731,16 +737,29 @@ function MigrateBar({
 			</Button>
 			<div className="ml-auto flex flex-wrap items-center gap-2">
 				<div className="w-64">
-					<TagCombobox
-						id={id}
-						value={target}
-						options={options}
-						multi={false}
-						placeholder="Merge into…"
-						touched={false}
-						onChange={setTarget}
-						className="bg-background dark:bg-background"
-					/>
+					{isLibrary ? (
+						<TagField
+							value={target}
+							onValueChange={setTarget}
+							queryOf={(value) => value}
+							withTag={(name) => name}
+							offers={(tag) => !selected.some((name) => same(name, tag.name))}
+							makesNew
+							placeholder="Merge into…"
+							aria-label="Merge into"
+						/>
+					) : (
+						<TagCombobox
+							id={id}
+							value={target}
+							options={options}
+							multi={false}
+							placeholder="Merge into…"
+							touched={false}
+							onChange={setTarget}
+							className="bg-background dark:bg-background"
+						/>
+					)}
 				</div>
 				<ConfirmButton
 					confirmLabel={merging.button.label}

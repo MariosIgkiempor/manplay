@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { CircleDot } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Pick } from "#/components/answer.tsx";
@@ -14,7 +14,7 @@ import { Song } from "#/components/song.tsx";
 import { StatusNotice } from "#/components/status-notice.tsx";
 import { PanelBarTitle } from "#/context/panel-bar.tsx";
 import { useUndo } from "#/context/undo-context.ts";
-import { listTags, type Track } from "#/lib/api.ts";
+import type { Track } from "#/lib/api.ts";
 import { countOf } from "#/lib/format.ts";
 import {
 	type ClashBranch,
@@ -24,6 +24,7 @@ import {
 } from "#/lib/one-of-clashes.ts";
 import { PHONE_CONTROLS } from "#/lib/page-layout.ts";
 import { useTracks } from "#/lib/queries.ts";
+import { useInTagOrder, useLibraryTags } from "#/lib/use-library-tags.ts";
 import { queueTagChange, takenOffText } from "#/lib/use-tag-keys.ts";
 import { TAG_REFRESH, tagTracksUndoable } from "#/lib/use-tag-tracks.ts";
 import { cn } from "#/lib/utils.ts";
@@ -31,7 +32,7 @@ import { cn } from "#/lib/utils.ts";
 /** The library's clashes with one-of tags, and its songs by id; empty while either loads. */
 function useClashes(): { clashes: OneOfClash[]; byId: ReadonlyMap<number, Track> } {
 	const tracks = useTracks().data;
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags }).data;
+	const tags = useLibraryTags().data;
 	return useMemo(
 		() => ({
 			clashes: tracks && tags ? oneOfClashes(tracks, tags) : [],
@@ -101,6 +102,7 @@ function ClashRow({
 	track: Track;
 	onKeep: (track: Track, branch: ClashBranch) => void;
 }) {
+	const inTagOrder = useInTagOrder();
 	return (
 		<li className={PROBLEM_ROW}>
 			<ProblemText>
@@ -117,7 +119,7 @@ function ClashRow({
 					}
 				}}
 			>
-				{clash.branches.map((branch) => (
+				{inTagOrder(clash.branches, (branch) => branch.keep).map((branch) => (
 					<Pick.Side
 						key={branch.keep}
 						value={branch.keep}

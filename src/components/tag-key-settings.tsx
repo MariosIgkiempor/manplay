@@ -1,17 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
 import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Plus, Tag as TagIcon, Trash2 } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useState } from "react";
 import { Caps, KeyRecorder } from "#/components/key-recorder.tsx";
 import { Group } from "#/components/screen.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
+import { noTagsText, TagTree } from "#/components/tag-tree.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
-import { listTags, type Tag } from "#/lib/api.ts";
-import { compareText, foldText } from "#/lib/compare-text.ts";
+import type { Tag } from "#/lib/api.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
+import { useOptionCursor } from "#/lib/option-cursor.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
-import { pickerKey } from "#/lib/playing-picker.ts";
 import {
 	type Chord,
 	chordLabel,
@@ -27,14 +26,15 @@ import {
 	shortcutsOnKey,
 	tagOnKey,
 } from "#/lib/tag-keys.ts";
-import { tourTarget } from "#/lib/tutorial-script.ts";
+import { bestMatch, type TagLevel, tagRows } from "#/lib/tag-options.ts";
+import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { getOverrides, setOverrides, useBindings, useMacLabels } from "#/lib/use-shortcuts.ts";
 import { getTagKeys, setTagKeys, useTagKeys } from "#/lib/use-tag-keys.ts";
 import { cn } from "#/lib/utils.ts";
 
-/** The library's tags, by name. */
+/** The library's tags, in the sidebar's order. */
 export function useTagList(): readonly Tag[] {
-	return useQuery({ queryKey: ["tags"], queryFn: listTags }).data ?? [];
+	return useLibraryTags().data ?? [];
 }
 
 /**
@@ -98,93 +98,54 @@ function TagFinder({ onPick, onClose }: { onPick: (tag: Tag) => void; onClose: (
 	const keys = useTagKeys();
 	const mac = useMacLabels();
 	const [query, setQuery] = useState("");
-	const [active, setActive] = useState(0);
-	const listId = useId();
-	const needle = foldText(query.trim());
-	const rows = tags
-		.filter((t) => foldText(t.name).includes(needle))
-		.sort((a, b) => compareText(a.name, b.name));
-	const at = Math.max(0, Math.min(active, rows.length - 1));
-
-	const pick = () => {
-		const row = rows[at];
-		if (row) {
-			onPick(row);
-		}
-	};
-	// Escape empties the field first, then closes, as every search field does.
-	const clearOrClose = () => (query === "" ? onClose() : setQuery(""));
+	const options = tagRows(tags, query, (node) => node.id !== null);
+	const cursor = useOptionCursor({
+		options,
+		start: bestMatch(options, query),
+		onPick: ({ node }) => {
+			const tag = tags.find((t) => t.id === node.id);
+			if (tag) {
+				onPick(tag);
+			}
+		},
+	});
 	const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-		const key = pickerKey(e);
-		if (key === null) {
+		if (cursor.takeKey(e) || e.key !== "Escape") {
 			return;
 		}
+		// Escape empties the field first, then closes, as every search field does.
 		e.preventDefault();
-		if (key.kind === "step") {
-			setActive((at + key.by + rows.length) % Math.max(rows.length, 1));
-		} else if (key.kind === "pick") {
-			pick();
+		e.stopPropagation();
+		if (query === "") {
+			onClose();
 		} else {
-			e.stopPropagation();
-			clearOrClose();
+			setQuery("");
 		}
 	};
-
+	const chordOf = ({ node }: TagLevel) => {
+		const chord = node.id === null ? undefined : keys.get(node.id);
+		return chord && <Caps caps={chordParts(chord, mac)} />;
+	};
 	return (
 		<div>
 			<input
+				{...cursor.fieldProps(true)}
 				// biome-ignore lint/a11y/noAutofocus: the card opens to find a tag, so typing starts at once
 				autoFocus
 				value={query}
 				onChange={(e) => {
 					setQuery(e.target.value);
-					setActive(0);
+					cursor.restart();
 				}}
 				onKeyDown={onKeyDown}
 				enterKeyHint="search"
 				placeholder="Find a tag…"
 				aria-label="Find a tag to give a key"
-				role="combobox"
-				aria-expanded
-				aria-controls={listId}
-				aria-activedescendant={rows[at] ? `${listId}-${at}` : undefined}
-				spellCheck={false}
-				autoComplete="off"
 				className="mb-1 h-8 w-full rounded-md border bg-background px-2 text-sm outline-none focus-visible:border-ring"
 			/>
-			<div id={listId} role="listbox" className="max-h-64 overflow-y-auto">
-				{rows.map((tag, i) => {
-					const chord = keys.get(tag.id);
-					return (
-						// biome-ignore lint/a11y/useKeyWithClickEvents: keyboard handled by the field
-						<div
-							key={tag.id}
-							id={`${listId}-${i}`}
-							role="option"
-							aria-selected={i === at}
-							tabIndex={-1}
-							// The field keeps focus; the pick lands on the click, as in the search's list.
-							onMouseDown={(e) => e.preventDefault()}
-							onClick={() => onPick(tag)}
-							onMouseEnter={() => setActive(i)}
-							{...tourTarget("tag-key-option")}
-							className={cn(
-								"flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm [&_svg]:size-4 [&_svg]:shrink-0",
-								i === at && "bg-muted",
-							)}
-						>
-							<TagIcon className="text-muted-foreground" />
-							<TagName name={tag.name} section="tagKeys" className="flex-1" />
-							{chord && <Caps caps={chordParts(chord, mac)} />}
-						</div>
-					);
-				})}
-				{rows.length === 0 && (
-					<div className="px-2 py-1.5 text-muted-foreground text-sm">
-						{tags.length === 0 ? "No tags yet." : "No tag has that name."}
-					</div>
-				)}
-			</div>
+			<TagTree cursor={cursor} trailing={chordOf} tour="tag-key-option">
+				{noTagsText(query)}
+			</TagTree>
 		</div>
 	);
 }
@@ -274,12 +235,10 @@ export function TagKeySettings() {
 	const tags = useTagList();
 	const keys = useTagKeys();
 	const [adding, setAdding] = useState(false);
-	const keyed = tags
-		.flatMap((tag) => {
-			const chord = keys.get(tag.id);
-			return chord ? [{ tag, chord }] : [];
-		})
-		.sort((a, b) => compareText(a.tag.name, b.tag.name));
+	const keyed = tags.flatMap((tag) => {
+		const chord = keys.get(tag.id);
+		return chord ? [{ tag, chord }] : [];
+	});
 	return (
 		<Group
 			icon={<TagIcon className="size-4 text-muted-foreground" />}

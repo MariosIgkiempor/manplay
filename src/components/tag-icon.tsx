@@ -1,6 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { listTags, type Tag, type TagIcon } from "#/lib/api.ts";
+import type { TagIcon } from "#/lib/api.ts";
 import { isUnknownTag } from "#/lib/smart-rules.ts";
 import {
 	type TagDisplay,
@@ -8,8 +7,8 @@ import {
 	tagHierarchy,
 	useTagDisplays,
 } from "#/lib/tag-display.ts";
-import { iconsByTag } from "#/lib/tag-icons.ts";
 import { TAG_SEP, tagLeaf } from "#/lib/tag-tree.ts";
+import { useTagIcons } from "#/lib/use-library-tags.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -21,15 +20,6 @@ export function TagIconGlyph({ icon, className }: { icon: TagIcon; className?: s
 		</span>
 	);
 }
-
-const selectIcons = (tags: Tag[]) => iconsByTag(tags);
-
-/** The icon each tag shows in place of its name, by lower-case path. */
-export function useTagIcons(): ReadonlyMap<string, TagIcon> {
-	return useQuery({ queryKey: ["tags"], queryFn: listTags, select: selectIcons }).data ?? NONE;
-}
-
-const NONE: ReadonlyMap<string, TagIcon> = new Map();
 
 /**
  * A tag where it is named, shown as `section` is set to show tags (`tag-display.ts`): its last
