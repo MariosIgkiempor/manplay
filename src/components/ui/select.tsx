@@ -87,7 +87,7 @@ export function Select({
 						}
 					: {})}
 				className={cn(
-					segment ? "flex items-center gap-1.5 outline-none" : pickerTrigger,
+					segment ? "touch-target flex items-center gap-1.5 outline-none" : pickerTrigger,
 					className,
 				)}
 			>

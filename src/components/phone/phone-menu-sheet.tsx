@@ -131,9 +131,9 @@ function TagChips({ tracks, onChange }: { tracks: readonly Track[]; onChange: ()
 							onBlur={() => name.trim() === "" && setNaming(false)}
 							aria-label="New tag"
 							placeholder="Name"
-							className="h-9 rounded-full"
+							className="rounded-full"
 						/>
-						<Button type="submit" size="sm" className="h-9 rounded-full">
+						<Button type="submit" size="sm" className="h-11 rounded-full">
 							Add
 						</Button>
 					</form>

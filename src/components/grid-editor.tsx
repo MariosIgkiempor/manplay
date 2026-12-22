@@ -732,7 +732,7 @@ function DownbeatButton({ onDownbeat, children }: { onDownbeat: () => void; chil
 		"data-hint": "Beat grid settings",
 		className: cn(
 			half,
-			"w-5 pointer-coarse:px-4 data-[open]:bg-muted data-[open]:text-foreground [&_svg]:size-3",
+			"w-5 pointer-coarse:w-11 data-[open]:bg-muted data-[open]:text-foreground [&_svg]:size-3",
 		),
 	};
 	return (

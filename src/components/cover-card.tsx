@@ -31,7 +31,7 @@ import { cn } from "#/lib/utils.ts";
 
 /** The shape of every button that sits on the picture. */
 const ON_PHOTO =
-	"flex h-8 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full px-3 font-medium text-xs outline-none backdrop-blur-sm transition-colors focus-visible:ring-2 focus-visible:ring-white/80 motion-reduce:transition-none [&_svg]:size-3.5 [&_svg]:shrink-0";
+	"touch-target flex h-8 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full px-3 font-medium text-xs outline-none backdrop-blur-sm transition-colors focus-visible:ring-2 focus-visible:ring-white/80 motion-reduce:transition-none [&_svg]:size-3.5 [&_svg]:shrink-0";
 
 /** Dark glass, which reads on any cover: the colour of a button at rest. */
 const GLASS = "bg-black/60 text-white hover:bg-black/80";

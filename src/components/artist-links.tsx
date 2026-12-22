@@ -28,7 +28,7 @@ export function ArtistLinks({
 			{i > 0 && ", "}
 			<button
 				type="button"
-				className={cn("hover:text-foreground hover:underline", className)}
+				className={cn("touch-target hover:text-foreground hover:underline", className)}
 				onClick={() => go({ kind: "artist", name })}
 			>
 				{name}
@@ -37,7 +37,7 @@ export function ArtistLinks({
 	));
 	if (!icon) {
 		return (
-			<span className="min-w-0 truncate" data-hint={names.join(", ")}>
+			<span className="touch-line min-w-0 truncate" data-hint={names.join(", ")}>
 				{links}
 			</span>
 		);
@@ -45,7 +45,7 @@ export function ArtistLinks({
 	return (
 		<span className="flex min-w-0 items-center gap-1" data-hint={names.join(", ")}>
 			<Mic2 aria-hidden="true" className="size-3 shrink-0 opacity-60" />
-			<span className="min-w-0 truncate">{links}</span>
+			<span className="touch-line min-w-0 truncate">{links}</span>
 		</span>
 	);
 }

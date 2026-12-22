@@ -122,7 +122,7 @@ const labelIn = <T,>(choices: readonly { value: T; label: string }[], value: T) 
 	choices.find((c) => c.value === value)?.label ?? null;
 
 const CHIP_HALF =
-	"press-squash flex h-full items-center gap-1.5 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset";
+	"press-squash flex h-full items-center gap-1.5 whitespace-nowrap max-sm:min-w-11 outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset";
 
 function FormatChip({
 	option,
@@ -138,7 +138,7 @@ function FormatChip({
 	return (
 		<span
 			className={cn(
-				"flex h-8 items-center overflow-hidden rounded-full border text-sm transition-colors max-sm:h-11",
+				"flex h-8 items-center overflow-hidden rounded-full border text-sm transition-colors max-sm:h-11.5",
 				on
 					? "border-primary/40 bg-primary/15 text-foreground"
 					: "text-muted-foreground hover:bg-muted hover:text-foreground",

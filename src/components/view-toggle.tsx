@@ -130,14 +130,7 @@ export function SegmentedPill<T extends string>(
 	props: Omit<ComponentProps<typeof Segmented<T>>, "compact" | "ruled" | "className">,
 ) {
 	return (
-		<div
-			className={cn(
-				PHONE_SEGMENTS,
-				"w-full min-w-0 [&_[data-slot=tabs-tab]]:min-h-10 [&_[data-slot=tabs-tab]]:items-center",
-				// With the track's edge, 44 points to touch.
-				"[&_[data-slot=tabs-tab]]:after:absolute [&_[data-slot=tabs-tab]]:after:inset-x-0 [&_[data-slot=tabs-tab]]:after:-inset-y-0.5",
-			)}
-		>
+		<div className={cn(PHONE_SEGMENTS, "w-full min-w-0")}>
 			<Segmented {...props} compact={false} ruled={false} />
 		</div>
 	);

@@ -93,7 +93,7 @@ export function ExportList({ groups, className, songs, ...actions }: ExportListP
 
 function GroupHead({ title, children }: { title: string; children?: ReactNode }) {
 	return (
-		<div className="flex items-baseline gap-3 px-5 pt-4 pb-1 max-sm:px-8 max-sm:pt-4.5 max-sm:pb-2">
+		<div className="flex items-baseline gap-3 px-5 pt-4 pb-1 max-sm:px-8 max-sm:pt-5 max-sm:pb-2">
 			<h3 className={cn(typeScale.label, "min-w-0 flex-1 truncate")}>{title}</h3>
 			{children}
 		</div>
@@ -112,7 +112,8 @@ function GroupChoice({
 			tabIndex={-1}
 			aria-label={`${label} ${group.title.toLowerCase()}`}
 			onClick={() => choose(on)}
-			className="touch-target rounded text-muted-foreground text-xs hover:text-foreground focus-visible:outline-2"
+			className=// On a phone as tall as the line they are on, which ends where the first row starts.
+			"rounded text-muted-foreground text-xs hover:text-foreground focus-visible:outline-2 max-sm:-mt-5 max-sm:-mb-2 max-sm:min-w-11 max-sm:pt-5 max-sm:pb-2 max-sm:text-right"
 		>
 			{label}
 		</button>
@@ -301,8 +302,8 @@ const ROW_ITEM = "[role=treeitem]";
 /** A tag's checkbox steps in under its parent's name. */
 const INDENT_REM = 1.25;
 
-/** On a phone the chevron is after the checkbox, so a child clears that too. */
-const PHONE_INDENT_REM = 2;
+/** On a phone the chevron is after the checkbox, as wide as a finger, so a child clears that too. */
+const PHONE_INDENT_REM = 2.75;
 
 const indentOf = (row: LibraryRow | DriveRow, rem: number) =>
 	isLibraryRow(row) ? { paddingLeft: `${row.depth * rem}rem` } : undefined;
@@ -473,14 +474,14 @@ function PhoneRow({
 			{library && act ? (
 				// The whole start of the row ticks it, as wide as a finger.
 				// biome-ignore lint/a11y/noLabelWithoutControl: RowCheckbox is the control
-				<label className="grid w-12 shrink-0 place-items-center">
+				<label className="grid w-11 shrink-0 place-items-center">
 					<RowCheckbox row={library} onTick={act.tick} inTree={false} />
 				</label>
 			) : (
 				<span className="w-4 shrink-0" />
 			)}
 			{library && act && library.open !== null && (
-				<span className="-ml-2 grid w-8 shrink-0">
+				<span className="grid w-11 shrink-0">
 					<FoldButton row={library} onFold={act.fold} />
 				</span>
 			)}
@@ -496,7 +497,9 @@ function PhoneRow({
 					{figures}
 				</button>
 			)}
-			{act?.subtags && <span className="grid shrink-0 place-items-center pr-1">{act.subtags}</span>}
+			{act?.subtags && (
+				<span className="grid min-w-11 shrink-0 place-items-center">{act.subtags}</span>
+			)}
 		</div>
 	);
 }

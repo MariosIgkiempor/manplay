@@ -197,8 +197,17 @@ function PhonePanelHeader({
 			<div className="mt-2.5 flex items-center gap-4">
 				{art && <div className="size-24 shrink-0">{art}</div>}
 				<div className="min-w-0 flex-1 space-y-1.5 text-muted-foreground text-sm">
-					{subtitle !== undefined && <div className="truncate">{subtitle}</div>}
-					{meta !== undefined && <div className="min-w-0 text-sm">{meta}</div>}
+					{subtitle !== undefined && (
+						<div>
+							<div className="touch-line truncate">{subtitle}</div>
+						</div>
+					)}
+					{meta !== undefined && (
+						// As far below the subtitle's links as a finger needs to tell the two apart.
+						<div className="min-w-0 pt-4.5 text-sm [&_button]:touch-line [&_button]:min-w-11">
+							{meta}
+						</div>
+					)}
 					<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums">
 						<Facts facts={facts} />
 						{badge}

@@ -73,7 +73,7 @@ export function usePhoneTagHeader({
 			ref={moveChips}
 			aria-label="Subtags"
 			// One row, however many there are, running off the screen's edge.
-			className="-mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar"
+			className="-mx-4 -my-1 flex gap-2 overflow-x-auto px-4 py-1 no-scrollbar"
 		>
 			{shownNode.children.map((n) => (
 				<RowMenu

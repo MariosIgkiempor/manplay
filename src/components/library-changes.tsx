@@ -99,7 +99,7 @@ function BatchRow({ batch }: { batch: LibraryChangeBatch }) {
 	const left = undo.data?.skipped ?? 0;
 	return (
 		<Timeline.Expand>
-			<div className={cn(PAGE_SIDES, "space-y-2 py-3")}>
+			<div className={cn(PAGE_SIDES, "space-y-2 pointer-coarse:space-y-3 py-3")}>
 				<Timeline.Moment
 					action={
 						batch.undone ? (

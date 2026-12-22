@@ -61,14 +61,13 @@ function RowChip({
 	onChange: (row: SearchRow) => void;
 	onRemove: () => void;
 }) {
-	const phone = usePhoneLayout();
 	const Icon = rowIcon(row);
 	const tagsRow = row.kind === "tags" ? row : null;
 	const lone = tagsRow?.tags.length === 1 ? tagsRow.tags[0] : undefined;
 	return (
 		<span
 			className={cn(
-				"flex max-w-60 shrink-0 items-center gap-1 rounded-md bg-primary/15 py-0.5 pr-0.5 pl-1.5 text-primary text-xs max-sm:h-7 max-sm:rounded-full max-sm:py-0 max-sm:pr-0 max-sm:pl-2.5",
+				"flex max-w-60 shrink-0 items-center gap-1 rounded-md bg-primary/15 py-0.5 pr-0.5 pl-1.5 text-primary text-xs max-sm:h-7 max-sm:max-w-[calc(100%-0.25rem)] max-sm:rounded-full max-sm:py-0 max-sm:pr-0 max-sm:pl-2.5",
 				tagsRow?.match === "none" && "bg-destructive/15 text-destructive",
 			)}
 		>
@@ -76,12 +75,12 @@ function RowChip({
 			<span className="min-w-0 truncate">
 				<RowWords row={row} wording={wording} />
 			</span>
-			{!phone && tagsRow && lone !== undefined && hasSubtags(tags, lone) && (
+			{tagsRow && lone !== undefined && hasSubtags(tags, lone) && (
 				<SubtagsButton
 					tag={lone}
 					reach={tagReachIn(tagsRow, lone)}
 					onChange={(reach) => onChange(setTagReach(tagsRow, lone, reach))}
-					className="hover:bg-primary/20"
+					className="hover:bg-primary/20 max-sm:mr-1"
 				/>
 			)}
 			<button
@@ -340,7 +339,7 @@ export function SearchPalette({
 			tour="page-search"
 			fieldClassName="relative"
 			trailing={
-				<div className="flex h-full shrink-0 items-stretch">
+				<div className="flex h-full shrink-0 items-stretch max-sm:gap-2">
 					{phone ? (
 						<PhoneFilterButton lit={lit} onOpen={() => toggleFilter(true)} />
 					) : (
@@ -400,7 +399,7 @@ export function SearchPalette({
 						<button
 							type="button"
 							aria-label="Clear search"
-							className="touch-target rounded-md p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+							className="touch-target rounded-md p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground max-sm:mr-0.5"
 							onMouseDown={(e) => e.preventDefault()}
 							onClick={clear}
 						>

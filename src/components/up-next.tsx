@@ -189,7 +189,7 @@ export function UpNext({
 				</section>
 			)}
 			<section aria-label="Up next" className="space-y-1">
-				<div className="flex h-7 items-center justify-between gap-2 px-2">
+				<div className="flex h-7 pointer-coarse:h-11 items-center justify-between gap-2 px-2">
 					<h3 className={typeScale.eyebrow}>
 						Up next{waiting > 0 && <span className="tabular-nums"> · {songs(waiting)}</span>}
 					</h3>
