@@ -42,19 +42,20 @@ export function DeckTurntable({
 	// The record on the platter, and the one being lifted off it.
 	const [shown, setShown] = useState(trackId);
 	const [leaving, setLeaving] = useState<number | null>(null);
-	const [swapping, setSwapping] = useState(false);
+	// Loads counted, and the last whose record has landed: a second load while the first record
+	// is still being swapped starts the wait again.
+	const [loads, setLoads] = useState(0);
+	const [landed, setLanded] = useState(0);
+	const swapping = loads !== landed;
 	if (shown !== trackId) {
 		setShown(trackId);
 		setLeaving(shown);
-		setSwapping(true);
+		setLoads(loads + 1);
 	}
 	useEffect(() => {
-		if (!swapping) {
-			return;
-		}
-		const back = setTimeout(() => setSwapping(false), popMotion().duration + 160);
+		const back = setTimeout(() => setLanded(loads), popMotion().duration + 160);
 		return () => clearTimeout(back);
-	}, [swapping]);
+	}, [loads]);
 
 	const platter = useRef<HTMLDivElement>(null);
 	const arm = useRef<HTMLDivElement>(null);
@@ -135,9 +136,6 @@ export function DeckTurntable({
 							playing ? "opacity-100" : "opacity-0",
 						)}
 					/>
-				</span>
-				<span className="absolute right-[6%] bottom-[5%] font-mono text-[max(7px,2.6cqh)] text-muted-foreground tracking-[0.1em]">
-					33 · 45
 				</span>
 			</div>
 		</div>

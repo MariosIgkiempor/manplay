@@ -402,7 +402,11 @@ const PICTURE_HEIGHT: Record<"beside" | "turntable", Record<PerformView["control
 		slim: "min-h-32",
 		none: "min-h-44",
 	},
-	turntable: { full: "min-h-44", slim: "min-h-56", none: "min-h-56" },
+	turntable: {
+		full: "min-h-44 [@media(max-height:700px)]:min-h-28",
+		slim: "min-h-56 [@media(max-height:700px)]:min-h-32",
+		none: "min-h-56 [@media(max-height:700px)]:min-h-32",
+	},
 };
 
 /**
@@ -611,7 +615,7 @@ function SyncKeys({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 	);
 }
 
-/** Back and on by the beat jump's beats, which its caption says. */
+/** Back and on by the beat jump's beats. */
 function BeatJumpKeys({ deck, state, send }: DeckParts) {
 	const number = deckNumber(deck);
 	const off = !state.loaded;
@@ -838,7 +842,7 @@ function HotCuePad({
 	const set = at !== null;
 	const clear = () => send({ kind: "clearHotCue", deck, pad });
 	return (
-		<div className="group relative">
+		<div className="group @container relative">
 			<button
 				type="button"
 				disabled={disabled}
@@ -884,19 +888,20 @@ function HotCuePad({
 					className={cn(
 						set &&
 							!disabled &&
-							"transition-[translate] motion-pop group-focus-within:-translate-x-2 group-hover:-translate-x-2 motion-reduce:transition-none",
+							"transition-[translate] motion-pop motion-reduce:transition-none @[2.25rem]:group-focus-within:-translate-x-2 @[2.25rem]:group-hover:-translate-x-2",
 					)}
 				>
 					{letter}
 				</span>
 			</button>
+			{/* Only on a pad with room beside it: over a narrow one a press meant to play would clear. */}
 			{set && !disabled && (
 				<button
 					type="button"
 					aria-label={`Clear hot cue ${letter}, deck ${deckNumber(deck)}`}
 					data-hint={`Clear hot cue ${letter} (⇧ and press)`}
 					onClick={clear}
-					className="absolute top-1/2 right-1 grid size-5 translate-x-2 -translate-y-1/2 place-items-center rounded-md text-foreground/60 opacity-0 outline-none transition-[translate,opacity] motion-pop hover:bg-foreground/10 hover:text-foreground focus-visible:translate-x-0 focus-visible:opacity-100 group-hover:translate-x-0 group-hover:opacity-100 motion-reduce:transition-none [&_svg]:size-3"
+					className="absolute top-1/2 right-1 hidden size-5 translate-x-2 -translate-y-1/2 place-items-center rounded-md text-foreground/60 opacity-0 outline-none transition-[translate,opacity] motion-pop hover:bg-foreground/10 hover:text-foreground focus-visible:translate-x-0 focus-visible:opacity-100 group-hover:translate-x-0 group-hover:opacity-100 motion-reduce:transition-none @[2.25rem]:grid [&_svg]:size-3"
 				>
 					<X />
 				</button>

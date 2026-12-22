@@ -12,8 +12,10 @@ import { EmptyState } from "#/components/page.tsx";
 import { Song } from "#/components/song.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import type { DeckId, Track } from "#/lib/api.ts";
+import { yearOf } from "#/lib/filter-rules.ts";
 import { clock } from "#/lib/format.ts";
 import { reducedMotion } from "#/lib/motion.ts";
+import { listNames } from "#/lib/names.ts";
 import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER, ROW_RULE } from "#/lib/page-layout.ts";
 import {
 	BROWSE_GLIDE,
@@ -32,7 +34,7 @@ import {
 	SONG_COLUMNS,
 	type SongColumn,
 } from "#/lib/perform-view.ts";
-import type { Sort, SortKey } from "#/lib/track-fields.ts";
+import { fieldOf, type Sort, type SortKey } from "#/lib/track-fields.ts";
 import { cn } from "#/lib/utils.ts";
 import { FIGURE } from "#/lib/vinyl.ts";
 
@@ -106,7 +108,12 @@ const COLUMNS: readonly Column[] = [
 		sort: "artist",
 		figure: false,
 		width: "minmax(0,1fr)",
-		Cell: () => <Song.Artist className="text-[length:inherit]" />,
+		// A cell of its own, so a song by nobody leaves the column empty.
+		Cell: () => (
+			<span className="min-w-0">
+				<Song.Artist className="text-[length:inherit]" />
+			</span>
+		),
 	},
 	{
 		id: "genre",
@@ -114,7 +121,9 @@ const COLUMNS: readonly Column[] = [
 		sort: null,
 		figure: false,
 		width: "minmax(0,0.7fr)",
-		Cell: ({ track }) => <span className={cn("truncate", QUIET)}>{fieldOf(track, "genre")}</span>,
+		Cell: ({ track }) => (
+			<span className={cn("truncate", QUIET)}>{listNames(fieldOf(track, "genre"))}</span>
+		),
 	},
 	{
 		id: "year",
@@ -122,9 +131,7 @@ const COLUMNS: readonly Column[] = [
 		sort: null,
 		figure: true,
 		width: "3rem",
-		Cell: ({ track }) => (
-			<span className={cn(FIGURE, QUIET, "text-right")}>{fieldOf(track, "year")}</span>
-		),
+		Cell: ({ track }) => <span className={cn(FIGURE, QUIET, "text-right")}>{yearOf(track)}</span>,
 	},
 	{ id: "tags", label: "Tags", sort: null, figure: false, width: "minmax(0,1fr)", Cell: TagsCell },
 	{
@@ -172,11 +179,6 @@ function columnsFor(view: PerformView): readonly Column[] {
 		left.add("match");
 	}
 	return COLUMNS.filter((column) => !left.has(column.id));
-}
-
-/** A value of the song's file tags, such as its genre; empty when it has none. */
-function fieldOf(track: Track, field: string): string {
-	return track.fields[field] ?? "";
 }
 
 function gridOf(columns: readonly Column[]) {

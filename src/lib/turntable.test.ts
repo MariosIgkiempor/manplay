@@ -72,6 +72,23 @@ describe("the platter", () => {
 		expect(jumped.speed).toBe(0);
 	});
 
+	it("keeps its speed as a short loop comes round", () => {
+		const playing = run(restingPlatter(20), 3, 1);
+		const round = turnPlatter(playing, playing.place - 0.47, FRAME, false);
+		expect(round.speed).toBe(playing.speed);
+		expect(round.angle).toBeCloseTo(playing.angle - 0.47 * TURN);
+	});
+
+	it("stays on its song through frames of uneven length", () => {
+		let platter = run(restingPlatter(0), 3, 1);
+		for (let frame = 0; frame < 600; frame++) {
+			const length = frame % 60 === 0 ? 0.04 : FRAME;
+			platter = turnPlatter(platter, platter.place + length, length, false);
+		}
+		const stopped = run(platter, 3, 0);
+		expect(stopped.angle).toBeCloseTo(stopped.place * TURN, 0);
+	});
+
 	it("comes back to where the song is after a pause and a play", () => {
 		// What it loses getting to speed it gains running down, so the stickers stay true.
 		const played = run(run(run(restingPlatter(0), 4, 1), 3, 0), 4, 1);

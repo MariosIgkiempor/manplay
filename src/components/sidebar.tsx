@@ -164,7 +164,11 @@ function ModeSwitch() {
 	const performing = !!useRowMatch()({ to: "/perform" });
 	const browsing = !!useRowMatch()({ to: "/" });
 	return (
-		<nav aria-label="Mode" className={cn(pillFrame(), "flex w-full")}>
+		<nav
+			aria-label="Mode"
+			// See-through, so Perform's browse highlight shows behind the Library side.
+			className={cn(pillFrame(), "flex w-full bg-transparent dark:bg-transparent")}
+		>
 			<ModeSide to="/" label="Library" icon={<Library />} lit={!performing} page={browsing} />
 			<ModeSide
 				to="/perform"

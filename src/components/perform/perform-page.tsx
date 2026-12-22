@@ -274,44 +274,47 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 			}
 			className="flex flex-col overflow-hidden"
 		>
-			{view.layout === "stacked" && (
-				<div className="flex h-40 shrink-0 flex-col divide-y divide-hairline border-hairline border-b bg-background/60">
-					<StackedWave deck="one" view={view} />
-					<StackedWave deck="two" view={view} />
-				</div>
-			)}
-			<div
-				aria-busy={!ready || undefined}
-				className="flex shrink-0 border-hairline border-b bg-well"
-			>
-				<div className="min-w-0 flex-1">
-					<Deck
-						deck="one"
-						error={loadError(loads.one)}
-						send={send}
-						sectionRef={deckOne}
-						view={view}
-					/>
-				</div>
-				{view.controls === "full" && (
-					<div className="border-hairline border-x">
-						<Mixer send={send} />
+			{/* On a short window the decks scroll under the header, so the song list keeps its rows. */}
+			<div className="flex min-h-0 shrink flex-col overflow-y-auto">
+				{view.layout === "stacked" && (
+					<div className="flex h-40 shrink-0 flex-col [@media(max-height:700px)]:h-24 divide-y divide-hairline border-hairline border-b bg-background/60">
+						<StackedWave deck="one" view={view} />
+						<StackedWave deck="two" view={view} />
 					</div>
 				)}
-				{view.controls === "slim" && (
-					<div className="border-hairline border-x">
-						<SlimMixer send={send} />
+				<div
+					aria-busy={!ready || undefined}
+					className="flex shrink-0 border-hairline border-b bg-well"
+				>
+					<div className="min-w-0 flex-1">
+						<Deck
+							deck="one"
+							error={loadError(loads.one)}
+							send={send}
+							sectionRef={deckOne}
+							view={view}
+						/>
 					</div>
-				)}
-				{view.controls === "none" && <div className="border-hairline border-l" />}
-				<div className="min-w-0 flex-1">
-					<Deck
-						deck="two"
-						error={loadError(loads.two)}
-						send={send}
-						sectionRef={deckTwo}
-						view={view}
-					/>
+					{view.controls === "full" && (
+						<div className="border-hairline border-x">
+							<Mixer send={send} />
+						</div>
+					)}
+					{view.controls === "slim" && (
+						<div className="border-hairline border-x">
+							<SlimMixer send={send} />
+						</div>
+					)}
+					{view.controls === "none" && <div className="border-hairline border-l" />}
+					<div className="min-w-0 flex-1">
+						<Deck
+							deck="two"
+							error={loadError(loads.two)}
+							send={send}
+							sectionRef={deckTwo}
+							view={view}
+						/>
+					</div>
 				</div>
 			</div>
 			<PerformBrowser
@@ -334,7 +337,7 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 				listRef={listRef}
 				view={view}
 				playing={playing}
-				className="flex-1"
+				className="min-h-32 flex-1"
 			/>
 		</Screen>
 	);
