@@ -18,6 +18,7 @@ import {
 	type SmartFolderKind,
 	type SmartItem,
 	type SmartListing,
+	type SmartNode,
 	type SmartPlace,
 	type SmartPlaylist,
 	type SmartRules,
@@ -30,6 +31,7 @@ import {
 import { NEW_ROW } from "#/lib/filter-rules.ts";
 import { askPageEdit } from "#/lib/page-edit.ts";
 import { GENERATED } from "#/lib/smart-name.ts";
+import { movedInTree } from "#/lib/smart-rows.ts";
 
 /** The songs a rule set picks now; shared by the list's counts and the builder's preview. */
 export function useSmartPreview(rules: SmartRules, enabled = true) {
@@ -125,11 +127,18 @@ export interface SmartMove {
 	place: SmartPlace;
 }
 
+/** Moves something in the tree, drawn in its new place at once. */
 export function useMoveSmartItem() {
-	return useSmartTreeEdit(
+	const queryClient = useQueryClient();
+	const { mutate, error } = useSmartTreeEdit(
 		({ item, parent, place }: SmartMove) => moveSmartItem(item, parent, place),
 		"Could not move it",
 	);
+	const move = (next: SmartMove) => {
+		queryClient.setQueryData<SmartNode[]>(SMART_TREE_KEY, (old) => old && movedInTree(old, next));
+		mutate(next);
+	};
+	return { move, error };
 }
 
 export const NAME_TEMPLATES_KEY = ["name-templates"];

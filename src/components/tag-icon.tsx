@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { TagIcon } from "#/lib/api.ts";
 import { isUnknownTag } from "#/lib/smart-rules.ts";
 import {
+	displayIn,
 	type TagDisplay,
 	type TagSection,
 	tagHierarchy,
@@ -67,7 +68,7 @@ function TagLabel({
 		);
 	}
 	const hierarchy = tagHierarchy(name);
-	const display = phone && chosen === "icon" ? "leaf" : chosen;
+	const display = displayIn(phone ? "phone" : "wide", chosen);
 	if (icon !== undefined && display === "icon") {
 		return (
 			<span

@@ -39,6 +39,7 @@ export function PhoneListRow({
 	link,
 	art,
 	name,
+	display,
 	mark,
 	facts,
 	count,
@@ -48,6 +49,8 @@ export function PhoneListRow({
 	/** Its cover or icon, as a square of the row's height. */
 	art: ReactNode;
 	name: string;
+	/** Its name as drawn, when that is more than its words: with its tags' icons. */
+	display?: ReactNode;
 	/** Small marks after the name: private, kept. */
 	mark?: ReactNode;
 	/** A quiet line under the name. */
@@ -78,7 +81,7 @@ export function PhoneListRow({
 					{art}
 					<span className="min-w-0 flex-1">
 						<span className="flex min-w-0 items-center gap-1.5 text-md leading-tight">
-							<span className="truncate">{name}</span>
+							<span className="truncate">{display ?? name}</span>
 							{mark}
 						</span>
 						{facts && (

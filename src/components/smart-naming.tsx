@@ -4,7 +4,7 @@ import * as React from "react";
 import { type ReactNode, useState } from "react";
 import { FormFooter } from "#/components/form-frame.tsx";
 import { NameTemplates } from "#/components/name-templates.tsx";
-import { FormSheet } from "#/components/phone/bottom-sheet.tsx";
+import { FormSheet, SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
@@ -126,7 +126,7 @@ export function SmartNaming({
 		naming.kind !== "byHand" && setNaming.mutate({ ...naming, icons });
 	const trigger = {
 		className:
-			"max-w-full truncate rounded-md text-left outline-none decoration-transparent underline-offset-4 transition-colors hover:underline hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring/60",
+			"max-w-full truncate rounded-md text-left max-sm:-my-1.5 max-sm:py-1.5 outline-none decoration-transparent underline-offset-4 transition-colors hover:underline hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring/60",
 	};
 	if (phone) {
 		return (
@@ -138,9 +138,11 @@ export function SmartNaming({
 						openPhoneMenu({
 							kind: "entries",
 							name: "Naming",
+							head: <SheetHead title="Naming" />,
 							entries: [
 								...choices.map((c) => ({
 									label: c.label,
+									detail: c.gives ?? undefined,
 									checked: sameChoice(c.naming, naming),
 									onSelect: () => choose(c.naming),
 								})),

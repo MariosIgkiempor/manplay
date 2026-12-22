@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_TAG_DISPLAYS, parseTagDisplays, tagHierarchy } from "#/lib/tag-display.ts";
+import {
+	DEFAULT_TAG_DISPLAYS,
+	displayIn,
+	parseTagDisplays,
+	TAG_SECTION_IDS,
+	tagHierarchy,
+	tagSectionsOn,
+} from "#/lib/tag-display.ts";
 
 describe("kept tag displays", () => {
 	it.each([
@@ -20,5 +27,21 @@ describe("tag hierarchy", () => {
 		["Vocal", "Vocal"],
 	])("%s", (path, want) => {
 		expect(tagHierarchy(path)).toBe(want);
+	});
+});
+
+describe("a phone", () => {
+	it.each([
+		["phone", "icon", "leaf"],
+		["phone", "path", "path"],
+		["phone", "leaf", "leaf"],
+		["wide", "icon", "icon"],
+	] as const)("on a %s layout %s shows as %s", (layout, chosen, shown) => {
+		expect(displayIn(layout, chosen)).toBe(shown);
+	});
+
+	it("has no tag keys to choose a look for", () => {
+		expect(tagSectionsOn("folder")).toEqual(TAG_SECTION_IDS);
+		expect(tagSectionsOn("streamed")).toEqual(TAG_SECTION_IDS.filter((s) => s !== "tagKeys"));
 	});
 });

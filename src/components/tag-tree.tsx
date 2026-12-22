@@ -4,13 +4,18 @@ import { TagTreeName } from "#/components/tag-icon.tsx";
 import { laidOutRect, useListMotion } from "#/lib/list-motion.ts";
 import { popMotion } from "#/lib/motion.ts";
 import type { Option, OptionCursor } from "#/lib/option-cursor.ts";
+import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
 import type { TagLevel, TagOption } from "#/lib/tag-options.ts";
 import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 import { useTagIcons } from "#/lib/use-library-tags.ts";
 import { cn } from "#/lib/utils.ts";
 
-/** A list that opens over what is under its field. */
-export const UNDER_FIELD = "card-surface absolute inset-x-0 top-full z-20 mt-1 p-1";
+/**
+ * A list that opens over what is under its field. A finger's pushes that down instead: over a
+ * phone's sheet it would cover the buttons at the foot, and be cut to what is left above them.
+ */
+export const UNDER_FIELD =
+	"card-surface absolute pointer-coarse:static inset-x-0 pointer-coarse:inset-auto top-full z-20 mt-1 p-1";
 
 /** A level's step in from the one above it, in pixels. */
 const STEP = 16;
@@ -38,12 +43,17 @@ const FULL_HEIGHT = 256;
 const LEAST_HEIGHT = 96;
 const EDGE_GAP = 8;
 
-/** Ends `list` above the foot of the window, or of what a phone's keyboard leaves of it. */
+/**
+ * Ends `list` above the foot of the window, or of what a phone's keyboard leaves of it. In a
+ * phone's screen or sheet it is as tall as it can be: that scrolls to show the rest of it.
+ */
 function fitWindow(list: HTMLElement) {
 	const view = window.visualViewport;
 	const foot = view ? view.offsetTop + view.height : window.innerHeight;
 	const room = foot - EDGE_GAP - list.getBoundingClientRect().top;
-	list.style.maxHeight = `${Math.max(LEAST_HEIGHT, Math.min(FULL_HEIGHT, room))}px`;
+	const scrolls = list.closest(`[${SCREEN_SCROLLER_ATTRIBUTE}]`) !== null;
+	const height = scrolls ? FULL_HEIGHT : Math.max(LEAST_HEIGHT, Math.min(FULL_HEIGHT, room));
+	list.style.maxHeight = `${height}px`;
 }
 
 /** Keeps `list` fitted while the card it is in grows into its place. */

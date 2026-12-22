@@ -387,6 +387,7 @@ export function useReorderableChip({
 	carried,
 	onPlace,
 	onNudge,
+	byTouch = false,
 }: {
 	name: string;
 	/** The field the chip is in; it moves only among that field's names. */
@@ -398,6 +399,8 @@ export function useReorderableChip({
 	/** Puts the dragged name `moved` on `side` of this one. */
 	onPlace: (moved: string, target: string, side: Side) => void;
 	onNudge: (step: number) => void;
+	/** A finger moves it too: for a chip with `touch-none`. */
+	byTouch?: boolean;
 }) {
 	const ref = useDropZone({
 		aim: (payload, _down, across) => {
@@ -436,6 +439,7 @@ export function useReorderableChip({
 			startDrag(e, {
 				origin: e.currentTarget,
 				face: e.currentTarget,
+				byTouch,
 				payload: () => ({ type: "chip", field, name }),
 			}),
 		onKeyDown: (e: KeyboardEvent<HTMLElement>) => {

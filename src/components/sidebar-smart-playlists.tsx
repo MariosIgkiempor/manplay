@@ -22,7 +22,6 @@ import {
 } from "#/components/sidebar-row.ts";
 import {
 	type FoldRowDrag,
-	parseFolderName,
 	SmartFolderRow,
 	SmartGroupRow,
 } from "#/components/sidebar-smart-folder.tsx";
@@ -33,6 +32,7 @@ import { DROP_HOLD } from "#/lib/drag-drop.ts";
 import { LIST_GROUP, LIST_WHOLE, LIST_WHOLE_ATTRIBUTE } from "#/lib/list-motion.ts";
 import { setSmartFoldOpen, useOpenSmartFolds } from "#/lib/open-smart-folds.ts";
 import { groupRows } from "#/lib/sidebar-hold.ts";
+import { FOLDER_NAME_REFUSAL, parseFolderName } from "#/lib/smart-folder-entries.tsx";
 import { computedNameParts, nameText, namingIcons } from "#/lib/smart-name.ts";
 import {
 	computedRowKey,
@@ -297,7 +297,7 @@ export function SidebarSmartPlaylists() {
 					indent={CHILD_PAD}
 					placeholder="Folder name"
 					parse={parseFolderName}
-					refusal="Folder names can be at most 80 characters"
+					refusal={FOLDER_NAME_REFUSAL}
 					onCancel={() => setAddingFolder(false)}
 					onCreate={(name) => makeFolder(name, { kind: "hand" })}
 				/>

@@ -2,11 +2,11 @@ import { Link } from "@tanstack/react-router";
 import { ListTree } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { RowMenu } from "#/components/menu.tsx";
-import { BottomSheet, SheetHead } from "#/components/phone/bottom-sheet.tsx";
+import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { TagTile, usePhoneTagMenu } from "#/components/phone/phone-tags.tsx";
 import { CHIP, CHIP_OFF } from "#/components/phone/tag-chip.tsx";
 import { TagIconGlyph, TagName } from "#/components/tag-icon.tsx";
-import { TagIconChoices } from "#/components/tag-icon-picker.tsx";
+import { TagIconSheet } from "#/components/tag-icon-picker.tsx";
 import type { Tag } from "#/lib/api.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
@@ -115,12 +115,7 @@ export function usePhoneTagHeader({
 			<>
 				{menu.dialogs}
 				{tag && (
-					<BottomSheet open={choosingIcon} label="Icon" onClose={() => setChoosingIcon(false)}>
-						<SheetHead title="Icon" />
-						<div className="space-y-3 px-5 pt-4">
-							<TagIconChoices tag={tag} onSaved={() => setChoosingIcon(false)} />
-						</div>
-					</BottomSheet>
+					<TagIconSheet tag={tag} open={choosingIcon} onClose={() => setChoosingIcon(false)} />
 				)}
 			</>
 		),

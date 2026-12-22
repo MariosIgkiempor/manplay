@@ -5,6 +5,7 @@ import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { smartFolderNameSchema } from "#/lib/api.ts";
 import { tagLeaf } from "#/lib/tag-tree.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 
 /** What a "Group by" folder is called until it is given a name. */
 const nameFor = (by: readonly string[]) =>
@@ -20,7 +21,7 @@ export interface GroupBy {
 /**
  * What a "Group by" folder groups by: the tags whose subtags each get a playlist in it, one level of
  * groups per tag but the last, in the order of the chips. `folder` is the one being changed; a new
- * one is named here too.
+ * one is named here too, or after its tags on a phone.
  */
 export function GroupByForm({
 	folder,
@@ -32,6 +33,8 @@ export function GroupByForm({
 	onSave: (next: GroupBy) => Promise<unknown>;
 	onDone: () => void;
 }) {
+	// A phone names things in its name sheet: a new folder starts as "By Genre", to rename from its menu.
+	const named = !usePhoneLayout() && folder === undefined;
 	const formId = useId();
 	const nameId = useId();
 	const [by, setBy] = useState(folder?.by ?? []);
@@ -71,7 +74,7 @@ export function GroupByForm({
 				listAfterPick="closed"
 				autoFocus
 			/>
-			{folder === undefined && (
+			{named && (
 				<div className="flex items-center gap-3">
 					<label htmlFor={nameId} className="text-muted-foreground text-sm">
 						Name

@@ -41,14 +41,14 @@ import { usePlayer } from "#/context/player-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
 import { listPlaylists, type Track, targetName } from "#/lib/api.ts";
 import { groupArtists } from "#/lib/artists.ts";
-import { type PaletteItem, rankMatches } from "#/lib/command-palette.ts";
+import { offeredOn, type PaletteItem, rankMatches } from "#/lib/command-palette.ts";
 import { useExitGhost } from "#/lib/exit-ghost.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { listNames } from "#/lib/names.ts";
 import { onOpenPalette } from "#/lib/open-palette.ts";
 import { DIALOG_BACKDROP, DIALOG_FRAME } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
-import { useScan, useSyncTargets, useTracks } from "#/lib/queries.ts";
+import { useDevice, useScan, useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { targetPage } from "#/lib/target-page.ts";
 import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { isShortcut, useShortcut } from "#/lib/use-shortcuts.ts";
@@ -83,6 +83,7 @@ function usePaletteGroups(query: string): Group[] {
 	const tags = useLibraryTags().data;
 	const targets = useSyncTargets().data;
 	const scan = useScan();
+	const device = useDevice();
 
 	const all = useMemo(() => {
 		const songs = tracks ?? [];
@@ -242,8 +243,16 @@ function usePaletteGroups(query: string): Group[] {
 			detail: [listNames(t.artist), t.album].filter((s) => s !== "").join(", "),
 			value: { kind: "song", track: t } satisfies Target,
 		}));
-		return { pages, actions, places, artists, albums, songs: songItems };
-	}, [tracks, playlists, smart, tags, targets, navigate, scan, openTutorial]);
+		const offered = (item: PaletteItem<Target>) => offeredOn(item.id, device.songs);
+		return {
+			pages: pages.filter(offered),
+			actions: actions.filter(offered),
+			places,
+			artists,
+			albums,
+			songs: songItems,
+		};
+	}, [device.songs, tracks, playlists, smart, tags, targets, navigate, scan, openTutorial]);
 
 	return useMemo(() => {
 		const q = query.trim();

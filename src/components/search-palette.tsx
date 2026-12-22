@@ -61,6 +61,7 @@ function RowChip({
 	onChange: (row: SearchRow) => void;
 	onRemove: () => void;
 }) {
+	const phone = usePhoneLayout();
 	const Icon = rowIcon(row);
 	const tagsRow = row.kind === "tags" ? row : null;
 	const lone = tagsRow?.tags.length === 1 ? tagsRow.tags[0] : undefined;
@@ -75,7 +76,7 @@ function RowChip({
 			<span className="min-w-0 truncate">
 				<RowWords row={row} wording={wording} />
 			</span>
-			{tagsRow && lone !== undefined && hasSubtags(tags, lone) && (
+			{!phone && tagsRow && lone !== undefined && hasSubtags(tags, lone) && (
 				<SubtagsButton
 					tag={lone}
 					reach={tagReachIn(tagsRow, lone)}
@@ -86,7 +87,7 @@ function RowChip({
 			<button
 				type="button"
 				aria-label="Remove this filter"
-				className="rounded-md p-0.5 hover:bg-primary/20"
+				className="touch-target rounded-md p-0.5 hover:bg-primary/20 max-sm:pr-2 max-sm:pl-1.5"
 				onMouseDown={(e) => e.preventDefault()}
 				onClick={onRemove}
 			>
@@ -357,6 +358,8 @@ export function SearchPalette({
 						ref={moveChips}
 						className={cn(
 							"flex h-full min-w-0 items-center gap-1 overflow-x-auto no-scrollbar",
+							// Taller than the field it is in, so its chips' buttons are as tall as a finger needs.
+							phone && "-my-1 h-11",
 							shown && "flex-1",
 						)}
 					>

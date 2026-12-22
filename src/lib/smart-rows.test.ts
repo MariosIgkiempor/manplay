@@ -16,6 +16,7 @@ import {
 	shownRows,
 	smartDropFor,
 	smartDropSide,
+	smartMovesFor,
 	smartRows,
 } from "#/lib/smart-rows.ts";
 import type { SmartMove } from "#/lib/use-smart.ts";
@@ -324,5 +325,68 @@ describe("movedInTree", () => {
 			place: { at: "last" },
 		};
 		expect(movedInTree(TREE, move)).toEqual(TREE);
+	});
+});
+
+describe("smartMovesFor", () => {
+	/** A move as "before folder:x", "last in weekend" or "last at the top". */
+	const read = (move: SmartMove | null) => {
+		if (move === null) {
+			return null;
+		}
+		const { place, parent } = move;
+		return "item" in place
+			? `${place.at} ${place.item.kind}:${place.item.id}`
+			: `${place.at} ${parent === null ? "at the top" : `in ${parent}`}`;
+	};
+
+	it.each<
+		[
+			name: string,
+			key: SmartRowKey,
+			up: string | null,
+			down: string | null,
+			into: readonly (readonly [path: string | null, move: string])[],
+		]
+	>([
+		[
+			"the first row of the top level",
+			"smart:1",
+			null,
+			"after folder:genres",
+			[
+				["weekend", "last in weekend"],
+				["weekend / rooftop", "last in rooftop"],
+				["empty", "last in empty"],
+			],
+		],
+		[
+			"a folder, never into itself or what it holds",
+			"folder:weekend",
+			"before folder:genres",
+			"after folder:empty",
+			[["empty", "last in empty"]],
+		],
+		[
+			"a row in a folder, out of it too",
+			"smart:5",
+			"before folder:rooftop",
+			null,
+			[
+				[null, "last at the top"],
+				["weekend / rooftop", "last in rooftop"],
+				["empty", "last in empty"],
+			],
+		],
+		["a group, which tags make", "group:genres.house_", null, null, []],
+		["a computed one, which goes nowhere", "computed:genres.deep", null, null, []],
+		["a row that is gone", "smart:99", null, null, []],
+	])("offers %s", (_, key, up, down, into) => {
+		const moves = smartMovesFor(ROWS, key);
+		expect(read(moves.up)).toBe(up);
+		expect(read(moves.down)).toBe(down);
+		expect(moves.into.map(({ path, move }) => [path?.join(" / ") ?? null, read(move)])).toEqual(
+			into,
+		);
 	});
 });
