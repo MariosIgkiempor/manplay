@@ -82,7 +82,7 @@ pub struct Update<'a> {
     pub crates: &'a [Crate],
     /// Every song the crates hold; ones `database V2` lacks are added to it.
     pub songs: &'a [Song],
-    /// Crates of playlists the export took off the drive, by playlist name.
+    /// Crates of playlists the export took off the drive or renamed, by the names they had.
     pub remove_crates: &'a [String],
     /// Songs deleted from the drive, which leave `database V2`.
     pub deleted: &'a [SeratoPath],

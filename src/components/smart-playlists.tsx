@@ -31,7 +31,7 @@ import { describeParts, hasRules, type Part, removeTag, sameRules } from "#/lib/
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useAutosave } from "#/lib/unsaved.tsx";
 import { useDebounced } from "#/lib/use-debounced.ts";
-import { SMART_KEY, useSmartPreview } from "#/lib/use-smart.ts";
+import { showSavedSmart, useSmartPreview } from "#/lib/use-smart.ts";
 import { cn } from "#/lib/utils.ts";
 
 const SUGGESTIONS = 8;
@@ -231,9 +231,7 @@ export function SmartRulesEditor({
 		save: async (next) => {
 			// The naming stays; the backend names it again after the new rules unless it is by hand.
 			const stored = await saveSmartPlaylist({ ...latest.current, rules: next });
-			queryClient.setQueryData<SmartListing[]>(SMART_KEY, (old) =>
-				(old ?? []).map((p) => (p.id === stored.id ? { ...p, ...stored } : p)),
-			);
+			void showSavedSmart(queryClient, stored);
 		},
 	});
 	const settled = useDebounced(rules, 250);

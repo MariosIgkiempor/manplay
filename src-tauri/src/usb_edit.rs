@@ -16,6 +16,7 @@ use crate::gemini;
 use crate::pdb::{Library, Playlist};
 use crate::playlist_folders;
 use crate::usb_export::{RekordboxFormats, has_library, read_libraries, write_libraries};
+use crate::usb_files::next_sort;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(
@@ -91,15 +92,6 @@ fn check_folder(lib: &Library, parent_id: u32) -> Result<(), String> {
     } else {
         Err("That folder is no longer on the drive.".into())
     }
-}
-
-fn next_sort(lib: &Library, parent_id: u32) -> u32 {
-    lib.playlists
-        .iter()
-        .filter(|p| p.parent_id == parent_id)
-        .map(|p| p.sort_order + 1)
-        .max()
-        .unwrap_or(0)
 }
 
 /// Applies `edit` to `lib`; returns the id of a created playlist.

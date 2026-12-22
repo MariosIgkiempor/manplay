@@ -62,7 +62,7 @@ header.
 - The player reads at most **100** playlists.
 - A line longer than **255 bytes** (UTF-8) is not read.
 - File names: replace `\ / : * ? " < > |` and control characters with `_`, trim spaces and dots,
-  cap at 100 characters, unique ignoring case (FAT32). No folders: flatten as `Folder - Playlist`.
+  cap at 100 characters, unique ignoring case (FAT32). No folders: flatten as `Folder › Playlist`.
 - The player only loads **mp3 and wav** from playlists (other formats can sit in the database).
 - macOS `._*` and `.DS_Store` files inside `GEMINI/` must be removed: the player reads `._x.m3u` as
   a playlist.

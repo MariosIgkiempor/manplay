@@ -22,13 +22,17 @@ use serde_json::Value;
 use super::apply::{self, apply_ops};
 use super::brake;
 use super::entities;
-use super::ops::{F_DELETE, F_MERGE, F_PRESENT, F_RULES, FORMAT, Op};
+use super::ops::{
+    E_SMART_FOLDER, F_DELETE, F_FOLDER, F_GROUP_BY, F_MERGE, F_PARENT, F_PRESENT, F_RULES, FORMAT,
+    Op,
+};
 use super::prune::{SafeToPrune, UnixMillis};
 use super::remote::ChunkStore;
 use super::state;
 use super::{clock, write};
 use crate::db;
 use crate::error::Error;
+use crate::smart_tree::store as smart_folders;
 
 /// Folder under `.manplay` that holds snapshots.
 pub const DIR: &str = "snapshot";
@@ -166,10 +170,11 @@ pub fn forget(conn: &Connection) -> Result<(), Error> {
 
 // ---- writing ----------------------------------------------------------------------
 
-const ITEM_ENTITIES: [(&str, &str); 3] = [
+const ITEM_ENTITIES: [(&str, &str); 4] = [
     ("tag", "track_tag"),
     ("playlist", "playlist_track"),
     ("smart_playlist", ""),
+    (E_SMART_FOLDER, ""),
 ];
 
 /// Smart playlist rules with every tag that was merged into another replaced by what it became,
@@ -268,8 +273,16 @@ pub fn build(conn: &Connection, horizon_ms: UnixMillis) -> Result<Vec<Op>, Error
             continue;
         }
         let mut val: Value = serde_json::from_str(&raw).unwrap_or_default();
-        if e == "smart_playlist" && f == F_RULES {
-            val = follow_merges(conn, val)?;
+        match (e.as_str(), f.as_str()) {
+            ("smart_playlist", F_RULES) => val = follow_merges(conn, val)?,
+            (E_SMART_FOLDER, F_GROUP_BY) => val = smart_folders::follow_merges(conn, val)?,
+            // The folder may be deleted, and its tombstone dropped with where it was.
+            ("smart_playlist", F_FOLDER) | (E_SMART_FOLDER, F_PARENT) => {
+                if let Some(folder) = val.as_str() {
+                    val = smart_folders::follow_deleted(conn, folder)?.into();
+                }
+            }
+            _ => {}
         }
         ops.push(Op {
             v: FORMAT,
@@ -431,6 +444,7 @@ fn rebuild_rows(conn: &Connection) -> Result<(), Error> {
         ("tags", "tag"),
         ("playlists", "playlist"),
         ("smart_playlists", "smart_playlist"),
+        ("smart_folders", E_SMART_FOLDER),
     ] {
         conn.execute(
             &format!(

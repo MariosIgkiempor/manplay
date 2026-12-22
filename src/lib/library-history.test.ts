@@ -178,6 +178,32 @@ describe("describeEdit", () => {
 			{ label: "Brought back the playlist “Warmup”", from: null, to: null, tone: "add" },
 		],
 		[
+			"a smart playlist put in a folder",
+			entry({
+				kind: "smart_playlist",
+				song: null,
+				itemName: "House",
+				field: "folder",
+				value: "f1",
+			}),
+			{ label: "Put “House” in a folder", from: null, to: null, tone: "change" },
+		],
+		[
+			"a folder taken out of the one it was in",
+			entry({ kind: "smart_folder", song: null, itemName: "Sets", field: "parent", value: null }),
+			{ label: "Took “Sets” out of its folder", from: null, to: null, tone: "change" },
+		],
+		[
+			"a folder reordered",
+			entry({ kind: "smart_folder", song: null, itemName: "Sets", field: "pos", value: "V" }),
+			{ label: "Moved “Sets” up or down", from: null, to: null, tone: "change" },
+		],
+		[
+			"a folder made",
+			entry({ kind: "smart_folder", song: null, field: "name", value: "Sets", previous: null }),
+			{ label: "Made the folder “Sets”", from: null, to: null, tone: "add" },
+		],
+		[
 			"a BPM",
 			entry({ kind: "analysis", field: "bpm", value: 124.5, previous: 62.25 }),
 			{ label: "BPM", from: "62.25", to: "124.50", tone: "change" },
@@ -402,6 +428,11 @@ describe("describeInBlock", () => {
 			"a deletion",
 			entry({ kind: "playlist", song: null, field: "_delete", value: true }),
 			"Deleted the playlist",
+		],
+		[
+			"other branches",
+			entry({ kind: "smart_folder", song: null, field: "group_by", value: ["t1"] }),
+			"Changed what it groups by",
 		],
 		[
 			"a Tag Database value",

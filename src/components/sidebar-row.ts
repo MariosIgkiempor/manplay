@@ -53,6 +53,8 @@ export const GROUP_HEADING_ATTRIBUTE = "data-group-heading";
 export const CHILD_INDENT = 24;
 /** Left padding of a row under a group heading. */
 export const CHILD_PAD = GUTTER + CHILD_INDENT;
+/** The same for a row `depth` levels down a tree under the heading. */
+export const childPad = (depth: number) => CHILD_PAD + depth * 14;
 /** Left edge of a row's chevron, `pad` being the row's left padding. */
 export const chevronLeft = (pad: number) => pad - 18;
 

@@ -1,5 +1,5 @@
-//! Replay: turns winning ops into rows of `tags`, `track_tags`, `playlists`, `playlist_tracks`
-//! and `smart_playlists`.
+//! Replay: turns winning ops into rows of `tags`, `track_tags`, `playlists`, `playlist_tracks`,
+//! `smart_playlists` and `smart_folders`.
 //!
 //! Applying never reads the tables it writes to decide *what* is true, only the register store
 //! (`op_state`), so any order of the same ops ends in the same rows. The one local choice is two
@@ -15,6 +15,7 @@ use super::entities;
 use super::ops::{Entity, F_DELETE, F_MERGE, F_NAME, F_POS, F_PRESENT, FORMAT, Op, member_id};
 use super::state;
 use crate::error::Error;
+use crate::smart_tree::store as smart_folders;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Kind {
@@ -130,6 +131,7 @@ pub fn materialize(conn: &Connection, ops: &[&Op]) -> Result<(), Error> {
     let mut items: BTreeSet<(&'static str, String)> = BTreeSet::new();
     let mut merges: BTreeSet<(&'static str, String)> = BTreeSet::new();
     let mut members: BTreeSet<(Entity, String, String)> = BTreeSet::new();
+    let mut folders = BTreeSet::new();
     let mut customs = BTreeSet::new();
     let mut analyses = BTreeSet::new();
     let mut cued = BTreeSet::new();
@@ -154,6 +156,9 @@ pub fn materialize(conn: &Connection, ops: &[&Op]) -> Result<(), Error> {
                 if let Some((parent, fp)) = op.id.split_once('/') {
                     members.insert((e, parent.to_owned(), fp.to_owned()));
                 }
+            }
+            Entity::SmartFolder => {
+                folders.insert(op.id.clone());
             }
             Entity::TagCustom => {
                 customs.insert(op.id.clone());
@@ -183,13 +188,8 @@ pub fn materialize(conn: &Connection, ops: &[&Op]) -> Result<(), Error> {
     for (dev, ms) in &resets {
         super::skew::release(conn, dev, *ms)?;
     }
-    // The audio fingerprint algorithm changed: what is known about the old audio is about the new.
     for (old, new) in &remaps {
-        for (entity, parent) in super::remap::apply_pair(conn, old, new)? {
-            let entity = Entity::parse(&entity);
-            members.insert((entity.clone(), parent.clone(), new.clone()));
-            members.insert((entity, parent, old.clone()));
-        }
+        members.extend(remap_members(conn, old, new)?);
         analyses.insert(new.clone());
         cued.insert(new.clone());
     }
@@ -197,6 +197,7 @@ pub fn materialize(conn: &Connection, ops: &[&Op]) -> Result<(), Error> {
         entities::materialize_custom(conn, id)?;
     }
     materialize_songs(conn, &analyses, &cued)?;
+    smart_folders::materialize_folders(conn, &folders)?;
     let mut touched = BTreeSet::new();
     for (entity, uid) in &items {
         if let Some(kind) = Kind::from_label(entity) {
@@ -229,6 +230,22 @@ pub fn materialize(conn: &Connection, ops: &[&Op]) -> Result<(), Error> {
         renumber(conn, id)?;
     }
     Ok(())
+}
+
+/// The audio fingerprint algorithm changed: what is known about the old audio is about the new.
+/// Returns the memberships to lay down again, as `(entity, parent, audio_fp)`.
+fn remap_members(
+    conn: &Connection,
+    old: &str,
+    new: &str,
+) -> Result<Vec<(Entity, String, String)>, Error> {
+    let mut members = Vec::new();
+    for (entity, parent) in super::remap::apply_pair(conn, old, new)? {
+        let entity = Entity::parse(&entity);
+        members.push((entity.clone(), parent.clone(), new.to_owned()));
+        members.push((entity, parent, old.to_owned()));
+    }
+    Ok(members)
 }
 
 /// The analysis and cues of the songs `analyses` and `cued` name, by `audio_fp`.
@@ -513,7 +530,7 @@ pub fn merged(
     Ok(())
 }
 
-/// Makes every shared tag, playlist and smart playlist the registers name have its row, as after
+/// Makes every shared tag, playlist, smart playlist and folder the registers name have its row, as after
 /// replaying everything again. Used once for libraries that merged same-named items by name
 /// before clashes existed: the item that lost then comes back as a clash to settle.
 pub fn rematerialize_all(conn: &Connection) -> Result<(), Error> {
@@ -528,6 +545,7 @@ pub fn rematerialize_all(conn: &Connection) -> Result<(), Error> {
             crate::labels::materialize(conn, kind, &uid)?;
         }
     }
+    smart_folders::materialize_all_folders(conn)?;
     settle(conn, &mut touched)?;
     for id in touched {
         renumber(conn, id)?;

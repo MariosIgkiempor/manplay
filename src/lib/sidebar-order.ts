@@ -4,9 +4,9 @@ import type { Playlist } from "#/lib/api.ts";
 import type { TagNode } from "#/lib/tag-tree.ts";
 
 /**
- * The order the user dragged the sidebar's items into: its groups, playlists, smart playlists,
- * and each tag's subtags. It is kept on this device only (localStorage), like which groups are
- * folded. Items with no place yet (new ones, or all of them before anything was dragged) follow
+ * The order the user dragged the sidebar's items into: its groups, playlists, and each tag's
+ * subtags. It is kept on this device only (localStorage), like which groups are folded; the smart
+ * playlists' order is the library's (`smart-rows.ts`). Items with no place yet (new ones, or all of them before anything was dragged) follow
  * the placed ones in their usual order.
  */
 
@@ -24,7 +24,6 @@ export type TagParentKey = string;
 export type OrderList =
 	| { kind: "groups" }
 	| { kind: "playlists" }
-	| { kind: "smart" }
 	| { kind: "tags"; parent: TagParentKey };
 
 /** Where a list's order is filed in the stored record. */

@@ -1048,6 +1048,7 @@ const libraryChangeSchema = z.object({
 		"tag",
 		"playlist",
 		"smart_playlist",
+		"smart_folder",
 		"analysis",
 		"cues",
 		"tag_custom",
@@ -1070,6 +1071,10 @@ const libraryChangeSchema = z.object({
 	exportNameChanged: z.boolean(),
 	/** How a smart playlist is named changed: generated, a template, by hand, icons. */
 	namingChanged: z.boolean(),
+	/** A smart playlist or a folder was put in another folder, or elsewhere in the one it is in. */
+	moved: z.boolean(),
+	/** What a "Group by" folder groups by changed. */
+	groupByChanged: z.boolean(),
 	songsAdded: int,
 	songsRemoved: int,
 	songsMoved: int,
@@ -1744,7 +1749,7 @@ export const editHistoryEntrySchema = z.object({
 	kind: z.string(),
 	/** Its ID in the shared library's log. */
 	item: z.string(),
-	/** The tag, playlist or smart playlist it is, or a song was put in, by its name now. */
+	/** The tag, playlist, smart playlist or folder it is, or a song was put in, by its name now. */
 	itemName: z.string().nullable(),
 	song: z
 		.object({
@@ -2579,6 +2584,152 @@ export async function setExportEmoji(on: boolean): Promise<void> {
 
 export async function deleteSmartPlaylist(id: number): Promise<void> {
 	await invoke("smart_playlist_delete", { id });
+}
+
+// ---- smart playlists in folders ----------------------------------------------
+
+/** Names a folder of smart playlists, the same on every device of a shared library. */
+export const smartFolderIdSchema = z.string().min(1).brand<"SmartFolderId">();
+
+export type SmartFolderId = z.infer<typeof smartFolderIdSchema>;
+
+const FOLDER_NAME_MAX_CHARS = 80;
+
+/** A folder's name as someone types it: one line, never empty, trimmed. */
+export const smartFolderNameSchema = z
+	.string()
+	.trim()
+	.min(1, { message: "Give the folder a name." })
+	.refine((name) => [...name].length <= FOLDER_NAME_MAX_CHARS, {
+		message: `A folder's name can be at most ${FOLDER_NAME_MAX_CHARS} characters.`,
+	})
+	.refine((name) => !/\p{Cc}/u.test(name), {
+		message: "A folder's name cannot hold line breaks or tabs.",
+	});
+
+/** How a folder is filled (`smart_tree.rs`). */
+export const smartFolderKindSchema = z.discriminatedUnion("kind", [
+	/** It holds what is put in it. */
+	z.object({ kind: z.literal("hand") }),
+	/**
+	 * "Group by": it holds the playlists that ask for a tag at or below the first of these tags (by
+	 * path), in one level of groups per tag. Nothing can be put in it by hand.
+	 */
+	z.object({ kind: z.literal("grouped"), by: z.array(z.string()) }),
+]);
+
+export type SmartFolderKind = z.infer<typeof smartFolderKindSchema>;
+
+/** A folder someone made. */
+export interface SmartFolderNode {
+	type: "folder";
+	id: SmartFolderId;
+	name: string;
+	kind: SmartFolderKind;
+	children: SmartNode[];
+}
+
+/** A group inside a "Group by" folder, worked out from the playlists' tags; it cannot be edited. */
+export interface SmartGroupNode {
+	type: "group";
+	/** Tells it apart in the whole tree, for as long as its tags keep their names. */
+	key: string;
+	name: string;
+	nameParts: NamePart[];
+	children: SmartNode[];
+}
+
+/** A smart playlist, by its id in `smartPlaylists`. */
+export interface SmartListNode {
+	type: "list";
+	id: number;
+	/** Its name without what the groups above it say; its whole name everywhere else. */
+	label: string;
+	labelParts: NamePart[];
+}
+
+export type SmartNode = SmartFolderNode | SmartGroupNode | SmartListNode;
+
+export const smartTreeSchema: z.ZodType<SmartNode[]> = z.lazy(() =>
+	z.array(
+		z.discriminatedUnion("type", [
+			z.object({
+				type: z.literal("folder"),
+				id: smartFolderIdSchema,
+				name: z.string(),
+				kind: smartFolderKindSchema,
+				children: smartTreeSchema,
+			}),
+			z.object({
+				type: z.literal("group"),
+				key: z.string(),
+				name: z.string(),
+				nameParts: z.array(namePartSchema),
+				children: smartTreeSchema,
+			}),
+			z.object({
+				type: z.literal("list"),
+				id: int,
+				label: z.string(),
+				labelParts: z.array(namePartSchema),
+			}),
+		]),
+	),
+);
+
+/** What can be moved in the tree. */
+export type SmartItem = { kind: "folder"; id: SmartFolderId } | { kind: "list"; id: number };
+
+/** Where among what a folder holds something is put. */
+export type SmartPlace =
+	| { at: "first" }
+	| { at: "last" }
+	| { at: "before"; item: SmartItem }
+	| { at: "after"; item: SmartItem };
+
+/** The library's smart playlists in their folders, each once; the hidden ones are not in it. */
+export async function smartTree(): Promise<SmartNode[]> {
+	return smartTreeSchema.parse(await invoke("smart_tree"));
+}
+
+/** Makes a folder, last in `parent` (a hand-made folder) or at the top. */
+export async function createSmartFolder(
+	name: string,
+	kind: SmartFolderKind,
+	parent: SmartFolderId | null = null,
+): Promise<SmartFolderId> {
+	const sent = { name: smartFolderNameSchema.parse(name), kind, parent };
+	return smartFolderIdSchema.parse(await invoke("smart_folder_create", sent));
+}
+
+export async function renameSmartFolder(id: SmartFolderId, name: string): Promise<void> {
+	await invoke("smart_folder_rename", { id, name: smartFolderNameSchema.parse(name) });
+}
+
+/** Sets the tags (by path, in order) a "Group by" folder groups by: at least one, each once. */
+export async function setSmartFolderGroupBy(
+	id: SmartFolderId,
+	by: readonly string[],
+): Promise<void> {
+	await invoke("smart_folder_set_group_by", { id, by });
+}
+
+/** Deletes a folder; what is in it moves to where the folder was. */
+export async function deleteSmartFolder(id: SmartFolderId): Promise<void> {
+	await invoke("smart_folder_delete", { id });
+}
+
+/**
+ * Puts a smart playlist or a folder in `parent` (`null` for the top), at `place` among what is
+ * there. Refused: into a "Group by" folder, a folder into itself, and a playlist a "Group by"
+ * folder claims to the top.
+ */
+export async function moveSmartItem(
+	item: SmartItem,
+	parent: SmartFolderId | null,
+	place: SmartPlace,
+): Promise<void> {
+	await invoke("smart_item_move", { item, parent, place });
 }
 
 // ---- sharing: clashes, share, make private, hide ----------------------------
@@ -3769,10 +3920,11 @@ const playlistChangeSchema = z.object({
 	/** The name it has on the drive. */
 	name: z.string(),
 	/**
-	 * `overwritten`: chosen, and another chosen one with its name is written in its place. `kept`
-	 * and `removed` are the drive's own.
+	 * `moved`: the drive has it outside its folders, from before there were any, and it goes into
+	 * them with the same songs. `overwritten`: chosen, and another chosen one with its name is
+	 * written in its place. `kept` and `removed` are the drive's own.
 	 */
-	change: z.enum(["added", "updated", "unchanged", "overwritten", "kept", "removed"]),
+	change: z.enum(["added", "updated", "moved", "unchanged", "overwritten", "kept", "removed"]),
 	/** Every song in it afterwards, in order (before, for a removed one). */
 	songs: z.array(playlistSongSchema),
 	takenOut: z.array(songRefSchema),
@@ -3837,7 +3989,9 @@ export async function exportWordTags(selection: ExportSelection): Promise<WordTa
 
 const exportListSchema = z.object({
 	origin: exportOriginSchema,
-	/** The name it is exported under. */
+	/** The folders it is exported in, outermost first; only smart playlists are in any. */
+	folders: z.array(z.string()),
+	/** The name it is exported under there. */
 	name: z.string(),
 	songs: int,
 	bytes: int,

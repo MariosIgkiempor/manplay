@@ -4,7 +4,9 @@ use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
 use super::clock;
-use super::ops::{F_DELETE, F_MERGE, F_NAME, F_POS, F_PRESENT, F_RULES, FORMAT, Op, member_id};
+use super::ops::{
+    E_SMART_FOLDER, F_DELETE, F_MERGE, F_NAME, F_POS, F_PRESENT, F_RULES, FORMAT, Op, member_id,
+};
 use super::state;
 use crate::db;
 use crate::error::Error;
@@ -189,6 +191,20 @@ impl Batch {
 
     pub fn smart_playlist_deleted(&mut self, uid: &str) {
         self.push("smart_playlist", uid, F_DELETE, Value::Null);
+    }
+
+    /// One field of a smart playlist folder (`smart_tree/store.rs`).
+    pub fn smart_folder(&mut self, uid: &str, field: &'static str, val: Value) {
+        self.push(E_SMART_FOLDER, uid, field, val);
+    }
+
+    pub fn smart_folder_deleted(&mut self, uid: &str) {
+        self.push(E_SMART_FOLDER, uid, F_DELETE, Value::Null);
+    }
+
+    /// Where a smart playlist or a folder is changed: the folder it is in, or its place there.
+    pub fn placed(&mut self, e: &'static str, uid: &str, field: &'static str, val: Value) {
+        self.push(e, uid, field, val);
     }
 
     /// A tag's icon or an item's export name (`labels.rs`) changed; `val` is `null` when cleared.

@@ -1,5 +1,13 @@
 import { z } from "zod";
-import type { Browse, DeckId, Playlist, SmartListing, SmartRules, Tag } from "#/lib/api.ts";
+import type {
+	Browse,
+	DeckId,
+	Playlist,
+	SmartListing,
+	SmartNode,
+	SmartRules,
+	Tag,
+} from "#/lib/api.ts";
 import { type Motion, TRAVEL_MOTION } from "#/lib/motion.ts";
 import {
 	type OrderList,
@@ -10,11 +18,12 @@ import {
 	type SidebarGroup,
 	type StoredOrders,
 } from "#/lib/sidebar-order.ts";
+import { listsWithin, type SmartFoldKey, smartFoldKey, smartRows } from "#/lib/smart-rows.ts";
 import { flattenTagTree } from "#/lib/tag-tree.ts";
 
 /**
  * The performance page's browser: one highlight, in the lists (the library, playlists, smart
- * playlists and tags, shown by the sidebar) or in the songs of the open list, moved the same by
+ * playlists, their folders and tags, shown by the sidebar) or in the songs of the open list, moved the same by
  * the controller's browse knob, the arrow keys and the pointer.
  */
 
@@ -87,13 +96,20 @@ export function browse(cursor: BrowseCursor, action: Browse, sizes: BrowseSizes)
 }
 
 /** A list Perform shows besides the whole library, as its address names it: `/perform?list=…`. */
-export type OpenListKey = `playlist:${number}` | `smart:${number}` | `tag:${string}`;
+export type OpenListKey =
+	| `playlist:${number}`
+	| `smart:${number}`
+	/** A folder of smart playlists, or a group in one: the songs of every list in it. */
+	| SmartFoldKey
+	| `tag:${string}`;
 /** Any list Perform shows; the whole library has no `list` in the address. */
 export type ListKey = "library" | OpenListKey;
 
 const openListKeySchema = z.union([
 	z.templateLiteral(["playlist:", z.int()]),
 	z.templateLiteral(["smart:", z.int()]),
+	z.templateLiteral(["folder:", z.string().min(1)]),
+	z.templateLiteral(["group:", z.string().min(1)]),
 	z.templateLiteral(["tag:", z.string().min(1)]),
 ]);
 
@@ -112,51 +128,84 @@ export function tagOfKey(key: ListKey): string | null {
 	return key.startsWith("tag:") ? key.slice("tag:".length) : null;
 }
 
-/** A list Perform shows: the whole library, a playlist, a smart playlist or a tag. */
-export type BrowseList =
-	| { kind: "library"; key: "library"; name: string }
-	| { kind: "playlist"; key: `playlist:${number}`; name: string; id: number }
-	| { kind: "smart"; key: `smart:${number}`; name: string; rules: SmartRules }
-	| { kind: "tag"; key: `tag:${string}`; name: string; path: string };
+/**
+ * A list Perform shows: the whole library, a playlist, a smart playlist, a folder of them or a tag.
+ * `within` are the folders of smart playlists it is in, which show it while they are open.
+ */
+export type BrowseList = { name: string; within: readonly SmartFoldKey[] } & (
+	| { kind: "library"; key: "library" }
+	| { kind: "playlist"; key: `playlist:${number}`; id: number }
+	| { kind: "smart"; key: `smart:${number}`; rules: SmartRules }
+	/** `rules` are those of each smart playlist in it, as they are listed. */
+	| { kind: "folder"; key: SmartFoldKey; rules: readonly SmartRules[] }
+	| { kind: "tag"; key: `tag:${string}`; path: string }
+);
 
 export type BrowseListKind = BrowseList["kind"];
 
+/** The smart playlists and the folders they are in, as `tree` holds them. */
+function smartLists(
+	smart: readonly Pick<SmartListing, "id" | "name" | "rules">[],
+	tree: readonly SmartNode[],
+): BrowseList[] {
+	const byId = new Map(smart.map((list) => [list.id, list]));
+	return smartRows(tree).flatMap((row): BrowseList[] => {
+		const { node } = row;
+		if (node.type !== "list") {
+			const rules = listsWithin(node).flatMap((id) => byId.get(id)?.rules ?? []);
+			return [
+				{ kind: "folder", key: smartFoldKey(node), name: node.name, rules, within: row.within },
+			];
+		}
+		const list = byId.get(node.id);
+		return list === undefined
+			? []
+			: [
+					{
+						kind: "smart",
+						key: `smart:${list.id}`,
+						name: list.name,
+						rules: list.rules,
+						within: row.within,
+					},
+				];
+	});
+}
+
+/** What the lists are read from. */
+export interface BrowseSources {
+	playlists: readonly Pick<Playlist, "id" | "name" | "hidden">[];
+	smart: readonly Pick<SmartListing, "id" | "name" | "rules">[];
+	/** Where the smart playlists are; the hidden ones are not in it. */
+	smartTree: readonly SmartNode[];
+	tags: readonly Tag[];
+}
+
 /**
  * The lists in the order the sidebar shows them, which the browse knob walks: the library, then
- * the playlists, smart playlists and tags in the order the user dragged the groups and their rows
- * into (`orders`), tags as a tree with each under its parent. Hidden ones are left out.
+ * the playlists, smart playlists in their folders, and tags, in the order the user dragged the
+ * groups and their rows into (`orders`), tags as a tree with each under its parent. Hidden ones
+ * are left out. What a closed folder holds is in it too: `shownRows` leaves it out.
  */
 export function browseLists(
-	playlists: readonly Pick<Playlist, "id" | "name" | "hidden">[],
-	smart: readonly Pick<SmartListing, "id" | "name" | "rules" | "hidden">[],
-	tags: readonly Tag[],
+	{ playlists, smart, smartTree, tags }: BrowseSources,
 	orders: StoredOrders,
 ): BrowseList[] {
 	const stored = (list: OrderList) => orders[orderListId(list)];
-	const byId = (item: { id: number }) => String(item.id);
 	const groups: Record<SidebarGroup, () => BrowseList[]> = {
 		playlists: () =>
 			orderItems(
 				playlists.filter((playlist) => !playlist.hidden),
-				byId,
+				(playlist) => String(playlist.id),
 				stored({ kind: "playlists" }),
 			).map((playlist) => ({
 				kind: "playlist",
 				key: `playlist:${playlist.id}`,
 				name: playlist.name,
+				within: [],
 				id: playlist.id,
 			})),
-		smart: () =>
-			orderItems(
-				smart.filter((list) => !list.hidden),
-				byId,
-				stored({ kind: "smart" }),
-			).map((list) => ({
-				kind: "smart",
-				key: `smart:${list.id}`,
-				name: list.name,
-				rules: list.rules,
-			})),
+		smart: () => smartLists(smart, smartTree),
 		tags: () =>
 			flattenTagTree(
 				tags.filter((tag) => !tag.hidden),
@@ -165,15 +214,21 @@ export function browseLists(
 				kind: "tag",
 				key: `tag:${node.name}`,
 				name: node.label,
+				within: [],
 				path: node.name,
 			})),
 	};
 	return [
-		{ kind: "library", key: "library", name: "Library" },
+		{ kind: "library", key: "library", name: "Library", within: [] },
 		...orderItems(SIDEBAR_GROUPS, (group) => group, stored({ kind: "groups" })).flatMap((group) =>
 			groups[group](),
 		),
 	];
+}
+
+/** The songs of several lists as one: each list's in turn, a song in more than one of them once. */
+export function songsOnce<Song>(lists: readonly (readonly Song[])[]): Song[] {
+	return [...new Set(lists.flat())];
 }
 
 /**
@@ -206,6 +261,9 @@ export function holdOf(cursor: BrowseCursor, lists: readonly BrowseList[]): Brow
 	return { pane: cursor.pane, song: cursor.song, list: lists[cursor.list]?.key ?? "library" };
 }
 
+/** Moves the cursor among `lists` lists. */
+export type BrowseStep = (cursor: BrowseCursor, lists: number) => BrowseCursor;
+
 /**
  * `hold` after `step` moves its cursor, or the very same hold when it does not move. Each turn of
  * the knob steps from the last one's result, however many arrive before the page is drawn again.
@@ -213,10 +271,10 @@ export function holdOf(cursor: BrowseCursor, lists: readonly BrowseList[]): Brow
 export function stepHold(
 	hold: BrowseHold,
 	lists: readonly BrowseList[],
-	step: (cursor: BrowseCursor) => BrowseCursor,
+	step: BrowseStep,
 ): BrowseHold {
 	const cursor = cursorFor(hold, lists);
-	const next = step(cursor);
+	const next = step(cursor, lists.length);
 	return next === cursor ? hold : holdOf(next, lists);
 }
 
@@ -277,9 +335,46 @@ export function browseKey(e: {
 	return BROWSE_KEYS[e.key] ?? null;
 }
 
-/** The song LOAD and the keys 1 and 2 take: the highlighted one, while the highlight is on the songs. */
-export function highlightedSong<T>(cursor: BrowseCursor, songs: readonly T[]): T | undefined {
-	return cursor.pane === "songs" ? songs[cursor.song] : undefined;
+/**
+ * The song LOAD and the keys 1 and 2 take: the highlighted one, while the highlight is on the
+ * songs. On a folder (`list`) it is the one marked among its songs, as a press there opens the
+ * folder instead of going to them.
+ */
+export function highlightedSong<T>(
+	cursor: BrowseCursor,
+	list: Pick<BrowseList, "kind"> | undefined,
+	songs: readonly T[],
+): T | undefined {
+	return cursor.pane === "songs" || list?.kind === "folder" ? songs[cursor.song] : undefined;
+}
+
+/**
+ * Whether the folder the highlight is on is open after `action`, or `null` when `action` moves the
+ * highlight instead. A press and Enter open or close it; Right opens it, then goes to its songs;
+ * Left closes it.
+ */
+export function foldedBy(
+	action: Browse | BrowseKey,
+	pane: BrowsePane,
+	list: Pick<BrowseList, "kind"> | undefined,
+	isOpen: boolean,
+): boolean | null {
+	if (pane !== "lists" || list?.kind !== "folder") {
+		return null;
+	}
+	switch (action.kind) {
+		case "press":
+		case "enter":
+			return !isOpen;
+		case "pane": {
+			const opens = action.pane === "songs";
+			return opens === isOpen ? null : opens;
+		}
+		case "turn":
+		case "move":
+		case "load":
+			return null;
+	}
 }
 
 /** The cursor after a browser key; the very same cursor for a key that does not move it. */

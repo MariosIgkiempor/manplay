@@ -106,13 +106,14 @@ pub fn rematerialize_rules_using(conn: &Connection, uid: &str) -> Result<(), Err
     Ok(())
 }
 
-/// Smart playlists (of any scope) that used tag `from` use `to`: the tag was merged into it.
-/// Changes only this device's rows; shared playlists reach the same result on every device
-/// because `materialize_smart_rules` follows merges.
+/// Smart playlists and folders (of any scope) that used tag `from` use `to`: the tag was merged
+/// into it. Changes only this device's rows; shared ones reach the same result on every device
+/// because `materialize_smart_rules` and `materialize_folders` follow merges.
 pub fn repoint_rules(conn: &Connection, from: &str, to: &str) -> Result<(), Error> {
     if from.is_empty() || to.is_empty() || from == to {
         return Ok(());
     }
+    crate::smart_tree::store::repoint_branches(conn, from, to, None)?;
     let rows: Vec<(i64, String)> = conn
         .prepare("SELECT id, rules FROM smart_playlists WHERE instr(rules, ?1) > 0")?
         .query_map(params![from], |r| Ok((r.get(0)?, r.get(1)?)))?

@@ -255,7 +255,7 @@ pub struct Update<'a> {
     pub lists: &'a [List],
     /// Every song the lists hold; ones `database.xml` lacks are added to it.
     pub songs: &'a [Song],
-    /// Lists of playlists the export took off the drive, by playlist name.
+    /// Lists of playlists the export took off the drive or renamed, by the names they had.
     pub remove_lists: &'a [String],
     /// Songs deleted from the drive or moved on it, which leave `database.xml`.
     pub deleted: &'a [VirtualDjPath],

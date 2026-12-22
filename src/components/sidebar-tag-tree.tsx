@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, Tag } from "lucide-react";
+import { Tag } from "lucide-react";
 import { useMemo, useState } from "react";
 import { InlineInput } from "#/components/inline-edit.tsx";
 import { HiddenItems, ScopeMark } from "#/components/item-sharing.tsx";
@@ -7,11 +7,9 @@ import { RowMenu } from "#/components/menu.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { AddButton, NewRow } from "#/components/sidebar-create.tsx";
 import { DropRow } from "#/components/sidebar-drop-row.tsx";
-import { GroupHeading, RowCount } from "#/components/sidebar-parts.tsx";
+import { FoldButton, GroupHeading, RowCount } from "#/components/sidebar-parts.tsx";
 import {
-	CHEVRON,
-	CHILD_PAD,
-	chevronLeft,
+	childPad,
 	HOVER_ACTION,
 	HOVER_END,
 	listRow,
@@ -60,36 +58,6 @@ function saveOpen(open: ReadonlySet<string>) {
 	} catch {
 		// Remembering expanded tags is only a convenience.
 	}
-}
-
-/** The chevron in a tag row's left gutter, when the tag has subtags. */
-function ExpandButton({
-	node,
-	open,
-	pad,
-	onToggle,
-}: {
-	node: TagNode;
-	open: boolean;
-	/** The row's left padding; the chevron sits just before its icon. */
-	pad: number;
-	onToggle: () => void;
-}) {
-	if (node.children.length === 0) {
-		return null;
-	}
-	return (
-		<button
-			type="button"
-			aria-label={open ? `Collapse ${node.label}` : `Expand ${node.label}`}
-			aria-expanded={open}
-			className={CHEVRON}
-			style={{ left: chevronLeft(pad) }}
-			onClick={onToggle}
-		>
-			<ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} />
-		</button>
-	);
 }
 
 /** A tag row's glyph and name, or only its own icon when it has one (the name is the hint). */
@@ -160,7 +128,7 @@ export function SidebarTagTree() {
 	const newTagRow = (parent: TagNode | undefined, depth: number) => (
 		<NewRow
 			icon={<Tag />}
-			indent={CHILD_PAD + depth * 14}
+			indent={childPad(depth)}
 			placeholder={parent ? `New tag in ${parent.label}` : "Tag name"}
 			parse={parseTagLeaf}
 			onCancel={() => {
@@ -196,7 +164,7 @@ export function SidebarTagTree() {
 				{ to: "/tags/$", params: { _splat: n.name } } as const,
 				!!matchRoute({ to: "/tags/$", params: { _splat: n.name } }),
 			);
-			const pad = CHILD_PAD + depth * 14;
+			const pad = childPad(depth);
 			const opensBelow = isOpen && n.children.length > 0;
 			return (
 				<div
@@ -255,7 +223,9 @@ export function SidebarTagTree() {
 								onClick={() => startTag(n)}
 								className={cn(HOVER_END, "pointer-coarse:hidden")}
 							/>
-							<ExpandButton node={n} open={isOpen} pad={pad} onToggle={() => toggle(key)} />
+							{n.children.length > 0 && (
+								<FoldButton label={n.label} open={isOpen} pad={pad} onToggle={() => toggle(key)} />
+							)}
 						</DropRow>
 					</RowMenu>
 					{adding === key && newTagRow(n, depth + 1)}

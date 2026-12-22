@@ -48,6 +48,7 @@ export function NewRow({
 	indent = 8,
 	placeholder,
 	parse,
+	refusal = "Names can't contain /",
 	onCreate,
 	onCancel,
 	scope,
@@ -59,6 +60,8 @@ export function NewRow({
 	placeholder: string;
 	/** Cleans the typed name; null when it cannot be used. */
 	parse: (raw: string) => string | null;
+	/** Said of a name it cannot use. */
+	refusal?: string;
 	onCreate: (name: string) => Promise<unknown>;
 	onCancel: () => void;
 	/** Shared or private for the new item, chosen in the row (only while in a shared library). */
@@ -75,7 +78,7 @@ export function NewRow({
 			if (name.trim() === "") {
 				onCancel();
 			} else {
-				setError("Names can't contain /");
+				setError(refusal);
 			}
 			return;
 		}

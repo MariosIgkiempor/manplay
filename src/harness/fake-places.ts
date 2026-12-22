@@ -349,7 +349,7 @@ export const DEFAULT_SELECTION: ExportSelection = {
 	playlists: [1, 2],
 	tags: ["Sets/Friday"],
 	tagOnly: [],
-	smart: [1],
+	smart: [1, 6],
 	usbMode: "add",
 	usbOutputs: {
 		rekordbox: true,
@@ -739,6 +739,8 @@ const NO_CHANGE = {
 	oneOfChanged: false,
 	exportNameChanged: false,
 	namingChanged: false,
+	moved: false,
+	groupByChanged: false,
 	songsAdded: 0,
 	songsRemoved: 0,
 	songsMoved: 0,

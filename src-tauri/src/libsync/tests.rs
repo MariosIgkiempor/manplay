@@ -3184,6 +3184,7 @@ mod folder;
 mod history;
 mod labels;
 mod settings;
+mod smart_folders;
 mod song_tags;
 mod streamed;
 

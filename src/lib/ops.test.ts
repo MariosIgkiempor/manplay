@@ -35,6 +35,7 @@ const OLD_TABLES = {
 	effect: {
 		new: "add",
 		changed: "change",
+		moved: "move",
 		upToDate: "skip",
 		notWritten: "wait",
 		stays: "skip",

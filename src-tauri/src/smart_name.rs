@@ -11,7 +11,7 @@
 //! from before naming, or renamed since by a build that does not know it, is named by hand unless
 //! its name is the one its rules generate ([`effective`]).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -270,14 +270,24 @@ fn tag_groups(rules: &Rules, keep: impl Fn(&str) -> bool) -> Vec<Vec<NamePart>> 
     groups
 }
 
-/// The name the rules' tag rows give: `instrumental + House or Techno`.
-fn generated(rules: &Rules) -> Vec<NamePart> {
-    let groups = tag_groups(rules, |_| true);
-    if groups.is_empty() {
-        vec![text(UNTITLED)]
-    } else {
-        joined(groups, AND)
-    }
+/// Rule tags a name leaves out, because what stands around it says them already (the folders a
+/// smart playlist is listed in, `smart_tree.rs`).
+pub type SaidTags = HashSet<String>;
+
+/// The name the rules' tag rows give: `instrumental + House or Techno`. `None` when they ask for
+/// no tag that is not `said`.
+fn generated(rules: &Rules, said: &SaidTags) -> Option<Vec<NamePart>> {
+    let groups = tag_groups(rules, |t| !said.contains(t));
+    (!groups.is_empty()).then(|| joined(groups, AND))
+}
+
+/// What fills a slot of `branch`: the rule tags that are the branch or below it and not `said`.
+/// Empty when there are none.
+pub fn slot_parts(rules: &Rules, branch: &str, said: &SaidTags) -> Vec<NamePart> {
+    let fills = |t: &str| {
+        !t.starts_with(UNKNOWN_PREFIX) && within(t, branch, Reach::WithSubtags) && !said.contains(t)
+    };
+    tidy(joined(tag_groups(rules, fills), AND))
 }
 
 /// Characters that only stand between the words of a template, and go with a slot that is left
@@ -355,18 +365,13 @@ fn tokens_of(words: &str) -> Vec<Token> {
 /// An empty slot drops out with the brackets right around it; of the separators it leaves side
 /// by side the longest stays (the first of equals), and separators left at either end go. `None`
 /// when no slot is filled.
-fn templated(template: &NameTemplate, rules: &Rules) -> Option<Vec<NamePart>> {
+fn templated(template: &NameTemplate, rules: &Rules, said: &SaidTags) -> Option<Vec<NamePart>> {
     let mut tokens = Vec::new();
     for piece in &template.pieces {
         match piece {
             Piece::Text { text } => tokens.extend(tokens_of(text)),
             Piece::Slot { tag } => {
-                let fill = joined(
-                    tag_groups(rules, |t| {
-                        !t.starts_with(UNKNOWN_PREFIX) && within(t, tag, Reach::WithSubtags)
-                    }),
-                    AND,
-                );
+                let fill = slot_parts(rules, tag, said);
                 tokens.push(if fill.is_empty() {
                     Token::Empty
                 } else {
@@ -434,16 +439,33 @@ pub fn name_parts(
     naming: &Naming,
     templates: &[NameTemplate],
 ) -> Option<Vec<NamePart>> {
-    let parts = match naming {
-        Naming::ByHand => return None,
-        Naming::Generated { .. } => generated(rules),
+    if *naming == Naming::ByHand {
+        return None;
+    }
+    Some(
+        name_parts_beside(rules, naming, templates, &SaidTags::new())
+            .unwrap_or_else(|| vec![text(UNTITLED)]),
+    )
+}
+
+/// [`name_parts`] without the tags `said` around the name. `None` for a name given by hand, and
+/// when nothing is left to say.
+pub fn name_parts_beside(
+    rules: &Rules,
+    naming: &Naming,
+    templates: &[NameTemplate],
+    said: &SaidTags,
+) -> Option<Vec<NamePart>> {
+    match naming {
+        Naming::ByHand => None,
+        Naming::Generated { .. } => generated(rules, said),
         Naming::Template { template, .. } => templates
             .iter()
             .find(|t| t.id == *template)
-            .and_then(|t| templated(t, rules))
-            .unwrap_or_else(|| generated(rules)),
-    };
-    Some(tidy(parts))
+            .and_then(|t| templated(t, rules, said))
+            .or_else(|| generated(rules, said)),
+    }
+    .map(tidy)
 }
 
 /// The parts as plain text: each tag by its words.
@@ -460,8 +482,9 @@ pub fn text_of(parts: &[NamePart]) -> String {
 /// How a playlist with no naming of its own is named: generated when its name is the one its
 /// rules generate, else by hand.
 pub fn infer(name: &str, rules: &Rules) -> Naming {
-    if text_of(&tidy(generated(rules))) == name {
-        Naming::Generated { icons: false }
+    let generated = Naming::Generated { icons: false };
+    if name_parts(rules, &generated, &[]).is_some_and(|parts| text_of(&parts) == name) {
+        generated
     } else {
         Naming::ByHand
     }
@@ -510,7 +533,7 @@ pub fn templates(conn: &Connection) -> Result<Vec<NameTemplate>, Error> {
 }
 
 /// Every tag's path, by uid.
-fn tag_paths(conn: &Connection) -> Result<HashMap<String, String>, Error> {
+pub(crate) fn tag_paths(conn: &Connection) -> Result<HashMap<String, String>, Error> {
     Ok(conn
         .prepare("SELECT uid, name FROM tags WHERE uid IS NOT NULL")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?

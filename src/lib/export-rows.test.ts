@@ -16,6 +16,7 @@ import {
 	type LibraryRow,
 	type RowEffect,
 	rowKeyOf,
+	rowPath,
 	songGroups,
 	withRow,
 	withRows,
@@ -56,8 +57,9 @@ const change = (
 
 const tag = (id: number, name: string, trackCount = 1) => ({ id, name, trackCount }) as Tag;
 
-const list = (origin: LibraryOrigin, name: string): ExportList => ({
+const list = (origin: LibraryOrigin, name: string, folders: string[] = []): ExportList => ({
 	origin,
+	folders,
 	name,
 	songs: 3,
 	bytes: 300,
@@ -86,14 +88,16 @@ function groupsFor({
 	diff = null,
 	open = [],
 	query = "",
+	sources = SOURCES,
 }: {
 	selection?: Partial<ExportSelection>;
 	diff?: UsbDiff | null;
 	open?: string[];
 	query?: string;
+	sources?: ExportSources;
 } = {}) {
 	return exportGroups({
-		sources: SOURCES,
+		sources,
 		selection: { ...EMPTY_SELECTION, ...selection },
 		diff,
 		openTags: new Set(open),
@@ -150,6 +154,7 @@ describe("exportGroups", () => {
 	it.each<{ change: PlaylistChange; effect: RowEffect }>([
 		{ change: change({ kind: "playlist", id: 1 }, "added"), effect: { kind: "new" } },
 		{ change: change({ kind: "playlist", id: 1 }, "unchanged"), effect: { kind: "upToDate" } },
+		{ change: change({ kind: "playlist", id: 1 }, "moved"), effect: { kind: "moved" } },
 		{ change: change({ kind: "playlist", id: 1 }, "overwritten"), effect: { kind: "notWritten" } },
 		{
 			change: change({ kind: "playlist", id: 1 }, "updated", {
@@ -189,6 +194,50 @@ describe("exportGroups", () => {
 		const one = groupsFor({ selection: { playlists: [2] } });
 		expect(libraryRow(one, "playlist:2").clashes).toBeNull();
 		expect(libraryRow(one, "smart:1").clashes).toBe("playlist");
+	});
+
+	describe("smart playlists in folders", () => {
+		const sources: ExportSources = {
+			...SOURCES,
+			smart: [
+				{ id: 1, name: "Peak" },
+				{ id: 2, name: "House + Mellow" },
+				{ id: 3, name: "Techno + Peak" },
+				{ id: 4, name: "Without songs" },
+			],
+			lists: [
+				list({ kind: "playlist", id: 2 }, "Peak"),
+				list({ kind: "smart", id: 3 }, "Peak", ["By genre", "Techno"]),
+				list({ kind: "smart", id: 2 }, "Banger", ["By genre", "House"]),
+				list({ kind: "smart", id: 1 }, "Peak"),
+			],
+		};
+		const smartRows = (query = "") =>
+			groupsFor({ sources, query })
+				.library.filter((group) => group.key === "smart")
+				.flatMap((group) => group.rows.map(rowPath));
+
+		it("are in the order of the export, each named with its folders", () => {
+			expect(smartRows()).toEqual([
+				"By genre › Techno › Peak",
+				"By genre › House › Banger",
+				"Peak",
+			]);
+		});
+
+		it.each([
+			{ query: "techno", found: ["By genre › Techno › Peak"] },
+			{ query: "banger", found: ["By genre › House › Banger"] },
+			{ query: "mellow", found: ["By genre › House › Banger"] },
+		])("are found by folder, exported name and own name: $query", ({ query, found }) => {
+			expect(smartRows(query)).toEqual(found);
+		});
+
+		it("clash only with one in the same folder", () => {
+			const groups = groupsFor({ sources, selection: { playlists: [2], smart: [1, 3] } });
+			expect(libraryRow(groups, "smart:1").clashes).toBe("playlist");
+			expect(libraryRow(groups, "smart:3").clashes).toBeNull();
+		});
 	});
 
 	it("lists what only the drive has, and the songs that go from it", () => {

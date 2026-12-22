@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { CircleArrowDown, ListMusic, Plus, Sparkles } from "lucide-react";
-import { useMemo } from "react";
 import { ScopeMark } from "#/components/item-sharing.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import type { MenuEntry } from "#/components/menu.tsx";
@@ -9,19 +8,16 @@ import { Cover } from "#/components/page-header.tsx";
 import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { RoundButton } from "#/components/phone/phone-buttons.tsx";
 import { HiddenRow, PhoneListRow, PhoneListSection } from "#/components/phone/phone-list.tsx";
+import { LIST_ART, PhoneSmartRows, usePhoneSmartMenu } from "#/components/phone/phone-smart.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import { type Playlist, playlistTracks, type SmartListing } from "#/lib/api.ts";
+import { type Playlist, playlistTracks } from "#/lib/api.ts";
 import { duration } from "#/lib/format.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
-import { useTracks } from "#/lib/queries.ts";
-import { describeRules } from "#/lib/smart-rules.ts";
 import { shareablePlaylist, usePlaylistMenu } from "#/lib/use-playlist-menu.tsx";
-import { useCreateSmartPlaylist, useSmartPreview } from "#/lib/use-smart.ts";
-import { shareableSmart, useSmartPlaylistMenu } from "#/lib/use-smart-playlist-menu.tsx";
-
-const ART = "size-12 rounded-md shadow-none";
+import { useCreateSmartPlaylist, useSmartTree } from "#/lib/use-smart.ts";
+import { shareableSmart } from "#/lib/use-smart-playlist-menu.tsx";
 
 function PlaylistRow({ playlist, entries }: { playlist: Playlist; entries: readonly MenuEntry[] }) {
 	const songs = useQuery({
@@ -32,7 +28,7 @@ function PlaylistRow({ playlist, entries }: { playlist: Playlist; entries: reado
 	return (
 		<PhoneListRow
 			link={{ to: "/playlists/$id", params: { id: String(playlist.id) } }}
-			art={<Cover tracks={songs ?? []} fallback={<ListMusic />} className={ART} />}
+			art={<Cover tracks={songs ?? []} fallback={<ListMusic />} className={LIST_ART} />}
 			name={playlist.name}
 			mark={
 				<>
@@ -46,32 +42,6 @@ function PlaylistRow({ playlist, entries }: { playlist: Playlist; entries: reado
 			}
 			facts={playlist.trackCount === 0 ? "No songs yet" : songs && duration(seconds)}
 			count={playlist.trackCount === 0 ? undefined : playlist.trackCount}
-			entries={entries}
-		/>
-	);
-}
-
-function SmartRow({
-	playlist,
-	entries,
-}: {
-	playlist: SmartListing;
-	entries: readonly MenuEntry[];
-}) {
-	const library = useTracks().data;
-	const picked = useSmartPreview(playlist.rules).data;
-	const songs = useMemo(() => {
-		const ids = new Set(picked?.trackIds);
-		return (library ?? []).filter((t) => ids.has(t.id));
-	}, [library, picked]);
-	return (
-		<PhoneListRow
-			link={{ to: "/smart/$id", params: { id: String(playlist.id) } }}
-			art={<Cover tracks={songs} fallback={<Sparkles />} className={ART} />}
-			name={playlist.name}
-			mark={<ScopeMark scope={playlist.scope ?? "shared"} held={playlist.held ?? false} />}
-			facts={describeRules(playlist.rules)}
-			count={picked?.trackIds.length}
 			entries={entries}
 		/>
 	);
@@ -91,24 +61,11 @@ export function usePhonePlaylistMenu() {
 	return menu;
 }
 
-/** The same for a smart playlist. */
-export function usePhoneSmartMenu() {
-	const menu = useSmartPlaylistMenu({
-		onRename: (p) =>
-			askName({
-				title: "Rename smart playlist",
-				initial: p.name,
-				parse: nonBlankName,
-				onName: (name) => menu.rename(p, name),
-			}),
-	});
-	return menu;
-}
-
-/** The phone's Playlists tab: every playlist, then every smart one. */
+/** The phone's Playlists tab: every playlist, then the smart ones in their folders. */
 export function PhonePlaylists() {
 	const playlists = usePhonePlaylistMenu();
 	const smart = usePhoneSmartMenu();
+	const smartTree = useSmartTree();
 	const createSmart = useCreateSmartPlaylist();
 	const nameNew = () =>
 		askName({
@@ -147,16 +104,15 @@ export function PhonePlaylists() {
 			}
 		>
 			<Loaded
-				queries={[playlists.playlists, smart.list]}
+				queries={[playlists.playlists, smart.list, smartTree]}
 				what="your playlists"
 				placeholder={<ListPlaceholder rows={6} />}
 			>
-				{(all, allSmart) => {
+				{(all, allSmart, tree) => {
 					const shown = all.filter((p) => !p.hidden);
-					const shownSmart = allSmart.filter((p) => !p.hidden);
 					return (
 						<div ref={list}>
-							{shown.length === 0 && shownSmart.length === 0 && (
+							{shown.length === 0 && tree.length === 0 && (
 								<EmptyState
 									icon={<ListMusic />}
 									title="No playlists yet"
@@ -170,11 +126,9 @@ export function PhonePlaylists() {
 									))}
 								</PhoneListSection>
 							)}
-							{shownSmart.length > 0 && (
+							{tree.length > 0 && (
 								<PhoneListSection label="Smart playlists">
-									{shownSmart.map((p) => (
-										<SmartRow key={p.id} playlist={p} entries={smart.entries(p)} />
-									))}
+									<PhoneSmartRows nodes={tree} playlists={allSmart} entries={smart.entries} />
 								</PhoneListSection>
 							)}
 							<HiddenRow

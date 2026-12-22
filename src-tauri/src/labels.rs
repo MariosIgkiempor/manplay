@@ -20,6 +20,7 @@ use crate::libsync::apply::{Kind, SMARTS, TAGS};
 use crate::libsync::ops::{F_EXPORT_NAME, F_ICON, F_NAMING, F_ONE_OF};
 use crate::libsync::state;
 use crate::smart_name::{NamePart, Naming};
+use crate::smart_tree::{PlacedList, placed_lists};
 use crate::usb_export::Origin;
 
 const EMOJI_MAX_CHARS: usize = 16;
@@ -308,7 +309,7 @@ fn row_labels(conn: &Connection, kind: Kind, uid: &str) -> Result<Option<Labels>
         }))
 }
 
-/// Ops for the icon, one-of switch, export name and naming a local item has, as it becomes
+/// Ops for the icon, one-of switch, export name, naming and folder a local item has, as it becomes
 /// shared. With `only_new`, fields the registers already hold with the same value are left out
 /// (seeding a library). Run it after the item's name op: a smart playlist's naming goes after it.
 pub fn publish(
@@ -345,10 +346,13 @@ pub fn publish(
         }
         ops.label(kind.entity, uid, field, value);
     }
+    if kind.table == SMARTS.table {
+        crate::smart_tree::store::publish_place(conn, uid, ops)?;
+    }
     Ok(())
 }
 
-/// Brings a shared item's icon, one-of switch, export name and naming in line with its
+/// Brings a shared item's icon, one-of switch, export name, naming and folder in line with its
 /// registers. A local item, and one this device has no row for, is left alone.
 pub fn materialize(conn: &Connection, kind: Kind, uid: &str) -> Result<(), Error> {
     let export_name = state::get_str(conn, kind.entity, uid, F_EXPORT_NAME)?
@@ -390,8 +394,23 @@ pub fn materialize(conn: &Connection, kind: Kind, uid: &str) -> Result<(), Error
             "UPDATE smart_playlists SET naming = ?2 WHERE uid = ?1 AND scope = 'shared'",
             params![uid, naming],
         )?;
+        crate::smart_tree::store::materialize_place(conn, uid)?;
     }
     Ok(())
+}
+
+/// Between the levels of a name made of several: a tag's path, a playlist's folders.
+const BETWEEN_LEVELS: &str = " › ";
+
+/// One name for a playlist and the folders it is in, outermost first, for where there are no
+/// folders: `By genre › House › Peak`.
+pub fn flat_name(folders: &[String], name: &str) -> String {
+    folders
+        .iter()
+        .map(String::as_str)
+        .chain([name])
+        .collect::<Vec<_>>()
+        .join(BETWEEN_LEVELS)
 }
 
 /// How exported lists are named, for every writer (USB formats, rekordbox, Jellyfin): an item's
@@ -446,10 +465,27 @@ impl ExportNames {
         export_name: Option<&ExportName>,
         playlist: &crate::smart::SmartPlaylist,
     ) -> String {
-        export_name.map_or_else(
-            || self.written(&smart_pieces(playlist)),
-            |n| n.as_str().to_owned(),
-        )
+        self.smart_label(export_name, &playlist.naming, &playlist.name_parts)
+    }
+
+    /// [`Self::smart`] for a playlist in folders, where its name is only `label` (what the
+    /// folders above it do not say).
+    pub fn smart_label(
+        &self,
+        export_name: Option<&ExportName>,
+        naming: &Naming,
+        label: &[NamePart],
+    ) -> String {
+        match export_name {
+            Some(name) => name.as_str().to_owned(),
+            None if naming.icons() => self.parts(label),
+            None => crate::smart_name::text_of(label),
+        }
+    }
+
+    /// A name made from tags, each in words or as its emoji.
+    pub fn parts(&self, parts: &[NamePart]) -> String {
+        self.written(&pieces_of(parts))
     }
 
     fn written(&self, pieces: &[NamePiece<'_>]) -> String {
@@ -477,7 +513,7 @@ fn tag_pieces(path: &str) -> Vec<NamePiece<'_>> {
     for level in path.split('/') {
         if !at.is_empty() {
             at.push('/');
-            pieces.push(NamePiece::Text(" › "));
+            pieces.push(NamePiece::Text(BETWEEN_LEVELS));
         }
         at.push_str(level);
         pieces.push(NamePiece::Tag {
@@ -488,13 +524,8 @@ fn tag_pieces(path: &str) -> Vec<NamePiece<'_>> {
     pieces
 }
 
-/// A smart playlist's name: its tags are pieces only while its name shows their icons.
-fn smart_pieces(playlist: &crate::smart::SmartPlaylist) -> Vec<NamePiece<'_>> {
-    if !playlist.naming.icons() {
-        return vec![NamePiece::Text(&playlist.name)];
-    }
-    playlist
-        .name_parts
+fn pieces_of(parts: &[NamePart]) -> Vec<NamePiece<'_>> {
+    parts
         .iter()
         .map(|part| match part {
             NamePart::Tag { tag, label } => NamePiece::Tag {
@@ -520,7 +551,7 @@ pub struct WordTag {
 
 /// The tags without an icon in the exported names of these lists, as [`ExportNames`] names them
 /// with emoji on: a list with an export name of its own names no tags, and neither does a smart
-/// playlist whose name does not show icons.
+/// playlist whose name does not show icons, but for those that name the folders it is in.
 pub fn word_tags(conn: &Connection, lists: &[Origin]) -> Result<Vec<WordTag>, Error> {
     struct TagRow {
         id: i64,
@@ -544,6 +575,11 @@ pub fn word_tags(conn: &Connection, lists: &[Origin]) -> Result<Vec<WordTag>, Er
         })?
         .collect::<Result<_, _>>()?;
     let smart = crate::db::smart_playlists(conn)?;
+    let placed: std::collections::HashMap<i64, PlacedList> =
+        placed_lists(&crate::smart_tree::store::tree(conn)?)
+            .into_iter()
+            .map(|p| (p.id.0, p))
+            .collect();
     let mut out: Vec<WordTag> = Vec::new();
     for list in lists {
         let pieces = match list {
@@ -551,10 +587,19 @@ pub fn word_tags(conn: &Connection, lists: &[Origin]) -> Result<Vec<WordTag>, Er
                 Some(tag) if tag.export_name.is_none() => tag_pieces(name),
                 _ => continue,
             },
-            Origin::Smart { id } => match smart.iter().find(|p| p.id == *id) {
-                Some(p) if crate::db::smart_export_name(conn, *id)?.is_none() => smart_pieces(p),
-                _ => continue,
-            },
+            Origin::Smart { id } => {
+                let Some(playlist) = smart.iter().find(|p| p.id == *id) else {
+                    continue;
+                };
+                let placed = placed.get(id);
+                let folders = placed.map_or(&[][..], |p| &p.folders);
+                let mut pieces: Vec<NamePiece> =
+                    folders.iter().flat_map(|f| pieces_of(f)).collect();
+                if playlist.naming.icons() && crate::db::smart_export_name(conn, *id)?.is_none() {
+                    pieces.extend(pieces_of(placed.map_or(&playlist.name_parts, |p| &p.label)));
+                }
+                pieces
+            }
             Origin::Playlist { .. } | Origin::Drive { .. } => continue,
         };
         for piece in pieces {

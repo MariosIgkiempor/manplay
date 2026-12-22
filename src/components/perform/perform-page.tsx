@@ -184,11 +184,15 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 		load(report ? deckForLoad(report.state, lock) : "one", track);
 	};
 
-	const lists = useBrowseLists();
-	const { cursor, latest: latestCursor, move } = useBrowseHold(open, lists);
-	const shown = lists[cursor.list];
+	const {
+		cursor,
+		list: shown,
+		latest: latestAt,
+		move,
+		fold,
+	} = useBrowseHold(open, useBrowseLists());
 	const [sort, setSort] = useState<Sort | null>(null);
-	const listed = useBrowseSongs(shown);
+	const { songs: listed, settled } = useBrowseSongs(shown);
 	const songs = useMemo(() => sortTracks(listed, sort), [listed, sort]);
 	const [page, setPage] = useState(10);
 	const listRef = useRef<HTMLDivElement>(null);
@@ -200,20 +204,27 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 
 	// The controller's browse knob and LOAD buttons. A turn steps from the last turn's place even
 	// before the page is drawn again; the sizes it moves within do not change with it.
-	const latest = useRef({ songs, lists, page, load, move, latestCursor });
-	latest.current = { songs, lists, page, load, move, latestCursor };
+	const drawn = { songs, list: shown, settled, page, load, move, fold, latestAt };
+	const latest = useRef(drawn);
+	latest.current = drawn;
 	useEffect(() => {
 		const listening = onPerformBrowse((action: Browse) => {
 			const now = latest.current;
 			if (action.kind === "load") {
-				const song = highlightedSong(now.latestCursor(), now.songs);
+				const at = now.latestAt();
+				// Right after a turn the songs drawn may still be the last list's: none of them is taken.
+				const drawnNow = now.settled && at.list?.key === now.list?.key;
+				const song = drawnNow && highlightedSong(at.cursor, at.list, now.songs);
 				if (song) {
 					now.load(action.deck, song);
 				}
 				return;
 			}
-			const sizes = { lists: now.lists.length, songs: now.songs.length, page: now.page };
-			now.move((was) => browse(was, action, sizes));
+			if (now.fold(action)) {
+				return;
+			}
+			const sizes = { songs: now.songs.length, page: now.page };
+			now.move((was, lists) => browse(was, action, { ...sizes, lists }));
 		});
 		return () => void listening.then((unlisten) => unlisten());
 	}, []);
@@ -263,8 +274,9 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 			<PerformBrowser
 				songs={songs}
 				cursor={cursor}
-				lists={lists.length}
+				song={settled ? highlightedSong(cursor, shown, songs) : undefined}
 				onMove={move}
+				onFold={fold}
 				onPage={setPage}
 				onLoad={load}
 				onLoadHere={loadHere}

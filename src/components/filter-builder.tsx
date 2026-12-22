@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 import * as React from "react";
 import {
-	type KeyboardEvent,
 	type ReactNode,
 	useEffect,
 	useId,
@@ -33,19 +32,14 @@ import {
 } from "react";
 import { Picker, type PickerOption } from "#/components/picker.tsx";
 import { SubtagsButton } from "#/components/subtags-toggle.tsx";
-import {
-	type ComboOption,
-	TagCombobox,
-	useChipDrag,
-	useReorderableChip,
-} from "#/components/tag-combobox.tsx";
+import { type ComboOption, TagCombobox } from "#/components/tag-combobox.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
+import { CHIP_BUTTON, TagPicker } from "#/components/tag-picker.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { DateField } from "#/components/ui/date-field.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { Select } from "#/components/ui/select.tsx";
 import { type AddedRule, listTags, type RuleRow } from "#/lib/api.ts";
-import { foldText } from "#/lib/compare-text.ts";
 import {
 	type DragPayload,
 	startDrag,
@@ -176,39 +170,11 @@ function ruleTagText(p: Extract<Part, { tag: string }>): string {
 
 // ---- value controls ----------------------------------------------------------------
 
-/** A tag of a tag row, put in order among the row's tags by dragging it or with Alt+←/→. */
-function RuleTagChip({
-	children,
-	className,
-	...reorder
-}: Parameters<typeof useReorderableChip>[0] & { children: ReactNode; className: string }) {
-	const reorderable = useReorderableChip(reorder);
-	return (
-		// biome-ignore lint/a11y/noStaticElementInteractions: draggable chip; Alt+arrows reorder from the keyboard
-		<span
-			{...reorderable}
-			className={cn(
-				"inline-flex max-w-full cursor-grab items-center gap-0.5 rounded-md py-0.5 pr-0.5 pl-2 text-sm outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11 max-sm:rounded-full max-sm:py-0 max-sm:pl-3.5",
-				className,
-			)}
-		>
-			{children}
-		</span>
-	);
-}
-
-/** A chip's own button, as big as a finger needs on a phone. */
-const CHIP_BUTTON =
-	"max-sm:grid max-sm:size-11 max-sm:place-items-center max-sm:rounded-full max-sm:p-0 max-sm:[&_svg]:size-4";
-
-const MAX_MATCHES = 8;
-const ARROWS: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
-
 /**
  * A tag row's tags, picked from the library's own tags (a typo would silently match nothing, so
  * there is no free text). A tag with subtags has a button to leave their songs out.
  */
-function TagPicker({
+function RowTags({
 	row,
 	onChange,
 	autoFocus,
@@ -217,158 +183,34 @@ function TagPicker({
 	onChange: (row: TagsRow) => void;
 	autoFocus: boolean;
 }) {
-	const listId = useId();
-	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
-	const [text, setText] = useState("");
-	const [open, setOpen] = useState(false);
-	const [active, setActive] = useState(0);
-	const look = TAG_LOOK[row.match];
-	const needle = foldText(text.trim());
-	const taken = new Set(row.tags.map((t) => t.toLowerCase()));
-	const matches = (tags.data ?? [])
-		.filter((t) => t.trackCount > 0 && !taken.has(t.name.toLowerCase()))
-		.filter((t) => needle === "" || foldText(t.name).includes(needle))
-		.slice(0, MAX_MATCHES);
-	const add = (name: string) => {
-		onChange({ ...row, tags: [...row.tags, name] });
-		setText("");
-		setActive(0);
-	};
-	const remove = (name: string) =>
-		onChange({
-			...row,
-			tags: row.tags.filter((t) => t !== name),
-			tagOnly: row.tagOnly.filter((t) => t !== name),
-		});
-	const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-		const arrow = ARROWS[e.key];
-		if (arrow !== undefined) {
-			e.preventDefault();
-			setOpen(true);
-			setActive((i) => (matches.length === 0 ? 0 : (i + arrow + matches.length) % matches.length));
-		} else if (e.key === "Enter" && open && matches[active]) {
-			e.preventDefault();
-			add(matches[active].name);
-		} else if (e.key === "Backspace" && text === "" && row.tags.length > 0) {
-			remove(row.tags[row.tags.length - 1] ?? "");
-		} else if (e.key === "Escape" && open) {
-			e.stopPropagation();
-			setOpen(false);
-		}
-	};
-	const join = row.match === "all" ? "and" : "or";
-	// The tags' order names a smart playlist, so it is the user's to set.
-	const chipField = useId();
-	const { shown, carriedName } = useChipDrag(chipField, row.tags);
-	const place = (moved: string, target: string, side: Side) =>
-		onChange({ ...row, tags: placeKey(row.tags, moved, target, side) });
-	const nudge = (name: string, step: number) => {
-		const at = row.tags.indexOf(name);
-		const target = row.tags[at + step];
-		if (target !== undefined) {
-			place(name, target, step < 0 ? "before" : "after");
-		}
-	};
-	const moveChips = useListMotion();
+	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags }).data ?? [];
 	return (
-		<div className="relative">
-			<div
-				ref={moveChips}
-				className="flex min-h-8 flex-wrap items-center gap-1 rounded-lg border border-input px-1.5 py-1 max-sm:min-h-11 max-sm:bg-well focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30"
-			>
-				{shown.map((name, i) => (
-					<React.Fragment key={name}>
-						{i > 0 && <span className="px-0.5 text-muted-foreground text-xs">{join}</span>}
-						<RuleTagChip
-							name={name}
-							field={chipField}
-							order={shown}
-							carried={carriedName === name}
-							className={look.chip}
-							onPlace={place}
-							onNudge={(step) => nudge(name, step)}
-						>
-							<TagName name={name} section="rules" className="min-w-0" />
-							{hasSubtags(tags.data ?? [], name) && (
-								<SubtagsButton
-									tag={name}
-									reach={tagReachIn(row, name)}
-									onChange={(reach) => onChange(setTagReach(row, name, reach))}
-									className={CHIP_BUTTON}
-								/>
-							)}
-							<button
-								type="button"
-								onClick={() => remove(name)}
-								aria-label={`Remove ${name}`}
-								className={cn(
-									"rounded p-0.5 opacity-60 hover:bg-foreground/10 hover:opacity-100",
-									CHIP_BUTTON,
-								)}
-							>
-								<X className="size-3" />
-							</button>
-						</RuleTagChip>
-					</React.Fragment>
-				))}
-				<input
-					role="combobox"
-					aria-expanded={open}
-					aria-controls={listId}
-					aria-autocomplete="list"
-					aria-label="Tags"
-					// biome-ignore lint/a11y/noAutofocus: a rule just added, to pick its tags
-					autoFocus={autoFocus}
-					value={text}
-					placeholder={row.tags.length === 0 ? "Search your tags" : "Add a tag"}
-					onChange={(e) => {
-						setText(e.target.value);
-						setActive(0);
-						setOpen(true);
-					}}
-					onFocus={() => setOpen(true)}
-					onBlur={() => setOpen(false)}
-					onKeyDown={onKeyDown}
-					className="h-6 min-w-24 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground max-sm:h-9"
-				/>
-			</div>
-			{open && (
-				<div
-					id={listId}
-					role="listbox"
-					className="card-surface absolute inset-x-0 top-full z-20 mt-1 p-1"
-				>
-					{matches.map((t, i) => (
-						<div
-							key={t.id}
-							role="option"
-							tabIndex={-1}
-							aria-selected={i === active}
-							// Keeps focus in the input so the list stays open for the next pick.
-							onMouseDown={(e) => {
-								e.preventDefault();
-								add(t.name);
-							}}
-							onMouseEnter={() => setActive(i)}
-							className={cn(
-								"flex cursor-pointer items-center gap-3 rounded-md px-2 py-1 text-sm max-sm:min-h-11",
-								i === active && "bg-muted",
-							)}
-						>
-							<TagName name={t.name} section="pickers" className="min-w-0" />
-							<span className="ml-auto shrink-0 text-muted-foreground text-xs tabular-nums">
-								{t.trackCount.toLocaleString()}
-							</span>
-						</div>
-					))}
-					{matches.length === 0 && (
-						<p className="px-2 py-1 text-muted-foreground text-sm">
-							{needle === "" ? "Every tag is already here." : `No tag contains “${text.trim()}”.`}
-						</p>
-					)}
-				</div>
-			)}
-		</div>
+		<TagPicker
+			chosen={row.tags}
+			// The tags' order names a smart playlist, so it is the user's to set.
+			onChange={(chosen) =>
+				onChange({
+					...row,
+					tags: [...chosen],
+					tagOnly: row.tagOnly.filter((t) => chosen.includes(t)),
+				})
+			}
+			offered={tags.filter((t) => t.trackCount > 0)}
+			join={row.match === "all" ? "and" : "or"}
+			chipClass={TAG_LOOK[row.match].chip}
+			listAfterPick="open"
+			chipAction={(name) =>
+				hasSubtags(tags, name) && (
+					<SubtagsButton
+						tag={name}
+						reach={tagReachIn(row, name)}
+						onChange={(reach) => onChange(setTagReach(row, name, reach))}
+						className={CHIP_BUTTON}
+					/>
+				)
+			}
+			autoFocus={autoFocus}
+		/>
 	);
 }
 
@@ -546,7 +388,7 @@ function ValueControl({
 }): ReactNode {
 	switch (row.kind) {
 		case "tags":
-			return <TagPicker row={row} onChange={onChange} autoFocus={autoFocus} />;
+			return <RowTags row={row} onChange={onChange} autoFocus={autoFocus} />;
 		case "names":
 			return <NamesPicker row={row} onChange={onChange} wording={wording} />;
 		case "range":

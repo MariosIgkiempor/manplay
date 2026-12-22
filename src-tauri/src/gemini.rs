@@ -933,7 +933,7 @@ mod tests {
             ..Library::default()
         };
         let names: Vec<String> = flattened(&lib).into_iter().map(|(n, _)| n).collect();
-        assert_eq!(names, ["Sets - Friday", "Sets - Warmup - Deep", "Loose"]);
+        assert_eq!(names, ["Sets › Friday", "Sets › Warmup › Deep", "Loose"]);
     }
 
     fn column<T: rusqlite::types::FromSql>(conn: &Connection, column: &str, id: u32) -> T {

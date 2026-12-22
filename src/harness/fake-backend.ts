@@ -18,6 +18,7 @@ import type {
 	LibraryChangeBatch,
 	LibraryHome,
 	LibraryOrigin,
+	NamePart,
 	NameTemplate,
 	ReleaseId,
 	RemovedSong,
@@ -27,7 +28,10 @@ import type {
 	RestoreView,
 	RunFile,
 	Scope,
+	SmartItem,
 	SmartListing,
+	SmartNode,
+	SmartPlace,
 	SmartRules,
 	SmartSave,
 	SyncAction,
@@ -41,7 +45,14 @@ import type {
 	UsbExportReport,
 	WordTag,
 } from "#/lib/api.ts";
-import { controlSchema, deckIdSchema, outputChoiceSchema } from "#/lib/api.ts";
+import {
+	controlSchema,
+	deckIdSchema,
+	outputChoiceSchema,
+	smartFolderIdSchema,
+	smartFolderKindSchema,
+	smartFolderNameSchema,
+} from "#/lib/api.ts";
 import type { Cue, CueEdit } from "#/lib/cues.ts";
 import { filterByRules, matchRules } from "#/lib/filter-rules.ts";
 import { tagIconSchema } from "#/lib/item-labels.ts";
@@ -60,6 +71,7 @@ import { buildTutorialEditHistory } from "./fake-history.ts";
 import {
 	buildAnalysis,
 	buildPlaylists,
+	buildSmartFolders,
 	buildSmartPlaylists,
 	buildTags,
 	buildTracks,
@@ -119,6 +131,16 @@ import {
 	RESTORED_VIEW,
 	restoreStates,
 } from "./fake-restore.ts";
+import {
+	createSmartFolder,
+	deleteSmartFolder,
+	type FakeSmartFolders,
+	moveSmartItem,
+	placeLast,
+	renameSmartFolder,
+	setSmartFolderGroupBy,
+	smartTreeOf,
+} from "./fake-smart-tree.ts";
 import {
 	driveWith,
 	EMPTY_STICK,
@@ -245,6 +267,8 @@ interface State {
 	tags: Tag[];
 	playlists: FakePlaylist[];
 	smart: SmartListing[];
+	/** The folders the smart playlists are in. */
+	smartFolders: FakeSmartFolders;
 	/** The library's name templates, their slots' tags by path. */
 	nameTemplates: NameTemplate[];
 	/** Exported names put a tag's emoji in place of its words. */
@@ -491,6 +515,8 @@ function createState(scenario: Scenario, tutorialStart: ChapterId, on: FakeDevic
 		tags: setUp ? buildTags(tracks) : [],
 		playlists: setUp ? buildPlaylists(tracks) : [],
 		smart: setUp ? buildSmartPlaylists() : [],
+		smartFolders: setUp ? buildSmartFolders() : NO_FOLDERS(),
+		nameTemplates: [],
 	};
 	const destinations = destinationsFor(tracks, setUp, phone);
 	return {
@@ -503,7 +529,6 @@ function createState(scenario: Scenario, tutorialStart: ChapterId, on: FakeDevic
 		root: setUp && !phone ? LIBRARY_ROOT : null,
 		...library,
 		...pluggedIn(scenario, library),
-		nameTemplates: [],
 		exportEmoji: scenario === "usb-emoji",
 		settings: new Map(),
 		services: new Map(),
@@ -531,6 +556,8 @@ function createState(scenario: Scenario, tutorialStart: ChapterId, on: FakeDevic
 }
 
 const TUTORIAL_TAG_NAME = "Warm-up";
+
+const NO_FOLDERS = (): FakeSmartFolders => ({ folders: [], places: new Map() });
 
 /**
  * What the Organise chapter leaves: one tag and one playlist holding `song`, and a smart
@@ -1347,6 +1374,9 @@ function playlistCommands(state: State): Record<string, Command> {
 				id,
 			});
 			state.smart = [...state.smart.filter((smart) => smart.id !== id), listing];
+			if (saved.id === 0) {
+				placeLast(state, id);
+			}
 			return listing;
 		},
 		name_templates: () => state.nameTemplates,
@@ -1360,6 +1390,29 @@ function playlistCommands(state: State): Record<string, Command> {
 		},
 		smart_playlist_delete: (args) => {
 			state.smart = state.smart.filter((smart) => smart.id !== args.get("id"));
+		},
+		smart_tree: () => smartTreeOf(state),
+		smart_folder_create: (args) =>
+			createSmartFolder(
+				state,
+				smartFolderNameSchema.parse(args.get("name")),
+				smartFolderIdSchema.nullable().parse(args.get("parent") ?? null),
+				smartFolderKindSchema.parse(args.get("kind")),
+			),
+		smart_folder_rename: (args) => {
+			const name = smartFolderNameSchema.parse(args.get("name"));
+			renameSmartFolder(state, smartFolderIdSchema.parse(args.get("id")), name);
+		},
+		smart_folder_set_group_by: (args) => {
+			const by = strings(args.get("by"));
+			setSmartFolderGroupBy(state, smartFolderIdSchema.parse(args.get("id")), by);
+		},
+		smart_folder_delete: (args) => {
+			deleteSmartFolder(state, smartFolderIdSchema.parse(args.get("id")));
+		},
+		smart_item_move: (args) => {
+			const parent = smartFolderIdSchema.nullable().parse(args.get("parent") ?? null);
+			moveSmartItem(state, args.get("item") as SmartItem, parent, args.get("place") as SmartPlace);
 		},
 		smart_playlist_preview: (args) => smartPreview(state, args.get("rules") as SmartRules),
 		smart_local_tags: () => [],
@@ -1818,6 +1871,7 @@ function receiveLibrary(state: State): void {
 	state.tags = buildTags(state.tracks);
 	state.playlists = buildPlaylists(state.tracks);
 	state.smart = buildSmartPlaylists();
+	state.smartFolders = buildSmartFolders();
 }
 
 /**
@@ -2436,33 +2490,65 @@ const songsOf = (state: State, ids: readonly number[]): Track[] => {
 	return ids.flatMap((id) => songs.get(id) ?? []);
 };
 
+/** What of the made-up library an export takes. */
+type Exportable = Pick<
+	State,
+	"tracks" | "tags" | "playlists" | "smart" | "smartFolders" | "nameTemplates"
+>;
+
 /** Everything that can be exported, in the order an export writes it. */
-function exportListsOf(
-	state: Pick<State, "tracks" | "tags" | "playlists" | "smart">,
-	tagOnly: readonly string[],
-): FakeExportList[] {
+function exportListsOf(state: Exportable, tagOnly: readonly string[]): FakeExportList[] {
 	const idsOf = (wanted: (track: Track) => boolean) =>
 		state.tracks.filter(wanted).map((track) => track.id);
 	const alone = new Set(tagOnly.map((tag) => tag.toLowerCase()));
 	return [
 		...state.playlists.map(({ playlist, trackIds }) => ({
 			origin: { kind: "playlist", id: playlist.id } as const,
-			name: playlist.exportName ?? playlist.name,
+			...atTop(playlist.exportName ?? playlist.name),
 			trackIds,
 		})),
 		...tagsWithParents(state.tags).map(({ name, exportName }) => ({
 			origin: { kind: "tag", name } as const,
 			// As `tagPlaylistName` names it; that module needs the real backend, which this must not.
-			name: exportName ?? name.split(TAG_SEP).join(" › "),
+			...atTop(exportName ?? name.split(TAG_SEP).join(" › ")),
 			trackIds: idsOf((track) =>
 				trackHasTag(track, name, alone.has(name.toLowerCase()) ? "tagOnly" : "withSubtags"),
 			),
 		})),
-		...state.smart.map(({ id, name, rules }) => ({
-			origin: { kind: "smart", id } as const,
-			name,
-			trackIds: idsOf((track) => matchRules(rules, track, NOW)),
+		...smartPlacesOf(state).map(({ smart, folders, label }) => ({
+			origin: { kind: "smart", id: smart.id } as const,
+			folders: folders.map(nameText),
+			name: smart.exportName ?? nameText(label),
+			wholeName: smart.exportName ?? smart.name,
+			trackIds: idsOf((track) => matchRules(smart.rules, track, NOW)),
 		})),
+	];
+}
+
+const atTop = (name: string) => ({ folders: [], name, wholeName: name });
+
+interface FakeSmartExport {
+	smart: SmartListing;
+	folders: NamePart[][];
+	/** Its name without what the folders say. */
+	label: NamePart[];
+}
+
+/** Every smart playlist with where it is exported, in the order of the tree, hidden ones last. */
+function smartPlacesOf(state: Exportable): FakeSmartExport[] {
+	const inTree = (nodes: readonly SmartNode[], folders: NamePart[][]): FakeSmartExport[] =>
+		nodes.flatMap((node) => {
+			if (node.type !== "list") {
+				const name = node.type === "group" ? node.nameParts : [{ text: node.name }];
+				return inTree(node.children, [...folders, name]);
+			}
+			const smart = state.smart.find(({ id }) => id === node.id);
+			return smart ? [{ smart, folders, label: node.labelParts }] : [];
+		});
+	const hidden = state.smart.filter((smart) => smart.hidden);
+	return [
+		...inTree(smartTreeOf(state), []),
+		...hidden.map((smart) => ({ smart, folders: [], label: smart.nameParts })),
 	];
 }
 
@@ -2528,7 +2614,10 @@ function wordTagsOf(state: State, selection: ExportSelection): WordTag[] {
 	return [...out.values()];
 }
 
-/** The tags a list's exported name is made of: each level of a tag's path, a smart name's tags. */
+/**
+ * The tags a list's exported name is made of: each level of a tag's path, or those of a smart
+ * playlist's folders and name.
+ */
 function namedTags(state: State, origin: LibraryOrigin): string[] {
 	if (origin.kind === "tag") {
 		const tag = state.tags.find((candidate) => candidate.name === origin.name);
@@ -2538,20 +2627,19 @@ function namedTags(state: State, origin: LibraryOrigin): string[] {
 		const levels = origin.name.split(TAG_SEP);
 		return levels.map((_, depth) => levels.slice(0, depth + 1).join(TAG_SEP));
 	}
-	const smart = state.smart.find(
-		(candidate) => origin.kind === "smart" && candidate.id === origin.id,
+	const placed = smartPlacesOf(state).find(
+		(place) => origin.kind === "smart" && place.smart.id === origin.id,
 	);
-	if (smart === undefined || smart.exportName !== null || !namingIcons(smart.naming)) {
+	if (placed === undefined) {
 		return [];
 	}
-	return withMadeName(state, smart).nameParts.flatMap((part) => ("tag" in part ? [part.tag] : []));
+	const { smart, folders, label } = placed;
+	const named = smart.exportName === null && namingIcons(smart.naming) ? label : [];
+	return [...folders.flat(), ...named].flatMap((part) => ("tag" in part ? [part.tag] : []));
 }
 
 /** The drive each scenario plugs in, and what was last exported to it. */
-function pluggedIn(
-	scenario: Scenario,
-	library: Pick<State, "tracks" | "tags" | "playlists" | "smart">,
-): Pick<State, "stick" | "selections"> {
+function pluggedIn(scenario: Scenario, library: Exportable): Pick<State, "stick" | "selections"> {
 	if (!SET_UP.has(scenario) || scenario === "usb-first") {
 		return { stick: EMPTY_STICK, selections: new Map() };
 	}

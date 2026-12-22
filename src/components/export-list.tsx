@@ -12,6 +12,7 @@ import {
 	type LibraryRow,
 	type RowEffect,
 	type RowKey,
+	rowPath,
 	withRow,
 	withRows,
 } from "#/lib/export-rows.ts";
@@ -130,6 +131,7 @@ function GroupChoice({
 const EFFECT: Record<RowEffect["kind"], { op: Op; text: string; hint?: string }> = {
 	new: { op: "add", text: "New" },
 	changed: { op: "change", text: "New order" },
+	moved: { op: "move", text: "Moved" },
 	upToDate: { op: "skip", text: "Up to date" },
 	notWritten: { op: "wait", text: "Left out", hint: "The other one with this name is written" },
 	stays: { op: "skip", text: "Stays" },
@@ -163,18 +165,18 @@ const CLASH: Record<NonNullable<LibraryRow["clashes"]>, string> = {
 
 const isLibraryRow = (row: LibraryRow | DriveRow): row is LibraryRow => "origin" in row;
 
-/** A row's name, with the folders it is in on the drive and what is wrong with the name. */
+/** A row's name, with the folders it is in and what is wrong with the name. */
 function RowName({ row, className }: { row: LibraryRow | DriveRow; className?: string }) {
 	const clash = isLibraryRow(row) && row.clashes !== null ? CLASH[row.clashes] : null;
 	const quiet = isLibraryRow(row) ? !row.chosen : row.effect.kind !== "stays";
 	return (
 		<span className={cn("min-w-0", className)}>
-			<span className={cn("flex min-w-0", quiet && "text-muted-foreground")}>
-				{!isLibraryRow(row) && row.folders.length > 0 && (
-					// Where there is no room for both, the name goes first.
-					<span className="flex min-w-0 shrink-[100] text-muted-foreground">
+			<span className={cn("flex min-w-0 flex-wrap", quiet && "text-muted-foreground")}>
+				{row.folders.length > 0 && (
+					// Where there is no room for both on one line, the name gets a line of its own.
+					<span className="flex min-w-0 max-w-full text-muted-foreground">
 						<span className="truncate">{row.folders.join(" › ")}</span>
-						<span className="whitespace-pre"> › </span>
+						<span className="shrink-0 whitespace-pre"> › </span>
 					</span>
 				)}
 				<RowLabel row={row} />
@@ -220,7 +222,7 @@ function RowCheckbox({
 			ref={box}
 			type="checkbox"
 			tabIndex={inTree ? -1 : 0}
-			aria-label={`Export ${row.label}`}
+			aria-label={`Export ${rowPath(row)}`}
 			checked={row.check === "on"}
 			onChange={(e) => onTick(e.target.checked)}
 			className="size-4 accent-primary max-sm:size-5"

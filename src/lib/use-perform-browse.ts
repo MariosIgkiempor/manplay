@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
 	useCallback,
@@ -8,42 +8,76 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { listPlaylists, listTags, playlistTracks, type Track } from "#/lib/api.ts";
+import {
+	type Browse,
+	listPlaylists,
+	listTags,
+	playlistTracks,
+	smartPlaylistPreview,
+	type Track,
+} from "#/lib/api.ts";
+import {
+	isSmartFoldOpen,
+	openSmartFolds,
+	setSmartFoldOpen,
+	useOpenSmartFolds,
+} from "#/lib/open-smart-folds.ts";
 import {
 	type AddressFollow,
 	type BrowseCursor,
 	type BrowseHold,
+	type BrowseKey,
 	type BrowseList,
+	type BrowseStep,
 	browseLists,
 	cursorFor,
+	foldedBy,
 	followAddress,
 	type ListKey,
 	performSearch,
 	START_HOLD,
+	songsOnce,
 	stepHold,
 } from "#/lib/perform-browse.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { useStoredOrders } from "#/lib/sidebar-order.ts";
+import { shownRows } from "#/lib/smart-rows.ts";
 import { EMPTY_RULES } from "#/lib/smart-rules.ts";
 import { trackHasTag } from "#/lib/tag-tree.ts";
-import { useSmartPlaylists, useSmartPreview } from "#/lib/use-smart.ts";
+import { useSmartPlaylists, useSmartPreview, useSmartTree } from "#/lib/use-smart.ts";
 
 const NO_TRACKS: readonly Track[] = [];
 
-/** The lists the browser offers, read and ordered as the sidebar shows them. */
-export function useBrowseLists(): BrowseList[] {
+/** Every list the browser offers, read and ordered as the sidebar shows them, folded ones too. */
+export function useBrowseLists(): readonly BrowseList[] {
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
 	const smart = useSmartPlaylists();
+	const smartTree = useSmartTree();
 	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
 	const orders = useStoredOrders();
 	return useMemo(
-		() => browseLists(playlists.data ?? [], smart.data ?? [], tags.data ?? [], orders),
-		[playlists.data, smart.data, tags.data, orders],
+		() =>
+			browseLists(
+				{
+					playlists: playlists.data ?? [],
+					smart: smart.data ?? [],
+					smartTree: smartTree.data ?? [],
+					tags: tags.data ?? [],
+				},
+				orders,
+			),
+		[playlists.data, smart.data, smartTree.data, tags.data, orders],
 	);
 }
 
 /** The songs of the open list, in the order it keeps them. */
-export function useBrowseSongs(list: BrowseList | undefined): readonly Track[] {
+export interface BrowseSongs {
+	songs: readonly Track[];
+	/** False while they are still another list's, shown until this one's are read. */
+	settled: boolean;
+}
+
+export function useBrowseSongs(list: BrowseList | undefined): BrowseSongs {
 	const library = useTracks().data ?? NO_TRACKS;
 	const playlist = useQuery({
 		queryKey: ["playlist-tracks", list?.kind === "playlist" ? list.id : -1],
@@ -54,7 +88,22 @@ export function useBrowseSongs(list: BrowseList | undefined): readonly Track[] {
 		list?.kind === "smart" ? list.rules : EMPTY_RULES,
 		list?.kind === "smart",
 	);
-	return useMemo(() => {
+	const folderRules = list?.kind === "folder" ? list.rules : [];
+	const folder = useQuery({
+		// Below the previews, so whatever refreshes them refreshes this.
+		queryKey: ["smart-preview", "folder", folderRules],
+		queryFn: async () => {
+			const previews = await Promise.all(folderRules.map((rules) => smartPlaylistPreview(rules)));
+			return songsOnce(previews.map((preview) => preview.trackIds));
+		},
+		placeholderData: keepPreviousData,
+		enabled: list?.kind === "folder",
+	});
+	const songs = useMemo(() => {
+		const byId = (ids: readonly number[] | undefined) => {
+			const tracks = new Map(library.map((track) => [track.id, track]));
+			return (ids ?? []).flatMap((id) => tracks.get(id) ?? []);
+		};
 		switch (list?.kind) {
 			case undefined:
 				return NO_TRACKS;
@@ -62,42 +111,60 @@ export function useBrowseSongs(list: BrowseList | undefined): readonly Track[] {
 				return library;
 			case "playlist":
 				return playlist.data ?? NO_TRACKS;
-			case "smart": {
-				const byId = new Map(library.map((track) => [track.id, track]));
-				return (smart.data?.trackIds ?? []).flatMap((id) => byId.get(id) ?? []);
-			}
+			case "smart":
+				return byId(smart.data?.trackIds);
+			case "folder":
+				return byId(folder.data);
 			case "tag":
 				return library.filter((track) => trackHasTag(track, list.path));
 		}
-	}, [list, library, playlist.data, smart.data]);
+	}, [list, library, playlist.data, smart.data, folder.data]);
+	const kept =
+		(list?.kind === "smart" && smart.isPlaceholderData) ||
+		(list?.kind === "folder" && folder.isPlaceholderData);
+	return { songs, settled: !kept };
+}
+
+/** Where the highlight is, and the list it is on or in. */
+export interface BrowseAt {
+	cursor: BrowseCursor;
+	list: BrowseList | undefined;
 }
 
 /**
- * Perform's highlight among `lists`, starting in `open`, the list the address names. `move` takes
- * each step from the one before it at once, so turns of the knob that arrive between two drawings
- * of the page all count, and the address follows the open list. A list the address names from
- * outside (a sidebar row, Back) opens at its top.
+ * Perform's highlight among the lists of `all` that show, starting in `open`, the list the address
+ * names. `move` takes each step from the one before it at once, so turns of the knob that arrive
+ * between two drawings of the page all count, and the address follows the open list. A list the
+ * address names from outside (a sidebar row, Back) opens at its top.
  */
 export function useBrowseHold(
 	open: ListKey,
-	lists: readonly BrowseList[],
-): {
-	/** The highlight as the page draws it. */
-	cursor: BrowseCursor;
+	all: readonly BrowseList[],
+): BrowseAt & {
 	/** The highlight now, with every step taken since the page was last drawn. */
-	latest: () => BrowseCursor;
+	latest: () => BrowseAt;
 	/** Moves the highlight by `step`; false when it does not move. */
-	move: (step: (cursor: BrowseCursor) => BrowseCursor) => boolean;
+	move: (step: BrowseStep) => boolean;
+	/** Opens or closes the folder the highlight is on, when that is what `action` does there. */
+	fold: (action: Browse | BrowseKey) => boolean;
 } {
 	const navigate = useNavigate();
+	const openFolds = useOpenSmartFolds();
 	const [hold, setHold] = useState<BrowseHold>(() => ({ ...START_HOLD, list: open }));
 	const follow = useRef<AddressFollow>({ hold, asked: [] });
-	const shownLists = useRef(lists);
-	shownLists.current = lists;
+	const everyList = useRef(all);
+	everyList.current = all;
+	const latest = useCallback((): BrowseAt => {
+		const now = follow.current.hold;
+		const lists = shownRows(everyList.current, "all", openSmartFolds(), now.list);
+		const cursor = cursorFor(now, lists);
+		return { cursor, list: lists[cursor.list] };
+	}, []);
 	const move = useCallback(
-		(step: (cursor: BrowseCursor) => BrowseCursor) => {
+		(step: BrowseStep) => {
 			const was = follow.current;
-			const next = stepHold(was.hold, shownLists.current, step);
+			const lists = shownRows(everyList.current, "all", openSmartFolds(), was.hold.list);
+			const next = stepHold(was.hold, lists, step);
 			if (next === was.hold) {
 				return false;
 			}
@@ -118,12 +185,32 @@ export function useBrowseHold(
 		},
 		[navigate],
 	);
+	const fold = useCallback(
+		(action: Browse | BrowseKey) => {
+			const at = latest();
+			if (at.list?.kind !== "folder") {
+				return false;
+			}
+			const { key } = at.list;
+			const opens = foldedBy(action, at.cursor.pane, at.list, isSmartFoldOpen(key));
+			if (opens === null) {
+				return false;
+			}
+			setSmartFoldOpen(key, opens);
+			return true;
+		},
+		[latest],
+	);
 	useLayoutEffect(() => {
 		follow.current = followAddress(follow.current, open);
 		setHold(follow.current.hold);
 	}, [open]);
-	const latest = useCallback(() => cursorFor(follow.current.hold, shownLists.current), []);
-	return { cursor: cursorFor(hold, lists), latest, move };
+	const lists = useMemo(
+		() => shownRows(all, "all", openFolds, hold.list),
+		[all, openFolds, hold.list],
+	);
+	const cursor = cursorFor(hold, lists);
+	return { cursor, list: lists[cursor.list], latest, move, fold };
 }
 
 /** Whether Perform's highlight is in the lists, which the sidebar shows. */

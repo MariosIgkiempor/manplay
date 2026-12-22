@@ -34,6 +34,8 @@ export function rowKeyOf(origin: ExportOrigin): RowKey {
 export type RowEffect =
 	| { kind: "new" }
 	| { kind: "changed"; added: number; takenOut: number }
+	/** Out of the drive's top level, into its folders. */
+	| { kind: "moved" }
 	| { kind: "upToDate" }
 	/** Another chosen one has its name, and is written instead. */
 	| { kind: "notWritten" }
@@ -41,17 +43,19 @@ export type RowEffect =
 	| { kind: "removed" }
 	| { kind: "deleted" };
 
-interface RowFigures {
+interface AnyRow {
+	key: RowKey;
+	/** The folders it is in, on the drive or as it is exported, the outermost first. */
+	folders: readonly string[];
+	label: string;
 	songs: number;
 	/** What a chosen one copies; the size of all its songs for any other. */
 	bytes: number;
 }
 
 /** A playlist, smart playlist or tag that can be ticked. */
-export interface LibraryRow extends RowFigures {
-	key: RowKey;
+export interface LibraryRow extends AnyRow {
 	origin: LibraryOrigin;
-	label: string;
 	/** Tags only: how deep under their parents. */
 	depth: number;
 	/** The box: half ticked for a tag with only some of what is under it. */
@@ -71,12 +75,13 @@ export interface LibraryRow extends RowFigures {
 }
 
 /** A playlist only the drive has, or the songs deleted from it. */
-export interface DriveRow extends RowFigures {
-	key: RowKey;
-	label: string;
-	folders: readonly string[];
+export interface DriveRow extends AnyRow {
 	effect: RowEffect;
 }
+
+/** A row's name with the folders it is in, in one line. */
+export const rowPath = ({ folders, label }: Pick<AnyRow, "folders" | "label">) =>
+	[...folders, label].join(" › ");
 
 export type LibraryGroupKey = "playlists" | "smart" | "tags";
 
@@ -96,7 +101,7 @@ export interface ExportSources {
 	playlists: readonly { id: number; name: string }[];
 	smart: readonly { id: number; name: string }[];
 	tags: readonly Tag[];
-	/** Their names and sizes as an export takes them; one with no songs is not in it. */
+	/** As an export takes them, in its order; one with no songs is not in it. */
 	lists: readonly ExportList[];
 }
 
@@ -111,6 +116,8 @@ function effectOf(change: PlaylistChange): RowEffect {
 				added: change.songs.filter((song) => song.fate !== "kept").length,
 				takenOut: change.takenOut.length,
 			};
+		case "moved":
+			return { kind: "moved" };
 		case "unchanged":
 			return { kind: "upToDate" };
 		case "overwritten":
@@ -165,15 +172,21 @@ const foundPlaces = (tags: readonly Tag[], needle: string): TagPlace[] =>
 		.filter(({ node }) => foldText(node.name).includes(needle))
 		.map(({ node }) => ({ node, depth: 0, label: tagPlaylistName(node.name), open: null }));
 
-/** The chosen rows' names on the drive, each with what is exported under it. */
-function chosenNames(lists: readonly ExportList[], selection: ExportSelection) {
-	const names = new Map<string, LibraryOrigin[]>();
-	for (const { origin, name } of lists) {
+/** Tells one place on the drive from another: a name, in its folders. */
+const placeKey = ({ folders, name }: Pick<ExportList, "folders" | "name">) =>
+	JSON.stringify([...folders, name]);
+
+/** The chosen rows' places on the drive, each with what is exported there. */
+function chosenPlaces(lists: readonly ExportList[], selection: ExportSelection) {
+	const places = new Map<string, LibraryOrigin[]>();
+	for (const list of lists) {
+		const { origin } = list;
 		if (origin.kind !== "drive" && isChosen(selection, origin)) {
-			names.set(name, [...(names.get(name) ?? []), origin]);
+			const place = placeKey(list);
+			places.set(place, [...(places.get(place) ?? []), origin]);
 		}
 	}
-	return names;
+	return places;
 }
 
 const checkOf = (selection: ExportSelection, node: TagNode | null, chosen: boolean): TagCheck =>
@@ -215,7 +228,7 @@ export function exportGroups({
 	const matches = (name: string) => foldText(name).includes(needle);
 	const listed = new Map(sources.lists.map((list) => [rowKeyOf(list.origin), list]));
 	const changes = new Map((diff?.playlists ?? []).map((p) => [rowKeyOf(p.origin), p]));
-	const names = chosenNames(sources.lists, selection);
+	const places = chosenPlaces(sources.lists, selection);
 
 	const row = (
 		origin: LibraryOrigin,
@@ -230,20 +243,28 @@ export function exportGroups({
 		return {
 			key,
 			origin,
+			folders: list?.folders ?? [],
 			label,
 			...place,
 			check: checkOf(selection, node, chosen),
 			chosen,
 			reach: reachOf(selection, node, chosen),
-			clashes: clashOf(list ? names.get(list.name) : undefined, key),
+			clashes: clashOf(list ? places.get(placeKey(list)) : undefined, key),
 			effect: change === undefined ? null : effectOf(change),
 			songs: list?.songs ?? 0,
 			bytes: change?.copyBytes ?? list?.bytes ?? 0,
 		};
 	};
-	/** A list with no songs is not exported, so there is nothing to choose. */
-	const hasSongs = (kind: "playlist" | "smart") => (p: { id: number; name: string }) =>
-		listed.has(rowKeyOf({ kind, id: p.id })) && matches(p.name);
+	const smartNames = new Map(sources.smart.map(({ id, name }) => [id, name]));
+	/** Where each is exported and under which name, found by the name it has here too. */
+	const smartRows = sources.lists.flatMap(({ origin, folders, name }) => {
+		const own = origin.kind === "smart" ? smartNames.get(origin.id) : undefined;
+		return origin.kind === "smart" &&
+			own !== undefined &&
+			(matches(rowPath({ folders, label: name })) || matches(own))
+			? [row(origin, name)]
+			: [];
+	});
 
 	const tags = sources.tags.filter((tag) => tag.trackCount > 0);
 	const tagPlaces = needle === "" ? treePlaces(tags, openTags) : foundPlaces(tags, needle);
@@ -253,15 +274,14 @@ export function exportGroups({
 			key: "playlists",
 			title: "Playlists",
 			rows: sources.playlists
-				.filter(hasSongs("playlist"))
+				// A list with no songs is not exported, so there is nothing to choose.
+				.filter((p) => listed.has(rowKeyOf({ kind: "playlist", id: p.id })) && matches(p.name))
 				.map((p) => row({ kind: "playlist", id: p.id }, p.name)),
 		},
 		{
 			key: "smart",
 			title: "Smart playlists",
-			rows: sources.smart
-				.filter(hasSongs("smart"))
-				.map((p) => row({ kind: "smart", id: p.id }, p.name)),
+			rows: smartRows,
 		},
 		{
 			key: "tags",
@@ -305,7 +325,7 @@ function driveRows(diff: UsbDiff | null, matches: (name: string) => boolean): Dr
 			bytes: diff.deleteBytes,
 		});
 	}
-	return rows.filter((row) => matches([...row.folders, row.label].join(" ")));
+	return rows.filter((row) => matches(rowPath(row)));
 }
 
 /** How many rows there are to look through, whatever is searched or folded. */
@@ -378,6 +398,7 @@ function groupsOf(change: PlaylistChange, diff: UsbDiff): SongGroup[] {
 				{ kind: "there", songs: withFate("added", "kept") },
 			];
 		case "updated":
+		case "moved":
 		case "unchanged":
 			return [
 				{ kind: "copy", songs: withFate("copied") },

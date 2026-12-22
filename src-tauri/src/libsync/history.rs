@@ -14,7 +14,7 @@ use serde_json::Value;
 use super::clock;
 use super::journal::{BatchId, UnixSeconds};
 use super::membership;
-use super::ops::{Entity, F_NAME, F_REMOVED, F_TRASHED, Op};
+use super::ops::{E_SMART_FOLDER, Entity, F_NAME, F_POS, F_REMOVED, F_TRASHED, Op};
 use super::recent;
 use super::settings::{self, E_LIBRARY_SETTING, SettingWords};
 use super::state;
@@ -69,6 +69,13 @@ fn repeats_naming(op: &Op, prev: Option<&str>) -> bool {
             .is_some_and(|p| p == op.val)
 }
 
+/// Whether `op` gives a smart playlist or a folder its first place: that only goes with making it.
+fn first_place(op: &Op, prev: Option<&str>) -> bool {
+    prev.is_none()
+        && op.f == F_POS
+        && matches!(op.entity(), Entity::SmartPlaylist | Entity::SmartFolder)
+}
+
 /// Writes down that `op` changed a field which held `prev` (JSON) before; `batch` is the sync
 /// that brought it in, `None` for this device's own edit.
 pub fn note(
@@ -77,7 +84,11 @@ pub fn note(
     prev: Option<&str>,
     batch: Option<BatchId>,
 ) -> Result<(), Error> {
-    if write::is_early(&op.clock) || keeps_count_of_a_removal(op) || repeats_naming(op, prev) {
+    if write::is_early(&op.clock)
+        || keeps_count_of_a_removal(op)
+        || repeats_naming(op, prev)
+        || first_place(op, prev)
+    {
         return Ok(());
     }
     let at = clock::parse(&op.clock).map_or_else(crate::unix_now, |(ms, _)| ms / 1000);
@@ -162,7 +173,7 @@ pub struct Entry {
     pub kind: String,
     /// Its ID in the log.
     pub item: String,
-    /// The tag, playlist or smart playlist it is (or a song was put in), by its name now.
+    /// The tag, playlist, smart playlist or folder it is (or a song was put in), by its name now.
     pub item_name: Option<String>,
     pub song: Option<SongRef>,
     pub field: String,
@@ -175,11 +186,11 @@ pub struct Entry {
     pub setting: Option<SettingWords>,
 }
 
-/// The tag, playlist or smart playlist an edit is about (for a membership, the one the song was
+/// The tag, playlist, smart playlist or folder an edit is about (for a membership, the one the song was
 /// put in or taken out of), with the kind its name is kept under.
 fn named_item<'a>(kind: &'a str, item: &'a str) -> Option<(&'a str, &'a str)> {
     match kind {
-        "tag" | "playlist" | "smart_playlist" => Some((kind, item)),
+        "tag" | "playlist" | "smart_playlist" | E_SMART_FOLDER => Some((kind, item)),
         "track_tag" => item.split_once('/').map(|(parent, _)| ("tag", parent)),
         "playlist_track" => item.split_once('/').map(|(parent, _)| ("playlist", parent)),
         _ => None,

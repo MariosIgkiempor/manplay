@@ -407,10 +407,23 @@ CREATE TABLE IF NOT EXISTS smart_playlists (
     scope TEXT NOT NULL DEFAULT 'shared',
     hidden INTEGER NOT NULL DEFAULT 0,
     export_name TEXT,
-    naming TEXT
+    naming TEXT,
+    -- The uid of the folder it was put in, and its place there (`smart_tree.rs`).
+    folder TEXT,
+    pos TEXT
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS smart_playlists_uid ON smart_playlists(uid);
+
+-- Folders of smart playlists, by hand (`group_by` NULL) or "Group by" (a JSON array of tag uids).
+CREATE TABLE IF NOT EXISTS smart_folders (
+    uid      TEXT PRIMARY KEY NOT NULL,
+    name     TEXT NOT NULL,
+    parent   TEXT,
+    pos      TEXT,
+    group_by TEXT,
+    scope    TEXT NOT NULL DEFAULT 'shared'
+);
 
 CREATE TABLE IF NOT EXISTS jellyfin_servers (
     target_id    INTEGER PRIMARY KEY REFERENCES sync_targets(id) ON DELETE CASCADE,

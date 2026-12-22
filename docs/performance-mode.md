@@ -54,7 +54,8 @@ iPhone's commands answer "Performance mode needs a computer".
 
 `/perform` (`src/components/perform/`) shows the two decks and the mixer over the songs of one
 list. The list is in the address: `/perform` is the whole library, `/perform?list=playlist:3`
-(or `smart:<id>`, `tag:<full name>`) a playlist, smart playlist or tag. While Perform is open, the
+(or `smart:<id>`, `folder:<id>`, `group:<key>`, `tag:<full name>`) a playlist, smart playlist, folder
+of smart playlists, group in a "Group by" folder, or tag. While Perform is open, the
 sidebar's playlists, smart playlists and tags open their songs there instead of their own pages
 (`usePerformedList` and `listRow` in `sidebar-row.ts`).
 
@@ -69,6 +70,12 @@ and the arrow keys walk the lists in the sidebar's order, the user's dragged ord
 the sidebar's current row holds the highlight while it is there. Pressing the knob, or Left and
 Right, moves it between the lists and the songs. LOAD, the keys 1 and 2 and a double-click load
 the highlighted song.
+
+A folder of smart playlists, and a group in one, is a row of its own (`docs/plans/smart-playlist-folders.md`).
+While the highlight is on it, the songs are those of every smart playlist in it, each once. Pressing
+the knob or Enter opens or closes it in place; Right opens a closed one and goes to the songs of an
+open one; Left closes it. The highlight walks past what a closed one holds. As a press there opens the
+folder, LOAD, 1 and 2 load the marked song of a folder with the highlight still on the folder.
 
 ## The MIDI numbers
 

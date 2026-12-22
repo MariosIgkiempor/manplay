@@ -1,4 +1,4 @@
-import { Database, FileAudio, Pencil, Settings2 } from "lucide-react";
+import { Database, FileAudio, Folder, Pencil, Settings2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Change } from "#/components/change.tsx";
 import { ITEM_ICON } from "#/components/item-icon.tsx";
@@ -35,6 +35,7 @@ const SONGS_SHOWN = 5;
 
 const BLOCK_ICON: Record<ItemBlock["itemKind"], ReactNode> = {
 	...ITEM_ICON,
+	smart_folder: <Folder />,
 	tag_custom: <Database />,
 };
 

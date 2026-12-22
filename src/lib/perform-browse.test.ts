@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { Browse, SmartRules, Tag } from "#/lib/api.ts";
+import {
+	type Browse,
+	type SmartNode,
+	type SmartRules,
+	smartFolderIdSchema,
+	type Tag,
+} from "#/lib/api.ts";
 import {
 	type AddressFollow,
 	type BrowseCursor,
@@ -7,10 +13,12 @@ import {
 	type BrowseKey,
 	type BrowseList,
 	type BrowseSizes,
+	type BrowseSources,
 	browse,
 	browseKey,
 	browseLists,
 	cursorFor,
+	foldedBy,
 	followAddress,
 	highlightedSong,
 	holdOf,
@@ -21,11 +29,13 @@ import {
 	performSearchSchema,
 	pressSong,
 	START_HOLD,
+	songsOnce,
 	stepHold,
 	switchPane,
 	tagOfKey,
 } from "#/lib/perform-browse.ts";
 import type { StoredOrders } from "#/lib/sidebar-order.ts";
+import { type SmartFoldKey, shownRows } from "#/lib/smart-rows.ts";
 
 const SIZES: BrowseSizes = { lists: 6, songs: 40, page: 10 };
 const inSongs = (song: number, list = 2): BrowseCursor => ({ pane: "songs", list, song });
@@ -142,16 +152,66 @@ describe("keyedCursor", () => {
 
 describe("highlightedSong", () => {
 	const songs = ["a", "b", "c"];
-	it.each<[name: string, cursor: BrowseCursor, song: string | undefined]>([
-		["the highlighted song", inSongs(1), "b"],
-		["none while the highlight is on the lists", inLists(1, 1), undefined],
-		["none past the end", inSongs(5), undefined],
-	])("%s", (_name, cursor, song) => {
-		expect(highlightedSong(cursor, songs)).toBe(song);
+	it.each<[name: string, cursor: BrowseCursor, kind: BrowseList["kind"], song: string | undefined]>(
+		[
+			["the highlighted song", inSongs(1), "smart", "b"],
+			["none while the highlight is on a list", inLists(1, 1), "smart", undefined],
+			["the first of a folder's while the highlight is on the folder", inLists(1), "folder", "a"],
+			["the one marked in a folder, back on the folder", inLists(1, 2), "folder", "c"],
+			["none past the end", inSongs(5), "folder", undefined],
+		],
+	)("%s", (_name, cursor, kind, song) => {
+		expect(highlightedSong(cursor, { kind }, songs)).toBe(song);
 	});
 
 	it("starts on the lists, so LOAD takes nothing until a song is highlighted", () => {
-		expect(highlightedSong(cursorFor(START_HOLD, LISTS), songs)).toBeUndefined();
+		const cursor = cursorFor(START_HOLD, LISTS);
+		expect(highlightedSong(cursor, LISTS[cursor.list], songs)).toBeUndefined();
+	});
+});
+
+describe("foldedBy", () => {
+	const right: BrowseKey = { kind: "pane", pane: "songs" };
+	const left: BrowseKey = { kind: "pane", pane: "lists" };
+	it.each<[name: string, action: Browse | BrowseKey, isOpen: boolean, open: boolean | null]>([
+		["the knob's press opens a closed one", { kind: "press" }, false, true],
+		["the knob's press closes an open one", { kind: "press" }, true, false],
+		["Enter opens a closed one", { kind: "enter" }, false, true],
+		["Enter closes an open one", { kind: "enter" }, true, false],
+		["Right opens a closed one", right, false, true],
+		["Right on an open one goes to its songs", right, true, null],
+		["Left closes an open one", left, true, false],
+		["Left leaves a closed one", left, false, null],
+		["a turn walks on", { kind: "turn", steps: 1, fast: false }, false, null],
+		["an arrow walks on", { kind: "move", steps: 1, fast: false }, true, null],
+		["LOAD leaves it", { kind: "load", deck: "one" }, false, null],
+	])("on a folder's row, %s", (_name, action, isOpen, open) => {
+		expect(foldedBy(action, "lists", { kind: "folder" }, isOpen)).toBe(open);
+	});
+
+	it.each<[name: string, pane: "lists" | "songs", kind: BrowseList["kind"]]>([
+		["on a smart playlist", "lists", "smart"],
+		["on a tag", "lists", "tag"],
+		["among a folder's songs", "songs", "folder"],
+	])("a press opens nothing %s", (_name, pane, kind) => {
+		expect(foldedBy({ kind: "press" }, pane, { kind }, false)).toBeNull();
+	});
+});
+
+describe("songsOnce", () => {
+	it.each<[name: string, lists: readonly (readonly string[])[], songs: readonly string[]]>([
+		["each list's songs in turn", [["a", "b"], ["c"]], ["a", "b", "c"]],
+		[
+			"a song of several lists once, where it comes first",
+			[
+				["a", "b"],
+				["b", "c", "a"],
+			],
+			["a", "b", "c"],
+		],
+		["none of no list", [], []],
+	])("%s", (_name, lists, songs) => {
+		expect(songsOnce(lists)).toEqual(songs);
 	});
 });
 
@@ -172,12 +232,44 @@ const PLAYLISTS = [
 	{ id: 2, name: "Old", hidden: true },
 	{ id: 5, name: "Peak time", hidden: false },
 ];
+const deepRules = { allTags: ["Deep"] } as unknown as SmartRules;
 const SMART = [
-	{ id: 3, name: "Peak", rules, hidden: false },
-	{ id: 4, name: "Hidden smart", rules, hidden: true },
+	{ id: 3, name: "Peak", rules },
+	{ id: 4, name: "Hidden smart", rules },
+	{ id: 6, name: "House + Deep", rules: deepRules },
+];
+const leaf = (id: number, label: string): SmartNode => ({
+	type: "list",
+	id,
+	label,
+	labelParts: [{ text: label }],
+});
+const SMART_TREE: SmartNode[] = [
+	{
+		type: "folder",
+		id: smartFolderIdSchema.parse("genres"),
+		name: "By genre",
+		kind: { kind: "grouped", by: ["Genre"] },
+		children: [
+			{
+				type: "group",
+				key: "genres/House",
+				name: "House",
+				nameParts: [{ text: "House" }],
+				children: [leaf(6, "Deep")],
+			},
+		],
+	},
+	leaf(3, "Peak"),
 ];
 const TAGS = [tag("Genre/House/Deep"), tag("Energy"), tag("Genre/Disco"), tag("Secret", true)];
-const LISTS = browseLists(PLAYLISTS, SMART, TAGS, {});
+const SOURCES: BrowseSources = {
+	playlists: PLAYLISTS,
+	smart: SMART,
+	smartTree: SMART_TREE,
+	tags: TAGS,
+};
+const LISTS = browseLists(SOURCES, {});
 const at = (key: ListKey) => LISTS.findIndex((list: BrowseList) => list.key === key);
 const hold = (pane: "lists" | "songs", song: number, list: ListKey): BrowseHold => ({
 	pane,
@@ -194,6 +286,9 @@ describe("browseLists", () => {
 				"library",
 				"playlist:1",
 				"playlist:5",
+				"folder:genres",
+				"group:genres/House",
+				"smart:6",
 				"smart:3",
 				"tag:Energy",
 				"tag:Genre",
@@ -219,11 +314,14 @@ describe("browseLists", () => {
 				"tag:Energy",
 				"playlist:5",
 				"playlist:1",
+				"folder:genres",
+				"group:genres/House",
+				"smart:6",
 				"smart:3",
 			],
 		],
 	])("%s", (_name, orders, keys) => {
-		expect(browseLists(PLAYLISTS, SMART, TAGS, orders).map((list) => list.key)).toEqual(keys);
+		expect(browseLists(SOURCES, orders).map((list) => list.key)).toEqual(keys);
 	});
 
 	it("names each tag by its last part and keeps its full name to read its songs with", () => {
@@ -234,7 +332,20 @@ describe("browseLists", () => {
 	});
 
 	it("keeps a smart playlist's rules to read its songs with", () => {
-		expect(LISTS.find((list) => list.kind === "smart")).toMatchObject({ rules });
+		expect(LISTS.find((list) => list.key === "smart:3")).toMatchObject({ rules });
+	});
+
+	it.each<ListKey>([
+		"folder:genres",
+		"group:genres/House",
+	])("keeps the rules of every smart playlist in %s, however deep", (key) => {
+		expect(LISTS.find((list) => list.key === key)).toMatchObject({ rules: [deepRules] });
+	});
+
+	it("names the folders a smart playlist shows in, outermost first", () => {
+		expect(LISTS.find((list) => list.key === "smart:6")).toMatchObject({
+			within: ["folder:genres", "group:genres/House"],
+		});
 	});
 });
 
@@ -243,6 +354,9 @@ describe("Perform's address", () => {
 		["no list: the library", {}, "library"],
 		["a playlist", { list: "playlist:3" }, "playlist:3"],
 		["a smart playlist", { list: "smart:12" }, "smart:12"],
+		["a folder of smart playlists", { list: "folder:abc-1" }, "folder:abc-1"],
+		["a group in one", { list: "group:abc-1/Genre/House" }, "group:abc-1/Genre/House"],
+		["a folder without an id", { list: "folder:" }, "library"],
 		["a tag with parents", { list: "tag:Genre/House" }, "tag:Genre/House"],
 		["a tag with a colon in its name", { list: "tag:Time: late" }, "tag:Time: late"],
 		["a playlist without a number", { list: "playlist:warm" }, "library"],
@@ -258,6 +372,8 @@ describe("Perform's address", () => {
 		"library",
 		"playlist:3",
 		"smart:1",
+		"folder:abc-1",
+		"group:abc-1/Genre/House",
 		"tag:Genre/House",
 	])("reads back the address of %s", (key) => {
 		expect(performSearchSchema.parse(performSearch(key)).list ?? "library").toBe(key);
@@ -342,6 +458,34 @@ describe("stepHold", () => {
 	it("keeps the very same hold when the step does not move it", () => {
 		const from = hold("songs", 0, "library");
 		expect(stepHold(from, LISTS, (cursor) => browse(cursor, turn(-1), sizes))).toBe(from);
+	});
+});
+
+describe("walking the rows the sidebar shows", () => {
+	const shownWith = (open: readonly SmartFoldKey[], current: ListKey = "library") =>
+		shownRows(LISTS, "all", new Set(open), current);
+	const walk = (open: readonly SmartFoldKey[], from: ListKey, steps: number) =>
+		stepHold(hold("lists", 0, from), shownWith(open, from), (cursor, lists) =>
+			browse(cursor, { kind: "turn", steps, fast: false }, { ...SIZES, lists }),
+		).list;
+
+	it.each<[name: string, open: readonly SmartFoldKey[], from: ListKey, steps: number, to: ListKey]>(
+		[
+			["onto a closed folder", [], "playlist:5", 1, "folder:genres"],
+			["past what a closed folder holds", [], "folder:genres", 1, "smart:3"],
+			["into an open folder", ["folder:genres"], "folder:genres", 1, "group:genres/House"],
+			["past a closed group", ["folder:genres"], "group:genres/House", 1, "smart:3"],
+			[
+				"into an open group",
+				["folder:genres", "group:genres/House"],
+				"group:genres/House",
+				1,
+				"smart:6",
+			],
+			["a list in a folder closed since", [], "smart:6", -1, "group:genres/House"],
+		],
+	)("%s", (_name, open, from, steps, to) => {
+		expect(walk(open, from, steps)).toBe(to);
 	});
 });
 

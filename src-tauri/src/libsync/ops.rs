@@ -20,6 +20,13 @@ pub const F_TRASHED: &str = "trashed";
 pub const F_RULES: &str = "rules";
 /// A tag's icon, an emoji shown in place of its name (`labels::TagIcon`), or `null` for none.
 pub const F_ICON: &str = "icon";
+/// The `smart_folder` a smart playlist was put in, by uid, or `null` for none.
+pub const F_FOLDER: &str = "folder";
+/// The `smart_folder` a folder is in, by uid, or `null` for the top.
+pub const F_PARENT: &str = "parent";
+/// The tags a "Group by" folder groups by, by uid and in order; a folder without it is made by
+/// hand.
+pub const F_GROUP_BY: &str = "group_by";
 /// The name an item is exported as (`labels::ExportName`), or `null` for its own name.
 pub const F_EXPORT_NAME: &str = "export_name";
 /// How a smart playlist is named (`smart_name::Naming`). Written right after every name this
@@ -55,6 +62,9 @@ pub const F_DELETE: &str = "_delete";
 /// target instead, on every device.
 pub const F_MERGE: &str = "_merge";
 
+/// A folder of smart playlists. See `smart_tree/store.rs`.
+pub const E_SMART_FOLDER: &str = "smart_folder";
+
 /// What an op is about. Entities this build does not know are kept as `Other` (stored and
 /// forwarded, never applied) so a newer device's data is not lost.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -64,6 +74,9 @@ pub enum Entity {
     PlaylistTrack,
     TrackTag,
     SmartPlaylist,
+    /// A folder smart playlists are in (`smart_tree/store.rs`): `name`, `parent`, `pos`,
+    /// `group_by`.
+    SmartFolder,
     TagCustom,
     Analysis,
     /// A song's file, by `audio_fp`: where it is (`path`) and whether the library still has it
@@ -86,6 +99,7 @@ impl Entity {
             "playlist_track" => Self::PlaylistTrack,
             "track_tag" => Self::TrackTag,
             "smart_playlist" => Self::SmartPlaylist,
+            E_SMART_FOLDER => Self::SmartFolder,
             "tag_custom" => Self::TagCustom,
             "analysis" => Self::Analysis,
             "file" => Self::File,

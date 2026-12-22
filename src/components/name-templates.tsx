@@ -18,7 +18,7 @@ import {
 import { useLibraryWide } from "#/lib/library-wide.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { readPattern, templatePattern } from "#/lib/smart-name.ts";
-import { TAG_SEP } from "#/lib/tag-tree.ts";
+import { tagPaths } from "#/lib/tag-tree.ts";
 import { NAME_TEMPLATES_KEY, SMART_KEY, useNameTemplates } from "#/lib/use-smart.ts";
 
 /** A template as its editor holds it: the pattern as typed. */
@@ -33,18 +33,6 @@ const draftOf = (t: NameTemplate): Draft => ({
 	name: t.name,
 	pattern: templatePattern(t.pieces),
 });
-
-/** Every tag's path and the paths above it (`Genre` of `Genre/House`), which slots name most. */
-function slotTags(tags: readonly { name: string }[]): string[] {
-	const paths = new Set<string>();
-	for (const { name } of tags) {
-		const levels = name.split(TAG_SEP);
-		for (let depth = 1; depth <= levels.length; depth += 1) {
-			paths.add(levels.slice(0, depth).join(TAG_SEP));
-		}
-	}
-	return [...paths].sort((a, b) => a.localeCompare(b));
-}
 
 /** A template's draft read back, or why it cannot be kept. */
 function readDraft(draft: Draft, tags: readonly string[]): NameTemplate | string {
@@ -82,7 +70,7 @@ export function NameTemplates({ onDone }: { onDone: () => void }) {
 	const saved = useNameTemplates().data;
 	const library = useLibraryWide();
 	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags }).data ?? [];
-	const paths = slotTags(tags);
+	const paths = tagPaths(tags);
 	const queryClient = useQueryClient();
 	const [drafts, setDrafts] = useState<Draft[] | null>(null);
 	const [failed, setFailed] = useState<string | null>(null);

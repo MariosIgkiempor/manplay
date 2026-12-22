@@ -9,6 +9,7 @@ import type { Track } from "#/lib/api.ts";
 import { laidOutRect } from "#/lib/list-motion.ts";
 import { LEAVE_MOTION, popMotion, reducedMotion } from "#/lib/motion.ts";
 import type { OrderKey, Placement, Side, SidebarGroup } from "#/lib/sidebar-order.ts";
+import type { SmartRowKey } from "#/lib/smart-rows.ts";
 
 /**
  * Dragging things inside the app with the pointer: songs onto playlists and tags, and sidebar
@@ -78,7 +79,8 @@ const EMPTY_IDS: ReadonlySet<number> = new Set();
 export type SidebarItemDrag =
 	| { type: "group"; group: SidebarGroup; label: string }
 	| { type: "playlist"; key: OrderKey; label: string }
-	| { type: "smart"; key: OrderKey; label: string }
+	/** A smart playlist or a folder of them. */
+	| { type: "smart"; key: SmartRowKey; label: string }
 	/** `name` is the tag's full name, `A/B`. */
 	| { type: "tag"; name: string; label: string };
 

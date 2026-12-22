@@ -34,7 +34,11 @@ export interface FakeStick {
 /** A playlist, tag or smart playlist an export can take, under its name on the drive. */
 export interface FakeExportList {
 	origin: LibraryOrigin;
+	/** The folders it goes in, outermost first. */
+	folders: readonly string[];
 	name: string;
+	/** What it was exported as before there were folders. */
+	wholeName: string;
 	trackIds: readonly number[];
 }
 
@@ -57,8 +61,9 @@ export const EMPTY_STICK: FakeStick = {
 };
 
 /**
- * A drive exported to before the library moved on: one chosen playlist there has changed since,
- * the others are up to date, and some playlists and songs are only on the drive.
+ * A drive exported to before the library moved on: one chosen playlist there has changed since, a
+ * smart playlist is not in its folders yet, the others are up to date, and some playlists and
+ * songs are only on the drive.
  */
 export function usedStick(
 	tracks: readonly Track[],
@@ -66,7 +71,7 @@ export function usedStick(
 	outputs: UsbOutputs,
 ): FakeStick {
 	const songsOf = (name: string) => [
-		...(lists.find((wanted) => wanted.name === name)?.trackIds ?? []),
+		...(lists.find((wanted) => wanted.wholeName === name)?.trackIds ?? []),
 	];
 	const ids = tracks.map((track) => track.id);
 	const warmUp = songsOf("Friday Warm-up");
@@ -85,6 +90,7 @@ export function usedStick(
 		list(4, 0, "02 Peak Time", songsOf("02 Peak Time")),
 		list(5, 0, "Sets › Friday", songsOf("Sets › Friday")),
 		list(6, 0, "Boat Party", ids.slice(26, 35)),
+		list(7, 0, "House + Peak", songsOf("House + Peak")),
 	];
 	return {
 		playlists,
@@ -176,8 +182,9 @@ export function sizesOf(lists: readonly FakeExportList[], tracks: readonly Track
 	const songs = byId(tracks);
 	return lists
 		.filter((list) => list.trackIds.length > 0)
-		.map(({ origin, name, trackIds }) => ({
+		.map(({ origin, folders, name, trackIds }) => ({
 			origin,
+			folders: [...folders],
 			name,
 			songs: trackIds.length,
 			bytes: sizeOf(songs, trackIds),
@@ -199,9 +206,46 @@ export const songRefOf = (track: Track): SongRef => ({
 
 const isPlayedByGemini = (track: Track) => /\.(mp3|wav)$/i.test(track.path);
 
-/** The drive's playlist an exported one of this name is written into. */
-const onTop = (stick: FakeStick, name: string) =>
-	stick.playlists.find((p) => p.parentId === 0 && !p.isFolder && p.name === name);
+type FakePlace = Pick<FakeExportList, "folders" | "name">;
+
+const placeKey = ({ folders, name }: FakePlace) => JSON.stringify([...folders, name]);
+
+function foldersThere(playlists: readonly UsbPlaylist[], folders: readonly string[]): number[] {
+	const found: number[] = [];
+	for (const name of folders) {
+		const within = found.at(-1) ?? 0;
+		const folder = playlists.find((p) => p.parentId === within && p.isFolder && p.name === name);
+		if (folder === undefined) {
+			break;
+		}
+		found.push(folder.id);
+	}
+	return found;
+}
+
+function playlistAt(playlists: readonly UsbPlaylist[], { folders, name }: FakePlace) {
+	const there = foldersThere(playlists, folders);
+	return there.length < folders.length
+		? undefined
+		: playlists.find((p) => p.parentId === (there.at(-1) ?? 0) && !p.isFolder && p.name === name);
+}
+
+/** The drive's playlist each exported one takes the place of (`usb_export::already_there`). */
+function alreadyThere(
+	{ playlists }: FakeStick,
+	chosen: readonly FakeExportList[],
+): Map<FakeExportList, UsbPlaylist> {
+	const places = new Set(chosen.map(placeKey));
+	return new Map(
+		chosen.flatMap((list) => {
+			const atTop = { folders: [], name: list.wholeName };
+			const there =
+				playlistAt(playlists, list) ??
+				(places.has(placeKey(atTop)) ? undefined : playlistAt(playlists, atTop));
+			return there === undefined ? [] : [[list, there] as const];
+		}),
+	);
+}
 
 function foldersOf(playlists: readonly UsbPlaylist[], { parentId }: UsbPlaylist): string[] {
 	const parent = playlists.find((p) => p.id === parentId);
@@ -212,7 +256,10 @@ function changeOf(before: UsbPlaylist | undefined, list: FakeExportList) {
 	if (before === undefined) {
 		return "added";
 	}
-	return before.trackIds.join() === list.trackIds.join() ? "unchanged" : "updated";
+	if (before.trackIds.join() !== list.trackIds.join()) {
+		return "updated";
+	}
+	return list.folders.length > 0 && before.parentId === 0 ? "moved" : "unchanged";
 }
 
 /** The libraries on the drive the export does not write, so they go. */
@@ -225,6 +272,10 @@ function formatRemovals(stick: FakeStick, usbOutputs: UsbOutputs): UsbDiff["form
 		playlistFolders: Boolean(stick.outputs?.playlistFolders) && !usbOutputs.playlistFolders,
 	};
 }
+
+/** The drive's folders `chosen` is written into. */
+const openedFolders = ({ playlists }: FakeStick, chosen: readonly FakeExportList[]) =>
+	new Set(chosen.flatMap(({ folders }) => foldersThere(playlists, folders)));
 
 /** What exporting `chosen` would change on the drive. */
 export function usbDiffOf(
@@ -242,12 +293,13 @@ export function usbDiffOf(
 	const chosenIds = new Set(chosen.flatMap((list) => list.trackIds));
 	const copied = [...chosenIds].filter((id) => !stick.trackIds.has(id));
 	const isCopied = new Set(copied);
-	const lastNamed = new Map(chosen.map((list, at) => [list.name, at]));
+	const lastAt = new Map(chosen.map((list, at) => [placeKey(list), at]));
+	const there = alreadyThere(stick, chosen);
 
 	const written = chosen.map((list, at): PlaylistChange => {
-		const before = onTop(stick, list.name);
+		const before = there.get(list);
 		const had = new Set(before?.trackIds);
-		const change = lastNamed.get(list.name) === at ? changeOf(before, list) : "overwritten";
+		const change = lastAt.get(placeKey(list)) === at ? changeOf(before, list) : "overwritten";
 		const fateOf = (id: number) => (isCopied.has(id) ? "copied" : had.has(id) ? "kept" : "added");
 		return {
 			origin: list.origin,
@@ -265,8 +317,9 @@ export function usbDiffOf(
 			),
 		};
 	});
+	const rewritten = new Set(there.values());
 	const others = stick.playlists
-		.filter((p) => !p.isFolder && !(p.parentId === 0 && lastNamed.has(p.name)))
+		.filter((p) => !p.isFolder && !rewritten.has(p))
 		.map(
 			(p): PlaylistChange => ({
 				origin: { kind: "drive", id: p.id, folders: foldersOf(stick.playlists, p) },
@@ -289,7 +342,11 @@ export function usbDiffOf(
 		: 0;
 	return {
 		playlists: [...written, ...others],
-		foldersRemoved: usbMode === "add" ? 0 : stick.playlists.filter((p) => p.isFolder).length,
+		foldersRemoved:
+			usbMode === "add"
+				? 0
+				: stick.playlists.filter((p) => p.isFolder && !openedFolders(stick, chosen).has(p.id))
+						.length,
 		copySongs: copied.length,
 		copyBytes,
 		folderCopyBytes,
@@ -314,29 +371,38 @@ function exportedTo(
 	{ usbMode, usbOutputs }: ExportSelection,
 	diff: UsbDiff,
 ): FakeStick {
-	const names = new Map(chosen.map((list) => [list.name, list]));
-	const kept = stick.playlists.filter(
-		(p) => usbMode === "add" || (p.parentId === 0 && !p.isFolder && names.has(p.name)),
+	const there = alreadyThere(stick, chosen);
+	const rewritten = new Set(there.values());
+	const opened = openedFolders(stick, chosen);
+	const playlists = stick.playlists.filter(
+		(p) => usbMode === "add" || rewritten.has(p) || opened.has(p.id),
 	);
-	const replaced = kept.map((p) => {
-		const list = p.parentId === 0 && !p.isFolder ? names.get(p.name) : undefined;
-		return list === undefined ? p : { ...p, trackIds: [...list.trackIds] };
-	});
-	const added = [...names.values()].filter((list) => onTop(stick, list.name) === undefined);
-	const firstId = Math.max(0, ...stick.playlists.map((p) => p.id)) + 1;
+	const add = (playlist: Pick<UsbPlaylist, "parentId" | "name" | "isFolder" | "trackIds">) => {
+		const id = Math.max(0, ...stick.playlists.map((p) => p.id), ...playlists.map((p) => p.id)) + 1;
+		playlists.push({ ...playlist, id, sortOrder: id });
+		return id;
+	};
+	const byPlace = new Map(chosen.map((list) => [placeKey(list), list]));
+	for (const list of byPlace.values()) {
+		const { folders, name } = list;
+		const trackIds = [...list.trackIds];
+		let parentId = 0;
+		for (const [depth, folder] of folders.entries()) {
+			parentId =
+				foldersThere(playlists, folders.slice(0, depth + 1))[depth] ??
+				add({ parentId, name: folder, isFolder: true, trackIds: [] });
+		}
+		const at = playlists.findIndex((p) => p === there.get(list));
+		const existing = playlists[at];
+		if (existing === undefined) {
+			add({ parentId, name, isFolder: false, trackIds });
+		} else {
+			playlists[at] = { ...existing, parentId, name, trackIds };
+		}
+	}
 	const deleted = new Set(diff.delete.map((song) => song.trackId));
 	return {
-		playlists: [
-			...replaced,
-			...added.map((list, index) => ({
-				id: firstId + index,
-				parentId: 0,
-				name: list.name,
-				isFolder: false,
-				sortOrder: firstId + index,
-				trackIds: [...list.trackIds],
-			})),
-		],
+		playlists,
 		trackIds: new Set([
 			...[...stick.trackIds].filter((id) => !deleted.has(id)),
 			...chosen.flatMap((list) => list.trackIds),
@@ -394,7 +460,7 @@ export function usbExportOf(
 	const chosenIds = new Set(chosen.flatMap((list) => list.trackIds));
 	const copied = tracks.filter((t) => chosenIds.has(t.id) && !stick.trackIds.has(t.id));
 	const removed = diff.playlists.filter((p) => p.change === "removed").length;
-	const written = new Set(chosen.map((list) => list.name)).size;
+	const written = new Set(chosen.map(placeKey)).size;
 	const songs = chosenIds.size;
 	return {
 		outputs,

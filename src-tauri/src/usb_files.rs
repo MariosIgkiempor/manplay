@@ -1,6 +1,7 @@
 //! What the writers of a USB drive's libraries share: paths on the drive, careful file writes,
 //! and the drive's playlists as a flat list of names that work as file and folder names.
 
+use crate::labels::flat_name;
 use crate::pdb::{self, Library};
 use crate::usb_export::{safe_name, write_atomic};
 use std::collections::HashSet;
@@ -13,13 +14,13 @@ pub fn on_drive(mount: &Path, path: &str) -> PathBuf {
     mount.join(path.trim_start_matches('/'))
 }
 
-/// Playlists in the order rekordbox shows them, with folders flattened into the name
-/// (`Folder - Playlist`): the player has no folders.
+/// Playlists in the order rekordbox shows them, with the folders they are in put into their names
+/// ([`flat_name`]), for players and formats without folders.
 pub fn flattened(lib: &Library) -> Vec<(String, &pdb::Playlist)> {
     fn walk<'a>(
         lib: &'a Library,
         parent: u32,
-        prefix: &str,
+        folders: &mut Vec<String>,
         seen: &mut HashSet<u32>,
         out: &mut Vec<(String, &'a pdb::Playlist)>,
     ) {
@@ -34,17 +35,28 @@ pub fn flattened(lib: &Library) -> Vec<(String, &pdb::Playlist)> {
             if !seen.insert(p.id) {
                 continue;
             }
-            let name = format!("{prefix}{}", p.name);
             if p.is_folder {
-                walk(lib, p.id, &format!("{name} - "), seen, out);
+                folders.push(p.name.clone());
+                walk(lib, p.id, folders, seen, out);
+                folders.pop();
             } else {
-                out.push((name, p));
+                out.push((flat_name(folders, &p.name), p));
             }
         }
     }
     let mut out = Vec::new();
-    walk(lib, 0, "", &mut HashSet::new(), &mut out);
+    walk(lib, 0, &mut Vec::new(), &mut HashSet::new(), &mut out);
     out
+}
+
+/// The place after everything in the folder `parent` (0 for the top level).
+pub fn next_sort(lib: &Library, parent: u32) -> u32 {
+    lib.playlists
+        .iter()
+        .filter(|p| p.parent_id == parent)
+        .map(|p| p.sort_order + 1)
+        .max()
+        .unwrap_or(0)
 }
 
 /// A name per playlist that works as a file or folder name, unique ignoring case (FAT32 does).

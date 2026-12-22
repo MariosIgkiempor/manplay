@@ -7,6 +7,7 @@ import type {
 	SmartRules,
 	UsbDiff,
 	UsbDrive,
+	UsbLibrary,
 } from "#/lib/api.ts";
 import type { ChapterId } from "#/lib/tutorial.ts";
 import { createFakeBackend, type FakeBackend, SCENARIOS, type Scenario } from "./fake-backend.ts";
@@ -75,6 +76,7 @@ const READS: [name: string, read: () => Promise<unknown>][] = [
 	["rekordboxLibrary", () => api.rekordboxLibrary()],
 	["rekordboxSelection", () => api.rekordboxSelection()],
 	["smartPlaylists", () => api.smartPlaylists()],
+	["smartTree", () => api.smartTree()],
 	["smartPlaylistPreview", () => api.smartPlaylistPreview(NO_RULES)],
 	["smartLocalTags", () => api.smartLocalTags(NO_RULES)],
 	["sharePreview", () => api.sharePreview("playlist", 1)],
@@ -755,11 +757,30 @@ describe("the USB scenarios", () => {
 		expect(app.run("usb_export_selection", { driveId: "usb-7C2A-11F0" }).result).toBeNull();
 	});
 
+	it("moves a smart playlist the drive has outside its folders into them, once", () => {
+		const app = createFakeBackend("full");
+		const drive = { mount: USB_MOUNT, selection: DEFAULT_SELECTION };
+		const changeOf = () =>
+			(app.run("usb_export_preview", drive).result as UsbDiff).playlists.find(
+				({ origin }) => origin.kind === "smart" && origin.id === 6,
+			)?.change;
+		const onDrive = () => app.run("usb_library", { mount: USB_MOUNT }).result as UsbLibrary;
+		const placesOf = ({ playlists }: UsbLibrary) =>
+			playlists
+				.filter((p) => p.name === "House + Peak")
+				.map((p) => ({ id: p.id, in: playlists.find((f) => f.id === p.parentId)?.name }));
+		const [had] = placesOf(onDrive());
+		expect(changeOf()).toBe("moved");
+		app.run("export_to_usb", drive);
+		expect(placesOf(onDrive())).toEqual([{ id: had?.id, in: "Peak" }]);
+		expect(changeOf()).toBe("unchanged");
+	});
+
 	it("usb-changes: exporting again removes playlists and deletes songs", () => {
 		const { diff } = previewOf("usb-changes");
 		expect(diff.delete.length).toBeGreaterThan(0);
 		expect(new Set(diff.playlists.map((p) => p.change))).toEqual(
-			new Set(["added", "updated", "unchanged", "removed"]),
+			new Set(["added", "updated", "moved", "unchanged", "removed"]),
 		);
 	});
 

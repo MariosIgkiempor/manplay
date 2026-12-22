@@ -1,14 +1,31 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	keepPreviousData,
+	type QueryClient,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useSayFailed } from "#/context/undo-context.ts";
 import {
+	createSmartFolder,
+	deleteSmartFolder,
+	moveSmartItem,
 	type Naming,
 	nameTemplates,
+	renameSmartFolder,
+	type SmartFolderId,
+	type SmartFolderKind,
+	type SmartItem,
 	type SmartListing,
+	type SmartPlace,
+	type SmartPlaylist,
 	type SmartRules,
 	saveSmartPlaylist,
+	setSmartFolderGroupBy,
 	smartPlaylistPreview,
 	smartPlaylists,
+	smartTree,
 } from "#/lib/api.ts";
 import { NEW_ROW } from "#/lib/filter-rules.ts";
 import { askPageEdit } from "#/lib/page-edit.ts";
@@ -30,6 +47,81 @@ export function useSmartPlaylists() {
 	return useQuery({ queryKey: SMART_KEY, queryFn: smartPlaylists });
 }
 
+/** Below `SMART_KEY`, so whatever refreshes the smart playlists refreshes where they are. */
+export const SMART_TREE_KEY = [...SMART_KEY, "tree"];
+
+/** The smart playlists in their folders, as the sidebar and Perform show them. */
+export function useSmartTree() {
+	return useQuery({ queryKey: SMART_TREE_KEY, queryFn: smartTree });
+}
+
+/** Shows a smart playlist as it was just saved; its new rules or name may put it elsewhere. */
+export function showSavedSmart(queryClient: QueryClient, stored: SmartPlaylist): Promise<void> {
+	queryClient.setQueryData<SmartListing[]>(SMART_KEY, (old) =>
+		(old ?? []).map((p) => (p.id === stored.id ? { ...p, ...stored } : p)),
+	);
+	return queryClient.invalidateQueries({ queryKey: SMART_TREE_KEY });
+}
+
+/** One edit of the folders: says so when it is refused, and shows the tree as it is after. */
+function useSmartTreeEdit<Sent, Got>(edit: (sent: Sent) => Promise<Got>, failed: string) {
+	const queryClient = useQueryClient();
+	const sayFailed = useSayFailed();
+	return useMutation({
+		mutationFn: edit,
+		onError: sayFailed(failed),
+		onSettled: () => queryClient.invalidateQueries({ queryKey: SMART_TREE_KEY }),
+	});
+}
+
+export interface NewSmartFolder {
+	name: string;
+	kind: SmartFolderKind;
+	/** The hand-made folder it goes in; the top without one. */
+	parent?: SmartFolderId;
+}
+
+export function useCreateSmartFolder() {
+	return useSmartTreeEdit(
+		({ name, kind, parent }: NewSmartFolder) => createSmartFolder(name, kind, parent ?? null),
+		"Could not make the folder",
+	);
+}
+
+export function useRenameSmartFolder() {
+	return useSmartTreeEdit(
+		({ id, name }: { id: SmartFolderId; name: string }) => renameSmartFolder(id, name),
+		"Could not rename the folder",
+	);
+}
+
+/** Sets the tags a "Group by" folder groups by. */
+export function useSetSmartFolderGroupBy() {
+	return useSmartTreeEdit(
+		({ id, by }: { id: SmartFolderId; by: readonly string[] }) => setSmartFolderGroupBy(id, by),
+		"Could not change what the folder groups by",
+	);
+}
+
+/** Deletes a folder; what is in it moves to where the folder was. */
+export function useDeleteSmartFolder() {
+	return useSmartTreeEdit(deleteSmartFolder, "Could not delete the folder");
+}
+
+export interface SmartMove {
+	item: SmartItem;
+	/** The hand-made folder it goes in; `null` for the top. */
+	parent: SmartFolderId | null;
+	place: SmartPlace;
+}
+
+export function useMoveSmartItem() {
+	return useSmartTreeEdit(
+		({ item, parent, place }: SmartMove) => moveSmartItem(item, parent, place),
+		"Could not move it",
+	);
+}
+
 export const NAME_TEMPLATES_KEY = ["name-templates"];
 
 /** The library's name templates, their slots' tags by path. */
@@ -44,10 +136,7 @@ export function useSetNaming(playlist: SmartListing) {
 	return useMutation({
 		mutationFn: (naming: Naming) => saveSmartPlaylist({ ...playlist, naming }),
 		onError: sayFailed("Could not change how the smart playlist is named"),
-		onSuccess: (stored) =>
-			queryClient.setQueryData<SmartListing[]>(SMART_KEY, (old) =>
-				(old ?? []).map((p) => (p.id === stored.id ? { ...p, ...stored } : p)),
-			),
+		onSuccess: (stored) => showSavedSmart(queryClient, stored),
 	});
 }
 

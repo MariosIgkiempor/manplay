@@ -32,6 +32,18 @@ export function hasSubtags(tags: readonly { name: string }[], name: string): boo
 	return tags.some((t) => t.name.toLowerCase().startsWith(prefix));
 }
 
+/** Every tag's path and the paths above it: `Genre` of `Genre/House`, itself a tag or not. */
+export function tagPaths(tags: readonly { name: string }[]): string[] {
+	const paths = new Set<string>();
+	for (const { name } of tags) {
+		const levels = name.split(TAG_SEP);
+		for (let depth = 1; depth <= levels.length; depth += 1) {
+			paths.add(levels.slice(0, depth).join(TAG_SEP));
+		}
+	}
+	return [...paths].sort((a, b) => a.localeCompare(b));
+}
+
 /** The last level of a tag path: `Genre/House` → `House`. */
 export function tagLeaf(name: string): string {
 	return name.slice(name.lastIndexOf(TAG_SEP) + 1);

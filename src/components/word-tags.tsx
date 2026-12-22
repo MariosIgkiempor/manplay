@@ -3,7 +3,7 @@ import { TagName } from "#/components/tag-icon.tsx";
 import { TagIconButton } from "#/components/tag-icon-picker.tsx";
 import { Fold, useFold } from "#/components/ui/fold.tsx";
 import type { ExportList, ExportSelection, WordTag } from "#/lib/api.ts";
-import { rowKeyOf } from "#/lib/export-rows.ts";
+import { rowKeyOf, rowPath } from "#/lib/export-rows.ts";
 import { countOf } from "#/lib/format.ts";
 import { tagHierarchy } from "#/lib/tag-display.ts";
 import { useExportSources, useWordTags } from "#/lib/use-usb-export.ts";
@@ -31,7 +31,9 @@ export function WordTags({
 	if (tags.length === 0) {
 		return null;
 	}
-	const names = new Map(lists.map((list) => [rowKeyOf(list.origin), list.name]));
+	const names = new Map(
+		lists.map((list) => [rowKeyOf(list.origin), rowPath({ ...list, label: list.name })]),
+	);
 	return (
 		<section aria-label="Tags exported in words" className={cn("shrink-0 space-y-1", className)}>
 			<p className="text-pretty text-warning text-xs">

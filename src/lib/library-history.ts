@@ -39,6 +39,7 @@ export const KIND_LABELS: Readonly<Record<string, string>> = {
 	tag: "Tags",
 	playlist: "Playlists",
 	smart_playlist: "Smart playlists",
+	smart_folder: "Smart playlist folders",
 	analysis: "BPM, key and grid",
 	cues: "Cues",
 	file: "Files",
@@ -129,7 +130,15 @@ const ITEM_NOUN: Readonly<Record<string, string>> = {
 	tag: "tag",
 	playlist: "playlist",
 	smart_playlist: "smart playlist",
+	smart_folder: "folder",
 };
+
+/** Whether an edit is to one of the things that go by a name of their own. */
+function isItemEdit(
+	entry: EditHistoryEntry,
+): entry is EditHistoryEntry & { kind: Exclude<ItemKind, "tag_custom"> } {
+	return entry.kind in ITEM_NOUN;
+}
 
 /** A stored value as it reads in the history. */
 export function formatValue(value: unknown): string {
@@ -218,7 +227,26 @@ function describeLabel(entry: EditHistoryEntry, noun: string, which: string): Ed
 		case "naming":
 			return labelChange(which ? `Naming of${which}` : "Naming", entry, namingWords, "by hand");
 		default:
-			return changed(`${noun} ${entry.field}`, entry);
+			return describeFolder(entry, which) ?? changed(`${noun} ${entry.field}`, entry);
+	}
+}
+
+/** Where a smart playlist or a folder is, and what a "Group by" folder groups by. */
+function describeFolder(entry: EditHistoryEntry, which: string): EditDescription | null {
+	const it = which || " it";
+	switch (entry.field) {
+		// Folders and tags are kept by ids, so the words say what was done and not which.
+		case "folder":
+		case "parent":
+			return entry.value === null
+				? said(`Took${it} out of its folder`, "change")
+				: said(`Put${it} in a folder`, "change");
+		case "pos":
+			return said(`Moved${it} up or down`, "change");
+		case "group_by":
+			return said(`Changed what${it} groups by`, "change");
+		default:
+			return null;
 	}
 }
 
@@ -317,6 +345,7 @@ export function describeEdit(entry: EditHistoryEntry): EditDescription {
 		case "tag":
 		case "playlist":
 		case "smart_playlist":
+		case "smart_folder":
 			return describeItem(entry, true);
 		case "track_tag":
 		case "playlist_track":
@@ -416,11 +445,11 @@ export interface SongBlock {
 	edits: EditHistoryEntry[];
 }
 
-/** One tag, playlist or smart playlist's edits within a moment, its songs' gathered by what was done. */
+/** One tag, playlist, smart playlist or folder's edits within a moment, its songs' gathered by what was done. */
 export interface ItemBlock {
 	kind: "item";
 	key: string;
-	itemKind: "tag" | "playlist" | "smart_playlist" | "tag_custom";
+	itemKind: "tag" | "playlist" | "smart_playlist" | "smart_folder" | "tag_custom";
 	title: string;
 	/** A tag's full path while it has a name, for its heading to name it as tags are named. */
 	tag: string | null;
@@ -486,7 +515,7 @@ function itemOf(entry: EditHistoryEntry): ItemOf | null {
 		const parent = entry.item.split("/")[0] ?? entry.item;
 		return itemFor(`${parentKind}/${parent}`, parentKind, parentKind, entry);
 	}
-	if (entry.kind === "tag" || entry.kind === "playlist" || entry.kind === "smart_playlist") {
+	if (isItemEdit(entry)) {
 		const noun = ITEM_NOUN[entry.kind] ?? entry.kind;
 		return itemFor(`${entry.kind}/${entry.item}`, entry.kind, noun, entry);
 	}
@@ -585,7 +614,7 @@ function addToSong(blocks: Map<string, EditBlock>, entry: EditHistoryEntry): voi
 
 /** How an edit reads inside its block, where the heading already says which song or tag it is. */
 export function describeInBlock(entry: EditHistoryEntry): EditDescription {
-	if (entry.kind === "tag" || entry.kind === "playlist" || entry.kind === "smart_playlist") {
+	if (isItemEdit(entry)) {
 		return describeItem(entry, false);
 	}
 	if (entry.kind === "tag_custom") {

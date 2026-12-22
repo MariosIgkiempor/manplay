@@ -1,103 +1,266 @@
 import { Link } from "@tanstack/react-router";
-import { Sparkles } from "lucide-react";
+import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
+import { Folder, FolderPlus, Layers, Sparkles } from "lucide-react";
+import { type ReactNode, useMemo, useState } from "react";
+import { GroupByForm } from "#/components/group-by-form.tsx";
 import { HiddenItems, ScopeMark } from "#/components/item-sharing.tsx";
 import { RowMenu } from "#/components/menu.tsx";
 import { ErrorLine } from "#/components/page.tsx";
-import { AddButton } from "#/components/sidebar-create.tsx";
+import { AddButton, NewRow } from "#/components/sidebar-create.tsx";
 import { DropRow } from "#/components/sidebar-drop-row.tsx";
 import { GroupHeading } from "#/components/sidebar-parts.tsx";
 import {
 	CHILD_PAD,
-	HOVER_ACTION,
+	childPad,
+	HOVER_END,
+	ICON_BUTTON,
 	listRow,
 	pageRow,
 	rowBase,
 	rowClass,
 	usePerformedList,
 } from "#/components/sidebar-row.ts";
-import type { SmartListing } from "#/lib/api.ts";
-import type { DragPayload } from "#/lib/drag-drop.ts";
+import {
+	type FoldRowDrag,
+	parseFolderName,
+	SmartFolderRow,
+	SmartGroupRow,
+} from "#/components/sidebar-smart-folder.tsx";
+import { SmartName } from "#/components/smart-naming.tsx";
+import { GrowPopup } from "#/components/ui/popup.tsx";
+import type { SmartFolderKind, SmartListing, SmartListNode, SmartNode } from "#/lib/api.ts";
 import { DROP_HOLD } from "#/lib/drag-drop.ts";
-import { LIST_GROUP } from "#/lib/list-motion.ts";
-import { groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
-import type { OrderList } from "#/lib/sidebar-order.ts";
-import { unfoldOnRest, useOrderedList } from "#/lib/use-ordered-list.ts";
+import { LIST_GROUP, LIST_WHOLE, LIST_WHOLE_ATTRIBUTE } from "#/lib/list-motion.ts";
+import { setSmartFoldOpen, useOpenSmartFolds } from "#/lib/open-smart-folds.ts";
+import { groupRows } from "#/lib/sidebar-hold.ts";
+import { namingIcons } from "#/lib/smart-name.ts";
+import {
+	type SmartFoldKey,
+	shownRows,
+	smartFoldKey,
+	smartRowKey,
+	smartRows,
+} from "#/lib/smart-rows.ts";
+import { unfoldOnRest } from "#/lib/use-ordered-list.ts";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
-import { useCreateSmartPlaylist } from "#/lib/use-smart.ts";
+import { useCreateSmartFolder, useCreateSmartPlaylist, useSmartTree } from "#/lib/use-smart.ts";
+import { useSmartDrops } from "#/lib/use-smart-drops.ts";
 import { shareableSmart, useSmartPlaylistMenu } from "#/lib/use-smart-playlist-menu.tsx";
+import { cn } from "#/lib/utils.ts";
 
-const SMART: OrderList = { kind: "smart" };
-const smartKey = (p: SmartListing) => String(p.id);
-const movedSmart = (payload: DragPayload) => (payload.type === "smart" ? payload.key : null);
+const NO_NODES: readonly SmartNode[] = [];
 
-/** Smart playlists in the sidebar: rules kept in the library, songs worked out live. */
+/** A folder is picked up with what it holds. */
+const withContents = (row: HTMLElement) =>
+	row.closest<HTMLElement>(`[${LIST_WHOLE_ATTRIBUTE}]`) ?? row;
+
+/** Whether `name` as drawn leaves something to say on hover: a part left to its folders, an icon. */
+const saysLess = (node: SmartListNode, playlist: SmartListing) =>
+	node.label !== playlist.name || namingIcons(playlist.naming);
+
+/** What starts something new in the section, in reach while the heading is pointed at. */
+function NewButtons({
+	onFolder,
+	onGroupBy,
+	onPlaylist,
+}: {
+	onFolder: () => void;
+	onGroupBy: (name: string, kind: SmartFolderKind) => Promise<unknown>;
+	onPlaylist: () => void;
+}) {
+	const [grouping, setGrouping] = useState(false);
+	return (
+		<span
+			className={cn(
+				HOVER_END,
+				"flex items-center focus-within:opacity-100 pointer-coarse:opacity-100",
+				grouping && "opacity-100",
+			)}
+		>
+			<button
+				type="button"
+				aria-label="New folder"
+				data-hint="New folder"
+				onClick={onFolder}
+				className={cn(ICON_BUTTON, "size-5 pointer-coarse:size-10")}
+			>
+				<FolderPlus />
+			</button>
+			<Popover open={grouping} onOpenChange={setGrouping}>
+				<PopoverTrigger
+					render={
+						<button
+							type="button"
+							aria-label="New group by"
+							data-hint="New group by"
+							className={cn(ICON_BUTTON, "size-5 pointer-coarse:size-10")}
+						/>
+					}
+				>
+					<Layers />
+				</PopoverTrigger>
+				<GrowPopup align="start" overlap={20} title="Group by" className="w-96 p-3">
+					<GroupByForm
+						onSave={({ name, by }) => onGroupBy(name, { kind: "grouped", by: [...by] })}
+						onDone={() => setGrouping(false)}
+					/>
+				</GrowPopup>
+			</Popover>
+			<AddButton
+				label="New smart playlist"
+				tour="smart-add"
+				className="pointer-coarse:size-10"
+				onClick={onPlaylist}
+			/>
+		</span>
+	);
+}
+
+/**
+ * Smart playlists in the sidebar, in their folders: rules kept in the library, songs worked out
+ * live. Folders open in place.
+ */
 export function SidebarSmartPlaylists() {
 	const menu = useSmartPlaylistMenu();
 	const { list, openId } = menu;
 	const performed = usePerformedList();
-	const rowOf = (p: SmartListing) =>
-		listRow(
+	const create = useCreateSmartPlaylist();
+	const createFolder = useCreateSmartFolder();
+	const [closed, setClosed] = useStoredFlag("manplay.sidebar.smartClosed");
+	const [addingFolder, setAddingFolder] = useState(false);
+	const [folderError, setFolderError] = useState<unknown>(null);
+	const everything = list.data ?? [];
+	const byId = new Map(everything.map((p) => [p.id, p]));
+	const tree = useSmartTree().data ?? NO_NODES;
+	const drops = useSmartDrops(tree);
+	const openFolds = useOpenSmartFolds();
+	const allRows = useMemo(() => smartRows(tree), [tree]);
+	const current = performed ?? (openId === null ? null : `smart:${openId}`);
+	const which = groupRows(
+		!closed,
+		allRows.some((row) => row.key === current),
+	);
+	const shown = new Set(shownRows(allRows, which, openFolds, current).map((row) => row.key));
+	const error = create.error ?? menu.error ?? drops.error ?? folderError;
+	const makeFolder = async (name: string, kind: SmartFolderKind) => {
+		const id = await createFolder.mutateAsync({ name, kind });
+		setSmartFoldOpen(`folder:${id}`, true);
+	};
+
+	const listRowOf = (node: SmartListNode, depth: number, drag: Omit<FoldRowDrag, "pickUp">) => {
+		const p = byId.get(node.id);
+		if (p === undefined) {
+			return null;
+		}
+		const row = listRow(
 			performed,
 			`smart:${p.id}`,
 			{ to: "/smart/$id", params: { id: String(p.id) } } as const,
 			p.id === openId,
 		);
-	const isOpen = (p: SmartListing) => rowOf(p).current;
-	const create = useCreateSmartPlaylist();
-	const [closed, setClosed] = useStoredFlag("manplay.sidebar.smartClosed");
-	const everything = list.data ?? [];
-	const visible = everything.filter((p) => !p.hidden);
-	const rows = groupRows(!closed, visible.some(isOpen));
-	const shownAll = rows === "all";
-	const error = create.error ?? menu.error;
-	const order = useOrderedList(SMART, visible, smartKey, movedSmart);
+		return (
+			<RowMenu label={p.name} items={menu.entries(p)}>
+				<DropRow
+					className={rowClass(row.current)}
+					carried={drag.carried}
+					songs={{ kind: "smart", name: p.name }}
+					item={{ type: "smart", key: `smart:${p.id}`, label: p.name }}
+					aimItem={drag.aim}
+					dropItem={drag.drop}
+				>
+					<Link
+						{...row.link}
+						className={rowBase}
+						{...pageRow(p.name)}
+						{...(saysLess(node, p) ? { "aria-label": p.name, "data-hint": p.name } : {})}
+						style={{ paddingLeft: childPad(depth) }}
+						draggable={false}
+					>
+						<Sparkles className="size-4 shrink-0 opacity-70" />
+						{/* The row's hint says the whole name, so its tags give none of their own. `h-5`: a tag's icon
+						    would make the row taller than its neighbours. */}
+						<span className="pointer-events-none h-5 min-w-0 truncate">
+							<SmartName parts={node.labelParts} icons={namingIcons(p.naming)} />
+						</span>
+						<ScopeMark scope={p.scope ?? "shared"} held={p.held ?? false} />
+					</Link>
+				</DropRow>
+			</RowMenu>
+		);
+	};
+
+	/** The rows of `nodes`, what the folder keyed `parent` holds, that show. */
+	const rowsOf = (
+		nodes: readonly SmartNode[],
+		parent: SmartFoldKey | null,
+		depth: number,
+	): ReactNode => {
+		const level = drops.ordered(nodes, parent).filter((node) => shown.has(smartRowKey(node)));
+		const siblings = level.map(smartRowKey);
+		return level.map((node) => {
+			const key = smartRowKey(node);
+			const drag = {
+				carried: drops.carried === key,
+				aim: drops.aimAt(node, parent, siblings),
+				drop: drops.dropOn(node),
+				rest: drops.restOn(node),
+			};
+			if (node.type === "list") {
+				return <div key={key}>{listRowOf(node, depth, drag)}</div>;
+			}
+			const fold = { depth, drag: { ...drag, pickUp: withContents } };
+			return (
+				<div key={key} {...LIST_GROUP} {...LIST_WHOLE} className="space-y-0.5">
+					{node.type === "folder" ? (
+						<SmartFolderRow node={node} onError={setFolderError} {...fold} />
+					) : (
+						<SmartGroupRow node={node} {...fold} />
+					)}
+					{rowsOf(node.children, smartFoldKey(node), depth + 1)}
+				</div>
+			);
+		});
+	};
 
 	return (
 		<div {...LIST_GROUP} {...DROP_HOLD} className="space-y-0.5">
 			<GroupHeading
 				label="Smart playlists"
-				zone={unfoldOnRest(closed, () => setClosed(false))}
+				zone={drops.headingZone(unfoldOnRest(closed, () => setClosed(false)))}
 				icon={<Sparkles />}
 				open={!closed}
-				shown={rows !== "none"}
+				shown={which !== "none"}
 				onToggle={() => setClosed(!closed)}
 				action={
-					<AddButton
-						label="New smart playlist"
-						tour="smart-add"
-						className={HOVER_ACTION}
-						onClick={() => {
+					<NewButtons
+						onFolder={() => {
+							setClosed(false);
+							setAddingFolder(true);
+						}}
+						onGroupBy={async (name, kind) => {
+							await makeFolder(name, kind);
+							setClosed(false);
+						}}
+						onPlaylist={() => {
 							setClosed(false);
 							create.mutate();
 						}}
 					/>
 				}
 			/>
-			{rowsShown(rows, order.shown, isOpen).map((p) => (
-				<RowMenu key={p.id} label={p.name} items={menu.entries(p)}>
-					<DropRow
-						className={rowClass(isOpen(p))}
-						carried={order.isCarried(smartKey(p))}
-						songs={{ kind: "smart", name: p.name }}
-						item={{ type: "smart", key: smartKey(p), label: p.name }}
-						aimItem={order.aimAt(smartKey(p))}
-						dropItem={order.dropAt(smartKey(p))}
-					>
-						<Link
-							{...rowOf(p).link}
-							className={rowBase}
-							{...pageRow(p.name)}
-							style={{ paddingLeft: CHILD_PAD }}
-							draggable={false}
-						>
-							<Sparkles className="size-4 shrink-0 opacity-70" />
-							<span className="min-w-0 truncate">{p.name}</span>
-							<ScopeMark scope={p.scope ?? "shared"} held={p.held ?? false} />
-						</Link>
-					</DropRow>
-				</RowMenu>
-			))}
-			{shownAll && (
+			{which === "all" && addingFolder && (
+				<NewRow
+					icon={<Folder />}
+					indent={CHILD_PAD}
+					placeholder="Folder name"
+					parse={parseFolderName}
+					refusal="Folder names can be at most 80 characters"
+					onCancel={() => setAddingFolder(false)}
+					onCreate={(name) => makeFolder(name, { kind: "hand" })}
+				/>
+			)}
+			{rowsOf(tree, null, 0)}
+			{which === "all" && (
 				<HiddenItems
 					items={everything
 						.filter((p) => p.hidden)

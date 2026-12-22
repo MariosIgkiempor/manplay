@@ -15,8 +15,8 @@ use serde_json::Value;
 use super::apply;
 use super::cues::E_CUES;
 use super::ops::{
-    Entity, F_DELETE, F_EXPORT_NAME, F_ICON, F_MERGE, F_NAME, F_NAMING, F_ONE_OF, F_PATH, F_POS,
-    F_PRESENT, F_RULES, FORMAT, Op,
+    E_SMART_FOLDER, Entity, F_DELETE, F_EXPORT_NAME, F_FOLDER, F_GROUP_BY, F_ICON, F_MERGE, F_NAME,
+    F_NAMING, F_ONE_OF, F_PARENT, F_PATH, F_POS, F_PRESENT, F_RULES, FORMAT, Op,
 };
 use super::recent;
 use super::settings::{self, E_LIBRARY_SETTING};
@@ -83,6 +83,10 @@ pub fn note(conn: &Connection, batch: BatchId, ops: &[Op]) -> Result<usize, Erro
         }
         // Nor is the first device's seed of the library's settings (`settings::seed`).
         if op.entity() == Entity::LibrarySetting && write::is_early(&op.clock) {
+            continue;
+        }
+        // Nor is the place a smart playlist from before folders was given (`place_by_name`).
+        if op.entity() == Entity::SmartPlaylist && write::is_early(&op.clock) {
             continue;
         }
         let prev = current
@@ -163,13 +167,13 @@ pub enum Standing {
     Restored,
 }
 
-/// What a batch did to one tag, playlist or smart playlist, or to the songs' analysis or the
+/// What a batch did to one tag, playlist, smart playlist or folder, or to the songs' analysis or the
 /// Tag Database's values as a whole.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[allow(clippy::struct_excessive_bools)] // one flag a kind of detail, each changed or not by itself
 pub struct Change {
-    /// `tag`, `playlist`, `smart_playlist`, `analysis`, `cues`, `tag_custom`, `song_tags`,
+    /// `tag`, `playlist`, `smart_playlist`, `smart_folder`, `analysis`, `cues`, `tag_custom`, `song_tags`,
     /// `covers`, `songs_moved`, `songs_added`, `library_setting` (one per setting, `name` says
     /// which) or `ignored_paths`.
     pub kind: String,
@@ -188,6 +192,11 @@ pub struct Change {
     pub one_of_changed: bool,
     /// How a smart playlist is named changed (generated, a template, by hand, icons).
     pub naming_changed: bool,
+    /// A smart playlist or a folder was put somewhere else: in another folder, or elsewhere in
+    /// the one it is in.
+    pub moved: bool,
+    /// What a "Group by" folder groups by changed.
+    pub group_by_changed: bool,
     pub songs_added: usize,
     pub songs_removed: usize,
     pub songs_moved: usize,
@@ -260,13 +269,15 @@ fn name_of(conn: &Connection, kind: &str, uid: &str) -> Result<String, Error> {
     Ok(state::get_str(conn, kind, uid, F_NAME)?.unwrap_or_default())
 }
 
-/// A change to an item's rules, icon, one-of switch, export name or naming.
+/// A change to an item's rules, icon, one-of switch, export name, naming or folder.
 fn note_detail(change: &mut Change, line: &Line) {
     match line.f.as_str() {
         F_RULES => change.rules_changed = true,
         F_ICON => change.icon_changed = true,
         F_ONE_OF => change.one_of_changed = true,
         F_EXPORT_NAME => change.export_name_changed = true,
+        F_FOLDER | F_PARENT | F_POS => change.moved = true,
+        F_GROUP_BY => change.group_by_changed = true,
         // A naming written again with its own value only goes with a new name.
         F_NAMING if line.prev.as_ref() != Some(&line.val) => change.naming_changed = true,
         _ => {}
@@ -323,7 +334,7 @@ fn changes_of(conn: &Connection, batch: &[&Line]) -> Result<Vec<Change>, Error> 
                     settings_changed.insert(label);
                 }
             }
-            "tag" | "playlist" | "smart_playlist" => {
+            "tag" | "playlist" | "smart_playlist" | E_SMART_FOLDER => {
                 let kind: &str = &line.e;
                 let change = items.entry((kind, &line.id)).or_default();
                 match line.f.as_str() {
@@ -366,9 +377,11 @@ fn changes_of(conn: &Connection, batch: &[&Line]) -> Result<Vec<Change>, Error> 
     for ((kind, uid), mut change) in items {
         kind.clone_into(&mut change.kind);
         change.name = name_of(conn, kind, uid)?;
-        // A new item's rules say nothing its own line does not.
+        // A new item's rules and place say nothing its own line does not.
         if change.standing == Standing::Created {
             change.rules_changed = false;
+            change.moved = false;
+            change.group_by_changed = false;
         }
         out.push(change);
     }
@@ -451,6 +464,11 @@ fn reversal(line: &Line) -> Reversal {
     };
     match (line.f.as_str(), &line.prev) {
         (F_MERGE, _) => Reversal::None,
+        // A folder comes back with the fields its registers still hold; what was in it follows
+        // from the lines that moved it out.
+        (F_DELETE, _) if line.e == E_SMART_FOLDER && line.val != Value::Bool(false) => {
+            write(F_DELETE, Value::Bool(false))
+        }
         (F_DELETE, _) if line.val != Value::Bool(false) => {
             if is_item(&line.e) {
                 Reversal::Restore
@@ -468,7 +486,11 @@ fn reversal(line: &Line) -> Reversal {
         // none, so each device goes by its own again.
         (f, None) if line.e == E_LIBRARY_SETTING => write(f, Value::Null),
         // The line made the item: taking it back deletes it.
-        (F_NAME, None) if is_item(&line.e) => write(F_DELETE, Value::Null),
+        (F_NAME, None) if is_item(&line.e) || line.e == E_SMART_FOLDER => {
+            write(F_DELETE, Value::Null)
+        }
+        // The line put it in a folder for the first time: taking it back takes it out again.
+        (f @ (F_FOLDER | F_PARENT), None) => write(f, Value::Null),
         // The line gave the item its first icon, one-of switch or export name: taking it back
         // clears it.
         (f @ (F_ICON | F_ONE_OF | F_EXPORT_NAME | F_NAMING), None) if is_item(&line.e) => {

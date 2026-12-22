@@ -32,7 +32,7 @@ import { type ExportSources, parentsOfChosen, type RowKey, rowKeyOf } from "#/li
 import { EMPTY_SELECTION } from "#/lib/export-selection.ts";
 import { feel } from "#/lib/haptics.ts";
 import { useDebounced } from "#/lib/use-debounced.ts";
-import { useSmartPlaylists } from "#/lib/use-smart.ts";
+import { useSmartPlaylists, useSmartTree } from "#/lib/use-smart.ts";
 import { refreshDrives, USB_PREVIEWS, usbPreviewKey, useUsbLibrary } from "#/lib/use-usb.ts";
 
 /** How long a choice has to rest before what it would change is worked out again. */
@@ -47,12 +47,14 @@ export function useExportSources(tagOnly: readonly string[] = NO_TAGS) {
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
 	const tags = useQuery({ queryKey: ["tags"], queryFn: listTags });
 	const smart = useSmartPlaylists();
+	const smartFolders = useSmartTree();
 	const lists = useQuery({
 		queryKey: ["export-lists", tagOnly],
 		queryFn: () => exportLists(tagOnly),
 		placeholderData: keepPreviousData,
 	});
-	useFollowLibrary(Math.max(playlists.dataUpdatedAt, tags.dataUpdatedAt, smart.dataUpdatedAt));
+	const read = [playlists, tags, smart, smartFolders];
+	useFollowLibrary(Math.max(...read.map((query) => query.dataUpdatedAt)));
 	const sources = useMemo(
 		(): ExportSources | null =>
 			playlists.data && tags.data && smart.data && lists.data
@@ -140,10 +142,16 @@ export function selectionFromDrive(
 	lists: readonly ExportList[],
 	library: UsbLibrary | undefined,
 ): ExportSelection {
-	const onDrive = new Set(
-		(library?.playlists ?? []).filter((p) => p.parentId === 0 && !p.isFolder).map((p) => p.name),
-	);
-	const there = lists.filter((list) => onDrive.has(list.name)).map((list) => list.origin);
+	const playlists = library?.playlists ?? [];
+	const isThere = ({ folders, name }: ExportList) => {
+		const parent = folders.reduce<number | undefined>(
+			(within, folder) =>
+				playlists.find((p) => p.parentId === within && p.isFolder && p.name === folder)?.id,
+			0,
+		);
+		return playlists.some((p) => p.parentId === parent && !p.isFolder && p.name === name);
+	};
+	const there = lists.filter(isThere).map((list) => list.origin);
 	return {
 		...EMPTY_SELECTION,
 		playlists: there.flatMap((o) => (o.kind === "playlist" ? [o.id] : [])),

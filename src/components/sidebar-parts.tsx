@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import {
 	CHEVRON,
+	chevronLeft,
 	GROUP_HEADING_ATTRIBUTE,
 	pageRow,
 	rowBase,
@@ -97,6 +98,34 @@ export function GroupHeading({
 			)}
 			{action}
 		</div>
+	);
+}
+
+/** The chevron in the left gutter of a row in a tree, folding what is under it. */
+export function FoldButton({
+	label,
+	open,
+	pad,
+	onToggle,
+}: {
+	/** The row's name. */
+	label: string;
+	open: boolean;
+	/** The row's left padding; the chevron sits just before its icon. */
+	pad: number;
+	onToggle: () => void;
+}) {
+	return (
+		<button
+			type="button"
+			aria-label={open ? `Collapse ${label}` : `Expand ${label}`}
+			aria-expanded={open}
+			className={CHEVRON}
+			style={{ left: chevronLeft(pad) }}
+			onClick={onToggle}
+		>
+			<ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} />
+		</button>
 	);
 }
 

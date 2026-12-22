@@ -1,0 +1,1395 @@
+{
+	"templates": [
+		{
+			"id": "club",
+			"name": "Club",
+			"pieces": [
+				{
+					"tag": "Vocals"
+				},
+				{
+					"text": " "
+				},
+				{
+					"tag": "Energy"
+				},
+				{
+					"text": " "
+				},
+				{
+					"tag": "Genre"
+				}
+			]
+		}
+	],
+	"cases": [
+		{
+			"name": "nothing in folders: the lists at the top, by their place",
+			"folders": [],
+			"lists": [
+				{
+					"id": 1,
+					"name": "Techno",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/Techno"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": "b"
+				},
+				{
+					"id": 2,
+					"name": "House",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": "a"
+				}
+			],
+			"tree": ["House", "Techno"]
+		},
+		{
+			"name": "a list put in a hand-made folder is there, though a Group by folder would claim it",
+			"folders": [
+				{
+					"id": "g",
+					"name": "By genre",
+					"parent": null,
+					"pos": "a",
+					"kind": {
+						"kind": "grouped",
+						"by": ["Genre"]
+					}
+				},
+				{
+					"id": "h",
+					"name": "Friday",
+					"parent": null,
+					"pos": "b",
+					"kind": {
+						"kind": "hand"
+					}
+				}
+			],
+			"lists": [
+				{
+					"id": 1,
+					"name": "House",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": "h",
+					"pos": "a"
+				},
+				{
+					"id": 2,
+					"name": "Techno",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/Techno"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": "a"
+				}
+			],
+			"tree": ["[By genre: Genre]", "  <Techno>", "    Techno", "[Friday]", "  House"]
+		},
+		{
+			"name": "one group per branch a list fills, in the folder's order, and a leaf where it fills no more",
+			"folders": [
+				{
+					"id": "g",
+					"name": "By genre",
+					"parent": null,
+					"pos": "a",
+					"kind": {
+						"kind": "grouped",
+						"by": ["Genre", "Energy"]
+					}
+				}
+			],
+			"lists": [
+				{
+					"id": 1,
+					"name": "Peak + House + Instrumental",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Energy/Peak", "Genre/House", "Vocals/Instrumental"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": null
+				},
+				{
+					"id": 2,
+					"name": "House + Mellow",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House", "Energy/Mellow"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": null
+				},
+				{
+					"id": 3,
+					"name": "House + Instrumental",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House", "Vocals/Instrumental"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": null
+				},
+				{
+					"id": 4,
+					"name": "Techno + Peak",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/Techno", "Energy/Peak"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": null
+				}
+			],
+			"tree": [
+				"[By genre: Genre, Energy]",
+				"  <House>",
+				"    <Mellow>",
+				"      House + Mellow",
+				"    <Peak>",
+				"      Instrumental",
+				"    Instrumental",
+				"  <Techno>",
+				"    <Peak>",
+				"      Techno + Peak"
+			]
+		},
+		{
+			"name": "a list that asks for no tag of the first branch is not claimed, whatever else it fills",
+			"folders": [
+				{
+					"id": "g",
+					"name": "By genre",
+					"parent": null,
+					"pos": "a",
+					"kind": {
+						"kind": "grouped",
+						"by": ["Genre", "Energy"]
+					}
+				}
+			],
+			"lists": [
+				{
+					"id": 1,
+					"name": "Peak",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Energy/Peak"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": "b"
+				},
+				{
+					"id": 2,
+					"name": "House",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": "c"
+				}
+			],
+			"tree": ["[By genre: Genre, Energy]", "  <House>", "    House", "Peak"]
+		},
+		{
+			"name": "the first Group by folder from the top of the tree down claims it, one in a hand-made folder too",
+			"folders": [
+				{
+					"id": "late",
+					"name": "By energy",
+					"parent": null,
+					"pos": "b",
+					"kind": {
+						"kind": "grouped",
+						"by": ["Energy"]
+					}
+				},
+				{
+					"id": "h",
+					"name": "Sets",
+					"parent": null,
+					"pos": "a",
+					"kind": {
+						"kind": "hand"
+					}
+				},
+				{
+					"id": "early",
+					"name": "By genre",
+					"parent": "h",
+					"pos": "a",
+					"kind": {
+						"kind": "grouped",
+						"by": ["Genre"]
+					}
+				}
+			],
+			"lists": [
+				{
+					"id": 1,
+					"name": "House + Peak",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House", "Energy/Peak"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": null
+				},
+				{
+					"id": 2,
+					"name": "Peak",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Energy/Peak"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": null
+				}
+			],
+			"tree": [
+				"[Sets]",
+				"  [By genre: Genre]",
+				"    <House>",
+				"      Peak",
+				"[By energy: Energy]",
+				"  <Peak>",
+				"    Peak"
+			]
+		},
+		{
+			"name": "a tag a song must not have fills nothing",
+			"folders": [
+				{
+					"id": "g",
+					"name": "By genre",
+					"parent": null,
+					"pos": "a",
+					"kind": {
+						"kind": "grouped",
+						"by": ["Genre"]
+					}
+				}
+			],
+			"lists": [
+				{
+					"id": 1,
+					"name": "Peak",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Energy/Peak"],
+								"tagOnly": []
+							},
+							{
+								"kind": "tags",
+								"match": "none",
+								"tags": ["Genre/House"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": "b"
+				}
+			],
+			"tree": ["[By genre: Genre]", "Peak"]
+		},
+		{
+			"name": "the branch itself and any depth below it fill it",
+			"folders": [
+				{
+					"id": "g",
+					"name": "By genre",
+					"parent": null,
+					"pos": "a",
+					"kind": {
+						"kind": "grouped",
+						"by": ["Genre/House"]
+					}
+				}
+			],
+			"lists": [
+				{
+					"id": 1,
+					"name": "House + Peak",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House", "Energy/Peak"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": null
+				},
+				{
+					"id": 2,
+					"name": "Deep + Peak",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House/Deep", "Energy/Peak"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": null
+				},
+				{
+					"id": 3,
+					"name": "Techno",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/Techno"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": "b"
+				}
+			],
+			"tree": ["[By genre: Genre/House]", "  <House>", "    Peak", "  <Deep>", "    Peak", "Techno"]
+		},
+		{
+			"name": "several tags of a branch are one group, named as a template's slot is filled",
+			"folders": [
+				{
+					"id": "g",
+					"name": "By genre",
+					"parent": null,
+					"pos": "a",
+					"kind": {
+						"kind": "grouped",
+						"by": ["Genre"]
+					}
+				}
+			],
+			"lists": [
+				{
+					"id": 1,
+					"name": "House or Techno + Peak",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "any",
+								"tags": ["Genre/House", "Genre/Techno"],
+								"tagOnly": []
+							},
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Energy/Peak"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": null
+				},
+				{
+					"id": 2,
+					"name": "House + Techno + Peak",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House", "Genre/Techno", "Energy/Peak"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": null
+				},
+				{
+					"id": 3,
+					"name": "House (no subtags) + Peak",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House", "Energy/Peak"],
+								"tagOnly": ["Genre/House"]
+							}
+						]
+					},
+					"folder": null,
+					"pos": null
+				}
+			],
+			"tree": [
+				"[By genre: Genre]",
+				"  <House (no subtags)>",
+				"    Peak",
+				"  <House + Techno>",
+				"    Peak",
+				"  <House or Techno>",
+				"    Peak"
+			]
+		},
+		{
+			"name": "a tag two branches reach is the first one's",
+			"folders": [
+				{
+					"id": "g",
+					"name": "Deep first",
+					"parent": null,
+					"pos": "a",
+					"kind": {
+						"kind": "grouped",
+						"by": ["Genre/House/Deep", "Genre"]
+					}
+				}
+			],
+			"lists": [
+				{
+					"id": 1,
+					"name": "Deep + Techno",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House/Deep", "Genre/Techno"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": null
+				},
+				{
+					"id": 2,
+					"name": "Deep + Peak",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House/Deep", "Energy/Peak"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": null
+				}
+			],
+			"tree": [
+				"[Deep first: Genre/House/Deep, Genre]",
+				"  <Deep>",
+				"    <Techno>",
+				"      Deep + Techno",
+				"    Peak"
+			]
+		},
+		{
+			"name": "a label: a template's name without what is said, a name by hand whole, a whole name when nothing is left",
+			"folders": [
+				{
+					"id": "g",
+					"name": "By genre",
+					"parent": null,
+					"pos": "a",
+					"kind": {
+						"kind": "grouped",
+						"by": ["Genre"]
+					}
+				}
+			],
+			"lists": [
+				{
+					"id": 1,
+					"name": "Instrumental Peak House",
+					"naming": {
+						"kind": "template",
+						"template": "club",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House", "Energy/Peak", "Vocals/Instrumental"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": null
+				},
+				{
+					"id": 2,
+					"name": "Warm up House",
+					"naming": {
+						"kind": "byHand"
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House", "Energy/Mellow"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": null
+				},
+				{
+					"id": 3,
+					"name": "House",
+					"naming": {
+						"kind": "template",
+						"template": "club",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": null
+				}
+			],
+			"tree": [
+				"[By genre: Genre]",
+				"  <House>",
+				"    House",
+				"    Warm up House",
+				"    Instrumental Peak"
+			]
+		},
+		{
+			"name": "leaves go by their other tags in the tag tree and then by name, whatever their place",
+			"folders": [
+				{
+					"id": "g",
+					"name": "By genre",
+					"parent": null,
+					"pos": "a",
+					"kind": {
+						"kind": "grouped",
+						"by": ["Genre"]
+					}
+				}
+			],
+			"lists": [
+				{
+					"id": 1,
+					"name": "House + Peak",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House", "Energy/Peak"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": "a"
+				},
+				{
+					"id": 2,
+					"name": "House + Mellow",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House", "Energy/Mellow"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": "b"
+				},
+				{
+					"id": 3,
+					"name": "Zebra",
+					"naming": {
+						"kind": "byHand"
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": "c"
+				},
+				{
+					"id": 4,
+					"name": "apple",
+					"naming": {
+						"kind": "byHand"
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": "d"
+				}
+			],
+			"tree": ["[By genre: Genre]", "  <House>", "    apple", "    Zebra", "    Mellow", "    Peak"]
+		},
+		{
+			"name": "what was never given a place comes last, by name",
+			"folders": [
+				{
+					"id": "z",
+					"name": "zoo",
+					"parent": null,
+					"pos": null,
+					"kind": {
+						"kind": "hand"
+					}
+				},
+				{
+					"id": "h",
+					"name": "Placed",
+					"parent": null,
+					"pos": "b",
+					"kind": {
+						"kind": "hand"
+					}
+				}
+			],
+			"lists": [
+				{
+					"id": 1,
+					"name": "Techno",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/Techno"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": null
+				},
+				{
+					"id": 2,
+					"name": "House",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": "a"
+				}
+			],
+			"tree": ["House", "[Placed]", "Techno", "[zoo]"]
+		},
+		{
+			"name": "hand-made folders inside each other, an empty one too",
+			"folders": [
+				{
+					"id": "in",
+					"name": "Inner",
+					"parent": "out",
+					"pos": "a",
+					"kind": {
+						"kind": "hand"
+					}
+				},
+				{
+					"id": "out",
+					"name": "Outer",
+					"parent": null,
+					"pos": "a",
+					"kind": {
+						"kind": "hand"
+					}
+				},
+				{
+					"id": "e",
+					"name": "Empty",
+					"parent": "in",
+					"pos": "b",
+					"kind": {
+						"kind": "hand"
+					}
+				}
+			],
+			"lists": [
+				{
+					"id": 1,
+					"name": "House",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": "in",
+					"pos": "a"
+				}
+			],
+			"tree": ["[Outer]", "  [Inner]", "    House", "    [Empty]"]
+		},
+		{
+			"name": "a folder or list whose folder is not here goes as if it had none",
+			"folders": [
+				{
+					"id": "h",
+					"name": "Lost",
+					"parent": "gone",
+					"pos": "b",
+					"kind": {
+						"kind": "hand"
+					}
+				},
+				{
+					"id": "g",
+					"name": "By genre",
+					"parent": null,
+					"pos": "a",
+					"kind": {
+						"kind": "grouped",
+						"by": ["Genre"]
+					}
+				}
+			],
+			"lists": [
+				{
+					"id": 1,
+					"name": "House",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": "gone",
+					"pos": "a"
+				},
+				{
+					"id": 2,
+					"name": "Peak",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Energy/Peak"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": "gone",
+					"pos": "c"
+				}
+			],
+			"tree": ["[By genre: Genre]", "  <House>", "    House", "[Lost]", "Peak"]
+		},
+		{
+			"name": "nothing is put in a Group by folder by hand: a list or folder that says so goes as if it had none",
+			"folders": [
+				{
+					"id": "g",
+					"name": "By genre",
+					"parent": null,
+					"pos": "a",
+					"kind": {
+						"kind": "grouped",
+						"by": ["Genre"]
+					}
+				},
+				{
+					"id": "h",
+					"name": "Folder",
+					"parent": "g",
+					"pos": "b",
+					"kind": {
+						"kind": "hand"
+					}
+				}
+			],
+			"lists": [
+				{
+					"id": 1,
+					"name": "Peak",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Energy/Peak"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": "g",
+					"pos": "c"
+				},
+				{
+					"id": 2,
+					"name": "House",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": "g",
+					"pos": null
+				}
+			],
+			"tree": ["[By genre: Genre]", "  <House>", "    House", "[Folder]", "Peak"]
+		},
+		{
+			"name": "two folders moved into each other: the one with the lowest uid is at the top",
+			"folders": [
+				{
+					"id": "b",
+					"name": "Second",
+					"parent": "a",
+					"pos": "a",
+					"kind": {
+						"kind": "hand"
+					}
+				},
+				{
+					"id": "a",
+					"name": "First",
+					"parent": "b",
+					"pos": "a",
+					"kind": {
+						"kind": "hand"
+					}
+				},
+				{
+					"id": "c",
+					"name": "Below",
+					"parent": "b",
+					"pos": "a",
+					"kind": {
+						"kind": "hand"
+					}
+				}
+			],
+			"lists": [
+				{
+					"id": 1,
+					"name": "House",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": "b",
+					"pos": "b"
+				}
+			],
+			"tree": ["[First]", "  [Second]", "    [Below]", "    House"]
+		},
+		{
+			"name": "a Group by folder whose tags are all gone claims nothing",
+			"folders": [
+				{
+					"id": "g",
+					"name": "By nothing",
+					"parent": null,
+					"pos": "a",
+					"kind": {
+						"kind": "grouped",
+						"by": []
+					}
+				}
+			],
+			"lists": [
+				{
+					"id": 1,
+					"name": "House",
+					"naming": {
+						"kind": "generated",
+						"icons": false
+					},
+					"rules": {
+						"match": "all",
+						"rows": [
+							{
+								"kind": "tags",
+								"match": "all",
+								"tags": ["Genre/House"],
+								"tagOnly": []
+							}
+						]
+					},
+					"folder": null,
+					"pos": "b"
+				}
+			],
+			"tree": ["[By nothing: ]", "House"]
+		}
+	],
+	"wire": {
+		"about": "What the backend answers for the tree, field by field.",
+		"folders": [
+			{
+				"id": "h",
+				"name": "Friday",
+				"parent": null,
+				"pos": "a",
+				"kind": {
+					"kind": "hand"
+				}
+			},
+			{
+				"id": "g",
+				"name": "By genre",
+				"parent": null,
+				"pos": "b",
+				"kind": {
+					"kind": "grouped",
+					"by": ["Genre"]
+				}
+			}
+		],
+		"lists": [
+			{
+				"id": 1,
+				"name": "Warm up",
+				"naming": {
+					"kind": "byHand"
+				},
+				"rules": {
+					"match": "all",
+					"rows": [
+						{
+							"kind": "tags",
+							"match": "all",
+							"tags": ["Energy/Mellow"],
+							"tagOnly": []
+						}
+					]
+				},
+				"folder": "h",
+				"pos": "a"
+			},
+			{
+				"id": 2,
+				"name": "House + Peak",
+				"naming": {
+					"kind": "generated",
+					"icons": false
+				},
+				"rules": {
+					"match": "all",
+					"rows": [
+						{
+							"kind": "tags",
+							"match": "all",
+							"tags": ["Genre/House", "Energy/Peak"],
+							"tagOnly": []
+						}
+					]
+				},
+				"folder": null,
+				"pos": null
+			}
+		],
+		"nodes": [
+			{
+				"type": "folder",
+				"id": "h",
+				"name": "Friday",
+				"kind": {
+					"kind": "hand"
+				},
+				"children": [
+					{
+						"type": "list",
+						"id": 1,
+						"label": "Warm up",
+						"labelParts": [
+							{
+								"text": "Warm up"
+							}
+						]
+					}
+				]
+			},
+			{
+				"type": "folder",
+				"id": "g",
+				"name": "By genre",
+				"kind": {
+					"kind": "grouped",
+					"by": ["Genre"]
+				},
+				"children": [
+					{
+						"type": "group",
+						"key": "g/Genre/House",
+						"name": "House",
+						"nameParts": [
+							{
+								"tag": "Genre/House",
+								"label": "House"
+							}
+						],
+						"children": [
+							{
+								"type": "list",
+								"id": 2,
+								"label": "Peak",
+								"labelParts": [
+									{
+										"tag": "Energy/Peak",
+										"label": "Peak"
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	},
+	"folderNames": [
+		{
+			"typed": "Friday",
+			"kept": "Friday"
+		},
+		{
+			"typed": "  Friday night ",
+			"kept": "Friday night"
+		},
+		{
+			"typed": "🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵",
+			"kept": "🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵"
+		},
+		{
+			"typed": "🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵",
+			"kept": null
+		},
+		{
+			"typed": "",
+			"kept": null
+		},
+		{
+			"typed": "   ",
+			"kept": null
+		},
+		{
+			"typed": "Friday\nnight",
+			"kept": null
+		},
+		{
+			"typed": "Friday\tnight",
+			"kept": null
+		}
+	]
+}

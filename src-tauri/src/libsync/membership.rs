@@ -328,6 +328,7 @@ fn prepare_join(
             for table in [TAGS.table, PLAYLISTS.table, SMARTS.table] {
                 conn.execute(&format!("UPDATE {table} SET scope = 'local'"), [])?;
             }
+            conn.execute("UPDATE smart_folders SET scope = 'local'", [])?;
         }
     }
     Ok(held)
@@ -817,6 +818,7 @@ pub fn leave_local(conn: &Connection, choice: LeaveChoice) -> Result<(), Error> 
             for (old, fresh) in renamed {
                 entities::repoint_rules(conn, &old, &fresh)?;
             }
+            crate::smart_tree::store::keep_as_own(conn)?;
         }
         LeaveChoice::KeepLocal => {
             conn.execute_batch(
@@ -825,7 +827,8 @@ pub fn leave_local(conn: &Connection, choice: LeaveChoice) -> Result<(), Error> 
                      (SELECT id FROM playlists WHERE scope = 'shared');
                  DELETE FROM tags WHERE scope = 'shared';
                  DELETE FROM playlists WHERE scope = 'shared';
-                 DELETE FROM smart_playlists WHERE scope = 'shared';",
+                 DELETE FROM smart_playlists WHERE scope = 'shared';
+                 DELETE FROM smart_folders WHERE scope = 'shared';",
             )?;
         }
     }

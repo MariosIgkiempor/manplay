@@ -94,9 +94,10 @@ fn seed_basics(tx: &Connection, batch: &mut Batch) -> Result<(), Error> {
     Ok(())
 }
 
-/// Smart playlists, icons and export names, hand-made Tag Database values and analysis.
+/// Smart playlists and their folders, icons and export names, hand-made Tag Database values and analysis.
 fn seed_more(tx: &Connection, batch: &mut Batch) -> Result<(), Error> {
     seed_smart(tx, batch)?;
+    crate::smart_tree::store::publish_folders(tx, batch)?;
     seed_labels(tx, batch)?;
     seed_custom(tx, batch)?;
     seed_analysis(tx, batch)

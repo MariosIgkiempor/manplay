@@ -12,8 +12,8 @@ import {
 import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { CollectionHeader } from "#/components/page-header.tsx";
-import { usePhoneSmartMenu } from "#/components/phone/phone-playlists.tsx";
 import { PhoneRules } from "#/components/phone/phone-rules.tsx";
+import { usePhoneSmartMenu } from "#/components/phone/phone-smart.tsx";
 import { Group, Screen } from "#/components/screen.tsx";
 import { usePageSharing } from "#/components/sharing-control.tsx";
 import { SmartName, SmartNaming, useLiveName } from "#/components/smart-naming.tsx";

@@ -1,13 +1,15 @@
-import type {
-	Naming,
-	Playlist,
-	SmartListing,
-	Tag,
-	TagIcon,
-	Track,
-	TrackAnalysis,
+import {
+	type Naming,
+	type Playlist,
+	type SmartListing,
+	smartFolderIdSchema,
+	type Tag,
+	type TagIcon,
+	type Track,
+	type TrackAnalysis,
 } from "#/lib/api.ts";
 import { nameText, nameParts as smartNameParts } from "#/lib/smart-name.ts";
+import type { FakeSmartFolders } from "./fake-smart-tree.ts";
 
 /** The made-up library the harness serves: the same songs on every run, so screenshots compare. */
 export const LIBRARY_ROOT = "/Users/dj/Music/Library";
@@ -478,7 +480,50 @@ export function buildSmartPlaylists(): SmartListing[] {
 			scope: "shared",
 			naming: { kind: "generated", icons: false },
 		}),
+		...NAMED_AFTER_TAGS.map((tags, index) =>
+			fakeSmart({
+				id: index + 5,
+				name: "",
+				rules: { match: "all", rows: [{ kind: "tags", match: "all", tags, tagOnly: [] }] },
+				scope: "shared",
+				naming: { kind: "generated", icons: false },
+			}),
+		),
 	];
+}
+
+/** Enough playlists made from two branches of tags that a "Group by" folder has two levels. */
+const NAMED_AFTER_TAGS: string[][] = [
+	["Genre/House", "Energy/Warm-up"],
+	["Genre/House", "Energy/Peak"],
+	["Genre/Techno", "Energy/Peak"],
+	["Genre/Techno", "Energy/Build"],
+	["Genre/Techno"],
+	["Genre/Disco", "Vocal"],
+];
+
+/** The made-up library's folders: one by genre and energy, and a hand-made one with another in it. */
+export function buildSmartFolders(): FakeSmartFolders {
+	const id = (raw: string) => smartFolderIdSchema.parse(raw);
+	const [byGenre, weekend, rooftop] = [id("folder-1"), id("folder-2"), id("folder-3")];
+	return {
+		folders: [
+			{
+				id: byGenre,
+				name: "By genre",
+				parent: null,
+				pos: "b",
+				kind: { kind: "grouped", by: ["Genre", "Energy"] },
+			},
+			{ id: weekend, name: "Weekend", parent: null, pos: "c", kind: { kind: "hand" } },
+			{ id: rooftop, name: "Rooftop", parent: weekend, pos: "a", kind: { kind: "hand" } },
+		],
+		places: new Map([
+			[1, { folder: null, pos: "a" }],
+			[3, { folder: weekend, pos: "b" }],
+			[10, { folder: rooftop, pos: "a" }],
+		]),
+	};
 }
 
 const WAVEFORM_RATE = 150;

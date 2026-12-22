@@ -60,7 +60,6 @@ describe("orderListId", () => {
 	it.each<[OrderList, string]>([
 		[{ kind: "groups" }, "groups"],
 		[{ kind: "playlists" }, "playlists"],
-		[{ kind: "smart" }, "smart"],
 		[{ kind: "tags", parent: "" }, "tags:"],
 		[{ kind: "tags", parent: "genre/house" }, "tags:genre/house"],
 	])("%j", (list, id) => {
@@ -90,7 +89,7 @@ describe("previewOrder", () => {
 	it.each<[string, OrderKey | null, Placement | undefined, readonly string[]]>([
 		["nothing dragged", null, { list: "playlists", target: "c", side: "after" }, items],
 		["dragged but aimed nowhere", "a", undefined, items],
-		["aimed in another list", "a", { list: "smart", target: "c", side: "after" }, items],
+		["aimed in another list", "a", { list: "tags:", target: "c", side: "after" }, items],
 		["dragged item from elsewhere", "x", { list: "playlists", target: "c", side: "after" }, items],
 		["moved down", "a", { list: "playlists", target: "c", side: "after" }, ["b", "c", "a"]],
 		["moved up", "c", { list: "playlists", target: "a", side: "before" }, ["c", "a", "b"]],
@@ -128,7 +127,7 @@ describe("orderPlaylists (the right-click menu follows the sidebar)", () => {
 	it.each<[string, StoredOrders, readonly string[]]>([
 		["nothing stored keeps the library's order", {}, ["A", "B", "C"]],
 		["the sidebar's order comes first", { playlists: ["3", "1"] }, ["C", "A", "B"]],
-		["another list's order is not used", { smart: ["3", "2", "1"] }, ["A", "B", "C"]],
+		["another list's order is not used", { "tags:": ["3", "2", "1"] }, ["A", "B", "C"]],
 	])("%s", (_, orders, expected) => {
 		expect(orderPlaylists(orders, playlists).map((p) => p.name)).toEqual(expected);
 	});

@@ -476,13 +476,21 @@ pub fn save_smart_playlist(
             crate::libsync::share::refuse_local_tags(&tx, &stored)?;
         }
         tx.execute(
-            "INSERT INTO smart_playlists (name, rules, uid, scope, naming)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![name, rules, uid, scope, naming],
+            "INSERT INTO smart_playlists (name, rules, uid, scope, naming, pos)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                name,
+                rules,
+                uid,
+                scope,
+                naming,
+                crate::smart_tree::store::last_place(&tx)?
+            ],
         )?;
         if scope == "shared" {
             ops.smart_playlist_rules(&uid, &value);
             smart_name::stamp_name(&mut ops, &uid, &name, &playlist.naming)?;
+            crate::smart_tree::store::publish_place(&tx, &uid, &mut ops)?;
         }
         tx.last_insert_rowid()
     } else {
@@ -558,7 +566,7 @@ pub fn delete_smart_playlist(conn: &Connection, id: i64) -> Result<(), Error> {
 }
 
 /// A tag moved to another tag (rename or merge): smart playlists that used its uid use the new
-/// one, so the rules keep working.
+/// one, so the rules keep working. "Group by" folders follow the same way.
 pub(crate) fn repoint_smart_rules(
     conn: &Connection,
     from: &str,
@@ -568,6 +576,7 @@ pub(crate) fn repoint_smart_rules(
     if from.is_empty() || to.is_empty() || from == to {
         return Ok(());
     }
+    crate::smart_tree::store::repoint_branches(conn, from, to, Some(ops))?;
     let rows: Vec<(i64, String, String, String)> = conn
         .prepare(
             "SELECT id, uid, scope, rules FROM smart_playlists
@@ -650,7 +659,9 @@ impl std::fmt::Display for SchemaVersion {
 /// 9: a destination can be without a role until one is chosen, and Backups keep their files
 /// (`backup_files`) and how they stand (`backup_state`).
 /// 10: a smart playlist says how it is named (`smart_playlists.naming`, `smart_name.rs`).
-pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(10);
+/// 11: smart playlists are in folders (`smart_folders`, `smart_playlists.folder` and `pos`,
+/// `smart_tree.rs`).
+pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(11);
 
 /// Where a song's audio is for this device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, serde::Deserialize)]
@@ -767,7 +778,29 @@ const MIGRATIONS: &[Migration] = &[
         to: SchemaVersion(10),
         run: add_smart_naming,
     },
+    Migration {
+        to: SchemaVersion(11),
+        run: add_smart_folders,
+    },
 ];
+
+/// Smart playlists can be in folders. Each gets a place at the top in the order they were listed
+/// in, so nothing moves.
+fn add_smart_folders(conn: &Connection) -> Result<(), Error> {
+    conn.execute_batch(
+        "ALTER TABLE smart_playlists ADD COLUMN folder TEXT;
+         ALTER TABLE smart_playlists ADD COLUMN pos TEXT;
+         CREATE TABLE smart_folders (
+    uid      TEXT PRIMARY KEY NOT NULL,
+    name     TEXT NOT NULL,
+    parent   TEXT,
+    pos      TEXT,
+    group_by TEXT,
+    scope    TEXT NOT NULL DEFAULT 'shared'
+);",
+    )?;
+    crate::smart_tree::store::place_by_name(conn)
+}
 
 /// Says how each smart playlist is named: generated when its name is the one its rules generate,
 /// else by hand (`smart_name::infer`), as the name was chosen before.
@@ -3969,6 +4002,8 @@ pub struct ExportPlaylist {
     pub id: Option<i64>,
     /// Its own name: a tag's path, which names it for the exports.
     pub name: String,
+    /// The folders it goes in, outermost first; only smart playlists are in any.
+    pub folders: Vec<String>,
     /// The name it goes by where it is exported (`labels::ExportNames`).
     pub exported_as: String,
     pub track_ids: Vec<i64>,
@@ -4030,6 +4065,7 @@ pub fn export_data(conn: &Connection) -> Result<(Vec<ExportTrack>, Vec<ExportPla
             .collect::<Result<Vec<_>, _>>()?;
         playlists.push(ExportPlaylist {
             id: Some(id),
+            folders: Vec::new(),
             exported_as: crate::labels::ExportNames::playlist(
                 crate::labels::ExportName::from_column(export_name).as_ref(),
                 &name,
@@ -4090,6 +4126,7 @@ pub fn export_tag_playlists(
             .collect::<Result<Vec<_>, _>>()?;
         out.push(ExportPlaylist {
             id: None,
+            folders: Vec::new(),
             exported_as: names.tag(
                 crate::labels::ExportName::from_column(export_name).as_ref(),
                 &name,
@@ -4921,8 +4958,13 @@ mod tests {
         .and_then(|r| rules_json(&r))
         .expect("rules")
         .to_string();
-        conn.execute_batch("ALTER TABLE smart_playlists DROP COLUMN naming;")
-            .expect("layout 9");
+        conn.execute_batch(
+            "ALTER TABLE smart_playlists DROP COLUMN naming;
+             ALTER TABLE smart_playlists DROP COLUMN folder;
+             ALTER TABLE smart_playlists DROP COLUMN pos;
+             DROP TABLE smart_folders;",
+        )
+        .expect("layout 9");
         conn.pragma_update(None, "user_version", 9)
             .expect("version");
         let generated = r#"{"kind":"generated","icons":false}"#;
@@ -4951,6 +4993,40 @@ mod tests {
                 .expect("naming");
             assert_eq!(naming, want, "{name}");
         }
+    }
+
+    /// Layout 11 puts smart playlists in folders: those from before are at the top, listed as they
+    /// were, and a new one goes after them.
+    #[test]
+    fn smart_playlists_from_before_folders_keep_their_order() {
+        let mut conn = open(Path::new(":memory:")).expect("db");
+        conn.execute_batch(
+            "ALTER TABLE smart_playlists DROP COLUMN folder;
+             ALTER TABLE smart_playlists DROP COLUMN pos;
+             DROP TABLE smart_folders;
+             INSERT INTO smart_playlists (name, uid, naming) VALUES
+                 ('techno', 'a', '{\"kind\":\"byHand\"}'),
+                 ('House', 'b', '{\"kind\":\"byHand\"}'),
+                 ('Peak', 'c', '{\"kind\":\"byHand\"}');
+             PRAGMA user_version = 10;",
+        )
+        .expect("layout 10");
+        migrate(&mut conn, MIGRATIONS, None).expect("migrate");
+        let shown = |conn: &Connection| {
+            crate::smart_tree::outline(&crate::smart_tree::store::tree(conn).expect("tree"))
+        };
+        assert_eq!(shown(&conn), ["House", "Peak", "techno"]);
+        save_smart_playlist(
+            &conn,
+            &crate::smart::SmartSave {
+                id: 0,
+                name: "Acid".to_owned(),
+                rules: crate::smart::Rules::default(),
+                naming: crate::smart_name::Naming::ByHand,
+            },
+        )
+        .expect("save");
+        assert_eq!(shown(&conn), ["House", "Peak", "techno", "Acid"]);
     }
 
     #[test]

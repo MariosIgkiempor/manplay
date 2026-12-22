@@ -5,6 +5,7 @@ import {
 	Drum,
 	EyeOff,
 	FileAudio,
+	Folder,
 	FolderInput,
 	Image,
 	Settings2,
@@ -40,6 +41,7 @@ import { cn } from "#/lib/utils.ts";
 
 const ICON: Record<LibraryChange["kind"], ReactNode> = {
 	...ITEM_ICON,
+	smart_folder: <Folder />,
 	analysis: <AudioWaveform />,
 	cues: <Drum />,
 	tag_custom: <Database />,

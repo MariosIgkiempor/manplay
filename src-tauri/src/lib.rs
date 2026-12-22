@@ -43,6 +43,7 @@ mod scan;
 mod serato;
 mod smart;
 mod smart_name;
+mod smart_tree;
 mod stream;
 mod stream_cache;
 mod sync;
@@ -2891,7 +2892,7 @@ async fn jellyfin_server_playlists(
 }
 
 /// The chosen playlists with their songs now: library playlists, tags (named as on a USB drive,
-/// "Genre › House") and smart playlists, each with a key that survives renames.
+/// "Genre › House") and smart playlists (named with their folders), each with a key that survives renames.
 fn jellyfin_wanted(
     conn: &Connection,
     selection: &db::ExportSelection,
@@ -2916,22 +2917,14 @@ fn jellyfin_wanted(
             track_ids: p.track_ids,
         });
     }
-    if !selection.smart.is_empty() {
-        let tracks = db::list(conn)?;
-        let now = unix_now();
-        let names = labels::ExportNames::load(conn)?;
-        for p in db::smart_playlists(conn)?
-            .into_iter()
-            .filter(|p| selection.smart.contains(&p.id))
-        {
-            let uid =
-                db::uid_of(conn, "smart_playlists", p.id)?.unwrap_or_else(|| p.id.to_string());
-            out.push(Wanted {
-                key: PlaylistKey(format!("smart:{uid}")),
-                track_ids: smart::resolve(&p.rules, &tracks, now),
-                name: names.smart(db::smart_export_name(conn, p.id)?.as_ref(), &p),
-            });
-        }
+    for SmartExport { place, track_ids } in chosen_smart(conn, &selection.smart)? {
+        let id = place.id.0;
+        let uid = db::uid_of(conn, "smart_playlists", id)?.unwrap_or_else(|| id.to_string());
+        out.push(Wanted {
+            key: PlaylistKey(format!("smart:{uid}")),
+            name: place.flat_name(),
+            track_ids,
+        });
     }
     Ok(out)
 }
@@ -3401,8 +3394,9 @@ fn remember_usb_selection(
         .map_err(|e| e.to_string())
 }
 
-/// What goes onto a drive: the chosen library playlists, then tags and smart playlists as
-/// top-level playlists (tags named as in the rekordbox file, "Genre › House"). Empty ones are left out.
+/// What goes onto a drive: the chosen library playlists, then tags as top-level playlists (named
+/// as in the rekordbox file, "Genre › House"), then smart playlists in their folders. Empty tags
+/// and smart playlists are left out.
 fn usb_playlists(
     conn: &Connection,
     lists: &[db::ExportPlaylist],
@@ -3413,58 +3407,75 @@ fn usb_playlists(
         .iter()
         .filter_map(|id| lists.iter().find(|p| p.id == Some(*id)))
         .filter_map(|p| {
-            Some(usb_export::SourcePlaylist {
-                origin: usb_export::Origin::Playlist { id: p.id? },
-                name: p.exported_as.clone(),
-                track_ids: p.track_ids.clone(),
-            })
+            Some(usb_export::SourcePlaylist::at_top(
+                usb_export::Origin::Playlist { id: p.id? },
+                p.exported_as.clone(),
+                p.track_ids.clone(),
+            ))
         });
     let tags = db::export_tag_playlists(conn, selection)?
         .into_iter()
         .filter(|p| !p.track_ids.is_empty())
-        .map(|p| usb_export::SourcePlaylist {
-            name: p.exported_as,
-            origin: usb_export::Origin::Tag { name: p.name },
-            track_ids: p.track_ids,
+        .map(|p| {
+            usb_export::SourcePlaylist::at_top(
+                usb_export::Origin::Tag { name: p.name },
+                p.exported_as,
+                p.track_ids,
+            )
         });
     let smart = chosen_smart(conn, &selection.smart)?
         .into_iter()
-        .filter_map(|p| {
-            Some(usb_export::SourcePlaylist {
-                origin: usb_export::Origin::Smart { id: p.id? },
-                name: p.exported_as,
-                track_ids: p.track_ids,
-            })
-        });
+        .filter(|p| !p.track_ids.is_empty())
+        .map(
+            |SmartExport { place, track_ids }| usb_export::SourcePlaylist {
+                origin: usb_export::Origin::Smart { id: place.id.0 },
+                folders: place.folders,
+                name: place.name,
+                whole_name: place.whole_name,
+                track_ids,
+            },
+        );
     Ok(library.chain(tags).chain(smart).collect())
 }
 
-/// The chosen smart playlists with the songs their rules pick now. Empty ones are left out, as
-/// empty tag playlists are.
-fn chosen_smart(conn: &Connection, ids: &[i64]) -> Result<Vec<db::ExportPlaylist>, Error> {
+/// A chosen smart playlist: where an export puts it, and the songs its rules pick now.
+struct SmartExport {
+    place: smart_tree::store::ExportPlace,
+    track_ids: Vec<i64>,
+}
+
+impl From<SmartExport> for db::ExportPlaylist {
+    fn from(SmartExport { place, track_ids }: SmartExport) -> Self {
+        Self {
+            id: Some(place.id.0),
+            name: place.whole_name,
+            folders: place.folders,
+            exported_as: place.name,
+            track_ids,
+        }
+    }
+}
+
+/// The chosen smart playlists, in the order of their tree.
+fn chosen_smart(conn: &Connection, ids: &[i64]) -> Result<Vec<SmartExport>, Error> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
     let tracks = db::list(conn)?;
     let now = unix_now();
-    let names = labels::ExportNames::load(conn)?;
-    let mut out = Vec::new();
-    for p in db::smart_playlists(conn)?
+    let rules: HashMap<i64, smart::Rules> = db::smart_playlists(conn)?
         .into_iter()
-        .filter(|p| ids.contains(&p.id))
-    {
-        let track_ids = smart::resolve(&p.rules, &tracks, now);
-        if track_ids.is_empty() {
-            continue;
-        }
-        out.push(db::ExportPlaylist {
-            id: Some(p.id),
-            exported_as: names.smart(db::smart_export_name(conn, p.id)?.as_ref(), &p),
-            track_ids,
-            name: p.name,
-        });
-    }
-    Ok(out)
+        .map(|p| (p.id, p.rules))
+        .collect();
+    let names = labels::ExportNames::load(conn)?;
+    Ok(smart_tree::store::export_places(conn, &names)?
+        .into_iter()
+        .filter(|place| ids.contains(&place.id.0))
+        .filter_map(|place| {
+            let track_ids = smart::resolve(rules.get(&place.id.0)?, &tracks, now);
+            Some(SmartExport { place, track_ids })
+        })
+        .collect())
 }
 
 /// Every smart playlist in the library.
@@ -3524,6 +3535,69 @@ fn set_export_emoji(state: State<'_, AppState>, on: bool) -> Result<(), Error> {
 #[tauri::command]
 fn smart_playlist_delete(state: State<'_, AppState>, id: i64) -> Result<(), Error> {
     with_db!(state, |c| db::delete_smart_playlist(c, id))
+}
+
+/// The smart playlists in their folders, as the sidebar, Perform and the exports show them.
+#[tauri::command]
+fn smart_tree(state: State<'_, AppState>) -> Result<Vec<smart_tree::SmartNode>, Error> {
+    with_db!(state, |c| smart_tree::store::tree(c))
+}
+
+/// Makes a folder last in `parent`, or at the top.
+#[tauri::command]
+fn smart_folder_create(
+    state: State<'_, AppState>,
+    name: smart_tree::FolderName,
+    parent: Option<smart_tree::FolderId>,
+    kind: smart_tree::FolderKind,
+) -> Result<smart_tree::FolderId, Error> {
+    with_db!(state, |c| smart_tree::store::create_folder(
+        c,
+        &name,
+        parent.as_ref(),
+        &kind
+    ))
+}
+
+#[tauri::command]
+fn smart_folder_rename(
+    state: State<'_, AppState>,
+    id: smart_tree::FolderId,
+    name: smart_tree::FolderName,
+) -> Result<(), Error> {
+    with_db!(state, |c| smart_tree::store::rename_folder(c, &id, &name))
+}
+
+/// Sets the tag branches a "Group by" folder groups by, in order.
+#[tauri::command]
+fn smart_folder_set_group_by(
+    state: State<'_, AppState>,
+    id: smart_tree::FolderId,
+    by: Vec<smart_tree::TagPath>,
+) -> Result<(), Error> {
+    with_db!(state, |c| smart_tree::store::set_group_by(c, &id, &by))
+}
+
+/// Deletes a folder; what is in it moves to where the folder was.
+#[tauri::command]
+fn smart_folder_delete(state: State<'_, AppState>, id: smart_tree::FolderId) -> Result<(), Error> {
+    with_db!(state, |c| smart_tree::store::delete_folder(c, &id))
+}
+
+/// Puts a smart playlist or a folder in `parent` (the top without one), at `place` there.
+#[tauri::command]
+fn smart_item_move(
+    state: State<'_, AppState>,
+    item: smart_tree::store::SmartItem,
+    parent: Option<smart_tree::FolderId>,
+    place: smart_tree::store::Place,
+) -> Result<(), Error> {
+    with_db!(state, |c| smart_tree::store::move_item(
+        c,
+        &item,
+        parent.as_ref(),
+        &place
+    ))
 }
 
 /// The songs a rule set picks right now.
@@ -3754,7 +3828,9 @@ fn word_tags_of(
 #[serde(rename_all = "camelCase")]
 struct ExportList {
     origin: usb_export::Origin,
-    /// The name it is exported under.
+    /// The folders it is exported in, outermost first; only smart playlists are in any.
+    folders: Vec<String>,
+    /// The name it is exported under there.
     name: String,
     songs: usize,
     bytes: u64,
@@ -3810,6 +3886,7 @@ fn sizes_of_lists(
                 .filter_map(|id| sizes.get(id))
                 .sum(),
             origin: p.origin,
+            folders: p.folders,
             name: p.name,
         })
         .filter(|list| list.songs > 0)
@@ -8142,7 +8219,11 @@ fn export_inner(state: &AppState, record_ok: bool) -> Result<bool, Error> {
         }
         playlists.retain(|p| p.id.is_none_or(|id| selection.playlists.contains(&id)));
         let tag_playlists = db::export_tag_playlists(&conn, &selection)?;
-        let smart_playlists = chosen_smart(&conn, &selection.smart)?;
+        let smart_playlists: Vec<db::ExportPlaylist> = chosen_smart(&conn, &selection.smart)?
+            .into_iter()
+            .filter(|p| !p.track_ids.is_empty())
+            .map(db::ExportPlaylist::from)
+            .collect();
         (
             PathBuf::from(path),
             tracks,
@@ -8927,6 +9008,12 @@ pub fn run() {
             smart_playlist_save,
             smart_playlist_delete,
             smart_playlist_preview,
+            smart_tree,
+            smart_folder_create,
+            smart_folder_rename,
+            smart_folder_set_group_by,
+            smart_folder_delete,
+            smart_item_move,
             usb_export_preview,
             export_word_tags,
             export_lists,
@@ -9091,10 +9178,9 @@ mod tests {
 
     #[test]
     fn the_size_of_a_list_counts_each_of_its_songs_once_and_empty_lists_are_left_out() {
-        let list = |id: i64, ids: &[i64]| usb_export::SourcePlaylist {
-            origin: usb_export::Origin::Playlist { id },
-            name: format!("Set {id}"),
-            track_ids: ids.to_vec(),
+        let list = |id: i64, ids: &[i64]| {
+            let origin = usb_export::Origin::Playlist { id };
+            usb_export::SourcePlaylist::at_top(origin, format!("Set {id}"), ids.to_vec())
         };
         let got = sizes_of_lists(
             &HashMap::from([(1, 10), (2, 200)]),
@@ -9110,10 +9196,9 @@ mod tests {
 
     #[test]
     fn a_usb_export_names_the_chosen_songs_that_have_no_file() {
-        let playlist = |ids: &[i64]| usb_export::SourcePlaylist {
-            origin: usb_export::Origin::Playlist { id: 1 },
-            name: "Set".to_owned(),
-            track_ids: ids.to_vec(),
+        let playlist = |ids: &[i64]| {
+            let origin = usb_export::Origin::Playlist { id: 1 };
+            usb_export::SourcePlaylist::at_top(origin, "Set", ids.to_vec())
         };
         for (what, playlists, have, left_out) in [
             ("all there", vec![playlist(&[1, 2])], vec![1, 2, 9], vec![]),

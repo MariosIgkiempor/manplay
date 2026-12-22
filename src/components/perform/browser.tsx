@@ -10,8 +10,8 @@ import {
 	BROWSE_GLIDE,
 	type BrowseCursor,
 	type BrowseKey,
+	type BrowseStep,
 	browseKey,
-	highlightedSong,
 	keyedCursor,
 	pressSong,
 } from "#/lib/perform-browse.ts";
@@ -63,8 +63,9 @@ function nextSort(sort: Sort | null, key: SortKey): Sort | null {
 export function PerformBrowser({
 	songs,
 	cursor,
-	lists,
+	song,
 	onMove,
+	onFold,
 	onPage,
 	onLoad,
 	onLoadHere,
@@ -79,10 +80,12 @@ export function PerformBrowser({
 	/** The open list's songs, as shown (sorted). */
 	songs: readonly Track[];
 	cursor: BrowseCursor;
-	/** How many lists the highlight moves through while in the lists. */
-	lists: number;
+	/** The song the keys that load take, if any (`highlightedSong`). */
+	song: Track | undefined;
 	/** Moves the highlight by `step`; false when it does not move. */
-	onMove: (step: (cursor: BrowseCursor) => BrowseCursor) => boolean;
+	onMove: (step: BrowseStep) => boolean;
+	/** Opens or closes the folder the highlight is on, when `key` does; false when it does not. */
+	onFold: (key: BrowseKey) => boolean;
 	/** How many song rows a screenful is, for a fast turn of the browse knob. */
 	onPage: (rows: number) => void;
 	onLoad: (deck: DeckId, track: Track) => void;
@@ -101,11 +104,13 @@ export function PerformBrowser({
 	/** The song list, which takes the browser's keys in both panes. */
 	listRef: React.RefObject<HTMLDivElement | null>;
 }) {
-	const song = highlightedSong(cursor, songs);
 	/** Does what `key` asks; false when it asks nothing here, to leave the key to the app. */
 	const act = (key: BrowseKey): boolean => {
-		const sizes = { lists, songs: songs.length, page: pageRows(listRef) };
-		if (onMove((was) => keyedCursor(was, key, sizes))) {
+		if (onFold(key)) {
+			return true;
+		}
+		const sizes = { songs: songs.length, page: pageRows(listRef) };
+		if (onMove((was, lists) => keyedCursor(was, key, { ...sizes, lists }))) {
 			return true;
 		}
 		if (song && key.kind === "load") {
@@ -196,7 +201,7 @@ function SongList({
 }: {
 	songs: readonly Track[];
 	cursor: BrowseCursor;
-	onMove: (step: (cursor: BrowseCursor) => BrowseCursor) => boolean;
+	onMove: (step: BrowseStep) => boolean;
 	onPage: (rows: number) => void;
 	onLoad: (deck: DeckId, track: Track) => void;
 	onLoadHere: (track: Track) => void;

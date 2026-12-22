@@ -414,6 +414,7 @@ pub fn make_private(
             )?;
             ops.smart_playlist_rules(&suid, &value);
         }
+        crate::smart_tree::store::drop_branch(&tx, &it.uid, &mut ops)?;
     }
     match kind.table {
         "tags" => ops.tag_deleted(&it.uid),

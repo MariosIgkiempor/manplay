@@ -190,13 +190,80 @@ fn write_playlist(
     let _ = writeln!(out, "{indent}</NODE>");
 }
 
-/// Builds the XML document. Playlist entries that point at unknown tracks are dropped. Tag
-/// playlists go in a "Tags" sub-folder, which is left out when there are none.
 /// The folder smart playlists go in, next to `Tags`.
 pub const SMART_FOLDER_NAME: &str = "Smart";
 
-/// The whole file. `tag_playlists` go in a `Tags` folder and `smart_playlists` in a `Smart` one,
-/// each left out when empty.
+/// A folder of the file, with the folders in it.
+struct Folder<'a> {
+    name: &'a str,
+    items: Vec<Item<'a>>,
+}
+
+enum Item<'a> {
+    Folder(Folder<'a>),
+    Playlist(&'a ExportPlaylist),
+}
+
+impl<'a> Folder<'a> {
+    fn new(name: &'a str) -> Self {
+        Self {
+            name,
+            items: Vec::new(),
+        }
+    }
+
+    /// These playlists in the folders each names, in their order; a folder comes where its first
+    /// playlist does.
+    fn of(name: &'a str, lists: &'a [ExportPlaylist]) -> Self {
+        let mut top = Self::new(name);
+        for list in lists {
+            top.put(&list.folders, list);
+        }
+        top
+    }
+
+    /// Adds `list` in `folders` below this one, making those it has not.
+    fn put(&mut self, folders: &'a [String], list: &'a ExportPlaylist) {
+        let [name, inner @ ..] = folders else {
+            self.items.push(Item::Playlist(list));
+            return;
+        };
+        let there = self.items.iter_mut().find_map(|item| match item {
+            Item::Folder(folder) if folder.name == name => Some(folder),
+            _ => None,
+        });
+        if let Some(folder) = there {
+            folder.put(inner, list);
+        } else {
+            let mut folder = Self::new(name);
+            folder.put(inner, list);
+            self.items.push(Item::Folder(folder));
+        }
+    }
+
+    fn write(&self, out: &mut String, known: &std::collections::HashSet<i64>, indent: &str) {
+        let _ = writeln!(
+            out,
+            "{indent}<NODE Type=\"0\" Name=\"{}\" Count=\"{}\">",
+            esc(self.name),
+            self.items.len()
+        );
+        let inner = format!("{indent}  ");
+        for item in &self.items {
+            match item {
+                Item::Folder(folder) => folder.write(out, known, &inner),
+                Item::Playlist(p) => {
+                    write_playlist(out, known, &p.exported_as, &p.track_ids, &inner);
+                }
+            }
+        }
+        let _ = writeln!(out, "{indent}</NODE>");
+    }
+}
+
+/// The XML document. `tag_playlists` go in a `Tags` folder and `smart_playlists` in a `Smart` one,
+/// in their own folders there; each of the two is left out when empty. Entries of unknown tracks
+/// are dropped.
 pub fn build_xml(
     tracks: &[ExportTrack],
     playlists: &[ExportPlaylist],
@@ -204,13 +271,16 @@ pub fn build_xml(
     smart_playlists: &[ExportPlaylist],
 ) -> String {
     let known: std::collections::HashSet<i64> = tracks.iter().map(|t| t.id).collect();
-    let subfolders: Vec<(&str, &[ExportPlaylist])> = [
-        (TAGS_FOLDER_NAME, tag_playlists),
-        (SMART_FOLDER_NAME, smart_playlists),
-    ]
-    .into_iter()
-    .filter(|(_, lists)| !lists.is_empty())
-    .collect();
+    let mut top = Folder::of(FOLDER_NAME, playlists);
+    top.items.extend(
+        [
+            (TAGS_FOLDER_NAME, tag_playlists),
+            (SMART_FOLDER_NAME, smart_playlists),
+        ]
+        .into_iter()
+        .filter(|(_, lists)| !lists.is_empty())
+        .map(|(name, lists)| Item::Folder(Folder::of(name, lists))),
+    );
     let mut out = String::new();
     out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     out.push_str("<DJ_PLAYLISTS Version=\"1.0.0\">\n");
@@ -222,27 +292,7 @@ pub fn build_xml(
     out.push_str("  </COLLECTION>\n");
     out.push_str("  <PLAYLISTS>\n");
     out.push_str("    <NODE Type=\"0\" Name=\"ROOT\" Count=\"1\">\n");
-    let folder_count = playlists.len() + subfolders.len();
-    let _ = writeln!(
-        out,
-        "      <NODE Type=\"0\" Name=\"{FOLDER_NAME}\" Count=\"{folder_count}\">"
-    );
-    for p in playlists {
-        write_playlist(&mut out, &known, &p.exported_as, &p.track_ids, "        ");
-    }
-    for (folder, lists) in subfolders {
-        let _ = writeln!(
-            out,
-            "        <NODE Type=\"0\" Name=\"{}\" Count=\"{}\">",
-            esc(folder),
-            lists.len()
-        );
-        for p in lists {
-            write_playlist(&mut out, &known, &p.exported_as, &p.track_ids, "          ");
-        }
-        out.push_str("        </NODE>\n");
-    }
-    out.push_str("      </NODE>\n");
+    top.write(&mut out, &known, "      ");
     out.push_str("    </NODE>\n");
     out.push_str("  </PLAYLISTS>\n");
     out.push_str("</DJ_PLAYLISTS>\n");
@@ -441,12 +491,14 @@ mod tests {
             ExportPlaylist {
                 id: Some(1),
                 name: "Warm up \"set\" & chill".into(),
+                folders: Vec::new(),
                 exported_as: "Warm up \"set\" & chill".into(),
                 track_ids: vec![3, 1, 99],
             },
             ExportPlaylist {
                 id: Some(2),
                 name: "Empty".into(),
+                folders: Vec::new(),
                 exported_as: "Empty".into(),
                 track_ids: vec![],
             },
@@ -546,12 +598,14 @@ mod tests {
         let playlists = vec![ExportPlaylist {
             id: Some(1),
             name: "Friday".into(),
+            folders: Vec::new(),
             exported_as: "Friday".into(),
             track_ids: vec![2],
         }];
         let tags = vec![ExportPlaylist {
             id: None,
             name: "Genre/House".into(),
+            folders: Vec::new(),
             exported_as: "Genre › House".into(),
             track_ids: vec![1, 2],
         }];
@@ -579,17 +633,64 @@ mod tests {
     }
 
     #[test]
+    fn smart_playlists_are_in_their_own_folders_under_smart() {
+        let tracks = vec![track(1, "/m/a.mp3", "One")];
+        let smart = |folders: &[&str], name: &str| ExportPlaylist {
+            id: Some(1),
+            name: name.into(),
+            folders: folders.iter().map(|f| (*f).to_owned()).collect(),
+            exported_as: name.into(),
+            track_ids: vec![1],
+        };
+        let lists = [
+            smart(&["By genre", "House"], "Peak"),
+            smart(&["By genre", "House"], "Mellow"),
+            smart(&["By genre", "Techno & Dub"], "Peak"),
+            smart(&["By genre"], "House"),
+            smart(&[], "Loose"),
+        ];
+        let xml = build_xml(&tracks, &[], &[], &lists);
+        let lib = read_library(&xml).expect("reads back");
+        let read: Vec<String> = lib
+            .playlists
+            .iter()
+            .map(|p| format!("{}/{}", p.folders.join("/"), p.name))
+            .collect();
+        assert_eq!(
+            read,
+            [
+                "dubpl8/Smart/By genre/House/Peak",
+                "dubpl8/Smart/By genre/House/Mellow",
+                "dubpl8/Smart/By genre/Techno & Dub/Peak",
+                "dubpl8/Smart/By genre/House",
+                "dubpl8/Smart/Loose",
+            ]
+        );
+        // rekordbox reads as many nodes of a folder as it says it has.
+        let doc = roxmltree::Document::parse(&xml).expect("well-formed xml");
+        for folder in doc
+            .descendants()
+            .filter(|n| n.has_tag_name("NODE") && n.attribute("Type") == Some("0"))
+        {
+            let holds = folder.children().filter(|n| n.has_tag_name("NODE")).count();
+            assert_eq!(folder.attribute("Count"), Some(&*holds.to_string()));
+        }
+    }
+
+    #[test]
     fn playlists_and_tags_go_by_the_names_they_are_exported_as() {
         let tracks = vec![track(1, "/m/a.mp3", "One")];
         let playlists = vec![ExportPlaylist {
             id: Some(1),
             name: "Friday".into(),
+            folders: Vec::new(),
             exported_as: "FRI WARMUP".into(),
             track_ids: vec![1],
         }];
         let tags = vec![ExportPlaylist {
             id: None,
             name: "Genre/House".into(),
+            folders: Vec::new(),
             exported_as: "HOUSE".into(),
             track_ids: vec![1],
         }];

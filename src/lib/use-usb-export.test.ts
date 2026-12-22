@@ -29,8 +29,13 @@ describe("isPreviewOfChoice", () => {
 });
 
 describe("selectionFromDrive", () => {
-	const listOf = (origin: ExportList["origin"], name: string): ExportList => ({
+	const listOf = (
+		origin: ExportList["origin"],
+		name: string,
+		folders: string[] = [],
+	): ExportList => ({
 		origin,
+		folders,
 		name,
 		songs: 1,
 		bytes: 1,
@@ -39,10 +44,12 @@ describe("selectionFromDrive", () => {
 		listOf({ kind: "playlist", id: 1 }, "Warm-up"),
 		listOf({ kind: "playlist", id: 2 }, "Peak"),
 		listOf({ kind: "smart", id: 3 }, "New"),
+		listOf({ kind: "smart", id: 4 }, "Peak", ["By genre", "House"]),
+		listOf({ kind: "smart", id: 5 }, "Mellow", ["By genre", "House"]),
 		listOf({ kind: "tag", name: "Sets/Friday" }, "Sets › Friday"),
 	];
-	const onDrive = (name: string, parentId = 0, isFolder = false) => ({
-		id: 1,
+	const onDrive = (name: string, parentId = 0, isFolder = false, id = 1) => ({
+		id,
 		parentId,
 		name,
 		isFolder,
@@ -54,7 +61,7 @@ describe("selectionFromDrive", () => {
 		expect(selectionFromDrive(lists, undefined)).toEqual(EMPTY_SELECTION);
 	});
 
-	it("ticks what the drive has by name, outside its folders", () => {
+	it("ticks what the drive has by name, in the same folders", () => {
 		const library: UsbLibrary = {
 			tracks: [],
 			artwork: [],
@@ -64,12 +71,16 @@ describe("selectionFromDrive", () => {
 				onDrive("New"),
 				onDrive("Peak", 7),
 				onDrive("Peak", 0, true),
+				onDrive("By genre", 0, true, 20),
+				onDrive("House", 20, true, 21),
+				onDrive("Peak", 21),
+				onDrive("Mellow", 20),
 			],
 		};
 		expect(selectionFromDrive(lists, library)).toEqual({
 			...EMPTY_SELECTION,
 			playlists: [1],
-			smart: [3],
+			smart: [3, 4],
 			tags: ["Sets/Friday"],
 		});
 	});

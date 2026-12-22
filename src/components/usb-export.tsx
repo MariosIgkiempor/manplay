@@ -29,6 +29,7 @@ import {
 	type LibraryRow,
 	type RowKey,
 	rowCount,
+	rowPath,
 	type SongGroup,
 	songGroups,
 } from "#/lib/export-rows.ts";
@@ -295,11 +296,14 @@ function SongsPane({
 	const { groups, error } = useRowSongs(x.preview.diff, sources, selection, row.key);
 	return (
 		<section
-			aria-label={`Songs of ${row.label}`}
+			aria-label={`Songs of ${rowPath(row)}`}
 			className="@max-xl/main:hidden w-[42%] max-w-md shrink-0 overflow-y-auto overscroll-contain border-hairline border-l pb-6"
 		>
 			<div className="flex items-baseline gap-3 px-5 pt-3.5 pb-1">
-				<h3 className={cn(typeScale.groupTitle, "min-w-0 flex-1 truncate")} data-hint={row.label}>
+				<h3
+					className={cn(typeScale.groupTitle, "min-w-0 flex-1 truncate")}
+					data-hint={rowPath(row)}
+				>
 					{row.label}
 				</h3>
 				<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
