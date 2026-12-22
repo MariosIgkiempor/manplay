@@ -7,6 +7,7 @@ import type { ResolvedTheme } from "#/lib/theme.ts";
 import { useResolvedTheme } from "#/lib/use-theme.ts";
 import { cn } from "#/lib/utils.ts";
 import {
+	type DetailLook,
 	drawDetail,
 	drawOverview,
 	drawTimeline,
@@ -342,12 +343,15 @@ export function WaveformDetail({
 	cues,
 	loop = null,
 	onZoom,
+	look,
 	className,
 }: {
 	analysis: TrackAnalysis;
 	/** Seconds; read every frame. */
 	position: () => number;
 	running: boolean;
+	/** How it is drawn; the app's own look when not given. */
+	look?: DetailLook;
 	/** Seconds shown either side of the centre. */
 	window?: number;
 	onScrub?: (seconds: number) => void;
@@ -370,7 +374,7 @@ export function WaveformDetail({
 		const now = tick(clock.current, position(), performance.now(), running);
 		const theme = colours();
 		if (theme) {
-			paint((ctx, size) => drawDetail(ctx, size, theme, analysis, now, window, cues, loop));
+			paint((ctx, size) => drawDetail(ctx, size, theme, analysis, now, window, cues, loop, look));
 		}
 	}, running);
 

@@ -41,6 +41,131 @@ export interface WaveformTheme {
 	/** A loop the song has left. */
 	loopLeft: string;
 	loopEdgeLeft: string;
+	/**
+	 * The grid, loop and edges again for a dark ground, where the coloured looks are drawn: made
+	 * from a light ink, since the theme's own would not show there.
+	 */
+	onDark: GroundTones;
+}
+
+/** What is drawn round the waveform itself, which has to read against the ground under it. */
+type GroundTones = Pick<
+	WaveformTheme,
+	| "accent"
+	| "beat"
+	| "downbeat"
+	| "beatLine"
+	| "downbeatLine"
+	| "barNumber"
+	| "outside"
+	| "loop"
+	| "loopLeft"
+	| "loopEdgeLeft"
+>;
+
+/** The ink the grid is drawn in over a dark ground. */
+const LIGHT_INK: Rgb = { r: 236, g: 239, b: 245 };
+
+function groundTones(ink: Rgb, accent: Rgb, lift = 1): GroundTones {
+	return {
+		accent: rgba(accent, 1),
+		beat: rgba(ink, 0.32 * lift),
+		downbeat: rgba(ink, 0.7),
+		beatLine: rgba(ink, 0.05 * lift),
+		downbeatLine: rgba(ink, 0.13 * lift),
+		barNumber: rgba(ink, 0.5 * lift),
+		outside: rgba(ink, 0.04 * lift),
+		loop: rgba(accent, 0.16 * lift),
+		loopLeft: rgba(ink, 0.06 * lift),
+		loopEdgeLeft: rgba(ink, 0.35),
+	};
+}
+
+/** How the scrolling view is drawn (Perform's view settings); the default is the app's own look. */
+export interface DetailLook {
+	colour: "theme" | "blue" | "spectrum" | "mono";
+	shape: "mirrored" | "bottom";
+	/** The playhead's place across the view, 0 to 1. */
+	playheadAt: number;
+	grid: "lines" | "ticks" | "off";
+}
+
+export const DEFAULT_LOOK: DetailLook = {
+	colour: "theme",
+	shape: "mirrored",
+	playheadAt: 0.5,
+	grid: "lines",
+};
+
+/** A dark ground under the coloured looks, as a CDJ's screen, so white and blue read. */
+const DARK_GROUND = "rgb(11, 13, 18)";
+
+const mix = (a: Rgb, b: Rgb, t: number): Rgb => ({
+	r: Math.round(a.r + (b.r - a.r) * t),
+	g: Math.round(a.g + (b.g - a.g) * t),
+	b: Math.round(a.b + (b.b - a.b) * t),
+});
+
+/** Stops along whiteness 0 to 1, each colour reached at its share. */
+function ramp(stops: readonly Rgb[], t: number): Rgb {
+	const at = t * (stops.length - 1);
+	const low = Math.floor(at);
+	const first = stops[low] ?? stops[0] ?? FALLBACK_INK;
+	const next = stops[low + 1] ?? first;
+	return mix(first, next, at - low);
+}
+
+const CDJ_BLUE: readonly Rgb[] = [
+	{ r: 20, g: 70, b: 220 },
+	{ r: 60, g: 140, b: 255 },
+	{ r: 235, g: 245, b: 255 },
+];
+/** Bass red, mids green, highs blue, as rekordbox's RGB waveform reads. */
+const SPECTRUM: readonly Rgb[] = [
+	{ r: 235, g: 45, b: 35 },
+	{ r: 245, g: 150, b: 30 },
+	{ r: 120, g: 220, b: 60 },
+	{ r: 40, g: 200, b: 220 },
+	{ r: 70, g: 110, b: 255 },
+];
+
+const lookFillCache = new Map<string, { fills: readonly string[]; ground: string | null }>();
+
+/** The scrolling view's fills for `look`: the levels still to play, then those that played. */
+function lookFills(
+	theme: WaveformTheme,
+	colour: DetailLook["colour"],
+): { fills: readonly string[]; ground: string | null } {
+	if (colour === "theme") {
+		return { fills: theme.columns, ground: null };
+	}
+	const key = `${colour}|${theme.accent}|${theme.inkSolid}`;
+	const known = lookFillCache.get(key);
+	if (known) {
+		return known;
+	}
+	const levels = Array.from(
+		{ length: theme.ink.length },
+		(_, level) => level / (theme.ink.length - 1),
+	);
+	let made: { fills: readonly string[]; ground: string | null };
+	if (colour === "mono") {
+		made = {
+			fills: [...levels.map(() => theme.accent), ...levels.map(() => theme.beat)],
+			ground: null,
+		};
+	} else {
+		const stops = colour === "blue" ? CDJ_BLUE : SPECTRUM;
+		made = {
+			fills: [
+				...levels.map((t) => rgba(ramp(stops, t), 1)),
+				...levels.map((t) => rgba(ramp(stops, t), 0.4)),
+			],
+			ground: DARK_GROUND,
+		};
+	}
+	lookFillCache.set(key, made);
+	return made;
 }
 
 /** How strong the played half of the scrolling view is, so the half to come leads the eye. */
@@ -59,16 +184,9 @@ export function makeWaveformTheme(ink: Rgb, accent: Rgb): WaveformTheme {
 		played: playedFills,
 		columns: [...inkFills, ...levelFills(accent, PLAYED_DETAIL)],
 		inkSolid: rgba(ink, 1),
-		accent: rgba(accent, 1),
-		beat: rgba(ink, 0.32),
-		downbeat: rgba(ink, 0.7),
-		beatLine: rgba(ink, 0.05),
-		downbeatLine: rgba(ink, 0.13),
-		barNumber: rgba(ink, 0.5),
-		outside: rgba(ink, 0.04),
-		loop: rgba(accent, 0.16),
-		loopLeft: rgba(ink, 0.06),
-		loopEdgeLeft: rgba(ink, 0.35),
+		...groundTones(ink, accent),
+		// Light on dark reads fainter than dark on light at the same strength.
+		onDark: groundTones(LIGHT_INK, accent, 2),
 	};
 }
 
@@ -212,7 +330,7 @@ export function drawTimeline(
 function drawLoopBand(
 	ctx: CanvasRenderingContext2D,
 	{ h, scale }: { h: number; scale: number },
-	theme: WaveformTheme,
+	theme: GroundTones,
 	x: number,
 	width: number,
 	active: boolean,
@@ -352,7 +470,9 @@ function drawColumns(
 	ctx: CanvasRenderingContext2D,
 	view: View,
 	analysis: TrackAnalysis,
-	theme: WaveformTheme,
+	look: DetailLook,
+	/** The levels still to play, then the same levels played. */
+	fills: readonly string[],
 ) {
 	const { w, h, from, perPixel } = view;
 	const slot = 1 / (analysis.rate * perPixel);
@@ -369,19 +489,24 @@ function drawColumns(
 	const reach = (h * WAVE_HEIGHT) / 2;
 	// Bars of one colour are drawn together: setting a fill colour costs more than a bar. Those
 	// left of the playhead have played and take the accent, after the ink's levels.
-	const levels = theme.ink.length;
-	const fills = theme.columns;
+	const levels = fills.length / 2;
 	const byFill = fills.map((): number[] => []);
-	const playhead = w / 2;
+	const playhead = w * look.playheadAt;
 	for (const bar of bars) {
 		const x = (bar.index / analysis.rate - from) / perPixel;
 		byFill[bar.white + (x < playhead ? levels : 0)]?.push(x, bar.height * reach);
 	}
+	const foot = h * (1 - (1 - WAVE_HEIGHT) / 2);
 	byFill.forEach((rects, fill) => {
 		ctx.fillStyle = fills[fill] ?? "";
 		for (let at = 0; at < rects.length; at += 2) {
+			const x = rects[at] ?? 0;
 			const half = Math.max(0.5, rects[at + 1] ?? 0);
-			ctx.fillRect(rects[at] ?? 0, mid - half, drawn, half * 2);
+			if (look.shape === "bottom") {
+				ctx.fillRect(x, foot - half * 2, drawn, half * 2);
+			} else {
+				ctx.fillRect(x, mid - half, drawn, half * 2);
+			}
 		}
 	});
 }
@@ -390,7 +515,7 @@ function drawColumns(
 function drawOutside(
 	ctx: CanvasRenderingContext2D,
 	view: View,
-	theme: WaveformTheme,
+	theme: GroundTones,
 	duration: number,
 ) {
 	const { w, h, from, perPixel } = view;
@@ -409,7 +534,7 @@ function drawOutside(
 function drawBeatLines(
 	ctx: CanvasRenderingContext2D,
 	view: View,
-	theme: WaveformTheme,
+	theme: GroundTones,
 	beats: readonly Beat[],
 ) {
 	const width = Math.max(1, Math.round(view.scale));
@@ -423,7 +548,7 @@ function drawBeatLines(
 function drawBeatTicks(
 	ctx: CanvasRenderingContext2D,
 	view: View,
-	theme: WaveformTheme,
+	theme: GroundTones,
 	beats: readonly Beat[],
 	/** Whether the bars are wide enough apart for their numbers. */
 	numbered: boolean,
@@ -447,8 +572,13 @@ function drawBeatTicks(
 }
 
 /** The playhead: a line down the middle in the accent, with an arrow at each end. */
-function drawPlayhead(ctx: CanvasRenderingContext2D, { w, h, scale }: View, theme: WaveformTheme) {
-	const x = Math.round(w / 2);
+function drawPlayhead(
+	ctx: CanvasRenderingContext2D,
+	{ w, h, scale }: View,
+	theme: GroundTones,
+	at: number,
+) {
+	const x = Math.round(w * at);
 	const line = Math.max(2, Math.round(1.5 * scale));
 	const arrow = 5 * scale;
 	ctx.fillStyle = theme.accent;
@@ -463,7 +593,7 @@ function drawPlayhead(ctx: CanvasRenderingContext2D, { w, h, scale }: View, them
 	ctx.fill();
 }
 
-/** `window` seconds either side of `now`, centred, with the beat grid, cues and playhead. */
+/** `window` seconds either side of `now`, with the beat grid, cues and playhead, drawn as `look`. */
 export function drawDetail(
 	ctx: CanvasRenderingContext2D,
 	size: { w: number; h: number; scale: number },
@@ -473,18 +603,29 @@ export function drawDetail(
 	window: number,
 	cues: readonly Cue[] = [],
 	loop: LoopRegion | null = null,
+	look: DetailLook = DEFAULT_LOOK,
 ) {
-	const view: View = { ...size, from: now - window, perPixel: (2 * window) / size.w };
-	const beats = beatsBetween(analysis, view.from, now + window);
-	drawOutside(ctx, view, theme, analysis.duration);
+	const span = 2 * window;
+	const from = now - span * look.playheadAt;
+	const view: View = { ...size, from, perPixel: span / size.w };
+	const beats = look.grid === "off" ? [] : beatsBetween(analysis, from, from + span);
+	const { fills, ground } = lookFills(theme, look.colour);
+	const tones = ground === null ? theme : theme.onDark;
+	if (ground !== null) {
+		ctx.fillStyle = ground;
+		ctx.fillRect(0, 0, size.w, size.h);
+	}
+	drawOutside(ctx, view, tones, analysis.duration);
 	if (loop) {
 		const x = (loop.start - view.from) / view.perPixel;
-		drawLoopBand(ctx, view, theme, x, (loop.end - loop.start) / view.perPixel, loop.active);
+		drawLoopBand(ctx, view, tones, x, (loop.end - loop.start) / view.perPixel, loop.active);
 	}
-	drawBeatLines(ctx, view, theme, beats);
-	drawColumns(ctx, view, analysis, theme);
+	if (look.grid === "lines") {
+		drawBeatLines(ctx, view, tones, beats);
+	}
+	drawColumns(ctx, view, analysis, look, fills);
 	const barWidth = analysis.gridBpm ? 240 / analysis.gridBpm / view.perPixel : 0;
-	drawBeatTicks(ctx, view, theme, beats, barWidth > 34 * size.scale);
+	drawBeatTicks(ctx, view, tones, beats, barWidth > 34 * size.scale);
 	drawCues(ctx, view, cues);
-	drawPlayhead(ctx, view, theme);
+	drawPlayhead(ctx, view, tones, look.playheadAt);
 }

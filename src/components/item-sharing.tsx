@@ -6,6 +6,7 @@ import { RowMenu } from "#/components/menu.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { CHILD_PAD, rowBase } from "#/components/sidebar-row.ts";
 import { StatusIcon } from "#/components/status-icon.tsx";
+import { ChoicePill, type PillSide } from "#/components/ui/choice-pill.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { SegmentedPill } from "#/components/view-toggle.tsx";
 import {
@@ -68,10 +69,10 @@ export function ScopeMark({ scope, held }: { scope: Scope; held: boolean }) {
 	);
 }
 
-const SCOPE_OPTIONS = [
+const SCOPE_SIDES: readonly PillSide<Scope>[] = [
 	{ value: "shared", label: "Shared", hint: "Shared with the library", icon: <Users /> },
-	{ value: "local", label: "Private", hint: "Only on this device", icon: <Lock /> },
-] as const;
+	{ value: "local", label: "Private", hint: "Only on this device", icon: <Lock />, tone: "quiet" },
+];
 
 /**
  * Shared or private, side by side, with the current one lit. `compact` drops the words, for the
@@ -94,42 +95,16 @@ export function ScopeSwitch({
 		return <ScopePill value={value} onChange={onChange} disabled={disabled} />;
 	}
 	return (
-		<fieldset
-			aria-label="Who has it"
-			className={cn(
-				"m-0 inline-flex min-w-0 shrink-0 items-center rounded-lg border border-border bg-background p-0.5 dark:border-input dark:bg-input/30",
-				compact ? "h-6" : "h-8",
-			)}
-		>
-			{SCOPE_OPTIONS.map((o) => {
-				const on = value === o.value;
-				return (
-					<button
-						key={o.value}
-						type="button"
-						aria-pressed={on}
-						aria-label={compact ? o.hint : undefined}
-						data-hint={o.hint}
-						disabled={disabled}
-						// Keeps focus where it was, so the new-item row's name field stays open.
-						onMouseDown={(e) => e.preventDefault()}
-						onClick={() => !on && onChange(o.value)}
-						className={cn(
-							"inline-flex h-full items-center gap-1.5 rounded-md font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50 [&_svg]:shrink-0",
-							compact ? "px-1.5 [&_svg]:size-3" : "px-2.5 text-sm [&_svg]:size-3.5",
-							on
-								? o.value === "shared"
-									? "bg-primary/15 text-primary"
-									: "bg-muted text-foreground"
-								: "text-muted-foreground hover:text-foreground",
-						)}
-					>
-						{o.icon}
-						{!compact && o.label}
-					</button>
-				);
-			})}
-		</fieldset>
+		<ChoicePill
+			label="Who has it"
+			value={value}
+			onChange={onChange}
+			size={compact ? "small" : "normal"}
+			disabled={disabled}
+			sides={SCOPE_SIDES}
+			// Keeps focus where it was, so the new-item row's name field stays open.
+			onMouseDown={(e) => e.preventDefault()}
+		/>
 	);
 }
 
@@ -165,7 +140,7 @@ function ScopePill({
 				label="Who has it"
 				value={value}
 				onChange={onChange}
-				items={SCOPE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+				items={SCOPE_SIDES.map((o) => ({ value: o.value, label: o.label }))}
 			/>
 		</div>
 	);

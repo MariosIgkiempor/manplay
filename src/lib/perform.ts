@@ -55,6 +55,17 @@ export function audibleOnMaster(state: PerformState, deck: DeckId): boolean {
 	return snapshot.playing && snapshot.fader > AT_THE_END && !crossfadedAway;
 }
 
+/**
+ * The song the room hears, which the song list's matching goes by: the first deck's that is on
+ * the master, else the first that plays (cued in the headphones, say); null when nothing plays.
+ */
+export function heardSong(state: PerformState): number | null {
+	const heard =
+		DECKS.find((candidate) => audibleOnMaster(state, candidate)) ??
+		DECKS.find((candidate) => state.decks[deckIndex(candidate)].playing);
+	return heard === undefined ? null : (state.tracks[deckIndex(heard)] ?? null);
+}
+
 /** Whether a song may go on `deck`: with Load lock on, never onto the deck the room is hearing. */
 export function canLoad(state: PerformState, deck: DeckId, lockOn: boolean): boolean {
 	return !(lockOn && audibleOnMaster(state, deck));
