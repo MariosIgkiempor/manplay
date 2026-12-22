@@ -7,6 +7,7 @@ import type {
 	ImportFolderId,
 	NameTemplate,
 	SmartListing,
+	SmartNode,
 	SmartRules,
 	Tag,
 	UsbDiff,
@@ -14,6 +15,7 @@ import type {
 	UsbLibrary,
 } from "#/lib/api.ts";
 import { parseChord } from "#/lib/shortcuts.ts";
+import { smartRows } from "#/lib/smart-rows.ts";
 import { keepTagKeys, NO_TAG_KEYS, setTagKey, tagOnKey } from "#/lib/tag-keys.ts";
 import type { ChapterId } from "#/lib/tutorial.ts";
 import { createFakeBackend, type FakeBackend, SCENARIOS, type Scenario } from "./fake-backend.ts";
@@ -436,8 +438,8 @@ describe("the tutorial's organise chapter", () => {
 	it.each<[ChapterId, number, number, number]>([
 		["cleanUp", 0, 0, 0],
 		["organise", 0, 0, 0],
-		["group", 7, 1, 2],
-		["export", 7, 1, 2],
+		["group", 8, 1, 2],
+		["export", 8, 1, 2],
 	])("%s: %i tags, %i playlists, %i smart playlists waiting", (start, tags, playlists, smart) => {
 		const tutorial = createFakeBackend("tutorial", start);
 		expect(listed(tutorial, "list_tags")).toHaveLength(tags);
@@ -479,6 +481,20 @@ describe("the tutorial's tidy the sidebar chapter", () => {
 		tutorial.run("smart_playlists", {}).result as SmartListing[];
 	const startGroup = (tutorial: FakeBackend) =>
 		tutorial.run("tutorial_start_chapter", { chapter: "group" });
+	/** Each row by its name, a folder's or group's followed by what it holds. */
+	const outline = (nodes: readonly SmartNode[]): unknown[] =>
+		nodes.flatMap((node) => {
+			const name = node.type === "list" ? node.label : node.name;
+			return "children" in node ? [name, outline(node.children)] : [name];
+		});
+	const treeOf = (tutorial: FakeBackend) =>
+		outline(tutorial.run("smart_tree", {}).result as SmartNode[]);
+	const groupByGenre = (tutorial: FakeBackend) =>
+		tutorial.run("smart_folder_create", {
+			name: "By Genre",
+			kind: { kind: "grouped", by: ["Genre"] },
+			parent: null,
+		});
 	const historyOf = (tutorial: FakeBackend) =>
 		tutorial.run("edit_history", { query: {} }).result as EditHistoryEntry[];
 
@@ -503,9 +519,10 @@ describe("the tutorial's tidy the sidebar chapter", () => {
 			[1, "genre"],
 			[2, "Energy"],
 			[3, "Genre/House"],
-			[4, "Genre/Techno"],
-			[5, "Energy/Peak"],
-			[6, "Vocal"],
+			[4, "Genre/House/Deep"],
+			[5, "Genre/Techno"],
+			[6, "Energy/Peak"],
+			[7, "Vocal"],
 		]);
 		expect(tagsOf(tutorial)[0]?.trackCount).toBeGreaterThan(40);
 		expect(smartOf(tutorial)).toHaveLength(1);
@@ -517,8 +534,27 @@ describe("the tutorial's tidy the sidebar chapter", () => {
 		expect(tagsOf(tutorial)).toEqual([]);
 	});
 
+	it("fills a folder grouped by genre from the tags, the person's own playlists left in place", () => {
+		const tutorial = createFakeBackend("tutorial", "group");
+		groupByGenre(tutorial);
+		expect(treeOf(tutorial)).toEqual([
+			"House + Peak",
+			"Warm-up",
+			"By Genre",
+			["House", ["House", "No subtags", "Deep"], "Techno"],
+		]);
+		for (const { node } of smartRows(tutorial.run("smart_tree", {}).result as SmartNode[])) {
+			if (node.type === "computed") {
+				const { trackIds } = tutorial.run("smart_playlist_preview", { rules: node.rules })
+					.result as { trackIds: number[] };
+				expect(trackIds.length, node.name).toBeGreaterThan(0);
+			}
+		}
+	});
+
 	it("leaves later chapters what its steps make", () => {
 		const walked = createFakeBackend("tutorial", "group");
+		groupByGenre(walked);
 		const house = tagsOf(walked).find((tag) => tag.name === "Genre/House");
 		walked.run("set_tag_icon", { id: house?.id, icon: { kind: "emoji", emoji: "🔥" } });
 		const [template] = walked.run("name_templates", {}).result as NameTemplate[];
@@ -531,6 +567,7 @@ describe("the tutorial's tidy the sidebar chapter", () => {
 		expect(smartOf(later)).toEqual(
 			expect.arrayContaining([expect.objectContaining({ name: "Peak House", naming })]),
 		);
+		expect(treeOf(later)).toEqual(treeOf(walked));
 	});
 
 	it("keeps what it brings out of History, which tells what the person did", () => {
@@ -807,6 +844,7 @@ describe("the tutorial's export chapter", () => {
 		tags: [],
 		tagOnly: [],
 		smart: [],
+		computed: [],
 		usbMode: "add",
 		usbOutputs: {
 			rekordbox: true,

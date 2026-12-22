@@ -106,6 +106,7 @@ const STEP_ACTIONS: Readonly<Record<string, StepAction>> = {
 	"organise.playlistDrag": dragToLit,
 	"organise.smartTag": click,
 	"group.emoji": click,
+	"group.byCreate": click,
 	"group.playlist": click,
 	"group.template": click,
 	"quickTag.paint": paintDown,

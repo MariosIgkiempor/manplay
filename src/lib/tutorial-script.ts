@@ -43,6 +43,10 @@ export type TourTarget =
 	| "smart-suggestion"
 	| "tag-icon"
 	| "tag-emoji"
+	| "group-by-add"
+	| "group-by-tag"
+	| "group-by-create"
+	| "smart-group"
 	| "smart-row"
 	| "smart-name"
 	| "name-template"
@@ -164,6 +168,9 @@ export interface TourStep {
 	whileDragging?: TourTarget;
 	advance: StepAdvance;
 }
+
+/** Whether `path` is the page of a smart playlist someone made, not of a folder or of one worked out. */
+const isOwnSmartPlaylist = (path: string) => /^\/smart\/\d+$/.test(path);
 
 /** The step ends once its control is pressed. */
 const PRESS: StepAdvance = { kind: "press", gesture: "click" };
@@ -397,11 +404,39 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		advance: when(({ facts }) => facts.tagsWithIcon > 0),
 	},
 	{
+		id: "group.by",
+		chapter: "group",
+		target: "group-by-add",
+		text: "A playlist for every genre? Let a folder make them.",
+		advance: PRESS,
+	},
+	{
+		id: "group.byTag",
+		chapter: "group",
+		target: "group-by-tag",
+		text: "Pick this one. Each tag below it gets a playlist.",
+		advance: PRESS,
+	},
+	{
+		id: "group.byCreate",
+		chapter: "group",
+		target: "group-by-create",
+		text: "Create it. Tags you add later get theirs too.",
+		advance: when(({ facts }) => facts.groupByFolders > 0),
+	},
+	{
+		id: "group.byOpen",
+		chapter: "group",
+		target: "smart-group",
+		text: "This tag has tags of its own, so it holds a playlist for each. Open it.",
+		advance: PRESS,
+	},
+	{
 		id: "group.playlist",
 		chapter: "group",
 		target: "smart-row",
-		text: "Now a smart playlist that asks for two tags. Open it.",
-		advance: when(({ path }) => path.startsWith("/smart/")),
+		text: "Your own playlists stay where they were. This one asks for two tags: open it.",
+		advance: when(({ path }) => isOwnSmartPlaylist(path)),
 	},
 	{
 		id: "group.name",

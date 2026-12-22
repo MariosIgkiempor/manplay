@@ -9,6 +9,7 @@ import { closeAfterPress, pickerKey, useOptionCursor } from "#/lib/option-cursor
 import { placeKey, type Side } from "#/lib/sidebar-order.ts";
 import { bestMatch, tagRows } from "#/lib/tag-options.ts";
 import type { TagNode } from "#/lib/tag-tree.ts";
+import type { TourTarget } from "#/lib/tutorial-script.ts";
 import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -49,6 +50,7 @@ export function TagPicker({
 	chipAction,
 	listAfterPick,
 	autoFocus,
+	tour,
 }: {
 	chosen: readonly string[];
 	onChange: (chosen: readonly string[]) => void;
@@ -62,6 +64,8 @@ export function TagPicker({
 	/** Closed where the list lies over something needed once a tag is picked. */
 	listAfterPick: "open" | "closed";
 	autoFocus: boolean;
+	/** The tutorial's name for a tag's row, on the tags it can point at. */
+	tour?: (tag: TagNode) => TourTarget | undefined;
 }) {
 	const tags = useLibraryTags().data ?? [];
 	const [text, setText] = useState("");
@@ -160,7 +164,12 @@ export function TagPicker({
 				/>
 			</div>
 			{open && (
-				<TagTree cursor={cursor} isOn={isChosen} className={UNDER_FIELD}>
+				<TagTree
+					cursor={cursor}
+					isOn={isChosen}
+					className={UNDER_FIELD}
+					{...(tour === undefined ? {} : { tour })}
+				>
 					{noTagsText(text)}
 				</TagTree>
 			)}

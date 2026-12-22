@@ -91,6 +91,7 @@ function FoldRow({
 			aimItem={drag.aim}
 			dropItem={drag.drop}
 			rest={drag.rest}
+			tour={node.type === "group" ? "smart-group" : undefined}
 		>
 			{editing ??
 				(row.link === null ? (

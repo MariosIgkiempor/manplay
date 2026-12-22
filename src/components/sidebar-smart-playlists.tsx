@@ -48,6 +48,7 @@ import {
 	smartRowKey,
 	smartRows,
 } from "#/lib/smart-rows.ts";
+import { TOUR_KEEP_CLEAR, tourTarget } from "#/lib/tutorial-script.ts";
 import { unfoldOnRest } from "#/lib/use-ordered-list.ts";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
 import { useCreateSmartFolder, useCreateSmartPlaylist, useSmartTree } from "#/lib/use-smart.ts";
@@ -103,6 +104,7 @@ function NewButtons({
 							type="button"
 							aria-label="New group by"
 							data-hint="New group by"
+							{...tourTarget("group-by-add")}
 							className={cn(ICON_BUTTON, "size-5 pointer-coarse:size-10")}
 						/>
 					}
@@ -277,7 +279,7 @@ export function SidebarSmartPlaylists() {
 	};
 
 	return (
-		<div {...LIST_GROUP} {...DROP_HOLD} className="space-y-0.5">
+		<div {...LIST_GROUP} {...DROP_HOLD} {...TOUR_KEEP_CLEAR} className="space-y-0.5">
 			<GroupHeading
 				label="Smart playlists"
 				zone={drops.headingZone(unfoldOnRest(closed, () => setClosed(false)))}

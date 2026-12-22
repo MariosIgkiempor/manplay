@@ -7,14 +7,15 @@ import {
 	templateIdSchema,
 } from "#/lib/api.ts";
 import { GENERATED, nameParts, nameText } from "#/lib/smart-name.ts";
-import { trackHasTag } from "#/lib/tag-tree.ts";
+import { tagWithin, trackHasTag } from "#/lib/tag-tree.ts";
 import { buildTracks, fakeSmart } from "./fake-library.ts";
+import { createSmartFolder, type FakeSmartFolders } from "./fake-smart-tree.ts";
 
 /**
  * What the tutorial's Tidy the sidebar chapter starts with that nobody made in a step: a library
  * sorted by genre, as its person would have it by then, with a smart playlist and a name template
- * to name it from. The tags are the ones the made-up songs have in every other scenario, two
- * levels deep.
+ * to name it from. The tags are the ones the made-up songs have in every other scenario; House has
+ * one below it, so that a "Group by" folder shows a tag with subtags too.
  */
 
 /** The parts of the made-up library that being sorted changes. */
@@ -22,6 +23,7 @@ export interface SortedLibrary {
 	tracks: Track[];
 	tags: Tag[];
 	smart: SmartListing[];
+	smartFolders: FakeSmartFolders;
 	nameTemplates: NameTemplate[];
 	given: Given;
 }
@@ -36,13 +38,14 @@ export const NOTHING_GIVEN: Given = { tags: new Set(), smart: null };
 
 const GENRE = "Genre";
 const HOUSE = `${GENRE}/House`;
+const DEEP = `${HOUSE}/Deep`;
 const TECHNO = `${GENRE}/Techno`;
 const ENERGY = "Energy";
 const PEAK = `${ENERGY}/Peak`;
 const VOCAL = "Vocal";
 
-/** The tags the songs carry. */
-const ON_SONGS = [HOUSE, TECHNO, PEAK, VOCAL] as const;
+/** The tags the songs carry, each after the ones above it. */
+const ON_SONGS = [HOUSE, DEEP, TECHNO, PEAK, VOCAL] as const;
 
 const TEMPLATE: NameTemplate = {
 	id: templateIdSchema.parse("energy-first"),
@@ -61,10 +64,12 @@ export function sorted(library: SortedLibrary): SortedLibrary {
 	}
 	const tagsInFull = new Map(buildTracks(1).map((track) => [track.id, track]));
 	const tracks = library.tracks.map((track) => {
-		const inFull = tagsInFull.get(track.id);
-		const added = ON_SONGS.filter(
-			(name) => inFull !== undefined && trackHasTag(inFull, name) && !trackHasTag(track, name),
+		const wanted = new Set(
+			tagsInFull
+				.get(track.id)
+				?.tags.map((tag) => ON_SONGS.findLast((name) => tagWithin(tag, name))),
 		);
+		const added = ON_SONGS.filter((name) => wanted.has(name) && !trackHasTag(track, name));
 		return added.length === 0 ? track : { ...track, tags: [...track.tags, ...added] };
 	});
 	const firstTag = nextId(library.tags);
@@ -107,12 +112,15 @@ export function sorted(library: SortedLibrary): SortedLibrary {
 	};
 }
 
-/** `library` as the chapter leaves it: House with an icon, and a name from the template. */
+/** `library` as the chapter leaves it: House with an icon, a folder by genre, a name from the template. */
 export function tidied(library: SortedLibrary): SortedLibrary {
 	const start = sorted(library);
 	const naming: Naming = { kind: "template", template: TEMPLATE.id, icons: false };
+	const smartFolders = structuredClone(start.smartFolders);
+	createSmartFolder({ ...start, smartFolders }, "By Genre", null, { kind: "grouped", by: [GENRE] });
 	return {
 		...start,
+		smartFolders,
 		tags: start.tags.map((tag) =>
 			tag.name === HOUSE ? { ...tag, icon: { kind: "emoji", emoji: "🔥" } } : tag,
 		),

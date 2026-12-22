@@ -18,7 +18,7 @@ a sync finishes), so the demo walks the same path a real user does.
 | 2 | Bring it in | Watch Downloads/iTunes; zips opened, releases grouped, songs you have marked before copying | `/import` | first import copied |
 | 3 | Clean it up | Duplicates, missing files, bulk tag fixes, online lookup (MusicBrainz/Discogs), covers, file names from tags | `/metadata`, `/files` | — |
 | 4 | Organise | Nested tags (Genre/House/Deep), playlists, smart playlists; drag songs onto them | sidebar, `/tags`, `/playlists`, `/smart` | one tag + one playlist |
-| 4b | Tidy the sidebar | An emoji for a tag, a smart playlist named from a template | tag page, sidebar, `/smart/$id` | a smart playlist named from a template |
+| 4b | Tidy the sidebar | An emoji for a tag, a folder that holds a playlist per tag, a smart playlist named from a template | tag page, sidebar, `/smart/$id` | a smart playlist named from a template |
 | 4c | Tag fast | The "No tags" search pill, paint mode, tagging while listening, a tag key | Songs list, sidebar tag menu, tagging strip | a song tagged with its key |
 | 5 | Analyse | BPM, key, beat grid, waveform, cues, computed locally; progress in the status bar | analysis settings, job pills | analysis job finished |
 | 6 | Fix the grid | Check a song's downbeat, nudge the grid, set cues | song card → grid editor, cue pads | one grid saved |
@@ -206,33 +206,37 @@ first song (`organisedLibrary`).
 
 ### 4b. Tidy the sidebar (built, added 2026-12-22)
 
-Emoji tag icons and smart playlist name templates (`docs/plans/filter-builder.md`), as the chapter
-after Organise (id `group`), so the index reads twelve chapters. Both need nested tags, more than
-anyone would make step by step, so the chapter starts on a library sorted by genre meanwhile, and
-its first card says so.
+Emoji tag icons, "Group by" folders (`docs/plans/smart-playlist-folders.md`) and smart playlist name
+templates (`docs/plans/filter-builder.md`), as the chapter after Organise (id `group`), so the index
+reads twelve chapters. All need nested tags, more than anyone would make step by step, so the chapter
+starts on a library sorted by genre meanwhile, and its first card says so.
 
-What is brought (`src/harness/tutorial-sorted.ts`): the tags Genre/House, Genre/Techno, Energy/Peak
-and Vocal, on the songs that have them in every other scenario; one smart playlist, "House + Peak",
-to name; and the name template "Energy first" (`[Energy] [Genre]`). All of it is added to what the
-person made, none of it replaces it.
+What is brought (`src/harness/tutorial-sorted.ts`): the tags Genre/House, Genre/House/Deep,
+Genre/Techno, Energy/Peak and Vocal, on the songs that have them in every other scenario; one smart
+playlist, "House + Peak", to name; and the name template "Energy first" (`[Energy] [Genre]`). All of
+it is added to what the person made, none of it replaces it.
 
 | Step | Light up | Card | Moves on |
 |---|---|---|---|
 | icon | The mark beside the title on the page of Genre/House (`tag-icon`) | "Say you have tagged the rest by genre. Give House an icon." | press |
 | emoji | The first emoji (`tag-emoji`) | "Pick one. It stands for the tag in the sidebar and on every song." | `tagsWithIcon > 0` |
-| playlist | "House + Peak" in the sidebar (`smart-row`) | "Now a smart playlist that asks for two tags. Open it." | its page opens (`path` in `/smart/`) |
+| by | New group by, on the Smart playlists heading (`group-by-add`) | "A playlist for every genre? Let a folder make them." | press |
+| byTag | Genre, in the tag tree (`group-by-tag`) | "Pick this one. Each tag below it gets a playlist." | press |
+| byCreate | Create (`group-by-create`) | "Create it. Tags you add later get theirs too." | `groupByFolders > 0` |
+| byOpen | House, the first group in the new folder (`smart-group`) | "This tag has tags of its own, so it holds a playlist for each. Open it." | press |
+| playlist | "House + Peak" in the sidebar (`smart-row`) | "Your own playlists stay where they were. This one asks for two tags: open it." | its page opens (`path` is `/smart/` and an id) |
 | name | The playlist's name (`smart-name`) | "Its name is made from its tags. Press it." | press |
 | template | Energy first, in the choices (`name-template`) | "A template puts the words in your order. Pick this one." | `smartPlaylistsFromTemplate > 0` |
 
-**"Group by" waits** for the branch `fix/group-by-generated-playlists`, which has a "Group by" folder
-make its own playlist per subtag instead of taking in the person's. Its step goes between `emoji` and
-`playlist`: it lights New group by on Smart playlists, then the tag in the tree (Genre), and ends when
-a grouped folder exists (a new count in `LibraryFacts`). Step ids are names and nothing stores them,
-so nothing is renumbered. The nested tags it needs are already brought. Two things to know then:
+On `playlist` the whole section is in sight: the person's two playlists where they were, and under
+them By Genre with House opened (House, "No subtags", Deep) and Techno. So the card is kept off all of
+it (`TOUR_KEEP_CLEAR` on the section).
 
-- Mark only a tag with several subtags to group by: Energy is listed before Genre and has one.
-- `smart-row` marks every smart playlist named after several tags and the first is lit, so check
-  that the playlists the folder makes do not come before "House + Peak".
+- Only a tag with several tags right below it is marked to group by: Energy is listed before Genre
+  and has one.
+- House has Deep below it so that the folder has a group, with its "No subtags".
+- `smart-row` marks only playlists someone made. One the folder works out has a page of its own
+  (`/smart/computed/…`), which has no name to press, so opening it does not end `playlist`.
 
 What this needed besides the marks:
 
@@ -246,8 +250,8 @@ What this needed besides the marks:
 - The buttons on the Smart playlists heading stayed see-through while lit, + in Organise. The walk
   now fails on a lit control that cannot be seen.
 
-Later chapters start with House's 🔥 and "Peak House" (`tidied`). Left out: writing a template (five
-steps; **Name templates…** is under the choices).
+Later chapters start with House's 🔥, the folder By Genre and "Peak House" (`tidied`). Left out:
+writing a template (five steps; **Name templates…** is under the choices).
 
 ### 4c. Tag fast (built, added 2026-12-13)
 
@@ -445,7 +449,6 @@ to the middle once per step (`scrollIntoReach`).
 
 ### Left out
 
-- **"Group by" folders** (4b): their step waits for the branch that changes what they hold.
 - **One-of tags** (4c): the library has nested tags since Tidy the sidebar, but each song has one genre
   already, so making Genre one-of would change nothing to see.
 

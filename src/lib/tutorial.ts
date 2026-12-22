@@ -111,6 +111,8 @@ export interface LibraryFacts {
 	smartPlaylistsWithRules: ItemCount;
 	/** Smart playlists named after one of the library's name templates. */
 	smartPlaylistsFromTemplate: ItemCount;
+	/** Folders that hold a playlist per tag, wherever they are. */
+	groupByFolders: ItemCount;
 	finishedSyncRuns: RunCount;
 	/** Whether this device is in a Remote Library kept on a server or in a bucket. */
 	inRemoteLibrary: boolean;

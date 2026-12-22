@@ -27,6 +27,10 @@ export type SmartFoldNode = Extract<SmartNode, { children: SmartNode[] }>;
 /** Whether `node` is a folder or a group, not a playlist. */
 export const isSmartFold = (node: SmartNode): node is SmartFoldNode => "children" in node;
 
+/** Whether `node` is a folder that holds a playlist per tag, not a group in one. */
+export const isGroupByFolder = (node: SmartNode): boolean =>
+	node.type === "folder" && node.kind.kind === "grouped";
+
 export const computedRowKey = (key: ComputedKey): SmartListKey => `computed:${key}`;
 
 export function smartFoldKey(node: SmartFoldNode): SmartFoldKey {
