@@ -1,3 +1,4 @@
+import { Tag } from "lucide-react";
 import type { ReactNode } from "react";
 import type { TagIcon } from "#/lib/api.ts";
 import { isUnknownTag } from "#/lib/smart-rules.ts";
@@ -18,6 +19,43 @@ export function TagIconGlyph({ icon, className }: { icon: TagIcon; className?: s
 	return (
 		<span aria-hidden className={cn("shrink-0 leading-none", className)}>
 			{icon.emoji}
+		</span>
+	);
+}
+
+/**
+ * What stands for a tag in a row's icon slot: its emoji, or the glyph every tag without one shares.
+ * Both fill the same square, so the names beside them line up.
+ */
+export function TagMark({ name, className }: { name: string; className?: string }) {
+	const icon = useTagIcons().get(name.toLowerCase());
+	return icon === undefined ? (
+		<Tag aria-hidden className={cn("size-4 shrink-0", className)} />
+	) : (
+		<TagIconGlyph
+			icon={icon}
+			className={cn("flex size-4 items-center justify-center", className)}
+		/>
+	);
+}
+
+/**
+ * A tag's name in words, for beside its `TagMark`, which holds its emoji: as `section` is set to
+ * show tags, by its last level where that is set to the icon alone.
+ */
+export function TagWords({
+	name,
+	section,
+	label,
+	className,
+}: TagNameProps & { section: TagSection }) {
+	const chosen = useTagDisplays()[section];
+	if (isUnknownTag(name)) {
+		return <UnknownTag label={label} className={className} />;
+	}
+	return (
+		<span data-hint={tagHierarchy(name)} className={cn("min-w-0 truncate", className)}>
+			<Levels name={name} display={chosen === "path" ? "path" : "leaf"} label={label} />
 		</span>
 	);
 }
@@ -46,7 +84,7 @@ interface TagNameProps {
 	/** The tag's full path. */
 	name: string;
 	label?: ReactNode;
-	className?: string;
+	className?: string | undefined;
 }
 
 function TagLabel({
@@ -58,14 +96,7 @@ function TagLabel({
 	const icon = useTagIcons().get(name.toLowerCase());
 	const phone = usePhoneLayout();
 	if (isUnknownTag(name)) {
-		return (
-			<span
-				className={cn("min-w-0 truncate text-muted-foreground italic", className)}
-				data-hint="Not a tag on this device"
-			>
-				{label ?? "Unknown tag"}
-			</span>
-		);
+		return <UnknownTag label={label} className={className} />;
 	}
 	const hierarchy = tagHierarchy(name);
 	const display = displayIn(phone ? "phone" : "wide", chosen);
@@ -81,7 +112,6 @@ function TagLabel({
 			</span>
 		);
 	}
-	const parents = name.split(TAG_SEP).slice(0, -1);
 	return (
 		<span
 			data-hint={hierarchy}
@@ -89,16 +119,40 @@ function TagLabel({
 		>
 			{icon !== undefined && <TagIconGlyph icon={icon} />}
 			<span className="truncate">
-				{display === "path" &&
-					parents.map((level, i) => (
-						// Quieter than the last level in whatever colour the name is in, a lit chip too.
-						// biome-ignore lint/suspicious/noArrayIndexKey: levels of one path, in order
-						<span key={i} className="opacity-60">
-							{level} ›{" "}
-						</span>
-					))}
-				{label ?? tagLeaf(name)}
+				<Levels name={name} display={display} label={label} />
 			</span>
+		</span>
+	);
+}
+
+/** The words of a tag's name: its last level, after the ones above it when shown by its path. */
+function Levels({
+	name,
+	display,
+	label,
+}: Omit<TagNameProps, "className"> & { display: TagDisplay }) {
+	const parents = display === "path" ? name.split(TAG_SEP).slice(0, -1) : [];
+	return (
+		<>
+			{parents.map((level, i) => (
+				// Quieter than the last level in whatever colour the name is in, a lit chip too.
+				// biome-ignore lint/suspicious/noArrayIndexKey: levels of one path, in order
+				<span key={i} className="opacity-60">
+					{level} ›{" "}
+				</span>
+			))}
+			{label ?? tagLeaf(name)}
+		</>
+	);
+}
+
+function UnknownTag({ label, className }: Omit<TagNameProps, "name">) {
+	return (
+		<span
+			className={cn("min-w-0 truncate text-muted-foreground italic", className)}
+			data-hint="Not a tag on this device"
+		>
+			{label ?? "Unknown tag"}
 		</span>
 	);
 }

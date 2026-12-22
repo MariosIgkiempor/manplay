@@ -1,4 +1,4 @@
-import { Plus, Tag as TagMark } from "lucide-react";
+import { Plus, Tag } from "lucide-react";
 import { useMemo } from "react";
 import { ScopeMark } from "#/components/item-sharing.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
@@ -6,20 +6,18 @@ import type { MenuEntry } from "#/components/menu.tsx";
 import { EmptyState, Page } from "#/components/page.tsx";
 import { RoundButton } from "#/components/phone/phone-buttons.tsx";
 import { HiddenRow, PhoneListRow, PhoneListSection } from "#/components/phone/phone-list.tsx";
-import { TagIconGlyph } from "#/components/tag-icon.tsx";
+import { TagMark } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { askName } from "#/lib/phone-name.ts";
 import { buildTagTree, parseTagLeaf, type TagNode } from "#/lib/tag-tree.ts";
-import { useTagIcons } from "#/lib/use-library-tags.ts";
 import { useTagMenu } from "#/lib/use-tag-menu.tsx";
 
 /** A tag's icon on a tile, or the mark every tag shares. */
 export function TagTile({ name }: { name: string }) {
-	const icon = useTagIcons().get(name.toLowerCase());
 	return (
 		<span className="grid size-12 shrink-0 place-items-center rounded-md bg-foreground/[0.06] text-xl text-muted-foreground [&_svg]:size-5">
-			{icon ? <TagIconGlyph icon={icon} /> : <TagMark aria-hidden="true" />}
+			<TagMark name={name} />
 		</span>
 	);
 }
@@ -88,7 +86,7 @@ export function PhoneTags() {
 						<div ref={list}>
 							{tree.length === 0 ? (
 								<EmptyState
-									icon={<TagMark />}
+									icon={<Tag />}
 									title="No tags yet"
 									action={<Button onClick={() => menu.nameNew()}>New tag</Button>}
 								/>

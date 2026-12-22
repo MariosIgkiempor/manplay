@@ -3,7 +3,7 @@ import { Plus, Tag as TagIcon, Trash2 } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useState } from "react";
 import { Caps, KeyRecorder } from "#/components/key-recorder.tsx";
 import { Group } from "#/components/screen.tsx";
-import { TagName } from "#/components/tag-icon.tsx";
+import { TagMark, TagWords } from "#/components/tag-icon.tsx";
 import { noTagsText, TagTree } from "#/components/tag-tree.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
@@ -214,8 +214,8 @@ function TagKeyRow({ tag, chord }: { tag: Tag; chord: Chord }) {
 	return (
 		<div className={cn(PAGE_SIDES, "flex min-h-9 items-center gap-4 py-2")}>
 			<span className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-				<TagIcon className="size-4 shrink-0 text-muted-foreground" />
-				<TagName name={tag.name} section="tagKeys" />
+				<TagMark name={tag.name} className="text-muted-foreground" />
+				<TagWords name={tag.name} section="tagKeys" />
 			</span>
 			<TagKeyCard
 				open={open}

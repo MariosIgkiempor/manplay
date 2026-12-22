@@ -19,7 +19,7 @@ import { Cover } from "#/components/page-header.tsx";
 import { FormSheet } from "#/components/phone/bottom-sheet.tsx";
 import { RoundButton } from "#/components/phone/phone-buttons.tsx";
 import { PhoneListRow, PhoneListSection } from "#/components/phone/phone-list.tsx";
-import { smartFoldIcon } from "#/components/sidebar-smart-folder.tsx";
+import { SmartFoldName, smartFoldIcon } from "#/components/sidebar-smart-folder.tsx";
 import { SmartName } from "#/components/smart-naming.tsx";
 import { useLeavePage } from "#/context/phone-nav.ts";
 import type { SmartFolderNode, SmartListing, SmartNode, SmartRules } from "#/lib/api.ts";
@@ -221,12 +221,12 @@ function SmartFoldRow({ node, entries }: { node: SmartFoldNode; entries: readonl
 		<PhoneListRow
 			link={{ to: "/smart/folder/$", params: { _splat: smartFoldKey(node) } }}
 			art={
-				<span className="grid size-12 shrink-0 place-items-center rounded-md bg-foreground/[0.06] text-muted-foreground [&_svg]:size-5">
+				<span className="grid size-12 shrink-0 place-items-center rounded-md bg-foreground/[0.06] text-muted-foreground text-xl [&_svg]:size-5">
 					{smartFoldIcon(node)}
 				</span>
 			}
 			name={node.name}
-			display={node.type === "group" ? <SmartName parts={node.nameParts} icons /> : undefined}
+			display={<SmartFoldName node={node} />}
 			facts={node.children.map(labelOf).join(", ") || "Empty"}
 			count={undefined}
 			entries={entries}

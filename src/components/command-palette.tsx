@@ -25,7 +25,6 @@ import {
 	Search,
 	Settings,
 	Sparkles,
-	Tag,
 	Usb,
 	Users,
 } from "lucide-react";
@@ -33,7 +32,7 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { BrandGlyph } from "#/components/brand-icon.tsx";
 import { Song } from "#/components/song.tsx";
-import { TagName } from "#/components/tag-icon.tsx";
+import { TagMark, TagWords } from "#/components/tag-icon.tsx";
 import { useOpenTutorial } from "#/components/tutorial-entries.tsx";
 import { ModalKeys } from "#/components/ui/popup.tsx";
 import { useDetail } from "#/context/detail-context.ts";
@@ -209,7 +208,10 @@ function usePaletteGroups(query: string): Group[] {
 				label: t.name,
 				detail: `Tag, ${t.trackCount} ${t.trackCount === 1 ? "song" : "songs"}`,
 				value: {
-					...go(() => void navigate({ to: "/tags/$", params: { _splat: t.name } }), <Tag />),
+					...go(
+						() => void navigate({ to: "/tags/$", params: { _splat: t.name } }),
+						<TagMark name={t.name} />,
+					),
 					tag: t.name,
 				},
 			})),
@@ -419,7 +421,7 @@ export function CommandPalette() {
 													<ResultIcon target={item.value} />
 													<span className="min-w-0 flex-1">
 														{item.value.kind === "go" && item.value.tag !== undefined ? (
-															<TagName name={item.value.tag} section="search" className="flex" />
+															<TagWords name={item.value.tag} section="search" className="block" />
 														) : (
 															<span className="block truncate">{item.label}</span>
 														)}

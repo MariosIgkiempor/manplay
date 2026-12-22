@@ -20,8 +20,7 @@ import {
 	usePerformedList,
 	useRowMatch,
 } from "#/components/sidebar-row.ts";
-import { TagIconGlyph } from "#/components/tag-icon.tsx";
-import type { TagIcon as TagIconValue } from "#/lib/api.ts";
+import { TagMark } from "#/components/tag-icon.tsx";
 import { DROP_HOLD } from "#/lib/drag-drop.ts";
 import { LIST_GROUP, LIST_WHOLE, LIST_WHOLE_ATTRIBUTE } from "#/lib/list-motion.ts";
 import { tagOfKey } from "#/lib/perform-browse.ts";
@@ -36,7 +35,6 @@ import { tagHierarchy } from "#/lib/tag-display.ts";
 import { buildTagTree, parseTagLeaf, type TagNode } from "#/lib/tag-tree.ts";
 import { yourTagId } from "#/lib/tutorial-script.ts";
 import { useNewItemScope } from "#/lib/use-item-sharing.tsx";
-import { useTagIcons } from "#/lib/use-library-tags.ts";
 import { unfoldOnRest } from "#/lib/use-ordered-list.ts";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
 import { tagKey, useTagDrops } from "#/lib/use-tag-drops.ts";
@@ -62,24 +60,6 @@ function saveOpen(open: ReadonlySet<string>) {
 	}
 }
 
-/** A tag row's glyph and name, or only its own icon when it has one (the name is the hint). */
-function SidebarTagLabel({ icon, label }: { icon: TagIconValue | undefined; label: string }) {
-	if (icon === undefined) {
-		return (
-			<>
-				<Tag className="size-4 shrink-0" />
-				<span className="truncate">{label}</span>
-			</>
-		);
-	}
-	return (
-		<span role="img" aria-label={label} className="flex h-5 min-w-4 items-center text-base">
-			<TagIconGlyph icon={icon} className="[&.lucide]:size-4" />
-			<span className="ml-2 hidden truncate pointer-coarse:inline text-sm">{label}</span>
-		</span>
-	);
-}
-
 /** Why the last thing dropped on a tag did not work: the first of `errors` there is. */
 function DropError({ errors, shown }: { errors: readonly unknown[]; shown: boolean }) {
 	const error = errors.find((e) => e != null);
@@ -97,7 +77,6 @@ export function SidebarTagTree() {
 	const [renaming, setRenaming] = useState<string | null>(null);
 	const menu = useTagMenu({ onRename: (n) => setRenaming(n.name.toLowerCase()), paints: true });
 	const { tags } = menu;
-	const icons = useTagIcons();
 	const hiddenTags = useMemo(() => (tags.data ?? []).filter((t) => t.hidden), [tags.data]);
 	const tree = useMemo(() => buildTagTree((tags.data ?? []).filter((t) => !t.hidden)), [tags.data]);
 	const yours = yourTagId(tags.data ?? []);
@@ -194,7 +173,7 @@ export function SidebarTagTree() {
 									className="flex min-w-0 flex-1 items-center gap-2 py-0.5"
 									style={{ paddingLeft: `${pad}px` }}
 								>
-									<Tag className="size-4 shrink-0 text-muted-foreground" />
+									<TagMark name={n.name} className="text-muted-foreground" />
 									<InlineInput
 										initial={n.label}
 										label={`Rename ${n.name}`}
@@ -215,7 +194,8 @@ export function SidebarTagTree() {
 									style={{ paddingLeft: `${pad}px` }}
 									draggable={false}
 								>
-									<SidebarTagLabel icon={icons.get(key)} label={n.label} />
+									<TagMark name={n.name} />
+									<span className="truncate">{n.label}</span>
 									<ScopeMark scope={n.scope} held={n.held} />
 									{/* On hover the count gives way to + (new subtag), so every row's count lines up. */}
 									<RowCount n={n.trackCount} className={UNDER_HOVER_END} />

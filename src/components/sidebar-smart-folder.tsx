@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Popover } from "@ui-sdk/react/popover";
 import { Folder, Layers, Tag } from "lucide-react";
+import * as React from "react";
 import { type ReactNode, useState } from "react";
 import { GroupByForm } from "#/components/group-by-form.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
@@ -15,7 +16,7 @@ import {
 	rowClass,
 	usePerformedList,
 } from "#/components/sidebar-row.ts";
-import { SmartName } from "#/components/smart-naming.tsx";
+import { TagMark, TagWords } from "#/components/tag-icon.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
 import type { SmartFolderNode } from "#/lib/api.ts";
 import { setSmartFoldOpen, useOpenSmartFolds } from "#/lib/open-smart-folds.ts";
@@ -29,12 +30,33 @@ import {
 import type { useSmartDrops } from "#/lib/use-smart-drops.ts";
 import { cn } from "#/lib/utils.ts";
 
-/** The mark of a folder someone made, of one that groups by tags, and of a group in one. */
+/**
+ * The mark of a folder someone made, of one that groups by tags, and of a group in one, which is
+ * its tag's.
+ */
 export function smartFoldIcon(node: SmartFoldNode): ReactNode {
 	if (node.type === "group") {
-		return <Tag />;
+		const part = node.nameParts.find((p) => "tag" in p);
+		return part === undefined ? <Tag /> : <TagMark name={part.tag} />;
 	}
 	return node.kind.kind === "grouped" ? <Layers /> : <Folder />;
+}
+
+/** The name beside `smartFoldIcon`: a group's in words, as the mark holds its tag's emoji. */
+export function SmartFoldName({ node }: { node: SmartFoldNode }) {
+	if (node.type === "folder") {
+		return node.name;
+	}
+	return node.nameParts.map((part, i) => (
+		// biome-ignore lint/suspicious/noArrayIndexKey: the name is rebuilt whole
+		<React.Fragment key={i}>
+			{"tag" in part ? (
+				<TagWords name={part.tag} section="smartNames" label={part.label} />
+			) : (
+				part.text
+			)}
+		</React.Fragment>
+	));
 }
 
 type SmartDrops = ReturnType<typeof useSmartDrops>;
@@ -75,9 +97,8 @@ function FoldRow({
 	const inner = (
 		<>
 			<span className="shrink-0 [&_svg]:size-4 [&_svg]:opacity-70">{smartFoldIcon(node)}</span>
-			{/* `h-5`: a tag's icon would make the row taller than its neighbours. */}
-			<span className="h-5 min-w-0 truncate">
-				{node.type === "group" ? <SmartName parts={node.nameParts} icons /> : node.name}
+			<span className="min-w-0 truncate">
+				<SmartFoldName node={node} />
 			</span>
 		</>
 	);
