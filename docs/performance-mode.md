@@ -77,6 +77,34 @@ the knob or Enter opens or closes it in place; Right opens a closed one and goes
 open one; Left closes it. The highlight walks past what a closed one holds. As a press there opens the
 folder, LOAD, 1 and 2 load the marked song of a folder with the highlight still on the folder.
 
+### The view
+
+**View**, in the header, changes how the page looks on this computer (`src/lib/perform-view.ts`,
+kept in `localStorage` under `manplay.perform.view`). Each setting is read on its own, so a value
+another build kept (a setting it lacked, a choice it did not have) falls back to the default for
+that setting alone. None of it reaches the engine.
+
+- **Controls**: all of them; a slim row of Cue, Play, Sync, Key lock and the hot cue pads, with
+  the mixer cut to its levels and the crossfader; or none, for a set played from the controller
+  alone. Without the tempo slider the change of speed is a figure in the deck's header.
+- **Decks show**: a scrolling waveform in each deck; both waveforms across the page, deck 1 over
+  deck 2, their playheads in line; or turntables.
+- **Waveform**: its colour (the theme's, blue or a spectrum on a dark ground, or one colour), its
+  shape, where the playhead stands, the beat grid and the zoom (`DetailLook` in
+  `waveform-draw.ts`). The grid is drawn in a light ink over a dark ground.
+- **Songs**: the rows' height, the columns added to the list's own (`COLUMNS` in `browser.tsx`),
+  and the songs that suit the one the room hears, marked or with the rest dimmed. A song suits in
+  key when it is a neighbour on the Camelot wheel, and in tempo when it is within 6%, at half or
+  double too (`matchOf`); the song the room hears is `heardSong` in `perform.ts`.
+
+A turntable (`turntable.tsx`, its arithmetic in `src/lib/turntable.ts`) turns its record as far as
+the song has moved, at 33⅓ rpm, so it follows the tempo, a scratch and a seek. The platter has a
+motor's weight: it takes a moment to get to speed and to run down, and what it loses starting it
+gains stopping, so a stopped record is where its song is and each hot cue's sticker is at the top
+when the song is at that cue. A load lifts the old record off and drops the new one on with the
+tonearm out of the way; the arm then crosses the record as the song plays. Under Reduce Motion the
+record is only ever where the song is.
+
 ## The MIDI numbers
 
 From Mixxx's mappings (`res/controllers/Pioneer-DDJ-400.midi.xml`,

@@ -19,18 +19,21 @@ import { ResizeHandle } from "#/components/resize-handle.tsx";
 import { SidebarActivity } from "#/components/sidebar-deleted.tsx";
 import { SidebarGear } from "#/components/sidebar-gear.tsx";
 import { SidebarHighlight } from "#/components/sidebar-highlight.tsx";
-import { RowCount, Section } from "#/components/sidebar-parts.tsx";
+import { Section } from "#/components/sidebar-parts.tsx";
 import { SidebarPlaylists } from "#/components/sidebar-playlists.tsx";
 import {
+	CURRENT_ROW,
 	currentRow,
 	GROUP_HEADING_ATTRIBUTE,
 	pageRow,
 	rowActive,
+	useRowMatch,
 } from "#/components/sidebar-row.ts";
 import { SidebarSmartPlaylists } from "#/components/sidebar-smart-playlists.tsx";
 import { BackupsGroup, ImportGroup, RemoteRow } from "#/components/sidebar-sync.tsx";
 import { SidebarTagTree } from "#/components/sidebar-tag-tree.tsx";
 import { useTutorialShown } from "#/components/tutorial-entries.tsx";
+import { pillFrame, pillSide } from "#/components/ui/choice-pill.tsx";
 import {
 	DRAG_SCROLL,
 	DROP_HOLD,
@@ -41,7 +44,7 @@ import {
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { reducedMotion, tripMotion } from "#/lib/motion.ts";
 import { SIDEBAR_TOGGLE_SLOT } from "#/lib/page-layout.ts";
-import { useDevice, useTracks } from "#/lib/queries.ts";
+import { useDevice } from "#/lib/queries.ts";
 import { type OrderList, SIDEBAR_GROUPS, type SidebarGroup } from "#/lib/sidebar-order.ts";
 import { useUpdateCheck } from "#/lib/updater.ts";
 import { useOrderedList } from "#/lib/use-ordered-list.ts";
@@ -129,7 +132,7 @@ type NavPage =
 	| "/settings"
 	| "/getting-started";
 
-// The right padding matches a list row's trailing slot, so counts line up.
+// The right padding matches a list row's trailing slot.
 const linkClass =
 	"relative flex items-center gap-2 truncate rounded-md py-1 pr-2 pl-5 text-sm text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground";
 const iconLinkClass =
@@ -137,19 +140,8 @@ const iconLinkClass =
 const activeProps = { className: rowActive } as const;
 const ACTIVE_OPTIONS = { exact: true, includeSearch: false } as const;
 
-/** A page as a row: its icon, its name and how many it holds. */
-function NavLink({
-	to,
-	label,
-	icon,
-	count,
-}: {
-	to: NavPage;
-	label: string;
-	icon: ReactNode;
-	/** How many it holds, at the end of the row like every sidebar count. */
-	count?: number | undefined;
-}) {
+/** A page as a row: its icon and its name. */
+function NavLink({ to, label, icon }: { to: NavPage; label: string; icon: ReactNode }) {
 	return (
 		<Link
 			to={to}
@@ -160,7 +152,54 @@ function NavLink({
 		>
 			<span className="[&_svg]:size-4">{icon}</span>
 			{label}
-			{count !== undefined && count > 0 && <RowCount n={count} />}
+		</Link>
+	);
+}
+
+/**
+ * What the sidebar's lists are for: the Library, where each opens its page, or Perform, where each
+ * is what the decks load from. Perform is lit on its page, the Library on every other.
+ */
+function ModeSwitch() {
+	const performing = !!useRowMatch()({ to: "/perform" });
+	const browsing = !!useRowMatch()({ to: "/" });
+	return (
+		<nav aria-label="Mode" className={cn(pillFrame(), "flex w-full")}>
+			<ModeSide to="/" label="Library" icon={<Library />} lit={!performing} page={browsing} />
+			<ModeSide
+				to="/perform"
+				label="Perform"
+				icon={<AudioLines />}
+				lit={performing}
+				page={performing}
+			/>
+		</nav>
+	);
+}
+
+/** One side of `ModeSwitch`; `page` says the page it leads to is the open one. */
+function ModeSide({
+	to,
+	label,
+	icon,
+	lit,
+	page,
+}: {
+	to: "/" | "/perform";
+	label: string;
+	icon: ReactNode;
+	lit: boolean;
+	page: boolean;
+}) {
+	return (
+		<Link
+			to={to}
+			{...pageRow(label)}
+			aria-current={lit ? "true" : undefined}
+			className={cn(pillSide(lit), "flex-1 justify-center", page && CURRENT_ROW)}
+		>
+			{icon}
+			{label}
 		</Link>
 	);
 }
@@ -261,21 +300,17 @@ function Rail() {
 }
 
 /**
- * Open, the sidebar is the Library and Perform, always in reach, over one list in three sections
+ * Open, the sidebar is its mode (the Library or Perform), always in reach, over one list in three sections
  * that fold: what looks after the library, what songs come in from and go out to, and how they are
  * sorted.
  */
 function Sections() {
-	const songCount = useTracks().data?.length;
 	const moveRows = useListMotion();
 	// Perform's highlight walks the lists in Organise, so they show while it is there.
 	const browsing = useBrowsingLists();
 	return (
 		<>
-			<nav className="space-y-0.5">
-				<NavLink to="/" label="Library" icon={<Library />} count={songCount} />
-				<NavLink to="/perform" label="Perform" icon={<AudioLines />} />
-			</nav>
+			<ModeSwitch />
 			<div
 				ref={moveRows}
 				data-sidebar-scroll

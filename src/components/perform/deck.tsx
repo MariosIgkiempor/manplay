@@ -18,7 +18,8 @@ import {
 	useState,
 } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
-import { DeckKey, Fader, KeyGroup, Zone } from "#/components/perform/controls.tsx";
+import { DeckKey, Fader, KeyGroup } from "#/components/perform/controls.tsx";
+import { DeckTurntable } from "#/components/perform/turntable.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { WaveformDetail, WaveformSeek } from "#/components/waveform.tsx";
 import { CENTRE, type Control, type DeckId, type LoopRegion, PADS, type Pad } from "#/lib/api.ts";
@@ -38,6 +39,7 @@ import {
 	tempoPercent,
 } from "#/lib/perform.ts";
 import { sameItems, useDeckSample, usePerformValue } from "#/lib/perform-feed.ts";
+import { detailLook, type PerformView, zoomSeconds } from "#/lib/perform-view.ts";
 import { cuesKey, useTrackCues, useTracks } from "#/lib/queries.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { useTrackAnalysis } from "#/lib/use-track-analysis.ts";
@@ -137,24 +139,8 @@ function useWide(ref: RefObject<HTMLElement | null>, wide: Pixels): boolean {
 	return isWide;
 }
 
-/**
- * One deck: the song on it, its key and tempo, the scrolling waveform round the playhead and the
- * whole song under it, then the transport, loops and the eight hot cue pads, and the tempo slider
- * on its outer edge. The song and its waveform are read first, so they are the largest; the
- * controls are grouped and named in small captions under them.
- */
-export function Deck({
-	deck,
-	error,
-	send,
-	sectionRef,
-}: {
-	deck: DeckId;
-	/** Why the last song did not load, until the next one is asked for. */
-	error: string | null;
-	send: (control: Control) => void;
-	sectionRef: RefObject<HTMLElement | null>;
-}) {
+/** A deck's song as its parts draw it: its state, its cues, and where it is this instant. */
+function useDeckSong(deck: DeckId) {
 	const state = useDeckState(deck);
 	const libraryCues = useLibraryCues(state.trackId);
 	const sample = useDeckSample(deckIndex(deck));
@@ -162,36 +148,92 @@ export function Deck({
 		const now = sample();
 		return now ? deckTimeAt(now, performance.now()) : 0;
 	};
-	const cues = deckCues(state, libraryCues);
+	return { state, cues: deckCues(state, libraryCues), playhead };
+}
+
+/**
+ * One deck: the song on it, its key and tempo, its picture (the scrolling waveform round the
+ * playhead, or a turntable) and the whole song under it, then as many of its controls as the
+ * view asks for: all of them with the tempo slider on its outer edge, one row of the ones looked
+ * at most, or none, for a deck played from the controller alone.
+ */
+export function Deck({
+	deck,
+	error,
+	send,
+	sectionRef,
+	view,
+}: {
+	deck: DeckId;
+	view: PerformView;
+	/** Why the last song did not load, until the next one is asked for. */
+	error: string | null;
+	send: (control: Control) => void;
+	sectionRef: RefObject<HTMLElement | null>;
+}) {
+	const { state, cues, playhead } = useDeckSong(deck);
 	const parts = { deck, state, send };
 	const wide = useWide(sectionRef, WIDE_DECK);
+	const full = view.controls === "full";
 	return (
 		<section
 			ref={sectionRef}
 			aria-label={`Deck ${deckNumber(deck)}`}
 			className={cn(
-				"flex h-full min-w-0 py-3 [@media(max-height:700px)]:py-2",
+				"flex h-full min-w-0 py-2",
 				wide ? "gap-2.5 px-3" : "gap-2 px-2",
 				deck === "two" && "flex-row-reverse",
 			)}
 		>
-			<TempoSlider {...parts} wide={wide} />
-			<div className="flex min-w-0 flex-1 flex-col gap-2.5 [@media(max-height:700px)]:gap-1.5">
-				<DeckHeader deck={deck} state={state} wide={wide} />
-				<DeckWaveforms {...parts} playhead={playhead} cues={cues} error={error} />
+			{full && <TempoSlider {...parts} wide={wide} />}
+			<div className={cn("flex min-w-0 flex-1 flex-col gap-1.5")}>
+				<DeckHeader deck={deck} state={state} wide={wide}>
+					{/* Without the tempo slider, the change of speed it showed is a figure here. */}
+					{!full && <Pitch state={state} captioned={wide} />}
+				</DeckHeader>
+				<DeckPicture {...parts} playhead={playhead} cues={cues} error={error} view={view} />
 				<DeckClock position={playhead} length={state.length} running={state.playing} />
-				<DeckControls {...parts} wide={wide} />
-				<Zone label="Hot cues">
-					<HotCuePads
-						deck={deck}
-						hotCues={state.hotCues}
-						cues={cues}
-						disabled={!state.loaded}
-						send={send}
-					/>
-				</Zone>
+				<DeckKeys {...parts} amount={view.controls} wide={wide} cues={cues} />
 			</div>
 		</section>
+	);
+}
+
+/** The deck's keys and pads, as many as `amount` says. */
+function DeckKeys({
+	amount,
+	wide,
+	cues,
+	...parts
+}: DeckParts & { amount: PerformView["controls"]; wide: boolean; cues: readonly Cue[] }) {
+	if (amount === "none") {
+		return null;
+	}
+	const { deck, state, send } = parts;
+	const pads = (className: string) => (
+		<HotCuePads
+			deck={deck}
+			hotCues={state.hotCues}
+			cues={cues}
+			disabled={!state.loaded}
+			send={send}
+			className={className}
+		/>
+	);
+	if (amount === "slim") {
+		return (
+			<div className="flex items-center gap-1.5">
+				<TransportKeys {...parts} />
+				<SyncKeys {...parts} wide={false} />
+				<div className="min-w-0 flex-1">{pads("gap-1")}</div>
+			</div>
+		);
+	}
+	return (
+		<>
+			<DeckControls {...parts} wide={wide} />
+			{pads("gap-1.5")}
+		</>
 	);
 }
 
@@ -233,7 +275,18 @@ function TempoSlider({ deck, state, send, wide }: DeckParts & { wide: boolean })
  * number is lit while the room hears the deck, tinted while it plays unheard, and carries
  * headphones while it is cued in them.
  */
-function DeckHeader({ deck, state, wide }: { deck: DeckId; state: DeckState; wide: boolean }) {
+function DeckHeader({
+	deck,
+	state,
+	wide,
+	children,
+}: {
+	deck: DeckId;
+	state: DeckState;
+	wide: boolean;
+	/** More figures, after the key and the tempo. */
+	children?: ReactNode;
+}) {
 	const track = useTracks().data?.find((candidate) => candidate.id === state.trackId) ?? null;
 	const key = track?.key ? (
 		<KeyChip musicalKey={track.key} />
@@ -268,16 +321,33 @@ function DeckHeader({ deck, state, wide }: { deck: DeckId; state: DeckState; wid
 				<>
 					<Figure caption="Key">{key}</Figure>
 					<Figure caption="BPM">{bpm}</Figure>
+					{children}
 				</>
 			) : (
 				// A narrow deck stacks them, uncaptioned: the key's chip and the tempo read as they are.
 				<div className="flex shrink-0 flex-col items-end gap-1">
 					{key}
 					{bpm}
+					{children}
 				</div>
 			)}
 		</header>
 	);
+}
+
+/** The change of speed the tempo slider makes, lit while the deck is synced. */
+function Pitch({ state, captioned }: { state: DeckState; captioned: boolean }) {
+	const figure = (
+		<span
+			className={cn(
+				"font-mono text-sm tabular-nums leading-none",
+				state.sync ? "text-primary" : "text-muted-foreground",
+			)}
+		>
+			{state.speed}
+		</span>
+	);
+	return captioned ? <Figure caption="Pitch">{figure}</Figure> : figure;
 }
 
 /** A deck's figure (its key, its tempo) with its name in small capitals under it. */
@@ -322,36 +392,75 @@ function DeckBadge({ deck, playing }: { deck: DeckId; playing: boolean }) {
 }
 
 /**
- * The scrolling waveform round the playhead, and the whole song under it, pressed to seek. Why
- * the last song did not load is laid over its top, so the deck does not move when it appears.
+ * How tall a deck's picture is at least, by what it is and how much room the controls leave it.
+ * With every control shown it takes the height the mixer beside it leaves, so the decks' rows
+ * line up with the mixer's foot.
  */
-function DeckWaveforms({
+const PICTURE_HEIGHT: Record<"beside" | "turntable", Record<PerformView["controls"], string>> = {
+	beside: {
+		full: "min-h-16",
+		slim: "min-h-32",
+		none: "min-h-44",
+	},
+	turntable: { full: "min-h-44", slim: "min-h-56", none: "min-h-56" },
+};
+
+/**
+ * The deck's picture of its song (the scrolling waveform round the playhead, or a turntable) and
+ * the whole song under it, pressed to seek. With the waveforms stacked across the page, only the
+ * whole song is here. Why the last song did not load is laid over its top, so the deck does not
+ * move when it appears.
+ */
+function DeckPicture({
 	deck,
 	state,
 	send,
 	playhead,
 	cues,
 	error,
-}: DeckParts & { playhead: () => number; cues: readonly Cue[]; error: string | null }) {
+	view,
+}: DeckParts & {
+	playhead: () => number;
+	cues: readonly Cue[];
+	error: string | null;
+	view: PerformView;
+}) {
 	const analysis = useTrackAnalysis(state.trackId).data ?? null;
 	const shown = analysis !== null && state.loaded;
+	const stacked = view.layout === "stacked";
 	return (
-		// The scrolling view takes the height the mixer beside it leaves, so the decks' rows line up
-		// with its foot.
-		<div className="relative flex min-h-0 flex-1 flex-col divide-y divide-hairline overflow-hidden rounded-lg border border-hairline bg-background/60">
-			<div className="relative min-h-16 flex-1 [@media(max-height:700px)]:min-h-10">
-				{shown && (
-					<WaveformDetail
-						analysis={analysis}
-						position={playhead}
-						running={state.playing}
-						cues={cues}
-						loop={state.loop}
-						className="absolute inset-0 h-full"
-					/>
-				)}
-			</div>
-			<div className="h-7 shrink-0 [@media(max-height:700px)]:h-5">
+		<div
+			className={cn(
+				"relative flex flex-1 flex-col divide-y divide-hairline overflow-hidden rounded-lg border border-hairline bg-background/60",
+				stacked ? "min-h-12" : "min-h-0",
+			)}
+		>
+			{view.layout !== "stacked" && (
+				<div className={cn("relative flex-1", PICTURE_HEIGHT[view.layout][view.controls])}>
+					{view.layout === "turntable" && (
+						<DeckTurntable
+							trackId={state.loaded ? state.trackId : null}
+							playing={state.playing}
+							position={playhead}
+							length={state.length}
+							cues={cues}
+						/>
+					)}
+					{view.layout === "beside" && shown && (
+						<WaveformDetail
+							analysis={analysis}
+							position={playhead}
+							running={state.playing}
+							cues={cues}
+							loop={state.loop}
+							look={detailLook(view)}
+							window={zoomSeconds(view)}
+							className="absolute inset-0 h-full"
+						/>
+					)}
+				</div>
+			)}
+			<div className={cn(stacked ? "min-h-12 flex-1" : "h-6 shrink-0")}>
 				{shown && (
 					<WaveformSeek
 						analysis={analysis}
@@ -362,7 +471,7 @@ function DeckWaveforms({
 						cues={cues}
 						loop={state.loop}
 						onSeek={(seconds) => send({ kind: "seek", deck, position: seconds })}
-						className="h-7 [@media(max-height:700px)]:h-5"
+						className={stacked ? "h-full" : "h-6"}
 					/>
 				)}
 			</div>
@@ -384,13 +493,9 @@ function DeckWaveforms({
  * the beat loops. A narrow deck takes the beat jump down beside the beat loops.
  */
 function DeckControls({ wide, ...parts }: DeckParts & { wide: boolean }) {
-	const jump = (
-		<Zone label={`Jump ±${BEAT_JUMP}`} className="items-end">
-			<BeatJumpKeys {...parts} />
-		</Zone>
-	);
+	const jump = <BeatJumpKeys {...parts} />;
 	return (
-		<div className="flex flex-col gap-2.5 [@media(max-height:700px)]:gap-1.5">
+		<div className="flex flex-col gap-1.5">
 			<div className="flex items-end justify-between gap-1.5">
 				<div className="flex gap-1.5">
 					<TransportKeys {...parts} />
@@ -399,9 +504,7 @@ function DeckControls({ wide, ...parts }: DeckParts & { wide: boolean }) {
 				{wide && jump}
 			</div>
 			<div className="flex items-end justify-between gap-1.5">
-				<Zone label="Loop">
-					<LoopKeys {...parts} wide={wide} />
-				</Zone>
+				<LoopKeys {...parts} wide={wide} />
 				{wide && <BeatLoops {...parts} wide={wide} />}
 			</div>
 			{!wide && (
@@ -410,6 +513,39 @@ function DeckControls({ wide, ...parts }: DeckParts & { wide: boolean }) {
 					{jump}
 				</div>
 			)}
+		</div>
+	);
+}
+
+/**
+ * One deck's scrolling waveform on its own, for the waveforms stacked across the top of the
+ * page: the deck's number at its start, the picture filling the rest.
+ */
+export function StackedWave({ deck, view }: { deck: DeckId; view: PerformView }) {
+	const { state, cues, playhead } = useDeckSong(deck);
+	const analysis = useTrackAnalysis(state.trackId).data ?? null;
+	return (
+		<div className="flex min-h-0 flex-1 items-stretch">
+			<span
+				aria-hidden="true"
+				className="grid w-7 shrink-0 place-items-center font-bold font-mono text-muted-foreground text-xs"
+			>
+				{deckNumber(deck)}
+			</span>
+			<div className="relative min-w-0 flex-1">
+				{analysis !== null && state.loaded && (
+					<WaveformDetail
+						analysis={analysis}
+						position={playhead}
+						running={state.playing}
+						cues={cues}
+						loop={state.loop}
+						look={detailLook(view)}
+						window={zoomSeconds(view)}
+						className="absolute inset-0 h-full"
+					/>
+				)}
+			</div>
 		</div>
 	);
 }
@@ -573,22 +709,20 @@ function LoopKeys({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 function BeatLoops({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 	const number = deckNumber(deck);
 	return (
-		<Zone label="Beat loop" className="items-end">
-			<KeyGroup>
-				{BEAT_LOOPS.map((beats) => (
-					<DeckKey
-						key={beats}
-						label={`Loop ${beatsLabel(beats)} beats, deck ${number}`}
-						on={state.loopBeats === beats}
-						disabled={!state.loaded || state.bpm === null}
-						onPress={() => send({ kind: "beatLoop", deck, beats })}
-						className={cn("px-0.5 font-mono", wide ? "min-w-5.5" : "min-w-5")}
-					>
-						{beatsLabel(beats)}
-					</DeckKey>
-				))}
-			</KeyGroup>
-		</Zone>
+		<KeyGroup>
+			{BEAT_LOOPS.map((beats) => (
+				<DeckKey
+					key={beats}
+					label={`Loop ${beatsLabel(beats)} beats, deck ${number}`}
+					on={state.loopBeats === beats}
+					disabled={!state.loaded || state.bpm === null}
+					onPress={() => send({ kind: "beatLoop", deck, beats })}
+					className={cn("px-0.5 font-mono", wide ? "min-w-5.5" : "min-w-5")}
+				>
+					{beatsLabel(beats)}
+				</DeckKey>
+			))}
+		</KeyGroup>
 	);
 }
 
@@ -651,15 +785,18 @@ function HotCuePads({
 	cues,
 	disabled,
 	send,
+	className,
 }: {
 	deck: DeckId;
 	hotCues: readonly (number | null)[];
 	cues: readonly Cue[];
 	disabled: boolean;
 	send: (control: Control) => void;
+	/** How far apart the pads are. */
+	className: string;
 }) {
 	return (
-		<div className="grid grid-cols-8 gap-1.5">
+		<div className={cn("grid grid-cols-8", className)}>
 			{PADS.map((pad) => (
 				<HotCuePad
 					key={pad}
@@ -736,7 +873,7 @@ function HotCuePad({
 				}}
 				className={cn(
 					PAD,
-					"lights-up w-full justify-center px-2 font-semibold text-xs [@media(max-height:700px)]:h-7",
+					"lights-up w-full h-7 justify-center px-2 font-semibold text-xs",
 					"outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40",
 					!set && PAD_EMPTY,
 				)}

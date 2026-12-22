@@ -33,7 +33,10 @@ export function Disc({
 		>
 			{cover !== null && (
 				<>
-					<AlbumArt trackId={cover} className="absolute inset-[20%] rounded-full" />
+					<AlbumArt
+						trackId={cover}
+						className="absolute inset-[var(--disc-cover,20%)] rounded-full"
+					/>
 					<span className="absolute inset-[48.5%] rounded-full bg-well" />
 				</>
 			)}

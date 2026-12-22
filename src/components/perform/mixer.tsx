@@ -31,17 +31,14 @@ const CHANNEL_NAMES: Record<EffectChannel, string> = { one: "Ch 1", two: "Ch 2",
 export function Mixer({ send }: { send: (control: Control) => void }) {
 	const crossfader = usePerformValue((s) => s.crossfader, CENTRE);
 	return (
-		<section
-			aria-label="Mixer"
-			className="flex w-52 shrink-0 flex-col gap-2 p-3 [@media(max-height:700px)]:gap-1.5 [@media(max-height:700px)]:py-2"
-		>
+		<section aria-label="Mixer" className="flex w-52 shrink-0 flex-col gap-1.5 px-3 py-2">
 			<div className="flex flex-1 justify-between">
 				<Channel deck="one" send={send} />
 				{/*
 				 * Level with the channels' meters, which start under their headphone keys, and named
 				 * on the line that numbers the channels under their faders.
 				 */}
-				<div className="flex flex-col items-center gap-1.5 pt-8.5 [@media(max-height:700px)]:pt-7.5">
+				<div className="flex flex-col items-center gap-1.5 pt-7.5">
 					<div className="flex flex-1 gap-0.5">
 						<LevelMeter
 							label="Master level, left"
@@ -68,11 +65,60 @@ export function Mixer({ send }: { send: (control: Control) => void }) {
 					rest={0.5}
 					orientation="horizontal"
 					onChange={(position) => send({ kind: "crossfader", position })}
-					className="h-7 min-w-0 flex-1 [@media(max-height:700px)]:h-6"
+					className="h-6 min-w-0 flex-1"
 				/>
 				<CrossfaderEnd deck="two" />
 			</div>
 			<Echo send={send} />
+		</section>
+	);
+}
+
+/**
+ * The mixer cut to what is read at a glance: each channel's level, the master's, and the
+ * crossfader. The controller does the rest.
+ */
+export function SlimMixer({ send }: { send: (control: Control) => void }) {
+	const crossfader = usePerformValue((s) => s.crossfader, CENTRE);
+	return (
+		<section aria-label="Mixer" className="flex h-full w-32 shrink-0 flex-col gap-2 p-3">
+			<div className="flex min-h-0 flex-1 justify-center gap-3">
+				{(["one", "two"] as const).map((deck) => (
+					<div key={deck} className="flex flex-col items-center gap-1.5">
+						<LevelMeter
+							label={`Level, channel ${deckNumber(deck)}`}
+							read={(s) => s.decks[deckIndex(deck)].level}
+							className="h-full"
+						/>
+						<ChannelNumber deck={deck} />
+					</div>
+				))}
+				<div className="flex flex-col items-center gap-1.5">
+					<div className="flex flex-1 gap-0.5">
+						<LevelMeter
+							label="Master level, left"
+							read={(s) => s.masterLevel[0]}
+							className="h-full"
+						/>
+						<LevelMeter
+							label="Master level, right"
+							read={(s) => s.masterLevel[1]}
+							className="h-full"
+						/>
+					</div>
+					<span aria-hidden="true" className={cn(typeScale.figureCaption, "flex h-5 items-center")}>
+						Master
+					</span>
+				</div>
+			</div>
+			<Fader
+				label="Crossfader"
+				value={crossfader}
+				rest={0.5}
+				orientation="horizontal"
+				onChange={(position) => send({ kind: "crossfader", position })}
+				className="h-6 w-full"
+			/>
 		</section>
 	);
 }
@@ -111,7 +157,7 @@ function Channel({ deck, send }: { deck: DeckId; send: (control: Control) => voi
 			aria-label={`Channel ${number}`}
 			className={cn("flex gap-1.5", deck === "two" && "flex-row-reverse")}
 		>
-			<div className="flex flex-col items-center gap-1 [@media(max-height:700px)]:gap-0">
+			<div className="flex flex-col items-center gap-0.5">
 				<Knob
 					label={`Trim, channel ${number}`}
 					hint={`Trim, channel ${number} (TRIM)`}
@@ -180,10 +226,7 @@ function Echo({ send }: { send: (control: Control) => void }) {
 	const beats = usePerformValue((s) => s.effect.beats, 1);
 	const channel = usePerformValue((s) => s.effect.channel, "master");
 	return (
-		<fieldset
-			aria-label="Echo"
-			className="flex flex-col gap-1.5 border-hairline border-t pt-2 [@media(max-height:700px)]:gap-1 [@media(max-height:700px)]:pt-1.5"
-		>
+		<fieldset aria-label="Echo" className="flex flex-col gap-1 border-hairline border-t pt-1.5">
 			<div className="flex items-start justify-between gap-1.5">
 				<KeyGroup>
 					<DeckKey

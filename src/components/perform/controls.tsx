@@ -16,7 +16,6 @@ import {
 	spokenPosition,
 } from "#/lib/perform-controls.ts";
 import { usePerformReports } from "#/lib/perform-feed.ts";
-import { typeScale } from "#/lib/type-scale.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -164,7 +163,7 @@ export function Knob({
 				onKeyDown={disabled ? undefined : keyHandler(shown, rest, update)}
 				onBlur={drop}
 				className={cn(
-					"relative grid size-[30px] [@media(max-height:700px)]:size-[26px] touch-none cursor-ns-resize place-items-center rounded-full",
+					"relative grid size-[26px] touch-none cursor-ns-resize place-items-center rounded-full",
 					SLIDER_FOCUS,
 					disabled && "cursor-default opacity-40",
 				)}
@@ -189,7 +188,7 @@ export function Knob({
 				</svg>
 				<span
 					aria-hidden="true"
-					className="absolute inset-[6px] [@media(max-height:700px)]:inset-[5px] rounded-full border border-foreground/15 bg-card shadow-sm"
+					className="absolute inset-[5px] rounded-full border border-foreground/15 bg-card shadow-sm"
 					style={{ transform: `rotate(${knobAngle(shown)}deg)` }}
 				>
 					<span className="absolute top-0.5 left-1/2 h-[42%] w-0.5 -translate-x-1/2 rounded-full bg-foreground" />
@@ -434,30 +433,6 @@ export function LevelMeter({
 }
 
 /**
- * A part of a deck or the mixer a DJ looks for by name (the loop, the beat jump): a quiet caption
- * in small capitals over its controls, as the controller prints its own. The controls say the
- * rest to a screen reader.
- */
-export function Zone({
-	label,
-	className,
-	children,
-}: {
-	label: string;
-	className?: string;
-	children: ReactNode;
-}) {
-	return (
-		<div className={cn("flex min-w-0 flex-col gap-1", className)}>
-			<span aria-hidden="true" className={cn(typeScale.figureCaption, "truncate leading-none")}>
-				{label}
-			</span>
-			{children}
-		</div>
-	);
-}
-
-/**
  * Keys that belong together (play and cue, the loop's, the beat loops), framed as one, like the
  * app's segmented buttons. A lone key is a group of one.
  */
@@ -546,12 +521,7 @@ export function DeckKey({
 					release();
 				}
 			}}
-			className={cn(
-				KEY,
-				LIT,
-				"h-7 min-w-7 px-1.5 font-medium text-xs [@media(max-height:700px)]:h-6 [&_svg]:size-3.5",
-				className,
-			)}
+			className={cn(KEY, LIT, "h-6 min-w-7 px-1.5 font-medium text-xs [&_svg]:size-3.5", className)}
 		>
 			{children}
 		</button>
