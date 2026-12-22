@@ -96,18 +96,18 @@ export function NameTemplates({ onDone }: { onDone: () => void }) {
 	return (
 		<div className="space-y-3">
 			{library !== null && <ForEveryone library={library} />}
-			<ul ref={moveRows} className="space-y-2">
+			<ul ref={moveRows} className="space-y-2 max-sm:space-y-4">
 				{shown.map((draft, i) => {
 					const problem = read[i];
 					return (
 						<li key={draft.id} className="space-y-1">
-							<div className="flex items-center gap-1.5">
+							<div className="flex items-center gap-1.5 max-sm:flex-wrap">
 								<Input
 									value={draft.name}
 									onChange={(e) => change(draft.id, { name: e.target.value })}
 									placeholder="Name"
 									aria-label="Template name"
-									className="h-8 w-32 shrink-0"
+									className="h-8 w-32 shrink-0 max-sm:w-auto max-sm:flex-1"
 								/>
 								<TagField
 									value={draft.pattern}
@@ -121,7 +121,7 @@ export function NameTemplates({ onDone }: { onDone: () => void }) {
 									makesNew={false}
 									placeholder="[Genre] [Energy]"
 									aria-label={`Pattern of ${draft.name || "the template"}`}
-									className="min-w-0 flex-1"
+									className="min-w-0 flex-1 max-sm:order-last max-sm:basis-full"
 								/>
 								<Button
 									size="icon"

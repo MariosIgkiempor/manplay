@@ -16,7 +16,7 @@ import { useListMotion } from "#/lib/list-motion.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { shareablePlaylist, usePlaylistMenu } from "#/lib/use-playlist-menu.tsx";
-import { useCreateSmartPlaylist, useSmartTree } from "#/lib/use-smart.ts";
+import { useCreateSmartPlaylist } from "#/lib/use-smart.ts";
 import { shareableSmart } from "#/lib/use-smart-playlist-menu.tsx";
 
 function PlaylistRow({ playlist, entries }: { playlist: Playlist; entries: readonly MenuEntry[] }) {
@@ -65,7 +65,6 @@ export function usePhonePlaylistMenu() {
 export function PhonePlaylists() {
 	const playlists = usePhonePlaylistMenu();
 	const smart = usePhoneSmartMenu();
-	const smartTree = useSmartTree();
 	const createSmart = useCreateSmartPlaylist();
 	const nameNew = () =>
 		askName({
@@ -95,6 +94,8 @@ export function PhonePlaylists() {
 							entries: [
 								{ label: "Playlist", icon: <ListMusic />, onSelect: nameNew },
 								{ label: "Smart playlist", icon: <Sparkles />, onSelect: nameNewSmart },
+								"separator",
+								...smart.newFolders,
 							],
 						})
 					}
@@ -104,7 +105,7 @@ export function PhonePlaylists() {
 			}
 		>
 			<Loaded
-				queries={[playlists.playlists, smart.list, smartTree]}
+				queries={[playlists.playlists, smart.list, smart.tree]}
 				what="your playlists"
 				placeholder={<ListPlaceholder rows={6} />}
 			>

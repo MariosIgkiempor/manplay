@@ -1,5 +1,7 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { matchScore, type PaletteItem, rankMatches } from "#/lib/command-palette.ts";
+import { matchScore, offeredOn, type PaletteItem, rankMatches } from "#/lib/command-palette.ts";
 
 const item = (label: string, detail = ""): PaletteItem<null> => ({
 	id: label,
@@ -36,5 +38,40 @@ describe("rankMatches", () => {
 
 	it("keeps at most the limit", () => {
 		expect(rankMatches(items, "house", 2)).toHaveLength(2);
+	});
+});
+
+describe("offeredOn", () => {
+	const ROUTES = fileURLToPath(new URL("../routes/", import.meta.url));
+	const PALETTE = readFileSync(
+		fileURLToPath(new URL("../components/command-palette.tsx", import.meta.url)),
+		"utf8",
+	);
+	/** The route file of a page the palette names, `page:/files` or `page:/`. */
+	const routeOf = (id: string) => {
+		const name = id.slice("page:/".length) || "index";
+		return readdirSync(ROUTES).find(
+			(file) => file === `${name}.tsx` || file === `${name}.index.tsx`,
+		);
+	};
+	const pages = [...PALETTE.matchAll(/id: "(page:[^"]*)"/g)].map(([, id]) => id ?? "");
+
+	it("finds the pages the palette names", () => {
+		expect(pages.length).toBeGreaterThan(5);
+		expect(pages.map(routeOf)).not.toContain(undefined);
+	});
+
+	it.each(pages)("offers %s to a phone only where the phone has it", (id) => {
+		const file = readFileSync(`${ROUTES}${routeOf(id)}`, "utf8");
+		expect(offeredOn(id, "streamed")).toBe(!file.includes("<ComputerOnly"));
+		expect(offeredOn(id, "folder")).toBe(true);
+	});
+
+	it.each([
+		["action:rescan", false],
+		["action:add-backup", false],
+		["action:analyse", true],
+	])("offers %s to a phone: %s", (id, offered) => {
+		expect(offeredOn(id, "streamed")).toBe(offered);
 	});
 });

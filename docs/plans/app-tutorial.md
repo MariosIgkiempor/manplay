@@ -18,11 +18,13 @@ a sync finishes), so the demo walks the same path a real user does.
 | 2 | Bring it in | Watch Downloads/iTunes; zips opened, releases grouped, songs you have marked before copying | `/import` | first import copied |
 | 3 | Clean it up | Duplicates, missing files, bulk tag fixes, online lookup (MusicBrainz/Discogs), covers, file names from tags | `/metadata`, `/files` | — |
 | 4 | Organise | Nested tags (Genre/House/Deep), playlists, smart playlists; drag songs onto them | sidebar, `/tags`, `/playlists`, `/smart` | one tag + one playlist |
-| 4b | Tag fast | The "No tags" search pill, paint mode, tagging while listening, a tag key | Songs list, sidebar tag menu, tagging strip | a song tagged with its key |
+| 4b | Tidy the sidebar | An emoji for a tag, a folder that holds a playlist per tag, a smart playlist named from a template | tag page, sidebar, `/smart/$id` | a smart playlist named from a template |
+| 4c | Tag fast | The "No tags" search pill, paint mode, tagging while listening, a tag key | Songs list, sidebar tag menu, tagging strip | a song tagged with its key |
 | 5 | Analyse | BPM, key, beat grid, waveform, cues, computed locally; progress in the status bar | analysis settings, job pills | analysis job finished |
 | 6 | Fix the grid | Check a song's downbeat, nudge the grid, set cues | song card → grid editor, cue pads | one grid saved |
-| 7 | Back it up | A Backup (WebDAV over Tailscale, or R2) that copies on its own; History and Undo | `/backups/add`, `/backups/$id`, `/changes`, `/history` | first sync done |
-| 7b | Share it | A Remote Library every device syncs with on its own; a song deleted in the app leaves every device and comes back with Restore for everyone | `/remote`, `/remote/add`, `/files`, `/deleted` | a removed song restored |
+| 6b | Mix it | Two decks and a mixer on screen, with or without a DDJ-400; computers only | `/perform` | the crossfader slid across to deck 2 |
+| 7 | Back it up | A Backup (WebDAV over Tailscale, or R2) that copies on its own | `/backups/add`, `/backups/$id` | first sync done |
+| 7b | Share it | A Remote Library every device syncs with on its own; a song deleted in the app leaves every device and comes back with Restore for everyone; every edit kept in History | `/remote`, `/remote/add`, `/files`, `/deleted`, `/history` | History opened |
 | 8 | Take it to the gig | USB for Pioneer/Serato/VirtualDJ/Gemini, or rekordbox XML; play from the player bar | `/usb`, `/rekordbox` | first export |
 
 ## Constraints from the codebase rules
@@ -36,7 +38,7 @@ a sync finishes), so the demo walks the same path a real user does.
 ## Decisions
 
 - **Form:** a "Getting started" page (`/getting-started`, a sidebar row while unfinished) listing
-  the chapters (8 at first, 9 since Tag fast). Each chapter ticks itself from real state. "Show me" goes to the page and grows a
+  the chapters. Each chapter ticks itself from real state. "Show me" goes to the page and grows a
   short explainer card out of the control to press (`GrowCard` / `useGrowFromAction`); the card
   closes when the step's state changes.
 - **When:** opens on first launch while the library is empty; can be dismissed; reopened from
@@ -107,8 +109,8 @@ fills values over a few seconds, the drive shows its files).
 
 ## Index, progress and chapter ends (2026-12-10)
 
-- **Index:** Getting started lists the chapters (ten since Share it), with a progress bar and
-  "N of 10 chapters done". Each built chapter has Start (or Again once done); the rest say Soon.
+- **Index:** Getting started lists the chapters, with a progress bar and "N of 12 chapters
+  done". Each built chapter has Start (or Again once done); the rest say Soon.
   The header button continues at the first chapter not done yet.
 - **Progress:** `done` and `seen` chapters in `manplay.tutorial` (localStorage, this device).
   Chapters finished since the index was last open tick in one after another as it opens.
@@ -124,6 +126,27 @@ fills values over a few seconds, the drive shows its files).
   control lit, or the index rendered (`src/lib/tutorial-transition.ts`,
   `src/components/tutorial-crossing.tsx`). The spotlight, the card and the index's newly
   finished rows wait for it to lift, then land in turn.
+
+## Walked end to end (2026-12-22)
+
+`bun run harness walk-tutorial` does every step with a pointer and keys, all chapters in a row and
+then each on its own (`src/harness/tutorial-walk.ts`, `docs/harness.md`). At each step the lit
+control, its ring and its card must be in place and at rest, the card clear of the control and
+inside the window. The rules it holds the tutorial to:
+
+- **What the device remembers stays out of the sandbox.** Otherwise the made-up queue takes the place
+  of the person's own, and a sidebar, a section or Perform's controls they have put away leave a
+  step with nothing to light. In the sandbox `localStorage` starts empty and is forgotten; only the
+  tutorial's progress, the theme and the shortcuts are the device's (`src/lib/tutorial-storage.ts`).
+- **A control behind an open popup is not lit.** The popup has the keys, and a press outside only
+  closes it. The key recorder stays up a moment after saving a key, and would swallow the press
+  the next card asks for (`behindPopup` in `tutorial-layer.tsx`).
+- **The layer is raised before its card is measured.** Until then the card has no size, and is put
+  partly below the window (`AboveTopLayer`).
+- **The made-up backend keeps no history before a library is shared**, as the real one does not.
+  So the History step ends Share it: during Back it up the app has no History row yet.
+- **A lit control can be seen.** The buttons on the Smart playlists heading, otherwise see-through
+  until pointed at, show while lit.
 
 ## Chapters 3–8: sketch
 
@@ -183,24 +206,71 @@ a rule (`smartPlaylistsWithRules`), not for the playlist. Later chapters start o
 the tag "Warm-up", the playlist "First set" and a smart playlist on that tag, each holding the
 first song (`organisedLibrary`).
 
-### 4b. Tag fast (built, added 2026-12-13)
+### 4b. Tidy the sidebar (built, added 2026-12-22)
+
+Emoji tag icons, "Group by" folders (`docs/plans/smart-playlist-folders.md`) and smart playlist name
+templates (`docs/plans/filter-builder.md`), as the chapter after Organise (id `group`). All need
+nested tags, more than anyone would make step by step, so the chapter starts on a library sorted by
+genre meanwhile, and its first card says so.
+
+What is brought (`src/harness/tutorial-sorted.ts`): the tags Genre/House, Genre/House/Deep,
+Genre/Techno, Energy/Peak and Vocal, on the songs that have them in every other scenario; one smart
+playlist, "House + Peak", to name; and the name template "Energy first" (`[Energy] [Genre]`). All of
+it is added to what the person made, none of it replaces it.
+
+| Step | Light up | Card | Moves on |
+|---|---|---|---|
+| icon | The mark beside the title on the page of Genre/House (`tag-icon`) | "Say you have tagged the rest by genre. Give House an icon." | press |
+| emoji | The first emoji (`tag-emoji`) | "Pick one. It stands for the tag in the sidebar and on every song." | `tagsWithIcon > 0` |
+| by | New group by, on the Smart playlists heading (`group-by-add`) | "A playlist for every genre? Let a folder make them." | press |
+| byTag | Genre, in the tag tree (`group-by-tag`) | "Pick this one. Each tag below it gets a playlist." | press |
+| byCreate | Create (`group-by-create`) | "Create it. Tags you add later get theirs too." | `groupByFolders > 0` |
+| byOpen | House, the first group in the new folder (`smart-group`) | "This tag has tags of its own, so it holds a playlist for each. Open it." | press |
+| playlist | "House + Peak" in the sidebar (`smart-row`) | "Your own playlists stay where they were. This one asks for two tags: open it." | its page opens (`path` is `/smart/` and an id) |
+| name | The playlist's name (`smart-name`) | "Its name is made from its tags. Press it." | press |
+| template | Energy first, in the choices (`name-template`) | "A template puts the words in your order. Pick this one." | `smartPlaylistsFromTemplate > 0` |
+
+On `playlist` the whole section is in sight: the person's two playlists where they were, and under
+them By Genre with House opened (House, "No subtags", Deep) and Techno. So the card is kept off all of
+it (`TOUR_KEEP_CLEAR` on the section).
+
+- Only a tag with several tags right below it is marked to group by: Energy is listed before Genre
+  and has one.
+- House has Deep below it so that the folder has a group, with its "No subtags".
+- `smart-row` marks only playlists someone made. One the folder works out has a page of its own
+  (`/smart/computed/…`), which has no name to press, so opening it does not end `playlist`.
+
+What this needed besides the marks:
+
+- **A chapter can bring something.** Going on to a chapter tells the made-up library
+  (`tutorial_start_chapter`), which does what no step does, before the first card shows. Started on
+  its own, the chapter finds the same (`tidiedLibrary`).
+- **"Your tag" is the tag made first** (`yourTagId`). `tag-row` and `tag-key-option` mark only
+  that one: Energy is listed before it.
+- **The icon goes on House, not on Genre**: songs carry House.
+- **History leaves out what was brought** (`State.given`): its lines are what the person did.
+
+Later chapters start with House's 🔥, the folder By Genre and "Peak House" (`tidied`). Left out:
+writing a template (five steps; **Name templates…** is under the choices).
+
+### 4c. Tag fast (built, added 2026-12-13)
 
 The quick-tagging features (`docs/plans/quick-tagging.md`) and the "No tags" search pill, as a
-chapter after Organise, so the index reads nine chapters. Starts on the Songs list with Organise's
+chapter after Tidy the sidebar. Starts on the Songs list with Organise's
 tag "Warm-up" on one song.
 
 | Step | Light up | Card | Moves on |
 |---|---|---|---|
 | search | The page's search (`page-search`, on `SearchShell`) | "Which songs still need a tag? Search." | press |
 | untagged | The "No tags" suggestion (`search-untagged`) | "No tags: every song you have not sorted yet." | press |
-| brushMenu | The tag's sidebar row (`tag-row`) | "Right-click your tag." | right-click |
+| brushMenu | Your tag's sidebar row (`tag-row`) | "Right-click your tag." | right-click |
 | brush | Paint songs with this tag (`paint-item`) | "Pick it up as a brush." | press |
 | paint | The first song row (`song-row`) | "Press and drag down a few songs. One undo takes the stroke back." | two tags put on or taken off since the step's start |
 | stopPaint | Stop on the paint bar (`paint-stop`) | "Put the brush down: Stop, or esc." | no brush in hand |
 | listenMenu | The first song row | "Not sure what a song is? Right-click it." | right-click |
 | listen | Tag while listening (`tag-listen-item`) | "Each song plays from its first cue, or a third in." | press |
 | giveKey | Give a tag a key on the strip (`tagging-key`) | "Give your tag a key." | press |
-| pickTag | The tag in the finder (`tag-key-option`) | "This one." | press |
+| pickTag | Your tag in the finder (`tag-key-option`) | "This one." | press |
 | record | The recorder (`key-recorder`) | "Press 1." | a tag has a key |
 | press | The tagging strip (`tagging-strip`) | "Press it while the song plays. N goes to the next one." | a tag put on or taken off since the step's start |
 | done | Done on the strip (`tagging-done`) | "The key works in any song list too. Press Done when you have heard enough." | press |
@@ -216,7 +286,7 @@ What this needed besides the marks:
 - In the sandbox, tag keys start empty and are kept in memory only: the made-up tags share ids
   with the user's, so their keys would otherwise show and change in the sandbox.
 - The tag finder's rows pick on click (not mousedown), so the press reaches the tutorial.
-- One-of tag groups are left out: the made-up library has no nested tag to make one-of.
+- One-of tag groups are left out (see "Left out" below).
 
 The fake backend needed nothing: tagging, painting and playing already answer. Later chapters
 start as before (the chapter adds Warm-up to a few songs only when played, not in
@@ -263,6 +333,36 @@ The harness keeps grids and cues in its state (`grids`, `cues`) and plays silent
 song's length with the made-up waveform; the tutorial's songs start without cues. Later chapters
 start with the first song's grid edited and a cue on pad A (`gridFixedLibrary`).
 
+### 6b. Mix it (built, added 2026-12-22)
+
+Performance mode (`docs/performance-mode.md`), as the chapter after Fix the grid (`perform`).
+Computers only, as the whole tutorial is. Starts on the Library with every song analysed, so both
+decks have a tempo and a grid.
+
+| Step | Light up | Card | Moves on |
+|---|---|---|---|
+| mode | Perform, on the sidebar's switch (`mode-perform`) | "Two decks and a mixer, no controller needed. Switch to Perform." | the page opens (`path = /perform`) |
+| loadOne | Load to deck 1, on the first song on neither deck (`load-deck-one`) | "Put this one on deck 1." | deck 1 loaded |
+| playOne | Play on deck 1 (`deck-one-play`) | "Play it." | deck 1 playing |
+| loadTwo | Load to deck 2, on the next song (`load-deck-two`) | "Line up the next one on deck 2." | deck 2 loaded |
+| playTwo | Play on deck 2 (`deck-two-play`) | "Play it too." | deck 2 playing |
+| sync | Sync on deck 2 (`deck-two-sync`) | "Out of step? Sync takes the tempo and the beat from deck 1." | deck 2 synced |
+| crossfade | The crossfader (`crossfader`) | "Slide all the way to 2. That is a mix." | the crossfader is at deck 2's end |
+
+What this needed besides the marks:
+
+- `TourWorld` grew `mix` (`src/lib/mix-facts.ts`): each deck loaded, playing and synced, and the
+  crossfader across, read from the engine's `perform-state`. So a key, a drag onto a deck or a
+  controller moves a step on as the lit control does.
+- Deck 2 plays before Sync: the engine lines the beats up at the press, and only with a deck that
+  plays.
+- The decks and the mixer are kept clear of the card (`TOUR_KEEP_CLEAR`), which sits over the list.
+- A row's load keys show while lit.
+
+The fake backend needed nothing (`fake-perform.ts`); its decks move and meter but make no sound.
+Later chapters start as before: the decks leave nothing in the library. The View card is left out:
+it changes how Perform looks, not how to mix.
+
 ### 7. Back it up (built)
 
 Starts on Backups, with none yet (the sandbox hides the rekordbox file the other scenarios have;
@@ -277,19 +377,15 @@ asks again: the copy starts as the folder is added, and the Backup's page shows 
 | folder | The first folder on it (`tailscale-folder`) | "And the folder on it." | press | `drive_list` |
 | addFolder | Use this folder (`tailscale-add`) | "The first copy starts at once. Nothing there ever changes your library." | press | `add_sync_target`, then `choose_backup` |
 | copied | How the Backup stands (`backup-state`) | "It copies on its own from now on. Keep working meanwhile." | `finishedSyncRuns > 0` | `backup_views` |
-| history | History in the sidebar (`history-link`) | "Every edit, with the old value. Open History." | the page opens (`path = /history`) | `edit_history` |
 
 The harness copies the songs over a short time (`createBackupDriver` in `install.ts`) with the
 events the real backend sends, so the status bar's pill and the page fill; the run is written to
-the history at the end, and every song's `syncedCount` turns 1. History is built from what the
-chapters did (`fake-history.ts`: the clean-up's tag fixes with their old values, the tag, the
-playlist, the smart playlist, the
-grid), not from the made-up library's. Later chapters start with the Backup, one finished
-run and every song sent (`backedUpLibrary`).
+the history at the end, and every song's `syncedCount` turns 1. Later chapters start with the
+Backup, one finished run and every song sent (`backedUpLibrary`).
 
 ### 7b. Share it (built)
 
-A chapter of its own after Back it up (`share`), so the index reads ten chapters. Starts on the
+A chapter of its own after Back it up (`share`). Starts on the
 Remote Library's page outside a library: the sandbox is in none until this chapter, as on a first
 launch, and the chapters before it never needed one. The made-up server lists two folders and
 leaves out the ones in use, the empty one first (`drive_list`), so the Backup takes "Backups" and
@@ -308,11 +404,15 @@ the library "Music", each the first folder lit.
 | sure | Remove for everyone (`remove-confirm`) | "It leaves every device, so it asks first. Say yes." | fewer songs than at the step's start | `fs_trash` notes the removed songs |
 | deleted | Recently deleted in the sidebar (`deleted-link`) | "Kept for 30 days. Open Recently deleted." | the page opens (`path = /deleted`) | `list_removed_songs` |
 | restore | Restore for everyone (`restore-everyone`) | "Back in the library, on every device." | more songs than at the step's start | `restore_removed_songs` |
+| history | History in the sidebar (`history-link`) | "A shared library keeps every edit, with the old value. Open History." | the page opens (`path = /history`) | `edit_history` |
 
 `inRemoteLibrary` is a fact (`libsync_home` is a folder on a server or a bucket). The question
 before a delete carries its own name for the tutorial (`ConfirmQuestion.confirmTour`), as
 `ConfirmButton` does. The harness does not move the songs over time here: the page reads in sync
-once the library is started. Later chapters start in the library, with every song on both the
+once the library is started. History is built from what the chapters did (`fake-history.ts`: the
+clean-up's tag fixes with their old values, the tag, the playlist, the smart playlist, the grid),
+not from the made-up library's, and is empty before the library is shared, as in the app. The
+delete and its undo are not in it. Later chapters start in the library, with every song on both the
 Backup and the Remote Library (`sharedLibrary`).
 
 ### 8. Take it to the gig (built)
@@ -320,7 +420,7 @@ Backup and the Remote Library (`sharedLibrary`).
 Starts on USB drives with the Backup from chapter 7, the Remote Library from 7b and DJ STICK plugged in and empty (the
 sandbox's stick holds nothing until the chapter's export). The steps after
 "open" light controls on the drive's Export tab. The last chapter: its
-done card shows `TOUR_END`, and the index then reads "10 of 10 chapters done".
+done card shows `TOUR_END`, and the index then reads "12 of 12 chapters done".
 
 | Step | Light up | Card | Moves on | Backend |
 |---|---|---|---|---|
@@ -346,6 +446,11 @@ selection is saved just before the answer. USB exports do not use the status bar
 the export the stick holds the chosen playlists (`usb_library`, `usb_formats`). The tutorial's
 scroll rule: when the lit control sits past the edge of a scrolling parent, the layer scrolls it
 to the middle once per step (`scrollIntoReach`).
+
+### Left out
+
+- **One-of tags** (4c): each song in the made-up library has one genre already, so making
+  Genre one-of would change nothing to see.
 
 ### Shared work before these
 

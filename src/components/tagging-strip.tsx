@@ -85,7 +85,7 @@ function TagChip({
 			data-hint={on ? `Take ${tag.name} off` : `Tag ${tag.name}`}
 			onClick={onToggle}
 			className={cn(
-				"press-squash flex h-7 pointer-coarse:h-10 pointer-coarse:px-3.5 shrink-0 items-center gap-1.5 rounded-full border pr-2.5 pl-1 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60",
+				"press-squash touch-target flex h-7 pointer-coarse:h-10 pointer-coarse:px-3.5 shrink-0 items-center gap-1.5 rounded-full border pr-2.5 pl-1 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60",
 				chord === null && "pl-2.5",
 				on
 					? "border-primary/60 bg-primary/15 text-foreground"
@@ -143,7 +143,7 @@ function Chips({ track }: { track: Track }) {
 	return (
 		<div
 			ref={stripRef}
-			className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1 [scrollbar-width:none] max-sm:order-last max-sm:basis-full"
+			className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1 pointer-coarse:py-0.5 [scrollbar-width:none] max-sm:order-last max-sm:basis-full"
 		>
 			{chips.map(({ tag, on }) => {
 				const chord = keys.get(tag.id);
@@ -198,7 +198,7 @@ function TaggingBar({
 	const prevHint = useShortcutHint("taggingPrev", "Back a song");
 	return (
 		<div
-			className="fold-in flex min-h-11 items-center gap-x-3 px-3 max-sm:border-b max-sm:border-hairline max-sm:flex-wrap max-sm:justify-between"
+			className="fold-in flex min-h-11 items-center gap-x-3 px-3 max-sm:border-b max-sm:border-hairline max-sm:flex-wrap max-sm:justify-between max-sm:gap-y-1 max-sm:pt-1"
 			{...tourTarget("tagging-strip")}
 		>
 			<span className="flex shrink-0 items-center gap-2 text-sm">

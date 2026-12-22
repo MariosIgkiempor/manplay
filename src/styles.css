@@ -255,6 +255,17 @@
 		}
 	}
 }
+/*
+ * One line of text as tall as a finger needs, keeping its place among the lines round it. For a line
+ * cut short where it does not fit: that clips `touch-target`, on it and on what is in it.
+ */
+@utility touch-line {
+	@media (pointer: coarse) {
+		position: relative;
+		padding-block: calc((2.75rem - 1lh) / 2);
+		margin-block: calc((1lh - 2.75rem) / 2);
+	}
+}
 /* Rows that scroll sideways without a bar, e.g. the search field's chips. */
 .no-scrollbar {
 	scrollbar-width: none;

@@ -72,7 +72,7 @@ export function SearchShell({
 		}
 	};
 	return (
-		<div className={cn("flex h-8 min-w-0 flex-1 items-center gap-1", className)}>
+		<div className={cn("flex h-8 min-w-0 flex-1 items-center gap-1 max-sm:gap-2", className)}>
 			<search
 				className={cn(
 					SEARCH_FIELD,
@@ -103,7 +103,7 @@ export function SearchShell({
 						ref={foldButton}
 						type="button"
 						aria-label={shortcut ? `${label} (${shortcut})` : label}
-						className="flex h-full items-center gap-1.5 rounded-md px-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+						className="touch-target flex h-full items-center gap-1.5 rounded-md px-2 text-muted-foreground hover:bg-muted hover:text-foreground"
 						onClick={() => inputRef.current?.focus()}
 					>
 						<Search className="size-3.5 shrink-0" />

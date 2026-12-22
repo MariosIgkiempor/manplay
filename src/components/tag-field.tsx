@@ -1,7 +1,7 @@
 import { type ComponentProps, useState } from "react";
 import { noTagsText, TagTree, UNDER_FIELD } from "#/components/tag-tree.tsx";
 import { Input } from "#/components/ui/input.tsx";
-import { pickerKey, useOptionCursor } from "#/lib/option-cursor.ts";
+import { closeAfterPress, pickerKey, useOptionCursor } from "#/lib/option-cursor.ts";
 import { bestMatch, newTagOption, type TagOption, tagRows } from "#/lib/tag-options.ts";
 import type { TagNode } from "#/lib/tag-tree.ts";
 import { useLibraryTags } from "#/lib/use-library-tags.ts";
@@ -64,10 +64,12 @@ export function TagField({
 				}}
 				onFocus={() => setOpen(true)}
 				onClick={() => setOpen(true)}
-				onBlur={() => {
-					setOpen(false);
-					setTyped(false);
-				}}
+				onBlur={(e) =>
+					closeAfterPress(e.currentTarget, () => {
+						setOpen(false);
+						setTyped(false);
+					})
+				}
 				onKeyDown={(e) => {
 					const key = pickerKey(e);
 					if (key?.kind === "escape" && listed) {

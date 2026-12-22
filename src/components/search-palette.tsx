@@ -67,7 +67,7 @@ function RowChip({
 	return (
 		<span
 			className={cn(
-				"flex max-w-60 shrink-0 items-center gap-1 rounded-md bg-primary/15 py-0.5 pr-0.5 pl-1.5 text-primary text-xs max-sm:h-7 max-sm:rounded-full max-sm:py-0 max-sm:pr-0 max-sm:pl-2.5",
+				"flex max-w-60 shrink-0 items-center gap-1 rounded-md bg-primary/15 py-0.5 pr-0.5 pl-1.5 text-primary text-xs max-sm:h-7 max-sm:max-w-[calc(100%-0.25rem)] max-sm:rounded-full max-sm:py-0 max-sm:pr-0 max-sm:pl-2.5",
 				tagsRow?.match === "none" && "bg-destructive/15 text-destructive",
 			)}
 		>
@@ -80,13 +80,13 @@ function RowChip({
 					tag={lone}
 					reach={tagReachIn(tagsRow, lone)}
 					onChange={(reach) => onChange(setTagReach(tagsRow, lone, reach))}
-					className="hover:bg-primary/20"
+					className="hover:bg-primary/20 max-sm:mr-1"
 				/>
 			)}
 			<button
 				type="button"
 				aria-label="Remove this filter"
-				className="rounded-md p-0.5 hover:bg-primary/20"
+				className="touch-target rounded-md p-0.5 hover:bg-primary/20 max-sm:pr-2 max-sm:pl-1.5"
 				onMouseDown={(e) => e.preventDefault()}
 				onClick={onRemove}
 			>
@@ -339,7 +339,7 @@ export function SearchPalette({
 			tour="page-search"
 			fieldClassName="relative"
 			trailing={
-				<div className="flex h-full shrink-0 items-stretch">
+				<div className="flex h-full shrink-0 items-stretch max-sm:gap-2">
 					{phone ? (
 						<PhoneFilterButton lit={lit} onOpen={() => toggleFilter(true)} />
 					) : (
@@ -357,6 +357,8 @@ export function SearchPalette({
 						ref={moveChips}
 						className={cn(
 							"flex h-full min-w-0 items-center gap-1 overflow-x-auto no-scrollbar",
+							// Taller than the field it is in, so its chips' buttons are as tall as a finger needs.
+							phone && "-my-1 h-11",
 							shown && "flex-1",
 						)}
 					>
@@ -397,7 +399,7 @@ export function SearchPalette({
 						<button
 							type="button"
 							aria-label="Clear search"
-							className="touch-target rounded-md p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+							className="touch-target rounded-md p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground max-sm:mr-0.5"
 							onMouseDown={(e) => e.preventDefault()}
 							onClick={clear}
 						>

@@ -10,7 +10,7 @@ export const SEARCH_FIELD = "flex min-w-0 cursor-text items-center gap-1.5 round
 /** Classes for a shell's input: it fills the open field and takes no room while folded. */
 export function searchInputClass(open: boolean): string {
 	return cn(
-		"h-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60",
+		"h-full pointer-coarse:h-11 min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60",
 		"w-0",
 		open && "flex-1",
 	);

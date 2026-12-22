@@ -60,7 +60,7 @@ function Entry({
 	children?: ReactNode;
 }) {
 	return (
-		<div className={cn(PAGE_SIDES, "space-y-1 py-3")}>
+		<div className={cn(PAGE_SIDES, "space-y-1 pointer-coarse:space-y-2 py-3")}>
 			{/* On a phone the buttons go below the words when both do not fit. */}
 			<div className="flex flex-wrap items-center gap-2">
 				<span className="text-muted-foreground [&_svg]:size-4">{icon}</span>
@@ -207,7 +207,7 @@ function DeletionEntry({ deletion }: { deletion: Deletion }) {
 			>
 				{!alone && (
 					<Timeline.Opened>
-						<ul {...LIST_GROUP} className="fold-in space-y-1 pl-6">
+						<ul {...LIST_GROUP} className="fold-in space-y-1 pointer-coarse:space-y-3 pl-6">
 							{deletion.songs.map((song) => (
 								<li key={song.audioFp} className="flex items-center gap-2 text-sm">
 									<Song song={song}>

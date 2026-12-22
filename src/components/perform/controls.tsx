@@ -16,6 +16,7 @@ import {
 	spokenPosition,
 } from "#/lib/perform-controls.ts";
 import { usePerformReports } from "#/lib/perform-feed.ts";
+import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -469,6 +470,7 @@ export function DeckKey({
 	disabled = false,
 	onPress,
 	onRelease,
+	tour,
 	className,
 	children,
 }: {
@@ -482,6 +484,8 @@ export function DeckKey({
 	onPress: () => void;
 	/** Pointer up, for keys whose release does something (Cue, hot cues). */
 	onRelease?: () => void;
+	/** Its name to the tutorial, for a key the tutorial has pressed. */
+	tour?: TourTarget | undefined;
 	className?: string;
 	children: ReactNode;
 }) {
@@ -498,6 +502,7 @@ export function DeckKey({
 			aria-label={label}
 			aria-pressed={on}
 			data-hint={hint ?? label}
+			{...(tour === undefined ? {} : tourTarget(tour))}
 			disabled={disabled}
 			onPointerDown={(e) => {
 				if (e.button !== 0) {

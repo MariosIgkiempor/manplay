@@ -1,31 +1,98 @@
-import { Sparkles } from "lucide-react";
-import { type ComponentProps, useMemo } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import {
+	ArrowDown,
+	ArrowUp,
+	Ellipsis,
+	Folder,
+	FolderInput,
+	FolderUp,
+	Layers,
+	Sparkles,
+} from "lucide-react";
+import { type ComponentProps, useMemo, useState } from "react";
+import { GroupByForm } from "#/components/group-by-form.tsx";
 import { ScopeMark } from "#/components/item-sharing.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
+import type { MenuEntry } from "#/components/menu.tsx";
 import { EmptyState, Page } from "#/components/page.tsx";
 import { Cover } from "#/components/page-header.tsx";
+import { FormSheet } from "#/components/phone/bottom-sheet.tsx";
+import { RoundButton } from "#/components/phone/phone-buttons.tsx";
 import { PhoneListRow, PhoneListSection } from "#/components/phone/phone-list.tsx";
 import { smartFoldIcon } from "#/components/sidebar-smart-folder.tsx";
-import type { SmartListing, SmartNode, SmartRules } from "#/lib/api.ts";
+import { SmartName } from "#/components/smart-naming.tsx";
+import { useLeavePage } from "#/context/phone-nav.ts";
+import type { SmartFolderNode, SmartListing, SmartNode, SmartRules } from "#/lib/api.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
+import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useTracks } from "#/lib/queries.ts";
 import {
+	FOLDER_NAME_REFUSAL,
+	parseFolderName,
+	smartFolderEntries,
+} from "#/lib/smart-folder-entries.tsx";
+import { namingIcons } from "#/lib/smart-name.ts";
+import {
 	isSmartFold,
 	type SmartFoldNode,
+	type SmartMoves,
+	type SmartRowKey,
 	smartFoldKey,
+	smartMovesFor,
 	smartRowKey,
 	smartRows,
 } from "#/lib/smart-rows.ts";
 import { describeRules } from "#/lib/smart-rules.ts";
-import { useSmartPreview, useSmartTree } from "#/lib/use-smart.ts";
+import {
+	type SmartMove,
+	useCreateSmartFolder,
+	useDeleteSmartFolder,
+	useMoveSmartItem,
+	useRenameSmartFolder,
+	useSetSmartFolderGroupBy,
+	useSmartPreview,
+	useSmartTree,
+} from "#/lib/use-smart.ts";
 import { useSmartPlaylistMenu } from "#/lib/use-smart-playlist-menu.tsx";
 
 /** The square a playlist's cover fills in its row. */
 export const LIST_ART = "size-12 rounded-md shadow-none";
 
-/** What a phone does with a smart playlist wherever it shows one, a list and its own page. */
-export function usePhoneSmartMenu() {
+/** The rows that move something in the tree, which a computer does by dragging it. */
+function moveEntry(moves: SmartMoves, move: (to: SmartMove) => void): MenuEntry {
+	const { up, down, into } = moves;
+	if (up === null && down === null && into.length === 0) {
+		return null;
+	}
+	return {
+		label: "Move",
+		icon: <FolderInput />,
+		items: [
+			up && { label: "Up", icon: <ArrowUp />, onSelect: () => move(up) },
+			down && { label: "Down", icon: <ArrowDown />, onSelect: () => move(down) },
+			"separator",
+			...into.map(({ path, move: to }) => ({
+				label: path === null ? "Top level" : path.join(" › "),
+				icon: path === null ? <FolderUp /> : <Folder />,
+				onSelect: () => move(to),
+			})),
+		],
+	};
+}
+
+/** The sheet that asks what a "Group by" folder groups by; `folder` is null for a new one. */
+interface Grouping {
+	open: boolean;
+	folder: SmartFolderNode | null;
+}
+
+/**
+ * What a phone does with smart playlists and their folders wherever it shows them, a list and
+ * their own pages. Render `dialogs` once. A folder deleted on its own page is left first
+ * (`onDelete`), so what goes is the page, not what it showed.
+ */
+export function usePhoneSmartMenu({ onDelete }: { onDelete?: () => Promise<void> } = {}) {
 	const menu = useSmartPlaylistMenu({
 		onRename: (p) =>
 			askName({
@@ -35,17 +102,100 @@ export function usePhoneSmartMenu() {
 				onName: (name) => menu.rename(p, name),
 			}),
 	});
-	return menu;
+	const tree = useSmartTree();
+	const rows = useMemo(() => smartRows(tree.data ?? []), [tree.data]);
+	const { move } = useMoveSmartItem();
+	const create = useCreateSmartFolder();
+	const rename = useRenameSmartFolder();
+	const setGroupBy = useSetSmartFolderGroupBy();
+	const remove = useDeleteSmartFolder();
+	const [grouping, setGrouping] = useState<Grouping>({ open: false, folder: null });
+	const doneGrouping = () => setGrouping((was) => ({ ...was, open: false }));
+	/** `all` with Move added; deleting stays last, in a block of its own. */
+	const withMove = (all: readonly MenuEntry[], key: SmartRowKey): MenuEntry[] => [
+		...all.slice(0, -1),
+		moveEntry(smartMovesFor(rows, key), move),
+		"separator",
+		...all.slice(-1),
+	];
+
+	const entries = (p: SmartListing) => withMove(menu.entries(p), `smart:${p.id}`);
+	/** What can be done to a folder; nothing to a group in one, which tags make. */
+	const foldEntries = (node: SmartFoldNode): MenuEntry[] => {
+		if (node.type === "group") {
+			return [];
+		}
+		const all = smartFolderEntries(node, {
+			rename: () =>
+				askName({
+					title: "Rename folder",
+					initial: node.name,
+					parse: parseFolderName,
+					refusal: FOLDER_NAME_REFUSAL,
+					onName: (name) => rename.mutateAsync({ id: node.id, name }),
+				}),
+			groupBy: () => setGrouping({ open: true, folder: node }),
+			remove: async () => {
+				await onDelete?.();
+				remove.mutate(node.id);
+			},
+		});
+		return withMove(all, smartFoldKey(node));
+	};
+	const newFolders: MenuEntry[] = [
+		{
+			label: "Smart playlist folder",
+			icon: <Folder />,
+			onSelect: () =>
+				askName({
+					title: "New folder",
+					parse: parseFolderName,
+					refusal: FOLDER_NAME_REFUSAL,
+					onName: (name) => create.mutateAsync({ name, kind: { kind: "hand" } }),
+				}),
+		},
+		{
+			label: "“Group by” folder…",
+			icon: <Layers />,
+			onSelect: () => setGrouping({ open: true, folder: null }),
+		},
+	];
+	const { folder } = grouping;
+	return {
+		...menu,
+		tree,
+		entries,
+		foldEntries,
+		/** What makes a new folder, one filled by hand or one that groups by tags. */
+		newFolders,
+		dialogs: (
+			<>
+				{menu.dialogs}
+				<FormSheet open={grouping.open} title="Group by" onClose={doneGrouping}>
+					<GroupByForm
+						{...(folder?.kind.kind === "grouped" && {
+							folder: { name: folder.name, by: folder.kind.by },
+						})}
+						onSave={({ name, by }) =>
+							folder === null
+								? create.mutateAsync({ name, kind: { kind: "grouped", by: [...by] } })
+								: setGroupBy.mutateAsync({ id: folder.id, by })
+						}
+						onDone={doneGrouping}
+					/>
+				</FormSheet>
+			</>
+		),
+	};
 }
+
+type PhoneSmartMenu = ReturnType<typeof usePhoneSmartMenu>;
 
 /** A playlist by the songs its rules pick: one of the user's own, or one worked out. */
 function SmartRow({
-	link,
-	name,
-	mark,
 	rules,
-	entries,
-}: Pick<ComponentProps<typeof PhoneListRow>, "link" | "name" | "mark" | "entries"> & {
+	...row
+}: Pick<ComponentProps<typeof PhoneListRow>, "link" | "name" | "display" | "mark" | "entries"> & {
 	rules: SmartRules;
 }) {
 	const library = useTracks().data;
@@ -56,20 +206,17 @@ function SmartRow({
 	}, [library, picked]);
 	return (
 		<PhoneListRow
-			link={link}
+			{...row}
 			art={<Cover tracks={songs} fallback={<Sparkles />} className={LIST_ART} />}
-			name={name}
-			mark={mark}
 			facts={describeRules(rules)}
 			count={picked?.trackIds.length}
-			entries={entries}
 		/>
 	);
 }
 
 const labelOf = (node: SmartNode) => (node.type === "list" ? node.label : node.name);
 
-function SmartFoldRow({ node }: { node: SmartFoldNode }) {
+function SmartFoldRow({ node, entries }: { node: SmartFoldNode; entries: readonly MenuEntry[] }) {
 	return (
 		<PhoneListRow
 			link={{ to: "/smart/folder/$", params: { _splat: smartFoldKey(node) } }}
@@ -79,9 +226,10 @@ function SmartFoldRow({ node }: { node: SmartFoldNode }) {
 				</span>
 			}
 			name={node.name}
-			facts={node.children.map(labelOf).join(", ")}
+			display={node.type === "group" ? <SmartName parts={node.nameParts} icons /> : undefined}
+			facts={node.children.map(labelOf).join(", ") || "Empty"}
 			count={undefined}
-			entries={[]}
+			entries={entries}
 		/>
 	);
 }
@@ -94,11 +242,11 @@ export function PhoneSmartRows({
 }: {
 	nodes: readonly SmartNode[];
 	playlists: readonly SmartListing[];
-	menu: Pick<ReturnType<typeof usePhoneSmartMenu>, "entries" | "computedEntries">;
+	menu: PhoneSmartMenu;
 }) {
 	return nodes.map((node) => {
 		if (isSmartFold(node)) {
-			return <SmartFoldRow key={smartRowKey(node)} node={node} />;
+			return <SmartFoldRow key={smartRowKey(node)} node={node} entries={menu.foldEntries(node)} />;
 		}
 		if (node.type === "computed") {
 			return (
@@ -106,6 +254,7 @@ export function PhoneSmartRows({
 					key={smartRowKey(node)}
 					link={{ to: "/smart/computed/$key", params: { key: node.key } }}
 					name={node.name}
+					display={<SmartName parts={node.nameParts} icons />}
 					rules={node.rules}
 					entries={menu.computedEntries(node.rules)}
 				/>
@@ -118,6 +267,7 @@ export function PhoneSmartRows({
 					key={smartRowKey(node)}
 					link={{ to: "/smart/$id", params: { id: String(playlist.id) } }}
 					name={node.label}
+					display={<SmartName parts={node.labelParts} icons={namingIcons(playlist.naming)} />}
 					mark={<ScopeMark scope={playlist.scope ?? "shared"} held={playlist.held ?? false} />}
 					rules={playlist.rules}
 					entries={menu.entries(playlist)}
@@ -129,14 +279,30 @@ export function PhoneSmartRows({
 
 /** The page of a folder of smart playlists, or of a group in one, by its key (`SmartFoldKey`). */
 export function PhoneSmartFolder({ foldKey }: { foldKey: string }) {
-	const tree = useSmartTree();
-	const menu = usePhoneSmartMenu();
+	const navigate = useNavigate();
+	const leavePage = useLeavePage();
+	const menu = usePhoneSmartMenu({
+		onDelete: () => leavePage(() => navigate({ to: "/playlists" })),
+	});
 	const list = useListMotion();
-	const folder = smartRows(tree.data ?? []).find((row) => row.key === foldKey)?.node;
+	const folder = smartRows(menu.tree.data ?? []).find((row) => row.key === foldKey)?.node;
+	const entries = folder?.type === "folder" ? menu.foldEntries(folder) : [];
 	return (
-		<Page title={folder === undefined ? "Folder" : labelOf(folder)}>
+		<Page
+			title={folder === undefined ? "Folder" : labelOf(folder)}
+			actions={
+				entries.length > 0 && (
+					<RoundButton
+						label="More actions"
+						onPress={() => openPhoneMenu({ kind: "entries", name: "More actions", entries })}
+					>
+						<Ellipsis />
+					</RoundButton>
+				)
+			}
+		>
 			<Loaded
-				queries={[tree, menu.list]}
+				queries={[menu.tree, menu.list]}
 				what="this folder"
 				placeholder={<ListPlaceholder rows={6} />}
 			>

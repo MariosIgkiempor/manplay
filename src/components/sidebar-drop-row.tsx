@@ -45,7 +45,7 @@ interface DropRowProps {
 	/** Why songs dropped on the row could not be added or tagged; `null` once a drop works. */
 	onSongsError?: ((error: unknown) => void) | undefined;
 	/** The tutorial's name for the row, when it points songs at it. */
-	tour?: TourTarget;
+	tour?: TourTarget | undefined;
 	children: ReactNode;
 }
 

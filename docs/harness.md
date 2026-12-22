@@ -61,14 +61,35 @@ bun run harness tour after
 The routes are the `TOUR` list in `scripts/harness.mjs`. Add a route there when a new kind of
 page appears.
 
+### Walking the tutorial
+
+```bash
+bun run harness walk-tutorial             # every chapter in a row, then each on its own
+bun run harness walk-tutorial perform     # one chapter, on the library the earlier ones leave
+bun run harness walk-tutorial --shots     # and a screenshot of each step, in shots/tutorial/
+```
+
+It does each step's gesture and fails at the first that stalls, saying what is lit and where the
+card is. Run it after moving or renaming a control the tutorial lights (`tourTarget`). A step that
+ends on a state needs a line in `STEP_ACTIONS` (`src/harness/tutorial-walk.ts`); a test says when
+one is missing.
+
 ### Platforms and sizes
 
 `start` takes `--platform mac` (default: WebKit, as in the macOS app), `--platform windows`
 (Chromium with a Windows user agent, as WebView2) or `--platform linux` (WebKit with a Linux user
 agent, as WebKitGTK), plus `--width`, `--height` and `--scale`. `--platform iphone` is a 390×844
 touch screen with an iPhone's user agent: the fake backend then answers as a device that streams
-every song, and `tour` adds the phone's tabs and says when a page scrolls sideways.
+every song, and `tour` does more there (below).
 `resize <width> <height>` changes the window while running; the app's smallest window is 960×600.
+
+On the phone, `tour` also visits the stops in `scripts/phone-tour.mjs`: the phone's own pages, and
+the sheets, menus and player states that hold most of its controls. It says when a page scrolls
+sideways, and fails when a control's area is under 44 px either way or a neighbour's reach covers
+part of what is drawn of it. The area is what a press really reaches, so give a small control
+`touch-target`, `touch-line` (one line of text that is cut short) or padding. `targets` checks the
+page as it stands. What may stay smaller is `ALLOWED_SMALL_TARGETS` in `scripts/finger-targets.mjs`,
+each with its reason. Add a stop when a new sheet or state appears.
 
 On the phone, `tap` presses with a finger, and `swipe` drags one across the screen, from the
 middle of what a selector finds or from a point, by `dx dy` pixels, in `--steps` moves over `--ms`

@@ -27,6 +27,10 @@ export type SmartFoldNode = Extract<SmartNode, { children: SmartNode[] }>;
 /** Whether `node` is a folder or a group, not a playlist. */
 export const isSmartFold = (node: SmartNode): node is SmartFoldNode => "children" in node;
 
+/** Whether `node` is a folder that holds a playlist per tag, not a group in one. */
+export const isGroupByFolder = (node: SmartNode): boolean =>
+	node.type === "folder" && node.kind.kind === "grouped";
+
 export const computedRowKey = (key: ComputedKey): SmartListKey => `computed:${key}`;
 
 export function smartFoldKey(node: SmartFoldNode): SmartFoldKey {
@@ -219,6 +223,49 @@ export function smartDropFor(
 		reorders,
 		// Among its own neighbours the list already shows it in its new place.
 		verdict: { accepts: true, verb: reorders ? "" : verb },
+	};
+}
+
+/** A folder something can be moved into; the top level is `null`. */
+interface SmartMoveInto {
+	/** The folder by its whole path, outermost first. */
+	path: readonly string[] | null;
+	move: SmartMove;
+}
+
+/** Where a row can go without dragging it, as a phone's menu offers. */
+export interface SmartMoves {
+	/** One place up or down among its neighbors. */
+	up: SmartMove | null;
+	down: SmartMove | null;
+	into: readonly SmartMoveInto[];
+}
+
+/** The moves a drag of the row keyed `key` could make (`smartDropFor`), a neighbor or a folder each. */
+export function smartMovesFor(rows: readonly SmartRow[], key: SmartRowKey): SmartMoves {
+	const moved = rows.find((row) => row.key === key);
+	if (moved === undefined) {
+		return { up: null, down: null, into: [] };
+	}
+	const level = rows.filter((row) => row.within.at(-1) === moved.within.at(-1));
+	const beside = (step: -1 | 1): SmartMove | null => {
+		const neighbor = level[level.indexOf(moved) + step];
+		return neighbor === undefined
+			? null
+			: (smartDropFor(moved, neighbor, step < 0 ? "before" : "after")?.move ?? null);
+	};
+	const names = new Map<SmartRowKey, string>(
+		rows.flatMap(({ key: at, node }) => (isSmartFold(node) ? [[at, node.name] as const] : [])),
+	);
+	const pathOf = (row: SmartRow) => [...row.within, row.key].flatMap((at) => names.get(at) ?? []);
+	const folders = [null, ...rows.filter((row) => isSmartFold(row.node))];
+	return {
+		up: beside(-1),
+		down: beside(1),
+		into: folders.flatMap((target) => {
+			const move = smartDropFor(moved, target, "into")?.move;
+			return move === undefined ? [] : [{ path: target && pathOf(target), move }];
+		}),
 	};
 }
 

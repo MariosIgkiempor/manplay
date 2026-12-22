@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { Popover } from "@ui-sdk/react/popover";
-import { Folder, Layers, PencilLine, Tag, Trash2 } from "lucide-react";
+import { Folder, Layers, Tag } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { GroupByForm } from "#/components/group-by-form.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
-import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
+import { RowMenu } from "#/components/menu.tsx";
 import { DropRow } from "#/components/sidebar-drop-row.tsx";
 import { FoldButton } from "#/components/sidebar-parts.tsx";
 import {
@@ -17,9 +17,9 @@ import {
 } from "#/components/sidebar-row.ts";
 import { SmartName } from "#/components/smart-naming.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
-import { type SmartFolderNode, smartFolderNameSchema } from "#/lib/api.ts";
-import { askConfirm } from "#/lib/confirm.ts";
+import type { SmartFolderNode } from "#/lib/api.ts";
 import { setSmartFoldOpen, useOpenSmartFolds } from "#/lib/open-smart-folds.ts";
+import { parseFolderName, smartFolderEntries } from "#/lib/smart-folder-entries.tsx";
 import { type SmartFoldNode, smartFoldKey } from "#/lib/smart-rows.ts";
 import {
 	useDeleteSmartFolder,
@@ -28,9 +28,6 @@ import {
 } from "#/lib/use-smart.ts";
 import type { useSmartDrops } from "#/lib/use-smart-drops.ts";
 import { cn } from "#/lib/utils.ts";
-
-/** A folder's name as typed, or null for one it cannot have. */
-export const parseFolderName = (raw: string) => smartFolderNameSchema.safeParse(raw).data ?? null;
 
 /** The mark of a folder someone made, of one that groups by tags, and of a group in one. */
 export function smartFoldIcon(node: SmartFoldNode): ReactNode {
@@ -94,6 +91,7 @@ function FoldRow({
 			aimItem={drag.aim}
 			dropItem={drag.drop}
 			rest={drag.rest}
+			tour={node.type === "group" ? "smart-group" : undefined}
 		>
 			{editing ??
 				(row.link === null ? (
@@ -142,36 +140,11 @@ export function SmartFolderRow({
 	const remove = useDeleteSmartFolder();
 	const say = { onError, onSuccess: () => onError(null) };
 	const { kind } = node;
-	const entries: MenuEntry[] = [
-		{ label: "Rename", icon: <PencilLine />, onSelect: () => setRenaming(true) },
-		kind.kind === "grouped" && {
-			label: "Group by…",
-			icon: <Layers />,
-			onSelect: () => setGrouping(true),
-		},
-		"separator",
-		{
-			label: "Delete folder…",
-			icon: <Trash2 />,
-			destructive: true,
-			onSelect: async () => {
-				const sure = await askConfirm({
-					title: `Delete folder “${node.name}”?`,
-					lines: [
-						kind.kind === "grouped"
-							? "The playlists it shows go with it. Songs and tags stay."
-							: "Its smart playlists stay.",
-					],
-					confirmLabel: "Delete folder",
-					destructive: true,
-				});
-				if (sure) {
-					remove.mutate(node.id, say);
-				}
-				return sure;
-			},
-		},
-	];
+	const entries = smartFolderEntries(node, {
+		rename: () => setRenaming(true),
+		groupBy: () => setGrouping(true),
+		remove: () => remove.mutate(node.id, say),
+	});
 	return (
 		<div ref={setRow}>
 			<RowMenu label={node.name} items={entries}>

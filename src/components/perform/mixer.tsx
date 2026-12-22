@@ -11,6 +11,7 @@ import {
 } from "#/lib/api.ts";
 import { beatsLabel, deckIndex, deckNumber } from "#/lib/perform.ts";
 import { usePerformValue } from "#/lib/perform-feed.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -57,7 +58,7 @@ export function Mixer({ send }: { send: (control: Control) => void }) {
 				</div>
 				<Channel deck="two" send={send} />
 			</div>
-			<div className="flex items-center gap-1.5">
+			<div className="flex items-center gap-1.5" {...tourTarget("crossfader")}>
 				<CrossfaderEnd deck="one" />
 				<Fader
 					label="Crossfader"

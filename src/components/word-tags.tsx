@@ -73,6 +73,7 @@ function WordTagRow({ tag, usedBy }: { tag: WordTag; usedBy: readonly string[] }
 				tag={{ id: tag.id, name: tagHierarchy(tag.path), icon: null }}
 				open={open}
 				onOpenChange={setOpen}
+				className="max-sm:-ml-3"
 			/>
 			<TagName name={tag.path} section="pickers" className="shrink-0" />
 			{usedBy.length > 0 && (

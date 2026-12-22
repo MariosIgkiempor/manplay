@@ -133,3 +133,16 @@ export function useOptionCursor<Item extends Option>({
 		}),
 	};
 }
+
+/**
+ * Closes the list under `field` once the press that took its focus has done what it does. The list
+ * a finger opens pushes down what is under it: closed at once, it would take the button being
+ * pressed from under the finger, and the press would do nothing.
+ */
+export function closeAfterPress(field: HTMLElement, close: () => void) {
+	setTimeout(() => {
+		if (document.activeElement !== field) {
+			close();
+		}
+	});
+}

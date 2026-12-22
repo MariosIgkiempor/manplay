@@ -192,13 +192,13 @@ function SmallPlayer({ track, area }: { track: Track; area: RefObject<HTMLElemen
 			<TaggingStrip />
 			<div className="relative flex h-[3.625rem] items-center gap-3 pr-3 pl-2">
 				{/* The song slides within its own place, not over the buttons beside it. */}
-				<div className="min-w-0 flex-1 overflow-hidden">
+				<div className="min-w-0 flex-1 self-stretch overflow-hidden">
 					<button
 						ref={song}
 						type="button"
 						aria-label={`Open the player: ${track.title}`}
 						onClick={() => setPhonePlayer({ open: true })}
-						className="flex w-full min-w-0 items-center gap-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
+						className="flex h-full w-full min-w-0 items-center gap-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
 					>
 						<SongDisc track={track} className="w-[2.625rem]" />
 						<Song song={track}>
@@ -472,22 +472,23 @@ function SongTitle({ track, order }: { track: Track; order: readonly number[] })
 		detail.open(view);
 	};
 	const link =
-		"min-h-11 min-w-0 truncate rounded-md px-1 outline-none active:opacity-50 focus-visible:ring-2 focus-visible:ring-ring/60";
+		"min-h-11 min-w-11 truncate rounded-md px-1 outline-none active:opacity-50 focus-visible:ring-2 focus-visible:ring-ring/60";
 	return (
-		<div {...{ [PART]: "" }} className="shrink-0 px-4 pt-2">
+		<div {...{ [PART]: "" }} className="shrink-0 px-4 pt-1">
 			<button
 				type="button"
 				aria-label={`Details of ${track.title}`}
 				onClick={() => open({ kind: "song", trackId: track.id, list: order })}
 				className={cn(
 					typeScale.screenTitle,
-					"mx-auto flex h-11 max-w-full items-end px-1 pb-0.5 outline-none active:opacity-50 focus-visible:ring-2 focus-visible:ring-ring/60",
+					"mx-auto flex h-12 max-w-full items-end px-1 pb-0.5 outline-none active:opacity-50 focus-visible:ring-2 focus-visible:ring-ring/60",
 				)}
 			>
 				<Marquee className="py-1">{track.title}</Marquee>
 			</button>
-			{/* As tall with a message as with the names, so nothing under it moves. */}
-			<div className="-mt-1 -mb-2 flex h-11 items-center justify-center text-muted-foreground text-sm">
+			{/* As tall with a message as with the names, so nothing under it moves; over the parts either
+			    side, which its reach runs into. */}
+			<div className="relative -mt-1 -mb-2 flex h-11 items-center justify-center text-muted-foreground text-sm">
 				{trouble ?? (
 					<>
 						{splitNames(track.artist).map((name, at, names) => (

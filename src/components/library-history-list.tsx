@@ -125,7 +125,10 @@ function SongsLine({ run }: { run: SongsRun }) {
 		return (
 			<li>
 				<Change.Line op={run.tone}>
-					{run.verb} <SongName name={songName(only)} trackId={only.song?.trackId ?? null} />
+					{run.verb}{" "}
+					<span data-in-words>
+						<SongName name={songName(only)} trackId={only.song?.trackId ?? null} />
+					</span>
 					{run.after !== "" && ` ${run.after}`}
 				</Change.Line>
 			</li>
@@ -135,7 +138,7 @@ function SongsLine({ run }: { run: SongsRun }) {
 		<li>
 			<Change.Line op={run.tone}>
 				{run.label}
-				<span className="block text-muted-foreground">
+				<span data-in-words className="block text-muted-foreground">
 					{fold.items.map((entry, i) => (
 						<span key={entry.n}>
 							{i > 0 && ", "}
@@ -165,7 +168,11 @@ function Block({ block }: { block: EditBlock }) {
 			icon={block.kind === "item" ? BLOCK_ICON[block.itemKind] : songBlockIcon(block)}
 			name={
 				block.kind === "song" ? (
-					<SongName name={block.title} trackId={block.trackId} className="min-w-0 truncate" />
+					<SongName
+						name={block.title}
+						trackId={block.trackId}
+						className="touch-line min-w-0 truncate"
+					/>
 				) : block.tag !== null ? (
 					<TagName name={block.tag} section="history" />
 				) : (

@@ -1,10 +1,13 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChapterDone } from "#/components/tutorial-chapter-done.tsx";
 import { Button } from "#/components/ui/button.tsx";
+import { startTutorialChapter } from "#/lib/api.ts";
 import { jump } from "#/lib/celebrate-motion.ts";
 import { useDragPayload } from "#/lib/drag-drop.ts";
 import { popLanded } from "#/lib/drop-motion.ts";
+import { useMixFacts } from "#/lib/mix-facts.ts";
 import { LEAVE_MOTION, popMotion, reducedMotion, tripMotion } from "#/lib/motion.ts";
 import { useBrush } from "#/lib/paint-mode.ts";
 import { CHAPTERS, type ChapterId, type LibraryFacts, markChapterDone } from "#/lib/tutorial.ts";
@@ -57,7 +60,17 @@ function uncoveredAt(control: Element, box: Box): boolean {
 	return drawn !== undefined && control.contains(drawn);
 }
 
-/** Where `target`'s control is, if it can be seen: on screen and not covered. */
+const OPEN_POPUPS = "[role=dialog]:popover-open, [role=menu]:popover-open";
+
+/**
+ * Whether a card or menu the control is not in is open: it has the keys, and a press outside only
+ * closes it, so the control cannot be used until it goes (a key recorder showing what it saved).
+ */
+function behindPopup(control: Element): boolean {
+	return control.closest("[popover]") === null && document.querySelector(OPEN_POPUPS) !== null;
+}
+
+/** Where `target`'s control is, if it can be used: on screen, not covered, not behind a popup. */
 function visibleBox(target: TourTarget): { control: Element; box: Box } | null {
 	const control = document.querySelector(tourSelector(target));
 	if (control === null) {
@@ -66,7 +79,9 @@ function visibleBox(target: TourTarget): { control: Element; box: Box } | null {
 	const rect = control.getBoundingClientRect();
 	const box = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
 	const seen =
-		onScreen(box, { width: innerWidth, height: innerHeight }) && uncoveredAt(control, box);
+		onScreen(box, { width: innerWidth, height: innerHeight }) &&
+		uncoveredAt(control, box) &&
+		!behindPopup(control);
 	return seen ? { control, box } : null;
 }
 
@@ -296,6 +311,7 @@ function useTourStep(start: ChapterId) {
 	const finishStep = (index: number) => setAt((now) => afterStep(now, index));
 	const facts = useLibraryFacts();
 	const router = useRouter();
+	const queryClient = useQueryClient();
 	const path = useRouterState({ select: (state) => state.location.pathname });
 
 	useEffect(() => {
@@ -319,6 +335,7 @@ function useTourStep(start: ChapterId) {
 
 	const painting = useBrush() !== null;
 	const tagKeys = useTagKeys().size;
+	const mix = useMixFacts();
 	// The library as each step found it, for a step that waits for it to grow.
 	const started = useRef<{ index: number; facts: LibraryFacts } | null>(null);
 	useEffect(() => {
@@ -332,11 +349,11 @@ function useTourStep(start: ChapterId) {
 		const advance = step?.advance;
 		if (
 			advance?.kind === "reached" &&
-			advance.reached({ facts, atStart, path, painting, tagKeys })
+			advance.reached({ facts, atStart, path, painting, tagKeys, mix })
 		) {
 			setAt((now) => afterStep(now, at.index));
 		}
-	}, [step, facts, path, painting, tagKeys, at.index]);
+	}, [step, facts, path, painting, tagKeys, mix, at.index]);
 
 	useEffect(() => {
 		if (step?.advance.kind !== "press") {
@@ -359,7 +376,14 @@ function useTourStep(start: ChapterId) {
 		index: at.index,
 		finished: at.finished,
 		skip: () => finishStep(at.index),
-		carryOn: () => setAt((now) => ({ ...now, finished: null })),
+		carryOn: async () => {
+			const next = TOUR_STEPS[at.index];
+			if (next !== undefined) {
+				await startTutorialChapter(next.chapter);
+				await queryClient.invalidateQueries();
+			}
+			setAt((now) => ({ ...now, finished: null }));
+		},
 	};
 }
 
@@ -456,6 +480,7 @@ function Spotlight({ spot, stepKey }: { spot: Spot | null; stepKey: string }) {
 		<div ref={placed} className="absolute top-0 left-0 origin-top-left" style={{ opacity: 0 }}>
 			<div
 				ref={ring}
+				data-tour-ring=""
 				className="size-full rounded-xl outline-2 outline-primary"
 				style={{ boxShadow: DIM }}
 			/>
@@ -653,15 +678,22 @@ function stepInChapter(index: number): { number: number; of: number } {
 }
 
 /**
- * Draws the tutorial's layer above the browser's top layer while the lit control is in a popup
+ * Draws the tutorial's `layer` above the browser's top layer while the lit control is in a popup
  * there (menus and popovers are drawn above any z-index). A popup opened later still lands above
- * the layer, so it is brought to the front again whenever the lit control changes. Returns the
- * layer's ref and whether it is in the top layer.
+ * the layer, so it is brought to the front again whenever the lit control changes.
+ *
+ * It is the layer's first child, so that its effect runs before the ring's and the card's: until
+ * the layer is shown they have no size, and a card without one is put where it does not fit.
  */
-function useAboveTopLayer(lit: Spot | null) {
-	const layer = useRef<HTMLDivElement>(null);
-	const above = lit?.inTopLayer ?? false;
-	const target = lit?.target ?? null;
+function AboveTopLayer({
+	layer,
+	above,
+	target,
+}: {
+	layer: RefObject<HTMLElement | null>;
+	above: boolean;
+	target: TourTarget | null;
+}) {
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `target` is what asks for the front again
 	useLayoutEffect(() => {
 		const element = layer.current;
@@ -672,8 +704,8 @@ function useAboveTopLayer(lit: Spot | null) {
 			element.hidePopover();
 		}
 		element.showPopover();
-	}, [above, target]);
-	return { layer, above };
+	}, [layer, above, target]);
+	return null;
 }
 
 /** The control to light: the step's, or while a drag is going on, the one to drop on. */
@@ -689,7 +721,9 @@ function TutorialLayer({ start }: { start: ChapterId }) {
 	const uncovered = useUncovered();
 	const cardKey = finished === null ? (step?.id ?? "end") : `finished:${finished}`;
 	useCoverLiftsWhenReady(spot !== null || finished !== null);
-	const { layer, above } = useAboveTopLayer(uncovered ? spot : null);
+	const lit = uncovered ? spot : null;
+	const layer = useRef<HTMLDivElement>(null);
+	const above = lit?.inTopLayer ?? false;
 	return (
 		<div
 			ref={layer}
@@ -697,8 +731,9 @@ function TutorialLayer({ start }: { start: ChapterId }) {
 			popover={above ? "manual" : undefined}
 			{...TUTORIAL_OVERLAY}
 		>
+			<AboveTopLayer layer={layer} above={above} target={lit?.target ?? null} />
 			<CelebrationDim on={finished !== null} />
-			<Spotlight spot={uncovered ? spot : null} stepKey={cardKey} />
+			<Spotlight spot={lit} stepKey={cardKey} />
 			{uncovered && (
 				<TourCard spot={spot} parked={spot === null && finished === null} stepKey={cardKey}>
 					{step === null ? (

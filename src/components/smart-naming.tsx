@@ -4,7 +4,7 @@ import * as React from "react";
 import { type ReactNode, useState } from "react";
 import { FormFooter } from "#/components/form-frame.tsx";
 import { NameTemplates } from "#/components/name-templates.tsx";
-import { FormSheet } from "#/components/phone/bottom-sheet.tsx";
+import { FormSheet, SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
@@ -14,6 +14,7 @@ import { askPageEdit } from "#/lib/page-edit.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { GENERATED, nameParts, nameText, namingIcons } from "#/lib/smart-name.ts";
 import { sameRules } from "#/lib/smart-rules.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useNameTemplates, useSetNaming } from "#/lib/use-smart.ts";
 import { cn } from "#/lib/utils.ts";
@@ -126,7 +127,8 @@ export function SmartNaming({
 		naming.kind !== "byHand" && setNaming.mutate({ ...naming, icons });
 	const trigger = {
 		className:
-			"max-w-full truncate rounded-md text-left outline-none decoration-transparent underline-offset-4 transition-colors hover:underline hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring/60",
+			// A phone's nav bar lies over its top, so it reaches further down.
+			"max-w-full truncate rounded-md text-left touch-line max-sm:-mb-2 max-sm:pb-2 outline-none decoration-transparent underline-offset-4 transition-colors hover:underline hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring/60",
 	};
 	if (phone) {
 		return (
@@ -138,9 +140,11 @@ export function SmartNaming({
 						openPhoneMenu({
 							kind: "entries",
 							name: "Naming",
+							head: <SheetHead title="Naming" />,
 							entries: [
 								...choices.map((c) => ({
 									label: c.label,
+									detail: c.gives ?? undefined,
 									checked: sameChoice(c.naming, naming),
 									onSelect: () => choose(c.naming),
 								})),
@@ -172,7 +176,9 @@ export function SmartNaming({
 				setEditing(false);
 			}}
 		>
-			<PopoverTrigger render={<button type="button" {...trigger} />}>{children}</PopoverTrigger>
+			<PopoverTrigger render={<button type="button" {...trigger} {...tourTarget("smart-name")} />}>
+				{children}
+			</PopoverTrigger>
 			<GrowPopup
 				overlap={40}
 				align="start"
@@ -235,6 +241,7 @@ function NamingChoice({
 			role="radio"
 			aria-checked={checked}
 			onClick={onPick}
+			{...(choice.naming.kind === "template" ? tourTarget("name-template") : {})}
 			className={cn(
 				"flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left outline-none transition-colors hover:bg-muted focus-visible:bg-muted",
 				checked && "bg-primary/10",

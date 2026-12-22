@@ -327,6 +327,9 @@ export function PageHeader({
 const META =
 	"flex min-w-0 items-center gap-x-2.5 truncate font-mono text-[0.71875rem] text-muted-foreground tracking-[0.04em] tabular-nums [&>*+*]:before:mr-2.5 [&>*+*]:before:inline-block [&>*+*]:before:size-[5px] [&>*+*]:before:-translate-y-px [&>*+*]:before:rounded-full [&>*+*]:before:bg-primary [&>*+*]:before:align-middle";
 
+/** On a phone, with room for a finger round what in the figures opens a page. */
+const PHONE_META = "touch-line -ml-2 pl-2";
+
 /** The Sleeve header's first line: a mark, a crumb, the title and its figures. */
 function SleeveTitle({
 	art,
@@ -445,7 +448,9 @@ function SleeveHeader({
 export const PHONE_SEGMENTS = cn(
 	"[&_[data-slot=tabs-list]]:m-0 [&_[data-slot=tabs-list]]:gap-0 [&_[data-slot=tabs-list]]:rounded-[0.5625rem] [&_[data-slot=tabs-list]]:bg-foreground/[0.06] [&_[data-slot=tabs-list]]:p-0.5 [&_[data-slot=tabs-list]]:shadow-none",
 	// Each tab takes an equal share, and the row scrolls sideways once there are more than fit.
-	"[&_[data-slot=tabs-tab]]:relative [&_[data-slot=tabs-tab]]:z-10 [&_[data-slot=tabs-tab]]:flex-[1_0_auto] [&_[data-slot=tabs-tab]]:justify-center [&_[data-slot=tabs-tab]]:px-3 [&_[data-slot=tabs-tab]]:py-1.5 [&_[data-slot=tabs-tab]]:text-[0.8125rem] [&_[data-slot=tabs-tab][data-selected]]:font-semibold",
+	"[&_[data-slot=tabs-tab]]:relative [&_[data-slot=tabs-tab]]:z-10 [&_[data-slot=tabs-tab]]:flex-[1_0_auto] [&_[data-slot=tabs-tab]]:justify-center [&_[data-slot=tabs-tab]]:px-3 [&_[data-slot=tabs-tab]]:py-2.5 [&_[data-slot=tabs-tab]]:text-[0.8125rem] [&_[data-slot=tabs-tab][data-selected]]:font-semibold",
+	// With the track's edge, 44 points to touch.
+	"[&_[data-slot=tabs-tab]]:min-w-11 [&_[data-slot=tabs-tab]]:after:absolute [&_[data-slot=tabs-tab]]:after:inset-x-0 [&_[data-slot=tabs-tab]]:after:-inset-y-0.5",
 	// The words always: the icons that stand in for them on a narrow desktop page say less.
 	"[&_[data-slot=tabs-tab]>span]:not-sr-only [&_[data-slot=tabs-tab]>span]:whitespace-nowrap [&_[data-slot=tabs-tab]>span:has(>svg)]:hidden",
 	"[&_[data-slot=tabs-indicator]]:top-0.5 [&_[data-slot=tabs-indicator]]:bottom-0.5 [&_[data-slot=tabs-indicator]]:h-auto [&_[data-slot=tabs-indicator]]:rounded-[0.4375rem] [&_[data-slot=tabs-indicator]]:bg-well dark:[&_[data-slot=tabs-indicator]]:bg-foreground/25 [&_[data-slot=tabs-indicator]]:shadow-[0_1px_3px_oklch(0_0_0/12%),0_0_0_0.5px_oklch(0_0_0/8%)]",
@@ -490,18 +495,22 @@ function PhoneHeader({
 			<div className="flex min-w-0 items-center gap-2.5 pr-20">
 				{shows(art) && <span className="flex shrink-0">{art}</span>}
 				{shows(titleIcon) && <span className="flex shrink-0">{titleIcon}</span>}
-				<div className="min-w-0 [&_h1]:line-clamp-2 [&_h1]:py-0.5 [&_h1]:text-balance [&_h1]:break-words [&_h1]:whitespace-normal [&_h1]:text-3xl [&_h1]:leading-[1.1]">
+				<div className="min-w-0 [&_h1]:line-clamp-2 [&_h1]:py-0.5 [&_h1]:text-balance [&_h1]:break-words [&_h1]:whitespace-normal [&_h1:has(button)]:relative [&_h1:has(button)]:z-1 [&_h1:has(button)]:-mt-1 [&_h1:has(button)]:-mb-1.5 [&_h1:has(button)]:pt-1.5 [&_h1:has(button)]:pb-2 [&_h1]:text-3xl [&_h1]:leading-[1.1]">
 					{title}
 				</div>
 			</div>
 			{shows(play) ? (
 				<div className="mt-1.5 flex gap-3">
-					<div className={cn(META, "flex-1 self-start")}>{meta}</div>
+					<div className={cn(META, PHONE_META, "flex-1 self-start")}>{meta}</div>
 					{/* Clear of the record in the corner. */}
 					<div className="pt-2.5">{play}</div>
 				</div>
 			) : (
-				shows(meta) && <div className={cn(META, "mt-1.5 pr-20")}>{meta}</div>
+				shows(meta) && (
+					<div className="pt-1.5">
+						<div className={cn(META, PHONE_META, "pr-20")}>{meta}</div>
+					</div>
+				)
 			)}
 			{shows(children) && <div className="pt-2.5">{children}</div>}
 			{shows(badge) && <div className="mt-3 flex">{badge}</div>}

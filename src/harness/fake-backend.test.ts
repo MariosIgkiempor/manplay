@@ -2,14 +2,20 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
 	Control,
+	EditHistoryEntry,
 	ExportSelection,
 	ImportFolderId,
+	NameTemplate,
+	SmartListing,
+	SmartNode,
 	SmartRules,
+	Tag,
 	UsbDiff,
 	UsbDrive,
 	UsbLibrary,
 } from "#/lib/api.ts";
 import { parseChord } from "#/lib/shortcuts.ts";
+import { smartRows } from "#/lib/smart-rows.ts";
 import { keepTagKeys, NO_TAG_KEYS, setTagKey, tagOnKey } from "#/lib/tag-keys.ts";
 import type { ChapterId } from "#/lib/tutorial.ts";
 import { createFakeBackend, type FakeBackend, SCENARIOS, type Scenario } from "./fake-backend.ts";
@@ -314,6 +320,7 @@ describe("the tutorial's library, by the chapter it starts at", () => {
 		["cleanUp", true, true, false],
 		["analyse", true, true, false],
 		["grid", true, true, true],
+		["perform", true, true, true],
 		["export", true, true, true],
 	])("%s: folder chosen %s, songs in %s, analysed %s", (start, chosen, imported, analysed) => {
 		const tutorial = createFakeBackend("tutorial", start);
@@ -431,22 +438,28 @@ describe("the tutorial's organise chapter", () => {
 	it.each<[ChapterId, number, number, number]>([
 		["cleanUp", 0, 0, 0],
 		["organise", 0, 0, 0],
-		["analyse", 1, 1, 1],
-		["export", 1, 1, 1],
-	])("%s: %i tag, %i playlist, %i smart playlist waiting", (start, tags, playlists, smart) => {
+		["group", 8, 1, 2],
+		["export", 8, 1, 2],
+	])("%s: %i tags, %i playlists, %i smart playlists waiting", (start, tags, playlists, smart) => {
 		const tutorial = createFakeBackend("tutorial", start);
 		expect(listed(tutorial, "list_tags")).toHaveLength(tags);
 		expect(listed(tutorial, "list_playlists")).toHaveLength(playlists);
 		expect(tutorial.run("smart_playlists", {}).result).toHaveLength(smart);
 	});
 
-	it.each<[ChapterId, number]>([
-		["organise", 0],
-		["analyse", 1],
-	])("%s: the tag and the playlist hold %i song", (start, held) => {
-		const tutorial = createFakeBackend("tutorial", start);
-		const counts = [...listed(tutorial, "list_tags"), ...listed(tutorial, "list_playlists")];
-		expect(counts.every((entry) => entry.trackCount === held)).toBe(true);
+	it("leaves one song in its tag, the first of the tags, and in its playlist", () => {
+		const tutorial = createFakeBackend("tutorial", "analyse");
+		const made = [listed(tutorial, "list_tags")[0], ...listed(tutorial, "list_playlists")];
+		expect(made).toEqual([
+			expect.objectContaining({ id: 1, name: "Warm-up", trackCount: 1 }),
+			expect.objectContaining({ name: "First set", trackCount: 1 }),
+		]);
+	});
+
+	it("leaves the smart playlist its step makes: named after the one tag it asks for", () => {
+		const [made] = createFakeBackend("tutorial", "backUp").run("smart_playlists", {})
+			.result as SmartListing[];
+		expect(made).toMatchObject({ name: "Warm-up", scope: "shared" });
 	});
 
 	it("tags a song and fills a playlist as the steps ask", () => {
@@ -459,6 +472,109 @@ describe("the tutorial's organise chapter", () => {
 		tutorial.run("add_to_playlist", { playlistId: playlist, trackIds: [song?.id] });
 		expect(listed(tutorial, "list_tags").map((tag) => tag.trackCount)).toEqual([1]);
 		expect(listed(tutorial, "list_playlists").map((entry) => entry.trackCount)).toEqual([1]);
+	});
+});
+
+describe("the tutorial's tidy the sidebar chapter", () => {
+	const tagsOf = (tutorial: FakeBackend) => tutorial.run("list_tags", {}).result as Tag[];
+	const smartOf = (tutorial: FakeBackend) =>
+		tutorial.run("smart_playlists", {}).result as SmartListing[];
+	const startGroup = (tutorial: FakeBackend) =>
+		tutorial.run("tutorial_start_chapter", { chapter: "group" });
+	/** Each row by its name, a folder's or group's followed by what it holds. */
+	const outline = (nodes: readonly SmartNode[]): unknown[] =>
+		nodes.flatMap((node) => {
+			const name = node.type === "list" ? node.label : node.name;
+			return "children" in node ? [name, outline(node.children)] : [name];
+		});
+	const treeOf = (tutorial: FakeBackend) =>
+		outline(tutorial.run("smart_tree", {}).result as SmartNode[]);
+	const groupByGenre = (tutorial: FakeBackend) =>
+		tutorial.run("smart_folder_create", {
+			name: "By Genre",
+			kind: { kind: "grouped", by: ["Genre"] },
+			parent: null,
+		});
+	const historyOf = (tutorial: FakeBackend) =>
+		tutorial.run("edit_history", { query: {} }).result as EditHistoryEntry[];
+
+	it("starts sorted by genre, with a smart playlist named after two tags", () => {
+		const tutorial = createFakeBackend("tutorial", "group");
+		expect(smartOf(tutorial).map((smart) => smart.name)).toEqual(["Warm-up", "House + Peak"]);
+		for (const { rules } of smartOf(tutorial)) {
+			const { trackIds } = tutorial.run("smart_playlist_preview", { rules }).result as {
+				trackIds: number[];
+			};
+			expect(trackIds.length).toBeGreaterThan(0);
+		}
+	});
+
+	it("sorts a library the chapters before were walked on, once, and leaves what is in it", () => {
+		const tutorial = createFakeBackend("tutorial", "organise");
+		const [song] = tutorial.run("list_tracks", {}).result as { id: number }[];
+		tutorial.run("tag_tracks", { name: "genre", trackIds: [song?.id] });
+		startGroup(tutorial);
+		startGroup(tutorial);
+		expect(tagsOf(tutorial).map(({ id, name }) => [id, name])).toEqual([
+			[1, "genre"],
+			[2, "Energy"],
+			[3, "Genre/House"],
+			[4, "Genre/House/Deep"],
+			[5, "Genre/Techno"],
+			[6, "Energy/Peak"],
+			[7, "Vocal"],
+		]);
+		expect(tagsOf(tutorial)[0]?.trackCount).toBeGreaterThan(40);
+		expect(smartOf(tutorial)).toHaveLength(1);
+	});
+
+	it.each<ChapterId>(["organise", "quickTag"])("brings nothing as %s starts", (chapter) => {
+		const tutorial = createFakeBackend("tutorial", "organise");
+		tutorial.run("tutorial_start_chapter", { chapter });
+		expect(tagsOf(tutorial)).toEqual([]);
+	});
+
+	it("fills a folder grouped by genre from the tags, the person's own playlists left in place", () => {
+		const tutorial = createFakeBackend("tutorial", "group");
+		groupByGenre(tutorial);
+		expect(treeOf(tutorial)).toEqual([
+			"House + Peak",
+			"Warm-up",
+			"By Genre",
+			["House", ["House", "No subtags", "Deep"], "Techno"],
+		]);
+		for (const { node } of smartRows(tutorial.run("smart_tree", {}).result as SmartNode[])) {
+			if (node.type === "computed") {
+				const { trackIds } = tutorial.run("smart_playlist_preview", { rules: node.rules })
+					.result as { trackIds: number[] };
+				expect(trackIds.length, node.name).toBeGreaterThan(0);
+			}
+		}
+	});
+
+	it("leaves later chapters what its steps make", () => {
+		const walked = createFakeBackend("tutorial", "group");
+		groupByGenre(walked);
+		const house = tagsOf(walked).find((tag) => tag.name === "Genre/House");
+		walked.run("set_tag_icon", { id: house?.id, icon: { kind: "emoji", emoji: "🔥" } });
+		const [template] = walked.run("name_templates", {}).result as NameTemplate[];
+		const named = smartOf(walked).find((smart) => smart.name === "House + Peak");
+		const naming = { kind: "template", template: template?.id, icons: false };
+		walked.run("smart_playlist_save", { playlist: { ...named, naming } });
+
+		const later = createFakeBackend("tutorial", "quickTag");
+		expect(tagsOf(later)).toEqual(tagsOf(walked));
+		expect(smartOf(later)).toEqual(
+			expect.arrayContaining([expect.objectContaining({ name: "Peak House", naming })]),
+		);
+		expect(treeOf(later)).toEqual(treeOf(walked));
+	});
+
+	it("keeps what it brings out of History, which tells what the person did", () => {
+		const names = historyOf(createFakeBackend("tutorial", "export")).map((edit) => edit.itemName);
+		expect(names).toContain("Warm-up");
+		expect(names).not.toContain("Genre/House");
+		expect(names).not.toContain("Peak House");
 	});
 });
 
@@ -666,6 +782,7 @@ describe("the tutorial's back it up chapter", () => {
 	it.each<[ChapterId, number, number, boolean]>([
 		["home", 0, 0, false],
 		["grid", 0, 0, false],
+		["perform", 0, 0, false],
 		["backUp", 0, 0, false],
 		["share", 1, 1, true],
 		["export", 2, 1, true],
@@ -704,8 +821,11 @@ describe("the tutorial's back it up chapter", () => {
 			"backUp",
 			["song_tags", "tag", "track_tag", "playlist", "playlist_track", "smart_playlist", "analysis"],
 		],
-	])("%s: the History page lists these kinds of edit", (start, kinds) => {
+	])("%s: once the library is shared, History lists these kinds of edit", (start, kinds) => {
 		const tutorial = createFakeBackend("tutorial", start);
+		expect(tutorial.run("edit_history", { query: { limit: 200 } }).result).toEqual([]);
+		const id = tutorial.run("add_sync_target", { target: A_FOLDER }).result;
+		tutorial.run("libsync_join", { targetId: id, choice: "start" });
 		const entries = tutorial.run("edit_history", { query: { limit: 200 } }).result as {
 			kind: string;
 		}[];
@@ -724,6 +844,7 @@ describe("the tutorial's export chapter", () => {
 		tags: [],
 		tagOnly: [],
 		smart: [],
+		computed: [],
 		usbMode: "add",
 		usbOutputs: {
 			rekordbox: true,

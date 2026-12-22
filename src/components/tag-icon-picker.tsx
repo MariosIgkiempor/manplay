@@ -3,6 +3,7 @@ import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import { SmilePlus, X } from "lucide-react";
 import { useState } from "react";
 import { FormFooter } from "#/components/form-frame.tsx";
+import { FormSheet } from "#/components/phone/bottom-sheet.tsx";
 import { TagIconGlyph } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
@@ -11,6 +12,8 @@ import { setTagIcon, type TagIcon } from "#/lib/api.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
 import { useRefreshItems } from "#/lib/queries.ts";
 import { EMOJI_CHOICES, parseEmoji } from "#/lib/tag-icons.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 const CELL =
@@ -37,6 +40,25 @@ export function TagIconPicker({ tag }: { tag: IconTag | null }) {
 	return <TagIconButton tag={tag} open={open} onOpenChange={setOpen} />;
 }
 
+/** The emoji to choose from, in a phone's sheet. */
+export function TagIconSheet({
+	tag,
+	open,
+	onClose,
+}: {
+	tag: IconTag;
+	open: boolean;
+	onClose: () => void;
+}) {
+	return (
+		<FormSheet open={open} title="Icon" onClose={onClose}>
+			<div className="space-y-3">
+				<TagIconChoices tag={tag} onSaved={onClose} />
+			</div>
+		</FormSheet>
+	);
+}
+
 /** A tag's icon, or a mark to add one: pressing it grows the card of emoji to choose from. */
 export function TagIconButton({
 	tag,
@@ -49,19 +71,40 @@ export function TagIconButton({
 	onOpenChange: (open: boolean) => void;
 	className?: string;
 }) {
+	const phone = usePhoneLayout();
 	const current = tag.icon;
+	const mark = current ? <TagIconGlyph icon={current} /> : <SmilePlus />;
+	const trigger = {
+		"aria-label": current ? `Change the icon of ${tag.name}` : `Give ${tag.name} an icon`,
+		className: cn(
+			"flex size-7 max-sm:size-11 shrink-0 items-center justify-center rounded-md text-lg outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 aria-expanded:bg-muted [&_svg]:size-[18px]",
+			current === null && "text-muted-foreground/45 hover:text-foreground",
+			className,
+		),
+	};
+	if (phone) {
+		return (
+			<>
+				<button
+					type="button"
+					aria-haspopup="dialog"
+					onClick={() => onOpenChange(true)}
+					{...trigger}
+				>
+					{mark}
+				</button>
+				<TagIconSheet tag={tag} open={open} onClose={() => onOpenChange(false)} />
+			</>
+		);
+	}
 	return (
 		<Popover open={open} onOpenChange={onOpenChange}>
 			<PopoverTrigger
-				aria-label={current ? `Change the icon of ${tag.name}` : `Give ${tag.name} an icon`}
+				{...tourTarget("tag-icon")}
 				data-hint={current ? "Change icon" : "Add an icon, shown in place of the name"}
-				className={cn(
-					"flex size-7 shrink-0 items-center justify-center rounded-md text-lg outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 aria-expanded:bg-muted [&_svg]:size-[18px]",
-					current === null && "text-muted-foreground/45 hover:text-foreground",
-					className,
-				)}
+				{...trigger}
 			>
-				{current ? <TagIconGlyph icon={current} /> : <SmilePlus />}
+				{mark}
 			</PopoverTrigger>
 			<GrowPopup
 				overlap={36}
@@ -76,7 +119,7 @@ export function TagIconButton({
 }
 
 /** The emoji a tag can have, each saved as it is pressed, and a field for any other. */
-export function TagIconChoices({ tag, onSaved }: { tag: IconTag; onSaved: () => void }) {
+function TagIconChoices({ tag, onSaved }: { tag: IconTag; onSaved: () => void }) {
 	const [typed, setTyped] = useState("");
 	const refresh = useRefreshItems();
 	const save = useMutation({
@@ -100,6 +143,7 @@ export function TagIconChoices({ tag, onSaved }: { tag: IconTag; onSaved: () => 
 						aria-pressed={current?.emoji === emoji}
 						className={CELL}
 						onClick={() => choose({ kind: "emoji", emoji })}
+						{...tourTarget("tag-emoji")}
 					>
 						{emoji}
 					</button>

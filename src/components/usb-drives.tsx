@@ -698,7 +698,7 @@ function FormatFilter({
 	const advice = formatsAdvice(formats);
 	return (
 		// One line that scrolls sideways when the chips do not fit, so the bar keeps its height.
-		<div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+		<div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pointer-coarse:-my-1 pointer-coarse:py-1">
 			<span className="mr-1 shrink-0 text-muted-foreground text-xs">Library</span>
 			{FORMATS.filter((f) => present.includes(f.key)).map((format) => {
 				const status = formatStatus(formats, false, format);
@@ -723,7 +723,7 @@ function FormatFilter({
 							disabled={status.tone === "error"}
 							onClick={() => onChange(format.key)}
 							className={cn(
-								"flex h-7 pointer-coarse:h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50",
+								"touch-target flex h-7 pointer-coarse:h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50",
 								on
 									? "border-primary/40 bg-primary/15 text-foreground"
 									: "text-muted-foreground hover:bg-muted hover:text-foreground",

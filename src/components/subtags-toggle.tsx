@@ -41,7 +41,7 @@ export function SubtagsButton({
 				onChange(flip(reach));
 			}}
 			className={cn(
-				"rounded p-0.5 hover:bg-foreground/10",
+				"touch-target rounded p-0.5 hover:bg-foreground/10",
 				reach === "withSubtags" ? "opacity-80 hover:opacity-100" : "opacity-35 hover:opacity-70",
 				className,
 			)}

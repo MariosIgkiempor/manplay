@@ -8,7 +8,8 @@ import { PhoneSheet, useSheetPresence } from "#/components/phone/phone-sheet.tsx
 import { ModalKeys, popupContainer } from "#/components/ui/popup.tsx";
 import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { MENU_SHEET_ATTRIBUTE } from "#/lib/action-anchor.ts";
-import { ROWS } from "#/lib/page-layout.ts";
+import { DRAG_SCROLL } from "#/lib/drag-drop.ts";
+import { PHONE_CONTROLS, ROWS } from "#/lib/page-layout.ts";
 import type { SheetEntry } from "#/lib/phone-menu.ts";
 import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
 import { cn } from "#/lib/utils.ts";
@@ -72,6 +73,7 @@ export function BottomSheet({
 			>
 				<div
 					{...{ [SCREEN_SCROLLER_ATTRIBUTE]: "" }}
+					{...DRAG_SCROLL}
 					className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2.5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"
 				>
 					{children}
@@ -101,12 +103,13 @@ export function FormSheet({
 	return (
 		<BottomSheet open={open} label={title} onClose={onClose}>
 			<SheetHead title={title} />
-			<div className="px-5 pt-4">
+			<div className={cn("px-5 pt-4", PHONE_CONTROLS)}>
 				<FrameFooterContext.Provider value={footer}>{children}</FrameFooterContext.Provider>
 			</div>
 			<FrameFooterSlot
 				onSlot={setFooter}
-				className="sticky bottom-0 mt-4 -mb-[calc(env(safe-area-inset-bottom)+0.75rem)] border-hairline border-t bg-well px-3 pt-1 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"
+				// Held at the sheet's own edge: `bottom-0` stops short of it by the scroller's padding.
+				className="sticky -bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-30 mt-4 -mb-[calc(env(safe-area-inset-bottom)+0.75rem)] border-hairline border-t bg-well px-3 pt-1 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"
 			/>
 		</BottomSheet>
 	);
@@ -164,6 +167,14 @@ export function SheetRow({
 
 type Shown = Exclude<SheetEntry, "separator" | false | null | undefined>;
 
+/** What a row says under its label: its own line, else why it is off. */
+function detailOf(entry: Exclude<Shown, MenuSubmenu>): string | undefined {
+	if ("detail" in entry && entry.detail !== undefined) {
+		return entry.detail;
+	}
+	return "hint" in entry && entry.disabled ? entry.hint : undefined;
+}
+
 /** Menu entries in blocks, a block for each run between separators. */
 function blocksOf(entries: readonly SheetEntry[]): Shown[][] {
 	const blocks: Shown[][] = [[]];
@@ -205,7 +216,7 @@ export function EntryRows({
 						key={entry.label}
 						icon={entry.icon}
 						label={entry.label}
-						detail={"hint" in entry && entry.disabled ? entry.hint : undefined}
+						detail={detailOf(entry)}
 						checked={"checked" in entry ? entry.checked : undefined}
 						destructive={entry.destructive}
 						disabled={entry.disabled}

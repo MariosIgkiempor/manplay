@@ -24,6 +24,8 @@ export interface HeaderMenuItem {
 	checked?: boolean;
 	/** Hover text, e.g. why it is disabled. */
 	hint?: string;
+	/** A quiet line under it in a phone's sheet, where there is no pointer to ask for more. */
+	detail?: string | undefined;
 	/** Its word as a button in a phone's bar, in place of a menu of nothing else. */
 	alone?: string;
 }

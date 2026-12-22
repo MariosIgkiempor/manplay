@@ -35,6 +35,7 @@ import {
 	type SongColumn,
 } from "#/lib/perform-view.ts";
 import { fieldOf, type Sort, type SortKey } from "#/lib/track-fields.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
 import { useInTagOrder } from "#/lib/use-library-tags.ts";
 import { cn } from "#/lib/utils.ts";
 import { FIGURE } from "#/lib/vinyl.ts";
@@ -637,11 +638,11 @@ function TagsCell({ track }: RowFacts) {
 }
 
 /** The keys that put the song on a deck, shown on the row under the pointer or the highlight. */
-function LoadCell({ track, chosen, onLoad }: RowFacts) {
+function LoadCell({ track, chosen, decks, onLoad }: RowFacts) {
 	return (
 		<span
 			className={cn(
-				"flex justify-end gap-1 opacity-0 focus-within:opacity-100 group-hover:opacity-100",
+				"flex justify-end gap-1 opacity-0 focus-within:opacity-100 has-[[data-tour-lit]]:opacity-100 group-hover:opacity-100",
 				chosen && "opacity-100",
 			)}
 		>
@@ -652,6 +653,8 @@ function LoadCell({ track, chosen, onLoad }: RowFacts) {
 					tabIndex={-1}
 					aria-label={`Load to deck ${number}`}
 					data-hint={`Load to deck ${number} (${number})`}
+					// The tutorial loads a song that is on neither deck, so deck 2 gets another one.
+					{...(decks.length === 0 ? tourTarget(`load-deck-${deck}`) : {})}
 					onClick={() => onLoad(deck, track)}
 					className={cn(
 						"press-squash flex h-6 max-h-[calc(var(--row)-4px)] items-center gap-0.5 rounded-md bg-foreground/[0.06] px-1.5 font-mono font-semibold text-muted-foreground text-xs tabular-nums outline-none hover:bg-primary hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3",

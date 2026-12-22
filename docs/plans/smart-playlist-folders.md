@@ -96,6 +96,11 @@ its name is all of its tags ("House (no subtags) + Peak").
 
 The tree's query is under the `["tags"]` key, so whatever reads the tags again reads it again.
 
+On the iPhone each folder is a page. "+" on Playlists makes a folder or a "Group by" one (named
+after its tags, as a phone asks for names only in its name sheet). Holding a folder's row, or `⋯`
+on its page, renames, moves and deletes it; Move, on smart playlists too, stands in for dragging
+and offers what a drag could do (`smartMovesFor`).
+
 ## Perform
 
 The browse knob and the arrow keys walk the rows the sidebar shows, folders included. A press on a

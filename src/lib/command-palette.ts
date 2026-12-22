@@ -3,6 +3,7 @@
  * songs match what was typed, best first, a few of each.
  */
 
+import type { Device } from "#/lib/api.ts";
 import { foldText } from "#/lib/compare-text.ts";
 
 /** One thing the palette can find. `detail` is the quieter second line, also searched. */
@@ -14,6 +15,24 @@ export interface PaletteItem<T> {
 	keywords?: string;
 	value: T;
 }
+
+/**
+ * The pages, and the actions on them, that work on the music files themselves: a device that only
+ * streams its songs has nothing to show there (`ComputerOnly`).
+ */
+const FILE_PAGES: ReadonlySet<string> = new Set([
+	"page:/files",
+	"page:/import",
+	"page:/backups",
+	"page:/rekordbox",
+	"page:/getting-started",
+	"action:rescan",
+	"action:add-backup",
+]);
+
+/** Whether the palette offers a page or action on a device whose songs are there as `songs` says. */
+export const offeredOn = (id: string, songs: Device["songs"]): boolean =>
+	songs === "folder" || !FILE_PAGES.has(id);
 
 /** How well `query` (trimmed, as `foldText` gives it) matches an item; 0 is no match. */
 export function matchScore(

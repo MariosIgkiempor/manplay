@@ -1,4 +1,5 @@
 import type { NavigateOptions } from "@tanstack/react-router";
+import type { MixFacts } from "#/lib/mix-facts.ts";
 import { CHAPTER_IDS, type ChapterId, type LibraryFacts } from "#/lib/tutorial.ts";
 
 /**
@@ -40,6 +41,15 @@ export type TourTarget =
 	| "playlist-row"
 	| "smart-add"
 	| "smart-suggestion"
+	| "tag-icon"
+	| "tag-emoji"
+	| "group-by-add"
+	| "group-by-tag"
+	| "group-by-create"
+	| "smart-group"
+	| "smart-row"
+	| "smart-name"
+	| "name-template"
 	| "page-search"
 	| "search-untagged"
 	| "paint-item"
@@ -56,6 +66,13 @@ export type TourTarget =
 	| "deck-metronome"
 	| "deck-set-one"
 	| "deck-pad-a"
+	| "mode-perform"
+	| "load-deck-one"
+	| "load-deck-two"
+	| "deck-one-play"
+	| "deck-two-play"
+	| "deck-two-sync"
+	| "crossfader"
 	| "backup-add"
 	| "service-tailscale"
 	| "tailscale-machine"
@@ -79,6 +96,13 @@ export type TourTarget =
 
 /** Marks an element as `target`, for the tutorial's spotlight to find. */
 export const tourTarget = (target: TourTarget) => ({ "data-tour": target }) as const;
+
+/**
+ * The id of the tag a step calls yours: the one made first, as the chapters after Organise bring
+ * tags of their own.
+ */
+export const yourTagId = (tags: readonly { id: number }[]): number | null =>
+	tags.length === 0 ? null : Math.min(...tags.map(({ id }) => id));
 
 export const tourSelector = (target: TourTarget) => `[data-tour="${target}"]`;
 
@@ -108,8 +132,8 @@ const OVERLAY_SELECTOR = "[data-tutorial-overlay]";
 export const inTutorialOverlay = (element: Element) => element.closest(OVERLAY_SELECTOR) !== null;
 
 /**
- * What a step can wait for, besides a press: the made-up library, the page that is open, and what
- * this device keeps outside the library (the brush, the tag keys).
+ * What a step can wait for, besides a press: the made-up library, the page that is open, how the
+ * decks stand, and what this device keeps outside the library (the brush, the tag keys).
  */
 export interface TourWorld {
 	facts: LibraryFacts;
@@ -120,6 +144,8 @@ export interface TourWorld {
 	painting: boolean;
 	/** How many tags have a key of their own. */
 	tagKeys: number;
+	/** Performance mode's decks and crossfader. */
+	mix: MixFacts;
 }
 
 /** What moves a step on: pressing its control, or the app reaching a state. */
@@ -142,6 +168,9 @@ export interface TourStep {
 	whileDragging?: TourTarget;
 	advance: StepAdvance;
 }
+
+/** Whether `path` is the page of a smart playlist someone made, not of a folder or of one worked out. */
+const isOwnSmartPlaylist = (path: string) => /^\/smart\/\d+$/.test(path);
 
 /** The step ends once its control is pressed. */
 const PRESS: StepAdvance = { kind: "press", gesture: "click" };
@@ -360,6 +389,70 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		advance: when(({ facts }) => facts.smartPlaylistsWithRules > 0),
 	},
 	{
+		id: "group.icon",
+		chapter: "group",
+		target: "tag-icon",
+		text: "Say you have tagged the rest by genre. Give House an icon.",
+		route: { to: "/tags/$", params: { _splat: "Genre/House" } },
+		advance: PRESS,
+	},
+	{
+		id: "group.emoji",
+		chapter: "group",
+		target: "tag-emoji",
+		text: "Pick one. It stands for the tag in the sidebar and on every song.",
+		advance: when(({ facts }) => facts.tagsWithIcon > 0),
+	},
+	{
+		id: "group.by",
+		chapter: "group",
+		target: "group-by-add",
+		text: "A playlist for every genre? Let a folder make them.",
+		advance: PRESS,
+	},
+	{
+		id: "group.byTag",
+		chapter: "group",
+		target: "group-by-tag",
+		text: "Pick this one. Each tag below it gets a playlist.",
+		advance: PRESS,
+	},
+	{
+		id: "group.byCreate",
+		chapter: "group",
+		target: "group-by-create",
+		text: "Create it. Tags you add later get theirs too.",
+		advance: when(({ facts }) => facts.groupByFolders > 0),
+	},
+	{
+		id: "group.byOpen",
+		chapter: "group",
+		target: "smart-group",
+		text: "This tag has tags of its own, so it holds a playlist for each. Open it.",
+		advance: PRESS,
+	},
+	{
+		id: "group.playlist",
+		chapter: "group",
+		target: "smart-row",
+		text: "Your own playlists stay where they were. This one asks for two tags: open it.",
+		advance: when(({ path }) => isOwnSmartPlaylist(path)),
+	},
+	{
+		id: "group.name",
+		chapter: "group",
+		target: "smart-name",
+		text: "Its name is made from its tags. Press it.",
+		advance: PRESS,
+	},
+	{
+		id: "group.template",
+		chapter: "group",
+		target: "name-template",
+		text: "A template puts the words in your order. Pick this one.",
+		advance: when(({ facts }) => facts.smartPlaylistsFromTemplate > 0),
+	},
+	{
 		id: "quickTag.search",
 		chapter: "quickTag",
 		target: "page-search",
@@ -503,6 +596,57 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		advance: when(({ facts }) => facts.songsWithCues > 0),
 	},
 	{
+		id: "perform.mode",
+		chapter: "perform",
+		target: "mode-perform",
+		text: "Two decks and a mixer, no controller needed. Switch to Perform.",
+		route: { to: "/" },
+		advance: when(({ path }) => path === "/perform"),
+	},
+	{
+		id: "perform.loadOne",
+		chapter: "perform",
+		target: "load-deck-one",
+		text: "Put this one on deck 1.",
+		route: { to: "/perform" },
+		advance: when(({ mix }) => mix.one.loaded),
+	},
+	{
+		id: "perform.playOne",
+		chapter: "perform",
+		target: "deck-one-play",
+		text: "Play it.",
+		advance: when(({ mix }) => mix.one.playing),
+	},
+	{
+		id: "perform.loadTwo",
+		chapter: "perform",
+		target: "load-deck-two",
+		text: "Line up the next one on deck 2.",
+		advance: when(({ mix }) => mix.two.loaded),
+	},
+	{
+		id: "perform.playTwo",
+		chapter: "perform",
+		target: "deck-two-play",
+		text: "Play it too.",
+		advance: when(({ mix }) => mix.two.playing),
+	},
+	{
+		id: "perform.sync",
+		chapter: "perform",
+		target: "deck-two-sync",
+		text: "Out of step? Sync takes the tempo and the beat from deck 1.",
+		advance: when(({ mix }) => mix.two.synced),
+	},
+	{
+		id: "perform.crossfade",
+		chapter: "perform",
+		target: "crossfader",
+		text: "Slide all the way to 2. That is a mix.",
+		advance: when(({ mix }) => mix.acrossToTwo),
+	},
+	{
 		id: "backUp.add",
 		chapter: "backUp",
 		target: "backup-add",
@@ -544,13 +688,6 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		target: "backup-state",
 		text: "It copies on its own from now on. Keep working meanwhile.",
 		advance: when(({ facts }) => facts.finishedSyncRuns > 0),
-	},
-	{
-		id: "backUp.history",
-		chapter: "backUp",
-		target: "history-link",
-		text: "Every edit, with the old value. Open History.",
-		advance: when(({ path }) => path === "/history"),
 	},
 	{
 		id: "share.start",
@@ -630,6 +767,13 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		target: "restore-everyone",
 		text: "Back in the library, on every device.",
 		advance: when(({ facts, atStart }) => facts.songs > atStart.songs),
+	},
+	{
+		id: "share.history",
+		chapter: "share",
+		target: "history-link",
+		text: "A shared library keeps every edit, with the old value. Open History.",
+		advance: when(({ path }) => path === "/history"),
 	},
 	{
 		id: "export.drive",

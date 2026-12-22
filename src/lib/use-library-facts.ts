@@ -1,4 +1,4 @@
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { notifyManager, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { listPlaylists, usbExportSelection } from "#/lib/api.ts";
 import { extraCopies } from "#/lib/duplicates.ts";
@@ -11,10 +11,11 @@ import {
 	useSyncHistory,
 	useTracks,
 } from "#/lib/queries.ts";
+import { isGroupByFolder, smartRows } from "#/lib/smart-rows.ts";
 import { hasRules } from "#/lib/smart-rules.ts";
 import type { LibraryFacts } from "#/lib/tutorial.ts";
 import { useLibraryTags } from "#/lib/use-library-tags.ts";
-import { useSmartPlaylists } from "#/lib/use-smart.ts";
+import { useSmartPlaylists, useSmartTree } from "#/lib/use-smart.ts";
 import { useUsbDrives } from "#/lib/use-usb.ts";
 
 /** How many songs have a hot cue among those whose cues were read (the deck reads a song's). */
@@ -23,7 +24,11 @@ function useSongsWithCues(): number {
 	const count = () =>
 		cache.findAll({ queryKey: CUES_KEY_PREFIX }).filter((query) => cuesHaveHotCue(query.state.data))
 			.length;
-	return useSyncExternalStore((notify) => cache.subscribe(notify), count);
+	return useSyncExternalStore(
+		// Batched, as the cache also tells of a query added while another component is rendering.
+		(notify) => cache.subscribe(notifyManager.batchCalls(notify)),
+		count,
+	);
 }
 
 /** How many plugged-in drives something was exported to; `undefined` until that is known. */
@@ -47,6 +52,7 @@ export function useLibraryFacts(): LibraryFacts | null {
 	const tags = useLibraryTags();
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
 	const smart = useSmartPlaylists();
+	const smartTree = useSmartTree();
 	const syncRuns = useSyncHistory();
 	const home = useLibraryHome();
 	const drivesQuery = useUsbDrives();
@@ -62,6 +68,7 @@ export function useLibraryFacts(): LibraryFacts | null {
 		tags.data === undefined ||
 		playlists.data === undefined ||
 		smart.data === undefined ||
+		smartTree.data === undefined ||
 		syncRuns.data === undefined ||
 		home.data === undefined ||
 		drives === undefined ||
@@ -81,10 +88,14 @@ export function useLibraryFacts(): LibraryFacts | null {
 		duplicateCopies: extraCopies(duplicates.data),
 		tags: tags.data.length,
 		tagsWithSongs: tags.data.filter((tag) => tag.trackCount > 0).length,
+		tagsWithIcon: tags.data.filter((tag) => tag.icon !== null).length,
 		playlists: playlists.data.length,
 		playlistsWithSongs: playlists.data.filter((playlist) => playlist.trackCount > 0).length,
 		smartPlaylists: smart.data.length,
 		smartPlaylistsWithRules: smart.data.filter((playlist) => hasRules(playlist.rules)).length,
+		smartPlaylistsFromTemplate: smart.data.filter(({ naming }) => naming.kind === "template")
+			.length,
+		groupByFolders: smartRows(smartTree.data).filter(({ node }) => isGroupByFolder(node)).length,
 		finishedSyncRuns: syncRuns.data.filter((run) => run.failed === 0).length,
 		inRemoteLibrary: home.data.kind === "target",
 		usbDrives: drives.length,

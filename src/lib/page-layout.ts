@@ -83,6 +83,13 @@ export const SIDEBAR_TOGGLE_SLOT = "sidebar-toggle-slot";
 export const FLOATING_FRAME =
 	"rounded-2xl border border-hairline bg-[color-mix(in_oklab,var(--foreground)_2%,var(--background))] p-1 text-foreground shadow-2xl outline-none";
 
-/** Buttons and fields among settings on a phone: as tall as a finger needs, in the text's size. */
+/**
+ * A cover's name in a grid: under a finger the gap over it and the lines under it open the cover's
+ * page too. The block of text it is in is `relative`.
+ */
+export const TILE_NAME =
+	"block max-w-full pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-top-2 pointer-coarse:after:bottom-0";
+
+/** Buttons among settings on a phone: as tall as a finger needs, in the text's size. */
 export const PHONE_CONTROLS =
-	"max-sm:[&_[data-slot=button]]:min-h-11 max-sm:[&_[data-slot=button]]:min-w-11 max-sm:[&_[data-slot=button]]:text-sm max-sm:[&_[data-slot=input]]:h-11";
+	"max-sm:[&_[data-slot=button]]:min-h-11 max-sm:[&_[data-slot=button]]:min-w-11 max-sm:[&_[data-slot=button]]:text-sm";

@@ -523,7 +523,7 @@ function RowLine({
 						onNudge(e.key === "ArrowUp" ? -1 : 1);
 					}
 				}}
-				className="grid h-8 w-5 shrink-0 cursor-grab touch-none place-items-center rounded text-muted-foreground/60 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 max-sm:h-11 max-sm:w-8"
+				className="grid h-8 w-5 shrink-0 cursor-grab touch-none place-items-center rounded text-muted-foreground/60 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 max-sm:-mr-2 max-sm:-ml-3 max-sm:h-11 max-sm:w-11"
 			>
 				<GripVertical className="size-3.5" />
 			</button>
@@ -553,7 +553,7 @@ function RowLine({
 						}}
 						className="w-32 max-sm:w-auto max-sm:flex-1"
 					/>
-					<div className="min-w-0 flex-1 max-sm:order-last max-sm:basis-full max-sm:pl-10 empty:hidden">
+					<div className="min-w-0 flex-1 max-sm:order-last max-sm:basis-full empty:hidden">
 						<ValueControl row={row} onChange={onChange} wording={wording} autoFocus={autoFocus} />
 					</div>
 				</>

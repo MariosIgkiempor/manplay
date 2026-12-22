@@ -3,7 +3,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 import { currentRow } from "#/components/sidebar-row.ts";
 import { LIST_MOTION_EVENT, laidOutRect } from "#/lib/list-motion.ts";
 import { morphMotion, reducedMotion, tripMotion } from "#/lib/motion.ts";
-import { ROW_CHOSEN, ROW_RULE } from "#/lib/page-layout.ts";
+import { ROW_RULE } from "#/lib/page-layout.ts";
 import { BROWSE_GLIDE } from "#/lib/perform-browse.ts";
 import { useBrowsingLists } from "#/lib/use-perform-browse.ts";
 import { cn } from "#/lib/utils.ts";
@@ -123,7 +123,7 @@ function place(
  * The open page's highlight: one chip behind the sidebar's rows that glides to the new row when
  * the page changes, instead of each row lighting up on its own, and with its row when the row
  * slides to a new place in its list. It follows scrolling and the sidebar being resized without a
- * glide. While Perform's browse highlight is in the lists, it is that highlight, lit as the songs'.
+ * glide. While Perform's browse highlight is in the lists, it carries the rule the songs' highlight has.
  */
 export function SidebarHighlight({ aside }: { aside: RefObject<HTMLElement | null> }) {
 	const href = useRouterState({ select: (s) => s.location.href });
@@ -199,9 +199,9 @@ export function SidebarHighlight({ aside }: { aside: RefObject<HTMLElement | nul
 			aria-hidden="true"
 			className={cn(
 				"-z-10 pointer-events-none absolute top-0 left-0 origin-top-left rounded-md",
-				browsing
-					? cn(ROW_CHOSEN, ROW_RULE)
-					: "bg-foreground/[0.07] shadow-[inset_0_0_0_1px_oklch(1_0_0/5%)]",
+				"bg-foreground/[0.07]",
+				// Only the rule says that the keys and the browse knob move here.
+				browsing ? ROW_RULE : "shadow-[inset_0_0_0_1px_oklch(1_0_0/5%)]",
 			)}
 			style={{
 				width: box.width,

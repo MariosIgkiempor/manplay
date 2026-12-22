@@ -22,17 +22,23 @@ import {
 } from "#/components/sidebar-row.ts";
 import {
 	type FoldRowDrag,
-	parseFolderName,
 	SmartFolderRow,
 	SmartGroupRow,
 } from "#/components/sidebar-smart-folder.tsx";
 import { SmartName } from "#/components/smart-naming.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
-import type { SmartComputedNode, SmartFolderKind, SmartListNode, SmartNode } from "#/lib/api.ts";
+import type {
+	SmartComputedNode,
+	SmartFolderKind,
+	SmartListing,
+	SmartListNode,
+	SmartNode,
+} from "#/lib/api.ts";
 import { DROP_HOLD } from "#/lib/drag-drop.ts";
 import { LIST_GROUP, LIST_WHOLE, LIST_WHOLE_ATTRIBUTE } from "#/lib/list-motion.ts";
 import { setSmartFoldOpen, useOpenSmartFolds } from "#/lib/open-smart-folds.ts";
 import { groupRows } from "#/lib/sidebar-hold.ts";
+import { FOLDER_NAME_REFUSAL, parseFolderName } from "#/lib/smart-folder-entries.tsx";
 import { computedNameParts, nameText, namingIcons } from "#/lib/smart-name.ts";
 import {
 	computedRowKey,
@@ -42,6 +48,7 @@ import {
 	smartRowKey,
 	smartRows,
 } from "#/lib/smart-rows.ts";
+import { TOUR_KEEP_CLEAR, tourTarget } from "#/lib/tutorial-script.ts";
 import { unfoldOnRest } from "#/lib/use-ordered-list.ts";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
 import { useCreateSmartFolder, useCreateSmartPlaylist, useSmartTree } from "#/lib/use-smart.ts";
@@ -58,6 +65,10 @@ const withContents = (row: HTMLElement) =>
 /** A row whose name as drawn says less than the whole of it: only some of its tags, or their icons. */
 const saidInFull = (name: string) => ({ "aria-label": name, "data-hint": name });
 
+/** Whether the name is made of several tags, so that a template can put them in another order. */
+const namedAfterSeveralTags = ({ nameParts }: SmartListing) =>
+	nameParts.filter((part) => "tag" in part).length > 1;
+
 /** What starts something new in the section, in reach while the heading is pointed at. */
 function NewButtons({
 	onFolder,
@@ -73,7 +84,7 @@ function NewButtons({
 		<span
 			className={cn(
 				HOVER_END,
-				"flex items-center focus-within:opacity-100 pointer-coarse:opacity-100",
+				"flex items-center focus-within:opacity-100 has-data-tour-lit:opacity-100 pointer-coarse:opacity-100",
 				grouping && "opacity-100",
 			)}
 		>
@@ -93,6 +104,7 @@ function NewButtons({
 							type="button"
 							aria-label="New group by"
 							data-hint="New group by"
+							{...tourTarget("group-by-add")}
 							className={cn(ICON_BUTTON, "size-5 pointer-coarse:size-10")}
 						/>
 					}
@@ -165,6 +177,7 @@ export function SidebarSmartPlaylists() {
 					carried={drag.carried}
 					songs={{ kind: "smart", name: p.name }}
 					item={{ type: "smart", key: `smart:${p.id}`, label: p.name }}
+					tour={namedAfterSeveralTags(p) ? "smart-row" : undefined}
 					aimItem={drag.aim}
 					dropItem={drag.drop}
 				>
@@ -266,7 +279,7 @@ export function SidebarSmartPlaylists() {
 	};
 
 	return (
-		<div {...LIST_GROUP} {...DROP_HOLD} className="space-y-0.5">
+		<div {...LIST_GROUP} {...DROP_HOLD} {...TOUR_KEEP_CLEAR} className="space-y-0.5">
 			<GroupHeading
 				label="Smart playlists"
 				zone={drops.headingZone(unfoldOnRest(closed, () => setClosed(false)))}
@@ -297,7 +310,7 @@ export function SidebarSmartPlaylists() {
 					indent={CHILD_PAD}
 					placeholder="Folder name"
 					parse={parseFolderName}
-					refusal="Folder names can be at most 80 characters"
+					refusal={FOLDER_NAME_REFUSAL}
 					onCancel={() => setAddingFolder(false)}
 					onCreate={(name) => makeFolder(name, { kind: "hand" })}
 				/>

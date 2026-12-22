@@ -7,10 +7,13 @@
 
 import { spawn } from "node:child_process";
 import { mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer as createHttpServer } from "node:http";
+import { createServer as createHttpServer, request as httpRequest } from "node:http";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { json as readJson } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { ALLOWED_SMALL_TARGETS, FINGER, findSmallTargets } from "./finger-targets.mjs";
+import { PHONE_TOUR } from "./phone-tour.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const WORK_DIR = join(ROOT, "node_modules", ".cache", "manplay-harness");
@@ -31,14 +34,6 @@ const IPHONE_USER_AGENT =
 /** The size of the page on an iPhone, in CSS pixels. */
 const IPHONE_VIEWPORT = { width: 390, height: 844 };
 const PLATFORMS = ["mac", "windows", "linux", "iphone"];
-
-/** The phone's own pages, toured before the rest. */
-const IPHONE_TOUR = [
-	["tab-playlists", "/playlists"],
-	["tab-tags", "/tags"],
-	["tab-sync", "/sync"],
-	["tab-more", "/more"],
-];
 
 /** One page of each kind, for `tour`. Ids are those of the fake backend's `full` scenario. */
 const TOUR = [
@@ -86,7 +81,14 @@ const USAGE = `manplay harness: the app in a headless browser, on a fake backend
   bun run harness scroll <selector> <pixels>  scrolls it, or the scrolling area it is in
   bun run harness swipe <selector | x,y> <dx> <dy> [--steps 8] [--ms 240]
                                               a finger dragged from the middle of it, or a point
-  bun run harness tour [folder]               a screenshot of every kind of page
+  bun run harness tour [folder]               a screenshot of every kind of page; on the phone also with its
+                                              sheets open, failing when something is too small for a finger
+  bun run harness targets                     what on the page as it stands is too small for a finger
+  bun run harness walk-tutorial [chapter] [--shots]
+                                              does the tutorial's steps with a pointer and keys: every
+                                              chapter in a row and then each on its own, or one on its
+                                              own; fails at the first step that stalls. --shots saves
+                                              each step in shots/tutorial/
   bun run harness wait <selector | milliseconds>
   bun run harness eval <javascript>           runs in the page, prints the result as JSON
   bun run harness errors                      console errors and commands the fake backend lacks
@@ -133,7 +135,9 @@ async function consoleText(message) {
 	const [format, ...rest] = values;
 	// Only a printf-style message needs putting together; the browser's own text does for the rest.
 	if (typeof format !== "string" || !format.includes("%")) {
-		return message.text();
+		const text = message.text();
+		// "Failed to load resource" never says which.
+		return text.startsWith("Failed to load") ? `${text}: ${message.location().url}` : text;
 	}
 	const shown = rest.map((value) => (typeof value === "string" ? value : JSON.stringify(value)));
 	const filled = format.replaceAll(/%[sdoO]/g, () => shown.shift() ?? "");
@@ -144,7 +148,9 @@ async function consoleText(message) {
 function collectProblems(page) {
 	const problems = [];
 	page.on("console", (message) => {
-		if (message.type() === "error") {
+		// The fake backend's own way of saying a song has no cover (`install.ts`).
+		const noCover = message.location().url.startsWith("harness-no-art:");
+		if (message.type() === "error" && !noCover) {
 			void consoleText(message).then((text) => problems.push(`console: ${text}`));
 		}
 	});
@@ -164,6 +170,10 @@ async function settle(page) {
 	await page.waitForLoadState("networkidle", { timeout: SETTLE_MS }).catch(() => undefined);
 	await page.evaluate(() => document.fonts.ready).catch(() => undefined);
 }
+
+/** The app has drawn something to press: a page compiled for the first time takes a while. */
+const drawn = (page) =>
+	page.locator(":is(a[href], button):visible").first().waitFor({ timeout: FIRST_LOAD_TIMEOUT_MS });
 
 function shotPath(name) {
 	if (name && (isAbsolute(name) || name.includes("/"))) {
@@ -253,12 +263,125 @@ async function startPoint(find, from) {
 	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+/** The tutorial's walk and the script it walks, read afresh so both are as they are on disk now. */
+async function loadWalk() {
+	const { runnerImport } = await import("vite");
+	const { module } = await runnerImport("/src/harness/tutorial-walk.ts", {
+		root: ROOT,
+		configFile: false,
+		logLevel: "error",
+		resolve: { tsconfigPaths: true },
+	});
+	const gaps = module.walkGaps();
+	if (gaps.length > 0) {
+		throw new Error(gaps.join("\n"));
+	}
+	return module;
+}
+
+/** Walks `chapter` on its own; without one, every chapter in a row and then each on its own. */
+async function walkTutorial(page, baseUrl, chapter, shots) {
+	const walk = await loadWalk();
+	const onStep = async (step, part) => {
+		if (shots) {
+			const path = join(SHOTS_DIR, "tutorial", part, `${step.id}.png`);
+			mkdirSync(dirname(path), { recursive: true });
+			await page.screenshot({ path, animations: "disabled" });
+		}
+	};
+	return chapter === undefined
+		? await walk.walkEverything(page, baseUrl, onStep)
+		: await walk.walkAlone(page, baseUrl, chapter, onStep);
+}
+
 function actions(page, baseUrl, platform) {
 	const phone = platform === "iphone";
 	const find = (selector) => page.locator(selector).first();
+	const open = (path) => page.goto(new URL(path, baseUrl).href, { waitUntil: "load" });
+	const swipe = async (from, dx, dy, { steps = 8, ms = 240 } = {}) => {
+		const { x, y } = await startPoint(find, from);
+		const claimed = await page.evaluate(fingerDrag, {
+			x,
+			y,
+			dx,
+			dy,
+			steps: Number(steps),
+			ms: Number(ms),
+		});
+		return `swiped from ${Math.round(x)},${Math.round(y)} by ${dx},${dy}${claimed ? " (the page took it)" : ""}`;
+	};
+	const setScenario = async (name) => {
+		// The page starts again, sometimes before it has answered.
+		const loaded = page.waitForEvent("load");
+		await page
+			.evaluate((next) => globalThis.__harness.setScenario(next), name)
+			.catch(() => undefined);
+		await loaded;
+	};
+	/** Takes one `PhoneStep`. */
+	const take = (step) => {
+		if (typeof step === "string") {
+			return find(step).tap();
+		}
+		if ("hold" in step) {
+			// A held finger is a right-click to the page.
+			return find(step.hold).click({ button: "right" });
+		}
+		if ("key" in step) {
+			return page.keyboard.press(step.key);
+		}
+		if ("fill" in step) {
+			return find(step.fill).fill(step.text);
+		}
+		return "swipe" in step ? swipe(step.swipe, step.dx, 0) : setScenario(step.scenario);
+	};
+	const smallTargets = async () => {
+		const found = await page.evaluate(findSmallTargets, {
+			finger: FINGER,
+			allowed: ALLOWED_SMALL_TARGETS.map(({ target }) => target),
+		});
+		return found.map(
+			({ what, wrong, count }) => `${what} ${wrong}${count > 1 ? ` (${count} like it)` : ""}`,
+		);
+	};
+	/** The next page opens as the app first does, with no song in the player lying over it. */
+	const forgetSteps = () =>
+		page.evaluate(() => {
+			sessionStorage.clear();
+			localStorage.removeItem("manplay.player.queue");
+		});
+	/** Opens a page and takes the steps from it; what could not be taken comes back as problems. */
+	const visit = async (path, steps) => {
+		await open(path);
+		await drawn(page);
+		await settle(page);
+		const problems = [];
+		for (const step of steps) {
+			try {
+				await take(step);
+				await settle(page);
+			} catch (error) {
+				problems.push(`could not take ${JSON.stringify(step)}: ${error.message.split("\n")[0]}`);
+			}
+		}
+		return problems;
+	};
+	/** A screenshot of one stop of the tour, and on the phone what a finger could not do there. */
+	const tourStop = async (folder, [name, path, ...steps]) => {
+		const problems = await visit(path, steps);
+		const file = join(SHOTS_DIR, folder, `${name}.png`);
+		mkdirSync(dirname(file), { recursive: true });
+		await page.screenshot({ path: file, animations: "disabled" });
+		const sideways = phone ? await sidewaysNote(page) : "";
+		problems.push(...(phone ? await smallTargets() : []));
+		if (steps.length > 0) {
+			await forgetSteps();
+		}
+		return { line: `${name}  ${path}  ->  ${file}${sideways}`, problems };
+	};
 	return {
 		goto: async ([path = "/"]) => {
-			await page.goto(new URL(path, baseUrl).href, { waitUntil: "load" });
+			await open(path);
 			return `at ${new URL(page.url()).pathname}`;
 		},
 		text: ([selector = "body"]) => find(selector).ariaSnapshot(),
@@ -302,30 +425,30 @@ function actions(page, baseUrl, platform) {
 			await find(selector).evaluate(scrollNearest, Number(pixels));
 			return `scrolled ${selector}`;
 		},
-		swipe: async ([from = "", dx = "0", dy = "0"], flags) => {
-			const { x, y } = await startPoint(find, from);
-			const claimed = await page.evaluate(fingerDrag, {
-				x,
-				y,
-				dx: Number(dx),
-				dy: Number(dy),
-				steps: Number(flags.steps ?? 8),
-				ms: Number(flags.ms ?? 240),
-			});
-			return `swiped from ${Math.round(x)},${Math.round(y)} by ${dx},${dy}${claimed ? " (the page took it)" : ""}`;
-		},
+		swipe: ([from = "", dx = "0", dy = "0"], flags) => swipe(from, Number(dx), Number(dy), flags),
 		tour: async ([folder = "tour"]) => {
 			const lines = [];
-			for (const [name, path] of phone ? [...TOUR, ...IPHONE_TOUR] : TOUR) {
-				await page.goto(new URL(path, baseUrl).href, { waitUntil: "load" });
-				await settle(page);
-				const file = join(SHOTS_DIR, folder, `${name}.png`);
-				mkdirSync(dirname(file), { recursive: true });
-				await page.screenshot({ path: file, animations: "disabled" });
-				lines.push(`${path}  ->  ${file}${phone ? await sidewaysNote(page) : ""}`);
+			let wrong = 0;
+			for (const stop of phone ? [...TOUR, ...PHONE_TOUR] : TOUR) {
+				const { line, problems } = await tourStop(folder, stop);
+				wrong += problems.length;
+				lines.push(line, ...problems.map((problem) => `    ${problem}`));
+			}
+			if (wrong > 0) {
+				lines.push(`${wrong} control(s) or step(s) wrong for a finger, listed under their pages`);
+				throw new Error(lines.join("\n"));
 			}
 			return lines.join("\n");
 		},
+		targets: async () => {
+			const targets = await smallTargets();
+			if (targets.length > 0) {
+				throw new Error(targets.join("\n"));
+			}
+			return `everything to press is ${FINGER} px or more`;
+		},
+		"walk-tutorial": ([chapter], flags) =>
+			walkTutorial(page, baseUrl, chapter, flags.shots === true),
 		wait: async ([target]) => {
 			await (/^\d+$/.test(target) ? sleep(Number(target)) : find(target).waitFor());
 			return `waited for ${target}`;
@@ -337,8 +460,7 @@ function actions(page, baseUrl, platform) {
 			return `viewport ${width}x${height}`;
 		},
 		scenario: async ([name]) => {
-			await page.evaluate((next) => globalThis.__harness.setScenario(next), name);
-			await page.waitForLoadState("load");
+			await setScenario(name);
 			return `scenario ${name}`;
 		},
 		ddj: async ([json]) => {
@@ -417,6 +539,8 @@ async function runDaemon(options) {
 	const page = await context.newPage();
 	const problems = collectProblems(page);
 	await page.goto(baseUrl, { waitUntil: "load", timeout: FIRST_LOAD_TIMEOUT_MS });
+	// Left while still loading, the page would report its modules as missing.
+	await drawn(page).catch(() => undefined);
 	await settle(page);
 
 	const handlers = actions(page, baseUrl, options.platform);
@@ -491,6 +615,20 @@ async function start(flags) {
 	process.exitCode = 1;
 }
 
+/**
+ * The daemon's answer, however long it takes: `fetch` gives up after five minutes, and walking the
+ * whole tutorial with `--motion` takes longer.
+ */
+function post(url, body) {
+	return new Promise((resolveAnswer, reject) => {
+		httpRequest(url, { method: "POST" }, (response) => {
+			readJson(response).then(resolveAnswer, reject);
+		})
+			.on("error", reject)
+			.end(JSON.stringify(body));
+	});
+}
+
 async function send(command, args, flags) {
 	const state = runningState();
 	if (!state) {
@@ -498,14 +636,10 @@ async function send(command, args, flags) {
 		process.exitCode = 1;
 		return;
 	}
-	const response = await fetch(
+	const { ok, output, problems } = await post(
 		`http://127.0.0.1:${state.controlPort}/${command === "stop" ? "stop" : ""}`,
-		{
-			method: "POST",
-			body: JSON.stringify({ command, args, flags }),
-		},
+		{ command, args, flags },
 	);
-	const { ok, output, problems } = await response.json();
 	if (output) {
 		print(output);
 	}
@@ -540,6 +674,7 @@ function main() {
 			double: { type: "boolean" },
 			steps: { type: "string" },
 			ms: { type: "string" },
+			shots: { type: "boolean" },
 		},
 	});
 	const [command, ...args] = positionals.map((arg) => arg.trimStart());

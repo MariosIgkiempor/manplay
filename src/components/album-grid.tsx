@@ -18,6 +18,7 @@ import {
 } from "#/lib/grow-card.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { listNames } from "#/lib/names.ts";
+import { TILE_NAME } from "#/lib/page-layout.ts";
 import { useTouch } from "#/lib/use-phone-layout.ts";
 import { GRID_PAGE_SIZE, useProgressive } from "#/lib/use-progressive.ts";
 import { GRID_ITEM_ATTRIBUTE, useTileGridKeys } from "#/lib/use-tile-grid-keys.ts";
@@ -90,37 +91,28 @@ function AlbumTile({
 						<Play className="size-5" />
 					</button>
 				</div>
-				<div className="mt-2 flex items-start justify-between gap-2">
-					<div className="min-w-0">
-						<button
-							type="button"
-							className="block max-w-full truncate text-left font-medium text-sm hover:underline"
-							data-hint={album.album}
-							onClick={onOpen}
-							{...{ [GROW_OPENER_ATTRIBUTE]: "" }}
-						>
-							{album.album}
-						</button>
-					</div>
-					<SyncBadge state={syncState(album.tracks, targetCount)} />
-				</div>
-				<div className="flex items-center justify-between gap-1.5 text-muted-foreground text-xs">
-					<div className="min-w-0 truncate">
-						{touch ? (
-							// A tile opens its album wherever it is tapped; the album's page opens the artist.
+				<div className="relative mt-2">
+					<div className="flex items-start justify-between gap-2">
+						<div className="min-w-0">
 							<button
 								type="button"
-								tabIndex={-1}
-								className="block max-w-full truncate text-left"
+								className={cn(TILE_NAME, "text-left font-medium text-sm hover:underline")}
+								data-hint={album.album}
 								onClick={onOpen}
+								{...{ [GROW_OPENER_ATTRIBUTE]: "" }}
 							>
-								{listNames(album.artist)}
+								<span className="block truncate">{album.album}</span>
 							</button>
-						) : (
-							<ArtistLinks artist={album.artist} />
-						)}
+						</div>
+						<SyncBadge state={syncState(album.tracks, targetCount)} />
 					</div>
-					{seconds >= 1 && <span className={cn(FIGURE, "shrink-0")}>{duration(seconds)}</span>}
+					<div className="flex items-center justify-between gap-1.5 text-muted-foreground text-xs">
+						<div className="min-w-0 truncate">
+							{/* A tile opens its album wherever it is tapped; the album's page opens the artist. */}
+							{touch ? listNames(album.artist) : <ArtistLinks artist={album.artist} />}
+						</div>
+						{seconds >= 1 && <span className={cn(FIGURE, "shrink-0")}>{duration(seconds)}</span>}
+					</div>
 				</div>
 			</div>
 		</AddToPlaylistMenu>

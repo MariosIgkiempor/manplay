@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
+import type { Device } from "#/lib/api.ts";
 import { TAG_SEP } from "#/lib/tag-tree.ts";
 
 /**
@@ -17,6 +18,13 @@ export const TAG_DISPLAY_LABELS: Record<TagDisplay, string> = {
 	icon: "Icon only",
 };
 
+/**
+ * How a tag set to `display` is shown in this layout. A phone never shows the icon alone, as nothing
+ * hovers there to read the hint.
+ */
+export const displayIn = (layout: "phone" | "wide", display: TagDisplay): TagDisplay =>
+	layout === "phone" && display === "icon" ? "leaf" : display;
+
 /** The parts of the app that name tags, each shown its own way. */
 export const TAG_SECTIONS = {
 	songs: { label: "Song rows", default: "icon" },
@@ -33,6 +41,10 @@ export const TAG_SECTIONS = {
 export type TagSection = keyof typeof TAG_SECTIONS;
 
 export const TAG_SECTION_IDS = Object.keys(TAG_SECTIONS) as TagSection[];
+
+/** The parts of the app a device has that name tags: one that only streams has no keys to press. */
+export const tagSectionsOn = (songs: Device["songs"]): readonly TagSection[] =>
+	TAG_SECTION_IDS.filter((section) => songs === "folder" || section !== "tagKeys");
 
 export type TagDisplays = Record<TagSection, TagDisplay>;
 

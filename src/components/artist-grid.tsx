@@ -10,8 +10,10 @@ import {
 	GROW_FROM_ATTRIBUTE,
 	GROW_OPENER_ATTRIBUTE,
 } from "#/lib/grow-card.ts";
+import { TILE_NAME } from "#/lib/page-layout.ts";
 import { GRID_PAGE_SIZE, useProgressive } from "#/lib/use-progressive.ts";
 import { GRID_ITEM_ATTRIBUTE, useTileGridKeys } from "#/lib/use-tile-grid-keys.ts";
+import { cn } from "#/lib/utils.ts";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -48,18 +50,20 @@ function ArtistTile({ artist, onOpen }: { artist: Artist; onOpen: () => void }) 
 						<Play className="size-5" />
 					</button>
 				</div>
-				<button
-					type="button"
-					className="mx-auto mt-2 block max-w-full truncate text-center font-medium text-sm hover:underline"
-					data-hint={label}
-					onClick={onOpen}
-					{...{ [GROW_OPENER_ATTRIBUTE]: "" }}
-				>
-					{label}
-				</button>
-				<div className="truncate text-muted-foreground text-xs">
-					{plural(artist.albumCount, "album", "albums")},{" "}
-					{plural(artist.tracks.length, "song", "songs")}
+				<div className="relative mt-2">
+					<button
+						type="button"
+						className={cn(TILE_NAME, "mx-auto text-center font-medium text-sm hover:underline")}
+						data-hint={label}
+						onClick={onOpen}
+						{...{ [GROW_OPENER_ATTRIBUTE]: "" }}
+					>
+						<span className="block truncate">{label}</span>
+					</button>
+					<div className="truncate text-muted-foreground text-xs">
+						{plural(artist.albumCount, "album", "albums")},{" "}
+						{plural(artist.tracks.length, "song", "songs")}
+					</div>
 				</div>
 			</div>
 		</AddToPlaylistMenu>

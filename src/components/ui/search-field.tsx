@@ -282,7 +282,7 @@ function SearchEnd({
 				aria-hidden={!tail.clear || undefined}
 				tabIndex={tail.clear ? 0 : -1}
 				className={cn(
-					"grid size-5 shrink-0 place-items-center rounded text-muted-foreground transition-[opacity,scale] hover:bg-muted hover:text-foreground",
+					"touch-target grid size-5 shrink-0 place-items-center rounded text-muted-foreground transition-[opacity,scale] hover:bg-muted hover:text-foreground",
 					tail.clear ? "motion-pop" : "pointer-events-none motion-leave scale-50 opacity-0",
 				)}
 				// Keeps the cursor in the field, so the press does not fold it first.
@@ -318,7 +318,7 @@ function FoldedButton({
 			aria-hidden={shown || undefined}
 			tabIndex={shown ? -1 : 0}
 			className={cn(
-				"flex h-full items-center gap-1.5 rounded-md px-2 text-muted-foreground hover:bg-muted hover:text-foreground",
+				"touch-target flex h-full items-center gap-1.5 rounded-md px-2 text-muted-foreground hover:bg-muted hover:text-foreground",
 				shown && "pointer-events-none opacity-0",
 			)}
 			onClick={onOpen}
@@ -403,7 +403,11 @@ export function SearchField({
 
 	return (
 		<div
-			className={cn("flex h-8 min-w-0 items-center gap-1", folds ? "ml-auto" : "flex-1", className)}
+			className={cn(
+				"flex h-8 min-w-0 items-center gap-1 max-sm:gap-2",
+				folds ? "ml-auto" : "flex-1",
+				className,
+			)}
 		>
 			<search
 				className={cn("relative h-full min-w-0", folds ? "shrink-0" : "flex-1")}
@@ -462,7 +466,7 @@ export function SearchField({
 								placeholder={placeholder}
 								aria-label={name}
 								spellCheck={false}
-								className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60"
+								className="h-full pointer-coarse:h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60"
 							/>
 							<SearchEnd
 								tail={searchTail(value, count)}

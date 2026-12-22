@@ -1,4 +1,3 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { SmartNode } from "#/lib/api.ts";
 import {
@@ -17,7 +16,6 @@ import { isSmartFoldOpen, setSmartFoldOpen } from "#/lib/open-smart-folds.ts";
 import { movesToward, type OrderKey, previewOrder } from "#/lib/sidebar-order.ts";
 import {
 	isSmartFold,
-	movedInTree,
 	type SmartDrop,
 	type SmartRowKey,
 	smartDropFor,
@@ -26,7 +24,7 @@ import {
 	smartRowKey,
 	smartRows,
 } from "#/lib/smart-rows.ts";
-import { SMART_TREE_KEY, useMoveSmartItem } from "#/lib/use-smart.ts";
+import { useMoveSmartItem } from "#/lib/use-smart.ts";
 
 const draggedRow = (payload: DragPayload | null) =>
 	payload?.type === "smart" ? payload.key : null;
@@ -65,8 +63,7 @@ function rowAim(
  * heading it goes to the top. `tree` is where they are now.
  */
 export function useSmartDrops(tree: readonly SmartNode[]) {
-	const queryClient = useQueryClient();
-	const move = useMoveSmartItem();
+	const { move, error } = useMoveSmartItem();
 	const dragged = draggedRow(useDragPayload());
 	const carried = draggedRow(useCarried());
 	const aim = useDropAim();
@@ -84,11 +81,7 @@ export function useSmartDrops(tree: readonly SmartNode[]) {
 		if (done === null) {
 			return "origin";
 		}
-		queryClient.setQueryData<SmartNode[]>(
-			SMART_TREE_KEY,
-			(old) => old && movedInTree(old, done.move),
-		);
-		move.mutate(done.move);
+		move(done.move);
 		if (target !== null && isSmartFold(target) && side === "into") {
 			setSmartFoldOpen(smartFoldKey(target), true);
 		}
@@ -96,7 +89,7 @@ export function useSmartDrops(tree: readonly SmartNode[]) {
 	};
 
 	return {
-		error: move.error,
+		error,
 		/** The row being carried, dimmed where it is. */
 		carried,
 		/** `nodes`, what the folder keyed `parent` holds, a dragged neighbour already in its new place. */

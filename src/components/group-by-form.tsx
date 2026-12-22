@@ -4,11 +4,16 @@ import { TagPicker } from "#/components/tag-picker.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { smartFolderNameSchema } from "#/lib/api.ts";
-import { tagLeaf } from "#/lib/tag-tree.ts";
+import { type TagNode, tagLeaf } from "#/lib/tag-tree.ts";
+import { tourTarget } from "#/lib/tutorial-script.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 
 /** What a "Group by" folder is called until it is given a name. */
 const nameFor = (by: readonly string[]) =>
 	by.length === 0 ? "" : `By ${by.map(tagLeaf).join(", ")}`;
+
+/** The tutorial points at a tag that fills a folder with more than one playlist. */
+const tourOf = (tag: TagNode) => (tag.children.length > 1 ? "group-by-tag" : undefined);
 
 /** What a "Group by" folder is set to. */
 export interface GroupBy {
@@ -20,7 +25,7 @@ export interface GroupBy {
 /**
  * What a "Group by" folder groups by: the tags whose subtags each get a playlist in it, one level of
  * groups per tag but the last, in the order of the chips. `folder` is the one being changed; a new
- * one is named here too.
+ * one is named here too, or after its tags on a phone.
  */
 export function GroupByForm({
 	folder,
@@ -32,6 +37,8 @@ export function GroupByForm({
 	onSave: (next: GroupBy) => Promise<unknown>;
 	onDone: () => void;
 }) {
+	// A phone names things in its name sheet: a new folder starts as "By Genre", to rename from its menu.
+	const named = !usePhoneLayout() && folder === undefined;
 	const formId = useId();
 	const nameId = useId();
 	const [by, setBy] = useState(folder?.by ?? []);
@@ -70,8 +77,9 @@ export function GroupByForm({
 				chipClass="bg-primary/15"
 				listAfterPick="closed"
 				autoFocus
+				tour={tourOf}
 			/>
-			{folder === undefined && (
+			{named && (
 				<div className="flex items-center gap-3">
 					<label htmlFor={nameId} className="text-muted-foreground text-sm">
 						Name
@@ -92,6 +100,7 @@ export function GroupByForm({
 					type="submit"
 					form={formId}
 					size="sm"
+					{...tourTarget("group-by-create")}
 					disabled={saving || by.length === 0 || !name.success}
 				>
 					{folder === undefined ? "Create" : "Save"}

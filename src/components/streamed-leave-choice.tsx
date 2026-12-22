@@ -45,7 +45,7 @@ export function StreamedLeaveChoice({
 				This device streams {songs(count)} from it. What happens to them?
 			</legend>
 			{OPTIONS.map((option) => (
-				<label key={option.value} className="flex items-start gap-2 text-sm">
+				<label key={option.value} className="flex items-start gap-2 pointer-coarse:py-1 text-sm">
 					<input
 						type="radio"
 						className="mt-1"

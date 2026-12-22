@@ -5,25 +5,26 @@ import { useChipDrag, useReorderableChip } from "#/components/tag-combobox.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { noTagsText, TagTree, UNDER_FIELD } from "#/components/tag-tree.tsx";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { pickerKey, useOptionCursor } from "#/lib/option-cursor.ts";
+import { closeAfterPress, pickerKey, useOptionCursor } from "#/lib/option-cursor.ts";
 import { placeKey, type Side } from "#/lib/sidebar-order.ts";
 import { bestMatch, tagRows } from "#/lib/tag-options.ts";
 import type { TagNode } from "#/lib/tag-tree.ts";
+import type { TourTarget } from "#/lib/tutorial-script.ts";
 import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { cn } from "#/lib/utils.ts";
 
-/** One of the chosen tags, put in order among them by dragging it or with Alt+←/→. */
+/** One of the chosen tags, put in order among them by dragging it, a finger too, or with Alt+←/→. */
 function TagChip({
 	children,
 	className,
 	...reorder
 }: Parameters<typeof useReorderableChip>[0] & { children: ReactNode; className: string }) {
-	const reorderable = useReorderableChip(reorder);
+	const reorderable = useReorderableChip({ ...reorder, byTouch: true });
 	return (
 		<span
 			{...reorderable}
 			className={cn(
-				"inline-flex max-w-full cursor-grab items-center gap-0.5 rounded-md py-0.5 pr-0.5 pl-2 text-sm outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11 max-sm:rounded-full max-sm:py-0 max-sm:pl-3.5",
+				"inline-flex max-w-full cursor-grab touch-none select-none items-center gap-0.5 rounded-md py-0.5 pr-0.5 pl-2 text-sm outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11 max-sm:rounded-full max-sm:py-0 max-sm:pl-3.5",
 				className,
 			)}
 		>
@@ -49,6 +50,7 @@ export function TagPicker({
 	chipAction,
 	listAfterPick,
 	autoFocus,
+	tour,
 }: {
 	chosen: readonly string[];
 	onChange: (chosen: readonly string[]) => void;
@@ -62,6 +64,8 @@ export function TagPicker({
 	/** Closed where the list lies over something needed once a tag is picked. */
 	listAfterPick: "open" | "closed";
 	autoFocus: boolean;
+	/** The tutorial's name for a tag's row, on the tags it can point at. */
+	tour?: (tag: TagNode) => TourTarget | undefined;
 }) {
 	const tags = useLibraryTags().data ?? [];
 	const [text, setText] = useState("");
@@ -154,13 +158,13 @@ export function TagPicker({
 					}}
 					onFocus={() => setOpen(true)}
 					onClick={() => setOpen(true)}
-					onBlur={() => setOpen(false)}
+					onBlur={(e) => closeAfterPress(e.currentTarget, () => setOpen(false))}
 					onKeyDown={onKeyDown}
-					className="h-6 min-w-24 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground max-sm:h-9"
+					className="h-6 min-w-24 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground max-sm:h-11"
 				/>
 			</div>
 			{open && (
-				<TagTree cursor={cursor} isOn={isChosen} className={UNDER_FIELD}>
+				<TagTree cursor={cursor} isOn={isChosen} className={UNDER_FIELD} tour={tour}>
 					{noTagsText(text)}
 				</TagTree>
 			)}
