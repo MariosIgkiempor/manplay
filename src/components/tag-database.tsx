@@ -359,7 +359,8 @@ export function TagDatabase() {
 				/>
 			}
 		>
-			{items.length > 1 && (
+			{/* The search covers every field, and stays while it holds something, whatever is open. */}
+			{(search !== "" || FIELD_IDS.some((id) => all[id].items.length > 1)) && (
 				<ListBar>
 					<ListBar.Search
 						value={search}

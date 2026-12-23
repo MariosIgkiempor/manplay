@@ -91,6 +91,7 @@ function PinnedValuePanel({
 					<Cover tracks={matching} fallback={<Icon className="size-8" />} className={PANEL_ART} />
 				}
 				tracks={matching}
+				plays={listed.shown}
 				tabs={
 					editable && (
 						<Segmented

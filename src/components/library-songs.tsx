@@ -48,6 +48,10 @@ export function useListedSongs({
 	);
 	const [typed, setTyped] = useScreenState<TypedSearch>("song-search", { of, text: "" });
 	const text = typed.of === of ? typed.text : "";
+	if (typed.of !== of) {
+		// Forgotten on leaving, so coming back to the first item shows all of it.
+		setTyped({ of, text: "" });
+	}
 	const shown = useMemo(
 		() => sortSongs(filterTracks(songs ?? [], NO_SEARCH, text, NO_MEMBERS, null), sort),
 		[songs, text, sort],

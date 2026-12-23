@@ -66,6 +66,7 @@ export function ArtistPanel({ name }: { name: string }) {
 					)
 				}
 				tracks={artistTracks}
+				plays={listed.shown}
 			/>
 			<Section title="Albums" count={albums.length}>
 				<AlbumGrid

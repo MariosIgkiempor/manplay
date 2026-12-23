@@ -28,6 +28,8 @@ interface Props {
 	meta?: ReactNode;
 	art?: ReactNode;
 	tracks: readonly Track[];
+	/** The songs Play plays, where a search shows fewer of them or in another order. */
+	plays?: readonly Track[];
 	/** A mark after the figures, e.g. whether it is synced. */
 	mark?: ReactNode;
 	/** Figures with an icon each (length, tempo, key), after the other figures. */
@@ -89,6 +91,7 @@ function CardPanelHeader({
 	meta,
 	art,
 	tracks,
+	plays = tracks,
 	mark,
 	facts,
 	tabs,
@@ -132,7 +135,7 @@ function CardPanelHeader({
 					)
 				}
 				tabs={tabs}
-				action={{ play: tracks }}
+				action={{ play: plays }}
 			/>
 		</>
 	);
@@ -143,7 +146,17 @@ function CardPanelHeader({
  * it is beside it, Play at the end of that row, and the tabs as a segmented control. Its `⋯` in the
  * nav bar is what holding it in a list gives.
  */
-function PhonePanelHeader({ title, subtitle, meta, art, tracks, mark, facts = [], tabs }: Props) {
+function PhonePanelHeader({
+	title,
+	subtitle,
+	meta,
+	art,
+	tracks,
+	plays = tracks,
+	mark,
+	facts = [],
+	tabs,
+}: Props) {
 	const order = useContext(TrackOrderContext);
 	const label = tracks.length === 1 ? title : `${title} · ${songs(tracks.length)}`;
 	return (
@@ -187,7 +200,7 @@ function PhonePanelHeader({ title, subtitle, meta, art, tracks, mark, facts = []
 					</div>
 				</div>
 				<div className="self-end empty:hidden">
-					<PlaySongs tracks={tracks} />
+					<PlaySongs tracks={plays} />
 				</div>
 			</div>
 			{tabs && <div className={cn("mt-3", PHONE_SEGMENTS)}>{tabs}</div>}

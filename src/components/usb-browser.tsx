@@ -784,7 +784,7 @@ export function PhoneDriveSongs({
 				)
 			}
 		>
-			{all.length > 1 && (
+			{(all.length > 1 || query !== "") && (
 				<ListBar>
 					<ListBar.Search value={query} onChange={setQuery} placeholder="Search these songs" />
 				</ListBar>

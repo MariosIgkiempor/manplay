@@ -7,6 +7,7 @@ import { usePlayer } from "#/context/player-context.ts";
 import type { Track } from "#/lib/api.ts";
 import type { SheetEntry } from "#/lib/phone-menu.ts";
 import type { TourTarget } from "#/lib/tutorial-script.ts";
+import { cn } from "#/lib/utils.ts";
 
 interface NamedAction {
 	label: string;
@@ -71,7 +72,8 @@ function ActionButton({
 				(named.short ?? named.icon)
 			) : (
 				<>
-					{named.icon} {named.label}
+					{named.icon}
+					<span className={cn(named.icon && "sm:@max-[26rem]/main:sr-only")}>{named.label}</span>
 				</>
 			)}
 		</Button>

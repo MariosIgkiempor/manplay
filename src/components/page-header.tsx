@@ -356,7 +356,7 @@ function SleeveTitle({
 		<div className="flex min-w-0 items-baseline gap-3">
 			{shows(art) && <span className="-my-1 flex shrink-0 self-center">{art}</span>}
 			{shows(kind) && (
-				<span className="-my-1 flex shrink-0 items-center gap-1.5 self-center text-muted-foreground text-sm [&_svg]:size-3.5">
+				<span className="-my-1 flex shrink-0 items-center gap-1.5 self-center text-muted-foreground text-sm sm:@max-[26rem]/main:hidden [&_svg]:size-3.5">
 					{kind}
 					<ChevronRight aria-hidden="true" className="text-muted-foreground/50" />
 				</span>
@@ -397,7 +397,7 @@ function SleeveHeader({
 			)}
 		>
 			{/* Clear of the record in the corner. */}
-			<div className="flex h-[2.875rem] items-center gap-4 pr-[5.5rem]">
+			<div className="flex h-[2.875rem] items-center gap-4 pr-[5.5rem] sm:@max-[26rem]/main:pr-1">
 				<div className="min-w-0 flex-1">
 					<SleeveTitle art={art} kind={kind} titleIcon={titleIcon} title={title} />
 					{shows(meta) && <div className={cn(META, "mt-1 h-[1.125rem]")}>{meta}</div>}
@@ -408,7 +408,7 @@ function SleeveHeader({
 			<div className="pointer-events-none absolute inset-0 overflow-hidden">
 				<Disc
 					label={record}
-					className="absolute -top-[3.125rem] -right-[1.875rem] w-[7.375rem] max-sm:-top-[3.5rem] max-sm:w-24"
+					className="absolute -top-[3.125rem] -right-[1.875rem] w-[7.375rem] sm:@max-[26rem]/main:hidden max-sm:-top-[3.5rem] max-sm:w-24"
 				/>
 			</div>
 		</header>

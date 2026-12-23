@@ -13,7 +13,7 @@ import { SortMenu } from "#/components/sort-menu.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
 import { Select, type SelectOption } from "#/components/ui/select.tsx";
 import { focusListRow } from "#/lib/keys.ts";
-import { BAR_CONTROL, LIST_BAR_ATTRIBUTE, showFromTop } from "#/lib/list-bar.ts";
+import { BAR_CONTROL, BAR_WORD, LIST_BAR_ATTRIBUTE, showFromTop } from "#/lib/list-bar.ts";
 import { LIST_PINNED } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import type { ShortcutId } from "#/lib/shortcuts.ts";
@@ -47,7 +47,7 @@ export function ListBar({
 				{...LIST_PINNED}
 				{...{ [pinned ? LIST_BAR_ATTRIBUTE : "data-inner-bar"]: "" }}
 				className={cn(
-					"flex h-(--list-bar-height) shrink-0 items-center gap-1 border-hairline border-b max-sm:gap-0",
+					"@container/bar flex h-(--list-bar-height) shrink-0 items-center gap-1 border-hairline border-b max-sm:gap-0",
 					PAGE_SIDES,
 					pinned && "sticky top-0 z-20 bg-well",
 					className,
@@ -99,7 +99,7 @@ function Field({
 		<search
 			data-tour={tour}
 			className={cn(
-				"group/field relative flex h-full min-w-32 flex-1 cursor-text items-center gap-2",
+				"group/field relative flex h-full min-w-32 flex-1 cursor-text sm:@max-[26rem]/bar:min-w-20 items-center gap-2",
 				className,
 			)}
 			onMouseDown={(e) => {
@@ -135,7 +135,7 @@ function Field({
 				</button>
 			)}
 			{keyShown && (
-				<span className="group-focus-within/field:hidden">
+				<span className="@max-[26rem]/bar:hidden group-focus-within/field:hidden">
 					<KeyCap>{pageKey}</KeyCap>
 				</span>
 			)}
@@ -299,7 +299,7 @@ function Filter({
 		>
 			<PopoverTrigger render={<button type="button" className={look} />}>
 				<ListFilter />
-				Filter
+				<span className={BAR_WORD}>Filter</span>
 			</PopoverTrigger>
 			<GrowPopup align="end" initialFocus="[data-blank-value] input" className="w-[38rem] p-3">
 				{children}

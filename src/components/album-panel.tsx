@@ -80,6 +80,7 @@ export function AlbumPanel({ albumKey: key }: { albumKey: string }) {
 					</CoverPicker>
 				}
 				tracks={album.tracks}
+				plays={listed.shown}
 				tabs={
 					<Segmented
 						value={tabs.album}

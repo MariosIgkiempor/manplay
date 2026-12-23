@@ -17,7 +17,7 @@ import {
 import type { ReactNode } from "react";
 import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
-import { BAR_CONTROL } from "#/lib/list-bar.ts";
+import { BAR_CONTROL, BAR_WORD } from "#/lib/list-bar.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import type { ListSort, SortOption } from "#/lib/sorting.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
@@ -101,7 +101,7 @@ export function SortMenu<K extends string>({
 				className={BAR_CONTROL}
 			>
 				<Arrow />
-				{current.label}
+				<span className={BAR_WORD}>{current.label}</span>
 			</MenuTrigger>
 			<MenuPopup sideOffset={4} align="end" className="card-surface w-60 p-1 outline-none">
 				<MenuRadioGroup
