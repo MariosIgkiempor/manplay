@@ -74,7 +74,7 @@ export function DuplicatesIndicator({ onClick }: { onClick: () => void }) {
 			<StatusNotice
 				icon={<Copy />}
 				onClick={onClick}
-				data-hint={"Carry over their tags and playlists"}
+				data-hint="Carry over their tags and playlists"
 				aria-label={songs}
 			>
 				{carry.length.toLocaleString()} re-encoded
