@@ -283,12 +283,6 @@ export function useTaggingStrip(): ReactNode | null {
 	);
 }
 
-/** The strip in the phone's player, which has no motion of its own for it. */
-export function TaggingStrip() {
-	const strip = useTaggingStrip();
-	return strip && <div className="fold-in">{strip}</div>;
-}
-
 function Session({
 	session,
 	next,

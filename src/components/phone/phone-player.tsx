@@ -28,7 +28,7 @@ import { SongLine } from "#/components/phone/song-line.tsx";
 import { CueButton, SeekBar, useCurrentTrack } from "#/components/player-bar.tsx";
 import { RepeatButton, ShuffleButton } from "#/components/player-modes.tsx";
 import { Song } from "#/components/song.tsx";
-import { TaggingStrip } from "#/components/tagging-strip.tsx";
+import { useTaggingStrip } from "#/components/tagging-strip.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { UpNext } from "#/components/up-next.tsx";
 import { Disc } from "#/components/vinyl/disc.tsx";
@@ -44,7 +44,9 @@ import { type Cue, defaultColor, PAD_LETTERS } from "#/lib/cues.ts";
 import { DRAG_SCROLL, DROP_HOLD } from "#/lib/drag-drop.ts";
 import { describeError } from "#/lib/errors.ts";
 import { clock } from "#/lib/format.ts";
-import { reducedMotion, TRAVEL_MOTION } from "#/lib/motion.ts";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
+import { popMotion, reducedMotion, TRAVEL_MOTION } from "#/lib/motion.ts";
 import { formatBpm } from "#/lib/musical-key.ts";
 import { splitNames } from "#/lib/names.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
@@ -54,6 +56,7 @@ import { useTrackCues } from "#/lib/queries.ts";
 import type { Way } from "#/lib/touch-swipe.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { typeScale } from "#/lib/type-scale.ts";
+import { useFootGlide } from "#/lib/use-foot-glide.ts";
 import { PUSH_SONG, useSwipeAway } from "#/lib/use-swipe-away.ts";
 import { useTouchSwipe } from "#/lib/use-touch-swipe.ts";
 import { useTrackAnalysis } from "#/lib/use-track-analysis.ts";
@@ -184,38 +187,43 @@ function SmallPlayer({ track, area }: { track: Track; area: RefObject<HTMLElemen
 	const song = useRef<HTMLButtonElement>(null);
 	useSongSwipe(area, song);
 	const trouble = usePlayerTrouble("truncate");
+	const tagging = useTaggingStrip();
+	const moveParts = useListMotion();
 	return (
-		<section
-			ref={area}
-			aria-label="Player"
-			className="overflow-hidden rounded-2xl border border-foreground/10 bg-frame/95 shadow-[0_8px_24px_-8px_oklch(0_0_0/35%)] backdrop-blur-md"
-		>
-			<TaggingStrip />
-			<div className="relative flex h-[3.625rem] items-center gap-3 pr-3 pl-2">
-				{/* The song slides within its own place, not over the buttons beside it. */}
-				<div className="min-w-0 flex-1 self-stretch overflow-hidden">
-					<button
-						ref={song}
-						type="button"
-						aria-label={`Open the player: ${track.title}`}
-						onClick={() => setPhonePlayer({ open: true })}
-						{...tourTarget("player-open")}
-						className="flex h-full w-full min-w-0 items-center gap-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
-					>
-						<SongDisc track={track} className="w-[2.625rem]" />
-						<Song song={track}>
-							<Song.Names>
-								<Song.Title className="font-semibold" />
-								<SongLine className="h-4">{trouble}</SongLine>
-							</Song.Names>
-						</Song>
-					</button>
+		<div ref={moveParts}>
+			<section
+				ref={area}
+				{...LIST_EDGE}
+				aria-label="Player"
+				className="overflow-hidden rounded-2xl border border-foreground/10 bg-frame/95 shadow-[0_8px_24px_-8px_oklch(0_0_0/35%)] backdrop-blur-md"
+			>
+				{tagging && <div>{tagging}</div>}
+				<div className="relative flex h-[3.625rem] items-center gap-3 pr-3 pl-2">
+					{/* The song slides within its own place, not over the buttons beside it. */}
+					<div className="min-w-0 flex-1 self-stretch overflow-hidden">
+						<button
+							ref={song}
+							type="button"
+							aria-label={`Open the player: ${track.title}`}
+							onClick={() => setPhonePlayer({ open: true })}
+							{...tourTarget("player-open")}
+							className="flex h-full w-full min-w-0 items-center gap-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
+						>
+							<SongDisc track={track} className="w-[2.625rem]" />
+							<Song song={track}>
+								<Song.Names>
+									<Song.Title className="font-semibold" />
+									<SongLine className="h-4">{trouble}</SongLine>
+								</Song.Names>
+							</Song>
+						</button>
+					</div>
+					<Elapsed className="text-xs" />
+					<PlayButton size="small" />
+					<Progress />
 				</div>
-				<Elapsed className="text-xs" />
-				<PlayButton size="small" />
-				<Progress />
-			</div>
-		</section>
+			</section>
+		</div>
 	);
 }
 
@@ -687,10 +695,14 @@ function PlayerOf({ track, open }: { track: Track; open: boolean }) {
 	const { drawn, gone } = useSheetPresence(open);
 	const bar = useRef<HTMLElement>(null);
 	const { sheet, raising } = usePlayerRaise(bar, gone);
+	const small = useRef<HTMLDivElement>(null);
+	// It stands on the tabs, so the tagging strip opens over what was there.
+	useFootGlide(small, true, popMotion);
 	return (
 		<>
 			{/* Goes as the big one covers it, and is there again as that one sinks back. */}
 			<div
+				ref={small}
 				className={cn(
 					// Over the sheet while it is pulled up, and until it has gone into it.
 					"relative z-50 transition-opacity motion-leave motion-reduce:transition-none",
