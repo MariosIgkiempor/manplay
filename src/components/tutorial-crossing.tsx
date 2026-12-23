@@ -17,13 +17,13 @@ import { useTutorial } from "#/lib/use-tutorial.ts";
 function caption(
 	crossing: Crossing,
 	chapters: readonly Chapter[],
-): { title: string; detail: string } {
+): { title: string; detail: string | null } {
 	const chapterIndex = chapters.findIndex((candidate) => candidate.id === crossing.chapter);
 	const chapter = chapters[chapterIndex];
 	if (crossing.kind === "enter" && chapter !== undefined) {
 		return { title: chapter.title, detail: `Chapter ${chapterIndex + 1} · a made-up library` };
 	}
-	return { title: "Back to your library", detail: "Just as you left it" };
+	return { title: "Back to your library", detail: null };
 }
 
 /** How far the badge grows as it zooms off, so the window seems to go through it. */
@@ -114,9 +114,14 @@ export function TutorialCrossing() {
 					<span ref={badge.collect(badge.words, 0)} className="mt-8 font-semibold text-4xl">
 						{title}
 					</span>
-					<span ref={badge.collect(badge.words, 1)} className="mt-3 text-lg text-muted-foreground">
-						{detail}
-					</span>
+					{detail !== null && (
+						<span
+							ref={badge.collect(badge.words, 1)}
+							className="mt-3 text-lg text-muted-foreground"
+						>
+							{detail}
+						</span>
+					)}
 				</div>
 			)}
 		</div>

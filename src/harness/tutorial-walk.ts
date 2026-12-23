@@ -486,7 +486,9 @@ async function walkSteps(walk: Walk, id: ChapterId): Promise<string> {
  */
 async function start(walk: Omit<Walk, "device">, id: ChapterId): Promise<Walk> {
 	const { page, walked, baseUrl } = walk;
-	const row = page.locator("div:has(> button)", { hasText: chapterOf(walked, id).purpose });
+	const row = page
+		.locator("div:has(> button)")
+		.filter({ has: page.getByText(chapterOf(walked, id).title, { exact: true }) });
 	const begin = row.getByRole("button");
 	await page.evaluate(() => sessionStorage.clear());
 	await page.goto(new URL("/getting-started", baseUrl).href, { waitUntil: "networkidle" });

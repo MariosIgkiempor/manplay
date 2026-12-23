@@ -89,7 +89,7 @@ function GettingStartedPage({ tutorial }: { tutorial: Tutorial }) {
 			meta={<span>{`${doneCount} of ${chapters.length} chapters done`}</span>}
 			actions={
 				<>
-					<IndexActions chapterCount={chapters.length} anyDone={doneCount > 0} />
+					<IndexActions anyDone={doneCount > 0} />
 					{resume !== undefined && (
 						<Button onClick={() => enterTutorialSandbox(resume.id)}>
 							<Play />
@@ -123,17 +123,16 @@ function GettingStartedPage({ tutorial }: { tutorial: Tutorial }) {
 }
 
 /** Forgetting what is done, and hiding the tutorial: in a phone's bar, behind its `⋯`. */
-function IndexActions({ chapterCount, anyDone }: { chapterCount: number; anyDone: boolean }) {
+function IndexActions({ anyDone }: { anyDone: boolean }) {
 	const navigate = useNavigate();
 	const phone = usePhoneLayout();
-	const consequence = `All ${chapterCount} chapters start unfinished again.`;
 	const hide = () => {
 		setTutorialDismissed(true);
 		void navigate({ to: "/", state: { phoneOwnTab: true } });
 	};
 	if (phone) {
 		const reset = async () => {
-			const question = { title: "Reset progress?", lines: [consequence], confirmLabel: "Reset" };
+			const question = { title: "Reset progress?", lines: [], confirmLabel: "Reset" };
 			if (await askConfirm(question)) {
 				resetTutorialProgress();
 			}
@@ -157,7 +156,6 @@ function IndexActions({ chapterCount, anyDone }: { chapterCount: number; anyDone
 				<ConfirmButton
 					variant="ghost"
 					confirmLabel="Reset progress"
-					consequence={consequence}
 					onConfirm={resetTutorialProgress}
 				>
 					<RotateCcw />
@@ -207,10 +205,7 @@ function ChapterRow({
 			>
 				{done ? <Check className="size-3.5" strokeWidth={3} /> : number}
 			</span>
-			<span className="min-w-0 flex-1">
-				<span className="block text-sm">{chapter.title}</span>
-				<span className="block text-muted-foreground text-xs">{chapter.purpose}</span>
-			</span>
+			<span className="min-w-0 flex-1 text-sm">{chapter.title}</span>
 			{built ? (
 				<Button
 					variant={done ? "ghost" : "outline"}

@@ -5,7 +5,7 @@ import { Button } from "#/components/ui/button.tsx";
 import { celebrate } from "#/lib/celebrate-motion.ts";
 import { type ChapterId, countDone, useTutorialProgress } from "#/lib/tutorial.ts";
 import { leaveTutorialSandbox } from "#/lib/tutorial-sandbox.ts";
-import { TOUR_END, TOUR_OTHERS_LEFT } from "#/lib/tutorial-script.ts";
+import { TOUR_END } from "#/lib/tutorial-script.ts";
 import { chapterIn, nextBuiltChapter, type Tutorial } from "#/lib/tutorials.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -40,7 +40,6 @@ export function ChapterDone({
 	const next = chapterIn(tutorial, nextBuiltChapter(chapter, steps));
 	const doneCount = countDone(progress, chapters);
 	const everyChapterDone = doneCount === chapters.length;
-	const onward = everyChapterDone ? TOUR_END : next ? next.purpose : TOUR_OTHERS_LEFT;
 	return (
 		<div ref={refs.card} className="flex flex-col items-center text-center">
 			<div className="my-3">
@@ -51,9 +50,11 @@ export function ChapterDone({
 			<p ref={refs.collect(refs.words, 0)} className="mt-2 font-semibold text-lg">
 				{title}: done
 			</p>
-			<p ref={refs.collect(refs.words, 1)} className="mt-1 text-muted-foreground text-sm">
-				{onward}
-			</p>
+			{everyChapterDone && (
+				<p ref={refs.collect(refs.words, 1)} className="mt-1 text-muted-foreground text-sm">
+					{TOUR_END}
+				</p>
+			)}
 			<div
 				ref={refs.collect(refs.words, 2)}
 				className="mt-3 flex gap-1.5"
