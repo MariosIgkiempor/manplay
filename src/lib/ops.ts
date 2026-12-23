@@ -20,38 +20,33 @@ export type Op =
 type Tone = "good" | "bad" | "warn" | "move" | "quiet";
 
 /**
- * `text` for a sign or a word, `soft` for a pill or token, `row` to tint a whole row, `band` for
- * a heading that stays in view over the well while rows scroll under it (opaque).
+ * `text` for a sign or a word, `soft` for a pill or token, `band` for a heading that stays in view
+ * over the well while rows scroll under it (opaque).
  */
-const TONES: Record<Tone, { text: string; soft: string; row: string; band: string }> = {
+const TONES: Record<Tone, { text: string; soft: string; band: string }> = {
 	good: {
 		text: "text-success",
 		soft: "bg-success/15 text-success",
-		row: "bg-success/10",
 		band: "bg-[color-mix(in_oklab,var(--success)_12%,var(--well))]",
 	},
 	bad: {
 		text: "text-destructive",
 		soft: "bg-destructive/15 text-destructive",
-		row: "bg-destructive/10",
 		band: "bg-[color-mix(in_oklab,var(--destructive)_12%,var(--well))]",
 	},
 	warn: {
 		text: "text-warning",
 		soft: "bg-warning/15 text-warning",
-		row: "bg-warning/10",
 		band: "bg-[color-mix(in_oklab,var(--warning)_12%,var(--well))]",
 	},
 	move: {
 		text: "text-move",
 		soft: "bg-move/15 text-move",
-		row: "bg-move/10",
 		band: "bg-[color-mix(in_oklab,var(--move)_12%,var(--well))]",
 	},
 	quiet: {
 		text: "text-muted-foreground",
 		soft: "bg-muted text-muted-foreground",
-		row: "",
 		band: "bg-well",
 	},
 };
@@ -63,7 +58,6 @@ export interface OpLook {
 	word: string;
 	text: string;
 	soft: string;
-	row: string;
 	band: string;
 }
 

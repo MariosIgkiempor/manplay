@@ -1,4 +1,5 @@
 import type { ItemKind } from "#/lib/api.ts";
+import type { CopyMarker } from "#/lib/duplicates.ts";
 import type { DeviceName } from "#/lib/format.ts";
 import { type Op, type OpCount, sumOps } from "#/lib/ops.ts";
 import type { SongLike } from "#/lib/song-facts.ts";
@@ -67,7 +68,8 @@ export type Subject =
 	| { kind: "song"; song: SongLike }
 	/** `name` is null for something deleted that has no name any more. */
 	| { kind: "item"; itemKind: RowItemKind; name: string | null }
-	| { kind: "file"; path: FolderPath }
+	/** `marker` is the part of its name that gives it away as a copy: "song (1).mp3". */
+	| { kind: "file"; path: FolderPath; marker?: CopyMarker | null }
 	| { kind: "album"; title: string; artist: string }
 	/** Several subjects of one kind that changed in exactly the same way. */
 	| { kind: "alike"; rows: readonly ChangeRow[] };

@@ -1,14 +1,11 @@
 import { Check, Copy, FolderOpen, Play, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { Change } from "#/components/change.tsx";
 import { fileMenuEntries } from "#/components/file-menu.tsx";
 import { Loaded } from "#/components/loaded.tsx";
-import { RowMenu } from "#/components/menu.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import {
 	ActionBar,
-	DiffGroup,
-	DiffLine,
-	MarkedName,
 	NoteChip,
 	PROBLEM_ROW,
 	ProblemList,
@@ -16,8 +13,8 @@ import {
 	ProblemText,
 	ReviewSheet,
 } from "#/components/problem-panel.tsx";
-import { Song } from "#/components/song.tsx";
 import { StatusNotice } from "#/components/status-notice.tsx";
+import { Timeline } from "#/components/timeline.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { PanelBarTitle } from "#/context/panel-bar.tsx";
@@ -46,6 +43,7 @@ import {
 import { countOf, formatBytes } from "#/lib/format.ts";
 import { baseName, relSegments } from "#/lib/fs-path.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
+import type { ChangeRow } from "#/lib/moments.ts";
 import { listNames } from "#/lib/names.ts";
 import type { Op } from "#/lib/ops.ts";
 import { FILE_MANAGER, TRASH } from "#/lib/platform.ts";
@@ -76,7 +74,7 @@ export function DuplicatesIndicator({ onClick }: { onClick: () => void }) {
 			<StatusNotice
 				icon={<Copy />}
 				onClick={onClick}
-				data-hint={`${songs}: they can take their tags and playlists along`}
+				data-hint={`${songs}: old tags and playlists can be carried over`}
 				aria-label={songs}
 			>
 				{carry.length.toLocaleString()} re-encoded
@@ -89,7 +87,6 @@ export function DuplicatesIndicator({ onClick }: { onClick: () => void }) {
 		<StatusNotice
 			icon={<Copy />}
 			onClick={onClick}
-			data-hint={`${files}: songs stored more than once. Show them.`}
 			aria-label={files}
 			{...tourTarget("duplicates-notice")}
 		>
@@ -98,12 +95,11 @@ export function DuplicatesIndicator({ onClick }: { onClick: () => void }) {
 	);
 }
 
-/** What an undecided group says under its title: pick a copy, and why none was picked. */
-/** Why no copy was picked, on hovering "Pick one". */
+/** Why no copy was chosen, on hovering "Choose one". */
 const UNDECIDED_HINT: Record<UndecidedReason, string> = {
-	unclear: "Neither the names nor file issues single out one copy",
-	signsDisagree: "The plain-named copy has file issues and a copy marked as one has none",
-	cuesWouldGo: "Cue points are only in a copy that would go",
+	unclear: "Neither copy stands out",
+	signsDisagree: "Names and file issues disagree",
+	cuesWouldGo: "Only the other copy has cue points",
 };
 
 const CUE_APP_NAME: Record<CueApp, string> = { serato: "Serato", traktor: "Traktor" };
@@ -112,26 +108,14 @@ function cueNames(apps: readonly CueApp[]): string {
 	return apps.map((a) => CUE_APP_NAME[a]).join(" and ");
 }
 
-/** What becomes of a copy: it stays, goes to the Trash, or waits for the user to pick. */
+/** What becomes of a copy: it stays, goes to the Trash, or waits for the user to choose. */
 type CopyOp = Extract<Op, "keep" | "remove" | "wait">;
 
-/** Chips under a copy's name: cue points held in its own tags, a warning when it would go. */
-function copyNotes(copy: DuplicateCopy, op: CopyOp): { text: string; tone: "warning" | "muted" }[] {
-	return copy.embeddedCues.length > 0
-		? [
-				{
-					text: `${cueNames(copy.embeddedCues)} cues`,
-					tone: op === "remove" ? "warning" : "muted",
-				},
-			]
-		: [];
-}
-
-/** Why the copy that stays was picked, on hovering its mark. */
+/** Why the copy that stays was chosen, on hovering its mark. */
 const KEEP_REASON: Record<KeepReason, string> = {
-	unmarked: "Kept: the other names end like a copy",
-	tidy: "Kept: the others have file issues",
-	picked: "Kept: your pick",
+	unmarked: "Kept: cleanest name",
+	tidy: "Kept: no file issues",
+	picked: "Kept: your choice",
 };
 
 function opHint(decision: GroupDecision, op: CopyOp): string | undefined {
@@ -141,16 +125,17 @@ function opHint(decision: GroupDecision, op: CopyOp): string | undefined {
 	return op === "remove" ? `Goes to the ${TRASH}` : undefined;
 }
 
-/** The folder a copy is in, below the library folder. */
-function folderOf(root: string, path: string): string {
-	return relSegments(root, path).slice(0, -1).join(" / ") || "Library folder";
-}
-
-/** A copy's name with its copy marker struck, given the other copies of the same song. */
-function CopyName({ copy, group }: { copy: DuplicateCopy; group: DuplicateGroup }) {
-	const name = baseName(copy.path);
+/** One copy of a song as a row: its file, with what marks it as a copy, and the folder it is in. */
+function copyRow(copy: DuplicateCopy, group: DuplicateGroup, op: CopyOp, root: string): ChangeRow {
 	const siblings = group.tracks.filter((t) => t !== copy).map((t) => baseName(t.path));
-	return <MarkedName name={name} marker={copyMarker(name, siblings)} />;
+	const path = relSegments(root, copy.path);
+	const folder = path.slice(0, -1);
+	return {
+		key: copy.path,
+		op,
+		subject: { kind: "file", path, marker: copyMarker(baseName(copy.path), siblings) },
+		details: [{ kind: "folder", path: folder.length > 0 ? folder : ["Music folder"] }],
+	};
 }
 
 function opOf(decision: GroupDecision, copy: DuplicateCopy): CopyOp {
@@ -164,22 +149,14 @@ function opOf(decision: GroupDecision, copy: DuplicateCopy): CopyOp {
 	}
 }
 
-const OP_LABEL: Record<CopyOp, string> = {
-	keep: "Kept",
-	remove: `Goes to the ${TRASH}`,
-	wait: "Not decided",
-};
-
 /** Row buttons show only while the pointer or focus is on the row, in place of the size. */
 const HOVER_ONLY =
-	"hidden group-hover/copy:inline-flex group-focus-within/copy:inline-flex data-tour-lit:inline-flex";
+	"hidden group-hover/item:inline-flex group-focus-within/item:inline-flex data-tour-lit:inline-flex";
 const SHOWN_AT_REST =
-	"group-hover/copy:hidden group-focus-within/copy:hidden group-has-[[data-tour-lit]]/copy:hidden";
+	"group-hover/item:hidden group-focus-within/item:hidden group-has-[[data-tour-lit]]/item:hidden";
 
-/** One song's copies: which stays and which go, each copy one click from being the keeper. */
 /** Why a group of separate encodes counts as one song, and what goes with a removed copy. */
-const SAME_SOURCE_HINT =
-	"Converted from the same file more than once on import. Each copy has its own tags and playlists";
+const SAME_SOURCE_HINT = "Imported more than once. Each copy has its own tags and playlists";
 
 function GroupCard({
 	group,
@@ -205,7 +182,7 @@ function GroupCard({
 			description={
 				decision.kind === "undecided" ? (
 					<span className="font-medium text-warning" data-hint={UNDECIDED_HINT[decision.why]}>
-						Pick one
+						Choose one
 					</span>
 				) : group.kind === "sameSource" ? (
 					<span data-hint={SAME_SOURCE_HINT}>
@@ -221,11 +198,6 @@ function GroupCard({
 					size="xs"
 					className="text-muted-foreground"
 					aria-pressed={decision.kind === "keepAll"}
-					data-hint={
-						decision.kind === "keepAll"
-							? "Go back to keeping one copy"
-							: `Leave every copy where it is; none goes to the ${TRASH}`
-					}
 					onClick={() => onChoose(decision.kind === "keepAll" ? null : { kind: "keepAll" })}
 				>
 					{decision.kind === "keepAll" ? "Undo keep all" : "Keep all"}
@@ -236,99 +208,93 @@ function GroupCard({
 				const op = opOf(decision, t);
 				const isKeeper = decision.kind === "keep" && decision.path === t.path;
 				return (
-					<RowMenu
+					<Timeline.Row
 						key={t.path}
-						label={baseName(t.path)}
-						render={<li className="group/copy" />}
-						items={[
-							{
-								label: "Keep this copy",
-								icon: <Check />,
-								disabled: isKeeper,
-								onSelect: () => onChoose({ kind: "keep", path: t.path }),
-							},
-							{
-								label: "Play this copy",
-								icon: <Play />,
-								disabled: !songs.has(t.id),
-								onSelect: () => {
-									const song = songs.get(t.id);
-									if (song) {
-										player.play([song], 0);
-									}
+						row={copyRow(t, group, op, root)}
+						className="px-3 py-2"
+						why={opHint(decision, op)}
+						menu={{
+							label: baseName(t.path),
+							items: [
+								{
+									label: "Keep this copy",
+									icon: <Check />,
+									disabled: isKeeper,
+									onSelect: () => onChoose({ kind: "keep", path: t.path }),
 								},
-							},
-							"separator",
-							...fileMenuEntries(t.path),
-							"separator",
-							{
-								label: `Move to ${TRASH}…`,
-								icon: <Trash2 />,
-								destructive: true,
-								disabled: trash.isPending,
-								onSelect: async () => {
-									// Another copy of the same audio stays, so the song stays everywhere.
-									const lastCopies = group.kind === "sameAudio" ? 0 : 1;
-									const sure = await confirmDelete([t.path], lastCopies);
-									if (sure) {
-										trash.mutate([t.path]);
-									}
-									return sure;
+								{
+									label: "Play this copy",
+									icon: <Play />,
+									disabled: !songs.has(t.id),
+									onSelect: () => {
+										const song = songs.get(t.id);
+										if (song) {
+											player.play([song], 0);
+										}
+									},
 								},
-							},
-						]}
-					>
-						<DiffLine
-							op={op}
-							label={OP_LABEL[op]}
-							hint={opHint(decision, op)}
-							className={cn(op === "remove" && "[&_.copy-name]:text-muted-foreground")}
-							aside={
-								<>
-									<span
-										className={cn(
-											"text-muted-foreground text-xs tabular-nums",
-											!undecided && SHOWN_AT_REST,
-										)}
-									>
-										{formatBytes(t.size)}
-									</span>
-									<Button
-										variant="ghost"
-										size="icon-xs"
-										className={HOVER_ONLY}
-										aria-label={`Show ${baseName(t.path)} in ${FILE_MANAGER}`}
-										data-hint={`Show in ${FILE_MANAGER}`}
-										onClick={() => void fsReveal(t.path)}
-									>
-										<FolderOpen />
-									</Button>
-									{!isKeeper && (
-										<Button
-											variant="outline"
-											size="xs"
-											className={undecided ? undefined : HOVER_ONLY}
-											onClick={() => onChoose({ kind: "keep", path: t.path })}
-											{...tourTarget("duplicate-keep")}
-										>
-											Keep
-										</Button>
+								"separator",
+								...fileMenuEntries(t.path),
+								"separator",
+								{
+									label: `Move to ${TRASH}…`,
+									icon: <Trash2 />,
+									destructive: true,
+									disabled: trash.isPending,
+									onSelect: async () => {
+										// Another copy of the same audio stays, so the song stays everywhere.
+										const lastCopies = group.kind === "sameAudio" ? 0 : 1;
+										const sure = await confirmDelete([t.path], lastCopies);
+										if (sure) {
+											trash.mutate([t.path]);
+										}
+										return sure;
+									},
+								},
+							],
+						}}
+						aside={
+							<>
+								<span
+									className={cn(
+										"text-muted-foreground text-xs tabular-nums",
+										!undecided && SHOWN_AT_REST,
 									)}
-								</>
-							}
-						>
-							<ProblemText
-								name={
-									<span className="copy-name">
-										<CopyName copy={t} group={group} />
-									</span>
-								}
-								where={folderOf(root, t.path)}
-								hint={t.path}
-								notes={copyNotes(t, op)}
-							/>
-						</DiffLine>
-					</RowMenu>
+								>
+									{formatBytes(t.size)}
+								</span>
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									className={HOVER_ONLY}
+									aria-label={`Show ${baseName(t.path)} in ${FILE_MANAGER}`}
+									data-hint={`Show in ${FILE_MANAGER}`}
+									onClick={() => void fsReveal(t.path)}
+								>
+									<FolderOpen />
+								</Button>
+								{!isKeeper && (
+									<Button
+										variant="outline"
+										size="xs"
+										className={undecided ? undefined : HOVER_ONLY}
+										onClick={() => onChoose({ kind: "keep", path: t.path })}
+										{...tourTarget("duplicate-keep")}
+									>
+										Keep
+									</Button>
+								)}
+							</>
+						}
+					>
+						{t.embeddedCues.length > 0 && (
+							<Change.Line>
+								<NoteChip tone={op === "remove" ? "warning" : "muted"}>
+									{cueNames(t.embeddedCues)} cues
+								</NoteChip>
+							</Change.Line>
+						)}
+					</Timeline.Row>
 				);
 			})}
 		</ProblemList>
@@ -347,12 +313,10 @@ function PlanBar({ plan, onReview }: { plan: TrashPlan; onReview: () => void }) 
 			}
 			detail={
 				plan.undecided > 0 ? (
-					<span className="text-warning">{countOf(plan.undecided, "song")} to pick</span>
+					<span className="text-warning">{countOf(plan.undecided, "song")} to choose</span>
 				) : plan.keptAll > 0 ? (
 					`${countOf(plan.keptAll, "song")} kept whole`
-				) : (
-					"Copies share tags, grid and playlists"
-				)
+				) : undefined
 			}
 		>
 			<Button
@@ -403,7 +367,7 @@ function TrashReview({
 	return (
 		<ReviewSheet
 			title={`Move ${countOf(count, "file")} to the ${TRASH}`}
-			summary={`Frees ${formatBytes(plan.bytes)}. Songs keep their tags, grid and playlists, except where marked. Files with different audio are skipped.`}
+			summary={`Frees ${formatBytes(plan.bytes)}`}
 			onBack={onBack}
 			confirm={
 				<ConfirmButton
@@ -422,44 +386,29 @@ function TrashReview({
 			}
 		>
 			{plan.groups.map(({ group, keep, trash }) => (
-				<DiffGroup
+				<ProblemList
 					key={group.key}
-					title={
-						<Song song={keep}>
-							<Song.Inline />
-						</Song>
-					}
+					title={keep.title || "Untitled"}
+					description={listNames(keep.artist)}
 				>
 					{[keep, ...trash].map((t) => {
 						const op: CopyOp = t.path === keep.path ? "keep" : "remove";
 						const lost = op === "remove" ? cuesLostWith([keep, t], keep) : [];
 						return (
-							<DiffLine
+							<Timeline.Row
 								key={t.path}
-								op={op}
-								label={OP_LABEL[op]}
-								aside={
-									op === "remove" ? (
-										<span className="text-muted-foreground text-xs tabular-nums">
-											{formatBytes(t.size)}
-										</span>
-									) : undefined
-								}
+								row={copyRow(t, group, op, root)}
+								className="px-3"
+								aside={op === "remove" && formatBytes(t.size)}
 							>
-								<div className="truncate text-sm" data-hint={t.path}>
-									<CopyName copy={t} group={group} />
-								</div>
-								<div className="truncate text-muted-foreground text-xs">
-									{folderOf(root, t.path)}
-								</div>
 								<RemovedNotes
 									lostCues={lost}
 									ownTags={op === "remove" && group.kind === "sameSource"}
 								/>
-							</DiffLine>
+							</Timeline.Row>
 						);
 					})}
-				</DiffGroup>
+				</ProblemList>
 			))}
 		</ReviewSheet>
 	);
@@ -471,10 +420,10 @@ function RemovedNotes({ lostCues, ownTags }: { lostCues: readonly CueApp[]; ownT
 		return null;
 	}
 	return (
-		<div className="flex flex-wrap gap-1 pt-0.5">
+		<Change.Line className="flex flex-wrap gap-1">
 			{lostCues.length > 0 && <NoteChip tone="warning">{cueNames(lostCues)} cues lost</NoteChip>}
-			{ownTags && <NoteChip tone="warning">Own tags and playlists go with it</NoteChip>}
-		</div>
+			{ownTags && <NoteChip tone="warning">Its tags and playlists go too</NoteChip>}
+		</Change.Line>
 	);
 }
 
@@ -555,10 +504,7 @@ function CarryList({ items }: { items: readonly CarryCandidate[] }) {
 	return (
 		<div {...LIST_GROUP} className="space-y-3">
 			{decide.isError && <ErrorLine>{String(decide.error)}</ErrorLine>}
-			<ProblemList
-				title="Re-encoded"
-				description={`${countOf(items.length, "song")}: old tags and playlists left behind`}
-			>
+			<ProblemList title="Re-encoded" description={countOf(items.length, "song")}>
 				{items.map((c) => (
 					<li key={c.oldFp} className={cn(PROBLEM_ROW, "flex-col items-stretch gap-2")}>
 						<ProblemText
@@ -584,7 +530,7 @@ function CarryList({ items }: { items: readonly CarryCandidate[] }) {
 								disabled={decide.isPending}
 								onClick={() => decide.mutate({ oldFp: c.oldFp, trackId: c.trackId })}
 							>
-								Carry over
+								Carry tags over
 							</Button>
 							<Button
 								variant="ghost"
@@ -592,7 +538,7 @@ function CarryList({ items }: { items: readonly CarryCandidate[] }) {
 								disabled={decide.isPending}
 								onClick={() => decide.mutate({ oldFp: c.oldFp, trackId: null })}
 							>
-								Leave
+								Skip
 							</Button>
 						</div>
 					</li>

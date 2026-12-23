@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { ArchiveRestore, Check, RotateCcw, Undo2 } from "lucide-react";
+import { ArchiveRestore, RotateCcw, Undo2 } from "lucide-react";
 import { useId, useState } from "react";
+import { Change } from "#/components/change.tsx";
 import { FailureList } from "#/components/failure-list.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
 import { Loaded } from "#/components/loaded.tsx";
@@ -10,6 +11,7 @@ import { Progress } from "#/components/progress.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
 import { Standing } from "#/components/standing.tsx";
 import { StatusNotice } from "#/components/status-notice.tsx";
+import { Timeline } from "#/components/timeline.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
@@ -29,10 +31,9 @@ import {
 	type StartedRestore,
 	type SyncTarget,
 	startRestore,
-	targetShortName,
 } from "#/lib/api.ts";
-import { readFailure } from "#/lib/failures.ts";
-import { dayLabel, formatBytes } from "#/lib/format.ts";
+import { folderDetail, readFailure } from "#/lib/failures.ts";
+import { dayLabel } from "#/lib/format.ts";
 import { baseName } from "#/lib/fs-path.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
@@ -51,7 +52,6 @@ import {
 	useTracks,
 } from "#/lib/queries.ts";
 import {
-	asideName,
 	copyLabel,
 	countsParts,
 	findAside,
@@ -74,7 +74,6 @@ function StopButton() {
 			consequence={
 				<Facts>
 					<Fact tone="kept">Your library stays as it is</Fact>
-					<Fact tone="kept">Nothing was put in your music folder</Fact>
 				</Facts>
 			}
 			onConfirm={() => stop.mutate()}
@@ -138,7 +137,7 @@ export function RestoreProgress({ view }: { view: RestoreView }) {
 						className={cn(PAGE_SIDES, "py-3")}
 					>
 						<Progress.Bar />
-						<Progress.Current>Comparing what is here already</Progress.Current>
+						<Progress.Current>Comparing…</Progress.Current>
 					</Progress>
 				)}
 				{state.kind === "waitingForRestart" && (
@@ -170,17 +169,9 @@ function RestoreFacts() {
 		<Facts>
 			<Fact tone="changed">Playlists, tags and cues go back to that day</Fact>
 			{home && home.kind !== "none" && (
-				<Fact
-					tone="changed"
-					hint="You rejoin after the restart, when you say so. Nothing is sent to it before."
-				>
-					{`Out of ${home.name ?? "the shared library"} until you rejoin`}
-				</Fact>
+				<Fact tone="changed">{`Out of ${home.name ?? "the Remote Library"} until you rejoin`}</Fact>
 			)}
-			<Fact
-				tone="kept"
-				hint={`A song that differs from the copy goes to the ${TRASH}. Songs the copy does not know stay in your library.`}
-			>
+			<Fact tone="kept" hint={`Changed songs go to the ${TRASH}`}>
 				No song is lost
 			</Fact>
 			<Fact tone="kept">Today's library is saved first</Fact>
@@ -314,9 +305,7 @@ function RestoreChoice({
 								</Button>
 							)
 						}
-					>
-						{targetShortName(target)} holds no copy of a library.
-					</EmptyState>
+					/>
 				)
 			}
 		</Loaded>
@@ -330,6 +319,20 @@ const ASIDE_FOLD = { first: 100, page: 100 };
 
 const asideKey = (song: Aside) => `${song.folder}/${song.path.join("/")}`;
 
+/** What became of a song asked back. */
+const RESTORED = {
+	there: "Already in your library",
+	replaced: `Back, the other one is in the ${TRASH}`,
+	back: "Back in your library",
+} as const;
+
+function wayBack(result: StartedRestore): keyof typeof RESTORED {
+	if (result.kind === "songAlreadyThere") {
+		return "there";
+	}
+	return result.kind === "songBack" && result.replaced ? "replaced" : "back";
+}
+
 function AsideRow({ target, song }: { target: SyncTarget; song: Aside }) {
 	const queryClient = useQueryClient();
 	const [result, setResult] = useState<StartedRestore | null>(null);
@@ -342,41 +345,41 @@ function AsideRow({ target, song }: { target: SyncTarget; song: Aside }) {
 			},
 		},
 	);
-	const { file, folder } = asideName(song);
+	const file = song.path.at(-1) ?? "";
 	return (
-		<li className={cn(PAGE_SIDES, "flex items-center gap-3 py-2.5")}>
-			<span className="min-w-0 flex-1">
-				<span className="block truncate text-sm">{file}</span>
-				<span className="block truncate text-muted-foreground text-xs">
-					{folder && `${folder} · `}
-					{formatBytes(song.size)}
-				</span>
-				{restore.error !== null && (
-					<span className="block text-destructive text-xs">{String(restore.error)}</span>
-				)}
-			</span>
-			<span className="shrink-0 text-muted-foreground text-xs">{dayLabel(song.at)}</span>
-			{result === null ? (
-				<Button
-					size="sm"
-					variant="outline"
-					aria-label={`Restore ${file}`}
-					disabled={restore.pending}
-					onClick={() => void restore.start(undefined)}
-				>
-					<Undo2 /> Restore
-				</Button>
-			) : (
-				<span className="inline-flex items-center gap-1 text-success text-xs [&_svg]:size-3.5">
-					<Check />
-					{result.kind === "songAlreadyThere"
-						? "Already in your library"
-						: result.kind === "songBack" && result.replaced
-							? `Back, the other one is in the ${TRASH}`
-							: "Back in your library"}
-				</span>
+		<Timeline.Row
+			className={PAGE_SIDES}
+			row={{
+				key: asideKey(song),
+				op: "keep",
+				subject: { kind: "file", path: song.path },
+				details: folderDetail(song.path),
+				size: song.size,
+			}}
+			aside={
+				<>
+					<span className="w-20 text-right">{dayLabel(song.at)}</span>
+					{result === null && (
+						<Button
+							size="xs"
+							variant="outline"
+							aria-label={`Restore ${file}`}
+							disabled={restore.pending}
+							onClick={() => void restore.start(undefined)}
+						>
+							Restore
+						</Button>
+					)}
+				</>
+			}
+		>
+			{result !== null && (
+				<Change.Line className="text-success">{RESTORED[wayBack(result)]}</Change.Line>
 			)}
-		</li>
+			{restore.error !== null && (
+				<Change.Line className="text-destructive">{String(restore.error)}</Change.Line>
+			)}
+		</Timeline.Row>
 	);
 }
 
@@ -384,13 +387,13 @@ function AsideList({ target, songs }: { target: SyncTarget; songs: readonly Asid
 	const fold = useFold(songs, ASIDE_FOLD);
 	return (
 		<>
-			<ul className="divide-y divide-hairline">
+			<Timeline.List className="py-1.5">
 				{fold.items.map((song) => (
 					<AsideRow key={asideKey(song)} target={target} song={song} />
 				))}
-			</ul>
+			</Timeline.List>
 			{fold.hidden > 0 && (
-				<div className={cn(PAGE_SIDES, "py-1.5")}>
+				<div className={cn(PAGE_SIDES, "pb-1.5")}>
 					<Fold.More fold={fold} />
 				</div>
 			)}
@@ -493,7 +496,7 @@ function TakeOverRow({ targetId }: { targetId: number }) {
 	return (
 		<FieldRow
 			label="This device is not backed up yet"
-			description={`The Backup still belongs to ${old ?? "the device it came from"}`}
+			description={`The Backup belongs to ${old ?? "the device it came from"}`}
 			align="center"
 		>
 			<TakeOverButton targetId={targetId} deviceName={old} />
@@ -528,7 +531,7 @@ export function RestoredNotice({ onOpenTarget }: { onOpenTarget: (targetId: numb
 			<TakeOverRow targetId={restored.targetId} />
 			{rejoin && (
 				<FieldRow
-					label={`${rejoin.name ?? "Your shared library"} is not joined yet`}
+					label={`${rejoin.name ?? "Your Remote Library"} is not joined yet`}
 					align="center"
 				>
 					{rejoin.targetId !== null && (

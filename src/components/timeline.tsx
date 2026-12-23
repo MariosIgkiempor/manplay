@@ -2,12 +2,14 @@ import { ChevronRight, Disc3 } from "lucide-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { Change, OpMark } from "#/components/change.tsx";
 import { ROW_ICON } from "#/components/item-icon.tsx";
+import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
 import { Group } from "#/components/screen.tsx";
 import { Song } from "#/components/song.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { Fold, useFold } from "#/components/ui/fold.tsx";
 import { When } from "#/components/when.tsx";
 import { useDetailNav } from "#/context/detail-context.ts";
+import type { CopyMarker } from "#/lib/duplicates.ts";
 import { countOf, formatBytes } from "#/lib/format.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
@@ -210,17 +212,44 @@ function ItemSubject({ itemKind, name }: Extract<Subject, { kind: "item" }>) {
 	);
 }
 
+/**
+ * A file's name with the part that gives it away as a copy (` (1)`, ` - Copy`) struck. A long name
+ * gives way before that part does: it is the reason the file goes.
+ */
+function CopySubject({ name, marker, hint }: { name: string; marker: CopyMarker; hint: string }) {
+	const end = marker.start + marker.text.length;
+	return (
+		<span className="flex min-w-0 font-medium text-sm" data-hint={hint}>
+			<span className="truncate">{name.slice(0, marker.start)}</span>
+			<span className="shrink-0 whitespace-pre">
+				<del className="text-destructive decoration-destructive/60">
+					{name.slice(marker.start, end)}
+				</del>
+				<span className="font-normal text-muted-foreground">{name.slice(end)}</span>
+			</span>
+		</span>
+	);
+}
+
 /** A file's name, its ending muted; the whole path on hover, as the row's folder is told beside it. */
 function FileSubject({
 	path,
+	marker,
 	tickId,
 }: Extract<Subject, { kind: "file" }> & { tickId: string | undefined }) {
 	const { name, ext } = pathParts(path.at(-1) ?? "");
+	if (marker != null) {
+		return <CopySubject name={path.at(-1) ?? ""} marker={marker} hint={path.join("/")} />;
+	}
 	const Name = tickId === undefined ? "span" : "label";
 	return (
 		<Name
 			{...(tickId !== undefined && { htmlFor: tickId })}
-			className="min-w-0 truncate font-medium text-sm"
+			className={cn(
+				"min-w-0 truncate font-medium text-sm",
+				// A finger ticks the row anywhere, not just on its name.
+				tickId !== undefined && "pointer-coarse:after:absolute pointer-coarse:after:inset-0",
+			)}
 			data-hint={path.join("/")}
 		>
 			{name}
@@ -350,6 +379,8 @@ function TimelineRow({
 	tick,
 	tickId,
 	off = false,
+	why,
+	menu,
 	aside,
 	className,
 	style,
@@ -362,6 +393,10 @@ function TimelineRow({
 	tickId?: string | undefined;
 	/** In a plan, it is left out: all but its tick is faint. */
 	off?: boolean;
+	/** Why this is done to it, on hovering its mark. */
+	why?: string | undefined;
+	/** What a right-click, or a hold on a phone, offers. */
+	menu?: { label: string; items: readonly MenuEntry[] };
 	/** At the row's end: a size, a restore, an answer. */
 	aside?: ReactNode;
 	className?: string | undefined;
@@ -373,25 +408,28 @@ function TimelineRow({
 	const [open, setOpen] = useState(false);
 	const { subject, details, op, size } = row;
 	const columns = tick === undefined ? COLUMNS.plain : COLUMNS.ticked;
-	return (
-		<li
-			className={cn(
-				"group/item grid items-start gap-x-2.5 py-1.5 @lg/rows:py-0.75",
-				columns.row,
-				// How tall the first line is, which the mark, the name and the first change share.
-				subject.kind === "file" ? "[--line:1.5rem]" : "[--line:1.75rem]",
-				"[&>:not([data-tick])]:transition-opacity",
-				off && "[&>:not([data-tick])]:opacity-45",
-				className,
-			)}
-			style={style}
-		>
+	const look = {
+		className: cn(
+			"group/item relative grid items-start gap-x-2.5 py-1.5 @lg/rows:py-0.75",
+			columns.row,
+			// How tall the first line is, which the mark, the name and the first change share.
+			subject.kind === "file" ? "[--line:1.5rem]" : "[--line:1.75rem]",
+			"[&>:not([data-tick])]:transition-opacity",
+			off && "[&>:not([data-tick])]:opacity-45",
+			className,
+		),
+		style,
+	};
+	const parts = (
+		<>
 			{tick !== undefined && (
 				<span data-tick className="flex h-(--line) items-center">
 					{tick}
 				</span>
 			)}
-			<OpMark op={op} className="leading-(--line)" />
+			<span className="grid h-(--line) items-center" data-hint={why}>
+				<OpMark op={op} />
+			</span>
 			<span className="sr-only">{OPS[op].word}</span>
 			<span className="flex min-h-(--line) min-w-0 items-center gap-2.5">
 				{subject.kind === "alike" ? (
@@ -416,7 +454,14 @@ function TimelineRow({
 				{aside}
 			</span>
 			{open && subject.kind === "alike" && <AlikeSubjects rows={subject.rows} />}
-		</li>
+		</>
+	);
+	return menu === undefined ? (
+		<li {...look}>{parts}</li>
+	) : (
+		<RowMenu {...menu} render={<li {...look} />}>
+			{parts}
+		</RowMenu>
 	);
 }
 

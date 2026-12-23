@@ -1,11 +1,9 @@
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
-import { OpMark } from "#/components/change.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { OPS, type Op } from "#/lib/ops.ts";
 import { PHONE_CONTROLS, ROW_HOVER, ROWS } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -68,7 +66,8 @@ export function ProblemList({
 	action,
 	children,
 }: {
-	title: string;
+	/** Left out where the panel's own title says it all. */
+	title?: string;
 	/** A few words after the title: a count, or what the card still needs. */
 	description?: ReactNode;
 	/** A control for the whole card, at the right of its title. */
@@ -80,16 +79,18 @@ export function ProblemList({
 	return (
 		// The app's one card: the title on the frame's lip, the rows in its well.
 		<section ref={moveRows} {...LIST_EDGE} aria-label={title}>
-			<header className="flex min-h-8 items-center gap-2 px-3 py-1">
-				<h2 className="flex min-w-0 flex-1 items-baseline gap-2">
-					<span className="truncate font-medium text-sm">{title}</span>
-					{description !== undefined && (
-						<span className="shrink-0 text-muted-foreground text-xs">{description}</span>
-					)}
-				</h2>
-				{action}
-			</header>
-			<ul {...LIST_EDGE} className={ROWS}>
+			{title !== undefined && (
+				<header className="flex min-h-8 items-center gap-2 px-3 py-1">
+					<h2 className="flex min-w-0 flex-1 items-baseline gap-2">
+						<span className="truncate font-medium text-sm">{title}</span>
+						{description !== undefined && (
+							<span className="shrink-0 text-muted-foreground text-xs">{description}</span>
+						)}
+					</h2>
+					{action}
+				</header>
+			)}
+			<ul {...LIST_EDGE} className={cn("@container/rows", ROWS)}>
 				{children}
 			</ul>
 		</section>
@@ -175,45 +176,6 @@ export function NoteChip({
 }
 
 /**
- * One file in a diff: the tint and sign of its op on the left say what happens to it (`keep`,
- * `remove`, `change`, or `wait` for the user to decide), the file's words in the middle, `aside`
- * (a size, a button) on the right.
- */
-export function DiffLine({
-	op,
-	label,
-	aside,
-	hint,
-	children,
-	className,
-}: {
-	op: Op;
-	/** The op in words, for screen readers: "Keep", "Move to the Trash". */
-	label: string;
-	/** Why this op, on hovering its sign. */
-	hint?: string | undefined;
-	aside?: ReactNode;
-	children: ReactNode;
-	className?: string;
-}) {
-	return (
-		<div
-			className={cn(
-				"flex items-start gap-2.5 py-2 pr-3 pl-3 transition-colors motion-reduce:transition-none",
-				OPS[op].row,
-				className,
-			)}
-		>
-			<span className="flex shrink-0 text-sm" role="img" aria-label={label} data-hint={hint}>
-				<OpMark op={op} />
-			</span>
-			<div className="min-w-0 flex-1">{children}</div>
-			{aside !== undefined && <div className="flex shrink-0 items-center gap-1">{aside}</div>}
-		</div>
-	);
-}
-
-/**
  * The last step of a bulk action: what it will do, file by file, with Back and the button that
  * does it pinned to the bottom of the panel so it stays in reach however long the list is.
  */
@@ -246,44 +208,5 @@ export function ReviewSheet({
 				<div className="ml-auto">{confirm}</div>
 			</div>
 		</section>
-	);
-}
-
-/** A group of diff lines under a small heading: one song's copies, one folder's files. */
-export function DiffGroup({ title, children }: { title: ReactNode; children: ReactNode }) {
-	return (
-		<div>
-			<div className="truncate px-3 pt-1 pb-1.5 font-medium text-xs">{title}</div>
-			<div className={ROWS}>{children}</div>
-		</div>
-	);
-}
-
-/**
- * A file name with the part that gives it away as a copy (` (1)`, ` - Copy`) struck through, so
- * it is plain why this one goes.
- */
-export function MarkedName({
-	name,
-	marker,
-}: {
-	name: string;
-	marker: { start: number; text: string } | null;
-}) {
-	if (marker === null) {
-		return <span className="block truncate">{name}</span>;
-	}
-	const end = marker.start + marker.text.length;
-	// A long name gives way before its marker does: the marker is the reason this file goes.
-	return (
-		<span className="flex min-w-0">
-			<span className="truncate">{name.slice(0, marker.start)}</span>
-			<span className="shrink-0 whitespace-pre">
-				<mark className="bg-transparent text-destructive line-through decoration-1 decoration-destructive/60">
-					{name.slice(marker.start, end)}
-				</mark>
-				{name.slice(end)}
-			</span>
-		</span>
 	);
 }

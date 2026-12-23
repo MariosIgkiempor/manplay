@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { Tone } from "#/components/diff-view.tsx";
 import type { RunFile } from "#/lib/api.ts";
 import type { RowEffect, SongGroupKind } from "#/lib/export-rows.ts";
 import { countOps, OP_ORDER, OPS, type Op } from "#/lib/ops.ts";
@@ -11,10 +10,6 @@ import type { Place } from "#/lib/sync-outcome.ts";
  * does not compile here until it is given an op.
  */
 const OLD_TABLES = {
-	diffTone: { add: "add", change: "change", move: "move", remove: "remove" } satisfies Record<
-		Tone,
-		Op
-	>,
 	runFile: {
 		upload: "upload",
 		replace: "replace",

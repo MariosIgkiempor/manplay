@@ -6,7 +6,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
 const { backupProgressSchema, backupStatusChangeSchema, backupStatusSchema, backupViewSchema } =
 	await import("#/lib/api.ts");
-const { backupDays, backupStanding, runParts } = await import("#/lib/backup-status.ts");
+const { backupDays, backupRunCounts, backupStanding } = await import("#/lib/backup-status.ts");
 
 /** A view as `backup_views` sends it (`backup::BackupView`). */
 const VIEW = {
@@ -95,16 +95,21 @@ describe("backupStanding", () => {
 	});
 });
 
-describe("runParts", () => {
+describe("backupRunCounts", () => {
 	it.each([
 		["nothing", { uploaded: 0, moved: 0, replaced: 0, removed: 0 }, []],
 		[
 			"some of each",
 			{ uploaded: 1200, moved: 2, replaced: 1, removed: 3 },
-			["1,200 copied", "2 moved", "1 replaced", "3 removed"],
+			[
+				{ op: "upload", n: 1200 },
+				{ op: "replace", n: 1 },
+				{ op: "move", n: 2 },
+				{ op: "remove", n: 3 },
+			],
 		],
 	])("%s", (_name, run, want) => {
-		expect(runParts(run)).toEqual(want);
+		expect(backupRunCounts(run)).toEqual(want);
 	});
 });
 

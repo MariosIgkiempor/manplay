@@ -84,16 +84,13 @@ export function opOf(item: ReviewItem, decide: ReviewDecisions): Op {
 
 const THERE_OP: Record<ThereChoice, Op> = { pull: "download", delete: "remove", leave: "skip" };
 
-/** A file of the review as its rows show it: the item, and what happens to it. */
+/** A file of the review for its folder's heading: the item, and what happens to it. */
 export type ReviewFile = FileOp & { item: ReviewItem };
 
 export function reviewFile(item: ReviewItem, decide: ReviewDecisions): ReviewFile {
 	return {
 		key: itemKey(item),
 		op: opOf(item, decide),
-		path: relOf(item),
-		from: item.side === "send" ? item.action.from : null,
-		size: item.side === "there" ? item.file.size : item.action.size,
 		item,
 	};
 }

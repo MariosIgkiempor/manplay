@@ -1,6 +1,6 @@
 import { ChevronRight, Folder } from "lucide-react";
-import { type CSSProperties, type ReactNode, useState } from "react";
-import { FileOps, type FilePick } from "#/components/file-ops.tsx";
+import { type CSSProperties, useState } from "react";
+import { FileGroup, type FilePick } from "#/components/file-ops.tsx";
 import { ReviewRow } from "#/components/sync-review-item.tsx";
 import { Timeline } from "#/components/timeline.tsx";
 import { Fold, useFold } from "#/components/ui/fold.tsx";
@@ -31,19 +31,13 @@ const indent = (depth: number): CSSProperties => ({
 const actionOf = ({ item }: ReviewFile): SyncAction | null =>
 	item.side === "there" ? null : item.action;
 
-/** The review's files as a plan the user ticks a folder at a time, as far as `tickable` allows. */
-function ReviewFiles({ files, children }: { files: readonly ReviewFile[]; children: ReactNode }) {
-	const { picked, toggle, toggleAll, choiceOf } = useReview();
-	const pick: FilePick<ReviewFile> = {
+/** The review's ticks for a folder at a time, as far as `tickable` allows. */
+function useFolderPick(): FilePick<ReviewFile> {
+	const { picked, toggleAll, choiceOf } = useReview();
+	return {
 		picked: (file) => {
 			const action = actionOf(file);
 			return action !== null && picked(action);
-		},
-		toggle: (file) => {
-			const action = actionOf(file);
-			if (action !== null) {
-				toggle(action);
-			}
 		},
 		toggleAll: (under, on) =>
 			toggleAll(
@@ -55,11 +49,6 @@ function ReviewFiles({ files, children }: { files: readonly ReviewFile[]; childr
 			),
 		bulk: (file) => tickable([file.item], choiceOf).length > 0,
 	};
-	return (
-		<FileOps files={files} pick={pick}>
-			{children}
-		</FileOps>
-	);
 }
 
 /** A moved file in the folder it leaves: its name, and where it goes. */
@@ -93,7 +82,8 @@ function FolderRow({
 }) {
 	const controls = useReview();
 	return (
-		<FileOps.Group
+		<FileGroup
+			pick={useFolderPick()}
 			files={itemsUnder(folder).map((i) => reviewFile(i, controls))}
 			label={`Select all in ${folder.path}`}
 			className="min-h-8 pr-[var(--diff-inset)] text-sm hover:bg-muted/50"
@@ -115,7 +105,7 @@ function FolderRow({
 				<Folder className="size-4 shrink-0 text-muted-foreground" />
 				<span className="min-w-0 break-words font-medium">{folder.name}</span>
 			</button>
-		</FileOps.Group>
+		</FileGroup>
 	);
 }
 
@@ -172,7 +162,6 @@ export function FolderTree({
 	folders: TargetPlan["folders"];
 	showUnchanged: boolean;
 }) {
-	const controls = useReview();
 	const moveRows = useListMotion();
 	const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
 	const rows = useFold(treeRows(buildTree(items, folders, showUnchanged), closed, showUnchanged), {
@@ -188,20 +177,18 @@ export function FolderTree({
 			return next;
 		});
 	return (
-		<ReviewFiles files={items.map((i) => reviewFile(i, controls))}>
-			<div ref={moveRows} className="py-2">
-				<Timeline.List>
-					{rows.items.map((row) => (
-						<Line key={rowKey(row)} row={row} onFold={fold} />
-					))}
-				</Timeline.List>
-				{rows.shown + rows.hidden === 0 && (
-					<p className="px-[var(--diff-inset)] py-3 text-muted-foreground text-sm">
-						Nothing changes there.
-					</p>
-				)}
-				<Fold.More fold={rows} className="mx-[var(--diff-inset)] my-2" />
-			</div>
-		</ReviewFiles>
+		<div ref={moveRows} className="py-2">
+			<Timeline.List>
+				{rows.items.map((row) => (
+					<Line key={rowKey(row)} row={row} onFold={fold} />
+				))}
+			</Timeline.List>
+			{rows.shown + rows.hidden === 0 && (
+				<p className="px-[var(--diff-inset)] py-3 text-muted-foreground text-sm">
+					Nothing changes there.
+				</p>
+			)}
+			<Fold.More fold={rows} className="mx-[var(--diff-inset)] my-2" />
+		</div>
 	);
 }

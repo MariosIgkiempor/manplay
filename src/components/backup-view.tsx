@@ -9,14 +9,16 @@ import { DayBars, Readout, ReadoutFigure } from "#/components/readout.tsx";
 import { RestoreProgress, TakeOverButton } from "#/components/restore.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
 import { Standing } from "#/components/standing.tsx";
+import { Timeline } from "#/components/timeline.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
+import { When } from "#/components/when.tsx";
 import { useJobs } from "#/context/jobs-context.ts";
 import type { BackupRun, BackupStatus, BackupView, SyncTarget } from "#/lib/api.ts";
-import { backupDays, backupStanding, runParts } from "#/lib/backup-status.ts";
+import { backupDays, backupRunCounts, backupStanding } from "#/lib/backup-status.ts";
 import { readFailure } from "#/lib/failures.ts";
-import { countOf, formatBytes, shortAgo, timeAgo } from "#/lib/format.ts";
+import { countOf, formatBytes, shortAgo } from "#/lib/format.ts";
 import { backupJobId } from "#/lib/jobs.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import {
@@ -181,14 +183,14 @@ function LastRunRow({ run }: { run: BackupRun | null }) {
 	if (run === null) {
 		return null;
 	}
-	const parts = runParts(run);
+	const counts = backupRunCounts(run);
 	return (
 		<FieldRow
 			label="Last run"
-			description={parts.length > 0 ? parts.join(", ") : "Nothing to do"}
+			description={counts.length > 0 ? <Timeline.Counts counts={counts} /> : "Nothing to do"}
 			align="center"
 		>
-			<span className="text-muted-foreground text-sm">{timeAgo(run.finishedAt)}</span>
+			<When at={run.finishedAt} />
 		</FieldRow>
 	);
 }
