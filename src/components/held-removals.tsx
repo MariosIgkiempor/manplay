@@ -138,7 +138,11 @@ export function HeldDeletions({ hold }: { hold: DeleteHold }) {
 					label: "Keep them for everyone",
 					consequence: "Every device gets them back, with their songs.",
 				}}
-				remove={{ text: "Delete them here", label: "Delete them here too" }}
+				remove={{
+					text: "Delete them here",
+					label: "Delete them here too",
+					consequence: "Kept for 90 days in Recently deleted.",
+				}}
 				onKeep={() => decide.mutate("keep")}
 				onRemove={() => decide.mutate("apply")}
 			/>
