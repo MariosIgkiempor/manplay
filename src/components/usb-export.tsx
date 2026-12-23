@@ -1,6 +1,6 @@
 import { MenuItemIndicator, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Check, ChevronDown, Lock } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { EffectText, ExportList } from "#/components/export-list.tsx";
 import { ExportSongs } from "#/components/export-songs.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
@@ -35,12 +35,14 @@ import {
 } from "#/lib/export-rows.ts";
 import { plural } from "#/lib/export-selection.ts";
 import { formatBytes } from "#/lib/format.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { useDevice } from "#/lib/queries.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
+import { useSwapMotion } from "#/lib/use-swap-motion.ts";
 import {
 	originOf,
 	type UsbExportTab,
@@ -63,6 +65,18 @@ const SLOW_PREVIEW_MS = 500;
  */
 export function UsbExportBody({ drive }: { drive: UsbDrive }) {
 	const x = useUsbExport(drive);
+	const status = x.run.latest?.status;
+	const stage = status === "pending" || status === "success" ? status : "choosing";
+	const swap = useSwapMotion(stage, "folds-in");
+	return (
+		<div key={stage} className={cn("contents", swap)}>
+			<ExportStage x={x} />
+		</div>
+	);
+}
+
+function ExportStage({ x }: { x: UsbExportTab }) {
+	const { drive } = x;
 	const picked = useDevice().drives === "picked";
 	const run = x.run.latest;
 	if (run?.status === "pending" && run.variables) {
@@ -131,6 +145,7 @@ function Chooser({
 	failed: string | null;
 }) {
 	const phone = usePhoneLayout();
+	const moveParts = useListMotion();
 	const { diff } = x.preview;
 	const groups = useMemo(
 		() => exportGroups({ sources, selection, diff, openTags: x.openTags, query: x.query }),
@@ -160,8 +175,9 @@ function Chooser({
 			/>
 		);
 	return (
-		<>
+		<div ref={moveParts} className="sm:flex sm:min-h-0 sm:flex-1 sm:flex-col">
 			<div
+				{...LIST_GROUP}
 				className={cn(
 					PAGE_SIDES,
 					"flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 py-2.5 max-sm:gap-1.5 sm:border-hairline sm:border-b max-sm:pt-4",
@@ -195,7 +211,7 @@ function Chooser({
 				</div>
 			)}
 			<ExportFooter x={x} sources={sources} selection={selection} />
-		</>
+		</div>
 	);
 }
 
@@ -282,18 +298,37 @@ function useRowSongs(
 const plainGroup = (songs: readonly SongRef[] | undefined): SongGroup[] | null =>
 	songs === undefined ? null : [{ kind: "all", songs }];
 
+interface RowSongs {
+	row: LibraryRow | DriveRow;
+	groups: readonly SongGroup[] | null;
+}
+
+/** `now`, or while its songs are read the last row whose songs were, so the pane never empties. */
+function useLastRead(now: RowSongs): RowSongs {
+	const last = useRef(now);
+	const shown = now.groups === null && last.current.groups !== null ? last.current : now;
+	useEffect(() => {
+		last.current = shown;
+	});
+	return shown;
+}
+
 function SongsPane({
 	x,
 	sources,
 	selection,
-	row,
+	row: focus,
 }: {
 	x: UsbExportTab;
 	sources: ExportSources;
 	selection: ExportSelection;
 	row: LibraryRow | DriveRow;
 }) {
-	const { groups, error } = useRowSongs(x.preview.diff, sources, selection, row.key);
+	const read = useRowSongs(x.preview.diff, sources, selection, focus.key);
+	const { row, groups } = useLastRead({ row: focus, groups: read.groups });
+	const { error } = read;
+	const shown = `${row.key}:${groups?.map((group) => group.kind).join() ?? ""}`;
+	const swap = useSwapMotion(shown);
 	return (
 		<section
 			aria-label={`Songs of ${rowPath(row)}`}
@@ -311,8 +346,11 @@ function SongsPane({
 				</span>
 			</div>
 			{error && <ErrorLine className="px-5 py-2">{String(error)}</ErrorLine>}
-			{/* A new row starts at its own first songs. */}
-			{groups && <ExportSongs key={row.key} groups={groups} />}
+			{groups && (
+				<div key={shown} className={swap}>
+					<ExportSongs groups={groups} />
+				</div>
+			)}
 		</section>
 	);
 }
@@ -417,21 +455,16 @@ function ExportFooter({
 					onMode={(usbMode) => x.choose({ ...selection, usbMode })}
 				/>
 			)}
-			{question ? (
-				<ConfirmButton
-					{...button}
-					confirmLabel={question.label}
-					destructive
-					consequence={<EffectList effects={question.effects} />}
-					onConfirm={start}
-				>
-					Export
-				</ConfirmButton>
-			) : (
-				<Button {...button} onClick={start}>
-					Export
-				</Button>
-			)}
+			<ConfirmButton
+				{...button}
+				asks={question !== null}
+				confirmLabel={question?.label}
+				destructive
+				consequence={question && <EffectList effects={question.effects} />}
+				onConfirm={start}
+			>
+				Export
+			</ConfirmButton>
 		</FormFooter>
 	);
 }

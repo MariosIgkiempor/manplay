@@ -108,13 +108,20 @@ type ConfirmButtonProps = Omit<ButtonProps, "onClick"> & {
 	 * arms in place and a second press confirms.
 	 */
 	morph?: boolean;
+	/** Off while there is nothing to ask about: a press does the action at once. */
+	asks?: boolean;
 	/** The tutorial's name for the answer that does the action, once the question is showing. */
 	confirmTour?: TourTarget | undefined;
 };
 
-export function ConfirmButton({ morph = true, confirmTour, ...props }: ConfirmButtonProps) {
+export function ConfirmButton({
+	morph = true,
+	asks = true,
+	confirmTour,
+	...props
+}: ConfirmButtonProps) {
 	return morph ? (
-		<MorphConfirmButton confirmTour={confirmTour} {...props} />
+		<MorphConfirmButton asks={asks} confirmTour={confirmTour} {...props} />
 	) : (
 		<TwoPressButton {...props} />
 	);
@@ -126,14 +133,18 @@ function MorphConfirmButton({
 	consequence,
 	destructive = false,
 	onConfirm,
+	asks,
 	confirmTour,
 	...props
 }: Omit<ConfirmButtonProps, "morph">) {
 	const [asking, setAsking] = useState(false);
+	if (asking && !asks) {
+		setAsking(false);
+	}
 	const label = typeof confirmLabel === "string" ? confirmLabel : ARMED_TEXT;
 	return (
 		<>
-			<Button {...props} onClick={() => setAsking(true)} />
+			<Button {...props} onClick={() => (asks ? setAsking(true) : onConfirm())} />
 			{asking && (
 				<ConfirmDialog
 					morph
@@ -164,7 +175,7 @@ function TwoPressButton({
 	size = "default",
 	style,
 	...props
-}: Omit<ConfirmButtonProps, "morph" | "confirmTour">) {
+}: Omit<ConfirmButtonProps, "morph" | "asks" | "confirmTour">) {
 	const { armed, press, element, setElement } = useTwoPress(onConfirm);
 	useWidthMorph(element, armed);
 	return (
