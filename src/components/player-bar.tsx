@@ -159,22 +159,27 @@ function useShownTrack(current: Track | null): Track | null {
  * Back to the song's main cue (rekordbox's orange one) and stopped there, as the CUE button on a
  * CDJ does while it plays. Shown only for songs that have one.
  */
-export function CueButton({ cue, className }: { cue: Cue; className?: string }) {
+/** Back to `cue`; greyed for a song with none, so the buttons beside it stay in place. */
+export function CueButton({ cue, className }: { cue: Cue | null; className?: string }) {
 	const p = usePlayer();
 	return (
 		<button
 			type="button"
 			aria-label="Back to the cue"
+			disabled={cue === null}
 			data-hint="Back to the cue and pause"
 			// Round and orange like the CUE button on the deck above and on a CDJ.
 			className={cn(
-				"mx-0.5 grid size-8 shrink-0 place-items-center rounded-full border-2 font-semibold text-3xs tracking-wide outline-none transition-colors hover:bg-[color-mix(in_oklch,var(--cue)_15%,transparent)] focus-visible:ring-2 focus-visible:ring-ring/60",
+				"mx-0.5 grid size-8 shrink-0 place-items-center rounded-full border-2 font-semibold text-3xs tracking-wide outline-none transition-[background-color,opacity] hover:bg-[color-mix(in_oklch,var(--cue)_15%,transparent)] focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40",
 				className,
 			)}
 			style={
 				{ borderColor: START_COLOR, color: START_COLOR, "--cue": START_COLOR } as CSSProperties
 			}
 			onClick={() => {
+				if (cue === null) {
+					return;
+				}
 				if (p.playing) {
 					p.toggle();
 				}
@@ -200,7 +205,7 @@ function TimeLeft() {
 }
 
 /**
- * Shuffle, previous, play, the main cue when the song has one, next, repeat, and the big
+ * Shuffle, previous, play, the main cue, next, repeat, and the big
  * waveform's switch.
  */
 function Transport({
@@ -227,7 +232,7 @@ function Transport({
 			<Button size="icon" aria-label={p.playing ? "Pause" : "Play"} onClick={p.toggle}>
 				<PlayIcon />
 			</Button>
-			{mainCue && <CueButton cue={mainCue} />}
+			<CueButton cue={mainCue} />
 			<Button variant="ghost" size="icon" aria-label="Next" disabled={!p.hasNext} onClick={p.next}>
 				<SkipForward />
 			</Button>

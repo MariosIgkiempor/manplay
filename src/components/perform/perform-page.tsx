@@ -54,6 +54,8 @@ import {
 	useBrowseSongs,
 } from "#/lib/use-perform-browse.ts";
 import { useStoredFlag } from "#/lib/use-stored-preference.ts";
+import { useSwapMotion } from "#/lib/use-swap-motion.ts";
+import { cn } from "#/lib/utils.ts";
 
 /** Why a refused load was refused, said so the DJ knows what to change. */
 const PLAYING_OUT = (deck: DeckId) =>
@@ -278,6 +280,8 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 		}
 	});
 
+	const wavesIn = useSwapMotion(view.layout);
+	const mixerIn = useSwapMotion(view.controls);
 	return (
 		<Screen
 			header={
@@ -318,7 +322,12 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 			{/* On a short window the decks scroll under the header, so the song list keeps its rows. */}
 			<div className="flex min-h-0 shrink flex-col overflow-y-auto">
 				{view.layout === "stacked" && (
-					<div className="flex h-40 shrink-0 flex-col [@media(max-height:700px)]:h-24 divide-y divide-hairline border-hairline border-b bg-background/60">
+					<div
+						className={cn(
+							"flex h-40 shrink-0 flex-col [@media(max-height:700px)]:h-24 divide-y divide-hairline border-hairline border-b bg-background/60",
+							wavesIn,
+						)}
+					>
 						<StackedWave deck="one" view={view} />
 						<StackedWave deck="two" view={view} />
 					</div>
@@ -338,12 +347,12 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 						/>
 					</div>
 					{view.controls === "full" && (
-						<div className="border-hairline border-x">
+						<div className={cn("border-hairline border-x", mixerIn)}>
 							<Mixer send={send} />
 						</div>
 					)}
 					{view.controls === "slim" && (
-						<div className="border-hairline border-x">
+						<div className={cn("border-hairline border-x", mixerIn)}>
 							<SlimMixer send={send} />
 						</div>
 					)}

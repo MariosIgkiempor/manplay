@@ -242,7 +242,7 @@ function Times() {
 /** Play in the middle, the songs either side of it, then shuffle and repeat at the ends. */
 function Transport({ track }: { track: Track }) {
 	const player = usePlayer();
-	const cue = useTrackCues(track.id).data?.find((c) => c.main);
+	const cue = useTrackCues(track.id).data?.find((c) => c.main) ?? null;
 	const mode = "size-11 [&_svg:not([class*='size-'])]:size-5";
 	return (
 		<div className="grid grid-cols-[1fr_auto_1fr] items-center">
@@ -251,7 +251,7 @@ function Transport({ track }: { track: Track }) {
 				<Button variant="ghost" className="size-11" aria-label="Previous" onClick={player.prev}>
 					<SkipBack className="size-6 fill-current" />
 				</Button>
-				{cue && <CueButton cue={cue} className="touch-target text-2xs" />}
+				<CueButton cue={cue} className="touch-target text-2xs" />
 			</div>
 			<PlayButton size="large" />
 			<div className="flex items-center justify-between pl-3">

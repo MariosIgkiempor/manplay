@@ -6,6 +6,7 @@ import { Button } from "#/components/ui/button.tsx";
 import { ChoicePill } from "#/components/ui/choice-pill.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
+import { LIST_GROUP } from "#/lib/list-motion.ts";
 import {
 	BEAT_GRIDS,
 	CONTROL_AMOUNTS,
@@ -126,7 +127,7 @@ export function ViewSettings({
 				View
 			</PopoverTrigger>
 			<GrowPopup align="end" title="View" className="w-[33rem]">
-				<div className="flex flex-col divide-y divide-hairline">
+				<div {...LIST_GROUP} className="flex flex-col divide-y divide-hairline">
 					<Section name="Decks">
 						{row(LAYOUT)}
 						{row(CONTROLS)}
@@ -196,7 +197,7 @@ function ColumnSwitch({
 /** A group of settings under its name. */
 function Section({ name, children }: { name: string; children: ReactNode }) {
 	return (
-		<section aria-label={name} className="fold-in flex flex-col gap-2 px-4 py-3">
+		<section aria-label={name} className="flex flex-col gap-2 px-4 py-3">
 			<h3 className={typeScale.figureCaption}>{name}</h3>
 			{children}
 		</section>
