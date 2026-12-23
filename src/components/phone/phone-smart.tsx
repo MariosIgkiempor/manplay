@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
 	ArrowDown,
 	ArrowUp,
@@ -9,20 +9,21 @@ import {
 	Layers,
 	Sparkles,
 } from "lucide-react";
-import { type ComponentProps, useMemo, useState } from "react";
+import { type ComponentProps, type ReactNode, useMemo, useState } from "react";
 import { GroupByForm } from "#/components/group-by-form.tsx";
 import { ScopeMark } from "#/components/item-sharing.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
-import type { MenuEntry } from "#/components/menu.tsx";
+import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
 import { EmptyState, Page } from "#/components/page.tsx";
 import { Cover } from "#/components/page-header.tsx";
-import { FormSheet } from "#/components/phone/bottom-sheet.tsx";
+import { FormSheet, SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { RoundButton } from "#/components/phone/phone-buttons.tsx";
 import { PhoneListRow, PhoneListSection } from "#/components/phone/phone-list.tsx";
+import { CHIP, CHIP_OFF, SubtagChips } from "#/components/phone/tag-chip.tsx";
 import { SmartFoldName, smartFoldIcon } from "#/components/sidebar-smart-folder.tsx";
 import { SmartName } from "#/components/smart-naming.tsx";
 import { useLeavePage } from "#/context/phone-nav.ts";
-import type { SmartFolderNode, SmartListing, SmartNode, SmartRules } from "#/lib/api.ts";
+import type { ComputedKey, SmartComputedNode, SmartListing, SmartRules } from "#/lib/api.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
@@ -35,9 +36,12 @@ import {
 import { namingIcons } from "#/lib/smart-name.ts";
 import {
 	isSmartFold,
+	type SmartFolderRowNode,
 	type SmartFoldNode,
+	type SmartGroupRowNode,
 	type SmartMoves,
 	type SmartRowKey,
+	type SmartRowNode,
 	smartFoldKey,
 	smartMovesFor,
 	smartRowKey,
@@ -52,9 +56,12 @@ import {
 	useRenameSmartFolder,
 	useSetSmartFolderGroupBy,
 	useSmartPreview,
-	useSmartTree,
+	useSmartRowTree,
 } from "#/lib/use-smart.ts";
 import { useSmartPlaylistMenu } from "#/lib/use-smart-playlist-menu.tsx";
+import { cn } from "#/lib/utils.ts";
+
+const SUBTAG_CHIP = cn(CHIP, CHIP_OFF, "select-none");
 
 /** The square a playlist's cover fills in its row. */
 export const LIST_ART = "size-12 rounded-md shadow-none";
@@ -84,7 +91,7 @@ function moveEntry(moves: SmartMoves, move: (to: SmartMove) => void): MenuEntry 
 /** The sheet that asks what a "Group by" folder groups by; `folder` is null for a new one. */
 interface Grouping {
 	open: boolean;
-	folder: SmartFolderNode | null;
+	folder: SmartFolderRowNode | null;
 }
 
 /**
@@ -102,7 +109,7 @@ export function usePhoneSmartMenu({ onDelete }: { onDelete?: () => Promise<void>
 				onName: (name) => menu.rename(p, name),
 			}),
 	});
-	const tree = useSmartTree();
+	const tree = useSmartRowTree();
 	const rows = useMemo(() => smartRows(tree.data ?? []), [tree.data]);
 	const { move } = useMoveSmartItem();
 	const create = useCreateSmartFolder();
@@ -122,7 +129,7 @@ export function usePhoneSmartMenu({ onDelete }: { onDelete?: () => Promise<void>
 	const entries = (p: SmartListing) => withMove(menu.entries(p), `smart:${p.id}`);
 	/** What can be done to a folder; nothing to a group in one, which tags make. */
 	const foldEntries = (node: SmartFoldNode): MenuEntry[] => {
-		if (node.type === "group") {
+		if (node.type !== "folder") {
 			return [];
 		}
 		const all = smartFolderEntries(node, {
@@ -194,8 +201,9 @@ type PhoneSmartMenu = ReturnType<typeof usePhoneSmartMenu>;
 /** A playlist by the songs its rules pick: one of the user's own, or one worked out. */
 function SmartRow({
 	rules,
+	facts = describeRules(rules),
 	...row
-}: Pick<ComponentProps<typeof PhoneListRow>, "link" | "name" | "display" | "mark" | "entries"> & {
+}: Omit<ComponentProps<typeof PhoneListRow>, "art" | "count"> & {
 	rules: SmartRules;
 }) {
 	const library = useTracks().data;
@@ -208,18 +216,30 @@ function SmartRow({
 		<PhoneListRow
 			{...row}
 			art={<Cover tracks={songs} fallback={<Sparkles />} className={LIST_ART} />}
-			facts={describeRules(rules)}
+			facts={facts}
 			count={picked?.trackIds.length}
 		/>
 	);
 }
 
-const labelOf = (node: SmartNode) => (node.type === "list" ? node.label : node.name);
+const labelOf = (node: SmartRowNode) => (node.type === "list" ? node.label : node.name);
+const labelsOf = (nodes: readonly SmartRowNode[]) => nodes.map(labelOf).join(", ");
 
-function SmartFoldRow({ node, entries }: { node: SmartFoldNode; entries: readonly MenuEntry[] }) {
+const computedLink = (key: ComputedKey) =>
+	({ to: "/smart/computed/$key", params: { key } }) as const;
+const foldLink = (node: SmartFoldNode) =>
+	({ to: "/smart/folder/$", params: { _splat: smartFoldKey(node) } }) as const;
+
+function SmartFoldRow({
+	node,
+	entries,
+}: {
+	node: SmartFolderRowNode | SmartGroupRowNode;
+	entries: readonly MenuEntry[];
+}) {
 	return (
 		<PhoneListRow
-			link={{ to: "/smart/folder/$", params: { _splat: smartFoldKey(node) } }}
+			link={foldLink(node)}
 			art={
 				<span className="grid size-12 shrink-0 place-items-center rounded-md bg-foreground/[0.06] text-muted-foreground text-xl [&_svg]:size-5">
 					{smartFoldIcon(node)}
@@ -227,32 +247,49 @@ function SmartFoldRow({ node, entries }: { node: SmartFoldNode; entries: readonl
 			}
 			name={node.name}
 			display={<SmartFoldName node={node} />}
-			facts={node.children.map(labelOf).join(", ") || "Empty"}
+			facts={labelsOf(node.children) || "Empty"}
 			count={undefined}
 			entries={entries}
 		/>
 	);
 }
 
-/** One level of the smart playlists' tree: a folder or group opens a page of what it holds. */
+/**
+ * One level of the smart playlists' tree: a folder or group opens a page of what it holds, a tag
+ * with subtags its playlist's, which has them (`PhoneSubtagLists`).
+ */
 export function PhoneSmartRows({
 	nodes,
 	playlists,
 	menu,
 }: {
-	nodes: readonly SmartNode[];
+	nodes: readonly SmartRowNode[];
 	playlists: readonly SmartListing[];
 	menu: PhoneSmartMenu;
 }) {
 	return nodes.map((node) => {
-		if (isSmartFold(node)) {
+		if (node.type === "folder" || node.type === "group") {
 			return <SmartFoldRow key={smartRowKey(node)} node={node} entries={menu.foldEntries(node)} />;
+		}
+		if (node.type === "tag") {
+			const { key, rules } = node.playlists.withSubtags;
+			return (
+				<SmartRow
+					key={smartRowKey(node)}
+					link={computedLink(key)}
+					name={node.name}
+					display={<SmartName parts={node.nameParts} icons />}
+					facts={labelsOf(node.children)}
+					rules={rules}
+					entries={menu.computedEntries(rules)}
+				/>
+			);
 		}
 		if (node.type === "computed") {
 			return (
 				<SmartRow
 					key={smartRowKey(node)}
-					link={{ to: "/smart/computed/$key", params: { key: node.key } }}
+					link={computedLink(node.key)}
 					name={node.name}
 					display={<SmartName parts={node.nameParts} icons />}
 					rules={node.rules}
@@ -277,6 +314,61 @@ export function PhoneSmartRows({
 	});
 }
 
+/** A subtag as a chip: its playlist with how many songs it picks. */
+function PlaylistChip({
+	playlist: { key, rules },
+	name,
+}: {
+	playlist: SmartComputedNode;
+	name: ReactNode;
+}) {
+	const count = useSmartPreview(rules).data?.trackIds.length;
+	return (
+		<Link {...computedLink(key)} draggable={false} className={SUBTAG_CHIP}>
+			{name}
+			<span className="text-muted-foreground tabular-nums">{count?.toLocaleString()}</span>
+		</Link>
+	);
+}
+
+/**
+ * The subtags of a tag (`nodes`) as chips on the page of its playlist, as a tag's own page has them.
+ * One hidden here has no playlist: it opens the page of its subtags.
+ */
+export function PhoneSubtagLists({ nodes }: { nodes: readonly SmartRowNode[] }) {
+	const { computedEntries } = useSmartPlaylistMenu();
+	return (
+		<SubtagChips>
+			{nodes.map((node) => {
+				if (node.type === "list" || node.type === "folder") {
+					return null;
+				}
+				const key = smartRowKey(node);
+				const name = <SmartName parts={node.nameParts} icons />;
+				if (node.type === "group") {
+					return (
+						<Link key={key} {...foldLink(node)} draggable={false} className={SUBTAG_CHIP}>
+							{name}
+						</Link>
+					);
+				}
+				const playlist = node.type === "tag" ? node.playlists.withSubtags : node;
+				return (
+					<RowMenu
+						key={key}
+						label={node.name}
+						items={computedEntries(playlist.rules)}
+						sheetHead={<SheetHead title={node.name} />}
+						className="shrink-0"
+					>
+						<PlaylistChip playlist={playlist} name={name} />
+					</RowMenu>
+				);
+			})}
+		</SubtagChips>
+	);
+}
+
 /** The page of a folder of smart playlists, or of a group in one, by its key (`SmartFoldKey`). */
 export function PhoneSmartFolder({ foldKey }: { foldKey: string }) {
 	const navigate = useNavigate();
@@ -285,7 +377,7 @@ export function PhoneSmartFolder({ foldKey }: { foldKey: string }) {
 		onDelete: () => leavePage(() => navigate({ to: "/playlists" })),
 	});
 	const list = useListMotion();
-	const folder = smartRows(menu.tree.data ?? []).find((row) => row.key === foldKey)?.node;
+	const folder = smartRows(menu.tree.data ?? []).find((row) => row.fold === foldKey)?.node;
 	const entries = folder?.type === "folder" ? menu.foldEntries(folder) : [];
 	return (
 		<Page

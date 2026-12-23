@@ -30,13 +30,15 @@ import {
 	performSearchSchema,
 	pressSong,
 	START_HOLD,
+	shownLists,
 	songsOnce,
 	stepHold,
 	switchPane,
 	tagOfKey,
 } from "#/lib/perform-browse.ts";
 import { inTagOrder, type StoredOrders, tagPlaces } from "#/lib/sidebar-order.ts";
-import { type SmartFoldKey, shownRows } from "#/lib/smart-rows.ts";
+import { type SmartFoldKey, smartRowTree } from "#/lib/smart-rows.ts";
+import type { TagReach } from "#/lib/tag-tree.ts";
 
 const SIZES: BrowseSizes = { lists: 6, songs: 40, page: 10 };
 const inSongs = (song: number, list = 2): BrowseCursor => ({ pane: "songs", list, song });
@@ -190,6 +192,20 @@ describe("foldedBy", () => {
 		expect(foldedBy(action, "lists", { kind: "folder" }, isOpen)).toBe(open);
 	});
 
+	it.each<[name: string, action: Browse | BrowseKey, isOpen: boolean, open: boolean | null]>([
+		["the knob's press opens a closed one", { kind: "press" }, false, true],
+		["the knob's press on an open one goes to its songs", { kind: "press" }, true, null],
+		["Enter opens a closed one", { kind: "enter" }, false, true],
+		["Enter on an open one goes to its songs", { kind: "enter" }, true, null],
+		["Right opens a closed one", right, false, true],
+		["Right on an open one goes to its songs", right, true, null],
+		["Left closes an open one", left, true, false],
+		["Left leaves a closed one", left, false, null],
+		["a turn walks on", { kind: "turn", steps: 1, fast: false }, false, null],
+	])("on the row of a tag with subtags, %s", (_name, action, isOpen, open) => {
+		expect(foldedBy(action, "lists", { kind: "smartTag" }, isOpen)).toBe(open);
+	});
+
 	it.each<[name: string, pane: "lists" | "songs", kind: BrowseList["kind"]]>([
 		["on a smart playlist", "lists", "smart"],
 		["on a tag", "lists", "tag"],
@@ -239,17 +255,18 @@ const SMART = [
 	{ id: 4, name: "Hidden smart", rules },
 	{ id: 6, name: "House + Deep", rules: deepRules },
 ];
-const pickedRow = (name: string, tagOnly: string[] = []): SmartRules["rows"][number] => ({
+type TagsRow = Extract<SmartRules["rows"][number], { kind: "tags" }>;
+const pickedRow = (name: string, tagOnly: string[] = []): TagsRow => ({
 	kind: "tags",
 	match: "all",
 	tags: [name],
 	tagOnly,
 });
-const computed = (key: string, name: string, row: SmartRules["rows"][number]): SmartNode => ({
+const computed = (key: string, name: string, row: TagsRow): SmartNode => ({
 	type: "computed",
 	key: computedKeySchema.parse(key),
 	name,
-	nameParts: [{ text: name }],
+	nameParts: name === "No subtags" ? [{ text: name }] : [{ tag: row.tags[0] ?? "", label: name }],
 	rules: { match: "all", rows: [row] },
 });
 const HOUSE = pickedRow("Genre/House");
@@ -261,6 +278,7 @@ const leaf = (id: number, label: string): SmartNode => ({
 	label,
 	labelParts: [{ text: label }],
 });
+const allOf = (row: TagsRow): SmartRules => ({ match: "all", rows: [row] });
 const SMART_TREE: SmartNode[] = [
 	{
 		type: "folder",
@@ -272,7 +290,7 @@ const SMART_TREE: SmartNode[] = [
 				type: "group",
 				key: "genres.house_",
 				name: "House",
-				nameParts: [{ text: "House" }],
+				nameParts: [{ tag: "Genre/House", label: "House" }],
 				children: [
 					computed("genres.house", "House", HOUSE),
 					computed("genres.house~", "No subtags", HOUSE_ALONE),
@@ -294,7 +312,7 @@ const TAGS = [tag("Genre/House/Deep"), tag("Energy"), tag("Genre/Disco"), tag("S
 const SOURCES: BrowseSources = {
 	playlists: PLAYLISTS,
 	smart: SMART,
-	smartTree: SMART_TREE,
+	smartTree: smartRowTree(SMART_TREE),
 	tags: TAGS,
 };
 const LISTS = browseLists(SOURCES, {});
@@ -315,9 +333,7 @@ describe("browseLists", () => {
 				"playlist:1",
 				"playlist:5",
 				"folder:genres",
-				"group:genres.house_",
 				"computed:genres.house",
-				"computed:genres.house~",
 				"computed:genres.deep",
 				"folder:weekend",
 				"smart:6",
@@ -347,9 +363,7 @@ describe("browseLists", () => {
 				"playlist:5",
 				"playlist:1",
 				"folder:genres",
-				"group:genres.house_",
 				"computed:genres.house",
-				"computed:genres.house~",
 				"computed:genres.deep",
 				"folder:weekend",
 				"smart:6",
@@ -373,18 +387,38 @@ describe("browseLists", () => {
 	});
 
 	it("names a computed playlist by all its tags, where no folder says the rest", () => {
-		expect(LISTS.find((list) => list.key === "computed:genres.house~")).toMatchObject({
+		expect(LISTS.find((list) => list.key === "computed:genres.deep")).toMatchObject({
 			kind: "smart",
-			name: "House (no subtags)",
-			rules: { match: "all", rows: [HOUSE_ALONE] },
+			name: "Deep",
+			rules: { match: "all", rows: [DEEP] },
 			within: ["folder:genres", "group:genres.house_"],
 		});
 	});
 
+	it.each<[open: ListKey, shown: { name: string; rules: SmartRules; reach: TagReach }]>([
+		["computed:genres.house", { name: "House", rules: allOf(HOUSE), reach: "withSubtags" }],
+		["library", { name: "House", rules: allOf(HOUSE), reach: "withSubtags" }],
+		[
+			"computed:genres.house~",
+			{ name: "House (no subtags)", rules: allOf(HOUSE_ALONE), reach: "tagOnly" },
+		],
+	])("lists a tag with subtags once, as the playlist %s opens", (open, shown) => {
+		const lists = shownLists(LISTS, new Set(["folder:genres"]), open);
+		expect(lists.filter((list) => list.kind === "smartTag")).toEqual([
+			expect.objectContaining({ ...shown, fold: "group:genres.house_" }),
+		]);
+	});
+
+	it("keeps the playlist without the subtags open while its songs are walked", () => {
+		const lists = shownLists(LISTS, new Set(["folder:genres"]), "computed:genres.house~");
+		const from = hold("songs", 0, "computed:genres.house~");
+		const down = (cursor: BrowseCursor) => ({ ...cursor, song: cursor.song + 1 });
+		expect(stepHold(from, lists, down)).toEqual(hold("songs", 1, "computed:genres.house~"));
+	});
+
 	it.each<[key: ListKey, rules: SmartRules[]]>([
 		["folder:weekend", [deepRules]],
-		["folder:genres", [{ match: "any", rows: [HOUSE, HOUSE_ALONE, DEEP] }]],
-		["group:genres.house_", [{ match: "any", rows: [HOUSE, HOUSE_ALONE, DEEP] }]],
+		["folder:genres", [{ match: "any", rows: [HOUSE] }]],
 	])("keeps the rules of every playlist in %s, however deep", (key, inside) => {
 		expect(LISTS.find((list) => list.key === key)).toMatchObject({ rules: inside });
 	});
@@ -506,7 +540,7 @@ describe("stepHold", () => {
 
 describe("walking the rows the sidebar shows", () => {
 	const shownWith = (open: readonly SmartFoldKey[], current: ListKey = "library") =>
-		shownRows(LISTS, "all", new Set(open), current);
+		shownLists(LISTS, new Set(open), current);
 	const walk = (open: readonly SmartFoldKey[], from: ListKey, steps: number) =>
 		stepHold(hold("lists", 0, from), shownWith(open, from), (cursor, lists) =>
 			browse(cursor, { kind: "turn", steps, fast: false }, { ...SIZES, lists }),
@@ -516,16 +550,23 @@ describe("walking the rows the sidebar shows", () => {
 		[
 			["onto a closed folder", [], "playlist:5", 1, "folder:genres"],
 			["past what a closed folder holds", [], "folder:genres", 1, "folder:weekend"],
-			["into an open folder", ["folder:genres"], "folder:genres", 1, "group:genres.house_"],
-			["past a closed group", ["folder:genres"], "group:genres.house_", 1, "folder:weekend"],
+			["into an open folder", ["folder:genres"], "folder:genres", 1, "computed:genres.house"],
+			["past a closed tag", ["folder:genres"], "computed:genres.house", 1, "folder:weekend"],
 			[
-				"into an open group",
+				"into an open tag",
 				["folder:genres", "group:genres.house_"],
-				"group:genres.house_",
-				1,
 				"computed:genres.house",
+				1,
+				"computed:genres.deep",
 			],
-			["one in a folder closed since", [], "computed:genres.deep", -1, "group:genres.house_"],
+			[
+				"past a tag shown without its subtags",
+				["folder:genres"],
+				"computed:genres.house~",
+				1,
+				"folder:weekend",
+			],
+			["one in a folder closed since", [], "computed:genres.deep", -1, "computed:genres.house"],
 		],
 	)("%s", (_name, open, from, steps, to) => {
 		expect(walk(open, from, steps)).toBe(to);

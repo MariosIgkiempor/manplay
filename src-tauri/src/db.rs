@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 use crate::error::Error;
-use crate::smart_tree::ComputedKey;
+use crate::smart_tree::{ComputedKey, TagOrder};
 use crate::sync::{RemoteSignature, SignatureCache};
 
 #[derive(Debug, Serialize)]
@@ -4321,10 +4321,12 @@ pub fn export_data(conn: &Connection) -> Result<(Vec<ExportTrack>, Vec<ExportPla
 }
 
 /// One playlist per chosen tag: the present songs tagged with it, and with anything below it
-/// unless the selection takes it alone (`tag_only`). Unknown tags are skipped.
+/// unless the selection takes it alone (`tag_only`). Unknown tags are skipped. They come in
+/// `order`, and the ones it does not have as they were chosen.
 pub fn export_tag_playlists(
     conn: &Connection,
     selection: &ExportSelection,
+    order: &TagOrder,
 ) -> Result<Vec<ExportPlaylist>, Error> {
     let mut head =
         conn.prepare("SELECT id, name, export_name FROM tags WHERE name = ?1 COLLATE NOCASE")?;
@@ -4341,8 +4343,10 @@ pub fn export_tag_playlists(
          WHERE tt.tag_id = ?1 ORDER BY t.artist, t.album, t.path",
     )?;
     let names = crate::labels::ExportNames::load(conn)?;
+    let mut chosen: Vec<&String> = selection.tags.iter().collect();
+    order.arrange(&mut chosen, |tag| tag);
     let mut out = Vec::new();
-    for wanted in &selection.tags {
+    for wanted in chosen {
         let found = head
             .query_row(params![wanted], |r| {
                 Ok((
@@ -5258,7 +5262,9 @@ mod tests {
         .expect("layout 10");
         migrate(&mut conn, MIGRATIONS, None).expect("migrate");
         let shown = |conn: &Connection| {
-            crate::smart_tree::outline(&crate::smart_tree::store::tree(conn).expect("tree"))
+            crate::smart_tree::outline(
+                &crate::smart_tree::store::tree(conn, &TagOrder::default()).expect("tree"),
+            )
         };
         assert_eq!(shown(&conn), ["House", "Peak", "techno"]);
         save_smart_playlist(
@@ -6824,7 +6830,8 @@ mod tests {
                 tag_only,
                 ..ExportSelection::default()
             };
-            let mut got = export_tag_playlists(&conn, &selection).expect(what)[0]
+            let mut got = export_tag_playlists(&conn, &selection, &TagOrder::default())
+                .expect(what)[0]
                 .track_ids
                 .clone();
             got.sort_unstable();

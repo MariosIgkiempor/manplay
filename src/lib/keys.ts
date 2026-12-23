@@ -86,6 +86,9 @@ export function useModalKeys(name: string, onKey?: (e: KeyboardEvent) => boolean
 	}, [name]);
 }
 
+/** Whether a question, menu, popover or picker is open and has the keys. */
+export const modalOpen = (): boolean => liveScopes().some(([, scope]) => scope.layer === "modal");
+
 /** Whether `reach` lets a scope run the action `def`, for a key press holding ⌘ or Ctrl or not. */
 export function reachAllows(reach: Reach, def: ShortcutDef, mod: boolean): boolean {
 	if (reach === "all") {

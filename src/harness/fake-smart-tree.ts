@@ -14,7 +14,10 @@ import {
 	type SmartPlace,
 	type SmartRules,
 	smartFolderIdSchema,
+	TAGS_BY_NAME,
+	type TagOrder,
 } from "#/lib/api.ts";
+import { orderItems } from "#/lib/sidebar-order.ts";
 import { nameText } from "#/lib/smart-name.ts";
 import { isSmartFold } from "#/lib/smart-rows.ts";
 import { TAG_SEP, type TagReach, tagLeaf } from "#/lib/tag-tree.ts";
@@ -111,11 +114,26 @@ function parentsOf(folders: readonly FakeSmartFolder[]): Parents {
 	return parents;
 }
 
+/** `items` in the order of the tags they name, the rest after them as they came (`TagOrder::arrange`). */
+export const inSentOrder = <Item>(
+	items: readonly Item[],
+	tagOf: (item: Item) => string,
+	tagOrder: TagOrder,
+): Item[] =>
+	orderItems(
+		items,
+		(item) => tagOf(item).toLowerCase(),
+		tagOrder.map((tag) => tag.toLowerCase()),
+	);
+
 /**
  * What is directly below each tag (by uid), in order, as `smart_tree::TagTree` nests them: a hidden
  * tag is there only for the tags below it that are not.
  */
-function tagsBelow(tags: readonly FakeLibraryTag[]): Map<string, FakeLibraryTag[]> {
+function tagsBelow(
+	tags: readonly FakeLibraryTag[],
+	tagOrder: TagOrder,
+): Map<string, FakeLibraryTag[]> {
 	const byPath = new Map(tags.map((tag) => [tag.path.toLowerCase(), tag]));
 	/** The nearest tag above: a level in between can be no tag. */
 	const parentOf = (path: string): FakeLibraryTag | undefined => {
@@ -134,7 +152,8 @@ function tagsBelow(tags: readonly FakeLibraryTag[]): Map<string, FakeLibraryTag[
 		uid,
 	];
 	const below = new Map<string, FakeLibraryTag[]>();
-	for (const tag of [...listed].sort((a, b) => compareOrder(orderOf(a), orderOf(b)))) {
+	const byName = [...listed].sort((a, b) => compareOrder(orderOf(a), orderOf(b)));
+	for (const tag of inSentOrder(byName, ({ path }) => path, tagOrder)) {
 		const parent = parentOf(tag.path);
 		if (parent !== undefined) {
 			below.set(parent.uid, [...(below.get(parent.uid) ?? []), tag]);
@@ -206,6 +225,7 @@ export function resolveSmartTree(
 	folders: readonly FakeSmartFolder[],
 	lists: readonly PlacedPlaylist[],
 	tags: readonly FakeLibraryTag[],
+	tagOrder: TagOrder = TAGS_BY_NAME,
 ): SmartNode[] {
 	const parents = parentsOf(folders);
 	const children = new Map<SmartFolderId | null, Child[]>();
@@ -224,7 +244,7 @@ export function resolveSmartTree(
 		const order = neighborOrder(list.pos, list.name, String(list.id));
 		put(handMade(folders, list.folder), { order, list });
 	}
-	const below = tagsBelow(tags);
+	const below = tagsBelow(tags, tagOrder);
 	const uidOf = (path: string) => tags.find((tag) => tag.path === path)?.uid ?? [];
 	const nodes = (at: SmartFolderId | null): SmartNode[] =>
 		(children.get(at) ?? []).map((child): SmartNode => {
@@ -270,14 +290,17 @@ function libraryTags(tags: FakeSmartLibrary["tags"]): FakeLibraryTag[] {
 	return [...out.values()];
 }
 
-export function smartTreeOf({ smartFolders, smart, tags }: FakeSmartLibrary): SmartNode[] {
+export function smartTreeOf(
+	{ smartFolders, smart, tags }: FakeSmartLibrary,
+	tagOrder: TagOrder = TAGS_BY_NAME,
+): SmartNode[] {
 	const lists = smart
 		.filter((list) => !list.hidden)
 		.map((list) => ({
 			...list,
 			...(smartFolders.places.get(list.id) ?? { folder: null, pos: null }),
 		}));
-	return resolveSmartTree(smartFolders.folders, lists, libraryTags(tags));
+	return resolveSmartTree(smartFolders.folders, lists, libraryTags(tags), tagOrder);
 }
 
 /** Every playlist of the tree with the folders and groups it is in, outermost first. */

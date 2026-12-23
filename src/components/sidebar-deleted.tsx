@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { GroupHeading, RowCount, RowTrailing } from "#/components/sidebar-parts.tsx";
 import { CHILD_PAD, pageRow, rowBase, rowClass, useRowMatch } from "#/components/sidebar-row.ts";
 import { compactCount } from "#/lib/format.ts";
+import { LIST_GROUP } from "#/lib/list-motion.ts";
 import {
 	useEditHistoryDevices,
 	useFileRemovals,
@@ -84,7 +85,7 @@ export function SidebarActivity() {
 	const shows = (page: ActivityPage) =>
 		rows === "all" || (rows === "openPageOnly" && page === openPage);
 	return (
-		<>
+		<div {...LIST_GROUP} className="space-y-0.5">
 			<GroupHeading
 				label="Activity"
 				icon={<Activity />}
@@ -113,6 +114,6 @@ export function SidebarActivity() {
 					tour="deleted-link"
 				/>
 			)}
-		</>
+		</div>
 	);
 }

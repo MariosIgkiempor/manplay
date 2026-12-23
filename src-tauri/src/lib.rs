@@ -2913,6 +2913,7 @@ async fn jellyfin_server_playlists(
 fn jellyfin_wanted(
     conn: &Connection,
     selection: &db::ExportSelection,
+    tag_order: &smart_tree::TagOrder,
 ) -> Result<Vec<jellyfin::push::Wanted>, Error> {
     use jellyfin::push::{PlaylistKey, Wanted};
     use smart_tree::ListId;
@@ -2929,14 +2930,14 @@ fn jellyfin_wanted(
             });
         }
     }
-    for p in db::export_tag_playlists(conn, selection)? {
+    for p in db::export_tag_playlists(conn, selection, tag_order)? {
         out.push(Wanted {
             key: PlaylistKey(format!("tag:{}", p.name.to_lowercase())),
             name: p.exported_as,
             track_ids: p.track_ids,
         });
     }
-    for SmartExport { place, track_ids } in chosen_smart(conn, selection)? {
+    for SmartExport { place, track_ids } in chosen_smart(conn, selection, tag_order)? {
         let key = match &place.id {
             PlaylistId::Own(ListId(id)) => {
                 let uid =
@@ -3011,6 +3012,7 @@ async fn jellyfin_prepare(
     state: &AppState,
     target_id: i64,
     wait_for_new: bool,
+    tag_order: &smart_tree::TagOrder,
 ) -> Result<Vec<jellyfin::push::Planned>, Error> {
     let (settings, wanted, songs, known) = {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
@@ -3020,7 +3022,7 @@ async fn jellyfin_prepare(
             db::export_selection(&conn, &jellyfin_destination(target_id))?.unwrap_or_default();
         (
             settings,
-            jellyfin_wanted(&conn, &selection)?,
+            jellyfin_wanted(&conn, &selection, tag_order)?,
             destination_songs(&conn, target_id)?,
             db::jellyfin_known(&conn, target_id)?,
         )
@@ -3197,8 +3199,9 @@ async fn jellyfin_send(
 async fn jellyfin_plan(
     state: State<'_, AppState>,
     target_id: i64,
+    tag_order: smart_tree::TagOrder,
 ) -> Result<Vec<jellyfin::push::Row>, Error> {
-    let planned = jellyfin_prepare(&state, target_id, false).await?;
+    let planned = jellyfin_prepare(&state, target_id, false, &tag_order).await?;
     let rows = planned.iter().map(jellyfin::push::Planned::row).collect();
     state
         .jellyfin_plans
@@ -3249,7 +3252,9 @@ async fn jellyfin_after_sync(app: AppHandle, target_ids: Vec<i64>) {
         if !has_work {
             continue;
         }
-        let outcome = match jellyfin_prepare(&state, target_id, true).await {
+        // No page asked for this, so nobody's sidebar gives it an order.
+        let by_name = smart_tree::TagOrder::default();
+        let outcome = match jellyfin_prepare(&state, target_id, true, &by_name).await {
             Ok(planned) => jellyfin_send(&state, target_id, &planned, false).await,
             Err(e) => Err(e),
         };
@@ -3426,6 +3431,7 @@ fn usb_playlists(
     conn: &Connection,
     lists: &[db::ExportPlaylist],
     selection: &db::ExportSelection,
+    tag_order: &smart_tree::TagOrder,
 ) -> Result<Vec<usb_export::SourcePlaylist>, Error> {
     use smart_tree::ListId;
     use smart_tree::store::PlaylistId;
@@ -3440,7 +3446,7 @@ fn usb_playlists(
                 p.track_ids.clone(),
             ))
         });
-    let tags = db::export_tag_playlists(conn, selection)?
+    let tags = db::export_tag_playlists(conn, selection, tag_order)?
         .into_iter()
         .filter(|p| !p.track_ids.is_empty())
         .map(|p| {
@@ -3450,7 +3456,7 @@ fn usb_playlists(
                 p.track_ids,
             )
         });
-    let smart = chosen_smart(conn, selection)?
+    let smart = chosen_smart(conn, selection, tag_order)?
         .into_iter()
         .filter(|p| !p.track_ids.is_empty())
         .map(
@@ -3493,6 +3499,7 @@ impl From<SmartExport> for db::ExportPlaylist {
 fn chosen_smart(
     conn: &Connection,
     selection: &db::ExportSelection,
+    tag_order: &smart_tree::TagOrder,
 ) -> Result<Vec<SmartExport>, Error> {
     use smart_tree::store::PlaylistId;
     if selection.smart.is_empty() && selection.computed.is_empty() {
@@ -3503,7 +3510,7 @@ fn chosen_smart(
     let tracks = db::list(conn)?;
     let now = unix_now();
     let names = labels::ExportNames::load(conn)?;
-    Ok(smart_tree::store::export_places(conn, &names)?
+    Ok(smart_tree::store::export_places(conn, &names, tag_order)?
         .into_iter()
         .filter(|place| match &place.id {
             PlaylistId::Own(id) => own.contains(&id.0),
@@ -3577,8 +3584,11 @@ fn smart_playlist_delete(state: State<'_, AppState>, id: i64) -> Result<(), Erro
 
 /// The smart playlists in their folders, as the sidebar, Perform and the exports show them.
 #[tauri::command]
-fn smart_tree(state: State<'_, AppState>) -> Result<Vec<smart_tree::SmartNode>, Error> {
-    with_db!(state, |c| smart_tree::store::tree(c))
+fn smart_tree(
+    state: State<'_, AppState>,
+    tag_order: smart_tree::TagOrder,
+) -> Result<Vec<smart_tree::SmartNode>, Error> {
+    with_db!(state, |c| smart_tree::store::tree(c, &tag_order))
 }
 
 /// Makes a folder last in `parent`, or at the top.
@@ -3667,6 +3677,7 @@ fn usb_inputs(
     cache: Option<&stream_cache::StreamCache>,
     streamed: StreamedForUsb,
     selection: &db::ExportSelection,
+    tag_order: &smart_tree::TagOrder,
 ) -> Result<
     (
         Vec<usb_export::Source>,
@@ -3738,7 +3749,7 @@ fn usb_inputs(
             grid_edited: t.grid_edited,
         })
         .collect();
-    let playlists = usb_playlists(&conn, &lists, selection)?;
+    let playlists = usb_playlists(&conn, &lists, selection, tag_order)?;
     if streamed == StreamedForUsb::Cached {
         if playlists.is_empty() {
             return Err(Error::Msg(
@@ -3805,13 +3816,19 @@ async fn usb_export_preview(
     app: AppHandle,
     mount: PathBuf,
     selection: db::ExportSelection,
+    tag_order: smart_tree::TagOrder,
 ) -> Result<usb_export::Diff, Error> {
     tauri::async_runtime::spawn_blocking(move || {
         usb::check_mount(&mount).map_err(Error::Msg)?;
         let state = app.state::<AppState>();
         let cache = stream_cache_of(&app).ok();
-        let (sources, playlists, _) =
-            usb_inputs(&state, cache.as_ref(), StreamedForUsb::Planned, &selection)?;
+        let (sources, playlists, _) = usb_inputs(
+            &state,
+            cache.as_ref(),
+            StreamedForUsb::Planned,
+            &selection,
+            &tag_order,
+        )?;
         let before = state.usb_libraries.read(&mount).map_err(Error::Msg)?;
         Ok(usb_export::preview(
             &mount,
@@ -3836,11 +3853,12 @@ async fn usb_export_preview(
 async fn export_word_tags(
     app: AppHandle,
     selection: db::ExportSelection,
+    tag_order: smart_tree::TagOrder,
 ) -> Result<Vec<labels::WordTag>, Error> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        word_tags_of(&conn, &selection)
+        word_tags_of(&conn, &selection, &tag_order)
     })
     .await
     .map_err(|e| Error::Msg(e.to_string()))?
@@ -3849,12 +3867,13 @@ async fn export_word_tags(
 fn word_tags_of(
     conn: &Connection,
     selection: &db::ExportSelection,
+    tag_order: &smart_tree::TagOrder,
 ) -> Result<Vec<labels::WordTag>, Error> {
     if !libsync::settings::export_emoji(conn)? {
         return Ok(Vec::new());
     }
     // The lists the export writes, so an empty one, left out, names no tags.
-    let lists: Vec<usb_export::Origin> = usb_playlists(conn, &[], selection)?
+    let lists: Vec<usb_export::Origin> = usb_playlists(conn, &[], selection, tag_order)?
         .into_iter()
         .map(|p| p.origin)
         .collect();
@@ -3875,9 +3894,13 @@ struct ExportList {
 }
 
 /// Every playlist, tag and smart playlist with songs, as an export would take it; the tags of
-/// `tag_only` without the songs of their subtags.
+/// `tag_only` without the songs of their subtags. In the order an export writes them.
 #[tauri::command]
-async fn export_lists(app: AppHandle, tag_only: Vec<String>) -> Result<Vec<ExportList>, Error> {
+async fn export_lists(
+    app: AppHandle,
+    tag_only: Vec<String>,
+    tag_order: smart_tree::TagOrder,
+) -> Result<Vec<ExportList>, Error> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let selection = {
@@ -3885,8 +3908,13 @@ async fn export_lists(app: AppHandle, tag_only: Vec<String>) -> Result<Vec<Expor
             everything_to_export(&conn, tag_only)?
         };
         let cache = stream_cache_of(&app).ok();
-        let (sources, playlists, _) =
-            usb_inputs(&state, cache.as_ref(), StreamedForUsb::Planned, &selection)?;
+        let (sources, playlists, _) = usb_inputs(
+            &state,
+            cache.as_ref(),
+            StreamedForUsb::Planned,
+            &selection,
+            &tag_order,
+        )?;
         let sizes = sources.iter().map(|s| (s.id, s.size)).collect();
         Ok(sizes_of_lists(&sizes, playlists))
     })
@@ -3904,13 +3932,16 @@ fn everything_to_export(
         tags: db::list_tags(conn)?.into_iter().map(|t| t.name).collect(),
         tag_only,
         smart: db::smart_playlists(conn)?.iter().map(|p| p.id).collect(),
-        computed: smart_tree::placed_lists(&smart_tree::store::tree(conn)?)
-            .into_iter()
-            .filter_map(|placed| match placed.playlist {
-                smart_tree::PlacedPlaylist::Computed { key, .. } => Some(key),
-                smart_tree::PlacedPlaylist::Own(_) => None,
-            })
-            .collect(),
+        computed: smart_tree::placed_lists(&smart_tree::store::tree(
+            conn,
+            &smart_tree::TagOrder::default(),
+        )?)
+        .into_iter()
+        .filter_map(|placed| match placed.playlist {
+            smart_tree::PlacedPlaylist::Computed { key, .. } => Some(key),
+            smart_tree::PlacedPlaylist::Own(_) => None,
+        })
+        .collect(),
         ..db::ExportSelection::default()
     })
 }
@@ -3961,8 +3992,13 @@ async fn export_list_songs(
         }
         let state = app.state::<AppState>();
         let cache = stream_cache_of(&app).ok();
-        let (sources, playlists, _) =
-            usb_inputs(&state, cache.as_ref(), StreamedForUsb::Planned, &selection)?;
+        let (sources, playlists, _) = usb_inputs(
+            &state,
+            cache.as_ref(),
+            StreamedForUsb::Planned,
+            &selection,
+            &smart_tree::TagOrder::default(),
+        )?;
         let by_id: HashMap<i64, &usb_export::Source> = sources.iter().map(|s| (s.id, s)).collect();
         Ok(playlists
             .iter()
@@ -3995,7 +4031,8 @@ async fn download_streamed_for_usb(
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
         let streaming = library_destination(&conn)?.is_some();
         let (tracks, lists) = db::export_data(&conn)?;
-        let chosen: HashSet<i64> = usb_playlists(&conn, &lists, selection)?
+        let by_name = smart_tree::TagOrder::default();
+        let chosen: HashSet<i64> = usb_playlists(&conn, &lists, selection, &by_name)?
             .into_iter()
             .flat_map(|p| p.track_ids)
             .collect();
@@ -4067,6 +4104,7 @@ async fn export_to_usb(
     state: State<'_, AppState>,
     mount: PathBuf,
     selection: db::ExportSelection,
+    tag_order: smart_tree::TagOrder,
 ) -> Result<usb_export::Report, Error> {
     if state.usb_exporting.swap(true, Ordering::SeqCst) {
         return Err(Error::Msg(
@@ -4086,7 +4124,8 @@ async fn export_to_usb(
         return Err(songs_not_downloaded(downloaded.failed.len(), &named));
     }
     let exported =
-        export_with_streamed_songs(&app, &state, &mount, selection, cache.as_ref()).await;
+        export_with_streamed_songs(&app, &state, &mount, selection, &tag_order, cache.as_ref())
+            .await;
     // The cache is trimmed only now: the export read the files it had pinned.
     drop(downloaded.pins);
     if let Some(cache) = &cache
@@ -4117,10 +4156,11 @@ async fn export_with_streamed_songs(
     state: &AppState,
     mount: &Path,
     selection: db::ExportSelection,
+    tag_order: &smart_tree::TagOrder,
     cache: Option<&stream_cache::StreamCache>,
 ) -> Result<usb_export::Report, Error> {
     let (sources, playlists, camelot) =
-        usb_inputs(state, cache, StreamedForUsb::Cached, &selection)?;
+        usb_inputs(state, cache, StreamedForUsb::Cached, &selection, tag_order)?;
     let virtual_dj_computer = virtual_dj_computer(state)?;
     let (app, mount) = (app.clone(), mount.to_path_buf());
     tauri::async_runtime::spawn_blocking(move || {
@@ -8232,7 +8272,11 @@ fn store_last(conn: &Connection, last: &RekordboxLast) -> Result<(), Error> {
 
 /// Writes the rekordbox XML to the configured file, atomically so rekordbox never reads a
 /// half-written library. `Ok(false)` when no file is configured. `record_ok` adds successful runs to the history; failures are always recorded.
-fn export_inner(state: &AppState, record_ok: bool) -> Result<bool, Error> {
+fn export_inner(
+    state: &AppState,
+    record_ok: bool,
+    tag_order: &smart_tree::TagOrder,
+) -> Result<bool, Error> {
     let started_at = unix_now();
     let (path, tracks, playlists, tag_playlists, smart_playlists) = {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
@@ -8264,8 +8308,8 @@ fn export_inner(state: &AppState, record_ok: bool) -> Result<bool, Error> {
                 });
         }
         playlists.retain(|p| p.id.is_none_or(|id| selection.playlists.contains(&id)));
-        let tag_playlists = db::export_tag_playlists(&conn, &selection)?;
-        let smart_playlists: Vec<db::ExportPlaylist> = chosen_smart(&conn, &selection)?
+        let tag_playlists = db::export_tag_playlists(&conn, &selection, tag_order)?;
+        let smart_playlists: Vec<db::ExportPlaylist> = chosen_smart(&conn, &selection, tag_order)?
             .into_iter()
             .filter(|p| !p.track_ids.is_empty())
             .map(db::ExportPlaylist::from)
@@ -8353,8 +8397,11 @@ fn rekordbox_set_path(
 }
 
 #[tauri::command]
-fn rekordbox_export(state: State<'_, AppState>) -> Result<RekordboxStatus, Error> {
-    if !export_inner(&state, true)? {
+fn rekordbox_export(
+    state: State<'_, AppState>,
+    tag_order: smart_tree::TagOrder,
+) -> Result<RekordboxStatus, Error> {
+    if !export_inner(&state, true, &tag_order)? {
         return Err(Error::Msg(
             "choose where to save the rekordbox file first".to_owned(),
         ));
@@ -8393,12 +8440,13 @@ fn rekordbox_selection(state: State<'_, AppState>) -> Result<db::ExportSelection
 fn rekordbox_set_selection(
     state: State<'_, AppState>,
     selection: db::ExportSelection,
+    tag_order: smart_tree::TagOrder,
 ) -> Result<db::ExportSelection, Error> {
     {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
         db::set_export_selection(&conn, db::RB_DESTINATION, &selection)?;
     }
-    export_inner(&state, true)?;
+    export_inner(&state, true, &tag_order)?;
     Ok(selection)
 }
 
@@ -9881,7 +9929,7 @@ mod tests {
         let listed = |conn: &Connection, on: bool| -> Vec<String> {
             libsync::settings::set(conn, &libsync::settings::LibrarySetting::ExportEmoji(on))
                 .expect("setting");
-            word_tags_of(conn, &selection)
+            word_tags_of(conn, &selection, &smart_tree::TagOrder::default())
                 .expect("word tags")
                 .into_iter()
                 .map(|w| w.path)
@@ -10349,7 +10397,7 @@ mod tests {
             backups: backup::worker::Worker::default(),
             restore: backup::restore::Session::default(),
         };
-        assert!(export_inner(&state, false).expect("export"));
+        assert!(export_inner(&state, false, &smart_tree::TagOrder::default()).expect("export"));
 
         let xml = std::fs::read_to_string(&out).expect("file written");
         let doc = roxmltree::Document::parse(&xml).expect("well-formed");
@@ -10458,7 +10506,7 @@ mod tests {
             backups: backup::worker::Worker::default(),
             restore: backup::restore::Session::default(),
         };
-        assert!(export_inner(&state, false).expect("export"));
+        assert!(export_inner(&state, false, &smart_tree::TagOrder::default()).expect("export"));
 
         let lib = rekordbox::read_library(&std::fs::read_to_string(&out).expect("file"))
             .expect("library");
@@ -10517,6 +10565,6 @@ mod tests {
             backups: backup::worker::Worker::default(),
             restore: backup::restore::Session::default(),
         };
-        assert!(!export_inner(&state, false).expect("no-op"));
+        assert!(!export_inner(&state, false, &smart_tree::TagOrder::default()).expect("no-op"));
     }
 }

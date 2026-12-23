@@ -539,8 +539,8 @@ interface CollectionProps {
 	/** None for a playlist a "Group by" folder works out, which cannot be renamed or deleted. */
 	onRename?: ((name: string) => void) | undefined;
 	onDelete?: (() => void) | undefined;
-	/** Shared / Private switch at the top right (shown while in a shared library). */
-	sharing?: ReactNode;
+	/** A choice about the whole of it, at the top right: who has it, whether its subtags count. */
+	badge?: ReactNode;
 	/** More ⋯ rows, between Rename and Delete. */
 	menuExtra?: readonly HeaderMenuEntry[];
 	/** All the ⋯ rows on a phone: those holding it in a list gives, and the page's own. */
@@ -568,7 +568,7 @@ export function CollectionHeader({
 	tracks,
 	onRename,
 	onDelete,
-	sharing,
+	badge,
 	menuExtra = [],
 	phoneMenu,
 	choose,
@@ -614,7 +614,7 @@ export function CollectionHeader({
 				/>
 			}
 			titleIcon={titleIcon}
-			badge={sharing}
+			badge={badge}
 			play={phone && tracks.length > 0 && <PlaySongs tracks={tracks} />}
 			meta={
 				exportName === undefined ? (

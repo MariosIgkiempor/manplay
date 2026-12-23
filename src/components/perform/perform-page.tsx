@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Cable, Headphones } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ErrorState, Page } from "#/components/page.tsx";
@@ -9,6 +9,7 @@ import { Mixer, SlimMixer } from "#/components/perform/mixer.tsx";
 import { OutputPicker } from "#/components/perform/output-picker.tsx";
 import { ViewSettings } from "#/components/perform/view-settings.tsx";
 import { Screen } from "#/components/screen.tsx";
+import { SubtagsChoice } from "#/components/subtags-toggle.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import { type Action, useActionState } from "#/lib/action-state.ts";
@@ -35,7 +36,7 @@ import {
 	startPerforming,
 	startsThePlayer,
 } from "#/lib/perform.ts";
-import { browse, highlightedSong, type ListKey } from "#/lib/perform-browse.ts";
+import { browse, highlightedSong, type ListKey, performSearch } from "#/lib/perform-browse.ts";
 import {
 	createPerformFeed,
 	type PerformFeed,
@@ -215,6 +216,7 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 		load(report ? deckForLoad(report.state, lock) : "one", track);
 	};
 
+	const navigate = useNavigate();
 	const {
 		cursor,
 		list: shown,
@@ -292,6 +294,19 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 					meta={<HardwareStatus failure={failure} />}
 					badge={
 						<span className="flex items-center gap-3">
+							{shown?.kind === "smartTag" && (
+								<SubtagsChoice
+									reach={shown.reach}
+									onChange={(reach) =>
+										void navigate({
+											to: "/perform",
+											search: performSearch(shown.playlists[reach].key),
+											replace: true,
+											resetScroll: false,
+										})
+									}
+								/>
+							)}
 							<ViewSettings view={view} onChange={setView} />
 							<LoadLock on={lock} onChange={setLock} />
 						</span>

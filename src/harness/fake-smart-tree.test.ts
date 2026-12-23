@@ -10,6 +10,9 @@ import {
 	smartFolderKindSchema,
 	smartFolderNameSchema,
 	smartTreeSchema,
+	TAGS_BY_NAME,
+	type TagOrder,
+	tagOrderSchema,
 } from "#/lib/api.ts";
 import { isSmartFold, smartRows } from "#/lib/smart-rows.ts";
 import shared from "#/lib/smart-tree-cases.json" with { type: "json" };
@@ -41,15 +44,31 @@ const storedSchema = z.object({
 /** The cases Rust runs too (`smart_tree.rs`), read through the same schemas as its answers. */
 const fixture = z
 	.object({
-		cases: z.array(storedSchema.extend({ name: z.string(), tree: z.array(z.string()) })),
+		cases: z.array(
+			storedSchema.extend({
+				name: z.string(),
+				tagOrder: tagOrderSchema.optional(),
+				tree: z.array(z.string()),
+			}),
+		),
 		wire: storedSchema.extend({ nodes: smartTreeSchema }),
 		computedKeys: z.array(z.object({ key: z.string(), picks: z.array(z.unknown()).nullable() })),
 		folderNames: z.array(z.object({ typed: z.string(), kept: z.string().nullable() })),
 	})
 	.parse(shared);
 
-const resolved = ({ folders, lists, tags }: z.infer<typeof storedSchema>): SmartNode[] =>
-	resolveSmartTree(folders, lists, tags);
+const resolved = (
+	{ folders, lists, tags }: z.infer<typeof storedSchema>,
+	tagOrder?: TagOrder,
+): SmartNode[] => resolveSmartTree(folders, lists, tags, tagOrder);
+
+const exportListsSchema = z.array(
+	z.object({
+		origin: z.object({ kind: z.string() }),
+		folders: z.array(z.string()),
+		name: z.string(),
+	}),
+);
 
 /** As the cases write a tree: `[folder]`, `[folder: Branch, Branch]`, `<group>`, `list`, `(computed)`. */
 function outline(nodes: readonly SmartNode[], depth = 0): string[] {
@@ -75,7 +94,7 @@ function outline(nodes: readonly SmartNode[], depth = 0): string[] {
 
 describe("where smart playlists are", () => {
 	it.each(fixture.cases.map((c) => [c.name, c] as const))("%s", (_, c) => {
-		expect(outline(resolved(c))).toEqual(c.tree);
+		expect(outline(resolved(c, c.tagOrder))).toEqual(c.tree);
 	});
 
 	it("is answered as Rust answers it", () => {
@@ -93,6 +112,40 @@ describe("a folder's name", () => {
 	it.each(fixture.folderNames)("$typed", ({ typed, kept }) => {
 		const read = smartFolderNameSchema.safeParse(typed);
 		expect(read.success ? read.data : null).toBe(kept);
+	});
+});
+
+describe("the made-up library's export lists", () => {
+	const DRUM_AND_BASS_FIRST = tagOrderSchema.parse(["genre", "genre/drum & bass", "genre/breaks"]);
+	const lists = (tagOrder: TagOrder) =>
+		exportListsSchema
+			.parse(createFakeBackend("full").run("export_lists", { tagOnly: [], tagOrder }).result)
+			.map(({ folders, name }) => [...folders, name].join(" › "))
+			.filter((name) => /Breaks|Drum & Bass/.test(name));
+
+	it.each([
+		[
+			"by name",
+			TAGS_BY_NAME,
+			[
+				"Genre › Breaks",
+				"Genre › Drum & Bass",
+				"By genre › Breaks › Peak",
+				"By genre › Drum & Bass › Peak",
+			],
+		],
+		[
+			"in the sidebar's order",
+			DRUM_AND_BASS_FIRST,
+			[
+				"Genre › Drum & Bass",
+				"Genre › Breaks",
+				"By genre › Drum & Bass › Peak",
+				"By genre › Breaks › Peak",
+			],
+		],
+	])("are %s", (_, tagOrder, expected) => {
+		expect(lists(tagOrder)).toEqual(expected);
 	});
 });
 

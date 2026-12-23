@@ -35,16 +35,16 @@ import {
 	type ListKey,
 	performSearch,
 	START_HOLD,
+	shownLists,
 	songsOnce,
 	stepHold,
 } from "#/lib/perform-browse.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { useStoredOrders } from "#/lib/sidebar-order.ts";
-import { shownRows } from "#/lib/smart-rows.ts";
 import { EMPTY_RULES } from "#/lib/smart-rules.ts";
 import { trackHasTag } from "#/lib/tag-tree.ts";
 import { useLibraryTags } from "#/lib/use-library-tags.ts";
-import { useSmartPlaylists, useSmartPreview, useSmartTree } from "#/lib/use-smart.ts";
+import { useSmartPlaylists, useSmartPreview, useSmartRowTree } from "#/lib/use-smart.ts";
 
 const NO_TRACKS: readonly Track[] = [];
 
@@ -52,7 +52,7 @@ const NO_TRACKS: readonly Track[] = [];
 export function useBrowseLists(): readonly BrowseList[] {
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
 	const smart = useSmartPlaylists();
-	const smartTree = useSmartTree();
+	const smartTree = useSmartRowTree();
 	const tags = useLibraryTags();
 	const orders = useStoredOrders();
 	return useMemo(
@@ -84,10 +84,8 @@ export function useBrowseSongs(list: BrowseList | undefined): BrowseSongs {
 		queryFn: () => playlistTracks(list?.kind === "playlist" ? list.id : -1),
 		enabled: list?.kind === "playlist",
 	});
-	const smart = useSmartPreview(
-		list?.kind === "smart" ? list.rules : EMPTY_RULES,
-		list?.kind === "smart",
-	);
+	const smartRules = list?.kind === "smart" || list?.kind === "smartTag" ? list.rules : null;
+	const smart = useSmartPreview(smartRules ?? EMPTY_RULES, smartRules !== null);
 	const folderRules = list?.kind === "folder" ? list.rules : [];
 	const folder = useQuery({
 		// Below the previews, so whatever refreshes them refreshes this.
@@ -112,6 +110,7 @@ export function useBrowseSongs(list: BrowseList | undefined): BrowseSongs {
 			case "playlist":
 				return playlist.data ?? NO_TRACKS;
 			case "smart":
+			case "smartTag":
 				return byId(smart.data?.trackIds);
 			case "folder":
 				return byId(folder.data);
@@ -120,7 +119,7 @@ export function useBrowseSongs(list: BrowseList | undefined): BrowseSongs {
 		}
 	}, [list, library, playlist.data, smart.data, folder.data]);
 	const kept =
-		(list?.kind === "smart" && smart.isPlaceholderData) ||
+		(smartRules !== null && smart.isPlaceholderData) ||
 		(list?.kind === "folder" && folder.isPlaceholderData);
 	return { songs, settled: !kept };
 }
@@ -145,7 +144,7 @@ export function useBrowseHold(
 	latest: () => BrowseAt;
 	/** Moves the highlight by `step`; false when it does not move. */
 	move: (step: BrowseStep) => boolean;
-	/** Opens or closes the folder the highlight is on, when that is what `action` does there. */
+	/** Opens or closes the folder or tag the highlight is on, when that is what `action` does there. */
 	fold: (action: Browse | BrowseKey) => boolean;
 } {
 	const navigate = useNavigate();
@@ -156,14 +155,14 @@ export function useBrowseHold(
 	everyList.current = all;
 	const latest = useCallback((): BrowseAt => {
 		const now = follow.current.hold;
-		const lists = shownRows(everyList.current, "all", openSmartFolds(), now.list);
+		const lists = shownLists(everyList.current, openSmartFolds(), now.list);
 		const cursor = cursorFor(now, lists);
 		return { cursor, list: lists[cursor.list] };
 	}, []);
 	const move = useCallback(
 		(step: BrowseStep) => {
 			const was = follow.current;
-			const lists = shownRows(everyList.current, "all", openSmartFolds(), was.hold.list);
+			const lists = shownLists(everyList.current, openSmartFolds(), was.hold.list);
 			const next = stepHold(was.hold, lists, step);
 			if (next === was.hold) {
 				return false;
@@ -188,10 +187,10 @@ export function useBrowseHold(
 	const fold = useCallback(
 		(action: Browse | BrowseKey) => {
 			const at = latest();
-			if (at.list?.kind !== "folder") {
+			const key = at.list?.fold ?? null;
+			if (key === null) {
 				return false;
 			}
-			const { key } = at.list;
 			const opens = foldedBy(action, at.cursor.pane, at.list, isSmartFoldOpen(key));
 			if (opens === null) {
 				return false;
@@ -205,10 +204,7 @@ export function useBrowseHold(
 		follow.current = followAddress(follow.current, open);
 		setHold(follow.current.hold);
 	}, [open]);
-	const lists = useMemo(
-		() => shownRows(all, "all", openFolds, hold.list),
-		[all, openFolds, hold.list],
-	);
+	const lists = useMemo(() => shownLists(all, openFolds, hold.list), [all, openFolds, hold.list]);
 	const cursor = cursorFor(hold, lists);
 	return { cursor, list: lists[cursor.list], latest, move, fold };
 }

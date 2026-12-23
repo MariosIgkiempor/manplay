@@ -10,6 +10,7 @@ import type { DropSide } from "#/lib/drag-drop.ts";
 import type { GroupRows } from "#/lib/sidebar-hold.ts";
 import {
 	movedInTree,
+	rowOfList,
 	rulesWithin,
 	type SmartFoldKey,
 	type SmartRowKey,
@@ -18,6 +19,7 @@ import {
 	smartDropSide,
 	smartMovesFor,
 	smartRows,
+	smartRowTree,
 } from "#/lib/smart-rows.ts";
 import type { SmartMove } from "#/lib/use-smart.ts";
 
@@ -144,6 +146,195 @@ describe("shownRows", () => {
 	});
 });
 
+/** What the backend works out for “Group by” folders; a value is a playlist or the next tag's group. */
+const byTag = (path: string) => {
+	const label = path.slice(path.lastIndexOf("/") + 1);
+	return { name: label, nameParts: [{ tag: path, label }] };
+};
+const NO_SUBTAGS = { name: "No subtags", nameParts: [{ text: "No subtags" }] };
+const worked = (key: string, named: ReturnType<typeof byTag> | typeof NO_SUBTAGS): SmartNode => ({
+	type: "computed",
+	key: computedKeySchema.parse(key),
+	...named,
+	rules: rulesFor(key),
+});
+const tagGroup = (
+	key: string,
+	named: ReturnType<typeof byTag> | typeof NO_SUBTAGS,
+	children: SmartNode[],
+): SmartNode => ({ type: "group", key, ...named, children });
+
+const HOUSE = tagGroup("f.house_", byTag("Genre/House"), [
+	worked("f.house", byTag("Genre/House")),
+	worked("f.house~", NO_SUBTAGS),
+	worked("f.deep", byTag("Genre/House/Deep")),
+	tagGroup("f.tech_", byTag("Genre/House/Tech"), [
+		worked("f.tech", byTag("Genre/House/Tech")),
+		worked("f.tech~", NO_SUBTAGS),
+		worked("f.hard", byTag("Genre/House/Tech/Hard")),
+	]),
+]);
+const energies = (picked: string) => [
+	worked(`${picked}.low`, byTag("Energy/Low")),
+	worked(`${picked}.peak`, byTag("Energy/Peak")),
+];
+
+describe("smartRowTree (what each row of a “Group by” folder opens and unfolds)", () => {
+	/** A row as what its name opens and what its arrow unfolds, indented by the folders it is in. */
+	const listed = (tree: SmartNode[]) =>
+		smartRows(smartRowTree(tree)).map(({ key, fold, node, within }) => {
+			const name = node.type === "list" ? node.label : node.name;
+			const opens = key === fold ? "" : ` opens ${key}`;
+			return `${"  ".repeat(within.length)}${name}${opens}${fold === null ? "" : ` unfolds ${fold}`}`;
+		});
+
+	it.each<[name: string, tree: SmartNode[], rows: readonly string[]]>([
+		[
+			"a tag with subtags opens its playlist and unfolds the subtags alone, at any depth",
+			[grouped("f", [HOUSE])],
+			[
+				"f unfolds folder:f",
+				"  House opens computed:f.house unfolds group:f.house_",
+				"    Deep opens computed:f.deep",
+				"    Tech opens computed:f.tech unfolds group:f.tech_",
+				"      Hard opens computed:f.hard",
+			],
+		],
+		[
+			"a tag without subtags opens its playlist",
+			[grouped("f", [worked("f.disco", byTag("Genre/Disco"))])],
+			["f unfolds folder:f", "  Disco opens computed:f.disco"],
+		],
+		[
+			"a hidden tag has no playlist: it unfolds its subtags",
+			[
+				grouped("f", [
+					tagGroup("f.house_", byTag("Genre/House"), [
+						worked("f.deep", byTag("Genre/House/Deep")),
+						worked("f.tech", byTag("Genre/House/Tech")),
+					]),
+				]),
+			],
+			[
+				"f unfolds folder:f",
+				"  House unfolds group:f.house_",
+				"    Deep opens computed:f.deep",
+				"    Tech opens computed:f.tech",
+			],
+		],
+		[
+			"a tag the next one splits unfolds that one's playlists, then “No subtags” and its subtags",
+			[
+				grouped("f", [
+					tagGroup("f.house_", byTag("Genre/House"), [
+						tagGroup("f.house", byTag("Genre/House"), energies("f.house")),
+						tagGroup("f.house~", NO_SUBTAGS, energies("f.house~")),
+						tagGroup("f.deep", byTag("Genre/House/Deep"), energies("f.deep")),
+					]),
+					tagGroup("f.disco", byTag("Genre/Disco"), energies("f.disco")),
+				]),
+			],
+			[
+				"f unfolds folder:f",
+				"  House unfolds group:f.house_",
+				"    Low opens computed:f.house.low",
+				"    Peak opens computed:f.house.peak",
+				"    No subtags unfolds group:f.house~",
+				"      Low opens computed:f.house~.low",
+				"      Peak opens computed:f.house~.peak",
+				"    Deep unfolds group:f.deep",
+				"      Low opens computed:f.deep.low",
+				"      Peak opens computed:f.deep.peak",
+				"  Disco unfolds group:f.disco",
+				"    Low opens computed:f.disco.low",
+				"    Peak opens computed:f.disco.peak",
+			],
+		],
+		[
+			"a tag with subtags in the last tag grouped by is one row there too",
+			[
+				grouped("f", [
+					tagGroup("f.disco", byTag("Genre/Disco"), [
+						tagGroup("f.disco.peak_", byTag("Energy/Peak"), [
+							worked("f.disco.peak", byTag("Energy/Peak")),
+							worked("f.disco.peak~", NO_SUBTAGS),
+							worked("f.disco.late", byTag("Energy/Peak/Late")),
+						]),
+					]),
+				]),
+			],
+			[
+				"f unfolds folder:f",
+				"  Disco unfolds group:f.disco",
+				"    Peak opens computed:f.disco.peak unfolds group:f.disco.peak_",
+				"      Late opens computed:f.disco.late",
+			],
+		],
+		[
+			"the user's own stay as they are, and a folder of theirs with a “Group by” one in it",
+			[list(1), hand("weekend", [list(2), grouped("f", [HOUSE])])],
+			[
+				"List 1 opens smart:1",
+				"weekend unfolds folder:weekend",
+				"  List 2 opens smart:2",
+				"  f unfolds folder:f",
+				"    House opens computed:f.house unfolds group:f.house_",
+				"      Deep opens computed:f.deep",
+				"      Tech opens computed:f.tech unfolds group:f.tech_",
+				"        Hard opens computed:f.hard",
+			],
+		],
+	])("%s", (_name, tree, expected) => {
+		expect(listed(tree)).toEqual(expected);
+	});
+
+	const rows = smartRows(smartRowTree([list(1), grouped("f", [HOUSE])]));
+
+	it.each<[page: string, open: string | null, row: SmartRowKey | undefined]>([
+		["a tag's playlist", "computed:f.house", "computed:f.house"],
+		["the same without the subtags", "computed:f.house~", "computed:f.house"],
+		["a subtag's without its own", "computed:f.tech~", "computed:f.tech"],
+		["a tag without subtags", "computed:f.deep", "computed:f.deep"],
+		["one of the user's own", "smart:1", "smart:1"],
+		["a playlist gone since", "computed:f.gone~", undefined],
+		["another page", null, undefined],
+	])("the current row for %s", (_page, open, row) => {
+		expect(rowOfList(rows, open)?.key).toBe(row);
+	});
+
+	it.each<
+		[name: string, open: readonly SmartFoldKey[], current: SmartRowKey, shown: SmartRowKey[]]
+	>([
+		[
+			"its subtags while its arrow is closed",
+			["folder:f"],
+			"computed:f.house",
+			["smart:1", "folder:f", "computed:f.house"],
+		],
+		[
+			"none but the open page's, however deep",
+			[],
+			"computed:f.hard",
+			["smart:1", "folder:f", "computed:f.house", "computed:f.tech", "computed:f.hard"],
+		],
+		[
+			"none of a closed subtag's under an open tag",
+			["folder:f", "group:f.house_"],
+			"smart:1",
+			["smart:1", "folder:f", "computed:f.house", "computed:f.deep", "computed:f.tech"],
+		],
+	])("a tag's row hides %s", (_name, open, current, shown) => {
+		expect(shownRows(rows, "all", new Set(open), current).map((row) => row.key)).toEqual(shown);
+	});
+
+	it("picks a folder's songs by its tags alone, whose playlists have those of the subtags", () => {
+		const tree = smartRowTree([grouped("f", [HOUSE, worked("f.disco", byTag("Genre/Disco"))])]);
+		expect(tree.flatMap((node) => rulesWithin(node, () => undefined))).toEqual([
+			{ match: "any", rows: [rowFor("f.house"), rowFor("f.disco")] },
+		]);
+	});
+});
+
 describe("rulesWithin", () => {
 	const inGenres: SmartRules = { match: "any", rows: [rowFor("house"), rowFor("deep")] };
 
@@ -159,7 +350,8 @@ describe("rulesWithin", () => {
 	});
 
 	it("asks for what a Group by folder in a hand-made one holds at once", () => {
-		const tree = hand("all", [list(1), rowOf("folder:genres").node, grouped("none", [])]);
+		const byGenre = TREE.filter((node) => node.type === "folder" && node.id === "genres");
+		const tree = hand("all", [list(1), ...byGenre, grouped("none", [])]);
 		expect(rulesWithin(tree, (id) => rulesFor(String(id)))).toEqual([rulesFor("1"), inGenres]);
 	});
 

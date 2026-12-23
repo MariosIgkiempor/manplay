@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { listTags, type Tag, type TagIcon } from "#/lib/api.ts";
+import { listTags, TAGS_BY_NAME, type Tag, type TagIcon, type TagOrder } from "#/lib/api.ts";
 import {
 	inTagOrder,
 	type StoredOrders,
 	type TagPlaces,
+	tagOrderOf,
 	tagPlaces,
 	useStoredOrders,
 } from "#/lib/sidebar-order.ts";
@@ -20,6 +21,7 @@ const TAGS_QUERY = { queryKey: ["tags"], queryFn: listTags } as const;
 interface OrderedTags {
 	tags: Tag[];
 	places: TagPlaces;
+	order: TagOrder;
 }
 
 /** Shared by everything that shows tags: a page of songs asks for the order once per row. */
@@ -31,7 +33,11 @@ function orderedTags(from: Tag[], orders: StoredOrders): OrderedTags {
 		latest = {
 			from,
 			orders,
-			ordered: { tags: inTagOrder(from, (tag) => tag.name, places), places },
+			ordered: {
+				tags: inTagOrder(from, (tag) => tag.name, places),
+				places,
+				order: tagOrderOf(places),
+			},
 		};
 	}
 	return latest.ordered;
@@ -47,6 +53,16 @@ export function useLibraryTags() {
 }
 
 const NO_PLACES: TagPlaces = new Map();
+
+/** The sidebar's order of the tags, to send to the backend; null until the tags are read. */
+export function useTagOrder(): TagOrder | null {
+	const orders = useStoredOrders();
+	const order = useQuery({
+		...TAGS_QUERY,
+		select: useCallback((tags: Tag[]) => orderedTags(tags, orders).order, [orders]),
+	});
+	return order.isPending ? null : (order.data ?? TAGS_BY_NAME);
+}
 
 /** Puts things named after tags (a song's tags, choices about tags) in the sidebar's order. */
 export function useInTagOrder(): <Item>(

@@ -16,6 +16,7 @@ import { ChildRow } from "#/components/sidebar-sync.tsx";
 import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { type UsbDrive, usbEject, usbReveal } from "#/lib/api.ts";
 import { formatBytes } from "#/lib/format.ts";
+import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { FILE_MANAGER } from "#/lib/platform.ts";
 import { type GroupRows, groupRows, rowsShown } from "#/lib/sidebar-hold.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
@@ -196,16 +197,18 @@ export function SidebarGear() {
 	const usbRows = groupRows(!usbClosed, onDrivePage);
 	return (
 		<>
-			<GroupHeading
-				to="/usb"
-				active={Boolean(matchRoute({ to: "/usb" })) && !onDrivePage}
-				label="USB drives"
-				icon={<Usb />}
-				open={!usbClosed}
-				shown={usbRows !== "none"}
-				onToggle={() => setUsbClosed(!usbClosed)}
-			/>
-			<DriveItems drives={drives} rows={usbRows} />
+			<div {...LIST_GROUP} className="space-y-0.5">
+				<GroupHeading
+					to="/usb"
+					active={Boolean(matchRoute({ to: "/usb" })) && !onDrivePage}
+					label="USB drives"
+					icon={<Usb />}
+					open={!usbClosed}
+					shown={usbRows !== "none"}
+					onToggle={() => setUsbClosed(!usbClosed)}
+				/>
+				<DriveItems drives={drives} rows={usbRows} />
+			</div>
 			<RekordboxRow />
 		</>
 	);

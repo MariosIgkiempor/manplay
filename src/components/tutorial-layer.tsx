@@ -188,12 +188,15 @@ const LIT_ATTRIBUTE = "data-tour-lit";
  */
 function scrollIntoReach(control: Element): void {
 	for (let parent = control.parentElement; parent !== null; parent = parent.parentElement) {
-		if (!/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) {
+		const { overflowY, scrollPaddingTop } = getComputedStyle(parent);
+		if (!/(auto|scroll)/.test(overflowY)) {
 			continue;
 		}
 		const rect = control.getBoundingClientRect();
 		const room = parent.getBoundingClientRect();
-		if (rect.top < room.top || rect.bottom > room.bottom) {
+		// A heading pinned at the top of the sidebar's list covers what is under it.
+		const covered = Number.parseFloat(scrollPaddingTop) || 0;
+		if (rect.top < room.top + covered || rect.bottom > room.bottom) {
 			parent.scrollTop += rect.top + rect.height / 2 - (room.top + room.height / 2);
 		}
 	}

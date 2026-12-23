@@ -179,7 +179,7 @@ function PlaylistPage() {
 						]
 					}
 					exportName={exportNameOf("playlist", playlist, title, exportName.mutate)}
-					sharing={sharing.control}
+					badge={sharing.control}
 				/>
 			}
 		>

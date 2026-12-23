@@ -41,24 +41,30 @@ export function usePaneWidth({
 	return [width, set] as const;
 }
 
-/** A remembered on/off preference, e.g. whether the sidebar is collapsed. */
+export function loadFlag(key: string): boolean {
+	try {
+		return localStorage.getItem(key) === "1";
+	} catch {
+		return false;
+	}
+}
+
+export function saveFlag(key: string, on: boolean) {
+	try {
+		localStorage.setItem(key, on ? "1" : "0");
+	} catch {
+		// Not remembered.
+	}
+}
+
+/** A remembered on/off preference, e.g. whether a group in the sidebar is folded. */
 export function useStoredFlag(key: string): [boolean, (on: boolean) => void] {
 	const [on, setOn] = useState(false);
-	useEffect(() => {
-		try {
-			setOn(localStorage.getItem(key) === "1");
-		} catch {
-			// Starts off.
-		}
-	}, [key]);
+	useEffect(() => setOn(loadFlag(key)), [key]);
 	const set = useCallback(
 		(next: boolean) => {
 			setOn(next);
-			try {
-				localStorage.setItem(key, next ? "1" : "0");
-			} catch {
-				// Not remembered.
-			}
+			saveFlag(key, next);
 		},
 		[key],
 	);

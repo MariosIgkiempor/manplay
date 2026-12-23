@@ -1271,7 +1271,8 @@ fn open_folders(lib: &mut Library, folders: &[String]) -> u32 {
 
 /// Writes the exported playlists into the library's list, in their folders: one that is
 /// `there` (from [`already_there`]) gets the new songs, and the rest are added after what is in
-/// their folder. `placed` is each library song's id on the drive.
+/// their folder. Then what is named after tags comes in the export's order. `placed` is each
+/// library song's id on the drive.
 fn put_playlists(
     lib: &mut Library,
     playlists: &[SourcePlaylist],
@@ -1307,6 +1308,43 @@ fn put_playlists(
                 sort_order,
                 track_ids,
             });
+        }
+    }
+    order_as_exported(lib, playlists);
+}
+
+/// Puts the exported tags, and what the export put in folders, in the export's order: the drive can
+/// have them from an export before the tags were moved. They trade the places they have, so what
+/// only the drive has stays where it is, and the rest of the top level is not touched.
+fn order_as_exported(lib: &mut Library, playlists: &[SourcePlaylist]) {
+    let mut held: HashMap<u32, Vec<u32>> = HashMap::new();
+    for p in playlists {
+        let list = playlist_at(lib, p.place()).map(|list| list.id);
+        let mut parent = 0;
+        for id in folders_there(lib, &p.folders).into_iter().chain(list) {
+            if parent != 0 || matches!(p.origin, Origin::Tag { .. }) {
+                let siblings = held.entry(parent).or_default();
+                if !siblings.contains(&id) {
+                    siblings.push(id);
+                }
+            }
+            parent = id;
+        }
+    }
+    let mut sort_orders: HashMap<u32, u32> = HashMap::new();
+    for siblings in held.into_values() {
+        let mut places: Vec<u32> = lib
+            .playlists
+            .iter()
+            .filter(|p| siblings.contains(&p.id))
+            .map(|p| p.sort_order)
+            .collect();
+        places.sort_unstable();
+        sort_orders.extend(siblings.into_iter().zip(places));
+    }
+    for p in &mut lib.playlists {
+        if let Some(sort_order) = sort_orders.get(&p.id) {
+            p.sort_order = *sort_order;
         }
     }
 }
@@ -3040,6 +3078,78 @@ mod tests {
             (Format::PlaylistFolders, &numbered),
         ] {
             assert_eq!(shown(&usb, format), want, "{format:?}");
+        }
+    }
+
+    #[test]
+    fn a_drive_exported_to_before_takes_the_new_order_of_the_tags() {
+        use crate::usb_browse::Format;
+        let (usb, sources) = four_songs("reordered");
+        let tag = |name: &str, songs: &[i64]| {
+            SourcePlaylist::at_top(Origin::Tag { name: name.into() }, name, songs.to_vec())
+        };
+        let house = |name: &str| smart(1, &["By genre", "House"], name, &[1]);
+        let techno = smart(2, &["By genre"], "Techno", &[2]);
+        let zouk = smart(3, &["By genre"], "Zouk", &[4]);
+        let acid = smart(4, &["By genre"], "Acid", &[3]);
+        let (vocal, dub) = (tag("Vocal", &[1]), tag("Dub", &[2]));
+        let warm_up = list("Warm up", 1, &[1]);
+        let first = [
+            vocal.clone(),
+            warm_up.clone(),
+            dub.clone(),
+            house("House"),
+            house("Deep"),
+            zouk,
+            techno.clone(),
+        ];
+        // The tags were moved since, Acid is new and Zouk is not chosen.
+        let again = [
+            warm_up,
+            dub,
+            vocal,
+            acid,
+            techno,
+            house("Deep"),
+            house("House"),
+        ];
+        let rekordbox = |stamp| Options {
+            stamp,
+            ..opts(1 << 40)
+        };
+        for (chosen, stamp, want) in [
+            (
+                &first,
+                "first",
+                &[
+                    "Vocal: 1",
+                    "Warm up: 1",
+                    "Dub: 2",
+                    "By genre/House/House: 1",
+                    "By genre/House/Deep: 1",
+                    "By genre/Zouk: 4",
+                    "By genre/Techno: 2",
+                ][..],
+            ),
+            (
+                &again,
+                "second",
+                &[
+                    "Dub: 2",
+                    "Warm up: 1",
+                    "Vocal: 1",
+                    "By genre/Acid: 3",
+                    "By genre/Zouk: 4",
+                    "By genre/Techno: 2",
+                    "By genre/House/Deep: 1",
+                    "By genre/House/House: 1",
+                ],
+            ),
+        ] {
+            export(&usb, &sources, chosen, &rekordbox(stamp), |_| {}).expect("exports");
+            for format in [Format::DeviceLibrary, Format::OneLibrary] {
+                assert_eq!(shown(&usb, format), want, "{stamp}, {format:?}");
+            }
         }
     }
 

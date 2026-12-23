@@ -240,18 +240,18 @@ it is added to what the person made, none of it replaces it.
 | by | New group by, on the Smart playlists heading (`group-by-add`) | "A playlist for every genre? Let a folder make them." | press |
 | byTag | Genre, in the tag tree (`group-by-tag`) | "Pick this one. Each tag below it gets a playlist." | press |
 | byCreate | Create (`group-by-create`) | "Create it. Tags you add later get theirs too." | `groupByFolders > 0` |
-| byOpen | House, the first group in the new folder (`smart-group`) | "This tag has tags of its own, so it holds a playlist for each. Open it." | press |
+| byOpen | House, the first tag with subtags in the new folder (`smart-group`) | "This tag has subtags. Open it: all its songs, those of its subtags too." | its page opens (`path` is under `/smart/computed/`) |
 | playlist | "House + Peak" in the sidebar (`smart-row`) | "Your own playlists stay where they were. This one asks for two tags: open it." | its page opens (`path` is `/smart/` and an id) |
 | name | The playlist's name (`smart-name`) | "Its name is made from its tags. Press it." | press |
 | template | Energy first, in the choices (`name-template`) | "A template puts the words in your order. Pick this one." | `smartPlaylistsFromTemplate > 0` |
 
 On `playlist` the whole section is in sight: the person's two playlists where they were, and under
-them By Genre with House opened (House, "No subtags", Deep) and Techno. So the card is kept off all of
+them By Genre with House (Deep below it, once its arrow is pressed) and Techno. So the card is kept off all of
 it (`TOUR_KEEP_CLEAR` on the section).
 
 - Only a tag with several tags right below it is marked to group by: Energy is listed before Genre
   and has one.
-- House has Deep below it so that the folder has a group, with its "No subtags".
+- House has Deep below it so that the folder has a tag with subtags.
 - `smart-row` marks only playlists someone made. One the folder works out has a page of its own
   (`/smart/computed/…`), which has no name to press, so opening it does not end `playlist`.
 

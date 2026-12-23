@@ -40,6 +40,35 @@ pub struct TagPath(pub String);
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TagUid(pub String);
 
+/// Where each tag comes in the sidebar of the device that asks, by its path lowercased. The person
+/// drags the tags there and only that device keeps the order, so the page sends it with what is to
+/// be listed in it. Without one (the default) everything stays by name.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(from = "Vec<TagPath>")]
+pub struct TagOrder(HashMap<String, usize>);
+
+impl From<Vec<TagPath>> for TagOrder {
+    /// A tag named twice is where it comes first.
+    fn from(paths: Vec<TagPath>) -> Self {
+        let mut places = HashMap::new();
+        for (place, TagPath(path)) in paths.into_iter().enumerate() {
+            places.entry(path.to_lowercase()).or_insert(place);
+        }
+        Self(places)
+    }
+}
+
+impl TagOrder {
+    /// Puts `items` in the order of the tags they name. The ones whose tag it does not have come
+    /// last, as they came.
+    pub fn arrange<T>(&self, items: &mut [T], tag_of: impl Fn(&T) -> &str) {
+        items.sort_by_cached_key(|item| {
+            let place = self.0.get(&tag_of(item).to_lowercase());
+            place.copied().unwrap_or(usize::MAX)
+        });
+    }
+}
+
 /// A tag chosen on the way down a "Group by" folder, one for each tag it groups by.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Pick {
@@ -349,8 +378,8 @@ fn above<'a>(parents: &Parents<'a>, id: &FolderId) -> Vec<&'a FolderId> {
     out
 }
 
-/// Where a tag is among its neighbours: compared level by level, ignoring case.
-fn tag_order(tag: &LibraryTag) -> (Vec<String>, &TagUid) {
+/// Where a tag is among its neighbours by name: compared level by level, ignoring case.
+fn by_name(tag: &LibraryTag) -> (Vec<String>, &TagUid) {
     let levels = tag.path.0.split('/').map(str::to_lowercase).collect();
     (levels, &tag.uid)
 }
@@ -362,7 +391,7 @@ struct TagTree<'a> {
 }
 
 impl<'a> TagTree<'a> {
-    fn new(tags: &'a [LibraryTag]) -> Self {
+    fn new(tags: &'a [LibraryTag], order: &TagOrder) -> Self {
         let by_path: HashMap<String, &LibraryTag> = tags
             .iter()
             .map(|tag| (tag.path.0.to_lowercase(), tag))
@@ -387,7 +416,8 @@ impl<'a> TagTree<'a> {
             }
         }
         for siblings in below.values_mut() {
-            siblings.sort_by_cached_key(|tag| tag_order(tag));
+            siblings.sort_by_cached_key(|tag| by_name(tag));
+            order.arrange(siblings, |tag| &tag.path.0);
         }
         Self { below }
     }
@@ -552,8 +582,13 @@ type Children<'a> = HashMap<Option<&'a FolderId>, Vec<Child<'a>>>;
 
 /// The folders and playlists where they belong. A playlist put in a hand-made folder is there and
 /// any other at the top, both by their place. A "Group by" folder holds none of them: what is in it
-/// is worked out from `tags`. `lists` are the ones to show.
-pub fn resolve(folders: &[Folder], lists: &[List], tags: &[LibraryTag]) -> Vec<SmartNode> {
+/// is worked out from `tags`, in `order`. `lists` are the ones to show.
+pub fn resolve(
+    folders: &[Folder],
+    lists: &[List],
+    tags: &[LibraryTag],
+    order: &TagOrder,
+) -> Vec<SmartNode> {
     let parents = parents(folders);
     let mut children: Children<'_> = HashMap::new();
     for folder in folders {
@@ -570,7 +605,7 @@ pub fn resolve(folders: &[Folder], lists: &[List], tags: &[LibraryTag]) -> Vec<S
     for siblings in children.values_mut() {
         siblings.sort_by_key(|child| child.order());
     }
-    nodes(&children, None, &TagTree::new(tags))
+    nodes(&children, None, &TagTree::new(tags, order))
 }
 
 fn nodes(children: &Children<'_>, at: Option<&FolderId>, tags: &TagTree<'_>) -> Vec<SmartNode> {
@@ -746,10 +781,14 @@ mod tests {
     }
 
     #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
     struct Case {
         name: String,
         #[serde(flatten)]
         stored: Stored,
+        /// The tags by path as the sidebar lists them; without it they are by name.
+        #[serde(default)]
+        tag_order: TagOrder,
         tree: Vec<String>,
     }
 
@@ -794,7 +833,7 @@ mod tests {
         serde_json::from_str(CASES).expect("smart-tree-cases.json")
     }
 
-    fn resolved(stored: Stored) -> Vec<SmartNode> {
+    fn resolved(stored: Stored, order: &TagOrder) -> Vec<SmartNode> {
         let tags: Vec<LibraryTag> = stored
             .tags
             .into_iter()
@@ -839,7 +878,7 @@ mod tests {
                 pos: l.pos.map(Pos),
             })
             .collect();
-        resolve(&folders, &lists, &tags)
+        resolve(&folders, &lists, &tags, order)
     }
 
     #[test]
@@ -847,14 +886,46 @@ mod tests {
         let cases = fixture().cases;
         assert!(!cases.is_empty());
         for case in cases {
-            assert_eq!(outline(&resolved(case.stored)), case.tree, "{}", case.name);
+            let nodes = resolved(case.stored, &case.tag_order);
+            assert_eq!(outline(&nodes), case.tree, "{}", case.name);
+        }
+    }
+
+    #[test]
+    fn a_tag_order_is_a_list_of_paths() {
+        let arranged = |sent: serde_json::Value| {
+            let order: TagOrder = serde_json::from_value(sent).ok()?;
+            let mut tags = ["Vocal", "Genre/House", "Energy", "Genre"];
+            order.arrange(&mut tags, |tag| tag);
+            Some(tags)
+        };
+        let as_they_came = ["Vocal", "Genre/House", "Energy", "Genre"];
+        for (sent, want) in [
+            (serde_json::json!([]), Some(as_they_came)),
+            (
+                serde_json::json!(["Genre", "Genre/House", "Vocal", "Energy"]),
+                Some(["Genre", "Genre/House", "Vocal", "Energy"]),
+            ),
+            (
+                serde_json::json!(["ENERGY", "genre/house"]),
+                Some(["Energy", "Genre/House", "Vocal", "Genre"]),
+            ),
+            (
+                serde_json::json!(["Energy", "Genre", "energy", "Gone"]),
+                Some(["Energy", "Genre", "Vocal", "Genre/House"]),
+            ),
+            (serde_json::json!(["Genre", 7]), None),
+            (serde_json::json!("Genre"), None),
+            (serde_json::Value::Null, None),
+        ] {
+            assert_eq!(arranged(sent.clone()), want, "{sent}");
         }
     }
 
     #[test]
     fn the_tree_is_sent_as_the_page_reads_it() {
         let wire = fixture().wire;
-        let nodes = resolved(wire.stored);
+        let nodes = resolved(wire.stored, &TagOrder::default());
         assert_eq!(serde_json::to_value(nodes).expect("json"), wire.nodes);
     }
 

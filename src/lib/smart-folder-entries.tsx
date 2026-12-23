@@ -1,7 +1,8 @@
 import { Layers, PencilLine, Trash2 } from "lucide-react";
 import type { MenuEntry } from "#/components/menu.tsx";
-import { type SmartFolderNode, smartFolderNameSchema } from "#/lib/api.ts";
+import { smartFolderNameSchema } from "#/lib/api.ts";
 import { askConfirm } from "#/lib/confirm.ts";
+import type { SmartFolderRowNode } from "#/lib/smart-rows.ts";
 
 /** A folder's name as typed, or null for one it cannot have. */
 export const parseFolderName = (raw: string) => smartFolderNameSchema.safeParse(raw).data ?? null;
@@ -14,7 +15,7 @@ export const FOLDER_NAME_REFUSAL = "Folder names can be at most 80 characters";
  * phone. `remove` runs once the person has said yes.
  */
 export function smartFolderEntries(
-	node: SmartFolderNode,
+	node: SmartFolderRowNode,
 	{
 		rename,
 		groupBy,

@@ -43,6 +43,7 @@ import {
 import { backupStanding } from "#/lib/backup-status.ts";
 import { compactCount as compact } from "#/lib/format.ts";
 import { folderBrand, folderName } from "#/lib/import-folders.ts";
+import { LIST_GROUP } from "#/lib/list-motion.ts";
 import {
 	useBackup,
 	useBackupNow,
@@ -371,7 +372,7 @@ export function BackupsGroup() {
 		return null;
 	}
 	return (
-		<>
+		<div {...LIST_GROUP} className="space-y-0.5">
 			<GroupHeading
 				to="/backups"
 				label="Backups"
@@ -389,7 +390,7 @@ export function BackupsGroup() {
 				}
 			/>
 			<BackupItems rows={rows} openId={openId} />
-		</>
+		</div>
 	);
 }
 
@@ -400,7 +401,7 @@ export function ImportGroup() {
 	const [closed, setClosed] = useStoredFlag("manplay.sidebar.importClosed");
 	const rows = groupRows(!closed, Boolean(useRowMatch()({ to: "/import/$folderId" })));
 	return (
-		<>
+		<div {...LIST_GROUP} className="space-y-0.5">
 			<GroupHeading
 				to="/import"
 				label="Import"
@@ -422,6 +423,6 @@ export function ImportGroup() {
 				}
 			/>
 			<ImportItems rows={rows} />
-		</>
+		</div>
 	);
 }

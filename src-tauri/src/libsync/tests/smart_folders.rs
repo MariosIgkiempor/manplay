@@ -19,8 +19,8 @@ use crate::smart::{Of, Row, Rules, SmartSave};
 use crate::smart_name::{Naming, text_of};
 use crate::smart_tree::store::{self, Place, SmartItem};
 use crate::smart_tree::{
-    ComputedKey, FolderId, FolderKind, FolderName, ListId, PlacedPlaylist, TagPath, outline,
-    placed_lists,
+    ComputedKey, FolderId, FolderKind, FolderName, ListId, PlacedPlaylist, TagOrder, TagPath,
+    outline, placed_lists,
 };
 use crate::usb_export::Origin;
 
@@ -34,7 +34,7 @@ const TAGS: [&str; 6] = [
 ];
 
 fn tree(db: &Mutex<Connection>) -> Vec<String> {
-    outline(&store::tree(&db.lock().expect("lock")).expect("tree"))
+    outline(&store::tree(&db.lock().expect("lock"), &TagOrder::default()).expect("tree"))
 }
 
 fn name(text: &str) -> FolderName {
@@ -106,7 +106,7 @@ fn as_item(id: &FolderId) -> SmartItem {
 /// The user's own smart playlists in the order of the tree: the folders each is in, its name and
 /// its row.
 fn own(db: &Mutex<Connection>) -> Vec<(String, String, ListId)> {
-    placed_lists(&store::tree(&db.lock().expect("lock")).expect("tree"))
+    placed_lists(&store::tree(&db.lock().expect("lock"), &TagOrder::default()).expect("tree"))
         .into_iter()
         .filter_map(|placed| match placed.playlist {
             PlacedPlaylist::Own(id) => Some((
@@ -127,7 +127,7 @@ fn own(db: &Mutex<Connection>) -> Vec<(String, String, ListId)> {
 /// The playlists the "Group by" folders work out, each by its groups and name, with its key and
 /// rules.
 fn computed(db: &Mutex<Connection>) -> Vec<(String, ComputedKey, Rules)> {
-    placed_lists(&store::tree(&db.lock().expect("lock")).expect("tree"))
+    placed_lists(&store::tree(&db.lock().expect("lock"), &TagOrder::default()).expect("tree"))
         .into_iter()
         .filter_map(|placed| match placed.playlist {
             PlacedPlaylist::Computed { key, rules } => {
@@ -419,7 +419,7 @@ fn edits_that_cannot_be_are_refused_and_change_nothing() {
     for (what, edit, says) in &cases {
         let refused = edit(&conn).expect_err(what).to_string();
         assert!(refused.contains(says), "{what}: {refused}");
-        let now = outline(&store::tree(&conn).expect("tree"));
+        let now = outline(&store::tree(&conn, &TagOrder::default()).expect("tree"));
         assert_eq!(now, before, "{what}");
     }
 }
@@ -569,11 +569,15 @@ fn hidden_playlists_are_not_in_the_tree_and_exports_have_them_last() {
     let id = row_id(&db, "smart_playlists", "House + Peak");
     let conn = db.lock().expect("lock");
     let flat = |conn: &Connection| -> Vec<String> {
-        store::export_places(conn, &ExportNames::load(conn).expect("names"))
-            .expect("places")
-            .iter()
-            .map(store::ExportPlace::flat_name)
-            .collect()
+        store::export_places(
+            conn,
+            &ExportNames::load(conn).expect("names"),
+            &TagOrder::default(),
+        )
+        .expect("places")
+        .iter()
+        .map(store::ExportPlace::flat_name)
+        .collect()
     };
     let by_energy = ["By energy › Mellow", "By energy › Peak"];
     assert_eq!(
@@ -648,7 +652,12 @@ fn every_export_takes_the_chosen_ones_in_the_order_of_the_tree() {
         fps.sort();
         fps
     };
-    let on_a_drive = crate::usb_playlists(&db.lock().expect("lock"), &[], &selection);
+    let on_a_drive = crate::usb_playlists(
+        &db.lock().expect("lock"),
+        &[],
+        &selection,
+        &TagOrder::default(),
+    );
     let on_a_drive: Vec<(String, String)> = on_a_drive
         .expect("playlists")
         .into_iter()
@@ -670,7 +679,7 @@ fn every_export_takes_the_chosen_ones_in_the_order_of_the_tree() {
         "one with no songs is left out"
     );
     let on_jellyfin: Vec<(String, String)> =
-        crate::jellyfin_wanted(&db.lock().expect("lock"), &selection)
+        crate::jellyfin_wanted(&db.lock().expect("lock"), &selection, &TagOrder::default())
             .expect("playlists")
             .into_iter()
             .map(|p| (p.key.0, p.name))
@@ -687,6 +696,80 @@ fn every_export_takes_the_chosen_ones_in_the_order_of_the_tree() {
             row(&key("Techno/Mellow"), "By genre › Techno › Mellow"),
         ]
     );
+}
+
+#[test]
+fn an_export_is_in_the_order_of_the_tags_it_was_sent() {
+    let db = device(3);
+    for (path, songs) in [
+        ("Genre/House", &[1][..]),
+        ("Genre/House/Deep", &[2]),
+        ("Genre/House/Acid", &[3]),
+        ("Genre/Techno", &[1]),
+    ] {
+        tag(&db, path, songs);
+    }
+    group_by(&db, "By genre", &["Genre"]);
+    let selection = db::ExportSelection {
+        tags: ["Genre/House", "Genre/Techno", "Genre/House/Acid"]
+            .map(str::to_owned)
+            .to_vec(),
+        computed: computed(&db).into_iter().map(|(_, key, _)| key).collect(),
+        ..db::ExportSelection::default()
+    };
+    // The names in the file, a folder's before those in it.
+    let written = |sent: &[&str]| -> Vec<String> {
+        let conn = db.lock().expect("lock");
+        let order = TagOrder::from(paths(sent));
+        let (tracks, _) = db::export_data(&conn).expect("songs");
+        let tags = db::export_tag_playlists(&conn, &selection, &order).expect("tags");
+        let smart: Vec<db::ExportPlaylist> = crate::chosen_smart(&conn, &selection, &order)
+            .expect("smart playlists")
+            .into_iter()
+            .map(db::ExportPlaylist::from)
+            .collect();
+        let xml = crate::rekordbox::build_xml(&tracks, &[], &tags, &smart);
+        crate::rekordbox::read_library(&xml)
+            .expect("reads back")
+            .playlists
+            .into_iter()
+            .map(|p| {
+                [&p.folders[2.min(p.folders.len())..], &[p.name]]
+                    .concat()
+                    .join("/")
+            })
+            .collect()
+    };
+    for (sent, want) in [
+        (
+            &[][..],
+            [
+                "Genre › House",
+                "Genre › Techno",
+                "Genre › House › Acid",
+                "By genre/House/House",
+                "By genre/House/No subtags",
+                "By genre/House/Acid",
+                "By genre/House/Deep",
+                "By genre/Techno",
+            ],
+        ),
+        (
+            &["Genre/Techno", "Genre/House", "Genre/House/Deep"],
+            [
+                "Genre › Techno",
+                "Genre › House",
+                "Genre › House › Acid",
+                "By genre/Techno",
+                "By genre/House/House",
+                "By genre/House/No subtags",
+                "By genre/House/Deep",
+                "By genre/House/Acid",
+            ],
+        ),
+    ] {
+        assert_eq!(written(sent), want, "{sent:?}");
+    }
 }
 
 #[test]
@@ -759,8 +842,12 @@ fn exports_put_a_groups_emoji_in_place_of_its_words() {
     )
     .expect("setting");
     assert_eq!(words(&conn), ["Energy/Peak"]);
-    let places =
-        store::export_places(&conn, &ExportNames::load(&conn).expect("names")).expect("places");
+    let places = store::export_places(
+        &conn,
+        &ExportNames::load(&conn).expect("names"),
+        &TagOrder::default(),
+    )
+    .expect("places");
     let shown: Vec<String> = places.iter().map(store::ExportPlace::flat_name).collect();
     assert_eq!(
         shown[..2],

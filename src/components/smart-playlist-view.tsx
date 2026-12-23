@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
 import {
@@ -13,16 +13,18 @@ import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { CollectionHeader } from "#/components/page-header.tsx";
 import { PhoneRules } from "#/components/phone/phone-rules.tsx";
-import { usePhoneSmartMenu } from "#/components/phone/phone-smart.tsx";
+import { PhoneSubtagLists, usePhoneSmartMenu } from "#/components/phone/phone-smart.tsx";
 import { Group, Screen } from "#/components/screen.tsx";
 import { usePageSharing } from "#/components/sharing-control.tsx";
 import { SmartName, SmartNaming, useLiveName } from "#/components/smart-naming.tsx";
 import { SmartRulesEditor } from "#/components/smart-playlists.tsx";
 import { SongList } from "#/components/song-list.tsx";
+import { SubtagsChoice } from "#/components/subtags-toggle.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { useLeavePage } from "#/context/phone-nav.ts";
 import { useSayFailed } from "#/context/undo-context.ts";
 import {
+	type ComputedKey,
 	deleteSmartPlaylist,
 	type SmartComputedNode,
 	type SmartListing,
@@ -35,6 +37,7 @@ import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useSetExportName, useTracks } from "#/lib/queries.ts";
 import { computedNameParts, nameText, namingIcons } from "#/lib/smart-name.ts";
+import type { SmartTagNode } from "#/lib/smart-rows.ts";
 import { sameRules } from "#/lib/smart-rules.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useSavedDraft } from "#/lib/use-saved-draft.ts";
@@ -94,8 +97,13 @@ function PickedSongs({ picked }: { picked: ReturnType<typeof usePickedSongs> }) 
  */
 export function ComputedPlaylistView({
 	playlist: { key, rules },
+	badge,
+	children,
 }: {
 	playlist: Pick<SmartComputedNode, "key" | "rules">;
+	/** As `CollectionHeader` has them. */
+	badge?: ReactNode;
+	children?: ReactNode;
 }) {
 	const picked = usePickedSongs(rules);
 	const jellyfinMenu = useJellyfinMenu({ kind: "computed", key });
@@ -115,11 +123,49 @@ export function ComputedPlaylistView({
 					menuExtra={[saveAsEntry(rules), "separator", ...jellyfinMenu]}
 					choose={picked.choose}
 					phoneMenu={[...jellyfinMenu, "separator", ...phoneMenu.computedEntries(rules)]}
-				/>
+					badge={badge}
+				>
+					{children}
+				</CollectionHeader>
 			}
 		>
 			<PickedSongs picked={picked} />
 		</Screen>
+	);
+}
+
+/**
+ * The page of a tag with subtags in a "Group by" folder: the one of its two playlists that `open`
+ * names, and the way to the other. A phone, which has no sidebar beside it, lists the subtags too.
+ */
+export function TagPlaylistView({
+	tag: { playlists, children },
+	open,
+}: {
+	tag: SmartTagNode;
+	open: ComputedKey;
+}) {
+	const navigate = useNavigate();
+	const phone = usePhoneLayout();
+	const reach = playlists.tagOnly.key === open ? "tagOnly" : "withSubtags";
+	return (
+		<ComputedPlaylistView
+			playlist={playlists[reach]}
+			badge={
+				<SubtagsChoice
+					reach={reach}
+					onChange={(next) =>
+						void navigate({
+							to: "/smart/computed/$key",
+							params: { key: playlists[next].key },
+							replace: true,
+						})
+					}
+				/>
+			}
+		>
+			{phone && <PhoneSubtagLists nodes={children} />}
+		</ComputedPlaylistView>
 	);
 }
 
@@ -187,7 +233,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 					choose={picked.choose}
 					phoneMenu={[...jellyfinMenu, "separator", ...phoneMenu.entries(playlist)]}
 					exportName={exportNameOf("smart_playlist", playlist, playlist.name, exportName.mutate)}
-					sharing={sharing.control}
+					badge={sharing.control}
 				/>
 			}
 		>

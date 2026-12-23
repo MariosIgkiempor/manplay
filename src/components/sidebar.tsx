@@ -12,7 +12,14 @@ import {
 	Usb,
 	Users,
 } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+	type ReactNode,
+	type RefObject,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { BrandMark, Wordmark } from "#/components/brand-mark.tsx";
 import { ResizeHandle } from "#/components/resize-handle.tsx";
@@ -25,6 +32,7 @@ import {
 	CURRENT_ROW,
 	currentRow,
 	GROUP_HEADING_ATTRIBUTE,
+	PAGE_LIST_ATTRIBUTE,
 	pageRow,
 	rowActive,
 	useRowMatch,
@@ -41,25 +49,32 @@ import {
 	startDrag,
 	useDropZone,
 } from "#/lib/drag-drop.ts";
+import { fitOrInitial, fitWidth, namesAt } from "#/lib/fit-width.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { reducedMotion, tripMotion } from "#/lib/motion.ts";
 import { SIDEBAR_TOGGLE_SLOT } from "#/lib/page-layout.ts";
 import { useDevice } from "#/lib/queries.ts";
 import { type OrderList, SIDEBAR_GROUPS, type SidebarGroup } from "#/lib/sidebar-order.ts";
+import { floats } from "#/lib/sidebar-view.ts";
 import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 import { useUpdateCheck } from "#/lib/updater.ts";
 import { useOrderedList } from "#/lib/use-ordered-list.ts";
-import { usePaneWidth, useStoredFlag } from "#/lib/use-pane-width.ts";
+import { usePaneWidth } from "#/lib/use-pane-width.ts";
 import { useBrowsingLists } from "#/lib/use-perform-browse.ts";
 import { usePressNavigation } from "#/lib/use-press-navigation.ts";
 import { useRemoteLibrary, useRemoteState } from "#/lib/use-remote-library.ts";
 import { useShortcut, useShortcutHint } from "#/lib/use-shortcuts.ts";
+import { useLeavePeek, usePeekSlide, useSidebarView } from "#/lib/use-sidebar-view.ts";
 import { cn } from "#/lib/utils.ts";
 
 const INITIAL = 240;
 const MIN = 200;
 const MAX = 400;
-/** Dragging the edge this far in folds the sidebar away. */
+/** Folded away, the sidebar is a rail of icons this wide. */
+const RAIL = 56;
+/** How the floating sidebar stands over the pages: over all they draw, under what opens over them. */
+const OVER_PAGES = 40;
+/** Dragging the edge this far in folds the sidebar away, and back out past it unfolds it. */
 const FOLD_AT = 140;
 
 const GROUPS: OrderList = { kind: "groups" };
@@ -103,7 +118,8 @@ function GroupSlot({
 						: null;
 				if (heading !== null) {
 					startDrag(e, {
-						origin: e.currentTarget,
+						// Not the group: its top may be far above the heading pinned in view.
+						origin: heading,
 						face: heading,
 						payload: () => ({ type: "group", group, label: GROUP_LABELS[group] }),
 					});
@@ -274,14 +290,31 @@ function AppLinks({ className }: { className: string }) {
 }
 
 const RAIL_LINK = "size-9";
+/** Its shadow falls on the page alone, not on the bars below. */
+const FLOATING_PANE =
+	"rounded-r-[14px] border-foreground/10 border-r shadow-2xl [clip-path:inset(0_-4rem_0_0)]";
 
-/** Folded away, the sidebar is a rail of icons: the pages, then the places songs go to and come from. */
-function Rail() {
+/**
+ * Folded away, the sidebar is a rail of icons: the pages, then the places songs go to and come from.
+ * `covered` while the whole sidebar lies over it.
+ */
+function Rail({ covered }: { covered: boolean }) {
+	const pane = useRef<HTMLDivElement>(null);
+	usePressNavigation(pane, false);
 	const library = useRemoteLibrary();
 	const state = useRemoteState();
 	const { songs } = useDevice();
 	return (
-		<>
+		<div
+			ref={pane}
+			inert={covered}
+			{...{ [PAGE_LIST_ATTRIBUTE]: "" }}
+			className="relative isolate flex h-full flex-col items-center gap-3 px-2 py-3"
+		>
+			<SidebarHighlight aside={pane} />
+			<div className="flex items-center pt-1" data-hint="dubpl8">
+				<BrandMark className="h-6" />
+			</div>
 			<nav className="flex flex-col items-center space-y-0.5">
 				<IconLink to="/" label="Library" icon={<Library />} className={RAIL_LINK} />
 				<IconLink to="/perform" label="Perform" icon={<AudioLines />} className={RAIL_LINK} />
@@ -304,7 +337,7 @@ function Rail() {
 			<nav className="flex w-full flex-col items-center space-y-0.5 border-hairline border-t pt-2">
 				<AppLinks className={RAIL_LINK} />
 			</nav>
-		</>
+		</div>
 	);
 }
 
@@ -324,7 +357,8 @@ function Sections() {
 				ref={moveRows}
 				data-sidebar-scroll
 				{...DRAG_SCROLL}
-				className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1"
+				// What is scrolled to stops under the pinned heading, not behind it.
+				className="-mx-1 min-h-0 flex-1 scroll-pt-8 overflow-y-auto px-1 pointer-coarse:scroll-pt-12"
 			>
 				<Section label="Manage" name="manage" {...LIST_GROUP}>
 					<NavLink to="/files" label="Files" icon={<FolderTree />} />
@@ -346,10 +380,56 @@ function Sections() {
 }
 
 /**
+ * The whole sidebar. `floating`, it lies over the page as a sheet from the window's edge, and a
+ * press on a page's row puts it away.
+ */
+function Pane({
+	ref,
+	width,
+	floating,
+	onLeave,
+}: {
+	ref: RefObject<HTMLDivElement | null>;
+	width: number;
+	floating: boolean;
+	onLeave: () => void;
+}) {
+	useCurrentRowInView(ref);
+	usePressNavigation(ref, floating);
+	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions: hears the clicks of the links in it
+		// biome-ignore lint/a11y/useKeyWithClickEvents: Enter on a link is a click too
+		<div
+			ref={ref}
+			style={{ width }}
+			{...{ [PAGE_LIST_ATTRIBUTE]: "" }}
+			onClick={(e) => {
+				if (floating && e.target instanceof Element && e.target.closest("a[href]")) {
+					onLeave();
+				}
+			}}
+			className={cn(
+				"absolute inset-y-0 left-0 isolate flex flex-col gap-3 bg-canvas px-3 py-3",
+				floating && FLOATING_PANE,
+			)}
+		>
+			<SidebarHighlight aside={ref} />
+			<div className="flex items-center justify-between pt-1 pl-2">
+				<Wordmark className="text-xl" />
+				<nav className="flex items-center gap-0.5">
+					<AppLinks className="size-7" />
+				</nav>
+			</div>
+			<Sections />
+		</div>
+	);
+}
+
+/**
  * The current row, scrolled into view whenever the page changes, and when Perform's highlight
  * comes into the lists, where the row holds it.
  */
-function useCurrentRowInView(aside: React.RefObject<HTMLElement | null>) {
+function useCurrentRowInView(aside: RefObject<HTMLElement | null>) {
 	const href = useRouterState({ select: (s) => s.location.href });
 	const browsing = useBrowsingLists();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs again each time the page changes
@@ -367,10 +447,12 @@ function useCurrentRowInView(aside: React.RefObject<HTMLElement | null>) {
  * Folding to the icon rail and back glides the pages beside the sidebar from its old edge to its
  * new one. The sidebar takes its new width at once and the pages lay out for it once; only their
  * position moves, so nothing is laid out again while they glide. Opening, the pages start over the
- * sidebar and slide off it; folding, they slide over the room the sidebar gave up. Call the
+ * sidebar and slide off it; folding, they slide over the room the sidebar gave up. A sidebar that
+ * `floating` was over the pages already stays over them as they slide out from under it. Call the
  * returned `arm` just before folding; launching folded, or dragging the edge, does not glide.
  */
-function useFoldGlide(aside: React.RefObject<HTMLElement | null>): () => void {
+function useFoldGlide(aside: RefObject<HTMLElement | null>, floating: boolean): () => void {
+	const over = useRef(false);
 	const from = useRef<number | null>(null);
 	// Runs after every render, and acts only on the one that follows `arm`.
 	useLayoutEffect(() => {
@@ -383,13 +465,15 @@ function useFoldGlide(aside: React.RefObject<HTMLElement | null>): () => void {
 		}
 		const end = el.getBoundingClientRect().width;
 		if (start !== end) {
-			pages.animate(
-				[{ translate: `${start - end}px 0` }, { translate: "0 0" }],
-				tripMotion(start - end),
-			);
+			const trip = tripMotion(start - end);
+			pages.animate([{ translate: `${start - end}px 0` }, { translate: "0 0" }], trip);
+			if (over.current) {
+				el.animate([{ zIndex: OVER_PAGES }, { zIndex: OVER_PAGES }], trip);
+			}
 		}
 	});
 	return () => {
+		over.current = floating;
 		from.current = aside.current?.getBoundingClientRect().width ?? null;
 	};
 }
@@ -398,7 +482,7 @@ function useFoldGlide(aside: React.RefObject<HTMLElement | null>): () => void {
  * Publishes the sidebar's drawn width as `--sidebar-width` on the document, so the player bar's
  * song column lines up with it while it is dragged, folded or gliding.
  */
-function useWidthVariable(aside: React.RefObject<HTMLElement | null>) {
+function useWidthVariable(aside: RefObject<HTMLElement | null>) {
 	useLayoutEffect(() => {
 		const el = aside.current;
 		if (!el) {
@@ -453,8 +537,10 @@ function SidebarToggle({
 }
 
 /**
- * The app's left column: pages, sync, playlists and tags. Drag its edge to resize it; fold it to
- * an icon rail with the button in the status bar, by dragging it narrow, or with ⌘\.
+ * The app's left column: pages, sync, playlists and tags. Drag its edge to resize it, or
+ * double-click it to fit the names; fold it to an icon rail with the arrow on its edge, the button
+ * in the status bar, by dragging it narrow, or with ⌘\. Folded, a pointer resting on the rail's edge
+ * slides the whole of it out over the page, until the pointer leaves it.
  */
 export function Sidebar() {
 	const [width, setWidth] = usePaneWidth({
@@ -463,67 +549,70 @@ export function Sidebar() {
 		min: MIN,
 		max: () => MAX,
 	});
-	const [collapsed, setStoredCollapsed] = useStoredFlag("manplay.sidebar-collapsed");
+	const [view, move] = useSidebarView();
+	const folded = view !== "open";
+	const floating = floats(view);
 	const asideRef = useRef<HTMLElement>(null);
-	const armGlide = useFoldGlide(asideRef);
-	const setCollapsed = (next: boolean) => {
+	const paneRef = useRef<HTMLDivElement>(null);
+	const edgeRef = useRef<HTMLDivElement>(null);
+	const armGlide = useFoldGlide(asideRef, floating);
+	const setFolded = (next: boolean) => {
 		armGlide();
-		setStoredCollapsed(next);
+		move(next ? "fold" : "unfold");
 	};
-	const toggle = () => setCollapsed(!collapsed);
+	const toggle = () => setFolded(!folded);
+	const resize = (to: number) => {
+		if (to < FOLD_AT) {
+			if (view !== "folded") {
+				setFolded(true);
+			}
+			return;
+		}
+		if (view === "folded") {
+			setFolded(false);
+		}
+		setWidth(to);
+	};
+	/** The rail has no names to fit, so there a double-click brings the sidebar back. */
+	const fit = () => {
+		const pane = paneRef.current;
+		if (pane === null) {
+			setFolded(false);
+			return;
+		}
+		armGlide();
+		setWidth(fitOrInitial(width, fitWidth(namesAt(pane, MIN), { min: MIN, max: MAX }), INITIAL));
+	};
 	useShortcut("sidebar", toggle);
-	const toggleTitle = useShortcutHint("sidebar", collapsed ? "Expand sidebar" : "Collapse sidebar");
-	useCurrentRowInView(asideRef);
+	const toggleTitle = useShortcutHint("sidebar", folded ? "Expand sidebar" : "Collapse sidebar");
 	useWidthVariable(asideRef);
-	usePressNavigation(asideRef);
+	useLeavePeek(paneRef, view, move);
+	usePeekSlide(paneRef, edgeRef, view, move);
+	const edge = view === "folded" ? RAIL : width;
 
 	return (
 		<aside
 			ref={asideRef}
-			style={collapsed ? undefined : { width }}
-			className={cn(
-				"relative isolate flex shrink-0 flex-col gap-3 bg-canvas py-3",
-				collapsed ? "w-14 items-center px-2" : "px-3",
-			)}
+			style={{ width: folded ? RAIL : width, zIndex: floating ? OVER_PAGES : undefined }}
+			className="relative shrink-0"
 		>
-			<SidebarHighlight aside={asideRef} />
-			<SidebarToggle collapsed={collapsed} hint={toggleTitle} onToggle={toggle} />
-			{collapsed ? (
-				<>
-					<div className="flex items-center pt-1" data-hint="dubpl8">
-						<BrandMark className="h-6" />
-					</div>
-					<Rail />
-				</>
-			) : (
-				<>
-					<div className="flex items-center justify-between pt-1 pl-2">
-						<Wordmark className="text-xl" />
-						<nav className="flex items-center gap-0.5">
-							<AppLinks className="size-7" />
-						</nav>
-					</div>
-					<Sections />
-				</>
+			<SidebarToggle collapsed={folded} hint={toggleTitle} onToggle={toggle} />
+			{folded && <Rail covered={floating} />}
+			{view !== "folded" && (
+				<Pane ref={paneRef} width={width} floating={floating} onLeave={() => move("leave")} />
 			)}
-			{!collapsed && (
+			<div ref={edgeRef} style={{ left: edge }} className="absolute inset-y-0 w-0">
 				<ResizeHandle
 					edge="right"
-					width={width}
-					min={MIN}
-					initial={INITIAL}
+					width={edge}
+					min={RAIL}
 					label="Resize sidebar"
-					onWidth={(w) => {
-						if (w < FOLD_AT) {
-							// The handle goes away with the drag still held: put the cursor back.
-							document.body.style.cursor = "";
-							setCollapsed(true);
-						} else {
-							setWidth(w);
-						}
-					}}
+					onWidth={resize}
+					onDoubleClick={fit}
+					onRest={view === "folded" ? () => move("peek") : undefined}
+					fold={{ folded, onToggle: toggle }}
 				/>
-			)}
+			</div>
 		</aside>
 	);
 }

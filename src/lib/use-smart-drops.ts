@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import type { SmartNode } from "#/lib/api.ts";
 import {
 	type AimAnswer,
 	type DragPayload,
@@ -18,6 +17,7 @@ import {
 	isSmartFold,
 	type SmartDrop,
 	type SmartRowKey,
+	type SmartRowNode,
 	smartDropFor,
 	smartDropSide,
 	smartFoldKey,
@@ -30,7 +30,7 @@ const draggedRow = (payload: DragPayload | null) =>
 	payload?.type === "smart" ? payload.key : null;
 
 /** Whether what `node` holds is drawn right under its row. */
-const opensBelow = (node: SmartNode) =>
+const opensBelow = (node: SmartRowNode) =>
 	isSmartFold(node) && node.children.length > 0 && isSmartFoldOpen(smartFoldKey(node));
 
 /** Names the rows directly in the folder keyed `parent` (`null`: the top) as one list being put in order. */
@@ -40,7 +40,7 @@ const levelId = (parent: SmartRowKey | null) => `smart:${parent ?? ""}`;
 function rowAim(
 	done: SmartDrop | null,
 	moved: SmartRowKey,
-	target: SmartNode,
+	target: SmartRowNode,
 	side: DropSide,
 	level: { id: string; keys: readonly OrderKey[] },
 ): AimAnswer {
@@ -62,21 +62,21 @@ function rowAim(
  * order, into a hand-made folder or beside a row elsewhere it moves there, onto the section's
  * heading it goes to the top. `tree` is where they are now.
  */
-export function useSmartDrops(tree: readonly SmartNode[]) {
+export function useSmartDrops(tree: readonly SmartRowNode[]) {
 	const { move, error } = useMoveSmartItem();
 	const dragged = draggedRow(useDragPayload());
 	const carried = draggedRow(useCarried());
 	const aim = useDropAim();
 	const rows = useMemo(() => new Map(smartRows(tree).map((row) => [row.key, row])), [tree]);
 
-	const plan = (payload: DragPayload, target: SmartNode | null, side: DropSide) => {
+	const plan = (payload: DragPayload, target: SmartRowNode | null, side: DropSide) => {
 		const movedKey = draggedRow(payload);
 		const moved = movedKey === null ? undefined : rows.get(movedKey);
 		const onto = target === null ? null : rows.get(smartRowKey(target));
 		return moved === undefined || onto === undefined ? null : smartDropFor(moved, onto, side);
 	};
 
-	const drop = (payload: DragPayload, target: SmartNode | null, side: DropSide): Landing => {
+	const drop = (payload: DragPayload, target: SmartRowNode | null, side: DropSide): Landing => {
 		const done = plan(payload, target, side);
 		if (done === null) {
 			return "origin";
@@ -93,11 +93,11 @@ export function useSmartDrops(tree: readonly SmartNode[]) {
 		/** The row being carried, dimmed where it is. */
 		carried,
 		/** `nodes`, what the folder keyed `parent` holds, a dragged neighbour already in its new place. */
-		ordered: (nodes: readonly SmartNode[], parent: SmartRowKey | null) =>
+		ordered: (nodes: readonly SmartRowNode[], parent: SmartRowKey | null) =>
 			previewOrder(nodes, smartRowKey, levelId(parent), dragged, aim?.place),
 		/** How the row of `target` answers a dragged one; `siblings` are the rows beside it as drawn now. */
 		aimAt:
-			(target: SmartNode, parent: SmartRowKey | null, siblings: readonly OrderKey[]) =>
+			(target: SmartRowNode, parent: SmartRowKey | null, siblings: readonly OrderKey[]) =>
 			(payload: SidebarItemDrag, share: number): AimAnswer => {
 				if (payload.type !== "smart") {
 					return null;
@@ -111,11 +111,11 @@ export function useSmartDrops(tree: readonly SmartNode[]) {
 						});
 			},
 		dropOn:
-			(target: SmartNode) =>
+			(target: SmartRowNode) =>
 			(payload: SidebarItemDrag, side: DropSide): Landing =>
 				drop(payload, target, side),
 		/** One resting on a closed hand-made folder opens it, to go in among what it holds. */
-		restOn: (target: SmartNode): DropZone["rest"] =>
+		restOn: (target: SmartRowNode): DropZone["rest"] =>
 			target.type === "folder" && target.kind.kind === "hand"
 				? (payload) => payload.type === "smart" && setSmartFoldOpen(smartFoldKey(target), true)
 				: undefined,

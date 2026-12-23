@@ -2193,8 +2193,8 @@ export async function setRekordboxPath(path: string | null): Promise<RekordboxSt
 	return rekordboxSchema.parse(await invoke("rekordbox_set_path", { path }));
 }
 
-export async function exportRekordbox(): Promise<RekordboxStatus> {
-	return rekordboxSchema.parse(await invoke("rekordbox_export"));
+export async function exportRekordbox(tagOrder: TagOrder): Promise<RekordboxStatus> {
+	return rekordboxSchema.parse(await invoke("rekordbox_export", { tagOrder }));
 }
 
 const rekordboxLibrarySchema = z
@@ -2294,6 +2294,18 @@ export type FolderFileNames = z.infer<typeof folderFileNamesSchema>;
 export const DEFAULT_FOLDER_FILE_NAMES: FolderFileNames = [{ tag: "fileName" }];
 
 /**
+ * Every tag by its path, in the order this device's sidebar lists them (`smart_tree::TagOrder`): what
+ * the backend lists by tag comes in it, on the screen and in an export. Tags it leaves out come after
+ * the others, by name.
+ */
+export const tagOrderSchema = z.array(z.string()).readonly().brand<"TagOrder">();
+
+export type TagOrder = z.infer<typeof tagOrderSchema>;
+
+/** No order of the device's own: every tag by name. */
+export const TAGS_BY_NAME: TagOrder = tagOrderSchema.parse([]);
+
+/**
  * Names a playlist a "Group by" folder works out (`smart_tree::ComputedKey`): the folder, then each
  * tag picked, by their uids. A `~` after a tag leaves out the tags below it. It goes into an
  * address as it is.
@@ -2334,8 +2346,13 @@ export async function rekordboxSelection(): Promise<ExportSelection> {
 }
 
 /** Saves what goes into the rekordbox file and writes it. */
-export async function setRekordboxSelection(selection: ExportSelection): Promise<ExportSelection> {
-	return exportSelectionSchema.parse(await invoke("rekordbox_set_selection", { selection }));
+export async function setRekordboxSelection(
+	selection: ExportSelection,
+	tagOrder: TagOrder,
+): Promise<ExportSelection> {
+	return exportSelectionSchema.parse(
+		await invoke("rekordbox_set_selection", { selection, tagOrder }),
+	);
 }
 
 // ---- Jellyfin playlists -----------------------------------------------------
@@ -2404,8 +2421,13 @@ const jellyfinPlanRowSchema = z.object({
 export type JellyfinPlanRow = z.infer<typeof jellyfinPlanRowSchema>;
 
 /** What sending the chosen playlists would change. Send carries out exactly this. */
-export async function jellyfinPlan(targetId: number): Promise<JellyfinPlanRow[]> {
-	return z.array(jellyfinPlanRowSchema).parse(await invoke("jellyfin_plan", { targetId }));
+export async function jellyfinPlan(
+	targetId: number,
+	tagOrder: TagOrder,
+): Promise<JellyfinPlanRow[]> {
+	return z
+		.array(jellyfinPlanRowSchema)
+		.parse(await invoke("jellyfin_plan", { targetId, tagOrder }));
 }
 
 /** Sends the reviewed playlists to Jellyfin. */
@@ -2728,8 +2750,8 @@ export type SmartPlace =
 	| { at: "after"; item: SmartItem };
 
 /** The library's smart playlists in their folders, each once; the hidden ones are not in it. */
-export async function smartTree(): Promise<SmartNode[]> {
-	return smartTreeSchema.parse(await invoke("smart_tree"));
+export async function smartTree(tagOrder: TagOrder): Promise<SmartNode[]> {
+	return smartTreeSchema.parse(await invoke("smart_tree", { tagOrder }));
 }
 
 /** Makes a folder, last in `parent` (a hand-made folder) or at the top. */
@@ -3917,8 +3939,9 @@ export async function usbExportSelection(driveId: string): Promise<ExportSelecti
 export async function exportToUsb(
 	mount: string,
 	selection: ExportSelection,
+	tagOrder: TagOrder,
 ): Promise<UsbExportReport> {
-	return usbExportReportSchema.parse(await invoke("export_to_usb", { mount, selection }));
+	return usbExportReportSchema.parse(await invoke("export_to_usb", { mount, selection, tagOrder }));
 }
 
 const songRefSchema = z.object({
@@ -4007,8 +4030,9 @@ export type UsbDiff = z.infer<typeof usbDiffSchema>;
 export async function usbExportPreview(
 	mount: string,
 	selection: ExportSelection,
+	tagOrder: TagOrder,
 ): Promise<UsbDiff> {
-	return usbDiffSchema.parse(await invoke("usb_export_preview", { mount, selection }));
+	return usbDiffSchema.parse(await invoke("usb_export_preview", { mount, selection, tagOrder }));
 }
 
 const wordTagSchema = z.object({
@@ -4023,8 +4047,11 @@ const wordTagSchema = z.object({
 export type WordTag = z.infer<typeof wordTagSchema>;
 
 /** The tags the choice's exported names show in words though emoji are on; none while they are off. */
-export async function exportWordTags(selection: ExportSelection): Promise<WordTag[]> {
-	return z.array(wordTagSchema).parse(await invoke("export_word_tags", { selection }));
+export async function exportWordTags(
+	selection: ExportSelection,
+	tagOrder: TagOrder,
+): Promise<WordTag[]> {
+	return z.array(wordTagSchema).parse(await invoke("export_word_tags", { selection, tagOrder }));
 }
 
 const exportListSchema = z.object({
@@ -4040,11 +4067,14 @@ const exportListSchema = z.object({
 export type ExportList = z.infer<typeof exportListSchema>;
 
 /**
- * Every playlist, tag and smart playlist with songs, as an export would take it; the tags of
- * `tagOnly` without their subtags' songs.
+ * Every playlist, tag and smart playlist with songs, as an export would take it and in the order it
+ * writes them; the tags of `tagOnly` without their subtags' songs.
  */
-export async function exportLists(tagOnly: readonly string[]): Promise<ExportList[]> {
-	return z.array(exportListSchema).parse(await invoke("export_lists", { tagOnly }));
+export async function exportLists(
+	tagOnly: readonly string[],
+	tagOrder: TagOrder,
+): Promise<ExportList[]> {
+	return z.array(exportListSchema).parse(await invoke("export_lists", { tagOnly, tagOrder }));
 }
 
 /** The songs of one of them, in order. */

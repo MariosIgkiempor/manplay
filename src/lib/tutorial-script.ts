@@ -191,6 +191,9 @@ export interface TourStep {
 /** Whether `path` is the page of a smart playlist someone made, not of a folder or of one worked out. */
 const isOwnSmartPlaylist = (path: string) => /^\/smart\/\d+$/.test(path);
 
+/** Whether `path` is the page of a playlist a "Group by" folder works out. */
+const isWorkedOutPlaylist = (path: string) => path.startsWith("/smart/computed/");
+
 /** The step ends once its control is pressed. */
 export const PRESS: StepAdvance = { kind: "press", gesture: "click" };
 
@@ -462,8 +465,8 @@ export const COMPUTER_STEPS: readonly TourStep[] = [
 		id: "group.byOpen",
 		chapter: "group",
 		target: "smart-group",
-		text: "This tag has tags of its own, so it holds a playlist for each. Open it.",
-		advance: PRESS,
+		text: "This tag has subtags. Open it: all its songs, those of its subtags too.",
+		advance: onPage(isWorkedOutPlaylist),
 	},
 	{
 		id: "group.playlist",

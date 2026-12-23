@@ -4,11 +4,10 @@ import { type ReactNode, useMemo, useState } from "react";
 import { RowMenu } from "#/components/menu.tsx";
 import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { TagTile, usePhoneTagMenu } from "#/components/phone/phone-tags.tsx";
-import { CHIP, CHIP_OFF } from "#/components/phone/tag-chip.tsx";
+import { CHIP, CHIP_OFF, SubtagChips } from "#/components/phone/tag-chip.tsx";
 import { TagIconGlyph, TagName } from "#/components/tag-icon.tsx";
 import { TagIconSheet } from "#/components/tag-icon-picker.tsx";
 import type { Tag } from "#/lib/api.ts";
-import { useListMotion } from "#/lib/list-motion.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
 import type { SheetEntry } from "#/lib/phone-menu.ts";
 import { buildTagTree, type TagNode, type TagReach } from "#/lib/tag-tree.ts";
@@ -48,7 +47,6 @@ export function usePhoneTagHeader({
 	onReach: (reach: TagReach) => void;
 }) {
 	const menu = usePhoneTagMenu();
-	const moveChips = useListMotion();
 	const [choosingIcon, setChoosingIcon] = useState(false);
 	usePageEdit(tag && { kind: "tag", id: tag.id }, "icon", () => setChoosingIcon(true));
 	const all = menu.tags.data;
@@ -69,12 +67,7 @@ export function usePhoneTagHeader({
 		...(node ? menu.entries(node) : []),
 	];
 	const subtags: ReactNode = shownNode && shownNode.children.length > 0 && (
-		<nav
-			ref={moveChips}
-			aria-label="Subtags"
-			// One row, however many there are, running off the screen's edge.
-			className="-mx-4 -my-1 flex gap-2 overflow-x-auto px-4 py-1 no-scrollbar"
-		>
+		<SubtagChips>
 			{shownNode.children.map((n) => (
 				<RowMenu
 					key={n.name}
@@ -96,7 +89,7 @@ export function usePhoneTagHeader({
 					</Link>
 				</RowMenu>
 			))}
-		</nav>
+		</SubtagChips>
 	);
 	return {
 		entries,
