@@ -14,6 +14,7 @@ import { usePhoneNav } from "#/context/phone-nav.ts";
 import { usePlayer } from "#/context/player-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
+import { useExitGhost } from "#/lib/exit-ghost.ts";
 import { askExportName, type ExportNameProp, exportNameMenuLabel } from "#/lib/export-name.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
 import { HEADER_START } from "#/lib/page-layout.ts";
@@ -21,6 +22,7 @@ import { openPhoneMenu, type SheetEntry } from "#/lib/phone-menu.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { parseTagLeaf } from "#/lib/tag-tree.ts";
 import { typeScale } from "#/lib/type-scale.ts";
+import { useKeepRows } from "#/lib/use-keep-rows.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 import type { RecordLabel } from "#/lib/vinyl.ts";
@@ -429,7 +431,7 @@ function SleeveHeader({
 					)}
 				</div>
 			)}
-			{shows(below) && <div className="pt-1 pb-2">{below}</div>}
+			{shows(below) && <Below>{below}</Below>}
 			<div className="pointer-events-none absolute inset-0 overflow-hidden">
 				<Disc
 					label={record}
@@ -437,6 +439,19 @@ function SleeveHeader({
 				/>
 			</div>
 		</header>
+	);
+}
+
+/** What a page shows under its tabs for a while. The rows under it do not move as it comes and goes. */
+function Below({ children }: { children: ReactNode }) {
+	const keepRows = useKeepRows();
+	const fadeOut = useExitGhost();
+	return (
+		<div ref={keepRows}>
+			<div ref={fadeOut} className="fold-in pt-1 pb-2">
+				{children}
+			</div>
+		</div>
 	);
 }
 
