@@ -5,6 +5,7 @@ import {
 	type Offset,
 	type Placement,
 	parseTranslate,
+	shrinksAbout,
 	slideStarts,
 } from "#/lib/list-motion.ts";
 
@@ -215,5 +216,26 @@ describe("slideStarts", () => {
 			["g", { x: 0, y: 34 }],
 			["s", { x: 0, y: 48 }],
 		]);
+	});
+});
+
+describe("shrinksAbout", () => {
+	const view = { top: 100, bottom: 500 };
+	it.each([
+		{ name: "one wholly on screen, about its middle", top: 200, height: 40, origin: "50% 20px" },
+		{
+			name: "one far taller than the screen, about what shows",
+			top: 0,
+			height: 4000,
+			origin: "50% 300px",
+		},
+		{
+			name: "one cut off at the bottom, about what shows",
+			top: 400,
+			height: 600,
+			origin: "50% 50px",
+		},
+	])("$name", ({ top, height, origin }) => {
+		expect(shrinksAbout({ left: 0, top, width: 10, height }, view)).toBe(origin);
 	});
 });

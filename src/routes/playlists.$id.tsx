@@ -194,31 +194,32 @@ function PlaylistPage() {
 						),
 				)}
 				<Loaded queries={[tracks]} what="this playlist" placeholder={<SongsPlaceholder />}>
-					{() =>
-						list.length === 0 ? (
-							<EmptyState
-								icon={<ListMusic />}
-								title="This playlist is empty"
-								action={phone && <Button onClick={pickSongs}>Add songs</Button>}
-							>
-								{!phone && "Right-click songs in the library to add them."}
-							</EmptyState>
-						) : (
-							<LibrarySongs songs={sort.sorted}>
-								<SongList.Remove
-									from="playlist"
-									icon={<ListX />}
-									onRemove={(some) => remove.mutate(some.map((t) => t.id))}
-								/>
-								{sort.sort.key === "list" && <SongList.Reorder onMove={moveSongs} />}
-								<SongList.Rows>
-									<SongList.Number of={(t) => places.get(t.id)} />
-									<SongList.Cover />
-									<SongList.Lines />
-								</SongList.Rows>
-							</LibrarySongs>
-						)
-					}
+					{() => (
+						<LibrarySongs
+							songs={sort.sorted}
+							empty={
+								<EmptyState
+									icon={<ListMusic />}
+									title="This playlist is empty"
+									action={phone && <Button onClick={pickSongs}>Add songs</Button>}
+								>
+									{!phone && "Right-click songs in the library to add them."}
+								</EmptyState>
+							}
+						>
+							<SongList.Remove
+								from="playlist"
+								icon={<ListX />}
+								onRemove={(some) => remove.mutate(some.map((t) => t.id))}
+							/>
+							{sort.sort.key === "list" && <SongList.Reorder onMove={moveSongs} />}
+							<SongList.Rows>
+								<SongList.Number of={(t) => places.get(t.id)} />
+								<SongList.Cover />
+								<SongList.Lines />
+							</SongList.Rows>
+						</LibrarySongs>
+					)}
 				</Loaded>
 			</div>
 			{phone && phoneMenu.dialogs}

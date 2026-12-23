@@ -9,7 +9,7 @@ import {
 	type ReactElement,
 	type ReactNode,
 	type PointerEvent as ReactPointerEvent,
-	useCallback,
+	type Ref,
 	useContext,
 	useMemo,
 	useRef,
@@ -55,7 +55,7 @@ import {
 	GROW_OPENER_ATTRIBUTE,
 } from "#/lib/grow-card.ts";
 import { isTyping } from "#/lib/keyboard.ts";
-import { useListMotion } from "#/lib/list-motion.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { placeAfter } from "#/lib/list-reorder.ts";
 import { camelot, formatBpm, keyName, normalizeKey } from "#/lib/musical-key.ts";
 import { listNames } from "#/lib/names.ts";
@@ -287,7 +287,7 @@ interface ListView {
 	choosing: boolean;
 	page: { shown: readonly Track[]; more: boolean; loadMore: () => void };
 	listbox: {
-		ref: (list: HTMLDivElement | null) => (() => void) | undefined;
+		ref: Ref<HTMLDivElement>;
 		onFocus: (e: FocusEvent) => void;
 	};
 	/** Dragged away to a playlist or tag, and not dropped yet: dimmed. */
@@ -430,21 +430,11 @@ export function SongList({
 		showUpTo: page.showUpTo,
 		canOpen: parts.opens,
 	});
-	// Sorting, filtering and removing songs slide the rows on screen into their new places.
-	const moveRows = useListMotion();
-	const { listRef } = keys;
-	const ref = useCallback(
-		(node: HTMLDivElement | null) => {
-			listRef.current = node;
-			return moveRows(node);
-		},
-		[listRef, moveRows],
-	);
 	const view: ListView = {
 		selection,
 		choosing,
 		page,
-		listbox: { ref, onFocus: keys.onFocus },
+		listbox: { ref: keys.listRef, onFocus: keys.onFocus },
 		carried,
 		empty,
 	};
@@ -488,43 +478,50 @@ function Rows({ children }: { children?: ReactNode }) {
 	);
 	// Without a cover to lay them over, Play and a finger's tick go to the row's end.
 	const covered = useMemo(() => holds(cells, "cover"), [cells]);
-	if (list.songs.length === 0) {
-		return empty ?? <EmptyState title="No songs" />;
-	}
+	// Sorting, filtering and removing songs slide the rows on screen into their new places, and the
+	// last to go makes way for what is said of an empty list.
+	const moveRows = useListMotion();
+	const none = list.songs.length === 0;
 	const open = view?.kind === "song" ? view.trackId : null;
 	// A chosen row's menu is for every chosen song.
 	const chosen = selection && selection.selected.size > 1 ? selection.songs : undefined;
 	return (
-		<div className="@container/list select-none">
-			{/* Rows to the edges of the well it is in, on a page and in the side panel alike. */}
-			<div
-				ref={listbox.ref}
-				role="listbox"
-				aria-multiselectable
-				aria-label="Songs"
-				tabIndex={-1}
-				className={cn("outline-none", ROWS)}
-				onFocus={listbox.onFocus}
-			>
-				{page.shown.map((track, i) => {
-					const isSelected = selection?.selected.has(track.id) ?? false;
-					return (
-						<MemoSongRow
-							key={list.keyOf(track, i)}
-							track={track}
-							index={i}
-							covered={covered}
-							isSelected={isSelected}
-							isCurrent={current?.id === track.id}
-							isOpen={open === track.id}
-							carried={carried.has(track.id)}
-							choosing={choosing}
-							menuSongs={isSelected ? chosen : undefined}
-						>
-							{cells}
-						</MemoSongRow>
-					);
-				})}
+		<div className={cn("@container/list", !none && "select-none")}>
+			<div ref={moveRows}>
+				{none && (empty ?? <EmptyState title="No songs" />)}
+				{/* Rows to the edges of the well it is in, on a page and in the side panel alike. */}
+				{!none && (
+					<div
+						ref={listbox.ref}
+						{...LIST_GROUP}
+						role="listbox"
+						aria-multiselectable
+						aria-label="Songs"
+						tabIndex={-1}
+						className={cn("outline-none", ROWS)}
+						onFocus={listbox.onFocus}
+					>
+						{page.shown.map((track, i) => {
+							const isSelected = selection?.selected.has(track.id) ?? false;
+							return (
+								<MemoSongRow
+									key={list.keyOf(track, i)}
+									track={track}
+									index={i}
+									covered={covered}
+									isSelected={isSelected}
+									isCurrent={current?.id === track.id}
+									isOpen={open === track.id}
+									carried={carried.has(track.id)}
+									choosing={choosing}
+									menuSongs={isSelected ? chosen : undefined}
+								>
+									{cells}
+								</MemoSongRow>
+							);
+						})}
+					</div>
+				)}
 			</div>
 			{list.parts.pages && <LoadMore more={page.more} onMore={page.loadMore} />}
 			{choosing && !list.phone && selection && <SelectionBar selection={selection} />}
@@ -1340,6 +1337,9 @@ function Sort({ by }: { by: SortState }) {
 function Status() {
 	const { songs } = useSongList();
 	const { selection } = useListView();
+	if (songs.length === 0) {
+		return null;
+	}
 	const seconds = songs.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
 	return (
 		<StatusBar>

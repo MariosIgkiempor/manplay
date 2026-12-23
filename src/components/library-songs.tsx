@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ListChecks } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import type { HeaderMenuEntry } from "#/components/header-menu.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { SongList } from "#/components/song-list.tsx";
@@ -34,10 +34,21 @@ export function HeaderSongSort({
 	songs: number;
 	sort: ReturnType<typeof useSongSort>;
 }) {
-	if (songs < 2) {
+	// Once shown it keeps its place, so the buttons beside it stay where they are.
+	const shown = useRef(false);
+	shown.current ||= songs > 1;
+	if (!shown.current) {
 		return null;
 	}
-	return <SortMenu options={sort.options} value={sort.sort} onChange={sort.setSort} segment />;
+	return (
+		<SortMenu
+			options={sort.options}
+			value={sort.sort}
+			onChange={sort.setSort}
+			disabled={songs < 2}
+			segment
+		/>
+	);
 }
 
 /** The row of a page's `⋯` that starts choosing its songs on a phone; none without songs. */

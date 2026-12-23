@@ -246,13 +246,14 @@ function TagPage() {
 				)}
 				{own.errorLine}
 				<Loaded queries={[tracks]} what="this tag's songs" placeholder={<SongsPlaceholder />}>
-					{() =>
-						tagged.length === 0 ? (
-							<NoTagSongs leftOutSubtags={reach === "tagOnly" && subtags.length > 0} />
-						) : (
-							<TagSongList name={name} reach={reach} songs={sort.sorted} />
-						)
-					}
+					{() => (
+						<TagSongList
+							name={name}
+							reach={reach}
+							songs={sort.sorted}
+							empty={<NoTagSongs leftOutSubtags={reach === "tagOnly" && subtags.length > 0} />}
+						/>
+					)}
 				</Loaded>
 			</div>
 			{phone && onPhone.sheets}

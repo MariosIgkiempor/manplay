@@ -92,6 +92,16 @@ const DEPARTED_ATTRIBUTE = "data-list-departed";
  */
 const DEPARTED_GIVE_UP_MS = 3000;
 
+/**
+ * What an item grows from or shrinks about: the middle of the part of it on screen. About its own
+ * middle, one far taller than the screen (a whole list) would slide by as it does.
+ */
+export function shrinksAbout(box: Placement, view: View): string {
+	const top = Math.max(box.top, view.top);
+	const bottom = Math.min(box.top + box.height, view.bottom);
+	return `50% ${(top + bottom) / 2 - box.top}px`;
+}
+
 /** Which items entered, left or moved from `before` to `after`. */
 export function diffPlacements<Item>(
 	before: ReadonlyMap<Item, Placement>,
@@ -569,10 +579,11 @@ class MovingList {
 			const place = now.placements.get(item);
 			const group = this.groupOf(item, now.set);
 			if (place && inView(place, view) && !(group && arriving.has(group))) {
+				const transformOrigin = shrinksAbout(place, view);
 				item.animate(
 					[
-						{ opacity: 0, scale: SHRUNK },
-						{ opacity: 1, scale: 1 },
+						{ opacity: 0, scale: SHRUNK, transformOrigin },
+						{ opacity: 1, scale: 1, transformOrigin },
 					],
 					popMotion(),
 				);
@@ -621,6 +632,7 @@ class MovingList {
 			margin: "0",
 			boxSizing: "border-box",
 			transform: "none",
+			transformOrigin: shrinksAbout(place, view),
 			translate: "none",
 		});
 		this.ghostLayer().append(copy);

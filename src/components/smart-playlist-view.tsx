@@ -77,15 +77,14 @@ function PickedSongs({ picked }: { picked: ReturnType<typeof usePickedSongs> }) 
 	return (
 		<section aria-label="Songs">
 			<Loaded queries={picked.queries} what="its songs" placeholder={<SongsPlaceholder />}>
-				{() =>
-					sorted.length === 0 ? (
-						<EmptyState kind="search" title="No song matches the rules" />
-					) : (
-						<LibrarySongs songs={sorted}>
-							<SongList.Rows />
-						</LibrarySongs>
-					)
-				}
+				{() => (
+					<LibrarySongs
+						songs={sorted}
+						empty={<EmptyState kind="search" title="No song matches the rules" />}
+					>
+						<SongList.Rows />
+					</LibrarySongs>
+				)}
 			</Loaded>
 		</section>
 	);
