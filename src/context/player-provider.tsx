@@ -223,7 +223,10 @@ function EngineProvider({
 			next: () => engine.next(),
 			prev: () => engine.previous(),
 			seek: (seconds: number) => engine.seek(seconds),
+			hold: () => engine.hold(),
+			letGo: () => engine.letGo(),
 			getTime: () => engine.getTime(),
+			getSpeed: () => engine.getSpeed(),
 			setStartPoint: (pick: Parameters<AudioEngine["setStartPoint"]>[0]) =>
 				engine.setStartPoint(pick),
 		}),

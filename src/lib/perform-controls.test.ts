@@ -7,6 +7,7 @@ import {
 	knobAngle,
 	knobDragged,
 	spokenPosition,
+	wheelTurned,
 } from "#/lib/perform-controls.ts";
 
 describe("knobDragged", () => {
@@ -93,5 +94,29 @@ describe("spokenPosition", () => {
 		[1, false, "100%"],
 	])("%s (centred: %s) is said %s", (value, centred, spoken) => {
 		expect(spokenPosition(value, centred)).toBe(spoken);
+	});
+});
+
+describe("wheelTurned", () => {
+	it.each([
+		{ why: "a wheel's notch up", scroll: { deltaX: 0, deltaY: -150 }, fine: false, to: 0.6 },
+		{ why: "a notch down", scroll: { deltaX: 0, deltaY: 150 }, fine: false, to: 0.4 },
+		{ why: "scrolling right", scroll: { deltaX: 150, deltaY: 0 }, fine: false, to: 0.6 },
+		{
+			why: "fingers up with natural scrolling",
+			scroll: { deltaX: 0, deltaY: 150, webkitDirectionInvertedFromDevice: true },
+			fine: false,
+			to: 0.6,
+		},
+		{ why: "⇧ for finer", scroll: { deltaX: 0, deltaY: -150 }, fine: true, to: 0.525 },
+		{
+			why: "⇧ as macOS turns it sideways",
+			scroll: { deltaX: -150, deltaY: 0 },
+			fine: true,
+			to: 0.525,
+		},
+		{ why: "no further than the end", scroll: { deltaX: 0, deltaY: -9000 }, fine: false, to: 1 },
+	])("$why", ({ scroll, fine, to }) => {
+		expect(wheelTurned(0.5, scroll, fine)).toBeCloseTo(to, 6);
 	});
 });

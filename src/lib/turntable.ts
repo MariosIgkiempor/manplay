@@ -9,6 +9,11 @@ type Spin = number;
 export const TURN: Degrees = 360_000 / SPIN_MS;
 /** How long the platter takes to get most of the way to speed, and to stop. */
 const MOTOR: Seconds = 0.28;
+/** The same under a hand, which the record follows closely. */
+const HAND: Seconds = 0.04;
+/** How long a hand takes to have the record, and the motor to have it back. */
+const GRIP: Seconds = 0.08;
+const HAND_BACK: Seconds = 0.5;
 /**
  * A change of place between two frames bigger than this is a jump (a cue, a seek, a loop coming
  * round), not playing. Back is the shorter: a short loop goes back less than a seek does, and a
@@ -46,11 +51,13 @@ export interface Platter {
 	angle: Degrees;
 	speed: Spin;
 	place: Seconds;
+	/** How long it takes to follow its song now: the motor's weight, or a hand's grip. */
+	weight: Seconds;
 }
 
 /** A platter stopped with its song at `place`. */
 export function restingPlatter(place: Seconds): Platter {
-	return { angle: place * TURN, speed: 0, place };
+	return { angle: place * TURN, speed: 0, place, weight: MOTOR };
 }
 
 /**
@@ -58,13 +65,14 @@ export function restingPlatter(place: Seconds): Platter {
  * but takes a moment to get there, as a motor does, so a play spins up and a pause runs down. A
  * jump (a cue, a seek, a loop coming round) turns it there at once at the speed it had, which
  * keeps the stickers true. With `still` (Reduce Motion) it has no weight: it is only ever where
- * the song is.
+ * the song is. `held` by a hand it follows closely.
  */
 export function turnPlatter(
 	was: Platter,
 	place: Seconds,
 	elapsed: Seconds,
 	still: boolean,
+	held = false,
 ): Platter {
 	if (still) {
 		return restingPlatter(place);
@@ -72,21 +80,35 @@ export function turnPlatter(
 	const frame = Math.min(FRAME.most, Math.max(FRAME.least, elapsed));
 	const moved = place - was.place;
 	if (moved > JUMP.on || moved < -JUMP.back) {
-		return { angle: was.angle + moved * TURN, speed: was.speed, place };
+		return { angle: was.angle + moved * TURN, speed: was.speed, place, weight: was.weight };
 	}
 	const wanted = (moved / frame) * TURN;
-	const closed = 1 - Math.exp(-frame / MOTOR);
+	const goal = held ? HAND : MOTOR;
+	const weight = goal + (was.weight - goal) * Math.exp(-frame / (held ? GRIP : HAND_BACK));
+	const speed = was.speed + (wanted - was.speed) * (1 - Math.exp(-frame / weight));
 	// The turn over the frame exactly, however long it was: what the platter loses getting to
 	// speed it gains running down, so frames of uneven length never leave it off its song.
-	const lag = (was.speed - wanted) * MOTOR * closed;
+	const lag = was.speed * was.weight - speed * weight;
 	return {
 		angle: was.angle + moved * TURN + lag,
-		speed: was.speed + (wanted - was.speed) * closed,
+		speed,
 		place,
+		weight,
 	};
 }
 
-/** Whether the platter still has to be turned each frame: it plays, or has not run down yet. */
-export function platterTurns(platter: Platter, playing: boolean): boolean {
-	return playing || Math.abs(platter.speed) > AT_REST;
+/** How far a pointer goes round the point `centre` from `from` to `to`, the short way, clockwise. */
+export function turnedRound(
+	centre: { x: number; y: number },
+	from: { x: number; y: number },
+	to: { x: number; y: number },
+): Degrees {
+	const angle = (p: { x: number; y: number }) => Math.atan2(p.y - centre.y, p.x - centre.x);
+	const turned = ((angle(to) - angle(from)) * 180) / Math.PI;
+	return turned - 360 * Math.round(turned / 360);
+}
+
+/** Whether the platter still has to be turned each frame: its song moves, or it has not run down yet. */
+export function platterTurns(platter: Platter, moving: boolean): boolean {
+	return moving || Math.abs(platter.speed) > AT_REST;
 }

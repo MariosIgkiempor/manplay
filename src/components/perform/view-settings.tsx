@@ -25,7 +25,7 @@ import {
 import { typeScale } from "#/lib/type-scale.ts";
 
 /** The settings that are one choice out of a few. */
-type ChoiceKey = Exclude<keyof PerformView, "columns">;
+type ChoiceKey = Exclude<keyof PerformView, "columns" | "shortcuts">;
 
 /** One setting as the card shows it: its name, its choices in order, and what each is called. */
 interface Choice<K extends ChoiceKey> {
@@ -130,6 +130,16 @@ export function ViewSettings({
 					<Section name="Decks">
 						{row(LAYOUT)}
 						{row(CONTROLS)}
+						{/* With no controls there is nothing to write them on. */}
+						{view.controls !== "none" && (
+							<Row label="Keyboard shortcuts">
+								<Switch
+									checked={view.shortcuts}
+									onChange={(shortcuts) => onChange({ ...view, shortcuts })}
+									label="Keyboard shortcuts"
+								/>
+							</Row>
+						)}
 					</Section>
 					{/* A turntable has no waveform to draw. */}
 					{view.layout !== "turntable" && (

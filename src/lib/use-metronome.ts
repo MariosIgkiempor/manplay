@@ -60,6 +60,7 @@ export function heardLatency(ctx: { baseLatency?: number; outputLatency?: number
 export function useMetronome({
 	grid,
 	position,
+	speed,
 	playing,
 	on,
 	volume,
@@ -68,6 +69,8 @@ export function useMetronome({
 	grid: Grid;
 	/** Seconds into the song right now. */
 	position: () => number;
+	/** How fast the song moves by itself right now; 0 while a hand holds it. */
+	speed: () => number;
 	playing: boolean;
 	on: boolean;
 	/** 0–1, the player's volume. */
@@ -76,8 +79,8 @@ export function useMetronome({
 	earlierMs: number;
 }) {
 	// Read on each queueing pass, so edits to the grid are heard without starting over.
-	const latest = useRef({ grid, position, volume, earlierMs });
-	latest.current = { grid, position, volume, earlierMs };
+	const latest = useRef({ grid, position, speed, volume, earlierMs });
+	latest.current = { grid, position, speed, volume, earlierMs };
 	const context = useRef<AudioContext | null>(null);
 
 	useEffect(() => {
@@ -90,11 +93,14 @@ export function useMetronome({
 		const clock = createSmoothClock(latest.current.position(), performance.now());
 		let queuedTo = clock.shown;
 		const queue = () => {
+			const moving = latest.current.speed();
+			const shown = tick(clock, latest.current.position(), performance.now(), moving);
+			// Held, or the sound has yet to catch up with its clock: no telling when a beat is heard.
+			if (clock.lead === null) {
+				return;
+			}
 			// Where the song will be once a click queued now is heard.
-			const now =
-				tick(clock, latest.current.position(), performance.now(), true) +
-				heardLatency(ctx) +
-				latest.current.earlierMs / 1000;
+			const now = shown + heardLatency(ctx) + latest.current.earlierMs / 1000;
 			const next = beatsToQueue(latest.current.grid, queuedTo, now);
 			queuedTo = next.queuedTo;
 			const loudness = Math.max(0.0001, latest.current.volume);

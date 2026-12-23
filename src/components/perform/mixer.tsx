@@ -1,5 +1,7 @@
 import { ChevronLeft, ChevronRight, Headphones } from "lucide-react";
+import { useContext } from "react";
 import { DeckKey, Fader, KeyGroup, Knob, LevelMeter } from "#/components/perform/controls.tsx";
+import { ShortcutCap, ShortcutsShown } from "#/components/perform/shortcut-cap.tsx";
 import {
 	type Band,
 	CENTRE,
@@ -11,6 +13,7 @@ import {
 } from "#/lib/api.ts";
 import { beatsLabel, deckIndex, deckNumber } from "#/lib/perform.ts";
 import { usePerformValue } from "#/lib/perform-feed.ts";
+import { performShortcut } from "#/lib/shortcuts.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { cn } from "#/lib/utils.ts";
@@ -30,6 +33,7 @@ const CHANNEL_NAMES: Record<EffectChannel, string> = { one: "Ch 1", two: "Ch 2",
  * with its decks at its ends; and the echo.
  */
 export function Mixer({ send }: { send: (control: Control) => void }) {
+	const shortcutsShown = useContext(ShortcutsShown);
 	const crossfader = usePerformValue((s) => s.crossfader, CENTRE);
 	return (
 		<section aria-label="Mixer" className="flex w-52 shrink-0 flex-col gap-1.5 px-3 py-2">
@@ -39,7 +43,9 @@ export function Mixer({ send }: { send: (control: Control) => void }) {
 				 * Level with the channels' meters, which start under their headphone keys, and named
 				 * on the line that numbers the channels under their faders.
 				 */}
-				<div className="flex flex-col items-center gap-1.5 pt-7.5">
+				<div
+					className={cn("flex flex-col items-center gap-1.5", shortcutsShown ? "pt-9.5" : "pt-7.5")}
+				>
 					<div className="flex flex-1 gap-0.5">
 						<LevelMeter
 							label="Master level, left"
@@ -58,17 +64,20 @@ export function Mixer({ send }: { send: (control: Control) => void }) {
 				</div>
 				<Channel deck="two" send={send} />
 			</div>
-			<div className="flex items-center gap-1.5" {...tourTarget("crossfader")}>
-				<CrossfaderEnd deck="one" />
-				<Fader
-					label="Crossfader"
-					value={crossfader}
-					rest={0.5}
-					orientation="horizontal"
-					onChange={(position) => send({ kind: "crossfader", position })}
-					className="h-6 min-w-0 flex-1"
-				/>
-				<CrossfaderEnd deck="two" />
+			<div {...tourTarget("crossfader")}>
+				<div className="flex items-center gap-1.5">
+					<CrossfaderEnd deck="one" />
+					<Fader
+						label="Crossfader"
+						value={crossfader}
+						rest={0.5}
+						orientation="horizontal"
+						onChange={(position) => send({ kind: "crossfader", position })}
+						className="h-6 min-w-0 flex-1"
+					/>
+					<CrossfaderEnd deck="two" />
+				</div>
+				<CrossfaderShortcuts />
 			</div>
 			<Echo send={send} />
 		</section>
@@ -120,6 +129,7 @@ export function SlimMixer({ send }: { send: (control: Control) => void }) {
 				onChange={(position) => send({ kind: "crossfader", position })}
 				className="h-6 w-full"
 			/>
+			<CrossfaderShortcuts />
 		</section>
 	);
 }
@@ -139,6 +149,21 @@ function ChannelNumber({ deck }: { deck: DeckId }) {
 /** The deck the crossfader turns to at this end. */
 function CrossfaderEnd({ deck }: { deck: DeckId }) {
 	return <ChannelNumber deck={deck} />;
+}
+
+/** The keys that move the crossfader, each under where it takes it: an end, or the centre. */
+function CrossfaderShortcuts() {
+	return (
+		useContext(ShortcutsShown) && (
+			<div className="flex justify-between">
+				{(["crossfadeOne", "crossfadeCentre", "crossfadeTwo"] as const).map((shortcut) => (
+					<span key={shortcut} className="flex w-5 justify-center">
+						<ShortcutCap shortcut={shortcut} />
+					</span>
+				))}
+			</div>
+		)
+	);
 }
 
 /** One channel's strip: its knobs beside its headphone cue, level and fader, numbered under it. */
@@ -189,6 +214,7 @@ function Channel({ deck, send }: { deck: DeckId; send: (control: Control) => voi
 					<DeckKey
 						label={`Headphone cue, channel ${number}`}
 						hint={`Headphone cue, channel ${number} (CUE)`}
+						shortcut={performShortcut(deck, "Headphones")}
 						on={headphones}
 						onPress={() => send({ kind: "headphoneCue", deck })}
 					>

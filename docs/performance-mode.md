@@ -78,6 +78,30 @@ the knob or Enter opens or closes it in place; Right opens a closed one and goes
 open one; Left closes it. The highlight walks past what a closed one holds. As a press there opens the
 folder, LOAD, 1 and 2 load the marked song of a folder with the highlight still on the folder.
 
+### Playing with the mouse and the keyboard
+
+- **Mouse**: dragging a scrolling waveform, or a turntable's record round, is a hand on the jog
+  wheel's top (`recordHand` in `perform.ts`): it scratches, and a playing song goes on when let go.
+  Dragging along the whole song holds it in silence and seeks. Scrolling over a knob or fader
+  turns it, with ⇧ for finer (`use-wheel-turn.ts`).
+- **Keyboard**: the left half is deck 1 and the right half deck 2, in the same order. The keys can
+  be changed in Settings (`perform` scope in `shortcuts.ts`; what each sends is `perform-keys.ts`).
+
+| Deck 1 | Deck 2 | |
+|---|---|---|
+| Q W E R | U I O P | Hot cues A to D, ⇧ clears |
+| A | H | Cue, for as long as it is held |
+| S | J | Play or pause |
+| D | K | Sync, ⇧ key lock |
+| F | L | Loop 4 beats, or leave the loop |
+| G | ; | Headphone cue |
+| Z X | N M | Back and on 4 beats, ⇧ nudges |
+| C V | , . | Halve and double the loop |
+
+− and = move the crossfader towards deck 1 and deck 2, and 0 centres it. These keys come before
+the player's and the app's while Perform is open. The arrow keys, 1 and 2 reach the song list even
+with the focus on a deck's button.
+
 ### The view
 
 **View**, in the header, changes how the page looks on this computer (`src/lib/perform-view.ts`,
@@ -88,6 +112,9 @@ that setting alone. None of it reaches the engine.
 - **Controls**: all of them; a slim row of Cue, Play, Sync, Key lock and the hot cue pads, with
   the mixer cut to its levels and the crossfader; or none, for a set played from the controller
   alone. Without the tempo slider the change of speed is a figure in the deck's header.
+- **Keyboard shortcuts**: each control's key written small under what it says, and the
+  crossfader's under where they take it (`shortcut-cap.tsx`). Shown until turned off, and always
+  the keys set in Settings.
 - **Decks show**: a scrolling waveform in each deck; both waveforms across the page, deck 1 over
   deck 2, their playheads in line; or turntables.
 - **Waveform**: its colour (the theme's, blue or a spectrum on a dark ground, or one colour), its

@@ -7,6 +7,7 @@ import { type Landed, PerformBrowser } from "#/components/perform/browser.tsx";
 import { Deck, StackedWave } from "#/components/perform/deck.tsx";
 import { Mixer, SlimMixer } from "#/components/perform/mixer.tsx";
 import { OutputPicker } from "#/components/perform/output-picker.tsx";
+import { ShortcutsShown } from "#/components/perform/shortcut-cap.tsx";
 import { ViewSettings } from "#/components/perform/view-settings.tsx";
 import { Screen } from "#/components/screen.tsx";
 import { SubtagsChoice } from "#/components/subtags-toggle.tsx";
@@ -53,6 +54,7 @@ import {
 	useBrowseLists,
 	useBrowseSongs,
 } from "#/lib/use-perform-browse.ts";
+import { usePerformKeys } from "#/lib/use-perform-keys.ts";
 import { useStoredFlag } from "#/lib/use-stored-preference.ts";
 
 /** Why a refused load was refused, said so the DJ knows what to change. */
@@ -162,6 +164,7 @@ interface LoadRequest {
 
 function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; open: ListKey }) {
 	const { send, failure } = useSend();
+	usePerformKeys(feed, send);
 	const [lock, setLock] = useStoredFlag(LOAD_LOCK_KEY, true);
 	const [view, setView] = usePerformView();
 	const deckOne = useRef<HTMLElement>(null);
@@ -319,45 +322,47 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 			<div className="flex min-h-0 shrink flex-col overflow-y-auto">
 				{view.layout === "stacked" && (
 					<div className="flex h-40 shrink-0 flex-col [@media(max-height:700px)]:h-24 divide-y divide-hairline border-hairline border-b bg-background/60">
-						<StackedWave deck="one" view={view} />
-						<StackedWave deck="two" view={view} />
+						<StackedWave deck="one" view={view} send={send} />
+						<StackedWave deck="two" view={view} send={send} />
 					</div>
 				)}
-				<div
-					aria-busy={!ready || undefined}
-					{...TOUR_KEEP_CLEAR}
-					className="flex shrink-0 border-hairline border-b bg-well"
-				>
-					<div ref={zones.one} className="min-w-0 flex-1">
-						<Deck
-							deck="one"
-							error={loadError(loads.one)}
-							send={send}
-							sectionRef={deckOne}
-							view={view}
-						/>
-					</div>
-					{view.controls === "full" && (
-						<div className="border-hairline border-x">
-							<Mixer send={send} />
+				<ShortcutsShown value={view.shortcuts}>
+					<div
+						aria-busy={!ready || undefined}
+						{...TOUR_KEEP_CLEAR}
+						className="flex shrink-0 border-hairline border-b bg-well"
+					>
+						<div ref={zones.one} className="min-w-0 flex-1">
+							<Deck
+								deck="one"
+								error={loadError(loads.one)}
+								send={send}
+								sectionRef={deckOne}
+								view={view}
+							/>
 						</div>
-					)}
-					{view.controls === "slim" && (
-						<div className="border-hairline border-x">
-							<SlimMixer send={send} />
+						{view.controls === "full" && (
+							<div className="border-hairline border-x">
+								<Mixer send={send} />
+							</div>
+						)}
+						{view.controls === "slim" && (
+							<div className="border-hairline border-x">
+								<SlimMixer send={send} />
+							</div>
+						)}
+						{view.controls === "none" && <div className="border-hairline border-l" />}
+						<div ref={zones.two} className="min-w-0 flex-1">
+							<Deck
+								deck="two"
+								error={loadError(loads.two)}
+								send={send}
+								sectionRef={deckTwo}
+								view={view}
+							/>
 						</div>
-					)}
-					{view.controls === "none" && <div className="border-hairline border-l" />}
-					<div ref={zones.two} className="min-w-0 flex-1">
-						<Deck
-							deck="two"
-							error={loadError(loads.two)}
-							send={send}
-							sectionRef={deckTwo}
-							view={view}
-						/>
 					</div>
-				</div>
+				</ShortcutsShown>
 			</div>
 			<PerformBrowser
 				songs={songs}

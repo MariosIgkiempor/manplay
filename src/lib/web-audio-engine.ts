@@ -23,6 +23,10 @@ export class WebAudioEngine implements AudioEngine {
 	private sourced = 0;
 	/** A load put back at launch, which starts where it was left instead of at the start point. */
 	private resumeAt: { load: number; at: Seconds } | null = null;
+	/** Where a hand holds the song. The element is paused meanwhile, though the player still plays. */
+	private heldAt: Seconds | null = null;
+	/** Where the element was last put or started: it stands there a moment before the sound moves. */
+	private standsAt: Seconds = 0;
 	/** Where the start point put the loaded song, for Previous to go back to. */
 	private startedAt: Seconds = 0;
 
@@ -35,13 +39,17 @@ export class WebAudioEngine implements AudioEngine {
 		const on = (event: keyof HTMLMediaElementEventMap, handler: () => void) =>
 			this.audio.addEventListener(event, handler, { signal: this.listening.signal });
 		on("play", () => this.store.change({ playing: true }));
-		on("pause", () => this.store.change({ playing: false }));
+		on("pause", () => {
+			if (this.audio.paused && this.heldAt === null) {
+				this.store.change({ playing: false });
+			}
+		});
 		// A new source stops the old one without a pause event; a song loaded to edit stays still.
 		on("emptied", () => this.store.change({ playing: false }));
 		// The song before, still playing while the next one's address is looked up, is not this one;
 		// nor is the start of a song put back at launch, before it has been moved to where it was left.
 		on("timeupdate", () => {
-			if (this.sourced === this.loads && this.waiting() === null) {
+			if (this.sourced === this.loads && this.waiting() === null && this.heldAt === null) {
 				this.store.report(this.audio.currentTime);
 			}
 		});
@@ -59,7 +67,8 @@ export class WebAudioEngine implements AudioEngine {
 		this.store.change({ queue, index });
 		if (again) {
 			this.startedAt = 0;
-			this.audio.currentTime = 0;
+			this.heldAt = null;
+			this.put(0);
 			this.resume();
 		} else {
 			this.open(true);
@@ -95,12 +104,18 @@ export class WebAudioEngine implements AudioEngine {
 	}
 
 	resume(): void {
-		if (this.store.current() !== null) {
+		if (this.heldAt !== null) {
+			this.store.change({ playing: true });
+		} else if (this.store.current() !== null) {
+			this.standsAt = this.audio.currentTime;
 			this.audio.play().catch((e: unknown) => this.store.change({ error: describeError(e) }));
 		}
 	}
 
 	pause(): void {
+		if (this.heldAt !== null) {
+			this.store.change({ playing: false });
+		}
 		this.audio.pause();
 	}
 
@@ -118,13 +133,34 @@ export class WebAudioEngine implements AudioEngine {
 
 	seek(to: Seconds): void {
 		const waiting = this.waiting();
-		if (waiting === null) {
-			this.audio.currentTime = to;
+		if (this.heldAt !== null) {
+			this.heldAt = to;
+		} else if (waiting === null) {
+			this.put(to);
 		} else {
 			waiting.at = to;
 		}
 		// The element only says so once it has got there, which a paused song may take a while to do.
 		this.store.report(to);
+	}
+
+	hold(): void {
+		if (this.heldAt === null && this.store.current() !== null) {
+			this.heldAt = this.getTime();
+			this.audio.pause();
+		}
+	}
+
+	letGo(): void {
+		const at = this.heldAt;
+		if (at === null) {
+			return;
+		}
+		this.heldAt = null;
+		this.seek(at);
+		if (this.store.getState().playing) {
+			this.resume();
+		}
 	}
 
 	setVolume(volume: number): void {
@@ -140,7 +176,17 @@ export class WebAudioEngine implements AudioEngine {
 		this.startPoint = pick;
 	}
 
-	getTime = (): Seconds => this.waiting()?.at ?? this.audio.currentTime;
+	getTime = (): Seconds => this.heldAt ?? this.waiting()?.at ?? this.audio.currentTime;
+
+	getSpeed = (): number => {
+		const { audio } = this;
+		const moves =
+			this.store.getState().playing &&
+			this.heldAt === null &&
+			!audio.seeking &&
+			audio.currentTime > this.standsAt;
+		return moves ? 1 : 0;
+	};
 
 	dispose(): void {
 		this.loads += 1;
@@ -152,6 +198,11 @@ export class WebAudioEngine implements AudioEngine {
 	/** The song put back at launch, until the element has read it and can be moved in it. */
 	private waiting(): { at: Seconds } | null {
 		return this.resumeAt?.load === this.loads ? this.resumeAt : null;
+	}
+
+	private put(at: Seconds): void {
+		this.standsAt = at;
+		this.audio.currentTime = at;
 	}
 
 	private goTo(index: number): void {
@@ -173,7 +224,8 @@ export class WebAudioEngine implements AudioEngine {
 		if (to === index) {
 			// The same song again: it is loaded already, so it starts over where songs start.
 			this.startedAt = 0;
-			this.audio.currentTime = 0;
+			this.heldAt = null;
+			this.put(0);
 			this.startAtPick();
 			this.resume();
 		} else {
@@ -190,6 +242,8 @@ export class WebAudioEngine implements AudioEngine {
 		this.loads += 1;
 		const load = this.loads;
 		this.startedAt = 0;
+		this.heldAt = null;
+		this.standsAt = 0;
 		this.store.report(0);
 		this.store.change({ error: null });
 		trackUrl(track)
@@ -227,7 +281,7 @@ export class WebAudioEngine implements AudioEngine {
 		if (resume?.load !== this.loads) {
 			this.startAtPick();
 		} else if (resume.at > 0 && resume.at < audio.duration) {
-			audio.currentTime = resume.at;
+			this.put(resume.at);
 		} else {
 			// Left at its start, or past the end of the song as it is now: it waits at its start.
 			this.store.report(audio.currentTime);
@@ -246,7 +300,7 @@ export class WebAudioEngine implements AudioEngine {
 			.then((at) => {
 				if (at !== null && at > 0 && at < audio.duration && audio.src === src) {
 					this.startedAt = at;
-					audio.currentTime = at;
+					this.put(at);
 				}
 			})
 			.catch(() => undefined);

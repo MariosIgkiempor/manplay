@@ -116,9 +116,10 @@ export function isShortcut(
 	return shortcutFor(e, scope)?.id === id;
 }
 
-/** An action's first key as this platform writes it (`⌘K`, `Ctrl+K`), or null when unbound. */
-export function useShortcutLabel(id: ShortcutId): string | null {
-	const first = useBindings().get(id)?.[0];
+/** An action's first key as this platform writes it (`⌘K`, `Ctrl+K`), or null when it has none. */
+export function useShortcutLabel(id: ShortcutId | null): string | null {
+	const bound = useBindings();
+	const first = id === null ? undefined : bound.get(id)?.[0];
 	const mac = useMacLabels();
 	return first === undefined ? null : chordLabel(first, mac);
 }

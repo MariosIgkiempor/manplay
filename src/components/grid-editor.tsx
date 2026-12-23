@@ -187,7 +187,9 @@ function useDeckPosition() {
 	return {
 		playing: player.playing,
 		position: player.getTime,
+		speed: player.getSpeed,
 		moveTo: player.seek,
+		hand: { hold: player.hold, moveTo: player.seek, letGo: player.letGo },
 		revision,
 		toggle: player.toggle,
 	};
@@ -304,6 +306,7 @@ function Editor({
 	useMetronome({
 		grid,
 		position: pos.position,
+		speed: pos.speed,
 		playing: pos.playing,
 		on: metronomeOn,
 		volume,
@@ -481,11 +484,12 @@ function Editor({
 								<WaveformDetail
 									analysis={draft}
 									position={pos.position}
+									speed={pos.speed}
 									running={pos.playing}
 									window={zoom}
 									onZoom={setZoom}
 									cues={cues}
-									onScrub={pos.moveTo}
+									hand={pos.hand}
 									className="h-32"
 								/>
 							</div>

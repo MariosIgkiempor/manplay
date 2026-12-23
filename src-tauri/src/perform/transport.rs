@@ -468,6 +468,19 @@ impl Transport {
         self.speed
     }
 
+    /// How fast the song moves now, whatever moves it.
+    pub(super) fn moving(&self) -> Speed {
+        match &self.motion {
+            Motion::Scratching(scratch) => scratch.speed(&self.jog),
+            Motion::Rolling { bend } if self.playing => self.speed + *bend,
+            Motion::Rolling { .. } => 0.0,
+        }
+    }
+
+    pub(super) fn is_scratching(&self) -> bool {
+        matches!(self.motion, Motion::Scratching(_))
+    }
+
     pub(super) fn key_lock(&self) -> bool {
         self.key_lock
     }

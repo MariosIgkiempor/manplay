@@ -1,6 +1,7 @@
 import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import {
 	Compass,
+	Disc3,
 	Flag,
 	FolderTree,
 	Grid3x3,
@@ -11,6 +12,7 @@ import {
 	Plus,
 	RotateCcw,
 	Scissors,
+	SlidersHorizontal,
 	Trash2,
 	Wrench,
 } from "lucide-react";
@@ -58,6 +60,7 @@ interface Editing {
 /** Where a kind of shortcut works, when its sections' titles do not tell. */
 const WORKS_IN: Partial<Record<ShortcutScope, string>> = {
 	deck: "While the waveform shows",
+	perform: "In Perform",
 	files: "In Files",
 };
 
@@ -92,6 +95,14 @@ const SECTIONS: readonly {
 	},
 	{ scope: "deck", group: "Beat grid", title: "Beat grid", icon: <Grid3x3 className={ICON} /> },
 	{ scope: "deck", group: "Cues", title: "Cues", icon: <Flag className={ICON} /> },
+	{ scope: "perform", group: "Deck 1", title: "Deck 1", icon: <Disc3 className={ICON} /> },
+	{ scope: "perform", group: "Deck 2", title: "Deck 2", icon: <Disc3 className={ICON} /> },
+	{
+		scope: "perform",
+		group: "Mixer",
+		title: "Mixer",
+		icon: <SlidersHorizontal className={ICON} />,
+	},
 	{
 		scope: "files",
 		group: "Move around",

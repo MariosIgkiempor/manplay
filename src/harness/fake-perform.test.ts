@@ -389,6 +389,15 @@ describe("jog wheel", () => {
 		expect(one().position).toBeCloseTo(51.8, 6);
 	});
 
+	it("holds a playing song still under a hand, and lets it go on", () => {
+		send(seek(50), PLAY, { kind: "jogTouch", deck: "one", button: "pressed" });
+		sim.advance(1);
+		expect(one()).toMatchObject({ playing: true, moving: 0, position: 50 });
+		send({ kind: "jogTouch", deck: "one", button: "released" });
+		sim.advance(1);
+		expect(one()).toMatchObject({ moving: 1, position: 51 });
+	});
+
 	it("nudges a playing song from the side", () => {
 		send(seek(50), PLAY, { kind: "jogTurn", deck: "one", surface: "side", ticks: -10 });
 		expect(one().position).toBeCloseTo(49.98, 6);

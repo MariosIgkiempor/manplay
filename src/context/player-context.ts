@@ -41,8 +41,13 @@ export interface PlayerApi {
 	next: () => void;
 	prev: () => void;
 	seek: (seconds: number) => void;
+	/** Holds the song under a hand that scrubs it: it moves only by `seek` until `letGo`. */
+	hold: () => void;
+	letGo: () => void;
 	/** The audio element's position right now, finer than {@link usePlayerTime}. */
 	getTime: () => number;
+	/** How fast the song moves by itself right now, 1 its own speed; 0 while stopped or held. */
+	getSpeed: () => number;
 	setVolume: (volume: number) => void;
 	/**
 	 * Where each song starts from now on, asked as it loads (seconds, or null for the beginning);

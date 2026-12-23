@@ -35,6 +35,8 @@ const DECK = {
 	length: 361,
 	cuePoint: 12,
 	speed: 1.02,
+	moving: 1.02,
+	scratching: false,
 	tempo: 0.625,
 	bpm: 124.44,
 	hotCues: [12, null, null, null, 64, null, null, null],

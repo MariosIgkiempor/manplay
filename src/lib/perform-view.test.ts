@@ -22,6 +22,8 @@ describe("the kept view", () => {
 			{ layout: "stacked", waveColour: "rainbow", zoom: "8" },
 			{ ...DEFAULT_VIEW, layout: "stacked", zoom: "8" },
 		],
+		["shortcuts hidden", { shortcuts: false }, { ...DEFAULT_VIEW, shortcuts: false }],
+		["shortcuts kept as a word", { shortcuts: "off" }, DEFAULT_VIEW],
 		["a zoom kept as a number", { zoom: 8 }, DEFAULT_VIEW],
 		["a shape this build no longer draws", { waveShape: "outline" }, DEFAULT_VIEW],
 		[

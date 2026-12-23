@@ -43,6 +43,11 @@ pub struct DeckSnapshot {
     pub cue_point: Seconds,
     /// The speed the tempo slider and SYNC ask for; not the hand on the jog wheel.
     pub speed: Speed,
+    /// How fast the song moves now, by itself, under a hand or with a nudge: 0 while it stands
+    /// still, below 0 backwards.
+    pub moving: Speed,
+    /// A hand on the jog wheel moves the song, or it is still coming back from one.
+    pub scratching: bool,
     pub tempo: Position,
     /// The song's tempo at that speed; none for a song without a beat grid.
     pub bpm: Option<BeatsPerMinute>,

@@ -6,6 +6,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { ShortcutCap } from "#/components/perform/shortcut-cap.tsx";
 import type { ControlPosition, PerformState } from "#/lib/api.ts";
 import { KEY, KEY_GROUP, LIT } from "#/lib/deck-look.ts";
 import {
@@ -16,7 +17,10 @@ import {
 	spokenPosition,
 } from "#/lib/perform-controls.ts";
 import { usePerformReports } from "#/lib/perform-feed.ts";
+import type { ShortcutId } from "#/lib/shortcuts.ts";
 import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
+import { keyHint, useShortcutLabel } from "#/lib/use-shortcuts.ts";
+import { useWheelTurn } from "#/lib/use-wheel-turn.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -92,7 +96,7 @@ const DIAL = 30;
 const RING = DIAL / 2 - 2;
 
 /**
- * A knob: drag up or down to turn it (⇧ for finer), double-click to put it back where it rests,
+ * A knob: drag up or down or scroll to turn it (⇧ for finer), double-click to put it back where it rests,
  * arrow keys to step.
  */
 export function Knob({
@@ -123,6 +127,7 @@ export function Knob({
 		hold(next, drag.current !== null);
 		send(next);
 	};
+	const wheel = useWheelTurn(shown, update, disabled);
 	const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
 		if (disabled || e.button !== 0) {
 			return;
@@ -146,6 +151,7 @@ export function Knob({
 	return (
 		<div className="flex flex-col items-center gap-0.5">
 			<div
+				ref={wheel}
 				role="slider"
 				tabIndex={disabled ? -1 : 0}
 				aria-label={label}
@@ -279,7 +285,7 @@ const FADER_SHAPES: Record<Orientation, FaderShape> = {
 };
 
 /**
- * A fader: press or drag along it, double-click for its resting place, arrow keys to step. One
+ * A fader: press or drag along it, or scroll (⇧ for finer), double-click for its resting place, arrow keys to step. One
  * that rests in its centre (tempo, crossfader) fills in the accent colour from there, as a knob's
  * arc does. The cap and the fill move by `transform` only.
  */
@@ -313,12 +319,14 @@ export function Fader({
 		hold(next, dragging);
 		send(next);
 	};
+	const wheel = useWheelTurn(shown, update, disabled);
 	const at = (e: PointerEvent<HTMLDivElement>) => {
 		const { start, length, at: pointer } = shape.along(e.currentTarget.getBoundingClientRect(), e);
 		return faderPosition({ start, length }, pointer, orientation === "vertical");
 	};
 	return (
 		<div
+			ref={wheel}
 			role="slider"
 			tabIndex={disabled ? -1 : 0}
 			aria-label={label}
@@ -466,6 +474,7 @@ export function KeyGroup({
 export function DeckKey({
 	label,
 	hint,
+	shortcut,
 	on,
 	disabled = false,
 	onPress,
@@ -477,6 +486,8 @@ export function DeckKey({
 	label: string;
 	/** Hover text when the label alone would not say it. */
 	hint?: string;
+	/** Its key on the keyboard, added to the hover text and, when the view shows them, under it. */
+	shortcut?: ShortcutId | undefined;
 	/** Lit or not, for a key that stays on; none for one that only acts. */
 	on?: boolean | undefined;
 	disabled?: boolean;
@@ -489,6 +500,7 @@ export function DeckKey({
 	className?: string;
 	children: ReactNode;
 }) {
+	const key = keyHint(useShortcutLabel(shortcut ?? null));
 	const pressed = useRef(false);
 	const release = () => {
 		if (pressed.current) {
@@ -501,7 +513,7 @@ export function DeckKey({
 			type="button"
 			aria-label={label}
 			aria-pressed={on}
-			data-hint={hint ?? label}
+			data-hint={`${hint ?? label}${key}`}
 			{...(tour === undefined ? {} : tourTarget(tour))}
 			disabled={disabled}
 			onPointerDown={(e) => {
@@ -526,9 +538,17 @@ export function DeckKey({
 					release();
 				}
 			}}
-			className={cn(KEY, LIT, "h-6 min-w-7 px-1.5 font-medium text-xs [&_svg]:size-3.5", className)}
+			className={cn(
+				KEY,
+				LIT,
+				// As tall as the tallest key of its group, which is one with its shortcut under it.
+				"min-h-6 min-w-7 flex-col gap-0 self-stretch px-1.5 font-medium text-xs [&_svg]:size-3.5",
+				shortcut !== undefined && "py-0.5",
+				className,
+			)}
 		>
-			{children}
+			<span className="flex h-4 items-center gap-1">{children}</span>
+			{shortcut !== undefined && <ShortcutCap shortcut={shortcut} />}
 		</button>
 	);
 }
