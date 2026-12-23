@@ -10,5 +10,5 @@ export function useLibraryWide(): string | null {
 	if (home === undefined || home.kind === "none") {
 		return null;
 	}
-	return home.name ?? "the shared library";
+	return home.name ?? "the Remote Library";
 }

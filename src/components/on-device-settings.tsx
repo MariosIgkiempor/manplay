@@ -18,9 +18,8 @@ const songCount = (n: number): string => (n === 1 ? "1 song" : `${n.toLocaleStri
 function streamOnlyLine({ streamed, keptByPlaylist, notOnDestination }: StreamOnlyReport) {
 	return [
 		`${songCount(streamed)} stream${streamed === 1 ? "s" : ""} now.`,
-		keptByPlaylist > 0 && `${keptByPlaylist.toLocaleString()} stay: a playlist you keep has them.`,
-		notOnDestination > 0 &&
-			`${notOnDestination.toLocaleString()} stay: the Remote Library does not have them yet.`,
+		keptByPlaylist > 0 && `${keptByPlaylist.toLocaleString()} kept by a playlist.`,
+		notOnDestination > 0 && `${notOnDestination.toLocaleString()} not in the Remote Library yet.`,
 	]
 		.filter(Boolean)
 		.join(" ");
@@ -68,7 +67,7 @@ export function OnDeviceSettings() {
 						destructive
 						disabled={count === 0 || streamOnly.isPending}
 						confirmLabel={`Stream ${songCount(count)} only`}
-						consequence="Their files leave this phone, and the songs play from the Remote Library. Songs of a playlist you keep stay."
+						consequence="Plays from the Remote Library. Kept playlists stay."
 						onConfirm={() => streamOnly.mutate([...here.ids])}
 					>
 						<CloudUpload />

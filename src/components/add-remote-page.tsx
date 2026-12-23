@@ -19,14 +19,12 @@ import type { DestinationService } from "#/lib/places.ts";
 import { type LibraryPlace, useDevice, useLibraryHome, useLibraryRoot } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
 
-const WORDS: Record<ShareIntent, { title: string; where: string }> = {
+const WORDS: Record<ShareIntent, { title: string }> = {
 	start: {
 		title: "Start a library",
-		where: "Where can all your devices reach it?",
 	},
 	join: {
 		title: "Join a library",
-		where: "Where does your other device keep it?",
 	},
 };
 
@@ -56,11 +54,10 @@ function Pick({
 	const navigate = useNavigate();
 	const { songs } = useDevice();
 	const root = useLibraryRoot().data ?? null;
-	const { where } = WORDS[intent];
 	return (
 		<Screen header={<Heading intent={intent} />}>
 			<div className={cn("contents", easeIn)}>
-				<Group title={where}>
+				<Group title="Location" titleHidden>
 					<PickService
 						onPick={(service) => void navigate({ to: "/remote/add", search: { intent, service } })}
 					/>
@@ -71,9 +68,7 @@ function Pick({
 									<OptionRow.Mark>
 										<FolderOpen />
 									</OptionRow.Mark>
-									<OptionRow.Text title="Your library folder">
-										If other computers open this same folder, like a network share
-									</OptionRow.Text>
+									<OptionRow.Text title="Music folder on a network share" />
 									<OptionRow.Chevron />
 								</OptionRow>
 							</li>
@@ -123,9 +118,7 @@ export function AddRemotePage({
 		});
 		const target = now.find((t) => t.id === added.id);
 		if (target?.role === "backup") {
-			setProblem(
-				"That is one of your Backups, which no other device may share. Pick another folder.",
-			);
+			setProblem("That folder is a Backup. Choose another.");
 		} else if (target) {
 			setAsking({ place: { kind: "target", target }, added });
 		}

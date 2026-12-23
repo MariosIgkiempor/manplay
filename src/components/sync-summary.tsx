@@ -792,11 +792,9 @@ function Gather({
 				variant={variant}
 				targets={targets}
 				scannedAt={Math.min(...reviewed.map((r) => r.scannedAt))}
-				libraryData={libraryIds.length > 0}
 				rest={split && { onTheirOwn: split.onTheirOwn, paused }}
 				onReviewAll={() => onScope("everything")}
 				onRefresh={refresh}
-				onSyncLibrary={() => void run()}
 				onClose={onClose}
 			/>
 		);
@@ -943,28 +941,24 @@ function upToDateTitle(targets: readonly Row[]): string {
 }
 
 /**
- * Nothing to send, bring or settle anywhere: one calm line on when it was checked, with Refresh. Destinations sharing library data still offer to exchange it. On the
- * Remote Library it also stands for "nothing needs you", with what syncs on its own (`rest`).
+ * Nothing to send, bring or settle anywhere: one calm line on when it was checked, with Refresh.
+ * On the Remote Library it also stands for "nothing needs you", with what syncs on its own (`rest`).
  */
 function UpToDate({
 	variant,
 	targets,
 	scannedAt,
-	libraryData,
 	rest,
 	onReviewAll,
 	onRefresh,
-	onSyncLibrary,
 	onClose,
 }: {
 	variant: SyncShellVariant;
 	targets: readonly Row[];
 	scannedAt: number;
-	libraryData: boolean;
 	rest: { onTheirOwn: number; paused: boolean } | null;
 	onReviewAll: () => void;
 	onRefresh: () => void;
-	onSyncLibrary: () => void;
 	onClose: (() => void) | undefined;
 }) {
 	const going = rest && restText(rest.onTheirOwn, rest.paused);
@@ -972,18 +966,11 @@ function UpToDate({
 		<SyncShell
 			variant={variant}
 			footer={
-				(libraryData || onClose) && (
+				onClose && (
 					<div className="flex gap-2">
-						{onClose && (
-							<Button variant="outline" onClick={onClose}>
-								Close
-							</Button>
-						)}
-						{libraryData && (
-							<Button className="flex-1" onClick={onSyncLibrary}>
-								<RefreshCw /> Sync library data
-							</Button>
-						)}
+						<Button variant="outline" onClick={onClose}>
+							Close
+						</Button>
 					</div>
 				)
 			}
@@ -1038,7 +1025,7 @@ function SyncButton({
 	} else if (total === 0) {
 		label = "Sync library data";
 	} else if (unconfirmedDeletes > 0) {
-		label = `Tick “Delete ${countOf(unconfirmedDeletes, "file")}” first`;
+		label = `Select “Delete ${countOf(unconfirmedDeletes, "file")}” first`;
 	}
 	return (
 		<Button

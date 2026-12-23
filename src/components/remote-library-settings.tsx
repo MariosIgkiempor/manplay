@@ -25,7 +25,6 @@ import {
 	useSyncIgnore,
 	useTargetScan,
 } from "#/lib/queries.ts";
-import { lastSyncText } from "#/lib/remote-library.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import type { JoinedLibrary } from "#/lib/use-remote-library.ts";
 
@@ -71,11 +70,7 @@ function PauseRow() {
 		return null;
 	}
 	return (
-		<FieldRow
-			label="Pause syncing on this device"
-			description={lastSyncText(status?.last ?? null)}
-			align="center"
-		>
+		<FieldRow label="Pause syncing on this device" align="center">
 			<Switch
 				label="Pause syncing on this device"
 				checked={status?.auto === false}
@@ -98,7 +93,7 @@ function KeptOnTarget({ target }: { target: SyncTarget }) {
 
 function KeptInFolder({ root }: { root: string }) {
 	return (
-		<Group title="Where it is kept">
+		<Group title="Location">
 			<FieldRow label={root} />
 		</Group>
 	);
@@ -166,7 +161,7 @@ export function UnavailableSongs() {
 		<Group>
 			<FieldRow
 				label="Songs that cannot play"
-				description={`${countOf(count, "song")} from a Remote Library this device left. Join it again to play them.`}
+				description={`${countOf(count, "song")} from a library this device left.`}
 				align="center"
 			>
 				<div className="space-y-1">
@@ -175,7 +170,7 @@ export function UnavailableSongs() {
 						destructive
 						disabled={remove.isPending}
 						confirmLabel="Remove them from the library"
-						consequence="They leave your library, playlists and tags. The database is backed up first."
+						consequence="Also from playlists and tags. The database is backed up first."
 						onConfirm={() => remove.mutate()}
 					>
 						Remove them…

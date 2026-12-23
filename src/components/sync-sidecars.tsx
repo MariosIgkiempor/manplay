@@ -36,7 +36,7 @@ export function SyncSidecars({
 		<div className="border-hairline border-t px-[var(--diff-inset)] py-2 text-xs">
 			<label
 				className="flex cursor-pointer flex-wrap items-center gap-x-2 gap-y-1"
-				data-hint="Files macOS leaves beside songs and folders on disks like exFAT. They hold no music."
+				data-hint="macOS leftovers. No music in them."
 			>
 				<input
 					type="checkbox"

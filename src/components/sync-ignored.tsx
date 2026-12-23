@@ -33,7 +33,7 @@ export function SyncIgnoredList({
 	return (
 		<details className="px-[var(--diff-inset,0px)] py-2 text-xs">
 			<summary className="cursor-pointer text-muted-foreground">
-				{ignored.length.toLocaleString()} ignored: never copied here or deleted there
+				{ignored.length.toLocaleString()} ignored
 			</summary>
 			<div ref={moveRows}>
 				{library !== null && (

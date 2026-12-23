@@ -39,14 +39,14 @@ function Pill({ tone, children }: { tone: string; children: string }) {
 
 function rowDetail(row: JellyfinPlanRow): string {
 	if (row.action === "remove") {
-		return "Deleted from Jellyfin (a copy of its song list is kept)";
+		return "Deleted from Jellyfin, song list kept";
 	}
 	const parts = [plural(row.songs, "song")];
 	if (row.added > 0 || row.removed > 0) {
 		parts.push(`+${row.added} −${row.removed}`);
 	}
 	if (row.action === "reshare") {
-		parts.push("made again for the people now chosen, the old one deleted");
+		parts.push("recreated for the people now chosen");
 	}
 	if (row.oldName !== null) {
 		parts.push(`was “${row.oldName}”`);
@@ -62,11 +62,7 @@ function PlanList({ rows }: { rows: JellyfinPlanRow[] }) {
 		(a, b) => ACTION[a.action].order - ACTION[b.action].order || a.name.localeCompare(b.name),
 	);
 	if (sorted.length === 0) {
-		return (
-			<p className="text-muted-foreground text-sm">
-				No playlists chosen yet: pick them under Playlists.
-			</p>
-		);
+		return <p className="text-muted-foreground text-sm">No playlists chosen</p>;
 	}
 	return (
 		<ul className={`${ROWS} px-4`}>
@@ -155,7 +151,7 @@ export function JellyfinPushRow({ targetId }: { targetId: number }) {
 			description={
 				last
 					? `Sent ${timeAgo(last.at)}: ${pushSummaryText(last.summary)}.`
-					: "Sent after each sync. Renames and removals wait for your review."
+					: "Renames and removals need your review."
 			}
 			align="center"
 		>

@@ -53,7 +53,7 @@ describe("failureGroups", () => {
 		[
 			"a file is already at that path",
 			"A file is already at the new path",
-			"Nothing was overwritten. Remove or rename the file that is there, then sync again.",
+			"Remove or rename it, then sync again.",
 		],
 		["403 Forbidden", "403 Forbidden", "Check the key's permissions and bucket name."],
 		["no such file", "no such file", "Rescan your library."],

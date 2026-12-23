@@ -97,7 +97,7 @@ export function remoteStateText(state: RemoteState): string {
 		case "reading":
 			return "Checking for changes";
 		case "onTheirOwn":
-			return `${state.files.toLocaleString()} ${state.files === 1 ? "change syncs on its" : "changes sync on their"} own`;
+			return `${state.files.toLocaleString()} ${state.files === 1 ? "change syncs" : "changes sync"} automatically`;
 		case "inSync":
 			return "In sync";
 	}
@@ -134,7 +134,7 @@ export function sendingState({
 /** How the last sync went, in a few words. */
 export function lastSyncText(last: LibrarySyncStatus["last"]): string {
 	if (last === null) {
-		return "Not synced yet since dubpl8 opened";
+		return "Not synced yet";
 	}
 	const moved = [
 		last.sent > 0 ? `${last.sent.toLocaleString()} sent` : null,
@@ -150,7 +150,5 @@ export function remoteStateDetail(state: RemoteState, last: LibrarySyncStatus["l
 		return detail === null ? title : `${title}. ${detail}`;
 	}
 	const lastSync = lastSyncText(last);
-	return state.kind === "paused"
-		? `${lastSync}. Nothing goes out or comes in until you resume or press Sync now.`
-		: lastSync;
+	return state.kind === "paused" ? `${lastSync}. Paused until you resume.` : lastSync;
 }

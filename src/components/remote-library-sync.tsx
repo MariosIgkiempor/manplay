@@ -85,7 +85,7 @@ function StateLine({ targetId }: { targetId: number | null }) {
 	);
 }
 
-/** The tab's figures: what needs the person, songs in sync, the last sync's traffic and age. */
+/** The tab's figures: what needs the person, songs in sync, and a sync that failed. */
 function RemoteReadout({ place }: { place: LibraryPlace | null }) {
 	const waiting = needsYouCount(useRemoteFacts());
 	const last = useLibrarySyncStatus().data?.last ?? null;
@@ -94,7 +94,7 @@ function RemoteReadout({ place }: { place: LibraryPlace | null }) {
 	// A device that streams its songs has none of its own to be in sync.
 	const target = place?.kind === "target" && songs === "folder" ? place.target : null;
 	return (
-		<Readout label="The Remote Library in figures">
+		<Readout label="Remote Library figures">
 			<ReadoutFigure
 				value={waiting.toLocaleString()}
 				label={waiting === 1 ? "needs you" : "need you"}
@@ -109,21 +109,13 @@ function RemoteReadout({ place }: { place: LibraryPlace | null }) {
 					<Meter share={library > 0 ? target.syncedTracks / library : 1} />
 				</ReadoutFigure>
 			)}
-			{last === null ? (
-				<ReadoutFigure value="–" label="no sync since dubpl8 opened" />
-			) : (
-				<>
-					<ReadoutFigure
-						value={`${last.sent.toLocaleString()} / ${last.received.toLocaleString()}`}
-						label="changes sent / received"
-					/>
-					<ReadoutFigure
-						value={shortAgo(last.at)}
-						label={last.error === null ? "since the last sync" : "since a sync failed"}
-						tone={last.error === null ? undefined : "bad"}
-						hint={lastSyncText(last)}
-					/>
-				</>
+			{last?.error && (
+				<ReadoutFigure
+					value={shortAgo(last.at)}
+					label="since a sync failed"
+					tone="bad"
+					hint={lastSyncText(last)}
+				/>
 			)}
 		</Readout>
 	);

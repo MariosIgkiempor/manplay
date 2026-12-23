@@ -210,7 +210,7 @@ function RemoteMarkIcon({ state }: { state: RemoteState }) {
 export function RemoteRow() {
 	const active = Boolean(useRowMatch()({ to: "/remote", fuzzy: true }));
 	const library = useRemoteLibrary();
-	const label = library === null ? "Share a library…" : "Remote Library";
+	const label = library === null ? "Start a library…" : "Remote Library";
 	const row = (hoverAction?: ReactNode, trailing?: ReactNode) => (
 		<div className={cn("group/row relative", rowClass(active))}>
 			<Link to="/remote" className={cn(rowBase, "outline-none")} {...pageRow(label)}>

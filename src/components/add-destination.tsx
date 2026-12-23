@@ -222,7 +222,7 @@ export function AddTailscale({
 /** The folder the footer's button would add, or what is still to pick. */
 function pickedLine(machine: string | null, path: string[]): string {
 	if (machine === null) {
-		return "Pick a machine";
+		return "Choose a machine";
 	}
-	return path.length === 0 ? "Pick a folder on it" : [machine, ...path].join(" / ");
+	return path.length === 0 ? "Choose a folder" : [machine, ...path].join(" / ");
 }

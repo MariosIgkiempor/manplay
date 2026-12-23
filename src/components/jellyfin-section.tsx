@@ -385,7 +385,7 @@ function JellyfinForm({ targetId, saved }: { targetId: number; saved: JellyfinSe
 }
 
 function songCheckText(check: JellyfinSongCheck): string {
-	const found = `${check.found.toLocaleString()} of ${check.synced.toLocaleString()} synced songs are in Jellyfin.`;
+	const found = `${check.found.toLocaleString()} of ${check.synced.toLocaleString()} songs found in Jellyfin.`;
 	const parts = [found];
 	if (check.missing > 0) {
 		parts.push(
@@ -393,7 +393,7 @@ function songCheckText(check: JellyfinSongCheck): string {
 		);
 	}
 	if (check.ambiguous > 0) {
-		parts.push(`${check.ambiguous.toLocaleString()} found more than once, so left out.`);
+		parts.push(`${check.ambiguous.toLocaleString()} left out: found more than once.`);
 	}
 	return parts.join(" ");
 }

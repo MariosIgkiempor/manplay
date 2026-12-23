@@ -28,6 +28,7 @@ import {
 	useSyncTargets,
 	useTracks,
 } from "#/lib/queries.ts";
+import { lastSyncText } from "#/lib/remote-library.ts";
 import type { SyncDirection } from "#/lib/sync-choices.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
@@ -42,7 +43,7 @@ function RejoinRow() {
 	return (
 		<Group>
 			<FieldRow
-				label={`You were in ${rejoin.name ?? "a Remote Library"} before this library was restored.`}
+				label={`You were in ${rejoin.name ?? "a Remote Library"} before the restore.`}
 				align="center"
 			>
 				<Button
@@ -86,9 +87,7 @@ export function NotSetUp() {
 						</Button>
 					</div>
 				}
-			>
-				Songs, playlists, tags and cues live in a folder you own.
-			</EmptyState>
+			/>
 			<UnavailableSongs />
 		</Screen>
 	);
@@ -129,14 +128,20 @@ function Actions({
 }) {
 	const navigate = useNavigate();
 	const { songs } = useDevice();
-	const paused = useLibrarySyncStatus().data?.auto === false;
+	const status = useLibrarySyncStatus().data;
+	const paused = status?.auto === false;
 	const setAuto = useSetLibraryAuto();
 	const target = place?.kind === "target" ? place.target : null;
 	// A device that streams its songs has no files to review, and nowhere else to keep an edit safe.
 	const hasFiles = songs === "folder";
 	return (
 		<>
-			<Button variant="outline" disabled={syncNow.isPending} onClick={() => syncNow.mutate()}>
+			<Button
+				variant="outline"
+				disabled={syncNow.isPending}
+				data-hint={lastSyncText(status?.last ?? null)}
+				onClick={() => syncNow.mutate()}
+			>
 				<RefreshCw /> Sync now
 			</Button>
 			<HeaderMenu

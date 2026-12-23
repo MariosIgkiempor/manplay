@@ -22,7 +22,7 @@ import {
 import type { JoinedLibrary } from "#/lib/use-remote-library.ts";
 
 export const PHONE_TITLE: Record<RemoteTab, string> = {
-	sync: "Waiting for you",
+	sync: "Needs you",
 	members: "Members",
 	history: "History",
 	settings: "Remote Library",
@@ -73,7 +73,7 @@ function WaitingForYou() {
 		<Page title={PHONE_TITLE.sync} record="warn">
 			<Loaded
 				queries={reads}
-				what="what waits for you"
+				what="what needs you"
 				placeholder={
 					<Group>
 						<ListPlaceholder rows={5} />

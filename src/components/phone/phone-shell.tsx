@@ -74,7 +74,7 @@ function TabBar({ active, onPress }: { active: PhoneTab; onPress: (tab: PhoneTab
 					{tab === "sync" && waiting + unsent > 0 && (
 						<span
 							role="img"
-							aria-label={waiting > 0 ? "Something waits for you" : "Changes waiting to be sent"}
+							aria-label={waiting > 0 ? "Something needs you" : "Changes waiting to be sent"}
 							className={cn(
 								"absolute top-1.5 left-[calc(50%+0.5rem)] size-2 rounded-full ring-2 ring-well",
 								waiting > 0 ? "bg-warning" : "bg-primary",

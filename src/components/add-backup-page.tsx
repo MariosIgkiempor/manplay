@@ -62,11 +62,7 @@ function Pick({ restore, easeIn }: { restore: boolean; easeIn: string | undefine
 	return (
 		<Screen header={<Heading restore={restore} />}>
 			<div className={cn("contents", easeIn)}>
-				<Group
-					title={restore ? "Where is your Backup?" : "Where should the copy go?"}
-					titleHidden
-					description={!restore && NOT_ENCRYPTED}
-				>
+				<Group title="Location" titleHidden description={!restore && NOT_ENCRYPTED}>
 					<PickService
 						onPick={(service) =>
 							void navigate({
@@ -119,7 +115,7 @@ function Place({
 			return;
 		}
 		if (role === "remoteLibrary") {
-			setProblem("Your Remote Library is kept there. Pick another folder.");
+			setProblem("Your Remote Library is there. Choose another folder.");
 			return;
 		}
 		if (role !== "backup") {
