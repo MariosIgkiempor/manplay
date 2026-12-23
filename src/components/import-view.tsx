@@ -16,6 +16,7 @@ import {
 	trashTargets,
 	useLibraryIndex,
 } from "#/lib/import-state.ts";
+import { LIST_GROUP, LIST_PINNED, useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import { useTracks } from "#/lib/queries.ts";
@@ -122,11 +123,12 @@ function Toolbar(p: ToolbarProps) {
 	const scanning = s.find.isPending;
 	const picked = s.selected.size;
 	const ready = s.importable.size;
+	const moveButtons = useListMotion();
 	return (
 		// What the list holds on the left, its buttons right. It stays at the top of the well
 		// while the list scrolls.
 		<div className="sticky top-0 z-10 border-hairline border-b bg-well">
-			<div className="relative flex h-14 items-center gap-1.5 pr-3 pl-5">
+			<div ref={moveButtons} className="relative flex h-14 items-center gap-1.5 pr-3 pl-5">
 				<h2 className="min-w-0 flex-1 truncate font-medium text-md">
 					<ToolbarText {...p} />
 				</h2>
@@ -250,6 +252,7 @@ export function ImportView({ s }: { s: ReturnType<typeof useImport> }) {
 	const { artists, albumsByArtist, existing } = useLibraryIndex(tracks.data);
 	const scanning = s.find.isPending;
 	const progress = useImportProgress(scanning);
+	const moveRows = useListMotion();
 	const groups = s.scan?.groups ?? [];
 	const total = countNew(s.scan);
 	const errors = [s.find, s.add, s.trash].flatMap((m) => (m.isError ? [String(m.error)] : []));
@@ -299,9 +302,9 @@ export function ImportView({ s }: { s: ReturnType<typeof useImport> }) {
 				progress={progress}
 				onTrash={() => void trashKeys(s.selected)}
 			/>
-			<div>
+			<div ref={moveRows}>
 				{groups.length > 0 && (
-					<div className="sticky top-14 z-10 bg-well">
+					<div {...LIST_PINNED} className="sticky top-14 z-10 bg-well">
 						<BrowserHeader />
 					</div>
 				)}
@@ -313,6 +316,7 @@ export function ImportView({ s }: { s: ReturnType<typeof useImport> }) {
 						role="listbox"
 						aria-multiselectable
 						aria-label="New music"
+						{...LIST_GROUP}
 						className={cn("px-3 py-1", s.trash.isPending && "pointer-events-none opacity-60")}
 					>
 						{groups.map((g) => {
