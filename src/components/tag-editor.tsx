@@ -94,6 +94,7 @@ export function TagEditor({
 }) {
 	const view = useTagsRead(where(target));
 	const write = useTagsWrite();
+	const moveParts = useListMotion();
 	// Only edited fields live here; an empty string means "clear this field".
 	const [draft, setDraft] = useState<Draft>({});
 	const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -162,8 +163,9 @@ export function TagEditor({
 			onKeyDown={onKeyDown}
 		>
 			{!embedded && <Header target={target} count={view.data ? count : null} onClose={onClose} />}
-			<div className={cn(!embedded && "min-h-0 flex-1 overflow-y-auto")}>
-				{count > 0 && <TagLookupStrip found={found} />}
+			<div ref={moveParts} className={cn(!embedded && "min-h-0 flex-1 overflow-y-auto")}>
+				{/* There while the tags are read too, so stepping through songs does not blink it. */}
+				{(view.isPending || count > 0) && <TagLookupStrip found={found} />}
 				<Body
 					view={view}
 					target={target}
