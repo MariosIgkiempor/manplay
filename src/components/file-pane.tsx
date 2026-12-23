@@ -710,7 +710,8 @@ export function PaneFilter({
 	onDone: (keep: boolean) => void;
 }) {
 	return (
-		<ListBar>
+		// The rows of a pane start closer to its side than a page's.
+		<ListBar className="sm:px-4">
 			<ListBar.Search
 				inputRef={inputRef}
 				value={value}

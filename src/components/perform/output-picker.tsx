@@ -94,7 +94,7 @@ export function OutputPicker() {
 			>
 				<MenuTrigger
 					aria-label="Sound output"
-					className="-mx-1 flex min-w-0 items-center gap-1.5 rounded-md px-1 outline-none transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 data-[open]:bg-muted/50 data-[open]:text-foreground [&_svg]:size-3.5 [&_svg]:shrink-0"
+					className="-mx-1 flex min-w-0 shrink-[99] items-center gap-1.5 rounded-md px-1 outline-none transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 data-[open]:bg-muted/50 data-[open]:text-foreground [&_svg]:size-3.5 [&_svg]:shrink-0"
 				>
 					<Speaker />
 					<span className="truncate">{playing ?? "No sound output"}</span>

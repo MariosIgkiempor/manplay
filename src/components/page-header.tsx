@@ -98,21 +98,27 @@ function Title({
 	};
 	return (
 		// The heading's own height, type and place, so the page under it stays where it is.
-		<form onSubmit={submit} className="-my-1.5 -ml-2.5 flex items-center gap-1.5">
+		<form onSubmit={submit} className="-my-0.5 -ml-2.5 flex items-center gap-1.5">
 			<Input
 				autoFocus
 				value={text}
 				onChange={(e) => setText(e.target.value)}
 				onKeyDown={(e) => e.key === "Escape" && onCancel()}
 				aria-label="Name"
-				className={cn("h-9 w-80 px-[calc(0.625rem-1px)] md:text-2xl", typeScale.screenTitle)}
+				className={cn("h-7.5 w-80 px-[calc(0.625rem-1px)] md:text-2xl", typeScale.screenTitle)}
 			/>
-			<Button type="submit" size="icon" className="fold-in" aria-label="Save name">
+			<Button
+				type="submit"
+				size="icon-sm"
+				variant="outline"
+				className="fold-in"
+				aria-label="Save name"
+			>
 				<Check />
 			</Button>
 			<Button
 				type="button"
-				size="icon"
+				size="icon-sm"
 				variant="ghost"
 				className="fold-in"
 				aria-label="Cancel rename"
