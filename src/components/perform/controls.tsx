@@ -109,7 +109,7 @@ export function Knob({
 	disabled = false,
 }: {
 	label: string;
-	/** Hover text when the label alone would not say it, such as the controller's name for it. */
+	/** Hover text for what the control itself does not show. */
 	hint?: string;
 	/** The word under it. */
 	caption: string;
@@ -161,7 +161,7 @@ export function Knob({
 				aria-valuenow={Math.round(shown * 100)}
 				aria-valuetext={spokenPosition(shown, centred)}
 				aria-orientation="vertical"
-				data-hint={hint ?? label}
+				data-hint={hint}
 				onPointerDown={onPointerDown}
 				onPointerMove={onPointerMove}
 				onPointerUp={onPointerEnd}
@@ -300,7 +300,7 @@ export function Fader({
 	disabled = false,
 }: {
 	label: string;
-	/** Hover text when the label alone would not say it, such as the controller's name for it. */
+	/** Hover text for what the control itself does not show. */
 	hint?: string;
 	value: number;
 	onChange: (position: ControlPosition) => void;
@@ -336,7 +336,7 @@ export function Fader({
 			aria-valuemax={100}
 			aria-valuenow={Math.round(shown * 100)}
 			aria-valuetext={spokenPosition(shown, centred)}
-			data-hint={hint ?? label}
+			data-hint={hint}
 			onPointerDown={(e) => {
 				if (disabled || e.button !== 0) {
 					return;
@@ -484,7 +484,7 @@ export function DeckKey({
 	children,
 }: {
 	label: string;
-	/** Hover text when the label alone would not say it. */
+	/** Hover text, for a key whose face does not say what it does. */
 	hint?: string;
 	/** Its key on the keyboard, added to the hover text and, when the view shows them, under it. */
 	shortcut?: ShortcutId | undefined;
@@ -500,7 +500,7 @@ export function DeckKey({
 	className?: string;
 	children: ReactNode;
 }) {
-	const key = keyHint(useShortcutLabel(shortcut ?? null));
+	const key = useShortcutLabel(shortcut ?? null);
 	const pressed = useRef(false);
 	const release = () => {
 		if (pressed.current) {
@@ -513,7 +513,7 @@ export function DeckKey({
 			type="button"
 			aria-label={label}
 			aria-pressed={on}
-			data-hint={`${hint ?? label}${key}`}
+			data-hint={hint === undefined ? (key ?? undefined) : `${hint}${keyHint(key)}`}
 			{...(tour === undefined ? {} : tourTarget(tour))}
 			disabled={disabled}
 			onPointerDown={(e) => {

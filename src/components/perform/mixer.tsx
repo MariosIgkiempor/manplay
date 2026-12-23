@@ -186,7 +186,6 @@ function Channel({ deck, send }: { deck: DeckId; send: (control: Control) => voi
 			<div className="flex flex-col items-center gap-0.5">
 				<Knob
 					label={`Trim, channel ${number}`}
-					hint={`Trim, channel ${number} (TRIM)`}
 					caption="Trim"
 					value={trim}
 					onChange={(position) => send({ kind: "trim", deck, position })}
@@ -195,7 +194,6 @@ function Channel({ deck, send }: { deck: DeckId; send: (control: Control) => voi
 					<Knob
 						key={band}
 						label={`${label}, channel ${number}`}
-						hint={`${label}, channel ${number} (EQ ${label.toUpperCase()})`}
 						caption={label}
 						value={bands[band]}
 						onChange={(position) => send({ kind: "equaliser", deck, band, position })}
@@ -203,7 +201,6 @@ function Channel({ deck, send }: { deck: DeckId; send: (control: Control) => voi
 				))}
 				<Knob
 					label={`Filter, channel ${number}`}
-					hint={`Filter, channel ${number} (CFX)`}
 					caption="Filter"
 					value={filter}
 					onChange={(position) => send({ kind: "filter", deck, position })}
@@ -213,7 +210,7 @@ function Channel({ deck, send }: { deck: DeckId; send: (control: Control) => voi
 				<KeyGroup>
 					<DeckKey
 						label={`Headphone cue, channel ${number}`}
-						hint={`Headphone cue, channel ${number} (CUE)`}
+						hint="Headphone cue"
 						shortcut={performShortcut(deck, "Headphones")}
 						on={headphones}
 						onPress={() => send({ kind: "headphoneCue", deck })}
@@ -229,7 +226,6 @@ function Channel({ deck, send }: { deck: DeckId; send: (control: Control) => voi
 					/>
 					<Fader
 						label={`Channel fader ${number}`}
-						hint={`Channel fader ${number} (CHANNEL FADER)`}
 						value={fader}
 						rest={1}
 						orientation="vertical"
@@ -256,18 +252,12 @@ function Echo({ send }: { send: (control: Control) => void }) {
 		<fieldset aria-label="Echo" className="flex flex-col gap-1 border-hairline border-t pt-1.5">
 			<div className="flex items-start justify-between gap-1.5">
 				<KeyGroup>
-					<DeckKey
-						label="Echo"
-						hint="Echo on or off (BEAT FX ON/OFF)"
-						on={on}
-						onPress={() => send({ kind: "effectToggle" })}
-					>
+					<DeckKey label="Echo" on={on} onPress={() => send({ kind: "effectToggle" })}>
 						Echo
 					</DeckKey>
 				</KeyGroup>
 				<Knob
 					label="Echo depth"
-					hint="Echo depth (LEVEL/DEPTH)"
 					caption="Depth"
 					centred={false}
 					value={depth}
@@ -277,7 +267,7 @@ function Echo({ send }: { send: (control: Control) => void }) {
 					<KeyGroup>
 						<DeckKey
 							label="Shorter echo"
-							hint="Shorter echo (BEAT ◀)"
+							hint="Shorter echo"
 							onPress={() => send({ kind: "effectBeats", steps: -1 })}
 							className="min-w-5 px-0"
 						>
@@ -291,7 +281,7 @@ function Echo({ send }: { send: (control: Control) => void }) {
 						</output>
 						<DeckKey
 							label="Longer echo"
-							hint="Longer echo (BEAT ▶)"
+							hint="Longer echo"
 							onPress={() => send({ kind: "effectBeats", steps: 1 })}
 							className="min-w-5 px-0"
 						>
@@ -309,7 +299,6 @@ function Echo({ send }: { send: (control: Control) => void }) {
 						key={option}
 						on={channel === option}
 						label={option === "master" ? "Master" : `Channel ${deckNumber(option)}`}
-						hint={`Echo on ${option === "master" ? "the master" : `channel ${deckNumber(option)}`} (CH SELECT)`}
 						onPress={() => send({ kind: "effectChannel", channel: option })}
 						className="flex-1"
 					>
