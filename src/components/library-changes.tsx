@@ -52,7 +52,7 @@ function BatchMoment({ batch }: { batch: LibraryChangeBatch }) {
 							aria-pressed={everyEdit}
 							onClick={() => setEveryEdit(!everyEdit)}
 						>
-							{everyEdit ? "Summary" : "Every edit"}
+							{everyEdit ? "Summary" : "All edits"}
 						</Button>
 						{undo.action}
 					</>

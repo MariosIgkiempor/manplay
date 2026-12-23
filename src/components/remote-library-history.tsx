@@ -1,11 +1,11 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ArrowDownToLine, FileAudio, ScrollText } from "lucide-react";
 import { type EditFilter, EditHistory, EditHistoryFilters } from "#/components/edit-history.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { ChangeBatches, NoChanges } from "#/components/library-changes.tsx";
 import { EventsPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { Page } from "#/components/page.tsx";
 import { ButtonGroup } from "#/components/ui/button-group.tsx";
+import { ChoicePill, type PillSide } from "#/components/ui/choice-pill.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { syncEntries } from "#/lib/history.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
@@ -49,36 +49,11 @@ function FileRuns({ targetId }: { targetId: number }) {
 	);
 }
 
-function HistoryViews({
-	view,
-	onChange,
-	hasFiles,
-	ruled,
-}: {
-	view: HistoryView;
-	onChange: (view: HistoryView) => void;
-	hasFiles: boolean;
-	ruled?: boolean;
-}) {
-	return (
-		<Segmented
-			value={view}
-			onChange={onChange}
-			label="History of"
-			// The labels fit a phone, and icons alone would not say which history is which.
-			compact={false}
-			{...(ruled !== undefined && { ruled })}
-			items={[
-				{ value: "changes", label: "From other devices", icon: <ArrowDownToLine /> },
-				{ value: "edits", label: "Every edit", icon: <ScrollText /> },
-				// In the library folder the songs are everyone's already: no files are synced.
-				...(hasFiles
-					? [{ value: "files" as const, label: "Song files", icon: <FileAudio /> }]
-					: []),
-			]}
-		/>
-	);
-}
+const VIEWS: readonly PillSide<HistoryView>[] = [
+	{ value: "changes", label: "Other devices" },
+	{ value: "edits", label: "All edits" },
+];
+const FILES_VIEW: PillSide<HistoryView> = { value: "files", label: "Song files" };
 
 function HistoryOf({
 	view,
@@ -135,10 +110,16 @@ export function RemoteHistory({ place }: { place: LibraryPlace | null }) {
 			<div
 				className={cn(
 					PAGE_SIDES,
-					"flex flex-wrap items-center justify-between gap-2 border-hairline border-b py-2.5",
+					"flex min-h-14 flex-wrap items-center justify-between gap-2 border-hairline border-b py-2",
 				)}
 			>
-				<HistoryViews view={view} onChange={setView} hasFiles={targetId !== null} />
+				<ChoicePill
+					label="History of"
+					value={view}
+					onChange={setView}
+					// In the library folder the songs are everyone's already: no files are synced.
+					sides={targetId === null ? VIEWS : [...VIEWS, FILES_VIEW]}
+				/>
 				{filters && <ButtonGroup label="Show edits of">{filters}</ButtonGroup>}
 			</div>
 			<div key={view} className={useSwapped(view)}>
@@ -157,11 +138,12 @@ export function PhoneHistory() {
 	return (
 		<Page
 			title="History"
-			tabs={<HistoryViews view={view} onChange={setView} hasFiles={false} ruled={false} />}
+			// The page's own tabs, which a phone's header draws as one control.
+			tabs={<Segmented label="History of" value={view} onChange={setView} items={VIEWS} />}
 		>
 			{filters && (
 				<div className={cn(PAGE_SIDES, "pt-4")}>
-					<ButtonGroup label="Show edits of" className="flex w-full *:flex-1">
+					<ButtonGroup label="Show edits of" className="flex w-full *:h-11! *:flex-1">
 						{filters}
 					</ButtonGroup>
 				</div>

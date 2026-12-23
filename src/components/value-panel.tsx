@@ -97,7 +97,6 @@ function PinnedValuePanel({
 					) : (
 						editable && (
 							<Segmented
-								ruled={false}
 								value={tab}
 								onChange={setTab}
 								label={`${kind} view`}

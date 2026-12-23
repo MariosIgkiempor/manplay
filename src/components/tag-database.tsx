@@ -565,7 +565,6 @@ function FieldTabs({
 }) {
 	return (
 		<Segmented
-			ruled={false}
 			value={source}
 			onChange={onPick}
 			label="Fields"
