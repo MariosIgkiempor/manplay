@@ -24,7 +24,8 @@ const moves = (animation: Animation) =>
  * Glides a sheet standing on the window's foot to its new height as what it holds changes: its top
  * edge travels, where it would jump. It is moved, not resized, so a sheet that shrinks starts above
  * the foot, and needs ground of its own below it. Changed while still rising, it goes on from where
- * it is; under a finger, or making room for the keyboard, it follows those at once. `motion` is for one whose content moves on another timing.
+ * it is; under a finger, or making room for the keyboard, it follows those at once. `motion` is for
+ * one whose content moves on another timing.
  */
 export function useFootGlide(
 	sheet: RefObject<HTMLElement | null>,
