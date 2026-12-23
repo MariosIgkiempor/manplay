@@ -78,7 +78,7 @@ export function RoundButton({
 			data-tour={tour}
 			onClick={onPress}
 			className={cn(
-				"press-squash touch-target grid size-9 shrink-0 place-items-center rounded-full bg-foreground/[0.06] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60 aria-pressed:bg-primary/15 aria-pressed:text-primary [&_svg]:size-5",
+				"press-squash touch-target grid size-9 shrink-0 place-items-center rounded-full bg-foreground/[0.06] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60 aria-pressed:bg-primary/15 aria-pressed:text-primary-ink [&_svg]:size-5",
 				className,
 			)}
 		>

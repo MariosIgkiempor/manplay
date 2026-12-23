@@ -987,7 +987,7 @@ function ZoomPresets({ zoom, onZoom }: { zoom: number; onZoom: (z: number) => vo
 			data-hint={`Showing ${zoomLabel(zoom)}. Pinch the waveform or press + and − to zoom, 0 to reset.`}
 		>
 			{!ZOOM_PRESETS.some((z) => Math.abs(z - zoom) < 1e-6) && (
-				<span className="grid h-6 place-items-center rounded-md bg-primary/15 px-1.5 text-2xs text-primary tabular-nums">
+				<span className="grid h-6 place-items-center rounded-md bg-primary/15 px-1.5 text-2xs text-primary-ink tabular-nums">
 					{zoomLabel(zoom)}
 				</span>
 			)}
@@ -1117,7 +1117,7 @@ function TapButton({
 			{tapping && (
 				<span aria-live="polite">
 					{shown ?? "…"}
-					<span className="text-primary/70"> · {count}</span>
+					<span className="text-primary-ink"> · {count}</span>
 				</span>
 			)}
 		</button>

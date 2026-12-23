@@ -83,7 +83,7 @@ export function JobPills() {
 					</span>
 				)}
 				{more > 0 && (
-					<span className="ml-0.5 rounded-full bg-primary/15 px-1.5 text-primary tabular-nums">
+					<span className="ml-0.5 rounded-full bg-primary/15 px-1.5 text-primary-ink tabular-nums">
 						+{more}
 					</span>
 				)}

@@ -31,7 +31,7 @@ export const PLACE_LOOK: Record<Place, { text: string; soft: string; band: strin
 	},
 	there: {
 		text: "text-primary",
-		soft: "bg-primary/15 text-primary",
+		soft: "bg-primary/15 text-primary-ink",
 		band: "bg-[color-mix(in_oklab,var(--primary)_12%,var(--well))]",
 	},
 };

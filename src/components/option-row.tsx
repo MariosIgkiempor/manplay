@@ -54,7 +54,7 @@ function Mark({
 		<span
 			style={style}
 			className={cn(
-				"grid size-9 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary [&_svg]:size-4",
+				"grid size-9 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary-ink [&_svg]:size-4",
 				className,
 			)}
 		>

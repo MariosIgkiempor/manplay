@@ -610,7 +610,7 @@ function TitleCell({ decks, landedOn, onLandedShown }: RowFacts) {
 					aria-label={`On deck ${deck}`}
 					onAnimationEnd={deck === landedOn ? onLandedShown : undefined}
 					className={cn(
-						"grid size-4 shrink-0 place-items-center rounded-sm bg-primary/20 font-semibold text-[0.625rem] text-primary",
+						"grid size-4 shrink-0 place-items-center rounded-sm bg-primary/20 font-semibold text-[0.625rem] text-primary-ink",
 						deck === landedOn &&
 							"fade-in-0 zoom-in-50 animate-in motion-pop motion-reduce:animate-none",
 					)}

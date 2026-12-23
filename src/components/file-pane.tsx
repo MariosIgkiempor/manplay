@@ -738,7 +738,7 @@ export function LocationBar({
 				aria-label="Filter by name"
 				spellCheck={false}
 				className={cn(
-					"h-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60",
+					"h-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground",
 					searching ? "flex-1" : "w-0",
 				)}
 				onFocus={() => setFocused(true)}

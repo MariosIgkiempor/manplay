@@ -237,7 +237,7 @@ function KindPicker({
 							state === "all"
 								? "border-primary bg-primary text-primary-foreground"
 								: state === "some"
-									? "border-primary/40 bg-primary/10 text-primary"
+									? "border-primary/40 bg-primary/10 text-primary-ink"
 									: "border-border text-foreground hover:bg-muted",
 						)}
 					>

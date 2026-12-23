@@ -28,7 +28,7 @@ export const pillSide = (chosen: boolean, size: PillSize = "normal", tone: PillT
 		size === "small" ? "px-1.5 [&_svg]:size-3" : "px-2.5 text-sm [&_svg]:size-3.5",
 		chosen
 			? tone === "accent"
-				? "bg-primary/15 text-primary"
+				? "bg-primary/15 text-primary-ink"
 				: "bg-muted text-foreground"
 			: "text-muted-foreground hover:text-foreground",
 	);

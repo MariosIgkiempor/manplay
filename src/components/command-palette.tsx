@@ -388,9 +388,9 @@ export function CommandPalette() {
 							autoFocus
 							aria-label="Search everything"
 							placeholder="Search songs, albums, artists, playlists, pages…"
-							className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60"
+							className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
 						/>
-						<kbd className="shrink-0 rounded border border-hairline px-1.5 text-2xs text-muted-foreground/70">
+						<kbd className="shrink-0 rounded border border-hairline px-1.5 text-2xs text-muted-foreground">
 							esc
 						</kbd>
 					</div>
@@ -401,7 +401,7 @@ export function CommandPalette() {
 						<CommandList {...LIST_GROUP} className="outline-none">
 							{groups.map((g) => (
 								<CommandGroup key={g.label} {...LIST_GROUP} className="py-1">
-									<CommandGroupLabel className="px-2.5 pt-1.5 pb-1 font-medium text-muted-foreground/70 text-xs">
+									<CommandGroupLabel className="px-2.5 pt-1.5 pb-1 font-medium text-muted-foreground text-xs">
 										{g.label}
 									</CommandGroupLabel>
 									{g.items.map((item) => (
@@ -446,7 +446,7 @@ export function CommandPalette() {
 							Nothing matches “{query.trim()}”
 						</CommandEmpty>
 					</div>
-					<p className="flex items-center gap-3 px-3 pt-2 pb-1 text-muted-foreground/70 text-xs">
+					<p className="flex items-center gap-3 px-3 pt-2 pb-1 text-muted-foreground text-xs">
 						<span className="ml-auto">{keyLabel("⌘F")} searches this page</span>
 					</p>
 				</Command>

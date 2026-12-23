@@ -377,7 +377,7 @@ function DeckBadge({ deck, playing }: { deck: DeckId; playing: boolean }) {
 			className={cn(
 				"relative grid size-8 shrink-0 place-items-center rounded-lg font-bold font-mono text-base tabular-nums transition-colors",
 				live && "bg-primary text-primary-foreground",
-				!live && playing && "bg-primary/15 text-primary",
+				!live && playing && "bg-primary/15 text-primary-ink",
 				!(live || playing) && "bg-foreground/[0.07] text-foreground",
 			)}
 		>

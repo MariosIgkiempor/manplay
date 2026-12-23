@@ -69,7 +69,7 @@ export function GroupButton({
 			className={cn(
 				"flex h-6 pointer-coarse:h-11 pointer-coarse:min-w-11 items-center justify-center gap-1 rounded-md px-2 text-xs tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5",
 				active
-					? "bg-primary/20 text-primary"
+					? "bg-primary/20 text-primary-ink"
 					: "text-muted-foreground hover:bg-muted hover:text-foreground",
 			)}
 		>

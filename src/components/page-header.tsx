@@ -59,6 +59,9 @@ export function Cover({
 	);
 }
 
+/** Cut short where it does not fit. The padding keeps the tails of g, y and p, which the cut clips. */
+const ONE_LINE_TITLE = "truncate pb-1.5 -mb-1.5";
+
 /** The title, swapping for a text field while it is being renamed. */
 function Title({
 	title,
@@ -84,7 +87,7 @@ function Title({
 	}, [editing, initial]);
 	if (!editing) {
 		return (
-			<h1 className={cn("truncate", typeScale.screenTitle)} data-hint={title}>
+			<h1 className={cn(ONE_LINE_TITLE, typeScale.screenTitle)} data-hint={title}>
 				{display}
 			</h1>
 		);
@@ -135,7 +138,7 @@ function HeaderTitle({
 		return title;
 	}
 	return (
-		<h1 className={cn("truncate", size)} data-hint={hint ?? title}>
+		<h1 className={cn(ONE_LINE_TITLE, size)} data-hint={hint ?? title}>
 			{title}
 		</h1>
 	);
@@ -355,8 +358,9 @@ function SleeveTitle({
 			)}
 			{shows(titleIcon) && <span className="flex shrink-0 self-center">{titleIcon}</span>}
 			<div className="min-w-12 shrink [&>h1]:truncate">{title}</div>
-			{/* The figures are the first thing to go in a narrow page. */}
-			{shows(meta) && <div className={cn(META, "shrink-[99] @max-xl/main:hidden")}>{meta}</div>}
+			{/* The figures are the first thing to go in a narrow page: the title must not give up even a
+			    part of a pixel before them, or it ends in dots. */}
+			{shows(meta) && <div className={cn(META, "shrink-[99999] @max-xl/main:hidden")}>{meta}</div>}
 		</div>
 	);
 }

@@ -466,7 +466,7 @@ export function SearchField({
 								placeholder={placeholder}
 								aria-label={name}
 								spellCheck={false}
-								className="h-full pointer-coarse:h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60"
+								className="h-full pointer-coarse:h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
 							/>
 							<SearchEnd
 								tail={searchTail(value, count)}

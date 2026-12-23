@@ -3,7 +3,7 @@ import { cn } from "#/lib/utils.ts";
 
 const TONE = {
 	warning: "text-warning hover:bg-warning/15",
-	primary: "text-primary hover:bg-primary/15",
+	primary: "text-primary-ink hover:bg-primary/15",
 };
 
 /**
