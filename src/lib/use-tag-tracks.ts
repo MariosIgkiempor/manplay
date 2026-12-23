@@ -75,11 +75,8 @@ export function useTagTracks(tracks: readonly Track[]) {
 	const queryClient = useQueryClient();
 	const tags = useLibraryTags();
 	const { record } = useUndo();
-	const refresh = async () => {
-		for (const key of TAG_REFRESH) {
-			await queryClient.invalidateQueries({ queryKey: [key] });
-		}
-	};
+	const refresh = () =>
+		Promise.all(TAG_REFRESH.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
 	const sayFailed = useSayFailed();
 	const tag = useMutation({
 		mutationFn: (name: string) => tagTracksUndoable(name, tracks, record),

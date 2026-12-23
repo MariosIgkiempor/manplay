@@ -1,9 +1,10 @@
-import { useIsMutating, useQueries } from "@tanstack/react-query";
+import { type UseQueryResult, useIsMutating, useQueries } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
-import { useCallback, useLayoutEffect, useMemo } from "react";
+import { useCallback, useDeferredValue, useLayoutEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import { z } from "zod";
-import { LibraryEmpty, LibraryList, LibrarySort } from "#/components/library-parts.tsx";
+import { LibraryEmpty, LibrarySort, MemoLibraryList } from "#/components/library-parts.tsx";
 import { useChooseSongsEntry } from "#/components/library-songs.tsx";
 import { Loaded, SongsPlaceholder, TilesPlaceholder } from "#/components/loaded.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
@@ -57,24 +58,48 @@ export const Route = createFileRoute("/")({
 	component: Library,
 });
 
-/** Track ids of each playlist the search names, for filtering. */
+const NO_MEMBERS: PlaylistMembers = new Map();
+
+/** Track ids of each playlist the search names, for filtering; the same map until they change. */
 function usePlaylistMembers(search: SearchRules): PlaylistMembers {
-	const ids = search.rows.flatMap((row) =>
-		row.kind === "playlists" ? row.playlists.map((p) => p.id) : [],
+	const ids = useMemo(
+		() =>
+			search.rows.flatMap((row) =>
+				row.kind === "playlists" ? row.playlists.map((p) => p.id) : [],
+			),
+		[search],
 	);
 	return useQueries({
 		queries: ids.map((id) => ({
 			queryKey: ["playlist-tracks", id],
 			queryFn: () => playlistTracks(id),
 		})),
-		combine: (results) =>
-			new Map(
-				ids.flatMap((id, i) => {
-					const tracks = results[i]?.data;
-					return tracks ? [[id, new Set(tracks.map((t) => t.id))] as const] : [];
-				}),
-			),
+		combine: useCallback(
+			(results: readonly UseQueryResult<Track[]>[]) =>
+				ids.length === 0
+					? NO_MEMBERS
+					: new Map(
+							ids.flatMap((id, i) => {
+								const tracks = results[i]?.data;
+								return tracks ? [[id, new Set(tracks.map((t) => t.id))] as const] : [];
+							}),
+						),
+			[ids],
+		),
 	});
+}
+
+/**
+ * The typed text the list is drawn for. It runs behind `typed`, so a long list drawing its results
+ * never holds up the next letter; `catchUp` draws them at once, for a key that moves into them.
+ */
+function useListText(typed: string): { text: string; catchUp: () => void } {
+	const behind = useDeferredValue(typed);
+	const [rushed, setRushed] = useState<string | null>(null);
+	return {
+		text: rushed === typed ? typed : behind,
+		catchUp: () => flushSync(() => setRushed(typed)),
+	};
 }
 
 /**
@@ -105,7 +130,9 @@ function useOnDeviceIds(tracks: readonly Track[] | undefined): OnDeviceIds {
 }
 
 function Library() {
-	const detail = useDetail();
+	const { open } = useDetail();
+	const openAlbum = useCallback((key: string) => open({ kind: "album", key }), [open]);
+	const openArtist = useCallback((name: string) => open({ kind: "artist", name }), [open]);
 	const showOnDevice = Route.useSearch().songs === "onDevice";
 	const { view, setView, openSongs } = useShownView();
 	const swap = useSwapMotion(view, "folds-in");
@@ -139,9 +166,10 @@ function Library() {
 		() => filterTracks(tracks.data ?? [], filters, "", members, onDeviceIds),
 		[tracks.data, filters, members, onDeviceIds],
 	);
+	const { text: listText, catchUp: drawResults } = useListText(search);
 	const visible = useMemo(
-		() => filterTracks(picked, NO_SEARCH, search, members, null),
-		[picked, search, members],
+		() => filterTracks(picked, NO_SEARCH, listText, members, null),
+		[picked, listText, members],
 	);
 	const sorts = useLibrarySorts();
 	const artistCount = useMemo(() => groupArtists(visible).length, [visible]);
@@ -188,6 +216,7 @@ function Library() {
 					onSearch={setFilters}
 					text={search}
 					onText={setSearch}
+					onGoToSongs={drawResults}
 					found={picked.length}
 					onDevice={onDeviceIds}
 				>
@@ -225,18 +254,18 @@ function Library() {
 						/>
 					) : (
 						<div key={view} className={cn("contents", swap)}>
-							<LibraryList
+							<MemoLibraryList
 								view={view}
 								albums={albums}
 								tracks={visible}
-								query={[...filters.rows.map((row) => partsText(searchRowParts(row))), search.trim()]
+								query={[...filters.rows.map((row) => partsText(searchRowParts(row))), listText.trim()]
 									.filter(Boolean)
 									.join(" ")}
-								text={search}
+								text={listText}
 								targetCount={targetCount}
 								sorts={sorts}
-								onOpen={(key) => detail.open({ kind: "album", key })}
-								onOpenArtist={(name) => detail.open({ kind: "artist", name })}
+								onOpen={openAlbum}
+								onOpenArtist={openArtist}
 							/>
 						</div>
 					)

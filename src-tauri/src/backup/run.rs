@@ -144,7 +144,7 @@ fn in_db<T>(
 
 /// What one run needs from the library, read in one go.
 struct Local {
-    items: Vec<Item>,
+    listed: Vec<crate::ListedSong>,
     songs: HashMap<i64, plan::Standing>,
     kept: Vec<store::Kept>,
     state: store::State,
@@ -155,7 +155,7 @@ struct Local {
 
 impl Local {
     fn read(conn: &Connection, target_id: i64, now: UnixSeconds) -> Result<Self, Error> {
-        let items = crate::collect_items(conn)?;
+        let listed = crate::listed_songs(conn)?;
         let grace_began = now - crate::GRACE_SECS;
         let songs = db::all_track_rows(conn)?
             .into_iter()
@@ -171,7 +171,7 @@ impl Local {
             })
             .collect();
         Ok(Self {
-            items,
+            listed,
             songs,
             kept: store::kept_files(conn, target_id)?,
             state: store::state(conn, target_id)?,
@@ -355,6 +355,8 @@ async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt
     }
     let id = r.target.id;
     let local = in_db(r, |c| Local::read(c, id, r.now))?;
+    // With the database free again. A song whose file goes meanwhile is held, not removed.
+    let items = crate::songs_with_files(local.listed);
     let backend =
         Backend::for_target(r.clients.requests, r.target).map_err(|e| Halt::unreachable(&e))?;
     let base = sync::base_of(r.target);
@@ -362,7 +364,7 @@ async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt
     let claim = read_claim(r, &backend, &base, &listing, local.state.claim.as_deref()).await?;
 
     let mut plan = plan::plan(&plan::Inputs {
-        items: &local.items,
+        items: &items,
         songs: &local.songs,
         kept: &local.kept,
         listed: &listing.files,
@@ -386,7 +388,7 @@ async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt
     let mut held_differing = differing.len();
     let replacing = held_differing > 0 && held_differing <= local.state.replacing_allowed;
     in_db(r, |c| {
-        record_what_is_known(c, id, r.now, &plan, &local.items, &listing.files)
+        record_what_is_known(c, id, r.now, &plan, &items, &listing.files)
     })?;
 
     // Once a day: the database copy, and what is older than 30 days. A run between takes no
@@ -424,7 +426,7 @@ async fn run_steps(r: &Run<'_>, last: &mut LastRun) -> Result<BackupStatus, Halt
             backend: &backend,
             uploads: &uploads,
             base: &base,
-            items: &local.items,
+            items: &items,
             signatures: &local.signatures,
             listed: listing.files.iter().map(|f| (&f.rel[..], f)).collect(),
             made: HashSet::new(),

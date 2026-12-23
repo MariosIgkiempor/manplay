@@ -1,5 +1,5 @@
 import { ArchiveRestore, FolderOpen, Music, RefreshCw } from "lucide-react";
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { AlbumGrid } from "#/components/album-grid.tsx";
 import { ArtistGrid } from "#/components/artist-grid.tsx";
 import { LibrarySongs } from "#/components/library-songs.tsx";
@@ -31,7 +31,7 @@ export function LibrarySort({ view, sorts }: { view: View; sorts: LibrarySorts }
 	return <ListBar.Sort options={SONG_SORTS} value={sorts.songs} onChange={sorts.setSongs} />;
 }
 
-export function LibraryList({
+function LibraryList({
 	view,
 	albums,
 	tracks,
@@ -97,6 +97,12 @@ export function LibraryList({
 		</LibrarySongs>
 	);
 }
+
+/**
+ * The library's albums, songs or artists, drawn again only when what it is told changes, so a
+ * letter typed in the search does not draw the old results once more.
+ */
+export const MemoLibraryList = memo(LibraryList);
 
 /** The library before it has songs: no folder chosen yet, or a folder without music in it. */
 export function LibraryEmpty({

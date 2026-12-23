@@ -295,6 +295,10 @@ export function renderTimeline(
 	return canvas;
 }
 
+/** The device pixel the playhead is on, in a whole-track picture `width` of them wide. */
+export const playheadPixel = (played: number, width: number): number =>
+	Math.round(Math.max(0, Math.min(1, played)) * width);
+
 /** How bright the part still to play is on the quiet timeline. */
 const TIMELINE_UNPLAYED = 0.28;
 
@@ -308,7 +312,7 @@ export function drawTimeline(
 	playheadColour: string,
 ) {
 	const { w, h, scale } = size;
-	const at = Math.round(Math.max(0, Math.min(1, played)) * w);
+	const at = playheadPixel(played, w);
 	ctx.globalAlpha = TIMELINE_UNPLAYED;
 	ctx.drawImage(dim, 0, 0);
 	ctx.globalAlpha = 1;
@@ -359,7 +363,7 @@ export function drawOverview(
 	loop: LoopRegion | null = null,
 ) {
 	const { w, h, scale } = size;
-	const at = Math.round(Math.max(0, Math.min(1, played)) * w);
+	const at = playheadPixel(played, w);
 	ctx.globalAlpha = UNPLAYED;
 	ctx.drawImage(dim, 0, 0);
 	ctx.globalAlpha = 1;

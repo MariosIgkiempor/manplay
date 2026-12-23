@@ -1,4 +1,5 @@
 import {
+	type QueryClient,
 	queryOptions,
 	type UseQueryResult,
 	useInfiniteQuery,
@@ -160,13 +161,15 @@ import { undoCoverChange, undoTagWrite } from "#/lib/undo-entries.ts";
 import { TRACK_ANALYSIS_KEY } from "#/lib/use-track-analysis.ts";
 
 /** Whether a newer dubpl8 set up the library, read once: it cannot change while the app runs. */
+export const newerLibraryQuery = queryOptions({
+	queryKey: ["newer-library"],
+	queryFn: newerLibrary,
+	staleTime: Number.POSITIVE_INFINITY,
+	retry: false,
+});
+
 export function useNewerLibrary() {
-	return useQuery({
-		queryKey: ["newer-library"],
-		queryFn: newerLibrary,
-		staleTime: Number.POSITIVE_INFINITY,
-		retry: false,
-	});
+	return useQuery(newerLibraryQuery);
 }
 
 /** What this device can do, for before it has been asked: everything a computer can. */
@@ -179,13 +182,15 @@ const COMPUTER: Device = {
 };
 
 /** Asks what this device can do, once; `DeviceGate` waits for the answer. */
+export const deviceQuery = queryOptions({
+	queryKey: ["device"],
+	queryFn: thisDevice,
+	staleTime: Number.POSITIVE_INFINITY,
+	retry: false,
+});
+
 export function useDeviceQuery() {
-	return useQuery({
-		queryKey: ["device"],
-		queryFn: thisDevice,
-		staleTime: Number.POSITIVE_INFINITY,
-		retry: false,
-	});
+	return useQuery(deviceQuery);
 }
 
 /** What this device can do: a phone streams its songs, and cannot convert or list drives. */
@@ -1187,6 +1192,8 @@ export interface ScanResult {
 	songs: number;
 	/** Null for a new folder, or when no list was read before to compare with. */
 	change: SongChange | null;
+	/** Whether the list of songs has to be read again to show what was found. */
+	songsStale: boolean;
 }
 
 /** Songs in `after` but not `before`, and the other way round. */
@@ -1199,6 +1206,45 @@ function songChange(before: readonly Track[], after: readonly Track[]): SongChan
 	};
 }
 
+/** Reads the music folder, then the page's list of songs again when that is out of date. */
+export async function readMusicFolder(
+	queryClient: QueryClient,
+	mode: ScanMode,
+): Promise<ScanResult | null> {
+	if (mode === "pick") {
+		const picked = await pickAndScan();
+		return picked === null ? null : { songs: picked, change: null, songsStale: true };
+	}
+	const before = queryClient.getQueryData<Track[]>(["tracks"]);
+	const read = await rescanLibrary(mode === "saved");
+	if (read === null) {
+		return null;
+	}
+	const { songs, songsChanged } = read;
+	if (before === undefined) {
+		return { songs, change: null, songsStale: songsChanged };
+	}
+	const after = songsChanged
+		? await queryClient.fetchQuery({ queryKey: ["tracks"], queryFn: listTracks, staleTime: 0 })
+		: before;
+	return { songs, change: songChange(before, after), songsStale: false };
+}
+
+/** Reads again what a scan can have changed. */
+export async function refreshAfterScan(queryClient: QueryClient, result: ScanResult | null) {
+	await Promise.all(
+		[
+			...(result === null || result.songsStale ? [["tracks"]] : []),
+			["library-root"],
+			// A new folder leaves the shared library the old one held.
+			LIBRARY_HOME_KEY,
+			["library-status"],
+			["playlists"],
+			["tags"],
+		].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+	);
+}
+
 /**
  * Scans the library: `"saved"` reads every file of the remembered folder again, `"changed"` only
  * its new and changed files (what a launch does), `"pick"` asks for a new folder. Resolves to
@@ -1209,34 +1255,8 @@ export function useScan() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationKey: SCAN_KEY,
-		mutationFn: async (mode: ScanMode): Promise<ScanResult | null> => {
-			const before = queryClient.getQueryData<Track[]>(["tracks"]);
-			const songs = mode === "pick" ? await pickAndScan() : await rescanLibrary(mode === "saved");
-			if (songs === null) {
-				return null;
-			}
-			if (mode === "pick" || before === undefined) {
-				return { songs, change: null };
-			}
-			const after = await queryClient.fetchQuery({
-				queryKey: ["tracks"],
-				queryFn: listTracks,
-				staleTime: 0,
-			});
-			return { songs, change: songChange(before, after) };
-		},
-		onSuccess: async (result) => {
-			// A read compared against the list has fetched it again already.
-			if (result?.change == null) {
-				await queryClient.invalidateQueries({ queryKey: ["tracks"] });
-			}
-			await queryClient.invalidateQueries({ queryKey: ["library-root"] });
-			// A new folder leaves the shared library the old one held.
-			await queryClient.invalidateQueries({ queryKey: LIBRARY_HOME_KEY });
-			await queryClient.invalidateQueries({ queryKey: ["library-status"] });
-			await queryClient.invalidateQueries({ queryKey: ["playlists"] });
-			await queryClient.invalidateQueries({ queryKey: ["tags"] });
-		},
+		mutationFn: (mode: ScanMode) => readMusicFolder(queryClient, mode),
+		onSuccess: (result) => refreshAfterScan(queryClient, result),
 	});
 }
 

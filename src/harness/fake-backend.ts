@@ -1273,7 +1273,9 @@ function libraryCommands(state: State): Record<string, Command> {
 			state.root = LIBRARY_ROOT;
 			return state.tracks.length;
 		},
-		rescan_library: () => (state.root === null ? null : state.tracks.length),
+		// Nothing here changes a file behind the app's back.
+		rescan_library: () =>
+			state.root === null ? null : { songs: state.tracks.length, songsChanged: false },
 		reset_library: () => (state.root === null ? null : state.tracks.length),
 		audit_library: () => (state.tracks.length > 0 ? buildAuditIssues(state.tracks) : []),
 		audit_fix: () => FIX_NOTHING,

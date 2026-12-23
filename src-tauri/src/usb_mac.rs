@@ -3,7 +3,10 @@
 use super::{Drive, ONE_LIBRARY_PATH};
 use crate::process::command;
 use std::collections::HashMap;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 /// A drive's mount point: `/Volumes/<name>`.
 pub fn is_mount_point(mount: &Path) -> bool {
@@ -15,7 +18,7 @@ pub fn on_drive(path: &Path) -> bool {
 }
 
 /// Values of a flat `diskutil info -plist` dictionary.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 struct DiskInfo(HashMap<String, String>);
 
 impl DiskInfo {
@@ -106,12 +109,18 @@ fn drive(mount: PathBuf, info: &DiskInfo) -> Drive {
     }
 }
 
-/// Every mounted removable drive, by name.
-pub fn list() -> Vec<Drive> {
+/// A mounted volume. The device number tells two volumes mounted at one path in turn apart.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct Volume {
+    mount: PathBuf,
+    device: u64,
+}
+
+fn volumes() -> Vec<Volume> {
     let Ok(entries) = std::fs::read_dir("/Volumes") else {
         return Vec::new();
     };
-    let mut drives: Vec<Drive> = entries
+    entries
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| {
@@ -121,12 +130,86 @@ pub fn list() -> Vec<Drive> {
                 && std::fs::canonicalize(p).is_ok_and(|c| c != Path::new("/"))
         })
         .filter_map(|mount| {
-            let info = disk_info(&mount)?;
-            info.is_removable().then(|| drive(mount, &info))
+            let device = std::fs::metadata(&mount).ok()?.dev();
+            Some(Volume { mount, device })
         })
+        .collect()
+}
+
+/// The removable ones of these volumes, by name.
+fn removable(described: impl Iterator<Item = (PathBuf, DiskInfo)>) -> Vec<Drive> {
+    let mut drives: Vec<Drive> = described
+        .filter(|(_, info)| info.is_removable())
+        .map(|(mount, info)| drive(mount, &info))
         .collect();
     drives.sort_by_key(|d| d.name.to_lowercase());
     drives
+}
+
+/// Every mounted removable drive, by name, as it is now.
+pub fn list() -> Vec<Drive> {
+    removable(
+        volumes()
+            .into_iter()
+            .filter_map(|v| disk_info(&v.mount).map(|info| (v.mount, info))),
+    )
+}
+
+/// How long the page goes by what `diskutil` said of a volume. Each question starts a program,
+/// and the page looks every 3 s for as long as the app is open.
+const DESCRIBED_FOR: Duration = Duration::from_secs(30);
+
+/// What `diskutil` said of the mounted volumes, and when; `None` where it could not say.
+#[derive(Default)]
+struct Descriptions(HashMap<Volume, (Instant, Option<DiskInfo>)>);
+
+impl Descriptions {
+    /// What `ask` says of each of `mounted`, or said a moment ago. All are asked again once a
+    /// volume came or went.
+    fn of(
+        &mut self,
+        mounted: Vec<Volume>,
+        now: Instant,
+        ask: impl Fn(&Path) -> Option<DiskInfo>,
+    ) -> Vec<(PathBuf, DiskInfo)> {
+        if mounted.len() != self.0.len() || mounted.iter().any(|v| !self.0.contains_key(v)) {
+            self.0.clear();
+        }
+        mounted
+            .into_iter()
+            .filter_map(|volume| {
+                let known = self
+                    .0
+                    .get(&volume)
+                    .filter(|(asked_at, _)| now.duration_since(*asked_at) < DESCRIBED_FOR)
+                    .and_then(|(_, info)| info.clone());
+                let info = known.or_else(|| {
+                    let info = ask(&volume.mount);
+                    self.0.insert(volume.clone(), (now, info.clone()));
+                    info
+                })?;
+                Some((volume.mount, info))
+            })
+            .collect()
+    }
+}
+
+static DESCRIPTIONS: LazyLock<Mutex<Descriptions>> = LazyLock::new(Mutex::default);
+
+fn descriptions() -> MutexGuard<'static, Descriptions> {
+    DESCRIPTIONS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// [`list`] for the page, which asks again every few seconds: the free space can be up to
+/// [`DESCRIBED_FOR`] old, unless [`free_space_changed`] was called since.
+pub fn list_for_page() -> Vec<Drive> {
+    let described = descriptions().of(volumes(), Instant::now(), disk_info);
+    removable(described.into_iter())
+}
+
+/// Something was written to a drive or removed from it: the page's next look asks afresh.
+pub fn free_space_changed() {
+    descriptions().0.clear();
 }
 
 /// Unmounts the drive so it can be unplugged. Fails while another app has a file on it open.
@@ -176,6 +259,67 @@ mod tests {
         assert_eq!(d.free_bytes, 23_035_772_928);
         assert_eq!(d.total_bytes, 30_769_053_696);
         assert!(d.writable);
+    }
+
+    fn volume(name: &str, device: u64) -> Volume {
+        Volume {
+            mount: Path::new("/Volumes").join(name),
+            device,
+        }
+    }
+
+    #[test]
+    fn a_volume_is_asked_about_again_only_when_it_may_have_changed() {
+        let (one, two) = (volume("ONE", 1), volume("TWO", 2));
+        let mounted = vec![one.clone(), two.clone()];
+        // (name, the volumes at the second look, seconds since the first, volumes asked about)
+        let cases = [
+            ("the next look", mounted.clone(), 3, 0),
+            ("just before it is too old", mounted.clone(), 29, 0),
+            ("too old", mounted.clone(), 30, 2),
+            ("one gone", vec![one.clone()], 3, 1),
+            (
+                "one came",
+                vec![one.clone(), two.clone(), volume("THREE", 3)],
+                3,
+                3,
+            ),
+            (
+                "another drive of the same name",
+                vec![one.clone(), volume("TWO", 9)],
+                3,
+                2,
+            ),
+        ];
+        for (name, second, seconds, questions) in cases {
+            let asked = std::cell::Cell::new(0);
+            let ask = |_: &Path| {
+                asked.set(asked.get() + 1);
+                DiskInfo::parse(PLIST)
+            };
+            let mut known = Descriptions::default();
+            let start = Instant::now();
+            known.of(mounted.clone(), start, ask);
+            assert_eq!(asked.replace(0), 2, "{name}: the first look");
+            let found = known.of(second.clone(), start + Duration::from_secs(seconds), ask);
+            assert_eq!(asked.get(), questions, "{name}");
+            assert_eq!(found.len(), second.len(), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_volume_diskutil_could_not_describe_is_asked_about_at_every_look() {
+        let asked = std::cell::Cell::new(0);
+        let ask = |_: &Path| {
+            asked.set(asked.get() + 1);
+            None
+        };
+        let mut known = Descriptions::default();
+        for _ in 0..2 {
+            let found = known.of(vec![volume("ONE", 1)], Instant::now(), ask);
+            assert!(found.is_empty());
+        }
+        assert_eq!(asked.get(), 2);
     }
 
     #[test]

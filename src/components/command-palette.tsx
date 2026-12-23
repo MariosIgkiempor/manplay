@@ -77,8 +77,11 @@ const LIMITS = { pages: 20, actions: 4, places: 5, artists: 4, albums: 5, songs:
 
 const go = (run: () => void, icon: ReactNode): Target => ({ kind: "go", run, icon });
 
-/** Every page, action, playlist, tag, Backup, artist, album and song the palette can find. */
-function usePaletteGroups(query: string): Group[] {
+/**
+ * Every page, action, playlist, tag, Backup, artist, album and song the palette can find; none
+ * while it is closed, so a library that changes under it costs nothing.
+ */
+function usePaletteGroups(query: string, open: boolean): Group[] {
 	const navigate = useNavigate();
 	const openTutorial = useOpenTutorial();
 	const tracks = useTracks().data;
@@ -86,11 +89,14 @@ function usePaletteGroups(query: string): Group[] {
 	const smart = useSmartPlaylists().data;
 	const tags = useLibraryTags().data;
 	const targets = useSyncTargets().data;
-	const scan = useScan();
+	const { mutate: scan } = useScan();
 	const device = useDevice();
 	const sharing = useSharingOn();
 
 	const all = useMemo(() => {
+		if (!open) {
+			return null;
+		}
 		const songs = tracks ?? [];
 		const pages: PaletteItem<Target>[] = [
 			{
@@ -198,7 +204,7 @@ function usePaletteGroups(query: string): Group[] {
 				label: "Rescan the library",
 				detail: "",
 				keywords: "scan added changed removed files",
-				value: go(() => scan.mutate("saved"), <RefreshCw />),
+				value: go(() => scan("saved"), <RefreshCw />),
 			},
 			{
 				id: "action:analyse",
@@ -290,6 +296,7 @@ function usePaletteGroups(query: string): Group[] {
 			songs: songItems,
 		};
 	}, [
+		open,
 		device.songs,
 		sharing,
 		tracks,
@@ -303,6 +310,9 @@ function usePaletteGroups(query: string): Group[] {
 	]);
 
 	return useMemo(() => {
+		if (all === null) {
+			return [];
+		}
 		const q = query.trim();
 		// Before typing: where to go and what to do. Typing searches the whole library too.
 		const groups: Group[] = [
@@ -359,7 +369,7 @@ export function CommandPalette() {
 	const overlay = useExitGhost();
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
-	const groups = usePaletteGroups(query);
+	const groups = usePaletteGroups(query, open);
 	const detail = useDetail();
 	const player = usePlayer();
 	// Results that stay slide to their new places as typing narrows them; new ones show at once.

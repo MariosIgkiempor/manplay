@@ -39,21 +39,20 @@ pub fn set_enabled(conn: &Connection, on: bool) -> Result<(), Error> {
     db::set_setting(conn, SETTING_AUTO, Some(if on { "1" } else { "0" }))
 }
 
+// Both run every few seconds, and find the few unsent edits by the index `oplog_unsent`.
+const COUNT_UNSENT: &str = "SELECT COUNT(*) FROM oplog WHERE uploaded = 0";
+const NEWEST_UNSENT: &str = "SELECT MAX(clock) FROM oplog WHERE uploaded = 0";
+
 /// How many of this device's edits have not been sent.
 pub fn unsent(conn: &Connection) -> Result<usize, Error> {
-    let count: i64 = conn.query_row("SELECT COUNT(*) FROM oplog WHERE uploaded = 0", [], |r| {
-        r.get(0)
-    })?;
+    let count: i64 = conn.query_row(COUNT_UNSENT, [], |r| r.get(0))?;
     Ok(usize::try_from(count).unwrap_or(0))
 }
 
 /// How long ago this device's newest edit that has not been sent was made; `None` when
 /// everything is sent.
 pub fn unsent_age(conn: &Connection, now_ms: i64) -> Result<Option<Duration>, Error> {
-    let newest: Option<String> =
-        conn.query_row("SELECT MAX(clock) FROM oplog WHERE uploaded = 0", [], |r| {
-            r.get(0)
-        })?;
+    let newest: Option<String> = conn.query_row(NEWEST_UNSENT, [], |r| r.get(0))?;
     Ok(newest
         .as_deref()
         .and_then(clock::parse)
@@ -115,6 +114,7 @@ impl Pace {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)] // tests: panicking is the failure mode
 mod tests {
     use super::*;
 
@@ -127,6 +127,18 @@ mod tests {
             since_last: Some(secs(since_last)),
             unsent_age: unsent_age.map(secs),
             asked,
+        }
+    }
+
+    #[test]
+    fn unsent_edits_are_found_without_reading_the_whole_log() {
+        let conn = db::open(std::path::Path::new(":memory:")).expect("db");
+        for sql in [COUNT_UNSENT, NEWEST_UNSENT] {
+            let plan = db::tests::query_plan(&conn, sql);
+            assert!(
+                plan.contains("COVERING INDEX oplog_unsent"),
+                "{sql}: {plan}"
+            );
         }
     }
 

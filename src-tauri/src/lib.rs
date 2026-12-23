@@ -39,6 +39,8 @@ mod r2;
 mod recycle;
 mod rekordbox;
 mod remote_art;
+#[cfg(test)]
+mod rescan_tests;
 mod scan;
 mod serato;
 mod smart;
@@ -65,8 +67,8 @@ mod webdav;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Mutex, MutexGuard};
 
 use rusqlite::Connection;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -106,6 +108,9 @@ struct AppState {
     destination_io: tokio::sync::Mutex<()>,
     /// Next id for a planned action, unique across every plan of this run of the app.
     next_action_id: AtomicU32,
+    /// Whether a scan changed the library since the page last read its songs. Not every scan tells
+    /// the page: the one after other devices' tags were written into the files does not.
+    songs_unread: AtomicBool,
     /// When the library last changed on disk, until the destinations are checked against it.
     library_changed: Mutex<Option<std::time::Instant>>,
     /// Waveforms the sharing destination did not have since the last sync.
@@ -203,11 +208,24 @@ enum ScanDepth {
     Everything,
 }
 
+/// What a scan of the library folder came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Scanned {
+    songs: usize,
+    /// Whether the scan wrote anything to the database. Counted by `SQLite` over all of it, so
+    /// whatever a scan does later on counts too.
+    changed: bool,
+}
+
 /// Scans `root` off the UI thread, stores the results, and remembers `root` as the library folder.
 ///
 /// Refused on a device that streams every song: a scan is what makes rows kept, and an empty
 /// folder must never be read as songs that were removed.
-async fn scan_and_store(state: &AppState, root: PathBuf, depth: ScanDepth) -> Result<usize, Error> {
+async fn scan_and_store(
+    state: &AppState,
+    root: PathBuf,
+    depth: ScanDepth,
+) -> Result<Scanned, Error> {
     needs_library_folder()?;
     backup::restore::refuse_half_placed(&state.data_dir)?;
     let known = match depth {
@@ -222,22 +240,43 @@ async fn scan_and_store(state: &AppState, root: PathBuf, depth: ScanDepth) -> Re
         .await
         .map_err(|e| Error::Msg(e.to_string()))?;
     let mut conn = state.db.lock().map_err(|_| Error::Lock)?;
-    detect_moves(&mut conn, &state.data_dir, &root, &result)?;
-    db::upsert(&mut conn, &result.tracks)?;
+    let writes_before = conn.total_changes();
+    let stored = store_scan(&mut conn, &state.data_dir, &root, &result);
+    let changed = conn.total_changes() != writes_before;
+    // Also when storing stopped half way: the next scan finds that half already there.
+    if changed {
+        state.songs_unread.store(true, Ordering::SeqCst);
+    }
+    drop(conn);
+    stored?;
+    library_changed(state);
+    Ok(Scanned {
+        songs: result.tracks.len(),
+        changed,
+    })
+}
+
+/// Brings the database in line with a scan of `root`. Writes only what differs, which is how
+/// [`scan_and_store`] knows whether anything changed.
+fn store_scan(
+    conn: &mut Connection,
+    data_dir: &Path,
+    root: &Path,
+    scan: &scan::ScanResult,
+) -> Result<(), Error> {
+    detect_moves(conn, data_dir, root, scan)?;
+    db::upsert(conn, &scan.tracks)?;
     // Shared tags and playlists that were waiting for these songs.
-    libsync::apply::materialize_pending(&mut conn)?;
-    db::rebuild_tag_values(&mut conn)?;
-    if root_setting(&conn)?.as_deref() != root.to_str() {
+    libsync::apply::materialize_pending(conn)?;
+    db::rebuild_tag_values(conn)?;
+    if root_setting(conn)?.as_deref() != root.to_str() {
         // The old folder's shared library stays there; this device keeps a copy of it.
         let tx = conn.transaction()?;
         libsync::membership::detach_folder(&tx)?;
         tx.commit()?;
+        db::set_setting(conn, SETTING_ROOT, root.to_str())?;
     }
-    db::set_setting(&conn, SETTING_ROOT, root.to_str())?;
-    reconcile_missing(&mut conn, &state.data_dir, &result)?;
-    drop(conn);
-    library_changed(state);
-    Ok(result.tracks.len())
+    reconcile_missing(conn, data_dir, scan)
 }
 
 /// Has the destinations checked against the library once it has stopped changing for
@@ -1006,7 +1045,7 @@ struct LibraryStatus {
     grace_days: i64,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn library_status(state: State<'_, AppState>) -> Result<LibraryStatus, Error> {
     let conn = state.db.lock().map_err(|_| Error::Lock)?;
     Ok(LibraryStatus {
@@ -1073,7 +1112,7 @@ async fn trash_duplicates(
 }
 
 /// Songs re-encoded under the same name whose old audio has tags or playlists to carry over.
-#[tauri::command]
+#[tauri::command(async)]
 fn list_carry_candidates(
     state: State<'_, AppState>,
 ) -> Result<Vec<libsync::carry::Candidate>, Error> {
@@ -1146,7 +1185,8 @@ async fn scan_library(
     root: PathBuf,
 ) -> Result<usize, Error> {
     allow_assets(&app, &root);
-    scan_and_store(&state, root, ScanDepth::Changed).await
+    let scanned = scan_and_store(&state, root, ScanDepth::Changed).await?;
+    Ok(scanned.songs)
 }
 
 /// Lets the player load files from `dir` through the asset protocol. The static scope in
@@ -1170,7 +1210,26 @@ fn get_library_root(state: State<'_, AppState>) -> Result<Option<String>, Error>
 async fn rescan_library(
     state: State<'_, AppState>,
     full: Option<bool>,
-) -> Result<Option<usize>, Error> {
+) -> Result<Option<Rescanned>, Error> {
+    let depth = if full == Some(true) {
+        ScanDepth::Everything
+    } else {
+        ScanDepth::Changed
+    };
+    rescan(&state, depth).await
+}
+
+/// What a rescan tells the page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Rescanned {
+    songs: usize,
+    /// Whether the songs the page holds may be out of date: this scan changed the library, or one
+    /// since the page last read them did.
+    songs_changed: bool,
+}
+
+async fn rescan(state: &AppState, depth: ScanDepth) -> Result<Option<Rescanned>, Error> {
     if device::this().streams_everything() {
         return Ok(None);
     }
@@ -1188,14 +1247,13 @@ async fn rescan_library(
             root.display()
         )));
     }
-    let depth = if full == Some(true) {
-        ScanDepth::Everything
-    } else {
-        ScanDepth::Changed
-    };
-    let found = scan_and_store(&state, root, depth).await.map(Some);
+    let scanned = scan_and_store(state, root, depth).await;
     launch_mark("a library scan finished");
-    found
+    let Scanned { songs, changed } = scanned?;
+    Ok(Some(Rescanned {
+        songs,
+        songs_changed: changed || state.songs_unread.load(Ordering::SeqCst),
+    }))
 }
 
 /// Wipes the track table and rebuilds it from the library folder. A backup is taken first.
@@ -1217,14 +1275,22 @@ async fn reset_library(state: State<'_, AppState>) -> Result<Option<usize>, Erro
         db::safety_backup(&conn, &state.data_dir.join("backups"), unix_now())?;
         db::clear_tracks(&conn)?;
     }
-    rescan_library(state, None).await
+    let read = rescan(&state, ScanDepth::Changed).await?;
+    Ok(read.map(|read| read.songs))
 }
 
-#[tauri::command]
+/// Every song, for the page to hold until the next change. Remembers that the page has read them.
+fn songs_for_page(state: &AppState, conn: &Connection) -> Result<Vec<Track>, Error> {
+    let tracks = db::list(conn)?;
+    state.songs_unread.store(false, Ordering::SeqCst);
+    Ok(tracks)
+}
+
+#[tauri::command(async)]
 fn list_tracks(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<Track>, Error> {
     static FIRST: std::sync::Once = std::sync::Once::new();
     let conn = state.db.lock().map_err(|_| Error::Lock)?;
-    let tracks = db::list(&conn).and_then(|mut tracks| {
+    let tracks = songs_for_page(&state, &conn).and_then(|mut tracks| {
         if device::this().streams_everything() {
             mark_kept(&conn, &stream_cache_of(&app)?, &mut tracks)?;
         }
@@ -2086,7 +2152,7 @@ fn set_new_shared_songs(
     with_db!(state, |c| choice.set(c))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_playlists(state: State<'_, AppState>) -> Result<Vec<Playlist>, Error> {
     with_db!(state, |c| db::list_playlists(c))
 }
@@ -2184,12 +2250,12 @@ fn playlists_holding(state: State<'_, AppState>, track_ids: Vec<i64>) -> Result<
     with_db!(state, |c| db::playlists_holding(c, &track_ids))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn playlist_tracks(state: State<'_, AppState>, playlist_id: i64) -> Result<Vec<Track>, Error> {
     with_db!(state, |c| db::playlist_tracks(c, playlist_id))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_tags(state: State<'_, AppState>) -> Result<Vec<Tag>, Error> {
     with_db!(state, |c| db::list_tags(c))
 }
@@ -3357,7 +3423,7 @@ fn edit_history_devices(
 /// Removable drives that are plugged in right now.
 #[tauri::command]
 async fn usb_drives(app: AppHandle) -> Result<Vec<usb::Drive>, Error> {
-    let drives = tauri::async_runtime::spawn_blocking(usb::list)
+    let drives = tauri::async_runtime::spawn_blocking(usb::list_for_page)
         .await
         .map_err(|e| Error::Msg(e.to_string()))?;
     for d in &drives {
@@ -3524,7 +3590,7 @@ fn chosen_smart(
 }
 
 /// Every smart playlist in the library.
-#[tauri::command]
+#[tauri::command(async)]
 fn smart_playlists(state: State<'_, AppState>) -> Result<Vec<db::SmartListing>, Error> {
     with_db!(state, |c| db::smart_listing(c))
 }
@@ -3583,7 +3649,7 @@ fn smart_playlist_delete(state: State<'_, AppState>, id: i64) -> Result<(), Erro
 }
 
 /// The smart playlists in their folders, as the sidebar, Perform and the exports show them.
-#[tauri::command]
+#[tauri::command(async)]
 fn smart_tree(
     state: State<'_, AppState>,
     tag_order: smart_tree::TagOrder,
@@ -3649,7 +3715,7 @@ fn smart_item_move(
 }
 
 /// The songs a rule set picks right now.
-#[tauri::command]
+#[tauri::command(async)]
 fn smart_playlist_preview(
     state: State<'_, AppState>,
     rules: smart::Rules,
@@ -4197,6 +4263,7 @@ async fn export_with_streamed_songs(
         });
         // Also after a failure, which can leave some of it written.
         state.usb_libraries.forget(&mount);
+        usb::free_space_changed();
         let report = exported?;
         remember_usb_selection(&state, &drive.id, selection)?;
         Ok(report)
@@ -4224,7 +4291,9 @@ async fn usb_edit_playlists(
         usb::check_mount(&mount)?;
         let today = usb_export::date(unix_now());
         let stamp = format!("{today}-edits");
-        usb_edit::edit(&mount, edit, &stamp, &today)
+        let edited = usb_edit::edit(&mount, edit, &stamp, &today);
+        usb::free_space_changed();
+        edited
     })
     .await;
     state.usb_libraries.forget(&drive);
@@ -4295,7 +4364,9 @@ async fn usb_delete_backups(
     }
     tauri::async_runtime::spawn_blocking(move || {
         usb::check_mount(&mount)?;
-        usb::delete_backups(&mount, keep)
+        let left = usb::delete_backups(&mount, keep);
+        usb::free_space_changed();
+        left
     })
     .await
     .map_err(|e| Error::Msg(e.to_string()))?
@@ -4317,7 +4388,9 @@ async fn usb_reset(state: State<'_, AppState>, mount: PathBuf) -> Result<usize, 
         if !usb::list().iter().any(|d| d.mount == mount && d.writable) {
             return Err(format!("{} is read-only.", mount.display()));
         }
-        usb_edit::reset(&mount)
+        let moved = usb_edit::reset(&mount);
+        usb::free_space_changed();
+        moved
     })
     .await
     .map_err(|e| Error::Msg(e.to_string()))?
@@ -4472,7 +4545,7 @@ fn edit_track_cues(
 }
 
 /// The songs whose cues here were replaced by the shared library's, with both sets.
-#[tauri::command]
+#[tauri::command(async)]
 fn list_differing_cues(state: State<'_, AppState>) -> Result<Vec<libsync::cues::Differing>, Error> {
     with_db!(state, |c| libsync::cues::differing(c))
 }
@@ -4526,34 +4599,60 @@ fn unix_now() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
 }
 
-fn collect_items(conn: &Connection) -> Result<Vec<sync::Item>, Error> {
+/// A song this device has the file of, as its row says.
+struct ListedSong {
+    track_id: i64,
+    rel: Vec<String>,
+    local: PathBuf,
+    identity: Option<String>,
+}
+
+/// The library's songs with a file here, for [`songs_with_files`] to look at once the database is
+/// free again.
+fn listed_songs(conn: &Connection) -> Result<Vec<ListedSong>, Error> {
     let Some(root) = root_setting(conn)? else {
         return Err(Error::Msg(
             "library folder unknown: click Scan folder in Library once, then sync".to_owned(),
         ));
     };
     let root = Path::new(&root);
-    let mut items: Vec<sync::Item> = db::all_track_rows(conn)?
+    Ok(db::all_track_rows(conn)?
         .into_iter()
         .filter(|t| t.missing_since.is_none() && t.file_state == db::FileState::Here)
         .filter_map(|t| {
-            let local = PathBuf::from(&t.path);
-            // Files deleted since the last scan are skipped rather than reported as failures.
-            let meta = std::fs::metadata(&local).ok()?;
-            let size = meta.len();
-            let modified = sync::modified_secs(&meta);
-            Some(sync::Item {
+            Some(ListedSong {
                 track_id: t.id,
                 rel: rel_path(root, &t.path)?,
-                local,
-                size,
+                local: PathBuf::from(t.path),
                 identity: sync::library_identity(t.audio_fp, t.fingerprint),
-                modified,
+            })
+        })
+        .collect())
+}
+
+/// The songs whose file is there, with its size and time as they are now. Asks the disk about
+/// every song, so never call it while holding the database: on a slow disk everything else waits.
+///
+/// A song can change between its row and its file being read, as it always could outside the
+/// app; a plan made from both is checked against the library again before it is carried out.
+fn songs_with_files(listed: Vec<ListedSong>) -> Vec<sync::Item> {
+    let mut items: Vec<sync::Item> = listed
+        .into_iter()
+        .filter_map(|song| {
+            // Files deleted since the last scan are skipped rather than reported as failures.
+            let meta = std::fs::metadata(&song.local).ok()?;
+            Some(sync::Item {
+                track_id: song.track_id,
+                rel: song.rel,
+                local: song.local,
+                size: meta.len(),
+                identity: song.identity,
+                modified: sync::modified_secs(&meta),
             })
         })
         .collect();
     items.sort_by(|a, b| a.rel.cmp(&b.rel));
-    Ok(items)
+    items
 }
 
 /// The identities of the songs this device streams ([`sync::library_identity`]).
@@ -4859,7 +4958,7 @@ async fn sync_started(state: &AppState) {
     }
 }
 
-/// What a read of one destination compares it with, taken from the database in one go.
+/// What a read of one destination compares it with: the database in one go, then the files.
 struct ScanInputs {
     root: PathBuf,
     items: Vec<sync::Item>,
@@ -4887,33 +4986,38 @@ impl ScanInputs {
     }
 }
 
-fn scan_inputs(conn: &Connection, target_id: i64) -> Result<ScanInputs, Error> {
-    let root = root_setting(conn)?.ok_or_else(|| {
+/// Takes the database to give it back before the files are looked at.
+fn scan_inputs(conn: MutexGuard<'_, Connection>, target_id: i64) -> Result<ScanInputs, Error> {
+    let root = root_setting(&conn)?.ok_or_else(|| {
         Error::Msg(
             "library folder unknown: click Scan folder in Library once, then sync".to_owned(),
         )
     })?;
-    let items = collect_items(conn)?;
+    let listed = listed_songs(&conn)?;
+    let known = collect_known(&conn)?;
+    let streamed = collect_streamed(&conn)?;
+    let synced_at = db::synced_times(&conn, target_id)?;
+    let bases = db::synced_bases(&conn, target_id)?;
+    let present = db::present_sizes(&conn)?;
+    let cached = db::remote_prints(&conn, target_id)?;
+    let signatures = db::remote_signatures(&conn, target_id)?;
+    drop(conn);
+    let items = songs_with_files(listed);
     // An empty library would propose deleting everything on the destination.
     if items.is_empty() {
         return Err(Error::Msg(
             "no tracks under the library folder to sync".to_owned(),
         ));
     }
-    let known = collect_known(conn)?;
-    let streamed = collect_streamed(conn)?;
-    let synced_at = db::synced_times(conn, target_id)?;
-    let bases = db::synced_bases(conn, target_id)?;
-    let present = db::present_sizes(conn)?;
     Ok(ScanInputs {
         root: PathBuf::from(root),
         items,
         known,
         streamed,
         synced_at,
-        cached: db::remote_prints(conn, target_id)?,
+        cached,
         bases,
-        signatures: db::remote_signatures(conn, target_id)?,
+        signatures,
         library: sync_scans::KnownLibrary::of(&present),
         present,
     })
@@ -4976,8 +5080,7 @@ async fn scan_target(
         else {
             return Ok(DestinationRead::Gone);
         };
-        let inputs = scan_inputs(&conn, target_id);
-        (target, inputs)
+        (target, scan_inputs(conn, target_id))
     };
     let now = unix_now();
     let plan_id = state
@@ -5079,7 +5182,7 @@ async fn remember_read(
     {
         let mut conn = state.db.lock().map_err(|_| Error::Lock)?;
         if !plan.fresh_prints.is_empty() {
-            db::store_remote_prints(&conn, target_id, &plan.fresh_prints)?;
+            db::store_remote_prints(&mut conn, target_id, &plan.fresh_prints)?;
         }
         if listed {
             db::replace_remote_signatures(&mut conn, target_id, &plan.signatures)?;
@@ -5221,12 +5324,13 @@ async fn sync_apply(
     let ids: Vec<i64> = plans.iter().map(|p| p.target_id).collect();
     queue_scans(&app, &ids, true, ReadDepth::Full)?;
     let _claim = claim?;
-    {
+    let (listed, known) = {
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        let now = sync_scans::LibraryDigest::of(&collect_items(&conn)?, &collect_known(&conn)?);
-        if plans.iter().any(|p| !p.library.still_matches(&now)) {
-            return Err(Error::Msg(sync_scans::OUT_OF_DATE.to_owned()));
-        }
+        (listed_songs(&conn)?, collect_known(&conn)?)
+    };
+    let library = sync_scans::LibraryDigest::of(&songs_with_files(listed), &known);
+    if plans.iter().any(|p| !p.library.still_matches(&library)) {
+        return Err(Error::Msg(sync_scans::OUT_OF_DATE.to_owned()));
     }
     let selected: HashSet<u32> = action_ids.into_iter().collect();
     let review = Confirmed {
@@ -5606,7 +5710,7 @@ struct StreamedSongs {
     playable: bool,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn streamed_songs(state: State<'_, AppState>) -> Result<StreamedSongs, Error> {
     with_db!(state, |c| Ok(StreamedSongs {
         count: libsync::streamed::count(c)?,
@@ -5787,7 +5891,7 @@ enum LibraryHome {
     },
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn libsync_home(state: State<'_, AppState>) -> Result<LibraryHome, Error> {
     let conn = state.db.lock().map_err(|_| Error::Lock)?;
     let name = libsync::membership::library_name(&conn)?;
@@ -8920,6 +9024,7 @@ pub fn run() {
                 import_wake: tokio::sync::Notify::new(),
                 destination_io: tokio::sync::Mutex::new(()),
                 next_action_id: AtomicU32::new(0),
+                songs_unread: AtomicBool::new(false),
                 library_changed: Mutex::new(None),
                 wf_misses: libsync::waveforms::Misses::default(),
                 wf_filling: AtomicBool::new(false),
@@ -10383,6 +10488,7 @@ mod tests {
             import_wake: tokio::sync::Notify::new(),
             destination_io: tokio::sync::Mutex::new(()),
             next_action_id: AtomicU32::new(0),
+            songs_unread: AtomicBool::new(false),
             library_changed: Mutex::new(None),
             wf_misses: libsync::waveforms::Misses::default(),
             wf_filling: AtomicBool::new(false),
@@ -10492,6 +10598,7 @@ mod tests {
             import_wake: tokio::sync::Notify::new(),
             destination_io: tokio::sync::Mutex::new(()),
             next_action_id: AtomicU32::new(0),
+            songs_unread: AtomicBool::new(false),
             library_changed: Mutex::new(None),
             wf_misses: libsync::waveforms::Misses::default(),
             wf_filling: AtomicBool::new(false),
@@ -10551,6 +10658,7 @@ mod tests {
             import_wake: tokio::sync::Notify::new(),
             destination_io: tokio::sync::Mutex::new(()),
             next_action_id: AtomicU32::new(0),
+            songs_unread: AtomicBool::new(false),
             library_changed: Mutex::new(None),
             wf_misses: libsync::waveforms::Misses::default(),
             wf_filling: AtomicBool::new(false),

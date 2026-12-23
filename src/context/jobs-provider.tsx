@@ -39,13 +39,15 @@ import {
 	type ScanResult,
 	useSyncTargets,
 } from "#/lib/queries.ts";
+import { createPace } from "#/lib/refresh-pace.ts";
 import { useAnalysisProgress } from "#/lib/use-analysis-progress.ts";
 import { USB_EXPORT_PROGRESS_KEY, useUsbExportRuns } from "#/lib/use-usb-export.ts";
 
-/** Show new analysis results in the lists every this many files. */
-const ANALYSIS_REFRESH_EVERY = 10;
-/** Show downloaded waveforms in the lists every this many files. */
-const WAVEFORM_REFRESH_EVERY = 40;
+/**
+ * How often a running job's results are shown in the lists. By the clock and not by the number of
+ * files, since each time reads the whole library again, however fast the files go.
+ */
+const RESULTS_EVERY_MS = 5000;
 
 /** What the jobs card calls a sync: one someone started, or songs going on their own. */
 const syncTitle = (name: string | undefined, automatic: boolean) =>
@@ -214,12 +216,12 @@ export function JobsProvider({ children }: { children: ReactNode }) {
 		);
 	});
 
-	const lastWaveformRefresh = useRef(0);
+	const waveformResults = useRef(createPace(RESULTS_EVERY_MS));
 	const lastWaveformPhase = useRef<WaveformProgress["phase"]>("done");
 	useEvent(onWaveformProgress, (p) => {
 		const now = Date.now();
 		if (p.phase !== lastWaveformPhase.current) {
-			lastWaveformRefresh.current = 0;
+			waveformResults.current.restart();
 			lastWaveformPhase.current = p.phase;
 		}
 		if (p.phase === "done") {
@@ -247,8 +249,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
 				now,
 			),
 		);
-		if (p.phase === "download" && p.done - lastWaveformRefresh.current >= WAVEFORM_REFRESH_EVERY) {
-			lastWaveformRefresh.current = p.done;
+		if (p.phase === "download" && waveformResults.current.isDue(now)) {
 			void queryClient.invalidateQueries({ queryKey: ["tracks"] });
 		}
 	});
@@ -358,8 +359,11 @@ export function JobsProvider({ children }: { children: ReactNode }) {
 	}, [analysis.running, analysis.progress]);
 
 	const analysed = analysis.progress?.phase === "analyzing" ? analysis.progress.done : 0;
+	const analysisResults = useRef(createPace(RESULTS_EVERY_MS));
 	useEffect(() => {
-		if (analysed > 0 && analysed % ANALYSIS_REFRESH_EVERY === 0) {
+		if (analysed === 0) {
+			analysisResults.current.restart();
+		} else if (analysisResults.current.isDue(Date.now())) {
 			void queryClient.invalidateQueries({ queryKey: ["tracks"] });
 		}
 	}, [analysed, queryClient]);
