@@ -42,7 +42,15 @@ export function useTagList(): readonly Tag[] {
  * Records a key for one tag. A key some app or list shortcut has, or another tag, clashes; "Use
  * anyway" takes it from them.
  */
-export function TagKeyRecorder({ tag, onClose }: { tag: Tag; onClose: () => void }) {
+export function TagKeyRecorder({
+	open,
+	tag,
+	onClose,
+}: {
+	open: boolean;
+	tag: Tag;
+	onClose: () => void;
+}) {
 	const bindings = useBindings();
 	const keys = useTagKeys();
 	const tags = useTagList();
@@ -70,6 +78,7 @@ export function TagKeyRecorder({ tag, onClose }: { tag: Tag; onClose: () => void
 	};
 	return (
 		<KeyRecorder
+			open={open}
 			replacing={replacing}
 			clash={clash}
 			save={save}
@@ -175,19 +184,11 @@ export function TagKeyCard({
 }) {
 	const [picked, setPicked] = useState<Tag | null>(null);
 	const tag = given ?? picked;
-	const close = () => {
-		onOpenChange(false);
-		setPicked(null);
-	};
 	return (
 		<Popover
 			open={open}
-			onOpenChange={(next) => {
-				onOpenChange(next);
-				if (!next) {
-					setPicked(null);
-				}
-			}}
+			onOpenChange={onOpenChange}
+			onOpenChangeComplete={(opened) => !opened && setPicked(null)}
 		>
 			{trigger}
 			<GrowPopup
@@ -196,12 +197,11 @@ export function TagKeyCard({
 				title={tag ? `Key for ${tag.name}` : "Give a tag a key"}
 				className="w-80 p-3"
 			>
-				{open &&
-					(tag ? (
-						<TagKeyRecorder tag={tag} onClose={close} />
-					) : (
-						<TagFinder onPick={setPicked} onClose={close} />
-					))}
+				{tag ? (
+					<TagKeyRecorder open={open} tag={tag} onClose={() => onOpenChange(false)} />
+				) : (
+					<TagFinder onPick={setPicked} onClose={() => onOpenChange(false)} />
+				)}
 			</GrowPopup>
 		</Popover>
 	);

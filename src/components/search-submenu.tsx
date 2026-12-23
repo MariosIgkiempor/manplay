@@ -25,17 +25,18 @@ export function FieldSubmenu({
 	label,
 	icon: Icon,
 	className,
-	onClose,
+	onClosed,
 	children,
 }: {
 	label: string;
 	icon: ComponentType<{ className?: string }>;
 	className: string;
-	onClose?: () => void;
+	/** It has closed and is out of sight: the moment to clear what it held. */
+	onClosed?: () => void;
 	children: ReactNode;
 }) {
 	return (
-		<MenuSub onOpenChange={(open) => !open && onClose?.()}>
+		<MenuSub onOpenChangeComplete={(open) => !open && onClosed?.()}>
 			<MenuSubTrigger className={`${submenuTrigger} w-full justify-between`}>
 				<span className="flex items-center gap-2">
 					<Icon className="size-4" /> {label}
@@ -146,7 +147,7 @@ export function SearchSubmenu({
 			label={label}
 			icon={icon}
 			className="w-56"
-			onClose={() => {
+			onClosed={() => {
 				setQuery("");
 				setToggled(new Map());
 			}}

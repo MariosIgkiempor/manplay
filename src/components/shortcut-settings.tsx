@@ -236,14 +236,13 @@ function RecorderCard({
 			{trigger}
 			{/* Grows out of the keys it changes, over the row, instead of opening beside them. */}
 			<GrowPopup overlap={36} align="end" title={def.label} className="w-80 p-3">
-				{open && (
-					<Recorder
-						def={def}
-						replacing={replacing}
-						bindings={bindings}
-						onClose={() => onOpenChange(false)}
-					/>
-				)}
+				<Recorder
+					open={open}
+					def={def}
+					replacing={replacing}
+					bindings={bindings}
+					onClose={() => onOpenChange(false)}
+				/>
 			</GrowPopup>
 		</Popover>
 	);
@@ -254,11 +253,13 @@ function RecorderCard({
  * would hear it, and "Use anyway" takes it from the tag.
  */
 function Recorder({
+	open,
 	def,
 	replacing,
 	bindings,
 	onClose,
 }: {
+	open: boolean;
 	def: ShortcutDef;
 	replacing: Chord | null;
 	bindings: Bindings;
@@ -288,6 +289,7 @@ function Recorder({
 	};
 	return (
 		<KeyRecorder
+			open={open}
 			replacing={replacing}
 			ignore={def.fineWith}
 			clash={clash}

@@ -94,16 +94,24 @@ export function FormSheet({
 	open,
 	title,
 	onClose,
+	onClosed,
 	children,
 }: {
 	open: boolean;
 	title: string;
 	onClose: () => void;
+	/** It has sunk out of sight. */
+	onClosed?: () => void;
 	children: ReactNode;
 }) {
 	const [footer, setFooter] = useState<HTMLElement | null>(null);
 	return (
-		<BottomSheet open={open} label={title} onClose={onClose}>
+		<BottomSheet
+			open={open}
+			label={title}
+			onClose={onClose}
+			{...(onClosed === undefined ? {} : { onClosed })}
+		>
 			<SheetHead title={title} />
 			<div className={cn("px-5 pt-4", PHONE_CONTROLS)}>
 				<FrameFooterContext.Provider value={footer}>{children}</FrameFooterContext.Provider>

@@ -54,7 +54,7 @@ export function GrowPopover({
 						TAKE_HEIGHT,
 					)}
 				>
-					{open && children}
+					{children}
 				</div>
 			</GrowPopup>
 		</Popover>
