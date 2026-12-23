@@ -1,4 +1,5 @@
 import { ErrorLine } from "#/components/page.tsx";
+import { useExitGhost } from "#/lib/exit-ghost.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -29,6 +30,7 @@ export function PageErrors({
 }: {
 	of: readonly (Failing | Error | string | null | undefined | false)[];
 }) {
+	const fadeOut = useExitGhost();
 	const lines = of.flatMap((e) => {
 		if (typeof e === "string" || e instanceof Error) {
 			return [String(e)];
@@ -42,7 +44,7 @@ export function PageErrors({
 		return null;
 	}
 	return (
-		<div className={cn(PAGE_SIDES, "shrink-0 space-y-2 py-3")}>
+		<div ref={fadeOut} className={cn(PAGE_SIDES, "shrink-0 space-y-2 py-3")}>
 			{lines.map((line) => (
 				<ErrorLine key={line}>{line}</ErrorLine>
 			))}

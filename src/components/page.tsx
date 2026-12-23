@@ -264,7 +264,11 @@ export function ErrorLine({
 		<div
 			role="alert"
 			data-hint={compact && raw !== null ? raw : undefined}
-			className={cn("flex min-w-0 items-start gap-2 text-destructive", className)}
+			className={cn(
+				"flex min-w-0 items-start gap-2 text-destructive",
+				!compact && "fold-in",
+				className,
+			)}
 		>
 			<TriangleAlert className="mt-0.5 size-4 shrink-0" />
 			<div className="min-w-0 space-y-0.5">
