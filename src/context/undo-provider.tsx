@@ -37,13 +37,12 @@ function ToastNote({ toast }: { toast: Toast }) {
 		<output
 			ref={leave}
 			className={cn(
-				"fixed bottom-20 left-1/2 z-50 max-w-lg -translate-x-1/2 animate-in rounded-md border bg-popover px-3 py-2 text-sm shadow-md fade-in-0 slide-in-from-bottom-2 motion-pop motion-reduce:animate-none",
+				"fixed bottom-20 left-1/2 z-50 max-w-lg -translate-x-1/2 card-surface animate-in px-3 py-2 text-sm fade-in-0 slide-in-from-bottom-2 motion-pop motion-reduce:animate-none",
 				// Over a phone's sheets, and its tabs, small player and Undo card, or its keyboard.
 				"max-sm:z-[70] max-sm:bottom-[calc(max(env(safe-area-inset-bottom)+3.25rem+var(--phone-float,0px),var(--keyboard,0px))+0.5rem)] max-sm:w-max max-sm:max-w-[calc(100vw-2rem)]",
-				toast.error && "text-destructive",
 			)}
 		>
-			{toast.text}
+			<span className={cn(toast.error && "text-destructive")}>{toast.text}</span>
 		</output>
 	);
 }

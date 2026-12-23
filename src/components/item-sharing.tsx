@@ -8,6 +8,7 @@ import { CHILD_PAD, rowBase } from "#/components/sidebar-row.ts";
 import { StatusIcon } from "#/components/status-icon.tsx";
 import { ChoicePill, type PillSide } from "#/components/ui/choice-pill.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
+import { RadioChoice } from "#/components/ui/radio.tsx";
 import { SegmentedPill } from "#/components/view-toggle.tsx";
 import {
 	type ItemKind,
@@ -166,15 +167,14 @@ function TagChoices({
 					</div>
 					<div className="mt-1 flex gap-4 text-sm">
 						{(["share", "remove"] as const).map((c) => (
-							<label key={c} className="flex items-center gap-1.5">
-								<input
-									type="radio"
-									name={`choice-${t.tag}`}
-									checked={choices[t.tag] === c}
-									onChange={() => onChoose(t.tag, c)}
-								/>
+							<RadioChoice
+								key={c}
+								name={`choice-${t.tag}`}
+								checked={choices[t.tag] === c}
+								onChange={() => onChoose(t.tag, c)}
+							>
 								{c === "share" ? "Share tag too" : "Remove rule"}
-							</label>
+							</RadioChoice>
 						))}
 					</div>
 				</li>

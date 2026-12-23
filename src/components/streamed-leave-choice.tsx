@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { RadioChoice } from "#/components/ui/radio.tsx";
 import type { StreamedOnLeaving } from "#/lib/api.ts";
 
 const OPTIONS: readonly { value: StreamedOnLeaving; label: string; hint: string }[] = [
@@ -45,19 +46,15 @@ export function StreamedLeaveChoice({
 				This device streams {songs(count)} from it. What happens to them?
 			</legend>
 			{OPTIONS.map((option) => (
-				<label key={option.value} className="flex items-start gap-2 pointer-coarse:py-1 text-sm">
-					<input
-						type="radio"
-						className="mt-1"
-						name={name}
-						checked={value === option.value}
-						onChange={() => onChange(option.value)}
-					/>
-					<span>
-						<span className="block text-foreground">{option.label}</span>
-						<span className="block text-muted-foreground text-xs">{option.hint}</span>
-					</span>
-				</label>
+				<RadioChoice
+					key={option.value}
+					name={name}
+					checked={value === option.value}
+					onChange={() => onChange(option.value)}
+				>
+					<span className="block">{option.label}</span>
+					<span className="block text-muted-foreground text-xs">{option.hint}</span>
+				</RadioChoice>
 			))}
 		</fieldset>
 	);

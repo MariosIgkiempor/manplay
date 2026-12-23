@@ -180,7 +180,7 @@ export function FieldRow({
 	/** The id of the control, so a click on the name reaches it. */
 	htmlFor?: string | undefined;
 	children?: ReactNode;
-	/** Centre the control against the words, for a lone switch or button. */
+	/** `start` puts the name on the line of the control's own words; `center` is for a lone switch or button. */
 	align?: "start" | "center";
 }) {
 	const Label = htmlFor ? "label" : "p";
@@ -189,8 +189,9 @@ export function FieldRow({
 			className={cn(
 				"grid gap-x-6 gap-y-3 px-5 py-3.5 @xl/rows:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] max-sm:gap-x-4 max-sm:px-4 max-sm:py-3",
 				// On a phone a lone switch or button sits at the row's end, as in an iPhone's settings.
-				align === "center" &&
-					"items-center max-sm:min-h-14 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:py-1.5",
+				align === "start"
+					? "items-baseline"
+					: "items-center max-sm:min-h-14 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:py-1.5",
 				PHONE_CONTROLS,
 			)}
 		>

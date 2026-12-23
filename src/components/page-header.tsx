@@ -360,7 +360,9 @@ function SleeveTitle({
 					<ChevronRight aria-hidden="true" className="text-muted-foreground/50" />
 				</span>
 			)}
-			{shows(titleIcon) && <span className="flex shrink-0 self-center">{titleIcon}</span>}
+			{shows(titleIcon) && (
+				<span className="flex shrink-0 self-center empty:hidden">{titleIcon}</span>
+			)}
 			<div className="min-w-12 shrink [&>h1]:truncate">{title}</div>
 			{/* The figures are the first thing to go in a narrow page: the title must not give up even a
 			    part of a pixel before them, or it ends in dots. */}
@@ -417,7 +419,7 @@ function SleeveHeader({
 			)}
 		>
 			<SleeveTitle art={art} kind={kind} titleIcon={titleIcon} title={title} meta={meta} />
-			{shows(children) && <div className="pt-2.5 pr-24">{children}</div>}
+			{shows(children) && <div className="pt-2.5 pr-24 sm:pr-[4.5rem]">{children}</div>}
 			{/* As tall as the buttons, so pages with tabs or buttons start their wells level. A page
 			    with neither has no row, rather than an empty band under its title. */}
 			{row && (

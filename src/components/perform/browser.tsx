@@ -450,7 +450,7 @@ function SongList({
 			onScroll={(e) =>
 				setView({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })
 			}
-			className="relative min-h-0 flex-1 select-none overflow-y-auto overscroll-contain outline-none"
+			className="relative min-h-0 flex-1 select-none overflow-y-scroll overscroll-contain outline-none"
 		>
 			{songs.length === 0 ? (
 				<EmptyState title="No songs" action={<ChooseLibraryFolder />} />
@@ -511,7 +511,8 @@ function SongHeader({
 			className={cn(
 				SONG_GRID,
 				PAGE_SIDES,
-				"h-7 shrink-0 items-center border-hairline border-b text-muted-foreground text-xs",
+				// The rows' scrollbar lane, kept here too, so headings stand over their cells.
+				"h-7 shrink-0 items-center overflow-y-scroll border-hairline border-b text-muted-foreground text-xs",
 			)}
 		>
 			{columns.map((column) => {

@@ -28,7 +28,7 @@ export type ResultCount = number;
 export type SearchFold = "icon" | "open";
 
 /** How wide a folded field opens, as a CSS length. */
-export type SearchWidth = `${number}rem`;
+export type SearchWidth = `${number}rem` | `min(${string})`;
 
 /** What Escape does next: empty the field, or (once it is empty) leave it. */
 export type EscapeStep = "clear" | "leave";
@@ -410,6 +410,7 @@ export function SearchField({
 			)}
 		>
 			<search
+				data-open={shown}
 				className={cn("relative h-full min-w-0", folds ? "shrink-0" : "flex-1")}
 				// The folded button gives way to the field on a press, not on focus, so tabbing past it
 				// leaves the field folded.

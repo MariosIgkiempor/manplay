@@ -350,7 +350,13 @@ export function TagDatabase() {
 				<PageHeader
 					title="Metadata"
 					actions={
-						<Button variant="outline" disabled={busy || creating} onClick={startCreating}>
+						<Button
+							variant="outline"
+							disabled={busy || creating}
+							onClick={startCreating}
+							// A phone's bar has room for the open search field or for this, beside Back.
+							className="max-sm:peer-has-[search[data-open=true]]/search:hidden"
+						>
 							<Plus /> Create
 						</Button>
 					}
@@ -603,6 +609,9 @@ function ValueSearch({
 			placeholder="Search every field"
 			label="Search values"
 			{...(found === undefined ? {} : { count: found })}
+			className="peer/search"
+			// On a narrow phone, short of Back.
+			openWidth="min(16rem, calc(100vw - 8.5rem))"
 			trailing={
 				<SortMenu
 					options={VALUE_SORTS}
