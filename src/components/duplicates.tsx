@@ -74,7 +74,7 @@ export function DuplicatesIndicator({ onClick }: { onClick: () => void }) {
 			<StatusNotice
 				icon={<Copy />}
 				onClick={onClick}
-				data-hint={`${songs}: old tags and playlists can be carried over`}
+				data-hint={"Carry over their tags and playlists"}
 				aria-label={songs}
 			>
 				{carry.length.toLocaleString()} re-encoded
@@ -156,7 +156,7 @@ const SHOWN_AT_REST =
 	"group-hover/item:hidden group-focus-within/item:hidden group-has-[[data-tour-lit]]/item:hidden";
 
 /** Why a group of separate encodes counts as one song, and what goes with a removed copy. */
-const SAME_SOURCE_HINT = "Imported more than once. Each copy has its own tags and playlists";
+const SAME_SOURCE_HINT = "Imported more than once";
 
 function GroupCard({
 	group,

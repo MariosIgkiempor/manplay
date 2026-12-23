@@ -99,12 +99,12 @@ describe("parseFolderFileName", () => {
 		[
 			"too long a text",
 			`{Title}${"x".repeat(FOLDER_NAME_MAX_TEXT + 1)}`,
-			`Text between tags is ${FOLDER_NAME_MAX_TEXT} characters at most.`,
+			`At most ${FOLDER_NAME_MAX_TEXT} characters between tags.`,
 		],
 		[
 			"too many parts",
 			"{Title}".repeat(FOLDER_NAME_MAX_PARTS + 1),
-			`A name holds ${FOLDER_NAME_MAX_PARTS} tags and texts at most.`,
+			`At most ${FOLDER_NAME_MAX_PARTS} tags and texts.`,
 		],
 	])("%s is refused", (_, text, error) => {
 		expect(parseFolderFileName(text)).toEqual({ ok: false, error });

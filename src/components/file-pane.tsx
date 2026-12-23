@@ -882,7 +882,7 @@ function PaneEmpty({
 					</Button>
 				}
 			>
-				The filter looks at this folder and any folders you have open.
+				Only open folders are searched.
 			</EmptyState>
 		);
 	}

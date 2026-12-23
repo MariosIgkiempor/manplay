@@ -187,7 +187,7 @@ export function ReviewSheet({
 	children,
 }: {
 	title: string;
-	summary: ReactNode;
+	summary?: ReactNode;
 	onBack: () => void;
 	/** The button that carries the action out, usually a `ConfirmButton`. */
 	confirm: ReactNode;
@@ -197,7 +197,9 @@ export function ReviewSheet({
 		<section aria-label={title} className="space-y-4">
 			<header className="space-y-1">
 				<h2 className="text-balance font-semibold text-lg leading-snug">{title}</h2>
-				<p className="text-pretty text-muted-foreground text-sm leading-relaxed">{summary}</p>
+				{summary && (
+					<p className="text-pretty text-muted-foreground text-sm leading-relaxed">{summary}</p>
+				)}
 			</header>
 			<div className="space-y-3">{children}</div>
 			<div className="sticky bottom-0 -mx-5 flex items-center gap-2 border-hairline border-t bg-canvas px-5 py-3">

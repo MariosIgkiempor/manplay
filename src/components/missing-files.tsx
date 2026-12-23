@@ -29,7 +29,6 @@ export function MissingIndicator({ onClick }: { onClick: () => void }) {
 		<StatusNotice
 			icon={<FileX />}
 			onClick={onClick}
-			data-hint={`${countOf(missing, "file")} missing from disk. Show them.`}
 			aria-label={`${missing.toLocaleString()} missing ${missing === 1 ? "file" : "files"}`}
 		>
 			{missing.toLocaleString()} missing
@@ -81,7 +80,7 @@ function MissingList({ count }: { count: number }) {
 							{
 								text:
 									t.removedAt <= now
-										? "Removed on the next sync"
+										? "Removed at the next sync"
 										: `Removed ${timeAgo(t.removedAt)}`,
 								tone: "warning",
 							},
@@ -108,10 +107,7 @@ function MissingBody({ onEmpty }: { onEmpty: () => void }) {
 	}
 	return (
 		<div className="space-y-4">
-			<PanelIntro>
-				Hidden until their files come back, and removed from the library after {status.graceDays}{" "}
-				days.
-			</PanelIntro>
+			<PanelIntro>Removed from the library after {status.graceDays} days.</PanelIntro>
 			<PanelActions>
 				<ConfirmButton
 					variant="outline"
@@ -119,7 +115,7 @@ function MissingBody({ onEmpty }: { onEmpty: () => void }) {
 					disabled={remove.isPending}
 					destructive
 					confirmLabel={`Remove ${countOf(status.missing, "missing song")}`}
-					consequence="Removed from the library and, with the next sync, from your Remote Library."
+					consequence="Also from your Remote Library, at the next sync."
 					onConfirm={() => remove.mutate(undefined, { onSuccess: onEmpty })}
 				>
 					<Trash2 />

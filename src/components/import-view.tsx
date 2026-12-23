@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { FolderOpen, ListPlus, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
+import { FolderOpen, ListPlus, RefreshCw, Trash2, X } from "lucide-react";
 import { BrowserHeader, ReleaseRows } from "#/components/import-browser.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { ProgressPill } from "#/components/progress-pill.tsx";
@@ -84,7 +84,7 @@ function ToolbarText({ s, total, groups, progress }: ToolbarProps) {
 	if (picked > 0) {
 		return (
 			<span className="flex items-center gap-2">
-				<span className="font-medium tabular-nums">{picked.toLocaleString()} picked</span>
+				<span className="font-medium tabular-nums">{picked.toLocaleString()} selected</span>
 				<button
 					type="button"
 					onClick={s.clearSelection}
@@ -135,18 +135,8 @@ function Toolbar(p: ToolbarProps) {
 				<Button
 					variant="ghost"
 					size="icon-sm"
-					aria-label="Full rescan"
-					data-hint="Full rescan: read every file again"
-					onClick={() => s.rescan(true)}
-					disabled={s.folder === null || scanning}
-				>
-					<RotateCcw />
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon-sm"
 					aria-label="Rescan"
-					data-hint="Rescan (only files that changed)"
+					data-hint="Rescan"
 					onClick={() => s.rescan(false)}
 					disabled={s.folder === null || scanning}
 				>
@@ -170,7 +160,7 @@ function Toolbar(p: ToolbarProps) {
 							onClick={s.selectAll}
 							{...tourTarget("import-pick-all")}
 						>
-							Pick all
+							Select all
 						</Button>
 					)
 				)}
@@ -242,7 +232,7 @@ function EmptyList({ s }: { s: ReturnType<typeof useImport> }) {
 		return <Skeleton />;
 	}
 	if (s.find.isPending) {
-		return <EmptyState kind="loading" title="Checking for anything new…" />;
+		return <EmptyState kind="loading" title="Checking…" />;
 	}
 	return <EmptyState kind="done" title="All caught up" />;
 }
@@ -356,7 +346,7 @@ export function ImportView({ s }: { s: ReturnType<typeof useImport> }) {
 			<StatusBar leading={<ScanPill progress={progress} />}>
 				<Stat label="Releases" value={groups.length} />
 				<Stat label="New songs" value={total} />
-				{s.selected.size > 0 && <Stat label="Picked" value={s.selected.size} />}
+				{s.selected.size > 0 && <Stat label="Selected" value={s.selected.size} />}
 				<Stat label="In library" value={s.scan?.alreadyInLibrary ?? 0} />
 			</StatusBar>
 		</>
