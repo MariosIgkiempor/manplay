@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Download, FolderOpen, Power } from "lucide-react";
+import { Download, FolderOpen, Power, RotateCcw } from "lucide-react";
+import { HeaderMenu } from "#/components/header-menu.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { ImportView } from "#/components/import-view.tsx";
 import { Loaded } from "#/components/loaded.tsx";
@@ -27,10 +28,7 @@ import { usePlaceTab } from "#/lib/use-place-tab.ts";
 
 /** How a folder's songs come in, in a few words. */
 function howLine(f: ImportFolder): string {
-	const parts = [
-		f.autoImport ? "Imports new songs automatically" : "You pick what to import",
-		f.convertAac && "AAC converted to MP3",
-	];
+	const parts = [f.autoImport && "Automatic", f.convertAac && "AAC to MP3"];
 	return parts.filter(Boolean).join(" · ");
 }
 
@@ -107,12 +105,21 @@ export function ImportFolderPage({ id }: { id: ImportFolderId }) {
 				title={folderName(folder.path)}
 				titleHint={folder.path}
 				meta={<span>{folder.enabled ? newFigure(s) : "Off"}</span>}
+				actions={
+					<HeaderMenu
+						entries={[
+							{
+								label: "Full rescan",
+								icon: <RotateCcw />,
+								disabled: !folder.enabled || s.find.isPending,
+								onSelect: () => s.rescan(true),
+							},
+						]}
+					/>
+				}
 				toggle={
 					// The switch says what it switches: a bare one in a header reads as nothing.
-					<span
-						className="flex items-center gap-2 text-muted-foreground text-xs"
-						data-hint="Off: dubpl8 stops looking in this folder. Nothing is removed."
-					>
+					<span className="flex items-center gap-2 text-muted-foreground text-xs">
 						{folder.enabled ? "Watching" : "Not watching"}
 						<Switch
 							checked={folder.enabled}
@@ -171,7 +178,7 @@ export function ImportFolderSettings({ folder }: { folder: ImportFolder }) {
 					label="Convert AAC to MP3"
 				/>
 			</FieldRow>
-			<FieldRow label="Stop importing from here" align="center">
+			<FieldRow label="Remove folder" align="center">
 				<ConfirmButton
 					size="sm"
 					variant="outline"
@@ -180,7 +187,7 @@ export function ImportFolderSettings({ folder }: { folder: ImportFolder }) {
 					destructive
 					confirmLabel={`Stop importing from ${folderName(folder.path)}`}
 					consequence={
-						<Facts label="The folder, imported songs and history stay.">
+						<Facts>
 							<Fact tone="kept">Folder's files</Fact>
 							<Fact tone="kept">Imported songs</Fact>
 							<Fact tone="kept">History</Fact>

@@ -12,11 +12,8 @@ interface BrowserProps {
 	setPath: (p: string[]) => void;
 }
 
-const EMPTY_ROOT_SAID =
-	"No shared folders. On that machine, share one in Tailscale → Settings → Taildrive, and make sure your ACLs allow Taildrive access.";
-
 const EMPTY_ROOT = (
-	<Facts label={EMPTY_ROOT_SAID}>
+	<Facts>
 		<span>No shared folders. Share one on that machine:</span>
 		<UiPath parts={["Tailscale", "Settings", "Taildrive"]} />
 		<Fact tone="warn">ACLs must allow Taildrive</Fact>

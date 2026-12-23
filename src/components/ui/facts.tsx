@@ -21,19 +21,22 @@ import { cn } from "#/lib/utils.ts";
  */
 export type FactTone = "kept" | "lost" | "changed" | "sent" | "warn" | "info";
 
-const TONES: Record<FactTone, { icon: LucideIcon | null; className: string }> = {
-	kept: { icon: Check, className: "[&_svg]:text-success" },
-	lost: { icon: X, className: "[&_svg]:text-destructive" },
-	changed: { icon: RefreshCw, className: "[&_svg]:text-primary" },
-	sent: { icon: ArrowUpRight, className: "[&_svg]:text-warning" },
-	warn: { icon: TriangleAlert, className: "[&_svg]:text-warning" },
-	info: { icon: null, className: "" },
+/** `spoken` says the tone where its mark and colour cannot be seen. */
+const TONES: Record<
+	FactTone,
+	{ icon: LucideIcon | null; spoken: string | null; className: string }
+> = {
+	kept: { icon: Check, spoken: "Kept", className: "[&_svg]:text-success" },
+	lost: { icon: X, spoken: "Removed", className: "[&_svg]:text-destructive" },
+	changed: { icon: RefreshCw, spoken: "Changed", className: "[&_svg]:text-primary" },
+	sent: { icon: ArrowUpRight, spoken: "Sent", className: "[&_svg]:text-warning" },
+	warn: { icon: TriangleAlert, spoken: "Warning", className: "[&_svg]:text-warning" },
+	info: { icon: null, spoken: null, className: "" },
 };
 
 /**
  * One short fact: a word or two of quiet text behind a small mark coloured by what it means, so
- * it reads as a note and not as a status or a button. `hint` carries the longer explanation on
- * hover, so nothing is lost by keeping it short.
+ * it reads as a note and not as a status or a button. `hint` is only for what the words leave out.
  */
 export function Fact({
 	tone = "info",
@@ -47,7 +50,7 @@ export function Fact({
 	hint?: string;
 	children: ReactNode;
 }) {
-	const { icon: ToneIcon, className } = TONES[tone];
+	const { icon: ToneIcon, spoken, className } = TONES[tone];
 	return (
 		<span
 			data-hint={hint}
@@ -57,29 +60,16 @@ export function Fact({
 			)}
 		>
 			{icon ?? (ToneIcon && <ToneIcon aria-hidden />)}
+			{spoken !== null && <span className="sr-only">{spoken}:</span>}
 			{children}
 		</span>
 	);
 }
 
-/**
- * A row of facts in place of a sentence. `label` reads the row for screen readers and on hover,
- * e.g. the sentence the facts replace.
- */
-export function Facts({
-	label,
-	children,
-	className,
-}: {
-	label?: string;
-	children: ReactNode;
-	className?: string;
-}) {
+/** A row of facts in place of a sentence. */
+export function Facts({ children, className }: { children: ReactNode; className?: string }) {
 	return (
-		<span
-			{...(label === undefined ? {} : { "aria-label": label, "data-hint": label })}
-			className={cn("inline-flex flex-wrap items-center gap-x-3 gap-y-0.5", className)}
-		>
+		<span className={cn("inline-flex flex-wrap items-center gap-x-3 gap-y-0.5", className)}>
 			{children}
 		</span>
 	);

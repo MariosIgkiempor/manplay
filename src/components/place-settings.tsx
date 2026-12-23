@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Folder, KeyRound, LockKeyhole } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
-import { removalConsequence } from "#/components/remove-destination.tsx";
 import { SaveState } from "#/components/save-state.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
@@ -33,7 +32,7 @@ function Field({
 }
 
 const MOVE_HINT = (
-	<Facts label="Changing the folder re-uploads your library. Files at the old location stay.">
+	<Facts>
 		<Fact tone="changed">Library uploads again</Fact>
 		<Fact tone="kept">Old location untouched</Fact>
 	</Facts>
@@ -55,14 +54,14 @@ function CredentialFields(p: {
 		<>
 			<Field
 				icon={<KeyRound />}
-				label="Access Key ID"
+				label="Access key ID"
 				value={p.keyId}
 				placeholder="Unchanged"
 				onChange={(e) => p.onKeyId(e.target.value)}
 			/>
 			<Field
 				icon={<LockKeyhole />}
-				label="Secret Access Key"
+				label="Secret access key"
 				type="password"
 				value={p.secret}
 				placeholder="Unchanged"
@@ -161,7 +160,7 @@ export function FolderSettings({ target, children }: { target: SyncTarget; child
 				void autosave.flush();
 			}}
 		>
-			<Group title="Where it is kept">
+			<Group title="Location">
 				<FolderRow target={target} folder={folder} onFolder={setFolder} />
 				{r2 && (
 					<CredentialFields keyId={keyId} secret={secret} onKeyId={setKeyId} onSecret={setSecret} />
@@ -172,16 +171,16 @@ export function FolderSettings({ target, children }: { target: SyncTarget; child
 				<SaveState
 					status={autosave.status}
 					error={autosave.error}
-					invalid={r2 ? "Enter both credentials to save them" : "Choose a shared folder"}
+					invalid={r2 ? "Enter both keys to save them" : "Choose a shared folder"}
 				/>
 			</div>
 		</form>
 	);
 }
 
-function RemovalFacts({ target }: { target: SyncTarget }) {
+function RemovalFacts() {
 	return (
-		<Facts label={removalConsequence(target)}>
+		<Facts>
 			<Fact tone="lost">Backing up here</Fact>
 			<Fact tone="kept">Files there</Fact>
 		</Facts>
@@ -207,7 +206,7 @@ export function RemoveRow({
 				disabled={busy}
 				destructive
 				confirmLabel={`Remove ${targetShortName(target)}`}
-				consequence={<RemovalFacts target={target} />}
+				consequence={<RemovalFacts />}
 				onConfirm={onRemove}
 			>
 				Remove
