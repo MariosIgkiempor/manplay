@@ -76,13 +76,13 @@ function RowChip({
 					tag={lone}
 					reach={tagReachIn(tagsRow, lone)}
 					onChange={(reach) => onChange(setTagReach(tagsRow, lone, reach))}
-					className="hover:bg-primary/20 max-sm:mr-1"
+					className="hover:bg-primary/20 max-sm:-mx-1 max-sm:px-4"
 				/>
 			)}
 			<button
 				type="button"
 				aria-label="Remove this filter"
-				className="touch-target rounded-md p-0.5 hover:bg-primary/20 max-sm:pr-2 max-sm:pl-1.5"
+				className="touch-target rounded-md p-0.5 hover:bg-primary/20 max-sm:px-4"
 				onMouseDown={(e) => e.preventDefault()}
 				onClick={onRemove}
 			>
@@ -327,7 +327,7 @@ export function SearchPalette({
 						role="combobox"
 						aria-expanded={open && groups.length > 0}
 						aria-controls={listId}
-						className={cn(BAR_INPUT, lit && "min-w-24")}
+						className={cn(BAR_INPUT, lit && "min-w-24 max-sm:min-w-12")}
 					/>
 				</div>
 				{open && groups.length > 0 && (

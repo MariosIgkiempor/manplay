@@ -26,8 +26,9 @@ const LARGE_TITLE = cn(
  * answer changing once the songs are read.
  */
 const SHEET = cn(
-	"flex-1 overflow-clip rounded-t-[1.375rem] bg-background px-5 pt-5 pb-[calc(var(--phone-float,0px)+1.5rem)] [&_[aria-multiselectable]]:-mx-5",
+	"flex-1 overflow-clip rounded-t-[1.375rem] bg-background px-5 pt-5 pb-[calc(var(--phone-float,0px)+1.5rem)] [&_[aria-multiselectable]]:-mx-5 [&_[data-inner-bar]]:-mx-5 [&_[data-inner-bar]]:bg-well",
 	"[&>div>div>[data-song-list]:first-child]:-mt-5 [&>div>div>[data-song-list]:first-child]:shadow-[0_0_0_100vmax_var(--color-well)]",
+	"[&_:first-child:has(>[data-inner-bar])]:-mt-5 [&_:first-child:has(>[data-inner-bar])]:bg-well [&_:first-child:has(>[data-inner-bar])]:shadow-[0_0_0_100vmax_var(--color-well)]",
 	// The screen comes in as a whole; its content does not rise in as well, nor on the way back to it.
 	"[&>.fold-in]:animate-none!",
 );

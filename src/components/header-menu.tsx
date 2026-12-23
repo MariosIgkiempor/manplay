@@ -29,6 +29,9 @@ export type HeaderMenuEntry = HeaderMenuItem | "separator" | false | null | unde
 
 type ShownEntry = Exclude<SheetEntry, false | null | undefined>;
 
+/** A list's menu on its own page, where Play, the menu's first row, is the header's button. */
+export const withoutPlay = <E extends SheetEntry>([, ...rest]: readonly E[]): E[] => rest;
+
 /** The entries to draw: a line only between two groups of rows. */
 export function shownEntries(entries: readonly SheetEntry[]): ShownEntry[] {
 	const out: ShownEntry[] = [];

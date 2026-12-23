@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
+import { withoutPlay } from "#/components/header-menu.tsx";
 import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
 import {
 	LibrarySongs,
@@ -135,7 +136,11 @@ export function ComputedPlaylistView({
 					tracks={picked.listed.shown}
 					menuExtra={[saveAsEntry(rules), "separator", ...jellyfinMenu]}
 					choose={picked.choose}
-					phoneMenu={[...jellyfinMenu, "separator", ...phoneMenu.computedEntries(rules)]}
+					phoneMenu={[
+						...jellyfinMenu,
+						"separator",
+						...withoutPlay(phoneMenu.computedEntries(rules)),
+					]}
 				/>
 			}
 		>
@@ -246,7 +251,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 					onDelete={() => setConfirming(true)}
 					menuExtra={[sharing.entry, ...jellyfinMenu]}
 					choose={picked.choose}
-					phoneMenu={[...jellyfinMenu, "separator", ...phoneMenu.entries(playlist)]}
+					phoneMenu={[...jellyfinMenu, "separator", ...withoutPlay(phoneMenu.entries(playlist))]}
 					exportName={exportNameOf("smart_playlist", playlist, playlist.name, exportName.mutate)}
 				/>
 			}

@@ -14,6 +14,7 @@ const tab = (name) => `role=tab[name="${name}"]`;
 /** The first song of the list. */
 const SONG = "role=option";
 const SONG_MENU = { hold: SONG };
+const CHOOSING = [press("More actions"), press("Select songs")];
 const PLAYER = 'role=button[name^="Open the player"]';
 const DRIVE = press("Choose the drive");
 const RULE_HOUSE = [press("Filter"), 'role=combobox[name="Tags"]', "role=option[name=/^House/]"];
@@ -56,7 +57,7 @@ export const PHONE_TOUR = [
 	["filter-tag", "/", ...RULE_HOUSE],
 	["filter-rules", "/", ...RULE_HOUSE, ESCAPE, press("Rule")],
 	["search-chip", "/", ...RULE_HOUSE, ESCAPE, ESCAPE],
-	["sort", "/", 'role=button[name^="Sort"]'],
+	["sort", "/", press("Artist")],
 	["library-songs", "/", "role=tab[name=/Songs/]"],
 	["library-artists", "/", "role=tab[name=/Artists/]"],
 	["album", "/", press("Vacancy")],
@@ -69,11 +70,11 @@ export const PHONE_TOUR = [
 	["song-metadata", "/playlists/1", SONG_MENU, press("Edit metadata…")],
 	["song-grid", "/playlists/1", SONG_MENU, press("Edit grid & cues…")],
 	["song-swiped", "/playlists/1", { swipe: SONG, dx: -160 }],
-	["songs-chosen", "/playlists/1", press("Select songs"), SONG],
+	["songs-chosen", "/playlists/1", ...CHOOSING, SONG],
 	[
 		"songs-chosen-menu",
 		"/playlists/1",
-		press("Select songs"),
+		...CHOOSING,
 		SONG,
 		'role=region[name="Chosen songs"] >> role=button[name^="More for"]',
 	],

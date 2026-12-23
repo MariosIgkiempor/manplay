@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
+import { withoutPlay } from "#/components/header-menu.tsx";
 import { RowMenu } from "#/components/menu.tsx";
 import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { TagTile, usePhoneTagMenu } from "#/components/phone/phone-tags.tsx";
@@ -49,7 +50,7 @@ export function usePhoneTagHeader({
 		[all, name],
 	);
 	const icon = tag?.icon ?? null;
-	const entries: SheetEntry[] = node ? menu.entries(node) : [];
+	const entries: SheetEntry[] = node ? withoutPlay(menu.entries(node)) : [];
 	const subtags: ReactNode = shownNode && shownNode.children.length > 0 && (
 		<SubtagChips>
 			{shownNode.children.map((n) => (

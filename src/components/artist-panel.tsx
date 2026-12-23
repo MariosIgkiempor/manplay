@@ -75,17 +75,19 @@ export function ArtistPanel({ name }: { name: string }) {
 				/>
 			</Section>
 			<Section title="Songs" count={artistTracks.length}>
-				<SongsBar list={listed} pinned={false} />
-				<LibrarySongs songs={listed.shown} empty={listed.noMatch}>
-					<SongList.Rows>
-						<SongList.Cover />
-						<SongList.Lines>
-							<SongList.Title />
-							<SongList.Credit without="artist" />
-							<SongList.Facts />
-						</SongList.Lines>
-					</SongList.Rows>
-				</LibrarySongs>
+				<div>
+					<SongsBar list={listed} pinned={false} />
+					<LibrarySongs songs={listed.shown} empty={listed.noMatch}>
+						<SongList.Rows>
+							<SongList.Cover />
+							<SongList.Lines>
+								<SongList.Title />
+								<SongList.Credit without="artist" />
+								<SongList.Facts />
+							</SongList.Lines>
+						</SongList.Rows>
+					</LibrarySongs>
+				</div>
 			</Section>
 		</div>
 	);

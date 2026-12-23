@@ -45,9 +45,9 @@ export function ListBar({
 		<PinnedContext.Provider value={pinned}>
 			<div
 				{...LIST_PINNED}
-				{...(pinned ? { [LIST_BAR_ATTRIBUTE]: "" } : {})}
+				{...{ [pinned ? LIST_BAR_ATTRIBUTE : "data-inner-bar"]: "" }}
 				className={cn(
-					"flex h-(--list-bar-height) shrink-0 items-center gap-1 border-hairline border-b",
+					"flex h-(--list-bar-height) shrink-0 items-center gap-1 border-hairline border-b max-sm:gap-0",
 					PAGE_SIDES,
 					pinned && "sticky top-0 z-20 bg-well",
 					className,
@@ -126,7 +126,7 @@ function Field({
 				<button
 					type="button"
 					aria-label="Clear search"
-					className="touch-target grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+					className="grid size-5 pointer-coarse:size-11 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
 					// The cursor stays in the field.
 					onMouseDown={(e) => e.preventDefault()}
 					onClick={onClear}

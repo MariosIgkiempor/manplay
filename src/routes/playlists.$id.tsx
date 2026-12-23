@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ListMusic, ListPlus, ListX } from "lucide-react";
 import { useMemo } from "react";
 import { flushSync } from "react-dom";
+import { withoutPlay } from "#/components/header-menu.tsx";
 import {
 	LibrarySongs,
 	SongsBar,
@@ -145,7 +146,7 @@ function PlaylistPage() {
 						playlist && [
 							{ label: "Add songs", icon: <ListPlus />, onSelect: addSongs },
 							"separator",
-							...menu.entries(playlist),
+							...withoutPlay(menu.entries(playlist)),
 						]
 					}
 					exportName={exportNameOf("playlist", playlist, title, exportName.mutate)}

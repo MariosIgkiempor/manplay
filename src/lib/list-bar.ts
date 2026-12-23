@@ -5,7 +5,7 @@ import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
  * the bar's first and last hanging past its sides so their words stand over the rows'.
  */
 export const BAR_CONTROL =
-	"touch-target flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-muted-foreground text-sm outline-none transition-colors first:-ml-2.5 last-of-type:-mr-2.5 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-50 aria-expanded:bg-muted aria-expanded:text-foreground max-sm:h-11 [&_svg]:size-3.5 [&_svg]:shrink-0 max-sm:[&_svg]:size-4.5";
+	"touch-target flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-muted-foreground text-sm outline-none transition-colors first:-ml-2.5 last-of-type:-mr-2.5 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-50 aria-expanded:bg-muted aria-expanded:text-foreground max-sm:h-11 max-sm:min-w-11 max-sm:justify-center max-sm:last-of-type:-mr-3 [&_svg]:size-3.5 [&_svg]:shrink-0 max-sm:[&_svg]:size-4.5";
 
 /** Marks a bar pinned over its list; what is pinned in the list then stands under it. */
 export const LIST_BAR_ATTRIBUTE = "data-list-bar";
