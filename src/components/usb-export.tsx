@@ -91,11 +91,7 @@ function ExportStage({ x }: { x: UsbExportTab }) {
 		return (
 			<RunColumn>
 				<ExportSummary report={run.data} drive={drive} />
-				<FormFooter
-					status={
-						picked ? "The drive can be pulled out now" : "Eject the drive before unplugging it"
-					}
-				>
+				<FormFooter status={picked ? "Safe to unplug" : "Eject the drive before unplugging it"}>
 					<Button onClick={x.run.dismiss}>Done</Button>
 				</FormFooter>
 			</RunColumn>

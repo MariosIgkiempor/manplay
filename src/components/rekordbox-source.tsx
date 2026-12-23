@@ -22,17 +22,14 @@ import { cn } from "#/lib/utils.ts";
 /** The setup, each step as where to go in rekordbox and what to do there. */
 const STEPS = [
 	{
-		said: "In rekordbox open Settings → Advanced → Database, and under “rekordbox xml” click Browse and choose the file above.",
 		path: ["Settings", "Advanced", "Database", "rekordbox xml"],
 		action: "Browse → the file above",
 	},
 	{
-		said: "In Settings → View → Layout, tick “rekordbox xml” so it appears in the left-hand tree.",
 		path: ["Settings", "View", "Layout"],
 		action: "Tick “rekordbox xml”",
 	},
 	{
-		said: "Open “rekordbox xml” → “dubpl8” in the tree, right-click a playlist and choose Import Playlist.",
 		path: ["rekordbox xml", "dubpl8"],
 		action: "Right-click a playlist → Import Playlist",
 	},
@@ -44,9 +41,7 @@ function Setup() {
 			<ol>
 				{STEPS.map((step, i) => (
 					<li
-						key={step.said}
-						aria-label={step.said}
-						data-hint={step.said}
+						key={step.action}
 						className={cn(
 							PAGE_SIDES,
 							"flex items-baseline gap-3 border-hairline border-b py-3 text-sm last:border-b-0",
@@ -63,7 +58,7 @@ function Setup() {
 				))}
 			</ol>
 			<p className={cn(PAGE_SIDES, "py-3 text-muted-foreground text-xs")}>
-				After changing a playlist, export and import it again.
+				Export and import again after each change.
 			</p>
 		</Group>
 	);
@@ -83,13 +78,13 @@ function RekordboxSettings({
 	return (
 		<>
 			<Group title="File" titleHidden>
-				<FieldRow label="File location" description={path} align="center">
+				<FieldRow label="Location" description={path} align="center">
 					{chooseButton}
 				</FieldRow>
 				{path !== null && (
 					<FieldRow label="Stop exporting" description="The file stays where it is." align="center">
 						<Button size="sm" variant="destructive-outline" onClick={onStop} disabled={stopping}>
-							Remove
+							Stop
 						</Button>
 					</FieldRow>
 				)}
@@ -104,7 +99,7 @@ const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 /** The History tab's figures: what the file holds, and how long since it was written. */
 function FileReadout({ status }: { status: RekordboxStatus }) {
 	return (
-		<Readout label="The rekordbox file in figures">
+		<Readout label="File figures">
 			<ReadoutFigure value={status.tracks.toLocaleString()} label="songs in the file" />
 			<ReadoutFigure value={status.playlists.toLocaleString()} label="playlists" />
 			{status.exportedAt === null ? (

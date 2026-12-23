@@ -56,7 +56,7 @@ export const VIRTUALDJ_COMPUTERS: readonly {
 	{
 		value: "windows",
 		label: "Windows PC",
-		note: "VirtualDJ finds the songs only when Windows names the drive E:.",
+		note: "Windows must name the drive E:.",
 	},
 ];
 
@@ -185,22 +185,14 @@ function leftOut(report: UsbExportReport): string[] {
 	const counted: [number, (n: number) => string][] = [
 		[
 			g?.unplayable ?? 0,
-			(n) => `${plural(n, "song")} will not load on a Gemini player: it only plays MP3 and WAV.`,
+			(n) => `${plural(n, "song")} will not play on Gemini: only MP3 and WAV do.`,
 		],
 		[
 			g?.playlistsLeftOut ?? 0,
-			(n) => `${plural(n, "playlist")} left out of the Gemini library: a player lists 100 at most.`,
+			(n) => `${plural(n, "playlist")} left out of the Gemini library: 100 at most.`,
 		],
-		[
-			tooLong,
-			(n) =>
-				`${plural(n, "song")} left out of a playlist: the file path is too long for the player.`,
-		],
-		[
-			inTheWay,
-			(n) =>
-				`${plural(n, "song")} not copied into a playlist folder: another file with that name is there.`,
-		],
+		[tooLong, (n) => `${plural(n, "song")} left out of a playlist: file path too long.`],
+		[inTheWay, (n) => `${plural(n, "song")} not copied into a playlist folder: name taken.`],
 	];
 	return counted.filter(([n]) => n > 0).map(([n, say]) => say(n));
 }
@@ -210,7 +202,7 @@ export function outputProblems(report: UsbExportReport): string[] {
 	const out: string[] = [];
 	if (report.oneLibraryError) {
 		out.push(
-			`The OneLibrary for the CDJ-3000X, Opus Quad, XDJ-AZ and Omnis Duo could not be written, so the old one was removed: ${report.oneLibraryError}`,
+			`The OneLibrary could not be written, so the old one was removed: ${report.oneLibraryError}`,
 		);
 	}
 	if (report.seratoError) {
