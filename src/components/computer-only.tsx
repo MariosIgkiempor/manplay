@@ -7,27 +7,27 @@ import { useDevice } from "#/lib/queries.ts";
 const WORK = {
 	backups: {
 		title: "Backups",
-		where: "Backups are made on a computer",
+		where: "Only on a computer",
 	},
 	files: {
 		title: "Files",
-		where: "Files are arranged on a computer",
+		where: "Only on a computer",
 	},
 	import: {
 		title: "Import",
-		where: "Songs are imported on a computer",
+		where: "Only on a computer",
 	},
 	perform: {
 		title: "Perform",
-		where: "Performance mode runs on a computer",
+		where: "Only on a computer",
 	},
 	rekordbox: {
 		title: "rekordbox XML",
-		where: "The rekordbox file is made on a computer",
+		where: "Only on a computer",
 	},
 	tutorial: {
 		title: "Getting started",
-		where: "The tutorial runs on a computer or an iPhone",
+		where: "Only on a computer or an iPhone",
 	},
 } as const;
 

@@ -49,5 +49,5 @@ export function itemName(name: string): string {
 
 /** "About 2m 05s to go", or that it is too early to tell. */
 export function timeLeftText(left: DurationMs | null): string {
-	return left === null ? "Working out the time left…" : `About ${duration(left / 1000)} to go`;
+	return left === null ? "Estimating the time left…" : `About ${duration(left / 1000)} to go`;
 }

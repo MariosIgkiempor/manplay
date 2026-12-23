@@ -343,7 +343,7 @@ export async function pickAndScan(): Promise<number | null> {
 	const root = await pickPath({
 		kind: "folder",
 		purpose: "library",
-		title: "Choose your library folder",
+		title: "Choose your music folder",
 		confirmLabel: "Use this folder",
 	});
 	if (root === null) {
@@ -2181,7 +2181,7 @@ export function pickRekordboxFile(): Promise<string | null> {
 	return pickPath({
 		kind: "save",
 		purpose: "rekordbox",
-		title: "Where should dubpl8 save the rekordbox library?",
+		title: "Save the rekordbox library",
 		confirmLabel: "Save here",
 		defaultName: "dubpl8-rekordbox.xml",
 		extension: "xml",
@@ -2557,7 +2557,7 @@ export const nameTemplateSchema = z.object({
 	id: templateIdSchema,
 	name: z.string().trim().min(1).max(80),
 	pieces: z.array(namePieceSchema).refine((pieces) => pieces.some((p) => "tag" in p), {
-		message: "A template needs at least one [tag] to fill in.",
+		message: "Add at least one [tag].",
 	}),
 });
 
@@ -2647,10 +2647,10 @@ export const smartFolderNameSchema = z
 	.trim()
 	.min(1, { message: "Give the folder a name." })
 	.refine((name) => [...name].length <= FOLDER_NAME_MAX_CHARS, {
-		message: `A folder's name can be at most ${FOLDER_NAME_MAX_CHARS} characters.`,
+		message: `At most ${FOLDER_NAME_MAX_CHARS} characters.`,
 	})
 	.refine((name) => !/\p{Cc}/u.test(name), {
-		message: "A folder's name cannot hold line breaks or tabs.",
+		message: "No line breaks or tabs.",
 	});
 
 /** How a folder is filled (`smart_tree.rs`). */

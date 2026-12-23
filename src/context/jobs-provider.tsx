@@ -237,8 +237,8 @@ export function JobsProvider({ children }: { children: ReactNode }) {
 					kind,
 					title:
 						p.phase === "upload"
-							? "Waveforms to the shared library"
-							: "Waveforms from the shared library",
+							? "Waveforms to the Remote Library"
+							: "Waveforms from the Remote Library",
 					done: p.done,
 					total: p.total,
 					failed: 0,

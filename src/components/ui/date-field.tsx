@@ -53,7 +53,7 @@ export function DateField({
 	const chosen = parseIsoDate(value);
 	const text = chosen
 		? toLocalDate(chosen).toLocaleDateString(undefined, { dateStyle: "medium" })
-		: "Pick a date";
+		: "Choose a date";
 	const calendar = (
 		<MonthCalendar
 			chosen={chosen}

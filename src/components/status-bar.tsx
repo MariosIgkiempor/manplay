@@ -16,7 +16,7 @@ import { tightenToFit } from "#/lib/tighten-to-fit.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Figures that carry their own unit (7h 52m), so no word follows them. */
-const UNIT_FIGURES = new Set(["Duration"]);
+const UNIT_FIGURES = new Set(["Length"]);
 
 /**
  * A figure in the status bar, in mono small capitals as "114 SONGS", named in full on hover.
@@ -126,7 +126,7 @@ function PanelToggle() {
 			type="button"
 			aria-label={label}
 			aria-pressed={open}
-			data-hint={empty ? "Play a song to open it in the side panel" : label}
+			data-hint={empty ? "Play a song first" : label}
 			// Not `disabled`, which would hide the hint that says why.
 			aria-disabled={empty}
 			onClick={() => (open ? detail.close() : next && detail.openPinned(next))}

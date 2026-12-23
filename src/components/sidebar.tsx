@@ -327,7 +327,7 @@ function Rail({ covered }: { covered: boolean }) {
 				<IconLink to="/metadata" label="Metadata" icon={<Database />} className={RAIL_LINK} />
 				<IconLink
 					to="/remote"
-					label={library === null ? "Share a library…" : "Remote Library"}
+					label={library === null ? "Start a library…" : "Remote Library"}
 					icon={<Users />}
 					dot={library !== null && (state.kind === "syncing" || state.kind === "needsYou")}
 					className={RAIL_LINK}
@@ -375,7 +375,7 @@ function Sections() {
 					<ImportGroup />
 					<SidebarGear />
 				</Section>
-				<Section label="Organise" name="organise" held={browsing} {...LIST_GROUP} {...DROP_HOLD}>
+				<Section label="Organize" name="organise" held={browsing} {...LIST_GROUP} {...DROP_HOLD}>
 					<OrganiseGroups />
 					<SidebarActivity />
 				</Section>

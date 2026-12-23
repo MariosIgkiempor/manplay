@@ -63,7 +63,7 @@ function Pad({ slot, cue, actions }: { slot: number; cue: Cue | undefined; actio
 			type="button"
 			{...tour}
 			onClick={() => actions.onSet(slot)}
-			data-hint={`Set hot cue ${letter} at the playhead${padKey}`}
+			data-hint={`Set hot cue ${letter}${padKey}`}
 			className={cn(
 				PAD,
 				PAD_EMPTY,
@@ -113,7 +113,7 @@ function SetPad({ slot, cue, actions }: { slot: number; cue: Cue; actions: PadAc
 			<button
 				type="button"
 				onClick={() => actions.onJump(cue.start)}
-				data-hint={`Jump to hot cue ${letter}${padKey}`}
+				data-hint={`Hot cue ${letter}${padKey}`}
 				className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
 				aria-label={`Jump to hot cue ${letter}`}
 			/>

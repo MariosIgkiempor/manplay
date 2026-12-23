@@ -99,7 +99,7 @@ function ViewCard({
 							variant="ghost"
 							size="icon-sm"
 							aria-label="Pin beside the page"
-							data-hint="Keep this open beside the page, in the side panel"
+							data-hint="Pin beside the page"
 							onClick={(e) => {
 								const frame = e.currentTarget.closest("[data-grow-card]")?.firstElementChild;
 								if (frame) {
