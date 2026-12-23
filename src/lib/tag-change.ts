@@ -1,6 +1,8 @@
 import type { FieldMerge, Resolution, Side } from "#/lib/api.ts";
+import { normalizeKey } from "#/lib/musical-key.ts";
 import { splitNames } from "#/lib/names.ts";
 import { isMulti, type TagChange } from "#/lib/tag-preview.ts";
+import type { ValueChange } from "#/lib/value-change.ts";
 
 /** A tag's value; `null` and blank text both mean the tag is empty. */
 export type TagValue = string | null;
@@ -82,6 +84,33 @@ export function fieldDiff(field: string, from: TagValue, to: TagValue): FieldDif
 			...removed.map((v): TagPart => ({ kind: "removed", value: v })),
 		],
 	};
+}
+
+/** File tags whose values are figures or dates, to line up digit by digit. */
+const FIGURE_TAGS: ReadonlySet<string> = new Set(["bpm", "year"]);
+
+const blankAsNull = (value: TagValue) => (isEmpty(value) ? null : value.trim());
+
+/** A changed key; two spellings of one key are drawn as text, since their chips would look alike. */
+function keyChange(was: string | null, now: string | null): ValueChange {
+	const respelled = was !== null && now !== null && normalizeKey(was) === normalizeKey(now);
+	return { type: respelled ? "figure" : "key", was, now };
+}
+
+/** How a file's tag changes, or null when it does not. */
+export function tagValueChange(field: string, from: TagValue, to: TagValue): ValueChange | null {
+	const was = blankAsNull(from);
+	const now = blankAsNull(to);
+	if (was === now) {
+		return null;
+	}
+	if (isMulti(field)) {
+		return { type: "names", was: splitNames(was ?? ""), now: splitNames(now ?? "") };
+	}
+	if (field === "key") {
+		return keyChange(was, now);
+	}
+	return { type: FIGURE_TAGS.has(field) ? "figure" : "text", was, now };
 }
 
 /** One diff per tag that really changes, in the order given. */

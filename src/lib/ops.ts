@@ -100,10 +100,21 @@ export const OP_ORDER: readonly Op[] = [
 	"skip",
 ];
 
-/** How many of `items` are each op, in `OP_ORDER`, leaving out ops none of them are. */
-export function countOps(items: readonly { op: Op }[]): { op: Op; n: number }[] {
+/** How many things one op was done to. */
+export interface OpCount {
+	op: Op;
+	n: number;
+}
+
+/** `counts` with one entry for each op, in `OP_ORDER`, leaving out ops with nothing. */
+export function sumOps(counts: readonly OpCount[]): OpCount[] {
 	return OP_ORDER.map((kind) => ({
 		op: kind,
-		n: items.filter((i) => i.op === kind).length,
-	})).filter((c) => c.n > 0);
+		n: counts.reduce((sum, count) => (count.op === kind ? sum + count.n : sum), 0),
+	})).filter((count) => count.n > 0);
+}
+
+/** How many of `items` are each op, in `OP_ORDER`, leaving out ops none of them are. */
+export function countOps(items: readonly { op: Op }[]): OpCount[] {
+	return sumOps(items.map((item) => ({ op: item.op, n: 1 })));
 }
