@@ -1,5 +1,5 @@
 import { ChevronRight, Disc3 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { Change, OpMark } from "#/components/change.tsx";
 import { ROW_ICON } from "#/components/item-icon.tsx";
 import { Group } from "#/components/screen.tsx";
@@ -211,13 +211,21 @@ function ItemSubject({ itemKind, name }: Extract<Subject, { kind: "item" }>) {
 }
 
 /** A file's name, its ending muted; the whole path on hover, as the row's folder is told beside it. */
-function FileSubject({ path }: Extract<Subject, { kind: "file" }>) {
+function FileSubject({
+	path,
+	tickId,
+}: Extract<Subject, { kind: "file" }> & { tickId: string | undefined }) {
 	const { name, ext } = pathParts(path.at(-1) ?? "");
+	const Name = tickId === undefined ? "span" : "label";
 	return (
-		<span className="min-w-0 truncate font-medium text-sm" data-hint={path.join("/")}>
+		<Name
+			{...(tickId !== undefined && { htmlFor: tickId })}
+			className="min-w-0 truncate font-medium text-sm"
+			data-hint={path.join("/")}
+		>
 			{name}
 			<span className="font-normal text-muted-foreground">{ext}</span>
-		</span>
+		</Name>
 	);
 }
 
@@ -288,14 +296,14 @@ function AlikeSubjects({ rows }: { rows: readonly ChangeRow[] }) {
 	);
 }
 
-function RowSubject({ subject }: { subject: Subject }) {
+function RowSubject({ subject, tickId }: { subject: Subject; tickId?: string | undefined }) {
 	switch (subject.kind) {
 		case "song":
 			return <SongSubject song={subject.song} />;
 		case "item":
 			return <ItemSubject {...subject} />;
 		case "file":
-			return <FileSubject {...subject} />;
+			return <FileSubject {...subject} tickId={tickId} />;
 		case "album":
 			return <AlbumSubject {...subject} />;
 		case "alike":
@@ -340,16 +348,25 @@ const COLUMNS = {
 function TimelineRow({
 	row,
 	tick,
+	tickId,
+	off = false,
 	aside,
 	className,
+	style,
 	children,
 }: {
 	row: ChangeRow;
 	/** In a plan, the row's tick; null keeps its column free. */
 	tick?: ReactNode;
+	/** The tick's id, for a file's name to press it too. */
+	tickId?: string | undefined;
+	/** In a plan, it is left out: all but its tick is faint. */
+	off?: boolean;
 	/** At the row's end: a size, a restore, an answer. */
 	aside?: ReactNode;
 	className?: string | undefined;
+	/** Its indent, in a list with levels. */
+	style?: CSSProperties | undefined;
 	/** More lines under the changes (`Change.Field`), such as a choice. */
 	children?: ReactNode;
 }) {
@@ -363,17 +380,24 @@ function TimelineRow({
 				columns.row,
 				// How tall the first line is, which the mark, the name and the first change share.
 				subject.kind === "file" ? "[--line:1.5rem]" : "[--line:1.75rem]",
+				"[&>:not([data-tick])]:transition-opacity",
+				off && "[&>:not([data-tick])]:opacity-45",
 				className,
 			)}
+			style={style}
 		>
-			{tick !== undefined && <span className="flex h-(--line) items-center">{tick}</span>}
+			{tick !== undefined && (
+				<span data-tick className="flex h-(--line) items-center">
+					{tick}
+				</span>
+			)}
 			<OpMark op={op} className="leading-(--line)" />
 			<span className="sr-only">{OPS[op].word}</span>
 			<span className="flex min-h-(--line) min-w-0 items-center gap-2.5">
 				{subject.kind === "alike" ? (
 					<AlikeSubject rows={subject.rows} press={{ open, onToggle: () => setOpen(!open) }} />
 				) : (
-					<RowSubject subject={subject} />
+					<RowSubject subject={subject} tickId={tickId} />
 				)}
 			</span>
 			<Change.Details

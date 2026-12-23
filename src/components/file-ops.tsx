@@ -92,7 +92,8 @@ function FileRows<T extends FileOp>({
 }
 
 /** A box ticked, unticked or (`some`) partly ticked. */
-function TickBox({
+export function TickBox({
+	id,
 	label,
 	on,
 	some = false,
@@ -100,6 +101,7 @@ function TickBox({
 	onChange,
 	className,
 }: {
+	id?: string;
 	label: string;
 	on: boolean;
 	some?: boolean;
@@ -109,6 +111,7 @@ function TickBox({
 }) {
 	return (
 		<input
+			id={id}
 			type="checkbox"
 			aria-label={label}
 			className={cn("size-3.5 shrink-0 accent-primary", className)}
@@ -120,6 +123,32 @@ function TickBox({
 				}
 			}}
 			onChange={onChange}
+		/>
+	);
+}
+
+/** One box for several changes, `on` of the `of` ticked; nothing when there are none to tick. */
+export function TickAll({
+	label,
+	on,
+	of,
+	disabled = false,
+	onAll,
+}: {
+	label: string;
+	on: number;
+	of: number;
+	disabled?: boolean;
+	/** Ticks them all, or unticks them all when they already are. */
+	onAll: (on: boolean) => void;
+}) {
+	return of === 0 ? null : (
+		<TickBox
+			label={label}
+			on={on === of}
+			some={on > 0 && on < of}
+			disabled={disabled}
+			onChange={() => onAll(on !== of)}
 		/>
 	);
 }
@@ -156,7 +185,7 @@ function FileGroup({
 	children,
 }: {
 	files?: readonly FileOp[];
-	/** What the tick-all box does, for a screen reader: "Tick all in Bicep/Isles". */
+	/** What the tick-all box does, for a screen reader: "Select all in Bicep/Isles". */
 	label: string;
 	className?: string;
 	style?: CSSProperties;
@@ -167,7 +196,6 @@ function FileGroup({
 	// A file nothing happens to is not counted.
 	const counts = countOps(mine).filter((c) => c.op !== "skip");
 	const ticks = pick === null ? [] : mine.filter((f) => pick.bulk?.(f) ?? true);
-	const on = pick === null ? 0 : ticks.filter(pick.picked).length;
 	return (
 		<div className={cn("flex min-w-0 items-center gap-2", className)} style={style}>
 			{children}
@@ -176,13 +204,13 @@ function FileGroup({
 					<Change.Count key={c.op} op={c.op} n={c.n} />
 				))}
 			</span>
-			{pick !== null && ticks.length > 0 && (
-				<TickBox
+			{pick !== null && (
+				<TickAll
 					label={label}
-					on={on === ticks.length}
-					some={on > 0 && on < ticks.length}
+					on={ticks.filter(pick.picked).length}
+					of={ticks.length}
 					disabled={ticks.every((f) => pick.locked?.(f) ?? false)}
-					onChange={() => pick.toggleAll(ticks, on !== ticks.length)}
+					onAll={(on) => pick.toggleAll(ticks, on)}
 				/>
 			)}
 		</div>

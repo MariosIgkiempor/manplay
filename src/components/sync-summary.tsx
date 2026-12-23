@@ -18,7 +18,6 @@ import { ReviewViewMenu } from "#/components/sync-review-view-menu.tsx";
 import { SyncShell, type SyncShellVariant } from "#/components/sync-shell.tsx";
 import { SyncSidecars } from "#/components/sync-sidecars.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { Fold, useFold } from "#/components/ui/fold.tsx";
 import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { ReviewContext, type ReviewControls, useReview } from "#/context/review-context.ts";
@@ -42,6 +41,7 @@ import {
 } from "#/lib/api.ts";
 import { timeAgo } from "#/lib/format.ts";
 import { useLibraryWide } from "#/lib/library-wide.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { restText, splitRead } from "#/lib/needs-you.ts";
 import {
 	DELETED_KEY,
@@ -79,6 +79,7 @@ import {
 import { outcomeOf } from "#/lib/sync-outcome.ts";
 import { isSend, reviewItems, type SendAction } from "#/lib/sync-review-model.ts";
 import { parseReviewView, type ReviewView } from "#/lib/sync-review-view.ts";
+import { useSwapped } from "#/lib/use-swapped.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Which directions a sync starts with. */
@@ -223,14 +224,14 @@ const MODES: {
 	},
 	{
 		mode: "push",
-		label: "Push only",
+		label: "Upload only",
 		icon: <ArrowUp />,
 		on: "border-primary/50 bg-primary/15 text-primary",
 		tint: "[&_svg]:text-primary",
 	},
 	{
 		mode: "pull",
-		label: "Pull only",
+		label: "Download only",
 		icon: <ArrowDown />,
 		on: "border-success/50 bg-success/15 text-success",
 		tint: "[&_svg]:text-success",
@@ -255,7 +256,7 @@ function ReviewOptions({
 }) {
 	return (
 		<div className="flex flex-wrap items-center gap-1.5 text-sm">
-			<fieldset className="flex gap-1.5">
+			<fieldset className="flex flex-wrap gap-1.5">
 				<legend className="sr-only">Sync direction</legend>
 				{MODES.map((m) => {
 					const chosen = mode === m.mode;
@@ -356,13 +357,11 @@ function TargetFoot({ t, ignore }: { t: Row; ignore: ReturnType<typeof useSyncIg
 /** One destination as its folders after the sync, with its macOS `._` files under them. */
 function FoldersBlock({
 	t,
-	destination,
 	multi,
 	showUnchanged,
 	ignore,
 }: {
 	t: Row;
-	destination: string;
 	multi: boolean;
 	showUnchanged: boolean;
 	ignore: ReturnType<typeof useSyncIgnore>;
@@ -387,7 +386,7 @@ function FoldersBlock({
 			)}
 			<SyncSidecars
 				sidecars={t.sidecars}
-				destination={destination}
+				destination={controls.destination}
 				picked={controls.picked}
 				onPick={(on) => controls.toggleAll(t.sidecars, on)}
 			/>
@@ -686,6 +685,8 @@ function Gather({
 	const [flips, setFlips] = useState<ReadonlySet<number>>(new Set());
 	const [there, setThere] = useState<ReadonlyMap<string, ThereChoice>>(new Map());
 	const [view, setView] = useReviewView();
+	const swapped = useSwapped(view);
+	const moveBars = useListMotion();
 	const [showUnchanged, setShowUnchanged] = useState(false);
 	const [understood, setUnderstood] = useState(false);
 	// What was chosen for merges and conflicts.
@@ -801,7 +802,8 @@ function Gather({
 		);
 	}
 
-	const controlsFor = (id: number): ReviewControls => ({
+	const controlsFor = (id: number, destination: string): ReviewControls => ({
+		destination,
 		picked,
 		choiceOf: (a) => choices.get(a.id),
 		// A conflict is ticked by choosing a copy; unticking forgets the choice.
@@ -835,7 +837,7 @@ function Gather({
 	const destinations: OutcomeDestination[] = targets.map((t) => ({
 		targetId: t.plan.targetId,
 		name: shortName(t.plan),
-		controls: controlsFor(t.plan.targetId),
+		controls: controlsFor(t.plan.targetId, shortName(t.plan)),
 		notice: <TargetNotice t={t} />,
 		foot: <TargetFoot t={t} ignore={ignore} />,
 	}));
@@ -869,10 +871,12 @@ function Gather({
 				</div>
 			}
 		>
-			<NewerRead show={newer && !busy} onShow={showLatest} />
-			{split && !busy && (
-				<NeedsYouBar split={split} scope={scope} paused={paused} onScope={onScope} />
-			)}
+			<div ref={moveBars}>
+				<NewerRead show={newer && !busy} onShow={showLatest} />
+				{split && !busy && (
+					<NeedsYouBar split={split} scope={scope} paused={paused} onScope={onScope} />
+				)}
+			</div>
 			<OutcomeLayout
 				aside={
 					<>
@@ -894,23 +898,25 @@ function Gather({
 					</>
 				}
 			>
-				{view === "changes" ? (
-					<OutcomeBreakdown outcome={outcome} destinations={destinations} />
-				) : (
-					<div>
-						{targets.map((t) => (
-							<ReviewContext key={t.plan.targetId} value={controlsFor(t.plan.targetId)}>
+				<div key={view} className={swapped}>
+					{view === "changes" ? (
+						<OutcomeBreakdown outcome={outcome} destinations={destinations} />
+					) : (
+						targets.map((t) => (
+							<ReviewContext
+								key={t.plan.targetId}
+								value={controlsFor(t.plan.targetId, shortName(t.plan))}
+							>
 								<FoldersBlock
 									t={t}
-									destination={shortName(t.plan)}
 									multi={ids.length > 1}
 									showUnchanged={showUnchanged}
 									ignore={ignore}
 								/>
 							</ReviewContext>
-						))}
-					</div>
-				)}
+						))
+					)}
+				</div>
 			</OutcomeLayout>
 		</SyncShell>
 	);
@@ -1051,13 +1057,9 @@ function NewerRead({ show, onShow }: { show: boolean; onShow: () => void }) {
 	}
 	return (
 		<div className="flex items-center justify-between gap-3 border-hairline border-b bg-muted/40 px-[var(--diff-inset)] py-2 text-sm">
-			<span className="text-muted-foreground">
-				<Facts label="The songs there were read again since you started ticking.">
-					<Fact tone="changed">Newer read ready</Fact>
-				</Facts>
-			</span>
+			<span className="text-warning">Changed there since</span>
 			<Button size="sm" variant="outline" onClick={onShow}>
-				Show the latest
+				Reload
 			</Button>
 		</div>
 	);
@@ -1071,11 +1073,11 @@ function RunStatus({ phase, pulling }: { phase: Phase; pulling: PullProgress | n
 	let current = "";
 	if (phase.step === "pulling" && pulling) {
 		({ done, total } = pulling);
-		current = `Pulling ${pulling.current}`;
+		current = `Downloading ${pulling.current}`;
 	} else if (phase.step === "pushing") {
 		done = pushing.reduce((n, p) => n + p.done, 0);
 		total = pushing.reduce((n, p) => n + p.total, 0);
-		current = `Pushing ${pushing[0]?.current ?? ""}`;
+		current = `Uploading ${pushing[0]?.current ?? ""}`;
 	}
 	if (total === 0) {
 		return null;

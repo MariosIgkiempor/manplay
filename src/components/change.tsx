@@ -39,13 +39,20 @@ export function OpMark({ op, className }: { op: Op; className?: string }) {
 	);
 }
 
+/** What was there, struck. */
+function Was({ children }: { children: ReactNode }) {
+	return (
+		<del className="min-w-0 break-words text-muted-foreground decoration-muted-foreground/50">
+			{children}
+		</del>
+	);
+}
+
 /** What was there, struck, an arrow, and what is there now. */
 function Pair({ was, now }: { was: ReactNode; now: ReactNode }) {
 	return (
 		<span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5">
-			<del className="min-w-0 break-words text-muted-foreground decoration-muted-foreground/50">
-				{was}
-			</del>
+			<Was>{was}</Was>
 			<ArrowRight aria-label="became" className="size-3 shrink-0 text-muted-foreground" />
 			<ins className="min-w-0 break-words font-medium no-underline">{now}</ins>
 		</span>
@@ -369,13 +376,51 @@ function ItemWords({ op, words, into }: Extract<Detail, { kind: "item" }>) {
 	);
 }
 
-/** A changed field on a line of its own inside `Change.Details`: its name, then `children`. */
+/**
+ * A changed field on a line of its own inside `Change.Details`: its name, then `children`. Beside
+ * a control the name stands in the middle of it.
+ */
 function ChangeField({ label, children }: { label: string; children: ReactNode }) {
 	return (
 		<>
-			<span className="min-w-0 break-words text-muted-foreground text-xs leading-5">{label}</span>
+			<span className="min-w-0 break-words text-muted-foreground text-xs leading-5 [&:has(+*>fieldset)]:leading-[1.875rem]">
+				{label}
+			</span>
 			<span className="min-w-0 text-[0.8125rem] leading-5">{children}</span>
 		</>
+	);
+}
+
+/**
+ * A field whose new value the user chooses: what it was, struck, an arrow, and the choice
+ * (`children`) in place of the value.
+ */
+function ChangeAsked({
+	label,
+	was,
+	children,
+}: {
+	label: string;
+	was: string | null;
+	children: ReactNode;
+}) {
+	return (
+		<ChangeField label={label}>
+			<span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+				<Was>{was ?? <i>empty</i>}</Was>
+				<ArrowRight aria-label="becomes" className="size-3 shrink-0 text-muted-foreground" />
+				{children}
+			</span>
+		</ChangeField>
+	);
+}
+
+/** A line inside `Change.Details` about the subject itself, which no field names. */
+function ChangeLine({ className, children }: { className?: string; children: ReactNode }) {
+	return (
+		<span className={cn("col-span-2 min-w-0 break-words text-[0.8125rem] leading-5", className)}>
+			{children}
+		</span>
 	);
 }
 
@@ -384,21 +429,17 @@ function ChangeDetail({ detail }: { detail: Detail }) {
 	switch (detail.kind) {
 		case "item":
 			return (
-				<span className="col-span-2 min-w-0 text-[0.8125rem] leading-5">
+				<ChangeLine>
 					<ItemWords {...detail} />
-				</span>
+				</ChangeLine>
 			);
 		case "folder":
-			return (
-				<span className="col-span-2 min-w-0 break-words text-[0.8125rem] text-muted-foreground leading-5">
-					{pathText(detail.path)}
-				</span>
-			);
+			return <ChangeLine className="text-muted-foreground">{pathText(detail.path)}</ChangeLine>;
 		case "moved":
 			return (
-				<span className="col-span-2 min-w-0 text-[0.8125rem] leading-5">
+				<ChangeLine>
 					<ChangeValue change={detail.change} />
-				</span>
+				</ChangeLine>
 			);
 		case "note":
 			return <ChangeField label={detail.field}>{detail.text}</ChangeField>;
@@ -534,6 +575,8 @@ function ChangeCount({
 export const Change = {
 	Value: ChangeValue,
 	Field: ChangeField,
+	Asked: ChangeAsked,
+	Line: ChangeLine,
 	Detail: ChangeDetail,
 	Details: ChangeDetails,
 	Path: ChangePath,

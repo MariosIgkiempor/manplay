@@ -176,7 +176,7 @@ describe("opOf", () => {
 			expected: "skip",
 		},
 	])("$name", ({ item, choice, expected }) => {
-		expect(opOf(item, () => choice)).toBe(expected);
+		expect(opOf(item, { there: () => choice, choiceOf: () => undefined })).toBe(expected);
 	});
 });
 

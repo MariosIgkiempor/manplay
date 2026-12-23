@@ -375,6 +375,12 @@ input[type="range"].slider {
 	padding-inline: 0.4375rem;
 	font-size: var(--text-xs);
 }
+/* Buttons that hold values: as tall as their words, which wrap where there is no room. */
+[data-slot="button-group"][data-size="fit"] > [data-slot="button"] {
+	height: auto;
+	padding: 0.1875rem 0.5rem;
+	font-size: var(--text-xs);
+}
 :is(
 		[data-slot="button-group"] > [data-slot="button"],
 		[data-slot="button-group"] > :not(aside) > [data-slot="button"]

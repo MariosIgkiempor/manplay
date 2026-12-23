@@ -13,8 +13,11 @@ export function ButtonGroup({
 	className,
 }: {
 	children: ReactNode;
-	/** "sm" for panels, matching their smaller type; "xs" for icons in a row. */
-	size?: "default" | "sm" | "xs";
+	/**
+	 * "sm" for panels, matching their smaller type; "xs" for icons in a row; "fit" for buttons that
+	 * hold values, which wrap.
+	 */
+	size?: "default" | "sm" | "xs" | "fit";
 	/** What the buttons answer, for a screen reader. */
 	label?: string;
 	className?: string;
