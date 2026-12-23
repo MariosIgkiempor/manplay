@@ -1,3 +1,4 @@
+import { holderOf, placeIn } from "#/lib/drawn-scale.ts";
 import { popMotion } from "#/lib/motion.ts";
 
 /**
@@ -364,13 +365,6 @@ function shiftNow(element: HTMLElement): Pixels {
 
 /** `edge`'s border box as drawn now, from the top left of `list`'s padding box as it scrolls. */
 function drawnBox(edge: HTMLElement, list: HTMLElement): { left: Pixels; top: Pixels } {
-	const box = list.getBoundingClientRect();
-	const rect = edge.getBoundingClientRect();
-	// Scale (an arriving card) aside: the border box's top left as laid out, plus slides.
-	const left = rect.left + rect.width / 2 - edge.offsetWidth / 2;
-	const top = rect.top + rect.height / 2 - edge.offsetHeight / 2;
-	return {
-		left: left - box.left - list.clientLeft + list.scrollLeft,
-		top: top - box.top - list.clientTop + list.scrollTop,
-	};
+	const size = { width: edge.offsetWidth, height: edge.offsetHeight };
+	return placeIn(edge.getBoundingClientRect(), size, holderOf(list));
 }

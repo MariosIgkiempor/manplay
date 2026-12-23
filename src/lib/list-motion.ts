@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { type Holder, holderOf, holderScale, placeIn } from "#/lib/drawn-scale.ts";
 import { EdgeGlides, LIST_EDGE_ATTRIBUTE } from "#/lib/list-edge-motion.ts";
 import { LEAVE_MOTION, popMotion, reducedMotion } from "#/lib/motion.ts";
 
@@ -197,7 +198,8 @@ interface Layout {
 	/** In document order. */
 	items: HTMLElement[];
 	set: ReadonlySet<Element>;
-	origin: Offset;
+	/** The list, as drawn as they were measured: their places hold while the page scrolls. */
+	holder: Holder;
 	drawn: Map<HTMLElement, Offset>;
 	placements: Map<HTMLElement, Placement>;
 }
@@ -358,7 +360,7 @@ class MovingList {
 		sliding.get(item)?.cancel();
 		sliding.delete(item);
 		if (!reducedMotion()) {
-			this.leave(item, place, this.view(now.origin));
+			this.leave(item, place, this.view(now.holder));
 		}
 		item.setAttribute(DEPARTED_ATTRIBUTE, "");
 		item.style.display = "none";
@@ -373,15 +375,6 @@ class MovingList {
 		return true;
 	}
 
-	/** The list's origin on screen, so placements stay put while the page scrolls. */
-	private origin(): Offset {
-		const box = this.list.getBoundingClientRect();
-		return {
-			x: box.left + this.list.clientLeft - this.list.scrollLeft,
-			y: box.top + this.list.clientTop - this.list.scrollTop,
-		};
-	}
-
 	private scrolledNow(): Offset {
 		let x = 0;
 		let y = 0;
@@ -393,13 +386,14 @@ class MovingList {
 	}
 
 	/** The part of the list on screen: in the window, and in the area it scrolls in. */
-	private view(origin: Offset): View {
+	private view(holder: Holder): View {
 		const nearest = this.scrollers[0];
 		const area = nearest === document.scrollingElement ? null : nearest;
 		const box = area?.getBoundingClientRect();
 		const top = Math.max(0, box?.top ?? 0);
 		const bottom = Math.min(window.innerHeight, box?.bottom ?? window.innerHeight);
-		return { top: top - origin.y, bottom: bottom - origin.y };
+		const inList = (y: Pixels) => (y - holder.drawn.top) / holderScale(holder).y - holder.inset.y;
+		return { top: inList(top), bottom: inList(bottom) };
 	}
 
 	/** The nearest item `item` sits inside, if any. */
@@ -415,7 +409,7 @@ class MovingList {
 	/** Every item's laid-out place, and how far each is drawn from it now. */
 	private measure(): Layout {
 		const items = this.items();
-		const origin = this.origin();
+		const holder = holderOf(this.list);
 		const own = new Map<Element, Offset>();
 		for (const item of items) {
 			if (sliding.has(item)) {
@@ -440,18 +434,11 @@ class MovingList {
 				y += slide?.y ?? 0;
 			}
 			drawn.set(item, { x, y });
-			// Centre and laid-out size: an arriving item's scale grows about its centre.
-			const rect = item.getBoundingClientRect();
-			const width = item.offsetWidth;
-			const height = item.offsetHeight;
-			placements.set(item, {
-				left: rect.left + rect.width / 2 - x - width / 2 - origin.x,
-				top: rect.top + rect.height / 2 - y - height / 2 - origin.y,
-				width,
-				height,
-			});
+			const size = { width: item.offsetWidth, height: item.offsetHeight };
+			const at = placeIn(item.getBoundingClientRect(), size, holder);
+			placements.set(item, { left: at.left - x, top: at.top - y, ...size });
 		}
-		return { items, set, origin, drawn, placements };
+		return { items, set, holder, drawn, placements };
 	}
 
 	private changed(records: readonly MutationRecord[]) {
@@ -500,7 +487,7 @@ class MovingList {
 		edgesBefore: ReadonlyMap<HTMLElement, Pixels>,
 	) {
 		const change = diffPlacements(before, now.placements);
-		const view = this.view(now.origin);
+		const view = this.view(now.holder);
 		const slid = this.slide(change, now, view);
 		if (slid.moving) {
 			this.list.dispatchEvent(new CustomEvent(LIST_MOTION_EVENT, { bubbles: true }));
