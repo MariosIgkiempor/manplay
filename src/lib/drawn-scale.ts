@@ -74,3 +74,13 @@ export function placeIn(
 		top: centreY - holder.inset.y - size.height / 2,
 	};
 }
+
+/**
+ * Where something drawn at `top` in `holder` comes to rest once the holder, growing about a point
+ * `originY` down it, is at its own size.
+ */
+export function topAtRest(top: ScreenPixels, holder: Holder, originY: LaidOutPixels): ScreenPixels {
+	const { y: scale } = holderScale(holder);
+	const holderTop = holder.drawn.top - originY * (1 - scale);
+	return holderTop + (top - holder.drawn.top) / scale;
+}

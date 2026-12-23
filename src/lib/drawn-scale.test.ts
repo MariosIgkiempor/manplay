@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Holder, placeIn, scaleOf } from "#/lib/drawn-scale.ts";
+import { type Holder, placeIn, scaleOf, topAtRest } from "#/lib/drawn-scale.ts";
 
 /** A list 582 by 76 whose corner is at 478, 78, drawn at `scale` about its popup's corner. */
 const listAt = (scale: number, scrolled = 0): Holder => ({
@@ -46,5 +46,22 @@ describe("scaleOf", () => {
 		{ name: "drawn at no size", drawn: 0, laidOut: 400, scale: 1 },
 	])("$name", ({ drawn, laidOut, scale }) => {
 		expect(scaleOf(drawn, laidOut)).toBe(scale);
+	});
+});
+
+describe("topAtRest", () => {
+	it.each([
+		{ name: "from its top edge", originY: 0 },
+		{ name: "from its bottom edge", originY: 190 },
+	])("says where a list in a popup growing $name will be", ({ originY }) => {
+		const rest = 540;
+		const scale = 0.35;
+		const drawnTop = rest + originY * (1 - scale);
+		const popup: Holder = {
+			drawn: { left: 172, top: drawnTop, width: 394 * scale, height: 190 * scale },
+			size: { width: 394, height: 190 },
+			inset: { x: 0, y: 0 },
+		};
+		expect(topAtRest(drawnTop + 92 * scale, popup, originY)).toBeCloseTo(rest + 92);
 	});
 });
