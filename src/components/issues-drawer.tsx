@@ -33,7 +33,7 @@ import {
 } from "#/lib/audit.ts";
 import { countOf } from "#/lib/format.ts";
 import { baseName, relSegments } from "#/lib/fs-path.ts";
-import { useListMotion } from "#/lib/list-motion.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { useAudit, useAuditFix, useAuditPlaceMany, useLibraryRoot } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -615,10 +615,8 @@ function IssueLists({
 	const manual = files.filter((f) => !f.fixable && f.place === null);
 	const tickedCount = fixable.filter((f) => ticks.picked.has(f.path)).length;
 	const noFfmpeg = issues.some((i) => i.kind === "notMp3" && !i.fixable);
-	// A card that loses or gains rows moves the cards below it with its edge.
-	const moveCards = useListMotion();
 	return (
-		<div ref={moveCards} className="space-y-3 pb-5">
+		<div {...LIST_GROUP} className="space-y-3 pb-5">
 			<ActionBar
 				summary={tickedCount === 0 ? "Tick files to fix" : `${countOf(tickedCount, "file")} ticked`}
 				detail={
@@ -664,6 +662,9 @@ function IssuesBody() {
 	const ticks = useTicks(fixable);
 	const ticked = fixable.filter((f) => ticks.picked.has(f.path));
 	const flow = useFixFlow(ticked, ticks.clear);
+	// A card that loses or gains rows moves the cards below it with its edge, and the review and
+	// the lists take each other's place.
+	const moveCards = useListMotion();
 
 	if (audit.isError) {
 		return (
@@ -681,26 +682,30 @@ function IssuesBody() {
 			<ProblemsCleared title="No file issues" />
 		);
 	}
-	return flow.reviewing ? (
-		<FixReview
-			files={ticked}
-			root={root}
-			pending={flow.fixing}
-			onBack={() => flow.setReviewing(false)}
-			onConfirm={flow.run}
-		/>
-	) : (
-		<IssueLists
-			files={files}
-			issues={audit.data ?? []}
-			root={root}
-			ticks={ticks}
-			fixing={flow.fixing}
-			checking={audit.isFetching}
-			notice={flow.notice}
-			onReview={() => flow.setReviewing(true)}
-			onRecheck={() => void audit.refetch()}
-		/>
+	return (
+		<div ref={moveCards}>
+			{flow.reviewing ? (
+				<FixReview
+					files={ticked}
+					root={root}
+					pending={flow.fixing}
+					onBack={() => flow.setReviewing(false)}
+					onConfirm={flow.run}
+				/>
+			) : (
+				<IssueLists
+					files={files}
+					issues={audit.data ?? []}
+					root={root}
+					ticks={ticks}
+					fixing={flow.fixing}
+					checking={audit.isFetching}
+					notice={flow.notice}
+					onReview={() => flow.setReviewing(true)}
+					onRecheck={() => void audit.refetch()}
+				/>
+			)}
+		</div>
 	);
 }
 
