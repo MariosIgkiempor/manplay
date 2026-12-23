@@ -2,7 +2,6 @@ import { MenuItemIndicator, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@
 import { Check, ChevronsUpDown, Globe, Music, RefreshCw, X } from "lucide-react";
 import { useState } from "react";
 import { FailureList } from "#/components/failure-list.tsx";
-import { FileMark, FilePath } from "#/components/file-ops.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { SheetPicker } from "#/components/phone/sheet-picker.tsx";
 import { Progress } from "#/components/progress.tsx";
@@ -11,6 +10,7 @@ import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
 import { PanelBarActions, useHasPanelBar } from "#/context/panel-bar.tsx";
 import { type LookupCandidate, lookupCoverUrl, type ReleaseId } from "#/lib/api.ts";
+import { failedSongs } from "#/lib/failures.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import {
 	type CoverSuggestion,
@@ -271,10 +271,7 @@ function Unmatched({ found }: { found: TagSuggestions }) {
 				{count(unmatched.length, "song", "songs")} without a match
 			</summary>
 			<div className="mt-1.5">
-				<FailureList messages={unmatched} total={unmatched.length} heading={false}>
-					<FileMark />
-					<FilePath nameOnly />
-				</FailureList>
+				<FailureList failures={failedSongs(unmatched)} />
 			</div>
 		</details>
 	);

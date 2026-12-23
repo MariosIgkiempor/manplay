@@ -119,6 +119,7 @@ function PickSide({
 			aria-pressed={pick.value === undefined ? undefined : chosen}
 			data-hint={hint}
 			disabled={disabled}
+			className="min-h-7 min-w-0 shrink whitespace-normal text-left"
 			onClick={() => pick.onPick(value)}
 		>
 			{children}
@@ -135,15 +136,17 @@ export function Pick<T extends string>({
 	label,
 	value,
 	onPick,
+	className,
 	children,
 }: {
 	label: string;
 	value?: T | undefined;
 	onPick: (value: T) => void;
+	className?: string;
 	children: ReactNode;
 }) {
 	return (
-		<ButtonGroup size="sm" label={label}>
+		<ButtonGroup size="fit" label={label} className={cn("max-w-full shrink", className)}>
 			<PickContext.Provider
 				// The sides' values are the `T`s this Pick was given as children.
 				value={{ value, onPick: (side) => onPick(side as T) }}

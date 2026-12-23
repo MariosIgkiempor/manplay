@@ -1,6 +1,6 @@
 /**
- * The edit history in words: what one stored edit did ("Tagged with Deep", "Title: A → B"), and
- * the edits gathered into the moments they were made in, one device at a time.
+ * The shared library's edit history as moments: the edits a device made in one sitting, or one
+ * sync brought in, each gathered under the song, tag or playlist it is about.
  */
 
 import {
@@ -9,27 +9,28 @@ import {
 	namingSchema,
 	tagIconSchema,
 } from "#/lib/api.ts";
-import { PAD_LETTERS, stamp } from "#/lib/cues.ts";
-import { listNames } from "#/lib/names.ts";
-import { type FieldDiff, fieldDiff } from "#/lib/tag-change.ts";
+import { type Cue, PAD_LETTERS, stamp } from "#/lib/cues.ts";
+import { clock, type DeviceName, formatBytes } from "#/lib/format.ts";
+import {
+	type ChangeRow,
+	countChanges,
+	type Detail,
+	gatherAlike,
+	type HeldCount,
+	type Moment,
+	type NamedItemKind,
+	NEW_ITEM,
+	type Place,
+	rowOp,
+	type Subject,
+} from "#/lib/moments.ts";
+import { formatBpm } from "#/lib/musical-key.ts";
+import type { Op } from "#/lib/ops.ts";
+import type { SongLike } from "#/lib/song-facts.ts";
+import { tagValueChange } from "#/lib/tag-change.ts";
 import { TAG_GROUPS } from "#/lib/tag-fields.ts";
-
-/** Whether an edit put something in, took something out, or changed what was there. */
-export type EditTone = "add" | "remove" | "change";
-
-/** One edit, in words. */
-export interface EditDescription {
-	/** What happened, e.g. "Tagged with" or "Title". */
-	label: string;
-	/** The tag the words end with, by its full path, for a song put in or taken out of one. */
-	tag?: string;
-	/** For a changed value: what it was and what it became, as shown. */
-	from: string | null;
-	to: string | null;
-	tone: EditTone;
-	/** The values are file paths, shown as paths are elsewhere. */
-	path?: true;
-}
+import { labelOf } from "#/lib/tag-preview.ts";
+import { isUnchanged, type ValueChange } from "#/lib/value-change.ts";
 
 /** The kinds of things the shared library's log changes, as the history's filter names them. */
 export const KIND_LABELS: Readonly<Record<string, string>> = {
@@ -43,110 +44,47 @@ export const KIND_LABELS: Readonly<Record<string, string>> = {
 	analysis: "BPM, key and grid",
 	cues: "Cues",
 	file: "Files",
-	tag_custom: "Tag Database",
+	tag_custom: "Metadata",
 	library_setting: "Library settings",
 };
 
-const SONG_FIELD_LABELS: ReadonlyMap<string, string> = new Map([
-	...TAG_GROUPS.flatMap((group) => group.fields.map((field) => [field.id, field.label] as const)),
-	["cover", "Cover"],
-]);
+/** One field's edits in a moment as one: what it held before the first, and what the last left. */
+interface FieldEdit {
+	kind: string;
+	item: string;
+	field: string;
+	previous: unknown;
+	value: unknown;
+	/** The last of the edits. */
+	entry: EditHistoryEntry;
+	/** The first of them. */
+	first: EditHistoryEntry;
+}
 
-const ANALYSIS_LABELS: Readonly<Record<string, string>> = {
-	bpm: "BPM",
-	key: "Key",
-	grid_bpm: "Beat grid BPM",
-	first_beat: "First beat",
-	bar_offset: "Bar start",
-	duration: "Length analyzed",
-	version: "Analysis version",
-};
-
-/** The yes-or-no analysis fields, as what turning each on or off means. */
-const ANALYSIS_FLAGS: Readonly<Record<string, readonly [on: string, off: string]>> = {
-	bpm_hand: ["Set the BPM by hand", "BPM back to the analyzed one"],
-	key_hand: ["Set the key by hand", "Key back to the analyzed one"],
-	grid_hand: ["Set the beat grid by hand", "Beat grid back to the analyzed one"],
-	bpm_edited: ["Edited the BPM", "BPM no longer edited"],
-	key_edited: ["Edited the key", "Key no longer edited"],
-	grid_edited: ["Edited the beat grid", "Beat grid no longer edited"],
-};
-
-function describeAnalysis(entry: EditHistoryEntry): EditDescription {
-	const flag = ANALYSIS_FLAGS[entry.field];
-	if (flag !== undefined) {
-		return entry.value === true ? said(flag[0], "change") : said(flag[1], "change");
+/** `entries` come newest first, so a field seen before takes this older edit's value before. */
+function foldFields(entries: readonly EditHistoryEntry[]): FieldEdit[] {
+	const fields = new Map<string, FieldEdit>();
+	for (const entry of entries) {
+		const { kind, item, field, previous, value } = entry;
+		const key = `${kind}/${item}/${field}`;
+		const later = fields.get(key);
+		if (later === undefined) {
+			fields.set(key, { kind, item, field, previous, value, entry, first: entry });
+		} else {
+			later.previous = previous;
+			later.first = entry;
+		}
 	}
-	return changed(ANALYSIS_LABELS[entry.field] ?? entry.field, entry);
+	return [...fields.values()];
 }
 
-/** A pad's or a memory cue's value in the log. */
-interface CueValue {
-	start: number;
-	name?: string;
-	main?: boolean;
-}
-
-/** A cue as it reads in the history: its time, and its name if it has one. */
-const cueWords = (cue: CueValue) =>
-	cue.name ? `${stamp(cue.start)} “${cue.name}”` : stamp(cue.start);
-
-/** The cues in a pad's value or in the list of memory cues. */
-function cuesIn(value: unknown): CueValue[] {
-	const list = Array.isArray(value) ? value : [value];
-	return list.filter((cue): cue is CueValue => typeof cue?.start === "number");
-}
-
-/** A pad or the start cue set, moved, renamed or cleared. */
-function describeCues(entry: EditHistoryEntry): EditDescription {
-	const letter = PAD_LETTERS[Number(entry.field.replace("pad_", ""))];
-	const now = cuesIn(entry.value);
-	const before = cuesIn(entry.previous);
-	const startOnly = [...now, ...before].every((cue) => cue.main === true);
-	const which = letter ? `hot cue ${letter}` : startOnly ? "the start cue" : "the memory cues";
-	if (now.length === 0) {
-		return said(`Cleared ${which}`, "remove");
-	}
-	const words = (cues: CueValue[]) => cues.map(cueWords).join(", ");
-	if (words(now) === words(before)) {
-		return said(`Changed the color of ${which}`, "change");
-	}
-	return {
-		label: letter ? `Hot cue ${letter}` : startOnly ? "Start cue" : "Memory cues",
-		from: before.length > 0 ? words(before) : null,
-		to: words(now),
-		tone: "change",
-	};
-}
-
-const FILE_LABELS: Readonly<Record<string, string>> = {
-	size: "File size",
-	duration_ms: "Length",
-	bitrate: "Bit rate",
-	sample_rate: "Sample rate",
-};
-
-const ITEM_NOUN: Readonly<Record<string, string>> = {
-	tag: "tag",
-	playlist: "playlist",
-	smart_playlist: "smart playlist",
-	smart_folder: "folder",
-};
-
-/** Whether an edit is to one of the things that go by a name of their own. */
-function isItemEdit(
-	entry: EditHistoryEntry,
-): entry is EditHistoryEntry & { kind: Exclude<ItemKind, "tag_custom"> } {
-	return entry.kind in ITEM_NOUN;
-}
-
-/** A stored value as it reads in the history. */
-export function formatValue(value: unknown): string {
+/** A stored value as text; null when it is empty. */
+function textOf(value: unknown): string | null {
 	if (value === null || value === undefined || value === "") {
-		return "(empty)";
+		return null;
 	}
 	if (typeof value === "boolean") {
-		return value ? "yes" : "no";
+		return value ? "Yes" : "No";
 	}
 	if (typeof value === "number") {
 		return Number.isInteger(value) ? value.toLocaleString() : value.toFixed(2);
@@ -154,121 +92,399 @@ export function formatValue(value: unknown): string {
 	if (typeof value === "string") {
 		return value;
 	}
-	if (Array.isArray(value)) {
-		return value.map(formatValue).join(", ");
+	return Array.isArray(value) ? value.map(textOf).join(", ") : JSON.stringify(value);
+}
+
+/** A detail for a value that changed; one changed and put back says so instead of vanishing. */
+function valueDetail(field: string, change: ValueChange): Detail {
+	return isUnchanged(change)
+		? { kind: "note", field, text: "Changed and put back" }
+		: { kind: "value", field, change };
+}
+
+const wordsOf = (edit: FieldEdit, words: (value: unknown) => string | null) => ({
+	was: words(edit.previous),
+	now: words(edit.value),
+});
+
+const textChange = (edit: FieldEdit, words = textOf): ValueChange => ({
+	type: "text",
+	...wordsOf(edit, words),
+});
+
+const figureChange = (edit: FieldEdit, words: (value: number) => string): ValueChange => ({
+	type: "figure",
+	...wordsOf(edit, (value) => (typeof value === "number" ? words(value) : textOf(value))),
+});
+
+/** The tag, playlist or song a moment's edits are gathered under. */
+interface Block {
+	key: string;
+	subject: Subject;
+	edits: FieldEdit[];
+	/** Songs put in, taken out of or moved within it, for a tag or playlist. */
+	members: FieldEdit[];
+}
+
+const songOf = ({ song }: EditHistoryEntry): SongLike => ({
+	title: song?.title ?? "A song no longer in the library",
+	artist: song?.artist ?? "",
+	trackId: song?.trackId ?? null,
+});
+
+const isNamedKind = (kind: string): kind is NamedItemKind => kind in NEW_ITEM;
+
+/** What a song is put into, by the kind of the edit that does it. */
+const HOLDER_OF: Readonly<Record<string, "tag" | "playlist">> = {
+	track_tag: "tag",
+	playlist_track: "playlist",
+};
+
+const holderId = (edit: Pick<FieldEdit, "item">) => edit.item.split("/")[0] ?? edit.item;
+
+/** The item's name now, or the name this edit gave it. */
+function itemName({ entry, field, value }: FieldEdit): string | null {
+	return entry.itemName || (field === "name" ? textOf(value) : null);
+}
+
+/** What an edit is gathered under. */
+function blockOf(edit: FieldEdit): Omit<Block, "edits" | "members"> {
+	const { kind, item, entry } = edit;
+	const holder = HOLDER_OF[kind];
+	if (holder !== undefined) {
+		const name = itemName(edit);
+		return {
+			key: `${holder}/${holderId(edit)}`,
+			subject: { kind: "item", itemKind: holder, name },
+		};
 	}
-	return JSON.stringify(value);
+	if (isNamedKind(kind)) {
+		const subject: Subject = { kind: "item", itemKind: kind, name: itemName(edit) };
+		return { key: `${kind}/${item}`, subject };
+	}
+	if (kind === "tag_custom") {
+		return { key: kind, subject: { kind: "item", itemKind: "metadata", name: "Metadata" } };
+	}
+	if (kind === "library_setting") {
+		return {
+			key: kind,
+			subject: { kind: "item", itemKind: "library_setting", name: "Library settings" },
+		};
+	}
+	if (entry.song === null) {
+		return { key: `${kind}/${item}`, subject: { kind: "item", itemKind: "other", name: kind } };
+	}
+	return { key: songKey(entry), subject: { kind: "song", song: songOf(entry) } };
 }
 
-function quoted(name: string | null): string {
-	return name === null || name === "" ? "a deleted one" : `“${name}”`;
+const songKey = ({ song, item }: EditHistoryEntry) => `song/${song?.audioFp ?? item}`;
+
+function addEdit(
+	blocks: Map<string, Block>,
+	at: Omit<Block, "edits" | "members">,
+	edit: FieldEdit,
+): void {
+	const block = blocks.get(at.key) ?? { ...at, edits: [], members: [] };
+	(HOLDER_OF[edit.kind] !== undefined && at.subject.kind === "item"
+		? block.members
+		: block.edits
+	).push(edit);
+	blocks.set(at.key, block);
 }
 
-function changed(label: string, entry: EditHistoryEntry): EditDescription {
-	return {
-		label,
-		from: entry.previous === null ? null : formatValue(entry.previous),
-		to: formatValue(entry.value),
-		tone: "change",
+/** A song put in a playlist is given its place there too: that is one change, not two. */
+function withoutFirstPlaces(edits: readonly FieldEdit[]): FieldEdit[] {
+	const joined = new Set(
+		edits.filter((edit) => edit.field === "present").map((edit) => `${edit.kind}/${edit.item}`),
+	);
+	return edits.filter(
+		(edit) =>
+			HOLDER_OF[edit.kind] === undefined ||
+			edit.field !== "pos" ||
+			!joined.has(`${edit.kind}/${edit.item}`),
+	);
+}
+
+/** The holders whose one change is one song put in or taken out: that is said under the song. */
+function toldBySong(edits: readonly FieldEdit[]): ReadonlySet<string> {
+	const touched = new Map<string, FieldEdit[]>();
+	for (const edit of edits) {
+		if (HOLDER_OF[edit.kind] !== undefined || isNamedKind(edit.kind)) {
+			const { key } = blockOf(edit);
+			touched.set(key, [...(touched.get(key) ?? []), edit]);
+		}
+	}
+	return new Set(
+		[...touched].flatMap(([key, [only, ...more]]) =>
+			only !== undefined && more.length === 0 && only.field === "present" && only.entry.song
+				? [key]
+				: [],
+		),
+	);
+}
+
+function blocksOf(entries: readonly EditHistoryEntry[]): Block[] {
+	const edits = withoutFirstPlaces(foldFields(entries));
+	const bySong = toldBySong(edits);
+	const blocks = new Map<string, Block>();
+	for (const edit of edits) {
+		const at = blockOf(edit);
+		if (bySong.has(at.key)) {
+			const subject: Subject = { kind: "song", song: songOf(edit.entry) };
+			addEdit(blocks, { key: songKey(edit.entry), subject }, edit);
+		} else {
+			addEdit(blocks, at, edit);
+		}
+	}
+	return [...blocks.values()];
+}
+
+const SONG_FIELD_ORDER = [
+	...TAG_GROUPS.flatMap((group) => group.fields.map((field) => field.id)),
+	"cover",
+];
+
+function songTagDetail(edit: FieldEdit): Detail {
+	if (edit.field === "cover") {
+		const now = textOf(edit.value) === null ? "none" : "picture";
+		const trackId = edit.entry.song?.trackId ?? null;
+		return { kind: "value", field: "Cover", change: { type: "cover", now, trackId } };
+	}
+	const field = labelOf(edit.field);
+	const change = tagValueChange(edit.field, textOf(edit.previous), textOf(edit.value));
+	return change === null
+		? { kind: "note", field, text: "Changed and put back" }
+		: { kind: "value", field, change };
+}
+
+function songTagDetails(edits: readonly FieldEdit[]): Detail[] {
+	return edits
+		.filter((edit) => edit.kind === "song_tags")
+		.toSorted((a, b) => SONG_FIELD_ORDER.indexOf(a.field) - SONG_FIELD_ORDER.indexOf(b.field))
+		.map(songTagDetail);
+}
+
+/** The values an analysis holds, in the order they are read, with how each is shown. */
+const ANALYSIS_FIELDS: Readonly<Record<string, (edit: FieldEdit) => Detail>> = {
+	bpm: (edit) => valueDetail("BPM", figureChange(edit, formatBpm)),
+	key: (edit) =>
+		valueDetail("Key", { type: "key", was: textOf(edit.previous), now: textOf(edit.value) }),
+	grid_bpm: (edit) => valueDetail("Grid BPM", figureChange(edit, formatBpm)),
+	first_beat: (edit) => valueDetail("First beat", figureChange(edit, stamp)),
+	bar_offset: (edit) => valueDetail("Bar start", figureChange(edit, String)),
+	duration: (edit) => valueDetail("Length", figureChange(edit, clock)),
+	version: (edit) => valueDetail("Analysis", figureChange(edit, String)),
+};
+
+/** The flags that say a value was set by hand, and the fields they are about, the first first. */
+const HAND_FLAGS = [
+	{ flags: ["bpm_hand", "bpm_edited"], about: ["bpm"], name: "BPM" },
+	{ flags: ["key_hand", "key_edited"], about: ["key"], name: "Key" },
+	{
+		flags: ["grid_hand", "grid_edited"],
+		about: ["first_beat", "grid_bpm", "bar_offset"],
+		name: "Beat grid",
+	},
+] as const;
+
+const ANALYSIS_KNOWN: ReadonlySet<string> = new Set([
+	...Object.keys(ANALYSIS_FIELDS),
+	...HAND_FLAGS.flatMap(({ flags }) => [...flags]),
+]);
+
+/** Says how a value was set: beside the value if it changed too, else in a line of its own. */
+function noteHand(
+	details: Map<string, Detail>,
+	{ flags, about, name }: (typeof HAND_FLAGS)[number],
+	edits: readonly FieldEdit[],
+): void {
+	const turned = edits.filter((edit) => flags.some((flag) => flag === edit.field));
+	if (turned.length === 0) {
+		return;
+	}
+	const byHand = turned.some((edit) => edit.value === true);
+	for (const field of about) {
+		const detail = details.get(field);
+		if (detail?.kind === "value") {
+			details.set(field, { ...detail, setBy: byHand ? "hand" : "analysis" });
+			return;
+		}
+	}
+	details.set(name, {
+		kind: "note",
+		field: name,
+		text: byHand ? "Set by hand" : "As analyzed",
+	});
+}
+
+function analysisDetails(edits: readonly FieldEdit[]): Detail[] {
+	const own = edits.filter((edit) => edit.kind === "analysis");
+	const details = new Map<string, Detail>();
+	for (const [field, detail] of Object.entries(ANALYSIS_FIELDS)) {
+		const edit = own.find((candidate) => candidate.field === field);
+		if (edit !== undefined) {
+			details.set(field, detail(edit));
+		}
+	}
+	for (const flag of HAND_FLAGS) {
+		noteHand(details, flag, own);
+	}
+	const others = own.filter((edit) => !ANALYSIS_KNOWN.has(edit.field));
+	return [...details.values(), ...others.map((edit) => valueDetail(edit.field, textChange(edit)))];
+}
+
+/** The cues in a pad's stored value, or in the list of memory cues. */
+function cuesIn(value: unknown, slot: number | null): Cue[] {
+	const list: unknown[] = Array.isArray(value) ? value : [value];
+	return list.flatMap((raw): Cue[] => {
+		if (typeof raw !== "object" || raw === null) {
+			return [];
+		}
+		const { start, name, color, main } = raw as Record<string, unknown>;
+		return typeof start === "number"
+			? [
+					{
+						slot,
+						start,
+						name: typeof name === "string" ? name : "",
+						color: typeof color === "string" ? color : "",
+						main: main === true,
+					},
+				]
+			: [];
+	});
+}
+
+/** The pad a cue field is, or null for the memory cues. */
+function padOf(field: string): number | null {
+	const pad = Number(field.replace("pad_", ""));
+	return Number.isInteger(pad) && pad < PAD_LETTERS.length ? pad : null;
+}
+
+function cueDetails(edits: readonly FieldEdit[]): Detail[] {
+	const own = edits.filter((edit) => edit.kind === "cues");
+	if (own.length === 0) {
+		return [];
+	}
+	const side = (key: "previous" | "value") =>
+		own.flatMap((edit) => cuesIn(edit[key], padOf(edit.field)));
+	return [valueDetail("Cues", { type: "cues", was: side("previous"), now: side("value") })];
+}
+
+/** The tags or playlists a song was put in and taken out of, where that is said under the song. */
+function membershipDetails(edits: readonly FieldEdit[]): Detail[] {
+	return (["track_tag", "playlist_track"] as const).flatMap((kind): Detail[] => {
+		const own = edits.filter((edit) => edit.kind === kind);
+		if (own.length === 0) {
+			return [];
+		}
+		const names = (on: boolean) =>
+			own.filter((edit) => (edit.value === true) === on).map(({ entry }) => entry.itemName || null);
+		const sides = { was: names(false), now: names(true) };
+		return [
+			kind === "track_tag"
+				? { kind: "value", field: "Tags", change: { type: "tags", ...sides } }
+				: { kind: "value", field: "Playlists", change: { type: "playlists", ...sides } },
+		];
+	});
+}
+
+const pathPieces = (value: unknown): string[] | null =>
+	typeof value === "string" ? value.split(/[\\/]/).filter((piece) => piece !== "") : null;
+
+/** A file moved, renamed or both, as the folder and the name that changed. */
+function pathDetails(edit: FieldEdit): Detail[] {
+	const was = pathPieces(edit.previous);
+	const now = pathPieces(edit.value);
+	const folder: ValueChange = {
+		type: "folder",
+		was: was?.slice(0, -1) ?? null,
+		now: now?.slice(0, -1) ?? null,
 	};
+	const name: ValueChange = {
+		type: "fileName",
+		was: was?.at(-1) ?? null,
+		now: now?.at(-1) ?? null,
+	};
+	const details: Detail[] = [
+		...(isUnchanged(folder) ? [] : [{ kind: "value", field: "Folder", change: folder } as const]),
+		// Where a file is known from the first time, its name is the song's own.
+		...(was === null || isUnchanged(name)
+			? []
+			: [{ kind: "value", field: "File name", change: name } as const]),
+	];
+	return details.length > 0
+		? details
+		: [{ kind: "note", field: "Folder", text: "Changed and put back" }];
 }
 
-function said(label: string, tone: EditTone): EditDescription {
-	return { label, from: null, to: null, tone };
+/** What is known of a file besides where it is, with how each is shown. */
+const FILE_FIGURES: Readonly<Record<string, readonly [label: string, (value: number) => string]>> =
+	{
+		size: ["File size", formatBytes],
+		duration_ms: ["Length", (ms) => clock(ms / 1000)],
+		bitrate: ["Bit rate", (value) => value.toLocaleString()],
+		sample_rate: ["Sample rate", (value) => value.toLocaleString()],
+	};
+
+function fileDetails(edits: readonly FieldEdit[]): Detail[] {
+	const own = edits.filter((edit) => edit.kind === "file");
+	const present = own.find((edit) => edit.field === "present");
+	return own.flatMap((edit): Detail[] => {
+		if (edit === present) {
+			return [
+				edit.value === false
+					? { kind: "item", op: "remove", words: "Removed from the library" }
+					: { kind: "item", op: "add", words: "Added to the library" },
+			];
+		}
+		if (edit.field === "path") {
+			return pathDetails(edit);
+		}
+		// A song new to the library has every figure for the first time: that it is new says it.
+		if (present?.value === true && edit.previous === null) {
+			return [];
+		}
+		const [label, words] = FILE_FIGURES[edit.field] ?? [edit.field, String];
+		return [valueDetail(label, figureChange(edit, words))];
+	});
 }
 
-/** A tag, playlist or smart playlist made or renamed; `named` puts its name in the words. */
-function describeNaming(entry: EditHistoryEntry, noun: string, named: boolean): EditDescription {
-	if (entry.previous !== null) {
-		return changed(named ? `Renamed the ${noun}` : "Name", entry);
-	}
-	return named
-		? said(`Made the ${noun} ${quoted(formatValue(entry.value))}`, "add")
-		: said(`New ${noun}`, "add");
-}
+const SONG_KINDS: ReadonlySet<string> = new Set([
+	"song_tags",
+	"analysis",
+	"cues",
+	"track_tag",
+	"playlist_track",
+	"file",
+]);
 
-/**
- * A tag, playlist or smart playlist: made, renamed, removed, brought back, merged, its rules.
- * `named` puts its name in the words, for where nothing around the line says which one it is.
- */
-function describeItem(entry: EditHistoryEntry, named: boolean): EditDescription {
-	const noun = ITEM_NOUN[entry.kind] ?? entry.kind;
-	const which = named ? ` ${quoted(entry.itemName)}` : "";
-	switch (entry.field) {
-		case "name":
-			return describeNaming(entry, noun, named);
-		case "_delete":
-			return entry.value === false
-				? said(`Brought back the ${noun}${which}`, "add")
-				: said(`Deleted the ${noun}${which}`, "remove");
-		case "_merge":
-			return said(`Merged the ${noun}${which} into another`, "change");
-		case "rules":
-			return said(`Changed the rules${named ? ` of${which}` : ""}`, "change");
-		default:
-			return describeLabel(entry, noun, which);
-	}
-}
+/** A kind of edit this build does not know, by the names the log gives it. */
+const unknownDetail = (edit: FieldEdit) =>
+	valueDetail(`${edit.kind} ${edit.field}`, textChange(edit));
 
-/** What an item carries besides its name: an icon, one-of, export name, naming. */
-function describeLabel(entry: EditHistoryEntry, noun: string, which: string): EditDescription {
-	switch (entry.field) {
-		case "icon":
-			return labelChange(which ? `Icon of${which}` : "Icon", entry, iconWords, "the name");
-		case "one_of":
-			return oneOfChange(entry, which);
-		case "export_name":
-			return labelChange(
-				which ? `Export name of${which}` : "Export name",
-				entry,
-				formatValue,
-				"its own name",
-			);
-		case "naming":
-			return labelChange(which ? `Naming of${which}` : "Naming", entry, namingWords, "by hand");
-		default:
-			return describeFolder(entry, which) ?? changed(`${noun} ${entry.field}`, entry);
-	}
-}
-
-/** Where a smart playlist or a folder is, and what a "Group by" folder groups by. */
-function describeFolder(entry: EditHistoryEntry, which: string): EditDescription | null {
-	const it = which || " it";
-	switch (entry.field) {
-		// Folders and tags are kept by ids, so the words say what was done and not which.
-		case "folder":
-		case "parent":
-			return entry.value === null
-				? said(`Took${it} out of its folder`, "change")
-				: said(`Put${it} in a folder`, "change");
-		case "pos":
-			return said(`Moved${it} up or down`, "change");
-		case "group_by":
-			return said(`Changed what${it} groups by`, "change");
-		default:
-			return null;
-	}
-}
-
-/** A tag's subtags made one per song, or let be several again; `which` names the tag or is "". */
-function oneOfChange(entry: EditHistoryEntry, which: string): EditDescription {
-	const subtags = which === "" ? "its subtags" : `the subtags of${which}`;
-	return entry.value === true
-		? said(`Made ${subtags} one per song`, "change")
-		: said(`Let songs have several of ${subtags} again`, "change");
+function songDetails(edits: readonly FieldEdit[]): Detail[] {
+	return [
+		...fileDetails(edits),
+		...songTagDetails(edits),
+		...analysisDetails(edits),
+		...cueDetails(edits),
+		...membershipDetails(edits),
+		...edits.filter((edit) => !SONG_KINDS.has(edit.kind)).map(unknownDetail),
+	];
 }
 
 /** A tag's icon (`labels::TagIcon` as JSON) as its emoji, a symbol from an older build too. */
-function iconWords(value: unknown): string {
+function iconText(value: unknown): string | null {
 	const icon = tagIconSchema.safeParse(value);
-	return icon.success ? icon.data.emoji : formatValue(value);
+	return icon.success ? icon.data.emoji : textOf(value);
 }
 
 /** How a smart playlist is named (`smart_name::Naming` as JSON), in words. */
-function namingWords(value: unknown): string {
+function namingText(value: unknown): string | null {
 	const naming = namingSchema.safeParse(value);
 	if (!naming.success) {
-		return formatValue(value);
+		return textOf(value);
 	}
 	const icons = naming.data.kind !== "byHand" && naming.data.icons ? ", with icons" : "";
 	switch (naming.data.kind) {
@@ -281,421 +497,218 @@ function namingWords(value: unknown): string {
 	}
 }
 
-/** An icon or export name set or taken away; taken away, the item goes by `instead` again. */
-function labelChange(
-	label: string,
-	entry: EditHistoryEntry,
-	words: (value: unknown) => string,
-	instead: string,
-): EditDescription {
-	const say = (value: unknown) => (value === null || value === undefined ? instead : words(value));
-	return {
-		label,
-		from: entry.previous === null ? null : say(entry.previous),
-		to: say(entry.value),
-		tone: "change",
-	};
+const note = (field: string, text: string): Detail => ({ kind: "note", field, text });
+
+function folderText({ previous, value }: FieldEdit): string {
+	if (value === null) {
+		return "Taken out";
+	}
+	return previous === null ? "Put in one" : "Put in another";
 }
 
-/** A song put into or taken out of a tag or playlist, or moved within a playlist. */
-function describeMembership(entry: EditHistoryEntry): EditDescription {
-	const where = quoted(entry.itemName);
-	if (entry.field === "present") {
-		const on = entry.value === true;
-		if (entry.kind === "track_tag") {
-			return taggedWith(entry.itemName, on);
+/** What an edit did to a tag, playlist, smart playlist or folder. */
+function itemDetail(kind: NamedItemKind, edit: FieldEdit): Detail {
+	switch (edit.field) {
+		case "name":
+			return edit.previous === null
+				? { kind: "item", op: "add", words: NEW_ITEM[kind] }
+				: valueDetail("Name", textChange(edit));
+		case "_delete":
+			return edit.value === false
+				? { kind: "item", op: "add", words: "Restored" }
+				: { kind: "item", op: "remove", words: "Deleted" };
+		// Items are kept by ids, so these say what was done and not which one it was.
+		case "_merge":
+			return { kind: "item", op: "change", words: "Merged into another" };
+		case "folder":
+		case "parent":
+			return note("Folder", folderText(edit));
+		case "rules":
+			return note("Rules", "Changed");
+		case "pos":
+			return note("Order", "Changed");
+		case "group_by":
+			return note("Group by", "Changed");
+		case "one_of":
+			return note("Subtags", edit.value === true ? "One per song" : "Several per song");
+		case "icon":
+			return valueDetail("Icon", textChange(edit, iconText));
+		case "export_name":
+			return valueDetail("Export name", textChange(edit));
+		case "naming":
+			return valueDetail("Naming", textChange(edit, namingText));
+		default:
+			return valueDetail(edit.field, textChange(edit));
+	}
+}
+
+/** Values put in and taken out of the metadata lists: two lines, as neither replaces the other. */
+function metadataDetails(edits: readonly FieldEdit[]): Detail[] {
+	const byField = new Map<string, { added: string[]; removed: string[] }>();
+	for (const edit of edits) {
+		if (edit.field !== "present") {
+			continue;
 		}
-		return on
-			? said(`Added to the playlist ${where}`, "add")
-			: said(`Taken out of the playlist ${where}`, "remove");
+		const [field = "", ...rest] = edit.item.split("/");
+		const lists = byField.get(field) ?? { added: [], removed: [] };
+		(edit.value === false ? lists.removed : lists.added).push(rest.join("/") || field);
+		byField.set(field, lists);
 	}
-	if (entry.field === "pos") {
-		return said(`Moved within the playlist ${where}`, "change");
-	}
-	return changed(entry.field, entry);
+	return [...byField].flatMap(([id, { added, removed }]): Detail[] => {
+		const field = labelOf(id);
+		const line = (was: string[], now: string[]): Detail[] =>
+			was.length + now.length === 0
+				? []
+				: [{ kind: "value", field, change: { type: "names", was, now } }];
+		return [...line([], added), ...line(removed, [])];
+	});
 }
 
-/** A song put in or taken out of a tag, the tag named apart from the words while it has a name. */
-function taggedWith(tag: string | null, on: boolean): EditDescription {
-	const verb = on ? "Tagged with" : "Untagged from";
-	const tone = on ? "add" : "remove";
-	return tag === null || tag === ""
-		? said(`${verb} ${quoted(tag)}`, tone)
-		: { ...said(verb, tone), tag };
+function settingDetail(edit: FieldEdit): Detail {
+	const { setting } = edit.entry;
+	if (setting === null) {
+		return valueDetail(edit.item, textChange(edit));
+	}
+	if (setting.from === null && setting.to === null) {
+		return { kind: "item", op: setting.tone, words: setting.label };
+	}
+	const was = edit.first.setting?.from ?? null;
+	return valueDetail(setting.label, { type: "text", was, now: setting.to });
 }
 
-function describeFile(entry: EditHistoryEntry): EditDescription {
-	switch (entry.field) {
-		case "path":
-			return entry.previous === null
-				? said(`File at ${formatValue(entry.value)}`, "add")
-				: { ...changed("File", entry), path: true };
-		case "present":
-			return entry.value === false
-				? said("Removed from the library", "remove")
-				: said("Added to the library", "add");
-		default:
-			return changed(FILE_LABELS[entry.field] ?? entry.field, entry);
+/** The songs put in, taken out of and moved within a tag or playlist, one count for each. */
+function heldDetail(members: readonly FieldEdit[]): Detail[] {
+	if (members.length === 0) {
+		return [];
 	}
+	const songs = new Map<Op, SongLike[]>();
+	for (const edit of members) {
+		const op: Op = edit.field === "pos" ? "move" : edit.value === true ? "add" : "remove";
+		songs.set(op, [...(songs.get(op) ?? []), songOf(edit.entry)]);
+	}
+	const counts = (["add", "remove", "move"] as const).flatMap((op): HeldCount[] => {
+		const list = songs.get(op) ?? [];
+		return list.length === 0
+			? []
+			: [{ op, n: list.length, songs: list, ...(op === "move" ? { after: "in it" } : {}) }];
+	});
+	return [{ kind: "held", of: "Songs", counts }];
 }
 
-/** One edit in words. */
-export function describeEdit(entry: EditHistoryEntry): EditDescription {
-	switch (entry.kind) {
-		case "tag":
-		case "playlist":
-		case "smart_playlist":
-		case "smart_folder":
-			return describeItem(entry, true);
-		case "track_tag":
-		case "playlist_track":
-			return describeMembership(entry);
-		case "song_tags":
-			return entry.field === "cover"
-				? said("Changed the cover", "change")
-				: changed(SONG_FIELD_LABELS.get(entry.field) ?? entry.field, entry);
-		case "analysis":
-			return describeAnalysis(entry);
-		case "cues":
-			return describeCues(entry);
-		case "file":
-			return describeFile(entry);
-		case "tag_custom":
-			return entry.value === false
-				? said(`Took “${entry.item}” out of the Tag Database`, "remove")
-				: said(`Put “${entry.item}” in the Tag Database`, "add");
-		case "library_setting":
-			return entry.setting === null ? changed(entry.item, entry) : { ...entry.setting };
-		default:
-			return changed(`${entry.kind} ${entry.field}`, entry);
+function detailsOf({ subject, edits, members }: Block): Detail[] {
+	if (subject.kind !== "item") {
+		return songDetails(edits);
 	}
+	const own = () => {
+		switch (subject.itemKind) {
+			case "tag":
+			case "playlist":
+			case "smart_playlist":
+			case "smart_folder": {
+				const { itemKind } = subject;
+				const details = edits.map((edit) => itemDetail(itemKind, edit));
+				// Its making or deletion leads, whatever was edited after it.
+				return details.toSorted((a, b) => Number(b.kind === "item") - Number(a.kind === "item"));
+			}
+			case "metadata":
+				return metadataDetails(edits);
+			case "library_setting":
+				return edits.map(settingDetail);
+			default:
+				return edits.map((edit) => valueDetail(edit.field, textChange(edit)));
+		}
+	};
+	return [...own(), ...heldDetail(members)];
 }
 
-/** What an edit is about, as a heading for its line: the song, else the tag or playlist. */
-export function subjectOf(entry: EditHistoryEntry): string {
-	if (entry.song !== null) {
-		const title = entry.song.title ?? "A song no longer in the library";
-		return entry.song.artist ? `${title} — ${listNames(entry.song.artist)}` : title;
-	}
-	if (entry.itemName !== null && entry.itemName !== "") {
-		return entry.itemName;
-	}
-	return KIND_LABELS[entry.kind] ?? entry.kind;
+/** One moment's edits (newest first) as rows, a subject to each, in the order they come up. */
+export function editRows(entries: readonly EditHistoryEntry[]): ChangeRow[] {
+	return gatherAlike(
+		blocksOf(entries).map((block) => {
+			const details = detailsOf(block);
+			return { key: block.key, op: rowOp(details), subject: block.subject, details };
+		}),
+	);
 }
 
-/** Edits a device made in one go (one action here, or one sync bringing them in). */
-export interface EditGroup {
+/** Edits a device made in one sitting, or that one sync brought in. */
+interface Sitting {
 	key: string;
-	/** Unix seconds of its newest edit. */
-	at: number;
-	device: HistoryDevice;
+	/** The sync that brought them in; null for edits made here. */
 	batch: number | null;
+	devices: [HistoryDevice, ...HistoryDevice[]];
+	/** Newest first. */
 	entries: EditHistoryEntry[];
 }
 
-/** Edits further apart than this are separate moments. */
-export const GROUP_GAP_SECONDS = 2;
+/** Edits further apart than this were made in another sitting. */
+export const SITTING_GAP_SECONDS = 10 * 60;
 
-/** Gathers edits (newest first) into the moments they were made in. */
-export function groupEdits(entries: readonly EditHistoryEntry[]): EditGroup[] {
-	const groups: EditGroup[] = [];
+const localDay = (at: number) => new Date(at * 1000).toDateString();
+
+function sameSitting(last: EditHistoryEntry, entry: EditHistoryEntry): boolean {
+	return (
+		Math.abs(last.at - entry.at) < SITTING_GAP_SECONDS && localDay(last.at) === localDay(entry.at)
+	);
+}
+
+/**
+ * Gathers edits (newest first) into sittings. A sync can come in while someone is editing, so a
+ * device's sitting goes on past edits of others.
+ */
+function sittingsOf(entries: readonly EditHistoryEntry[]): Sitting[] {
+	const open = new Map<string, Sitting>();
+	const sittings: Sitting[] = [];
 	for (const entry of entries) {
-		const last = groups.at(-1);
-		const oldest = last?.entries.at(-1);
-		if (
-			last &&
-			oldest &&
-			last.device.id === entry.device.id &&
-			last.batch === entry.batch &&
-			(entry.batch !== null || oldest.at - entry.at <= GROUP_GAP_SECONDS)
-		) {
-			last.entries.push(entry);
+		const key = entry.batch === null ? `device/${entry.device.id}` : `sync/${entry.batch}`;
+		const sitting = open.get(key);
+		const last = sitting?.entries.at(-1);
+		if (sitting && last && (entry.batch !== null || sameSitting(last, entry))) {
+			sitting.entries.push(entry);
+			if (!sitting.devices.some(({ id }) => id === entry.device.id)) {
+				sitting.devices.push(entry.device);
+			}
 		} else {
-			groups.push({
-				key: `${entry.n}`,
-				at: entry.at,
-				device: entry.device,
+			const next: Sitting = {
+				key: `${key}/${entry.n}`,
 				batch: entry.batch,
+				devices: [entry.device],
 				entries: [entry],
-			});
+			};
+			open.set(key, next);
+			sittings.push(next);
 		}
 	}
-	return groups;
+	return sittings;
 }
 
-/** The songs one edit to a tag or playlist's songs was made to, gathered into one line. */
-export interface SongsRun {
-	key: string;
-	/** What was done to them, e.g. "Added 6 songs". */
-	label: string;
-	/** The same around one song's name: "Added" and "", or "Moved" and "within it". */
-	verb: string;
-	after: string;
-	tone: EditTone;
-	songs: EditHistoryEntry[];
+/** A moment of the edit history: its edits, and the sync that brought them in, which can be undone. */
+export interface EditMoment extends Moment {
+	batch: number | null;
 }
 
-/** One song's edits within a moment. */
-export interface SongBlock {
-	kind: "song";
-	key: string;
-	/** The song's name as a heading (`subjectOf` its first edit). */
-	title: string;
-	trackId: number | null;
-	edits: EditHistoryEntry[];
+function placeOf([first, ...others]: Sitting["devices"]): Place {
+	const nameOf = ({ name, here }: HistoryDevice): DeviceName => ({ name, here });
+	return { kind: "devices", devices: [nameOf(first), ...others.map(nameOf)] };
 }
 
-/** One tag, playlist, smart playlist or folder's edits within a moment, its songs' gathered by what was done. */
-export interface ItemBlock {
-	kind: "item";
-	key: string;
-	itemKind: "tag" | "playlist" | "smart_playlist" | "smart_folder" | "tag_custom";
-	title: string;
-	/** A tag's full path while it has a name, for its heading to name it as tags are named. */
-	tag: string | null;
-	edits: EditHistoryEntry[];
-	songs: SongsRun[];
-}
-
-export type EditBlock = SongBlock | ItemBlock;
-
-const MEMBERSHIP_OF: Readonly<Record<string, "tag" | "playlist">> = {
-	track_tag: "tag",
-	playlist_track: "playlist",
-};
-
-function songs(count: number): string {
-	return count === 1 ? "1 song" : `${count.toLocaleString()} songs`;
-}
-
-/** What was done to a run of songs in a tag or playlist, as the words around the songs. */
-function runWords(
-	kind: "tag" | "playlist",
-	field: string,
-	on: boolean,
-): [verb: string, after: string] {
-	if (field === "pos") {
-		return ["Moved", "within it"];
-	}
-	if (kind === "tag") {
-		return [on ? "Tagged" : "Untagged", ""];
-	}
-	return [on ? "Added" : "Took out", ""];
-}
-
-/** The name of the tag or playlist an edit belongs under, null once it has none. */
-function itemName(entry: EditHistoryEntry): string | null {
-	if (entry.itemName !== null && entry.itemName !== "") {
-		return entry.itemName;
-	}
-	if (entry.field === "name" && typeof entry.value === "string" && entry.value !== "") {
-		return entry.value;
-	}
-	return null;
-}
-
-interface ItemOf {
-	key: string;
-	kind: ItemKind;
-	title: string;
-	tag: string | null;
-}
-
-function itemFor(key: string, kind: ItemKind, noun: string, entry: EditHistoryEntry): ItemOf {
-	const name = itemName(entry);
-	return { key, kind, title: name ?? `A deleted ${noun}`, tag: kind === "tag" ? name : null };
-}
-
-type ItemKind = ItemBlock["itemKind"];
-
-/** The tag or playlist an edit belongs under, with its key and name; `null` for a song's own edit. */
-function itemOf(entry: EditHistoryEntry): ItemOf | null {
-	const parentKind = MEMBERSHIP_OF[entry.kind];
-	if (parentKind !== undefined) {
-		const parent = entry.item.split("/")[0] ?? entry.item;
-		return itemFor(`${parentKind}/${parent}`, parentKind, parentKind, entry);
-	}
-	if (isItemEdit(entry)) {
-		const noun = ITEM_NOUN[entry.kind] ?? entry.kind;
-		return itemFor(`${entry.kind}/${entry.item}`, entry.kind, noun, entry);
-	}
-	if (entry.kind === "tag_custom") {
-		return { key: "tag_custom", kind: "tag_custom", title: "Tag Database", tag: null };
-	}
-	return null;
-}
-
-/** Puts a song put in, taken out of or moved within `block` on the line for the same doing. */
-function addToRun(block: ItemBlock, entry: EditHistoryEntry): void {
-	const moved = entry.field === "pos";
-	const on = entry.value === true;
-	const key = moved ? "pos" : `${entry.field}/${on}`;
-	const run = block.songs.find((r) => r.key === key);
-	if (run) {
-		run.songs.push(entry);
-		return;
-	}
-	const tone: EditTone = moved ? "change" : on ? "add" : "remove";
-	block.songs.push({ key, label: "", verb: "", after: "", tone, songs: [entry] });
-}
-
-/** Names each of `block`'s song lines by what was done and to how many. */
-function labelRuns(block: ItemBlock): void {
-	const kind = block.itemKind === "tag" ? "tag" : "playlist";
-	for (const run of block.songs) {
-		const first = run.songs[0];
-		const [verb, after] = runWords(kind, first?.field ?? "present", first?.value === true);
-		run.verb = verb;
-		run.after = after;
-		run.label = [verb, songs(run.songs.length), after].filter((word) => word !== "").join(" ");
-	}
-}
-
-/**
- * A moment's edits (newest first) gathered by what they are about: each song with its own edits,
- * each tag or playlist with its edits and the songs put in or taken out of it, in the order each
- * first comes up.
- */
-export function blockEdits(entries: readonly EditHistoryEntry[]): EditBlock[] {
-	const blocks = new Map<string, EditBlock>();
-	for (const entry of entries) {
-		const item = itemOf(entry);
-		if (item === null) {
-			addToSong(blocks, entry);
-		} else {
-			addToItem(blocks, item, entry);
-		}
-	}
-	const all = [...blocks.values()];
-	for (const block of all) {
-		if (block.kind === "item") {
-			labelRuns(block);
-		}
-	}
-	return all;
-}
-
-function addToItem(
-	blocks: Map<string, EditBlock>,
-	item: NonNullable<ReturnType<typeof itemOf>>,
-	entry: EditHistoryEntry,
-): void {
-	const found = blocks.get(item.key);
-	const block: ItemBlock =
-		found?.kind === "item"
-			? found
-			: {
-					kind: "item",
-					key: item.key,
-					itemKind: item.kind,
-					title: item.title,
-					tag: item.tag,
-					edits: [],
-					songs: [],
-				};
-	blocks.set(item.key, block);
-	if (MEMBERSHIP_OF[entry.kind] === undefined) {
-		block.edits.push(entry);
-	} else {
-		addToRun(block, entry);
-	}
-}
-
-function addToSong(blocks: Map<string, EditBlock>, entry: EditHistoryEntry): void {
-	const key = entry.song === null ? `${entry.kind}/${entry.item}` : `song/${entry.song.audioFp}`;
-	const found = blocks.get(key);
-	if (found?.kind === "song") {
-		found.edits.push(entry);
-		return;
-	}
-	const trackId = entry.song?.trackId ?? null;
-	blocks.set(key, { kind: "song", key, title: subjectOf(entry), trackId, edits: [entry] });
-}
-
-/** How an edit reads inside its block, where the heading already says which song or tag it is. */
-export function describeInBlock(entry: EditHistoryEntry): EditDescription {
-	if (isItemEdit(entry)) {
-		return describeItem(entry, false);
-	}
-	if (entry.kind === "tag_custom") {
-		return entry.value === false
-			? said(`Took out “${entry.item}”`, "remove")
-			: said(`Put in “${entry.item}”`, "add");
-	}
-	return describeEdit(entry);
-}
-
-/** A file moved or renamed, as path pieces before and after. */
-export interface Move {
-	key: string;
-	from: string[];
-	to: string[];
-}
-
-/** An edit said in words alone ("Tagged with Deep", "Set the BPM by hand"). */
-export interface SaidEdit {
-	entry: EditHistoryEntry;
-	said: EditDescription;
-}
-
-/**
- * Edits to one song or tag, split the way a sync's review shows changes: values that changed as
- * field diffs (one per field, from what it held before the first edit to what the last left),
- * file moves as moves, and the rest in words.
- */
-export interface EditChanges {
-	said: SaidEdit[];
-	fields: FieldDiff[];
-	moves: Move[];
-}
-
-/** A stored value as tag text, empty as `null`. */
-function textOf(value: unknown): string | null {
-	return value === null || value === undefined || value === "" ? null : formatValue(value);
-}
-
-const pathPieces = (path: string) => path.split(/[\\/]/).filter((piece) => piece !== "");
-
-type ValueChange = { from: string | null; to: string | null };
-
-/**
- * Notes `entry`'s value change under its field. Edits come newest first, so a field seen before
- * keeps the newest value and takes this older edit's value before.
- */
-function noteValue(
-	values: Map<string, ValueChange>,
-	entry: EditHistoryEntry,
-	words: EditDescription,
-) {
-	// Tags keep their own field names, so list tags (artists, genres) split into their values.
-	const field = entry.kind === "song_tags" ? entry.field : words.label;
-	const newer = values.get(field);
-	// A cue is stored as an object and a setting as its code; their words are what there is to show.
-	const { from, to } =
-		entry.kind === "cues" || entry.kind === "library_setting"
-			? words
-			: { from: textOf(entry.previous), to: textOf(entry.value) };
-	values.set(field, { from, to: newer ? newer.to : to });
-}
-
-/** `entries` (newest first) split into words, field diffs and moves; `describe` words each one. */
-export function changesOf(
-	entries: readonly EditHistoryEntry[],
-	describe: (entry: EditHistoryEntry) => EditDescription = describeEdit,
-): EditChanges {
-	const inWords: SaidEdit[] = [];
-	const moves: Move[] = [];
-	const values = new Map<string, ValueChange>();
-	for (const entry of entries) {
-		const words = describe(entry);
-		if (words.to === null) {
-			inWords.push({ entry, said: words });
-		} else if (words.path === true && words.from !== null) {
-			moves.push({ key: `${entry.n}`, from: pathPieces(words.from), to: pathPieces(words.to) });
-		} else {
-			noteValue(values, entry, words);
-		}
-	}
-	const fields = [...values].flatMap(([field, { from, to }]) => fieldDiff(field, from, to) ?? []);
-	return { said: inWords, fields, moves };
+/** The edit history (newest first) as the moments it was made in, the latest first. */
+export function editMoments(entries: readonly EditHistoryEntry[]): EditMoment[] {
+	return sittingsOf(entries)
+		.map(({ key, batch, devices, entries: own }): EditMoment => {
+			const rows = editRows(own);
+			const place = placeOf(devices);
+			return {
+				key,
+				batch,
+				at: Math.max(...own.map((entry) => entry.at)),
+				route:
+					batch === null
+						? { kind: "at", place }
+						: { kind: "between", from: place, to: { kind: "here" }, direction: "out" },
+				counts: countChanges(rows),
+				rows,
+			};
+		})
+		.sort((a, b) => b.at - a.at);
 }

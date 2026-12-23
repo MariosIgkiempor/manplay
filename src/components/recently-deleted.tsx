@@ -1,22 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ArchiveRestore, History, Music } from "lucide-react";
-import { type ComponentProps, type ReactNode, useState } from "react";
+import { ArchiveRestore, History } from "lucide-react";
+import { type ComponentProps, useState } from "react";
 import { Answer } from "#/components/answer.tsx";
-import { ITEM_ICON } from "#/components/item-icon.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
-import { Song } from "#/components/song.tsx";
 import { Timeline } from "#/components/timeline.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
-import { Device, When } from "#/components/when.tsx";
+import { RouteName, When } from "#/components/when.tsx";
 import { useActionState } from "#/lib/action-state.ts";
 import { type DeletedItem, type RemovedSong, restoreRemovedSongs } from "#/lib/api.ts";
 import { songs } from "#/lib/library-changes.ts";
-import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
-import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
-import { listNames } from "#/lib/names.ts";
-import { PAGE_SIDES, ROWS } from "#/lib/page-layout.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import {
 	refreshAfterFsChange,
 	useRecentlyDeleted,
@@ -25,87 +20,43 @@ import {
 } from "#/lib/queries.ts";
 import {
 	type Deletion,
-	deletionsOf,
-	deletionTitle,
+	deletedItemPlace,
+	deletedItemRow,
+	deletedNewestFirst,
+	deletedSongRow,
 	goneText,
+	removersPlace,
 	restorable,
 	songTitle,
-	timeLeft,
 } from "#/lib/removals.ts";
+import { groupByDay } from "#/lib/timeline.ts";
 import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
-import { cn } from "#/lib/utils.ts";
 
-function ItemDetail({ item }: { item: DeletedItem }) {
-	return (
-		<>
-			<Device name={item.by} here={false} />, <When at={item.at} />
-			{item.kind !== "smart_playlist" && ` · ${songs(item.songs)}`}
-		</>
-	);
-}
+/** As tall as a finger needs on a phone. */
+const HEAD_ACTION = "max-sm:h-11 max-sm:px-3.5 max-sm:text-sm";
 
-/** One entry: what was deleted, by whom, and the button that brings it back. */
-function Entry({
-	icon,
-	title,
-	detail,
-	action,
-	children,
-}: {
-	icon: ReactNode;
-	title: string;
-	detail: ReactNode;
-	action: ReactNode;
-	children?: ReactNode;
-}) {
-	return (
-		<div className={cn(PAGE_SIDES, "space-y-1 pointer-coarse:space-y-2 py-3")}>
-			{/* On a phone the buttons go below the words when both do not fit. */}
-			<div className="flex flex-wrap items-center gap-2">
-				<span className="text-muted-foreground [&_svg]:size-4">{icon}</span>
-				<div className="min-w-40 flex-1">
-					<div className="truncate font-medium text-sm">{title}</div>
-					<div className="truncate text-muted-foreground text-xs">{detail}</div>
-				</div>
-				<div className="ml-auto flex items-center gap-2">{action}</div>
-			</div>
-			{children}
-		</div>
-	);
-}
-
-/** The question Restore asks on a phone: what comes back ("It" or "They") on every device. */
-function restoreQuestion(what: string, them: "It" | "They") {
-	return {
-		label: `Restore ${what} for everyone`,
-		consequence: `${them} ${them === "It" ? "comes" : "come"} back on every device.`,
-	};
-}
+/** The question Restore asks on a phone. */
+const restoreQuestion = (what: string) => ({ label: `Restore ${what} for everyone` });
 
 /** Brings something back for everyone; on a phone it asks first, as Keep does. */
 function RestoreButton({
 	what,
-	them,
 	onRestore,
 	confirmTour,
 	...button
 }: Omit<ComponentProps<typeof Button>, "onClick"> & {
 	/** What comes back, as the question names it. */
 	what: string;
-	/** "It" or "They", as the answer's consequence names it. */
-	them: "It" | "They";
 	onRestore: () => void;
 	/** The tutorial's name for the answer that brings it back, once it is asked. */
 	confirmTour?: TourTarget;
 }) {
 	const phone = usePhoneLayout();
-	const question = restoreQuestion(what, them);
 	return phone ? (
 		<ConfirmButton
 			{...button}
-			confirmLabel={question.label}
-			consequence={question.consequence}
+			confirmLabel={restoreQuestion(what).label}
 			confirmTour={confirmTour}
 			onConfirm={onRestore}
 		/>
@@ -114,28 +65,30 @@ function RestoreButton({
 	);
 }
 
-function ItemEntry({ item }: { item: DeletedItem }) {
+function DeletedItemMoment({ item }: { item: DeletedItem }) {
 	const restore = useRestoreDeleted();
 	return (
-		<Entry
-			icon={ITEM_ICON[item.kind]}
-			title={item.name}
-			detail={<ItemDetail item={item} />}
-			action={
-				<RestoreButton
-					size="xs"
-					variant="outline"
-					disabled={restore.isPending}
-					what={`“${item.name}”`}
-					them="It"
-					onRestore={() => restore.mutate({ kind: item.kind, uid: item.uid })}
-				>
-					Restore
-				</RestoreButton>
-			}
-		>
+		<Timeline.Moment>
+			<Timeline.Head
+				who={<RouteName route={{ kind: "at", place: deletedItemPlace(item) }} />}
+				actions={
+					<RestoreButton
+						size="xs"
+						variant="outline"
+						className={HEAD_ACTION}
+						disabled={restore.isPending}
+						what={`“${item.name}”`}
+						onRestore={() => restore.mutate({ kind: item.kind, uid: item.uid })}
+					>
+						Restore
+					</RestoreButton>
+				}
+			>
+				<When at={item.at} />
+			</Timeline.Head>
+			<Timeline.Rows rows={[deletedItemRow(item)]} />
 			{restore.isError && <ErrorLine>{String(restore.error)}</ErrorLine>}
-		</Entry>
+		</Timeline.Moment>
 	);
 }
 
@@ -152,114 +105,73 @@ function useRestoreSongs() {
 	return { restore, gone };
 }
 
-function left(song: RemovedSong): string {
-	return song.keptUntil === null ? "the file is gone" : timeLeft(song.keptUntil);
-}
-
-function DeletionDetail({
-	deletion: {
-		songs: [first],
-	},
-	alone,
-}: {
-	deletion: Deletion;
-	alone: boolean;
-}) {
-	if (!first) {
-		return null;
-	}
-	return (
-		<>
-			{alone && first.artist !== "" && `${listNames(first.artist)} · `}
-			<Device name={first.by} here={first.here} />, <When at={first.at} /> · {left(first)}
-		</>
-	);
-}
-
-/** Songs removed together, restored together or, opened, one at a time. */
-function DeletionEntry({ deletion }: { deletion: Deletion }) {
+/** Songs removed together, restored together or one at a time. */
+function DeletedSongsMoment({ deletion }: { deletion: Deletion }) {
 	const { restore, gone } = useRestoreSongs();
 	const phone = usePhoneLayout();
 	const alone = deletion.songs.length === 1;
 	const back = restorable(deletion);
 	const restoreThese = (these: readonly RemovedSong[]) =>
 		void restore.start(these.map((song) => song.audioFp));
+	const byKey = new Map(deletion.songs.map((song) => [song.audioFp, song]));
 	return (
-		<Timeline.Expand>
-			<Entry
-				icon={<Music />}
-				title={deletionTitle(deletion)}
-				detail={<DeletionDetail deletion={deletion} alone={alone} />}
-				action={
-					<>
-						{!alone && <Timeline.Toggle show="Show the songs" hide="Hide the songs" />}
-						{back.length > 0 && (
-							<RestoreButton
-								size="xs"
-								variant="outline"
-								disabled={restore.pending}
-								what={back.length === 1 ? "this song" : songs(back.length)}
-								them={back.length === 1 ? "It" : "They"}
-								onRestore={() => restoreThese(back)}
-								confirmTour="restore-confirm"
-								{...tourTarget("restore-everyone")}
-							>
-								Restore for everyone
-							</RestoreButton>
-						)}
-					</>
+		<Timeline.Moment>
+			<Timeline.Head
+				who={<RouteName route={{ kind: "at", place: removersPlace(deletion.songs) }} />}
+				actions={
+					back.length > 0 && (
+						<RestoreButton
+							size="xs"
+							variant="outline"
+							className={HEAD_ACTION}
+							disabled={restore.pending}
+							what={back.length === 1 ? "this song" : songs(back.length)}
+							onRestore={() => restoreThese(back)}
+							confirmTour="restore-confirm"
+							{...tourTarget("restore-everyone")}
+						>
+							Restore for everyone
+						</RestoreButton>
+					)
 				}
 			>
-				{!alone && (
-					<Timeline.Opened>
-						<ul {...LIST_GROUP} className="fold-in space-y-1 pointer-coarse:space-y-3 pl-6">
-							{deletion.songs.map((song) => (
-								<li key={song.audioFp} className="flex items-center gap-2 text-sm">
-									<Song song={song}>
-										<Song.Inline className="flex-1" />
-									</Song>
-									{song.keptUntil === null ? (
-										<span className="text-muted-foreground text-xs">The file is gone</span>
-									) : (
-										<Answer.Button
-											hint="Restore"
-											label={`Restore “${songTitle(song)}” for everyone`}
-											disabled={restore.pending}
-											ask={phone ? restoreQuestion(`“${songTitle(song)}”`, "It") : undefined}
-											onPress={() => restoreThese([song])}
-										>
-											<ArchiveRestore />
-										</Answer.Button>
-									)}
-								</li>
-							))}
-						</ul>
-					</Timeline.Opened>
-				)}
-				{restore.state.phase === "failed" && <ErrorLine>{String(restore.error)}</ErrorLine>}
-				{gone.length > 0 && <ErrorLine>{goneText(gone)}</ErrorLine>}
-			</Entry>
-		</Timeline.Expand>
+				<When at={deletion.songs[0]?.at ?? 0} />
+				{!alone && <Timeline.Counts counts={[{ op: "remove", n: deletion.songs.length }]} />}
+			</Timeline.Head>
+			<Timeline.Rows rows={deletion.songs.map((song) => deletedSongRow(song))}>
+				{(row) => {
+					const song = byKey.get(row.key);
+					return (
+						<Timeline.Row
+							key={row.key}
+							row={row}
+							aside={
+								!alone &&
+								song !== undefined &&
+								song.keptUntil !== null && (
+									<Answer.Button
+										hint="Restore"
+										label={`Restore “${songTitle(song)}” for everyone`}
+										disabled={restore.pending}
+										ask={phone ? restoreQuestion(`“${songTitle(song)}”`) : undefined}
+										onPress={() => restoreThese([song])}
+									>
+										<ArchiveRestore />
+									</Answer.Button>
+								)
+							}
+						/>
+					);
+				}}
+			</Timeline.Rows>
+			{restore.state.phase === "failed" && <ErrorLine>{String(restore.error)}</ErrorLine>}
+			{gone.length > 0 && <ErrorLine>{goneText(gone)}</ErrorLine>}
+		</Timeline.Moment>
 	);
 }
 
-/** Songs and items in one list, by when they were deleted. */
-function newestFirst(removed: readonly RemovedSong[], items: readonly DeletedItem[]) {
-	const entries = [
-		...deletionsOf(removed).map((deletion) => ({
-			at: deletion.songs[0]?.at ?? 0,
-			entry: <DeletionEntry key={`songs/${deletion.id}`} deletion={deletion} />,
-		})),
-		...items.map((item) => ({
-			at: item.at,
-			entry: <ItemEntry key={`${item.kind}/${item.uid}`} item={item} />,
-		})),
-	];
-	return entries.sort((a, b) => b.at - a.at).map(({ entry }) => entry);
-}
-
 /**
- * What someone deleted from the shared library in the last 90 days: tags, playlists, smart
+ * What someone deleted from the library in the last 90 days: tags, playlists, smart
  * playlists and songs. Restoring brings it back for everyone; a song's file is kept for 30 days.
  */
 export function RecentlyDeleted() {
@@ -275,11 +187,21 @@ export function RecentlyDeleted() {
 				{(removed, items) =>
 					removed.length + items.length === 0 ? (
 						<EmptyState icon={<History />} title="Nothing deleted">
-							Songs stay here for 30 days, shared tags and playlists for 90.
+							Songs are kept for 30 days, shared tags and playlists for 90.
 						</EmptyState>
 					) : (
-						<div ref={moveEntries} {...LIST_EDGE} className={ROWS}>
-							{newestFirst(removed, items)}
+						<div ref={moveEntries}>
+							{groupByDay(deletedNewestFirst(removed, items), ({ at }) => at).map((day) => (
+								<Timeline.Day key={day.key} label={day.label}>
+									{day.items.map((deleted) =>
+										deleted.kind === "songs" ? (
+											<DeletedSongsMoment key={deleted.key} deletion={deleted.deletion} />
+										) : (
+											<DeletedItemMoment key={deleted.key} item={deleted.item} />
+										),
+									)}
+								</Timeline.Day>
+							))}
 						</div>
 					)
 				}

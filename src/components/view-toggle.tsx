@@ -9,8 +9,9 @@ import { cn } from "#/lib/utils.ts";
 export type View = LibraryView;
 
 /**
- * The app's one tab style: labels on a rule, the chosen one underlined in the accent colour.
- * For switching a page, panel or drawer between views; `count` follows the label as a figure.
+ * The app's one tab style: labels on a header's bottom edge, the chosen one underlined in the
+ * accent colour. For switching a page, panel or drawer between views, and never a second row under
+ * a page's own tabs: a choice within a view is a `ChoicePill`. `count` follows the label as a figure.
  * Arrow keys, Home and End move between tabs (UI SDK Tabs); the underline slides to the chosen
  * tab. Tabs that do not fit scroll sideways, and the chosen one is scrolled into view.
  */
@@ -20,7 +21,6 @@ export function Segmented<T extends string>({
 	label,
 	items,
 	compact = true,
-	ruled = true,
 	className,
 }: {
 	value: T;
@@ -36,8 +36,6 @@ export function Segmented<T extends string>({
 	}[];
 	/** Swap the words for the icons when the page is narrow (on by default). */
 	compact?: boolean;
-	/** Draw a rule under the tabs; off where they sit on a header's bottom edge, which is the rule. */
-	ruled?: boolean;
 	className?: string;
 }) {
 	const listRef = useRef<HTMLDivElement>(null);
@@ -81,8 +79,7 @@ export function Segmented<T extends string>({
 				className={cn(
 					// The underline hangs 1px below the tabs, over the rule; the padding keeps it inside the
 					// scroller, which would clip it.
-					"no-scrollbar fades-at-overflow relative flex min-w-0 gap-5 overflow-x-auto overflow-y-hidden pb-px",
-					ruled ? "shadow-[inset_0_-1px_0_var(--color-border)]" : "-mb-px",
+					"no-scrollbar fades-at-overflow relative -mb-px flex min-w-0 gap-5 overflow-x-auto overflow-y-hidden pb-px",
 					className,
 				)}
 				ref={listRef}
@@ -127,11 +124,11 @@ export function Segmented<T extends string>({
  * setting of two or three choices on a phone.
  */
 export function SegmentedPill<T extends string>(
-	props: Omit<ComponentProps<typeof Segmented<T>>, "compact" | "ruled" | "className">,
+	props: Omit<ComponentProps<typeof Segmented<T>>, "compact" | "className">,
 ) {
 	return (
 		<div className={cn(PHONE_SEGMENTS, "w-full min-w-0")}>
-			<Segmented {...props} compact={false} ruled={false} />
+			<Segmented {...props} compact={false} />
 		</div>
 	);
 }
@@ -177,8 +174,6 @@ export function ViewToggle({
 			onChange={onChange}
 			label="Library view"
 			compact
-			// Sits on the page header's bottom edge, which is its rule.
-			ruled={false}
 			items={[
 				{ value: "albums", label: "Albums", icon: <Disc3 />, count: counts?.albums },
 				{ value: "songs", label: "Songs", icon: <ListMusic />, count: counts?.songs },

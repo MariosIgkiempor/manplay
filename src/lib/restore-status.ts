@@ -38,15 +38,12 @@ export function restoreStanding(state: RestoreState): RestoreStanding | null {
 				tone: "busy",
 				title: "Reading the Backup…",
 			};
-		case "downloading": {
-			const resumed =
-				state.resumed > 0 ? `Going on from ${songs(state.resumed)} that came before. ` : "";
+		case "downloading":
 			return {
 				tone: "busy",
 				title: `${state.done.toLocaleString()} of ${songs(state.total)}`,
-				detail: `${resumed}You can quit: it goes on from here the next time.`,
+				detail: "You can quit. It goes on next time.",
 			};
-		}
 		case "waitingForRestart":
 			return {
 				tone: "ok",
@@ -58,7 +55,7 @@ export function restoreStanding(state: RestoreState): RestoreStanding | null {
 				title: STOPPED_AT[state.at],
 				detail: [
 					sentence(state.error),
-					state.triesAgain ? "Tried again every minute." : "Your library is as it was.",
+					state.triesAgain ? "Tried again every minute." : "Your library is unchanged.",
 				].join(" "),
 			};
 	}
@@ -90,11 +87,6 @@ export function countsParts(counts: RestoreCounts, placing: RestorePlacing): str
 /** When a copy was made, in local time: "Yesterday, 11:20". */
 export function copyLabel(at: number, nowMs: number = Date.now()): string {
 	return `${dayLabel(at, nowMs)}, ${timeInDay(at, nowMs)}`;
-}
-
-/** A song set aside, named by its file, with the folders it was in. */
-export function asideName(aside: Pick<Aside, "path">): { file: string; folder: string } {
-	return { file: aside.path.at(-1) ?? "", folder: aside.path.slice(0, -1).join(" / ") };
 }
 
 /** The songs set aside whose place holds every word of `query`, whatever its case or accents. */

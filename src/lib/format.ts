@@ -63,6 +63,11 @@ export function timeInDay(unixSeconds: number, nowMs: number = Date.now()): stri
 	if (startOfDay(unixSeconds * 1000) === startOfDay(nowMs)) {
 		return timeAgo(unixSeconds, nowMs);
 	}
+	return timeOfDay(unixSeconds);
+}
+
+/** "10:37", as the device writes a time. */
+export function timeOfDay(unixSeconds: number): string {
 	return new Date(unixSeconds * 1000).toLocaleTimeString(undefined, {
 		hour: "numeric",
 		minute: "2-digit",

@@ -1,14 +1,11 @@
 import { FolderInput, RefreshCw, Square, SquareCheck, TriangleAlert, Wrench } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Change } from "#/components/change.tsx";
 import { fileMenuEntries } from "#/components/file-menu.tsx";
 import type { FixNotice } from "#/components/library-health.tsx";
 import { RowMenu } from "#/components/menu.tsx";
 import { ErrorLine, ErrorState, LoadingLine } from "#/components/page.tsx";
 import {
 	ActionBar,
-	DiffGroup,
-	DiffLine,
 	PROBLEM_ROW,
 	ProblemList,
 	ProblemsCleared,
@@ -16,6 +13,7 @@ import {
 	ReviewSheet,
 } from "#/components/problem-panel.tsx";
 import { StatusNotice } from "#/components/status-notice.tsx";
+import { Timeline } from "#/components/timeline.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Input } from "#/components/ui/input.tsx";
@@ -34,6 +32,7 @@ import {
 import { countOf } from "#/lib/format.ts";
 import { baseName, relSegments } from "#/lib/fs-path.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
+import type { ChangeRow, Detail } from "#/lib/moments.ts";
 import { useAudit, useAuditFix, useAuditPlaceMany, useLibraryRoot } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -511,6 +510,22 @@ function ManualList({ files, root }: { files: readonly FileIssues[]; root: strin
 	);
 }
 
+/** One file and what fixing does to it: its new name, then each fix. */
+function fixRow(file: FileIssues): ChangeRow {
+	const was = baseName(file.path);
+	const now = nameAfterFix(was, file.issues);
+	const renamed: Detail = { kind: "moved", change: { type: "fileName", was, now } };
+	return {
+		key: file.path,
+		op: "change",
+		subject: { kind: "file", path: [was] },
+		details: [
+			...(now === was ? [] : [renamed]),
+			...fixSteps(file.issues).map((words): Detail => ({ kind: "item", op: "change", words })),
+		],
+	};
+}
+
 /** Every ticked file, its name before and after, and the fixes that will run on it. */
 function FixReview({
 	files,
@@ -544,24 +559,11 @@ function FixReview({
 			}
 		>
 			{groupByFolder(root, files).map((folder) => (
-				<DiffGroup key={folder.label} title={folder.label}>
-					{folder.files.map((f) => {
-						const before = baseName(f.path);
-						const after = nameAfterFix(before, f.issues);
-						return (
-							<DiffLine key={f.path} op="change" label="Fixed">
-								<div className="truncate text-sm" data-hint={f.path}>
-									{after === before ? before : <Change.Path was={before} now={after} />}
-								</div>
-								{fixSteps(f.issues).map((step) => (
-									<div key={step} className="truncate text-muted-foreground text-xs">
-										{step}
-									</div>
-								))}
-							</DiffLine>
-						);
-					})}
-				</DiffGroup>
+				<ProblemList key={folder.label} title={folder.label}>
+					{folder.files.map((f) => (
+						<Timeline.Row key={f.path} row={fixRow(f)} className="px-3" />
+					))}
+				</ProblemList>
 			))}
 		</ReviewSheet>
 	);

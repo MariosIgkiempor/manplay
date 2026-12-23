@@ -1,4 +1,5 @@
 import type { BackupRun, BackupStatus, SyncRun } from "#/lib/api.ts";
+import { type OpCount, sumOps } from "#/lib/ops.ts";
 import type { RecordTone } from "#/lib/vinyl.ts";
 
 /** What a Backup's state asks of the user. */
@@ -110,18 +111,16 @@ function heldStanding({
 	};
 }
 
-/** What a run did, one phrase each; empty when there was nothing to do. */
-export function runParts(
+/** What a run did, by op; empty when there was nothing to do. */
+export const backupRunCounts = (
 	run: Pick<BackupRun, "uploaded" | "moved" | "replaced" | "removed">,
-): string[] {
-	const parts: [number, string][] = [
-		[run.uploaded, "copied"],
-		[run.moved, "moved"],
-		[run.replaced, "replaced"],
-		[run.removed, "removed"],
-	];
-	return parts.filter(([n]) => n > 0).map(([n, what]) => `${n.toLocaleString()} ${what}`);
-}
+): OpCount[] =>
+	sumOps([
+		{ op: "upload", n: run.uploaded },
+		{ op: "move", n: run.moved },
+		{ op: "replace", n: run.replaced },
+		{ op: "remove", n: run.removed },
+	]);
 
 const TONE_RECORD: Record<BackupStanding["tone"], RecordTone> = {
 	ok: "ok",

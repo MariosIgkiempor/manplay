@@ -169,7 +169,6 @@ export function PlacePage<T extends string>({
 	const tabs = parts.flatMap(({ part }) => tabOf(part) ?? []);
 	const row = tabs.length > 0 && (
 		<Segmented
-			ruled={false}
 			value={tab}
 			// The tabs are the page's own, so a name the row gives back is one of `T`.
 			onChange={(next) => onTab(next as T)}

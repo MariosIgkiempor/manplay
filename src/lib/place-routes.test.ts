@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	addSearchSchema,
 	folderParamsSchema,
+	historySearchSchema,
 	remoteAddSearchSchema,
 	remoteSearchSchema,
 	targetParamsSchema,
@@ -98,6 +99,19 @@ describe("remoteSearchSchema", () => {
 		{ raw: { review: "sideways" }, expected: { tab: undefined, review: undefined } },
 		{ raw: { review: 2 }, expected: { tab: undefined, review: undefined } },
 	])("reads $raw", ({ raw, expected }) => {
+		expect(remoteSearchSchema.parse(raw)).toEqual(expected);
+	});
+});
+
+describe("historySearchSchema", () => {
+	it.each([
+		{ raw: {}, expected: {} },
+		{ raw: { view: "files" }, expected: { view: "files" } },
+		{ raw: { view: "songs" }, expected: {} },
+		{ raw: { kind: "cues", device: "dev-1" }, expected: { kind: "cues", device: "dev-1" } },
+		{ raw: { kind: "nothing", device: "" }, expected: {} },
+	])("reads $raw", ({ raw, expected }) => {
+		expect(historySearchSchema.parse(raw)).toEqual(expected);
 		expect(remoteSearchSchema.parse(raw)).toEqual(expected);
 	});
 });

@@ -14,7 +14,7 @@ const {
 	startedRestoreSchema,
 	startRestore,
 } = await import("#/lib/api.ts");
-const { asideName, copyLabel, countsParts, findAside, restoreStanding } = await import(
+const { copyLabel, countsParts, findAside, restoreStanding } = await import(
 	"#/lib/restore-status.ts"
 );
 
@@ -134,12 +134,11 @@ describe("how a restore is going", () => {
 		expect(standing?.title).toBe(title);
 	});
 
-	it("says what went on from, and whether it goes on by itself", () => {
-		expect(restoreStanding(DOWNLOADING)?.detail).toContain("Going on from 1 song that came before");
-		expect(restoreStanding({ ...DOWNLOADING, resumed: 0 })?.detail).not.toContain("Going on from");
+	it("says whether it goes on by itself", () => {
+		expect(restoreStanding(DOWNLOADING)?.detail).toBe("You can quit. It goes on next time.");
 		expect(restoreStanding(FAILED)?.detail).toBe("Gone. Tried again every minute.");
 		expect(restoreStanding({ ...FAILED, triesAgain: false })?.detail).toBe(
-			"Gone. Your library is as it was.",
+			"Gone. Your library is unchanged.",
 		);
 	});
 
@@ -183,13 +182,6 @@ describe("what a Backup holds", () => {
 		size: 1,
 		at: 1,
 	}));
-
-	it("names a song by its file and folders", () => {
-		expect(ASIDE.map(asideName)).toEqual([
-			{ file: "07 Distant Tide.flac", folder: "Halden / Fjordlight" },
-			{ file: "Loose.mp3", folder: "" },
-		]);
-	});
 
 	it.each([
 		["", 2],

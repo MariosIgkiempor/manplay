@@ -13,7 +13,7 @@ import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
 import { type ImportFolder, type ImportFolderId, importActivitySource } from "#/lib/api.ts";
 import { activityEntries } from "#/lib/history.ts";
-import { folderBrand, folderName } from "#/lib/import-folders.ts";
+import { folderBrand, folderName, importPlace } from "#/lib/import-folders.ts";
 import { countNew } from "#/lib/import-state.ts";
 import { useActivity } from "#/lib/queries.ts";
 import {
@@ -129,10 +129,10 @@ export function ImportFolderPage({ id }: { id: ImportFolderId }) {
 			<PlacePage.History>
 				<Loaded queries={[history]} what="this folder's history">
 					{(runs) => (
-						<HistoryList entries={activityEntries(runs, "import")} empty="Nothing imported yet">
-							<HistoryList.Figures />
-							<HistoryList.Title />
-						</HistoryList>
+						<HistoryList
+							entries={activityEntries(runs, "import", importPlace(folder.path))}
+							empty="Nothing imported yet"
+						/>
 					)}
 				</Loaded>
 			</PlacePage.History>

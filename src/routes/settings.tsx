@@ -162,7 +162,6 @@ function TabbedSettings() {
 					record="plain"
 					tabs={
 						<Segmented
-							ruled={false}
 							value={section}
 							onChange={(next) => void navigate({ search: { section: next }, replace: true })}
 							label="Settings section"

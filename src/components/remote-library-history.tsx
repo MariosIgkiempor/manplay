@@ -1,18 +1,19 @@
-import { ArrowDownToLine, FileAudio, ScrollText } from "lucide-react";
-import { useState } from "react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { type EditFilter, EditHistory, EditHistoryFilters } from "#/components/edit-history.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { ChangeBatches, NoChanges } from "#/components/library-changes.tsx";
 import { EventsPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { Page } from "#/components/page.tsx";
+import { ButtonGroup } from "#/components/ui/button-group.tsx";
+import { ChoicePill, type PillSide } from "#/components/ui/choice-pill.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { syncEntries } from "#/lib/history.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
+import { type HistorySearch, type HistoryView, historySearchSchema } from "#/lib/place-routes.ts";
 import { type LibraryPlace, useLibraryChanges, useSyncHistory } from "#/lib/queries.ts";
+import { useSwapped } from "#/lib/use-swapped.ts";
 import { cn } from "#/lib/utils.ts";
-
-type View = "changes" | "edits" | "files";
 
 /** What other devices changed, each sync with Undo. */
 function Changes() {
@@ -42,51 +43,24 @@ function FileRuns({ targetId }: { targetId: number }) {
 				<HistoryList
 					entries={syncEntries(all.filter((run) => run.targetId === targetId))}
 					empty="No song files synced yet"
-				>
-					<HistoryList.Figures />
-				</HistoryList>
+				/>
 			)}
 		</Loaded>
 	);
 }
 
-function HistoryViews({
-	view,
-	onChange,
-	hasFiles,
-	ruled,
-}: {
-	view: View;
-	onChange: (view: View) => void;
-	hasFiles: boolean;
-	ruled?: boolean;
-}) {
-	return (
-		<Segmented
-			value={view}
-			onChange={onChange}
-			label="History of"
-			// The labels fit a phone, and icons alone would not say which history is which.
-			compact={false}
-			{...(ruled !== undefined && { ruled })}
-			items={[
-				{ value: "changes", label: "From other devices", icon: <ArrowDownToLine /> },
-				{ value: "edits", label: "Every edit", icon: <ScrollText /> },
-				// In the library folder the songs are everyone's already: no files are synced.
-				...(hasFiles
-					? [{ value: "files" as const, label: "Song files", icon: <FileAudio /> }]
-					: []),
-			]}
-		/>
-	);
-}
+const VIEWS: readonly PillSide<HistoryView>[] = [
+	{ value: "changes", label: "Other devices" },
+	{ value: "edits", label: "All edits" },
+];
+const FILES_VIEW: PillSide<HistoryView> = { value: "files", label: "Song files" };
 
 function HistoryOf({
 	view,
 	filter,
 	targetId,
 }: {
-	view: View;
+	view: HistoryView;
 	filter: EditFilter;
 	targetId: number | null;
 }) {
@@ -99,17 +73,29 @@ function HistoryOf({
 	return targetId === null ? null : <FileRuns targetId={targetId} />;
 }
 
-/** Which history shows, and what narrows the edits. */
-function useHistoryView(start: View, startFilter: EditFilter = {}) {
-	const [view, setView] = useState<View>(start);
-	const [filter, setFilter] = useState<EditFilter>(startFilter);
-	const filters = view === "edits" && (
-		<EditHistoryFilters
-			value={filter}
-			onChange={(next) => setFilter((was) => ({ ...was, ...next }))}
-		/>
-	);
-	return { view, setView, filter, filters };
+/** Which history shows and what narrows the edits, kept in the page's address. */
+function useHistoryView() {
+	const navigate = useNavigate();
+	const search = useSearch({
+		strict: false,
+		select: (raw) => historySearchSchema.parse(raw),
+		structuralSharing: true,
+	});
+	const filtered = search.device !== undefined || search.kind !== undefined;
+	const view = search.view ?? (filtered ? "edits" : "changes");
+	const change = (next: Partial<HistorySearch>) =>
+		void navigate({
+			to: ".",
+			search: (prev: object) => ({ ...prev, ...next }),
+			// Another view or filter is only another look at the page.
+			replace: true,
+		});
+	return {
+		view,
+		setView: (next: HistoryView) => change({ view: next }),
+		filter: search,
+		filters: view === "edits" && <EditHistoryFilters value={search} onChange={change} />,
+	};
 }
 
 /**
@@ -117,20 +103,28 @@ function useHistoryView(start: View, startFilter: EditFilter = {}) {
  * edit, and the song files each sync moved.
  */
 export function RemoteHistory({ place }: { place: LibraryPlace | null }) {
-	const { view, setView, filter, filters } = useHistoryView("changes");
+	const { view, setView, filter, filters } = useHistoryView();
 	const targetId = place?.kind === "target" ? place.target.id : null;
 	return (
 		<>
 			<div
 				className={cn(
 					PAGE_SIDES,
-					"flex flex-wrap items-center justify-between gap-2 border-hairline border-b py-2.5",
+					"flex min-h-14 flex-wrap items-center justify-between gap-2 border-hairline border-b py-2",
 				)}
 			>
-				<HistoryViews view={view} onChange={setView} hasFiles={targetId !== null} />
-				{filters && <div className="flex items-center gap-2">{filters}</div>}
+				<ChoicePill
+					label="History of"
+					value={view}
+					onChange={setView}
+					// In the library folder the songs are everyone's already: no files are synced.
+					sides={targetId === null ? VIEWS : [...VIEWS, FILES_VIEW]}
+				/>
+				{filters && <ButtonGroup label="Show edits of">{filters}</ButtonGroup>}
 			</div>
-			<HistoryOf view={view} filter={filter} targetId={targetId} />
+			<div key={view} className={useSwapped(view)}>
+				<HistoryOf view={view} filter={filter} targetId={targetId} />
+			</div>
 		</>
 	);
 }
@@ -139,22 +133,23 @@ export function RemoteHistory({ place }: { place: LibraryPlace | null }) {
  * The same on a phone: the one History page, whichever of the app's links led to it. A phone
  * streams its songs, so no files are synced.
  */
-export function PhoneHistory({ filter: startFilter = {} }: { filter?: EditFilter }) {
-	const filtered = startFilter.device !== undefined || startFilter.kind !== undefined;
-	const { view, setView, filter, filters } = useHistoryView(
-		filtered ? "edits" : "changes",
-		startFilter,
-	);
+export function PhoneHistory() {
+	const { view, setView, filter, filters } = useHistoryView();
 	return (
 		<Page
 			title="History"
-			tabs={<HistoryViews view={view} onChange={setView} hasFiles={false} ruled={false} />}
+			// The page's own tabs, which a phone's header draws as one control.
+			tabs={<Segmented label="History of" value={view} onChange={setView} items={VIEWS} />}
 		>
 			{filters && (
-				<div className={cn(PAGE_SIDES, "flex items-center gap-2 pt-4 *:flex-1")}>{filters}</div>
+				<div className={cn(PAGE_SIDES, "pt-4")}>
+					<ButtonGroup label="Show edits of" className="flex w-full *:h-11! *:flex-1">
+						{filters}
+					</ButtonGroup>
+				</div>
 			)}
 			{/* Another history draws as it is, instead of sliding out of the last. */}
-			<div key={view}>
+			<div key={view} className={useSwapped(view)}>
 				<HistoryOf view={view} filter={filter} targetId={null} />
 			</div>
 		</Page>

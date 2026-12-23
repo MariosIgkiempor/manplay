@@ -270,6 +270,16 @@
 		margin-block: calc((1lh - 2.75rem) / 2);
 	}
 }
+/* Left out of a plan, or undone: every word in the one quiet colour that still reads, never faded.
+   What is pressed in it, its tick and a choice's sides, keeps its own. */
+@utility left-out {
+	& :not([data-tick], [data-tick] *, [data-slot="button-group"] *) {
+		color: var(--muted-foreground);
+	}
+	& img {
+		opacity: 0.45;
+	}
+}
 /* Rows that scroll sideways without a bar, e.g. the search field's chips. */
 .no-scrollbar {
 	scrollbar-width: none;
@@ -378,6 +388,12 @@ input[type="range"].slider {
 	) {
 	height: 1.5rem;
 	padding-inline: 0.4375rem;
+	font-size: var(--text-xs);
+}
+/* Buttons that hold values: as tall as their words, which wrap where there is no room. */
+[data-slot="button-group"][data-size="fit"] > [data-slot="button"] {
+	height: auto;
+	padding: 0.1875rem 0.5rem;
 	font-size: var(--text-xs);
 }
 :is(

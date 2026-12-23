@@ -12,13 +12,12 @@ import { type ReactNode, useMemo, useRef } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ArtistLinks } from "#/components/artist-links.tsx";
 import { CoverPicker } from "#/components/cover-picker.tsx";
-import { EditLines, EditLog, EditMoment } from "#/components/library-history-list.tsx";
+import { EditLog, SongEdits } from "#/components/library-history-list.tsx";
 import { NotThere, Section } from "#/components/page.tsx";
 import { type Fact, PANEL_ART, PanelHeader } from "#/components/panel-header.tsx";
 import { Song } from "#/components/song.tsx";
 import { SyncBadge } from "#/components/sync-badge.tsx";
 import { TagEditor } from "#/components/tag-editor.tsx";
-import { Timeline } from "#/components/timeline.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { useDetail } from "#/context/detail-context.ts";
@@ -27,7 +26,6 @@ import { albumOfSong, syncState } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
 import { holdingSongs } from "#/lib/destination-role.ts";
 import { clock, formatBytes } from "#/lib/format.ts";
-import { groupEdits } from "#/lib/library-history.ts";
 import { formatBpm, keyName } from "#/lib/musical-key.ts";
 import { isOnDevice } from "#/lib/on-device.ts";
 import {
@@ -143,15 +141,7 @@ function SongHistory({ trackId }: { trackId: number }) {
 	return (
 		<Section title="History" className="pt-6 sm:px-3">
 			<EditLog history={history} empty="No edits to this song">
-				{(entries) => (
-					<Timeline>
-						{groupEdits(entries).map((group) => (
-							<EditMoment key={group.key} group={group} className="px-4">
-								<EditLines entries={group.entries} />
-							</EditMoment>
-						))}
-					</Timeline>
-				)}
+				{(entries) => <SongEdits entries={entries} />}
 			</EditLog>
 		</Section>
 	);

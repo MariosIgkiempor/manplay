@@ -53,35 +53,44 @@ export function reviewItems(
 	];
 }
 
-/** What happens to a file, by what it is set to: a file only there goes by its choice. */
-export function opOf(item: ReviewItem, there: ThereLookup): Op {
-	if (item.side === "there") {
-		return THERE_OP[there(item.file)];
+/** What the user has chosen that decides what happens to a file. */
+export interface ReviewDecisions {
+	there: ThereLookup;
+	choiceOf: (a: IncomingAction) => Resolution | undefined;
+}
+
+/** What an edit there does here: a file both sides changed waits until its choice settles it. */
+function incomingOp(a: IncomingAction, choice: Resolution | undefined): Op {
+	if (!isSettled(a, choice)) {
+		return "wait";
 	}
-	return ACTION_OP[item.action.kind];
+	if (a.kind === "conflict" && choice?.keep === "mine") {
+		return "replace";
+	}
+	return a.kind === "merge" ? "change" : "download";
+}
+
+/** What happens to a file, by what the user has chosen for it. */
+export function opOf(item: ReviewItem, decide: ReviewDecisions): Op {
+	switch (item.side) {
+		case "there":
+			return THERE_OP[decide.there(item.file)];
+		case "send":
+			return item.action.kind;
+		case "bring":
+			return incomingOp(item.action, decide.choiceOf(item.action));
+	}
 }
 
 const THERE_OP: Record<ThereChoice, Op> = { pull: "download", delete: "remove", leave: "skip" };
 
-const ACTION_OP: Record<(SendAction | IncomingAction)["kind"], Op> = {
-	upload: "upload",
-	replace: "replace",
-	move: "move",
-	update: "download",
-	merge: "change",
-	conflict: "wait",
-};
-
-/** A file of the review as its rows show it: the item, and what happens to it. */
+/** A file of the review for its folder's heading: the item, and what happens to it. */
 export type ReviewFile = FileOp & { item: ReviewItem };
 
-export function reviewFile(item: ReviewItem, there: ThereLookup): ReviewFile {
+export function reviewFile(item: ReviewItem, decide: ReviewDecisions): ReviewFile {
 	return {
 		key: itemKey(item),
-		op: opOf(item, there),
-		path: relOf(item),
-		from: item.side === "send" ? item.action.from : null,
-		size: item.side === "there" ? item.file.size : item.action.size,
+		op: opOf(item, decide),
 		item,
 	};
 }

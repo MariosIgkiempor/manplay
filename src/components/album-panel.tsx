@@ -78,7 +78,6 @@ export function AlbumPanel({ albumKey: key }: { albumKey: string }) {
 				tracks={album.tracks}
 				tabs={
 					<Segmented
-						ruled={false}
 						value={tabs.album}
 						onChange={(v) => setTab("album", v)}
 						label="Album view"
