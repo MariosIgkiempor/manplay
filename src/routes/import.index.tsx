@@ -13,7 +13,7 @@ import { Button } from "#/components/ui/button.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
 import { type ImportFolder, importActivitySource } from "#/lib/api.ts";
 import { activityEntries, mergedHistory } from "#/lib/history.ts";
-import { folderBrand, folderName } from "#/lib/import-folders.ts";
+import { folderBrand, folderName, importPlace } from "#/lib/import-folders.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { useActivities, useServices } from "#/lib/queries.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
@@ -132,19 +132,10 @@ function ImportHistory({ folders }: { folders: readonly ImportFolder[] }) {
 			{(...each) => (
 				<HistoryList
 					entries={mergedHistory(
-						...folders.map((f, i) =>
-							activityEntries(each[i] ?? [], "import").map((e) => ({
-								...e,
-								title: `${folderName(f.path)}: ${e.title}`,
-							})),
-						),
+						...folders.map((f, i) => activityEntries(each[i] ?? [], "import", importPlace(f.path))),
 					)}
 					empty="Nothing imported yet"
-				>
-					<HistoryList.Mark />
-					<HistoryList.Figures />
-					<HistoryList.Title />
-				</HistoryList>
+				/>
 			)}
 		</Loaded>
 	);

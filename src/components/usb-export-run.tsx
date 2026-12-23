@@ -1,10 +1,10 @@
 import { Check } from "lucide-react";
 import { FailureList } from "#/components/failure-list.tsx";
-import { FileMark, FilePath } from "#/components/file-ops.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { Progress } from "#/components/progress.tsx";
 import type { UsbDrive, UsbExportProgress, UsbExportReport, UsbOutputs } from "#/lib/api.ts";
 import { plural } from "#/lib/export-selection.ts";
+import { failedSongs } from "#/lib/failures.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { useLibraryHome } from "#/lib/queries.ts";
 import { exportSteps, outputProblems, outputResults } from "#/lib/usb-outputs.ts";
@@ -134,13 +134,10 @@ export function ExportSummary({ report, drive }: { report: UsbExportReport; driv
 						{plural(report.failed.length, "song")} not exported
 					</p>
 					<FailureList
-						messages={report.failed.map((f) => ({ path: f.path, reason: f.error }))}
-						total={report.failed.length}
-						heading={false}
-					>
-						<FileMark />
-						<FilePath nameOnly />
-					</FailureList>
+						failures={failedSongs(
+							report.failed.map(({ path, error }) => ({ path, reason: error })),
+						)}
+					/>
 				</div>
 			)}
 		</div>

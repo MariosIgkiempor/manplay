@@ -1,9 +1,9 @@
 import { Check, EyeOff, Lock } from "lucide-react";
 import type { ReactNode } from "react";
 import { Pick } from "#/components/answer.tsx";
+import { Change } from "#/components/change.tsx";
 import { FileMark, FileOps, FilePath, type FilePick, FileSize } from "#/components/file-ops.tsx";
 import { ConflictChoice, MergeTable } from "#/components/sync-incoming.tsx";
-import { FieldDiffs, TagDiff } from "#/components/tag-diff.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { type ReviewControls, useReview } from "#/context/review-context.ts";
 import type { Resolution, SyncAction } from "#/lib/api.ts";
@@ -23,7 +23,7 @@ import {
 	type SendAction,
 	tickable,
 } from "#/lib/sync-review-model.ts";
-import { mergeDiffs } from "#/lib/tag-change.ts";
+import { mergeDetails, tagDetails } from "#/lib/tag-change.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** Whether a change's tick is locked: a merge until settled, a conflict until a copy is chosen. */
@@ -121,7 +121,7 @@ function SendDetail({ action: a, picked }: { action: SendAction; picked: boolean
 		return (
 			<span className="mt-1 block space-y-1">
 				{a.note && <span className="block text-warning text-xs">{a.note}</span>}
-				{a.tags ? <TagDiff changes={a.tags} keep={picked} /> : <Verdict picked={picked} />}
+				{a.tags ? <Change.Details details={tagDetails(a.tags)} /> : <Verdict picked={picked} />}
 			</span>
 		);
 	}
@@ -143,7 +143,7 @@ export function Settle({ action, theirs }: { action: IncomingAction; theirs?: st
 	const open = fields.filter((f) => f.side === null);
 	return (
 		<>
-			<FieldDiffs diffs={mergeDiffs(fields, choice)} />
+			<Change.Details details={mergeDetails(fields, choice)} />
 			{open.length > 0 && (
 				<MergeTable fields={open} choice={choice} theirs={theirs} onChoose={resolve} />
 			)}
@@ -166,7 +166,7 @@ function BringDetail({ action }: { action: IncomingAction }) {
 					: BRING_WHAT[action.kind]}
 			</span>
 			{action.kind === "update" ? (
-				action.tags && <TagDiff changes={action.tags} />
+				action.tags && <Change.Details details={tagDetails(action.tags)} />
 			) : (
 				<Settle action={action} />
 			)}

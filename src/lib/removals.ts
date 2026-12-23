@@ -1,9 +1,11 @@
-import type { FileRemoval, RemovedSong, WhyRemovalWaits } from "#/lib/api.ts";
-import { songs } from "#/lib/library-changes.ts";
+import type { DeletedItem, FileRemoval, RemovedSong, WhyRemovalWaits } from "#/lib/api.ts";
+import { folderDetail, folderPath } from "#/lib/failures.ts";
+import { devicesPlace } from "#/lib/library-changes.ts";
+import type { ChangeRow, Detail, Place } from "#/lib/moments.ts";
 import { TRASH } from "#/lib/platform.ts";
 
 /**
- * Songs removed from the shared library. A song deleted in the app leaves the Remote Library and
+ * Songs removed from the Remote Library. A song deleted in the app leaves the Remote Library and
  * every device on its own (`sync/trash.rs`); the ones here wait for someone's word
  * ({@link removalGroups}) or can be restored ({@link deletionsOf}).
  */
@@ -11,79 +13,25 @@ import { TRASH } from "#/lib/platform.ts";
 /** How many songs may go at once without asking (`LIMIT` in `libsync/removals.rs`). */
 export const REMOVALS_WITHOUT_ASKING = 25;
 
-/** Who took a set of songs out of the shared library, as far as one name covers them all. */
-type RemovedBy =
-	| { kind: "here" }
-	| { kind: "device"; name: string }
-	/** Several devices, or this one and others: each song says who. */
-	| { kind: "several" };
-
 type WhoRemoved = Pick<RemovedSong, "by" | "here">;
 
-export function removedBy(removed: readonly WhoRemoved[]): RemovedBy {
-	if (removed.every((song) => song.here)) {
-		return { kind: "here" };
-	}
-	const names = new Set(removed.map((song) => song.by));
-	const [name] = names;
-	return names.size === 1 && name !== undefined && removed.every((song) => !song.here)
-		? { kind: "device", name }
-		: { kind: "several" };
-}
-
-/** The heading over songs that wait: who removed them, and how many. */
-export function removalsTitle(removed: readonly WhoRemoved[]): string {
-	const count = songs(removed.length);
-	const by = removedBy(removed);
-	switch (by.kind) {
-		case "here":
-			return `You removed ${count}`;
-		case "device":
-			return `${by.name} removed ${count}`;
-		case "several":
-			return `${count} removed from the shared library`;
-	}
-}
-
-/** Who removed one song, for a line of its own. */
-export function removalBy(removal: WhoRemoved): string {
-	return removal.here ? "this device" : removal.by;
+/** Whose removals these are: this device, or the others by name. */
+export function removersPlace(removed: readonly WhoRemoved[]): Place {
+	return removed.every((song) => song.here)
+		? { kind: "here" }
+		: devicesPlace([...new Set(removed.map((song) => (song.here ? "this device" : song.by)))]);
 }
 
 /** What is said above the removals that wait for one reason. */
-const WHY_IT_WAITS: Record<WhyRemovalWaits, [one: string, many: string]> = {
-	tooMany: [
-		`It was one of more than ${REMOVALS_WITHOUT_ASKING} songs removed at once, so it waits for your OK.`,
-		`More than ${REMOVALS_WITHOUT_ASKING} songs at once wait for your OK.`,
-	],
-	editedAfter: [
-		"Someone changed it after that, so it waits for you to choose.",
-		"Someone changed them after that, so they wait for you to choose.",
-	],
-	alreadyWaiting: [
-		"That was before this device started removing songs on its own.",
-		"That was before this device started removing songs on its own.",
-	],
-	missingOnly: [
-		"Its file went missing there. Nobody is known to have deleted it.",
-		"Their files went missing there. Nobody is known to have deleted them.",
-	],
-	noCopyKept: [
-		"The Remote Library has no copy of it to keep for 30 days.",
-		"The Remote Library has no copies of them to keep for 30 days.",
-	],
-	clockWrong: [
-		"The clock of a device is wrong, so it is not clear what happened last.",
-		"The clock of a device is wrong, so it is not clear what happened last.",
-	],
-	trashRefused: [
-		`The ${TRASH} on this device did not take the file. dubpl8 tries again later.`,
-		`The ${TRASH} on this device did not take the files. dubpl8 tries again later.`,
-	],
-	remoteRefused: [
-		"The Remote Library did not move the file. dubpl8 tries again later.",
-		"The Remote Library did not move the files. dubpl8 tries again later.",
-	],
+const WHY_IT_WAITS: Record<WhyRemovalWaits, string> = {
+	tooMany: `More than ${REMOVALS_WITHOUT_ASKING} at once need your OK.`,
+	editedAfter: "Changed since.",
+	alreadyWaiting: "From before removals were automatic.",
+	missingOnly: "Missing there, not deleted in the app.",
+	noCopyKept: "The Remote Library has no copy to keep.",
+	clockWrong: "A device's clock is wrong, so the order is unclear.",
+	trashRefused: `The ${TRASH} here refused it. Tries again later.`,
+	remoteRefused: "The Remote Library refused it. Tries again later.",
 };
 
 /** In the order they are listed: what someone decided first, what went wrong last. */
@@ -99,24 +47,8 @@ export interface RemovalGroup {
 export function removalGroups(waiting: readonly FileRemoval[]): RemovalGroup[] {
 	return REASONS.map((why) => {
 		const removals = waiting.filter((removal) => removal.why === why);
-		return { why, text: WHY_IT_WAITS[why][removals.length === 1 ? 0 : 1], removals };
+		return { why, text: WHY_IT_WAITS[why], removals };
 	}).filter((group) => group.removals.length > 0);
-}
-
-/** What only this song can say about why it waits. */
-export function removalDetail(
-	removal: FileRemoval,
-	ago: (unixSeconds: number) => string,
-): string | null {
-	switch (removal.why) {
-		case "editedAfter":
-			return `changed by ${removal.editedBy}, ${ago(removal.editedAt)}`;
-		case "trashRefused":
-		case "remoteRefused":
-			return removal.said;
-		default:
-			return null;
-	}
 }
 
 const ON_THIS_DEVICE: Record<FileRemoval["onThisDevice"], string | null> = {
@@ -125,9 +57,42 @@ const ON_THIS_DEVICE: Record<FileRemoval["onThisDevice"], string | null> = {
 	nothing: "Not on this device",
 };
 
-/** What this device has of a removed song, when that is not its file. */
-export function onThisDevice(removal: FileRemoval): string | null {
-	return ON_THIS_DEVICE[removal.onThisDevice];
+const note = (field: string, text: string): Detail => ({ kind: "note", field, text });
+
+/** What only this song can say about why it waits. */
+function whyThisSong(removal: FileRemoval, ago: (unixSeconds: number) => string): Detail[] {
+	switch (removal.why) {
+		case "editedAfter":
+			return [note("Changed", `by ${removal.editedBy}, ${ago(removal.editedAt)}`)];
+		case "trashRefused":
+		case "remoteRefused":
+			return [note("Reason", removal.said)];
+		default:
+			return [];
+	}
+}
+
+/**
+ * A removed song that waits, as a row: where its file is, what this device has of it, why it waits
+ * and, where the ones listed with it were removed by several devices, who removed this one.
+ */
+export function removalRow(
+	removal: FileRemoval,
+	{ several, ago }: { several: boolean; ago: (unixSeconds: number) => string },
+): ChangeRow {
+	const here = ON_THIS_DEVICE[removal.onThisDevice];
+	const by = removal.here ? "this device" : removal.by;
+	return {
+		key: removal.audioFp,
+		op: "remove",
+		subject: { kind: "song", song: removal },
+		details: [
+			...folderDetail(folderPath(removal.path)),
+			...(several ? [note("Removed", `by ${by}, ${ago(removal.at)}`)] : []),
+			...(here === null ? [] : [note("File", here)]),
+			...whyThisSong(removal, ago),
+		],
+	};
 }
 
 /** What letting these removals through does. */
@@ -174,9 +139,31 @@ export function songTitle(song: Pick<RemovedSong, "title" | "path">): string {
 	return song.title || (song.path.split("/").pop() ?? song.path);
 }
 
-export function deletionTitle(deletion: Deletion): string {
-	const [only, ...others] = deletion.songs;
-	return only !== undefined && others.length === 0 ? songTitle(only) : songs(deletion.songs.length);
+/** Something deleted, by when: songs that went together, or a tag or playlist. */
+export type Deleted =
+	| { kind: "songs"; key: string; at: number; deletion: Deletion }
+	| { kind: "item"; key: string; at: number; item: DeletedItem };
+
+/** Songs and items in one list, the newest deletion first. */
+export function deletedNewestFirst(
+	removed: readonly RemovedSong[],
+	items: readonly DeletedItem[],
+): Deleted[] {
+	const deleted: Deleted[] = [
+		...deletionsOf(removed).map(
+			(deletion) =>
+				({
+					kind: "songs",
+					key: `songs/${deletion.id}`,
+					at: deletion.songs[0]?.at ?? 0,
+					deletion,
+				}) as const,
+		),
+		...items.map(
+			(item) => ({ kind: "item", key: `${item.kind}/${item.uid}`, at: item.at, item }) as const,
+		),
+	];
+	return deleted.sort((a, b) => b.at - a.at);
 }
 
 /** The songs of a deletion that can still come back. */
@@ -192,8 +179,30 @@ export function timeLeft(keptUntil: number, nowMs: number = Date.now()): string 
 	return days < 1 ? "less than a day left" : days === 1 ? "1 day left" : `${days} days left`;
 }
 
+export function deletedSongRow(song: RemovedSong, nowMs?: number): ChangeRow {
+	return {
+		key: song.audioFp,
+		op: "remove",
+		subject: { kind: "song", song },
+		details: [
+			note("Kept", song.keptUntil === null ? "The file is gone" : timeLeft(song.keptUntil, nowMs)),
+		],
+	};
+}
+
+export function deletedItemRow({ kind, uid, name, songs }: DeletedItem): ChangeRow {
+	return {
+		key: uid,
+		op: "remove",
+		subject: { kind: "item", itemKind: kind, name },
+		// Its rules choose a smart playlist's songs, so none were in it to count.
+		details:
+			kind === "smart_playlist" || songs === 0 ? [] : [note("Songs", songs.toLocaleString())],
+	};
+}
+
 /** Said when songs cannot come back, by title. */
 export function goneText(titles: readonly string[]): string {
 	const what = titles.length === 1 ? "The file of" : "The files of";
-	return `${what} ${titles.join(", ")} ${titles.length === 1 ? "is" : "are"} gone. The Remote Library keeps removed songs for 30 days.`;
+	return `${what} ${titles.join(", ")} ${titles.length === 1 ? "is" : "are"} gone. Removed songs are kept for 30 days.`;
 }

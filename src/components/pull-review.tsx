@@ -28,6 +28,7 @@ import {
 	type Verified,
 } from "#/lib/api.ts";
 import { foldText } from "#/lib/compare-text.ts";
+import { readFailure } from "#/lib/failures.ts";
 import { formatBytes } from "#/lib/format.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useTargetScan } from "#/lib/queries.ts";
@@ -124,7 +125,7 @@ function PullResult({ outcome: r, onDone }: { outcome: PullOutcome; onDone: () =
 			</div>
 			{r.failedTotal > 0 && (
 				<div className={cn(PAGE_SIDES, "border-hairline border-y py-4 [--diff-inset:1.25rem]")}>
-					<FailureList messages={r.failed} total={r.failedTotal} />
+					<FailureList failures={r.failed.map(readFailure)} total={r.failedTotal} />
 				</div>
 			)}
 			<FormFooter>

@@ -3,7 +3,6 @@ import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { Change } from "#/components/change.tsx";
 import { Song } from "#/components/song.tsx";
 import { ItemRow, Settle } from "#/components/sync-review-item.tsx";
-import { FieldDiffs, TagDiff } from "#/components/tag-diff.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Fold, useFold } from "#/components/ui/fold.tsx";
 import { ReviewContext, type ReviewControls, useReview } from "#/context/review-context.ts";
@@ -36,7 +35,7 @@ import {
 	relOf,
 	trackIdOf,
 } from "#/lib/sync-review-model.ts";
-import { mergeDiffs } from "#/lib/tag-change.ts";
+import { mergeDetails, tagDetails } from "#/lib/tag-change.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** One destination as the outcome review shows it. */
@@ -329,10 +328,10 @@ function LineDetail({ line }: { line: OutcomeLine }) {
 		);
 	}
 	if (a.kind === "merge") {
-		return <FieldDiffs diffs={mergeDiffs(a.merge ?? [], choiceOf(a))} />;
+		return <Change.Details details={mergeDetails(a.merge ?? [], choiceOf(a))} />;
 	}
 	if (a.kind !== "conflict" && a.tags && a.tags.length > 0) {
-		return <TagDiff changes={a.tags} />;
+		return <Change.Details details={tagDetails(a.tags)} />;
 	}
 	const text = actionText(a, line.lands);
 	return text ? <span className={DETAIL}>{text}</span> : null;

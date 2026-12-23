@@ -1,9 +1,9 @@
 import { useQueries } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
+import { Change } from "#/components/change.tsx";
 import { FormFooter, FrameHeading } from "#/components/form-frame.tsx";
 import { ErrorLine } from "#/components/page.tsx";
-import { TagChanges, TagRow } from "#/components/tag-diff.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { tagsPreview } from "#/lib/api.ts";
@@ -12,6 +12,7 @@ import { countOf } from "#/lib/format.ts";
 import { useModalKeys } from "#/lib/keys.ts";
 import { DIALOG_BACKDROP, DIALOG_FRAME, ROWS, WELL } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
+import { tagDetails, tagValueChange } from "#/lib/tag-change.ts";
 import { type FieldSummary, type FileChanges, summarize } from "#/lib/tag-preview.ts";
 import { useGrowFromAction } from "#/lib/use-grow-from-action.ts";
 import type { TagConfirmRequest } from "#/lib/use-tag-confirm.tsx";
@@ -147,13 +148,41 @@ function Body({
 	}
 	return (
 		<>
-			<section className="space-y-1">
-				{rows.map((r) => (
-					<TagRow key={r.field} field={r.field} was={r.was} to={r.to} />
+			<Change.Details className="gap-y-2">
+				{rows.map((row) => (
+					<SummaryLine key={row.field} row={row} />
 				))}
-			</section>
+			</Change.Details>
 			<PerFile files={files} />
 		</>
+	);
+}
+
+/** Old values of a field listed before the rest becomes a count. */
+const OLD_SHOWN = 3;
+
+/** One field that changes: each value it had, how many songs had it, and what they all get. */
+function SummaryLine({ row }: { row: FieldSummary }) {
+	const changes = row.was.flatMap(({ value, count }) => {
+		const change = tagValueChange(row.field, value, row.to);
+		return change === null ? [] : [{ change, count, key: value ?? "" }];
+	});
+	return (
+		<Change.Field label={row.label}>
+			<span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+				{changes.slice(0, OLD_SHOWN).map(({ change, count, key }) => (
+					<span key={key} className="min-w-0">
+						<Change.Value change={change} />
+						{changes.length > 1 && (
+							<span className="ml-1 text-muted-foreground text-xs">×{count}</span>
+						)}
+					</span>
+				))}
+				{changes.length > OLD_SHOWN && (
+					<span className="text-muted-foreground text-xs">+{changes.length - OLD_SHOWN}</span>
+				)}
+			</span>
+		</Change.Field>
 	);
 }
 
@@ -176,7 +205,7 @@ function PerFile({ files }: { files: FileChanges[] }) {
 							</span>
 						</div>
 						<div className="mt-1.5">
-							<TagChanges changes={f.changes} />
+							<Change.Details details={tagDetails(f.changes)} />
 						</div>
 					</li>
 				))}

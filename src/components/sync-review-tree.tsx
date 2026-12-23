@@ -34,7 +34,7 @@ function Ghost({ entry }: { entry: TreeEntry & { ghost: true } }) {
 			<span className="w-3.5 shrink-0" />
 			<OpMark op="move" className="font-mono" />
 			<span className="min-w-0 flex-1">
-				<Change.Path field={from.at(-1) ?? ""} was={from} now={a.rel} />
+				<Change.Path was={from} now={a.rel} />
 			</span>
 		</div>
 	);

@@ -70,6 +70,7 @@ import {
 	settledBackup,
 	viewOf,
 } from "./fake-backups.ts";
+import { buildEditHistory } from "./fake-edits.ts";
 import { buildTutorialEditHistory } from "./fake-history.ts";
 import {
 	buildAnalysis,
@@ -97,7 +98,6 @@ import {
 	buildActivity,
 	buildAuditIssues,
 	buildDuplicates,
-	buildEditHistory,
 	buildFirstUploads,
 	buildImportScan,
 	buildMissing,

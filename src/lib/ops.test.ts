@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { Tone } from "#/components/diff-view.tsx";
 import type { RunFile } from "#/lib/api.ts";
 import type { RowEffect, SongGroupKind } from "#/lib/export-rows.ts";
-import type { EditTone } from "#/lib/library-history.ts";
 import { countOps, OP_ORDER, OPS, type Op } from "#/lib/ops.ts";
 import type { ThereChoice } from "#/lib/sync-choices.ts";
 import type { Place } from "#/lib/sync-outcome.ts";
@@ -16,7 +15,6 @@ const OLD_TABLES = {
 		Tone,
 		Op
 	>,
-	editTone: { add: "add", change: "change", remove: "remove" } satisfies Record<EditTone, Op>,
 	runFile: {
 		upload: "upload",
 		replace: "replace",

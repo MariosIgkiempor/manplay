@@ -1,15 +1,8 @@
-import { EditBlocks, EditLog, EditMoment } from "#/components/library-history-list.tsx";
-import { EventsPlaceholder, Loaded } from "#/components/loaded.tsx";
-import { LoadingLine } from "#/components/page.tsx";
-import { Timeline } from "#/components/timeline.tsx";
+import { EditDays, EditLog, EditMomentView } from "#/components/library-history-list.tsx";
 import { Select } from "#/components/ui/select.tsx";
 import { deviceLabel } from "#/lib/format.ts";
-import { groupEdits, KIND_LABELS } from "#/lib/library-history.ts";
-import { PAGE_SIDES } from "#/lib/page-layout.ts";
-import { useEditHistory, useEditHistoryDevices } from "#/lib/queries.ts";
-import { groupByDay } from "#/lib/timeline.ts";
-import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
-import { cn } from "#/lib/utils.ts";
+import { editMoments, KIND_LABELS } from "#/lib/library-history.ts";
+import { useEditHistory, useEditHistoryDevices, useLibraryChanges } from "#/lib/queries.ts";
 
 const ALL = "all";
 
@@ -58,40 +51,39 @@ export function EditHistoryFilters({
 	);
 }
 
-/** Every edit `filter` picks, by day, each moment by song and tag. */
+/** Every edit `filter` picks, by day, each moment by song and item, each sync with its Undo. */
 export function EditHistory({ filter }: { filter: EditFilter }) {
 	const filtered = filter.device !== undefined || filter.kind !== undefined;
 	const history = useEditHistory({
 		...(filter.device === undefined ? {} : { device: filter.device }),
 		...(filter.kind === undefined ? {} : { kinds: [filter.kind] }),
 	});
-	const phone = usePhoneLayout();
+	const syncs = useLibraryChanges().data ?? [];
 	return (
 		<EditLog
 			history={history}
 			empty={filtered ? "No edits match" : "No edits yet"}
 			filtered={filtered}
-			reading={
-				phone ? (
-					<Loaded queries={[history]} what="the history" phonePlaceholder={<EventsPlaceholder />}>
-						{() => null}
-					</Loaded>
-				) : (
-					<LoadingLine className={cn(PAGE_SIDES, "py-3")}>Reading the history…</LoadingLine>
-				)
-			}
 		>
-			{(entries) =>
-				groupByDay(groupEdits(entries), (group) => group.at).map((day) => (
-					<Timeline.Day key={day.key} label={day.label}>
-						{day.items.map((group) => (
-							<EditMoment key={group.key} group={group} className={PAGE_SIDES}>
-								<EditBlocks entries={group.entries} />
-							</EditMoment>
-						))}
-					</Timeline.Day>
-				))
-			}
+			{(entries) => {
+				// Undo takes back a whole sync, so it is offered only where all of its edits show.
+				const cutOff = history.hasNextPage ? entries.at(-1)?.batch : null;
+				return (
+					<EditDays moments={editMoments(entries)}>
+						{(moment) => (
+							<EditMomentView
+								key={moment.key}
+								moment={moment}
+								sync={
+									filtered || moment.batch === null || moment.batch === cutOff
+										? undefined
+										: syncs.find((sync) => sync.id === moment.batch)
+								}
+							/>
+						)}
+					</EditDays>
+				);
+			}}
 		</EditLog>
 	);
 }

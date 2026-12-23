@@ -25,6 +25,20 @@ export type RowItemKind =
 	| "files"
 	| "other";
 
+/** A row's item kinds that are made and deleted by name. */
+export type NamedItemKind = Extract<
+	RowItemKind,
+	"tag" | "playlist" | "smart_playlist" | "smart_folder"
+>;
+
+/** What an item just made is called, in its row. */
+export const NEW_ITEM: Record<NamedItemKind, string> = {
+	tag: "New tag",
+	playlist: "New playlist",
+	smart_playlist: "New smart playlist",
+	smart_folder: "New folder",
+};
+
 /** How many songs, or other things a row holds, one op was done to; the songs where they are known. */
 export interface HeldCount extends OpCount {
 	songs: readonly SongLike[];
@@ -43,7 +57,10 @@ export type Detail =
 	/** The subject itself made, deleted, brought back or merged (`into`, null when it has no name). */
 	| { kind: "item"; op: Op; words: string; into?: TagPath }
 	/** A change whose values are not known or not worth reading. */
-	| { kind: "note"; field: string; text: string };
+	| { kind: "note"; field: string; text: string }
+	/** Where a file is, and one that went somewhere else: no field is named, the path says it. */
+	| { kind: "folder"; path: FolderPath }
+	| { kind: "moved"; change: Extract<ValueChange, { type: "folder" | "fileName" }> };
 
 /** What a row is about. */
 export type Subject =
@@ -51,6 +68,7 @@ export type Subject =
 	/** `name` is null for something deleted that has no name any more. */
 	| { kind: "item"; itemKind: RowItemKind; name: string | null }
 	| { kind: "file"; path: FolderPath }
+	| { kind: "album"; title: string; artist: string }
 	/** Several subjects of one kind that changed in exactly the same way. */
 	| { kind: "alike"; rows: readonly ChangeRow[] };
 
@@ -59,6 +77,8 @@ export interface ChangeRow {
 	op: Op;
 	subject: Subject;
 	details: readonly Detail[];
+	/** How big its file is, in bytes. */
+	size?: number;
 }
 
 /** Where a change was made, or where files are. */
@@ -66,7 +86,8 @@ export type Place =
 	| { kind: "devices"; devices: readonly [DeviceName, ...DeviceName[]] }
 	/** This device, where its name says nothing more. */
 	| { kind: "here" }
-	| { kind: "server" | "drive" | "folder" | "app"; name: string };
+	/** `full` says where it is, for a name that does not. */
+	| { kind: "server" | "drive" | "folder" | "app"; name: string; full?: string };
 
 /** Which way things went between two places. */
 export type Direction = "out" | "in" | "both";
@@ -95,6 +116,10 @@ function detailCounts(detail: Detail): readonly OpCount[] {
 			return [{ op: detail.op, n: 1 }];
 		case "note":
 			return [{ op: "change", n: 1 }];
+		case "moved":
+			return [{ op: "move", n: 1 }];
+		case "folder":
+			return [];
 	}
 }
 

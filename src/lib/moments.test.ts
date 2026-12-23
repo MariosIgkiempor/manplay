@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EditHistoryEntry } from "#/lib/api.ts";
-import { editMoments, editRows, SITTING_GAP_SECONDS } from "#/lib/edit-moments.ts";
+import { editMoments, editRows, SITTING_GAP_SECONDS } from "#/lib/library-history.ts";
 import type { ChangeRow, Detail } from "#/lib/moments.ts";
 import { countChanges, gatherAlike } from "#/lib/moments.ts";
 

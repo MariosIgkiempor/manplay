@@ -31,7 +31,6 @@ const GEAR_SOURCES: ReadonlySet<string> = new Set([
 	"lib/use-export-emoji.ts",
 	// The player's own history, card and tutorial name the drive or rekordbox beside the word.
 	"lib/detail-views.ts",
-	"lib/history.ts",
 	"lib/library-changes.ts",
 	"lib/library-history.ts",
 	"lib/tutorial-phone-script.ts",

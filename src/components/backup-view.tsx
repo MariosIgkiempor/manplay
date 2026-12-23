@@ -15,6 +15,7 @@ import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { useJobs } from "#/context/jobs-context.ts";
 import type { BackupRun, BackupStatus, BackupView, SyncTarget } from "#/lib/api.ts";
 import { backupDays, backupStanding, runParts } from "#/lib/backup-status.ts";
+import { readFailure } from "#/lib/failures.ts";
 import { countOf, formatBytes, shortAgo, timeAgo } from "#/lib/format.ts";
 import { backupJobId } from "#/lib/jobs.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
@@ -377,7 +378,10 @@ export function BackupPanel({
 							<div
 								className={cn(PAGE_SIDES, "border-hairline border-b py-4 [--diff-inset:1.25rem]")}
 							>
-								<FailureList messages={view.lastRun.errors} total={view.lastRun.failed} />
+								<FailureList
+									failures={view.lastRun.errors.map(readFailure)}
+									total={view.lastRun.failed}
+								/>
 							</div>
 						)}
 						{backupNow.isError && (

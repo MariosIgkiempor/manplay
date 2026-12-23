@@ -126,10 +126,10 @@ function RekordboxHistory() {
 	return (
 		<Loaded queries={[history]} what="the rekordbox history">
 			{(runs) => (
-				<HistoryList entries={activityEntries(runs, "rekordbox")} empty="Not exported yet">
-					<HistoryList.Figures />
-					<HistoryList.Title />
-				</HistoryList>
+				<HistoryList
+					entries={activityEntries(runs, "rekordbox", { kind: "app", name: "rekordbox" })}
+					empty="Not exported yet"
+				/>
 			)}
 		</Loaded>
 	);

@@ -5,7 +5,6 @@ import type {
 	DeletedItem,
 	DeleteHold,
 	DuplicateGroup,
-	EditHistoryEntry,
 	ExportSelection,
 	FileRemoval,
 	FsEntry,
@@ -284,9 +283,19 @@ export function buildSyncHistory(): SyncRun[] {
 		...counts,
 	});
 	return [
-		run(4, 1, { uploaded: 12, skipped: 96 }),
+		run(UNREACHED_RUN, 0.02, {
+			failed: 1,
+			firstError: "studio-nas is out of reach",
+			errors: ["studio-nas is out of reach"],
+		}),
+		run(4, 1, { uploaded: 13, deleted: 1, skipped: 96 }),
+		...Array.from({ length: IDLE_RUNS.count }, (_, i) =>
+			run(IDLE_RUNS.first + i, 1.05 + i * 0.01, { skipped: 109 }),
+		),
+		run(5, 3, { skipped: 107 }),
+		run(6, 4, { uploaded: 2, deleted: 1, skipped: 106 }),
 		run(3, 6, {
-			uploaded: 3,
+			uploaded: 2,
 			skipped: 101,
 			failed: 2,
 			firstError: "studio-nas did not answer in time",
@@ -925,203 +934,62 @@ export const PICKER_FOLDERS: Readonly<Record<string, FsEntry[]>> = {
 	[USB_MOUNT]: [pickerFolder("Contents"), pickerFolder("PIONEER")],
 };
 
-export const HERE_DEVICE = { id: "dev-macbook", name: "MacBook", here: true };
-const STUDIO_DEVICE = { id: "dev-studio", name: "studio-mac", here: false };
+const runFile = (kind: RunFile["kind"], path: string, file: Partial<RunFile> = {}) => ({
+	kind,
+	path,
+	from: null,
+	size: null,
+	error: null,
+	...file,
+});
 
-/**
- * A few weeks of edits to the shared library, newest first: this device's tag edits, BPM fixes
- * and playlist work, and a sync from the studio machine (the first of `LIBRARY_CHANGES`).
- */
-export function buildEditHistory(tracks: readonly Track[]): EditHistoryEntry[] {
-	const out: EditHistoryEntry[] = [];
-	const song = (track: Track) => ({
-		audioFp: `fp-${track.id}`,
-		trackId: track.id,
-		title: track.title,
-		artist: track.artist,
-	});
-	const push = (
-		entry: Omit<EditHistoryEntry, "n" | "setting"> & Partial<Pick<EditHistoryEntry, "setting">>,
-	) => out.push({ setting: null, ...entry, n: 0 });
-	const studioBatch = LIBRARY_CHANGES[0]?.id ?? (NOW - 140) * 1000;
-	push({
-		at: NOW - 2 * DAY,
-		device: STUDIO_DEVICE,
-		kind: "library_setting",
-		item: "key_format",
-		itemName: null,
-		song: null,
-		field: "value",
-		value: "camelot",
-		previous: "musical",
-		batch: LIBRARY_CHANGES[1]?.id ?? (NOW - 2 * DAY) * 1000,
-		setting: { label: "Key notation", from: "Musical", to: "Camelot", tone: "change" },
-	});
-	for (const track of tracks.slice(0, 6)) {
-		push({
-			at: NOW - 140,
-			device: STUDIO_DEVICE,
-			kind: "playlist_track",
-			item: `pl-friday/fp-${track.id}`,
-			itemName: "Friday warmup",
-			song: song(track),
-			field: "present",
-			value: true,
-			previous: null,
-			batch: studioBatch,
-		});
-	}
-	push({
-		at: NOW - 140,
-		device: STUDIO_DEVICE,
-		kind: "playlist",
-		item: "pl-friday",
-		itemName: "Friday warmup",
-		song: null,
-		field: "name",
-		value: "Friday warmup",
-		previous: null,
-		batch: studioBatch,
-	});
-	const [first, second, third] = tracks;
-	if (first) {
-		push({
-			at: NOW - 3600,
-			device: HERE_DEVICE,
-			kind: "song_tags",
-			item: `fp-${first.id}`,
-			itemName: null,
-			song: song(first),
-			field: "genre",
-			value: "Deep House",
-			previous: "House",
-			batch: null,
-		});
-		push({
-			at: NOW - 3601,
-			device: HERE_DEVICE,
-			kind: "song_tags",
-			item: `fp-${first.id}`,
-			itemName: null,
-			song: song(first),
-			field: "title",
-			value: first.title,
-			previous: `${first.title} (Original Mix)`,
-			batch: null,
-		});
-	}
-	if (second) {
-		push({
-			at: NOW - 2 * DAY,
-			device: HERE_DEVICE,
-			kind: "analysis",
-			item: `fp-${second.id}`,
-			itemName: null,
-			song: song(second),
-			field: "bpm",
-			value: 124,
-			previous: 62,
-			batch: null,
-		});
-		push({
-			at: NOW - 2 * DAY,
-			device: HERE_DEVICE,
-			kind: "analysis",
-			item: `fp-${second.id}`,
-			itemName: null,
-			song: song(second),
-			field: "bpm_hand",
-			value: true,
-			previous: false,
-			batch: null,
-		});
-	}
-	if (third) {
-		push({
-			at: NOW - 5 * DAY,
-			device: HERE_DEVICE,
-			kind: "track_tag",
-			item: `tag-peak/fp-${third.id}`,
-			itemName: "Peak",
-			song: song(third),
-			field: "present",
-			value: false,
-			previous: true,
-			batch: null,
-		});
-		push({
-			at: NOW - 5 * DAY - 1,
-			device: HERE_DEVICE,
-			kind: "file",
-			item: `fp-${third.id}`,
-			itemName: null,
-			song: song(third),
-			field: "path",
-			value: `Artists/${third.artist}/${third.title}.mp3`,
-			previous: `Downloads/${third.title}.mp3`,
-			batch: null,
-		});
-	}
-	push({
-		at: NOW - 9 * DAY,
-		device: HERE_DEVICE,
-		kind: "tag",
-		item: "tag-peak",
-		itemName: "Peak",
-		song: null,
-		field: "name",
-		value: "Peak",
-		previous: "Peak time",
-		batch: null,
-	});
-	out.sort((a, b) => b.at - a.at);
-	return out.map((entry, index) => ({ ...entry, n: out.length - index }));
-}
+const NO_ANSWER = "studio-nas did not answer in time";
+
+/** What each fake sync did to each file, for the runs `buildSyncHistory` says did something. */
+const RUN_FILES: Readonly<Record<number, readonly Omit<RunFile, "n">[]>> = {
+	3: [
+		runFile("upload", "Mira Solène/Glasshouse/01 Glasshouse.flac", { size: 41_200_000 }),
+		runFile("upload", "Kaito Brandt/Signal Loss/03 Hollow Static.mp3", { error: NO_ANSWER }),
+		runFile("upload", "Kaito Brandt/Signal Loss/04 Open Rooms.mp3", { error: NO_ANSWER }),
+		runFile("move", "Halden/Fjordlight/02 Coast.mp3", {
+			from: "Unsorted/02 Coast.mp3",
+			size: 9_800_000,
+		}),
+	],
+	5: [
+		runFile("update", "Mira Solène/Glasshouse/06 Neon Hours.mp3", { size: 15_200_000 }),
+		runFile("update", "Odessa Vale/Paper Lanterns/08 Quiet Harbour.mp3", { size: 12_400_000 }),
+	],
+	6: [
+		runFile("merge", "Kaito Brandt/Signal Loss/01 Low Tide.mp3", { size: 11_900_000 }),
+		runFile("move", "Halden/Fjordlight/03 Fjordlight.mp3", {
+			from: "Halden/Fjordlight/3 fjordlight.mp3",
+			size: 8_100_000,
+		}),
+		runFile("conflict", "Halden/Fjordlight/05 Undertow.mp3"),
+		runFile("sidecar", "Halden/Fjordlight/._05 Undertow.mp3", { size: 4096 }),
+	],
+};
+
+/** The fake syncs that found nothing to do. */
+const IDLE_RUNS = { first: 20, count: 8 };
+/** A sync that never reached the machine: it failed at no file. */
+const UNREACHED_RUN = 7;
 
 /** What the fake sync runs did, file by file: run 3 had two failures, the rest went through. */
 export function buildRunFiles(runId: number): RunFile[] {
-	if (runId === 3) {
-		return [
-			{
-				n: 0,
-				kind: "upload",
-				path: "Mira Solène/Glasshouse/01 Glasshouse.flac",
-				from: null,
-				size: 41_200_000,
-				error: null,
-			},
-			{
-				n: 1,
-				kind: "upload",
-				path: "Kaito Brandt/Signal Loss/03 Hollow Static.mp3",
-				from: null,
-				size: null,
-				error: "studio-nas did not answer in time",
-			},
-			{
-				n: 2,
-				kind: "upload",
-				path: "Kaito Brandt/Signal Loss/04 Open Rooms.mp3",
-				from: null,
-				size: null,
-				error: "studio-nas did not answer in time",
-			},
-			{
-				n: 3,
-				kind: "move",
-				path: "Halden/Fjordlight/02 Coast.mp3",
-				from: "Unsorted/02 Coast.mp3",
-				size: 9_800_000,
-				error: null,
-			},
-		];
+	const idle = runId >= IDLE_RUNS.first && runId < IDLE_RUNS.first + IDLE_RUNS.count;
+	if (idle || runId === UNREACHED_RUN) {
+		return [];
 	}
-	return Array.from({ length: 14 }, (_, n) => ({
-		n,
-		kind: n === 13 ? ("delete" as const) : ("upload" as const),
-		path: `Artist ${n % 4}/Album ${n % 3}/${String(n + 1).padStart(2, "0")} Track.mp3`,
-		from: null,
-		size: 8_000_000 + n * 120_000,
-		error: null,
-	}));
+	const files =
+		RUN_FILES[runId] ??
+		Array.from({ length: 14 }, (_, n) =>
+			runFile(
+				n === 13 ? "delete" : "upload",
+				`Artist ${n % 4}/Album ${n % 3}/${String(n + 1).padStart(2, "0")} Track.mp3`,
+				{ size: 8_000_000 + n * 120_000 },
+			),
+		);
+	return files.map((file, n) => ({ n, ...file }));
 }

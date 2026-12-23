@@ -31,6 +31,7 @@ import {
 	startRestore,
 	targetShortName,
 } from "#/lib/api.ts";
+import { readFailure } from "#/lib/failures.ts";
 import { dayLabel, formatBytes } from "#/lib/format.ts";
 import { baseName } from "#/lib/fs-path.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
@@ -146,7 +147,10 @@ export function RestoreProgress({ view }: { view: RestoreView }) {
 			</Group>
 			{state.kind === "waitingForRestart" && state.counts.failed > 0 && (
 				<div className={cn(PAGE_SIDES, "border-hairline border-b py-4 [--diff-inset:1.25rem]")}>
-					<FailureList messages={state.counts.errors} total={state.counts.failed} />
+					<FailureList
+						failures={state.counts.errors.map(readFailure)}
+						total={state.counts.failed}
+					/>
 				</div>
 			)}
 		</>

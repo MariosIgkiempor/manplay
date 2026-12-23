@@ -15,7 +15,8 @@ export type FolderPath = readonly string[];
  * everywhere. An empty side says a value was put in where there was none, or taken out.
  */
 export type ValueChange =
-	| { type: "text" | "figure" | "key" | "fileName"; was: string | null; now: string | null }
+	| { type: "text" | "figure" | "key"; was: string | null; now: string | null }
+	| { type: "fileName"; was: string | null; now: string | null }
 	/** The names a list tag holds: artists, genres. */
 	| { type: "names"; was: readonly string[]; now: readonly string[] }
 	/** Library tags a song or a rule lost (`was`) and got (`now`). */
@@ -107,7 +108,8 @@ export function markedDifference(was: string, now: string): TextDiff | null {
 
 /** What became of one cue. */
 export type CuePart =
-	| { kind: "added" | "removed"; cue: Cue }
+	| { kind: "added"; cue: Cue }
+	| { kind: "removed"; cue: Cue }
 	| { kind: "changed"; was: Cue; now: Cue };
 
 /** Memory cues closer than this are the same cue (`addMemory`). */

@@ -30,9 +30,7 @@ function RunHistory({ target }: { target: SyncTarget }) {
 					<HistoryList
 						entries={syncEntries(runs.filter((r) => r.targetId === target.id))}
 						empty="Nothing backed up yet"
-					>
-						<HistoryList.Figures />
-					</HistoryList>
+					/>
 				)}
 			</Loaded>
 		</Group>

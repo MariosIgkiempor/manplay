@@ -381,9 +381,27 @@ export function useEditHistoryDevices() {
 	return useQuery({ queryKey: [...EDIT_HISTORY_KEY, "devices"], queryFn: editHistoryDevices });
 }
 
-/** The files sync run `runId` touched. */
-export function useSyncRunFiles(runId: number) {
-	return useQuery({ queryKey: ["sync-run-files", runId], queryFn: () => syncRunFiles(runId) });
+/** How many runs' files are read at the same time: a history lists many runs at once. */
+const RUN_READS_AT_ONCE = 4;
+
+/** The files each of `runs` touched, in their order, read a few runs at a time from the first on. */
+export function useSyncRunsFiles(runs: readonly { id: number; finishedAt: number }[]) {
+	const queryClient = useQueryClient();
+	let waiting = 0;
+	return useQueries({
+		queries: runs.map(({ id, finishedAt }) => {
+			// A run that goes on adds to its files, and ends later than it did.
+			const queryKey = ["sync-run-files", id, finishedAt];
+			const status = queryClient.getQueryState(queryKey)?.status ?? "pending";
+			waiting += status === "pending" ? 1 : 0;
+			return {
+				queryKey,
+				queryFn: () => syncRunFiles(id),
+				enabled: status !== "pending" || waiting <= RUN_READS_AT_ONCE,
+				staleTime: Number.POSITIVE_INFINITY,
+			};
+		}),
+	});
 }
 
 export function useSyncHistory() {
