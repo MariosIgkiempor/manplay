@@ -1,12 +1,5 @@
 import { GripVertical, Trash2, X } from "lucide-react";
-import {
-	type PointerEvent,
-	type ReactNode,
-	useCallback,
-	useEffect,
-	useLayoutEffect,
-	useRef,
-} from "react";
+import { type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { AddToPlaylistMenu } from "#/components/add-to-playlist-menu.tsx";
 import { SwipeActions } from "#/components/phone/swipe-actions.tsx";
 import { Song } from "#/components/song.tsx";
@@ -27,7 +20,9 @@ import {
 import { feel } from "#/lib/haptics.ts";
 import { useKeyScope } from "#/lib/keys.ts";
 import { songs } from "#/lib/library-changes.ts";
-import { useListMotion } from "#/lib/list-motion.ts";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
+import { occurrenceKeys } from "#/lib/occurrence-keys.ts";
 import { ROW_HOVER } from "#/lib/page-layout.ts";
 import { previewOrder } from "#/lib/sidebar-order.ts";
 import { typeScale } from "#/lib/type-scale.ts";
@@ -54,12 +49,12 @@ interface Row {
 
 /** Waiting songs as rows, the first of them at `from` in the queue. */
 function waitingRows(tracks: readonly Track[], from: number): Row[] {
-	const seen = new Map<number, number>();
-	return tracks.map((track, offset) => {
-		const times = seen.get(track.id) ?? 0;
-		seen.set(track.id, times + 1);
-		return { key: `${track.id}#${times}`, at: from + offset, track };
-	});
+	const keys = occurrenceKeys(tracks.map((track) => track.id));
+	return tracks.map((track, offset) => ({
+		key: keys[offset] ?? String(from + offset),
+		at: from + offset,
+		track,
+	}));
 }
 
 /** The waiting song being dragged, if one of this list is. */
@@ -183,18 +178,6 @@ export function UpNext({
 			return "origin";
 		},
 	});
-	const holdList = useCallback(
-		(list: HTMLOListElement | null) => {
-			zoneRef(list);
-			const stopMoving = touch ? moveRows(list) : undefined;
-			return () => {
-				stopMoving?.();
-				zoneRef(null);
-			};
-		},
-		[zoneRef, moveRows, touch],
-	);
-
 	/** Moves a waiting song one place, staying among the waiting songs. */
 	const nudge = (row: Row, step: -1 | 1) => {
 		const to = row.at + step;
@@ -235,30 +218,33 @@ export function UpNext({
 						</Button>
 					)}
 				</div>
-				{waiting === 0 ? (
-					<p className="px-2 py-3 text-muted-foreground text-sm">
-						{p.repeat === "all" && p.queue.length > 0
-							? "The queue starts over after this song"
-							: "Nothing is waiting"}
-					</p>
-				) : (
-					<ol
-						ref={holdList}
-						className={
-							touch
-								? "divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-well"
-								: "space-y-px"
-						}
-					>
-						{shown.map((row, seat) => (
-							<Waiting key={row.key} row={row} carried={carried === row.key}>
-								<PlayNow row={row} seat={seat} onNudge={(step) => nudge(row, step)} />
-							</Waiting>
-						))}
-					</ol>
-				)}
-				<Fold.More fold={fold} className="ml-0" />
-				<QueueNotes waiting={waiting} />
+				<div ref={moveRows}>
+					{waiting === 0 ? (
+						<p className="px-2 py-3 text-muted-foreground text-sm">
+							{p.repeat === "all" && p.queue.length > 0
+								? "The queue starts over after this song"
+								: "Nothing is waiting"}
+						</p>
+					) : (
+						<ol
+							ref={zoneRef}
+							{...(touch ? LIST_EDGE : LIST_GROUP)}
+							className={
+								touch
+									? "divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-well"
+									: "space-y-px"
+							}
+						>
+							{shown.map((row, seat) => (
+								<Waiting key={row.key} row={row} carried={carried === row.key}>
+									<PlayNow row={row} seat={seat} onNudge={(step) => nudge(row, step)} />
+								</Waiting>
+							))}
+						</ol>
+					)}
+					<Fold.More fold={fold} className="ml-0" />
+					<QueueNotes waiting={waiting} />
+				</div>
 			</section>
 		</div>
 	);

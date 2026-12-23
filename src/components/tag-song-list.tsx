@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { TagX } from "lucide-react";
+import type { ReactNode } from "react";
 import { LibrarySongs } from "#/components/library-songs.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { SongList } from "#/components/song-list.tsx";
@@ -16,11 +17,14 @@ export function TagSongList({
 	name,
 	reach,
 	songs,
+	empty,
 }: {
 	name: string;
 	/** Whether the list shows the songs of the subtags too. */
 	reach: TagReach;
 	songs: readonly Track[];
+	/** Shown when no song has the tag. */
+	empty?: ReactNode;
 }) {
 	const queryClient = useQueryClient();
 	const { record } = useUndo();
@@ -44,7 +48,7 @@ export function TagSongList({
 			{untag.isError && !phone && (
 				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(untag.error)}</ErrorLine>
 			)}
-			<LibrarySongs songs={songs}>
+			<LibrarySongs songs={songs} empty={empty}>
 				<SongList.Remove from="tag" icon={<TagX />} onRemove={(some) => untag.mutate(some)} />
 				<SongList.Rows />
 			</LibrarySongs>

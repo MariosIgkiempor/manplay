@@ -44,7 +44,7 @@ export function TagSubmenu({ tracks }: { tracks: readonly Track[] }) {
 			label="Tag"
 			icon={TagIcon}
 			className="w-64"
-			onClose={() => {
+			onClosed={() => {
 				setQuery("");
 				setToggled(new Map());
 			}}

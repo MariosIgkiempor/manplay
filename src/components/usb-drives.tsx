@@ -16,7 +16,7 @@ import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { HeaderMenu } from "#/components/header-menu.tsx";
 import { ListPlaceholder, Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { PageErrors } from "#/components/mutation-errors.tsx";
-import { EmptyState, ErrorLine, ErrorState, Page } from "#/components/page.tsx";
+import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { PlaceGone, PlacePage } from "#/components/place-page.tsx";
 import { PlaceFill, PlaceRow } from "#/components/place-row.tsx";
 import { type BarPart, Readout, ReadoutFigure, SplitBar } from "#/components/readout.tsx";
@@ -294,7 +294,7 @@ function DriveDetail({ drive }: { drive: UsbDrive }) {
 	const [query, setQuery] = useState("");
 	const { picked, reveal, eject } = useDriveActions(drive);
 	const phone = usePhoneLayout();
-	const browsing = !phone && tab === "contents" && library.data !== undefined && drive.hasLibrary;
+	const browsing = !phone && tab === "contents" && !library.isError && drive.hasLibrary;
 	const exporting = !phone && tab === "export";
 	return (
 		<PlacePage
@@ -420,25 +420,19 @@ function DriveContents({
 				)}
 			</Loaded>
 		);
-	} else if (library.isError) {
-		body = (
-			<ErrorState
-				what="the drive's library"
-				error={String(library.error)}
-				onRetry={() => void library.refetch()}
-			/>
-		);
-	} else if (!library.data) {
-		body = <EmptyState kind="loading" title="Reading library…" />;
 	} else {
 		body = (
-			<UsbBrowser
-				mount={drive.mount}
-				library={library.data}
-				editable={editable}
-				query={query}
-				filter={filter}
-			/>
+			<Loaded queries={[library]} what="the drive's library">
+				{(shown) => (
+					<UsbBrowser
+						mount={drive.mount}
+						library={shown}
+						editable={editable}
+						query={query}
+						filter={filter}
+					/>
+				)}
+			</Loaded>
 		);
 	}
 	return (

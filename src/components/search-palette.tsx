@@ -139,39 +139,55 @@ const FILTER_BUTTON =
 	"flex h-full items-center gap-1.5 rounded-md px-2.5 text-muted-foreground text-sm outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 data-[popup-open]:bg-muted data-[popup-open]:text-foreground [&_svg]:size-3.5";
 
 /**
- * Whether the Filter card is open. Opened on no rules, it has one to fill in; closed, the rules
- * left empty go.
+ * Whether the Filter card is open. Opened on no rules, it has one to fill in; the rules left empty
+ * go once it has closed (`closed`), so it leaves at the size it had.
  */
 function useFilterOpen(search: SearchRules, onSearch: (next: SearchRules) => void) {
 	const [open, setOpen] = useState(false);
+	// Read as each happens, not as last drawn: it can be pressed again as it goes.
+	const wanted = useRef(false);
+	const latest = useRef(search);
+	latest.current = search;
+	const setRows = (rows: SearchRules["rows"]) => {
+		latest.current = { ...latest.current, rows };
+		onSearch(latest.current);
+	};
 	const toggle = (next: boolean) => {
+		wanted.current = next;
 		setOpen(next);
-		const rows = next
-			? search.rows.length === 0
-				? [{ ...NEW_ROW }]
-				: search.rows
-			: search.rows.filter(searchRowAsks);
-		if (rows.length !== search.rows.length) {
-			onSearch({ ...search, rows });
+		if (next && latest.current.rows.length === 0) {
+			setRows([{ ...NEW_ROW }]);
 		}
 	};
-	return [open, toggle] as const;
+	const closed = () => {
+		const asked = latest.current.rows.filter(searchRowAsks);
+		if (!wanted.current && asked.length !== latest.current.rows.length) {
+			setRows(asked);
+		}
+	};
+	return { open, toggle, closed };
 }
 
 /** "Filter": the rules of the search, in a card grown out of the button. */
 function FilterButton({
 	open,
 	onOpen,
+	onClosed,
 	lit,
 	children,
 }: {
 	open: boolean;
 	onOpen: (open: boolean) => void;
+	onClosed: () => void;
 	lit: boolean;
 	children: ReactNode;
 }) {
 	return (
-		<Popover open={open} onOpenChange={onOpen}>
+		<Popover
+			open={open}
+			onOpenChange={onOpen}
+			onOpenChangeComplete={(opened) => !opened && onClosed()}
+		>
 			<PopoverTrigger
 				render={<button type="button" className={cn(FILTER_BUTTON, lit && "text-primary")} />}
 			>
@@ -179,7 +195,7 @@ function FilterButton({
 				Filter
 			</PopoverTrigger>
 			<GrowPopup align="end" initialFocus="[data-blank-value] input" className="w-[38rem] p-3">
-				{open && children}
+				{children}
 			</GrowPopup>
 		</Popover>
 	);
@@ -237,7 +253,7 @@ export function SearchPalette({
 	const [active, setActive] = useState(0);
 	const phone = usePhoneLayout();
 	const moveChips = useListMotion();
-	const [filterOpen, toggleFilter] = useFilterOpen(search, onSearch);
+	const filter = useFilterOpen(search, onSearch);
 
 	const groups = useMemo(
 		() =>
@@ -341,9 +357,14 @@ export function SearchPalette({
 			trailing={
 				<div className="flex h-full shrink-0 items-stretch max-sm:gap-2">
 					{phone ? (
-						<PhoneFilterButton lit={lit} onOpen={() => toggleFilter(true)} />
+						<PhoneFilterButton lit={lit} onOpen={() => filter.toggle(true)} />
 					) : (
-						<FilterButton open={filterOpen} onOpen={toggleFilter} lit={lit}>
+						<FilterButton
+							open={filter.open}
+							onOpen={filter.toggle}
+							onClosed={filter.closed}
+							lit={lit}
+						>
 							{card}
 						</FilterButton>
 					)}
@@ -407,7 +428,7 @@ export function SearchPalette({
 						</button>
 					)}
 					{/* An open field trades the phone bar's tools for Cancel; Filter stays, in the field. */}
-					{phone && shown && <PhoneFilterButton lit={lit} onOpen={() => toggleFilter(true)} />}
+					{phone && shown && <PhoneFilterButton lit={lit} onOpen={() => filter.toggle(true)} />}
 					{open && groups.length > 0 && (
 						<SuggestionList
 							id={listId}
@@ -428,7 +449,12 @@ export function SearchPalette({
 	return (
 		<>
 			{shell}
-			<FormSheet open={filterOpen} title="Filter" onClose={() => toggleFilter(false)}>
+			<FormSheet
+				open={filter.open}
+				title="Filter"
+				onClose={() => filter.toggle(false)}
+				onClosed={filter.closed}
+			>
 				{card}
 			</FormSheet>
 		</>
@@ -462,7 +488,7 @@ function SuggestionList({
 			ref={moveSuggestions}
 			id={id}
 			role="listbox"
-			className="card-surface absolute top-full right-0 z-30 mt-1 max-h-80 w-80 min-w-full origin-top animate-in overflow-y-auto p-1 fade-in-0 zoom-in-[0.98] duration-150 motion-reduce:animate-none text-sm"
+			className="card-surface absolute top-full right-0 z-30 mt-1 max-h-80 w-80 min-w-full origin-top motion-pop animate-in overflow-y-auto p-1 fade-in-0 zoom-in-[0.92] motion-reduce:animate-none text-sm"
 		>
 			{groups.map((g) => (
 				<div key={g.title} {...LIST_GROUP}>

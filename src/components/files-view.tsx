@@ -338,7 +338,7 @@ export function FilesView({
 					/>
 					<NoticeBar notice={transfer.notice} onDismiss={transfer.dismiss} />
 					<div className="flex min-h-0 flex-1 flex-col">{pane(0)}</div>
-					{split && <FilesSplitCard>{pane(1)}</FilesSplitCard>}
+					<FilesSplitCard>{split ? pane(1) : null}</FilesSplitCard>
 					{copying && (
 						<TagCopyDialog target={copying} onCopy={setTagClip} onClose={() => setCopying(null)} />
 					)}

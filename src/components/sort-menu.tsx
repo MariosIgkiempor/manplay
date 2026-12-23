@@ -42,7 +42,7 @@ const item =
 	"flex cursor-default items-center gap-2.5 rounded-md px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-muted [&_svg]:size-4 [&_svg]:shrink-0";
 
 const TRIGGER =
-	"flex h-7 items-center gap-1.5 rounded-md px-2 text-muted-foreground text-xs outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 data-[open]:bg-muted data-[open]:text-foreground [&_svg]:size-3.5";
+	"flex h-7 items-center gap-1.5 rounded-md px-2 text-muted-foreground text-xs outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-50 data-[open]:bg-muted data-[open]:text-foreground [&_svg]:size-3.5";
 
 /** What a list is sorted by, as a button that opens the choices and the direction. */
 export function SortMenu<K extends string>({
@@ -50,6 +50,7 @@ export function SortMenu<K extends string>({
 	value,
 	onChange,
 	segment = false,
+	disabled = false,
 	className,
 }: {
 	options: readonly SortOption<K>[];
@@ -57,6 +58,7 @@ export function SortMenu<K extends string>({
 	onChange: (sort: ListSort<K>) => void;
 	/** Shown as one segment of a page header's button group, sized and outlined like its buttons. */
 	segment?: boolean;
+	disabled?: boolean;
 	className?: string | undefined;
 }) {
 	const phone = usePhoneLayout();
@@ -72,6 +74,7 @@ export function SortMenu<K extends string>({
 			<button
 				type="button"
 				aria-haspopup="menu"
+				disabled={disabled}
 				{...(segment ? { "data-slot": "button", "data-variant": "outline" } : {})}
 				className={cn(TRIGGER, className)}
 				onClick={() =>
@@ -105,6 +108,7 @@ export function SortMenu<K extends string>({
 	return (
 		<MenuRoot>
 			<MenuTrigger
+				disabled={disabled}
 				// In a ButtonGroup it is drawn as one of the group's buttons. UI SDK names its trigger's
 				// slot itself, so the group's slot goes on the element it renders.
 				{...(segment

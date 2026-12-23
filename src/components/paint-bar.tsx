@@ -6,8 +6,10 @@ import { TagName } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { type UndoEntry, useUndo } from "#/context/undo-context.ts";
 import type { Track } from "#/lib/api.ts";
+import { useExitGhost } from "#/lib/exit-ghost.ts";
 import { useKeyScope } from "#/lib/keys.ts";
 import {
+	type Brush,
 	endStroke,
 	getBrush,
 	hasBrushTag,
@@ -116,11 +118,16 @@ export function PaintBar() {
 					},
 				},
 	);
-	if (brush === null) {
-		return null;
-	}
+	return brush && <Painting brush={brush} />;
+}
+
+function Painting({ brush }: { brush: Brush }) {
+	const leave = useExitGhost();
 	return (
-		<output className="motion-pop fixed bottom-32 left-1/2 z-40 flex -translate-x-1/2 animate-in items-center gap-3 rounded-full border bg-popover py-1.5 pr-1.5 pl-4 text-sm shadow-md fade-in-0 zoom-in-95 motion-reduce:animate-none">
+		<output
+			ref={leave}
+			className="motion-pop fixed bottom-32 left-1/2 z-40 flex -translate-x-1/2 animate-in items-center gap-3 rounded-full border bg-popover py-1.5 pr-1.5 pl-4 text-sm shadow-md fade-in-0 zoom-in-95 motion-reduce:animate-none"
+		>
 			<Paintbrush className="size-4 text-primary" />
 			<span>
 				Painting with <TagName name={brush.name} section="tagging" className="font-medium" />

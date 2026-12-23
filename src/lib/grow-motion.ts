@@ -1,10 +1,12 @@
-import { drawnAs, type ScreenBox } from "#/lib/grow-card.ts";
+import { drawnAs, drawnThrough, type ScreenBox, sameBox } from "#/lib/grow-card.ts";
 import { LEAVE_MOTION, popMotion } from "#/lib/motion.ts";
 
 /** The content comes in a beat after the card starts to grow, and is gone before it shrinks. */
 const CONTENT_DELAY_MS = 70;
 const CONTENT_IN_MS = 180;
 const CONTENT_OUT_MS = 90;
+/** How far below its place the content starts as it rises in. */
+const CONTENT_RISE_PX = 10;
 /** How small the origin's picture starts as it lands back, before it springs to its size. */
 const LANDING_SCALE = 0.94;
 /** With nothing left to shrink into, a card shrinks this far towards its own middle and fades. */
@@ -32,11 +34,36 @@ export interface CardOrigin {
 	box: ScreenBox;
 }
 
+/** The copy of the origin's picture on its way, and its place in the card. */
+interface Flight {
+	ghost: HTMLElement;
+	/** Where it is laid out, as its motion was aimed. */
+	at: ScreenBox;
+	motion: Animation;
+}
+
+/** Where the frame is laid out: it fills what holds it, and is itself drawn elsewhere as it grows. */
+const frameBox = (shell: HTMLElement): ScreenBox => boxOf(shell.parentElement ?? shell);
+
 /** What is moving now, so a change of mind starts from where things are, not from the ends. */
 export interface Running {
-	animations: Animation[];
-	ghost: HTMLElement | null;
+	opening: boolean;
+	/** The frame's own box, as its motion was aimed. */
+	at: ScreenBox;
+	frame: Animation;
+	/** The content rising into its place. */
+	rise: Animation | null;
+	flight: Flight | null;
+	fades: Animation[];
+	done: () => void;
 }
+
+const animationsOf = ({ frame, rise, flight, fades }: Running): Animation[] => [
+	frame,
+	...(rise ? [rise] : []),
+	...(flight ? [flight.motion] : []),
+	...fades,
+];
 
 /** Where the origin is now; once it has left the page, a spot inside the card to fade into. */
 function originBox(origin: CardOrigin, card: ScreenBox, opening: boolean): ScreenBox {
@@ -60,19 +87,25 @@ function originBox(origin: CardOrigin, card: ScreenBox, opening: boolean): Scree
 	};
 }
 
-/** A copy of the origin's picture that flies between the origin and the card, above them both. */
-function makeGhost(picture: Element, hero: HTMLElement, card: HTMLElement): HTMLElement {
-	const ghost = document.createElement("div");
-	const at = boxOf(hero);
+/** Lays `ghost` out over `at`, inside `card`. */
+function placeGhost(ghost: HTMLElement, at: ScreenBox, card: HTMLElement) {
 	const corner = boxOf(card);
-	ghost.setAttribute("aria-hidden", "true");
-	ghost.append(picture.cloneNode(true));
 	Object.assign(ghost.style, {
-		position: "absolute",
 		left: `${at.left - corner.left}px`,
 		top: `${at.top - corner.top}px`,
 		width: `${at.width}px`,
 		height: `${at.height}px`,
+	});
+}
+
+/** A copy of the origin's picture that flies between the origin and the card, above them both. */
+function makeGhost(picture: Element, hero: HTMLElement, card: HTMLElement): HTMLElement {
+	const ghost = document.createElement("div");
+	placeGhost(ghost, boxOf(hero), card);
+	ghost.setAttribute("aria-hidden", "true");
+	ghost.append(picture.cloneNode(true));
+	Object.assign(ghost.style, {
+		position: "absolute",
 		borderRadius: getComputedStyle(hero).borderRadius,
 		overflow: "hidden",
 		transformOrigin: "0 0",
@@ -85,93 +118,116 @@ function makeGhost(picture: Element, hero: HTMLElement, card: HTMLElement): HTML
 
 /** Lets go of everything that is moving and shows the card's own picture again. */
 export function stopMotion(running: Running | null, hero: HTMLElement | null) {
-	for (const animation of running?.animations ?? []) {
+	for (const animation of running ? animationsOf(running) : []) {
 		animation.cancel();
 	}
-	running?.ghost?.remove();
+	running?.flight?.ghost.remove();
 	if (hero) {
 		hero.style.visibility = "";
 	}
 }
 
+/** True while any of `running` still moves. */
+export const moves = (running: Running): boolean =>
+	animationsOf(running).some((a) => a.playState === "running");
+
+/** Where something laid out at `at` is drawn, moved by its animated `transform` or not. */
+const drawnNow = (element: HTMLElement, at: ScreenBox): ScreenBox =>
+	drawnThrough(at, getComputedStyle(element).transform);
+
 /** Where the moving parts are now, read before they are let go; null when nothing is moving. */
 interface Midway {
-	shell: ScreenBox;
+	frame: ScreenBox;
 	ghost: ScreenBox | null;
 	bodyOpacity: number;
+	/** How far below its place the content is. */
+	bodyDown: number;
 }
 
+const downNow = (body: HTMLElement): number =>
+	Number.parseFloat(getComputedStyle(body).translate.split(" ")[1] ?? "0") || 0;
+
 function readMidway(parts: CardParts, was: Running | null): Midway | null {
-	if (!was?.animations.some((a) => a.playState === "running")) {
+	if (!(was && moves(was))) {
 		return null;
 	}
 	return {
-		shell: boxOf(parts.shell),
-		ghost: was.ghost ? boxOf(was.ghost) : null,
+		frame: boxOf(parts.shell),
+		ghost: was.flight ? boxOf(was.flight.ghost) : null,
 		bodyOpacity: Number(getComputedStyle(parts.body).opacity),
+		bodyDown: downNow(parts.body),
 	};
 }
 
-/** The frame scales between the origin (`shut`) and the card's own box. */
-function moveShell(shell: HTMLElement, opening: boolean, shut: string, start: string | null) {
-	const timing = opening ? popMotion() : LEAVE_MOTION;
-	const from = start ?? (opening ? shut : "none");
-	return [
-		shell.animate([{ transform: from }, { transform: opening ? "none" : shut }], {
-			...timing,
-			fill: "both",
-		}),
-		shell.animate(
-			opening
-				? [{ opacity: start === null ? 0 : 1 }, { opacity: 1 }]
-				: [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }],
-			{ duration: opening ? 90 : timing.duration, easing: "linear", fill: "both" },
-		),
-	];
+/**
+ * Springs something laid out at `at` from where it is drawn (`from`) into its place. Whatever
+ * grows out of a control grows with this, and takes it again when its place changes on the way.
+ */
+export function springInto(element: HTMLElement, at: ScreenBox, from: ScreenBox): Animation {
+	return element.animate([{ transform: drawnAs(at, from) }, { transform: "none" }], {
+		...popMotion(),
+		fill: "both",
+	});
 }
 
-/** The content fades, and rises a little on the spring as it comes in. */
-function moveBody(body: HTMLElement, opening: boolean, opacityNow: number | null) {
-	const delay = opening && opacityNow === null ? CONTENT_DELAY_MS : 0;
-	const fade = body.animate(
-		[{ opacity: opacityNow ?? (opening ? 0 : 1) }, { opacity: opening ? 1 : 0 }],
+/** Shrinks something laid out at `at` from where it is drawn (`from`) into `to`. */
+function shrinkInto(element: HTMLElement, at: ScreenBox, from: ScreenBox, to: ScreenBox) {
+	return element.animate([{ transform: drawnAs(at, from) }, { transform: drawnAs(at, to) }], {
+		...LEAVE_MOTION,
+		fill: "both",
+	});
+}
+
+/** The frame takes over from the origin as it opens, and is gone as it lands back in it. */
+function fadeFrame(shell: HTMLElement, opening: boolean, midway: Midway | null): Animation {
+	return shell.animate(
+		opening
+			? [{ opacity: midway ? 1 : 0 }, { opacity: 1 }]
+			: [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }],
+		{ duration: opening ? 90 : LEAVE_MOTION.duration, easing: "linear", fill: "both" },
+	);
+}
+
+function fadeBody(body: HTMLElement, opening: boolean, midway: Midway | null): Animation {
+	// Shut while still on its way up, it fades where it is.
+	const translate = `0 ${midway?.bodyDown ?? 0}px`;
+	const stay = opening ? {} : { translate };
+	return body.animate(
+		[
+			{ opacity: midway?.bodyOpacity ?? (opening ? 0 : 1), ...stay },
+			{ opacity: opening ? 1 : 0, ...stay },
+		],
 		{
 			duration: opening ? CONTENT_IN_MS : CONTENT_OUT_MS,
-			delay,
+			delay: opening && !midway ? CONTENT_DELAY_MS : 0,
 			easing: "ease-out",
 			fill: "both",
 		},
 	);
-	if (!opening) {
-		return [fade];
-	}
-	const rise = body.animate([{ translate: "0 10px" }, { translate: "0 0" }], {
+}
+
+/** The content rises into its place on the spring from `from` pixels below it. */
+function raiseBody(body: HTMLElement, from: number, delay: number): Animation {
+	return body.animate([{ translate: `0 ${from}px` }, { translate: "0 0" }], {
 		...popMotion(),
 		delay,
 		fill: "both",
 	});
-	return [fade, rise];
 }
 
-interface GhostEnds {
-	from: ScreenBox;
-	hero: ScreenBox;
-	now: ScreenBox | null;
-}
-
-/** A copy of the picture flies between the origin (`from`) and its place in the card (`hero`). */
-function moveGhost(ghost: HTMLElement, opening: boolean, ends: GhostEnds) {
-	const start = ends.now ?? (opening ? ends.from : ends.hero);
-	return ghost.animate(
-		[
-			{ transform: drawnAs(ends.hero, start) },
-			{ transform: opening ? "none" : drawnAs(ends.hero, ends.from) },
-		],
-		{ ...(opening ? popMotion() : LEAVE_MOTION), fill: "both" },
+/** Tidies up once everything has come to rest, unless something else takes over before. */
+function settle(running: Running, hero: HTMLElement | null): Running {
+	Promise.all(animationsOf(running).map((animation) => animation.finished)).then(
+		() => {
+			if (running.opening) {
+				stopMotion(running, hero);
+			}
+			running.done();
+		},
+		() => undefined,
 	);
+	return running;
 }
-
-const endTime = (animation: Animation) => Number(animation.effect?.getComputedTiming().endTime);
 
 /**
  * Grows a card out of its origin, or shrinks it back in. The frame scales between the origin and
@@ -191,40 +247,91 @@ export function growOrShrink(
 	const midway = readMidway(parts, was);
 	stopMotion(was, hero);
 
-	const cardBox = boxOf(card);
-	const fromBox = originBox(origin, cardBox, opening);
-	const shellStart = midway ? drawnAs(cardBox, midway.shell) : null;
+	const at = frameBox(shell);
+	const out = originBox(origin, at, opening);
 	// Measured before the content starts to move, so the copy lands exactly on the card's picture.
 	const heroBox = hero ? boxOf(hero) : null;
 	const picture = origin.picture?.isConnected ? origin.picture : null;
-	let ghost: HTMLElement | null = null;
-	if (hero && picture) {
-		ghost = makeGhost(picture, hero, card);
+	const move = (element: HTMLElement, place: ScreenBox, now: ScreenBox | null) =>
+		opening
+			? springInto(element, place, now ?? out)
+			: shrinkInto(element, place, now ?? place, out);
+	let flight: Flight | null = null;
+	if (hero && heroBox && picture) {
+		const ghost = makeGhost(picture, hero, card);
 		hero.style.visibility = "hidden";
+		flight = { ghost, at: heroBox, motion: move(ghost, heroBox, midway?.ghost ?? null) };
 	}
-	const animations = [
-		...moveShell(shell, opening, drawnAs(cardBox, fromBox), shellStart),
-		...moveBody(body, opening, midway?.bodyOpacity ?? null),
-	];
-	if (ghost && heroBox) {
-		animations.push(
-			moveGhost(ghost, opening, { from: fromBox, hero: heroBox, now: midway?.ghost ?? null }),
-		);
-	}
-
-	const running: Running = { animations, ghost };
-	const longest = animations.reduce((a, b) => (endTime(a) >= endTime(b) ? a : b));
-	longest.finished.then(
-		() => {
-			if (opening) {
-				stopMotion(running, hero);
-			}
-			done();
+	return settle(
+		{
+			opening,
+			at,
+			frame: move(shell, at, midway?.frame ?? null),
+			rise: opening ? raiseBody(body, CONTENT_RISE_PX, midway ? 0 : CONTENT_DELAY_MS) : null,
+			flight,
+			fades: [fadeFrame(shell, opening, midway), fadeBody(body, opening, midway)],
+			done,
 		},
-		// Cancelled: something else took over from here.
-		() => undefined,
+		hero,
 	);
-	return running;
+}
+
+/**
+ * Aims a card still growing at where it now is: its content arrived on the way and made it taller,
+ * or moved it. Everything goes on from where it was drawn before that, so nothing jumps.
+ */
+export function aimAgain(parts: CardParts, hero: HTMLElement | null, was: Running): Running {
+	const { card, shell, body } = parts;
+	const at = frameBox(shell);
+	if (!(was.opening && moves(was)) || sameBox(at, was.at)) {
+		return was;
+	}
+	const frameNow = drawnNow(shell, was.at);
+	const riseNow = downNow(body);
+	const ghostNow = was.flight ? drawnNow(was.flight.ghost, was.flight.at) : null;
+	was.frame.cancel();
+	was.rise?.cancel();
+	was.flight?.motion.cancel();
+	const heroBox = hero ? boxOf(hero) : null;
+	let flight: Flight | null = null;
+	if (was.flight && ghostNow && heroBox) {
+		const { ghost } = was.flight;
+		placeGhost(ghost, heroBox, card);
+		flight = { ghost, at: heroBox, motion: springInto(ghost, heroBox, ghostNow) };
+	} else {
+		was.flight?.ghost.remove();
+	}
+	return settle(
+		{
+			...was,
+			at,
+			frame: springInto(shell, at, frameNow),
+			rise: raiseBody(body, riseNow + was.at.top - at.top, 0),
+			flight,
+		},
+		hero,
+	);
+}
+
+/**
+ * Springs a card at rest from the box it had (`from`) to its new one, its content with it when the
+ * card had to move to show whole. Changed again on the way, `aimAgain` carries on from there.
+ */
+export function resize(parts: CardParts, from: ScreenBox): Running {
+	const { shell, body } = parts;
+	const at = frameBox(shell);
+	return settle(
+		{
+			opening: true,
+			at,
+			frame: springInto(shell, at, from),
+			rise: raiseBody(body, from.top - at.top, 0),
+			flight: null,
+			fades: [],
+			done: () => undefined,
+		},
+		null,
+	);
 }
 
 /** The origin's picture springs back to its size as it lands, so a close ends with a small bounce. */

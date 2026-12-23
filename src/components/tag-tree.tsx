@@ -1,8 +1,9 @@
 import { Check, Plus, Tag as TagMark } from "lucide-react";
 import { type ReactNode, useCallback, useLayoutEffect, useRef } from "react";
 import { TagTreeName } from "#/components/tag-icon.tsx";
+import { holderOf, topAtRest } from "#/lib/drawn-scale.ts";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { laidOutRect, useListMotion } from "#/lib/list-motion.ts";
-import { popMotion } from "#/lib/motion.ts";
 import type { Option, OptionCursor } from "#/lib/option-cursor.ts";
 import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
 import type { TagLevel, TagOption } from "#/lib/tag-options.ts";
@@ -44,6 +45,17 @@ const FULL_HEIGHT = 256;
 const LEAST_HEIGHT = 96;
 const EDGE_GAP = 8;
 
+/** Where the top of `list` comes to rest: a popup it is in may still be growing into its place. */
+function restingTop(list: HTMLElement): number {
+	const { top } = list.getBoundingClientRect();
+	const popup = list.closest<HTMLElement>("[data-side]");
+	if (popup === null) {
+		return top;
+	}
+	const [, originY = "0"] = getComputedStyle(popup).transformOrigin.split(" ");
+	return topAtRest(top, holderOf(popup), Number.parseFloat(originY));
+}
+
 /**
  * Ends `list` above the foot of the window, or of what a phone's keyboard leaves of it. In a
  * phone's screen or sheet it is as tall as it can be: that scrolls to show the rest of it.
@@ -51,22 +63,23 @@ const EDGE_GAP = 8;
 function fitWindow(list: HTMLElement) {
 	const view = window.visualViewport;
 	const foot = view ? view.offsetTop + view.height : window.innerHeight;
-	const room = foot - EDGE_GAP - list.getBoundingClientRect().top;
+	const room = foot - EDGE_GAP - restingTop(list);
 	const scrolls = list.closest(`[${SCREEN_SCROLLER_ATTRIBUTE}]`) !== null;
 	const height = scrolls ? FULL_HEIGHT : Math.max(LEAST_HEIGHT, Math.min(FULL_HEIGHT, room));
 	list.style.maxHeight = `${height}px`;
 }
 
-/** Keeps `list` fitted while the card it is in grows into its place. */
-function fitWhileOpening(list: HTMLElement) {
-	const until = performance.now() + 2 * popMotion().duration;
-	const fit = () => {
-		fitWindow(list);
-		if (list.isConnected && performance.now() < until) {
-			requestAnimationFrame(fit);
-		}
-	};
+/** Fits `list` as it shows, and again as a phone's keyboard comes and goes. */
+function keepFitted(list: HTMLElement): () => void {
+	const fit = () => fitWindow(list);
 	fit();
+	// The popup it opened with is put in its place after what it holds is drawn.
+	const placed = requestAnimationFrame(fit);
+	window.visualViewport?.addEventListener("resize", fit);
+	return () => {
+		cancelAnimationFrame(placed);
+		window.visualViewport?.removeEventListener("resize", fit);
+	};
 }
 
 /** The rows of a list under a field, which keeps the focus while they are pressed. */
@@ -85,10 +98,12 @@ export function OptionList<Item extends Option>({
 	const listRef = useCallback(
 		(element: HTMLDivElement | null) => {
 			list.current = element;
-			if (element) {
-				fitWhileOpening(element);
-			}
-			return moveRows(element);
+			const letGo = element && keepFitted(element);
+			const stopMoving = moveRows(element);
+			return () => {
+				letGo?.();
+				stopMoving?.();
+			};
 		},
 		[moveRows],
 	);
@@ -101,6 +116,7 @@ export function OptionList<Item extends Option>({
 	return (
 		<div
 			ref={listRef}
+			{...LIST_EDGE}
 			id={cursor.listId}
 			role="listbox"
 			tabIndex={-1}

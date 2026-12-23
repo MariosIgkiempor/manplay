@@ -1,7 +1,7 @@
 import { FileX, Trash2 } from "lucide-react";
 import { fileMenuEntries } from "#/components/file-menu.tsx";
 import { RowMenu } from "#/components/menu.tsx";
-import { ErrorLine, LoadingLine } from "#/components/page.tsx";
+import { ErrorLine } from "#/components/page.tsx";
 import {
 	PanelActions,
 	PanelIntro,
@@ -37,18 +37,36 @@ export function MissingIndicator({ onClick }: { onClick: () => void }) {
 	);
 }
 
+/** As many as fill the tallest card. */
+const MOST_WAITING_ROWS = 12;
+
+/** Room for the rows being read, so a card open around them does not jump taller as they arrive. */
+function RowsBeingRead({ count }: { count: number }) {
+	return Array.from({ length: Math.min(count, MOST_WAITING_ROWS) }, (_, i) => (
+		<li
+			// biome-ignore lint/suspicious/noArrayIndexKey: identical rows; their place is their identity
+			key={i}
+			aria-hidden
+			className={"flex h-[4.9rem] animate-pulse px-3 py-2.5 motion-reduce:animate-none"}
+		>
+			<div className="min-w-0 flex-1 space-y-2">
+				<div className="h-3 w-2/5 rounded bg-muted" />
+				<div className="h-2.5 w-28 rounded bg-muted/70" />
+			</div>
+		</li>
+	));
+}
+
 function MissingList({ count }: { count: number }) {
 	const missing = useMissingTracks(true);
 	if (missing.isError) {
 		return <ErrorLine>{String(missing.error)}</ErrorLine>;
 	}
-	if (!missing.data) {
-		return <LoadingLine>Reading missing files…</LoadingLine>;
-	}
 	const now = Date.now() / 1000;
 	return (
 		<ProblemList title={`${count.toLocaleString()} missing ${count === 1 ? "file" : "files"}`}>
-			{missing.data.map((t) => (
+			{missing.isPending && <RowsBeingRead count={count} />}
+			{missing.data?.map((t) => (
 				<RowMenu
 					key={t.id}
 					label={t.title}

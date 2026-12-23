@@ -1,12 +1,13 @@
 import {
 	type ReactNode,
 	type RefObject,
+	useCallback,
 	useEffect,
 	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { PANE_ATTRIBUTE } from "#/lib/active-pane.ts";
 import {
 	type CardPlace,
@@ -21,19 +22,25 @@ import {
 	placeInWindow,
 	type Reach,
 	type ScreenBox,
+	tallestIn,
 	windowCentre,
 } from "#/lib/grow-card.ts";
 import {
+	aimAgain,
 	boxOf,
 	type CardOrigin,
 	type CardParts,
 	growOrShrink,
 	land,
+	moves,
 	type Running,
+	resize,
 	stopMotion,
 } from "#/lib/grow-motion.ts";
 import type { Pane } from "#/lib/key-routing.ts";
 import { handFocusBack, useKeyScope } from "#/lib/keys.ts";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { reducedMotion } from "#/lib/motion.ts";
 import { FLOATING_FRAME, WELL } from "#/lib/page-layout.ts";
 import { TOUR_KEEP_CLEAR } from "#/lib/tutorial-script.ts";
@@ -97,13 +104,15 @@ function useDismiss(card: RefObject<HTMLElement | null>, open: boolean, onClose:
 	}, [card, open]);
 }
 
-/** A card may still be taking its size this long after it opens, as its content loads. */
-const SETTLING_MS = 1500;
+/** The tallest the card may be, which its content scrolls within. */
+const CARD_ROOM = "--card-room";
 
 /** What a card found on the page when it opened: where it lives and what it grows out of. */
 interface Source {
 	/** The scrolling area it is laid out in; null when it floats over the window. */
 	layer: HTMLElement | null;
+	/** How far down that was scrolled as the card opened. */
+	openedAt: number;
 	/** The tile or row it belongs to, which shows its picture is out while the card is. */
 	cell: Element | null;
 	origin: CardOrigin;
@@ -116,8 +125,10 @@ function findSource(element: Element | null, box: ScreenBox | null): Source {
 	// A link to something else in the cell (an album's artist) leaves the cell's picture where it is.
 	const takes = live?.hasAttribute(GROW_OPENER_ATTRIBUTE) || (inCell && live?.contains(inCell));
 	const picture = takes ? inCell : null;
+	const layer = live?.closest<HTMLElement>(`[${GROW_LAYER_ATTRIBUTE}]`) ?? null;
 	return {
-		layer: live?.closest<HTMLElement>(`[${GROW_LAYER_ATTRIBUTE}]`) ?? null,
+		layer,
+		openedAt: layer?.scrollTop ?? 0,
 		cell: picture ? cell : null,
 		origin: {
 			picture,
@@ -153,29 +164,49 @@ function pictureReach(source: Source, card: HTMLElement): Reach {
 	return layoutOffset(hero, card) ?? PLAIN_REACH;
 }
 
-function place(source: Source, card: HTMLElement, width: number): CardPlace {
-	const { origin, layer } = source;
+/** Holds the card to the height that shows, and says where it then goes. */
+function place(source: Source, { card, body }: CardParts, width: number): CardPlace {
+	const { origin, layer, openedAt } = source;
 	const from = origin.picture?.isConnected
 		? boxOf(origin.picture)
 		: origin.element?.isConnected
 			? boxOf(origin.element)
 			: origin.box;
+	card.style.setProperty(CARD_ROOM, `${tallestIn(layer?.clientHeight ?? window.innerHeight)}px`);
 	const reach = pictureReach(source, card);
+	const size = { width, height: body.offsetHeight };
 	if (layer) {
 		const scroll = { left: layer.scrollLeft, top: layer.scrollTop };
-		return placeInLayer(from, boxOf(layer), scroll, width, reach);
+		return placeInLayer(from, { box: boxOf(layer), scroll, openedAt }, size, reach);
 	}
-	const size = { width: window.innerWidth, height: window.innerHeight };
-	return placeInWindow(from, size, width, card.offsetHeight, reach);
+	const inner = { width: window.innerWidth, height: window.innerHeight };
+	return placeInWindow(from, inner, width, size.height, reach);
 }
 
-/** Opening, the card takes the focus and comes into view. */
-function bringIn(card: HTMLElement, inLayer: boolean, still: boolean) {
-	card.focus({ preventScroll: true });
-	if (inLayer) {
-		card.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
-	}
+/** A card as it is laid out, and the size of what it is laid out in. */
+interface LaidOut {
+	top: number;
+	height: number;
+	room: string;
 }
+
+/** Glides an open card from where it was to where it now is; at rest, only when its content changed. */
+function carryOn(parts: CardParts, running: Running, was: LaidOut, now: LaidOut): Running {
+	if (moves(running)) {
+		return aimAgain(parts, heroOf(parts), running);
+	}
+	// A window or a page of a new size it follows at once.
+	if (now.height === was.height || now.room !== was.room) {
+		return running;
+	}
+	const at = boxOf(parts.body);
+	return resize(parts, { ...at, top: at.top + was.top - now.top, height: was.height });
+}
+
+const sizeOf = (el: Element) => `${el.clientWidth} ${el.clientHeight}`;
+
+const samePlace = (a: CardPlace | null, b: CardPlace): boolean =>
+	a?.left === b.left && a.top === b.top && a.width === b.width;
 
 /**
  * Shut, the origin shows its picture again and takes back the focus the card had (or, gone from
@@ -238,6 +269,18 @@ export function GrowCard({
 	const card = useRef<HTMLElement>(null);
 	const shell = useRef<HTMLDivElement>(null);
 	const body = useRef<HTMLDivElement>(null);
+	const glideParts = useListMotion({ movesOnly: true });
+	const bodyRef = useCallback(
+		(el: HTMLDivElement | null) => {
+			body.current = el;
+			const stop = glideParts(el);
+			return () => {
+				stop?.();
+				body.current = null;
+			};
+		},
+		[glideParts],
+	);
 	const running = useRef<Running | null>(null);
 	const wasOpen = useRef(false);
 	const closed = useRef(onClosed);
@@ -247,40 +290,51 @@ export function GrowCard({
 
 	// Finds its place; again whenever the room it has, or its own height, changes.
 	useLayoutEffect(() => {
-		const el = card.current;
-		if (!el) {
+		const parts = partsOf(card.current, shell.current, body.current);
+		if (!parts) {
 			return;
 		}
 		source.cell?.setAttribute(GROW_LIFTED_ATTRIBUTE, "");
-		const measure = () =>
-			setPlaced((was) => {
-				const next = place(source, el, width);
-				const same = was?.left === next.left && was.top === next.top && was.width === next.width;
-				return same ? was : next;
-			});
-		measure();
-		// Measured on the next frame, so a change of size is not answered within its own layout pass.
+		let now = place(source, parts, width);
+		setPlaced(now);
+		const layOut = (): LaidOut => ({
+			top: now.top,
+			height: parts.body.offsetHeight,
+			room: sizeOf(source.layer ?? document.documentElement),
+		});
+		let laidOut = layOut();
+		const move = () => {
+			const next = place(source, parts, width);
+			if (!samePlace(now, next)) {
+				now = next;
+				// Drawn before the next paint, so it is never seen at its new size in its old place.
+				flushSync(() => setPlaced(next));
+			}
+			const was = laidOut;
+			laidOut = layOut();
+			if (running.current?.opening) {
+				running.current = carryOn(parts, running.current, was, laidOut);
+			}
+		};
 		let frame = 0;
-		const born = performance.now();
 		const watch = new ResizeObserver(() => {
 			cancelAnimationFrame(frame);
-			frame = requestAnimationFrame(() => {
-				measure();
-				// Content that arrives just after the card opens (a song's tags) makes it taller.
-				if (source.layer && performance.now() - born < SETTLING_MS) {
-					el.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
-				}
-			});
+			if (place(source, parts, width).width === now.width) {
+				move();
+			} else {
+				// A new width can change its height, which this pass would have to answer again.
+				frame = requestAnimationFrame(move);
+			}
 		});
-		watch.observe(el);
+		watch.observe(parts.card);
 		if (source.layer) {
 			watch.observe(source.layer);
 		}
-		window.addEventListener("resize", measure);
+		window.addEventListener("resize", move);
 		return () => {
 			cancelAnimationFrame(frame);
 			watch.disconnect();
-			window.removeEventListener("resize", measure);
+			window.removeEventListener("resize", move);
 			source.cell?.removeAttribute(GROW_LIFTED_ATTRIBUTE);
 		};
 	}, [source, width]);
@@ -320,7 +374,7 @@ export function GrowCard({
 			{...TOUR_KEEP_CLEAR}
 			className={cn(
 				// Above a page's sticky header (z-30), which a card grown from the first row reaches into.
-				"z-40 scroll-mt-28 scroll-mb-8 outline-none",
+				"z-40 outline-none",
 				source.layer ? "absolute pb-8" : "fixed",
 			)}
 			style={
@@ -335,12 +389,13 @@ export function GrowCard({
 					aria-hidden="true"
 					className={cn("absolute inset-0 origin-top-left will-change-transform", FLOATING_FRAME)}
 				/>
-				<div ref={body} className="relative p-1">
+				<div ref={bodyRef} className="relative flex max-h-(--card-room) flex-col p-1">
 					{bar}
-					<div className={cn(WELL, "overflow-hidden")}>
+					<div {...LIST_EDGE} className={cn(WELL, "flex min-h-0 flex-col overflow-hidden")}>
 						<div
+							{...LIST_EDGE}
 							className={cn(
-								"max-h-[min(44rem,calc(100dvh-15rem))] overflow-y-auto overscroll-contain",
+								"max-h-[min(44rem,calc(100dvh-15rem))] min-h-0 overflow-y-auto overscroll-contain",
 								className,
 							)}
 						>
@@ -363,6 +418,11 @@ function partsOf(
 	return card && shell && body ? { card, shell, body } : null;
 }
 
+/** Where the origin's picture lands in the card. */
+function heroOf({ card }: CardParts): HTMLElement | null {
+	return card.querySelector<HTMLElement>(`[${GROW_HERO_ATTRIBUTE}]`);
+}
+
 /** Opens or shuts the card; with reduced motion, at once. Returns what is now moving. */
 function change(
 	parts: CardParts,
@@ -371,13 +431,12 @@ function change(
 	was: Running | null,
 	closed: () => void,
 ): Running | null {
-	const still = reducedMotion();
 	if (open) {
-		bringIn(parts.card, source.layer !== null, still);
+		parts.card.focus({ preventScroll: true });
 	}
-	if (!still) {
-		const hero = parts.card.querySelector<HTMLElement>(`[${GROW_HERO_ATTRIBUTE}]`);
-		return growOrShrink(parts, source.origin, hero, open, was, open ? () => undefined : closed);
+	if (!reducedMotion()) {
+		const done = open ? () => undefined : closed;
+		return growOrShrink(parts, source.origin, heroOf(parts), open, was, done);
 	}
 	if (!open) {
 		closed();

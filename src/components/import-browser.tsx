@@ -33,6 +33,7 @@ import { audioUrl, type ImportGroup, type ImportTrack } from "#/lib/api.ts";
 import { clock } from "#/lib/format.ts";
 import { groupFacts, type Quality, qualityOf } from "#/lib/import-meta.ts";
 import { allKeys, type Edit, newKeys, type Placement, trackKey } from "#/lib/import-state.ts";
+import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import type { Modifiers } from "#/lib/selection.ts";
@@ -575,7 +576,7 @@ export function ReleaseRows(p: ReleaseProps) {
 	const all = picked > 0 && picked === keys.length;
 	const pickAll = () => p.onSetMany(keys, !all);
 	return (
-		<div className="@container/import">
+		<div {...LIST_GROUP} className="@container/import">
 			<RowMenu
 				label={single?.title ?? (edit.album || group.origin)}
 				items={releaseMenu(p, keys, fresh)}

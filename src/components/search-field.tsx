@@ -76,7 +76,7 @@ export function SearchShell({
 			<search
 				className={cn(
 					SEARCH_FIELD,
-					"ml-auto h-full min-w-0 transition-[flex-grow] duration-200 ease-out motion-reduce:transition-none",
+					"ml-auto h-full min-w-0 transition-[flex-grow] motion-travel motion-reduce:transition-none",
 					open ? "grow basis-0" : "shrink-0 grow-0 px-0",
 					fieldClassName,
 				)}

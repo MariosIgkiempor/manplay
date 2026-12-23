@@ -23,6 +23,7 @@ import { parseSettingsSection, type SettingsSection } from "#/lib/settings-secti
 import { THEME_LABELS } from "#/lib/theme.ts";
 import { useAppVersion } from "#/lib/updater.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
+import { useSwapMotion } from "#/lib/use-swap-motion.ts";
 import { useThemeChoice } from "#/lib/use-theme.ts";
 
 export const Route = createFileRoute("/settings")({
@@ -154,6 +155,7 @@ function TabbedSettings() {
 	const navigate = useNavigate({ from: "/settings" });
 	// Rows and lists that come and go (failures, keys) slide the others.
 	const moveRows = useListMotion();
+	const swap = useSwapMotion(section);
 	return (
 		<Screen
 			header={
@@ -173,7 +175,7 @@ function TabbedSettings() {
 			}
 		>
 			{/* A new tab is a new page, so it draws as it is instead of sliding out of the last. */}
-			<div key={section} ref={moveRows}>
+			<div key={section} ref={moveRows} className={swap}>
 				<SectionBody section={section} />
 			</div>
 			<StatusBar>{tracks.data && <Stat label="Songs" value={tracks.data.length} />}</StatusBar>

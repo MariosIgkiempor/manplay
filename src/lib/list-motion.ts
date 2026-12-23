@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { type Holder, holderOf, holderScale, placeIn } from "#/lib/drawn-scale.ts";
 import { EdgeGlides, LIST_EDGE_ATTRIBUTE } from "#/lib/list-edge-motion.ts";
 import { LEAVE_MOTION, popMotion, reducedMotion } from "#/lib/motion.ts";
 
@@ -90,6 +91,16 @@ const DEPARTED_ATTRIBUTE = "data-list-departed";
  * all (the list was read again with it in): it comes back.
  */
 const DEPARTED_GIVE_UP_MS = 3000;
+
+/**
+ * What an item grows from or shrinks about: the middle of the part of it on screen. About its own
+ * middle, one far taller than the screen (a whole list) would slide by as it does.
+ */
+export function shrinksAbout(box: Placement, view: View): string {
+	const top = Math.max(box.top, view.top);
+	const bottom = Math.min(box.top + box.height, view.bottom);
+	return `50% ${(top + bottom) / 2 - box.top}px`;
+}
 
 /** Which items entered, left or moved from `before` to `after`. */
 export function diffPlacements<Item>(
@@ -197,7 +208,8 @@ interface Layout {
 	/** In document order. */
 	items: HTMLElement[];
 	set: ReadonlySet<Element>;
-	origin: Offset;
+	/** The list, as drawn as they were measured: their places hold while the page scrolls. */
+	holder: Holder;
 	drawn: Map<HTMLElement, Offset>;
 	placements: Map<HTMLElement, Placement>;
 }
@@ -215,6 +227,9 @@ function startSlide(item: HTMLElement, start: Offset) {
 		}
 	};
 }
+
+/** False for `display: none`, which has no place: shown later, it arrives. */
+const isDrawn = (item: Element) => item.getClientRects().length > 0;
 
 /** `placements`, each moved by `by`. */
 function shiftedBy<Item>(
@@ -358,7 +373,7 @@ class MovingList {
 		sliding.get(item)?.cancel();
 		sliding.delete(item);
 		if (!reducedMotion()) {
-			this.leave(item, place, this.view(now.origin));
+			this.leave(item, place, this.view(now.holder));
 		}
 		item.setAttribute(DEPARTED_ATTRIBUTE, "");
 		item.style.display = "none";
@@ -373,15 +388,6 @@ class MovingList {
 		return true;
 	}
 
-	/** The list's origin on screen, so placements stay put while the page scrolls. */
-	private origin(): Offset {
-		const box = this.list.getBoundingClientRect();
-		return {
-			x: box.left + this.list.clientLeft - this.list.scrollLeft,
-			y: box.top + this.list.clientTop - this.list.scrollTop,
-		};
-	}
-
 	private scrolledNow(): Offset {
 		let x = 0;
 		let y = 0;
@@ -393,13 +399,14 @@ class MovingList {
 	}
 
 	/** The part of the list on screen: in the window, and in the area it scrolls in. */
-	private view(origin: Offset): View {
+	private view(holder: Holder): View {
 		const nearest = this.scrollers[0];
 		const area = nearest === document.scrollingElement ? null : nearest;
 		const box = area?.getBoundingClientRect();
 		const top = Math.max(0, box?.top ?? 0);
 		const bottom = Math.min(window.innerHeight, box?.bottom ?? window.innerHeight);
-		return { top: top - origin.y, bottom: bottom - origin.y };
+		const inList = (y: Pixels) => (y - holder.drawn.top) / holderScale(holder).y - holder.inset.y;
+		return { top: inList(top), bottom: inList(bottom) };
 	}
 
 	/** The nearest item `item` sits inside, if any. */
@@ -415,7 +422,7 @@ class MovingList {
 	/** Every item's laid-out place, and how far each is drawn from it now. */
 	private measure(): Layout {
 		const items = this.items();
-		const origin = this.origin();
+		const holder = holderOf(this.list);
 		const own = new Map<Element, Offset>();
 		for (const item of items) {
 			if (sliding.has(item)) {
@@ -431,7 +438,7 @@ class MovingList {
 		}
 		const drawn = new Map<HTMLElement, Offset>();
 		const placements = new Map<HTMLElement, Placement>();
-		for (const item of items) {
+		for (const item of items.filter(isDrawn)) {
 			let x = 0;
 			let y = 0;
 			for (let at: HTMLElement | null = item; at !== null; at = this.groupOf(at, set)) {
@@ -440,18 +447,11 @@ class MovingList {
 				y += slide?.y ?? 0;
 			}
 			drawn.set(item, { x, y });
-			// Centre and laid-out size: an arriving item's scale grows about its centre.
-			const rect = item.getBoundingClientRect();
-			const width = item.offsetWidth;
-			const height = item.offsetHeight;
-			placements.set(item, {
-				left: rect.left + rect.width / 2 - x - width / 2 - origin.x,
-				top: rect.top + rect.height / 2 - y - height / 2 - origin.y,
-				width,
-				height,
-			});
+			const size = { width: item.offsetWidth, height: item.offsetHeight };
+			const at = placeIn(item.getBoundingClientRect(), size, holder);
+			placements.set(item, { left: at.left - x, top: at.top - y, ...size });
 		}
-		return { items, set, origin, drawn, placements };
+		return { items, set, holder, drawn, placements };
 	}
 
 	private changed(records: readonly MutationRecord[]) {
@@ -482,7 +482,7 @@ class MovingList {
 		this.placements = now.placements;
 		const edgesBefore = this.edges.take();
 		for (const item of before.keys()) {
-			if (!now.placements.has(item)) {
+			if (!now.set.has(item)) {
 				this.resizes.unobserve(item);
 				this.watched.delete(item);
 			}
@@ -500,7 +500,12 @@ class MovingList {
 		edgesBefore: ReadonlyMap<HTMLElement, Pixels>,
 	) {
 		const change = diffPlacements(before, now.placements);
-		const view = this.view(now.origin);
+		const nothingMoved = change.moved.length + change.entered.length + change.left.length === 0;
+		if (nothingMoved && !this.edges.changedFrom(edgesBefore)) {
+			// Started again, what is still moving would lose its speed: a list in this one tidied up.
+			return;
+		}
+		const view = this.view(now.holder);
 		const slid = this.slide(change, now, view);
 		if (slid.moving) {
 			this.list.dispatchEvent(new CustomEvent(LIST_MOTION_EVENT, { bubbles: true }));
@@ -582,10 +587,11 @@ class MovingList {
 			const place = now.placements.get(item);
 			const group = this.groupOf(item, now.set);
 			if (place && inView(place, view) && !(group && arriving.has(group))) {
+				const transformOrigin = shrinksAbout(place, view);
 				item.animate(
 					[
-						{ opacity: 0, scale: SHRUNK },
-						{ opacity: 1, scale: 1 },
+						{ opacity: 0, scale: SHRUNK, transformOrigin },
+						{ opacity: 1, scale: 1, transformOrigin },
 					],
 					popMotion(),
 				);
@@ -619,6 +625,10 @@ class MovingList {
 		for (const node of [copy, ...copy.querySelectorAll("[id]")]) {
 			node.removeAttribute("id");
 		}
+		for (const part of [copy, ...copy.querySelectorAll<HTMLElement>("*")]) {
+			// Put back in the page, its entrance animations would play again.
+			part.style.animation = "none";
+		}
 		copy.removeAttribute("role");
 		copy.removeAttribute("tabindex");
 		Object.assign(copy.style, {
@@ -630,6 +640,7 @@ class MovingList {
 			margin: "0",
 			boxSizing: "border-box",
 			transform: "none",
+			transformOrigin: shrinksAbout(place, view),
 			translate: "none",
 		});
 		this.ghostLayer().append(copy);

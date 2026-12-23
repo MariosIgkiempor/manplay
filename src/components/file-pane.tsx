@@ -41,6 +41,7 @@ import { LIBRARY } from "#/lib/drag-session.ts";
 import { plural } from "#/lib/export-selection.ts";
 import { isAudioName, joinPath, parentPath, relSegments } from "#/lib/fs-path.ts";
 import { isTyping } from "#/lib/keyboard.ts";
+import { modalOpen } from "#/lib/keys.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { SCREEN_WELL } from "#/lib/page-layout.ts";
 import { FILE_MANAGER, keyLabel, TRASH } from "#/lib/platform.ts";
@@ -357,6 +358,10 @@ export function FilePane({
 	};
 
 	const onKeyDown = (ev: KeyboardEvent) => {
+		// React hands this the keys of a question asked from here, wherever that is drawn.
+		if (modalOpen()) {
+			return;
+		}
 		const action = keyAction(ev, renaming !== null || creatingIn !== null);
 		if (action !== "g") {
 			nav.resetG();

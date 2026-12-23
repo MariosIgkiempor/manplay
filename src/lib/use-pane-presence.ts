@@ -35,27 +35,39 @@ function liftOut(el: HTMLElement): () => void {
 	return () => el.setAttribute("style", before);
 }
 
+/** What a change of the pane runs, and how to stop it and leave the pane as it was laid out. */
+interface PaneMotion {
+	animations: Animation[];
+	stop: () => void;
+}
+
+function paneMotion(animations: Animation[], putBack?: () => void): PaneMotion {
+	const stop = () => {
+		for (const animation of animations) {
+			animation.cancel();
+		}
+		putBack?.();
+	};
+	return { animations, stop };
+}
+
 /**
  * Slides `el` in from the right, or out to the right; null with reduced motion. Only its position
  * and opacity move, never its width, so the page beside it lays out once rather than every frame.
  */
-function slide(el: HTMLElement, opening: boolean): Animation | null {
+function slide(el: HTMLElement, opening: boolean): PaneMotion | null {
 	if (reducedMotion()) {
 		return null;
 	}
 	const open = { translate: "0 0", opacity: 1 };
 	const shut = { translate: `${SLIDE_PX}px 0`, opacity: 0 };
 	if (opening) {
-		return el.animate([shut, open], popMotion());
+		return paneMotion([el.animate([shut, open], popMotion())]);
 	}
+	// Not put back once it is out: in the row again for the frame before it goes, it would push the
+	// page aside.
 	const putBack = liftOut(el);
-	const motion = el.animate([open, shut], {
-		...LEAVE_MOTION,
-		fill: "forwards",
-	});
-	const restore = () => putBack();
-	motion.finished.then(restore, restore);
-	return motion;
+	return paneMotion([el.animate([open, shut], { ...LEAVE_MOTION, fill: "forwards" })], putBack);
 }
 
 /** A copy of a card being pinned, left where the card was until the pane takes it over. */
@@ -180,21 +192,22 @@ function paneChange(wasOpen: boolean, isOpen: boolean): PaneChange | null {
 }
 
 /** Runs the change; `letGo` drops the shut pane's content, once it has slid shut. */
-function move(el: HTMLElement | null, change: PaneChange, letGo: () => void): Animation[] {
+function move(el: HTMLElement | null, change: PaneChange, letGo: () => void): PaneMotion | null {
 	const pinned = change === "opening" ? takeArrival() : null;
 	if (el && pinned) {
-		return arrive(el, pinned, true);
+		return paneMotion(arrive(el, pinned, true));
 	}
 	pinned?.copy.remove();
 	const motion = el ? slide(el, change === "opening") : null;
 	if (change === "closing") {
-		if (motion) {
-			motion.onfinish = letGo;
+		const [leaving] = motion?.animations ?? [];
+		if (leaving) {
+			leaving.onfinish = letGo;
 		} else {
 			letGo();
 		}
 	}
-	return motion ? [motion] : [];
+	return motion;
 }
 
 /**
@@ -206,7 +219,8 @@ function move(el: HTMLElement | null, change: PaneChange, letGo: () => void): An
  */
 export function usePanePresence<T>(value: T | null, pane: RefObject<HTMLElement | null>): T | null {
 	const [shown, setShown] = useState<T | null>(value);
-	const wasOpen = useRef(false);
+	// One that is open as its page opens arrives with the page.
+	const wasOpen = useRef(value !== null);
 
 	useEffect(() => {
 		if (value !== null) {
@@ -222,12 +236,7 @@ export function usePanePresence<T>(value: T | null, pane: RefObject<HTMLElement 
 		if (change === null) {
 			return;
 		}
-		const motions = move(pane.current, change, () => setShown(null));
-		return () => {
-			for (const motion of motions) {
-				motion.cancel();
-			}
-		};
+		return move(pane.current, change, () => setShown(null))?.stop;
 	}, [isOpen, pane]);
 
 	// A card pinned while the pane is already open goes into it as the pane's view changes.

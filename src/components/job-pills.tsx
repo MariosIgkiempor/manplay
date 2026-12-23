@@ -59,7 +59,7 @@ export function JobPills() {
 	const toggle = () => (showing ? detail.close() : detail.open({ kind: "jobs" }));
 	const analysing = entry.key === "analysis";
 	return (
-		<div className="flex items-center gap-1.5">
+		<div className="flex shrink-0 items-center gap-1.5">
 			<StatusNotice
 				tone="primary"
 				{...(analysing ? tourTarget("analysis-pill") : {})}

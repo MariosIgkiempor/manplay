@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
 	getActivePane,
 	PANE_ATTRIBUTE,
@@ -72,8 +72,9 @@ export function useKeyScope(scope: KeyScope | null) {
 export function useModalKeys(name: string, onKey?: (e: KeyboardEvent) => boolean) {
 	const latest = useRef(onKey);
 	latest.current = onKey;
+	// Read as it first draws: once it is on the page, something in it may have taken the focus.
+	const [opener] = useState(() => document.activeElement);
 	useLayoutEffect(() => {
-		const opener = document.activeElement;
 		const remove = addKeyScope(() => ({
 			name,
 			layer: "modal",
@@ -83,7 +84,7 @@ export function useModalKeys(name: string, onKey?: (e: KeyboardEvent) => boolean
 			remove();
 			handFocusBack(opener);
 		};
-	}, [name]);
+	}, [name, opener]);
 }
 
 /** Whether a question, menu, popover or picker is open and has the keys. */

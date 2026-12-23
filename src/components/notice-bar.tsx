@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { useExitGhost } from "#/lib/exit-ghost.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** A one-line result under a toolbar: green-ish when it worked, red when something failed. */
@@ -9,13 +10,15 @@ export function NoticeBar({
 	notice: { text: string; failed: boolean } | null;
 	onDismiss?: () => void;
 }) {
+	const fadeOut = useExitGhost();
 	if (notice === null) {
 		return null;
 	}
 	return (
 		<div
+			ref={fadeOut}
 			className={cn(
-				"flex items-center gap-2 border-b px-3 py-1.5 text-xs",
+				"fold-in flex items-center gap-2 border-b px-3 py-1.5 text-xs",
 				notice.failed ? "bg-destructive/10 text-destructive" : "bg-primary/10",
 			)}
 		>

@@ -43,12 +43,14 @@ import {
 import { foldText } from "#/lib/compare-text.ts";
 import { duration } from "#/lib/format.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
+import { occurrenceKeys } from "#/lib/occurrence-keys.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { freeName, moveTargets, playlistTree, usbAsTracks, within } from "#/lib/usb-library.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
+import { useSwapMotion } from "#/lib/use-swap-motion.ts";
 import { refreshDrives } from "#/lib/use-usb.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -184,6 +186,8 @@ export function UsbBrowser({
 		view.kind === "playlist" ? library.playlists.find((p) => p.id === view.id) : undefined;
 	const tracks = playlist ? playlist.trackIds.flatMap((id) => byId.get(id) ?? []) : library.tracks;
 
+	const shownKey = playlist?.id ?? "all";
+	const swap = useSwapMotion(shownKey);
 	return (
 		// Fills the well: the library row stays at the top, and the playlists and the songs below it
 		// each scroll on their own.
@@ -214,19 +218,21 @@ export function UsbBrowser({
 					</div>
 				</div>
 				<div className="min-w-0 flex-1 pb-6 sm:overflow-y-auto sm:overscroll-contain">
-					<SongsView
-						mount={mount}
-						songs={tracks}
-						title={playlist?.name ?? "All songs"}
-						isPlaylist={playlist !== undefined}
-						query={query}
-						onRemove={
-							playlist && editable
-								? (positions) =>
-										edit.mutate({ kind: "removeTracks", playlistId: playlist.id, positions })
-								: undefined
-						}
-					/>
+					<div key={shownKey} className={swap}>
+						<SongsView
+							mount={mount}
+							songs={tracks}
+							title={playlist?.name ?? "All songs"}
+							isPlaylist={playlist !== undefined}
+							query={query}
+							onRemove={
+								playlist && editable
+									? (positions) =>
+											edit.mutate({ kind: "removeTracks", playlistId: playlist.id, positions })
+									: undefined
+							}
+						/>
+					</div>
 				</div>
 			</div>
 			{question}
@@ -594,8 +600,12 @@ function DriveSongs({
 	query: string;
 	onRemove?: RemoveSongs | undefined;
 }) {
-	// Rows keep their place in the playlist, which removal goes by, even while filtered.
-	const rows = useMemo(() => all.map((track, slot) => ({ track, slot })), [all]);
+	// Rows keep their place in the playlist, which removal goes by, even while filtered. Their keys
+	// go by the song: by place, removing one would take the last row away.
+	const rows = useMemo(() => {
+		const keys = occurrenceKeys(all.map((track) => track.id));
+		return all.map((track, slot) => ({ track, slot, key: keys[slot] ?? String(slot) }));
+	}, [all]);
 	const q = foldText(query.trim());
 	const shown = q === "" ? rows : rows.filter((r) => matches(r.track, q));
 	const slotOf = (i: number) => shown[i]?.slot ?? -1;
@@ -604,7 +614,7 @@ function DriveSongs({
 	return (
 		<SongList
 			songs={shown.map((r) => r.track)}
-			keyOf={(_, i) => String(slotOf(i))}
+			keyOf={(_, i) => shown[i]?.key ?? ""}
 			empty={
 				<EmptyState
 					kind={all.length === 0 ? "empty" : "search"}

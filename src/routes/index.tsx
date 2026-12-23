@@ -43,6 +43,7 @@ import {
 } from "#/lib/search.ts";
 import { partsText } from "#/lib/smart-rules.ts";
 import { sortAlbums } from "#/lib/sorting.ts";
+import { useSwapMotion } from "#/lib/use-swap-motion.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** `?songs=onDevice` opens the songs kept on this device: the Songs tab, with that filter on. */
@@ -138,6 +139,7 @@ function Library() {
 	const detail = useDetail();
 	const showOnDevice = Route.useSearch().songs === "onDevice";
 	const { view, setView, openSongs } = useShownView();
+	const swap = useSwapMotion(view, "folds-in");
 	const [search, setSearch] = useScreenState("search", "");
 	const [filters, setFilters] = useScreenState<SearchRules>("filters", NO_SEARCH);
 	const navigate = useNavigate();
@@ -251,19 +253,21 @@ function Library() {
 							onRestore={() => void navigate({ to: "/backups/add", search: { restore: true } })}
 						/>
 					) : (
-						<LibraryList
-							view={view}
-							albums={albums}
-							tracks={visible}
-							query={[...filters.rows.map((row) => partsText(searchRowParts(row))), search.trim()]
-								.filter(Boolean)
-								.join(" ")}
-							text={search}
-							targetCount={targetCount}
-							sorts={sorts}
-							onOpen={(key) => detail.open({ kind: "album", key })}
-							onOpenArtist={(name) => detail.open({ kind: "artist", name })}
-						/>
+						<div key={view} className={cn("contents", swap)}>
+							<LibraryList
+								view={view}
+								albums={albums}
+								tracks={visible}
+								query={[...filters.rows.map((row) => partsText(searchRowParts(row))), search.trim()]
+									.filter(Boolean)
+									.join(" ")}
+								text={search}
+								targetCount={targetCount}
+								sorts={sorts}
+								onOpen={(key) => detail.open({ kind: "album", key })}
+								onOpenArtist={(name) => detail.open({ kind: "artist", name })}
+							/>
+						</div>
 					)
 				}
 			</Loaded>

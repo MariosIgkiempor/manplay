@@ -10,7 +10,9 @@ import {
 } from "react";
 import { SubmenuPopup } from "#/components/ui/popup.tsx";
 import { foldText } from "#/lib/compare-text.ts";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { menuItem, popup, submenuTrigger } from "#/lib/menu-styles.ts";
+import { useFrameGlide } from "#/lib/use-frame-glide.ts";
 import { cn } from "#/lib/utils.ts";
 
 export interface SearchItem {
@@ -25,24 +27,29 @@ export function FieldSubmenu({
 	label,
 	icon: Icon,
 	className,
-	onClose,
+	onClosed,
 	children,
 }: {
 	label: string;
 	icon: ComponentType<{ className?: string }>;
 	className: string;
-	onClose?: () => void;
+	/** It has closed and is out of sight: the moment to clear what it held. */
+	onClosed?: () => void;
 	children: ReactNode;
 }) {
+	// What it finds follows the typing: rows that go or come do so at once.
+	const glideFrame = useFrameGlide({ movesOnly: true });
 	return (
-		<MenuSub onOpenChange={(open) => !open && onClose?.()}>
+		<MenuSub onOpenChangeComplete={(open) => !open && onClosed?.()}>
 			<MenuSubTrigger className={`${submenuTrigger} w-full justify-between`}>
 				<span className="flex items-center gap-2">
 					<Icon className="size-4" /> {label}
 				</span>
 				<ChevronRight className="size-4" />
 			</MenuSubTrigger>
-			<SubmenuPopup className={cn(popup, className)}>{children}</SubmenuPopup>
+			<SubmenuPopup ref={glideFrame} {...LIST_EDGE} className={cn(popup, className)}>
+				{children}
+			</SubmenuPopup>
 		</MenuSub>
 	);
 }
@@ -146,7 +153,7 @@ export function SearchSubmenu({
 			label={label}
 			icon={icon}
 			className="w-56"
-			onClose={() => {
+			onClosed={() => {
 				setQuery("");
 				setToggled(new Map());
 			}}
@@ -167,7 +174,7 @@ export function SearchSubmenu({
 				}}
 				placeholder={placeholder}
 			/>
-			<div className="max-h-64 overflow-y-auto">
+			<div {...LIST_EDGE} className="max-h-64 overflow-y-auto">
 				{matches.map((t) => (
 					<MenuItem
 						key={t.name}

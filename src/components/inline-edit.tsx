@@ -116,7 +116,7 @@ export function InlineInput({
 }
 
 /**
- * A value that turns into a field when clicked. Shows `placeholder` faintly while empty, so
+ * A value that opens a field over itself when clicked. Shows `placeholder` faintly while empty, so
  * empty cells still read as editable.
  */
 export function InlineEdit({
@@ -145,24 +145,7 @@ export function InlineEdit({
 	inputMode?: "numeric" | "text" | undefined;
 }) {
 	const [editing, setEditing] = useState(false);
-	if (editing) {
-		return (
-			<InlineInput
-				initial={value}
-				label={label}
-				parse={parse}
-				suggestions={suggestions}
-				inputMode={inputMode}
-				className={className}
-				onCancel={() => setEditing(false)}
-				onCommit={(v) => {
-					setEditing(false);
-					onCommit(v);
-				}}
-			/>
-		);
-	}
-	return (
+	const shown = (
 		<button
 			type="button"
 			data-hint={hint ?? `Edit ${label.toLowerCase()}`}
@@ -179,9 +162,35 @@ export function InlineEdit({
 				"hover:bg-foreground/5 hover:ring-1 hover:ring-border focus-visible:ring-2 focus-visible:ring-ring/60",
 				value === "" && "text-muted-foreground",
 				className,
+				editing && "invisible",
 			)}
 		>
 			{value === "" ? placeholder : (display ?? value)}
 		</button>
+	);
+	if (!editing) {
+		return shown;
+	}
+	// The value keeps its room under the field, so nothing beside it moves.
+	return (
+		<span className="relative flex min-w-0">
+			{shown}
+			<InlineInput
+				initial={value}
+				label={label}
+				parse={parse}
+				suggestions={suggestions}
+				inputMode={inputMode}
+				className={cn(
+					className,
+					"motion-pop absolute inset-y-0 left-0 z-10 h-full w-20 origin-left animate-in fade-in-0 zoom-in-95 motion-reduce:animate-none",
+				)}
+				onCancel={() => setEditing(false)}
+				onCommit={(v) => {
+					setEditing(false);
+					onCommit(v);
+				}}
+			/>
+		</span>
 	);
 }

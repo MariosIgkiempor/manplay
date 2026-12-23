@@ -109,6 +109,7 @@ function useRecorder(
  * free key saves at once, and one already in use says what will lose it before "Use anyway".
  */
 export function KeyRecorder({
+	open,
 	replacing,
 	ignore,
 	clash,
@@ -116,6 +117,8 @@ export function KeyRecorder({
 	actions,
 	onClose,
 }: {
+	/** Whether its card is open: one on its way out hears no keys. */
+	open: boolean;
 	/** The key being changed, or null for a new one. */
 	replacing: Chord | null;
 	/** A held modifier that is not part of the key (the action takes a finer step with it). */
@@ -130,6 +133,15 @@ export function KeyRecorder({
 	const mac = useMacLabels();
 	const [stage, setStage] = useState<Stage>({ kind: "listening" });
 	const [held, setHeld] = useState<Held>(NOTHING_HELD);
+	const [wasOpen, setWasOpen] = useState(open);
+	if (open !== wasOpen) {
+		setWasOpen(open);
+		// Opened again before it had gone, it listens for another key.
+		if (open) {
+			setStage({ kind: "listening" });
+			setHeld(NOTHING_HELD);
+		}
+	}
 
 	const keep = (chord: Chord) => {
 		save(chord);
@@ -147,7 +159,7 @@ export function KeyRecorder({
 			setStage({ kind: "clash", chord, text });
 		}
 	};
-	useRecorder(stage.kind === "listening", ignore, setHeld, onChord, onClose);
+	useRecorder(open && stage.kind === "listening", ignore, setHeld, onChord, onClose);
 
 	useEffect(() => {
 		if (stage.kind !== "saved") {

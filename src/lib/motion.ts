@@ -140,7 +140,7 @@ export function tripMotion(distance: Pixels): Motion {
 }
 
 /** How things shrink back and leave: quicker than they came, and without a bounce. */
-export const LEAVE_MOTION: Motion = { easing: "cubic-bezier(0.3, 0, 0.2, 1)", duration: 220 };
+export const LEAVE_MOTION: Motion = { easing: "cubic-bezier(0.3, 0, 0.2, 1)", duration: 200 };
 
 /** How things travel from one place to another (a pane, a row): smoothly, with no bounce. */
 export const TRAVEL_MOTION: Motion = { easing: "cubic-bezier(0.32, 0.72, 0, 1)", duration: 240 };

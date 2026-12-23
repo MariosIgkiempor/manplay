@@ -163,7 +163,7 @@ export function SmartNaming({
 					{children}
 				</button>
 				<FormSheet open={editing} title="Name templates" onClose={() => setEditing(false)}>
-					{editing && <NameTemplates onDone={() => setEditing(false)} />}
+					<NameTemplates onDone={() => setEditing(false)} />
 				</FormSheet>
 			</>
 		);
@@ -171,10 +171,9 @@ export function SmartNaming({
 	return (
 		<Popover
 			open={open}
-			onOpenChange={(next) => {
-				setOpen(next);
-				setEditing(false);
-			}}
+			onOpenChange={setOpen}
+			// Once it has gone: emptied sooner, it would change size as it leaves.
+			onOpenChangeComplete={(opened) => !opened && setEditing(false)}
 		>
 			<PopoverTrigger render={<button type="button" {...trigger} {...tourTarget("smart-name")} />}>
 				{children}
