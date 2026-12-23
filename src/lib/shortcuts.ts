@@ -526,7 +526,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
 	}),
 	define("crossfadeOne", "Mixer", "perform", "Crossfader towards deck 1", ["Minus"]),
 	define("crossfadeTwo", "Mixer", "perform", "Crossfader towards deck 2", ["Equal"]),
-	define("crossfadeCentre", "Mixer", "perform", "Crossfader to the centre", ["Digit0"]),
+	define("crossfadeCentre", "Mixer", "perform", "Crossfader to the center", ["Digit0"]),
 
 	define("fileNext", "Move around", "files", "Next item", ["ArrowDown", "KeyJ"]),
 	define("filePrev", "Move around", "files", "Previous item", ["ArrowUp", "KeyK"]),
@@ -691,7 +691,7 @@ const RESERVED: ReadonlyMap<Chord, string> = new Map(
 			["mod+KeyQ", "Quit"],
 			["mod+KeyW", "Close the window"],
 			["mod+KeyH", "Hide the app"],
-			["mod+KeyM", "Minimise"],
+			["mod+KeyM", "Minimize"],
 			["Tab", "Moving between controls"],
 			["shift+Tab", "Moving between controls"],
 		] as const
@@ -795,11 +795,9 @@ export function isCustom(bindings: Bindings, id: ShortcutId): boolean {
  */
 export function clashText(reserved: string | null, others: readonly string[]): string | null {
 	const names = others.join(" and ");
-	if (reserved && names) {
-		return `This is ${reserved.toLowerCase()} in the app or system, and ${names}, which will lose it.`;
-	}
-	if (reserved) {
-		return `This is ${reserved.toLowerCase()} in the app or system; this shortcut would take it over.`;
-	}
-	return names ? `Already ${names}, which will lose it.` : null;
+	const texts = [
+		...(reserved ? [`Overrides ${reserved.toLowerCase()} in the app or system.`] : []),
+		...(names ? [`Taken from ${names}.`] : []),
+	];
+	return texts.length > 0 ? texts.join(" ") : null;
 }

@@ -63,7 +63,7 @@ export function TagKeyRecorder({
 		const other = otherTag(chord);
 		return clashText(reservedForTagKey(chord), [
 			...shortcutsOnKey(bindings, chord).map((id) => `“${shortcutDef(id).label}”`),
-			...(other ? [`the key of the tag “${other.name}”`] : []),
+			...(other ? [`the tag “${other.name}”`] : []),
 		]);
 	};
 	const save = (chord: Chord) => {
@@ -194,7 +194,7 @@ export function TagKeyCard({
 			<GrowPopup
 				overlap={32}
 				align={align}
-				title={tag ? `Key for ${tag.name}` : "Give a tag a key"}
+				title={tag ? `Key for ${tag.name}` : "Add tag key"}
 				className="w-80 p-3"
 			>
 				{tag ? (
@@ -249,7 +249,7 @@ export function TagKeySettings() {
 		<Group
 			icon={<TagIcon className="size-4 text-muted-foreground" />}
 			title="Tag keys"
-			description="In a song list, tags the songs at the cursor. Elsewhere, the playing song."
+			description="Tags the selected songs, or the playing one."
 			action={
 				<TagKeyCard
 					open={adding}
@@ -257,9 +257,9 @@ export function TagKeySettings() {
 					trigger={
 						<PopoverTrigger
 							render={<Button type="button" size="sm" variant="ghost" />}
-							aria-label="Give a tag a key"
+							aria-label="Add tag key"
 						>
-							<Plus /> Give a tag a key
+							<Plus /> Add tag key
 						</PopoverTrigger>
 					}
 				/>
@@ -270,9 +270,7 @@ export function TagKeySettings() {
 					<TagKeyRow key={tag.id} tag={tag} chord={chord} />
 				))}
 				{keyed.length === 0 && (
-					<p className={cn(PAGE_SIDES, "py-3 text-muted-foreground text-sm")}>
-						No tag has a key yet
-					</p>
+					<p className={cn(PAGE_SIDES, "py-3 text-muted-foreground text-sm")}>No tag keys</p>
 				)}
 			</div>
 		</Group>

@@ -51,10 +51,13 @@ import { getOverrides, setOverrides, useBindings, useMacLabels } from "#/lib/use
 import { getTagKeys, setTagKeys, useTagKeys } from "#/lib/use-tag-keys.ts";
 import { cn } from "#/lib/utils.ts";
 
-/** The card that is open: which action, and which of its keys it replaces (null adds one). */
+/**
+ * The card that is open: which action, and which of its keys it replaces, by place (null adds
+ * one). By place and not by key, so the card and the focus outlive the key it changes.
+ */
 interface Editing {
 	id: ShortcutId;
-	replacing: Chord | null;
+	place: number | null;
 }
 
 /** Where a kind of shortcut works, when its sections' titles do not tell. */
@@ -134,7 +137,6 @@ export function ShortcutSettings() {
 					size="sm"
 					disabled={!customised}
 					confirmLabel="Reset all shortcuts"
-					consequence="Every shortcut you recorded goes back to its default."
 					onConfirm={() => setOverrides({})}
 				>
 					<RotateCcw /> Reset all
@@ -170,8 +172,10 @@ function ShortcutRow({
 }) {
 	const mac = useMacLabels();
 	const keys = bindings.get(def.id) ?? [];
-	const isOpen = (replacing: Chord | null) =>
-		editing?.id === def.id && editing.replacing === replacing;
+	const cardAt = (place: number | null) => ({
+		open: editing?.id === def.id && editing.place === place,
+		onOpenChange: (open: boolean) => onEdit(open ? { id: def.id, place } : null),
+	});
 
 	return (
 		<div className={cn(PAGE_SIDES, "py-2")}>
@@ -184,14 +188,14 @@ function ShortcutRow({
 				</span>
 				<div {...LIST_GROUP} className="flex flex-wrap items-center justify-end gap-1">
 					{keys.length === 0 && <span className="px-1 text-muted-foreground text-xs">None</span>}
-					{keys.map((chord) => (
+					{keys.map((chord, place) => (
 						<RecorderCard
-							key={chord}
+							// biome-ignore lint/suspicious/noArrayIndexKey: a changed key keeps its place
+							key={place}
 							def={def}
 							replacing={chord}
 							bindings={bindings}
-							open={isOpen(chord)}
-							onOpenChange={(open) => onEdit(open ? { id: def.id, replacing: chord } : null)}
+							{...cardAt(place)}
 							trigger={
 								<PopoverTrigger
 									aria-label={`Change ${chordLabel(chord, mac)} for ${def.label}`}
@@ -206,8 +210,7 @@ function ShortcutRow({
 						def={def}
 						replacing={null}
 						bindings={bindings}
-						open={isOpen(null)}
-						onOpenChange={(open) => onEdit(open ? { id: def.id, replacing: null } : null)}
+						{...cardAt(null)}
 						trigger={
 							<PopoverTrigger
 								aria-label={`Add a key for ${def.label}`}
@@ -287,7 +290,7 @@ function Recorder({
 		const tag = taggedOn(chord);
 		const others = [
 			...conflictsWith(bindings, def.id, chord).map((id) => `“${shortcutDef(id).label}”`),
-			...(tag ? [`the key of the tag “${tag.name}”`] : []),
+			...(tag ? [`the tag “${tag.name}”`] : []),
 		];
 		return clashText(reservedFor(chord, def.id), others);
 	};
