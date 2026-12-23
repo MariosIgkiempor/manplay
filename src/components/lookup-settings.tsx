@@ -13,21 +13,21 @@ export function LookupSettings() {
 	const services = useServices();
 	const switchId = useId();
 	return (
-		<Group title="Tag lookup" titleHidden>
+		<Group title="Online lookup" titleHidden>
 			<FieldRow
 				label={
 					<span className="flex items-center gap-2">
 						<BrandGlyph brand="musicbrainz" />
-						Look up tags on MusicBrainz
+						MusicBrainz
 					</span>
 				}
 				htmlFor={switchId}
-				description="Sends the title, first artist and album of songs you look up."
+				description="Sends title, first artist and album."
 				align="center"
 			>
 				<Switch
 					id={switchId}
-					label="Look up tags on MusicBrainz"
+					label="Look up on MusicBrainz"
 					checked={services.isEnabled("lookup", false)}
 					onChange={(on) => services.setEnabled("lookup", on)}
 				/>
@@ -54,14 +54,14 @@ function DiscogsToken() {
 			label={
 				<span className="flex items-center gap-2">
 					<BrandGlyph brand="discogs" />
-					Also look on Discogs
+					Discogs
 				</span>
 			}
 			htmlFor={token.saved ? undefined : inputId}
 			description={
 				token.saved ? undefined : (
 					<>
-						Needs a free token from{" "}
+						Free token from{" "}
 						<span data-copyable className="break-words">
 							discogs.com/settings/developers
 						</span>

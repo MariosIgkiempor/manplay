@@ -53,7 +53,7 @@ export function CoverPicker({
 			return;
 		}
 		if (!COVER_TYPES.includes(file.type)) {
-			setError("Use a JPEG or PNG image");
+			setError("Use a JPEG or PNG");
 			return;
 		}
 		setError(null);
@@ -124,7 +124,7 @@ export function CoverPicker({
 		ref: triggerRef,
 		...tourTarget("song-cover"),
 		"aria-label": `Change the cover of ${name}`,
-		"data-hint": error ?? `Click to change the cover, or paste one (${keyLabel("⌘V")})`,
+		"data-hint": error ?? `Click or paste (${keyLabel("⌘V")}) to change`,
 		disabled: busy,
 		className: cn(
 			"group/cover relative block size-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
