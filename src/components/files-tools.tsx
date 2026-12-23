@@ -28,11 +28,7 @@ export function FilesTools(p: FilesToolsProps) {
 	const scanning = useIsMutating({ mutationKey: SCAN_KEY }) > 0;
 	const splitLabel = p.split ? "Close the second pane" : "Open a second pane";
 	const hasRoot = typeof root.data === "string";
-	const scanLabel = scanning
-		? "Scanning…"
-		: hasRoot
-			? "Rescan: look for added, changed and removed files"
-			: "Choose library folder…";
+	const scanLabel = scanning ? "Scanning…" : hasRoot ? "Rescan" : "Choose music folder…";
 	return (
 		<div className="flex shrink-0 items-center gap-0.5">
 			{p.hasLocal && (

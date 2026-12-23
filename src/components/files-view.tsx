@@ -103,7 +103,7 @@ async function pasteTagsOnto(
 	const only = targets.length === 1 ? `"${targets[0]?.name}"` : `${targets.length} items`;
 	const ok = await confirm({
 		title: `Paste metadata onto ${only}`,
-		subtitle: `From "${clip.from}"${targets.some((t) => t.isDir) ? " · song-only fields are skipped on folders" : ""}`,
+		subtitle: `From "${clip.from}"${targets.some((t) => t.isDir) ? " · song-only fields skipped" : ""}`,
 		items,
 	});
 	if (!ok) {
@@ -131,7 +131,7 @@ function NoFolderNote({ read }: { read: ReturnType<typeof useLibraryRoot> }) {
 			{() => (
 				<EmptyState
 					icon={<FolderOpen />}
-					title="No library folder yet"
+					title="No music folder yet"
 					action={<ChooseLibraryFolder />}
 				/>
 			)}

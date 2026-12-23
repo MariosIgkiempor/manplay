@@ -10,14 +10,12 @@ import { DayBars, Readout, ReadoutFigure } from "#/components/readout.tsx";
 import { RestoreProgress, TakeOverButton } from "#/components/restore.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
 import { Standing } from "#/components/standing.tsx";
-import { Timeline } from "#/components/timeline.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
-import { When } from "#/components/when.tsx";
 import { useJobs } from "#/context/jobs-context.ts";
 import type { BackupRun, BackupStatus, BackupView, SyncTarget } from "#/lib/api.ts";
-import { backupDays, backupRunCounts, backupStanding } from "#/lib/backup-status.ts";
+import { backupDays, backupStanding } from "#/lib/backup-status.ts";
 import { readFailure } from "#/lib/failures.ts";
 import { countOf, formatBytes, shortAgo } from "#/lib/format.ts";
 import { backupJobId } from "#/lib/jobs.ts";
@@ -84,8 +82,8 @@ function AllowRemovalsButton({ targetId, count }: { targetId: number; count: num
 			disabled={allow.isPending}
 			confirmLabel={`Remove ${files} from the Backup`}
 			consequence={
-				<Facts label="The files move to .manplay/replaced in the Backup's folder and are deleted after 30 days.">
-					<Fact tone="changed">Set aside for 30 days</Fact>
+				<Facts>
+					<Fact tone="changed">Kept for 30 days</Fact>
 				</Facts>
 			}
 			onConfirm={() => allow.mutate(targetId)}
@@ -106,8 +104,8 @@ function AllowReplacingButton({ targetId, count }: { targetId: number; count: nu
 			disabled={allow.isPending}
 			confirmLabel={`Replace ${files} with your songs`}
 			consequence={
-				<Facts label="The files in the folder move to .manplay/replaced in the Backup's folder and are deleted after 30 days. Your songs are copied in their place.">
-					<Fact tone="changed">Set aside for 30 days</Fact>
+				<Facts>
+					<Fact tone="changed">Kept for 30 days</Fact>
 				</Facts>
 			}
 			onConfirm={() => allow.mutate(targetId)}
@@ -190,37 +188,6 @@ function StateRow({
 	);
 }
 
-function LastRunRow({ run }: { run: BackupRun | null }) {
-	if (run === null) {
-		return null;
-	}
-	const counts = backupRunCounts(run);
-	return (
-		<FieldRow
-			label="Last run"
-			description={counts.length > 0 ? <Timeline.Counts counts={counts} /> : "Nothing to do"}
-			align="center"
-		>
-			<When at={run.finishedAt} />
-		</FieldRow>
-	);
-}
-
-function HeldRow({ view, librarySize }: { view: BackupView; librarySize: number | undefined }) {
-	const held = view.songsHeld.toLocaleString();
-	return (
-		<FieldRow
-			label="Songs held"
-			description={view.bytesHeld > 0 ? `${formatBytes(view.bytesHeld)} used` : undefined}
-			align="center"
-		>
-			<span className="text-sm tabular-nums">
-				{librarySize === undefined ? held : `${held} of ${librarySize.toLocaleString()}`}
-			</span>
-		</FieldRow>
-	);
-}
-
 /** Songs the Backup cannot hold, as this device only streams them. */
 function StreamedRow({ count }: { count: number }) {
 	if (count === 0) {
@@ -239,7 +206,7 @@ function ForeignRow({ run, onBringIn }: { run: BackupRun | null; onBringIn: () =
 		<FieldRow label={files} align="center">
 			{run.foreignSongs > 0 && (
 				<Button size="sm" variant="outline" onClick={onBringIn}>
-					Bring {countOf(run.foreignSongs, "song")} into your library…
+					Import {countOf(run.foreignSongs, "song")}…
 				</Button>
 			)}
 		</FieldRow>
@@ -249,15 +216,24 @@ function ForeignRow({ run, onBringIn }: { run: BackupRun | null; onBringIn: () =
 /** Whether every song this device has a file of is in the Backup, as a figure. */
 function CopiesFigure({ view, librarySize }: { view: BackupView; librarySize: number }) {
 	const missing = Math.max(0, librarySize - view.streamedNotIncluded - view.songsHeld);
+	const used = view.bytesHeld > 0 && (
+		<p className="text-muted-foreground text-xs tabular-nums">{formatBytes(view.bytesHeld)}</p>
+	);
 	if (missing === 0) {
-		return <ReadoutFigure value="All" label="songs have a copy" tone="ok" />;
+		return (
+			<ReadoutFigure value="All" label="songs have a copy" tone="ok">
+				{used}
+			</ReadoutFigure>
+		);
 	}
 	return (
 		<ReadoutFigure
 			value={missing.toLocaleString()}
 			label={missing === 1 ? "song without a copy" : "songs without a copy"}
 			tone={backupStanding(view.status).tone === "warning" ? "warn" : undefined}
-		/>
+		>
+			{used}
+		</ReadoutFigure>
 	);
 }
 
@@ -275,7 +251,7 @@ function BackupReadout({
 	const contents = useRestoreContents(view.targetId);
 	const kept = contents.isError ? null : contents.data;
 	return (
-		<Readout label="The Backup in figures">
+		<Readout label="Backup figures">
 			{librarySize !== undefined && <CopiesFigure view={view} librarySize={librarySize} />}
 			{view.lastRun === null ? (
 				<ReadoutFigure value="–" label="not run yet" />
@@ -316,7 +292,7 @@ function BackupDayBars({ targetId }: { targetId: number }) {
 	return (
 		<DayBars
 			title="Last 30 days"
-			legend={failed ? "files changed each day · amber: some not copied" : "files changed each day"}
+			legend={failed ? "files per day, amber: some not copied" : "files per day"}
 			days={days.map((d) => ({
 				day: d.start,
 				value: d.files,
@@ -324,7 +300,7 @@ function BackupDayBars({ targetId }: { targetId: number }) {
 				known: d.known,
 				hint: d.known
 					? `${dayName(d.start)}: ${countOf(d.files, "file")}${d.failed ? ", some not copied" : ""}`
-					: `${dayName(d.start)}: no longer in the history`,
+					: `${dayName(d.start)}: not kept`,
 			}))}
 		/>
 	);
@@ -366,7 +342,7 @@ export function BackupPanel({
 		<div key={stage} className={cn("contents", swap)}>
 			{restoring && <RestoreProgress view={restoring} />}
 			{stage === "bringingIn" && (
-				<section aria-label="Bring songs into your library">
+				<section aria-label="Import songs">
 					<PullReview
 						targetId={target.id}
 						onDone={() => {
@@ -390,8 +366,6 @@ export function BackupPanel({
 										canTakeOver={view.canTakeOver}
 										onSettings={onSettings}
 									/>
-									<HeldRow view={view} librarySize={librarySize} />
-									<LastRunRow run={view.lastRun} />
 									<StreamedRow count={view.streamedNotIncluded} />
 									<ForeignRow run={view.lastRun} onBringIn={bringIn} />
 								</Group>
@@ -424,4 +398,4 @@ export function BackupPanel({
 }
 
 /** What nobody can see about a Backup, wherever a place for one is chosen. */
-export const NOT_ENCRYPTED = "Not encrypted: anyone who can open the folder can read it.";
+export const NOT_ENCRYPTED = "Not encrypted. Anyone with the folder can read it.";

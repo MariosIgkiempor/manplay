@@ -23,7 +23,7 @@ export function removalConsequence(target: SyncTarget): string {
 			? `${target.machine} / ${target.path.join(" / ")}`
 			: `${target.machine} (whole bucket)`;
 	const stops = target.role === "backup" ? "backing up" : "syncing";
-	return `dubpl8 stops ${stops} there and forgets it. Nothing is deleted: the files in ${where} stay as they are.`;
+	return `Stops ${stops} there. Nothing in ${where} is deleted.`;
 }
 
 /**

@@ -16,7 +16,7 @@ describe("progress wording", () => {
 	});
 
 	it("says the time left once it can tell", () => {
-		expect(timeLeftText(null)).toBe("Working out the time left…");
+		expect(timeLeftText(null)).toBe("Estimating the time left…");
 		expect(timeLeftText(90_000)).toMatch(/^About .+ to go$/);
 	});
 });

@@ -88,10 +88,10 @@ describe("splitRead", () => {
 describe("restText", () => {
 	it.each([
 		[0, false, null],
-		[1, false, "1 change syncs on its own."],
-		[1200, false, "1,200 changes sync on their own."],
-		[1, true, "1 change waits because syncing is paused on this device."],
-		[2, true, "2 changes wait because syncing is paused on this device."],
+		[1, false, "1 change syncs automatically."],
+		[1200, false, "1,200 changes sync automatically."],
+		[1, true, "1 change waits while syncing is paused on this device."],
+		[2, true, "2 changes wait while syncing is paused on this device."],
 	])("%i changes, paused %s: %s", (onTheirOwn, paused, expected) => {
 		expect(restText(onTheirOwn, paused)).toBe(expected);
 	});

@@ -46,12 +46,12 @@ function sharesPrivate(tags: readonly Tag[], from: string, to: string): boolean 
 /** What a rename or delete tells the user before it runs. */
 function askBody(ask: Ask, tags: readonly Tag[]): string {
 	if (ask.to === null) {
-		return `${ask.count} ${ask.count === 1 ? "song loses" : "songs lose"} it, subtags too. The songs stay in your library.`;
+		return `${ask.count} ${ask.count === 1 ? "song loses" : "songs lose"} it, subtags too. The songs stay.`;
 	}
 	const note = sharesPrivate(tags, ask.from, ask.to)
 		? ` “${ask.from}” is only on this device: its ${ask.count} ${ask.count === 1 ? "song becomes" : "songs become"} visible to everyone in the library.`
 		: "";
-	return `“${ask.to}” already exists, so its songs and these become one tag.${note}`;
+	return `“${ask.to}” already exists. The two become one tag.${note}`;
 }
 
 /** Rename, merge and delete library tags, following the open tag page along. */

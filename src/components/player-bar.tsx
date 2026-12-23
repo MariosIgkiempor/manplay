@@ -167,7 +167,7 @@ export function CueButton({ cue, className }: { cue: Cue | null; className?: str
 			type="button"
 			aria-label="Back to the cue"
 			disabled={cue === null}
-			data-hint="Back to the cue and pause"
+			data-hint="Back to the cue"
 			// Round and orange like the CUE button on the deck above and on a CDJ.
 			className={cn(
 				"mx-0.5 grid size-8 shrink-0 place-items-center rounded-full border-2 font-semibold text-3xs tracking-wide outline-none transition-[background-color,opacity] hover:bg-[color-mix(in_oklch,var(--cue)_15%,transparent)] focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40",

@@ -38,7 +38,7 @@ function OpenTailscale() {
 	return (
 		<Group title="On this phone" titleHidden rowsClassName="p-4 text-sm">
 			<div className="space-y-3">
-				<p>Tailscale has to be connected on this phone.</p>
+				<p>Connect Tailscale on this phone.</p>
 				<Button variant="outline" className="h-11" onClick={() => open.mutate()}>
 					Open Tailscale
 				</Button>
@@ -68,7 +68,7 @@ function Welcome({ onStart }: { onStart: () => void }) {
 				<BrandMark className="h-24" />
 			</div>
 			<h1 className="absolute inset-x-8 top-[calc(50%+4.5rem)] text-balance text-center font-semibold text-xl leading-snug">
-				Your whole library on your phone, streamed from where you keep it.
+				Your whole library, streamed
 			</h1>
 			<Button className="relative h-12 w-full text-base" onClick={onStart}>
 				Get started
@@ -150,7 +150,7 @@ function Join({ target }: { target: SyncTarget }) {
 			<Screen header={<PageHeader title="No library here" record="blank" />}>
 				<EmptyState
 					icon={<Music />}
-					title="Share your library from a computer first"
+					title="Start a library on a computer first"
 					action={
 						<Button
 							className="h-11"
@@ -161,7 +161,7 @@ function Join({ target }: { target: SyncTarget }) {
 						</Button>
 					}
 				>
-					On the computer, open Remote Library, press Start a library and choose this same folder.
+					On the computer, open Remote Library, press Start a library and choose this folder.
 				</EmptyState>
 			</Screen>
 		);
@@ -202,7 +202,7 @@ type Step =
 type Steps = readonly [Step, ...Step[]];
 
 const ADD_TITLES: Record<DestinationService, string> = {
-	tailscale: "Pick the folder",
+	tailscale: "Choose the folder",
 	r2: "Your R2 bucket",
 };
 

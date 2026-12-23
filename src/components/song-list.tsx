@@ -1316,7 +1316,7 @@ function Status() {
 	return (
 		<StatusBar>
 			<Stat label="Songs" value={songs.length} />
-			<Stat label="Duration" value={duration(seconds)} />
+			<Stat label="Length" value={duration(seconds)} />
 			{selection && selection.selected.size > 0 && (
 				<Stat label="Selected" value={selection.selected.size} />
 			)}

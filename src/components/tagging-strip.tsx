@@ -165,11 +165,10 @@ function Chips({ track }: { track: Track }) {
 					trigger={
 						<PopoverTrigger
 							render={<Button type="button" size="xs" variant="ghost" />}
-							aria-label="Give a tag a key"
-							data-hint="Give a tag a key, to tag with one press"
+							aria-label="Add tag key"
 							{...tourTarget("tagging-key")}
 						>
-							<Keyboard /> {keys.size === 0 ? "Give a tag a key" : "Key"}
+							<Keyboard /> {keys.size === 0 ? "Add tag key" : "Key"}
 						</PopoverTrigger>
 					}
 				/>
@@ -235,7 +234,6 @@ function TaggingBar({
 					type="button"
 					size="sm"
 					variant="ghost"
-					data-hint="Stop tagging; the song plays on"
 					onClick={stopTagging}
 					{...tourTarget("tagging-done")}
 				>

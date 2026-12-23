@@ -122,11 +122,6 @@ function PickerBody({ track, onClose }: { track: Track; onClose: () => void }) {
 							);
 					}
 				})}
-				{rows.length === 0 && (
-					<div className="px-2 py-1.5 text-muted-foreground text-sm">
-						Type a name to make a playlist or tag.
-					</div>
-				)}
 			</OptionList>
 		</div>
 	);

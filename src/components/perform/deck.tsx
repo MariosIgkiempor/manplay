@@ -266,7 +266,7 @@ function TempoSlider({ deck, state, send, wide }: DeckParts & { wide: boolean })
 			</span>
 			<Fader
 				label={`Tempo, deck ${number}`}
-				hint={`Tempo, deck ${number}: ${TEMPO_RANGE} (TEMPO)`}
+				hint={TEMPO_RANGE}
 				value={state.tempo}
 				rest={0.5}
 				orientation="vertical"
@@ -603,7 +603,6 @@ function TransportKeys({ deck, state, send }: DeckParts) {
 		<KeyGroup>
 			<DeckKey
 				label={`Cue, deck ${number}`}
-				hint={`Cue, deck ${number} (CUE)`}
 				shortcut={performShortcut(deck, "Cue")}
 				disabled={off}
 				on={onCue}
@@ -615,7 +614,6 @@ function TransportKeys({ deck, state, send }: DeckParts) {
 			</DeckKey>
 			<DeckKey
 				label={state.playing ? `Pause deck ${number}` : `Play deck ${number}`}
-				hint={`${state.playing ? "Pause" : "Play"} deck ${number} (PLAY/PAUSE)`}
 				shortcut={performShortcut(deck, "Play")}
 				on={state.playing}
 				disabled={off}
@@ -637,7 +635,6 @@ function SyncKeys({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 		<KeyGroup>
 			<DeckKey
 				label={`Sync, deck ${number}`}
-				hint={`Sync, deck ${number} (BEAT SYNC)`}
 				shortcut={performShortcut(deck, "Sync")}
 				on={state.sync}
 				disabled={off}
@@ -648,7 +645,7 @@ function SyncKeys({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 			</DeckKey>
 			<DeckKey
 				label={`Key lock, deck ${number}`}
-				hint={`Key lock, deck ${number}: the key stays as the tempo changes (SHIFT + BEAT SYNC)`}
+				hint="Key lock"
 				shortcut={performShortcut(deck, "KeyLock")}
 				on={state.keyLock}
 				disabled={off}
@@ -671,7 +668,7 @@ function BeatJumpKeys({ deck, state, send }: DeckParts) {
 		<KeyGroup>
 			<DeckKey
 				label={`Back ${BEAT_JUMP} beats, deck ${number}`}
-				hint={`Back ${BEAT_JUMP} beats${nudgeBack === null ? "" : `, ${nudgeBack} to nudge`} (SHIFT + ◀ CUE/LOOP CALL)`}
+				hint={`Back ${BEAT_JUMP} beats${nudgeBack === null ? "" : `, ${nudgeBack} to nudge`}`}
 				shortcut={performShortcut(deck, "JumpBack")}
 				disabled={off}
 				onPress={() => send({ kind: "beatJump", deck, beats: -BEAT_JUMP })}
@@ -680,7 +677,7 @@ function BeatJumpKeys({ deck, state, send }: DeckParts) {
 			</DeckKey>
 			<DeckKey
 				label={`On ${BEAT_JUMP} beats, deck ${number}`}
-				hint={`On ${BEAT_JUMP} beats${nudgeOn === null ? "" : `, ${nudgeOn} to nudge`} (SHIFT + CUE/LOOP CALL ▶)`}
+				hint={`On ${BEAT_JUMP} beats${nudgeOn === null ? "" : `, ${nudgeOn} to nudge`}`}
 				shortcut={performShortcut(deck, "JumpOn")}
 				disabled={off}
 				onPress={() => send({ kind: "beatJump", deck, beats: BEAT_JUMP })}
@@ -703,7 +700,6 @@ function LoopKeys({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 		<KeyGroup>
 			<DeckKey
 				label={`Loop in, deck ${number}`}
-				hint={`Loop in, deck ${number} (LOOP IN)`}
 				disabled={off}
 				onPress={() => send({ kind: "loopIn", deck })}
 				className={fit}
@@ -712,7 +708,6 @@ function LoopKeys({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 			</DeckKey>
 			<DeckKey
 				label={`Loop out, deck ${number}`}
-				hint={`Loop out, deck ${number} (LOOP OUT)`}
 				disabled={off}
 				onPress={() => send({ kind: "loopOut", deck })}
 				className={fit}
@@ -721,7 +716,6 @@ function LoopKeys({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 			</DeckKey>
 			<DeckKey
 				label={looping ? `Exit the loop, deck ${number}` : `Reloop, deck ${number}`}
-				hint={`${looping ? "Exit the loop" : "Reloop"}, deck ${number} (RELOOP/EXIT)`}
 				on={looping}
 				disabled={noLoop}
 				onPress={() => send({ kind: "loopToggle", deck })}
@@ -739,7 +733,7 @@ function LoopKeys({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 			</DeckKey>
 			<DeckKey
 				label={`Halve the loop, deck ${number}`}
-				hint={`Halve the loop, deck ${number} (◀ CUE/LOOP CALL)`}
+				hint="Halve the loop"
 				shortcut={performShortcut(deck, "LoopHalve")}
 				disabled={noLoop}
 				onPress={() => send({ kind: "loopHalve", deck })}
@@ -749,7 +743,7 @@ function LoopKeys({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 			</DeckKey>
 			<DeckKey
 				label={`Double the loop, deck ${number}`}
-				hint={`Double the loop, deck ${number} (CUE/LOOP CALL ▶)`}
+				hint="Double the loop"
 				shortcut={performShortcut(deck, "LoopDouble")}
 				disabled={noLoop}
 				onPress={() => send({ kind: "loopDouble", deck })}
@@ -770,6 +764,7 @@ function BeatLoops({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 				<DeckKey
 					key={beats}
 					label={`Loop ${beatsLabel(beats)} beats, deck ${number}`}
+					hint={`Loop ${beatsLabel(beats)} beats`}
 					shortcut={beats === 4 ? performShortcut(deck, "Loop") : undefined}
 					on={state.loopBeats === beats}
 					disabled={!state.loaded || state.bpm === null}

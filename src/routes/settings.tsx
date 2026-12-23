@@ -38,7 +38,7 @@ export const Route = createFileRoute("/settings")({
 const TABS = [
 	{ value: "library", label: "Library", icon: <Library /> },
 	{ value: "analysis", label: "BPM & key", icon: <AudioWaveform /> },
-	{ value: "lookup", label: "Tag lookup", icon: <Globe /> },
+	{ value: "lookup", label: "Online lookup", icon: <Globe /> },
 	{ value: "appearance", label: "Appearance", icon: <Palette /> },
 	{ value: "shortcuts", label: "Shortcuts", icon: <Keyboard /> },
 	{ value: "about", label: "About", icon: <Info /> },
@@ -126,7 +126,7 @@ function SectionList() {
 			</Group>
 			<Group>
 				<PhoneLink {...row("analysis")} icon={<AudioWaveform />} label="BPM & key" tone="cut" />
-				<PhoneLink {...row("lookup")} icon={<Globe />} label="Tag lookup" tone="ok" />
+				<PhoneLink {...row("lookup")} icon={<Globe />} label="Online lookup" tone="ok" />
 				<PhoneLink
 					{...row("appearance")}
 					icon={<Palette />}

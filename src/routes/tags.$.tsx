@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Tag } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactElement, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import type { Shareable } from "#/components/item-sharing.tsx";
 import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
@@ -15,6 +15,7 @@ import { SubtagsSwitch } from "#/components/subtags-toggle.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { TagIconPicker } from "#/components/tag-icon-picker.tsx";
 import { TagSongList } from "#/components/tag-song-list.tsx";
+import { Button } from "#/components/ui/button.tsx";
 import { useLeavePage } from "#/context/phone-nav.ts";
 import type { Tag as TagItem } from "#/lib/api.ts";
 import { exportNameOf } from "#/lib/export-name.ts";
@@ -22,6 +23,7 @@ import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useSetExportName, useTagMove, useTagSongs } from "#/lib/queries.ts";
 import { useTagPageReach } from "#/lib/tag-page-reach.ts";
 import { TAG_SEP, tagLeaf, tagWithin } from "#/lib/tag-tree.ts";
+import { useAddSongs } from "#/lib/use-add-songs.ts";
 import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
@@ -113,25 +115,33 @@ function TagFigure({ tracks, shown }: { tracks: ReturnType<typeof useTagSongs>; 
 function NoTagSongs({
 	noMatch,
 	leftOutSubtags,
+	onIncludeSubtags,
 }: {
 	/** What a search that found nothing says. */
-	noMatch: ReactNode;
+	noMatch: ReactElement | false;
 	leftOutSubtags: boolean;
+	onIncludeSubtags: () => void;
 }) {
-	const phone = usePhoneLayout();
+	const addSongs = useAddSongs();
 	if (noMatch) {
 		return noMatch;
 	}
 	return leftOutSubtags ? (
-		<EmptyState kind="search" title="No songs have just this tag">
-			Turn on Include subtags to list theirs.
-		</EmptyState>
+		<EmptyState
+			kind="search"
+			title="No songs have just this tag"
+			action={
+				<Button variant="outline" onClick={onIncludeSubtags}>
+					Include subtags
+				</Button>
+			}
+		/>
 	) : (
-		<EmptyState icon={<Tag />} title="No songs have this tag">
-			{phone
-				? "Hold a song in the Library to tag it."
-				: "Right-click songs in the library to tag them."}
-		</EmptyState>
+		<EmptyState
+			icon={<Tag />}
+			title="No songs have this tag"
+			action={<Button onClick={addSongs}>Add songs</Button>}
+		/>
 	);
 }
 
@@ -226,8 +236,8 @@ function TagQuestion({
 					onCancel={onCancel}
 					onConfirm={onDelete}
 				>
-					It is removed from {songs(held)}
-					{hasSubtags && ", and its subtags are deleted with it"}. The songs stay in your library.
+					Taken off {songs(held)}
+					{hasSubtags && ", and its subtags are deleted"}. The songs stay in your library.
 				</ConfirmDialog>
 			)}
 			{ask?.kind === "merge" && (
@@ -239,7 +249,7 @@ function TagQuestion({
 					onCancel={onCancel}
 					onConfirm={() => onMerge(ask.to)}
 				>
-					“{ask.to}” already exists. {songs(held)} move to it and this tag is removed.
+					“{ask.to}” already exists. {songs(held)} move to it and this tag goes.
 				</ConfirmDialog>
 			)}
 		</>
@@ -342,6 +352,7 @@ function TagPage() {
 								<NoTagSongs
 									noMatch={listed.noMatch}
 									leftOutSubtags={reach === "tagOnly" && hasSubtags}
+									onIncludeSubtags={() => setReach("withSubtags")}
 								/>
 							}
 						/>

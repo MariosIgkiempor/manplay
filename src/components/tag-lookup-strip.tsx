@@ -8,6 +8,7 @@ import { Progress } from "#/components/progress.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
+import { Switch } from "#/components/ui/switch.tsx";
 import { PanelBarActions, useHasPanelBar } from "#/context/panel-bar.tsx";
 import { type LookupCandidate, lookupCoverUrl, type ReleaseId } from "#/lib/api.ts";
 import { failedSongs } from "#/lib/failures.ts";
@@ -41,7 +42,7 @@ export function TagLookupStrip({ found }: { found: TagSuggestions }) {
 	if (found.stage === "idle") {
 		const button = (
 			<Button variant="ghost" size="sm" onClick={found.start} {...tourTarget("lookup-start")}>
-				<Globe /> <span className={cn(inBar && "max-sm:sr-only")}>Look up tags</span>
+				<Globe /> <span className={cn(inBar && "max-sm:sr-only")}>Look up online</span>
 			</Button>
 		);
 		// In the side panel the button sits in its top bar, so it costs no row of its own.
@@ -54,7 +55,7 @@ export function TagLookupStrip({ found }: { found: TagSuggestions }) {
 	return (
 		<section
 			ref={moveParts}
-			aria-label="Tag lookup"
+			aria-label="Online lookup"
 			className="space-y-2.5 border-b bg-muted/30 px-3 py-2.5 text-xs"
 		>
 			{found.stage === "consent" && <Consent found={found} />}
@@ -89,22 +90,14 @@ function Close({ found, label }: { found: TagSuggestions; label: string }) {
 
 /** Shown until lookups are switched on: what is sent, and where. */
 function Consent({ found }: { found: TagSuggestions }) {
-	const phone = usePhoneLayout();
 	return (
 		<div className="space-y-2">
-			{phone ? (
-				<p className="text-muted-foreground">
-					Sends the title, first artist and album of songs you look up to MusicBrainz, and to
-					Discogs if you saved a token.
-				</p>
-			) : (
-				<Facts label="Sends the title, first artist and album of songs you look up to MusicBrainz, and to Discogs if you saved a token.">
-					<Fact tone="sent">Title</Fact>
-					<Fact tone="sent">First artist</Fact>
-					<Fact tone="sent">Album, for covers</Fact>
-					<Fact>MusicBrainz · Discogs with a token</Fact>
-				</Facts>
-			)}
+			<Facts>
+				<Fact tone="sent">Title</Fact>
+				<Fact tone="sent">First artist</Fact>
+				<Fact tone="sent">Album</Fact>
+				<Fact>To MusicBrainz, and Discogs with a token</Fact>
+			</Facts>
 			<div className="flex gap-2">
 				<Button size="sm" onClick={found.allow} {...tourTarget("lookup-allow")}>
 					Turn on and look up
@@ -156,13 +149,7 @@ function Results({ found }: { found: TagSuggestions }) {
 						>
 							Use all
 						</Button>
-						<Button
-							variant="outline"
-							size="xs"
-							data-hint="Only the tags and covers these songs do not have yet"
-							onClick={found.takeFills}
-							disabled={found.writing}
-						>
+						<Button variant="outline" size="xs" onClick={found.takeFills} disabled={found.writing}>
 							Only what is missing
 						</Button>
 					</>
@@ -230,7 +217,7 @@ function Headline({ found, left }: { found: TagSuggestions; left: number }) {
 	return (
 		<span>
 			Found tags for {tally.used} of {count(tally.songs, "song", "songs")}
-			{left === 0 && <span className="text-muted-foreground">, nothing left to use</span>}
+			{left === 0 && <span className="text-muted-foreground">, all used</span>}
 		</span>
 	);
 }
@@ -241,19 +228,15 @@ function LeftOut({ found }: { found: TagSuggestions }) {
 	if (leftOut === 0 && !found.using.includeUnsure) {
 		return null;
 	}
+	const { includeUnsure } = found.using;
+	const label = includeUnsure
+		? "Include unsure matches"
+		: `Include ${count(leftOut, "unsure match", "unsure matches")}`;
 	return (
-		<p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
-			{found.using.includeUnsure
-				? "Unsure matches are included."
-				: `${count(leftOut, "unsure match is", "unsure matches are")} left out.`}
-			<button
-				type="button"
-				className="rounded-sm text-foreground underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-				onClick={() => found.includeUnsure(!found.using.includeUnsure)}
-			>
-				{found.using.includeUnsure ? "Leave them out" : "Include them"}
-			</button>
-		</p>
+		<div className="flex items-center gap-2">
+			<Switch label={label} checked={includeUnsure} onChange={found.includeUnsure} />
+			<span aria-hidden="true">{label}</span>
+		</div>
 	);
 }
 
@@ -371,7 +354,7 @@ function CoverOffer({
 		<div className="flex items-center gap-2.5">
 			<FoundCover release={cover.release} />
 			<p className="min-w-0 flex-1">
-				{cover.replaces ? `A cover to replace the one there${songs}` : `A cover${songs}`}
+				{cover.replaces ? `Replace the cover${songs}` : `Add a cover${songs}`}
 			</p>
 			<button
 				type="button"
@@ -415,11 +398,7 @@ function Confidence({ candidate }: { candidate: LookupCandidate }) {
 				"shrink-0 rounded-md px-1.5 py-0.5 text-xs tabular-nums",
 				candidate.likely ? "bg-success/15 text-success" : "bg-warning/15 text-warning",
 			)}
-			data-hint={
-				candidate.likely
-					? "Title, artist and length agree"
-					: "Not sure this is the same recording: check before using"
-			}
+			data-hint={candidate.likely ? "Title, artist and length agree" : "Check before using"}
 		>
 			{confidenceOf(candidate)}
 		</span>

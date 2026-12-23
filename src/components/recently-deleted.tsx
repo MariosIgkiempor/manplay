@@ -187,7 +187,7 @@ export function RecentlyDeleted() {
 				{(removed, items) =>
 					removed.length + items.length === 0 ? (
 						<EmptyState icon={<History />} title="Nothing deleted">
-							Songs are kept for 30 days, shared tags and playlists for 90.
+							Songs kept 30 days, shared tags and playlists 90.
 						</EmptyState>
 					) : (
 						<div ref={moveEntries}>

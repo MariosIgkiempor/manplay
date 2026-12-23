@@ -80,10 +80,10 @@ export function removeForEveryoneQuestion(
 	return {
 		title: `Remove ${named(names)} for everyone in ${library}?`,
 		lines: [
-			`${one ? "The song goes" : `${songs.toLocaleString()} songs go`} to the ${TRASH} and ${one ? "leaves" : "leave"} every device.`,
-			`You can restore ${one ? "it" : "them"} for 30 days under Recently deleted.`,
+			`${one ? "It goes" : `${songs.toLocaleString()} songs go`} to the ${TRASH} on every device.`,
+			"Kept for 30 days in Recently deleted.",
 			...(songs > REMOVALS_WITHOUT_ASKING
-				? ["That many at once wait for one more OK before they leave the other devices."]
+				? [`More than ${REMOVALS_WITHOUT_ASKING} at once need one more OK.`]
 				: []),
 		],
 		confirmLabel: "Remove for everyone",
@@ -114,14 +114,14 @@ export function streamOnlyQuestion(count: number, device: Device["songs"]): Conf
 		lines:
 			device === "streamed"
 				? [
-						`dubpl8 can clear ${one ? "its file" : "their files"} from this phone to make room.`,
-						`${one ? "It stays" : "They stay"} in the library and ${one ? "plays" : "play"} from the Remote Library.`,
-						"A song in a playlist you keep on this phone stays kept.",
+						`${one ? "Its file" : "Their files"} may be cleared from this phone.`,
+						`${one ? "It still plays" : "They still play"} from the Remote Library.`,
+						"Songs in a kept playlist stay kept.",
 					]
 				: [
 						`${one ? "Its file goes" : "Their files go"} to the ${TRASH}.`,
-						"The songs stay in the library and play from the Remote Library.",
-						"A song the Remote Library does not have yet is left kept.",
+						"They still play from the Remote Library.",
+						"Songs not there yet stay kept.",
 					],
 		confirmLabel: "Stream only",
 		destructive: device === "folder",
@@ -137,7 +137,7 @@ export function discardEditsQuestion(count: number): ConfirmQuestion {
 	const what = count === 1 ? "this song" : `${count.toLocaleString()} songs`;
 	return {
 		title: `Discard your BPM, key and grid edits to ${what}?`,
-		lines: ["dubpl8 analyzes again and uses what it finds. This cannot be undone."],
+		lines: ["This cannot be undone."],
 		confirmLabel: "Discard edits",
 		destructive: true,
 	};

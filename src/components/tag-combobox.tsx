@@ -434,7 +434,7 @@ export function useReorderableChip({
 		"data-carried": carried,
 		// Focusable so Alt+←/→ can reorder without a mouse.
 		tabIndex: 0,
-		"data-hint": "Drag, or press Alt and an arrow key, to reorder",
+		"data-hint": "Drag, or Alt + arrows",
 		onPointerDown: (e: PointerEvent<HTMLElement>) =>
 			startDrag(e, {
 				origin: e.currentTarget,

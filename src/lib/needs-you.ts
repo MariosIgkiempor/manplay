@@ -6,8 +6,8 @@ interface ReasonWords {
 	what: [one: string, many: string];
 	/** What is the matter with it. */
 	matter: string;
-	/** What the person can do. */
-	advice: string;
+	/** What to do about it, where its choices do not say so. */
+	advice: string | null;
 }
 
 const SONG: ReasonWords["what"] = ["song", "songs"];
@@ -17,17 +17,17 @@ export const NEEDS_YOU_WORDS: Record<NeedsYouReason, ReasonWords> = {
 	emptied: {
 		what: SONG,
 		matter: "gone from the Remote Library",
-		advice: "Nothing synced before is there. Check it is the right disk, then send them again.",
+		advice: "Check it is the right disk, then send them again.",
 	},
 	changedOnBoth: {
 		what: SONG,
 		matter: "changed on both sides",
-		advice: "Choose which copy stays.",
+		advice: null,
 	},
 	sameTagChanged: {
 		what: SONG,
 		matter: "with the same tag changed on both sides",
-		advice: "Choose which value stays.",
+		advice: null,
 	},
 	noEarlierSync: {
 		what: SONG,
@@ -36,23 +36,23 @@ export const NEEDS_YOU_WORDS: Record<NeedsYouReason, ReasonWords> = {
 	},
 	otherPlace: {
 		what: SONG,
-		matter: "in another folder here than in the shared library",
+		matter: "in another folder here than in the Remote Library",
 		advice: "Include it to use your folder for everyone.",
 	},
 	duplicate: {
 		what: ["extra copy", "extra copies"],
 		matter: "of what you already have",
-		advice: "Remove it, or leave it.",
+		advice: null,
 	},
 	removedFromLibrary: {
 		what: SONG,
 		matter: "removed from the library",
-		advice: "Remove the file too, or leave it.",
+		advice: null,
 	},
 	bringIn: {
 		what: SONG,
 		matter: "nobody has in their library",
-		advice: "Bring into your library, or leave there.",
+		advice: null,
 	},
 	systemFile: {
 		what: ["macOS ._ file", "macOS ._ files"],
@@ -117,8 +117,8 @@ export function restText(onTheirOwn: number, paused: boolean): string | null {
 	const one = onTheirOwn === 1;
 	const changes = `${onTheirOwn.toLocaleString()} ${one ? "change" : "changes"}`;
 	return paused
-		? `${changes} ${one ? "waits" : "wait"} because syncing is paused on this device.`
-		: `${changes} ${one ? "syncs on its" : "sync on their"} own.`;
+		? `${changes} ${one ? "waits" : "wait"} while syncing is paused on this device.`
+		: `${changes} ${one ? "syncs" : "sync"} automatically.`;
 }
 
 /** The songs a plan sends to a destination that does not have them, and their size. */

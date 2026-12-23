@@ -134,7 +134,7 @@ const EFFECT: Record<RowEffect["kind"], { op: Op; text: string; hint?: string }>
 	changed: { op: "change", text: "New order" },
 	moved: { op: "move", text: "Moved" },
 	upToDate: { op: "skip", text: "Up to date" },
-	notWritten: { op: "wait", text: "Left out", hint: "The other one with this name is written" },
+	notWritten: { op: "wait", text: "Left out", hint: "Another one with this name is written" },
 	stays: { op: "skip", text: "Stays" },
 	removed: { op: "remove", text: "Removed" },
 	deleted: { op: "remove", text: "Deleted" },

@@ -73,7 +73,7 @@ export function ExportSummary({ report, drive }: { report: UsbExportReport; driv
 				])}
 			>
 				<p className="text-muted-foreground text-sm">
-					{plural(report.libraryTracks, "song")} in the drive's library now
+					{plural(report.libraryTracks, "song")} on the drive now
 				</p>
 			</ResultHead>
 			<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-hairline border-y py-3 text-sm">

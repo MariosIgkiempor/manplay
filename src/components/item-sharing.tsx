@@ -56,7 +56,7 @@ export function ScopeMark({ scope, held }: { scope: Scope; held: boolean }) {
 				focusable={false}
 				icon={<TriangleAlert className="text-warning" />}
 				label="Name clash"
-				detail="Settle it in Clashes."
+				detail="Rename or combine it in Clashes."
 			/>
 		);
 	}
@@ -215,9 +215,8 @@ export function LocalTagsDialog({
 			onCancel={onCancel}
 			onConfirm={() => onConfirm(choices)}
 		>
-			<Facts label="Other devices cannot see local tags. Choose what happens to each one the rules use.">
-				<Fact tone="warn">Local tags hidden from others</Fact>
-				<Fact>Choose for each</Fact>
+			<Facts>
+				<Fact tone="warn">Others cannot see these tags</Fact>
 			</Facts>
 			<TagChoices
 				tags={tags}
@@ -225,10 +224,7 @@ export function LocalTagsDialog({
 				onChoose={(t, c) => setChoices((m) => ({ ...m, [t]: c }))}
 			/>
 			{shared.length > 0 && (
-				<Facts
-					label={`Sharing ${shared.map((t) => `“${t.tag}”`).join(", ")} shows ${songs(shared.reduce((n, t) => n + t.songs, 0))} with it to everyone.`}
-					className="mt-2 flex"
-				>
+				<Facts className="mt-2 flex">
 					{shared.map((t) => (
 						<Fact key={t.tag} tone="sent">
 							{t.tag}
@@ -299,13 +295,11 @@ export function ShareDialog({
 			onConfirm={() => share.mutate({})}
 		>
 			{item.kind === "smart_playlist" ? (
-				<Facts label="Everyone in the library gets its rules.">
+				<Facts>
 					<Fact tone="sent">Rules to everyone</Fact>
 				</Facts>
 			) : (
-				<Facts
-					label={`Everyone in the library gets it${data.songs > 0 ? `, and it shows ${songs(data.songs)} to them` : ""}. They can change it, and changes come back to you.`}
-				>
+				<Facts>
 					<Fact tone="sent">To everyone</Fact>
 					{data.songs > 0 && <Fact tone="sent">{songs(data.songs)} shown</Fact>}
 					<Fact tone="changed">Edits sync both ways</Fact>
@@ -359,16 +353,13 @@ export function PrivateDialog({
 			onCancel={onClose}
 			onConfirm={() => priv.mutate(data.usedBy.length > 0)}
 		>
-			<Facts label="Removed for everyone else. You keep a copy here.">
+			<Facts>
 				<Fact tone="lost">Gone for everyone else</Fact>
 				<Fact tone="kept">Your copy here</Fact>
 			</Facts>
 			{data.usedBy.length > 0 && (
-				<Facts
-					label={`The shared smart ${data.usedBy.length === 1 ? "playlist" : "playlists"} ${data.usedBy.map((n) => `“${n}”`).join(", ")} use it: the rule is removed from ${data.usedBy.length === 1 ? "it" : "them"}.`}
-					className="mt-2 flex"
-				>
-					<Fact tone="lost">Rule removed from</Fact>
+				<Facts className="mt-2 flex">
+					<Fact tone="lost">Its rule in smart playlists</Fact>
 					{data.usedBy.map((n) => (
 						<Fact key={n}>{n}</Fact>
 					))}

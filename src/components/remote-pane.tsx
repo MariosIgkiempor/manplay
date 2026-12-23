@@ -73,7 +73,7 @@ function rowMenu({
 		items.push({ label: playing ? "Pause" : "Play", icon: playing ? Pause : Play, run: onPlay });
 	}
 	items.push({
-		label: chosen.length > 1 ? `Pull ${chosen.length} items to library` : "Pull to library",
+		label: chosen.length > 1 ? `Download ${chosen.length} items` : "Download",
 		icon: Download,
 		run: () => onPull(chosen),
 		disabled: pulling,
@@ -155,7 +155,7 @@ function RemoteRow({
 }
 
 function describePull(o: PullOutcome): string {
-	const parts = [`Pulled ${o.pulled}`];
+	const parts = [`Downloaded ${o.pulled}`];
 	if (o.skipped > 0) {
 		parts.push(`${o.skipped} already in the library`);
 	}
@@ -307,11 +307,10 @@ export function RemotePane({
 					variant="outline"
 					size="sm"
 					disabled={picked.length === 0 || pull.isPending}
-					data-hint="Download the selected files and folders into the library"
 					onClick={() => startPull(picked)}
 				>
 					<Download />
-					{pull.isPending ? "Pulling…" : "Pull to library"}
+					{pull.isPending ? "Downloading…" : "Download"}
 				</Button>
 				{toolbarEnd}
 			</div>

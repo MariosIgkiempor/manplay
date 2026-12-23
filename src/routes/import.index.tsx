@@ -101,9 +101,7 @@ function ImportPage() {
 										<FolderPlus /> Add folder
 									</Button>
 								}
-							>
-								Such as Downloads or iTunes Media.
-							</EmptyState>
+							/>
 						) : (
 							<div ref={moveFolders}>
 								<Group title="Folders" titleHidden>
@@ -159,7 +157,7 @@ function ImportSettings({ folders }: { folders: readonly ImportFolder[] }) {
 			<Group title="All folders">
 				<FieldRow
 					label="Covers for songs bought from Apple"
-					description="Sends the album's catalogue number to Apple."
+					description="Sends the album's catalog number to Apple."
 					align="center"
 				>
 					<Switch

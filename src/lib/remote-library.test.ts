@@ -96,7 +96,7 @@ describe("remoteStateText", () => {
 		{ state: { kind: "syncing", done: 0, total: 0 }, text: "Syncing" },
 		{ state: { kind: "needsYou", count: 1 }, text: "1 needs you" },
 		{ state: { kind: "needsYou", count: 5 }, text: "5 need you" },
-		{ state: { kind: "onTheirOwn", files: 1 }, text: "1 change syncs on its own" },
+		{ state: { kind: "onTheirOwn", files: 1 }, text: "1 change syncs automatically" },
 		{ state: { kind: "paused" }, text: "Paused on this device" },
 		{ state: { kind: "inSync" }, text: "In sync" },
 	] as const)("says $text", ({ state, text }) => {

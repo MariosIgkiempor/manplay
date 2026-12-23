@@ -104,6 +104,14 @@ function useRecorder(
 	}, [listening, ignore, onHeld, onChord, onCancel]);
 }
 
+/** The line over the keys. Once saved, `replacing` is already the new key. */
+function headingOf(stage: Stage, replacing: Chord | null, mac: boolean): string {
+	if (stage.kind === "saved") {
+		return "Saved";
+	}
+	return replacing ? `Replacing ${chordLabel(replacing, mac)}` : "A new key";
+}
+
 /**
  * Records one key, after Raycast's hotkey recorder: the keys show as big keycaps while held, a
  * free key saves at once, and one already in use says what will lose it before "Use anyway".
@@ -172,9 +180,7 @@ export function KeyRecorder({
 	const live = modifierCaps(held, mac);
 	return (
 		<div className="space-y-3">
-			<p className="px-0.5 text-muted-foreground text-xs">
-				{replacing ? `Replacing ${chordLabel(replacing, mac)}` : "A new key"}
-			</p>
+			<p className="px-0.5 text-muted-foreground text-xs">{headingOf(stage, replacing, mac)}</p>
 
 			<div
 				{...tourTarget("key-recorder")}

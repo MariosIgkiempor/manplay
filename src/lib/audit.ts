@@ -89,7 +89,7 @@ export function cardFor(path: string, isDir: boolean, index: IssueIndex): Card |
 					title: `${f.count} ${f.count === 1 ? "issue" : "issues"} inside`,
 					lines: [
 						...kindLines(f.kinds),
-						...(f.input > 0 ? [`${f.input} need details from you (open the folder, click ⚠)`] : []),
+						...(f.input > 0 ? [`${f.input} need details: open the folder`] : []),
 					],
 					fixable: f.fixable,
 					fixLabel: `Fix all (${f.fixable})`,
@@ -125,7 +125,7 @@ export function fixablePaths(issues: readonly AuditIssue[], scopes?: readonly st
 }
 
 const KIND_LABEL: Record<IssueKind, (n: number) => string> = {
-	notMp3: (n) => `Convert ${n} file${n === 1 ? "" : "s"} to MP3 (originals go to the ${TRASH})`,
+	notMp3: (n) => `Convert ${n} file${n === 1 ? "" : "s"} to MP3 (originals to the ${TRASH})`,
 	tagVersion: (n) => `Rewrite metadata as ID3v2.3 on ${n} file${n === 1 ? "" : "s"}`,
 	misplaced: (n) => `Move ${n} file${n === 1 ? "" : "s"} into Artist/Album folders`,
 };
@@ -142,7 +142,7 @@ export function describeFixes(issues: readonly AuditIssue[], paths: readonly str
 	const lines = (Object.keys(KIND_LABEL) as AuditIssue["kind"][])
 		.filter((k) => counts.has(k))
 		.map((k) => `• ${KIND_LABEL[k](counts.get(k) ?? 0)}`);
-	return [...lines, "", "A file that fails is left exactly as it was."];
+	return lines;
 }
 
 const KIND_COUNT: Record<IssueKind, (n: number) => string> = {

@@ -26,9 +26,7 @@ export function FailureList({
 				</div>
 			))}
 			{more > 0 && (
-				<p className="pl-6 text-muted-foreground text-xs">
-					and {more.toLocaleString()} more not listed
-				</p>
+				<p className="pl-6 text-muted-foreground text-xs">and {more.toLocaleString()} more</p>
 			)}
 		</section>
 	);

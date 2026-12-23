@@ -118,14 +118,12 @@ export function useTransfer(nameOf: (source: PaneSource) => string) {
 			<p className="break-words">{itemList(names)}</p>
 			<p className="mt-2 text-xs">
 				{pending.op === "move" ? (
-					<Facts label={`Moves them on ${nameOf(pending.dest.source)}. This can’t be undone here.`}>
+					<Facts>
 						<Fact tone="changed">Moved on {nameOf(pending.dest.source)}</Fact>
 						<Fact tone="warn">No undo here</Fact>
 					</Facts>
 				) : (
-					<Facts
-						label={`From ${nameOf(pending.session.source)} to ${nameOf(pending.dest.source)}. Files already there are skipped.`}
-					>
+					<Facts>
 						<Fact>
 							{nameOf(pending.session.source)} → {nameOf(pending.dest.source)}
 						</Fact>

@@ -120,7 +120,7 @@ export function LibraryEmpty({
 		return (
 			<EmptyState
 				icon={<Music />}
-				title="No songs in this folder yet"
+				title="No songs in this folder"
 				action={
 					<div className="flex gap-2">
 						<Button onClick={onRescan}>
@@ -148,8 +148,6 @@ export function LibraryEmpty({
 					</Button>
 				</div>
 			}
-		>
-			Songs stay where they are.
-		</EmptyState>
+		/>
 	);
 }

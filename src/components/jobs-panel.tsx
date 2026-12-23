@@ -28,7 +28,7 @@ function seconds(ms: number): number {
 function uncounted(job: Job): string {
 	switch (job.kind) {
 		case "scan":
-			return "Looking for added, changed and removed files";
+			return "Scanning…";
 		case "usbExport":
 			return "Writing to the drive";
 		default:

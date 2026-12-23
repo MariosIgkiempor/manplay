@@ -11,12 +11,8 @@ import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 const NEW_SONGS: readonly SelectOption[] = [
-	{
-		value: "stream",
-		label: "Stream",
-		hint: "Played from the Remote Library",
-	},
-	{ value: "download", label: "Download", hint: "Copied into your library folder" },
+	{ value: "stream", label: "Stream" },
+	{ value: "download", label: "Download" },
 ];
 
 /** Cache sizes offered, in GB. */
@@ -82,7 +78,7 @@ export function StreamingSettings() {
 					size="sm"
 					disabled={!cache || cache.used === 0 || empty.isPending}
 					confirmLabel="Empty the stream cache"
-					consequence="Played songs stream from the Remote Library again. Kept songs stay."
+					consequence="Kept songs stay."
 					onConfirm={() => empty.mutate()}
 				>
 					<Trash2 />

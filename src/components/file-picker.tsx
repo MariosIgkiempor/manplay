@@ -328,7 +328,7 @@ function Notices({
 			{problems.map((problem) => problem && <ErrorLine key={problem}>{problem}</ErrorLine>)}
 			{replacing && (
 				<div role="alert" className="px-1 text-sm text-warning">
-					“{replacing}” is already in this folder. Saving here replaces it.
+					“{replacing}” is already here.
 				</div>
 			)}
 		</>
@@ -594,7 +594,7 @@ function Entries({
 	if (shown.length === 0) {
 		return (
 			<div className="px-2 py-1.5 text-muted-foreground text-sm">
-				{filtered ? "Nothing here matches the filter." : "This folder is empty."}
+				{filtered ? "No matches" : "This folder is empty."}
 			</div>
 		);
 	}

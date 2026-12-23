@@ -130,8 +130,7 @@ export function rowIcon(row: FilterRow): LucideIcon {
 		: FIELD_LOOK[placeOf(row).field].icon;
 }
 
-export const DEVICE_ONLY_NOTE =
-	"Counted when a song reached this device, so other devices may list different songs.";
+export const DEVICE_ONLY_NOTE = "Counted from when each song reached this device.";
 
 /** Keys as the user writes them: Camelot (`8A`) or musical (`Am`). */
 export function useWording(): Wording {
@@ -506,7 +505,7 @@ function RowLine({
 				ref={handle}
 				type="button"
 				aria-label="Move this rule"
-				data-hint={touch ? undefined : "Drag, or press Alt and ↑ or ↓, to move it"}
+				data-hint={touch ? undefined : "Drag, or Alt ↑ ↓"}
 				onPointerDown={(e) => {
 					if (line.current) {
 						startDrag(e, {

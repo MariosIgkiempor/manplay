@@ -155,7 +155,7 @@ function PlacesGroup({ libraryName }: { libraryName: string | undefined }) {
 				<PhoneLink
 					to="/remote"
 					icon={<UserRoundPen />}
-					label="Waiting for you"
+					label="Needs you"
 					trailing={waiting === 0 ? "Nothing" : waiting?.toLocaleString()}
 					tone={waiting ? "warn" : "ok"}
 				/>

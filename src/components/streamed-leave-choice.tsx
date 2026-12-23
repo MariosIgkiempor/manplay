@@ -5,18 +5,18 @@ import type { StreamedOnLeaving } from "#/lib/api.ts";
 const OPTIONS: readonly { value: StreamedOnLeaving; label: string; hint: string }[] = [
 	{
 		value: "download",
-		label: "Download them first (recommended)",
-		hint: "If any cannot be downloaded, this device does not leave.",
+		label: "Download them first",
+		hint: "If one fails, this device stays in the library.",
 	},
 	{
 		value: "keepUnplayable",
-		label: "Keep them as unplayable entries",
-		hint: "They play again after you join the library again.",
+		label: "Keep them, unplayable",
+		hint: "They play again if you rejoin.",
 	},
 	{
 		value: "remove",
 		label: "Remove them",
-		hint: "They leave your playlists and tags too. The database is backed up first.",
+		hint: "Also from playlists and tags. The database is backed up first.",
 	},
 ];
 
@@ -32,18 +32,16 @@ export function StreamedLeaveChoice({
 	count,
 	value,
 	onChange,
-	disabled,
 }: {
 	count: number;
 	value: StreamedOnLeaving;
 	onChange: (next: StreamedOnLeaving) => void;
-	disabled?: boolean;
 }) {
 	const name = useId();
 	return (
-		<fieldset className="mt-3 space-y-1.5" disabled={disabled}>
+		<fieldset className="mt-3 space-y-1.5">
 			<legend className="font-medium text-foreground text-sm">
-				This device streams {songs(count)} from it. What happens to them?
+				What happens to the {songs(count)} this device streams?
 			</legend>
 			{OPTIONS.map((option) => (
 				<RadioChoice

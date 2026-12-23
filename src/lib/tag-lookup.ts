@@ -241,7 +241,7 @@ export function reasonWithoutMatch(song: SongLookup): string | null {
 		case "noMatch":
 			return "No song like this was found online";
 		case "notEnoughTags":
-			return "Needs a title and an artist to search with";
+			return "Needs a title and an artist";
 		case "failed":
 			return song.outcome.message;
 	}

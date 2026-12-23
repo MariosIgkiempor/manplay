@@ -164,7 +164,7 @@ const COLUMNS: readonly Column[] = [
 	},
 	{
 		id: "duration",
-		label: "Time",
+		label: "Length",
 		sort: "duration",
 		figure: true,
 		width: "3.5rem",
@@ -590,13 +590,13 @@ function SortHeading({
 /** How a song suits the live one, in words and as a colour; nothing to say when neither fits. */
 function matchWords(fit: Match): { words: string; tone: string } | null {
 	if (fit.key && fit.tempo) {
-		return { words: "Key and tempo suit the live song", tone: "bg-success" };
+		return { words: "Key and tempo match", tone: "bg-success" };
 	}
 	if (fit.key) {
-		return { words: "Key suits the live song", tone: "bg-warning" };
+		return { words: "Key matches", tone: "bg-warning" };
 	}
 	if (fit.tempo) {
-		return { words: "Tempo suits the live song", tone: "bg-warning" };
+		return { words: "Tempo matches", tone: "bg-warning" };
 	}
 	return null;
 }

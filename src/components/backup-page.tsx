@@ -23,8 +23,8 @@ import { usePlaceTab } from "#/lib/use-place-tab.ts";
 function RunHistory({ target }: { target: SyncTarget }) {
 	const history = useSyncHistory();
 	return (
-		<Group title="Runs" titleHidden>
-			<Loaded queries={[history]} what="this Backup's runs">
+		<Group title="History" titleHidden>
+			<Loaded queries={[history]} what="this Backup's history">
 				{(runs) => (
 					<HistoryList
 						entries={syncEntries(runs.filter((r) => r.targetId === target.id))}

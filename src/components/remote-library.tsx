@@ -28,6 +28,7 @@ import {
 	useSyncTargets,
 	useTracks,
 } from "#/lib/queries.ts";
+import { lastSyncText } from "#/lib/remote-library.ts";
 import type { SyncDirection } from "#/lib/sync-choices.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
@@ -42,7 +43,7 @@ function RejoinRow() {
 	return (
 		<Group>
 			<FieldRow
-				label={`You were in ${rejoin.name ?? "a Remote Library"} before this library was restored.`}
+				label={`You were in ${rejoin.name ?? "a Remote Library"} before the restore.`}
 				align="center"
 			>
 				<Button
@@ -86,9 +87,7 @@ export function NotSetUp() {
 						</Button>
 					</div>
 				}
-			>
-				Songs, playlists, tags and cues live in a folder you own.
-			</EmptyState>
+			/>
 			<UnavailableSongs />
 		</Screen>
 	);
@@ -173,6 +172,7 @@ function Joined({
 }) {
 	const [leaving, setLeaving] = useState(false);
 	const syncNow = useSyncLibraryNow();
+	const lastSync = useLibrarySyncStatus().data?.last;
 	const needsYou = useRemoteState().kind === "needsYou";
 	const phone = usePhoneLayout();
 	const menu = useLibraryMenu({
@@ -214,6 +214,7 @@ function Joined({
 				action={{
 					label: "Sync now",
 					icon: <RefreshCw />,
+					hint: lastSyncText(lastSync ?? null),
 					disabled: syncNow.isPending,
 					onSelect: () => syncNow.mutate(),
 				}}

@@ -122,7 +122,7 @@ function Check({
 function QualityChip({ quality }: { quality: Quality }) {
 	return (
 		<span
-			data-hint={quality.low ? "Low bitrate: may sound thin on a club system" : quality.label}
+			data-hint={quality.low ? "Low bitrate" : quality.label}
 			className={cn(
 				"inline-flex max-w-full truncate rounded px-1.5 py-px font-medium text-2xs tabular-nums",
 				quality.low ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground",
@@ -291,9 +291,9 @@ function ReleaseFacts({ group }: { group: ImportGroup }) {
 			)}
 			{f.embeddedArt && (
 				<span
-					data-hint="Cover art inside the files"
+					data-hint="Has cover art"
 					role="img"
-					aria-label="Cover art inside the files"
+					aria-label="Has cover art"
 					className="flex h-4 items-center [&_svg]:size-3 [&_svg]:opacity-60"
 				>
 					<ImageIcon />
@@ -303,13 +303,16 @@ function ReleaseFacts({ group }: { group: ImportGroup }) {
 	);
 }
 
-const STATUS: Record<Exclude<ImportTrack["status"], "new">, { label: string; hint: string }> = {
-	inLibrary: { label: "In library", hint: "This exact file is already in your library." },
+const STATUS: Record<
+	Exclude<ImportTrack["status"], "new">,
+	{ label: string; hint: string | null }
+> = {
+	inLibrary: { label: "In library", hint: null },
 	sameAudio: {
 		label: "Same audio",
-		hint: "Your library has this recording under another name or tags",
+		hint: "In your library under another name",
 	},
-	duplicate: { label: "Repeat", hint: "The same audio appears earlier in this list." },
+	duplicate: { label: "Repeat", hint: "Appears twice here" },
 };
 
 /** Why a track cannot be imported, with where the library has it on hover. */
@@ -318,7 +321,7 @@ function StatusBadge({ track }: { track: ImportTrack }) {
 		return null;
 	}
 	const s = STATUS[track.status];
-	const hint = track.sameAs ? `${s.hint}: ${track.sameAs}` : s.hint;
+	const hint = [s.hint, track.sameAs].filter(Boolean).join(": ") || undefined;
 	return (
 		<Badge variant="secondary" data-hint={hint} className="shrink-0">
 			{s.label}
@@ -368,7 +371,7 @@ function TrackRow({
 			items={[
 				{ label: "Play", icon: <Play />, onSelect: () => p.playback.onToggle(track) },
 				isNew && {
-					label: keys.length > 1 ? "Import picked" : "Import",
+					label: keys.length > 1 ? "Import selected" : "Import",
 					icon: <Plus />,
 					disabled: p.busy,
 					onSelect: () => p.onImport(keys),
@@ -403,7 +406,7 @@ function TrackRow({
 					!isNew && "text-muted-foreground",
 				)}
 			>
-				<Check checked={picked} label={`Pick ${track.title}`} onChange={() => p.onToggle(key)} />
+				<Check checked={picked} label={`Select ${track.title}`} onChange={() => p.onToggle(key)} />
 				<PlayCell track={track} playback={p.playback} number={number} />
 				<span className="flex min-w-0 items-center gap-2 pl-10" data-hint={track.file}>
 					{/* The artist only where it is not the release's. */}
@@ -490,7 +493,6 @@ function ImportReleaseButton({ keys, p }: { keys: readonly string[]; p: ReleaseP
 				e.stopPropagation();
 				p.onImport(keys);
 			}}
-			data-hint={`Import the ${keys.length} new ${keys.length === 1 ? "song" : "songs"} of this release`}
 			className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-primary-ink text-xs opacity-0 outline-none transition-opacity hover:bg-primary/10 focus-visible:opacity-100 disabled:hidden group-hover/row:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-3.5"
 		>
 			<Plus /> Import
@@ -551,7 +553,7 @@ function releaseMenu(
 			disabled: p.busy,
 			onSelect: () => p.onImport(fresh),
 		},
-		{ label: "Pick all", icon: <CheckSquare />, onSelect: () => p.onSetMany(keys, true) },
+		{ label: "Select all", icon: <CheckSquare />, onSelect: () => p.onSetMany(keys, true) },
 		"separator",
 		{
 			label: `Move ${p.group.fromZip ? "zip" : "release"} to ${TRASH}…`,
@@ -600,7 +602,9 @@ export function ReleaseRows(p: ReleaseProps) {
 						checked={all}
 						some={picked > 0}
 						label={
-							single ? `Pick ${single.title}` : `Pick every song of ${edit.album || "this release"}`
+							single
+								? `Select ${single.title}`
+								: `Select every song of ${edit.album || "this release"}`
 						}
 						onChange={pickAll}
 					/>
@@ -617,7 +621,7 @@ export function ReleaseRows(p: ReleaseProps) {
 						) : (
 							picked > 0 && (
 								<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-									{picked} of {keys.length}
+									{picked} of {keys.length} selected
 								</span>
 							)
 						)}
@@ -638,7 +642,7 @@ export function ReleaseRows(p: ReleaseProps) {
 /** Column names over the list, in the same grid as the rows. */
 export function BrowserHeader() {
 	const cols: [string, ReactNode][] = [
-		["Time", <Clock key="t" />],
+		["Length", <Clock key="t" />],
 		["Quality", null],
 	];
 	return (

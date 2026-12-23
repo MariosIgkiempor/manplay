@@ -297,7 +297,7 @@ describe("chosenCandidate", () => {
 describe("reasonWithoutMatch", () => {
 	it.each<[SongLookup["outcome"], string | null]>([
 		[{ kind: "noMatch" }, "No song like this was found online"],
-		[{ kind: "notEnoughTags" }, "Needs a title and an artist to search with"],
+		[{ kind: "notEnoughTags" }, "Needs a title and an artist"],
 		[{ kind: "failed", message: "MusicBrainz is not answering" }, "MusicBrainz is not answering"],
 		[{ kind: "matched", candidates: [candidate(true, [])] }, null],
 	])("%o", (outcome, expected) => {

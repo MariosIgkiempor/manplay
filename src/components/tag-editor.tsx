@@ -290,9 +290,7 @@ function Body({
 	}
 	if (view.data.count === 0) {
 		return (
-			<p className="p-4 text-muted-foreground text-sm">
-				No songs here. Select a song, or a folder that contains songs.
-			</p>
+			<p className="p-4 text-muted-foreground text-sm">Select a song, or a folder with songs</p>
 		);
 	}
 	return (

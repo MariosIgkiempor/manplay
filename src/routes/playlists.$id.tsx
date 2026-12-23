@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { ListMusic, ListPlus, ListX } from "lucide-react";
 import { useMemo } from "react";
 import { flushSync } from "react-dom";
@@ -18,14 +18,14 @@ import { SongList } from "#/components/song-list.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useSayFailed, useUndo } from "#/context/undo-context.ts";
 import { moveInPlaylist, playlistTracks, type Track } from "#/lib/api.ts";
-import { startChoosing } from "#/lib/choosing-songs.ts";
 import { exportNameOf } from "#/lib/export-name.ts";
 import { duration } from "#/lib/format.ts";
 import { movedAfter } from "#/lib/list-reorder.ts";
 import { askPageEdit } from "#/lib/page-edit.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
-import { useLibraryView, useSetExportName } from "#/lib/queries.ts";
+import { useSetExportName } from "#/lib/queries.ts";
 import { undoMoveInPlaylist } from "#/lib/undo-entries.ts";
+import { useAddSongs } from "#/lib/use-add-songs.ts";
 import { removeTracksFromPlaylist } from "#/lib/use-add-to-playlist.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { shareablePlaylist, usePlaylistMenu } from "#/lib/use-playlist-menu.tsx";
@@ -44,7 +44,6 @@ function PlaylistPage() {
 	const { id } = Route.useParams();
 	const playlistId = Number(id);
 	const queryClient = useQueryClient();
-	const navigate = useNavigate();
 	const { record } = useUndo();
 	const phone = usePhoneLayout();
 
@@ -114,13 +113,7 @@ function PlaylistPage() {
 		listOrder: "Playlist order",
 	});
 	const chooseSongs = useChooseSongsEntry(list.length);
-	const { setView } = useLibraryView();
-	const pickSongs = () => {
-		if (playlist) {
-			setView("songs");
-			void navigate({ to: "/" }).then(() => startChoosing("library", { into: playlist.id }));
-		}
-	};
+	const addSongs = useAddSongs(playlistId);
 	const seconds = listed.shown.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
 	// Each song keeps its number from the playlist's order, however the list is sorted.
 	const places = useMemo(() => new Map(list.map((t, i) => [t.id, i])), [list]);
@@ -150,7 +143,7 @@ function PlaylistPage() {
 					choose={chooseSongs}
 					phoneMenu={
 						playlist && [
-							{ label: "Add songs", icon: <ListPlus />, onSelect: pickSongs },
+							{ label: "Add songs", icon: <ListPlus />, onSelect: addSongs },
 							"separator",
 							...menu.entries(playlist),
 						]
@@ -182,10 +175,8 @@ function PlaylistPage() {
 									<EmptyState
 										icon={<ListMusic />}
 										title="This playlist is empty"
-										action={phone && <Button onClick={pickSongs}>Add songs</Button>}
-									>
-										{!phone && "Right-click songs in the library to add them."}
-									</EmptyState>
+										action={<Button onClick={addSongs}>Add songs</Button>}
+									/>
 								)
 							}
 						>

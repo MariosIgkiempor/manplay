@@ -6,7 +6,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
 const { backupProgressSchema, backupStatusChangeSchema, backupStatusSchema, backupViewSchema } =
 	await import("#/lib/api.ts");
-const { backupDays, backupRunCounts, backupStanding } = await import("#/lib/backup-status.ts");
+const { backupDays, backupStanding } = await import("#/lib/backup-status.ts");
 
 /** A view as `backup_views` sends it (`backup::BackupView`). */
 const VIEW = {
@@ -76,12 +76,12 @@ describe("backupStanding", () => {
 		[{ kind: "incomplete", failed: 1 }, "1 file not copied", "none"],
 		[{ kind: "unreachable", error: "timed out" }, "Can't be reached", "none"],
 		[{ kind: "failed", error: "no library folder" }, "Could not run", "none"],
-		[{ kind: "held", removals: 31, differing: 0 }, "31 removals wait for you", "letThrough"],
+		[{ kind: "held", removals: 31, differing: 0 }, "31 removals need you", "letThrough"],
 		[{ kind: "held", removals: 0, differing: 1 }, "1 file differs from your songs", "letThrough"],
 		[{ kind: "held", removals: 0, differing: 3 }, "3 files differ from your songs", "letThrough"],
 		[
 			{ kind: "held", removals: 31, differing: 2 },
-			"31 removals and 2 files wait for you",
+			"31 removals and 2 files need you",
 			"letThrough",
 		],
 		[
@@ -89,27 +89,9 @@ describe("backupStanding", () => {
 			"Studio Mac backs up here",
 			"anotherFolder",
 		],
-		[{ kind: "holdsSharedLibrary" }, "Holds a shared library", "anotherFolder"],
+		[{ kind: "holdsSharedLibrary" }, "Holds a Remote Library", "anotherFolder"],
 	])("%o", (status, title, need) => {
 		expect(backupStanding(backupStatusSchema.parse(status))).toMatchObject({ title, need });
-	});
-});
-
-describe("backupRunCounts", () => {
-	it.each([
-		["nothing", { uploaded: 0, moved: 0, replaced: 0, removed: 0 }, []],
-		[
-			"some of each",
-			{ uploaded: 1200, moved: 2, replaced: 1, removed: 3 },
-			[
-				{ op: "upload", n: 1200 },
-				{ op: "replace", n: 1 },
-				{ op: "move", n: 2 },
-				{ op: "remove", n: 3 },
-			],
-		],
-	])("%s", (_name, run, want) => {
-		expect(backupRunCounts(run)).toEqual(want);
 	});
 });
 

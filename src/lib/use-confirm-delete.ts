@@ -21,7 +21,7 @@ export function useConfirmDelete(): (
 				paths.some((path) => track.path === path || isInside(track.path, path)),
 			).length;
 		return home?.kind === "target" && songs > 0
-			? askConfirm(removeForEveryoneQuestion(names, songs, home.name ?? "the shared library"))
+			? askConfirm(removeForEveryoneQuestion(names, songs, home.name ?? "the Remote Library"))
 			: confirmTrash(names);
 	};
 }

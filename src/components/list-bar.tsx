@@ -191,18 +191,19 @@ function Search({
 	const pinned = useContext(PinnedContext);
 	const phone = usePhoneLayout();
 	const input = useRef<HTMLInputElement>(null);
+	const emptyThenLeave = () => {
+		if (value === "") {
+			input.current?.blur();
+		} else {
+			onChange("");
+		}
+	};
 	const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
 		if (e.key === "Escape") {
 			e.preventDefault();
 			// The page behind it has Escape for itself only once the field is left.
 			e.stopPropagation();
-			if (onEscape) {
-				onEscape();
-			} else if (value === "") {
-				e.currentTarget.blur();
-			} else {
-				onChange("");
-			}
+			(onEscape ?? emptyThenLeave)();
 		} else if (phone && e.key === "Enter") {
 			e.currentTarget.blur();
 		} else if ((e.key === "Enter" || e.key === "ArrowDown") && onGoToResults()) {

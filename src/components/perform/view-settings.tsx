@@ -52,7 +52,7 @@ const LAYOUT = choice("layout", "Decks show", DECK_LAYOUTS, {
 	stacked: "Stacked waveforms",
 	turntable: "Turntables",
 });
-const COLOUR = choice("waveColour", "Colour", WAVE_COLOURS, {
+const COLOUR = choice("waveColour", "Color", WAVE_COLOURS, {
 	theme: "Theme",
 	blue: "Blue",
 	spectrum: "Spectrum",
@@ -60,10 +60,10 @@ const COLOUR = choice("waveColour", "Colour", WAVE_COLOURS, {
 });
 const SHAPE = choice("waveShape", "Shape", WAVE_SHAPES, {
 	mirrored: "Mirrored",
-	bottom: "From the foot",
+	bottom: "One-sided",
 });
 const PLAYHEAD = choice("playhead", "Playhead", PLAYHEADS, {
-	centre: "Centre",
+	centre: "Center",
 	third: "A third in",
 });
 const BEAT_GRID = choice("beatGrid", "Beat grid", BEAT_GRIDS, {
@@ -78,10 +78,10 @@ const ROWS = choice("rowDensity", "Rows", ROW_DENSITIES, {
 	normal: "Normal",
 	roomy: "Roomy",
 });
-const MATCH = choice("match", "Songs that suit the live one", MATCH_SHOWS, {
-	off: "As the rest",
+const MATCH = choice("match", "Matching songs", MATCH_SHOWS, {
+	off: "Plain",
 	mark: "Marked",
-	dim: "Rest dimmed",
+	dim: "Others dimmed",
 });
 
 const COLUMN_NAMES: Record<SongColumn, string> = {

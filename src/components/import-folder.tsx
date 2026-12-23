@@ -28,10 +28,7 @@ import { usePlaceTab } from "#/lib/use-place-tab.ts";
 
 /** How a folder's songs come in, in a few words. */
 function howLine(f: ImportFolder): string {
-	const parts = [
-		f.autoImport ? "Imports new songs automatically" : "You pick what to import",
-		f.convertAac && "AAC converted to MP3",
-	];
+	const parts = [f.autoImport && "Automatic", f.convertAac && "AAC to MP3"];
 	return parts.filter(Boolean).join(" · ");
 }
 
@@ -112,7 +109,6 @@ export function ImportFolderPage({ id }: { id: ImportFolderId }) {
 				action={{
 					label: "Rescan",
 					icon: s.find.isPending ? <BeatLoader /> : <RefreshCw />,
-					hint: "Rescan (only files that changed)",
 					disabled: !canScan,
 					onSelect: () => s.rescan(false),
 				}}
@@ -120,7 +116,6 @@ export function ImportFolderPage({ id }: { id: ImportFolderId }) {
 					{
 						label: "Full rescan",
 						icon: <RotateCcw />,
-						hint: "Full rescan: read every file again",
 						disabled: !canScan,
 						onSelect: () => s.rescan(true),
 					},
@@ -129,7 +124,6 @@ export function ImportFolderPage({ id }: { id: ImportFolderId }) {
 						label: "Watching",
 						icon: <Eye />,
 						checked: folder.enabled,
-						hint: "Off: dubpl8 stops looking in this folder. Nothing is removed.",
 						onSelect: () => update.mutate({ ...folder, enabled: !folder.enabled }),
 					},
 				]}
@@ -183,7 +177,7 @@ export function ImportFolderSettings({ folder }: { folder: ImportFolder }) {
 					label="Convert AAC to MP3"
 				/>
 			</FieldRow>
-			<FieldRow label="Stop importing from here" align="center">
+			<FieldRow label="Remove folder" align="center">
 				<ConfirmButton
 					size="sm"
 					variant="outline"
@@ -192,7 +186,7 @@ export function ImportFolderSettings({ folder }: { folder: ImportFolder }) {
 					destructive
 					confirmLabel={`Stop importing from ${folderName(folder.path)}`}
 					consequence={
-						<Facts label="The folder, imported songs and history stay.">
+						<Facts>
 							<Fact tone="kept">Folder's files</Fact>
 							<Fact tone="kept">Imported songs</Fact>
 							<Fact tone="kept">History</Fact>

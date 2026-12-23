@@ -51,7 +51,7 @@ interface FileIssues {
 
 /** Files of one folder, as the lists show them. */
 interface FolderFiles {
-	/** The folder below the library folder, `A / B`, or "Library folder". */
+	/** The folder below the library folder, `A / B`, or "Music folder". */
 	label: string;
 	files: FileIssues[];
 }
@@ -69,7 +69,7 @@ function groupByFile(issues: readonly AuditIssue[]): FileIssues[] {
 }
 
 function folderLabel(root: string, path: FilePath): string {
-	return relSegments(root, path).slice(0, -1).join(" / ") || "Library folder";
+	return relSegments(root, path).slice(0, -1).join(" / ") || "Music folder";
 }
 
 function groupByFolder(root: string, files: readonly FileIssues[]): FolderFiles[] {
@@ -90,12 +90,7 @@ export function IssuesIndicator({ onClick }: { onClick: () => void }) {
 	const files = new Set(issues.map((i) => i.path)).size;
 	const full = `${countOf(issues.length, "file issue")} in ${countOf(files, "file")}`;
 	return (
-		<StatusNotice
-			icon={<TriangleAlert />}
-			onClick={onClick}
-			data-hint={`${full}. Review and fix them.`}
-			aria-label={full}
-		>
+		<StatusNotice icon={<TriangleAlert />} onClick={onClick} aria-label={full}>
 			{countOf(issues.length, "issue")}
 		</StatusNotice>
 	);
@@ -196,10 +191,10 @@ const KIND_NAME: Record<IssueKind, string> = {
 	misplaced: "Wrong folder",
 };
 
-const KIND_HINT: Record<IssueKind, string> = {
-	notMp3: "Tick every file that can be converted to MP3",
-	tagVersion: "Tick every file whose tags can be rewritten as ID3v2.3, which CDJs read",
-	misplaced: "Tick every file that can be moved into its Artist/Album folder",
+/** What a kind's name does not say of it. */
+const KIND_HINT: Partial<Record<IssueKind, string>> = {
+	tagVersion: "ID3v2.4, which older players cannot read",
+	misplaced: "Not in its artist and album folder",
 };
 
 /** One chip per kind of issue: pressing it ticks every fixable file with that kind. */
@@ -270,7 +265,7 @@ function FileRow({
 			render={<li />}
 			items={[
 				{
-					label: checked ? "Untick" : "Tick",
+					label: checked ? "Deselect" : "Select",
 					icon: checked ? <Square /> : <SquareCheck />,
 					disabled,
 					onSelect: onToggle,
@@ -290,7 +285,7 @@ function FileRow({
 					checked={checked}
 					disabled={disabled}
 					onChange={onToggle}
-					aria-label={`Tick ${name}`}
+					aria-label={`Select ${name}`}
 				/>
 				<ProblemText
 					name={name}
@@ -331,7 +326,7 @@ function FolderRow({
 					id={id}
 					state={tickState(ticks.picked, paths)}
 					disabled={disabled}
-					label={`Tick every file in ${folder.label}`}
+					label={`Select every file in ${folder.label}`}
 					onChange={() => ticks.toggleAll(paths)}
 				/>
 				<span className="min-w-0 flex-1 truncate font-medium text-muted-foreground text-xs">
@@ -395,7 +390,7 @@ function FixableList({
 					disabled={disabled}
 					onClick={() => ticks.toggleAll(paths)}
 				>
-					{tickState(ticks.picked, paths) === "all" ? "Untick all" : "Tick all"}
+					{tickState(ticks.picked, paths) === "all" ? "Deselect all" : "Select all"}
 				</Button>
 			}
 		>
@@ -544,7 +539,6 @@ function FixReview({
 	return (
 		<ReviewSheet
 			title={`Fix ${countOf(count, "file")}`}
-			summary="A file that fails is left as it was; the rest carry on."
 			onBack={onBack}
 			confirm={
 				<ConfirmButton
@@ -620,7 +614,9 @@ function IssueLists({
 	return (
 		<div {...LIST_GROUP} className="space-y-3 pb-5">
 			<ActionBar
-				summary={tickedCount === 0 ? "Tick files to fix" : `${countOf(tickedCount, "file")} ticked`}
+				summary={
+					tickedCount === 0 ? "Select files to fix" : `${countOf(tickedCount, "file")} selected`
+				}
 				detail={
 					fixable.length > 0 ? (
 						<KindPicker issues={issues} ticks={ticks} disabled={fixing} />
@@ -631,7 +627,7 @@ function IssueLists({
 					variant="ghost"
 					size="icon-sm"
 					aria-label="Check again"
-					data-hint="Check the library again"
+					data-hint="Check again"
 					disabled={checking || fixing}
 					onClick={onRecheck}
 				>
@@ -641,11 +637,7 @@ function IssueLists({
 					Review
 				</Button>
 			</ActionBar>
-			{noFfmpeg && (
-				<ErrorLine>
-					ffmpeg is missing, so files can't be converted to MP3. Reinstall dubpl8.
-				</ErrorLine>
-			)}
+			{noFfmpeg && <ErrorLine>ffmpeg is missing. Reinstall dubpl8 to convert to MP3.</ErrorLine>}
 			{notice && <ResultLine notice={notice} />}
 			{fixable.length > 0 && (
 				<FixableList files={fixable} root={root} ticks={ticks} disabled={fixing} />

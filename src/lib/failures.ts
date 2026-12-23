@@ -30,17 +30,17 @@ const MEANINGS: readonly Meaning[] = [
 	{
 		reason: /^(a file is already at that path|destination path already exists)$/,
 		title: "A file is already at the new path",
-		fix: "Nothing was overwritten. Remove or rename the file that is there, then sync again.",
+		fix: "Remove or rename it, then sync again.",
 	},
 	{
 		reason: /^source changed since review$/,
 		title: "The file changed after the review",
-		fix: "Someone edited it there while you were reviewing. Sync again to compare.",
+		fix: "Sync again to compare.",
 	},
 	{
 		reason: /^not changed, backup failed/,
-		title: "The backup failed, so the file was left alone",
-		fix: "Free up space or check access to the backup folder, then sync again.",
+		title: "Backup failed, file left alone",
+		fix: "Free up space or check the backup folder, then sync again.",
 	},
 	{ reason: /operation not permitted|permission denied/i, fix: NO_ACCESS_FIX[PLATFORM] },
 	{

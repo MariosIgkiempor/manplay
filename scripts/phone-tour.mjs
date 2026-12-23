@@ -15,7 +15,7 @@ const tab = (name) => `role=tab[name="${name}"]`;
 const SONG = "role=option";
 const SONG_MENU = { hold: SONG };
 const PLAYER = 'role=button[name^="Open the player"]';
-const DRIVE = press("Pick the drive");
+const DRIVE = press("Choose the drive");
 const RULE_HOUSE = [press("Filter"), 'role=combobox[name="Tags"]', "role=option[name=/^House/]"];
 /** Closes a field's list, then the sheet it is in. */
 const ESCAPE = { key: "Escape" };
@@ -116,11 +116,7 @@ export const PHONE_TOUR = [
 	["tag-icon", "/tags/Genre/House", press("More actions"), press("Icon…")],
 	["tag-new", "/tags", press("New tag")],
 	["metadata-value", "/metadata", "role=button[name=/^Atlas Motel 1/]"],
-	[
-		"metadata-search",
-		"/metadata",
-		{ fill: 'role=textbox[name="Search values"]', text: "a" },
-	],
+	["metadata-search", "/metadata", { fill: 'role=textbox[name="Search values"]', text: "a" }],
 	["metadata-menu", "/metadata", { hold: 'role=button[name^="More for"]' }],
 	["usb-contents", "/usb", DRIVE],
 	["usb-choose", "/usb", DRIVE, tab("Export")],

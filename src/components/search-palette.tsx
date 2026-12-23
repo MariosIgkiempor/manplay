@@ -96,7 +96,7 @@ function RowChip({
 function unsavable(search: SearchRules): string | null {
 	const rules = storableRules(search);
 	if (rules === null) {
-		return "A song, a playlist or On this device cannot go in a smart playlist";
+		return "Cannot save a song, a playlist or On this device";
 	}
 	return hasRules(rules) ? null : "Add a rule first";
 }

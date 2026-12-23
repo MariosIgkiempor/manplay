@@ -61,7 +61,7 @@ import { cn } from "#/lib/utils.ts";
 
 /** Why a refused load was refused, said so the DJ knows what to change. */
 const PLAYING_OUT = (deck: DeckId) =>
-	`Deck ${deckNumber(deck)} is live: bring its fader down or turn off Load lock`;
+	`Deck ${deckNumber(deck)} is live. Lower its fader or turn off Load lock.`;
 
 /** The last start or stop asked of the engine, so the next goes after it and they land in order. */
 let lastTurn: Promise<unknown> = Promise.resolve();

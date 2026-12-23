@@ -166,7 +166,6 @@ function Library() {
 						hasRoot && {
 							label: "Rescan",
 							icon: scanning ? <BeatLoader /> : <RefreshCw />,
-							hint: "Look for added, changed and removed files",
 							onSelect: () => scan.mutate("saved"),
 							disabled: scanning,
 						},

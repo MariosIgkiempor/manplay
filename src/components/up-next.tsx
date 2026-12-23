@@ -1,4 +1,4 @@
-import { GripVertical, Trash2, X } from "lucide-react";
+import { GripVertical, Repeat, Repeat1, Trash2, X } from "lucide-react";
 import { type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { AddToPlaylistMenu } from "#/components/add-to-playlist-menu.tsx";
 import { SwipeActions } from "#/components/phone/swipe-actions.tsx";
@@ -208,23 +208,18 @@ export function UpNext({
 						Up next{waiting > 0 && <span className="tabular-nums"> · {songs(waiting)}</span>}
 					</h3>
 					{waiting > 0 && (
-						<Button
-							variant="ghost"
-							size="xs"
-							data-hint="Take every waiting song out of the queue"
-							onClick={clear}
-						>
+						<Button variant="ghost" size="xs" onClick={clear}>
 							Clear
 						</Button>
 					)}
 				</div>
 				<div ref={moveRows}>
 					{waiting === 0 ? (
-						<p className="px-2 py-3 text-muted-foreground text-sm">
-							{p.repeat === "all" && p.queue.length > 0
-								? "The queue starts over after this song"
-								: "Nothing is waiting"}
-						</p>
+						p.repeat === "all" && p.queue.length > 0 ? (
+							<RepeatNote mode="all" className="py-3 text-sm" />
+						) : (
+							<p className="px-2 py-3 text-muted-foreground text-sm">Nothing is waiting</p>
+						)
 					) : (
 						<ol
 							ref={zoneRef}
@@ -250,25 +245,30 @@ export function UpNext({
 	);
 }
 
+/** What repeat does, by the mark of its button. */
+function RepeatNote({ mode, className }: { mode: "all" | "one"; className?: string }) {
+	const Mark = mode === "all" ? Repeat : Repeat1;
+	return (
+		<p className={cn("flex items-center gap-1.5 px-2 text-muted-foreground", className)}>
+			<Mark aria-hidden="true" className="size-3.5" />
+			{mode === "all" ? "Repeats from the top" : "Repeats this song"}
+		</p>
+	);
+}
+
 /** What the rows do not say: what repeat does after them. */
 function QueueNotes({ waiting }: { waiting: number }) {
 	const p = usePlayer();
 	return (
 		<>
-			{waiting > 0 && p.repeat === "all" && (
-				<p className="px-2 pt-1 text-muted-foreground text-xs">Then the queue starts over.</p>
-			)}
-			{p.repeat === "one" && p.current && (
-				<p className="px-2 pt-1 text-muted-foreground text-xs">
-					This song plays again until Next is pressed.
-				</p>
-			)}
+			{waiting > 0 && p.repeat === "all" && <RepeatNote mode="all" className="pt-1 text-xs" />}
+			{p.repeat === "one" && p.current && <RepeatNote mode="one" className="pt-1 text-xs" />}
 		</>
 	);
 }
 
 /** What pointing at a waiting song says, its title included. */
-const PLAY_HINT = "Play now. Drag, or press Alt and ↑ or ↓, to move it";
+const PLAY_HINT = "Play now. Drag, or Alt ↑ ↓";
 
 /**
  * A waiting song: pressed it plays now, and Alt with an arrow key moves it. Its number, cover,

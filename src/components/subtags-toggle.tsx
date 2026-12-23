@@ -10,9 +10,7 @@ const flip = (reach: TagReach): TagReach => (reach === "withSubtags" ? "tagOnly"
 
 /** What a press does, for the hint and for screen readers. */
 function reachHint(reach: TagReach): string {
-	return reach === "withSubtags"
-		? "Includes the songs of its subtags. Press to leave them out"
-		: "Only songs with exactly this tag. Press to include its subtags";
+	return reach === "withSubtags" ? "With subtags" : "Without subtags";
 }
 
 /**

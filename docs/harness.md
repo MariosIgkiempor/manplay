@@ -235,7 +235,7 @@ to `src/harness/ddj-cases.json`, which the TypeScript test writes
 (`UPDATE_DDJ_CASES=1 bun x vitest run src/harness/ddj-midi.test.ts`, then
 `bun x biome format --write src/harness/ddj-cases.json`) and the Rust tests read. The website's
 page calls `controller()` on the demo's computer from its "Connect a controller" button, which it
-shows while the tutorial's Mix it chapter runs.
+shows while the tutorial's “Mix on two decks” chapter runs.
 
 
 In the `full` library, every sixth song (ids 5, 11, …) is streamed, so loading one fails with the

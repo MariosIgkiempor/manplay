@@ -180,7 +180,7 @@ export function FolderFileNamesEditor({
 					>
 						<span
 							className="shrink-0 select-none border-r py-1 pr-2 pl-2.5 text-muted-foreground text-sm"
-							data-hint="The song's place in the playlist always comes first, so players list the songs in order."
+							data-hint="Playlist order comes first"
 						>
 							01
 						</span>

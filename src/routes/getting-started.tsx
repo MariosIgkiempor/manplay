@@ -81,7 +81,7 @@ function GettingStartedPage({ tutorial }: { tutorial: Tutorial }) {
 		({ id }) => chapterIsBuilt(id, steps) && !progress.done.includes(id),
 	);
 	const doneCount = countDone(progress, chapters);
-	const menu = useIndexMenu({ chapterCount: chapters.length, anyDone: doneCount > 0 });
+	const menu = useIndexMenu({ anyDone: doneCount > 0 });
 	return (
 		<Page
 			title="Getting started"
@@ -119,18 +119,12 @@ function GettingStartedPage({ tutorial }: { tutorial: Tutorial }) {
 }
 
 /** Forgetting what is done, and hiding the tutorial. */
-function useIndexMenu({
-	chapterCount,
-	anyDone,
-}: {
-	chapterCount: number;
-	anyDone: boolean;
-}): HeaderMenuRows {
+function useIndexMenu({ anyDone }: { anyDone: boolean }): HeaderMenuRows {
 	const navigate = useNavigate();
 	const reset = async () => {
 		const question = {
 			title: "Reset progress?",
-			lines: [`All ${chapterCount} chapters start unfinished again.`],
+			lines: [],
 			confirmLabel: "Reset",
 		};
 		if (await askConfirm(question)) {
@@ -191,10 +185,7 @@ function ChapterRow({
 			>
 				{done ? <Check className="size-3.5" strokeWidth={3} /> : number}
 			</span>
-			<span className="min-w-0 flex-1">
-				<span className="block text-sm">{chapter.title}</span>
-				<span className="block text-muted-foreground text-xs">{chapter.purpose}</span>
-			</span>
+			<span className="min-w-0 flex-1 text-sm">{chapter.title}</span>
 			{built ? (
 				<Button
 					variant={done ? "ghost" : "outline"}

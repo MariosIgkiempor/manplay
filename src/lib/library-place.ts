@@ -15,7 +15,7 @@ export function homeLabel(home: LibraryHome, targets: readonly SyncTarget[]): st
 			return home.name ?? lastFolder(home.root);
 		case "target": {
 			const target = targets.find((t) => t.id === home.targetId);
-			return home.name ?? (target ? targetName(target) : "the shared library");
+			return home.name ?? (target ? targetName(target) : "the Remote Library");
 		}
 	}
 }
@@ -41,7 +41,7 @@ export function isHome(home: LibraryHome, place: LibraryPlace): boolean {
 		: home.kind === "target" && home.targetId === place.target.id;
 }
 
-/** How a sentence names a place: the machine and folder, or "your library folder". */
+/** How a sentence names a place: the machine and folder, or "your music folder". */
 export function placeName(place: LibraryPlace): string {
-	return place.kind === "target" ? targetName(place.target) : "your library folder";
+	return place.kind === "target" ? targetName(place.target) : "your music folder";
 }

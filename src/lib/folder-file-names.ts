@@ -159,9 +159,9 @@ function folderNameProblem(parts: FolderNamePart[]): string {
 		return "Add at least one tag.";
 	}
 	if (parts.length > FOLDER_NAME_MAX_PARTS) {
-		return `A name holds ${FOLDER_NAME_MAX_PARTS} tags and texts at most.`;
+		return `At most ${FOLDER_NAME_MAX_PARTS} tags and texts.`;
 	}
-	return `Text between tags is ${FOLDER_NAME_MAX_TEXT} characters at most.`;
+	return `At most ${FOLDER_NAME_MAX_TEXT} characters between tags.`;
 }
 
 /** The tag being typed at `caret`: what follows an unclosed `{`, and where that `{` is. */
