@@ -120,16 +120,18 @@ function PanelToggle() {
 		? { kind: "song", trackId: current.id, list: queue.map((t) => t.id) }
 		: (detail.view ?? detail.last);
 	const label = open ? "Close the side panel" : "Open the side panel";
+	const empty = !open && next === null;
 	return (
 		<button
 			type="button"
 			aria-label={label}
 			aria-pressed={open}
-			data-hint={label}
-			disabled={!open && next === null}
+			data-hint={empty ? "Play a song to open it in the side panel" : label}
+			// Not `disabled`, which would hide the hint that says why.
+			aria-disabled={empty}
 			onClick={() => (open ? detail.close() : next && detail.openPinned(next))}
 			className={cn(
-				"-mr-1.5 grid size-6 shrink-0 place-items-center rounded-md outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5",
+				"-mr-1.5 grid size-6 shrink-0 place-items-center rounded-md outline-none transition-colors not-aria-disabled:hover:bg-muted not-aria-disabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 aria-disabled:opacity-40 [&_svg]:size-3.5",
 				open ? "text-primary" : "text-muted-foreground",
 			)}
 		>

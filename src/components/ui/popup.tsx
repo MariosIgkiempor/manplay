@@ -2,8 +2,10 @@ import { Menu, MenuContent, type MenuProps, MenuSubContent } from "@ui-sdk/react
 import { PopoverContent } from "@ui-sdk/react/popover";
 import {
 	type ComponentProps,
+	createContext,
 	type KeyboardEvent,
 	type ReactNode,
+	useContext,
 	useLayoutEffect,
 	useState,
 } from "react";
@@ -57,6 +59,17 @@ function MenuCover({ trigger }: { trigger: Element | null }) {
 	);
 }
 
+/** Whether a right-click menu stands by the thing it is for, not at a pointer or a finger. */
+const StandsByItsTarget = createContext(false);
+
+/** A right-click menu asked for from the keyboard, or by a button that stands in for a right-click. */
+const asksForTarget = (event: Event | undefined) =>
+	event instanceof MouseEvent &&
+	event.type === "contextmenu" &&
+	event.button !== 2 &&
+	!event.ctrlKey &&
+	!(event instanceof PointerEvent && ["touch", "pen"].includes(event.pointerType));
+
 /**
  * A menu opened from a button or a right-click. Modal by default: while it is open the page
  * behind it shows no hover states, and a press outside only closes it.
@@ -69,10 +82,11 @@ export function MenuRoot({
 }: Omit<MenuProps, "modal"> & { modal?: boolean }) {
 	const [opened, setOpened] = useState(false);
 	const [trigger, setTrigger] = useState<Element | null>(null);
+	const [byTarget, setByTarget] = useState(false);
 	const shown = open ?? opened;
 	const body = popupContainer();
 	return (
-		<>
+		<StandsByItsTarget.Provider value={byTarget}>
 			<Menu
 				// UI SDK's fully modal menu leaves usable every part of the page that holds a live
 				// region, and makes the cover inert too, so the cover does that job instead.
@@ -86,6 +100,7 @@ export function MenuRoot({
 					setOpened(next);
 					if (next) {
 						const target = details.event?.target;
+						setByTarget(asksForTarget(details.event));
 						// A menu button announces its menu; a right-click area does not, and stays covered.
 						setTrigger(target instanceof Element ? target.closest('[aria-haspopup="menu"]') : null);
 					}
@@ -93,7 +108,7 @@ export function MenuRoot({
 				{...props}
 			/>
 			{modal && shown && body && createPortal(<MenuCover trigger={trigger} />, body)}
-		</>
+		</StandsByItsTarget.Provider>
 	);
 }
 
@@ -175,10 +190,14 @@ export function MenuPopup({ onKeyDown, children, ...props }: ComponentProps<type
 
 /**
  * A right-click menu's list of items, drawn on the body. It opens just right of the pointer, its
- * first item level with it.
+ * first item level with it, or as far up from there as it takes to show whole: a menu below the
+ * pointer would be cut to the room there. Asked for without one, it opens under what it is for.
  */
 export function ContextMenuPopup(props: ComponentProps<typeof MenuContent>) {
-	return <MenuPopup side="bottom" align="start" sideOffset={-5} alignOffset={2} {...props} />;
+	const place = useContext(StandsByItsTarget)
+		? ({ side: "bottom", sideOffset: -5, alignOffset: 2 } as const)
+		: ({ side: "right", sideOffset: 2, alignOffset: -5 } as const);
+	return <MenuPopup align="start" {...place} {...props} />;
 }
 
 /**
