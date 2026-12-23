@@ -74,7 +74,7 @@ describe("reviewRow", () => {
 			name: "a newer file without readable tags",
 			item: send("replace"),
 			op: "replace",
-			details: [file("Newer here")],
+			details: [file("Differs from the copy there")],
 		},
 		{
 			name: "a replace with a reason of its own says that instead",
@@ -116,7 +116,7 @@ describe("reviewRow", () => {
 			name: "a newer file there",
 			item: bring("update"),
 			op: "download",
-			details: [file(`Newer there. Yours goes to the ${TRASH}.`)],
+			details: [file("Newer there"), file(`Yours goes to the ${TRASH}.`)],
 		},
 		{
 			name: "a merge that waits shows only what is settled",

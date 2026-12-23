@@ -182,6 +182,12 @@ export function changesIn(change: ValueChange): { op: Op; n: number }[] {
 				{ op: "add", n: change.now.filter((name) => !change.was.includes(name)).length },
 				{ op: "remove", n: change.was.filter((name) => !change.now.includes(name)).length },
 			];
+		case "names": {
+			const added = change.now.filter((name) => !change.was.includes(name)).length;
+			const removed = change.was.filter((name) => !change.now.includes(name)).length;
+			// A name that takes another's place is one change; names only in another order are one too.
+			return [{ op: "change", n: Math.max(added, removed, 1) }];
+		}
 		case "cues":
 			return [{ op: "change", n: cueParts(change.was, change.now).length }];
 		case "folder":

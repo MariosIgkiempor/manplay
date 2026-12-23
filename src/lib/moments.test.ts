@@ -469,3 +469,58 @@ describe("editMoments", () => {
 		expect(moments.map((moment) => moment.batch)).toEqual([null, 3]);
 	});
 });
+
+describe("something put in and taken out in one sitting", () => {
+	const note = (field: string) => ({ kind: "note", field, text: "Changed and put back" });
+	/** The same thing's `present`, edited twice: `first`, then `last`. */
+	const twice = (
+		over: Partial<EditHistoryEntry>,
+		before: boolean | null,
+		first: boolean,
+		last: boolean,
+	) => [
+		entry({ field: "present", ...over, n: 2, previous: first, value: last }),
+		entry({ field: "present", ...over, n: 1, previous: before, value: first }),
+	];
+	const TAG = { kind: "track_tag", item: "t1/fp", itemName: "Deep" };
+
+	it.each<[string, Partial<EditHistoryEntry>, boolean | null, boolean, string]>([
+		["a tag the log had never seen on the song", TAG, null, true, "Tags"],
+		["a tag the song did not have", TAG, false, true, "Tags"],
+		["a tag the song had", TAG, true, false, "Tags"],
+		["a tag the song had, though the log did not know", TAG, null, false, "Tags"],
+		[
+			"a playlist",
+			{ kind: "playlist_track", item: "p1/fp", itemName: "Warmup" },
+			null,
+			true,
+			"Playlists",
+		],
+		[
+			"a metadata value",
+			{ kind: "tag_custom", item: "genre/House", song: null },
+			null,
+			true,
+			"Values",
+		],
+		["the song's own file", { kind: "file" }, true, false, "File"],
+	])("is no change: %s", (_name, over, before, first, field) => {
+		const row = onlyRow(twice(over, before, first, !first));
+		expect(row.details).toEqual([note(field)]);
+	});
+
+	it("still says a tag taken off that the log had not seen put on", () => {
+		const off = entry({ ...TAG, field: "present", previous: null, value: false });
+		expect(onlyRow([off]).details).toEqual([
+			value("Tags", { type: "tags", was: ["Deep"], now: [] }),
+		]);
+	});
+});
+
+describe("a tag whose spaces alone changed", () => {
+	it("does not say it was put back", () => {
+		expect(onlyRow([entry({ previous: "Deep ", value: "Deep" })]).details).toEqual([
+			{ kind: "note", field: "Title", text: "Only spaces changed" },
+		]);
+	});
+});

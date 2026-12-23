@@ -65,7 +65,7 @@ function runRoute({ entry, read }: Run, here: Place): Route {
  */
 function Did({ did: { counts, touched, idle }, open }: { did: RunCounts; open: boolean }) {
 	if (idle) {
-		return <span className="text-muted-foreground text-xs">Nothing to do</span>;
+		return <span className="text-muted-foreground text-xs">No changes recorded</span>;
 	}
 	return (
 		<>
@@ -148,7 +148,7 @@ function IdleMoment({
 				<Timeline.Head
 					who={
 						<span className="text-muted-foreground">
-							{countOf(entries.length, "run")}, nothing to do
+							{countOf(entries.length, "run")}, no changes recorded
 						</span>
 					}
 					press={{ open, onToggle: () => setOpen(!open) }}

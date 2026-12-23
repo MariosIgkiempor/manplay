@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Cue } from "#/lib/cues.ts";
 import { tagValueChange } from "#/lib/tag-change.ts";
 import {
+	changesIn,
 	cueParts,
 	markedDifference,
 	nameParts,
@@ -124,5 +125,15 @@ describe("cueParts", () => {
 		["a memory cue at another time", [cue({})], [cue({ start: 9 })], ["removed", "added"]],
 	])("reads %s", (_name, was, now, kinds) => {
 		expect(cueParts(was, now).map((part) => part.kind)).toEqual(kinds);
+	});
+});
+
+describe("changesIn a list of names", () => {
+	it.each([
+		["five added", [], ["a", "b", "c", "d", "e"], 5],
+		["one in another's place", ["House"], ["Deep House"], 1],
+		["another order", ["a", "b"], ["b", "a"], 1],
+	])("counts %s", (_name, was, now, n) => {
+		expect(changesIn({ type: "names", was, now })).toEqual([{ op: "change", n }]);
 	});
 });

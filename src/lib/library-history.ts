@@ -78,6 +78,17 @@ function foldFields(entries: readonly EditHistoryEntry[]): FieldEdit[] {
 	return [...fields.values()];
 }
 
+const PUT_BACK = "Changed and put back";
+
+/**
+ * Whether something was put in and taken out again, or the other way round, so it is as it was.
+ * The log may not know what was there before: then taking it out first says that it was.
+ */
+function isPutBack({ previous, value, entry, first }: FieldEdit): boolean {
+	const heldBefore = typeof previous === "boolean" ? previous : first.value === false;
+	return first !== entry && heldBefore === (value !== false);
+}
+
 /** A stored value as text; null when it is empty. */
 function textOf(value: unknown): string | null {
 	if (value === null || value === undefined || value === "") {
@@ -98,7 +109,7 @@ function textOf(value: unknown): string | null {
 /** A detail for a value that changed; one changed and put back says so instead of vanishing. */
 function valueDetail(field: string, change: ValueChange): Detail {
 	return isUnchanged(change)
-		? { kind: "note", field, text: "Changed and put back" }
+		? { kind: "note", field, text: PUT_BACK }
 		: { kind: "value", field, change };
 }
 
@@ -252,9 +263,11 @@ function songTagDetail(edit: FieldEdit): Detail {
 	}
 	const field = labelOf(edit.field);
 	const change = tagValueChange(edit.field, textOf(edit.previous), textOf(edit.value));
-	return change === null
-		? { kind: "note", field, text: "Changed and put back" }
-		: { kind: "value", field, change };
+	if (change === null) {
+		const onlySpaces = textOf(edit.previous) !== textOf(edit.value);
+		return { kind: "note", field, text: onlySpaces ? "Only spaces changed" : PUT_BACK };
+	}
+	return { kind: "value", field, change };
 }
 
 function songTagDetails(edits: readonly FieldEdit[]): Detail[] {
@@ -378,8 +391,14 @@ function membershipDetails(edits: readonly FieldEdit[]): Detail[] {
 		if (own.length === 0) {
 			return [];
 		}
+		const moved = own.filter((edit) => !isPutBack(edit));
+		if (moved.length === 0) {
+			return [{ kind: "note", field: kind === "track_tag" ? "Tags" : "Playlists", text: PUT_BACK }];
+		}
 		const names = (on: boolean) =>
-			own.filter((edit) => (edit.value === true) === on).map(({ entry }) => entry.itemName || null);
+			moved
+				.filter((edit) => (edit.value === true) === on)
+				.map(({ entry }) => entry.itemName || null);
 		const sides = { was: names(false), now: names(true) };
 		return [
 			kind === "track_tag"
@@ -413,9 +432,7 @@ function pathDetails(edit: FieldEdit): Detail[] {
 			? []
 			: [{ kind: "value", field: "File name", change: name } as const]),
 	];
-	return details.length > 0
-		? details
-		: [{ kind: "note", field: "Folder", text: "Changed and put back" }];
+	return details.length > 0 ? details : [{ kind: "note", field: "Folder", text: PUT_BACK }];
 }
 
 /** What is known of a file besides where it is, with how each is shown. */
@@ -427,16 +444,22 @@ const FILE_FIGURES: Readonly<Record<string, readonly [label: string, (value: num
 		sample_rate: ["Sample rate", (value) => value.toLocaleString()],
 	};
 
+/** A song that came into the library or left it. */
+function presenceDetail(edit: FieldEdit): Detail {
+	if (isPutBack(edit)) {
+		return { kind: "note", field: "File", text: PUT_BACK };
+	}
+	return edit.value === false
+		? { kind: "item", op: "remove", words: "Removed from the library" }
+		: { kind: "item", op: "add", words: "Added to the library" };
+}
+
 function fileDetails(edits: readonly FieldEdit[]): Detail[] {
 	const own = edits.filter((edit) => edit.kind === "file");
 	const present = own.find((edit) => edit.field === "present");
 	return own.flatMap((edit): Detail[] => {
 		if (edit === present) {
-			return [
-				edit.value === false
-					? { kind: "item", op: "remove", words: "Removed from the library" }
-					: { kind: "item", op: "add", words: "Added to the library" },
-			];
+			return [presenceDetail(edit)];
 		}
 		if (edit.field === "path") {
 			return pathDetails(edit);
@@ -546,13 +569,16 @@ function itemDetail(kind: NamedItemKind, edit: FieldEdit): Detail {
 function metadataDetails(edits: readonly FieldEdit[]): Detail[] {
 	const byField = new Map<string, { added: string[]; removed: string[] }>();
 	for (const edit of edits) {
-		if (edit.field !== "present") {
+		if (edit.field !== "present" || isPutBack(edit)) {
 			continue;
 		}
 		const [field = "", ...rest] = edit.item.split("/");
 		const lists = byField.get(field) ?? { added: [], removed: [] };
 		(edit.value === false ? lists.removed : lists.added).push(rest.join("/") || field);
 		byField.set(field, lists);
+	}
+	if (byField.size === 0 && edits.some((edit) => edit.field === "present")) {
+		return [{ kind: "note", field: "Values", text: PUT_BACK }];
 	}
 	return [...byField].flatMap(([id, { added, removed }]): Detail[] => {
 		const field = labelOf(id);
@@ -581,8 +607,12 @@ function heldDetail(members: readonly FieldEdit[]): Detail[] {
 	if (members.length === 0) {
 		return [];
 	}
+	const moved = members.filter((edit) => edit.field !== "present" || !isPutBack(edit));
+	if (moved.length === 0) {
+		return [{ kind: "note", field: "Songs", text: PUT_BACK }];
+	}
 	const songs = new Map<Op, SongLike[]>();
-	for (const edit of members) {
+	for (const edit of moved) {
 		const op: Op = edit.field === "pos" ? "move" : edit.value === true ? "add" : "remove";
 		songs.set(op, [...(songs.get(op) ?? []), songOf(edit.entry)]);
 	}

@@ -14,6 +14,7 @@ import { reducedMotion } from "#/lib/motion.ts";
 import { OPS, sumOps } from "#/lib/ops.ts";
 import { useTracks } from "#/lib/queries.ts";
 import type { SongLike } from "#/lib/song-facts.ts";
+import type { ThereFile } from "#/lib/sync-choices.ts";
 import {
 	filesIn,
 	lineRuns,
@@ -348,6 +349,14 @@ const lineActions = (line: OutcomeLine, decide: ReviewDecisions): readonly SyncA
 		? line.source.actions
 		: tickable([line.source.item], decide.choiceOf);
 
+/** The file a line is about when only the destination has it and the sync is to act on it. */
+const actedOnThere = (line: OutcomeLine, decide: ReviewDecisions): readonly ThereFile[] =>
+	line.source.type !== "sidecars" &&
+	line.source.item.side === "there" &&
+	decide.there(line.source.item.file) !== "leave"
+		? [line.source.item.file]
+		: [];
+
 /**
  * Everything that lands in one place, under a band in that place's colour that says where it comes
  * from, how much of it runs, and ticks it all: the library, or with `targetId` one destination.
@@ -379,9 +388,18 @@ function PlaceBlock({
 	const ticks = known.flatMap(({ line, controls }) =>
 		lineActions(line, controls).map((action) => ({ action, controls })),
 	);
+	const there = known.flatMap(({ line, controls }) =>
+		actedOnThere(line, controls).map((file) => ({ file, controls })),
+	);
 	const tickAll = (on: boolean) => {
 		for (const { action, controls } of ticks) {
 			controls.toggleAll([action], on);
+		}
+		// Unticked, nothing here may run. Ticking again never chooses to delete or copy these.
+		if (!on) {
+			for (const { file, controls } of there) {
+				controls.chooseThere([file], "leave");
+			}
 		}
 	};
 	return (
@@ -401,8 +419,10 @@ function PlaceBlock({
 				<span className="ml-auto flex">
 					<TickAll
 						label={place === "here" ? "Select all to this device" : "Select all from this device"}
-						on={ticks.filter(({ action, controls }) => controls.picked(action)).length}
-						of={ticks.length}
+						on={
+							ticks.filter(({ action, controls }) => controls.picked(action)).length + there.length
+						}
+						of={ticks.length + there.length}
 						onAll={tickAll}
 					/>
 				</span>

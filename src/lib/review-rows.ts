@@ -47,7 +47,7 @@ function sendDetails(a: SendAction): Detail[] {
 		case "upload":
 			return [isNew("upload"), ...noteDetails(a.note)];
 		case "replace":
-			return replacedDetails(a, "Newer here");
+			return replacedDetails(a, "Differs from the copy there");
 		case "move":
 			return [...(a.from === null ? [] : moveDetails(a.from, a.rel)), ...noteDetails(a.note)];
 	}
@@ -60,7 +60,11 @@ export const askedFields = (a: IncomingAction): readonly FieldMerge[] =>
 function incomingDetails(a: IncomingAction, choice: Resolution | undefined): Detail[] {
 	switch (a.kind) {
 		case "update":
-			return replacedDetails(a, `Newer there. Yours goes to the ${TRASH}.`);
+			return [
+				...replacedDetails(a, "Newer there"),
+				// Said beside the tags too: this is the user's own file.
+				noteDetail(`Yours goes to the ${TRASH}.`),
+			];
 		case "merge":
 			return mergeDetails(
 				(a.merge ?? []).filter((field) => field.side !== null),

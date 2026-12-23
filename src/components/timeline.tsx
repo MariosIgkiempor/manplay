@@ -133,7 +133,10 @@ function TimelineCounts({ counts }: { counts: readonly OpCount[] }) {
 	return (
 		<span className="inline-flex flex-wrap gap-x-2.5 text-xs">
 			{counts.map((count) => (
-				<Change.Count key={count.op} {...count} />
+				<Change.Count key={count.op} {...count}>
+					{/* Its sign is a dot, which says nothing on its own. */}
+					{count.op === "skip" ? "skipped" : undefined}
+				</Change.Count>
 			))}
 		</span>
 	);
