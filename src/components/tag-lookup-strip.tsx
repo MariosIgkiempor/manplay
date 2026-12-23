@@ -318,7 +318,7 @@ export function SuggestionPill({
 		>
 			<span className="truncate">{suggestion.value}</span>
 			{group && (
-				<span className="shrink-0 opacity-70">
+				<span className="shrink-0">
 					{count(suggestion.changes.length, "song", "songs")}
 				</span>
 			)}
@@ -352,7 +352,7 @@ function ApartChip({
 				{suggestion.value !== null && `: ${suggestion.value}`}
 			</span>
 			{suggestion.value === null && (
-				<span className="shrink-0 opacity-70">
+				<span className="shrink-0">
 					{count(suggestion.changes.length, "song", "songs")}
 				</span>
 			)}

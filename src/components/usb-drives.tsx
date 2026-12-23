@@ -756,7 +756,7 @@ function FormatFilter({
 								<FolderTree aria-hidden="true" className="size-4" />
 							)}
 							{format.name}
-							<span className="tabular-nums opacity-70">{status.short}</span>
+							<span className="tabular-nums">{status.short}</span>
 						</button>
 					</Hint>
 				);

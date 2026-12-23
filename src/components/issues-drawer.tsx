@@ -242,7 +242,7 @@ function KindPicker({
 						)}
 					>
 						{KIND_NAME[kind]}
-						<span className="tabular-nums opacity-70">{paths.length}</span>
+						<span className="tabular-nums">{paths.length}</span>
 					</button>
 				);
 			})}

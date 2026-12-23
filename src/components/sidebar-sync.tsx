@@ -96,10 +96,10 @@ export function ChildRow({
 				{...pageRow(label)}
 				{...(tour === undefined ? {} : tourTarget(tour))}
 				onClick={onOpen}
-				className={cn(rowBase, "text-left outline-none", dim && "opacity-60")}
+				className={cn(rowBase, "text-left outline-none")}
 				style={{ paddingLeft: `${CHILD_PAD}px` }}
 			>
-				<span className="-my-0.5 shrink-0">
+				<span className={cn("-my-0.5 shrink-0", dim && "opacity-60")}>
 					<BrandIcon brand={brand} className="size-5 rounded-[5px] ring-0" />
 				</span>
 				<span className="min-w-0 truncate">{label}</span>
