@@ -36,6 +36,7 @@ import {
 	GROW_FROM_ATTRIBUTE,
 	GROW_OPENER_ATTRIBUTE,
 } from "#/lib/grow-card.ts";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { DECK_COLUMNS, FRAME_CORNERS, SCREEN_FRAME } from "#/lib/page-layout.ts";
 import { NOW_PLAYING_ATTRIBUTE } from "#/lib/playing-picker.ts";
 import { useTrackCues, useTracks } from "#/lib/queries.ts";
@@ -401,7 +402,10 @@ function QueueButton({ open }: { open: boolean }) {
 			</PopoverTrigger>
 			{/* The card takes the focus, not its first button (Clear), so Enter clears nothing. */}
 			<GrowPopup overlap={32} side="top" align="end" initialFocus="content" className="w-96 p-1">
-				<div className="max-h-[min(32rem,calc(100dvh-12rem))] overflow-y-auto overscroll-contain py-1">
+				<div
+					{...LIST_EDGE}
+					className="max-h-[min(32rem,calc(100dvh-12rem))] overflow-y-auto overscroll-contain py-1"
+				>
 					<UpNext />
 				</div>
 			</GrowPopup>

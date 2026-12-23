@@ -228,6 +228,9 @@ function startSlide(item: HTMLElement, start: Offset) {
 	};
 }
 
+/** False for `display: none`, which has no place: shown later, it arrives. */
+const isDrawn = (item: Element) => item.getClientRects().length > 0;
+
 /** `placements`, each moved by `by`. */
 function shiftedBy<Item>(
 	placements: ReadonlyMap<Item, Placement>,
@@ -435,7 +438,7 @@ class MovingList {
 		}
 		const drawn = new Map<HTMLElement, Offset>();
 		const placements = new Map<HTMLElement, Placement>();
-		for (const item of items) {
+		for (const item of items.filter(isDrawn)) {
 			let x = 0;
 			let y = 0;
 			for (let at: HTMLElement | null = item; at !== null; at = this.groupOf(at, set)) {
@@ -479,7 +482,7 @@ class MovingList {
 		this.placements = now.placements;
 		const edgesBefore = this.edges.take();
 		for (const item of before.keys()) {
-			if (!now.placements.has(item)) {
+			if (!now.set.has(item)) {
 				this.resizes.unobserve(item);
 				this.watched.delete(item);
 			}
@@ -497,6 +500,11 @@ class MovingList {
 		edgesBefore: ReadonlyMap<HTMLElement, Pixels>,
 	) {
 		const change = diffPlacements(before, now.placements);
+		const nothingMoved = change.moved.length + change.entered.length + change.left.length === 0;
+		if (nothingMoved && !this.edges.changedFrom(edgesBefore)) {
+			// Started again, what is still moving would lose its speed: a list in this one tidied up.
+			return;
+		}
 		const view = this.view(now.holder);
 		const slid = this.slide(change, now, view);
 		if (slid.moving) {

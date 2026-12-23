@@ -697,7 +697,7 @@ function PlayerOf({ track, open }: { track: Track; open: boolean }) {
 	const { sheet, raising } = usePlayerRaise(bar, gone);
 	const small = useRef<HTMLDivElement>(null);
 	// It stands on the tabs, so the tagging strip opens over what was there.
-	useFootGlide(small, true, popMotion);
+	useFootGlide(small, true, { motion: popMotion });
 	return (
 		<>
 			{/* Goes as the big one covers it, and is there again as that one sinks back. */}

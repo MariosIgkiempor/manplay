@@ -165,6 +165,16 @@ export class EdgeGlides {
 		return before;
 	}
 
+	/** True when an edge came, went or changed height since `before`. */
+	changedFrom(before: ReadonlyMap<HTMLElement, Pixels>): boolean {
+		return (
+			before.size !== this.heights.size ||
+			[...this.heights].some(
+				([edge, height]) => Math.abs((before.get(edge) ?? 0) - height) >= MIN_CHANGE,
+			)
+		);
+	}
+
 	/**
 	 * Glides every edge whose height changed from `before` to now: from the height it is drawn
 	 * at (mid-glide, where that glide has got to) to its new one. `shiftOf` says how far an edge
@@ -277,6 +287,7 @@ export class EdgeGlides {
 			animations,
 			saved: running?.saved ?? this.hide(edge),
 		};
+		showPastEdge(edge, glide.saved.overflow);
 		this.gliding.set(edge, glide);
 		const [first] = animations;
 		if (first) {
@@ -288,18 +299,14 @@ export class EdgeGlides {
 		}
 	}
 
-	/** Hides `edge`'s own surface (the slices draw it) and lets its content show past its box. */
+	/** Hides `edge`'s own surface, which the slices draw. */
 	private hide(edge: HTMLElement): Glide["saved"] {
 		const saved = Object.fromEntries(HIDING.map((key) => [key, edge.style[key]])) as Glide["saved"];
-		const { overflowX, overflowY } = getComputedStyle(edge);
-		// Rows sliding up from below its new bottom would be cut off; a scroller keeps its scroll.
-		const clips = /hidden|clip/.test(overflowX + overflowY) && !/auto|scroll/.test(overflowY);
 		Object.assign(edge.style, {
 			transition: "none",
 			background: "transparent",
 			borderColor: "transparent",
 			boxShadow: "none",
-			...(clips && { overflow: "visible" }),
 		});
 		return saved;
 	}
@@ -353,6 +360,26 @@ export class EdgeGlides {
 		for (const [edge, glide] of this.gliding) {
 			this.land(edge, glide);
 		}
+	}
+}
+
+/**
+ * True when `edge` cuts off rows sliding up from below its new bottom, and need not: it only clips,
+ * or it scrolls and is not yet as tall as it may be, so there is nothing to scroll.
+ */
+function cutsContent(edge: HTMLElement): boolean {
+	const { overflowX, overflowY, maxHeight } = getComputedStyle(edge);
+	if (/auto|scroll/.test(overflowY)) {
+		return edge.offsetHeight + MIN_CHANGE < Number.parseFloat(maxHeight);
+	}
+	return /hidden|clip/.test(overflowX + overflowY);
+}
+
+/** Lets the rows of `edge` show past it for its glide, where its own `overflow` need not cut them. */
+function showPastEdge(edge: HTMLElement, overflow: string) {
+	edge.style.overflow = overflow;
+	if (cutsContent(edge)) {
+		edge.style.overflow = "visible";
 	}
 }
 

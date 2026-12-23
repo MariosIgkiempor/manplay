@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { FormSheet } from "#/components/phone/bottom-sheet.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -49,6 +50,7 @@ export function GrowPopover({
 			<GrowPopup align="end" title={title} className={cn("w-[40rem] overflow-hidden", TAKE_HEIGHT)}>
 				{/* 6rem is the room the title and the footer take of the same height. */}
 				<div
+					{...LIST_EDGE}
 					className={cn(
 						"max-h-[min(36rem,calc(var(--available-height)-6rem))] overflow-y-auto p-4",
 						TAKE_HEIGHT,

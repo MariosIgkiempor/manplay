@@ -11,7 +11,9 @@ import { createPortal } from "react-dom";
 import { FrameFooterSlot, FrameHeading } from "#/components/form-frame.tsx";
 import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { useModalKeys } from "#/lib/keys.ts";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { FLOATING_FRAME, WELL } from "#/lib/page-layout.ts";
+import { useFrameGlide } from "#/lib/use-frame-glide.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -232,8 +234,11 @@ export function GrowPopup({
 	children: ReactNode;
 }) {
 	const [footer, setFooter] = useState<HTMLElement | null>(null);
+	const glideFrame = useFrameGlide();
 	return (
 		<PopoverPopup
+			ref={glideFrame}
+			{...LIST_EDGE}
 			sideOffset={-overlap}
 			collisionPadding={12}
 			aria-label={title}
@@ -241,7 +246,7 @@ export function GrowPopup({
 			{...props}
 		>
 			{title !== undefined && <FrameHeading title={title} />}
-			<div className={cn(WELL, "max-w-[calc(100vw-2rem)]", className)}>
+			<div {...LIST_EDGE} className={cn(WELL, "max-w-[calc(100vw-2rem)]", className)}>
 				<FrameFooterContext.Provider value={footer}>{children}</FrameFooterContext.Provider>
 			</div>
 			<FrameFooterSlot onSlot={setFooter} />
