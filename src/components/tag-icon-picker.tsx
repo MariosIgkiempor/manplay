@@ -101,7 +101,7 @@ export function TagIconButton({
 		<Popover open={open} onOpenChange={onOpenChange}>
 			<PopoverTrigger
 				{...tourTarget("tag-icon")}
-				data-hint={current ? "Change icon" : "Add an icon, shown in place of the name"}
+				data-hint={current ? "Change icon" : "Add an icon"}
 				{...trigger}
 			>
 				{mark}

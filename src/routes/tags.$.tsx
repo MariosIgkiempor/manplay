@@ -15,6 +15,7 @@ import { SubtagsSwitch } from "#/components/subtags-toggle.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { TagIconPicker } from "#/components/tag-icon-picker.tsx";
 import { TagSongList } from "#/components/tag-song-list.tsx";
+import { Button } from "#/components/ui/button.tsx";
 import { useLeavePage } from "#/context/phone-nav.ts";
 import type { Tag as TagItem } from "#/lib/api.ts";
 import { exportNameOf } from "#/lib/export-name.ts";
@@ -22,6 +23,7 @@ import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useSetExportName, useTagMove, useTagSongs } from "#/lib/queries.ts";
 import { useTagPageReach } from "#/lib/tag-page-reach.ts";
 import { TAG_SEP, type TagReach, tagLeaf, tagWithin } from "#/lib/tag-tree.ts";
+import { useAddSongs } from "#/lib/use-add-songs.ts";
 import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
@@ -100,18 +102,30 @@ function Parents({ names }: { names: readonly string[] }) {
 }
 
 /** What the page says when it lists no songs. */
-function NoTagSongs({ leftOutSubtags }: { leftOutSubtags: boolean }) {
-	const phone = usePhoneLayout();
+function NoTagSongs({
+	leftOutSubtags,
+	onIncludeSubtags,
+}: {
+	leftOutSubtags: boolean;
+	onIncludeSubtags: () => void;
+}) {
+	const addSongs = useAddSongs();
 	return leftOutSubtags ? (
-		<EmptyState kind="search" title="No songs have just this tag">
-			Turn on Include subtags{phone && " in the menu at the top"} to list theirs.
-		</EmptyState>
+		<EmptyState
+			kind="search"
+			title="No songs have just this tag"
+			action={
+				<Button variant="outline" onClick={onIncludeSubtags}>
+					Include subtags
+				</Button>
+			}
+		/>
 	) : (
-		<EmptyState icon={<Tag />} title="No songs have this tag">
-			{phone
-				? "Hold a song in the Library to tag it."
-				: "Right-click songs in the library to tag them."}
-		</EmptyState>
+		<EmptyState
+			icon={<Tag />}
+			title="No songs have this tag"
+			action={<Button onClick={addSongs}>Add songs</Button>}
+		/>
 	);
 }
 
@@ -254,7 +268,12 @@ function TagPage() {
 							name={name}
 							reach={reach}
 							songs={sort.sorted}
-							empty={<NoTagSongs leftOutSubtags={reach === "tagOnly" && subtags.length > 0} />}
+							empty={
+								<NoTagSongs
+									leftOutSubtags={reach === "tagOnly" && subtags.length > 0}
+									onIncludeSubtags={() => setReach("withSubtags")}
+								/>
+							}
 						/>
 					)}
 				</Loaded>
@@ -268,9 +287,8 @@ function TagPage() {
 					onCancel={() => setAsk(null)}
 					onConfirm={() => void destroy()}
 				>
-					It is removed from {songs(withSubtags.data.length)}
-					{subtags.length > 0 && ", and its subtags are deleted with it"}. The songs stay in your
-					library.
+					Taken off {songs(withSubtags.data.length)}
+					{subtags.length > 0 && ", and its subtags are deleted"}. The songs stay in your library.
 				</ConfirmDialog>
 			)}
 			{ask?.kind === "merge" && (
@@ -282,8 +300,7 @@ function TagPage() {
 					onCancel={() => setAsk(null)}
 					onConfirm={() => void move(ask.to)}
 				>
-					“{ask.to}” already exists. {songs(withSubtags.data.length)} move to it and this tag is
-					removed.
+					“{ask.to}” already exists. {songs(withSubtags.data.length)} move to it and this tag goes.
 				</ConfirmDialog>
 			)}
 		</Screen>

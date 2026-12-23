@@ -91,11 +91,7 @@ export function TagConfirmDialog({
 						<Body loading={loading} error={failed?.error} rows={rows} files={files} />
 					</div>
 					<FormFooter
-						status={
-							loading
-								? "Checking songs…"
-								: `${files.length} of ${songs(total)} will change${files.length < total ? `, ${total - files.length} already match` : ""}`
-						}
+						status={loading ? "Checking songs…" : `${files.length} of ${songs(total)} will change`}
 					>
 						<Button variant="ghost" onClick={() => onDone(false)}>
 							Cancel
@@ -140,11 +136,7 @@ function Body({
 		);
 	}
 	if (files.length === 0) {
-		return (
-			<p className="py-6 text-center text-muted-foreground">
-				Nothing to change. These songs already have these tags.
-			</p>
-		);
+		return <p className="py-6 text-center text-muted-foreground">Nothing to change</p>;
 	}
 	return (
 		<>

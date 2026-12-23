@@ -99,7 +99,6 @@ function libraryMenu({
 				hasRoot && {
 					label: scanning ? "Scanning…" : "Rescan",
 					icon: <RefreshCw />,
-					hint: "Look for added, changed and removed files",
 					onSelect: onRescan,
 					disabled: scanning,
 				},

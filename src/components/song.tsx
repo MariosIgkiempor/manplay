@@ -387,7 +387,7 @@ function SongKept() {
 		<span
 			role="img"
 			aria-label="Streamed"
-			data-hint="Streamed from the shared library. Right-click to keep it on this device."
+			data-hint="Streamed. Right-click to keep it on this device."
 			className="shrink-0 text-muted-foreground"
 		>
 			<Cloud aria-hidden="true" className="size-3.5" />

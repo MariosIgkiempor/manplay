@@ -82,9 +82,7 @@ export function TagCopyDialog({
 							<p className="py-2 text-muted-foreground text-sm">Reading metadata…</p>
 						)}
 						{view.isSuccess && rows.length === 0 && (
-							<p className="py-2 text-muted-foreground text-sm">
-								Nothing to copy: no tags are set, or they differ between the songs.
-							</p>
+							<p className="py-2 text-muted-foreground text-sm">No metadata to copy</p>
 						)}
 						{rows.map((f) => (
 							<label key={f.id} className="flex cursor-pointer items-center gap-3 py-1.5 text-sm">
@@ -102,11 +100,7 @@ export function TagCopyDialog({
 						))}
 					</div>
 					<FormFooter
-						status={
-							target.isDir
-								? "Song-only fields are left out for a folder"
-								: `${chosen.size} selected`
-						}
+						status={target.isDir ? "Song-only fields left out" : `${chosen.size} selected`}
 					>
 						<Button variant="ghost" onClick={onClose}>
 							Cancel

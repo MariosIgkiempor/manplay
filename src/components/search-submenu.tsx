@@ -88,7 +88,6 @@ interface Props {
 	icon: ComponentType<{ className?: string }>;
 	items: readonly SearchItem[];
 	placeholder: string;
-	emptyHint: string;
 	/** Called with an existing item's name, or a new name to create. The menu stays open. */
 	onPick: (name: string, isNew: boolean) => void;
 	/** Called with a ticked item's name to take it off again; without it, picking only adds. */
@@ -100,15 +99,7 @@ interface Props {
  * Picking a ticked item takes it off again (with `onUnpick`). Picking never closes the menu, so
  * several items can be applied in a row.
  */
-export function SearchSubmenu({
-	label,
-	icon,
-	items,
-	placeholder,
-	emptyHint,
-	onPick,
-	onUnpick,
-}: Props) {
+export function SearchSubmenu({ label, icon, items, placeholder, onPick, onUnpick }: Props) {
 	const [query, setQuery] = useState("");
 	// Names toggled during this menu session show their tick (or lose it) straight away, before
 	// the lists are read again.
@@ -196,9 +187,6 @@ export function SearchSubmenu({
 						<Plus className="size-4 text-primary" />
 						<span className="truncate">Create “{q}”</span>
 					</MenuItem>
-				)}
-				{items.length === 0 && q === "" && (
-					<div className="px-2 py-1.5 text-muted-foreground">{emptyHint}</div>
 				)}
 			</div>
 		</FieldSubmenu>

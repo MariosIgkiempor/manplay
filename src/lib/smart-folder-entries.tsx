@@ -8,7 +8,7 @@ import type { SmartFolderRowNode } from "#/lib/smart-rows.ts";
 export const parseFolderName = (raw: string) => smartFolderNameSchema.safeParse(raw).data ?? null;
 
 /** What a field says when `parseFolderName` takes nothing of what was typed. */
-export const FOLDER_NAME_REFUSAL = "Folder names can be at most 80 characters";
+export const FOLDER_NAME_REFUSAL = "At most 80 characters";
 
 /**
  * What can be done to a folder of smart playlists, wherever its row is: in the sidebar, and on a
@@ -39,7 +39,7 @@ export function smartFolderEntries(
 					title: `Delete folder “${node.name}”?`,
 					lines: [
 						node.kind.kind === "grouped"
-							? "The playlists it shows go with it. Songs and tags stay."
+							? "Its playlists go too. Songs and tags stay."
 							: "Its smart playlists stay.",
 					],
 					confirmLabel: "Delete folder",

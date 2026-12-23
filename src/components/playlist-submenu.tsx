@@ -14,7 +14,6 @@ export function PlaylistSubmenu({ tracks }: { tracks: readonly Track[] }) {
 			label="Add to playlist"
 			icon={ListPlus}
 			placeholder="Search or create playlist…"
-			emptyHint="Type a name to create a playlist."
 			items={playlists.map((p) => ({
 				name: p.name,
 				count: p.trackCount,

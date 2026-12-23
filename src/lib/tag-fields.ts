@@ -131,26 +131,24 @@ export const TAG_GROUPS: TagGroup[] = [
 	{
 		title: "DJ",
 		fields: [
-			{ id: "bpm", label: "BPM", scope: "file", kind: "number", hint: "rekordbox" },
+			{ id: "bpm", label: "BPM", scope: "file", kind: "number" },
 			{
 				id: "key",
 				label: "Key",
 				scope: "file",
 				suggestions: KEYS,
-				hint: "rekordbox",
 			},
-			{ id: "label", label: "Label", scope: "both", hint: "rekordbox", pick: true },
+			{ id: "label", label: "Label", scope: "both", pick: true },
 			{
 				id: "remixer",
 				label: "Remixer",
 				scope: "both",
-				hint: "rekordbox",
 				pick: true,
 				multi: true,
 				splitsCredits: true,
 			},
-			{ id: "grouping", label: "Grouping", scope: "both", hint: "rekordbox", pick: true },
-			{ id: "comment", label: "Comment", scope: "both", wide: true, hint: "rekordbox" },
+			{ id: "grouping", label: "Grouping", scope: "both", pick: true },
+			{ id: "comment", label: "Comment", scope: "both", wide: true },
 		],
 	},
 	{

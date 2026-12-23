@@ -60,8 +60,9 @@ import {
 	type ValueField,
 	valueField,
 } from "#/lib/track-fields.ts";
+import { useAddSongs } from "#/lib/use-add-songs.ts";
 import { useLibraryTags } from "#/lib/use-library-tags.ts";
-import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useProgressive } from "#/lib/use-progressive.ts";
 import { cn } from "#/lib/utils.ts";
 import { FIGURE } from "#/lib/vinyl.ts";
@@ -298,7 +299,7 @@ export function TagDatabase() {
 			? askName({
 					title: `New ${(field?.one ?? "value").toLowerCase()}`,
 					parse: (raw) => newName(raw, items),
-					refusal: "There is one with that name already",
+					refusal: "That name is taken",
 					onName: async (name) => {
 						await ops.create.mutateAsync(name);
 						setNotice({ ok: true, text: `Created “${name}”.` });
@@ -411,7 +412,7 @@ export function TagDatabase() {
 						<>
 							{unused > 0 && (
 								<p className={cn(PAGE_SIDES, "py-2.5 text-muted-foreground text-xs")}>
-									{plural(unused, "value is", "values are")} not used by any song.
+									{unused.toLocaleString()} unused
 								</p>
 							)}
 							{shown.length === 0 && !creating && (
@@ -646,15 +647,17 @@ function NoValues({
 	/** What was searched for, when the field has values and none matched. */
 	search: string | null;
 }) {
-	const touch = useTouch();
+	const addSongs = useAddSongs();
 	if (search !== null) {
 		return <EmptyState kind="search" query={search} title="No match" />;
 	}
 	return (
-		<EmptyState title={`No ${label.toLowerCase()} yet`} action={<ChooseLibraryFolder />}>
-			{isLibrary &&
-				(touch ? "Hold a song in the Library to tag it." : "Right-click a song to tag it.")}
-		</EmptyState>
+		<EmptyState
+			title={`No ${label.toLowerCase()} yet`}
+			action={
+				<ChooseLibraryFolder chosen={isLibrary && <Button onClick={addSongs}>Tag songs</Button>} />
+			}
+		/>
 	);
 }
 
@@ -922,7 +925,7 @@ function Row({
 					type="button"
 					onClick={onOpen}
 					onDoubleClick={busy ? undefined : onEdit}
-					data-hint={`Show songs with “${item.value}”. Double-click to rename.`}
+					data-hint={`Show songs. Double-click to rename.`}
 					className={cn(
 						"group/name min-w-0 pointer-coarse:min-h-11 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
 						item.count === 0 && "text-muted-foreground",
@@ -1032,10 +1035,9 @@ function describeChange(
 	const action = `${verb} ${subject}`;
 	const consequence =
 		(affected === 0
-			? "No song uses this yet."
+			? "Not used by any song."
 			: `Changes up to ${plural(affected, "song", "songs")}.`) +
-		(rewritesFiles && affected > 0 ? " The tags inside the audio files are rewritten." : "") +
-		(pending.to === null && affected > 0 ? " The value is removed from each of them." : "");
+		(rewritesFiles && affected > 0 ? " Rewrites their files." : "");
 	const button =
 		action.length <= BUTTON_ACTION_CHARS
 			? { label: action, consequence }
