@@ -17,6 +17,7 @@ import type { BackupRun, BackupStatus, BackupView, SyncTarget } from "#/lib/api.
 import { backupDays, backupStanding, runParts } from "#/lib/backup-status.ts";
 import { countOf, formatBytes, shortAgo, timeAgo } from "#/lib/format.ts";
 import { backupJobId } from "#/lib/jobs.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import {
 	HISTORY_LIMIT,
@@ -30,6 +31,7 @@ import {
 	useSyncRescan,
 	useTracks,
 } from "#/lib/queries.ts";
+import { useSwapMotion } from "#/lib/use-swap-motion.ts";
 import { cn } from "#/lib/utils.ts";
 
 export function BackupNowButton({
@@ -338,58 +340,71 @@ export function BackupPanel({
 		rescan.mutate([target.id]);
 		setBringingIn(true);
 	};
-	if (restore && restore.restore?.targetId === target.id) {
-		return <RestoreProgress view={restore} />;
+	const restoring = restore?.restore?.targetId === target.id ? restore : null;
+	let stage = "standing";
+	if (restoring) {
+		stage = "restoring";
+	} else if (bringingIn) {
+		stage = "bringingIn";
 	}
-	if (bringingIn) {
-		return (
-			<section aria-label="Bring songs into your library">
-				<PullReview
-					targetId={target.id}
-					onDone={() => {
-						setBringingIn(false);
-						backupNow.mutate(target.id);
-					}}
-				/>
-			</section>
-		);
-	}
+	const swap = useSwapMotion(stage, "folds-in");
+	// A run's progress, or a line only some states have, moves what is under it.
+	const moveRows = useListMotion();
 	return (
-		<Loaded queries={[backup]} what="this Backup">
-			{(view) =>
-				view && (
-					<>
-						<BackupReadout view={view} librarySize={librarySize} />
-						<BackupDayBars targetId={target.id} />
-						<Group title="Backup" titleHidden>
-							<StateRow
-								targetId={target.id}
-								status={view.status}
-								canTakeOver={view.canTakeOver}
-								onSettings={onSettings}
-							/>
-							<HeldRow view={view} librarySize={librarySize} />
-							<LastRunRow run={view.lastRun} />
-							<StreamedRow count={view.streamedNotIncluded} />
-							<ForeignRow run={view.lastRun} onBringIn={bringIn} />
-						</Group>
-						{view.lastRun && view.lastRun.failed > 0 && (
-							<div
-								className={cn(PAGE_SIDES, "border-hairline border-b py-4 [--diff-inset:1.25rem]")}
-							>
-								<FailureList messages={view.lastRun.errors} total={view.lastRun.failed} />
+		<div key={stage} className={cn("contents", swap)}>
+			{restoring && <RestoreProgress view={restoring} />}
+			{stage === "bringingIn" && (
+				<section aria-label="Bring songs into your library">
+					<PullReview
+						targetId={target.id}
+						onDone={() => {
+							setBringingIn(false);
+							backupNow.mutate(target.id);
+						}}
+					/>
+				</section>
+			)}
+			{stage === "standing" && (
+				<Loaded queries={[backup]} what="this Backup">
+					{(view) =>
+						view && (
+							<div ref={moveRows}>
+								<BackupReadout view={view} librarySize={librarySize} />
+								<BackupDayBars targetId={target.id} />
+								<Group title="Backup" titleHidden>
+									<StateRow
+										targetId={target.id}
+										status={view.status}
+										canTakeOver={view.canTakeOver}
+										onSettings={onSettings}
+									/>
+									<HeldRow view={view} librarySize={librarySize} />
+									<LastRunRow run={view.lastRun} />
+									<StreamedRow count={view.streamedNotIncluded} />
+									<ForeignRow run={view.lastRun} onBringIn={bringIn} />
+								</Group>
+								{view.lastRun && view.lastRun.failed > 0 && (
+									<div
+										className={cn(
+											PAGE_SIDES,
+											"border-hairline border-b py-4 [--diff-inset:1.25rem]",
+										)}
+									>
+										<FailureList messages={view.lastRun.errors} total={view.lastRun.failed} />
+									</div>
+								)}
+								{backupNow.isError && (
+									<ErrorLine className={cn(PAGE_SIDES, "border-hairline border-b py-3")}>
+										{String(backupNow.error)}
+									</ErrorLine>
+								)}
+								{children}
 							</div>
-						)}
-						{backupNow.isError && (
-							<ErrorLine className={cn(PAGE_SIDES, "border-hairline border-b py-3")}>
-								{String(backupNow.error)}
-							</ErrorLine>
-						)}
-						{children}
-					</>
-				)
-			}
-		</Loaded>
+						)
+					}
+				</Loaded>
+			)}
+		</div>
 	);
 }
 
