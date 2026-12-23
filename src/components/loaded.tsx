@@ -132,13 +132,35 @@ export function SongsPlaceholder({ rows = 8 }: { rows?: number }) {
 					// biome-ignore lint/suspicious/noArrayIndexKey: identical rows; their place is their identity
 					key={i}
 					aria-hidden
-					className={cn(PAGE_SIDES, "flex min-h-16 items-center gap-3 py-1.5")}
+					className={cn(
+						PAGE_SIDES,
+						// As tall as the rows that take its place.
+						"flex min-h-18 items-center gap-3 py-1.5 max-sm:pointer-coarse:min-h-16",
+					)}
 				>
 					<div className="size-12 shrink-0 rounded-md bg-muted" />
 					<div className="min-w-0 flex-1 space-y-2">
 						<div className={cn("h-3 rounded bg-muted", ["w-2/5", "w-1/3", "w-1/2"][i % 3])} />
 						<div className="h-2.5 w-28 rounded bg-muted/70" />
 					</div>
+				</div>
+			))}
+		</div>
+	);
+}
+
+/** Grey rows in the shape of a folder's files: an icon and a name. */
+export function FilesPlaceholder({ rows = 10 }: { rows?: number }) {
+	return (
+		<div aria-hidden className="animate-pulse motion-reduce:animate-none">
+			{Array.from({ length: rows }, (_, i) => (
+				<div
+					// biome-ignore lint/suspicious/noArrayIndexKey: identical rows; their place is their identity
+					key={i}
+					className="mx-1 flex h-8 items-center gap-2 pl-8"
+				>
+					<div className="size-4 shrink-0 rounded bg-muted" />
+					<div className={cn("h-3 rounded bg-muted", ["w-2/5", "w-1/3", "w-1/2"][i % 3])} />
 				</div>
 			))}
 		</div>

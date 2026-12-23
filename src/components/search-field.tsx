@@ -19,7 +19,7 @@ export function SearchGlyph({ active }: { active: boolean }) {
 /** A key written as a small cap, e.g. the shortcut that opens a search. */
 export function KeyCap({ children }: { children: ReactNode }) {
 	return (
-		<kbd className="flex pointer-coarse:hidden h-4 shrink-0 items-center rounded border px-1.5 font-sans text-2xs text-muted-foreground/70 leading-none">
+		<kbd className="flex pointer-coarse:hidden h-4 shrink-0 items-center rounded border px-1.5 font-sans text-2xs text-muted-foreground leading-none">
 			{children}
 		</kbd>
 	);

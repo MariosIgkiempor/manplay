@@ -55,12 +55,14 @@ export function ImportFolderRow({ folder }: { folder: ImportFolder }) {
 			badge={!folder.enabled && <OffBadge />}
 			where={folder.path}
 			whereTitle={folder.path}
-			fill={
-				<span className="text-muted-foreground text-xs tabular-nums">
-					{folder.enabled && found !== null ? `${found.toLocaleString()} new` : ""}
+			status={
+				<span className="flex gap-3">
+					<span className="w-14 shrink-0 tabular-nums">
+						{folder.enabled && found !== null ? `${found.toLocaleString()} new` : ""}
+					</span>
+					<span className="min-w-0">{folder.enabled ? howLine(folder) : "Off"}</span>
 				</span>
 			}
-			status={folder.enabled ? howLine(folder) : "Off"}
 			action={
 				<Button size="sm" variant="outline" onClick={open}>
 					Open

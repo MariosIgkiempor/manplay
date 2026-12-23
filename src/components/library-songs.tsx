@@ -26,15 +26,18 @@ export function useSongSort(songs: readonly Track[], listOrder?: string) {
 	return { sort, setSort, options: songSortOptions(listOrder), sorted };
 }
 
-/** The sort menu for a page header's button group; nothing with fewer than two songs to sort. */
+/**
+ * The sort menu for a page header's button group; nothing with fewer than two songs to sort. It keeps
+ * its place while the songs are read (`songs` undefined), so the header does not move once they are.
+ */
 export function HeaderSongSort({
 	songs,
 	sort,
 }: {
-	songs: number;
+	songs: readonly unknown[] | undefined;
 	sort: ReturnType<typeof useSongSort>;
 }) {
-	if (songs < 2) {
+	if (songs !== undefined && songs.length < 2) {
 		return null;
 	}
 	return <SortMenu options={sort.options} value={sort.sort} onChange={sort.setSort} segment />;

@@ -197,7 +197,7 @@ export function UsbBrowser({
 			<div className="flex sm:min-h-0 sm:flex-1">
 				<div className="flex w-60 shrink-0 flex-col border-hairline border-r">
 					<div className="flex shrink-0 items-center justify-between pt-3 pr-3 pb-1 pl-5">
-						<span className="font-medium text-muted-foreground/70 text-xs">Playlists</span>
+						<span className="font-medium text-muted-foreground text-xs">Playlists</span>
 						{editable && (
 							<NewMenu disabled={edit.isPending} onCreate={(f) => actions.create(0, f)} />
 						)}

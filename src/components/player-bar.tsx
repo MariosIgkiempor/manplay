@@ -176,9 +176,7 @@ export function CueButton({ cue, className }: { cue: Cue; className?: string }) 
 				"mx-0.5 grid size-8 shrink-0 place-items-center rounded-full border-2 font-semibold text-3xs tracking-wide outline-none transition-colors hover:bg-[color-mix(in_oklch,var(--cue)_15%,transparent)] focus-visible:ring-2 focus-visible:ring-ring/60",
 				className,
 			)}
-			style={
-				{ borderColor: START_COLOR, color: START_COLOR, "--cue": START_COLOR } as CSSProperties
-			}
+			style={{ borderColor: START_COLOR, "--cue": START_COLOR } as CSSProperties}
 			onClick={() => {
 				if (p.playing) {
 					p.toggle();

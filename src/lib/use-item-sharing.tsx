@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { EyeOff, Lock, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { PrivateDialog, type Shareable, ShareDialog } from "#/components/item-sharing.tsx";
-import type { MenuAction, MenuEntry } from "#/components/menu.tsx";
+import type { MenuAction } from "#/components/menu.tsx";
 import { useSayFailed, useUndo } from "#/context/undo-context.ts";
 import { type Scope, setItemHidden } from "#/lib/api.ts";
 import { useDefaultScope, useRefreshItems, useSharingOn } from "#/lib/queries.ts";
@@ -37,7 +37,7 @@ export function useItemSharing() {
 					icon: <Lock />,
 					onSelect: () => setAsking({ item, what: "private" }),
 				};
-	const entries = (item: Shareable): MenuEntry[] => [
+	const entries = (item: Shareable): MenuAction[] => [
 		scopeEntry(item),
 		{ label: "Hide", icon: <EyeOff />, onSelect: () => hide.mutate({ item, hidden: true }) },
 	];
@@ -50,6 +50,7 @@ export function useItemSharing() {
 		));
 	return {
 		entries,
+		scopeEntry,
 		dialogs,
 		error: hide.error,
 		unhide: (item: Shareable) => hide.mutate({ item, hidden: false }),

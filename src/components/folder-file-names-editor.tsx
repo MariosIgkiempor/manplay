@@ -48,7 +48,7 @@ export function Highlighted({ text }: { text: string }) {
 			<span
 				key={start}
 				// A shadow, not padding, so the chip is wider than its token without moving the text.
-				className="rounded-sm bg-primary/15 text-primary shadow-[0_0_0_2px] shadow-primary/15"
+				className="rounded-sm bg-primary/15 text-primary-ink shadow-[0_0_0_2px] shadow-primary/15"
 			>
 				{text.slice(start, end)}
 			</span>,

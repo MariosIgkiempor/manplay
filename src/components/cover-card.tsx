@@ -42,7 +42,7 @@ const STAGE_COLOUR: Record<Exclude<DownloadStage, "ready">, string> = {
 	ask: "bg-primary text-primary-foreground hover:bg-primary/85",
 	searching: "bg-white/90 text-black",
 	loading: "bg-white/90 text-black",
-	none: "bg-warning text-black hover:bg-warning/85",
+	none: "bg-warning text-background hover:bg-warning/85",
 	failed: "bg-destructive text-destructive-foreground hover:bg-destructive/85",
 };
 

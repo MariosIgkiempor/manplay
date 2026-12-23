@@ -177,7 +177,7 @@ export function InlineEdit({
 			className={cn(
 				"-mx-1.5 h-7 w-[calc(100%+0.75rem)] truncate rounded-md px-1.5 text-left tabular-nums outline-none",
 				"hover:bg-foreground/5 hover:ring-1 hover:ring-border focus-visible:ring-2 focus-visible:ring-ring/60",
-				value === "" && "text-muted-foreground/50",
+				value === "" && "text-muted-foreground",
 				className,
 			)}
 		>

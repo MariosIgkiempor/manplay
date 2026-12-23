@@ -19,6 +19,7 @@ import {
 	type TagWriteReport,
 	type Track,
 } from "#/lib/api.ts";
+import { folded } from "#/lib/fold.ts";
 import { countOf } from "#/lib/format.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { PAGE_SIDES, PHONE_CONTROLS } from "#/lib/page-layout.ts";
@@ -303,11 +304,11 @@ function FileTags({
 	}
 	const notation = current.keyFormat === "camelot" ? "Camelot (8A)" : "musical (Am)";
 	return (
-		<Group
-			title="File tags"
-			action={
+		<Group title="File tags">
+			<KeyNotationRow />
+			<FieldRow label="BPM and key in files" align="center">
 				<ConfirmButton
-					variant="ghost"
+					variant="outline"
 					size="sm"
 					disabled={running || withResults === 0}
 					confirmLabel={`Write tags into ${countOf(withResults, "song")}`}
@@ -328,11 +329,9 @@ function FileTags({
 					}
 				>
 					<FileAudio />
-					Write BPM and key
+					Write
 				</ConfirmButton>
-			}
-		>
-			<KeyNotationRow />
+			</FieldRow>
 		</Group>
 	);
 }
@@ -401,19 +400,10 @@ function Failures({
 	if (failures.length === 0) {
 		return null;
 	}
-	const shown = showAll ? failures : failures.slice(0, 5);
+	const shown = failures.slice(0, folded(failures.length, { first: 5 }, showAll ? 1 : 0).shown);
 	const ids = failures.map((f) => idOf(f.path)).filter((id) => id !== undefined);
 	return (
-		<Group
-			title="Could not analyze"
-			count={failures.length}
-			action={
-				<Button variant="ghost" size="sm" disabled={running} onClick={() => onRetry(ids)}>
-					<RotateCcw />
-					Retry all
-				</Button>
-			}
-		>
+		<Group title="Could not analyze" count={failures.length}>
 			<ul {...LIST_GROUP} className="divide-y divide-hairline">
 				{shown.map((f) => {
 					const id = idOf(f.path);
@@ -443,10 +433,22 @@ function Failures({
 					);
 				})}
 			</ul>
-			{failures.length > shown.length && (
-				<div className="px-3 py-1.5">
-					<Button variant="ghost" size="sm" onClick={() => setShowAll(true)}>
-						Show all {failures.length.toLocaleString()}
+			{failures.length > 1 && (
+				<div className={cn(PAGE_SIDES, "flex items-center justify-between py-1.5")}>
+					{failures.length > shown.length && (
+						<Button variant="ghost" size="sm" className="-ml-2.5" onClick={() => setShowAll(true)}>
+							Show all {failures.length.toLocaleString()}
+						</Button>
+					)}
+					<Button
+						variant="outline"
+						size="sm"
+						className="ml-auto"
+						disabled={running}
+						onClick={() => onRetry(ids)}
+					>
+						<RotateCcw />
+						Retry all
 					</Button>
 				</div>
 			)}

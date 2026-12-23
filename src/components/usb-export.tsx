@@ -409,7 +409,9 @@ function ExportFooter({
 	return (
 		<FormFooter
 			className="max-sm:flex-col max-sm:items-stretch"
-			status={<SpaceMeter drive={drive} diff={diff} nothing={nothing} />}
+			status={
+				<SpaceMeter drive={drive} diff={diff} nothing={nothing} unread={preview.error !== null} />
+			}
 		>
 			{(drive.hasLibrary || drive.hasOneLibrary) && (
 				<ModeMenu
@@ -441,10 +443,13 @@ function SpaceMeter({
 	drive,
 	diff,
 	nothing,
+	unread,
 }: {
 	drive: UsbDrive;
 	diff: UsbDiff | null;
 	nothing: boolean;
+	/** What the export changes could not be worked out; the page says why. */
+	unread: boolean;
 }) {
 	const total = Math.max(drive.totalBytes, 1);
 	const used = drive.totalBytes - drive.freeBytes;
@@ -471,7 +476,7 @@ function SpaceMeter({
 				/>
 			</div>
 			<p className="flex flex-wrap gap-x-1.5 text-foreground text-sm">
-				<span>{footerLine(diff, nothing)}</span>
+				<span>{footerLine(diff, nothing, unread)}</span>
 				{space &&
 					(fits ? (
 						<span className="text-muted-foreground">· {formatBytes(space.left)} left</span>
@@ -485,9 +490,12 @@ function SpaceMeter({
 	);
 }
 
-function footerLine(diff: UsbDiff | null, nothing: boolean): string {
+function footerLine(diff: UsbDiff | null, nothing: boolean, unread: boolean): string {
 	if (nothing) {
 		return "Nothing chosen";
+	}
+	if (unread) {
+		return "Could not read the drive";
 	}
 	return diff === null ? "Reading the drive…" : copyLine(diff);
 }

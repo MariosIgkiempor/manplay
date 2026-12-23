@@ -200,10 +200,7 @@ export function RekordboxPage() {
 				record="gear"
 				title={path === null ? "rekordbox" : fileName(path)}
 				titleHint={path ?? undefined}
-				actions={
-					// No Choose location before it is known that no file is chosen.
-					data && (path === null ? chooseButton : <FileActions path={path} />)
-				}
+				actions={path !== null && <FileActions path={path} />}
 			/>
 			<PageErrors of={[data?.error, choose, stop]} />
 			<PlacePage.History>

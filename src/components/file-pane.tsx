@@ -1,3 +1,4 @@
+import type { UseQueryResult } from "@tanstack/react-query";
 import { MenuContextTrigger, MenuItem as MenuItemPart } from "@ui-sdk/react/menu";
 import {
 	ArrowDown,
@@ -24,6 +25,7 @@ import {
 } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
 import { IssuePopover } from "#/components/issue-popover.tsx";
+import { FilesPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { PathCrumbs } from "#/components/path-crumbs.tsx";
 import { KeyCap, SearchGlyph } from "#/components/search-field.tsx";
@@ -36,6 +38,7 @@ import type { IssueIndex } from "#/lib/audit.ts";
 import { findText } from "#/lib/compare-text.ts";
 import { DRAG_SCROLL } from "#/lib/drag-drop.ts";
 import { LIBRARY } from "#/lib/drag-session.ts";
+import { plural } from "#/lib/export-selection.ts";
 import { isAudioName, joinPath, parentPath, relSegments } from "#/lib/fs-path.ts";
 import { isTyping } from "#/lib/keyboard.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
@@ -549,7 +552,7 @@ export function FilePane({
 			</div>
 
 			<PaneWell active={active}>
-				<Banners error={error} listError={listing?.isError ? String(listing.error) : null} />
+				{error && <ErrorLine className="border-b bg-destructive/10 px-4 py-1.5">{error}</ErrorLine>}
 				<ColumnHeader sort={sort} onSort={onSort} />
 
 				<MenuShell items={paneMenu}>
@@ -603,6 +606,7 @@ export function FilePane({
 									: [row];
 							})}
 						</div>
+						<FolderRead listing={listing} />
 						<PaneEmpty
 							empty={listing?.isSuccess === true && listed.length === 0 && creatingIn !== path}
 							noMatch={matches === 0}
@@ -613,7 +617,7 @@ export function FilePane({
 					</div>
 				</MenuShell>
 				<PaneFooter
-					count={listed.length}
+					count={listing?.data === undefined ? null : listed.length}
 					matches={matches}
 					selected={selected.size}
 					bytes={selectedBytes}
@@ -656,20 +660,21 @@ export function PaneFooter({
 	bytes,
 	onShowShortcuts,
 }: {
-	count: number;
+	/** Null while the folder is not read. */
+	count: number | null;
 	/** Rows matching the filter, `null` when not filtering. */
 	matches: number | null;
 	selected: number;
 	bytes: number;
 	onShowShortcuts?: () => void;
 }) {
-	const items = matches === null ? `${count} item${count === 1 ? "" : "s"}` : `${matches} matching`;
+	const items = matches === null ? plural(count ?? 0, "item") : `${matches} matching`;
 	const picked =
 		selected > 0 ? ` · ${selected} selected${bytes > 0 ? ` (${size(bytes)})` : ""}` : "";
 	return (
 		<div className="flex items-center gap-2 border-t px-4 py-1 text-muted-foreground text-xs tabular-nums">
 			<span className="min-w-0 flex-1 truncate">
-				{items}
+				{count !== null && items}
 				{picked}
 			</span>
 			{onShowShortcuts && (
@@ -738,7 +743,7 @@ export function LocationBar({
 				aria-label="Filter by name"
 				spellCheck={false}
 				className={cn(
-					"h-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60",
+					"h-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground",
 					searching ? "flex-1" : "w-0",
 				)}
 				onFocus={() => setFocused(true)}
@@ -879,12 +884,14 @@ function PaneEmpty({
 	return null;
 }
 
-export function Banners({ error, listError }: { error: string | null; listError: string | null }) {
+/** In place of a folder's rows while it is read, and when it could not be. */
+export function FolderRead({ listing }: { listing: UseQueryResult<unknown> | undefined }) {
 	return (
-		<>
-			{error && <ErrorLine className="border-b bg-destructive/10 px-4 py-1.5">{error}</ErrorLine>}
-			{listError && <ErrorLine className="px-4 py-2">{listError}</ErrorLine>}
-		</>
+		listing && (
+			<Loaded queries={[listing]} what="this folder" placeholder={<FilesPlaceholder />}>
+				{() => null}
+			</Loaded>
+		)
 	);
 }
 

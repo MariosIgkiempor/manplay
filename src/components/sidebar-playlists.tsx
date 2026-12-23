@@ -82,21 +82,6 @@ export function SidebarPlaylists() {
 					/>
 				}
 			/>
-			{shownAll && adding && (
-				<NewRow
-					icon={<ListMusic />}
-					indent={CHILD_PAD}
-					placeholder="Playlist name"
-					parse={(v) => v.trim() || null}
-					onCancel={() => {
-						setAdding(false);
-						newScope.reset();
-					}}
-					scope={newScope.prop}
-					tour="playlist-name"
-					onCreate={(name) => menu.create(name, newScope.value)}
-				/>
-			)}
 			{rowsShown(rows, order.shown, isOpen).map((p) => (
 				<RowMenu key={p.id} label={p.name} items={menu.entries(p)}>
 					<DropRow
@@ -148,6 +133,21 @@ export function SidebarPlaylists() {
 					</DropRow>
 				</RowMenu>
 			))}
+			{shownAll && adding && (
+				<NewRow
+					icon={<ListMusic />}
+					indent={CHILD_PAD}
+					placeholder="Playlist name"
+					parse={(v) => v.trim() || null}
+					onCancel={() => {
+						setAdding(false);
+						newScope.reset();
+					}}
+					scope={newScope.prop}
+					tour="playlist-name"
+					onCreate={(name) => menu.create(name, newScope.value)}
+				/>
+			)}
 			{shownAll && (
 				<HiddenItems
 					items={hidden.map((p) => ({

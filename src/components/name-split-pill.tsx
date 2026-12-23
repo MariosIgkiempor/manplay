@@ -31,7 +31,7 @@ export function NameSplitPills({
 			{splits.map((suggestion) => (
 				<span
 					key={suggestion.name}
-					className="group/pill mt-1 mb-0.5 inline-flex max-w-full items-center rounded-full border border-primary/40 bg-primary/5 text-primary"
+					className="group/pill mt-1 mb-0.5 inline-flex max-w-full items-center rounded-full border border-primary/40 bg-primary/5 text-primary-ink"
 				>
 					<button
 						type="button"

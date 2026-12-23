@@ -2,11 +2,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, Download, FolderOpen, Pause, Play } from "lucide-react";
 import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
-	Banners,
 	Chevron,
 	ColumnHeader,
 	EntryColumns,
 	EntryIcon,
+	FolderRead,
 	INDENT,
 	LocationBar,
 	type MenuItem,
@@ -19,7 +19,7 @@ import {
 	SongIcon,
 } from "#/components/file-pane.tsx";
 import { NoticeBar } from "#/components/notice-bar.tsx";
-import { EmptyState, LoadingLine } from "#/components/page.tsx";
+import { EmptyState } from "#/components/page.tsx";
 import { PathCrumbs } from "#/components/path-crumbs.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import {
@@ -325,7 +325,6 @@ export function RemotePane({
 			</div>
 			<PaneWell>
 				<NoticeBar notice={notice} />
-				<Banners error={null} listError={listing?.isError ? String(listing.error) : null} />
 				<ColumnHeader sort={sort} onSort={setSort} />
 				<div
 					ref={paneZone}
@@ -333,9 +332,7 @@ export function RemotePane({
 					{...DRAG_SCROLL}
 					className="min-h-0 flex-1 overflow-y-auto py-0.5"
 				>
-					{listing?.isPending && (
-						<LoadingLine className="px-3 py-2">Reading the folder…</LoadingLine>
-					)}
+					<FolderRead listing={listing} />
 					{/* A folder opened is a new list: its rows are drawn as they are, not moved in. */}
 					<div key={path} ref={moveRows}>
 						{shown.map((r) => (
@@ -375,7 +372,7 @@ export function RemotePane({
 					)}
 				</div>
 				<PaneFooter
-					count={shown.length}
+					count={listing?.data === undefined ? null : shown.length}
 					matches={filtering ? shown.length : null}
 					selected={picked.length}
 					bytes={pickedFiles.reduce((n, r) => n + r.entry.size, 0)}

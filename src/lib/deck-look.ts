@@ -16,7 +16,7 @@ export const KEY =
 
 /** A key that stays on (`aria-pressed`) lights in the accent, and pops as it lights. */
 export const LIT =
-	"lights-up aria-pressed:bg-primary/15 aria-pressed:text-primary aria-pressed:hover:bg-primary/20";
+	"lights-up aria-pressed:bg-primary/15 aria-pressed:text-primary-ink aria-pressed:hover:bg-primary/20";
 
 /** Every hot cue pad's shape. */
 export const PAD =

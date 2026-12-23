@@ -43,6 +43,8 @@
 	--popover: oklch(1 0 0);
 	--popover-foreground: oklch(0.168 0.004 264);
 	--primary: oklch(0.54 0.17 38);
+	/* Text in the accent where the accent itself is too close: on a tint of it, or on the canvas. */
+	--primary-ink: oklch(0.46 0.155 38);
 	--primary-foreground: oklch(1 0 0);
 	--secondary: oklch(0.926 0.012 85);
 	--secondary-foreground: oklch(0.168 0.004 264);
@@ -50,11 +52,11 @@
 	--muted-foreground: oklch(0.482 0.013 269);
 	--accent: oklch(0.926 0.012 85);
 	--accent-foreground: oklch(0.168 0.004 264);
-	--destructive: oklch(0.53 0.19 5);
+	--destructive: oklch(0.5 0.19 5);
 	--destructive-foreground: oklch(1 0 0);
-	--success: oklch(0.52 0.13 155);
+	--success: oklch(0.44 0.12 155);
 	--success-foreground: oklch(1 0 0);
-	--warning: oklch(0.58 0.14 60);
+	--warning: oklch(0.47 0.125 60);
 	--move: oklch(0.5 0.17 295);
 	--border: oklch(0 0 0 / 10%);
 	--input: oklch(0 0 0 / 15%);
@@ -85,6 +87,7 @@
 	--popover: oklch(0.248 0.01 268);
 	--popover-foreground: oklch(0.95 0.011 85);
 	--primary: oklch(0.682 0.211 38);
+	--primary-ink: oklch(0.74 0.17 40);
 	--primary-foreground: oklch(0.168 0.004 264);
 	--secondary: oklch(0.269 0.01 268);
 	--secondary-foreground: oklch(0.95 0.011 85);
@@ -92,7 +95,7 @@
 	--muted-foreground: oklch(0.701 0.013 260);
 	--accent: oklch(0.269 0.01 268);
 	--accent-foreground: oklch(0.95 0.011 85);
-	--destructive: oklch(0.7 0.17 5);
+	--destructive: oklch(0.74 0.16 5);
 	--destructive-foreground: oklch(0.168 0.004 264);
 	--success: oklch(0.74 0.15 158);
 	--success-foreground: oklch(0.168 0.004 264);
@@ -136,6 +139,7 @@
 	--color-popover: var(--popover);
 	--color-popover-foreground: var(--popover-foreground);
 	--color-primary: var(--primary);
+	--color-primary-ink: var(--primary-ink);
 	--color-primary-foreground: var(--primary-foreground);
 	--color-secondary: var(--secondary);
 	--color-secondary-foreground: var(--secondary-foreground);
@@ -301,11 +305,12 @@ input[type="range"].slider {
 	background: transparent;
 	cursor: pointer;
 	--reach: calc(6px + (100% - 12px) * var(--fill, 0));
+	--track: color-mix(in oklab, var(--foreground) 22%, transparent);
 }
 .slider::-webkit-slider-runnable-track {
 	height: 4px;
 	border-radius: 9999px;
-	background: linear-gradient(to right, var(--primary) var(--reach), var(--muted) var(--reach));
+	background: linear-gradient(to right, var(--primary) var(--reach), var(--track) var(--reach));
 }
 .slider::-webkit-slider-thumb {
 	appearance: none;
@@ -326,7 +331,7 @@ input[type="range"].slider {
 	cursor: default;
 }
 .slider:disabled::-webkit-slider-runnable-track {
-	background: var(--muted);
+	background: var(--track);
 }
 .slider:disabled::-webkit-slider-thumb {
 	visibility: hidden;

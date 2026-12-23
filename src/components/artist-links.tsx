@@ -28,10 +28,14 @@ export function ArtistLinks({
 			{i > 0 && ", "}
 			<button
 				type="button"
-				className={cn("touch-target hover:text-foreground hover:underline", className)}
+				className={cn(
+					"touch-target inline-flex max-w-full align-bottom hover:text-foreground hover:underline",
+					className,
+				)}
 				onClick={() => go({ kind: "artist", name })}
 			>
-				{name}
+				{/* Cut here, not on the button: that would clip what a finger can hit. */}
+				<span className="truncate">{name}</span>
 			</button>
 		</React.Fragment>
 	));

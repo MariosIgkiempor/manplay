@@ -302,7 +302,7 @@ function DriveDetail({ drive }: { drive: UsbDrive }) {
 			tab={tab}
 			onTab={setTab}
 			// Fills the well: the two columns of songs and of an export each scroll on their own.
-			className={browsing || exporting ? "flex flex-col sm:[scrollbar-gutter:auto]" : undefined}
+			className={browsing || exporting ? "flex flex-col sm:overflow-y-auto" : undefined}
 		>
 			<PlacePage.Header
 				place={{ section: "gear", key: `usb:${drive.mount}`, brand: "usb" }}
@@ -421,7 +421,13 @@ function DriveContents({
 			</Loaded>
 		);
 	} else if (library.isError) {
-		body = <ErrorState error={String(library.error)} onRetry={() => void library.refetch()} />;
+		body = (
+			<ErrorState
+				what="the drive's library"
+				error={String(library.error)}
+				onRetry={() => void library.refetch()}
+			/>
+		);
 	} else if (!library.data) {
 		body = <EmptyState kind="loading" title="Reading library…" />;
 	} else {
@@ -750,7 +756,7 @@ function FormatFilter({
 								<FolderTree aria-hidden="true" className="size-4" />
 							)}
 							{format.name}
-							<span className="tabular-nums opacity-70">{status.short}</span>
+							<span className="tabular-nums">{status.short}</span>
 						</button>
 					</Hint>
 				);

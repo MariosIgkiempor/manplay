@@ -237,12 +237,12 @@ function KindPicker({
 							state === "all"
 								? "border-primary bg-primary text-primary-foreground"
 								: state === "some"
-									? "border-primary/40 bg-primary/10 text-primary"
+									? "border-primary/40 bg-primary/10 text-primary-ink"
 									: "border-border text-foreground hover:bg-muted",
 						)}
 					>
 						{KIND_NAME[kind]}
-						<span className="tabular-nums opacity-70">{paths.length}</span>
+						<span className="tabular-nums">{paths.length}</span>
 					</button>
 				);
 			})}

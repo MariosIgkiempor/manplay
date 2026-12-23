@@ -3,7 +3,11 @@ import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "re
 import { createPortal } from "react-dom";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ExportNameField } from "#/components/export-name-field.tsx";
-import { HeaderMenu, type HeaderMenuEntry } from "#/components/header-menu.tsx";
+import {
+	HeaderMenu,
+	type HeaderMenuEntry,
+	type HeaderMenuItem,
+} from "#/components/header-menu.tsx";
 import { RoundButton } from "#/components/phone/phone-buttons.tsx";
 import { PlaySongs } from "#/components/phone/play-songs.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -59,6 +63,9 @@ export function Cover({
 	);
 }
 
+/** Cut short where it does not fit. The padding keeps the tails of g, y and p, which the cut clips. */
+const ONE_LINE_TITLE = "truncate pb-1.5 -mb-1.5";
+
 /** The title, swapping for a text field while it is being renamed. */
 function Title({
 	title,
@@ -84,7 +91,7 @@ function Title({
 	}, [editing, initial]);
 	if (!editing) {
 		return (
-			<h1 className={cn("truncate", typeScale.screenTitle)} data-hint={title}>
+			<h1 className={cn(ONE_LINE_TITLE, typeScale.screenTitle)} data-hint={title}>
 				{display}
 			</h1>
 		);
@@ -135,7 +142,7 @@ function HeaderTitle({
 		return title;
 	}
 	return (
-		<h1 className={cn("truncate", size)} data-hint={hint ?? title}>
+		<h1 className={cn(ONE_LINE_TITLE, size)} data-hint={hint ?? title}>
 			{title}
 		</h1>
 	);
@@ -353,10 +360,13 @@ function SleeveTitle({
 					<ChevronRight aria-hidden="true" className="text-muted-foreground/50" />
 				</span>
 			)}
-			{shows(titleIcon) && <span className="flex shrink-0 self-center">{titleIcon}</span>}
+			{shows(titleIcon) && (
+				<span className="flex shrink-0 self-center empty:hidden">{titleIcon}</span>
+			)}
 			<div className="min-w-12 shrink [&>h1]:truncate">{title}</div>
-			{/* The figures are the first thing to go in a narrow page. */}
-			{shows(meta) && <div className={cn(META, "shrink-[99] @max-xl/main:hidden")}>{meta}</div>}
+			{/* The figures are the first thing to go in a narrow page: the title must not give up even a
+			    part of a pixel before them, or it ends in dots. */}
+			{shows(meta) && <div className={cn(META, "shrink-[99999] @max-xl/main:hidden")}>{meta}</div>}
 		</div>
 	);
 }
@@ -409,7 +419,7 @@ function SleeveHeader({
 			)}
 		>
 			<SleeveTitle art={art} kind={kind} titleIcon={titleIcon} title={title} meta={meta} />
-			{shows(children) && <div className="pt-2.5 pr-24">{children}</div>}
+			{shows(children) && <div className="pt-2.5 pr-24 sm:pr-[4.5rem]">{children}</div>}
 			{/* As tall as the buttons, so pages with tabs or buttons start their wells level. A page
 			    with neither has no row, rather than an empty band under its title. */}
 			{row && (
@@ -419,7 +429,7 @@ function SleeveHeader({
 						// Clear of the record in the corner.
 						<div className="mb-1 ml-auto flex shrink-0 items-center gap-1.5 sm:mr-[4.5rem] has-[[data-search-open]]:min-w-64">
 							{shows(search) && (
-								<div className="flex min-w-fit max-w-md flex-1 items-center justify-end">
+								<div className="flex min-w-0 max-w-md flex-1 items-center justify-end">
 									{search}
 								</div>
 							)}
@@ -495,7 +505,7 @@ function PhoneHeader({
 			<div className="flex min-w-0 items-center gap-2.5 pr-20">
 				{shows(art) && <span className="flex shrink-0">{art}</span>}
 				{shows(titleIcon) && <span className="flex shrink-0">{titleIcon}</span>}
-				<div className="min-w-0 [&_h1]:line-clamp-2 [&_h1]:py-0.5 [&_h1]:text-balance [&_h1]:break-words [&_h1]:whitespace-normal [&_h1:has(button)]:relative [&_h1:has(button)]:z-1 [&_h1:has(button)]:-mt-1 [&_h1:has(button)]:-mb-1.5 [&_h1:has(button)]:pt-1.5 [&_h1:has(button)]:pb-2 [&_h1]:text-3xl [&_h1]:leading-[1.1]">
+				<div className="min-w-0 [&_h1]:line-clamp-2 [&_h1]:mb-0 [&_h1]:py-0.5 [&_h1]:text-balance [&_h1]:break-words [&_h1]:whitespace-normal [&_h1:has(button)]:relative [&_h1:has(button)]:z-1 [&_h1:has(button)]:-mt-1 [&_h1:has(button)]:-mb-1.5 [&_h1:has(button)]:pt-1.5 [&_h1:has(button)]:pb-2 [&_h1]:text-3xl [&_h1]:leading-[1.1]">
 					{title}
 				</div>
 			</div>
@@ -543,6 +553,8 @@ interface CollectionProps {
 	badge?: ReactNode;
 	/** More ⋯ rows, between Rename and Delete. */
 	menuExtra?: readonly HeaderMenuEntry[];
+	/** All the ⋯ rows, in place of Rename, the export name, `menuExtra` and Delete. */
+	menu?: readonly HeaderMenuEntry[] | undefined;
 	/** All the ⋯ rows on a phone: those holding it in a list gives, and the page's own. */
 	phoneMenu?: readonly SheetEntry[] | undefined;
 	/** Starts choosing its songs, as a button in a phone's bar (`useChooseSongsEntry`). */
@@ -555,6 +567,28 @@ interface CollectionProps {
 	titleIcon?: ReactNode;
 	/** The name it is exported as onto drives and servers, set from ⋯. */
 	exportName?: ExportNameProp | undefined;
+}
+
+/** The ⋯ rows of a page that gives no list of its own. */
+function ownEntries({
+	rename,
+	exportName,
+	extra,
+	onDelete,
+}: {
+	rename: Pick<HeaderMenuItem, "onSelect" | "disabled"> | undefined;
+	exportName: Pick<HeaderMenuItem, "label" | "onSelect" | "disabled"> | undefined;
+	extra: readonly HeaderMenuEntry[];
+	onDelete: (() => void) | undefined;
+}): HeaderMenuEntry[] {
+	return [
+		rename && { label: "Rename", icon: <Pencil />, ...rename },
+		exportName && { icon: <FileOutput />, ...exportName },
+		"separator",
+		...extra,
+		"separator",
+		onDelete && { label: "Delete…", icon: <Trash2 />, onSelect: onDelete, destructive: true },
+	];
 }
 
 /** Header of a playlist or tag page: covers, name, figures, Play, and Rename / Delete under ⋯. */
@@ -570,6 +604,7 @@ export function CollectionHeader({
 	onDelete,
 	badge,
 	menuExtra = [],
+	menu,
 	phoneMenu,
 	choose,
 	children,
@@ -654,29 +689,19 @@ export function CollectionHeader({
 						</RoundButton>
 					) : (
 						<HeaderMenu
-							entries={[
-								onRename && {
-									label: "Rename",
-									icon: <Pencil />,
-									onSelect: startRename,
-									disabled: editing,
-								},
-								exportName !== undefined && {
-									label: exportNameMenuLabel(exportName.value),
-									icon: <FileOutput />,
-									onSelect: editExportName,
-									disabled: editingExport,
-								},
-								"separator",
-								...menuExtra,
-								"separator",
-								onDelete && {
-									label: "Delete…",
-									icon: <Trash2 />,
-									onSelect: onDelete,
-									destructive: true,
-								},
-							]}
+							entries={
+								menu ??
+								ownEntries({
+									rename: onRename && { onSelect: startRename, disabled: editing },
+									exportName: exportName && {
+										label: exportNameMenuLabel(exportName.value),
+										onSelect: editExportName,
+										disabled: editingExport,
+									},
+									extra: menuExtra,
+									onDelete,
+								})
+							}
 						/>
 					)}
 				</>

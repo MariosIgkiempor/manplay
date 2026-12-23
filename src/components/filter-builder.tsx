@@ -49,6 +49,7 @@ import {
 } from "#/lib/drag-drop.ts";
 import {
 	type AddedRow,
+	asks,
 	FIELDS,
 	type FieldId,
 	type Match,
@@ -104,8 +105,8 @@ export const FIELD_LOOK: Record<FieldId, { icon: LucideIcon; text: string }> = {
 
 /** The look of tags a row asks for, or a song must not have. */
 export const TAG_LOOK: Record<TagMatch, { icon: LucideIcon; text: string; chip: string }> = {
-	all: { icon: TagIcon, text: "text-primary", chip: "bg-primary/15" },
-	any: { icon: TagIcon, text: "text-primary", chip: "bg-primary/15" },
+	all: { icon: TagIcon, text: "text-primary-ink", chip: "bg-primary/15" },
+	any: { icon: TagIcon, text: "text-primary-ink", chip: "bg-primary/15" },
 	none: { icon: Ban, text: "text-destructive", chip: "bg-destructive/15 text-destructive" },
 };
 
@@ -553,7 +554,10 @@ function RowLine({
 						}}
 						className="w-32 max-sm:w-auto max-sm:flex-1"
 					/>
-					<div className="min-w-0 flex-1 max-sm:order-last max-sm:basis-full empty:hidden">
+					<div
+						data-blank-value={asks(row) ? undefined : ""}
+						className="min-w-0 flex-1 max-sm:order-last max-sm:basis-full empty:hidden"
+					>
 						<ValueControl row={row} onChange={onChange} wording={wording} autoFocus={autoFocus} />
 					</div>
 				</>

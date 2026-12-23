@@ -67,7 +67,7 @@ function RowChip({
 	return (
 		<span
 			className={cn(
-				"flex max-w-60 shrink-0 items-center gap-1 rounded-md bg-primary/15 py-0.5 pr-0.5 pl-1.5 text-primary text-xs max-sm:h-7 max-sm:max-w-[calc(100%-0.25rem)] max-sm:rounded-full max-sm:py-0 max-sm:pr-0 max-sm:pl-2.5",
+				"flex max-w-60 shrink-0 items-center gap-1 rounded-md bg-primary/15 py-0.5 pr-0.5 pl-1.5 text-primary-ink text-xs max-sm:h-7 max-sm:max-w-[calc(100%-0.25rem)] max-sm:rounded-full max-sm:py-0 max-sm:pr-0 max-sm:pl-2.5",
 				tagsRow?.match === "none" && "bg-destructive/15 text-destructive",
 			)}
 		>
@@ -178,7 +178,7 @@ function FilterButton({
 				<ListFilter />
 				Filter
 			</PopoverTrigger>
-			<GrowPopup align="end" className="w-[38rem] p-3">
+			<GrowPopup align="end" initialFocus="[data-blank-value] input" className="w-[38rem] p-3">
 				{open && children}
 			</GrowPopup>
 		</Popover>

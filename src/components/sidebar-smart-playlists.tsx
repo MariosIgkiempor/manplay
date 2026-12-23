@@ -325,6 +325,7 @@ export function SidebarSmartPlaylists() {
 					/>
 				}
 			/>
+			{rowsOf(tree, null, 0)}
 			{which === "all" && addingFolder && (
 				<NewRow
 					icon={<Folder />}
@@ -336,7 +337,6 @@ export function SidebarSmartPlaylists() {
 					onCreate={(name) => makeFolder(name, { kind: "hand" })}
 				/>
 			)}
-			{rowsOf(tree, null, 0)}
 			{which === "all" && (
 				<HiddenItems
 					items={everything

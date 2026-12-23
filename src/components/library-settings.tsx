@@ -55,12 +55,10 @@ function MusicFolder() {
 			<FieldRow
 				label="Music folder"
 				description={
-					root.data ? (
+					root.data && (
 						<code data-copyable className="break-all font-mono text-foreground/90 text-xs">
 							{root.data}
 						</code>
-					) : (
-						"Choose a folder laid out as artist, album, then songs."
 					)
 				}
 				align="center"

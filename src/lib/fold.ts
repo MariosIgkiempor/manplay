@@ -20,7 +20,8 @@ export interface Folded {
 
 export function folded(total: number, { first, page }: FoldPlan, presses: number): Folded {
 	const opened = page === undefined ? (presses > 0 ? total : first) : first + presses * page;
-	const shown = Math.min(total, opened);
+	// "Show 1 more" would take the room of the one it hides.
+	const shown = total - opened <= 1 ? total : opened;
 	const hidden = total - shown;
 	return { shown, hidden, next: page === undefined ? hidden : Math.min(page, hidden) };
 }

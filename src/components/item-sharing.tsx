@@ -8,6 +8,7 @@ import { CHILD_PAD, rowBase } from "#/components/sidebar-row.ts";
 import { StatusIcon } from "#/components/status-icon.tsx";
 import { ChoicePill, type PillSide } from "#/components/ui/choice-pill.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
+import { RadioChoice } from "#/components/ui/radio.tsx";
 import { SegmentedPill } from "#/components/view-toggle.tsx";
 import {
 	type ItemKind,
@@ -73,9 +74,10 @@ const SCOPE_SIDES: readonly PillSide<Scope>[] = [
 	{ value: "shared", label: "Shared", hint: "Shared with the library", icon: <Users /> },
 	{ value: "local", label: "Private", hint: "Only on this device", icon: <Lock />, tone: "quiet" },
 ];
+const COMPACT_SIDES = SCOPE_SIDES.map(({ icon: _, ...side }) => side);
 
 /**
- * Shared or private, side by side, with the current one lit. `compact` drops the words, for the
+ * Shared or private, side by side, with the current one lit. `compact` is the size of the
  * sidebar's new-item row. Choosing the other side calls `onChange`; the caller decides whether that
  * needs a confirm.
  */
@@ -101,7 +103,7 @@ export function ScopeSwitch({
 			onChange={onChange}
 			size={compact ? "small" : "normal"}
 			disabled={disabled}
-			sides={SCOPE_SIDES}
+			sides={compact ? COMPACT_SIDES : SCOPE_SIDES}
 			// Keeps focus where it was, so the new-item row's name field stays open.
 			onMouseDown={(e) => e.preventDefault()}
 		/>
@@ -165,15 +167,14 @@ function TagChoices({
 					</div>
 					<div className="mt-1 flex gap-4 text-sm">
 						{(["share", "remove"] as const).map((c) => (
-							<label key={c} className="flex items-center gap-1.5">
-								<input
-									type="radio"
-									name={`choice-${t.tag}`}
-									checked={choices[t.tag] === c}
-									onChange={() => onChoose(t.tag, c)}
-								/>
+							<RadioChoice
+								key={c}
+								name={`choice-${t.tag}`}
+								checked={choices[t.tag] === c}
+								onChange={() => onChoose(t.tag, c)}
+							>
 								{c === "share" ? "Share tag too" : "Remove rule"}
-							</label>
+							</RadioChoice>
 						))}
 					</div>
 				</li>
@@ -413,10 +414,7 @@ export function HiddenItems({
 						label={h.name}
 						items={[{ label: "Unhide", icon: <EyeOff />, onSelect: () => onUnhide(h.item) }]}
 					>
-						<div
-							className={cn(rowBase, "pr-2 text-xs opacity-70")}
-							style={{ paddingLeft: CHILD_PAD + 14 }}
-						>
+						<div className={cn(rowBase, "pr-2 text-xs")} style={{ paddingLeft: CHILD_PAD + 14 }}>
 							<span className="truncate">{h.name}</span>
 						</div>
 					</RowMenu>

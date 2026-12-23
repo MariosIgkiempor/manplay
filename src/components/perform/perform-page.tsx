@@ -316,7 +316,7 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 					}
 				/>
 			}
-			className="flex flex-col overflow-hidden"
+			className="flex flex-col sm:overflow-hidden"
 		>
 			{/* On a short window the decks scroll under the header, so the song list keeps its rows. */}
 			<div className="flex min-h-0 shrink flex-col overflow-y-auto">
@@ -426,14 +426,14 @@ function HardwareStatus({ failure }: { failure: string | null }) {
 				</span>
 			)}
 			{controller === null && (
-				<span className="flex items-center gap-1.5 text-warning [&_svg]:size-3.5">
-					<Cable /> Plug in a DDJ-400
+				<span className="flex min-w-0 items-center gap-1.5 text-warning [&_svg]:size-3.5 [&_svg]:shrink-0">
+					<Cable /> <span className="truncate">Plug in a DDJ-400</span>
 				</span>
 			)}
 			<OutputPicker />
 			{output !== null && !headphones && (
-				<span className="flex items-center gap-1.5 text-warning [&_svg]:size-3.5">
-					<Headphones /> No headphone output
+				<span className="flex min-w-0 items-center gap-1.5 text-warning [&_svg]:size-3.5 [&_svg]:shrink-0">
+					<Headphones /> <span className="truncate">No headphone output</span>
 				</span>
 			)}
 		</>

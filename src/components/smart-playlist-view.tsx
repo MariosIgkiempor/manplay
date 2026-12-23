@@ -58,7 +58,9 @@ function usePickedSongs(rules: SmartRules) {
 	return {
 		queries: [tracks, preview] as const,
 		sort,
-		sortMenu: <HeaderSongSort songs={songs.length} sort={sort} />,
+		sortMenu: (
+			<HeaderSongSort songs={preview.data && tracks.data ? songs : undefined} sort={sort} />
+		),
 		choose: useChooseSongsEntry(songs.length),
 		/** How many there are and how long they last, once they are read. */
 		figures: tracks.data && preview.data && (

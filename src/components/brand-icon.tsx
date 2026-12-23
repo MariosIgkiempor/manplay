@@ -97,7 +97,7 @@ export function BrandIcon({ brand, className }: { brand: Brand; className?: stri
 			<span
 				role="img"
 				aria-label="Library"
-				className={cn(TILE, "bg-primary/15 text-primary ring-primary/20", className)}
+				className={cn(TILE, "bg-primary/15 text-primary-ink ring-primary/20", className)}
 			>
 				<Library className="size-[55%]" />
 			</span>
