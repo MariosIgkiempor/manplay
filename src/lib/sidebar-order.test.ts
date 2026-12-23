@@ -15,6 +15,7 @@ import {
 	previewOrder,
 	type Side,
 	type StoredOrders,
+	tagOrderOf,
 	tagPlaces,
 } from "#/lib/sidebar-order.ts";
 
@@ -173,5 +174,50 @@ describe("inTagOrder (every list of tags follows the sidebar)", () => {
 			"Set/B",
 			"Mood",
 		]);
+	});
+});
+
+describe("tagOrderOf (what the backend lists by tag follows the sidebar)", () => {
+	const TAGS = ["Genre/Techno", "Genre/House", "Genre", "Genre/House/Deep", "Vocal", "Energy/Peak"];
+
+	it.each<[string, readonly string[], StoredOrders, readonly string[]]>([
+		[
+			"nothing dragged: by name, a level that is no tag too",
+			TAGS,
+			{},
+			[
+				"energy",
+				"energy/peak",
+				"genre",
+				"genre/house",
+				"genre/house/deep",
+				"genre/techno",
+				"vocal",
+			],
+		],
+		[
+			"dragged at the top and below a tag",
+			TAGS,
+			{ "tags:": ["vocal", "genre"], "tags:genre": ["genre/techno"] },
+			[
+				"vocal",
+				"genre",
+				"genre/techno",
+				"genre/house",
+				"genre/house/deep",
+				"energy",
+				"energy/peak",
+			],
+		],
+		[
+			"a dragged tag that is gone is left out",
+			["Vocal"],
+			{ "tags:": ["gone", "vocal"] },
+			["vocal"],
+		],
+		["no tags", [], { "tags:": ["gone"] }, []],
+	])("%s", (_, names, orders, expected) => {
+		const tags = names.map((name) => ({ name }) as Tag);
+		expect(tagOrderOf(tagPlaces(tags, orders))).toEqual(expected);
 	});
 });

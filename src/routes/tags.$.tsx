@@ -235,7 +235,7 @@ function TagPage() {
 					tracks={sort.sorted}
 					onRename={rename}
 					onDelete={() => setAsk({ kind: "delete" })}
-					sharing={sharing.control}
+					badge={sharing.control}
 					exportName={own.exportName}
 				/>
 			}

@@ -18,10 +18,9 @@ import {
 } from "#/components/sidebar-row.ts";
 import { TagMark, TagWords } from "#/components/tag-icon.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
-import type { SmartFolderNode } from "#/lib/api.ts";
 import { setSmartFoldOpen, useOpenSmartFolds } from "#/lib/open-smart-folds.ts";
 import { parseFolderName, smartFolderEntries } from "#/lib/smart-folder-entries.tsx";
-import { type SmartFoldNode, smartFoldKey } from "#/lib/smart-rows.ts";
+import { type SmartFolderRowNode, type SmartGroupRowNode, smartFoldKey } from "#/lib/smart-rows.ts";
 import {
 	useDeleteSmartFolder,
 	useRenameSmartFolder,
@@ -34,7 +33,7 @@ import { cn } from "#/lib/utils.ts";
  * The mark of a folder someone made, of one that groups by tags, and of a group in one, which is
  * its tag's.
  */
-export function smartFoldIcon(node: SmartFoldNode): ReactNode {
+export function smartFoldIcon(node: SmartFolderRowNode | SmartGroupRowNode): ReactNode {
 	if (node.type === "group") {
 		const part = node.nameParts.find((p) => "tag" in p);
 		return part === undefined ? <Tag /> : <TagMark name={part.tag} />;
@@ -43,7 +42,7 @@ export function smartFoldIcon(node: SmartFoldNode): ReactNode {
 }
 
 /** The name beside `smartFoldIcon`: a group's in words, as the mark holds its tag's emoji. */
-export function SmartFoldName({ node }: { node: SmartFoldNode }) {
+export function SmartFoldName({ node }: { node: SmartFolderRowNode | SmartGroupRowNode }) {
 	if (node.type === "folder") {
 		return node.name;
 	}
@@ -71,7 +70,7 @@ export interface FoldRowDrag {
 }
 
 interface FoldRowProps {
-	node: SmartFoldNode;
+	node: SmartFolderRowNode | SmartGroupRowNode;
 	depth: number;
 	drag: FoldRowDrag;
 	children?: ReactNode;
@@ -149,7 +148,7 @@ export function SmartFolderRow({
 	drag,
 	onError,
 }: FoldRowProps & {
-	node: SmartFolderNode;
+	node: SmartFolderRowNode;
 	/** Why the last thing done to a folder did not work; `null` once something does. */
 	onError: (error: unknown) => void;
 }) {

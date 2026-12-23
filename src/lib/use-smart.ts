@@ -1,6 +1,8 @@
 import {
 	keepPreviousData,
 	type QueryClient,
+	queryOptions,
+	skipToken,
 	useMutation,
 	useQuery,
 	useQueryClient,
@@ -27,11 +29,13 @@ import {
 	smartPlaylistPreview,
 	smartPlaylists,
 	smartTree,
+	type TagOrder,
 } from "#/lib/api.ts";
 import { NEW_ROW } from "#/lib/filter-rules.ts";
 import { askPageEdit } from "#/lib/page-edit.ts";
 import { GENERATED } from "#/lib/smart-name.ts";
-import { movedInTree } from "#/lib/smart-rows.ts";
+import { movedInTree, smartRowTree } from "#/lib/smart-rows.ts";
+import { useTagOrder } from "#/lib/use-library-tags.ts";
 
 /** The songs a rule set picks now; shared by the list's counts and the builder's preview. */
 export function useSmartPreview(rules: SmartRules, enabled = true) {
@@ -62,9 +66,25 @@ export function refreshSmart(queryClient: QueryClient): Promise<unknown> {
 	);
 }
 
-/** The smart playlists in their folders, as the sidebar and Perform show them. */
+/**
+ * The tree with "Group by" folders in the sidebar's tag order. The one in the order before stays
+ * until the next is read.
+ */
+const smartTreeIn = (tagOrder: TagOrder | null) =>
+	queryOptions({
+		queryKey: [...SMART_TREE_KEY, tagOrder],
+		queryFn: tagOrder === null ? skipToken : () => smartTree(tagOrder),
+		placeholderData: keepPreviousData,
+	});
+
+/** The smart playlists in their folders, as the backend has them. */
 export function useSmartTree() {
-	return useQuery({ queryKey: SMART_TREE_KEY, queryFn: smartTree });
+	return useQuery(smartTreeIn(useTagOrder()));
+}
+
+/** `useSmartTree` as its rows are listed: the sidebar's, Perform's and a phone's. */
+export function useSmartRowTree() {
+	return useQuery({ ...smartTreeIn(useTagOrder()), select: smartRowTree });
 }
 
 /** Shows a smart playlist as it was just saved; its new rules or name may put it elsewhere. */
@@ -135,7 +155,10 @@ export function useMoveSmartItem() {
 		"Could not move it",
 	);
 	const move = (next: SmartMove) => {
-		queryClient.setQueryData<SmartNode[]>(SMART_TREE_KEY, (old) => old && movedInTree(old, next));
+		queryClient.setQueriesData<SmartNode[]>(
+			{ queryKey: SMART_TREE_KEY },
+			(old) => old && movedInTree(old, next),
+		);
 		mutate(next);
 	};
 	return { move, error };

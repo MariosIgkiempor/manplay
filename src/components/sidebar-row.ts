@@ -42,6 +42,9 @@ export const rowActive = `${CURRENT_ROW} font-medium text-foreground`;
 export const PAGE_ROW_ATTRIBUTE = "data-page-row";
 export const pageRow = (name: string) => ({ [PAGE_ROW_ATTRIBUTE]: name });
 
+/** Marks each list of page rows: the sidebar's own and its rail's, both drawn while it peeks. */
+export const PAGE_LIST_ATTRIBUTE = "data-page-list";
+
 export function rowClass(active: boolean) {
 	return cn("flex items-center rounded-md pr-2", active ? rowActive : rowIdle);
 }

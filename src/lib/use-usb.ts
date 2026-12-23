@@ -1,4 +1,4 @@
-import { type QueryClient, useQuery } from "@tanstack/react-query";
+import { type QueryClient, skipToken, useQuery } from "@tanstack/react-query";
 import {
 	type UsbDrive,
 	type UsbLibraryFormat,
@@ -7,6 +7,7 @@ import {
 	usbExportSelection,
 	usbLibrary,
 } from "#/lib/api.ts";
+import { useTagOrder } from "#/lib/use-library-tags.ts";
 
 /** Plugged-in drives, re-checked every few seconds so plugging one in shows up on its own. */
 export function useUsbDrives() {
@@ -46,12 +47,18 @@ export async function refreshDrives(queryClient: QueryClient) {
  * Null before its first export, when there is no choice to repeat.
  */
 export function useUsbNextExport(drive: UsbDrive) {
+	const tagOrder = useTagOrder();
 	return useQuery({
-		queryKey: usbNextExportKey(drive.mount),
-		queryFn: async () => {
-			const saved = await usbExportSelection(drive.id);
-			return saved && usbExportPreview(drive.mount, saved);
-		},
+		queryKey: [...usbNextExportKey(drive.mount), tagOrder],
+		queryFn:
+			tagOrder === null
+				? skipToken
+				: async () => {
+						const saved = await usbExportSelection(drive.id);
+						return saved && usbExportPreview(drive.mount, saved, tagOrder);
+					},
+		// Another order of the tags changes little: the last answer for this drive stays meanwhile.
+		placeholderData: (last, of) => (of?.queryKey[1] === drive.mount ? last : undefined),
 		enabled: drive.writable,
 		refetchOnWindowFocus: false,
 	});

@@ -8,7 +8,7 @@ import { RowMenu } from "#/components/menu.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { AddButton, NewRow } from "#/components/sidebar-create.tsx";
 import { DropRow } from "#/components/sidebar-drop-row.tsx";
-import { GroupHeading } from "#/components/sidebar-parts.tsx";
+import { FoldButton, GroupHeading } from "#/components/sidebar-parts.tsx";
 import {
 	CHILD_PAD,
 	childPad,
@@ -27,13 +27,7 @@ import {
 } from "#/components/sidebar-smart-folder.tsx";
 import { SmartName } from "#/components/smart-naming.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
-import type {
-	SmartComputedNode,
-	SmartFolderKind,
-	SmartListing,
-	SmartListNode,
-	SmartNode,
-} from "#/lib/api.ts";
+import type { SmartComputedNode, SmartFolderKind, SmartListing, SmartListNode } from "#/lib/api.ts";
 import { DROP_HOLD } from "#/lib/drag-drop.ts";
 import { LIST_GROUP, LIST_WHOLE, LIST_WHOLE_ATTRIBUTE } from "#/lib/list-motion.ts";
 import { setSmartFoldOpen, useOpenSmartFolds } from "#/lib/open-smart-folds.ts";
@@ -42,7 +36,10 @@ import { FOLDER_NAME_REFUSAL, parseFolderName } from "#/lib/smart-folder-entries
 import { computedNameParts, nameText, namingIcons } from "#/lib/smart-name.ts";
 import {
 	computedRowKey,
+	rowOfList,
 	type SmartFoldKey,
+	type SmartRowNode,
+	type SmartTagNode,
 	shownRows,
 	smartFoldKey,
 	smartRowKey,
@@ -51,12 +48,12 @@ import {
 import { TOUR_KEEP_CLEAR, tourTarget } from "#/lib/tutorial-script.ts";
 import { unfoldOnRest } from "#/lib/use-ordered-list.ts";
 import { useStoredFlag } from "#/lib/use-pane-width.ts";
-import { useCreateSmartFolder, useCreateSmartPlaylist, useSmartTree } from "#/lib/use-smart.ts";
+import { useCreateSmartFolder, useCreateSmartPlaylist, useSmartRowTree } from "#/lib/use-smart.ts";
 import { useSmartDrops } from "#/lib/use-smart-drops.ts";
 import { shareableSmart, useSmartPlaylistMenu } from "#/lib/use-smart-playlist-menu.tsx";
 import { cn } from "#/lib/utils.ts";
 
-const NO_NODES: readonly SmartNode[] = [];
+const NO_NODES: readonly SmartRowNode[] = [];
 
 /** A folder is picked up with what it holds. */
 const withContents = (row: HTMLElement) =>
@@ -134,8 +131,8 @@ function NewButtons({
  */
 export function SidebarSmartPlaylists() {
 	const menu = useSmartPlaylistMenu();
-	const { list, openKey } = menu;
-	const performed = usePerformedList();
+	const { list } = menu;
+	const performedList = usePerformedList();
 	const create = useCreateSmartPlaylist();
 	const createFolder = useCreateSmartFolder();
 	const [closed, setClosed] = useStoredFlag("manplay.sidebar.smartClosed");
@@ -143,10 +140,13 @@ export function SidebarSmartPlaylists() {
 	const [folderError, setFolderError] = useState<unknown>(null);
 	const everything = list.data ?? [];
 	const byId = new Map(everything.map((p) => [p.id, p]));
-	const tree = useSmartTree().data ?? NO_NODES;
+	const tree = useSmartRowTree().data ?? NO_NODES;
 	const drops = useSmartDrops(tree);
 	const openFolds = useOpenSmartFolds();
 	const allRows = useMemo(() => smartRows(tree), [tree]);
+	// A tag's row is the current one for either of its playlists.
+	const performed = performedList && (rowOfList(allRows, performedList)?.key ?? performedList);
+	const openKey = rowOfList(allRows, menu.openKey)?.key ?? menu.openKey;
 	const current = performed ?? openKey;
 	const which = groupRows(
 		!closed,
@@ -202,11 +202,15 @@ export function SidebarSmartPlaylists() {
 		);
 	};
 
-	/** The row of a playlist a "Group by" folder works out: opened and saved as one's own, no more. */
+	/**
+	 * The row of a playlist a "Group by" folder works out: opened and saved as one's own, no more.
+	 * `fold` unfolds what is under it.
+	 */
 	const computedRowOf = (
 		{ key, nameParts, rules }: SmartComputedNode,
 		depth: number,
 		drag: Omit<FoldRowDrag, "pickUp">,
+		fold?: ReactNode,
 	) => {
 		const name = nameText(computedNameParts(rules));
 		const rowKey = computedRowKey(key);
@@ -219,10 +223,11 @@ export function SidebarSmartPlaylists() {
 		return (
 			<RowMenu label={name} items={menu.computedEntries(rules)}>
 				<DropRow
-					className={rowClass(row.current)}
+					className={cn("relative", rowClass(row.current))}
 					songs={{ kind: "smart", name }}
 					aimItem={drag.aim}
 					dropItem={drag.drop}
+					tour={fold === undefined ? undefined : "smart-group"}
 				>
 					<Link
 						{...row.link}
@@ -237,14 +242,29 @@ export function SidebarSmartPlaylists() {
 							<SmartName parts={nameParts} icons />
 						</span>
 					</Link>
+					{fold}
 				</DropRow>
 			</RowMenu>
 		);
 	};
 
+	/** What a tag with subtags has on its playlist's row: the arrow that unfolds them. */
+	const subtagsFold = (node: SmartTagNode, depth: number) => {
+		const fold = smartFoldKey(node);
+		const open = openFolds.has(fold);
+		return (
+			<FoldButton
+				label={node.name}
+				open={open}
+				pad={childPad(depth)}
+				onToggle={() => setSmartFoldOpen(fold, !open)}
+			/>
+		);
+	};
+
 	/** The rows of `nodes`, what the folder keyed `parent` holds, that show. */
 	const rowsOf = (
-		nodes: readonly SmartNode[],
+		nodes: readonly SmartRowNode[],
 		parent: SmartFoldKey | null,
 		depth: number,
 	): ReactNode => {
@@ -267,11 +287,12 @@ export function SidebarSmartPlaylists() {
 			const fold = { depth, drag: { ...drag, pickUp: withContents } };
 			return (
 				<div key={key} {...LIST_GROUP} {...LIST_WHOLE} className="space-y-0.5">
-					{node.type === "folder" ? (
+					{node.type === "folder" && (
 						<SmartFolderRow node={node} onError={setFolderError} {...fold} />
-					) : (
-						<SmartGroupRow node={node} {...fold} />
 					)}
+					{node.type === "group" && <SmartGroupRow node={node} {...fold} />}
+					{node.type === "tag" &&
+						computedRowOf(node.playlists.withSubtags, depth, drag, subtagsFold(node, depth))}
 					{rowsOf(node.children, smartFoldKey(node), depth + 1)}
 				</div>
 			);

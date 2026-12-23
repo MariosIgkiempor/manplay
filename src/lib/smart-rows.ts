@@ -1,19 +1,26 @@
 import type {
 	ComputedKey,
+	NamePart,
+	SmartComputedNode,
 	SmartFolderId,
+	SmartFolderNode,
+	SmartGroupNode,
 	SmartItem,
+	SmartListNode,
 	SmartNode,
 	SmartPlace,
 	SmartRules,
 } from "#/lib/api.ts";
 import type { DropSide, DropVerdict } from "#/lib/drag-drop.ts";
 import type { GroupRows } from "#/lib/sidebar-hold.ts";
+import type { TagReach } from "#/lib/tag-tree.ts";
 import type { SmartMove } from "#/lib/use-smart.ts";
 
 /**
  * The smart playlists' tree as rows: the sidebar draws them, Perform's highlight walks them and a
  * phone lists them a level at a time. Where each playlist is was decided by the backend (`SmartNode`);
- * this says which rows show and where a dragged one may go.
+ * this says what each row opens and unfolds (`smartRowTree`), which rows show and where a dragged one
+ * may go.
  */
 
 /** Names a folder's row, one someone made or a group worked out from tags, as Perform's address does. */
@@ -22,14 +29,98 @@ export type SmartFoldKey = `folder:${string}` | `group:${string}`;
 export type SmartListKey = `smart:${number}` | `computed:${string}`;
 export type SmartRowKey = SmartListKey | SmartFoldKey;
 
-export type SmartFoldNode = Extract<SmartNode, { children: SmartNode[] }>;
+/**
+ * A tag with subtags in a "Group by" folder: its row opens its playlist and unfolds its subtags.
+ * The playlist is two, with the songs of the subtags or without, which its page switches between.
+ */
+export interface SmartTagNode {
+	type: "tag";
+	/** The backend's group of the tag, so what is open stays open. */
+	key: string;
+	name: string;
+	nameParts: NamePart[];
+	playlists: Record<TagReach, SmartComputedNode>;
+	/** The subtags alone. */
+	children: SmartRowNode[];
+}
 
-/** Whether `node` is a folder or a group, not a playlist. */
-export const isSmartFold = (node: SmartNode): node is SmartFoldNode => "children" in node;
+export interface SmartFolderRowNode extends Omit<SmartFolderNode, "children"> {
+	children: SmartRowNode[];
+}
+
+/** A tag that only unfolds: one hidden here, or one whose playlists the next tag grouped by splits. */
+export interface SmartGroupRowNode extends Omit<SmartGroupNode, "children"> {
+	children: SmartRowNode[];
+}
+
+/** What a row stands for. The backend's tree is one of these too, which has no `tag` in it. */
+export type SmartRowNode =
+	| SmartFolderRowNode
+	| SmartGroupRowNode
+	| SmartTagNode
+	| SmartListNode
+	| SmartComputedNode;
+
+export type SmartFoldNode = Extract<SmartRowNode, { children: SmartRowNode[] }>;
+
+/** Whether `node` has rows under it. A `tag` is a playlist as well. */
+export const isSmartFold = (node: SmartRowNode): node is SmartFoldNode => "children" in node;
 
 /** Whether `node` is a folder that holds a playlist per tag, not a group in one. */
-export const isGroupByFolder = (node: SmartNode): boolean =>
+export const isGroupByFolder = (node: SmartRowNode): boolean =>
 	node.type === "folder" && node.kind.kind === "grouped";
+
+/** The tag a node of a "Group by" folder is named by; none for "No subtags" and what is not in one. */
+const namingTag = (node: SmartNode): string | undefined =>
+	node.type === "group" || node.type === "computed"
+		? node.nameParts.find((part) => "tag" in part)?.tag
+		: undefined;
+
+/** A tag's group with its own two values, which the backend lists first, apart from its subtags. */
+function splitGroup(group: SmartGroupNode) {
+	const [withSubtags, tagOnly, ...subtags] = group.children;
+	const tag = namingTag(group);
+	return withSubtags !== undefined &&
+		tagOnly !== undefined &&
+		tag !== undefined &&
+		namingTag(withSubtags) === tag &&
+		namingTag(tagOnly) === undefined
+		? { withSubtags, tagOnly, subtags }
+		: null;
+}
+
+function groupRow(group: SmartGroupNode): SmartGroupRowNode | SmartTagNode {
+	const split = splitGroup(group);
+	if (split?.withSubtags.type === "computed" && split.tagOnly.type === "computed") {
+		return {
+			type: "tag",
+			key: group.key,
+			name: group.name,
+			nameParts: group.nameParts,
+			playlists: { withSubtags: split.withSubtags, tagOnly: split.tagOnly },
+			children: smartRowTree(split.subtags),
+		};
+	}
+	if (split?.withSubtags.type === "group") {
+		// The next tag grouped by splits both: no page could offer "No subtags", so it stays a row.
+		const listed = [...split.withSubtags.children, split.tagOnly, ...split.subtags];
+		return { ...group, children: smartRowTree(listed) };
+	}
+	return { ...group, children: smartRowTree(group.children) };
+}
+
+/**
+ * The backend's tree as its rows are listed: a tag with subtags is one row for its own playlist and
+ * them, not a group with itself and "No subtags" in it. An export still lists every playlist.
+ */
+export function smartRowTree(nodes: readonly SmartNode[]): SmartRowNode[] {
+	return nodes.map((node) => {
+		if (node.type === "folder") {
+			return { ...node, children: smartRowTree(node.children) };
+		}
+		return node.type === "group" ? groupRow(node) : node;
+	});
+}
 
 export const computedRowKey = (key: ComputedKey): SmartListKey => `computed:${key}`;
 
@@ -37,8 +128,11 @@ export function smartFoldKey(node: SmartFoldNode): SmartFoldKey {
 	return node.type === "folder" ? `folder:${node.id}` : `group:${node.key}`;
 }
 
-export function smartRowKey(node: SmartNode): SmartRowKey {
+/** Names what a press on the row opens; a `tag` its playlist with the songs of its subtags. */
+export function smartRowKey(node: SmartRowNode): SmartRowKey {
 	switch (node.type) {
+		case "tag":
+			return computedRowKey(node.playlists.withSubtags.key);
 		case "list":
 			return `smart:${node.id}`;
 		case "computed":
@@ -59,7 +153,9 @@ export type SmartHome =
 
 export interface SmartRow {
 	key: SmartRowKey;
-	node: SmartNode;
+	node: SmartRowNode;
+	/** Names what it unfolds, as the `within` of the rows in it does; `null` on a plain playlist. */
+	fold: SmartFoldKey | null;
 	/** The folders and groups it is in, outermost first. */
 	within: readonly SmartFoldKey[];
 	home: SmartHome;
@@ -73,23 +169,38 @@ function homeIn(node: SmartFoldNode): SmartHome {
 
 /** Every row of the tree in the order it is drawn, each folder before what it holds. */
 export function smartRows(
-	nodes: readonly SmartNode[],
+	nodes: readonly SmartRowNode[],
 	home: SmartHome = { kind: "top" },
 	within: readonly SmartFoldKey[] = [],
 ): SmartRow[] {
 	return nodes.flatMap((node): SmartRow[] => {
-		const row: SmartRow = { key: smartRowKey(node), node, within, home };
-		return isSmartFold(node)
-			? [row, ...smartRows(node.children, homeIn(node), [...within, smartFoldKey(node)])]
-			: [row];
+		const key = smartRowKey(node);
+		if (!isSmartFold(node)) {
+			return [{ key, node, fold: null, within, home }];
+		}
+		const fold = smartFoldKey(node);
+		return [
+			{ key, node, fold, within, home },
+			...smartRows(node.children, homeIn(node), [...within, fold]),
+		];
 	});
 }
 
+/** The row of the list `key` names: a tag's is the row of both its playlists. */
+export const rowOfList = (rows: readonly SmartRow[], key: string | null): SmartRow | undefined =>
+	rows.find(
+		({ key: own, node }) =>
+			own === key || (node.type === "tag" && computedRowKey(node.playlists.tagOnly.key) === key),
+	);
+
 /** The rows of the rules of every playlist a "Group by" folder works out at or below `nodes`. */
-const computedRows = (nodes: readonly SmartNode[]): SmartRules["rows"] =>
+const computedRows = (nodes: readonly SmartRowNode[]): SmartRules["rows"] =>
 	nodes.flatMap((node) => {
 		if (node.type === "computed") {
 			return node.rules.rows;
+		}
+		if (node.type === "tag") {
+			return node.playlists.withSubtags.rules.rows;
 		}
 		return isSmartFold(node) ? computedRows(node.children) : [];
 	});
@@ -101,7 +212,7 @@ const computedRows = (nodes: readonly SmartNode[]): SmartRules["rows"] =>
  * ask for one by one.
  */
 export function rulesWithin(
-	node: SmartNode,
+	node: SmartRowNode,
 	ownRules: (id: number) => SmartRules | undefined,
 ): SmartRules[] {
 	switch (node.type) {
@@ -111,6 +222,8 @@ export function rulesWithin(
 		}
 		case "computed":
 			return [node.rules];
+		case "tag":
+			return [node.playlists.withSubtags.rules];
 		case "folder":
 		case "group": {
 			if (homeIn(node).kind === "folder") {
@@ -127,7 +240,9 @@ export function rulesWithin(
  * folds out of sight: inside a folded folder it shows with the folders it is in, and it is all that
  * shows of a folded section (`which`).
  */
-export function shownRows<Row extends { key: string; within: readonly string[] }>(
+export function shownRows<
+	Row extends { key: string; fold: string | null; within: readonly string[] },
+>(
 	rows: readonly Row[],
 	which: GroupRows,
 	open: ReadonlySet<string>,
@@ -137,18 +252,19 @@ export function shownRows<Row extends { key: string; within: readonly string[] }
 	return rows.filter(
 		(row) =>
 			(which === "all" && row.within.every((folder) => open.has(folder))) ||
-			(which !== "none" && (row.key === current || holding.has(row.key))),
+			(which !== "none" && (row.key === current || (row.fold !== null && holding.has(row.fold)))),
 	);
 }
 
 /** What `node` is moved as; `null` for what a "Group by" folder works out. */
-function itemOf(node: SmartNode): SmartItem | null {
+function itemOf(node: SmartRowNode): SmartItem | null {
 	switch (node.type) {
 		case "list":
 			return { kind: "list", id: node.id };
 		case "folder":
 			return { kind: "folder", id: node.id };
 		case "group":
+		case "tag":
 		case "computed":
 			return null;
 	}
@@ -270,7 +386,7 @@ export function smartMovesFor(rows: readonly SmartRow[], key: SmartRowKey): Smar
 }
 
 /** Over the top or bottom edge of a hand-made folder a drag goes beside it, over its middle into it. */
-export function smartDropSide(target: SmartNode, share: number, opensBelow: boolean): DropSide {
+export function smartDropSide(target: SmartRowNode, share: number, opensBelow: boolean): DropSide {
 	if (target.type !== "folder" || target.kind.kind !== "hand") {
 		return share < 0.5 ? "before" : "after";
 	}
@@ -285,6 +401,16 @@ const isItem = (node: SmartNode, item: SmartItem) => {
 	const own = itemOf(node);
 	return own?.kind === item.kind && own.id === item.id;
 };
+
+function itemIn(nodes: readonly SmartNode[], item: SmartItem): SmartNode | undefined {
+	for (const node of nodes) {
+		const found = "children" in node ? itemIn(node.children, item) : undefined;
+		if (isItem(node, item) || found !== undefined) {
+			return found ?? node;
+		}
+	}
+	return undefined;
+}
 
 /** The tree without `item`. */
 function without(nodes: readonly SmartNode[], item: SmartItem): SmartNode[] {
@@ -306,7 +432,7 @@ function placed(nodes: readonly SmartNode[], moved: SmartNode, place: SmartPlace
 
 /** The tree with `move` done, drawn at once while the backend carries it out. */
 export function movedInTree(nodes: readonly SmartNode[], move: SmartMove): SmartNode[] {
-	const moved = smartRows(nodes).find((row) => isItem(row.node, move.item))?.node;
+	const moved = itemIn(nodes, move.item);
 	if (moved === undefined) {
 		return [...nodes];
 	}

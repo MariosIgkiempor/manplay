@@ -3,8 +3,8 @@ import type {
 	Browse,
 	DeckId,
 	Playlist,
+	SmartComputedNode,
 	SmartListing,
-	SmartNode,
 	SmartRules,
 	Tag,
 } from "#/lib/api.ts";
@@ -24,10 +24,12 @@ import {
 	type SmartFoldKey,
 	type SmartListKey,
 	type SmartRow,
+	type SmartRowNode,
+	shownRows,
 	smartFoldKey,
 	smartRows,
 } from "#/lib/smart-rows.ts";
-import { flattenTagTree } from "#/lib/tag-tree.ts";
+import { flattenTagTree, type TagReach } from "#/lib/tag-tree.ts";
 
 /**
  * The performance page's browser: one highlight, in the lists (the library, playlists, smart
@@ -137,26 +139,49 @@ export function tagOfKey(key: ListKey): string | null {
 	return key.startsWith("tag:") ? key.slice("tag:".length) : null;
 }
 
+/** A playlist a "Group by" folder works out, named by all its tags. */
+interface ComputedList {
+	name: string;
+	key: SmartListKey;
+	rules: SmartRules;
+}
+
 /**
  * A list Perform shows: the whole library, a playlist, a smart playlist, a folder of them or a tag.
- * `within` are the folders of smart playlists it is in, which show it while they are open.
+ * `within` are the folders of smart playlists it is in, which show it while they are open; `fold`
+ * is what it is itself in the `within` of the lists under it, `null` when it holds none.
  */
 export type BrowseList = { name: string; within: readonly SmartFoldKey[] } & (
-	| { kind: "library"; key: "library" }
-	| { kind: "playlist"; key: `playlist:${number}`; id: number }
+	| { kind: "library"; key: "library"; fold: null }
+	| { kind: "playlist"; key: `playlist:${number}`; fold: null; id: number }
 	/** One of the user's own, or one a "Group by" folder works out. */
-	| { kind: "smart"; key: SmartListKey; rules: SmartRules }
+	| { kind: "smart"; key: SmartListKey; fold: null; rules: SmartRules }
+	/** A tag with subtags in a "Group by" folder: one of its two playlists, and its subtags under it. */
+	| {
+			kind: "smartTag";
+			key: SmartListKey;
+			fold: SmartFoldKey;
+			rules: SmartRules;
+			reach: TagReach;
+			playlists: Record<TagReach, ComputedList>;
+	  }
 	/** `rules` pick the songs of the playlists in it, as they are listed (`rulesWithin`). */
-	| { kind: "folder"; key: SmartFoldKey; rules: readonly SmartRules[] }
-	| { kind: "tag"; key: `tag:${string}`; path: string }
+	| { kind: "folder"; key: SmartFoldKey; fold: SmartFoldKey; rules: readonly SmartRules[] }
+	| { kind: "tag"; key: `tag:${string}`; fold: null; path: string }
 );
 
 export type BrowseListKind = BrowseList["kind"];
 
+const computedList = ({ key, rules }: SmartComputedNode): ComputedList => ({
+	key: computedRowKey(key),
+	name: nameText(computedNameParts(rules)),
+	rules,
+});
+
 /** The smart playlists and the folders they are in, as `tree` holds them. */
 function smartLists(
 	smart: readonly Pick<SmartListing, "id" | "name" | "rules">[],
-	tree: readonly SmartNode[],
+	tree: readonly SmartRowNode[],
 ): BrowseList[] {
 	const byId = new Map(smart.map((list) => [list.id, list]));
 	const listOf = ({ node, within: folders }: SmartRow): BrowseList | undefined => {
@@ -165,13 +190,24 @@ function smartLists(
 			case "group": {
 				const rules = rulesWithin(node, (id) => byId.get(id)?.rules);
 				const key = smartFoldKey(node);
-				return { kind: "folder", key, name: node.name, rules, within: folders };
+				return { kind: "folder", key, fold: key, name: node.name, rules, within: folders };
 			}
-			case "computed": {
-				const { rules } = node;
-				const name = nameText(computedNameParts(rules));
-				return { kind: "smart", key: computedRowKey(node.key), name, rules, within: folders };
+			case "tag": {
+				const playlists = {
+					withSubtags: computedList(node.playlists.withSubtags),
+					tagOnly: computedList(node.playlists.tagOnly),
+				};
+				return {
+					kind: "smartTag",
+					...playlists.withSubtags,
+					reach: "withSubtags",
+					playlists,
+					fold: smartFoldKey(node),
+					within: folders,
+				};
 			}
+			case "computed":
+				return { kind: "smart", ...computedList(node), fold: null, within: folders };
 			case "list": {
 				const list = byId.get(node.id);
 				return (
@@ -180,6 +216,7 @@ function smartLists(
 						key: `smart:${list.id}`,
 						name: list.name,
 						rules: list.rules,
+						fold: null,
 						within: folders,
 					}
 				);
@@ -194,7 +231,7 @@ export interface BrowseSources {
 	playlists: readonly Pick<Playlist, "id" | "name" | "hidden">[];
 	smart: readonly Pick<SmartListing, "id" | "name" | "rules">[];
 	/** Where the smart playlists are; the hidden ones are not in it. */
-	smartTree: readonly SmartNode[];
+	smartTree: readonly SmartRowNode[];
 	/** In the sidebar's order (`useLibraryTags`). */
 	tags: readonly Tag[];
 }
@@ -220,6 +257,7 @@ export function browseLists(
 				kind: "playlist",
 				key: `playlist:${playlist.id}`,
 				name: playlist.name,
+				fold: null,
 				within: [],
 				id: playlist.id,
 			})),
@@ -229,16 +267,34 @@ export function browseLists(
 				kind: "tag",
 				key: `tag:${node.name}`,
 				name: node.label,
+				fold: null,
 				within: [],
 				path: node.name,
 			})),
 	};
 	return [
-		{ kind: "library", key: "library", name: "Library", within: [] },
+		{ kind: "library", key: "library", name: "Library", fold: null, within: [] },
 		...orderItems(SIDEBAR_GROUPS, (group) => group, stored({ kind: "groups" })).flatMap((group) =>
 			groups[group](),
 		),
 	];
+}
+
+/** `list` as the playlist the address names (`open`), when that is its tag without the subtags. */
+function asOpened(list: BrowseList, open: ListKey): BrowseList {
+	return list.kind === "smartTag" && list.playlists.tagOnly.key === open
+		? { ...list, ...list.playlists.tagOnly, reach: "tagOnly" }
+		: list;
+}
+
+/** The lists of `all` that show: those whose folders are all in `openFolds`, and the `open` one. */
+export function shownLists(
+	all: readonly BrowseList[],
+	openFolds: ReadonlySet<string>,
+	open: ListKey,
+): BrowseList[] {
+	const lists = all.map((list) => asOpened(list, open));
+	return shownRows(lists, "all", openFolds, open);
 }
 
 /** The songs of several lists as one: each list's in turn, a song in more than one of them once. */
@@ -364,9 +420,10 @@ export function highlightedSong<T>(
 }
 
 /**
- * Whether the folder the highlight is on is open after `action`, or `null` when `action` moves the
- * highlight instead. A press and Enter open or close it; Right opens it, then goes to its songs;
- * Left closes it.
+ * Whether the folder or tag the highlight is on is open after `action`, or `null` when `action`
+ * moves the highlight instead. Right opens it, then goes to its songs; Left closes it. A press and
+ * Enter open or close a folder. A tag is a playlist too, so on it they do as Right does: the knob
+ * alone reaches both its subtags and its songs.
  */
 export function foldedBy(
 	action: Browse | BrowseKey,
@@ -374,17 +431,16 @@ export function foldedBy(
 	list: Pick<BrowseList, "kind"> | undefined,
 	isOpen: boolean,
 ): boolean | null {
-	if (pane !== "lists" || list?.kind !== "folder") {
+	if (pane !== "lists" || (list?.kind !== "folder" && list?.kind !== "smartTag")) {
 		return null;
 	}
+	const unless = (opens: boolean) => (opens === isOpen ? null : opens);
 	switch (action.kind) {
 		case "press":
 		case "enter":
-			return !isOpen;
-		case "pane": {
-			const opens = action.pane === "songs";
-			return opens === isOpen ? null : opens;
-		}
+			return list.kind === "folder" ? !isOpen : unless(true);
+		case "pane":
+			return unless(action.pane === "songs");
 		case "turn":
 		case "move":
 		case "load":

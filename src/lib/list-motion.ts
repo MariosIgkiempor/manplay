@@ -69,6 +69,13 @@ export const LIST_GROUP = { [LIST_GROUP_ATTRIBUTE]: "" } as const;
 export const LIST_WHOLE_ATTRIBUTE = "data-list-whole";
 /** Spread on such an item: `<div {...LIST_GROUP} {...LIST_WHOLE}>`. */
 export const LIST_WHOLE = { [LIST_WHOLE_ATTRIBUTE]: "" } as const;
+/**
+ * Marks the heading of a group that is pinned while the group scrolls by. It is where scrolling
+ * puts it, not an item with a place of its own: it slides only with its group.
+ */
+export const LIST_PINNED_ATTRIBUTE = "data-list-pinned";
+/** Spread on such a heading: `<div {...LIST_PINNED}>`. */
+export const LIST_PINNED = { [LIST_PINNED_ATTRIBUTE]: "" } as const;
 /** Sent (bubbling) from a list when its items start moving, for things that follow a row. */
 export const LIST_MOTION_EVENT = "list-motion";
 
@@ -305,6 +312,7 @@ class MovingList {
 				item instanceof HTMLElement &&
 				// The copies of removed items, and the rows inside a removed group's copy, are not.
 				item.closest(`[${GHOSTS_ATTRIBUTE}], [${DEPARTED_ATTRIBUTE}]`) === null &&
+				!item.hasAttribute(LIST_PINNED_ATTRIBUTE) &&
 				!this.edges.owns(item) &&
 				// A list inside this one (a card that moves its own rows) is an item; its rows are not.
 				item.parentElement?.closest(`[${LIST_ROOT_ATTRIBUTE}]`) === this.list,

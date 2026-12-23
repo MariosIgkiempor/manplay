@@ -970,6 +970,321 @@
 				}
 			],
 			"tree": ["[By genre: Genre]", "  (House)", "[Folder]", "Peak"]
+		},
+		{
+			"name": "the sidebar's tag order: the tags right below the branch",
+			"folders": [
+				{
+					"id": "g",
+					"name": "By genre",
+					"parent": null,
+					"pos": "a",
+					"kind": {
+						"kind": "grouped",
+						"by": ["Genre"]
+					}
+				}
+			],
+			"lists": [],
+			"tags": [
+				{
+					"uid": "genre",
+					"path": "Genre",
+					"hidden": false
+				},
+				{
+					"uid": "techno",
+					"path": "Genre/Techno",
+					"hidden": false
+				},
+				{
+					"uid": "house",
+					"path": "Genre/House",
+					"hidden": false
+				},
+				{
+					"uid": "deep",
+					"path": "Genre/House/Deep",
+					"hidden": false
+				},
+				{
+					"uid": "acid",
+					"path": "Genre/House/Acid",
+					"hidden": false
+				}
+			],
+			"tagOrder": ["genre", "genre/techno", "genre/house", "genre/house/acid", "genre/house/deep"],
+			"tree": [
+				"[By genre: Genre]",
+				"  (Techno)",
+				"  <House>",
+				"    (House)",
+				"    (No subtags)",
+				"    (Acid)",
+				"    (Deep)"
+			]
+		},
+		{
+			"name": "the sidebar's tag order: the tags inside a group, after its own two playlists",
+			"folders": [
+				{
+					"id": "g",
+					"name": "By genre",
+					"parent": null,
+					"pos": "a",
+					"kind": {
+						"kind": "grouped",
+						"by": ["Genre"]
+					}
+				}
+			],
+			"lists": [],
+			"tags": [
+				{
+					"uid": "genre",
+					"path": "Genre",
+					"hidden": false
+				},
+				{
+					"uid": "techno",
+					"path": "Genre/Techno",
+					"hidden": false
+				},
+				{
+					"uid": "house",
+					"path": "Genre/House",
+					"hidden": false
+				},
+				{
+					"uid": "deep",
+					"path": "Genre/House/Deep",
+					"hidden": false
+				},
+				{
+					"uid": "acid",
+					"path": "Genre/House/Acid",
+					"hidden": false
+				}
+			],
+			"tagOrder": ["genre", "genre/house", "genre/house/deep", "genre/house/acid", "genre/techno"],
+			"tree": [
+				"[By genre: Genre]",
+				"  <House>",
+				"    (House)",
+				"    (No subtags)",
+				"    (Deep)",
+				"    (Acid)",
+				"  (Techno)"
+			]
+		},
+		{
+			"name": "the sidebar's tag order: every level of a folder that groups by two tags",
+			"folders": [
+				{
+					"id": "g",
+					"name": "By both",
+					"parent": null,
+					"pos": "a",
+					"kind": {
+						"kind": "grouped",
+						"by": ["Genre", "Energy"]
+					}
+				}
+			],
+			"lists": [],
+			"tags": [
+				{
+					"uid": "genre",
+					"path": "Genre",
+					"hidden": false
+				},
+				{
+					"uid": "techno",
+					"path": "Genre/Techno",
+					"hidden": false
+				},
+				{
+					"uid": "house",
+					"path": "Genre/House",
+					"hidden": false
+				},
+				{
+					"uid": "deep",
+					"path": "Genre/House/Deep",
+					"hidden": false
+				},
+				{
+					"uid": "energy",
+					"path": "Energy",
+					"hidden": false
+				},
+				{
+					"uid": "peak",
+					"path": "Energy/Peak",
+					"hidden": false
+				},
+				{
+					"uid": "mellow",
+					"path": "Energy/Mellow",
+					"hidden": false
+				}
+			],
+			"tagOrder": [
+				"energy",
+				"energy/peak",
+				"energy/mellow",
+				"genre",
+				"genre/techno",
+				"genre/house",
+				"genre/house/deep"
+			],
+			"tree": [
+				"[By both: Genre, Energy]",
+				"  <Techno>",
+				"    (Peak)",
+				"    (Mellow)",
+				"  <House>",
+				"    <House>",
+				"      (Peak)",
+				"      (Mellow)",
+				"    <No subtags>",
+				"      (Peak)",
+				"      (Mellow)",
+				"    <Deep>",
+				"      (Peak)",
+				"      (Mellow)"
+			]
+		},
+		{
+			"name": "the sidebar's tag order: the tags it does not have come last, by name, and one that is gone is passed over",
+			"folders": [
+				{
+					"id": "g",
+					"name": "By genre",
+					"parent": null,
+					"pos": "a",
+					"kind": {
+						"kind": "grouped",
+						"by": ["Genre"]
+					}
+				}
+			],
+			"lists": [],
+			"tags": [
+				{
+					"uid": "genre",
+					"path": "Genre",
+					"hidden": false
+				},
+				{
+					"uid": "zouk",
+					"path": "Genre/Zouk",
+					"hidden": false
+				},
+				{
+					"uid": "techno",
+					"path": "Genre/Techno",
+					"hidden": false
+				},
+				{
+					"uid": "ambient",
+					"path": "Genre/ambient",
+					"hidden": false
+				},
+				{
+					"uid": "house",
+					"path": "Genre/House",
+					"hidden": false
+				}
+			],
+			"tagOrder": ["genre", "genre/gone", "genre/techno", "genre/house"],
+			"tree": ["[By genre: Genre]", "  (Techno)", "  (House)", "  (ambient)", "  (Zouk)"]
+		},
+		{
+			"name": "the sidebar's tag order: what was put in place by hand stays there",
+			"folders": [
+				{
+					"id": "h",
+					"name": "Weekend",
+					"parent": null,
+					"pos": "b",
+					"kind": {
+						"kind": "hand"
+					}
+				},
+				{
+					"id": "g",
+					"name": "By genre",
+					"parent": "h",
+					"pos": "b",
+					"kind": {
+						"kind": "grouped",
+						"by": ["Genre"]
+					}
+				}
+			],
+			"lists": [
+				{
+					"id": 1,
+					"name": "House",
+					"nameParts": [
+						{
+							"text": "House"
+						}
+					],
+					"folder": "h",
+					"pos": "a"
+				},
+				{
+					"id": 2,
+					"name": "Techno",
+					"nameParts": [
+						{
+							"text": "Techno"
+						}
+					],
+					"folder": "h",
+					"pos": "c"
+				},
+				{
+					"id": 3,
+					"name": "Acid",
+					"nameParts": [
+						{
+							"text": "Acid"
+						}
+					],
+					"folder": null,
+					"pos": "a"
+				}
+			],
+			"tags": [
+				{
+					"uid": "genre",
+					"path": "Genre",
+					"hidden": false
+				},
+				{
+					"uid": "techno",
+					"path": "Genre/Techno",
+					"hidden": false
+				},
+				{
+					"uid": "house",
+					"path": "Genre/House",
+					"hidden": false
+				}
+			],
+			"tagOrder": ["genre", "genre/techno", "genre/house"],
+			"tree": [
+				"Acid",
+				"[Weekend]",
+				"  House",
+				"  [By genre: Genre]",
+				"    (Techno)",
+				"    (House)",
+				"  Techno"
+			]
 		}
 	],
 	"wire": {

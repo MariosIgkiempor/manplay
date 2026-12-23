@@ -18,6 +18,7 @@ import {
 	exportWordTags,
 	type LibraryOrigin,
 	listPlaylists,
+	TAGS_BY_NAME,
 	type Tag,
 	type UsbDrive,
 	type UsbExportProgress,
@@ -31,7 +32,7 @@ import { type ExportSources, parentsOfChosen, type RowKey, rowKeyOf } from "#/li
 import { EMPTY_SELECTION } from "#/lib/export-selection.ts";
 import { feel } from "#/lib/haptics.ts";
 import { useDebounced } from "#/lib/use-debounced.ts";
-import { useLibraryTags } from "#/lib/use-library-tags.ts";
+import { useLibraryTags, useTagOrder } from "#/lib/use-library-tags.ts";
 import { useSmartPlaylists, useSmartTree } from "#/lib/use-smart.ts";
 import { refreshDrives, USB_PREVIEWS, usbPreviewKey, useUsbLibrary } from "#/lib/use-usb.ts";
 
@@ -48,9 +49,10 @@ export function useExportSources(tagOnly: readonly string[] = NO_TAGS) {
 	const tags = useLibraryTags();
 	const smart = useSmartPlaylists();
 	const smartFolders = useSmartTree();
+	const tagOrder = useTagOrder();
 	const lists = useQuery({
-		queryKey: ["export-lists", tagOnly],
-		queryFn: () => exportLists(tagOnly),
+		queryKey: ["export-lists", tagOnly, tagOrder],
+		queryFn: tagOrder === null ? skipToken : () => exportLists(tagOnly, tagOrder),
 		placeholderData: keepPreviousData,
 	});
 	const read = [playlists, tags, smart, smartFolders];
@@ -207,10 +209,13 @@ export function isPreviewOfChoice(preview: {
  */
 function useExportPreview(drive: UsbDrive, chosen: ExportSelection | null, running: boolean) {
 	const previewed = useDebounced(chosen, PREVIEW_DELAY_MS) ?? chosen;
+	const tagOrder = useTagOrder();
 	const preview = useQuery({
-		queryKey: [...usbPreviewKey(drive.mount), previewed],
+		queryKey: [...usbPreviewKey(drive.mount), previewed, tagOrder],
 		queryFn:
-			previewed === null || running ? skipToken : () => usbExportPreview(drive.mount, previewed),
+			previewed === null || tagOrder === null || running
+				? skipToken
+				: () => usbExportPreview(drive.mount, previewed, tagOrder),
 		placeholderData: keepPreviousData,
 		// Thousands of songs, new each time: comparing them with the last ones costs more than it saves.
 		structuralSharing: false,
@@ -232,9 +237,11 @@ const NO_WORD_TAGS: readonly WordTag[] = [];
  */
 export function useWordTags(chosen: ExportSelection | null): readonly WordTag[] {
 	const asked = useDebounced(chosen, PREVIEW_DELAY_MS) ?? chosen;
+	const tagOrder = useTagOrder();
 	const wordTags = useQuery({
-		queryKey: [...WORD_TAGS_KEY, asked],
-		queryFn: asked === null ? skipToken : () => exportWordTags(asked),
+		queryKey: [...WORD_TAGS_KEY, asked, tagOrder],
+		queryFn:
+			asked === null || tagOrder === null ? skipToken : () => exportWordTags(asked, tagOrder),
 		placeholderData: keepPreviousData,
 	});
 	return wordTags.data ?? NO_WORD_TAGS;
@@ -281,6 +288,7 @@ export function useUsbExportProgress(): UsbExportProgress | null {
 export function useUsbExportRun(drive: UsbDrive) {
 	const queryClient = useQueryClient();
 	const { change } = useExportDraft(drive);
+	const tagOrder = useTagOrder();
 	const runs = useUsbExportRuns().filter((run) => run.meta.mount === drive.mount);
 	const dismiss = () => {
 		const cache = queryClient.getMutationCache();
@@ -298,7 +306,8 @@ export function useUsbExportRun(drive: UsbDrive) {
 		meta: { drive: drive.name, mount: drive.mount } satisfies UsbExportMeta,
 		// Its summary stays until it is put away.
 		gcTime: Number.POSITIVE_INFINITY,
-		mutationFn: (selection: ExportSelection) => exportToUsb(drive.mount, selection),
+		mutationFn: (selection: ExportSelection) =>
+			exportToUsb(drive.mount, selection, tagOrder ?? TAGS_BY_NAME),
 		onMutate: () => queryClient.setQueryData(USB_EXPORT_PROGRESS_KEY, null),
 		onSuccess: (_, selection) => {
 			feel("done");

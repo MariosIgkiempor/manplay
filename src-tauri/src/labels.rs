@@ -20,7 +20,7 @@ use crate::libsync::apply::{Kind, SMARTS, TAGS};
 use crate::libsync::ops::{F_EXPORT_NAME, F_ICON, F_NAMING, F_ONE_OF};
 use crate::libsync::state;
 use crate::smart_name::{NamePart, Naming};
-use crate::smart_tree::{ComputedKey, PlacedList, PlacedPlaylist, placed_lists};
+use crate::smart_tree::{ComputedKey, PlacedList, PlacedPlaylist, TagOrder, placed_lists};
 use crate::usb_export::Origin;
 
 const EMOJI_MAX_CHARS: usize = 16;
@@ -566,7 +566,7 @@ pub fn word_tags(conn: &Connection, lists: &[Origin]) -> Result<Vec<WordTag>, Er
         .collect::<Result<_, _>>()?;
     let smart = crate::db::smart_playlists(conn)?;
     let computed: std::collections::HashMap<ComputedKey, Vec<NamePart>> =
-        placed_lists(&crate::smart_tree::store::tree(conn)?)
+        placed_lists(&crate::smart_tree::store::tree(conn, &TagOrder::default())?)
             .into_iter()
             .filter_map(|placed| match placed {
                 PlacedList {

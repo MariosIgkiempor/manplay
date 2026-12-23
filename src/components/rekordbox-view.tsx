@@ -13,11 +13,13 @@ import {
 	rekordboxLibrary,
 	rekordboxSelection,
 	setRekordboxSelection,
+	TAGS_BY_NAME,
 } from "#/lib/api.ts";
 import { chosenCount } from "#/lib/export-rows.ts";
 import { EMPTY_SELECTION, plural } from "#/lib/export-selection.ts";
 import { timeAgo } from "#/lib/format.ts";
 import { typeScale } from "#/lib/type-scale.ts";
+import { useTagOrder } from "#/lib/use-library-tags.ts";
 import { useRekordbox } from "#/lib/use-rekordbox.ts";
 import { useExportSources } from "#/lib/use-usb-export.ts";
 import { cn } from "#/lib/utils.ts";
@@ -70,8 +72,10 @@ export function RekordboxExport({ onClose }: { onClose: () => void }) {
 	const [draft, setDraft] = useState<ExportSelection | null>(null);
 	const selection = draft ?? saved.data ?? EMPTY_SELECTION;
 
+	const tagOrder = useTagOrder();
 	const exportNow = useMutation({
-		mutationFn: setRekordboxSelection,
+		mutationFn: (chosen: ExportSelection) =>
+			setRekordboxSelection(chosen, tagOrder ?? TAGS_BY_NAME),
 		onSuccess: (next) => {
 			queryClient.setQueryData(["rekordbox-selection"], next);
 			setDraft(null);

@@ -1,7 +1,10 @@
 import { ListTree } from "lucide-react";
 import { useId } from "react";
+import { ChoicePill, type PillSide } from "#/components/ui/choice-pill.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
+import { SegmentedPill } from "#/components/view-toggle.tsx";
 import type { TagReach } from "#/lib/tag-tree.ts";
+import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 const flip = (reach: TagReach): TagReach => (reach === "withSubtags" ? "tagOnly" : "withSubtags");
@@ -48,6 +51,26 @@ export function SubtagsButton({
 		>
 			<ListTree className="size-3" />
 		</button>
+	);
+}
+
+const REACH_SIDES: readonly PillSide<TagReach>[] = [
+	{ value: "withSubtags", label: "With subtags" },
+	{ value: "tagOnly", label: "No subtags" },
+];
+
+/** Which of a tag's two playlists shows: "Group by" folders make one for each reach. */
+export function SubtagsChoice({
+	reach,
+	onChange,
+}: {
+	reach: TagReach;
+	onChange: (reach: TagReach) => void;
+}) {
+	return usePhoneLayout() ? (
+		<SegmentedPill label="Subtags" value={reach} onChange={onChange} items={REACH_SIDES} />
+	) : (
+		<ChoicePill label="Subtags" value={reach} onChange={onChange} sides={REACH_SIDES} />
 	);
 }
 

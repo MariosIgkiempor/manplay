@@ -61,7 +61,9 @@ Inside a "Group by" folder:
    value of the last is a playlist. One before a tag with nothing below it is an empty group.
 7. A playlist's rules are one row, all of the tags picked on the way to it, the "No subtags" ones in
    `tagOnly`.
-8. The order is by the tags' names level by level, ignoring case.
+8. The order is the sidebar's order of the tags on the device that asks: the page sends it
+  (`TagOrder`) with every read of the tree and every export. Tags it does not name come after the
+  others, by their names level by level, ignoring case.
 9. A tag hidden on this device has no playlist. With tags below it that are not hidden it is a group
    of only those.
 
@@ -89,6 +91,13 @@ by" beside "New smart playlist", rename and delete from a folder's menu, the tag
 folder chosen and reordered in its card. The user's playlists are dragged into hand-made folders
 and into order; folders too. Which folders are open is per device.
 
+A tag with subtags is one row (`smartRowTree` in `src/lib/smart-rows.ts`; the tree itself and the
+exports keep the group with its own two playlists). Its name opens the tag's playlist, its arrow
+unfolds its subtags. "With subtags" or "No subtags" is a choice on that page, which goes to the other
+playlist's page; the row stays the current one for both. With another tag to group by after it there
+is no such page: the row only unfolds, to what the next tag gives for the tag itself, then "No
+subtags", then its subtags.
+
 A worked-out playlist opens a page of its songs, and can be played, queued and exported. It cannot
 be renamed, edited, deleted, hidden, dragged or given an export name. "Save as smart playlist", in
 its menu and on its page, makes one of the user's own from its rules. Where no folder says the rest,
@@ -96,7 +105,8 @@ its name is all of its tags ("House (no subtags) + Peak").
 
 The tree's query is under the `["tags"]` key, so whatever reads the tags again reads it again.
 
-On the iPhone each folder is a page. "+" on Playlists makes a folder or a "Group by" one (named
+On the iPhone each folder is a page. A tag with subtags opens its playlist's page, which has the
+subtags as chips, as a tag's own page does. "+" on Playlists makes a folder or a "Group by" one (named
 after its tags, as a phone asks for names only in its name sheet). Holding a folder's row, or `⋯`
 on its page, renames, moves and deletes it; Move, on smart playlists too, stands in for dragging
 and offers what a drag could do (`smartMovesFor`).
@@ -106,7 +116,9 @@ and offers what a drag could do (`smartMovesFor`).
 The browse knob and the arrow keys walk the rows the sidebar shows, folders included. A press on a
 folder (knob press, Right/Left as the pane switch does for a list) opens or closes it; on a playlist
 it goes to its songs. While a folder holds the highlight, the song pane lists every song of the
-playlists in it, each song once. No back button.
+playlists in it, each song once. No back button. On a tag with subtags a press unfolds them, and
+goes to its songs once they are unfolded, so the knob alone reaches both; "No subtags" is a choice in
+the page's header.
 
 ## Exports
 
@@ -118,6 +130,8 @@ playlists in it, each song once. No back button.
   `labels::ExportNames`, so "Emoji icons in exported names" shortens them.
 - A chosen worked-out playlist is worked out again at each export. One whose folder or tags are gone
   is left out.
+- An export to a drive that has its folders already puts what it writes in them in the order of now
+  (`usb_export::order_as_exported`). What only the drive has keeps its place.
 - On a drive a playlist is known by its place: its folders and its name. A drive written before
   folders has the user's smart playlists at the top. The next export moves each into its folders
   (`usb_export::already_there`), unless it is already there or another exported playlist goes at that

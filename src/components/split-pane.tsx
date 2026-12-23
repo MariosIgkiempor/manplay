@@ -13,6 +13,7 @@ import { usePaneWidth } from "#/lib/use-pane-width.ts";
 /** Songs, albums and artists are browsed beside the page, so Escape leaves them open. */
 const BROWSED = new Set<string>(["song", "album", "artist"]);
 
+const INITIAL = 420;
 /** Leaves the page at least this much room. */
 const PAGE_ROOM = 480;
 
@@ -26,7 +27,7 @@ export function SplitPane(): ReactNode {
 	const { close } = detail;
 	const [width, setWidth] = usePaneWidth({
 		key: "manplay.split-width",
-		initial: 420,
+		initial: INITIAL,
 		min: 340,
 		max: () => window.innerWidth - PAGE_ROOM,
 	});
@@ -87,9 +88,9 @@ export function SplitPane(): ReactNode {
 				inGap
 				width={width}
 				min={340}
-				initial={420}
 				label="Resize panel"
 				onWidth={setWidth}
+				onDoubleClick={() => setWidth(INITIAL)}
 			/>
 			{/* No card of its own: it sits on the canvas as the sidebar does. */}
 			<div className="flex min-h-0 flex-1 justify-end overflow-hidden">

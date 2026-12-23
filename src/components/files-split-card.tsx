@@ -44,15 +44,18 @@ export function FilesSplitCard({ children }: { children: ReactNode }) {
 			)}
 		>
 			{!sharing && (
-				<ResizeHandle
-					edge="left"
-					inGap
-					width={width}
-					min={MIN}
-					initial={INITIAL}
-					label="Resize second pane"
-					onWidth={setWidth}
-				/>
+				// From the card's outer edge: the handle would start inside its border.
+				<div className="absolute inset-y-0 -left-px">
+					<ResizeHandle
+						edge="left"
+						inGap
+						width={width}
+						min={MIN}
+						label="Resize second pane"
+						onWidth={setWidth}
+						onDoubleClick={() => setWidth(INITIAL)}
+					/>
+				</div>
 			)}
 			<div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
 				{children}

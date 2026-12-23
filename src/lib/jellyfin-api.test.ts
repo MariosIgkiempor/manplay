@@ -4,8 +4,14 @@ const invoke = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke, convertFileSrc: (p: string) => p }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
-const { checkJellyfinSongs, jellyfinPlan, jellyfinSettings, probeJellyfin, saveJellyfin } =
-	await import("#/lib/api.ts");
+const {
+	checkJellyfinSongs,
+	jellyfinPlan,
+	jellyfinSettings,
+	probeJellyfin,
+	saveJellyfin,
+	TAGS_BY_NAME,
+} = await import("#/lib/api.ts");
 
 const settings = {
 	url: "http://nas:8096",
@@ -125,7 +131,7 @@ describe("jellyfinPlan", () => {
 
 	it("accepts a review", async () => {
 		invoke.mockResolvedValueOnce([row]);
-		await expect(jellyfinPlan(1)).resolves.toEqual([row]);
+		await expect(jellyfinPlan(1, TAGS_BY_NAME)).resolves.toEqual([row]);
 	});
 
 	it.each([
@@ -135,6 +141,6 @@ describe("jellyfinPlan", () => {
 		["a negative count", { ...row, leftOut: -1 }],
 	])("rejects %s", async (_, reply) => {
 		invoke.mockResolvedValueOnce([reply]);
-		await expect(jellyfinPlan(1)).rejects.toThrow();
+		await expect(jellyfinPlan(1, TAGS_BY_NAME)).rejects.toThrow();
 	});
 });

@@ -146,6 +146,7 @@ const COMPUTER_ACTIONS: StepActions = {
 	"organise.smartTag": click,
 	"group.emoji": click,
 	"group.byCreate": click,
+	"group.byOpen": click,
 	"group.playlist": click,
 	"group.template": click,
 	"quickTag.paint": paintDown,

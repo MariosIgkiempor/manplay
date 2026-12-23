@@ -14,8 +14,8 @@ use serde_json::{Value, json};
 
 use super::{
     Branch, ComputedKey, Folder, FolderId, FolderKind, FolderName, LibraryTag, List, ListId, Order,
-    PlacedPlaylist, Pos, SmartNode, TagPath, TagUid, above, hand_made, parents, placed_lists,
-    resolve,
+    PlacedPlaylist, Pos, SmartNode, TagOrder, TagPath, TagUid, above, hand_made, parents,
+    placed_lists, resolve,
 };
 use crate::error::Error;
 use crate::labels::{ExportNames, flat_name};
@@ -189,8 +189,8 @@ fn list_rows(conn: &Connection) -> Result<Vec<ListRow>, Error> {
 }
 
 /// The library's smart playlists in their folders, the hidden ones left out, and what the
-/// "Group by" folders work out from the tags as they are now.
-pub fn tree(conn: &Connection) -> Result<Vec<SmartNode>, Error> {
+/// "Group by" folders work out from the tags as they are now, in `order`.
+pub fn tree(conn: &Connection, order: &TagOrder) -> Result<Vec<SmartNode>, Error> {
     let mut placed: HashMap<ListId, ListRow> =
         list_rows(conn)?.into_iter().map(|r| (r.id, r)).collect();
     let lists: Vec<List> = crate::db::smart_listing(conn)?
@@ -209,7 +209,7 @@ pub fn tree(conn: &Connection) -> Result<Vec<SmartNode>, Error> {
         })
         .collect();
     let tags = library_tags(conn)?;
-    Ok(resolve(&folders(conn, &tags)?, &lists, &tags))
+    Ok(resolve(&folders(conn, &tags)?, &lists, &tags, order))
 }
 
 /// Names a smart playlist an export can take: one of the user's own, or one a "Group by" folder
@@ -251,7 +251,11 @@ impl ExportPlace {
 /// Every smart playlist with where it is, in the order of the tree, and after them the user's
 /// hidden ones, which are in no folder but can be exported all the same. A computed playlist is
 /// among them only while its folder and tags are there.
-pub fn export_places(conn: &Connection, names: &ExportNames) -> Result<Vec<ExportPlace>, Error> {
+pub fn export_places(
+    conn: &Connection,
+    names: &ExportNames,
+    tag_order: &TagOrder,
+) -> Result<Vec<ExportPlace>, Error> {
     let mut listings: HashMap<ListId, crate::db::SmartListing> = HashMap::new();
     let mut order = Vec::new();
     for listing in crate::db::smart_listing(conn)? {
@@ -260,7 +264,7 @@ pub fn export_places(conn: &Connection, names: &ExportNames) -> Result<Vec<Expor
         listings.insert(id, listing);
     }
     let mut out = Vec::new();
-    for placed in placed_lists(&tree(conn)?) {
+    for placed in placed_lists(&tree(conn, tag_order)?) {
         let folders = placed
             .folders
             .iter()

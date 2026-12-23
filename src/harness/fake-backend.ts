@@ -37,6 +37,7 @@ import type {
 	SyncRun,
 	SyncTarget,
 	Tag,
+	TagOrder,
 	TargetRole,
 	Track,
 	TrackAnalysis,
@@ -51,6 +52,8 @@ import {
 	smartFolderIdSchema,
 	smartFolderKindSchema,
 	smartFolderNameSchema,
+	TAGS_BY_NAME,
+	tagOrderSchema,
 } from "#/lib/api.ts";
 import type { Cue, CueEdit } from "#/lib/cues.ts";
 import { filterByRules, matchRules } from "#/lib/filter-rules.ts";
@@ -136,6 +139,7 @@ import {
 	createSmartFolder,
 	deleteSmartFolder,
 	type FakeSmartFolders,
+	inSentOrder,
 	moveSmartItem,
 	placedPlaylists,
 	placeLast,
@@ -1542,7 +1546,7 @@ function playlistCommands(state: State): Record<string, Command> {
 		smart_playlist_delete: (args) => {
 			state.smart = state.smart.filter((smart) => smart.id !== args.get("id"));
 		},
-		smart_tree: () => smartTreeOf(state),
+		smart_tree: (args) => smartTreeOf(state, tagOrderArg(args)),
 		smart_folder_create: (args) =>
 			createSmartFolder(
 				state,
@@ -2617,7 +2621,10 @@ function exportCommands(state: State): Record<string, Command> {
 			return 4;
 		},
 		export_lists: (args) =>
-			sizesOf(exportListsOf(state, args.get("tagOnly") as string[]), state.tracks),
+			sizesOf(
+				exportListsOf(state, args.get("tagOnly") as string[], tagOrderArg(args)),
+				state.tracks,
+			),
 		export_list_songs: (args) => {
 			const key = JSON.stringify(args.get("origin"));
 			const list = exportListsOf(state, args.get("tagOnly") as string[]).find(
@@ -2627,9 +2634,14 @@ function exportCommands(state: State): Record<string, Command> {
 		},
 		usb_export_preview: (args) => {
 			const chosen = selectionArg(args);
-			return usbDiffOf(state.stick, chosenForUsb(state, chosen), chosen, state.tracks);
+			return usbDiffOf(
+				state.stick,
+				chosenForUsb(state, chosen, tagOrderArg(args)),
+				chosen,
+				state.tracks,
+			);
 		},
-		export_word_tags: (args) => wordTagsOf(state, selectionArg(args)),
+		export_word_tags: (args) => wordTagsOf(state, selectionArg(args), tagOrderArg(args)),
 		usb_eject: (args) => {
 			state.ejectedDrives.add(text(args.get("mount")));
 			return null;
@@ -2640,6 +2652,10 @@ function exportCommands(state: State): Record<string, Command> {
 
 /** The selection an export command was sent. */
 const selectionArg = (args: Args): ExportSelection => args.get("selection") as ExportSelection;
+
+/** The sidebar's order an export or the smart playlists' tree was asked for in. */
+const tagOrderArg = (args: Args): TagOrder =>
+	args.has("tagOrder") ? tagOrderSchema.parse(args.get("tagOrder")) : TAGS_BY_NAME;
 
 const songsOf = (state: State, ids: readonly number[]): Track[] => {
 	const songs = new Map(state.tracks.map((track) => [track.id, track]));
@@ -2653,7 +2669,11 @@ type Exportable = Pick<
 >;
 
 /** Everything that can be exported, in the order an export writes it. */
-function exportListsOf(state: Exportable, tagOnly: readonly string[]): FakeExportList[] {
+function exportListsOf(
+	state: Exportable,
+	tagOnly: readonly string[],
+	tagOrder: TagOrder = TAGS_BY_NAME,
+): FakeExportList[] {
 	const idsOf = (wanted: (track: Track) => boolean) =>
 		state.tracks.filter(wanted).map((track) => track.id);
 	const alone = new Set(tagOnly.map((tag) => tag.toLowerCase()));
@@ -2663,15 +2683,17 @@ function exportListsOf(state: Exportable, tagOnly: readonly string[]): FakeExpor
 			...atTop(playlist.exportName ?? playlist.name),
 			trackIds,
 		})),
-		...tagsWithParents(state.tags).map(({ name, exportName }) => ({
-			origin: { kind: "tag", name } as const,
-			// As `tagPlaylistName` names it; that module needs the real backend, which this must not.
-			...atTop(exportName ?? name.split(TAG_SEP).join(" › ")),
-			trackIds: idsOf((track) =>
-				trackHasTag(track, name, alone.has(name.toLowerCase()) ? "tagOnly" : "withSubtags"),
-			),
-		})),
-		...smartPlacesOf(state).map(({ origin, folders, label, exportName, rules }) => ({
+		...inSentOrder(tagsWithParents(state.tags), ({ name }) => name, tagOrder).map(
+			({ name, exportName }) => ({
+				origin: { kind: "tag", name } as const,
+				// As `tagPlaylistName` names it; that module needs the real backend, which this must not.
+				...atTop(exportName ?? name.split(TAG_SEP).join(" › ")),
+				trackIds: idsOf((track) =>
+					trackHasTag(track, name, alone.has(name.toLowerCase()) ? "tagOnly" : "withSubtags"),
+				),
+			}),
+		),
+		...smartPlacesOf(state, tagOrder).map(({ origin, folders, label, exportName, rules }) => ({
 			origin,
 			folders: folders.map(nameText),
 			name: exportName ?? nameText(label),
@@ -2693,7 +2715,7 @@ interface FakeSmartExport {
 }
 
 /** Every playlist of the tree with where it is exported, in its order, hidden ones last. */
-function smartPlacesOf(state: Exportable): FakeSmartExport[] {
+function smartPlacesOf(state: Exportable, tagOrder: TagOrder = TAGS_BY_NAME): FakeSmartExport[] {
 	const own = (smart: SmartListing, folders: NamePart[][]): FakeSmartExport => ({
 		origin: { kind: "smart", id: smart.id },
 		folders,
@@ -2702,7 +2724,7 @@ function smartPlacesOf(state: Exportable): FakeSmartExport[] {
 		exportName: smart.exportName,
 		rules: smart.rules,
 	});
-	const placed = placedPlaylists(smartTreeOf(state)).flatMap(({ node, folders }) => {
+	const placed = placedPlaylists(smartTreeOf(state, tagOrder)).flatMap(({ node, folders }) => {
 		if (node.type === "computed") {
 			const { key, nameParts: label, rules } = node;
 			const origin = { kind: "computed", key } as const;
@@ -2739,7 +2761,11 @@ function tagsWithParents(tags: readonly Tag[]): Pick<Tag, "name" | "exportName">
 }
 
 /** The playlists, tags and smart playlists `selection` chooses that hold songs. */
-function chosenForUsb(state: State, selection: ExportSelection): FakeExportList[] {
+function chosenForUsb(
+	state: State,
+	selection: ExportSelection,
+	tagOrder: TagOrder,
+): FakeExportList[] {
 	const tags = new Set(selection.tags.map((tag) => tag.toLowerCase()));
 	const isChosen = (origin: LibraryOrigin) => {
 		switch (origin.kind) {
@@ -2753,7 +2779,7 @@ function chosenForUsb(state: State, selection: ExportSelection): FakeExportList[
 				return selection.computed.includes(origin.key);
 		}
 	};
-	return exportListsOf(state, selection.tagOnly).filter(
+	return exportListsOf(state, selection.tagOnly, tagOrder).filter(
 		({ origin, trackIds }) => trackIds.length > 0 && isChosen(origin),
 	);
 }
@@ -2762,13 +2788,13 @@ function chosenForUsb(state: State, selection: ExportSelection): FakeExportList[
  * The tags the chosen lists' names show in words though emoji are on, as `labels::word_tags`
  * finds them; parent levels the made-up library has no tag for are left out.
  */
-function wordTagsOf(state: State, selection: ExportSelection): WordTag[] {
+function wordTagsOf(state: State, selection: ExportSelection, tagOrder: TagOrder): WordTag[] {
 	if (!state.exportEmoji) {
 		return [];
 	}
 	const byPath = new Map(state.tags.map((tag) => [tag.name.toLowerCase(), tag]));
 	const out = new Map<number, WordTag>();
-	for (const { origin } of chosenForUsb(state, selection)) {
+	for (const { origin } of chosenForUsb(state, selection, tagOrder)) {
 		for (const path of namedTags(state, origin)) {
 			const tag = byPath.get(path.toLowerCase());
 			if (tag === undefined || tag.icon !== null) {
@@ -2843,7 +2869,8 @@ const partlyFlac = (tracks: Track[]): Track[] =>
 /** An export to the made-up drive: finishing it changes what is on the drive. */
 function usbExportRun(state: State, args: Args): TimedUsbExport {
 	const selection = selectionArg(args);
-	const run = usbExportOf(state.stick, chosenForUsb(state, selection), selection, state.tracks);
+	const chosen = chosenForUsb(state, selection, tagOrderArg(args));
+	const run = usbExportOf(state.stick, chosen, selection, state.tracks);
 	return {
 		...run,
 		finish: () => {

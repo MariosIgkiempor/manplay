@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { FormFooter } from "#/components/form-frame.tsx";
 import { ErrorLine } from "#/components/page.tsx";
@@ -17,6 +17,7 @@ import { timeAgo } from "#/lib/format.ts";
 import { pushSummaryText } from "#/lib/jellyfin-text.ts";
 import { ROWS } from "#/lib/page-layout.ts";
 import { useJellyfinDestinations } from "#/lib/queries.ts";
+import { useTagOrder } from "#/lib/use-library-tags.ts";
 import { cn } from "#/lib/utils.ts";
 
 const ACTION: Record<JellyfinPlanRow["action"], { label: string; tone: string; order: number }> = {
@@ -98,9 +99,10 @@ function Review({
 	onClose: () => void;
 }) {
 	const queryClient = useQueryClient();
+	const tagOrder = useTagOrder();
 	const plan = useQuery({
-		queryKey: ["jellyfin-plan", targetId],
-		queryFn: () => jellyfinPlan(targetId),
+		queryKey: ["jellyfin-plan", targetId, tagOrder],
+		queryFn: tagOrder === null ? skipToken : () => jellyfinPlan(targetId, tagOrder),
 		gcTime: 0,
 		staleTime: 0,
 		retry: false,

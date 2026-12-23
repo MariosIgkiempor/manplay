@@ -15,7 +15,7 @@ use crate::libsync::history;
 use crate::libsync::journal::{self, Change, Standing};
 use crate::libsync::{clock, share, state};
 use crate::smart_tree::store;
-use crate::smart_tree::{FolderKind, FolderName, TagPath, outline};
+use crate::smart_tree::{FolderKind, FolderName, TagOrder, TagPath, outline};
 
 fn rename(db: &Mutex<Connection>, from: &[&str], to: &str) {
     let from: Vec<String> = from.iter().map(|&name| name.to_owned()).collect();
@@ -115,7 +115,7 @@ fn group_by(db: &Mutex<Connection>, title: &str, by: &str) {
 }
 
 fn tree(db: &Mutex<Connection>) -> Vec<String> {
-    outline(&store::tree(&db.lock().expect("lock")).expect("tree"))
+    outline(&store::tree(&db.lock().expect("lock"), &TagOrder::default()).expect("tree"))
 }
 
 /// The changes the last sync brought to this device.

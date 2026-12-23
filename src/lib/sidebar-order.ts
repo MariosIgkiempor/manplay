@@ -1,14 +1,15 @@
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
-import type { Playlist, Tag } from "#/lib/api.ts";
+import { type Playlist, type Tag, type TagOrder, tagOrderSchema } from "#/lib/api.ts";
 import { compareText } from "#/lib/compare-text.ts";
 import { buildTagTree, type TagNode } from "#/lib/tag-tree.ts";
 
 /**
  * The order the user dragged the sidebar's items into: its groups, playlists, and each tag's
  * subtags. It is kept on this device only (localStorage), like which groups are folded; the smart
- * playlists' order is the library's (`smart-rows.ts`). Items with no place yet (new ones, or all of them before anything was dragged) follow
- * the placed ones in their usual order.
+ * playlists' order is the library's, but for those of a "Group by" folder, which follow the tags
+ * (`useTagOrder`). Items with no place yet (new ones, or all of them before anything was dragged)
+ * follow the placed ones in their usual order.
  */
 
 /** Names an item within its list: a playlist's id, a group's name, a tag's full name lowercased. */
@@ -98,7 +99,7 @@ function orderTagLevel(
 	return orderItems(byName, tagOrderKey, orders[orderListId({ kind: "tags", parent })]);
 }
 
-/** Where each tag comes in the sidebar, by its full name lowercased. */
+/** Where each tag comes in the sidebar, by its full name lowercased, the first one first. */
 export type TagPlaces = ReadonlyMap<OrderKey, number>;
 
 /**
@@ -117,6 +118,9 @@ export function tagPlaces(tags: readonly Tag[], orders: StoredOrders): TagPlaces
 	walk(buildTagTree(tags), "");
 	return places;
 }
+
+/** The tags in the order of their places, as the backend takes it. */
+export const tagOrderOf = (places: TagPlaces): TagOrder => tagOrderSchema.parse([...places.keys()]);
 
 /** `items` in the order of the tags they name; those naming none of the library's go last, as they came. */
 export function inTagOrder<Item>(

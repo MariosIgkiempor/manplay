@@ -20,9 +20,10 @@ function pressedLink(e: PointerEvent, root: HTMLElement): HTMLAnchorElement | nu
  * fires once the button comes back up, which made every page change start a beat late. The click
  * that follows is then swallowed so it does not navigate again. Only a plain primary press on a
  * link counts; a press on a control inside a row, a modified click (new window, select) and the
- * keyboard keep the usual behaviour.
+ * keyboard keep the usual behaviour. With `still` the page changes at once, without its motion,
+ * which is drawn over everything in the window: for links that lie over the page.
  */
-export function usePressNavigation(root: RefObject<HTMLElement | null>) {
+export function usePressNavigation(root: RefObject<HTMLElement | null>, still: boolean) {
 	const router = useRouter();
 	useEffect(() => {
 		const el = root.current;
@@ -33,7 +34,8 @@ export function usePressNavigation(root: RefObject<HTMLElement | null>) {
 		const onPointerDown = (e: PointerEvent) => {
 			pressed = pressedLink(e, el);
 			if (pressed) {
-				void router.navigate({ href: pressed.getAttribute("href") ?? "/" });
+				const href = pressed.getAttribute("href") ?? "/";
+				void router.navigate(still ? { href, viewTransition: false } : { href });
 			}
 		};
 		const onClick = (e: MouseEvent) => {
@@ -49,5 +51,5 @@ export function usePressNavigation(root: RefObject<HTMLElement | null>) {
 			el.removeEventListener("pointerdown", onPointerDown);
 			el.removeEventListener("click", onClick, true);
 		};
-	}, [root, router]);
+	}, [root, router, still]);
 }

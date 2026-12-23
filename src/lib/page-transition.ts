@@ -1,6 +1,6 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useLayoutEffect } from "react";
-import { currentRow, PAGE_ROW_ATTRIBUTE } from "#/components/sidebar-row.ts";
+import { currentRow, PAGE_LIST_ATTRIBUTE, PAGE_ROW_ATTRIBUTE } from "#/components/sidebar-row.ts";
 import { tripMotion } from "#/lib/motion.ts";
 import { SCREEN_FRAME } from "#/lib/page-layout.ts";
 
@@ -184,6 +184,11 @@ function sendPlaceholders(
 	});
 }
 
+/** Whether two rows are in the page now and in the same list: only those say which way to go. */
+const inOneList = (a: Element | null, b: Element | null) =>
+	a?.isConnected === true &&
+	a.closest(`[${PAGE_LIST_ATTRIBUTE}]`) === b?.closest(`[${PAGE_LIST_ATTRIBUTE}]`);
+
 /** The open page's sidebar row as the last page change left it. */
 let previousRow: Element | null = null;
 
@@ -200,7 +205,7 @@ export function usePageDirection() {
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs again each time the page changes
 	useLayoutEffect(() => {
 		const row = currentRow(document);
-		const from = previousRow?.isConnected ? previousRow : null;
+		const from = inOneList(previousRow, row) ? previousRow : null;
 		const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		const direction = still ? null : directionBetween(from, row);
 		previousRow = row;
