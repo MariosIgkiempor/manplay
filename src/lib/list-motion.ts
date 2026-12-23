@@ -606,6 +606,10 @@ class MovingList {
 		for (const node of [copy, ...copy.querySelectorAll("[id]")]) {
 			node.removeAttribute("id");
 		}
+		for (const part of [copy, ...copy.querySelectorAll<HTMLElement>("*")]) {
+			// Put back in the page, its entrance animations would play again.
+			part.style.animation = "none";
+		}
 		copy.removeAttribute("role");
 		copy.removeAttribute("tabindex");
 		Object.assign(copy.style, {
