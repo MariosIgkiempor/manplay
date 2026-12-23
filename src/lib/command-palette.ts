@@ -32,9 +32,15 @@ const FILE_PAGES: ReadonlySet<string> = new Set([
 	"action:add-backup",
 ]);
 
-/** Whether the palette offers a page or action on a device whose songs are there as `songs` says. */
-export const offeredOn = (id: string, songs: Device["songs"]): boolean =>
-	songs === "folder" || !FILE_PAGES.has(id);
+/** The pages about a shared library, which have nothing to read outside one. */
+const LIBRARY_PAGES: ReadonlySet<string> = new Set(["page:/changes", "page:/deleted"]);
+
+/**
+ * Whether the palette offers a page or action on a device whose songs are there as `songs` says,
+ * `sharing` when it is in a shared library.
+ */
+export const offeredOn = (id: string, songs: Device["songs"], sharing: boolean): boolean =>
+	(songs === "folder" || !FILE_PAGES.has(id)) && (sharing || !LIBRARY_PAGES.has(id));
 
 /** How well `query` (trimmed, as `foldText` gives it) matches an item; 0 is no match. */
 export function matchScore(

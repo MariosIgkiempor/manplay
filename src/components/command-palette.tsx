@@ -51,7 +51,7 @@ import { listNames } from "#/lib/names.ts";
 import { onOpenPalette } from "#/lib/open-palette.ts";
 import { DIALOG_BACKDROP, DIALOG_FRAME } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
-import { useDevice, useScan, useSyncTargets, useTracks } from "#/lib/queries.ts";
+import { useDevice, useScan, useSharingOn, useSyncTargets, useTracks } from "#/lib/queries.ts";
 import { tagLeaf } from "#/lib/tag-tree.ts";
 import { targetPage } from "#/lib/target-page.ts";
 import { useLibraryTags } from "#/lib/use-library-tags.ts";
@@ -88,6 +88,7 @@ function usePaletteGroups(query: string): Group[] {
 	const targets = useSyncTargets().data;
 	const scan = useScan();
 	const device = useDevice();
+	const sharing = useSharingOn();
 
 	const all = useMemo(() => {
 		const songs = tracks ?? [];
@@ -279,7 +280,7 @@ function usePaletteGroups(query: string): Group[] {
 			detail: [listNames(t.artist), t.album].filter((s) => s !== "").join(", "),
 			value: { kind: "song", track: t } satisfies Target,
 		}));
-		const offered = (item: PaletteItem<Target>) => offeredOn(item.id, device.songs);
+		const offered = (item: PaletteItem<Target>) => offeredOn(item.id, device.songs, sharing);
 		return {
 			pages: pages.filter(offered),
 			actions: actions.filter(offered),
@@ -288,7 +289,18 @@ function usePaletteGroups(query: string): Group[] {
 			albums,
 			songs: songItems,
 		};
-	}, [device.songs, tracks, playlists, smart, tags, targets, navigate, scan, openTutorial]);
+	}, [
+		device.songs,
+		sharing,
+		tracks,
+		playlists,
+		smart,
+		tags,
+		targets,
+		navigate,
+		scan,
+		openTutorial,
+	]);
 
 	return useMemo(() => {
 		const q = query.trim();
