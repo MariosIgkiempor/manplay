@@ -26,6 +26,17 @@ describe("matchScore", () => {
 });
 
 describe("rankMatches", () => {
+	it("puts a tag named just as typed over names that go on after it", () => {
+		const tag = (name: string, leaf: string) => ({ ...item(name, "Tag"), leaf });
+		const items = [
+			item("House + Peak + Dark", "Smart playlist"),
+			tag("Genre/Deep House", "Deep House"),
+			tag("Genre/House", "House"),
+			item("House bits", "Playlist"),
+		];
+		expect(rankMatches(items, "house", 5).map((i) => i.label)[0]).toBe("Genre/House");
+	});
+
 	const items = [item("Deep House"), item("House"), item("Housework"), item("Techno")];
 
 	it("puts the closest matches first and drops the rest", () => {
@@ -59,6 +70,10 @@ describe("offeredOn", () => {
 	it("finds the pages the palette names", () => {
 		expect(pages.length).toBeGreaterThan(5);
 		expect(pages.map(routeOf)).not.toContain(undefined);
+	});
+
+	it.each(["perform", "changes", "history", "deleted"])("names the %s page", (page) => {
+		expect(pages).toContain(`page:/${page}`);
 	});
 
 	it.each(pages)("offers %s to a phone only where the phone has it", (id) => {

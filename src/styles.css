@@ -305,11 +305,12 @@ input[type="range"].slider {
 	background: transparent;
 	cursor: pointer;
 	--reach: calc(6px + (100% - 12px) * var(--fill, 0));
+	--track: color-mix(in oklab, var(--foreground) 22%, transparent);
 }
 .slider::-webkit-slider-runnable-track {
 	height: 4px;
 	border-radius: 9999px;
-	background: linear-gradient(to right, var(--primary) var(--reach), var(--muted) var(--reach));
+	background: linear-gradient(to right, var(--primary) var(--reach), var(--track) var(--reach));
 }
 .slider::-webkit-slider-thumb {
 	appearance: none;
@@ -330,7 +331,7 @@ input[type="range"].slider {
 	cursor: default;
 }
 .slider:disabled::-webkit-slider-runnable-track {
-	background: var(--muted);
+	background: var(--track);
 }
 .slider:disabled::-webkit-slider-thumb {
 	visibility: hidden;

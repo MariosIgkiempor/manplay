@@ -878,7 +878,7 @@ function SongRow({
 						CURSOR_RING,
 						// The song, its tags when there is room, then its end.
 						"grid-cols-[minmax(0,1fr)_auto]",
-						!list.inPanel && "@3xl/list:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto]",
+						!list.inPanel && "@2xl/list:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto]",
 						// Rows out of view skip layout and paint, so a long list opens and scrolls without
 						// drawing hundreds of rows nobody sees. Sized like a drawn row (padding aside), so a
 						// row coming into view keeps its height: two lines on a phone, three elsewhere.
@@ -896,7 +896,7 @@ function SongRow({
 						<Song song={track}>
 							<div className="flex min-w-0 items-center gap-3">{children}</div>
 							{!list.inPanel && (
-								<div className="hidden min-w-0 @3xl/list:block">
+								<div className="hidden min-w-0 @2xl/list:block">
 									<Song.TagLinks onRemove={edit ? (tag) => edit.untag(track, tag) : undefined} />
 								</div>
 							)}
@@ -1063,7 +1063,7 @@ function Title() {
 		<div
 			className={cn(
 				"flex min-w-0 items-center gap-1.5 text-sm",
-				(row.isCurrent || row.isOpen) && "font-medium text-primary",
+				(row.isCurrent || row.isOpen) && "font-medium text-primary-ink",
 			)}
 		>
 			<Song.Title>{title}</Song.Title>

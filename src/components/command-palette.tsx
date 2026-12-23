@@ -11,17 +11,21 @@ import {
 } from "@ui-sdk/react/command";
 import {
 	Archive,
+	ArrowDownToLine,
+	AudioLines,
 	AudioWaveform,
 	Compass,
 	Database,
 	Download,
 	FolderTree,
+	History,
 	Library,
 	ListMusic,
 	Mic2,
 	Music,
 	Plus,
 	RefreshCw,
+	ScrollText,
 	Search,
 	Settings,
 	Sparkles,
@@ -48,6 +52,7 @@ import { onOpenPalette } from "#/lib/open-palette.ts";
 import { DIALOG_BACKDROP, DIALOG_FRAME } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
 import { useDevice, useScan, useSyncTargets, useTracks } from "#/lib/queries.ts";
+import { tagLeaf } from "#/lib/tag-tree.ts";
 import { targetPage } from "#/lib/target-page.ts";
 import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { isShortcut, useShortcut } from "#/lib/use-shortcuts.ts";
@@ -67,8 +72,8 @@ interface Group {
 	items: PaletteItem<Target>[];
 }
 
-/** How many of each kind show at once; typing more narrows them. */
-const LIMITS = { pages: 6, actions: 4, places: 5, artists: 4, albums: 5, songs: 8 } as const;
+/** How many of each kind show at once; typing more narrows them. Every page shows. */
+const LIMITS = { pages: 20, actions: 4, places: 5, artists: 4, albums: 5, songs: 8 } as const;
 
 const go = (run: () => void, icon: ReactNode): Target => ({ kind: "go", run, icon });
 
@@ -93,6 +98,13 @@ function usePaletteGroups(query: string): Group[] {
 				detail: "",
 				keywords: "Songs, albums and artists",
 				value: go(() => void navigate({ to: "/" }), <Library />),
+			},
+			{
+				id: "page:/perform",
+				label: "Perform",
+				detail: "",
+				keywords: "Two decks and a mixer to DJ with",
+				value: go(() => void navigate({ to: "/perform" }), <AudioLines />),
 			},
 			{
 				id: "page:/files",
@@ -128,6 +140,27 @@ function usePaletteGroups(query: string): Group[] {
 				detail: "",
 				keywords: "Private copies of this library",
 				value: go(() => void navigate({ to: "/backups" }), <Archive />),
+			},
+			{
+				id: "page:/changes",
+				label: "Changes",
+				detail: "",
+				keywords: "What other devices changed lately, undo",
+				value: go(() => void navigate({ to: "/changes" }), <ArrowDownToLine />),
+			},
+			{
+				id: "page:/history",
+				label: "History",
+				detail: "",
+				keywords: "Every edit, by whom and when",
+				value: go(() => void navigate({ to: "/history" }), <ScrollText />),
+			},
+			{
+				id: "page:/deleted",
+				label: "Recently deleted",
+				detail: "",
+				keywords: "Restore songs, playlists and tags, trash",
+				value: go(() => void navigate({ to: "/deleted" }), <History />),
 			},
 			{
 				id: "page:/usb",
@@ -206,6 +239,7 @@ function usePaletteGroups(query: string): Group[] {
 			...(tags ?? []).map((t) => ({
 				id: `tag:${t.name}`,
 				label: t.name,
+				leaf: tagLeaf(t.name),
 				detail: `Tag, ${t.trackCount} ${t.trackCount === 1 ? "song" : "songs"}`,
 				value: {
 					...go(

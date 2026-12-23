@@ -49,6 +49,7 @@ import {
 } from "#/lib/drag-drop.ts";
 import {
 	type AddedRow,
+	asks,
 	FIELDS,
 	type FieldId,
 	type Match,
@@ -553,7 +554,10 @@ function RowLine({
 						}}
 						className="w-32 max-sm:w-auto max-sm:flex-1"
 					/>
-					<div className="min-w-0 flex-1 max-sm:order-last max-sm:basis-full empty:hidden">
+					<div
+						data-blank-value={asks(row) ? undefined : ""}
+						className="min-w-0 flex-1 max-sm:order-last max-sm:basis-full empty:hidden"
+					>
 						<ValueControl row={row} onChange={onChange} wording={wording} autoFocus={autoFocus} />
 					</div>
 				</>

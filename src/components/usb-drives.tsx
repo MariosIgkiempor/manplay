@@ -421,7 +421,13 @@ function DriveContents({
 			</Loaded>
 		);
 	} else if (library.isError) {
-		body = <ErrorState error={String(library.error)} onRetry={() => void library.refetch()} />;
+		body = (
+			<ErrorState
+				what="the drive's library"
+				error={String(library.error)}
+				onRetry={() => void library.refetch()}
+			/>
+		);
 	} else if (!library.data) {
 		body = <EmptyState kind="loading" title="Reading library…" />;
 	} else {

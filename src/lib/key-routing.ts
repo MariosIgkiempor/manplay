@@ -168,7 +168,8 @@ const OWN_KEYS: Readonly<Record<string, ReadonlySet<string>>> = {
 	button: new Set(["Enter"]),
 	link: new Set(["Enter"]),
 	radio: new Set(ARROWS),
-	tab: new Set(["Enter", ...ARROWS, "Home", "End"]),
+	// Tabs are always side by side here, so Up and Down go on to the page's list.
+	tab: new Set(["Enter", "ArrowLeft", "ArrowRight", "Home", "End"]),
 	slider: new Set([...ARROWS, "Home", "End", "PageUp", "PageDown"]),
 };
 

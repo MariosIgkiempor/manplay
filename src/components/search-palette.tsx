@@ -178,7 +178,7 @@ function FilterButton({
 				<ListFilter />
 				Filter
 			</PopoverTrigger>
-			<GrowPopup align="end" className="w-[38rem] p-3">
+			<GrowPopup align="end" initialFocus="[data-blank-value] input" className="w-[38rem] p-3">
 				{open && children}
 			</GrowPopup>
 		</Popover>

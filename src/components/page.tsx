@@ -190,11 +190,16 @@ export function ErrorState({
 			</div>
 			<p className={typeScale.groupTitle}>{title}</p>
 			{detail && <p className={cn(typeScale.description, "max-w-sm")}>{detail}</p>}
-			{(onRetry ?? action) && (
+			{(onRetry ?? action ?? error.includes(MACOS_BLOCKED_ACCESS)) && (
 				<div className="mt-3 flex items-center gap-2">
 					{onRetry && (
 						<Button size="sm" onClick={onRetry}>
 							<RefreshCw /> Try again
+						</Button>
+					)}
+					{error.includes(MACOS_BLOCKED_ACCESS) && (
+						<Button variant="outline" size="sm" onClick={() => openPrivacySettings()}>
+							Open Privacy Settings
 						</Button>
 					)}
 					{action}

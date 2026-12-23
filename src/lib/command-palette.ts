@@ -11,20 +11,23 @@ export interface PaletteItem<T> {
 	id: string;
 	label: string;
 	detail: string;
+	/** Its own name, where the label leads with what it is under: `House` of `Genre/House`. */
+	leaf?: string;
 	/** Other words it is found by, which its row does not show. */
 	keywords?: string;
 	value: T;
 }
 
 /**
- * The pages, and the actions on them, that work on the music files themselves: a device that only
- * streams its songs has nothing to show there (`ComputerOnly`).
+ * The pages, and the actions on them, that work on the music files themselves or need a computer:
+ * a device that only streams its songs has nothing to show there (`ComputerOnly`).
  */
 const FILE_PAGES: ReadonlySet<string> = new Set([
 	"page:/files",
 	"page:/import",
 	"page:/backups",
 	"page:/rekordbox",
+	"page:/perform",
 	"action:rescan",
 	"action:add-backup",
 ]);
@@ -35,14 +38,14 @@ export const offeredOn = (id: string, songs: Device["songs"]): boolean =>
 
 /** How well `query` (trimmed, as `foldText` gives it) matches an item; 0 is no match. */
 export function matchScore(
-	item: Pick<PaletteItem<unknown>, "label" | "detail" | "keywords">,
+	item: Pick<PaletteItem<unknown>, "label" | "leaf" | "detail" | "keywords">,
 	query: string,
 ): number {
 	if (query === "") {
 		return 1;
 	}
 	const label = foldText(item.label);
-	if (label === query) {
+	if (label === query || (item.leaf !== undefined && foldText(item.leaf) === query)) {
 		return 5;
 	}
 	if (label.startsWith(query)) {
