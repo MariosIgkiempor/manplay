@@ -12,6 +12,11 @@ export interface EditFilter {
 	kind?: string | undefined;
 }
 
+/** Whether there has been no edit at all, so there is nothing to narrow. */
+export function useNoEdits(): boolean {
+	return useEditHistoryDevices().data?.length === 0;
+}
+
 /** Narrows the edits to one device or one kind of change, in their bar. `onChange` gets only what changed. */
 export function EditHistoryFilters({
 	value,

@@ -1,5 +1,10 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { type EditFilter, EditHistory, EditHistoryFilters } from "#/components/edit-history.tsx";
+import {
+	type EditFilter,
+	EditHistory,
+	EditHistoryFilters,
+	useNoEdits,
+} from "#/components/edit-history.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { ChangeBatches, NoChanges } from "#/components/library-changes.tsx";
 import { ListBar } from "#/components/list-bar.tsx";
@@ -79,6 +84,7 @@ function useHistoryView() {
 		select: (raw) => historySearchSchema.parse(raw),
 		structuralSharing: true,
 	});
+	const noEdits = useNoEdits();
 	const filtered = search.device !== undefined || search.kind !== undefined;
 	const view = search.view ?? (filtered ? "edits" : "changes");
 	const change = (next: Partial<HistorySearch>) =>
@@ -92,7 +98,9 @@ function useHistoryView() {
 		view,
 		setView: (next: HistoryView) => change({ view: next }),
 		filter: search,
-		filters: view === "edits" && <EditHistoryFilters value={search} onChange={change} />,
+		filters: view === "edits" && !noEdits && (
+			<EditHistoryFilters value={search} onChange={change} />
+		),
 	};
 }
 

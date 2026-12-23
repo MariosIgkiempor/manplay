@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { EditHistory, EditHistoryFilters } from "#/components/edit-history.tsx";
+import { EditHistory, EditHistoryFilters, useNoEdits } from "#/components/edit-history.tsx";
 import { ListBar } from "#/components/list-bar.tsx";
 import { Page } from "#/components/page.tsx";
 import { PhoneHistory } from "#/components/remote-library-history.tsx";
@@ -23,17 +23,20 @@ function HistoryRoute() {
  */
 function HistoryPage() {
 	const search = Route.useSearch();
+	const noEdits = useNoEdits();
 	const navigate = useNavigate({ from: "/history" });
 	return (
 		<Page title="History">
-			<ListBar>
-				<EditHistoryFilters
-					value={search}
-					onChange={(next) =>
-						void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true })
-					}
-				/>
-			</ListBar>
+			{!noEdits && (
+				<ListBar>
+					<EditHistoryFilters
+						value={search}
+						onChange={(next) =>
+							void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true })
+						}
+					/>
+				</ListBar>
+			)}
 			<EditHistory filter={search} />
 		</Page>
 	);
