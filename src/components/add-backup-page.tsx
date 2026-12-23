@@ -18,6 +18,8 @@ import { Group, Screen } from "#/components/screen.tsx";
 import { listSyncTargets, targetShortName } from "#/lib/api.ts";
 import type { DestinationService } from "#/lib/places.ts";
 import { useChooseBackup, useSyncTargets } from "#/lib/queries.ts";
+import { useSwapMotion } from "#/lib/use-swap-motion.ts";
+import { cn } from "#/lib/utils.ts";
 
 function Heading({
 	service,
@@ -55,26 +57,28 @@ function KnownPlaces() {
 	));
 }
 
-function Pick({ restore }: { restore: boolean }) {
+function Pick({ restore, easeIn }: { restore: boolean; easeIn: string | undefined }) {
 	const navigate = useNavigate();
 	return (
 		<Screen header={<Heading restore={restore} />}>
-			<Group
-				title={restore ? "Where is your Backup?" : "Where should the copy go?"}
-				titleHidden
-				description={!restore && NOT_ENCRYPTED}
-			>
-				<PickService
-					onPick={(service) =>
-						void navigate({
-							to: "/backups/add",
-							search: { service, ...(restore && { restore }) },
-						})
-					}
+			<div className={cn("contents", easeIn)}>
+				<Group
+					title={restore ? "Where is your Backup?" : "Where should the copy go?"}
+					titleHidden
+					description={!restore && NOT_ENCRYPTED}
 				>
-					{restore && <KnownPlaces />}
-				</PickService>
-			</Group>
+					<PickService
+						onPick={(service) =>
+							void navigate({
+								to: "/backups/add",
+								search: { service, ...(restore && { restore }) },
+							})
+						}
+					>
+						{restore && <KnownPlaces />}
+					</PickService>
+				</Group>
+			</div>
 		</Screen>
 	);
 }
@@ -84,7 +88,15 @@ function Pick({ restore }: { restore: boolean }) {
  * the first run. To restore, what it holds is shown instead, and it is forgotten again when
  * nothing is restored from it.
  */
-function Place({ service, restore }: { service: DestinationService; restore: boolean }) {
+function Place({
+	service,
+	restore,
+	easeIn,
+}: {
+	service: DestinationService;
+	restore: boolean;
+	easeIn: string | undefined;
+}) {
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 	const choose = useChooseBackup();
@@ -122,8 +134,10 @@ function Place({ service, restore }: { service: DestinationService; restore: boo
 		void navigate({ to: "/backups/$targetId", params: { targetId: added.id } });
 	};
 
+	let stage = "folder";
 	let step: ReactNode = <AddPlaceForm service={service} onAdded={(added) => void onAdded(added)} />;
 	if (restoringFrom !== null && source) {
+		stage = "restore";
 		step = (
 			<RestoreLibrary
 				target={source}
@@ -134,10 +148,13 @@ function Place({ service, restore }: { service: DestinationService; restore: boo
 			/>
 		);
 	}
+	const swap = useSwapMotion(stage, "folds-in");
 	return (
 		<Screen header={<Heading service={service} restore={restore} />}>
 			<PageErrors of={[problem]} />
-			{step}
+			<div key={stage} className={cn("contents", easeIn ?? swap)}>
+				{step}
+			</div>
 		</Screen>
 	);
 }
@@ -146,13 +163,16 @@ function Place({ service, restore }: { service: DestinationService; restore: boo
 export function AddBackupPage({
 	service,
 	restore = false,
+	easeIn,
 }: {
 	service?: DestinationService | undefined;
 	restore?: boolean | undefined;
+	/** What eases this step in for the one before it. */
+	easeIn: string | undefined;
 }) {
 	return service === undefined ? (
-		<Pick restore={restore} />
+		<Pick restore={restore} easeIn={easeIn} />
 	) : (
-		<Place service={service} restore={restore} />
+		<Place service={service} restore={restore} easeIn={easeIn} />
 	);
 }
