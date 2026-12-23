@@ -414,10 +414,7 @@ export function HiddenItems({
 						label={h.name}
 						items={[{ label: "Unhide", icon: <EyeOff />, onSelect: () => onUnhide(h.item) }]}
 					>
-						<div
-							className={cn(rowBase, "pr-2 text-xs")}
-							style={{ paddingLeft: CHILD_PAD + 14 }}
-						>
+						<div className={cn(rowBase, "pr-2 text-xs")} style={{ paddingLeft: CHILD_PAD + 14 }}>
 							<span className="truncate">{h.name}</span>
 						</div>
 					</RowMenu>
