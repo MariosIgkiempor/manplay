@@ -1,6 +1,7 @@
 import {
 	type ReactNode,
 	type RefObject,
+	useCallback,
 	useEffect,
 	useLayoutEffect,
 	useRef,
@@ -31,11 +32,15 @@ import {
 	type CardParts,
 	growOrShrink,
 	land,
+	moves,
 	type Running,
+	resize,
 	stopMotion,
 } from "#/lib/grow-motion.ts";
 import type { Pane } from "#/lib/key-routing.ts";
 import { handFocusBack, useKeyScope } from "#/lib/keys.ts";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { reducedMotion } from "#/lib/motion.ts";
 import { FLOATING_FRAME, WELL } from "#/lib/page-layout.ts";
 import { TOUR_KEEP_CLEAR } from "#/lib/tutorial-script.ts";
@@ -178,6 +183,28 @@ function place(source: Source, { card, body }: CardParts, width: number): CardPl
 	return placeInWindow(from, inner, width, size.height, reach);
 }
 
+/** A card as it is laid out, and the size of what it is laid out in. */
+interface LaidOut {
+	top: number;
+	height: number;
+	room: string;
+}
+
+/** Glides an open card from where it was to where it now is; at rest, only when its content changed. */
+function carryOn(parts: CardParts, running: Running, was: LaidOut, now: LaidOut): Running {
+	if (moves(running)) {
+		return aimAgain(parts, heroOf(parts), running);
+	}
+	// A window or a page of a new size it follows at once.
+	if (now.height === was.height || now.room !== was.room) {
+		return running;
+	}
+	const at = boxOf(parts.body);
+	return resize(parts, { ...at, top: at.top + was.top - now.top, height: was.height });
+}
+
+const sizeOf = (el: Element) => `${el.clientWidth} ${el.clientHeight}`;
+
 const samePlace = (a: CardPlace | null, b: CardPlace): boolean =>
 	a?.left === b.left && a.top === b.top && a.width === b.width;
 
@@ -242,6 +269,18 @@ export function GrowCard({
 	const card = useRef<HTMLElement>(null);
 	const shell = useRef<HTMLDivElement>(null);
 	const body = useRef<HTMLDivElement>(null);
+	const glideParts = useListMotion({ movesOnly: true });
+	const bodyRef = useCallback(
+		(el: HTMLDivElement | null) => {
+			body.current = el;
+			const stop = glideParts(el);
+			return () => {
+				stop?.();
+				body.current = null;
+			};
+		},
+		[glideParts],
+	);
 	const running = useRef<Running | null>(null);
 	const wasOpen = useRef(false);
 	const closed = useRef(onClosed);
@@ -258,6 +297,12 @@ export function GrowCard({
 		source.cell?.setAttribute(GROW_LIFTED_ATTRIBUTE, "");
 		let now = place(source, parts, width);
 		setPlaced(now);
+		const layOut = (): LaidOut => ({
+			top: now.top,
+			height: parts.body.offsetHeight,
+			room: sizeOf(source.layer ?? document.documentElement),
+		});
+		let laidOut = layOut();
 		const move = () => {
 			const next = place(source, parts, width);
 			if (!samePlace(now, next)) {
@@ -265,8 +310,10 @@ export function GrowCard({
 				// Drawn before the next paint, so it is never seen at its new size in its old place.
 				flushSync(() => setPlaced(next));
 			}
-			if (running.current) {
-				running.current = aimAgain(parts, heroOf(parts), running.current);
+			const was = laidOut;
+			laidOut = layOut();
+			if (running.current?.opening) {
+				running.current = carryOn(parts, running.current, was, laidOut);
 			}
 		};
 		let frame = 0;
@@ -342,10 +389,11 @@ export function GrowCard({
 					aria-hidden="true"
 					className={cn("absolute inset-0 origin-top-left will-change-transform", FLOATING_FRAME)}
 				/>
-				<div ref={body} className="relative flex max-h-(--card-room) flex-col p-1">
+				<div ref={bodyRef} className="relative flex max-h-(--card-room) flex-col p-1">
 					{bar}
-					<div className={cn(WELL, "flex min-h-0 flex-col overflow-hidden")}>
+					<div {...LIST_EDGE} className={cn(WELL, "flex min-h-0 flex-col overflow-hidden")}>
 						<div
+							{...LIST_EDGE}
 							className={cn(
 								"max-h-[min(44rem,calc(100dvh-15rem))] min-h-0 overflow-y-auto overscroll-contain",
 								className,

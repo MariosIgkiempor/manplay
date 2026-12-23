@@ -128,7 +128,7 @@ export function stopMotion(running: Running | null, hero: HTMLElement | null) {
 }
 
 /** True while any of `running` still moves. */
-const moves = (running: Running): boolean =>
+export const moves = (running: Running): boolean =>
 	animationsOf(running).some((a) => a.playState === "running");
 
 /** Where something laid out at `at` is drawn, moved by its animated `transform` or not. */
@@ -140,7 +140,12 @@ interface Midway {
 	frame: ScreenBox;
 	ghost: ScreenBox | null;
 	bodyOpacity: number;
+	/** How far below its place the content is. */
+	bodyDown: number;
 }
+
+const downNow = (body: HTMLElement): number =>
+	Number.parseFloat(getComputedStyle(body).translate.split(" ")[1] ?? "0") || 0;
 
 function readMidway(parts: CardParts, was: Running | null): Midway | null {
 	if (!(was && moves(was))) {
@@ -150,6 +155,7 @@ function readMidway(parts: CardParts, was: Running | null): Midway | null {
 		frame: boxOf(parts.shell),
 		ghost: was.flight ? boxOf(was.flight.ghost) : null,
 		bodyOpacity: Number(getComputedStyle(parts.body).opacity),
+		bodyDown: downNow(parts.body),
 	};
 }
 
@@ -183,8 +189,14 @@ function fadeFrame(shell: HTMLElement, opening: boolean, midway: Midway | null):
 }
 
 function fadeBody(body: HTMLElement, opening: boolean, midway: Midway | null): Animation {
+	// Shut while still on its way up, it fades where it is.
+	const translate = `0 ${midway?.bodyDown ?? 0}px`;
+	const stay = opening ? {} : { translate };
 	return body.animate(
-		[{ opacity: midway?.bodyOpacity ?? (opening ? 0 : 1) }, { opacity: opening ? 1 : 0 }],
+		[
+			{ opacity: midway?.bodyOpacity ?? (opening ? 0 : 1), ...stay },
+			{ opacity: opening ? 1 : 0, ...stay },
+		],
 		{
 			duration: opening ? CONTENT_IN_MS : CONTENT_OUT_MS,
 			delay: opening && !midway ? CONTENT_DELAY_MS : 0,
@@ -275,7 +287,7 @@ export function aimAgain(parts: CardParts, hero: HTMLElement | null, was: Runnin
 		return was;
 	}
 	const frameNow = drawnNow(shell, was.at);
-	const riseNow = Number.parseFloat(getComputedStyle(body).translate.split(" ")[1] ?? "0") || 0;
+	const riseNow = downNow(body);
 	const ghostNow = was.flight ? drawnNow(was.flight.ghost, was.flight.at) : null;
 	was.frame.cancel();
 	was.rise?.cancel();
@@ -298,6 +310,27 @@ export function aimAgain(parts: CardParts, hero: HTMLElement | null, was: Runnin
 			flight,
 		},
 		hero,
+	);
+}
+
+/**
+ * Springs a card at rest from the box it had (`from`) to its new one, its content with it when the
+ * card had to move to show whole. Changed again on the way, `aimAgain` carries on from there.
+ */
+export function resize(parts: CardParts, from: ScreenBox): Running {
+	const { shell, body } = parts;
+	const at = frameBox(shell);
+	return settle(
+		{
+			opening: true,
+			at,
+			frame: springInto(shell, at, from),
+			rise: raiseBody(body, from.top - at.top, 0),
+			flight: null,
+			fades: [],
+			done: () => undefined,
+		},
+		null,
 	);
 }
 

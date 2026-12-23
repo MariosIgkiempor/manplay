@@ -363,16 +363,23 @@ export class EdgeGlides {
 	}
 }
 
+/** True when all that `scroller` holds shows without scrolling, by where it is laid out. */
+function holdsAll(scroller: HTMLElement): boolean {
+	const last = scroller.lastElementChild;
+	if (!(last instanceof HTMLElement)) {
+		return true;
+	}
+	const start = last.offsetParent === scroller ? 0 : scroller.offsetTop + scroller.clientTop;
+	return last.offsetTop + last.offsetHeight - start <= scroller.clientHeight + MIN_CHANGE;
+}
+
 /**
  * True when `edge` cuts off rows sliding up from below its new bottom, and need not: it only clips,
- * or it scrolls and is not yet as tall as it may be, so there is nothing to scroll.
+ * or it scrolls with nothing to scroll.
  */
 function cutsContent(edge: HTMLElement): boolean {
-	const { overflowX, overflowY, maxHeight } = getComputedStyle(edge);
-	if (/auto|scroll/.test(overflowY)) {
-		return edge.offsetHeight + MIN_CHANGE < Number.parseFloat(maxHeight);
-	}
-	return /hidden|clip/.test(overflowX + overflowY);
+	const { overflowX, overflowY } = getComputedStyle(edge);
+	return /auto|scroll/.test(overflowY) ? holdsAll(edge) : /hidden|clip/.test(overflowX + overflowY);
 }
 
 /** Lets the rows of `edge` show past it for its glide, where its own `overflow` need not cut them. */
