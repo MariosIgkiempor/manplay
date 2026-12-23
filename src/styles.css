@@ -555,8 +555,9 @@ input[type="range"].slider {
 	);
 	--spring-morph-ms: 424ms;
 	--ease-leave: cubic-bezier(0.3, 0, 0.2, 1);
-	--leave-ms: 160ms;
+	--leave-ms: 200ms;
 	--ease-travel: cubic-bezier(0.32, 0.72, 0, 1);
+	--travel-ms: 240ms;
 	--ease-shake: cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }
 /* A webview too old for `linear()` curves (macOS 11 to 13) gets one overshoot, close enough. */
@@ -584,6 +585,7 @@ input[type="range"].slider {
 /* Travels without a bounce: a pane, a row changing place. */
 @utility motion-travel {
 	transition-timing-function: var(--ease-travel);
+	transition-duration: var(--travel-ms);
 }
 /* Gives a little under a press and springs back. */
 @utility press-squash {

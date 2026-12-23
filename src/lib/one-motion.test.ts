@@ -4,11 +4,13 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
 	BEAT_MS,
+	LEAVE_MOTION,
 	MORPH_SPRING,
 	POP_SPRING,
 	SPIN_MS,
 	springCurve,
 	springDuration,
+	TRAVEL_MOTION,
 } from "#/lib/motion.ts";
 
 /**
@@ -61,6 +63,15 @@ describe("one motion", () => {
 		const wanted = springCurve(spring).slice("linear(".length, -1);
 		expect(points(written)).toEqual(points(wanted));
 		expect(css).toContain(`--spring-${name}-ms: ${springDuration(spring)}ms;`);
+	});
+
+	it.each([
+		["leave", LEAVE_MOTION],
+		["travel", TRAVEL_MOTION],
+	])("the stylesheet's %s motion is the one scripted animations use", (name, motion) => {
+		const css = readFileSync(join(SOURCE_ROOT, "styles.css"), "utf8");
+		expect(css).toContain(`--ease-${name}: ${motion.easing};`);
+		expect(css).toContain(`--${name}-ms: ${motion.duration}ms;`);
 	});
 
 	it("the stylesheet's records turn and its loaders beat as scripts count them", () => {

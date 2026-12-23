@@ -488,7 +488,7 @@ function SuggestionList({
 			ref={moveSuggestions}
 			id={id}
 			role="listbox"
-			className="card-surface absolute top-full right-0 z-30 mt-1 max-h-80 w-80 min-w-full origin-top animate-in overflow-y-auto p-1 fade-in-0 zoom-in-[0.98] duration-150 motion-reduce:animate-none text-sm"
+			className="card-surface absolute top-full right-0 z-30 mt-1 max-h-80 w-80 min-w-full origin-top motion-pop animate-in overflow-y-auto p-1 fade-in-0 zoom-in-[0.92] motion-reduce:animate-none text-sm"
 		>
 			{groups.map((g) => (
 				<div key={g.title} {...LIST_GROUP}>
