@@ -863,6 +863,7 @@ html[data-dragging] [data-drop-verdict="refuse"] * {
 	}
 }
 .fold-in,
+.folds-in > *,
 details[open] > :not(summary) {
 	animation: fold-in var(--spring-pop-ms) var(--spring-pop) backwards;
 }
@@ -879,6 +880,7 @@ details[open] > :not(summary) {
 }
 @media (prefers-reduced-motion: reduce) {
 	.fold-in,
+	.folds-in > *,
 	.fold-clip,
 	details[open] > :not(summary) {
 		animation: none;

@@ -21,6 +21,8 @@ import { PAGE_ART } from "#/lib/page-layout.ts";
 import type { PlaceKey, PlaceSection } from "#/lib/places.ts";
 import { useDevice } from "#/lib/queries.ts";
 import type { TourTarget } from "#/lib/tutorial-script.ts";
+import { useSwapMotion } from "#/lib/use-swap-motion.ts";
+import { cn } from "#/lib/utils.ts";
 import type { RecordLabel } from "#/lib/vinyl.ts";
 
 /** Where a page whose thing is gone leads back to: the list it was in. */
@@ -177,6 +179,7 @@ export function PlacePage<T extends string>({
 			items={tabs.map(({ name, ...item }) => ({ value: name, ...item }))}
 		/>
 	);
+	const swap = useSwapMotion(tab, "folds-in");
 	return (
 		<TabRowContext.Provider value={row}>
 			<Screen header={header} className={className}>
@@ -191,7 +194,11 @@ export function PlacePage<T extends string>({
 					return (
 						spec.name === tab && (
 							// Without a box of its own while on, so a tab that fills the well still does.
-							<div key={key} className={enabled ? "contents" : "opacity-50"} inert={!enabled}>
+							<div
+								key={key}
+								className={cn(enabled ? "contents" : "opacity-50", swap)}
+								inert={!enabled}
+							>
 								{part}
 							</div>
 						)
