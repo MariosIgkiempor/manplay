@@ -5,7 +5,6 @@ import {
 	Folder,
 	TextCursorInput,
 	Undo2,
-	X,
 } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
 import { CoverPicker } from "#/components/cover-picker.tsx";
@@ -16,7 +15,6 @@ import { PropertyRow } from "#/components/property-row.tsx";
 import { SaveState } from "#/components/save-state.tsx";
 import { type ComboOption, TagCombobox } from "#/components/tag-combobox.tsx";
 import { SuggestionPill, TagLookupStrip } from "#/components/tag-lookup-strip.tsx";
-import { Button } from "#/components/ui/button.tsx";
 import { inputClassName } from "#/components/ui/input.tsx";
 import { Select, type SelectOption } from "#/components/ui/select.tsx";
 import { SuggestInput } from "#/components/ui/suggest-input.tsx";
@@ -255,18 +253,7 @@ function Header({
 						</>
 					)
 				}
-				badge={
-					onClose && (
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							aria-label="Close metadata editor"
-							onClick={onClose}
-						>
-							<X />
-						</Button>
-					)
-				}
+				close={onClose && { label: "Close metadata editor", onClose }}
 				title={
 					<h1 className="truncate font-semibold text-lg tracking-tight" data-hint={target.name}>
 						{target.name}

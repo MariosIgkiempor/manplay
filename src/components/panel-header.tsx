@@ -1,4 +1,4 @@
-import { ArrowLeft, Ellipsis, Play, X } from "lucide-react";
+import { ArrowLeft, Ellipsis, X } from "lucide-react";
 import { type ReactNode, useContext } from "react";
 import { createPortal } from "react-dom";
 import { PageHeader, PHONE_SEGMENTS } from "#/components/page-header.tsx";
@@ -7,7 +7,6 @@ import { PlaySongs } from "#/components/phone/play-songs.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { PanelBarActions, PanelBarTitle, useHasPanelBar } from "#/context/panel-bar.tsx";
 import { usePhoneNav } from "#/context/phone-nav.ts";
-import { usePlayer } from "#/context/player-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
 import type { Track } from "#/lib/api.ts";
 import { GROW_HERO_ATTRIBUTE } from "#/lib/grow-card.ts";
@@ -29,10 +28,8 @@ interface Props {
 	meta?: ReactNode;
 	art?: ReactNode;
 	tracks: readonly Track[];
-	/** Buttons beside Play. */
-	actions?: ReactNode;
-	/** A status in the top right corner, e.g. whether it is synced. */
-	badge?: ReactNode;
+	/** A mark after the figures, e.g. whether it is synced. */
+	mark?: ReactNode;
 	/** Figures with an icon each (length, tempo, key), after the other figures. */
 	facts?: readonly Fact[];
 	/** Tabs on the header's bottom edge. */
@@ -92,13 +89,11 @@ function CardPanelHeader({
 	meta,
 	art,
 	tracks,
-	actions,
-	badge,
+	mark,
 	facts,
 	tabs,
 	plain = false,
 }: Props) {
-	const player = usePlayer();
 	// In the side panel its top bar says what is shown ("Song", "Album") and the name stays beside
 	// the art; elsewhere the kind sits above the name as usual.
 	const inBar = useHasPanelBar() && !plain && kind !== undefined;
@@ -125,31 +120,19 @@ function CardPanelHeader({
 					)
 				}
 				kind={inBar ? undefined : kind}
-				badge={badge}
 				title={title}
 				subtitle={subtitle}
 				meta={
-					(meta !== undefined || (facts && facts.length > 0)) && (
+					(meta !== undefined || (facts && facts.length > 0) || mark) && (
 						<>
 							{meta}
 							{facts && facts.length > 0 && <Facts facts={facts} />}
+							{mark}
 						</>
 					)
 				}
 				tabs={tabs}
-				actions={
-					<>
-						<Button
-							size="icon"
-							aria-label="Play"
-							disabled={tracks.length === 0}
-							onClick={() => player.play(tracks, 0)}
-						>
-							<Play />
-						</Button>
-						{actions}
-					</>
-				}
+				action={{ play: tracks }}
 			/>
 		</>
 	);
@@ -160,17 +143,7 @@ function CardPanelHeader({
  * it is beside it, Play at the end of that row, and the tabs as a segmented control. Its `⋯` in the
  * nav bar is what holding it in a list gives.
  */
-function PhonePanelHeader({
-	title,
-	subtitle,
-	meta,
-	art,
-	tracks,
-	actions,
-	badge,
-	facts = [],
-	tabs,
-}: Props) {
+function PhonePanelHeader({ title, subtitle, meta, art, tracks, mark, facts = [], tabs }: Props) {
 	const order = useContext(TrackOrderContext);
 	const label = tracks.length === 1 ? title : `${title} · ${songs(tracks.length)}`;
 	return (
@@ -210,9 +183,8 @@ function PhonePanelHeader({
 					)}
 					<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums">
 						<Facts facts={facts} />
-						{badge}
+						{mark}
 					</div>
-					{actions}
 				</div>
 				<div className="self-end empty:hidden">
 					<PlaySongs tracks={tracks} />

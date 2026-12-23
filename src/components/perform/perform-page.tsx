@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Cable, Headphones } from "lucide-react";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Cable, Headphones, Lock, SlidersHorizontal } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ListBar } from "#/components/list-bar.tsx";
 import { ErrorState, Page } from "#/components/page.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
 import { type Landed, PerformBrowser } from "#/components/perform/browser.tsx";
@@ -10,8 +11,7 @@ import { OutputPicker } from "#/components/perform/output-picker.tsx";
 import { ShortcutsShown } from "#/components/perform/shortcut-cap.tsx";
 import { ViewSettings } from "#/components/perform/view-settings.tsx";
 import { Screen } from "#/components/screen.tsx";
-import { SubtagsChoice } from "#/components/subtags-toggle.tsx";
-import { Switch } from "#/components/ui/switch.tsx";
+import { SubtagsSwitch } from "#/components/subtags-toggle.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import { type Action, useActionState } from "#/lib/action-state.ts";
 import {
@@ -298,26 +298,25 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 						)
 					}
 					title={shown && shown.kind !== "library" ? shown.name : "Perform"}
-					meta={<HardwareStatus failure={failure} />}
-					badge={
-						<span className="flex items-center gap-3">
-							{shown?.kind === "smartTag" && (
-								<SubtagsChoice
-									reach={shown.reach}
-									onChange={(reach) =>
-										void navigate({
-											to: "/perform",
-											search: performSearch(shown.playlists[reach].key),
-											replace: true,
-											resetScroll: false,
-										})
-									}
-								/>
-							)}
-							<ViewSettings view={view} onChange={setView} />
-							<LoadLock on={lock} onChange={setLock} />
-						</span>
+					meta={
+						<>
+							<HardwareStatus failure={failure} />
+							{!lock && <span>Load lock off</span>}
+						</>
 					}
+					action={{
+						label: "View",
+						icon: <SlidersHorizontal />,
+						opens: (button) => <ViewSettings button={button} view={view} onChange={setView} />,
+					}}
+					menu={[
+						{
+							label: "Load lock",
+							icon: <Lock />,
+							checked: lock,
+							onSelect: () => setLock(!lock),
+						},
+					]}
 				/>
 			}
 			className="flex flex-col sm:overflow-hidden"
@@ -373,6 +372,22 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 					</div>
 				</ShortcutsShown>
 			</div>
+			{shown?.kind === "smartTag" && (
+				<ListBar>
+					<ListBar.Space />
+					<SubtagsSwitch
+						reach={shown.reach}
+						onChange={(reach) =>
+							void navigate({
+								to: "/perform",
+								search: performSearch(shown.playlists[reach].key),
+								replace: true,
+								resetScroll: false,
+							})
+						}
+					/>
+				</ListBar>
+			)}
 			<PerformBrowser
 				songs={songs}
 				cursor={cursor}
@@ -396,19 +411,6 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 				className="min-h-32 flex-1"
 			/>
 		</Screen>
-	);
-}
-
-/** Load lock, labelled as the app's other header switches are. */
-function LoadLock({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
-	const id = useId();
-	return (
-		<span className="flex items-center gap-2 text-muted-foreground text-xs">
-			<label htmlFor={id} className="cursor-pointer">
-				Load lock
-			</label>
-			<Switch id={id} checked={on} onChange={onChange} label="Load lock" />
-		</span>
 	);
 }
 

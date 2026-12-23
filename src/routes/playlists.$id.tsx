@@ -4,14 +4,14 @@ import { ListMusic, ListPlus, ListX } from "lucide-react";
 import { useMemo } from "react";
 import { flushSync } from "react-dom";
 import {
-	HeaderSongSort,
 	LibrarySongs,
+	SongsBar,
 	useChooseSongsEntry,
-	useSongSort,
+	useListedSongs,
 } from "#/components/library-songs.tsx";
 import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
-import { CollectionHeader } from "#/components/page-header.tsx";
+import { CollectionHeader, FiguresPending } from "#/components/page-header.tsx";
 import { Screen } from "#/components/screen.tsx";
 import { usePageSharing } from "#/components/sharing-control.tsx";
 import { SongList } from "#/components/song-list.tsx";
@@ -107,6 +107,12 @@ function PlaylistPage() {
 	};
 	const list = tracks.data ?? [];
 	const sharing = usePageSharing(playlist ? shareablePlaylist(playlist) : null);
+	const listed = useListedSongs({
+		of: `playlist:${playlistId}`,
+		songs: tracks.data,
+		expected: playlist?.trackCount,
+		listOrder: "Playlist order",
+	});
 	const chooseSongs = useChooseSongsEntry(list.length);
 	const { setView } = useLibraryView();
 	const pickSongs = () => {
@@ -115,8 +121,7 @@ function PlaylistPage() {
 			void navigate({ to: "/" }).then(() => startChoosing("library", { into: playlist.id }));
 		}
 	};
-	const seconds = list.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
-	const sort = useSongSort(list, "Playlist order");
+	const seconds = listed.shown.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
 	// Each song keeps its number from the playlist's order, however the list is sorted.
 	const places = useMemo(() => new Map(list.map((t, i) => [t.id, i])), [list]);
 
@@ -125,20 +130,21 @@ function PlaylistPage() {
 			header={
 				<CollectionHeader
 					what="playlist"
-					sort={<HeaderSongSort songs={tracks.data} sort={sort} />}
 					title={title}
 					meta={
-						tracks.data && (
+						tracks.data ? (
 							<>
 								<span>
-									{list.length} {list.length === 1 ? "song" : "songs"}
+									{listed.shown.length} {listed.shown.length === 1 ? "song" : "songs"}
 								</span>
 								{seconds >= 1 && <span>{duration(seconds)}</span>}
 								{sharing.mark}
 							</>
+						) : (
+							<FiguresPending />
 						)
 					}
-					tracks={sort.sorted}
+					tracks={listed.shown}
 					onRename={(name) => playlist && menu.rename(playlist, name)}
 					menu={playlist && menu.pageEntries(playlist)}
 					choose={chooseSongs}
@@ -150,11 +156,11 @@ function PlaylistPage() {
 						]
 					}
 					exportName={exportNameOf("playlist", playlist, title, exportName.mutate)}
-					badge={sharing.control}
 				/>
 			}
 		>
 			<div>
+				<SongsBar list={listed} />
 				{!phone && menu.error != null && (
 					<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(menu.error)}</ErrorLine>
 				)}
@@ -170,15 +176,17 @@ function PlaylistPage() {
 				<Loaded queries={[tracks]} what="this playlist" placeholder={<SongsPlaceholder />}>
 					{() => (
 						<LibrarySongs
-							songs={sort.sorted}
+							songs={listed.shown}
 							empty={
-								<EmptyState
-									icon={<ListMusic />}
-									title="This playlist is empty"
-									action={phone && <Button onClick={pickSongs}>Add songs</Button>}
-								>
-									{!phone && "Right-click songs in the library to add them."}
-								</EmptyState>
+								listed.noMatch || (
+									<EmptyState
+										icon={<ListMusic />}
+										title="This playlist is empty"
+										action={phone && <Button onClick={pickSongs}>Add songs</Button>}
+									>
+										{!phone && "Right-click songs in the library to add them."}
+									</EmptyState>
+								)
 							}
 						>
 							<SongList.Remove
@@ -186,7 +194,7 @@ function PlaylistPage() {
 								icon={<ListX />}
 								onRemove={(some) => remove.mutate(some.map((t) => t.id))}
 							/>
-							{sort.sort.key === "list" && <SongList.Reorder onMove={moveSongs} />}
+							{listed.inListOrder && <SongList.Reorder onMove={moveSongs} />}
 							<SongList.Rows>
 								<SongList.Number of={(t) => places.get(t.id)} />
 								<SongList.Cover />

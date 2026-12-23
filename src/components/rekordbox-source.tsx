@@ -1,12 +1,12 @@
 import { Copy, FolderOpen } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { HeaderMenu } from "#/components/header-menu.tsx";
+import type { HeaderMenuEntry } from "#/components/header-menu.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { PageErrors } from "#/components/mutation-errors.tsx";
 import { PlacePage } from "#/components/place-page.tsx";
 import { Readout, ReadoutFigure } from "#/components/readout.tsx";
-import { RekordboxExportButton } from "#/components/rekordbox-view.tsx";
+import { useRekordboxExportAction } from "#/components/rekordbox-view.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { UiPath } from "#/components/ui/facts.tsx";
@@ -147,12 +147,12 @@ function useFirstTab(status: RekordboxStatus | undefined): "history" | "settings
 	return settled ?? "history";
 }
 
-/** The header's buttons once a file is chosen: export to it, and copy where it is. */
-function FileActions({ path }: { path: string }) {
+/** Copies where the file is; says so on its row until it is opened again a moment later. */
+function useCopyPathEntry(path: string | null): HeaderMenuEntry {
 	const [copied, setCopied] = useState(false);
-	const copy = async () => {
+	const copy = async (text: string) => {
 		try {
-			await navigator.clipboard.writeText(path);
+			await navigator.clipboard.writeText(text);
 			setCopied(true);
 			setTimeout(() => setCopied(false), 1500);
 		} catch {
@@ -160,15 +160,11 @@ function FileActions({ path }: { path: string }) {
 		}
 	};
 	return (
-		<>
-			<RekordboxExportButton size="sm" label="Export…" />
-			<HeaderMenu
-				size="sm"
-				entries={[
-					{ label: copied ? "Copied" : "Copy path", icon: <Copy />, onSelect: () => void copy() },
-				]}
-			/>
-		</>
+		path !== null && {
+			label: copied ? "Copied" : "Copy path",
+			icon: <Copy />,
+			onSelect: () => void copy(path),
+		}
 	);
 }
 
@@ -181,6 +177,8 @@ export function RekordboxPage() {
 	const data = status.data;
 	const path = data?.path ?? null;
 	const [tab, setTab] = usePlaceTab(["history", "settings"], useFirstTab(data));
+	const exportAction = useRekordboxExportAction();
+	const copyPath = useCopyPathEntry(path);
 
 	const chooseButton = (
 		<Button
@@ -200,7 +198,8 @@ export function RekordboxPage() {
 				record="gear"
 				title={path === null ? "rekordbox" : fileName(path)}
 				titleHint={path ?? undefined}
-				actions={path !== null && <FileActions path={path} />}
+				action={path === null ? undefined : exportAction}
+				menu={[copyPath]}
 			/>
 			<PageErrors of={[data?.error, choose, stop]} />
 			<PlacePage.History>

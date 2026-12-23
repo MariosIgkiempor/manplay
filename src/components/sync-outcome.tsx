@@ -64,7 +64,7 @@ const SECTION_NAME: Record<OutcomeSection, string> = {
 const FLAT = "border-hairline border-b last:border-b-0";
 /** The heading of a part, kept in view at the top of the well while its lines scroll under it. */
 const BAND =
-	"sticky top-0 z-10 flex min-h-10 items-center gap-2.5 px-[var(--diff-inset)] py-2 text-sm [&>svg]:size-4";
+	"sticky top-(--list-bar-room) z-10 flex min-h-10 items-center gap-2.5 px-[var(--diff-inset)] py-2 text-sm [&>svg]:size-4";
 
 /** Where on the page a place, or one section of it, starts. */
 const anchorOf = (place: Place, targetId: number | null, section?: OutcomeSection) =>
@@ -569,7 +569,10 @@ export function OutcomeLayout({ aside, children }: { aside: ReactNode; children:
 	return (
 		<div className="grid grid-cols-1 @4xl:grid-cols-[20rem_minmax(0,1fr)]">
 			<aside className="border-hairline border-b px-[var(--diff-inset)] py-4 @4xl:border-r @4xl:border-b-0">
-				<div ref={moveSummary} className="space-y-4 @4xl:sticky @4xl:top-4">
+				<div
+					ref={moveSummary}
+					className="space-y-4 @4xl:sticky @4xl:top-[calc(var(--list-bar-room)+1rem)]"
+				>
 					{aside}
 				</div>
 			</aside>

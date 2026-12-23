@@ -1,14 +1,9 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, History, Settings2 } from "lucide-react";
-import {
-	createContext,
-	isValidElement,
-	type ReactElement,
-	type ReactNode,
-	useContext,
-} from "react";
+import { createContext, isValidElement, type ReactNode, useContext } from "react";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
+import type { HeaderAction, HeaderMenuRows } from "#/components/header-tools.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
@@ -211,16 +206,15 @@ export function PlacePage<T extends string>({
 /**
  * Top of a place's page: its mark and an `Import ▾` crumb that jumps between its siblings (on a
  * device with a library folder), its title and figures, its buttons, and the page's tabs on the
- * bottom edge. `beside` sits at the end of the tab row, such as the open tab's search.
+ * bottom edge.
  */
 function PlaceHeader({
 	place,
 	title,
 	titleHint,
 	meta,
-	actions,
-	toggle,
-	beside,
+	action,
+	menu,
 	record,
 }: {
 	/** Which place it is, for its mark and the crumb; the Remote Library has neither. */
@@ -230,10 +224,10 @@ function PlaceHeader({
 	titleHint?: string | undefined;
 	/** Figures in one row (space, songs synced, file system). */
 	meta?: ReactNode;
-	actions?: ReactNode;
-	/** An on/off switch at the top right, for sources that can be paused. */
-	toggle?: ReactNode;
-	beside?: ReactElement | false;
+	/** What someone comes to the page to do. */
+	action?: HeaderAction | undefined;
+	/** Everything else it can do, in the header's `⋯`. */
+	menu?: HeaderMenuRows | undefined;
 	/** The label of the record in the corner: what the place is and how it stands. */
 	record: RecordLabel;
 }) {
@@ -248,21 +242,12 @@ function PlaceHeader({
 					<PlaceCrumb section={place.section} current={place.key} />
 				) : undefined
 			}
-			badge={toggle}
 			title={title}
 			titleHint={titleHint}
 			meta={meta}
-			actions={actions}
-			tabs={
-				beside ? (
-					<div className="flex min-w-0 items-end gap-4 overflow-hidden">
-						{row}
-						{beside}
-					</div>
-				) : (
-					row
-				)
-			}
+			action={action}
+			menu={menu}
+			tabs={row}
 			record={record}
 		/>
 	);

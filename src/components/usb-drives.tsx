@@ -13,7 +13,7 @@ import {
 import { type ReactNode, useId, useState } from "react";
 import { BrandGlyph } from "#/components/brand-icon.tsx";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
-import { HeaderMenu } from "#/components/header-menu.tsx";
+import { ListBar } from "#/components/list-bar.tsx";
 import { ListPlaceholder, Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { PageErrors } from "#/components/mutation-errors.tsx";
 import { EmptyState, ErrorLine, Page } from "#/components/page.tsx";
@@ -21,7 +21,6 @@ import { PlaceGone, PlacePage } from "#/components/place-page.tsx";
 import { PlaceFill, PlaceRow } from "#/components/place-row.tsx";
 import { type BarPart, Readout, ReadoutFigure, SplitBar } from "#/components/readout.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
-import { SearchField } from "#/components/search-field.tsx";
 import { StatusIcon } from "#/components/status-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
@@ -35,7 +34,7 @@ import {
 	PhoneDriveSongs,
 	UsbBrowser,
 } from "#/components/usb-browser.tsx";
-import { ExportSearch, ExportSongsPage, UsbExportBody } from "#/components/usb-export.tsx";
+import { ExportSongsPage, UsbExportBody } from "#/components/usb-export.tsx";
 import {
 	forgetUsbDrive,
 	pickUsbDrive,
@@ -272,8 +271,6 @@ function DriveRow({ drive }: { drive: UsbDrive }) {
 	);
 }
 
-const TAB_ROW_SEARCH = "mb-1.5 ml-auto w-full min-w-0 max-w-xs shrink";
-
 /** The libraries the drive holds and the one looked at. */
 function useDriveLibrary(drive: UsbDrive) {
 	const formats = useQuery({
@@ -291,7 +288,6 @@ function useDriveLibrary(drive: UsbDrive) {
 function DriveDetail({ drive }: { drive: UsbDrive }) {
 	const { formats, present, format, setPicked, library } = useDriveLibrary(drive);
 	const [tab, setTab] = usePlaceTab(USB_TABS);
-	const [query, setQuery] = useState("");
 	const { picked, reveal, eject } = useDriveActions(drive);
 	const phone = usePhoneLayout();
 	const browsing = !phone && tab === "contents" && !library.isError && drive.hasLibrary;
@@ -315,42 +311,25 @@ function DriveDetail({ drive }: { drive: UsbDrive }) {
 						{!drive.writable && <StatusIcon icon={<Lock />} tone="warning" label="Read-only" />}
 					</>
 				}
-				actions={
-					<HeaderMenu
-						size="sm"
-						entries={[
-							!picked && {
-								label: `Show in ${FILE_MANAGER}`,
-								icon: <FolderOpen />,
-								onSelect: () => reveal.mutate(),
-							},
-							{
-								label: ejectLabel(picked, eject.isPending),
-								icon: <Eject />,
-								onSelect: () => eject.mutate(),
-								disabled: eject.isPending,
-							},
-						]}
-					/>
-				}
-				beside={
-					(browsing && (
-						<SearchField
-							className={TAB_ROW_SEARCH}
-							value={query}
-							onChange={setQuery}
-							placeholder="Search the drive's songs"
-						/>
-					)) ||
-					(exporting && <ExportSearch drive={drive} className={TAB_ROW_SEARCH} />)
-				}
+				action={{
+					label: ejectLabel(picked, eject.isPending),
+					icon: <Eject />,
+					disabled: eject.isPending,
+					onSelect: () => eject.mutate(),
+				}}
+				menu={[
+					!picked && {
+						label: `Show in ${FILE_MANAGER}`,
+						icon: <FolderOpen />,
+						onSelect: () => reveal.mutate(),
+					},
+				]}
 			/>
 			<PageErrors of={[reveal, eject]} />
 			<PlacePage.Tab name="contents" label="Contents" icon={<LibraryBig />}>
 				<DriveContents
 					drive={drive}
 					library={library}
-					query={query}
 					filter={
 						formats.data &&
 						present.length > 0 && (
@@ -380,14 +359,12 @@ function DriveDetail({ drive }: { drive: UsbDrive }) {
 function DriveContents({
 	drive,
 	library,
-	query,
 	filter,
 	format,
 	editable,
 }: {
 	drive: UsbDrive;
 	library: ReturnType<typeof useUsbLibrary>;
-	query: string;
 	filter: ReactNode;
 	format: UsbLibraryFormat | undefined;
 	editable: boolean;
@@ -409,7 +386,7 @@ function DriveContents({
 			>
 				{(shown) => (
 					<>
-						{filter && <div className={cn(PAGE_SIDES, "pt-4")}>{filter}</div>}
+						{filter && <ListBar>{filter}</ListBar>}
 						<PhoneDrivePlaylists
 							mount={drive.mount}
 							library={shown}
@@ -424,13 +401,7 @@ function DriveContents({
 		body = (
 			<Loaded queries={[library]} what="the drive's library">
 				{(shown) => (
-					<UsbBrowser
-						mount={drive.mount}
-						library={shown}
-						editable={editable}
-						query={query}
-						filter={filter}
-					/>
+					<UsbBrowser mount={drive.mount} library={shown} editable={editable} filter={filter} />
 				)}
 			</Loaded>
 		);
@@ -704,7 +675,7 @@ function FormatFilter({
 	const advice = formatsAdvice(formats);
 	return (
 		// One line that scrolls sideways when the chips do not fit, so the bar keeps its height.
-		<div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pointer-coarse:-my-1 pointer-coarse:py-1">
+		<div className="no-scrollbar flex min-w-0 items-center gap-1.5 overflow-x-auto pointer-coarse:-my-1 pointer-coarse:py-1">
 			<span className="mr-1 shrink-0 text-muted-foreground text-xs">Library</span>
 			{FORMATS.filter((f) => present.includes(f.key)).map((format) => {
 				const status = formatStatus(formats, false, format);

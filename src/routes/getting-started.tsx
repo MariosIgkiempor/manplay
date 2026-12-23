@@ -2,12 +2,11 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Check, EyeOff, Play, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NotOnThisDevice } from "#/components/computer-only.tsx";
-import { HeaderMenu } from "#/components/header-menu.tsx";
+import type { HeaderMenuRows } from "#/components/header-tools.tsx";
 import { Page } from "#/components/page.tsx";
 import { RestoreOffer } from "#/components/restore.tsx";
 import { Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { landTick } from "#/lib/celebrate-motion.ts";
 import { askConfirm } from "#/lib/confirm.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
@@ -25,7 +24,6 @@ import {
 import { enterTutorialSandbox } from "#/lib/tutorial-sandbox.ts";
 import { crossingReady, whenUncovered } from "#/lib/tutorial-transition.ts";
 import { chapterIsBuilt, type Tutorial } from "#/lib/tutorials.ts";
-import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useTutorial } from "#/lib/use-tutorial.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -83,22 +81,20 @@ function GettingStartedPage({ tutorial }: { tutorial: Tutorial }) {
 		({ id }) => chapterIsBuilt(id, steps) && !progress.done.includes(id),
 	);
 	const doneCount = countDone(progress, chapters);
+	const menu = useIndexMenu({ chapterCount: chapters.length, anyDone: doneCount > 0 });
 	return (
 		<Page
 			title="Getting started"
 			meta={<span>{`${doneCount} of ${chapters.length} chapters done`}</span>}
-			actions={
-				<>
-					<IndexActions chapterCount={chapters.length} anyDone={doneCount > 0} />
-					{resume !== undefined && (
-						<Button onClick={() => enterTutorialSandbox(resume.id)}>
-							<Play />
-							{doneCount === 0 ? "Start" : "Continue"}
-							{doneCount > 0 && <span className="-ml-1 max-sm:hidden">: {resume.title}</span>}
-						</Button>
-					)}
-				</>
+			action={
+				resume && {
+					label: doneCount === 0 ? "Start" : `Continue: ${resume.title}`,
+					short: doneCount === 0 ? "Start" : "Continue",
+					icon: <Play />,
+					onSelect: () => enterTutorialSandbox(resume.id),
+				}
 			}
+			menu={menu}
 		>
 			{device === "computer" && (
 				<RestoreOffer
@@ -122,53 +118,41 @@ function GettingStartedPage({ tutorial }: { tutorial: Tutorial }) {
 	);
 }
 
-/** Forgetting what is done, and hiding the tutorial: in a phone's bar, behind its `⋯`. */
-function IndexActions({ chapterCount, anyDone }: { chapterCount: number; anyDone: boolean }) {
+/** Forgetting what is done, and hiding the tutorial. */
+function useIndexMenu({
+	chapterCount,
+	anyDone,
+}: {
+	chapterCount: number;
+	anyDone: boolean;
+}): HeaderMenuRows {
 	const navigate = useNavigate();
-	const phone = usePhoneLayout();
-	const consequence = `All ${chapterCount} chapters start unfinished again.`;
-	const hide = () => {
-		setTutorialDismissed(true);
-		void navigate({ to: "/", state: { phoneOwnTab: true } });
-	};
-	if (phone) {
-		const reset = async () => {
-			const question = { title: "Reset progress?", lines: [consequence], confirmLabel: "Reset" };
-			if (await askConfirm(question)) {
-				resetTutorialProgress();
-			}
+	const reset = async () => {
+		const question = {
+			title: "Reset progress?",
+			lines: [`All ${chapterCount} chapters start unfinished again.`],
+			confirmLabel: "Reset",
 		};
-		return (
-			<HeaderMenu
-				entries={[
-					anyDone && {
-						label: "Reset progress",
-						icon: <RotateCcw />,
-						onSelect: () => void reset(),
-					},
-					{ label: "Hide Getting started", icon: <EyeOff />, onSelect: hide, alone: "Hide" },
-				]}
-			/>
-		);
-	}
-	return (
-		<>
-			{anyDone && (
-				<ConfirmButton
-					variant="ghost"
-					confirmLabel="Reset progress"
-					consequence={consequence}
-					onConfirm={resetTutorialProgress}
-				>
-					<RotateCcw />
-					Reset progress
-				</ConfirmButton>
-			)}
-			<Button variant="ghost" onClick={hide}>
-				Hide
-			</Button>
-		</>
-	);
+		if (await askConfirm(question)) {
+			resetTutorialProgress();
+		}
+	};
+	return [
+		anyDone && {
+			label: "Reset progress",
+			icon: <RotateCcw />,
+			onSelect: () => void reset(),
+		},
+		{
+			label: "Hide Getting started",
+			icon: <EyeOff />,
+			alone: "Hide",
+			onSelect: () => {
+				setTutorialDismissed(true);
+				void navigate({ to: "/", state: { phoneOwnTab: true } });
+			},
+		},
+	];
 }
 
 function ChapterRow({

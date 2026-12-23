@@ -3,9 +3,9 @@ import { useMemo } from "react";
 import { AlbumGrid } from "#/components/album-grid.tsx";
 import { ArtistGrid } from "#/components/artist-grid.tsx";
 import { LibrarySongs } from "#/components/library-songs.tsx";
+import { ListBar } from "#/components/list-bar.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { SongList } from "#/components/song-list.tsx";
-import { SortMenu } from "#/components/sort-menu.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import type { View } from "#/components/view-toggle.tsx";
@@ -18,46 +18,17 @@ import { ALBUM_SORTS, ARTIST_SORTS, SONG_SORTS, sortArtists, sortSongs } from "#
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 
-/** The sort menu for whichever view the library shows. */
-export function LibrarySortMenu({
-	view,
-	sorts,
-	segment = false,
-}: {
-	view: View;
-	sorts: LibrarySorts;
-	/** Shown at the search bar's right end, as full-height as the field and rounded like it. */
-	segment?: boolean;
-}) {
-	const className = segment ? "h-full rounded-md px-2.5 text-sm" : undefined;
+/** The sort of whichever view the library shows, at the end of its bar. */
+export function LibrarySort({ view, sorts }: { view: View; sorts: LibrarySorts }) {
 	if (view === "albums") {
-		return (
-			<SortMenu
-				options={ALBUM_SORTS}
-				value={sorts.albums}
-				onChange={sorts.setAlbums}
-				className={className}
-			/>
-		);
+		return <ListBar.Sort options={ALBUM_SORTS} value={sorts.albums} onChange={sorts.setAlbums} />;
 	}
 	if (view === "artists") {
 		return (
-			<SortMenu
-				options={ARTIST_SORTS}
-				value={sorts.artists}
-				onChange={sorts.setArtists}
-				className={className}
-			/>
+			<ListBar.Sort options={ARTIST_SORTS} value={sorts.artists} onChange={sorts.setArtists} />
 		);
 	}
-	return (
-		<SortMenu
-			options={SONG_SORTS}
-			value={sorts.songs}
-			onChange={sorts.setSongs}
-			className={className}
-		/>
-	);
+	return <ListBar.Sort options={SONG_SORTS} value={sorts.songs} onChange={sorts.setSongs} />;
 }
 
 export function LibraryList({

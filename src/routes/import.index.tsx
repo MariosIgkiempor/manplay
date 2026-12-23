@@ -42,23 +42,10 @@ function ImportPage() {
 	const navigate = useNavigate();
 	// A folder added or removed slides the others into their new places.
 	const moveFolders = useListMotion();
-	// The page's one way forward while it is empty; a quieter button once folders are listed.
-	const addButton = (variant: "default" | "outline") => (
-		<Button
-			size="sm"
-			variant={variant}
-			disabled={add.isPending}
-			{...tourTarget("import-add-folder")}
-			onClick={() =>
-				add.mutate(undefined, {
-					onSuccess: (f) =>
-						f && void navigate({ to: "/import/$folderId", params: { folderId: f.id } }),
-				})
-			}
-		>
-			<FolderPlus /> Add folder
-		</Button>
-	);
+	const addFolder = () =>
+		add.mutate(undefined, {
+			onSuccess: (f) => f && void navigate({ to: "/import/$folderId", params: { folderId: f.id } }),
+		});
 	return (
 		<PlacePage label="Page view" tab={tab} onTab={setTab}>
 			<PlacePage.Header
@@ -76,7 +63,17 @@ function ImportPage() {
 						/>
 					)
 				}
-				actions={tab === "list" && Boolean(read.data?.length) && addButton("outline")}
+				action={
+					read.data?.length
+						? {
+								label: "Add folder",
+								icon: <FolderPlus />,
+								disabled: add.isPending,
+								tour: "import-add-folder",
+								onSelect: addFolder,
+							}
+						: undefined
+				}
 			/>
 			<PageErrors of={[add]} />
 			<PlacePage.Tab name="list" label="Folders" icon={<Rows3 />} count={read.data?.length}>
@@ -94,7 +91,16 @@ function ImportPage() {
 							<EmptyState
 								icon={<Download />}
 								title="No import folders yet"
-								action={addButton("default")}
+								action={
+									<Button
+										size="sm"
+										disabled={add.isPending}
+										{...tourTarget("import-add-folder")}
+										onClick={addFolder}
+									>
+										<FolderPlus /> Add folder
+									</Button>
+								}
 							>
 								Such as Downloads or iTunes Media.
 							</EmptyState>

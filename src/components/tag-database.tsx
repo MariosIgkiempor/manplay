@@ -23,6 +23,7 @@ import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "rea
 import { ChooseLibraryFolder } from "#/components/choose-library-folder.tsx";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
+import { ListBar } from "#/components/list-bar.tsx";
 import { LoadMore } from "#/components/load-more.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { RowMenu } from "#/components/menu.tsx";
@@ -30,13 +31,11 @@ import { MoreButton } from "#/components/more-button.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { Cover, PageHeader } from "#/components/page-header.tsx";
 import { Screen } from "#/components/screen.tsx";
-import { SortMenu } from "#/components/sort-menu.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { TagCombobox } from "#/components/tag-combobox.tsx";
 import { TagField } from "#/components/tag-field.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
-import { SearchField } from "#/components/ui/search-field.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { usePlayer } from "#/context/player-context.ts";
@@ -45,6 +44,7 @@ import { albumKey } from "#/lib/albums.ts";
 import { type FixReport, type Track, tagValues } from "#/lib/api.ts";
 import { foldText } from "#/lib/compare-text.ts";
 import { flyInto, liftCopies, popLanded, riseFrom } from "#/lib/drop-motion.ts";
+import { useExitGhost } from "#/lib/exit-ghost.ts";
 import { duration } from "#/lib/format.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
@@ -345,54 +345,31 @@ export function TagDatabase() {
 	const unused = items.filter((i) => i.count === 0).length;
 	return (
 		<Screen
-			// The fields, the search across all of them, and any selection stay at hand.
 			header={
 				<PageHeader
 					title="Metadata"
-					actions={
-						<Button
-							variant="outline"
-							disabled={busy || creating}
-							onClick={startCreating}
-							// A phone's bar has room for the open search field or for this, beside Back.
-							className="max-sm:peer-has-[search[data-open=true]]/search:hidden"
-						>
-							<Plus /> Create
-						</Button>
-					}
+					action={{
+						label: "Create",
+						icon: <Plus />,
+						disabled: busy || creating,
+						onSelect: startCreating,
+					}}
 					tabs={<FieldTabs all={all} query={query} source={source} onPick={setSource} />}
-					search={
-						<ValueSearch
-							search={search}
-							onSearch={setSearch}
-							found={read.data === undefined ? undefined : shown.length}
-							sort={sort}
-							onSort={setSort}
-						/>
-					}
-					below={
-						selected.size > 0 && (
-							<MigrateBar
-								selected={[...selected]}
-								items={items}
-								isLibrary={isLibrary}
-								busy={busy}
-								onClear={() => setSelected(new Set())}
-								onMigrate={(to) => run({ from: [...selected], to })}
-								describe={(to) =>
-									describeChange(
-										{ from: [...selected], to },
-										countOf([...selected]),
-										items,
-										!isLibrary,
-									)
-								}
-							/>
-						)
-					}
 				/>
 			}
 		>
+			{items.length > 1 && (
+				<ListBar>
+					<ListBar.Search
+						value={search}
+						onChange={setSearch}
+						placeholder="Search every field"
+						label="Search values"
+						count={read.data === undefined ? undefined : shown.length}
+					/>
+					<ListBar.Sort options={VALUE_SORTS} value={sort} onChange={setSort} />
+				</ListBar>
+			)}
 			<DatabaseStats
 				label={label}
 				total={items.length}
@@ -505,6 +482,19 @@ export function TagDatabase() {
 				</div>
 				<LoadMore more={page.more} onMore={page.loadMore} />
 			</div>
+			{selected.size > 0 && (
+				<MigrateBar
+					selected={[...selected]}
+					items={items}
+					isLibrary={isLibrary}
+					busy={busy}
+					onClear={() => setSelected(new Set())}
+					onMigrate={(to) => run({ from: [...selected], to })}
+					describe={(to) =>
+						describeChange({ from: [...selected], to }, countOf([...selected]), items, !isLibrary)
+					}
+				/>
+			)}
 			{pending && (
 				<Confirm
 					pending={pending}
@@ -582,43 +572,6 @@ function FieldTabs({
 				icon: FIELD_ICONS[f.id],
 				count: matching(all[f.id].items, query).length,
 			})).filter((t) => query === "" || t.count > 0 || t.value === source)}
-		/>
-	);
-}
-
-/** Same search bar as the library: the field, then the sort menu at its right end. */
-function ValueSearch({
-	search,
-	onSearch,
-	found,
-	sort,
-	onSort,
-}: {
-	search: string;
-	onSearch: (text: string) => void;
-	/** How many values of the open field match; none until they are read. */
-	found: number | undefined;
-	sort: ListSort<ValueSort>;
-	onSort: (sort: ListSort<ValueSort>) => void;
-}) {
-	return (
-		<SearchField
-			value={search}
-			onChange={onSearch}
-			placeholder="Search every field"
-			label="Search values"
-			{...(found === undefined ? {} : { count: found })}
-			className="peer/search"
-			// On a narrow phone, short of Back.
-			openWidth="min(16rem, calc(100vw - 8.5rem))"
-			trailing={
-				<SortMenu
-					options={VALUE_SORTS}
-					value={sort}
-					onChange={onSort}
-					className="h-full px-2.5 text-sm"
-				/>
-			}
 		/>
 	);
 }
@@ -714,6 +667,7 @@ function NewValueRow({
 	);
 }
 
+/** What to do with the values ticked, floating at the foot of the list so no row moves for it. */
 function MigrateBar({
 	selected,
 	items,
@@ -733,13 +687,17 @@ function MigrateBar({
 	describe: (to: string | null) => ChangeDescription;
 }) {
 	const id = useId();
+	const leave = useExitGhost();
 	const [target, setTarget] = useState("");
 	const to = target.trim();
 	const options = items.filter((i) => !selected.includes(i.value));
 	const merging = describe(to);
 	const deleting = describe(null);
 	return (
-		<div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 p-1.5 pl-2">
+		<div
+			ref={leave}
+			className="card-surface sticky bottom-2 z-20 mx-2 mt-2 flex motion-pop animate-in flex-wrap items-center gap-2 p-1.5 pl-3 fade-in-0 zoom-in-95 motion-reduce:animate-none max-sm:bottom-[calc(var(--phone-float,0px)+0.5rem)]"
+		>
 			<span className="font-medium text-sm tabular-nums">{selected.length} selected</span>
 			<Button size="icon-xs" variant="ghost" aria-label="Clear selection" onClick={onClear}>
 				<X />

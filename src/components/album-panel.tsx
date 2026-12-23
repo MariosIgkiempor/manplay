@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ArtistLinks } from "#/components/artist-links.tsx";
 import { CoverPicker } from "#/components/cover-picker.tsx";
-import { LibrarySongs, useSongSort } from "#/components/library-songs.tsx";
+import { LibrarySongs, SongsBar, useListedSongs } from "#/components/library-songs.tsx";
 import { NotThere } from "#/components/page.tsx";
 import { PANEL_ART, PanelHeader } from "#/components/panel-header.tsx";
 import { SongList } from "#/components/song-list.tsx";
@@ -30,7 +30,11 @@ export function AlbumPanel({ albumKey: key }: { albumKey: string }) {
 		[tracks.data, key],
 	);
 	const paths = useMemo(() => album?.tracks.map((t) => t.path) ?? [], [album]);
-	const sort = useSongSort(album?.tracks ?? NO_SONGS, "Album order");
+	const listed = useListedSongs({
+		of: `album:${key}`,
+		songs: album?.tracks ?? NO_SONGS,
+		listOrder: "Album order",
+	});
 	// Each song keeps its number from the album's order, however the list is sorted.
 	const places = useMemo(() => new Map(album?.tracks.map((t, i) => [t.id, i])), [album]);
 	const target = useMemo(() => {
@@ -66,7 +70,7 @@ export function AlbumPanel({ albumKey: key }: { albumKey: string }) {
 				}
 				title={album.album}
 				subtitle={<ArtistLinks artist={album.artist} icon />}
-				badge={
+				mark={
 					<SyncBadge state={syncState(album.tracks, holdingSongs(targets.data ?? []).length)} />
 				}
 				facts={songFacts(album.tracks)}
@@ -89,18 +93,20 @@ export function AlbumPanel({ albumKey: key }: { albumKey: string }) {
 				}
 			/>
 			{tabs.album === "songs" ? (
-				<LibrarySongs songs={sort.sorted}>
-					<SongList.Sort by={sort} />
-					{/* The card is the album's, so its songs need neither a way to it nor its cover. */}
-					<SongList.Menu noGoTo />
-					<SongList.Rows>
-						<SongList.Number of={(t) => places.get(t.id)} />
-						<SongList.Lines>
-							<SongList.Title />
-							<SongList.Facts />
-						</SongList.Lines>
-					</SongList.Rows>
-				</LibrarySongs>
+				<div>
+					<SongsBar list={listed} pinned={false} />
+					<LibrarySongs songs={listed.shown} empty={listed.noMatch}>
+						{/* The card is the album's, so its songs need neither a way to it nor its cover. */}
+						<SongList.Menu noGoTo />
+						<SongList.Rows>
+							<SongList.Number of={(t) => places.get(t.id)} />
+							<SongList.Lines>
+								<SongList.Title />
+								<SongList.Facts />
+							</SongList.Lines>
+						</SongList.Rows>
+					</LibrarySongs>
+				</div>
 			) : (
 				target && <TagEditor key={paths.join("\n")} target={target} embedded />
 			)}

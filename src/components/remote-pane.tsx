@@ -8,10 +8,10 @@ import {
 	EntryIcon,
 	FolderRead,
 	INDENT,
-	LocationBar,
 	type MenuItem,
 	MenuShell,
 	Name,
+	PaneFilter,
 	PaneFooter,
 	PaneWell,
 	type PlayState,
@@ -295,22 +295,14 @@ export function RemotePane({
 				>
 					<ArrowUp />
 				</Button>
-				<LocationBar
-					inputRef={filterRef}
-					value={query}
-					matches={filtering ? shown.filter((r) => nameMatches(r.entry.name, query)).length : 0}
-					onChange={setQuery}
-					onDone={(keep) => !keep && setQuery("")}
-				>
-					<PathCrumbs
-						source={source}
-						first={sourcePicker(() => setPath(ROOT))}
-						root={ROOT}
-						crumbs={crumbs}
-						drag={drag}
-						onNavigate={setPath}
-					/>
-				</LocationBar>
+				<PathCrumbs
+					source={source}
+					first={sourcePicker(() => setPath(ROOT))}
+					root={ROOT}
+					crumbs={crumbs}
+					drag={drag}
+					onNavigate={setPath}
+				/>
 				<Button
 					variant="outline"
 					size="sm"
@@ -324,6 +316,18 @@ export function RemotePane({
 				{toolbarEnd}
 			</div>
 			<PaneWell>
+				<PaneFilter
+					inputRef={filterRef}
+					value={query}
+					matches={filtering ? shown.filter((r) => nameMatches(r.entry.name, query)).length : null}
+					onChange={setQuery}
+					onDone={(keep) => {
+						if (!keep) {
+							setQuery("");
+							filterRef.current?.blur();
+						}
+					}}
+				/>
 				<NoticeBar notice={notice} />
 				<ColumnHeader sort={sort} onSort={setSort} />
 				<div

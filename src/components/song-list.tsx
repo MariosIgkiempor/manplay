@@ -23,14 +23,12 @@ import { MoreButton } from "#/components/more-button.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { type SwipeAction, SwipeActions } from "#/components/phone/swipe-actions.tsx";
 import { Song } from "#/components/song.tsx";
-import { SortMenu } from "#/components/sort-menu.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { SyncBadge } from "#/components/sync-badge.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { PanelScopeContext, useDetail, useDetailNav } from "#/context/detail-context.ts";
-import { PanelBarActions, useHasPanelBar } from "#/context/panel-bar.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
 import { syncState } from "#/lib/albums.ts";
@@ -64,7 +62,6 @@ import { paintHandlers, useBrush, useInStroke } from "#/lib/paint-mode.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { setPhonePlayer } from "#/lib/phone-player-open.ts";
 import { useSyncTargets } from "#/lib/queries.ts";
-import type { ListSort, SongSort, SortOption } from "#/lib/sorting.ts";
 import { parseBpm } from "#/lib/track-fields.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { ROW_KEY_ATTRIBUTE, useListKeys } from "#/lib/use-list-keys.ts";
@@ -1308,31 +1305,6 @@ function SelectionBar({ selection }: { selection: TrackSelection }) {
 	);
 }
 
-/** A song sort as `useSongSort` keeps it. */
-interface SortState {
-	sort: ListSort<SongSort>;
-	setSort: (sort: ListSort<SongSort>) => void;
-	options: readonly SortOption<SongSort>[];
-}
-
-/**
- * The sort menu of a list whose page has no header for it (a card): in the panel's top bar, else
- * above the songs. Nothing with fewer than two songs. The songs come sorted by `by`.
- */
-function Sort({ by }: { by: SortState }) {
-	const { songs } = useSongList();
-	const inPanel = useHasPanelBar();
-	if (songs.length < 2) {
-		return null;
-	}
-	const menu = <SortMenu options={by.options} value={by.sort} onChange={by.setSort} />;
-	return inPanel ? (
-		<PanelBarActions>{menu}</PanelBarActions>
-	) : (
-		<div className="flex justify-end">{menu}</div>
-	);
-}
-
 /** In the status bar: how many songs, how long they play, and how many are chosen. */
 function Status() {
 	const { songs } = useSongList();
@@ -1362,7 +1334,6 @@ SongList.Menu = Menu;
 SongList.Edit = Edit;
 SongList.Remove = Remove;
 SongList.Reorder = Reorder;
-SongList.Sort = Sort;
 SongList.Status = Status;
 SongList.Rows = Rows;
 SongList.Cover = Cover;

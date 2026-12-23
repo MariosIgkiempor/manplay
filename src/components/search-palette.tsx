@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
 import { ListFilter, X } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useId, useMemo, useRef, useState } from "react";
 import {
@@ -10,12 +9,10 @@ import {
 	useWording,
 } from "#/components/filter-builder.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
-import { FormSheet } from "#/components/phone/bottom-sheet.tsx";
-import { SearchShell, showFromTop } from "#/components/search-field.tsx";
+import { BAR_INPUT, goToStart, ListBar } from "#/components/list-bar.tsx";
 import { SubtagsButton } from "#/components/subtags-toggle.tsx";
 import { TagMark, TagWords } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import { GrowPopup } from "#/components/ui/popup.tsx";
 import { listPlaylists, type Tag } from "#/lib/api.ts";
 import { plural } from "#/lib/export-selection.ts";
 import { NEW_ROW } from "#/lib/filter-rules.ts";
@@ -35,7 +32,6 @@ import {
 	storableRules,
 	suggest,
 } from "#/lib/search.ts";
-import { searchInputClass } from "#/lib/search-field.ts";
 import { hasRules, setTagReach, tagReachIn, type Wording } from "#/lib/smart-rules.ts";
 import { hasSubtags } from "#/lib/tag-tree.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
@@ -135,9 +131,6 @@ function FilterCard({
 	);
 }
 
-const FILTER_BUTTON =
-	"flex h-full items-center gap-1.5 rounded-md px-2.5 text-muted-foreground text-sm outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 data-[popup-open]:bg-muted data-[popup-open]:text-foreground [&_svg]:size-3.5";
-
 /**
  * Whether the Filter card is open. Opened on no rules, it has one to fill in; the rules left empty
  * go once it has closed (`closed`), so it leaves at the size it had.
@@ -168,55 +161,6 @@ function useFilterOpen(search: SearchRules, onSearch: (next: SearchRules) => voi
 	return { open, toggle, closed };
 }
 
-/** "Filter": the rules of the search, in a card grown out of the button. */
-function FilterButton({
-	open,
-	onOpen,
-	onClosed,
-	lit,
-	children,
-}: {
-	open: boolean;
-	onOpen: (open: boolean) => void;
-	onClosed: () => void;
-	lit: boolean;
-	children: ReactNode;
-}) {
-	return (
-		<Popover
-			open={open}
-			onOpenChange={onOpen}
-			onOpenChangeComplete={(opened) => !opened && onClosed()}
-		>
-			<PopoverTrigger
-				render={<button type="button" className={cn(FILTER_BUTTON, lit && "text-primary")} />}
-			>
-				<ListFilter />
-				Filter
-			</PopoverTrigger>
-			<GrowPopup align="end" initialFocus="[data-blank-value] input" className="w-[38rem] p-3">
-				{children}
-			</GrowPopup>
-		</Popover>
-	);
-}
-
-/** A phone's Filter: a tool of its bar, drawn like the others, its icon alone. */
-function PhoneFilterButton({ lit, onOpen }: { lit: boolean; onOpen: () => void }) {
-	return (
-		<button
-			type="button"
-			aria-label="Filter"
-			className={cn(FILTER_BUTTON, "shrink-0", lit && "text-primary")}
-			// The field keeps its focus, or it would fold from under the press.
-			onMouseDown={(e) => e.preventDefault()}
-			onClick={onOpen}
-		>
-			<ListFilter />
-		</button>
-	);
-}
-
 interface Props {
 	search: SearchRules;
 	onSearch: (search: SearchRules) => void;
@@ -224,15 +168,16 @@ interface Props {
 	onText: (text: string) => void;
 	/** How many songs the rows pick, before the typed text. */
 	found: number;
-	/** A segment at the bar's right end, e.g. how the results are sorted. */
-	trailing?: ReactNode;
 	/** The songs "On this device" finds; null leaves it out. */
 	onDevice: OnDeviceIds;
+	/** After Filter, at the bar's end: how the results are sorted. */
+	children?: ReactNode;
 }
 
 /**
- * Command-palette search: type to filter, or pick artists, songs, playlists and tags, each joining
- * a row of the search's rules. The rules are chips in the bar, and Filter opens them to change.
+ * The library's bar, whose search is a command palette: type to filter, or pick artists, songs,
+ * playlists and tags, each joining a row of the search's rules. The rules are chips in the field,
+ * and Filter opens them to change.
  */
 export function SearchPalette({
 	search,
@@ -240,8 +185,8 @@ export function SearchPalette({
 	text,
 	onText,
 	found,
-	trailing,
 	onDevice,
+	children,
 }: Props) {
 	const tracks = useTracks();
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
@@ -303,7 +248,7 @@ export function SearchPalette({
 		}
 		return true;
 	};
-	// Escape closes the suggestions, then empties the text, then folds the field.
+	// Escape closes the suggestions, then empties the text, then leaves the field.
 	const onEscape = () => {
 		if (open && groups.length > 0) {
 			setOpen(false);
@@ -336,128 +281,70 @@ export function SearchPalette({
 	};
 
 	const chips = rows.filter(searchRowAsks);
-	const hasAny = text !== "" || chips.length > 0;
-	// A phone has Cancel for the chips, each with its own cross.
-	const clearable = phone ? text !== "" : hasAny;
 	const lit = chips.length > 0;
 	const placeholder = lit
 		? ""
 		: phone
 			? "Search your library"
 			: "Search songs, artists, playlists, tags…";
-	const card = <FilterCard search={search} onSearch={onSearch} found={found} />;
-	const shell = (
-		<SearchShell
-			active={hasAny}
-			inputRef={input}
-			label="Search this page"
-			onCancel={clear}
-			tour="page-search"
-			fieldClassName="relative"
-			trailing={
-				<div className="flex h-full shrink-0 items-stretch max-sm:gap-2">
-					{phone ? (
-						<PhoneFilterButton lit={lit} onOpen={() => filter.toggle(true)} />
-					) : (
-						<FilterButton
-							open={filter.open}
-							onOpen={filter.toggle}
-							onClosed={filter.closed}
-							lit={lit}
-						>
-							{card}
-						</FilterButton>
-					)}
-					{trailing}
-				</div>
-			}
-		>
-			{(shown) => (
-				<>
-					<div
-						ref={moveChips}
-						className={cn(
-							"flex h-full min-w-0 items-center gap-1 overflow-x-auto no-scrollbar",
-							// Taller than the field it is in, so its chips' buttons are as tall as a finger needs.
-							phone && "-my-1 h-11",
-							shown && "flex-1",
-						)}
-					>
-						{chips.map((row) => (
-							<RowChip
-								key={rowKey(row)}
-								row={row}
-								wording={wording}
-								tags={tags.data ?? []}
-								onChange={(next) => setRows(rows.map((r) => (r === row ? next : r)))}
-								onRemove={() => setRows(rows.filter((r) => r !== row))}
-							/>
-						))}
-						<input
-							ref={input}
-							data-page-search
-							value={text}
-							tabIndex={shown ? 0 : -1}
-							onChange={(e) => {
-								onText(e.target.value);
-								setActive(0);
-								setOpen(true);
-								showFromTop();
-							}}
-							onFocus={() => setOpen(true)}
-							onBlur={() => setOpen(false)}
-							onKeyDown={onKeyDown}
-							placeholder={placeholder}
-							enterKeyHint="search"
-							aria-label="Search"
-							role="combobox"
-							aria-expanded={open && groups.length > 0}
-							aria-controls={listId}
-							className={cn(searchInputClass(shown), chips.length > 0 && "min-w-24")}
-						/>
-					</div>
-					{clearable && (
-						<button
-							type="button"
-							aria-label="Clear search"
-							className="touch-target rounded-md p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground max-sm:mr-0.5"
-							onMouseDown={(e) => e.preventDefault()}
-							onClick={clear}
-						>
-							<X className="size-4" />
-						</button>
-					)}
-					{/* An open field trades the phone bar's tools for Cancel; Filter stays, in the field. */}
-					{phone && shown && <PhoneFilterButton lit={lit} onOpen={() => filter.toggle(true)} />}
-					{open && groups.length > 0 && (
-						<SuggestionList
-							id={listId}
-							groups={groups}
-							active={active}
-							onActive={setActive}
-							onPick={pick}
-						/>
-					)}
-				</>
-			)}
-		</SearchShell>
-	);
-	if (!phone) {
-		return shell;
-	}
-	// Apart from the bar, which swaps its tools while the search is on.
 	return (
-		<>
-			{shell}
-			<FormSheet
-				open={filter.open}
-				title="Filter"
-				onClose={() => filter.toggle(false)}
-				onClosed={filter.closed}
+		<ListBar>
+			<ListBar.Field
+				active={text !== "" || lit}
+				onClear={text !== "" || lit ? clear : undefined}
+				tour="page-search"
 			>
-				{card}
-			</FormSheet>
-		</>
+				<div
+					ref={moveChips}
+					className="flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar"
+				>
+					{chips.map((row) => (
+						<RowChip
+							key={rowKey(row)}
+							row={row}
+							wording={wording}
+							tags={tags.data ?? []}
+							onChange={(next) => setRows(rows.map((r) => (r === row ? next : r)))}
+							onRemove={() => setRows(rows.filter((r) => r !== row))}
+						/>
+					))}
+					<input
+						ref={input}
+						data-page-search
+						value={text}
+						onChange={(e) => {
+							onText(e.target.value);
+							setActive(0);
+							setOpen(true);
+							goToStart(e.currentTarget);
+						}}
+						onFocus={() => setOpen(true)}
+						onBlur={() => setOpen(false)}
+						onKeyDown={onKeyDown}
+						placeholder={placeholder}
+						enterKeyHint="search"
+						aria-label="Search"
+						role="combobox"
+						aria-expanded={open && groups.length > 0}
+						aria-controls={listId}
+						className={cn(BAR_INPUT, lit && "min-w-24")}
+					/>
+				</div>
+				{open && groups.length > 0 && (
+					<SuggestionList
+						id={listId}
+						groups={groups}
+						active={active}
+						onActive={setActive}
+						onPick={pick}
+					/>
+				)}
+			</ListBar.Field>
+			<ListBar.Filter open={filter.open} onOpen={filter.toggle} onClosed={filter.closed} lit={lit}>
+				<FilterCard search={search} onSearch={onSearch} found={found} />
+			</ListBar.Filter>
+			{children}
+		</ListBar>
 	);
 }
 
@@ -488,7 +375,7 @@ function SuggestionList({
 			ref={moveSuggestions}
 			id={id}
 			role="listbox"
-			className="card-surface absolute top-full right-0 z-30 mt-1 max-h-80 w-80 min-w-full origin-top motion-pop animate-in overflow-y-auto p-1 fade-in-0 zoom-in-[0.92] motion-reduce:animate-none text-sm"
+			className="card-surface absolute top-full -left-2 z-30 mt-1 max-h-80 w-[calc(100%+1rem)] max-w-xl origin-top motion-pop animate-in overflow-y-auto p-1 fade-in-0 zoom-in-[0.92] motion-reduce:animate-none text-sm"
 		>
 			{groups.map((g) => (
 				<div key={g.title} {...LIST_GROUP}>

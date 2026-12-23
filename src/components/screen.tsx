@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { FrameFooterSlot } from "#/components/form-frame.tsx";
 import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { GROW_LAYER_ATTRIBUTE } from "#/lib/grow-card.ts";
+import { LIST_BAR_ROOM } from "#/lib/list-bar.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { PHONE_CONTROLS, SCREEN_WELL } from "#/lib/page-layout.ts";
 import { typeScale } from "#/lib/type-scale.ts";
@@ -47,10 +48,12 @@ export function Screen({
 				// Positioned, so a switch's hidden input scrolls with the well instead of past it.
 				className={cn(
 					SCREEN_WELL,
-					"@container/main relative z-10 sm:min-h-0 sm:flex-1 sm:overflow-y-scroll sm:overscroll-contain",
+					LIST_BAR_ROOM,
+					"@container/main relative z-10 sm:min-h-0 sm:flex-1 scroll-pt-(--list-bar-room) sm:overflow-y-scroll sm:overscroll-contain",
 					"max-sm:flex-1 max-sm:overflow-clip max-sm:rounded-t-[1.375rem] max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[var(--phone-float,0px)] max-sm:shadow-none max-sm:has-[[data-group]]:bg-background",
 					className,
 				)}
+				data-list-scroller=""
 				{...{ [GROW_LAYER_ATTRIBUTE]: "" }}
 			>
 				<FrameFooterContext.Provider value={footer}>{children}</FrameFooterContext.Provider>

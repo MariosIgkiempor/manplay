@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Download, FolderOpen, Power } from "lucide-react";
+import { Download, Eye, FolderOpen, Power, RefreshCw, RotateCcw } from "lucide-react";
 import { HistoryList } from "#/components/history-list.tsx";
 import { ImportView } from "#/components/import-view.tsx";
 import { Loaded } from "#/components/loaded.tsx";
@@ -11,6 +11,7 @@ import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
+import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { type ImportFolder, type ImportFolderId, importActivitySource } from "#/lib/api.ts";
 import { activityEntries } from "#/lib/history.ts";
 import { folderBrand, folderName, importPlace } from "#/lib/import-folders.ts";
@@ -99,6 +100,7 @@ export function ImportFolderPage({ id }: { id: ImportFolderId }) {
 			/>
 		);
 	}
+	const canScan = folder.enabled && s.hasRoot && s.folder !== null && !s.find.isPending;
 	return (
 		<PlacePage label="Page view" tab={tab} onTab={setTab} enabled={folder.enabled}>
 			<PlacePage.Header
@@ -107,20 +109,30 @@ export function ImportFolderPage({ id }: { id: ImportFolderId }) {
 				title={folderName(folder.path)}
 				titleHint={folder.path}
 				meta={<span>{folder.enabled ? newFigure(s) : "Off"}</span>}
-				toggle={
-					// The switch says what it switches: a bare one in a header reads as nothing.
-					<span
-						className="flex items-center gap-2 text-muted-foreground text-xs"
-						data-hint="Off: dubpl8 stops looking in this folder. Nothing is removed."
-					>
-						{folder.enabled ? "Watching" : "Not watching"}
-						<Switch
-							checked={folder.enabled}
-							onChange={(enabled) => update.mutate({ ...folder, enabled })}
-							label={`Import from ${folderName(folder.path)}`}
-						/>
-					</span>
-				}
+				action={{
+					label: "Rescan",
+					icon: s.find.isPending ? <BeatLoader /> : <RefreshCw />,
+					hint: "Rescan (only files that changed)",
+					disabled: !canScan,
+					onSelect: () => s.rescan(false),
+				}}
+				menu={[
+					{
+						label: "Full rescan",
+						icon: <RotateCcw />,
+						hint: "Full rescan: read every file again",
+						disabled: !canScan,
+						onSelect: () => s.rescan(true),
+					},
+					"separator",
+					{
+						label: "Watching",
+						icon: <Eye />,
+						checked: folder.enabled,
+						hint: "Off: dubpl8 stops looking in this folder. Nothing is removed.",
+						onSelect: () => update.mutate({ ...folder, enabled: !folder.enabled }),
+					},
+				]}
 			/>
 			<PageErrors of={[update]} />
 			<PlacePage.Tab name="import" label="Import" icon={<Download />}>

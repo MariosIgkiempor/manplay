@@ -30,6 +30,12 @@
 }
 
 :root {
+	/* The room of the bar over a list (`ListBar`), which what is pinned in the list stands under. */
+	--list-bar-height: 2.75rem;
+	--list-bar-room: 0px;
+	@media (max-width: 639px) {
+		--list-bar-height: 3.25rem;
+	}
 	color-scheme: light;
 	--radius: 0.625rem;
 	/*

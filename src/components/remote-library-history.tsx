@@ -2,18 +2,16 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { type EditFilter, EditHistory, EditHistoryFilters } from "#/components/edit-history.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { ChangeBatches, NoChanges } from "#/components/library-changes.tsx";
+import { ListBar } from "#/components/list-bar.tsx";
 import { EventsPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { Page } from "#/components/page.tsx";
-import { ButtonGroup } from "#/components/ui/button-group.tsx";
 import { ChoicePill, type PillSide } from "#/components/ui/choice-pill.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { syncEntries } from "#/lib/history.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { type HistorySearch, type HistoryView, historySearchSchema } from "#/lib/place-routes.ts";
 import { type LibraryPlace, useLibraryChanges, useSyncHistory } from "#/lib/queries.ts";
 import { useSwapped } from "#/lib/use-swapped.ts";
-import { cn } from "#/lib/utils.ts";
 
 /** What other devices changed, each sync with Undo. */
 function Changes() {
@@ -107,12 +105,7 @@ export function RemoteHistory({ place }: { place: LibraryPlace | null }) {
 	const targetId = place?.kind === "target" ? place.target.id : null;
 	return (
 		<>
-			<div
-				className={cn(
-					PAGE_SIDES,
-					"flex min-h-14 flex-wrap items-center justify-between gap-2 border-hairline border-b py-2",
-				)}
-			>
+			<ListBar>
 				<ChoicePill
 					label="History of"
 					value={view}
@@ -120,8 +113,9 @@ export function RemoteHistory({ place }: { place: LibraryPlace | null }) {
 					// In the library folder the songs are everyone's already: no files are synced.
 					sides={targetId === null ? VIEWS : [...VIEWS, FILES_VIEW]}
 				/>
-				{filters && <ButtonGroup label="Show edits of">{filters}</ButtonGroup>}
-			</div>
+				<ListBar.Space />
+				{filters}
+			</ListBar>
 			<div key={view} className={useSwapped(view)}>
 				<HistoryOf view={view} filter={filter} targetId={targetId} />
 			</div>
@@ -141,13 +135,7 @@ export function PhoneHistory() {
 			// The page's own tabs, which a phone's header draws as one control.
 			tabs={<Segmented label="History of" value={view} onChange={setView} items={VIEWS} />}
 		>
-			{filters && (
-				<div className={cn(PAGE_SIDES, "pt-4")}>
-					<ButtonGroup label="Show edits of" className="flex w-full *:h-11! *:flex-1">
-						{filters}
-					</ButtonGroup>
-				</div>
-			)}
+			{filters && <ListBar>{filters}</ListBar>}
 			{/* Another history draws as it is, instead of sliding out of the last. */}
 			<div key={view} className={useSwapped(view)}>
 				<HistoryOf view={view} filter={filter} targetId={null} />

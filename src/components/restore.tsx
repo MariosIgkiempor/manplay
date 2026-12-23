@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { Change } from "#/components/change.tsx";
 import { FailureList } from "#/components/failure-list.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
+import { ListBar } from "#/components/list-bar.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { Progress } from "#/components/progress.tsx";
@@ -16,7 +17,6 @@ import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { Fold, useFold } from "#/components/ui/fold.tsx";
-import { SearchField } from "#/components/ui/search-field.tsx";
 import { Select } from "#/components/ui/select.tsx";
 import { useActionState } from "#/lib/action-state.ts";
 import {
@@ -417,16 +417,15 @@ function AsideSongs({ target }: { target: SyncTarget }) {
 						title="Replaced and removed songs"
 						count={aside.length}
 						description="Kept for 30 days"
-						action={
-							<SearchField
+					>
+						<ListBar>
+							<ListBar.Search
 								value={query}
 								onChange={setQuery}
 								placeholder="Find a replaced or removed song"
 								count={found.length}
-								pageSearch
 							/>
-						}
-					>
+						</ListBar>
 						<AsideList target={target} songs={found} />
 					</Group>
 				);

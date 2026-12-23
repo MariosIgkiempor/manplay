@@ -1,13 +1,12 @@
-import { MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
+import { MenuTrigger } from "@ui-sdk/react/menu";
 import { Ellipsis } from "lucide-react";
 import type { ReactNode } from "react";
-import { MenuCheckRow } from "#/components/menu.tsx";
+import { MenuItems } from "#/components/menu.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
-import { menuItem, popup } from "#/lib/menu-styles.ts";
-import { openPhoneMenu } from "#/lib/phone-menu.ts";
+import { popup } from "#/lib/menu-styles.ts";
+import { openPhoneMenu, type SheetEntry } from "#/lib/phone-menu.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
-import { cn } from "#/lib/utils.ts";
 
 /** One row of a header's `⋯` menu. With `checked` it is an on/off option. */
 export interface HeaderMenuItem {
@@ -28,9 +27,11 @@ export interface HeaderMenuItem {
 /** A row, a line between groups, or nothing (so callers can write `cond && {...}`). */
 export type HeaderMenuEntry = HeaderMenuItem | "separator" | false | null | undefined;
 
+type ShownEntry = Exclude<SheetEntry, false | null | undefined>;
+
 /** The entries to draw: a line only between two groups of rows. */
-function shown(entries: readonly HeaderMenuEntry[]): (HeaderMenuItem | "separator")[] {
-	const out: (HeaderMenuItem | "separator")[] = [];
+export function shownEntries(entries: readonly SheetEntry[]): ShownEntry[] {
+	const out: ShownEntry[] = [];
 	for (const e of entries) {
 		if (e === "separator") {
 			if (out.length > 0 && out.at(-1) !== "separator") {
@@ -55,25 +56,17 @@ export function HeaderMenu({
 	label = "More actions",
 	size = "default",
 }: {
-	entries: readonly HeaderMenuEntry[];
+	entries: readonly SheetEntry[];
 	label?: string;
 	size?: "default" | "sm";
 }) {
 	const phone = usePhoneLayout();
-	const rows = shown(entries);
+	const rows = shownEntries(entries);
 	if (rows.length === 0) {
 		return null;
 	}
 	const button = { variant: "outline", size: size === "sm" ? "icon-sm" : "icon" } as const;
 	if (phone) {
-		const [only, ...others] = rows;
-		if (only && only !== "separator" && only.alone && others.length === 0) {
-			return (
-				<Button variant="outline" aria-label={only.label} onClick={only.onSelect}>
-					{only.alone}
-				</Button>
-			);
-		}
 		return (
 			<Button
 				{...button}
@@ -91,30 +84,7 @@ export function HeaderMenu({
 				<Ellipsis />
 			</MenuTrigger>
 			<MenuPopup sideOffset={6} align="end" className={popup}>
-				{rows.map((row, n) =>
-					row === "separator" ? (
-						<MenuSeparator
-							// biome-ignore lint/suspicious/noArrayIndexKey: separators have no identity of their own
-							key={`sep-${n}`}
-							className="-mx-1 my-1 h-px bg-border"
-						/>
-					) : row.checked === undefined ? (
-						<MenuItem
-							key={row.label}
-							data-hint={row.hint}
-							disabled={row.disabled ?? false}
-							onSelect={() => {
-								row.onSelect();
-							}}
-							className={cn(menuItem, row.destructive && "text-destructive")}
-						>
-							{row.icon}
-							{row.label}
-						</MenuItem>
-					) : (
-						<MenuCheckRow key={row.label} item={{ ...row, checked: row.checked }} />
-					),
-				)}
+				<MenuItems items={rows} />
 			</MenuPopup>
 		</MenuRoot>
 	);

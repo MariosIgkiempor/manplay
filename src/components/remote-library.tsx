@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Cloud, FolderOpen, ListChecks, LogOut, Pause, Play, RefreshCw, Users } from "lucide-react";
 import { useState } from "react";
-import { HeaderMenu } from "#/components/header-menu.tsx";
+import type { HeaderMenuRows } from "#/components/header-tools.tsx";
 import { LeaveLibraryDialog } from "#/components/join-library.tsx";
 import { EventsPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { PageErrors } from "#/components/mutation-errors.tsx";
@@ -115,18 +115,16 @@ function LibraryMeta({ library }: { library: JoinedLibrary }) {
 	);
 }
 
-/** Sync now, and in the menu everything else done to the whole library. */
-function Actions({
+/** Everything done to the whole library but syncing it now, for the header's `⋯`. */
+function useLibraryMenu({
 	library: { place },
-	syncNow,
 	onReview,
 	onLeave,
 }: {
 	library: JoinedLibrary;
-	syncNow: ReturnType<typeof useSyncLibraryNow>;
 	onReview: () => void;
 	onLeave: () => void;
-}) {
+}): HeaderMenuRows {
 	const navigate = useNavigate();
 	const { songs } = useDevice();
 	const paused = useLibrarySyncStatus().data?.auto === false;
@@ -134,41 +132,32 @@ function Actions({
 	const target = place?.kind === "target" ? place.target : null;
 	// A device that streams its songs has no files to review, and nowhere else to keep an edit safe.
 	const hasFiles = songs === "folder";
-	return (
-		<>
-			<Button variant="outline" disabled={syncNow.isPending} onClick={() => syncNow.mutate()}>
-				<RefreshCw /> Sync now
-			</Button>
-			<HeaderMenu
-				entries={[
-					target &&
-						hasFiles && {
-							label: "Review before syncing…",
-							icon: <ListChecks />,
-							onSelect: onReview,
-						},
-					target && {
-						label: "Browse files",
-						icon: <FolderOpen />,
-						onSelect: () => void navigate({ to: "/files", search: { target: target.id } }),
-					},
-					hasFiles && {
-						label: paused ? "Resume on this device" : "Pause on this device",
-						icon: paused ? <Play /> : <Pause />,
-						disabled: setAuto.isPending,
-						onSelect: () => setAuto.mutate(paused),
-					},
-					"separator",
-					{
-						label: "Leave library…",
-						icon: <LogOut />,
-						destructive: true,
-						onSelect: onLeave,
-					},
-				]}
-			/>
-		</>
-	);
+	return [
+		target &&
+			hasFiles && {
+				label: "Review before syncing…",
+				icon: <ListChecks />,
+				onSelect: onReview,
+			},
+		target && {
+			label: "Browse files",
+			icon: <FolderOpen />,
+			onSelect: () => void navigate({ to: "/files", search: { target: target.id } }),
+		},
+		hasFiles && {
+			label: paused ? "Resume on this device" : "Pause on this device",
+			icon: paused ? <Play /> : <Pause />,
+			disabled: setAuto.isPending,
+			onSelect: () => setAuto.mutate(paused),
+		},
+		"separator",
+		{
+			label: "Leave library…",
+			icon: <LogOut />,
+			destructive: true,
+			onSelect: onLeave,
+		},
+	];
 }
 
 function Joined({
@@ -186,6 +175,11 @@ function Joined({
 	const syncNow = useSyncLibraryNow();
 	const needsYou = useRemoteState().kind === "needsYou";
 	const phone = usePhoneLayout();
+	const menu = useLibraryMenu({
+		library,
+		onReview: () => onGo("sync", "both"),
+		onLeave: () => setLeaving(true),
+	});
 	const leaveDialog = leaving && (
 		<LeaveLibraryDialog
 			label={library.name}
@@ -217,14 +211,13 @@ function Joined({
 				title="Remote Library"
 				record={needsYou ? "warn" : "cut"}
 				meta={<LibraryMeta library={library} />}
-				actions={
-					<Actions
-						library={library}
-						syncNow={syncNow}
-						onReview={() => onGo("sync", "both")}
-						onLeave={() => setLeaving(true)}
-					/>
-				}
+				action={{
+					label: "Sync now",
+					icon: <RefreshCw />,
+					disabled: syncNow.isPending,
+					onSelect: () => syncNow.mutate(),
+				}}
+				menu={menu}
 			/>
 			<PageErrors of={[syncNow]} />
 			<PlacePage.Tab name="sync" label="Sync" icon={<RefreshCw />}>

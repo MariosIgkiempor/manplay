@@ -1,5 +1,5 @@
 import { EditDays, EditLog, EditMomentView } from "#/components/library-history-list.tsx";
-import { Select } from "#/components/ui/select.tsx";
+import { ListBar } from "#/components/list-bar.tsx";
 import { deviceLabel } from "#/lib/format.ts";
 import { editMoments, KIND_LABELS } from "#/lib/library-history.ts";
 import { useEditHistory, useEditHistoryDevices, useLibraryChanges } from "#/lib/queries.ts";
@@ -12,7 +12,7 @@ export interface EditFilter {
 	kind?: string | undefined;
 }
 
-/** Narrows the edits to one device or one kind of change. `onChange` gets only what changed. */
+/** Narrows the edits to one device or one kind of change, in their bar. `onChange` gets only what changed. */
 export function EditHistoryFilters({
 	value,
 	onChange,
@@ -23,8 +23,7 @@ export function EditHistoryFilters({
 	const devices = useEditHistoryDevices().data ?? [];
 	return (
 		<>
-			<Select
-				segment
+			<ListBar.Only
 				label="Device"
 				value={value.device ?? ALL}
 				options={[
@@ -37,8 +36,7 @@ export function EditHistoryFilters({
 				]}
 				onChange={(device) => onChange({ device: device === ALL ? undefined : device })}
 			/>
-			<Select
-				segment
+			<ListBar.Only
 				label="Kind of change"
 				value={value.kind ?? ALL}
 				options={[

@@ -1,12 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { History, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { ListBar } from "#/components/list-bar.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { RunFiles, type RunFilesRead, RunItems } from "#/components/run-files.tsx";
 import { Timeline } from "#/components/timeline.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Fold, useFold } from "#/components/ui/fold.tsx";
-import { SearchField } from "#/components/ui/search-field.tsx";
 import { RouteName, When } from "#/components/when.tsx";
 import { dismissActivity, dismissSyncRuns } from "#/lib/api.ts";
 import { countOf, duration, timeOfDay } from "#/lib/format.ts";
@@ -90,15 +90,6 @@ function RunMoment({ run, here, onDismiss }: { run: Run; here: Place; onDismiss:
 				press={{ open, onToggle: () => setOpen(!open) }}
 				actions={
 					<>
-						{open && (read.data?.length ?? 0) > SEARCHED_FROM && (
-							<SearchField
-								value={query}
-								onChange={setQuery}
-								placeholder="Find a file"
-								pageSearch={false}
-								className="h-7"
-							/>
-						)}
 						<Button
 							variant="ghost"
 							size="icon-xs"
@@ -121,7 +112,14 @@ function RunMoment({ run, here, onDismiss }: { run: Run; here: Place; onDismiss:
 			{open && (
 				<div className="fold-in space-y-2 pt-1.5 @lg/moment:pl-0">
 					{entry.content.kind === "files" ? (
-						<RunFiles entry={entry} read={read} query={query} />
+						<>
+							{(read.data?.length ?? 0) > SEARCHED_FROM && (
+								<ListBar pinned={false} className="px-0 sm:px-0">
+									<ListBar.Search value={query} onChange={setQuery} placeholder="Find a file" />
+								</ListBar>
+							)}
+							<RunFiles entry={entry} read={read} query={query} />
+						</>
 					) : (
 						<RunItems entry={entry} rows={entry.content.rows} />
 					)}

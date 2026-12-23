@@ -105,14 +105,13 @@ export function usePlaylistMenu({ onRename }: { onRename: (p: Playlist) => void 
 		},
 	});
 
+	const playEntry = (p: Playlist): HeaderMenuEntry => ({
+		label: "Play",
+		icon: <Play />,
+		disabled: p.trackCount === 0,
+		onSelect: () => void songsOf(p.id).then((songs) => player.play(songs, 0)),
+	});
 	const entriesWith = (p: Playlist, sharingEntries: HeaderMenuEntry[]): HeaderMenuEntry[] => [
-		{
-			label: "Play",
-			icon: <Play />,
-			disabled: p.trackCount === 0,
-			onSelect: () => void songsOf(p.id).then((songs) => player.play(songs, 0)),
-		},
-		"separator",
 		{ label: "Rename", icon: <PencilLine />, onSelect: () => onRename(p) },
 		{
 			label: "Duplicate",
@@ -148,8 +147,15 @@ export function usePlaylistMenu({ onRename }: { onRename: (p: Playlist) => void 
 	return {
 		playlists,
 		openId,
-		entries: (p: Playlist) => entriesWith(p, sharing.entries(shareablePlaylist(p))),
-		/** For the playlist's own page: all but Hide, which is about the list it is hidden from. */
+		entries: (p: Playlist): HeaderMenuEntry[] => [
+			playEntry(p),
+			"separator",
+			...entriesWith(p, sharing.entries(shareablePlaylist(p))),
+		],
+		/**
+		 * For the playlist's own page: all but Play, which its header has, and Hide, which is about the
+		 * list it is hidden from.
+		 */
 		pageEntries: (p: Playlist) => entriesWith(p, [sharing.scopeEntry(shareablePlaylist(p))]),
 		rename: (p: Playlist, name: string) => rename.mutate({ id: p.id, name }),
 		create: async (name: string, scope: Scope | undefined) => {

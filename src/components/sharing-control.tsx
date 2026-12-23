@@ -1,65 +1,36 @@
-import { Lock } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import {
-	PrivateDialog,
-	ScopeSwitch,
-	type Shareable,
-	ShareDialog,
-} from "#/components/item-sharing.tsx";
-import { useRefreshItems, useSharingOn } from "#/lib/queries.ts";
-import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
+import { Lock, Users } from "lucide-react";
+import type { ReactNode } from "react";
+import type { HeaderMenuEntry } from "#/components/header-menu.tsx";
+import type { Shareable } from "#/components/item-sharing.tsx";
+import { useSharingOn } from "#/lib/queries.ts";
+import { useItemSharing } from "#/lib/use-item-sharing.tsx";
 
 /**
- * Shared / Private for one tag, playlist or smart playlist, in its page header. Switching asks
- * first: sharing shows it to everyone, making it private removes it for everyone else. Shown only
- * while this device is in a shared library.
- */
-export function SharingControl({ item }: { item: Shareable | null }) {
-	const sharing = useSharingOn();
-	const refresh = useRefreshItems();
-	const [asking, setAsking] = useState<"share" | "private" | null>(null);
-	if (!sharing || !item) {
-		return null;
-	}
-	return (
-		<>
-			<ScopeSwitch
-				value={item.scope}
-				onChange={(next) => setAsking(next === "shared" ? "share" : "private")}
-			/>
-			{asking === "share" && (
-				<ShareDialog item={item} onClose={() => setAsking(null)} onDone={refresh} />
-			)}
-			{asking === "private" && (
-				<PrivateDialog item={item} onClose={() => setAsking(null)} onDone={refresh} />
-			)}
-		</>
-	);
-}
-
-/**
- * Who has the item a page is about, for its header. On a desktop the switch; on a phone, where
- * the header stays calm, a mark while it is private; its `⋯` has the choice.
+ * Who has the tag, playlist or smart playlist a page is about, while this device is in a shared
+ * library: a `mark` for the header's figures, the row of its `⋯` that changes it, and the question
+ * that asks first (render `dialogs` once). Sharing shows it to everyone; making it private removes
+ * it for everyone else.
  */
 export function usePageSharing(item: Shareable | null): {
-	control: ReactNode;
 	mark: ReactNode;
+	entry: HeaderMenuEntry;
+	dialogs: ReactNode;
 } {
-	const phone = usePhoneLayout();
-	const sharing = useSharingOn();
-	if (!phone) {
-		return { control: <SharingControl item={item} />, mark: null };
+	const on = useSharingOn();
+	const sharing = useItemSharing();
+	if (!(on && item)) {
+		return { mark: null, entry: null, dialogs: null };
 	}
-	if (!(sharing && item)) {
-		return { control: null, mark: null };
-	}
+	const local = item.scope === "local";
+	const Icon = local ? Lock : Users;
 	return {
-		control: null,
-		mark: item.scope === "local" && (
-			<span className="inline-flex items-center gap-1 [&_svg]:size-3">
-				<Lock aria-hidden="true" className="inline" />
-				Private
+		mark: (
+			<span className="inline-flex items-center gap-1.5 [&_svg]:size-3">
+				<Icon aria-hidden="true" className="inline shrink-0" />
+				{local ? "Private" : "Shared"}
 			</span>
 		),
+		entry: sharing.scopeEntry(item),
+		dialogs: sharing.dialogs,
 	};
 }

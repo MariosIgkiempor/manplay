@@ -5,10 +5,10 @@ import { Change } from "#/components/change.tsx";
 import { FailureList } from "#/components/failure-list.tsx";
 import { FileGroup, type FileOp, type FilePick, TickBox } from "#/components/file-ops.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
+import { ListBar } from "#/components/list-bar.tsx";
 import { EmptyState, ErrorState } from "#/components/page.tsx";
 import { Progress } from "#/components/progress.tsx";
 import { ResultHead } from "#/components/result-head.tsx";
-import { SearchField } from "#/components/search-field.tsx";
 import { Timeline } from "#/components/timeline.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Fold, useFold } from "#/components/ui/fold.tsx";
@@ -209,20 +209,14 @@ function FilterBar({
 	onOnly: () => void;
 }) {
 	return (
-		<div className="flex flex-wrap items-center gap-2 border-hairline border-b px-[var(--diff-inset)] py-2">
-			<SearchField
-				value={query}
-				onChange={onQuery}
-				placeholder="Filter files"
-				label="Filter files"
-				className="flex-1"
-			/>
+		<ListBar>
+			<ListBar.Search value={query} onChange={onQuery} placeholder="Filter files" />
 			{active && (
 				<Button variant="outline" size="sm" disabled={disabled || shown === 0} onClick={onOnly}>
 					Download only these ({shown.toLocaleString()})
 				</Button>
 			)}
-		</div>
+		</ListBar>
 	);
 }
 
@@ -350,7 +344,7 @@ function Picker({
 					<section key={dir} className="border-hairline border-b last:border-b-0">
 						{/* The whole heading ticks the folder; it stays at the top while its rows scroll. */}
 						{/* biome-ignore lint/a11y/noLabelWithoutControl: the group's tick-all box is inside */}
-						<label className="sticky top-0 z-10 block cursor-pointer border-hairline border-b bg-well px-[var(--diff-inset,0.75rem)] py-2 text-sm has-disabled:cursor-default">
+						<label className="sticky top-(--list-bar-room) z-10 block cursor-pointer border-hairline border-b bg-well px-[var(--diff-inset,0.75rem)] py-2 text-sm has-disabled:cursor-default">
 							<FileGroup
 								files={files}
 								pick={pick}

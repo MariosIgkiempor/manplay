@@ -9,9 +9,9 @@ import {
 	SelectValue,
 } from "@ui-sdk/react/select";
 import { Check, ChevronsUpDown } from "lucide-react";
-import type { ComponentProps } from "react";
 import { SheetPicker } from "#/components/phone/sheet-picker.tsx";
 import { keepListKeys, ModalKeys, popupContainer } from "#/components/ui/popup.tsx";
+import { BAR_CONTROL } from "#/lib/list-bar.ts";
 import { pickerItem, pickerPopup, pickerTrigger } from "#/lib/menu-styles.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
@@ -33,7 +33,7 @@ export function Select({
 	options,
 	onChange,
 	label,
-	segment = false,
+	bar = false,
 	className,
 }: {
 	id?: string;
@@ -42,12 +42,12 @@ export function Select({
 	onChange: (value: string) => void;
 	/** Accessible name, when no `<label htmlFor>` names the control. */
 	label?: string;
-	/** Shown as one segment of a page header's button group, sized and outlined like its buttons. */
-	segment?: boolean;
+	/** Drawn as a control of a `ListBar`. */
+	bar?: boolean;
 	className?: string;
 }) {
 	const phone = usePhoneLayout();
-	if (phone && !segment) {
+	if (phone) {
 		return (
 			<SheetPicker
 				id={id}
@@ -55,7 +55,7 @@ export function Select({
 				value={value}
 				options={options}
 				onChange={onChange}
-				className={cn(pickerTrigger, "h-11 min-w-0", className)}
+				className={cn(bar ? BAR_CONTROL : pickerTrigger, "h-11 min-w-0", className)}
 			>
 				<span className="truncate">{options.find((o) => o.value === value)?.label}</span>
 				<ChevronsUpDown className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
@@ -77,19 +77,7 @@ export function Select({
 			<SelectTrigger
 				{...(id === undefined ? {} : { id })}
 				aria-label={label}
-				// In a ButtonGroup it is drawn as one of the group's buttons. UI SDK names its trigger's
-				// slot itself, so the group's slot goes on the element it renders.
-				{...(segment
-					? {
-							render: (props: ComponentProps<"button">) => (
-								<button {...props} type="button" data-slot="button" data-variant="outline" />
-							),
-						}
-					: {})}
-				className={cn(
-					segment ? "touch-target flex items-center gap-1.5 outline-none" : pickerTrigger,
-					className,
-				)}
+				className={cn(bar ? BAR_CONTROL : pickerTrigger, className)}
 			>
 				<span className="truncate">
 					<SelectValue />

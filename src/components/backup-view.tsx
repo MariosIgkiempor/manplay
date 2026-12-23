@@ -1,6 +1,7 @@
 import { FolderSync } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { FailureList } from "#/components/failure-list.tsx";
+import type { HeaderAction } from "#/components/header-tools.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { Progress } from "#/components/progress.tsx";
@@ -37,27 +38,36 @@ import {
 import { useSwapMotion } from "#/lib/use-swap-motion.ts";
 import { cn } from "#/lib/utils.ts";
 
-export function BackupNowButton({
-	targetId,
-	status,
-	size = "sm",
-	variant = "outline",
-}: {
-	targetId: number;
-	status: BackupStatus | undefined;
-	size?: "sm" | "default";
-	variant?: "outline" | "default";
-}) {
+/** Running a Backup now, and whether it can. */
+function useRunBackup(targetId: number, status: BackupStatus | undefined) {
 	const run = useBackupNow();
 	// What it would copy is about to be replaced.
 	const restoring = (useRestore().data?.restore ?? null) !== null;
+	return {
+		disabled: status === undefined || status.kind === "running" || run.isPending || restoring,
+		start: () => run.mutate(targetId),
+	};
+}
+
+/** A Backup's main action, for its page's header. */
+export function useBackupNowAction(
+	targetId: number,
+	status: BackupStatus | undefined,
+): HeaderAction {
+	const { disabled, start } = useRunBackup(targetId, status);
+	return { label: "Back up now", icon: <FolderSync />, disabled, onSelect: start };
+}
+
+export function BackupNowButton({
+	targetId,
+	status,
+}: {
+	targetId: number;
+	status: BackupStatus | undefined;
+}) {
+	const { disabled, start } = useRunBackup(targetId, status);
 	return (
-		<Button
-			size={size}
-			variant={variant}
-			disabled={status === undefined || status.kind === "running" || run.isPending || restoring}
-			onClick={() => run.mutate(targetId)}
-		>
+		<Button size="sm" variant="outline" disabled={disabled} onClick={start}>
 			<FolderSync /> Back up now
 		</Button>
 	);
@@ -107,7 +117,7 @@ function AllowReplacingButton({ targetId, count }: { targetId: number; count: nu
 	);
 }
 
-/** What the state asks for: a button that settles it, beside "Back up now". */
+/** What the state asks for: a button that settles it. */
 function Answer({
 	targetId,
 	status,
@@ -141,7 +151,6 @@ function Answer({
 					Enter the key
 				</Button>
 			)}
-			<BackupNowButton targetId={targetId} status={status} />
 		</>
 	);
 }

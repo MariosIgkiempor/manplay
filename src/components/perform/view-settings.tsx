@@ -1,6 +1,5 @@
 import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
-import { SlidersHorizontal } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactElement, type ReactNode, useId, useState } from "react";
 import { FormFooter } from "#/components/form-frame.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ChoicePill } from "#/components/ui/choice-pill.tsx";
@@ -93,14 +92,17 @@ const COLUMN_NAMES: Record<SongColumn, string> = {
 };
 
 /**
- * The View key in Perform's header and the card it grows into: how much of the controls shows,
+ * The card the View button in Perform's header grows into: how much of the controls shows,
  * what the decks show of their songs and how a waveform is drawn, and what the song list shows.
  * Each change is seen at once on the page behind, and is kept for this computer.
  */
 export function ViewSettings({
+	button,
 	view,
 	onChange,
 }: {
+	/** The header's View button, which the card grows out of. */
+	button: ReactElement;
 	view: PerformView;
 	onChange: (next: PerformView) => void;
 }) {
@@ -120,12 +122,7 @@ export function ViewSettings({
 	);
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
-			<PopoverTrigger
-				render={<Button type="button" size="sm" variant={open ? "secondary" : "ghost"} />}
-			>
-				<SlidersHorizontal />
-				View
-			</PopoverTrigger>
+			<PopoverTrigger render={button} />
 			<GrowPopup align="end" title="View" className="w-[33rem]">
 				<div {...LIST_GROUP} className="flex flex-col divide-y divide-hairline">
 					<Section name="Decks">

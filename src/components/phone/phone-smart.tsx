@@ -1,14 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import {
-	ArrowDown,
-	ArrowUp,
-	Ellipsis,
-	Folder,
-	FolderInput,
-	FolderUp,
-	Layers,
-	Sparkles,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, Folder, FolderInput, FolderUp, Layers, Sparkles } from "lucide-react";
 import { type ComponentProps, type ReactNode, useMemo, useState } from "react";
 import { GroupByForm } from "#/components/group-by-form.tsx";
 import { ScopeMark } from "#/components/item-sharing.tsx";
@@ -17,7 +8,6 @@ import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
 import { EmptyState, Page } from "#/components/page.tsx";
 import { Cover } from "#/components/page-header.tsx";
 import { FormSheet, SheetHead } from "#/components/phone/bottom-sheet.tsx";
-import { RoundButton } from "#/components/phone/phone-buttons.tsx";
 import { PhoneListRow, PhoneListSection } from "#/components/phone/phone-list.tsx";
 import { CHIP, CHIP_OFF, SubtagChips } from "#/components/phone/tag-chip.tsx";
 import { SmartFoldName, smartFoldIcon } from "#/components/sidebar-smart-folder.tsx";
@@ -25,7 +15,6 @@ import { SmartName } from "#/components/smart-naming.tsx";
 import { useLeavePage } from "#/context/phone-nav.ts";
 import type { ComputedKey, SmartComputedNode, SmartListing, SmartRules } from "#/lib/api.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
-import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useTracks } from "#/lib/queries.ts";
 import {
@@ -378,20 +367,10 @@ export function PhoneSmartFolder({ foldKey }: { foldKey: string }) {
 	});
 	const list = useListMotion();
 	const folder = smartRows(menu.tree.data ?? []).find((row) => row.fold === foldKey)?.node;
-	const entries = folder?.type === "folder" ? menu.foldEntries(folder) : [];
 	return (
 		<Page
 			title={folder === undefined ? "Folder" : labelOf(folder)}
-			actions={
-				entries.length > 0 && (
-					<RoundButton
-						label="More actions"
-						onPress={() => openPhoneMenu({ kind: "entries", name: "More actions", entries })}
-					>
-						<Ellipsis />
-					</RoundButton>
-				)
-			}
+			menu={folder?.type === "folder" ? menu.foldEntries(folder) : []}
 		>
 			<Loaded
 				queries={[menu.tree, menu.list]}

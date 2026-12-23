@@ -4,7 +4,6 @@ import { ScopeMark } from "#/components/item-sharing.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import type { MenuEntry } from "#/components/menu.tsx";
 import { EmptyState, Page } from "#/components/page.tsx";
-import { RoundButton } from "#/components/phone/phone-buttons.tsx";
 import { HiddenRow, PhoneListRow, PhoneListSection } from "#/components/phone/phone-list.tsx";
 import { TagMark } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -74,11 +73,12 @@ export function PhoneTags() {
 	return (
 		<Page
 			title="Tags"
-			actions={
-				<RoundButton label="New tag" tour="tag-add" onPress={() => menu.nameNew()}>
-					<Plus />
-				</RoundButton>
-			}
+			action={{
+				label: "New tag",
+				icon: <Plus />,
+				tour: "tag-add",
+				onSelect: () => menu.nameNew(),
+			}}
 		>
 			<Loaded queries={[menu.tags]} what="your tags" placeholder={<ListPlaceholder rows={6} />}>
 				{(tags) => {

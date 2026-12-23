@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { FolderOpen, ListPlus, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
+import { FolderOpen, ListPlus, Trash2, X } from "lucide-react";
 import { BrowserHeader, ReleaseRows } from "#/components/import-browser.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { ProgressPill } from "#/components/progress-pill.tsx";
@@ -128,30 +128,13 @@ function Toolbar(p: ToolbarProps) {
 		// What the list holds on the left, its buttons right. It stays at the top of the well
 		// while the list scrolls.
 		<div className="sticky top-0 z-10 border-hairline border-b bg-well">
-			<div ref={moveButtons} className="relative flex h-14 items-center gap-1.5 pr-3 pl-5">
+			<div
+				ref={moveButtons}
+				className="relative flex h-(--list-bar-height) items-center gap-1.5 pr-3 pl-5"
+			>
 				<h2 className="min-w-0 flex-1 truncate font-medium text-md">
 					<ToolbarText {...p} />
 				</h2>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					aria-label="Full rescan"
-					data-hint="Full rescan: read every file again"
-					onClick={() => s.rescan(true)}
-					disabled={s.folder === null || scanning}
-				>
-					<RotateCcw />
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					aria-label="Rescan"
-					data-hint="Rescan (only files that changed)"
-					onClick={() => s.rescan(false)}
-					disabled={s.folder === null || scanning}
-				>
-					{scanning ? <BeatLoader /> : <RefreshCw />}
-				</Button>
 				{picked > 0 ? (
 					<Button
 						variant="ghost"
@@ -304,7 +287,7 @@ export function ImportView({ s }: { s: ReturnType<typeof useImport> }) {
 			/>
 			<div ref={moveRows}>
 				{groups.length > 0 && (
-					<div {...LIST_PINNED} className="sticky top-14 z-10 bg-well">
+					<div {...LIST_PINNED} className="sticky top-(--list-bar-height) z-10 bg-well">
 						<BrowserHeader />
 					</div>
 				)}

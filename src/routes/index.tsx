@@ -1,10 +1,9 @@
 import { useIsMutating, useQueries } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
-import { type ReactNode, useCallback, useLayoutEffect, useMemo } from "react";
+import { useCallback, useLayoutEffect, useMemo } from "react";
 import { z } from "zod";
-import { HeaderMenu, type HeaderMenuEntry } from "#/components/header-menu.tsx";
-import { LibraryEmpty, LibraryList, LibrarySortMenu } from "#/components/library-parts.tsx";
+import { LibraryEmpty, LibraryList, LibrarySort } from "#/components/library-parts.tsx";
 import { useChooseSongsEntry } from "#/components/library-songs.tsx";
 import { Loaded, SongsPlaceholder, TilesPlaceholder } from "#/components/loaded.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
@@ -12,6 +11,7 @@ import { RestoreOnLibrary } from "#/components/restore.tsx";
 import { Screen } from "#/components/screen.tsx";
 import { SearchPalette } from "#/components/search-palette.tsx";
 import { ViewToggle } from "#/components/view-toggle.tsx";
+import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
 import { type LibraryView, playlistTracks, type Track } from "#/lib/api.ts";
@@ -75,37 +75,6 @@ function usePlaylistMembers(search: SearchRules): PlaylistMembers {
 				}),
 			),
 	});
-}
-
-/** The header's `⋯`: Rescan where songs have a folder, and on a phone choosing songs. */
-function libraryMenu({
-	hasRoot,
-	scanning,
-	onRescan,
-	chooseSongs,
-}: {
-	hasRoot: boolean;
-	scanning: boolean;
-	onRescan: () => void;
-	chooseSongs: HeaderMenuEntry;
-}): ReactNode {
-	if (!(hasRoot || chooseSongs)) {
-		return null;
-	}
-	return (
-		<HeaderMenu
-			entries={[
-				chooseSongs,
-				hasRoot && {
-					label: scanning ? "Scanning…" : "Rescan",
-					icon: <RefreshCw />,
-					hint: "Look for added, changed and removed files",
-					onSelect: onRescan,
-					disabled: scanning,
-				},
-			]}
-		/>
-	);
 }
 
 /**
@@ -192,12 +161,16 @@ function Library() {
 				<PageHeader
 					title="Library"
 					titleHint={root.data ?? undefined}
-					actions={libraryMenu({
-						hasRoot,
-						scanning,
-						onRescan: () => scan.mutate("saved"),
+					menu={[
 						chooseSongs,
-					})}
+						hasRoot && {
+							label: "Rescan",
+							icon: scanning ? <BeatLoader /> : <RefreshCw />,
+							hint: "Look for added, changed and removed files",
+							onSelect: () => scan.mutate("saved"),
+							disabled: scanning,
+						},
+					]}
 					tabs={
 						libraryEmpty ? undefined : (
 							<ViewToggle
@@ -207,22 +180,21 @@ function Library() {
 							/>
 						)
 					}
-					search={
-						libraryEmpty ? undefined : (
-							<SearchPalette
-								search={filters}
-								onSearch={setFilters}
-								text={search}
-								onText={setSearch}
-								found={picked.length}
-								onDevice={onDeviceIds}
-								trailing={<LibrarySortMenu view={view} sorts={sorts} segment />}
-							/>
-						)
-					}
 				/>
 			}
 		>
+			{!libraryEmpty && (
+				<SearchPalette
+					search={filters}
+					onSearch={setFilters}
+					text={search}
+					onText={setSearch}
+					found={picked.length}
+					onDevice={onDeviceIds}
+				>
+					<LibrarySort view={view} sorts={sorts} />
+				</SearchPalette>
+			)}
 			<div className={cn(PAGE_SIDES, "pt-4 empty:hidden")}>
 				<RestoreOnLibrary
 					onOpenTarget={(targetId) =>

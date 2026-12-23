@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { ExportList } from "#/components/export-list.tsx";
+import { ListBar } from "#/components/list-bar.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { EmptyLine } from "#/components/page.tsx";
-import { SearchField } from "#/components/search-field.tsx";
 import type { ExportSelection } from "#/lib/api.ts";
 import { type ExportSources, exportGroups, rowCount } from "#/lib/export-rows.ts";
-import { INSET_BOX } from "#/lib/page-layout.ts";
+import { INSET_BOX, PAGE_SIDES } from "#/lib/page-layout.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useExportSources, useOpenAtFirst } from "#/lib/use-usb-export.ts";
 import { cn } from "#/lib/utils.ts";
@@ -65,14 +65,18 @@ function Checklist({
 		[sources, selection, openTags, query],
 	);
 	return (
-		<div className="space-y-2">
+		<div className={cn(phone ? "-mx-4" : [INSET_BOX, "overflow-hidden pb-2"])}>
 			{rowCount(sources, null) > SEARCH_FROM && (
-				<div className="flex">
-					<SearchField value={query} onChange={setQuery} placeholder="Search playlists and tags" />
-				</div>
+				<ListBar pinned={false}>
+					<ListBar.Search
+						value={query}
+						onChange={setQuery}
+						placeholder="Search playlists and tags"
+					/>
+				</ListBar>
 			)}
 			{groups.library.length === 0 ? (
-				<EmptyLine className="px-0">
+				<EmptyLine className={PAGE_SIDES}>
 					{query.trim() === "" ? "No playlists or tags with songs yet" : "Nothing by that name"}
 				</EmptyLine>
 			) : (
@@ -82,7 +86,6 @@ function Checklist({
 					onChoose={onChange}
 					openTags={openTags}
 					onOpenTags={setOpened}
-					className={cn(phone ? "-mx-4" : [INSET_BOX, "overflow-hidden pb-2"])}
 				/>
 			)}
 		</div>

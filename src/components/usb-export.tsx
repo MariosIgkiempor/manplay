@@ -4,12 +4,12 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { EffectText, ExportList } from "#/components/export-list.tsx";
 import { ExportSongs } from "#/components/export-songs.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
+import { ListBar } from "#/components/list-bar.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyLine, EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
 import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { Group, Screen } from "#/components/screen.tsx";
-import { SearchField } from "#/components/search-field.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { EffectList } from "#/components/ui/explainer.tsx";
@@ -46,10 +46,8 @@ import { useSwapMotion } from "#/lib/use-swap-motion.ts";
 import {
 	originOf,
 	type UsbExportTab,
-	useExportDraft,
 	useExportListSongs,
 	useUsbExport,
-	useUsbExportRun,
 } from "#/lib/use-usb-export.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -153,6 +151,17 @@ function Chooser({
 	);
 	const rows = rowsOf(groups);
 	const focus = rows.find((row) => row.key === x.focus) ?? firstRow(groups);
+	// A phone's short list needs none.
+	const searched = rowCount(sources, diff) > (phone ? SEARCH_FROM : 0);
+	const bar = searched && (
+		<ListBar>
+			<ListBar.Search
+				value={x.query}
+				onChange={x.setQuery}
+				placeholder="Search playlists and tags"
+			/>
+		</ListBar>
+	);
 	const list =
 		rows.length === 0 ? (
 			<NothingListed query={x.query} />
@@ -171,7 +180,7 @@ function Chooser({
 						search: { mount: x.drive.mount, tab: "export", list: key },
 					}),
 				}}
-				className={cn("pb-6", !phone && "min-w-0 flex-1 sm:overflow-y-auto sm:overscroll-contain")}
+				className={cn("pb-6", !phone && "min-h-0 flex-1 sm:overflow-y-auto sm:overscroll-contain")}
 			/>
 		);
 	return (
@@ -189,12 +198,6 @@ function Chooser({
 						Gemini players cannot load {plural(diff.geminiUnplayable, "song")}: not MP3 or WAV
 					</p>
 				)}
-				{phone && rowCount(sources, diff) > SEARCH_FROM && (
-					// Beside the last chips while folded, a row of its own once open.
-					<div className="flex flex-1 has-data-search-open:basis-full">
-						<ExportSearch drive={x.drive} />
-					</div>
-				)}
 			</div>
 			<Problems x={x} failed={failed} />
 			<WordTags
@@ -203,10 +206,16 @@ function Chooser({
 				className={cn(PAGE_SIDES, "border-hairline border-b py-2.5")}
 			/>
 			{phone ? (
-				list
+				<div>
+					{bar}
+					{list}
+				</div>
 			) : (
 				<div className="flex min-h-0 flex-1">
-					{list}
+					<div className="flex min-w-0 flex-1 flex-col">
+						{bar}
+						{list}
+					</div>
 					{focus && <SongsPane x={x} sources={sources} selection={selection} row={focus} />}
 				</div>
 			)}
@@ -256,23 +265,6 @@ function Problems({ x, failed }: { x: UsbExportTab; failed: string | null }) {
 				</div>
 			)}
 		</div>
-	);
-}
-
-/** Filters every group of the list, while it shows; in the page's tab row, or over a phone's list. */
-export function ExportSearch({ drive, className }: { drive: UsbDrive; className?: string }) {
-	const { draft, change } = useExportDraft(drive);
-	const status = useUsbExportRun(drive).latest?.status;
-	if (status === "pending" || status === "success" || !drive.writable) {
-		return null;
-	}
-	return (
-		<SearchField
-			{...(className !== undefined && { className })}
-			value={draft.query}
-			onChange={(query) => change({ query })}
-			placeholder="Search playlists and tags"
-		/>
 	);
 }
 

@@ -1,6 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { RefreshCw, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
+import type { HeaderAction, HeaderMenuRows } from "#/components/header-tools.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
 import { Screen } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -19,7 +20,8 @@ import type { RecordLabel } from "#/lib/vinyl.ts";
 export function Page({
 	title,
 	meta,
-	actions,
+	action,
+	menu,
 	tabs,
 	record,
 	children,
@@ -27,7 +29,10 @@ export function Page({
 }: {
 	title: string;
 	meta?: ReactNode;
-	actions?: ReactNode;
+	/** What someone comes to the page to do. */
+	action?: HeaderAction | undefined;
+	/** Everything else it can do, in the header's `⋯`. */
+	menu?: HeaderMenuRows | undefined;
 	tabs?: ReactNode;
 	/** The label of the record in the header's corner: what the page is. */
 	record?: RecordLabel | undefined;
@@ -38,7 +43,14 @@ export function Page({
 	return (
 		<Screen
 			header={
-				<PageHeader title={title} meta={meta} actions={actions} tabs={tabs} record={record} />
+				<PageHeader
+					title={title}
+					meta={meta}
+					action={action}
+					menu={menu}
+					tabs={tabs}
+					record={record}
+				/>
 			}
 			className={className}
 		>

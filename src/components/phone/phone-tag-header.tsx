@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { ListTree } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { RowMenu } from "#/components/menu.tsx";
 import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
@@ -10,7 +9,7 @@ import { TagIconSheet } from "#/components/tag-icon-picker.tsx";
 import type { Tag } from "#/lib/api.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
 import type { SheetEntry } from "#/lib/phone-menu.ts";
-import { buildTagTree, type TagNode, type TagReach } from "#/lib/tag-tree.ts";
+import { buildTagTree, type TagNode } from "#/lib/tag-tree.ts";
 import { cn } from "#/lib/utils.ts";
 
 function findNode(nodes: readonly TagNode[], name: string): TagNode | undefined {
@@ -34,17 +33,11 @@ export function usePhoneTagHeader({
 	name,
 	tag,
 	parent,
-	hasSubtags,
-	reach,
-	onReach,
 }: {
 	name: string;
 	/** Its own row; null for a level that is only there for its subtags. */
 	tag: Tag | null;
 	parent: string | undefined;
-	hasSubtags: boolean;
-	reach: TagReach;
-	onReach: (reach: TagReach) => void;
 }) {
 	const menu = usePhoneTagMenu();
 	const [choosingIcon, setChoosingIcon] = useState(false);
@@ -56,16 +49,7 @@ export function usePhoneTagHeader({
 		[all, name],
 	);
 	const icon = tag?.icon ?? null;
-	const entries: SheetEntry[] = [
-		hasSubtags && {
-			label: "Include subtags",
-			icon: <ListTree />,
-			checked: reach === "withSubtags",
-			onSelect: () => onReach(reach === "withSubtags" ? "tagOnly" : "withSubtags"),
-		},
-		"separator",
-		...(node ? menu.entries(node) : []),
-	];
+	const entries: SheetEntry[] = node ? menu.entries(node) : [];
 	const subtags: ReactNode = shownNode && shownNode.children.length > 0 && (
 		<SubtagChips>
 			{shownNode.children.map((n) => (
