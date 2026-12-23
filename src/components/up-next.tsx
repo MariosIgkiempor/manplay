@@ -22,6 +22,7 @@ import { useKeyScope } from "#/lib/keys.ts";
 import { songs } from "#/lib/library-changes.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
+import { occurrenceKeys } from "#/lib/occurrence-keys.ts";
 import { ROW_HOVER } from "#/lib/page-layout.ts";
 import { previewOrder } from "#/lib/sidebar-order.ts";
 import { typeScale } from "#/lib/type-scale.ts";
@@ -48,12 +49,12 @@ interface Row {
 
 /** Waiting songs as rows, the first of them at `from` in the queue. */
 function waitingRows(tracks: readonly Track[], from: number): Row[] {
-	const seen = new Map<number, number>();
-	return tracks.map((track, offset) => {
-		const times = seen.get(track.id) ?? 0;
-		seen.set(track.id, times + 1);
-		return { key: `${track.id}#${times}`, at: from + offset, track };
-	});
+	const keys = occurrenceKeys(tracks.map((track) => track.id));
+	return tracks.map((track, offset) => ({
+		key: keys[offset] ?? String(from + offset),
+		at: from + offset,
+		track,
+	}));
 }
 
 /** The waiting song being dragged, if one of this list is. */
