@@ -1,5 +1,5 @@
 import { Check, ChevronRight } from "lucide-react";
-import { type ReactNode, type Ref, useState } from "react";
+import { type ReactNode, type Ref, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FrameFooterSlot } from "#/components/form-frame.tsx";
 import type { MenuSubmenu } from "#/components/menu.tsx";
@@ -13,6 +13,7 @@ import { PHONE_CONTROLS, ROWS } from "#/lib/page-layout.ts";
 import type { SheetEntry } from "#/lib/phone-menu.ts";
 import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
 import { TOUR_KEEP_CLEAR, type TourTarget } from "#/lib/tutorial-script.ts";
+import { useFootGlide } from "#/lib/use-foot-glide.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -34,6 +35,8 @@ export function BottomSheet({
 	children: ReactNode;
 }) {
 	const { drawn, gone } = useSheetPresence(open);
+	const sheet = useRef<HTMLElement>(null);
+	useFootGlide(sheet, open);
 	const body = popupContainer();
 	if (!(drawn && body)) {
 		return null;
@@ -65,12 +68,17 @@ export function BottomSheet({
 			<PhoneSheet
 				open={open}
 				label={label}
+				sheetRef={sheet}
 				onDismiss={onClose}
 				onClosed={() => {
 					gone();
 					onClosed?.();
 				}}
-				className="top-auto z-[61] max-h-[88dvh] rounded-t-3xl bg-well pt-1 shadow-[0_-10px_30px_oklch(0_0_0/20%)]"
+				className={cn(
+					"top-auto z-[61] max-h-[88dvh] rounded-t-3xl bg-well pt-1 shadow-[0_-10px_30px_oklch(0_0_0/20%)]",
+					// Ground below the window's foot, for a sheet still gliding down to a smaller height.
+					"after:absolute after:inset-x-0 after:top-full after:h-dvh after:bg-well",
+				)}
 			>
 				<div
 					{...{ [SCREEN_SCROLLER_ATTRIBUTE]: "" }}
