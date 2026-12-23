@@ -39,7 +39,7 @@ import {
 	type TargetScan,
 	targetShortName,
 } from "#/lib/api.ts";
-import { timeAgo } from "#/lib/format.ts";
+import { countOf, timeAgo } from "#/lib/format.ts";
 import { useLibraryWide } from "#/lib/library-wide.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { restText, splitRead } from "#/lib/needs-you.ts";
@@ -865,7 +865,7 @@ function Gather({
 						total={total}
 						waiting={outcome.questions.length}
 						libraryData={libraryIds.length > 0}
-						needsConfirm={removing > 0 && !understood}
+						unconfirmedDeletes={understood ? 0 : removing}
 						onRun={() => void run()}
 					/>
 				</div>
@@ -1018,7 +1018,7 @@ function SyncButton({
 	total,
 	waiting,
 	libraryData,
-	needsConfirm,
+	unconfirmedDeletes,
 	onRun,
 }: {
 	busy: boolean;
@@ -1026,8 +1026,8 @@ function SyncButton({
 	/** Songs edited on both sides that still need a choice; they wait, the rest can run. */
 	waiting: number;
 	libraryData: boolean;
-	/** Deletes are ticked but not confirmed yet. */
-	needsConfirm: boolean;
+	/** Files to delete there whose box (`DeleteGuard`) is not ticked yet; nothing runs before it is. */
+	unconfirmedDeletes: number;
 	onRun: () => void;
 }) {
 	let label = `Sync ${total.toLocaleString()} changes`;
@@ -1037,12 +1037,14 @@ function SyncButton({
 		label = `Choose for ${waiting.toLocaleString()} ${waiting === 1 ? "song" : "songs"} first`;
 	} else if (total === 0) {
 		label = "Sync library data";
+	} else if (unconfirmedDeletes > 0) {
+		label = `Tick “Delete ${countOf(unconfirmedDeletes, "file")}” first`;
 	}
 	return (
 		<Button
 			className="flex-1"
 			onClick={onRun}
-			disabled={busy || (total === 0 && (!libraryData || waiting > 0)) || needsConfirm}
+			disabled={busy || (total === 0 && (!libraryData || waiting > 0)) || unconfirmedDeletes > 0}
 		>
 			{busy ? <BeatLoader /> : <RefreshCw />}
 			{label}

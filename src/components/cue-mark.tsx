@@ -28,7 +28,7 @@ export function CueMark({ cue, className }: { cue: Cue; className?: string }) {
 			<CueColor cue={cue} />
 			<span className="font-medium">{cueLabel(cue)}</span>
 			<span className={FIGURE}>{stamp(cue.start)}</span>
-			{cue.name !== "" && <span className="truncate opacity-80">{cue.name}</span>}
+			{cue.name !== "" && <span className="truncate">{cue.name}</span>}
 		</span>
 	);
 }

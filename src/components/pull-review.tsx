@@ -120,7 +120,7 @@ function FolderPath({ dir }: { dir: string }) {
 				// biome-ignore lint/suspicious/noArrayIndexKey: path segments can repeat
 				<span key={i} className="text-muted-foreground">
 					{p}
-					<span className="px-1 opacity-50">/</span>
+					<span className="px-1">/</span>
 				</span>
 			))}
 			<span className="font-medium">{last}</span>

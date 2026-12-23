@@ -10,7 +10,7 @@ import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { RouteName, When } from "#/components/when.tsx";
 import { useActionState } from "#/lib/action-state.ts";
 import { type DeletedItem, type RemovedSong, restoreRemovedSongs } from "#/lib/api.ts";
-import { devicesPlace, songs } from "#/lib/library-changes.ts";
+import { songs } from "#/lib/library-changes.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import {
 	refreshAfterFsChange,
@@ -20,6 +20,7 @@ import {
 } from "#/lib/queries.ts";
 import {
 	type Deletion,
+	deletedItemPlace,
 	deletedItemRow,
 	deletedNewestFirst,
 	deletedSongRow,
@@ -69,7 +70,7 @@ function DeletedItemMoment({ item }: { item: DeletedItem }) {
 	return (
 		<Timeline.Moment>
 			<Timeline.Head
-				who={<RouteName route={{ kind: "at", place: devicesPlace([item.by]) }} />}
+				who={<RouteName route={{ kind: "at", place: deletedItemPlace(item) }} />}
 				actions={
 					<RestoreButton
 						size="xs"

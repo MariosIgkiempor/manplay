@@ -480,7 +480,7 @@ const HERE: RoutePlace = { kind: "here" };
 
 /**
  * The review's breakdown: the questions, then what this library gets, then what each destination
- * gets, then the files that stay where they are. An unticked change stays in its place, faint.
+ * gets, then the files that stay where they are. An unticked change stays in its place, quiet.
  */
 export function OutcomeBreakdown({
 	outcome,

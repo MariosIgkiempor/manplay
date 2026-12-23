@@ -391,7 +391,7 @@ function TimelineRow({
 	tick?: ReactNode;
 	/** The tick's id, for a file's name to press it too. */
 	tickId?: string | undefined;
-	/** In a plan, it is left out: all but its tick is faint. */
+	/** In a plan, it is left out: all but its tick is quiet. */
 	off?: boolean;
 	/** Why this is done to it, on hovering its mark. */
 	why?: string | undefined;
@@ -414,8 +414,7 @@ function TimelineRow({
 			columns.row,
 			// How tall the first line is, which the mark, the name and the first change share.
 			subject.kind === "file" ? "[--line:1.5rem]" : "[--line:1.75rem]",
-			"[&>:not([data-tick])]:transition-opacity",
-			off && "[&>:not([data-tick])]:opacity-45",
+			off && "left-out",
 			className,
 		),
 		style,

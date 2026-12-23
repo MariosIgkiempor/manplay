@@ -32,7 +32,7 @@ export function EditMomentView({
 				<When at={moment.at} />
 				<Timeline.Counts counts={moment.counts} />
 			</Timeline.Head>
-			<div className={cn(sync?.undone && "opacity-60")}>
+			<div className={cn(sync?.undone && "left-out")}>
 				{children ?? <Timeline.Rows rows={moment.rows} />}
 			</div>
 			{undo.note}

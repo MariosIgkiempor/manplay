@@ -358,7 +358,7 @@ function AsideRow({ target, song }: { target: SyncTarget; song: Aside }) {
 			}}
 			aside={
 				<>
-					<span className="w-20 text-right">{dayLabel(song.at)}</span>
+					<span className="mr-1.5 w-20 text-right">{dayLabel(song.at)}</span>
 					{result === null && (
 						<Button
 							size="xs"

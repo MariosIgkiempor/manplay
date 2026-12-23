@@ -22,6 +22,10 @@ export function removersPlace(removed: readonly WhoRemoved[]): Place {
 		: devicesPlace([...new Set(removed.map((song) => (song.here ? "this device" : song.by)))]);
 }
 
+/** Who deleted a shared item: the backend says "This device" for this one (`recent::THIS_DEVICE`). */
+export const deletedItemPlace = ({ by }: Pick<DeletedItem, "by">): Place =>
+	by === "This device" ? { kind: "here" } : devicesPlace([by]);
+
 /** What is said above the removals that wait for one reason. */
 const WHY_IT_WAITS: Record<WhyRemovalWaits, string> = {
 	tooMany: `More than ${REMOVALS_WITHOUT_ASKING} at once need your OK.`,

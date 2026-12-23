@@ -4,6 +4,7 @@ import { listFileRemovals, listRemovedSongs } from "#/lib/api.ts";
 import { devicesPlace } from "#/lib/library-changes.ts";
 import type { Place } from "#/lib/moments.ts";
 import {
+	deletedItemPlace,
 	deletionsOf,
 	goneText,
 	keepConsequence,
@@ -34,6 +35,18 @@ const removal = (change: Partial<typeof SONG | { by: string; here: boolean }> = 
 	({ ...SONG, why: "missingOnly", ...change }) as FileRemoval;
 
 const HERE = { by: "this-mac", here: true };
+
+describe("deletedItemPlace", () => {
+	it.each([
+		{ by: "This device", place: { kind: "here" } },
+		{
+			by: "studio-mac",
+			place: { kind: "devices", devices: [{ name: "studio-mac", here: false }] },
+		},
+	])("$by", ({ by, place }) => {
+		expect(deletedItemPlace({ by })).toMatchObject(place);
+	});
+});
 
 describe("removersPlace", () => {
 	it.each<[string, FileRemoval[], Place]>([

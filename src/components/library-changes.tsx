@@ -61,7 +61,7 @@ function BatchMoment({ batch }: { batch: LibraryChangeBatch }) {
 				<When at={moment.at} />
 				<Timeline.Counts counts={moment.counts} />
 			</Timeline.Head>
-			<div key={`${everyEdit}`} className={cn(swapped, batch.undone && "opacity-60")}>
+			<div key={`${everyEdit}`} className={cn(swapped, batch.undone && "left-out")}>
 				{everyEdit ? <SyncEdits batch={batch.id} /> : <Timeline.Rows rows={moment.rows} />}
 			</div>
 			{undo.note}
