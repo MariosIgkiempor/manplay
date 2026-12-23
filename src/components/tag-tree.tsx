@@ -2,6 +2,7 @@ import { Check, Plus, Tag as TagMark } from "lucide-react";
 import { type ReactNode, useCallback, useLayoutEffect, useRef } from "react";
 import { TagTreeName } from "#/components/tag-icon.tsx";
 import { holderOf, topAtRest } from "#/lib/drawn-scale.ts";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { laidOutRect, useListMotion } from "#/lib/list-motion.ts";
 import type { Option, OptionCursor } from "#/lib/option-cursor.ts";
 import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
@@ -115,6 +116,7 @@ export function OptionList<Item extends Option>({
 	return (
 		<div
 			ref={listRef}
+			{...LIST_EDGE}
 			id={cursor.listId}
 			role="listbox"
 			tabIndex={-1}

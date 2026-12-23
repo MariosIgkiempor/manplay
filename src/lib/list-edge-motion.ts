@@ -122,6 +122,13 @@ interface Glide {
 	saved: Record<(typeof HIDING)[number], string>;
 }
 
+function erase({ animations, slices }: Glide) {
+	for (const animation of animations) {
+		animation.cancel();
+	}
+	slices.remove();
+}
+
 /** How far `element`'s ancestors and it are drawn from where they are laid out, on y and x. */
 type DrawnShift = { x: Pixels; y: Pixels };
 
@@ -198,6 +205,11 @@ export class EdgeGlides {
 		}
 	}
 
+	/** False when there is nothing to draw, or the slices would be cut off: a list that scrolls. */
+	private canDrawFor(edge: HTMLElement): boolean {
+		return edge.offsetWidth > 0 && !(edge === this.list && scrollsNow(edge));
+	}
+
 	private start(
 		edge: HTMLElement,
 		from: Pixels,
@@ -208,18 +220,61 @@ export class EdgeGlides {
 		const surface = running?.surface ?? surfaceOf(edge);
 		const slices = slicesFor(from, to, surface.caps);
 		if (running) {
-			for (const animation of running.animations) {
-				animation.cancel();
-			}
-			running.slices.remove();
+			erase(running);
+			edge.style.overflow = running.saved.overflow;
 		}
-		if (slices === null || edge.offsetWidth === 0) {
+		if (slices === null || !this.canDrawFor(edge)) {
 			if (running) {
 				this.land(edge, running);
 			}
 			return;
 		}
-		const layer = this.layerFor();
+		// Read before the slices are drawn, which can make a scrollbar of their own.
+		const overflow = cutsContent(edge) ? "visible" : edge.style.overflow;
+		const { group, middle, bottom } = this.draw(edge, to, shift, surface, slices);
+		const motion = popMotion();
+		const animations = [
+			middle.animate([{ scale: `1 ${slices.middleScaleFrom}` }, { scale: "1 1" }], motion),
+			bottom.animate(
+				[{ translate: `0px ${slices.bottomShiftFrom}px` }, { translate: "0px 0px" }],
+				motion,
+			),
+		];
+		if (Math.abs(shift.x) >= MIN_CHANGE || Math.abs(shift.y) >= MIN_CHANGE) {
+			animations.push(
+				group.animate(
+					[{ translate: `${shift.x}px ${shift.y}px` }, { translate: "0px 0px" }],
+					motion,
+				),
+			);
+		}
+		const glide: Glide = {
+			surface,
+			slices: group,
+			bottom,
+			animations,
+			saved: running?.saved ?? this.hide(edge),
+		};
+		edge.style.overflow = overflow;
+		this.gliding.set(edge, glide);
+		const [first] = animations;
+		if (first) {
+			first.onfinish = () => {
+				if (this.gliding.get(edge) === glide) {
+					this.land(edge, glide);
+				}
+			};
+		}
+	}
+
+	/** Draws the slices of `edge`, `to` tall, where it is laid out: as it is drawn less its `shift`. */
+	private draw(
+		edge: HTMLElement,
+		to: Pixels,
+		shift: DrawnShift,
+		surface: Surface,
+		slices: Slices,
+	): { group: HTMLElement; middle: HTMLElement; bottom: HTMLElement } {
 		const box = drawnBox(edge, this.list);
 		const group = document.createElement("div");
 		Object.assign(group.style, {
@@ -263,40 +318,8 @@ export class EdgeGlides {
 			borderTopRightRadius: "0",
 			clipPath: `inset(0 -${room} -${room} -${room})`,
 		});
-		layer.append(group);
-		const motion = popMotion();
-		const animations = [
-			middle.animate([{ scale: `1 ${slices.middleScaleFrom}` }, { scale: "1 1" }], motion),
-			bottom.animate(
-				[{ translate: `0px ${slices.bottomShiftFrom}px` }, { translate: "0px 0px" }],
-				motion,
-			),
-		];
-		if (Math.abs(shift.x) >= MIN_CHANGE || Math.abs(shift.y) >= MIN_CHANGE) {
-			animations.push(
-				group.animate(
-					[{ translate: `${shift.x}px ${shift.y}px` }, { translate: "0px 0px" }],
-					motion,
-				),
-			);
-		}
-		const glide: Glide = {
-			surface,
-			slices: group,
-			bottom,
-			animations,
-			saved: running?.saved ?? this.hide(edge),
-		};
-		showPastEdge(edge, glide.saved.overflow);
-		this.gliding.set(edge, glide);
-		const [first] = animations;
-		if (first) {
-			first.onfinish = () => {
-				if (this.gliding.get(edge) === glide) {
-					this.land(edge, glide);
-				}
-			};
-		}
+		this.layerFor().append(group);
+		return { group, middle, bottom };
 	}
 
 	/** Hides `edge`'s own surface, which the slices draw. */
@@ -313,10 +336,7 @@ export class EdgeGlides {
 
 	/** Removes `edge`'s slices and gives it back its own surface, without a transition. */
 	private land(edge: HTMLElement, glide: Glide) {
-		for (const animation of glide.animations) {
-			animation.cancel();
-		}
-		glide.slices.remove();
+		erase(glide);
 		this.gliding.delete(edge);
 		const { transition, ...rest } = glide.saved;
 		Object.assign(edge.style, rest);
@@ -363,31 +383,28 @@ export class EdgeGlides {
 	}
 }
 
-/** True when all that `scroller` holds shows without scrolling, by where it is laid out. */
+/**
+ * True when all that `scroller` holds shows without scrolling, by where it is laid out: rows
+ * sliding in it, and the scrollbars those make, do not count.
+ */
 function holdsAll(scroller: HTMLElement): boolean {
 	const last = scroller.lastElementChild;
 	if (!(last instanceof HTMLElement)) {
 		return true;
 	}
 	const start = last.offsetParent === scroller ? 0 : scroller.offsetTop + scroller.clientTop;
-	return last.offsetTop + last.offsetHeight - start <= scroller.clientHeight + MIN_CHANGE;
+	const room = scroller.offsetHeight - scroller.clientTop * 2;
+	return last.offsetTop + last.offsetHeight - start <= room + MIN_CHANGE;
 }
 
-/**
- * True when `edge` cuts off rows sliding up from below its new bottom, and need not: it only clips,
- * or it scrolls with nothing to scroll.
- */
+/** True when `element` scrolls, and has something to scroll to. */
+const scrollsNow = (element: HTMLElement) =>
+	/auto|scroll/.test(getComputedStyle(element).overflowY) && !holdsAll(element);
+
+/** True when `edge` cuts off rows sliding up from below its new bottom, and need not. */
 function cutsContent(edge: HTMLElement): boolean {
 	const { overflowX, overflowY } = getComputedStyle(edge);
-	return /auto|scroll/.test(overflowY) ? holdsAll(edge) : /hidden|clip/.test(overflowX + overflowY);
-}
-
-/** Lets the rows of `edge` show past it for its glide, where its own `overflow` need not cut them. */
-function showPastEdge(edge: HTMLElement, overflow: string) {
-	edge.style.overflow = overflow;
-	if (cutsContent(edge)) {
-		edge.style.overflow = "visible";
-	}
+	return /auto|scroll|hidden|clip/.test(overflowX + overflowY) && !scrollsNow(edge);
 }
 
 /** How far a slice is shifted on y right now. */

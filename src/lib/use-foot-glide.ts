@@ -24,8 +24,16 @@ const moves = (animation: Animation) =>
 export interface FootGlideOptions {
 	/** For one whose content moves on another timing. */
 	motion?: () => Motion;
-	/** False while its top is what stays, which needs no glide. */
-	onFoot?: () => boolean;
+	/** Where its top is laid out, for one whose foot may move too; its foot stays when not given. */
+	top?: () => Pixels;
+}
+
+/**
+ * How far below its place the top of something starts, to be drawn where it was: `rose` as it was
+ * read, held to what growing by `grew` can have moved it. Any more is something else moving it.
+ */
+export function startOfGlide(rose: Pixels, grew: Pixels): Pixels {
+	return Math.max(Math.min(0, grew), Math.min(Math.max(0, grew), rose));
 }
 
 /**
@@ -37,21 +45,28 @@ export interface FootGlideOptions {
  */
 export function glideOnFoot(
 	el: HTMLElement,
-	{ motion = () => TRAVEL_MOTION, onFoot = () => true }: FootGlideOptions = {},
+	{ motion = () => TRAVEL_MOTION, top = () => -el.offsetHeight }: FootGlideOptions = {},
 ): () => void {
 	const roomUnder = () => getComputedStyle(el).paddingBottom;
 	let height = el.offsetHeight;
+	let topAt = top();
 	let room = roomUnder();
 	const watch = new ResizeObserver(() => {
-		const was = { height, room };
+		const was = { height, topAt, room };
 		height = el.offsetHeight;
+		topAt = top();
 		room = roomUnder();
 		const held = el.style.translate !== "";
 		const still = Math.abs(height - was.height) < LEAST_CHANGE;
-		if (still || held || room !== was.room || !onFoot() || reducedMotion()) {
+		if (still || held || room !== was.room || reducedMotion()) {
 			return;
 		}
-		const from = height - was.height + shiftDown(getComputedStyle(el).translate, was.height);
+		const from =
+			startOfGlide(was.topAt - topAt, height - was.height) +
+			shiftDown(getComputedStyle(el).translate, was.height);
+		if (Math.abs(from) < LEAST_CHANGE) {
+			return;
+		}
 		for (const moving of el.getAnimations()) {
 			if (moves(moving)) {
 				moving.cancel();

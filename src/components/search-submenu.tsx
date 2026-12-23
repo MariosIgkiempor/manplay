@@ -10,7 +10,9 @@ import {
 } from "react";
 import { SubmenuPopup } from "#/components/ui/popup.tsx";
 import { foldText } from "#/lib/compare-text.ts";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { menuItem, popup, submenuTrigger } from "#/lib/menu-styles.ts";
+import { useFrameGlide } from "#/lib/use-frame-glide.ts";
 import { cn } from "#/lib/utils.ts";
 
 export interface SearchItem {
@@ -35,6 +37,8 @@ export function FieldSubmenu({
 	onClosed?: () => void;
 	children: ReactNode;
 }) {
+	// What it finds follows the typing: rows that go or come do so at once.
+	const glideFrame = useFrameGlide({ movesOnly: true });
 	return (
 		<MenuSub onOpenChangeComplete={(open) => !open && onClosed?.()}>
 			<MenuSubTrigger className={`${submenuTrigger} w-full justify-between`}>
@@ -43,7 +47,9 @@ export function FieldSubmenu({
 				</span>
 				<ChevronRight className="size-4" />
 			</MenuSubTrigger>
-			<SubmenuPopup className={cn(popup, className)}>{children}</SubmenuPopup>
+			<SubmenuPopup ref={glideFrame} {...LIST_EDGE} className={cn(popup, className)}>
+				{children}
+			</SubmenuPopup>
 		</MenuSub>
 	);
 }
@@ -168,7 +174,7 @@ export function SearchSubmenu({
 				}}
 				placeholder={placeholder}
 			/>
-			<div className="max-h-64 overflow-y-auto">
+			<div {...LIST_EDGE} className="max-h-64 overflow-y-auto">
 				{matches.map((t) => (
 					<MenuItem
 						key={t.name}
