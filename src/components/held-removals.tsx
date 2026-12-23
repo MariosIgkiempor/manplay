@@ -20,7 +20,6 @@ import {
 	removersPlace,
 	songTitle,
 } from "#/lib/removals.ts";
-import { cn } from "#/lib/utils.ts";
 
 /**
  * What keeping and removing ask before they act, for one song of a group or for all of them. The
@@ -81,13 +80,13 @@ function WaitingSongs({ group }: { group: RemovalGroup }) {
 	};
 	const waiting = new Map(removals.map((removal) => [removal.audioFp, removal]));
 	return (
-		<Timeline.Moment>
+		<Timeline.Moment className={PHONE_CONTROLS}>
 			<Timeline.Head who={<RouteName route={{ kind: "at", place: by }} />}>
 				{/* One device at about one time says when once, here; otherwise each song does. */}
 				{!several && <When at={Math.max(...removals.map((removal) => removal.at))} />}
 				<Timeline.Counts counts={[{ op: "remove", n: removals.length }]} />
 			</Timeline.Head>
-			<p className="text-muted-foreground text-xs">{group.text}</p>
+			<p className="pl-5 text-muted-foreground text-xs">{group.text}</p>
 			<Timeline.Rows rows={removals.map((r) => removalRow(r, { several, ago: timeAgo }))}>
 				{(row) => {
 					const removal = waiting.get(row.key);
@@ -115,12 +114,12 @@ export function HeldDeletions({ hold }: { hold: DeleteHold }) {
 	const decide = useDecideDeletes();
 	const rest = hold.count - hold.names.length;
 	return (
-		<Timeline.Moment>
+		<Timeline.Moment className={PHONE_CONTROLS}>
 			<Timeline.Head who={<RouteName route={{ kind: "at", place: devicesPlace(hold.by) }} />}>
 				<When at={hold.at} />
 				<Timeline.Counts counts={[{ op: "remove", n: hold.count }]} />
 			</Timeline.Head>
-			<p className="text-muted-foreground text-xs">Nothing else arrives until you choose.</p>
+			<p className="pl-5 text-muted-foreground text-xs">Nothing else arrives until you choose.</p>
 			<Timeline.Rows
 				rows={hold.names.map((name) => ({
 					key: name,
@@ -170,7 +169,7 @@ function HoldAnswers({
 	onRemove: () => void;
 }) {
 	return (
-		<div className={cn(PHONE_CONTROLS, "flex flex-wrap gap-2 pt-2 pb-1")}>
+		<div className="flex flex-wrap gap-2 pt-2 pb-1">
 			<ConfirmButton
 				size="sm"
 				variant="outline"

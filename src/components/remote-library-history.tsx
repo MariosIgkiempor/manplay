@@ -5,6 +5,7 @@ import { HistoryList } from "#/components/history-list.tsx";
 import { ChangeBatches, NoChanges } from "#/components/library-changes.tsx";
 import { EventsPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { Page } from "#/components/page.tsx";
+import { ButtonGroup } from "#/components/ui/button-group.tsx";
 import { Segmented } from "#/components/view-toggle.tsx";
 import { syncEntries } from "#/lib/history.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
@@ -138,7 +139,7 @@ export function RemoteHistory({ place }: { place: LibraryPlace | null }) {
 				)}
 			>
 				<HistoryViews view={view} onChange={setView} hasFiles={targetId !== null} />
-				{filters && <div className="flex items-center gap-2">{filters}</div>}
+				{filters && <ButtonGroup label="Show edits of">{filters}</ButtonGroup>}
 			</div>
 			<div key={view} className={useSwapped(view)}>
 				<HistoryOf view={view} filter={filter} targetId={targetId} />
@@ -159,7 +160,11 @@ export function PhoneHistory() {
 			tabs={<HistoryViews view={view} onChange={setView} hasFiles={false} ruled={false} />}
 		>
 			{filters && (
-				<div className={cn(PAGE_SIDES, "flex items-center gap-2 pt-4 *:flex-1")}>{filters}</div>
+				<div className={cn(PAGE_SIDES, "pt-4")}>
+					<ButtonGroup label="Show edits of" className="flex w-full *:flex-1">
+						{filters}
+					</ButtonGroup>
+				</div>
 			)}
 			{/* Another history draws as it is, instead of sliding out of the last. */}
 			<div key={view} className={useSwapped(view)}>

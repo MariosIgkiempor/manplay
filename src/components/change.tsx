@@ -281,12 +281,15 @@ function ChangeValue({ change, setBy }: { change: ValueChange; setBy?: SetBy | u
 	);
 }
 
-/** A song named in a line, opening its card while the library still has it. */
-function SongLink({ song }: { song: SongLike }) {
+/**
+ * A song named in a line, opening its card while the library still has it. A button cannot be
+ * broken over lines like words, so the comma after it is its own.
+ */
+function SongLink({ song, after }: { song: SongLike; after: string }) {
 	const go = useDetailNav();
 	const { title, trackId } = songFacts(song);
 	if (trackId === null) {
-		return title;
+		return `${title}${after}`;
 	}
 	return (
 		<button
@@ -295,6 +298,7 @@ function SongLink({ song }: { song: SongLike }) {
 			onClick={() => go({ kind: "song", trackId })}
 		>
 			{title}
+			{after}
 		</button>
 	);
 }
@@ -306,23 +310,24 @@ const SONGS_NAMED = 3;
 function Held({ count }: { count: HeldCount }) {
 	const fold = useFold(count.songs, { first: SONGS_NAMED });
 	return (
-		<span className="block min-w-0">
+		<span className="flex min-w-0 items-start gap-1.5">
 			<ChangeCount op={count.op} n={count.n}>
 				{count.after}
 			</ChangeCount>
 			{fold.items.length > 0 && (
-				<span data-in-words className="ml-1.5 text-muted-foreground">
+				<span data-in-words className="min-w-0 text-muted-foreground">
 					{fold.items.map((song, i) => (
 						// biome-ignore lint/suspicious/noArrayIndexKey: a fixed list whose songs can repeat
 						<span key={i}>
-							{i > 0 && ", "}
-							<SongLink song={song} />
+							{i > 0 && " "}
+							<SongLink song={song} after={i < fold.items.length - 1 ? "," : ""} />
 						</span>
 					))}
+					{fold.hidden > 0 && " "}
 					{fold.hidden > 0 && (
 						<button
 							type="button"
-							className="ml-1.5 whitespace-nowrap font-medium text-primary text-xs hover:underline"
+							className="whitespace-nowrap font-medium text-primary text-xs hover:underline"
 							onClick={fold.more}
 						>
 							{fold.hidden.toLocaleString()} more
