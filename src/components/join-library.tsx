@@ -374,7 +374,13 @@ function SongsToUpload({ place, after }: { place: LibraryPlace; after: string })
 	if (place.kind !== "target" || songs !== "folder") {
 		return null;
 	}
-	return <UploadCount targetId={place.target.id} where={placeName(place)} after={after} />;
+	return (
+		// Room for the answer while it is counted: the card has found its place by then, and growing
+		// would push it over the button it came from.
+		<div className="mt-3 min-h-10 text-sm">
+			<UploadCount targetId={place.target.id} where={placeName(place)} after={after} />
+		</div>
+	);
 }
 
 function UploadCount({
@@ -397,21 +403,21 @@ function UploadCount({
 		}
 	}, [neverRead, readNow, targetId]);
 	if (scan.isPending || scan.data === null) {
-		return <LoadingLine className="mt-3">Counting the songs to upload…</LoadingLine>;
+		return <LoadingLine>Counting the songs to upload…</LoadingLine>;
 	}
 	if (scan.isError || scan.data.plan.error !== null) {
 		return (
-			<p className="mt-3 text-muted-foreground text-sm">
+			<p className="text-muted-foreground">
 				The songs to upload could not be counted: {where} could not be read.
 			</p>
 		);
 	}
 	const { songs, bytes } = uploadsOf(scan.data.plan);
 	if (songs === 0) {
-		return <p className="mt-3 text-sm">Every song here is already on {where}.</p>;
+		return <p>Every song here is already on {where}.</p>;
 	}
 	return (
-		<p className="mt-3 text-sm">
+		<p>
 			<span className="font-medium">
 				{songs.toLocaleString()} {songs === 1 ? "song" : "songs"} ({formatBytes(bytes)})
 			</span>{" "}
