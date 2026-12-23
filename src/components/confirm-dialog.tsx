@@ -29,9 +29,11 @@ import {
 	type Handoff,
 	hideOrigin,
 	leaveHandoff,
+	type MorphLook,
 	type MorphParts,
 	morphClose,
 	morphFade,
+	morphLook,
 	morphOpen,
 	showOrigin,
 	takeHandoff,
@@ -296,9 +298,10 @@ function morphParts(root: ParentNode): MorphParts | null {
 
 /**
  * When the question goes: a question taking its place grows out of it; otherwise a copy of it is
- * left on the page to shrink back into the button, which then shows again.
+ * left on the page to shrink back into the button, which then shows again. `look` is how it was drawn
+ * as it went.
  */
-function morphAway(overlay: HTMLElement, origin: HTMLElement) {
+function morphAway(overlay: HTMLElement, origin: HTMLElement, look: MorphLook | null) {
 	const parts = morphParts(overlay);
 	const left: Handoff = {
 		origin,
@@ -329,14 +332,14 @@ function morphAway(overlay: HTMLElement, origin: HTMLElement) {
 		}
 		if (!origin.isConnected) {
 			showOrigin(origin);
-			morphFade(copyParts).then(
+			morphFade(copyParts, look ?? morphLook(copyParts)).then(
 				() => copy.remove(),
 				() => copy.remove(),
 			);
 			return;
 		}
 		showOrigin(origin);
-		morphClose(copyParts, boxOf(origin)).then(
+		morphClose(copyParts, look ?? morphLook(copyParts), boxOf(origin)).then(
 			() => copy.remove(),
 			() => copy.remove(),
 		);
@@ -361,8 +364,10 @@ function MorphDialog({
 	const before = useRef<ScreenBox | null>(null);
 	const [placed, setPlaced] = useState<CardPlace | null>(null);
 	const [settled, setSettled] = useState(false);
+	const look = useRef<MorphLook | null>(null);
 	const overlay = useCallback(
-		(element: HTMLElement | null) => (element ? () => morphAway(element, origin) : undefined),
+		(element: HTMLElement | null) =>
+			element ? () => morphAway(element, origin, look.current) : undefined,
 		[origin],
 	);
 	useEscape(onCancel);
@@ -391,6 +396,8 @@ function MorphDialog({
 			() => undefined,
 		);
 		return () => {
+			// Read before they are cancelled, which puts the card at rest: `overlay` lets go after this.
+			look.current = morphLook(parts);
 			for (const animation of animations) {
 				animation.cancel();
 			}

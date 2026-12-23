@@ -13,6 +13,21 @@ export interface MorphParts {
 	body: HTMLElement;
 }
 
+/** How a card is drawn at one moment, which its leaving starts from: part way in, it does not jump. */
+export interface MorphLook {
+	frame: ScreenBox;
+	frameOpacity: number;
+	bodyOpacity: number;
+}
+
+export function morphLook({ shell, body }: MorphParts): MorphLook {
+	return {
+		frame: boxOf(shell),
+		frameOpacity: Number(getComputedStyle(shell).opacity),
+		bodyOpacity: Number(getComputedStyle(body).opacity),
+	};
+}
+
 /** The frame takes over from the button this quickly, so the two never both show. */
 const SWAP_MS = 90;
 /** The content comes in a beat after the frame starts to grow, and leaves before it shrinks. */
@@ -58,18 +73,18 @@ const LANDING_SCALE = 0.8;
  * does not bounce, since from a card's size any overshoot would flip it through nothing; the
  * button, fading in under it (`showOrigin`), takes up the wobble. Settles once the frame is gone.
  */
-export function morphClose(parts: MorphParts, to: ScreenBox): Promise<Animation> {
+export function morphClose(parts: MorphParts, from: MorphLook, to: ScreenBox): Promise<Animation> {
 	const at = boxOf(parts.card);
-	parts.body.animate([{ opacity: 1 }, { opacity: 0 }], {
+	parts.body.animate([{ opacity: from.bodyOpacity }, { opacity: 0 }], {
 		duration: BODY_OUT_MS,
 		easing: "ease-out",
 		fill: "both",
 	});
-	parts.shell.animate([{ transform: "none" }, { transform: drawnAs(at, to) }], {
+	parts.shell.animate([{ transform: drawnAs(at, from.frame) }, { transform: drawnAs(at, to) }], {
 		...LEAVE_MOTION,
 		fill: "both",
 	});
-	const fade = parts.shell.animate([{ opacity: 1 }, { opacity: 0 }], {
+	const fade = parts.shell.animate([{ opacity: from.frameOpacity }, { opacity: 0 }], {
 		duration: LEAVE_MOTION.duration * FRAME_GONE_AT,
 		easing: "ease-in",
 		fill: "both",
@@ -98,8 +113,8 @@ export function hideOrigin(origin: HTMLElement) {
 }
 
 /** Fades the card out where it is, for when the button it grew from is no longer on the page. */
-export function morphFade(parts: MorphParts): Promise<Animation> {
-	parts.body.animate([{ opacity: 1 }, { opacity: 0 }], {
+export function morphFade(parts: MorphParts, from: MorphLook): Promise<Animation> {
+	parts.body.animate([{ opacity: from.bodyOpacity }, { opacity: 0 }], {
 		duration: BODY_OUT_MS,
 		easing: "ease-out",
 		fill: "both",
