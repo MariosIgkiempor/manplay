@@ -298,7 +298,7 @@ export const COMPUTER_STEPS: readonly TourStep[] = [
 		id: "cleanUp.allow",
 		chapter: "cleanUp",
 		target: "lookup-allow",
-		text: "Only the title and artist are sent. Allow it.",
+		text: "Only the title, artist and album are sent. Allow it.",
 		advance: PRESS,
 	},
 	{
