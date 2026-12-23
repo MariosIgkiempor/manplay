@@ -866,8 +866,20 @@ html[data-dragging] [data-drop-verdict="refuse"] * {
 details[open] > :not(summary) {
 	animation: fold-in var(--spring-pop-ms) var(--spring-pop) backwards;
 }
+/* Round a `fold-in` in a scroller as tall as what it holds: starting below its place, the content
+ * would show a scrollbar until it is there. Only for that long, so a list may open past it after. */
+@keyframes fold-clip {
+	from,
+	to {
+		overflow: clip;
+	}
+}
+.fold-clip {
+	animation: fold-clip var(--spring-pop-ms);
+}
 @media (prefers-reduced-motion: reduce) {
 	.fold-in,
+	.fold-clip,
 	details[open] > :not(summary) {
 		animation: none;
 	}
