@@ -21,12 +21,9 @@ export function DeleteGuard({
 	return (
 		<div className="flex h-9 shrink-0 items-center gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 text-sm">
 			{drastic && (
-				<p
-					className="flex items-center gap-1.5 font-medium text-destructive"
-					data-hint="Deletes over half the files there. Right folder?"
-				>
+				<p className="flex items-center gap-1.5 font-medium text-destructive">
 					<ShieldAlert className="size-4 shrink-0" />
-					Over half the files there
+					Deletes over half the files there. Right folder?
 				</p>
 			)}
 			<label className="flex cursor-pointer items-center gap-2 whitespace-nowrap">

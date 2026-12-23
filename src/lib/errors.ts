@@ -17,15 +17,14 @@ const RULES: readonly Rule[] = [
 		pattern: /^keychain: .*(User canceled|user cancell?ed|denied)/i,
 		describe: () => ({
 			title: "Keychain access was declined",
-			detail:
-				"dubpl8 reads the login for this folder from the keychain. Try again and choose Allow.",
+			detail: "Try again and choose Allow.",
 		}),
 	},
 	{
 		pattern: /^keychain: malformed/i,
 		describe: () => ({
 			title: "The saved login is unreadable",
-			detail: "Remove the folder and add it again to save a fresh login.",
+			detail: "Remove the folder and add it again.",
 		}),
 	},
 	{
@@ -39,7 +38,7 @@ const RULES: readonly Rule[] = [
 		pattern: /^http: error sending request/i,
 		describe: () => ({
 			title: "Could not reach the folder",
-			detail: "Check the connection. Changes made here are kept and sent once it answers.",
+			detail: "Check the connection. Your changes are kept.",
 		}),
 	},
 ];

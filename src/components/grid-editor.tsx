@@ -138,7 +138,7 @@ function NotAnalyzed({ trackId }: { trackId: number }) {
 		? analyze.isError
 			? String(analyze.error)
 			: "The audio could not be analyzed."
-		: "Analyze the song to see its waveform and edit its beat grid.";
+		: null;
 	const label = analyze.isPending
 		? "Analyzing…"
 		: running
@@ -165,7 +165,7 @@ function NotAnalyzed({ trackId }: { trackId: number }) {
 			<div />
 			<div className="flex min-w-0 items-center gap-3 pr-4 text-sm">
 				<AudioWaveform className="size-4 shrink-0 text-muted-foreground" />
-				<span className="truncate">{why}</span>
+				<span className="truncate">{why ?? "Not analyzed yet"}</span>
 				<Button
 					size="sm"
 					variant="secondary"
@@ -324,7 +324,7 @@ function Editor({
 	const draft = useMemo(() => withGrid(analysis, grid), [analysis, grid]);
 	const changed = !sameDraft(history.present, opened);
 	const autosave = useAutosave({
-		label: `Grid and cues of "${track.title}"`,
+		label: `Grid and cues of “${track.title}”`,
 		value: history.present,
 		saved,
 		equal: sameDraft,
@@ -403,28 +403,22 @@ function Editor({
 			<SaveState status={autosave.status} error={autosave.error} />
 			<StatusPortal>
 				{track.edited.grid && (
-					<span
-						className="flex shrink-0 items-center gap-1.5 text-primary"
-						data-hint="Kept on re-analysis unless BPM & key settings replace edits"
-					>
+					<span className="flex shrink-0 items-center gap-1.5 text-primary">
 						<PencilLine className="size-3.5" /> Grid edited by you
 					</span>
 				)}
 				{undoing.canUndo && (
-					<StatusButton title={keyLabel("Undo the last edit (⌘Z)")} onClick={undoing.undo}>
+					<StatusButton title={keyLabel("⌘Z")} onClick={undoing.undo}>
 						<Undo2 /> Undo
 					</StatusButton>
 				)}
 				{undoing.canRedo && (
-					<StatusButton title={keyLabel("Redo the edit undone (⇧⌘Z)")} onClick={undoing.redo}>
+					<StatusButton title={keyLabel("⇧⌘Z")} onClick={undoing.redo}>
 						<Redo2 /> Redo
 					</StatusButton>
 				)}
 				{changed && (
-					<StatusButton
-						title="Back to the grid and cues from when the song loaded. Undo restores your edits."
-						onClick={() => replace(opened)}
-					>
+					<StatusButton title="Back to how the song loaded" onClick={() => replace(opened)}>
 						<RotateCcw /> Revert grid and cues
 					</StatusButton>
 				)}
@@ -686,8 +680,8 @@ function ShortcutHelp({
 									))}
 								{group === "Cues" && (
 									<>
-										<HelpRow what="Hot cues A–H" keys={pads("pad")} />
-										<HelpRow what="Clear hot cues A–H" keys={pads("clearPad")} />
+										<HelpRow what="Hot cues A to H" keys={pads("pad")} />
+										<HelpRow what="Clear hot cues A to H" keys={pads("clearPad")} />
 									</>
 								)}
 							</dl>
@@ -818,8 +812,8 @@ function DeckControls({
 					aria-pressed={startAt !== null}
 					data-hint={
 						startAt === null
-							? `The song starts at its first beat. Click to start it at the playhead${cueKey}.`
-							: `The song starts at ${stamp(startAt)}. Click to start it at its first beat again.`
+							? `Start the song at the playhead${cueKey}`
+							: `Starts at ${stamp(startAt)}. Click to clear.`
 					}
 					aria-label={startAt === null ? "Set the start at the playhead" : "Clear the start"}
 					className="lights-up grid size-8 pointer-coarse:size-11 shrink-0 place-items-center rounded-full border-2 font-semibold text-3xs tracking-wide outline-none press-squash hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring/60"
@@ -869,7 +863,7 @@ function NudgeButtons({ onNudge }: { onNudge: (seconds: number) => void }) {
 			<button
 				type="button"
 				aria-label="Move the grid earlier"
-				data-hint={keyLabel("Move the grid 10 ms earlier (⌥←; ⇧ for 1 ms)")}
+				data-hint={keyLabel("10 ms earlier (⌥←; ⇧ for 1 ms)")}
 				onClick={(e) => onNudge(e.shiftKey ? -FINE : -COARSE)}
 				className={half}
 			>
@@ -890,7 +884,7 @@ function NudgeButtons({ onNudge }: { onNudge: (seconds: number) => void }) {
 			<button
 				type="button"
 				aria-label="Move the grid later"
-				data-hint={keyLabel("Move the grid 10 ms later (⌥→; ⇧ for 1 ms)")}
+				data-hint={keyLabel("10 ms later (⌥→; ⇧ for 1 ms)")}
 				onClick={(e) => onNudge(e.shiftKey ? FINE : COARSE)}
 				className={half}
 			>
@@ -946,11 +940,7 @@ function WaveformTools({
 				aria-pressed={metronomeOn}
 				aria-label="Metronome"
 				{...tourTarget("deck-metronome")}
-				data-hint={
-					metronomeOn
-						? `Metronome: on. Clicks on every beat of the grid while the song plays${metronomeKey}.`
-						: `Metronome: off. Click to hear the grid's beats while the song plays${metronomeKey}.`
-				}
+				data-hint={metronomeOn ? `Metronome on${metronomeKey}` : `Metronome off${metronomeKey}`}
 				onClick={() => onMetronome(!metronomeOn)}
 				className={toggle}
 			>
@@ -988,10 +978,10 @@ function ZoomPresets({ zoom, onZoom }: { zoom: number; onZoom: (z: number) => vo
 		<fieldset
 			className="flex gap-0.5"
 			aria-label="Zoom"
-			data-hint={`Showing ${zoomLabel(zoom)}. Pinch the waveform or press + and − to zoom, 0 to reset.`}
+			data-hint={`${zoomLabel(zoom)}. Pinch, or + − 0`}
 		>
 			{!ZOOM_PRESETS.some((z) => Math.abs(z - zoom) < 1e-6) && (
-				<span className="grid h-6 place-items-center rounded-md bg-primary/15 px-1.5 text-2xs text-primary tabular-nums">
+				<span className="grid h-6 place-items-center rounded-md bg-primary/15 px-1.5 text-2xs text-primary-ink tabular-nums">
 					{zoomLabel(zoom)}
 				</span>
 			)}
@@ -1044,7 +1034,7 @@ function Clock({
 	return (
 		<div className="flex min-w-0 items-baseline gap-3 tabular-nums">
 			<span className="font-mono font-semibold text-lg">{stamp(time)}</span>
-			<span className="truncate text-muted-foreground text-xs" data-hint="Bar and beat by the grid">
+			<span className="truncate text-muted-foreground text-xs">
 				{at ? `Bar ${at.bar}, beat ${at.beat}` : "Before the grid"}
 			</span>
 		</div>
@@ -1070,7 +1060,6 @@ function BpmField({ grid, onBpm }: { grid: Grid; onBpm: (bpm: number) => void })
 				inputMode="decimal"
 				aria-label="BPM"
 				placeholder="–"
-				data-hint="Tempo of the grid. Type a new one and press Enter."
 				className="h-6.5 pointer-coarse:h-11 w-14 bg-transparent text-right font-mono font-semibold text-sm tabular-nums outline-none placeholder:text-muted-foreground"
 				onChange={(e) => setText(e.target.value)}
 				onBlur={commit}
@@ -1110,7 +1099,7 @@ function TapButton({
 			type="button"
 			onClick={onTap}
 			aria-pressed={tapping}
-			data-hint={`Tap along to the beat${tapKey}. The grid follows from the fourth tap${whole ? ", rounded to a whole BPM" : ""}; stop for two seconds to start over.`}
+			data-hint={`Tap four times or more${tapKey}`}
 			className={cn(
 				KEY,
 				LIT,
@@ -1121,7 +1110,7 @@ function TapButton({
 			{tapping && (
 				<span aria-live="polite">
 					{shown ?? "…"}
-					<span className="text-primary/70"> · {count}</span>
+					<span className="text-primary-ink"> · {count}</span>
 				</span>
 			)}
 		</button>
@@ -1155,9 +1144,7 @@ function MetronomeTiming({
 	return (
 		<PropertyRow
 			label={<span className="truncate text-muted-foreground text-xs">Metronome</span>}
-			title={keyLabel(
-				"Shift the clicks until they land on the beat. Saved on this device. 10 ms a press, 50 ms with ⇧.",
-			)}
+			title={keyLabel("Shift the clicks onto the beat. 10 ms a press, 50 with ⇧")}
 		>
 			<ButtonGroup>
 				<GroupButton label="Clicks earlier" onClick={(e) => step(e, 1)}>
@@ -1165,7 +1152,7 @@ function MetronomeTiming({
 				</GroupButton>
 				<GroupButton
 					label="Clicks on time"
-					title="Play the clicks on the grid again"
+					title="Reset"
 					disabled={earlierMs === 0}
 					onClick={() => onChange(0)}
 				>
@@ -1198,10 +1185,7 @@ function GridControls({
 	onRound: () => void;
 	onShiftBar: (beats: number) => void;
 }) {
-	const roundTitle = useShortcutHint(
-		"roundBpm",
-		"Round the tempo to a whole BPM, keeping the beat at the playhead",
-	);
+	const roundTitle = useShortcutHint("roundBpm", "Round to a whole BPM");
 	const label = (text: string) => (
 		<span className="truncate text-muted-foreground text-xs">{text}</span>
 	);
@@ -1240,22 +1224,15 @@ function GridControls({
 						</GroupButton>
 					</ButtonGroup>
 				</PropertyRow>
-				<PropertyRow label={label("Tap")} title="How the tempo you tap is used">
+				<PropertyRow label={label("Tap")}>
 					<ButtonGroup>
-						<GroupButton
-							active={wholeTaps}
-							title="Round the tapped tempo to a whole BPM, as most dance music is"
-							onClick={() => onWholeTaps(!wholeTaps)}
-						>
+						<GroupButton active={wholeTaps} onClick={() => onWholeTaps(!wholeTaps)}>
 							Whole BPM
 						</GroupButton>
 					</ButtonGroup>
 				</PropertyRow>
 				<MetronomeTiming earlierMs={clickEarlierMs} onChange={onClickEarlierMs} />
-				<PropertyRow
-					label={label("Beat 1")}
-					title={keyLabel("Which beat of the bar is beat 1. ⇧← and ⇧→ do the same.")}
-				>
+				<PropertyRow label={label("Beat 1")} title={keyLabel("Moves beat 1 (⇧← ⇧→)")}>
 					<ButtonGroup>
 						<GroupButton label="Beat 1 a beat earlier" onClick={() => onShiftBar(-1)}>
 							<ChevronLeft /> Earlier

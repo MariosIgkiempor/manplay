@@ -3,6 +3,7 @@ import { FileDown, FolderOpen } from "lucide-react";
 import { useState } from "react";
 import { ExportChecklist } from "#/components/export-checklist.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
+import type { HeaderAction } from "#/components/header-tools.tsx";
 import { MutationErrors } from "#/components/mutation-errors.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { WordTagsFor } from "#/components/word-tags.tsx";
@@ -135,26 +136,14 @@ export function RekordboxExportPanel() {
 	return <RekordboxExport onClose={detail.close} />;
 }
 
-/** Button that opens the export in the side panel; nothing is written until its own button is used. */
-export function RekordboxExportButton({
-	size,
-	variant,
-	label = "Export…",
-}: {
-	size?: "sm" | "default";
-	variant?: "default" | "outline";
-	label?: string;
-}) {
+/** Opens the export in the side panel; nothing is written until its own button is used. */
+export function useRekordboxExportAction(): HeaderAction {
 	const detail = useDetail();
 	const open = detail.view?.kind === "rekordboxExport";
-	return (
-		<Button
-			size={size}
-			variant={open ? "secondary" : variant}
-			aria-pressed={open}
-			onClick={() => (open ? detail.close() : detail.open({ kind: "rekordboxExport" }))}
-		>
-			<FileDown /> {label}
-		</Button>
-	);
+	return {
+		label: "Export…",
+		icon: <FileDown />,
+		pressed: open,
+		onSelect: () => (open ? detail.close() : detail.open({ kind: "rekordboxExport" })),
+	};
 }

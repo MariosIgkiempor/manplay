@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Cable, Headphones } from "lucide-react";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Cable, Headphones, Lock, SlidersHorizontal } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ListBar } from "#/components/list-bar.tsx";
 import { ErrorState, Page } from "#/components/page.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
 import { type Landed, PerformBrowser } from "#/components/perform/browser.tsx";
@@ -10,8 +11,7 @@ import { OutputPicker } from "#/components/perform/output-picker.tsx";
 import { ShortcutsShown } from "#/components/perform/shortcut-cap.tsx";
 import { ViewSettings } from "#/components/perform/view-settings.tsx";
 import { Screen } from "#/components/screen.tsx";
-import { SubtagsChoice } from "#/components/subtags-toggle.tsx";
-import { Switch } from "#/components/ui/switch.tsx";
+import { SubtagsSwitch } from "#/components/subtags-toggle.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import { type Action, useActionState } from "#/lib/action-state.ts";
 import {
@@ -56,10 +56,12 @@ import {
 } from "#/lib/use-perform-browse.ts";
 import { usePerformKeys } from "#/lib/use-perform-keys.ts";
 import { useStoredFlag } from "#/lib/use-stored-preference.ts";
+import { useSwapMotion } from "#/lib/use-swap-motion.ts";
+import { cn } from "#/lib/utils.ts";
 
 /** Why a refused load was refused, said so the DJ knows what to change. */
 const PLAYING_OUT = (deck: DeckId) =>
-	`Deck ${deckNumber(deck)} is live: bring its fader down or turn off Load lock`;
+	`Deck ${deckNumber(deck)} is live. Lower its fader or turn off Load lock.`;
 
 /** The last start or stop asked of the engine, so the next goes after it and they land in order. */
 let lastTurn: Promise<unknown> = Promise.resolve();
@@ -281,6 +283,8 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 		}
 	});
 
+	const wavesIn = useSwapMotion(view.layout);
+	const mixerIn = useSwapMotion(view.controls);
 	return (
 		<Screen
 			header={
@@ -294,34 +298,38 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 						)
 					}
 					title={shown && shown.kind !== "library" ? shown.name : "Perform"}
-					meta={<HardwareStatus failure={failure} />}
-					badge={
-						<span className="flex items-center gap-3">
-							{shown?.kind === "smartTag" && (
-								<SubtagsChoice
-									reach={shown.reach}
-									onChange={(reach) =>
-										void navigate({
-											to: "/perform",
-											search: performSearch(shown.playlists[reach].key),
-											replace: true,
-											resetScroll: false,
-										})
-									}
-								/>
-							)}
-							<ViewSettings view={view} onChange={setView} />
-							<LoadLock on={lock} onChange={setLock} />
-						</span>
+					meta={
+						<>
+							<HardwareStatus failure={failure} />
+							{!lock && <span>Load lock off</span>}
+						</>
 					}
+					action={{
+						label: "View",
+						icon: <SlidersHorizontal />,
+						opens: (button) => <ViewSettings button={button} view={view} onChange={setView} />,
+					}}
+					menu={[
+						{
+							label: "Load lock",
+							icon: <Lock />,
+							checked: lock,
+							onSelect: () => setLock(!lock),
+						},
+					]}
 				/>
 			}
-			className="flex flex-col overflow-hidden"
+			className="flex flex-col sm:overflow-hidden"
 		>
 			{/* On a short window the decks scroll under the header, so the song list keeps its rows. */}
 			<div className="flex min-h-0 shrink flex-col overflow-y-auto">
 				{view.layout === "stacked" && (
-					<div className="flex h-40 shrink-0 flex-col [@media(max-height:700px)]:h-24 divide-y divide-hairline border-hairline border-b bg-background/60">
+					<div
+						className={cn(
+							"flex h-40 shrink-0 flex-col [@media(max-height:700px)]:h-24 divide-y divide-hairline border-hairline border-b bg-background/60",
+							wavesIn,
+						)}
+					>
 						<StackedWave deck="one" view={view} send={send} />
 						<StackedWave deck="two" view={view} send={send} />
 					</div>
@@ -342,12 +350,12 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 							/>
 						</div>
 						{view.controls === "full" && (
-							<div className="border-hairline border-x">
+							<div className={cn("border-hairline border-x", mixerIn)}>
 								<Mixer send={send} />
 							</div>
 						)}
 						{view.controls === "slim" && (
-							<div className="border-hairline border-x">
+							<div className={cn("border-hairline border-x", mixerIn)}>
 								<SlimMixer send={send} />
 							</div>
 						)}
@@ -364,6 +372,22 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 					</div>
 				</ShortcutsShown>
 			</div>
+			{shown?.kind === "smartTag" && (
+				<ListBar>
+					<ListBar.Space />
+					<SubtagsSwitch
+						reach={shown.reach}
+						onChange={(reach) =>
+							void navigate({
+								to: "/perform",
+								search: performSearch(shown.playlists[reach].key),
+								replace: true,
+								resetScroll: false,
+							})
+						}
+					/>
+				</ListBar>
+			)}
 			<PerformBrowser
 				songs={songs}
 				cursor={cursor}
@@ -390,19 +414,6 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 	);
 }
 
-/** Load lock, labelled as the app's other header switches are. */
-function LoadLock({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
-	const id = useId();
-	return (
-		<span className="flex items-center gap-2 text-muted-foreground text-xs">
-			<label htmlFor={id} className="cursor-pointer">
-				Load lock
-			</label>
-			<Switch id={id} checked={on} onChange={onChange} label="Load lock" />
-		</span>
-	);
-}
-
 /** Why a deck's last load failed, as a sentence; Tauri rejects with the backend's string. */
 function loadError(action: Action<LoadRequest>): string | null {
 	return action.error === null ? null : errorText(action.error);
@@ -426,14 +437,14 @@ function HardwareStatus({ failure }: { failure: string | null }) {
 				</span>
 			)}
 			{controller === null && (
-				<span className="flex items-center gap-1.5 text-warning [&_svg]:size-3.5">
-					<Cable /> Plug in a DDJ-400
+				<span className="flex shrink-0 items-center gap-1.5 text-warning [&_svg]:size-3.5 [&_svg]:shrink-0">
+					<Cable /> <span className="truncate">Plug in a DDJ-400</span>
 				</span>
 			)}
 			<OutputPicker />
 			{output !== null && !headphones && (
-				<span className="flex items-center gap-1.5 text-warning [&_svg]:size-3.5">
-					<Headphones /> No headphone output
+				<span className="flex shrink-0 items-center gap-1.5 text-warning [&_svg]:size-3.5 [&_svg]:shrink-0">
+					<Headphones /> <span className="truncate">No headphone output</span>
 				</span>
 			)}
 		</>

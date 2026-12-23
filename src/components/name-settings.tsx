@@ -19,7 +19,7 @@ export function NameTemplatesRow() {
 			align="center"
 		>
 			<GrowPopover label="Edit" title="Name templates" open={open} onOpenChange={setOpen}>
-				{open && <NameTemplates onDone={() => setOpen(false)} />}
+				<NameTemplates onDone={() => setOpen(false)} />
 			</GrowPopover>
 		</FieldRow>
 	);

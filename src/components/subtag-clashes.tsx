@@ -60,7 +60,6 @@ export function SubtagClashesIndicator({ onClick }: { onClick: () => void }) {
 		<StatusNotice
 			icon={<CircleDot />}
 			onClick={onClick}
-			data-hint={`${countOf(songs, "song")} with more than one subtag of a tag that takes one. Show them.`}
 			aria-label={`${countOf(songs, "song")} with clashing subtags`}
 		>
 			{countOf(songs, "subtag clash", "subtag clashes")}
@@ -120,11 +119,7 @@ function ClashRow({
 				}}
 			>
 				{inTagOrder(clash.branches, (branch) => branch.keep).map((branch) => (
-					<Pick.Side
-						key={branch.keep}
-						value={branch.keep}
-						hint={`Keep ${branch.label}; the other subtags of ${clash.group} come off`}
-					>
+					<Pick.Side key={branch.keep} value={branch.keep} hint="The others come off">
 						{branch.label}
 					</Pick.Side>
 				))}
@@ -156,9 +151,7 @@ export function SubtagClashesPanel() {
 				<ProblemsCleared title="No clashes" />
 			) : (
 				<div className={cn("space-y-4", PHONE_CONTROLS)}>
-					<PanelIntro>
-						These songs have several subtags of a one-per-song tag. Keep one; the others come off.
-					</PanelIntro>
+					<PanelIntro>Choose the one subtag each song keeps.</PanelIntro>
 					{error != null && <ErrorLine>{String(error)}</ErrorLine>}
 					{byGroup(clashes).map(([group, rows]) => (
 						<ProblemList key={group} title={group} description={countOf(rows.length, "song")}>

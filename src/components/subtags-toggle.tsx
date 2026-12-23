@@ -1,8 +1,7 @@
 import { ListTree } from "lucide-react";
 import { useId } from "react";
-import { ChoicePill, type PillSide } from "#/components/ui/choice-pill.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
-import { SegmentedPill } from "#/components/view-toggle.tsx";
+import { BAR_CONTROL } from "#/lib/list-bar.ts";
 import type { TagReach } from "#/lib/tag-tree.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
@@ -11,9 +10,7 @@ const flip = (reach: TagReach): TagReach => (reach === "withSubtags" ? "tagOnly"
 
 /** What a press does, for the hint and for screen readers. */
 function reachHint(reach: TagReach): string {
-	return reach === "withSubtags"
-		? "Includes the songs of its subtags. Press to leave them out"
-		: "Only songs with exactly this tag. Press to include its subtags";
+	return reach === "withSubtags" ? "With subtags" : "Without subtags";
 }
 
 /**
@@ -54,27 +51,7 @@ export function SubtagsButton({
 	);
 }
 
-const REACH_SIDES: readonly PillSide<TagReach>[] = [
-	{ value: "withSubtags", label: "With subtags" },
-	{ value: "tagOnly", label: "No subtags" },
-];
-
-/** Which of a tag's two playlists shows: "Group by" folders make one for each reach. */
-export function SubtagsChoice({
-	reach,
-	onChange,
-}: {
-	reach: TagReach;
-	onChange: (reach: TagReach) => void;
-}) {
-	return usePhoneLayout() ? (
-		<SegmentedPill label="Subtags" value={reach} onChange={onChange} items={REACH_SIDES} />
-	) : (
-		<ChoicePill label="Subtags" value={reach} onChange={onChange} sides={REACH_SIDES} />
-	);
-}
-
-/** A labelled switch for a page or panel showing one tag's songs. */
+/** Whether a list of one tag's songs has those of its subtags too, in the list's bar. */
 export function SubtagsSwitch({
 	reach,
 	onChange,
@@ -83,13 +60,27 @@ export function SubtagsSwitch({
 	onChange: (reach: TagReach) => void;
 }) {
 	const id = useId();
+	const on = reach === "withSubtags";
+	if (usePhoneLayout()) {
+		return (
+			<button
+				type="button"
+				aria-pressed={on}
+				aria-label="Include subtags"
+				className={cn(BAR_CONTROL, on && "text-primary hover:text-primary")}
+				onClick={() => onChange(flip(reach))}
+			>
+				<ListTree />
+			</button>
+		);
+	}
 	return (
-		<span className="inline-flex items-center gap-2 text-muted-foreground text-xs">
+		<span className="inline-flex h-8 shrink-0 items-center gap-2 px-2.5 text-muted-foreground text-sm">
 			<Switch
 				id={id}
 				label="Include subtags"
-				checked={reach === "withSubtags"}
-				onChange={(on) => onChange(on ? "withSubtags" : "tagOnly")}
+				checked={on}
+				onChange={(next) => onChange(next ? "withSubtags" : "tagOnly")}
 			/>
 			<label htmlFor={id} className="cursor-pointer">
 				Include subtags

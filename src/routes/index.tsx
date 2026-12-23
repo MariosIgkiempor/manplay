@@ -1,10 +1,9 @@
 import { useIsMutating, useQueries } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
-import { type ReactNode, useCallback, useLayoutEffect, useMemo } from "react";
+import { useCallback, useLayoutEffect, useMemo } from "react";
 import { z } from "zod";
-import { HeaderMenu, type HeaderMenuEntry } from "#/components/header-menu.tsx";
-import { LibraryEmpty, LibraryList, LibrarySortMenu } from "#/components/library-parts.tsx";
+import { LibraryEmpty, LibraryList, LibrarySort } from "#/components/library-parts.tsx";
 import { useChooseSongsEntry } from "#/components/library-songs.tsx";
 import { Loaded, SongsPlaceholder, TilesPlaceholder } from "#/components/loaded.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
@@ -12,6 +11,7 @@ import { RestoreOnLibrary } from "#/components/restore.tsx";
 import { Screen } from "#/components/screen.tsx";
 import { SearchPalette } from "#/components/search-palette.tsx";
 import { ViewToggle } from "#/components/view-toggle.tsx";
+import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
 import { type LibraryView, playlistTracks, type Track } from "#/lib/api.ts";
@@ -43,6 +43,7 @@ import {
 } from "#/lib/search.ts";
 import { partsText } from "#/lib/smart-rules.ts";
 import { sortAlbums } from "#/lib/sorting.ts";
+import { useSwapMotion } from "#/lib/use-swap-motion.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** `?songs=onDevice` opens the songs kept on this device: the Songs tab, with that filter on. */
@@ -76,37 +77,6 @@ function usePlaylistMembers(search: SearchRules): PlaylistMembers {
 	});
 }
 
-/** The header's `⋯`: Rescan where songs have a folder, and on a phone choosing songs. */
-function libraryMenu({
-	hasRoot,
-	scanning,
-	onRescan,
-	chooseSongs,
-}: {
-	hasRoot: boolean;
-	scanning: boolean;
-	onRescan: () => void;
-	chooseSongs: HeaderMenuEntry;
-}): ReactNode {
-	if (!(hasRoot || chooseSongs)) {
-		return null;
-	}
-	return (
-		<HeaderMenu
-			entries={[
-				chooseSongs,
-				hasRoot && {
-					label: scanning ? "Scanning…" : "Rescan",
-					icon: <RefreshCw />,
-					hint: "Look for added, changed and removed files",
-					onSelect: onRescan,
-					disabled: scanning,
-				},
-			]}
-		/>
-	);
-}
-
 /**
  * The tab shown: the saved one, Albums until it has loaded. Opened on the songs kept here, the
  * Songs tab shows without changing the saved one.
@@ -138,6 +108,7 @@ function Library() {
 	const detail = useDetail();
 	const showOnDevice = Route.useSearch().songs === "onDevice";
 	const { view, setView, openSongs } = useShownView();
+	const swap = useSwapMotion(view, "folds-in");
 	const [search, setSearch] = useScreenState("search", "");
 	const [filters, setFilters] = useScreenState<SearchRules>("filters", NO_SEARCH);
 	const navigate = useNavigate();
@@ -190,12 +161,15 @@ function Library() {
 				<PageHeader
 					title="Library"
 					titleHint={root.data ?? undefined}
-					actions={libraryMenu({
-						hasRoot,
-						scanning,
-						onRescan: () => scan.mutate("saved"),
+					menu={[
 						chooseSongs,
-					})}
+						hasRoot && {
+							label: "Rescan",
+							icon: scanning ? <BeatLoader /> : <RefreshCw />,
+							onSelect: () => scan.mutate("saved"),
+							disabled: scanning,
+						},
+					]}
 					tabs={
 						libraryEmpty ? undefined : (
 							<ViewToggle
@@ -205,22 +179,21 @@ function Library() {
 							/>
 						)
 					}
-					search={
-						libraryEmpty ? undefined : (
-							<SearchPalette
-								search={filters}
-								onSearch={setFilters}
-								text={search}
-								onText={setSearch}
-								found={picked.length}
-								onDevice={onDeviceIds}
-								trailing={<LibrarySortMenu view={view} sorts={sorts} segment />}
-							/>
-						)
-					}
 				/>
 			}
 		>
+			{!libraryEmpty && (
+				<SearchPalette
+					search={filters}
+					onSearch={setFilters}
+					text={search}
+					onText={setSearch}
+					found={picked.length}
+					onDevice={onDeviceIds}
+				>
+					<LibrarySort view={view} sorts={sorts} />
+				</SearchPalette>
+			)}
 			<div className={cn(PAGE_SIDES, "pt-4 empty:hidden")}>
 				<RestoreOnLibrary
 					onOpenTarget={(targetId) =>
@@ -251,19 +224,21 @@ function Library() {
 							onRestore={() => void navigate({ to: "/backups/add", search: { restore: true } })}
 						/>
 					) : (
-						<LibraryList
-							view={view}
-							albums={albums}
-							tracks={visible}
-							query={[...filters.rows.map((row) => partsText(searchRowParts(row))), search.trim()]
-								.filter(Boolean)
-								.join(" ")}
-							text={search}
-							targetCount={targetCount}
-							sorts={sorts}
-							onOpen={(key) => detail.open({ kind: "album", key })}
-							onOpenArtist={(name) => detail.open({ kind: "artist", name })}
-						/>
+						<div key={view} className={cn("contents", swap)}>
+							<LibraryList
+								view={view}
+								albums={albums}
+								tracks={visible}
+								query={[...filters.rows.map((row) => partsText(searchRowParts(row))), search.trim()]
+									.filter(Boolean)
+									.join(" ")}
+								text={search}
+								targetCount={targetCount}
+								sorts={sorts}
+								onOpen={(key) => detail.open({ kind: "album", key })}
+								onOpenArtist={(name) => detail.open({ kind: "artist", name })}
+							/>
+						</div>
 					)
 				}
 			</Loaded>

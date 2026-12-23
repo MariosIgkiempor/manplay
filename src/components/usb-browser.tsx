@@ -10,7 +10,6 @@ import {
 	ListX,
 	Music,
 	PencilLine,
-	Play,
 	Plus,
 	Trash2,
 	X,
@@ -18,6 +17,7 @@ import {
 import { type ReactNode, useMemo, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
+import { ListBar } from "#/components/list-bar.tsx";
 import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
 import { EmptyLine, EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { CollectionHeader, Cover, PageHeader } from "#/components/page-header.tsx";
@@ -25,11 +25,9 @@ import { PanelHeader } from "#/components/panel-header.tsx";
 import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { PhoneLink } from "#/components/phone/phone-rows.tsx";
 import { Group, Screen } from "#/components/screen.tsx";
-import { SearchField } from "#/components/search-field.tsx";
 import { SongList } from "#/components/song-list.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
-import { usePlayer } from "#/context/player-context.ts";
 import { useSayFailed } from "#/context/undo-context.ts";
 import {
 	type Track,
@@ -43,12 +41,14 @@ import {
 import { foldText } from "#/lib/compare-text.ts";
 import { duration } from "#/lib/format.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
+import { occurrenceKeys } from "#/lib/occurrence-keys.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useTracks } from "#/lib/queries.ts";
 import { freeName, moveTargets, playlistTree, usbAsTracks, within } from "#/lib/usb-library.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
+import { useSwapMotion } from "#/lib/use-swap-motion.ts";
 import { refreshDrives } from "#/lib/use-usb.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -156,18 +156,16 @@ export function UsbBrowser({
 	mount,
 	library,
 	editable,
-	query,
 	filter,
 }: {
 	mount: string;
 	library: UsbLibrary;
 	editable: boolean;
-	/** Filters the songs shown by title, artist or album; typed in the page's tab row. */
-	query: string;
-	/** Which of the drive's libraries is shown, as a row above the columns. */
+	/** Which of the drive's libraries is shown, in the bar over the columns. */
 	filter?: ReactNode;
 }) {
 	const [view, setView] = useState<View>({ kind: "all" });
+	const [query, setQuery] = useState("");
 	const { edit, actions, renaming, onRenamed, question } = usePlaylistEdits({
 		mount,
 		library,
@@ -184,6 +182,8 @@ export function UsbBrowser({
 		view.kind === "playlist" ? library.playlists.find((p) => p.id === view.id) : undefined;
 	const tracks = playlist ? playlist.trackIds.flatMap((id) => byId.get(id) ?? []) : library.tracks;
 
+	const shownKey = playlist?.id ?? "all";
+	const swap = useSwapMotion(shownKey);
 	return (
 		// Fills the well: the library row stays at the top, and the playlists and the songs below it
 		// each scroll on their own.
@@ -191,13 +191,14 @@ export function UsbBrowser({
 			{edit.isError && (
 				<ErrorLine className={cn(PAGE_SIDES, "shrink-0 py-3")}>{String(edit.error)}</ErrorLine>
 			)}
-			{filter && (
-				<div className={cn("shrink-0 border-hairline border-b py-2.5", PAGE_SIDES)}>{filter}</div>
-			)}
+			<ListBar>
+				<ListBar.Search value={query} onChange={setQuery} placeholder="Search the drive's songs" />
+				{filter}
+			</ListBar>
 			<div className="flex sm:min-h-0 sm:flex-1">
 				<div className="flex w-60 shrink-0 flex-col border-hairline border-r">
 					<div className="flex shrink-0 items-center justify-between pt-3 pr-3 pb-1 pl-5">
-						<span className="font-medium text-muted-foreground/70 text-xs">Playlists</span>
+						<span className="font-medium text-muted-foreground text-xs">Playlists</span>
 						{editable && (
 							<NewMenu disabled={edit.isPending} onCreate={(f) => actions.create(0, f)} />
 						)}
@@ -214,19 +215,21 @@ export function UsbBrowser({
 					</div>
 				</div>
 				<div className="min-w-0 flex-1 pb-6 sm:overflow-y-auto sm:overscroll-contain">
-					<SongsView
-						mount={mount}
-						songs={tracks}
-						title={playlist?.name ?? "All songs"}
-						isPlaylist={playlist !== undefined}
-						query={query}
-						onRemove={
-							playlist && editable
-								? (positions) =>
-										edit.mutate({ kind: "removeTracks", playlistId: playlist.id, positions })
-								: undefined
-						}
-					/>
+					<div key={shownKey} className={swap}>
+						<SongsView
+							mount={mount}
+							songs={tracks}
+							title={playlist?.name ?? "All songs"}
+							isPlaylist={playlist !== undefined}
+							query={query}
+							onRemove={
+								playlist && editable
+									? (positions) =>
+											edit.mutate({ kind: "removeTracks", playlistId: playlist.id, positions })
+									: undefined
+							}
+						/>
+					</div>
 				</div>
 			</div>
 			{question}
@@ -511,25 +514,33 @@ function DeleteConfirm({
 	);
 }
 
-function matches(t: Track, q: string): boolean {
-	return [t.title, t.artist, t.album].some((f) => foldText(f).includes(q));
-}
+/** Whether a song has the text searched for (`needle`, folded) in its title, artist or album. */
+const matches = (t: Track, needle: string): boolean =>
+	[t.title, t.artist, t.album].some((f) => foldText(f).includes(needle));
 
-/** The drive's songs as the app's song list takes them, and how long they play. */
-function useDriveSongs(mount: string, songs: readonly UsbTrack[]) {
+/**
+ * The drive's songs as the app's song list takes them, those `query` finds (`shown`), and how many
+ * those are and how long they play.
+ */
+function useDriveSongs(mount: string, songs: readonly UsbTrack[], query: string) {
 	const library = useTracks();
 	const all = useMemo(
 		() => usbAsTracks(songs, mount, library.data ?? []),
 		[songs, mount, library.data],
 	);
-	const seconds = all.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
+	const needle = foldText(query.trim());
+	const shown = useMemo(
+		() => (needle === "" ? all : all.filter((t) => matches(t, needle))),
+		[all, needle],
+	);
+	const seconds = shown.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
 	const figures = (
 		<>
-			<span>{plural(all.length, "song", "songs")}</span>
+			<span>{plural(shown.length, "song", "songs")}</span>
 			{seconds >= 1 && <span>{duration(seconds)}</span>}
 		</>
 	);
-	return { all, figures };
+	return { all, shown, figures };
 }
 
 /**
@@ -551,7 +562,7 @@ function SongsView({
 	query: string;
 	onRemove?: RemoveSongs | undefined;
 }) {
-	const { all, figures } = useDriveSongs(mount, songs);
+	const { all, shown, figures } = useDriveSongs(mount, songs, query);
 	return (
 		<div className="min-w-0">
 			<div className={cn(PAGE_SIDES, "pt-5 pb-3")}>
@@ -574,7 +585,7 @@ function SongsView({
 							className="size-24"
 						/>
 					}
-					tracks={all}
+					tracks={shown}
 				/>
 			</div>
 			<DriveSongs all={all} query={query} onRemove={onRemove} />
@@ -594,8 +605,12 @@ function DriveSongs({
 	query: string;
 	onRemove?: RemoveSongs | undefined;
 }) {
-	// Rows keep their place in the playlist, which removal goes by, even while filtered.
-	const rows = useMemo(() => all.map((track, slot) => ({ track, slot })), [all]);
+	// Rows keep their place in the playlist, which removal goes by, even while filtered. Their keys
+	// go by the song: by place, removing one would take the last row away.
+	const rows = useMemo(() => {
+		const keys = occurrenceKeys(all.map((track) => track.id));
+		return all.map((track, slot) => ({ track, slot, key: keys[slot] ?? String(slot) }));
+	}, [all]);
 	const q = foldText(query.trim());
 	const shown = q === "" ? rows : rows.filter((r) => matches(r.track, q));
 	const slotOf = (i: number) => shown[i]?.slot ?? -1;
@@ -604,7 +619,7 @@ function DriveSongs({
 	return (
 		<SongList
 			songs={shown.map((r) => r.track)}
-			keyOf={(_, i) => String(slotOf(i))}
+			keyOf={(_, i) => shown[i]?.key ?? ""}
 			empty={
 				<EmptyState
 					kind={all.length === 0 ? "empty" : "search"}
@@ -724,7 +739,6 @@ export function PhoneDriveSongs({
 	playlist: DrivePlaylist;
 	editable: boolean;
 }) {
-	const player = usePlayer();
 	const { history } = useRouter();
 	const phone = usePhoneLayout();
 	const [query, setQuery] = useState("");
@@ -740,7 +754,7 @@ export function PhoneDriveSongs({
 		() => playlist?.trackIds.flatMap((id) => byId.get(id) ?? []) ?? library.tracks,
 		[playlist, byId, library.tracks],
 	);
-	const { all, figures } = useDriveSongs(mount, songs);
+	const { all, shown: listed, figures } = useDriveSongs(mount, songs, query);
 	if (shown !== "all" && playlist === undefined) {
 		return (
 			<Page title="Playlist" record="gear">
@@ -748,7 +762,6 @@ export function PhoneDriveSongs({
 			</Page>
 		);
 	}
-	const search = <SearchField value={query} onChange={setQuery} placeholder="Search these songs" />;
 	return (
 		<Screen
 			header={
@@ -757,8 +770,7 @@ export function PhoneDriveSongs({
 						what="playlist"
 						title={playlist.name}
 						meta={figures}
-						sort={search}
-						tracks={all}
+						tracks={listed}
 						onRename={(name) => onRenamed(playlist, name)}
 						onDelete={() => actions.remove(playlist)}
 					/>
@@ -767,18 +779,16 @@ export function PhoneDriveSongs({
 						title={playlist?.name ?? "All songs"}
 						meta={figures}
 						record="gear"
-						search={search}
-						actions={
-							!(phone && all.length === 0) && (
-								<Button disabled={all.length === 0} onClick={() => player.play(all, 0)}>
-									<Play /> Play
-								</Button>
-							)
-						}
+						action={{ play: listed }}
 					/>
 				)
 			}
 		>
+			{(all.length > 1 || query !== "") && (
+				<ListBar>
+					<ListBar.Search value={query} onChange={setQuery} placeholder="Search these songs" />
+				</ListBar>
+			)}
 			{!phone && edit.isError && (
 				<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(edit.error)}</ErrorLine>
 			)}

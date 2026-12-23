@@ -1,89 +1,97 @@
-import { Change, OpMark } from "#/components/change.tsx";
-import { LoadingLine } from "#/components/page.tsx";
-import { SearchField } from "#/components/ui/search-field.tsx";
+import { FailureList } from "#/components/failure-list.tsx";
+import { ErrorLine, LoadingLine } from "#/components/page.tsx";
+import { Timeline } from "#/components/timeline.tsx";
+import { Button } from "#/components/ui/button.tsx";
 import type { RunFile } from "#/lib/api.ts";
 import { foldText } from "#/lib/compare-text.ts";
-import { countOf, formatBytes } from "#/lib/format.ts";
-import type { Op } from "#/lib/ops.ts";
-import { useSyncRunFiles } from "#/lib/queries.ts";
-import { useScreenState } from "#/lib/screen-memory.ts";
-import { cn } from "#/lib/utils.ts";
+import { readFailure } from "#/lib/failures.ts";
+import { type HistoryEntry, runFailures, runFileRow } from "#/lib/history.ts";
+import type { ChangeRow } from "#/lib/moments.ts";
 
-/** What a run did to a file: its op, and its words when it went well and when it failed. */
-const KIND: Record<RunFile["kind"], { op: Op; label: string; failed: string }> = {
-	upload: { op: "upload", label: "Uploaded", failed: "Upload failed" },
-	replace: { op: "replace", label: "Replaced", failed: "Replace failed" },
-	move: { op: "move", label: "Moved", failed: "Move failed" },
-	update: { op: "download", label: "Brought into the library", failed: "Bringing in failed" },
-	merge: { op: "change", label: "Tags merged", failed: "Merge failed" },
-	delete: { op: "remove", label: "Removed", failed: "Removal failed" },
-	sidecar: { op: "remove", label: "macOS ._ file removed", failed: "._ removal failed" },
-	conflict: { op: "wait", label: "Left alone", failed: "Left alone" },
-};
+/** How the read of a run's files stands. */
+export interface RunFilesRead {
+	data: readonly RunFile[] | undefined;
+	isError: boolean;
+	refetch: () => unknown;
+}
 
-/** Rows shown before the list scrolls inside itself. */
-const LIST_HEIGHT = "max-h-80";
+/** An opened run was opened for its rows, so more of them show at once than in a list of moments. */
+const OPEN_ROWS = { most: 24, first: 20 };
+const succeeded = (file: RunFile) => file.error === null;
 
-function FileRow({ file }: { file: RunFile }) {
-	const failed = file.error !== null;
-	const { op, label, failed: failedLabel } = KIND[file.kind];
+function Listed({
+	entry,
+	files,
+	query,
+}: {
+	entry: HistoryEntry;
+	files: readonly RunFile[];
+	query: string;
+}) {
+	const needle = foldText(query.trim());
+	const shown = files.filter(
+		(file) => needle === "" || foldText(`${file.from ?? ""} ${file.path}`).includes(needle),
+	);
+	const failures = runFailures(needle === "" ? entry.errors : [], shown);
+	const failed = entry.recorded.counts.find(({ op }) => op === "fail")?.n ?? 0;
+	const rows = shown.filter(succeeded).map(runFileRow);
 	return (
-		<li className="flex min-w-0 items-baseline gap-2 py-0.5 text-sm">
-			<OpMark op={failed ? "fail" : op} />
-			<span className="w-36 shrink-0 truncate text-muted-foreground text-xs">
-				{failed ? failedLabel : label}
-			</span>
-			<span className="min-w-0 flex-1 truncate" data-hint={file.path}>
-				{file.from === null ? (
-					file.path
-				) : (
-					<Change.Path was={file.from} now={file.path}>
-						{(path) => path.join("/")}
-					</Change.Path>
-				)}
-				{failed && <span className="text-destructive"> · {file.error}</span>}
-			</span>
-			{file.size !== null && (
-				<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-					{formatBytes(file.size)}
-				</span>
+		<>
+			{failures.length > 0 && (
+				<FailureList
+					failures={failures}
+					total={needle === "" ? Math.max(failed, failures.length) : failures.length}
+				/>
 			)}
-		</li>
+			{rows.length > 0 && <Timeline.Rows key={needle} rows={rows} fold={OPEN_ROWS} />}
+			{shown.length === 0 && needle !== "" && (
+				<p className="pl-6 text-muted-foreground text-sm">No file matches</p>
+			)}
+			{files.length === 0 && entry.recorded.touched > 0 && (
+				<p className="pl-6 text-muted-foreground text-sm">Files are listed for 90 days</p>
+			)}
+		</>
 	);
 }
 
-/** Every file a sync run touched: what it did to each, failures first, with a search. */
-export function RunFiles({ runId }: { runId: number }) {
-	const files = useSyncRunFiles(runId);
-	const [query, setQuery] = useScreenState(`run-${runId}-search`, "");
-	if (!files.data) {
-		return files.isError ? null : <LoadingLine>Reading the run's files…</LoadingLine>;
+/** Every file a sync touched: what failed first, under its reason, then the rest; with `query`, the ones it finds. */
+export function RunFiles({
+	entry,
+	read,
+	query,
+}: {
+	entry: HistoryEntry;
+	read: RunFilesRead;
+	query: string;
+}) {
+	if (read.data !== undefined) {
+		return <Listed entry={entry} files={read.data} query={query} />;
 	}
-	if (files.data.length === 0) {
-		return null;
+	if (!read.isError) {
+		return <LoadingLine>Reading the files…</LoadingLine>;
 	}
-	const needle = foldText(query.trim());
-	const shown = files.data
-		.filter((f) => needle === "" || foldText(`${f.from ?? ""} ${f.path}`).includes(needle))
-		.sort((a, b) => Number(b.error !== null) - Number(a.error !== null));
 	return (
-		<div className="space-y-2">
+		<>
+			{entry.errors.length > 0 && <FailureList failures={entry.errors.map(readFailure)} />}
 			<div className="flex items-center gap-3">
-				<span className="font-medium text-xs">{countOf(files.data.length, "file")}</span>
-				{files.data.length > 10 && (
-					<SearchField
-						value={query}
-						onChange={setQuery}
-						placeholder="Find a file"
-						pageSearch={false}
-					/>
-				)}
+				<ErrorLine>Could not read this run's files</ErrorLine>
+				<Button variant="outline" size="xs" onClick={() => read.refetch()}>
+					Try again
+				</Button>
 			</div>
-			<ul className={cn(LIST_HEIGHT, "overflow-auto")}>
-				{shown.map((file) => (
-					<FileRow key={file.n} file={file} />
-				))}
-			</ul>
-		</div>
+		</>
+	);
+}
+
+/** What an import or an export brought over, by name, after what it could not. */
+export function RunItems({ entry, rows }: { entry: HistoryEntry; rows: readonly ChangeRow[] }) {
+	const failed = entry.recorded.counts.find(({ op }) => op === "fail")?.n ?? 0;
+	return (
+		<>
+			{entry.errors.length > 0 && (
+				<FailureList failures={entry.errors.map(readFailure)} total={failed} />
+			)}
+			{rows.length > 0 && <Timeline.Rows rows={rows} fold={OPEN_ROWS} />}
+		</>
 	);
 }

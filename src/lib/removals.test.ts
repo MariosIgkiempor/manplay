@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileRemoval, RemovedSong, WhyRemovalWaits } from "#/lib/api.ts";
 import { listFileRemovals, listRemovedSongs } from "#/lib/api.ts";
+import { devicesPlace } from "#/lib/library-changes.ts";
+import type { Place } from "#/lib/moments.ts";
 import {
+	deletedItemPlace,
 	deletionsOf,
-	deletionTitle,
 	goneText,
 	keepConsequence,
-	onThisDevice,
-	removalBy,
-	removalDetail,
 	removalGroups,
-	removalsTitle,
+	removalRow,
 	removeConsequence,
+	removersPlace,
 	restorable,
 	songTitle,
 	timeLeft,
@@ -36,30 +36,34 @@ const removal = (change: Partial<typeof SONG | { by: string; here: boolean }> = 
 
 const HERE = { by: "this-mac", here: true };
 
-describe("removalsTitle", () => {
-	it.each<[string, FileRemoval[], string]>([
-		["one song, one device", [removal()], "tour-laptop removed 1 song"],
-		["several songs, one device", [removal(), removal()], "tour-laptop removed 2 songs"],
+describe("deletedItemPlace", () => {
+	it.each([
+		{ by: "This device", place: { kind: "here" } },
+		{
+			by: "studio-mac",
+			place: { kind: "devices", devices: [{ name: "studio-mac", here: false }] },
+		},
+	])("$by", ({ by, place }) => {
+		expect(deletedItemPlace({ by })).toMatchObject(place);
+	});
+});
+
+describe("removersPlace", () => {
+	it.each<[string, FileRemoval[], Place]>([
+		["one device", [removal(), removal()], devicesPlace(["tour-laptop"])],
 		[
 			"two devices",
 			[removal(), removal({ by: "studio-mac" })],
-			"2 songs removed from the shared library",
+			devicesPlace(["tour-laptop", "studio-mac"]),
 		],
-		["this device", [removal(HERE), removal(HERE)], "You removed 2 songs"],
+		["this device", [removal(HERE), removal(HERE)], { kind: "here" }],
 		[
 			"this device and another",
 			[removal(HERE), removal()],
-			"2 songs removed from the shared library",
+			devicesPlace(["this device", "tour-laptop"]),
 		],
-	])("%s", (_name, removals, title) => {
-		expect(removalsTitle(removals)).toBe(title);
-	});
-
-	it.each([
-		[removal(), "tour-laptop"],
-		[removal(HERE), "this device"],
-	])("who removed %o", (one, by) => {
-		expect(removalBy(one)).toBe(by);
+	])("%s", (_name, removals, place) => {
+		expect(removersPlace(removals)).toEqual(place);
 	});
 });
 
@@ -88,15 +92,53 @@ describe("removalGroups", () => {
 		] satisfies [WhyRemovalWaits, number][]);
 	});
 
-	it.each<[WhyRemovalWaits, string | null]>([
-		["editedAfter", "changed by studio-mac, 5 ago"],
-		["trashRefused", "Operation not permitted"],
-		["remoteRefused", "423 Locked"],
-		["tooMany", null],
-		["missingOnly", null],
-	])("%s says what only the song knows", (why, text) => {
-		const one = REASONS.find((r) => r.why === why);
-		expect(one && removalDetail(one, (at) => `${at} ago`)).toBe(text);
+	const folder = "folder";
+	it.each<[string, FileRemoval, several: boolean, lines: string[]]>([
+		[
+			"editedAfter",
+			{ ...SONG, why: "editedAfter", editedBy: "studio-mac", editedAt: 5 },
+			false,
+			[folder, "Changed: by studio-mac, 5 ago"],
+		],
+		[
+			"refused by the Trash",
+			{ ...SONG, why: "trashRefused", said: "Operation not permitted" },
+			false,
+			[folder, "Reason: Operation not permitted"],
+		],
+		[
+			"refused there",
+			{ ...SONG, why: "remoteRefused", said: "423 Locked" },
+			false,
+			[folder, "Reason: 423 Locked"],
+		],
+		["nothing of its own to say", removal(), false, [folder]],
+		["one of several devices'", removal(), true, [folder, "Removed: by tour-laptop, 0 ago"]],
+		[
+			"this device's among several",
+			removal(HERE),
+			true,
+			[folder, "Removed: by this device, 0 ago"],
+		],
+		[
+			"streamed here",
+			{ ...removal(), onThisDevice: "streamed" },
+			false,
+			[folder, "File: Streamed, no file here"],
+		],
+		[
+			"not here",
+			{ ...removal(), onThisDevice: "nothing" },
+			false,
+			[folder, "File: Not on this device"],
+		],
+	])("a row says %s", (_name, one, several, lines) => {
+		const { details } = removalRow(one, { several, ago: (at) => `${at} ago` });
+		expect(
+			details.map((detail) =>
+				detail.kind === "note" ? `${detail.field}: ${detail.text}` : detail.kind,
+			),
+		).toEqual(lines);
 	});
 });
 
@@ -128,14 +170,6 @@ describe("the two answers", () => {
 		expect(keepConsequence(removals)).toBe(keep);
 		expect(removeConsequence(removals)).toBe(remove);
 	});
-
-	it.each([
-		[removal(), null],
-		[streamed, "Streamed, no file here"],
-		[nothing, "Not on this device"],
-	])("what is here of %o", (one, text) => {
-		expect(onThisDevice(one)).toBe(text);
-	});
 });
 
 describe("recently removed songs", () => {
@@ -149,9 +183,9 @@ describe("recently removed songs", () => {
 
 	it("groups the songs deleted together, in the order they come", () => {
 		const deletions = deletionsOf([song("a", "2", 9), song("b", "2", null), song("c", "1", 9)]);
-		expect(deletions.map((d) => [d.id, deletionTitle(d), restorable(d).length])).toEqual([
-			["2", "2 songs", 1],
-			["1", "c", 1],
+		expect(deletions.map((d) => [d.id, d.songs.length, restorable(d).length])).toEqual([
+			["2", 2, 1],
+			["1", 1, 1],
 		]);
 	});
 
@@ -164,11 +198,8 @@ describe("recently removed songs", () => {
 	});
 
 	it.each([
-		[["Glue"], "The file of Glue is gone. The Remote Library keeps removed songs for 30 days."],
-		[
-			["Glue", "Opal"],
-			"The files of Glue, Opal are gone. The Remote Library keeps removed songs for 30 days.",
-		],
+		[["Glue"], "The file of Glue is gone. Removed songs are kept for 30 days."],
+		[["Glue", "Opal"], "The files of Glue, Opal are gone. Removed songs are kept for 30 days."],
 	])("%j", (titles, text) => {
 		expect(goneText(titles)).toBe(text);
 	});

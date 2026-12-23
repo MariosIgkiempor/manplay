@@ -2,7 +2,7 @@ import { Mic2 } from "lucide-react";
 import { useMemo } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { AlbumGrid } from "#/components/album-grid.tsx";
-import { LibrarySongs, useSongSort } from "#/components/library-songs.tsx";
+import { LibrarySongs, SongsBar, useListedSongs } from "#/components/library-songs.tsx";
 import { EmptyState, NotThere, Section } from "#/components/page.tsx";
 import { Cover } from "#/components/page-header.tsx";
 import { PANEL_ART, PanelHeader } from "#/components/panel-header.tsx";
@@ -31,7 +31,7 @@ export function ArtistPanel({ name }: { name: string }) {
 		[artistTracks, name],
 	);
 	const albums = useMemo(() => groupAlbums(artistTracks), [artistTracks]);
-	const sort = useSongSort(artistTracks);
+	const listed = useListedSongs({ of: `artist:${name}`, songs: artistTracks });
 
 	if (artistTracks.length === 0) {
 		return tracks.isSuccess ? (
@@ -66,6 +66,7 @@ export function ArtistPanel({ name }: { name: string }) {
 					)
 				}
 				tracks={artistTracks}
+				plays={listed.shown}
 			/>
 			<Section title="Albums" count={albums.length}>
 				<AlbumGrid
@@ -75,17 +76,19 @@ export function ArtistPanel({ name }: { name: string }) {
 				/>
 			</Section>
 			<Section title="Songs" count={artistTracks.length}>
-				<LibrarySongs songs={sort.sorted}>
-					<SongList.Sort by={sort} />
-					<SongList.Rows>
-						<SongList.Cover />
-						<SongList.Lines>
-							<SongList.Title />
-							<SongList.Credit without="artist" />
-							<SongList.Facts />
-						</SongList.Lines>
-					</SongList.Rows>
-				</LibrarySongs>
+				<div>
+					<SongsBar list={listed} pinned={false} />
+					<LibrarySongs songs={listed.shown} empty={listed.noMatch}>
+						<SongList.Rows>
+							<SongList.Cover />
+							<SongList.Lines>
+								<SongList.Title />
+								<SongList.Credit without="artist" />
+								<SongList.Facts />
+							</SongList.Lines>
+						</SongList.Rows>
+					</LibrarySongs>
+				</div>
 			</Section>
 		</div>
 	);

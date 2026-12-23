@@ -1,6 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { RefreshCw, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
+import type { HeaderAction, HeaderMenuRows } from "#/components/header-tools.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
 import { Screen } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -19,7 +20,8 @@ import type { RecordLabel } from "#/lib/vinyl.ts";
 export function Page({
 	title,
 	meta,
-	actions,
+	action,
+	menu,
 	tabs,
 	record,
 	children,
@@ -27,7 +29,10 @@ export function Page({
 }: {
 	title: string;
 	meta?: ReactNode;
-	actions?: ReactNode;
+	/** What someone comes to the page to do. */
+	action?: HeaderAction | undefined;
+	/** Everything else it can do, in the header's `⋯`. */
+	menu?: HeaderMenuRows | undefined;
 	tabs?: ReactNode;
 	/** The label of the record in the header's corner: what the page is. */
 	record?: RecordLabel | undefined;
@@ -38,7 +43,14 @@ export function Page({
 	return (
 		<Screen
 			header={
-				<PageHeader title={title} meta={meta} actions={actions} tabs={tabs} record={record} />
+				<PageHeader
+					title={title}
+					meta={meta}
+					action={action}
+					menu={menu}
+					tabs={tabs}
+					record={record}
+				/>
 			}
 			className={className}
 		>
@@ -190,11 +202,16 @@ export function ErrorState({
 			</div>
 			<p className={typeScale.groupTitle}>{title}</p>
 			{detail && <p className={cn(typeScale.description, "max-w-sm")}>{detail}</p>}
-			{(onRetry ?? action) && (
+			{(onRetry ?? action ?? error.includes(MACOS_BLOCKED_ACCESS)) && (
 				<div className="mt-3 flex items-center gap-2">
 					{onRetry && (
 						<Button size="sm" onClick={onRetry}>
 							<RefreshCw /> Try again
+						</Button>
+					)}
+					{error.includes(MACOS_BLOCKED_ACCESS) && (
+						<Button variant="outline" size="sm" onClick={() => openPrivacySettings()}>
+							Open Privacy Settings
 						</Button>
 					)}
 					{action}
@@ -264,7 +281,11 @@ export function ErrorLine({
 		<div
 			role="alert"
 			data-hint={compact && raw !== null ? raw : undefined}
-			className={cn("flex min-w-0 items-start gap-2 text-destructive", className)}
+			className={cn(
+				"flex min-w-0 items-start gap-2 text-destructive",
+				!compact && "fold-in",
+				className,
+			)}
 		>
 			<TriangleAlert className="mt-0.5 size-4 shrink-0" />
 			<div className="min-w-0 space-y-0.5">

@@ -196,9 +196,7 @@ export function RowTrailing({ children, className }: { children: ReactNode; clas
 /** How many songs a row holds, quiet and compact (1.2K). */
 export function RowCount({ n, className }: { n: number; className?: string }) {
 	return (
-		<RowTrailing className={cn("text-muted-foreground/80", className)}>
-			{compactCount(n)}
-		</RowTrailing>
+		<RowTrailing className={cn("text-muted-foreground", className)}>{compactCount(n)}</RowTrailing>
 	);
 }
 

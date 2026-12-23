@@ -17,7 +17,7 @@ import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
 const CELL =
-	"flex size-9 max-sm:h-11 max-sm:w-full items-center justify-center rounded-md text-xl outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 aria-pressed:bg-primary/15 aria-pressed:text-primary aria-pressed:ring-1 aria-pressed:ring-primary/40";
+	"flex size-9 max-sm:h-11 max-sm:w-full items-center justify-center rounded-md text-xl outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 aria-pressed:bg-primary/15 aria-pressed:text-primary-ink aria-pressed:ring-1 aria-pressed:ring-primary/40";
 
 const GRID = "m-0 grid min-w-0 grid-cols-6 gap-1 border-0 p-0";
 
@@ -101,7 +101,7 @@ export function TagIconButton({
 		<Popover open={open} onOpenChange={onOpenChange}>
 			<PopoverTrigger
 				{...tourTarget("tag-icon")}
-				data-hint={current ? "Change icon" : "Add an icon, shown in place of the name"}
+				data-hint={current ? "Change icon" : "Add an icon"}
 				{...trigger}
 			>
 				{mark}

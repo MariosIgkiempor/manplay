@@ -104,11 +104,20 @@ function useRecorder(
 	}, [listening, ignore, onHeld, onChord, onCancel]);
 }
 
+/** The line over the keys. Once saved, `replacing` is already the new key. */
+function headingOf(stage: Stage, replacing: Chord | null, mac: boolean): string {
+	if (stage.kind === "saved") {
+		return "Saved";
+	}
+	return replacing ? `Replacing ${chordLabel(replacing, mac)}` : "A new key";
+}
+
 /**
  * Records one key, after Raycast's hotkey recorder: the keys show as big keycaps while held, a
  * free key saves at once, and one already in use says what will lose it before "Use anyway".
  */
 export function KeyRecorder({
+	open,
 	replacing,
 	ignore,
 	clash,
@@ -116,6 +125,8 @@ export function KeyRecorder({
 	actions,
 	onClose,
 }: {
+	/** Whether its card is open: one on its way out hears no keys. */
+	open: boolean;
 	/** The key being changed, or null for a new one. */
 	replacing: Chord | null;
 	/** A held modifier that is not part of the key (the action takes a finer step with it). */
@@ -130,6 +141,15 @@ export function KeyRecorder({
 	const mac = useMacLabels();
 	const [stage, setStage] = useState<Stage>({ kind: "listening" });
 	const [held, setHeld] = useState<Held>(NOTHING_HELD);
+	const [wasOpen, setWasOpen] = useState(open);
+	if (open !== wasOpen) {
+		setWasOpen(open);
+		// Opened again before it had gone, it listens for another key.
+		if (open) {
+			setStage({ kind: "listening" });
+			setHeld(NOTHING_HELD);
+		}
+	}
 
 	const keep = (chord: Chord) => {
 		save(chord);
@@ -147,7 +167,7 @@ export function KeyRecorder({
 			setStage({ kind: "clash", chord, text });
 		}
 	};
-	useRecorder(stage.kind === "listening", ignore, setHeld, onChord, onClose);
+	useRecorder(open && stage.kind === "listening", ignore, setHeld, onChord, onClose);
 
 	useEffect(() => {
 		if (stage.kind !== "saved") {
@@ -160,9 +180,7 @@ export function KeyRecorder({
 	const live = modifierCaps(held, mac);
 	return (
 		<div className="space-y-3">
-			<p className="px-0.5 text-muted-foreground text-xs">
-				{replacing ? `Replacing ${chordLabel(replacing, mac)}` : "A new key"}
-			</p>
+			<p className="px-0.5 text-muted-foreground text-xs">{headingOf(stage, replacing, mac)}</p>
 
 			<div
 				{...tourTarget("key-recorder")}

@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { FrameFooterSlot } from "#/components/form-frame.tsx";
 import { FrameFooterContext } from "#/context/frame-footer.ts";
 import { GROW_LAYER_ATTRIBUTE } from "#/lib/grow-card.ts";
+import { LIST_BAR_ROOM } from "#/lib/list-bar.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { PHONE_CONTROLS, SCREEN_WELL } from "#/lib/page-layout.ts";
 import { typeScale } from "#/lib/type-scale.ts";
@@ -42,13 +43,17 @@ export function Screen({
 		>
 			{header}
 			<div
+				// The scrollbar's lane is there with nothing to scroll, so a list that is filtered keeps its
+				// place; `scrollbar-gutter` does not hold it in WebKit for scrollbars styled as ours are.
 				// Positioned, so a switch's hidden input scrolls with the well instead of past it.
 				className={cn(
 					SCREEN_WELL,
-					"@container/main relative z-10 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-contain sm:[scrollbar-gutter:stable]",
+					LIST_BAR_ROOM,
+					"@container/main relative z-10 sm:min-h-0 sm:flex-1 scroll-pt-(--list-bar-room) sm:overflow-y-scroll sm:overscroll-contain",
 					"max-sm:flex-1 max-sm:overflow-clip max-sm:rounded-t-[1.375rem] max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[var(--phone-float,0px)] max-sm:shadow-none max-sm:has-[[data-group]]:bg-background",
 					className,
 				)}
+				data-list-scroller=""
 				{...{ [GROW_LAYER_ATTRIBUTE]: "" }}
 			>
 				<FrameFooterContext.Provider value={footer}>{children}</FrameFooterContext.Provider>
@@ -178,7 +183,7 @@ export function FieldRow({
 	/** The id of the control, so a click on the name reaches it. */
 	htmlFor?: string | undefined;
 	children?: ReactNode;
-	/** Centre the control against the words, for a lone switch or button. */
+	/** `start` puts the name on the line of the control's own words; `center` is for a lone switch or button. */
 	align?: "start" | "center";
 }) {
 	const Label = htmlFor ? "label" : "p";
@@ -187,8 +192,9 @@ export function FieldRow({
 			className={cn(
 				"grid gap-x-6 gap-y-3 px-5 py-3.5 @xl/rows:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] max-sm:gap-x-4 max-sm:px-4 max-sm:py-3",
 				// On a phone a lone switch or button sits at the row's end, as in an iPhone's settings.
-				align === "center" &&
-					"items-center max-sm:min-h-14 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:py-1.5",
+				align === "start"
+					? "items-baseline"
+					: "items-center max-sm:min-h-14 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:py-1.5",
 				PHONE_CONTROLS,
 			)}
 		>

@@ -167,7 +167,7 @@ export function saveName(typed: string, extension: string): SaveName {
 	const stem = trimmed.toLowerCase().endsWith(suffix) ? trimmed.slice(0, -suffix.length) : trimmed;
 	// Windows drops trailing dots and spaces, so the file would get another name than shown.
 	if (stem.replace(/[. ]+$/, "") !== stem || stem === "") {
-		return { ok: false, problem: "A name cannot be only dots, or end with a dot or a space" };
+		return { ok: false, problem: "A name cannot end with a dot or a space" };
 	}
 	return { ok: true, name: `${stem}${suffix}` };
 }

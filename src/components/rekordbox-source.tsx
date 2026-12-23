@@ -1,12 +1,12 @@
 import { Copy, FolderOpen } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { HeaderMenu } from "#/components/header-menu.tsx";
+import type { HeaderMenuEntry } from "#/components/header-menu.tsx";
 import { HistoryList } from "#/components/history-list.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { PageErrors } from "#/components/mutation-errors.tsx";
 import { PlacePage } from "#/components/place-page.tsx";
 import { Readout, ReadoutFigure } from "#/components/readout.tsx";
-import { RekordboxExportButton } from "#/components/rekordbox-view.tsx";
+import { useRekordboxExportAction } from "#/components/rekordbox-view.tsx";
 import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { UiPath } from "#/components/ui/facts.tsx";
@@ -22,17 +22,14 @@ import { cn } from "#/lib/utils.ts";
 /** The setup, each step as where to go in rekordbox and what to do there. */
 const STEPS = [
 	{
-		said: "In rekordbox open Settings → Advanced → Database, and under “rekordbox xml” click Browse and choose the file above.",
 		path: ["Settings", "Advanced", "Database", "rekordbox xml"],
 		action: "Browse → the file above",
 	},
 	{
-		said: "In Settings → View → Layout, tick “rekordbox xml” so it appears in the left-hand tree.",
 		path: ["Settings", "View", "Layout"],
 		action: "Tick “rekordbox xml”",
 	},
 	{
-		said: "Open “rekordbox xml” → “dubpl8” in the tree, right-click a playlist and choose Import Playlist.",
 		path: ["rekordbox xml", "dubpl8"],
 		action: "Right-click a playlist → Import Playlist",
 	},
@@ -44,9 +41,7 @@ function Setup() {
 			<ol>
 				{STEPS.map((step, i) => (
 					<li
-						key={step.said}
-						aria-label={step.said}
-						data-hint={step.said}
+						key={step.action}
 						className={cn(
 							PAGE_SIDES,
 							"flex items-baseline gap-3 border-hairline border-b py-3 text-sm last:border-b-0",
@@ -63,7 +58,7 @@ function Setup() {
 				))}
 			</ol>
 			<p className={cn(PAGE_SIDES, "py-3 text-muted-foreground text-xs")}>
-				After changing a playlist, export and import it again.
+				Export and import again after each change.
 			</p>
 		</Group>
 	);
@@ -83,13 +78,13 @@ function RekordboxSettings({
 	return (
 		<>
 			<Group title="File" titleHidden>
-				<FieldRow label="File location" description={path} align="center">
+				<FieldRow label="Location" description={path} align="center">
 					{chooseButton}
 				</FieldRow>
 				{path !== null && (
 					<FieldRow label="Stop exporting" description="The file stays where it is." align="center">
 						<Button size="sm" variant="destructive-outline" onClick={onStop} disabled={stopping}>
-							Remove
+							Stop
 						</Button>
 					</FieldRow>
 				)}
@@ -104,7 +99,7 @@ const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 /** The History tab's figures: what the file holds, and how long since it was written. */
 function FileReadout({ status }: { status: RekordboxStatus }) {
 	return (
-		<Readout label="The rekordbox file in figures">
+		<Readout label="File figures">
 			<ReadoutFigure value={status.tracks.toLocaleString()} label="songs in the file" />
 			<ReadoutFigure value={status.playlists.toLocaleString()} label="playlists" />
 			{status.exportedAt === null ? (
@@ -126,10 +121,10 @@ function RekordboxHistory() {
 	return (
 		<Loaded queries={[history]} what="the rekordbox history">
 			{(runs) => (
-				<HistoryList entries={activityEntries(runs, "rekordbox")} empty="Not exported yet">
-					<HistoryList.Figures />
-					<HistoryList.Title />
-				</HistoryList>
+				<HistoryList
+					entries={activityEntries(runs, "rekordbox", { kind: "app", name: "rekordbox" })}
+					empty="Not exported yet"
+				/>
 			)}
 		</Loaded>
 	);
@@ -147,12 +142,12 @@ function useFirstTab(status: RekordboxStatus | undefined): "history" | "settings
 	return settled ?? "history";
 }
 
-/** The header's buttons once a file is chosen: export to it, and copy where it is. */
-function FileActions({ path }: { path: string }) {
+/** Copies where the file is; says so on its row until it is opened again a moment later. */
+function useCopyPathEntry(path: string | null): HeaderMenuEntry {
 	const [copied, setCopied] = useState(false);
-	const copy = async () => {
+	const copy = async (text: string) => {
 		try {
-			await navigator.clipboard.writeText(path);
+			await navigator.clipboard.writeText(text);
 			setCopied(true);
 			setTimeout(() => setCopied(false), 1500);
 		} catch {
@@ -160,15 +155,11 @@ function FileActions({ path }: { path: string }) {
 		}
 	};
 	return (
-		<>
-			<RekordboxExportButton size="sm" label="Export…" />
-			<HeaderMenu
-				size="sm"
-				entries={[
-					{ label: copied ? "Copied" : "Copy path", icon: <Copy />, onSelect: () => void copy() },
-				]}
-			/>
-		</>
+		path !== null && {
+			label: copied ? "Copied" : "Copy path",
+			icon: <Copy />,
+			onSelect: () => void copy(path),
+		}
 	);
 }
 
@@ -181,6 +172,8 @@ export function RekordboxPage() {
 	const data = status.data;
 	const path = data?.path ?? null;
 	const [tab, setTab] = usePlaceTab(["history", "settings"], useFirstTab(data));
+	const exportAction = useRekordboxExportAction();
+	const copyPath = useCopyPathEntry(path);
 
 	const chooseButton = (
 		<Button
@@ -200,10 +193,8 @@ export function RekordboxPage() {
 				record="gear"
 				title={path === null ? "rekordbox" : fileName(path)}
 				titleHint={path ?? undefined}
-				actions={
-					// No Choose location before it is known that no file is chosen.
-					data && (path === null ? chooseButton : <FileActions path={path} />)
-				}
+				action={path === null ? undefined : exportAction}
+				menu={[copyPath]}
 			/>
 			<PageErrors of={[data?.error, choose, stop]} />
 			<PlacePage.History>

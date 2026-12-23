@@ -25,6 +25,16 @@ export interface ScreenBox {
 	height: number;
 }
 
+/** Within a pixel: what a card laid out again without moving measures as. */
+export function sameBox(a: ScreenBox, b: ScreenBox): boolean {
+	return (
+		Math.abs(a.left - b.left) < 1 &&
+		Math.abs(a.top - b.top) < 1 &&
+		Math.abs(a.width - b.width) < 1 &&
+		Math.abs(a.height - b.height) < 1
+	);
+}
+
 /** How far a layer is scrolled, in pixels. */
 export interface ScrollOffset {
 	left: number;
@@ -36,6 +46,24 @@ export interface CardPlace {
 	left: number;
 	top: number;
 	width: number;
+}
+
+/** A scrolling layer a card lives in. */
+export interface CardLayer {
+	/** Its box on screen: the part of it that shows. */
+	box: ScreenBox;
+	scroll: ScrollOffset;
+	/**
+	 * How far down it was scrolled as the card opened: the card is held in what showed then, so
+	 * scrolling on does not drag it along.
+	 */
+	openedAt: number;
+}
+
+/** The size a card asks for, before it is held inside what it lives in. */
+export interface CardSize {
+	width: number;
+	height: number;
 }
 
 /**
@@ -55,24 +83,29 @@ const EDGE_ROOM_PX = 8;
 const clamp = (value: number, least: number, most: number) =>
 	Math.max(least, Math.min(most, value));
 
+/** How tall a card can be and still show whole in something `room` pixels tall. */
+export const tallestIn = (room: number): number => room - EDGE_ROOM_PX * 2;
+
 /**
- * Where a card `wanted` pixels wide goes inside a scrolling layer: its corner just outside its
- * origin's, moved left as far as it takes to stay inside the layer, and no wider than it. It is
- * placed in the layer's own scrolled space, so it scrolls with what it grew out of.
+ * Where a card goes inside a scrolling layer: its corner just outside its origin's, moved left and
+ * up as far as it takes to show whole, and no wider than the layer. It is placed in the layer's own
+ * scrolled space, so it scrolls with what it grew out of.
  */
 export function placeInLayer(
 	origin: ScreenBox,
-	layer: ScreenBox,
-	scroll: ScrollOffset,
-	wanted: number,
+	layer: CardLayer,
+	wanted: CardSize,
 	reach: Reach = PLAIN_REACH,
 ): CardPlace {
-	const width = Math.min(wanted, layer.width - EDGE_ROOM_PX * 2);
-	const leftmost = layer.left + EDGE_ROOM_PX;
-	const rightmost = layer.left + layer.width - EDGE_ROOM_PX - width;
+	const { box, scroll, openedAt } = layer;
+	const width = Math.min(wanted.width, box.width - EDGE_ROOM_PX * 2);
+	const leftmost = box.left + EDGE_ROOM_PX;
+	const rightmost = box.left + box.width - EDGE_ROOM_PX - width;
 	const left = clamp(origin.left - reach.x, leftmost, rightmost);
-	const top = Math.max(EDGE_ROOM_PX, origin.top - reach.y - layer.top + scroll.top);
-	return { left: left - layer.left + scroll.left, top, width };
+	const highest = openedAt + EDGE_ROOM_PX;
+	const lowest = Math.max(highest, openedAt + box.height - EDGE_ROOM_PX - wanted.height);
+	const top = clamp(origin.top - reach.y - box.top + scroll.top, highest, lowest);
+	return { left: left - box.left + scroll.left, top, width };
 }
 
 /**
@@ -114,4 +147,16 @@ export function drawnAs(at: ScreenBox, as: ScreenBox): string {
 	const wide = at.width === 0 ? 1 : as.width / at.width;
 	const tall = at.height === 0 ? 1 : as.height / at.height;
 	return `translate(${x}px, ${y}px) scale(${wide}, ${tall})`;
+}
+
+/** The box something laid out at `at` is drawn as by `transform`, a computed one that `drawnAs` made. */
+export function drawnThrough(at: ScreenBox, transform: string): ScreenBox {
+	const matrix = /^matrix\((.+)\)$/.exec(transform)?.[1]?.split(",").map(Number) ?? [];
+	const [wide = 1, , , tall = 1, x = 0, y = 0] = matrix;
+	return {
+		left: at.left + x,
+		top: at.top + y,
+		width: at.width * wide,
+		height: at.height * tall,
+	};
 }

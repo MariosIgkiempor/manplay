@@ -1,12 +1,14 @@
 import { useNavigate } from "@tanstack/react-router";
 import { CircleAlert, CircleCheck, Settings2, Square, Trash2 } from "lucide-react";
+import { Change } from "#/components/change.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { Progress } from "#/components/progress.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { SpinningRecord } from "#/components/vinyl/states.tsx";
+import { When } from "#/components/when.tsx";
 import { useJobs } from "#/context/jobs-context.ts";
 import { PanelBarTitle } from "#/context/panel-bar.tsx";
-import { duration, timeAgo } from "#/lib/format.ts";
+import { duration } from "#/lib/format.ts";
 import { type EpochMs, elapsed, type Job, percentDone, remainingItems } from "#/lib/jobs.ts";
 import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
@@ -26,7 +28,7 @@ function seconds(ms: number): number {
 function uncounted(job: Job): string {
 	switch (job.kind) {
 		case "scan":
-			return "Looking for added, changed and removed files";
+			return "Scanning…";
 		case "usbExport":
 			return "Writing to the drive";
 		default:
@@ -119,11 +121,13 @@ function FinishedJob({ job, now }: { job: Job; now: EpochMs }) {
 					) : (
 						<>
 							<span>{jobItems(job.kind, job.total - job.failed)} done</span>
-							{failed && <span className="text-warning">{job.failed} failed</span>}
+							<Change.Count op="fail" n={job.failed}>
+								failed
+							</Change.Count>
 						</>
 					)}
 					<span>took {duration(seconds(elapsed(job, now)))}</span>
-					{job.finishedAt !== null && <span>{timeAgo(job.finishedAt / 1000, now)}</span>}
+					{job.finishedAt !== null && <When at={Math.floor(job.finishedAt / 1000)} />}
 				</p>
 			</div>
 		</li>

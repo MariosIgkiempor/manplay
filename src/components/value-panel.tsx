@@ -1,6 +1,6 @@
 import { Hash, ListMusic, Tag, TextCursorInput } from "lucide-react";
 import { useMemo, useState } from "react";
-import { LibrarySongs, useSongSort } from "#/components/library-songs.tsx";
+import { LibrarySongs, SongsBar, useListedSongs } from "#/components/library-songs.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { Cover } from "#/components/page-header.tsx";
 import { PANEL_ART, PanelHeader } from "#/components/panel-header.tsx";
@@ -75,7 +75,7 @@ function PinnedValuePanel({
 		return t?.paths ? { ...t, name: value, kind } : t;
 	}, [matching, value, kind]);
 	const editable = !isTag && target !== null;
-	const sort = useSongSort(matching);
+	const listed = useListedSongs({ of: `${field}:${value}`, songs: matching });
 
 	return (
 		<div className="space-y-3 pb-8">
@@ -91,32 +91,35 @@ function PinnedValuePanel({
 					<Cover tracks={matching} fallback={<Icon className="size-8" />} className={PANEL_ART} />
 				}
 				tracks={matching}
+				plays={listed.shown}
 				tabs={
-					showReach ? (
-						<SubtagsSwitch reach={reach} onChange={setReach} />
-					) : (
-						editable && (
-							<Segmented
-								ruled={false}
-								value={tab}
-								onChange={setTab}
-								label={`${kind} view`}
-								items={[
-									{ value: "songs", label: "Songs", icon: <ListMusic /> },
-									{ value: "metadata", label: "Metadata", icon: <TextCursorInput /> },
-								]}
-							/>
-						)
+					editable && (
+						<Segmented
+							value={tab}
+							onChange={setTab}
+							label={`${kind} view`}
+							items={[
+								{ value: "songs", label: "Songs", icon: <ListMusic /> },
+								{ value: "metadata", label: "Metadata", icon: <TextCursorInput /> },
+							]}
+						/>
 					)
 				}
 			/>
 			{tab === "metadata" && editable ? (
 				<TagEditor key={[...pinnedPaths].join("\n")} target={target} embedded />
 			) : (
-				<LibrarySongs songs={sort.sorted} empty={<EmptyState title="No songs use this yet" />}>
-					<SongList.Sort by={sort} />
-					<SongList.Rows />
-				</LibrarySongs>
+				<div>
+					<SongsBar list={listed} pinned={false}>
+						{showReach && <SubtagsSwitch reach={reach} onChange={setReach} />}
+					</SongsBar>
+					<LibrarySongs
+						songs={listed.shown}
+						empty={listed.noMatch || <EmptyState title="No songs use this yet" />}
+					>
+						<SongList.Rows />
+					</LibrarySongs>
+				</div>
 			)}
 		</div>
 	);

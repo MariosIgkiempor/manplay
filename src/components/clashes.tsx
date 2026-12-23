@@ -23,9 +23,9 @@ const KIND_WORD: Record<ItemKind, string> = {
 type Side = Clash["keeps"];
 type Which = "keeps" | "held";
 
-/** "Yours" for an item that is only here, "Shared" for one everyone has. */
+/** Whose an item is: only here, or shared with everyone. */
 function describe(side: Side, kind: ItemKind): string {
-	const owner = side.scope === "local" ? "Yours, only on this device" : "Shared";
+	const owner = side.scope === "local" ? "Only on this device" : "Shared";
 	return kind === "smart_playlist" ? owner : `${owner}, ${countOf(side.songs, "song")}`;
 }
 
@@ -70,9 +70,9 @@ function CombineDialog({
 		>
 			{data.sharesLocal
 				? clash.kind === "smart_playlist"
-					? "Your local smart playlist is replaced by the shared one and its rules."
-					: `${countOf(data.songs, "song")} from your local ${word} become visible to everyone in the library. The shared ${word} keeps the name and your local one goes away.`
-				: `The two ${word}s become one for everyone in the library, with the songs of both.`}
+					? "Your rules are replaced by the shared ones."
+					: `Everyone in the library gets the ${countOf(data.songs, "song")} from yours.`
+				: `Everyone gets one ${word} with the songs of both.`}
 			{combine.isError && <ErrorLine className="mt-2">{String(combine.error)}</ErrorLine>}
 		</ConfirmDialog>
 	);

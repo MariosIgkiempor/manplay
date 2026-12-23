@@ -23,7 +23,7 @@ async function syncAndWait(last: LastLibrarySync | null): Promise<void> {
 		await libsyncSyncNow();
 		const synced = await Promise.race([ended, wait(LONGEST_SYNC)]);
 		if (!synced) {
-			throw new Error("The sync is taking long. It goes on by itself.");
+			throw new Error("Taking long. It goes on by itself.");
 		}
 		if (synced.error !== null) {
 			throw new Error(synced.error);

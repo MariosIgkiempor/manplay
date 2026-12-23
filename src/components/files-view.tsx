@@ -1,6 +1,6 @@
-import { useNavigate } from "@tanstack/react-router";
 import { FolderOpen } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChooseLibraryFolder } from "#/components/choose-library-folder.tsx";
 import { FilePane } from "#/components/file-pane.tsx";
 import { FileShortcuts } from "#/components/file-shortcuts.tsx";
 import { FilesSourcePicker } from "#/components/files-source-picker.tsx";
@@ -15,7 +15,6 @@ import { Screen } from "#/components/screen.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { TagCopyDialog } from "#/components/tag-copy-dialog.tsx";
 import type { TagTarget } from "#/components/tag-editor.tsx";
-import { Button } from "#/components/ui/button.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { useUndo } from "#/context/undo-context.ts";
 import type { FixReport } from "#/lib/api.ts";
@@ -104,7 +103,7 @@ async function pasteTagsOnto(
 	const only = targets.length === 1 ? `"${targets[0]?.name}"` : `${targets.length} items`;
 	const ok = await confirm({
 		title: `Paste metadata onto ${only}`,
-		subtitle: `From "${clip.from}"${targets.some((t) => t.isDir) ? " · song-only fields are skipped on folders" : ""}`,
+		subtitle: `From "${clip.from}"${targets.some((t) => t.isDir) ? " · song-only fields skipped" : ""}`,
 		items,
 	});
 	if (!ok) {
@@ -127,18 +126,13 @@ async function pasteTagsOnto(
 
 /** Shown instead of the panes until the library folder is known, or when there is none. */
 function NoFolderNote({ read }: { read: ReturnType<typeof useLibraryRoot> }) {
-	const navigate = useNavigate();
 	return (
 		<Loaded queries={[read]} what="the music folder">
 			{() => (
 				<EmptyState
 					icon={<FolderOpen />}
-					title="No library folder yet"
-					action={
-						<Button variant="outline" onClick={() => void navigate({ to: "/" })}>
-							Open Library
-						</Button>
-					}
+					title="No music folder yet"
+					action={<ChooseLibraryFolder />}
 				/>
 			)}
 		</Loaded>
@@ -344,7 +338,7 @@ export function FilesView({
 					/>
 					<NoticeBar notice={transfer.notice} onDismiss={transfer.dismiss} />
 					<div className="flex min-h-0 flex-1 flex-col">{pane(0)}</div>
-					{split && <FilesSplitCard>{pane(1)}</FilesSplitCard>}
+					<FilesSplitCard>{split ? pane(1) : null}</FilesSplitCard>
 					{copying && (
 						<TagCopyDialog target={copying} onCopy={setTagClip} onClose={() => setCopying(null)} />
 					)}

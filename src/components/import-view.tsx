@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { FolderOpen, ListPlus, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
+import { FolderOpen, ListPlus, Trash2, X } from "lucide-react";
 import { BrowserHeader, ReleaseRows } from "#/components/import-browser.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { ProgressPill } from "#/components/progress-pill.tsx";
@@ -16,6 +16,7 @@ import {
 	trashTargets,
 	useLibraryIndex,
 } from "#/lib/import-state.ts";
+import { LIST_GROUP, LIST_PINNED, useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import { useTracks } from "#/lib/queries.ts";
@@ -83,7 +84,7 @@ function ToolbarText({ s, total, groups, progress }: ToolbarProps) {
 	if (picked > 0) {
 		return (
 			<span className="flex items-center gap-2">
-				<span className="font-medium tabular-nums">{picked.toLocaleString()} picked</span>
+				<span className="font-medium tabular-nums">{picked.toLocaleString()} selected</span>
 				<button
 					type="button"
 					onClick={s.clearSelection}
@@ -122,34 +123,18 @@ function Toolbar(p: ToolbarProps) {
 	const scanning = s.find.isPending;
 	const picked = s.selected.size;
 	const ready = s.importable.size;
+	const moveButtons = useListMotion();
 	return (
 		// What the list holds on the left, its buttons right. It stays at the top of the well
 		// while the list scrolls.
 		<div className="sticky top-0 z-10 border-hairline border-b bg-well">
-			<div className="relative flex h-14 items-center gap-1.5 pr-3 pl-5">
+			<div
+				ref={moveButtons}
+				className="relative flex h-(--list-bar-height) items-center gap-1.5 pr-3 pl-5"
+			>
 				<h2 className="min-w-0 flex-1 truncate font-medium text-md">
 					<ToolbarText {...p} />
 				</h2>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					aria-label="Full rescan"
-					data-hint="Full rescan: read every file again"
-					onClick={() => s.rescan(true)}
-					disabled={s.folder === null || scanning}
-				>
-					<RotateCcw />
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					aria-label="Rescan"
-					data-hint="Rescan (only files that changed)"
-					onClick={() => s.rescan(false)}
-					disabled={s.folder === null || scanning}
-				>
-					{scanning ? <BeatLoader /> : <RefreshCw />}
-				</Button>
 				{picked > 0 ? (
 					<Button
 						variant="ghost"
@@ -168,7 +153,7 @@ function Toolbar(p: ToolbarProps) {
 							onClick={s.selectAll}
 							{...tourTarget("import-pick-all")}
 						>
-							Pick all
+							Select all
 						</Button>
 					)
 				)}
@@ -240,7 +225,7 @@ function EmptyList({ s }: { s: ReturnType<typeof useImport> }) {
 		return <Skeleton />;
 	}
 	if (s.find.isPending) {
-		return <EmptyState kind="loading" title="Checking for anything new…" />;
+		return <EmptyState kind="loading" title="Checking…" />;
 	}
 	return <EmptyState kind="done" title="All caught up" />;
 }
@@ -250,6 +235,7 @@ export function ImportView({ s }: { s: ReturnType<typeof useImport> }) {
 	const { artists, albumsByArtist, existing } = useLibraryIndex(tracks.data);
 	const scanning = s.find.isPending;
 	const progress = useImportProgress(scanning);
+	const moveRows = useListMotion();
 	const groups = s.scan?.groups ?? [];
 	const total = countNew(s.scan);
 	const errors = [s.find, s.add, s.trash].flatMap((m) => (m.isError ? [String(m.error)] : []));
@@ -299,9 +285,9 @@ export function ImportView({ s }: { s: ReturnType<typeof useImport> }) {
 				progress={progress}
 				onTrash={() => void trashKeys(s.selected)}
 			/>
-			<div>
+			<div ref={moveRows}>
 				{groups.length > 0 && (
-					<div className="sticky top-14 z-10 bg-well">
+					<div {...LIST_PINNED} className="sticky top-(--list-bar-height) z-10 bg-well">
 						<BrowserHeader />
 					</div>
 				)}
@@ -313,6 +299,7 @@ export function ImportView({ s }: { s: ReturnType<typeof useImport> }) {
 						role="listbox"
 						aria-multiselectable
 						aria-label="New music"
+						{...LIST_GROUP}
 						className={cn("px-3 py-1", s.trash.isPending && "pointer-events-none opacity-60")}
 					>
 						{groups.map((g) => {
@@ -352,7 +339,7 @@ export function ImportView({ s }: { s: ReturnType<typeof useImport> }) {
 			<StatusBar leading={<ScanPill progress={progress} />}>
 				<Stat label="Releases" value={groups.length} />
 				<Stat label="New songs" value={total} />
-				{s.selected.size > 0 && <Stat label="Picked" value={s.selected.size} />}
+				{s.selected.size > 0 && <Stat label="Selected" value={s.selected.size} />}
 				<Stat label="In library" value={s.scan?.alreadyInLibrary ?? 0} />
 			</StatusBar>
 		</>

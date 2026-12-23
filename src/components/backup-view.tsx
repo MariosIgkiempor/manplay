@@ -1,6 +1,7 @@
 import { FolderSync } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { FailureList } from "#/components/failure-list.tsx";
+import type { HeaderAction } from "#/components/header-tools.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { Progress } from "#/components/progress.tsx";
@@ -14,9 +15,11 @@ import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { useJobs } from "#/context/jobs-context.ts";
 import type { BackupRun, BackupStatus, BackupView, SyncTarget } from "#/lib/api.ts";
-import { backupDays, backupStanding, runParts } from "#/lib/backup-status.ts";
-import { countOf, formatBytes, shortAgo, timeAgo } from "#/lib/format.ts";
+import { backupDays, backupStanding } from "#/lib/backup-status.ts";
+import { readFailure } from "#/lib/failures.ts";
+import { countOf, formatBytes, shortAgo } from "#/lib/format.ts";
 import { backupJobId } from "#/lib/jobs.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import {
 	HISTORY_LIMIT,
@@ -30,29 +33,39 @@ import {
 	useSyncRescan,
 	useTracks,
 } from "#/lib/queries.ts";
+import { useSwapMotion } from "#/lib/use-swap-motion.ts";
 import { cn } from "#/lib/utils.ts";
+
+/** Running a Backup now, and whether it can. */
+function useRunBackup(targetId: number, status: BackupStatus | undefined) {
+	const run = useBackupNow();
+	// What it would copy is about to be replaced.
+	const restoring = (useRestore().data?.restore ?? null) !== null;
+	return {
+		disabled: status === undefined || status.kind === "running" || run.isPending || restoring,
+		start: () => run.mutate(targetId),
+	};
+}
+
+/** A Backup's main action, for its page's header. */
+export function useBackupNowAction(
+	targetId: number,
+	status: BackupStatus | undefined,
+): HeaderAction {
+	const { disabled, start } = useRunBackup(targetId, status);
+	return { label: "Back up now", icon: <FolderSync />, disabled, onSelect: start };
+}
 
 export function BackupNowButton({
 	targetId,
 	status,
-	size = "sm",
-	variant = "outline",
 }: {
 	targetId: number;
 	status: BackupStatus | undefined;
-	size?: "sm" | "default";
-	variant?: "outline" | "default";
 }) {
-	const run = useBackupNow();
-	// What it would copy is about to be replaced.
-	const restoring = (useRestore().data?.restore ?? null) !== null;
+	const { disabled, start } = useRunBackup(targetId, status);
 	return (
-		<Button
-			size={size}
-			variant={variant}
-			disabled={status === undefined || status.kind === "running" || run.isPending || restoring}
-			onClick={() => run.mutate(targetId)}
-		>
+		<Button size="sm" variant="outline" disabled={disabled} onClick={start}>
 			<FolderSync /> Back up now
 		</Button>
 	);
@@ -69,8 +82,8 @@ function AllowRemovalsButton({ targetId, count }: { targetId: number; count: num
 			disabled={allow.isPending}
 			confirmLabel={`Remove ${files} from the Backup`}
 			consequence={
-				<Facts label="The files move to .manplay/replaced in the Backup's folder and are deleted after 30 days.">
-					<Fact tone="changed">Set aside for 30 days</Fact>
+				<Facts>
+					<Fact tone="changed">Kept for 30 days</Fact>
 				</Facts>
 			}
 			onConfirm={() => allow.mutate(targetId)}
@@ -91,8 +104,8 @@ function AllowReplacingButton({ targetId, count }: { targetId: number; count: nu
 			disabled={allow.isPending}
 			confirmLabel={`Replace ${files} with your songs`}
 			consequence={
-				<Facts label="The files in the folder move to .manplay/replaced in the Backup's folder and are deleted after 30 days. Your songs are copied in their place.">
-					<Fact tone="changed">Set aside for 30 days</Fact>
+				<Facts>
+					<Fact tone="changed">Kept for 30 days</Fact>
 				</Facts>
 			}
 			onConfirm={() => allow.mutate(targetId)}
@@ -102,7 +115,7 @@ function AllowReplacingButton({ targetId, count }: { targetId: number; count: nu
 	);
 }
 
-/** What the state asks for: a button that settles it, beside "Back up now". */
+/** What the state asks for: a button that settles it. */
 function Answer({
 	targetId,
 	status,
@@ -136,7 +149,6 @@ function Answer({
 					Enter the key
 				</Button>
 			)}
-			<BackupNowButton targetId={targetId} status={status} />
 		</>
 	);
 }
@@ -176,37 +188,6 @@ function StateRow({
 	);
 }
 
-function LastRunRow({ run }: { run: BackupRun | null }) {
-	if (run === null) {
-		return null;
-	}
-	const parts = runParts(run);
-	return (
-		<FieldRow
-			label="Last run"
-			description={parts.length > 0 ? parts.join(", ") : "Nothing to do"}
-			align="center"
-		>
-			<span className="text-muted-foreground text-sm">{timeAgo(run.finishedAt)}</span>
-		</FieldRow>
-	);
-}
-
-function HeldRow({ view, librarySize }: { view: BackupView; librarySize: number | undefined }) {
-	const held = view.songsHeld.toLocaleString();
-	return (
-		<FieldRow
-			label="Songs held"
-			description={view.bytesHeld > 0 ? `${formatBytes(view.bytesHeld)} used` : undefined}
-			align="center"
-		>
-			<span className="text-sm tabular-nums">
-				{librarySize === undefined ? held : `${held} of ${librarySize.toLocaleString()}`}
-			</span>
-		</FieldRow>
-	);
-}
-
 /** Songs the Backup cannot hold, as this device only streams them. */
 function StreamedRow({ count }: { count: number }) {
 	if (count === 0) {
@@ -225,7 +206,7 @@ function ForeignRow({ run, onBringIn }: { run: BackupRun | null; onBringIn: () =
 		<FieldRow label={files} align="center">
 			{run.foreignSongs > 0 && (
 				<Button size="sm" variant="outline" onClick={onBringIn}>
-					Bring {countOf(run.foreignSongs, "song")} into your library…
+					Import {countOf(run.foreignSongs, "song")}…
 				</Button>
 			)}
 		</FieldRow>
@@ -235,15 +216,24 @@ function ForeignRow({ run, onBringIn }: { run: BackupRun | null; onBringIn: () =
 /** Whether every song this device has a file of is in the Backup, as a figure. */
 function CopiesFigure({ view, librarySize }: { view: BackupView; librarySize: number }) {
 	const missing = Math.max(0, librarySize - view.streamedNotIncluded - view.songsHeld);
+	const used = view.bytesHeld > 0 && (
+		<p className="text-muted-foreground text-xs tabular-nums">{formatBytes(view.bytesHeld)}</p>
+	);
 	if (missing === 0) {
-		return <ReadoutFigure value="All" label="songs have a copy" tone="ok" />;
+		return (
+			<ReadoutFigure value="All" label="songs have a copy" tone="ok">
+				{used}
+			</ReadoutFigure>
+		);
 	}
 	return (
 		<ReadoutFigure
 			value={missing.toLocaleString()}
 			label={missing === 1 ? "song without a copy" : "songs without a copy"}
 			tone={backupStanding(view.status).tone === "warning" ? "warn" : undefined}
-		/>
+		>
+			{used}
+		</ReadoutFigure>
 	);
 }
 
@@ -261,7 +251,7 @@ function BackupReadout({
 	const contents = useRestoreContents(view.targetId);
 	const kept = contents.isError ? null : contents.data;
 	return (
-		<Readout label="The Backup in figures">
+		<Readout label="Backup figures">
 			{librarySize !== undefined && <CopiesFigure view={view} librarySize={librarySize} />}
 			{view.lastRun === null ? (
 				<ReadoutFigure value="–" label="not run yet" />
@@ -302,7 +292,7 @@ function BackupDayBars({ targetId }: { targetId: number }) {
 	return (
 		<DayBars
 			title="Last 30 days"
-			legend={failed ? "files changed each day · amber: some not copied" : "files changed each day"}
+			legend={failed ? "files per day, amber: some not copied" : "files per day"}
 			days={days.map((d) => ({
 				day: d.start,
 				value: d.files,
@@ -310,7 +300,7 @@ function BackupDayBars({ targetId }: { targetId: number }) {
 				known: d.known,
 				hint: d.known
 					? `${dayName(d.start)}: ${countOf(d.files, "file")}${d.failed ? ", some not copied" : ""}`
-					: `${dayName(d.start)}: no longer in the history`,
+					: `${dayName(d.start)}: not kept`,
 			}))}
 		/>
 	);
@@ -338,60 +328,74 @@ export function BackupPanel({
 		rescan.mutate([target.id]);
 		setBringingIn(true);
 	};
-	if (restore && restore.restore?.targetId === target.id) {
-		return <RestoreProgress view={restore} />;
+	const restoring = restore?.restore?.targetId === target.id ? restore : null;
+	let stage = "standing";
+	if (restoring) {
+		stage = "restoring";
+	} else if (bringingIn) {
+		stage = "bringingIn";
 	}
-	if (bringingIn) {
-		return (
-			<section aria-label="Bring songs into your library">
-				<PullReview
-					targetId={target.id}
-					onDone={() => {
-						setBringingIn(false);
-						backupNow.mutate(target.id);
-					}}
-				/>
-			</section>
-		);
-	}
+	const swap = useSwapMotion(stage, "folds-in");
+	// A run's progress, or a line only some states have, moves what is under it.
+	const moveRows = useListMotion();
 	return (
-		<Loaded queries={[backup]} what="this Backup">
-			{(view) =>
-				view && (
-					<>
-						<BackupReadout view={view} librarySize={librarySize} />
-						<BackupDayBars targetId={target.id} />
-						<Group title="Backup" titleHidden>
-							<StateRow
-								targetId={target.id}
-								status={view.status}
-								canTakeOver={view.canTakeOver}
-								onSettings={onSettings}
-							/>
-							<HeldRow view={view} librarySize={librarySize} />
-							<LastRunRow run={view.lastRun} />
-							<StreamedRow count={view.streamedNotIncluded} />
-							<ForeignRow run={view.lastRun} onBringIn={bringIn} />
-						</Group>
-						{view.lastRun && view.lastRun.failed > 0 && (
-							<div
-								className={cn(PAGE_SIDES, "border-hairline border-b py-4 [--diff-inset:1.25rem]")}
-							>
-								<FailureList messages={view.lastRun.errors} total={view.lastRun.failed} />
+		<div key={stage} className={cn("contents", swap)}>
+			{restoring && <RestoreProgress view={restoring} />}
+			{stage === "bringingIn" && (
+				<section aria-label="Import songs">
+					<PullReview
+						targetId={target.id}
+						onDone={() => {
+							setBringingIn(false);
+							backupNow.mutate(target.id);
+						}}
+					/>
+				</section>
+			)}
+			{stage === "standing" && (
+				<Loaded queries={[backup]} what="this Backup">
+					{(view) =>
+						view && (
+							<div ref={moveRows}>
+								<BackupReadout view={view} librarySize={librarySize} />
+								<BackupDayBars targetId={target.id} />
+								<Group title="Backup" titleHidden>
+									<StateRow
+										targetId={target.id}
+										status={view.status}
+										canTakeOver={view.canTakeOver}
+										onSettings={onSettings}
+									/>
+									<StreamedRow count={view.streamedNotIncluded} />
+									<ForeignRow run={view.lastRun} onBringIn={bringIn} />
+								</Group>
+								{view.lastRun && view.lastRun.failed > 0 && (
+									<div
+										className={cn(
+											PAGE_SIDES,
+											"border-hairline border-b py-4 [--diff-inset:1.25rem]",
+										)}
+									>
+										<FailureList
+											failures={view.lastRun.errors.map(readFailure)}
+											total={view.lastRun.failed}
+										/>
+									</div>
+								)}
+								{backupNow.isError && (
+									<ErrorLine className={cn(PAGE_SIDES, "border-hairline border-b py-3")}>
+										{String(backupNow.error)}
+									</ErrorLine>
+								)}
+								{children}
 							</div>
-						)}
-						{backupNow.isError && (
-							<ErrorLine className={cn(PAGE_SIDES, "border-hairline border-b py-3")}>
-								{String(backupNow.error)}
-							</ErrorLine>
-						)}
-						{children}
-					</>
-				)
-			}
-		</Loaded>
+						)
+					}
+				</Loaded>
+			)}
+		</div>
 	);
 }
 
 /** What nobody can see about a Backup, wherever a place for one is chosen. */
-export const NOT_ENCRYPTED = "Not encrypted: anyone who can open the folder can read it.";
+export const NOT_ENCRYPTED = "Not encrypted. Anyone with the folder can read it.";

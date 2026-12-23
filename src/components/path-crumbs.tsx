@@ -104,7 +104,7 @@ function FolderPicker({
 				placeholder="Filter folders"
 				aria-label="Filter folders"
 				spellCheck={false}
-				className="h-8 border-b bg-transparent px-3 text-sm outline-none placeholder:text-muted-foreground/60"
+				className="h-8 border-b bg-transparent px-3 text-sm outline-none placeholder:text-muted-foreground"
 			/>
 			<div ref={list} role="listbox" aria-label="Folders" className="max-h-80 overflow-y-auto p-1">
 				{lists[0]?.isPending && (

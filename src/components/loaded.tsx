@@ -1,7 +1,8 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EmptyState, ErrorState } from "#/components/page.tsx";
 import { Group } from "#/components/screen.tsx";
+import { popMotion, reducedMotion } from "#/lib/motion.ts";
 import { PAGE_SIDES, ROWS } from "#/lib/page-layout.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
@@ -13,6 +14,30 @@ type Read = Pick<UseQueryResult<unknown>, "isPending" | "isError" | "error" | "d
 
 /** What each read holds once it is there. */
 type DataOf<Q extends readonly Read[]> = { [K in keyof Q]: Exclude<Q[K]["data"], undefined> };
+
+/** Where a placeholder that was seen has just been taken out, and what else was there. */
+interface Vacated {
+	parent: Element;
+	had: ReadonlySet<Element>;
+}
+
+/** Lets what takes a placeholder's place fade and rise in, as a `fold-in` does. */
+function easeInto({ parent, had }: Vacated) {
+	if (reducedMotion()) {
+		return;
+	}
+	for (const part of parent.children) {
+		if (!had.has(part)) {
+			part.animate(
+				[
+					{ opacity: 0, translate: "0 6px" },
+					{ opacity: 1, translate: "0 0" },
+				],
+				popMotion(),
+			);
+		}
+	}
+}
 
 /**
  * What a page or list reads, shown only once all of it is there. While it is read: a placeholder
@@ -35,6 +60,18 @@ export function Loaded<const Q extends readonly Read[]>({
 	phonePlaceholder?: ReactNode;
 	children: (...data: DataOf<Q>) => ReactNode;
 }) {
+	const vacated = useRef<Vacated | null>(null);
+	const onGone = useCallback((place: Vacated) => {
+		vacated.current = place;
+	}, []);
+	const reading = queries.some((q) => q.isPending);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: as the reading ends
+	useLayoutEffect(() => {
+		if (vacated.current) {
+			easeInto(vacated.current);
+			vacated.current = null;
+		}
+	}, [reading]);
 	const phone = usePhoneLayout();
 	const shape = placeholder ?? (phone ? phonePlaceholder : undefined);
 	const failed = queries.find((q) => q.isError);
@@ -53,9 +90,9 @@ export function Loaded<const Q extends readonly Read[]>({
 			/>
 		);
 	}
-	if (queries.some((q) => q.isPending)) {
+	if (reading) {
 		return (
-			<Reading what={what}>
+			<Reading what={what} onGone={onGone}>
 				{shape ?? <EmptyState kind="loading" title={`Reading ${what}…`} />}
 			</Reading>
 		);
@@ -64,15 +101,46 @@ export function Loaded<const Q extends readonly Read[]>({
 	return children(...(queries.map((q) => q.data) as unknown as DataOf<Q>));
 }
 
-/** Holds the placeholder's space at once and shows it after a moment. */
-function Reading({ what, children }: { what: string; children: ReactNode }) {
+/**
+ * Holds the placeholder's space at once and shows it after a moment. One that was seen says so as
+ * it goes (`onGone`): a read quicker than that is there at once, with nothing to ease.
+ */
+function Reading({
+	what,
+	onGone,
+	children,
+}: {
+	what: string;
+	onGone: (place: Vacated) => void;
+	children: ReactNode;
+}) {
 	const [shown, setShown] = useState(false);
+	const seen = useRef(false);
+	const leave = useCallback(
+		(output: HTMLElement | null) =>
+			output === null
+				? undefined
+				: () => {
+						const parent = output.parentElement;
+						if (seen.current && parent) {
+							onGone({ parent, had: new Set(parent.children) });
+						}
+					},
+		[onGone],
+	);
 	useEffect(() => {
-		const timer = setTimeout(() => setShown(true), PLACEHOLDER_DELAY_MS);
+		const timer = setTimeout(() => {
+			seen.current = true;
+			setShown(true);
+		}, PLACEHOLDER_DELAY_MS);
 		return () => clearTimeout(timer);
 	}, []);
 	return (
-		<output aria-label={`Reading ${what}`} className={cn("block", !shown && "invisible")}>
+		<output
+			ref={leave}
+			aria-label={`Reading ${what}`}
+			className={cn("block", !shown && "invisible")}
+		>
 			{children}
 		</output>
 	);
@@ -132,13 +200,35 @@ export function SongsPlaceholder({ rows = 8 }: { rows?: number }) {
 					// biome-ignore lint/suspicious/noArrayIndexKey: identical rows; their place is their identity
 					key={i}
 					aria-hidden
-					className={cn(PAGE_SIDES, "flex min-h-16 items-center gap-3 py-1.5")}
+					className={cn(
+						PAGE_SIDES,
+						// As tall as the rows that take its place.
+						"flex min-h-18 items-center gap-3 py-1.5 max-sm:pointer-coarse:min-h-16",
+					)}
 				>
 					<div className="size-12 shrink-0 rounded-md bg-muted" />
 					<div className="min-w-0 flex-1 space-y-2">
 						<div className={cn("h-3 rounded bg-muted", ["w-2/5", "w-1/3", "w-1/2"][i % 3])} />
 						<div className="h-2.5 w-28 rounded bg-muted/70" />
 					</div>
+				</div>
+			))}
+		</div>
+	);
+}
+
+/** Grey rows in the shape of a folder's files: an icon and a name. */
+export function FilesPlaceholder({ rows = 10 }: { rows?: number }) {
+	return (
+		<div aria-hidden className="animate-pulse motion-reduce:animate-none">
+			{Array.from({ length: rows }, (_, i) => (
+				<div
+					// biome-ignore lint/suspicious/noArrayIndexKey: identical rows; their place is their identity
+					key={i}
+					className="mx-1 flex h-8 items-center gap-2 pl-8"
+				>
+					<div className="size-4 shrink-0 rounded bg-muted" />
+					<div className={cn("h-3 rounded bg-muted", ["w-2/5", "w-1/3", "w-1/2"][i % 3])} />
 				</div>
 			))}
 		</div>

@@ -10,7 +10,9 @@ import {
 } from "react";
 import { SubmenuPopup } from "#/components/ui/popup.tsx";
 import { foldText } from "#/lib/compare-text.ts";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { menuItem, popup, submenuTrigger } from "#/lib/menu-styles.ts";
+import { useFrameGlide } from "#/lib/use-frame-glide.ts";
 import { cn } from "#/lib/utils.ts";
 
 export interface SearchItem {
@@ -25,24 +27,29 @@ export function FieldSubmenu({
 	label,
 	icon: Icon,
 	className,
-	onClose,
+	onClosed,
 	children,
 }: {
 	label: string;
 	icon: ComponentType<{ className?: string }>;
 	className: string;
-	onClose?: () => void;
+	/** It has closed and is out of sight: the moment to clear what it held. */
+	onClosed?: () => void;
 	children: ReactNode;
 }) {
+	// What it finds follows the typing: rows that go or come do so at once.
+	const glideFrame = useFrameGlide({ movesOnly: true });
 	return (
-		<MenuSub onOpenChange={(open) => !open && onClose?.()}>
+		<MenuSub onOpenChangeComplete={(open) => !open && onClosed?.()}>
 			<MenuSubTrigger className={`${submenuTrigger} w-full justify-between`}>
 				<span className="flex items-center gap-2">
 					<Icon className="size-4" /> {label}
 				</span>
 				<ChevronRight className="size-4" />
 			</MenuSubTrigger>
-			<SubmenuPopup className={cn(popup, className)}>{children}</SubmenuPopup>
+			<SubmenuPopup ref={glideFrame} {...LIST_EDGE} className={cn(popup, className)}>
+				{children}
+			</SubmenuPopup>
 		</MenuSub>
 	);
 }
@@ -81,7 +88,6 @@ interface Props {
 	icon: ComponentType<{ className?: string }>;
 	items: readonly SearchItem[];
 	placeholder: string;
-	emptyHint: string;
 	/** Called with an existing item's name, or a new name to create. The menu stays open. */
 	onPick: (name: string, isNew: boolean) => void;
 	/** Called with a ticked item's name to take it off again; without it, picking only adds. */
@@ -93,15 +99,7 @@ interface Props {
  * Picking a ticked item takes it off again (with `onUnpick`). Picking never closes the menu, so
  * several items can be applied in a row.
  */
-export function SearchSubmenu({
-	label,
-	icon,
-	items,
-	placeholder,
-	emptyHint,
-	onPick,
-	onUnpick,
-}: Props) {
+export function SearchSubmenu({ label, icon, items, placeholder, onPick, onUnpick }: Props) {
 	const [query, setQuery] = useState("");
 	// Names toggled during this menu session show their tick (or lose it) straight away, before
 	// the lists are read again.
@@ -146,7 +144,7 @@ export function SearchSubmenu({
 			label={label}
 			icon={icon}
 			className="w-56"
-			onClose={() => {
+			onClosed={() => {
 				setQuery("");
 				setToggled(new Map());
 			}}
@@ -167,7 +165,7 @@ export function SearchSubmenu({
 				}}
 				placeholder={placeholder}
 			/>
-			<div className="max-h-64 overflow-y-auto">
+			<div {...LIST_EDGE} className="max-h-64 overflow-y-auto">
 				{matches.map((t) => (
 					<MenuItem
 						key={t.name}
@@ -189,9 +187,6 @@ export function SearchSubmenu({
 						<Plus className="size-4 text-primary" />
 						<span className="truncate">Create “{q}”</span>
 					</MenuItem>
-				)}
-				{items.length === 0 && q === "" && (
-					<div className="px-2 py-1.5 text-muted-foreground">{emptyHint}</div>
 				)}
 			</div>
 		</FieldSubmenu>

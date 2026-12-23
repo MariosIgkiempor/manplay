@@ -44,7 +44,7 @@ export function TagSubmenu({ tracks }: { tracks: readonly Track[] }) {
 			label="Tag"
 			icon={TagIcon}
 			className="w-64"
-			onClose={() => {
+			onClosed={() => {
 				setQuery("");
 				setToggled(new Map());
 			}}
@@ -63,7 +63,7 @@ export function TagSubmenu({ tracks }: { tracks: readonly Track[] }) {
 					}
 					cursor.takeKey(e);
 				}}
-				placeholder="Search or create tag (a/b nests)…"
+				placeholder="Search or create tag…"
 			/>
 			<TagTree cursor={cursor} isOn={ticked}>
 				Use / to nest, e.g. Genre/House.

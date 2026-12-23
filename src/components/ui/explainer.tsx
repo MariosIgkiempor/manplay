@@ -42,7 +42,7 @@ interface ToneLook {
 const TONE_ORDER: readonly EffectTone[] = ["changed", "sent", "lost", "kept", "warn", "info"];
 
 const TONES: Record<EffectTone, ToneLook> = {
-	changed: { label: "Redone", icon: RefreshCw, text: "text-primary", tint: "bg-primary/15" },
+	changed: { label: "Redone", icon: RefreshCw, text: "text-primary-ink", tint: "bg-primary/15" },
 	sent: { label: "Sent out", icon: ArrowUpRight, text: "text-warning", tint: "bg-warning/15" },
 	lost: { label: "Removed", icon: X, text: "text-destructive", tint: "bg-destructive/15" },
 	kept: { label: "Kept", icon: Check, text: "text-success", tint: "bg-success/15" },

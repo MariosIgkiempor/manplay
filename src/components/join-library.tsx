@@ -34,6 +34,7 @@ import {
 	useTargetScan,
 } from "#/lib/queries.ts";
 import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
+import { useSwapMotion } from "#/lib/use-swap-motion.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** What a shared library carries between computers. */
@@ -115,6 +116,10 @@ export function LeaveLibraryDialog({
 	const [streamed, setStreamed] = useState<StreamedOnLeaving>("download");
 	const streaming = useStreamedSongs().data;
 	const streamedCount = streaming?.playable ? streaming.count : 0;
+	// What becomes of the streamed songs is asked first, on its own.
+	const [streamedAnswered, setStreamedAnswered] = useState(false);
+	const askingStreamed = streamedCount > 0 && !streamedAnswered;
+	const swap = useSwapMotion(askingStreamed ? "streamed" : "choice");
 	const go = (choice: LeaveChoice, sync: boolean) => {
 		setLast(choice);
 		leave.mutate(
@@ -122,22 +127,41 @@ export function LeaveLibraryDialog({
 			{ onSuccess: onDone },
 		);
 	};
+	const heading = title ?? `Leave ${label}?`;
+	if (askingStreamed) {
+		return (
+			<Dialog
+				title={heading}
+				onCancel={onCancel}
+				footer={
+					<div className="flex justify-end gap-2">
+						<Button variant="ghost" onClick={onCancel}>
+							Cancel
+						</Button>
+						<Button onClick={() => setStreamedAnswered(true)}>Continue</Button>
+					</div>
+				}
+			>
+				<StreamedLeaveChoice count={streamedCount} value={streamed} onChange={setStreamed} />
+			</Dialog>
+		);
+	}
 	return (
 		<Dialog
-			title={title ?? `Leave ${label}?`}
+			title={heading}
 			onCancel={onCancel}
 			footer={
-				<div className="space-y-2">
+				<div className={cn("space-y-2", swap)}>
 					<Choice
 						tone="main"
 						label="Keep a copy"
-						hint="Shared tags and playlists stay here as local ones."
+						hint="Shared tags and playlists stay here."
 						disabled={leave.isPending}
 						onClick={() => go("keepCopy", true)}
 					/>
 					<Choice
-						label="Keep only my local items"
-						hint="Shared tags and playlists are removed from this device."
+						label="Keep only what is mine"
+						hint="Removes shared tags and playlists here."
 						disabled={leave.isPending}
 						onClick={() => go("keepLocal", true)}
 					/>
@@ -152,9 +176,7 @@ export function LeaveLibraryDialog({
 					<div className="flex items-center justify-end gap-2">
 						{leave.isPending && (
 							<LoadingLine>
-								{streamedCount > 0 && streamed === "download"
-									? "Downloading the streamed songs, then leaving…"
-									: "Leaving…"}
+								{streamedCount > 0 && streamed === "download" ? "Downloading songs…" : "Leaving…"}
 							</LoadingLine>
 						)}
 						<Button variant="ghost" onClick={onCancel}>
@@ -164,15 +186,7 @@ export function LeaveLibraryDialog({
 				</div>
 			}
 		>
-			Other members keep the library and everything you sent.
-			{streamedCount > 0 && (
-				<StreamedLeaveChoice
-					count={streamedCount}
-					value={streamed}
-					onChange={setStreamed}
-					disabled={leave.isPending}
-				/>
-			)}
+			The other members keep it.
 		</Dialog>
 	);
 }
@@ -259,7 +273,7 @@ export function JoinLibraryDialog({
 					</div>
 				}
 			>
-				{note} It is tried again at the next sync.
+				{note} Tries again at the next sync.
 			</Dialog>
 		);
 	}
@@ -283,19 +297,19 @@ const WORDING = {
 	target: {
 		startTitle: (where: string) => `Start a library on ${where}?`,
 		startLabel: "Start a library",
-		startSummary: "Your other devices join it from the same folder.",
+		startSummary: null,
 		starting: "Starting the library…",
 		notNow: "Not now",
 		foundTitle: (name: string) => `Library found: ${name}`,
 		dontJoin: "Don't join",
 	},
 	folder: {
-		startTitle: () => "Share your library folder?",
-		startLabel: "Share this library",
+		startTitle: () => "Start a library in your music folder?",
+		startLabel: "Start a library",
 		startSummary: "Computers that open this folder can join.",
-		starting: "Sharing the library…",
+		starting: "Starting the library…",
 		notNow: "Not now",
-		foundTitle: (name: string) => `This folder holds a shared library: ${name}`,
+		foundTitle: (name: string) => `Library found: ${name}`,
 		dontJoin: "Don't join",
 	},
 } as const;
@@ -321,7 +335,7 @@ function LookDialog({
 	if (found.isPending || found.isFetching) {
 		return (
 			<Dialog title={`Looking in ${where}`} onCancel={onClose} footer={null}>
-				<LoadingLine>Checking for a shared library…</LoadingLine>
+				<LoadingLine>Looking…</LoadingLine>
 			</Dialog>
 		);
 	}
@@ -369,23 +383,21 @@ function LookDialog({
  * What joining a library uploads: the songs here that are not there yet, from a read of the folder. Nothing for a shared folder, where the songs already are, or on a
  * device that only streams.
  */
-function SongsToUpload({ place, after }: { place: LibraryPlace; after: string }) {
+function SongsToUpload({ place }: { place: LibraryPlace }) {
 	const { songs } = useDevice();
 	if (place.kind !== "target" || songs !== "folder") {
 		return null;
 	}
-	return <UploadCount targetId={place.target.id} where={placeName(place)} after={after} />;
+	return (
+		// Room for the answer while it is counted: the card has found its place by then, and growing
+		// would push it over the button it came from.
+		<div className="mt-3 min-h-10 text-sm">
+			<UploadCount targetId={place.target.id} where={placeName(place)} />
+		</div>
+	);
 }
 
-function UploadCount({
-	targetId,
-	where,
-	after,
-}: {
-	targetId: number;
-	where: string;
-	after: string;
-}) {
+function UploadCount({ targetId, where }: { targetId: number; where: string }) {
 	const scan = useTargetScan(targetId);
 	const paused = useLibrarySyncStatus().data?.auto === false;
 	const { mutate: readNow } = useSyncRescan();
@@ -397,26 +409,24 @@ function UploadCount({
 		}
 	}, [neverRead, readNow, targetId]);
 	if (scan.isPending || scan.data === null) {
-		return <LoadingLine className="mt-3">Counting the songs to upload…</LoadingLine>;
+		return <LoadingLine>Counting songs…</LoadingLine>;
 	}
 	if (scan.isError || scan.data.plan.error !== null) {
 		return (
-			<p className="mt-3 text-muted-foreground text-sm">
-				The songs to upload could not be counted: {where} could not be read.
-			</p>
+			<p className="text-muted-foreground">Could not read {where} to count the songs to upload.</p>
 		);
 	}
 	const { songs, bytes } = uploadsOf(scan.data.plan);
 	if (songs === 0) {
-		return <p className="mt-3 text-sm">Every song here is already on {where}.</p>;
+		return <p>No songs to upload.</p>;
 	}
 	return (
-		<p className="mt-3 text-sm">
+		<p>
 			<span className="font-medium">
 				{songs.toLocaleString()} {songs === 1 ? "song" : "songs"} ({formatBytes(bytes)})
 			</span>{" "}
-			will upload to {where} after {after}
-			{paused && " and resume syncing on this device"}.
+			will upload to {where}
+			{paused && ", and syncing resumes"}.
 		</p>
 	);
 }
@@ -440,7 +450,7 @@ function StartDialog({
 		<Dialog
 			title={
 				intent === "join"
-					? `No library in ${placeName(place)} yet. Start one there?`
+					? `No library in ${placeName(place)}. Start one?`
 					: words.startTitle(placeName(place))
 			}
 			onCancel={onClose}
@@ -459,12 +469,9 @@ function StartDialog({
 				</div>
 			}
 		>
-			<p>{words.startSummary}</p>
-			<SongsToUpload place={place} after="you start it" />
-			<Facts
-				label="Shared: tags, playlists, smart playlists, BPM, key, beat grids, waveforms and cues. Stays here: this device's own settings."
-				className="mt-3"
-			>
+			{words.startSummary !== null && <p>{words.startSummary}</p>}
+			<SongsToUpload place={place} />
+			<Facts className="mt-3">
 				{SHARED_KINDS.map((kind) => (
 					<Fact key={kind} tone="sent">
 						{kind}
@@ -505,7 +512,7 @@ function FoundDialog({
 						onClick={() => onChoose("merge")}
 					/>
 					<Choice
-						label="Join, keep mine local"
+						label="Join, keep mine on this device"
 						disabled={join.isPending}
 						onClick={() => onChoose("keepLocal")}
 					/>
@@ -516,7 +523,7 @@ function FoundDialog({
 			}
 		>
 			<Members found={library} />
-			<SongsToUpload place={place} after="you join" />
+			<SongsToUpload place={place} />
 		</Dialog>
 	);
 }

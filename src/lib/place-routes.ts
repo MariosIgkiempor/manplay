@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { USB_LIBRARY_FORMATS } from "#/lib/api.ts";
+import { KIND_LABELS } from "#/lib/library-history.ts";
 import { DESTINATION_SERVICES } from "#/lib/places.ts";
 
 /** `/import/$folderId`: the import folder's database id. */
@@ -16,6 +17,23 @@ const syncModeSchema = z.enum(["both", "pull", "push"]);
 export const REMOTE_TABS = ["sync", "members", "history", "settings"] as const;
 export type RemoteTab = (typeof REMOTE_TABS)[number];
 
+export const HISTORY_VIEWS = ["changes", "edits", "files"] as const;
+/** What came from other devices, every edit, or the song files each sync moved. */
+export type HistoryView = (typeof HISTORY_VIEWS)[number];
+
+/** `?view=…&device=…&kind=…`: which history shows, and what narrows the edits. */
+export const historySearchSchema = z.object({
+	view: z.enum(HISTORY_VIEWS).optional().catch(undefined),
+	device: z.string().min(1).optional().catch(undefined),
+	kind: z
+		.string()
+		.refine((kind) => kind in KIND_LABELS)
+		.optional()
+		.catch(undefined),
+});
+
+export type HistorySearch = z.infer<typeof historySearchSchema>;
+
 /**
  * `/remote?tab=…&review=…`: the tab shown, and the review of every change opened in a direction.
  * Without `review` the Sync tab starts with what needs the user.
@@ -23,6 +41,7 @@ export type RemoteTab = (typeof REMOTE_TABS)[number];
 export const remoteSearchSchema = z.object({
 	tab: z.enum(REMOTE_TABS).optional().catch(undefined),
 	review: syncModeSchema.optional().catch(undefined),
+	...historySearchSchema.shape,
 });
 
 export const SHARE_INTENTS = ["start", "join"] as const;

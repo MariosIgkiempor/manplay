@@ -12,11 +12,11 @@ import { SCAN_KEY, useLibraryRoot, useResetLibrary, useScan } from "#/lib/querie
 import { cn } from "#/lib/utils.ts";
 
 const RESET_EFFECTS: readonly Effect[] = [
-	{ tone: "changed", what: "Song list", detail: "Read again from the music folder." },
+	{ tone: "changed", what: "Song list" },
 	{ tone: "lost", what: "Playlists" },
 	{ tone: "lost", what: "Tag memberships" },
 	{ tone: "lost", what: "Sync records" },
-	{ tone: "kept", what: "A backup of the database", detail: "Saved before anything is cleared." },
+	{ tone: "kept", what: "A backup of the database" },
 	{ tone: "kept", what: "Your music files" },
 ];
 
@@ -55,12 +55,10 @@ function MusicFolder() {
 			<FieldRow
 				label="Music folder"
 				description={
-					root.data ? (
+					root.data && (
 						<code data-copyable className="break-all font-mono text-foreground/90 text-xs">
 							{root.data}
 						</code>
-					) : (
-						"Choose a folder laid out as artist, album, then songs."
 					)
 				}
 				align="center"
@@ -96,9 +94,10 @@ function MusicFolder() {
 						confirmLabel="Reset the library database"
 						consequence={<EffectList effects={RESET_EFFECTS} />}
 						onConfirm={() => reset.mutate()}
+						aria-label="Reset database"
 					>
 						<Trash2 />
-						Reset database
+						Reset
 					</ConfirmButton>
 				</FieldRow>
 			)}

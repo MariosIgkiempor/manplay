@@ -1,13 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Tag } from "lucide-react";
-import { useState } from "react";
+import { type ReactElement, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import type { Shareable } from "#/components/item-sharing.tsx";
 import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
-import { HeaderSongSort, useChooseSongsEntry, useSongSort } from "#/components/library-songs.tsx";
+import { SongsBar, useChooseSongsEntry, useListedSongs } from "#/components/library-songs.tsx";
 import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
-import { CollectionHeader } from "#/components/page-header.tsx";
+import { CollectionHeader, FiguresPending } from "#/components/page-header.tsx";
 import { usePhoneTagHeader } from "#/components/phone/phone-tag-header.tsx";
 import { Screen } from "#/components/screen.tsx";
 import { usePageSharing } from "#/components/sharing-control.tsx";
@@ -15,13 +15,15 @@ import { SubtagsSwitch } from "#/components/subtags-toggle.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
 import { TagIconPicker } from "#/components/tag-icon-picker.tsx";
 import { TagSongList } from "#/components/tag-song-list.tsx";
+import { Button } from "#/components/ui/button.tsx";
 import { useLeavePage } from "#/context/phone-nav.ts";
 import type { Tag as TagItem } from "#/lib/api.ts";
 import { exportNameOf } from "#/lib/export-name.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { useSetExportName, useTagMove, useTagSongs } from "#/lib/queries.ts";
 import { useTagPageReach } from "#/lib/tag-page-reach.ts";
-import { TAG_SEP, type TagReach, tagLeaf, tagWithin } from "#/lib/tag-tree.ts";
+import { TAG_SEP, tagLeaf, tagWithin } from "#/lib/tag-tree.ts";
+import { useAddSongs } from "#/lib/use-add-songs.ts";
 import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
@@ -53,22 +55,30 @@ function useOwnTag(tags: readonly TagItem[] | undefined, listedAs: string, name:
 	};
 }
 
-/** Links to the tag's subtags, and whether their songs are listed too; nothing without any. */
-function SubtagRow({
-	subtags,
-	reach,
-	onReach,
-}: {
-	subtags: readonly TagItem[];
-	reach: TagReach;
-	onReach: (reach: TagReach) => void;
-}) {
-	if (subtags.length === 0) {
-		return null;
-	}
+/** The tags `name` is under, and those one level below it, which the lists still have by `listedAs`. */
+function tagsAround(name: string, listedAs: string, tags: readonly TagItem[] = []) {
+	const depth = name.split(TAG_SEP).length;
+	return {
+		parents: name
+			.split(TAG_SEP)
+			.slice(0, -1)
+			.map((_, i, parts) => parts.slice(0, i + 1).join(TAG_SEP)),
+		subtags: tags
+			.filter((t) => tagWithin(t.name, listedAs) && t.name.split(TAG_SEP).length === depth + 1)
+			.map((t) => ({ ...t, name: name + t.name.slice(listedAs.length) })),
+	};
+}
+
+/** Links to the tag's subtags, over its songs. */
+function SubtagRow({ subtags }: { subtags: readonly TagItem[] }) {
 	return (
-		<div className="flex flex-wrap items-center gap-1.5">
-			<span className="text-muted-foreground text-xs">Subtags</span>
+		<nav
+			aria-label="Subtags"
+			className={cn(
+				PAGE_SIDES,
+				"flex flex-wrap items-center gap-1.5 border-hairline border-b py-2.5",
+			)}
+		>
 			{subtags.map((c) => (
 				<Link
 					key={c.id}
@@ -80,10 +90,7 @@ function SubtagRow({
 					<span className="text-muted-foreground">{c.trackCount}</span>
 				</Link>
 			))}
-			<span className="ml-auto pl-2">
-				<SubtagsSwitch reach={reach} onChange={onReach} />
-			</span>
-		</div>
+		</nav>
 	);
 }
 
@@ -99,60 +106,63 @@ function Parents({ names }: { names: readonly string[] }) {
 	));
 }
 
+/** How many songs the page lists. */
+function TagFigure({ tracks, shown }: { tracks: ReturnType<typeof useTagSongs>; shown: number }) {
+	return tracks.isPending ? <FiguresPending /> : !tracks.isError && <span>{songs(shown)}</span>;
+}
+
 /** What the page says when it lists no songs. */
-function NoTagSongs({ leftOutSubtags }: { leftOutSubtags: boolean }) {
-	const phone = usePhoneLayout();
+function NoTagSongs({
+	noMatch,
+	leftOutSubtags,
+	onIncludeSubtags,
+}: {
+	/** What a search that found nothing says. */
+	noMatch: ReactElement | false;
+	leftOutSubtags: boolean;
+	onIncludeSubtags: () => void;
+}) {
+	const addSongs = useAddSongs();
+	if (noMatch) {
+		return noMatch;
+	}
 	return leftOutSubtags ? (
-		<EmptyState kind="search" title="No songs have just this tag">
-			Turn on Include subtags{phone && " in the menu at the top"} to list theirs.
-		</EmptyState>
+		<EmptyState
+			kind="search"
+			title="No songs have just this tag"
+			action={
+				<Button variant="outline" onClick={onIncludeSubtags}>
+					Include subtags
+				</Button>
+			}
+		/>
 	) : (
-		<EmptyState icon={<Tag />} title="No songs have this tag">
-			{phone
-				? "Hold a song in the Library to tag it."
-				: "Right-click songs in the library to tag them."}
-		</EmptyState>
+		<EmptyState
+			icon={<Tag />}
+			title="No songs have this tag"
+			action={<Button onClick={addSongs}>Add songs</Button>}
+		/>
 	);
 }
 
-/** One library tag: its songs, and the means to rename or delete it. Subtags follow along. */
-function TagPage() {
-	const { _splat } = Route.useParams();
-	const name = _splat ?? "";
+/** Renames, merges and deletes the tag `name`, the last two after a question (`ask`). */
+function useTagEdits(
+	name: string,
+	tags: readonly TagItem[] | undefined,
+	parentPath: string | undefined,
+) {
 	const navigate = useNavigate();
 	const leavePage = useLeavePage();
-	const [reach, setReach] = useTagPageReach(name);
-	const tracks = useTagSongs(name, reach);
-	// A delete or merge takes the subtags along, whatever the list shows.
-	const withSubtags = useTagSongs(name);
-	const tags = useLibraryTags();
-	const [ask, setAsk] = useState<Ask | null>(null);
-
-	const tagged = tracks.data;
-	// Until the lists are read again after a rename, the tag and its subtags go by the old name.
-	const listedAs = tracks.listedAs;
-	const tagRow = shareableTag(tags.data ?? [], listedAs);
-	const own = useOwnTag(tags.data, listedAs, name);
-	const jellyfinMenu = useJellyfinMenu(name ? { kind: "tag", name } : null);
-	const depth = name.split(TAG_SEP).length;
-	const subtags = (tags.data ?? [])
-		.filter((t) => tagWithin(t.name, listedAs) && t.name.split(TAG_SEP).length === depth + 1)
-		.map((t) => ({ ...t, name: name + t.name.slice(listedAs.length) }));
-	const parents = name
-		.split(TAG_SEP)
-		.slice(0, -1)
-		.map((_, i, parts) => parts.slice(0, i + 1).join(TAG_SEP));
-	const parentPath = parents.at(-1);
-
 	const migrate = useTagMove();
 	const phone = usePhoneLayout();
+	const [ask, setAsk] = useState<Ask | null>(null);
 
 	const rename = (leaf: string) => {
 		const to = parentPath ? `${parentPath}${TAG_SEP}${leaf}` : leaf;
 		if (to === name) {
 			return;
 		}
-		const taken = (tags.data ?? []).some(
+		const taken = (tags ?? []).some(
 			(t) =>
 				t.name.toLowerCase() === to.toLowerCase() && t.name.toLowerCase() !== name.toLowerCase(),
 		);
@@ -191,25 +201,111 @@ function TagPage() {
 			// The error line under the header reports it.
 		}
 	};
+	const errorLine = migrate.isError && !phone && (
+		<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(migrate.error)}</ErrorLine>
+	);
+	return { ask, setAsk, rename, move, destroy, errorLine };
+}
 
-	const sort = useSongSort(tagged);
+/** The question before a tag is deleted, or merged into one that has the name it was given. */
+function TagQuestion({
+	ask,
+	name,
+	held,
+	hasSubtags,
+	onCancel,
+	onDelete,
+	onMerge,
+}: {
+	ask: Ask | null;
+	name: string;
+	/** Songs with the tag or a subtag of it. */
+	held: number;
+	hasSubtags: boolean;
+	onCancel: () => void;
+	onDelete: () => void;
+	onMerge: (to: string) => void;
+}) {
+	return (
+		<>
+			{ask?.kind === "delete" && (
+				<ConfirmDialog
+					title={`Delete tag “${name}”?`}
+					confirmLabel="Delete tag"
+					destructive
+					onCancel={onCancel}
+					onConfirm={onDelete}
+				>
+					Taken off {songs(held)}
+					{hasSubtags && ", and its subtags are deleted"}. The songs stay in your library.
+				</ConfirmDialog>
+			)}
+			{ask?.kind === "merge" && (
+				<ConfirmDialog
+					title={`Merge into “${ask.to}”?`}
+					confirmLabel="Merge"
+					// Asked as a rename commits, which can be a press on any button that took the focus.
+					morph={false}
+					onCancel={onCancel}
+					onConfirm={() => onMerge(ask.to)}
+				>
+					“{ask.to}” already exists. {songs(held)} move to it and this tag goes.
+				</ConfirmDialog>
+			)}
+		</>
+	);
+}
+
+/** One library tag: its songs, and the means to rename or delete it. Subtags follow along. */
+function TagPage() {
+	const { _splat } = Route.useParams();
+	const name = _splat ?? "";
+	const [reach, setReach] = useTagPageReach(name);
+	const tracks = useTagSongs(name, reach);
+	// A delete or merge takes the subtags along, whatever the list shows.
+	const withSubtags = useTagSongs(name);
+	const tags = useLibraryTags();
+
+	const tagged = tracks.data;
+	// Until the lists are read again after a rename, the tag and its subtags go by the old name.
+	const listedAs = tracks.listedAs;
+	const tagRow = shareableTag(tags.data ?? [], listedAs);
+	const own = useOwnTag(tags.data, listedAs, name);
+	const jellyfinMenu = useJellyfinMenu(name ? { kind: "tag", name } : null);
+	const { parents, subtags } = tagsAround(name, listedAs, tags.data);
+	const hasSubtags = subtags.length > 0;
+	const parentPath = parents.at(-1);
+
+	const { ask, setAsk, rename, move, destroy, errorLine } = useTagEdits(
+		name,
+		tags.data,
+		parentPath,
+	);
+	const phone = usePhoneLayout();
+
+	const listed = useListedSongs({
+		of: `tag:${name}`,
+		songs: tracks.isPending ? undefined : tagged,
+		expected: own.tag?.trackCount,
+	});
 	const sharing = usePageSharing(tagRow);
 	const chooseSongs = useChooseSongsEntry(tagged.length);
-	const count = !tracks.isPending && !tracks.isError && <span>{songs(tagged.length)}</span>;
+	const count = <TagFigure tracks={tracks} shown={listed.shown.length} />;
 	const onPhone = usePhoneTagHeader({
 		name: listedAs,
 		tag: own.tag,
 		parent: parentPath,
-		hasSubtags: subtags.length > 0,
-		reach,
-		onReach: setReach,
 	});
 	const desktopHeader = {
 		kind: parents.length > 0 && <Parents names={parents} />,
-		meta: count,
+		meta: !tracks.isError && (
+			<>
+				{count}
+				{sharing.mark}
+			</>
+		),
 		titleIcon: <TagIconPicker tag={own.tag} />,
-		menuExtra: jellyfinMenu,
-		children: <SubtagRow subtags={subtags} reach={reach} onReach={setReach} />,
+		menuExtra: [sharing.entry, ...jellyfinMenu],
 	};
 	const phoneHeader = {
 		meta: (
@@ -222,66 +318,57 @@ function TagPage() {
 		titleIcon: onPhone.icon,
 		choose: chooseSongs,
 		phoneMenu: [...jellyfinMenu, ...onPhone.entries],
-		children: onPhone.subtags,
 	};
 	return (
 		<Screen
 			header={
 				<CollectionHeader
 					what="tag"
-					sort={<HeaderSongSort songs={tagged.length} sort={sort} />}
 					{...(phone ? phoneHeader : desktopHeader)}
 					title={tagLeaf(name)}
-					tracks={sort.sorted}
+					tracks={listed.shown}
 					onRename={rename}
 					onDelete={() => setAsk({ kind: "delete" })}
-					badge={sharing.control}
 					exportName={own.exportName}
 				/>
 			}
 		>
 			<div>
-				{migrate.isError && !phone && (
-					<ErrorLine className={cn(PAGE_SIDES, "py-3")}>{String(migrate.error)}</ErrorLine>
-				)}
+				{phone
+					? onPhone.subtags && <div className="px-4 pt-3 pb-1">{onPhone.subtags}</div>
+					: hasSubtags && <SubtagRow subtags={subtags} />}
+				<SongsBar list={listed}>
+					{hasSubtags && <SubtagsSwitch reach={reach} onChange={setReach} />}
+				</SongsBar>
+				{errorLine}
 				{own.errorLine}
 				<Loaded queries={[tracks]} what="this tag's songs" placeholder={<SongsPlaceholder />}>
-					{() =>
-						tagged.length === 0 ? (
-							<NoTagSongs leftOutSubtags={reach === "tagOnly" && subtags.length > 0} />
-						) : (
-							<TagSongList name={name} reach={reach} songs={sort.sorted} />
-						)
-					}
+					{() => (
+						<TagSongList
+							name={name}
+							reach={reach}
+							songs={listed.shown}
+							empty={
+								<NoTagSongs
+									noMatch={listed.noMatch}
+									leftOutSubtags={reach === "tagOnly" && hasSubtags}
+									onIncludeSubtags={() => setReach("withSubtags")}
+								/>
+							}
+						/>
+					)}
 				</Loaded>
 			</div>
-			{phone && onPhone.sheets}
-			{ask?.kind === "delete" && (
-				<ConfirmDialog
-					title={`Delete tag “${name}”?`}
-					confirmLabel="Delete tag"
-					destructive
-					onCancel={() => setAsk(null)}
-					onConfirm={() => void destroy()}
-				>
-					It is removed from {songs(withSubtags.data.length)}
-					{subtags.length > 0 && ", and its subtags are deleted with it"}. The songs stay in your
-					library.
-				</ConfirmDialog>
-			)}
-			{ask?.kind === "merge" && (
-				<ConfirmDialog
-					title={`Merge into “${ask.to}”?`}
-					confirmLabel="Merge"
-					// Asked as a rename commits, which can be a press on any button that took the focus.
-					morph={false}
-					onCancel={() => setAsk(null)}
-					onConfirm={() => void move(ask.to)}
-				>
-					“{ask.to}” already exists. {songs(withSubtags.data.length)} move to it and this tag is
-					removed.
-				</ConfirmDialog>
-			)}
+			{phone ? onPhone.sheets : sharing.dialogs}
+			<TagQuestion
+				ask={ask}
+				name={name}
+				held={withSubtags.data.length}
+				hasSubtags={hasSubtags}
+				onCancel={() => setAsk(null)}
+				onDelete={() => void destroy()}
+				onMerge={(to) => void move(to)}
+			/>
 		</Screen>
 	);
 }

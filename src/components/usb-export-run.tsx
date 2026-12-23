@@ -1,11 +1,13 @@
 import { Check } from "lucide-react";
 import { FailureList } from "#/components/failure-list.tsx";
-import { FileMark, FilePath } from "#/components/file-ops.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { Progress } from "#/components/progress.tsx";
+import { ResultHead } from "#/components/result-head.tsx";
 import type { UsbDrive, UsbExportProgress, UsbExportReport, UsbOutputs } from "#/lib/api.ts";
 import { plural } from "#/lib/export-selection.ts";
+import { failedSongs } from "#/lib/failures.ts";
 import { formatBytes } from "#/lib/format.ts";
+import { sumOps } from "#/lib/ops.ts";
 import { useLibraryHome } from "#/lib/queries.ts";
 import { exportSteps, outputProblems, outputResults } from "#/lib/usb-outputs.ts";
 import { useUsbExportProgress } from "#/lib/use-usb-export.ts";
@@ -62,19 +64,18 @@ export function ExportSteps({ outputs }: { outputs: UsbOutputs }) {
 export function ExportSummary({ report, drive }: { report: UsbExportReport; drive: UsbDrive }) {
 	return (
 		<div className="space-y-4">
-			<div className="flex items-start gap-3">
-				<span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-success/15 text-success">
-					<Check className="size-5" />
-				</span>
-				<div className="min-w-0">
-					<p className="font-medium">
-						{plural(report.playlists, "playlist")} on {drive.name}
-					</p>
-					<p className="text-muted-foreground text-sm">
-						{plural(report.libraryTracks, "song")} in the drive's library now
-					</p>
-				</div>
-			</div>
+			<ResultHead
+				title={`${plural(report.playlists, "playlist")} on ${drive.name}`}
+				counts={sumOps([
+					{ op: "upload", n: report.copied },
+					{ op: "remove", n: report.songsDeleted },
+					{ op: "fail", n: report.failed.length },
+				])}
+			>
+				<p className="text-muted-foreground text-sm">
+					{plural(report.libraryTracks, "song")} on the drive now
+				</p>
+			</ResultHead>
 			<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-hairline border-y py-3 text-sm">
 				<dt className="text-muted-foreground">Copied</dt>
 				<dd className="tabular-nums">
@@ -134,13 +135,10 @@ export function ExportSummary({ report, drive }: { report: UsbExportReport; driv
 						{plural(report.failed.length, "song")} not exported
 					</p>
 					<FailureList
-						messages={report.failed.map((f) => ({ path: f.path, reason: f.error }))}
-						total={report.failed.length}
-						heading={false}
-					>
-						<FileMark />
-						<FilePath nameOnly />
-					</FailureList>
+						failures={failedSongs(
+							report.failed.map(({ path, error }) => ({ path, reason: error })),
+						)}
+					/>
 				</div>
 			)}
 		</div>

@@ -2,16 +2,16 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, Download, FolderOpen, Pause, Play } from "lucide-react";
 import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
-	Banners,
 	Chevron,
 	ColumnHeader,
 	EntryColumns,
 	EntryIcon,
+	FolderRead,
 	INDENT,
-	LocationBar,
 	type MenuItem,
 	MenuShell,
 	Name,
+	PaneFilter,
 	PaneFooter,
 	PaneWell,
 	type PlayState,
@@ -19,7 +19,7 @@ import {
 	SongIcon,
 } from "#/components/file-pane.tsx";
 import { NoticeBar } from "#/components/notice-bar.tsx";
-import { EmptyState, LoadingLine } from "#/components/page.tsx";
+import { EmptyState } from "#/components/page.tsx";
 import { PathCrumbs } from "#/components/path-crumbs.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import {
@@ -73,7 +73,7 @@ function rowMenu({
 		items.push({ label: playing ? "Pause" : "Play", icon: playing ? Pause : Play, run: onPlay });
 	}
 	items.push({
-		label: chosen.length > 1 ? `Pull ${chosen.length} items to library` : "Pull to library",
+		label: chosen.length > 1 ? `Download ${chosen.length} items` : "Download",
 		icon: Download,
 		run: () => onPull(chosen),
 		disabled: pulling,
@@ -155,7 +155,7 @@ function RemoteRow({
 }
 
 function describePull(o: PullOutcome): string {
-	const parts = [`Pulled ${o.pulled}`];
+	const parts = [`Downloaded ${o.pulled}`];
 	if (o.skipped > 0) {
 		parts.push(`${o.skipped} already in the library`);
 	}
@@ -295,37 +295,39 @@ export function RemotePane({
 				>
 					<ArrowUp />
 				</Button>
-				<LocationBar
-					inputRef={filterRef}
-					value={query}
-					matches={filtering ? shown.filter((r) => nameMatches(r.entry.name, query)).length : 0}
-					onChange={setQuery}
-					onDone={(keep) => !keep && setQuery("")}
-				>
-					<PathCrumbs
-						source={source}
-						first={sourcePicker(() => setPath(ROOT))}
-						root={ROOT}
-						crumbs={crumbs}
-						drag={drag}
-						onNavigate={setPath}
-					/>
-				</LocationBar>
+				<PathCrumbs
+					source={source}
+					first={sourcePicker(() => setPath(ROOT))}
+					root={ROOT}
+					crumbs={crumbs}
+					drag={drag}
+					onNavigate={setPath}
+				/>
 				<Button
 					variant="outline"
 					size="sm"
 					disabled={picked.length === 0 || pull.isPending}
-					data-hint="Download the selected files and folders into the library"
 					onClick={() => startPull(picked)}
 				>
 					<Download />
-					{pull.isPending ? "Pulling…" : "Pull to library"}
+					{pull.isPending ? "Downloading…" : "Download"}
 				</Button>
 				{toolbarEnd}
 			</div>
 			<PaneWell>
+				<PaneFilter
+					inputRef={filterRef}
+					value={query}
+					matches={filtering ? shown.filter((r) => nameMatches(r.entry.name, query)).length : null}
+					onChange={setQuery}
+					onDone={(keep) => {
+						if (!keep) {
+							setQuery("");
+							filterRef.current?.blur();
+						}
+					}}
+				/>
 				<NoticeBar notice={notice} />
-				<Banners error={null} listError={listing?.isError ? String(listing.error) : null} />
 				<ColumnHeader sort={sort} onSort={setSort} />
 				<div
 					ref={paneZone}
@@ -333,9 +335,7 @@ export function RemotePane({
 					{...DRAG_SCROLL}
 					className="min-h-0 flex-1 overflow-y-auto py-0.5"
 				>
-					{listing?.isPending && (
-						<LoadingLine className="px-3 py-2">Reading the folder…</LoadingLine>
-					)}
+					<FolderRead listing={listing} />
 					{/* A folder opened is a new list: its rows are drawn as they are, not moved in. */}
 					<div key={path} ref={moveRows}>
 						{shown.map((r) => (
@@ -375,7 +375,7 @@ export function RemotePane({
 					)}
 				</div>
 				<PaneFooter
-					count={shown.length}
+					count={listing?.data === undefined ? null : shown.length}
 					matches={filtering ? shown.length : null}
 					selected={picked.length}
 					bytes={pickedFiles.reduce((n, r) => n + r.entry.size, 0)}

@@ -42,7 +42,7 @@ const STAGE_COLOUR: Record<Exclude<DownloadStage, "ready">, string> = {
 	ask: "bg-primary text-primary-foreground hover:bg-primary/85",
 	searching: "bg-white/90 text-black",
 	loading: "bg-white/90 text-black",
-	none: "bg-warning text-black hover:bg-warning/85",
+	none: "bg-warning text-background hover:bg-warning/85",
 	failed: "bg-destructive text-destructive-foreground hover:bg-destructive/85",
 };
 
@@ -180,7 +180,7 @@ export function CoverCard({
 				/>
 			)}
 			<Status problem={problem} busy={busy} dragging={dragging} />
-			<div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-gradient-to-t from-black/75 to-transparent px-3 pt-8 pb-3">
+			<div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-2 bg-gradient-to-t from-black/75 to-transparent px-3 pt-8 pb-3">
 				{picked.cover || stage === "ready" ? (
 					<Decide
 						disabled={busy}
@@ -198,7 +198,7 @@ export function CoverCard({
 							type="button"
 							className={cn(ON_PHOTO, GLASS, "disabled:opacity-60")}
 							disabled={busy}
-							data-hint="Choose a picture, or drop or paste one"
+							data-hint="Or drop or paste a picture"
 							onClick={() => void upload()}
 						>
 							<Upload />
@@ -211,6 +211,7 @@ export function CoverCard({
 							error={found.error}
 							onPress={found.download}
 						/>
+						<SearchConsent stage={stage} />
 					</>
 				)}
 			</div>
@@ -248,7 +249,7 @@ function usePickedCover(onProblem: (problem: string | null) => void) {
 		cover,
 		pick: async (file: Blob) => {
 			if (!COVER_TYPES.includes(file.type)) {
-				onProblem("Use a JPEG or PNG picture");
+				onProblem("Use a JPEG or PNG");
 				return;
 			}
 			onProblem(null);
@@ -324,14 +325,22 @@ const STAGE_WORDS: Record<Exclude<DownloadStage, "ready">, string> = {
 	failed: "Search failed",
 };
 
-const STAGE_HINT: Record<Exclude<DownloadStage, "ready">, string> = {
-	idle: "Find this album's cover online",
-	ask: "Sends the album and artist to MusicBrainz (and Discogs, if saved) and turns tag lookup on. Press to continue.",
-	searching: "Looking for this album",
-	loading: "Fetching the cover",
-	none: "No release of this album has a cover online. Press to search again.",
+/** What pressing it does in the stages whose words only say how the search ended. */
+const STAGE_HINT: Partial<Record<DownloadStage, string>> = {
+	none: "Press to search again",
 	failed: "Press to try again",
 };
+
+/** What a search sends, and where, before the first one. */
+function SearchConsent({ stage }: { stage: DownloadStage }) {
+	return (
+		stage === "ask" && (
+			<p className="basis-full text-balance text-center text-white text-xs">
+				Sends album and artist to MusicBrainz, and Discogs with a token. Turns on online lookup.
+			</p>
+		)
+	);
+}
 
 /** Finds a cover online. Its words and colour say where the search stands. */
 function DownloadButton({
@@ -353,7 +362,7 @@ function DownloadButton({
 			className={cn(ON_PHOTO, STAGE_COLOUR[stage], "min-w-0 disabled:opacity-60")}
 			disabled={disabled || working}
 			aria-busy={working}
-			data-hint={stage === "failed" && error ? `${error} Press to try again.` : STAGE_HINT[stage]}
+			data-hint={(stage === "failed" ? error : null) ?? STAGE_HINT[stage]}
 			onClick={onPress}
 			{...tourTarget("cover-download")}
 		>
@@ -430,7 +439,6 @@ function Decide({
 						type="button"
 						className={accept}
 						disabled={disabled}
-						data-hint="Only this song gets the cover"
 						onClick={onConfirm}
 						{...tourTarget("cover-confirm")}
 					>
@@ -440,10 +448,10 @@ function Decide({
 						type="button"
 						className={accept}
 						disabled={disabled}
-						data-hint={`Every song on ${album.name} gets the cover, and its folder gets it as cover.jpg`}
+						data-hint="Also saved as cover.jpg in the album folder"
 						onClick={onConfirmAlbum}
 					>
-						<Check /> All {album.paths.length}
+						<Check /> All {album.paths.length} on the album
 					</button>
 				</div>
 			</div>
@@ -499,7 +507,7 @@ function Status({
 			{problem && <Banner>{problem}</Banner>}
 			{(dragging || busy) && (
 				<div className="absolute inset-0 grid place-items-center bg-black/60 text-sm text-white">
-					{busy ? <SpinningRecord className="size-8" /> : "Drop to use this picture"}
+					{busy ? <SpinningRecord className="size-8" /> : "Drop to use"}
 				</div>
 			)}
 		</>

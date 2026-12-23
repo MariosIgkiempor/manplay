@@ -1,4 +1,4 @@
-import type { BackupRun, BackupStatus, SyncRun } from "#/lib/api.ts";
+import type { BackupStatus, SyncRun } from "#/lib/api.ts";
 import type { RecordTone } from "#/lib/vinyl.ts";
 
 /** What a Backup's state asks of the user. */
@@ -49,14 +49,13 @@ export function backupStanding(status: BackupStatus): BackupStanding {
 			return {
 				tone: "warning",
 				title: `${count(status.failed, "file", "files")} not copied`,
-				detail: "The next run tries again.",
 				need: "none",
 			};
 		case "unreachable":
 			return {
 				tone: "warning",
 				title: "Can't be reached",
-				detail: `${status.error}. Tried again every 10 minutes.`,
+				detail: `${status.error}. Tries every 10 minutes.`,
 				need: "none",
 			};
 		case "needsCredentials":
@@ -73,14 +72,14 @@ export function backupStanding(status: BackupStatus): BackupStanding {
 			return {
 				tone: "warning",
 				title: `${status.deviceName} backs up here`,
-				detail: "Nothing is written here: a folder holds one device's Backup.",
+				detail: "A folder holds one device's Backup.",
 				need: "anotherFolder",
 			};
 		case "holdsSharedLibrary":
 			return {
 				tone: "warning",
-				title: "Holds a shared library",
-				detail: "Nothing is written here: a Backup needs a folder of its own.",
+				title: "Holds a Remote Library",
+				detail: "A Backup needs a folder of its own.",
 				need: "anotherFolder",
 			};
 	}
@@ -93,34 +92,20 @@ function heldStanding({
 }: Extract<BackupStatus, { kind: "held" }>): Pick<BackupStanding, "title" | "detail"> {
 	if (differing === 0) {
 		return {
-			title: `${count(removals, "removal waits", "removals wait")} for you`,
-			detail: "Many songs left your library at once. Their files stay here until you choose.",
+			title: `${count(removals, "removal needs", "removals need")} you`,
+			detail: "Many songs left your library at once.",
 		};
 	}
 	if (removals === 0) {
 		return {
 			title: `${count(differing, "file differs", "files differ")} from your songs`,
-			detail: "Not put here by this Backup. Those songs are not backed up until you choose.",
+			detail: "Not from this Backup. Not backed up until you choose.",
 		};
 	}
 	return {
-		title: `${count(removals, "removal", "removals")} and ${count(differing, "file", "files")} wait for you`,
-		detail:
-			"Many songs left your library at once, and some files here differ from your songs. Both stay until you choose.",
+		title: `${count(removals, "removal", "removals")} and ${count(differing, "file", "files")} need you`,
+		detail: "Both stay until you choose.",
 	};
-}
-
-/** What a run did, one phrase each; empty when there was nothing to do. */
-export function runParts(
-	run: Pick<BackupRun, "uploaded" | "moved" | "replaced" | "removed">,
-): string[] {
-	const parts: [number, string][] = [
-		[run.uploaded, "copied"],
-		[run.moved, "moved"],
-		[run.replaced, "replaced"],
-		[run.removed, "removed"],
-	];
-	return parts.filter(([n]) => n > 0).map(([n, what]) => `${n.toLocaleString()} ${what}`);
 }
 
 const TONE_RECORD: Record<BackupStanding["tone"], RecordTone> = {

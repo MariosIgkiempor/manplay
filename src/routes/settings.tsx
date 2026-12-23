@@ -23,6 +23,7 @@ import { parseSettingsSection, type SettingsSection } from "#/lib/settings-secti
 import { THEME_LABELS } from "#/lib/theme.ts";
 import { useAppVersion } from "#/lib/updater.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
+import { useSwapMotion } from "#/lib/use-swap-motion.ts";
 import { useThemeChoice } from "#/lib/use-theme.ts";
 
 export const Route = createFileRoute("/settings")({
@@ -37,7 +38,7 @@ export const Route = createFileRoute("/settings")({
 const TABS = [
 	{ value: "library", label: "Library", icon: <Library /> },
 	{ value: "analysis", label: "BPM & key", icon: <AudioWaveform /> },
-	{ value: "lookup", label: "Tag lookup", icon: <Globe /> },
+	{ value: "lookup", label: "Online lookup", icon: <Globe /> },
 	{ value: "appearance", label: "Appearance", icon: <Palette /> },
 	{ value: "shortcuts", label: "Shortcuts", icon: <Keyboard /> },
 	{ value: "about", label: "About", icon: <Info /> },
@@ -125,7 +126,7 @@ function SectionList() {
 			</Group>
 			<Group>
 				<PhoneLink {...row("analysis")} icon={<AudioWaveform />} label="BPM & key" tone="cut" />
-				<PhoneLink {...row("lookup")} icon={<Globe />} label="Tag lookup" tone="ok" />
+				<PhoneLink {...row("lookup")} icon={<Globe />} label="Online lookup" tone="ok" />
 				<PhoneLink
 					{...row("appearance")}
 					icon={<Palette />}
@@ -154,6 +155,7 @@ function TabbedSettings() {
 	const navigate = useNavigate({ from: "/settings" });
 	// Rows and lists that come and go (failures, keys) slide the others.
 	const moveRows = useListMotion();
+	const swap = useSwapMotion(section);
 	return (
 		<Screen
 			header={
@@ -162,7 +164,6 @@ function TabbedSettings() {
 					record="plain"
 					tabs={
 						<Segmented
-							ruled={false}
 							value={section}
 							onChange={(next) => void navigate({ search: { section: next }, replace: true })}
 							label="Settings section"
@@ -174,7 +175,7 @@ function TabbedSettings() {
 			}
 		>
 			{/* A new tab is a new page, so it draws as it is instead of sliding out of the last. */}
-			<div key={section} ref={moveRows}>
+			<div key={section} ref={moveRows} className={swap}>
 				<SectionBody section={section} />
 			</div>
 			<StatusBar>{tracks.data && <Stat label="Songs" value={tracks.data.length} />}</StatusBar>

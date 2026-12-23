@@ -13,7 +13,7 @@ import { Button } from "#/components/ui/button.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
 import { type ImportFolder, importActivitySource } from "#/lib/api.ts";
 import { activityEntries, mergedHistory } from "#/lib/history.ts";
-import { folderBrand, folderName } from "#/lib/import-folders.ts";
+import { folderBrand, folderName, importPlace } from "#/lib/import-folders.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { useActivities, useServices } from "#/lib/queries.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
@@ -42,23 +42,10 @@ function ImportPage() {
 	const navigate = useNavigate();
 	// A folder added or removed slides the others into their new places.
 	const moveFolders = useListMotion();
-	// The page's one way forward while it is empty; a quieter button once folders are listed.
-	const addButton = (variant: "default" | "outline") => (
-		<Button
-			size="sm"
-			variant={variant}
-			disabled={add.isPending}
-			{...tourTarget("import-add-folder")}
-			onClick={() =>
-				add.mutate(undefined, {
-					onSuccess: (f) =>
-						f && void navigate({ to: "/import/$folderId", params: { folderId: f.id } }),
-				})
-			}
-		>
-			<FolderPlus /> Add folder
-		</Button>
-	);
+	const addFolder = () =>
+		add.mutate(undefined, {
+			onSuccess: (f) => f && void navigate({ to: "/import/$folderId", params: { folderId: f.id } }),
+		});
 	return (
 		<PlacePage label="Page view" tab={tab} onTab={setTab}>
 			<PlacePage.Header
@@ -76,7 +63,17 @@ function ImportPage() {
 						/>
 					)
 				}
-				actions={tab === "list" && Boolean(read.data?.length) && addButton("outline")}
+				action={
+					read.data?.length
+						? {
+								label: "Add folder",
+								icon: <FolderPlus />,
+								disabled: add.isPending,
+								tour: "import-add-folder",
+								onSelect: addFolder,
+							}
+						: undefined
+				}
 			/>
 			<PageErrors of={[add]} />
 			<PlacePage.Tab name="list" label="Folders" icon={<Rows3 />} count={read.data?.length}>
@@ -94,10 +91,17 @@ function ImportPage() {
 							<EmptyState
 								icon={<Download />}
 								title="No import folders yet"
-								action={addButton("default")}
-							>
-								Such as Downloads or iTunes Media.
-							</EmptyState>
+								action={
+									<Button
+										size="sm"
+										disabled={add.isPending}
+										{...tourTarget("import-add-folder")}
+										onClick={addFolder}
+									>
+										<FolderPlus /> Add folder
+									</Button>
+								}
+							/>
 						) : (
 							<div ref={moveFolders}>
 								<Group title="Folders" titleHidden>
@@ -132,19 +136,10 @@ function ImportHistory({ folders }: { folders: readonly ImportFolder[] }) {
 			{(...each) => (
 				<HistoryList
 					entries={mergedHistory(
-						...folders.map((f, i) =>
-							activityEntries(each[i] ?? [], "import").map((e) => ({
-								...e,
-								title: `${folderName(f.path)}: ${e.title}`,
-							})),
-						),
+						...folders.map((f, i) => activityEntries(each[i] ?? [], "import", importPlace(f.path))),
 					)}
 					empty="Nothing imported yet"
-				>
-					<HistoryList.Mark />
-					<HistoryList.Figures />
-					<HistoryList.Title />
-				</HistoryList>
+				/>
 			)}
 		</Loaded>
 	);
@@ -162,7 +157,7 @@ function ImportSettings({ folders }: { folders: readonly ImportFolder[] }) {
 			<Group title="All folders">
 				<FieldRow
 					label="Covers for songs bought from Apple"
-					description="Sends the album's catalogue number to Apple."
+					description="Sends the album's catalog number to Apple."
 					align="center"
 				>
 					<Switch

@@ -1,14 +1,9 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, History, Settings2 } from "lucide-react";
-import {
-	createContext,
-	isValidElement,
-	type ReactElement,
-	type ReactNode,
-	useContext,
-} from "react";
+import { createContext, isValidElement, type ReactNode, useContext } from "react";
 import { type Brand, BrandIcon } from "#/components/brand-icon.tsx";
+import type { HeaderAction, HeaderMenuRows } from "#/components/header-tools.tsx";
 import { Loaded } from "#/components/loaded.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
@@ -21,6 +16,8 @@ import { PAGE_ART } from "#/lib/page-layout.ts";
 import type { PlaceKey, PlaceSection } from "#/lib/places.ts";
 import { useDevice } from "#/lib/queries.ts";
 import type { TourTarget } from "#/lib/tutorial-script.ts";
+import { useSwapMotion } from "#/lib/use-swap-motion.ts";
+import { cn } from "#/lib/utils.ts";
 import type { RecordLabel } from "#/lib/vinyl.ts";
 
 /** Where a page whose thing is gone leads back to: the list it was in. */
@@ -169,7 +166,6 @@ export function PlacePage<T extends string>({
 	const tabs = parts.flatMap(({ part }) => tabOf(part) ?? []);
 	const row = tabs.length > 0 && (
 		<Segmented
-			ruled={false}
 			value={tab}
 			// The tabs are the page's own, so a name the row gives back is one of `T`.
 			onChange={(next) => onTab(next as T)}
@@ -177,6 +173,7 @@ export function PlacePage<T extends string>({
 			items={tabs.map(({ name, ...item }) => ({ value: name, ...item }))}
 		/>
 	);
+	const swap = useSwapMotion(tab, "folds-in");
 	return (
 		<TabRowContext.Provider value={row}>
 			<Screen header={header} className={className}>
@@ -191,7 +188,11 @@ export function PlacePage<T extends string>({
 					return (
 						spec.name === tab && (
 							// Without a box of its own while on, so a tab that fills the well still does.
-							<div key={key} className={enabled ? "contents" : "opacity-50"} inert={!enabled}>
+							<div
+								key={key}
+								className={cn(enabled ? "contents" : "opacity-50", swap)}
+								inert={!enabled}
+							>
 								{part}
 							</div>
 						)
@@ -205,16 +206,15 @@ export function PlacePage<T extends string>({
 /**
  * Top of a place's page: its mark and an `Import ▾` crumb that jumps between its siblings (on a
  * device with a library folder), its title and figures, its buttons, and the page's tabs on the
- * bottom edge. `beside` sits at the end of the tab row, such as the open tab's search.
+ * bottom edge.
  */
 function PlaceHeader({
 	place,
 	title,
 	titleHint,
 	meta,
-	actions,
-	toggle,
-	beside,
+	action,
+	menu,
 	record,
 }: {
 	/** Which place it is, for its mark and the crumb; the Remote Library has neither. */
@@ -224,10 +224,10 @@ function PlaceHeader({
 	titleHint?: string | undefined;
 	/** Figures in one row (space, songs synced, file system). */
 	meta?: ReactNode;
-	actions?: ReactNode;
-	/** An on/off switch at the top right, for sources that can be paused. */
-	toggle?: ReactNode;
-	beside?: ReactElement | false;
+	/** What someone comes to the page to do. */
+	action?: HeaderAction | undefined;
+	/** Everything else it can do, in the header's `⋯`. */
+	menu?: HeaderMenuRows | undefined;
 	/** The label of the record in the corner: what the place is and how it stands. */
 	record: RecordLabel;
 }) {
@@ -242,21 +242,12 @@ function PlaceHeader({
 					<PlaceCrumb section={place.section} current={place.key} />
 				) : undefined
 			}
-			badge={toggle}
 			title={title}
 			titleHint={titleHint}
 			meta={meta}
-			actions={actions}
-			tabs={
-				beside ? (
-					<div className="flex min-w-0 items-end gap-4 overflow-hidden">
-						{row}
-						{beside}
-					</div>
-				) : (
-					row
-				)
-			}
+			action={action}
+			menu={menu}
+			tabs={row}
 			record={record}
 		/>
 	);

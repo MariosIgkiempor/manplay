@@ -12,9 +12,7 @@ import { cn } from "#/lib/utils.ts";
 
 /** What sharing does for the user as they are: in the library `current`, or out of it. */
 const shareText = (current: string | null): string =>
-	current === null
-		? "Every member reads and changes it."
-		: `You are in ${current} already. Leave it first to use this folder.`;
+	current === null ? "Every member can change it." : `Leave ${current} first.`;
 
 /**
  * What a folder added without a use is for, e.g. one added by an older version. Nothing is read
@@ -70,9 +68,9 @@ export function ChooseRole({
 				</OptionRow.Mark>
 				<OptionRow.Text
 					wrap
-					title={rejoin ? `Rejoin ${rejoin.name ?? "your shared library"}` : "Share a library"}
+					title={rejoin ? `Rejoin ${rejoin.name ?? "your Remote Library"}` : "Start a library"}
 				>
-					{shareText(inLibrary ? (home.name ?? "a shared library") : null)}
+					{shareText(inLibrary ? (home.name ?? "a Remote Library") : null)}
 				</OptionRow.Text>
 				<OptionRow.Chevron />
 			</OptionRow>

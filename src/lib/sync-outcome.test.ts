@@ -162,6 +162,18 @@ describe("outcomeOf", () => {
 		expect(out.skipped.map((l) => l.lands)).toEqual(["there"]);
 	});
 
+	it("keeps every change in its place when it is unticked", () => {
+		const sends = [action("upload"), action("upload"), action("move")] as SendAction[];
+		const [, second] = sends;
+		const all = outcomeOf([destination({ send: sends })], decisions());
+		const without = outcomeOf(
+			[destination({ send: sends })],
+			decisions({ picked: (a) => a.id !== second?.id }),
+		);
+		expect(without.planned.map((l) => l.key)).toEqual(all.planned.map((l) => l.key));
+		expect(without.lines).toHaveLength(2);
+	});
+
 	it("macOS ._ files run only when every one of them is ticked", () => {
 		const sidecars = [
 			action("sidecar", { place: "library" }),

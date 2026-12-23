@@ -1,6 +1,6 @@
 import type { EditHistoryEntry, SmartListing, Tag, Track } from "#/lib/api.ts";
+import { HERE_DEVICE } from "./fake-edits.ts";
 import { type FakePlaylist, NOW } from "./fake-library.ts";
-import { HERE_DEVICE } from "./fake-places.ts";
 
 /** What the tutorial's chapters left in the library, which its History page tells back. */
 export interface TutorialEdits {

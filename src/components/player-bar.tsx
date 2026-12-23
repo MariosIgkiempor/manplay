@@ -10,21 +10,15 @@ import {
 	Volume2,
 	VolumeX,
 } from "lucide-react";
-import {
-	type CSSProperties,
-	type ReactNode,
-	type RefObject,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
+import { type CSSProperties, type ReactNode, useRef, useState } from "react";
 import { AddToPlaylistMenu } from "#/components/add-to-playlist-menu.tsx";
 import { ArtistLinks } from "#/components/artist-links.tsx";
+import { FootPanel, FootPanels } from "#/components/foot-panel.tsx";
 import { DeckEditor } from "#/components/grid-editor.tsx";
 import { Marquee } from "#/components/marquee.tsx";
 import { RepeatButton, ShuffleButton } from "#/components/player-modes.tsx";
 import { Song } from "#/components/song.tsx";
-import { TaggingStrip } from "#/components/tagging-strip.tsx";
+import { useTaggingStrip } from "#/components/tagging-strip.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
 import { UpNext } from "#/components/up-next.tsx";
@@ -42,11 +36,12 @@ import {
 	GROW_FROM_ATTRIBUTE,
 	GROW_OPENER_ATTRIBUTE,
 } from "#/lib/grow-card.ts";
-import { LEAVE_MOTION, popMotion, reducedMotion } from "#/lib/motion.ts";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { DECK_COLUMNS, FRAME_CORNERS, SCREEN_FRAME } from "#/lib/page-layout.ts";
 import { NOW_PLAYING_ATTRIBUTE } from "#/lib/playing-picker.ts";
 import { useTrackCues, useTracks } from "#/lib/queries.ts";
 import { typeScale } from "#/lib/type-scale.ts";
+import { useFootPresence } from "#/lib/use-foot-presence.ts";
 import { useQueueDrop } from "#/lib/use-queue-drop.ts";
 import { useShortcut, useShortcutHint } from "#/lib/use-shortcuts.ts";
 import { useTrackAnalysis } from "#/lib/use-track-analysis.ts";
@@ -164,22 +159,25 @@ function useShownTrack(current: Track | null): Track | null {
  * Back to the song's main cue (rekordbox's orange one) and stopped there, as the CUE button on a
  * CDJ does while it plays. Shown only for songs that have one.
  */
-export function CueButton({ cue, className }: { cue: Cue; className?: string }) {
+/** Back to `cue`; greyed for a song with none, so the buttons beside it stay in place. */
+export function CueButton({ cue, className }: { cue: Cue | null; className?: string }) {
 	const p = usePlayer();
 	return (
 		<button
 			type="button"
 			aria-label="Back to the cue"
-			data-hint="Back to the cue and pause"
+			disabled={cue === null}
+			data-hint="Back to the cue"
 			// Round and orange like the CUE button on the deck above and on a CDJ.
 			className={cn(
-				"mx-0.5 grid size-8 shrink-0 place-items-center rounded-full border-2 font-semibold text-3xs tracking-wide outline-none transition-colors hover:bg-[color-mix(in_oklch,var(--cue)_15%,transparent)] focus-visible:ring-2 focus-visible:ring-ring/60",
+				"mx-0.5 grid size-8 shrink-0 place-items-center rounded-full border-2 font-semibold text-3xs tracking-wide outline-none transition-[background-color,opacity] hover:bg-[color-mix(in_oklch,var(--cue)_15%,transparent)] focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40",
 				className,
 			)}
-			style={
-				{ borderColor: START_COLOR, color: START_COLOR, "--cue": START_COLOR } as CSSProperties
-			}
+			style={{ borderColor: START_COLOR, "--cue": START_COLOR } as CSSProperties}
 			onClick={() => {
+				if (cue === null) {
+					return;
+				}
 				if (p.playing) {
 					p.toggle();
 				}
@@ -205,7 +203,7 @@ function TimeLeft() {
 }
 
 /**
- * Shuffle, previous, play, the main cue when the song has one, next, repeat, and the big
+ * Shuffle, previous, play, the main cue, next, repeat, and the big
  * waveform's switch.
  */
 function Transport({
@@ -232,7 +230,7 @@ function Transport({
 			<Button size="icon" aria-label={p.playing ? "Pause" : "Play"} onClick={p.toggle}>
 				<PlayIcon />
 			</Button>
-			{mainCue && <CueButton cue={mainCue} />}
+			<CueButton cue={mainCue} />
 			<Button variant="ghost" size="icon" aria-label="Next" disabled={!p.hasNext} onClick={p.next}>
 				<SkipForward />
 			</Button>
@@ -252,57 +250,6 @@ function Transport({
 	);
 }
 
-/** How far the bar sinks as it leaves, in pixels, while it fades. */
-const SINK_PX = 24;
-
-/**
- * Brings the bar up out of the status bar's edge when a song starts, and lets it sink and fade as
- * the queue runs out. The pages take or give back the bar's room at once, in one layout, instead
- * of reflowing every frame of a height animation; while it leaves, the bar lies over the page's
- * foot (`leaving`) and is let go once it has faded.
- */
-function usePlayerPresence(open: boolean, bar: RefObject<HTMLElement | null>): boolean {
-	const [wasOpen, setWasOpen] = useState(open);
-	const [leaving, setLeaving] = useState(false);
-	if (wasOpen !== open) {
-		setWasOpen(open);
-		setLeaving(!(open || reducedMotion()));
-	}
-	const drawnOpen = useRef(open);
-	useLayoutEffect(() => {
-		const el = bar.current;
-		const changed = drawnOpen.current !== open;
-		drawnOpen.current = open;
-		if (!(el && changed) || reducedMotion()) {
-			return;
-		}
-		const motion = open
-			? el.animate(
-					[
-						{ translate: "0 100%", opacity: 0 },
-						{ translate: "0 0", opacity: 1 },
-					],
-					popMotion(),
-				)
-			: el.animate(
-					[
-						{ translate: "0 0", opacity: 1 },
-						{ translate: `0 ${SINK_PX}px`, opacity: 0 },
-					],
-					{
-						...LEAVE_MOTION,
-						fill: "forwards",
-					},
-				);
-		const letGo = () => setLeaving(false);
-		if (!open) {
-			motion.finished.then(letGo, () => undefined);
-		}
-		return () => motion.cancel();
-	}, [open, bar]);
-	return leaving;
-}
-
 /**
  * What opens over the player while a song is loaded: the tagging strip and the grid editor. They
  * sit under the pages, beside the sidebar, which keeps its whole height. They wait with the bar
@@ -312,18 +259,21 @@ export function PlayerDeck() {
 	const current = useCurrentTrack();
 	const waveform = useWaveformShown();
 	const shown = useBarShown(current);
+	const tagging = useTaggingStrip();
 	if (!(current && shown)) {
 		return null;
 	}
 	return (
-		<div {...{ [PANE_ATTRIBUTE]: "player" }} className="shrink-0 pr-2 pb-2 empty:hidden">
-			<TaggingStrip />
-			{waveform && (
-				<div className={cn(FRAME_CORNERS, "overflow-hidden")}>
-					<DeckEditor track={current} />
-				</div>
-			)}
-		</div>
+		<FootPanels {...{ [PANE_ATTRIBUTE]: "player" }}>
+			<FootPanel>{tagging}</FootPanel>
+			<FootPanel>
+				{waveform ? (
+					<div className={cn(FRAME_CORNERS, "overflow-hidden")}>
+						<DeckEditor track={current} />
+					</div>
+				) : null}
+			</FootPanel>
+		</FootPanels>
 	);
 }
 
@@ -345,7 +295,7 @@ export function PlayerBar() {
 	const mainCue = cues?.find((c) => c.main) ?? null;
 	const waveform = useWaveformShown();
 	const footer = useRef<HTMLElement>(null);
-	const leaving = usePlayerPresence(open, footer);
+	const leaving = useFootPresence(open, footer);
 	const playNextZone = useQueueDrop("next", "area");
 
 	return (
@@ -455,7 +405,10 @@ function QueueButton({ open }: { open: boolean }) {
 			</PopoverTrigger>
 			{/* The card takes the focus, not its first button (Clear), so Enter clears nothing. */}
 			<GrowPopup overlap={32} side="top" align="end" initialFocus="content" className="w-96 p-1">
-				<div className="max-h-[min(32rem,calc(100dvh-12rem))] overflow-y-auto overscroll-contain py-1">
+				<div
+					{...LIST_EDGE}
+					className="max-h-[min(32rem,calc(100dvh-12rem))] overflow-y-auto overscroll-contain py-1"
+				>
 					<UpNext />
 				</div>
 			</GrowPopup>

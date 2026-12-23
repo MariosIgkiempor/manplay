@@ -40,7 +40,8 @@ export interface PlaceRowProps {
 	where: ReactNode;
 	/** Hover text for `where`, e.g. the full path. */
 	whereTitle?: string | undefined;
-	fill: ReactNode;
+	/** Left out, the status takes its column too. */
+	fill?: ReactNode;
 	status: ReactNode;
 	action: ReactNode;
 	/** Goes to the destination's page. */
@@ -90,7 +91,14 @@ export function PlaceRow({
 					</span>
 				</button>
 				{fill}
-				<div className="min-w-0 truncate text-muted-foreground text-xs">{status}</div>
+				<div
+					className={cn(
+						"min-w-0 text-muted-foreground text-xs",
+						fill === undefined ? "col-span-2" : "truncate",
+					)}
+				>
+					{status}
+				</div>
 				{/* Right-clicks on the action are its own, not the row's. */}
 				<fieldset
 					aria-label={`${name} actions`}

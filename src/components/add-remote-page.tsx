@@ -17,15 +17,14 @@ import { listSyncTargets } from "#/lib/api.ts";
 import type { ShareIntent } from "#/lib/place-routes.ts";
 import type { DestinationService } from "#/lib/places.ts";
 import { type LibraryPlace, useDevice, useLibraryHome, useLibraryRoot } from "#/lib/queries.ts";
+import { cn } from "#/lib/utils.ts";
 
-const WORDS: Record<ShareIntent, { title: string; where: string }> = {
+const WORDS: Record<ShareIntent, { title: string }> = {
 	start: {
 		title: "Start a library",
-		where: "Where can all your devices reach it?",
 	},
 	join: {
 		title: "Join a library",
-		where: "Where does your other device keep it?",
 	},
 };
 
@@ -43,33 +42,40 @@ function Heading({ intent, service }: { intent: ShareIntent; service?: Destinati
 	);
 }
 
-function Pick({ intent, onFolder }: { intent: ShareIntent; onFolder: () => void }) {
+function Pick({
+	intent,
+	easeIn,
+	onFolder,
+}: {
+	intent: ShareIntent;
+	easeIn: string | undefined;
+	onFolder: () => void;
+}) {
 	const navigate = useNavigate();
 	const { songs } = useDevice();
 	const root = useLibraryRoot().data ?? null;
-	const { where } = WORDS[intent];
 	return (
 		<Screen header={<Heading intent={intent} />}>
-			<Group title={where}>
-				<PickService
-					onPick={(service) => void navigate({ to: "/remote/add", search: { intent, service } })}
-				/>
-				{songs === "folder" && root !== null && (
-					<ul>
-						<li>
-							<OptionRow onClick={onFolder}>
-								<OptionRow.Mark>
-									<FolderOpen />
-								</OptionRow.Mark>
-								<OptionRow.Text title="Your library folder">
-									If other computers open this same folder, like a network share
-								</OptionRow.Text>
-								<OptionRow.Chevron />
-							</OptionRow>
-						</li>
-					</ul>
-				)}
-			</Group>
+			<div className={cn("contents", easeIn)}>
+				<Group title="Location" titleHidden>
+					<PickService
+						onPick={(service) => void navigate({ to: "/remote/add", search: { intent, service } })}
+					/>
+					{songs === "folder" && root !== null && (
+						<ul>
+							<li>
+								<OptionRow onClick={onFolder}>
+									<OptionRow.Mark>
+										<FolderOpen />
+									</OptionRow.Mark>
+									<OptionRow.Text title="Music folder on a network share" />
+									<OptionRow.Chevron />
+								</OptionRow>
+							</li>
+						</ul>
+					)}
+				</Group>
+			</div>
 		</Screen>
 	);
 }
@@ -82,9 +88,12 @@ function Pick({ intent, onFolder }: { intent: ShareIntent; onFolder: () => void 
 export function AddRemotePage({
 	intent,
 	service,
+	easeIn,
 }: {
 	intent: ShareIntent;
 	service?: DestinationService | undefined;
+	/** What eases this step in for the one before it. */
+	easeIn: string | undefined;
 }) {
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
@@ -109,9 +118,7 @@ export function AddRemotePage({
 		});
 		const target = now.find((t) => t.id === added.id);
 		if (target?.role === "backup") {
-			setProblem(
-				"That is one of your Backups, which no other device may share. Pick another folder.",
-			);
+			setProblem("That folder is a Backup. Choose another.");
 		} else if (target) {
 			setAsking({ place: { kind: "target", target }, added });
 		}
@@ -121,12 +128,15 @@ export function AddRemotePage({
 			{service === undefined ? (
 				<Pick
 					intent={intent}
+					easeIn={easeIn}
 					onFolder={() => setAsking({ place: { kind: "folder" }, added: null })}
 				/>
 			) : (
 				<Screen header={<Heading intent={intent} service={service} />}>
 					<PageErrors of={[problem]} />
-					<AddPlaceForm service={service} onAdded={(added) => void onAdded(added)} />
+					<div className={cn("contents", easeIn)}>
+						<AddPlaceForm service={service} onAdded={(added) => void onAdded(added)} />
+					</div>
 				</Screen>
 			)}
 			{asking && (

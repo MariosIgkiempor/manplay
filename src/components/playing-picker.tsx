@@ -5,11 +5,13 @@ import { ListOption, OptionCount, OptionList, TagOptionRow } from "#/components/
 import { PopoverPopup } from "#/components/ui/popup.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import type { Track } from "#/lib/api.ts";
+import { LIST_EDGE } from "#/lib/list-edge-motion.ts";
 import { type OptionKey, useOptionCursor } from "#/lib/option-cursor.ts";
 import { FLOATING_FRAME, WELL } from "#/lib/page-layout.ts";
 import { NOW_PLAYING_ATTRIBUTE, pickRows } from "#/lib/playing-picker.ts";
 import { type Point, pointerInWindow } from "#/lib/pointer.ts";
 import { useAddToPlaylist } from "#/lib/use-add-to-playlist.ts";
+import { useFrameGlide } from "#/lib/use-frame-glide.ts";
 import { useShortcut } from "#/lib/use-shortcuts.ts";
 import { useTagTracks } from "#/lib/use-tag-tracks.ts";
 import { cn } from "#/lib/utils.ts";
@@ -73,7 +75,7 @@ function PickerBody({ track, onClose }: { track: Track; onClose: () => void }) {
 	};
 
 	return (
-		<div className={cn(WELL, "w-72 p-1")}>
+		<div {...LIST_EDGE} className={cn(WELL, "w-72 p-1")}>
 			<div className="truncate px-2 pt-1 pb-1.5 text-muted-foreground text-xs">
 				Add “{track.title}” to
 			</div>
@@ -120,11 +122,6 @@ function PickerBody({ track, onClose }: { track: Track; onClose: () => void }) {
 							);
 					}
 				})}
-				{rows.length === 0 && (
-					<div className="px-2 py-1.5 text-muted-foreground text-sm">
-						Type a name to make a playlist or tag.
-					</div>
-				)}
 			</OptionList>
 		</div>
 	);
@@ -137,28 +134,38 @@ function PickerBody({ track, onClose }: { track: Track; onClose: () => void }) {
  */
 export function PlayingPicker() {
 	const { current } = usePlayer();
-	const [place, setPlace] = useState<Place | null>(null);
+	const [open, setOpen] = useState(false);
+	// The song and the place it opened for, still shown while it closes.
+	const [shown, setShown] = useState<{ place: Place; track: Track } | null>(null);
+	const glideFrame = useFrameGlide({ movesOnly: true });
 	useShortcut("addPlaying", () => {
 		if (current === null) {
 			return;
 		}
 		const point = pointerInWindow();
-		setPlace(point ? { kind: "pointer", point } : { kind: "song" });
+		setShown({ place: point ? { kind: "pointer", point } : { kind: "song" }, track: current });
+		setOpen(true);
 	});
-	const open = place !== null && current !== null;
+	const overSong = shown?.place.kind === "song";
 	return (
-		<Popover open={open} onOpenChange={(next) => !next && setPlace(null)}>
-			{open && (
+		<Popover
+			open={open && current !== null}
+			onOpenChange={(next) => !next && setOpen(false)}
+			onOpenChangeComplete={(next) => !next && setShown(null)}
+		>
+			{shown && (
 				<PopoverPopup
-					anchor={anchorFor(place)}
-					side={place.kind === "song" ? "top" : "bottom"}
+					ref={glideFrame}
+					{...LIST_EDGE}
+					anchor={anchorFor(shown.place)}
+					side={overSong ? "top" : "bottom"}
 					align="start"
-					sideOffset={place.kind === "song" ? 8 : 4}
+					sideOffset={overSong ? 8 : 4}
 					collisionPadding={12}
 					aria-label="Add the playing song to a playlist or tag"
-					className={FLOATING_FRAME}
+					className={cn("floating-card", FLOATING_FRAME)}
 				>
-					<PickerBody track={current} onClose={() => setPlace(null)} />
+					<PickerBody track={shown.track} onClose={() => setOpen(false)} />
 				</PopoverPopup>
 			)}
 		</Popover>

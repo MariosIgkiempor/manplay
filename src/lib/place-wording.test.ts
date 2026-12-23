@@ -31,7 +31,6 @@ const GEAR_SOURCES: ReadonlySet<string> = new Set([
 	"lib/use-export-emoji.ts",
 	// The player's own history, card and tutorial name the drive or rekordbox beside the word.
 	"lib/detail-views.ts",
-	"lib/history.ts",
 	"lib/library-changes.ts",
 	"lib/library-history.ts",
 	"lib/tutorial-phone-script.ts",
@@ -55,6 +54,9 @@ const sentencesOf = (file: string) =>
 	textsOf(file).filter((text) => isLabel(text) || !(isCodeValue(text) || isClassList(text)));
 
 const saysOldName = (text: string) => /\bdestinations?\b|\bfiles[- ]only\b/i.test(text);
+/** Names the app no longer uses: Remote Library, Metadata, music folder and Needs you replaced them. */
+const RETIRED_NAMES = /shared library|tag database|library folder|wait(s|ing)? for you\b/i;
+const saysRetiredName = (text: string) => RETIRED_NAMES.test(text);
 const saysExport = (text: string) => /\bexport/i.test(text);
 
 /** Every file's texts, read once: all tests look through the same ones. */
@@ -70,6 +72,10 @@ const textsSaying = (says: (text: string) => boolean, files: readonly string[]) 
 describe("the names of the places songs go to", () => {
 	it("no text says destination or Files only", () => {
 		expect(textsSaying(saysOldName, [...TEXTS.keys()])).toEqual([]);
+	});
+
+	it("no text says a retired name", () => {
+		expect(textsSaying(saysRetiredName, [...TEXTS.keys()])).toEqual([]);
 	});
 
 	it("only DJ gear says Export", () => {

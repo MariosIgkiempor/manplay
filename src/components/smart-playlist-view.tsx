@@ -2,16 +2,17 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
+import { withoutPlay } from "#/components/header-menu.tsx";
 import { useJellyfinMenu } from "#/components/jellyfin-menu.tsx";
 import {
-	HeaderSongSort,
 	LibrarySongs,
+	SongsBar,
 	useChooseSongsEntry,
-	useSongSort,
+	useListedSongs,
 } from "#/components/library-songs.tsx";
 import { Loaded, SongsPlaceholder } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
-import { CollectionHeader } from "#/components/page-header.tsx";
+import { CollectionHeader, FiguresPending } from "#/components/page-header.tsx";
 import { PhoneRules } from "#/components/phone/phone-rules.tsx";
 import { PhoneSubtagLists, usePhoneSmartMenu } from "#/components/phone/phone-smart.tsx";
 import { Group, Screen } from "#/components/screen.tsx";
@@ -19,7 +20,7 @@ import { usePageSharing } from "#/components/sharing-control.tsx";
 import { SmartName, SmartNaming, useLiveName } from "#/components/smart-naming.tsx";
 import { SmartRulesEditor } from "#/components/smart-playlists.tsx";
 import { SongList } from "#/components/song-list.tsx";
-import { SubtagsChoice } from "#/components/subtags-toggle.tsx";
+import { SubtagsSwitch } from "#/components/subtags-toggle.tsx";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { useLeavePage } from "#/context/phone-nav.ts";
 import { useSayFailed } from "#/context/undo-context.ts";
@@ -45,47 +46,57 @@ import { refreshSmart, useNameTemplates, useSmartPreview } from "#/lib/use-smart
 import { shareableSmart, useSaveAsEntry } from "#/lib/use-smart-playlist-menu.tsx";
 import { cn } from "#/lib/utils.ts";
 
-/** The songs `rules` pick from the library right now, as a page of them shows them. */
-function usePickedSongs(rules: SmartRules) {
+/** The songs `rules` pick from the library right now, as the page of the playlist `of` shows them. */
+function usePickedSongs(of: string, rules: SmartRules) {
 	const tracks = useTracks();
 	const preview = useSmartPreview(rules);
 	const songs = useMemo(() => {
 		const byId = new Map((tracks.data ?? []).map((t) => [t.id, t]));
 		return (preview.data?.trackIds ?? []).flatMap((tid) => byId.get(tid) ?? []);
 	}, [tracks.data, preview.data]);
-	const sort = useSongSort(songs);
-	const seconds = (preview.data?.durationMs ?? 0) / 1000;
+	const read = tracks.data !== undefined && preview.data !== undefined;
+	const listed = useListedSongs({ of, songs: read ? songs : undefined });
+	const seconds = listed.shown.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
 	return {
 		queries: [tracks, preview] as const,
-		sort,
-		sortMenu: <HeaderSongSort songs={songs.length} sort={sort} />,
+		listed,
 		choose: useChooseSongsEntry(songs.length),
-		/** How many there are and how long they last, once they are read. */
-		figures: tracks.data && preview.data && (
+		/** How many are shown and how long they last, once they are read. */
+		figures: read ? (
 			<>
 				<span>
-					{songs.length} {songs.length === 1 ? "song" : "songs"}
+					{listed.shown.length} {listed.shown.length === 1 ? "song" : "songs"}
 				</span>
 				{seconds >= 1 && <span>{duration(seconds)}</span>}
 			</>
+		) : (
+			!(tracks.isError || preview.isError) && <FiguresPending />
 		),
+		read,
 	};
 }
 
-function PickedSongs({ picked }: { picked: ReturnType<typeof usePickedSongs> }) {
-	const { sorted } = picked.sort;
+function PickedSongs({
+	picked,
+	children,
+}: {
+	picked: ReturnType<typeof usePickedSongs>;
+	/** What else narrows them, in their bar. */
+	children?: ReactNode;
+}) {
+	const { shown, noMatch } = picked.listed;
 	return (
 		<section aria-label="Songs">
+			<SongsBar list={picked.listed}>{children}</SongsBar>
 			<Loaded queries={picked.queries} what="its songs" placeholder={<SongsPlaceholder />}>
-				{() =>
-					sorted.length === 0 ? (
-						<EmptyState kind="search" title="No song matches the rules" />
-					) : (
-						<LibrarySongs songs={sorted}>
-							<SongList.Rows />
-						</LibrarySongs>
-					)
-				}
+				{() => (
+					<LibrarySongs
+						songs={shown}
+						empty={noMatch || <EmptyState kind="search" title="No song matches the rules" />}
+					>
+						<SongList.Rows />
+					</LibrarySongs>
+				)}
 			</Loaded>
 		</section>
 	);
@@ -97,15 +108,19 @@ function PickedSongs({ picked }: { picked: ReturnType<typeof usePickedSongs> }) 
  */
 export function ComputedPlaylistView({
 	playlist: { key, rules },
-	badge,
+	of = key,
+	reach,
 	children,
 }: {
 	playlist: Pick<SmartComputedNode, "key" | "rules">;
-	/** As `CollectionHeader` has them. */
-	badge?: ReactNode;
+	/** What its search is typed for: a tag's two playlists share it. */
+	of?: string;
+	/** Which of a tag's two playlists it is, to change in the songs' bar. */
+	reach?: ReactNode;
+	/** Over the songs' bar, e.g. the tag's subtags. */
 	children?: ReactNode;
 }) {
-	const picked = usePickedSongs(rules);
+	const picked = usePickedSongs(of, rules);
 	const jellyfinMenu = useJellyfinMenu({ kind: "computed", key });
 	const saveAsEntry = useSaveAsEntry();
 	const phoneMenu = usePhoneSmartMenu();
@@ -115,21 +130,22 @@ export function ComputedPlaylistView({
 			header={
 				<CollectionHeader
 					what="smart playlist"
-					sort={picked.sortMenu}
 					title={nameText(name)}
 					display={<SmartName parts={name} icons />}
 					meta={picked.figures}
-					tracks={picked.sort.sorted}
+					tracks={picked.listed.shown}
 					menuExtra={[saveAsEntry(rules), "separator", ...jellyfinMenu]}
 					choose={picked.choose}
-					phoneMenu={[...jellyfinMenu, "separator", ...phoneMenu.computedEntries(rules)]}
-					badge={badge}
-				>
-					{children}
-				</CollectionHeader>
+					phoneMenu={[
+						...jellyfinMenu,
+						"separator",
+						...withoutPlay(phoneMenu.computedEntries(rules)),
+					]}
+				/>
 			}
 		>
-			<PickedSongs picked={picked} />
+			{children}
+			<PickedSongs picked={picked}>{reach}</PickedSongs>
 		</Screen>
 	);
 }
@@ -151,8 +167,9 @@ export function TagPlaylistView({
 	return (
 		<ComputedPlaylistView
 			playlist={playlists[reach]}
-			badge={
-				<SubtagsChoice
+			of={playlists.withSubtags.key}
+			reach={
+				<SubtagsSwitch
 					reach={reach}
 					onChange={(next) =>
 						void navigate({
@@ -164,7 +181,11 @@ export function TagPlaylistView({
 				/>
 			}
 		>
-			{phone && <PhoneSubtagLists nodes={children} />}
+			{phone && (
+				<div className="px-4 pt-3 pb-1">
+					<PhoneSubtagLists nodes={children} />
+				</div>
+			)}
 		</ComputedPlaylistView>
 	);
 }
@@ -175,7 +196,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 	const navigate = useNavigate();
 	const leavePage = useLeavePage();
 	const phone = usePhoneLayout();
-	const picked = usePickedSongs(playlist.rules);
+	const picked = usePickedSongs(`smart:${playlist.id}`, playlist.rules);
 	const [confirming, setConfirming] = useState(false);
 	const jellyfinMenu = useJellyfinMenu({ kind: "smart", id: playlist.id });
 	const exportName = useSetExportName("smart_playlist", playlist.id);
@@ -210,7 +231,6 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 			header={
 				<CollectionHeader
 					what="smart playlist"
-					sort={picked.sortMenu}
 					title={liveName.text}
 					display={
 						<SmartNaming playlist={playlist} rules={editedRules}>
@@ -222,18 +242,17 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 						picked.figures && (
 							<>
 								{picked.figures}
-								{sharing.mark}
+								{picked.read && sharing.mark}
 							</>
 						)
 					}
-					tracks={picked.sort.sorted}
+					tracks={picked.listed.shown}
 					onRename={(name) => name.trim() && rename.mutate(name.trim())}
 					onDelete={() => setConfirming(true)}
-					menuExtra={jellyfinMenu}
+					menuExtra={[sharing.entry, ...jellyfinMenu]}
 					choose={picked.choose}
-					phoneMenu={[...jellyfinMenu, "separator", ...phoneMenu.entries(playlist)]}
+					phoneMenu={[...jellyfinMenu, "separator", ...withoutPlay(phoneMenu.entries(playlist))]}
 					exportName={exportNameOf("smart_playlist", playlist, playlist.name, exportName.mutate)}
-					badge={sharing.control}
 				/>
 			}
 		>
@@ -258,7 +277,7 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 				)}
 				<PickedSongs picked={picked} />
 			</div>
-			{phone && phoneMenu.dialogs}
+			{phone ? phoneMenu.dialogs : sharing.dialogs}
 			{confirming && (
 				<ConfirmDialog
 					title={`Delete smart playlist “${playlist.name}”?`}
@@ -271,9 +290,8 @@ export function SmartPlaylistView({ playlist }: { playlist: SmartListing }) {
 						destroy.mutate();
 					}}
 				>
-					<Facts label="Its rules go. The songs stay in your library, and drives keep it until their next export.">
-						<Fact tone="lost">Rules</Fact>
-						<Fact tone="kept">Songs</Fact>
+					<Facts>
+						<Fact tone="kept">Songs stay in your library</Fact>
 						<Fact tone="kept">On drives until next export</Fact>
 					</Facts>
 				</ConfirmDialog>

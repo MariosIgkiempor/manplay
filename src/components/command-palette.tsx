@@ -11,17 +11,21 @@ import {
 } from "@ui-sdk/react/command";
 import {
 	Archive,
+	ArrowDownToLine,
+	AudioLines,
 	AudioWaveform,
 	Compass,
 	Database,
 	Download,
 	FolderTree,
+	History,
 	Library,
 	ListMusic,
 	Mic2,
 	Music,
 	Plus,
 	RefreshCw,
+	ScrollText,
 	Search,
 	Settings,
 	Sparkles,
@@ -47,7 +51,8 @@ import { listNames } from "#/lib/names.ts";
 import { onOpenPalette } from "#/lib/open-palette.ts";
 import { DIALOG_BACKDROP, DIALOG_FRAME } from "#/lib/page-layout.ts";
 import { keyLabel } from "#/lib/platform.ts";
-import { useDevice, useScan, useSyncTargets, useTracks } from "#/lib/queries.ts";
+import { useDevice, useScan, useSharingOn, useSyncTargets, useTracks } from "#/lib/queries.ts";
+import { tagLeaf } from "#/lib/tag-tree.ts";
 import { targetPage } from "#/lib/target-page.ts";
 import { useLibraryTags } from "#/lib/use-library-tags.ts";
 import { isShortcut, useShortcut } from "#/lib/use-shortcuts.ts";
@@ -67,8 +72,8 @@ interface Group {
 	items: PaletteItem<Target>[];
 }
 
-/** How many of each kind show at once; typing more narrows them. */
-const LIMITS = { pages: 6, actions: 4, places: 5, artists: 4, albums: 5, songs: 8 } as const;
+/** How many of each kind show at once; typing more narrows them. Every page shows. */
+const LIMITS = { pages: 20, actions: 4, places: 5, artists: 4, albums: 5, songs: 8 } as const;
 
 const go = (run: () => void, icon: ReactNode): Target => ({ kind: "go", run, icon });
 
@@ -83,6 +88,7 @@ function usePaletteGroups(query: string): Group[] {
 	const targets = useSyncTargets().data;
 	const scan = useScan();
 	const device = useDevice();
+	const sharing = useSharingOn();
 
 	const all = useMemo(() => {
 		const songs = tracks ?? [];
@@ -95,10 +101,17 @@ function usePaletteGroups(query: string): Group[] {
 				value: go(() => void navigate({ to: "/" }), <Library />),
 			},
 			{
+				id: "page:/perform",
+				label: "Perform",
+				detail: "",
+				keywords: "dj decks mixer",
+				value: go(() => void navigate({ to: "/perform" }), <AudioLines />),
+			},
+			{
 				id: "page:/files",
 				label: "Files",
 				detail: "",
-				keywords: "The library folder",
+				keywords: "music folder",
 				value: go(() => void navigate({ to: "/files" }), <FolderTree />),
 			},
 			{
@@ -119,42 +132,63 @@ function usePaletteGroups(query: string): Group[] {
 				id: "page:/remote",
 				label: "Remote Library",
 				detail: "",
-				keywords: "One library on all your devices",
+				keywords: "sync shared devices tailscale r2",
 				value: go(() => void navigate({ to: "/remote" }), <Users />),
 			},
 			{
 				id: "page:/backups",
 				label: "Backups",
 				detail: "",
-				keywords: "Private copies of this library",
+				keywords: "backup copies",
 				value: go(() => void navigate({ to: "/backups" }), <Archive />),
+			},
+			{
+				id: "page:/changes",
+				label: "Changes",
+				detail: "",
+				keywords: "other devices undo",
+				value: go(() => void navigate({ to: "/changes" }), <ArrowDownToLine />),
+			},
+			{
+				id: "page:/history",
+				label: "History",
+				detail: "",
+				keywords: "edits undo",
+				value: go(() => void navigate({ to: "/history" }), <ScrollText />),
+			},
+			{
+				id: "page:/deleted",
+				label: "Recently deleted",
+				detail: "",
+				keywords: "restore trash songs playlists tags",
+				value: go(() => void navigate({ to: "/deleted" }), <History />),
 			},
 			{
 				id: "page:/usb",
 				label: "USB drives",
 				detail: "",
-				keywords: "Playlists on a stick for the booth's players",
+				keywords: "playlists drive stick cdj",
 				value: go(() => void navigate({ to: "/usb" }), <Usb />),
 			},
 			{
 				id: "page:/rekordbox",
 				label: "rekordbox XML",
 				detail: "",
-				keywords: "The file rekordbox imports your playlists from",
+				keywords: "playlists",
 				value: go(() => void navigate({ to: "/rekordbox" }), <BrandGlyph brand="rekordbox" />),
 			},
 			{
 				id: "page:/settings",
 				label: "Settings",
 				detail: "",
-				keywords: "Library folder, device name, lookup",
+				keywords: "music folder device name lookup",
 				value: go(() => void navigate({ to: "/settings" }), <Settings />),
 			},
 			{
 				id: "page:/getting-started",
 				label: "Getting started",
 				detail: "",
-				keywords: "The tutorial: from scattered files to the booth",
+				keywords: "tutorial demo tour help",
 				value: go(openTutorial, <Compass />),
 			},
 		];
@@ -163,14 +197,14 @@ function usePaletteGroups(query: string): Group[] {
 				id: "action:rescan",
 				label: "Rescan the library",
 				detail: "",
-				keywords: "Look for added, changed and removed files",
+				keywords: "scan added changed removed files",
 				value: go(() => scan.mutate("saved"), <RefreshCw />),
 			},
 			{
 				id: "action:analyse",
 				label: "BPM and key analysis",
 				detail: "",
-				keywords: "In Settings: progress, notation and failures",
+				keywords: "bpm key progress notation failures",
 				value: go(
 					() => void navigate({ to: "/settings", search: { section: "analysis" } }),
 					<AudioWaveform />,
@@ -180,7 +214,7 @@ function usePaletteGroups(query: string): Group[] {
 				id: "action:add-backup",
 				label: "Back up this device",
 				detail: "",
-				keywords: "To a Tailscale folder or an R2 bucket",
+				keywords: "tailscale r2 cloud",
 				value: go(() => void navigate({ to: "/backups/add", search: {} }), <Plus />),
 			},
 		];
@@ -206,6 +240,7 @@ function usePaletteGroups(query: string): Group[] {
 			...(tags ?? []).map((t) => ({
 				id: `tag:${t.name}`,
 				label: t.name,
+				leaf: tagLeaf(t.name),
 				detail: `Tag, ${t.trackCount} ${t.trackCount === 1 ? "song" : "songs"}`,
 				value: {
 					...go(
@@ -245,7 +280,7 @@ function usePaletteGroups(query: string): Group[] {
 			detail: [listNames(t.artist), t.album].filter((s) => s !== "").join(", "),
 			value: { kind: "song", track: t } satisfies Target,
 		}));
-		const offered = (item: PaletteItem<Target>) => offeredOn(item.id, device.songs);
+		const offered = (item: PaletteItem<Target>) => offeredOn(item.id, device.songs, sharing);
 		return {
 			pages: pages.filter(offered),
 			actions: actions.filter(offered),
@@ -254,7 +289,18 @@ function usePaletteGroups(query: string): Group[] {
 			albums,
 			songs: songItems,
 		};
-	}, [device.songs, tracks, playlists, smart, tags, targets, navigate, scan, openTutorial]);
+	}, [
+		device.songs,
+		sharing,
+		tracks,
+		playlists,
+		smart,
+		tags,
+		targets,
+		navigate,
+		scan,
+		openTutorial,
+	]);
 
 	return useMemo(() => {
 		const q = query.trim();
@@ -388,9 +434,9 @@ export function CommandPalette() {
 							autoFocus
 							aria-label="Search everything"
 							placeholder="Search songs, albums, artists, playlists, pages…"
-							className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60"
+							className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
 						/>
-						<kbd className="shrink-0 rounded border border-hairline px-1.5 text-2xs text-muted-foreground/70">
+						<kbd className="shrink-0 rounded border border-hairline px-1.5 text-2xs text-muted-foreground">
 							esc
 						</kbd>
 					</div>
@@ -401,7 +447,7 @@ export function CommandPalette() {
 						<CommandList {...LIST_GROUP} className="outline-none">
 							{groups.map((g) => (
 								<CommandGroup key={g.label} {...LIST_GROUP} className="py-1">
-									<CommandGroupLabel className="px-2.5 pt-1.5 pb-1 font-medium text-muted-foreground/70 text-xs">
+									<CommandGroupLabel className="px-2.5 pt-1.5 pb-1 font-medium text-muted-foreground text-xs">
 										{g.label}
 									</CommandGroupLabel>
 									{g.items.map((item) => (
@@ -446,7 +492,7 @@ export function CommandPalette() {
 							Nothing matches “{query.trim()}”
 						</CommandEmpty>
 					</div>
-					<p className="flex items-center gap-3 px-3 pt-2 pb-1 text-muted-foreground/70 text-xs">
+					<p className="flex items-center gap-3 px-3 pt-2 pb-1 text-muted-foreground text-xs">
 						<span className="ml-auto">{keyLabel("⌘F")} searches this page</span>
 					</p>
 				</Command>

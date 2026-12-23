@@ -9,7 +9,7 @@ import {
 	type ReactElement,
 	type ReactNode,
 	type PointerEvent as ReactPointerEvent,
-	useCallback,
+	type Ref,
 	useContext,
 	useMemo,
 	useRef,
@@ -23,14 +23,12 @@ import { MoreButton } from "#/components/more-button.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { type SwipeAction, SwipeActions } from "#/components/phone/swipe-actions.tsx";
 import { Song } from "#/components/song.tsx";
-import { SortMenu } from "#/components/sort-menu.tsx";
 import { Stat, StatusBar } from "#/components/status-bar.tsx";
 import { SyncBadge } from "#/components/sync-badge.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { BeatLoader } from "#/components/vinyl/states.tsx";
 import { PanelScopeContext, useDetail, useDetailNav } from "#/context/detail-context.ts";
-import { PanelBarActions, useHasPanelBar } from "#/context/panel-bar.tsx";
 import { usePlayer } from "#/context/player-context.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
 import { syncState } from "#/lib/albums.ts";
@@ -55,7 +53,7 @@ import {
 	GROW_OPENER_ATTRIBUTE,
 } from "#/lib/grow-card.ts";
 import { isTyping } from "#/lib/keyboard.ts";
-import { useListMotion } from "#/lib/list-motion.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { placeAfter } from "#/lib/list-reorder.ts";
 import { camelot, formatBpm, keyName, normalizeKey } from "#/lib/musical-key.ts";
 import { listNames } from "#/lib/names.ts";
@@ -64,7 +62,6 @@ import { paintHandlers, useBrush, useInStroke } from "#/lib/paint-mode.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { setPhonePlayer } from "#/lib/phone-player-open.ts";
 import { useSyncTargets } from "#/lib/queries.ts";
-import type { ListSort, SongSort, SortOption } from "#/lib/sorting.ts";
 import { parseBpm } from "#/lib/track-fields.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { ROW_KEY_ATTRIBUTE, useListKeys } from "#/lib/use-list-keys.ts";
@@ -287,7 +284,7 @@ interface ListView {
 	choosing: boolean;
 	page: { shown: readonly Track[]; more: boolean; loadMore: () => void };
 	listbox: {
-		ref: (list: HTMLDivElement | null) => (() => void) | undefined;
+		ref: Ref<HTMLDivElement>;
 		onFocus: (e: FocusEvent) => void;
 	};
 	/** Dragged away to a playlist or tag, and not dropped yet: dimmed. */
@@ -430,21 +427,11 @@ export function SongList({
 		showUpTo: page.showUpTo,
 		canOpen: parts.opens,
 	});
-	// Sorting, filtering and removing songs slide the rows on screen into their new places.
-	const moveRows = useListMotion();
-	const { listRef } = keys;
-	const ref = useCallback(
-		(node: HTMLDivElement | null) => {
-			listRef.current = node;
-			return moveRows(node);
-		},
-		[listRef, moveRows],
-	);
 	const view: ListView = {
 		selection,
 		choosing,
 		page,
-		listbox: { ref, onFocus: keys.onFocus },
+		listbox: { ref: keys.listRef, onFocus: keys.onFocus },
 		carried,
 		empty,
 	};
@@ -488,43 +475,50 @@ function Rows({ children }: { children?: ReactNode }) {
 	);
 	// Without a cover to lay them over, Play and a finger's tick go to the row's end.
 	const covered = useMemo(() => holds(cells, "cover"), [cells]);
-	if (list.songs.length === 0) {
-		return empty ?? <EmptyState title="No songs" />;
-	}
+	// Sorting, filtering and removing songs slide the rows on screen into their new places, and the
+	// last to go makes way for what is said of an empty list.
+	const moveRows = useListMotion();
+	const none = list.songs.length === 0;
 	const open = view?.kind === "song" ? view.trackId : null;
 	// A chosen row's menu is for every chosen song.
 	const chosen = selection && selection.selected.size > 1 ? selection.songs : undefined;
 	return (
-		<div className="@container/list select-none">
-			{/* Rows to the edges of the well it is in, on a page and in the side panel alike. */}
-			<div
-				ref={listbox.ref}
-				role="listbox"
-				aria-multiselectable
-				aria-label="Songs"
-				tabIndex={-1}
-				className={cn("outline-none", ROWS)}
-				onFocus={listbox.onFocus}
-			>
-				{page.shown.map((track, i) => {
-					const isSelected = selection?.selected.has(track.id) ?? false;
-					return (
-						<MemoSongRow
-							key={list.keyOf(track, i)}
-							track={track}
-							index={i}
-							covered={covered}
-							isSelected={isSelected}
-							isCurrent={current?.id === track.id}
-							isOpen={open === track.id}
-							carried={carried.has(track.id)}
-							choosing={choosing}
-							menuSongs={isSelected ? chosen : undefined}
-						>
-							{cells}
-						</MemoSongRow>
-					);
-				})}
+		<div className={cn("@container/list", !none && "select-none")}>
+			<div ref={moveRows}>
+				{none && (empty ?? <EmptyState title="No songs" />)}
+				{/* Rows to the edges of the well it is in, on a page and in the side panel alike. */}
+				{!none && (
+					<div
+						ref={listbox.ref}
+						{...LIST_GROUP}
+						role="listbox"
+						aria-multiselectable
+						aria-label="Songs"
+						tabIndex={-1}
+						className={cn("outline-none", ROWS)}
+						onFocus={listbox.onFocus}
+					>
+						{page.shown.map((track, i) => {
+							const isSelected = selection?.selected.has(track.id) ?? false;
+							return (
+								<MemoSongRow
+									key={list.keyOf(track, i)}
+									track={track}
+									index={i}
+									covered={covered}
+									isSelected={isSelected}
+									isCurrent={current?.id === track.id}
+									isOpen={open === track.id}
+									carried={carried.has(track.id)}
+									choosing={choosing}
+									menuSongs={isSelected ? chosen : undefined}
+								>
+									{cells}
+								</MemoSongRow>
+							);
+						})}
+					</div>
+				)}
 			</div>
 			{list.parts.pages && <LoadMore more={page.more} onMore={page.loadMore} />}
 			{choosing && !list.phone && selection && <SelectionBar selection={selection} />}
@@ -878,7 +872,7 @@ function SongRow({
 						CURSOR_RING,
 						// The song, its tags when there is room, then its end.
 						"grid-cols-[minmax(0,1fr)_auto]",
-						!list.inPanel && "@3xl/list:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto]",
+						!list.inPanel && "@2xl/list:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto]",
 						// Rows out of view skip layout and paint, so a long list opens and scrolls without
 						// drawing hundreds of rows nobody sees. Sized like a drawn row (padding aside), so a
 						// row coming into view keeps its height: two lines on a phone, three elsewhere.
@@ -896,7 +890,7 @@ function SongRow({
 						<Song song={track}>
 							<div className="flex min-w-0 items-center gap-3">{children}</div>
 							{!list.inPanel && (
-								<div className="hidden min-w-0 @3xl/list:block">
+								<div className="hidden min-w-0 @2xl/list:block">
 									<Song.TagLinks onRemove={edit ? (tag) => edit.untag(track, tag) : undefined} />
 								</div>
 							)}
@@ -1063,7 +1057,7 @@ function Title() {
 		<div
 			className={cn(
 				"flex min-w-0 items-center gap-1.5 text-sm",
-				(row.isCurrent || row.isOpen) && "font-medium text-primary",
+				(row.isCurrent || row.isOpen) && "font-medium text-primary-ink",
 			)}
 		>
 			<Song.Title>{title}</Song.Title>
@@ -1311,40 +1305,18 @@ function SelectionBar({ selection }: { selection: TrackSelection }) {
 	);
 }
 
-/** A song sort as `useSongSort` keeps it. */
-interface SortState {
-	sort: ListSort<SongSort>;
-	setSort: (sort: ListSort<SongSort>) => void;
-	options: readonly SortOption<SongSort>[];
-}
-
-/**
- * The sort menu of a list whose page has no header for it (a card): in the panel's top bar, else
- * above the songs. Nothing with fewer than two songs. The songs come sorted by `by`.
- */
-function Sort({ by }: { by: SortState }) {
-	const { songs } = useSongList();
-	const inPanel = useHasPanelBar();
-	if (songs.length < 2) {
-		return null;
-	}
-	const menu = <SortMenu options={by.options} value={by.sort} onChange={by.setSort} />;
-	return inPanel ? (
-		<PanelBarActions>{menu}</PanelBarActions>
-	) : (
-		<div className="flex justify-end">{menu}</div>
-	);
-}
-
 /** In the status bar: how many songs, how long they play, and how many are chosen. */
 function Status() {
 	const { songs } = useSongList();
 	const { selection } = useListView();
+	if (songs.length === 0) {
+		return null;
+	}
 	const seconds = songs.reduce((n, t) => n + (t.durationMs ?? 0), 0) / 1000;
 	return (
 		<StatusBar>
 			<Stat label="Songs" value={songs.length} />
-			<Stat label="Duration" value={duration(seconds)} />
+			<Stat label="Length" value={duration(seconds)} />
 			{selection && selection.selected.size > 0 && (
 				<Stat label="Selected" value={selection.selected.size} />
 			)}
@@ -1362,7 +1334,6 @@ SongList.Menu = Menu;
 SongList.Edit = Edit;
 SongList.Remove = Remove;
 SongList.Reorder = Reorder;
-SongList.Sort = Sort;
 SongList.Status = Status;
 SongList.Rows = Rows;
 SongList.Cover = Cover;

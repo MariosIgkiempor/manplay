@@ -19,6 +19,7 @@ import {
 	type TagWriteReport,
 	type Track,
 } from "#/lib/api.ts";
+import { folded } from "#/lib/fold.ts";
 import { countOf } from "#/lib/format.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { PAGE_SIDES, PHONE_CONTROLS } from "#/lib/page-layout.ts";
@@ -42,8 +43,6 @@ interface Counts {
 	total: number;
 	analyzed: number;
 	pending: number;
-	withBpm: number;
-	withKey: number;
 	/** Analyzed songs with a BPM or key to write into tags. */
 	withResults: number;
 	/** Songs with a BPM, key or beat grid set by hand. */
@@ -56,8 +55,6 @@ function count(tracks: readonly Track[]): Counts {
 		total: tracks.length,
 		analyzed: analyzed.length,
 		pending: tracks.length - analyzed.length,
-		withBpm: analyzed.filter((t) => t.bpm !== null).length,
-		withKey: analyzed.filter((t) => t.key !== null).length,
 		withResults: analyzed.filter((t) => t.bpm !== null || t.key !== null).length,
 		edited: tracks.filter((t) => t.edited.bpm || t.edited.key || t.edited.grid).length,
 	};
@@ -106,16 +103,8 @@ function OutcomeLine({ outcome }: { outcome: Outcome }) {
 /** What re-analysing every song does to detected values and to values set by hand. */
 function ReanalyzeConsequence({ edited, replaceEdits }: { edited: number; replaceEdits: boolean }) {
 	const everything = edited === 0 || replaceEdits;
-	const songs = countOf(edited, "song");
-	let editsPart = ".";
-	if (edited > 0) {
-		editsPart = replaceEdits
-			? `, including the ${songs} you edited by hand.`
-			: `; the ${songs} you edited by hand keep your values.`;
-	}
-	const sentence = `${everything ? "Every BPM, key and beat grid is detected again" : "Detected BPM, keys and beat grids are replaced"}${editsPart}`;
 	return (
-		<Facts label={sentence}>
+		<Facts>
 			<Fact tone="changed">{everything ? "Every BPM, key, grid" : "Detected BPM, key, grid"}</Fact>
 			{edited > 0 && (
 				<Fact tone={replaceEdits ? "lost" : "kept"}>{countOf(edited, "hand edit")}</Fact>
@@ -164,22 +153,15 @@ function Meter({
 }
 
 function Figures({ counts, failed }: { counts: Counts; failed: number }) {
-	const items = [
-		{ label: "with BPM", value: counts.withBpm },
-		{ label: "with key", value: counts.withKey },
-		{ label: "not analyzed", value: counts.pending },
-	];
 	return (
 		<dl className="flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground text-xs tabular-nums">
-			{items.map((i) => (
-				<div key={i.label} className="flex gap-1">
-					<dt className="sr-only">{i.label}</dt>
-					<dd>
-						<span className={cn(FIGURE, "text-foreground")}>{i.value.toLocaleString()}</span>{" "}
-						{i.label}
-					</dd>
-				</div>
-			))}
+			<div className="flex gap-1">
+				<dt className="sr-only">not analyzed</dt>
+				<dd>
+					<span className={cn(FIGURE, "text-foreground")}>{counts.pending.toLocaleString()}</span>{" "}
+					not analyzed
+				</dd>
+			</div>
 			{failed > 0 && (
 				<div className="flex gap-1 text-destructive">
 					<dt className="sr-only">failed</dt>
@@ -303,18 +285,16 @@ function FileTags({
 	}
 	const notation = current.keyFormat === "camelot" ? "Camelot (8A)" : "musical (Am)";
 	return (
-		<Group
-			title="File tags"
-			action={
+		<Group title="Metadata in files">
+			<KeyNotationRow />
+			<FieldRow label="BPM and key in files" align="center">
 				<ConfirmButton
-					variant="ghost"
+					variant="outline"
 					size="sm"
 					disabled={running || withResults === 0}
 					confirmLabel={`Write tags into ${countOf(withResults, "song")}`}
 					consequence={
-						<Facts
-							label={`Their BPM and key tags are replaced, with keys in ${notation} notation. Files that already match are left alone.`}
-						>
+						<Facts>
 							<Fact tone="changed">BPM and key tags</Fact>
 							<Fact>{notation}</Fact>
 							<Fact tone="kept">Matching files</Fact>
@@ -328,11 +308,9 @@ function FileTags({
 					}
 				>
 					<FileAudio />
-					Write BPM and key
+					Write
 				</ConfirmButton>
-			}
-		>
-			<KeyNotationRow />
+			</FieldRow>
 		</Group>
 	);
 }
@@ -362,7 +340,7 @@ export function HandEditsRow() {
 		>
 			{settings && (
 				<Switch
-					label="Re-analysis replaces BPM, keys and beat grids set by hand"
+					label="Re-analysis replaces hand edits"
 					checked={settings.replaceEdits}
 					onChange={(on) => setSettings.mutate({ ...settings, replaceEdits: on })}
 				/>
@@ -401,19 +379,10 @@ function Failures({
 	if (failures.length === 0) {
 		return null;
 	}
-	const shown = showAll ? failures : failures.slice(0, 5);
+	const shown = failures.slice(0, folded(failures.length, { first: 5 }, showAll ? 1 : 0).shown);
 	const ids = failures.map((f) => idOf(f.path)).filter((id) => id !== undefined);
 	return (
-		<Group
-			title="Could not analyze"
-			count={failures.length}
-			action={
-				<Button variant="ghost" size="sm" disabled={running} onClick={() => onRetry(ids)}>
-					<RotateCcw />
-					Retry all
-				</Button>
-			}
-		>
+		<Group title="Could not analyze" count={failures.length}>
 			<ul {...LIST_GROUP} className="divide-y divide-hairline">
 				{shown.map((f) => {
 					const id = idOf(f.path);
@@ -443,10 +412,22 @@ function Failures({
 					);
 				})}
 			</ul>
-			{failures.length > shown.length && (
-				<div className="px-3 py-1.5">
-					<Button variant="ghost" size="sm" onClick={() => setShowAll(true)}>
-						Show all {failures.length.toLocaleString()}
+			{failures.length > 1 && (
+				<div className={cn(PAGE_SIDES, "flex items-center justify-between py-1.5")}>
+					{failures.length > shown.length && (
+						<Button variant="ghost" size="sm" className="-ml-2.5" onClick={() => setShowAll(true)}>
+							Show all {failures.length.toLocaleString()}
+						</Button>
+					)}
+					<Button
+						variant="outline"
+						size="sm"
+						className="ml-auto"
+						disabled={running}
+						onClick={() => onRetry(ids)}
+					>
+						<RotateCcw />
+						Retry all
 					</Button>
 				</div>
 			)}

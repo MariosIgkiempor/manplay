@@ -258,7 +258,7 @@ export function SmartRulesEditor({
 			{preview.isError && <ErrorLine>{String(preview.error)}</ErrorLine>}
 			{asking && (
 				<LocalTagsDialog
-					title={`“${playlist.name}” is shared. Use local tags in it?`}
+					title={`“${playlist.name}” is shared. Use tags only this device has?`}
 					tags={asking.tags}
 					confirmLabel="Use in shared playlist"
 					onCancel={() => setAsking(null)}

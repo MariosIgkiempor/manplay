@@ -1,6 +1,8 @@
 import {
 	type CSSProperties,
+	type KeyboardEvent as ReactKeyboardEvent,
 	type ReactNode,
+	type RefObject,
 	useCallback,
 	useLayoutEffect,
 	useRef,
@@ -16,6 +18,7 @@ import {
 } from "#/lib/action-anchor.ts";
 import { type Box, type BubblePosition, bubblePosition } from "#/lib/bubble-position.ts";
 import { useExitGhost } from "#/lib/exit-ghost.ts";
+import { tabWithin, useFocusInside } from "#/lib/focus-trap.ts";
 import {
 	type CardPlace,
 	PLAIN_REACH,
@@ -29,9 +32,11 @@ import {
 	type Handoff,
 	hideOrigin,
 	leaveHandoff,
+	type MorphLook,
 	type MorphParts,
 	morphClose,
 	morphFade,
+	morphLook,
 	morphOpen,
 	showOrigin,
 	takeHandoff,
@@ -46,6 +51,9 @@ import { cn } from "#/lib/utils.ts";
 
 /** Stands in for the card where it does not grow from the middle of the window. */
 const NO_CARD = { current: null };
+
+/** Until it has its place the card is not seen, but can take focus, as nothing `invisible` can. */
+const UNPLACED = "opacity-0";
 
 /** The space kept clear round the thing a question is about, so its own edge still shows. */
 const SPOTLIGHT_PAD = 3;
@@ -111,7 +119,7 @@ function cardLook(anchored: boolean, placed: Placed | null): string {
 	// is first laid out (the window's corner) to where it is placed.
 	return cn(
 		"w-[22rem] max-w-[calc(100%-1rem)] shadow-xl motion-pop transition-none",
-		placed === null && "invisible animate-none",
+		placed === null && cn(UNPLACED, "animate-none"),
 		placed?.side === "bottom" && "slide-in-from-top-1",
 		placed?.side === "top" && "slide-in-from-bottom-1",
 	);
@@ -156,7 +164,8 @@ const SINK: Keyframe[] = [{ translate: "0 0" }, { translate: "0 110%" }];
 /** A question on a phone: a card that rises at the foot of the screen, its answers under the thumb. */
 function FootDialog({ title, children, footer, onCancel }: Omit<DialogProps, "morph">) {
 	const overlay = useExitGhost(SINK);
-	useEscape(onCancel);
+	const card = useRef<HTMLDivElement>(null);
+	useQuestionKeys(card, onCancel);
 	return createPortal(
 		<div ref={overlay} className="fixed inset-0 z-[70]">
 			<div
@@ -165,32 +174,47 @@ function FootDialog({ title, children, footer, onCancel }: Omit<DialogProps, "mo
 				className="absolute inset-0 animate-in bg-black/35 fade-in-0 duration-200 motion-reduce:animate-none"
 			/>
 			<div
+				ref={card}
 				role="dialog"
 				aria-modal="true"
 				aria-label={title}
+				tabIndex={-1}
 				data-exit
-				className="absolute inset-x-2 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] flex max-h-[80dvh] animate-in flex-col rounded-3xl border border-foreground/10 bg-background p-1.5 shadow-2xl slide-in-from-bottom motion-pop transition-none motion-reduce:animate-none"
+				className="absolute inset-x-2 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] flex max-h-[80dvh] animate-in flex-col rounded-3xl border border-foreground/10 bg-background p-1.5 shadow-2xl outline-none slide-in-from-bottom motion-pop transition-none motion-reduce:animate-none"
 			>
 				<div className={`${WELL} min-h-0 space-y-1.5 overflow-y-auto rounded-[1.125rem] p-4`}>
 					<div className="break-words font-semibold text-[1.0625rem] leading-snug">{title}</div>
 					{children && <div className="text-pretty text-muted-foreground text-sm">{children}</div>}
 				</div>
-				<div className="px-1 pt-2 pb-1">{footer}</div>
+				<div className="px-1 pt-2 pb-1" onKeyDownCapture={ignoreHeldKey}>
+					{footer}
+				</div>
 			</div>
 		</div>,
 		document.body,
 	);
 }
 
-/** Escape answers no; the page's keys wait while the question is open. */
-function useEscape(onCancel: () => void) {
+/**
+ * While a question is open the keyboard is its own: focus comes into its card (onto the answer that
+ * asks for it) and Tab keeps to it, Escape answers no, and the page's keys wait.
+ */
+function useQuestionKeys(card: RefObject<HTMLElement | null>, onCancel: () => void) {
 	useModalKeys("question", (e) => {
 		if (e.key !== "Escape") {
-			return false;
+			return tabWithin(card.current, e);
 		}
 		onCancel();
 		return true;
 	});
+	useFocusInside(card);
+}
+
+/** A key still held from opening the question does not answer it. */
+function ignoreHeldKey(e: ReactKeyboardEvent) {
+	if (e.repeat) {
+		e.preventDefault();
+	}
 }
 
 function PlacedDialog({
@@ -207,7 +231,7 @@ function PlacedDialog({
 	const [anchor] = useState(() => (given === undefined ? currentActionAnchor() : given));
 	const [placed, setPlaced] = useState<Placed | null>(null);
 	useGrowFromAction(anchor === null ? card : NO_CARD);
-	useEscape(onCancel);
+	useQuestionKeys(card, onCancel);
 	useLayoutEffect(() => {
 		if (anchor && card.current) {
 			setPlaced(placeCard(anchor, card.current));
@@ -250,15 +274,18 @@ function PlacedDialog({
 				role="dialog"
 				aria-modal="true"
 				aria-label={title}
+				tabIndex={-1}
 				data-exit
 				style={anchored ? anchoredCardStyle(placed) : undefined}
-				className={cn(DIALOG_FRAME, "p-1", cardLook(anchored, placed))}
+				className={cn(DIALOG_FRAME, "p-1 outline-none", cardLook(anchored, placed))}
 			>
 				<div className={`${WELL} space-y-1.5 p-4`}>
 					<div className="break-words font-medium text-sm">{title}</div>
 					{children && <div className="text-pretty text-muted-foreground text-sm">{children}</div>}
 				</div>
-				<div className="px-2 pt-2 pb-1">{footer}</div>
+				<div className="px-2 pt-2 pb-1" onKeyDownCapture={ignoreHeldKey}>
+					{footer}
+				</div>
 			</div>
 		</div>,
 		document.body,
@@ -296,9 +323,10 @@ function morphParts(root: ParentNode): MorphParts | null {
 
 /**
  * When the question goes: a question taking its place grows out of it; otherwise a copy of it is
- * left on the page to shrink back into the button, which then shows again.
+ * left on the page to shrink back into the button, which then shows again. `look` is how it was drawn
+ * as it went.
  */
-function morphAway(overlay: HTMLElement, origin: HTMLElement) {
+function morphAway(overlay: HTMLElement, origin: HTMLElement, look: MorphLook | null) {
 	const parts = morphParts(overlay);
 	const left: Handoff = {
 		origin,
@@ -329,14 +357,14 @@ function morphAway(overlay: HTMLElement, origin: HTMLElement) {
 		}
 		if (!origin.isConnected) {
 			showOrigin(origin);
-			morphFade(copyParts).then(
+			morphFade(copyParts, look ?? morphLook(copyParts)).then(
 				() => copy.remove(),
 				() => copy.remove(),
 			);
 			return;
 		}
 		showOrigin(origin);
-		morphClose(copyParts, boxOf(origin)).then(
+		morphClose(copyParts, look ?? morphLook(copyParts), boxOf(origin)).then(
 			() => copy.remove(),
 			() => copy.remove(),
 		);
@@ -361,11 +389,13 @@ function MorphDialog({
 	const before = useRef<ScreenBox | null>(null);
 	const [placed, setPlaced] = useState<CardPlace | null>(null);
 	const [settled, setSettled] = useState(false);
+	const look = useRef<MorphLook | null>(null);
 	const overlay = useCallback(
-		(element: HTMLElement | null) => (element ? () => morphAway(element, origin) : undefined),
+		(element: HTMLElement | null) =>
+			element ? () => morphAway(element, origin, look.current) : undefined,
 		[origin],
 	);
-	useEscape(onCancel);
+	useQuestionKeys(card, onCancel);
 	useLayoutEffect(() => {
 		if (card.current) {
 			// Kept from the first run: StrictMode re-runs this after the card's own ref cleanup has
@@ -391,6 +421,8 @@ function MorphDialog({
 			() => undefined,
 		);
 		return () => {
+			// Read before they are cancelled, which puts the card at rest: `overlay` lets go after this.
+			look.current = morphLook(parts);
 			for (const animation of animations) {
 				animation.cancel();
 			}
@@ -405,9 +437,13 @@ function MorphDialog({
 				role="dialog"
 				aria-modal="true"
 				aria-label={title}
+				tabIndex={-1}
 				data-morph-card
 				style={{ position: "fixed", left: placed?.left ?? 0, top: placed?.top ?? 0 }}
-				className={cn("w-[22rem] max-w-[calc(100%-1rem)]", placed === null && "invisible")}
+				className={cn(
+					"w-[22rem] max-w-[calc(100%-1rem)] outline-none",
+					placed === null && UNPLACED,
+				)}
 			>
 				<div
 					ref={shell}

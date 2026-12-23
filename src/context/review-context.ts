@@ -5,6 +5,8 @@ import type { ThereLookup } from "#/lib/sync-review-model.ts";
 
 /** What the sync review's rows read and change for one destination. */
 export interface ReviewControls {
+	/** The destination's short name. */
+	destination: string;
 	picked: (a: SyncAction) => boolean;
 	choiceOf: (a: IncomingAction) => Resolution | undefined;
 	/** Ticks or unticks one change; unticking a conflict forgets its choice. */

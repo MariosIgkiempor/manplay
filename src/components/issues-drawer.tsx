@@ -1,14 +1,11 @@
 import { FolderInput, RefreshCw, Square, SquareCheck, TriangleAlert, Wrench } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Change } from "#/components/change.tsx";
 import { fileMenuEntries } from "#/components/file-menu.tsx";
 import type { FixNotice } from "#/components/library-health.tsx";
 import { RowMenu } from "#/components/menu.tsx";
 import { ErrorLine, ErrorState, LoadingLine } from "#/components/page.tsx";
 import {
 	ActionBar,
-	DiffGroup,
-	DiffLine,
 	PROBLEM_ROW,
 	ProblemList,
 	ProblemsCleared,
@@ -16,6 +13,7 @@ import {
 	ReviewSheet,
 } from "#/components/problem-panel.tsx";
 import { StatusNotice } from "#/components/status-notice.tsx";
+import { Timeline } from "#/components/timeline.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { Input } from "#/components/ui/input.tsx";
@@ -33,7 +31,8 @@ import {
 } from "#/lib/audit.ts";
 import { countOf } from "#/lib/format.ts";
 import { baseName, relSegments } from "#/lib/fs-path.ts";
-import { useListMotion } from "#/lib/list-motion.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
+import type { ChangeRow, Detail } from "#/lib/moments.ts";
 import { useAudit, useAuditFix, useAuditPlaceMany, useLibraryRoot } from "#/lib/queries.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -52,7 +51,7 @@ interface FileIssues {
 
 /** Files of one folder, as the lists show them. */
 interface FolderFiles {
-	/** The folder below the library folder, `A / B`, or "Library folder". */
+	/** The folder below the library folder, `A / B`, or "Music folder". */
 	label: string;
 	files: FileIssues[];
 }
@@ -70,7 +69,7 @@ function groupByFile(issues: readonly AuditIssue[]): FileIssues[] {
 }
 
 function folderLabel(root: string, path: FilePath): string {
-	return relSegments(root, path).slice(0, -1).join(" / ") || "Library folder";
+	return relSegments(root, path).slice(0, -1).join(" / ") || "Music folder";
 }
 
 function groupByFolder(root: string, files: readonly FileIssues[]): FolderFiles[] {
@@ -91,12 +90,7 @@ export function IssuesIndicator({ onClick }: { onClick: () => void }) {
 	const files = new Set(issues.map((i) => i.path)).size;
 	const full = `${countOf(issues.length, "file issue")} in ${countOf(files, "file")}`;
 	return (
-		<StatusNotice
-			icon={<TriangleAlert />}
-			onClick={onClick}
-			data-hint={`${full}. Review and fix them.`}
-			aria-label={full}
-		>
+		<StatusNotice icon={<TriangleAlert />} onClick={onClick} aria-label={full}>
 			{countOf(issues.length, "issue")}
 		</StatusNotice>
 	);
@@ -197,10 +191,10 @@ const KIND_NAME: Record<IssueKind, string> = {
 	misplaced: "Wrong folder",
 };
 
-const KIND_HINT: Record<IssueKind, string> = {
-	notMp3: "Tick every file that can be converted to MP3",
-	tagVersion: "Tick every file whose tags can be rewritten as ID3v2.3, which CDJs read",
-	misplaced: "Tick every file that can be moved into its Artist/Album folder",
+/** What a kind's name does not say of it. */
+const KIND_HINT: Partial<Record<IssueKind, string>> = {
+	tagVersion: "ID3v2.4, which older players cannot read",
+	misplaced: "Not in its artist and album folder",
 };
 
 /** One chip per kind of issue: pressing it ticks every fixable file with that kind. */
@@ -237,12 +231,12 @@ function KindPicker({
 							state === "all"
 								? "border-primary bg-primary text-primary-foreground"
 								: state === "some"
-									? "border-primary/40 bg-primary/10 text-primary"
+									? "border-primary/40 bg-primary/10 text-primary-ink"
 									: "border-border text-foreground hover:bg-muted",
 						)}
 					>
 						{KIND_NAME[kind]}
-						<span className="tabular-nums opacity-70">{paths.length}</span>
+						<span className="tabular-nums">{paths.length}</span>
 					</button>
 				);
 			})}
@@ -271,7 +265,7 @@ function FileRow({
 			render={<li />}
 			items={[
 				{
-					label: checked ? "Untick" : "Tick",
+					label: checked ? "Deselect" : "Select",
 					icon: checked ? <Square /> : <SquareCheck />,
 					disabled,
 					onSelect: onToggle,
@@ -291,7 +285,7 @@ function FileRow({
 					checked={checked}
 					disabled={disabled}
 					onChange={onToggle}
-					aria-label={`Tick ${name}`}
+					aria-label={`Select ${name}`}
 				/>
 				<ProblemText
 					name={name}
@@ -332,7 +326,7 @@ function FolderRow({
 					id={id}
 					state={tickState(ticks.picked, paths)}
 					disabled={disabled}
-					label={`Tick every file in ${folder.label}`}
+					label={`Select every file in ${folder.label}`}
 					onChange={() => ticks.toggleAll(paths)}
 				/>
 				<span className="min-w-0 flex-1 truncate font-medium text-muted-foreground text-xs">
@@ -396,7 +390,7 @@ function FixableList({
 					disabled={disabled}
 					onClick={() => ticks.toggleAll(paths)}
 				>
-					{tickState(ticks.picked, paths) === "all" ? "Untick all" : "Tick all"}
+					{tickState(ticks.picked, paths) === "all" ? "Deselect all" : "Select all"}
 				</Button>
 			}
 		>
@@ -511,6 +505,22 @@ function ManualList({ files, root }: { files: readonly FileIssues[]; root: strin
 	);
 }
 
+/** One file and what fixing does to it: its new name, then each fix. */
+function fixRow(file: FileIssues): ChangeRow {
+	const was = baseName(file.path);
+	const now = nameAfterFix(was, file.issues);
+	const renamed: Detail = { kind: "moved", change: { type: "fileName", was, now } };
+	return {
+		key: file.path,
+		op: "change",
+		subject: { kind: "file", path: [was] },
+		details: [
+			...(now === was ? [] : [renamed]),
+			...fixSteps(file.issues).map((words): Detail => ({ kind: "item", op: "change", words })),
+		],
+	};
+}
+
 /** Every ticked file, its name before and after, and the fixes that will run on it. */
 function FixReview({
 	files,
@@ -529,7 +539,6 @@ function FixReview({
 	return (
 		<ReviewSheet
 			title={`Fix ${countOf(count, "file")}`}
-			summary="A file that fails is left as it was; the rest carry on."
 			onBack={onBack}
 			confirm={
 				<ConfirmButton
@@ -544,24 +553,11 @@ function FixReview({
 			}
 		>
 			{groupByFolder(root, files).map((folder) => (
-				<DiffGroup key={folder.label} title={folder.label}>
-					{folder.files.map((f) => {
-						const before = baseName(f.path);
-						const after = nameAfterFix(before, f.issues);
-						return (
-							<DiffLine key={f.path} op="change" label="Fixed">
-								<div className="truncate text-sm" data-hint={f.path}>
-									{after === before ? before : <Change.Path was={before} now={after} />}
-								</div>
-								{fixSteps(f.issues).map((step) => (
-									<div key={step} className="truncate text-muted-foreground text-xs">
-										{step}
-									</div>
-								))}
-							</DiffLine>
-						);
-					})}
-				</DiffGroup>
+				<ProblemList key={folder.label} title={folder.label}>
+					{folder.files.map((f) => (
+						<Timeline.Row key={f.path} row={fixRow(f)} className="px-3" />
+					))}
+				</ProblemList>
 			))}
 		</ReviewSheet>
 	);
@@ -615,12 +611,12 @@ function IssueLists({
 	const manual = files.filter((f) => !f.fixable && f.place === null);
 	const tickedCount = fixable.filter((f) => ticks.picked.has(f.path)).length;
 	const noFfmpeg = issues.some((i) => i.kind === "notMp3" && !i.fixable);
-	// A card that loses or gains rows moves the cards below it with its edge.
-	const moveCards = useListMotion();
 	return (
-		<div ref={moveCards} className="space-y-3 pb-5">
+		<div {...LIST_GROUP} className="space-y-3 pb-5">
 			<ActionBar
-				summary={tickedCount === 0 ? "Tick files to fix" : `${countOf(tickedCount, "file")} ticked`}
+				summary={
+					tickedCount === 0 ? "Select files to fix" : `${countOf(tickedCount, "file")} selected`
+				}
 				detail={
 					fixable.length > 0 ? (
 						<KindPicker issues={issues} ticks={ticks} disabled={fixing} />
@@ -631,7 +627,7 @@ function IssueLists({
 					variant="ghost"
 					size="icon-sm"
 					aria-label="Check again"
-					data-hint="Check the library again"
+					data-hint="Check again"
 					disabled={checking || fixing}
 					onClick={onRecheck}
 				>
@@ -641,11 +637,7 @@ function IssueLists({
 					Review
 				</Button>
 			</ActionBar>
-			{noFfmpeg && (
-				<ErrorLine>
-					ffmpeg is missing, so files can't be converted to MP3. Reinstall dubpl8.
-				</ErrorLine>
-			)}
+			{noFfmpeg && <ErrorLine>ffmpeg is missing. Reinstall dubpl8 to convert to MP3.</ErrorLine>}
 			{notice && <ResultLine notice={notice} />}
 			{fixable.length > 0 && (
 				<FixableList files={fixable} root={root} ticks={ticks} disabled={fixing} />
@@ -664,6 +656,9 @@ function IssuesBody() {
 	const ticks = useTicks(fixable);
 	const ticked = fixable.filter((f) => ticks.picked.has(f.path));
 	const flow = useFixFlow(ticked, ticks.clear);
+	// A card that loses or gains rows moves the cards below it with its edge, and the review and
+	// the lists take each other's place.
+	const moveCards = useListMotion();
 
 	if (audit.isError) {
 		return (
@@ -681,26 +676,30 @@ function IssuesBody() {
 			<ProblemsCleared title="No file issues" />
 		);
 	}
-	return flow.reviewing ? (
-		<FixReview
-			files={ticked}
-			root={root}
-			pending={flow.fixing}
-			onBack={() => flow.setReviewing(false)}
-			onConfirm={flow.run}
-		/>
-	) : (
-		<IssueLists
-			files={files}
-			issues={audit.data ?? []}
-			root={root}
-			ticks={ticks}
-			fixing={flow.fixing}
-			checking={audit.isFetching}
-			notice={flow.notice}
-			onReview={() => flow.setReviewing(true)}
-			onRecheck={() => void audit.refetch()}
-		/>
+	return (
+		<div ref={moveCards}>
+			{flow.reviewing ? (
+				<FixReview
+					files={ticked}
+					root={root}
+					pending={flow.fixing}
+					onBack={() => flow.setReviewing(false)}
+					onConfirm={flow.run}
+				/>
+			) : (
+				<IssueLists
+					files={files}
+					issues={audit.data ?? []}
+					root={root}
+					ticks={ticks}
+					fixing={flow.fixing}
+					checking={audit.isFetching}
+					notice={flow.notice}
+					onReview={() => flow.setReviewing(true)}
+					onRecheck={() => void audit.refetch()}
+				/>
+			)}
+		</div>
 	);
 }
 

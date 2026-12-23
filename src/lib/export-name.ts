@@ -32,7 +32,7 @@ export interface ExportNameProp {
 export function askExportName({ value, ownName, onSave }: ExportNameProp): void {
 	askName({
 		title: "Export as",
-		about: "Its name on drives and servers. Empty uses its own name.",
+		about: "Used on drives and servers.",
 		initial: value ?? "",
 		mayBeBlank: true,
 		placeholder: ownName,

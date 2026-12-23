@@ -5,7 +5,6 @@ import {
 	Folder,
 	TextCursorInput,
 	Undo2,
-	X,
 } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
 import { CoverPicker } from "#/components/cover-picker.tsx";
@@ -16,7 +15,6 @@ import { PropertyRow } from "#/components/property-row.tsx";
 import { SaveState } from "#/components/save-state.tsx";
 import { type ComboOption, TagCombobox } from "#/components/tag-combobox.tsx";
 import { SuggestionPill, TagLookupStrip } from "#/components/tag-lookup-strip.tsx";
-import { Button } from "#/components/ui/button.tsx";
 import { inputClassName } from "#/components/ui/input.tsx";
 import { Select, type SelectOption } from "#/components/ui/select.tsx";
 import { SuggestInput } from "#/components/ui/suggest-input.tsx";
@@ -94,6 +92,7 @@ export function TagEditor({
 }) {
 	const view = useTagsRead(where(target));
 	const write = useTagsWrite();
+	const moveParts = useListMotion();
 	// Only edited fields live here; an empty string means "clear this field".
 	const [draft, setDraft] = useState<Draft>({});
 	const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -162,8 +161,9 @@ export function TagEditor({
 			onKeyDown={onKeyDown}
 		>
 			{!embedded && <Header target={target} count={view.data ? count : null} onClose={onClose} />}
-			<div className={cn(!embedded && "min-h-0 flex-1 overflow-y-auto")}>
-				{count > 0 && <TagLookupStrip found={found} />}
+			<div ref={moveParts} className={cn(!embedded && "min-h-0 flex-1 overflow-y-auto")}>
+				{/* There while the tags are read too, so stepping through songs does not blink it. */}
+				{(view.isPending || count > 0) && <TagLookupStrip found={found} />}
 				<Body
 					view={view}
 					target={target}
@@ -253,18 +253,7 @@ function Header({
 						</>
 					)
 				}
-				badge={
-					onClose && (
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							aria-label="Close metadata editor"
-							onClick={onClose}
-						>
-							<X />
-						</Button>
-					)
-				}
+				close={onClose && { label: "Close metadata editor", onClose }}
 				title={
 					<h1 className="truncate font-semibold text-lg tracking-tight" data-hint={target.name}>
 						{target.name}
@@ -301,9 +290,7 @@ function Body({
 	}
 	if (view.data.count === 0) {
 		return (
-			<p className="p-4 text-muted-foreground text-sm">
-				No songs here. Select a song, or a folder that contains songs.
-			</p>
+			<p className="p-4 text-muted-foreground text-sm">Select a song, or a folder with songs</p>
 		);
 	}
 	return (

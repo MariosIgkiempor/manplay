@@ -1,11 +1,13 @@
 import {
+	MenuCheckboxItem,
 	MenuContextTrigger,
 	MenuItem,
+	MenuItemIndicator,
 	MenuSeparator as MenuSeparatorPart,
 	MenuSub,
 	MenuSubTrigger,
 } from "@ui-sdk/react/menu";
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { ContextMenuPopup, MenuRoot, SubmenuPopup } from "#/components/ui/popup.tsx";
@@ -25,6 +27,10 @@ export interface MenuAction {
 	shortcut?: string;
 	destructive?: boolean;
 	disabled?: boolean;
+	/** Given for an on/off option, which shows a tick while it is on. */
+	checked?: boolean;
+	/** Hover text, e.g. why it is disabled. */
+	hint?: string;
 	/** The tutorial's name for this row, to light it up. */
 	tour?: TourTarget;
 }
@@ -41,6 +47,29 @@ export interface MenuSubmenu {
 export type MenuEntry = MenuAction | MenuSubmenu | "separator" | false | null | undefined;
 
 type Shown = MenuAction | MenuSubmenu | "separator";
+
+/** An on/off option of a menu, ticked while it is on. */
+export function MenuCheckRow({
+	item,
+}: {
+	item: Pick<MenuAction, "label" | "hint" | "disabled" | "onSelect"> & { checked: boolean };
+}) {
+	return (
+		<MenuCheckboxItem
+			value={item.label}
+			data-hint={item.hint}
+			disabled={item.disabled ?? false}
+			checked={item.checked}
+			onCheckedChange={() => void item.onSelect()}
+			className={menuItem}
+		>
+			<MenuItemIndicator keepMounted className="data-[unchecked]:invisible">
+				<Check />
+			</MenuItemIndicator>
+			{item.label}
+		</MenuCheckboxItem>
+	);
+}
 
 function Submenu({ entry }: { entry: MenuSubmenu }) {
 	return (
@@ -68,6 +97,33 @@ export function MenuSeparator() {
 	return <MenuSeparatorPart className="-mx-1 my-1 h-px bg-border" />;
 }
 
+function ActionRow({ item }: { item: MenuAction }) {
+	if (item.checked !== undefined) {
+		return <MenuCheckRow item={{ ...item, checked: item.checked }} />;
+	}
+	return (
+		<MenuItem
+			className={cn(menuItem, item.destructive && "text-destructive")}
+			disabled={item.disabled ?? false}
+			data-hint={item.hint}
+			data-tour={item.tour}
+			onSelect={() => {
+				// An action that returns a promise (one that asks first) would hold the menu open
+				// over its own question until answered; the menu closes as soon as it is picked.
+				void item.onSelect();
+			}}
+		>
+			{item.icon}
+			{item.label}
+			{item.shortcut && (
+				<span className="pointer-coarse:hidden ml-auto pl-4 text-muted-foreground text-xs">
+					{keyLabel(item.shortcut)}
+				</span>
+			)}
+		</MenuItem>
+	);
+}
+
 export function MenuItems({ items }: { items: readonly MenuEntry[] }) {
 	const shown = items.filter((i): i is Shown => Boolean(i));
 	return shown.map((item, n) => {
@@ -83,27 +139,7 @@ export function MenuItems({ items }: { items: readonly MenuEntry[] }) {
 		if ("items" in item) {
 			return <Submenu key={item.label} entry={item} />;
 		}
-		return (
-			<MenuItem
-				key={item.label}
-				className={cn(menuItem, item.destructive && "text-destructive")}
-				disabled={item.disabled ?? false}
-				data-tour={item.tour}
-				onSelect={() => {
-					// An action that returns a promise (one that asks first) would hold the menu open
-					// over its own question until answered; the menu closes as soon as it is picked.
-					void item.onSelect();
-				}}
-			>
-				{item.icon}
-				{item.label}
-				{item.shortcut && (
-					<span className="pointer-coarse:hidden ml-auto pl-4 text-muted-foreground text-xs">
-						{keyLabel(item.shortcut)}
-					</span>
-				)}
-			</MenuItem>
-		);
+		return <ActionRow key={item.label} item={item} />;
 	});
 }
 

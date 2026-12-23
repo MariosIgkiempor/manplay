@@ -48,7 +48,7 @@ export function Highlighted({ text }: { text: string }) {
 			<span
 				key={start}
 				// A shadow, not padding, so the chip is wider than its token without moving the text.
-				className="rounded-sm bg-primary/15 text-primary shadow-[0_0_0_2px] shadow-primary/15"
+				className="rounded-sm bg-primary/15 text-primary-ink shadow-[0_0_0_2px] shadow-primary/15"
 			>
 				{text.slice(start, end)}
 			</span>,
@@ -180,7 +180,7 @@ export function FolderFileNamesEditor({
 					>
 						<span
 							className="shrink-0 select-none border-r py-1 pr-2 pl-2.5 text-muted-foreground text-sm"
-							data-hint="The song's place in the playlist always comes first, so players list the songs in order."
+							data-hint="Playlist order comes first"
 						>
 							01
 						</span>

@@ -1,7 +1,7 @@
 import { type RefObject, useLayoutEffect } from "react";
 import { currentActionOrigin } from "#/lib/action-anchor.ts";
-import { drawnAs, type ScreenBox } from "#/lib/grow-card.ts";
-import { boxOf } from "#/lib/grow-motion.ts";
+import { drawnAs, type ScreenBox, sameBox } from "#/lib/grow-card.ts";
+import { boxOf, springInto } from "#/lib/grow-motion.ts";
 import { BODY_OUT_MS, FADE_SCALE, FRAME_GONE_AT } from "#/lib/morph.ts";
 import { LEAVE_MOTION, popMotion, reducedMotion } from "#/lib/motion.ts";
 
@@ -70,24 +70,6 @@ function restingBox(card: HTMLElement): ScreenBox {
 	return { ...box, top: box.top - rise };
 }
 
-/** Within a pixel: what a card laid out again without moving measures as. */
-function sameBox(a: ScreenBox, b: ScreenBox): boolean {
-	return (
-		Math.abs(a.left - b.left) < 1 &&
-		Math.abs(a.top - b.top) < 1 &&
-		Math.abs(a.width - b.width) < 1 &&
-		Math.abs(a.height - b.height) < 1
-	);
-}
-
-/** The frame springs from wherever it is drawn now to `at`. */
-function growFrame(frame: HTMLElement, at: ScreenBox, from: ScreenBox): Animation {
-	return frame.animate([{ transform: drawnAs(at, from) }, { transform: "none" }], {
-		...popMotion(),
-		fill: "both",
-	});
-}
-
 /**
  * Grows `card` out of the control or row the user just acted on, as it first shows: its frame
  * starts drawn over that control and springs out to the card's own size, and the content fades
@@ -112,7 +94,7 @@ export function useGrowFromAction(card: RefObject<HTMLElement | null>) {
 		const ownShadow = element.style.boxShadow;
 		element.style.boxShadow = "none";
 		const content = { delay: CONTENT_DELAY_MS, fill: "both" } as const;
-		let grow = growFrame(frame, at, origin.box);
+		let grow = springInto(frame, at, origin.box);
 		const animations = [
 			frame.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FRAME_IN_MS, fill: "both" }),
 			element.animate([{ opacity: 0 }, { opacity: 1 }], {
@@ -162,7 +144,7 @@ export function useGrowFromAction(card: RefObject<HTMLElement | null>) {
 			grow.cancel();
 			placeFrame(frame, now);
 			placed = now;
-			grow = growFrame(frame, now, drawn);
+			grow = springInto(frame, now, drawn);
 			void grow.finished.then(settleOnceStill, () => undefined);
 		});
 		for (const animation of [grow, ...animations]) {

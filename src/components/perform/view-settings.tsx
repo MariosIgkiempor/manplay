@@ -1,11 +1,11 @@
 import { Popover, PopoverTrigger } from "@ui-sdk/react/popover";
-import { SlidersHorizontal } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactElement, type ReactNode, useId, useState } from "react";
 import { FormFooter } from "#/components/form-frame.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ChoicePill } from "#/components/ui/choice-pill.tsx";
 import { GrowPopup } from "#/components/ui/popup.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
+import { LIST_GROUP } from "#/lib/list-motion.ts";
 import {
 	BEAT_GRIDS,
 	CONTROL_AMOUNTS,
@@ -52,7 +52,7 @@ const LAYOUT = choice("layout", "Decks show", DECK_LAYOUTS, {
 	stacked: "Stacked waveforms",
 	turntable: "Turntables",
 });
-const COLOUR = choice("waveColour", "Colour", WAVE_COLOURS, {
+const COLOUR = choice("waveColour", "Color", WAVE_COLOURS, {
 	theme: "Theme",
 	blue: "Blue",
 	spectrum: "Spectrum",
@@ -60,10 +60,10 @@ const COLOUR = choice("waveColour", "Colour", WAVE_COLOURS, {
 });
 const SHAPE = choice("waveShape", "Shape", WAVE_SHAPES, {
 	mirrored: "Mirrored",
-	bottom: "From the foot",
+	bottom: "One-sided",
 });
 const PLAYHEAD = choice("playhead", "Playhead", PLAYHEADS, {
-	centre: "Centre",
+	centre: "Center",
 	third: "A third in",
 });
 const BEAT_GRID = choice("beatGrid", "Beat grid", BEAT_GRIDS, {
@@ -78,10 +78,10 @@ const ROWS = choice("rowDensity", "Rows", ROW_DENSITIES, {
 	normal: "Normal",
 	roomy: "Roomy",
 });
-const MATCH = choice("match", "Songs that suit the live one", MATCH_SHOWS, {
-	off: "As the rest",
+const MATCH = choice("match", "Matching songs", MATCH_SHOWS, {
+	off: "Plain",
 	mark: "Marked",
-	dim: "Rest dimmed",
+	dim: "Others dimmed",
 });
 
 const COLUMN_NAMES: Record<SongColumn, string> = {
@@ -92,14 +92,17 @@ const COLUMN_NAMES: Record<SongColumn, string> = {
 };
 
 /**
- * The View key in Perform's header and the card it grows into: how much of the controls shows,
+ * The card the View button in Perform's header grows into: how much of the controls shows,
  * what the decks show of their songs and how a waveform is drawn, and what the song list shows.
  * Each change is seen at once on the page behind, and is kept for this computer.
  */
 export function ViewSettings({
+	button,
 	view,
 	onChange,
 }: {
+	/** The header's View button, which the card grows out of. */
+	button: ReactElement;
 	view: PerformView;
 	onChange: (next: PerformView) => void;
 }) {
@@ -119,14 +122,9 @@ export function ViewSettings({
 	);
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
-			<PopoverTrigger
-				render={<Button type="button" size="sm" variant={open ? "secondary" : "ghost"} />}
-			>
-				<SlidersHorizontal />
-				View
-			</PopoverTrigger>
+			<PopoverTrigger render={button} />
 			<GrowPopup align="end" title="View" className="w-[33rem]">
-				<div className="flex flex-col divide-y divide-hairline">
+				<div {...LIST_GROUP} className="flex flex-col divide-y divide-hairline">
 					<Section name="Decks">
 						{row(LAYOUT)}
 						{row(CONTROLS)}
@@ -206,7 +204,7 @@ function ColumnSwitch({
 /** A group of settings under its name. */
 function Section({ name, children }: { name: string; children: ReactNode }) {
 	return (
-		<section aria-label={name} className="fold-in flex flex-col gap-2 px-4 py-3">
+		<section aria-label={name} className="flex flex-col gap-2 px-4 py-3">
 			<h3 className={typeScale.figureCaption}>{name}</h3>
 			{children}
 		</section>

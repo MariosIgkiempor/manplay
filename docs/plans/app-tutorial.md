@@ -276,7 +276,7 @@ tag "Warm-up" on one song.
 
 | Step | Light up | Card | Moves on |
 |---|---|---|---|
-| search | The page's search (`page-search`, on `SearchShell`) | "Which songs still need a tag? Search." | press |
+| search | The page's search (`page-search`, on the library's `ListBar`) | "Which songs still need a tag? Search." | press |
 | untagged | The "No tags" suggestion (`search-untagged`) | "No tags: every song you have not sorted yet." | press |
 | brushMenu | Your tag's sidebar row (`tag-row`) | "Right-click your tag." | right-click |
 | brush | Paint songs with this tag (`paint-item`) | "Pick it up as a brush." | press |

@@ -49,7 +49,7 @@ export function ExportNameField({
 	return (
 		<button
 			type="button"
-			data-hint={`Its name on drives and servers, in place of “${ownName}”`}
+			data-hint="Name on drives and servers"
 			className="group/export min-w-0 truncate rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
 			onClick={onEdit}
 		>

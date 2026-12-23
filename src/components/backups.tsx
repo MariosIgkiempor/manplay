@@ -188,15 +188,14 @@ export function BackupsPage() {
 		<Page
 			title="Backups"
 			record={backupRecord(statuses)}
-			actions={
-				any && (
-					<Button
-						variant="outline"
-						onClick={() => void navigate({ to: "/backups/add", search: {} })}
-					>
-						<Plus /> New Backup
-					</Button>
-				)
+			action={
+				any
+					? {
+							label: "New Backup",
+							icon: <Plus />,
+							onSelect: () => void navigate({ to: "/backups/add", search: {} }),
+						}
+					: undefined
 			}
 		>
 			<BackupList />

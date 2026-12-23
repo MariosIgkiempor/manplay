@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+	type CardLayer,
 	drawnAs,
+	drawnThrough,
 	placeInLayer,
 	placeInWindow,
 	type ScreenBox,
@@ -9,41 +11,53 @@ import {
 
 const LAYER: ScreenBox = { left: 100, top: 50, width: 1000, height: 800 };
 const originAt = (left: number, top = 250): ScreenBox => ({ left, top, width: 180, height: 180 });
-const UNSCROLLED = { left: 0, top: 0 };
 
 describe("placeInLayer", () => {
+	const SIZE = { width: 600, height: 400 };
+	const layerAt = (scrolled: number, openedAt = scrolled): CardLayer => ({
+		box: LAYER,
+		scroll: { left: 0, top: scrolled },
+		openedAt,
+	});
+
 	it.each([
-		["an origin in the middle: just outside the origin's corner", 400, 600, 284],
-		["the first tile: held inside the layer's left edge", 100, 600, 8],
-		["the last tile: moved left to stay inside", 920, 600, 1000 - 8 - 600],
-	])("%s", (_, originLeft, wanted, left) => {
-		expect(placeInLayer(originAt(originLeft), LAYER, UNSCROLLED, wanted)).toEqual({
+		["an origin in the middle: just outside the origin's corner", 400, 284],
+		["the first tile: held inside the layer's left edge", 100, 8],
+		["the last tile: moved left to stay inside", 920, 1000 - 8 - 600],
+	])("%s", (_, originLeft, left) => {
+		expect(placeInLayer(originAt(originLeft), layerAt(0), SIZE)).toEqual({
 			left,
 			top: 184,
-			width: wanted,
+			width: 600,
 		});
 	});
 
 	it("is no wider than the layer", () => {
-		const narrow: ScreenBox = { ...LAYER, width: 400 };
-		expect(placeInLayer(originAt(100), narrow, UNSCROLLED, 600)).toEqual({
-			left: 8,
-			top: 184,
-			width: 384,
-		});
+		const narrow: CardLayer = { ...layerAt(0), box: { ...LAYER, width: 400 } };
+		expect(placeInLayer(originAt(100), narrow, SIZE)).toEqual({ left: 8, top: 184, width: 384 });
 	});
 
 	it("counts how far the layer is scrolled", () => {
-		expect(placeInLayer(originAt(400), LAYER, { left: 0, top: 1200 }, 600).top).toBe(1384);
+		expect(placeInLayer(originAt(400), layerAt(1200), SIZE).top).toBe(1384);
 	});
 
 	it("reaches as far as it is told, so a picture inside the card lines up with the origin", () => {
-		const place = placeInLayer(originAt(400), LAYER, UNSCROLLED, 600, { x: 25, y: 60 });
+		const place = placeInLayer(originAt(400), layerAt(0), SIZE, { x: 25, y: 60 });
 		expect(place).toEqual({ left: 275, top: 140, width: 600 });
 	});
 
-	it("does not start above the layer's top", () => {
-		expect(placeInLayer(originAt(400, 50), LAYER, UNSCROLLED, 600).top).toBe(8);
+	it.each([
+		{ name: "starts no higher than what shows", top: 20, height: 400, at: 1208 },
+		{ name: "is raised to show its foot", top: 700, height: 400, at: 1200 + 800 - 8 - 400 },
+		{ name: "taller than what shows, starts at its top", top: 700, height: 900, at: 1208 },
+	])("$name", ({ top, height, at }) => {
+		expect(placeInLayer(originAt(400, top), layerAt(1200), { width: 600, height }).top).toBe(at);
+	});
+
+	it("stays where it is as the layer scrolls on", () => {
+		const before = placeInLayer(originAt(400, 700), layerAt(0), SIZE);
+		const after = placeInLayer(originAt(400, 700 - 300), layerAt(300, 0), SIZE);
+		expect(after).toEqual(before);
 	});
 });
 
@@ -92,5 +106,19 @@ describe("drawnAs", () => {
 		expect(drawnAs({ left: 0, top: 0, width: 0, height: 0 }, card)).toBe(
 			"translate(100px, 100px) scale(1, 1)",
 		);
+	});
+});
+
+describe("drawnThrough", () => {
+	const card: ScreenBox = { left: 100, top: 100, width: 600, height: 400 };
+	it.each([
+		{ name: "at rest", transform: "none", drawn: card },
+		{
+			name: "part way out of its button",
+			transform: "matrix(0.25, 0, 0, 0.5, 60, -20)",
+			drawn: { left: 160, top: 80, width: 150, height: 200 },
+		},
+	])("reads where a box is $name", ({ transform, drawn }) => {
+		expect(drawnThrough(card, transform)).toEqual(drawn);
 	});
 });

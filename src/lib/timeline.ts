@@ -1,6 +1,4 @@
 import { dayLabel } from "#/lib/format.ts";
-import type { HistorySource, Stat } from "#/lib/history.ts";
-import type { Op } from "#/lib/ops.ts";
 
 /** A day's things, under the day's name. */
 export interface Day<T> {
@@ -26,22 +24,4 @@ export function groupByDay<T>(
 		}
 	}
 	return days;
-}
-
-/**
- * The op a run's count is. A count carries only its words ("uploaded", "up to date"), so the op
- * is read from them. What is neither lost nor left alone came into the library on an import, and
- * went out on anything else.
- */
-export function statOp(stat: Stat, source: HistorySource): Op {
-	if (stat.bad) {
-		return "fail";
-	}
-	if (/removed|deleted/.test(stat.label)) {
-		return "remove";
-	}
-	if (/up to date|skipped|already/.test(stat.label)) {
-		return "skip";
-	}
-	return source === "import" ? "download" : "upload";
 }

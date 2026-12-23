@@ -14,8 +14,9 @@ const tab = (name) => `role=tab[name="${name}"]`;
 /** The first song of the list. */
 const SONG = "role=option";
 const SONG_MENU = { hold: SONG };
+const CHOOSING = [press("More actions"), press("Select songs")];
 const PLAYER = 'role=button[name^="Open the player"]';
-const DRIVE = press("Pick the drive");
+const DRIVE = press("Choose the drive");
 const RULE_HOUSE = [press("Filter"), 'role=combobox[name="Tags"]', "role=option[name=/^House/]"];
 /** Closes a field's list, then the sheet it is in. */
 const ESCAPE = { key: "Escape" };
@@ -39,15 +40,15 @@ export const PHONE_TOUR = [
 	["name-template", "/settings?section=library", press("Edit"), press("Template")],
 	["settings-choice", "/settings?section=appearance", press("Tags in song rows")],
 	["history", "/history"],
-	["history-edits", "/history", press("Show every edit")],
-	["history-every-edit", "/history", tab("Every edit")],
-	["deleted-songs", "/deleted", press("Show the songs")],
+	["history-edits", "/history", press("All edits")],
+	["history-all-edits", "/history", tab("All edits")],
+	["deleted", "/deleted"],
 	["remote-cues", "/remote", "role=button[name=/Different cues/]"],
 	["remote-combine", "/remote", press("Combine")],
 	["remote-leave", "/remote?tab=settings", press("Leave…")],
 	["remote-jellyfin", "/remote?tab=settings", press("Choose…")],
 	["remote-add", "/remote/add"],
-	["search", "/", press("Search this page"), typed("house")],
+	["search", "/", typed("house")],
 	["filter", "/", press("Filter")],
 	["filter-tags", "/", press("Filter"), 'role=combobox[name="Tags"]'],
 	["filter-field", "/", press("Filter"), press("Field")],
@@ -69,11 +70,11 @@ export const PHONE_TOUR = [
 	["song-metadata", "/playlists/1", SONG_MENU, press("Edit metadata…")],
 	["song-grid", "/playlists/1", SONG_MENU, press("Edit grid & cues…")],
 	["song-swiped", "/playlists/1", { swipe: SONG, dx: -160 }],
-	["songs-chosen", "/playlists/1", press("Select songs"), SONG],
+	["songs-chosen", "/playlists/1", ...CHOOSING, SONG],
 	[
 		"songs-chosen-menu",
 		"/playlists/1",
-		press("Select songs"),
+		...CHOOSING,
 		SONG,
 		'role=region[name="Chosen songs"] >> role=button[name^="More for"]',
 	],
@@ -107,7 +108,7 @@ export const PHONE_TOUR = [
 		press("Create"),
 		'role=link[name^="By Genre"]',
 		'role=link[name^="House"]',
-		tab("No subtags"),
+		press("Include subtags"),
 	],
 	["smart-naming", "/smart/2", press("House 120–126")],
 	["name-templates", "/smart/2", press("House 120–126"), press("Name templates…")],
@@ -116,12 +117,7 @@ export const PHONE_TOUR = [
 	["tag-icon", "/tags/Genre/House", press("More actions"), press("Icon…")],
 	["tag-new", "/tags", press("New tag")],
 	["metadata-value", "/metadata", "role=button[name=/^Atlas Motel 1/]"],
-	[
-		"metadata-search",
-		"/metadata",
-		press("Search values"),
-		{ fill: 'role=textbox[name="Search values"]', text: "a" },
-	],
+	["metadata-search", "/metadata", { fill: 'role=textbox[name="Search values"]', text: "a" }],
 	["metadata-menu", "/metadata", { hold: 'role=button[name^="More for"]' }],
 	["usb-contents", "/usb", DRIVE],
 	["usb-choose", "/usb", DRIVE, tab("Export")],

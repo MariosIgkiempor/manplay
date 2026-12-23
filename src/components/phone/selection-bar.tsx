@@ -89,11 +89,7 @@ function Bar({
 				className="flex animate-in items-center gap-1 rounded-2xl border border-hairline bg-well/95 py-1 pr-1 pl-4 text-sm shadow-lg backdrop-blur-md fade-in-0 slide-in-from-bottom-4 motion-pop transition-none motion-reduce:animate-none"
 			>
 				<span className="min-w-0 flex-1 truncate font-medium tabular-nums">
-					{songs.length > 0
-						? label
-						: into
-							? `Tap songs for “${into.name}”`
-							: "Tap the songs you want"}
+					{songs.length > 0 ? label : into ? `Tap songs for “${into.name}”` : "Tap songs"}
 				</span>
 				{list && (
 					<Button

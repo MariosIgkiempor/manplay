@@ -52,8 +52,10 @@ function fadeAway(element: HTMLElement, exit: Keyframe[]) {
 	const drawn = parts.map(drawnNow);
 	const opacity = getComputedStyle(element).opacity;
 	const copy = element.cloneNode(true);
+	const floats = getComputedStyle(element).position === "fixed";
+	const around = element.parentElement;
 	// Read now, while it is still laid out where it was.
-	if (copy instanceof HTMLElement && getComputedStyle(element).position !== "fixed") {
+	if (copy instanceof HTMLElement && !floats) {
 		const box = element.getBoundingClientRect();
 		Object.assign(copy.style, {
 			position: "fixed",
@@ -69,6 +71,10 @@ function fadeAway(element: HTMLElement, exit: Keyframe[]) {
 	// does that once in development), so it has not really gone.
 	queueMicrotask(() => {
 		if (element.isConnected || !(copy instanceof HTMLElement)) {
+			return;
+		}
+		// Gone with the page it was on: a copy would lie over the next one.
+		if (!(floats || around?.isConnected)) {
 			return;
 		}
 		putBack(copy);

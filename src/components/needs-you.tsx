@@ -26,7 +26,7 @@ export function NeedsYouBar({
 		return (
 			<Bar
 				title="Everything"
-				text={rest ?? "Nothing syncs on its own right now."}
+				text={rest}
 				action={
 					waiting > 0 && (
 						<Button size="sm" variant="outline" onClick={() => onScope("needsYou")}>
@@ -57,7 +57,10 @@ export function NeedsYouBar({
 							<span className="font-medium">
 								{files.toLocaleString()} {words.what[files === 1 ? 0 : 1]}
 							</span>{" "}
-							{words.matter}. <span className="text-muted-foreground">{words.advice}</span>
+							{words.matter}
+							{words.advice !== null && (
+								<span className="text-muted-foreground">. {words.advice}</span>
+							)}
 						</li>
 					);
 				})}

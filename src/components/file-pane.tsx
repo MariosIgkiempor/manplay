@@ -1,3 +1,4 @@
+import type { UseQueryResult } from "@tanstack/react-query";
 import { MenuContextTrigger, MenuItem as MenuItemPart } from "@ui-sdk/react/menu";
 import {
 	ArrowDown,
@@ -16,17 +17,16 @@ import {
 	Pencil,
 	Play,
 	Scissors,
-	Search,
 	Tags,
 	Trash2,
 	Wrench,
-	X,
 } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
 import { IssuePopover } from "#/components/issue-popover.tsx";
+import { ListBar } from "#/components/list-bar.tsx";
+import { FilesPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
 import { PathCrumbs } from "#/components/path-crumbs.tsx";
-import { KeyCap, SearchGlyph } from "#/components/search-field.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { ContextMenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
@@ -36,12 +36,13 @@ import type { IssueIndex } from "#/lib/audit.ts";
 import { findText } from "#/lib/compare-text.ts";
 import { DRAG_SCROLL } from "#/lib/drag-drop.ts";
 import { LIBRARY } from "#/lib/drag-session.ts";
+import { plural } from "#/lib/export-selection.ts";
 import { isAudioName, joinPath, parentPath, relSegments } from "#/lib/fs-path.ts";
 import { isTyping } from "#/lib/keyboard.ts";
+import { modalOpen } from "#/lib/keys.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { SCREEN_WELL } from "#/lib/page-layout.ts";
 import { FILE_MANAGER, keyLabel, TRASH } from "#/lib/platform.ts";
-import { SEARCH_FIELD } from "#/lib/search-field.ts";
 import { applyClick, EMPTY_SELECTION, type Selection } from "#/lib/selection.ts";
 import { chordLabel, type FileShortcutId } from "#/lib/shortcuts.ts";
 import { forTarget, type TagClipboard } from "#/lib/tag-clipboard.ts";
@@ -60,7 +61,7 @@ import type { FsClipboard } from "#/lib/use-fs-ops.ts";
 import { useFsOps } from "#/lib/use-fs-ops.ts";
 import { undoMakeDir, undoRename } from "#/lib/use-fs-undo.ts";
 import { useIssueNav } from "#/lib/use-issue-nav.ts";
-import { shortcutFor, useBindings, useMacLabels, useShortcutLabel } from "#/lib/use-shortcuts.ts";
+import { shortcutFor, useBindings, useMacLabels } from "#/lib/use-shortcuts.ts";
 import { LOCAL_TREE, useTree } from "#/lib/use-tree.ts";
 import { expandOrEnter, useVimNav } from "#/lib/use-vim-nav.ts";
 import { cn } from "#/lib/utils.ts";
@@ -102,8 +103,8 @@ export function size(n: number): string {
 function focusUnlessTyping(ev: MouseEvent<HTMLElement>) {
 	const target = ev.target as HTMLElement;
 	const inside = ev.currentTarget.contains(target);
-	// The location bar focuses its own filter field on a click; taking focus back would undo it.
-	if (inside && !isTyping(target) && !target.closest("[data-location-bar]")) {
+	// A press beside the search's text puts the cursor in it; taking focus back would undo it.
+	if (inside && !isTyping(target) && !target.closest("search")) {
 		ev.currentTarget.focus();
 	}
 }
@@ -354,6 +355,10 @@ export function FilePane({
 	};
 
 	const onKeyDown = (ev: KeyboardEvent) => {
+		// React hands this the keys of a question asked from here, wherever that is drawn.
+		if (modalOpen()) {
+			return;
+		}
 		const action = keyAction(ev, renaming !== null || creatingIn !== null);
 		if (action !== "g") {
 			nav.resetG();
@@ -515,22 +520,14 @@ export function FilePane({
 				>
 					<ArrowUp />
 				</Button>
-				<LocationBar
-					inputRef={filterRef}
-					value={query}
-					matches={matches ?? 0}
-					onChange={setQuery}
-					onDone={finishFilter}
-				>
-					<PathCrumbs
-						source={LOCAL_TREE}
-						first={sourcePicker(() => onNavigate(root))}
-						root={root}
-						crumbs={crumbs}
-						drag={drag}
-						onNavigate={onNavigate}
-					/>
-				</LocationBar>
+				<PathCrumbs
+					source={LOCAL_TREE}
+					first={sourcePicker(() => onNavigate(root))}
+					root={root}
+					crumbs={crumbs}
+					drag={drag}
+					onNavigate={onNavigate}
+				/>
 				<PaneActions
 					busy={busy}
 					count={selected.size}
@@ -549,7 +546,14 @@ export function FilePane({
 			</div>
 
 			<PaneWell active={active}>
-				<Banners error={error} listError={listing?.isError ? String(listing.error) : null} />
+				<PaneFilter
+					inputRef={filterRef}
+					value={query}
+					matches={matches}
+					onChange={setQuery}
+					onDone={finishFilter}
+				/>
+				{error && <ErrorLine className="border-b bg-destructive/10 px-4 py-1.5">{error}</ErrorLine>}
 				<ColumnHeader sort={sort} onSort={onSort} />
 
 				<MenuShell items={paneMenu}>
@@ -559,6 +563,7 @@ export function FilePane({
 						{...DRAG_SCROLL}
 						className="min-h-0 flex-1 overflow-y-auto py-0.5"
 					>
+						<FolderRead listing={listing} />
 						{/* A folder opened is a new list: its rows are drawn as they are, not moved in. */}
 						<div key={path} ref={moveRows}>
 							{creatingIn === path && newFolderRow(path, 0)}
@@ -613,7 +618,7 @@ export function FilePane({
 					</div>
 				</MenuShell>
 				<PaneFooter
-					count={listed.length}
+					count={listing?.data === undefined ? null : listed.length}
 					matches={matches}
 					selected={selected.size}
 					bytes={selectedBytes}
@@ -656,20 +661,21 @@ export function PaneFooter({
 	bytes,
 	onShowShortcuts,
 }: {
-	count: number;
+	/** Null while the folder is not read. */
+	count: number | null;
 	/** Rows matching the filter, `null` when not filtering. */
 	matches: number | null;
 	selected: number;
 	bytes: number;
 	onShowShortcuts?: () => void;
 }) {
-	const items = matches === null ? `${count} item${count === 1 ? "" : "s"}` : `${matches} matching`;
+	const items = matches === null ? plural(count ?? 0, "item") : `${matches} matching`;
 	const picked =
 		selected > 0 ? ` · ${selected} selected${bytes > 0 ? ` (${size(bytes)})` : ""}` : "";
 	return (
 		<div className="flex items-center gap-2 border-t px-4 py-1 text-muted-foreground text-xs tabular-nums">
 			<span className="min-w-0 flex-1 truncate">
-				{items}
+				{count !== null && items}
 				{picked}
 			</span>
 			{onShowShortcuts && (
@@ -687,105 +693,39 @@ export function PaneFooter({
 	);
 }
 
-/**
- * Where the pane is and the filter, in one borderless field: the breadcrumbs, with the filter's
- * magnifier at the far end, show until the field is clicked (anywhere but a crumb) or `/` is pressed, then step aside for the filter while it is
- * in use. Enter goes back to the list, Escape clears it and brings the breadcrumbs back.
- */
-export function LocationBar({
+/** The pane's own search, over its column names: narrows what is listed to the names that match. */
+export function PaneFilter({
 	inputRef,
 	value,
 	matches,
 	onChange,
 	onDone,
-	children,
 }: {
 	inputRef: React.RefObject<HTMLInputElement | null>;
 	value: string;
-	matches: number;
+	/** Rows matching, null while nothing is typed. */
+	matches: number | null;
 	onChange: (v: string) => void;
+	/** Back to the list, with what was typed kept or not. */
 	onDone: (keep: boolean) => void;
-	/** The breadcrumbs. */
-	children: React.ReactNode;
 }) {
-	const [focused, setFocused] = useState(false);
-	const filterKey = useShortcutLabel("fileFilter");
-	const on = value.trim() !== "";
-	const searching = focused || on;
 	return (
-		// biome-ignore lint/a11y/noStaticElementInteractions: a click beside the crumbs starts filtering, like the input it holds
-		<div
-			data-location-bar
-			className={cn(SEARCH_FIELD, "h-8 flex-1")}
-			onMouseDown={(ev) => {
-				// Crumbs navigate; everywhere else in the bar starts filtering.
-				// Clicks in a crumb's picker reach here through React's portal; they are not the bar's.
-				const target = ev.target as HTMLElement;
-				if (ev.currentTarget.contains(target) && !target.closest("button, input")) {
-					ev.preventDefault();
-					inputRef.current?.focus();
-				}
-			}}
-		>
-			{searching && <SearchGlyph active={on} />}
-			{!searching && <div className="flex min-w-0 flex-1 items-center">{children}</div>}
-			<input
-				ref={inputRef}
-				data-page-search
+		// The rows of a pane start closer to its side than a page's.
+		<ListBar className="sm:px-4">
+			<ListBar.Search
+				inputRef={inputRef}
 				value={value}
-				enterKeyHint="search"
+				onChange={onChange}
 				placeholder="Filter by name"
-				aria-label="Filter by name"
-				spellCheck={false}
-				className={cn(
-					"h-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60",
-					searching ? "flex-1" : "w-0",
-				)}
-				onFocus={() => setFocused(true)}
-				onBlur={() => setFocused(false)}
-				onChange={(ev) => onChange(ev.target.value)}
-				onKeyDown={(ev) => {
-					ev.stopPropagation();
-					if (ev.key === "Enter" || ev.key === "Escape" || ev.key === "ArrowDown") {
-						ev.preventDefault();
-						onDone(ev.key !== "Escape");
-						if (ev.key === "Escape") {
-							ev.currentTarget.blur();
-						}
-					}
+				count={matches === 0 ? "No matches" : `${matches} found`}
+				shortcut="fileFilter"
+				onGoToResults={() => {
+					onDone(true);
+					return true;
 				}}
+				onEscape={() => onDone(false)}
 			/>
-			{on && (
-				<>
-					<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-						{matches === 0 ? "No matches" : `${matches} found`}
-					</span>
-					<button
-						type="button"
-						aria-label="Clear filter"
-						onClick={() => onDone(false)}
-						className="-mr-0.5 grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-					>
-						<X className="size-3.5" />
-					</button>
-				</>
-			)}
-			{!searching && (
-				<button
-					type="button"
-					aria-label={filterKey ? `Filter by name (${filterKey})` : "Filter by name"}
-					className="-mr-1 flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-					onClick={() => inputRef.current?.focus()}
-				>
-					<Search className="size-4" />
-					{filterKey && (
-						<span className="hidden @sm/pane:flex">
-							<KeyCap>{filterKey}</KeyCap>
-						</span>
-					)}
-				</button>
-			)}
-		</div>
+		</ListBar>
 	);
 }
 
@@ -872,19 +812,21 @@ function PaneEmpty({
 					</Button>
 				}
 			>
-				The filter looks at this folder and any folders you have open.
+				Only open folders are searched.
 			</EmptyState>
 		);
 	}
 	return null;
 }
 
-export function Banners({ error, listError }: { error: string | null; listError: string | null }) {
+/** In place of a folder's rows while it is read, and when it could not be. */
+export function FolderRead({ listing }: { listing: UseQueryResult<unknown> | undefined }) {
 	return (
-		<>
-			{error && <ErrorLine className="border-b bg-destructive/10 px-4 py-1.5">{error}</ErrorLine>}
-			{listError && <ErrorLine className="px-4 py-2">{listError}</ErrorLine>}
-		</>
+		listing && (
+			<Loaded queries={[listing]} what="this folder" placeholder={<FilesPlaceholder />}>
+				{() => null}
+			</Loaded>
+		)
 	);
 }
 

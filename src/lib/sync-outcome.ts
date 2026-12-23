@@ -31,7 +31,7 @@ export const PLACE_LOOK: Record<Place, { text: string; soft: string; band: strin
 	},
 	there: {
 		text: "text-primary",
-		soft: "bg-primary/15 text-primary",
+		soft: "bg-primary/15 text-primary-ink",
 		band: "bg-[color-mix(in_oklab,var(--primary)_12%,var(--well))]",
 	},
 };
@@ -112,6 +112,8 @@ export interface Decisions {
 }
 
 export interface Outcome {
+	/** Every change that runs or could, in an order that ticking does not change. */
+	planned: OutcomeLine[];
 	/** Changes that run. */
 	lines: OutcomeLine[];
 	/** Changes the user unticked, with where they would have landed. */
@@ -171,7 +173,13 @@ function sidecarLines(d: DestinationFiles): OutcomeLine[] {
 }
 
 /** Files a line or set aside: what runs, what is skipped, what needs the user. */
-const emptyOutcome = (): Outcome => ({ lines: [], skipped: [], questions: [], leftAlone: [] });
+const emptyOutcome = (): Outcome => ({
+	planned: [],
+	lines: [],
+	skipped: [],
+	questions: [],
+	leftAlone: [],
+});
 
 /**
  * Whether a line runs: its change is ticked (every one of its `._` files), or it is a file only
@@ -185,8 +193,10 @@ export function lineRuns(line: OutcomeLine, picked: (a: SyncAction) => boolean):
 	return item.side === "there" || picked(item.action);
 }
 
-const file = (out: Outcome, line: OutcomeLine, picked: (a: SyncAction) => boolean) =>
+function file(out: Outcome, line: OutcomeLine, picked: (a: SyncAction) => boolean) {
+	out.planned.push(line);
 	(lineRuns(line, picked) ? out.lines : out.skipped).push(line);
+}
 
 function sortSends(out: Outcome, d: DestinationFiles, decide: Decisions) {
 	for (const a of d.send) {
@@ -226,13 +236,14 @@ function sortThere(out: Outcome, d: DestinationFiles, decide: Decisions) {
 			out.leftAlone.push({ key, targetId: d.targetId, file: f });
 			continue;
 		}
-		out.lines.push({
+		const line: OutcomeLine = {
 			key,
 			targetId: d.targetId,
 			lands: choice === "pull" ? "here" : "there",
 			kind: choice === "pull" ? "added" : "deleted",
 			source: { type: "item", item: { side: "there", file: f } },
-		});
+		};
+		file(out, line, decide.picked);
 	}
 }
 
@@ -252,6 +263,7 @@ function destinationOutcome(d: DestinationFiles, decide: Decisions): Outcome {
 export function outcomeOf(destinations: readonly DestinationFiles[], decide: Decisions): Outcome {
 	const all = destinations.map((d) => destinationOutcome(d, decide));
 	return {
+		planned: all.flatMap((o) => o.planned),
 		lines: all.flatMap((o) => o.lines),
 		skipped: all.flatMap((o) => o.skipped),
 		questions: all.flatMap((o) => o.questions),

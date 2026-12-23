@@ -19,7 +19,7 @@ export function PlaySongs({ tracks }: { tracks: readonly Track[] }) {
 			type="button"
 			aria-label={pauses ? "Pause" : "Play"}
 			onClick={() => (on ? player.toggle() : player.play(tracks, 0))}
-			className="press-squash grid size-11 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-5"
+			className="press-squash grid size-11 shrink-0 place-items-center rounded-full bg-foreground/[0.06] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-5"
 		>
 			{pauses ? (
 				<Pause aria-hidden="true" fill="currentColor" strokeWidth={0} />

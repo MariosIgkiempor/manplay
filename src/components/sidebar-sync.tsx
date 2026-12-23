@@ -96,10 +96,10 @@ export function ChildRow({
 				{...pageRow(label)}
 				{...(tour === undefined ? {} : tourTarget(tour))}
 				onClick={onOpen}
-				className={cn(rowBase, "text-left outline-none", dim && "opacity-60")}
+				className={cn(rowBase, "text-left outline-none")}
 				style={{ paddingLeft: `${CHILD_PAD}px` }}
 			>
-				<span className="-my-0.5 shrink-0">
+				<span className={cn("-my-0.5 shrink-0", dim && "opacity-60")}>
 					<BrandIcon brand={brand} className="size-5 rounded-[5px] ring-0" />
 				</span>
 				<span className="min-w-0 truncate">{label}</span>
@@ -210,7 +210,7 @@ function RemoteMarkIcon({ state }: { state: RemoteState }) {
 export function RemoteRow() {
 	const active = Boolean(useRowMatch()({ to: "/remote", fuzzy: true }));
 	const library = useRemoteLibrary();
-	const label = library === null ? "Share a library…" : "Remote Library";
+	const label = library === null ? "Start a library…" : "Remote Library";
 	const row = (hoverAction?: ReactNode, trailing?: ReactNode) => (
 		<div className={cn("group/row relative", rowClass(active))}>
 			<Link to="/remote" className={cn(rowBase, "outline-none")} {...pageRow(label)}>
@@ -364,7 +364,9 @@ function BackupItems({ rows, openId }: { rows: GroupRows; openId: number | null 
 export function BackupsGroup() {
 	const navigate = useNavigate();
 	const [closed, setClosed] = useStoredFlag("manplay.sidebar.backupsClosed");
-	const onPage = useRowMatch()({ to: "/backups/$targetId" });
+	const matchRoute = useRowMatch();
+	const onPage = matchRoute({ to: "/backups/$targetId" });
+	const adding = Boolean(matchRoute({ to: "/backups/add" }));
 	// The URL holds the id as text; compare it as a number.
 	const openId = onPage === false ? null : Number(onPage.targetId);
 	const rows = groupRows(!closed, openId !== null);
@@ -375,6 +377,7 @@ export function BackupsGroup() {
 		<div {...LIST_GROUP} className="space-y-0.5">
 			<GroupHeading
 				to="/backups"
+				{...(adding && { active: true })}
 				label="Backups"
 				icon={<Archive />}
 				open={!closed}

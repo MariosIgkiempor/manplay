@@ -92,7 +92,7 @@ export function UsbFormatChips({
 						onChange={(usbFolderFileNames) => onChoose({ ...selection, usbFolderFileNames })}
 					/>
 					<p className="text-pretty text-muted-foreground text-xs">
-						A song in several playlists is copied into each one's folder.
+						Songs in several playlists are copied once per playlist.
 					</p>
 				</div>
 			),

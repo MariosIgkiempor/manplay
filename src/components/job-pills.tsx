@@ -59,12 +59,11 @@ export function JobPills() {
 	const toggle = () => (showing ? detail.close() : detail.open({ kind: "jobs" }));
 	const analysing = entry.key === "analysis";
 	return (
-		<div className="flex items-center gap-1.5">
+		<div className="flex shrink-0 items-center gap-1.5">
 			<StatusNotice
 				tone="primary"
 				{...(analysing ? tourTarget("analysis-pill") : {})}
-				data-hint="Show what's running"
-				aria-label={`${entry.label}${more > 0 ? ` and ${more} more` : ""}: show what's running`}
+				aria-label={`${entry.label}${more > 0 ? ` and ${more} more` : ""}: show jobs`}
 				aria-pressed={showing}
 				onClick={toggle}
 				className="outline-none transition-colors hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring/60"
@@ -83,7 +82,7 @@ export function JobPills() {
 					</span>
 				)}
 				{more > 0 && (
-					<span className="ml-0.5 rounded-full bg-primary/15 px-1.5 text-primary tabular-nums">
+					<span className="ml-0.5 rounded-full bg-primary/15 px-1.5 text-primary-ink tabular-nums">
 						+{more}
 					</span>
 				)}
@@ -92,7 +91,7 @@ export function JobPills() {
 				<button
 					type="button"
 					aria-label="Stop analysis"
-					data-hint="Stop analysis (results so far are kept)"
+					data-hint="Stop analysis. Results so far stay."
 					className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
 					disabled={analysisStopping}
 					onClick={stopAnalysis}

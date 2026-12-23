@@ -18,6 +18,7 @@ import { PanelBarContext, type PanelBarSlots } from "#/context/panel-bar.tsx";
 import { detailViewKey } from "#/lib/detail-views.ts";
 import { useKeyScope } from "#/lib/keys.ts";
 import { isTagging } from "#/lib/tagging-session.ts";
+import { useSwapMotion } from "#/lib/use-swap-motion.ts";
 import { tagKeyFor, useToggleTag } from "#/lib/use-tag-keys.ts";
 
 /**
@@ -83,6 +84,8 @@ function Content({ view }: { view: DetailView }) {
  */
 export function DetailBody({ view, slots }: { view: DetailView; slots: PanelBarSlots }): ReactNode {
 	const { UnsavedScope } = useDetail();
+	const shown = detailViewKey(view);
+	const eases = useSwapMotion(shown);
 	return (
 		<PanelBarContext.Provider value={slots}>
 			<FrameFooterContext.Provider value={slots.footer}>
@@ -90,8 +93,10 @@ export function DetailBody({ view, slots }: { view: DetailView; slots: PanelBarS
 					<PaneContext.Provider value="panel">
 						<UnsavedScope>
 							{/* Each new thing eases in; switching a song's tab does not. */}
-							<div key={detailViewKey(view)} className="fold-in">
-								<Content view={view} />
+							<div key={shown} className={eases && "fold-clip"}>
+								<div className={eases}>
+									<Content view={view} />
+								</div>
 							</div>
 						</UnsavedScope>
 					</PaneContext.Provider>

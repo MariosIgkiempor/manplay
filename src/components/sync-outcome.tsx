@@ -1,20 +1,20 @@
-import { Eraser, Laptop, Music, Server, Tag, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
-import { Change } from "#/components/change.tsx";
-import { Song } from "#/components/song.tsx";
-import { ItemRow, Settle } from "#/components/sync-review-item.tsx";
-import { FieldDiffs, TagDiff } from "#/components/tag-diff.tsx";
-import { Button } from "#/components/ui/button.tsx";
+import { TickAll, TickBox } from "#/components/file-ops.tsx";
+import { ReviewRow } from "#/components/sync-review-item.tsx";
+import { Timeline } from "#/components/timeline.tsx";
 import { Fold, useFold } from "#/components/ui/fold.tsx";
+import { RouteName } from "#/components/when.tsx";
 import { ReviewContext, type ReviewControls, useReview } from "#/context/review-context.ts";
 import type { SyncAction } from "#/lib/api.ts";
-import { countOf, formatBytes } from "#/lib/format.ts";
+import { countOf } from "#/lib/format.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
+import type { ChangeRow, Place as RoutePlace } from "#/lib/moments.ts";
 import { reducedMotion } from "#/lib/motion.ts";
-import { OPS } from "#/lib/ops.ts";
-import { TRASH } from "#/lib/platform.ts";
+import { OPS, sumOps } from "#/lib/ops.ts";
 import { useTracks } from "#/lib/queries.ts";
 import type { SongLike } from "#/lib/song-facts.ts";
+import type { ThereFile } from "#/lib/sync-choices.ts";
 import {
 	filesIn,
 	lineRuns,
@@ -27,16 +27,19 @@ import {
 	type Place,
 	phrasesFor,
 	type Question,
+	SECTION_OF,
 	SECTIONS,
 } from "#/lib/sync-outcome.ts";
 import {
 	albumFromPath,
 	nameOf,
+	opOf,
+	type ReviewDecisions,
 	type ReviewItem,
 	relOf,
+	tickable,
 	trackIdOf,
 } from "#/lib/sync-review-model.ts";
-import { mergeDiffs } from "#/lib/tag-change.ts";
 import { cn } from "#/lib/utils.ts";
 
 /** One destination as the outcome review shows it. */
@@ -51,24 +54,28 @@ export interface OutcomeDestination {
 	foot?: ReactNode;
 }
 
-const SECTION: Record<OutcomeSection, { title: string; icon: ReactNode }> = {
-	songs: { title: "Songs", icon: <Music /> },
-	tags: { title: "Tags in files", icon: <Tag /> },
-	tidy: { title: "macOS ._ files", icon: <Eraser /> },
+const SECTION_NAME: Record<OutcomeSection, string> = {
+	songs: "Songs",
+	tags: "Tags in files",
+	tidy: "macOS ._ files",
 };
 
 /** A part of the breakdown: full width, split from the next by a hairline. */
 const FLAT = "border-hairline border-b last:border-b-0";
 /** The heading of a part, kept in view at the top of the well while its lines scroll under it. */
 const BAND =
-	"sticky top-0 z-10 flex items-center gap-2.5 px-[var(--diff-inset)] py-2.5 [&>svg]:size-4";
+	"sticky top-(--list-bar-room) z-10 flex min-h-10 items-center gap-2.5 px-[var(--diff-inset)] py-2 text-sm [&>svg]:size-4";
 
 /** Where on the page a place, or one section of it, starts. */
 const anchorOf = (place: Place, targetId: number | null, section?: OutcomeSection) =>
 	["sync-outcome", place, targetId ?? "all", section].filter((p) => p !== undefined).join("-");
 const QUESTIONS_ANCHOR = "sync-outcome-questions";
 const LEFT_ANCHOR = "sync-outcome-left";
-const SKIPPED_ANCHOR = "sync-outcome-skipped";
+/** Where the first unticked change is listed. */
+const skippedAnchor = (line: OutcomeLine) => {
+	const place = line.lands === "there" ? "there" : "here";
+	return anchorOf(place, place === "here" ? null : line.targetId, SECTION_OF[line.kind]);
+};
 
 /** Scrolls the breakdown to an anchor and moves focus there, so keys carry on from it. */
 function jumpTo(anchor: string) {
@@ -157,7 +164,7 @@ export function OutcomeSummary({
 	const from = names.length === 1 ? names[0] : "your Remote Library";
 	const questions = outcome.questions.length;
 	const left = outcome.leftAlone.length;
-	const skipped = outcome.skipped.length;
+	const [firstSkipped] = outcome.skipped;
 	return (
 		<div className="space-y-4 text-sm">
 			<PlaceSummary
@@ -181,10 +188,9 @@ export function OutcomeSummary({
 					<Token look={OPS.wait.soft} anchor={QUESTIONS_ANCHOR}>
 						{countOf(questions, "song")} edited on both sides
 					</Token>
-					<p className="mt-1.5 text-muted-foreground">Choose which copy stays.</p>
 				</div>
 			)}
-			{(left > 0 || skipped > 0) && (
+			{(left > 0 || firstSkipped !== undefined) && (
 				<div className="space-y-1.5 text-muted-foreground">
 					{left > 0 && (
 						<p>
@@ -194,10 +200,10 @@ export function OutcomeSummary({
 							only on {from} {left === 1 ? "stays" : "stay"} there.
 						</p>
 					)}
-					{skipped > 0 && (
+					{firstSkipped !== undefined && (
 						<p>
-							<Token look={OPS.skip.soft} anchor={SKIPPED_ANCHOR}>
-								{countOf(skipped, "change")}
+							<Token look={OPS.skip.soft} anchor={skippedAnchor(firstSkipped)}>
+								{countOf(outcome.skipped.length, "change")}
 							</Token>{" "}
 							skipped this time.
 						</p>
@@ -227,45 +233,18 @@ function useOutcome(): OutcomeView {
 	return view;
 }
 
-const DestinationContext = createContext<OutcomeDestination | null>(null);
-
-function useDestination(): OutcomeDestination {
-	const d = useContext(DestinationContext);
-	if (d === null) {
-		throw new Error("An outcome row goes inside <OfDestination>");
-	}
-	return d;
-}
-
-/** The destination a row is about, with its controls, for the row inside; nothing if it is gone. */
+/** Gives a row the controls of the destination it is about; nothing if that one is gone. */
 function OfDestination({ targetId, children }: { targetId: number; children: ReactNode }) {
-	const d = useOutcome().destinationOf(targetId);
-	if (d === undefined) {
-		return null;
-	}
-	return (
-		<DestinationContext value={d}>
-			<ReviewContext value={d.controls}>{children}</ReviewContext>
-		</DestinationContext>
+	const destination = useOutcome().destinationOf(targetId);
+	return destination === undefined ? null : (
+		<ReviewContext value={destination.controls}>{children}</ReviewContext>
 	);
 }
 
-/** The place a block lists, and the destination it is when it is one destination's. */
-const PlaceContext = createContext<{ place: Place; targetId: number | null } | null>(null);
-
-function usePlace() {
-	const place = useContext(PlaceContext);
-	if (place === null) {
-		throw new Error("A section goes inside <PlaceBlock>");
-	}
-	return place;
-}
-
-/** Whether a row says which destination it comes from: not under one destination's own block. */
-function useShowsFrom(): boolean {
-	const { multi } = useOutcome();
-	const place = useContext(PlaceContext);
-	return multi && (place?.targetId ?? null) === null;
+/** Which destination a row comes from, in a list that holds several. */
+function From({ shown }: { shown: boolean }) {
+	const { destination } = useReview();
+	return shown ? <span>from {destination}</span> : null;
 }
 
 /** A file's song from the library, or one named by its file and folder when the library lacks it. */
@@ -288,327 +267,240 @@ function useSongOf(): (item: ReviewItem) => SongLike {
 	}, [tracks]);
 }
 
-/** What a change to a file does, in words, when no pills or path say it better. */
-function actionText(a: SyncAction, lands: OutcomeLine["lands"]): string | null {
-	switch (a.kind) {
-		case "conflict":
-			return lands === "there"
-				? "Your copy replaces theirs, which is backed up first."
-				: `Their copy replaces yours, which goes to the ${TRASH}.`;
-		case "replace":
-			return a.note
-				? `Your newer file replaces theirs · ${a.note}`
-				: "Your newer file replaces theirs.";
-		case "update":
-			return `Their newer file replaces yours, which goes to the ${TRASH}.`;
-		default:
-			return a.note;
-	}
-}
-
-const DETAIL = "block text-muted-foreground text-xs";
-
-/** What a change does, under its name, told from the place it lands in. */
-function LineDetail({ line }: { line: OutcomeLine }) {
-	const { choiceOf } = useReview();
-	const destination = useDestination().name;
-	if (line.source.type === "sidecars") {
-		return <span className={DETAIL}>Left behind by macOS. Backed up first.</span>;
-	}
-	const item = line.source.item;
-	if (item.side === "there") {
-		const copied = line.kind === "added" ? `Copied from ${destination}` : "Backed up first";
-		return <span className={DETAIL}>{[copied, item.file.note].filter(Boolean).join(" · ")}</span>;
-	}
-	const a = item.action;
-	if (a.kind === "move" && a.from) {
-		return (
-			<span className={DETAIL}>
-				<Change.Path was={a.from} now={a.rel} />
-			</span>
-		);
-	}
-	if (a.kind === "merge") {
-		return <FieldDiffs diffs={mergeDiffs(a.merge ?? [], choiceOf(a))} />;
-	}
-	if (a.kind !== "conflict" && a.tags && a.tags.length > 0) {
-		return <TagDiff changes={a.tags} />;
-	}
-	const text = actionText(a, line.lands);
-	return text ? <span className={DETAIL}>{text}</span> : null;
-}
-
-/** The button that takes a change out (or back in), in words that fit what it is. */
-function LineAction({ line, skipped }: { line: OutcomeLine; skipped: boolean }) {
-	const controls = useReview();
-	const button = (label: string, onClick: () => void) => (
-		<Button variant="ghost" size="xs" className="shrink-0 text-muted-foreground" onClick={onClick}>
-			{label}
-		</Button>
-	);
-	if (line.source.type === "sidecars") {
-		const { actions } = line.source;
-		return button(skipped ? "Include" : "Skip", () => controls.toggleAll(actions, skipped));
-	}
-	const item = line.source.item;
-	if (item.side === "there") {
-		return button(line.kind === "added" ? "Don't copy" : "Don't delete", () =>
-			controls.chooseThere([item.file], "leave"),
-		);
-	}
-	const a = item.action;
-	if (item.side === "bring" && a.kind === "conflict") {
-		return button("Change", () => controls.forget(item.action));
-	}
+/** Every macOS `._` file of one place: ticked and unticked together. */
+function SidecarsRow({ line, actions }: { line: OutcomeLine; actions: readonly SyncAction[] }) {
+	const { picked, toggleAll } = useReview();
+	const name = countOf(actions.length, "macOS ._ file");
+	const on = lineRuns(line, picked);
+	const row: ChangeRow = {
+		key: line.key,
+		op: "remove",
+		subject: { kind: "item", itemKind: "files", name },
+		details: [{ kind: "note", field: "File", text: "Backed up first" }],
+	};
 	return (
-		<>
-			{item.side === "bring" &&
-			a.kind === "merge" &&
-			Object.keys(controls.choiceOf(item.action)?.fields ?? {}).length > 0
-				? button("Change", () => controls.forget(item.action))
-				: null}
-			{button(skipped ? "Include" : "Skip", () => controls.toggle(a))}
-		</>
+		<Timeline.Row
+			row={row}
+			tick={<TickBox label={name} on={on} onChange={() => toggleAll(actions, !on)} />}
+			off={!on}
+		/>
 	);
 }
 
-/** How much a change copies: nothing for a move, a delete or `._` files. */
-function bytesMoved(line: OutcomeLine): number {
-	if (line.source.type === "sidecars" || line.kind === "deleted" || line.kind === "moved") {
-		return 0;
-	}
-	const item = line.source.item;
-	return item.side === "there" ? item.file.size : item.action.size;
-}
-
-/** Which destination a row comes from, when the list it is in holds several. */
-function From() {
-	const { name } = useDestination();
-	return useShowsFrom() ? (
-		<span className="mt-1 shrink-0 text-muted-foreground text-xs">from {name}</span>
-	) : null;
-}
-
-/**
- * One change: the song (or a place's `._` files), what happens to it there, and the button that
- * takes it out. A change unticked is drawn struck, with the button that puts it back.
- */
-function OutcomeRow({ line }: { line: OutcomeLine }) {
-	const { picked } = useReview();
+/** A file of the review as the song it is, with the destination it is from where rows mix several. */
+function SongRow({ item, from }: { item: ReviewItem; from: boolean }) {
 	const { songOf } = useOutcome();
-	const skipped = !lineRuns(line, picked);
-	const size = bytesMoved(line);
-	const song: SongLike =
-		line.source.type === "sidecars"
-			? { title: countOf(filesIn(line), "macOS ._ file") }
-			: songOf(line.source.item);
 	return (
-		<Song song={song}>
-			<div className={cn("flex min-w-0 items-start gap-2.5 py-1.5", skipped && "opacity-50")}>
-				{line.source.type === "sidecars" ? (
-					<span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded bg-muted text-muted-foreground [&_svg]:size-3.5">
-						<Eraser />
-					</span>
-				) : (
-					<Song.Cover size="sm" className="mt-0.5" />
-				)}
-				<div className="min-w-0 flex-1 text-sm">
-					<Song.Inline
-						className={cn(
-							"font-medium",
-							line.kind === "deleted" && "text-destructive",
-							skipped && "line-through",
-						)}
-					/>
-					{!skipped && <LineDetail line={line} />}
-				</div>
-				<From />
-				{size > 0 && (
-					<span className="mt-1 shrink-0 text-muted-foreground text-xs tabular-nums">
-						{formatBytes(size)}
-					</span>
-				)}
-				<LineAction line={line} skipped={skipped} />
-			</div>
-		</Song>
+		<ReviewRow
+			item={item}
+			subject={{ kind: "song", song: songOf(item) }}
+			aside={<From shown={from} />}
+		/>
 	);
 }
 
 /** How many changes of a long section show before "Show all". */
 const FIRST_SHOWN = 40;
 
-/** One kind of change landing in the block's place: its title, its count and its lines. */
-function SectionBlock({
+/** One kind of change landing in a place, with an anchor for the summary to jump to. */
+function SectionLines({
+	place,
+	targetId,
 	section,
 	lines,
 }: {
+	place: Place;
+	targetId: number | null;
 	section: OutcomeSection;
 	lines: readonly OutcomeLine[];
 }) {
-	const { place, targetId } = usePlace();
+	const { multi } = useOutcome();
 	const fold = useFold(lines, { first: FIRST_SHOWN });
 	return (
 		<section
 			id={anchorOf(place, targetId, section)}
 			tabIndex={-1}
-			aria-label={SECTION[section].title}
-			className="scroll-mt-14 border-hairline border-t px-[var(--diff-inset)] py-2 outline-none first:border-t-0"
+			aria-label={SECTION_NAME[section]}
+			className="scroll-mt-12 outline-none"
 		>
-			<h4 className="flex items-center gap-2 py-1 font-semibold text-sm [&_svg]:size-3.5 [&_svg]:text-muted-foreground">
-				{SECTION[section].icon}
-				{SECTION[section].title}
-				<span
-					className={cn("ml-auto rounded-full px-2 text-xs tabular-nums", PLACE_LOOK[place].soft)}
-				>
-					{lines.reduce((n, l) => n + filesIn(l), 0).toLocaleString()}
-				</span>
-			</h4>
-			<div {...LIST_GROUP} className="divide-y divide-hairline">
+			<Timeline.List className="pt-0">
 				{fold.items.map((line) => (
 					<OfDestination key={line.key} targetId={line.targetId}>
-						<OutcomeRow line={line} />
+						{line.source.type === "sidecars" ? (
+							<SidecarsRow line={line} actions={line.source.actions} />
+						) : (
+							<SongRow item={line.source.item} from={multi && targetId === null} />
+						)}
 					</OfDestination>
 				))}
-			</div>
+			</Timeline.List>
 			<Fold.More fold={fold} word="all" />
 		</section>
 	);
 }
 
-/** The changes landing in the block's place, section by section. */
-function PlaceLines({ lines }: { lines: readonly OutcomeLine[] }) {
-	const { place } = usePlace();
-	return (
-		<div {...LIST_GROUP}>
-			{SECTIONS.map((section) => {
-				const mine = lines.filter((l) => linesFor([l], place, { section }).length > 0);
-				return mine.length > 0 ? (
-					<SectionBlock key={section} section={section} lines={mine} />
-				) : null;
-			})}
-			{lines.length === 0 && (
-				<p className="px-[var(--diff-inset)] py-3 text-muted-foreground text-sm">Stays as it is.</p>
-			)}
-		</div>
-	);
-}
+/** A line's op, for the count beside its place's heading. */
+const lineOp = (line: OutcomeLine, decide: ReviewDecisions) =>
+	line.source.type === "sidecars" ? "remove" : opOf(line.source.item, decide);
+
+/** The changes behind a line that a box over the whole list ticks. */
+const lineActions = (line: OutcomeLine, decide: ReviewDecisions): readonly SyncAction[] =>
+	line.source.type === "sidecars"
+		? line.source.actions
+		: tickable([line.source.item], decide.choiceOf);
+
+/** The file a line is about when only the destination has it and the sync is to act on it. */
+const actedOnThere = (line: OutcomeLine, decide: ReviewDecisions): readonly ThereFile[] =>
+	line.source.type !== "sidecars" &&
+	line.source.item.side === "there" &&
+	decide.there(line.source.item.file) !== "leave"
+		? [line.source.item.file]
+		: [];
 
 /**
- * Everything that lands in one place, under a band in that place's colour: the library, or with
- * `targetId` one destination. `children` are its lines (`PlaceLines`) and anything around them.
+ * Everything that lands in one place, under a band in that place's colour that says where it comes
+ * from, how much of it runs, and ticks it all: the library, or with `targetId` one destination.
  */
 function PlaceBlock({
 	place,
 	targetId,
-	title,
 	from,
-	children,
+	to,
+	lines,
+	notice,
+	foot,
 }: {
 	place: Place;
 	targetId: number | null;
-	title: string;
-	from: string;
-	children: ReactNode;
+	from: RoutePlace;
+	to: RoutePlace;
+	/** Its lines, ticked or not. */
+	lines: readonly OutcomeLine[];
+	notice?: ReactNode;
+	foot?: ReactNode;
 }) {
-	const look = PLACE_LOOK[place];
+	const { destinationOf } = useOutcome();
+	const known = lines.flatMap((line) => {
+		const controls = destinationOf(line.targetId)?.controls;
+		return controls === undefined ? [] : [{ line, controls }];
+	});
+	const running = known.filter(({ line, controls }) => lineRuns(line, controls.picked));
+	const ticks = known.flatMap(({ line, controls }) =>
+		lineActions(line, controls).map((action) => ({ action, controls })),
+	);
+	const there = known.flatMap(({ line, controls }) =>
+		actedOnThere(line, controls).map((file) => ({ file, controls })),
+	);
+	const tickAll = (on: boolean) => {
+		for (const { action, controls } of ticks) {
+			controls.toggleAll([action], on);
+		}
+		// Unticked, nothing here may run. Ticking again never chooses to delete or copy these.
+		if (!on) {
+			for (const { file, controls } of there) {
+				controls.chooseThere([file], "leave");
+			}
+		}
+	};
 	return (
-		<PlaceContext value={{ place, targetId }}>
-			<section id={anchorOf(place, targetId)} className={FLAT}>
-				<header className={cn(BAND, look.band)}>
-					{place === "here" ? <Laptop className={look.text} /> : <Server className={look.text} />}
-					<h3 className="min-w-0 flex-1 truncate font-semibold">{title}</h3>
-					<span className="text-muted-foreground text-xs">{from}</span>
-				</header>
-				{children}
-			</section>
-		</PlaceContext>
+		<section id={anchorOf(place, targetId)} className={FLAT}>
+			<header className={cn(BAND, PLACE_LOOK[place].band)}>
+				<h3 className="min-w-0">
+					<RouteName route={{ kind: "between", from, to, direction: "out" }} />
+				</h3>
+				<Timeline.Counts
+					counts={sumOps(
+						running.map(({ line, controls }) => ({
+							op: lineOp(line, controls),
+							n: filesIn(line),
+						})),
+					)}
+				/>
+				<span className="ml-auto flex">
+					<TickAll
+						label={place === "here" ? "Select all to this device" : "Select all from this device"}
+						on={
+							ticks.filter(({ action, controls }) => controls.picked(action)).length + there.length
+						}
+						of={ticks.length + there.length}
+						onAll={tickAll}
+					/>
+				</span>
+			</header>
+			{notice}
+			<div {...LIST_GROUP} className="px-[var(--diff-inset)] py-1.5">
+				{SECTIONS.map((section) => {
+					const mine = linesFor(lines, place, { section });
+					return mine.length > 0 ? (
+						<SectionLines
+							key={section}
+							place={place}
+							targetId={targetId}
+							section={section}
+							lines={mine}
+						/>
+					) : null;
+				})}
+				{lines.length === 0 && (
+					<p className="py-1.5 text-muted-foreground text-sm">Stays as it is.</p>
+				)}
+			</div>
+			{foot}
+		</section>
 	);
 }
 
-/** A block of files set apart from the places: files left alone, skipped changes. */
+/** A block of rows set apart from the places: songs to settle, files left alone. */
 function Aside({
 	anchor,
-	title,
+	className,
+	head,
 	children,
 }: {
 	anchor: string;
-	title: ReactNode;
+	className?: string;
+	head: ReactNode;
 	children: ReactNode;
 }) {
 	return (
-		<section
-			id={anchor}
-			tabIndex={-1}
-			className={cn(FLAT, "bg-muted/40 px-[var(--diff-inset)] py-2 outline-none")}
-		>
-			<h3 className="flex items-center gap-2 py-1 font-semibold text-muted-foreground text-sm [&_svg]:size-4">
-				{title}
-			</h3>
-			<div {...LIST_GROUP} className="divide-y divide-hairline [&>*]:py-2">
-				{children}
-			</div>
+		<section id={anchor} tabIndex={-1} className={cn(FLAT, "outline-none", className)}>
+			{head}
+			<Timeline.List className="px-[var(--diff-inset)] py-1.5">{children}</Timeline.List>
 		</section>
 	);
 }
 
-/** A song both sides edited: what each side did, and the choice that settles it. */
-function QuestionRow({ question }: { question: Question }) {
-	const a = question.action;
-	const { name } = useDestination();
-	return (
-		<Song song={useOutcome().songOf({ side: "bring", action: a })}>
-			<div className="flex min-w-0 items-start gap-2.5 px-[var(--diff-inset)] py-3">
-				<Song.Cover size="sm" className="mt-0.5" />
-				<div className="min-w-0 flex-1 space-y-2.5 text-sm">
-					<div>
-						<div className="flex min-w-0 items-baseline gap-1.5">
-							<Song.Inline className="flex-1 font-medium" />
-							<From />
-							<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-								{formatBytes(a.size)}
-							</span>
-						</div>
-						<p className="text-muted-foreground text-xs">
-							{a.kind === "merge"
-								? "Both sides changed these tags. Pick a value for each."
-								: `${a.note ?? "Both copies of the file changed since the last sync"}.`}
-						</p>
-					</div>
-					<Settle action={a} theirs={name} />
-				</div>
-			</div>
-		</Song>
-	);
-}
-
 /**
- * Songs both sides edited, set apart above the places like one of them: nothing happens to them
- * until each is settled, which moves it into the place it lands in.
+ * Songs both sides edited, set apart above the places: nothing happens to them until each is
+ * settled, which moves it into the place it lands in.
  */
 function QuestionsBlock({ questions }: { questions: readonly Question[] }) {
+	const { multi } = useOutcome();
 	return (
-		<section id={QUESTIONS_ANCHOR} tabIndex={-1} className={cn(FLAT, "outline-none")}>
-			<header className={cn(BAND, OPS.wait.band)}>
-				<TriangleAlert className={OPS.wait.text} />
-				<h3 className="min-w-0 flex-1 truncate font-semibold">Edited on both sides</h3>
-				<span className="text-muted-foreground text-xs">
-					{countOf(questions.length, "song")} to settle
-				</span>
-			</header>
-			<div {...LIST_GROUP} className="divide-y divide-hairline">
-				{questions.map((q) => (
-					<OfDestination key={q.key} targetId={q.targetId}>
-						<QuestionRow question={q} />
-					</OfDestination>
-				))}
-			</div>
-		</section>
+		<Aside
+			anchor={QUESTIONS_ANCHOR}
+			head={
+				<header className={cn(BAND, OPS.wait.band)}>
+					<TriangleAlert aria-hidden="true" className={OPS.wait.text} />
+					<h3 className="min-w-0 font-medium">Edited on both sides</h3>
+					<Timeline.Counts counts={[{ op: "wait", n: questions.length }]} />
+				</header>
+			}
+		>
+			{questions.map((question) => (
+				<OfDestination key={question.key} targetId={question.targetId}>
+					<SongRow item={{ side: "bring", action: question.action }} from={multi} />
+				</OfDestination>
+			))}
+		</Aside>
 	);
 }
 
+const HERE: RoutePlace = { kind: "here" };
+
 /**
- * The review's breakdown: the questions, then what your library gets, then what each destination
- * gets, then the files that stay where they are and the changes skipped.
+ * The review's breakdown: the questions, then what this library gets, then what each destination
+ * gets, then the files that stay where they are. An unticked change stays in its place, quiet.
  */
 export function OutcomeBreakdown({
 	outcome,
@@ -621,7 +513,7 @@ export function OutcomeBreakdown({
 	const songOf = useSongOf();
 	const byId = new Map(destinations.map((d) => [d.targetId, d]));
 	const multi = destinations.length > 1;
-	const names = destinations.map((d) => d.name);
+	const there: RoutePlace = { kind: "server", name: destinations.map((d) => d.name).join(", ") };
 	const view: OutcomeView = { destinationOf: (id) => byId.get(id), songOf, multi };
 	return (
 		<OutcomeContext value={view}>
@@ -630,41 +522,35 @@ export function OutcomeBreakdown({
 				<PlaceBlock
 					place="here"
 					targetId={null}
-					title="Your library"
-					from={`from ${multi ? "your Remote Library" : (names[0] ?? "")}`}
-				>
-					<PlaceLines lines={linesFor(outcome.lines, "here")} />
-				</PlaceBlock>
+					from={there}
+					to={HERE}
+					lines={linesFor(outcome.planned, "here")}
+				/>
 				{destinations.map((d) => (
 					<PlaceBlock
 						key={d.targetId}
 						place="there"
 						targetId={d.targetId}
-						title={d.name}
-						from="from you"
-					>
-						{d.notice}
-						<PlaceLines lines={linesFor(outcome.lines, "there", { targetId: d.targetId })} />
-						{d.foot}
-					</PlaceBlock>
+						from={HERE}
+						to={{ kind: "server", name: d.name }}
+						lines={linesFor(outcome.planned, "there", { targetId: d.targetId })}
+						notice={d.notice}
+						foot={d.foot}
+					/>
 				))}
 				{outcome.leftAlone.length > 0 && (
 					<Aside
 						anchor={LEFT_ANCHOR}
-						title={`Only on ${multi ? "your Remote Library" : names[0]}, left there`}
+						className="bg-muted/40"
+						head={
+							<h3 className="px-[var(--diff-inset)] pt-2.5 font-medium text-muted-foreground text-sm">
+								Only on {there.name}, left there
+							</h3>
+						}
 					>
-						{outcome.leftAlone.map((f) => (
-							<OfDestination key={f.key} targetId={f.targetId}>
-								<ItemRow item={{ side: "there", file: f.file }} />
-							</OfDestination>
-						))}
-					</Aside>
-				)}
-				{outcome.skipped.length > 0 && (
-					<Aside anchor={SKIPPED_ANCHOR} title="Skipped this time">
-						{outcome.skipped.map((line) => (
-							<OfDestination key={line.key} targetId={line.targetId}>
-								<OutcomeRow line={line} />
+						{outcome.leftAlone.map((left) => (
+							<OfDestination key={left.key} targetId={left.targetId}>
+								<SongRow item={{ side: "there", file: left.file }} from={multi} />
 							</OfDestination>
 						))}
 					</Aside>
@@ -679,10 +565,16 @@ export function OutcomeBreakdown({
  * scrolls on the right. In a narrow window the summary sits on top instead.
  */
 export function OutcomeLayout({ aside, children }: { aside: ReactNode; children: ReactNode }) {
+	const moveSummary = useListMotion();
 	return (
 		<div className="grid grid-cols-1 @4xl:grid-cols-[20rem_minmax(0,1fr)]">
 			<aside className="border-hairline border-b px-[var(--diff-inset)] py-4 @4xl:border-r @4xl:border-b-0">
-				<div className="space-y-4 @4xl:sticky @4xl:top-4">{aside}</div>
+				<div
+					ref={moveSummary}
+					className="space-y-4 @4xl:sticky @4xl:top-[calc(var(--list-bar-room)+1rem)]"
+				>
+					{aside}
+				</div>
 			</aside>
 			<div className="min-w-0">{children}</div>
 		</div>

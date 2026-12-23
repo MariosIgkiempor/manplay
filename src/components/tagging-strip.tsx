@@ -165,11 +165,10 @@ function Chips({ track }: { track: Track }) {
 					trigger={
 						<PopoverTrigger
 							render={<Button type="button" size="xs" variant="ghost" />}
-							aria-label="Give a tag a key"
-							data-hint="Give a tag a key, to tag with one press"
+							aria-label="Add tag key"
 							{...tourTarget("tagging-key")}
 						>
-							<Keyboard /> {keys.size === 0 ? "Give a tag a key" : "Key"}
+							<Keyboard /> {keys.size === 0 ? "Add tag key" : "Key"}
 						</PopoverTrigger>
 					}
 				/>
@@ -198,7 +197,7 @@ function TaggingBar({
 	const prevHint = useShortcutHint("taggingPrev", "Back a song");
 	return (
 		<div
-			className="fold-in flex min-h-11 items-center gap-x-3 px-3 max-sm:border-b max-sm:border-hairline max-sm:flex-wrap max-sm:justify-between max-sm:gap-y-1 max-sm:pt-1"
+			className="flex min-h-11 items-center gap-x-3 px-3 max-sm:border-b max-sm:border-hairline max-sm:flex-wrap max-sm:justify-between max-sm:gap-y-1 max-sm:pt-1"
 			{...tourTarget("tagging-strip")}
 		>
 			<span className="flex shrink-0 items-center gap-2 text-sm">
@@ -235,7 +234,6 @@ function TaggingBar({
 					type="button"
 					size="sm"
 					variant="ghost"
-					data-hint="Stop tagging; the song plays on"
 					onClick={stopTagging}
 					{...tourTarget("tagging-done")}
 				>
@@ -249,9 +247,9 @@ function TaggingBar({
 /**
  * The strip above the player while tagging while listening: the playing song's tags as chips
  * (the ones it has first, lit), how far through the songs it is,
- * and Next and Back. It goes when the session ends or something else is played.
+ * and Next and Back. Null when the session ends or something else is played.
  */
-export function TaggingStrip() {
+export function useTaggingStrip(): ReactNode | null {
 	const session = useTaggingSession();
 	const player = usePlayer();
 	const tracks = useTracks();

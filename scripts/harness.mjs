@@ -62,6 +62,8 @@ const TOUR = [
 	["rekordbox", "/rekordbox"],
 	["deleted", "/deleted"],
 	["changes", "/changes"],
+	["history", "/history"],
+	["getting-started", "/getting-started"],
 	["perform", "/perform"],
 	["settings", "/settings"],
 ];

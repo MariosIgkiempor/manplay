@@ -30,6 +30,12 @@
 }
 
 :root {
+	/* The room of the bar over a list (`ListBar`), which what is pinned in the list stands under. */
+	--list-bar-height: 2.75rem;
+	--list-bar-room: 0px;
+	@media (max-width: 639px) {
+		--list-bar-height: 3.25rem;
+	}
 	color-scheme: light;
 	--radius: 0.625rem;
 	/*
@@ -43,6 +49,8 @@
 	--popover: oklch(1 0 0);
 	--popover-foreground: oklch(0.168 0.004 264);
 	--primary: oklch(0.54 0.17 38);
+	/* Text in the accent where the accent itself is too close: on a tint of it, or on the canvas. */
+	--primary-ink: oklch(0.46 0.155 38);
 	--primary-foreground: oklch(1 0 0);
 	--secondary: oklch(0.926 0.012 85);
 	--secondary-foreground: oklch(0.168 0.004 264);
@@ -50,11 +58,11 @@
 	--muted-foreground: oklch(0.482 0.013 269);
 	--accent: oklch(0.926 0.012 85);
 	--accent-foreground: oklch(0.168 0.004 264);
-	--destructive: oklch(0.53 0.19 5);
+	--destructive: oklch(0.5 0.19 5);
 	--destructive-foreground: oklch(1 0 0);
-	--success: oklch(0.52 0.13 155);
+	--success: oklch(0.44 0.12 155);
 	--success-foreground: oklch(1 0 0);
-	--warning: oklch(0.58 0.14 60);
+	--warning: oklch(0.47 0.125 60);
 	--move: oklch(0.5 0.17 295);
 	--border: oklch(0 0 0 / 10%);
 	--input: oklch(0 0 0 / 15%);
@@ -85,6 +93,7 @@
 	--popover: oklch(0.248 0.01 268);
 	--popover-foreground: oklch(0.95 0.011 85);
 	--primary: oklch(0.682 0.211 38);
+	--primary-ink: oklch(0.74 0.17 40);
 	--primary-foreground: oklch(0.168 0.004 264);
 	--secondary: oklch(0.269 0.01 268);
 	--secondary-foreground: oklch(0.95 0.011 85);
@@ -92,7 +101,7 @@
 	--muted-foreground: oklch(0.701 0.013 260);
 	--accent: oklch(0.269 0.01 268);
 	--accent-foreground: oklch(0.95 0.011 85);
-	--destructive: oklch(0.7 0.17 5);
+	--destructive: oklch(0.74 0.16 5);
 	--destructive-foreground: oklch(0.168 0.004 264);
 	--success: oklch(0.74 0.15 158);
 	--success-foreground: oklch(0.168 0.004 264);
@@ -136,6 +145,7 @@
 	--color-popover: var(--popover);
 	--color-popover-foreground: var(--popover-foreground);
 	--color-primary: var(--primary);
+	--color-primary-ink: var(--primary-ink);
 	--color-primary-foreground: var(--primary-foreground);
 	--color-secondary: var(--secondary);
 	--color-secondary-foreground: var(--secondary-foreground);
@@ -266,6 +276,16 @@
 		margin-block: calc((1lh - 2.75rem) / 2);
 	}
 }
+/* Left out of a plan, or undone: every word in the one quiet colour that still reads, never faded.
+   What is pressed in it, its tick and a choice's sides, keeps its own. */
+@utility left-out {
+	& :not([data-tick], [data-tick] *, [data-slot="button-group"] *) {
+		color: var(--muted-foreground);
+	}
+	& img {
+		opacity: 0.45;
+	}
+}
 /* Rows that scroll sideways without a bar, e.g. the search field's chips. */
 .no-scrollbar {
 	scrollbar-width: none;
@@ -301,11 +321,12 @@ input[type="range"].slider {
 	background: transparent;
 	cursor: pointer;
 	--reach: calc(6px + (100% - 12px) * var(--fill, 0));
+	--track: color-mix(in oklab, var(--foreground) 22%, transparent);
 }
 .slider::-webkit-slider-runnable-track {
 	height: 4px;
 	border-radius: 9999px;
-	background: linear-gradient(to right, var(--primary) var(--reach), var(--muted) var(--reach));
+	background: linear-gradient(to right, var(--primary) var(--reach), var(--track) var(--reach));
 }
 .slider::-webkit-slider-thumb {
 	appearance: none;
@@ -326,7 +347,7 @@ input[type="range"].slider {
 	cursor: default;
 }
 .slider:disabled::-webkit-slider-runnable-track {
-	background: var(--muted);
+	background: var(--track);
 }
 .slider:disabled::-webkit-slider-thumb {
 	visibility: hidden;
@@ -373,6 +394,12 @@ input[type="range"].slider {
 	) {
 	height: 1.5rem;
 	padding-inline: 0.4375rem;
+	font-size: var(--text-xs);
+}
+/* Buttons that hold values: as tall as their words, which wrap where there is no room. */
+[data-slot="button-group"][data-size="fit"] > [data-slot="button"] {
+	height: auto;
+	padding: 0.1875rem 0.5rem;
 	font-size: var(--text-xs);
 }
 :is(
@@ -555,8 +582,9 @@ input[type="range"].slider {
 	);
 	--spring-morph-ms: 424ms;
 	--ease-leave: cubic-bezier(0.3, 0, 0.2, 1);
-	--leave-ms: 160ms;
+	--leave-ms: 200ms;
 	--ease-travel: cubic-bezier(0.32, 0.72, 0, 1);
+	--travel-ms: 240ms;
 	--ease-shake: cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }
 /* A webview too old for `linear()` curves (macOS 11 to 13) gets one overshoot, close enough. */
@@ -584,6 +612,7 @@ input[type="range"].slider {
 /* Travels without a bounce: a pane, a row changing place. */
 @utility motion-travel {
 	transition-timing-function: var(--ease-travel);
+	transition-duration: var(--travel-ms);
 }
 /* Gives a little under a press and springs back. */
 @utility press-squash {
@@ -863,11 +892,25 @@ html[data-dragging] [data-drop-verdict="refuse"] * {
 	}
 }
 .fold-in,
+.folds-in > *,
 details[open] > :not(summary) {
 	animation: fold-in var(--spring-pop-ms) var(--spring-pop) backwards;
 }
+/* Round a `fold-in` in a scroller as tall as what it holds: starting below its place, the content
+ * would show a scrollbar until it is there. Only for that long, so a list may open past it after. */
+@keyframes fold-clip {
+	from,
+	to {
+		overflow: clip;
+	}
+}
+.fold-clip {
+	animation: fold-clip var(--spring-pop-ms);
+}
 @media (prefers-reduced-motion: reduce) {
 	.fold-in,
+	.folds-in > *,
+	.fold-clip,
 	details[open] > :not(summary) {
 		animation: none;
 	}

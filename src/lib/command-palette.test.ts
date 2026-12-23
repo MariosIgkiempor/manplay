@@ -26,6 +26,17 @@ describe("matchScore", () => {
 });
 
 describe("rankMatches", () => {
+	it("puts a tag named just as typed over names that go on after it", () => {
+		const tag = (name: string, leaf: string) => ({ ...item(name, "Tag"), leaf });
+		const items = [
+			item("House + Peak + Dark", "Smart playlist"),
+			tag("Genre/Deep House", "Deep House"),
+			tag("Genre/House", "House"),
+			item("House bits", "Playlist"),
+		];
+		expect(rankMatches(items, "house", 5).map((i) => i.label)[0]).toBe("Genre/House");
+	});
+
 	const items = [item("Deep House"), item("House"), item("Housework"), item("Techno")];
 
 	it("puts the closest matches first and drops the rest", () => {
@@ -61,10 +72,14 @@ describe("offeredOn", () => {
 		expect(pages.map(routeOf)).not.toContain(undefined);
 	});
 
+	it.each(["perform", "changes", "history", "deleted"])("names the %s page", (page) => {
+		expect(pages).toContain(`page:/${page}`);
+	});
+
 	it.each(pages)("offers %s to a phone only where the phone has it", (id) => {
 		const file = readFileSync(`${ROUTES}${routeOf(id)}`, "utf8");
-		expect(offeredOn(id, "streamed")).toBe(!file.includes("<ComputerOnly"));
-		expect(offeredOn(id, "folder")).toBe(true);
+		expect(offeredOn(id, "streamed", true)).toBe(!file.includes("<ComputerOnly"));
+		expect(offeredOn(id, "folder", true)).toBe(true);
 	});
 
 	it.each([
@@ -72,6 +87,14 @@ describe("offeredOn", () => {
 		["action:add-backup", false],
 		["action:analyse", true],
 	])("offers %s to a phone: %s", (id, offered) => {
-		expect(offeredOn(id, "streamed")).toBe(offered);
+		expect(offeredOn(id, "streamed", true)).toBe(offered);
+	});
+
+	it.each([
+		["page:/changes", false],
+		["page:/deleted", false],
+		["page:/history", true],
+	])("offers %s outside a shared library: %s", (id, offered) => {
+		expect(offeredOn(id, "folder", false)).toBe(offered);
 	});
 });

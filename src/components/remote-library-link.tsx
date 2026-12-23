@@ -32,7 +32,7 @@ export function RemoteLibraryLink() {
 								// A phone has the library's members and settings on a page of their own.
 								render={<Link to="/remote" search={library && phone ? { tab: "settings" } : {}} />}
 							>
-								{library ? "Open" : songs === "folder" ? "Share a library…" : "Join a library…"}{" "}
+								{library ? "Open" : songs === "folder" ? "Start a library…" : "Join a library…"}{" "}
 								<ArrowRight />
 							</Button>
 						</FieldRow>

@@ -41,7 +41,7 @@ function readDraft(draft: Draft, tags: readonly string[]): NameTemplate | string
 		return read.error;
 	}
 	const parsed = nameTemplateSchema.safeParse({ ...draft, pieces: read.pieces });
-	return parsed.success ? parsed.data : "Give the template a name.";
+	return parsed.success ? parsed.data : "Type a name";
 }
 
 /** Where the `[tag` still being typed at the end of a pattern starts, or -1 when none is. */

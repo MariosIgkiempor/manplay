@@ -1,23 +1,21 @@
-import { Check, ChevronRight, Ellipsis, FileOutput, Pencil, Play, Trash2, X } from "lucide-react";
+import { Check, ChevronRight, FileOutput, Pencil, Trash2, X } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ExportNameField } from "#/components/export-name-field.tsx";
-import { HeaderMenu, type HeaderMenuEntry } from "#/components/header-menu.tsx";
-import { RoundButton } from "#/components/phone/phone-buttons.tsx";
+import type { HeaderMenuEntry, HeaderMenuItem } from "#/components/header-menu.tsx";
+import { type HeaderAction, type HeaderMenuRows, HeaderTools } from "#/components/header-tools.tsx";
 import { PlaySongs } from "#/components/phone/play-songs.tsx";
 import { Button } from "#/components/ui/button.tsx";
-import { ButtonGroup } from "#/components/ui/button-group.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { Disc } from "#/components/vinyl/disc.tsx";
 import { usePhoneNav } from "#/context/phone-nav.ts";
-import { usePlayer } from "#/context/player-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
 import { askExportName, type ExportNameProp, exportNameMenuLabel } from "#/lib/export-name.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
 import { HEADER_START } from "#/lib/page-layout.ts";
-import { openPhoneMenu, type SheetEntry } from "#/lib/phone-menu.ts";
+import type { SheetEntry } from "#/lib/phone-menu.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { parseTagLeaf } from "#/lib/tag-tree.ts";
 import { typeScale } from "#/lib/type-scale.ts";
@@ -59,6 +57,9 @@ export function Cover({
 	);
 }
 
+/** Cut short where it does not fit. The padding keeps the tails of g, y and p, which the cut clips. */
+const ONE_LINE_TITLE = "truncate pb-1.5 -mb-1.5";
+
 /** The title, swapping for a text field while it is being renamed. */
 function Title({
 	title,
@@ -84,7 +85,7 @@ function Title({
 	}, [editing, initial]);
 	if (!editing) {
 		return (
-			<h1 className={cn("truncate", typeScale.screenTitle)} data-hint={title}>
+			<h1 className={cn(ONE_LINE_TITLE, typeScale.screenTitle)} data-hint={title}>
 				{display}
 			</h1>
 		);
@@ -96,22 +97,30 @@ function Title({
 		}
 	};
 	return (
-		<form onSubmit={submit} className="flex items-center gap-1.5">
+		// The heading's own height, type and place, so the page under it stays where it is.
+		<form onSubmit={submit} className="-my-0.5 -ml-2.5 flex items-center gap-1.5">
 			<Input
 				autoFocus
 				value={text}
 				onChange={(e) => setText(e.target.value)}
 				onKeyDown={(e) => e.key === "Escape" && onCancel()}
 				aria-label="Name"
-				className="h-9 max-w-md font-bold text-lg font-stretch-125%"
+				className={cn("h-7.5 w-80 px-[calc(0.625rem-1px)] md:text-2xl", typeScale.screenTitle)}
 			/>
-			<Button type="submit" size="icon" aria-label="Save name">
+			<Button
+				type="submit"
+				size="icon-sm"
+				variant="outline"
+				className="fold-in"
+				aria-label="Save name"
+			>
 				<Check />
 			</Button>
 			<Button
 				type="button"
-				size="icon"
+				size="icon-sm"
 				variant="ghost"
+				className="fold-in"
 				aria-label="Cancel rename"
 				onClick={onCancel}
 			>
@@ -135,7 +144,7 @@ function HeaderTitle({
 		return title;
 	}
 	return (
-		<h1 className={cn("truncate", size)} data-hint={hint ?? title}>
+		<h1 className={cn(ONE_LINE_TITLE, size)} data-hint={hint ?? title}>
 			{title}
 		</h1>
 	);
@@ -160,15 +169,19 @@ const VARIANTS = {
 	},
 } as const;
 
-/**
- * The one header every page and panel has: cover or icon, what kind of thing it is, its title,
- * figures, and its buttons. Tabs, when there are some, sit on the header's bottom edge.
- */
 /** Whether a slot was given something to show. */
 const shows = (node: ReactNode) => node !== undefined && node !== null && node !== false;
 
-/** What the page is (a crumb, an icon) on the left, a status or switch on the right. */
-function KindLine({ kind, badge, size }: { kind: ReactNode; badge: ReactNode; size: string }) {
+/** What the panel shows (an icon and its kind) on the left, the way out of it on the right. */
+function KindLine({
+	kind,
+	close,
+	size,
+}: {
+	kind: ReactNode;
+	close: Close | undefined;
+	size: string;
+}) {
 	return (
 		<div
 			className={cn(
@@ -177,12 +190,16 @@ function KindLine({ kind, badge, size }: { kind: ReactNode; badge: ReactNode; si
 			)}
 		>
 			<div className="flex min-w-0 flex-wrap items-center gap-1.5">{kind}</div>
-			{badge}
+			{close && (
+				<Button variant="ghost" size="icon-sm" aria-label={close.label} onClick={close.onClose}>
+					<X />
+				</Button>
+			)}
 		</div>
 	);
 }
 
-/** The page's figures on their own line under the title. */
+/** The panel's figures on their own line under the title. */
 function MetaLine({ meta, size }: { meta: ReactNode; size: string }) {
 	if (!shows(meta)) {
 		return null;
@@ -199,36 +216,36 @@ function MetaLine({ meta, size }: { meta: ReactNode; size: string }) {
 	);
 }
 
-/** The title, with the page's figures on the same baseline when they go there. */
-function TitleLine({ title, meta }: { title: ReactNode; meta: ReactNode }) {
-	if (!shows(meta)) {
-		return <div className="min-w-0 flex-1 basis-40">{title}</div>;
-	}
-	return (
-		<div className="flex min-w-0 flex-1 basis-40 items-baseline gap-3 [&>h1]:shrink-0">
-			{title}
-			<div className="flex min-w-0 items-baseline gap-3 truncate text-muted-foreground text-sm tabular-nums">
-				{meta}
-			</div>
-		</div>
-	);
+/** Holds the line of the figures while they are read, so the title does not move once they are. */
+export function FiguresPending() {
+	return <span aria-hidden="true">&nbsp;</span>;
 }
 
+/** The way out of what a panel's header is over. */
+interface Close {
+	/** Named for a screen reader. */
+	label: string;
+	onClose: () => void;
+}
+
+/**
+ * The one header every page and panel has: cover or icon, its title, its figures under it, and on
+ * the same row its one main action with everything else in the `⋯` beside it. Tabs, when there are
+ * some, sit on its bottom edge. What searches, filters or sorts a list is no part of a header: it
+ * goes over the list, in a `ListBar`.
+ */
 export function PageHeader({
 	art = null,
 	kind,
-	badge,
+	close,
 	title,
 	titleHint,
 	titleIcon,
 	subtitle,
 	meta,
-	actions,
-	play,
-	children,
+	action,
+	menu,
 	tabs,
-	search,
-	below,
 	record = "cut",
 	variant = "page",
 }: {
@@ -239,8 +256,8 @@ export function PageHeader({
 	 * Words that only say what kind of page it is belong nowhere: the sidebar already says it.
 	 */
 	kind?: ReactNode;
-	/** A status or switch at the top right, e.g. a source's on/off switch. */
-	badge?: ReactNode;
+	/** Closes what the header is over (panels only). */
+	close?: Close | undefined;
 	/** The title, or a field while it is being renamed. */
 	title: ReactNode;
 	/** Hover text for a plain title, e.g. where it is on disk. */
@@ -249,19 +266,14 @@ export function PageHeader({
 	titleIcon?: ReactNode;
 	/** A line under the title, e.g. the artist (panels only). */
 	subtitle?: ReactNode;
-	/** Figures beside the title: counts, sizes, how far along. */
+	/** Figures under the title: counts, sizes, who has it, whether it is off. */
 	meta?: ReactNode;
-	actions?: ReactNode;
-	/** Plays what the page holds, at the end of its figures (a phone's page headers only). */
-	play?: ReactNode;
-	/** Extra content under the title line, such as subtags. */
-	children?: ReactNode;
+	/** What someone comes to the page to do; none for a page with nothing to do. */
+	action?: HeaderAction | undefined;
+	/** Everything else the page can do, in its `⋯`. */
+	menu?: HeaderMenuRows | undefined;
 	/** Tabs along the bottom edge. */
 	tabs?: ReactNode;
-	/** The page's search, at the tabs' right end and pinned with them (page headers only). */
-	search?: ReactNode;
-	/** A row under the tabs, pinned with them, e.g. what to do with a selection (page headers only). */
-	below?: ReactNode;
 	/** The label of the record in the corner: what the page is (page headers only). */
 	record?: RecordLabel | undefined;
 	/** `page` is a screen's header; the others are a panel's. */
@@ -274,48 +286,39 @@ export function PageHeader({
 			<Header
 				art={art}
 				kind={kind}
-				badge={badge}
 				title={<HeaderTitle title={title} hint={titleHint} size={typeScale.screenTitle} />}
 				titleIcon={titleIcon}
 				meta={meta}
-				actions={actions}
-				play={play}
+				action={action}
+				menu={menu}
 				tabs={tabs}
-				search={search}
-				below={below}
 				record={record}
-			>
-				{children}
-			</Header>
+			/>
 		);
 	}
 	const v = VARIANTS[variant];
 	const hasTabs = shows(tabs);
-	const hasTop = kind !== undefined || badge !== undefined;
+	const hasTop = kind !== undefined || close !== undefined;
 	return (
 		<header className={cn("shrink-0", v.band, hasTabs ? "pb-0" : v.bottom)}>
-			{/* The title lines up with the top of the art; actions sit on the title's line, right. */}
+			{/* The title lines up with the top of the art; the buttons sit on the title's line, right. */}
 			<div className={cn("flex items-start", v.gap, hasTabs && v.bottom)}>
 				{art}
 				<div className="min-w-0 flex-1 space-y-1">
-					{hasTop && <KindLine kind={kind} badge={badge} size={v.small} />}
+					{hasTop && <KindLine kind={kind} close={close} size={v.small} />}
 					{/* The buttons drop under the title once the two no longer fit side by side. */}
 					<div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-						<TitleLine
-							title={<HeaderTitle title={title} hint={titleHint} size={v.title} />}
-							meta={null}
-						/>
-						{actions && (
-							<ButtonGroup size="sm" className="mt-0.5">
-								{actions}
-							</ButtonGroup>
-						)}
+						<div className="min-w-0 flex-1 basis-40">
+							<HeaderTitle title={title} hint={titleHint} size={v.title} />
+						</div>
+						<div className="mt-0.5 empty:hidden">
+							<HeaderTools action={action} menu={menu} size="sm" iconAlone />
+						</div>
 					</div>
 					{subtitle !== undefined && (
 						<div className="truncate text-muted-foreground text-sm">{subtitle}</div>
 					)}
 					<MetaLine meta={meta} size={v.small} />
-					{children && <div className="pt-2">{children}</div>}
 				</div>
 			</div>
 			<div className="-mb-px empty:hidden">{tabs}</div>
@@ -330,110 +333,82 @@ const META =
 /** On a phone, with room for a finger round what in the figures opens a page. */
 const PHONE_META = "touch-line -ml-2 pl-2";
 
-/** The Sleeve header's first line: a mark, a crumb, the title and its figures. */
+interface ScreenHeaderProps {
+	art: ReactNode;
+	kind: ReactNode;
+	title: ReactNode;
+	titleIcon: ReactNode;
+	meta: ReactNode;
+	action: HeaderAction | undefined;
+	menu: HeaderMenuRows | undefined;
+	tabs: ReactNode;
+	record: RecordLabel;
+}
+
+/** The Sleeve header's title: a mark, a crumb, the name. */
 function SleeveTitle({
 	art,
 	kind,
 	titleIcon,
 	title,
-	meta,
-}: {
-	art: ReactNode;
-	kind: ReactNode;
-	titleIcon: ReactNode;
-	title: ReactNode;
-	meta: ReactNode;
-}) {
+}: Pick<ScreenHeaderProps, "art" | "kind" | "titleIcon" | "title">) {
 	return (
-		<div className="flex min-w-0 items-baseline gap-3 pr-24">
-			{shows(art) && <span className="flex shrink-0 self-center">{art}</span>}
+		<div className="flex min-w-0 items-baseline gap-3">
+			{shows(art) && <span className="-my-1 flex shrink-0 self-center">{art}</span>}
 			{shows(kind) && (
-				<span className="flex shrink-0 items-center gap-1.5 self-center text-muted-foreground text-sm [&_svg]:size-3.5">
+				<span className="-my-1 flex shrink-0 items-center gap-1.5 self-center text-muted-foreground text-sm sm:@max-[26rem]/main:hidden [&_svg]:size-3.5">
 					{kind}
 					<ChevronRight aria-hidden="true" className="text-muted-foreground/50" />
 				</span>
 			)}
-			{shows(titleIcon) && <span className="flex shrink-0 self-center">{titleIcon}</span>}
+			{shows(titleIcon) && (
+				<span className="-my-1 flex shrink-0 self-center empty:hidden">{titleIcon}</span>
+			)}
 			<div className="min-w-12 shrink [&>h1]:truncate">{title}</div>
-			{/* The figures are the first thing to go in a narrow page. */}
-			{shows(meta) && <div className={cn(META, "shrink-[99] @max-xl/main:hidden")}>{meta}</div>}
 		</div>
 	);
 }
 
 /**
- * A screen's header, the same on every page ("Sleeve"): the title in the wordmark's type with its
- * figures beside it in the mono face, split by small dots; under them the tabs, with their counts,
- * and the page's search and buttons at the right of the same row. A record peeks out of the top
- * right corner, its label in a tone that says what the page is (`record`). It sits on the
- * screen's frame above the well, so it never scrolls away.
+ * A screen's header, the same on every page ("Sleeve"): the title in the wordmark's type over its
+ * figures in the mono face, split by small dots, and at the right of the same row its buttons; the
+ * tabs, with their counts, on a row of their own where there are some. The row is as tall with
+ * figures as without, so wells start at two heights: under tabs and under none. A record peeks out
+ * of the top right corner, its label in a tone that says what the page is (`record`). It sits on
+ * the screen's frame above the well, so it never scrolls away.
  */
 function SleeveHeader({
 	art,
 	kind,
-	badge,
 	title,
 	titleIcon,
 	meta,
-	actions,
+	action,
+	menu,
 	tabs,
-	search,
-	below,
 	record,
-	children,
-}: {
-	art: ReactNode;
-	kind: ReactNode;
-	badge: ReactNode;
-	title: ReactNode;
-	titleIcon: ReactNode;
-	meta: ReactNode;
-	actions: ReactNode;
-	play: ReactNode;
-	tabs: ReactNode;
-	search: ReactNode;
-	below: ReactNode;
-	record: RecordLabel;
-	children: ReactNode;
-}) {
-	const tools = shows(search) || shows(badge) || shows(actions);
-	const row = shows(tabs) || tools;
+}: ScreenHeaderProps) {
 	return (
 		<header
 			className={cn(
-				"relative shrink-0 pt-3.5 pr-2 pl-4 max-sm:px-4 max-sm:pt-4 sm:-mx-bezel",
+				"relative shrink-0 pt-3 pr-2 pl-4 max-sm:px-4 max-sm:pt-4 sm:-mx-bezel",
 				HEADER_START,
-				// What a search suggests hangs over the well.
-				"has-[[data-search-open]]:z-20",
-				!row && !shows(below) && "pb-3.5",
+				!shows(tabs) && "pb-3",
 			)}
 		>
-			<SleeveTitle art={art} kind={kind} titleIcon={titleIcon} title={title} meta={meta} />
-			{shows(children) && <div className="pt-2.5 pr-24">{children}</div>}
-			{/* As tall as the buttons, so pages with tabs or buttons start their wells level. A page
-			    with neither has no row, rather than an empty band under its title. */}
-			{row && (
-				<div className="mt-3 flex min-h-9.5 flex-wrap items-end gap-x-4 gap-y-1">
-					<div className="min-w-0 flex-1">{tabs}</div>
-					{tools && (
-						// Clear of the record in the corner.
-						<div className="mb-1 ml-auto flex shrink-0 items-center gap-1.5 sm:mr-[4.5rem] has-[[data-search-open]]:min-w-64">
-							{shows(search) && (
-								<div className="flex min-w-fit max-w-md flex-1 items-center justify-end">
-									{search}
-								</div>
-							)}
-							{badge}
-							{shows(actions) && <ButtonGroup>{actions}</ButtonGroup>}
-						</div>
-					)}
+			{/* Clear of the record in the corner. */}
+			<div className="flex h-[2.875rem] items-center gap-4 pr-[5.5rem] sm:@max-[26rem]/main:pr-1">
+				<div className="min-w-0 flex-1">
+					<SleeveTitle art={art} kind={kind} titleIcon={titleIcon} title={title} />
+					{shows(meta) && <div className={cn(META, "mt-1 h-[1.125rem]")}>{meta}</div>}
 				</div>
-			)}
-			{shows(below) && <div className="pt-1 pb-2">{below}</div>}
+				<HeaderTools action={action} menu={menu} />
+			</div>
+			{shows(tabs) && <div className="mt-1.5">{tabs}</div>}
 			<div className="pointer-events-none absolute inset-0 overflow-hidden">
 				<Disc
 					label={record}
-					className="absolute -top-[3.125rem] -right-[1.875rem] w-[7.375rem] max-sm:-top-[3.5rem] max-sm:w-24"
+					className="absolute -top-[3.125rem] -right-[1.875rem] w-[7.375rem] sm:@max-[26rem]/main:hidden max-sm:-top-[3.5rem] max-sm:w-24"
 				/>
 			</div>
 		</header>
@@ -459,30 +434,30 @@ export const PHONE_SEGMENTS = cn(
 /**
  * A screen's header on a phone, in an iPhone's shape: the large title in the wordmark's type on the
  * background, its figures under it in the mono face, the tabs as a segmented control, and the
- * record coming out of the screen's corner behind the nav bar. The search and buttons go to that
- * bar, as round buttons, and it takes the title once this one scrolls away.
+ * record coming out of the screen's corner behind the nav bar. The main action and the `⋯` go to
+ * that bar, as round buttons, but for Play, which ends the figures as in every phone's header of
+ * songs; the bar takes the title once this one scrolls away.
  */
 function PhoneHeader({
 	art,
 	kind,
-	badge,
 	title,
 	titleIcon,
 	meta,
-	actions,
-	play,
+	action,
+	menu,
 	tabs,
-	search,
-	below,
 	record,
-	children,
-}: Parameters<typeof SleeveHeader>[0]) {
+}: ScreenHeaderProps) {
 	const nav = usePhoneNav();
+	const play = action && "play" in action ? action.play : [];
 	const tools = (
-		<>
-			{search}
-			{actions}
-		</>
+		<HeaderTools
+			action={action && "play" in action ? undefined : action}
+			menu={menu}
+			iconAlone
+			joined={false}
+		/>
 	);
 	return (
 		<header className="relative shrink-0 px-4 pt-0.5 pb-3">
@@ -495,15 +470,17 @@ function PhoneHeader({
 			<div className="flex min-w-0 items-center gap-2.5 pr-20">
 				{shows(art) && <span className="flex shrink-0">{art}</span>}
 				{shows(titleIcon) && <span className="flex shrink-0">{titleIcon}</span>}
-				<div className="min-w-0 [&_h1]:line-clamp-2 [&_h1]:py-0.5 [&_h1]:text-balance [&_h1]:break-words [&_h1]:whitespace-normal [&_h1:has(button)]:relative [&_h1:has(button)]:z-1 [&_h1:has(button)]:-mt-1 [&_h1:has(button)]:-mb-1.5 [&_h1:has(button)]:pt-1.5 [&_h1:has(button)]:pb-2 [&_h1]:text-3xl [&_h1]:leading-[1.1]">
+				<div className="min-w-0 [&_h1]:line-clamp-2 [&_h1]:mb-0 [&_h1]:py-0.5 [&_h1]:text-balance [&_h1]:break-words [&_h1]:whitespace-normal [&_h1:has(button)]:relative [&_h1:has(button)]:z-1 [&_h1:has(button)]:-mt-1 [&_h1:has(button)]:-mb-1.5 [&_h1:has(button)]:pt-1.5 [&_h1:has(button)]:pb-2 [&_h1]:text-3xl [&_h1]:leading-[1.1]">
 					{title}
 				</div>
 			</div>
-			{shows(play) ? (
+			{play.length > 0 ? (
 				<div className="mt-1.5 flex gap-3">
 					<div className={cn(META, PHONE_META, "flex-1 self-start")}>{meta}</div>
 					{/* Clear of the record in the corner. */}
-					<div className="pt-2.5">{play}</div>
+					<div className="pt-2.5">
+						<PlaySongs tracks={play} />
+					</div>
 				</div>
 			) : (
 				shows(meta) && (
@@ -512,10 +489,7 @@ function PhoneHeader({
 					</div>
 				)
 			)}
-			{shows(children) && <div className="pt-2.5">{children}</div>}
-			{shows(badge) && <div className="mt-3 flex">{badge}</div>}
 			{shows(tabs) && <div className={cn("mt-3", PHONE_SEGMENTS)}>{tabs}</div>}
-			{shows(below) && <div className="pt-2">{below}</div>}
 			<Disc label={record} className="absolute -top-14 -right-[1.625rem] w-28" />
 		</header>
 	);
@@ -535,26 +509,45 @@ interface CollectionProps {
 	/** Text the rename field starts with; defaults to the title. */
 	renameFrom?: string;
 	meta: ReactNode;
+	/** Its songs as the page shows them, which Play plays. */
 	tracks: readonly Track[];
 	/** None for a playlist a "Group by" folder works out, which cannot be renamed or deleted. */
 	onRename?: ((name: string) => void) | undefined;
 	onDelete?: (() => void) | undefined;
-	/** A choice about the whole of it, at the top right: who has it, whether its subtags count. */
-	badge?: ReactNode;
 	/** More ⋯ rows, between Rename and Delete. */
 	menuExtra?: readonly HeaderMenuEntry[];
+	/** All the ⋯ rows, in place of Rename, the export name, `menuExtra` and Delete. */
+	menu?: readonly HeaderMenuEntry[] | undefined;
 	/** All the ⋯ rows on a phone: those holding it in a list gives, and the page's own. */
 	phoneMenu?: readonly SheetEntry[] | undefined;
-	/** Starts choosing its songs, as a button in a phone's bar (`useChooseSongsEntry`). */
+	/** Starts choosing its songs, first in a phone's `⋯` (`useChooseSongsEntry`). */
 	choose?: HeaderMenuEntry;
-	/** Extra content under the buttons, such as subtags. */
-	children?: ReactNode;
-	/** How the songs are sorted (a `SortMenu` as a segment), before Play. */
-	sort?: ReactNode;
 	/** Before the title, such as a tag's icon. */
 	titleIcon?: ReactNode;
 	/** The name it is exported as onto drives and servers, set from ⋯. */
 	exportName?: ExportNameProp | undefined;
+}
+
+/** The ⋯ rows of a page that gives no list of its own. */
+function ownEntries({
+	rename,
+	exportName,
+	extra,
+	onDelete,
+}: {
+	rename: Pick<HeaderMenuItem, "onSelect" | "disabled"> | undefined;
+	exportName: Pick<HeaderMenuItem, "label" | "onSelect" | "disabled"> | undefined;
+	extra: readonly HeaderMenuEntry[];
+	onDelete: (() => void) | undefined;
+}): HeaderMenuEntry[] {
+	return [
+		rename && { label: "Rename", icon: <Pencil />, ...rename },
+		exportName && { icon: <FileOutput />, ...exportName },
+		"separator",
+		...extra,
+		"separator",
+		onDelete && { label: "Delete…", icon: <Trash2 />, onSelect: onDelete, destructive: true },
+	];
 }
 
 /** Header of a playlist or tag page: covers, name, figures, Play, and Rename / Delete under ⋯. */
@@ -568,16 +561,13 @@ export function CollectionHeader({
 	tracks,
 	onRename,
 	onDelete,
-	badge,
 	menuExtra = [],
+	menu,
 	phoneMenu,
 	choose,
-	children,
-	sort,
 	titleIcon,
 	exportName,
 }: CollectionProps) {
-	const player = usePlayer();
 	const phone = usePhoneLayout();
 	const [editing, setEditing] = useState(false);
 	const [editingExport, setEditingExport] = useState(false);
@@ -596,6 +586,16 @@ export function CollectionHeader({
 	usePageEdit(exportName?.item ?? null, "rename", startRename);
 	// The record in the corner wears the first album's cover as its label.
 	const cover = useMemo(() => groupAlbums(tracks)[0]?.coverTrackId, [tracks]);
+	const own = ownEntries({
+		rename: onRename && { onSelect: startRename, disabled: editing },
+		exportName: exportName && {
+			label: exportNameMenuLabel(exportName.value),
+			onSelect: editExportName,
+			disabled: editingExport,
+		},
+		extra: menuExtra,
+		onDelete,
+	});
 	return (
 		<PageHeader
 			record={cover === undefined ? "blank" : { cover }}
@@ -614,8 +614,6 @@ export function CollectionHeader({
 				/>
 			}
 			titleIcon={titleIcon}
-			badge={badge}
-			play={phone && tracks.length > 0 && <PlaySongs tracks={tracks} />}
 			meta={
 				exportName === undefined ? (
 					meta
@@ -633,56 +631,12 @@ export function CollectionHeader({
 					</>
 				)
 			}
-			actions={
-				<>
-					{sort}
-					{phone ? (
-						<HeaderMenu entries={[choose]} />
-					) : (
-						<Button disabled={tracks.length === 0} onClick={() => player.play(tracks, 0)}>
-							<Play /> Play
-						</Button>
-					)}
-					{phone && phoneMenu ? (
-						<RoundButton
-							label="More actions"
-							onPress={() =>
-								openPhoneMenu({ kind: "entries", name: "More actions", entries: phoneMenu })
-							}
-						>
-							<Ellipsis />
-						</RoundButton>
-					) : (
-						<HeaderMenu
-							entries={[
-								onRename && {
-									label: "Rename",
-									icon: <Pencil />,
-									onSelect: startRename,
-									disabled: editing,
-								},
-								exportName !== undefined && {
-									label: exportNameMenuLabel(exportName.value),
-									icon: <FileOutput />,
-									onSelect: editExportName,
-									disabled: editingExport,
-								},
-								"separator",
-								...menuExtra,
-								"separator",
-								onDelete && {
-									label: "Delete…",
-									icon: <Trash2 />,
-									onSelect: onDelete,
-									destructive: true,
-								},
-							]}
-						/>
-					)}
-				</>
+			action={{ play: tracks }}
+			menu={
+				phone && phoneMenu
+					? [choose, "separator", ...phoneMenu]
+					: [phone && choose, "separator", ...(menu ?? own)]
 			}
-		>
-			{children}
-		</PageHeader>
+		/>
 	);
 }

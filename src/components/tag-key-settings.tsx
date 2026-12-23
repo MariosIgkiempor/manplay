@@ -42,7 +42,15 @@ export function useTagList(): readonly Tag[] {
  * Records a key for one tag. A key some app or list shortcut has, or another tag, clashes; "Use
  * anyway" takes it from them.
  */
-export function TagKeyRecorder({ tag, onClose }: { tag: Tag; onClose: () => void }) {
+export function TagKeyRecorder({
+	open,
+	tag,
+	onClose,
+}: {
+	open: boolean;
+	tag: Tag;
+	onClose: () => void;
+}) {
 	const bindings = useBindings();
 	const keys = useTagKeys();
 	const tags = useTagList();
@@ -55,7 +63,7 @@ export function TagKeyRecorder({ tag, onClose }: { tag: Tag; onClose: () => void
 		const other = otherTag(chord);
 		return clashText(reservedForTagKey(chord), [
 			...shortcutsOnKey(bindings, chord).map((id) => `“${shortcutDef(id).label}”`),
-			...(other ? [`the key of the tag “${other.name}”`] : []),
+			...(other ? [`the tag “${other.name}”`] : []),
 		]);
 	};
 	const save = (chord: Chord) => {
@@ -70,6 +78,7 @@ export function TagKeyRecorder({ tag, onClose }: { tag: Tag; onClose: () => void
 	};
 	return (
 		<KeyRecorder
+			open={open}
 			replacing={replacing}
 			clash={clash}
 			save={save}
@@ -175,33 +184,24 @@ export function TagKeyCard({
 }) {
 	const [picked, setPicked] = useState<Tag | null>(null);
 	const tag = given ?? picked;
-	const close = () => {
-		onOpenChange(false);
-		setPicked(null);
-	};
 	return (
 		<Popover
 			open={open}
-			onOpenChange={(next) => {
-				onOpenChange(next);
-				if (!next) {
-					setPicked(null);
-				}
-			}}
+			onOpenChange={onOpenChange}
+			onOpenChangeComplete={(opened) => !opened && setPicked(null)}
 		>
 			{trigger}
 			<GrowPopup
 				overlap={32}
 				align={align}
-				title={tag ? `Key for ${tag.name}` : "Give a tag a key"}
+				title={tag ? `Key for ${tag.name}` : "Add tag key"}
 				className="w-80 p-3"
 			>
-				{open &&
-					(tag ? (
-						<TagKeyRecorder tag={tag} onClose={close} />
-					) : (
-						<TagFinder onPick={setPicked} onClose={close} />
-					))}
+				{tag ? (
+					<TagKeyRecorder open={open} tag={tag} onClose={() => onOpenChange(false)} />
+				) : (
+					<TagFinder onPick={setPicked} onClose={() => onOpenChange(false)} />
+				)}
 			</GrowPopup>
 		</Popover>
 	);
@@ -249,7 +249,7 @@ export function TagKeySettings() {
 		<Group
 			icon={<TagIcon className="size-4 text-muted-foreground" />}
 			title="Tag keys"
-			description="In a song list, tags the songs at the cursor. Elsewhere, the playing song."
+			description="Tags the selected songs, or the playing one."
 			action={
 				<TagKeyCard
 					open={adding}
@@ -257,9 +257,9 @@ export function TagKeySettings() {
 					trigger={
 						<PopoverTrigger
 							render={<Button type="button" size="sm" variant="ghost" />}
-							aria-label="Give a tag a key"
+							aria-label="Add tag key"
 						>
-							<Plus /> Give a tag a key
+							<Plus /> Add tag key
 						</PopoverTrigger>
 					}
 				/>
@@ -270,9 +270,7 @@ export function TagKeySettings() {
 					<TagKeyRow key={tag.id} tag={tag} chord={chord} />
 				))}
 				{keyed.length === 0 && (
-					<p className={cn(PAGE_SIDES, "py-3 text-muted-foreground text-sm")}>
-						No tag has a key yet
-					</p>
+					<p className={cn(PAGE_SIDES, "py-3 text-muted-foreground text-sm")}>No tag keys</p>
 				)}
 			</div>
 		</Group>

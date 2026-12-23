@@ -33,6 +33,7 @@ import { audioUrl, type ImportGroup, type ImportTrack } from "#/lib/api.ts";
 import { clock } from "#/lib/format.ts";
 import { groupFacts, type Quality, qualityOf } from "#/lib/import-meta.ts";
 import { allKeys, type Edit, newKeys, type Placement, trackKey } from "#/lib/import-state.ts";
+import { LIST_GROUP } from "#/lib/list-motion.ts";
 import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER } from "#/lib/page-layout.ts";
 import { TRASH } from "#/lib/platform.ts";
 import type { Modifiers } from "#/lib/selection.ts";
@@ -121,7 +122,7 @@ function Check({
 function QualityChip({ quality }: { quality: Quality }) {
 	return (
 		<span
-			data-hint={quality.low ? "Low bitrate: may sound thin on a club system" : quality.label}
+			data-hint={quality.low ? "Low bitrate" : quality.label}
 			className={cn(
 				"inline-flex max-w-full truncate rounded px-1.5 py-px font-medium text-2xs tabular-nums",
 				quality.low ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground",
@@ -203,12 +204,14 @@ function PlayCell({
 /** Text that looks like a label until hovered or focused, then edits in place. */
 function InlineField({
 	label,
+	placeholder = label,
 	suggestions,
 	value,
 	onChange,
 	className,
 }: {
 	label: string;
+	placeholder?: string;
 	suggestions: readonly string[];
 	value: string;
 	onChange: (v: string) => void;
@@ -219,7 +222,7 @@ function InlineField({
 			aria-label={label}
 			suggestions={suggestions}
 			value={value}
-			placeholder={label}
+			placeholder={placeholder}
 			onValueChange={onChange}
 			onClick={(e) => e.stopPropagation()}
 			onDoubleClick={(e) => e.stopPropagation()}
@@ -271,14 +274,15 @@ function ReleaseFacts({ group }: { group: ImportGroup }) {
 		[<Building2 key="l" />, f.label, "Label"],
 	];
 	return (
-		<span className="hidden min-w-0 items-center gap-3 text-muted-foreground text-xs @xl/import:flex">
+		// One line: a fact that does not fit whole wraps out of sight instead of being cut to a letter.
+		<span className="hidden h-4 min-w-0 flex-1 flex-wrap items-center gap-x-3 overflow-hidden text-muted-foreground text-xs @xl/import:flex">
 			{items.map(
 				([icon, value, title]) =>
 					value && (
 						<span
 							key={title}
 							data-hint={title}
-							className="flex min-w-0 items-center gap-1 [&_svg]:size-3 [&_svg]:shrink-0 [&_svg]:opacity-60"
+							className="flex h-4 max-w-full items-center gap-1 [&_svg]:size-3 [&_svg]:shrink-0 [&_svg]:opacity-60"
 						>
 							{icon}
 							<span className="truncate">{value}</span>
@@ -287,10 +291,10 @@ function ReleaseFacts({ group }: { group: ImportGroup }) {
 			)}
 			{f.embeddedArt && (
 				<span
-					data-hint="Cover art inside the files"
+					data-hint="Has cover art"
 					role="img"
-					aria-label="Cover art inside the files"
-					className="[&_svg]:size-3 [&_svg]:opacity-60"
+					aria-label="Has cover art"
+					className="flex h-4 items-center [&_svg]:size-3 [&_svg]:opacity-60"
 				>
 					<ImageIcon />
 				</span>
@@ -299,13 +303,16 @@ function ReleaseFacts({ group }: { group: ImportGroup }) {
 	);
 }
 
-const STATUS: Record<Exclude<ImportTrack["status"], "new">, { label: string; hint: string }> = {
-	inLibrary: { label: "In library", hint: "This exact file is already in your library." },
+const STATUS: Record<
+	Exclude<ImportTrack["status"], "new">,
+	{ label: string; hint: string | null }
+> = {
+	inLibrary: { label: "In library", hint: null },
 	sameAudio: {
 		label: "Same audio",
-		hint: "Your library has this recording under another name or tags",
+		hint: "In your library under another name",
 	},
-	duplicate: { label: "Repeat", hint: "The same audio appears earlier in Downloads." },
+	duplicate: { label: "Repeat", hint: "Appears twice here" },
 };
 
 /** Why a track cannot be imported, with where the library has it on hover. */
@@ -314,7 +321,7 @@ function StatusBadge({ track }: { track: ImportTrack }) {
 		return null;
 	}
 	const s = STATUS[track.status];
-	const hint = track.sameAs ? `${s.hint}: ${track.sameAs}` : s.hint;
+	const hint = [s.hint, track.sameAs].filter(Boolean).join(": ") || undefined;
 	return (
 		<Badge variant="secondary" data-hint={hint} className="shrink-0">
 			{s.label}
@@ -364,7 +371,7 @@ function TrackRow({
 			items={[
 				{ label: "Play", icon: <Play />, onSelect: () => p.playback.onToggle(track) },
 				isNew && {
-					label: keys.length > 1 ? "Import picked" : "Import",
+					label: keys.length > 1 ? "Import selected" : "Import",
 					icon: <Plus />,
 					disabled: p.busy,
 					onSelect: () => p.onImport(keys),
@@ -399,7 +406,7 @@ function TrackRow({
 					!isNew && "text-muted-foreground",
 				)}
 			>
-				<Check checked={picked} label={`Pick ${track.title}`} onChange={() => p.onToggle(key)} />
+				<Check checked={picked} label={`Select ${track.title}`} onChange={() => p.onToggle(key)} />
 				<PlayCell track={track} playback={p.playback} number={number} />
 				<span className="flex min-w-0 items-center gap-2 pl-10" data-hint={track.file}>
 					{/* The artist only where it is not the release's. */}
@@ -416,19 +423,38 @@ function TrackRow({
 	);
 }
 
-/** Album and artist, editable in place, and what the release adds up to. */
-function ReleaseName({ p, single }: { p: ReleaseProps; single: boolean }) {
+/**
+ * What the release is, by whom, and what it adds up to; album and artist are edited in place. A
+ * single is known by its song, so its album goes with the facts.
+ */
+function ReleaseName({ p, single }: { p: ReleaseProps; single: ImportTrack | undefined }) {
 	const { group, edit } = p;
+	const album = (className: string) => (
+		<InlineField
+			label="Album"
+			placeholder={single ? "Add album" : "Album"}
+			suggestions={p.albums}
+			value={edit.album}
+			onChange={(v) => p.onEdit({ artist: edit.artist, album: v })}
+			className={className}
+		/>
+	);
 	return (
 		<div className="min-w-0 flex-1">
 			<div className="flex min-w-0 items-center">
-				<InlineField
-					label="Album"
-					suggestions={p.albums}
-					value={edit.album}
-					onChange={(v) => p.onEdit({ artist: edit.artist, album: v })}
-					className="max-w-[60%] font-medium text-sm md:text-sm"
-				/>
+				{single ? (
+					<span
+						className={cn(
+							"max-w-[60%] shrink-0 truncate px-1 font-medium text-sm",
+							single.status !== "new" && "text-muted-foreground",
+						)}
+						data-hint={single.file}
+					>
+						{single.title}
+					</span>
+				) : (
+					album("max-w-[60%] font-medium text-sm md:text-sm")
+				)}
 				{/* The artist reads as it does under every title: after a microphone, not the word "by". */}
 				<Mic2
 					aria-hidden="true"
@@ -443,6 +469,7 @@ function ReleaseName({ p, single }: { p: ReleaseProps; single: boolean }) {
 				/>
 			</div>
 			<div className="flex min-w-0 items-center gap-3 px-1 text-muted-foreground text-xs">
+				{single && album("-ml-1 h-4 w-28 shrink-0 text-xs md:text-xs")}
 				<span className="shrink-0">{PLACEMENT[p.placement]}</span>
 				{!single && <span className="shrink-0 tabular-nums">{group.tracks.length} tracks</span>}
 				{group.fromZip && (
@@ -466,8 +493,7 @@ function ImportReleaseButton({ keys, p }: { keys: readonly string[]; p: ReleaseP
 				e.stopPropagation();
 				p.onImport(keys);
 			}}
-			data-hint={`Import the ${keys.length} new ${keys.length === 1 ? "song" : "songs"} of this release`}
-			className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-primary text-xs opacity-0 outline-none transition-opacity hover:bg-primary/10 focus-visible:opacity-100 disabled:hidden group-hover/row:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-3.5"
+			className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-primary-ink text-xs opacity-0 outline-none transition-opacity hover:bg-primary/10 focus-visible:opacity-100 disabled:hidden group-hover/row:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-3.5"
 		>
 			<Plus /> Import
 		</button>
@@ -527,7 +553,7 @@ function releaseMenu(
 			disabled: p.busy,
 			onSelect: () => p.onImport(fresh),
 		},
-		{ label: "Pick all", icon: <CheckSquare />, onSelect: () => p.onSetMany(keys, true) },
+		{ label: "Select all", icon: <CheckSquare />, onSelect: () => p.onSetMany(keys, true) },
 		"separator",
 		{
 			label: `Move ${p.group.fromZip ? "zip" : "release"} to ${TRASH}…`,
@@ -552,8 +578,11 @@ export function ReleaseRows(p: ReleaseProps) {
 	const all = picked > 0 && picked === keys.length;
 	const pickAll = () => p.onSetMany(keys, !all);
 	return (
-		<div className="@container/import">
-			<RowMenu label={edit.album || group.origin} items={releaseMenu(p, keys, fresh)}>
+		<div {...LIST_GROUP} className="@container/import">
+			<RowMenu
+				label={single?.title ?? (edit.album || group.origin)}
+				items={releaseMenu(p, keys, fresh)}
+			>
 				<div
 					role="option"
 					aria-selected={all}
@@ -572,7 +601,11 @@ export function ReleaseRows(p: ReleaseProps) {
 					<Check
 						checked={all}
 						some={picked > 0}
-						label={`Pick every song of ${edit.album || "this release"}`}
+						label={
+							single
+								? `Select ${single.title}`
+								: `Select every song of ${edit.album || "this release"}`
+						}
 						onChange={pickAll}
 					/>
 					{single ? (
@@ -582,13 +615,13 @@ export function ReleaseRows(p: ReleaseProps) {
 					)}
 					<div className="flex min-w-0 items-center gap-2">
 						<Thumb group={group} />
-						<ReleaseName p={p} single={single !== undefined} />
+						<ReleaseName p={p} single={single} />
 						{single ? (
 							<StatusBadge track={single} />
 						) : (
 							picked > 0 && (
 								<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-									{picked} of {keys.length}
+									{picked} of {keys.length} selected
 								</span>
 							)
 						)}
@@ -609,7 +642,7 @@ export function ReleaseRows(p: ReleaseProps) {
 /** Column names over the list, in the same grid as the rows. */
 export function BrowserHeader() {
 	const cols: [string, ReactNode][] = [
-		["Time", <Clock key="t" />],
+		["Length", <Clock key="t" />],
 		["Quality", null],
 	];
 	return (

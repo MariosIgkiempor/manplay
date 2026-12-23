@@ -5,6 +5,7 @@ import { Fold, useFold } from "#/components/ui/fold.tsx";
 import type { ExportList, ExportSelection, WordTag } from "#/lib/api.ts";
 import { rowKeyOf, rowPath } from "#/lib/export-rows.ts";
 import { countOf } from "#/lib/format.ts";
+import { useListMotion } from "#/lib/list-motion.ts";
 import { tagHierarchy } from "#/lib/tag-display.ts";
 import { useInTagOrder } from "#/lib/use-library-tags.ts";
 import { useExportSources, useWordTags } from "#/lib/use-usb-export.ts";
@@ -28,6 +29,7 @@ export function WordTags({
 	lists: readonly ExportList[];
 	className?: string;
 }) {
+	const moveTags = useListMotion();
 	const inTagOrder = useInTagOrder();
 	const fold = useFold(
 		inTagOrder(tags, (tag) => tag.path),
@@ -44,7 +46,7 @@ export function WordTags({
 			<p className="text-pretty text-warning text-xs">
 				{countOf(tags.length, "tag")} without an emoji, exported in words
 			</p>
-			<ul className="space-y-0.5">
+			<ul ref={moveTags} className="space-y-0.5">
 				{fold.items.map((tag) => (
 					<WordTagRow
 						key={tag.id}

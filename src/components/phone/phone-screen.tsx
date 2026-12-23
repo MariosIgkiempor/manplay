@@ -2,23 +2,20 @@ import { type ReactNode, type Ref, type RefObject, useLayoutEffect, useRef, useS
 import { BackButton } from "#/components/phone/phone-buttons.tsx";
 import { GROW_LAYER_ATTRIBUTE } from "#/lib/grow-card.ts";
 import { largeTitleIn, restingTop } from "#/lib/large-title.ts";
+import { LIST_BAR_ROOM } from "#/lib/list-bar.ts";
 import { reducedMotion } from "#/lib/motion.ts";
 import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
 import { SHADE_ATTRIBUTE } from "#/lib/push-stage.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
- * The screen's buttons in the nav bar (search, sort, its menu, a search's Cancel): the accent on
- * one solid ground, since the record lies behind them, each taking presses 44 points wide. An open
- * search takes the whole bar, as on an iPhone.
+ * The screen's buttons in the nav bar, its main action and its menu: quiet, on one solid ground,
+ * since the record lies behind them, each taking presses 44 points wide.
  */
 const NAV_TOOLS = cn(
-	"col-start-3 row-start-1 flex items-center justify-end gap-2 group-has-[[data-search-open]]/nav:col-span-full group-has-[[data-search-open]]/nav:min-w-0 [&>div]:h-9",
-	"[&_button]:h-9 [&_button]:min-h-0 [&_button]:min-w-9 [&_button]:justify-center [&_button]:rounded-full [&_button]:border-0 [&_button]:bg-nav-tool! [&_button]:px-2 [&_button]:font-semibold [&_button]:text-primary [&_button]:shadow-none [&_button_svg]:size-[1.125rem]",
+	"col-start-3 row-start-1 flex items-center justify-end gap-2 [&>div]:h-9",
+	"[&_button]:h-9 [&_button]:min-h-0 [&_button]:min-w-9 [&_button]:justify-center [&_button]:rounded-full [&_button]:border-0 [&_button]:bg-nav-tool! [&_button]:px-2 [&_button]:font-semibold [&_button]:text-foreground [&_button]:shadow-none [&_button_svg]:size-[1.125rem]",
 	"[&_button]:touch-target",
-	// A menu button that names its choice (a sort) shows only its icon here; the words stay its name.
-	"[&_button[aria-haspopup=menu]]:gap-0 [&_button[aria-haspopup=menu]]:text-[0px]",
-	"[&_search[data-search-open]]:h-9 [&_search[data-search-open]]:rounded-full [&_search[data-search-open]]:bg-nav-tool [&_search[data-search-open]]:px-3 [&_search[data-search-open]_button]:bg-transparent!",
 );
 
 /** What has gone under the nav bar. */
@@ -135,18 +132,18 @@ function NavBar({
 				)}
 			/>
 			{/* The title keeps to the middle of the screen while there is room beside the buttons. */}
-			<div className="group/nav relative grid h-11 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] has-[[data-search-open]]:grid-cols-1 items-center gap-2 px-3">
+			<div className="relative grid h-11 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 px-3">
 				{back && (
 					<BackButton
 						label={back.label}
 						onPress={back.go}
-						className="row-start-1 justify-self-start group-has-[[data-search-open]]/nav:hidden"
+						className="row-start-1 justify-self-start"
 					/>
 				)}
 				<div
 					aria-hidden="true"
 					className={cn(
-						"pointer-events-none col-start-2 row-start-1 min-w-0 truncate font-semibold text-md group-has-[[data-search-open]]/nav:hidden",
+						"pointer-events-none col-start-2 row-start-1 min-w-0 truncate font-semibold text-md",
 						fade,
 						title === null && "opacity-0",
 					)}
@@ -216,7 +213,8 @@ export function PhoneScreen({
 			<div
 				ref={scroller}
 				className={cn(
-					"@container/main relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain scroll-pt-[calc(env(safe-area-inset-top)+2.75rem)] scroll-pb-[var(--phone-float,0px)] pt-[calc(env(safe-area-inset-top)+2.75rem)]",
+					LIST_BAR_ROOM,
+					"@container/main relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain scroll-pt-[calc(env(safe-area-inset-top)+2.75rem+var(--list-bar-room))] scroll-pb-[var(--phone-float,0px)] pt-[calc(env(safe-area-inset-top)+2.75rem)]",
 					className,
 				)}
 				{...{ [SCREEN_SCROLLER_ATTRIBUTE]: "", [GROW_LAYER_ATTRIBUTE]: "" }}

@@ -14,9 +14,10 @@ import {
 	Mic2,
 	Type,
 } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
+import { BAR_CONTROL, BAR_WORD } from "#/lib/list-bar.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import type { ListSort, SortOption } from "#/lib/sorting.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
@@ -41,23 +42,15 @@ const ICONS: Record<string, ReactNode> = {
 const item =
 	"flex cursor-default items-center gap-2.5 rounded-md px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-muted [&_svg]:size-4 [&_svg]:shrink-0";
 
-const TRIGGER =
-	"flex h-7 items-center gap-1.5 rounded-md px-2 text-muted-foreground text-xs outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 data-[open]:bg-muted data-[open]:text-foreground [&_svg]:size-3.5";
-
-/** What a list is sorted by, as a button that opens the choices and the direction. */
+/** What a list is sorted by, as a control of its `ListBar` that opens the choices and the direction. */
 export function SortMenu<K extends string>({
 	options,
 	value,
 	onChange,
-	segment = false,
-	className,
 }: {
 	options: readonly SortOption<K>[];
 	value: ListSort<K>;
 	onChange: (sort: ListSort<K>) => void;
-	/** Shown as one segment of a page header's button group, sized and outlined like its buttons. */
-	segment?: boolean;
-	className?: string | undefined;
 }) {
 	const phone = usePhoneLayout();
 	const current = options.find((o) => o.key === value.key) ?? options[0];
@@ -72,8 +65,8 @@ export function SortMenu<K extends string>({
 			<button
 				type="button"
 				aria-haspopup="menu"
-				{...(segment ? { "data-slot": "button", "data-variant": "outline" } : {})}
-				className={cn(TRIGGER, className)}
+				aria-label={current.label}
+				className={BAR_CONTROL}
 				onClick={() =>
 					openPhoneMenu({
 						kind: "entries",
@@ -98,27 +91,17 @@ export function SortMenu<K extends string>({
 				}
 			>
 				<Arrow />
-				{current.label}
 			</button>
 		);
 	}
 	return (
 		<MenuRoot>
 			<MenuTrigger
-				// In a ButtonGroup it is drawn as one of the group's buttons. UI SDK names its trigger's
-				// slot itself, so the group's slot goes on the element it renders.
-				{...(segment
-					? {
-							render: (props: ComponentProps<"button">) => (
-								<button {...props} type="button" data-slot="button" data-variant="outline" />
-							),
-						}
-					: {})}
 				data-hint={`Sorted by ${current.label.toLowerCase()}, ${direction.toLowerCase()}`}
-				className={cn(TRIGGER, className)}
+				className={BAR_CONTROL}
 			>
 				<Arrow />
-				{current.label}
+				<span className={BAR_WORD}>{current.label}</span>
 			</MenuTrigger>
 			<MenuPopup sideOffset={4} align="end" className="card-surface w-60 p-1 outline-none">
 				<MenuRadioGroup

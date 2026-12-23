@@ -3,7 +3,7 @@ import { Hint } from "#/components/ui/hint.tsx";
 import { cn } from "#/lib/utils.ts";
 
 const TONES = {
-	muted: "text-muted-foreground/70",
+	muted: "text-muted-foreground",
 	primary: "text-primary",
 	warning: "text-warning",
 	success: "text-success",

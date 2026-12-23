@@ -154,9 +154,8 @@ export function useSmartPlaylistMenu({ onRename }: { onRename?: (p: SmartListing
 							void remove.start(id);
 						}}
 					>
-						<Facts label="Its rules go. The songs stay in your library, and drives keep it until their next export.">
-							<Fact tone="lost">Rules</Fact>
-							<Fact tone="kept">Songs</Fact>
+						<Facts>
+							<Fact tone="kept">Songs stay in your library</Fact>
 							<Fact tone="kept">On drives until next export</Fact>
 						</Facts>
 					</ConfirmDialog>

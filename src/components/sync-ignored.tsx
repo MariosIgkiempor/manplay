@@ -3,6 +3,7 @@ import { ForEveryone } from "#/components/library-wide.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import type { Ignored, IgnoreRule } from "#/lib/api.ts";
 import { countOf } from "#/lib/format.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 
 const ruleKey = (r: IgnoreRule) => `${r.scope}:${r.rel.join("/")}`;
 
@@ -24,6 +25,7 @@ export function SyncIgnoredList({
 	/** On the Remote Library, the library whose members all share the list. */
 	library?: string | null;
 }) {
+	const moveRows = useListMotion();
 	if (ignored.length === 0) {
 		return null;
 	}
@@ -31,49 +33,51 @@ export function SyncIgnoredList({
 	return (
 		<details className="px-[var(--diff-inset,0px)] py-2 text-xs">
 			<summary className="cursor-pointer text-muted-foreground">
-				{ignored.length.toLocaleString()} ignored: never copied here or deleted there
+				{ignored.length.toLocaleString()} ignored
 			</summary>
-			{library !== null && (
-				<div className="mt-2">
-					<ForEveryone library={library} />
-				</div>
-			)}
-			<ul className="mt-2 space-y-1">
-				{ignored.map((i) => (
-					<li key={ruleKey(i)} className="flex min-w-0 items-center gap-2">
-						{i.scope === "folder" ? (
-							<Folder aria-label="Folder" className="size-3.5 shrink-0 text-muted-foreground" />
-						) : (
-							<File aria-label="File" className="size-3.5 shrink-0 text-muted-foreground" />
-						)}
-						<span data-copyable className="min-w-0 flex-1 break-all font-mono">
-							{i.rel.join("/")}
-						</span>
-						<span className="shrink-0 text-muted-foreground tabular-nums">{hiding(i.files)}</span>
-						<Button
-							variant="ghost"
-							size="xs"
-							disabled={busy}
-							onClick={() => onUnignore([{ rel: i.rel, scope: i.scope }])}
-						>
-							<Eye />
-							Unignore
-						</Button>
-					</li>
-				))}
-			</ul>
-			{ignored.length > 1 && (
-				<Button
-					variant="outline"
-					size="xs"
-					className="mt-2"
-					disabled={busy}
-					onClick={() => onUnignore(rules)}
-				>
-					<Eye />
-					Unignore all
-				</Button>
-			)}
+			<div ref={moveRows}>
+				{library !== null && (
+					<div className="mt-2">
+						<ForEveryone library={library} />
+					</div>
+				)}
+				<ul {...LIST_GROUP} className="mt-2 space-y-1">
+					{ignored.map((i) => (
+						<li key={ruleKey(i)} className="flex min-w-0 items-center gap-2">
+							{i.scope === "folder" ? (
+								<Folder aria-label="Folder" className="size-3.5 shrink-0 text-muted-foreground" />
+							) : (
+								<File aria-label="File" className="size-3.5 shrink-0 text-muted-foreground" />
+							)}
+							<span data-copyable className="min-w-0 flex-1 break-all font-mono">
+								{i.rel.join("/")}
+							</span>
+							<span className="shrink-0 text-muted-foreground tabular-nums">{hiding(i.files)}</span>
+							<Button
+								variant="ghost"
+								size="xs"
+								disabled={busy}
+								onClick={() => onUnignore([{ rel: i.rel, scope: i.scope }])}
+							>
+								<Eye />
+								Unignore
+							</Button>
+						</li>
+					))}
+				</ul>
+				{ignored.length > 1 && (
+					<Button
+						variant="outline"
+						size="xs"
+						className="mt-2"
+						disabled={busy}
+						onClick={() => onUnignore(rules)}
+					>
+						<Eye />
+						Unignore all
+					</Button>
+				)}
+			</div>
 		</details>
 	);
 }

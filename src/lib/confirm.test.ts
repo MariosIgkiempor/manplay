@@ -36,20 +36,14 @@ describe("removeForEveryoneQuestion", () => {
 			["Glue.flac"],
 			1,
 			"Remove “Glue.flac” for everyone in Booth Library?",
-			[
-				"The song goes to the Trash and leaves every device.",
-				"You can restore it for 30 days under Recently deleted.",
-			],
+			["It goes to the Trash on every device.", "Kept for 30 days in Recently deleted."],
 		],
 		[
 			"a folder of 25",
 			["Bicep"],
 			25,
 			"Remove “Bicep” for everyone in Booth Library?",
-			[
-				"25 songs go to the Trash and leave every device.",
-				"You can restore them for 30 days under Recently deleted.",
-			],
+			["25 songs go to the Trash on every device.", "Kept for 30 days in Recently deleted."],
 		],
 		[
 			"two folders with more than go without asking",
@@ -57,9 +51,9 @@ describe("removeForEveryoneQuestion", () => {
 			26,
 			"Remove 2 items for everyone in Booth Library?",
 			[
-				"26 songs go to the Trash and leave every device.",
-				"You can restore them for 30 days under Recently deleted.",
-				"That many at once wait for one more OK before they leave the other devices.",
+				"26 songs go to the Trash on every device.",
+				"Kept for 30 days in Recently deleted.",
+				"More than 25 at once need one more OK.",
 			],
 		],
 	])("%s", (_name, names, songs, title, lines) => {
@@ -81,13 +75,13 @@ describe("streamOnlyQuestion", () => {
 		{
 			device: "streamed",
 			count: 1,
-			first: "dubpl8 can clear its file from this phone to make room.",
+			first: "Its file may be cleared from this phone.",
 			destructive: false,
 		},
 		{
 			device: "streamed",
 			count: 3,
-			first: "dubpl8 can clear their files from this phone to make room.",
+			first: "Their files may be cleared from this phone.",
 			destructive: false,
 		},
 	] as const)("$device, $count", ({ device, count, first, destructive }) => {

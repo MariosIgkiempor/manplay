@@ -41,7 +41,7 @@ import { SidebarSmartPlaylists } from "#/components/sidebar-smart-playlists.tsx"
 import { BackupsGroup, ImportGroup, RemoteRow } from "#/components/sidebar-sync.tsx";
 import { SidebarTagTree } from "#/components/sidebar-tag-tree.tsx";
 import { useTutorialShown } from "#/components/tutorial-entries.tsx";
-import { pillFrame, pillSide } from "#/components/ui/choice-pill.tsx";
+import { PillLight, pillFrame, pillSide } from "#/components/ui/choice-pill.tsx";
 import {
 	DRAG_SCROLL,
 	DROP_HOLD,
@@ -53,6 +53,7 @@ import { fitOrInitial, fitWidth, namesAt } from "#/lib/fit-width.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { reducedMotion, tripMotion } from "#/lib/motion.ts";
 import { SIDEBAR_TOGGLE_SLOT } from "#/lib/page-layout.ts";
+import { usePillGlide } from "#/lib/pill-glide.ts";
 import { useDevice } from "#/lib/queries.ts";
 import { type OrderList, SIDEBAR_GROUPS, type SidebarGroup } from "#/lib/sidebar-order.ts";
 import { floats } from "#/lib/sidebar-view.ts";
@@ -180,8 +181,11 @@ function NavLink({ to, label, icon }: { to: NavPage; label: string; icon: ReactN
 function ModeSwitch() {
 	const performing = !!useRowMatch()({ to: "/perform" });
 	const browsing = !!useRowMatch()({ to: "/" });
+	const pill = useRef<HTMLElement>(null);
+	usePillGlide(pill, performing ? "/perform" : "/");
 	return (
 		<nav
+			ref={pill}
 			aria-label="Mode"
 			// See-through, so Perform's browse highlight shows behind the Library side.
 			className={cn(pillFrame(), "flex w-full bg-transparent dark:bg-transparent")}
@@ -223,6 +227,7 @@ function ModeSide({
 			{...(tour === undefined ? {} : tourTarget(tour))}
 			className={cn(pillSide(lit), "flex-1 justify-center", page && CURRENT_ROW)}
 		>
+			<PillLight side={to} chosen={lit} />
 			{icon}
 			{label}
 		</Link>
@@ -322,7 +327,7 @@ function Rail({ covered }: { covered: boolean }) {
 				<IconLink to="/metadata" label="Metadata" icon={<Database />} className={RAIL_LINK} />
 				<IconLink
 					to="/remote"
-					label={library === null ? "Share a library…" : "Remote Library"}
+					label={library === null ? "Start a library…" : "Remote Library"}
 					icon={<Users />}
 					dot={library !== null && (state.kind === "syncing" || state.kind === "needsYou")}
 					className={RAIL_LINK}
@@ -370,7 +375,7 @@ function Sections() {
 					<ImportGroup />
 					<SidebarGear />
 				</Section>
-				<Section label="Organise" name="organise" held={browsing} {...LIST_GROUP} {...DROP_HOLD}>
+				<Section label="Organize" name="organise" held={browsing} {...LIST_GROUP} {...DROP_HOLD}>
 					<OrganiseGroups />
 					<SidebarActivity />
 				</Section>

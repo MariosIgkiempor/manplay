@@ -356,6 +356,7 @@ export function useUsbExport(drive: UsbDrive) {
 		openTags: draft.openTags ?? openAtFirst,
 		setOpenTags: (openTags: ReadonlySet<string>) => change({ openTags }),
 		query: draft.query,
+		setQuery: (query: string) => change({ query }),
 		focus: draft.focus,
 		setFocus: (focus: RowKey) => change({ focus }),
 	};

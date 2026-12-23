@@ -1,15 +1,15 @@
 import { MenuItemIndicator, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Check, ChevronDown, Lock } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { EffectText, ExportList } from "#/components/export-list.tsx";
 import { ExportSongs } from "#/components/export-songs.tsx";
 import { FormFooter } from "#/components/form-frame.tsx";
+import { ListBar } from "#/components/list-bar.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
 import { EmptyLine, EmptyState, ErrorLine, Page } from "#/components/page.tsx";
 import { PageHeader } from "#/components/page-header.tsx";
 import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
 import { Group, Screen } from "#/components/screen.tsx";
-import { SearchField } from "#/components/search-field.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { ConfirmButton } from "#/components/ui/confirm-button.tsx";
 import { EffectList } from "#/components/ui/explainer.tsx";
@@ -35,19 +35,19 @@ import {
 } from "#/lib/export-rows.ts";
 import { plural } from "#/lib/export-selection.ts";
 import { formatBytes } from "#/lib/format.ts";
+import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { PAGE_SIDES } from "#/lib/page-layout.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { useDevice } from "#/lib/queries.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
+import { useSwapMotion } from "#/lib/use-swap-motion.ts";
 import {
 	originOf,
 	type UsbExportTab,
-	useExportDraft,
 	useExportListSongs,
 	useUsbExport,
-	useUsbExportRun,
 } from "#/lib/use-usb-export.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -63,6 +63,18 @@ const SLOW_PREVIEW_MS = 500;
  */
 export function UsbExportBody({ drive }: { drive: UsbDrive }) {
 	const x = useUsbExport(drive);
+	const status = x.run.latest?.status;
+	const stage = status === "pending" || status === "success" ? status : "choosing";
+	const swap = useSwapMotion(stage, "folds-in");
+	return (
+		<div key={stage} className={cn("contents", swap)}>
+			<ExportStage x={x} />
+		</div>
+	);
+}
+
+function ExportStage({ x }: { x: UsbExportTab }) {
+	const { drive } = x;
 	const picked = useDevice().drives === "picked";
 	const run = x.run.latest;
 	if (run?.status === "pending" && run.variables) {
@@ -77,11 +89,7 @@ export function UsbExportBody({ drive }: { drive: UsbDrive }) {
 		return (
 			<RunColumn>
 				<ExportSummary report={run.data} drive={drive} />
-				<FormFooter
-					status={
-						picked ? "The drive can be pulled out now" : "Eject the drive before unplugging it"
-					}
-				>
+				<FormFooter status={picked ? "Safe to unplug" : "Eject the drive before unplugging it"}>
 					<Button onClick={x.run.dismiss}>Done</Button>
 				</FormFooter>
 			</RunColumn>
@@ -131,6 +139,7 @@ function Chooser({
 	failed: string | null;
 }) {
 	const phone = usePhoneLayout();
+	const moveParts = useListMotion();
 	const { diff } = x.preview;
 	const groups = useMemo(
 		() => exportGroups({ sources, selection, diff, openTags: x.openTags, query: x.query }),
@@ -138,6 +147,17 @@ function Chooser({
 	);
 	const rows = rowsOf(groups);
 	const focus = rows.find((row) => row.key === x.focus) ?? firstRow(groups);
+	// A phone's short list needs none.
+	const searched = rowCount(sources, diff) > (phone ? SEARCH_FROM : 0);
+	const bar = searched && (
+		<ListBar>
+			<ListBar.Search
+				value={x.query}
+				onChange={x.setQuery}
+				placeholder="Search playlists and tags"
+			/>
+		</ListBar>
+	);
 	const list =
 		rows.length === 0 ? (
 			<NothingListed query={x.query} />
@@ -156,12 +176,13 @@ function Chooser({
 						search: { mount: x.drive.mount, tab: "export", list: key },
 					}),
 				}}
-				className={cn("pb-6", !phone && "min-w-0 flex-1 sm:overflow-y-auto sm:overscroll-contain")}
+				className={cn("pb-6", !phone && "min-h-0 flex-1 sm:overflow-y-auto sm:overscroll-contain")}
 			/>
 		);
 	return (
-		<>
+		<div ref={moveParts} className="sm:flex sm:min-h-0 sm:flex-1 sm:flex-col">
 			<div
+				{...LIST_GROUP}
 				className={cn(
 					PAGE_SIDES,
 					"flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 py-2.5 max-sm:gap-1.5 sm:border-hairline sm:border-b max-sm:pt-4",
@@ -173,12 +194,6 @@ function Chooser({
 						Gemini players cannot load {plural(diff.geminiUnplayable, "song")}: not MP3 or WAV
 					</p>
 				)}
-				{phone && rowCount(sources, diff) > SEARCH_FROM && (
-					// Beside the last chips while folded, a row of its own once open.
-					<div className="flex flex-1 has-data-search-open:basis-full">
-						<ExportSearch drive={x.drive} />
-					</div>
-				)}
 			</div>
 			<Problems x={x} failed={failed} />
 			<WordTags
@@ -187,15 +202,21 @@ function Chooser({
 				className={cn(PAGE_SIDES, "border-hairline border-b py-2.5")}
 			/>
 			{phone ? (
-				list
+				<div>
+					{bar}
+					{list}
+				</div>
 			) : (
 				<div className="flex min-h-0 flex-1">
-					{list}
+					<div className="flex min-w-0 flex-1 flex-col">
+						{bar}
+						{list}
+					</div>
 					{focus && <SongsPane x={x} sources={sources} selection={selection} row={focus} />}
 				</div>
 			)}
 			<ExportFooter x={x} sources={sources} selection={selection} />
-		</>
+		</div>
 	);
 }
 
@@ -243,23 +264,6 @@ function Problems({ x, failed }: { x: UsbExportTab; failed: string | null }) {
 	);
 }
 
-/** Filters every group of the list, while it shows; in the page's tab row, or over a phone's list. */
-export function ExportSearch({ drive, className }: { drive: UsbDrive; className?: string }) {
-	const { draft, change } = useExportDraft(drive);
-	const status = useUsbExportRun(drive).latest?.status;
-	if (status === "pending" || status === "success" || !drive.writable) {
-		return null;
-	}
-	return (
-		<SearchField
-			{...(className !== undefined && { className })}
-			value={draft.query}
-			onChange={(query) => change({ query })}
-			placeholder="Search playlists and tags"
-		/>
-	);
-}
-
 // ---- a row's songs ---------------------------------------------------------------
 
 /**
@@ -282,18 +286,37 @@ function useRowSongs(
 const plainGroup = (songs: readonly SongRef[] | undefined): SongGroup[] | null =>
 	songs === undefined ? null : [{ kind: "all", songs }];
 
+interface RowSongs {
+	row: LibraryRow | DriveRow;
+	groups: readonly SongGroup[] | null;
+}
+
+/** `now`, or while its songs are read the last row whose songs were, so the pane never empties. */
+function useLastRead(now: RowSongs): RowSongs {
+	const last = useRef(now);
+	const shown = now.groups === null && last.current.groups !== null ? last.current : now;
+	useEffect(() => {
+		last.current = shown;
+	});
+	return shown;
+}
+
 function SongsPane({
 	x,
 	sources,
 	selection,
-	row,
+	row: focus,
 }: {
 	x: UsbExportTab;
 	sources: ExportSources;
 	selection: ExportSelection;
 	row: LibraryRow | DriveRow;
 }) {
-	const { groups, error } = useRowSongs(x.preview.diff, sources, selection, row.key);
+	const read = useRowSongs(x.preview.diff, sources, selection, focus.key);
+	const { row, groups } = useLastRead({ row: focus, groups: read.groups });
+	const { error } = read;
+	const shown = `${row.key}:${groups?.map((group) => group.kind).join() ?? ""}`;
+	const swap = useSwapMotion(shown);
 	return (
 		<section
 			aria-label={`Songs of ${rowPath(row)}`}
@@ -311,8 +334,11 @@ function SongsPane({
 				</span>
 			</div>
 			{error && <ErrorLine className="px-5 py-2">{String(error)}</ErrorLine>}
-			{/* A new row starts at its own first songs. */}
-			{groups && <ExportSongs key={row.key} groups={groups} />}
+			{groups && (
+				<div key={shown} className={swap}>
+					<ExportSongs groups={groups} />
+				</div>
+			)}
 		</section>
 	);
 }
@@ -409,7 +435,9 @@ function ExportFooter({
 	return (
 		<FormFooter
 			className="max-sm:flex-col max-sm:items-stretch"
-			status={<SpaceMeter drive={drive} diff={diff} nothing={nothing} />}
+			status={
+				<SpaceMeter drive={drive} diff={diff} nothing={nothing} unread={preview.error !== null} />
+			}
 		>
 			{(drive.hasLibrary || drive.hasOneLibrary) && (
 				<ModeMenu
@@ -417,21 +445,16 @@ function ExportFooter({
 					onMode={(usbMode) => x.choose({ ...selection, usbMode })}
 				/>
 			)}
-			{question ? (
-				<ConfirmButton
-					{...button}
-					confirmLabel={question.label}
-					destructive
-					consequence={<EffectList effects={question.effects} />}
-					onConfirm={start}
-				>
-					Export
-				</ConfirmButton>
-			) : (
-				<Button {...button} onClick={start}>
-					Export
-				</Button>
-			)}
+			<ConfirmButton
+				{...button}
+				asks={question !== null}
+				confirmLabel={question?.label}
+				destructive
+				consequence={question && <EffectList effects={question.effects} />}
+				onConfirm={start}
+			>
+				Export
+			</ConfirmButton>
 		</FormFooter>
 	);
 }
@@ -441,10 +464,13 @@ function SpaceMeter({
 	drive,
 	diff,
 	nothing,
+	unread,
 }: {
 	drive: UsbDrive;
 	diff: UsbDiff | null;
 	nothing: boolean;
+	/** What the export changes could not be worked out; the page says why. */
+	unread: boolean;
 }) {
 	const total = Math.max(drive.totalBytes, 1);
 	const used = drive.totalBytes - drive.freeBytes;
@@ -471,7 +497,7 @@ function SpaceMeter({
 				/>
 			</div>
 			<p className="flex flex-wrap gap-x-1.5 text-foreground text-sm">
-				<span>{footerLine(diff, nothing)}</span>
+				<span>{footerLine(diff, nothing, unread)}</span>
 				{space &&
 					(fits ? (
 						<span className="text-muted-foreground">· {formatBytes(space.left)} left</span>
@@ -485,9 +511,12 @@ function SpaceMeter({
 	);
 }
 
-function footerLine(diff: UsbDiff | null, nothing: boolean): string {
+function footerLine(diff: UsbDiff | null, nothing: boolean, unread: boolean): string {
 	if (nothing) {
 		return "Nothing chosen";
+	}
+	if (unread) {
+		return "Could not read the drive";
 	}
 	return diff === null ? "Reading the drive…" : copyLine(diff);
 }

@@ -34,78 +34,64 @@ export type ChapterId = (typeof CHAPTER_IDS)[number];
 export interface Chapter {
 	id: ChapterId;
 	title: string;
-	/** What the chapter's features are for, in one line. */
-	purpose: string;
 }
 
 export const COMPUTER_CHAPTERS: readonly Chapter[] = [
-	{ id: "home", title: "Pick a home", purpose: "One folder dubpl8 owns and keeps tidy." },
+	{ id: "home", title: "Choose the music folder" },
 	{
 		id: "import",
-		title: "Bring it in",
-		purpose: "Music from Downloads, zips opened, songs you have marked.",
+		title: "Import songs",
 	},
 	{
 		id: "cleanUp",
-		title: "Clean it up",
-		purpose: "Tags looked up online, covers, duplicates sent to the Trash.",
+		title: "Fix metadata and duplicates",
 	},
 	{
 		id: "organise",
-		title: "Organise",
-		purpose: "Tags, playlists, and rules that fill themselves.",
+		title: "Tags and playlists",
 	},
 	{
 		id: "group",
-		title: "Tidy the sidebar",
-		purpose: "Tags and smart playlists you can find at a glance.",
+		title: "Icons and smart folders",
 	},
 	{
 		id: "quickTag",
-		title: "Tag fast",
-		purpose: "Songs without tags found, painted with a tag, and tagged by ear with one key.",
+		title: "Tag songs quickly",
 	},
 	{
 		id: "analyse",
-		title: "Analyze",
-		purpose: "BPM, key, beat grid and waveform, on this computer.",
+		title: "Analyze BPM and key",
 	},
-	{ id: "grid", title: "Fix the grid", purpose: "Beat 1 on the kick, cues on the drop." },
+	{ id: "grid", title: "Fix the beat grid" },
 	{
 		id: "perform",
-		title: "Mix it",
-		purpose: "Two decks and a mixer on screen, with or without a DDJ-400.",
+		title: "Mix on two decks",
 	},
-	{ id: "backUp", title: "Back it up", purpose: "Your own server or R2. It copies on its own." },
+	{ id: "backUp", title: "Back up" },
 	{
 		id: "share",
-		title: "Share it",
-		purpose: "One library on every device. A song deleted by mistake comes back.",
+		title: "Share between devices",
 	},
 	{
 		id: "export",
-		title: "Take it to the gig",
-		purpose: "USB for Pioneer, Serato, VirtualDJ, Gemini, or rekordbox.",
+		title: "Playlists on a USB drive",
 	},
 ];
 
 export const PHONE_CHAPTERS: readonly Chapter[] = [
 	{
 		id: "listen",
-		title: "Play it anywhere",
-		purpose: "Your whole library, streamed. Keep songs here for when there is no signal.",
+		title: "Stream and keep songs",
 	},
-	{ id: "organise", title: "Organise", purpose: "A tag and a playlist, from any song's menu." },
-	{ id: "quickTag", title: "Tag fast", purpose: "Songs played one after another, tagged by ear." },
+	{ id: "organise", title: "Tags and playlists" },
+	{ id: "quickTag", title: "Tag songs quickly" },
 	{
 		id: "share",
-		title: "Share it",
-		purpose: "One library on every device. A song deleted by mistake comes back.",
+		title: "Share between devices",
 	},
 	{
 		id: "export",
-		title: "Take it to the gig",
-		purpose: "Playlists on a USB drive, with no computer.",
+		title: "Playlists on a USB drive",
 	},
 ];
 

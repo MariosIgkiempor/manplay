@@ -61,7 +61,7 @@ function MemberList({ place }: { place: LibraryPlace }) {
 function Unreachable({ where = "the library's folder" }: { where?: string }) {
 	return (
 		<EmptyState kind="gone" title="No library there any more">
-			Nothing was found in {where}. Check that it is the right disk.
+			Check that {where} is the right disk.
 		</EmptyState>
 	);
 }

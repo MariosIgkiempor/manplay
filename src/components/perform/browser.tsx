@@ -8,6 +8,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { ChooseLibraryFolder } from "#/components/choose-library-folder.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { Song } from "#/components/song.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
@@ -163,7 +164,7 @@ const COLUMNS: readonly Column[] = [
 	},
 	{
 		id: "duration",
-		label: "Time",
+		label: "Length",
 		sort: "duration",
 		figure: true,
 		width: "3.5rem",
@@ -285,6 +286,10 @@ export function PerformBrowser({
 		},
 	});
 	const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+		// Enter on the empty list's own button presses it.
+		if (e.key === "Enter" && e.target instanceof HTMLButtonElement) {
+			return;
+		}
 		const key = browseKey(e);
 		if (key !== null && act(key)) {
 			e.preventDefault();
@@ -457,10 +462,10 @@ function SongList({
 			onScroll={(e) =>
 				setView({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })
 			}
-			className="relative min-h-0 flex-1 select-none overflow-y-auto overscroll-contain outline-none"
+			className="relative min-h-0 flex-1 select-none overflow-y-scroll overscroll-contain outline-none"
 		>
 			{songs.length === 0 ? (
-				<EmptyState title="No songs" />
+				<EmptyState title="No songs" action={<ChooseLibraryFolder />} />
 			) : (
 				<div className="relative" style={{ height: songs.length * row }}>
 					<div
@@ -518,7 +523,8 @@ function SongHeader({
 			className={cn(
 				SONG_GRID,
 				PAGE_SIDES,
-				"h-7 shrink-0 items-center border-hairline border-b text-muted-foreground text-xs",
+				// The rows' scrollbar lane, kept here too, so headings stand over their cells.
+				"h-7 shrink-0 items-center overflow-y-scroll border-hairline border-b text-muted-foreground text-xs",
 			)}
 		>
 			{columns.map((column) => {
@@ -584,13 +590,13 @@ function SortHeading({
 /** How a song suits the live one, in words and as a colour; nothing to say when neither fits. */
 function matchWords(fit: Match): { words: string; tone: string } | null {
 	if (fit.key && fit.tempo) {
-		return { words: "Key and tempo suit the live song", tone: "bg-success" };
+		return { words: "Key and tempo match", tone: "bg-success" };
 	}
 	if (fit.key) {
-		return { words: "Key suits the live song", tone: "bg-warning" };
+		return { words: "Key matches", tone: "bg-warning" };
 	}
 	if (fit.tempo) {
-		return { words: "Tempo suits the live song", tone: "bg-warning" };
+		return { words: "Tempo matches", tone: "bg-warning" };
 	}
 	return null;
 }
@@ -622,7 +628,7 @@ function TitleCell({ decks, landedOn, onLandedShown }: RowFacts) {
 					aria-label={`On deck ${deck}`}
 					onAnimationEnd={deck === landedOn ? onLandedShown : undefined}
 					className={cn(
-						"grid size-4 shrink-0 place-items-center rounded-sm bg-primary/20 font-semibold text-[0.625rem] text-primary",
+						"grid size-4 shrink-0 place-items-center rounded-sm bg-primary/20 font-semibold text-[0.625rem] text-primary-ink",
 						deck === landedOn &&
 							"fade-in-0 zoom-in-50 animate-in motion-pop motion-reduce:animate-none",
 					)}

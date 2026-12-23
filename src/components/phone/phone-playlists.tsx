@@ -6,7 +6,6 @@ import type { MenuEntry } from "#/components/menu.tsx";
 import { EmptyState, Page } from "#/components/page.tsx";
 import { Cover } from "#/components/page-header.tsx";
 import { SheetHead } from "#/components/phone/bottom-sheet.tsx";
-import { RoundButton } from "#/components/phone/phone-buttons.tsx";
 import { HiddenRow, PhoneListRow, PhoneListSection } from "#/components/phone/phone-list.tsx";
 import { LIST_ART, PhoneSmartRows, usePhoneSmartMenu } from "#/components/phone/phone-smart.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -83,26 +82,22 @@ export function PhonePlaylists() {
 	return (
 		<Page
 			title="Playlists"
-			actions={
-				<RoundButton
-					label="New playlist"
-					onPress={() =>
-						openPhoneMenu({
-							kind: "entries",
-							name: "New playlist",
-							head: <SheetHead title="New" />,
-							entries: [
-								{ label: "Playlist", icon: <ListMusic />, onSelect: nameNew },
-								{ label: "Smart playlist", icon: <Sparkles />, onSelect: nameNewSmart },
-								"separator",
-								...smart.newFolders,
-							],
-						})
-					}
-				>
-					<Plus />
-				</RoundButton>
-			}
+			action={{
+				label: "New playlist",
+				icon: <Plus />,
+				onSelect: () =>
+					openPhoneMenu({
+						kind: "entries",
+						name: "New playlist",
+						head: <SheetHead title="New" />,
+						entries: [
+							{ label: "Playlist", icon: <ListMusic />, onSelect: nameNew },
+							{ label: "Smart playlist", icon: <Sparkles />, onSelect: nameNewSmart },
+							"separator",
+							...smart.newFolders,
+						],
+					}),
+			}}
 		>
 			<Loaded
 				queries={[playlists.playlists, smart.list, smart.tree]}
