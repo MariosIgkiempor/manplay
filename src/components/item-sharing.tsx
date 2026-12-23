@@ -73,9 +73,10 @@ const SCOPE_SIDES: readonly PillSide<Scope>[] = [
 	{ value: "shared", label: "Shared", hint: "Shared with the library", icon: <Users /> },
 	{ value: "local", label: "Private", hint: "Only on this device", icon: <Lock />, tone: "quiet" },
 ];
+const COMPACT_SIDES = SCOPE_SIDES.map(({ icon: _, ...side }) => side);
 
 /**
- * Shared or private, side by side, with the current one lit. `compact` drops the words, for the
+ * Shared or private, side by side, with the current one lit. `compact` is the size of the
  * sidebar's new-item row. Choosing the other side calls `onChange`; the caller decides whether that
  * needs a confirm.
  */
@@ -101,7 +102,7 @@ export function ScopeSwitch({
 			onChange={onChange}
 			size={compact ? "small" : "normal"}
 			disabled={disabled}
-			sides={SCOPE_SIDES}
+			sides={compact ? COMPACT_SIDES : SCOPE_SIDES}
 			// Keeps focus where it was, so the new-item row's name field stays open.
 			onMouseDown={(e) => e.preventDefault()}
 		/>

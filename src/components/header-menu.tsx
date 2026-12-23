@@ -1,12 +1,7 @@
-import {
-	MenuCheckboxItem,
-	MenuItem,
-	MenuItemIndicator,
-	MenuSeparator,
-	MenuTrigger,
-} from "@ui-sdk/react/menu";
-import { Check, Ellipsis } from "lucide-react";
+import { MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
+import { Ellipsis } from "lucide-react";
 import type { ReactNode } from "react";
+import { MenuCheckRow } from "#/components/menu.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
 import { menuItem, popup } from "#/lib/menu-styles.ts";
@@ -117,20 +112,7 @@ export function HeaderMenu({
 							{row.label}
 						</MenuItem>
 					) : (
-						<MenuCheckboxItem
-							key={row.label}
-							value={row.label}
-							data-hint={row.hint}
-							disabled={row.disabled ?? false}
-							checked={row.checked}
-							onCheckedChange={row.onSelect}
-							className={menuItem}
-						>
-							<MenuItemIndicator keepMounted className="data-[unchecked]:invisible">
-								<Check />
-							</MenuItemIndicator>
-							{row.label}
-						</MenuCheckboxItem>
+						<MenuCheckRow key={row.label} item={{ ...row, checked: row.checked }} />
 					),
 				)}
 			</MenuPopup>

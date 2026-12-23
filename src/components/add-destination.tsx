@@ -100,6 +100,7 @@ export function AddR2({
 			onAdded(id);
 		},
 	});
+	const missing = R2_FIELDS.find(([key]) => key !== "prefix" && form[key] === "")?.[1];
 	return (
 		<form
 			id={formId}
@@ -125,18 +126,11 @@ export function AddR2({
 				))}
 			</Group>
 			{/* Pinned to the page's foot, outside the <form>: the button names its form. */}
-			<FormFooter status={add.isError ? String(add.error) : undefined} warn>
-				<Button
-					type="submit"
-					form={formId}
-					disabled={
-						add.isPending ||
-						form.account === "" ||
-						form.bucket === "" ||
-						form.keyId === "" ||
-						form.secret === ""
-					}
-				>
+			<FormFooter
+				status={add.isError ? String(add.error) : missing && `${missing} is missing`}
+				warn={add.isError}
+			>
+				<Button type="submit" form={formId} disabled={add.isPending || missing !== undefined}>
 					{add.isPending ? "Checking the bucket…" : "Add bucket"}
 				</Button>
 			</FormFooter>

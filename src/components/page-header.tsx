@@ -3,7 +3,11 @@ import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "re
 import { createPortal } from "react-dom";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ExportNameField } from "#/components/export-name-field.tsx";
-import { HeaderMenu, type HeaderMenuEntry } from "#/components/header-menu.tsx";
+import {
+	HeaderMenu,
+	type HeaderMenuEntry,
+	type HeaderMenuItem,
+} from "#/components/header-menu.tsx";
 import { RoundButton } from "#/components/phone/phone-buttons.tsx";
 import { PlaySongs } from "#/components/phone/play-songs.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -547,6 +551,8 @@ interface CollectionProps {
 	badge?: ReactNode;
 	/** More ⋯ rows, between Rename and Delete. */
 	menuExtra?: readonly HeaderMenuEntry[];
+	/** All the ⋯ rows, in place of Rename, the export name, `menuExtra` and Delete. */
+	menu?: readonly HeaderMenuEntry[] | undefined;
 	/** All the ⋯ rows on a phone: those holding it in a list gives, and the page's own. */
 	phoneMenu?: readonly SheetEntry[] | undefined;
 	/** Starts choosing its songs, as a button in a phone's bar (`useChooseSongsEntry`). */
@@ -559,6 +565,28 @@ interface CollectionProps {
 	titleIcon?: ReactNode;
 	/** The name it is exported as onto drives and servers, set from ⋯. */
 	exportName?: ExportNameProp | undefined;
+}
+
+/** The ⋯ rows of a page that gives no list of its own. */
+function ownEntries({
+	rename,
+	exportName,
+	extra,
+	onDelete,
+}: {
+	rename: Pick<HeaderMenuItem, "onSelect" | "disabled"> | undefined;
+	exportName: Pick<HeaderMenuItem, "label" | "onSelect" | "disabled"> | undefined;
+	extra: readonly HeaderMenuEntry[];
+	onDelete: (() => void) | undefined;
+}): HeaderMenuEntry[] {
+	return [
+		rename && { label: "Rename", icon: <Pencil />, ...rename },
+		exportName && { icon: <FileOutput />, ...exportName },
+		"separator",
+		...extra,
+		"separator",
+		onDelete && { label: "Delete…", icon: <Trash2 />, onSelect: onDelete, destructive: true },
+	];
 }
 
 /** Header of a playlist or tag page: covers, name, figures, Play, and Rename / Delete under ⋯. */
@@ -574,6 +602,7 @@ export function CollectionHeader({
 	onDelete,
 	badge,
 	menuExtra = [],
+	menu,
 	phoneMenu,
 	choose,
 	children,
@@ -658,29 +687,19 @@ export function CollectionHeader({
 						</RoundButton>
 					) : (
 						<HeaderMenu
-							entries={[
-								onRename && {
-									label: "Rename",
-									icon: <Pencil />,
-									onSelect: startRename,
-									disabled: editing,
-								},
-								exportName !== undefined && {
-									label: exportNameMenuLabel(exportName.value),
-									icon: <FileOutput />,
-									onSelect: editExportName,
-									disabled: editingExport,
-								},
-								"separator",
-								...menuExtra,
-								"separator",
-								onDelete && {
-									label: "Delete…",
-									icon: <Trash2 />,
-									onSelect: onDelete,
-									destructive: true,
-								},
-							]}
+							entries={
+								menu ??
+								ownEntries({
+									rename: onRename && { onSelect: startRename, disabled: editing },
+									exportName: exportName && {
+										label: exportNameMenuLabel(exportName.value),
+										onSelect: editExportName,
+										disabled: editingExport,
+									},
+									extra: menuExtra,
+									onDelete,
+								})
+							}
 						/>
 					)}
 				</>

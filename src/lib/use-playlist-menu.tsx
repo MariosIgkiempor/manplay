@@ -3,8 +3,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { CloudDownload, Copy, FileOutput, PencilLine, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
+import type { HeaderMenuEntry } from "#/components/header-menu.tsx";
 import type { Shareable } from "#/components/item-sharing.tsx";
-import type { MenuEntry } from "#/components/menu.tsx";
+import { useJellyfinRows } from "#/components/jellyfin-menu.tsx";
 import { useRowMatch } from "#/components/sidebar-row.ts";
 import { useLeavePage } from "#/context/phone-nav.ts";
 import { usePlayer } from "#/context/player-context.ts";
@@ -43,8 +44,8 @@ export const shareablePlaylist = (p: Playlist): Shareable => ({
 });
 
 /**
- * The library's playlists and what can be done to each, for every list of them: the sidebar and
- * the phone's Playlists tab. The list names a playlist its own way, so Rename only asks for it.
+ * The library's playlists and what can be done to each, for every list of them and the playlist's
+ * own page. Each names a playlist its own way, so Rename only asks for it.
  * Render `dialogs` once.
  */
 export function usePlaylistMenu({ onRename }: { onRename: (p: Playlist) => void }) {
@@ -55,6 +56,7 @@ export function usePlaylistMenu({ onRename }: { onRename: (p: Playlist) => void 
 	const leavePage = useLeavePage();
 	const playlists = useQuery({ queryKey: ["playlists"], queryFn: listPlaylists });
 	const sharing = useItemSharing();
+	const jellyfinRows = useJellyfinRows();
 	const streaming = useLibraryHome().data?.kind === "target";
 	const setKept = useSetPlaylistKept();
 	const [deleting, setDeleting] = useState<Playlist | null>(null);
@@ -103,7 +105,7 @@ export function usePlaylistMenu({ onRename }: { onRename: (p: Playlist) => void 
 		},
 	});
 
-	const entries = (p: Playlist): MenuEntry[] => [
+	const entriesWith = (p: Playlist, sharingEntries: HeaderMenuEntry[]): HeaderMenuEntry[] => [
 		{
 			label: "Play",
 			icon: <Play />,
@@ -132,7 +134,8 @@ export function usePlaylistMenu({ onRename }: { onRename: (p: Playlist) => void 
 			icon: <CloudDownload />,
 			onSelect: () => setKept.mutate({ id: p.id, kept: !p.kept }),
 		},
-		...sharing.entries(shareablePlaylist(p)),
+		...sharingEntries,
+		...jellyfinRows({ kind: "playlist", id: p.id }),
 		"separator",
 		{
 			label: "Delete…",
@@ -145,7 +148,9 @@ export function usePlaylistMenu({ onRename }: { onRename: (p: Playlist) => void 
 	return {
 		playlists,
 		openId,
-		entries,
+		entries: (p: Playlist) => entriesWith(p, sharing.entries(shareablePlaylist(p))),
+		/** For the playlist's own page: all but Hide, which is about the list it is hidden from. */
+		pageEntries: (p: Playlist) => entriesWith(p, [sharing.scopeEntry(shareablePlaylist(p))]),
 		rename: (p: Playlist, name: string) => rename.mutate({ id: p.id, name }),
 		create: async (name: string, scope: Scope | undefined) => {
 			const id = await createPlaylist(name, scope);

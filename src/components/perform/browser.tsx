@@ -8,6 +8,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { ChooseLibraryFolder } from "#/components/choose-library-folder.tsx";
 import { EmptyState } from "#/components/page.tsx";
 import { Song } from "#/components/song.tsx";
 import { TagName } from "#/components/tag-icon.tsx";
@@ -273,6 +274,10 @@ export function PerformBrowser({
 		return key.kind !== "pane";
 	};
 	const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+		// Enter on the empty list's own button presses it.
+		if (e.key === "Enter" && e.target instanceof HTMLButtonElement) {
+			return;
+		}
 		const key = browseKey(e);
 		if (key !== null && act(key)) {
 			e.preventDefault();
@@ -448,7 +453,7 @@ function SongList({
 			className="relative min-h-0 flex-1 select-none overflow-y-auto overscroll-contain outline-none"
 		>
 			{songs.length === 0 ? (
-				<EmptyState title="No songs" />
+				<EmptyState title="No songs" action={<ChooseLibraryFolder />} />
 			) : (
 				<div className="relative" style={{ height: songs.length * row }}>
 					<div

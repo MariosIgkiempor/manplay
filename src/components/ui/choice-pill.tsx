@@ -25,7 +25,7 @@ export const pillFrame = (size: PillSize = "normal") =>
 export const pillSide = (chosen: boolean, size: PillSize = "normal", tone: PillTone = "accent") =>
 	cn(
 		"inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-md font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50 [&_svg]:shrink-0",
-		size === "small" ? "px-1.5 [&_svg]:size-3" : "px-2.5 text-sm [&_svg]:size-3.5",
+		size === "small" ? "px-1.5 text-xs [&_svg]:size-3" : "px-2.5 text-sm [&_svg]:size-3.5",
 		chosen
 			? tone === "accent"
 				? "bg-primary/15 text-primary-ink"

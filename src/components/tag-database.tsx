@@ -20,6 +20,7 @@ import {
 	X,
 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { ChooseLibraryFolder } from "#/components/choose-library-folder.tsx";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
 import { LoadMore } from "#/components/load-more.tsx";
@@ -642,7 +643,7 @@ function NoValues({
 		return <EmptyState kind="search" query={search} title="No match" />;
 	}
 	return (
-		<EmptyState title={`No ${label.toLowerCase()} yet`}>
+		<EmptyState title={`No ${label.toLowerCase()} yet`} action={<ChooseLibraryFolder />}>
 			{isLibrary &&
 				(touch ? "Hold a song in the Library to tag it." : "Right-click a song to tag it.")}
 		</EmptyState>

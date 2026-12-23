@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ScopeSwitch } from "#/components/item-sharing.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import type { Scope } from "#/lib/api.ts";
@@ -72,6 +72,9 @@ export function NewRow({
 	const [name, setName] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const row = useRef<HTMLDivElement>(null);
+	// Focusing the field shows the field alone; the choice under it has to be in view too.
+	useEffect(() => row.current?.scrollIntoView({ block: "nearest" }), []);
 	const submit = async () => {
 		const parsed = parse(name);
 		if (parsed === null) {
@@ -93,9 +96,9 @@ export function NewRow({
 		}
 	};
 	return (
-		<div>
+		<div ref={row}>
 			<div
-				className="flex items-center gap-2 rounded-md bg-muted py-1 pr-1 text-sm"
+				className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 rounded-md bg-muted py-1 pr-1 text-sm"
 				style={{ paddingLeft: indent }}
 			>
 				<span className="shrink-0 text-muted-foreground [&_svg]:size-4">{icon}</span>
@@ -124,13 +127,17 @@ export function NewRow({
 					}}
 					onBlur={(e) => {
 						// Moving to the row's own scope switch keeps it open.
-						if (!busy && !e.currentTarget.parentElement?.contains(e.relatedTarget)) {
+						if (!busy && !row.current?.contains(e.relatedTarget)) {
 							onCancel();
 						}
 					}}
-					className="h-6 min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
+					className="h-6 min-w-0 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
 				/>
-				{scope && <ScopeSwitch compact value={scope.value} onChange={scope.onChange} />}
+				{scope && (
+					<div className="col-start-2 pb-0.5">
+						<ScopeSwitch compact value={scope.value} onChange={scope.onChange} />
+					</div>
+				)}
 			</div>
 			{error && <ErrorLine className="px-2 pt-0.5">{error}</ErrorLine>}
 		</div>

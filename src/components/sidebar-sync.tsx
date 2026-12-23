@@ -364,7 +364,9 @@ function BackupItems({ rows, openId }: { rows: GroupRows; openId: number | null 
 export function BackupsGroup() {
 	const navigate = useNavigate();
 	const [closed, setClosed] = useStoredFlag("manplay.sidebar.backupsClosed");
-	const onPage = useRowMatch()({ to: "/backups/$targetId" });
+	const matchRoute = useRowMatch();
+	const onPage = matchRoute({ to: "/backups/$targetId" });
+	const adding = Boolean(matchRoute({ to: "/backups/add" }));
 	// The URL holds the id as text; compare it as a number.
 	const openId = onPage === false ? null : Number(onPage.targetId);
 	const rows = groupRows(!closed, openId !== null);
@@ -375,6 +377,7 @@ export function BackupsGroup() {
 		<div {...LIST_GROUP} className="space-y-0.5">
 			<GroupHeading
 				to="/backups"
+				{...(adding && { active: true })}
 				label="Backups"
 				icon={<Archive />}
 				open={!closed}
