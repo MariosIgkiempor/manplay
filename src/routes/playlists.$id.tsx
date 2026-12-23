@@ -152,7 +152,7 @@ function PlaylistPage() {
 			header={
 				<CollectionHeader
 					what="playlist"
-					sort={<HeaderSongSort songs={tracks.data?.length ?? null} sort={sort} />}
+					sort={<HeaderSongSort songs={tracks.data} sort={sort} />}
 					title={title}
 					meta={
 						tracks.data && (

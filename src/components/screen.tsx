@@ -42,10 +42,12 @@ export function Screen({
 		>
 			{header}
 			<div
+				// The scrollbar's lane is there with nothing to scroll, so a list that is filtered keeps its
+				// place; `scrollbar-gutter` does not hold it in WebKit for scrollbars styled as ours are.
 				// Positioned, so a switch's hidden input scrolls with the well instead of past it.
 				className={cn(
 					SCREEN_WELL,
-					"@container/main relative z-10 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-contain sm:[scrollbar-gutter:stable]",
+					"@container/main relative z-10 sm:min-h-0 sm:flex-1 sm:overflow-y-scroll sm:overscroll-contain",
 					"max-sm:flex-1 max-sm:overflow-clip max-sm:rounded-t-[1.375rem] max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[var(--phone-float,0px)] max-sm:shadow-none max-sm:has-[[data-group]]:bg-background",
 					className,
 				)}

@@ -115,9 +115,8 @@ function NoTagSongs({ leftOutSubtags }: { leftOutSubtags: boolean }) {
 	);
 }
 
-/** How many songs a read found, null until it has. */
-const countWhenRead = (read: { isPending: boolean; data: readonly unknown[] }) =>
-	read.isPending ? null : read.data.length;
+const songsWhenRead = (read: { isPending: boolean; data: readonly unknown[] }) =>
+	read.isPending ? undefined : read.data;
 
 /** One library tag: its songs, and the means to rename or delete it. Subtags follow along. */
 function TagPage() {
@@ -233,7 +232,7 @@ function TagPage() {
 			header={
 				<CollectionHeader
 					what="tag"
-					sort={<HeaderSongSort songs={countWhenRead(tracks)} sort={sort} />}
+					sort={<HeaderSongSort songs={songsWhenRead(tracks)} sort={sort} />}
 					{...(phone ? phoneHeader : desktopHeader)}
 					title={tagLeaf(name)}
 					tracks={sort.sorted}

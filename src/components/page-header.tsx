@@ -423,7 +423,7 @@ function SleeveHeader({
 						// Clear of the record in the corner.
 						<div className="mb-1 ml-auto flex shrink-0 items-center gap-1.5 sm:mr-[4.5rem] has-[[data-search-open]]:min-w-64">
 							{shows(search) && (
-								<div className="flex min-w-fit max-w-md flex-1 items-center justify-end">
+								<div className="flex min-w-0 max-w-md flex-1 items-center justify-end">
 									{search}
 								</div>
 							)}

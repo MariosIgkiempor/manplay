@@ -302,7 +302,7 @@ function DriveDetail({ drive }: { drive: UsbDrive }) {
 			tab={tab}
 			onTab={setTab}
 			// Fills the well: the two columns of songs and of an export each scroll on their own.
-			className={browsing || exporting ? "flex flex-col sm:[scrollbar-gutter:auto]" : undefined}
+			className={browsing || exporting ? "flex flex-col sm:overflow-y-auto" : undefined}
 		>
 			<PlacePage.Header
 				place={{ section: "gear", key: `usb:${drive.mount}`, brand: "usb" }}

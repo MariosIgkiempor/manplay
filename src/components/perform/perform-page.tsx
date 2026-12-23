@@ -313,7 +313,7 @@ function Performing({ feed, ready, open }: { feed: PerformFeed; ready: boolean; 
 					}
 				/>
 			}
-			className="flex flex-col overflow-hidden"
+			className="flex flex-col sm:overflow-hidden"
 		>
 			{/* On a short window the decks scroll under the header, so the song list keeps its rows. */}
 			<div className="flex min-h-0 shrink flex-col overflow-y-auto">
