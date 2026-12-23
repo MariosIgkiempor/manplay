@@ -64,6 +64,13 @@ export function useKeyScope(scope: KeyScope | null) {
 	useEffect(() => (on ? addKeyScope(() => latest.current) : undefined), [on]);
 }
 
+/** What had the focus, or for an item of a menu, which goes as it is chosen, what opened the menu. */
+function lastingOpener(focused: Element | null): Element | null {
+	const menu = focused?.closest('[role="menu"]');
+	const trigger = menu && document.getElementById(menu.getAttribute("aria-labelledby") ?? "");
+	return trigger ? lastingOpener(trigger) : focused;
+}
+
 /**
  * Makes an open question, menu, popover or picker the newest `modal` scope while mounted: it hears
  * every key first, `onKey` acts on the ones it answers (Escape, say), and nothing under it hears
@@ -73,7 +80,7 @@ export function useModalKeys(name: string, onKey?: (e: KeyboardEvent) => boolean
 	const latest = useRef(onKey);
 	latest.current = onKey;
 	// Read as it first draws: once it is on the page, something in it may have taken the focus.
-	const [opener] = useState(() => document.activeElement);
+	const [opener] = useState(() => lastingOpener(document.activeElement));
 	useLayoutEffect(() => {
 		const remove = addKeyScope(() => ({
 			name,

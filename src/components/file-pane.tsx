@@ -567,6 +567,7 @@ export function FilePane({
 						{...DRAG_SCROLL}
 						className="min-h-0 flex-1 overflow-y-auto py-0.5"
 					>
+						<FolderRead listing={listing} />
 						{/* A folder opened is a new list: its rows are drawn as they are, not moved in. */}
 						<div key={path} ref={moveRows}>
 							{creatingIn === path && newFolderRow(path, 0)}
@@ -611,7 +612,6 @@ export function FilePane({
 									: [row];
 							})}
 						</div>
-						<FolderRead listing={listing} />
 						<PaneEmpty
 							empty={listing?.isSuccess === true && listed.length === 0 && creatingIn !== path}
 							noMatch={matches === 0}
