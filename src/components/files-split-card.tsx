@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { createPortal } from "react-dom";
 import { ResizeHandle } from "#/components/resize-handle.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { useSplitSlot } from "#/context/split-slot.ts";
 import { SCREEN_FRAME } from "#/lib/page-layout.ts";
 import { PAGE_MOTION_ATTRIBUTE } from "#/lib/page-transition.ts";
+import { usePanePresence } from "#/lib/use-pane-presence.ts";
 import { usePaneWidth } from "#/lib/use-pane-width.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -16,9 +17,17 @@ const PAGE_ROOM = 420;
 /**
  * The Files page's second pane, in a card of its own beside the page's card. Drag the gap on its
  * left to resize it; double-click the gap for the starting width. While the side panel is open the
- * two panes share what room is left equally, and the width chosen comes back once it closes.
+ * two panes share what room is left equally, and the width chosen comes back once it closes. It is
+ * open while it is given something to show.
  */
-export function FilesSplitCard({ children }: { children: ReactNode }) {
+export function FilesSplitCard({ children }: { children: ReactNode | null }) {
+	const open = children !== null;
+	const pane = useRef<HTMLElement>(null);
+	const shown = usePanePresence(open || null, pane);
+	const last = useRef(children);
+	if (open) {
+		last.current = children;
+	}
 	const slot = useSplitSlot();
 	const sharing = useDetail().view !== null;
 	const [width, setWidth] = usePaneWidth({
@@ -27,11 +36,13 @@ export function FilesSplitCard({ children }: { children: ReactNode }) {
 		min: MIN,
 		max: () => window.innerWidth - PAGE_ROOM,
 	});
-	if (!slot) {
+	if (!(slot && shown)) {
 		return null;
 	}
 	return createPortal(
 		<section
+			ref={pane}
+			inert={!open}
 			aria-label="Second pane"
 			{...{ [PAGE_MOTION_ATTRIBUTE]: "pane" }}
 			style={sharing ? undefined : { width }}
@@ -58,7 +69,7 @@ export function FilesSplitCard({ children }: { children: ReactNode }) {
 				</div>
 			)}
 			<div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
-				{children}
+				{last.current}
 			</div>
 		</section>,
 		slot,
