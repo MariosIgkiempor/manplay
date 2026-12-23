@@ -483,10 +483,11 @@ export function SeekBar({
 			<WaveformSeek
 				analysis={analysis}
 				position={p.getTime}
+				speed={p.getSpeed}
 				running={p.playing}
 				duration={duration}
 				disabled={false}
-				onSeek={p.seek}
+				hand={{ hold: p.hold, moveTo: p.seek, letGo: p.letGo }}
 				cues={cues}
 				quiet
 				className={cn("h-9 min-w-0", className)}

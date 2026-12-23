@@ -180,6 +180,11 @@ impl Scratch {
         };
     }
 
+    /// How fast the song moves now, below 0 backwards.
+    pub(super) fn speed(&self, rates: &JogRates) -> Speed {
+        self.frames_per_frame / rates.own_speed
+    }
+
     pub(super) fn is_held(&self) -> bool {
         matches!(self.hand, Hand::On)
     }
@@ -214,7 +219,7 @@ impl Scratch {
             self.frames_to_step = rates.step;
         }
         self.frames_to_step -= 1;
-        let speed = self.frames_per_frame.abs() / rates.own_speed;
+        let speed = self.speed(rates).abs();
         #[allow(clippy::cast_possible_truncation)] // a fraction between 0 and 1
         let loudness =
             ((speed - SLOWEST_HEARD) / (FULLY_HEARD - SLOWEST_HEARD)).clamp(0.0, 1.0) as f32;

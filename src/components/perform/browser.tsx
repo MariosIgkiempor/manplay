@@ -15,6 +15,7 @@ import type { DeckId, Track } from "#/lib/api.ts";
 import { carriedSongIds, songsDrag, startDrag, useCarried } from "#/lib/drag-drop.ts";
 import { yearOf } from "#/lib/filter-rules.ts";
 import { clock } from "#/lib/format.ts";
+import { useKeyScope } from "#/lib/keys.ts";
 import { reducedMotion } from "#/lib/motion.ts";
 import { listNames } from "#/lib/names.ts";
 import { PAGE_SIDES, ROW_CHOSEN, ROW_HOVER, ROW_RULE } from "#/lib/page-layout.ts";
@@ -272,6 +273,17 @@ export function PerformBrowser({
 		// An arrow at the end of a list stays with it, so the page does not scroll instead.
 		return key.kind !== "pane";
 	};
+	// With the focus on a deck's button the list still takes its keys, but for the two that work
+	// the focused control and move the focus.
+	useKeyScope({
+		name: "Perform: the song list",
+		layer: "list",
+		pane: "main",
+		onKey: (e, reach) => {
+			const key = reach === "all" && e.key !== "Enter" && e.key !== "Tab" ? browseKey(e) : null;
+			return key !== null && act(key);
+		},
+	});
 	const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
 		const key = browseKey(e);
 		if (key !== null && act(key)) {

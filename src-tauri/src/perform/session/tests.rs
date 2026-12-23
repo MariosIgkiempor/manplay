@@ -349,8 +349,10 @@ fn deck_fields(a: DeckSnapshot, b: DeckSnapshot) -> Vec<(&'static str, bool)> {
         sync,
         key_lock,
         headphone_cue,
-        // Measured from the sound each moment, not a thing the deck keeps.
+        // Measured from the sound or the hand each moment, not things the deck keeps.
         level: _,
+        moving: _,
+        scratching: _,
         trim,
         fader,
         filter,

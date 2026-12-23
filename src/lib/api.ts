@@ -4292,6 +4292,10 @@ export const deckSnapshotSchema = z.object({
 	cuePoint: z.number().nonnegative(),
 	/** The speed the tempo slider and SYNC ask for, 1 the song's own. */
 	speed: z.number().nonnegative(),
+	/** How fast the song moves right now, 1 its own speed: 0 stopped, below 0 backwards by hand. */
+	moving: z.number(),
+	/** A hand on the jog wheel moves the song, or it is still coming back from one. */
+	scratching: z.boolean(),
 	tempo: controlPositionSchema,
 	/** The song's tempo at that speed; null for a song without a beat grid. */
 	bpm: z.number().positive().nullable(),

@@ -6,6 +6,7 @@ const trackUrl = vi.hoisted(() => vi.fn());
 vi.mock("#/lib/api.ts", () => ({ streamPrefetch, trackUrl }));
 
 const { WebAudioEngine } = await import("./web-audio-engine.ts");
+type Engine = InstanceType<typeof WebAudioEngine>;
 
 /** The parts of an `<audio>` element the engine uses. */
 class FakeAudio extends EventTarget {
@@ -13,11 +14,15 @@ class FakeAudio extends EventTarget {
 	volume = 1;
 	currentTime = 0;
 	duration = 200;
+	paused = true;
+	seeking = false;
 	play() {
+		this.paused = false;
 		this.dispatchEvent(new Event("play"));
 		return Promise.resolve();
 	}
 	pause() {
+		this.paused = true;
 		this.dispatchEvent(new Event("pause"));
 	}
 	removeAttribute() {
@@ -222,5 +227,67 @@ describe("WebAudioEngine", () => {
 		engine.play(QUEUE, index);
 		audio.dispatchEvent(new Event("error"));
 		expect(engine.getState().error).toBe(error);
+	});
+
+	describe("under a hand", () => {
+		async function playing(at: number) {
+			const engine = new WebAudioEngine(1);
+			engine.play(QUEUE, 0);
+			await settle();
+			audio.currentTime = at;
+			return engine;
+		}
+
+		it("is silent and stays where the hand puts it, and still counts as playing", async () => {
+			const engine = await playing(50);
+			engine.hold();
+			engine.seek(48);
+			audio.dispatchEvent(new Event("timeupdate"));
+			expect(audio).toMatchObject({ paused: true, currentTime: 50 });
+			expect(engine.getState().playing).toBe(true);
+			expect([engine.getTime(), engine.getReportedTime(), engine.getSpeed()]).toEqual([48, 48, 0]);
+		});
+
+		it.each([
+			{ change: "nothing", act: () => undefined, plays: true },
+			{ change: "pause", act: (engine: Engine) => engine.pause(), plays: false },
+			{
+				change: "pause and play",
+				act: (engine: Engine) => {
+					engine.pause();
+					engine.resume();
+				},
+				plays: true,
+			},
+		])("goes on from there when let go after $change", async ({ act, plays }) => {
+			const engine = await playing(50);
+			engine.hold();
+			engine.seek(48);
+			act(engine);
+			expect(audio.paused).toBe(true);
+			engine.letGo();
+			expect(audio).toMatchObject({ paused: !plays, currentTime: 48 });
+			expect(engine.getState().playing).toBe(plays);
+		});
+
+		it("is forgotten when another song is asked for", async () => {
+			const engine = await playing(50);
+			engine.hold();
+			engine.next();
+			await settle();
+			engine.letGo();
+			expect(engine.getState()).toMatchObject({ index: 1, playing: true });
+			expect(audio).toMatchObject({ paused: false, currentTime: 50 });
+		});
+	});
+
+	it("stands where it was sought until the sound moves on from there", async () => {
+		const engine = new WebAudioEngine(1);
+		engine.play(QUEUE, 0);
+		await settle();
+		engine.seek(30);
+		expect(engine.getSpeed()).toBe(0);
+		audio.currentTime = 30.02;
+		expect(engine.getSpeed()).toBe(1);
 	});
 });

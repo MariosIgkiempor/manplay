@@ -430,6 +430,8 @@ impl Engine {
             length: transport.length(),
             cue_point: transport.cue_point(),
             speed: transport.speed(),
+            moving: transport.moving(),
+            scratching: transport.is_scratching(),
             tempo: transport.tempo_slider(),
             bpm: transport.bpm(),
             hot_cues: transport.hot_cues(),
@@ -981,6 +983,53 @@ mod tests {
             "{}",
             position(&engine) - back
         );
+    }
+
+    #[test]
+    fn the_page_is_told_how_fast_the_song_moves_whatever_moves_it() {
+        let mut engine = deck_one_with(ramp_from(5.0, None));
+        let told = |engine: &Engine| {
+            let deck = engine.deck(Deck::One);
+            (deck.moving, deck.scratching)
+        };
+        assert_eq!(told(&engine), (0.0, false), "stopped");
+        engine.apply(Control::Play { deck: Deck::One });
+        render(&mut engine, 100);
+        assert_eq!(told(&engine), (1.0, false), "playing");
+
+        touch(&mut engine, Button::Pressed);
+        render(&mut engine, 500);
+        let (moving, scratching) = told(&engine);
+        assert!(moving.abs() < 0.001 && scratching, "held: {moving}");
+        assert!(engine.deck(Deck::One).playing);
+
+        // Half a turn back in a tenth of a second, which the filter spreads out a little.
+        turn_by_hand(&mut engine, JogSurface::Top, -360);
+        let (moving, _) = told(&engine);
+        assert!(moving < -2.0, "turned back: {moving}");
+
+        touch(&mut engine, Button::Released);
+        render(&mut engine, RATE as usize);
+        assert_eq!(told(&engine), (1.0, false), "let go");
+    }
+
+    #[test]
+    fn a_held_song_stays_where_it_is_sought_until_let_go() {
+        let mut engine = deck_one_with(ramp_from(5.0, None));
+        engine.apply(Control::Play { deck: Deck::One });
+        render(&mut engine, 100);
+        touch(&mut engine, Button::Pressed);
+        for place in [7.0, 6.5, 6.6] {
+            engine.apply(Control::Seek {
+                deck: Deck::One,
+                position: place,
+            });
+            render(&mut engine, 200);
+            assert!(near(position(&engine), place), "{place}");
+        }
+        touch(&mut engine, Button::Released);
+        render(&mut engine, RATE as usize);
+        assert!(position(&engine) > 7.4, "{}", position(&engine));
     }
 
     #[test]

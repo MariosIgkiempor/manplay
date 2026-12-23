@@ -95,6 +95,40 @@ describe("NativeAudioEngine", () => {
 		engine.dispose();
 	});
 
+	it("stays where a hand holds it, and tells the player only when it lets go", async () => {
+		const engine = new NativeAudioEngine();
+		engine.play(QUEUE, 0);
+		await settle();
+		tell(heard({ position: 10 }));
+		await settle();
+		engine.hold();
+		engine.seek(50);
+		tell(heard({ position: 11 }));
+		await vi.advanceTimersByTimeAsync(1000);
+		expect([engine.getTime(), engine.getReportedTime(), engine.getSpeed()]).toEqual([50, 50, 0]);
+		expect(player.seek).not.toHaveBeenCalled();
+		engine.letGo();
+		expect(player.seek).toHaveBeenCalledExactlyOnceWith(50);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(engine.getTime()).toBeCloseTo(51, 1);
+		engine.dispose();
+	});
+
+	it("lets go by itself when the player goes on to the next song", async () => {
+		const engine = new NativeAudioEngine();
+		engine.play(QUEUE, 0);
+		await settle();
+		tell(heard({ position: 199 }));
+		await settle();
+		engine.hold();
+		tell(heard({ index: 1, key: 2, position: 0 }));
+		await settle();
+		engine.letGo();
+		expect(engine.getTime()).toBeCloseTo(0, 1);
+		expect(player.seek).not.toHaveBeenCalled();
+		engine.dispose();
+	});
+
 	it("picks up a song that was playing before the page was opened again", async () => {
 		player.state.mockResolvedValue(heard({ index: 2, position: 40 }));
 		const engine = new NativeAudioEngine();

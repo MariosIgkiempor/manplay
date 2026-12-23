@@ -31,6 +31,8 @@ export class NativeAudioEngine implements AudioEngine {
 	private startPoint: StartPoint | null = null;
 	/** Where the start point put the song that plays; the system's player only knows of 0. */
 	private startedAt: Seconds = 0;
+	/** Where a hand holds the song; the system player hears of it when it lets go. */
+	private heldAt: Seconds | null = null;
 	/** The position last heard, and when, so the position between reports can be worked out. */
 	private heard = { position: 0, at: 0 };
 	private key: number | null = null;
@@ -119,8 +121,26 @@ export class NativeAudioEngine implements AudioEngine {
 	}
 
 	seek(to: Seconds): void {
+		if (this.heldAt !== null) {
+			this.heldAt = to;
+			this.store.report(to);
+			return;
+		}
 		this.place(to);
 		this.ask(systemPlayer.seek(to));
+	}
+
+	/** The system player plays on under the hand, and goes where it lets go. */
+	hold(): void {
+		this.heldAt ??= this.getTime();
+	}
+
+	letGo(): void {
+		const at = this.heldAt;
+		this.heldAt = null;
+		if (at !== null) {
+			this.seek(at);
+		}
 	}
 
 	/** An iPhone's volume is its buttons'. */
@@ -137,7 +157,12 @@ export class NativeAudioEngine implements AudioEngine {
 		this.startPoint = pick;
 	}
 
+	getSpeed = (): number => (this.store.getState().playing && this.heldAt === null ? 1 : 0);
+
 	getTime = (): Seconds => {
+		if (this.heldAt !== null) {
+			return this.heldAt;
+		}
 		const { playing, duration } = this.store.getState();
 		const since = playing
 			? Math.min((performance.now() - this.heard.at) / 1000, LONGEST_SILENCE)
@@ -168,6 +193,7 @@ export class NativeAudioEngine implements AudioEngine {
 		this.asked = { id: track.id, request };
 		const duration = (track.durationMs ?? 0) / 1000;
 		this.startedAt = 0;
+		this.heldAt = null;
 		this.place(from ?? 0);
 		this.store.change({ queue, index, playing: false, duration, error: null });
 		const at = from ?? (await this.startOf(track, duration));
@@ -197,7 +223,7 @@ export class NativeAudioEngine implements AudioEngine {
 
 	private place(position: Seconds): void {
 		this.heard = { position, at: performance.now() };
-		this.store.report(position);
+		this.store.report(this.heldAt ?? position);
 	}
 
 	private ask(request: Promise<void>): void {
@@ -213,16 +239,18 @@ export class NativeAudioEngine implements AudioEngine {
 		const movedOn = this.asked === null && this.key !== null && state.key !== this.key;
 		this.key = state.key;
 		if (current === null) {
+			this.heldAt = null;
 			this.store.unload({ repeat: state.repeat });
 			this.place(0);
 			return;
 		}
+		if (movedOn) {
+			this.startedAt = 0;
+			this.heldAt = null;
+		}
 		this.place(state.position);
 		const { index, playing, duration, error, repeat } = state;
 		this.store.change({ queue, index, playing, duration, error, repeat });
-		if (movedOn) {
-			this.startedAt = 0;
-		}
 		const track = queue[index];
 		// The player went on to another song by itself: it starts where the page wants it to.
 		if (movedOn && track !== undefined && this.startPoint !== null) {

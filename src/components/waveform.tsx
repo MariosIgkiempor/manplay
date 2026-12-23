@@ -4,6 +4,7 @@ import { CUE_COLORS, type Cue, PAD_LETTERS } from "#/lib/cues.ts";
 import { seekSeconds } from "#/lib/seek-position.ts";
 import { createSmoothClock, type SmoothClock, tick } from "#/lib/smooth-clock.ts";
 import type { ResolvedTheme } from "#/lib/theme.ts";
+import { type SongHand, useScrub } from "#/lib/use-scrub.ts";
 import { useResolvedTheme } from "#/lib/use-theme.ts";
 import { cn } from "#/lib/utils.ts";
 import {
@@ -20,6 +21,9 @@ import { clampZoom, wheelZoom } from "#/lib/waveform-zoom.ts";
 
 /** Seconds shown either side of the playhead in the scrolling view, like a CDJ's zoom. */
 const WINDOW = 4;
+
+/** A press on the seek bar that moves less than this many pixels is a click, not a drag. */
+const DRAG_FROM = 3;
 
 /** A canvas's size in device pixels, and how many of them make a CSS pixel. */
 interface CanvasSize {
@@ -187,10 +191,11 @@ function CueMarks({ cues, length }: { cues: readonly Cue[]; length: number }) {
 export function WaveformSeek({
 	analysis,
 	position,
+	speed,
 	running,
 	duration,
 	disabled,
-	onSeek,
+	hand,
 	cues,
 	loop = null,
 	quiet = false,
@@ -199,10 +204,12 @@ export function WaveformSeek({
 	analysis: TrackAnalysis;
 	/** Seconds; read every frame. */
 	position: () => number;
+	/** How fast the song moves by itself, 1 its own speed; read every frame. */
+	speed: () => number;
 	running: boolean;
 	duration: number;
 	disabled: boolean;
-	onSeek: (seconds: number) => void;
+	hand: SongHand;
 	cues?: readonly Cue[];
 	/** A loop to mark on the deck's colours (not the quiet look). */
 	loop?: LoopRegion | null;
@@ -220,7 +227,7 @@ export function WaveformSeek({
 	// The bars only change with the song, the size or the theme, so they are drawn once and copied.
 	const bars = useRef<SeekBars | null>(null);
 	useFrames(() => {
-		const now = tick(clock.current, position(), performance.now(), running);
+		const now = tick(clock.current, position(), performance.now(), running ? speed() : 0);
 		const theme = colours();
 		if (!theme) {
 			return;
@@ -244,9 +251,10 @@ export function WaveformSeek({
 		});
 	}, running);
 	// Pointer seeks are mapped here, edge to edge; the range input still handles the keyboard.
-	const seekTo = (e: PointerEvent<HTMLInputElement>) => {
-		onSeek(seekSeconds(e.clientX, e.currentTarget.getBoundingClientRect(), length));
-	};
+	const under = (e: PointerEvent<HTMLInputElement>) =>
+		seekSeconds(e.clientX, e.currentTarget.getBoundingClientRect(), length);
+	const { scrubTo, letGo } = useScrub(hand);
+	const press = useRef<{ x: number; dragged: boolean } | null>(null);
 	return (
 		<div className={cn("relative h-8 flex-1", className)}>
 			<canvas ref={ref} className="pointer-events-none absolute inset-0 size-full" />
@@ -259,18 +267,26 @@ export function WaveformSeek({
 					if (disabled || e.button !== 0) return;
 					e.preventDefault();
 					e.currentTarget.focus();
-					seekTo(e);
+					hand.moveTo(under(e));
+					press.current = { x: e.clientX, dragged: false };
 					e.currentTarget.setPointerCapture(e.pointerId);
 				}}
 				onPointerMove={(e) => {
-					if (e.currentTarget.hasPointerCapture(e.pointerId)) seekTo(e);
+					const pressed = press.current;
+					if (!pressed) return;
+					pressed.dragged ||= Math.abs(e.clientX - pressed.x) >= DRAG_FROM;
+					if (pressed.dragged) scrubTo(under(e), clock.current.shown);
+				}}
+				onLostPointerCapture={() => {
+					press.current = null;
+					letGo();
 				}}
 				min={0}
 				max={length > 0 ? length : 0}
 				step={0.1}
 				value={Math.min(position(), length || 0)}
 				disabled={disabled}
-				onChange={(e) => onSeek(Number(e.target.value))}
+				onChange={(e) => hand.moveTo(Number(e.target.value))}
 			/>
 		</div>
 	);
@@ -332,14 +348,15 @@ function usePinch(
 /**
  * The few seconds around a position with the beat grid, on a transparent ground. While `running`
  * it redraws every frame from `position`, smoothed so it glides; otherwise whenever its inputs
- * change. With `onScrub`, dragging moves the position (left drags later, like moving a record).
+ * change. With `hand`, dragging moves the song (left drags later, like moving a record).
  */
 export function WaveformDetail({
 	analysis,
 	position,
+	speed,
 	running,
 	window = WINDOW,
-	onScrub,
+	hand,
 	cues,
 	loop = null,
 	onZoom,
@@ -349,12 +366,14 @@ export function WaveformDetail({
 	analysis: TrackAnalysis;
 	/** Seconds; read every frame. */
 	position: () => number;
+	/** How fast the song moves by itself, 1 its own speed; read every frame. */
+	speed: () => number;
 	running: boolean;
 	/** How it is drawn; the app's own look when not given. */
 	look?: DetailLook;
 	/** Seconds shown either side of the centre. */
 	window?: number;
-	onScrub?: (seconds: number) => void;
+	hand?: SongHand;
 	cues?: readonly Cue[];
 	/** A loop to draw under the waveform. */
 	loop?: LoopRegion | null;
@@ -369,9 +388,11 @@ export function WaveformDetail({
 	const colours = useWaveformTheme(ref);
 	usePinch(ref, onZoom);
 	const clock = useRef<SmoothClock>(createSmoothClock(position(), performance.now()));
-	const drag = useRef<{ x: number; from: number } | null>(null);
+	const { scrubTo, letGo } = useScrub(hand);
+	/** Where the pointer was pressed, and the place shown when it first moved. */
+	const drag = useRef<{ x: number; from: number | null } | null>(null);
 	useFrames(() => {
-		const now = tick(clock.current, position(), performance.now(), running);
+		const now = tick(clock.current, position(), performance.now(), running ? speed() : 0);
 		const theme = colours();
 		if (theme) {
 			paint((ctx, size) => drawDetail(ctx, size, theme, analysis, now, window, cues, loop, look));
@@ -379,19 +400,21 @@ export function WaveformDetail({
 	}, running);
 
 	const onPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
-		if (!onScrub) {
+		if (!hand) {
 			return;
 		}
 		e.currentTarget.setPointerCapture(e.pointerId);
-		drag.current = { x: e.clientX, from: position() };
+		drag.current = { x: e.clientX, from: null };
 	};
 	const onPointerMove = (e: PointerEvent<HTMLCanvasElement>) => {
 		const d = drag.current;
-		if (!(d && onScrub)) {
+		if (!d || (d.from === null && e.clientX === d.x)) {
 			return;
 		}
+		d.from ??= clock.current.shown;
 		const perPixel = (2 * window) / e.currentTarget.clientWidth;
-		onScrub(Math.max(0, Math.min(analysis.duration, d.from - (e.clientX - d.x) * perPixel)));
+		const to = d.from - (e.clientX - d.x) * perPixel;
+		scrubTo(Math.max(0, Math.min(analysis.duration, to)), d.from);
 	};
 
 	return (
@@ -399,11 +422,12 @@ export function WaveformDetail({
 			ref={ref}
 			role="img"
 			aria-label="Waveform and beat grid"
-			className={cn("h-14 w-full", onScrub && "cursor-grab active:cursor-grabbing", className)}
+			className={cn("h-14 w-full", hand && "cursor-grab active:cursor-grabbing", className)}
 			onPointerDown={onPointerDown}
 			onPointerMove={onPointerMove}
-			onPointerUp={() => {
+			onLostPointerCapture={() => {
 				drag.current = null;
+				letGo();
 			}}
 		/>
 	);

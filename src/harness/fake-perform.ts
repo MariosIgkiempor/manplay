@@ -106,6 +106,8 @@ interface SimDeck {
 	loopIn: SongSeconds | null;
 	/** A CUE or hot cue held on a stopped deck plays until let go, then goes back here. */
 	held: SongSeconds | null;
+	/** A hand on the top of the jog wheel holds the song still. */
+	touched: boolean;
 }
 
 function emptySnapshot(): DeckSnapshot {
@@ -116,6 +118,8 @@ function emptySnapshot(): DeckSnapshot {
 		length: 0,
 		cuePoint: 0,
 		speed: 1,
+		moving: 0,
+		scratching: false,
 		tempo: CENTRE,
 		bpm: null,
 		hotCues: PADS.map(() => null),
@@ -136,6 +140,7 @@ const emptyDeck = (): SimDeck => ({
 	snapshot: emptySnapshot(),
 	loopIn: null,
 	held: null,
+	touched: false,
 });
 
 const speedOf = (tempo: number) => 1 + (tempo - 0.5) * 2 * TEMPO_RANGE;
@@ -284,9 +289,11 @@ const DECK_CONTROLS: {
 	headphoneCue: (sim) => {
 		sim.snapshot.headphoneCue = !sim.snapshot.headphoneCue;
 	},
-	jogTouch: () => undefined,
+	jogTouch: (sim, { button }) => {
+		sim.touched = button === "pressed";
+	},
 	jogTurn: (sim, { surface, ticks }) => {
-		const scratching = surface === "top" && !sim.snapshot.playing;
+		const scratching = surface === "top" && (sim.touched || !sim.snapshot.playing);
 		const by = scratching ? (ticks / TICKS_PER_TURN) * SECONDS_PER_TURN : ticks * NUDGE_PER_TICK;
 		sim.snapshot.position = within(sim, sim.snapshot.position + by);
 	},
@@ -341,7 +348,7 @@ function applyToDeck<K extends DeckControlKind>(
 /** Moves a deck on `seconds` at its speed, round an active loop it is in, stopping at the end. */
 function run(sim: SimDeck, seconds: number) {
 	const s = sim.snapshot;
-	if (!s.playing) {
+	if (!s.playing || sim.touched) {
 		return;
 	}
 	let time = s.position + seconds * s.speed;
@@ -485,6 +492,7 @@ export function createPerformSimulator(
 		sim.song = song;
 		sim.loopIn = null;
 		sim.held = null;
+		sim.touched = false;
 		sim.snapshot = {
 			...emptySnapshot(),
 			loaded: true,
@@ -504,8 +512,14 @@ export function createPerformSimulator(
 		};
 	};
 
+	const report = ({ snapshot, touched }: SimDeck): DeckSnapshot => ({
+		...structuredClone(snapshot),
+		moving: snapshot.playing && !touched ? snapshot.speed : 0,
+		scratching: touched,
+	});
+
 	const state = (): PerformState => ({
-		decks: [structuredClone(decks[0].snapshot), structuredClone(decks[1].snapshot)],
+		decks: [report(decks[0]), report(decks[1])],
 		crossfader: mixer.crossfader,
 		masterLevel: [...mixer.masterLevel],
 		effect: { ...mixer.effect },

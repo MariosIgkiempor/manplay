@@ -30,6 +30,8 @@ export type SongColumn = (typeof SONG_COLUMNS)[number];
 
 export const DEFAULT_VIEW = {
 	controls: "full",
+	/** Each control's key on the keyboard, written on it. */
+	shortcuts: true,
 	layout: "beside",
 	waveColour: "theme",
 	waveShape: "mirrored",
@@ -51,6 +53,7 @@ const shown = z.boolean().catch(false);
 export const performViewSchema = z
 	.object({
 		controls: z.enum(CONTROL_AMOUNTS).catch(DEFAULT_VIEW.controls),
+		shortcuts: z.boolean().catch(DEFAULT_VIEW.shortcuts),
 		layout: z.enum(DECK_LAYOUTS).catch(DEFAULT_VIEW.layout),
 		waveColour: z.enum(WAVE_COLOURS).catch(DEFAULT_VIEW.waveColour),
 		waveShape: z.enum(WAVE_SHAPES).catch(DEFAULT_VIEW.waveShape),

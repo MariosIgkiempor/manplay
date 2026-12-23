@@ -18,6 +18,29 @@ export function knobDragged(start: number, upBy: Pixels, fine: boolean): Control
 	return toControlPosition(start + upBy / (KNOB_TRAVEL * (fine ? FINE : 1)));
 }
 
+/** Scrolling this far turns a control from one end to the other; a wheel's notch is about 100. */
+const WHEEL_TRAVEL: Pixels = 1500;
+
+/** What a scroll says: WebKit adds whether it is "natural", its deltas the reverse of the hand's. */
+export interface Scroll {
+	deltaX: number;
+	deltaY: number;
+	webkitDirectionInvertedFromDevice?: boolean;
+}
+
+/** Where a control is after a scroll: the hand going up or right turns it up. */
+export function wheelTurned(
+	value: number,
+	{ deltaX, deltaY, webkitDirectionInvertedFromDevice: natural = false }: Scroll,
+	fine: boolean,
+): ControlPosition {
+	// ⇧ turns a wheel's scroll sideways on macOS, but it is still the wheel going up or down.
+	const vertical = Math.abs(deltaY) >= Math.abs(deltaX) || fine;
+	const down = vertical ? deltaY || deltaX : -deltaX;
+	const up = natural ? down : -down;
+	return toControlPosition(value + up / (WHEEL_TRAVEL * (fine ? FINE : 1)));
+}
+
 /** One arrow key's step, and Page Up or Down's. */
 const SMALL_STEP = 0.02;
 const LARGE_STEP = 0.1;

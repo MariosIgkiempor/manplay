@@ -108,6 +108,32 @@ describe("chordLabel", () => {
 	});
 });
 
+describe("Perform's keys", () => {
+	it.each([
+		{
+			key: "the player's, quiet there",
+			id: "perform:one:Play",
+			chord: "KeyM",
+			clashes: ["perform:two:JumpOn"],
+		},
+		{ key: "the app's own", id: "perform:one:Play", chord: "BracketLeft", clashes: [] },
+		{ key: "the app's ⌘ keys", id: "perform:one:Play", chord: "mod+KeyK", clashes: ["palette"] },
+		{
+			key: "another deck key",
+			id: "perform:one:Play",
+			chord: "KeyA",
+			clashes: ["perform:one:Cue"],
+		},
+	] as const)("clash with $key: $clashes", ({ id, chord: text, clashes }) => {
+		expect(conflictsWith(defaults, id, chord(text))).toEqual(clashes);
+	});
+
+	it.each(["Digit1", "ArrowDown", "Enter"])("leave %s to the song list", (text) => {
+		expect(reservedFor(chord(text), "crossfadeOne")).not.toBeNull();
+		expect(reservedFor(chord(text), "pad1")).toBeNull();
+	});
+});
+
 describe("defaults", () => {
 	it("never give one key to two actions that can hear it", () => {
 		const clashes = SHORTCUTS.flatMap((s) =>

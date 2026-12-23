@@ -153,24 +153,30 @@ export function chordLabel(chord: Chord, mac: boolean): string {
 
 /**
  * Where a shortcut works: `app` on every page; `deck` while the waveform above the player is
- * shown; `files` in the file browser; `list` in a song list with a cursor. App and deck keys
+ * shown; `perform` on the performance page, whose keys come before every other there; `files` in
+ * the file browser; `list` in a song list with a cursor. App and deck keys
  * listen at once, so they share one set of keys. The player's keys (`isPlayerKey`) come first
  * wherever the focus is, so no file browser or song list key may share one. Otherwise the file
  * browser or a song list comes first for its own keys (`key-routing.ts`) and leaves the rest to
  * the app; ⌘ keys of `anywhere` app actions are meant to work there too, so those must not clash
  * with it.
  */
-export type ShortcutScope = "app" | "deck" | "files" | "list";
+export type ShortcutScope = "app" | "deck" | "perform" | "files" | "list";
 
 /** Scopes heard ahead of the app and the deck while they are in use. */
-const FOCUSED_SCOPES: ReadonlySet<ShortcutScope> = new Set(["files", "list"]);
+const FOCUSED_SCOPES: ReadonlySet<ShortcutScope> = new Set(["files", "list", "perform"]);
 
 const PADS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 const PAD_LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"] as const;
 type Pad = (typeof PADS)[number];
 
 /** Every action a key can be bound to. */
-export type ShortcutId = AppShortcutId | DeckShortcutId | FileShortcutId | ListShortcutId;
+export type ShortcutId =
+	| AppShortcutId
+	| DeckShortcutId
+	| PerformShortcutId
+	| FileShortcutId
+	| ListShortcutId;
 
 /** The actions that work on every page. */
 export type AppShortcutId =
@@ -232,6 +238,63 @@ export type DeckShortcutId =
 	| "help"
 	| `pad${Pad}`
 	| `clearPad${Pad}`;
+
+/**
+ * What a key does to a deck of the performance page, and its keys on deck one and deck two: the
+ * left half of the keyboard is deck one, the right half deck two, each row in the same order.
+ */
+const PERFORM_DECK_KEYS = {
+	Cue: { label: "Cue", keys: ["KeyA", "KeyH"] },
+	Play: { label: "Play or pause", keys: ["KeyS", "KeyJ"] },
+	Sync: { label: "Sync", keys: ["KeyD", "KeyK"] },
+	Loop: { label: "Loop 4 beats, or leave the loop", keys: ["KeyF", "KeyL"] },
+	Headphones: { label: "Headphone cue", keys: ["KeyG", "Semicolon"] },
+	KeyLock: { label: "Key lock", keys: ["shift+KeyD", "shift+KeyK"] },
+	PadA: { label: "Set or play hot cue A", keys: ["KeyQ", "KeyU"] },
+	PadB: { label: "Set or play hot cue B", keys: ["KeyW", "KeyI"] },
+	PadC: { label: "Set or play hot cue C", keys: ["KeyE", "KeyO"] },
+	PadD: { label: "Set or play hot cue D", keys: ["KeyR", "KeyP"] },
+	ClearA: { label: "Clear hot cue A", keys: ["shift+KeyQ", "shift+KeyU"] },
+	ClearB: { label: "Clear hot cue B", keys: ["shift+KeyW", "shift+KeyI"] },
+	ClearC: { label: "Clear hot cue C", keys: ["shift+KeyE", "shift+KeyO"] },
+	ClearD: { label: "Clear hot cue D", keys: ["shift+KeyR", "shift+KeyP"] },
+	JumpBack: { label: "Back 4 beats", keys: ["KeyZ", "KeyN"] },
+	JumpOn: { label: "On 4 beats", keys: ["KeyX", "KeyM"] },
+	LoopHalve: { label: "Halve the loop", keys: ["KeyC", "Comma"] },
+	LoopDouble: { label: "Double the loop", keys: ["KeyV", "Period"] },
+	NudgeBack: { label: "Nudge back", keys: ["shift+KeyZ", "shift+KeyN"] },
+	NudgeOn: { label: "Nudge on", keys: ["shift+KeyX", "shift+KeyM"] },
+} as const;
+export type PerformDeckAction = keyof typeof PERFORM_DECK_KEYS;
+const PERFORM_DECK_ACTIONS = Object.keys(PERFORM_DECK_KEYS) as PerformDeckAction[];
+type PerformDeck = "one" | "two";
+
+export type PerformDeckShortcutId = `perform:${PerformDeck}:${PerformDeckAction}`;
+/** The performance page's actions. */
+export type PerformShortcutId =
+	| PerformDeckShortcutId
+	| "crossfadeOne"
+	| "crossfadeTwo"
+	| "crossfadeCentre";
+
+export const performShortcut = (
+	deck: PerformDeck,
+	action: PerformDeckAction,
+): PerformDeckShortcutId => `perform:${deck}:${action}`;
+
+const PERFORM_DECK_SHORTCUTS: ReadonlyMap<
+	ShortcutId,
+	{ deck: PerformDeck; action: PerformDeckAction }
+> = new Map(
+	(["one", "two"] as const).flatMap((deck) =>
+		PERFORM_DECK_ACTIONS.map(
+			(action) => [performShortcut(deck, action), { deck, action }] as const,
+		),
+	),
+);
+
+/** The deck a shortcut works and what it does to it; null for one that is not a deck's. */
+export const performDeckShortcut = (id: ShortcutId) => PERFORM_DECK_SHORTCUTS.get(id) ?? null;
 
 /** A focused song list's actions. */
 export type ListShortcutId =
@@ -456,6 +519,15 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
 	),
 	define("help", "Cues", "deck", "Show the grid editor's shortcuts", ["shift+Slash"]),
 
+	...[...PERFORM_DECK_SHORTCUTS].map(([id, { deck, action }]) => {
+		const { label, keys } = PERFORM_DECK_KEYS[action];
+		const [name, key] = deck === "one" ? ["Deck 1", keys[0]] : ["Deck 2", keys[1]];
+		return define(id, name, "perform", `${label}, ${name.toLowerCase()}`, [key]);
+	}),
+	define("crossfadeOne", "Mixer", "perform", "Crossfader towards deck 1", ["Minus"]),
+	define("crossfadeTwo", "Mixer", "perform", "Crossfader towards deck 2", ["Equal"]),
+	define("crossfadeCentre", "Mixer", "perform", "Crossfader to the centre", ["Digit0"]),
+
 	define("fileNext", "Move around", "files", "Next item", ["ArrowDown", "KeyJ"]),
 	define("filePrev", "Move around", "files", "Previous item", ["ArrowUp", "KeyK"]),
 	define("fileOpenFolder", "Move around", "files", "Open folder", ["ArrowRight"]),
@@ -584,10 +656,12 @@ export function hasMod(chord: Chord): boolean {
  * Whether two actions can hear the same chord: a player key is heard everywhere, before a file
  * browser or song list; app and deck keys listen together everywhere; a focused file browser or
  * song list comes first for its other keys, where only the app's `anywhere` ⌘ keys also fire. Only
- * one of them can have focus at a time.
+ * one of them can have focus at a time. The performance page comes before the player too, which is
+ * quiet there.
  */
 function overlap(a: ShortcutDef, b: ShortcutDef, chord: Chord): boolean {
-	if (a.scope === b.scope || isPlayerKey(a) || isPlayerKey(b)) {
+	const performing = a.scope === "perform" || b.scope === "perform";
+	if (a.scope === b.scope || (!performing && (isPlayerKey(a) || isPlayerKey(b)))) {
 		return true;
 	}
 	const aFocused = FOCUSED_SCOPES.has(a.scope);
@@ -652,8 +726,26 @@ export function reservedChord(
 	return RESERVED.get(chord) ?? (everywhere ? TEXT_EDITING.get(chord) : undefined) ?? null;
 }
 
+/** The performance page's own keys for its song list (`browseKey`), which nothing else there gets. */
+const PERFORM_BROWSING: ReadonlySet<Chord> = new Set(
+	[
+		"Digit1",
+		"Digit2",
+		"ArrowUp",
+		"ArrowDown",
+		"ArrowLeft",
+		"ArrowRight",
+		"PageUp",
+		"PageDown",
+		"Enter",
+	].map(c),
+);
+
 /** What the system already does with a chord where `id` would listen, or null when nothing. */
 export function reservedFor(chord: Chord, id: ShortcutId): string | null {
+	if (shortcutDef(id).scope === "perform" && PERFORM_BROWSING.has(chord)) {
+		return "Browsing and loading songs";
+	}
 	return reservedChord(chord, { everywhere: !FOCUSED_SCOPES.has(shortcutDef(id).scope) });
 }
 

@@ -12,13 +12,16 @@ import {
 import {
 	type ReactNode,
 	type RefObject,
+	useContext,
 	useEffect,
 	useLayoutEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { DeckKey, Fader, KeyGroup } from "#/components/perform/controls.tsx";
+import { ShortcutCap, ShortcutsShown } from "#/components/perform/shortcut-cap.tsx";
 import { DeckTurntable } from "#/components/perform/turntable.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { WaveformDetail, WaveformSeek } from "#/components/waveform.tsx";
@@ -36,12 +39,15 @@ import {
 	deckIndex,
 	deckNumber,
 	deckTimeAt,
+	recordHand,
 	tempoPercent,
 } from "#/lib/perform.ts";
 import { sameItems, useDeckSample, usePerformValue } from "#/lib/perform-feed.ts";
 import { detailLook, type PerformView, zoomSeconds } from "#/lib/perform-view.ts";
 import { cuesKey, useTrackCues, useTracks } from "#/lib/queries.ts";
+import { type PerformDeckAction, performShortcut } from "#/lib/shortcuts.ts";
 import { typeScale } from "#/lib/type-scale.ts";
+import { keyHint, useShortcutLabel } from "#/lib/use-shortcuts.ts";
 import { useTrackAnalysis } from "#/lib/use-track-analysis.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -63,6 +69,8 @@ function useDeckState(deck: DeckId) {
 		trackId: usePerformValue((s) => s.tracks[index], null),
 		loaded: usePerformValue((s) => s.decks[index].loaded, false),
 		playing: usePerformValue((s) => s.decks[index].playing, false),
+		moving: usePerformValue((s) => s.decks[index].moving !== 0, false),
+		scratching: usePerformValue((s) => s.decks[index].scratching, false),
 		length: usePerformValue((s) => s.decks[index].length, 0),
 		bpm: usePerformValue((s) => {
 			const bpm = s.decks[index].bpm;
@@ -73,9 +81,9 @@ function useDeckState(deck: DeckId) {
 		sync: usePerformValue((s) => s.decks[index].sync, false),
 		keyLock: usePerformValue((s) => s.decks[index].keyLock, false),
 		cuePoint: usePerformValue((s) => s.decks[index].cuePoint, 0),
-		// Drawn again when a stopped deck's place changes (a seek, a cue), which no frame shows.
+		// Drawn again when a still deck's place changes (a seek, a cue), which no frame shows.
 		stoppedAt: usePerformValue(
-			(s) => (s.decks[index].playing ? null : s.decks[index].position),
+			(s) => (s.decks[index].moving === 0 ? s.decks[index].position : null),
 			null,
 		),
 		hotCues: usePerformValue((s) => s.decks[index].hotCues, NO_HOT_CUES, sameItems),
@@ -148,7 +156,8 @@ function useDeckSong(deck: DeckId) {
 		const now = sample();
 		return now ? deckTimeAt(now, performance.now()) : 0;
 	};
-	return { state, cues: deckCues(state, libraryCues), playhead };
+	const speed = () => sample()?.deck.moving ?? 0;
+	return { state, cues: deckCues(state, libraryCues), playhead, speed };
 }
 
 /**
@@ -171,7 +180,7 @@ export function Deck({
 	send: (control: Control) => void;
 	sectionRef: RefObject<HTMLElement | null>;
 }) {
-	const { state, cues, playhead } = useDeckSong(deck);
+	const { state, cues, playhead, speed } = useDeckSong(deck);
 	const parts = { deck, state, send };
 	const wide = useWide(sectionRef, WIDE_DECK);
 	const full = view.controls === "full";
@@ -191,8 +200,15 @@ export function Deck({
 					{/* Without the tempo slider, the change of speed it showed is a figure here. */}
 					{!full && <Pitch state={state} captioned={wide} />}
 				</DeckHeader>
-				<DeckPicture {...parts} playhead={playhead} cues={cues} error={error} view={view} />
-				<DeckClock position={playhead} length={state.length} running={state.playing} />
+				<DeckPicture
+					{...parts}
+					playhead={playhead}
+					speed={speed}
+					cues={cues}
+					error={error}
+					view={view}
+				/>
+				<DeckClock position={playhead} length={state.length} running={state.moving} />
 				<DeckKeys {...parts} amount={view.controls} wide={wide} cues={cues} />
 			</div>
 		</section>
@@ -420,11 +436,13 @@ function DeckPicture({
 	state,
 	send,
 	playhead,
+	speed,
 	cues,
 	error,
 	view,
 }: DeckParts & {
 	playhead: () => number;
+	speed: () => number;
 	cues: readonly Cue[];
 	error: string | null;
 	view: PerformView;
@@ -432,6 +450,7 @@ function DeckPicture({
 	const analysis = useTrackAnalysis(state.trackId).data ?? null;
 	const shown = analysis !== null && state.loaded;
 	const stacked = view.layout === "stacked";
+	const hand = useMemo(() => recordHand(deck, send), [deck, send]);
 	return (
 		<div
 			className={cn(
@@ -446,6 +465,9 @@ function DeckPicture({
 							trackId={state.loaded ? state.trackId : null}
 							playing={state.playing}
 							position={playhead}
+							moving={state.moving}
+							scratching={state.scratching}
+							hand={state.loaded ? hand : undefined}
 							length={state.length}
 							cues={cues}
 						/>
@@ -454,7 +476,9 @@ function DeckPicture({
 						<WaveformDetail
 							analysis={analysis}
 							position={playhead}
-							running={state.playing}
+							speed={speed}
+							running={state.moving}
+							hand={hand}
 							cues={cues}
 							loop={state.loop}
 							look={detailLook(view)}
@@ -469,12 +493,17 @@ function DeckPicture({
 					<WaveformSeek
 						analysis={analysis}
 						position={playhead}
-						running={state.playing}
+						speed={speed}
+						running={state.moving}
 						duration={state.length}
 						disabled={false}
 						cues={cues}
 						loop={state.loop}
-						onSeek={(seconds) => send({ kind: "seek", deck, position: seconds })}
+						hand={{
+							hold: () => send({ kind: "jogTouch", deck, button: "pressed" }),
+							moveTo: (seconds) => send({ kind: "seek", deck, position: seconds }),
+							letGo: () => send({ kind: "jogTouch", deck, button: "released" }),
+						}}
 						className={stacked ? "h-full" : "h-6"}
 					/>
 				)}
@@ -525,8 +554,17 @@ function DeckControls({ wide, ...parts }: DeckParts & { wide: boolean }) {
  * One deck's scrolling waveform on its own, for the waveforms stacked across the top of the
  * page: the deck's number at its start, the picture filling the rest.
  */
-export function StackedWave({ deck, view }: { deck: DeckId; view: PerformView }) {
-	const { state, cues, playhead } = useDeckSong(deck);
+export function StackedWave({
+	deck,
+	view,
+	send,
+}: {
+	deck: DeckId;
+	view: PerformView;
+	send: (control: Control) => void;
+}) {
+	const hand = useMemo(() => recordHand(deck, send), [deck, send]);
+	const { state, cues, playhead, speed } = useDeckSong(deck);
 	const analysis = useTrackAnalysis(state.trackId).data ?? null;
 	return (
 		<div className="flex min-h-0 flex-1 items-stretch">
@@ -541,7 +579,9 @@ export function StackedWave({ deck, view }: { deck: DeckId; view: PerformView })
 					<WaveformDetail
 						analysis={analysis}
 						position={playhead}
-						running={state.playing}
+						speed={speed}
+						running={state.moving}
+						hand={hand}
 						cues={cues}
 						loop={state.loop}
 						look={detailLook(view)}
@@ -564,6 +604,7 @@ function TransportKeys({ deck, state, send }: DeckParts) {
 			<DeckKey
 				label={`Cue, deck ${number}`}
 				hint={`Cue, deck ${number} (CUE)`}
+				shortcut={performShortcut(deck, "Cue")}
 				disabled={off}
 				on={onCue}
 				onPress={() => send({ kind: "cue", deck, button: "pressed" })}
@@ -575,6 +616,7 @@ function TransportKeys({ deck, state, send }: DeckParts) {
 			<DeckKey
 				label={state.playing ? `Pause deck ${number}` : `Play deck ${number}`}
 				hint={`${state.playing ? "Pause" : "Play"} deck ${number} (PLAY/PAUSE)`}
+				shortcut={performShortcut(deck, "Play")}
 				on={state.playing}
 				disabled={off}
 				onPress={() => send({ kind: "play", deck })}
@@ -596,6 +638,7 @@ function SyncKeys({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 			<DeckKey
 				label={`Sync, deck ${number}`}
 				hint={`Sync, deck ${number} (BEAT SYNC)`}
+				shortcut={performShortcut(deck, "Sync")}
 				on={state.sync}
 				disabled={off}
 				onPress={() => send({ kind: "sync", deck })}
@@ -606,6 +649,7 @@ function SyncKeys({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 			<DeckKey
 				label={`Key lock, deck ${number}`}
 				hint={`Key lock, deck ${number}: the key stays as the tempo changes (SHIFT + BEAT SYNC)`}
+				shortcut={performShortcut(deck, "KeyLock")}
 				on={state.keyLock}
 				disabled={off}
 				onPress={() => send({ kind: "keyLock", deck })}
@@ -619,13 +663,16 @@ function SyncKeys({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 
 /** Back and on by the beat jump's beats. */
 function BeatJumpKeys({ deck, state, send }: DeckParts) {
+	const nudgeBack = useShortcutLabel(performShortcut(deck, "NudgeBack"));
+	const nudgeOn = useShortcutLabel(performShortcut(deck, "NudgeOn"));
 	const number = deckNumber(deck);
 	const off = !state.loaded;
 	return (
 		<KeyGroup>
 			<DeckKey
 				label={`Back ${BEAT_JUMP} beats, deck ${number}`}
-				hint={`Back ${BEAT_JUMP} beats (SHIFT + ◀ CUE/LOOP CALL)`}
+				hint={`Back ${BEAT_JUMP} beats${nudgeBack === null ? "" : `, ${nudgeBack} to nudge`} (SHIFT + ◀ CUE/LOOP CALL)`}
+				shortcut={performShortcut(deck, "JumpBack")}
 				disabled={off}
 				onPress={() => send({ kind: "beatJump", deck, beats: -BEAT_JUMP })}
 			>
@@ -633,7 +680,8 @@ function BeatJumpKeys({ deck, state, send }: DeckParts) {
 			</DeckKey>
 			<DeckKey
 				label={`On ${BEAT_JUMP} beats, deck ${number}`}
-				hint={`On ${BEAT_JUMP} beats (SHIFT + CUE/LOOP CALL ▶)`}
+				hint={`On ${BEAT_JUMP} beats${nudgeOn === null ? "" : `, ${nudgeOn} to nudge`} (SHIFT + CUE/LOOP CALL ▶)`}
+				shortcut={performShortcut(deck, "JumpOn")}
 				disabled={off}
 				onPress={() => send({ kind: "beatJump", deck, beats: BEAT_JUMP })}
 			>
@@ -692,6 +740,7 @@ function LoopKeys({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 			<DeckKey
 				label={`Halve the loop, deck ${number}`}
 				hint={`Halve the loop, deck ${number} (◀ CUE/LOOP CALL)`}
+				shortcut={performShortcut(deck, "LoopHalve")}
 				disabled={noLoop}
 				onPress={() => send({ kind: "loopHalve", deck })}
 				className={fit}
@@ -701,6 +750,7 @@ function LoopKeys({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 			<DeckKey
 				label={`Double the loop, deck ${number}`}
 				hint={`Double the loop, deck ${number} (CUE/LOOP CALL ▶)`}
+				shortcut={performShortcut(deck, "LoopDouble")}
 				disabled={noLoop}
 				onPress={() => send({ kind: "loopDouble", deck })}
 				className={fit}
@@ -720,6 +770,7 @@ function BeatLoops({ deck, state, send, wide }: DeckParts & { wide: boolean }) {
 				<DeckKey
 					key={beats}
 					label={`Loop ${beatsLabel(beats)} beats, deck ${number}`}
+					shortcut={beats === 4 ? performShortcut(deck, "Loop") : undefined}
 					on={state.loopBeats === beats}
 					disabled={!state.loaded || state.bpm === null}
 					onPress={() => send({ kind: "beatLoop", deck, beats })}
@@ -818,6 +869,14 @@ function HotCuePads({
 	);
 }
 
+/** The pads that have a key. */
+const PAD_KEYS: Partial<Record<Pad, PerformDeckAction>> = {
+	0: "PadA",
+	1: "PadB",
+	2: "PadC",
+	3: "PadD",
+};
+
 function HotCuePad({
 	deck,
 	pad,
@@ -834,6 +893,10 @@ function HotCuePad({
 	send: (control: Control) => void;
 }) {
 	const letter = PAD_LETTERS[pad];
+	const keyed = PAD_KEYS[pad];
+	const shortcut = keyed ? performShortcut(deck, keyed) : null;
+	const key = keyHint(useShortcutLabel(shortcut));
+	const shortcutsShown = useContext(ShortcutsShown);
 	const held = useRef(false);
 	const release = () => {
 		if (held.current) {
@@ -850,7 +913,7 @@ function HotCuePad({
 				disabled={disabled}
 				data-lit={set ? "" : undefined}
 				aria-label={`${set ? "Hot cue" : "Set hot cue"} ${letter}, deck ${deckNumber(deck)}`}
-				data-hint={set ? `Hot cue ${letter} at ${clock(at)}` : `Set hot cue ${letter}`}
+				data-hint={`${set ? `Hot cue ${letter} at ${clock(at)}` : `Set hot cue ${letter}`}${key}`}
 				onPointerDown={(e) => {
 					if (e.button !== 0) {
 						return;
@@ -879,7 +942,8 @@ function HotCuePad({
 				}}
 				className={cn(
 					PAD,
-					"lights-up w-full h-7 justify-center px-2 font-semibold text-xs",
+					"lights-up w-full justify-center px-2 font-semibold text-xs",
+					shortcutsShown ? "h-9" : "h-7",
 					"outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40",
 					!set && PAD_EMPTY,
 				)}
@@ -888,12 +952,14 @@ function HotCuePad({
 				{/* The letter sits in the middle, and the × pushes it aside as it slides in. */}
 				<span
 					className={cn(
+						"flex flex-col items-center",
 						set &&
 							!disabled &&
 							"transition-[translate] motion-pop motion-reduce:transition-none @[2.25rem]:group-focus-within:-translate-x-2 @[2.25rem]:group-hover:-translate-x-2",
 					)}
 				>
 					{letter}
+					{shortcut !== null && <ShortcutCap shortcut={shortcut} />}
 				</span>
 			</button>
 			{/* Only on a pad with room beside it: over a narrow one a press meant to play would clear. */}

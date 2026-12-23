@@ -84,12 +84,19 @@ export interface AudioEngine {
 	pause(): void;
 	next(): void;
 	previous(): void;
+	/** While the song is held, only moves where it will be let go. */
 	seek(to: Seconds): void;
+	/** A hand comes onto the song: it stays where it is, or where it is sought, until `letGo`. */
+	hold(): void;
+	/** The hand lets go: the song goes on from there if it was playing. */
+	letGo(): void;
 	setVolume(volume: number): void;
 	setRepeat(repeat: Repeat): void;
 	setStartPoint(pick: StartPoint | null): void;
 	/** The position right now; read every frame by the waveform. */
 	getTime(): Seconds;
+	/** How fast the song moves by itself right now: 1, or 0 while stopped, held or finding its place. */
+	getSpeed(): number;
 	/** The same object until something in it changes. */
 	getState(): EngineState;
 	/** The position as last reported, a few times a second while playing. */

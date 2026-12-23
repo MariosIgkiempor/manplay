@@ -7,6 +7,7 @@ import {
 	restingPlatter,
 	stickerAngle,
 	TURN,
+	turnedRound,
 	turnPlatter,
 } from "#/lib/turntable.ts";
 
@@ -117,5 +118,28 @@ describe("a hot cue's sticker", () => {
 	])("is at the top when the song is at %s s", (cue, turned) => {
 		// The record has turned `turned` degrees at the cue; the sticker is that far back.
 		expect((((stickerAngle(cue) + turned) % 360) + 360) % 360).toBeCloseTo(0);
+	});
+});
+
+describe("a hand on the record", () => {
+	it("has it follow closely, and leaves its stickers true once it stops", () => {
+		let platter = run(restingPlatter(0), 3, 1);
+		for (let frame = 0; frame < 60; frame++) {
+			platter = turnPlatter(platter, platter.place - FRAME, FRAME, false, true);
+		}
+		// Within a hand's lag of its song: about 8° at the song's own speed.
+		expect(Math.abs(platter.angle - platter.place * TURN)).toBeLessThan(10);
+		platter = run(run(platter, 1, 1), 4, 0);
+		expect(platter.angle).toBeCloseTo(platter.place * TURN, 1);
+	});
+
+	it.each([
+		{ why: "clockwise", from: [1, 0], to: [0, 1], turned: 90 },
+		{ why: "anticlockwise", from: [0, 1], to: [1, 0], turned: -90 },
+		{ why: "the short way over the seam", from: [-1, 0.1], to: [-1, -0.1], turned: 11.42 },
+		{ why: "not at all when drawn straight out", from: [1, 0], to: [2, 0], turned: 0 },
+	] as const)("turns $why", ({ from, to, turned }) => {
+		const at = ([x, y]: readonly [number, number]) => ({ x: x + 5, y: y + 5 });
+		expect(turnedRound({ x: 5, y: 5 }, at(from), at(to))).toBeCloseTo(turned, 1);
 	});
 });

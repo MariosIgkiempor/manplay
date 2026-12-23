@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	type Control,
 	type DeckSnapshot,
 	type LoopRegion,
 	type PerformState,
@@ -16,6 +17,7 @@ import {
 	deckTimeAt,
 	heardSong,
 	OUTPUT_KEY,
+	recordHand,
 	startsThePlayer,
 	storedOutput,
 	tempoPercent,
@@ -33,6 +35,8 @@ function deck(changes: Partial<DeckSnapshot> = {}): DeckSnapshot {
 		length: 300,
 		cuePoint: 0,
 		speed: 1,
+		moving: 0,
+		scratching: false,
 		tempo: at(0.5),
 		bpm: 120,
 		hotCues: [null, null, null, null, null, null, null, null],
@@ -147,19 +151,58 @@ describe("deckTimeAt", () => {
 	const loop: LoopRegion = { start: 60, end: 62, active: true };
 	it.each<[name: string, changes: Partial<DeckSnapshot>, msLater: number, time: number]>([
 		["a stopped deck stays put", { position: 60 }, 250, 60],
-		["a playing deck runs on", { playing: true, position: 60 }, 250, 60.25],
-		["at its speed", { playing: true, position: 60, speed: 1.08 }, 500, 60.54],
-		["no further than half a second", { playing: true, position: 60 }, 2000, 60.5],
-		["not backwards for a report from the future", { playing: true, position: 60 }, -100, 60],
-		["round an active loop", { playing: true, position: 61.9, loopRegion: loop }, 300, 60.2],
+		["a playing deck runs on", { playing: true, moving: 1, position: 60 }, 250, 60.25],
+		["at its speed", { playing: true, moving: 1.08, position: 60 }, 500, 60.54],
+		["no further than half a second", { playing: true, moving: 1, position: 60 }, 2000, 60.5],
+		[
+			"not backwards for a report from the future",
+			{ playing: true, moving: 1, position: 60 },
+			-100,
+			60,
+		],
+		[
+			"round an active loop",
+			{ playing: true, moving: 1, position: 61.9, loopRegion: loop },
+			300,
+			60.2,
+		],
 		[
 			"not round a loop that was left",
-			{ playing: true, position: 61.9, loopRegion: { ...loop, active: false } },
+			{ playing: true, moving: 1, position: 61.9, loopRegion: { ...loop, active: false } },
 			300,
 			62.2,
 		],
-		["not round a loop it is past", { playing: true, position: 63, loopRegion: loop }, 300, 63.3],
-		["not past the end", { playing: true, position: 299.9, length: 300 }, 400, 300],
+		[
+			"not round a loop it is past",
+			{ playing: true, moving: 1, position: 63, loopRegion: loop },
+			300,
+			63.3,
+		],
+		[
+			"stays under a hand that holds a playing song",
+			{ playing: true, moving: 0, scratching: true, position: 60 },
+			250,
+			60,
+		],
+		[
+			"goes back with the hand",
+			{ playing: true, moving: -2, scratching: true, position: 60 },
+			30,
+			59.94,
+		],
+		[
+			"goes with the hand on a stopped deck",
+			{ moving: 2, scratching: true, position: 60 },
+			30,
+			60.06,
+		],
+		[
+			"a hand takes it out of a loop",
+			{ playing: true, moving: 2, scratching: true, position: 61.9, loopRegion: loop },
+			100,
+			62.1,
+		],
+		["not past the end", { playing: true, moving: 1, position: 299.9, length: 300 }, 400, 300],
 	])("%s", (_name, changes, msLater, time) => {
 		expect(deckTimeAt({ deck: deck(changes), at: 1000 }, 1000 + msLater)).toBeCloseTo(time, 6);
 	});
@@ -279,6 +322,23 @@ describe("storedOutput", () => {
 	});
 });
 
+describe("recordHand", () => {
+	it("turns the jog wheel as far as the song is dragged, losing nothing to rounding", () => {
+		const sent: Control[] = [];
+		const hand = recordHand("two", (control) => sent.push(control));
+		hand.hold(60);
+		for (let step = 1; step <= 100; step++) {
+			hand.moveTo(60 + step * 0.009);
+		}
+		hand.moveTo(59.1);
+		hand.letGo();
+		const ticks = sent.flatMap((c) => (c.kind === "jogTurn" ? [c.ticks] : []));
+		expect(ticks.reduce((sum, turned) => sum + turned, 0)).toBe(-360);
+		expect(sent[0]).toEqual({ kind: "jogTouch", deck: "two", button: "pressed" });
+		expect(sent.at(-1)).toEqual({ kind: "jogTouch", deck: "two", button: "released" });
+	});
+});
+
 describe("startsThePlayer", () => {
 	// ⌘ on a Mac, Ctrl elsewhere: the platform the tests run on.
 	const mod = isMac ? { metaKey: true } : { ctrlKey: true };
@@ -296,10 +356,12 @@ describe("startsThePlayer", () => {
 	// Each with the grid editor hidden, then shown: its keys are the player's while it shows.
 	it.each([
 		["Space plays and pauses", press("Space", " "), true, true],
-		["M mutes", press("KeyM", "m"), true, true],
+		["⇧S shuffles", press("KeyS", "S", { shiftKey: true }), true, true],
+		["T taps the grid editor's tempo", press("KeyT", "t"), false, true],
+		["M is a deck's here, not mute", press("KeyM", "m"), false, false],
 		["⌘→ plays the next song", press("ArrowRight", "ArrowRight", mod), true, true],
-		["N is tagging while listening's next song", press("KeyN", "n"), true, true],
-		["1 sets or jumps to the grid editor's hot cue A", press("Digit1", "1"), false, true],
+		["N is a deck's here, not tagging's next song", press("KeyN", "n"), false, false],
+		["1 loads deck one here, not a hot cue", press("Digit1", "1"), false, false],
 		["↓ moves the song list", press("ArrowDown", "ArrowDown"), false, false],
 		["Enter loads the song", press("Enter", "Enter"), false, false],
 		["⌘K searches", press("KeyK", "k", mod), false, false],

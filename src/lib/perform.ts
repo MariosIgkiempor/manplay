@@ -1,6 +1,7 @@
 import {
 	AUTOMATIC_OUTPUT,
 	type Beats,
+	type Control,
 	DECKS,
 	type DeckId,
 	type DeckSnapshot,
@@ -12,7 +13,9 @@ import {
 	type SongSeconds,
 } from "#/lib/api.ts";
 import { type Cue, defaultColor, START_COLOR } from "#/lib/cues.ts";
-import { isPlayerPress, isShortcut } from "#/lib/use-shortcuts.ts";
+import { browseKey } from "#/lib/perform-browse.ts";
+import type { SongHand } from "#/lib/use-scrub.ts";
+import { isPlayerPress, isShortcut, shortcutFor } from "#/lib/use-shortcuts.ts";
 import { loadStoredValue } from "#/lib/use-stored-preference.ts";
 
 /**
@@ -98,18 +101,16 @@ export interface DeckSample {
 const RUN_ON_LIMIT: Milliseconds = 500;
 
 /**
- * Where a deck's playhead is at `now`: the last report's place, moved on at its speed while it
- * plays, round an active loop it is in, and never past either end of the song.
+ * Where a deck's playhead is at `now`: the last report's place, moved on as fast as the song was
+ * moving, round an active loop it plays in, and never past either end of the song.
  */
 export function deckTimeAt(sample: DeckSample, now: Milliseconds): SongSeconds {
 	const { deck, at } = sample;
-	if (!deck.playing) {
-		return deck.position;
-	}
-	const ran = (Math.min(RUN_ON_LIMIT, Math.max(0, now - at)) / 1000) * deck.speed;
+	const ran = (Math.min(RUN_ON_LIMIT, Math.max(0, now - at)) / 1000) * deck.moving;
 	let time = deck.position + ran;
 	const loop = deck.loopRegion;
-	const looping = loop?.active === true && loop.end > loop.start && deck.position < loop.end;
+	const looping =
+		!deck.scratching && loop?.active === true && loop.end > loop.start && deck.position < loop.end;
 	if (looping && time >= loop.end) {
 		time = loop.start + ((time - loop.start) % (loop.end - loop.start));
 	}
@@ -183,5 +184,31 @@ export function deckCues(
  * listening's, which would start the player under the decks while Perform is open.
  */
 export function startsThePlayer(e: KeyboardEvent): boolean {
+	// The page's own keys for its decks and its song list go on to them.
+	if (shortcutFor(e, "perform") !== null || browseKey(e) !== null) {
+		return false;
+	}
 	return isPlayerPress(e) || isShortcut(e, "taggingNext") || isShortcut(e, "taggingPrev");
+}
+
+/** How much of a song passes for a tick of the jog wheel's top (`perform/jog.rs`). */
+const SECONDS_PER_JOG_TICK: SongSeconds = 1.8 / 720;
+
+/** A hand on a deck's record, which moves it as the top of the jog wheel does, and is heard. */
+export function recordHand(deck: DeckId, send: (control: Control) => void): SongHand {
+	let at: SongSeconds = 0;
+	return {
+		hold: (from) => {
+			at = from;
+			send({ kind: "jogTouch", deck, button: "pressed" });
+		},
+		moveTo: (seconds) => {
+			const ticks = Math.round((seconds - at) / SECONDS_PER_JOG_TICK);
+			if (ticks !== 0) {
+				at += ticks * SECONDS_PER_JOG_TICK;
+				send({ kind: "jogTurn", deck, surface: "top", ticks });
+			}
+		},
+		letGo: () => send({ kind: "jogTouch", deck, button: "released" }),
+	};
 }
