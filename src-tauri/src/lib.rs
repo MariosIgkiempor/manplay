@@ -108,8 +108,9 @@ struct AppState {
     destination_io: tokio::sync::Mutex<()>,
     /// Next id for a planned action, unique across every plan of this run of the app.
     next_action_id: AtomicU32,
-    /// Whether a scan changed the library since the page last read its songs. Not every scan tells
-    /// the page: the one after other devices' tags were written into the files does not.
+    /// Whether what the page reads of the songs changed since it last read them, by a writer that
+    /// does not tell it: the scan after other devices' tags were written into the files, a sync
+    /// run recorded, the streamed songs brought up to the shared library.
     songs_unread: AtomicBool,
     /// When the library last changed on disk, until the destinations are checked against it.
     library_changed: Mutex<Option<std::time::Instant>>,
@@ -930,6 +931,7 @@ fn keep_streamed_songs(state: &AppState) {
                 libsync::streamed::refresh(&conn, &root, &state.data_dir.join("backups"))?;
             if refreshed.changed() {
                 db::rebuild_tag_values(&mut conn)?;
+                state.songs_unread.store(true, Ordering::SeqCst);
             }
             Ok(refreshed)
         });
@@ -5480,6 +5482,7 @@ async fn apply_plans(
         };
         let mut conn = state.db.lock().map_err(|_| Error::Lock)?;
         db::record_run(&mut conn, &record, &applied.present, &applied.removed)?;
+        state.songs_unread.store(true, Ordering::SeqCst);
         // Destination files are now matched by content, so old-location bookkeeping is moot.
         let old_places = db::stale_for(&conn, target.id)?;
         db::clear_stale(&conn, target.id, &old_places)?;

@@ -674,6 +674,7 @@ impl std::fmt::Display for SchemaVersion {
 /// 11: smart playlists are in folders (`smart_folders`, `smart_playlists.folder` and `pos`,
 /// `smart_tree.rs`).
 /// 12: an export can take playlists the "Group by" folders work out (`export_selections.computed`).
+/// 13: the edits not yet sent are found without reading the whole log (`oplog_unsent`).
 pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(13);
 
 /// Where a song's audio is for this device.

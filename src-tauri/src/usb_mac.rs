@@ -3,10 +3,9 @@
 use super::{Drive, ONE_LIBRARY_PATH};
 use crate::process::command;
 use std::collections::HashMap;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 /// A drive's mount point: `/Volumes/<name>`.
 pub fn is_mount_point(mount: &Path) -> bool {
@@ -109,17 +108,22 @@ fn drive(mount: PathBuf, info: &DiskInfo) -> Drive {
     }
 }
 
-/// A mounted volume. The device number tells two volumes mounted at one path in turn apart.
+/// A mounted volume. When `/Volumes` last changed tells two volumes mounted at one path in turn
+/// apart: macOS gives the second the first one's device number.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct Volume {
     mount: PathBuf,
-    device: u64,
+    mounts_changed: SystemTime,
 }
 
 fn volumes() -> Vec<Volume> {
     let Ok(entries) = std::fs::read_dir("/Volumes") else {
         return Vec::new();
     };
+    // Unknown is taken as changed just now, so nothing said before is gone by.
+    let mounts_changed = std::fs::metadata("/Volumes")
+        .and_then(|m| m.modified())
+        .unwrap_or_else(|_| SystemTime::now());
     entries
         .filter_map(Result::ok)
         .map(|e| e.path())
@@ -129,9 +133,9 @@ fn volumes() -> Vec<Volume> {
                 .is_some_and(|n| n.to_string_lossy().starts_with('.'))
                 && std::fs::canonicalize(p).is_ok_and(|c| c != Path::new("/"))
         })
-        .filter_map(|mount| {
-            let device = std::fs::metadata(&mount).ok()?.dev();
-            Some(Volume { mount, device })
+        .map(|mount| Volume {
+            mount,
+            mounts_changed,
         })
         .collect()
 }
@@ -261,16 +265,16 @@ mod tests {
         assert!(d.writable);
     }
 
-    fn volume(name: &str, device: u64) -> Volume {
+    fn volume(name: &str, mounts_changed_at: u64) -> Volume {
         Volume {
             mount: Path::new("/Volumes").join(name),
-            device,
+            mounts_changed: SystemTime::UNIX_EPOCH + Duration::from_secs(mounts_changed_at),
         }
     }
 
     #[test]
     fn a_volume_is_asked_about_again_only_when_it_may_have_changed() {
-        let (one, two) = (volume("ONE", 1), volume("TWO", 2));
+        let (one, two) = (volume("ONE", 1), volume("TWO", 1));
         let mounted = vec![one.clone(), two.clone()];
         // (name, the volumes at the second look, seconds since the first, volumes asked about)
         let cases = [
@@ -286,7 +290,7 @@ mod tests {
             ),
             (
                 "another drive of the same name",
-                vec![one.clone(), volume("TWO", 9)],
+                vec![volume("ONE", 9), volume("TWO", 9)],
                 3,
                 2,
             ),

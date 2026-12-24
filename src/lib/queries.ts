@@ -1222,7 +1222,9 @@ export async function readMusicFolder(
 	}
 	const { songs, songsChanged } = read;
 	if (before === undefined) {
-		return { songs, change: null, songsStale: songsChanged };
+		// A list that failed to load is read again whatever the scan found.
+		const unread = queryClient.getQueryState(["tracks"])?.status === "error";
+		return { songs, change: null, songsStale: songsChanged || unread };
 	}
 	const after = songsChanged
 		? await queryClient.fetchQuery({ queryKey: ["tracks"], queryFn: listTracks, staleTime: 0 })

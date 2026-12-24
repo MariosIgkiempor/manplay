@@ -92,12 +92,15 @@ function usePlaylistMembers(search: SearchRules): PlaylistMembers {
 /**
  * The typed text the list is drawn for. It runs behind `typed`, so a long list drawing its results
  * never holds up the next letter; `catchUp` draws them at once, for a key that moves into them.
+ * Text that changes with the rules (a suggestion picked, the search cleared) is not behind: the
+ * list would show the new rules narrowed by the old text.
  */
-function useListText(typed: string): { text: string; catchUp: () => void } {
+function useListText(typed: string, rules: SearchRules): { text: string; catchUp: () => void } {
 	const behind = useDeferredValue(typed);
+	const rulesChanged = useDeferredValue(rules) !== rules;
 	const [rushed, setRushed] = useState<string | null>(null);
 	return {
-		text: rushed === typed ? typed : behind,
+		text: rushed === typed || rulesChanged ? typed : behind,
 		catchUp: () => flushSync(() => setRushed(typed)),
 	};
 }
@@ -166,7 +169,7 @@ function Library() {
 		() => filterTracks(tracks.data ?? [], filters, "", members, onDeviceIds),
 		[tracks.data, filters, members, onDeviceIds],
 	);
-	const { text: listText, catchUp: drawResults } = useListText(search);
+	const { text: listText, catchUp: drawResults } = useListText(search, filters);
 	const visible = useMemo(
 		() => filterTracks(picked, NO_SEARCH, listText, members, null),
 		[picked, listText, members],
@@ -258,7 +261,10 @@ function Library() {
 								view={view}
 								albums={albums}
 								tracks={visible}
-								query={[...filters.rows.map((row) => partsText(searchRowParts(row))), listText.trim()]
+								query={[
+									...filters.rows.map((row) => partsText(searchRowParts(row))),
+									listText.trim(),
+								]
 									.filter(Boolean)
 									.join(" ")}
 								text={listText}

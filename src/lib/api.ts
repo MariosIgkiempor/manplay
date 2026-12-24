@@ -354,7 +354,7 @@ export async function pickAndScan(): Promise<number | null> {
 
 export const rescannedSchema = z.object({
 	songs: int,
-	/** False only when the songs last read with `listTracks` are still what the library holds. */
+	/** False only when nothing `listTracks` answers changed since it was last read. */
 	songsChanged: z.boolean(),
 });
 

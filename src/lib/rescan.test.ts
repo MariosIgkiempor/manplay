@@ -64,6 +64,15 @@ describe("a rescan of the music folder", () => {
 		expect(result).toEqual({ songs: library.length, change: null, songsStale: changed });
 	});
 
+	it("says a list that failed to load is stale, whatever the scan found", async () => {
+		const queryClient = page(undefined, false);
+		await queryClient
+			.fetchQuery({ queryKey: ["tracks"], queryFn: () => Promise.reject(new Error("unread")) })
+			.catch(() => undefined);
+		const result = await readMusicFolder(queryClient, "changed");
+		expect(result).toEqual({ songs: library.length, change: null, songsStale: true });
+	});
+
 	it("reads the other lists again even when no song changed", async () => {
 		const queryClient = page([...library], false);
 		const refreshed = vi.spyOn(queryClient, "invalidateQueries");
