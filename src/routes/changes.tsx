@@ -1,10 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { LibraryChanges } from "#/components/library-changes.tsx";
-import { PhoneHistory } from "#/components/remote-library-history.tsx";
-import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-export const Route = createFileRoute("/changes")({ component: ChangesPage });
-
-function ChangesPage() {
-	return usePhoneLayout() ? <PhoneHistory /> : <LibraryChanges />;
-}
+/** What other devices changed, which had a page of its own, for links and habits from then. */
+export const Route = createFileRoute("/changes")({
+	beforeLoad: () => {
+		throw redirect({ to: "/history", search: { view: "changes" }, replace: true });
+	},
+});

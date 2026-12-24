@@ -33,7 +33,7 @@ const FILE_PAGES: ReadonlySet<string> = new Set([
 ]);
 
 /** The pages about a shared library, which have nothing to read outside one. */
-const LIBRARY_PAGES: ReadonlySet<string> = new Set(["page:/changes", "page:/deleted"]);
+const LIBRARY_PAGES: ReadonlySet<string> = new Set(["page:/deleted"]);
 
 /**
  * Whether the palette offers a page or action on a device whose songs are there as `songs` says,

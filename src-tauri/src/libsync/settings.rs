@@ -325,7 +325,7 @@ pub fn words(id: &str, field: &str, value: &Value, prev: Option<&Value>) -> Opti
     })
 }
 
-/// A setting's name in words, for the Changes page.
+/// A setting's name in words, for the History page.
 pub fn label_of(id: &str) -> Option<&'static str> {
     Scalar::of_id(id).map(Scalar::label)
 }

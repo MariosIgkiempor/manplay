@@ -10,6 +10,7 @@ describe("phoneTabOf", () => {
 		["/tags/Genre/House", "tags"],
 		["/tagsomething", "more"],
 		["/sync", "sync"],
+		["/history", "sync"],
 		["/deleted", "sync"],
 		["/settings", "more"],
 		["/usb", "more"],

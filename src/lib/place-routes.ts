@@ -14,11 +14,11 @@ export const targetParamsSchema = z.object({ targetId: z.coerce.number().int().p
 /** The direction a sync review starts ticked in. */
 const syncModeSchema = z.enum(["both", "pull", "push"]);
 
-export const REMOTE_TABS = ["sync", "members", "history", "settings"] as const;
+export const REMOTE_TABS = ["sync", "members", "settings"] as const;
 export type RemoteTab = (typeof REMOTE_TABS)[number];
 
-export const HISTORY_VIEWS = ["changes", "edits", "files"] as const;
-/** What came from other devices, every edit, or the song files each sync moved. */
+const HISTORY_VIEWS = ["edits", "changes", "files"] as const;
+/** Every edit, what came from other devices, or the song files each sync moved. */
 export type HistoryView = (typeof HISTORY_VIEWS)[number];
 
 /** `?view=…&device=…&kind=…`: which history shows, and what narrows the edits. */
@@ -41,8 +41,17 @@ export type HistorySearch = z.infer<typeof historySearchSchema>;
 export const remoteSearchSchema = z.object({
 	tab: z.enum(REMOTE_TABS).optional().catch(undefined),
 	review: syncModeSchema.optional().catch(undefined),
+});
+
+/** `/remote?tab=history&…`: the Remote Library's old History tab, for links from before it went. */
+export const oldRemoteHistorySchema = z.object({
+	tab: z.literal("history"),
 	...historySearchSchema.shape,
 });
+export type OldRemoteHistory = z.infer<typeof oldRemoteHistorySchema>;
+
+/** Every address `/remote` takes. The router reads it more than once, so the old tab stays in it. */
+export const remoteAddressSchema = z.union([oldRemoteHistorySchema, remoteSearchSchema]);
 
 export const SHARE_INTENTS = ["start", "join"] as const;
 /** What someone setting up a Remote Library came to do. */

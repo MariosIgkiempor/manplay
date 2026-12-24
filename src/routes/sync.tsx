@@ -4,7 +4,7 @@ import {
 	CloudUpload,
 	History,
 	RefreshCw,
-	ScrollText,
+	Trash2,
 	UserRoundPen,
 	Users,
 } from "lucide-react";
@@ -161,10 +161,10 @@ function PlacesGroup({ libraryName }: { libraryName: string | undefined }) {
 				/>
 			</Group>
 			<Group>
-				<PhoneLink to="/history" icon={<ScrollText />} label="History" tone="cut" />
+				<PhoneLink to="/history" icon={<History />} label="History" tone="cut" />
 				<PhoneLink
 					to="/deleted"
-					icon={<History />}
+					icon={<Trash2 />}
 					label="Recently deleted"
 					tour="deleted-link"
 					trailing={deleted || undefined}

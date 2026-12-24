@@ -3,6 +3,7 @@ import {
 	addSearchSchema,
 	folderParamsSchema,
 	historySearchSchema,
+	remoteAddressSchema,
 	remoteAddSearchSchema,
 	remoteSearchSchema,
 	targetParamsSchema,
@@ -92,6 +93,7 @@ describe("remoteSearchSchema", () => {
 		{ raw: {}, expected: { tab: undefined, review: undefined } },
 		{ raw: { tab: "members" }, expected: { tab: "members", review: undefined } },
 		{ raw: { tab: "settings" }, expected: { tab: "settings", review: undefined } },
+		{ raw: { tab: "history" }, expected: { tab: undefined, review: undefined } },
 		{ raw: { tab: "clashes" }, expected: { tab: undefined, review: undefined } },
 		{ raw: { review: "both" }, expected: { tab: undefined, review: "both" } },
 		{ raw: { review: "pull" }, expected: { tab: undefined, review: "pull" } },
@@ -100,6 +102,20 @@ describe("remoteSearchSchema", () => {
 		{ raw: { review: 2 }, expected: { tab: undefined, review: undefined } },
 	])("reads $raw", ({ raw, expected }) => {
 		expect(remoteSearchSchema.parse(raw)).toEqual(expected);
+	});
+});
+
+describe("remoteAddressSchema", () => {
+	it.each([
+		{ raw: { tab: "history", view: "files" }, expected: { tab: "history", view: "files" } },
+		{ raw: { tab: "history", kind: "cues" }, expected: { tab: "history", kind: "cues" } },
+		{ raw: { tab: "members", view: "files" }, expected: { tab: "members" } },
+		{ raw: { view: "edits" }, expected: {} },
+		{ raw: { review: "pull" }, expected: { review: "pull" } },
+	])("reads $raw the same however often", ({ raw, expected }) => {
+		const once = remoteAddressSchema.parse(raw);
+		expect(once).toEqual(expected);
+		expect(remoteAddressSchema.parse(once)).toEqual(expected);
 	});
 });
 
@@ -112,7 +128,6 @@ describe("historySearchSchema", () => {
 		{ raw: { kind: "nothing", device: "" }, expected: {} },
 	])("reads $raw", ({ raw, expected }) => {
 		expect(historySearchSchema.parse(raw)).toEqual(expected);
-		expect(remoteSearchSchema.parse(raw)).toEqual(expected);
 	});
 });
 

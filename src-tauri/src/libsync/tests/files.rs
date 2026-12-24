@@ -794,7 +794,7 @@ async fn a_song_removed_here_and_kept_elsewhere_comes_back() {
     assert_eq!(arrivals(&a), ["fp1 at 1.mp3"]);
 }
 
-/// What the Changes page lists on this device: `(kind, how many songs)`.
+/// What the History page lists on this device: `(kind, how many songs)`.
 fn listed(db: &Mutex<Connection>) -> Vec<(String, usize)> {
     journal::list(&db.lock().expect("lock"), clock::now_ms())
         .expect("list")

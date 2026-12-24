@@ -11,7 +11,6 @@ import {
 } from "@ui-sdk/react/command";
 import {
 	Archive,
-	ArrowDownToLine,
 	AudioLines,
 	AudioWaveform,
 	Compass,
@@ -25,10 +24,10 @@ import {
 	Music,
 	Plus,
 	RefreshCw,
-	ScrollText,
 	Search,
 	Settings,
 	Sparkles,
+	Trash2,
 	Usb,
 	Users,
 } from "lucide-react";
@@ -149,25 +148,18 @@ function usePaletteGroups(query: string, open: boolean): Group[] {
 				value: go(() => void navigate({ to: "/backups" }), <Archive />),
 			},
 			{
-				id: "page:/changes",
-				label: "Changes",
-				detail: "",
-				keywords: "other devices undo",
-				value: go(() => void navigate({ to: "/changes" }), <ArrowDownToLine />),
-			},
-			{
 				id: "page:/history",
 				label: "History",
 				detail: "",
-				keywords: "edits undo",
-				value: go(() => void navigate({ to: "/history" }), <ScrollText />),
+				keywords: "changes other devices edits undo",
+				value: go(() => void navigate({ to: "/history" }), <History />),
 			},
 			{
 				id: "page:/deleted",
 				label: "Recently deleted",
 				detail: "",
 				keywords: "restore trash songs playlists tags",
-				value: go(() => void navigate({ to: "/deleted" }), <History />),
+				value: go(() => void navigate({ to: "/deleted" }), <Trash2 />),
 			},
 			{
 				id: "page:/usb",
