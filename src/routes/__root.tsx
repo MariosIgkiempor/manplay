@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { Shell } from "#/components/app-shell.tsx";
@@ -20,16 +20,11 @@ import { PlayerProvider } from "#/context/player-provider.tsx";
 import { SaveSlotContext } from "#/context/status-context.ts";
 import { SyncProgressProvider } from "#/context/sync-progress-provider.tsx";
 import { UndoProvider } from "#/context/undo-provider.tsx";
+import { queryClient } from "#/lib/query-client.ts";
 import { themeBootScript } from "#/lib/theme.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { useAppliedTheme } from "#/lib/use-theme.ts";
 import appCss from "../styles.css?url";
-
-// Reads go to the app's own backend: one quick retry rides out a passing lock on the database,
-// and a read that really fails shows in a moment instead of after three slow retries.
-const queryClient = new QueryClient({
-	defaultOptions: { queries: { retry: 1, retryDelay: 300 } },
-});
 
 export const Route = createRootRoute({
 	head: () => ({

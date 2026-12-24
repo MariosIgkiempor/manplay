@@ -12,6 +12,7 @@ import {
 	drawDetail,
 	drawOverview,
 	drawTimeline,
+	playheadPixel,
 	renderOverview,
 	renderTimeline,
 	type WaveformTheme,
@@ -34,17 +35,32 @@ interface CanvasSize {
 
 type Draw = (ctx: CanvasRenderingContext2D, size: CanvasSize) => void;
 
+/** Everything a picture is made of besides the canvas's size: from the same, the same pixels. */
+type MadeOf = (size: CanvasSize) => readonly unknown[];
+
+/** A picture as it was drawn; without `from` it is never told to be the same as another. */
+interface Picture {
+	size: CanvasSize;
+	from: readonly unknown[] | undefined;
+}
+
+const samePicture = (a: Picture | null, b: Picture): boolean =>
+	b.from !== undefined &&
+	a?.size === b.size &&
+	b.from.every((part, i) => Object.is(part, a.from?.[i]));
+
 /**
- * A canvas kept at its box's size in device pixels. `paint` draws into it. The box is measured
- * when it changes size, not on every paint: asking a canvas its size each frame makes the page
- * lay itself out each frame.
+ * A canvas kept at its box's size in device pixels. `paint` draws into it, unless `madeOf` says the
+ * picture on it is the same one. The box is measured when it changes size, not on every paint:
+ * asking a canvas its size each frame makes the page lay itself out each frame.
  */
 function useCanvas() {
 	const ref = useRef<HTMLCanvasElement>(null);
-	const last = useRef<Draw | null>(null);
+	const last = useRef<{ draw: Draw; madeOf: MadeOf | undefined } | null>(null);
 	const size = useRef<CanvasSize | null>(null);
-	const paint = useCallback((draw: Draw) => {
-		last.current = draw;
+	const shown = useRef<Picture | null>(null);
+	const paint = useCallback((draw: Draw, madeOf?: MadeOf) => {
+		last.current = { draw, madeOf };
 		const canvas = ref.current;
 		const ctx = canvas?.getContext("2d");
 		if (!canvas || !ctx) {
@@ -55,6 +71,11 @@ function useCanvas() {
 		if (w === 0 || h === 0) {
 			return;
 		}
+		const picture = { size: size.current, from: madeOf?.(size.current) };
+		if (samePicture(shown.current, picture)) {
+			return;
+		}
+		shown.current = picture;
 		if (canvas.width !== w || canvas.height !== h) {
 			canvas.width = w;
 			canvas.height = h;
@@ -70,7 +91,7 @@ function useCanvas() {
 		const observer = new ResizeObserver(() => {
 			size.current = measure(canvas);
 			if (last.current) {
-				paint(last.current);
+				paint(last.current.draw, last.current.madeOf);
 			}
 		});
 		observer.observe(canvas);
@@ -232,23 +253,27 @@ export function WaveformSeek({
 		if (!theme) {
 			return;
 		}
-		paint((ctx, size) => {
-			const kept = bars.current;
-			const fresh =
-				kept?.detail === analysis.detail &&
-				kept.theme === theme &&
-				kept.dim.width === size.w &&
-				kept.dim.height === size.h
-					? kept
-					: renderBars(analysis, size, quiet, theme);
-			bars.current = fresh;
-			const played = length > 0 ? now / length : 0;
-			if (quiet) {
-				drawTimeline(ctx, size, fresh.dim, fresh.lit, played, theme.inkSolid);
-			} else {
-				drawOverview(ctx, size, theme, fresh.dim, fresh.lit, played, length, cues, loop);
-			}
-		});
+		const played = length > 0 ? now / length : 0;
+		paint(
+			(ctx, size) => {
+				const kept = bars.current;
+				const fresh =
+					kept?.detail === analysis.detail &&
+					kept.theme === theme &&
+					kept.dim.width === size.w &&
+					kept.dim.height === size.h
+						? kept
+						: renderBars(analysis, size, quiet, theme);
+				bars.current = fresh;
+				if (quiet) {
+					drawTimeline(ctx, size, fresh.dim, fresh.lit, played, theme.inkSolid);
+				} else {
+					drawOverview(ctx, size, theme, fresh.dim, fresh.lit, played, length, cues, loop);
+				}
+			},
+			// A song moves the playhead a pixel only every few frames.
+			({ w }) => [playheadPixel(played, w), analysis.detail, theme, length, cues, loop, quiet],
+		);
 	}, running);
 	// Pointer seeks are mapped here, edge to edge; the range input still handles the keyboard.
 	const under = (e: PointerEvent<HTMLInputElement>) =>

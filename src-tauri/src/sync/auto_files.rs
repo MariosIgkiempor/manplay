@@ -525,12 +525,17 @@ impl Look {
             return Ok(None);
         };
         let conn = state.db.lock().map_err(|_| Error::Lock)?;
-        let now = LibraryDigest::of(&crate::collect_items(&conn)?, &crate::collect_known(&conn)?);
+        let listed = crate::listed_songs(&conn)?;
+        let known = crate::collect_known(&conn)?;
+        let said = SharedSongs::load(&conn, target)?;
+        let ignored = libsync::settings::ignores(&conn)?
+            .remove(&target)
+            .unwrap_or_default();
+        drop(conn);
+        let now = LibraryDigest::of(&crate::songs_with_files(listed), &known);
         Ok(Some(Self {
-            said: SharedSongs::load(&conn, target)?,
-            ignored: libsync::settings::ignores(&conn)?
-                .remove(&target)
-                .unwrap_or_default(),
+            said,
+            ignored,
             changed: stored.library.changed(&now),
             stored,
         }))

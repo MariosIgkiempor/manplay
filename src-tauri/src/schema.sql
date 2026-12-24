@@ -158,6 +158,9 @@ CREATE TABLE IF NOT EXISTS oplog (
     seq INTEGER
 );
 
+-- What this device still has to send, looked for every few seconds.
+CREATE INDEX IF NOT EXISTS oplog_unsent ON oplog(clock) WHERE uploaded = 0;
+
 CREATE TABLE IF NOT EXISTS op_cursor (
     dev TEXT PRIMARY KEY,
     seq INTEGER NOT NULL

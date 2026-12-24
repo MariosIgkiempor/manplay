@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useUiSetting } from "#/lib/queries.ts";
 import {
 	ALBUM_SORTS,
@@ -26,24 +27,32 @@ const parseSongs = parseSort(SONG_SORTS);
 const parseAlbums = parseSort(ALBUM_SORTS);
 const parseArtists = parseSort(ARTIST_SORTS);
 
+// One object each, so a list sorted by it is not sorted again on every render.
+const SONGS_BY_ARTIST: ListSort<SongSort> = { key: "artist", desc: false };
+const ALBUMS_BY_ARTIST: ListSort<AlbumSort> = { key: "artist", desc: false };
+const ARTISTS_BY_NAME: ListSort<ArtistSort> = { key: "name", desc: false };
+
 /** How each library view is sorted, kept in the database. */
 export function useLibrarySorts() {
 	const [songs, setSongs] = useUiSetting<ListSort<SongSort>>(
 		"library.sort.songs",
-		{ key: "artist", desc: false },
+		SONGS_BY_ARTIST,
 		parseSongs,
 	);
 	const [albums, setAlbums] = useUiSetting<ListSort<AlbumSort>>(
 		"library.sort.albums",
-		{ key: "artist", desc: false },
+		ALBUMS_BY_ARTIST,
 		parseAlbums,
 	);
 	const [artists, setArtists] = useUiSetting<ListSort<ArtistSort>>(
 		"library.sort.artists",
-		{ key: "name", desc: false },
+		ARTISTS_BY_NAME,
 		parseArtists,
 	);
-	return { songs, setSongs, albums, setAlbums, artists, setArtists };
+	return useMemo(
+		() => ({ songs, setSongs, albums, setAlbums, artists, setArtists }),
+		[songs, setSongs, albums, setAlbums, artists, setArtists],
+	);
 }
 
 export type LibrarySorts = ReturnType<typeof useLibrarySorts>;

@@ -42,7 +42,7 @@ pub struct Track {
     pub kept: bool,
 }
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, PartialEq)]
 pub struct NewTrack {
     pub path: String,
     pub artist: String,
@@ -674,7 +674,8 @@ impl std::fmt::Display for SchemaVersion {
 /// 11: smart playlists are in folders (`smart_folders`, `smart_playlists.folder` and `pos`,
 /// `smart_tree.rs`).
 /// 12: an export can take playlists the "Group by" folders work out (`export_selections.computed`).
-pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(12);
+/// 13: the edits not yet sent are found without reading the whole log (`oplog_unsent`).
+pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(13);
 
 /// Where a song's audio is for this device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, serde::Deserialize)]
@@ -799,7 +800,18 @@ const MIGRATIONS: &[Migration] = &[
         to: SchemaVersion(12),
         run: add_export_computed,
     },
+    Migration {
+        to: SchemaVersion(13),
+        run: add_unsent_index,
+    },
 ];
+
+fn add_unsent_index(conn: &Connection) -> Result<(), Error> {
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS oplog_unsent ON oplog(clock) WHERE uploaded = 0;",
+    )?;
+    Ok(())
+}
 
 fn add_export_computed(conn: &Connection) -> Result<(), Error> {
     conn.execute_batch(
@@ -1394,9 +1406,13 @@ pub fn remove_jellyfin(conn: &Connection, target_id: i64) -> Result<(), Error> {
 /// algorithm needs a remap of `tracks.audio_fp`, `analysis` and `cues` before it is used.
 pub const SETTING_AUDIO_FP_VERSION: &str = "audio_fp_version";
 
+/// Stores what a scan read. A row that already says the same is not written: most scans find
+/// nothing new, and rewriting every song would hold the database for as long as a first scan.
 pub fn upsert(conn: &mut Connection, tracks: &[NewTrack]) -> Result<(), Error> {
     let tx = conn.transaction()?;
     {
+        // Read here, not taken from before the scan: the rows may have changed while it ran.
+        let mut stored = scanned_tracks(&tx)?;
         let mut stmt = tx.prepare(
             "INSERT INTO tracks (path, artist, album, title, size, fingerprint,
                                  duration_ms, bitrate, sample_rate, tag_bpm, tag_key, fields,
@@ -1422,6 +1438,9 @@ pub fn upsert(conn: &mut Connection, tracks: &[NewTrack]) -> Result<(), Error> {
                  file_state = 'here'",
         )?;
         for t in tracks {
+            if stored.remove(&t.path).is_some_and(|row| row == *t) {
+                continue;
+            }
             let streamed_before = streamed_audio_at(&tx, &t.path)?;
             if let Some(row_audio) = &streamed_before {
                 // A scan that listed a file before it went to the Trash (Stream only) must not
@@ -1474,11 +1493,10 @@ pub fn upsert(conn: &mut Connection, tracks: &[NewTrack]) -> Result<(), Error> {
 /// none recorded).
 fn streamed_audio_at(conn: &Connection, path: &str) -> Result<Option<String>, Error> {
     Ok(conn
-        .query_row(
+        .prepare_cached(
             "SELECT COALESCE(audio_fp, '') FROM tracks WHERE path = ?1 AND file_state = 'streamed'",
-            params![path],
-            |r| r.get(0),
-        )
+        )?
+        .query_row(params![path], |r| r.get(0))
         .optional()?)
 }
 
@@ -1490,11 +1508,8 @@ fn note_audio_change(conn: &Connection, path: &str, new_fp: Option<&str>) -> Res
         return Ok(());
     };
     let old: Option<(i64, Option<String>)> = conn
-        .query_row(
-            "SELECT id, audio_fp FROM tracks WHERE path = ?1",
-            params![path],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
+        .prepare_cached("SELECT id, audio_fp FROM tracks WHERE path = ?1")?
+        .query_row(params![path], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()?;
     let Some((id, Some(old_fp))) = old else {
         return Ok(());
@@ -1578,11 +1593,34 @@ pub struct Edited {
     pub grid: bool,
 }
 
-/// Replaces the remembered tag values (artists, genres, ...) with what the last scan saw.
+/// Whether the remembered tag values are exactly `values`.
+fn tag_values_are(
+    conn: &Connection,
+    values: &std::collections::HashMap<(&'static str, String), i64>,
+) -> Result<bool, Error> {
+    let mut stmt = conn.prepare("SELECT field, value, count FROM tag_values")?;
+    let mut rows = stmt.query([])?;
+    let mut same = 0;
+    while let Some(row) = rows.next()? {
+        let field: String = row.get(0)?;
+        let count: i64 = row.get(2)?;
+        if values.get(&(field.as_str(), row.get(1)?)) != Some(&count) {
+            return Ok(false);
+        }
+        same += 1;
+    }
+    Ok(same == values.len())
+}
+
+/// Replaces the remembered tag values (artists, genres, ...) with what the last scan saw. Writes
+/// nothing when they are the same, so a scan that found nothing new changes nothing.
 pub fn replace_tag_values(
     conn: &mut Connection,
     values: &std::collections::HashMap<(&'static str, String), i64>,
 ) -> Result<(), Error> {
+    if tag_values_are(conn, values)? {
+        return Ok(());
+    }
     let tx = conn.transaction()?;
     tx.execute("DELETE FROM tag_values", [])?;
     {
@@ -1712,26 +1750,23 @@ pub struct Playlist {
 
 /// Extra condition for queries over `playlist_tracks pt JOIN tracks t`: a song whose audio
 /// appears more than once in a playlist (copies share one `audio_fp`) is listed once, at its
-/// first place.
+/// first place. `CROSS JOIN` makes SQLite start from the copies, usually none: from the playlist
+/// it would walk every one of its songs for each of them.
 const ONE_PER_AUDIO: &str = "AND NOT EXISTS (
-        SELECT 1 FROM playlist_tracks p2 JOIN tracks t2 ON t2.id = p2.track_id
+        SELECT 1 FROM tracks t2 CROSS JOIN playlist_tracks p2 ON t2.id = p2.track_id
         WHERE p2.playlist_id = pt.playlist_id AND p2.position < pt.position
           AND t2.missing_since IS NULL AND t2.audio_fp <> '' AND t2.audio_fp = t.audio_fp)";
 
 pub fn list_playlists(conn: &Connection) -> Result<Vec<Playlist>, Error> {
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare(&format!(
         "SELECT p.id, p.name, COUNT(t.id), p.scope, p.hidden,
                 EXISTS (SELECT 1 FROM clashes c WHERE c.kind = 'playlist' AND c.held = p.uid),
                 EXISTS (SELECT 1 FROM keep_rules k WHERE k.kind = 'playlist' AND k.id = p.uid),
                 p.export_name
          FROM playlists p LEFT JOIN playlist_tracks pt ON pt.playlist_id = p.id
-         LEFT JOIN tracks t ON t.id = pt.track_id AND t.missing_since IS NULL
-             AND NOT EXISTS (
-                SELECT 1 FROM playlist_tracks p2 JOIN tracks t2 ON t2.id = p2.track_id
-                WHERE p2.playlist_id = pt.playlist_id AND p2.position < pt.position
-                  AND t2.missing_since IS NULL AND t2.audio_fp <> '' AND t2.audio_fp = t.audio_fp)
-         GROUP BY p.id ORDER BY p.name COLLATE NOCASE",
-    )?;
+         LEFT JOIN tracks t ON t.id = pt.track_id AND t.missing_since IS NULL {ONE_PER_AUDIO}
+         GROUP BY p.id ORDER BY p.name COLLATE NOCASE"
+    ))?;
     let rows = stmt.query_map([], |r| {
         Ok(Playlist {
             id: r.get(0)?,
@@ -2940,22 +2975,25 @@ pub fn remote_prints(
 }
 
 pub fn store_remote_prints(
-    conn: &Connection,
+    conn: &mut Connection,
     target_id: i64,
     prints: &[(String, u64, String)],
 ) -> Result<(), Error> {
-    let mut stmt = conn.prepare(
-        "INSERT OR REPLACE INTO remote_prints (target_id, path, size, fingerprint) VALUES (?1, ?2, ?3, ?4)",
-    )?;
-    for (path, size, fp) in prints {
-        stmt.execute(params![
-            target_id,
-            path,
-            i64::try_from(*size).unwrap_or(i64::MAX),
-            fp
-        ])?;
+    let tx = conn.transaction()?;
+    {
+        let mut stmt = tx.prepare(
+            "INSERT OR REPLACE INTO remote_prints (target_id, path, size, fingerprint) VALUES (?1, ?2, ?3, ?4)",
+        )?;
+        for (path, size, fp) in prints {
+            stmt.execute(params![
+                target_id,
+                path,
+                i64::try_from(*size).unwrap_or(i64::MAX),
+                fp
+            ])?;
+        }
     }
-    Ok(())
+    Ok(tx.commit()?)
 }
 
 /// Destination signatures read on earlier runs, by path.
@@ -5084,7 +5122,7 @@ pub fn share_auto_grid(
 
 #[cfg(test)]
 #[allow(clippy::expect_used)] // tests: panicking is the failure mode
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::analysis::Analysis;
 
@@ -5152,6 +5190,17 @@ mod tests {
             .map(|(_, j)| j.audio_fp)
             .collect();
         assert_eq!(streamed, ["a1:02"]);
+    }
+
+    /// How `SQLite` carries out `sql`, a line for each step.
+    pub(crate) fn query_plan(conn: &Connection, sql: &str) -> String {
+        conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .expect("explain")
+            .query_map([], |r| r.get::<_, String>(3))
+            .expect("plan")
+            .collect::<Result<Vec<_>, _>>()
+            .expect("steps")
+            .join("\n")
     }
 
     /// Every table, column and index, for comparing two databases.
@@ -5751,6 +5800,151 @@ mod tests {
         upsert(&mut conn, &[read_at("/m/kept.mp3", Some(5))]).expect("again");
         let known = scanned_tracks(&conn).expect("known");
         assert_eq!(known["/m/kept.mp3"].mtime_ms, Some(5));
+    }
+
+    /// The rows a second scan writes, by what became of the song between the two.
+    #[test]
+    fn a_scan_writes_only_the_rows_it_changes() {
+        let (setup, song_path) = streamed_song("rewrites", true);
+        drop(setup);
+        let scanned = NewTrack {
+            size: 5,
+            mtime_ms: Some(1_700_000_000_000),
+            duration_ms: Some(1_000),
+            fields: Some(r#"{"genre":"House"}"#.to_owned()),
+            ..track(&song_path, "fp-song", Some(120.5))
+        };
+        let louder = NewTrack {
+            title: "Louder".to_owned(),
+            mtime_ms: Some(1_700_000_000_001),
+            ..scanned.clone()
+        };
+        let touched = NewTrack {
+            mtime_ms: Some(1_700_000_000_001),
+            ..scanned.clone()
+        };
+        let unprinted = NewTrack {
+            audio_fp: None,
+            ..scanned.clone()
+        };
+        let cases = [
+            ("unchanged", "", &scanned, 0),
+            ("a changed tag", "", &louder, 1),
+            ("only its time changed", "", &touched, 1),
+            (
+                "it was missing",
+                "UPDATE tracks SET missing_since = 5",
+                &scanned,
+                1,
+            ),
+            (
+                "it was streamed",
+                "UPDATE tracks SET file_state = 'streamed'",
+                &scanned,
+                1,
+            ),
+            (
+                "the row was edited while the scan ran",
+                "UPDATE tracks SET title = 'Older'",
+                &scanned,
+                1,
+            ),
+            (
+                "its audio was never read",
+                "UPDATE tracks SET audio_fp = NULL",
+                &unprinted,
+                1,
+            ),
+        ];
+        for (name, between, second, writes) in cases {
+            let mut conn = open(Path::new(":memory:")).expect("db");
+            upsert(&mut conn, std::slice::from_ref(&scanned)).expect("first scan");
+            conn.execute_batch(between).expect(name);
+            let before = conn.total_changes();
+            upsert(&mut conn, std::slice::from_ref(second)).expect("second scan");
+            assert_eq!(conn.total_changes() - before, writes, "{name}");
+            let row: (String, Option<i64>, Option<i64>, FileState) = conn
+                .query_row(
+                    "SELECT title, mtime_ms, missing_since, file_state FROM tracks",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )
+                .expect("row");
+            assert_eq!(
+                row,
+                (second.title.clone(), second.mtime_ms, None, FileState::Here),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn tag_values_that_are_the_same_are_not_written_again() {
+        let values = |of: &[(&'static str, &str, i64)]| {
+            of.iter()
+                .map(|(field, value, n)| ((*field, (*value).to_owned()), *n))
+                .collect::<HashMap<_, _>>()
+        };
+        let first = values(&[("genre", "House", 2), ("label", "Low Tide", 1)]);
+        let cases = [
+            ("the same", first.clone(), false),
+            (
+                "another count",
+                values(&[("genre", "House", 3), ("label", "Low Tide", 1)]),
+                true,
+            ),
+            ("one gone", values(&[("genre", "House", 2)]), true),
+            (
+                "one more",
+                values(&[
+                    ("genre", "House", 2),
+                    ("genre", "Techno", 1),
+                    ("label", "Low Tide", 1),
+                ]),
+                true,
+            ),
+            ("none left", HashMap::new(), true),
+        ];
+        for (name, next, written) in cases {
+            let mut conn = open(Path::new(":memory:")).expect("db");
+            replace_tag_values(&mut conn, &first).expect("first");
+            let before = conn.total_changes();
+            replace_tag_values(&mut conn, &next).expect("next");
+            assert_eq!(conn.total_changes() != before, written, "{name}");
+            assert!(tag_values_are(&conn, &next).expect("read"), "{name}");
+        }
+    }
+
+    #[test]
+    fn remote_prints_replace_the_ones_of_the_same_path() {
+        let mut conn = open(Path::new(":memory:")).expect("db");
+        let target = add_target(
+            &conn,
+            &NewTarget {
+                tailnet: "t".to_owned(),
+                machine: "one".to_owned(),
+                path: vec!["share".to_owned()],
+            },
+        )
+        .expect("target");
+        let print = |path: &str, size: u64, fp: &str| (path.to_owned(), size, fp.to_owned());
+        store_remote_prints(
+            &mut conn,
+            target,
+            &[print("a", 1, "fp1"), print("b", 2, "fp2")],
+        )
+        .expect("store");
+        store_remote_prints(&mut conn, target, &[print("a", 3, "fp3")]).expect("again");
+        let kept = remote_prints(&conn, target).expect("read");
+        assert_eq!(
+            kept.get(&("a".to_owned(), 3)).map(String::as_str),
+            Some("fp3")
+        );
+        assert_eq!(
+            kept.get(&("b".to_owned(), 2)).map(String::as_str),
+            Some("fp2")
+        );
+        assert_eq!(kept.len(), 2);
     }
 
     #[test]
@@ -6452,6 +6646,88 @@ mod tests {
             .collect();
         assert_eq!(names, ["/a copy.mp3", "/b.mp3"]);
         assert_eq!(list_playlists(&conn).expect("lists")[0].track_count, 2);
+    }
+
+    /// Playlist rows written as another device or an older build may have left them, with several
+    /// copies of one audio: adding songs here never makes such a list.
+    #[test]
+    fn copies_already_in_a_playlist_are_listed_once_at_their_first_place() {
+        // (name, the songs of the playlist in order as (audio, missing), the songs listed)
+        type Case = (
+            &'static str,
+            &'static [(&'static str, bool)],
+            &'static [i64],
+        );
+        let cases: [Case; 6] = [
+            ("no copies", &[("a", false), ("b", false)], &[1, 2]),
+            (
+                "two copies",
+                &[("a", false), ("b", false), ("a", false)],
+                &[1, 2],
+            ),
+            (
+                "three copies in a row",
+                &[("a", false), ("a", false), ("a", false)],
+                &[1],
+            ),
+            (
+                "the first copy is missing",
+                &[("a", true), ("b", false), ("a", false)],
+                &[2, 3],
+            ),
+            (
+                "no audio read is no copy",
+                &[("", false), ("", false)],
+                &[1, 2],
+            ),
+            ("every copy missing", &[("a", true), ("a", true)], &[]),
+        ];
+        for (name, songs, listed) in cases {
+            let conn = open(Path::new(":memory:")).expect("db");
+            // The other playlist holds the same songs the other way round: a copy only counts
+            // within its own playlist.
+            conn.execute_batch("INSERT INTO playlists (id, name) VALUES (1, 'P'), (2, 'Q')")
+                .expect("playlists");
+            for (id, (audio, missing)) in (1_i64..).zip(songs) {
+                conn.execute(
+                    "INSERT INTO tracks (id, path, artist, album, title, size, audio_fp, missing_since, added_at)
+                     VALUES (?1, ?1, 'a', 'b', 'c', 1, ?2, ?3, 0)",
+                    params![id, audio, missing.then_some(5)],
+                )
+                .expect("track");
+                conn.execute(
+                    "INSERT INTO playlist_tracks (playlist_id, track_id, position)
+                     VALUES (1, ?1, ?1), (2, ?1, -?1)",
+                    params![id],
+                )
+                .expect("member");
+            }
+            assert_eq!(songs_in(&conn, 1), listed, "{name}");
+            let count = list_playlists(&conn).expect("lists")[0].track_count;
+            assert_eq!(
+                usize::try_from(count).expect("count"),
+                listed.len(),
+                "{name}"
+            );
+            let (_, exported) = export_data(&conn).expect("export");
+            assert_eq!(exported[0].track_ids, listed, "{name}: exported");
+        }
+    }
+
+    /// From the playlist's side, every song of a playlist is walked for each of its songs: 5 s
+    /// for one of 5,000.
+    #[test]
+    fn copies_in_a_playlist_are_looked_up_by_their_audio() {
+        let conn = open(Path::new(":memory:")).expect("db");
+        let plan = query_plan(
+            &conn,
+            &format!(
+                "SELECT 1 FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id
+                 WHERE pt.playlist_id = 1 {ONE_PER_AUDIO}"
+            ),
+        );
+        assert!(plan.contains("t2 USING INDEX tracks_audio_fp"), "{plan}");
+        assert!(plan.contains("(playlist_id=? AND track_id=?)"), "{plan}");
     }
 
     /// A playlist of songs 1 to 5 in that order, each with its own audio, and song 6, another

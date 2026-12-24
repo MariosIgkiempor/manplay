@@ -44,6 +44,7 @@ pub(crate) fn install(root: &Path) -> AppState {
         import_wake: tokio::sync::Notify::new(),
         destination_io: tokio::sync::Mutex::new(()),
         next_action_id: AtomicU32::new(0),
+        songs_unread: AtomicBool::new(false),
         library_changed: Mutex::new(None),
         wf_misses: libsync::waveforms::Misses::default(),
         wf_filling: AtomicBool::new(false),

@@ -9,7 +9,10 @@ use rusqlite::Connection;
 
 use super::{Remote, diff, in_library, is_audio_name, pair};
 use crate::sync_scans::{KnownLibrary, missing_files};
-use crate::{SETTING_ROOT, collect_items, collect_known, db, detect_moves, reconcile_missing};
+use crate::{
+    SETTING_ROOT, collect_known, db, detect_moves, listed_songs, reconcile_missing,
+    songs_with_files,
+};
 
 struct World {
     tmp: PathBuf,
@@ -70,7 +73,7 @@ impl World {
     /// (sync.rs, "Files of tracks that went missing only recently are kept" onwards) and the
     /// `pull.missing` filter in `lib.rs`. `unreadable` destination files fail their range reads.
     fn read(&self, unreadable: &[&str]) -> Read {
-        let items = collect_items(&self.conn).expect("items");
+        let items = songs_with_files(listed_songs(&self.conn).expect("items"));
         let known = collect_known(&self.conn).expect("known");
         let remote = self.listing();
         let d = diff(&items, &remote);
@@ -228,7 +231,7 @@ fn h1_fix_issues_retag_and_move_is_followed() {
     let mut w = World::new("h1");
     real_mp3(&w.root.join("Loose/song.mp3"), 4);
     w.scan();
-    let id_before = collect_items(&w.conn).expect("items")[0].track_id;
+    let id_before = songs_with_files(listed_songs(&w.conn).expect("items"))[0].track_id;
     w.sync_everything();
     let before = w.read(&[]);
     assert!(
@@ -240,7 +243,7 @@ fn h1_fix_issues_retag_and_move_is_followed() {
     assert_eq!(rel_of(&w.root, &fixed).join("/"), "Loose/Album/song.mp3");
     w.scan();
 
-    let items = collect_items(&w.conn).expect("items");
+    let items = songs_with_files(listed_songs(&w.conn).expect("items"));
     assert_eq!(items.len(), 1);
     assert_eq!(
         items[0].track_id, id_before,
@@ -394,7 +397,9 @@ fn h2_unprintable_audio_is_never_matched() {
     let junk: Vec<u8> = (0..400_000_u32).map(|i| (i * 7 % 253) as u8).collect();
     std::fs::write(&local, &junk).expect("write");
     w.scan();
-    let identity = collect_items(&w.conn).expect("items")[0].identity.clone();
+    let identity = songs_with_files(listed_songs(&w.conn).expect("items"))[0]
+        .identity
+        .clone();
     println!("H2 local identity: {identity:?}");
     assert_eq!(identity.as_deref(), Some(""));
 

@@ -352,13 +352,21 @@ export async function pickAndScan(): Promise<number | null> {
 	return int.parse(await invoke("scan_library", { root }));
 }
 
+export const rescannedSchema = z.object({
+	songs: int,
+	/** False only when nothing `listTracks` answers changed since it was last read. */
+	songsChanged: z.boolean(),
+});
+
+export type Rescanned = z.infer<typeof rescannedSchema>;
+
 /**
  * Rescans the remembered library folder. Returns null when no folder has been chosen yet.
  * By default only files that are new or changed (by size or modification time) are read; `full`
  * reads every file again.
  */
-export async function rescanLibrary(full = false): Promise<number | null> {
-	return int.nullable().parse(await invoke("rescan_library", { full }));
+export async function rescanLibrary(full = false): Promise<Rescanned | null> {
+	return rescannedSchema.nullable().parse(await invoke("rescan_library", { full }));
 }
 
 /** Backs up, clears the track table and rescans. Returns null when no folder has been chosen. */

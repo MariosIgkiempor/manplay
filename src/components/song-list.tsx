@@ -62,6 +62,7 @@ import { paintHandlers, useBrush, useInStroke } from "#/lib/paint-mode.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { setPhonePlayer } from "#/lib/phone-player-open.ts";
 import { useSyncTargets } from "#/lib/queries.ts";
+import { shallowEqual } from "#/lib/shallow-equal.ts";
 import { parseBpm } from "#/lib/track-fields.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
 import { ROW_KEY_ATTRIBUTE, useListKeys } from "#/lib/use-list-keys.ts";
@@ -241,6 +242,28 @@ function readParts(children: ReactNode): Parts {
 	return parts;
 }
 
+/** Songs' places in their list, looked up only when they are needed: finding them reads the list. */
+type Places = () => readonly number[];
+
+/** The first place of each of `some` in `songs`, which can hold a song twice. */
+const placesIn =
+	(songs: readonly Track[], some: readonly Track[]): Places =>
+	() =>
+		some.map((t) => songs.indexOf(t));
+
+/**
+ * The parts `children` give, the same object while they say the same: a page drawn again makes new
+ * elements, and new parts would draw every row again.
+ */
+function useParts(children: ReactNode): Parts {
+	const kept = useRef<Parts | null>(null);
+	const read = useMemo(() => readParts(children), [children]);
+	if (kept.current === null || !shallowEqual(kept.current, read, shallowEqual)) {
+		kept.current = read;
+	}
+	return kept.current;
+}
+
 /**
  * What the rows and their cells read of their list. It stays the same while songs are chosen,
  * played, opened and dragged, so a row draws again only when what it shows changes (`SongRow`).
@@ -274,7 +297,7 @@ interface ListState {
 	/** The songs a drag takes: the whole selection when the row is in it, else the row. */
 	songsAt: (track: Track) => readonly Track[];
 	/** What the list's own parts add to the menu of `songs`, at places `at`. */
-	own: (songs: readonly Track[], at: readonly number[]) => MenuEntry[];
+	own: (songs: readonly Track[], at: Places) => MenuEntry[];
 }
 
 /** What the list draws around its rows from, which changes as songs are chosen, drawn and dragged. */
@@ -316,7 +339,7 @@ function useListView(): ListView {
 function removeEntries(
 	remove: RemoveProps | null,
 	songs: readonly Track[],
-	at: readonly number[],
+	at: Places,
 ): MenuEntry[] {
 	if (remove === null || songs.length === 0) {
 		return [];
@@ -330,9 +353,9 @@ function removeEntries(
 			destructive: true,
 			onSelect: () => {
 				if (ask) {
-					void askConfirm(ask(songs)).then((yes) => yes && onRemove(songs, at));
+					void askConfirm(ask(songs)).then((yes) => yes && onRemove(songs, at()));
 				} else {
-					onRemove(songs, at);
+					onRemove(songs, at());
 				}
 			},
 		},
@@ -358,7 +381,7 @@ export function SongList({
 	empty?: ReactNode;
 	children: ReactNode;
 }) {
-	const parts = useMemo(() => readParts(children), [children]);
+	const parts = useParts(children);
 	const player = usePlayer();
 	const queueing = useQueueing();
 	const go = useDetailNav();
@@ -397,18 +420,15 @@ export function SongList({
 				return now?.selected.has(track.id) && now.selected.size > 1 ? now.songs : [track];
 			},
 			own: (some, at) =>
-				some.every((t) => inList.has(t.id)) ? removeEntries(parts.remove, some, at) : [],
+				parts.remove !== null && some.every((t) => inList.has(t.id))
+					? removeEntries(parts.remove, some, at)
+					: [],
 		};
 	}, [songs, ids, keyOf, parts, touch, narrow, phone, inPanel, places]);
 	useOfferSongs(phone && selection !== undefined && ids.length > 0, inPanel, {
 		ids,
 		menuExtra: parts.remove
-			? (some) =>
-					removeEntries(
-						parts.remove,
-						some,
-						some.map((t) => songs.indexOf(t)),
-					)
+			? (some) => removeEntries(parts.remove, some, placesIn(songs, some))
 			: undefined,
 	});
 	// Play and select still use every song, whichever rows are drawn.
@@ -654,7 +674,7 @@ function useRowPointer(
  */
 function swipeActions(track: Track, index: number, list: ListState): SwipeAction[] {
 	const remove = list
-		.own([track], [index])
+		.own([track], () => [index])
 		.find(
 			(e): e is MenuAction =>
 				typeof e === "object" && e !== null && !("items" in e) && e.destructive === true,
@@ -704,7 +724,7 @@ function RowMenuFor({
 	const { menu, edit, select } = list.parts;
 	if (menu === null) {
 		return (
-			<RowMenu label={track.title} items={list.own([track], [index])}>
+			<RowMenu label={track.title} items={list.own([track], () => [index])}>
 				{children}
 			</RowMenu>
 		);
@@ -723,14 +743,7 @@ function RowMenuFor({
 			label={songs.length === 1 ? track.title : `${songs.length} songs`}
 			onRename={edit && songs.length === 1 ? onRename : undefined}
 			onPlay={songs.length === 1 ? row.play : undefined}
-			extra={[
-				...list.own(
-					songs,
-					songs.map((t) => list.songs.indexOf(t)),
-				),
-				"separator",
-				choose,
-			]}
+			extra={[...list.own(songs, placesIn(list.songs, songs)), "separator", choose]}
 			noGoTo={menu.noGoTo ?? false}
 		>
 			{children}
@@ -1235,7 +1248,7 @@ function RowEnd({ covered }: { covered: boolean }) {
 	const row = useRow();
 	const { parts } = list;
 	if (list.touch) {
-		const empty = parts.menu === null && list.own([row.track], [row.index]).length === 0;
+		const empty = parts.menu === null && list.own([row.track], () => [row.index]).length === 0;
 		const more = empty ? null : (
 			<MoreButton
 				label={`More for ${row.track.title}`}
@@ -1289,11 +1302,7 @@ function SelectionBar({ selection }: { selection: TrackSelection }) {
 			<AddToPlaylistMenu
 				tracks={songs}
 				label={label}
-				extra={removeEntries(
-					list.parts.remove,
-					songs,
-					songs.map((t) => list.songs.indexOf(t)),
-				)}
+				extra={removeEntries(list.parts.remove, songs, placesIn(list.songs, songs))}
 				onDone={clear}
 			>
 				<MoreButton label={`More for ${label}`} />

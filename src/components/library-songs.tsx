@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ListChecks } from "lucide-react";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import type { HeaderMenuEntry } from "#/components/header-menu.tsx";
 import { ListBar } from "#/components/list-bar.tsx";
 import { EmptyState, ErrorLine } from "#/components/page.tsx";
@@ -14,7 +14,7 @@ import { filterTracks, NO_SEARCH, type PlaylistMembers } from "#/lib/search.ts";
 import { type ListSort, type SongSort, songSortOptions, sortSongs } from "#/lib/sorting.ts";
 import { undoUntag } from "#/lib/undo-entries.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
-import { useTrackEdit } from "#/lib/use-track-edit.ts";
+import { type InlineField, useTrackEdit } from "#/lib/use-track-edit.ts";
 
 /** A search typed on one item's page; another item's page starts without it. */
 interface TypedSearch {
@@ -152,21 +152,38 @@ export function LibrarySongs({
 	const queryClient = useQueryClient();
 	const saveEdit = useTrackEdit();
 	const { record } = useUndo();
-	const untag = useMutation({
+	const {
+		mutate: untagSong,
+		isError: untagFailed,
+		error: untagError,
+	} = useMutation({
 		mutationFn: async ({ name, trackId }: { name: string; trackId: number }) => {
 			await untagTrack(name, trackId);
 			record(undoUntag(name, trackId));
 		},
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: ["tracks"] });
-			await queryClient.invalidateQueries({ queryKey: ["playlist-tracks"] });
-			await queryClient.invalidateQueries({ queryKey: ["tags"] });
-		},
+		onSuccess: () =>
+			Promise.all(
+				["tracks", "playlist-tracks", "tags"].map((key) =>
+					queryClient.invalidateQueries({ queryKey: [key] }),
+				),
+			),
 	});
 	const [editError, setEditError] = useState<string | null>(null);
+	// The same functions from render to render, or every row on screen would draw again with the page.
+	const save = useCallback(
+		(track: Track, field: InlineField, value: string) => {
+			setEditError(null);
+			saveEdit(track, field, value).catch((e: unknown) => setEditError(String(e)));
+		},
+		[saveEdit],
+	);
+	const untag = useCallback(
+		(track: Track, name: string) => untagSong({ name, trackId: track.id }),
+		[untagSong],
+	);
 	return (
 		<div data-song-list="" className="space-y-3">
-			{untag.isError && <ErrorLine>{String(untag.error)}</ErrorLine>}
+			{untagFailed && <ErrorLine>{String(untagError)}</ErrorLine>}
 			{editError && <ErrorLine>Could not save: {editError}</ErrorLine>}
 			<SongList songs={songs} empty={empty}>
 				<SongList.Select />
@@ -176,13 +193,7 @@ export function LibrarySongs({
 				<SongList.Sync />
 				<SongList.Pages />
 				<SongList.Menu />
-				<SongList.Edit
-					save={(track, field, value) => {
-						setEditError(null);
-						saveEdit(track, field, value).catch((e: unknown) => setEditError(String(e)));
-					}}
-					untag={(track, name) => untag.mutate({ name, trackId: track.id })}
-				/>
+				<SongList.Edit save={save} untag={untag} />
 				{children}
 				<SongList.Status />
 			</SongList>

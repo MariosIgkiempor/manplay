@@ -52,6 +52,12 @@ export function useLibraryTags() {
 	});
 }
 
+/**
+ * For what a page draws many of, a tag or a song's row: drawn, it takes the tags as they were last
+ * read. The command palette always has them open, so a change to them is read at once anyway.
+ */
+const TAGS_AS_READ = { ...TAGS_QUERY, refetchOnMount: false } as const;
+
 const NO_PLACES: TagPlaces = new Map();
 
 /** The sidebar's order of the tags, to send to the backend; null until the tags are read. */
@@ -72,16 +78,25 @@ export function useInTagOrder(): <Item>(
 	const orders = useStoredOrders();
 	const places =
 		useQuery({
-			...TAGS_QUERY,
+			...TAGS_AS_READ,
 			select: useCallback((tags: Tag[]) => orderedTags(tags, orders).places, [orders]),
 		}).data ?? NO_PLACES;
 	return useCallback((items, nameOf) => inTagOrder(items, nameOf, places), [places]);
 }
 
 const NO_ICONS: ReadonlyMap<string, TagIcon> = new Map();
-const selectIcons = (tags: Tag[]) => iconsByTag(tags);
+
+/** Shared by every tag shown, as `latest` is. */
+let latestIcons: { from: Tag[]; icons: ReadonlyMap<string, TagIcon> } | null = null;
+
+function selectIcons(from: Tag[]): ReadonlyMap<string, TagIcon> {
+	if (latestIcons?.from !== from) {
+		latestIcons = { from, icons: iconsByTag(from) };
+	}
+	return latestIcons.icons;
+}
 
 /** The icon each tag shows in place of its name, by lower-case path. */
 export function useTagIcons(): ReadonlyMap<string, TagIcon> {
-	return useQuery({ ...TAGS_QUERY, select: selectIcons }).data ?? NO_ICONS;
+	return useQuery({ ...TAGS_AS_READ, select: selectIcons }).data ?? NO_ICONS;
 }

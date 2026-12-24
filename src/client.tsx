@@ -2,6 +2,8 @@ import { StartClient } from "@tanstack/react-start/client";
 // biome-ignore lint/correctness/noUnresolvedImports: react exports StrictMode; Biome cannot see it.
 import { StrictMode, startTransition } from "react";
 import { hydrateRoot } from "react-dom/client";
+import { deviceQuery, newerLibraryQuery, tracksQuery } from "#/lib/queries.ts";
+import { queryClient } from "#/lib/query-client.ts";
 import { tutorialSandboxStart } from "#/lib/tutorial-sandbox.ts";
 import { replaceStorage, sandboxStorage } from "#/lib/tutorial-storage.ts";
 
@@ -26,6 +28,12 @@ if (FAKE_BACKEND_MODES.includes(import.meta.env.MODE) || tutorialStart !== null)
 if (tutorialStart !== null) {
 	replaceStorage("localStorage", sandboxStorage);
 }
+
+// Asked for together: the device and the library's version each hold back what is drawn next
+// (`DeviceGate`, `NewerLibraryGate`), and the songs would only be asked for once both had answered.
+void queryClient.prefetchQuery(deviceQuery);
+void queryClient.prefetchQuery(newerLibraryQuery);
+void queryClient.prefetchQuery(tracksQuery);
 
 startTransition(() => {
 	hydrateRoot(

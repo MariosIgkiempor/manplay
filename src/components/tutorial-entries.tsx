@@ -1,6 +1,6 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { Compass } from "lucide-react";
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { FieldRow, Group } from "#/components/screen.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import {
@@ -45,10 +45,10 @@ export function TutorialLaunch() {
 /** Opens Getting started again, showing it in the sidebar again if it was hidden. */
 export function useOpenTutorial(): () => void {
 	const navigate = useNavigate();
-	return () => {
+	return useCallback(() => {
 		setTutorialDismissed(false);
 		void navigate({ to: "/getting-started" });
-	};
+	}, [navigate]);
 }
 
 /**

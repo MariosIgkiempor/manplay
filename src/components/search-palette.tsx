@@ -166,6 +166,8 @@ interface Props {
 	onSearch: (search: SearchRules) => void;
 	text: string;
 	onText: (text: string) => void;
+	/** Called before Enter moves on to the songs found, which have to be drawn by then. */
+	onGoToSongs: () => void;
 	/** How many songs the rows pick, before the typed text. */
 	found: number;
 	/** The songs "On this device" finds; null leaves it out. */
@@ -184,6 +186,7 @@ export function SearchPalette({
 	onSearch,
 	text,
 	onText,
+	onGoToSongs,
 	found,
 	onDevice,
 	children,
@@ -244,6 +247,7 @@ export function SearchPalette({
 		} else if (phone) {
 			input.current?.blur();
 		} else {
+			onGoToSongs();
 			focusListRow();
 		}
 		return true;

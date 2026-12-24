@@ -42,6 +42,19 @@ mod sys;
 mod sys;
 
 pub use sys::{eject, list};
+#[cfg(target_os = "macos")]
+pub use sys::{free_space_changed, list_for_page};
+
+/// [`list`] for the page, which asks again every few seconds. On a Mac the free space can be up
+/// to 30 s old, unless [`free_space_changed`] was called since.
+#[cfg(not(target_os = "macos"))]
+pub fn list_for_page() -> Vec<Drive> {
+    list()
+}
+
+/// Something was written to a drive or removed from it: the page's next look asks afresh.
+#[cfg(not(target_os = "macos"))]
+pub fn free_space_changed() {}
 
 /// Only drives listed by [`list`] may be read or written as drives.
 pub fn check_mount(mount: &Path) -> Result<(), String> {
