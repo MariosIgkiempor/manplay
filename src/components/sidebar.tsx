@@ -6,6 +6,7 @@ import {
 	Database,
 	Download,
 	FolderTree,
+	History,
 	Library,
 	PanelLeft,
 	Settings,
@@ -23,7 +24,7 @@ import {
 import { createPortal } from "react-dom";
 import { BrandMark, Wordmark } from "#/components/brand-mark.tsx";
 import { ResizeHandle } from "#/components/resize-handle.tsx";
-import { SidebarActivity } from "#/components/sidebar-deleted.tsx";
+import { SidebarDeleted } from "#/components/sidebar-deleted.tsx";
 import { SidebarGear } from "#/components/sidebar-gear.tsx";
 import { SidebarHighlight } from "#/components/sidebar-highlight.tsx";
 import { Section } from "#/components/sidebar-parts.tsx";
@@ -54,7 +55,8 @@ import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
 import { reducedMotion, tripMotion } from "#/lib/motion.ts";
 import { SIDEBAR_TOGGLE_SLOT } from "#/lib/page-layout.ts";
 import { usePillGlide } from "#/lib/pill-glide.ts";
-import { useDevice } from "#/lib/queries.ts";
+import type { HistorySearch } from "#/lib/place-routes.ts";
+import { useDevice, useEditHistoryDevices, useSharingOn } from "#/lib/queries.ts";
 import { type OrderList, SIDEBAR_GROUPS, type SidebarGroup } from "#/lib/sidebar-order.ts";
 import { floats } from "#/lib/sidebar-view.ts";
 import { type TourTarget, tourTarget } from "#/lib/tutorial-script.ts";
@@ -63,7 +65,7 @@ import { useOrderedList } from "#/lib/use-ordered-list.ts";
 import { usePaneWidth } from "#/lib/use-pane-width.ts";
 import { useBrowsingLists } from "#/lib/use-perform-browse.ts";
 import { usePressNavigation } from "#/lib/use-press-navigation.ts";
-import { useRemoteLibrary, useRemoteState } from "#/lib/use-remote-library.ts";
+import { useHeldCount, useRemoteLibrary, useRemoteState } from "#/lib/use-remote-library.ts";
 import { useShortcut, useShortcutHint } from "#/lib/use-shortcuts.ts";
 import { useLeavePeek, usePeekSlide, useSidebarView } from "#/lib/use-sidebar-view.ts";
 import { cn } from "#/lib/utils.ts";
@@ -148,7 +150,8 @@ type NavPage =
 	| "/metadata"
 	| "/perform"
 	| "/settings"
-	| "/getting-started";
+	| "/getting-started"
+	| "/history";
 
 // The right padding matches a list row's trailing slot.
 const linkClass =
@@ -237,21 +240,28 @@ function ModeSide({
 /** A page as its icon alone: on the folded rail, and beside the logo. */
 function IconLink({
 	to,
+	search = {},
 	label,
 	icon,
 	dot = false,
+	tour,
 	className,
 }: {
 	to: NavPage;
+	/** The view of the page it opens. */
+	search?: HistorySearch;
 	label: string;
 	icon: ReactNode;
 	/** Something there waits for the user. */
 	dot?: boolean;
+	tour?: TourTarget;
 	className: string;
 }) {
 	return (
 		<Link
 			to={to}
+			search={search}
+			{...(tour === undefined ? {} : tourTarget(tour))}
 			{...pageRow(label)}
 			data-hint={label}
 			aria-label={label}
@@ -270,7 +280,36 @@ function IconLink({
 	);
 }
 
-/** Getting started (until the tutorial is hidden) and Settings, as icons. */
+/**
+ * History as an icon, while the library is shared or edits from when it was are kept, with a dot
+ * while something in it waits for an answer.
+ */
+function HistoryLink({ className }: { className: string }) {
+	const sharing = useSharingOn();
+	const kept = (useEditHistoryDevices().data?.length ?? 0) > 0;
+	const held = useHeldCount();
+	if (!(sharing || kept)) {
+		return null;
+	}
+	return (
+		<IconLink
+			to="/history"
+			// Where what waits is answered.
+			search={held > 0 ? { view: "changes" } : {}}
+			label={
+				held > 0
+					? `History: ${held.toLocaleString()} ${held === 1 ? "needs" : "need"} you`
+					: "History"
+			}
+			icon={<History />}
+			dot={held > 0}
+			tour="history-link"
+			className={className}
+		/>
+	);
+}
+
+/** Getting started (until the tutorial is hidden), History and Settings, as icons. */
 function AppLinks({ className }: { className: string }) {
 	const updateAvailable = useUpdateCheck().data != null;
 	return (
@@ -283,6 +322,7 @@ function AppLinks({ className }: { className: string }) {
 					className={className}
 				/>
 			)}
+			<HistoryLink className={className} />
 			<IconLink
 				to="/settings"
 				label={updateAvailable ? "Settings: an update is ready" : "Settings"}
@@ -377,7 +417,7 @@ function Sections() {
 				</Section>
 				<Section label="Organize" name="organise" held={browsing} {...LIST_GROUP} {...DROP_HOLD}>
 					<OrganiseGroups />
-					<SidebarActivity />
+					<SidebarDeleted />
 				</Section>
 			</div>
 		</>

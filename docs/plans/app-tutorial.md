@@ -419,7 +419,7 @@ the library "Music", each the first folder lit.
 | sure | Remove for everyone (`remove-confirm`) | "It leaves every device, so it asks first. Say yes." | fewer songs than at the step's start | `fs_trash` notes the removed songs |
 | deleted | Recently deleted in the sidebar (`deleted-link`) | "Kept for 30 days. Open Recently deleted." | the page opens (`path = /deleted`) | `list_removed_songs` |
 | restore | Restore for everyone (`restore-everyone`) | "Back in the library, on every device." | more songs than at the step's start | `restore_removed_songs` |
-| history | History in the sidebar (`history-link`) | "A shared library keeps every edit, with the old value. Open History." | the page opens (`path = /history`) | `edit_history` |
+| history | History at the sidebar's top (`history-link`) | "A shared library keeps every edit, with the old value. Open History." | the page opens (`path = /history`) | `edit_history` |
 
 `inRemoteLibrary` is a fact (`libsync_home` is a folder on a server or a bucket). The question
 before a delete carries its own name for the tutorial (`ConfirmQuestion.confirmTour`), as

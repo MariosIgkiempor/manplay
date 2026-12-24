@@ -67,9 +67,9 @@ pub fn materialize_waiting(conn: &Connection) -> Result<usize, Error>;
   songs that have one, so BPM and grid would never arrive. It runs after the analysis one, and a
   test covers cues arriving first.
 
-Also told about the new entity: `remap.rs` (`SONG_ENTITIES`), `history::song_of`, the Changes page
-(`journal.rs`: "Cues changed on 3 songs", and Undo of a first cue writes `null`), the History page's
-words, and `carry.rs`, which uses `edit` and so also fixes the bug above.
+Also told about the new entity: `remap.rs` (`SONG_ENTITIES`), `history::song_of`, the History
+page's Other devices (`journal.rs`: "Cues changed on 3 songs", and Undo of a first cue writes `null`)
+and its words, and `carry.rs`, which uses `edit` and so also fixes the bug above.
 
 ### The editor
 
@@ -136,7 +136,7 @@ Steps 2 to 5 ship together: without 5, the first sync could replace cues someone
 - Ops read by an older build show after it is updated, with no new edit.
 - Each row of the settling table; two devices sending at once; a sync that stops halfway.
 - A new audio fingerprint, and a re-encoded song, take the cues along.
-- Undo on the Changes page after a first cue, a move and a clear.
+- Undo on the History page (Other devices) after a first cue, a move and a clear.
 - A streamed song's cues go into a USB export.
 
 ## Decided (2026-12-15)
@@ -153,7 +153,7 @@ Steps 2 to 5 ship together: without 5, the first sync could replace cues someone
   re-encode hid come back.
 - A re-encoded song with cues and nothing else is now offered for carrying over too. The old audio
   keeps its cues.
-- Undo on the Changes page of a song's first cue leaves it "cleared", not "never set".
+- Undo on the History page (Other devices) of a song's first cue leaves it "cleared", not "never set".
 - Leaving a library keeps the cues in use, and the sets still offered.
 - Not tested on its own: a USB export of a streamed song's shared cues. It reads them by `audio_fp`
   with `db::cues_of`, like any other song's.

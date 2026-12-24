@@ -2,8 +2,7 @@ import { ArrowDownToLine } from "lucide-react";
 import { useState } from "react";
 import { HeldDeletions, HeldRemovals } from "#/components/held-removals.tsx";
 import { EditLog } from "#/components/library-history-list.tsx";
-import { Loaded } from "#/components/loaded.tsx";
-import { EmptyState, Page } from "#/components/page.tsx";
+import { EmptyState } from "#/components/page.tsx";
 import { Group } from "#/components/screen.tsx";
 import { Timeline } from "#/components/timeline.tsx";
 import { Button } from "#/components/ui/button.tsx";
@@ -12,13 +11,7 @@ import { RouteName, When } from "#/components/when.tsx";
 import type { DeleteHold, FileRemoval, LibraryChangeBatch } from "#/lib/api.ts";
 import { batchMoment } from "#/lib/library-changes.ts";
 import { editRows } from "#/lib/library-history.ts";
-import { useListMotion } from "#/lib/list-motion.ts";
-import {
-	useEditHistory,
-	useFileRemovals,
-	useLibraryChanges,
-	useLibrarySyncStatus,
-} from "#/lib/queries.ts";
+import { useEditHistory } from "#/lib/queries.ts";
 import { groupByDay } from "#/lib/timeline.ts";
 import { useSwapped } from "#/lib/use-swapped.ts";
 import { cn } from "#/lib/utils.ts";
@@ -103,30 +96,4 @@ export function ChangeBatches({ batches }: { batches: LibraryChangeBatch[] }) {
 
 export function NoChanges() {
 	return <EmptyState icon={<ArrowDownToLine />} title="Nothing changed" />;
-}
-
-/**
- * What other devices changed in the last 30 days, one entry per sync, each
- * with Undo; and on top, what waits for a choice: deletions a sync held back because there were
- * many at once, and removed songs that need an answer.
- */
-export function LibraryChanges() {
-	const reads = [useLibraryChanges(), useLibrarySyncStatus(), useFileRemovals()] as const;
-	// Settled choices and new syncs slide the cards and songs around them into their new places.
-	const moveCards = useListMotion();
-	return (
-		<Page title="Changes">
-			<Loaded queries={reads} what="the changes">
-				{(batches, { hold }, removals) => {
-					const waiting = hold !== null || removals.length > 0;
-					return (
-						<div ref={moveCards}>
-							<WaitingForChoice hold={hold} removals={removals} />
-							{batches.length > 0 ? <ChangeBatches batches={batches} /> : !waiting && <NoChanges />}
-						</div>
-					);
-				}}
-			</Loaded>
-		</Page>
-	);
 }

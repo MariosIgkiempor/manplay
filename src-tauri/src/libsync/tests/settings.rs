@@ -196,7 +196,7 @@ async fn changing_a_setting_reaches_the_other_device_and_reads_in_the_history() 
         ("Key notation", Some("Musical"), Some("Camelot"))
     );
 
-    // On B's Changes page, and Undo puts it back for everyone.
+    // On B's History page, and Undo puts it back for everyone.
     let batches = journal::list(&b.lock().expect("lock"), clock::now_ms()).expect("batches");
     let batch = batches
         .iter()

@@ -11,6 +11,7 @@ import {
 	useFileRemovals,
 	useLibraryHome,
 	useLibrarySyncStatus,
+	useSharingOn,
 	useSyncScans,
 	useSyncTargets,
 } from "#/lib/queries.ts";
@@ -64,6 +65,13 @@ export function useWaitingCount(): number | undefined {
 	return differingCues === undefined || reads.some((read) => read.data === undefined)
 		? undefined
 		: needsYou + differingCues + subtagClashes;
+}
+
+/** How many deletions and removed songs wait to be let through or kept; none outside a library. */
+export function useHeldCount(): number {
+	const deletions = useLibrarySyncStatus().data?.hold?.count ?? 0;
+	const removals = useFileRemovals().data?.length ?? 0;
+	return useSharingOn() ? deletions + removals : 0;
 }
 
 /** Everything known of the Remote Library this device is in, as `remoteState` reads it. */

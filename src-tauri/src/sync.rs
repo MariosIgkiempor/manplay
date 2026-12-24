@@ -734,7 +734,7 @@ impl LibraryOutcome {
     pub fn kept_back(&self) -> Option<String> {
         if let Some(hold) = &self.delete_hold {
             Some(format!(
-                "{} deletions from another device are waiting: choose under Changes. No song is \
+                "{} deletions from another device are waiting: choose in History. No song is \
                  copied on its own until then.",
                 hold.count
             ))

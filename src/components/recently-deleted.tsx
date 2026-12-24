@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ArchiveRestore, History } from "lucide-react";
+import { ArchiveRestore, Trash2 } from "lucide-react";
 import { type ComponentProps, useState } from "react";
 import { Answer } from "#/components/answer.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
@@ -186,7 +186,7 @@ export function RecentlyDeleted() {
 			>
 				{(removed, items) =>
 					removed.length + items.length === 0 ? (
-						<EmptyState icon={<History />} title="Nothing deleted">
+						<EmptyState icon={<Trash2 />} title="Nothing deleted">
 							Songs kept 30 days, shared tags and playlists 90.
 						</EmptyState>
 					) : (

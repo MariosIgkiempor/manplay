@@ -1,13 +1,21 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { RemoteLibraryPage } from "#/components/remote-library.tsx";
-import { remoteSearchSchema } from "#/lib/place-routes.ts";
+import { historyOfOldRemoteTab } from "#/lib/history-views.ts";
+import { remoteAddressSchema } from "#/lib/place-routes.ts";
 
 export const Route = createFileRoute("/remote/")({
-	validateSearch: (search) => remoteSearchSchema.parse(search),
+	validateSearch: (search) => remoteAddressSchema.parse(search),
+	beforeLoad: ({ search }) => {
+		if (search.tab === "history") {
+			throw redirect({ to: "/history", search: historyOfOldRemoteTab(search), replace: true });
+		}
+	},
 	component: RemoteRoute,
 });
 
 function RemoteRoute() {
-	const { tab, review } = Route.useSearch();
-	return <RemoteLibraryPage tab={tab} review={review} />;
+	const search = Route.useSearch();
+	return search.tab === "history" ? null : (
+		<RemoteLibraryPage tab={search.tab} review={search.review} />
+	);
 }

@@ -72,7 +72,7 @@ describe("offeredOn", () => {
 		expect(pages.map(routeOf)).not.toContain(undefined);
 	});
 
-	it.each(["perform", "changes", "history", "deleted"])("names the %s page", (page) => {
+	it.each(["perform", "history", "deleted"])("names the %s page", (page) => {
 		expect(pages).toContain(`page:/${page}`);
 	});
 
@@ -91,7 +91,6 @@ describe("offeredOn", () => {
 	});
 
 	it.each([
-		["page:/changes", false],
 		["page:/deleted", false],
 		["page:/history", true],
 	])("offers %s outside a shared library: %s", (id, offered) => {

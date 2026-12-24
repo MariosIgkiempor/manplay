@@ -26,7 +26,7 @@ function libraryNotes(l: LibraryOutcome): string[] {
 	}
 	if (l.deleteHold) {
 		notes.push(
-			`${l.deleteHold.count.toLocaleString()} deletions need your answer under Changes. Nothing else arrives until then.`,
+			`${l.deleteHold.count.toLocaleString()} deletions need your answer in History. Nothing else arrives until then.`,
 		);
 	}
 	return notes;

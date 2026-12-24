@@ -24,7 +24,6 @@ import type { JoinedLibrary } from "#/lib/use-remote-library.ts";
 export const PHONE_TITLE: Record<RemoteTab, string> = {
 	sync: "Needs you",
 	members: "Members",
-	history: "History",
 	settings: "Remote Library",
 };
 
@@ -128,7 +127,7 @@ function pageOf(tab: RemoteTab, library: JoinedLibrary, onLeave: () => void): Re
 
 /**
  * The Remote Library on a phone: each part is a page of its own, reached from the Sync tab, where
- * a computer has tabs. Its history is the History page.
+ * a computer has tabs.
  */
 export function PhoneRemote({
 	library,

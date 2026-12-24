@@ -1,5 +1,15 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Cloud, FolderOpen, ListChecks, LogOut, Pause, Play, RefreshCw, Users } from "lucide-react";
+import {
+	Cloud,
+	FolderOpen,
+	History,
+	ListChecks,
+	LogOut,
+	Pause,
+	Play,
+	RefreshCw,
+	Users,
+} from "lucide-react";
 import { useState } from "react";
 import type { HeaderMenuRows } from "#/components/header-tools.tsx";
 import { LeaveLibraryDialog } from "#/components/join-library.tsx";
@@ -10,7 +20,6 @@ import { PageHeader } from "#/components/page-header.tsx";
 import { PHONE_TITLE, PhoneRemote } from "#/components/phone/phone-remote.tsx";
 import { PlacePage } from "#/components/place-page.tsx";
 import { SyncedFigure } from "#/components/place-settings.tsx";
-import { PhoneHistory, RemoteHistory } from "#/components/remote-library-history.tsx";
 import { RemoteMembers } from "#/components/remote-library-members.tsx";
 import { RemoteSettings, UnavailableSongs } from "#/components/remote-library-settings.tsx";
 import { RemoteSync } from "#/components/remote-library-sync.tsx";
@@ -143,6 +152,11 @@ function useLibraryMenu({
 			icon: <FolderOpen />,
 			onSelect: () => void navigate({ to: "/files", search: { target: target.id } }),
 		},
+		{
+			label: "History",
+			icon: <History />,
+			onSelect: () => void navigate({ to: "/history", search: { view: "changes" } }),
+		},
 		hasFiles && {
 			label: paused ? "Resume on this device" : "Pause on this device",
 			icon: paused ? <Play /> : <Pause />,
@@ -190,11 +204,7 @@ function Joined({
 	if (phone) {
 		return (
 			<>
-				{tab === "history" ? (
-					<PhoneHistory />
-				) : (
-					<PhoneRemote library={library} tab={tab} onLeave={() => setLeaving(true)} />
-				)}
+				<PhoneRemote library={library} tab={tab} onLeave={() => setLeaving(true)} />
 				{leaveDialog}
 			</>
 		);
@@ -227,9 +237,6 @@ function Joined({
 			<PlacePage.Tab name="members" label="Members" icon={<Users />}>
 				<RemoteMembers place={library.place} />
 			</PlacePage.Tab>
-			<PlacePage.History>
-				<RemoteHistory place={library.place} />
-			</PlacePage.History>
 			<PlacePage.Settings>
 				<RemoteSettings library={library} onLeave={() => setLeaving(true)} />
 			</PlacePage.Settings>

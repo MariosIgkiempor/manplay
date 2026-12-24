@@ -16,7 +16,6 @@ const TAB_OF_PAGE: readonly { starts: string; tab: PhoneTab }[] = [
 	{ starts: "/tags", tab: "tags" },
 	{ starts: "/sync", tab: "sync" },
 	{ starts: "/remote", tab: "sync" },
-	{ starts: "/changes", tab: "sync" },
 	{ starts: "/history", tab: "sync" },
 	{ starts: "/deleted", tab: "sync" },
 ];

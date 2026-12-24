@@ -7,7 +7,7 @@ import { useEditHistory, useEditHistoryDevices, useLibraryChanges } from "#/lib/
 const ALL = "all";
 
 /** Which edits a history shows: one device's, one kind's; every one without. */
-export interface EditFilter {
+interface EditFilter {
 	device?: string | undefined;
 	kind?: string | undefined;
 }
