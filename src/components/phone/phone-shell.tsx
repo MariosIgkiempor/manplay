@@ -65,18 +65,28 @@ function TabBar({ active, onPress }: { active: PhoneTab; onPress: (tab: PhoneTab
 					}}
 					aria-current={active === tab ? "page" : undefined}
 					className={cn(
-						"press-squash relative flex h-[3.25rem] flex-col items-center justify-center gap-1 text-2xs outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset [&_svg]:size-[1.375rem]",
-						active === tab ? "text-primary" : "text-muted-foreground",
+						"press-squash relative flex h-[3.25rem] flex-col items-center justify-center gap-0.5 text-2xs outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset [&_svg]:size-[1.375rem]",
+						active === tab ? "font-semibold text-primary" : "text-muted-foreground",
 					)}
 				>
-					{icon}
+					{/* The open tab's icon stands on a pill that grows out from its middle. */}
+					<span className="relative grid h-7 w-14 place-items-center">
+						<span
+							aria-hidden="true"
+							className={cn(
+								"absolute inset-0 rounded-full bg-primary/12 transition-[scale,opacity] motion-pop",
+								active !== tab && "scale-x-50 opacity-0",
+							)}
+						/>
+						<span className="relative grid">{icon}</span>
+					</span>
 					{PHONE_TABS[tab].label}
 					{tab === "sync" && waiting + unsent > 0 && (
 						<span
 							role="img"
 							aria-label={waiting > 0 ? "Something needs you" : "Changes waiting to be sent"}
 							className={cn(
-								"absolute top-1.5 left-[calc(50%+0.5rem)] size-2 rounded-full ring-2 ring-well",
+								"absolute top-1.5 left-[calc(50%+0.5rem)] z-10 size-2 rounded-full ring-2 ring-well",
 								waiting > 0 ? "bg-warning" : "bg-primary",
 							)}
 						/>
