@@ -11,6 +11,7 @@ import { TrackOrderContext } from "#/context/track-order.ts";
 import type { Track } from "#/lib/api.ts";
 import { GROW_HERO_ATTRIBUTE } from "#/lib/grow-card.ts";
 import { songs } from "#/lib/library-changes.ts";
+import { NAV_TITLE_LINE } from "#/lib/nav-title-line.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
@@ -175,7 +176,8 @@ function PhonePanelHeader({
 			<h1
 				className={cn(
 					typeScale.screenTitle,
-					"line-clamp-3 text-balance break-words py-0.5 text-3xl leading-[1.1]",
+					NAV_TITLE_LINE,
+					"mt-0.5 line-clamp-3 text-balance break-words text-[1.75rem] leading-[1.15]",
 				)}
 			>
 				{title}

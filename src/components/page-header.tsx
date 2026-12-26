@@ -10,9 +10,11 @@ import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { Disc } from "#/components/vinyl/disc.tsx";
 import { usePhoneNav } from "#/context/phone-nav.ts";
+import { usePlayer } from "#/context/player-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
 import { askExportName, type ExportNameProp, exportNameMenuLabel } from "#/lib/export-name.ts";
+import { NAV_TITLE_LINE } from "#/lib/nav-title-line.ts";
 import { usePageEdit } from "#/lib/page-edit.ts";
 import { HEADER_START } from "#/lib/page-layout.ts";
 import type { SheetEntry } from "#/lib/phone-menu.ts";
@@ -450,6 +452,7 @@ function PhoneHeader({
 	record,
 }: ScreenHeaderProps) {
 	const nav = usePhoneNav();
+	const { playing } = usePlayer();
 	const play = action && "play" in action ? action.play : [];
 	const tools = (
 		<HeaderTools
@@ -467,30 +470,30 @@ function PhoneHeader({
 					{kind}
 				</div>
 			)}
-			<div className="flex min-w-0 items-center gap-2.5 pr-20">
+			<div className={cn("flex min-w-0 items-center gap-2.5", NAV_TITLE_LINE)}>
 				{shows(art) && <span className="flex shrink-0">{art}</span>}
 				{shows(titleIcon) && <span className="flex shrink-0">{titleIcon}</span>}
-				<div className="min-w-0 [&_h1]:line-clamp-2 [&_h1]:mb-0 [&_h1]:py-0.5 [&_h1]:text-balance [&_h1]:break-words [&_h1]:whitespace-normal [&_h1:has(button)]:relative [&_h1:has(button)]:z-1 [&_h1:has(button)]:-mt-1 [&_h1:has(button)]:-mb-1.5 [&_h1:has(button)]:pt-1.5 [&_h1:has(button)]:pb-2 [&_h1]:text-3xl [&_h1]:leading-[1.1]">
+				<div className="min-w-0 [&_h1]:line-clamp-2 [&_h1]:mb-0 [&_h1]:py-0.5 [&_h1]:text-balance [&_h1]:break-words [&_h1]:whitespace-normal [&_h1:has(button)]:relative [&_h1:has(button)]:z-1 [&_h1:has(button)]:-mt-1 [&_h1:has(button)]:-mb-1.5 [&_h1:has(button)]:pt-1.5 [&_h1:has(button)]:pb-2 [&_h1]:text-[1.75rem] [&_h1]:leading-[1.15]">
 					{title}
 				</div>
 			</div>
 			{play.length > 0 ? (
-				<div className="mt-1.5 flex gap-3">
+				<div className="mt-3 flex gap-3">
 					<div className={cn(META, PHONE_META, "flex-1 self-start")}>{meta}</div>
 					{/* Clear of the record in the corner. */}
-					<div className="pt-2.5">
+					<div className="pt-4">
 						<PlaySongs tracks={play} />
 					</div>
 				</div>
 			) : (
 				shows(meta) && (
-					<div className="pt-1.5">
+					<div className="pt-3">
 						<div className={cn(META, PHONE_META, "pr-20")}>{meta}</div>
 					</div>
 				)
 			)}
 			{shows(tabs) && <div className={cn("mt-3", PHONE_SEGMENTS)}>{tabs}</div>}
-			<Disc label={record} className="absolute -top-14 -right-[1.625rem] w-28" />
+			<Disc label={record} spin={playing} className="absolute -top-6 -right-[1.375rem] w-24" />
 		</header>
 	);
 }

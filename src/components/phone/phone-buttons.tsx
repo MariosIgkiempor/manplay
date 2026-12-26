@@ -6,11 +6,14 @@ import { cn } from "#/lib/utils.ts";
 /** The way back on a phone, in a nav bar or a sheet: a chevron and where it goes. */
 export function BackButton({
 	label = "Back",
+	bare = false,
 	onPress,
 	className,
 }: {
 	/** The page or step it goes back to. */
 	label?: string;
+	/** The chevron alone, where the screen's own title stands beside it. */
+	bare?: boolean;
 	onPress: () => void;
 	className?: string;
 }) {
@@ -25,7 +28,7 @@ export function BackButton({
 			)}
 		>
 			<ChevronLeft aria-hidden="true" strokeWidth={2.25} />
-			<span className="truncate">{label}</span>
+			{!bare && <span className="truncate">{label}</span>}
 		</button>
 	);
 }
