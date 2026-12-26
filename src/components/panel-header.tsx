@@ -6,6 +6,7 @@ import { RoundButton } from "#/components/phone/phone-buttons.tsx";
 import { PlaySongs } from "#/components/phone/play-songs.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { PanelBarActions, PanelBarTitle, useHasPanelBar } from "#/context/panel-bar.tsx";
+import { usePanelMenuRows } from "#/context/panel-menu.tsx";
 import { usePhoneNav } from "#/context/phone-nav.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
 import type { Track } from "#/lib/api.ts";
@@ -159,6 +160,7 @@ function PhonePanelHeader({
 	tabs,
 }: Props) {
 	const order = useContext(TrackOrderContext);
+	const added = usePanelMenuRows();
 	const label = tracks.length === 1 ? title : `${title} · ${songs(tracks.length)}`;
 	return (
 		<header>
@@ -167,7 +169,9 @@ function PhonePanelHeader({
 					<PlaySongs tracks={plays} />
 					<RoundButton
 						label={`More for ${title}`}
-						onPress={() => openPhoneMenu({ kind: "songs", menu: { tracks, label, order } })}
+						onPress={() =>
+							openPhoneMenu({ kind: "songs", menu: { tracks, label, order, extra: added() } })
+						}
 						className="order-last"
 					>
 						<Ellipsis />

@@ -22,6 +22,7 @@ import { Button } from "#/components/ui/button.tsx";
 import { KeyChip } from "#/components/vinyl/key-chip.tsx";
 import { useDetail } from "#/context/detail-context.ts";
 import { PanelBarActions, useHasPanelBar } from "#/context/panel-bar.tsx";
+import { PanelMenuRows } from "#/context/panel-menu.tsx";
 import { albumOfSong, syncState } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
 import { holdingSongs } from "#/lib/destination-role.ts";
@@ -88,31 +89,33 @@ export function SongPanel({
 	].filter((f) => f !== false) as Fact[];
 	return (
 		<div className="pb-8">
-			<Song song={track}>
-				<PanelHeader
-					kind={
-						<>
-							<Music /> Song
-						</>
-					}
-					title={track.title}
-					subtitle={<ArtistLinks artist={track.artist} icon />}
-					meta={<Song.Album />}
-					art={
-						<CoverPicker paths={track.path} name={track.title} album={coverAlbum}>
-							<AlbumArt trackId={track.id} className={PANEL_ART} />
-						</CoverPicker>
-					}
-					tracks={[track]}
-					facts={facts}
+			<PanelMenuRows>
+				<Song song={track}>
+					<PanelHeader
+						kind={
+							<>
+								<Music /> Song
+							</>
+						}
+						title={track.title}
+						subtitle={<ArtistLinks artist={track.artist} icon />}
+						meta={<Song.Album />}
+						art={
+							<CoverPicker paths={track.path} name={track.title} album={coverAlbum}>
+								<AlbumArt trackId={track.id} className={PANEL_ART} />
+							</CoverPicker>
+						}
+						tracks={[track]}
+						facts={facts}
+					/>
+				</Song>
+				<SongBarActions
+					badge={<SyncBadge state={syncState([track], holdingSongs(targets.data ?? []).length)} />}
+					nav={<TrackNav trackId={trackId} list={list} />}
 				/>
-			</Song>
-			<SongBarActions
-				badge={<SyncBadge state={syncState([track], holdingSongs(targets.data ?? []).length)} />}
-				nav={<TrackNav trackId={trackId} list={list} />}
-			/>
-			<SongMetadata track={track} />
-			<SongHistory trackId={track.id} />
+				<SongMetadata track={track} />
+				<SongHistory trackId={track.id} />
+			</PanelMenuRows>
 		</div>
 	);
 }

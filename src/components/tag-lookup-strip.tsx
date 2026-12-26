@@ -1,6 +1,6 @@
 import { MenuItemIndicator, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Check, ChevronsUpDown, Globe, Music, RefreshCw, X } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { FailureList } from "#/components/failure-list.tsx";
 import { ErrorLine } from "#/components/page.tsx";
 import { SheetPicker } from "#/components/phone/sheet-picker.tsx";
@@ -10,6 +10,7 @@ import { Fact, Facts } from "#/components/ui/facts.tsx";
 import { MenuPopup, MenuRoot } from "#/components/ui/popup.tsx";
 import { Switch } from "#/components/ui/switch.tsx";
 import { PanelBarActions, useHasPanelBar } from "#/context/panel-bar.tsx";
+import { usePanelMenuRow } from "#/context/panel-menu.tsx";
 import { type LookupCandidate, lookupCoverUrl, type ReleaseId } from "#/lib/api.ts";
 import { failedSongs } from "#/lib/failures.ts";
 import { LIST_GROUP, useListMotion } from "#/lib/list-motion.ts";
@@ -39,7 +40,19 @@ export function TagLookupStrip({ found }: { found: TagSuggestions }) {
 	const inBar = useHasPanelBar();
 	// A cover or tag used goes from the list, and what is below it moves up.
 	const moveParts = useListMotion();
+	const phone = usePhoneLayout();
+	const idle = found.stage === "idle";
+	const { start } = found;
+	const row = useMemo(
+		() => (phone && idle ? { label: "Look up online", icon: <Globe />, onSelect: start } : null),
+		[phone, idle, start],
+	);
+	// A phone's top bar has no room for the button: it is a row of the header's `⋯` there.
+	const inMenu = usePanelMenuRow(row) && phone;
 	if (found.stage === "idle") {
+		if (inMenu) {
+			return null;
+		}
 		const button = (
 			<Button variant="ghost" size="sm" onClick={found.start} {...tourTarget("lookup-start")}>
 				<Globe /> <span className={cn(inBar && "max-sm:sr-only")}>Look up online</span>
