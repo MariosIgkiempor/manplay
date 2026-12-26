@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { EyeOff, Lock, TriangleAlert, Users } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import { RowMenu } from "#/components/menu.tsx";
 import { ErrorLine } from "#/components/page.tsx";
@@ -14,10 +14,15 @@ import {
 	type ItemKind,
 	type LocalTagUse,
 	makePrivate,
+	makeSmartFolderPrivate,
 	privatePreview,
 	type Scope,
+	type SmartFolderId,
 	shareItem,
 	sharePreview,
+	shareSmartFolder,
+	smartFolderPrivatePreview,
+	smartFolderSharePreview,
 	type TagChoice,
 } from "#/lib/api.ts";
 import { LIST_GROUP } from "#/lib/list-motion.ts";
@@ -26,19 +31,52 @@ import { useInTagOrder } from "#/lib/use-library-tags.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
 
-/** What an item's menu needs to know about it. */
-export interface Shareable {
-	kind: ItemKind;
-	id: number;
+interface Shared {
 	name: string;
 	scope: Scope;
 }
 
-const KIND_WORD: Record<ItemKind, string> = {
+/** What a tag's, playlist's or smart playlist's menu needs to know about it. */
+export interface ShareableItem extends Shared {
+	kind: ItemKind;
+	id: number;
+}
+
+/** A folder of smart playlists, which is shared or private as they are. */
+export interface ShareableFolder extends Shared {
+	kind: "smart_folder";
+	id: SmartFolderId;
+}
+
+/** What can be shared with the library or kept to this device. */
+export type Shareable = ShareableItem | ShareableFolder;
+
+const KIND_WORD: Record<Shareable["kind"], string> = {
 	tag: "tag",
 	playlist: "playlist",
 	smart_playlist: "smart playlist",
+	smart_folder: "folder",
 };
+
+const previewShare = (item: Shareable) =>
+	item.kind === "smart_folder"
+		? smartFolderSharePreview(item.id)
+		: sharePreview(item.kind, item.id);
+
+const share = (item: Shareable, tags: Record<string, TagChoice>) =>
+	item.kind === "smart_folder"
+		? shareSmartFolder(item.id, tags)
+		: shareItem(item.kind, item.id, tags);
+
+const previewPrivate = (item: Shareable) =>
+	item.kind === "smart_folder"
+		? smartFolderPrivatePreview(item.id)
+		: privatePreview(item.kind, item.id);
+
+const keepPrivate = (item: Shareable, removeRules: boolean) =>
+	item.kind === "smart_folder"
+		? makeSmartFolderPrivate(item.id)
+		: makePrivate(item.kind, item.id, removeRules);
 
 const songs = (n: number) => `${n} ${n === 1 ? "song" : "songs"}`;
 
@@ -148,14 +186,16 @@ function ScopePill({
 	);
 }
 
-/** One choice per local tag a smart playlist uses. */
+/** One choice per local tag a smart playlist uses, or a folder groups by. */
 function TagChoices({
 	tags,
 	choices,
+	removeLabel,
 	onChoose,
 }: {
 	tags: readonly LocalTagUse[];
 	choices: Record<string, TagChoice>;
+	removeLabel: string;
 	onChoose: (tag: string, choice: TagChoice) => void;
 }) {
 	return (
@@ -173,7 +213,7 @@ function TagChoices({
 								checked={choices[t.tag] === c}
 								onChange={() => onChoose(t.tag, c)}
 							>
-								{c === "share" ? "Share tag too" : "Remove rule"}
+								{c === "share" ? "Share tag too" : removeLabel}
 							</RadioChoice>
 						))}
 					</div>
@@ -185,20 +225,27 @@ function TagChoices({
 
 /**
  * The dialog for a smart playlist that would be shared while its rules use local tags: each tag
- * is shared along or dropped from the rules, or the whole thing is cancelled.
+ * is shared along or dropped from the rules, or the whole thing is cancelled. A folder that
+ * groups by local tags asks the same.
  */
 export function LocalTagsDialog({
 	title,
 	tags: unordered,
 	confirmLabel,
+	removeLabel = "Remove rule",
 	busy,
+	error,
 	onCancel,
 	onConfirm,
 }: {
 	title: string;
 	tags: readonly LocalTagUse[];
 	confirmLabel: string;
+	/** What dropping a tag is called. */
+	removeLabel?: string;
 	busy?: boolean;
+	/** Why the last try did not work. */
+	error?: ReactNode;
 	onCancel: () => void;
 	onConfirm: (choices: Record<string, TagChoice>) => void;
 }) {
@@ -221,6 +268,7 @@ export function LocalTagsDialog({
 			<TagChoices
 				tags={tags}
 				choices={choices}
+				removeLabel={removeLabel}
 				onChoose={(t, c) => setChoices((m) => ({ ...m, [t]: c }))}
 			/>
 			{shared.length > 0 && (
@@ -233,6 +281,7 @@ export function LocalTagsDialog({
 					<Fact tone="sent">{songs(shared.reduce((n, t) => n + t.songs, 0))} to everyone</Fact>
 				</Facts>
 			)}
+			{error}
 		</ConfirmDialog>
 	);
 }
@@ -248,11 +297,11 @@ export function ShareDialog({
 }) {
 	const preview = useQuery({
 		queryKey: ["share-preview", item.kind, item.id],
-		queryFn: () => sharePreview(item.kind, item.id),
+		queryFn: () => previewShare(item),
 		gcTime: 0,
 	});
-	const share = useMutation({
-		mutationFn: (tags: Record<string, TagChoice>) => shareItem(item.kind, item.id, tags),
+	const sharing = useMutation({
+		mutationFn: (tags: Record<string, TagChoice>) => share(item, tags),
 		onSuccess: async () => {
 			await onDone();
 			onClose();
@@ -271,34 +320,43 @@ export function ShareDialog({
 			</ConfirmDialog>
 		) : null;
 	}
-	const error = share.isError ? (
-		<ErrorLine className="mt-2">{String(share.error)}</ErrorLine>
+	const error = sharing.isError ? (
+		<ErrorLine className="mt-2">{String(sharing.error)}</ErrorLine>
 	) : null;
+	const word = KIND_WORD[item.kind];
 	if (data.localTags.length > 0) {
 		return (
 			<LocalTagsDialog
-				title={`Share smart playlist “${data.name}”?`}
+				title={`Share ${word} “${data.name}”?`}
 				tags={data.localTags}
-				confirmLabel="Share smart playlist"
-				busy={share.isPending}
+				confirmLabel={`Share ${word}`}
+				{...(item.kind === "smart_folder" && { removeLabel: "Stop grouping by it" })}
+				busy={sharing.isPending}
+				error={error}
 				onCancel={onClose}
-				onConfirm={(choices) => share.mutate(choices)}
+				onConfirm={(choices) => sharing.mutate(choices)}
 			/>
 		);
 	}
 	return (
 		<ConfirmDialog
-			title={`Share ${KIND_WORD[item.kind]} “${data.name}”?`}
+			title={`Share ${word} “${data.name}”?`}
 			confirmLabel="Share"
-			busy={share.isPending}
+			busy={sharing.isPending}
 			onCancel={onClose}
-			onConfirm={() => share.mutate({})}
+			onConfirm={() => sharing.mutate({})}
 		>
-			{item.kind === "smart_playlist" ? (
+			{item.kind === "smart_folder" && (
+				<Facts>
+					<Fact tone="sent">To everyone</Fact>
+				</Facts>
+			)}
+			{item.kind === "smart_playlist" && (
 				<Facts>
 					<Fact tone="sent">Rules to everyone</Fact>
 				</Facts>
-			) : (
+			)}
+			{item.kind !== "smart_folder" && item.kind !== "smart_playlist" && (
 				<Facts>
 					<Fact tone="sent">To everyone</Fact>
 					{data.songs > 0 && <Fact tone="sent">{songs(data.songs)} shown</Fact>}
@@ -321,11 +379,11 @@ export function PrivateDialog({
 }) {
 	const preview = useQuery({
 		queryKey: ["private-preview", item.kind, item.id],
-		queryFn: () => privatePreview(item.kind, item.id),
+		queryFn: () => previewPrivate(item),
 		gcTime: 0,
 	});
 	const priv = useMutation({
-		mutationFn: (removeRules: boolean) => makePrivate(item.kind, item.id, removeRules),
+		mutationFn: (removeRules: boolean) => keepPrivate(item, removeRules),
 		onSuccess: async () => {
 			await onDone();
 			onClose();
@@ -365,6 +423,14 @@ export function PrivateDialog({
 					))}
 				</Facts>
 			)}
+			{data.movesOut.length > 0 && (
+				<Facts className="mt-2 flex">
+					<Fact tone="kept">Stay shared, outside it</Fact>
+					{data.movesOut.map((n) => (
+						<Fact key={n}>{n}</Fact>
+					))}
+				</Facts>
+			)}
 			{priv.isError && <ErrorLine className="mt-2">{String(priv.error)}</ErrorLine>}
 		</ConfirmDialog>
 	);
@@ -378,8 +444,8 @@ export function HiddenItems({
 	items,
 	onUnhide,
 }: {
-	items: readonly { key: string; name: string; item: Shareable }[];
-	onUnhide: (item: Shareable) => void;
+	items: readonly { key: string; name: string; item: ShareableItem }[];
+	onUnhide: (item: ShareableItem) => void;
 }) {
 	const [open, setOpen] = useState(false);
 	if (items.length === 0) {

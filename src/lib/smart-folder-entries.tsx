@@ -1,4 +1,5 @@
 import { Layers, PencilLine, Trash2 } from "lucide-react";
+import type { ShareableFolder } from "#/components/item-sharing.tsx";
 import type { MenuEntry } from "#/components/menu.tsx";
 import { smartFolderNameSchema } from "#/lib/api.ts";
 import { askConfirm } from "#/lib/confirm.ts";
@@ -10,6 +11,13 @@ export const parseFolderName = (raw: string) => smartFolderNameSchema.safeParse(
 /** What a field says when `parseFolderName` takes nothing of what was typed. */
 export const FOLDER_NAME_REFUSAL = "At most 80 characters";
 
+export const shareableFolder = (node: SmartFolderRowNode): ShareableFolder => ({
+	kind: "smart_folder",
+	id: node.id,
+	name: node.name,
+	scope: node.scope,
+});
+
 /**
  * What can be done to a folder of smart playlists, wherever its row is: in the sidebar, and on a
  * phone. `remove` runs once the person has said yes.
@@ -19,8 +27,15 @@ export function smartFolderEntries(
 	{
 		rename,
 		groupBy,
+		scope,
 		remove,
-	}: { rename: () => void; groupBy: () => void; remove: () => void | Promise<void> },
+	}: {
+		rename: () => void;
+		groupBy: () => void;
+		/** Shares it or makes it private, asking first. */
+		scope: MenuEntry;
+		remove: () => void | Promise<void>;
+	},
 ): MenuEntry[] {
 	return [
 		{ label: "Rename", icon: <PencilLine />, onSelect: rename },
@@ -29,6 +44,8 @@ export function smartFolderEntries(
 			icon: <Layers />,
 			onSelect: groupBy,
 		},
+		"separator",
+		scope,
 		"separator",
 		{
 			label: "Delete folder…",

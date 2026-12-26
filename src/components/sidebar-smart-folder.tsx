@@ -5,7 +5,8 @@ import * as React from "react";
 import { type ReactNode, useState } from "react";
 import { GroupByForm } from "#/components/group-by-form.tsx";
 import { InlineInput } from "#/components/inline-edit.tsx";
-import { RowMenu } from "#/components/menu.tsx";
+import { ScopeMark } from "#/components/item-sharing.tsx";
+import { type MenuEntry, RowMenu } from "#/components/menu.tsx";
 import { DropRow } from "#/components/sidebar-drop-row.tsx";
 import { FoldButton } from "#/components/sidebar-parts.tsx";
 import {
@@ -99,6 +100,7 @@ function FoldRow({
 			<span className="min-w-0 truncate">
 				<SmartFoldName node={node} />
 			</span>
+			{node.type === "folder" && <ScopeMark scope={node.scope} held={false} />}
 		</>
 	);
 	const row = listRow(performed, key, null, false);
@@ -146,9 +148,12 @@ export function SmartFolderRow({
 	node,
 	depth,
 	drag,
+	scopeEntry,
 	onError,
 }: FoldRowProps & {
 	node: SmartFolderRowNode;
+	/** Shares it or makes it private. */
+	scopeEntry: MenuEntry;
 	/** Why the last thing done to a folder did not work; `null` once something does. */
 	onError: (error: unknown) => void;
 }) {
@@ -163,6 +168,7 @@ export function SmartFolderRow({
 	const entries = smartFolderEntries(node, {
 		rename: () => setRenaming(true),
 		groupBy: () => setGrouping(true),
+		scope: scopeEntry,
 		remove: () => remove.mutate(node.id, say),
 	});
 	return (

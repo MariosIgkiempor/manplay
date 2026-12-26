@@ -139,12 +139,14 @@ import {
 	createSmartFolder,
 	deleteSmartFolder,
 	type FakeSmartFolders,
+	folderOf,
 	inSentOrder,
 	moveSmartItem,
 	placedPlaylists,
 	placeLast,
 	renameSmartFolder,
 	setSmartFolderGroupBy,
+	setSmartFolderScope,
 	smartTreeOf,
 } from "./fake-smart-tree.ts";
 import {
@@ -1564,6 +1566,22 @@ function playlistCommands(state: State): Record<string, Command> {
 			const by = strings(args.get("by"));
 			setSmartFolderGroupBy(state, smartFolderIdSchema.parse(args.get("id")), by);
 		},
+		smart_folder_share_preview: (args) => ({
+			name: folderOf(state, smartFolderIdSchema.parse(args.get("id"))).name,
+			songs: 0,
+			localTags: [],
+		}),
+		smart_folder_share: (args) => {
+			setSmartFolderScope(state, smartFolderIdSchema.parse(args.get("id")), "shared");
+		},
+		smart_folder_private_preview: (args) => ({
+			name: folderOf(state, smartFolderIdSchema.parse(args.get("id"))).name,
+			usedBy: [],
+			movesOut: [],
+		}),
+		smart_folder_make_private: (args) => {
+			setSmartFolderScope(state, smartFolderIdSchema.parse(args.get("id")), "local");
+		},
 		smart_folder_delete: (args) => {
 			deleteSmartFolder(state, smartFolderIdSchema.parse(args.get("id")));
 		},
@@ -1858,7 +1876,7 @@ function tagCommands(state: State): Record<string, Command> {
 			);
 		},
 		share_preview: () => ({ name: "Closing Tracks", songs: 9, localTags: [] }),
-		private_preview: () => ({ name: "Peak Time", usedBy: ["Peak, no vocals"] }),
+		private_preview: () => ({ name: "Peak Time", usedBy: ["Peak, no vocals"], movesOut: [] }),
 		list_clashes: () => (state.tracks.length > 0 && !state.tutorial ? CLASHES : []),
 		clash_combine_preview: () => ({ sharesLocal: false, songs: 31, name: "Peak Time" }),
 		// The tutorial's library has had no tag or playlist deleted.

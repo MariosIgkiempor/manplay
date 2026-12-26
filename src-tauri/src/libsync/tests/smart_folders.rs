@@ -1078,6 +1078,125 @@ async fn a_folder_only_here_is_shared_once_something_shared_is_in_it() {
     assert!(refused.contains("only this device has"), "{refused}");
 }
 
+fn folder_named(db: &Mutex<Connection>, title: &str) -> FolderId {
+    let uid = db
+        .lock()
+        .expect("lock")
+        .query_row(
+            "SELECT uid FROM smart_folders WHERE name = ?1",
+            params![title],
+            |r| r.get(0),
+        )
+        .expect("folder");
+    FolderId(uid)
+}
+
+#[tokio::test]
+async fn a_group_by_folder_only_here_is_shared_when_asked() {
+    let store = Memory::default();
+    let a = local_device(1);
+    let b = device(1);
+    tag(&a, "Genre/House", &[1]);
+    tag(&a, "Energy/Peak", &[1]);
+    let by_genre = group_by(&a, "By genre", &["Genre", "Energy"]);
+    let sync = async || {
+        for db in [&a, &b, &a, &b] {
+            let sum = crate::libsync::run(db, &store).await;
+            assert!(sum.error.is_none(), "{:?}", sum.error);
+        }
+    };
+    sync().await;
+    assert_eq!(tree(&b), Vec::<String>::new());
+
+    // Its tags are only here too: each is shared along or no longer grouped by.
+    let preview = store::share_preview(&a.lock().expect("lock"), &by_genre).expect("preview");
+    let local: Vec<&str> = preview.local_tags.iter().map(|t| t.tag.as_str()).collect();
+    assert_eq!(local, ["Genre", "Energy"]);
+    let share = |choices: &[(&str, share::TagChoice)]| {
+        let choices = choices.iter().map(|(t, c)| ((*t).to_owned(), *c)).collect();
+        store::share(&a.lock().expect("lock"), &by_genre, &choices)
+    };
+    let unanswered = share(&[]).expect_err("refused").to_string();
+    assert!(unanswered.contains("Choose what to do"), "{unanswered}");
+    let none_left = share(&[
+        ("Genre", share::TagChoice::Remove),
+        ("Energy", share::TagChoice::Remove),
+    ])
+    .expect_err("refused")
+    .to_string();
+    assert!(none_left.contains("needs a tag"), "{none_left}");
+    assert_eq!(scopes(&a, "smart_folders"), "By genre:local");
+
+    share(&[
+        ("Genre", share::TagChoice::Share),
+        ("Energy", share::TagChoice::Remove),
+    ])
+    .expect("share");
+    sync().await;
+    assert_eq!(scopes(&a, "smart_folders"), "By genre:shared");
+    for db in [&a, &b] {
+        assert_eq!(tree(db)[0], "[By genre: Genre]", "{:?}", tree(db));
+    }
+}
+
+#[tokio::test]
+async fn a_folder_made_private_leaves_the_others_and_what_is_shared_leaves_it() {
+    let store = Memory::default();
+    let (a, b) = pair(&store).await;
+    let friday = folder(&a, "Friday");
+    put(&a, &list(&a, "Techno"), Some(&friday), &Place::Last).expect("move");
+    crate::libsync::write::set_default_scope(&a.lock().expect("lock"), "local").expect("scope");
+    let mine = SmartItem::List {
+        id: ListId(smart(&a, "Mine", &["Genre/House"])),
+    };
+    put(&a, &mine, Some(&friday), &Place::Last).expect("move");
+    let by_genre = group_by(&a, "By genre", &["Genre"]);
+    store::share(&a.lock().expect("lock"), &by_genre, &[].into()).expect("share");
+    assert!(run_both(&a, &b, &store).await);
+    assert!(tree(&b).contains(&"[Friday]".to_owned()), "{:?}", tree(&b));
+    assert!(
+        tree(&b).contains(&"[By genre: Genre]".to_owned()),
+        "{:?}",
+        tree(&b)
+    );
+
+    let preview = store::private_preview(&a.lock().expect("lock"), &friday).expect("preview");
+    assert_eq!(preview.moves_out, ["Techno"]);
+    store::make_private(&a.lock().expect("lock"), &friday).expect("private");
+    assert!(run_both(&a, &b, &store).await);
+    assert_eq!(scopes(&a, "smart_folders"), "By genre:shared,Friday:local");
+    let here = tree(&a);
+    let at = here.iter().position(|l| l == "[Friday]").expect("kept");
+    assert_eq!(here[at + 1..at + 3], ["  Mine", "Techno"], "{here:?}");
+    let there = tree(&b);
+    assert!(!there.contains(&"[Friday]".to_owned()), "{there:?}");
+    assert!(there.contains(&"Techno".to_owned()), "{there:?}");
+
+    store::make_private(&a.lock().expect("lock"), &by_genre).expect("private");
+    assert!(run_both(&a, &b, &store).await);
+    assert!(
+        tree(&a).contains(&"[By genre: Genre]".to_owned()),
+        "{:?}",
+        tree(&a)
+    );
+    assert!(
+        !tree(&b).iter().any(|l| l.starts_with("[By genre")),
+        "{:?}",
+        tree(&b)
+    );
+
+    // Shared again, it is back for the others, without what only this device has.
+    let friday = folder_named(&a, "Friday");
+    store::share(&a.lock().expect("lock"), &friday, &[].into()).expect("share");
+    assert!(run_both(&a, &b, &store).await);
+    let there = tree(&b);
+    let at = there.iter().position(|l| l == "[Friday]").expect("back");
+    assert!(
+        there.get(at + 1).is_none_or(|l| !l.starts_with(' ')),
+        "{there:?}"
+    );
+}
+
 #[tokio::test]
 async fn joining_and_leaving_keep_the_tree_that_stays() {
     let store = Memory::default();
