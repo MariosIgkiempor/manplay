@@ -31,12 +31,70 @@ export function PhoneListSection({
 	);
 }
 
+/** Where a row stands in a tree that is listed with what is under each row. */
+export interface TreePlace {
+	/** How many rows it is under. */
+	depth: number;
+	/** Whether what is under it shows, and what shows or hides it; null with nothing under it. */
+	fold: { open: boolean; onToggle: () => void } | null;
+}
+
+/** How far a row moves in for each row it is under. */
+const TREE_STEP_REM = 1.25;
+
+/** The chevron of a row that unfolds, turned down while it is open. */
+function FoldMark({ open }: { open: boolean }) {
+	return (
+		<ChevronRight
+			aria-hidden="true"
+			className={cn(
+				"size-4 text-muted-foreground transition-transform motion-pop",
+				open && "rotate-90",
+			)}
+		/>
+	);
+}
+
+/** The chevron as a button of its own, before a row that opens a page; room for it with nothing to unfold. */
+function FoldButton({ name, fold }: { name: string; fold: TreePlace["fold"] }) {
+	if (fold === null) {
+		return <span aria-hidden="true" className="w-11 shrink-0" />;
+	}
+	return (
+		<button
+			type="button"
+			aria-expanded={fold.open}
+			aria-label={fold.open ? `Fold ${name}` : `Unfold ${name}`}
+			onClick={fold.onToggle}
+			className="grid w-11 shrink-0 place-items-center outline-none active:bg-muted/50 focus-visible:bg-muted/50"
+		>
+			<FoldMark open={fold.open} />
+		</button>
+	);
+}
+
+/** How many songs a row has; nothing until it is known. */
+function SongCount({ count }: { count: number | undefined }) {
+	if (count === undefined) {
+		return null;
+	}
+	return (
+		<span className="shrink-0 text-muted-foreground text-sm tabular-nums">
+			<span aria-hidden="true">{count.toLocaleString()}</span>
+			<span className="sr-only">{count === 1 ? "1 song" : `${count} songs`}</span>
+		</span>
+	);
+}
+
 /**
  * A playlist or tag in a phone's list: a tap opens it, a swipe left gives the main things to do
- * with it, and holding it everything (`entries`).
+ * with it, and holding it everything (`entries`). In a tree (`tree`) the chevron before it shows
+ * what is under it, in place; a row with no page of its own (no `link`) does that wherever it is
+ * pressed.
  */
 export function PhoneListRow({
 	link,
+	tree,
 	art,
 	name,
 	display,
@@ -45,7 +103,8 @@ export function PhoneListRow({
 	count,
 	entries,
 }: {
-	link: Pick<LinkProps, "to" | "params">;
+	link?: Pick<LinkProps, "to" | "params"> | undefined;
+	tree?: TreePlace | undefined;
 	/** Its cover or icon, as a square of the row's height. */
 	art: ReactNode;
 	name: string;
@@ -59,6 +118,25 @@ export function PhoneListRow({
 	count: number | undefined;
 	entries: readonly MenuEntry[];
 }) {
+	const pressed = cn(
+		"flex min-w-0 flex-1 select-none items-center gap-3 py-2 pr-4 text-left outline-none active:bg-muted/50 focus-visible:bg-muted/50",
+		tree ? "min-h-14" : "min-h-16 pl-4",
+	);
+	const body = (
+		<>
+			{art}
+			<span className="min-w-0 flex-1">
+				<span className="flex min-w-0 items-center gap-1.5 text-md leading-tight">
+					<span className="truncate">{display ?? name}</span>
+					{mark}
+				</span>
+				{facts && (
+					<span className="mt-0.5 block truncate text-muted-foreground text-xs">{facts}</span>
+				)}
+			</span>
+			<SongCount count={count} />
+		</>
+	);
 	return (
 		<RowMenu
 			label={name}
@@ -70,32 +148,35 @@ export function PhoneListRow({
 			}
 		>
 			<SwipeActions actions={swipesOf(entries)}>
-				<Link
-					{...link}
-					draggable={false}
-					className={cn(
-						PAGE_SIDES,
-						"flex min-h-16 select-none items-center gap-3 py-2 outline-none active:bg-muted/50 focus-visible:bg-muted/50",
-					)}
+				<div
+					className="flex items-stretch"
+					style={tree && { paddingLeft: `${tree.depth * TREE_STEP_REM}rem` }}
 				>
-					{art}
-					<span className="min-w-0 flex-1">
-						<span className="flex min-w-0 items-center gap-1.5 text-md leading-tight">
-							<span className="truncate">{display ?? name}</span>
-							{mark}
-						</span>
-						{facts && (
-							<span className="mt-0.5 block truncate text-muted-foreground text-xs">{facts}</span>
-						)}
-					</span>
-					{count !== undefined && (
-						<span className="shrink-0 text-muted-foreground text-sm tabular-nums">
-							<span aria-hidden="true">{count.toLocaleString()}</span>
-							<span className="sr-only">{count === 1 ? "1 song" : `${count} songs`}</span>
-						</span>
+					{link ? (
+						<>
+							{tree && <FoldButton name={name} fold={tree.fold} />}
+							<Link {...link} draggable={false} className={pressed}>
+								{body}
+								<ChevronRight
+									aria-hidden="true"
+									className="size-4 shrink-0 text-muted-foreground/60"
+								/>
+							</Link>
+						</>
+					) : (
+						<button
+							type="button"
+							aria-expanded={tree?.fold?.open}
+							onClick={tree?.fold?.onToggle}
+							className={pressed}
+						>
+							<span className="-mr-3 grid w-11 shrink-0 place-items-center">
+								<FoldMark open={tree?.fold?.open ?? false} />
+							</span>
+							{body}
+						</button>
 					)}
-					<ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground/60" />
-				</Link>
+				</div>
 			</SwipeActions>
 		</RowMenu>
 	);

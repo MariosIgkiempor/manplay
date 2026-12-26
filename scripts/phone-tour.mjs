@@ -20,6 +20,8 @@ const DRIVE = press("Choose the drive");
 const RULE_HOUSE = [press("Filter"), 'role=combobox[name="Tags"]', "role=option[name=/^House/]"];
 /** Closes a field's list, then the sheet it is in. */
 const ESCAPE = { key: "Escape" };
+/** A folder of smart playlists, which unfolds where it is. */
+const BY_GENRE = 'role=button[name^="By genre"]';
 const typed = (text) => ({ fill: 'role=combobox[name="Search"]', text });
 
 /**
@@ -29,6 +31,7 @@ const typed = (text) => ({ fill: 'role=combobox[name="Search"]', text });
 export const PHONE_TOUR = [
 	["tab-playlists", "/playlists"],
 	["tab-tags", "/tags"],
+	["tags-tree", "/tags", press("Unfold Genre"), press("Unfold House")],
 	["tab-sync", "/sync"],
 	["tab-more", "/more"],
 	["getting-started", "/getting-started"],
@@ -40,7 +43,7 @@ export const PHONE_TOUR = [
 	["name-template", "/settings?section=library", press("Edit"), press("Template")],
 	["settings-choice", "/settings?section=appearance", press("Tags in song rows")],
 	["history", "/history"],
-	["history-other-devices", "/history", tab("Other devices")],
+	["history-other-devices", "/history", "role=tab[name=/^Other devices/]"],
 	["deleted", "/deleted"],
 	["remote-cues", "/remote", "role=button[name=/Different cues/]"],
 	["remote-combine", "/remote", press("Combine")],
@@ -87,15 +90,15 @@ export const PHONE_TOUR = [
 	["smart-new", "/playlists", press("New playlist"), press("Smart playlist")],
 	["group-by", "/playlists", press("New playlist"), press("“Group by” folder…")],
 	["smart-folder-new", "/playlists", press("New playlist"), press("Smart playlist folder")],
-	["smart-folder-menu", "/playlists", { hold: 'role=link[name^="By genre"]' }],
-	["smart-folder", "/playlists", 'role=link[name^="By genre"]'],
-	["smart-group", "/playlists", 'role=link[name^="By genre"]', 'role=link[name^="House"]'],
+	["smart-folder-menu", "/playlists", { hold: BY_GENRE }],
+	["smart-folder", "/playlists", BY_GENRE],
+	["smart-group", "/playlists", BY_GENRE, 'role=button[name^="House"]'],
 	[
 		"smart-group-no-subtags",
 		"/playlists",
-		'role=link[name^="By genre"]',
-		'role=link[name^="House"]',
-		'role=link[name^="No subtags"]',
+		BY_GENRE,
+		'role=button[name^="House"]',
+		'role=button[name^="No subtags"]',
 	],
 	[
 		"smart-tag",
@@ -105,8 +108,8 @@ export const PHONE_TOUR = [
 		{ fill: 'role=combobox[name="Tags"]', text: "Genre" },
 		{ key: "Enter" },
 		press("Create"),
-		'role=link[name^="By Genre"]',
-		'role=link[name^="House"]',
+		'role=button[name^="By Genre"]',
+		"role=link[name=/^House \\d+ songs/]",
 		press("Include subtags"),
 	],
 	["smart-naming", "/smart/2", press("House 120–126")],

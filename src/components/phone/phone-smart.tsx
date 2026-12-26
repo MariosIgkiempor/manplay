@@ -13,8 +13,15 @@ import { CHIP, CHIP_OFF, SubtagChips } from "#/components/phone/tag-chip.tsx";
 import { SmartFoldName, smartFoldIcon } from "#/components/sidebar-smart-folder.tsx";
 import { SmartName } from "#/components/smart-naming.tsx";
 import { useLeavePage } from "#/context/phone-nav.ts";
-import type { ComputedKey, SmartComputedNode, SmartListing, SmartRules } from "#/lib/api.ts";
+import type {
+	ComputedKey,
+	SmartComputedNode,
+	SmartListing,
+	SmartListNode,
+	SmartRules,
+} from "#/lib/api.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
+import { setSmartFoldOpen, useOpenSmartFolds } from "#/lib/open-smart-folds.ts";
 import { askName, nonBlankName } from "#/lib/phone-name.ts";
 import { useTracks } from "#/lib/queries.ts";
 import {
@@ -26,17 +33,18 @@ import { namingIcons } from "#/lib/smart-name.ts";
 import {
 	isSmartFold,
 	type SmartFolderRowNode,
+	type SmartFoldKey,
 	type SmartFoldNode,
 	type SmartGroupRowNode,
 	type SmartMoves,
 	type SmartRowKey,
 	type SmartRowNode,
+	type SmartTagNode,
 	smartFoldKey,
 	smartMovesFor,
 	smartRowKey,
 	smartRows,
 } from "#/lib/smart-rows.ts";
-import { describeRules } from "#/lib/smart-rules.ts";
 import {
 	type SmartMove,
 	useCreateSmartFolder,
@@ -190,7 +198,6 @@ type PhoneSmartMenu = ReturnType<typeof usePhoneSmartMenu>;
 /** A playlist by the songs its rules pick: one of the user's own, or one worked out. */
 function SmartRow({
 	rules,
-	facts = describeRules(rules),
 	...row
 }: Omit<ComponentProps<typeof PhoneListRow>, "art" | "count"> & {
 	rules: SmartRules;
@@ -204,101 +211,133 @@ function SmartRow({
 	return (
 		<PhoneListRow
 			{...row}
-			art={<Cover tracks={songs} fallback={<Sparkles />} className={LIST_ART} />}
-			facts={facts}
+			art={<Cover tracks={songs} fallback={<Sparkles />} className={TREE_ART} />}
 			count={picked?.trackIds.length}
 		/>
 	);
 }
 
 const labelOf = (node: SmartRowNode) => (node.type === "list" ? node.label : node.name);
-const labelsOf = (nodes: readonly SmartRowNode[]) => nodes.map(labelOf).join(", ");
 
 const computedLink = (key: ComputedKey) =>
 	({ to: "/smart/computed/$key", params: { key } }) as const;
 const foldLink = (node: SmartFoldNode) =>
 	({ to: "/smart/folder/$", params: { _splat: smartFoldKey(node) } }) as const;
 
-function SmartFoldRow({
+/** The tile of a folder or group, as small as a tree's rows. */
+const FOLD_TILE =
+	"grid size-9 shrink-0 place-items-center rounded-md bg-foreground/[0.06] text-base text-muted-foreground [&_svg]:size-4";
+
+/** A cover in a tree's rows. */
+const TREE_ART = "size-9 rounded-md shadow-none";
+
+interface SmartTreeProps {
+	playlists: readonly SmartListing[];
+	menu: PhoneSmartMenu;
+	depth: number;
+}
+
+/** Whether a folder, group or tag shows what is under it, and what shows or hides it. */
+function useSmartFold(key: SmartFoldKey) {
+	const open = useOpenSmartFolds().has(key);
+	return { open, onToggle: () => setSmartFoldOpen(key, !open) };
+}
+
+/** A folder or group: no page of its own, so a press anywhere shows what it holds under it. */
+function SmartFoldRows({
 	node,
-	entries,
-}: {
-	node: SmartFolderRowNode | SmartGroupRowNode;
-	entries: readonly MenuEntry[];
-}) {
+	...tree
+}: SmartTreeProps & { node: SmartFolderRowNode | SmartGroupRowNode }) {
+	const fold = useSmartFold(smartFoldKey(node));
 	return (
-		<PhoneListRow
-			link={foldLink(node)}
-			art={
-				<span className="grid size-12 shrink-0 place-items-center rounded-md bg-foreground/[0.06] text-muted-foreground text-xl [&_svg]:size-5">
-					{smartFoldIcon(node)}
-				</span>
-			}
-			name={node.name}
-			display={<SmartFoldName node={node} />}
-			facts={labelsOf(node.children) || "Empty"}
-			count={undefined}
-			entries={entries}
-		/>
+		<>
+			<PhoneListRow
+				tree={{ depth: tree.depth, fold }}
+				art={<span className={FOLD_TILE}>{smartFoldIcon(node)}</span>}
+				name={node.name}
+				display={<SmartFoldName node={node} />}
+				facts={node.children.length === 0 ? "Empty" : undefined}
+				count={undefined}
+				entries={tree.menu.foldEntries(node)}
+			/>
+			{fold.open && <PhoneSmartRows {...tree} nodes={node.children} depth={tree.depth + 1} />}
+		</>
+	);
+}
+
+/** A tag with subtags: the row opens its playlist, and its chevron shows theirs under it. */
+function SmartTagRows({ node, ...tree }: SmartTreeProps & { node: SmartTagNode }) {
+	const fold = useSmartFold(smartFoldKey(node));
+	const { key, rules } = node.playlists.withSubtags;
+	return (
+		<>
+			<SmartRow
+				link={computedLink(key)}
+				tree={{ depth: tree.depth, fold }}
+				name={node.name}
+				display={<SmartName parts={node.nameParts} icons />}
+				rules={rules}
+				entries={tree.menu.computedEntries(rules)}
+			/>
+			{fold.open && <PhoneSmartRows {...tree} nodes={node.children} depth={tree.depth + 1} />}
+		</>
+	);
+}
+
+/** A playlist with nothing under it: one of the user's own, or one worked out. */
+function SmartListRow({
+	node,
+	playlists,
+	menu,
+	depth,
+}: SmartTreeProps & { node: SmartListNode | SmartComputedNode }) {
+	const place = { depth, fold: null };
+	if (node.type === "computed") {
+		return (
+			<SmartRow
+				link={computedLink(node.key)}
+				tree={place}
+				name={node.name}
+				display={<SmartName parts={node.nameParts} icons />}
+				rules={node.rules}
+				entries={menu.computedEntries(node.rules)}
+			/>
+		);
+	}
+	const playlist = playlists.find((p) => p.id === node.id);
+	return (
+		playlist && (
+			<SmartRow
+				link={{ to: "/smart/$id", params: { id: String(playlist.id) } }}
+				tree={place}
+				name={node.label}
+				display={<SmartName parts={node.labelParts} icons={namingIcons(playlist.naming)} />}
+				mark={<ScopeMark scope={playlist.scope ?? "shared"} held={playlist.held ?? false} />}
+				rules={playlist.rules}
+				entries={menu.entries(playlist)}
+			/>
+		)
 	);
 }
 
 /**
- * One level of the smart playlists' tree: a folder or group opens a page of what it holds, a tag
- * with subtags its playlist's, which has them (`PhoneSubtagLists`).
+ * The smart playlists' tree, unfolded in place: a folder or group shows what it holds under it
+ * wherever it is pressed; a tag with subtags opens its playlist, and its chevron shows theirs.
  */
 export function PhoneSmartRows({
 	nodes,
-	playlists,
-	menu,
-}: {
-	nodes: readonly SmartRowNode[];
-	playlists: readonly SmartListing[];
-	menu: PhoneSmartMenu;
-}) {
+	depth = 0,
+	...tree
+}: Omit<SmartTreeProps, "depth"> & { nodes: readonly SmartRowNode[]; depth?: number }) {
 	return nodes.map((node) => {
+		const key = smartRowKey(node);
 		if (node.type === "folder" || node.type === "group") {
-			return <SmartFoldRow key={smartRowKey(node)} node={node} entries={menu.foldEntries(node)} />;
+			return <SmartFoldRows key={key} node={node} {...tree} depth={depth} />;
 		}
-		if (node.type === "tag") {
-			const { key, rules } = node.playlists.withSubtags;
-			return (
-				<SmartRow
-					key={smartRowKey(node)}
-					link={computedLink(key)}
-					name={node.name}
-					display={<SmartName parts={node.nameParts} icons />}
-					facts={labelsOf(node.children)}
-					rules={rules}
-					entries={menu.computedEntries(rules)}
-				/>
-			);
-		}
-		if (node.type === "computed") {
-			return (
-				<SmartRow
-					key={smartRowKey(node)}
-					link={computedLink(node.key)}
-					name={node.name}
-					display={<SmartName parts={node.nameParts} icons />}
-					rules={node.rules}
-					entries={menu.computedEntries(node.rules)}
-				/>
-			);
-		}
-		const playlist = playlists.find((p) => p.id === node.id);
-		return (
-			playlist && (
-				<SmartRow
-					key={smartRowKey(node)}
-					link={{ to: "/smart/$id", params: { id: String(playlist.id) } }}
-					name={node.label}
-					display={<SmartName parts={node.labelParts} icons={namingIcons(playlist.naming)} />}
-					mark={<ScopeMark scope={playlist.scope ?? "shared"} held={playlist.held ?? false} />}
-					rules={playlist.rules}
-					entries={menu.entries(playlist)}
-				/>
-			)
+		return node.type === "tag" ? (
+			<SmartTagRows key={key} node={node} {...tree} depth={depth} />
+		) : (
+			<SmartListRow key={key} node={node} {...tree} depth={depth} />
 		);
 	});
 }
