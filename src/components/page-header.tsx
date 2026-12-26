@@ -1,16 +1,26 @@
 import { Check, ChevronRight, FileOutput, Pencil, Trash2, X } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import {
+	type CSSProperties,
+	type FormEvent,
+	type ReactNode,
+	useEffect,
+	useMemo,
+	useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { AlbumArt } from "#/components/album-art.tsx";
 import { ExportNameField } from "#/components/export-name-field.tsx";
-import type { HeaderMenuEntry, HeaderMenuItem } from "#/components/header-menu.tsx";
+import {
+	type HeaderMenuEntry,
+	type HeaderMenuItem,
+	shownEntries,
+} from "#/components/header-menu.tsx";
 import { type HeaderAction, type HeaderMenuRows, HeaderTools } from "#/components/header-tools.tsx";
 import { PlaySongs } from "#/components/phone/play-songs.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Input } from "#/components/ui/input.tsx";
 import { Disc } from "#/components/vinyl/disc.tsx";
 import { usePhoneNav } from "#/context/phone-nav.ts";
-import { usePlayer } from "#/context/player-context.ts";
 import { groupAlbums } from "#/lib/albums.ts";
 import type { Track } from "#/lib/api.ts";
 import { askExportName, type ExportNameProp, exportNameMenuLabel } from "#/lib/export-name.ts";
@@ -23,7 +33,7 @@ import { parseTagLeaf } from "#/lib/tag-tree.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
 import { cn } from "#/lib/utils.ts";
-import type { RecordLabel } from "#/lib/vinyl.ts";
+import { type RecordLabel, TONE_COLOR } from "#/lib/vinyl.ts";
 
 /** Four album covers in a grid, one cover when fewer albums exist, or `fallback` for none. */
 export function Cover({
@@ -433,6 +443,33 @@ export const PHONE_SEGMENTS = cn(
 	"[&_[data-slot=tabs-indicator]]:top-0.5 [&_[data-slot=tabs-indicator]]:bottom-0.5 [&_[data-slot=tabs-indicator]]:h-auto [&_[data-slot=tabs-indicator]]:rounded-[0.4375rem] [&_[data-slot=tabs-indicator]]:bg-well dark:[&_[data-slot=tabs-indicator]]:bg-foreground/25 [&_[data-slot=tabs-indicator]]:shadow-[0_1px_3px_oklch(0_0_0/12%),0_0_0_0.5px_oklch(0_0_0/8%)]",
 );
 
+type ToolsProps = Pick<ScreenHeaderProps, "action" | "menu">;
+
+const playOf = (action: HeaderAction | undefined) =>
+	action && "play" in action ? action.play : [];
+
+/** Whether a phone's header has any button for the nav bar. */
+const hasPhoneTools = ({ action, menu }: ToolsProps) =>
+	action !== undefined || shownEntries(menu ?? []).length > 0;
+
+/** A phone header's buttons, for the nav bar: Play, the main action and the `⋯`. */
+function PhoneTools({ action, menu, record }: ToolsProps & Pick<ScreenHeaderProps, "record">) {
+	const play = playOf(action);
+	const tone = typeof record === "object" ? undefined : TONE_COLOR[record];
+	return (
+		// The records behind the bar's buttons take the page's tone.
+		<span className="contents" style={{ "--disc-label": tone } as CSSProperties}>
+			<PlaySongs tracks={play} />
+			<HeaderTools
+				action={play.length > 0 ? undefined : action}
+				menu={menu}
+				iconAlone
+				joined={false}
+			/>
+		</span>
+	);
+}
+
 /**
  * A screen's header on a phone, in an iPhone's shape: the large title in the wordmark's type on the
  * background, its figures under it in the mono face, the tabs as a segmented control, and the
@@ -452,16 +489,7 @@ function PhoneHeader({
 	record,
 }: ScreenHeaderProps) {
 	const nav = usePhoneNav();
-	const { playing } = usePlayer();
-	const play = action && "play" in action ? action.play : [];
-	const tools = (
-		<HeaderTools
-			action={action && "play" in action ? undefined : action}
-			menu={menu}
-			iconAlone
-			joined={false}
-		/>
-	);
+	const tools = <PhoneTools action={action} menu={menu} record={record} />;
 	return (
 		<header className="relative shrink-0 px-4 pt-0.5 pb-3">
 			{nav?.tools ? createPortal(tools, nav.tools) : tools}
@@ -473,27 +501,20 @@ function PhoneHeader({
 			<div className={cn("flex min-w-0 items-center gap-2.5", NAV_TITLE_LINE)}>
 				{shows(art) && <span className="flex shrink-0">{art}</span>}
 				{shows(titleIcon) && <span className="flex shrink-0">{titleIcon}</span>}
-				<div className="min-w-0 [&_h1]:line-clamp-2 [&_h1]:mb-0 [&_h1]:py-0.5 [&_h1]:text-balance [&_h1]:break-words [&_h1]:whitespace-normal [&_h1:has(button)]:relative [&_h1:has(button)]:z-1 [&_h1:has(button)]:-mt-1 [&_h1:has(button)]:-mb-1.5 [&_h1:has(button)]:pt-1.5 [&_h1:has(button)]:pb-2 [&_h1]:text-[1.75rem] [&_h1]:leading-[1.15]">
+				<div className="min-w-0 [&_h1]:line-clamp-2 [&_h1]:mb-0 [&_h1]:py-0.5 [&_h1]:text-balance [&_h1]:break-words [&_h1]:whitespace-normal [&_h1:has(button)]:relative [&_h1:has(button)]:z-1 [&_h1:has(button)]:-mt-1 [&_h1:has(button)]:-mb-1.5 [&_h1:has(button)]:pt-1.5 [&_h1:has(button)]:pb-2 [&_h1]:text-2xl [&_h1]:leading-[1.25]">
 					{title}
 				</div>
 			</div>
-			{play.length > 0 ? (
-				<div className="mt-3 flex gap-3">
-					<div className={cn(META, PHONE_META, "flex-1 self-start")}>{meta}</div>
-					{/* Clear of the record in the corner. */}
-					<div className="pt-4">
-						<PlaySongs tracks={play} />
-					</div>
+			{shows(meta) && (
+				<div className="pt-3.5 pb-0.5">
+					<div className={cn(META, PHONE_META)}>{meta}</div>
 				</div>
-			) : (
-				shows(meta) && (
-					<div className="pt-3">
-						<div className={cn(META, PHONE_META, "pr-20")}>{meta}</div>
-					</div>
-				)
 			)}
 			{shows(tabs) && <div className={cn("mt-3", PHONE_SEGMENTS)}>{tabs}</div>}
-			<Disc label={record} spin={playing} className="absolute -top-6 -right-[1.375rem] w-24" />
+			{/* A screen with no buttons keeps a record of its own in the corner. */}
+			{!hasPhoneTools({ action, menu }) && (
+				<Disc label={record} className="absolute -top-6 -right-[1.375rem] w-24" />
+			)}
 		</header>
 	);
 }

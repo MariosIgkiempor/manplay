@@ -8,22 +8,26 @@ import {
 	useState,
 } from "react";
 import { BackButton } from "#/components/phone/phone-buttons.tsx";
+import { usePlayer } from "#/context/player-context.ts";
 import { GROW_LAYER_ATTRIBUTE } from "#/lib/grow-card.ts";
 import { largeTitleIn, restingTop } from "#/lib/large-title.ts";
 import { LIST_BAR_ROOM } from "#/lib/list-bar.ts";
 import { reducedMotion } from "#/lib/motion.ts";
-import { NAV_END, NAV_START } from "#/lib/nav-title-line.ts";
+import { NAV_DROP, NAV_END, NAV_ROOM_FOR_TITLE_PX, NAV_START } from "#/lib/nav-title-line.ts";
 import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
 import { SHADE_ATTRIBUTE } from "#/lib/push-stage.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
- * The screen's buttons in the nav bar, its main action and its menu: quiet, on one solid ground,
- * since the record lies behind them, each taking presses 44 points wide.
+ * The screen's buttons in the nav bar, its main action and its menu: each the label of a record
+ * that lies behind it (`nav-records`), quiet on one
+ * solid ground but for Play, each taking presses 44 points wide.
  */
 const NAV_TOOLS = cn(
-	"col-start-3 row-start-1 flex items-center justify-end justify-self-end gap-2 [&>div]:h-9",
-	"[&_button]:h-9 [&_button]:min-h-0 [&_button]:min-w-9 [&_button]:justify-center [&_button]:rounded-full [&_button]:border-0 [&_button]:bg-nav-tool! [&_button]:px-2 [&_button]:font-semibold [&_button]:text-foreground [&_button]:shadow-none [&_button_svg]:size-[1.125rem]",
+	"nav-records col-start-3 row-start-1 flex items-center justify-end justify-self-end gap-3.5 pr-1.5 [&>div]:h-9 [&>div]:gap-3.5",
+	"[&_button]:h-9 [&_button]:min-h-0 [&_button]:min-w-9 [&_button]:justify-center [&_button]:rounded-full [&_button]:border-0 [&_button]:px-2 [&_button]:font-semibold [&_button]:shadow-none [&_button_svg]:size-[1.125rem]",
+	// All but the one the screen is come to for (`NAV_MAIN_ATTRIBUTE`), which keeps its own colours.
+	"[&_button:not([data-nav-main])]:bg-nav-tool! [&_button:not([data-nav-main])]:text-foreground",
 	"[&_button]:touch-target",
 );
 
@@ -128,6 +132,7 @@ function NavBar({
 }) {
 	const bar = useRef<HTMLDivElement>(null);
 	const { content, title, scrolled } = useUnder(bar);
+	const { playing } = usePlayer();
 	const fade = scrolled && "transition-opacity motion-leave";
 	// Kept while it fades away.
 	const [shown, setShown] = useState(title);
@@ -168,7 +173,12 @@ function NavBar({
 				>
 					{shown}
 				</div>
-				<div ref={onTools} className={NAV_TOOLS} />
+				<div
+					ref={onTools}
+					data-under={content || undefined}
+					data-spin={playing || undefined}
+					className={NAV_TOOLS}
+				/>
 			</div>
 			{onSaveSlot && (
 				// Hangs under the bar, so a failed save shows however far down the form is, and at its end,
@@ -239,6 +249,7 @@ export function PhoneScreen({
 	children: ReactNode;
 }) {
 	const toolsWidth = useWidthOf(onTools);
+	const crowded = toolsWidth.width > NAV_ROOM_FOR_TITLE_PX;
 	return (
 		<section
 			ref={ref}
@@ -247,8 +258,9 @@ export function PhoneScreen({
 			inert={inert}
 			style={
 				{
-					[NAV_START]: back ? "1.5rem" : "0rem",
-					[NAV_END]: `${toolsWidth.width}px`,
+					[NAV_START]: back && !crowded ? "1.5rem" : "0rem",
+					[NAV_END]: crowded ? "0px" : `${toolsWidth.width}px`,
+					[NAV_DROP]: crowded ? "2.75rem" : "0rem",
 				} as CSSProperties
 			}
 			// The shadow falls on the screen under this one while the two move.

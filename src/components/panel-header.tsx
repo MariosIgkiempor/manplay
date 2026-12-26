@@ -164,6 +164,7 @@ function PhonePanelHeader({
 		<header>
 			{tracks.length > 0 && (
 				<PanelBarActions>
+					<PlaySongs tracks={plays} />
 					<RoundButton
 						label={`More for ${title}`}
 						onPress={() => openPhoneMenu({ kind: "songs", menu: { tracks, label, order } })}
@@ -177,7 +178,7 @@ function PhonePanelHeader({
 				className={cn(
 					typeScale.screenTitle,
 					NAV_TITLE_LINE,
-					"mt-0.5 line-clamp-3 text-balance break-words text-[1.75rem] leading-[1.15]",
+					"line-clamp-3 text-balance break-words text-2xl leading-[1.25]",
 				)}
 			>
 				{title}
@@ -200,9 +201,6 @@ function PhonePanelHeader({
 						<Facts facts={facts} />
 						{mark}
 					</div>
-				</div>
-				<div className="self-end empty:hidden">
-					<PlaySongs tracks={plays} />
 				</div>
 			</div>
 			{tabs && <div className={cn("mt-3", PHONE_SEGMENTS)}>{tabs}</div>}

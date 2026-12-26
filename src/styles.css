@@ -973,6 +973,51 @@ details[open] > :not(summary) {
 		animation: disc-turn var(--spin-ms) linear infinite;
 	}
 
+	/*
+	 * The round buttons of a phone's nav bar, each the label of a record that lies behind it: the
+	 * grooves, a ring of the label's tone round the button, and a sheen that shows it turning while
+	 * a song plays (`data-spin`). A record is a little wider than its button, and the bar keeps
+	 * the buttons far enough apart that no two touch. Gone once the page has scrolled under the bar
+	 * (`data-under`), which has a ground of its own then.
+	 */
+	.nav-records {
+		isolation: isolate;
+	}
+	.nav-records button {
+		position: relative;
+	}
+	.nav-records button::before {
+		content: "";
+		position: absolute;
+		z-index: -1;
+		top: 50%;
+		left: 50%;
+		width: 3rem;
+		height: 3rem;
+		margin: -1.5rem 0 0 -1.5rem;
+		border-radius: 9999px;
+		pointer-events: none;
+		background:
+			conic-gradient(
+				from 20deg,
+				transparent 0 30deg,
+				oklch(1 0 0 / 9%) 50deg,
+				transparent 70deg 210deg,
+				oklch(1 0 0 / 9%) 230deg,
+				transparent 250deg
+			),
+			radial-gradient(circle, var(--disc-label, var(--primary)) 0 1.21875rem, transparent 1.25rem),
+			repeating-radial-gradient(circle, var(--vinyl) 0 1px, var(--vinyl-groove) 1px 2px);
+		box-shadow: 0 1px 4px oklch(0 0 0 / 25%);
+		transition: opacity var(--leave-ms) var(--ease-leave);
+	}
+	.nav-records[data-spin] button::before {
+		animation: disc-turn var(--spin-ms) linear infinite;
+	}
+	.nav-records[data-under] button::before {
+		opacity: 0;
+	}
+
 	/* A key on the Camelot wheel: one hue per number, set by `--key-hue`. */
 	.key-chip {
 		color: oklch(0.32 0.1 var(--key-hue));

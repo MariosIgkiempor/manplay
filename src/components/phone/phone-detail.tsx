@@ -16,7 +16,7 @@ import { cn } from "#/lib/utils.ts";
 /** The large title of details that only name themselves, whatever size they ask for in a bar. */
 const LARGE_TITLE = cn(
 	typeScale.screenTitle,
-	"text-balance text-[1.75rem] leading-[1.15] [&>span]:block [&>span]:whitespace-normal [&>span]:text-[length:inherit] [&>span]:[font:inherit] [&_svg]:hidden",
+	"text-balance text-2xl leading-[1.25] [&>span]:block [&>span]:whitespace-normal [&>span]:text-[length:inherit] [&>span]:[font:inherit] [&_svg]:hidden",
 );
 
 /**
