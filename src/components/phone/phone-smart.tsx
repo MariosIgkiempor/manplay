@@ -61,7 +61,7 @@ import { cn } from "#/lib/utils.ts";
 const SUBTAG_CHIP = cn(CHIP, CHIP_OFF, "select-none");
 
 /** The square a playlist's cover fills in its row. */
-export const LIST_ART = "size-12 rounded-md shadow-none";
+export const LIST_ART = "size-9 rounded-md shadow-none";
 
 /** The rows that move something in the tree, which a computer does by dragging it. */
 function moveEntry(moves: SmartMoves, move: (to: SmartMove) => void): MenuEntry {
@@ -211,7 +211,7 @@ function SmartRow({
 	return (
 		<PhoneListRow
 			{...row}
-			art={<Cover tracks={songs} fallback={<Sparkles />} className={TREE_ART} />}
+			art={<Cover tracks={songs} fallback={<Sparkles />} className={LIST_ART} />}
 			count={picked?.trackIds.length}
 		/>
 	);
@@ -227,9 +227,6 @@ const foldLink = (node: SmartFoldNode) =>
 /** The tile of a folder or group, as small as a tree's rows. */
 const FOLD_TILE =
 	"grid size-9 shrink-0 place-items-center rounded-md bg-foreground/[0.06] text-base text-muted-foreground [&_svg]:size-4";
-
-/** A cover in a tree's rows. */
-const TREE_ART = "size-9 rounded-md shadow-none";
 
 interface SmartTreeProps {
 	playlists: readonly SmartListing[];
