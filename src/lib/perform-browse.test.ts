@@ -282,6 +282,7 @@ const allOf = (row: TagsRow): SmartRules => ({ match: "all", rows: [row] });
 const SMART_TREE: SmartNode[] = [
 	{
 		type: "folder",
+		scope: "shared",
 		id: smartFolderIdSchema.parse("genres"),
 		name: "By genre",
 		kind: { kind: "grouped", by: ["Genre"] },
@@ -301,6 +302,7 @@ const SMART_TREE: SmartNode[] = [
 	},
 	{
 		type: "folder",
+		scope: "shared",
 		id: smartFolderIdSchema.parse("weekend"),
 		name: "Weekend",
 		kind: { kind: "hand" },

@@ -3694,6 +3694,43 @@ fn smart_folder_set_group_by(
     with_db!(state, |c| smart_tree::store::set_group_by(c, &id, &by))
 }
 
+/// What sharing a folder only this device has would send.
+#[tauri::command]
+fn smart_folder_share_preview(
+    state: State<'_, AppState>,
+    id: smart_tree::FolderId,
+) -> Result<libsync::share::SharePreview, Error> {
+    with_db!(state, |c| smart_tree::store::share_preview(c, &id))
+}
+
+/// Makes a folder shared. `tags` says what to do with each local tag it groups by.
+#[tauri::command]
+fn smart_folder_share(
+    state: State<'_, AppState>,
+    id: smart_tree::FolderId,
+    tags: std::collections::BTreeMap<String, libsync::share::TagChoice>,
+) -> Result<(), Error> {
+    with_db!(state, |c| smart_tree::store::share(c, &id, &tags))
+}
+
+/// What making a shared folder private takes from others.
+#[tauri::command]
+fn smart_folder_private_preview(
+    state: State<'_, AppState>,
+    id: smart_tree::FolderId,
+) -> Result<libsync::share::PrivatePreview, Error> {
+    with_db!(state, |c| smart_tree::store::private_preview(c, &id))
+}
+
+/// Makes a shared folder private: others lose it, this device keeps it.
+#[tauri::command]
+fn smart_folder_make_private(
+    state: State<'_, AppState>,
+    id: smart_tree::FolderId,
+) -> Result<(), Error> {
+    with_db!(state, |c| smart_tree::store::make_private(c, &id))
+}
+
 /// Deletes a folder; what is in it moves to where the folder was.
 #[tauri::command]
 fn smart_folder_delete(state: State<'_, AppState>, id: smart_tree::FolderId) -> Result<(), Error> {
@@ -9216,6 +9253,10 @@ pub fn run() {
             smart_folder_rename,
             smart_folder_set_group_by,
             smart_folder_delete,
+            smart_folder_share_preview,
+            smart_folder_share,
+            smart_folder_private_preview,
+            smart_folder_make_private,
             smart_item_move,
             usb_export_preview,
             export_word_tags,

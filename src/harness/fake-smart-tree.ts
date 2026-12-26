@@ -6,6 +6,7 @@
 import {
 	computedKeySchema,
 	type NamePart,
+	type Scope,
 	type SmartFolderId,
 	type SmartFolderKind,
 	type SmartItem,
@@ -29,6 +30,8 @@ export interface FakeSmartFolder {
 	/** Sorts it among its neighbors; `null` when it was never given a place. */
 	pos: string | null;
 	kind: SmartFolderKind;
+	/** Shared unless it says so. */
+	scope?: Scope;
 }
 
 /** A tag as a "Group by" folder reads it. */
@@ -252,9 +255,9 @@ export function resolveSmartTree(
 				const { list } = child;
 				return { type: "list", id: list.id, label: list.name, labelParts: list.nameParts };
 			}
-			const { id, name, kind } = child.folder;
+			const { id, name, kind, scope = "shared" } = child.folder;
 			const inside = kind.kind === "hand" ? nodes(id) : grouped(id, kind.by.flatMap(uidOf), below);
-			return { type: "folder", id, name, kind, children: inside };
+			return { type: "folder", id, name, kind, scope, children: inside };
 		});
 	return nodes(null);
 }
@@ -365,7 +368,7 @@ function lay(
 	});
 }
 
-function folderOf(library: FakeSmartLibrary, id: SmartFolderId): FakeSmartFolder {
+export function folderOf(library: FakeSmartLibrary, id: SmartFolderId): FakeSmartFolder {
 	const folder = library.smartFolders.folders.find((f) => f.id === id);
 	if (folder === undefined) {
 		throw new Error("That folder no longer exists.");
@@ -435,6 +438,15 @@ export function setSmartFolderGroupBy(
 	}
 	checkBranches(library, by);
 	folder.kind = { kind: "grouped", by };
+}
+
+/** Shares a folder or keeps it to this device; nothing else of it changes in a made-up library. */
+export function setSmartFolderScope(
+	library: FakeSmartLibrary,
+	id: SmartFolderId,
+	scope: Scope,
+): void {
+	folderOf(library, id).scope = scope;
 }
 
 export function deleteSmartFolder(library: FakeSmartLibrary, id: SmartFolderId): void {

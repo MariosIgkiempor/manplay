@@ -1,7 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
 import { EyeOff, Lock, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { PrivateDialog, type Shareable, ShareDialog } from "#/components/item-sharing.tsx";
+import {
+	PrivateDialog,
+	type Shareable,
+	type ShareableItem,
+	ShareDialog,
+} from "#/components/item-sharing.tsx";
 import type { MenuAction } from "#/components/menu.tsx";
 import { useSayFailed, useUndo } from "#/context/undo-context.ts";
 import { type Scope, setItemHidden } from "#/lib/api.ts";
@@ -18,7 +23,7 @@ export function useItemSharing() {
 	const sayFailed = useSayFailed();
 	const { note } = useUndo();
 	const hide = useMutation({
-		mutationFn: ({ item, hidden }: { item: Shareable; hidden: boolean }) =>
+		mutationFn: ({ item, hidden }: { item: ShareableItem; hidden: boolean }) =>
 			setItemHidden(item.kind, item.id, hidden),
 		onError: (error, { hidden }) =>
 			sayFailed(hidden ? "Could not hide it" : "Could not show it")(error),
@@ -37,7 +42,7 @@ export function useItemSharing() {
 					icon: <Lock />,
 					onSelect: () => setAsking({ item, what: "private" }),
 				};
-	const entries = (item: Shareable): MenuAction[] => [
+	const entries = (item: ShareableItem): MenuAction[] => [
 		scopeEntry(item),
 		{ label: "Hide", icon: <EyeOff />, onSelect: () => hide.mutate({ item, hidden: true }) },
 	];
@@ -53,7 +58,7 @@ export function useItemSharing() {
 		scopeEntry,
 		dialogs,
 		error: hide.error,
-		unhide: (item: Shareable) => hide.mutate({ item, hidden: false }),
+		unhide: (item: ShareableItem) => hide.mutate({ item, hidden: false }),
 	};
 }
 

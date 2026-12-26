@@ -6,7 +6,7 @@
 //! word for word, a folder deleted or a tag deleted since included; both are looked past when the
 //! tree is read, so bringing one back needs nothing here.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
@@ -19,7 +19,10 @@ use super::{
 };
 use crate::error::Error;
 use crate::labels::{ExportNames, flat_name};
+use crate::libsync::apply::{self, TAGS};
 use crate::libsync::ops::{E_SMART_FOLDER, F_FOLDER, F_GROUP_BY, F_NAME, F_PARENT, F_POS};
+use crate::libsync::settings::ItemScope;
+use crate::libsync::share::{self, LocalTagUse, PrivatePreview, SharePreview, TagChoice};
 use crate::libsync::write::{self, Batch, Field};
 use crate::libsync::{default_scope, frac, new_uid, state};
 use crate::smart::Rules;
@@ -46,11 +49,6 @@ pub enum Place {
 
 // ---- reading ------------------------------------------------------------------------------------
 
-struct FolderRow {
-    folder: Folder,
-    scope: String,
-}
-
 /// The uids of the tags a stored `group_by` names, or `None` for a folder made by hand.
 fn branches_of(stored: Option<&Value>) -> Option<Vec<String>> {
     let list = stored?.as_array()?;
@@ -59,6 +57,12 @@ fn branches_of(stored: Option<&Value>) -> Option<Vec<String>> {
             .filter_map(|uid| uid.as_str().map(str::to_owned))
             .collect(),
     )
+}
+
+/// The uids in a folder's `group_by` column, or `None` for a folder made by hand.
+fn stored_branches(column: Option<&str>) -> Option<Vec<String>> {
+    let stored: Option<Value> = column.and_then(|g| serde_json::from_str(g).ok());
+    branches_of(stored.as_ref())
 }
 
 /// The folder a stored uid leads to: a deleted folder's own parent, for something another device
@@ -97,7 +101,7 @@ fn library_tags(conn: &Connection) -> Result<Vec<LibraryTag>, Error> {
         .collect::<Result<_, _>>()?)
 }
 
-fn folder_rows(conn: &Connection, tags: &[LibraryTag]) -> Result<Vec<FolderRow>, Error> {
+fn folders(conn: &Connection, tags: &[LibraryTag]) -> Result<Vec<Folder>, Error> {
     type Row = (
         String,
         String,
@@ -122,9 +126,8 @@ fn folder_rows(conn: &Connection, tags: &[LibraryTag]) -> Result<Vec<FolderRow>,
         .collect::<Result<_, _>>()?;
     rows.into_iter()
         .map(|(uid, name, parent, pos, group_by, scope)| {
-            let group_by: Option<Value> = group_by.and_then(|g| serde_json::from_str(&g).ok());
             // A tag this device does not have (deleted, or not here yet) groups nothing.
-            let kind = branches_of(group_by.as_ref()).map_or(FolderKind::Hand, |uids| {
+            let kind = stored_branches(group_by.as_deref()).map_or(FolderKind::Hand, |uids| {
                 FolderKind::Grouped {
                     by: uids
                         .into_iter()
@@ -138,25 +141,16 @@ fn folder_rows(conn: &Connection, tags: &[LibraryTag]) -> Result<Vec<FolderRow>,
                         .collect(),
                 }
             });
-            Ok(FolderRow {
-                folder: Folder {
-                    id: FolderId(uid),
-                    name,
-                    parent: folder_at(conn, parent)?,
-                    pos: pos.map(Pos),
-                    kind,
-                },
-                scope,
+            Ok(Folder {
+                id: FolderId(uid),
+                name,
+                parent: folder_at(conn, parent)?,
+                pos: pos.map(Pos),
+                kind,
+                scope: ItemScope::parse(&scope).unwrap_or(ItemScope::Local),
             })
         })
         .collect()
-}
-
-fn folders(conn: &Connection, tags: &[LibraryTag]) -> Result<Vec<Folder>, Error> {
-    Ok(folder_rows(conn, tags)?
-        .into_iter()
-        .map(|r| r.folder)
-        .collect())
 }
 
 struct ListRow {
@@ -570,18 +564,15 @@ pub fn rename_folder(conn: &Connection, id: &FolderId, name: &FolderName) -> Res
 /// Sets the branches a "Group by" folder groups by, in order. A folder made by hand is refused.
 pub fn set_group_by(conn: &Connection, id: &FolderId, by: &[TagPath]) -> Result<(), Error> {
     let tx = conn.unchecked_transaction()?;
-    let rows = folder_rows(&tx, &library_tags(&tx)?)?;
-    let row = rows
-        .iter()
-        .find(|r| r.folder.id == *id)
-        .ok_or_else(folder_is_gone)?;
-    if row.folder.kind == FolderKind::Hand {
+    let folders = folders(&tx, &library_tags(&tx)?)?;
+    let folder = find(&folders, id)?;
+    if folder.kind == FolderKind::Hand {
         return Err(Error::Msg(format!(
             "“{}” holds what is put in it. Only a “Group by” folder groups by tags.",
-            row.folder.name
+            folder.name
         )));
     }
-    let by = json!(branch_uids(&tx, by, row.scope == "shared")?);
+    let by = json!(branch_uids(&tx, by, folder.scope == ItemScope::Shared)?);
     set_field(&tx, id, F_GROUP_BY, &by.to_string(), by.clone())?;
     tx.commit()?;
     Ok(())
@@ -653,6 +644,202 @@ pub fn move_item(
     Ok(())
 }
 
+// ---- shared or only here ------------------------------------------------------------------------
+
+/// A tag only this device has that a folder groups by.
+struct LocalBranch {
+    uid: String,
+    /// Its row, to share it.
+    row: i64,
+    name: String,
+}
+
+/// The tags only this device has among the ones a folder groups by; none for one made by hand.
+fn local_branches(conn: &Connection, folder: &str) -> Result<Vec<LocalBranch>, Error> {
+    let group_by: Option<String> = conn.query_row(
+        "SELECT group_by FROM smart_folders WHERE uid = ?1",
+        params![folder],
+        |r| r.get(0),
+    )?;
+    let mut out = Vec::new();
+    for uid in stored_branches(group_by.as_deref()).unwrap_or_default() {
+        let local: Option<(i64, String)> = conn
+            .query_row(
+                "SELECT id, name FROM tags WHERE uid = ?1 AND scope = 'local'",
+                params![uid],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        if let Some((row, name)) = local {
+            out.push(LocalBranch { uid, row, name });
+        }
+    }
+    Ok(out)
+}
+
+fn folder_name(conn: &Connection, uid: &str) -> Result<String, Error> {
+    Ok(conn.query_row(
+        "SELECT name FROM smart_folders WHERE uid = ?1",
+        params![uid],
+        |r| r.get(0),
+    )?)
+}
+
+/// What sharing a folder would send: the tags it groups by that only this device has each need a
+/// choice first.
+pub fn share_preview(conn: &Connection, id: &FolderId) -> Result<SharePreview, Error> {
+    let (uid, ..) = item_row(conn, &SmartItem::Folder { id: id.clone() })?;
+    let local_tags = local_branches(conn, &uid)?
+        .into_iter()
+        .map(|branch| {
+            Ok(LocalTagUse {
+                id: branch.row,
+                songs: share::song_count(conn, TAGS, branch.row)?,
+                tag: branch.name,
+            })
+        })
+        .collect::<Result<_, Error>>()?;
+    Ok(SharePreview {
+        name: folder_name(conn, &uid)?,
+        songs: 0,
+        local_tags,
+    })
+}
+
+/// Makes a folder only this device has shared, with the folders it is in. What is in it stays as
+/// it is. Every tag it groups by that only this device has needs a choice in `tags` (by tag
+/// name): shared along, or no longer grouped by.
+pub fn share(
+    conn: &Connection,
+    id: &FolderId,
+    tags: &BTreeMap<String, TagChoice>,
+) -> Result<(), Error> {
+    let tx = conn.unchecked_transaction()?;
+    let (uid, scope, ..) = item_row(&tx, &SmartItem::Folder { id: id.clone() })?;
+    if scope == "shared" {
+        return Ok(());
+    }
+    let mut ops = Batch::new(&tx)?;
+    let mut dropped: Vec<String> = Vec::new();
+    for branch in local_branches(&tx, &uid)? {
+        match tags.get(&branch.name) {
+            Some(TagChoice::Share) => share::share_row(&tx, TAGS, branch.row, &mut ops)?,
+            Some(TagChoice::Remove) => dropped.push(branch.uid),
+            None => {
+                return Err(Error::Msg(format!(
+                    "Choose what to do with the local tag “{}” first.",
+                    branch.name
+                )));
+            }
+        }
+    }
+    if !dropped.is_empty() {
+        let group_by: Option<String> = tx.query_row(
+            "SELECT group_by FROM smart_folders WHERE uid = ?1",
+            params![uid],
+            |r| r.get(0),
+        )?;
+        let kept: Vec<String> = stored_branches(group_by.as_deref())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|branch| !dropped.contains(branch))
+            .collect();
+        if kept.is_empty() {
+            return Err(Error::Msg(
+                "A “Group by” folder needs a tag to group by. Share one of its tags too.".into(),
+            ));
+        }
+        tx.execute(
+            "UPDATE smart_folders SET group_by = ?2 WHERE uid = ?1",
+            params![uid, json!(kept).to_string()],
+        )?;
+    }
+    share_folder(&tx, &uid, &mut ops)?;
+    ops.commit(&tx)?;
+    apply::settle(&tx, &mut BTreeSet::new())?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// The shared folders and smart playlists directly in a folder, in order.
+fn shared_in(
+    conn: &Connection,
+    folders: &[Folder],
+    id: &FolderId,
+) -> Result<Vec<(SmartItem, String)>, Error> {
+    let mut out = Vec::new();
+    for placed in level(conn, folders, Some(id))? {
+        let (_, scope, ..) = item_row(conn, &placed.item)?;
+        if scope == "shared" {
+            let name = match &placed.item {
+                SmartItem::Folder { id } => folder_name(conn, &id.0)?,
+                SmartItem::List { id } => conn.query_row(
+                    "SELECT name FROM smart_playlists WHERE id = ?1",
+                    params![id.0],
+                    |r| r.get(0),
+                )?,
+            };
+            out.push((placed.item, name));
+        }
+    }
+    Ok(out)
+}
+
+/// What making a folder private takes away from others, and what leaves it.
+pub fn private_preview(conn: &Connection, id: &FolderId) -> Result<PrivatePreview, Error> {
+    let folders = folders(conn, &library_tags(conn)?)?;
+    let folder = find(&folders, id)?;
+    Ok(PrivatePreview {
+        name: folder.name.clone(),
+        used_by: Vec::new(),
+        moves_out: shared_in(conn, &folders, id)?
+            .into_iter()
+            .map(|(_, name)| name)
+            .collect(),
+    })
+}
+
+/// Makes a shared folder private: everyone else loses it (a `_delete`), and this device keeps it
+/// under a new uid with what only this device has in it. What is shared in it comes after it in
+/// the folder it is in, here as everywhere else.
+pub fn make_private(conn: &Connection, id: &FolderId) -> Result<(), Error> {
+    let tx = conn.unchecked_transaction()?;
+    let folders = folders(&tx, &library_tags(&tx)?)?;
+    let folder = find(&folders, id)?;
+    if folder.scope != ItemScope::Shared {
+        return Ok(());
+    }
+    let parent = parents(&folders).get(id).copied().flatten().cloned();
+    let me = SmartItem::Folder { id: id.clone() };
+    let leaving = shared_in(&tx, &folders, id)?;
+    let around = level(&tx, &folders, parent.as_ref())?;
+    let after = around
+        .iter()
+        .position(|p| p.item == me)
+        .map_or(around.len(), |at| at + 1);
+    let mut ops = Batch::new(&tx)?;
+    let leaving: Vec<&SmartItem> = leaving.iter().map(|(item, _)| item).collect();
+    put_all(&tx, parent.as_ref(), &around, after, &leaving, &mut ops)?;
+    ops.smart_folder_deleted(&id.0);
+    let fresh = FolderId(new_uid());
+    tx.execute(
+        "UPDATE smart_folders SET uid = ?2, scope = 'local' WHERE uid = ?1",
+        params![id.0, fresh.0],
+    )?;
+    tx.execute(
+        "UPDATE smart_folders SET parent = ?2 WHERE parent = ?1",
+        params![id.0, fresh.0],
+    )?;
+    tx.execute(
+        "UPDATE smart_playlists SET folder = ?2 WHERE folder = ?1",
+        params![id.0, fresh.0],
+    )?;
+    rewrite_chosen(&tx, &id.0, |key| key.in_folder(id, &fresh))?;
+    ops.commit(&tx)?;
+    tx.commit()?;
+    Ok(())
+}
+
 // ---- tags the folders group by ------------------------------------------------------------------
 
 /// Changes the stored branches of every folder that groups by tag `uid`, as `change` says. With
@@ -672,8 +859,7 @@ fn rewrite_branches(
         .collect::<Result<_, _>>()?;
     let mut ops = ops;
     for (folder, scope, group_by) in rows {
-        let stored: Option<Value> = serde_json::from_str(&group_by).ok();
-        let Some(old) = branches_of(stored.as_ref()) else {
+        let Some(old) = stored_branches(Some(&group_by)) else {
             continue;
         };
         let new = json!(change(old));
@@ -701,18 +887,25 @@ pub fn repoint_tag(
     rewrite_branches(conn, from, ops, |old| {
         moved(old, |uid| if uid == from { to.to_owned() } else { uid })
     })?;
+    rewrite_chosen(conn, from, |key| key.repointed(from, to))
+}
+
+/// Changes the computed playlists chosen for an export whose key has `uid` in it, as `change`
+/// says.
+fn rewrite_chosen(
+    conn: &Connection,
+    uid: &str,
+    change: impl Fn(ComputedKey) -> ComputedKey,
+) -> Result<(), Error> {
     let chosen: Vec<(String, String)> = conn
         .prepare(
             "SELECT destination, computed FROM export_selections WHERE instr(computed, ?1) > 0",
         )?
-        .query_map(params![from], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .query_map(params![uid], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<Result<_, _>>()?;
     for (destination, computed) in chosen {
         let keys: Vec<ComputedKey> = serde_json::from_str(&computed).unwrap_or_default();
-        let keys: Vec<ComputedKey> = keys
-            .into_iter()
-            .map(|key| key.repointed(from, to))
-            .collect();
+        let keys: Vec<ComputedKey> = keys.into_iter().map(&change).collect();
         conn.execute(
             "UPDATE export_selections SET computed = ?2 WHERE destination = ?1",
             params![destination, json!(keys).to_string()],

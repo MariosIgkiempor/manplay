@@ -4,7 +4,7 @@ import { CloudDownload, Copy, FileOutput, PencilLine, Play, Trash2 } from "lucid
 import { useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
 import type { HeaderMenuEntry } from "#/components/header-menu.tsx";
-import type { Shareable } from "#/components/item-sharing.tsx";
+import type { ShareableItem } from "#/components/item-sharing.tsx";
 import { useJellyfinRows } from "#/components/jellyfin-menu.tsx";
 import { useRowMatch } from "#/components/sidebar-row.ts";
 import { useLeavePage } from "#/context/phone-nav.ts";
@@ -36,7 +36,7 @@ function copyName(name: string, taken: readonly Playlist[]): string {
 	return candidate;
 }
 
-export const shareablePlaylist = (p: Playlist): Shareable => ({
+export const shareablePlaylist = (p: Playlist): ShareableItem => ({
 	kind: "playlist",
 	id: p.id,
 	name: p.name,

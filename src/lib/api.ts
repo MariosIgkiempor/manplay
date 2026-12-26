@@ -2680,6 +2680,7 @@ export interface SmartFolderNode {
 	id: SmartFolderId;
 	name: string;
 	kind: SmartFolderKind;
+	scope: Scope;
 	children: SmartNode[];
 }
 
@@ -2721,6 +2722,7 @@ export const smartTreeSchema: z.ZodType<SmartNode[]> = z.lazy(() =>
 				id: smartFolderIdSchema,
 				name: z.string(),
 				kind: smartFolderKindSchema,
+				scope: scopeSchema,
 				children: smartTreeSchema,
 			}),
 			z.object({
@@ -2835,7 +2837,12 @@ export async function shareItem(
 	await invoke("share_item", { kind, id, tags });
 }
 
-const privatePreviewSchema = z.object({ name: z.string(), usedBy: z.array(z.string()) });
+const privatePreviewSchema = z.object({
+	name: z.string(),
+	usedBy: z.array(z.string()),
+	/** What is shared in a folder: it leaves the folder and stays shared. */
+	movesOut: z.array(z.string()),
+});
 
 export type PrivatePreview = z.infer<typeof privatePreviewSchema>;
 
@@ -2846,6 +2853,28 @@ export async function privatePreview(kind: ItemKind, id: number): Promise<Privat
 /** Everyone else loses the item; this device keeps a local copy. */
 export async function makePrivate(kind: ItemKind, id: number, removeRules: boolean): Promise<void> {
 	await invoke("make_private", { kind, id, removeRules });
+}
+
+/** What sharing a folder of smart playlists would send. */
+export async function smartFolderSharePreview(id: SmartFolderId): Promise<SharePreview> {
+	return sharePreviewSchema.parse(await invoke("smart_folder_share_preview", { id }));
+}
+
+/** Makes a folder shared. `tags` says what to do with each local tag it groups by. */
+export async function shareSmartFolder(
+	id: SmartFolderId,
+	tags: Record<string, TagChoice> = {},
+): Promise<void> {
+	await invoke("smart_folder_share", { id, tags });
+}
+
+export async function smartFolderPrivatePreview(id: SmartFolderId): Promise<PrivatePreview> {
+	return privatePreviewSchema.parse(await invoke("smart_folder_private_preview", { id }));
+}
+
+/** Everyone else loses the folder; this device keeps it. What is shared in it leaves it. */
+export async function makeSmartFolderPrivate(id: SmartFolderId): Promise<void> {
+	await invoke("smart_folder_make_private", { id });
 }
 
 export async function setItemHidden(kind: ItemKind, id: number, hidden: boolean): Promise<void> {
