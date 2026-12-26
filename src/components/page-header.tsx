@@ -434,13 +434,15 @@ function SleeveHeader({
  */
 export const PHONE_SEGMENTS = cn(
 	"[&_[data-slot=tabs-list]]:m-0 [&_[data-slot=tabs-list]]:gap-0 [&_[data-slot=tabs-list]]:rounded-[0.5625rem] [&_[data-slot=tabs-list]]:bg-foreground/[0.06] [&_[data-slot=tabs-list]]:p-0.5 [&_[data-slot=tabs-list]]:shadow-none",
-	// Each tab takes an equal share, and the row scrolls sideways once there are more than fit.
+	// More than fit go on to the next line: nothing is off the screen's side.
+	"[&_[data-slot=tabs-list]]:flex-wrap [&_[data-slot=tabs-list]]:gap-y-1.5 [&_[data-slot=tabs-list]]:overflow-visible",
+	// Each tab takes an equal share of its line.
 	"[&_[data-slot=tabs-tab]]:relative [&_[data-slot=tabs-tab]]:z-10 [&_[data-slot=tabs-tab]]:flex-[1_0_auto] [&_[data-slot=tabs-tab]]:justify-center [&_[data-slot=tabs-tab]]:px-3 [&_[data-slot=tabs-tab]]:py-2.5 [&_[data-slot=tabs-tab]]:text-[0.8125rem] [&_[data-slot=tabs-tab][data-selected]]:font-semibold",
 	// With the track's edge, 44 points to touch.
 	"[&_[data-slot=tabs-tab]]:min-w-11 [&_[data-slot=tabs-tab]]:after:absolute [&_[data-slot=tabs-tab]]:after:inset-x-0 [&_[data-slot=tabs-tab]]:after:-inset-y-0.5",
 	// The words always: the icons that stand in for them on a narrow desktop page say less.
 	"[&_[data-slot=tabs-tab]>span]:not-sr-only [&_[data-slot=tabs-tab]>span]:whitespace-nowrap [&_[data-slot=tabs-tab]>span:has(>svg)]:hidden",
-	"[&_[data-slot=tabs-indicator]]:top-0.5 [&_[data-slot=tabs-indicator]]:bottom-0.5 [&_[data-slot=tabs-indicator]]:h-auto [&_[data-slot=tabs-indicator]]:rounded-[0.4375rem] [&_[data-slot=tabs-indicator]]:bg-well dark:[&_[data-slot=tabs-indicator]]:bg-foreground/25 [&_[data-slot=tabs-indicator]]:shadow-[0_1px_3px_oklch(0_0_0/12%),0_0_0_0.5px_oklch(0_0_0/8%)]",
+	"[&_[data-slot=tabs-indicator]]:top-0 [&_[data-slot=tabs-indicator]]:bottom-auto [&_[data-slot=tabs-indicator]]:h-(--active-tab-height) [&_[data-slot=tabs-indicator]]:translate-y-(--active-tab-top) [&_[data-slot=tabs-indicator]]:rounded-[0.4375rem] [&_[data-slot=tabs-indicator]]:bg-well dark:[&_[data-slot=tabs-indicator]]:bg-foreground/25 [&_[data-slot=tabs-indicator]]:shadow-[0_1px_3px_oklch(0_0_0/12%),0_0_0_0.5px_oklch(0_0_0/8%)]",
 );
 
 type ToolsProps = Pick<ScreenHeaderProps, "action" | "menu">;
