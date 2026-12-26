@@ -386,7 +386,10 @@ function DriveContents({
 			>
 				{(shown) => (
 					<>
-						{filter && <ListBar>{filter}</ListBar>}
+						{/* The libraries' chips go on to a second line here, and the bar grows for them. */}
+						{filter && (
+							<ListBar className="h-auto min-h-(--list-bar-height) py-2">{filter}</ListBar>
+						)}
 						<PhoneDrivePlaylists
 							mount={drive.mount}
 							library={shown}
@@ -674,8 +677,9 @@ function FormatFilter({
 }) {
 	const advice = formatsAdvice(formats);
 	return (
-		// One line that scrolls sideways when the chips do not fit, so the bar keeps its height.
-		<div className="no-scrollbar flex min-w-0 items-center gap-1.5 overflow-x-auto pointer-coarse:-my-1 pointer-coarse:py-1">
+		// One line that scrolls sideways when the chips do not fit, so the bar keeps its height; on a
+		// phone they go on to the next line instead.
+		<div className="no-scrollbar flex min-w-0 items-center gap-1.5 overflow-x-auto pointer-coarse:-my-1 pointer-coarse:py-1 max-sm:flex-wrap max-sm:gap-y-2.5 max-sm:overflow-visible">
 			<span className="mr-1 shrink-0 text-muted-foreground text-xs">Library</span>
 			{FORMATS.filter((f) => present.includes(f.key)).map((format) => {
 				const status = formatStatus(formats, false, format);
