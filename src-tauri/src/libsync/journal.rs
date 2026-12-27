@@ -28,7 +28,7 @@ use crate::error::Error;
 /// How long a batch is kept, UTC ms.
 pub const KEEP_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
-/// Names one batch: the UTC ms of the sync that applied it.
+/// Names one batch: the UTC ms of the sync that applied it, or the next ms no other batch has.
 pub type BatchId = i64;
 
 /// Unix time in seconds, UTC.
@@ -44,10 +44,22 @@ struct Noted {
     val: Value,
 }
 
-/// Writes down what `ops` are about to change, as batch `batch`. Call it before the ops are
-/// applied, in the same transaction. A field several ops change is one line: the value from
-/// before the batch and the op that wins.
-pub fn note(conn: &Connection, batch: BatchId, ops: &[Op]) -> Result<usize, Error> {
+/// The batch ID for a sync at `now_ms`. Two syncs can run in the same millisecond, and one Undo
+/// must not take both back.
+fn unused_batch_id(conn: &Connection, now_ms: i64) -> Result<BatchId, Error> {
+    let mut is_used =
+        conn.prepare_cached("SELECT EXISTS (SELECT 1 FROM op_journal WHERE batch = ?1)")?;
+    let mut batch = now_ms;
+    while is_used.query_row(params![batch], |r| r.get(0))? {
+        batch += 1;
+    }
+    Ok(batch)
+}
+
+/// Writes down what `ops` are about to change, as the batch of a sync at `now_ms`. Call it once
+/// a sync, before the ops are applied, in the same transaction. A field several ops change is
+/// one line: the value from before the batch and the op that wins.
+pub fn note(conn: &Connection, now_ms: i64, ops: &[Op]) -> Result<usize, Error> {
     let mut noted: BTreeMap<FieldKey, Noted> = BTreeMap::new();
     for op in ops {
         if op.v > FORMAT || matches!(op.entity(), Entity::Other(_)) {
@@ -103,6 +115,7 @@ pub fn note(conn: &Connection, batch: BatchId, ops: &[Op]) -> Result<usize, Erro
             },
         );
     }
+    let batch = unused_batch_id(conn, now_ms)?;
     let mut insert = conn.prepare_cached(
         "INSERT INTO op_journal (batch, clock, dev, e, id, f, val, prev)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
