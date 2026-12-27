@@ -109,6 +109,30 @@ async fn taking_a_sync_back_restores_what_was_there_for_everyone() {
 }
 
 #[tokio::test]
+async fn two_syncs_in_the_same_millisecond_are_taken_back_one_at_a_time() {
+    let store = Memory::default();
+    let (a, b) = pair(&store).await;
+    let before = batches(&a).len();
+    let now_ms = clock::now_ms();
+    for name in ["Deep", "Dub"] {
+        tag(&b, name, &[3]);
+        sync(&b, &store).await;
+        let sum = membership::run_joined_at(&a, &store, "x", now_ms).await;
+        assert!(sum.error.is_none(), "{:?}", sum.error);
+    }
+
+    let all = batches(&a);
+    assert_eq!(all.len(), before + 2, "each sync is its own entry");
+    assert_eq!(change(&all[0], "tag", "Dub").standing, Standing::Created);
+    assert_eq!(change(&all[1], "tag", "Deep").standing, Standing::Created);
+
+    undo(&a, all[0].id).expect("undo");
+    let text = shown(&a);
+    assert!(!text.contains("Dub"), "{text}");
+    assert!(text.contains("tagged Deep fp3"), "{text}");
+}
+
+#[tokio::test]
 async fn taking_a_sync_back_leaves_what_was_changed_since() {
     let store = Memory::default();
     let (a, b) = pair(&store).await;
