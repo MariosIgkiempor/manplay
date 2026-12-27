@@ -1,7 +1,7 @@
 # dubpl8
 
 dubpl8 is a desktop music library for DJs: scan, tag, play, analyse (BPM, key, beat grid, waveform, cues),
-sync to remote destinations, and export to rekordbox and Pioneer USB drives. macOS,
+sync to remote destinations, and export to rekordbox and Pioneer USB drives. macOS (Apple Silicon),
 Windows 10/11 x64, Linux x86_64 (in progress: `docs/plans/linux-build.md`), and iPhone (in
 progress: `docs/plans/mobile-app.md`).
 
@@ -10,7 +10,7 @@ Formerly manplay: stored names (`.manplay/` folders, `PIONEER/manplay-backup`, `
 ## Stack
 
 - **App shell:** Tauri 2. Rust backend in `src-tauri/src/`, app state lives in one SQLite database
-  (`library.db` in the app data dir; rusqlite with bundled SQLCipher).
+  (`library.db` in the app data dir; rusqlite with bundled SQLite).
 - **Frontend:** React 19, TanStack Router (file routes in `src/routes/`, `routeTree.gen.ts` is
   generated), TanStack Query, Tailwind 4, UI SDK (`@ui-sdk/react`; menus and popovers go through
   `src/components/ui/popup.tsx`). Zod schemas in `src/lib/api.ts` validate every `invoke` result.
@@ -52,7 +52,7 @@ Formerly manplay: stored names (`.manplay/` folders, `PIONEER/manplay-backup`, `
 | DJ gear, under Import & export in the sidebar: USB drives (`/usb` lists the drives plugged in, opens the only one, or says to plug one in; a phone picks its drive there) and the rekordbox XML file (`/rekordbox`, set up from there the first time). Both are written when Export is pressed, so their screens never say "sync" (`usb-wording.test.ts`) | `src/routes/usb.tsx`, `src/routes/rekordbox.tsx`, `src/components/sidebar-gear.tsx`, `usb-drives.tsx`, `rekordbox-source.tsx`, `useGearPlaces` in `src/lib/places.ts` |
 | Shared library data (op log: tags, playlists, smart playlists, analysis, cues, the Metadata page's values; waveform files; one shared library per device, joined or left per destination) | `src-tauri/src/libsync/`, `docs/plans/shared-library/` |
 | Library-wide settings: key notation, re-analysis of hand edits, where new tags and playlists start, the Remote Library's ignored paths, smart playlist name templates and emoji in exported names, one `LibrarySetting` register each in the log (`library.json` format 3); every reader asks `settings::current`, the library's value inside one, the device's own outside; the library's name in `library.json` only (`membership::rename`); "For everyone in <library>" on those settings | `libsync/settings.rs`, `libsync/membership.rs`, `src/components/library-wide.tsx`, `src/lib/library-wide.ts` |
-| rekordbox / USB export | `rekordbox.rs`, `usb*.rs`, `pdb/`, `onelib/` |
+| rekordbox / USB export | `rekordbox.rs`, `usb*.rs`, `pdb/`, `onelib/` (`cipher.rs`: the encryption of `exportLibrary.db`) |
 | The Export tab of a drive's page: a chip per format, one list of playlists, smart playlists, tags and what only the drive has, each with what the export does to it, the songs of the row in focus, and the question before anything is removed. Every number comes from the backend's preview (`usb_export_preview`), worked out again as the choice changes; what is on the drive is kept between previews until the drive changes (`usb_library_cache.rs`). rekordbox XML and Jellyfin choose from the same list | `src/components/usb-export.tsx`, `usb-export-run.tsx`, `usb-format-chips.tsx`, `export-list.tsx`, `export-songs.tsx`, `export-checklist.tsx`, `src/lib/use-usb-export.ts`, `export-rows.ts`, `export-question.ts`, `src/harness/fake-usb.ts` |
 | The formats a USB export writes (`usb_export::Outputs`): rekordbox, Serato crates, VirtualDJ library (`VirtualDJ/`), Gemini MDJ library (`GEMINI/`, the V-CASE format), playlists as folders (`Playlists/`); the drive's own song list when rekordbox is off (`.manplay/`). Smart playlists are in their folders in the rekordbox libraries and named with them in the others (`labels::flat_name`) | `usb_export.rs`, `serato.rs`, `virtualdj.rs`, `gemini.rs`, `playlist_folders.rs`, `usb_files.rs`, `src/lib/usb-outputs.ts`, `docs/virtualdj.md`, `docs/gemini-vcase.md` |
 | Filters: smart playlist rules as rows (tags, artist, album, genre, key, BPM, year, added, empty) joined by all or any, built in one `FilterBuilder` (rows reordered by drag or Alt+arrow; their order names the playlist) on the library search (where they can be saved as a smart playlist) and on a smart playlist's page; matched in Rust for exports and the live count and in TypeScript for search, both held to `filter-cases.json`; rules from before rows are read as rows | `smart.rs`, `src/lib/filter-rules.ts`, `src/lib/smart-rules.ts`, `src/lib/search.ts`, `src/lib/filter-cases.json`, `src/components/filter-builder.tsx`, `search-palette.tsx`, `smart-playlists.tsx`, `docs/plans/filter-builder.md` |
@@ -84,18 +84,19 @@ Formerly manplay: stored names (`.manplay/` folders, `PIONEER/manplay-backup`, `
 ## Commands
 
 ```bash
+mise install             # Bun, Node, Rust and the check tools, at the versions in mise.toml
 bun install              # also fetches ffmpeg
 bun run tauri dev        # run the app
 bun run verify           # typecheck + biome + vitest
 bun run setup-worktree   # in a new git worktree: clone the main checkout's Rust build, then install
 bun run ios:sim          # build dubpl8 for the iOS Simulator, install it and open it
-just check               # every check CI runs; `just --list` names each one (fmt, clippy, test, ...)
+mise run check           # every check CI runs; `mise tasks` names each one (fmt, clippy, test, ...)
 ```
 
-CI runs the recipes in the `justfile` on macOS, Windows and Linux, so `just check` here is what
+CI runs the tasks in `mise.toml` on macOS, Windows and Linux, so `mise run check` here is what
 CI will say. Run it before pushing or opening a pull request, and before calling work done; after
-a failure, rerun only the recipe that failed (`just clippy`). It needs `just` (`brew install just`)
-and, for `just deps`, `just tools` once.
+a failure, rerun only the task that failed (`mise run clippy`). Tool versions live in `mise.toml`
+only; in a shell where mise is not active, `mise exec -- <command>` runs one with them.
 
 ## Seeing the UI
 
