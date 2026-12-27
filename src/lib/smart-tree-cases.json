@@ -1377,6 +1377,7 @@
 				"kind": {
 					"kind": "hand"
 				},
+				"scope": "shared",
 				"children": [
 					{
 						"type": "list",
@@ -1398,6 +1399,7 @@
 					"kind": "grouped",
 					"by": ["Genre", "Energy"]
 				},
+				"scope": "shared",
 				"children": [
 					{
 						"type": "group",

@@ -26,6 +26,10 @@ Decided with the user:
   `pos`.
 - Like other items a folder is shared or only on this device (`scope`, the default for new items).
   One only here becomes shared, with the folders it is in, once something shared is put in it.
+  Its menu shares it or makes it private, as a playlist's does (`store::share`,
+  `store::make_private`): shared, the tags it groups by that only this device has are shared along
+  or no longer grouped by; made private, it is deleted for the others and kept here under a new
+  uid, and what is shared in it comes after it in the folder it was in.
 - Per device, the worked-out playlists chosen for a drive or an export, by their keys
   (`export_selections.computed`).
 

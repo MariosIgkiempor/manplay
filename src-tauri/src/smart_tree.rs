@@ -16,6 +16,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize, Serializer};
 
+use crate::libsync::settings::ItemScope;
 use crate::smart::{Join, Of, Reach, Row, Rules};
 use crate::smart_name::{NamePart, text_of};
 
@@ -111,6 +112,14 @@ pub struct ComputedKey {
 }
 
 impl ComputedKey {
+    /// The same playlist once its folder `from` is named `to`.
+    fn in_folder(mut self, from: &FolderId, to: &FolderId) -> Self {
+        if self.folder == *from {
+            self.folder = to.clone();
+        }
+        self
+    }
+
     /// The same playlist once the tag `from` became `to`.
     fn repointed(mut self, from: &str, to: &str) -> Self {
         for pick in &mut self.picks {
@@ -257,6 +266,7 @@ pub struct Folder {
     pub parent: Option<FolderId>,
     pub pos: Option<Pos>,
     pub kind: FolderKind,
+    pub scope: ItemScope,
 }
 
 /// One of the user's own smart playlists with where it was put.
@@ -291,6 +301,8 @@ pub enum SmartNode {
         id: FolderId,
         name: String,
         kind: FolderKind,
+        /// Shared with the library, or only on this device.
+        scope: ItemScope,
         children: Vec<SmartNode>,
     },
     /// A tag inside a "Group by" folder that holds more than one playlist: the ones of the tags
@@ -618,6 +630,7 @@ fn nodes(children: &Children<'_>, at: Option<&FolderId>, tags: &TagTree<'_>) -> 
                 id: folder.id.clone(),
                 name: folder.name.clone(),
                 kind: folder.kind.clone(),
+                scope: folder.scope,
                 children: match &folder.kind {
                     FolderKind::Hand => nodes(children, Some(&folder.id), tags),
                     FolderKind::Grouped { by } => Grouping {
@@ -754,6 +767,8 @@ mod tests {
         pos: Option<String>,
         /// What it groups by, by path; each is a tag of the case.
         kind: FolderKind<TagPath>,
+        #[serde(default)]
+        scope: ItemScope,
     }
 
     #[derive(Deserialize)]
@@ -864,6 +879,7 @@ mod tests {
                         by: by.into_iter().map(branch).collect(),
                     },
                 },
+                scope: f.scope,
             })
             .collect();
         let lists: Vec<List> = stored

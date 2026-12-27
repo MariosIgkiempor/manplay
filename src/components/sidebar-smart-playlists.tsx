@@ -32,7 +32,11 @@ import { DROP_HOLD } from "#/lib/drag-drop.ts";
 import { LIST_GROUP, LIST_WHOLE, LIST_WHOLE_ATTRIBUTE } from "#/lib/list-motion.ts";
 import { setSmartFoldOpen, useOpenSmartFolds } from "#/lib/open-smart-folds.ts";
 import { groupRows } from "#/lib/sidebar-hold.ts";
-import { FOLDER_NAME_REFUSAL, parseFolderName } from "#/lib/smart-folder-entries.tsx";
+import {
+	FOLDER_NAME_REFUSAL,
+	parseFolderName,
+	shareableFolder,
+} from "#/lib/smart-folder-entries.tsx";
 import { computedNameParts, nameText, namingIcons } from "#/lib/smart-name.ts";
 import {
 	computedRowKey,
@@ -288,7 +292,12 @@ export function SidebarSmartPlaylists() {
 			return (
 				<div key={key} {...LIST_GROUP} {...LIST_WHOLE} className="space-y-0.5">
 					{node.type === "folder" && (
-						<SmartFolderRow node={node} onError={setFolderError} {...fold} />
+						<SmartFolderRow
+							node={node}
+							scopeEntry={menu.folderScopeEntry(shareableFolder(node))}
+							onError={setFolderError}
+							{...fold}
+						/>
 					)}
 					{node.type === "group" && <SmartGroupRow node={node} {...fold} />}
 					{node.type === "tag" &&

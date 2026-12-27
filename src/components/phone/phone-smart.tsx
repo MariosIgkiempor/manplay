@@ -27,6 +27,7 @@ import { useTracks } from "#/lib/queries.ts";
 import {
 	FOLDER_NAME_REFUSAL,
 	parseFolderName,
+	shareableFolder,
 	smartFolderEntries,
 } from "#/lib/smart-folder-entries.tsx";
 import { namingIcons } from "#/lib/smart-name.ts";
@@ -139,6 +140,7 @@ export function usePhoneSmartMenu({ onDelete }: { onDelete?: () => Promise<void>
 					onName: (name) => rename.mutateAsync({ id: node.id, name }),
 				}),
 			groupBy: () => setGrouping({ open: true, folder: node }),
+			scope: menu.folderScopeEntry(shareableFolder(node)),
 			remove: async () => {
 				await onDelete?.();
 				remove.mutate(node.id);
@@ -253,6 +255,7 @@ function SmartFoldRows({
 				art={<span className={FOLD_TILE}>{smartFoldIcon(node)}</span>}
 				name={node.name}
 				display={<SmartFoldName node={node} />}
+				mark={node.type === "folder" && <ScopeMark scope={node.scope} held={false} />}
 				facts={node.children.length === 0 ? "Empty" : undefined}
 				count={undefined}
 				entries={tree.menu.foldEntries(node)}

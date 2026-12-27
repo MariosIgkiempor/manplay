@@ -91,6 +91,15 @@ jobs:
         if: steps.changed.outputs.rust == 'true'
         with:
           workspaces: src-tauri
+      # The bundled OpenSSL is configured by perl. The recipes run in Git's bash, whose own perl
+      # lacks modules that needs, so its build is told the perl Windows itself finds.
+      - name: Choose the perl that builds OpenSSL
+        if: runner.os == 'Windows' && steps.changed.outputs.rust == 'true'
+        shell: pwsh
+        run: |
+          $perl = (Get-Command perl).Source -replace '\\', '/'
+          "OPENSSL_SRC_PERL=$perl" >> $env:GITHUB_ENV
+          Write-Output "OpenSSL is built with $perl"
       # Every check below is a recipe in the justfile, the same one `just check` runs on a
       # developer's machine before a push.
       - uses: taiki-e/install-action@v2

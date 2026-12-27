@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { FileOutput, PencilLine, Play, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog.tsx";
-import type { Shareable } from "#/components/item-sharing.tsx";
+import type { ShareableFolder, ShareableItem } from "#/components/item-sharing.tsx";
 import type { MenuEntry } from "#/components/menu.tsx";
 import { useRowMatch } from "#/components/sidebar-row.ts";
 import { Fact, Facts } from "#/components/ui/facts.tsx";
@@ -25,7 +25,7 @@ import type { SmartListKey } from "#/lib/smart-rows.ts";
 import { useItemSharing } from "#/lib/use-item-sharing.tsx";
 import { refreshSmart, useSaveAsSmartPlaylist, useSmartPlaylists } from "#/lib/use-smart.ts";
 
-export const shareableSmart = (p: SmartListing): Shareable => ({
+export const shareableSmart = (p: SmartListing): ShareableItem => ({
 	kind: "smart_playlist",
 	id: p.id,
 	name: p.name,
@@ -137,6 +137,8 @@ export function useSmartPlaylistMenu({ onRename }: { onRename?: (p: SmartListing
 		entries,
 		computedEntries,
 		rename: (p: SmartListing, name: string) => rename.mutate({ p, name }),
+		/** Share or Make private, for a folder the playlists are in. */
+		folderScopeEntry: (folder: ShareableFolder) => sharing.scopeEntry(folder),
 		unhide: sharing.unhide,
 		error: rename.error ?? remove.error ?? sharing.error,
 		dialogs: (

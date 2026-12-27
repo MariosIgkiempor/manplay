@@ -245,7 +245,7 @@ fn stored_rules(conn: &Connection, id: i64) -> Result<crate::smart::Rules, Error
     Ok(serde_json::from_str(&raw).unwrap_or_default())
 }
 
-fn song_count(conn: &Connection, kind: Kind, row: i64) -> Result<i64, Error> {
+pub fn song_count(conn: &Connection, kind: Kind, row: i64) -> Result<i64, Error> {
     Ok(local_members(conn, kind, row)?
         .len()
         .try_into()
@@ -320,7 +320,8 @@ pub fn share(
     Ok(())
 }
 
-fn share_row(conn: &Connection, kind: Kind, id: i64, ops: &mut Batch) -> Result<(), Error> {
+/// Makes one local row shared, in a batch the caller commits.
+pub fn share_row(conn: &Connection, kind: Kind, id: i64, ops: &mut Batch) -> Result<(), Error> {
     let it = item(conn, kind, id)?;
     if it.scope == "shared" {
         return Ok(());
@@ -339,6 +340,8 @@ pub struct PrivatePreview {
     pub name: String,
     /// Names of shared smart playlists whose rules use this tag.
     pub used_by: Vec<String>,
+    /// Names of what is shared in this folder, which leaves it and stays shared.
+    pub moves_out: Vec<String>,
 }
 
 fn shared_smarts_using(conn: &Connection, uid: &str) -> Result<Vec<(i64, String, String)>, Error> {
@@ -376,6 +379,7 @@ pub fn private_preview(conn: &Connection, kind: &str, id: i64) -> Result<Private
     Ok(PrivatePreview {
         name: it.name,
         used_by,
+        moves_out: Vec::new(),
     })
 }
 

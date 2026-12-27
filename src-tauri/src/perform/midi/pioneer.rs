@@ -459,7 +459,8 @@ fn light(channel: Channel, note: u8, lit: bool) -> ShortMessage {
 fn active_loop_beats(deck: &DeckSnapshot) -> Option<Beats> {
     let region = deck.loop_region.filter(|region| region.active)?;
     let song_bpm = deck.bpm? / deck.speed;
-    (song_bpm.is_finite() && song_bpm > 0.0).then(|| (region.end - region.start) * song_bpm / 60.0)
+    (song_bpm.is_finite() && song_bpm > 0.0)
+        .then_some((region.end - region.start) * song_bpm / 60.0)
 }
 
 /// The level lights of a channel: Mixxx sends its meter times 150, so they top out a little

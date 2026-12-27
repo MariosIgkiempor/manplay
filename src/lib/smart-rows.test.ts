@@ -32,6 +32,7 @@ const list = (id: number): SmartNode => ({
 });
 const hand = (id: string, children: SmartNode[]): SmartNode => ({
 	type: "folder",
+	scope: "shared",
 	id: folderId(id),
 	name: id,
 	kind: { kind: "hand" },
@@ -39,6 +40,7 @@ const hand = (id: string, children: SmartNode[]): SmartNode => ({
 });
 const grouped = (id: string, children: SmartNode[]): SmartNode => ({
 	type: "folder",
+	scope: "shared",
 	id: folderId(id),
 	name: id,
 	kind: { kind: "grouped", by: ["Genre"] },
