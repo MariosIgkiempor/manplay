@@ -1,20 +1,33 @@
-import { type ReactNode, type Ref, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	type ReactNode,
+	type Ref,
+	type RefObject,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { BackButton } from "#/components/phone/phone-buttons.tsx";
+import { usePlayer } from "#/context/player-context.ts";
 import { GROW_LAYER_ATTRIBUTE } from "#/lib/grow-card.ts";
 import { largeTitleIn, restingTop } from "#/lib/large-title.ts";
 import { LIST_BAR_ROOM } from "#/lib/list-bar.ts";
 import { reducedMotion } from "#/lib/motion.ts";
+import { NAV_DROP, NAV_END, NAV_ROOM_FOR_TITLE_PX, NAV_START } from "#/lib/nav-title-line.ts";
 import { SCREEN_SCROLLER_ATTRIBUTE } from "#/lib/phone-navigator.ts";
 import { SHADE_ATTRIBUTE } from "#/lib/push-stage.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
- * The screen's buttons in the nav bar, its main action and its menu: quiet, on one solid ground,
- * since the record lies behind them, each taking presses 44 points wide.
+ * The screen's buttons in the nav bar, its main action and its menu: each the label of a record
+ * that lies behind it (`nav-records`), quiet on one
+ * solid ground but for Play, each taking presses 44 points wide.
  */
 const NAV_TOOLS = cn(
-	"col-start-3 row-start-1 flex items-center justify-end gap-2 [&>div]:h-9",
-	"[&_button]:h-9 [&_button]:min-h-0 [&_button]:min-w-9 [&_button]:justify-center [&_button]:rounded-full [&_button]:border-0 [&_button]:bg-nav-tool! [&_button]:px-2 [&_button]:font-semibold [&_button]:text-foreground [&_button]:shadow-none [&_button_svg]:size-[1.125rem]",
+	"nav-records col-start-3 row-start-1 flex items-center justify-end justify-self-end gap-3.5 pr-1.5 [&>div]:h-9 [&>div]:gap-3.5",
+	"[&_button]:h-9 [&_button]:min-h-0 [&_button]:min-w-9 [&_button]:justify-center [&_button]:rounded-full [&_button]:border-0 [&_button]:px-2 [&_button]:font-semibold [&_button]:shadow-none [&_button_svg]:size-[1.125rem]",
+	// All but the one the screen is come to for (`NAV_MAIN_ATTRIBUTE`), which keeps its own colours.
+	"[&_button:not([data-nav-main])]:bg-nav-tool! [&_button:not([data-nav-main])]:text-foreground",
 	"[&_button]:touch-target",
 );
 
@@ -32,16 +45,20 @@ const TOUCHES = ["touchstart", "touchend", "touchcancel"] as const;
 
 const NOTHING: Under = { content: false, title: null, scrolled: false };
 
-/** Reads what of `bar`'s screen has scrolled under it. */
+/**
+ * Reads what of `bar`'s screen has scrolled under it. The large title starts on the bar's own line,
+ * beside the way back, so it has gone once the last of its lines is half out of the bar; the bar
+ * takes its ground then, not before, so the title is never seen through it.
+ */
 function readUnder(bar: HTMLElement, scroller: HTMLElement): Omit<Under, "scrolled"> {
 	const heading = largeTitleIn(scroller);
-	const gone = heading
-		? heading.getBoundingClientRect().bottom <= bar.getBoundingClientRect().bottom
-		: false;
-	return {
-		content: scroller.scrollTop > 0,
-		title: gone ? (heading?.textContent.trim() ?? null) : null,
-	};
+	if (!heading) {
+		return { content: scroller.scrollTop > 0, title: null };
+	}
+	const { bottom, height } = bar.getBoundingClientRect();
+	const gone =
+		scroller.scrollTop > 0 && heading.getBoundingClientRect().bottom <= bottom - height / 2;
+	return { content: gone, title: gone ? heading.textContent.trim() : null };
 }
 
 function useUnder(bar: RefObject<HTMLElement | null>) {
@@ -115,6 +132,7 @@ function NavBar({
 }) {
 	const bar = useRef<HTMLDivElement>(null);
 	const { content, title, scrolled } = useUnder(bar);
+	const { playing } = usePlayer();
 	const fade = scrolled && "transition-opacity motion-leave";
 	// Kept while it fades away.
 	const [shown, setShown] = useState(title);
@@ -122,7 +140,11 @@ function NavBar({
 		setShown(title);
 	}
 	return (
-		<div ref={bar} className="absolute inset-x-0 top-0 z-30 pt-[env(safe-area-inset-top)]">
+		// The screen's large title is on this line, under the bar: only the bar's buttons take presses.
+		<div
+			ref={bar}
+			className="pointer-events-none absolute inset-x-0 top-0 z-30 pt-[env(safe-area-inset-top)] [&_button]:pointer-events-auto"
+		>
 			<div
 				aria-hidden="true"
 				className={cn(
@@ -135,6 +157,7 @@ function NavBar({
 			<div className="relative grid h-11 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 px-3">
 				{back && (
 					<BackButton
+						bare
 						label={back.label}
 						onPress={back.go}
 						className="row-start-1 justify-self-start"
@@ -150,7 +173,12 @@ function NavBar({
 				>
 					{shown}
 				</div>
-				<div ref={onTools} className={NAV_TOOLS} />
+				<div
+					ref={onTools}
+					data-under={content || undefined}
+					data-spin={playing || undefined}
+					className={NAV_TOOLS}
+				/>
 			</div>
 			{onSaveSlot && (
 				// Hangs under the bar, so a failed save shows however far down the form is, and at its end,
@@ -162,6 +190,26 @@ function NavBar({
 			)}
 		</div>
 	);
+}
+
+/** Gives `onElement` the element as a ref does, and says how wide it is. */
+function useWidthOf(onElement: (el: HTMLElement | null) => void) {
+	const [el, setEl] = useState<HTMLElement | null>(null);
+	const [width, setWidth] = useState(0);
+	useLayoutEffect(() => {
+		if (!el) {
+			return undefined;
+		}
+		const watch = new ResizeObserver(() => setWidth(el.offsetWidth));
+		watch.observe(el);
+		setWidth(el.offsetWidth);
+		return () => watch.disconnect();
+	}, [el]);
+	const ref = (next: HTMLElement | null) => {
+		setEl(next);
+		onElement(next);
+	};
+	return { ref, width };
 }
 
 /**
@@ -200,21 +248,30 @@ export function PhoneScreen({
 	className?: string;
 	children: ReactNode;
 }) {
+	const toolsWidth = useWidthOf(onTools);
+	const crowded = toolsWidth.width > NAV_ROOM_FOR_TITLE_PX;
 	return (
 		<section
 			ref={ref}
 			aria-label={label}
 			tabIndex={-1}
 			inert={inert}
+			style={
+				{
+					[NAV_START]: back && !crowded ? "1.5rem" : "0rem",
+					[NAV_END]: crowded ? "0px" : `${toolsWidth.width}px`,
+					[NAV_DROP]: crowded ? "2.75rem" : "0rem",
+				} as CSSProperties
+			}
 			// The shadow falls on the screen under this one while the two move.
 			className="absolute inset-0 isolate flex flex-col bg-canvas shadow-[-0.5rem_0_1.5rem_oklch(0_0_0/12%)] outline-none"
 		>
-			<NavBar key={showing} back={back} onTools={onTools} onSaveSlot={onSaveSlot} />
+			<NavBar key={showing} back={back} onTools={toolsWidth.ref} onSaveSlot={onSaveSlot} />
 			<div
 				ref={scroller}
 				className={cn(
 					LIST_BAR_ROOM,
-					"@container/main relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain scroll-pt-[calc(env(safe-area-inset-top)+2.75rem+var(--list-bar-room))] scroll-pb-[var(--phone-float,0px)] pt-[calc(env(safe-area-inset-top)+2.75rem)]",
+					"@container/main relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain scroll-pt-[calc(env(safe-area-inset-top)+2.75rem+var(--list-bar-room))] scroll-pb-[var(--phone-float,0px)] pt-[env(safe-area-inset-top)]",
 					className,
 				)}
 				{...{ [SCREEN_SCROLLER_ATTRIBUTE]: "", [GROW_LAYER_ATTRIBUTE]: "" }}

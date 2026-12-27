@@ -9,15 +9,11 @@ export const CHIP =
 export const CHIP_ON = "bg-primary text-primary-foreground";
 export const CHIP_OFF = "bg-foreground/[0.06] text-foreground";
 
-/** A tag's subtags as one row of chips, however many there are, running off the screen's edge. */
+/** A tag's subtags as chips, on as many lines as they need, so none is off the screen's side. */
 export function SubtagChips({ children }: { children: ReactNode }) {
 	const moveChips = useListMotion();
 	return (
-		<nav
-			ref={moveChips}
-			aria-label="Subtags"
-			className="-mx-4 -my-1 flex gap-2 overflow-x-auto px-4 py-1 no-scrollbar"
-		>
+		<nav ref={moveChips} aria-label="Subtags" className="flex flex-wrap gap-2">
 			{children}
 		</nav>
 	);

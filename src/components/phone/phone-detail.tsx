@@ -6,6 +6,7 @@ import type { DetailView } from "#/context/detail-context.ts";
 import { PhoneNavContext, usePhoneNav } from "#/context/phone-nav.ts";
 import { SaveSlotContext } from "#/context/status-context.ts";
 import { detailLabel, detailViewKey } from "#/lib/detail-views.ts";
+import { NAV_TITLE_LINE } from "#/lib/nav-title-line.ts";
 import type { Way } from "#/lib/touch-swipe.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { useSongSteps } from "#/lib/use-song-steps.ts";
@@ -15,7 +16,7 @@ import { cn } from "#/lib/utils.ts";
 /** The large title of details that only name themselves, whatever size they ask for in a bar. */
 const LARGE_TITLE = cn(
 	typeScale.screenTitle,
-	"text-balance text-3xl leading-[1.1] [&>span]:block [&>span]:whitespace-normal [&>span]:text-[length:inherit] [&>span]:[font:inherit] [&_svg]:hidden",
+	"text-balance text-2xl leading-[1.25] [&>span]:block [&>span]:whitespace-normal [&>span]:text-[length:inherit] [&>span]:[font:inherit] [&_svg]:hidden",
 );
 
 /**
@@ -94,8 +95,10 @@ export function PhoneDetail({
 					}
 				>
 					<div ref={content} className="flex flex-1 flex-col">
-						{/* biome-ignore lint/a11y/useHeadingContent: the details put their name in it */}
-						<h1 ref={setTitle} className={cn(LARGE_TITLE, "px-4 pb-3 empty:hidden")} />
+						<div className="px-4 pb-3 has-[h1:empty]:hidden">
+							{/* biome-ignore lint/a11y/useHeadingContent: the details put their name in it */}
+							<h1 ref={setTitle} className={cn(LARGE_TITLE, NAV_TITLE_LINE)} />
+						</div>
 						<div ref={setHeader} className="px-4 pb-4 empty:hidden" />
 						<div className={SHEET}>
 							<DetailBody view={view} slots={slots} />

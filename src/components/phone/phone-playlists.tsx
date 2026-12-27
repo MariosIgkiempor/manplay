@@ -18,6 +18,9 @@ import { shareablePlaylist, usePlaylistMenu } from "#/lib/use-playlist-menu.tsx"
 import { useCreateSmartPlaylist } from "#/lib/use-smart.ts";
 import { shareableSmart } from "#/lib/use-smart-playlist-menu.tsx";
 
+/** A playlist stands as the smart ones under it do: a row of their tree with nothing under it. */
+const TOP_ROW = { depth: 0, fold: null };
+
 function PlaylistRow({ playlist, entries }: { playlist: Playlist; entries: readonly MenuEntry[] }) {
 	const songs = useQuery({
 		queryKey: ["playlist-tracks", playlist.id],
@@ -27,6 +30,7 @@ function PlaylistRow({ playlist, entries }: { playlist: Playlist; entries: reado
 	return (
 		<PhoneListRow
 			link={{ to: "/playlists/$id", params: { id: String(playlist.id) } }}
+			tree={TOP_ROW}
 			art={<Cover tracks={songs ?? []} fallback={<ListMusic />} className={LIST_ART} />}
 			name={playlist.name}
 			mark={

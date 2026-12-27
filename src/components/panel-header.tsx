@@ -6,11 +6,13 @@ import { RoundButton } from "#/components/phone/phone-buttons.tsx";
 import { PlaySongs } from "#/components/phone/play-songs.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { PanelBarActions, PanelBarTitle, useHasPanelBar } from "#/context/panel-bar.tsx";
+import { usePanelMenuRows } from "#/context/panel-menu.tsx";
 import { usePhoneNav } from "#/context/phone-nav.ts";
 import { TrackOrderContext } from "#/context/track-order.ts";
 import type { Track } from "#/lib/api.ts";
 import { GROW_HERO_ATTRIBUTE } from "#/lib/grow-card.ts";
 import { songs } from "#/lib/library-changes.ts";
+import { NAV_TITLE_LINE } from "#/lib/nav-title-line.ts";
 import { openPhoneMenu } from "#/lib/phone-menu.ts";
 import { typeScale } from "#/lib/type-scale.ts";
 import { usePhoneLayout } from "#/lib/use-phone-layout.ts";
@@ -158,14 +160,18 @@ function PhonePanelHeader({
 	tabs,
 }: Props) {
 	const order = useContext(TrackOrderContext);
+	const added = usePanelMenuRows();
 	const label = tracks.length === 1 ? title : `${title} · ${songs(tracks.length)}`;
 	return (
 		<header>
 			{tracks.length > 0 && (
 				<PanelBarActions>
+					<PlaySongs tracks={plays} />
 					<RoundButton
 						label={`More for ${title}`}
-						onPress={() => openPhoneMenu({ kind: "songs", menu: { tracks, label, order } })}
+						onPress={() =>
+							openPhoneMenu({ kind: "songs", menu: { tracks, label, order, extra: added() } })
+						}
 						className="order-last"
 					>
 						<Ellipsis />
@@ -175,7 +181,8 @@ function PhonePanelHeader({
 			<h1
 				className={cn(
 					typeScale.screenTitle,
-					"line-clamp-3 text-balance break-words py-0.5 text-3xl leading-[1.1]",
+					NAV_TITLE_LINE,
+					"line-clamp-3 text-balance break-words text-2xl leading-[1.25]",
 				)}
 			>
 				{title}
@@ -198,9 +205,6 @@ function PhonePanelHeader({
 						<Facts facts={facts} />
 						{mark}
 					</div>
-				</div>
-				<div className="self-end empty:hidden">
-					<PlaySongs tracks={plays} />
 				</div>
 			</div>
 			{tabs && <div className={cn("mt-3", PHONE_SEGMENTS)}>{tabs}</div>}

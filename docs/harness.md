@@ -17,6 +17,9 @@ bun install
 bunx playwright install webkit chromium   # once per machine
 ```
 
+Where WebKit cannot be installed, `MANPLAY_HARNESS_CHROMIUM=/path/to/chromium` runs every platform
+in that Chromium instead.
+
 ## Use
 
 ```bash

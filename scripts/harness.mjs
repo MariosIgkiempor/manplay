@@ -387,11 +387,16 @@ function actions(page, baseUrl, platform) {
 			({ what, wrong, count }) => `${what} ${wrong}${count > 1 ? ` (${count} like it)` : ""}`,
 		);
 	};
-	/** The next page opens as the app first does, with no song in the player lying over it. */
+	/**
+	 * The next page opens as the app first does, with no song in the player lying over it and every
+	 * tree folded.
+	 */
 	const forgetSteps = () =>
 		page.evaluate(() => {
 			sessionStorage.clear();
 			localStorage.removeItem("manplay.player.queue");
+			localStorage.removeItem("manplay.sidebar.openSmartFolders");
+			localStorage.removeItem("manplay.sidebar.openTags");
 		});
 	/** Opens a page and takes the steps from it; what could not be taken comes back as problems. */
 	const visit = async (path, steps) => {
@@ -584,7 +589,11 @@ async function runDaemon(options) {
 		iphone: IPHONE_USER_AGENT,
 	}[options.platform];
 	const phone = options.platform === "iphone";
-	const browser = await (windows ? chromium : webkit).launch();
+	// Where WebKit cannot be installed, MANPLAY_HARNESS_CHROMIUM names a Chromium to run every platform in.
+	const installedChromium = process.env.MANPLAY_HARNESS_CHROMIUM;
+	const browser = installedChromium
+		? await chromium.launch({ executablePath: installedChromium })
+		: await (windows ? chromium : webkit).launch();
 	const context = await browser.newContext({
 		viewport: { width: options.width, height: options.height },
 		deviceScaleFactor: options.scale,

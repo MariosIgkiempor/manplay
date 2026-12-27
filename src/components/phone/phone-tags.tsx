@@ -1,4 +1,5 @@
 import { Plus, Tag } from "lucide-react";
+import * as React from "react";
 import { useMemo } from "react";
 import { ScopeMark } from "#/components/item-sharing.tsx";
 import { ListPlaceholder, Loaded } from "#/components/loaded.tsx";
@@ -8,17 +9,63 @@ import { HiddenRow, PhoneListRow, PhoneListSection } from "#/components/phone/ph
 import { TagMark } from "#/components/tag-icon.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { useListMotion } from "#/lib/list-motion.ts";
+import { openTagKey, setTagOpen, useOpenTags } from "#/lib/open-tags.ts";
 import { askName } from "#/lib/phone-name.ts";
 import { buildTagTree, parseTagLeaf, type TagNode } from "#/lib/tag-tree.ts";
 import { useTagMenu } from "#/lib/use-tag-menu.tsx";
+import { cn } from "#/lib/utils.ts";
 
-/** A tag's icon on a tile, or the mark every tag shares. */
-export function TagTile({ name }: { name: string }) {
+/** A tag's icon on a tile, or the mark every tag shares; `small` in a tree's rows. */
+export function TagTile({ name, small = false }: { name: string; small?: boolean }) {
 	return (
-		<span className="grid size-12 shrink-0 place-items-center rounded-md bg-foreground/[0.06] text-xl text-muted-foreground [&_svg]:size-5">
+		<span
+			className={cn(
+				"grid shrink-0 place-items-center rounded-md bg-foreground/[0.06] text-muted-foreground",
+				small ? "size-9 text-base [&_svg]:size-4" : "size-12 text-xl [&_svg]:size-5",
+			)}
+		>
 			<TagMark name={name} />
 		</span>
 	);
+}
+
+type PhoneTagMenu = ReturnType<typeof usePhoneTagMenu>;
+
+/** Tags as a tree's rows: each opens its page, and its chevron shows its subtags under it. */
+function TagRows({
+	nodes,
+	depth,
+	open,
+	menu,
+}: {
+	nodes: readonly TagNode[];
+	depth: number;
+	open: ReadonlySet<string>;
+	menu: PhoneTagMenu;
+}) {
+	return nodes.map((n) => {
+		const unfolded = open.has(openTagKey(n.name));
+		return (
+			<React.Fragment key={openTagKey(n.name)}>
+				<PhoneListRow
+					link={{ to: "/tags/$", params: { _splat: n.name } }}
+					tree={{
+						depth,
+						fold:
+							n.children.length === 0
+								? null
+								: { open: unfolded, onToggle: () => setTagOpen(n.name, !unfolded) },
+					}}
+					art={<TagTile name={n.name} small />}
+					name={n.label}
+					mark={<ScopeMark scope={n.scope} held={n.held} />}
+					count={menu.counted(n).trackCount}
+					entries={menu.entries(n)}
+				/>
+				{unfolded && <TagRows nodes={n.children} depth={depth + 1} open={open} menu={menu} />}
+			</React.Fragment>
+		);
+	});
 }
 
 /**
@@ -65,10 +112,11 @@ export function usePhoneTagMenu() {
 	};
 }
 
-/** The phone's Tags tab: the tags at the top of the tree; each opens its page, with its subtags. */
+/** The phone's Tags tab: the tags as a tree, unfolded in place; each opens its page. */
 export function PhoneTags() {
 	const menu = usePhoneTagMenu();
 	const list = useListMotion();
+	const open = useOpenTags();
 	const hidden = useMemo(() => (menu.tags.data ?? []).filter((t) => t.hidden), [menu.tags.data]);
 	return (
 		<Page
@@ -93,18 +141,7 @@ export function PhoneTags() {
 								/>
 							) : (
 								<PhoneListSection label="Tags" titled={false}>
-									{tree.map((n) => (
-										<PhoneListRow
-											key={n.name.toLowerCase()}
-											link={{ to: "/tags/$", params: { _splat: n.name } }}
-											art={<TagTile name={n.name} />}
-											name={n.label}
-											mark={<ScopeMark scope={n.scope} held={n.held} />}
-											facts={n.children.map((c) => c.label).join(", ")}
-											count={menu.counted(n).trackCount}
-											entries={menu.entries(n)}
-										/>
-									))}
+									<TagRows nodes={tree} depth={0} open={open} menu={menu} />
 								</PhoneListSection>
 							)}
 							<HiddenRow

@@ -12,6 +12,7 @@ import { nextIndex } from "#/lib/audio-engine.ts";
 import { useListMotion } from "#/lib/list-motion.ts";
 import { cuesKey, useTracks } from "#/lib/queries.ts";
 import { chordLabel, chordParts } from "#/lib/shortcuts.ts";
+import { TAG_SEP } from "#/lib/tag-tree.ts";
 import {
 	previewPoint,
 	sessionProgress,
@@ -21,7 +22,7 @@ import {
 	useTaggingSession,
 } from "#/lib/tagging-session.ts";
 import { tourTarget } from "#/lib/tutorial-script.ts";
-import { useTouch } from "#/lib/use-phone-layout.ts";
+import { usePhoneLayout, useTouch } from "#/lib/use-phone-layout.ts";
 import {
 	useBindings,
 	useMacLabels,
@@ -177,6 +178,66 @@ function Chips({ track }: { track: Track }) {
 	);
 }
 
+/** The tags under one top-level tag, or the top-level tags with nothing under them. */
+interface ChipGroup {
+	/** The top-level tag's name; null for the tags that stand alone. */
+	under: string | null;
+	tags: Tag[];
+}
+
+/** `tags` in their own order, gathered under their top-level tags; the ones that stand alone last. */
+function chipGroups(tags: readonly Tag[]): ChipGroup[] {
+	const groups = new Map<string, ChipGroup>();
+	const alone: Tag[] = [];
+	for (const tag of tags) {
+		const cut = tag.name.indexOf(TAG_SEP);
+		if (cut === -1) {
+			alone.push(tag);
+			continue;
+		}
+		const under = tag.name.slice(0, cut);
+		const group = groups.get(under.toLowerCase()) ?? { under, tags: [] };
+		group.tags.push(tag);
+		groups.set(under.toLowerCase(), group);
+	}
+	// A top-level tag with subtags is its group's name; one without is a chip.
+	const lone = alone.filter((tag) => !groups.has(tag.name.toLowerCase()));
+	return [...groups.values(), ...(lone.length > 0 ? [{ under: null, tags: lone }] : [])];
+}
+
+/**
+ * The strip's chips under a finger: every tag, each where it always is, gathered under its
+ * top-level tag on lines that wrap, so none is off the screen's side. More than fit scroll down.
+ */
+function WrappedChips({ track }: { track: Track }) {
+	const tags = useTagList();
+	const toggle = useToggleTag();
+	return (
+		<div className="order-last max-h-[38dvh] basis-full space-y-1.5 overflow-y-auto overscroll-contain pt-0.5 pb-2">
+			{chipGroups(tags).map(({ under, tags: inGroup }) => (
+				<section key={under ?? ""} aria-label={under ?? "Other tags"}>
+					{under !== null && (
+						<div className="pb-1 font-mono text-3xs text-muted-foreground uppercase tracking-[0.12em]">
+							{under}
+						</div>
+					)}
+					<div className="flex flex-wrap gap-1.5">
+						{inGroup.map((tag) => (
+							<TagChip
+								key={tag.id}
+								tag={tag}
+								on={hasTag(track, tag.name)}
+								chord={null}
+								onToggle={() => toggle(tag.id, [track.id])}
+							/>
+						))}
+					</div>
+				</section>
+			))}
+		</div>
+	);
+}
+
 /** Where the session is, and the keys that move through it. */
 function TaggingBar({
 	track,
@@ -190,6 +251,7 @@ function TaggingBar({
 	const anyTag = useShortcutLabel("addPlaying");
 	const nextKey = useBindings().get("taggingNext")?.[0];
 	const touch = useTouch();
+	const phone = usePhoneLayout();
 	const next = () => (progress.left === 0 ? stopTagging() : player.next());
 	useShortcut("taggingNext", next);
 	useShortcut("taggingPrev", player.prev);
@@ -207,7 +269,7 @@ function TaggingBar({
 					{progress.at} of {progress.total}
 				</span>
 			</span>
-			<Chips track={track} />
+			{phone ? <WrappedChips track={track} /> : <Chips track={track} />}
 			{anyTag && (
 				<span className="hidden shrink-0 items-center gap-1 text-muted-foreground text-xs xl:flex">
 					<Caps caps={[anyTag]} /> any tag
