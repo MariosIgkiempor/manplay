@@ -1,7 +1,7 @@
 name: Release
 
 # Push a tag like v0.2.0 to:
-# - build the macOS DMGs (signed with Developer ID and notarized), the Windows installer and the
+# - build the macOS DMG (signed with Developer ID and notarized), the Windows installer and the
 #   Linux AppImage and .deb, sign the updater artifacts and publish a GitHub release (including
 #   latest.json, which the in-app updater reads);
 # - build the iPhone app, signed for App Store Connect, and upload it to TestFlight.
@@ -26,8 +26,6 @@ jobs:
         include:
           - target: aarch64-apple-darwin
             os: macos-latest
-          - target: x86_64-apple-darwin
-            os: macos-latest
           - target: x86_64-pc-windows-msvc
             os: windows-latest
           # The oldest Ubuntu the app supports: what is built there runs on newer systems too.
@@ -36,20 +34,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      # Bun, Node, Rust and the rest, at the versions mise.toml and mise.lock name.
+      - uses: jdx/mise-action@v5
       - name: Install what the Linux webview build needs
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libasound2-dev patchelf
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
+          mise bootstrap packages apply --yes
+      - run: rustup target add ${{ matrix.target }}
       - name: Set app version from tag
         shell: bash
         run: |
@@ -149,18 +141,11 @@ jobs:
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-ios
-      # The Xcode project is committed (src-tauri/gen/apple). XcodeGen stays for the case where
-      # the build regenerates it from project.yml.
-      - run: brew install xcodegen
+      # Bun, Node, Rust and the rest, at the versions mise.toml and mise.lock name. The Xcode
+      # project is committed (src-tauri/gen/apple); XcodeGen is among them for the case where the
+      # build regenerates it from project.yml.
+      - uses: jdx/mise-action@v5
+      - run: rustup target add aarch64-apple-ios
       # The version people see comes from the tag. The build number has to grow with every upload
       # of the same version, so it is the run's number, and the attempt when a run is retried.
       - name: Set app version and build number from tag

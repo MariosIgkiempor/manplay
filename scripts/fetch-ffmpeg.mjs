@@ -4,7 +4,7 @@
 // ffmpeg package puts its `ffmpeg`.
 //
 //   node scripts/fetch-ffmpeg.mjs                       # for this machine
-//   node scripts/fetch-ffmpeg.mjs x86_64-apple-darwin   # for another target
+//   node scripts/fetch-ffmpeg.mjs x86_64-pc-windows-msvc   # for another target
 //
 // Builds: https://github.com/eugeneware/ffmpeg-static (GPL v3, with libmp3lame).
 // To upgrade, change RELEASE and the hashes (sha256 of the .gz assets).
@@ -20,10 +20,6 @@ const BUILDS = {
 	"aarch64-apple-darwin": {
 		asset: "darwin-arm64",
 		sha256: "8923876afa8db5585022d7860ec7e589af192f441c56793971276d450ed3bbfa",
-	},
-	"x86_64-apple-darwin": {
-		asset: "darwin-x64",
-		sha256: "929b375c1182d956c51f7ac25e0b2b0411fb01f6f407aa15c9758efeb4242106",
 	},
 	"x86_64-pc-windows-msvc": {
 		asset: "win32-x64",

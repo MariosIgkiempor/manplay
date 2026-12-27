@@ -3,5 +3,6 @@
 *.icns binary
 *.ico binary
 *.db binary
+*.db-wal binary
 *.pdb binary
 *.DAT binary

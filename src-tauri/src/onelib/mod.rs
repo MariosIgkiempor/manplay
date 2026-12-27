@@ -3,8 +3,11 @@
 //!
 //! It is an SQLite database encrypted with `SQLCipher` 4 (default settings) under one passphrase
 //! shared by every drive. Layout and key from pyrekordbox (`pyrekordbox/onelibrary`); notes in
-//! `docs/onelibrary.md`. Tracks, playlists and artwork map onto the same [`Library`] as
+//! `docs/onelibrary.md`. It is decrypted into a temporary folder ([`cipher`]), worked on there as a
+//! plain database, and encrypted again to be written. Tracks, playlists and artwork map onto the same [`Library`] as
 //! `export.pdb`, with the same ids, so both files can be written from one list.
+
+mod cipher;
 
 use crate::pdb::{Library, Playlist, Track};
 use rusqlite::Connection;
@@ -30,24 +33,22 @@ fn key() -> String {
         .collect()
 }
 
-/// Opens an `exportLibrary.db` for reading or writing.
-pub(crate) fn open(path: &Path) -> Result<Connection, String> {
+/// Opens a decrypted `OneLibrary`.
+fn open(path: &Path) -> Result<Connection, String> {
     let conn = Connection::open(path).map_err(|e| e.to_string())?;
-    conn.pragma_update(None, "key", key())
-        .map_err(|e| e.to_string())?;
     #[cfg(test)]
     crate::db::commit_without_waiting_for_the_disk(&conn).map_err(|e| e.to_string())?;
-    // A wrong key or a file that is not a database only fails on the first read.
+    // A file that is not a database only fails on the first read.
     conn.query_row("select count(*) from sqlite_master", [], |_| Ok(()))
         .map_err(|e| format!("not a OneLibrary database: {e}"))?;
     Ok(conn)
 }
 
 /// Reads the `OneLibrary` at `path`. The file (and its `-wal`, which rekordbox leaves behind) is
-/// copied to a temporary folder first, so reading never writes to the drive.
+/// decrypted into a temporary folder, so reading never writes to the drive.
 pub fn read(path: &Path) -> Result<Library, String> {
     let dir = Scratch::new()?;
-    let conn = open(&dir.copy_of(path)?)?;
+    let conn = open(&dir.decrypted(path)?)?;
     read_conn(&conn).map_err(|e| e.to_string())
 }
 
@@ -68,15 +69,19 @@ impl Scratch {
         self.0.join("exportLibrary.db")
     }
 
-    /// Copies a database and its `-wal` in.
-    fn copy_of(&self, path: &Path) -> Result<PathBuf, String> {
-        let copy = self.db();
-        fs::copy(path, &copy).map_err(|e| e.to_string())?;
-        let wal = sibling(path, "-wal");
-        if wal.is_file() {
-            fs::copy(&wal, sibling(&copy, "-wal")).map_err(|e| e.to_string())?;
-        }
-        Ok(copy)
+    /// Decrypts a database, with what is still in its `-wal`, into the folder.
+    fn decrypted(&self, path: &Path) -> Result<PathBuf, String> {
+        let file = fs::read(path).map_err(|e| e.to_string())?;
+        let wal_path = sibling(path, "-wal");
+        let wal = if wal_path.is_file() {
+            Some(fs::read(&wal_path).map_err(|e| e.to_string())?)
+        } else {
+            None
+        };
+        let plain = cipher::decrypt(file, wal.as_deref(), &key())
+            .map_err(|e| format!("not a OneLibrary database: {e}"))?;
+        fs::write(self.db(), plain).map_err(|e| e.to_string())?;
+        Ok(self.db())
     }
 }
 
@@ -269,8 +274,7 @@ pub fn merge(lib: &mut Library, one: Library) {
 pub fn build(existing: Option<&Path>, lib: &Library, today: &str) -> Result<Vec<u8>, String> {
     let dir = Scratch::new()?;
     let kept = existing.and_then(|path| {
-        let copy = dir.copy_of(path).ok()?;
-        let conn = open(&copy).ok()?;
+        let conn = open(&dir.decrypted(path).ok()?).ok()?;
         let tracks: i64 = conn
             .query_row("select count(*) from content", [], |r| r.get(0))
             .ok()?;
@@ -282,6 +286,7 @@ pub fn build(existing: Option<&Path>, lib: &Library, today: &str) -> Result<Vec<
         for suffix in ["", "-wal", "-shm"] {
             let _ = fs::remove_file(sibling(&dir.db(), suffix));
         }
+        fs::write(dir.db(), cipher::blank()).map_err(|e| e.to_string())?;
         let conn = open(&dir.db())?;
         conn.execute_batch(include_str!("template.sql"))
             .map_err(|e| e.to_string())?;
@@ -295,7 +300,8 @@ pub fn build(existing: Option<&Path>, lib: &Library, today: &str) -> Result<Vec<
     if sibling(&dir.db(), "-wal").exists() {
         return Err("the OneLibrary's journal was not folded in".to_owned());
     }
-    fs::read(dir.db()).map_err(|e| e.to_string())
+    let plain = fs::read(dir.db()).map_err(|e| e.to_string())?;
+    cipher::encrypt(plain, &key())
 }
 
 /// Finds or adds a name in a lookup table (`artist`, `genre`, ...); `None` for an empty name.
@@ -528,6 +534,9 @@ mod tests {
 
     /// A real rekordbox 7 export of 41 tracks in 5 playlists, its WAL checkpointed into one file.
     const FIXTURE: &[u8] = include_bytes!("testdata/rekordbox7.db");
+    /// A `-wal` of [`FIXTURE`] written by `SQLCipher` itself: a playlist "Pending" added, then one
+    /// "Later", each in a transaction of its own.
+    const FIXTURE_WAL: &[u8] = include_bytes!("testdata/rekordbox7.db-wal");
 
     fn fixture(name: &str) -> PathBuf {
         let dir =
@@ -611,34 +620,41 @@ mod tests {
     }
 
     #[test]
-    fn reads_changes_still_in_the_wal() {
-        let path = fixture("wal");
-        let conn = open(&path).expect("opens");
-        conn.pragma_update(None, "journal_mode", "WAL")
-            .expect("wal");
-        conn.pragma_update(None, "wal_autocheckpoint", 0)
-            .expect("no checkpoint");
-        conn.execute(
-            "insert into playlist values (6, 5, 'Pending', null, 0, 0)",
-            [],
-        )
-        .expect("insert");
-        // Copy while the connection is open, so the new row exists only in the -wal file.
-        let drive =
-            std::env::temp_dir().join(format!("manplay-onelib-test-drive-{}", std::process::id()));
-        fs::create_dir_all(&drive).expect("dir");
-        let copy = drive.join("exportLibrary.db");
-        fs::copy(&path, &copy).expect("db");
-        fs::copy(sibling(&path, "-wal"), sibling(&copy, "-wal")).expect("wal");
-        drop(conn);
+    fn reads_what_the_wal_had_committed() {
+        const BOTH: &[&str] = &["Pending", "Later"];
+        let changed_at = |offset: usize| {
+            let mut wal = FIXTURE_WAL.to_vec();
+            wal[offset] ^= 1;
+            wal
+        };
+        let last = FIXTURE_WAL.len() - 1;
+        let cases: [(&str, Vec<u8>, &[&str]); 6] = [
+            ("whole", FIXTURE_WAL.to_vec(), BOTH),
+            ("empty", Vec::new(), &[]),
+            ("cut short", FIXTURE_WAL[..last].to_vec(), &["Pending"]),
+            ("a damaged last page", changed_at(last), &["Pending"]),
+            ("a damaged header", changed_at(20), &[]),
+            (
+                "the end of an earlier log",
+                [FIXTURE_WAL, &FIXTURE_WAL[32..]].concat(),
+                BOTH,
+            ),
+        ];
+        for (what, wal, expected) in cases {
+            let path = fixture("wal");
+            fs::write(sibling(&path, "-wal"), wal).expect("wal");
+            let lib = read(&path).expect("reads");
+            let added: Vec<_> = lib.playlists[5..].iter().map(|p| p.name.as_str()).collect();
+            assert_eq!(added, expected, "{what}");
+            let _ = fs::remove_dir_all(path.parent().expect("dir"));
+        }
+    }
 
-        let lib = read(&copy).expect("reads");
-        assert_eq!(
-            lib.playlists.last().map(|p| p.name.as_str()),
-            Some("Pending")
-        );
-        let _ = fs::remove_dir_all(&drive);
-        let _ = fs::remove_dir_all(path.parent().expect("dir"));
+    /// The database at `path`, decrypted, with the folder it is in while it is open.
+    fn open_encrypted(path: &Path) -> (Connection, Scratch) {
+        let dir = Scratch::new().expect("dir");
+        let conn = open(&dir.decrypted(path).expect("decrypts")).expect("opens");
+        (conn, dir)
     }
 
     fn written(name: &str, bytes: &[u8]) -> PathBuf {
@@ -681,7 +697,7 @@ mod tests {
         let out = written("rebuild-out", &bytes);
         assert_eq!(read(&out).expect("reads back"), lib);
         // rekordbox's own values stay on its rows.
-        let conn = open(&out).expect("opens");
+        let (conn, _dir) = open_encrypted(&out);
         let master: i64 = conn
             .query_row(
                 "select masterDbId from content where content_id = 1",
@@ -733,7 +749,7 @@ mod tests {
         let out = written("new", &bytes);
         assert_eq!(read(&out).expect("reads back"), lib);
 
-        let conn = open(&out).expect("opens");
+        let (conn, _dir) = open_encrypted(&out);
         let menus: i64 = conn
             .query_row("select count(*) from menuItem", [], |r| r.get(0))
             .expect("menus");
@@ -788,7 +804,7 @@ mod tests {
             .expect("playlist");
         assert_eq!(ukg.track_ids, [42, 1, 3], "the removed song is left out");
         assert!(back.playlists.iter().all(|p| p.name != "Grime"));
-        let conn = open(&out).expect("opens");
+        let (conn, _dir) = open_encrypted(&out);
         let master: Option<i64> = conn
             .query_row(
                 "select masterDbId from content where content_id = 3",

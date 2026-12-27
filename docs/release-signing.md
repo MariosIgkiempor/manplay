@@ -133,8 +133,8 @@ an encrypted disk image, and delete it from the Mac.
 
 `ITSAppUsesNonExemptEncryption` is `false` in `src-tauri/Info.ios.plist`, so App Store Connect does
 not ask about encryption for each build. dubpl8 encrypts with standard algorithms it brings itself
-rather than Apple's: rustls for HTTPS, and SQLCipher (AES) for the rekordbox database it writes to
-USB drives. Apple asks for no document for that, except a French encryption declaration when the
+rather than Apple's: rustls for HTTPS, and the RustCrypto crates (AES) for the rekordbox database it
+writes to USB drives. Apple asks for no document for that, except a French encryption declaration when the
 app is on the App Store in France.
 
 The key is a legal declaration. Look at it again before releasing on the App Store in France, or

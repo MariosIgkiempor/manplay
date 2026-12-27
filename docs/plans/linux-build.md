@@ -7,8 +7,8 @@ items marked **check** are guesses until someone runs them.
 ## Where things stand
 
 Most of the app is already portable: the Rust backend has only 20 platform branches, the UI
-draws everything itself (no native pickers or dialogs), HTTP uses rustls, SQLCipher builds its
-own OpenSSL, and `file_picker.rs` and `setup-worktree.mjs` already have a "neither macOS nor
+draws everything itself (no native pickers or dialogs), HTTP uses rustls, SQLite is
+bundled, and `file_picker.rs` and `setup-worktree.mjs` already have a "neither macOS nor
 Windows" path.
 
 Two things stop it compiling today:

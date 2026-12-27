@@ -1,0 +1,83 @@
+# The tools dubpl8 is built with, and the checks CI runs, one task each: CI runs these same tasks
+# with these same versions, so a check that passes here passes there.
+# `mise install` gets the tools; `mise run check` runs every check. After changing a version, run
+# `mise lock --platform macos-arm64,linux-x64,windows-x64`.
+
+[settings]
+lockfile = true
+
+[tools]
+bun = "1.5.0"
+node = "22.24.0"
+cargo-deny = "0.22.3"
+"aqua:bnjbvr/cargo-machete" = "0.10.1"
+xcodegen = { version = "2.49.1", os = ["macos"] }
+# Last, because it puts ~/.cargo/bin on PATH: listed before the cargo tools, an older copy of one
+# there would be used in place of the version above.
+rust = { version = "1.100.1", components = ["clippy", "rustfmt"] }
+
+# What the app's Linux build needs from the system, on Debian and Ubuntu:
+# `mise bootstrap packages apply` installs it.
+[bootstrap.packages]
+"apt:build-essential" = "latest"
+"apt:libasound2-dev" = "latest"
+"apt:librsvg2-dev" = "latest"
+"apt:libwebkit2gtk-4.1-dev" = "latest"
+"apt:libxdo-dev" = "latest"
+"apt:patchelf" = "latest"
+
+[tasks.check]
+description = "Everything CI checks that this machine can; run it before pushing"
+# Cheapest first, one after the other: the first failure stops the rest.
+run = [
+  { task = "fmt" },
+  { task = "frontend" },
+  { task = "build" },
+  { task = "clippy" },
+  { task = "doc" },
+  { task = "deps" },
+  { task = "test" },
+  { task = "ios" },
+]
+
+[tasks.frontend]
+description = "Typecheck, Biome and the frontend tests"
+run = "bun run verify"
+
+[tasks.build]
+description = "The frontend as the Tauri build embeds it: clippy, doc, test and ios need it built"
+run = "bun run build"
+
+[tasks.fmt]
+description = "Rust formatting"
+run = "cargo fmt --check --all --manifest-path src-tauri/Cargo.toml"
+
+[tasks.clippy]
+description = "Clippy over the app, its tests and examples; a warning fails"
+run = "cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings"
+
+[tasks.doc]
+description = "The doc comments: a link to something that is gone fails"
+env = { RUSTDOCFLAGS = "-D warnings" }
+run = "cargo doc --no-deps --document-private-items --manifest-path src-tauri/Cargo.toml"
+
+[tasks.deps]
+description = "No unused dependency, and src-tauri/deny.toml's rules: advisories, licences, sources"
+dir = "src-tauri"
+run = ["cargo machete", "cargo deny check --hide-inclusion-graph"]
+
+[tasks.test]
+description = "The Rust tests"
+# Every test is in the library; the binary and the doc tests hold none.
+run = "cargo test --lib --manifest-path src-tauri/Cargo.toml"
+
+[tasks.ios]
+description = "Only that the iPhone app's Rust and Swift compile (macOS only); nothing runs on a phone"
+skip_if = '{% if os() == "macos" %}exit 1{% else %}exit 0{% endif %}'
+# The oldest iOS the app runs on (tauri.ios.conf.json). Without it the Swift code is built for
+# iOS 13, which lacks the pickers it uses.
+env = { IPHONEOS_DEPLOYMENT_TARGET = "16.0" }
+run = [
+  "rustup target add aarch64-apple-ios-sim",
+  "cargo check --lib --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios-sim",
+]

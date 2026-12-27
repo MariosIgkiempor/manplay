@@ -62,7 +62,7 @@ jobs:
             while IFS= read -r file; do
               case "$file" in
                 "") ;;
-                .github/workflows/ci.yml | justfile) rust=true; frontend=true ;;
+                .github/workflows/ci.yml | mise.toml | mise.lock) rust=true; frontend=true ;;
                 src-tauri/* | scripts/fetch-ffmpeg.mjs) rust=true ;;
                 docs/* | *.md) ;;
                 *) frontend=true ;;
@@ -72,61 +72,37 @@ jobs:
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
           echo "Compared with ${base:-nothing}: rust=$rust frontend=$frontend"
+      # Bun, Node, Rust and the rest, at the versions mise.toml and mise.lock name.
+      - uses: jdx/mise-action@v5
       - name: Install what the Linux webview build needs
         if: runner.os == 'Linux' && steps.changed.outputs.rust == 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libasound2-dev patchelf
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: dtolnay/rust-toolchain@stable
-        if: steps.changed.outputs.rust == 'true'
-        with:
-          components: clippy, rustfmt
+          mise bootstrap packages apply --yes
       - uses: swatinem/rust-cache@v2
         if: steps.changed.outputs.rust == 'true'
         with:
           workspaces: src-tauri
-      # The bundled OpenSSL is configured by perl. The recipes run in Git's bash, whose own perl
-      # lacks modules that needs, so its build is told the perl Windows itself finds.
-      - name: Choose the perl that builds OpenSSL
-        if: runner.os == 'Windows' && steps.changed.outputs.rust == 'true'
-        shell: pwsh
-        run: |
-          $perl = (Get-Command perl).Source -replace '\\', '/'
-          "OPENSSL_SRC_PERL=$perl" >> $env:GITHUB_ENV
-          Write-Output "OpenSSL is built with $perl"
-      # Every check below is a recipe in the justfile, the same one `just check` runs on a
-      # developer's machine before a push.
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: just
       # Also fetches the bundled ffmpeg (postinstall), which the Tauri build expects.
       - run: bun install --frozen-lockfile
-      - run: just frontend
+      # Every check below is a task in mise.toml, the same one `mise run check` runs on a
+      # developer's machine before a push.
+      - run: mise run frontend
         if: steps.changed.outputs.frontend == 'true'
       # The Tauri build embeds the built frontend, so the Rust checks need it too.
-      - run: just build
-      - run: just fmt
+      - run: mise run build
+      - run: mise run fmt
         if: steps.changed.outputs.rust == 'true'
-      - run: just clippy
+      - run: mise run clippy
         if: steps.changed.outputs.rust == 'true'
       # On one system only, to keep the other two short. The dependency checks read Cargo.lock
       # for every platform without building anything; the doc comments of code only macOS or
       # Windows builds go unchecked.
-      - run: just doc
+      - run: mise run doc
         if: runner.os == 'Linux' && steps.changed.outputs.rust == 'true'
-      - uses: taiki-e/install-action@v2
+      - run: mise run deps
         if: runner.os == 'Linux' && steps.changed.outputs.rust == 'true'
-        with:
-          tool: cargo-deny,cargo-machete
-      - run: just deps
-        if: runner.os == 'Linux' && steps.changed.outputs.rust == 'true'
-      - run: just ios
+      - run: mise run ios
         if: runner.os == 'macOS' && steps.changed.outputs.rust == 'true'
-      - run: just test
+      - run: mise run test
         if: steps.changed.outputs.rust == 'true'

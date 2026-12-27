@@ -1,6 +1,6 @@
 ---
 name: verify-manplay
-description: Verify a change to manplay (dubpl8) before pushing. Run `just check`, the same checks CI runs (formatting, clippy, docs, dependencies, tests, typecheck), before any push or pull request, so a failure shows in minutes here instead of after a CI run. For a change under src/ that a user would see or click, also drive the UI in the headless-browser harness (fake backend), with text snapshots and screenshots as evidence. The harness does not prove Rust behaviour (scan, tags on disk, sync, export): that needs the Rust tests or bun run tauri dev.
+description: Verify a change to manplay (dubpl8) before pushing. Run `mise run check`, the same checks CI runs (formatting, clippy, docs, dependencies, tests, typecheck), before any push or pull request, so a failure shows in minutes here instead of after a CI run. For a change under src/ that a user would see or click, also drive the UI in the headless-browser harness (fake backend), with text snapshots and screenshots as evidence. The harness does not prove Rust behaviour (scan, tags on disk, sync, export): that needs the Rust tests or bun run tauri dev.
 ---
 
 # Verify manplay
@@ -11,28 +11,28 @@ Harness surface: React UI in headless WebKit/Chromium on a made-up library. Full
 
 ## Checks before a push
 
-Run this before every push and before opening a pull request. CI runs these same recipes from the `justfile`, so what passes here passes there (on this machine's system: code only Windows or Linux builds is first checked by CI).
+Run this before every push and before opening a pull request. CI runs these same tasks from `mise.toml`, so what passes here passes there (on this machine's system: code only Windows or Linux builds is first checked by CI).
 
 ```bash
-just check        # all of them, cheapest first; stops at the first failure
+mise run check        # all of them, cheapest first; stops at the first failure
 ```
 
-| Recipe | Checks | Fails when |
+| Task | Checks | Fails when |
 |---|---|---|
-| `just fmt` | `cargo fmt --check` | Rust is not formatted: run `cargo fmt --all --manifest-path src-tauri/Cargo.toml` |
-| `just frontend` | typecheck, Biome, vitest | `bun run check:fix` fixes most Biome findings |
-| `just build` | the frontend builds | clippy, doc, test and ios need `dist/` from it |
-| `just clippy` | clippy on app, tests, examples | any warning. Fix it; if the lint is wrong for that place, `#[expect(clippy::…, reason = "…")]` on the smallest item |
-| `just doc` | rustdoc, private items too | a doc comment links to something that is gone or ambiguous (`[write()]` for a function) |
-| `just deps` | `cargo machete`, `cargo deny` | an unused dependency; a new advisory; a licence not in `src-tauri/deny.toml` |
-| `just test` | `cargo test --lib` | a Rust test fails |
-| `just ios` | the iPhone build compiles (macOS only) | Rust or Swift that does not build for iOS |
+| `mise run fmt` | `cargo fmt --check` | Rust is not formatted: run `cargo fmt --all --manifest-path src-tauri/Cargo.toml` |
+| `mise run frontend` | typecheck, Biome, vitest | `bun run check:fix` fixes most Biome findings |
+| `mise run build` | the frontend builds | clippy, doc, test and ios need `dist/` from it |
+| `mise run clippy` | clippy on app, tests, examples | any warning. Fix it; if the lint is wrong for that place, `#[expect(clippy::…, reason = "…")]` on the smallest item |
+| `mise run doc` | rustdoc, private items too | a doc comment links to something that is gone or ambiguous (`[write()]` for a function) |
+| `mise run deps` | `cargo machete`, `cargo deny` | an unused dependency; a new advisory; a licence not in `src-tauri/deny.toml` |
+| `mise run test` | `cargo test --lib` | a Rust test fails |
+| `mise run ios` | the iPhone build compiles (macOS only) | Rust or Swift that does not build for iOS |
 
-- After a failure, fix it and rerun that one recipe, then `just check` once at the end.
-- Missing tools: `brew install just`; `just tools` installs `cargo-machete` and `cargo-deny` (compiles for several minutes, once).
+- After a failure, fix it and rerun that one task, then `mise run check` once at the end.
+- Missing tools: `mise install`. In a shell where mise is not active, `mise exec -- <command>` runs a command with them.
 - First run in a new worktree: `bun run setup-worktree` first, or the Rust build starts cold (about 5 minutes).
-- Evidence for a report: the recipe and its last lines (`test result: ok. N passed`, `advisories ok, bans ok, licenses ok, sources ok`). Say which recipes you ran; do not write "checks pass" for ones you skipped.
-- An advisory published since the last run fails `just deps` with no change of yours. Do not add it to `ignore` yourself: report it, with the crate and the fixed version.
+- Evidence for a report: the task and its last lines (`test result: ok. N passed`, `advisories ok, bans ok, licenses ok, sources ok`). Say which tasks you ran; do not write "checks pass" for ones you skipped.
+- An advisory published since the last run fails `mise run deps` with no change of yours. Do not add it to `ignore` yourself: report it, with the crate and the fixed version.
 
 ## Launch
 

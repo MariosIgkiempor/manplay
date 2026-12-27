@@ -12,14 +12,15 @@ OneLibrary writer), blackboxaudio/crate issue #205, and the NOCTURN drive.
   obfuscated: base85-decode `BLOB` (in `pyrekordbox/onelibrary/database.py`), XOR with
   `657f48f84c437cc1` repeating, zlib-inflate. The result is a 64-character string starting `r8gd`.
   Store it the same obfuscated way in manplay (`flate2`/a base85 crate, or just the decoded bytes).
-- Rust: `rusqlite = { version = "0.41.1", features = ["bundled-sqlcipher"] }`, then
-  `conn.pragma_update(None, "key", KEY)` right after `open`. Prototype in the scratchpad opened and
-  decrypted all three NOCTURN copies (`cipher_version` = 4.19.0 community).
-  - macOS: libsqlite3-sys uses CommonCrypto (`-DSQLCIPHER_CRYPTO_CC`, links `Security.framework`),
-    no OpenSSL needed. CI and release are macOS-only, so this is all we need.
-  - Windows/Linux later: `bundled-sqlcipher-vendored-openssl` (builds OpenSSL from source).
-  - The feature replaces plain bundled SQLite for the whole app. Unencrypted databases (manplay's
-    own) open unchanged when no key is set. Cost: longer clean build.
+- Rust: `onelib/cipher.rs` decrypts the file (and what its `-wal` had committed) into a plain SQLite
+  database, and encrypts one again, with the RustCrypto crates. SQLCipher itself is not used: off
+  Apple's systems it needs OpenSSL, which takes Perl to build. Checked against SQLCipher 4 in both
+  directions: same rows, `integrity_check` and `cipher_integrity_check` clean.
+  - Each 4096-byte page: AES-256-CBC over the first 4016 bytes, then a 16-byte IV and a 64-byte
+    HMAC-SHA512 over the encrypted bytes, the IV and the page number (little-endian).
+  - The file's first 16 bytes are the salt. HMAC key: PBKDF2 of the encryption key, 2 iterations,
+    under the salt with every byte XORed with `0x3a`.
+  - A plain database has to reserve 80 bytes a page (byte 20 of its header) to be encrypted in place.
 - Writing: rekordbox's file is in WAL mode. Build the new database in a temp file, checkpoint
   (`pragma wal_checkpoint(TRUNCATE)`, then `journal_mode=DELETE` or close), so the drive gets one file
   with no `-wal`/`-shm`. Delete any old `-wal`/`-shm` on the drive **before** replacing the db, or

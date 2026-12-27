@@ -28,7 +28,7 @@ if (worktreeRoot === mainCheckoutRoot) {
 const log = (message) => process.stdout.write(`setup-worktree: ${message}\n`);
 
 // The folders of src-tauri/target worth cloning: the desktop build, and the iPhone build that
-// `just ios` checks, which takes about 8 minutes from cold.
+// `mise run ios` checks, which takes about 8 minutes from cold.
 const RUST_BUILD_FOLDERS = ["debug", "aarch64-apple-ios-sim"];
 
 function cloneRustBuild(folder) {

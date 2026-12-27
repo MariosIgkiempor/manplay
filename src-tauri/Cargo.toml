@@ -24,7 +24,7 @@ serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
 tauri = { version = "2.12.5", features = ["protocol-asset"] }
 lofty = "0.25.5"
-rusqlite = { version = "0.42", features = ["bundled-sqlcipher-vendored-openssl"] }
+rusqlite = { version = "0.42", features = ["bundled"] }
 walkdir = "2.5.0"
 thiserror = "2.0.21"
 reqwest = { version = "0.13.5", default-features = false, features = ["stream", "rustls"] }
@@ -39,6 +39,11 @@ futures-util = { version = "0.3.34", default-features = false, features = ["std"
 zip = { version = "9.5.1", default-features = false, features = ["deflate"] }
 hmac = "0.13.0"
 sha2 = "0.11.1"
+# With hmac and sha2, what rekordbox's encrypted database on a USB drive takes (onelib/cipher.rs).
+aes = "0.9"
+cbc = "0.2"
+getrandom = "0.4"
+pbkdf2 = "0.13"
 # On Linux secrets go to the desktop's Secret Service (GNOME Keyring, KWallet). Without a store
 # for a platform, keyring keeps secrets in memory only and they are gone when the app quits.
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust", "vendored"] }
